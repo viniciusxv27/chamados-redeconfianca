@@ -421,31 +421,42 @@ def _ler_titulo(request, tipo, titulo=None):
     return campos
 
 
-def ler_rateio(request):
-    """[(loja, percentual)] quando "Ratear entre lojas" vem marcado; None quando não. Levanta Invalido."""
+def ler_rateio(request, total):
+    """[(loja, fração em %)] quando "Ratear entre lojas" vem marcado; None quando não. Levanta Invalido.
+
+    Na tela cada loja recebe um valor em R$; os valores precisam somar `total` (o valor do lançamento).
+    Viram proporção para dividir cada parcela (com uma parcela só, cada loja fica com o valor digitado).
+    """
     p = request.POST
     if p.get('ratear') != '1':
         return None
+    total = Decimal(total or 0)
+    if total <= 0:
+        raise Invalido('Rateio: informe o valor do lançamento antes de ratear.')
     permitidas = {l.pk: l for l in lojas_do(request.user)}
-    rateio, vistas = [], set()
-    for loja_id, pct in zip(p.getlist('rateio_loja'), p.getlist('rateio_pct')):
-        if not (loja_id or pct or '').strip():
+    linhas, vistas = [], set()
+    for loja_id, valor in zip(p.getlist('rateio_loja'), p.getlist('rateio_valor')):
+        if not (loja_id or valor or '').strip():
             continue
         if not loja_id.isdigit() or int(loja_id) not in permitidas:
             raise Invalido('Rateio: escolha lojas das suas lojas liberadas.')
         if int(loja_id) in vistas:
             raise Invalido(f'Rateio: a loja {permitidas[int(loja_id)].name} aparece duas vezes.')
         vistas.add(int(loja_id))
-        valor = dinheiro(pct, obrigatorio=True, campo='percentual do rateio')
-        if valor <= 0:
-            raise Invalido('Rateio: todo percentual precisa ser maior que zero.')
-        rateio.append((permitidas[int(loja_id)], valor))
-    if len(rateio) < 2:
+        quanto = dinheiro(valor, obrigatorio=True, campo='valor do rateio')
+        if quanto <= 0:
+            raise Invalido('Rateio: todo valor precisa ser maior que zero.')
+        linhas.append((permitidas[int(loja_id)], quanto))
+    if len(linhas) < 2:
         raise Invalido('Rateio: escolha ao menos duas lojas (com uma só, use o campo Loja).')
-    soma = sum(v for _l, v in rateio)
-    if abs(soma - 100) > Decimal('0.01'):
-        raise Invalido(f'Rateio: os percentuais somam {soma:.2f}%; precisam somar 100%.'.replace('.', ','))
-    return rateio
+    soma = sum(v for _l, v in linhas)
+    if soma != total:
+        def brl(v):
+            return 'R$ ' + f'{v:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
+        falta = total - soma
+        raise Invalido(f'Rateio: os valores somam {brl(soma)}, mas o lançamento é de {brl(total)} '
+                       + (f'(faltam {brl(falta)}).' if falta > 0 else f'(passou {brl(-falta)}).'))
+    return [(loja, valor * 100 / total) for loja, valor in linhas]
 
 
 @login_required
@@ -465,7 +476,7 @@ def titulo_novo(request, area):
         valor_e_da_parcela = request.POST.get('valor_modo') == 'parcela'
         if valor_e_da_parcela and parcelas > 1:
             campos['valor'] = campos['valor'] * parcelas
-        rateio = ler_rateio(request)
+        rateio = ler_rateio(request, campos['valor'])
         if rateio:
             criados = servicos.criar_titulos_rateados(dict(campos, tipo=tipo), rateio, usuario=request.user,
                                                       request=request, parcelas=parcelas, intervalo=intervalo,
@@ -540,9 +551,9 @@ def titulo_ratear(request, pk):
         messages.error(request, 'Editar títulos não está liberado para o seu usuário.')
         return redirect('financeiro:titulo', pk)
     try:
-        rateio = ler_rateio(request)
+        rateio = ler_rateio(request, titulo.valor)
         if not rateio:
-            raise Invalido('Escolha as lojas e os percentuais do rateio.')
+            raise Invalido('Escolha as lojas e os valores do rateio.')
         feitos, pulados = servicos.ratear_titulo(titulo, rateio, usuario=request.user, request=request,
                                                  todas_parcelas=request.POST.get('todas_parcelas') == '1')
     except (Invalido, servicos.RegraFinanceira) as exc:

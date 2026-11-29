@@ -128,14 +128,12 @@ def criar_titulos_rateados(dados, rateio, usuario=None, request=None, parcelas=1
     def brl(v):
         return 'R$ ' + f'{v:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
 
-    def pct_txt(p):
-        return f'{p.normalize():f}'.replace('.', ',')
-    resumo = '; '.join(f'{loja.name} {pct_txt(pct)}% ({brl(sum(partes[i]))})' for i, (loja, pct) in enumerate(rateio))
+    resumo = '; '.join(f'{loja.name} {brl(sum(partes[i]))}' for i, (loja, _pct) in enumerate(rateio))
     observacao = (dados.get('observacao') or '').strip()
     observacao = (observacao + '\n' if observacao else '') + f'Rateio de {brl(sum(totais))} entre lojas: {resumo}.'
     criados, primeiro_anexo = [], None
     for i, (loja, pct) in enumerate(rateio):
-        rotulo = f' (rateio {pct_txt(pct)}% — {loja.name})'
+        rotulo = f' (rateio — {loja.name})'
         campos = dict(dados, loja=loja, valor=sum(partes[i]), vencimento=datas[0], observacao=observacao,
                       descricao=(dados['descricao'][:200 - len(rotulo)] + rotulo)[:200])
         da_loja = criar_titulos(campos, usuario=usuario, request=request, vencimentos=datas, valores=partes[i],
@@ -156,8 +154,8 @@ def _partes_do_rateio(valor, rateio):
     return partes + [valor - sum(partes)]
 
 
-def _pct_txt(pct):
-    return f'{pct.normalize():f}'.replace('.', ',')
+def _brl(v):
+    return 'R$ ' + f'{v:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
 
 
 @transaction.atomic
@@ -180,7 +178,6 @@ def ratear_titulo(titulo, rateio, usuario=None, request=None, todas_parcelas=Fal
             else:
                 pulados.append(outro)
     grupos = [None] + [uuid.uuid4() for _ in rateio[1:]]
-    resumo_lojas = '; '.join(f'{loja.name} {_pct_txt(pct)}%' for loja, pct in rateio)
     saida = []
     for t in sorted(alvos, key=lambda x: x.parcela):
         if t.valor <= ZERO:
@@ -190,12 +187,12 @@ def ratear_titulo(titulo, rateio, usuario=None, request=None, todas_parcelas=Fal
             raise RegraFinanceira(f'Com esse rateio alguma loja ficaria com valor zerado na parcela {t.parcela}.')
         antes = auditoria.foto(t)
         valor_total = t.valor
-        nota = f'Rateio de R$ {valor_total:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.') \
-            + f' entre lojas: {resumo_lojas}.'
+        nota = f'Rateio de {_brl(valor_total)} entre lojas: ' + '; '.join(
+            f'{loja.name} {_brl(partes[i])}' for i, (loja, _p) in enumerate(rateio)) + '.'
         observacao = (t.observacao.strip() + '\n' if t.observacao.strip() else '') + nota
         base_descricao = t.descricao
         for i, (loja, pct) in enumerate(rateio):
-            rotulo = f' (rateio {_pct_txt(pct)}% — {loja.name})'
+            rotulo = f' (rateio — {loja.name})'
             descricao = (base_descricao[:200 - len(rotulo)] + rotulo)[:200]
             if i == 0:
                 t.loja, t.valor, t.descricao, t.observacao = loja, partes[0], descricao, observacao

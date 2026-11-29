@@ -541,8 +541,11 @@ def nota_lancar(request, pk):
     try:
         campos = _ler_titulo(request, tipo)
         anexo = arquivo_ok(request.FILES.get('anexo'))
-        rateio = ler_rateio(request)
-    except Invalido as exc:
+        total = campos['valor']
+        if not vencimentos and post.get('valor_modo') == 'parcela' and int(post.get('parcelas') or 1) > 1:
+            total = total * int(post.get('parcelas') or 1)
+        rateio = ler_rateio(request, total)
+    except (Invalido, ValueError) as exc:
         messages.error(request, str(exc))
         return voltar
     if anexo is None and nota_obj.xml_autorizado:

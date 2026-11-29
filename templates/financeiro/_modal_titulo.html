@@ -65,24 +65,38 @@ tem cobrança, `parcelas_nf` (as duplicatas: número, vencimento e valor, editá
     var form = modal.querySelector('form'), linhas = painel.querySelector('[data-rateio-linhas]'), soma = painel.querySelector('[data-rateio-soma]');
     var unica = modal.querySelector('[data-rateio-loja-unica]');
     function num(v) { v = (v || '').trim().replace(/\s|R\$|%/g, ''); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); return Number(v) || 0; }
-    function total() {
+    function TOTAL() {
         var parc = form.querySelectorAll('[name=parcela_valor]');
         if (parc.length) { var t = 0; parc.forEach(function (i) { t += num(i.value); }); return t; }
         var v = num((form.querySelector('[name=valor]') || {}).value), n = parseInt((form.querySelector('[name=parcelas]') || {}).value, 10) || 1;
         var modo = (form.querySelector('[name=valor_modo]:checked') || {}).value;
         return modo === 'parcela' && n > 1 ? v * n : v;
     }
+
+    function brl(v) { return window.Fin.brl(v); }
     function pintar() {
-        var t = total(), s = 0, rows = linhas.querySelectorAll('[data-rateio-linha]');
+        var t = Math.round(TOTAL() * 100), s = 0, rows = linhas.querySelectorAll('[data-rateio-linha]');
         rows.forEach(function (r) {
-            var p = num(r.querySelector('[name=rateio_pct]').value); s += p;
-            r.querySelector('[data-rateio-valor]').textContent = p && t ? window.Fin.brl(t * p / 100) : '—';
+            var v = Math.round(num(r.querySelector('[name=rateio_valor]').value) * 100); s += v;
+            r.querySelector('[data-rateio-valor]').textContent = v && t ? (v * 100 / t).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + '%' : '—';
             r.querySelector('[data-rateio-tirar]').hidden = rows.length <= 2;
         });
-        s = Math.round(s * 100) / 100;
-        var ok = Math.abs(s - 100) < 0.01;
-        soma.className = 'text-xs mt-2 font-semibold ' + (ok ? 'text-emerald-700' : 'text-amber-700');
-        soma.textContent = 'Soma: ' + s.toLocaleString('pt-BR') + '%' + (ok ? ' ✓' : ' — precisa dar 100%') + (t ? ' · total ' + window.Fin.brl(t) : '');
+        var falta = t - s;
+        soma.className = 'text-xs font-semibold ' + (falta === 0 && t ? 'text-emerald-700' : 'text-amber-700');
+        soma.textContent = !t ? 'Informe o valor do lançamento.' : falta === 0 ? 'Rateado ' + brl(s / 100) + ' de ' + brl(t / 100) + ' ✓'
+            : falta > 0 ? 'Falta ratear ' + brl(falta / 100) + ' (de ' + brl(t / 100) + ')' : 'Passou ' + brl(-falta / 100) + ' do total de ' + brl(t / 100);
+        return falta;
+    }
+    function igual() {
+        var rows = linhas.querySelectorAll('[data-rateio-linha]'), n = rows.length, t = Math.round(TOTAL() * 100), base = Math.floor(t / n);
+        rows.forEach(function (r, i) { var v = i === n - 1 ? t - base * (n - 1) : base; r.querySelector('[name=rateio_valor]').value = (v / 100).toFixed(2).replace('.', ','); });
+        pintar();
+    }
+    function completar(campo) {
+        // Ao entrar num campo vazio, sugere o que falta.
+        if (campo.value.trim()) return;
+        var falta = pintar();
+        if (falta > 0) { campo.value = (falta / 100).toFixed(2).replace('.', ','); pintar(); campo.select(); }
     }
     function alternar() {
         painel.hidden = !liga.checked;
@@ -100,22 +114,19 @@ tem cobrança, `parcelas_nf` (as duplicatas: número, vencimento e valor, editá
         nova.querySelector('select').value = ''; nova.querySelector('input').value = '';
         linhas.appendChild(nova); pintar(); nova.querySelector('select').focus();
     });
-    painel.querySelector('[data-rateio-igual]').addEventListener('click', function () {
-        var rows = linhas.querySelectorAll('[data-rateio-linha]'), n = rows.length, base = Math.floor(10000 / n) / 100;
-        rows.forEach(function (r, i) { var v = i === n - 1 ? Math.round((100 - base * (n - 1)) * 100) / 100 : base; r.querySelector('[name=rateio_pct]').value = String(v).replace('.', ','); });
-        pintar();
-    });
+    painel.querySelector('[data-rateio-igual]').addEventListener('click', igual);
+    linhas.addEventListener('focusin', function (e) { if (e.target.matches('[name=rateio_valor]')) completar(e.target); });
     linhas.addEventListener('click', function (e) { var b = e.target.closest('[data-rateio-tirar]'); if (b && linhas.children.length > 2) { b.closest('[data-rateio-linha]').remove(); pintar(); } });
     liga.addEventListener('change', alternar);
     form.addEventListener('input', pintar);
     form.addEventListener('change', function (e) { if (e.target !== liga) pintar(); });
     form.addEventListener('submit', function (e) {
         if (!liga.checked) return;
-        var s = 0, lojas = [];
-        linhas.querySelectorAll('[data-rateio-linha]').forEach(function (r) { s += num(r.querySelector('[name=rateio_pct]').value); lojas.push(r.querySelector('select').value); });
+        var lojas = [], falta = pintar();
+        linhas.querySelectorAll('[data-rateio-linha]').forEach(function (r) { lojas.push(r.querySelector('select').value); });
         var erro = lojas.some(function (l) { return !l; }) ? 'Escolha a loja de cada linha do rateio.'
             : new Set(lojas).size !== lojas.length ? 'A mesma loja aparece duas vezes no rateio.'
-            : Math.abs(Math.round(s * 100) / 100 - 100) >= 0.01 ? 'Os percentuais do rateio precisam somar 100%.' : '';
+            : falta > 0 ? 'Ainda falta ratear ' + window.Fin.brl(falta / 100) + '.' : falta < 0 ? 'O rateio passou ' + window.Fin.brl(-falta / 100) + ' do total.' : '';
         if (erro) { e.preventDefault(); e.stopImmediatePropagation(); window.Fin.toast(erro, 'error'); }
     }, true);
     alternar();
