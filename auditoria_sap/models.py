@@ -573,3 +573,30 @@ class ChaveAutomacaoSAP(models.Model):
         if obj is None:
             obj, _ = cls.objects.get_or_create(pk=1, defaults={'chave': cls.nova_chave()})
         return obj
+
+
+class AvisoCargaEstoque(models.Model):
+    """O aviso de "estoque atualizado" de uma carga do SAP no grupo do WhatsApp.
+
+    Uma linha por carga (o carimbo ``AAAAMMDD_HHMMSS`` da MB52), gravada antes de
+    mandar: o ``unique`` é a disputa entre os workers e os outros servidores —
+    quem não consegue gravar não manda (``auditoria_sap/aviso_estoque.py``).
+    """
+
+    carga = models.CharField(max_length=20, unique=True, verbose_name='Carga (AAAAMMDD_HHMMSS)')
+    quando_carga = models.DateTimeField(null=True, blank=True)
+    grupo = models.CharField(max_length=80, blank=True, default='')
+    texto = models.TextField(blank=True, default='')
+    enviado = models.BooleanField(null=True, verbose_name='Saiu? (vazio = mandando ou não mandado)')
+    detalhe = models.CharField(max_length=255, blank=True, default='')
+    tentativas = models.PositiveSmallIntegerField(default=0)
+    tentado_em = models.DateTimeField(null=True, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = 'Aviso de carga do estoque'
+        verbose_name_plural = 'Avisos de carga do estoque'
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return f'Carga {self.carga} ({"enviado" if self.enviado else "não enviado"})'
