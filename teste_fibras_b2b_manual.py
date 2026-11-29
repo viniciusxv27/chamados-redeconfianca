@@ -124,12 +124,12 @@ try:
                                         status=kw.pop('status', Fibra.STATUS_AGENDADO), **kw)
 
         f_enc = fibra('ZZB1', '8100000001')                                   # Esteira: 3.6 ENCERRADA
-        f_st = fibra('ZZB2', '8100000002', status=Fibra.STATUS_PENDENTE)      # Esteira: 1.1 INSTALADA, mas à mão
+        f_st = fibra('ZZB2', '8100000002', status=Fibra.STATUS_PENDENTE_RETENCAO)      # Esteira: 1.1 INSTALADA, mas à mão
         f_ag = fibra('ZZB3', '8100000003')                                    # agenda à mão ≠ da Esteira
         f_vinc = fibra('ZZB4', '9999')                                        # ORDEM vinculada à mão, fora da Esteira
         f_b2b = fibra('ZZB5', 'S000007529271', cpf='01.834.552/0001-68')       # B2B
         f_nl = fibra('ZZB6', '8100000099')                                    # sem ORDEM: Não localizado
-        services.change_status(f_st, Fibra.STATUS_PENDENTE, changed_by=ilha)
+        services.change_status(f_st, Fibra.STATUS_PENDENTE_RETENCAO, changed_by=ilha)
         services.mudar_agendamento(f_ag, date(2031, 3, 20), changed_by=ilha)
         Fibra.objects.filter(pk=f_vinc.pk).update(ordem_manual='8100000077')
 
@@ -143,7 +143,7 @@ try:
             for f in (f_enc, f_st, f_ag, f_vinc, f_b2b, f_nl):
                 f.refresh_from_db()
             t('3.6 ENCERRADA virou Problema', f_enc.status == Fibra.STATUS_PROBLEMA, f_enc.status)
-            t('status posto à mão não mudou (Esteira diz instalada)', f_st.status == Fibra.STATUS_PENDENTE
+            t('status posto à mão não mudou (Esteira diz instalada)', f_st.status == Fibra.STATUS_PENDENTE_RETENCAO
               and f_st.status_manual, f_st.status)
             t('agendamento posto à mão não mudou', f_ag.data_agendamento == date(2031, 3, 20) and f_ag.agendamento_manual,
               f_ag.data_agendamento)
@@ -156,13 +156,13 @@ try:
         print('== A lista ==')
         r = ci.get('/fibras/', {'periodo': 'todos', 'pdv': 'ZZ LOJA B2B'})
         col = {f.numero_da_venda: f.coluna for c in r.context['colunas'] for f in c['items']}
-        t('manual fica no status dele, não em Não localizado', col['ZZB2'] == Fibra.STATUS_PENDENTE, col['ZZB2'])
+        t('manual fica no status dele, não em Não localizado', col['ZZB2'] == Fibra.STATUS_PENDENTE_RETENCAO, col['ZZB2'])
         t('vínculo à mão não vai para Não localizado', col['ZZB4'] != quadro.NAO_LOCALIZADO, col['ZZB4'])
         t('B2B fica no status dela, não em Não localizado', col['ZZB5'] == Fibra.STATUS_AGENDADO, col['ZZB5'])
         t('venda sem ORDEM vai para Não localizado', col['ZZB6'] == quadro.NAO_LOCALIZADO, col['ZZB6'])
         h = r.content.decode()
         t('coluna "Por quê" com a frase e os detalhes', '>Por quê</th>' in h and 'ver detalhes' in h)
-        t('por quê do manual diz quem pôs à mão', 'Pendente posto à mão por ZZ Ilha' in h)
+        t('por quê do manual diz quem pôs à mão', 'Pendente retenção posto à mão por ZZ Ilha' in h)
         t('por quê da ENCERRADA cita a Esteira', '3.6 ENCERRADA' in h and 'Vendas com problema: a ORDEM 8100000001' in h)
         t('por quê da B2B', 'venda B2B (cliente com CNPJ)' in h)
         t('por quê do Não localizado', 'Não localizado: a venda nunca casou' in h)

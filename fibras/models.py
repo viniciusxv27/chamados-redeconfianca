@@ -14,18 +14,25 @@ class Fibra(models.Model):
     """
 
     STATUS_AGENDADO = 'agendado'
-    STATUS_PENDENTE = 'pendente'
+    STATUS_PENDENTE = 'pendente'                          # saiu em 28/11/2026: só as antigas, com alerta
+    STATUS_PENDENTE_AGENDAMENTO = 'pendente_agendamento'
+    STATUS_PENDENTE_RETENCAO = 'pendente_retencao'
     STATUS_PROBLEMA = 'problema'
     STATUS_INSTALADO = 'instalado'
     STATUS_CANCELADO = 'cancelado'
 
     STATUS_CHOICES = [
         (STATUS_AGENDADO, 'Agendado'),
-        (STATUS_PENDENTE, 'Pendente'),
+        (STATUS_PENDENTE_AGENDAMENTO, 'Pendente agendamento'),
+        (STATUS_PENDENTE_RETENCAO, 'Pendente retenção'),
+        (STATUS_PENDENTE, 'Pendente (reclassificar)'),
         (STATUS_PROBLEMA, 'Vendas com problema'),
         (STATUS_INSTALADO, 'Instalado'),
         (STATUS_CANCELADO, 'Cancelado'),
     ]
+    # O que se escolhe à mão: "Pendente" saiu (28/11/2026). As vendas que já estavam nele continuam lá,
+    # com alerta, até alguém escolher Pendente agendamento ou Pendente retenção.
+    STATUS_ESCOLHA = [c for c in STATUS_CHOICES if c[0] != 'pendente']
 
     numero_da_venda = models.CharField('Número da venda', max_length=60, unique=True)
     numero_protocolo = models.CharField(

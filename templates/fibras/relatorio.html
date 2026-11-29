@@ -131,7 +131,7 @@
     {% for b in blocos %}
     <a href="{% url 'fibras:lista' %}?status={{ b.key }}{% if periodo_qs %}&amp;{{ periodo_qs }}{% endif %}" class="fb-kpi" data-st="{{ b.key }}" style="animation-delay: {{ forloop.counter }}0ms">
       <div class="fb-kpi-topo"><span>{{ b.label }}</span>
-        <i class="fas {% if b.key == 'agendado' %}fa-calendar-check{% elif b.key == 'pendente' %}fa-hourglass-half{% elif b.key == 'problema' %}fa-triangle-exclamation{% elif b.key == 'instalado' %}fa-circle-check{% elif b.key == 'cancelado' %}fa-ban{% else %}fa-circle-question{% endif %}" aria-hidden="true"></i>
+        <i class="fas {% if b.key == 'agendado' %}fa-calendar-check{% elif b.key == 'pendente' %}fa-triangle-exclamation{% elif b.key == 'pendente_agendamento' %}fa-calendar-plus{% elif b.key == 'pendente_retencao' %}fa-user-shield{% elif b.key == 'problema' %}fa-triangle-exclamation{% elif b.key == 'instalado' %}fa-circle-check{% elif b.key == 'cancelado' %}fa-ban{% else %}fa-circle-question{% endif %}" aria-hidden="true"></i>
       </div>
       <b data-contar="{{ b.qtd }}">{{ b.qtd }}</b>
       <span class="fb-kpi-pct">{{ b.percent }}% do total</span>

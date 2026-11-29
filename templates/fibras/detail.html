@@ -178,6 +178,7 @@
       {% if fb_pode.status_alterar %}
       <section class="fb-card" style="animation-delay:80ms">
         <div class="fb-card-cab"><h2><i class="fas fa-arrows-rotate" aria-hidden="true"></i> Alterar status</h2></div>
+        {% if pendente_antigo %}<div class="fb-aviso" role="alert" style="margin-bottom:10px"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div><b class="fb-aviso-tit">Reclassifique esta venda</b>"Pendente" saiu. Escolha <b>Pendente agendamento</b> ou <b>Pendente retenção</b> (ou outro status).</div></div>{% endif %}
         <form method="post" action="{% url 'fibras:change_status' fibra.pk %}" id="fbFormStatus">{% csrf_token %}
           <fieldset style="border:0;margin:0;padding:0">
             <legend class="fb-rotulo">Novo status</legend>

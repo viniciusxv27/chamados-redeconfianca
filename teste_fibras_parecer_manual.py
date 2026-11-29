@@ -142,12 +142,12 @@ try:
     t('e a próxima Esteira volta a mandar', fm.status == Fibra.STATUS_INSTALADO, fm.status)
 
     print('\n== VIVO GO: CANCELAMENTO NÃO PASSA POR CIMA DO MANUAL ==')
-    ci.post(f'/fibras/{fa.pk}/status/ajax/', {'status': Fibra.STATUS_PENDENTE})
+    ci.post(f'/fibras/{fa.pk}/status/ajax/', {'status': Fibra.STATUS_PENDENTE_AGENDAMENTO})
     linha_go = {'numero_da_venda': 'ZZP2', 'venda_ativa': '0', 'cpf': '090.260.267-57', 'data_da_venda': D}
     with mock.patch.object(services, 'fetch_fibras_from_mysql', return_value=[linha_go]):
         services.sync_fibras(year=2031, month=4)
     fa.refresh_from_db()
-    t('venda manual não vira Cancelado pela sincronização', fa.status == Fibra.STATUS_PENDENTE and fa.status_manual, fa.status)
+    t('venda manual não vira Cancelado pela sincronização', fa.status == Fibra.STATUS_PENDENTE_AGENDAMENTO and fa.status_manual, fa.status)
 
     print('\n== SETA DE VOLTAR ==')
     for url in ('/fibras/', '/fibras/relatorio/'):

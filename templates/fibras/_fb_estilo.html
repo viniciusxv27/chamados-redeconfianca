@@ -12,7 +12,7 @@
   --fb-ease: cubic-bezier(.2,.8,.2,1);
   /* cores por status */
   --st-agendado: #0071E3; --st-pendente: #E08A00; --st-problema: #E0352B; --st-instalado: #1E9E4A;
-  --st-cancelado: #6E6E73; --st-nao_localizado: #7C4DCC;
+  --st-cancelado: #6E6E73; --st-nao_localizado: #7C4DCC; --st-pendente_agendamento: #B07800; --st-pendente_retencao: #D2601A;
   background: var(--fb-bg); color: var(--fb-texto); border-radius: 18px; padding: 22px 26px 40px;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; min-width: 0; max-width: 100%;
@@ -24,7 +24,7 @@ html.dark .fb {
   --fb-sombra: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
   --fb-sombra-lg: 0 12px 40px rgba(0,0,0,.5);
   --st-agendado: #4A9EFF; --st-pendente: #F5A524; --st-problema: #FF6961; --st-instalado: #34C759;
-  --st-cancelado: #9AA3B5; --st-nao_localizado: #A98BF0;
+  --st-cancelado: #9AA3B5; --st-nao_localizado: #A98BF0; --st-pendente_agendamento: #E8B339; --st-pendente_retencao: #FF9A5C;
   --fb-verde: #34C759; --fb-vermelho: #FF6961; --fb-amarelo: #F5A524; --fb-azul: #4A9EFF; --fb-roxo: #A98BF0;
 }
 .fb *, .fb *::before, .fb *::after { box-sizing: border-box; }
@@ -42,6 +42,8 @@ html.dark .fb {
 .fb [data-st] { --st: var(--fb-suave-2); }
 .fb [data-st="agendado"] { --st: var(--st-agendado); }
 .fb [data-st="pendente"] { --st: var(--st-pendente); }
+.fb [data-st="pendente_agendamento"] { --st: var(--st-pendente_agendamento); }
+.fb [data-st="pendente_retencao"] { --st: var(--st-pendente_retencao); }
 .fb [data-st="problema"] { --st: var(--st-problema); }
 .fb [data-st="instalado"] { --st: var(--st-instalado); }
 .fb [data-st="cancelado"] { --st: var(--st-cancelado); }

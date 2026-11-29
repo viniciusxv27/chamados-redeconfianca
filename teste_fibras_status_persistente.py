@@ -242,7 +242,7 @@ t('corrida na sincronização: status salvo no meio fica (e o valor atualiza)', 
 
 print('\n== DETALHE ==')
 Fibra.objects.filter(pk=fa.pk).update(retorno_myrella='texto antigo')
-r = ci.post(f'/fibras/{fa.pk}/status/', {'status': Fibra.STATUS_PENDENTE, 'retorno': ''})
+r = ci.post(f'/fibras/{fa.pk}/status/', {'status': Fibra.STATUS_PENDENTE_AGENDAMENTO, 'retorno': ''})
 recarregar(fa)
 t('apagar o retorno no detalhe grava vazio', r.status_code == 302 and fa.retorno_myrella == '' and fa.status_manual,
   repr(fa.retorno_myrella))
@@ -267,7 +267,7 @@ t('depois o status', not fm.status_manual and fm.status == Fibra.STATUS_INSTALAD
 ci.post(f'/fibras/{fr.pk}/seguir-esteira/')
 recarregar(fr)
 t('sem campo: volta tudo', not fr.status_manual and not fr.agendamento_manual and fr.data_agendamento == date(2031, 4, 12)
-  and fr.status == Fibra.STATUS_PENDENTE, (fr.status, fr.data_agendamento))
+  and fr.status == Fibra.STATUS_PENDENTE_AGENDAMENTO, (fr.status, fr.data_agendamento))  # 3.2 → Pendente agendamento (28/11/2026)
 
 print('\n== MIGRAÇÃO 0008: QUEM JÁ MUDOU O AGENDAMENTO NA LISTA ==')
 mig = importlib.import_module('fibras.migrations.0008_agendamento_manual')

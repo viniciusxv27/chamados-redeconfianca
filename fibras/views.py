@@ -201,6 +201,7 @@ def lista(request):
         'filtro_ordem': filtros['ordem'],
         'filtro_b2b': filtros['b2b'],
         'status_choices': Fibra.STATUS_CHOICES,
+        'status_escolha': Fibra.STATUS_ESCOLHA,
         'situacoes': [(c['key'], c['label'], c['count']) for c in colunas],
         'total_lista': sum((f.valor or 0 for f in fibras)),
         'validacao': quadro.em_cache('validacao', lambda: _validacao_do_quadro(qs, de, ate, is_ilha),
@@ -234,7 +235,9 @@ def detail(request, pk: int):
         'esteira_atual': fibra.esteira_atual() if fibra.agendamento_manual else None,
         'incidentes': incidentes,
         'historico': historico,
-        'status_choices': Fibra.STATUS_CHOICES,
+        # "Pendente" saiu da escolha (28/11/2026); a venda que ainda está nele ganha o alerta na tela.
+        'status_choices': Fibra.STATUS_ESCOLHA,
+        'pendente_antigo': fibra.status == Fibra.STATUS_PENDENTE,
     })
 
 
@@ -276,7 +279,7 @@ def seguir_esteira_view(request, pk: int):
 @exige('status.alterar')
 @require_POST
 def change_status_ajax(request, pk: int):
-    """Status pelo arrastar do Kanban e pelo seletor da Lista — retorna JSON.
+    """Status pelo seletor da lista — retorna JSON.
 
     Grava na hora e vira status "à mão": a importação da Esteira e a sincronização do Vivo GO
     não trocam mais (até "Voltar a seguir a Esteira" no detalhe). O retorno da Ilha fica como está.
