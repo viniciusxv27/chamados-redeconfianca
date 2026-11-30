@@ -7,6 +7,7 @@ app_name = 'power_bi'
 urlpatterns = [
     path('', views.power_bi_list_view, name='list'),
     path('<int:report_id>/', views.power_bi_viewer, name='viewer'),
+    path('<int:report_id>/app/', views.power_bi_viewer_app, name='viewer_app'),  # só o painel (app)
     path('metas/', views.goals_list_view, name='goals_list'),
     path('manage/', views.manage_power_bi_view, name='manage'),
     path('manage/export-excel/', views.export_power_bi_excel_view, name='export_excel'),

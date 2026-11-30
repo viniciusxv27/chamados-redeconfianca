@@ -3,7 +3,7 @@
     "name": "Rede Confiança",
     "slug": "rede-confianca",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "redeconfianca",
     "userInterfaceStyle": "automatic",
@@ -38,7 +38,8 @@
         {
           "backgroundColor": "#0A0A0A",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 96
+          "imageWidth": 228,
+          "resizeMode": "contain"
         }
       ],
       "expo-secure-store",
@@ -59,7 +60,30 @@
           "defaultChannel": "default"
         }
       ],
-      "expo-video"
+      "expo-video",
+      "expo-sharing",
+      "expo-screen-orientation",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "O app usa a câmera para a foto da batida de ponto, para ler códigos de barras (IMEI/serial) na contagem de estoque e para fotos de chamados e do Feed da rede.",
+          "microphonePermission": "O app usa o microfone para gravar o som dos vídeos.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O app usa a sua localização só no momento de bater o ponto, como o portal faz."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "O app usa o microfone para gravar reuniões da Agenda e o som dos vídeos que você publica."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -45,9 +45,19 @@ const ROTAS_DE_MODULO: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^\/social\/?$/, () => '/feed'],
 ];
 
-export function abrirNoPortal(caminho: string) {
-  const url = /^https?:\/\//.test(caminho) ? caminho : `${URL_PORTAL}${caminho.startsWith('/') ? '' : '/'}${caminho}`;
-  return WebBrowser.openBrowserAsync(url, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET });
+/**
+ * Abre uma página do portal (ou um endereço de fora) DENTRO do app: tela /portal com WebView,
+ * já logada no portal pela ponte do token (api_mobile/portal_sessao.py). Nada vai para o navegador.
+ */
+export function abrirNoPortal(caminho: string, titulo?: string, opcoes?: { paisagem?: boolean }) {
+  router.push({ pathname: '/portal' as Href as never, params: { caminho, ...(titulo ? { titulo } : {}), ...(opcoes?.paisagem ? { paisagem: '1' } : {}) } });
+  return Promise.resolve();
+}
+
+/** Só para o que a WebView não sabe abrir (arquivo para baixar e salvar fora do app). */
+export function abrirNoNavegador(url: string) {
+  const completo = /^https?:\/\//.test(url) ? url : `${URL_PORTAL}${url.startsWith('/') ? '' : '/'}${url}`;
+  return WebBrowser.openBrowserAsync(completo, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET });
 }
 
 /** Abre o link de uma notificação. Devolve true se virou tela do app. */

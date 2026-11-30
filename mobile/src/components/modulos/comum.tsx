@@ -4,7 +4,7 @@
  * todos terem o mesmo jeito: barra com voltar, título grande, lista com puxar
  * para atualizar, estados de carregando/erro/vazio.
  */
-import * as WebBrowser from 'expo-web-browser';
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
@@ -103,9 +103,10 @@ export function EsqueletoBloco({ linhas = 3 }: { linhas?: number }) {
   );
 }
 
-/** Abre arquivo protegido (link assinado da API: vale 5 min) no navegador do app. */
-export function abrirArquivo(url: string) {
-  return WebBrowser.openBrowserAsync(url, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET });
+/** Abre arquivo protegido (link assinado da API: vale 5 min) DENTRO do app: tela /arquivo (PDF, imagem…). */
+export function abrirArquivo(url: string, nome?: string) {
+  router.push({ pathname: '/arquivo' as never, params: { url, ...(nome ? { nome } : {}) } });
+  return Promise.resolve();
 }
 
 export { mensagemDoErro };

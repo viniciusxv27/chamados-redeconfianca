@@ -11,6 +11,7 @@ import {
 } from '@expo-google-fonts/montserrat';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
@@ -24,6 +25,8 @@ import { ProvedorSessao, useSessao } from '@/providers/sessao';
 import { ProvedorTema, useTema } from '@/providers/tema';
 
 SplashScreen.preventAutoHideAsync();
+// O app é em pé; só a página do portal com painel (Power BI) libera virar de lado (src/app/portal.tsx).
+void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
 // A splash nativa só some quando a abertura animada já está na tela (mesmo desenho: sem piscar).
 // (No Expo Go essa opção não existe — só em build próprio; lá ela é pulada para não poluir o log.)
 if (Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
@@ -116,6 +119,9 @@ function Navegacao() {
         <Stack.Protected guard={logado && (!bloqueio || bloqueio.tipo === 'curso')}>
           <Stack.Screen name="modulo" />
         </Stack.Protected>
+        {/* Página do portal por dentro do app: aberta em qualquer estado (no login, "esqueci a senha"). */}
+        <Stack.Screen name="portal" />
+        <Stack.Screen name="arquivo" />
       </Stack>
       <PushDoPortal />
     </ThemeProvider>

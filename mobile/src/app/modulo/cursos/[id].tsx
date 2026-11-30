@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { abrirNoPortal } from '@/utils/links';
 import { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
@@ -102,7 +102,7 @@ function Conteudo({ curso: c, recarregar }: { curso: CursoDetalhe; recarregar: (
             <Botao
               titulo="Abrir o curso na Vivo"
               icone="open-outline"
-              onPress={() => void WebBrowser.openBrowserAsync(c.link ?? '', { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET })}
+              onPress={() => void abrirNoPortal(c.link ?? '')}
             />
           ) : null}
         </Cartao>

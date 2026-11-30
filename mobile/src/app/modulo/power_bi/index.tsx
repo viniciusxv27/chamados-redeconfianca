@@ -1,19 +1,17 @@
 /**
  * Power BI — os dashboards do /power-bi/ liberados para a pessoa (mesmo recorte
  * da web: setor, grupo, hierarquia e liberação individual), com busca e filtro
- * por origem. O app não tem WebView: o painel abre no navegador do sistema
- * (direto, se o cadastro permite nova guia; senão pela página do portal).
+ * por origem. O painel abre dentro do app, na tela inteira (/power-bi/<id>/app/).
  */
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
-import { BotaoIcone, Campo, Cartao, Chip, Entrada, EstadoVazio, Icone, type NomeIcone, Texto } from '@/components/ui';
+import { Campo, Cartao, Chip, Entrada, EstadoVazio, Icone, type NomeIcone, Texto } from '@/components/ui';
 import { marca, raios } from '@/constants/theme';
-import { useAbrirDashboard, useDashboards } from '@/hooks/modulos/power_bi';
+import { useDashboards } from '@/hooks/modulos/power_bi';
 import { useCores } from '@/providers/tema';
-import { mensagemDoErro } from '@/services/api';
 import type { Dashboard } from '@/services/modulos/power_bi';
 import { comAlfa } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
@@ -57,10 +55,8 @@ function semAcento(s: string) {
 
 export default function PowerBi() {
   const { data, isPending, error, refetch, isRefetching } = useDashboards();
-  const abrir = useAbrirDashboard();
   const [busca, setBusca] = useState('');
   const [origem, setOrigem] = useState<Origem>('todos');
-  const [abrindo, setAbrindo] = useState<number | null>(null);
 
   const lista = useMemo(() => data ?? [], [data]);
   const temAsDuas = lista.some((d) => d.origem === 'power_bi') && lista.some((d) => d.origem === 'outros');
@@ -71,14 +67,10 @@ export default function PowerBi() {
     );
   }, [lista, busca, origem]);
 
+  // O painel abre DENTRO do app, na tela inteira (/power-bi/<id>/app/ do portal: mesma conferência
+  // de acesso e o mesmo registro de abertura do viewer da web), e pode virar o celular de lado.
   function aoAbrir(d: Dashboard) {
-    if (abrindo) return;
-    setAbrindo(d.id);
-    abrir.mutate(d.id, {
-      onSuccess: (r) => void abrirNoPortal(r.url),
-      onError: (e) => Alert.alert('Não deu para abrir', mensagemDoErro(e)),
-      onSettled: () => setAbrindo(null),
-    });
+    void abrirNoPortal(`/power-bi/${d.id}/app/`, d.nome, { paisagem: true });
   }
 
   const subtitulo = data ? `${lista.length} ${lista.length === 1 ? 'dashboard liberado' : 'dashboards liberados'}` : 'Dashboards do seu perfil';
@@ -91,7 +83,7 @@ export default function PowerBi() {
       erro={error}
       aoAtualizar={refetch}
       atualizando={isRefetching}
-      direita={<BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal('/power-bi/')} />}>
+      direita={undefined}>
       {lista.length === 0 ? (
         <EstadoVazio icone="analytics-outline" titulo="Nenhum dashboard liberado" texto="Peça ao SUPERADMIN a liberação do acesso." />
       ) : (
@@ -111,7 +103,7 @@ export default function PowerBi() {
           ) : (
             filtrados.map((d, i) => (
               <Entrada key={d.id} indice={i < 10 ? i : 0}>
-                <CartaoDashboard dashboard={d} abrindo={abrindo === d.id} onPress={() => aoAbrir(d)} />
+                <CartaoDashboard dashboard={d} abrindo={false} onPress={() => aoAbrir(d)} />
               </Entrada>
             ))
           )}

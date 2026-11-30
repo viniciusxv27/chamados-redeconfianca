@@ -24,8 +24,9 @@ from ..permissoes import PortalBloqueado, bloqueio_do_usuario
 logger = logging.getLogger(__name__)
 
 # Ordem em que aparecem no app.
-CHAVES = ['impulso', 'ponto', 'agenda', 'cursos', 'contracheque', 'documentos', 'comissao', 'simulador', 'gestao_metas', 'vendas',
-          'power_bi', 'power_bi_metas', 'mercadinho', 'facilitador', 'checklists', 'quadro_hc', 'cameras', 'usuarios']
+CHAVES = ['impulso', 'ponto', 'folha_ponto', 'agenda', 'cursos', 'contracheque', 'documentos', 'comissao', 'simulador', 'gestao_metas',
+          'progresso', 'rotina_adm', 'financeiro', 'vendas', 'power_bi', 'power_bi_metas', 'mercadinho', 'facilitador', 'checklists',
+          'quadro_hc', 'cameras', 'usuarios', 'assistente']
 
 
 def carregar(chave):

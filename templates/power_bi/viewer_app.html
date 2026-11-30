@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ report.name }}</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0A0A0A; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #carregando { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #9CA3AF; font: 15px -apple-system, Roboto, sans-serif; }
+</style>
+</head>
+<body>
+{% comment %}Painel do Power BI na tela inteira, para o app (power_bi_viewer_app). Mesmo embed do viewer.html.{% endcomment %}
+<div id="carregando">Carregando o painel…</div>
+<iframe title="{{ report.name }}" src="{{ report.embed_url }}" allowfullscreen="true"
+        onload="document.getElementById('carregando').style.display='none'"></iframe>
+</body>
+</html>

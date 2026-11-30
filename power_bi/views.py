@@ -10,7 +10,7 @@ from django.db.models.functions import TruncDate
 from django.db import transaction
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -684,6 +684,22 @@ def power_bi_viewer(request, report_id):
             'report': report,
         }
     )
+
+
+@login_required
+def power_bi_viewer_app(request, report_id):
+    """O mesmo painel do ``power_bi_viewer``, só o painel na tela inteira: é o que o app mostra por
+    dentro (WebView logada pela ponte do api_mobile). Mesma conferência (ativo + ``is_visible_to``)
+    e o mesmo registro de acesso; sem permissão = 404 (não há lista para onde voltar no app)."""
+    report = get_object_or_404(
+        PowerBIReport.objects.prefetch_related('allowed_groups', 'allowed_sectors', 'allowed_users'),
+        id=report_id,
+        is_active=True,
+    )
+    if not report.is_visible_to(request.user):
+        raise Http404
+    PowerBIAccessLog.objects.create(report=report, user=request.user)
+    return render(request, 'power_bi/viewer_app.html', {'report': report})
 
 
 @login_required

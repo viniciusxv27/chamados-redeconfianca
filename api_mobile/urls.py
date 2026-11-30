@@ -28,6 +28,7 @@ urlpatterns = [
     path('modulos/', views.modulos, name='modulos'),
     # Feed da rede (/social/ do portal): api_mobile/social.py
     path('social/', include('api_mobile.social')),
+    path('portal/', include('api_mobile.portal_sessao')),  # página do portal dentro do app (WebView)
     path('arquivo/<str:assinatura>/', arquivos.baixar, name='arquivo'),
     # Um arquivo por módulo (api_mobile/modulos/<chave>.py), cada um com a regra do próprio app.
     path('m/impulso/', include('api_mobile.modulos.impulso')),
@@ -46,6 +47,11 @@ urlpatterns = [
     path('m/power_bi/', include('api_mobile.modulos.power_bi')),
     path('m/power_bi_metas/', include('api_mobile.modulos.power_bi_metas')),
     path('m/mercadinho/', include('api_mobile.modulos.mercadinho')),
+    path('m/folha_ponto/', include('api_mobile.modulos.folha_ponto')),
+    path('m/progresso/', include('api_mobile.modulos.progresso')),
+    path('m/rotina_adm/', include('api_mobile.modulos.rotina_adm')),
+    path('m/financeiro/', include('api_mobile.modulos.financeiro')),
+    path('m/assistente/', include('api_mobile.modulos.assistente')),
     path('m/facilitador/', include('api_mobile.modulos.facilitador')),
     path('m/gestao_metas/', include('api_mobile.modulos.gestao_metas')),
 ]
