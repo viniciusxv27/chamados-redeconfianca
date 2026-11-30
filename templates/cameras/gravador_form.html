@@ -31,86 +31,99 @@
 Conexão direta Intelbras (30/11/2026): o gravador manda evento + foto pelo Upload HTTP da API
 Intelbras para o endereço desta loja. Sem agente e sem abrir porta na loja. Regra em cameras/intelbras.py.
 {% endcomment %}
-<section class="ca-card ca-direta" id="conexao-direta">
-    <div class="ca-direta-topo">
-        <div>
-            <h2><i class="fas fa-satellite-dish"></i> Conexão direta Intelbras <small>(sem agente)</small></h2>
-            <p>O próprio gravador manda cada evento com a foto para o portal (Upload HTTP da API Intelbras). Não precisa de computador na loja nem abrir porta no roteador.</p>
+<section class="ca-card ca-direta{% if gravador.conexao_direta %} ligada{% endif %}" id="conexao-direta">
+    <header class="ca-direta-cabeca">
+        <span class="ca-direta-selo"><i class="fas fa-satellite-dish"></i></span>
+        <div class="ca-direta-titulo">
+            <h2>Conexão direta Intelbras</h2>
+            <p>O gravador manda cada evento com a foto para o portal. Sem agente, sem computador na loja e sem abrir porta no roteador.</p>
         </div>
         {% if gravador.conexao_direta %}
         <span class="ca-direta-estado {% if gravador.upload_recente %}ok{% elif gravador.upload_ultimo_em %}velho{% else %}espera{% endif %}">
-            {% if gravador.upload_ultimo_em %}Último envio {{ gravador.upload_ultimo_em|date:"d/m H:i" }} · {{ gravador.upload_recebidos }} recebido{{ gravador.upload_recebidos|pluralize }}{% else %}Esperando o 1º envio do gravador{% endif %}
+            <i></i>{% if gravador.upload_recente %}Recebendo{% elif gravador.upload_ultimo_em %}Sem envio há mais de 24 h{% else %}Esperando o 1º envio{% endif %}
         </span>
         {% endif %}
-    </div>
+    </header>
+
     {% if not gravador.conexao_direta %}
-    <form method="post" action="{% url 'cameras:gravador_conexao_direta' gravador.id %}">{% csrf_token %}
-        <input type="hidden" name="acao" value="ligar">
-        <button class="ca-botao"><i class="fas fa-plug"></i>Ligar a conexão direta</button>
-    </form>
+    <div class="ca-direta-vazio">
+        <ul class="ca-direta-vantagens">
+            <li><i class="fas fa-desktop"></i><strong>Sem agente</strong><span>Nada para instalar no computador da loja.</span></li>
+            <li><i class="fas fa-lock"></i><strong>Sem abrir porta</strong><span>É o gravador que chama o portal, pela internet da loja.</span></li>
+            <li><i class="fas fa-bell"></i><strong>Mesmos alertas</strong><span>Loja fechada, permanência e objeto retirado, com foto e IA.</span></li>
+        </ul>
+        <form method="post" action="{% url 'cameras:gravador_conexao_direta' gravador.id %}">{% csrf_token %}
+            <input type="hidden" name="acao" value="ligar">
+            <button class="ca-botao ca-direta-ligar"><i class="fas fa-plug"></i>Ligar a conexão direta</button>
+        </form>
+    </div>
     {% else %}
-    {% if gravador.upload_ultimo_evento %}<p class="ca-direta-ultimo{% if 'Atenção' in gravador.upload_ultimo_evento %} ca-ambar{% endif %}">Último evento: {{ gravador.upload_ultimo_evento }}</p>{% endif %}
+    <div class="ca-direta-numeros">
+        <div><span>Último envio</span><strong>{% if gravador.upload_ultimo_em %}{{ gravador.upload_ultimo_em|date:"d/m H:i" }}{% else %}—{% endif %}</strong></div>
+        <div><span>Envios recebidos</span><strong>{{ gravador.upload_recebidos }}</strong></div>
+        <div class="{% if 'Atenção' in gravador.upload_ultimo_evento %}atencao{% endif %}"><span>Último evento</span><strong title="{{ gravador.upload_ultimo_evento }}">{{ gravador.upload_ultimo_evento|default:"—" }}</strong></div>
+    </div>
+
     <ol class="ca-direta-passos">
-        <li><strong>Abra o gravador pelo navegador</strong> num computador da loja: <span class="ca-mono">http://{{ gravador.ip_local|default:"IP-do-gravador" }}</span> e entre com o usuário e a senha do gravador.</li>
-        <li><strong>Menu Evento › Upload Automático</strong> (em alguns modelos: Rede › Upload HTTP). Adicione um servidor com:
-            <dl class="ca-direta-dados">
-                <dt>Habilitar / Enviar imagem</dt><dd>Sim</dd>
-                <dt>Endereço</dt><dd><span class="ca-mono">{{ direta.servidor }}</span> <button type="button" class="ca-copiar" data-copiar="{{ direta.servidor }}"><i class="far fa-copy"></i></button></dd>
-                <dt>Porta</dt><dd><span class="ca-mono">443</span> com HTTPS (sem HTTPS no gravador: porta 80)</dd>
-                <dt>Caminho</dt><dd><span class="ca-mono ca-quebra">{{ direta.caminho }}</span> <button type="button" class="ca-copiar" data-copiar="{{ direta.caminho }}"><i class="far fa-copy"></i></button></dd>
-                <dt>Autenticação</dt><dd>Basic · usuário <span class="ca-mono">portal</span> · senha: a chave do caminho</dd>
-                <dt>Eventos</dt><dd>{% for e in direta.eventos %}<span class="ca-mono ca-etiqueta">{{ e }}</span>{% endfor %}</dd>
-            </dl>
+        <li>
+            <b>1</b>
+            <div><strong>Abra o gravador pelo navegador</strong>
+                <p>Num computador da loja, em <span class="ca-mono">http://{{ gravador.ip_local|default:"IP-do-gravador" }}</span>, com o usuário e a senha do gravador.</p></div>
         </li>
-        <li><strong>Em Evento › Detecção de movimento</strong> (e nas regras de análise inteligente, se usar), marque <em>Upload</em> / <em>Enviar imagem</em> em cada câmera.</li>
-        <li>Confira aqui em cima: ao primeiro movimento, aparece "Último envio".</li>
+        <li>
+            <b>2</b>
+            <div><strong>Menu Evento › Upload Automático</strong> <small>(em alguns modelos: Rede › Upload HTTP)</small>
+                <p>Adicione um servidor com estes dados e marque <em>Habilitar</em> e <em>Enviar imagem</em>:</p>
+                <div class="ca-direta-campos">
+                    <div class="ca-direta-campo"><span>Endereço</span><code>{{ direta.servidor }}</code><button type="button" data-copiar="{{ direta.servidor }}" title="Copiar"><i class="far fa-copy"></i></button></div>
+                    <div class="ca-direta-campo"><span>Porta</span><code>443</code><em>com HTTPS · sem HTTPS: 80</em></div>
+                    <div class="ca-direta-campo largo"><span>Caminho</span><code>{{ direta.caminho }}</code><button type="button" data-copiar="{{ direta.caminho }}" title="Copiar"><i class="far fa-copy"></i></button></div>
+                    <div class="ca-direta-campo"><span>Autenticação</span><code>Basic</code></div>
+                    <div class="ca-direta-campo"><span>Usuário</span><code>portal</code><button type="button" data-copiar="portal" title="Copiar"><i class="far fa-copy"></i></button></div>
+                    <div class="ca-direta-campo largo"><span>Senha</span><code>a chave do caminho (o trecho depois de /intelbras/)</code></div>
+                </div>
+                <div class="ca-direta-eventos"><span>Eventos</span>{% for e in direta.eventos %}<i>{{ e }}</i>{% endfor %}</div>
+            </div>
+        </li>
+        <li>
+            <b>3</b>
+            <div><strong>Evento › Detecção de movimento</strong>
+                <p>Em cada câmera (e nas regras de análise inteligente, se usar), marque <em>Upload</em> / <em>Enviar imagem</em>.</p></div>
+        </li>
+        <li>
+            <b><i class="fas fa-check"></i></b>
+            <div><strong>Pronto</strong>
+                <p>Ao primeiro movimento, o "Último envio" aqui em cima muda e o selo fica verde.</p></div>
+        </li>
     </ol>
+
     {% if direta.link %}
-    <div class="ca-direta-link">
-        <p><i class="fas fa-wand-magic-sparkles"></i> <strong>Atalho:</strong> num computador <em>da rede da loja</em>, abra o link abaixo. O gravador pede o login dele e aplica tudo de uma vez (responde "OK"). Pode reiniciar as imagens por alguns segundos.</p>
-        <div class="ca-direta-link-linha"><input readonly value="{{ direta.link }}" class="ca-mono" onclick="this.select()"><button type="button" class="ca-botao pequeno" data-copiar="{{ direta.link }}"><i class="far fa-copy"></i>Copiar link</button></div>
+    <div class="ca-direta-atalho">
+        <div class="ca-direta-atalho-cabeca"><i class="fas fa-wand-magic-sparkles"></i><div><strong>Atalho: configurar tudo de uma vez</strong>
+            <p>Num computador <em>da rede da loja</em>, abra o link. O gravador pede o login dele, aplica e responde "OK". As imagens podem piscar por alguns segundos.</p></div></div>
+        <div class="ca-direta-atalho-linha"><input readonly value="{{ direta.link }}" class="ca-mono" onclick="this.select()" aria-label="Link de configuração do gravador"><button type="button" class="ca-botao pequeno" data-copiar="{{ direta.link }}"><i class="far fa-copy"></i>Copiar link</button></div>
     </div>
     {% else %}
-    <p class="ca-ambar"><i class="fas fa-circle-info"></i> Preencha o <strong>IP do gravador na loja</strong> acima para o portal montar o link de configuração automática.</p>
+    <p class="ca-direta-aviso"><i class="fas fa-circle-info"></i> Preencha o <strong>IP do gravador na loja</strong> acima para o portal montar o link de configuração automática.</p>
     {% endif %}
-    <p class="ca-direta-nota">Pelo Upload HTTP o gravador manda <strong>foto</strong>, não vídeo: alerta, IA e aprendizado funcionam com a foto; vídeo ao vivo e os 3 minutos em volta do alerta continuam só com o agente.</p>
-    <div class="ca-direta-acoes">
-        <form method="post" action="{% url 'cameras:gravador_conexao_direta' gravador.id %}" onsubmit="return confirm('Trocar a chave? O endereço atual para de valer e o gravador precisa ser configurado de novo.')">{% csrf_token %}
-            <input type="hidden" name="acao" value="trocar"><button class="ca-botao claro pequeno"><i class="fas fa-rotate"></i>Trocar a chave</button></form>
-        <form method="post" action="{% url 'cameras:gravador_conexao_direta' gravador.id %}" onsubmit="return confirm('Desligar a conexão direta desta loja?')">{% csrf_token %}
-            <input type="hidden" name="acao" value="desligar"><button class="ca-botao claro pequeno"><i class="fas fa-plug-circle-xmark"></i>Desligar</button></form>
-    </div>
+
+    <footer class="ca-direta-rodape">
+        <p><i class="fas fa-image"></i> Pelo Upload HTTP o gravador manda <strong>foto</strong>, não vídeo. Ao vivo e os 3 minutos do alerta continuam com o agente.</p>
+        <div class="ca-direta-acoes">
+            <form method="post" action="{% url 'cameras:gravador_conexao_direta' gravador.id %}" onsubmit="return confirm('Trocar a chave? O endereço atual para de valer e o gravador precisa ser configurado de novo.')">{% csrf_token %}
+                <input type="hidden" name="acao" value="trocar"><button class="ca-botao claro pequeno"><i class="fas fa-rotate"></i>Trocar a chave</button></form>
+            <form method="post" action="{% url 'cameras:gravador_conexao_direta' gravador.id %}" onsubmit="return confirm('Desligar a conexão direta desta loja?')">{% csrf_token %}
+                <input type="hidden" name="acao" value="desligar"><button class="ca-botao claro pequeno ca-direta-desligar"><i class="fas fa-power-off"></i>Desligar</button></form>
+        </div>
+    </footer>
     {% endif %}
 </section>
-<style>
-    .ca-direta { margin-top: 1rem; }
-    .ca-direta-topo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; align-items: flex-start; }
-    .ca-direta h2 { font-size: 1.05rem; font-weight: 800; }
-    .ca-direta h2 small { font-weight: 500; opacity: .7; }
-    .ca-direta p { font-size: .85rem; margin: .35rem 0; }
-    .ca-direta-estado { font-size: .78rem; font-weight: 700; padding: .25rem .7rem; border-radius: 999px; white-space: nowrap; }
-    .ca-direta-estado.ok { background: #DCFCE7; color: #166534; }
-    .ca-direta-estado.velho { background: #FEF3C7; color: #92400E; }
-    .ca-direta-estado.espera { background: #E0F2FE; color: #075985; }
-    .ca-direta-passos { margin: .75rem 0 0 1.1rem; list-style: decimal; font-size: .85rem; display: grid; gap: .6rem; }
-    .ca-direta-dados { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .8rem; margin-top: .45rem; font-size: .82rem; }
-    .ca-direta-dados dt { opacity: .7; }
-    .ca-quebra { word-break: break-all; }
-    .ca-etiqueta { display: inline-block; margin: 0 .25rem .25rem 0; padding: .05rem .4rem; border-radius: .35rem; background: rgba(148,163,184,.18); font-size: .75rem; }
-    .ca-copiar { opacity: .6; margin-left: .2rem; }
-    .ca-copiar:hover { opacity: 1; }
-    .ca-direta-link { margin-top: .9rem; padding: .75rem; border-radius: .75rem; background: rgba(99,102,241,.08); }
-    .ca-direta-link-linha { display: flex; gap: .5rem; margin-top: .4rem; }
-    .ca-direta-link-linha input { flex: 1; min-width: 0; font-size: .75rem; padding: .35rem .5rem; border-radius: .5rem; border: 1px solid rgba(148,163,184,.5); background: transparent; }
-    .ca-direta-nota { opacity: .75; }
-    .ca-direta-acoes { display: flex; gap: .5rem; margin-top: .6rem; }
-</style>
 <script>
 document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-copiar]');
     if (!b) return;
     var texto = b.getAttribute('data-copiar');
-    var feito = function () { var antes = b.innerHTML; b.innerHTML = '<i class="fas fa-check"></i>'; setTimeout(function () { b.innerHTML = antes; }, 1200); };
+    var feito = function () { var antes = b.innerHTML; b.classList.add('copiado'); b.innerHTML = '<i class="fas fa-check"></i>'; setTimeout(function () { b.classList.remove('copiado'); b.innerHTML = antes; }, 1200); };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(texto).then(feito, function () { window.prompt('Copie:', texto); });
     else window.prompt('Copie:', texto);
 });

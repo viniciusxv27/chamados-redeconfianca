@@ -302,3 +302,94 @@ html.dark .ca {
 .ca-saude p { margin: 4px 0; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
 .ca-saude-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 18px; margin-top: 8px; }
 .ca-legenda .ca-ponto { margin-right: 4px; }
+
+
+/* Conexão direta Intelbras (gravador_form.html) */
+.ca-direta { margin-top: 16px; padding: 20px; position: relative; overflow: hidden; }
+.ca-direta::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, #6366f1, #0ea5e9, #22c55e); opacity: .85; }
+.ca-direta-cabeca { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.ca-direta-selo { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #fff; font-size: 20px;
+  background: linear-gradient(135deg, #6366f1, #0ea5e9); box-shadow: 0 8px 20px -8px rgba(79,70,229,.6); }
+.ca-direta-titulo { flex: 1 1 280px; min-width: 0; }
+.ca-direta-titulo h2 { margin: 2px 0 4px; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+.ca-direta-titulo p { margin: 0; font-size: 13px; color: var(--ca-texto-2); line-height: 1.5; }
+.ca-direta-estado { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ca-direta-estado i { width: 8px; height: 8px; border-radius: 99px; background: currentColor; }
+.ca-direta-estado.ok { background: var(--ca-verde-claro); color: var(--ca-verde); }
+.ca-direta-estado.ok i { animation: caDiretaPulso 1.8s ease-out infinite; }
+.ca-direta-estado.velho { background: var(--ca-ambar-claro); color: var(--ca-ambar); }
+.ca-direta-estado.espera { background: var(--ca-azul-claro); color: var(--ca-azul); }
+@keyframes caDiretaPulso { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.55); } 100% { box-shadow: 0 0 0 9px rgba(34,197,94,0); } }
+
+/* Desligada: o convite */
+.ca-direta-vazio { margin-top: 18px; display: grid; gap: 16px; }
+.ca-direta-vantagens { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ca-direta-vantagens li { padding: 14px; border-radius: 14px; background: var(--ca-card-2); border: 1px solid var(--ca-borda); display: grid; gap: 4px; }
+.ca-direta-vantagens i { font-size: 18px; color: #6366f1; margin-bottom: 4px; }
+.ca-direta-vantagens strong { font-size: 13px; }
+.ca-direta-vantagens span { font-size: 12px; color: var(--ca-texto-2); line-height: 1.45; }
+.ca-direta-ligar { padding: 11px 18px; font-size: 14px; background: linear-gradient(135deg, #6366f1, #0ea5e9); box-shadow: 0 8px 18px -8px rgba(79,70,229,.7); }
+
+/* Ligada: números */
+.ca-direta-numeros { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ca-direta-numeros > div { padding: 12px 14px; border-radius: 14px; background: var(--ca-card-2); border: 1px solid var(--ca-borda); min-width: 0; }
+.ca-direta-numeros span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ca-texto-3); font-weight: 700; }
+.ca-direta-numeros strong { display: block; margin-top: 4px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ca-direta-numeros > div.atencao { background: var(--ca-ambar-claro); border-color: transparent; }
+.ca-direta-numeros > div.atencao strong { color: var(--ca-ambar); font-size: 13px; white-space: normal; }
+
+/* Passo a passo em linha do tempo */
+.ca-direta-passos { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 0; }
+.ca-direta-passos > li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; position: relative; padding-bottom: 18px; }
+.ca-direta-passos > li:not(:last-child)::before { content: ''; position: absolute; left: 16px; top: 34px; bottom: 0; width: 2px; background: var(--ca-borda); }
+.ca-direta-passos > li > b { width: 34px; height: 34px; border-radius: 99px; display: grid; place-items: center; font-size: 14px; font-weight: 800;
+  background: var(--ca-azul-claro); color: var(--ca-azul); border: 2px solid var(--ca-card); box-shadow: 0 0 0 1px var(--ca-borda); position: relative; z-index: 1; }
+.ca-direta-passos > li:last-child > b { background: var(--ca-verde-claro); color: var(--ca-verde); }
+.ca-direta-passos strong { font-size: 14px; }
+.ca-direta-passos small { color: var(--ca-texto-3); font-size: 12px; }
+.ca-direta-passos p { margin: 3px 0 0; font-size: 13px; color: var(--ca-texto-2); line-height: 1.5; }
+.ca-direta-campos { margin-top: 10px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ca-direta-campo { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--ca-card-2); border: 1px solid var(--ca-borda); min-width: 0; }
+.ca-direta-campo.largo { grid-column: 1 / -1; }
+.ca-direta-campo > span { flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ca-texto-3); min-width: 84px; }
+.ca-direta-campo code { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 12.5px; color: var(--ca-texto); word-break: break-all; }
+.ca-direta-campo em { font-size: 11.5px; color: var(--ca-texto-3); font-style: normal; white-space: nowrap; }
+.ca-direta-campo button, .ca-direta [data-copiar]:not(.ca-botao) { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--ca-borda);
+  background: var(--ca-card); color: var(--ca-texto-2); cursor: pointer; display: grid; place-items: center; transition: background .15s, color .15s; }
+.ca-direta-campo button:hover { background: var(--ca-azul-claro); color: var(--ca-azul); }
+.ca-direta [data-copiar].copiado { background: var(--ca-verde-claro) !important; color: var(--ca-verde) !important; }
+.ca-direta-eventos { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ca-direta-eventos > span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ca-texto-3); margin-right: 4px; }
+.ca-direta-eventos > i { font-style: normal; font-family: ui-monospace, monospace; font-size: 11.5px; padding: 3px 8px; border-radius: 99px;
+  background: rgba(99,102,241,.1); color: #4f46e5; border: 1px solid rgba(99,102,241,.25); }
+html.dark .ca-direta-eventos > i { color: #a5b4fc; }
+
+/* Atalho */
+.ca-direta-atalho { margin-top: 6px; padding: 14px; border-radius: 14px; border: 1px dashed rgba(99,102,241,.45);
+  background: linear-gradient(135deg, rgba(99,102,241,.07), rgba(14,165,233,.06)); }
+.ca-direta-atalho-cabeca { display: flex; gap: 12px; align-items: flex-start; }
+.ca-direta-atalho-cabeca > i { color: #6366f1; font-size: 18px; margin-top: 2px; }
+.ca-direta-atalho-cabeca strong { font-size: 14px; }
+.ca-direta-atalho-cabeca p { margin: 3px 0 0; font-size: 12.5px; color: var(--ca-texto-2); line-height: 1.5; }
+.ca-direta-atalho-linha { display: flex; gap: 8px; margin-top: 10px; }
+.ca-direta-atalho-linha input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--ca-borda); background: var(--ca-card); color: var(--ca-texto-2); }
+.ca-direta-aviso { margin: 6px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--ca-ambar-claro); color: var(--ca-ambar); font-size: 13px; }
+
+/* Rodapé */
+.ca-direta-rodape { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ca-borda); display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.ca-direta-rodape p { margin: 0; font-size: 12.5px; color: var(--ca-texto-3); flex: 1 1 320px; }
+.ca-direta-acoes { display: flex; gap: 8px; }
+.ca-direta-desligar:hover { color: var(--ca-vermelho) !important; border-color: var(--ca-vermelho); }
+
+@media (max-width: 720px) {
+  .ca-direta { padding: 16px; }
+  .ca-direta-vantagens { grid-template-columns: minmax(0, 1fr); }
+  .ca-direta-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ca-direta-numeros > div:last-child { grid-column: 1 / -1; }
+  .ca-direta-numeros strong { font-size: 16px; }
+  .ca-direta-campos { grid-template-columns: minmax(0, 1fr); }
+  .ca-direta-campo > span { min-width: 72px; }
+  .ca-direta-campo em { display: none; }
+  .ca-direta-atalho-linha { flex-direction: column; }
+}
