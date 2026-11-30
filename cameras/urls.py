@@ -36,4 +36,7 @@ urlpatterns = [
     path('agente/fotos/', views_agente.receber_fotos, name='agente_fotos'),
     path('agente/alerta/', views_agente.receber_alerta, name='agente_alerta'),
     path('agente/clipe/', views_agente.receber_clipe, name='agente_clipe'),
+    # Conexão direta Intelbras (Upload HTTP do gravador, sem agente).
+    path('intelbras/<str:chave>/', views_agente.receber_intelbras, name='intelbras_receber'),
+    path('configuracao/<int:gravador_id>/conexao-direta/', views.gravador_conexao_direta, name='gravador_conexao_direta'),
 ]

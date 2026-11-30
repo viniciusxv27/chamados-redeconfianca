@@ -97,6 +97,14 @@ class Gravador(models.Model):
     saude_em = models.DateTimeField(null=True, blank=True, editable=False)
     # Último aviso de "loja sem contato", para não repetir a cada minuto.
     aviso_offline_em = models.DateTimeField(null=True, blank=True, editable=False)
+    # Conexão direta Intelbras (30/11/2026): o próprio gravador manda evento + foto pelo "Upload HTTP"
+    # (API Intelbras, PictureHttpUpload) para /cameras/intelbras/<chave>/. Sem agente e sem abrir porta
+    # na loja. A chave fica cifrada (a tela mostra para configurar o gravador) e o resumo serve de busca.
+    upload_chave_hash = models.CharField(max_length=64, blank=True, db_default='', editable=False, db_index=True)
+    upload_chave_cifrada = models.TextField(blank=True, db_default='', editable=False)
+    upload_ultimo_em = models.DateTimeField(null=True, blank=True, editable=False)
+    upload_ultimo_evento = models.CharField(max_length=120, blank=True, db_default='', editable=False)
+    upload_recebidos = models.PositiveIntegerField(default=0, db_default=0, editable=False)
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -132,6 +140,38 @@ class Gravador(models.Model):
     @staticmethod
     def resumo(token):
         return hashlib.sha256((token or '').encode()).hexdigest()
+
+    def gerar_chave_upload(self):
+        """A chave do endereço de envio do gravador (conexão direta). Trocar derruba a anterior."""
+        chave = secrets.token_urlsafe(24)
+        self.upload_chave_hash = self.resumo(chave)
+        self.upload_chave_cifrada = cifrar(chave)
+        self.save(update_fields=['upload_chave_hash', 'upload_chave_cifrada'])
+        return chave
+
+    def desligar_upload(self):
+        self.upload_chave_hash = self.upload_chave_cifrada = ''
+        self.save(update_fields=['upload_chave_hash', 'upload_chave_cifrada'])
+
+    @property
+    def chave_upload(self):
+        return decifrar(self.upload_chave_cifrada) if self.upload_chave_cifrada else ''
+
+    @property
+    def conexao_direta(self):
+        return bool(self.upload_chave_hash)
+
+    @property
+    def upload_recente(self):
+        """O gravador mandou algo nas últimas 24 h (ele só manda quando acontece evento)."""
+        return bool(self.upload_ultimo_em and (timezone.now() - self.upload_ultimo_em).total_seconds() < 86400)
+
+    def loja_fechada(self, momento=None):
+        """Fora do horário de funcionamento (aceita loja que vira a meia-noite)."""
+        local = timezone.localtime(momento or timezone.now()).time()
+        if self.abre_as <= self.fecha_as:
+            return not (self.abre_as <= local < self.fecha_as)
+        return self.fecha_as <= local < self.abre_as
 
     @property
     def online(self):
@@ -176,6 +216,8 @@ class Gravador(models.Model):
         if not self.tem_equipamento:
             return 'sem_equipamento'
         if not self.token_hash:
+            if self.conexao_direta and self.upload_ultimo_em:
+                return 'online' if self.upload_recente else 'offline'
             return 'sem_agente'
         return 'online' if self.online else 'offline'
 

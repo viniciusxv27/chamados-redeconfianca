@@ -3,14 +3,15 @@ import json
 from functools import wraps
 
 from django.core.cache import cache
-from django.http import JsonResponse
+from django.db.models import F
+from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from django.utils.dateparse import parse_datetime
 
-from . import avisos, ia, servicos
+from . import avisos, ia, intelbras, servicos
 from .models import AlertaCamera, ConfigCameras, Gravador
 
 
@@ -209,3 +210,36 @@ def ao_vivo_resposta(request):
         return JsonResponse({'erro': 'Sessão inválida.'}, status=400)
     return JsonResponse({'ok': True})
 
+
+
+@csrf_exempt
+def receber_intelbras(request, chave):
+    """Conexão direta: o gravador Intelbras manda evento + foto pelo Upload HTTP (sem agente).
+
+    A chave secreta no endereço diz de que loja é (o corpo do evento não traz o serial). Responde
+    "OK" em texto, como a API pede — também quando o módulo está desligado, para o gravador não
+    ficar reenviando. GET responde OK: é o teste de conexão do próprio gravador ou do navegador.
+    """
+    gravador = Gravador.objects.filter(upload_chave_hash=Gravador.resumo(chave), tem_equipamento=True).first()
+    if gravador is None:
+        return HttpResponse('Chave invalida', status=404, content_type='text/plain')
+    if request.method not in ('POST', 'PUT'):
+        return HttpResponse('OK', content_type='text/plain')
+    try:
+        corpo = request.body
+    except Exception:  # noqa: BLE001 — corpo grande demais ou conexão cortada: não é para o gravador insistir
+        return HttpResponse('OK', content_type='text/plain')
+    eventos, foto = intelbras.ler_envio(request.META.get('CONTENT_TYPE', ''), corpo)
+    resumo = {}
+    if ConfigCameras.atual().ativo:
+        resumo = intelbras.processar(gravador, eventos, foto)
+    codigos = sorted({e['code'] for e in eventos})
+    ultimo = ', '.join(codigos) or ('foto' if foto else 'contato')
+    if resumo.get('sem_imagem'):
+        ultimo = 'Atenção: ' + '; '.join(resumo['sem_imagem'])
+    Gravador.objects.filter(pk=gravador.pk).update(
+        upload_ultimo_em=timezone.now(), upload_recebidos=F('upload_recebidos') + 1,
+        upload_ultimo_evento=ultimo[:120])
+    # Sem agente, é o envio do gravador que faz andar a rotina do módulo (vídeos atrasados, limpeza).
+    avisos.rotina()
+    return HttpResponse('OK', content_type='text/plain')

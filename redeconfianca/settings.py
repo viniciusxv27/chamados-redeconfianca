@@ -430,6 +430,8 @@ LOGOUT_REDIRECT_URL = '/login/'
 if not DEBUG:
     # Configurações HTTPS - desabilite se não estiver usando SSL
     SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=False, cast=bool)
+    # Gravador Intelbras (Upload HTTP) que não fala HTTPS não segue redirecionamento.
+    SECURE_REDIRECT_EXEMPT = [r'^cameras/intelbras/']
     SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=0, cast=int)  # 0 desabilita HSTS
     SECURE_HSTS_INCLUDE_SUBDOMAINS = config('SECURE_HSTS_INCLUDE_SUBDOMAINS', default=False, cast=bool)
     SECURE_HSTS_PRELOAD = config('SECURE_HSTS_PRELOAD', default=False, cast=bool)

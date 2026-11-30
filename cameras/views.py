@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from users.models import Sector
 
-from . import aprendizado, ia, ponto, servicos
+from . import aprendizado, ia, intelbras, ponto, servicos
 from .importacao import importar_planilha
 from .indicadores import csv_do_periodo, indicadores_do_periodo
 from .models import AcessoCamera, AlertaCamera, Canal, ConfigCameras, Gravador
@@ -581,10 +581,38 @@ def gravador_editar(request, gravador_id):
         _registrar(request, 'editar_gravador', gravador)
         messages.success(request, f'{gravador.loja} salva.')
         return redirect('cameras:configuracao')
+    chave = gravador.chave_upload
+    servidor = request.get_host().split(':')[0]
     return render(request, 'cameras/gravador_form.html', {
         'aba': 'configuracao', 'gravador': gravador, 'setores': Sector.objects.order_by('name'),
         'quantos': gravador.canais.filter(ativo=True).count() or 1,
+        'direta': {
+            'chave': chave,
+            'servidor': servidor,
+            'caminho': intelbras.caminho_de_envio(chave) if chave else '',
+            'url': request.build_absolute_uri(intelbras.caminho_de_envio(chave)) if chave else '',
+            'link': intelbras.link_de_configuracao(gravador, servidor, chave) if chave else '',
+            'eventos': intelbras.EVENTOS_ENVIADOS,
+        },
     })
+
+
+@exige_superadmin
+@require_POST
+def gravador_conexao_direta(request, gravador_id):
+    """Liga, troca a chave ou desliga a conexão direta Intelbras (o gravador manda os eventos)."""
+    gravador = get_object_or_404(Gravador, pk=gravador_id)
+    acao = request.POST.get('acao')
+    if acao in ('ligar', 'trocar'):
+        gravador.gerar_chave_upload()
+        _registrar(request, 'conexao_direta_' + acao, gravador)
+        messages.success(request, 'Conexão direta ligada. Configure o gravador com os dados abaixo.' if acao == 'ligar'
+                         else 'Chave trocada: o endereço antigo parou de valer. Atualize o gravador.')
+    elif acao == 'desligar':
+        gravador.desligar_upload()
+        _registrar(request, 'conexao_direta_desligar', gravador)
+        messages.success(request, 'Conexão direta desligada: o portal não aceita mais os envios deste gravador.')
+    return redirect('cameras:gravador_editar', gravador.id)
 
 
 @exige_superadmin
