@@ -5,8 +5,12 @@ até formar a resposta. Degrada com elegância: sem chave, levanta
 ``NaoConectado`` e a tela mostra o cartão de conexão em vez de quebrar.
 """
 import logging
+import time
+import unicodedata
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
+from django.db import connection, connections
 from django.utils import timezone
 
 from . import ferramentas
@@ -23,6 +27,13 @@ MAX_TOKENS = 16000
 PENSA = {'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5', 'claude-sonnet-5'}
 ESFORCO = {'claude-opus-5-5': 'high', 'claude-sonnet-5-5': 'high', 'claude-haiku-5-5': 'medium',
            'claude-opus-5': 'high', 'claude-sonnet-5': 'high'}
+# Pergunta do dia a dia ("qual meu banco de horas?") não precisa do raciocínio longo de uma análise:
+# fora dos pedidos de análise/documento, os modelos grandes vão com esforço médio (resposta bem mais rápida).
+ESFORCO_RAPIDO = {'claude-opus-5-5': 'medium', 'claude-sonnet-5-5': 'medium', 'claude-opus-5': 'medium',
+                  'claude-sonnet-5': 'medium'}
+PEDE_ANALISE = ('analis', 'analiz', 'relatorio', 'diagnost', 'compar', 'tendencia', 'document', 'plano',
+                'por que', 'porque', 'investig', 'cruz', 'ranking', 'evolucao', 'detalhad', 'estrateg',
+                'ata ', 'proposta', 'planilha', 'excel', 'projec', 'previs')
 # Execução de código (Python no ambiente da Anthropic) para contas, estatística e cruzamentos.
 EXECUTA_CODIGO = {'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-5', 'claude-sonnet-5'}
 FERRAMENTA_CODIGO = {'type': 'code_execution_20260521', 'name': 'code_execution'}
@@ -32,6 +43,12 @@ COM_FALLBACK = {'claude-opus-5-5', 'claude-sonnet-5-5'}
 SYSTEM = (
     "Você é o assistente do portal interno da Rede Confiança, falando com um "
     "colaborador específico. Responda em português do Brasil, de forma objetiva e cordial.\n"
+    "RAPIDEZ E PRECISÃO: comece pela resposta (o número, o sim/não, o caminho) e só depois o detalhe que "
+    "ajuda; sem preâmbulo nem repetir a pergunta. Pergunta simples, resposta curta. Quando precisar de "
+    "várias consultas que não dependem uma da outra, peça todas de uma vez, na mesma resposta (elas rodam "
+    "juntas). Escolha a ferramenta específica do módulo antes de ler_pagina, e não abra a mesma página duas "
+    "vezes. Confira o dado na ferramenta antes de afirmar; se a consulta não trouxe a informação, diga isso "
+    "em vez de supor.\n"
     "PORTAL INTEIRO: além das ferramentas de cada módulo, você enxerga qualquer área do portal que o "
     "usuário enxerga. Use mapa_do_portal para saber onde está cada coisa e ler_pagina para abrir a "
     "página como ele a veria (vendas, comissionamento, chamados, SAP, caixa, cartões, compras, "
@@ -190,44 +207,175 @@ def _agora():
     return f'[Agora: {DIAS_DA_SEMANA[agora.weekday()]}, {agora:%d/%m/%Y %H:%M} (horário de Brasília).]'
 
 
-def _parametros(modelo, codigo=True):
+def _sem_acento(texto):
+    t = unicodedata.normalize('NFKD', str(texto or '').lower())
+    return ''.join(c for c in t if not unicodedata.combining(c))
+
+
+def esforco_da_pergunta(modelo, mensagem=''):
+    """Análise, relatório e documento: esforço alto. O resto: o esforço rápido do modelo."""
+    if modelo not in ESFORCO:
+        return None
+    texto = _sem_acento(mensagem)[:2000]
+    if any(p in texto for p in PEDE_ANALISE):
+        return ESFORCO[modelo]
+    return ESFORCO_RAPIDO.get(modelo, ESFORCO[modelo])
+
+
+def _parametros(modelo, codigo=True, esforco=None):
     """O que muda por modelo: raciocínio, esforço, execução de código e fallback."""
     extra = {}
     if modelo in PENSA:
         extra['thinking'] = {'type': 'adaptive'}
-        extra['output_config'] = {'effort': ESFORCO.get(modelo, 'high')}
+        extra['output_config'] = {'effort': esforco or ESFORCO.get(modelo, 'high')}
     if modelo in COM_FALLBACK:
         extra['betas'] = ['server-side-fallback-2026-07-01']
         extra['fallbacks'] = 'default'
     return extra, (codigo and modelo in EXECUTA_CODIGO)
 
 
-def _chamar(client, modelo, system, tools, messages, codigo):
-    extra, com_codigo = _parametros(modelo, codigo)
+CACHE_CONVERSA = {'type': 'ephemeral'}
+
+
+def _com_cache(messages):
+    """A conversa com um ponto de cache no último bloco que dá para marcar.
+
+    Cada rodada do laço reenviava a conversa inteira (inclusive páginas lidas com
+    milhares de tokens) sem cache: a próxima rodada relia tudo do zero. Com o ponto
+    no fim, a rodada seguinte lê esse prefixo do cache. A lista original não muda
+    (só a cópia que vai na chamada), então o prefixo das próximas chamadas é o mesmo.
+    """
+    for pos in range(len(messages) - 1, max(len(messages) - 3, -1), -1):
+        m = messages[pos]
+        conteudo = m.get('content') if isinstance(m, dict) else None
+        if isinstance(conteudo, str) and conteudo:
+            blocos = [{'type': 'text', 'text': conteudo, 'cache_control': CACHE_CONVERSA}]
+        elif isinstance(conteudo, list) and conteudo and isinstance(conteudo[-1], dict) \
+                and conteudo[-1].get('type') in ('text', 'tool_result'):
+            blocos = conteudo[:-1] + [{**conteudo[-1], 'cache_control': CACHE_CONVERSA}]
+        else:
+            continue
+        return messages[:pos] + [{**m, 'content': blocos}] + messages[pos + 1:]
+    return messages
+
+
+def _params(modelo, system, tools, messages, codigo, esforco=None):
+    extra, com_codigo = _parametros(modelo, codigo, esforco)
     lista = tools + ([FERRAMENTA_CODIGO] if com_codigo else [])
-    return client.beta.messages.create(
-        model=modelo, max_tokens=MAX_TOKENS, system=system, tools=lista, messages=messages, **extra)
+    return dict(model=modelo, max_tokens=MAX_TOKENS, system=system, tools=lista,
+                messages=_com_cache(messages), **extra)
+
+
+def _chamar(client, modelo, system, tools, messages, codigo, esforco=None):
+    return client.beta.messages.create(**_params(modelo, system, tools, messages, codigo, esforco))
+
+
+def _chamar_transmitindo(client, modelo, system, tools, messages, codigo, esforco):
+    """Mesma chamada, em stream: devolve cada pedaço de texto como evento assim que chega.
+
+    Gerador: ``resp = yield from _chamar_transmitindo(...)`` recebe a mensagem final.
+    """
+    with client.beta.messages.stream(**_params(modelo, system, tools, messages, codigo, esforco)) as stream:
+        for evento in stream:
+            if getattr(evento, 'type', None) == 'text' and getattr(evento, 'text', ''):
+                yield {'tipo': 'texto', 'delta': evento.text}
+        return stream.get_final_message()
+
+
+# ── o que a tela mostra enquanto o assistente trabalha ─────────────────────
+ROTULOS = {
+    'resumo_geral': 'Juntando o que você tem em aberto', 'mapa_do_portal': 'Procurando onde fica no portal',
+    'ponto_consultar': 'Consultando o ponto', 'meu_ponto': 'Consultando o ponto',
+    'vendas_consultar': 'Consultando as vendas', 'simulador_consultar': 'Consultando o simulador',
+    'resultados_comerciais': 'Consultando os resultados comerciais', 'metas_comerciais': 'Consultando as metas',
+    'impulso_consultar': 'Consultando o Impulso', 'meus_chamados': 'Consultando os seus chamados',
+    'meus_contracheques': 'Consultando os contracheques', 'minhas_ferias': 'Consultando as férias',
+    'buscar_pessoas': 'Procurando a pessoa', 'criar_documento': 'Montando o documento',
+    'revisar_documento': 'Revisando o documento', 'powerbi_relatorios': 'Procurando o relatório do Power BI',
+    'confirmar_acao': 'Fazendo o que foi combinado',
+}
+
+
+def rotulo_da_ferramenta(nome, args=None):
+    args = args if isinstance(args, dict) else {}
+    if nome == 'ler_pagina' and args.get('caminho'):
+        return f'Abrindo {str(args["caminho"])[:60]}'
+    if nome.startswith(('navegador_', 'powerbi_')):
+        return ROTULOS.get(nome, 'Navegando no relatório')
+    if nome.startswith(('agenda_', 'reunioes_')):
+        return ROTULOS.get(nome, 'Consultando a agenda')
+    if nome in ROTULOS:
+        return ROTULOS[nome]
+    if nome.startswith(('meu', 'minha')):
+        return 'Consultando os seus dados'
+    return 'Consultando o portal'
+
+
+# ── ferramentas da rodada: juntas quando dá ────────────────────────────────
+MAX_PARALELO = 4
+
+
+def _pode_em_paralelo(nome):
+    """Só leitura e sem estado da pergunta: o navegador vive na thread da pergunta e ação tem ordem."""
+    tool = ferramentas.TOOLS.get(nome) or {}
+    return not (tool.get('acao') or tool.get('confirmacao') or nome.startswith(('navegador_', 'powerbi_'))
+                or nome in ('criar_documento', 'revisar_documento', 'descartar_acao'))
+
+
+def _rodar_ferramenta(bloco, user, turno, em_thread=False):
+    try:
+        return ferramentas.executar(bloco.name, bloco.input, user, turno=turno)
+    finally:
+        if em_thread:
+            connections.close_all()   # cada thread abre a própria conexão: devolve no fim
+
+
+def _rodar_ferramentas(blocos, user, turno):
+    """Resultados na ordem dos pedidos. Vários de leitura na mesma rodada rodam juntos.
+
+    Dentro de uma transação aberta (testes) roda em sequência: outra conexão não veria os dados dela.
+    """
+    juntos = (len(blocos) > 1 and not connection.in_atomic_block
+              and all(_pode_em_paralelo(b.name) for b in blocos))
+    if not juntos:
+        return [_rodar_ferramenta(b, user, turno) for b in blocos]
+    with ThreadPoolExecutor(max_workers=min(MAX_PARALELO, len(blocos))) as pool:
+        return list(pool.map(lambda b: _rodar_ferramenta(b, user, turno, em_thread=True), blocos))
 
 
 def responder(user, mensagem, historico=None):
-    """Roda o laço de ferramentas e devolve o texto final da resposta.
+    """Roda o laço de ferramentas e devolve o texto final da resposta."""
+    texto = ''
+    for evento in responder_eventos(user, mensagem, historico, transmitir=False):
+        if evento['tipo'] == 'fim':
+            texto = evento['texto']
+    return texto
 
-    O navegador do assistente (BIs e links) vive só durante esta pergunta: abre
-    na primeira ferramenta que precisar dele e fecha aqui, dê certo ou não.
+
+def responder_eventos(user, mensagem, historico=None, transmitir=True):
+    """O mesmo laço, contado passo a passo para a tela ir mostrando enquanto ele trabalha.
+
+    Eventos: {'tipo': 'status', 'texto'} ao rodar ferramentas; {'tipo': 'texto', 'delta'}
+    com cada pedaço da resposta (só com ``transmitir``); {'tipo': 'fim', 'texto'} com a
+    resposta final (a que vale: o texto de rodadas anteriores é só narração).
+
+    O navegador do assistente (BIs e links) vive só durante esta pergunta: abre na
+    primeira ferramenta que precisar dele e fecha aqui, dê certo ou não.
     """
     from .ferramentas_navegador import pergunta
     with pergunta():
-        return _responder(user, mensagem, historico)
+        yield from _rodar(user, mensagem, historico, transmitir)
 
 
-def _responder(user, mensagem, historico=None):
+def _rodar(user, mensagem, historico, transmitir):
     client, modelo = _cliente(user)
     tools = ferramentas.tools_schema()
+    esforco = esforco_da_pergunta(modelo, mensagem)
     # Identifica esta pergunta: ação preparada nela só se confirma numa próxima.
     turno = uuid.uuid4().hex
-    # Ferramentas + SYSTEM são iguais em toda chamada. Com o cache de prompt, as
-    # várias idas do laço (e as próximas perguntas) não pagam esse prefixo cheio.
-    system = [{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral'}}]
+    # Ferramentas + SYSTEM são iguais em toda chamada e para todo mundo (~20 mil tokens).
+    # Cache de 1 h: com poucas perguntas por hora, o de 5 min vencia entre uma e outra.
+    system = [{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral', 'ttl': '1h'}}]
 
     messages = list(historico or [])
     messages.append({'role': 'user', 'content': [
@@ -235,12 +383,36 @@ def _responder(user, mensagem, historico=None):
         {'type': 'text', 'text': _agora()},
     ]})
 
+    inicio = time.monotonic()
+    medida = {'chamadas': 0, 'modelo_s': 0.0, 'ferramentas_s': 0.0, 'ferramentas': 0,
+              'entrada': 0, 'cache_lido': 0, 'saida': 0}
+
+    def fim(texto):
+        logger.warning('Assistente (tempo): %.1fs (modelo %.1fs em %d chamada(s), %d ferramenta(s) em %.1fs; tokens '
+                    'entrada %d, do cache %d, saída %d; %s, esforço %s)', time.monotonic() - inicio,
+                    medida['modelo_s'], medida['chamadas'], medida['ferramentas'], medida['ferramentas_s'],
+                    medida['entrada'], medida['cache_lido'], medida['saida'], modelo, esforco or '-')
+        return {'tipo': 'fim', 'texto': texto}
+
     codigo = True
     continuacoes = 0
     rodadas = 0
     while rodadas < MAX_RODADAS_FERRAMENTA:
+        antes = time.monotonic()
+        mostrou_texto = False
         try:
-            resp = _chamar(client, modelo, system, tools, messages, codigo)
+            if transmitir:
+                gerador = _chamar_transmitindo(client, modelo, system, tools, messages, codigo, esforco)
+                while True:
+                    try:
+                        evento = next(gerador)
+                    except StopIteration as parada:
+                        resp = parada.value
+                        break
+                    mostrou_texto = True
+                    yield evento
+            else:
+                resp = _chamar(client, modelo, system, tools, messages, codigo, esforco)
         except Exception as exc:  # noqa: BLE001
             # Conta/modelo sem execução de código: segue sem ela, em vez de travar o assistente.
             if codigo and 'code_execution' in str(exc):
@@ -248,11 +420,22 @@ def _responder(user, mensagem, historico=None):
                 codigo = False
                 continue
             raise RuntimeError(_erro_amigavel(exc))
+        medida['chamadas'] += 1
+        medida['modelo_s'] += time.monotonic() - antes
+        uso = getattr(resp, 'usage', None)
+        for chave, campo in (('entrada', 'input_tokens'), ('cache_lido', 'cache_read_input_tokens'),
+                             ('saida', 'output_tokens')):
+            valor = getattr(uso, campo, 0) if uso is not None else 0
+            medida[chave] += valor if isinstance(valor, int) else 0
+        # Texto de rodada que ainda vai usar ferramenta é só narração ("vou consultar…"): sai da tela.
+        if mostrou_texto and resp.stop_reason in ('tool_use', 'pause_turn'):
+            yield {'tipo': 'limpar'}
 
         if resp.stop_reason == 'pause_turn' and continuacoes < MAX_CONTINUACOES:
             # A execução de código pausou no meio: devolve o turno e a API retoma sozinha.
             messages.append({'role': 'assistant', 'content': resp.content})
             continuacoes += 1
+            yield {'tipo': 'status', 'texto': 'Fazendo as contas'}
             continue
 
         if resp.stop_reason == 'tool_use':
@@ -260,24 +443,31 @@ def _responder(user, mensagem, historico=None):
             # Guarda o turno do assistente (com os pedidos de ferramenta) e
             # responde cada pedido com as permissões do próprio usuário.
             messages.append({'role': 'assistant', 'content': resp.content})
-            resultados = []
-            for bloco in resp.content:
-                if getattr(bloco, 'type', None) == 'tool_use':
-                    saida = ferramentas.executar(bloco.name, bloco.input, user, turno=turno)
-                    resultados.append({'type': 'tool_result', 'tool_use_id': bloco.id, 'content': saida})
+            blocos = [b for b in resp.content if getattr(b, 'type', None) == 'tool_use']
+            rotulos = list(dict.fromkeys(rotulo_da_ferramenta(b.name, b.input) for b in blocos))
+            yield {'tipo': 'status', 'texto': ' · '.join(rotulos[:3]) or 'Consultando o portal'}
+            antes = time.monotonic()
+            saidas = _rodar_ferramentas(blocos, user, turno)
+            medida['ferramentas'] += len(blocos)
+            medida['ferramentas_s'] += time.monotonic() - antes
+            resultados = [{'type': 'tool_result', 'tool_use_id': b.id, 'content': saida}
+                          for b, saida in zip(blocos, saidas)]
             messages.append({'role': 'user', 'content': resultados})
+            yield {'tipo': 'status', 'texto': 'Pensando na resposta'}
             continue
 
         if resp.stop_reason == 'refusal':
-            return ('Não posso ajudar com esse pedido do jeito que ele foi feito. '
-                    'Se for algo do trabalho, tente reformular com mais contexto.')
+            yield fim('Não posso ajudar com esse pedido do jeito que ele foi feito. '
+                      'Se for algo do trabalho, tente reformular com mais contexto.')
+            return
 
         # Sem mais ferramentas: junta o texto final.
         texto = ''.join(b.text for b in resp.content if getattr(b, 'type', None) == 'text')
         if resp.stop_reason == 'max_tokens':
             texto = (texto.rstrip() + '\n\n_(A resposta ficou longa e foi cortada. Peça para eu gerar um '
                      'documento com tudo — ele não tem esse limite.)_')
-        return texto.strip() or 'Não consegui formular uma resposta.'
+        yield fim(texto.strip() or 'Não consegui formular uma resposta.')
+        return
 
-    return ('Precisei de muitas consultas para responder e parei por segurança. '
-            'Tente dividir o pedido em partes menores.')
+    yield fim('Precisei de muitas consultas para responder e parei por segurança. '
+              'Tente dividir o pedido em partes menores.')

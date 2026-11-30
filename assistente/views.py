@@ -4,7 +4,7 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
+from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -17,6 +17,31 @@ from .models import (MODELO_PADRAO, MODELOS, MODELOS_VALIDOS, AssistenteConexao,
 logger = logging.getLogger(__name__)
 
 HISTORICO_TURNOS = 10   # quantas falas anteriores mandar como contexto
+
+
+def _linha(dados):
+    return json.dumps(dados, ensure_ascii=False) + '\n'
+
+
+def _transmitir(eventos):
+    """Resposta em NDJSON (uma linha por evento), sem buffer no proxy: a tela mostra enquanto chega."""
+    resposta = StreamingHttpResponse((_linha(e) for e in eventos), content_type='application/x-ndjson')
+    resposta['Cache-Control'] = 'no-cache'
+    resposta['X-Accel-Buffering'] = 'no'
+    return resposta
+
+
+def _eventos_do_claude(user, mensagem, historico, ao_terminar, ao_falhar):
+    """Repassa os eventos do Claude; no fim chama ``ao_terminar(texto)`` (que devolve o evento final)
+    e, se der erro antes de terminar, ``ao_falhar(exc)`` (que devolve o evento de erro)."""
+    try:
+        for evento in claude_client.responder_eventos(user, mensagem, historico):
+            if evento['tipo'] == 'fim':
+                yield ao_terminar(evento['texto'])
+                return
+            yield evento
+    except Exception as exc:  # noqa: BLE001 — o erro vira evento: a resposta já começou
+        yield ao_falhar(exc)
 
 
 @login_required
@@ -200,6 +225,22 @@ def enviar(request):
     historico = [{'role': m.papel, 'content': m.conteudo} for m in reversed(anteriores)]
 
     AssistenteMensagem.objects.create(user=request.user, papel='user', conteudo=mensagem)
+    if corpo.get('stream'):
+        user = request.user
+
+        def terminou(texto):
+            AssistenteMensagem.objects.create(user=user, papel='assistant', conteudo=texto)
+            return {'tipo': 'fim', 'resposta': texto}
+
+        def falhou(exc):
+            if isinstance(exc, claude_client.NaoConectado):
+                return {'tipo': 'erro', 'erro': str(exc), 'precisa_conectar': True}
+            if isinstance(exc, RuntimeError):
+                return {'tipo': 'erro', 'erro': str(exc)}
+            logger.exception('Assistente falhou: %s', exc)
+            return {'tipo': 'erro', 'erro': 'Erro inesperado no assistente.'}
+
+        return _transmitir(_eventos_do_claude(user, mensagem, historico, terminou, falhou))
     try:
         resposta = claude_client.responder(request.user, mensagem, historico)
     except claude_client.NaoConectado as exc:
@@ -269,12 +310,15 @@ def perguntar(request):
         return JsonResponse({'erro': 'A mensagem está muito longa. Resuma em até 2.000 caracteres.'}, status=400)
     historico = colaborador.historico_valido(corpo.get('historico'))
 
-    def so_orientacao(aviso=''):
+    def dados_da_orientacao(aviso=''):
         dados = colaborador.orientar(request, pergunta, historico)
         dados['claude'] = False
         if aviso:
             dados['resposta'] = f'{aviso}\n\n{dados.get("resposta") or ""}'.strip()
-        return JsonResponse(dados)
+        return dados
+
+    def so_orientacao(aviso=''):
+        return JsonResponse(dados_da_orientacao(aviso))
 
     try:
         if not claude_client.pode_usar(request.user):
@@ -285,6 +329,28 @@ def perguntar(request):
             logger.warning('Assistente: busca da orientação falhou: %s', exc)
             bloco, tela = '', {'fontes': [], 'paginas': [], 'chamado': None}
         anteriores = [{'role': t['papel'], 'content': t['texto']} for t in historico]
+        if corpo.get('stream'):
+            user = request.user
+
+            def terminou(texto):
+                AssistenteMensagem.objects.create(user=user, papel='user', conteudo=pergunta)
+                AssistenteMensagem.objects.create(user=user, papel='assistant', conteudo=texto)
+                return {'tipo': 'fim', 'claude': True, 'resposta': texto,
+                        **colaborador.filtrar_cartoes(pergunta, texto, tela)}
+
+            def falhou(exc):
+                # Claude fora: a pessoa recebe a orientação de antes, como na resposta sem stream.
+                if not isinstance(exc, claude_client.NaoConectado):
+                    logger.warning('Assistente: Claude falhou na janela, caindo na orientação: %s', exc)
+                aviso = '' if isinstance(exc, claude_client.NaoConectado) else \
+                    'O Claude não respondeu agora; segue a orientação do portal.'
+                try:
+                    return {'tipo': 'fim', **dados_da_orientacao(aviso)}
+                except Exception as erro:  # noqa: BLE001
+                    logger.exception('Assistente (janela) falhou: %s', erro)
+                    return {'tipo': 'erro', 'erro': 'Não consegui responder agora. Tente de novo em instantes.'}
+
+            return _transmitir(_eventos_do_claude(user, pergunta + bloco, anteriores, terminou, falhou))
         try:
             resposta = claude_client.responder(request.user, pergunta + bloco, anteriores)
         except claude_client.NaoConectado:

@@ -285,7 +285,7 @@ try:
               and not CalendarEvent.objects.filter(title='ZZ Pelo chat').exists()
               and any(r.startswith('Ainda não') for r in resultados), resultados)
             primeiro = pedidos[0]
-            t('o SYSTEM vai com cache de prompt', primeiro['system'][0].get('cache_control') == {'type': 'ephemeral'})
+            t('o SYSTEM vai com cache de prompt (1 h)', primeiro['system'][0].get('cache_control') == {'type': 'ephemeral', 'ttl': '1h'})
             # A lista de mensagens é a mesma que o laço vai completando: procura a pergunta nela.
             blocos_da_pergunta = [b for m in primeiro['messages'] if m['role'] == 'user' and isinstance(m['content'], list)
                                   for b in m['content'] if isinstance(b, dict) and b.get('type') == 'text']

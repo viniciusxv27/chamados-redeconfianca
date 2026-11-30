@@ -156,6 +156,36 @@
         s.addEventListener('click', function () { input.value = s.textContent; input.focus(); form.requestSubmit(); });
     });
 
+    // Lê a resposta em NDJSON conforme chega: status ("Consultando o ponto"), pedaços do texto e o fim.
+    function lerEventos(resposta, aoEvento) {
+        var leitor = resposta.body.getReader(), decod = new TextDecoder(), resto = '';
+        function passo() {
+            return leitor.read().then(function (r) {
+                resto += decod.decode(r.value || new Uint8Array(), {stream: !r.done});
+                var linhas = resto.split('\n');
+                resto = r.done ? '' : linhas.pop();
+                linhas.forEach(function (l) {
+                    if (!l.trim()) return;
+                    try { aoEvento(JSON.parse(l)); } catch (err) { /* linha quebrada: ignora */ }
+                });
+                if (!r.done) return passo();
+            });
+        }
+        return passo();
+    }
+
+    function mostrarErro(d) {
+        var msg = (d && d.erro) || 'Não foi possível responder agora.';
+        var b = bolha('assistant', msg, 'bg-red-50 text-red-700');
+        if (d && d.precisa_conectar) {
+            var a = document.createElement('a');
+            a.href = "{% url 'settings' %}"; a.textContent = ' Conectar';
+            a.className = 'underline font-semibold'; b.appendChild(a);
+        }
+    }
+
+    var TRANSMITE = !!(window.ReadableStream && window.TextDecoder && window.fetch);
+
     form.addEventListener('submit', function (e) {
         e.preventDefault();
         var texto = input.value.trim();
@@ -163,31 +193,72 @@
         bolha('user', texto);
         input.value = ''; input.style.height = 'auto';
         input.disabled = true; btn.disabled = true;
-        var pensando = bolha('assistant', 'Pensando… (análises e documentos podem levar alguns minutos)', 'bg-gray-50 text-gray-400 italic');
+        var pensando = bolha('assistant', 'Pensando…', 'bg-gray-50 text-gray-400 italic');
+        var inicio = Date.now(), status = 'Pensando…';
+        var relogio = setInterval(function () {
+            var s = Math.round((Date.now() - inicio) / 1000);
+            if (pensando.isConnected) pensando.textContent = status + (s >= 5 ? ' · ' + s + ' s' : '');
+        }, 1000);
+        var resposta = null, acumulado = '', desenhar = null, terminou = false;
+
+        function escrever() {
+            desenhar = null;
+            if (!resposta) {
+                if (pensando.isConnected) pensando.parentNode.remove();
+                resposta = bolha('assistant', '');
+            }
+            resposta.innerHTML = window.RCMarkdown ? window.RCMarkdown.render(acumulado) : '';
+            if (!window.RCMarkdown) resposta.textContent = acumulado;
+            scrollFim();
+        }
+        function evento(d) {
+            if (d.tipo === 'status') {
+                status = d.texto + '…';
+                if (!resposta && pensando.isConnected) pensando.textContent = status;
+            } else if (d.tipo === 'texto') {
+                acumulado += d.delta;
+                if (!desenhar) desenhar = requestAnimationFrame(escrever);
+            } else if (d.tipo === 'limpar') {
+                acumulado = '';
+                if (resposta) { resposta.parentNode.remove(); resposta = null; }
+                if (!pensando.isConnected) pensando = bolha('assistant', status, 'bg-gray-50 text-gray-400 italic');
+            } else if (d.tipo === 'fim') {
+                terminou = true;
+                acumulado = d.resposta || acumulado;
+                if (desenhar) cancelAnimationFrame(desenhar);
+                escrever();
+            } else if (d.tipo === 'erro') {
+                terminou = true;
+                if (pensando.isConnected) pensando.parentNode.remove();
+                if (resposta) { resposta.parentNode.remove(); resposta = null; }
+                mostrarErro(d);
+            }
+        }
 
         fetch(URL_ENVIAR, {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'},
             credentials: 'same-origin',
-            body: JSON.stringify({mensagem: texto}),
+            body: JSON.stringify({mensagem: texto, stream: TRANSMITE}),
         })
-        .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); })
-        .then(function (res) {
-            pensando.parentNode.remove();
-            if (res.ok && res.d.resposta) {
-                bolha('assistant', res.d.resposta);
-            } else {
-                var msg = (res.d && res.d.erro) || 'Não foi possível responder agora.';
-                var b = bolha('assistant', msg, 'bg-red-50 text-red-700');
-                if (res.d && res.d.precisa_conectar) {
-                    var a = document.createElement('a');
-                    a.href = "{% url 'settings' %}"; a.textContent = ' Conectar';
-                    a.className = 'underline font-semibold'; b.appendChild(a);
-                }
+        .then(function (r) {
+            var tipo = r.headers.get('Content-Type') || '';
+            if (r.ok && TRANSMITE && tipo.indexOf('ndjson') > -1) {
+                return lerEventos(r, evento).then(function () {
+                    if (!terminou) evento({tipo: 'erro', erro: 'A conexão caiu antes do fim. Tente de novo.'});
+                });
             }
+            return r.json().then(function (d) {
+                if (r.ok && d.resposta) evento({tipo: 'fim', resposta: d.resposta});
+                else evento({tipo: 'erro', erro: d && d.erro, precisa_conectar: d && d.precisa_conectar});
+            });
         })
-        .catch(function () { pensando.parentNode.remove(); bolha('assistant', 'Erro de conexão. Tente de novo.', 'bg-red-50 text-red-700'); })
-        .finally(function () { input.disabled = false; btn.disabled = false; input.focus(); });
+        .catch(function () { if (!terminou) evento({tipo: 'erro', erro: 'Erro de conexão. Tente de novo.'}); })
+        .finally(function () {
+            clearInterval(relogio);
+            if (pensando.isConnected) pensando.parentNode.remove();
+            input.disabled = false; btn.disabled = false; input.focus();
+        });
     });
 
     if (window.RCMarkdown) {

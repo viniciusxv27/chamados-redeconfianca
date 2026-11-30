@@ -260,6 +260,74 @@
         msgs.appendChild(pensando);
         fimDaConversa();
 
+        // Com o Claude a resposta chega aos poucos (NDJSON): status, pedaços do texto e o fim.
+        var transmite = !!(estado.claude && window.ReadableStream && window.TextDecoder);
+        if (transmite) corpo.stream = true;
+        var inicio = Date.now(), status = pensando.textContent, parcial = null, acumulado = '', quadro = null;
+        var relogio = setInterval(function () {
+            var s = Math.round((Date.now() - inicio) / 1000);
+            if (pensando.isConnected) pensando.textContent = status + (s >= 5 ? ' · ' + s + ' s' : '');
+        }, 1000);
+
+        function desenharParcial() {
+            quadro = null;
+            if (!parcial) {
+                if (pensando.isConnected) pensando.remove();
+                parcial = el('div', 'rca-fala rca-bot');
+                msgs.appendChild(parcial);
+            }
+            markdown(parcial, acumulado);
+            fimDaConversa();
+        }
+
+        function registrar(d) {
+            if (d.erro) {
+                falas.push({papel: 'assistant', erro: true, texto: d.erro});
+            } else {
+                falas.push({
+                    papel: 'assistant',
+                    texto: d.resposta || '',
+                    fontes: d.fontes || [],
+                    paginas: d.paginas || [],
+                    chamado: d.chamado || null,
+                });
+            }
+        }
+
+        function lerEventos(resposta) {
+            var leitor = resposta.body.getReader(), decod = new TextDecoder(), resto = '', final = null;
+            function evento(d) {
+                if (d.tipo === 'status') {
+                    status = d.texto + '…';
+                    if (!parcial && pensando.isConnected) pensando.textContent = status;
+                } else if (d.tipo === 'texto') {
+                    acumulado += d.delta;
+                    if (!quadro) quadro = requestAnimationFrame(desenharParcial);
+                } else if (d.tipo === 'limpar') {
+                    acumulado = '';
+                    if (quadro) { cancelAnimationFrame(quadro); quadro = null; }
+                    if (parcial) { parcial.remove(); parcial = null; }
+                    if (!pensando.isConnected) { pensando.textContent = status; msgs.appendChild(pensando); }
+                } else if (d.tipo === 'fim' || d.tipo === 'erro') {
+                    final = d;
+                }
+            }
+            function passo() {
+                return leitor.read().then(function (r) {
+                    resto += decod.decode(r.value || new Uint8Array(), {stream: !r.done});
+                    var linhas = resto.split('\n');
+                    resto = r.done ? '' : linhas.pop();
+                    linhas.forEach(function (l) {
+                        if (!l.trim()) return;
+                        try { evento(JSON.parse(l)); } catch (err) { /* linha quebrada: ignora */ }
+                    });
+                    if (!r.done) return passo();
+                    return final || {erro: 'A conexão caiu antes do fim. Tente de novo.'};
+                });
+            }
+            return passo();
+        }
+
         fetch(raiz.dataset.urlUnica, {
             method: 'POST',
             credentials: 'same-origin',
@@ -269,29 +337,20 @@
             .then(function (r) {
                 // Sessão vencida ou bloqueio do portal chegam como redirect para uma tela, não como JSON.
                 var tipo = r.headers.get('content-type') || '';
+                if (transmite && r.ok && tipo.indexOf('ndjson') !== -1) return lerEventos(r);
                 if (tipo.indexOf('application/json') === -1) {
                     throw new Error('A sua sessão expirou ou há uma pendência no portal. Recarregue a página.');
                 }
                 return r.json();
             })
-            .then(function (d) {
-                if (d.erro) {
-                    falas.push({papel: 'assistant', erro: true, texto: d.erro});
-                } else {
-                    falas.push({
-                        papel: 'assistant',
-                        texto: d.resposta || '',
-                        fontes: d.fontes || [],
-                        paginas: d.paginas || [],
-                        chamado: d.chamado || null,
-                    });
-                }
-            })
+            .then(registrar)
             .catch(function (e) {
                 var aviso = e && e.message && e.message.indexOf('Recarregue') !== -1 ? e.message : 'Sem conexão. Tente de novo.';
                 falas.push({papel: 'assistant', erro: true, texto: aviso});
             })
             .then(function () {
+                clearInterval(relogio);
+                if (quadro) cancelAnimationFrame(quadro);
                 travar(false);
                 salvar();
                 desenhar();
