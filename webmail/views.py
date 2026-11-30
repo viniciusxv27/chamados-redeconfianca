@@ -92,15 +92,75 @@ def caixa(request):
     })
 
 
-def _assinatura_padrao(user, conta):
-    nome = user.get_full_name() or user.username
-    linhas = [f'<strong>{nome}</strong>']
-    cargo = ' · '.join(x for x in (getattr(user, 'job_title', ''), getattr(user.sector, 'name', '') if user.sector else '') if x)
+COR_ASSINATURA = '#581c81'
+ENDERECO_ASSINATURA = 'Rua das Palmeiras, 710 - 1º Andar Sala 101 - Santa Lúcia<br>CEP 29056-210 | Vitória - ES'
+
+
+def _nome_bonito(nome):
+    """'MARIA DA SILVA' → 'Maria da Silva' (como a Central de E-mails faz); nome já escrito fica como está."""
+    nome = ' '.join((nome or '').split())
+    if not nome or nome != nome.upper():
+        return nome
+    partes = nome.lower().title().split(' ')
+    return ' '.join(p.lower() if i and p.lower() in ('da', 'de', 'do', 'das', 'dos', 'e') else p
+                    for i, p in enumerate(partes))
+
+
+def _telefone_bonito(tel):
+    d = re.sub(r'\D', '', tel or '')
+    if len(d) > 11 and d.startswith('55'):
+        d = d[2:]
+    if len(d) == 11:
+        return f'({d[:2]}) {d[2]} {d[3:7]}-{d[7:]}', d
+    if len(d) == 10:
+        return f'({d[:2]}) {d[2:6]}-{d[6:]}', d
+    return (tel or '').strip(), d
+
+
+def assinatura_modelo(nome, cargo, telefone, email):
+    """A assinatura padrão da Rede Confiança — o mesmo modelo do webmail do servidor
+    (Roundcube, ~/Downloads/migra/webmail/rc_marca/assinatura.php): logo à esquerda; nome,
+    cargo, e-mail, telefone e endereço à direita, em roxo.
+
+    A logo vai pelo endereço do estático; no envio ela vira imagem embutida (cid:) da própria
+    mensagem (cliente.montar), então aparece para quem recebe sem depender do portal.
+    """
+    from django.templatetags.static import static
+    from django.utils.html import escape as e
+    cor = COR_ASSINATURA
+    nome, cargo = _nome_bonito(nome), ' '.join((cargo or '').split())
+    tel_txt, tel_dig = _telefone_bonito(telefone)
+    topo = ''
+    if nome:
+        topo += (f'<h1 style="margin:0;font-size:18px;font-weight:900;color:{cor};line-height:1;text-align:left">'
+                 f'{e(nome)}</h1>')
     if cargo:
-        linhas.append(cargo)
-    linhas.append('Rede Confiança')
-    linhas.append(conta.email)
-    return '<p style="color:#6b7280;font-size:13px;line-height:1.5">' + '<br>'.join(linhas) + '</p>'
+        topo += f'<p style="margin:2px 0 0 0;font-size:12px;color:{cor};font-weight:400;text-align:left">{e(cargo)}</p>'
+    contato = f'<a style="color:{cor};text-decoration:none" href="mailto:{e(email)}">{e(email)}</a>'
+    if tel_txt:
+        href = ('tel:+55' if len(tel_dig) >= 10 else 'tel:') + tel_dig
+        contato += f'<br><a style="color:{cor};text-decoration:none" href="{e(href)}">{e(tel_txt)}</a>'
+    linhas = f'<tr><td style="padding-bottom:4px;text-align:left">{topo}</td></tr>' if topo else ''
+    linhas += (f'<tr><td style="padding-bottom:6px;text-align:left"><p style="margin:0;font-size:11px;color:{cor};'
+               f'line-height:1.3;text-align:left">{contato}</p></td></tr>'
+               f'<tr><td style="text-align:left"><p style="margin:0;font-size:10px;color:{cor};line-height:1.3;'
+               f'text-align:left">{ENDERECO_ASSINATURA}<br><a style="color:{cor};text-decoration:none" '
+               f'href="https://redeconfianca.com.br/">www.redeconfianca.com.br</a></p></td></tr>')
+    return (
+        '<div style="max-width:450px;background-color:#ffffff">'
+        '<p><span style="font-size:10pt;font-family:Montserrat,Arial,sans-serif;color:#591d82">Atenciosamente,</span></p>'
+        '<table style="font-family:Montserrat,Arial,sans-serif;background-color:#ffffff;text-align:left" '
+        'border="0" cellspacing="0" cellpadding="0"><tbody><tr>'
+        '<td style="padding-right:12px;padding-left:10px;vertical-align:middle;text-align:center;width:120px">'
+        f'<img src="{static(cliente.IMAGEM_ASSINATURA)}" width="120" height="67" alt="Rede Confiança"></td>'
+        '<td style="vertical-align:middle;text-align:left"><table style="text-align:left" border="0" '
+        f'cellspacing="0" cellpadding="0"><tbody>{linhas}</tbody></table></td></tr></tbody></table></div>'
+    )
+
+
+def _assinatura_padrao(user, conta):
+    return assinatura_modelo(user.get_full_name() or conta.remetente or user.username,
+                             getattr(user, 'job_title', '') or '', '', conta.email)
 
 
 @login_required
@@ -171,8 +231,25 @@ def preferencias(request):
         return JsonResponse({'ok': False, 'erro': 'Conecte seu e-mail.'}, status=401)
     conta.nome_exibicao = (request.POST.get('nome_exibicao') or '').strip()[:150]
     conta.assinatura = limpar_assinatura(request.POST.get('assinatura') or '')[:20000]
-    conta.save(update_fields=['nome_exibicao', 'assinatura', 'atualizada_em'])
-    return JsonResponse({'ok': True, 'assinatura': conta.assinatura, 'nome_exibicao': conta.nome_exibicao})
+    campos = ['nome_exibicao', 'assinatura', 'atualizada_em']
+    if 'avisar_novos' in request.POST:
+        conta.avisar_novos = request.POST.get('avisar_novos') == '1'
+        campos.append('avisar_novos')
+    conta.save(update_fields=campos)
+    return JsonResponse({'ok': True, 'assinatura': conta.assinatura, 'nome_exibicao': conta.nome_exibicao,
+                         'avisar_novos': conta.avisar_novos})
+
+
+@login_required
+@require_GET
+def assinatura(request):
+    """A assinatura padrão montada com o nome, o cargo e o telefone digitados na tela."""
+    conta = _conta(request)
+    if conta is None:
+        return JsonResponse({'ok': False, 'erro': 'Conecte seu e-mail.'}, status=401)
+    g = request.GET
+    return JsonResponse({'ok': True, 'html': assinatura_modelo(
+        g.get('nome', '')[:80], g.get('cargo', '')[:80], g.get('telefone', '')[:30], conta.email)})
 
 
 # ── API ───────────────────────────────────────────────────────────────────
@@ -305,11 +382,29 @@ def api_acao(request, conta):
     except ValueError:
         corpo = {}
     pasta = corpo.get('pasta') or 'INBOX'
+    volta = {}
     resultado = cliente.executar(conta, lambda s: cliente.acao(
-        s, pasta, corpo.get('uids') or [], corpo.get('acao') or '', corpo.get('destino') or ''))
+        s, pasta, corpo.get('uids') or [], corpo.get('acao') or '', corpo.get('destino') or '', volta=volta))
     # Lida/não lida, mover, excluir: o número do menu é recontado na próxima página.
     cache.delete(chave_nao_lidas(request.user.pk))
-    return JsonResponse({'ok': True, 'resultado': resultado})
+    if volta.get('pasta') == 'INBOX':
+        # Voltou para a entrada pela mão da pessoa (restaurar, desfazer): não é e-mail novo.
+        from .avisos import ignorar
+        ignorar(conta.pk, volta.get('uids'))
+    # ``desfazer``: onde as mensagens foram parar, para o Ctrl+Z da tela trazer de volta.
+    return JsonResponse({'ok': True, 'resultado': resultado, 'desfazer': volta or None})
+
+
+@_api
+@require_GET
+def api_conversa(request, conta):
+    """A linha do tempo da conversa: o que chegou e o que a pessoa respondeu, em ordem."""
+    pasta = request.GET.get('pasta') or 'INBOX'
+    uid = _int(request.GET.get('uid'), 0)
+    if not uid:
+        return JsonResponse({'ok': False, 'erro': 'Mensagem inválida.'}, status=400)
+    itens = cliente.executar(conta, lambda s: cliente.conversa(s, pasta, uid, eu=conta.email))
+    return JsonResponse({'ok': True, 'mensagens': itens})
 
 
 @_api

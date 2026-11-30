@@ -49,6 +49,8 @@ LIMITE_INLINE = 4 * 1024 * 1024      # imagens cid: embutidas na leitura
 # O Postfix do mail.redeconfianca.com aceita mensagens de até 10 MB (SIZE 10240000) e o anexo vai em base64
 # (+37%): 7 MB de arquivos é o que cabe. Se o servidor anunciar outro SIZE, o envio confere com ele.
 LIMITE_ENVIO = 7 * 1024 * 1024       # anexos de um envio
+IMAGEM_ASSINATURA = 'webmail/assinatura-rc.png'   # a logo da assinatura padrão (estático do portal)
+LIMITE_IMAGEM_EMBUTIDA = 2 * 1024 * 1024
 
 
 class ErroEmail(Exception):
@@ -1022,6 +1024,144 @@ def original(s, pasta, uid):
     raise NaoEncontrada('Essa mensagem não está mais nesta pasta.')
 
 
+# ── Conversa (linha do tempo) ─────────────────────────────────────────────
+
+_PREFIXO_ASSUNTO = re.compile(r'^\s*((re|res|enc|fwd?|fw|tr|aw|wg|r)\s*(\[\d+\])?\s*:\s*)+', re.I)
+_ID = re.compile(r'<[^<>\s]+>')
+CONVERSA_MAX = 40
+CONVERSA_CANDIDATOS = 120
+
+
+def assunto_base(assunto):
+    """'RES: Re: Enc: Proposta' → 'proposta' (o assunto que a conversa inteira divide)."""
+    texto = _PREFIXO_ASSUNTO.sub('', conteudo.cabecalho(assunto) if assunto else '')
+    return re.sub(r'\s+', ' ', texto).strip().lower()
+
+
+def _ids(*valores):
+    saida = []
+    for v in valores:
+        saida += _ID.findall(v or '')
+    return saida
+
+
+def _cabecalhos_conversa(s, uids):
+    """Cabeçalhos que costuram a conversa, de cada UID da pasta aberta."""
+    if not uids:
+        return {}
+    parser = BytesHeaderParser()
+    dados = s.uid('FETCH', ','.join(map(str, uids)),
+                  '(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT FROM TO CC)])')
+    saida = {}
+    for r in respostas_fetch(dados):
+        if not r.get('UID'):
+            continue
+        cab = parser.parsebytes(chave_body(r) or b'')
+        pessoas = {e['email'].lower() for campo in ('From', 'To', 'Cc')
+                   for e in conteudo.enderecos(cab.get(campo)) if e['email']}
+        saida[int(r['UID'])] = {
+            'id': (_ids(cab.get('Message-ID')) or [''])[0],
+            'refs': set(_ids(cab.get('In-Reply-To'), cab.get('References'))),
+            'base': assunto_base(cab.get('Subject')),
+            'pessoas': pessoas,
+        }
+    return saida
+
+
+def conversa(s, pasta, uid, eu=''):
+    """A conversa da mensagem, da mais antiga para a mais nova, juntando Entrada, Enviados,
+    Arquivo e a pasta onde ela está — o que a pessoa recebeu e o que respondeu.
+
+    Como os clientes de e-mail fazem: o fio são os cabeçalhos Message-ID, In-Reply-To e
+    References; o assunto (sem "Re:", "RES:", "Enc:") acha os candidatos numa busca só por
+    pasta — o índice de cabeçalhos do servidor responde rápido — e mensagem de mesmo assunto
+    sem esse fio só entra se tiver gente da conversa (assunto genérico como "Relatório" não
+    puxa e-mails de outras pessoas).
+    """
+    s.selecionar(pasta)
+    uid = int(uid)
+    atual = _cabecalhos_conversa(s, [uid]).get(uid)
+    if atual is None:
+        raise NaoEncontrada('Essa mensagem não está mais nesta pasta.')
+    eu = (eu or '').lower()
+    base = atual['base']
+    if len(base) < 3:
+        return []
+
+    pastas_alvo = []
+    for p in ['INBOX', pasta_do_papel(s, 'enviados', criar=False), pasta, pasta_do_papel(s, 'arquivo', criar=False)]:
+        if p and p not in pastas_alvo:
+            pastas_alvo.append(p)
+
+    candidatos = []                    # (pasta, uid, cabeçalhos)
+    for p in pastas_alvo:
+        try:
+            s.selecionar(p)
+        except NaoEncontrada:
+            continue
+        s.con.literal = base.encode('utf-8')
+        achados = s.uid('SEARCH', 'CHARSET', 'UTF-8', 'SUBJECT')
+        uids = sorted({int(u) for u in (achados[0] or b'').split() if u.isdigit()}, reverse=True)
+        uids = uids[:CONVERSA_CANDIDATOS]
+        if p == pasta and uid not in uids:
+            uids.append(uid)
+        for u, cab in _cabecalhos_conversa(s, uids).items():
+            if cab['base'] == base:
+                candidatos.append((p, u, cab))
+
+    # O fio: começa nos ids da mensagem aberta e cresce com quem aponta para eles (ou é apontado).
+    fio = {atual['id']} | atual['refs'] if atual['id'] else set(atual['refs'])
+    for _volta in range(3):
+        antes = len(fio)
+        for _p, _u, cab in candidatos:
+            if (cab['id'] and cab['id'] in fio) or (cab['refs'] & fio):
+                fio |= cab['refs'] | ({cab['id']} if cab['id'] else set())
+        if len(fio) == antes:
+            break
+    gente = atual['pessoas'] - {eu}
+
+    escolhidos, vistos = [], set()
+    for p, u, cab in candidatos:
+        no_fio = (cab['id'] and cab['id'] in fio) or bool(cab['refs'] & fio)
+        mesma_gente = bool((cab['pessoas'] - {eu}) & gente)
+        eh_ela = p == pasta and u == uid
+        if not (eh_ela or no_fio or mesma_gente):
+            continue
+        chave = cab['id'] or (p, u)
+        if chave in vistos and not eh_ela:
+            continue                   # a mesma mensagem em duas pastas (mandou para si mesmo)
+        vistos.add(chave)
+        escolhidos.append((p, u))
+
+    if len(escolhidos) <= 1:
+        return []
+    saida = []
+    por_pasta = {}
+    for p, u in escolhidos:
+        por_pasta.setdefault(p, []).append(u)
+    papeis = {pp['id']: pp['papel'] for pp in _listar_pastas(s)}
+    for p, lista in por_pasta.items():
+        s.selecionar(p)
+        for r in _resumos(s, [str(u) for u in sorted(lista, reverse=True)]):
+            r['pasta'] = p
+            r['papel'] = papeis.get(p, '')
+            r['enviada'] = (r['de'].get('email') or '').lower() == eu or papeis.get(p) == 'enviados'
+            r['atual'] = p == pasta and r['uid'] == uid
+            saida.append(r)
+    def quando(r):
+        try:
+            return datetime.fromisoformat(r['data']).timestamp() if r['data'] else 0
+        except ValueError:
+            return 0
+    saida.sort(key=lambda r: (quando(r), r['uid']))
+    if len(saida) > CONVERSA_MAX:
+        # Fica a mensagem aberta e as mais perto dela no tempo.
+        i = next((k for k, r in enumerate(saida) if r['atual']), len(saida) - 1)
+        ini = max(0, min(i - CONVERSA_MAX // 2, len(saida) - CONVERSA_MAX))
+        saida = saida[ini:ini + CONVERSA_MAX]
+    return saida
+
+
 # ── Ações ─────────────────────────────────────────────────────────────────
 
 def _apagar(s, uids):
@@ -1032,17 +1172,87 @@ def _apagar(s, uids):
         s.con.expunge()
 
 
+def _conjunto(texto):
+    """'1:3,7' → [1, 2, 3, 7] (os conjuntos de UID que o servidor devolve no COPYUID)."""
+    saida = []
+    for parte in (texto or '').split(','):
+        a, _, b = parte.partition(':')
+        if a.isdigit() and (not b or b.isdigit()):
+            ini, fim = int(a), int(b or a)
+            saida.extend(range(min(ini, fim), max(ini, fim) + 1))
+    return saida
+
+
+def _copyuid(s):
+    """UIDs que as mensagens ganharam no destino, do COPYUID (UIDPLUS) do último MOVE/COPY.
+
+    O Dovecot manda ``[COPYUID <validade> <origem> <destino>]``; a ordem casa par a par.
+    Devolve {uid_origem: uid_destino} — vazio quando o servidor não informou.
+    """
+    respostas = (getattr(s.con, 'untagged_responses', None) or {}).pop('COPYUID', None) or []
+    mapa = {}
+    for r in respostas:
+        partes = (r.decode() if isinstance(r, bytes) else str(r)).split()
+        if len(partes) >= 3:
+            mapa.update(zip(_conjunto(partes[1]), _conjunto(partes[2])))
+    return mapa
+
+
+def _message_ids(s, uids):
+    """{uid: Message-ID} das mensagens da pasta aberta."""
+    saida = {}
+    parser = BytesHeaderParser()
+    for r in respostas_fetch(s.uid('FETCH', uids, '(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])')):
+        mid = (parser.parsebytes(chave_body(r) or b'').get('Message-ID') or '').strip()
+        if r.get('UID') and mid:
+            saida[int(r['UID'])] = mid
+    return saida
+
+
 def _mover(s, uids, destino):
+    """Move e devolve os UIDs que as mensagens ganharam no destino (para desfazer), se der para saber."""
+    _copyuid(s)                                     # descarta resposta velha
+    try:
+        ids = _message_ids(s, uids)                 # plano B, se o servidor não mandar o COPYUID
+        antes = int(_status(s, destino, '(UIDNEXT)').get('UIDNEXT') or 0)
+    except (ErroEmail, ValueError):
+        ids, antes = {}, 0
     if 'MOVE' in s.caps:
         s.uid('MOVE', uids, _q(destino))
     else:
         s.uid('COPY', uids, _q(destino))
         _apagar(s, uids)
+    novos = _copyuid(s)
+    if novos:
+        return [novos[u] for u in sorted(novos)]
+    if not ids or not antes or len(ids) > 100:
+        return []
+    # Sem UIDPLUS: acha no destino pelo Message-ID (a pasta aberta passa a ser o destino).
+    s.selecionar(destino, forcar=True)
+    achados = set()
+    for mid in ids.values():
+        s.con.literal = mid.encode('utf-8')
+        dados = s.uid('SEARCH', 'CHARSET', 'UTF-8', 'HEADER', 'Message-ID')
+        achados.update(int(u) for u in (dados[0] or b'').split() if u.isdigit() and int(u) >= antes)
+    return sorted(achados)
 
 
-def acao(s, pasta, uids, qual, destino=''):
+def acao(s, pasta, uids, qual, destino='', volta=None):
+    """Lida/não lida, Importante, mover, lixeira, spam, restaurar, apagar.
+
+    ``volta`` (dict, opcional) recebe o caminho de volta das mensagens que mudaram de
+    pasta — ``{'pasta': onde estão agora, 'uids': [...], 'destino': de onde vieram}`` —
+    é o que o Ctrl+Z da tela usa para desfazer.
+    """
     s.selecionar(pasta)
     uids = _uids(uids)
+
+    def mover(alvo):
+        novos = _mover(s, uids, alvo)
+        if volta is not None and novos:
+            volta.update({'pasta': alvo, 'uids': novos, 'destino': pasta})
+        return 'movida'
+
     marcas = {'lida': ('+', '\\Seen'), 'nao_lida': ('-', '\\Seen'),
               'sinalizar': ('+', '\\Flagged'), 'tirar_sinal': ('-', '\\Flagged')}
     if qual in marcas:
@@ -1054,8 +1264,7 @@ def acao(s, pasta, uids, qual, destino=''):
             raise ErroEmail('Escolha outra pasta.')
         if destino not in {p['id'] for p in _listar_pastas(s)}:
             raise NaoEncontrada('Pasta de destino não encontrada.')
-        _mover(s, uids, destino)
-        return 'movida'
+        return mover(destino)
     if qual in ('lixeira', 'spam', 'arquivo'):
         papel = qual
         alvo = pasta_do_papel(s, papel)
@@ -1064,11 +1273,12 @@ def acao(s, pasta, uids, qual, destino=''):
             return 'apagada'
         if alvo == pasta:
             return 'ok'
-        _mover(s, uids, alvo)
-        return 'movida'
-    if qual == 'nao_spam':
-        _mover(s, uids, 'INBOX')
-        return 'movida'
+        return mover(alvo)
+    if qual in ('nao_spam', 'restaurar'):
+        # Da lixeira (ou do spam) de volta para a caixa de entrada.
+        if pasta == 'INBOX':
+            return 'ok'
+        return mover('INBOX')
     if qual == 'apagar':
         _apagar(s, uids)
         return 'apagada'
@@ -1191,15 +1401,78 @@ def montar(conta, para='', cc='', cco='', assunto='', html_corpo='', anexos=(),
     msg['X-Mailer'] = 'Portal Rede Confiança'
 
     html_corpo = conteudo.limpar_html(html_corpo or '', imagens=True)[0]
+    html_corpo, embutidas = _embutir_imagens(html_corpo, dominio)
     msg.set_content(conteudo.html_para_texto(html_corpo) or ' ')
     msg.add_alternative(
         '<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;'
         f'color:#1f2937">{html_corpo}</body></html>', subtype='html')
+    if embutidas:
+        parte_html = msg.get_payload()[1]
+        for cid, mime, dado in embutidas:
+            principal, _, sub = mime.partition('/')
+            parte_html.add_related(dado, maintype=principal, subtype=sub, cid=f'<{cid}>',
+                                   disposition='inline', filename=f'{cid.split("@")[0]}.{sub}')
     for nome, mime, dado in anexos:
         principal, _, sub = (mime or 'application/octet-stream').partition('/')
         msg.add_attachment(dado, maintype=principal or 'application',
                            subtype=sub or 'octet-stream', filename=nome)
     return msg, destinos
+
+
+def _arquivo_estatico(caminho):
+    from django.contrib.staticfiles import finders
+    achado = finders.find(caminho)
+    if not achado:
+        raiz = getattr(settings, 'STATIC_ROOT', None)
+        achado = str(raiz / caminho) if raiz else None
+    try:
+        with open(achado, 'rb') as f:
+            return f.read()
+    except (OSError, TypeError):
+        return None
+
+
+_IMG_SRC = re.compile(r'(<img\b[^>]*?\bsrc=)(["\'])([^"\']+)\2', re.I)
+_DATA_URI = re.compile(r'^data:(image/(?:png|jpe?g|gif|webp));base64,([A-Za-z0-9+/=\s]+)$', re.I)
+
+
+def _embutir_imagens(html_corpo, dominio):
+    """Imagens do corpo viram partes da própria mensagem (cid:), como o Roundcube faz.
+
+    - a logo da assinatura padrão (endereço do estático do portal, com ou sem host);
+    - imagem colada como ``data:`` — Gmail e Outlook não mostram ``data:`` em e-mail.
+    Devolve ``(html, [(cid, mime, bytes)])``; a mesma imagem repetida vira uma parte só.
+    """
+    partes, por_chave = [], {}
+
+    def trocar(m):
+        src = m.group(3).strip()
+        chave = dado = mime = None
+        nome_logo = IMAGEM_ASSINATURA.rsplit('/', 1)[-1].rsplit('.', 1)[0]
+        if re.search(r'/static/' + re.escape(IMAGEM_ASSINATURA.rsplit('.', 1)[0]) + r'(\.[0-9a-f]{6,})?\.png(\?.*)?$', src):
+            chave = 'logo'
+            if chave not in por_chave:
+                dado, mime = _arquivo_estatico(IMAGEM_ASSINATURA), 'image/png'
+        else:
+            d = _DATA_URI.match(src)
+            if not d:
+                return m.group(0)
+            chave = hashlib.sha1(src.encode()).hexdigest()
+            if chave not in por_chave:
+                try:
+                    dado = base64.b64decode(re.sub(r'\s', '', d.group(2)), validate=False)
+                except ValueError:
+                    return m.group(0)
+                mime = d.group(1).lower().replace('jpg', 'jpeg')
+        if chave not in por_chave:
+            if not dado or len(dado) > LIMITE_IMAGEM_EMBUTIDA:
+                return m.group(0)
+            cid = f'{nome_logo if chave == "logo" else "img" + chave[:10]}.{len(partes) + 1}@{dominio}'
+            por_chave[chave] = cid
+            partes.append((cid, mime, dado))
+        return f'{m.group(1)}{m.group(2)}cid:{por_chave[chave]}{m.group(2)}'
+
+    return _IMG_SRC.sub(trocar, html_corpo or ''), partes
 
 
 def _appenduid(dados):

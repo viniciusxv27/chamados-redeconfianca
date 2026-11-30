@@ -483,3 +483,79 @@ html.dark mark.wm-marca { background: rgba(250, 204, 21, .3); box-shadow: none; 
 .wm-no-texto { display: inline-flex; align-items: center; margin-right: .35rem; padding: 0 .4rem; border-radius: .35rem; font-size: .64rem;
     font-weight: 800; letter-spacing: .02em; text-transform: uppercase; vertical-align: 1px; background: #EEF2FF; color: #4338CA; }
 html.dark .wm-no-texto { background: rgba(99, 102, 241, .2); color: #A5B4FC; }
+
+/* ══ Tela inteira, pastas escondidas, conversa e restaurar (30/11/2026) ═══════════════ */
+.wm-app [hidden] { display: none !important; }
+
+/* A caixa ocupa a área do portal de ponta a ponta (sem margem nem cartão flutuando). */
+.wm-app { border-radius: 0; border: 0; box-shadow: none; min-height: 480px; }
+.wm-topo { border-radius: 0; }
+
+/* Tela cheia: cobre o topo e o menu do portal. */
+html.wm-tela-cheia, html.wm-tela-cheia body { overflow: hidden; }
+html.wm-tela-cheia .wm-app { position: fixed; inset: 0; z-index: 65; height: 100vh; height: 100dvh; }
+html.wm-tela-cheia .wm-compor { z-index: 75; }
+
+/* Pastas do e-mail escondidas: a lista e a mensagem ficam com a largura toda (PC). */
+@media (min-width: 1024px) {
+    .wm-corpo { transition: grid-template-columns .22s ease; }
+    .wm-app.wm-sem-pastas .wm-corpo { grid-template-columns: 0 minmax(300px, 380px) minmax(0, 1fr); }
+    .wm-app.wm-sem-pastas .wm-pastas { visibility: hidden; padding: 0; border: 0; overflow: hidden; }
+}
+.wm-msg { max-width: 1180px; }
+
+/* Anexos logo abaixo de quem mandou, antes do texto. */
+.wm-anexos-topo { margin-top: .6rem; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.wm-anexos-topo .wm-anexo { padding: .5rem .6rem; }
+a.wm-anexo:hover { border-color: var(--wm-laranja); }
+
+/* Restaurar da lixeira */
+.wm-icone-botao.wm-restaurar { width: auto; padding: 0 .65rem; color: #047857; background: #ECFDF5; }
+.wm-icone-botao.wm-restaurar:hover { color: #065F46; background: #D1FAE5; }
+html.dark .wm-icone-botao.wm-restaurar { background: rgba(16, 185, 129, .15); color: #6EE7B7; }
+
+/* Linha do tempo da conversa */
+.wm-conversa { margin-top: 1rem; border: 1px solid var(--wm-borda); border-radius: 1rem; background: var(--wm-fundo); overflow: hidden; }
+.wm-conversa-topo { width: 100%; display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; padding: .7rem .9rem; text-align: left;
+    font-size: .82rem; color: var(--wm-texto); }
+.wm-conversa-topo > i:first-child { color: var(--wm-laranja); }
+.wm-conversa-conta { font-size: .74rem; color: var(--wm-texto-3); }
+.wm-conversa-seta { margin-left: auto; font-size: .7rem; color: var(--wm-texto-3); transition: transform .2s; }
+.wm-conversa-topo[aria-expanded="true"] .wm-conversa-seta { transform: rotate(180deg); }
+.wm-conversa-lista { position: relative; list-style: none; margin: 0; padding: .1rem .9rem .9rem 2.6rem; }
+.wm-conversa-lista::before { content: ''; position: absolute; left: 1.42rem; top: .3rem; bottom: 1.3rem; width: 2px;
+    background: linear-gradient(180deg, var(--wm-borda-forte), var(--wm-borda)); border-radius: 2px; }
+.wm-conversa-item { position: relative; margin-top: .45rem; }
+.wm-conversa-ponto { position: absolute; left: -1.72rem; top: .55rem; width: 1.3rem; height: 1.3rem; border-radius: 999px; display: inline-flex;
+    align-items: center; justify-content: center; font-size: .55rem; color: #fff; background: #6366F1; box-shadow: 0 0 0 3px var(--wm-fundo); }
+.wm-enviada .wm-conversa-ponto { background: linear-gradient(135deg, #FF7A45, #EA580C); }
+.wm-conversa-cartao { width: 100%; display: block; text-align: left; padding: .5rem .7rem; border-radius: .8rem; background: var(--wm-cartao);
+    border: 1px solid var(--wm-borda); transition: border-color .15s, box-shadow .15s; }
+.wm-conversa-cartao:hover { border-color: #FED7C3; box-shadow: 0 8px 18px -14px rgba(255, 107, 53, .6); }
+.wm-enviada .wm-conversa-cartao { background: color-mix(in srgb, var(--wm-laranja-suave) 55%, var(--wm-cartao)); }
+.wm-atual .wm-conversa-cartao { border-color: var(--wm-laranja); box-shadow: 0 0 0 2px rgba(255, 107, 53, .15); }
+.wm-conversa-linha { display: flex; align-items: baseline; gap: .45rem; font-size: .8rem; color: var(--wm-texto); min-width: 0; }
+.wm-conversa-linha strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.wm-conversa-para { font-size: .72rem; color: var(--wm-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wm-conversa-selo { font-size: .62rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; padding: .05rem .4rem;
+    border-radius: .35rem; background: var(--wm-laranja-suave); color: var(--wm-laranja-escuro); white-space: nowrap; }
+.wm-conversa-data { margin-left: auto; font-size: .7rem; color: var(--wm-texto-3); white-space: nowrap; }
+.wm-conversa-previa { display: block; margin-top: .15rem; font-size: .76rem; color: var(--wm-texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-conversa-corpo { margin-top: .4rem; padding: .7rem; border-radius: .8rem; background: var(--wm-cartao); border: 1px solid var(--wm-borda); }
+.wm-conversa-cab { display: flex; align-items: center; gap: .6rem; }
+.wm-conversa-cab .wm-avatar { width: 2rem; height: 2rem; font-size: .7rem; }
+
+/* Configurações: assinatura padrão e avisos */
+.wm-modelo-assinatura { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: .4rem; margin-bottom: .5rem; }
+@media (max-width: 640px) { .wm-modelo-assinatura { grid-template-columns: minmax(0, 1fr); } }
+.wm-interruptor { display: flex; align-items: flex-start; gap: .6rem; padding: .7rem .8rem; border-radius: .9rem; background: var(--wm-fundo);
+    font-size: .82rem; color: var(--wm-texto); cursor: pointer; }
+.wm-interruptor input { margin-top: .2rem; width: 1rem; height: 1rem; accent-color: var(--wm-laranja); }
+.wm-interruptor small { color: var(--wm-texto-3); font-size: .74rem; }
+
+@media (max-width: 767px) {
+    .wm-conversa-lista { padding-left: 2.2rem; padding-right: .6rem; }
+    .wm-conversa-lista::before { left: 1.15rem; }
+    .wm-conversa-ponto { left: -1.6rem; }
+    .wm-conversa-para { display: none; }
+}

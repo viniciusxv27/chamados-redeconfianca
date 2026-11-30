@@ -24,6 +24,9 @@ class ContaEmail(models.Model):
     senha_recusada = models.BooleanField(
         default=False, verbose_name='Servidor recusou a senha',
         help_text='Marcado quando a senha foi trocada no servidor: a pessoa entra de novo.')
+    avisar_novos = models.BooleanField(
+        default=True, db_default=True, verbose_name='Avisar e-mail novo',
+        help_text='Push no celular e no computador quando chega e-mail na caixa de entrada.')
     ultimo_acesso = models.DateTimeField(null=True, blank=True, verbose_name='Último acesso')
     ultimo_erro = models.CharField(max_length=300, blank=True, default='', verbose_name='Último erro')
     criada_em = models.DateTimeField(auto_now_add=True)

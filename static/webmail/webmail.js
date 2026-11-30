@@ -21,6 +21,7 @@
         pastas: [], pasta: 'INBOX', pagina: 1, paginas: 1, total: 0, busca: '', filtro: '',
         lista: [], marcadas: new Set(), ultimaMarcada: null, aberta: null, foco: -1, msg: null,
         uidnext: 0, carregandoLista: 0, novos: new Set(), buscaToken: 0, texto: {estado: '', total: 0, ativo: false}, soNoTexto: new Set(), totalNoTexto: 0, sincronizadoEm: 0, semConexao: false, ultimoTotal: null, contatos: new Map(), resumo: null,
+        desfazer: [], conversa: null,
     };
 
     // ── Utilidades ────────────────────────────────────────────────────────
@@ -144,12 +145,53 @@
     }
 
     // ── Altura: o app ocupa a tela do portal sem rolar a página ───────────
+    // A caixa encosta nas bordas da área do portal (sem margem) e vai até o fim da tela.
     function ajustarAltura() {
+        if (document.documentElement.classList.contains('wm-tela-cheia')) { app.style.height = ''; return; }
         const topo = app.getBoundingClientRect().top + window.scrollY;
-        const folga = window.innerWidth < 640 ? 8 : 20;
-        app.style.height = Math.max(520, window.innerHeight - topo - folga) + 'px';
+        app.style.height = Math.max(480, window.innerHeight - topo) + 'px';
     }
     window.addEventListener('resize', debounce(ajustarAltura, 80));
+
+    // Preferências de tela da pessoa (só neste navegador).
+    function lembrar(chave, valor) { try { localStorage.setItem(chave, valor ? '1' : '0'); } catch (e) { /* sem storage */ } }
+    function lembrado(chave) { try { return localStorage.getItem(chave) === '1'; } catch (e) { return false; } }
+
+    // Tela cheia: a caixa cobre o portal inteiro (topo e menu); o botão ou Esc (sem nada aberto) volta.
+    function telaCheia(ligar) {
+        document.documentElement.classList.toggle('wm-tela-cheia', ligar);
+        const b = $('[data-wm="tela-cheia"]');
+        if (b) {
+            b.classList.toggle('wm-ativo', ligar);
+            b.title = ligar ? 'Sair da tela cheia' : 'Tela cheia (usar a tela toda)';
+            $('i', b).className = 'fas ' + (ligar ? 'fa-compress' : 'fa-expand');
+        }
+        lembrar('wmTelaCheia', ligar);
+        ajustarAltura();
+    }
+
+    // Esconder a coluna de pastas do e-mail: a lista e a mensagem ficam com a largura toda.
+    function semPastas(ligar) {
+        app.classList.toggle('wm-sem-pastas', ligar);
+        const b = $('[data-wm="alternar-pastas"]');
+        if (b) {
+            b.classList.toggle('wm-ativo', ligar);
+            b.title = ligar ? 'Mostrar as pastas' : 'Esconder as pastas (mensagem maior)';
+            b.setAttribute('aria-pressed', String(ligar));
+        }
+        lembrar('wmSemPastas', ligar);
+    }
+
+    // No e-mail o menu lateral do portal sai do caminho sozinho: recolhe ao abrir a página e a
+    // cada clique na caixa (abrir mensagem, escrever, trocar de pasta…). Não muda a escolha
+    // guardada do menu: nas outras páginas ele continua como a pessoa deixou.
+    function recolherMenuPortal() {
+        if (window.rcRecolherMenu) window.rcRecolherMenu();
+        if (window.rcFecharMenuCelular && document.documentElement.classList.contains('rc-menu-aberto')) window.rcFecharMenuCelular();
+    }
+    app.addEventListener('pointerdown', recolherMenuPortal, true);
+    // O resize do portal reaplica a escolha guardada do menu (e o abriria de novo).
+    window.addEventListener('resize', debounce(recolherMenuPortal, 120));
 
     // ── Pastas ────────────────────────────────────────────────────────────
     const ICONE_PAPEL = {entrada: 'fa-inbox', enviados: 'fa-paper-plane', rascunhos: 'fa-file-signature', lixeira: 'fa-trash-can',
@@ -296,7 +338,7 @@
                 ${m.previa ? `<div class="wm-item-previa">${realce(m.previa)}</div>` : ''}
             </div>
             <div class="wm-acoes-rapidas">
-                <button type="button" data-rapida="arquivo" title="Arquivar"><i class="fas fa-box-archive"></i></button>
+                ${pastaAtual().papel === 'lixeira' ? '<button type="button" data-rapida="restaurar" title="Restaurar para a caixa de entrada"><i class="fas fa-trash-arrow-up"></i></button>' : '<button type="button" data-rapida="arquivo" title="Arquivar"><i class="fas fa-box-archive"></i></button>'}
                 <button type="button" data-rapida="lixeira" title="Excluir"><i class="far fa-trash-can"></i></button>
                 <button type="button" data-rapida="${m.lida ? 'nao_lida' : 'lida'}" title="${m.lida ? 'Marcar como não lida' : 'Marcar como lida'}"><i class="far ${m.lida ? 'fa-envelope' : 'fa-envelope-open'}"></i></button>
             </div>
@@ -371,6 +413,9 @@
 
     function atualizarLote() {
         const n = E.marcadas.size;
+        const naLixeira = pastaAtual().papel === 'lixeira';
+        $$('[data-lote="restaurar"]').forEach(b => { b.hidden = !naLixeira; });
+        $$('[data-lote="arquivo"]').forEach(b => { b.hidden = naLixeira; });
         app.classList.toggle('wm-modo-selecao', n > 0);
         document.getElementById('wmTituloLista').classList.toggle('hidden', n > 0);
         const lote = document.getElementById('wmAcoesLote');
@@ -487,6 +532,7 @@
             <button type="button" class="wm-icone-botao" data-ler="arquivo" title="Arquivar (E)"><i class="fas fa-box-archive"></i></button>
             ${papel === 'spam' ? '<button type="button" class="wm-icone-botao" data-ler="nao_spam" title="Não é spam"><i class="fas fa-inbox"></i></button>'
                 : '<button type="button" class="wm-icone-botao" data-ler="spam" title="Marcar como spam"><i class="fas fa-shield-virus"></i></button>'}
+            ${papel === 'lixeira' ? '<button type="button" class="wm-icone-botao wm-restaurar" data-ler="restaurar" title="Restaurar para a caixa de entrada"><i class="fas fa-trash-arrow-up"></i><span class="hidden lg:inline text-[12px] font-semibold ml-1">Restaurar</span></button>' : ''}
             <button type="button" class="wm-icone-botao" data-ler="lixeira" title="${papel === 'lixeira' ? 'Excluir para sempre' : 'Excluir (#)'}"><i class="far fa-trash-can"></i></button>
             <span class="w-px h-5 mx-1" style="background:var(--wm-borda-forte)"></span>
             <button type="button" class="wm-icone-botao" data-ler="nao_lida" title="Marcar como não lida (U)"><i class="far fa-envelope"></i></button>
@@ -530,10 +576,9 @@
             ${msg.imagens_bloqueadas ? `<div class="wm-aviso-imagens"><i class="fas fa-shield-alt" style="color:var(--wm-laranja)"></i>
                 <span class="flex-1 min-w-[180px]">Imagens externas bloqueadas — elas avisam ao remetente que você abriu o e-mail.</span>
                 <button type="button" data-ler="imagens">Mostrar imagens</button></div>` : ''}
-            <div class="wm-quadro"><iframe title="Conteúdo do e-mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals" referrerpolicy="no-referrer"></iframe></div>
             ${(msg.anexos || []).length ? `
-            <div class="mt-5 flex items-center justify-between"><p class="text-[13px] font-bold" style="color:var(--wm-texto)"><i class="fas fa-paperclip mr-1.5" style="color:var(--wm-texto-3)"></i>${msg.anexos.length} anexo${msg.anexos.length > 1 ? 's' : ''}</p></div>
-            <div class="wm-anexos">${msg.anexos.map(a => {
+            <div class="mt-4 flex items-center justify-between"><p class="text-[13px] font-bold" style="color:var(--wm-texto)"><i class="fas fa-paperclip mr-1.5" style="color:var(--wm-texto-3)"></i>${msg.anexos.length} anexo${msg.anexos.length > 1 ? 's' : ''}</p></div>
+            <div class="wm-anexos wm-anexos-topo">${msg.anexos.map(a => {
                 const [ic, fg, bg] = iconeAnexo(a.mime, a.nome);
                 const ver = a.mime.startsWith('image/') || a.mime === 'application/pdf';
                 return `<div class="wm-anexo"><span class="wm-anexo-icone" style="background:${bg};color:${fg}"><i class="fas ${ic}"></i></span>
@@ -542,6 +587,8 @@
                     ${ver ? `<a class="wm-icone-botao" href="${esc(urlAnexo(msg, a, true))}" target="_blank" rel="noopener" title="Abrir"><i class="far fa-eye"></i></a>` : ''}
                     <a class="wm-icone-botao" href="${esc(urlAnexo(msg, a, false))}" title="Baixar"><i class="fas fa-download"></i></a></div>`;
             }).join('')}</div>` : ''}
+            <div id="wmConversa" class="wm-conversa" hidden></div>
+            <div class="wm-quadro mt-4"><iframe title="Conteúdo do e-mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals" referrerpolicy="no-referrer"></iframe></div>
             <div class="wm-responder-rapido">
                 <button type="button" class="wm-botao" data-ler="responder"><i class="fas fa-reply"></i>Responder</button>
                 ${(msg.para || []).length + (msg.cc || []).length > 1 ? '<button type="button" class="wm-botao" data-ler="todos"><i class="fas fa-reply-all"></i>Responder a todos</button>' : ''}
@@ -550,7 +597,95 @@
         </article></div>`;
         montarIframe($('iframe', leituraEl), msg.documento);
         $('.wm-leitura-rolagem', leituraEl).scrollTop = 0;
+        carregarConversa(msg);
     }
+
+    // ── Conversa: a linha do tempo do que chegou e do que foi respondido ──
+    // O servidor junta Entrada, Enviados e Arquivo pelo fio do e-mail (Message-ID, In-Reply-To,
+    // References) e pelo assunto; aqui ela vira uma linha do tempo, da mais antiga para a mais nova.
+    async function carregarConversa(msg) {
+        const caixa = document.getElementById('wmConversa');
+        if (!caixa) return;
+        let d;
+        try {
+            d = await api(URL.conversa, {params: {pasta: msg.pasta, uid: msg.uid}});
+        } catch (e) { return; }                         // sem conversa: a mensagem segue sozinha
+        if (!E.msg || E.msg.uid !== msg.uid || !caixa.isConnected) return;
+        const itens = d.mensagens || [];
+        if (itens.length < 2) return;
+        E.conversa = itens;
+        const enviadas = itens.filter(m => m.enviada).length;
+        const aberta = localStorage.getItem('wmConversaFechada') !== '1';
+        caixa.hidden = false;
+        caixa.innerHTML = `<button type="button" class="wm-conversa-topo" data-conversa="alternar" aria-expanded="${aberta}">
+                <i class="fas fa-comments"></i><span class="font-bold">Linha do tempo da conversa</span>
+                <span class="wm-conversa-conta">${itens.length} mensagens · ${itens.length - enviadas} recebida${itens.length - enviadas === 1 ? '' : 's'} · ${enviadas} enviada${enviadas === 1 ? '' : 's'} por você</span>
+                <i class="fas fa-chevron-down wm-conversa-seta"></i></button>
+            <ol class="wm-conversa-lista" ${aberta ? '' : 'hidden'}>${itens.map((m, i) => {
+                const quem = m.enviada ? 'Você respondeu' : nomeDe(m.de);
+                const para = m.enviada ? ('para ' + ((m.para || []).map(nomeDe).join(', ') || '—')) : '';
+                return `<li class="wm-conversa-item ${m.enviada ? 'wm-enviada' : 'wm-recebida'} ${m.atual ? 'wm-atual' : ''}" data-i="${i}">
+                    <span class="wm-conversa-ponto"><i class="fas ${m.enviada ? 'fa-reply' : 'fa-inbox'}"></i></span>
+                    <button type="button" class="wm-conversa-cartao" data-conversa="abrir" data-i="${i}" ${m.atual ? 'aria-current="true"' : ''}>
+                        <span class="wm-conversa-linha"><strong>${esc(quem)}</strong>${para ? `<span class="wm-conversa-para">${esc(para)}</span>` : ''}
+                            ${m.atual ? '<span class="wm-conversa-selo">esta mensagem</span>' : ''}
+                            ${m.anexo ? '<i class="fas fa-paperclip text-[10px]" style="color:var(--wm-texto-3)"></i>' : ''}
+                            <span class="wm-conversa-data" title="${esc(dataLonga(m.data))}">${esc(dataCurta(m.data))}</span></span>
+                        ${m.previa ? `<span class="wm-conversa-previa">${esc(m.previa)}</span>` : ''}
+                    </button>
+                    <div class="wm-conversa-corpo" hidden></div>
+                </li>`;
+            }).join('')}</ol>`;
+    }
+    async function abrirNaConversa(li) {
+        const m = (E.conversa || [])[Number(li.dataset.i)];
+        const corpo = $('.wm-conversa-corpo', li);
+        if (!m || !corpo) return;
+        if (m.atual) { const q = $('.wm-quadro', leituraEl); if (q) q.scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
+        if (!corpo.hidden) { corpo.hidden = true; li.classList.remove('wm-expandido'); return; }
+        corpo.hidden = false;
+        li.classList.add('wm-expandido');
+        if (corpo.dataset.carregado) return;
+        corpo.innerHTML = '<div class="wm-esqueleto" style="height:120px;border-radius:.8rem"></div>';
+        try {
+            const d = await api(URL.mensagem, {params: {pasta: m.pasta, uid: m.uid, imagens: '0'}});
+            const x = d.mensagem;
+            corpo.dataset.carregado = '1';
+            corpo.innerHTML = `<div class="wm-conversa-cab">${avatar(x.de)}<div class="min-w-0 flex-1">
+                    <p class="text-[13px] font-semibold truncate" style="color:var(--wm-texto)">${esc(nomeDe(x.de))} <span class="font-normal" style="color:var(--wm-texto-3)">&lt;${esc(x.de.email)}&gt;</span></p>
+                    <p class="text-[11.5px]" style="color:var(--wm-texto-3)">para ${listaPessoas(x.para) || '—'} · ${esc(dataLonga(x.data))}</p></div>
+                    <button type="button" class="wm-botao text-[12px]" data-conversa="ir" title="Abrir esta mensagem na pasta ${esc((E.pastas.find(p => p.id === m.pasta) || {}).nome || m.pasta)}"><i class="fas fa-up-right-from-square"></i>Abrir</button></div>
+                ${(x.anexos || []).length ? `<div class="wm-anexos wm-anexos-topo">${x.anexos.map(a => {
+                    const [ic, fg, bg] = iconeAnexo(a.mime, a.nome);
+                    return `<a class="wm-anexo" href="${esc(urlAnexo(x, a, false))}" title="Baixar"><span class="wm-anexo-icone" style="background:${bg};color:${fg}"><i class="fas ${ic}"></i></span>
+                        <div class="min-w-0 flex-1"><p class="text-[12.5px] font-semibold truncate" style="color:var(--wm-texto)">${esc(a.nome)}</p>
+                        <p class="text-[11px]" style="color:var(--wm-texto-3)">${esc(tamanho(a.tamanho) || a.mime)}</p></div><i class="fas fa-download text-xs" style="color:var(--wm-texto-3)"></i></a>`;
+                }).join('')}</div>` : ''}
+                <div class="wm-quadro mt-3"><iframe title="Mensagem da conversa" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals" referrerpolicy="no-referrer"></iframe></div>`;
+            montarIframe($('iframe', corpo), x.documento);
+        } catch (e) {
+            corpo.innerHTML = `<p class="text-[12.5px] p-3" style="color:var(--wm-texto-3)">${esc(e.message)}</p>`;
+        }
+    }
+    leituraEl.addEventListener('click', ev => {
+        const b = ev.target.closest('[data-conversa]');
+        if (!b) return;
+        const qual = b.dataset.conversa;
+        if (qual === 'alternar') {
+            const lista = $('.wm-conversa-lista', leituraEl);
+            if (!lista) return;
+            lista.hidden = !lista.hidden;
+            b.setAttribute('aria-expanded', String(!lista.hidden));
+            try { localStorage.setItem('wmConversaFechada', lista.hidden ? '1' : '0'); } catch (e) { /* sem storage */ }
+        } else if (qual === 'abrir') {
+            abrirNaConversa(b.closest('.wm-conversa-item'));
+        } else if (qual === 'ir') {
+            const m = (E.conversa || [])[Number(b.closest('.wm-conversa-item').dataset.i)];
+            if (!m) return;
+            if (m.pasta !== E.pasta) irParaPasta(m.pasta, {forcar: true});
+            abrirMensagem(m.uid, {ler: true});
+        }
+    });
 
     function montarIframe(iframe, documento) {
         iframe.addEventListener('load', () => {
@@ -694,14 +829,18 @@
     }
 
     // ── Ações ─────────────────────────────────────────────────────────────
-    const SAI_DA_LISTA = new Set(['arquivo', 'lixeira', 'spam', 'nao_spam', 'mover', 'apagar']);
+    const SAI_DA_LISTA = new Set(['arquivo', 'lixeira', 'spam', 'nao_spam', 'mover', 'apagar', 'restaurar']);
+    const INVERSA = {lida: 'nao_lida', nao_lida: 'lida', sinalizar: 'tirar_sinal', tirar_sinal: 'sinalizar'};
     const TEXTO_ACAO = {arquivo: 'Arquivada', lixeira: 'Movida para a lixeira', spam: 'Marcada como spam', nao_spam: 'Devolvida para a caixa de entrada',
+        restaurar: 'Restaurada para a caixa de entrada',
         mover: 'Movida', apagar: 'Excluída para sempre', lida: 'Marcada como lida', nao_lida: 'Marcada como não lida',
         sinalizar: 'Marcada como Importante', tirar_sinal: 'Tirada de Importante'};
 
-    async function executarAcao(acao, uids, destino) {
+    async function executarAcao(acao, uids, destino, opcoes) {
+        opcoes = opcoes || {};
         uids = Array.from(uids);
         if (!uids.length) return;
+        const pastaDaAcao = E.pasta;
         let qual = acao;
         if (acao === 'lixeira' && pastaAtual().papel === 'lixeira') {
             if (!confirm(uids.length > 1 ? `Excluir ${uids.length} mensagens para sempre?` : 'Excluir esta mensagem para sempre?')) return;
@@ -737,10 +876,24 @@
             atualizarLote();
         }
         try {
-            await api(URL.acao, {method: 'POST', json: {pasta: E.pasta, uids: uids, acao: qual, destino: destino || ''}});
-            if (TEXTO_ACAO[qual]) {
+            const d = await api(URL.acao, {method: 'POST', json: {pasta: pastaDaAcao, uids: uids, acao: qual, destino: destino || ''}});
+            // Ctrl+Z: o caminho de volta (mensagens que mudaram de pasta vêm com o UID novo do servidor).
+            let volta = null;
+            if (!opcoes.semDesfazer) {
+                if (INVERSA[qual]) volta = {acao: INVERSA[qual], pasta: pastaDaAcao, uids: uids};
+                else if (d.desfazer && (d.desfazer.uids || []).length) volta = {acao: 'mover', pasta: d.desfazer.pasta, uids: d.desfazer.uids, destino: d.desfazer.destino, origem: pastaDaAcao};
+                if (volta) {
+                    volta.rotulo = TEXTO_ACAO[qual] || 'Ação';
+                    volta.qtd = uids.length;
+                    E.desfazer.push(volta);
+                    if (E.desfazer.length > 20) E.desfazer.shift();
+                }
+            }
+            if (d.desfazer && d.desfazer.pasta === 'INBOX') acertarNovidades();
+            if (TEXTO_ACAO[qual] && !opcoes.calado) {
                 const nome = destino ? (E.pastas.find(p => p.id === destino) || {}).nome : '';
-                aviso((uids.length > 1 ? `${uids.length} mensagens: ` : '') + TEXTO_ACAO[qual].toLowerCase().replace(/^./, c => c.toUpperCase()) + (nome ? ` para ${nome}` : ''));
+                aviso((uids.length > 1 ? `${uids.length} mensagens: ` : '') + TEXTO_ACAO[qual].toLowerCase().replace(/^./, c => c.toUpperCase()) + (nome ? ` para ${nome}` : ''),
+                    volta ? {acao: {rotulo: 'Desfazer', fn: desfazer}} : (qual === 'apagar' ? {icone: 'fa-trash-can'} : null));
             }
             E.resumo = null;
             recarregarPastas();
@@ -748,6 +901,41 @@
         } catch (e) {
             aviso(e.message, {erro: true});
             carregarLista({silencioso: true});
+        }
+    }
+
+    // O que a própria pessoa pôs de volta na entrada ganha UID novo: acerta o "até onde já vi"
+    // para não aparecer como "nova mensagem".
+    async function acertarNovidades() {
+        try { const d = await api(URL.novidades); E.uidnext = d.uidnext; E.ultimoTotal = d.total; } catch (e) { /* na próxima volta */ }
+    }
+
+    // Ctrl+Z (ou o "Desfazer" do aviso): volta a última ação — o que mudou de pasta volta para
+    // a pasta de onde saiu; lida/não lida e Importante voltam ao que eram. Excluir para sempre não volta.
+    let desfazendo = false;
+    async function desfazer() {
+        const v = E.desfazer.pop();
+        if (!v) { aviso('Nada para desfazer', {icone: 'fa-rotate-left'}); return; }
+        if (desfazendo) { E.desfazer.push(v); return; }
+        desfazendo = true;
+        try {
+            if (v.acao === 'mover') {
+                await api(URL.acao, {method: 'POST', json: {pasta: v.pasta, uids: v.uids, acao: 'mover', destino: v.destino}});
+                if (v.destino === 'INBOX') await acertarNovidades();
+                E.resumo = null;
+                recarregarPastas();
+                if (E.pasta === v.destino || E.pasta === v.pasta) await carregarLista({silencioso: true});
+            } else if (v.pasta === E.pasta) {
+                await executarAcao(v.acao, v.uids, '', {semDesfazer: true, calado: true});
+            } else {
+                await api(URL.acao, {method: 'POST', json: {pasta: v.pasta, uids: v.uids, acao: v.acao, destino: ''}});
+                recarregarPastas();
+            }
+            aviso(`Desfeito: ${v.rotulo.toLowerCase()}` + (v.qtd > 1 ? ` (${v.qtd} mensagens)` : ''), {icone: 'fa-rotate-left'});
+        } catch (e) {
+            aviso('Não deu para desfazer: ' + e.message, {erro: true});
+        } finally {
+            desfazendo = false;
         }
     }
 
@@ -794,7 +982,7 @@
             <button type="button" class="wm-icone-botao" data-fechar><i class="fas fa-xmark"></i></button></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 mt-4">
             <div>${linha(['C'], 'Escrever') + linha(['/'], 'Buscar') + linha(['J'], 'Mensagem mais antiga') + linha(['K'], 'Mensagem mais recente') + linha(['Enter'], 'Abrir') + linha(['Esc'], 'Fechar / voltar') + linha(['X'], 'Selecionar')}</div>
-            <div>${linha(['R'], 'Responder') + linha(['A'], 'Responder a todos') + linha(['F'], 'Encaminhar') + linha(['E'], 'Arquivar') + linha(['#'], 'Excluir') + linha(['S'], 'Marcar como Importante') + linha(['U'], 'Marcar como não lida') + linha(['Ctrl', 'Enter'], 'Enviar (ao escrever)')}</div>
+            <div>${linha(['R'], 'Responder') + linha(['A'], 'Responder a todos') + linha(['F'], 'Encaminhar') + linha(['E'], 'Arquivar') + linha(['#'], 'Excluir') + linha(['S'], 'Marcar como Importante') + linha(['U'], 'Marcar como não lida') + linha(['Ctrl', 'Z'], 'Desfazer a última ação') + linha(['Ctrl', 'Enter'], 'Enviar (ao escrever)')}</div>
             </div></div>`);
     }
 
@@ -808,19 +996,64 @@
             <div class="mt-4"><label class="wm-rotulo" for="wmPrefNome">Nome que aparece para quem recebe</label>
                 <input class="wm-campo" id="wmPrefNome" maxlength="150" value="${esc(CFG.nome === CFG.email ? '' : CFG.nome)}" placeholder="Seu nome"></div>
             <div class="mt-4"><div class="flex items-center justify-between"><label class="wm-rotulo">Assinatura</label>
-                <button type="button" class="text-[12px] font-semibold" style="color:var(--wm-laranja-escuro)" id="wmPrefModelo">usar o modelo do portal</button></div>
+                <button type="button" class="text-[12px] font-semibold" style="color:var(--wm-laranja-escuro)" id="wmPrefModelo"><i class="fas fa-wand-magic-sparkles mr-1"></i>assinatura padrão da Rede Confiança</button></div>
+                <div class="wm-modelo-assinatura" id="wmModeloCampos" hidden>
+                    <input class="wm-campo" id="wmModNome" maxlength="80" placeholder="Nome">
+                    <input class="wm-campo" id="wmModCargo" maxlength="80" placeholder="Cargo">
+                    <input class="wm-campo" id="wmModTel" maxlength="30" placeholder="Telefone (opcional)" inputmode="tel">
+                    <button type="button" class="wm-botao-primario" id="wmModAplicar"><i class="fas fa-check"></i>Usar</button>
+                </div>
                 <div class="border rounded-xl overflow-hidden" style="border-color:var(--wm-borda-forte)">
                     <div class="wm-ferramentas" data-alvo="wmPrefAssinatura"><button type="button" data-cmd="bold" title="Negrito"><i class="fas fa-bold"></i></button>
                     <button type="button" data-cmd="italic" title="Itálico"><i class="fas fa-italic"></i></button><button type="button" data-cmd="createLink" title="Link"><i class="fas fa-link"></i></button></div>
                     <div class="wm-editor" id="wmPrefAssinatura" contenteditable="true" style="min-height:110px;max-height:220px" data-placeholder="Sua assinatura"></div></div>
-                <p class="text-[11px] mt-1.5" style="color:var(--wm-texto-3)">Entra sozinha no fim de cada mensagem nova, resposta e encaminhamento.</p></div>
+                <p class="text-[11px] mt-1.5" style="color:var(--wm-texto-3)">Entra sozinha no fim de cada mensagem nova, resposta e encaminhamento. A logo vai dentro do e-mail (aparece para quem recebe).</p></div>
+            <div class="mt-4"><label class="wm-rotulo">Avisos</label>
+                <label class="wm-interruptor"><input type="checkbox" id="wmPrefAvisar" ${CFG.avisarNovos ? 'checked' : ''}>
+                    <span><strong>Avisar quando chegar e-mail</strong><br><small>Notificação no celular (app do portal) e no computador, mesmo com o portal fechado.</small></span></label>
+                <button type="button" class="wm-botao mt-2 text-[12.5px]" id="wmPrefPermitir"><i class="fas fa-bell"></i><span>Permitir notificações neste aparelho</span></button>
+                <p class="text-[11px] mt-1" style="color:var(--wm-texto-3)" id="wmPrefPermissao"></p></div>
             <div class="flex items-center justify-between gap-3 mt-6 pt-5 border-t flex-wrap" style="border-color:var(--wm-borda)">
                 <button type="button" id="wmDesconectar" class="text-[13px] font-semibold text-red-600 hover:underline"><i class="fas fa-power-off mr-1"></i>Desconectar e apagar a senha</button>
                 <div class="flex gap-2"><button type="button" class="wm-botao" data-fechar>Cancelar</button>
                 <button type="submit" class="wm-botao-primario"><i class="fas fa-check"></i>Salvar</button></div></div></form>`);
         const editor = $('#wmPrefAssinatura', fundo);
         editor.innerHTML = ASSINATURA || ASSINATURA_PADRAO;
-        $('#wmPrefModelo', fundo).addEventListener('click', () => { editor.innerHTML = ASSINATURA_PADRAO; });
+        // Assinatura padrão: o mesmo modelo do webmail do servidor (logo + nome, cargo, e-mail, telefone e endereço).
+        const campos = $('#wmModeloCampos', fundo);
+        $('#wmPrefModelo', fundo).addEventListener('click', () => {
+            campos.hidden = !campos.hidden;
+            if (!campos.hidden) {
+                const nome = $('#wmModNome', fundo);
+                if (!nome.value) nome.value = CFG.nomeCompleto || (CFG.nome === CFG.email ? '' : CFG.nome);
+                if (!$('#wmModCargo', fundo).value) $('#wmModCargo', fundo).value = CFG.cargo || '';
+                nome.focus();
+            }
+        });
+        $('#wmModAplicar', fundo).addEventListener('click', async () => {
+            try {
+                const d = await api(URL.assinatura, {params: {nome: $('#wmModNome', fundo).value, cargo: $('#wmModCargo', fundo).value, telefone: $('#wmModTel', fundo).value}});
+                editor.innerHTML = d.html;
+                campos.hidden = true;
+            } catch (e) { aviso(e.message, {erro: true}); }
+        });
+        // Permissão de notificação do navegador (e inscrição no push do portal, quando ele tem).
+        const textoPermissao = () => {
+            const el = $('#wmPrefPermissao', fundo);
+            if (!el) return;
+            if (!('Notification' in window)) { el.textContent = 'Este navegador não mostra notificações. No celular, use o app do portal.'; return; }
+            el.textContent = Notification.permission === 'granted' ? 'Notificações permitidas neste aparelho.'
+                : Notification.permission === 'denied' ? 'Bloqueadas neste navegador: libere no cadeado da barra de endereço.' : 'Ainda não permitidas neste aparelho.';
+            $('#wmPrefPermitir', fundo).hidden = Notification.permission === 'granted' && !!(window.isPushSubscribed && window.isPushSubscribed());
+        };
+        textoPermissao();
+        $('#wmPrefPermitir', fundo).addEventListener('click', async () => {
+            try {
+                if (window.requestPushPermission) window.requestPushPermission();
+                else if ('Notification' in window) await Notification.requestPermission();
+            } catch (e) { /* o navegador recusou o pedido */ }
+            setTimeout(textoPermissao, 1500);
+        });
         $('#wmDesconectar', fundo).addEventListener('click', () => {
             if (!confirm('Desconectar o e-mail do portal? A senha guardada é apagada e você precisará entrar de novo para usar a caixa aqui. (Seus e-mails continuam no servidor.)')) return;
             const f = cria(`<form method="post" action="${esc(URL.desconectar)}"><input type="hidden" name="csrfmiddlewaretoken" value="${esc(CFG.csrf)}"></form>`);
@@ -832,10 +1065,12 @@
             const form = new FormData();
             form.append('nome_exibicao', $('#wmPrefNome', fundo).value);
             form.append('assinatura', editor.innerHTML);
+            form.append('avisar_novos', $('#wmPrefAvisar', fundo).checked ? '1' : '0');
             try {
                 const d = await api(URL.preferencias, {method: 'POST', form: form});
                 ASSINATURA = d.assinatura;
                 CFG.nome = d.nome_exibicao || CFG.email;
+                CFG.avisarNovos = !!d.avisar_novos;
                 fundo.remove();
                 aviso('Configurações salvas');
             } catch (e) { aviso(e.message, {erro: true}); }
@@ -1274,6 +1509,11 @@
             }
             else if (qual === 'visao-geral') { app.dataset.vista = 'leitura'; E.aberta = null; $$('.wm-item.wm-aberto', itensEl).forEach(el => el.classList.remove('wm-aberto')); mostrarVisaoGeral(true); historico(false); }
             else if (qual === 'configurar') mostrarConfiguracoes();
+            else if (qual === 'tela-cheia') telaCheia(!document.documentElement.classList.contains('wm-tela-cheia'));
+            else if (qual === 'alternar-pastas') {
+                if (window.innerWidth < 1024) app.classList.add('wm-pastas-abertas');
+                else semPastas(!app.classList.contains('wm-sem-pastas'));
+            }
             else if (qual === 'atalhos') mostrarAtalhos();
             else if (qual === 'nova-pasta') novaPasta();
             else if (qual === 'abrir-pastas') app.classList.add('wm-pastas-abertas');
@@ -1356,8 +1596,8 @@
             if (!ligar && selo) selo.remove();
             executarAcao(ligar ? 'sinalizar' : 'tirar_sinal', [msg.uid]);
         }
-        else if (qual === 'nao_lida') { executarAcao('nao_lida', [msg.uid]); fecharLeitura(); }
-        else if (qual === 'mover') abrirMenu(botao, opcoesMover([msg.uid]));
+        else if (qual === 'nao_lida') { executarAcao('nao_lida', alvoDaBarra(msg)); fecharLeitura(); }
+        else if (qual === 'mover') abrirMenu(botao, opcoesMover(alvoDaBarra(msg)));
         else if (qual === 'mais') {
             abrirMenu(botao, [
                 {rotulo: 'Responder a todos', icone: 'fas fa-reply-all', fn: () => responder(msg, true)},
@@ -1366,7 +1606,13 @@
                 {rotulo: 'Mostrar imagens', icone: 'far fa-image', fn: () => abrirMensagem(msg.uid, {imagens: true, semHistorico: true, ler: true})},
             ]);
         }
-        else executarAcao(qual, [msg.uid]);
+        else executarAcao(qual, alvoDaBarra(msg));
+    }
+    // Com mensagens marcadas na lista, Excluir/Arquivar/Mover da barra de leitura valem para todas
+    // elas (antes só a aberta saía — "selecionei várias, excluí e só 1 foi").
+    function alvoDaBarra(msg) {
+        if (E.marcadas.size) return Array.from(E.marcadas);
+        return [msg.uid];
     }
 
     itensEl.addEventListener('click', ev => {
@@ -1379,7 +1625,7 @@
             return;
         }
         const rapida = ev.target.closest('[data-rapida]');
-        if (rapida) { executarAcao(rapida.dataset.rapida, [uid]); return; }
+        if (rapida) { executarAcao(rapida.dataset.rapida, E.marcadas.has(uid) ? Array.from(E.marcadas) : [uid]); return; }
         if (ev.target.closest('[data-acao="marcar"]') || ev.ctrlKey || ev.metaKey || ev.shiftKey || E.marcadas.size) {
             marcar(uid, ev.shiftKey);
             return;
@@ -1490,6 +1736,13 @@
     // Teclado
     document.addEventListener('keydown', ev => {
         const t = ev.target;
+        // Ctrl+Z / Cmd+Z fora de campo de texto: desfaz a última ação na caixa.
+        if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')
+            && !(t.closest && t.closest('input, textarea, select, [contenteditable="true"], .wm-compor, .wm-fundo-modal'))) {
+            ev.preventDefault();
+            desfazer();
+            return;
+        }
         if (t.closest && (t.closest('input, textarea, select, [contenteditable="true"]') || t.closest('.wm-compor, .wm-fundo-modal'))) {
             if (ev.key === 'Escape' && t === buscaEl) buscaEl.blur();
             return;
@@ -1515,7 +1768,8 @@
             s: () => { const m = msg ? msg : E.lista[E.foco]; if (m) executarAcao(m.sinalizada ? 'tirar_sinal' : 'sinalizar', [m.uid]); },
             u: () => { if (msg) { executarAcao('nao_lida', [msg.uid]); fecharLeitura(); } },
             '?': () => mostrarAtalhos(),
-            Escape: () => { if (menuAberto) fecharMenu(); else if (E.marcadas.size) { E.marcadas.clear(); atualizarLote(); } else if (E.aberta) fecharLeitura(); },
+            Escape: () => { if (menuAberto) fecharMenu(); else if (E.marcadas.size) { E.marcadas.clear(); atualizarLote(); } else if (E.aberta) fecharLeitura();
+                else if (document.documentElement.classList.contains('wm-tela-cheia')) telaCheia(false); },
         };
         const fn = mapa[k] || mapa[k.toLowerCase && k.length === 1 ? k.toLowerCase() : k];
         if (fn) { ev.preventDefault(); fn(); }
@@ -1547,8 +1801,8 @@
     setInterval(desenharVivo, 5000);
 
     // ── Novidades: confere a caixa de entrada de tempos em tempos ─────────
-    async function conferirNovidades() {
-        if (document.hidden) return;
+    async function conferirNovidades(emSegundoPlano) {
+        if (document.hidden && emSegundoPlano !== true) return;
         try {
             const d = await api(URL.novidades);
             sincronizou(true);
@@ -1566,15 +1820,34 @@
                 if (E.pasta === 'INBOX' && E.pagina === 1 && !E.busca) carregarLista({silencioso: true});
                 aviso(novas > 1 ? `${novas} novas mensagens` : 'Nova mensagem na caixa de entrada', {icone: 'fa-envelope',
                     acao: E.pasta === 'INBOX' ? null : {rotulo: 'Ver', fn: () => irParaPasta('INBOX')}});
+                notificarNoComputador(novas);
             }
             E.uidnext = d.uidnext;
         } catch (e) { sincronizou(false); /* tenta de novo na próxima volta */ }
     }
+    // Com a aba do e-mail em segundo plano, a novidade aparece como notificação do sistema. Quem
+    // está inscrito no push do portal já recebe pelo servidor (webmail/avisos.py): não repete.
+    function notificarNoComputador(novas) {
+        if (!document.hidden || !CFG.avisarNovos || !('Notification' in window) || Notification.permission !== 'granted') return;
+        try { if (window.isPushSubscribed && window.isPushSubscribed()) return; } catch (e) { /* segue */ }
+        try {
+            const n = new Notification(novas > 1 ? `${novas} e-mails novos` : 'Novo e-mail', {
+                body: CFG.email, icon: '/static/images/logo.png', tag: 'rc-email'});
+            n.onclick = () => { window.focus(); irParaPasta('INBOX', {forcar: true}); n.close(); };
+        } catch (e) { /* navegador sem suporte a notificação fora do service worker */ }
+    }
+    // As novidades seguem chegando com a aba em segundo plano (antes paravam): é o que avisa.
+    setInterval(() => { if (document.hidden) conferirNovidades(true); }, 60000);
     setInterval(conferirNovidades, 20000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) conferirNovidades(); });
     window.addEventListener('focus', debounce(conferirNovidades, 400));
 
     // ── Início ────────────────────────────────────────────────────────────
+    if (lembrado('wmTelaCheia')) telaCheia(true);
+    if (lembrado('wmSemPastas')) semPastas(true);
+    // O base.html liga o menu (e o rcRecolherMenu) no DOMContentLoaded, depois deste script.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(() => { recolherMenuPortal(); ajustarAltura(); }, 0));
+    else recolherMenuPortal();
     ajustarAltura();
     const inicio = lerEndereco();
     E.pasta = inicio.pasta;

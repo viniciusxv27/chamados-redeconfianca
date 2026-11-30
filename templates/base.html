@@ -1862,7 +1862,23 @@
                 // Save state to localStorage
                 localStorage.setItem('sidebarCollapsed', shouldCollapse.toString());
             }
-            
+
+            // /email/ recolhe o menu sozinho sem mudar a escolha guardada: nas outras páginas
+            // ele continua aberto ou fechado como a pessoa deixou.
+            window.rcRecolherMenu = function () {
+                if (isMobile()) return;
+                // O resize reaplica a escolha guardada (initializeSidebar): vale o que está na tela.
+                isDesktopCollapsed = sidebar.classList.contains('sidebar-collapsed');
+                if (isDesktopCollapsed) return;
+                let salvo = null;
+                try { salvo = localStorage.getItem('sidebarCollapsed'); } catch (e) { /* sem storage */ }
+                toggleDesktopSidebar(true);
+                try {
+                    if (salvo === null) localStorage.removeItem('sidebarCollapsed');
+                    else localStorage.setItem('sidebarCollapsed', salvo);
+                } catch (e) { /* sem storage */ }
+            };
+
             if (desktopSidebarToggle) {
                 desktopSidebarToggle.addEventListener('click', function(e) {
                     e.preventDefault();
