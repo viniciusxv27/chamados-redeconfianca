@@ -4,7 +4,7 @@
 {% block ac_subtitulo %}Pedidos de chamado feitos pela janela de Suporte do portal (aba "Acessos"). Abra o chamado com os dados já preenchidos.{% endblock %}
 
 {% block ac_conteudo %}
-<div class="flex gap-2 mb-3 text-sm">
+<div class="flex flex-wrap gap-2 mb-3 text-sm">
     <a href="?status=abertas" class="ac-btn ac-btn-claro {% if st == 'abertas' %}!border-amber-400 !bg-amber-50{% endif %}">Aguardando{% if contadores.solicitacoes %} <span class="ac-n">{{ contadores.solicitacoes }}</span>{% endif %}</a>
     <a href="?status=transferencias" class="ac-btn ac-btn-claro {% if st == 'transferencias' %}!border-amber-400 !bg-amber-50{% endif %}"><i class="fas fa-people-arrows"></i>Transferências{% if contadores.transferencias %} <span class="ac-n">{{ contadores.transferencias }}</span>{% endif %}</a>
     <a href="?status=todas" class="ac-btn ac-btn-claro {% if st == 'todas' %}!border-amber-400 !bg-amber-50{% endif %}">Todas</a>
@@ -18,7 +18,7 @@
             <span class="font-semibold text-gray-900">{{ s.solicitante.get_full_name|default:s.solicitante.email }}</span>
             <span class="text-gray-600 text-sm">{{ s.get_motivo_display }}</span>
             {% if s.e_transferencia %}
-            <span class="text-sm text-gray-800"><strong>{{ s.movimentacao_hc.nome_origem|default:s.colaborador.nome }}</strong>: {{ s.transferir_de.name|default:"sem loja" }} <i class="fas fa-arrow-right text-gray-400 text-xs"></i> {{ s.transferir_para.name|default:"—" }}</span>
+            <span class="text-sm text-gray-800"><strong>{% firstof s.movimentacao_hc.nome_origem s.colaborador.nome "—" %}</strong>: {{ s.transferir_de.name|default:"sem loja" }} <i class="fas fa-arrow-right text-gray-400 text-xs"></i> {{ s.transferir_para.name|default:"—" }}</span>
             {% if s.executar_em %}<span class="ac-chip {% if s.transferencia_para_fazer %}bg-red-100 text-red-700{% else %}bg-sky-50 text-sky-700{% endif %} tabular"><i class="far fa-calendar"></i>{% if s.transferencia_para_fazer %}{% if s.executar_em < hoje %}Desde {{ s.executar_em|date:"d/m" }}{% else %}Hoje{% endif %}{% else %}{{ s.executar_em|date:"d/m/Y" }}{% endif %}</span>{% endif %}
             {% endif %}
             {% if s.sistemas %}<span class="text-[11px] text-gray-500">{{ s.sistemas|join:", " }}</span>{% endif %}
@@ -42,12 +42,12 @@
                 {% include 'acess/_copiar_dados.html' with c=s.colaborador %}
                 <a href="{% url 'acess:ficha' s.colaborador_id %}" class="text-xs text-amber-700 hover:underline">Abrir a ficha</a>
                 {% else %}
-                <p class="text-xs p-2 rounded-lg bg-amber-50 text-amber-900"><i class="fas fa-triangle-exclamation mr-1"></i>Quem pediu não tem ficha no Acess (nem pelo CPF). Cadastre em <a href="{% url 'acess:colaboradores' %}" class="underline">Colaboradores</a> para abrir o chamado, ou responda ao lado.</p>
+                <p class="text-xs p-2 rounded-lg bg-amber-50 text-amber-900"><i class="fas fa-triangle-exclamation mr-1"></i>{% if s.e_transferencia %}Quem muda de loja{% else %}Quem pediu{% endif %} não tem ficha no Acess (nem pelo CPF). Cadastre em <a href="{% url 'acess:colaboradores' %}" class="underline">Colaboradores</a> para abrir o chamado, ou responda ao lado.</p>
                 {% endif %}
             </div>
             <div class="md:col-span-1 space-y-2">
                 {% if s.status == 'ABERTA' and s.e_transferencia and pode_tratar %}
-                <form method="post" action="{% url 'acess:solicitacao_transferir' s.id %}" class="space-y-2 p-3 rounded-xl border border-amber-200 bg-amber-50/60">
+                <form method="post" action="{% url 'acess:solicitacao_transferir' s.id %}" class="space-y-2 p-3 rounded-xl border border-amber-200 bg-amber-50">
                     {% csrf_token %}<input type="hidden" name="voltar" value="{{ request.get_full_path }}">
                     <p class="text-[11px] uppercase font-semibold text-gray-500">Fazer a transferência</p>
                     {% if s.colaborador and pode_transferir %}

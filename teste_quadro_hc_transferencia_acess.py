@@ -215,6 +215,9 @@ try:
         t('transferência aplicada na hora também vira pedido (do dia)', sol2.executar_em == hoje
           and m_hoje.situacao == MovimentacaoHC.APLICADA and sem_ficha.sector_id == destino.id)
         t('sem ficha, o pedido vai sem ficha', sol2.colaborador_id is None)
+        r = c2.get('/acess/solicitacoes/?status=transferencias')
+        t('a aba abre com pedido sem ficha (nome vem do Quadro)', r.status_code == 200
+          and 'ZZ SemFicha' in r.content.decode() and 'Escreva o que foi feito' in r.content.decode(), r.status_code)
         t('e trava quem trata', not feito(op2))
         r = c2.post(f'/acess/solicitacoes/{sol2.id}/transferir/', {'mudar_ficha': '0', 'observacao': ''})
         t('sem ficha exige o que foi feito', Solicitacao.objects.get(pk=sol2.pk).status == Solicitacao.ABERTA)
