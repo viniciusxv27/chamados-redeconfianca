@@ -14,8 +14,9 @@ from django.views.decorators.http import require_POST
 from communications.models import CommunicationGroup
 from users.models import Sector, User
 
-from . import servicos
-from .models import AcessoRotinaAdm, ConfiguracaoRotinaAdm, ContagemEstoque, ItemChecklist, MarcacaoChecklist
+from . import lvut, servicos
+from .models import (AcessoRotinaAdm, ConfiguracaoRotinaAdm, ContagemEstoque, ContagemLVUT, DivergenciaLVUT,
+                     ItemChecklist, LeituraLVUT, MarcacaoChecklist)
 from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir
 
 MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro',
@@ -71,6 +72,7 @@ def painel(request):
             'pode_marcar': _pode_marcar(request.user, loja),
             'estoque': servicos.contagem_estoque(loja, hoje),
         })
+        contexto.update(_lvut_do_painel(loja, contexto['estoque']))
         feitos = sum(1 for l in contexto['checklist'] if l['marcacao'])
         contexto['checklist_feitos'] = feitos
         contexto['checklist_pct'] = round(feitos * 100 / len(contexto['checklist'])) if contexto['checklist'] else 0
@@ -91,6 +93,32 @@ def painel(request):
         contexto['pessoas_com_rotina'] = (User.objects.filter(rotina_gerencial__ativa=True, is_active=True)
                                           .order_by('first_name', 'last_name'))
     return render(request, 'rotina_adm/painel.html', contexto)
+
+
+def _lvut_do_painel(loja, estoque):
+    """Contagens por bipagem em andamento (por categoria) e o Centro de Recuperação LVUT da loja."""
+    abertas = {c.categoria: c for c in ContagemLVUT.objects.filter(loja=loja, status=ContagemLVUT.ABERTA)
+               .select_related('iniciada_por')}
+    if abertas:
+        lidas = dict(LeituraLVUT.objects.filter(contagem__in=abertas.values(), resultado=LeituraLVUT.CONTADO)
+                     .values_list('contagem').annotate(n=Count('id')))
+        for c in abertas.values():
+            c.lidas = lidas.get(c.id, 0)
+    for cat in estoque:
+        cat['aberta'] = abertas.get(cat['chave'])
+    recuperacao = lvut.em_aberto(loja)
+    itens = [i for r in recuperacao for i in r['abertos']]
+    try:
+        protocolo = lvut.protocolo_do_mes(loja)
+    except Exception:  # noqa: BLE001 — a central não cai se a conta da missão falhar
+        protocolo = None
+    return {
+        'recuperacao': recuperacao, 'protocolo': protocolo, 'resolucoes': DivergenciaLVUT.RESOLUCOES,
+        'rec_faltando': sum(1 for i in itens if i.tipo == DivergenciaLVUT.FALTA),
+        'rec_sobrando': sum(1 for i in itens if i.tipo == DivergenciaLVUT.SOBRA),
+        'rec_aberto': sum(len(r['abertos']) if r['por_item'] else r['contagem'].divergencias for r in recuperacao),
+        'rec_resolvidos': sum(len(r['resolvidos']) for r in recuperacao),
+    }
 
 
 @login_required

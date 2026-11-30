@@ -108,7 +108,7 @@ Compacto desde 12/11/2026: só os números; as listas recentes abrem no "Ver det
 <section class="ra-card ra-secao" id="raEstoque">
     <div class="ra-secao-cabeca">
         <div class="ra-secao-titulo"><span class="ic" style="background:var(--ra-roxo-claro);color:var(--ra-roxo)"><i class="fas fa-cubes"></i></span>
-            <div><h2>Contagem de Estoque LVUT</h2><p>Conte cada categoria uma vez por semana e registre aqui. Dúvida? Peça um help no grupo dos ADMs.</p></div></div>
+            <div><h2>Contagem de Estoque LVUT</h2><p>Conte cada categoria uma vez por semana bipando os itens que o SAP tem no LVUT da loja. Dúvida? Peça um help no grupo dos ADMs.</p></div></div>
     </div>
     <div class="ra-lvut">
         {% for c in estoque %}
@@ -118,9 +118,14 @@ Compacto desde 12/11/2026: só os números; as listas recentes abrem no "Ver det
             <small>{% if c.ultima %}Última: {{ c.ultima.data|date:"d/m" }}{% if c.ultima.feito_por %} · {{ c.ultima.feito_por.first_name|title }}{% endif %} ·
                 {% if c.ultima.divergencias %}<b class="ra-diverg">{{ c.ultima.divergencias }} divergência{{ c.ultima.divergencias|pluralize }}</b>{% else %}bateu tudo{% endif %}
                 {% else %}Nenhuma contagem nos últimos 90 dias.{% endif %}</small>
-            {% if pode_marcar %}
+            {% if c.aberta %}
+            {% comment %}Contagem por bipagem em andamento (30/11/2026): não para nem se abandona, só continua.{% endcomment %}
+            <a class="ra-botao ra-contar primario ra-em-contagem" href="{% url 'rotina_adm:lvut_contagem' c.aberta.id %}">
+                <i class="fas fa-barcode"></i>Continuar contagem · {{ c.aberta.lidas }}/{{ c.aberta.total_esperado }}</a>
+            <small class="ra-lvut-andamento">Em andamento desde {{ c.aberta.iniciada_em|date:"d/m H:i" }}{% if c.aberta.iniciada_por %} · {{ c.aberta.iniciada_por.first_name|title }}{% endif %}</small>
+            {% elif pode_marcar %}
             <button type="button" class="ra-botao ra-contar{% if not c.em_dia %} primario{% endif %}" data-contar="{{ c.chave }}" data-nome="{{ c.nome }}">
-                <i class="fas fa-clipboard-check"></i>{% if c.em_dia %}Registrar outra{% else %}Registrar contagem{% endif %}</button>
+                <i class="fas fa-barcode"></i>{% if c.em_dia %}Registrar outra{% else %}Registrar contagem{% endif %}</button>
             {% endif %}
         </div>
         {% endfor %}
@@ -148,6 +153,80 @@ Compacto desde 12/11/2026: só os números; as listas recentes abrem no "Ver det
             <div><strong>Visão suporte / transferência</strong><small>Abrir um chamado para o suporte da loja</small></div>
             <span class="seta"><i class="fas fa-arrow-right"></i></span></a>
     </div>
+</section>
+
+{% comment %}Centro de Recuperação LVUT (30/11/2026): as divergências das contagens (o que faltou ou sobrou na
+bipagem) em aberto, item a item. Resolver todas de uma contagem a regulariza, e o Protocolo de Recuperação
+da Missão Guardião (missão 6) devolve os pontos. Contagem antiga (números digitados) regulariza inteira.{% endcomment %}
+<section class="ra-card ra-secao" id="raRecuperacao" style="scroll-margin-top:90px">
+    <div class="ra-secao-cabeca">
+        <div class="ra-secao-titulo"><span class="ic" style="background:var(--ra-ambar-claro);color:var(--ra-ambar)"><i class="fas fa-sync-alt"></i></span>
+            <div><h2>Centro de Recuperação LVUT</h2><p>Trate cada item que faltou ou sobrou na contagem até o fim do ciclo para recuperar os pontos.</p></div></div>
+        {% if protocolo %}
+        <a class="ra-rec-pontos" href="{% url 'rotina_adm:guardiao_lvut' %}#divergencias" title="Protocolo de Recuperação LVUT · Missão Guardião">
+            <small>Protocolo de Recuperação</small><b>{{ protocolo.pontos_txt }}<span>/10</span></b></a>
+        {% endif %}
+    </div>
+    <div class="ra-mini" style="--n: 4">
+        <div class="{% if rec_aberto %}vermelho{% endif %}"><b>{{ rec_aberto }}</b><small>divergência{{ rec_aberto|pluralize }} em aberto</small></div>
+        <div class="{% if rec_faltando %}amarelo{% endif %}"><b>{{ rec_faltando }}</b><small>faltando (no SAP, não achado)</small></div>
+        <div class="{% if rec_sobrando %}azul{% endif %}"><b>{{ rec_sobrando }}</b><small>sobrando (achado, fora do SAP)</small></div>
+        <div><b>{{ rec_resolvidos }}</b><small>já resolvido{{ rec_resolvidos|pluralize }}</small></div>
+    </div>
+    {% if protocolo %}<p class="ra-rec-resumo">{{ protocolo.resumo }}</p>{% endif %}
+    {% if pode_marcar and rec_faltando %}
+    <form method="post" action="{% url 'rotina_adm:recuperacao_resolver' %}" class="ra-rec-localizar">{% csrf_token %}
+        <input type="hidden" name="acao" value="localizar"><input type="hidden" name="loja" value="{{ loja.id }}">
+        <i class="fas fa-barcode"></i>
+        <input class="ra-campo" name="codigo" required autocomplete="off" placeholder="Achou um item que faltava? Bipe o serial/IMEI aqui" aria-label="Serial do item localizado">
+        <button class="ra-botao primario"><i class="fas fa-check"></i>Localizado</button>
+    </form>
+    {% endif %}
+    {% if recuperacao %}
+    <div class="ra-rec-lista">
+        {% for r in recuperacao %}{% with c=r.contagem %}
+        <details class="ra-rec-contagem" {% if forloop.first %}open{% endif %}>
+            <summary>
+                <span><b>{{ c.get_categoria_display }}</b> · contada em {{ c.data|date:"d/m" }}{% if c.feito_por %} por {{ c.feito_por.first_name|title }}{% endif %}{% if c.itens_contados %} · {{ c.itens_contados }} ite{{ c.itens_contados|pluralize:"m,ns" }}{% endif %}</span>
+                <span class="ra-selo vermelho"><i class="fas fa-lock"></i>{% if r.por_item %}{{ r.abertos|length }} de {{ c.divergencias }} em aberto{% else %}{{ c.divergencias }} divergência{{ c.divergencias|pluralize }}{% endif %}</span>
+            </summary>
+            {% if r.por_item %}
+            <ul class="ra-rec-itens">
+                {% for i in r.abertos %}
+                <li>
+                    <span class="ra-selo {% if i.tipo == 'FALTA' %}amarelo{% else %}azul{% endif %}">{% if i.tipo == 'FALTA' %}Faltando{% else %}Sobrando{% endif %}</span>
+                    <span class="ra-rec-produto"><strong>{{ i.nome|default:"Fora do SAP" }}</strong><code>{{ i.codigo }}</code>{% if not i.com_serial %} <small>sem serial</small>{% endif %}</span>
+                    {% if pode_marcar %}
+                    <form method="post" action="{% url 'rotina_adm:recuperacao_resolver' %}" class="ra-rec-form">{% csrf_token %}
+                        <input type="hidden" name="divergencia" value="{{ i.id }}"><input type="hidden" name="loja" value="{{ loja.id }}">
+                        <select name="resolucao" class="ra-campo" required aria-label="O que foi feito">
+                            <option value="">O que foi feito…</option>
+                            {% for v, n in resolucoes %}{% if v != 'LOCALIZADO' or i.tipo == 'FALTA' %}<option value="{{ v }}">{{ n }}</option>{% endif %}{% endfor %}
+                        </select>
+                        <input type="text" name="observacao" class="ra-campo" maxlength="2000" placeholder="Evidência (ex.: nº do ajuste, nota)" aria-label="Evidência">
+                        <button class="ra-botao"><i class="fas fa-check"></i>Resolver</button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% if r.resolvidos %}<p class="ra-rec-feitos"><i class="fas fa-check-circle"></i>{{ r.resolvidos|length }} já resolvido{{ r.resolvidos|pluralize }}: {% for i in r.resolvidos|slice:":6" %}{{ i.nome|default:i.codigo }} ({{ i.get_resolucao_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}{% if r.resolvidos|length > 6 %}…{% endif %}</p>{% endif %}
+            {% else %}
+            {% if c.observacao %}<p class="ra-rec-feitos">“{{ c.observacao }}”</p>{% endif %}
+            {% if pode_marcar %}
+            <form method="post" action="{% url 'rotina_adm:recuperacao_resolver' %}" class="ra-rec-form" style="padding:0 14px 14px">{% csrf_token %}
+                <input type="hidden" name="acao" value="contagem"><input type="hidden" name="contagem" value="{{ c.id }}"><input type="hidden" name="loja" value="{{ loja.id }}">
+                <input type="text" name="regularizacao" class="ra-campo" maxlength="2000" required placeholder="O que foi feito (ex.: ajuste no SAP, produto localizado)" aria-label="O que foi feito" style="flex:1">
+                <button class="ra-botao primario"><i class="fas fa-unlock"></i>Regularizar</button>
+            </form>
+            {% endif %}
+            {% endif %}
+        </details>
+        {% endwith %}{% endfor %}
+    </div>
+    {% else %}
+    <div class="ra-vazio"><i class="fas fa-shield-alt"></i>Nenhuma divergência em aberto: tudo que foi contado bateu ou já foi recuperado.</div>
+    {% endif %}
 </section>
 
 <section class="ra-grade-baixo">
@@ -238,19 +317,15 @@ Compacto desde 12/11/2026: só os números; as listas recentes abrem no "Ver det
 
 {% if pode_marcar %}
 <dialog class="ra-modal ra-modal-pequeno" id="raModalContagem">
-    <form method="post" action="{% url 'rotina_adm:estoque_registrar' %}">
+    <form method="post" action="{% url 'rotina_adm:lvut_iniciar' %}" data-lvut-iniciar>
         {% csrf_token %}<input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="categoria" value="">
         <div class="ra-modal-cabeca"><h3>Contagem · <span data-nome></span></h3><button type="button" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
         <div class="ra-modal-corpo">
-            <label class="ra-rotulo">Itens contados
-                <input class="ra-campo" type="number" name="itens_contados" min="1" max="1000000" required inputmode="numeric"></label>
-            <label class="ra-rotulo">Divergências encontradas
-                <input class="ra-campo" type="number" name="divergencias" min="0" max="1000000" value="0" required inputmode="numeric"></label>
-            <label class="ra-rotulo">Observação (opcional)
-                <textarea class="ra-campo" name="observacao" rows="3" maxlength="2000" placeholder="Ex.: 2 películas faltando, já avisei o gerente"></textarea></label>
+            <p class="ra-lvut-regra"><i class="fas fa-barcode"></i>A lista do que contar vem do SAP: tudo que está no depósito LVUT da {{ loja.name }} nesta categoria, na última carga. Bipe o serial/IMEI de cada unidade (ou o código do produto, quando ele não tem serial).</p>
+            <p class="ra-lvut-regra aviso"><i class="fas fa-exclamation-triangle"></i><span><b>Depois de começar, a contagem não pode ser parada nem abandonada.</b> O portal fica travado na contagem até você finalizar. Cada bip fica salvo na hora: recarregar a página ou cair a conexão não perde nada.</span></p>
         </div>
-        <p class="ra-modal-rodape"><button type="button" class="ra-botao" data-fechar>Cancelar</button>
-            <button type="submit" class="ra-botao primario"><i class="fas fa-check"></i>Registrar</button></p>
+        <p class="ra-modal-rodape"><button type="button" class="ra-botao" data-fechar>Agora não</button>
+            <button type="submit" class="ra-botao primario"><i class="fas fa-play"></i>Começar a contagem</button></p>
     </form>
 </dialog>
 {% endif %}
@@ -332,6 +407,13 @@ Compacto desde 12/11/2026: só os números; as listas recentes abrem no "Ver det
     semana(lembrado === '1', false);
 })();
 (function () {
+    // Voltou de uma ação com âncora (#raRecuperacao, #raEstoque): o aviso vai para dentro da seção, onde a tela para.
+    const avisos = document.getElementById('raMensagens');
+    const secao = location.hash && /^#ra[A-Za-z]+$/.test(location.hash) ? document.querySelector(location.hash) : null;
+    if (avisos && secao && secao.classList.contains('ra-secao')) {
+        avisos.style.margin = '0 0 12px';
+        secao.insertBefore(avisos, secao.children[1] || null);
+    }
     document.querySelectorAll('[data-abrir]').forEach(function (b) {
         b.addEventListener('click', function () { document.getElementById(b.dataset.abrir).showModal(); });
     });
@@ -343,10 +425,14 @@ Compacto desde 12/11/2026: só os números; as listas recentes abrem no "Ver det
         b.addEventListener('click', function () {
             contagem.querySelector('[name=categoria]').value = b.dataset.contar;
             contagem.querySelector('[data-nome]').textContent = b.dataset.nome;
-            contagem.querySelector('[name=divergencias]').value = 0;
-            contagem.querySelector('[name=itens_contados]').value = '';
             contagem.showModal();
         });
+    });
+    // Ler o SAP leva alguns segundos: o botão avisa e não deixa começar duas vezes.
+    const iniciar = document.querySelector('[data-lvut-iniciar]');
+    if (iniciar) iniciar.addEventListener('submit', function () {
+        const b = iniciar.querySelector('[type=submit]');
+        b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Buscando o estoque no SAP…';
     });
     const lista = document.querySelector('.ra-check');
     if (!lista) return;

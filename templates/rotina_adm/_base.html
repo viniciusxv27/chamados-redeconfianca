@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}{% block ra_titulo %}Visão Guardião{% endblock %} · Rede Confiança{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'rotina_adm/rotina_adm.css' %}?v=6">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'rotina_adm/rotina_adm.css' %}?v=8">{% endblock %}
 {% block content %}
 <div class="ra">
     {% comment %}Abas: Gestor/SUPERADMIN veem todas; o analista (Visualizador) vê a central e a Missão Guardião (o ranking antigo saiu em 27/11/2026).{% endcomment %}
@@ -12,7 +12,7 @@
         {% if superadmin %}<a href="{% url 'rotina_adm:acessos' %}" class="{% if aba == 'acessos' %}ativa{% endif %}"><i class="fas fa-user-shield mr-1"></i>Acessos</a>{% endif %}
     </nav>
     {% if messages %}
-    <div style="margin-bottom:14px">
+    <div style="margin-bottom:14px" id="raMensagens">
         {% for m in messages %}<div class="ra-selo {% if m.tags == 'error' %}vermelho{% else %}verde{% endif %}" style="padding:8px 14px;font-size:13px;border-radius:12px;display:flex">{{ m }}</div>{% endfor %}
     </div>
     {% endif %}

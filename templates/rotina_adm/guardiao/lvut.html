@@ -19,15 +19,15 @@
 
 {% if pode_marcar and mes_atual %}
 <section class="mg-card mg-card-pad rc-sobe" style="--i:1;margin-bottom:14px">
-    <h2 class="mg-h2" style="margin-bottom:12px"><i class="fas fa-plus-circle" style="color:var(--mg-teal)"></i>Registrar contagem de hoje</h2>
-    <form method="post" action="{% url 'rotina_adm:guardiao_contagem' %}" class="mg-form">{% csrf_token %}
-        <input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}">
+    <h2 class="mg-h2" style="margin-bottom:12px"><i class="fas fa-barcode" style="color:var(--mg-teal)"></i>Registrar contagem de hoje</h2>
+    {% comment %}30/11/2026: a contagem é por bipagem (lista do LVUT da loja no SAP); depois de começada não para nem se abandona.{% endcomment %}
+    <form method="post" action="{% url 'rotina_adm:lvut_iniciar' %}" class="mg-form"
+          onsubmit="return confirm('Depois de começar, a contagem não pode ser parada nem abandonada: o portal fica na contagem até você finalizar. Começar?')">{% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.id }}">
         <label>Categoria<select name="categoria" class="mg-input" required><option value="">Escolha…</option>{% for valor, nome in categorias %}<option value="{{ valor }}">{{ nome }}</option>{% endfor %}</select></label>
-        <label style="flex:0 1 150px">Itens contados<input type="number" name="itens_contados" class="mg-input" min="1" max="1000000" required inputmode="numeric"></label>
-        <label style="flex:0 1 150px">Divergências<input type="number" name="divergencias" class="mg-input" min="0" max="1000000" value="0" required inputmode="numeric"></label>
-        <label style="flex:3 1 220px">Observação (opcional)<input type="text" name="observacao" class="mg-input" maxlength="2000" placeholder="Produtos, seriais ou ICCIDs divergentes"></label>
-        <button class="mg-botao primario"><i class="fas fa-check"></i>Registrar</button>
+        <button class="mg-botao primario"><i class="fas fa-barcode"></i>Começar contagem por bipagem</button>
     </form>
+    <p style="margin:10px 0 0;font-size:12px;color:var(--mg-texto-3)">A lista do que contar vem do SAP (depósito LVUT da loja, última carga). Bipe o serial/IMEI de cada unidade; cada bip fica salvo na hora. O que faltar ou sobrar vai para o Centro de Recuperação LVUT, na central da loja.</p>
 </section>
 {% endif %}
 

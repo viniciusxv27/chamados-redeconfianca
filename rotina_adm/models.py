@@ -210,3 +210,126 @@ class MissaoAgenda(models.Model):
 
     def __str__(self):
         return f'{self.pessoa} — {self.titulo}'
+
+
+class ContagemLVUT(models.Model):
+    """Contagem LVUT por bipagem (30/11/2026): a lista do que contar sai do SAP e cada bip fica salvo.
+
+    Ao começar, os itens do depósito LVUT da loja (estoque_mb52 + estoque_iq09 da última carga) da
+    categoria viram ``esperado`` — a lista fica congelada, o SAP muda 7–8 vezes por dia. Cada bip é uma
+    ``LeituraLVUT`` gravada na hora (é o rascunho: recarregar ou cair a conexão não perde nada). Depois de
+    começada, a contagem não para nem se abandona: só sai dela finalizando, e quem começou fica preso no
+    popup do portal (checker ``rotina_adm_contagem_lvut_aberta``) até finalizar. Finalizar vira uma
+    ``ContagemEstoque`` (a da Missão Guardião) e cada item que faltou ou sobrou vira ``DivergenciaLVUT``,
+    tratada no Centro de Recuperação LVUT.
+
+    ``esperado``: [{"t": "s" (serial) | "q" (sem serial, conta pelo material), "c": código, "m": material,
+    "n": nome, "q": unidades (só "q")}]. ``outros``: {código: categoria} do LVUT da loja nas outras
+    categorias (para avisar "este item é de outra categoria" em vez de dar sobra).
+    """
+
+    ABERTA = 'ABERTA'
+    FINALIZADA = 'FINALIZADA'
+    STATUS = [(ABERTA, 'Em andamento'), (FINALIZADA, 'Finalizada')]
+
+    loja = models.ForeignKey('users.Sector', on_delete=models.CASCADE, related_name='contagens_lvut',
+                             verbose_name='Loja')
+    categoria = models.CharField(max_length=12, choices=ContagemEstoque.CATEGORIAS, verbose_name='Categoria')
+    centro = models.CharField(max_length=8, verbose_name='Centro SAP')
+    carga_mb52 = models.CharField(max_length=40, blank=True, default='')
+    carga_iq09 = models.CharField(max_length=40, blank=True, default='')
+    carga_em = models.DateTimeField(null=True, blank=True, verbose_name='Carga do SAP de')
+    esperado = models.JSONField(default=list)
+    outros = models.JSONField(default=dict)
+    status = models.CharField(max_length=10, choices=STATUS, default=ABERTA, db_index=True)
+    iniciada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                     related_name='contagens_lvut_iniciadas')
+    iniciada_em = models.DateTimeField(auto_now_add=True)
+    finalizada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                       blank=True, related_name='+')
+    finalizada_em = models.DateTimeField(null=True, blank=True)
+    resultado = models.OneToOneField(ContagemEstoque, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='bipagem')
+
+    class Meta:
+        verbose_name = 'Contagem LVUT por bipagem'
+        verbose_name_plural = 'Contagens LVUT por bipagem'
+        ordering = ['-iniciada_em']
+        constraints = [models.UniqueConstraint(fields=['loja', 'categoria'], condition=models.Q(status='ABERTA'),
+                                               name='rotina_adm_lvut_uma_aberta_por_categoria')]
+
+    def __str__(self):
+        return f'{self.loja} — {self.get_categoria_display()} ({self.get_status_display()})'
+
+    @property
+    def total_esperado(self):
+        return sum(e.get('q', 1) if e.get('t') == 'q' else 1 for e in self.esperado or [])
+
+
+class LeituraLVUT(models.Model):
+    """Um bip da contagem (o rascunho). ``chave`` é única na contagem: o mesmo serial não conta duas vezes.
+
+    CONTADO: "S:<serial>" ou "Q:<material>#<n>" (n-ésima unidade sem serial). SOBRA: "X:<código>" ou
+    "X:<material>#<n>" (unidade a mais de um material sem serial).
+    """
+
+    CONTADO = 'CONTADO'
+    SOBRA = 'SOBRA'
+    RESULTADOS = [(CONTADO, 'Contado'), (SOBRA, 'Fora da lista')]
+
+    contagem = models.ForeignKey(ContagemLVUT, on_delete=models.CASCADE, related_name='leituras')
+    chave = models.CharField(max_length=90)
+    codigo = models.CharField(max_length=64)
+    material = models.CharField(max_length=40, blank=True, default='')
+    nome = models.CharField(max_length=200, blank=True, default='')
+    resultado = models.CharField(max_length=8, choices=RESULTADOS)
+    lido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    lido_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Bip da contagem LVUT'
+        verbose_name_plural = 'Bips da contagem LVUT'
+        ordering = ['-lido_em', '-id']
+        constraints = [models.UniqueConstraint(fields=['contagem', 'chave'], name='rotina_adm_lvut_leitura_unica')]
+
+
+class DivergenciaLVUT(models.Model):
+    """Um item que faltou (estava no SAP e não foi bipado) ou sobrou (bipado e fora da lista) numa contagem.
+
+    Tratado no Centro de Recuperação LVUT. Quando todas as divergências de uma contagem estão resolvidas,
+    a ``ContagemEstoque`` fica regularizada (é o que a Missão Guardião olha).
+    """
+
+    FALTA = 'FALTA'
+    SOBRA = 'SOBRA'
+    TIPOS = [(FALTA, 'Faltando'), (SOBRA, 'Sobrando')]
+    LOCALIZADO = 'LOCALIZADO'
+    AJUSTE_SAP = 'AJUSTE_SAP'
+    TRANSFERENCIA = 'TRANSFERENCIA'
+    VENDIDO = 'VENDIDO'
+    ENGANO = 'ENGANO'
+    OUTRO = 'OUTRO'
+    RESOLUCOES = [(LOCALIZADO, 'Produto localizado na loja'), (AJUSTE_SAP, 'Ajustado no SAP'),
+                  (TRANSFERENCIA, 'Transferência / nota de remessa'), (VENDIDO, 'Vendido ou baixado'),
+                  (ENGANO, 'Bip errado / código da caixa'), (OUTRO, 'Outro')]
+
+    contagem = models.ForeignKey(ContagemEstoque, on_delete=models.CASCADE, related_name='itens_divergentes')
+    tipo = models.CharField(max_length=5, choices=TIPOS)
+    codigo = models.CharField(max_length=64, verbose_name='Serial / IMEI / material')
+    material = models.CharField(max_length=40, blank=True, default='')
+    nome = models.CharField(max_length=200, blank=True, default='')
+    com_serial = models.BooleanField(default=True)
+    resolvida_em = models.DateTimeField(null=True, blank=True)
+    resolvida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                      blank=True, related_name='+')
+    resolucao = models.CharField(max_length=14, choices=RESOLUCOES, blank=True, default='')
+    observacao = models.TextField(blank=True, default='')
+
+    class Meta:
+        verbose_name = 'Divergência da contagem LVUT'
+        verbose_name_plural = 'Divergências da contagem LVUT'
+        ordering = ['contagem', 'tipo', 'nome', 'codigo']
+        indexes = [models.Index(fields=['contagem', 'resolvida_em'])]
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} — {self.nome or self.material} {self.codigo}'

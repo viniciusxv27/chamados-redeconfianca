@@ -1,0 +1,274 @@
+{% extends 'rotina_adm/_base.html' %}
+{% block ra_titulo %}Contagem LVUT · {{ c.get_categoria_display }}{% endblock %}
+{% block ra_conteudo %}
+{% comment %}Contagem LVUT por bipagem (30/11/2026). A lista vem do SAP (congelada ao começar); cada bip é gravado
+na hora no servidor (o rascunho). Sem rede, o bip fica numa fila neste aparelho e sobe quando a conexão volta.
+Não tem "cancelar": a contagem só sai daqui finalizando, e o popup do portal prende quem começou.{% endcomment %}
+<header class="ra-topo">
+    <div class="ra-titulo">
+        <span class="ra-escudo"><i class="fas fa-barcode"></i></span>
+        <div><h1>Contagem LVUT · {{ c.get_categoria_display }}</h1>
+            <p>{{ c.loja.name }} · centro {{ c.centro }} · carga do SAP de {{ c.carga_em|date:"d/m H:i"|default:"—" }} · começada{% if c.iniciada_por %} por {{ c.iniciada_por.get_full_name|default:c.iniciada_por.username }}{% endif %} em {{ c.iniciada_em|date:"d/m H:i" }}</p></div>
+    </div>
+    <div class="ra-acoes">
+        {% if aberta %}<span class="ra-selo amarelo ra-lv-selo"><i class="fas fa-lock"></i>Em andamento · só sai finalizando</span>
+        {% else %}<span class="ra-selo verde ra-lv-selo"><i class="fas fa-check"></i>Finalizada em {{ c.finalizada_em|date:"d/m H:i" }}</span>{% endif %}
+    </div>
+</header>
+
+<section class="ra-card ra-secao ra-lv-placar">
+    <div class="ra-lv-numeros">
+        <div class="ra-lv-grande"><b id="lvContados">{{ totais.contados }}</b><span>/ <b id="lvEsperado">{{ totais.esperado }}</b> contados</span></div>
+        <div class="ra-mini" style="--n: 3">
+            <div class="amarelo"><b id="lvFaltando">{{ totais.faltando }}</b><small>faltando</small></div>
+            <div class="azul"><b id="lvSobras">{{ totais.sobras }}</b><small>fora da lista</small></div>
+            <div><b id="lvPct">{{ totais.pct }}%</b><small>do SAP bipado</small></div>
+        </div>
+    </div>
+    <div class="ra-barra" style="height:10px"><i class="verde" id="lvBarra" style="width: {{ totais.pct|stringformat:'.1f' }}%"></i></div>
+    {% if aberta %}
+    <form id="lvForm" class="ra-lv-bip" autocomplete="off">
+        <i class="fas fa-barcode"></i>
+        <input id="lvCodigo" class="ra-campo" autofocus autocomplete="off" autocapitalize="characters" spellcheck="false"
+               maxlength="64" placeholder="Bipe ou digite o serial / IMEI / código do produto" aria-label="Código bipado">
+        <button class="ra-botao primario" type="submit"><i class="fas fa-plus"></i>Contar</button>
+    </form>
+    <div id="lvAviso" class="ra-lv-aviso" role="status" aria-live="polite">Pronto para bipar. Cada bip fica salvo na hora.</div>
+    <div id="lvFila" class="ra-lv-fila" hidden></div>
+    {% endif %}
+</section>
+
+{% if aberta %}
+<section class="ra-grade-baixo ra-lv-grade">
+    <article class="ra-card ra-secao">
+        <div class="ra-secao-cabeca"><div class="ra-secao-titulo"><span class="ic" style="background:var(--ra-roxo-claro);color:var(--ra-roxo)"><i class="fas fa-history"></i></span>
+            <div><h2>Últimos bips</h2><p>Bip errado? Desfaça aqui.</p></div></div></div>
+        <ul class="ra-lv-bips" id="lvBips"></ul>
+    </article>
+    <article class="ra-card ra-secao">
+        <div class="ra-secao-cabeca"><div class="ra-secao-titulo"><span class="ic" style="background:var(--ra-ambar-claro);color:var(--ra-ambar)"><i class="fas fa-search"></i></span>
+            <div><h2>Ainda faltando</h2><p>O que o SAP tem no LVUT e ninguém bipou</p></div></div>
+            <input id="lvBusca" class="ra-campo" placeholder="Procurar produto ou serial" aria-label="Procurar na lista do que falta" style="max-width:220px"></div>
+        <ul class="ra-lv-falta" id="lvFalta"></ul>
+    </article>
+</section>
+
+<section class="ra-card ra-secao ra-lv-fim">
+    <div><strong>Terminou de bipar tudo que tem na loja?</strong>
+        <p>Ao finalizar, o que não foi bipado vira <b>faltando</b> e o que ficou fora da lista vira <b>sobrando</b>: cada item vai para o Centro de Recuperação LVUT.</p></div>
+    <button type="button" class="ra-botao primario" id="lvFinalizar"><i class="fas fa-flag-checkered"></i>Finalizar contagem</button>
+</section>
+
+<dialog class="ra-modal ra-modal-pequeno" id="lvModalFim">
+    <form method="post" action="{% url 'rotina_adm:lvut_finalizar' c.id %}">{% csrf_token %}
+        <div class="ra-modal-cabeca"><h3>Finalizar a contagem?</h3><button type="button" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
+        <div class="ra-modal-corpo">
+            <p id="lvResumoFim" class="ra-lvut-regra"></p>
+            <p class="ra-lvut-regra aviso"><i class="fas fa-exclamation-triangle"></i><span>Depois de finalizada, a contagem não reabre. Divergências viram itens para resolver no Centro de Recuperação LVUT até o fim do ciclo.</span></p>
+        </div>
+        <p class="ra-modal-rodape"><button type="button" class="ra-botao" data-fechar>Continuar bipando</button>
+            <button type="submit" class="ra-botao primario"><i class="fas fa-flag-checkered"></i>Finalizar</button></p>
+    </form>
+</dialog>
+{{ dados|json_script:"lvDados" }}
+{% else %}
+<section class="ra-card ra-secao">
+    <div class="ra-secao-cabeca"><div class="ra-secao-titulo"><span class="ic" style="background:var(--ra-verde-claro);color:var(--ra-verde)"><i class="fas fa-clipboard-check"></i></span>
+        <div><h2>Resultado</h2><p>{{ c.resultado.observacao }}</p></div></div>
+        <a class="ra-link" href="{{ painel_url }}">Centro de Recuperação LVUT <i class="fas fa-chevron-right text-[10px]"></i></a></div>
+    {% if divergencias %}
+    <ul class="ra-rec-itens">
+        {% for i in divergencias %}
+        <li><span class="ra-selo {% if i.tipo == 'FALTA' %}amarelo{% else %}azul{% endif %}">{{ i.get_tipo_display }}</span>
+            <span class="ra-rec-produto"><strong>{{ i.nome|default:"Fora do SAP" }}</strong><code>{{ i.codigo }}</code></span>
+            {% if i.resolvida_em %}<span class="ra-selo verde"><i class="fas fa-check"></i>{{ i.get_resolucao_display }}</span>{% else %}<span class="ra-selo vermelho">Em aberto</span>{% endif %}</li>
+        {% endfor %}
+    </ul>
+    {% else %}<div class="ra-vazio"><i class="fas fa-check-circle"></i>Bateu tudo: nenhuma divergência.</div>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if aberta %}
+<script>
+(function () {
+    const ID = {{ c.id }};
+    const URL_BIPAR = '{% url "rotina_adm:lvut_bipar" c.id %}', URL_DESFAZER = '{% url "rotina_adm:lvut_desfazer" c.id %}',
+          URL_ESTADO = '{% url "rotina_adm:lvut_estado" c.id %}';
+    const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+    const dados = JSON.parse(document.getElementById('lvDados').textContent);
+    const esperado = dados.esperado;
+    let leituras = dados.leituras;              // do mais novo para o mais velho, como o servidor manda
+    const $ = function (id) { return document.getElementById(id); };
+    const campo = $('lvCodigo'), aviso = $('lvAviso'), filaBox = $('lvFila');
+
+    // Fila deste aparelho: o bip entra aqui antes de ir ao servidor e só sai quando o servidor gravou.
+    // Sem rede, fica guardado (localStorage) e sobe sozinho quando a conexão volta.
+    const CHAVE_FILA = 'raLvutFila:' + ID;
+    function lerFila() { try { return JSON.parse(localStorage.getItem(CHAVE_FILA) || '[]'); } catch (e) { return memoria; } }
+    let memoria = [];
+    function gravarFila(f) { memoria = f; try { localStorage.setItem(CHAVE_FILA, JSON.stringify(f)); } catch (e) {} }
+
+    function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+
+    // Som curto: agudo = contou; grave = atenção (fora da lista, repetido…).
+    let audio = null;
+    function bip(ok) {
+        try {
+            audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+            const o = audio.createOscillator(), g = audio.createGain();
+            o.frequency.value = ok ? 1250 : 260; g.gain.value = 0.08;
+            o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (ok ? 0.09 : 0.35));
+        } catch (e) {}
+    }
+
+    function mostrar(texto, tom) { aviso.textContent = texto; aviso.className = 'ra-lv-aviso ' + (tom || ''); }
+
+    function totais(t) {
+        $('lvContados').textContent = t.contados; $('lvEsperado').textContent = t.esperado;
+        $('lvFaltando').textContent = t.faltando; $('lvSobras').textContent = t.sobras;
+        $('lvPct').textContent = String(t.pct).replace('.', ',') + '%'; $('lvBarra').style.width = t.pct + '%';
+    }
+
+    function desenharBips() {
+        const ul = $('lvBips');
+        if (!leituras.length) { ul.innerHTML = '<li class="ra-vazio">Nenhum bip ainda.</li>'; return; }
+        ul.innerHTML = leituras.slice(0, 40).map(function (l) {
+            const sobra = l.resultado === 'SOBRA';
+            return '<li class="' + (sobra ? 'sobra' : '') + '"><span class="ra-selo ' + (sobra ? 'azul' : 'verde') + '">' +
+                (sobra ? 'Fora da lista' : 'Contado') + '</span><span class="ra-rec-produto"><strong>' + esc(l.nome || 'Fora do SAP') +
+                '</strong><code>' + esc(l.codigo) + '</code></span><small>' + esc(l.quando) + (l.quem ? ' · ' + esc(l.quem) : '') +
+                '</small><button type="button" class="ra-link" data-desfazer="' + l.id + '" aria-label="Desfazer este bip"><i class="fas fa-undo"></i></button></li>';
+        }).join('') + (leituras.length > 40 ? '<li class="ra-vazio">… e mais ' + (leituras.length - 40) + ' bip(s) antes.</li>' : '');
+    }
+
+    function desenharFalta() {
+        const lidos = new Set(leituras.filter(function (l) { return l.resultado === 'CONTADO'; }).map(function (l) { return l.chave; }));
+        const porMaterial = {};
+        lidos.forEach(function (k) { if (k.indexOf('Q:') === 0) { const m = k.slice(2).split('#')[0]; porMaterial[m] = (porMaterial[m] || 0) + 1; } });
+        const grupos = {};
+        esperado.forEach(function (e) {
+            let falta = 0;
+            if (e.t === 'q') falta = Math.max(e.q - (porMaterial[e.m] || 0), 0);
+            else if (!lidos.has('S:' + e.c)) falta = 1;
+            if (!falta) return;
+            const g = grupos[e.m] || (grupos[e.m] = {nome: e.n, material: e.m, n: 0, seriais: [], semSerial: 0});
+            g.n += falta;
+            if (e.t === 'q') g.semSerial += falta; else g.seriais.push(e.c);
+        });
+        const busca = ($('lvBusca').value || '').trim().toUpperCase();
+        const lista = Object.values(grupos).filter(function (g) {
+            return !busca || (g.nome + ' ' + g.material).toUpperCase().indexOf(busca) >= 0 ||
+                g.seriais.some(function (s) { return s.indexOf(busca) >= 0; });
+        }).sort(function (a, b) { return b.n - a.n || a.nome.localeCompare(b.nome); });
+        const ul = $('lvFalta');
+        if (!lista.length) { ul.innerHTML = '<li class="ra-vazio">' + (busca ? 'Nada com essa busca.' : 'Tudo bipado!') + '</li>'; return; }
+        ul.innerHTML = lista.slice(0, 150).map(function (g) {
+            const detalhe = g.seriais.slice(0, 60).map(function (s) { return '<code>' + esc(s) + '</code>'; }).join(' ') +
+                (g.seriais.length > 60 ? ' …' : '') + (g.semSerial ? ' <small>' + g.semSerial + ' sem serial: bipe o código ' + esc(g.material) + '</small>' : '');
+            return '<li><details><summary><b>' + g.n + '</b><span>' + esc(g.nome) + '</span></summary><div>' + detalhe + '</div></details></li>';
+        }).join('');
+    }
+
+    function desenharFila() {
+        const f = lerFila();
+        filaBox.hidden = !f.length;
+        if (f.length) filaBox.innerHTML = '<i class="fas fa-wifi"></i> ' + f.length + ' bip(s) guardado(s) neste aparelho, esperando a conexão para subir. Não feche a página.';
+    }
+
+    function aplicar(j) {
+        if (j.leitura) leituras = [j.leitura].concat(leituras.filter(function (l) { return l.id !== j.leitura.id; }));
+        if (j.leituras) leituras = j.leituras;
+        if (j.totais) totais(j.totais);
+        desenharBips(); desenharFalta();
+    }
+
+    const TONS = {contado: 'ok', sobra: 'info', repetido: 'alerta', serial: 'alerta', outra_categoria: 'alerta', vazio: 'alerta', fechada: 'erro'};
+    let enviando = false;
+    async function enviar() {
+        if (enviando) return;
+        enviando = true;
+        try {
+            let f = lerFila();
+            while (f.length) {
+                let r;
+                try {
+                    r = await fetch(URL_BIPAR, {method: 'POST', credentials: 'same-origin',
+                        headers: {'X-CSRFToken': csrf, 'Content-Type': 'application/json'}, body: JSON.stringify({codigo: f[0]})});
+                } catch (e) { mostrar('Sem conexão: o bip ficou guardado neste aparelho e sobe quando a rede voltar.', 'alerta'); break; }
+                if (r.status >= 500 || r.status === 429) { mostrar('O servidor não respondeu: tentando de novo em instantes. O bip está guardado.', 'alerta'); break; }
+                let j = null;
+                try { j = await r.json(); } catch (e) { j = null; }
+                if (!j) { mostrar('A sessão do portal expirou ou caiu: recarregue a página (o bip continua guardado aqui).', 'erro'); bip(false); break; }
+                f = lerFila(); f.shift(); gravarFila(f);
+                if (!j.ok) { mostrar((j && j.erro) || 'Não deu para gravar este bip (sessão expirou? recarregue a página).', 'erro'); bip(false); continue; }
+                aplicar(j);
+                mostrar(j.mensagem, TONS[j.resultado] || '');
+                bip(j.resultado === 'contado');
+                if (j.resultado === 'fechada') { setTimeout(function () { location.reload(); }, 1200); }
+            }
+        } finally { enviando = false; desenharFila(); }
+    }
+
+    $('lvForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const codigo = (campo.value || '').replace(/\s+/g, '').toUpperCase();
+        campo.value = ''; campo.focus();
+        if (!codigo) return;
+        const f = lerFila(); f.push(codigo); gravarFila(f); desenharFila();
+        enviar();
+    });
+
+    $('lvBips').addEventListener('click', async function (e) {
+        const b = e.target.closest('[data-desfazer]'); if (!b) return;
+        b.disabled = true;
+        try {
+            const r = await fetch(URL_DESFAZER, {method: 'POST', credentials: 'same-origin',
+                headers: {'X-CSRFToken': csrf, 'Content-Type': 'application/json'}, body: JSON.stringify({leitura: b.dataset.desfazer})});
+            const j = await r.json();
+            aplicar(j); mostrar(j.ok ? 'Bip desfeito.' : j.erro, j.ok ? 'info' : 'erro');
+        } catch (err) { mostrar('Sem conexão: não deu para desfazer agora.', 'erro'); b.disabled = false; }
+        campo.focus();
+    });
+
+    $('lvBusca').addEventListener('input', desenharFalta);
+
+    // Contando em mais de um aparelho: puxa os bips dos outros de tempo em tempo (só com a fila vazia).
+    async function sincronizar() {
+        if (enviando || lerFila().length || document.hidden) return;
+        try {
+            const r = await fetch(URL_ESTADO, {credentials: 'same-origin'});
+            const j = await r.json();
+            if (j.status && j.status !== 'ABERTA') { location.reload(); return; }
+            if (j.ok && j.leituras.length !== leituras.length) aplicar(j);
+            else if (j.ok) totais(j.totais);
+        } catch (e) {}
+    }
+    setInterval(function () { if (lerFila().length) enviar(); else sincronizar(); }, 15000);
+    window.addEventListener('online', enviar);
+
+    window.addEventListener('beforeunload', function (e) {
+        if (lerFila().length) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    const modal = $('lvModalFim');
+    $('lvFinalizar').addEventListener('click', function () {
+        if (lerFila().length) { mostrar('Ainda há bips guardados neste aparelho esperando a conexão: finalize quando eles subirem.', 'erro'); bip(false); return; }
+        const faltando = $('lvFaltando').textContent, sobras = $('lvSobras').textContent;
+        $('lvResumoFim').innerHTML = '<i class="fas fa-clipboard-check"></i><span><b>' + esc($('lvContados').textContent) + ' de ' +
+            esc($('lvEsperado').textContent) + '</b> itens do SAP bipados. <b>' + esc(faltando) + '</b> faltando e <b>' + esc(sobras) +
+            '</b> fora da lista viram divergência.</span>';
+        modal.showModal();
+    });
+    modal.addEventListener('click', function (e) { if (e.target === modal || e.target.closest('[data-fechar]')) modal.close(); });
+    modal.querySelector('form').addEventListener('submit', function () {
+        const b = modal.querySelector('[type=submit]'); b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Finalizando…';
+    });
+
+    desenharBips(); desenharFalta(); desenharFila();
+    if (lerFila().length) { mostrar('Subindo os bips guardados neste aparelho…', 'info'); enviar(); }
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -159,7 +159,7 @@ t('a lista de avaliações fica só no modal', pos_modal_rn > 0 and h.find(rv.co
 t('a lista do SAP fica só no modal', pos_modal_sap > 0 and h.find('ZZ Cliente Sem') > pos_modal_sap)
 t('links seguem filtrados pela loja', f'/renova/?loja={gloria.id}' in h and f'/sap/renova/?loja={gloria.id}' in h
   and f'/sap/renova/?loja={gloria.id}&q=9100001' in h and f'/renova/{rv.pk}/' in h)
-t('CSS com versão nova', 'rotina_adm.css?v=6' in h)
+t('CSS com versão nova', 'rotina_adm.css?v=8' in h)
 Renova.objects.all().delete()
 VendaRenova.objects.all().delete()
 
@@ -390,6 +390,8 @@ t('analista de outra loja não registra na Glória (vai para a loja dele)',
 la = next(l for l in ranking.calcular(mes_atual)['linhas'] if l['pessoa'].id == ana.id)
 t('estoque da Ana no mês: 2 categorias na semana = 20 pts', la['pontos']['estoque'] == 2 * P['estoque'], la['pontos'])
 h = ca.get('/rotina-adm/').content.decode()
+# 30/11/2026: só os cartões da contagem; a contagem antiga com divergência aparece no Centro de Recuperação, logo abaixo.
+h = h[h.index('id="raEstoque"'):h.index('id="raRecuperacao"')]
 t('central mostra a situação real da categoria', 'Contada na semana' in h and '2 divergências' not in h
   and 'bateu tudo' in h and 'Nunca contada' in h)
 semana_passada = hoje - timedelta(days=hoje.weekday() + 3)

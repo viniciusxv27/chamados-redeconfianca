@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import views, views_guardiao as vg
+from . import views, views_guardiao as vg, views_lvut as vl
 
 app_name = 'rotina_adm'
 
@@ -13,6 +13,16 @@ urlpatterns = [
     path('ranking/', RedirectView.as_view(pattern_name='rotina_adm:guardiao_destaque', query_string=True)),
     path('estoque/registrar/', views.estoque_registrar, name='estoque_registrar'),
     path('acessos/', views.acessos, name='acessos'),
+    # Contagem LVUT por bipagem e Centro de Recuperação LVUT (30/11/2026). Tudo em lvut/ fica livre no
+    # popup de quem tem contagem aberta (o resto do portal trava até finalizar).
+    path('lvut/', vl.lvut_retomar, name='lvut_retomar'),
+    path('lvut/iniciar/', vl.lvut_iniciar, name='lvut_iniciar'),
+    path('lvut/<int:contagem_id>/', vl.lvut_contagem, name='lvut_contagem'),
+    path('lvut/<int:contagem_id>/bipar/', vl.lvut_bipar, name='lvut_bipar'),
+    path('lvut/<int:contagem_id>/desfazer/', vl.lvut_desfazer, name='lvut_desfazer'),
+    path('lvut/<int:contagem_id>/estado/', vl.lvut_estado, name='lvut_estado'),
+    path('lvut/<int:contagem_id>/finalizar/', vl.lvut_finalizar, name='lvut_finalizar'),
+    path('recuperacao/', vl.recuperacao_resolver, name='recuperacao_resolver'),
     # Missão Guardião (26/11/2026)
     path('guardiao/', vg.guardiao_tela, name='guardiao'),
     path('guardiao/missoes/', vg.guardiao_tela, {'aba': 'missoes'}, name='guardiao_missoes'),
