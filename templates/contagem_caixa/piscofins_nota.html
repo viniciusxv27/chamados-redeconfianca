@@ -8,6 +8,11 @@
 {% block cx_acoes %}
 <div class="flex items-center gap-2 flex-wrap no-print">
     <a href="{% url 'financeiro:piscofins' %}?visao=sefaz&competencia={{ competencia_sugerida }}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50"><i class="fas fa-arrow-left"></i>Notas no CNPJ</a>
+    {% if nota.tipo_documento == 'NFE' %}{% if nota.xml_completo %}
+    <a href="{% url 'contagem_caixa:piscofins_nota_danfe' nota.id %}" id="nfBaixarDanfe" class="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg" title="PDF A4 no leiaute oficial, gerado do XML da nota"><i class="fas fa-file-pdf"></i>Baixar DANFE (PDF)</a>
+    {% else %}
+    <span id="nfDanfeSemXml" class="inline-flex items-center gap-2 px-4 py-2 bg-gray-50 border border-dashed border-gray-300 text-gray-500 text-sm rounded-lg cursor-help" title="A DANFE sai do XML completo. Esta nota só tem o resumo da SEFAZ: manifeste a ciência ou use &quot;Baixar XML completo&quot;."><i class="fas fa-file-pdf"></i>DANFE indisponível · falta o XML completo</span>
+    {% endif %}{% endif %}
     <a href="{% url 'contagem_caixa:piscofins_nota_xml' nota.id %}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50"><i class="fas fa-file-code text-sky-600"></i>XML</a>
     {% if dados %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50"><i class="fas fa-print"></i>Imprimir</button>{% endif %}
 </div>
@@ -24,8 +29,8 @@
     <div class="p-3 rounded-xl text-sm border {% if m.tags == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-800{% elif m.tags == 'error' %}bg-red-50 border-red-200 text-red-700{% else %}bg-sky-50 border-sky-200 text-sky-800{% endif %}">{{ m }}</div>{% endfor %}</div>
 {% endif %}
 
-<div class="grid xl:grid-cols-3 gap-5">
-<div class="xl:col-span-2 space-y-5">
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+<div class="xl:col-span-2 space-y-5 min-w-0">
 
 {# ── Situação ── #}
 <div class="flex flex-wrap items-center gap-2 text-xs no-print">

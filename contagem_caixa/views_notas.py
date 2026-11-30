@@ -1,4 +1,5 @@
 """PIS/Cofins · a nota fiscal em si: ver, manifestar, importar pela chave e dar entrada."""
+import logging
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -18,6 +19,8 @@ from .models import DocumentoPisCofins, ManifestacaoNFe, NotaRecebida
 from .permissions import lojas
 from .views import ValorInvalido, _para_decimal
 from .views_piscofins import _competencia, _liberado, fornecedor_do_cnpj
+
+logger = logging.getLogger(__name__)
 
 
 def _registrar(request, acao, descricao, obj=None, valor=None, depois=None):
@@ -87,6 +90,28 @@ def nota_xml(request, pk):
     resposta = HttpResponse(conteudo, content_type='application/xml; charset=utf-8')
     prefixo = 'NFSe' if nota.tipo_documento == 'NFSE' else 'NFe'
     resposta['Content-Disposition'] = f'attachment; filename="{prefixo}{nota.chave}.xml"'
+    return resposta
+
+
+@login_required
+@_liberado
+def nota_danfe(request, pk):
+    """DANFE (PDF A4) gerada no servidor a partir do XML completo que o portal guarda da NF-e."""
+    nota = get_object_or_404(NotaRecebida, pk=pk)
+    if nota.tipo_documento != 'NFE' or not nota.xml_completo:
+        messages.error(request, 'Esta nota ainda não tem o XML completo da NF-e: sem ele não dá para gerar a DANFE.')
+        return redirect('contagem_caixa:piscofins_nota', pk)
+    from financeiro import danfe
+    try:
+        pdf = danfe.gerar(nota.xml_completo, cancelada=nota.situacao == 'CANCELADA',
+                          previa='NF-E DENEGADA — SEM VALOR FISCAL' if nota.situacao == 'DENEGADA' else '')
+    except Exception:  # noqa: BLE001 — XML fora do leiaute não pode virar erro 500
+        logger.exception('DANFE da nota %s', nota.pk)
+        messages.error(request, 'Não foi possível montar a DANFE com o XML desta nota.')
+        return redirect('contagem_caixa:piscofins_nota', pk)
+    numero = ''.join(c for c in (nota.numero or '') if c.isdigit()).lstrip('0') or nota.chave[25:34].lstrip('0') or str(nota.pk)
+    resposta = HttpResponse(pdf, content_type='application/pdf')
+    resposta['Content-Disposition'] = f'attachment; filename="DANFE-{numero}.pdf"'
     return resposta
 
 
