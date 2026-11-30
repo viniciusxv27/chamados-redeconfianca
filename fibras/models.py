@@ -17,6 +17,10 @@ class Fibra(models.Model):
     STATUS_PENDENTE = 'pendente'                          # saiu em 28/11/2026: só as antigas, com alerta
     STATUS_PENDENTE_AGENDAMENTO = 'pendente_agendamento'
     STATUS_PENDENTE_RETENCAO = 'pendente_retencao'
+    # 30/11/2026: os outros pendentes da Esteira também viram categoria (chave curta: a coluna tem 20 caracteres).
+    STATUS_PENDENTE_INSTALACAO = 'pendente_instalacao'    # 3.0 PENDENTE INSTALAÇÃO
+    STATUS_PENDENTE_ENRIQUECIMENTO = 'pendente_enriquec'  # 3.1 PENDENTE ENRIQUECIMENTO
+    STATUS_PENDENTE_TECNICA = 'pendente_tecnica'          # 3.4 PENDENTE TÉCNICA (antes ia para Problema)
     STATUS_PROBLEMA = 'problema'
     STATUS_INSTALADO = 'instalado'
     STATUS_CANCELADO = 'cancelado'
@@ -25,13 +29,16 @@ class Fibra(models.Model):
         (STATUS_AGENDADO, 'Agendado'),
         (STATUS_PENDENTE_AGENDAMENTO, 'Pendente agendamento'),
         (STATUS_PENDENTE_RETENCAO, 'Pendente retenção'),
+        (STATUS_PENDENTE_INSTALACAO, 'Pendente instalação'),
+        (STATUS_PENDENTE_ENRIQUECIMENTO, 'Pendente enriquecimento'),
+        (STATUS_PENDENTE_TECNICA, 'Pendente técnica'),
         (STATUS_PENDENTE, 'Pendente (reclassificar)'),
         (STATUS_PROBLEMA, 'Vendas com problema'),
         (STATUS_INSTALADO, 'Instalado'),
         (STATUS_CANCELADO, 'Cancelado'),
     ]
     # O que se escolhe à mão: "Pendente" saiu (28/11/2026). As vendas que já estavam nele continuam lá,
-    # com alerta, até alguém escolher Pendente agendamento ou Pendente retenção.
+    # com alerta, até alguém escolher um dos pendentes específicos (ou a Esteira reclassificar).
     STATUS_ESCOLHA = [c for c in STATUS_CHOICES if c[0] != 'pendente']
 
     numero_da_venda = models.CharField('Número da venda', max_length=60, unique=True)

@@ -170,6 +170,23 @@ try:
         f_nl.refresh_from_db()
         t('a ZZN1 segue a Esteira', f_nl.status == Fibra.STATUS_INSTALADO, f_nl.status)
 
+        print('== "Cruzar" (sem importar) também relê no Vivo GO ==')
+        f_cruz = fibra('ZZN5', '8366666666')                # protocolo errado, status à mão
+        services.change_status(f_cruz, Fibra.STATUS_PENDENTE_TECNICA, changed_by=ilha)
+        importar(('8300000002', '1.1 INSTALADA', None), ('8300000001', '1.1 INSTALADA', None),
+                 ('8300000005', '3.5 AGENDADA', None))       # a ORDEM certa já está na Esteira guardada
+        f_cruz.refresh_from_db()
+        t('antes da correção no Vivo GO, segue não localizada e à mão', f_cruz.status_cruzamento == 'Não localizada'
+          and f_cruz.status_manual, (f_cruz.status_cruzamento, f_cruz.status_manual))
+        VIVOGO['ZZN5'] = '8300000005'                       # corrigido no Vivo GO depois da importação
+        SQL.clear()
+        validacao.executar(validacao.parametros_atuais(), by_user=ilha, origem='manual', notificar=False)
+        f_cruz.refresh_from_db()
+        t('o cruzamento relê pela tabela vendas_servicos', any('FROM vendas_servicos WHERE' in x for x in SQL))
+        t('achou a ORDEM no "Cruzar" e seguiu a Esteira', f_cruz.ordem_vinculada == '8300000005'
+          and f_cruz.status == Fibra.STATUS_AGENDADO and not f_cruz.status_manual,
+          (f_cruz.ordem_vinculada, f_cruz.status, f_cruz.status_manual))
+
         print('== Vivo GO fora do ar ==')
         def cai(**k):
             raise pymysql.err.OperationalError(2003, 'fora')

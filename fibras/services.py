@@ -408,9 +408,9 @@ _PLANILHA_STATUS_MAP = (
     ('3.8',         Fibra.STATUS_CANCELADO),   # 3.8 CANCELADA
     ('3.6',         Fibra.STATUS_PROBLEMA),    # 3.6 ENCERRADA (antes: NENHUM REGISTRO ENCONTRADO NO WFM) — Problema
     ('3.7',         Fibra.STATUS_CANCELADO),   # 3.7 CANCELADA
-    ('3.0',         Fibra.STATUS_PENDENTE),    # 3.0 PENDENTE INSTALAÇÃO — fica em Pendente, com alerta (28/11/2026)
-    ('3.4',         Fibra.STATUS_PROBLEMA),    # 3.4 PENDENTE TECNICA
-    ('3.1',         Fibra.STATUS_PENDENTE),    # 3.1 PENDENTE ENRIQUECIMENTO — fica em Pendente, com alerta
+    ('3.0',         Fibra.STATUS_PENDENTE_INSTALACAO),     # 3.0 PENDENTE INSTALAÇÃO (30/11/2026)
+    ('3.4',         Fibra.STATUS_PENDENTE_TECNICA),        # 3.4 PENDENTE TÉCNICA (antes: Problema)
+    ('3.1',         Fibra.STATUS_PENDENTE_ENRIQUECIMENTO), # 3.1 PENDENTE ENRIQUECIMENTO
     ('3.2',         Fibra.STATUS_PENDENTE_AGENDAMENTO),  # 3.2 PENDENTE AGENDAMENTO
     ('3.3',         Fibra.STATUS_PENDENTE_RETENCAO),     # 3.3 PENDENTE RETENÇÃO
     ('2.',          Fibra.STATUS_CANCELADO),   # 2.x CANCELAMENTO
@@ -423,6 +423,9 @@ _PLANILHA_STATUS_MAP = (
     ('FRAUDE',      Fibra.STATUS_CANCELADO),
     ('PENDENTE AGENDAMENTO', Fibra.STATUS_PENDENTE_AGENDAMENTO),
     ('PENDENTE RETENC',      Fibra.STATUS_PENDENTE_RETENCAO),
+    ('PENDENTE INSTALAC',    Fibra.STATUS_PENDENTE_INSTALACAO),
+    ('PENDENTE ENRIQUEC',    Fibra.STATUS_PENDENTE_ENRIQUECIMENTO),
+    ('PENDENTE TECNIC',      Fibra.STATUS_PENDENTE_TECNICA),
     ('PENDENTE',    Fibra.STATUS_PENDENTE),
     ('AGUARDAN',    Fibra.STATUS_PENDENTE),
     ('ENCERRAD',    Fibra.STATUS_PROBLEMA),    # "ENCERRADA" é Problema (pedido de 27/11/2026)
@@ -555,7 +558,7 @@ def change_status(fibra: Fibra, new_status: str, *, changed_by, retorno: Optiona
     """Status mudado por gente (lista, kanban, detalhe). ``retorno=None`` mantém o retorno; texto (até vazio) grava."""
     if new_status not in dict(Fibra.STATUS_ESCOLHA):
         if new_status == Fibra.STATUS_PENDENTE:
-            raise ValueError('"Pendente" saiu: escolha Pendente agendamento ou Pendente retenção.')
+            raise ValueError('"Pendente" saiu: escolha um dos pendentes (agendamento, retenção, instalação, enriquecimento ou técnica).')
         raise ValueError(f"Status inválido: {new_status}")
     old = fibra.status
     fibra.status = new_status
@@ -656,6 +659,9 @@ def _notify_vendor(fibra: Fibra, old_status: str, new_status: str) -> None:
         Fibra.STATUS_PENDENTE: 'voltou para pendente',
         Fibra.STATUS_PENDENTE_AGENDAMENTO: 'está pendente de agendamento',
         Fibra.STATUS_PENDENTE_RETENCAO: 'está pendente de retenção',
+        Fibra.STATUS_PENDENTE_INSTALACAO: 'está pendente de instalação',
+        Fibra.STATUS_PENDENTE_ENRIQUECIMENTO: 'está pendente de enriquecimento',
+        Fibra.STATUS_PENDENTE_TECNICA: 'está com pendência técnica',
         Fibra.STATUS_PROBLEMA: 'foi sinalizada com problema',
     }
     acao = msg_map.get(new_status, f'mudou para {labels.get(new_status, new_status)}')

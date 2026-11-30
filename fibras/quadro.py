@@ -305,7 +305,7 @@ def explicar(f, ultimo, rotulos):
 
     if f.status == Fibra.STATUS_PENDENTE:
         # "Pendente" saiu (28/11/2026): quem ainda está nele precisa ser reclassificado.
-        frase = ('Atenção: "Pendente" saiu. Reclassifique em Pendente agendamento ou Pendente retenção. ' + frase)
+        frase = ('Atenção: "Pendente" saiu. Reclassifique em um dos pendentes (agendamento, retenção, instalação, enriquecimento ou técnica). ' + frase)
     if f.ordem_manual:
         det.append(f'ORDEM {f.ordem_manual} vinculada à mão na Validação: o cruzamento não refaz.')
     if f.status_cruzamento:

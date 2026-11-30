@@ -89,7 +89,7 @@ try:
     m = services._map_planilha_status
     t('3.6 ENCERRADA → Problema', m('3.6 ENCERRADA') == Fibra.STATUS_PROBLEMA)
     t('3.7 CANCELADA → Cancelado', m('3.7 CANCELADA') == Fibra.STATUS_CANCELADO)
-    t('3.0 PENDENTE INSTALAÇÃO → Pendente', m('3.0 PENDENTE INSTALAÇÃO') == Fibra.STATUS_PENDENTE)
+    t('3.0 PENDENTE INSTALAÇÃO → Pendente instalação', m('3.0 PENDENTE INSTALAÇÃO') == Fibra.STATUS_PENDENTE_INSTALACAO)
     t('2.6 SEM IDENTIFICAÇÃO → Cancelado', m('2.6 SEM IDENTIFICAÇÃO') == Fibra.STATUS_CANCELADO)
     t('1.1 INSTALADA → Instalado', m('1.1 INSTALADA') == Fibra.STATUS_INSTALADO)
     t('3.5 AGENDADA → Agendado', m('3.5 AGENDADA') == Fibra.STATUS_AGENDADO)
