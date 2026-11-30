@@ -23,7 +23,9 @@ mesma regra de "descrição OU evidência", mesmo status final (Aguardando Aprov
 O app só traduz o JSON para os campos do formulário web e lê os avisos que a view dá.
 Nenhuma dessas views manda WhatsApp/e-mail.
 
-Ficam no portal: criar/editar modelos, atribuir, aprovar/reprovar, relatórios, exportar.
+A gestão (atribuir, desatribuir, modelos, aprovações, atribuições pendentes, aprovadores,
+execuções do admin, relatório e exportar) está em ``checklists_gestao.py``, incluído no fim
+deste ``urlpatterns`` — também chamando as views do portal.
 """
 import copy
 import logging
@@ -97,6 +99,21 @@ def _pode_preencher(user, execucao):
 def _pode_acompanhar(user):
     """checklists/views.py:2593-2596 (admin_executions_macro): superuser ou SUPERVISOR/ADMIN/SUPERADMIN/ADMINISTRATIVO."""
     return bool(user.is_superuser or getattr(user, 'hierarchy', None) in ['SUPERVISOR', 'ADMIN', 'SUPERADMIN', 'ADMINISTRATIVO'])
+
+
+def _pode_aprovar(user, execucao):
+    """Os botões de aprovar da tela (``can_approve``, checklists/views.py:780-783: admin do checklist e
+    não é o executor) somados à conta das views de aprovar (approve_checklist/approve_task,
+    checklists/views.py:1709-1720 e :1892-1903: superuser, quem atribuiu ou hierarquia de gestão, e o
+    setor do modelo visível — menos para quem atribuiu)."""
+    a = execucao.assignment
+    if user.pk == a.assigned_to_id or not _v().has_checklist_admin_permission(user):
+        return False
+    if user.is_superuser or user.pk == a.assigned_by_id:
+        return True
+    if getattr(user, 'hierarchy', None) not in ['SUPERVISOR', 'ADMIN', 'SUPERADMIN', 'ADMINISTRATIVO']:
+        return False
+    return a.template.sector_id in _v().get_user_visible_sector_ids(user, include_adm_for_admin_plus=True)
 
 
 def _garantir_tarefas(execucao):
@@ -273,6 +290,7 @@ def _detalhe(request, execucao):
         'concluido_em': dados.iso(execucao.completed_at),
         'observacoes': execucao.notes or '',
         'sou_executor': user.pk == execucao.assignment.assigned_to_id,
+        'pode_aprovar': _pode_aprovar(user, execucao),
         'tarefas': [_tarefa(request, execucao, te) for te in tarefas],
         'url_web': f'/checklists/view/{execucao.pk}/',
     }
@@ -629,3 +647,8 @@ urlpatterns = [
     path('acompanhamento/', acompanhamento, name='checklists_acompanhamento'),
     path('acompanhamento/pessoas/<int:user_id>/', acompanhamento_pessoa, name='checklists_acompanhamento_pessoa'),
 ]
+
+# Gestão (atribuir, modelos, aprovações…): no fim, depois de tudo acima definido (checklists_gestao importa daqui).
+from .checklists_gestao import urlpatterns as _gestao  # noqa: E402
+
+urlpatterns += _gestao

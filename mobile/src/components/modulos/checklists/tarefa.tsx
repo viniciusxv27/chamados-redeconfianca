@@ -5,6 +5,7 @@
  * Evidência sobe na hora; o resto vai junto no "Enviar".
  */
 import { Image } from 'expo-image';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
@@ -52,6 +53,7 @@ export function CartaoTarefa({
   aoExcluir,
   subindo,
   excluindo,
+  rodape,
 }: {
   tarefa: Tarefa;
   numero: number;
@@ -63,6 +65,8 @@ export function CartaoTarefa({
   aoExcluir: (ev: Evidencia) => void;
   subindo: boolean;
   excluindo: number | null;
+  /** Ações de quem aprova (aprovar/reprovar/desfazer a tarefa), embaixo do cartão. */
+  rodape?: ReactNode;
 }) {
   const cores = useCores();
   const ok = respondida(tarefa, valor);
@@ -149,6 +153,7 @@ export function CartaoTarefa({
           </Texto>
         </Animated.View>
       ) : null}
+      {rodape ?? null}
     </Cartao>
   );
 }

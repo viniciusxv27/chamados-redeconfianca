@@ -4,17 +4,19 @@
  * Que eu fiz, a busca e "carregar mais" (24 por vez).
  */
 import { LinearGradient } from 'expo-linear-gradient';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 
+import { AvisoOk } from '@/components/chamados/folha';
 import { COR_RECONHECIMENTO, CartaoReconhecimento } from '@/components/elogios/cartao-reconhecimento';
+import { DarReconhecimento } from '@/components/elogios/dar-reconhecimento';
 import { BarraDetalhe, BotaoIcone, Campo, Chip, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Icone, Tela, Texto } from '@/components/ui';
 import { EsqueletoRodape } from '@/components/ui/esqueleto';
 import { fontes, marca, raios } from '@/constants/theme';
 import { useReconhecimentos } from '@/hooks/consultas';
 import { mensagemDoErro } from '@/services/api';
 import type { FiltroMural } from '@/services/tipos';
-import { abrirNoPortal } from '@/utils/links';
 
 const FILTROS: { valor: FiltroMural; rotulo: string }[] = [
   { valor: '', rotulo: 'Todos' },
@@ -24,6 +26,10 @@ const FILTROS: { valor: FiltroMural; rotulo: string }[] = [
 ];
 
 export default function MuralReconhecimento() {
+  // ?dar=1 (atalho "Reconhecer" da home) já abre o formulário.
+  const params = useLocalSearchParams<{ dar?: string }>();
+  const [dando, setDando] = useState(params.dar === '1');
+  const [enviado, setEnviado] = useState<string | null>(null);
   const [ver, setVer] = useState<FiltroMural>('');
   const [digitado, setDigitado] = useState('');
   const [busca, setBusca] = useState('');
@@ -41,6 +47,7 @@ export default function MuralReconhecimento() {
 
   const cabecalho = (
     <View style={{ gap: 16, paddingBottom: 4 }}>
+      <AvisoOk mensagem={enviado} />
       <LinearGradient colors={[...COR_RECONHECIMENTO]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: raios['2xl'], padding: 18, gap: 14 }}>
         <View className="flex-row items-center gap-3">
           <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' }}>
@@ -78,7 +85,15 @@ export default function MuralReconhecimento() {
 
   return (
     <Tela>
-      <BarraDetalhe titulo="Mural de Reconhecimento" direita={<BotaoIcone icone="heart-outline" rotulo="Reconhecer alguém no portal" onPress={() => abrirNoPortal('/compliments/create/')} />} />
+      <BarraDetalhe titulo="Mural de Reconhecimento" direita={<BotaoIcone icone="heart-outline" rotulo="Dar reconhecimento" onPress={() => setDando(true)} />} />
+      <DarReconhecimento
+        aberta={dando}
+        aoFechar={() => setDando(false)}
+        aoEnviar={(m) => {
+          setEnviado(m);
+          setVer('que_fiz');
+        }}
+      />
       {isPending ? (
         <View style={{ paddingHorizontal: 20, gap: 16 }}>
           {cabecalho}

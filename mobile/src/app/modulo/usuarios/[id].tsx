@@ -1,9 +1,9 @@
 /**
  * Ficha do colaborador: identificação, lotação, grupos e situação, com atalhos
  * de contato do próprio aparelho (ligar, WhatsApp, e-mail) — o servidor não
- * envia nada. Editar e o resto do cadastro abrem no portal.
+ * envia nada. Editar abre a edição nativa; o perfil completo, o portal dentro do app.
  */
-import { useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { Linking, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -56,7 +56,8 @@ export default function DetalheUsuario() {
               </Cartao>
             </Animated.View>
           ) : null}
-          <Botao titulo="Editar no portal" variante="secundario" icone="create-outline" onPress={() => abrirNoPortal(data.url_web)} />
+          <Botao titulo="Editar" icone="create-outline" onPress={() => router.push({ pathname: '/modulo/usuarios/editar/[id]', params: { id: String(data.id) } } as unknown as Href)} />
+          <Botao titulo="Perfil completo no portal" variante="secundario" icone="document-text-outline" onPress={() => abrirNoPortal(data.url_web, data.primeiro_nome)} />
         </ScrollView>
       )}
     </Tela>

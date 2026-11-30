@@ -3,12 +3,12 @@ import { View } from 'react-native';
 
 import { Atalho, AZUL_PONTO, Batidas, diaPorExtenso, Faixa, isoDoDia, saldo } from '@/components/modulos/ponto/pecas';
 import { EsqueletoBloco, Indicador, TelaModulo } from '@/components/modulos/comum';
-import { Botao, BotaoIcone, Cartao, Entrada, Icone, Texto } from '@/components/ui';
+import { Botao, BotaoGradiente, BotaoIcone, Cartao, Entrada, Icone, Texto } from '@/components/ui';
 import { estado, fontes, marca } from '@/constants/theme';
 import { useMarcacoes, useResumoPonto } from '@/hooks/modulos/ponto';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
-import type { PainelPonto } from '@/services/modulos/ponto';
+import type { PainelPonto, ResumoPonto } from '@/services/modulos/ponto';
 import { comAlfa } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
@@ -46,11 +46,23 @@ export default function Ponto() {
       direita={<BotaoIcone icone="open-outline" rotulo="Abrir o portal completo" onPress={() => abrirNoPortal('/ponto/')} />}>
       {r ? (
         <>
+          {r.jornada_bloqueada ? (
+            <Faixa icone="lock-closed-outline" texto="Há uma pendência na sua jornada de hoje. Bata o ponto para liberar o portal e o app." cor={estado.alerta} />
+          ) : null}
+
           {comPonto ? <Hoje painel={painel.data} carregando={painel.isPending} erro={painel.isError ? painel.error : null} aoTentar={() => void painel.refetch()} /> : null}
 
-          <Entrada indice={2}>
-            <Botao titulo="Nova solicitação ao DP" icone="add-circle-outline" onPress={() => ir('/modulo/ponto/nova')} />
-          </Entrada>
+          {comPonto ? (
+            <Entrada indice={2}>
+              <BotaoGradiente titulo={r.registro_ligado ? 'Bater ponto' : 'Bater ponto (ver como)'} icone="finger-print" onPress={() => ir('/modulo/ponto/bater')} />
+            </Entrada>
+          ) : null}
+
+          {!r.jornada_bloqueada ? (
+            <Entrada indice={2}>
+              <Botao titulo="Nova solicitação ao DP" icone="add-circle-outline" variante={comPonto ? 'secundario' : 'primario'} onPress={() => ir('/modulo/ponto/nova')} />
+            </Entrada>
+          ) : null}
 
           <View className="gap-3">
             {comPonto ? (
@@ -58,41 +70,46 @@ export default function Ponto() {
                 <Atalho icone="calendar-outline" titulo="Marcações do período" detalhe="Últimos 28 dias, dia a dia, com previsto e realizado" onPress={() => ir('/modulo/ponto/marcacoes')} />
               </Entrada>
             ) : null}
-            <Entrada indice={4}>
-              <Atalho
-                icone="document-text-outline"
-                titulo="Minhas solicitações"
-                detalhe={
-                  r.solicitacoes.devolvidas
-                    ? `${r.solicitacoes.devolvidas} devolvida${r.solicitacoes.devolvidas > 1 ? 's' : ''} para corrigir`
-                    : r.solicitacoes.abertas
-                      ? `${r.solicitacoes.abertas} em andamento`
-                      : 'Ajustes de ponto, atestados e declarações'
-                }
-                contador={r.solicitacoes.devolvidas || undefined}
-                onPress={() => ir('/modulo/ponto/solicitacoes')}
-              />
-            </Entrada>
-            {r.secoes.caixa_dp ? (
-              <Entrada indice={5}>
-                <Atalho icone="file-tray-full-outline" titulo="Caixa do DP" detalhe="Analisar, aprovar ou devolver" cor={marca[500]} contador={r.dp_pendentes || undefined} onPress={() => ir('/modulo/ponto/caixa')} />
-              </Entrada>
+            {!r.jornada_bloqueada ? (
+              <>
+                {r.gestao.folha_mes ? (
+                  <Entrada indice={3}>
+                    <Atalho icone="albums-outline" titulo="Folha do mês" detalhe="O mês inteiro ao vivo do Tangerino" onPress={() => ir('/modulo/ponto/folha-mes')} />
+                  </Entrada>
+                ) : null}
+                <Entrada indice={4}>
+                  <Atalho
+                    icone="document-text-outline"
+                    titulo="Minhas solicitações"
+                    detalhe={
+                      r.solicitacoes.devolvidas
+                        ? `${r.solicitacoes.devolvidas} devolvida${r.solicitacoes.devolvidas > 1 ? 's' : ''} para corrigir`
+                        : r.solicitacoes.abertas
+                          ? `${r.solicitacoes.abertas} em andamento`
+                          : 'Ajustes de ponto, atestados e declarações'
+                    }
+                    contador={r.solicitacoes.devolvidas || undefined}
+                    onPress={() => ir('/modulo/ponto/solicitacoes')}
+                  />
+                </Entrada>
+                {r.secoes.caixa_dp ? (
+                  <Entrada indice={5}>
+                    <Atalho icone="file-tray-full-outline" titulo="Caixa do DP" detalhe="Analisar, aprovar ou devolver" cor={marca[500]} contador={r.dp_pendentes || undefined} onPress={() => ir('/modulo/ponto/caixa')} />
+                  </Entrada>
+                ) : null}
+                {r.secoes.ferias ? (
+                  <Entrada indice={6}>
+                    <Atalho icone="sunny-outline" titulo="Minhas férias" detalhe="Saldo, períodos e próximas férias" cor="#14B8A6" onPress={() => ir('/modulo/ponto/ferias')} />
+                  </Entrada>
+                ) : null}
+                <Entrada indice={7}>
+                  <Atalho icone="grid-outline" titulo="Minha escala" detalhe="Horários da semana montados pela loja" cor="#8B5CF6" onPress={() => ir('/modulo/ponto/escala')} />
+                </Entrada>
+              </>
             ) : null}
-            {r.secoes.ferias ? (
-              <Entrada indice={6}>
-                <Atalho icone="sunny-outline" titulo="Minhas férias" detalhe="Saldo, períodos e próximas férias" cor="#14B8A6" onPress={() => ir('/modulo/ponto/ferias')} />
-              </Entrada>
-            ) : null}
-            <Entrada indice={7}>
-              <Atalho icone="grid-outline" titulo="Minha escala" detalhe="Horários da semana montados pela loja" cor="#8B5CF6" onPress={() => ir('/modulo/ponto/escala')} />
-            </Entrada>
           </View>
 
-          {comPonto ? (
-            <Texto variante="legenda" tom="fraco" className="text-center">
-              Para bater o ponto, use o relógio ou o app da Sólides.
-            </Texto>
-          ) : null}
+          {!r.jornada_bloqueada && Object.values(r.gestao).some(Boolean) ? <Gestao papeis={r.gestao} /> : null}
         </>
       ) : null}
     </TelaModulo>
@@ -169,7 +186,7 @@ function Hoje({ painel, carregando, erro, aoTentar }: { painel?: PainelPonto; ca
               </Texto>
             </View>
             <Texto variante="legenda" tom="suave">
-              Você bateu a entrada e não bateu a saída. Peça o ajuste ao DP:
+              Você bateu a entrada e não bateu a saída. Registre a marcação (quando o RH libera) ou peça o ajuste ao DP:
             </Texto>
             {painel.pendencias.map((p) => (
               <View key={p.entrada} className="flex-row items-center gap-3">
@@ -181,7 +198,10 @@ function Hoje({ painel, carregando, erro, aoTentar }: { painel?: PainelPonto; ca
                     Entrada às {p.hora}, sem saída
                   </Texto>
                 </View>
-                <Botao titulo="Pedir ajuste" tamanho="sm" variante="secundario" larguraTotal={false} onPress={() => ir('/modulo/ponto/nova', { tipo: 'AJUSTE', data: p.dia })} />
+                <View className="gap-1.5">
+                  <Botao titulo="Resolver" tamanho="sm" larguraTotal={false} onPress={() => ir('/modulo/ponto/bater')} />
+                  <Botao titulo="Pedir ao DP" tamanho="sm" variante="secundario" larguraTotal={false} onPress={() => ir('/modulo/ponto/nova', { tipo: 'AJUSTE', data: p.dia })} />
+                </View>
               </View>
             ))}
           </Cartao>
@@ -207,6 +227,40 @@ function Hoje({ painel, carregando, erro, aoTentar }: { painel?: PainelPonto; ca
         <Texto variante="legenda" tom="suave" style={{ fontFamily: fontes.seminegrito }}>
           Você tem pedido de ajuste aguardando na Sólides — veja em Marcações do período.
         </Texto>
+      ) : null}
+    </View>
+  );
+}
+
+
+/** Atalhos de gestão: cada um só aparece para quem a web deixa entrar (papéis do servidor). */
+function Gestao({ papeis }: { papeis: ResumoPonto['gestao'] }) {
+  const itens: { chave: keyof ResumoPonto['gestao']; icone: Parameters<typeof Atalho>[0]['icone']; titulo: string; detalhe: string; rota: string; cor?: string }[] = [
+    { chave: 'ajustes_responsavel', icone: 'swap-horizontal-outline', titulo: 'Ajustes de ponto', detalhe: 'Aprovar, recusar e editar direto na Sólides', rota: '/modulo/ponto/ajustes', cor: marca[500] },
+    { chave: 'equipe', icone: 'people-outline', titulo: 'Ponto da equipe', detalhe: 'Quem está trabalhando, em intervalo ou sem marcação', rota: '/modulo/ponto/equipe' },
+    { chave: 'relatorio', icone: 'document-attach-outline', titulo: 'Relatório de ponto', detalhe: 'Batidas e pendências por dia, com Excel', rota: '/modulo/ponto/relatorio' },
+    { chave: 'faltas', icone: 'alert-circle-outline', titulo: 'Faltas da semana', detalhe: 'Por loja, e o alerta no WhatsApp', rota: '/modulo/ponto/faltas', cor: estado.perigo },
+    { chave: 'assiduidade', icone: 'stats-chart-outline', titulo: 'Assiduidade', detalhe: 'Absenteísmo e marcação correta mês a mês', rota: '/modulo/ponto/assiduidade', cor: '#14B8A6' },
+    { chave: 'ferias_equipe', icone: 'sunny-outline', titulo: 'Férias da equipe', detalhe: 'Quem está de férias, vencidas e programadas', rota: '/modulo/ponto/ferias-equipe', cor: '#14B8A6' },
+    { chave: 'escala_equipe', icone: 'grid-outline', titulo: 'Escala da loja', detalhe: 'Montar a semana e replicar a anterior', rota: '/modulo/ponto/escala-equipe', cor: '#8B5CF6' },
+  ];
+  const visiveis = itens.filter((i) => papeis[i.chave]);
+  return (
+    <View className="gap-3">
+      <Texto variante="rotulo" tom="suave">
+        Gestão do ponto
+      </Texto>
+      {visiveis.map((i, n) => (
+        <Entrada key={i.chave} indice={n < 6 ? n : 0}>
+          <Atalho icone={i.icone} titulo={i.titulo} detalhe={i.detalhe} cor={i.cor} onPress={() => ir(i.rota)} />
+        </Entrada>
+      ))}
+      {papeis.administracao ? (
+        <>
+          <Atalho icone="settings-outline" titulo="Configuração do ponto" detalhe="Liga/desliga, bater pelo portal, bloqueios, análise no WhatsApp (no portal)" cor="#6B7280" onPress={() => void abrirNoPortal('/ponto/configuracao/', 'Configuração do ponto')} />
+          <Atalho icone="link-outline" titulo="Vínculos com a Sólides" detalhe="Quem está ligado ao Tangerino e sincronizar (no portal)" cor="#6B7280" onPress={() => void abrirNoPortal('/ponto/vinculos/', 'Vínculos')} />
+          <Atalho icone="person-add-outline" titulo="Gestores de escala" detalhe="Quem mais monta a escala de todos (no portal)" cor="#6B7280" onPress={() => void abrirNoPortal('/ponto/escala/', 'Escala')} />
+        </>
       ) : null}
     </View>
   );

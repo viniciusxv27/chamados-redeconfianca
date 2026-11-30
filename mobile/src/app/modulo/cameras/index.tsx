@@ -61,7 +61,7 @@ export default function Cameras() {
       {data ? (
         <>
           {!data.ativo ? (
-            <Faixa icone="power-outline" cor={estado.alerta} texto="Módulo desligado: as lojas não enviam imagem nem alerta até ligar na Configuração do portal." />
+            <Faixa icone="power-outline" cor={estado.alerta} texto="Módulo desligado: as lojas não enviam imagem nem alerta até ligar na Configuração." />
           ) : null}
           {data.sem_agente > 0 ? (
             <Faixa icone="cloud-offline-outline" cor={estado.info} texto={`${data.sem_agente} de ${data.total_lojas} lojas sem imagem porque o agente ainda não foi instalado.`} />
@@ -77,6 +77,13 @@ export default function Cameras() {
           <View className="flex-row gap-3">
             <Atalho icone="notifications-outline" titulo="Alertas" detalhe={data.novos ? `${data.novos} novos` : 'Nenhum novo'} cor={estado.perigo} aoTocar={() => router.push('/modulo/cameras/alertas' as Href)} />
             <Atalho icone="stats-chart-outline" titulo="Indicadores" detalhe="Porta, matinal e mesa" cor="#6366F1" aoTocar={() => router.push('/modulo/cameras/indicadores' as Href)} />
+          </View>
+          <View className="flex-row gap-3">
+            <Atalho icone="play-circle-outline" titulo="Ao vivo" detalhe="Mosaico de todas as lojas" cor={estado.sucesso} aoTocar={() => abrirNoPortal('/cameras/', 'Câmeras ao vivo', { paisagem: true })} />
+            <Atalho icone="school-outline" titulo="Aprendizado" detalhe="O que a análise aprendeu" cor="#8E44AD" aoTocar={() => router.push('/modulo/cameras/aprendizado' as Href)} />
+          </View>
+          <View className="flex-row">
+            <Atalho icone="settings-outline" titulo="Configuração" detalhe={data.ativo ? 'Módulo ligado · lojas, avisos e instalador' : 'Módulo desligado · lojas, avisos e instalador'} cor="#6B7280" aoTocar={() => router.push('/modulo/cameras/configuracao' as Href)} />
           </View>
 
           <Secao icone="notifications-outline" titulo="Para conferir" cor={data.recentes.length ? estado.perigo : undefined}>
@@ -103,7 +110,7 @@ export default function Cameras() {
             ))}
           </View>
           {lojas.length === 0 ? (
-            <EstadoVazio icone="storefront-outline" titulo={data.lojas.length ? 'Nenhuma loja neste filtro' : 'Nenhuma loja cadastrada'} texto={data.lojas.length ? 'Troque o filtro ou a busca.' : 'Importe a planilha das lojas pela Configuração do portal.'} />
+            <EstadoVazio icone="storefront-outline" titulo={data.lojas.length ? 'Nenhuma loja neste filtro' : 'Nenhuma loja cadastrada'} texto={data.lojas.length ? 'Troque o filtro ou a busca.' : 'Importe a planilha das lojas pela Configuração.'} />
           ) : (
             lojas.map((l, i) => (
               <Entrada key={l.id} indice={i}>

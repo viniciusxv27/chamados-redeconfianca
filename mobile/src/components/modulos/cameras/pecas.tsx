@@ -2,7 +2,7 @@
 import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, Platform, RefreshControl, ScrollView, Switch, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { BarraDetalhe, BotaoIcone, Cartao, EstadoErro, Icone, type NomeIcone, Selo, Tela, Texto } from '@/components/ui';
@@ -79,12 +79,56 @@ export function irParaLoja(id: number) {
   router.push({ pathname: '/modulo/cameras/loja/[id]', params: { id: String(id) } } as unknown as Href);
 }
 
-/** Alerta na lista: miniatura, o que foi, onde, quando e em que pé está. */
-export function CartaoAlerta({ alerta: a, mostrarLoja = true }: { alerta: AlertaResumo; mostrarLoja?: boolean }) {
+export function irParaCanal(id: number) {
+  router.push({ pathname: '/modulo/cameras/canal/[id]', params: { id: String(id) } } as unknown as Href);
+}
+
+export function irParaGravador(id: number) {
+  router.push({ pathname: '/modulo/cameras/gravador/[id]', params: { id: String(id) } } as unknown as Href);
+}
+
+/**
+ * Pergunta antes de fazer (toda ação que mexe com a loja ou apaga). No iPhone/Android é o alerta do
+ * sistema com Cancelar; na versão web do app, o confirm do navegador.
+ */
+export function confirmar(titulo: string, texto: string, botao = 'Confirmar', perigo = false): Promise<boolean> {
+  if (Platform.OS === 'web') return Promise.resolve(typeof window !== 'undefined' && window.confirm(`${titulo}\n\n${texto}`));
+  return new Promise((resolver) => {
+    Alert.alert(titulo, texto, [
+      { text: 'Cancelar', style: 'cancel', onPress: () => resolver(false) },
+      { text: botao, style: perigo ? 'destructive' : 'default', onPress: () => resolver(true) },
+    ], { cancelable: true, onDismiss: () => resolver(false) });
+  });
+}
+
+/** Linha com chave liga/desliga. */
+export function Interruptor({ rotulo, ajuda, valor, aoMudar, desativado }: { rotulo: string; ajuda?: string; valor: boolean; aoMudar: (v: boolean) => void; desativado?: boolean }) {
+  const cores = useCores();
+  return (
+    <View className="flex-row items-center gap-3" style={{ opacity: desativado ? 0.5 : 1 }}>
+      <View className="flex-1">
+        <Texto variante="corpoForte">{rotulo}</Texto>
+        {ajuda ? (
+          <Texto variante="legenda" tom="fraco">
+            {ajuda}
+          </Texto>
+        ) : null}
+      </View>
+      <Switch value={valor} onValueChange={aoMudar} disabled={desativado} trackColor={{ true: marca[500], false: cores.superficie3 }} thumbColor="#FFFFFF" accessibilityLabel={rotulo} />
+    </View>
+  );
+}
+
+/** Alerta na lista: miniatura, o que foi, onde, quando e em que pé está. Com `selecionado` definido, o toque marca/desmarca. */
+export function CartaoAlerta({ alerta: a, mostrarLoja = true, selecionado, aoMarcar }: { alerta: AlertaResumo; mostrarLoja?: boolean; selecionado?: boolean; aoMarcar?: () => void }) {
   const cores = useCores();
   const cor = COR_STATUS_ALERTA[a.status] ?? '#6B7280';
+  const marcando = selecionado !== undefined;
   return (
-    <Cartao acessibilidade={`${a.tipo_rotulo} em ${a.loja.nome}`} onPress={() => irParaAlerta(a.id)} style={{ padding: 12, flexDirection: 'row', gap: 12 }}>
+    <Cartao
+      acessibilidade={marcando ? `${selecionado ? 'Desmarcar' : 'Marcar'} ${a.tipo_rotulo} em ${a.loja.nome}` : `${a.tipo_rotulo} em ${a.loja.nome}`}
+      onPress={marcando ? aoMarcar : () => irParaAlerta(a.id)}
+      style={{ padding: 12, flexDirection: 'row', gap: 12, borderColor: selecionado ? marca[500] : undefined, borderWidth: selecionado ? 1.5 : undefined }}>
       <View style={{ width: 92 }}>
         {a.foto ? (
           <FotoCamera url={a.foto} rotulo={`Foto do alerta ${a.id}`} proporcao={4 / 3} arredondar={10} />
@@ -110,7 +154,7 @@ export function CartaoAlerta({ alerta: a, mostrarLoja = true }: { alerta: Alerta
         </View>
       </View>
       <View style={{ justifyContent: 'center' }}>
-        <Icone nome="chevron-forward" tamanho={18} cor={cores.texto3} />
+        <Icone nome={marcando ? (selecionado ? 'checkmark-circle' : 'ellipse-outline') : 'chevron-forward'} tamanho={marcando ? 22 : 18} cor={selecionado ? marca[500] : cores.texto3} />
       </View>
     </Cartao>
   );

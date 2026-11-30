@@ -72,3 +72,154 @@ export const usuarios = {
     return data;
   },
 };
+
+// ── Gestão (editar, grupos, senha, foto, pré-cadastro, grupos de comunicação) ──
+// api_mobile/modulos/usuarios_gestao.py: cada ação com a trava da tela web correspondente.
+
+export type CapacidadesGestao = {
+  editar: boolean;
+  pre_cadastro: boolean;
+  revisar_pre_cadastro: boolean;
+  grupos: boolean;
+  foto_de_outros: boolean;
+  no_portal: { rotulo: string; caminho: string }[];
+};
+
+export type EdicaoUsuario = {
+  pode_editar: boolean;
+  motivo: string | null;
+  pode_trocar_senha: boolean;
+  pode_trocar_foto: boolean;
+  valores: {
+    email: string;
+    telefone: string;
+    cargo: string;
+    hierarquia: Hierarquia;
+    setor: number | null;
+    setores: number[];
+    situacao: SituacaoUsuario;
+    motivo_inativacao: string;
+    motivo_afastamento: string;
+    retorno_afastamento: string | null;
+    ferias_inicio: string | null;
+    ferias_fim: string | null;
+  };
+  opcoes: {
+    hierarquias: { valor: Hierarquia; rotulo: string }[];
+    setores: { id: number; nome: string }[];
+    cargos: string[];
+    situacoes: { valor: SituacaoUsuario; rotulo: string }[];
+  };
+  grupos: { id: number; nome: string; pelo_cargo: boolean }[];
+  grupos_para_adicionar: { id: number; nome: string }[];
+  pre_cadastro: string;
+  url_ficha_completa: string;
+  url_perfil: string;
+};
+
+export type PreCadastroItem = {
+  id: number;
+  nome: string;
+  email: string;
+  setor: string | null;
+  cargo: string | null;
+  situacao: string;
+  criado_em: string | null;
+  concluido_em: string | null;
+  motivo_reprovacao: string | null;
+  url_perfil: string;
+};
+
+export type PreCadastros = {
+  pendentes: PreCadastroItem[];
+  para_analisar: PreCadastroItem[];
+  reprovados: PreCadastroItem[];
+  aprovados: number;
+  pode_revisar: boolean;
+  documentos_extras: { id: number; nome: string }[];
+  opcoes: { hierarquias: { valor: Hierarquia; rotulo: string }[]; setores: { id: number; nome: string }[] };
+};
+
+export type LinkPreCadastro = { id: number; nome?: string; telefone?: string | null; link: string | null };
+
+export type GrupoComunicacao = {
+  id: number;
+  nome: string;
+  descricao: string;
+  ativo: boolean;
+  membros: number;
+  pessoas?: { id: number; nome: string; primeiro_nome: string; foto: string | null; setor: string | null; pelo_cargo: string | null }[];
+  cargos?: string[];
+  url_web?: string;
+};
+
+type Ok = { ok: true; mensagem?: string | null };
+
+export const gestaoUsuarios = {
+  async capacidades() {
+    const { data } = await api.get<CapacidadesGestao>('/m/usuarios/gestao/');
+    return data;
+  },
+  async edicao(id: number) {
+    const { data } = await api.get<EdicaoUsuario>(`/m/usuarios/${id}/edicao/`);
+    return data;
+  },
+  async editar(id: number, corpo: Record<string, unknown>) {
+    const { data } = await api.post<Ok & { alteracoes: number }>(`/m/usuarios/${id}/editar/`, corpo);
+    return data;
+  },
+  async grupo(id: number, grupo: number, acao: 'adicionar' | 'remover') {
+    const { data } = await api.post<Ok>(`/m/usuarios/${id}/grupos/`, { grupo, acao });
+    return data;
+  },
+  async senha(id: number, nova: string, confirmacao: string) {
+    const { data } = await api.post<Ok>(`/m/usuarios/${id}/senha/`, { nova, confirmacao });
+    return data;
+  },
+  async foto(id: number, arquivo: { uri: string; nome: string; tipo: string }) {
+    const corpo = new FormData();
+    corpo.append('foto', { uri: arquivo.uri, name: arquivo.nome, type: arquivo.tipo } as unknown as Blob);
+    const { data } = await api.post<Ok & { foto: string }>(`/m/usuarios/${id}/foto/`, corpo, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+    return data;
+  },
+  async preCadastros() {
+    const { data } = await api.get<PreCadastros>('/m/usuarios/pre-cadastro/');
+    return data;
+  },
+  async criarPreCadastro(corpo: Record<string, unknown>) {
+    const { data } = await api.post<Ok & LinkPreCadastro>('/m/usuarios/pre-cadastro/', corpo);
+    return data;
+  },
+  async linkPreCadastro(id: number) {
+    const { data } = await api.get<LinkPreCadastro>(`/m/usuarios/${id}/pre-cadastro/link/`);
+    return data;
+  },
+  async aprovar(id: number) {
+    const { data } = await api.post<Ok>(`/m/usuarios/${id}/pre-cadastro/aprovar/`);
+    return data;
+  },
+  async reprovar(id: number, motivo: string, documentos: number[]) {
+    const { data } = await api.post<Ok>(`/m/usuarios/${id}/pre-cadastro/reprovar/`, { motivo, documentos });
+    return data;
+  },
+  async grupos() {
+    const { data } = await api.get<{ resultados: GrupoComunicacao[]; pessoas_em_grupos: number }>('/m/usuarios/grupos/');
+    return data;
+  },
+  async criarGrupo(corpo: { nome: string; descricao: string; pessoas: number[] }) {
+    const { data } = await api.post<Ok & { grupo: GrupoComunicacao | null }>('/m/usuarios/grupos/', corpo);
+    return data;
+  },
+  async grupoDetalhe(id: number) {
+    const { data } = await api.get<GrupoComunicacao>(`/m/usuarios/grupos/${id}/`);
+    return data;
+  },
+  async editarGrupo(id: number, corpo: Record<string, unknown>) {
+    const { data } = await api.post<GrupoComunicacao>(`/m/usuarios/grupos/${id}/`, corpo);
+    return data;
+  },
+  async excluirGrupo(id: number) {
+    const { data } = await api.post<Ok>(`/m/usuarios/grupos/${id}/excluir/`);
+    return data;
+  },
+};

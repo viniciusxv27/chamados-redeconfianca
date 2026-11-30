@@ -12,9 +12,9 @@ As regras são as do portal (app ``gestao_metas``), chamadas daqui:
   ``preencher`` (preenchimento rápido) e ``fechar`` (fechar / reabrir, este só SUPERADMIN). O
   ``@exige(editar=True)`` delas barra quem só visualiza; competência fechada não muda.
 - Histórico e a planilha (.xlsx de ``exportar.gerar``, por link assinado).
-
-Fica no portal: importações (base, banco, meta Vivo, planilha — subir Excel e conferir a prévia),
-abrir competência nova, a lista de lojas e os acessos (SUPERADMIN).
+- Gestão (``gestao_metas_gestao.py``, 30/11/2026): abrir competência, importações (subir as bases, o arquivo
+  da Vivo ou a planilha antiga pelo app, buscar no banco de vendas, conferir a prévia e gravar/descartar),
+  lojas e acessos (SUPERADMIN) — pelas views do portal.
 """
 import io
 import json
@@ -183,12 +183,33 @@ def inicio(request):
     from gestao_metas.models import Competencia, LojaMeta
     from gestao_metas.permissoes import papel, pode_editar
 
+    from datetime import date
+
+    from django.utils import timezone
+
+    from gestao_metas import servicos
+    from gestao_metas.models import ImportacaoMetas, Realizado
+
+    from .gestao_metas_gestao import _importacao_resumo
+
     p = papel(request.user)
+    servicos.garantir_lojas()
     comps = list(Competencia.objects.annotate(n_metas=Count('metas')).order_by('-mes'))
+    # Como a tela inicial do portal (gestao_metas/views.py inicio): mês sugerido para abrir, meses com
+    # realizado guardado e as últimas importações.
+    hoje = timezone.localdate()
+    sugestao = servicos.somar_meses(comps[0].mes, 1) if comps else date(hoje.year, hoje.month, 1)
+    meses_com_dado = Realizado.objects.values('mes').annotate(n=Count('id')).order_by('-mes')[:24]
     return Response({
         'papel': p, 'papel_rotulo': PAPEIS.get(p, ''), 'pode_editar': pode_editar(request.user),
+        'e_superadmin': p == 'SUPERADMIN',
         'lojas_ativas': LojaMeta.objects.filter(ativa=True).count(),
         'competencias': [_competencia_resumo(c, c.n_metas) for c in comps],
+        'sugestao': sugestao.strftime('%Y-%m'), 'sugestao_rotulo': servicos.rotulo_mes(sugestao, True),
+        'meses_com_dado': [{'mes': m['mes'].strftime('%Y-%m'), 'rotulo': servicos.rotulo_mes(m['mes']), 'n': m['n']}
+                           for m in meses_com_dado],
+        'importacoes': [_importacao_resumo(i) for i in
+                        ImportacaoMetas.objects.select_related('competencia', 'criado_por')[:6]],
         'url_web': '/gestao-metas/',
     })
 
@@ -381,7 +402,9 @@ def _excel(user, codigo):
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
-urlpatterns = [
+from .gestao_metas_gestao import urlpatterns as _gestao  # noqa: E402 — antes do <codigo>/ (pegaria "lojas/")
+
+urlpatterns = _gestao + [
     path('', inicio, name='gestao_metas_inicio'),
     path('<str:codigo>/', competencia, name='gestao_metas_competencia'),
     path('<str:codigo>/realizado-agora/', realizado_agora, name='gestao_metas_realizado_agora'),

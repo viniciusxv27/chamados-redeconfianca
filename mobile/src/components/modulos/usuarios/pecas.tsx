@@ -62,3 +62,17 @@ export function CartaoUsuario({ usuario, onPress }: { usuario: UsuarioResumo; on
     </Cartao>
   );
 }
+
+/** 'DD/MM/AAAA' digitado → 'AAAA-MM-DD' (vazio → ''; inválido → null). */
+export function dataIso(texto: string) {
+  const t = texto.trim();
+  if (!t) return '';
+  const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+/** Máscara simples de data enquanto digita (só números e barras). */
+export function mascaraData(texto: string) {
+  const d = texto.replace(/\D/g, '').slice(0, 8);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4, 8)].filter(Boolean).join('/');
+}

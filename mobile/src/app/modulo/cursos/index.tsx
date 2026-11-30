@@ -65,15 +65,30 @@ export default function Cursos() {
                   <Icone nome="people-outline" tamanho={20} cor={marca[500]} />
                 </View>
                 <View className="flex-1">
-                  <Texto variante="corpoForte">Quadro das lojas</Texto>
+                  <Texto variante="corpoForte">Gestão dos cursos</Texto>
                   <Texto variante="legenda" tom="suave">
-                    Quem fez e quem não fez, loja por loja
+                    Quadro das lojas, conferir comprovantes, publicar e cobrar
                   </Texto>
                 </View>
                 <Icone nome="chevron-forward" tamanho={18} cor={cores.texto3} />
               </View>
             </Cartao>
           ) : null}
+
+          <Cartao onPress={() => router.push('/modulo/cursos/historico' as Href)} acessibilidade="Abrir o histórico" style={{ padding: 18 }}>
+            <View className="flex-row items-center gap-3">
+              <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: comAlfa(estado.info, 0.13), alignItems: 'center', justifyContent: 'center' }}>
+                <Icone nome="time-outline" tamanho={20} cor={estado.info} />
+              </View>
+              <View className="flex-1">
+                <Texto variante="corpoForte">Cursos encerrados</Texto>
+                <Texto variante="legenda" tom="suave">
+                  {data.gestor ? 'Histórico e analítico de cada curso' : 'Como você foi em cada curso'}
+                </Texto>
+              </View>
+              <Icone nome="chevron-forward" tamanho={18} cor={cores.texto3} />
+            </View>
+          </Cartao>
 
           {r.total > 0 ? (
             <Segmentado

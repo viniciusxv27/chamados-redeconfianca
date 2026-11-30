@@ -1,0 +1,116 @@
+/** Plano de Carreira (/progresso/ do portal): a jornada do consultor até Pleno e o painel do SUPERADMIN. */
+import { api } from '../api';
+
+const BASE = '/m/progresso';
+
+export type Situacao = 'ok' | 'falta' | 'aguardando';
+
+export type Requisito = {
+  chave: 'tempo' | 'resultado' | 'satisfacao' | 'qualidade' | 'assiduidade' | 'conduta' | 'formacao' | string;
+  numero: number;
+  titulo: string;
+  icone: string | null;
+  cor: string | null;
+  situacao: Situacao;
+  /** 0 a 1. */
+  progresso: number;
+  progresso_pct: number;
+  valor: string;
+  dica: string;
+  como: string;
+  onde: string;
+  pilares: { nome: string; media: number | null; meses: number | null; ok: boolean }[];
+  trilhas: { id: number; nome: string; feita: boolean }[];
+};
+
+export type PedidoPromocao = {
+  id: number;
+  situacao: 'ANALISE' | 'PROMOVIDO' | 'NAO_AGORA';
+  situacao_nome: string;
+  criado_em: string;
+  decidido_em: string | null;
+  decidido_por: string | null;
+  parecer: string | null;
+  requisitos: { chave: string; titulo: string; valor: string; situacao: Situacao }[];
+};
+
+export type Jornada = {
+  pessoa: { id: number; nome: string | null; primeiro_nome: string | null; setor: string | null; cargo: string };
+  requisitos: Requisito[];
+  cumpridos: number;
+  total: number;
+  percentual: number;
+  faltam: number;
+  xp: number;
+  xp_total: number;
+  concluiu: boolean;
+  pleno: boolean;
+  nivel: 'JR' | 'PLENO';
+  nivel_nome: string;
+  promovido_em: string | null;
+  pedido: PedidoPromocao | null;
+  /** Caminho da página do certificado no portal (abre dentro do app), quando já sai. */
+  certificado: string | null;
+};
+
+export type InicioProgresso = { modo: 'painel'; e_superadmin: true } | ({ modo: 'jornada'; e_superadmin: boolean; novo_pedido: boolean } & Jornada);
+
+export type PessoaPainel = {
+  id: number;
+  nome: string | null;
+  setor: string | null;
+  nivel: string;
+  cumpridos: number | null;
+  total: number | null;
+  requisitos: { chave: string; situacao: Situacao }[];
+};
+
+export type Painel = {
+  liberado: boolean;
+  trilhas: { id: number; nome: string; escolhida: boolean }[];
+  pedidos: (PedidoPromocao & { pessoa_id: number; pessoa: string | null; setor: string | null })[];
+  decididos: (PedidoPromocao & { pessoa_id: number; pessoa: string | null })[];
+  pessoas: PessoaPainel[];
+  resultado_em: string | null;
+};
+
+export type Lancamentos = {
+  ultima_promocao: string | null;
+  admissao: string | null;
+  resultado_media: number | null;
+  resultado_referencia: string;
+  satisfacao_nota: number | null;
+  qualidade_manual: number | null;
+  assiduidade_manual: number | null;
+};
+
+export type JornadaPessoa = Jornada & {
+  lancamentos: Lancamentos;
+  advertencias: { id: number; data: string; motivo: string | null; registrado_por: string | null }[];
+  pedidos: PedidoPromocao[];
+};
+
+/** O formulário de lançamentos manda tudo (como o da web): vazio = automático. */
+export type CorpoLancamentos = {
+  ultima_promocao: string;
+  resultado_media: string;
+  resultado_referencia: string;
+  satisfacao_nota: string;
+  qualidade_manual: string;
+  assiduidade_manual: string;
+};
+
+type Ok = { ok: boolean; mensagem: string };
+
+export const progresso = {
+  /** A jornada de quem está logado (a avaliação lê o D-1 e o ponto: a 1ª do dia pode demorar). */
+  inicio: () => api.get<InicioProgresso>(`${BASE}/`, { timeout: 90_000 }).then((r) => r.data),
+  painel: () => api.get<Painel>(`${BASE}/painel/`, { timeout: 60_000 }).then((r) => r.data),
+  liberar: (liberado: boolean) => api.post<Ok>(`${BASE}/painel/liberar/`, { liberado }).then((r) => r.data),
+  trilhas: (ids: number[]) => api.post<Ok>(`${BASE}/painel/trilhas/`, { trilhas: ids }).then((r) => r.data),
+  atualizarResultado: () => api.post<Ok>(`${BASE}/painel/resultado/`).then((r) => r.data),
+  pessoa: (id: number) => api.get<JornadaPessoa>(`${BASE}/pessoa/${id}/`, { timeout: 90_000 }).then((r) => r.data),
+  salvar: (id: number, corpo: CorpoLancamentos) => api.post<Ok>(`${BASE}/pessoa/${id}/salvar/`, corpo).then((r) => r.data),
+  advertencia: (id: number, corpo: { data: string; motivo: string } | { apagar: number }) => api.post<Ok>(`${BASE}/pessoa/${id}/advertencia/`, corpo).then((r) => r.data),
+  decidir: (pedido: number, decisao: 'PROMOVIDO' | 'NAO_AGORA', parecer: string) => api.post<Ok>(`${BASE}/pedido/${pedido}/decidir/`, { decisao, parecer }).then((r) => r.data),
+};

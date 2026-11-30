@@ -5,9 +5,11 @@ import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, w
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CartaoChamado } from '@/components/chamados/cartao-chamado';
+import { FiltrosChamados, contarFiltros, type FiltrosExtras } from '@/components/chamados/filtros';
 import { CabecalhoGrande, Campo, Chip, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Icone, Pressionavel, Segmentado, Tela, Texto } from '@/components/ui';
 import { marca, movimento, raios } from '@/constants/theme';
 import { useChamados } from '@/hooks/consultas';
+import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { FiltroChamados } from '@/services/portal';
 import type { ChamadoResumo } from '@/services/tipos';
@@ -17,10 +19,14 @@ const ESCOPOS: { valor: FiltroChamados['escopo']; rotulo: string }[] = [
   { valor: 'todos', rotulo: 'Todos' },
   { valor: 'comigo', rotulo: 'Comigo' },
   { valor: 'meus', rotulo: 'Abertos por mim' },
+  { valor: 'setor', rotulo: 'Do meu setor' },
 ];
 
 export default function Chamados() {
   const insets = useSafeAreaInsets();
+  const cores = useCores();
+  const [extras, setExtras] = useState<FiltrosExtras>({});
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const params = useLocalSearchParams<{ escopo?: FiltroChamados['escopo'] }>();
   const [situacao, setSituacao] = useState<FiltroChamados['situacao']>('abertos');
   const [escopo, setEscopo] = useState<FiltroChamados['escopo']>(params.escopo ?? 'todos');
@@ -40,7 +46,8 @@ export default function Chamados() {
     return () => clearTimeout(t);
   }, [texto]);
 
-  const filtro = useMemo(() => ({ situacao, escopo, busca: busca || undefined }), [situacao, escopo, busca]);
+  const filtro = useMemo(() => ({ situacao, escopo, busca: busca || undefined, ...extras }), [situacao, escopo, busca, extras]);
+  const ativos = contarFiltros(extras);
   const { data, isPending, isError, error, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useChamados(filtro);
   const itens = useMemo(() => data?.pages.flatMap((p) => p.resultados) ?? [], [data]);
   const total = data?.pages[0]?.total ?? 0;
@@ -60,7 +67,26 @@ export default function Chamados() {
     <Tela topo>
       <CabecalhoGrande titulo="Chamados" subtitulo={isPending ? ' ' : `${total} ${total === 1 ? 'chamado' : 'chamados'}`} />
       <View style={{ gap: 14, paddingHorizontal: 20, paddingBottom: 8 }}>
-        <Campo icone="search" placeholder="Buscar por título, texto ou #número" value={texto} onChangeText={setTexto} returnKeyType="search" autoCorrect={false} clearButtonMode="while-editing" />
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1">
+            <Campo icone="search" placeholder="Buscar por título, texto ou #número" value={texto} onChangeText={setTexto} returnKeyType="search" autoCorrect={false} clearButtonMode="while-editing" />
+          </View>
+          <Pressionavel
+            onPress={() => setFiltrosAbertos(true)}
+            vibrar
+            escala={0.92}
+            accessibilityLabel={ativos ? `Filtros (${ativos} ativos)` : 'Filtros'}
+            style={{ width: 52, height: 52, borderRadius: raios.md, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: ativos ? marca[500] : cores.borda, backgroundColor: ativos ? `${marca[500]}18` : cores.superficie }}>
+            <Icone nome="options-outline" tamanho={22} cor={ativos ? marca[500] : cores.texto2} />
+            {ativos ? (
+              <View style={{ position: 'absolute', top: 6, right: 6, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: marca[500], alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }}>
+                <Texto variante="legenda" tom="branco" style={{ fontSize: 10 }}>
+                  {String(ativos)}
+                </Texto>
+              </View>
+            ) : null}
+          </Pressionavel>
+        </View>
         <Segmentado
           opcoes={[
             { valor: 'abertos', rotulo: 'Em aberto' },
@@ -70,11 +96,11 @@ export default function Chamados() {
           valor={situacao}
           aoMudar={setSituacao}
         />
-        <View className="flex-row gap-2">
+        <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {ESCOPOS.map((e) => (
             <Chip key={e.valor} rotulo={e.rotulo} ativo={escopo === e.valor} onPress={() => setEscopo(e.valor)} />
           ))}
-        </View>
+        </Animated.ScrollView>
       </View>
 
       {isPending ? (
@@ -125,6 +151,7 @@ export default function Chamados() {
           </Animated.View>
         </Pressionavel>
       </Animated.View>
+      <FiltrosChamados aberta={filtrosAbertos} aoFechar={() => setFiltrosAbertos(false)} valor={extras} aoAplicar={setExtras} />
     </Tela>
   );
 }

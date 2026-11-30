@@ -1,3 +1,5 @@
+import { useSessao } from '@/providers/sessao';
+import { MaisNoPortal } from '@/components/chamados/folha';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -16,6 +18,7 @@ import { abrirNoPortal } from '@/utils/links';
 const EU = 0;
 
 export default function Comissao() {
+  const superadmin = !!useSessao().usuario?.superadmin;
   const [filtro, setFiltro] = useState<FiltroComissao>({});
   const { data, isPending, error, refetch, isRefetching, isFetching } = useComissao(filtro);
   const referencia = { ano: filtro.ano, mes: filtro.mes, fase: filtro.fase };
@@ -70,6 +73,17 @@ export default function Comissao() {
               <Atalho icone="stats-chart-outline" titulo="Médias de comissão" texto="Projeção do mês pelo simulador" onPress={() => router.push('/modulo/comissao/projecao' as Href)} />
             ) : null}
           </View>
+          <MaisNoPortal
+            itens={[
+              { rotulo: 'Comissionamento completo', caminho: '/users/commission/', icone: 'cash-outline' },
+              { rotulo: 'Exportar planilha', caminho: '/users/commission/export/', icone: 'download-outline' },
+              { rotulo: 'Vendas por pilar', caminho: '/users/api/vendas-pilar/export/', icone: 'bar-chart-outline' },
+              superadmin && { rotulo: 'Coordenações', caminho: '/users/commission/coordenacoes/', icone: 'git-network-outline' },
+              superadmin && { rotulo: 'Liberar comissionamento', caminho: '/users/manage/system-config/liberar-comissionamento/', icone: 'lock-open-outline' },
+              superadmin && { rotulo: 'Visões do comissionamento', caminho: '/users/manage/system-config/visoes-comissionamento/', icone: 'eye-outline' },
+              superadmin && { rotulo: 'Comissionamento à parte', caminho: '/users/manage/comissionamento-a-parte/', icone: 'layers-outline' },
+            ]}
+          />
         </>
       ) : null}
     </TelaModulo>

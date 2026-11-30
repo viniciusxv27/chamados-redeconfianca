@@ -2,6 +2,7 @@ import { type Href, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { MaisNoPortal } from '@/components/chamados/folha';
 import { EsqueletoBloco, Indicador, LinhaValor, TelaModulo } from '@/components/modulos/comum';
 import { Bolinha, Barras, CartaoVenda, COR_VENDAS, Secao, VERDE_WHATSAPP } from '@/components/modulos/vendas/pecas';
 import { Cartao, Chip, Entrada, EstadoVazio, Icone, type NomeIcone, Pressionavel, Segmentado, Texto } from '@/components/ui';
@@ -126,6 +127,20 @@ export default function InicioVendas() {
               <EstadoVazio icone="receipt-outline" titulo="Nenhuma venda no período" texto="As vendas lançadas no portal aparecem aqui." />
             )}
           </View>
+
+          <MaisNoPortal
+            itens={[
+              { rotulo: 'Dashboard completo', caminho: '/vendas/', icone: 'grid-outline' },
+              { rotulo: 'Histórico de vendas (editar/excluir)', caminho: '/vendas/historico/', icone: 'time-outline' },
+              d.pode.exportar && { rotulo: 'Exportar vendas', caminho: '/vendas/exportar/', icone: 'download-outline' },
+              d.pode.produtos_criar && { rotulo: 'Cadastrar produto', caminho: '/vendas/precos/novo/', icone: 'add-circle-outline' },
+              d.pode.produtos_importar && { rotulo: 'Importar tabela de preços', caminho: '/vendas/precos/importar/', icone: 'cloud-upload-outline' },
+              d.pode.produtos_importar && { rotulo: 'Tabela pelo e-mail', caminho: '/vendas/precos/importar/email/', icone: 'mail-outline' },
+              d.pode.clientes_sincronizar && { rotulo: 'Atualizar base do Vivo GO', caminho: '/vendas/clientes/', icone: 'sync-outline' },
+              d.pode.parametros && { rotulo: 'Parametrização', caminho: '/vendas/parametros/', icone: 'options-outline' },
+              d.pode.superadmin && { rotulo: 'Acessos de Vendas', caminho: '/vendas/acessos/', icone: 'key-outline' },
+            ]}
+          />
         </>
       ) : null}
     </TelaModulo>

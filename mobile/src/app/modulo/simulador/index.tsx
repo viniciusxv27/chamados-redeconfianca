@@ -4,6 +4,8 @@
  * pilar e o Acelerador B2B (consultor). Quem vê o comissionamento abre também a Tabela da rede.
  * As telas de administração (fatores, lojas, snipers) seguem no portal.
  */
+import { useSessao } from '@/providers/sessao';
+import { MaisNoPortal } from '@/components/chamados/folha';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -27,6 +29,7 @@ const NIVEIS = [
 ];
 
 export default function Simulador() {
+  const superadmin = !!useSessao().usuario?.superadmin;
   const cores = useCores();
   const [visao, setVisao] = useState<Visao>('projecao');
   const [usuario, setUsuario] = useState<number | undefined>(undefined);
@@ -158,6 +161,14 @@ export default function Simulador() {
               <Icone nome="chevron-forward" tamanho={18} cor={cores.texto3} />
             </Cartao>
           ) : null}
+          <MaisNoPortal
+            itens={[
+              superadmin && { rotulo: 'Fatores do simulador', caminho: '/simulator/admin/factors/', icone: 'calculator-outline' },
+              superadmin && { rotulo: 'Lojas e carteiras', caminho: '/simulator/admin/stores/', icone: 'storefront-outline' },
+              superadmin && { rotulo: 'Snipers', caminho: '/simulator/admin/snipers/', icone: 'locate-outline' },
+            ]}
+            titulo="Administração (portal)"
+          />
         </>
       ) : null}
     </TelaModulo>

@@ -1,12 +1,14 @@
+import { type Href, router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
 import { abrirArquivo, Indicador, TelaModulo } from '@/components/modulos/comum';
 import { COR_SITUACAO, dataCurta } from '@/components/modulos/cursos/pecas';
-import { BotaoIcone, Campo, Cartao, Chip, Entrada, EstadoVazio, Icone, Pressionavel, Selo, Texto } from '@/components/ui';
+import { compartilharPlanilha, confirmar, Folha, LinhaMenu } from '@/components/modulos/mercadinho/formulario';
+import { Botao, BotaoIcone, Campo, Cartao, Chip, Entrada, EstadoVazio, Icone, Pressionavel, Selo, Texto } from '@/components/ui';
 import { estado, fontes, marca, raios } from '@/constants/theme';
-import { useQuadroCursos } from '@/hooks/modulos/cursos';
+import { useAprovarLote, useQuadroCursos, useRevisarComprovante } from '@/hooks/modulos/cursos';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { LojaQuadro, PessoaQuadro, SituacaoCurso } from '@/services/modulos/cursos';
@@ -26,7 +28,7 @@ const FILTROS: { valor: Filtro; rotulo: string }[] = [
 const SEM_ACENTO = /[̀-ͯ]/g;
 const normal = (s: string) => s.normalize('NFD').replace(SEM_ACENTO, '').toLowerCase();
 
-/** Quadro do gestor (cursos/views.py:gestao), só leitura: aprovar e cobrar ficam no portal. */
+/** Quadro do gestor (cursos/views.py:gestao): conferir comprovante (um a um ou em lote), planilha e os atalhos da gestão. */
 export default function QuadroCursos() {
   const [curso, setCurso] = useState(0);
   const [filtro, setFiltro] = useState<Filtro>('');
@@ -36,6 +38,32 @@ export default function QuadroCursos() {
   const { data } = consulta;
   const [abrindo, setAbrindo] = useState<number | null>(null);
   const [erroAbrir, setErroAbrir] = useState<string | null>(null);
+  const revisar = useRevisarComprovante();
+  const lote = useAprovarLote();
+  const [recusando, setRecusando] = useState<PessoaQuadro | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [baixando, setBaixando] = useState(false);
+  const fim = { onSuccess: (r: { mensagem: string }) => Alert.alert('Pronto', r.mensagem), onError: (e: unknown) => Alert.alert('Não deu certo', mensagemDoErro(e)) };
+
+  const aprovar = (p: PessoaQuadro) => p.envio && revisar.mutate({ id: p.envio.id, acao: 'aprovar' }, { onError: fim.onError });
+  const aprovarVarios = (lista: PessoaQuadro[], onde: string) => {
+    const ids = lista.filter((p) => p.situacao === 'CONFERIR' && p.envio).map((p) => p.envio!.id);
+    if (!ids.length) return;
+    confirmar('Aprovar em lote', `Aprovar ${ids.length} comprovante(s) em conferência ${onde}?`, 'Aprovar', () => lote.mutate(ids, fim), false);
+  };
+  const recusar = () => {
+    if (!recusando?.envio) return;
+    revisar.mutate({ id: recusando.envio.id, acao: 'recusar', observacao: motivo.trim() }, { onSuccess: () => setRecusando(null), onError: fim.onError });
+  };
+  async function planilha() {
+    setBaixando(true);
+    try {
+      const { data: novo } = await consulta.refetch(); // o link vale 5 min
+      if (novo?.planilha) await compartilharPlanilha(novo.planilha, `cursos-${novo.curso?.id ?? ''}.csv`);
+    } finally {
+      setBaixando(false);
+    }
+  }
 
   const termo = normal(busca.trim());
   const lojas = (data?.lojas ?? [])
@@ -65,6 +93,7 @@ export default function QuadroCursos() {
 
   const t = data?.totais;
   return (
+    <>
     <TelaModulo
       titulo="Quadro das lojas"
       subtitulo={data?.curso ? `${data.curso.titulo} · prazo ${dataCurta(data.curso.prazo)}` : 'Quem fez e quem não fez'}
@@ -84,6 +113,15 @@ export default function QuadroCursos() {
             </ScrollView>
           ) : null}
 
+          <View className="flex-row flex-wrap gap-2">
+            <Botao titulo="Cursos" icone="school-outline" tamanho="sm" variante="secundario" onPress={() => router.push('/modulo/cursos/publicar' as Href)} />
+            <Botao titulo="Novo curso" icone="add" tamanho="sm" variante="secundario" onPress={() => router.push('/modulo/cursos/curso' as Href)} />
+            <Botao titulo="Histórico" icone="time-outline" tamanho="sm" variante="secundario" onPress={() => router.push('/modulo/cursos/historico' as Href)} />
+            {data.superadmin ? (
+              <Botao titulo="Configuração" icone="settings-outline" tamanho="sm" variante="fantasma" onPress={() => void abrirNoPortal('/cursos/configuracao/', 'Configuração dos cursos')} />
+            ) : null}
+          </View>
+
           {data.curso ? (
             <>
               <View className="flex-row flex-wrap gap-4">
@@ -93,17 +131,43 @@ export default function QuadroCursos() {
                 <Indicador rotulo="Recusados" valor={String(t.recusados)} icone="arrow-undo-outline" cor={estado.perigo} />
               </View>
 
-              <Cartao style={{ padding: 18, gap: 4 }}>
-                <View className="flex-row items-center gap-2">
-                  <Icone nome="information-circle-outline" tamanho={18} cor={marca[500]} />
-                  <Texto variante="corpoForte" className="flex-1">
-                    Aprovar e cobrar no portal
-                  </Texto>
+              <View className="gap-3">
+                <View className="flex-row flex-wrap gap-2">
+                  {t.conferir > 0 ? (
+                    <Botao
+                      titulo={`Aprovar os ${t.conferir} em conferência`}
+                      icone="checkmark-done-outline"
+                      tamanho="sm"
+                      carregando={lote.isPending}
+                      onPress={() => aprovarVarios((data.lojas ?? []).flatMap((l) => l.pessoas), 'deste curso')}
+                    />
+                  ) : null}
+                  <Botao titulo="Planilha" icone="download-outline" tamanho="sm" variante="secundario" carregando={baixando} onPress={() => void planilha()} />
+                  {data.curso.tipo === 'CAPACITACAO' ? (
+                    <Botao
+                      titulo="Quem precisa fazer"
+                      icone="people-outline"
+                      tamanho="sm"
+                      variante="secundario"
+                      onPress={() => router.push({ pathname: '/modulo/cursos/capacitacao', params: { id: String(data.curso!.id) } } as unknown as Href)}
+                    />
+                  ) : null}
+                  <Botao
+                    titulo="Editar curso"
+                    icone="create-outline"
+                    tamanho="sm"
+                    variante="secundario"
+                    onPress={() => router.push({ pathname: '/modulo/cursos/curso', params: { id: String(data.curso!.id) } } as unknown as Href)}
+                  />
                 </View>
-                <Texto variante="legenda" tom="suave">
-                  Aqui é só consulta. Para aprovar comprovantes, publicar curso ou cobrar as lojas, use o portal.
-                </Texto>
-              </Cartao>
+                <LinhaMenu
+                  icone="logo-whatsapp"
+                  titulo="Cobrar no WhatsApp"
+                  texto="Mensagem no grupo de gestão de cada loja com quem falta"
+                  cor={estado.sucesso}
+                  onPress={() => router.push({ pathname: '/modulo/cursos/cobrar', params: { curso: String(data.curso!.id) } } as unknown as Href)}
+                />
+              </View>
 
               <Campo icone="search" placeholder="Buscar pessoa ou loja" value={busca} onChangeText={setBusca} autoCorrect={false} />
 
@@ -131,17 +195,29 @@ export default function QuadroCursos() {
                       aoAlternar={() => setAbertas((a) => ({ ...a, [l.nome]: !(a[l.nome] ?? l.conferir > 0) }))}
                       abrindo={abrindo}
                       aoAbrirComprovante={(p) => void abrirComprovante(p)}
+                      ocupado={revisar.isPending ? (revisar.variables?.id ?? null) : null}
+                      aoAprovar={aprovar}
+                      aoRecusar={(p) => (setMotivo(''), setRecusando(p))}
+                      aoAprovarLoja={() => aprovarVarios(l.pessoas, `de ${l.geral ? 'Sem loja' : l.nome}`)}
                     />
                   </Entrada>
                 ))
               )}
             </>
           ) : (
-            <EstadoVazio icone="school-outline" titulo="Nenhum curso publicado" texto="Quando um curso for publicado no portal, o quadro aparece aqui." />
+            <EstadoVazio icone="school-outline" titulo="Nenhum curso publicado" texto="Publique um curso em Novo curso e o quadro aparece aqui." />
           )}
         </>
       ) : null}
     </TelaModulo>
+    <Folha aberta={!!recusando} titulo="Recusar comprovante" aoFechar={() => setRecusando(null)}>
+      <Texto variante="legenda" tom="suave">
+        {`${recusando?.nome ?? ''} recebe o aviso e precisa mandar de novo.`}
+      </Texto>
+      <Campo rotulo="Motivo (vai no aviso)" value={motivo} onChangeText={setMotivo} multiline />
+      <Botao titulo="Recusar" variante="perigo" tamanho="lg" carregando={revisar.isPending} onPress={recusar} />
+    </Folha>
+    </>
   );
 }
 
@@ -152,6 +228,10 @@ function CartaoLoja({
   aoAlternar,
   abrindo,
   aoAbrirComprovante,
+  ocupado,
+  aoAprovar,
+  aoRecusar,
+  aoAprovarLoja,
 }: {
   loja: LojaQuadro;
   pessoas: PessoaQuadro[];
@@ -159,6 +239,10 @@ function CartaoLoja({
   aoAlternar: () => void;
   abrindo: number | null;
   aoAbrirComprovante: (p: PessoaQuadro) => void;
+  ocupado: number | null;
+  aoAprovar: (p: PessoaQuadro) => void;
+  aoRecusar: (p: PessoaQuadro) => void;
+  aoAprovarLoja: () => void;
 }) {
   const cores = useCores();
   const cor = l.percentual >= 100 ? estado.sucesso : l.percentual >= 50 ? estado.alerta : estado.perigo;
@@ -183,8 +267,21 @@ function CartaoLoja({
       </Pressionavel>
       {aberta ? (
         <Animated.View entering={FadeIn.duration(200)} layout={LinearTransition} style={{ borderTopWidth: 1, borderTopColor: cores.borda }}>
+          {l.conferir > 1 ? (
+            <View style={{ paddingHorizontal: 18, paddingTop: 12 }}>
+              <Botao titulo={`Aprovar os ${l.conferir} da loja`} icone="checkmark-done-outline" tamanho="sm" variante="secundario" onPress={aoAprovarLoja} />
+            </View>
+          ) : null}
           {pessoas.map((p, i) => (
-            <LinhaPessoa key={p.id} pessoa={p} primeira={i === 0} abrindo={abrindo === p.id} aoAbrir={() => aoAbrirComprovante(p)} />
+            <View key={p.id}>
+              <LinhaPessoa pessoa={p} primeira={i === 0} abrindo={abrindo === p.id} aoAbrir={() => aoAbrirComprovante(p)} />
+              {p.situacao === 'CONFERIR' && p.envio ? (
+                <View className="flex-row gap-2" style={{ paddingHorizontal: 18, paddingBottom: 12 }}>
+                  <Botao titulo="Aprovar" icone="checkmark" tamanho="sm" carregando={ocupado === p.envio.id} onPress={() => aoAprovar(p)} />
+                  <Botao titulo="Recusar" icone="close" tamanho="sm" variante="fantasma" onPress={() => aoRecusar(p)} />
+                </View>
+              ) : null}
+            </View>
           ))}
         </Animated.View>
       ) : null}

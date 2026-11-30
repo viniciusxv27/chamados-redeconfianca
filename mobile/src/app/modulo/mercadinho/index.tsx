@@ -82,7 +82,7 @@ export default function Mercadinho() {
   return (
     <Tela>
       <BarraDetalhe
-        direita={primeira?.pode_gerenciar ? <BotaoIcone icone="settings-outline" rotulo="Gerenciar no portal" onPress={() => void abrirNoPortal('/prizes/manage/')} /> : undefined}
+        direita={primeira?.pode_gerenciar ? <BotaoIcone icone="settings-outline" rotulo="Gestão do Mercadinho" onPress={() => router.push('/modulo/mercadinho/gestao' as Href)} /> : undefined}
       />
       {consulta.isPending ? (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>

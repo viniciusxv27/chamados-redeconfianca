@@ -4,6 +4,8 @@
  * hierarquias veem a rede com filtro de loja, pilar e vendedor.
  * Subir, excluir e sincronizar a planilha ficam no portal.
  */
+import { useSessao } from '@/providers/sessao';
+import { MaisNoPortal } from '@/components/chamados/folha';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -34,6 +36,7 @@ function idDe(lista: string[], valor: string) {
 }
 
 export default function Metas() {
+  const superadmin = !!useSessao().usuario?.superadmin;
   const [filtro, setFiltro] = useState<FiltroMetas>({});
   const [painel, setPainel] = useState<Painel>('cn');
   const { data, isPending, error, refetch, isRefetching, isFetching } = useMetas(filtro);
@@ -92,6 +95,13 @@ export default function Metas() {
               </View>
             </Cartao>
           ) : null}
+          <MaisNoPortal
+            titulo="Cargas de metas (portal)"
+            itens={[
+              superadmin && { rotulo: 'Subir planilha de metas', caminho: '/power-bi/manage/metas/upload/', icone: 'cloud-upload-outline' },
+              superadmin && { rotulo: 'Gerenciar cargas (excluir, sincronizar MySQL)', caminho: '/power-bi/manage/metas/', icone: 'server-outline' },
+            ]}
+          />
         </>
       ) : null}
     </TelaModulo>

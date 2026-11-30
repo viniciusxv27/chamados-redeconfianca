@@ -14,8 +14,19 @@ estão abertas para a pessoa.
 
 Escrita: só o que a web faz pelas mesmas funções de ``solicitacoes_dp.servicos`` (criar,
 corrigir, cancelar, comentar e, para quem analisa, assumir/aprovar/devolver/lançar).
-Os avisos dessas funções são do sino do portal (sem push, sem WhatsApp). Nada aqui bate
-ponto nem escreve na Sólides.
+Os avisos dessas funções são do sino do portal (sem push, sem WhatsApp).
+
+Partes do módulo em arquivos próprios (incluídas no ``urlpatterns`` daqui):
+- ``ponto_relogio.py``: Meu ponto, férias e a escala da própria pessoa (leitura);
+- ``ponto_bater.py``: bater ponto e a marcação retroativa pela view da web
+  (``tangerino.views.api_bater_ponto``), e a trava de jornada (``/ponto/bloqueado/``);
+- ``ponto_ajustes.py``: ajuste de ponto na Sólides (pedir, aprovar, recusar, editar direto);
+- ``ponto_gestao.py``: equipe do dia, folha do mês, relatório (+ Excel), faltas, assiduidade,
+  férias da equipe e a escala da loja.
+
+Bloqueio de jornada: a web deixa abertos só "Meu ponto" e o registro de ponto
+(tangerino/middleware.py:82-93). O módulo declara ``libera_no_bloqueio=('jornada',)`` e o resto
+usa ``ponto_comum.PERM``, que devolve o 423 de volta.
 """
 from django.db.models import Count, Q
 from django.http import Http404
@@ -31,8 +42,9 @@ from rest_framework.response import Response
 from .. import dados
 from ..arquivos import link, registrar
 from ..autenticacao import TokenMobileAuthentication
-from . import permissao
+from . import ponto_ajustes, ponto_bater, ponto_gestao
 from . import ponto_relogio as relogio
+from .ponto_comum import PERM, PERM_NA_JORNADA
 
 
 def _solicitacoes_liberadas(user):
@@ -46,8 +58,11 @@ def pode_entrar(user):
     return _solicitacoes_liberadas(user) or tem_acesso(user, 'ponto')
 
 
-MODULO = {'rotulo': 'Ponto', 'descricao': 'Marcações, solicitações ao DP e férias',
-          'icone': 'time-outline', 'cor': '#3B82F6', 'pode_entrar': pode_entrar}
+MODULO = {'rotulo': 'Ponto', 'descricao': 'Bater ponto, marcações, solicitações ao DP e férias',
+          'icone': 'time-outline', 'cor': '#3B82F6', 'pode_entrar': pode_entrar,
+          # Como /ponto/ e /api/tangerino/ponto/ na web: quem está travado pela jornada bate o ponto
+          # por aqui. Os endpoints que a web fecha nesse bloqueio usam ponto_comum.PERM.
+          'libera_no_bloqueio': ('jornada',)}
 
 TAMANHO_PAGINA = 20
 
@@ -173,7 +188,7 @@ def _arquivo_anexo(user, obj_id):
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM_NA_JORNADA)
 def resumo(request):
     """Quais seções a pessoa abre, e os contadores (sem chamar o Tangerino: é rápido)."""
     from solicitacoes_dp.permissoes import e_analista
@@ -183,7 +198,16 @@ def resumo(request):
     contagem = dict(S.objects.filter(colaborador=user).values_list('status').annotate(n=Count('id'))
                     .values_list('status', 'n'))
     dp = e_analista(user)
+    from ..permissoes import bloqueio_do_usuario
+    bloqueio = bloqueio_do_usuario(user)
+    # Travado pela jornada, só "Meu ponto" e bater (tangerino/middleware.py:82-93): o resto nem é pedido.
+    na_jornada = bool(bloqueio and bloqueio.get('tipo') == 'jornada')
+    config_ponto = relogio.ponto_liberado(user, config)
     return Response({
+        'jornada_bloqueada': na_jornada,
+        # O botão de bater/retroativa: o interruptor do RH (a tela de bater confere o resto ao abrir).
+        'registro_ligado': bool(config_ponto and (config.permitir_bater_ponto or config.permitir_ponto_atrasado)),
+        'gestao': {} if na_jornada else ponto_gestao._papeis(user),
         'secoes': {
             'marcacoes': relogio.ponto_liberado(user, config),
             'ferias': relogio.ferias_liberadas(user, config),
@@ -201,7 +225,7 @@ def resumo(request):
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def formulario(request):
     """As opções do formulário (solicitacoes_dp/views.py:_contexto_form) e os limites de servicos.py."""
     from solicitacoes_dp import servicos
@@ -226,7 +250,7 @@ def formulario(request):
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def marcacoes_do_dia(request):
     """O que o relógio registrou no dia (só o próprio ponto) — solicitacoes_dp/views.py:marcacoes_do_dia."""
     from datetime import date
@@ -241,7 +265,7 @@ def marcacoes_do_dia(request):
 
 @api_view(['GET', 'POST'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 @parser_classes([JSONParser, MultiPartParser, FormParser])
 def solicitacoes(request):
     """GET: as minhas (solicitacoes_dp/views.py:minhas). POST: nova (views.nova → servicos.criar)."""
@@ -276,14 +300,14 @@ def solicitacoes(request):
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def solicitacao(request, pk):
     return Response(_detalhe(request, _solicitacao_visivel(request, pk)))
 
 
 @api_view(['POST'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 @parser_classes([JSONParser, MultiPartParser, FormParser])
 def corrigir(request, pk):
     """O dono corrige e reenvia (solicitacoes_dp/views.py:corrigir → servicos.corrigir)."""
@@ -306,7 +330,7 @@ def corrigir(request, pk):
 
 @api_view(['POST'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def acao(request, pk):
     """As ações do detalhe (solicitacoes_dp/views.py:acao): cada uma confere a regra dentro de servicos."""
     from solicitacoes_dp import servicos
@@ -339,7 +363,7 @@ CAIXA_FILTROS = ('pendentes', 'devolvidas', 'lancar', 'aprovadas', 'todas')
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def caixa(request):
     """Caixa do DP (solicitacoes_dp/views.py:caixa, linha 196) — só para quem analisa (e_analista)."""
     from datetime import timedelta
@@ -392,6 +416,8 @@ def caixa(request):
 
 urlpatterns = [
     path('resumo/', resumo, name='ponto_resumo'),
+    path('bater/', ponto_bater.bater, name='ponto_bater'),
+    path('jornada/', ponto_bater.jornada, name='ponto_jornada'),
     path('marcacoes/', relogio.marcacoes, name='ponto_marcacoes'),
     path('ajustes-solides/<int:pk>/cancelar/', relogio.ajuste_solides_cancelar, name='ponto_ajuste_cancelar'),
     path('ferias/', relogio.ferias, name='ponto_ferias'),
@@ -404,3 +430,5 @@ urlpatterns = [
     path('solicitacoes/<int:pk>/acao/', acao, name='ponto_acao'),
     path('caixa/', caixa, name='ponto_caixa'),
 ]
+
+urlpatterns += ponto_ajustes.urlpatterns + ponto_gestao.urlpatterns

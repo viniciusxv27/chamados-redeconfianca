@@ -8,10 +8,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { abrirArquivo } from '@/components/modulos/comum';
 import { BarraProgresso } from '@/components/modulos/impulso/barra';
+import {
+  AcoesDaMeta,
+  DecisaoDoPedido,
+  EdicaoDoToDo,
+  NoPortal,
+  NovoAnexo,
+  OrigemDaMeta,
+  PessoasDaMeta,
+  useEntregar,
+  useExcluirComentario,
+  useOpcoesDoAnexo,
+  useOpcoesDoPasso,
+} from '@/components/modulos/impulso/acoes-meta';
 import { CartaoConvite } from '@/components/modulos/impulso/cartao-convite';
 import { TextoFormatado } from '@/components/ui/texto-formatado';
 import { COR_PRIORIDADE_META, COR_STATUS_META, ROTULO_STATUS, dataCurta, textoDoPrazo } from '@/components/modulos/impulso/comum';
-import { Avatar, BarraDetalhe, Botao, BotaoIcone, Cartao, Esqueleto, EstadoErro, Icone, type NomeIcone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
+import { Avatar, BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Esqueleto, EstadoErro, Icone, type NomeIcone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { estado, fontes, marca, raios } from '@/constants/theme';
 import { useAvaliarMeta, useComentarMeta, useMarcarItem, useMeta, useMoverMeta } from '@/hooks/modulos/impulso';
 import { useCores } from '@/providers/tema';
@@ -31,7 +44,6 @@ export default function DetalheMetaImpulso() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const numero = Number(id);
   const { data, isPending, isError, error, refetch } = useMeta(numero);
-  const rolagem = useRef<ComponentRef<typeof ScrollView>>(null);
 
   return (
     <Tela>
@@ -44,92 +56,119 @@ export default function DetalheMetaImpulso() {
       ) : isError || !data ? (
         <EstadoErro mensagem={mensagemDoErro(error)} aoTentar={() => void refetch()} />
       ) : (
-        <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView ref={rolagem} contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 16, paddingBottom: 24 }} keyboardDismissMode="interactive">
-            <Resumo meta={data} />
-            {data.meu_convite ? (
-              <CartaoConvite
-                convite={{
-                  id: data.meu_convite.id,
-                  meta: { id: data.id, titulo: data.titulo, prazo: data.prazo },
-                  dono: data.colaborador,
-                  convidado_por: data.meu_convite.convidado_por,
-                  mensagem: data.meu_convite.mensagem,
-                }}
-              />
-            ) : null}
-            {data.pode_mover ? <Mover meta={data} /> : null}
-            <Secao icone="document-text-outline" titulo="Descrição">
-              {data.descricao ? <TextoFormatado texto={data.descricao} selectable /> : <Texto selectable>Sem descrição.</Texto>}
-              {data.descricao_foto ? (
-                <Pressionavel onPress={() => data.descricao_foto && void abrirArquivo(data.descricao_foto)} accessibilityLabel="Abrir a foto da descrição">
-                  <Image source={{ uri: data.descricao_foto }} style={{ width: '100%', height: 200, borderRadius: raios.md }} contentFit="cover" transition={200} />
-                </Pressionavel>
-              ) : null}
-              {data.descricao_audio ? (
-                <Botao titulo="Ouvir o áudio da descrição" variante="secundario" icone="play" tamanho="sm" onPress={() => data.descricao_audio && void abrirArquivo(data.descricao_audio)} />
-              ) : null}
-            </Secao>
-            {data.itens.length ? <ToDo meta={data} /> : null}
-            <Avaliacao meta={data} />
-            {data.entrega_link ? (
-              <Secao icone="link-outline" titulo="Link da entrega">
-                <Texto tom="marca" onPress={() => data.entrega_link && void abrirNoPortal(data.entrega_link)} numberOfLines={2}>
-                  {data.entrega_link}
-                </Texto>
-              </Secao>
-            ) : null}
-            {data.anexos.length ? (
-              <Secao icone="attach" titulo={`Anexos (${data.anexos.length})`}>
-                {data.anexos.map((a) => (
-                  <Pressionavel
-                    key={a.id}
-                    onPress={() => a.url && void abrirNoPortal(a.url)}
-                    disabled={!a.url}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
-                    accessibilityLabel={`Abrir ${a.nome}`}>
-                    <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: comAlfa(marca[500], 0.12), alignItems: 'center', justifyContent: 'center' }}>
-                      <Icone nome={a.tipo === 'LINK' ? 'link-outline' : 'document-outline'} tamanho={19} cor={marca[500]} />
-                    </View>
-                    <View className="flex-1">
-                      <Texto variante="corpoForte" numberOfLines={1}>
-                        {a.nome}
-                      </Texto>
-                      <Texto variante="legenda" tom="fraco">
-                        {[a.enviado_por?.primeiro_nome, tempoRelativo(a.enviado_em)].filter(Boolean).join(' · ')}
-                      </Texto>
-                    </View>
-                    <Icone nome="open-outline" tamanho={17} cor={marca[500]} />
-                  </Pressionavel>
-                ))}
-              </Secao>
-            ) : null}
-            {data.parcerias.length ? (
-              <Secao icone="people-outline" titulo="Parceria">
-                {data.parcerias.map((p) => (
-                  <View key={p.id} className="flex-row items-center gap-3">
-                    <Avatar nome={p.convidado?.nome ?? '?'} foto={p.convidado?.foto} tamanho={28} />
-                    <Texto variante="legenda" className="flex-1" numberOfLines={1}>
-                      {p.convidado?.nome ?? '—'}
-                    </Texto>
-                    <Selo texto={p.status_nome} cor={p.status === 'ACEITA' ? estado.sucesso : p.status === 'RECUSADA' ? estado.perigo : estado.alerta} ponto={false} />
-                  </View>
-                ))}
-              </Secao>
-            ) : null}
-            <View className="mt-2 gap-3">
-              <Texto variante="titulo3">Comentários</Texto>
-              {data.comentarios.length ? (
-                data.comentarios.map((c, i) => <Mensagem key={c.id} comentario={c} indice={i} />)
-              ) : (
-                <Texto tom="fraco">Ninguém comentou ainda.</Texto>
-              )}
-            </View>
-          </ScrollView>
-          {data.pode_comentar ? <Compositor id={data.id} aoEnviar={() => setTimeout(() => rolagem.current?.scrollToEnd({ animated: true }), 120)} /> : null}
-        </KeyboardAvoidingView>
+        <Conteudo data={data} />
       )}
     </Tela>
+  );
+}
+
+function Conteudo({ data }: { data: DetalheMeta }) {
+  const rolagem = useRef<ComponentRef<typeof ScrollView>>(null);
+  const opcoesAnexo = useOpcoesDoAnexo(data);
+  const excluirComentario = useExcluirComentario(data);
+  return (
+    <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView ref={rolagem} contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 16, paddingBottom: 24 }} keyboardDismissMode="interactive">
+        <Resumo meta={data} />
+        <AcoesDaMeta meta={data} />
+        <DecisaoDoPedido meta={data} />
+        {data.meu_convite ? (
+          <CartaoConvite
+            convite={{
+              id: data.meu_convite.id,
+              meta: { id: data.id, titulo: data.titulo, prazo: data.prazo },
+              dono: data.colaborador,
+              convidado_por: data.meu_convite.convidado_por,
+              mensagem: data.meu_convite.mensagem,
+            }}
+          />
+        ) : null}
+        {data.pode_mover ? <Mover meta={data} /> : null}
+        <Secao icone="document-text-outline" titulo="Descrição">
+          {data.descricao ? <TextoFormatado texto={data.descricao} selectable /> : <Texto selectable>Sem descrição.</Texto>}
+          {data.descricao_foto ? (
+            <Pressionavel onPress={() => data.descricao_foto && void abrirArquivo(data.descricao_foto)} accessibilityLabel="Abrir a foto da descrição">
+              <Image source={{ uri: data.descricao_foto }} style={{ width: '100%', height: 200, borderRadius: raios.md }} contentFit="cover" transition={200} />
+            </Pressionavel>
+          ) : null}
+          {data.descricao_audio ? (
+            <Botao titulo="Ouvir o áudio da descrição" variante="secundario" icone="play" tamanho="sm" onPress={() => data.descricao_audio && void abrirArquivo(data.descricao_audio)} />
+          ) : null}
+        </Secao>
+        {data.itens.length || data.pode_adicionar_item ? <ToDo meta={data} /> : null}
+        <Avaliacao meta={data} />
+        {data.entrega_link ? (
+          <Secao icone="link-outline" titulo="Link da entrega">
+            <Texto tom="marca" onPress={() => data.entrega_link && void abrirNoPortal(data.entrega_link)} numberOfLines={2}>
+              {data.entrega_link}
+            </Texto>
+          </Secao>
+        ) : null}
+        {data.anexos.length || data.pode_anexar ? (
+          <Secao icone="attach" titulo={data.anexos.length ? `Anexos (${data.anexos.length})` : 'Anexos'}>
+            {data.anexos.map((a) => (
+              <Pressionavel
+                key={a.id}
+                onPress={() => a.url && void (a.tipo === 'LINK' ? abrirNoPortal(a.url) : abrirArquivo(a.url, a.nome))}
+                onLongPress={a.pode_mexer ? () => opcoesAnexo.abrir(a.id) : undefined}
+                disabled={!a.url}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                accessibilityLabel={`Abrir ${a.nome}`}>
+                <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: comAlfa(marca[500], 0.12), alignItems: 'center', justifyContent: 'center' }}>
+                  <Icone nome={a.tipo === 'LINK' ? 'link-outline' : 'document-outline'} tamanho={19} cor={marca[500]} />
+                </View>
+                <View className="flex-1">
+                  <Texto variante="corpoForte" numberOfLines={1}>
+                    {a.nome}
+                  </Texto>
+                  <Texto variante="legenda" tom="fraco">
+                    {[a.enviado_por?.primeiro_nome, tempoRelativo(a.enviado_em)].filter(Boolean).join(' · ')}
+                  </Texto>
+                </View>
+                {a.pode_mexer ? (
+                  <Pressionavel onPress={() => opcoesAnexo.abrir(a.id)} hitSlop={10} accessibilityLabel={`Opções de ${a.nome}`}>
+                    <Icone nome="ellipsis-horizontal" tamanho={19} cor={marca[500]} />
+                  </Pressionavel>
+                ) : (
+                  <Icone nome="open-outline" tamanho={17} cor={marca[500]} />
+                )}
+              </Pressionavel>
+            ))}
+            <NovoAnexo meta={data} />
+            {opcoesAnexo.folha}
+          </Secao>
+        ) : null}
+        {data.parcerias.length || data.pode_chamar_parceiro || data.pode_editar_participantes ? (
+          <Secao icone="people-outline" titulo="Pessoas da meta">
+            {data.participantes.length ? (
+              <Texto variante="legenda" tom="suave">
+                {`Também responsáveis: ${data.participantes.map((p) => p.nome).join(', ')}`}
+              </Texto>
+            ) : null}
+            {data.parcerias.map((p) => (
+              <View key={p.id} className="flex-row items-center gap-3">
+                <Avatar nome={p.convidado?.nome ?? '?'} foto={p.convidado?.foto} tamanho={28} />
+                <Texto variante="legenda" className="flex-1" numberOfLines={1}>
+                  {p.convidado?.nome ?? '—'}
+                </Texto>
+                <Selo texto={p.status_nome} cor={p.status === 'ACEITA' ? estado.sucesso : p.status === 'RECUSADA' ? estado.perigo : estado.alerta} ponto={false} />
+              </View>
+            ))}
+            <PessoasDaMeta meta={data} />
+          </Secao>
+        ) : null}
+        <View className="mt-2 gap-3">
+          <Texto variante="titulo3">Comentários</Texto>
+          {data.comentarios.length ? (
+            data.comentarios.map((c, i) => <Mensagem key={c.id} comentario={c} indice={i} aoExcluir={c.pode_excluir ? () => excluirComentario(c.id) : undefined} />)
+          ) : (
+            <Texto tom="fraco">Ninguém comentou ainda.</Texto>
+          )}
+        </View>
+        <NoPortal meta={data} />
+      </ScrollView>
+      {data.pode_comentar ? <Compositor id={data.id} aoEnviar={() => setTimeout(() => rolagem.current?.scrollToEnd({ animated: true }), 120)} /> : null}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -173,6 +212,7 @@ function Resumo({ meta }: { meta: DetalheMeta }) {
           {meta.entregue_em ? <Linha icone="paper-plane-outline" rotulo="Entregue em" valor={dataHora(meta.entregue_em)} /> : null}
           {meta.criado_por ? <Linha icone="create-outline" rotulo="Criada por" valor={`${meta.criado_por.nome} · ${tempoRelativo(meta.criado_em)}`} /> : null}
         </View>
+        <OrigemDaMeta meta={meta} />
         {meta.itens.length ? (
           <View className="gap-1.5">
             <Texto variante="legenda" tom="fraco" style={{ color: cores.texto3 }}>
@@ -189,8 +229,10 @@ function Resumo({ meta }: { meta: DetalheMeta }) {
 /** Mover de coluna, como o arrastar do Kanban. Entregar pede confirmação: a meta vai para a avaliação do gestor. */
 function Mover({ meta }: { meta: DetalheMeta }) {
   const mover = useMoverMeta(meta.id);
+  const entregar = useEntregar(meta.id);
   const [confirmar, setConfirmar] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [link, setLink] = useState('');
 
   function ir(status: StatusMeta) {
     if (status === 'ENTREGUE' && !confirmar) {
@@ -198,6 +240,18 @@ function Mover({ meta }: { meta: DetalheMeta }) {
       return;
     }
     setAviso(null);
+    if (status === 'ENTREGUE' && meta.pode_entregar && link.trim()) {
+      // "Entregar" com o link da entrega (impulso/views.py `meta_entregar`).
+      entregar.mutate(link.trim(), {
+        onSuccess: (r) => {
+          setConfirmar(false);
+          setLink('');
+          if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          setAviso(r.mensagem);
+        },
+      });
+      return;
+    }
     mover.mutate(status, {
       onSuccess: (r) => {
         setConfirmar(false);
@@ -229,15 +283,18 @@ function Mover({ meta }: { meta: DetalheMeta }) {
           <Texto variante="legenda" tom="suave">
             Marcar como entregue? A meta vai para a avaliação do gestor — a conclusão é ele quem dá.
           </Texto>
+          {meta.pode_entregar ? (
+            <Campo placeholder="Link da entrega (opcional)" autoCapitalize="none" keyboardType="url" value={link} onChangeText={setLink} icone="link-outline" />
+          ) : null}
           <View className="flex-row gap-2">
-            <Botao titulo="Confirmar entrega" icone="paper-plane" tamanho="sm" style={{ flex: 1 }} carregando={mover.isPending} onPress={() => ir('ENTREGUE')} />
+            <Botao titulo="Confirmar entrega" icone="paper-plane" tamanho="sm" style={{ flex: 1 }} carregando={mover.isPending || entregar.isPending} onPress={() => ir('ENTREGUE')} />
             <Botao titulo="Cancelar" variante="secundario" tamanho="sm" style={{ flex: 1 }} desativado={mover.isPending} onPress={() => setConfirmar(false)} />
           </View>
         </Animated.View>
       ) : null}
-      {mover.isError ? (
+      {mover.isError || entregar.isError ? (
         <Texto variante="legenda" tom="perigo">
-          {mensagemDoErro(mover.error)}
+          {mensagemDoErro(mover.error ?? entregar.error)}
         </Texto>
       ) : null}
       {aviso ? (
@@ -252,13 +309,15 @@ function Mover({ meta }: { meta: DetalheMeta }) {
 function ToDo({ meta }: { meta: DetalheMeta }) {
   const cores = useCores();
   const marcar = useMarcarItem(meta.id);
+  const opcoes = useOpcoesDoPasso(meta);
   return (
-    <Secao icone="checkbox-outline" titulo={`To-do (${meta.feitos}/${meta.itens.length})`}>
+    <Secao icone="checkbox-outline" titulo={meta.itens.length ? `To-do (${meta.feitos}/${meta.itens.length})` : 'To-do'}>
       {meta.itens.map((item) => (
         <Pressionavel
           key={item.id}
           onPress={() => marcar.mutate(item.id)}
-          disabled={!meta.pode_marcar_itens}
+          onLongPress={meta.pode_mexer_itens ? () => opcoes.abrir(item.id) : undefined}
+          disabled={!meta.pode_marcar_itens && !meta.pode_mexer_itens}
           vibrar
           escala={0.98}
           accessibilityRole="checkbox"
@@ -287,9 +346,26 @@ function ToDo({ meta }: { meta: DetalheMeta }) {
               </Texto>
             ) : null}
           </View>
+          {meta.pode_mexer_itens ? (
+            <Pressionavel onPress={() => opcoes.abrir(item.id)} hitSlop={10} accessibilityLabel={`Opções do passo ${item.texto}`}>
+              <Icone nome="ellipsis-horizontal" tamanho={18} cor={cores.texto3} />
+            </Pressionavel>
+          ) : null}
         </Pressionavel>
       ))}
-      {!meta.pode_marcar_itens ? (
+      {meta.itens.length && meta.pode_mexer_itens ? (
+        <Texto variante="legenda" tom="fraco">
+          Toque em ⋯ para corrigir, mudar a ordem ou tirar um passo.
+        </Texto>
+      ) : null}
+      <EdicaoDoToDo meta={meta} />
+      {opcoes.folha}
+      {opcoes.erro ? (
+        <Texto variante="legenda" tom="perigo">
+          {mensagemDoErro(opcoes.erro)}
+        </Texto>
+      ) : null}
+      {meta.itens.length && !meta.pode_marcar_itens ? (
         <Texto variante="legenda" tom="fraco">
           Só quem toca a meta (ou o gestor dela) marca os passos.
         </Texto>
@@ -469,7 +545,7 @@ function Secao({ icone, titulo, cor, children }: { icone: NomeIcone; titulo: str
   );
 }
 
-function Mensagem({ comentario, indice }: { comentario: ComentarioMeta; indice: number }) {
+function Mensagem({ comentario, indice, aoExcluir }: { comentario: ComentarioMeta; indice: number; aoExcluir?: () => void }) {
   const cores = useCores();
   const meu = comentario.sou_eu;
   return (
@@ -497,9 +573,18 @@ function Mensagem({ comentario, indice }: { comentario: ComentarioMeta; indice: 
           ) : null}
           <TextoFormatado texto={comentario.texto} cor={meu ? '#fff' : undefined} selectable />
         </View>
-        <Texto variante="legenda" tom="fraco" style={{ fontSize: 11, alignSelf: meu ? 'flex-end' : 'flex-start' }}>
-          {tempoRelativo(comentario.criado_em)}
-        </Texto>
+        <View style={{ flexDirection: 'row', gap: 10, alignSelf: meu ? 'flex-end' : 'flex-start' }}>
+          <Texto variante="legenda" tom="fraco" style={{ fontSize: 11 }}>
+            {tempoRelativo(comentario.criado_em)}
+          </Texto>
+          {aoExcluir ? (
+            <Pressionavel onPress={aoExcluir} hitSlop={8} accessibilityLabel="Excluir comentário">
+              <Texto variante="legenda" tom="fraco" style={{ fontSize: 11, textDecorationLine: 'underline' }}>
+                excluir
+              </Texto>
+            </Pressionavel>
+          ) : null}
+        </View>
       </View>
     </Animated.View>
   );

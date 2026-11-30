@@ -303,31 +303,9 @@ def importar(request):
         importacoes=ImportacaoMetas.objects.select_related('competencia', 'criado_por')[:30]))
 
 
-@login_required
-@exige()
-def importacao_ver(request, pk):
-    imp = get_object_or_404(ImportacaoMetas, pk=pk)
-    if request.method == 'POST':
-        if not pode_editar(request.user):
-            messages.error(request, 'Seu acesso é só de visualização.')
-            return redirect('gestao_metas:importacao', pk=imp.pk)
-        if request.POST.get('acao') == 'descartar' and imp.status == ImportacaoMetas.PREVIA:
-            imp.status = ImportacaoMetas.DESCARTADA
-            imp.save(update_fields=['status'])
-            messages.success(request, 'Importação descartada; nada foi gravado.')
-            return redirect('gestao_metas:importar')
-        if request.POST.get('acao') == 'aplicar':
-            try:
-                texto = importacao.aplicar(imp, request.user)
-            except ValueError as exc:
-                messages.error(request, str(exc))
-                return redirect('gestao_metas:importacao', pk=imp.pk)
-            messages.success(request, texto)
-            imp.refresh_from_db()
-            if imp.competencia_id:
-                return redirect('gestao_metas:competencia', codigo=imp.competencia.codigo)
-            return redirect('gestao_metas:importar')
-    contexto = _base(request, aba='importar', imp=imp, pilares=PILARES)
+def contexto_da_previa(imp):
+    """O que a tela de conferência mostra de cada tipo de importação (também usado pelo app)."""
+    contexto = {}
     if imp.tipo in (ImportacaoMetas.BASE, ImportacaoMetas.BANCO):
         contexto['grades'] = importacao.comparar_realizado(imp)
         contexto['pilares_da_previa'] = [(p, n) for p, n in PILARES if p in imp.dados.get('pilares', [])]
@@ -358,6 +336,35 @@ def importacao_ver(request, pk):
         contexto['n_vivo'] = sum(1 for m in dados['metas'] if m[3])
         contexto['n_metas'] = sum(1 for m in dados['metas'] if m[2])
         contexto['n_anteriores'] = len(dados.get('anteriores', []))
+    return contexto
+
+
+@login_required
+@exige()
+def importacao_ver(request, pk):
+    imp = get_object_or_404(ImportacaoMetas, pk=pk)
+    if request.method == 'POST':
+        if not pode_editar(request.user):
+            messages.error(request, 'Seu acesso é só de visualização.')
+            return redirect('gestao_metas:importacao', pk=imp.pk)
+        if request.POST.get('acao') == 'descartar' and imp.status == ImportacaoMetas.PREVIA:
+            imp.status = ImportacaoMetas.DESCARTADA
+            imp.save(update_fields=['status'])
+            messages.success(request, 'Importação descartada; nada foi gravado.')
+            return redirect('gestao_metas:importar')
+        if request.POST.get('acao') == 'aplicar':
+            try:
+                texto = importacao.aplicar(imp, request.user)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect('gestao_metas:importacao', pk=imp.pk)
+            messages.success(request, texto)
+            imp.refresh_from_db()
+            if imp.competencia_id:
+                return redirect('gestao_metas:competencia', codigo=imp.competencia.codigo)
+            return redirect('gestao_metas:importar')
+    contexto = _base(request, aba='importar', imp=imp, pilares=PILARES)
+    contexto.update(contexto_da_previa(imp))
     return render(request, 'gestao_metas/importacao.html', contexto)
 
 

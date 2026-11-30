@@ -53,7 +53,14 @@ export default function RankingImpulso() {
 
   return (
     <Tela>
-      <BarraDetalhe direita={<BotaoIcone icone="open-outline" rotulo="Abrir o acompanhamento no portal" onPress={() => abrirNoPortal('/impulso/acompanhamento/')} />} />
+      <BarraDetalhe
+        direita={
+          <View className="flex-row gap-1">
+            <BotaoIcone icone="calendar-outline" rotulo="Ranking dos meses fechados" onPress={() => abrirNoPortal('/impulso/ciclos/', 'Ciclos e meses')} />
+            <BotaoIcone icone="open-outline" rotulo="Abrir o acompanhamento no portal" onPress={() => abrirNoPortal('/impulso/acompanhamento/')} />
+          </View>
+        }
+      />
       {isPending ? (
         <View>
           {cabecalho}
@@ -118,6 +125,11 @@ function LinhaDoRanking({ linha }: { linha: LinhaRanking }) {
         <Texto variante="legenda" tom="fraco">{`Conectar ${pontos(linha.conectar)}`}</Texto>
         <Texto variante="legenda" tom="fraco">{`Inovar ${pontos(linha.inovar)}`}</Texto>
       </View>
+      {linha.empatou && linha.desempate ? (
+        <Texto variante="legenda" tom="fraco">
+          {`Desempate: ${linha.desempate.ajustes ?? 0} ajuste(s) de ponto · ${linha.desempate.metas_concluidas} meta(s) concluída(s) · ${linha.desempate.ideias_aprovadas} ideia(s) aprovada(s)`}
+        </Texto>
+      ) : null}
     </Cartao>
   );
 }

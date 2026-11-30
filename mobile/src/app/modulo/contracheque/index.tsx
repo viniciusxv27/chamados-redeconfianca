@@ -10,7 +10,6 @@ import type { HoleriteResumo, InformeResumo } from '@/services/modulos/contrache
 import { useCores } from '@/providers/tema';
 import { reais } from '@/utils/dinheiro';
 import { comAlfa } from '@/utils/formatar';
-import { abrirNoPortal } from '@/utils/links';
 
 type Aba = 'holerites' | 'informes';
 
@@ -31,7 +30,7 @@ export default function Contracheques() {
       erro={error}
       aoAtualizar={refetch}
       atualizando={isRefetching}
-      direita={data?.administra ? <BotaoIcone icone="settings-outline" rotulo="Administrar no portal" onPress={() => abrirNoPortal('/contracheque/admin/')} /> : undefined}>
+      direita={data?.administra ? <BotaoIcone icone="settings-outline" rotulo="Administração" onPress={() => router.push('/modulo/contracheque/gestao' as Href)} /> : undefined}>
       {data ? (
         <>
           <Segmentado

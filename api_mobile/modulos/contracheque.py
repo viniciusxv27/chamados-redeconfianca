@@ -14,7 +14,8 @@ Regras de onde vieram (contracheque/views.py):
   chamada por dentro com o dono do link assinado — mesma leitura do storage e mesmo
   recorte da página do funcionário.
 
-Visões de administração (importar, distribuir, excluir, relatório) ficam no portal.
+Administração (importar um/lote/mês inteiro, reenviar PDF, excluir, acompanhar assinaturas,
+relatório, informes) mora em ``contracheque_gestao.py`` (/gestao/), só para ``pode_administrar``.
 """
 import io
 import json
@@ -22,7 +23,7 @@ import json
 from django.contrib.messages.storage.cookie import CookieStorage
 from django.http import Http404
 from django.test import RequestFactory
-from django.urls import path
+from django.urls import include, path
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
 
@@ -276,3 +277,7 @@ def _pdf_informe(user, obj_id):
     r = _informe(user, int(obj_id))
     return _pdf_da_web(web.income_report_pdf, user, r.pk), f'informe_{r.base_year}.pdf', 'application/pdf'
 
+
+from . import contracheque_gestao  # noqa: E402
+
+urlpatterns.append(path('gestao/', include(contracheque_gestao.urlpatterns)))

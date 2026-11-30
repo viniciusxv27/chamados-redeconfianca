@@ -700,6 +700,91 @@ def _voltar_ao_form_da_meta(request):
     return redirect(url)
 
 
+def _contexto_do_form_da_meta(request, sou_gestor, sou_superadmin, sou_adm_loja, adms_lojas,
+                               gestores_do_setor):
+    """O que a tela "Nova meta" mostra: (contexto, None) — ou (None, redirect) quando a tarefa
+    da agenda já está no Impulso da pessoa. Separado da view para o app (api_mobile) usar o mesmo.
+    """
+    # Para o gestor, a tela precisa saber quem é de outra área: essa demanda
+    # não entra na fila direto, vai para aprovação de lá. Mandamos o mapa
+    # pronto para o formulário avisar na hora da escolha, em vez de a pessoa
+    # descobrir depois de salvar.
+    fora_da_area = {}
+    if sou_gestor:
+        meus = set(get_colaboradores_do_gestor(request.user).values_list('id', flat=True))
+        adms = set(adms_lojas.values_list('id', flat=True))
+        for c in get_colaboradores().exclude(id__in=meus).select_related('sector'):
+            if c.id in adms:
+                # ADM de loja não vai para o gestor da área: quem aprova é o
+                # "Gestor responsável" escolhido no próprio formulário.
+                fora_da_area[str(c.id)] = {'area': c.sector.name if c.sector_id else 'sem setor',
+                                           'adm_loja': True}
+                continue
+            aprovadores = [
+                {'id': g.id, 'nome': g.get_full_name() or g.email}
+                for g in get_gestores_do_setor(c).exclude(id=request.user.id)
+            ]
+            fora_da_area[str(c.id)] = {
+                'area': c.sector.name if c.sector_id else 'sem setor',
+                'gestores': aprovadores,
+            }
+
+    # "Enviar para o Impulso de <pessoa>" (tela da transcrição): abre preenchido
+    # com a tarefa e a pessoa escolhida. Quem pode criar para quem segue as
+    # regras de sempre — a pessoa só vem marcada se estiver na lista da tela.
+    tarefa_agenda = _tarefa_da_agenda(request.user, request.GET.get('tarefa'))
+    preenchido = {}
+    if tarefa_agenda is not None:
+        hoje = timezone.localdate()
+        prazo_tarefa = tarefa_agenda.due_date
+        if prazo_tarefa is not None and hasattr(prazo_tarefa, 'date'):
+            prazo_tarefa = timezone.localtime(prazo_tarefa).date() if timezone.is_aware(prazo_tarefa) else prazo_tarefa.date()
+        preenchido = {
+            'titulo': (tarefa_agenda.title or '')[:200],
+            'descricao': tarefa_agenda.description or tarefa_agenda.title or '',
+            'prazo': prazo_tarefa if prazo_tarefa and prazo_tarefa >= hoje else None,
+        }
+    try:
+        preencher_colaborador = int(request.GET.get('colaborador') or 0)
+    except ValueError:
+        preencher_colaborador = 0
+    if tarefa_agenda is not None and preencher_colaborador:
+        ja_tem = _tarefa_ja_no_impulso(
+            request, User.objects.filter(pk=preencher_colaborador).first(), tarefa_agenda)
+        if ja_tem is not None:
+            return None, ja_tem
+
+    context = {
+        'tarefa_agenda': tarefa_agenda,
+        'preenchido': preenchido,
+        'preencher_colaborador': preencher_colaborador,
+        'sou_gestor': sou_gestor,
+        'sou_superadmin': sou_superadmin,
+        # SUPERADMIN gestor que pede aprovação sendo ele o gestor responsável:
+        # a meta vai para um gestor da área do colaborador — a tela oferece quem.
+        'gestores_da_area_sa': (_gestores_da_area_por_colaborador(request.user)
+                                if sou_superadmin and sou_gestor else {}),
+        'sou_adm_loja': sou_adm_loja,
+        'colaboradores': get_colaboradores() if sou_gestor else None,
+        # Chamar colega do setor para fazer junto — vale para todo mundo, não
+        # só para o gestor: quem toca a tarefa é quem sabe com quem vai tocar.
+        'colegas_parceria': _colegas_para_parceria(request.user),
+        'gestores_do_setor': gestores_do_setor,
+        'gestores': get_gestores(),
+        # Quem não é gestor escolhe para quem é a atividade: ele mesmo ou alguém
+        # de ADM's LOJAS.
+        'adms_lojas': (None if sou_gestor
+                       else adms_lojas.exclude(id=request.user.id).select_related('sector')),
+        'fora_da_area': fora_da_area,
+        'setor': getattr(request.user, 'sector', None),
+        'prioridades': Meta.Prioridade.choices,
+        'recorrencias': Meta.Recorrencia.choices,
+        'hoje': timezone.localdate(),
+        'active_tab': 'confiar',
+    }
+    return context, None
+
+
 @impulso_member_required
 def meta_create(request):
     """Cria a meta (gestor) ou solicita uma ao gestor do próprio setor (colaborador).
@@ -1003,83 +1088,10 @@ def meta_create(request):
             return redirect(url + '?' + urlencode({'colaborador': colaborador.id}))
         return redirect('impulso:meta_detail', meta_id=meta.id)
 
-    # Para o gestor, a tela precisa saber quem é de outra área: essa demanda
-    # não entra na fila direto, vai para aprovação de lá. Mandamos o mapa
-    # pronto para o formulário avisar na hora da escolha, em vez de a pessoa
-    # descobrir depois de salvar.
-    fora_da_area = {}
-    if sou_gestor:
-        meus = set(get_colaboradores_do_gestor(request.user).values_list('id', flat=True))
-        adms = set(adms_lojas.values_list('id', flat=True))
-        for c in get_colaboradores().exclude(id__in=meus).select_related('sector'):
-            if c.id in adms:
-                # ADM de loja não vai para o gestor da área: quem aprova é o
-                # "Gestor responsável" escolhido no próprio formulário.
-                fora_da_area[str(c.id)] = {'area': c.sector.name if c.sector_id else 'sem setor',
-                                           'adm_loja': True}
-                continue
-            aprovadores = [
-                {'id': g.id, 'nome': g.get_full_name() or g.email}
-                for g in get_gestores_do_setor(c).exclude(id=request.user.id)
-            ]
-            fora_da_area[str(c.id)] = {
-                'area': c.sector.name if c.sector_id else 'sem setor',
-                'gestores': aprovadores,
-            }
-
-    # "Enviar para o Impulso de <pessoa>" (tela da transcrição): abre preenchido
-    # com a tarefa e a pessoa escolhida. Quem pode criar para quem segue as
-    # regras de sempre — a pessoa só vem marcada se estiver na lista da tela.
-    tarefa_agenda = _tarefa_da_agenda(request.user, request.GET.get('tarefa'))
-    preenchido = {}
-    if tarefa_agenda is not None:
-        hoje = timezone.localdate()
-        prazo_tarefa = tarefa_agenda.due_date
-        if prazo_tarefa is not None and hasattr(prazo_tarefa, 'date'):
-            prazo_tarefa = timezone.localtime(prazo_tarefa).date() if timezone.is_aware(prazo_tarefa) else prazo_tarefa.date()
-        preenchido = {
-            'titulo': (tarefa_agenda.title or '')[:200],
-            'descricao': tarefa_agenda.description or tarefa_agenda.title or '',
-            'prazo': prazo_tarefa if prazo_tarefa and prazo_tarefa >= hoje else None,
-        }
-    try:
-        preencher_colaborador = int(request.GET.get('colaborador') or 0)
-    except ValueError:
-        preencher_colaborador = 0
-    if tarefa_agenda is not None and preencher_colaborador:
-        ja_tem = _tarefa_ja_no_impulso(
-            request, User.objects.filter(pk=preencher_colaborador).first(), tarefa_agenda)
-        if ja_tem is not None:
-            return ja_tem
-
-    context = {
-        'tarefa_agenda': tarefa_agenda,
-        'preenchido': preenchido,
-        'preencher_colaborador': preencher_colaborador,
-        'sou_gestor': sou_gestor,
-        'sou_superadmin': sou_superadmin,
-        # SUPERADMIN gestor que pede aprovação sendo ele o gestor responsável:
-        # a meta vai para um gestor da área do colaborador — a tela oferece quem.
-        'gestores_da_area_sa': (_gestores_da_area_por_colaborador(request.user)
-                                if sou_superadmin and sou_gestor else {}),
-        'sou_adm_loja': sou_adm_loja,
-        'colaboradores': get_colaboradores() if sou_gestor else None,
-        # Chamar colega do setor para fazer junto — vale para todo mundo, não
-        # só para o gestor: quem toca a tarefa é quem sabe com quem vai tocar.
-        'colegas_parceria': _colegas_para_parceria(request.user),
-        'gestores_do_setor': gestores_do_setor,
-        'gestores': get_gestores(),
-        # Quem não é gestor escolhe para quem é a atividade: ele mesmo ou alguém
-        # de ADM's LOJAS.
-        'adms_lojas': (None if sou_gestor
-                       else adms_lojas.exclude(id=request.user.id).select_related('sector')),
-        'fora_da_area': fora_da_area,
-        'setor': getattr(request.user, 'sector', None),
-        'prioridades': Meta.Prioridade.choices,
-        'recorrencias': Meta.Recorrencia.choices,
-        'hoje': timezone.localdate(),
-        'active_tab': 'confiar',
-    }
+    context, ja_tem = _contexto_do_form_da_meta(request, sou_gestor, sou_superadmin, sou_adm_loja,
+                                                adms_lojas, gestores_do_setor)
+    if ja_tem is not None:
+        return ja_tem
     return render(request, 'impulso/meta_form.html', context)
 
 

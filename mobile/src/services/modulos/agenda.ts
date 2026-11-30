@@ -182,12 +182,74 @@ export type DetalheTranscricao = Omit<TranscricaoResumo, 'decisoes'> & {
   pode_compartilhar?: boolean;
   compartilhada_com?: PessoaAgenda[];
   impulso: { sou_gestor: boolean; gestores: { id: number; nome: string; sou_eu: boolean }[]; hoje: string } | null;
+  /** Dono ou SUPERADMIN: retranscrever, reiniciar, encerrar a gravação aberta. */
+  pode_reprocessar: boolean;
+  /** Gravação aberta ou com erro, sem texto ainda. */
+  pode_descartar: boolean;
+  tem_texto_bruto: boolean;
+  tem_texto: boolean;
+  tem_audio: boolean;
+  partes_recebidas: number;
+  ultima_parte_em: string | null;
+  finalizada_automaticamente: boolean;
+  papeis: { nome: string; papel: string }[];
+  eventos_sugeridos: { indice: number; titulo: string; descricao: string | null }[];
+  /** Só o dono agenda o evento sugerido (vai para a agenda dele). */
+  pode_agendar: boolean;
+  evento_na_agenda: number | null;
   url_web: string;
 };
 
 export type PaginaTranscricoes = { resultados: TranscricaoResumo[]; pagina: number; total: number; tem_mais: boolean; url_web: string };
 
 export type ImportarImpulso = { titulo: string; descricao: string; prazo: string; gestor: number; precisa_aprovacao: boolean };
+
+/** Papel de quem está na reunião (ajuda a IA a separar as falas). */
+export type PapelParticipante = { name: string; role: string };
+
+export type OpcoesGravacao = { papeis: string[]; tamanho_da_parte: number; evento: { id: number; titulo: string } | null };
+
+export type CamposGravacao = {
+  upload_id: string;
+  titulo: string;
+  papeis: PapelParticipante[];
+  evento?: number | null;
+  /** 'gravador' (gravado no app) ou 'arquivo' (áudio escolhido do celular). */
+  origem: 'gravador' | 'arquivo';
+};
+
+export type PendenteServidor = {
+  id: number;
+  titulo: string;
+  status: StatusTranscricao;
+  origem: string;
+  evento_id: number | null;
+  partes_recebidas: number;
+  ultima_parte_em: string | null;
+  criada_em: string;
+  etapa_rotulo: string | null;
+  tentativas: number;
+  finalizada_automaticamente: boolean;
+  progresso_pct: number;
+};
+
+export type Andamento = {
+  id: number;
+  status: StatusTranscricao;
+  erro: string | null;
+  /** Processamento sem sinal de vida: o portal retoma sozinho, mas dá para reiniciar. */
+  parado: boolean;
+  segundos_sem_sinal: number;
+  etapa_rotulo: string | null;
+  tentativas: number;
+  aguardando_nova_tentativa: boolean;
+  partes_recebidas: number;
+  ultima_parte_em: string | null;
+  finalizada_automaticamente: boolean;
+  progresso_pct: number;
+};
+
+export type TextoTranscricao = { formatada: string; bruto: string; cortado: boolean };
 
 export const agenda = {
   async semana(inicio: string, fim: string, usuario?: number) {
@@ -268,6 +330,69 @@ export const agenda = {
     const { data } = await api.post<{ mensagem: string; transcricao: DetalheTranscricao }>(`${BASE}/transcricoes/${id}/tarefas/${tarefa}/responsavel/`, {
       user_id: usuario,
     });
+    return data;
+  },
+  async opcoesGravacao(evento?: number | null) {
+    const { data } = await api.get<OpcoesGravacao>(`${BASE}/transcricoes/gravacao/opcoes/`, { params: evento ? { evento } : {} });
+    return data;
+  },
+  /** Um pedaço do áudio (arquivo temporário no celular). Pedaço repetido substitui o anterior no portal. */
+  async enviarParte(campos: CamposGravacao, indice: number, total: number, arquivo: { uri: string; nome: string; tipo: string }) {
+    const corpo = new FormData();
+    corpo.append('upload_id', campos.upload_id);
+    corpo.append('chunk_index', String(indice));
+    corpo.append('total_chunks', String(total));
+    corpo.append('origem', campos.origem);
+    corpo.append('titulo', campos.titulo);
+    corpo.append('papeis', JSON.stringify(campos.papeis));
+    if (campos.evento) corpo.append('evento', String(campos.evento));
+    // React Native aceita {uri, name, type} no FormData.
+    corpo.append('audio', { uri: arquivo.uri, name: arquivo.nome, type: arquivo.tipo } as unknown as Blob);
+    const { data } = await api.post<{ recebido: boolean; indice: number; transcricao_id: number }>(`${BASE}/transcricoes/gravacao/parte/`, corpo, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
+    });
+    return data;
+  },
+  async finalizarGravacao(campos: CamposGravacao, total: number, duracaoSegundos: number) {
+    const { data } = await api.post<{ id: number; status: StatusTranscricao; mensagem: string; partes_faltando: number; partes_recebidas: number }>(
+      `${BASE}/transcricoes/gravacao/finalizar/`,
+      { upload_id: campos.upload_id, total_chunks: total, titulo: campos.titulo, papeis: campos.papeis, evento: campos.evento ?? null, duracao_segundos: duracaoSegundos },
+      { timeout: 60000 },
+    );
+    return data;
+  },
+  async pendentesServidor() {
+    const { data } = await api.get<{ pendentes: PendenteServidor[] }>(`${BASE}/transcricoes/gravacao/pendentes/`);
+    return data.pendentes;
+  },
+  async andamento(id: number) {
+    const { data } = await api.get<Andamento>(`${BASE}/transcricoes/${id}/andamento/`);
+    return data;
+  },
+  async reprocessar(id: number, textoBruto?: string) {
+    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/transcricoes/${id}/reprocessar/`, textoBruto ? { texto_bruto: textoBruto } : {});
+    return data;
+  },
+  async descartar(id: number) {
+    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/transcricoes/${id}/descartar/`);
+    return data;
+  },
+  /** ``inicio`` = data e hora local (AAAA-MM-DDTHH:MM), como o campo da web. */
+  async agendarSugerido(id: number, indice: number, inicio: string, duracaoMinutos: number) {
+    const { data } = await api.post<{ ok: boolean; evento_id: number; mensagem: string }>(`${BASE}/transcricoes/${id}/agendar/`, {
+      indice,
+      inicio,
+      duracao_minutos: duracaoMinutos,
+    });
+    return data;
+  },
+  async texto(id: number) {
+    const { data } = await api.get<TextoTranscricao>(`${BASE}/transcricoes/${id}/texto/`, { timeout: 45000 });
+    return data;
+  },
+  async audio(id: number) {
+    const { data } = await api.get<{ url: string; nome: string }>(`${BASE}/transcricoes/${id}/audio/`);
     return data;
   },
   async importarImpulso(id: number, tarefa: number, campos: ImportarImpulso) {

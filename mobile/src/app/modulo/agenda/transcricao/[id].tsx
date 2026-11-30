@@ -3,17 +3,29 @@ import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, ScrollView, View } from 'react-native';
 
-import { dataDoIso, duracao, isoDaData } from '@/components/modulos/agenda/datas';
-import { CampoData, COR_NIVEL, COR_STATUS_TRANSCRICAO, EscolhaDePessoas, Folha, Interruptor, ROTULO_NIVEL, Secao } from '@/components/modulos/agenda/pecas';
+import { AudioOriginal } from '@/components/modulos/agenda/audio';
+import { dataDoIso, duracao, horaValida, isoDaData } from '@/components/modulos/agenda/datas';
+import { CampoData, CampoHora, COR_NIVEL, COR_STATUS_TRANSCRICAO, EscolhaDePessoas, Folha, Interruptor, ROTULO_NIVEL, Secao } from '@/components/modulos/agenda/pecas';
 import { EsqueletoBloco } from '@/components/modulos/comum';
 import { BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, EstadoErro, Icone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado, marca } from '@/constants/theme';
-import { useAtribuirTarefa, useCompartilharTranscricao, useImportarImpulso, useOpcoesAgenda, useTranscricao } from '@/hooks/modulos/agenda';
+import {
+  useAgendarSugerido,
+  useAndamento,
+  useAtribuirTarefa,
+  useCompartilharTranscricao,
+  useDescartarTranscricao,
+  useImportarImpulso,
+  useOpcoesAgenda,
+  useReprocessar,
+  useTextoTranscricao,
+  useTranscricao,
+} from '@/hooks/modulos/agenda';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { DetalheTranscricao, MetaCurta, TarefaTranscricao } from '@/services/modulos/agenda';
-import { comAlfa, dataHora } from '@/utils/formatar';
+import { comAlfa, dataHora, tempoRelativo } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
 const COR_TAREFA: Record<TarefaTranscricao['status'], string> = { PENDING: '#6B7280', DOING: estado.info, DONE: estado.sucesso };
@@ -21,6 +33,14 @@ const COR_PRIORIDADE: Record<TarefaTranscricao['prioridade'], string> = { LOW: '
 
 function sucesso() {
   if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+}
+
+/** "Enviar para o Impulso de <pessoa>": a tela Nova meta do app com ?tarefa=&colaborador= (o mesmo do meta_create). */
+function enviarParaImpulso(url: string) {
+  const busca = new URLSearchParams(url.split('?')[1] ?? '');
+  const tarefa = busca.get('tarefa');
+  if (!tarefa) return void abrirNoPortal(url);
+  router.push({ pathname: '/modulo/impulso/nova', params: { tarefa, colaborador: busca.get('colaborador') ?? '' } } as unknown as Href);
 }
 
 function abrirMeta(meta: MetaCurta) {
@@ -86,6 +106,17 @@ function Conteudo({ t }: { t: DetalheTranscricao }) {
             {`Participantes: ${t.participantes_identificados.join(', ')}`}
           </Texto>
         ) : null}
+        {t.papeis.length ? (
+          <View className="flex-row flex-wrap gap-1.5">
+            {t.papeis.map((pp, i) => (
+              <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: comAlfa(marca[500], 0.12) }}>
+                <Texto variante="legenda" style={{ fontSize: 12, color: marca[600] }}>
+                  {`${pp.nome} · ${pp.papel}`}
+                </Texto>
+              </View>
+            ))}
+          </View>
+        ) : null}
         {t.tags.length ? (
           <View className="flex-row flex-wrap gap-1.5">
             {t.tags.map((tag) => (
@@ -111,9 +142,13 @@ function Conteudo({ t }: { t: DetalheTranscricao }) {
               {t.erro}
             </Texto>
           ) : null}
-          <Texto variante="legenda" tom="fraco">
-            {t.sou_dono ? 'Para tentar de novo, use o botão de reprocessar no portal.' : 'Quem gravou pode tentar de novo pelo portal.'}
-          </Texto>
+          {t.pode_reprocessar ? (
+            <AcoesDoProcessamento t={t} />
+          ) : (
+            <Texto variante="legenda" tom="fraco">
+              Quem gravou pode tentar de novo.
+            </Texto>
+          )}
         </Cartao>
       ) : null}
 
@@ -195,9 +230,26 @@ function Conteudo({ t }: { t: DetalheTranscricao }) {
         </View>
       ) : null}
 
+      {t.eventos_sugeridos.length ? <EventosSugeridos t={t} /> : null}
+
       {t.pode_compartilhar ? <Compartilhar t={t} /> : null}
 
-      <Botao titulo="Ver a transcrição completa no portal" variante="secundario" icone="open-outline" onPress={() => void abrirNoPortal(t.url_web)} />
+      {t.tem_audio ? (
+        <Secao icone="headset-outline" titulo="Áudio original" cor="#6B7280">
+          <AudioOriginal transcricao={t.id} />
+        </Secao>
+      ) : null}
+
+      {t.tem_texto ? (
+        <Botao
+          titulo="Ver a transcrição completa"
+          variante="secundario"
+          icone="document-text-outline"
+          onPress={() => router.push({ pathname: '/modulo/agenda/texto/[id]', params: { id: String(t.id) } } as unknown as Href)}
+        />
+      ) : null}
+
+      {t.status === 'completed' && t.pode_reprocessar ? <Retranscrever t={t} /> : null}
     </ScrollView>
   );
 }
@@ -205,6 +257,8 @@ function Conteudo({ t }: { t: DetalheTranscricao }) {
 function Andamento({ t }: { t: DetalheTranscricao }) {
   const cores = useCores();
   const gravando = t.status === 'recording';
+  const andamento = useAndamento(t.id, t.status === 'processing');
+  const parado = !!andamento.data?.parado && andamento.data.status === 'processing';
   return (
     <Cartao style={{ padding: 16, gap: 10 }}>
       <View className="flex-row items-center gap-2">
@@ -217,10 +271,216 @@ function Andamento({ t }: { t: DetalheTranscricao }) {
       <View style={{ height: 8, borderRadius: 4, backgroundColor: cores.superficie3, overflow: 'hidden' }}>
         <View style={{ width: `${Math.max(3, t.progresso_pct)}%`, height: '100%', backgroundColor: gravando ? estado.perigo : estado.info }} />
       </View>
-      <Texto variante="legenda" tom="fraco">
-        A ata aparece aqui quando terminar. A tela se atualiza sozinha.
-      </Texto>
+      {gravando ? (
+        <Texto variante="legenda" tom="fraco">
+          {`${t.partes_recebidas} parte${t.partes_recebidas === 1 ? '' : 's'} no portal${t.ultima_parte_em ? ` · a última chegou ${tempoRelativo(t.ultima_parte_em)}` : ''}. Se quem grava fechar o gravador, o portal encerra sozinho depois de 20 minutos sem partes novas e processa o que chegou.`}
+        </Texto>
+      ) : parado ? (
+        <Texto variante="legenda" tom="perigo">
+          Processamento sem sinal. O portal retoma sozinho em instantes; se preferir, reinicie.
+        </Texto>
+      ) : (
+        <Texto variante="legenda" tom="fraco">
+          {`A ata aparece aqui quando terminar. A tela se atualiza sozinha.${t.finalizada_automaticamente ? ' A gravação foi fechada automaticamente.' : ''}`}
+        </Texto>
+      )}
+      {t.pode_reprocessar ? <AcoesDoProcessamento t={t} parado={parado} /> : null}
     </Cartao>
+  );
+}
+
+/** Reprocessar (reiniciar / tentar de novo / encerrar a gravação aberta) e descartar — dono ou SUPERADMIN. */
+function AcoesDoProcessamento({ t, parado }: { t: DetalheTranscricao; parado?: boolean }) {
+  const destaque = !!parado;
+  const reprocessar = useReprocessar(t.id);
+  const descartar = useDescartarTranscricao(t.id);
+  const gravando = t.status === 'recording';
+  const rotulo = gravando ? 'Encerrar agora e processar' : t.status === 'error' ? 'Tentar de novo' : 'Reiniciar processamento';
+  // Como na página da ata: "Reiniciar Processamento" sempre que processa, "Tentar de novo" no erro e
+  // "Encerrar agora e processar" na gravação aberta que já tem parte (transcription_detail.html:204, :615, :637).
+  const mostrarReprocessar = gravando ? t.partes_recebidas > 0 : t.status === 'error' || t.status === 'processing';
+
+  function confirmarReprocessar() {
+    Alert.alert(
+      rotulo,
+      gravando ? 'A gravação é fechada com as partes que já chegaram e o portal começa a transcrever.' : 'O portal recomeça o processamento desta ata em segundo plano.',
+      [
+        { text: 'Voltar', style: 'cancel' },
+        {
+          text: rotulo,
+          onPress: () => reprocessar.mutate(undefined, { onSuccess: (r) => (sucesso(), Alert.alert('Pronto', r.mensagem)), onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) }),
+        },
+      ],
+    );
+  }
+
+  function confirmarDescartar() {
+    Alert.alert('Descartar esta gravação?', 'O áudio que chegou ao portal e o registro serão apagados. Não dá para desfazer.', [
+      { text: 'Voltar', style: 'cancel' },
+      {
+        text: 'Descartar',
+        style: 'destructive',
+        onPress: () =>
+          descartar.mutate(undefined, {
+            onSuccess: () => {
+              sucesso();
+              if (router.canGoBack()) router.back();
+              else router.replace('/modulo/agenda/transcricoes' as Href);
+            },
+            onError: (e) => Alert.alert('Não deu para descartar', mensagemDoErro(e)),
+          }),
+      },
+    ]);
+  }
+
+  if (!mostrarReprocessar && !t.pode_descartar) return null;
+  return (
+    <View className="flex-row gap-2">
+      {mostrarReprocessar ? (
+        <Botao titulo={rotulo} icone={gravando ? 'stop' : 'refresh'} variante={destaque || t.status !== 'processing' ? 'primario' : 'secundario'} tamanho="sm" larguraTotal={false} style={{ flex: 1 }} carregando={reprocessar.isPending} onPress={confirmarReprocessar} />
+      ) : null}
+      {t.pode_descartar ? (
+        <Botao titulo="Descartar" icone="trash-outline" variante="secundario" tamanho="sm" larguraTotal={false} carregando={descartar.isPending} onPress={confirmarDescartar} />
+      ) : null}
+    </View>
+  );
+}
+
+/** "Retranscrever" e "Retranscrever com texto bruto" da ata pronta (dono ou SUPERADMIN). */
+function Retranscrever({ t }: { t: DetalheTranscricao }) {
+  const reprocessar = useReprocessar(t.id);
+  const [editando, setEditando] = useState(false);
+
+  function deNovo() {
+    Alert.alert('Retranscrever?', 'O portal transcreve e analisa o áudio de novo. As tarefas que ninguém mexeu são trocadas pelas novas.', [
+      { text: 'Voltar', style: 'cancel' },
+      { text: 'Retranscrever', onPress: () => reprocessar.mutate(undefined, { onSuccess: (r) => (sucesso(), Alert.alert('Pronto', r.mensagem)), onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) }) },
+    ]);
+  }
+
+  return (
+    <Secao icone="refresh-outline" titulo="Refazer a ata" cor="#6B7280">
+      <View className="flex-row gap-2">
+        <Botao titulo="Retranscrever" icone="refresh" variante="secundario" tamanho="sm" larguraTotal={false} style={{ flex: 1 }} carregando={reprocessar.isPending} onPress={deNovo} />
+        {t.tem_texto_bruto ? (
+          <Botao titulo="Com texto bruto" icone="document-text-outline" variante="secundario" tamanho="sm" larguraTotal={false} style={{ flex: 1 }} onPress={() => setEditando(true)} />
+        ) : null}
+      </View>
+      <Folha aberta={editando} titulo="Retranscrever com texto bruto" aoFechar={() => setEditando(false)}>
+        {editando ? <EditarTextoBruto id={t.id} aoFechar={() => setEditando(false)} /> : null}
+      </Folha>
+    </Secao>
+  );
+}
+
+function EditarTextoBruto({ id, aoFechar }: { id: number; aoFechar: () => void }) {
+  const texto = useTextoTranscricao(id);
+  const reprocessar = useReprocessar(id);
+  const [valor, setValor] = useState<string | null>(null);
+  const atual = valor ?? texto.data?.bruto ?? '';
+
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 14, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
+      <Texto variante="legenda" tom="suave">
+        Corrija nomes e trechos do texto e o portal refaz a análise (resumo, decisões e tarefas) a partir dele, sem transcrever o áudio de novo.
+      </Texto>
+      {texto.isPending ? (
+        <EsqueletoBloco linhas={5} />
+      ) : texto.isError ? (
+        <EstadoErro mensagem={mensagemDoErro(texto.error)} aoTentar={() => void texto.refetch()} />
+      ) : (
+        <Campo rotulo="Texto bruto" value={atual} onChangeText={setValor} multiline style={{ minHeight: 220, maxHeight: 420 }} />
+      )}
+      <Botao
+        titulo="Retranscrever com este texto"
+        icone="refresh"
+        carregando={reprocessar.isPending}
+        desativado={!atual.trim()}
+        onPress={() =>
+          reprocessar.mutate(atual, {
+            onSuccess: (r) => {
+              sucesso();
+              aoFechar();
+              Alert.alert('Pronto', r.mensagem);
+            },
+            onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)),
+          })
+        }
+      />
+    </ScrollView>
+  );
+}
+
+/** "Agendar Eventos" da ata: o dono escolhe data e hora e o evento sugerido vai para a agenda dele. */
+function EventosSugeridos({ t }: { t: DetalheTranscricao }) {
+  return (
+    <Secao icone="calendar-outline" titulo={`Eventos sugeridos (${t.eventos_sugeridos.length})`} cor={marca[500]}>
+      {t.eventos_sugeridos.map((ev, i) => (
+        <View key={ev.indice} className="gap-2" style={i ? { paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(127,127,127,0.15)' } : undefined}>
+          <Texto variante="corpoForte" selectable>
+            {ev.titulo}
+          </Texto>
+          {ev.descricao ? (
+            <Texto variante="legenda" tom="suave">
+              {ev.descricao}
+            </Texto>
+          ) : null}
+          {t.pode_agendar ? <AgendarSugerido transcricao={t.id} indice={ev.indice} /> : null}
+        </View>
+      ))}
+    </Secao>
+  );
+}
+
+function AgendarSugerido({ transcricao, indice }: { transcricao: number; indice: number }) {
+  const agendar = useAgendarSugerido(transcricao);
+  const [dia, setDia] = useState('');
+  const [hora, setHora] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [feito, setFeito] = useState<number | null>(null);
+
+  if (feito) {
+    return (
+      <Pressionavel
+        onPress={() => router.push({ pathname: '/modulo/agenda/[id]', params: { id: String(feito) } } as unknown as Href)}
+        accessibilityRole="link"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Icone nome="checkmark-circle" tamanho={16} cor={estado.sucesso} />
+        <Texto variante="legenda" tom="sucesso" className="flex-1">
+          Evento criado na sua agenda — ver
+        </Texto>
+      </Pressionavel>
+    );
+  }
+
+  function enviar() {
+    const d = isoDaData(dia);
+    if (!d) return setErro('Informe a data (DD/MM/AAAA).');
+    if (!horaValida(hora)) return setErro('Informe a hora (HH:MM).');
+    setErro(null);
+    agendar.mutate(
+      { indice, inicio: `${d}T${hora}`, duracao: 60 },
+      { onSuccess: (r) => (sucesso(), setFeito(r.evento_id)), onError: (e) => setErro(mensagemDoErro(e)) },
+    );
+  }
+
+  return (
+    <View className="gap-2">
+      <View className="flex-row gap-2">
+        <View className="flex-1">
+          <CampoData rotulo="Data" valor={dia} aoMudar={setDia} />
+        </View>
+        <View style={{ width: 110 }}>
+          <CampoHora rotulo="Hora" valor={hora} aoMudar={setHora} />
+        </View>
+      </View>
+      {erro ? (
+        <Texto variante="legenda" tom="perigo">
+          {erro}
+        </Texto>
+      ) : null}
+      <Botao titulo="Agendar (1 hora)" icone="add" tamanho="sm" carregando={agendar.isPending} onPress={enviar} />
+    </View>
   );
 }
 
@@ -329,7 +589,7 @@ function CartaoTarefa({ transcricao, tarefa, aoImportar }: { transcricao: Detalh
           {imp.meta_do_responsavel ? (
             <LinkMeta texto={`No Impulso de ${primeiro}${imp.meta_do_responsavel.pendente ? ' — aguardando aprovação' : ' — ver a meta'}`} onPress={() => imp.meta_do_responsavel && abrirMeta(imp.meta_do_responsavel)} />
           ) : imp.enviar_para_responsavel_url ? (
-            <LinkMeta texto={`Enviar para o Impulso de ${primeiro} (no portal)`} icone="open-outline" onPress={() => imp.enviar_para_responsavel_url && void abrirNoPortal(imp.enviar_para_responsavel_url)} />
+            <LinkMeta texto={`Enviar para o Impulso de ${primeiro}`} icone="send-outline" onPress={() => imp.enviar_para_responsavel_url && enviarParaImpulso(imp.enviar_para_responsavel_url)} />
           ) : null}
           {imp.minha_meta ? (
             <LinkMeta texto={imp.minha_meta.pendente ? 'No seu Impulso — aguardando o gestor aprovar' : 'No seu Impulso — ver a meta'} onPress={() => imp.minha_meta && abrirMeta(imp.minha_meta)} />

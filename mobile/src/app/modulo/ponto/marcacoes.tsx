@@ -2,11 +2,12 @@ import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
+import { FolhaAjusteSolides } from '@/components/modulos/ponto/ajuste-solides';
 import { AZUL_PONTO, Batidas, diaPorExtenso, Faixa, saldo } from '@/components/modulos/ponto/pecas';
 import { LinhaValor, TelaModulo } from '@/components/modulos/comum';
 import { Botao, Cartao, Entrada, EstadoVazio, Selo, Segmentado, Texto } from '@/components/ui';
 import { estado, fontes } from '@/constants/theme';
-import { useCancelarAjusteSolides, useMarcacoes } from '@/hooks/modulos/ponto';
+import { useCancelarAjusteSolides, useMarcacoes, useOpcoesAjuste } from '@/hooks/modulos/ponto';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { AjusteSolides, DiaPonto } from '@/services/modulos/ponto';
@@ -26,6 +27,9 @@ const COR_AJUSTE: Record<AjusteSolides['status'], string> = {
 export default function MarcacoesDoPeriodo() {
   const { data, isPending, isError, error, refetch, isRefetching } = useMarcacoes();
   const [recorte, setRecorte] = useState<Recorte>('semana');
+  const ligado = !!data?.ajustes_solides.ligado;
+  const opcoes = useOpcoesAjuste(ligado);
+  const [ajustar, setAjustar] = useState<DiaPonto | null>(null);
   const dias = (data?.dias ?? []).filter((d) => recorte === 'periodo' || d.dia >= (data?.inicio_semana ?? ''));
   const totais = recorte === 'semana' ? data?.semana : data?.periodo;
 
@@ -59,19 +63,30 @@ export default function MarcacoesDoPeriodo() {
           {dias.length ? (
             dias.map((d, i) => (
               <Entrada key={d.dia} indice={i < 8 ? i : 0}>
-                <Dia dia={d} hoje={d.dia === data.hoje} />
+                <Dia dia={d} hoje={d.dia === data.hoje} aoAjustarSolides={ligado && opcoes.data?.ligado ? () => setAjustar(d) : undefined} />
               </Entrada>
             ))
           ) : (
             <EstadoVazio icone="calendar-outline" titulo="Sem dias para mostrar" />
           )}
+          {ajustar && opcoes.data ? (
+            <FolhaAjusteSolides
+              aberta
+              dia={ajustar.dia}
+              eventos={ajustar.eventos}
+              justificativas={opcoes.data.justificativas}
+              tipos={opcoes.data.tipos}
+              aoFechar={() => setAjustar(null)}
+              aoConcluir={(msg) => Alert.alert('Ajuste de ponto', msg)}
+            />
+          ) : null}
         </>
       ) : null}
     </TelaModulo>
   );
 }
 
-function Dia({ dia, hoje }: { dia: DiaPonto; hoje: boolean }) {
+function Dia({ dia, hoje, aoAjustarSolides }: { dia: DiaPonto; hoje: boolean; aoAjustarSolides?: () => void }) {
   const cores = useCores();
   const negativo = (dia.diferenca_segundos ?? 0) < 0 && !hoje;
   return (
@@ -97,9 +112,12 @@ function Dia({ dia, hoje }: { dia: DiaPonto; hoje: boolean }) {
             {saldo(dia.diferenca_segundos)}
           </Texto>
         ) : null}
-        <View className="ml-auto">
+        <View className="ml-auto flex-row gap-1">
+          {aoAjustarSolides ? (
+            <Botao titulo="Ajustar na Sólides" tamanho="sm" variante="fantasma" icone="swap-horizontal-outline" larguraTotal={false} onPress={aoAjustarSolides} />
+          ) : null}
           <Botao
-            titulo="Pedir ajuste"
+            titulo={aoAjustarSolides ? 'Pedir ao DP' : 'Pedir ajuste'}
             tamanho="sm"
             variante="fantasma"
             icone="create-outline"

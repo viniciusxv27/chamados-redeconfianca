@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 
 import { diaCurto, diaIso, Secao } from '@/components/modulos/cameras/pecas';
-import { Indicador, LinhaValor, TelaModulo } from '@/components/modulos/comum';
+import { abrirArquivo, Indicador, LinhaValor, TelaModulo } from '@/components/modulos/comum';
 import { BotaoIcone, Cartao, Chip, Entrada, EstadoVazio, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado } from '@/constants/theme';
 import { useIndicadoresCameras } from '@/hooks/modulos/cameras';
 import { useCores } from '@/providers/tema';
-import type { Indicadores, LinhaIndicador } from '@/services/modulos/cameras';
+import { mensagemDoErro } from '@/services/api';
+import { cameras, type Indicadores, type LinhaIndicador } from '@/services/modulos/cameras';
 import { abrirNoPortal } from '@/utils/links';
 
 type Atalho = 'hoje' | 'ontem' | '7' | '30';
@@ -43,6 +44,16 @@ export default function IndicadoresCameras() {
   const { data, isPending, error, refetch, isRefetching } = useIndicadoresCameras(filtro);
   const lojas = useMemo(() => [{ id: 0, nome: 'Todas as lojas' }, ...(data?.lojas ?? []).map((o) => ({ id: Number(o.valor), nome: o.rotulo }))], [data]);
 
+  /** O CSV da web (?formato=csv) por link assinado: abre no app, com Compartilhar. */
+  async function exportar() {
+    try {
+      const r = await cameras.csvIndicadores(filtro);
+      await abrirArquivo(r.link, r.nome);
+    } catch (e) {
+      Alert.alert('Não deu para exportar', mensagemDoErro(e));
+    }
+  }
+
   return (
     <TelaModulo
       titulo="Indicadores"
@@ -51,7 +62,14 @@ export default function IndicadoresCameras() {
       erro={error}
       aoAtualizar={refetch}
       atualizando={isRefetching}
-      direita={data ? <BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal(data.caminho_web)} /> : undefined}>
+      direita={
+        data ? (
+          <View className="flex-row gap-2">
+            <BotaoIcone icone="download-outline" rotulo="Exportar CSV" onPress={() => void exportar()} />
+            <BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal(data.caminho_web)} />
+          </View>
+        ) : undefined
+      }>
       <View className="flex-row flex-wrap gap-2">
         {ATALHOS.map((a) => (
           <Chip key={a.valor} rotulo={a.rotulo} ativo={atalho === a.valor} onPress={() => setAtalho(a.valor)} />

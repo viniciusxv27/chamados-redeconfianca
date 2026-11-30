@@ -157,6 +157,175 @@ export type OpcoesQuadro = {
 
 export type NovoAjuste = { colaborador: number; funcao: string; setor: number | null; situacao: SituacaoAjuste; motivo: string };
 
+
+// ── Ações (api_mobile/modulos/quadro_hc_acoes.py) ──────────────────────────
+
+export type Resposta = { ok?: boolean; msg?: string; erro?: string };
+
+export type SituacaoMov = 'AGENDADA' | 'APLICADA' | 'CANCELADA';
+
+export type Movimentacao = {
+  id: number;
+  data: string;
+  situacao: SituacaoMov;
+  situacao_nome: string;
+  resumo: string;
+  observacao: string;
+  lembrete: string;
+  desligar: boolean;
+  colaborador: { id: number; nome: string } | null;
+  novo_setor: { id: number; nome: string } | null;
+  novo_cargo: string;
+  criado_por: string;
+  criado_em: string | null;
+  aplicado_por: string;
+  aplicado_em: string | null;
+  cancelado_por: string;
+  cancelado_em: string | null;
+  atrasada?: boolean;
+};
+
+export type Movimentacoes = { hoje: string; pode_gerenciar: boolean; para_hoje: number; agendadas: Movimentacao[]; historico: Movimentacao[] };
+
+export type OpcoesMovimentacao = {
+  hoje: string;
+  pessoas: { id: number; nome: string; cargo: string; setor: number | null; loja: string }[];
+  setores: { id: number; nome: string }[];
+  cargos: string[];
+  lembrete_dias_antes: number;
+};
+
+export type NovaMovimentacao = {
+  colaborador?: number | null;
+  data: string;
+  novo_setor?: number | null;
+  novo_cargo?: string;
+  novo_nome?: string;
+  desligar?: boolean;
+  lembrete?: string;
+  observacao?: string;
+};
+
+export type Simulacao = {
+  resumo: string;
+  agendar: boolean;
+  data: string;
+  quando: string;
+  mudancas: { campo: string; antes: string; depois: string }[];
+  impacto: { loja: string; linhas: { grupo: string; antes: number; depois: number }[]; total_antes: number; total_depois: number }[];
+  avisos: string[];
+};
+
+export type CarteiraEdicao = {
+  id: number;
+  nome: string;
+  ordem: number;
+  coordenacao: string;
+  coordenador: number | null;
+  coordenador_nome: string;
+  lojas: { id: number; nome: string }[];
+};
+
+export type Carteiras = {
+  pode_gerenciar: boolean;
+  carteiras: CarteiraEdicao[];
+  coordenadores: { id: number; nome: string; cargo: string }[];
+  lojas: { id: number; nome: string; carteira: number | null }[];
+};
+
+export type SalvarCarteira = { id?: number | null; nome: string; coordenador: number | null; coordenador_nome: string; ordem: number; lojas: number[] };
+
+export type PapelAcesso = 'GERENCIAR' | 'VER';
+
+export type Acessos = {
+  papeis: { valor: PapelAcesso; rotulo: string }[];
+  acessos: { id: number; papel: PapelAcesso; papel_nome: string; pessoa: { id: number; nome: string; cargo: string; setor: string }; liberado_por: string; liberado_em: string | null }[];
+  usuarios: { id: number; nome: string; cargo: string; setor: string }[];
+};
+
+export type AcaoAcesso = { acao: 'adicionar' | 'salvar'; user: number; papel: PapelAcesso } | { acao: 'remover'; acesso: number };
+
+export type SetorCurto = { id: number; nome: string };
+
+export type CampoPrevia = { chave: string; campo: string; rotulo: string; antes: string; depois: string };
+
+export type PessoaPrevia = {
+  n: number;
+  nome: string;
+  cargo: string;
+  casada: boolean;
+  cadastro: string;
+  como: string;
+  cargo_cadastro: string;
+  loja_cadastro: string;
+  pendencia: string;
+  avisos: string[];
+  campos: CampoPrevia[];
+  mov: { chave: string; texto: string; marcado: boolean } | null;
+};
+
+export type BlocoPrevia = {
+  i: number;
+  titulo: string;
+  setor: SetorCurto | null;
+  auto: SetorCurto | null;
+  candidatos: SetorCurto[];
+  /** '' = automático, '0' = sem loja, senão o id escolhido. */
+  escolha: string;
+  loja: boolean;
+  escritorio: boolean;
+  carteira: string;
+  itens: number;
+  total_pessoas: number;
+  pessoas: PessoaPrevia[];
+  sem_mudanca: string[];
+  vagas: { n: number; cargo_planilha: string; cargo: string; observacao: string; chave: string; situacao: string }[];
+  ausentes: { nome: string; cargo: string; login: string }[];
+};
+
+export type CarteiraPrevia = {
+  i: number;
+  titulo: string;
+  nome: string;
+  existente: boolean;
+  coord_antes: string;
+  coord_depois: string;
+  mudar_coord: boolean;
+  entrar: { nome: string; de: string }[];
+  fora: string[];
+  lojas: string[];
+  chave: string;
+};
+
+export type Previa = {
+  token: string;
+  origem: string;
+  lido_em: string | null;
+  totais: Record<string, number>;
+  pendencias: { tipo: string; onde: string; n: number; nome: string; motivo: string }[];
+  blocos: BlocoPrevia[];
+  carteiras: CarteiraPrevia[];
+  setores: SetorCurto[];
+};
+
+export type ResumoImportacao = {
+  origem: string;
+  pessoas: number;
+  campos: number;
+  logs: number;
+  observacoes: number;
+  movimentacoes: number;
+  vagas: number;
+  carteiras: number;
+  linhas: string[];
+  erros: string[];
+  nao_marcados: number;
+  pendencias: Previa['pendencias'];
+  ausentes: { loja: string; nome: string; cargo: string; login: string }[];
+};
+
+export type ArquivoPlanilha = { uri: string; name: string; mimeType?: string | null };
+
 function parametros(f: FiltroQuadro) {
   const p: Record<string, string | number> = {};
   if (f.busca) p.busca = f.busca;
@@ -192,6 +361,109 @@ export const quadroHC = {
   },
   async salvarPrevisto(loja: number, quantidades: Record<string, number>) {
     const { data } = await api.post<{ ok: boolean; msg: string; loja: LojaDetalhe | null }>(`/m/quadro_hc/loja/${loja}/previsto/`, { quantidades });
+    return data;
+  },
+
+  // Movimentações
+  async movimentacoes() {
+    const { data } = await api.get<Movimentacoes>('/m/quadro_hc/movimentacoes/');
+    return data;
+  },
+  async opcoesMovimentacao() {
+    const { data } = await api.get<OpcoesMovimentacao>('/m/quadro_hc/movimentacoes/opcoes/');
+    return data;
+  },
+  async simular(m: NovaMovimentacao) {
+    const { data } = await api.post<Simulacao>('/m/quadro_hc/movimentacoes/simular/', m);
+    return data;
+  },
+  async movimentar(m: NovaMovimentacao) {
+    const { data } = await api.post<Resposta & { situacao: SituacaoMov; id: number }>('/m/quadro_hc/movimentacoes/nova/', m);
+    return data;
+  },
+  async aplicarMovimentacao(id: number) {
+    const { data } = await api.post<Resposta>(`/m/quadro_hc/movimentacoes/${id}/aplicar/`);
+    return data;
+  },
+  async cancelarMovimentacao(id: number) {
+    const { data } = await api.post<Resposta>(`/m/quadro_hc/movimentacoes/${id}/cancelar/`);
+    return data;
+  },
+
+  // Observação, vagas e meta
+  async salvarObservacao(colaborador: number, texto: string) {
+    const { data } = await api.post<Resposta & { texto: string }>('/m/quadro_hc/observacao/', { colaborador, texto });
+    return data;
+  },
+  async abrirVaga(setor: number, cargo: string, observacao: string) {
+    const { data } = await api.post<Resposta>('/m/quadro_hc/vagas/', { setor, cargo, observacao });
+    return data;
+  },
+  async fecharVaga(id: number) {
+    const { data } = await api.post<Resposta>(`/m/quadro_hc/vagas/${id}/fechar/`);
+    return data;
+  },
+  async salvarMeta(colaborador: number, percentual: number) {
+    const { data } = await api.post<Resposta & { percentual: number }>('/m/quadro_hc/meta/', { colaborador, percentual });
+    return data;
+  },
+
+  // Carteiras
+  async carteiras() {
+    const { data } = await api.get<Carteiras>('/m/quadro_hc/carteiras/');
+    return data;
+  },
+  async salvarCarteira(c: SalvarCarteira) {
+    const { data } = await api.post<Resposta>('/m/quadro_hc/carteiras/salvar/', c);
+    return data;
+  },
+  async excluirCarteira(id: number) {
+    const { data } = await api.post<Resposta>(`/m/quadro_hc/carteiras/${id}/excluir/`);
+    return data;
+  },
+
+  // Acessos (SUPERADMIN)
+  async acessos() {
+    const { data } = await api.get<Acessos>('/m/quadro_hc/acessos/');
+    return data;
+  },
+  async mudarAcesso(acao: AcaoAcesso) {
+    const { data } = await api.post<Acessos & Resposta>('/m/quadro_hc/acessos/', acao);
+    return data;
+  },
+
+  // Importar a planilha
+  async lerPlanilha(origem: { arquivo?: ArquivoPlanilha; link?: string }, tokenAnterior?: string) {
+    if (origem.arquivo) {
+      const corpo = new FormData();
+      // React Native aceita {uri, name, type} no FormData.
+      corpo.append('arquivo', { uri: origem.arquivo.uri, name: origem.arquivo.name, type: origem.arquivo.mimeType || 'application/octet-stream' } as unknown as Blob);
+      if (tokenAnterior) corpo.append('token_anterior', tokenAnterior);
+      const { data } = await api.post<Previa>('/m/quadro_hc/importar/', corpo, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+      return data;
+    }
+    const { data } = await api.post<Previa>('/m/quadro_hc/importar/', { link: origem.link ?? '', token_anterior: tokenAnterior ?? '' }, { timeout: 120000 });
+    return data;
+  },
+  async previa(token: string, escolhas: Record<string, string>) {
+    const { data } = await api.post<Previa>(`/m/quadro_hc/importar/${token}/previa/`, { escolhas }, { timeout: 120000 });
+    return data;
+  },
+  async aplicarImportacao(token: string, escolhas: Record<string, string>, itens: string[]) {
+    const { data } = await api.post<ResumoImportacao>(`/m/quadro_hc/importar/${token}/aplicar/`, { escolhas, itens }, { timeout: 180000 });
+    return data;
+  },
+  async descartarImportacao(token: string) {
+    const { data } = await api.post<Resposta>(`/m/quadro_hc/importar/${token}/descartar/`);
+    return data;
+  },
+
+  // Exportar
+  async linkExportacao(filtro: FiltroQuadro) {
+    const p = parametros(filtro);
+    delete p.hc; // a planilha da web não tem o filtro falta/sobra
+    if (p.sem_gerente) p.sem_gerente = '1';
+    const { data } = await api.get<{ url: string; nome: string }>('/m/quadro_hc/exportar/', { params: p });
     return data;
   },
 };

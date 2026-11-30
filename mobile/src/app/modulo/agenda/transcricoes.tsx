@@ -30,11 +30,20 @@ export default function Transcricoes() {
           <View className="gap-3 pb-3">
             <CabecalhoGrande titulo="Atas de reunião" subtitulo={total != null ? `${total} transcriç${total === 1 ? 'ão' : 'ões'}` : 'Transcrições'} />
             <View className="px-5">
-              <Cartao style={{ padding: 14, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                <Icone nome="mic-outline" tamanho={18} cor={marca[500]} />
-                <Texto variante="legenda" tom="suave" className="flex-1">
-                  Para gravar ou enviar o áudio de uma reunião, use o portal no computador.
-                </Texto>
+              <Cartao
+                onPress={() => router.push('/modulo/agenda/gravar' as Href)}
+                acessibilidade="Gravar uma reunião ou enviar um áudio"
+                style={{ padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: comAlfa(marca[500], 0.12) }}>
+                  <Icone nome="mic" tamanho={20} cor={marca[500]} />
+                </View>
+                <View className="flex-1 gap-0.5">
+                  <Texto variante="corpoForte">Gravar reunião</Texto>
+                  <Texto variante="legenda" tom="suave">
+                    Grave aqui ou envie um áudio do celular: o portal monta a ata.
+                  </Texto>
+                </View>
+                <Icone nome="chevron-forward" tamanho={18} cor={marca[500]} />
               </Cartao>
             </View>
             {isPending ? (

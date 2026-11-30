@@ -258,7 +258,8 @@ try:
 
     print('\n== FLUXO DO DP ==')
     t('caixa do DP: 403 para o colaborador', cc.get(f'{M}/caixa/').status_code == 403)
-    r = ca.get(f'{M}/caixa/')
+    # Busca pelo nome: a caixa real do DP tem mais pendentes que uma página (a lista é paginada).
+    r = ca.get(f'{M}/caixa/', {'q': 'ZZColab'})
     t('caixa do DP: pendentes trazem as duas', r.status_code == 200
       and {sol_ajuste.pk, sol_atestado.pk} <= {s['id'] for s in r.json()['resultados']} and r.json()['kpis']['aguardando'] >= 2,
       r.content[:300])

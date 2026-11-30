@@ -16,6 +16,7 @@ import { useTema } from '@/providers/tema';
 import type { CartaoImpulsoHome, DicaImpulso } from '@/services/tipos';
 import { comAlfa } from '@/utils/formatar';
 import { abrirLink } from '@/utils/links';
+import { rotaDoImpulso } from '@/components/modulos/impulso/comum';
 
 const TONS: Record<DicaImpulso['tom'], { base: string; claro: string; texto: string }> = {
   vermelho: { base: '#EF4444', claro: '#FEF2F2', texto: '#991B1B' },
@@ -125,7 +126,7 @@ function Conteudo({ cartao }: { cartao: CartaoImpulsoHome }) {
               <Pressionavel
                 key={i}
                 escala={0.98}
-                onPress={() => (d.url ? abrirLink(d.url) : router.push('/modulo/impulso' as Href))}
+                onPress={() => abrirDica(d.url)}
                 accessibilityLabel={d.texto}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, backgroundColor: fundo, paddingHorizontal: 10, paddingVertical: 9 }}>
                 <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: escuro ? comAlfa(tom.base, 0.18) : 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center' }}>
@@ -179,4 +180,12 @@ function EsqueletoImpulso() {
       </GrupoEsqueleto>
     </Cartao>
   );
+}
+
+/** Dica do cartão: tela nativa do Impulso quando existe (Kanban, Conectar, Inovar…); senão o link de sempre. */
+function abrirDica(url: string | null) {
+  const rota = rotaDoImpulso(url);
+  if (rota) router.push(rota as Href);
+  else if (url) abrirLink(url);
+  else router.push('/modulo/impulso' as Href);
 }

@@ -9,25 +9,18 @@ As regras são as do portal, chamadas daqui — nada reescrito:
 - mover de status, marcar item do to-do, comentar, responder convite e avaliar: a própria view do portal
   é chamada (``_chamar_view_do_portal``) — as travas, os avisos e a recorrência são os da web.
 """
-import json
-
-from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404
-from django.urls import path
+from django.urls import include, path
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
-from rest_framework.parsers import FormParser, JSONParser
 from rest_framework.response import Response
 
 from impulso.utils import is_impulso_member
 
-from ..autenticacao import TokenMobileAuthentication
 from . import impulso_dados as fmt
-from . import permissao
+from . import impulso_portal as portal
 
 User = get_user_model()
 
@@ -44,57 +37,15 @@ MODULO = {'rotulo': 'Impulso', 'descricao': 'Metas, pontuação e ranking', 'ico
 RANKING_SEGUNDOS = 180
 
 
-def _api(metodos=('GET',)):
-    def decorar(funcao):
-        funcao = parser_classes([JSONParser, FormParser])(funcao)
-        funcao = permission_classes([permissao('impulso')])(funcao)
-        funcao = authentication_classes([TokenMobileAuthentication])(funcao)
-        return api_view(list(metodos))(funcao)
-    return decorar
-
-
-def _erro(mensagem, codigo=status.HTTP_400_BAD_REQUEST):
-    return Response({'erro': mensagem}, status=codigo)
+# Os ajudantes comuns moram em impulso_portal.py (usados também por impulso_metas/conectar/inovar).
+_api = portal.api
+_erro = portal.erro
+_resposta_json_da_view = portal.json_da_view
+_meta_visivel = portal.meta_visivel
 
 
 def _chamar_view_do_portal(request, view, *args, post=None):
-    """Roda a view web do Impulso com a pessoa do token e devolve (resposta, [(nível, texto)]).
-
-    É o jeito de usar exatamente a regra do portal quando ela está escrita dentro da view (permissão,
-    validação, avisos, recorrência). As mensagens que a view deixaria na tela são lidas (e consumidas)
-    aqui: nada fica guardado na sessão.
-    """
-    dj = request._request
-    dj.user = request.user
-    dj.method = 'POST'
-    corpo = QueryDict(mutable=True)
-    for chave, valor in (post or {}).items():
-        corpo[chave] = '' if valor is None else str(valor)
-    dj.POST = corpo
-    resposta = view(dj, *args)
-    avisos = [(m.level_tag, str(m)) for m in messages.get_messages(dj)]
-    return resposta, avisos
-
-
-def _resposta_json_da_view(resposta):
-    try:
-        conteudo = json.loads(resposta.content or b'{}')
-    except ValueError:
-        conteudo = {}
-    if resposta.status_code == 200 and conteudo.get('ok'):
-        return None, conteudo
-    return conteudo.get('error') or 'Não foi possível concluir agora.', conteudo
-
-
-def _meta_visivel(request, meta_id, qs=None):
-    """A meta, se esta pessoa pode abri-la no portal (impulso/views.py `_pode_ver_meta`); senão 404."""
-    from impulso.models import Meta
-    from impulso.views import _pode_ver_meta
-
-    meta = get_object_or_404(qs if qs is not None else Meta.objects.all(), pk=meta_id)
-    if not _pode_ver_meta(request.user, meta):
-        raise Http404
-    return meta
+    return portal.chamar_view(request, view, *args, post=post)
 
 
 # ── Resumo e ranking ──────────────────────────────────────────────────────────
@@ -143,7 +94,7 @@ def resumo(request):
 
     from impulso.models import Meta, ParceriaMeta
     from impulso.scoring import calcular_pontuacao
-    from impulso.utils import get_colaboradores, is_impulso_manager
+    from impulso.utils import e_superadmin, get_colaboradores, is_impulso_manager
 
     user = request.user
     inicio, fim, _mes, periodo = _periodo()
@@ -177,7 +128,67 @@ def resumo(request):
         'is_gestor': gestor,
         # Só quem está no ranking do acompanhamento tem posição (get_colaboradores: Escritório e ADM's LOJAS).
         'no_ranking': get_colaboradores().filter(pk=user.pk).exists(),
+        'e_superadmin': e_superadmin(user),
+        'no_portal': _funcoes_no_portal(user, gestor),
     })
+
+
+def _funcoes_no_portal(user, gestor):
+    """As telas do Impulso que o app abre do portal (dentro do app), com a mesma régua de cada view.
+
+    Cada item: grupo, título, texto, ícone (Ionicons) e o caminho do portal. O que já é nativo no app
+    (Kanban, lançar meta, solicitações, Conectar, Inovar, ranking ao vivo) não entra aqui.
+    """
+    from impulso.utils import e_superadmin, pode_gerir_ciclos, ve_projetos_inteligencia
+
+    sa = e_superadmin(user)
+    itens = [
+        ('Acompanhamento', 'Painel do Impulso', 'Visão geral dos três pilares.', 'speedometer-outline', '/impulso/'),
+        ('Acompanhamento', 'Acompanhamento do mês', 'Faixas, pontos de cada um e o mês em conferência.',
+         'stats-chart-outline', '/impulso/acompanhamento/'),
+        ('Acompanhamento', 'Meu detalhamento', 'De onde vem cada ponto, mês a mês.', 'reader-outline',
+         f'/impulso/acompanhamento/{user.pk}/'),
+        ('Acompanhamento', 'Ciclos e meses',
+         'Ranking de cada mês fechado' + (', encerrar e reabrir o mês' if pode_gerir_ciclos(user) else '')
+         + (', recalcular mês fechado' if sa else '') + '.', 'calendar-outline', '/impulso/ciclos/'),
+    ]
+    if user.is_superuser:                                   # pesos_editar: só o superuser
+        itens.append(('Acompanhamento', 'Pontuação das tarefas', 'A régua dos 100 pontos (geral ou de uma pessoa).',
+                      'options-outline', '/impulso/acompanhamento/pesos/'))
+    itens += [
+        ('Confiar', 'Minhas atividades', 'Próximos prazos' + (' (minhas e da equipe)' if gestor else '') + '.',
+         'time-outline', '/impulso/atividades/'),
+        ('Confiar', 'Assiduidade', 'Presença do mês e as exceções.', 'finger-print-outline', '/impulso/assiduidade/'),
+        ('Confiar', 'Feedbacks', 'Feedbacks recebidos' + (' e dados' if gestor else '') + '.', 'chatbubbles-outline',
+         '/impulso/feedbacks/'),
+    ]
+    if gestor:                                              # feedback_create: impulso_manager_required
+        itens.append(('Confiar', 'Novo feedback', 'Registrar um feedback com a análise da IA.', 'create-outline',
+                      '/impulso/feedbacks/novo/'))
+    if ve_projetos_inteligencia(user):
+        itens.append(('Confiar', 'Projetos da Inteligência', 'O quadro ao lado do Kanban.', 'bulb-outline',
+                      '/impulso/metas/'))
+    itens += [
+        ('Conectar', 'Enviar conteúdo', 'Subir um POP, vídeo ou curso' + (' para a equipe.' if gestor else ' seu.'),
+         'cloud-upload-outline', '/impulso/conectar/novo/'),
+        ('Conectar', 'Projetos foco', 'Projetos, tarefas e a aprovação da conclusão (inteira ou parcial).',
+         'flag-outline', '/impulso/conectar/projetos/'),
+        ('Conectar', 'Minhas tarefas de projeto', 'As tarefas dos projetos foco que são suas.', 'checkbox-outline',
+         '/impulso/minhas-tarefas/'),
+    ]
+    if gestor:
+        itens += [
+            ('Conectar', 'Cobertura da conferência', 'Por conteúdo: quem recebeu, quem entregou e quem está devendo.',
+             'people-circle-outline', '/impulso/conectar/conferir/'),
+            ('Conectar', 'Novo projeto foco', 'Criar projeto com tarefas e responsáveis.', 'add-circle-outline',
+             '/impulso/conectar/projetos/novo/'),
+            ('Inovar', 'Decidir ideias em lote', 'Segue / não segue de várias ideias, com rascunho salvo.',
+             'albums-outline', '/impulso/inovar/'),
+        ]
+    if sa:                                                  # inovar_adm: 404 para quem não é SUPERADMIN
+        itens.append(('Inovar', 'Quem vê a autoria', 'Liberar quem pode ver de quem é cada ideia.', 'eye-outline',
+                      '/impulso/inovar/adm/'))
+    return [{'grupo': g, 'titulo': t, 'texto': x, 'icone': i, 'caminho': c} for g, t, x, i, c in itens]
 
 
 @_api()
@@ -306,39 +317,89 @@ def metas_concluidas(request):
 # ── Meta ──────────────────────────────────────────────────────────────────────
 
 def _detalhe(request, meta_id, marcar_visto=True):
-    from impulso.models import Meta, MetaVisualizacao, ParceriaMeta
-    from impulso.utils import e_superadmin
+    from impulso.models import ChamadoNoImpulso, Meta, MetaVisualizacao, ParceriaMeta
+    from impulso.utils import e_superadmin, is_impulso_manager
+    from impulso.views import _pode_mexer_no_anexo
 
     user = request.user
     meta = _meta_visivel(request, meta_id, Meta.objects.select_related(
-        'colaborador', 'gestor', 'avaliado_por', 'created_by'))
+        'colaborador', 'gestor', 'avaliado_por', 'created_by', 'solicitada_por', 'decidida_por', 'duplicada_de',
+        'tarefa_origem'))
     if marcar_visto:
         # Abrir a meta apaga o aviso de novidade do card, como no portal (impulso/views.py `meta_detail`).
         MetaVisualizacao.objects.update_or_create(meta=meta, user=user, defaults={'visto_em': timezone.now()})
 
     participantes = list(meta.participantes.all())
     responsaveis = {meta.colaborador_id} | {p.id for p in participantes}
+    sou_participante = user.id in {p.id for p in participantes}
+    aberta = meta.vale_pontos and meta.status != Meta.Status.CONCLUIDA
+    gestor_impulso = is_impulso_manager(user)
     regras = {
         # Kanban: todo card fora da Concluída arrasta; o servidor confere aprovação e quem vê (meta_update_status).
-        'pode_mover': meta.vale_pontos and meta.status != Meta.Status.CONCLUIDA,
+        'pode_mover': aberta,
         'status_possiveis': ([s for s in (Meta.Status.A_FAZER, Meta.Status.EM_ANDAMENTO, Meta.Status.ENTREGUE)
-                              if s != meta.status] if meta.vale_pontos and meta.status != Meta.Status.CONCLUIDA else []),
+                              if s != meta.status] if aberta else []),
         # A régua de impulso/views.py `meta_item_toggle` (responsáveis, gestor da meta ou superuser).
         'pode_marcar_itens': user.id in responsaveis or meta.gestor_id == user.id or user.is_superuser,
         'pode_comentar': True,                         # quem abre a meta comenta (meta_add_comentario)
         # A régua do formulário "Dar o check" (meta_detail.html:194 + `meta_avaliar`).
         'pode_avaliar': ((meta.gestor_id == user.id or e_superadmin(user))
                          and not meta.is_avaliada and meta.vale_pontos),
+        # As réguas do contexto de impulso/views.py `meta_detail` e das views de cada ação.
+        'pode_editar': meta.pode_editar(user),
+        'pode_excluir': meta.pode_excluir(user),
+        'pode_duplicar': meta.pode_gerenciar(user),
+        'pode_solicitar_duplicacao': meta.pode_solicitar_duplicacao(user),
+        'pode_decidir': meta.pode_decidir(user),
+        'pode_cancelar_solicitacao': meta.pode_cancelar_solicitacao(user),
+        'pode_chamar_parceiro': (meta.colaborador_id == user.id or meta.gestor_id == user.id or gestor_impulso),
+        'pode_editar_participantes': meta.gestor_id == user.id or user.is_superuser,
+        # `meta_item_add`: gestor, colaborador ou superuser; `_pode_mexer_no_item`/`meta_itens_reordenar`: + participante.
+        'pode_adicionar_item': meta.gestor_id == user.id or meta.colaborador_id == user.id or user.is_superuser,
+        'pode_mexer_itens': (user.is_superuser or meta.gestor_id == user.id or meta.colaborador_id == user.id
+                             or sou_participante),
+        'pode_anexar': True,                           # quem abre a meta anexa (meta_add_anexo: _pode_ver_meta)
+        # `meta_entregar`: o colaborador (ou superuser), com a meta aprovada e não concluída (meta_detail.html:163).
+        'pode_entregar': (meta.colaborador_id == user.id or user.is_superuser) and aberta,
+        'sou_ponto_focal': meta.e_ponto_focal(user),
     }
-    return fmt.meta_detalhe(
+    anexos = list(meta.anexos.select_related('enviado_por'))
+    for anexo in anexos:
+        anexo.meta = meta                              # já carregada: evita uma consulta por anexo
+    pode_anexo = {a.pk: _pode_mexer_no_anexo(user, a) for a in anexos}
+    comentarios = list(meta.comentarios.select_related('autor'))
+    pode_apagar_comentario = {c.pk: (user.is_superuser or c.autor_id == user.id or meta.gestor_id == user.id)
+                              for c in comentarios}
+    ideia = meta.ideias_originadas.first()
+    chamado = ChamadoNoImpulso.objects.filter(meta=meta).only('chamado_id').first()
+    proxima = meta.ocorrencias.first()
+    extras = {
+        'solicitada_por': fmt.pessoa(request, meta.solicitada_por),
+        'decidida_por': fmt.pessoa(request, meta.decidida_por),
+        'decidida_em': fmt.dados.iso(meta.decidida_em),
+        'duplicada_de': {'id': meta.duplicada_de_id, 'titulo': meta.duplicada_de.titulo} if meta.duplicada_de_id else None,
+        'ideia_de_origem': {'id': ideia.pk, 'tipo': ideia.get_tipo_display(), 'impacto': ideia.setor_impacto} if ideia else None,
+        'chamado_suporte': chamado.chamado_id if chamado else None,
+        'tarefa_origem': ({'id': meta.tarefa_origem_id, 'titulo': meta.tarefa_origem.title}
+                          if meta.tarefa_origem_id else None),
+        'proxima_ocorrencia': ({'id': proxima.pk, 'prazo': proxima.prazo.isoformat() if proxima.prazo else None}
+                               if proxima else None),
+        'numero_da_ocorrencia': meta.numero_da_ocorrencia,
+    }
+    saida = fmt.meta_detalhe(
         request, meta,
         itens=list(meta.itens.select_related('concluido_por')),
-        anexos=list(meta.anexos.select_related('enviado_por')),
-        comentarios=list(meta.comentarios.select_related('autor')),
+        anexos=anexos,
+        comentarios=comentarios,
         participantes=participantes,
         parcerias=list(ParceriaMeta.objects.filter(meta=meta).select_related('convidado', 'convidado_por')),
-        regras=regras,
+        regras={**regras, **extras},
     )
+    for a in saida['anexos']:
+        a['pode_mexer'] = pode_anexo.get(a['id'], False)
+    for c in saida['comentarios']:
+        c['pode_excluir'] = pode_apagar_comentario.get(c['id'], False)
+    return saida
 
 
 @_api()
@@ -508,4 +569,8 @@ urlpatterns = [
     path('metas/<int:meta_id>/avaliar/', meta_avaliar, name='impulso_meta_avaliar'),
     path('metas/itens/<int:item_id>/marcar/', item_marcar, name='impulso_item_marcar'),
     path('convites/<int:convite_id>/responder/', convite_responder, name='impulso_convite_responder'),
+    # Lançar meta e as ações da tela da meta; Conectar; Inovar; o que segue no portal (dentro do app).
+    path('', include('api_mobile.modulos.impulso_metas')),
+    path('', include('api_mobile.modulos.impulso_conectar')),
+    path('', include('api_mobile.modulos.impulso_inovar')),
 ]

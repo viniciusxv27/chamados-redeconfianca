@@ -15,6 +15,10 @@ export const chavesAgenda = {
   conflitos: (inicio: string, fim: string, ignorar?: number) => ['m', 'agenda', 'conflitos', inicio, fim, ignorar ?? 0] as const,
   transcricoes: ['m', 'agenda', 'transcricoes'] as const,
   transcricao: (id: number) => ['m', 'agenda', 'transcricao', id] as const,
+  andamento: (id: number) => ['m', 'agenda', 'transcricao', id, 'andamento'] as const,
+  texto: (id: number) => ['m', 'agenda', 'transcricao', id, 'texto'] as const,
+  opcoesGravacao: (evento: number) => ['m', 'agenda', 'gravacao', 'opcoes', evento] as const,
+  pendentes: ['m', 'agenda', 'gravacao', 'pendentes'] as const,
 };
 
 export function useSemana(inicio: string, fim: string, usuario?: number) {
@@ -169,4 +173,70 @@ export function useCompartilharTranscricao(transcricao: number) {
     mutationFn: (usuarios: number[]) => agenda.compartilhar(transcricao, usuarios),
     onSuccess: (r) => trocarTranscricao(cliente, transcricao, r.transcricao),
   });
+}
+
+/** Papéis dos participantes e o evento ligado à ata (só se a pessoa pode ligar). */
+export function useOpcoesGravacao(evento?: number | null) {
+  return useQuery({ queryKey: chavesAgenda.opcoesGravacao(evento ?? 0), queryFn: () => agenda.opcoesGravacao(evento), staleTime: 10 * 60_000 });
+}
+
+/** Gravações abertas e processamentos da pessoa no portal (gravados aqui ou no computador). */
+export function usePendentesServidor() {
+  return useQuery({
+    queryKey: chavesAgenda.pendentes,
+    queryFn: agenda.pendentesServidor,
+    refetchInterval: (q) => (q.state.data?.some((p) => p.status === 'processing') ? 20_000 : false),
+  });
+}
+
+/** Andamento com o "sem sinal" do portal; só enquanto grava ou processa. */
+export function useAndamento(id: number, ativo: boolean) {
+  return useQuery({ queryKey: chavesAgenda.andamento(id), queryFn: () => agenda.andamento(id), enabled: id > 0 && ativo, refetchInterval: ativo ? 15_000 : false });
+}
+
+export function useTextoTranscricao(id: number) {
+  return useQuery({ queryKey: chavesAgenda.texto(id), queryFn: () => agenda.texto(id), enabled: id > 0 });
+}
+
+function atualizarTranscricao(cliente: ReturnType<typeof useQueryClient>, id: number) {
+  void cliente.invalidateQueries({ queryKey: chavesAgenda.transcricao(id) });
+  void cliente.invalidateQueries({ queryKey: chavesAgenda.transcricoes });
+  void cliente.invalidateQueries({ queryKey: chavesAgenda.pendentes });
+}
+
+export function useReprocessar(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({ mutationFn: (textoBruto?: string) => agenda.reprocessar(id, textoBruto), onSuccess: () => atualizarTranscricao(cliente, id) });
+}
+
+export function useDescartarTranscricao(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: () => agenda.descartar(id),
+    onSuccess: () => {
+      cliente.removeQueries({ queryKey: chavesAgenda.transcricao(id) });
+      void cliente.invalidateQueries({ queryKey: chavesAgenda.transcricoes });
+      void cliente.invalidateQueries({ queryKey: chavesAgenda.pendentes });
+    },
+  });
+}
+
+export function useAgendarSugerido(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ indice, inicio, duracao }: { indice: number; inicio: string; duracao: number }) => agenda.agendarSugerido(id, indice, inicio, duracao),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: chavesAgenda.semanas });
+      void cliente.invalidateQueries({ queryKey: chavesAgenda.transcricao(id) });
+    },
+  });
+}
+
+/** Depois de enviar uma gravação: lista e pendências se refazem. */
+export function useAoEnviarGravacao() {
+  const cliente = useQueryClient();
+  return () => {
+    void cliente.invalidateQueries({ queryKey: chavesAgenda.transcricoes });
+    void cliente.invalidateQueries({ queryKey: chavesAgenda.pendentes });
+  };
 }

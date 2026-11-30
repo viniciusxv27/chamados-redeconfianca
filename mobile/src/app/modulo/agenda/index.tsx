@@ -129,6 +129,15 @@ export default function Agenda() {
           onPress={() => router.push('/modulo/agenda/transcricoes' as Href)}
         />
       </Entrada>
+      <Entrada indice={9}>
+        <Atalho
+          icone="radio-button-on"
+          cor={estado.perigo}
+          titulo="Gravar reunião"
+          texto="Grave pelo celular (pausa e continua) e o portal monta a ata."
+          onPress={() => router.push('/modulo/agenda/gravar' as Href)}
+        />
+      </Entrada>
     </TelaModulo>
   );
 }

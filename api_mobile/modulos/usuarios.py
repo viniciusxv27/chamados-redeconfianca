@@ -14,9 +14,9 @@ Regras (todas do portal, nenhuma nova):
 - Saldo C$: só aparece para quem a tela mostra a coluna (templates/admin/users.html:247
   — hierarquia fora de PADRÃO/ADMINISTRATIVO/SUPERVISOR).
 
-De fora nesta etapa (o app abre o portal para isso): editar cadastro, ativar/
-desativar (na web é pela edição completa, com sinal de grupo por cargo no save),
-trocar senha, foto, liberar módulo, apagar, C$, pré-cadastro e documentos.
+Gestão (editar lotação/situação, ativar/desativar, grupos, senha, foto, pré-cadastro, grupos de
+comunicação): ``usuarios_gestao.py``. Ficha completa, liberar módulo, apagar, C$ e documentos abrem
+a página do portal dentro do app.
 Nunca sai senha, hash, código de login (login_code), token de pré-cadastro, CPF
 nem dado bancário.
 """
@@ -26,7 +26,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q, Value
 from django.db.models.functions import Concat
 from django.http import Http404
-from django.urls import path
+from django.urls import include, path
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
 
@@ -171,4 +171,6 @@ urlpatterns = [
     path('', lista, name='usuarios_lista'),
     path('filtros/', filtros, name='usuarios_filtros'),
     path('<int:pk>/', detalhe, name='usuarios_detalhe'),
+    # Gestão (editar, grupos, senha, foto, pré-cadastro, grupos de comunicação): usuarios_gestao.py
+    path('', include('api_mobile.modulos.usuarios_gestao')),
 ]

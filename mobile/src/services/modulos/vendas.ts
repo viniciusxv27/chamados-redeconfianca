@@ -5,7 +5,18 @@ import type { Pagina } from '../tipos';
 export type Periodo = 'hoje' | 'mes' | 'todos';
 export type Escopo = 'minhas' | 'loja' | 'rede';
 
-export type PodeVendas = { rede: boolean; clientes: boolean; lancar: boolean; orcamentos: boolean; superadmin: boolean };
+export type PodeVendas = {
+  rede: boolean;
+  clientes: boolean;
+  lancar: boolean;
+  orcamentos: boolean;
+  superadmin: boolean;
+  exportar?: boolean;
+  produtos_criar?: boolean;
+  produtos_importar?: boolean;
+  parametros?: boolean;
+  clientes_sincronizar?: boolean;
+};
 
 export type ResumoVendas = {
   pode: PodeVendas;

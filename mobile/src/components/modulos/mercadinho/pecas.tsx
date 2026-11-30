@@ -207,6 +207,7 @@ export function CartaoResgate({ resgate, aoCancelar, cancelando }: { resgate: Re
           Aguardando aprovação. Quando chegar na SEDE, você recebe o aviso com o prazo de retirada.
         </Texto>
       ) : null}
+      {resgate.informacoes?.length ? <Informacoes itens={resgate.informacoes} /> : null}
       {resgate.observacao ? (
         <Texto variante="legenda" tom="suave">
           {resgate.observacao}
@@ -214,5 +215,22 @@ export function CartaoResgate({ resgate, aoCancelar, cancelando }: { resgate: Re
       ) : null}
       {resgate.pode_cancelar ? <Botao titulo="Cancelar resgate" icone="close-circle-outline" variante="secundario" tamanho="sm" carregando={cancelando} onPress={aoCancelar} /> : null}
     </Cartao>
+  );
+}
+
+/** O que a pessoa preencheu no resgate (Numeração: 42 · Cor: azul). */
+export function Informacoes({ itens }: { itens: { nome: string; valor: string }[] }) {
+  const cores = useCores();
+  return (
+    <View style={{ gap: 4, padding: 12, borderRadius: raios.md, backgroundColor: cores.superficie2 }}>
+      {itens.map((i, n) => (
+        <Texto key={`${i.nome}-${n}`} variante="legenda" tom="suave">
+          <Texto variante="legenda" style={{ fontFamily: fontes.negrito, color: cores.texto }}>
+            {`${i.nome}: `}
+          </Texto>
+          {i.valor}
+        </Texto>
+      ))}
+    </View>
   );
 }

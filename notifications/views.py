@@ -893,7 +893,16 @@ def onesignal_send_notification(request):
                 )
             except Exception as e:
                 logger.error(f"Erro ao registrar notificação OneSignal localmente: {e}")
-            
+
+            # O mesmo aviso no app (quem entrou pelo celular não recebe o OneSignal do navegador).
+            # Só para os segmentos "todo mundo"; segmento próprio do OneSignal não tem como mapear.
+            if segment in ('Subscribed Users', 'Total Subscriptions', 'Active Users', 'All'):
+                try:
+                    from api_mobile.push import avisar_todos
+                    avisar_todos(title, message, link=url)
+                except Exception as e:
+                    logger.error(f"Erro ao avisar o app: {e}")
+
             return JsonResponse({
                 'success': True,
                 'message': 'Notificação enviada com sucesso via OneSignal',

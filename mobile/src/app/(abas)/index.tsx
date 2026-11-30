@@ -40,7 +40,6 @@ import { mensagemDoErro } from '@/services/api';
 import { useSessao } from '@/providers/sessao';
 import { useCores } from '@/providers/tema';
 import { comAlfa } from '@/utils/formatar';
-import { abrirNoPortal } from '@/utils/links';
 
 const LARGURA_RECONHECIMENTO = 270;
 
@@ -216,7 +215,7 @@ export default function Inicio() {
                     }
                   />
                 ) : (
-                  <Cartao onPress={() => abrirNoPortal('/compliments/create/')} style={{ padding: 20, alignItems: 'center', gap: 8 }}>
+                  <Cartao onPress={() => router.push({ pathname: '/reconhecimento', params: { dar: '1' } } as unknown as Href)} style={{ padding: 20, alignItems: 'center', gap: 8 }}>
                     <Icone nome="ribbon-outline" tamanho={28} cor="#F59E0B" />
                     <Texto variante="corpoForte">Ninguém foi reconhecido ainda</Texto>
                     <Texto variante="legenda" tom="suave" className="text-center">

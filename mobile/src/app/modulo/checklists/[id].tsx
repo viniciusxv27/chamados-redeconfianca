@@ -8,14 +8,15 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EsqueletoBloco } from '@/components/modulos/comum';
+import { PedirTexto, Resultado } from '@/components/modulos/checklists/gestao';
 import { BarraProgresso, diaPorExtenso, Faixa, SeloExecucao } from '@/components/modulos/checklists/pecas';
 import { CartaoTarefa, type Origem, pendencia, respondida, type Valor } from '@/components/modulos/checklists/tarefa';
 import { Avatar, BarraDetalhe, Botao, BotaoIcone, CabecalhoGrande, Cartao, Entrada, EstadoErro, Tela, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { useEnviarChecklist, useExcluirEvidencia, useExecucao, useSubirEvidencias } from '@/hooks/modulos/checklists';
+import { useAcaoGestao, useEnviarChecklist, useExcluirEvidencia, useExecucao, useSubirEvidencias } from '@/hooks/modulos/checklists';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
-import type { ArquivoLocal, Evidencia, Execucao, Resposta, Tarefa } from '@/services/modulos/checklists';
+import { type ArquivoLocal, checklists, type Evidencia, type Execucao, type Resposta, type Tarefa } from '@/services/modulos/checklists';
 import { dataHora } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
@@ -76,6 +77,15 @@ function Detalhe({ execucao: e, atualizar }: { execucao: Execucao; atualizar: ()
   const subir = useSubirEvidencias(e.id);
   const excluir = useExcluirEvidencia(e.id);
   const envio = useEnviarChecklist(e.id);
+  // Quem aprova (approve_checklist / reject_checklist / approve_task… da web).
+  const [reprovar, setReprovar] = useState<'checklist' | number | null>(null);
+  const aprovarTudo = useAcaoGestao(() => checklists.aprovarExecucao(e.id));
+  const devolver = useAcaoGestao((motivo: string) => checklists.reprovarExecucao(e.id, motivo));
+  const tarefaDecisao = useAcaoGestao(({ id, acao, motivo }: { id: number; acao: 'aprovar' | 'reprovar' | 'desfazer'; motivo?: string }) =>
+    checklists.decidirTarefa(id, acao, motivo),
+  );
+  const decisao = [aprovarTudo, devolver, tarefaDecisao].find((m) => m.isSuccess || m.isError);
+  const aprovando = e.pode_aprovar && e.status === 'awaiting_approval';
 
   const editavel = e.pode_preencher;
   const valores = new Map(e.tarefas.map((t) => [t.id, valorDe(t, rascunho[t.id])]));
@@ -260,6 +270,41 @@ function Detalhe({ execucao: e, atualizar }: { execucao: Execucao; atualizar: ()
                     aoExcluir={excluirEvidencia}
                     subindo={subir.isPending && subir.variables?.tarefaId === t.id}
                     excluindo={excluir.isPending ? (excluir.variables ?? null) : null}
+                    rodape={
+                      aprovando ? (
+                        <View className="flex-row gap-2">
+                          {t.aprovacao.status !== 'approved' ? (
+                            <View className="flex-1">
+                              <Botao
+                                titulo="Aprovar"
+                                icone="checkmark"
+                                tamanho="sm"
+                                variante="secundario"
+                                carregando={tarefaDecisao.isPending && tarefaDecisao.variables?.id === t.id && tarefaDecisao.variables.acao === 'aprovar'}
+                                onPress={() => tarefaDecisao.mutate({ id: t.id, acao: 'aprovar' })}
+                              />
+                            </View>
+                          ) : null}
+                          {t.aprovacao.status !== 'rejected' ? (
+                            <View className="flex-1">
+                              <Botao titulo="Reprovar" icone="close" tamanho="sm" variante="secundario" onPress={() => setReprovar(t.id)} />
+                            </View>
+                          ) : null}
+                          {t.aprovacao.status !== 'pending' ? (
+                            <View className="flex-1">
+                              <Botao
+                                titulo="Desfazer"
+                                icone="arrow-undo"
+                                tamanho="sm"
+                                variante="fantasma"
+                                carregando={tarefaDecisao.isPending && tarefaDecisao.variables?.id === t.id && tarefaDecisao.variables.acao === 'desfazer'}
+                                onPress={() => tarefaDecisao.mutate({ id: t.id, acao: 'desfazer' })}
+                              />
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : undefined
+                    }
                   />
                 </View>
               </Entrada>
@@ -275,6 +320,18 @@ function Detalhe({ execucao: e, atualizar }: { execucao: Execucao; atualizar: ()
               <Animated.View entering={FadeIn}>
                 <Faixa icone="alert-circle" texto={mensagemDoErro(envio.error)} cor={estado.perigo} />
               </Animated.View>
+            ) : null}
+            {decisao?.isSuccess && decisao.data ? <Resultado texto={decisao.data.mensagem} /> : null}
+            {decisao?.isError ? <Resultado texto={mensagemDoErro(decisao.error)} erro /> : null}
+            {aprovando ? (
+              <View className="flex-row gap-3">
+                <View className="flex-1">
+                  <Botao titulo="Aprovar checklist" icone="checkmark-done" carregando={aprovarTudo.isPending} onPress={() => aprovarTudo.mutate(undefined)} />
+                </View>
+                <View className="flex-1">
+                  <Botao titulo="Devolver" icone="arrow-undo" variante="secundario" onPress={() => setReprovar('checklist')} />
+                </View>
+              </View>
             ) : null}
             {!editavel ? <Botao titulo="Atualizar" icone="refresh" variante="secundario" onPress={atualizar} /> : null}
           </View>
@@ -298,6 +355,19 @@ function Detalhe({ execucao: e, atualizar }: { execucao: Execucao; atualizar: ()
           </View>
         ) : null}
       </KeyboardAvoidingView>
+      <PedirTexto
+        aberto={reprovar !== null}
+        titulo={reprovar === 'checklist' ? 'Devolver para correção' : 'Reprovar tarefa'}
+        texto={reprovar === 'checklist' ? 'O checklist volta para quem fez corrigir. O motivo aparece na primeira tarefa.' : undefined}
+        botao={reprovar === 'checklist' ? 'Devolver' : 'Reprovar'}
+        aoFechar={() => setReprovar(null)}
+        aoConfirmar={(motivo) => {
+          const alvo = reprovar;
+          setReprovar(null);
+          if (alvo === 'checklist') devolver.mutate(motivo);
+          else if (typeof alvo === 'number') tarefaDecisao.mutate({ id: alvo, acao: 'reprovar', motivo });
+        }}
+      />
     </Tela>
   );
 }

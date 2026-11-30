@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Alert, ScrollView, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cs, dataCurta, FotoPremio, irParaResgates, VERDE_MERCADINHO } from '@/components/modulos/mercadinho/pecas';
-import { BarraDetalhe, Botao, Cartao, EsqueletoDetalhe, EstadoErro, Icone, type NomeIcone, Selo, Tela, Texto } from '@/components/ui';
+import { BarraDetalhe, Botao, Campo, Cartao, EsqueletoDetalhe, EstadoErro, Icone, type NomeIcone, Selo, Tela, Texto } from '@/components/ui';
 import { estado, fontes } from '@/constants/theme';
 import { useCores } from '@/providers/tema';
 import { usePremio, useResgatar } from '@/hooks/modulos/mercadinho';
@@ -36,8 +37,16 @@ export default function DetalhePremio() {
   const resgatar = useResgatar(premioId);
   const insets = useSafeAreaInsets();
   const cores = useCores();
+  // Respostas dos campos do prêmio (Numeração, Cor…), na ordem de p.campos.
+  const [respostas, setRespostas] = useState<string[]>([]);
 
   const confirmar = (premio: Premio) => {
+    // A mesma conferência do servidor (prizes.models.respostas_do_resgate): obrigatório vazio não passa.
+    const faltando = premio.campos.filter((c, i) => c.obrigatorio && !(respostas[i] ?? '').trim()).map((c) => c.nome);
+    if (faltando.length) {
+      Alert.alert('Preencha para resgatar', `Falta: ${faltando.join(', ')}.`);
+      return;
+    }
     // A web pede confirmação antes de resgatar (o modal de marketplace.html:313).
     Alert.alert(
       'Confirmar resgate',
@@ -47,7 +56,7 @@ export default function DetalhePremio() {
         {
           text: 'Resgatar',
           onPress: () =>
-            resgatar.mutate(undefined, {
+            resgatar.mutate(premio.campos.map((_, i) => (respostas[i] ?? '').trim()), {
               onSuccess: (r) =>
                 Alert.alert('Prêmio resgatado!', `${r.mensagem}\nSaldo agora: ${cs(r.saldo)}.`, [
                   { text: 'OK', style: 'cancel' },
@@ -75,7 +84,8 @@ export default function DetalhePremio() {
   return (
     <Tela>
       <BarraDetalhe titulo={p.nome} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 140, gap: 18 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 140, gap: 18 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={{ borderRadius: 20, overflow: 'hidden' }}>
           <FotoPremio uri={p.imagem} />
         </View>
@@ -106,6 +116,29 @@ export default function DetalhePremio() {
           <Info icone="location-outline" texto="Retirada na SEDE depois da aprovação" />
         </Cartao>
 
+        {p.campos?.length ? (
+          <Cartao style={{ padding: 18, gap: 12 }}>
+            <Texto variante="rotulo" tom="fraco">
+              Para o resgate
+            </Texto>
+            {p.campos.map((c, i) => (
+              <Campo
+                key={`${c.nome}-${i}`}
+                rotulo={c.obrigatorio ? `${c.nome} *` : `${c.nome} (opcional)`}
+                value={respostas[i] ?? ''}
+                maxLength={500}
+                onChangeText={(v) =>
+                  setRespostas((atual) => {
+                    const novo = [...atual];
+                    novo[i] = v;
+                    return novo;
+                  })
+                }
+              />
+            ))}
+          </Cartao>
+        ) : null}
+
         {p.descricao ? (
           <Cartao style={{ padding: 18, gap: 8 }}>
             <Texto variante="rotulo" tom="fraco">
@@ -126,6 +159,7 @@ export default function DetalhePremio() {
           </Cartao>
         ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <View
         style={{

@@ -5,7 +5,7 @@ import { Indicador, TelaModulo } from '@/components/modulos/comum';
 import { Atalho, CartaoExecucao, COR_CHECKLIST, diaPorExtenso, isoDoDia } from '@/components/modulos/checklists/pecas';
 import { BotaoIcone, Cartao, Entrada, Icone, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { useInicioChecklists } from '@/hooks/modulos/checklists';
+import { useGestaoChecklists, useInicioChecklists } from '@/hooks/modulos/checklists';
 import { useCores } from '@/providers/tema';
 import { abrirNoPortal } from '@/utils/links';
 
@@ -15,7 +15,10 @@ const ir = (pathname: string, params?: Record<string, string>) => router.push({ 
 export default function Checklists() {
   const cores = useCores();
   const { data, isPending, isError, error, refetch, isRefetching } = useInicioChecklists();
+  const gestao = useGestaoChecklists();
   const c = data?.contadores;
+  const pode = gestao.data?.pode;
+  const cg = gestao.data?.contadores;
 
   return (
     <TelaModulo
@@ -24,7 +27,10 @@ export default function Checklists() {
       subtitulo={diaPorExtenso(data?.hoje ?? isoDoDia(new Date()))}
       carregando={isPending}
       erro={isError ? error : undefined}
-      aoAtualizar={() => void refetch()}
+      aoAtualizar={() => {
+        void refetch();
+        void gestao.refetch();
+      }}
       atualizando={isRefetching}
       direita={<BotaoIcone icone="open-outline" rotulo="Abrir o portal completo" onPress={() => void abrirNoPortal(data?.url_web ?? '/checklists/')} />}>
       {data && c ? (
@@ -87,9 +93,53 @@ export default function Checklists() {
             ) : null}
           </View>
 
-          <Texto variante="legenda" tom="fraco" className="text-center">
-            Modelos, atribuições e aprovações continuam no portal.
-          </Texto>
+          {pode ? (
+            <View className="gap-3">
+              {pode.atribuir || pode.modelos || pode.aprovar || pode.atribuicoes_pendentes || pode.aprovadores ? (
+                <Texto variante="rotulo" tom="fraco">
+                  Gestão
+                </Texto>
+              ) : null}
+              {pode.atribuir ? (
+                <Atalho icone="person-add-outline" titulo="Atribuir checklist" detalhe="Para uma pessoa ou um grupo, nas datas que escolher" onPress={() => ir('/modulo/checklists/gestao/atribuir')} />
+              ) : null}
+              {pode.aprovar ? (
+                <Atalho
+                  icone="shield-checkmark-outline"
+                  titulo="Aprovações"
+                  detalhe="Checklists enviados esperando o OK"
+                  cor={estado.alerta}
+                  contador={cg?.aguardando_aprovacao}
+                  onPress={() => ir('/modulo/checklists/gestao/aprovacoes')}
+                />
+              ) : null}
+              {pode.atribuicoes_pendentes ? (
+                <Atalho
+                  icone="hourglass-outline"
+                  titulo="Atribuições pendentes"
+                  detalhe="Pedidos de atribuição que precisam de um aprovador"
+                  cor={estado.alerta}
+                  contador={cg?.atribuicoes_pendentes}
+                  onPress={() => ir('/modulo/checklists/gestao/pendentes')}
+                />
+              ) : null}
+              {pode.agenda_do_dia ? (
+                <Atalho icone="calendar-outline" titulo="Checklists do dia" detalhe="Tudo de um dia, com desatribuir" cor={estado.info} onPress={() => ir('/modulo/checklists/gestao/dia')} />
+              ) : null}
+              {pode.modelos ? (
+                <Atalho icone="document-text-outline" titulo="Modelos de checklist" detalhe="Criar, editar, duplicar e excluir" onPress={() => ir('/modulo/checklists/gestao/modelos')} />
+              ) : null}
+              {pode.execucoes ? (
+                <Atalho icone="file-tray-full-outline" titulo="Controle de execuções" detalhe="Filtrar, excluir e limpar duplicadas" cor={estado.info} onPress={() => ir('/modulo/checklists/gestao/execucoes')} />
+              ) : null}
+              {pode.relatorio ? (
+                <Atalho icone="bar-chart-outline" titulo="Relatório e exportação" detalhe="Quem fez e quem não fez; CSV para compartilhar" cor={estado.info} onPress={() => ir('/modulo/checklists/gestao/relatorio')} />
+              ) : null}
+              {pode.aprovadores ? (
+                <Atalho icone="people-outline" titulo="Aprovadores de atribuição" detalhe="Quem libera as atribuições pedidas" onPress={() => ir('/modulo/checklists/gestao/aprovadores')} />
+              ) : null}
+            </View>
+          ) : null}
         </>
       ) : null}
     </TelaModulo>

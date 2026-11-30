@@ -1,3 +1,4 @@
+import { MaisNoPortal } from '@/components/chamados/folha';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -60,6 +61,18 @@ export default function Documentos() {
               </Entrada>
             ))
           )}
+          <MaisNoPortal
+            titulo="Administração (portal)"
+            itens={
+              data.administra
+                ? [
+                    { rotulo: 'Documentos enviados e signatários', caminho: '/documentos/admin/', icone: 'folder-open-outline' },
+                    { rotulo: 'Enviar documento para assinar', caminho: '/documentos/admin/novo/', icone: 'cloud-upload-outline' },
+                    { rotulo: 'Categorias', caminho: '/documentos/admin/categorias/', icone: 'pricetags-outline' },
+                  ]
+                : []
+            }
+          />
         </>
       ) : null}
     </TelaModulo>

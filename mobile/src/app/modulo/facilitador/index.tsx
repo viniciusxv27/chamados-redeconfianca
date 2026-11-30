@@ -40,7 +40,7 @@ export default function Facilitador() {
       erro={data ? undefined : error}
       aoAtualizar={refetch}
       atualizando={isRefetching}
-      direita={data?.gerencia ? <BotaoIcone icone="add" rotulo="Cadastrar no portal" onPress={() => void abrirNoPortal('/facilitador/novo/')} /> : undefined}>
+      direita={data?.gerencia ? <BotaoIcone icone="add" rotulo="Cadastrar arquivo ou link" onPress={() => void abrirNoPortal('/facilitador/novo/', 'Novo no Facilitador')} /> : undefined}>
       <Campo
         icone="search"
         placeholder="Buscar arquivo ou link"

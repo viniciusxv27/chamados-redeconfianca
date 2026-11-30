@@ -4,11 +4,11 @@ import { View } from 'react-native';
 import { EsqueletoBloco, Indicador, TelaModulo } from '@/components/modulos/comum';
 import { BarraProgresso } from '@/components/modulos/impulso/barra';
 import { pontos } from '@/components/modulos/impulso/comum';
-import { BotaoIcone, Cartao, Entrada, Icone, type NomeIcone, Texto } from '@/components/ui';
+import { BotaoGradiente, BotaoIcone, Cartao, Entrada, Icone, type NomeIcone, Pressionavel, Texto } from '@/components/ui';
 import { estado, fontes, marca } from '@/constants/theme';
 import { useRanking, useResumoImpulso } from '@/hooks/modulos/impulso';
 import { useCores } from '@/providers/tema';
-import type { Pontuacao, ResumoImpulso } from '@/services/modulos/impulso';
+import type { FuncaoNoPortal, Pontuacao, ResumoImpulso } from '@/services/modulos/impulso';
 import { comAlfa } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
@@ -50,6 +50,10 @@ function Conteudo({ resumo }: { resumo: ResumoImpulso }) {
 
       <Entrada indice={1}>
         <MinhaPontuacao minha={resumo.minha} />
+      </Entrada>
+
+      <Entrada indice={1}>
+        <BotaoGradiente titulo={resumo.is_gestor ? 'Lançar meta' : 'Lançar ou pedir uma meta'} icone="add-circle-outline" onPress={() => ir('/modulo/impulso/nova')} />
       </Entrada>
 
       {resumo.convites > 0 ? (
@@ -108,6 +112,16 @@ function Conteudo({ resumo }: { resumo: ResumoImpulso }) {
         </Entrada>
       )}
 
+      <Entrada indice={5}>
+        <Atalho icone="hand-left-outline" cor={estado.info} titulo="Solicitações" texto={`${resumo.solicitacoes_pendentes ? `${resumo.solicitacoes_pendentes} pendente(s). ` : ''}${resumo.is_gestor ? 'Aprovar ou recusar os pedidos de meta.' : 'Acompanhe os seus pedidos (ou desista deles).'}`} onPress={() => ir('/modulo/impulso/solicitacoes')} />
+      </Entrada>
+      <Entrada indice={5}>
+        <Atalho icone="school-outline" cor="#0EA5E9" titulo="Conectar" texto={resumo.is_gestor ? 'Cursos, vídeos e POPs; conferir as entregas da equipe.' : 'Cursos, vídeos e POPs: assistir, entregar e concluir.'} onPress={() => ir('/modulo/impulso/conectar')} />
+      </Entrada>
+      <Entrada indice={5}>
+        <Atalho icone="bulb-outline" cor="#F59E0B" titulo="Inovar" texto={resumo.is_gestor ? 'Ideias da equipe para decidir, sem saber de quem são.' : 'Mande uma ideia (melhoria contínua ou projeto).'} onPress={() => ir('/modulo/impulso/inovar')} />
+      </Entrada>
+
       <Entrada indice={6}>
         <Detalhamento minha={resumo.minha} />
       </Entrada>
@@ -130,7 +144,51 @@ function Conteudo({ resumo }: { resumo: ResumoImpulso }) {
           ))}
         </Cartao>
       </Entrada>
+
+      {resumo.no_portal.length ? (
+        <Entrada indice={8}>
+          <MaisNoPortal funcoes={resumo.no_portal} />
+        </Entrada>
+      ) : null}
     </>
+  );
+}
+
+/** O resto do Impulso (acompanhamento, ciclos, feedbacks, projetos foco…) abre a página do portal dentro do app. */
+function MaisNoPortal({ funcoes }: { funcoes: FuncaoNoPortal[] }) {
+  const cores = useCores();
+  const grupos = [...new Set(funcoes.map((f) => f.grupo))];
+  return (
+    <View className="gap-3">
+      <Texto variante="rotulo" tom="suave">
+        Mais do Impulso
+      </Texto>
+      {grupos.map((g) => (
+        <Cartao key={g} style={{ paddingVertical: 6 }}>
+          <Texto variante="legenda" tom="fraco" style={{ paddingHorizontal: 16, paddingTop: 10, fontFamily: fontes.seminegrito }}>
+            {g}
+          </Texto>
+          {funcoes
+            .filter((f) => f.grupo === g)
+            .map((f, i) => (
+              <Pressionavel
+                key={f.caminho + f.titulo}
+                onPress={() => abrirNoPortal(f.caminho, f.titulo)}
+                accessibilityLabel={f.titulo}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: cores.bordaSuave }}>
+                <Icone nome={f.icone as NomeIcone} tamanho={20} cor={marca[500]} />
+                <View className="flex-1">
+                  <Texto variante="corpoForte">{f.titulo}</Texto>
+                  <Texto variante="legenda" tom="fraco" numberOfLines={2}>
+                    {f.texto}
+                  </Texto>
+                </View>
+                <Icone nome="chevron-forward" tamanho={16} cor={cores.texto3} />
+              </Pressionavel>
+            ))}
+        </Cartao>
+      ))}
+    </View>
   );
 }
 

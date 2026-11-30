@@ -2,17 +2,31 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  type ArquivoLocal,
   buscarImpulsoHome,
+  buscarNoPortal,
   buscarInicio,
   chamados,
   comunicados,
+  conta,
   type FiltroChamados,
   listarModulos,
   notificacoes,
   reconhecimentos,
   social,
 } from '@/services/portal';
-import type { Chamado, Comunicado, ComunicadoResumo, FiltroMural, Notificacao, Pagina, PaginaSocial, PostSocial } from '@/services/tipos';
+import type {
+  Chamado,
+  Comunicado,
+  ComunicadoResumo,
+  FiltroMural,
+  Notificacao,
+  Pagina,
+  PaginaSocial,
+  PerfilConta,
+  PostSocial,
+  RespostaAcaoChamado,
+} from '@/services/tipos';
 
 export const chaves = {
   inicio: ['inicio'] as const,
@@ -31,6 +45,14 @@ export const chaves = {
   social: ['social'] as const,
   socialLista: (limite: number) => ['social', 'lista', limite] as const,
   socialPost: (id: number) => ['social', 'post', id] as const,
+  opcoesChamados: ['chamados-opcoes'] as const,
+  pessoas: (busca: string) => ['pessoas', busca] as const,
+  opcoesComunicado: ['comunicado-opcoes'] as const,
+  edicaoComunicado: (id: number) => ['comunicado', id, 'edicao'] as const,
+  comentariosComunicado: (id: number) => ['comunicado', id, 'comentarios'] as const,
+  perfil: ['perfil'] as const,
+  destinos: (busca: string) => ['reconhecimento-destinos', busca] as const,
+  busca: (q: string) => ['busca-global', q] as const,
 };
 
 export function useInicio() {
@@ -53,7 +75,7 @@ export function useChamado(id: number) {
 export function useComentar(id: number) {
   const cliente = useQueryClient();
   return useMutation({
-    mutationFn: (texto: string) => chamados.comentar(id, texto),
+    mutationFn: ({ texto, tipo }: { texto: string; tipo?: 'COMMENT' | 'FOLLOW_UP' }) => chamados.comentar(id, texto, tipo),
     onSuccess: (comentario) => {
       cliente.setQueryData<Chamado>(chaves.chamado(id), (atual) =>
         atual ? { ...atual, comentarios: [...atual.comentarios, comentario] } : atual,
@@ -313,4 +335,225 @@ export function usePublicarPost() {
     mutationFn: social.publicar,
     onSuccess: () => void cliente.invalidateQueries({ queryKey: chaves.social }),
   });
+}
+
+// ── Chamados: ações do detalhe (núcleo) ──────────────────────────────────────
+
+export function useOpcoesChamados() {
+  return useQuery({ queryKey: chaves.opcoesChamados, queryFn: chamados.opcoes, staleTime: 10 * 60_000 });
+}
+
+/** Busca de pessoas ativas (atribuir, cópia, "para uma pessoa", destinatários). */
+export function usePessoasBusca(busca: string, ligado = true) {
+  return useQuery({
+    queryKey: chaves.pessoas(busca),
+    queryFn: () => chamados.pessoas(busca),
+    enabled: ligado,
+    staleTime: 60_000,
+    placeholderData: (anterior) => anterior,
+  });
+}
+
+/** Depois de cada ação: o detalhe volta atualizado do servidor e as listas recarregam. */
+function aplicarRespostaDoChamado(cliente: ReturnType<typeof useQueryClient>, id: number, r: RespostaAcaoChamado) {
+  if (r.chamado) cliente.setQueryData<Chamado>(chaves.chamado(id), r.chamado);
+  else cliente.removeQueries({ queryKey: chaves.chamado(id) });
+  void cliente.invalidateQueries({ queryKey: ['chamados'] });
+  void cliente.invalidateQueries({ queryKey: chaves.inicio });
+}
+
+type AcaoChamado = Parameters<typeof chamados.acao>[1];
+
+export function useAcaoChamado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ acao, corpo }: { acao: AcaoChamado; corpo?: Record<string, unknown> }) => chamados.acao(id, acao, corpo),
+    onSuccess: (r) => aplicarRespostaDoChamado(cliente, id, r),
+  });
+}
+
+export function useAnexarNoChamado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (arquivos: ArquivoLocal[]) => chamados.anexar(id, arquivos),
+    onSuccess: (r) => aplicarRespostaDoChamado(cliente, id, r),
+  });
+}
+
+export function useApagarAnexo(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (anexo: number) => chamados.apagarAnexo(id, anexo),
+    onSuccess: (r) => aplicarRespostaDoChamado(cliente, id, r),
+  });
+}
+
+export function useExcluirComentarioChamado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ comentario, motivo }: { comentario: number; motivo: string }) => chamados.excluirComentario(comentario, motivo),
+    onSuccess: (r) => aplicarRespostaDoChamado(cliente, id, r),
+  });
+}
+
+export function useExcluirChamado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: () => chamados.excluir(id),
+    onSuccess: () => {
+      cliente.removeQueries({ queryKey: chaves.chamado(id) });
+      void cliente.invalidateQueries({ queryKey: ['chamados'] });
+      void cliente.invalidateQueries({ queryKey: chaves.inicio });
+    },
+  });
+}
+
+// ── Comunicados: criar, editar, excluir, comentar ────────────────────────────
+
+export function useOpcoesComunicado(ligado = true) {
+  return useQuery({ queryKey: chaves.opcoesComunicado, queryFn: comunicados.opcoes, enabled: ligado, staleTime: 5 * 60_000 });
+}
+
+function recarregarComunicados(cliente: ReturnType<typeof useQueryClient>) {
+  void cliente.invalidateQueries({ queryKey: chaves.comunicados });
+  void cliente.invalidateQueries({ queryKey: chaves.inicio });
+}
+
+export function useCriarComunicado() {
+  const cliente = useQueryClient();
+  return useMutation({ mutationFn: comunicados.criar, onSuccess: () => recarregarComunicados(cliente) });
+}
+
+export function useEdicaoComunicado(id: number) {
+  return useQuery({ queryKey: chaves.edicaoComunicado(id), queryFn: () => comunicados.edicao(id), enabled: id > 0, gcTime: 0 });
+}
+
+export function useEditarComunicado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (corpo: Record<string, unknown>) => comunicados.editar(id, corpo),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: chaves.comunicado(id) });
+      recarregarComunicados(cliente);
+    },
+  });
+}
+
+export function useExcluirComunicado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: () => comunicados.excluir(id),
+    onSuccess: () => {
+      cliente.removeQueries({ queryKey: chaves.comunicado(id) });
+      recarregarComunicados(cliente);
+    },
+  });
+}
+
+export function useComentariosComunicado(id: number) {
+  return useQuery({ queryKey: chaves.comentariosComunicado(id), queryFn: () => comunicados.comentarios(id), enabled: id > 0 });
+}
+
+export function useComentarComunicado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (texto: string) => comunicados.comentar(id, texto),
+    onSuccess: (lista) => cliente.setQueryData(chaves.comentariosComunicado(id), lista),
+  });
+}
+
+export function useApagarComentarioComunicado(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (comentario: number) => comunicados.apagarComentario(comentario),
+    onSuccess: () => void cliente.invalidateQueries({ queryKey: chaves.comentariosComunicado(id) }),
+  });
+}
+
+// ── Reconhecimento ───────────────────────────────────────────────────────────
+
+export function useDestinosReconhecimento(busca: string, ligado = true) {
+  return useQuery({
+    queryKey: chaves.destinos(busca),
+    queryFn: () => reconhecimentos.destinos(busca),
+    enabled: ligado,
+    staleTime: 60_000,
+    placeholderData: (anterior) => anterior,
+  });
+}
+
+export function useDarReconhecimento() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: reconhecimentos.dar,
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ['reconhecimentos'] });
+      void cliente.invalidateQueries({ queryKey: chaves.inicio });
+    },
+  });
+}
+
+// ── Perfil e conta ───────────────────────────────────────────────────────────
+
+export function usePerfil() {
+  return useQuery({ queryKey: chaves.perfil, queryFn: conta.ver });
+}
+
+function aplicarPerfil(cliente: ReturnType<typeof useQueryClient>, mudar: (p: PerfilConta) => PerfilConta) {
+  cliente.setQueryData<PerfilConta>(chaves.perfil, (p) => (p ? mudar(p) : p));
+}
+
+export function useSalvarPerfil() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: conta.salvar,
+    onSuccess: (p) => {
+      cliente.setQueryData(chaves.perfil, p);
+      void cliente.invalidateQueries({ queryKey: chaves.inicio });
+    },
+  });
+}
+
+export function useFotoPerfil() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: conta.foto,
+    onSuccess: (r) => {
+      aplicarPerfil(cliente, (p) => ({ ...p, usuario: { ...p.usuario, foto: r.foto } }));
+      void cliente.invalidateQueries({ queryKey: chaves.inicio });
+    },
+  });
+}
+
+export function useTrocarSenha() {
+  return useMutation({ mutationFn: (c: { atual: string; nova: string; confirmacao: string }) => conta.senha(c.atual, c.nova, c.confirmacao) });
+}
+
+export function useTemaDoPortal() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: conta.tema,
+    onSuccess: (r) => aplicarPerfil(cliente, (p) => ({ ...p, usuario: { ...p.usuario, tema: r.tema } })),
+  });
+}
+
+export function useNotificacoesPerfil() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: conta.notificacoes,
+    onSuccess: (r) => aplicarPerfil(cliente, (p) => ({ ...p, notificacoes: r.notificacoes })),
+  });
+}
+
+export function usePopupExperiencia() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: conta.popupExperiencia,
+    onSuccess: (r) => aplicarPerfil(cliente, (p) => ({ ...p, popup_experiencia: { ligado: r.ligado } })),
+  });
+}
+
+/** Busca global (mínimo de 2 letras, como no portal). */
+export function useBuscaGlobal(q: string) {
+  return useQuery({ queryKey: chaves.busca(q), queryFn: () => buscarNoPortal(q), enabled: q.length >= 2, staleTime: 30_000, placeholderData: (a) => a });
 }

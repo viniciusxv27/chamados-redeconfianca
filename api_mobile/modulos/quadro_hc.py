@@ -18,14 +18,13 @@ Regras (todas do portal, nenhuma nova):
   rápidos (com alerta, vagas, novos, experiência em 7 dias, demissão no cadastro,
   ajustados) e "sem gerente" (KPI). A mais: ``hc=falta|sobra`` (lojas abaixo/acima do previsto).
 
-De fora (o app abre o portal): movimentações (simular/aplicar/agendar/cancelar), vagas,
-observação, carteiras, meta proporcional do consultor (model novo ainda sem migrate),
-histórico geral e a tela de acessos.
+As demais ações da web (movimentações, observação, vagas, carteiras, meta proporcional, acessos,
+importar a planilha e exportar .xlsx) moram em api_mobile/modulos/quadro_hc_acoes.py, incluído abaixo.
 """
 import unicodedata
 
 from django.http import Http404
-from django.urls import path
+from django.urls import include, path
 from django.utils import timezone
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
@@ -411,4 +410,5 @@ urlpatterns = [
     path('loja/<int:pk>/previsto/', previsto, name='quadro_hc_previsto'),
     path('pessoa/<int:pk>/', pessoa, name='quadro_hc_pessoa'),
     path('ajuste/', ajuste, name='quadro_hc_ajuste'),
+    path('', include('api_mobile.modulos.quadro_hc_acoes')),
 ]

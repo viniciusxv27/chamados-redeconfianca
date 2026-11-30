@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { COR_STATUS_ALERTA, Faixa, FotoCamera, irParaLoja, Secao, TelaDetalheCameras } from '@/components/modulos/cameras/pecas';
+import { confirmar, COR_STATUS_ALERTA, Faixa, FotoCamera, irParaLoja, Secao, TelaDetalheCameras } from '@/components/modulos/cameras/pecas';
 import { abrirArquivo, LinhaValor } from '@/components/modulos/comum';
 import { Botao, Campo, Cartao, Chip, Pressionavel, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { useAlertaCamera, useTratarAlerta } from '@/hooks/modulos/cameras';
+import { useAlertaCamera, useReanalisar, useTratarAlerta } from '@/hooks/modulos/cameras';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { AlertaDetalhe, Momento } from '@/services/modulos/cameras';
@@ -163,13 +163,24 @@ function formatarSegundo(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** A segunda olhada da IA e o "Analisar de novo" da web (cameras/views.py alerta_ia: a análise roda no portal, paga). */
 function AnaliseIa({ dados: d }: { dados: AlertaDetalhe }) {
   const ia = d.ia;
-  if (!ia.status) return null;
+  const reanalisar = useReanalisar(d.id);
+
+  async function pedir() {
+    const ok = await confirmar('Analisar de novo?', 'A IA olha de novo a foto e os quadros do vídeo deste alerta. Leva alguns segundos.', 'Analisar');
+    if (ok) reanalisar.mutate();
+  }
+
   return (
     <Secao icone="sparkles-outline" titulo="Segunda olhada (IA)" cor={estado.info} indice={2}
       direita={ia.risco != null ? <Selo texto={`Risco ${ia.risco}%`} cor={ia.risco >= 50 ? estado.perigo : estado.sucesso} ponto={false} /> : undefined}>
-      {ia.status === 'PENDENTE' ? (
+      {!ia.status ? (
+        <Texto variante="legenda" tom="suave">
+          Este alerta ainda não passou pela IA.
+        </Texto>
+      ) : ia.status === 'PENDENTE' ? (
         <Texto variante="legenda" tom="suave">
           Analisando os quadros do vídeo… puxe para atualizar.
         </Texto>
@@ -197,6 +208,18 @@ function AnaliseIa({ dados: d }: { dados: AlertaDetalhe }) {
           ) : null}
         </>
       )}
+      {ia.status !== 'PENDENTE' ? (
+        <Botao titulo={ia.status ? 'Analisar de novo' : 'Pedir análise da IA'} icone="sparkles-outline" variante="secundario" tamanho="sm" carregando={reanalisar.isPending} onPress={() => void pedir()} />
+      ) : null}
+      {reanalisar.isError ? (
+        <Texto variante="legenda" tom="perigo">
+          {mensagemDoErro(reanalisar.error)}
+        </Texto>
+      ) : reanalisar.data?.mensagem ? (
+        <Texto variante="legenda" tom="sucesso">
+          {reanalisar.data.mensagem}
+        </Texto>
+      ) : null}
     </Secao>
   );
 }

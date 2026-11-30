@@ -1,9 +1,8 @@
 """Módulo Ponto no app — parte do relógio (Tangerino/Sólides): marcações, férias e escala.
 
-Só LEITURA. Nada aqui bate ponto nem escreve na Sólides: o registro de ponto
-(``tangerino.client.registrar_ponto``) e o ajuste aprovado (``tangerino.ajustes.aplicar``)
-ficam de fora do app de propósito. O único ato daqui é cancelar o próprio pedido de
-ajuste que ainda aguarda — que só muda o status no banco do portal.
+Só LEITURA aqui. Bater ponto mora em ``ponto_bater.py`` e o ajuste na Sólides em
+``ponto_ajustes.py`` (os dois pela view da web). O único ato daqui é cancelar o próprio
+pedido de ajuste que ainda aguarda — que só muda o status no banco do portal.
 
 Cada seção pergunta a mesma regra da tela web:
 - Meu ponto: ``ConfiguracaoTangerino.libera_ponto`` (tangerino/views.py:58, ``modulo_liberado``).
@@ -21,7 +20,7 @@ from rest_framework.response import Response
 
 from .. import dados
 from ..autenticacao import TokenMobileAuthentication
-from . import permissao
+from .ponto_comum import PERM, PERM_NA_JORNADA
 
 DIAS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
@@ -164,7 +163,7 @@ def _exigir_ponto(user):
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM_NA_JORNADA)
 def marcacoes(request):
     """Meu ponto: hoje, pendências (dia anterior com entrada sem saída) e os últimos 28 dias."""
     config = _exigir_ponto(request.user)
@@ -173,7 +172,7 @@ def marcacoes(request):
 
 @api_view(['POST'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def ajuste_solides_cancelar(request, pk):
     """Cancelar o PRÓPRIO pedido de ajuste que ainda aguarda (tangerino/views.py:1616 → ajustes.cancelar).
 
@@ -207,7 +206,7 @@ def _periodo(p):
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def ferias(request):
     """Minhas férias: o mesmo ``ferias.situacao_do_usuario`` da tela /ferias/ (tangerino/views.py:888)."""
     from tangerino import ferias as ferias_svc
@@ -236,7 +235,7 @@ def ferias(request):
 
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
-@permission_classes([permissao('ponto')])
+@permission_classes(PERM)
 def escala(request):
     """A escala da semana da própria pessoa (Escala/EscalaDia do portal; nada vai ao Tangerino)."""
     from tangerino import escala as escala_svc

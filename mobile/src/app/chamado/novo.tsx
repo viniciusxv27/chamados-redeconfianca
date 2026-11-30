@@ -7,12 +7,14 @@ import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-n
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EscolherPessoas } from '@/components/chamados/escolher-pessoas';
+import { Alternar } from '@/components/chamados/folha';
 import { Seletor } from '@/components/ui/seletor';
 import { Botao, BotaoIcone, Campo, Icone, Pressionavel, Segmentado, Tela, Texto } from '@/components/ui';
 import { estado, marca, raios } from '@/constants/theme';
 import { useAbrirChamado, useCategorias, useSetores } from '@/hooks/consultas';
 import { ErroApi, mensagemDoErro } from '@/services/api';
-import type { Prioridade } from '@/services/tipos';
+import type { Pessoa, Prioridade } from '@/services/tipos';
 import { useCores } from '@/providers/tema';
 import { tamanhoArquivo } from '@/utils/formatar';
 
@@ -33,6 +35,12 @@ export default function NovoChamado() {
   const [prioridade, setPrioridade] = useState<Prioridade>('MEDIA');
   const [local, setLocal] = useState('');
   const [anexos, setAnexos] = useState<ArquivoLocal[]>([]);
+  // "Para uma pessoa" (dispensa a categoria) e "Cópia" — o formulário de abrir chamado da web.
+  const [paraPessoa, setParaPessoa] = useState(false);
+  const [pessoa, setPessoa] = useState<Pessoa[]>([]);
+  const [copia, setCopia] = useState<Pessoa[]>([]);
+  const [contato, setContato] = useState('');
+  const [telefone, setTelefone] = useState('');
   const [erros, setErros] = useState<Record<string, string>>({});
   const abrir = useAbrirChamado();
 
@@ -71,7 +79,8 @@ export default function NovoChamado() {
   function validar() {
     const e: Record<string, string> = {};
     if (!setor) e.setor = 'Escolha o setor.';
-    if (setor && !categoria) e.categoria = 'Escolha a categoria.';
+    if (paraPessoa && !pessoa.length) e.para_pessoa = 'Escolha a pessoa.';
+    if (setor && !categoria && !paraPessoa) e.categoria = 'Escolha a categoria.';
     if (!titulo.trim()) e.titulo = 'Dê um título ao chamado.';
     if (!descricao.trim()) e.descricao = 'Descreva o que precisa.';
     if (ehManutencao && !local.trim()) e.local = 'Informe a loja/local para a Manutenção.';
@@ -85,7 +94,19 @@ export default function NovoChamado() {
       return;
     }
     abrir.mutate(
-      { titulo: titulo.trim(), descricao: descricao.trim(), setor: setor!, categoria: categoria!, prioridade, local: local.trim() || undefined, anexos },
+      {
+        titulo: titulo.trim(),
+        descricao: descricao.trim(),
+        setor: setor!,
+        categoria: categoria ?? 0,
+        prioridade,
+        local: local.trim() || undefined,
+        paraPessoa: paraPessoa ? (pessoa[0]?.id ?? null) : null,
+        copia: copia[0]?.id ?? null,
+        responsavelLocal: contato.trim() || undefined,
+        telefone: telefone.trim() || undefined,
+        anexos,
+      },
       {
         onSuccess: (chamado) => {
           if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -130,7 +151,7 @@ export default function NovoChamado() {
             {setor ? (
               <Animated.View entering={FadeIn} layout={LinearTransition}>
                 <Seletor
-                  rotulo="Categoria"
+                  rotulo={paraPessoa ? 'Categoria (opcional)' : 'Categoria'}
                   placeholder="Escolha a categoria"
                   itens={(categorias.data ?? []).map((c) => ({ id: c.id, nome: c.nome, detalhe: c.horas_solucao ? `Prazo padrão: ${c.horas_solucao} h` : undefined }))}
                   valor={categoria}
@@ -147,6 +168,17 @@ export default function NovoChamado() {
                     }
                   }}
                 />
+              </Animated.View>
+            ) : null}
+            <Alternar rotulo="Para uma pessoa" ajuda="Vai direto para alguém do setor (a categoria vira opcional)." valor={paraPessoa} aoMudar={(v) => (setParaPessoa(v), limparErro('para_pessoa'))} />
+            {paraPessoa ? (
+              <Animated.View entering={FadeIn} layout={LinearTransition} className="gap-1">
+                <EscolherPessoas escolhidas={pessoa} aoMudar={(l) => (setPessoa(l), limparErro('para_pessoa'))} multiplas={false} />
+                {erros.para_pessoa ? (
+                  <Texto variante="legenda" tom="perigo">
+                    {erros.para_pessoa}
+                  </Texto>
+                ) : null}
               </Animated.View>
             ) : null}
             {ehManutencao ? (
@@ -174,6 +206,12 @@ export default function NovoChamado() {
                 aoMudar={setPrioridade}
               />
             </View>
+          </Animated.View>
+
+          <Animated.View entering={FadeInDown.delay(150)} layout={LinearTransition} className="gap-4">
+            <EscolherPessoas rotulo="Cópia para (opcional)" escolhidas={copia} aoMudar={setCopia} multiplas={false} />
+            <Campo rotulo="Contato no local (opcional)" icone="person-circle-outline" placeholder="Quem atende no local" value={contato} onChangeText={setContato} />
+            <Campo rotulo="Telefone (opcional)" icone="call-outline" placeholder="(27) 99999-9999" value={telefone} onChangeText={setTelefone} keyboardType="phone-pad" />
           </Animated.View>
 
           <Animated.View entering={FadeInDown.delay(180)} layout={LinearTransition} className="gap-2">

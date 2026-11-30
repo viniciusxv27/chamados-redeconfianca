@@ -14,6 +14,13 @@ Regras:
   silencioso e o tipo desligado (comunicado, chamado) não recebem.
 - Aparelho que o Expo diz não existir mais (DeviceNotRegistered) é apagado.
 - Script de teste (teste_*.py) não envia — a mesma trava do WhatsApp e do e-mail.
+
+Avisos do portal que NÃO viram linha no sino também saem por aqui (avisar_pessoas /
+avisar_todos), sem mudar nada na web:
+- comunicado para grupo/pessoas: o aviso do post_save (notifications.signals) roda antes
+  de os destinatários entrarem no M2M e não acha ninguém — o push sai do m2m_changed;
+- disparo do painel do OneSignal (notifications.views.onesignal_send_notification), que
+  só vai para os navegadores.
 """
 import logging
 import os
@@ -25,7 +32,7 @@ from datetime import timedelta
 
 from django.db import DatabaseError, close_old_connections, models, transaction
 from django.db.models import Q
-from django.db.models.signals import post_save
+from django.db.models.signals import m2m_changed, post_save
 from django.dispatch import receiver
 from django.utils import timezone
 
@@ -86,6 +93,59 @@ def _item(obj):
                 'link': n.action_url or None, 'id': f'p-{obj.pk}' if obj.pk else None,
                 'aviso_id': n.pk, 'pref': PREFERENCIA_DO_TIPO['p'].get(n.notification_type)}
     return None
+
+
+def avisar_pessoas(user_ids, titulo, mensagem, link=None, pref=None, pular_quem_tem_no_sino=False):
+    """Push no app para um aviso do portal que não vira linha no sino. Nunca levanta erro.
+
+    pref: campo de NotificationPreference (ex.: 'communication_new') que a pessoa pode desligar.
+    pular_quem_tem_no_sino: quem já tem no sino um aviso com este mesmo link já recebeu o push
+    por ele (post_save/bulk_create) — não duplica.
+    """
+    try:
+        itens = [{'user_id': uid, 'titulo': titulo, 'mensagem': mensagem, 'link': link or None,
+                  'id': None, 'pref': pref, 'pular_link': bool(pular_quem_tem_no_sino and link)}
+                 for uid in dict.fromkeys(user_ids or []) if uid]
+        if itens:
+            transaction.on_commit(lambda: _enfileirar(itens))
+    except Exception:
+        logger.exception('push mobile: não deu para preparar o aviso')
+
+
+def avisar_todos(titulo, mensagem, link=None, pref=None):
+    """Push no app para todo mundo que entrou pelo app (quem tem aparelho é resolvido no envio)."""
+    try:
+        item = {'todos': True, 'user_id': None, 'titulo': titulo, 'mensagem': mensagem,
+                'link': link or None, 'id': None, 'pref': pref}
+        transaction.on_commit(lambda: _enfileirar([item]))
+    except Exception:
+        logger.exception('push mobile: não deu para preparar o aviso')
+
+
+@receiver(m2m_changed, sender='communications.Communication_recipients', dispatch_uid='api_mobile_push_comunicado')
+def _comunicado_ganhou_destinatarios(sender, instance, action, reverse, pk_set, **kwargs):
+    """Comunicado para grupo/pessoas: os destinatários entram depois do save, quando o aviso do
+    post_save (notifications.services.notify_communication_created) já passou sem achar ninguém.
+    Mesmo título, prévia e link desse aviso. "Para todos" já foi pelo sino: fica de fora."""
+    if action != 'post_add' or not pk_set:
+        return
+    try:
+        if reverse:  # user.received_communications.add(...): instance é a pessoa
+            from communications.models import Communication
+            pares = [(c, [instance.pk]) for c in Communication.objects.filter(pk__in=pk_set)]
+        else:
+            pares = [(instance, list(pk_set))]
+        for com, ids in pares:
+            if com.send_to_all or (com.active_until and com.active_until < timezone.now()):
+                continue  # "para todos" já foi pelo sino; vencido não é novidade
+            ids = [i for i in ids if i != com.sender_id]
+            mensagem = com.message or ''
+            mensagem = mensagem[:150] + '...' if len(mensagem) > 150 else mensagem
+            avisar_pessoas(ids, f'📢 Novo Comunicado: {com.title}', mensagem,
+                           link=f'/communications/{com.pk}/', pref='communication_new',
+                           pular_quem_tem_no_sino=True)
+    except Exception:
+        logger.exception('push mobile: aviso do comunicado não preparado')
 
 
 def avisar_criadas(objs):
@@ -194,19 +254,25 @@ def enviar_agora(itens):
     from .models import PushMobile
 
     resumo = {'mensagens': 0, 'enviadas': 0, 'falhas': 0, 'removidos': 0}
-    ids = {i['user_id'] for i in itens}
-    if not ids:
+    todos = any(i.get('todos') for i in itens)
+    ids = {i['user_id'] for i in itens if i.get('user_id')}
+    if not ids and not todos:
         return resumo
     limite = timezone.now() - timedelta(days=DIAS_SEM_USO)
     aparelhos = defaultdict(list)
-    for user_id, token in (PushMobile.objects
-                           .filter(sessao__user_id__in=ids, sessao__revogado_em__isnull=True,
-                                   sessao__user__is_active=True)
-                           .filter(Q(sessao__ultimo_uso__gte=limite) | Q(sessao__ultimo_uso__isnull=True))
-                           .values_list('sessao__user_id', 'token_expo')):
+    ativos = (PushMobile.objects
+              .filter(sessao__revogado_em__isnull=True, sessao__user__is_active=True)
+              .filter(Q(sessao__ultimo_uso__gte=limite) | Q(sessao__ultimo_uso__isnull=True)))
+    if not todos:
+        ativos = ativos.filter(sessao__user_id__in=ids)
+    for user_id, token in ativos.values_list('sessao__user_id', 'token_expo'):
         aparelhos[user_id].append(token)
     if not aparelhos:
         return resumo  # ninguém aqui entrou pelo app
+    if todos:  # "para todos" vira um item por pessoa com aparelho
+        itens = ([i for i in itens if not i.get('todos')]
+                 + [dict(i, user_id=uid, todos=False) for i in itens if i.get('todos') for uid in aparelhos])
+    itens = _sem_quem_ja_tem_no_sino(itens, aparelhos)
     prefs = {p.user_id: p for p in NotificationPreference.objects.filter(user_id__in=list(aparelhos))}
     _completar_ids(itens, aparelhos)
 
@@ -239,6 +305,24 @@ def enviar_agora(itens):
     if invalidos:
         resumo['removidos'], _ = PushMobile.objects.filter(token_expo__in=invalidos).delete()
     return resumo
+
+
+def _sem_quem_ja_tem_no_sino(itens, aparelhos):
+    """Tira quem já tem no sino (de qualquer dos dois) um aviso com o mesmo link: esse push já saiu.
+    Só para os itens de avisar_pessoas(pular_quem_tem_no_sino=True), e só de quem tem aparelho."""
+    from core.models import Notification
+    from notifications.models import UserNotification
+
+    conferir = [i for i in itens if i.get('pular_link') and i['user_id'] in aparelhos]
+    if not conferir:
+        return itens
+    links = {i['link'] for i in conferir}
+    pessoas = {i['user_id'] for i in conferir}
+    ja_tem = set(UserNotification.objects.filter(notification__action_url__in=links, user_id__in=pessoas)
+                 .values_list('user_id', 'notification__action_url'))
+    ja_tem |= set(Notification.objects.filter(related_url__in=links, user_id__in=pessoas)
+                  .values_list('user_id', 'related_url'))
+    return [i for i in itens if not (i.get('pular_link') and (i['user_id'], i['link']) in ja_tem)]
 
 
 def _completar_ids(itens, aparelhos):

@@ -1,17 +1,20 @@
 /**
  * Pessoa no Quadro de HC: função no quadro (e de onde veio), situação, admissão,
  * experiência, férias/afastado, marcas, movimentações agendadas e histórico.
- * Quem gerencia o quadro abre o ajuste manual daqui.
+ * Quem gerencia o quadro abre o ajuste manual, movimenta, escreve a observação e escolhe a meta
+ * do consultor (100/80/60%) daqui — as mesmas ações da linha da pessoa na web.
  */
 import { useLocalSearchParams } from 'expo-router';
-import { Linking, ScrollView, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Linking, ScrollView, View } from 'react-native';
 
 import { LinhaValor } from '@/components/modulos/comum';
-import { abrirAjuste } from '@/components/modulos/quadro_hc/navegar';
+import { Folha } from '@/components/modulos/quadro_hc/formulario';
+import { abrirAjuste, abrirMovimentacoes, abrirMovimentar } from '@/components/modulos/quadro_hc/navegar';
 import { SelosPessoa, corDoGrupo, dataCurta } from '@/components/modulos/quadro_hc/pecas';
-import { Avatar, BarraDetalhe, Botao, Cartao, EsqueletoLista, EstadoErro, Icone, Pressionavel, Tela, Texto } from '@/components/ui';
+import { Avatar, BarraDetalhe, Botao, Campo, Cartao, EsqueletoLista, EstadoErro, Icone, Pressionavel, Segmentado, Tela, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { usePessoaHC } from '@/hooks/modulos/quadro_hc';
+import { usePessoaHC, useSalvarMeta, useSalvarObservacao } from '@/hooks/modulos/quadro_hc';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { AjustePessoa, PessoaDetalhe } from '@/services/modulos/quadro_hc';
@@ -35,7 +38,12 @@ export default function PessoaHC() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 16, paddingBottom: 40 }}>
           {data.fora ? <Fora pessoa={data} /> : <Dentro pessoa={data} />}
-          {data.pode_gerenciar ? <Botao titulo="Ajuste manual no quadro" variante="secundario" icone="options-outline" onPress={() => abrirAjuste(data.id)} /> : null}
+          {data.pode_gerenciar ? (
+            <View className="gap-2">
+              {!data.fora ? <Botao titulo="Movimentar (loja, cargo, desligar)" icone="swap-horizontal" onPress={() => abrirMovimentar(data.id)} /> : null}
+              <Botao titulo="Ajuste manual no quadro" variante="secundario" icone="options-outline" onPress={() => abrirAjuste(data.id)} />
+            </View>
+          ) : null}
         </ScrollView>
       )}
     </Tela>
@@ -103,8 +111,10 @@ function Dentro({ pessoa: p }: { pessoa: Extract<PessoaDetalhe, { fora: false }>
         <LinhaValor rotulo="Função no quadro" valor={p.grupo} destaque cor={corDoGrupo(p.grupo)} />
         <LinhaValor rotulo="De onde veio" valor={ORIGEM[p.origem_funcao]} />
         {p.origem_funcao !== 'cargo' ? <LinhaValor rotulo="Pelo cargo seria" valor={p.cargo_grupo} /> : null}
-        {p.e_consultor && p.meta_pct ? <LinhaValor rotulo="Meta do consultor" valor={`${p.meta_pct}%`} /> : null}
+        {p.e_consultor && p.meta_pct && !p.pode_gerenciar ? <LinhaValor rotulo="Meta do consultor" valor={`${p.meta_pct}%`} /> : null}
       </Cartao>
+
+      {p.e_consultor && p.pode_gerenciar ? <MetaConsultor pessoa={p.id} atual={p.meta_pct ?? 100} /> : null}
 
       {p.ajuste ? <CartaoAjuste ajuste={p.ajuste} /> : null}
 
@@ -142,17 +152,10 @@ function Dentro({ pessoa: p }: { pessoa: Extract<PessoaDetalhe, { fora: false }>
         )}
       </Cartao>
 
-      {p.observacao ? (
-        <Cartao style={{ padding: 16, gap: 6 }}>
-          <Texto variante="corpoForte">Observação</Texto>
-          <Texto variante="legenda" tom="suave">
-            {p.observacao}
-          </Texto>
-        </Cartao>
-      ) : null}
+      {p.observacao || p.pode_gerenciar ? <Observacao pessoa={p.id} texto={p.observacao} podeEditar={p.pode_gerenciar} /> : null}
 
       {p.agendadas.length ? (
-        <Cartao style={{ padding: 16, gap: 8 }}>
+        <Cartao onPress={abrirMovimentacoes} acessibilidade="Ver as movimentações agendadas" style={{ padding: 16, gap: 8 }}>
           <Texto variante="corpoForte">Movimentações agendadas</Texto>
           {p.agendadas.map((a) => (
             <View key={a.id} className="flex-row gap-2">
@@ -181,6 +184,88 @@ function Dentro({ pessoa: p }: { pessoa: Extract<PessoaDetalhe, { fora: false }>
           ))}
         </Cartao>
       ) : null}
+    </>
+  );
+}
+
+const METAS = [
+  { valor: '100', rotulo: '100%' },
+  { valor: '80', rotulo: '80%' },
+  { valor: '60', rotulo: '60%' },
+] as const;
+
+/** O select "Meta" do consultor (quadro_hc/views.py:189): quanto da meta cheia ele recebe na divisão da loja. */
+function MetaConsultor({ pessoa, atual }: { pessoa: number; atual: number }) {
+  const salvar = useSalvarMeta();
+  const [valor, setValor] = useState(String(atual));
+  return (
+    <Cartao style={{ padding: 16, gap: 10 }}>
+      <Texto variante="corpoForte">Meta do consultor</Texto>
+      <Segmentado
+        opcoes={METAS.map((m) => ({ ...m }))}
+        valor={valor}
+        aoMudar={(v) => {
+          const anterior = valor;
+          setValor(v);
+          salvar.mutate(
+            { colaborador: pessoa, percentual: Number(v) },
+            {
+              onError: (e) => {
+                setValor(anterior);
+                Alert.alert('Quadro de HC', mensagemDoErro(e));
+              },
+            },
+          );
+        }}
+      />
+      <Texto variante="legenda" tom="fraco">
+        {salvar.isPending ? 'Salvando…' : 'Usada ao dividir a meta da loja no Gerenciamento de metas.'}
+      </Texto>
+    </Cartao>
+  );
+}
+
+/** Observação da pessoa no quadro (quadro_hc/views.py:124); vazia apaga. */
+function Observacao({ pessoa, texto, podeEditar }: { pessoa: number; texto: string; podeEditar: boolean }) {
+  const [aberta, setAberta] = useState(false);
+  const [rascunho, setRascunho] = useState(texto);
+  const salvar = useSalvarObservacao();
+  return (
+    <>
+    <Cartao
+      onPress={
+        podeEditar
+          ? () => {
+              setRascunho(texto);
+              setAberta(true);
+            }
+          : undefined
+      }
+      acessibilidade="Observação"
+      style={{ padding: 16, gap: 6 }}>
+      <View className="flex-row items-center justify-between">
+        <Texto variante="corpoForte">Observação</Texto>
+        {podeEditar ? (
+          <Texto variante="legenda" tom="marca">
+            {texto ? 'Editar' : 'Escrever'}
+          </Texto>
+        ) : null}
+      </View>
+      <Texto variante="legenda" tom="suave">
+        {texto || 'Sem observação.'}
+      </Texto>
+    </Cartao>
+      <Folha aberta={aberta} titulo="Observação no quadro" aoFechar={() => setAberta(false)}>
+        <View style={{ padding: 20, gap: 14 }}>
+          <Campo placeholder="Ex.: volta de licença em março" value={rascunho} onChangeText={setRascunho} maxLength={500} multiline />
+          {salvar.isError ? (
+            <Texto variante="legenda" tom="perigo">
+              {mensagemDoErro(salvar.error)}
+            </Texto>
+          ) : null}
+          <Botao titulo="Salvar" icone="checkmark" carregando={salvar.isPending} onPress={() => salvar.mutate({ colaborador: pessoa, texto: rascunho.trim() }, { onSuccess: () => setAberta(false) })} />
+        </View>
+      </Folha>
     </>
   );
 }

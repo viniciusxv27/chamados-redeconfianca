@@ -1,7 +1,7 @@
 /**
  * Usuários — a lista de /users/manage/users/ no celular: busca por nome, login,
  * e-mail ou setor e filtros de situação, setor e hierarquia (os mesmos da web).
- * Editar, ativar/desativar, senha e liberações ficam no portal.
+ * Gestão (pré-cadastro, grupos e o resto do /users/manage/) pela engrenagem; editar na ficha.
  */
 import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,7 +14,6 @@ import { marca } from '@/constants/theme';
 import { useOpcoesUsuarios, useUsuarios } from '@/hooks/modulos/usuarios';
 import { mensagemDoErro } from '@/services/api';
 import type { Hierarquia, SituacaoUsuario, UsuarioResumo } from '@/services/modulos/usuarios';
-import { abrirNoPortal } from '@/utils/links';
 import { EsqueletoRodape } from '@/components/ui/esqueleto';
 
 const SITUACOES: { valor: SituacaoUsuario | ''; rotulo: string }[] = [
@@ -52,7 +51,7 @@ export default function Usuarios() {
 
   return (
     <Tela>
-      <BarraDetalhe direita={<BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal('/users/manage/users/')} />} />
+      <BarraDetalhe direita={<BotaoIcone icone="settings-outline" rotulo="Gestão de usuários" onPress={() => router.push('/modulo/usuarios/gestao' as Href)} />} />
       <CabecalhoGrande
         titulo="Usuários"
         subtitulo={isPending ? ' ' : `${total} ${total === 1 ? 'pessoa' : 'pessoas'}${opcoes.data ? ` · ${opcoes.data.totais.ativos} ativas no portal` : ''}`}

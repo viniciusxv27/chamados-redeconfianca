@@ -74,6 +74,8 @@ export default function Bloqueado() {
       <Animated.View entering={FadeInDown.delay(220)} className="gap-3 px-6">
         {bloqueio?.tipo === 'curso' ? (
           <Botao titulo="Enviar comprovante do curso" icone="cloud-upload-outline" tamanho="lg" onPress={() => router.push('/modulo/cursos' as never)} />
+        ) : bloqueio?.tipo === 'jornada' ? (
+          <Botao titulo="Bater ponto" icone="finger-print" tamanho="lg" onPress={() => router.push('/modulo/ponto/bater' as never)} />
         ) : bloqueio?.tipo !== 'ferias' ? (
           <Botao titulo="Resolver no portal" icone="open-outline" tamanho="lg" onPress={() => abrirNoPortal(bloqueio?.caminho_web ?? '/')} />
         ) : null}

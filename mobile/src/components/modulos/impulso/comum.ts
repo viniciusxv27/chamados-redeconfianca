@@ -46,3 +46,38 @@ export function pontos(valor: number | null | undefined) {
   if (valor == null) return '—';
   return valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 }
+
+/**
+ * Endereço do portal (/impulso/…) → tela nativa do Impulso no app, ou null quando a página só existe no portal.
+ * Usado pelo cartão da home; o mesmo mapa vale para os links das notificações (utils/links.ts).
+ */
+const ROTAS_DO_IMPULSO: [RegExp, (m: RegExpMatchArray, busca: Record<string, string>) => string][] = [
+  [/^\/impulso\/metas\/nova\/?$/, (_m, q) => `/modulo/impulso/nova${q.tarefa ? `?tarefa=${q.tarefa}&colaborador=${q.colaborador ?? ''}` : ''}`],
+  [/^\/impulso\/metas\/solicitacoes\/?$/, () => '/modulo/impulso/solicitacoes'],
+  [/^\/impulso\/metas\/(\d+)\/editar\/?$/, (m) => `/modulo/impulso/editar/${m[1]}`],
+  [/^\/impulso\/metas\/(\d+)\/duplicar\/solicitar\/?$/, (m) => `/modulo/impulso/duplicar/${m[1]}`],
+  [/^\/impulso\/metas\/(\d+)\/?$/, (m) => `/modulo/impulso/${m[1]}`],
+  [/^\/impulso\/metas\/?$/, () => '/modulo/impulso/metas'],
+  [/^\/impulso\/conectar\/conferir\/?$/, () => '/modulo/impulso/conectar/conferir'],
+  [/^\/impulso\/conectar\/(\d+)\/?$/, (m) => `/modulo/impulso/conectar/${m[1]}`],
+  [/^\/impulso\/conectar\/?$/, () => '/modulo/impulso/conectar'],
+  [/^\/impulso\/inovar\/nova\/?$/, () => '/modulo/impulso/inovar/nova'],
+  [/^\/impulso\/inovar\/?$/, () => '/modulo/impulso/inovar'],
+  [/^\/impulso\/?$/, () => '/modulo/impulso'],
+];
+
+export function rotaDoImpulso(link: string | null | undefined): string | null {
+  if (!link) return null;
+  const [caminho, consulta = ''] = link.replace(/^https?:\/\/[^/]+/, '').split('?');
+  // Sem URLSearchParams: no React Native ele nem sempre tem o get().
+  const busca: Record<string, string> = {};
+  for (const par of consulta.split('&')) {
+    const [k, v = ''] = par.split('=');
+    if (k) busca[decodeURIComponent(k)] = decodeURIComponent(v);
+  }
+  for (const [padrao, rota] of ROTAS_DO_IMPULSO) {
+    const m = caminho.match(padrao);
+    if (m) return rota(m, busca);
+  }
+  return null;
+}

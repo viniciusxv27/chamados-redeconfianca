@@ -14,12 +14,13 @@ Regras de onde vieram (app ``cursos``):
 - Arquivo do comprovante (link assinado): o dono ou um gestor — quem a web deixa ver o link
   (meus_cursos.html:153 e _pessoa_row.html:78).
 
-Fica no portal: publicar/editar curso, capacitação inicial, aprovar/recusar comprovante,
-exportar CSV, cobrança no WhatsApp das lojas e a configuração do módulo.
+Publicar/editar curso, capacitação inicial, aprovar/recusar comprovante (e em lote), planilha,
+cobrança no WhatsApp das lojas, histórico e analítico moram em ``cursos_gestao.py``. Só a
+configuração do módulo (SUPERADMIN) abre o portal dentro do app.
 """
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.urls import path
+from django.urls import include, path
 from django.utils import timezone
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
 from rest_framework.exceptions import PermissionDenied
@@ -207,7 +208,7 @@ def enviar(request, pk):
 def gestao(request):
     """Quadro por loja, só leitura (cursos/views.py:gestao, linha 216)."""
     from cursos.models import Comprovante, ConfiguracaoCursos, Curso
-    from cursos.permissions import e_gestor
+    from cursos.permissions import e_gestor, e_superadmin
     from cursos.views import ORDEM_SITUACAO, SEM_LOJA, _loja, _pessoas_do_curso, _situacao
     cfg = ConfiguracaoCursos.get()
     if not e_gestor(request.user, cfg):
@@ -266,6 +267,8 @@ def gestao(request):
         'percentual': round(totais['entregues'] * 100 / totais['pessoas']) if totais['pessoas'] else 0,
         'lojas': lojas,
         'caminho_web': f'/cursos/gestao/?curso={curso.id}' if curso else '/cursos/gestao/',
+        'planilha': link(request, 'cursos_quadro_csv', curso.id) if curso else None,
+        'superadmin': e_superadmin(request.user),
     })
 
 
@@ -275,3 +278,7 @@ urlpatterns = [
     path('<int:pk>/', detalhe, name='cursos_detalhe'),
     path('<int:pk>/comprovante/', enviar, name='cursos_enviar'),
 ]
+
+from . import cursos_gestao  # noqa: E402
+
+urlpatterns += [path('', include(cursos_gestao.urlpatterns))]

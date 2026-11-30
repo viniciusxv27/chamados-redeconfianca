@@ -3,6 +3,8 @@
  * da web: setor, grupo, hierarquia e liberação individual), com busca e filtro
  * por origem. O painel abre dentro do app, na tela inteira (/power-bi/<id>/app/).
  */
+import { useSessao } from '@/providers/sessao';
+import { MaisNoPortal } from '@/components/chamados/folha';
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
@@ -54,6 +56,7 @@ function semAcento(s: string) {
 }
 
 export default function PowerBi() {
+  const superadmin = !!useSessao().usuario?.superadmin;
   const { data, isPending, error, refetch, isRefetching } = useDashboards();
   const [busca, setBusca] = useState('');
   const [origem, setOrigem] = useState<Origem>('todos');
@@ -108,8 +111,16 @@ export default function PowerBi() {
             ))
           )}
           <Texto variante="legenda" tom="fraco" className="mt-1">
-            Os painéis abrem no navegador. Alguns pedem o login do portal ou da Microsoft na primeira vez.
+            Os painéis abrem dentro do app (dá para virar o celular). Alguns pedem o login da Microsoft na primeira vez.
           </Texto>
+          <MaisNoPortal
+            titulo="Gestão do Power BI (portal)"
+            itens={[
+              superadmin && { rotulo: 'Relatórios e acessos', caminho: '/power-bi/manage/', icone: 'settings-outline' },
+              superadmin && { rotulo: 'Cadastrar relatório', caminho: '/power-bi/manage/create/', icone: 'add-circle-outline' },
+              superadmin && { rotulo: 'Exportar lista (Excel)', caminho: '/power-bi/manage/export-excel/', icone: 'download-outline' },
+            ]}
+          />
         </>
       )}
     </TelaModulo>

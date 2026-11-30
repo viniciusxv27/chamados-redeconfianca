@@ -22,3 +22,29 @@ export function abrirAjuste(id: number) {
 export function abrirPrevisto(id: number) {
   router.push({ pathname: '/modulo/quadro_hc/previsto/[id]', params: { id: String(id) } } as unknown as Href);
 }
+
+export function abrirMovimentacoes() {
+  router.push('/modulo/quadro_hc/movimentacoes' as Href);
+}
+
+/** Nova movimentação (com a pessoa já escolhida, se vier). */
+export function abrirMovimentar(colaborador?: number) {
+  router.push({ pathname: '/modulo/quadro_hc/movimentar', params: colaborador ? { colaborador: String(colaborador) } : {} } as unknown as Href);
+}
+
+export function abrirCarteiras() {
+  router.push('/modulo/quadro_hc/carteiras' as Href);
+}
+
+/** Carteira para editar (id) ou nova ('nova'). */
+export function abrirCarteira(id: number | 'nova') {
+  router.push({ pathname: '/modulo/quadro_hc/carteira/[id]', params: { id: String(id) } } as unknown as Href);
+}
+
+export function abrirAcessos() {
+  router.push('/modulo/quadro_hc/acessos' as Href);
+}
+
+export function abrirImportar() {
+  router.push('/modulo/quadro_hc/importar' as Href);
+}

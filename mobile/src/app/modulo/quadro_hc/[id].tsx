@@ -2,19 +2,21 @@
  * Loja do Quadro de HC: previsto × real × diferença (por função), a composição,
  * as pessoas (status, admissão, férias/afastado, marcas) e as vagas em aberto.
  * Chega com os filtros de item da rede (busca, cargo, rápido) e dá para ver todos.
+ * Quem gerencia abre e fecha vaga (quadro_hc/views.py:135-152) e exporta a loja em .xlsx.
  */
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 
+import { exportarPlanilha, Folha } from '@/components/modulos/quadro_hc/formulario';
 import { abrirPessoa, abrirPrevisto } from '@/components/modulos/quadro_hc/navegar';
 import { BarraComposicao, CartaoPessoa, CartaoVaga, NumerosHC, SeloHC, TabelaComparacao, corDoGrupo, dataCurta } from '@/components/modulos/quadro_hc/pecas';
-import { BarraDetalhe, Botao, BotaoIcone, Cartao, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
+import { BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
+import { Seletor } from '@/components/ui/seletor';
 import { estado, marca } from '@/constants/theme';
-import { useLojaHC } from '@/hooks/modulos/quadro_hc';
+import { useAbrirVaga, useFecharVaga, useLojaHC, useOpcoesQuadroHC } from '@/hooks/modulos/quadro_hc';
 import { mensagemDoErro } from '@/services/api';
 import type { FiltroQuadro, LojaDetalhe, PessoaHC, Rapido } from '@/services/modulos/quadro_hc';
-import { abrirNoPortal } from '@/utils/links';
 
 const ROTULO_RAPIDO: Record<Rapido, string> = {
   alerta: 'com alerta',
@@ -39,7 +41,7 @@ export default function LojaHC() {
 
   return (
     <Tela>
-      <BarraDetalhe titulo={data?.loja.nome ?? 'Loja'} direita={<BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal('/quadro-hc/')} />} />
+      <BarraDetalhe titulo={data?.loja.nome ?? 'Loja'} direita={<BotaoIcone icone="download-outline" rotulo="Exportar esta loja (.xlsx)" onPress={() => void exportarPlanilha({ loja: id })} />} />
       {isPending ? (
         <View className="px-5 pt-2">
           <EsqueletoLista quantos={5} />
@@ -116,13 +118,27 @@ function PainelHC({ dados }: { dados: LojaDetalhe }) {
         </Texto>
       )}
       {dados.pode_gerenciar ? (
-        <Botao titulo={l.total_previsto ? 'Editar HC previsto' : 'Cadastrar HC previsto'} variante="secundario" tamanho="sm" icone="create-outline" onPress={() => abrirPrevisto(l.id)} />
+        <View className="flex-row gap-2">
+          <View className="flex-1">
+            <Botao titulo={l.total_previsto ? 'Editar previsto' : 'Cadastrar previsto'} variante="secundario" tamanho="sm" icone="create-outline" onPress={() => abrirPrevisto(l.id)} />
+          </View>
+          <View className="flex-1">
+            <NovaVaga loja={l.id} nomeLoja={l.nome} />
+          </View>
+        </View>
       ) : null}
     </Cartao>
   );
 }
 
 function Pessoas({ dados }: { dados: LojaDetalhe }) {
+  const fechar = useFecharVaga();
+  function fecharVaga(id: number, cargo: string) {
+    Alert.alert(`Fechar a vaga de ${cargo}?`, 'Ela sai das vagas em aberto da loja.', [
+      { text: 'Voltar', style: 'cancel' },
+      { text: 'Fechar vaga', onPress: () => fechar.mutate(id, { onError: (e) => Alert.alert('Quadro de HC', mensagemDoErro(e)) }) },
+    ]);
+  }
   // Agrupadas por função, na ordem que o servidor já manda (a da planilha do quadro).
   const grupos = useMemo(() => {
     const mapa = new Map<string, { p: PessoaHC; i: number }[]>();
@@ -160,6 +176,7 @@ function Pessoas({ dados }: { dados: LojaDetalhe }) {
               key={`v${v.id}`}
               titulo={v.cargo}
               detalhe={[v.observacao, `Aberta ${dataCurta(v.aberta_em) ?? ''}${v.aberta_por ? ` por ${v.aberta_por}` : ''}`].filter(Boolean).join(' · ')}
+              aoFechar={dados.pode_gerenciar ? () => fecharVaga(v.id, v.cargo) : undefined}
             />
           ))}
           {dados.vagas_previstas.map((v, i) => (
@@ -168,5 +185,51 @@ function Pessoas({ dados }: { dados: LojaDetalhe }) {
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** Abrir vaga na loja (quadro_hc/views.py:135): cargo e observação. */
+function NovaVaga({ loja, nomeLoja }: { loja: number; nomeLoja: string }) {
+  const [aberta, setAberta] = useState(false);
+  const [cargoLista, setCargoLista] = useState(0);
+  const [cargo, setCargo] = useState('');
+  const [obs, setObs] = useState('');
+  const opcoes = useOpcoesQuadroHC();
+  const abrir = useAbrirVaga();
+  const cargos = useMemo(() => (opcoes.data?.cargos ?? []).map((c, i) => ({ id: i + 1, nome: c })), [opcoes.data]);
+  const escolhido = cargo.trim() || (cargoLista ? (opcoes.data?.cargos[cargoLista - 1] ?? '') : '');
+
+  function salvar() {
+    abrir.mutate(
+      { setor: loja, cargo: escolhido, observacao: obs.trim() },
+      {
+        onSuccess: (r) => {
+          setAberta(false);
+          setCargo('');
+          setCargoLista(0);
+          setObs('');
+          Alert.alert('Quadro de HC', r.msg ?? 'Vaga aberta.');
+        },
+      },
+    );
+  }
+
+  return (
+    <>
+      <Botao titulo="Abrir vaga" variante="secundario" tamanho="sm" icone="person-add-outline" onPress={() => setAberta(true)} />
+      <Folha aberta={aberta} titulo={`Abrir vaga na ${nomeLoja}`} aoFechar={() => setAberta(false)}>
+        <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
+          <Seletor rotulo="Cargo" placeholder="Escolha o cargo" itens={cargos} valor={cargoLista || null} aoEscolher={setCargoLista} carregando={opcoes.isPending} />
+          <Campo rotulo="Ou escreva o cargo" placeholder="Ex.: CONSULTOR DE VENDAS" value={cargo} onChangeText={setCargo} autoCapitalize="characters" maxLength={100} />
+          <Campo rotulo="Observação" placeholder="Opcional" value={obs} onChangeText={setObs} maxLength={300} />
+          {abrir.isError ? (
+            <Texto variante="legenda" tom="perigo">
+              {mensagemDoErro(abrir.error)}
+            </Texto>
+          ) : null}
+          <Botao titulo="Abrir vaga" icone="checkmark" desativado={!escolhido} carregando={abrir.isPending} onPress={salvar} />
+        </ScrollView>
+      </Folha>
+    </>
   );
 }

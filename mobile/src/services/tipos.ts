@@ -64,6 +64,10 @@ export type Comentario = {
   autor: Pessoa | null;
   criado_em: string;
   sou_eu: boolean;
+  /** Quem escreveu e quem responde pelo chamado apagam (fica no histórico). */
+  pode_excluir?: boolean;
+  excluido?: boolean;
+  excluido_info?: string | null;
 };
 
 export type Anexo = {
@@ -73,19 +77,66 @@ export type Anexo = {
   tipo: string;
   url: string | null;
   enviado_em: string;
+  enviado_por?: string | null;
+  pode_apagar?: boolean;
 };
+
+/** O que a pessoa pode fazer no chamado (as condições do detalhe da web). */
+export type AcoesChamado = {
+  assumir: boolean;
+  atribuir: boolean;
+  anexar: boolean;
+  etiquetar: boolean;
+  prioridade: boolean;
+  aprovar_solucao: boolean;
+  resolver: boolean;
+  encerrar_sem_solucao: boolean;
+  reabrir: boolean;
+  mudar_status: { valor: StatusChamado; rotulo: string }[];
+  responder: boolean;
+  editar: boolean;
+  excluir: boolean;
+};
+
+export type Etiqueta = { id: number; nome: string; cor: string | null };
 
 export type Chamado = ChamadoResumo & {
   descricao: string;
   solucao: string | null;
   local: string | null;
+  responsavel_local?: string | null;
+  telefone?: string | null;
+  setor_id?: number;
+  categoria_id?: number | null;
+  motivo_encerramento?: string | null;
+  detalhe_encerramento?: string | null;
   auxiliares: Pessoa[];
-  tags: { nome: string; cor: string | null }[];
+  tags: (Omit<Etiqueta, 'id'> & { id?: number })[];
   comentarios: Comentario[];
   anexos: Anexo[];
+  historico?: { id: number; de: string | null; para: string; observacao: string; quem: string | null; em: string }[];
   pode_comentar: boolean;
+  acoes?: AcoesChamado;
   url_web: string;
 };
+
+/** Resposta das ações do chamado: o detalhe atualizado (null se a pessoa deixou de ver). */
+export type RespostaAcaoChamado = { ok: true; mensagem: string; chamado: Chamado | null; avisos?: string[] };
+
+export type OpcoesChamados = {
+  setores: Opcao[];
+  categorias: (Opcao & { setor_id: number })[];
+  etiquetas: Etiqueta[];
+  prioridades: { valor: Prioridade; rotulo: string }[];
+  status: { valor: StatusChamado; rotulo: string }[];
+  motivos_encerramento: { valor: string; rotulo: string }[];
+  filtros_avancados: boolean;
+  superadmin: boolean;
+  url_exportar: string;
+  url_historico: string;
+};
+
+export type PessoaBusca = Pessoa & { cargo?: string | null };
 
 export type SituacaoComunicado = 'NAO_VISUALIZADO' | 'ESTOU_CIENTE' | 'ESTOU_COM_DUVIDA';
 
@@ -113,6 +164,10 @@ export type AnexoComunicado = { id: number; tipo: 'video' | 'pdf'; nome: string;
 
 export type Comunicado = ComunicadoResumo & {
   texto: string;
+  /** Quem enviou e o SUPERADMIN editam e excluem. */
+  pode_editar?: boolean;
+  total_comentarios?: number;
+  visualizacoes?: number;
   /** SUPERADMIN e quem enviou veem o status de cada destinatário. */
   pode_ver_destinatarios?: boolean;
   /** Quem só acompanha (enviou / SUPERADMIN fora da lista) não marca "Estou ciente". */
@@ -237,3 +292,52 @@ export type PostSocial = {
   pode_apagar: boolean;
 };
 export type PaginaSocial = { resultados: PostSocial[]; tem_mais: boolean; ultimo: number | null };
+
+/** Comentários do comunicado (o detalhe da web). */
+export type ComentarioComunicado = { id: number; autor: Pessoa | null; texto: string; criado_em: string; pode_apagar: boolean };
+
+export type OpcoesComunicado = {
+  grupos: { id: number; nome: string; membros: number }[];
+  maximo_anexos: number;
+  limites_mb: { imagem: number; video: number; pdf: number };
+};
+
+export type EdicaoComunicado = {
+  id: number;
+  titulo: string;
+  cor_titulo: string;
+  texto: string;
+  para_todos: boolean;
+  fixado: boolean;
+  popup: boolean;
+  obrigatorio: boolean;
+  ativo_de: string | null;
+  ativo_ate: string | null;
+  pessoas: Pessoa[];
+  total_destinatarios: number;
+  imagem: string | null;
+};
+
+/** Perfil e conta (/n/perfil/). */
+export type ItemPreferencia = { chave: string; rotulo: string; ligado: boolean };
+export type PreferenciasNotificacao = {
+  canais: ItemPreferencia[];
+  tipos: ItemPreferencia[];
+  silencio: { ligado: boolean; inicio: string; fim: string };
+};
+export type PerfilConta = {
+  usuario: Usuario;
+  editaveis: { email: string; telefone: string; disc: string; blusa: string; calca: string };
+  cadastro: { cargo: string | null; admissao: string | null; setor: string | null };
+  notificacoes: PreferenciasNotificacao;
+  popup_experiencia: { ligado: boolean } | null;
+  url_configuracoes: string;
+  url_extrato_cs: string;
+  url_ajuda: string;
+};
+
+export type DestinosReconhecimento = { pessoas: PessoaBusca[]; setores: Opcao[] };
+
+/** Busca global (/n/busca/ ← core/busca.py do portal). */
+export type ItemBusca = { titulo: string; sub: string; url: string; rota_app: string | null };
+export type GrupoBusca = { titulo: string; icone: string; itens: ItemBusca[] };

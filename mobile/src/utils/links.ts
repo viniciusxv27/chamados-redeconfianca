@@ -9,27 +9,81 @@ import { URL_PORTAL } from '@/services/api';
 
 /** URL do portal (o que vem nas notificações) → tela do módulo no app. Ordem importa: o específico antes. */
 const ROTAS_DE_MODULO: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^\/impulso\/metas\/nova\/?$/, () => '/modulo/impulso/nova'],
+  [/^\/impulso\/metas\/solicitacoes\/?$/, () => '/modulo/impulso/solicitacoes'],
+  [/^\/impulso\/metas\/(\d+)\/editar\/?$/, (m) => `/modulo/impulso/editar/${m[1]}`],
+  [/^\/impulso\/metas\/(\d+)\/duplicar\/solicitar\/?$/, (m) => `/modulo/impulso/duplicar/${m[1]}`],
+  [/^\/impulso\/conectar\/conferir\/?$/, () => '/modulo/impulso/conectar/conferir'],
+  [/^\/impulso\/conectar\/(\d+)\/?$/, (m) => `/modulo/impulso/conectar/${m[1]}`],
+  [/^\/impulso\/conectar\/?$/, () => '/modulo/impulso/conectar'],
+  [/^\/impulso\/inovar\/nova\/?$/, () => '/modulo/impulso/inovar/nova'],
+  [/^\/impulso\/inovar\/?$/, () => '/modulo/impulso/inovar'],
   [/^\/impulso\/metas\/(\d+)\/?$/, (m) => `/modulo/impulso/${m[1]}`],
   [/^\/impulso\/metas\/?$/, () => '/modulo/impulso/metas'],
   [/^\/impulso\/(acompanhamento\/?)?$/, () => '/modulo/impulso'], // Conectar, Inovar etc. seguem no portal
   [/^\/ponto\/solicitacoes\/(\d+)\/?/, (m) => `/modulo/ponto/${m[1]}`],
   [/^\/ponto\/dp\/?$/, () => '/modulo/ponto/caixa'],
   [/^\/ponto\/solicitacoes\/?$/, () => '/modulo/ponto/solicitacoes'],
+  [/^\/ponto\/bloqueado\/?$/, () => '/modulo/ponto/bater'],
+  [/^\/ponto\/ajustes\/?$/, () => '/modulo/ponto/ajustes'],
+  [/^\/ponto\/equipe\/?$/, () => '/modulo/ponto/equipe'],
+  [/^\/ponto\/folhas\/?$/, () => '/modulo/ponto/folha-mes'],
+  [/^\/ponto\/relatorio\/?$/, () => '/modulo/ponto/relatorio'],
+  [/^\/ponto\/faltas\/?$/, () => '/modulo/ponto/faltas'],
+  [/^\/ponto\/assiduidade\/?$/, () => '/modulo/ponto/assiduidade'],
+  [/^\/ponto\/escala\/?$/, () => '/modulo/ponto/escala'],
+  [/^\/ferias\/equipe\/?$/, () => '/modulo/ponto/ferias-equipe'],
+  [/^\/ferias\/?$/, () => '/modulo/ponto/ferias'],
+  [/^\/folha-ponto\/admin\/importar\/?$/, () => '/modulo/folha_ponto/importar'],
+  [/^\/folha-ponto\/admin\/acessos\/?$/, () => '/modulo/folha_ponto/acessos'],
+  [/^\/folha-ponto\/admin\/?$/, () => '/modulo/folha_ponto/admin'],
+  [/^\/folha-ponto\/(\d+)\/?$/, (m) => `/modulo/folha_ponto/${m[1]}`],
+  [/^\/folha-ponto\/?$/, () => '/modulo/folha_ponto'],
   [/^\/ponto\/?$/, () => '/modulo/ponto'], // "Meu ponto" do Tangerino mora em /ponto/
+  [/^\/contracheque\/admin\/informes\/?$/, () => '/modulo/contracheque/gestao/informes'],
+  [/^\/contracheque\/admin\/?$/, () => '/modulo/contracheque/gestao'],
   [/^\/contracheque\/informes\/(\d+)\/?$/, (m) => `/modulo/contracheque/informe/${m[1]}`],
   [/^\/contracheque\/(\d+)\/?$/, (m) => `/modulo/contracheque/${m[1]}`],
   [/^\/contracheque\/?$/, () => '/modulo/contracheque'],
   [/^\/documentos\/(\d+)\/?$/, (m) => `/modulo/documentos/${m[1]}`],
   [/^\/documentos\/?$/, () => '/modulo/documentos'],
   [/^\/checklists\/view\/(\d+)\/?$/, (m) => `/modulo/checklists/${m[1]}`],
+  [/^\/checklists\/admin\/approvals\/?$/, () => '/modulo/checklists/gestao/aprovacoes'],
+  [/^\/checklists\/admin\/pending-assignments\/?$/, () => '/modulo/checklists/gestao/pendentes'],
+  [/^\/checklists\/my\/?$/, () => '/modulo/checklists/lista'],
+  [/^\/checklists\/today\/?$/, () => '/modulo/checklists'],
   [/^\/checklists\/?$/, () => '/modulo/checklists'],
   [/^\/cameras\/alertas\/(\d+)\/?$/, (m) => `/modulo/cameras/alerta/${m[1]}`],
+  [/^\/cameras\/alertas\/?$/, () => '/modulo/cameras/alertas'],
+  [/^\/cameras\/loja\/(\d+)\/?$/, (m) => `/modulo/cameras/loja/${m[1]}`],
+  [/^\/cameras\/indicadores\/?$/, () => '/modulo/cameras/indicadores'],
+  [/^\/cameras\/aprendizado\/?$/, () => '/modulo/cameras/aprendizado'],
+  [/^\/cameras\/configuracao\/(\d+)\/?$/, (m) => `/modulo/cameras/gravador/${m[1]}`],
+  [/^\/cameras\/configuracao\/?$/, () => '/modulo/cameras/configuracao'],
+  [/^\/cameras\/?$/, () => '/modulo/cameras'],
+  [/^\/quadro-hc\/importar\/?$/, () => '/modulo/quadro_hc/importar'],
+  [/^\/quadro-hc\/acessos\/?$/, () => '/modulo/quadro_hc/acessos'],
   [/^\/quadro-hc\/?$/, () => '/modulo/quadro_hc'],
+  [/^\/cursos\/gestao\/cobrar\/?$/, () => '/modulo/cursos/cobrar'],
+  [/^\/cursos\/gestao\/novo\/?$/, () => '/modulo/cursos/curso'],
+  [/^\/cursos\/gestao\/(\d+)\/editar\/?$/, (m) => `/modulo/cursos/curso?id=${m[1]}`],
+  [/^\/cursos\/gestao\/(\d+)\/capacitacao\/?$/, (m) => `/modulo/cursos/capacitacao?id=${m[1]}`],
+  [/^\/cursos\/gestao\/?$/, () => '/modulo/cursos/gestao'],
+  [/^\/cursos\/historico\/(\d+)\/?$/, (m) => `/modulo/cursos/analitico?id=${m[1]}`],
+  [/^\/cursos\/historico\/?$/, () => '/modulo/cursos/historico'],
+  [/^\/cursos\/bloqueado\/?$/, () => '/modulo/cursos'],
   [/^\/cursos\/?$/, () => '/modulo/cursos'],
+  [/^\/prizes\/my-redemptions\/?$/, () => '/modulo/mercadinho/resgates'],
+  [/^\/prizes\/manage\/?$/, () => '/modulo/mercadinho/gestao'],
+  [/^\/prizes\/redemptions\/?$/, () => '/modulo/mercadinho/gestao/resgates'],
+  [/^\/prizes\/sugestoes\/?$/, () => '/modulo/mercadinho/gestao/sugestoes'],
+  [/^\/prizes\/discounts\/?$/, () => '/modulo/mercadinho/gestao/descontos'],
+  [/^\/prizes\/(\d+)\/edit\/?$/, (m) => `/modulo/mercadinho/gestao/premio?id=${m[1]}`],
   [/^\/prizes\/?$/, () => '/modulo/mercadinho'],
   [/^\/facilitador\/?$/, () => '/modulo/facilitador'],
   [/^\/power-bi\/metas\/?$/, () => '/modulo/power_bi_metas'],
   [/^\/power-bi\/?$/, () => '/modulo/power_bi'],
+  [/^\/agenda\/transcricoes\/nova\/?$/, () => '/modulo/agenda/gravar'],
   [/^\/agenda\/transcricoes\/(\d+)\/?$/, (m) => `/modulo/agenda/transcricao/${m[1]}`],
   [/^\/agenda\/transcricoes\/?$/, () => '/modulo/agenda/transcricoes'],
   [/^\/agenda\/solicitacoes\/?$/, () => '/modulo/agenda/solicitacoes'],
@@ -39,8 +93,49 @@ const ROTAS_DE_MODULO: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^\/simulator\/?$/, () => '/modulo/simulador'],
   [/^\/gestao-metas\/(\d{4}-\d{2})\/?$/, (m) => `/modulo/gestao_metas/${m[1]}`],
   [/^\/gestao-metas\/(\d{4}-\d{2})\/historico\/?$/, (m) => `/modulo/gestao_metas/historico?codigo=${m[1]}`],
+  [/^\/gestao-metas\/importar\/?$/, () => '/modulo/gestao_metas/importar'],
+  [/^\/gestao-metas\/importacoes\/(\d+)\/?$/, (m) => `/modulo/gestao_metas/importacao/${m[1]}`],
+  [/^\/gestao-metas\/lojas\/?$/, () => '/modulo/gestao_metas/lojas'],
+  [/^\/gestao-metas\/acessos\/?$/, () => '/modulo/gestao_metas/acessos'],
   [/^\/gestao-metas\/?$/, () => '/modulo/gestao_metas'],
+  [/^\/progresso\/pessoa\/(\d+)\/?$/, (m) => `/modulo/progresso/pessoa/${m[1]}`],
+  [/^\/progresso\/painel\/?$/, () => '/modulo/progresso/painel'],
+  [/^\/progresso\/?$/, () => '/modulo/progresso'],
+  [/^\/assistente\/documentos\/(\d+)\/?$/, (m) => `/modulo/assistente/documento/${m[1]}`],
+  [/^\/assistente\/documentos\/?$/, () => '/modulo/assistente/documentos'],
+  [/^\/assistente\/?$/, () => '/modulo/assistente'],
+  [/^\/financeiro\/titulo\/(\d+)\/?$/, (m) => `/modulo/financeiro/titulo/${m[1]}`],
+  [/^\/financeiro\/notas\/(\d+)\/?$/, (m) => `/modulo/financeiro/nota/${m[1]}`],
+  [/^\/financeiro\/notas\/?$/, () => '/modulo/financeiro/notas'],
+  [/^\/financeiro\/pagar\/?$/, () => '/modulo/financeiro/titulos?tipo=PAGAR'],
+  [/^\/financeiro\/receber\/?$/, () => '/modulo/financeiro/titulos?tipo=RECEBER'],
+  [/^\/financeiro\/pagas\/?$/, () => '/modulo/financeiro/baixas?tipo=PAGAR'],
+  [/^\/financeiro\/recebidas\/?$/, () => '/modulo/financeiro/baixas?tipo=RECEBER'],
+  [/^\/financeiro\/baixas\/?$/, () => '/modulo/financeiro/titulos?lote=1'],
+  [/^\/financeiro\/bancos\/(\d+)\/?$/, (m) => `/modulo/financeiro/conta/${m[1]}`],
+  [/^\/financeiro\/bancos\/?$/, () => '/modulo/financeiro/bancos'],
+  [/^\/financeiro\/caixa\/?$/, () => '/modulo/financeiro/caixa'],
+  [/^\/financeiro\/fechamento\/?$/, () => '/modulo/financeiro/fechamento'],
+  [/^\/financeiro\/plano\/?$/, () => '/modulo/financeiro/plano'],
+  [/^\/financeiro\/auditoria\/?$/, () => '/modulo/financeiro/auditoria'],
+  [/^\/financeiro\/?$/, () => '/modulo/financeiro'],
+  [/^\/rotina-adm\/lvut\/(\d+)\/?$/, (m) => `/modulo/rotina_adm/contagem/${m[1]}`],
+  [/^\/rotina-adm\/lvut\/?$/, () => '/modulo/rotina_adm/contagem'],
+  [/^\/rotina-adm\/guardiao\/(missoes|lvut|agenda|destaque)\/?$/, (m) => `/modulo/rotina_adm/guardiao/${m[1]}`],
+  [/^\/rotina-adm\/guardiao\/?$/, () => '/modulo/rotina_adm/guardiao'],
+  [/^\/rotina-adm\/ranking\/?$/, () => '/modulo/rotina_adm/guardiao/destaque'],
+  [/^\/rotina-adm\/checklist\/?$/, () => '/modulo/rotina_adm/checklist-editar'],
+  [/^\/rotina-adm\/acessos\/?$/, () => '/modulo/rotina_adm/acessos'],
+  [/^\/rotina-adm\/?$/, () => '/modulo/rotina_adm'],
+  [/^\/email\/?$/, () => '/modulo/email'],
   [/^\/compliments\/mural\/?$/, () => '/reconhecimento'],
+  [/^\/compliments\/create\/?$/, () => '/reconhecimento?dar=1'],
+  [/^\/communications\/create\/?$/, () => '/comunicado/novo'],
+  [/^\/users\/manage\/users\/(\d+)\/edit\/?$/, (m) => `/modulo/usuarios/${m[1]}`],
+  [/^\/users\/manage\/groups\/?$/, () => '/modulo/usuarios/grupos'],
+  [/^\/users\/manage\/users\/pre-register\/?$/, () => '/modulo/usuarios/pre-cadastro'],
+  [/^\/(users\/profile|notifications\/settings)\/?$/, () => '/perfil'],
+  [/^\/facilitador\/(\d+)\/?$/, (m) => `/modulo/facilitador/${m[1]}`],
   [/^\/social\/(\d+)\/?$/, (m) => `/feed/${m[1]}`], // aviso de comentário no Feed da rede
   [/^\/social\/?$/, () => '/feed'],
 ];
@@ -63,10 +158,20 @@ export function abrirNoNavegador(url: string) {
 /** Abre o link de uma notificação. Devolve true se virou tela do app. */
 export function abrirLink(link: string | null) {
   if (!link) return false;
+  // E-mail novo (webmail/avisos.py): /email/#m=<uid> abre a mensagem.
+  const emailNovo = link.match(/\/email\/?(?:\?[^#]*)?#m=(\d+)/);
+  if (emailNovo) {
+    router.push(`/modulo/email/${emailNovo[1]}` as Href);
+    return true;
+  }
   let caminho = link;
+  let busca = '';
   try {
     const url = new URL(link, URL_PORTAL);
-    if (url.origin === new URL(URL_PORTAL).origin) caminho = url.pathname;
+    if (url.origin === new URL(URL_PORTAL).origin) {
+      caminho = url.pathname;
+      busca = url.search; // ?aba=, ?tab= etc. seguem para a tela do app
+    }
   } catch {
     // link estranho: tenta como veio
   }
@@ -84,7 +189,8 @@ export function abrirLink(link: string | null) {
   for (const [padrao, destino] of ROTAS_DE_MODULO) {
     const achou = caminho.match(padrao);
     if (achou) {
-      router.push(destino(achou) as Href);
+      const alvo = destino(achou);
+      router.push((busca && !alvo.includes('?') ? `${alvo}${busca}` : alvo) as Href);
       return true;
     }
   }

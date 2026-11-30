@@ -1,7 +1,7 @@
 /** Peças do Quadro de HC: cores das funções, selo de falta/sobra, barra da composição e cartões. */
 import { View } from 'react-native';
 
-import { Avatar, Cartao, Icone, Selo, Texto } from '@/components/ui';
+import { Avatar, Cartao, Icone, Pressionavel, Selo, Texto } from '@/components/ui';
 import { estado, fontes } from '@/constants/theme';
 import { useCores } from '@/providers/tema';
 import type { ComparacaoFuncao, LojaResumo, PessoaHC, SituacaoHC } from '@/services/modulos/quadro_hc';
@@ -212,8 +212,8 @@ export function CartaoPessoa({ pessoa, onPress }: { pessoa: PessoaHC; onPress: (
   );
 }
 
-/** Linha de vaga em aberto (à mão ou pelo previsto). */
-export function CartaoVaga({ titulo, detalhe }: { titulo: string; detalhe: string }) {
+/** Linha de vaga em aberto (à mão ou pelo previsto). Com ``aoFechar``, quem gerencia fecha a vaga. */
+export function CartaoVaga({ titulo, detalhe, aoFechar }: { titulo: string; detalhe: string; aoFechar?: () => void }) {
   return (
     <Cartao style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, borderStyle: 'dashed' }}>
       <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: `${estado.alerta}22` }}>
@@ -227,6 +227,13 @@ export function CartaoVaga({ titulo, detalhe }: { titulo: string; detalhe: strin
           {detalhe}
         </Texto>
       </View>
+      {aoFechar ? (
+        <Pressionavel onPress={aoFechar} accessibilityRole="button" accessibilityLabel={`Fechar a vaga de ${titulo}`} hitSlop={8} style={{ paddingHorizontal: 10, paddingVertical: 6 }}>
+          <Texto variante="legenda" tom="marca">
+            Fechar
+          </Texto>
+        </Pressionavel>
+      ) : null}
     </Cartao>
   );
 }

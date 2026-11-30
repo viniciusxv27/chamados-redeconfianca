@@ -126,6 +126,12 @@ def _pode(user):
         # Orçamento é o módulo /orcamentos/ do portal: vale a porta dele (orcamentos/views.py:39).
         'orcamentos': pode_usar(user),
         'superadmin': is_superadmin(user),
+        # Telas que abrem a página do portal dentro do app (os @exige de vendas/views.py).
+        'exportar': pode(user, 'vendas.exportar'),
+        'produtos_criar': pode(user, 'produtos.criar'),
+        'produtos_importar': pode(user, 'produtos.importar'),
+        'parametros': pode(user, 'parametros.gerenciar'),
+        'clientes_sincronizar': pode(user, 'clientes.sincronizar'),
     }
 
 

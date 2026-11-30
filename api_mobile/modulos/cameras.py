@@ -15,9 +15,10 @@ Regras de onde vieram (cameras/):
   a loja, só responde o sinal que o próprio agente manda (servicos.resposta_do_sinal).
 - Tratar alerta: a mesma regra da web (cameras/views.py:306-321): falso alarme exige o motivo.
 
-Fica de fora (no portal): vídeo ao vivo (WebRTC: o app abre a página da loja no navegador),
-tratar/apagar em lote, pedir nova análise da IA, marcar áreas, configuração, instalador, token,
-importar planilha, CSV e o quadro do aprendizado. Nenhum endpoint daqui fala com a loja.
+O resto de /cameras/ (lote, nova análise da IA, áreas da câmera, aprendizado, configuração, ajustes
+da loja, token, instalador, importar planilha e CSV) está em cameras_acoes.py, incluído abaixo.
+Vídeo ao vivo é WebRTC direto da loja: o app abre a página da loja do portal DENTRO do app (tela
+/portal, WebView logada). Nenhum endpoint daqui fala com a loja.
 """
 import base64
 import io
@@ -288,7 +289,8 @@ def loja(request, pk):
         'saude': [{'rotulo': r, 'valor': str(v)} for r, v in medidas_saude],
         'cameras_lista': [camera(c) for c in canais],
         'alertas': [_alerta_resumo(request, a) for a in alertas],
-        # Vídeo ao vivo só pelo navegador (WebRTC): a mesma condição da web para tentar (servicos.abrir_sessoes).
+        # Vídeo ao vivo (WebRTC) abre a página da loja do portal dentro do app: a mesma condição da web
+        # para tentar (servicos.abrir_sessoes).
         'ao_vivo': {'disponivel': bool(config.ativo and g.online and g.tem_ao_vivo),
                     'motivo': (None if config.ativo and g.online and g.tem_ao_vivo else
                                'Módulo desligado.' if not config.ativo else
@@ -318,6 +320,8 @@ def alertas(request):
         'opcoes': {
             'status': [{'valor': 'abertos', 'rotulo': 'Abertos'}] + _opcoes(AlertaCamera.Status.choices),
             'tipos': _opcoes(AlertaCamera.Tipo.choices),
+            # O lote de falso alarme exige o motivo (cameras/views.py:288), com as opções da web.
+            'motivos_falso': _opcoes(AlertaCamera.MotivoFalso.choices),
             'lojas': [{'valor': str(g.pk), 'rotulo': g.loja} for g in Gravador.objects.filter(tem_equipamento=True)],
         },
         'alertas': [_alerta_resumo(request, a) for a in pagina.object_list],
@@ -501,3 +505,7 @@ urlpatterns = [
     path('indicadores/', indicadores, name='m_cameras_indicadores'),
     path('video/<str:assinatura>/', video, name='m_cameras_video'),
 ]
+
+from .cameras_acoes import urlpatterns as _acoes  # noqa: E402 — registra também o link do CSV
+
+urlpatterns += _acoes

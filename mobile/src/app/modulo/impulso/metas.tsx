@@ -1,3 +1,4 @@
+import { type Href, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
 
@@ -96,7 +97,15 @@ export default function MetasImpulso() {
 
   return (
     <Tela>
-      <BarraDetalhe direita={<BotaoIcone icone="open-outline" rotulo="Abrir o Kanban no portal" onPress={() => abrirNoPortal('/impulso/metas/')} />} />
+      <BarraDetalhe
+        direita={
+          <View className="flex-row gap-1">
+            <BotaoIcone icone="hand-left-outline" rotulo="Solicitações" onPress={() => router.push('/modulo/impulso/solicitacoes' as Href)} />
+            <BotaoIcone icone="add" rotulo="Lançar meta" onPress={() => router.push('/modulo/impulso/nova' as Href)} />
+            <BotaoIcone icone="open-outline" rotulo="Abrir o Kanban no portal" onPress={() => abrirNoPortal('/impulso/metas/')} />
+          </View>
+        }
+      />
       {isPending ? (
         <View>
           {cabecalho}

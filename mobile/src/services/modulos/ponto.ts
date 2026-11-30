@@ -1,7 +1,8 @@
 /**
- * Módulo Ponto (/api/mobile/v1/m/ponto/): Meu ponto (Tangerino, só leitura),
- * Solicitações ao DP, férias, escala e a caixa do DP (para quem analisa).
- * O app nunca bate ponto: isso continua no relógio/app da Sólides.
+ * Módulo Ponto (/api/mobile/v1/m/ponto/): bater ponto (a mesma view do portal, com selfie e
+ * localização), Meu ponto (Tangerino), ajuste de ponto na Sólides, Solicitações ao DP, férias,
+ * escala, a caixa do DP e a gestão (equipe, folha do mês, relatório, faltas, assiduidade,
+ * férias da equipe e a escala da loja) — cada parte com a trava da tela web.
  */
 import { api } from '../api';
 import type { Pagina, Pessoa } from '../tipos';
@@ -11,6 +12,11 @@ const BASE = '/m/ponto';
 export type Opcao = { valor: string; rotulo: string };
 
 export type ResumoPonto = {
+  /** Travado pela jornada: só "Meu ponto" e bater ficam abertos (como na web). */
+  jornada_bloqueada: boolean;
+  /** O RH liga o registro pelo portal (bater e/ou retroativa). */
+  registro_ligado: boolean;
+  gestao: Partial<PapeisPonto>;
   secoes: { marcacoes: boolean; ferias: boolean; solicitacoes: boolean; escala: boolean; caixa_dp: boolean };
   vinculado: boolean;
   solicitacoes: { abertas: number; devolvidas: number; total: number };
@@ -332,6 +338,410 @@ export const ponto = {
   },
   async caixa(filtro: FiltroCaixa, busca: string, pagina: number) {
     const { data } = await api.get<Caixa>(`${BASE}/caixa/`, { params: { filtro, q: busca || undefined, pagina } });
+    return data;
+  },
+};
+
+
+// ── Bater ponto ──────────────────────────────────────────────────────────────
+
+export type Justificativa = { id: number; nome: string };
+
+export type EstadoBater = {
+  integracao_ativa: boolean;
+  vinculado: boolean;
+  isento: boolean;
+  pode_bater: boolean;
+  pode_atrasado: boolean;
+  registro_indisponivel: boolean;
+  registro_desligado: boolean;
+  url_relogio_web: string;
+  exige_foto: boolean;
+  almoco_minimo_minutos: number;
+  disponivel: boolean;
+  motivo: string | null;
+  situacao: 'SEM_ENTRADA' | 'TRABALHANDO' | 'EM_INTERVALO' | 'ENCERRADO' | null;
+  rotulo: string | null;
+  proxima_acao: 'ENTRADA' | 'SAIDA';
+  dentro: boolean;
+  desde: string | null;
+  trabalhado: string | null;
+  trabalhado_segundos: number;
+  eventos: Batida[];
+  marcos: { rotulo: string; feito: boolean }[];
+  pendencias: { dia: string; hora: string; entrada: string }[];
+  avisos: { chave: string; titulo: string; texto: string }[];
+  volta_liberada: boolean;
+  falta_para_volta: number;
+  justificativas: Justificativa[];
+  agora: string;
+};
+
+/** O que a view do portal (tangerino.views.api_bater_ponto) devolve. */
+export type RespostaBater = {
+  sucesso: boolean;
+  mensagem?: string;
+  erro?: string;
+  detalhe?: string;
+  nsr?: number | string | null;
+  hora?: string;
+  avisos?: string[];
+  situacao?: string;
+  rotulo?: string;
+  url_relogio_web?: string;
+};
+
+export type CorpoBater =
+  | { foto?: string; latitude?: number; longitude?: number }
+  | { atrasado: true; quando: string; justificativa_id: number; justificativa_texto: string; observacao?: string; foto?: string };
+
+export type Jornada = {
+  bloqueado: boolean;
+  motivo: { motivo: 'SEM_ENTRADA' | 'EM_ALMOCO' | 'SAIDA_PENDENTE'; titulo: string; texto: string; minutos?: number; falta_para_o_minimo?: number } | null;
+  registro?: EstadoBater;
+};
+
+// ── Ajuste na Sólides ────────────────────────────────────────────────────────
+
+export type TipoAjusteSolides = 'ALTERAR' | 'INCLUIR' | 'EXCLUIR';
+
+export type PedidoAjuste = AjusteSolides & {
+  antigo: string | null;
+  novo: string | null;
+  justificativa: string | null;
+  direto: boolean;
+  decidido_em: string | null;
+  aplicada_em: string | null;
+  retorno_solides: string | null;
+  pessoa?: Pessoa;
+  solicitante?: Pessoa | null;
+  decidido_por?: Pessoa | null;
+};
+
+export type OpcoesAjuste = {
+  ligado: boolean;
+  vinculado: boolean;
+  responsavel: boolean;
+  setor: string | null;
+  tipos: Opcao[];
+  justificativas: Justificativa[];
+  pedidos: PedidoAjuste[];
+};
+
+export type ItemEscolha = { id: number; nome: string; detalhe?: string | null };
+
+export type PainelAjustes = {
+  setor: string | null;
+  pendentes: PedidoAjuste[];
+  historico: PedidoAjuste[];
+  pessoas: ItemEscolha[];
+  tipos: Opcao[];
+  justificativas: Justificativa[];
+};
+
+/** O corpo do modal de ajuste da web (_modal_ajuste.html). Horários 'AAAA-MM-DDTHH:MM' ou ISO. */
+export type CamposAjuste = {
+  tipo: TipoAjusteSolides;
+  dia: string;
+  antigo?: string;
+  novo?: string;
+  motivo: string;
+  justificativa_id?: number;
+  justificativa_texto?: string;
+  direto?: '1';
+  usuario_id?: number;
+};
+
+export type RespostaAjuste = { ok: boolean; mensagem: string | null; erro: string | null; pedido: PedidoAjuste | null };
+
+// ── Gestão ───────────────────────────────────────────────────────────────────
+
+export type PapeisPonto = {
+  equipe: boolean;
+  folha_mes: boolean;
+  escolhe_pessoa: boolean;
+  relatorio: boolean;
+  faltas: boolean;
+  configura_faltas: boolean;
+  assiduidade: boolean;
+  ferias_equipe: boolean;
+  escala_equipe: boolean;
+  ajustes_responsavel: boolean;
+  administracao: boolean;
+};
+
+export type OpcaoSetor = { valor: string; nome: string };
+
+export type PessoaEquipe = {
+  employee_id: number;
+  nome: string;
+  usuario_id: number | null;
+  setor: string | null;
+  situacao: 'SEM_ENTRADA' | 'TRABALHANDO' | 'EM_INTERVALO' | 'ENCERRADO' | null;
+  rotulo: string | null;
+  trabalhado: string | null;
+  dentro: boolean;
+  eventos: Batida[];
+};
+
+export type Equipe = {
+  dia: string;
+  hoje: string;
+  erro: string | null;
+  setor: string;
+  setores: OpcaoSetor[];
+  linhas: PessoaEquipe[];
+  sem_marcacao: PessoaEquipe[];
+  totais: { trabalhando?: number; em_intervalo?: number; encerrado?: number; sem_marcacao?: number };
+};
+
+export type FolhaMes = {
+  ano: number;
+  mes: number;
+  hoje: string;
+  alvo: Pessoa;
+  proprio: boolean;
+  e_gestor: boolean;
+  integracao_ativa: boolean;
+  vinculado: boolean;
+  erro: string | null;
+  dias: DiaPonto[];
+  totais: (Totais & { total: string }) | null;
+  jornada: { nome: string; horas_semana: number } | null;
+  tem_jornada: boolean;
+  dias_trabalhados: number;
+  dias_em_aberto: number;
+  pessoas: ItemEscolha[];
+  futuro: boolean;
+  atualizado_em?: string;
+};
+
+export type LinhaRelatorio = {
+  usuario_id: number;
+  nome: string;
+  loja: string;
+  data: string;
+  semana: string;
+  batidas: string[];
+  extras: string[];
+  previsto: string;
+  trabalhado: string;
+  intervalo: string;
+  horas_extras: string;
+  pendencias: string[];
+  tem_pendencia: boolean;
+};
+
+export type FiltrosRelatorio = { de?: string; ate?: string; setor?: number | null; usuario?: number | null; pendencias?: boolean };
+
+export type Relatorio = {
+  filtros: { de: string; ate: string; encurtado: boolean; setor: number | null; usuario: number | null; pendencias: boolean };
+  resumo: { dias: number; pessoas: number; com_pendencia: number; sem_batida: number; previsto: string; trabalhado: string; horas_extras: string };
+  linhas: LinhaRelatorio[];
+  total_linhas: number;
+  limitado: boolean;
+  aviso: { erro: string | null; buscou: number };
+  setores: { id: number; nome: string }[];
+  pessoas: ItemEscolha[];
+  maximo_de_dias: number;
+  excel: string;
+};
+
+export type LojaFaltas = {
+  setor_id: number | null;
+  nome: string;
+  e_loja: boolean;
+  faltas: number;
+  destino: string;
+  texto: string | null;
+  gerentes: { nome: string; tem_telefone: boolean }[];
+  pessoas: { id: number; nome: string; dias: string[] }[];
+};
+
+export type Faltas = {
+  inicio: string;
+  fim: string;
+  semanas: { inicio: string; fim: string }[];
+  faltas: number;
+  pessoas: number;
+  aviso: { erro: string | null };
+  lojas: LojaFaltas[];
+  texto_dp: string;
+  pode_configurar: boolean;
+  config: { ativo: boolean; dia_semana: number; dia_nome: string; hora_envio: string | null; gerentes: boolean; grupo_da_loja: boolean; orientacao: string; dp: number[] };
+  dias: { valor: number; rotulo: string }[];
+  dp_com_telefone: string[];
+  sem_canal: boolean;
+  envios: { quando: string; destino: string; para: string | null; periodo: string; faltas: number; enviado: boolean; manual: boolean; detalhe: string | null }[];
+  pessoas_dp: ItemEscolha[];
+};
+
+export type ConfigFaltas = { secao: 'config'; ativo: boolean; gerentes: boolean; grupo_da_loja: boolean; dia_semana: number; hora_envio: string; orientacao: string; dp: number[] };
+export type EnviarFaltas = { secao: 'enviar'; semana: string; para?: 'eu'; reenviar?: boolean };
+
+export type Metricas = {
+  absenteismo: number | null;
+  marcacao_correta: number | null;
+  faixa: string;
+  faixa_classe: 'excelente' | 'boa' | 'regular' | 'atencao' | 'sem';
+  faltas: number;
+  esquecimentos: number;
+  ajustes: number;
+  dias_previstos: number;
+  trabalhados: number;
+  corretos: number;
+};
+
+export type LojaAssiduidade = { id: number | null; nome: string; pessoas: number; meses: Metricas[]; evolucao_correta: number | null; evolucao_absenteismo: number | null };
+
+export type Assiduidade = {
+  rotulos: string[];
+  ref: number;
+  ref_rotulo: string;
+  rede: (Metricas & { rotulo: string })[];
+  lojas: LojaAssiduidade[];
+  pessoas: { id: number; nome: string; loja: string; ref: Metricas | null; meses: (Metricas | null)[]; evolucao_correta: number | null }[];
+  destaques: { id: number; nome: string; loja: string }[];
+  evolucao: LojaAssiduidade[];
+  piora: LojaAssiduidade[];
+  setores: { id: number; nome: string }[];
+  meses: number;
+  setor: number | null;
+  gerado_em: string;
+  faixas: { rotulo: string; limite: string }[];
+};
+
+export type FeriasEquipe = {
+  erro: string | null;
+  setor: string;
+  setores: OpcaoSetor[];
+  linhas: {
+    employee_id: number;
+    nome: string;
+    setor: string | null;
+    admissao: string | null;
+    saldo_total: number;
+    dias_vencidos: number;
+    em_gozo: Lancamento | null;
+    proxima: Lancamento | null;
+    volta_em: string | null;
+    vencendo: { fim: string; saldo: number; dias: number }[];
+  }[];
+  total_pessoas: number;
+  em_gozo: number;
+  vencidas: number;
+  vencendo: number;
+  programadas: number;
+};
+
+export type TipoDiaEscala = 'TRABALHO' | 'FOLGA' | 'FERIADO';
+
+export type CelulaEscala = {
+  data: string;
+  tipo: TipoDiaEscala | null;
+  entrada: string | null;
+  saida_almoco: string | null;
+  volta_almoco: string | null;
+  saida: string | null;
+  horas: number;
+};
+
+export type EscalaEquipe = {
+  semana_inicio: string;
+  semana_fim: string;
+  anterior: string;
+  proxima: string;
+  hoje: string;
+  dias: { data: string; nome: string }[];
+  horas_meta: number;
+  setor: string;
+  setores: { id: number; nome: string }[];
+  e_global: boolean;
+  abaixo_da_meta: number;
+  linhas: { colaborador: Pessoa; horas: number; abaixo: boolean; celulas: CelulaEscala[] }[];
+};
+
+export type DiaParaSalvar = { data: string; tipo: TipoDiaEscala | ''; entrada?: string; saida_almoco?: string; volta_almoco?: string; saida?: string };
+
+const longo = { timeout: 90000 };
+
+export const pontoGestao = {
+  async bater() {
+    const { data } = await api.get<EstadoBater>(`${BASE}/bater/`, { timeout: 45000 });
+    return data;
+  },
+  /** Registra pela view do portal. Recusa da regra (400/403) vira erro; recusa da Sólides volta com sucesso=false. */
+  async registrar(corpo: CorpoBater) {
+    const { data } = await api.post<RespostaBater>(`${BASE}/bater/`, corpo, { timeout: 60000 });
+    return data;
+  },
+  async jornada(reconferir = false) {
+    const { data } = reconferir ? await api.post<Jornada>(`${BASE}/jornada/`, {}, { timeout: 45000 }) : await api.get<Jornada>(`${BASE}/jornada/`, { timeout: 45000 });
+    return data;
+  },
+  async opcoesAjuste() {
+    const { data } = await api.get<OpcoesAjuste>(`${BASE}/ajustes-solides/`, { timeout: 45000 });
+    return data;
+  },
+  async pedirAjuste(campos: CamposAjuste) {
+    const { data } = await api.post<RespostaAjuste>(`${BASE}/ajustes-solides/`, campos, { timeout: 60000 });
+    return data;
+  },
+  async painelAjustes() {
+    const { data } = await api.get<PainelAjustes>(`${BASE}/ajustes-solides/painel/`, { timeout: 45000 });
+    return data;
+  },
+  async batidasDoDia(usuarioId: number, dia: string) {
+    const { data } = await api.get<{ nome: string; eventos: Batida[] }>(`${BASE}/ajustes-solides/dia/`, { params: { usuario_id: usuarioId, dia }, timeout: 45000 });
+    return data;
+  },
+  async decidirAjuste(id: number, acao: 'aprovar' | 'recusar', resposta?: string) {
+    const { data } = await api.post<RespostaAjuste>(`${BASE}/ajustes-solides/${id}/decidir/`, { acao, resposta }, { timeout: 60000 });
+    return data;
+  },
+  async papeis() {
+    const { data } = await api.get<PapeisPonto>(`${BASE}/gestao/`);
+    return data;
+  },
+  async equipe(dia: string, setor: string) {
+    const { data } = await api.get<Equipe>(`${BASE}/equipe/`, { params: { dia: dia || undefined, setor: setor || undefined }, ...longo });
+    return data;
+  },
+  async folhaMes(ano: number, mes: number, usuario?: number | null) {
+    const { data } = await api.get<FolhaMes>(`${BASE}/folha-mes/`, { params: { ano, mes, usuario: usuario || undefined }, ...longo });
+    return data;
+  },
+  async relatorio(f: FiltrosRelatorio) {
+    const params = { de: f.de || undefined, ate: f.ate || undefined, setor: f.setor || undefined, usuario: f.usuario || undefined, pendencias: f.pendencias ? '1' : undefined };
+    const { data } = await api.get<Relatorio>(`${BASE}/relatorio/`, { params, timeout: 180000 });
+    return data;
+  },
+  async faltas(semana: string) {
+    const { data } = await api.get<Faltas>(`${BASE}/faltas/`, { params: { semana: semana || undefined }, timeout: 180000 });
+    return data;
+  },
+  async acaoFaltas(corpo: ConfigFaltas | EnviarFaltas) {
+    const { data } = await api.post<{ ok: boolean; mensagem: string; nivel: string }>(`${BASE}/faltas/`, corpo, { timeout: 180000 });
+    return data;
+  },
+  async assiduidade(meses: number, setor: number | null) {
+    const { data } = await api.get<Assiduidade>(`${BASE}/assiduidade/`, { params: { meses, setor: setor || undefined }, timeout: 180000 });
+    return data;
+  },
+  async feriasEquipe(setor: string) {
+    const { data } = await api.get<FeriasEquipe>(`${BASE}/ferias-equipe/`, { params: { setor: setor || undefined }, ...longo });
+    return data;
+  },
+  async escalaEquipe(inicio: string, setor: string) {
+    const { data } = await api.get<EscalaEquipe>(`${BASE}/escala/equipe/`, { params: { inicio: inicio || undefined, setor: setor || undefined } });
+    return data;
+  },
+  async salvarEscala(inicio: string, colaborador: number, setor: string, dias: DiaParaSalvar[]) {
+    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/escala/salvar/`, { inicio, colaborador, setor, dias });
+    return data;
+  },
+  async replicarEscala(inicio: string, setor: string) {
+    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/escala/replicar/`, { inicio, setor });
     return data;
   },
 };

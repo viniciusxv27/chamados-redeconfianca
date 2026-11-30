@@ -23,8 +23,9 @@ As regras são as do portal (agenda/views.py), chamadas daqui — nada reescrito
   :1285) e cancelar a enviada (meeting_request_cancel, :1342).
 - Compartilhar transcrição (só o dono): ``api_transcription_share`` (:2674, avisa quem entrou).
 
-Fica no portal: gravar/enviar áudio (o app não tem pacote de áudio nem o envio em pedaços do gravador)
-e reprocessar (chama a IA paga).
+Gravar a reunião no celular, enviar arquivo de áudio, pendências, andamento, reprocessar (inclusive com o
+texto bruto), descartar, agendar evento sugerido, texto completo e áudio original: em ``agenda_gravacao.py``,
+cada um pela própria view do portal.
 """
 import json
 from datetime import date, datetime, time, timedelta
@@ -671,6 +672,27 @@ def _detalhe_transcricao(request, t):
         'pode_compartilhar': t.owner_id == user.pk,
         'compartilhada_com': ([fmt.pessoa_curta(u) for u in t.shared_with.select_related('sector')
                                .order_by('first_name', 'last_name')] if t.owner_id == user.pk else []),
+        # Ações da ata (agenda/views.py transcription_detail :2603 e o template da ata):
+        # reprocessar/encerrar = dono ou SUPERADMIN (_can_reprocess_transcription, :158);
+        # descartar = o mesmo + gravação/erro sem texto (api_transcription_discard, :1939);
+        # agendar evento sugerido = só o dono (api_transcription_schedule, :2780; is_owner no template).
+        'pode_reprocessar': bool(web._can_reprocess_transcription(user, t)),
+        'pode_descartar': bool(web._can_reprocess_transcription(user, t) and t.status in ('recording', 'error')
+                               and not (t.raw_transcription or '').strip()),
+        'tem_texto_bruto': bool((t.raw_transcription or '').strip()),
+        'tem_texto': bool((t.formatted_transcription or '').strip() or (t.raw_transcription or '').strip()),
+        'tem_audio': bool(t.audio_file),
+        'partes_recebidas': t.partes_recebidas or 0,
+        'ultima_parte_em': fmt.hora_local(t.ultima_parte_em),
+        'finalizada_automaticamente': bool(t.finalizada_automaticamente),
+        'papeis': [{'nome': p.get('name'), 'papel': p.get('role')} for p in (t.participant_roles or [])
+                   if isinstance(p, dict) and p.get('name')],
+        'eventos_sugeridos': ([{'indice': i, 'titulo': str(e.get('title') or 'Evento'),
+                                'descricao': str(e.get('description') or '') or None}
+                               for i, e in enumerate(t.suggested_events or []) if isinstance(e, dict)]
+                              if t.status == 'completed' else []),
+        'pode_agendar': t.owner_id == user.pk,
+        'evento_na_agenda': t.calendar_event_created_id,
         'impulso': ({
             'sou_gestor': bool(impulso.get('impulso_sou_gestor')),
             'gestores': [{'id': g.pk, 'nome': fmt.nome(g), 'sou_eu': g.pk == user.pk}
@@ -772,3 +794,8 @@ urlpatterns = [
          name='agenda_tarefa_responsavel'),
     path('transcricoes/<int:pk>/tarefas/<int:task_id>/impulso/', tarefa_impulso, name='agenda_tarefa_impulso'),
 ]
+
+# Gravar/enviar áudio e as ações da ata (agenda_gravacao.py).
+from .agenda_gravacao import urlpatterns as _gravacao  # noqa: E402
+
+urlpatterns += _gravacao

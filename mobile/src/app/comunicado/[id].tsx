@@ -2,18 +2,25 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BotaoCurtir } from '@/components/comunicados/botao-curtir';
-import { Avatar, BarraDetalhe, Botao, Esqueleto, EstadoErro, Icone, Selo, Tela, Texto } from '@/components/ui';
-import { estado, marca, raios } from '@/constants/theme';
-import { useComunicado, useSituacaoComunicado } from '@/hooks/consultas';
+import { abrirArquivo } from '@/components/modulos/comum';
+import { Avatar, BarraDetalhe, Botao, BotaoIcone, Esqueleto, EstadoErro, Icone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
+import { estado, fontes, marca, raios } from '@/constants/theme';
+import {
+  useApagarComentarioComunicado,
+  useComentarComunicado,
+  useComentariosComunicado,
+  useComunicado,
+  useExcluirComunicado,
+  useSituacaoComunicado,
+} from '@/hooks/consultas';
 import { mensagemDoErro } from '@/services/api';
 import { useCores } from '@/providers/tema';
-import { dataHora } from '@/utils/formatar';
-import { abrirNoPortal } from '@/utils/links';
+import { dataHora, tempoRelativo } from '@/utils/formatar';
 
 export default function DetalheComunicado() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,7 +32,25 @@ export default function DetalheComunicado() {
   const estreito = width < 400;
   const { data, isPending, isError, error, refetch } = useComunicado(numero);
   const situacao = useSituacaoComunicado(numero);
+  const excluir = useExcluirComunicado(numero);
   const [pagina, setPagina] = useState(0);
+
+  // Editar e excluir: quem enviou e o SUPERADMIN (edit/delete_communication_view).
+  function menu() {
+    Alert.alert('Comunicado', undefined, [
+      { text: 'Editar', onPress: () => router.push({ pathname: '/comunicado/editar/[id]', params: { id: String(numero) } } as unknown as Href) },
+      {
+        text: 'Excluir',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert('Excluir comunicado', 'Some para todos que receberam. Não dá para desfazer.', [
+            { text: 'Cancelar', style: 'cancel' },
+            { text: 'Excluir', style: 'destructive', onPress: () => excluir.mutate(undefined, { onSuccess: () => router.back(), onError: (e) => Alert.alert('Não deu', mensagemDoErro(e)) }) },
+          ]),
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  }
 
   function marcar(s: 'ESTOU_CIENTE' | 'ESTOU_COM_DUVIDA') {
     situacao.mutate(s, {
@@ -35,7 +60,17 @@ export default function DetalheComunicado() {
 
   return (
     <Tela>
-      <BarraDetalhe titulo="Comunicado" direita={data ? <BotaoCurtir id={data.id} curti={data.curti} curtidas={data.curtidas} /> : undefined} />
+      <BarraDetalhe
+        titulo="Comunicado"
+        direita={
+          data ? (
+            <View className="flex-row items-center gap-2">
+              <BotaoCurtir id={data.id} curti={data.curti} curtidas={data.curtidas} />
+              {data.pode_editar ? <BotaoIcone icone="ellipsis-horizontal" rotulo="Editar ou excluir" onPress={menu} /> : null}
+            </View>
+          ) : undefined
+        }
+      />
       {isPending ? (
         <View className="gap-4 p-5">
           <Esqueleto altura={200} raio={raios.lg} />
@@ -100,7 +135,7 @@ export default function DetalheComunicado() {
                       titulo={anexo.tipo === 'pdf' ? `Abrir PDF: ${anexo.nome}` : `Assistir: ${anexo.nome}`}
                       variante="secundario"
                       icone={anexo.tipo === 'pdf' ? 'document-text-outline' : 'play-circle-outline'}
-                      onPress={() => void abrirNoPortal(anexo.url)}
+                      onPress={() => void abrirArquivo(anexo.url, anexo.nome)}
                     />
                   ))}
                 </View>
@@ -113,6 +148,12 @@ export default function DetalheComunicado() {
                   onPress={() => router.push({ pathname: '/destinatarios/[id]', params: { id: String(data.id) } } as unknown as Href)}
                 />
               ) : null}
+              {data.visualizacoes ? (
+                <Texto variante="legenda" tom="fraco">
+                  {`${data.visualizacoes} ${data.visualizacoes === 1 ? 'visualização' : 'visualizações'}`}
+                </Texto>
+              ) : null}
+              <Comentarios id={data.id} />
             </Animated.View>
           </ScrollView>
 
@@ -146,5 +187,75 @@ export default function DetalheComunicado() {
         </>
       )}
     </Tela>
+  );
+}
+
+/** Comentários do comunicado (o detalhe da web): quem recebe comenta; apaga o autor ou quem gerencia usuários. */
+function Comentarios({ id }: { id: number }) {
+  const cores = useCores();
+  const lista = useComentariosComunicado(id);
+  const comentar = useComentarComunicado(id);
+  const apagar = useApagarComentarioComunicado(id);
+  const [texto, setTexto] = useState('');
+  const pronto = texto.trim().length > 0 && !comentar.isPending;
+  return (
+    <View style={{ gap: 12, marginTop: 8 }}>
+      <Texto variante="titulo3">{`Comentários${lista.data?.length ? ` (${lista.data.length})` : ''}`}</Texto>
+      {(lista.data ?? []).map((c) => (
+        <View key={c.id} className="flex-row gap-3">
+          <Avatar nome={c.autor?.nome ?? '?'} foto={c.autor?.foto} tamanho={30} />
+          <View className="flex-1" style={{ backgroundColor: cores.superficie, borderRadius: raios.md, padding: 10, gap: 2 }}>
+            <View className="flex-row items-center gap-2">
+              <Texto variante="legenda" style={{ fontFamily: fontes.negrito }} className="flex-1" numberOfLines={1}>
+                {c.autor?.nome ?? 'Alguém'}
+              </Texto>
+              <Texto variante="legenda" tom="fraco" style={{ fontSize: 11 }}>
+                {tempoRelativo(c.criado_em)}
+              </Texto>
+              {c.pode_apagar ? (
+                <Pressionavel
+                  hitSlop={8}
+                  accessibilityLabel="Apagar comentário"
+                  onPress={() =>
+                    Alert.alert('Apagar comentário', 'Apagar este comentário?', [
+                      { text: 'Cancelar', style: 'cancel' },
+                      { text: 'Apagar', style: 'destructive', onPress: () => apagar.mutate(c.id) },
+                    ])
+                  }>
+                  <Icone nome="trash-outline" tamanho={14} cor={cores.texto3} />
+                </Pressionavel>
+              ) : null}
+            </View>
+            <Texto selectable>{c.texto}</Texto>
+          </View>
+        </View>
+      ))}
+      {lista.data && !lista.data.length ? <Texto tom="fraco">Ninguém comentou ainda.</Texto> : null}
+      {comentar.isError ? (
+        <Texto variante="legenda" tom="perigo">
+          {mensagemDoErro(comentar.error)}
+        </Texto>
+      ) : null}
+      <View className="flex-row items-end gap-2">
+        <TextInput
+          value={texto}
+          onChangeText={setTexto}
+          placeholder="Escreva um comentário…"
+          placeholderTextColor={cores.texto3}
+          multiline
+          selectionColor={marca[500]}
+          accessibilityLabel="Comentário"
+          style={{ flex: 1, maxHeight: 120, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, backgroundColor: cores.superficie2, color: cores.texto, fontFamily: fontes.media, fontSize: 15, ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null) }}
+        />
+        <Pressionavel
+          onPress={() => pronto && comentar.mutate(texto.trim(), { onSuccess: () => setTexto('') })}
+          disabled={!pronto}
+          escala={0.88}
+          accessibilityLabel="Enviar comentário"
+          style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: pronto ? marca[500] : cores.superficie3, alignItems: 'center', justifyContent: 'center' }}>
+          <Icone nome={comentar.isPending ? 'hourglass-outline' : 'send'} tamanho={19} cor={pronto ? '#fff' : cores.texto3} />
+        </Pressionavel>
+      </View>
+    </View>
   );
 }

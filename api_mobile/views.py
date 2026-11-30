@@ -243,7 +243,8 @@ def inicio(request):
         # Saldo C$ no cartão do perfil: a home do portal esconde de PADRÃO, ADMINISTRATIVO e SUPERVISOR.
         'saldo_cs': (str(user.balance_cs) if user.hierarchy not in ('PADRAO', 'ADMINISTRATIVO', 'SUPERVISOR')
                      and getattr(user, 'balance_cs', None) is not None else None),
-        'pode_criar_comunicado': bool(user.can_manage_users()),
+        # Quem cria comunicado na web (communications.views.create_communication_view).
+        'pode_criar_comunicado': bool(user.can_create_communications()),
         'comunicados_obrigatorios': [{'id': c['id'], 'titulo': c['title']} for c in pendentes],
         'notificacoes_nao_lidas': _nao_lidas(user),
     })
@@ -270,33 +271,80 @@ def chamados(request):
     if request.method == 'POST':
         return _abrir_chamado(request)
     user = request.user
-    qs = (chamados_visiveis(user)
-          .select_related('sector', 'category', 'created_by', 'assigned_to',
-                          'created_by__sector', 'assigned_to__sector'))
-    escopo = request.query_params.get('escopo') or 'todos'
+    p = request.query_params
+    setor = p.get('setor') if str(p.get('setor') or '').isdigit() else ''
+    categoria = p.get('categoria') if str(p.get('categoria') or '').isdigit() else ''
+    responsavel = p.get('responsavel') or ''
+    avancado = user.hierarchy in ['SUPERVISOR', 'ADMIN', 'SUPERADMIN']   # tickets_list_view: can_use_advanced_filters
+    base = chamados_visiveis(user)
+    # O SUPERVISOR que filtra por setor/categoria/responsável enxerga o resultado mesmo fora dos
+    # setores dele (tickets.views.tickets_list_view: supervisor_cross_sector_active).
+    if user.hierarchy == 'SUPERVISOR' and (setor or categoria or responsavel):
+        from tickets.models import Ticket
+        base = Ticket.objects.all()
+    qs = base.select_related('sector', 'category', 'created_by', 'assigned_to',
+                             'created_by__sector', 'assigned_to__sector')
+    escopo = p.get('escopo') or 'todos'
     if escopo == 'meus':
         qs = qs.filter(created_by=user)
     elif escopo == 'comigo':
         qs = qs.filter(Q(assigned_to=user) | Q(additional_assignments__user=user,
                                                 additional_assignments__is_active=True))
-    situacao = request.query_params.get('situacao') or 'abertos'
+    elif escopo == 'setor':
+        # "Do meu setor" (origem=setor da web): os setores da pessoa, menos os que ela abriu.
+        from tickets.permissions import setores_do_usuario
+        qs = qs.filter(sector_id__in=setores_do_usuario(user)).exclude(created_by=user)
+    situacao = p.get('situacao') or 'abertos'
     if situacao == 'abertos':
         qs = qs.filter(status__in=dados.STATUS_EM_ABERTO)
     elif situacao == 'concluidos':
         qs = qs.filter(status__in=dados.STATUS_CONCLUIDOS)
-    busca = (request.query_params.get('busca') or '').strip()
+    status_exatos = [x for x in (p.get('status') or '').split(',') if x in (
+        'ABERTO', 'EM_ANDAMENTO', 'RESOLVIDO', 'FECHADO', 'ENCERRADO_SEM_SOLUCAO', 'AGUARDANDO_APROVACAO', 'REABERTO')]
+    if status_exatos:
+        qs = qs.filter(status__in=status_exatos)
+    if p.get('prioridade') in ('BAIXA', 'MEDIA', 'ALTA', 'CRITICA'):
+        qs = qs.filter(priority=p.get('prioridade'))
+    if setor:
+        # Setor: SUPERVISOR para cima filtra qualquer um; os outros só os próprios (tickets_list_view).
+        from tickets.permissions import setores_do_usuario
+        if avancado or user.can_view_all_tickets() or int(setor) in setores_do_usuario(user):
+            qs = qs.filter(sector_id=setor)
+    if categoria:
+        qs = qs.filter(category_id=categoria)
+    # Etiquetas: o chamado precisa ter TODAS as marcadas (tickets_list_view).
+    for tag in [x for x in (p.get('tags') or '').split(',') if x.isdigit()]:
+        qs = qs.filter(tags__id=tag)
+    from django.utils.dateparse import parse_date
+    if parse_date(p.get('de') or ''):
+        qs = qs.filter(created_at__date__gte=parse_date(p.get('de')))
+    if parse_date(p.get('ate') or ''):
+        qs = qs.filter(created_at__date__lte=parse_date(p.get('ate')))
+    if avancado:
+        if responsavel == 'sem':
+            qs = qs.filter(assigned_to__isnull=True)
+        elif responsavel.isdigit():
+            qs = qs.filter(assigned_to_id=responsavel)
+        if p.get('atrasados') == '1':
+            qs = qs.filter(due_date__lt=timezone.now()).exclude(status__in=['RESOLVIDO', 'FECHADO', 'ENCERRADO_SEM_SOLUCAO'])
+    busca = (p.get('busca') or '').strip()
     if busca:
         filtro = Q(title__icontains=busca) | Q(description__icontains=busca)
         if busca.lstrip('#').isdigit():
             filtro |= Q(pk=int(busca.lstrip('#')))
         qs = qs.filter(filtro)
+    qs = qs.distinct()
     itens, pagina = _pagina(request, qs.order_by('-updated_at', '-id'))
     return Response({'resultados': [dados.chamado_resumo(request, t) for t in itens], **pagina})
 
 
 def _abrir_chamado(request):
-    """As regras de tickets.views.ticket_create_fixed_view (sem o 'para uma pessoa' por enquanto)."""
-    from tickets.models import Category, Ticket, TicketAttachment, TicketLog
+    """As regras de tickets.views.ticket_create_fixed_view: setor + categoria (ou "para uma pessoa",
+    que dispensa a categoria), cópia para alguém, loja/local obrigatório na Manutenção,
+    responsável no local e telefone."""
+    from django.contrib.auth import get_user_model
+
+    from tickets.models import Category, Ticket, TicketAssignment, TicketAttachment, TicketLog
     from users.models import Sector
 
     user = request.user
@@ -314,9 +362,15 @@ def _abrir_chamado(request):
     setor = Sector.objects.filter(pk=request.data.get('setor') or 0).first()
     if setor is None:
         erros['setor'] = 'Escolha o setor.'
+    ativos = get_user_model().objects.filter(is_active=True).exclude(pk=user.pk)
+    para_pessoa = ativos.filter(pk=request.data.get('para_pessoa') or 0).first()
+    if request.data.get('para_pessoa') and para_pessoa is None:
+        erros['para_pessoa'] = 'Pessoa não encontrada.'
+    copia = ativos.filter(pk=request.data.get('copia') or 0).first()
     categoria = (Category.objects.filter(pk=request.data.get('categoria') or 0, sector=setor, is_active=True).first()
                  if setor else None)
-    if setor and categoria is None:
+    # Categoria só é obrigatória quando o chamado é para o setor inteiro (ticket_create_fixed_view).
+    if setor and categoria is None and para_pessoa is None:
         erros['categoria'] = 'Escolha a categoria.'
     if setor and setor.name.strip().lower() in ('manutenção', 'manutencao') and not local:
         erros['local'] = 'Informe a loja/local para a Manutenção.'
@@ -333,9 +387,14 @@ def _abrir_chamado(request):
     with transaction.atomic():
         ticket = Ticket.objects.create(
             title=titulo, description=descricao, sector=setor, category=categoria, created_by=user,
-            requires_approval=bool(categoria.requires_approval),
-            solution_time_hours=categoria.default_solution_time_hours or 24,
-            priority=prioridade, store_location=local)
+            requires_approval=bool(categoria and categoria.requires_approval),
+            assigned_to=para_pessoa,
+            solution_time_hours=(categoria.default_solution_time_hours if categoria else None) or 24,
+            priority=prioridade, store_location=local,
+            responsible_person=(request.data.get('responsavel_local') or '').strip() or None,
+            phone=(request.data.get('telefone') or '').strip() or None)
+        if copia:
+            TicketAssignment.objects.create(ticket=ticket, user=copia, assigned_by=user, is_active=True)
         for arquivo in arquivos:
             TicketAttachment.objects.create(
                 ticket=ticket, file=arquivo, original_filename=arquivo.name, file_size=arquivo.size,
@@ -346,42 +405,133 @@ def _abrir_chamado(request):
     return Response(dados.chamado_resumo(request, ticket), status=status.HTTP_201_CREATED)
 
 
-@api_view(['GET'])
-@authentication_classes([TokenMobileAuthentication])
-@permission_classes([SemBloqueio])
-def chamado(request, pk):
+def acoes_do_chamado(user, ticket):
+    """O que a pessoa pode fazer no chamado — as mesmas condições da tela de detalhe da web
+    (tickets.views.ticket_detail_view e templates/tickets/detail.html:444-690). Quem decide de
+    verdade continua sendo a view web de cada ação, chamada pelo app (api_mobile/nucleo_chamados.py)."""
+    from tickets.permissions import setores_pelo_setor
+
+    atendentes = ticket.get_all_assigned_users()
+    sou_responsavel = ticket.assigned_to_id == user.id
+    sou_atendente = user in atendentes
+    setor_ou_todos = user.can_view_sector_tickets() or user.can_view_all_tickets()
+    setores = setores_pelo_setor(user)
+    pode_anexar = bool(user.can_view_all_tickets()
+                       or (user.can_view_sector_tickets() and ticket.sector_id in setores)
+                       or ticket.created_by_id == user.id or sou_responsavel or sou_atendente)
+    # "Ações Rápidas" (detail.html:653): setor/atendente, com o chamado ainda não fechado.
+    painel = bool((user.can_view_sector_tickets() or sou_responsavel or sou_atendente) and ticket.status != 'FECHADO')
+    pode_resolver = painel and ((ticket.status == 'EM_ANDAMENTO' and sou_responsavel) or setor_ou_todos)
+    concluido = ticket.status in ('RESOLVIDO', 'FECHADO', 'AGUARDANDO_APROVACAO', 'ENCERRADO_SEM_SOLUCAO')
+    proximos = []
+    if painel and ticket.status not in ('FECHADO', 'RESOLVIDO'):   # "Atualizar Status" (detail.html:679 e :964-972)
+        if ticket.status == 'ABERTO':
+            proximos.append({'valor': 'EM_ANDAMENTO', 'rotulo': 'Em andamento'})
+        if ticket.status == 'EM_ANDAMENTO':
+            proximos.append({'valor': 'ABERTO', 'rotulo': 'Aberto'})
+        proximos.append({'valor': 'FECHADO', 'rotulo': 'Fechar (Admin)'})
+    return {
+        'assumir': bool(ticket.can_assume(user)),
+        'atribuir': bool(user.can_view_sector_tickets() or user.can_view_all_tickets() or sou_responsavel),
+        'anexar': pode_anexar,
+        'etiquetar': bool(user.can_view_all_tickets() or ticket.created_by_id == user.id or sou_responsavel
+                          or user.hierarchy in ['SUPERVISOR', 'ADMIN', 'SUPERADMIN']),
+        'prioridade': bool(sou_responsavel or sou_atendente),
+        # Aprovar / reprovar a solução: só quem abriu, com o chamado resolvido (detail.html:466).
+        'aprovar_solucao': bool(ticket.status == 'RESOLVIDO' and ticket.created_by_id == user.id),
+        'resolver': bool(pode_resolver),
+        'encerrar_sem_solucao': bool(pode_resolver and ticket.status != 'ENCERRADO_SEM_SOLUCAO'),
+        'reabrir': bool(concluido and (sou_responsavel or setor_ou_todos)),
+        'mudar_status': proximos,
+        # Responder (detail.html:692): fora de fechado/resolvido/aguardando aprovação.
+        'responder': bool(_pode_comentar(user, ticket)
+                          and ticket.status not in ('FECHADO', 'AGUARDANDO_APROVACAO', 'RESOLVIDO')),
+        'editar': user.hierarchy == 'SUPERADMIN',     # tickets.views.ticket_edit_view
+        'excluir': user.hierarchy == 'SUPERADMIN',    # tickets.views.ticket_delete_view
+    }
+
+
+def detalhe_do_chamado(request, ticket):
+    from tickets.models import Ticket
+
+    user = request.user
+    comentarios = ticket.comments.select_related('user', 'user__sector', 'excluido_por').order_by('created_at')
+    anexos = ticket.attachments.select_related('uploaded_by').order_by('uploaded_at')
+    logs = ticket.logs.select_related('user').order_by('-created_at')[:50]
+    status_nome = dict(Ticket.STATUS_CHOICES)
+
+    def comentario(c):
+        excluido = c.excluido_em is not None
+        ve_texto = not excluido or c.pode_ver_original(user)
+        return {
+            'id': c.pk, 'texto': c.comment if ve_texto else '', 'tipo': c.comment_type,
+            'tipo_nome': c.get_comment_type_display(),
+            'autor': dados.pessoa(request, c.user), 'criado_em': dados.iso(c.created_at),
+            'sou_eu': c.user_id == user.id,
+            'pode_excluir': c.pode_excluir(user),
+            'excluido': excluido,
+            'excluido_info': ((f'Excluído por {c.excluido_por.get_full_name() if c.excluido_por else "—"} em '
+                               f'{timezone.localtime(c.excluido_em).strftime("%d/%m/%Y %H:%M")}'
+                               + (f' · {c.motivo_exclusao}' if c.motivo_exclusao else '')) if excluido else None),
+        }
+
+    return {
+        **dados.chamado_resumo(request, ticket),
+        'descricao': ticket.description,
+        'solucao': ticket.solution or None,
+        'local': ticket.store_location or None,
+        'responsavel_local': getattr(ticket, 'responsible_person', None) or None,
+        'telefone': getattr(ticket, 'phone', None) or None,
+        'setor_id': ticket.sector_id,
+        'categoria_id': ticket.category_id,
+        'motivo_encerramento': ticket.get_motivo_encerramento_display() if ticket.motivo_encerramento else None,
+        'detalhe_encerramento': ticket.detalhe_encerramento or None,
+        'auxiliares': [dados.pessoa(request, u) for u in ticket.get_all_assigned_users()
+                       if u and u.pk != ticket.assigned_to_id],
+        'tags': [{'id': t.pk, 'nome': t.nome, 'cor': getattr(t, 'cor', None)} for t in ticket.tags.all()],
+        # Excluído continua na conversa como registro (quem, quando); o texto só para quem pode ver.
+        'comentarios': [comentario(c) for c in comentarios],
+        'anexos': [{
+            'id': a.pk, 'nome': a.original_filename, 'tamanho': a.file_size,
+            'tipo': a.content_type, 'url': dados.url_absoluta(request, a.file),
+            'enviado_em': dados.iso(a.uploaded_at),
+            'enviado_por': a.uploaded_by.get_full_name() if a.uploaded_by_id else None,
+            'pode_apagar': a.pode_apagar(user),
+        } for a in anexos],
+        'historico': [{
+            'id': lg.pk, 'de': status_nome.get(lg.old_status) if lg.old_status else None,
+            'para': status_nome.get(lg.new_status, lg.new_status), 'observacao': lg.observation or '',
+            'quem': lg.user.get_full_name() if lg.user_id else None, 'em': dados.iso(lg.created_at),
+        } for lg in logs],
+        'pode_comentar': _pode_comentar(user, ticket),
+        'acoes': acoes_do_chamado(user, ticket),
+        'url_web': f'/tickets/{ticket.pk}/',
+    }
+
+
+def chamado_visivel_ou_404(user, pk):
     from tickets.models import Ticket
     from tickets.permissions import pode_ver_chamado
 
     ticket = get_object_or_404(
         Ticket.objects.select_related('sector', 'category', 'created_by', 'assigned_to',
                                       'created_by__sector', 'assigned_to__sector'), pk=pk)
-    if not pode_ver_chamado(request.user, ticket):
+    if not pode_ver_chamado(user, ticket):
+        raise Http404
+    return ticket
+
+
+@api_view(['GET'])
+@authentication_classes([TokenMobileAuthentication])
+@permission_classes([SemBloqueio])
+def chamado(request, pk):
+    try:
+        ticket = chamado_visivel_ou_404(request.user, pk)
+    except Http404:
         return _erro('Você não tem acesso a este chamado.', status.HTTP_404_NOT_FOUND)
-    comentarios = (ticket.comments.filter(excluido_em__isnull=True)
-                   .select_related('user', 'user__sector').order_by('created_at'))
-    anexos = ticket.attachments.select_related('uploaded_by').order_by('uploaded_at')
-    return Response({
-        **dados.chamado_resumo(request, ticket),
-        'descricao': ticket.description,
-        'solucao': ticket.solution or None,
-        'local': ticket.store_location or None,
-        'auxiliares': [dados.pessoa(request, u) for u in ticket.get_all_assigned_users()
-                       if u and u.pk != ticket.assigned_to_id],
-        'tags': [{'nome': t.nome, 'cor': getattr(t, 'cor', None)} for t in ticket.tags.all()],
-        'comentarios': [{
-            'id': c.pk, 'texto': c.comment, 'tipo': c.comment_type, 'tipo_nome': c.get_comment_type_display(),
-            'autor': dados.pessoa(request, c.user), 'criado_em': dados.iso(c.created_at),
-            'sou_eu': c.user_id == request.user.id,
-        } for c in comentarios],
-        'anexos': [{
-            'id': a.pk, 'nome': a.original_filename, 'tamanho': a.file_size,
-            'tipo': a.content_type, 'url': dados.url_absoluta(request, a.file),
-            'enviado_em': dados.iso(a.uploaded_at),
-        } for a in anexos],
-        'pode_comentar': _pode_comentar(request.user, ticket),
-        'url_web': f'/tickets/{ticket.pk}/',
-    })
+    # Abrir conta como visto, como na web (ticket_detail_view → mark_as_viewed).
+    ticket.mark_as_viewed(request.user)
+    return Response(detalhe_do_chamado(request, ticket))
 
 
 @api_view(['POST'])
@@ -396,13 +546,17 @@ def chamado_comentar(request, pk):
     texto = (request.data.get('texto') or '').strip()
     if not texto:
         return _erro('Escreva o comentário.')
+    # "Tipo de Resposta" da web (detail.html:700): Comentário ou Acompanhamento. Atribuir é outra
+    # rota (nucleo_chamados.atribuir), que passa pela mesma add_comment_view.
+    tipo = request.data.get('tipo') if request.data.get('tipo') in ('COMMENT', 'FOLLOW_UP') else 'COMMENT'
     comentario = TicketComment.objects.create(ticket=ticket, user=request.user, comment=texto,
-                                              comment_type='COMMENT')
+                                              comment_type=tipo)
     log_action(request.user, 'TICKET_COMMENT', f'Comentário adicionado ao chamado #{ticket.id} (app)', request)
-    return Response({'id': comentario.pk, 'texto': comentario.comment, 'tipo': 'COMMENT',
+    return Response({'id': comentario.pk, 'texto': comentario.comment, 'tipo': tipo,
                      'tipo_nome': comentario.get_comment_type_display(),
                      'autor': dados.pessoa(request, request.user), 'criado_em': dados.iso(comentario.created_at),
-                     'sou_eu': True}, status=status.HTTP_201_CREATED)
+                     'sou_eu': True, 'pode_excluir': True, 'excluido': False, 'excluido_info': None},
+                    status=status.HTTP_201_CREATED)
 
 
 @api_view(['GET'])
@@ -487,6 +641,10 @@ def comunicado(request, pk):
         'pode_ver_destinatarios': _pode_ver_destinatarios(request.user, c),
         # Quem só acompanha (enviou / SUPERADMIN fora da lista) não marca "Estou ciente".
         'sou_destinatario': destinatario,
+        # Editar e excluir: quem enviou ou o SUPERADMIN (edit/delete_communication_view).
+        'pode_editar': bool(c.sender_id == request.user.id or request.user.hierarchy == 'SUPERADMIN'),
+        'total_comentarios': c.comments.count(),
+        'visualizacoes': c.viewed_by.count(),
     })
 
 

@@ -1,7 +1,20 @@
 /** Hooks do Impulso (TanStack Query sobre src/services/modulos/impulso.ts). */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type DetalheMeta, type FiltroKanban, impulso, type StatusMeta } from '@/services/modulos/impulso';
+import {
+  type DetalheConteudo,
+  type DetalheMeta,
+  type EdicaoMeta,
+  type FiltroKanban,
+  impulso,
+  impulsoConectar,
+  impulsoInovar,
+  impulsoMetas,
+  type NovaIdeia,
+  type NovaMeta,
+  type RespostaAcao,
+  type StatusMeta,
+} from '@/services/modulos/impulso';
 
 export const chavesImpulso = {
   tudo: ['m', 'impulso'] as const,
@@ -10,6 +23,16 @@ export const chavesImpulso = {
   kanban: (f: FiltroKanban) => ['m', 'impulso', 'kanban', f] as const,
   concluidas: (f: FiltroKanban, inicio: number) => ['m', 'impulso', 'concluidas', f, inicio] as const,
   meta: (id: number) => ['m', 'impulso', 'meta', id] as const,
+  formulario: (tarefa: number | null, colaborador: number | null) => ['m', 'impulso', 'formulario', tarefa, colaborador] as const,
+  edicao: (id: number) => ['m', 'impulso', 'edicao', id] as const,
+  pessoas: (id: number, para: string) => ['m', 'impulso', 'pessoas', id, para] as const,
+  duplicacao: (id: number) => ['m', 'impulso', 'duplicacao', id] as const,
+  solicitacoes: ['m', 'impulso', 'solicitacoes'] as const,
+  conectar: ['m', 'impulso', 'conectar'] as const,
+  conteudo: (id: number) => ['m', 'impulso', 'conteudo', id] as const,
+  conferencia: (status: string) => ['m', 'impulso', 'conferencia', status] as const,
+  inovar: (f: { status?: string; tipo?: string }) => ['m', 'impulso', 'inovar', f] as const,
+  pessoasIdeia: ['m', 'impulso', 'pessoas-ideia'] as const,
 };
 
 export function useResumoImpulso() {
@@ -104,6 +127,178 @@ export function useResponderConvite() {
     mutationFn: ({ id, resposta }: { id: number; resposta: 'aceitar' | 'recusar' }) => impulso.responderConvite(id, resposta),
     onSuccess: (r) => {
       void cliente.invalidateQueries({ queryKey: chavesImpulso.meta(r.meta_id) });
+      atualizarListas(cliente);
+    },
+  });
+}
+
+// ── Lançar meta e as ações da tela da meta ───────────────────────────────────
+
+export function useFormularioMeta(tarefa: number | null, colaborador: number | null) {
+  return useQuery({ queryKey: chavesImpulso.formulario(tarefa, colaborador), queryFn: () => impulsoMetas.formulario({ tarefa, colaborador }), staleTime: 60_000 });
+}
+
+export function useCriarMeta() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (m: NovaMeta) => impulsoMetas.criar(m),
+    onSuccess: () => {
+      atualizarListas(cliente);
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.solicitacoes });
+    },
+  });
+}
+
+export function useFormularioEdicao(id: number) {
+  return useQuery({ queryKey: chavesImpulso.edicao(id), queryFn: () => impulsoMetas.formularioEdicao(id), enabled: id > 0, gcTime: 0 });
+}
+
+export function useEditarMeta(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (e: EdicaoMeta) => impulsoMetas.editar(id, e),
+    onSuccess: (r) => aplicarDetalhe(cliente, id, r),
+  });
+}
+
+/** A ação voltou com a meta pronta: troca na tela e refaz as listas. */
+function aplicarDetalhe(cliente: ReturnType<typeof useQueryClient>, id: number, r: RespostaAcao) {
+  if (r.meta) cliente.setQueryData<DetalheMeta>(chavesImpulso.meta(id), r.meta);
+  atualizarListas(cliente);
+  void cliente.invalidateQueries({ queryKey: chavesImpulso.solicitacoes });
+}
+
+/** Ação da tela da meta que devolve a meta atualizada (to-do, anexos, pessoas, decidir, entregar…). */
+export function useAcaoMeta<T>(id: number, acao: (v: T) => Promise<RespostaAcao>) {
+  const cliente = useQueryClient();
+  return useMutation({ mutationFn: acao, onSuccess: (r) => aplicarDetalhe(cliente, id, r) });
+}
+
+/** Excluir a meta ou cancelar o pedido: a meta some, as listas se refazem. */
+export function useSumirMeta(id: number, acao: () => Promise<RespostaAcao>) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: acao,
+    onSuccess: () => {
+      cliente.removeQueries({ queryKey: chavesImpulso.meta(id) });
+      atualizarListas(cliente);
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.solicitacoes });
+    },
+  });
+}
+
+export function useDuplicarMeta(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({ mutationFn: (colaborador: number) => impulsoMetas.duplicar(id, colaborador), onSuccess: () => atualizarListas(cliente) });
+}
+
+export function usePedidoDuplicacao(id: number) {
+  return useQuery({ queryKey: chavesImpulso.duplicacao(id), queryFn: () => impulsoMetas.pedidoDuplicacao(id), enabled: id > 0 });
+}
+
+export function usePedirDuplicacao(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (p: { titulo: string; prazo: string; gestor: number }) => impulsoMetas.pedirDuplicacao(id, p),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.solicitacoes });
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.resumo });
+    },
+  });
+}
+
+export function usePessoasDaMeta(id: number, para: 'participantes' | 'parceiros' | 'duplicar', ativo: boolean) {
+  return useQuery({ queryKey: chavesImpulso.pessoas(id, para), queryFn: () => impulsoMetas.pessoas(id, para), enabled: ativo && id > 0 });
+}
+
+export function useSolicitacoes() {
+  return useQuery({ queryKey: chavesImpulso.solicitacoes, queryFn: impulsoMetas.solicitacoes });
+}
+
+export function useDecidirSolicitacao() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decisao, motivo }: { id: number; decisao: 'aprovar' | 'recusar'; motivo?: string }) => impulsoMetas.decidir(id, decisao, motivo),
+    onSuccess: (r, v) => aplicarDetalhe(cliente, v.id, r),
+  });
+}
+
+export function useCancelarSolicitacao() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => impulsoMetas.cancelarSolicitacao(id),
+    onSuccess: (_r, id) => {
+      cliente.removeQueries({ queryKey: chavesImpulso.meta(id) });
+      atualizarListas(cliente);
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.solicitacoes });
+    },
+  });
+}
+
+// ── Conectar ─────────────────────────────────────────────────────────────────
+
+export function useConectar() {
+  return useQuery({ queryKey: chavesImpulso.conectar, queryFn: impulsoConectar.lista });
+}
+
+export function useConteudo(id: number) {
+  return useQuery({ queryKey: chavesImpulso.conteudo(id), queryFn: () => impulsoConectar.conteudo(id), enabled: id > 0 });
+}
+
+/** Ações da entrega: voltam com o conteúdo pronto. */
+export function useAcaoConteudo<T>(id: number, acao: (v: T) => Promise<{ mensagem: string; conteudo: DetalheConteudo }>) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: acao,
+    onSuccess: (r) => {
+      cliente.setQueryData(chavesImpulso.conteudo(id), r.conteudo);
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.conectar });
+    },
+  });
+}
+
+export function useConferencia(status: string) {
+  return useQuery({ queryKey: chavesImpulso.conferencia(status), queryFn: () => impulsoConectar.conferencia(status), placeholderData: (a) => a });
+}
+
+export function useDecidirConclusao() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decisao, observacao }: { id: number; decisao: 'aprovar' | 'recusar'; observacao?: string }) => impulsoConectar.decidir(id, decisao, observacao),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ['m', 'impulso', 'conferencia'] });
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.conectar });
+    },
+  });
+}
+
+// ── Inovar ───────────────────────────────────────────────────────────────────
+
+export function useInovar(f: { status?: string; tipo?: string }) {
+  return useQuery({ queryKey: chavesImpulso.inovar(f), queryFn: () => impulsoInovar.lista(f), placeholderData: (a) => a });
+}
+
+export function usePessoasDaIdeia() {
+  return useQuery({ queryKey: chavesImpulso.pessoasIdeia, queryFn: impulsoInovar.pessoas, staleTime: 5 * 60_000 });
+}
+
+export function useEnviarIdeia() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (i: NovaIdeia) => impulsoInovar.enviar(i),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ['m', 'impulso', 'inovar'] });
+      void cliente.invalidateQueries({ queryKey: chavesImpulso.resumo });
+    },
+  });
+}
+
+export function useDecidirIdeia() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...d }: { id: number; status: string; resposta_gestor?: string; executor?: number | null; prazo?: string }) => impulsoInovar.decidir(id, d),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ['m', 'impulso', 'inovar'] });
       atualizarListas(cliente);
     },
   });

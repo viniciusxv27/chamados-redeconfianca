@@ -113,10 +113,13 @@ function Navegacao() {
           <Stack.Screen name="feed/index" />
           <Stack.Screen name="feed/[id]" />
           <Stack.Screen name="feed/novo" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="comunicado/novo" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="comunicado/editar/[id]" />
+          <Stack.Screen name="busca" options={{ animation: 'fade' }} />
         </Stack.Protected>
         {/* Módulos: também abertos no bloqueio por curso vencido — como /cursos/ na web, é por lá
             que a pessoa manda o comprovante e sai da trava (o servidor só libera o módulo Cursos). */}
-        <Stack.Protected guard={logado && (!bloqueio || bloqueio.tipo === 'curso')}>
+        <Stack.Protected guard={logado && (!bloqueio || bloqueio.tipo === 'curso' || bloqueio.tipo === 'jornada')}>
           <Stack.Screen name="modulo" />
         </Stack.Protected>
         {/* Página do portal por dentro do app: aberta em qualquer estado (no login, "esqueci a senha"). */}

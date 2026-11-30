@@ -81,7 +81,8 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "O app usa o microfone para gravar reuniões da Agenda e o som dos vídeos que você publica."
+          "microphonePermission": "O app usa o microfone para gravar reuniões da Agenda e o som dos vídeos que você publica.",
+          "enableBackgroundRecording": true
         }
       ]
     ],

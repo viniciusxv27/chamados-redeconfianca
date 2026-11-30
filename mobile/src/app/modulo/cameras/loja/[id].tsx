@@ -2,9 +2,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { CartaoAlerta, COR_SITUACAO, FotoCamera, Secao, SeloSituacao, TelaDetalheCameras } from '@/components/modulos/cameras/pecas';
+import { CartaoAlerta, COR_SITUACAO, FotoCamera, irParaCanal, irParaGravador, Secao, SeloSituacao, TelaDetalheCameras } from '@/components/modulos/cameras/pecas';
 import { LinhaValor } from '@/components/modulos/comum';
-import { Botao, Cartao, Texto } from '@/components/ui';
+import { Botao, Cartao, Pressionavel, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
 import { useFocado, useLojaCameras } from '@/hooks/modulos/cameras';
 import { useCores } from '@/providers/tema';
@@ -58,16 +58,17 @@ export default function LojaCameras() {
                 <LinhaValor rotulo="Alertas novos" valor={String(data.alertas_novos)} cor={data.alertas_novos ? estado.perigo : undefined} />
               </View>
               <Botao
-                titulo="Ver ao vivo no portal"
+                titulo="Ver ao vivo"
                 icone="play-circle-outline"
                 variante={data.ao_vivo.disponivel ? 'primario' : 'secundario'}
-                onPress={() => abrirNoPortal(data.caminho_web)}
+                onPress={() => abrirNoPortal(data.caminho_web, `Ao vivo · ${data.loja}`, { paisagem: true })}
               />
               <Texto variante="legenda" tom="fraco">
                 {data.ao_vivo.disponivel
-                  ? 'O vídeo ao vivo abre no navegador (vai direto da loja até você). Entre no portal se ele pedir.'
-                  : `Ao vivo indisponível agora: ${data.ao_vivo.motivo ?? 'tente pelo portal.'}`}
+                  ? 'O vídeo ao vivo abre aqui dentro do app e vai direto da loja até você. Toque numa câmera para ampliar; vire o celular para a tela cheia.'
+                  : `Ao vivo indisponível agora: ${data.ao_vivo.motivo ?? 'a tela mostra a última foto de cada câmera.'}`}
               </Texto>
+              <Botao titulo="Ajustes da loja" icone="settings-outline" variante="secundario" onPress={() => irParaGravador(data.id)} />
             </Cartao>
           </Animated.View>
 
@@ -98,7 +99,7 @@ export default function LojaCameras() {
               </Texto>
             )}
             <Texto variante="legenda" tom="fraco">
-              {data.online ? 'A imagem chega em alguns segundos e atualiza enquanto a tela está aberta.' : 'Sem contato com o agente: as imagens voltam quando ele se conectar.'}
+              {data.online ? 'A imagem chega em alguns segundos e atualiza enquanto a tela está aberta. Toque na câmera para o nome, a análise e as áreas.' : 'Sem contato com o agente: as imagens voltam quando ele se conectar.'}
             </Texto>
           </Secao>
 
@@ -125,7 +126,7 @@ function Camera({ camera: c }: { camera: CameraLoja }) {
   const cores = useCores();
   const cor = c.imagem_ok == null ? cores.texto3 : c.imagem_ok ? COR_SITUACAO.online : COR_SITUACAO.offline;
   return (
-    <View style={{ flexBasis: '47%', flexGrow: 1, gap: 6 }}>
+    <Pressionavel onPress={() => irParaCanal(c.id)} accessibilityLabel={`Ajustar a câmera ${c.titulo}`} style={{ flexBasis: '47%', flexGrow: 1, gap: 6 }}>
       <FotoCamera url={c.foto} em={c.foto_em} rotulo={c.titulo} vazio={c.imagem_ok === false ? 'Sem imagem' : 'Aguardando imagem'} />
       <View className="flex-row items-center gap-2">
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: cor }} />
@@ -140,6 +141,6 @@ function Camera({ camera: c }: { camera: CameraLoja }) {
               .filter(Boolean)
               .join(' · ')}
       </Texto>
-    </View>
+    </Pressionavel>
   );
 }

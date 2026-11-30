@@ -139,6 +139,15 @@ function Conteudo({ ev }: { ev: DetalheEvento }) {
         </Secao>
       ) : null}
 
+      {ev.tipo === 'meeting' || ev.tipo === 'call' || ev.transcricoes.length ? (
+        <Botao
+          titulo="Gravar a ata desta reunião"
+          variante="secundario"
+          icone="mic-outline"
+          onPress={() => router.push({ pathname: '/modulo/agenda/gravar', params: { evento: String(ev.id), titulo: ev.titulo } } as unknown as Href)}
+        />
+      ) : null}
+
       {ev.tarefa_id ? (
         <Botao titulo="Ver a tarefa no portal" variante="secundario" icone="checkbox-outline" onPress={() => void abrirNoPortal('/users/tasks/')} />
       ) : null}

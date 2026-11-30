@@ -18,15 +18,16 @@ Regras de onde vieram (prizes/views.py e templates):
   oferece o botão no PENDENTE (redemption_history.html:133); aqui também.
 - Sugerir produto: a PRÓPRIA view da web (``sugerir_produto``, views.py:829).
 
-Gestão (cadastrar prêmio, estoque, aprovar/entregar resgate, avisar retirada, descontos,
-sugestões) fica no portal: o app só mostra o atalho para quem ``can_manage_prizes``.
+Gestão (cadastrar/editar/pausar/excluir prêmio com foto e estoque, aprovar/entregar/cancelar
+resgate, avisar retirada, planilha, descontos, sugestões) mora em ``mercadinho_gestao.py``
+(/gestao/), só para quem ``can_manage_prizes``.
 """
 from django.contrib.messages import get_messages
 from django.contrib.messages.storage.cookie import CookieStorage
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import Http404
-from django.urls import path
+from django.urls import include, path
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
@@ -338,3 +339,7 @@ urlpatterns = [
     path('resgates/<int:pk>/cancelar/', cancelar, name='m_mercadinho_cancelar'),
     path('sugerir/', sugerir, name='m_mercadinho_sugerir'),
 ]
+
+from . import mercadinho_gestao  # noqa: E402 — depois das funções de apoio que ele reaproveita
+
+urlpatterns.append(path('gestao/', include(mercadinho_gestao.urlpatterns)))

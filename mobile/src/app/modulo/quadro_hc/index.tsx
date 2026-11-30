@@ -2,22 +2,23 @@
  * Quadro de HC — a rede no celular: números do topo, previsto × real da rede e a
  * árvore carteira → loja (toque na loja para ver as pessoas). Filtros iguais aos da
  * web (busca, carteira, cargo, rápidos, sem gerente) e mais "com falta/sobra".
- * Movimentações, vagas, carteiras e acessos ficam no portal.
+ * Ações da web, todas no app: movimentações, carteiras, importar a planilha, acessos (SUPERADMIN)
+ * e exportar o .xlsx com os filtros da tela.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { Indicador } from '@/components/modulos/comum';
-import { abrirLoja, abrirPessoa } from '@/components/modulos/quadro_hc/navegar';
+import { exportarPlanilha } from '@/components/modulos/quadro_hc/formulario';
+import { abrirAcessos, abrirCarteiras, abrirImportar, abrirLoja, abrirMovimentacoes, abrirMovimentar, abrirPessoa } from '@/components/modulos/quadro_hc/navegar';
 import { CartaoLoja, NumerosHC } from '@/components/modulos/quadro_hc/pecas';
-import { BarraDetalhe, BotaoIcone, CabecalhoGrande, Campo, Cartao, Chip, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Icone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
+import { BarraDetalhe, BotaoIcone, CabecalhoGrande, Campo, Cartao, Chip, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Icone, type NomeIcone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado, marca } from '@/constants/theme';
 import { useOpcoesQuadroHC, useQuadroHC } from '@/hooks/modulos/quadro_hc';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { CarteiraHC, FiltroQuadro, Quadro, Rapido } from '@/services/modulos/quadro_hc';
-import { abrirNoPortal } from '@/utils/links';
 
 const RAPIDOS: { valor: Rapido; rotulo: string }[] = [
   { valor: 'alerta', rotulo: 'Com alerta' },
@@ -67,7 +68,7 @@ export default function QuadroHC() {
 
   return (
     <Tela>
-      <BarraDetalhe direita={<BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal('/quadro-hc/')} />} />
+      <BarraDetalhe direita={<BotaoIcone icone="download-outline" rotulo="Exportar planilha (.xlsx) com estes filtros" onPress={() => void exportarPlanilha(filtro)} />} />
       <ScrollView
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -84,6 +85,7 @@ export default function QuadroHC() {
         ) : (
           <View className="gap-4">
             <Topo quadro={data} />
+            <Acoes quadro={data} filtro={filtro} />
 
             {/* Filtros */}
             <View className="gap-3">
@@ -179,10 +181,43 @@ function Topo({ quadro }: { quadro: Quadro }) {
       {k.demissao_antiga || k.para_hoje ? (
         <View className="gap-2">
           {k.demissao_antiga ? <Aviso cor={estado.perigo} icone="calendar-outline" texto={`${k.demissao_antiga} trabalham, mas o cadastro tem demissão no passado. Confira o cadastro.`} /> : null}
-          {k.para_hoje ? <Aviso cor={estado.alerta} icone="notifications-outline" texto={`${k.para_hoje} movimentação(ões) para hoje ou atrasada(s): aplique no portal.`} /> : null}
+          {k.para_hoje ? (
+            <Pressionavel onPress={abrirMovimentacoes} accessibilityRole="button">
+              <Aviso cor={estado.alerta} icone="notifications-outline" texto={`${k.para_hoje} movimentação(ões) para hoje ou atrasada(s). Toque para aplicar.`} />
+            </Pressionavel>
+          ) : null}
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** Atalhos para as ações da web (as abas e botões do topo de /quadro-hc/). */
+function Acoes({ quadro, filtro }: { quadro: Quadro; filtro: FiltroQuadro }) {
+  const itens: { icone: NomeIcone; rotulo: string; detalhe?: string; onPress: () => void }[] = [
+    { icone: 'swap-horizontal', rotulo: 'Movimentações', detalhe: quadro.kpis.agendadas ? `${quadro.kpis.agendadas} agendada(s)` : 'Agendadas e histórico', onPress: abrirMovimentacoes },
+    ...(quadro.pode_gerenciar ? [{ icone: 'add-circle-outline' as NomeIcone, rotulo: 'Movimentar', detalhe: 'Loja, cargo, desligar', onPress: () => abrirMovimentar() }] : []),
+    { icone: 'briefcase-outline', rotulo: 'Carteiras', detalhe: 'Lojas por coordenação', onPress: abrirCarteiras },
+    ...(quadro.pode_gerenciar ? [{ icone: 'cloud-upload-outline' as NomeIcone, rotulo: 'Importar planilha', detalhe: 'Prévia e aplicar', onPress: abrirImportar }] : []),
+    { icone: 'download-outline', rotulo: 'Exportar .xlsx', detalhe: 'Com os filtros da tela', onPress: () => void exportarPlanilha(filtro) },
+    ...(quadro.papel === 'SUPERADMIN' ? [{ icone: 'key-outline' as NomeIcone, rotulo: 'Acessos', detalhe: 'Quem vê e gerencia', onPress: abrirAcessos }] : []),
+  ];
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
+      {itens.map((i) => (
+        <Cartao key={i.rotulo} onPress={i.onPress} acessibilidade={i.rotulo} style={{ padding: 12, width: 140, gap: 6 }}>
+          <Icone nome={i.icone} tamanho={22} cor={marca[500]} />
+          <Texto variante="corpoForte" numberOfLines={1}>
+            {i.rotulo}
+          </Texto>
+          {i.detalhe ? (
+            <Texto variante="legenda" tom="fraco" numberOfLines={2}>
+              {i.detalhe}
+            </Texto>
+          ) : null}
+        </Cartao>
+      ))}
+    </ScrollView>
   );
 }
 

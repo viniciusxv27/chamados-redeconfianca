@@ -6,7 +6,7 @@
  * Reanimated: a mão que acena e as formas que flutuam têm o transform num Animated.View próprio,
  * separado do que tem `entering` (misturar os dois no mesmo View quebra no iOS).
  */
-import { router } from 'expo-router';
+import { type Href, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -48,10 +48,10 @@ export function TopoInicio({
   const atalhos: Atalho[] = [
     { icone: 'add-circle-outline', rotulo: 'Novo chamado', aoTocar: () => router.push('/chamado/novo') },
     { icone: 'list-outline', rotulo: 'Meus chamados', aoTocar: () => router.navigate({ pathname: '/chamados', params: { escopo: 'meus' } }) },
-    { icone: 'heart-outline', rotulo: 'Reconhecer', aoTocar: () => abrirNoPortal('/compliments/create/') },
+    { icone: 'heart-outline', rotulo: 'Reconhecer', aoTocar: () => router.push({ pathname: '/reconhecimento', params: { dar: '1' } } as unknown as Href) },
     { icone: 'megaphone-outline', rotulo: 'Comunicados', aoTocar: () => router.push('/comunicados') },
-    { icone: 'storefront-outline', rotulo: 'Mercadinho', aoTocar: () => abrirNoPortal('/prizes/') },
-    ...(podeCriarComunicado ? [{ icone: 'create-outline' as NomeIcone, rotulo: 'Criar comunicado', aoTocar: () => abrirNoPortal('/communications/create/') }] : []),
+    { icone: 'storefront-outline', rotulo: 'Mercadinho', aoTocar: () => router.push('/modulo/mercadinho' as Href) },
+    ...(podeCriarComunicado ? [{ icone: 'create-outline' as NomeIcone, rotulo: 'Criar comunicado', aoTocar: () => router.push('/comunicado/novo' as Href) }] : []),
   ];
 
   return (
@@ -91,6 +91,18 @@ export function TopoInicio({
           <Texto variante="legenda" numberOfLines={1} style={{ color: 'rgba(255,255,255,0.9)', marginTop: -6 }}>
             {hoje}
           </Texto>
+
+          {/* Busca global do portal (a do menu superior): abre a tela /busca. */}
+          <Pressionavel
+            onPress={() => router.push('/busca' as Href)}
+            escala={0.98}
+            accessibilityLabel="Buscar no portal"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 14, borderRadius: raios.pilula, backgroundColor: 'rgba(255,255,255,0.94)' }}>
+            <Icone nome="search" tamanho={19} cor="#9CA3AF" />
+            <Texto variante="legenda" style={{ color: '#6B7280', fontSize: 15 }} numberOfLines={1}>
+              Buscar chamados, comunicados, módulos…
+            </Texto>
+          </Pressionavel>
 
           {avisosOcultos > 0 || saldo != null ? (
             <View className="flex-row flex-wrap items-center gap-2" style={{ marginTop: -4 }}>
