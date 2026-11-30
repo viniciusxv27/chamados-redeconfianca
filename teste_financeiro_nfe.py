@@ -858,7 +858,8 @@ try:
               == [('RECEBER', Decimal('100.00'), '2026-12-10'), ('RECEBER', Decimal('100.00'), '2027-01-10'),
                   ('RECEBER', Decimal('100.00'), '2027-02-10')], [(x.tipo, x.valor, x.vencimento) for x in tr])
 
-            print('\n== RATEIO ENTRE LOJAS ==')
+            print('\n== RATEIO ENTRE LOJAS (uma despesa só) ==')
+            from financeiro.models import RateioTitulo
             loja_sp = Sector.objects.create(name='Loja ZZ NFe SP')
             ch_r = chave_independente(f'321905{FORN}55001000000951112345678')
             cobr3 = ('<cobr><dup><nDup>001</nDup><dVenc>2019-06-02</dVenc><vDup>100.00</vDup></dup>'
@@ -867,7 +868,7 @@ try:
             nr = NotaFiscalEmitida.objects.get(chave=ch_r)
             corpo = c.get(f'/financeiro/notas/{nr.pk}/').content.decode()
             t('modal tem "Ratear entre lojas" por valor (R$)', 'name="ratear"' in corpo and 'name="rateio_valor"' in corpo
-              and 'name="rateio_pct"' not in corpo and 'Falta ratear' in corpo)
+              and 'continua uma despesa só' in corpo and 'Falta ratear' in corpo)
             base_r = dict(dados_lanc, descricao='NF 951 — ZZ DISTRIBUIDORA LTDA', numero_documento='951',
                           parcela_vencimento=['2019-06-02', '2019-07-02'], parcela_valor=['100,00', '50,01'], ratear='1')
             r = c.post(f'/financeiro/notas/{nr.pk}/lancar/', dict(base_r, rateio_loja=[str(loja_es.pk), str(loja_rj.pk)],
@@ -876,69 +877,82 @@ try:
               and any('faltam R$ 30,01' in str(m) for m in r.wsgi_request._messages), [str(m) for m in r.wsgi_request._messages])
             c.post(f'/financeiro/notas/{nr.pk}/lancar/', dict(base_r, rateio_loja=[str(loja_es.pk), str(loja_es.pk)], rateio_valor=['75,00', '75,01']))
             t('mesma loja duas vezes é recusado', not Titulo.objects.filter(nota_fiscal=nr).exists())
-            r = c.post(f'/financeiro/notas/{nr.pk}/lancar/', dict(base_r, rateio_loja=[str(loja_es.pk), str(loja_rj.pk), str(loja_sp.pk)],
-                                                                   rateio_valor=['75,01', '50,00', '25,00']))
-            tr = list(Titulo.objects.filter(nota_fiscal=nr).order_by('loja__name', 'parcela'))
-            por_loja = {}
-            for x in tr:
-                por_loja.setdefault(x.loja.name, []).append(x.valor)
-            t('um título por loja e parcela; cada loja soma o valor digitado', len(tr) == 6 and por_loja == {
-                'Loja ZZ NFe Vitoria': [Decimal('50.00'), Decimal('25.01')], 'Loja ZZ NFe Rio': [Decimal('33.33'), Decimal('16.67')],
-                'Loja ZZ NFe SP': [Decimal('16.67'), Decimal('8.33')]}, por_loja)
-            t('cada parcela soma o valor da nota (centavos na última loja)',
-              sum(x.valor for x in tr if x.parcela == 1) == Decimal('100.00') and sum(x.valor for x in tr if x.parcela == 2) == Decimal('50.01'))
-            t('descrição e observação dizem o rateio; mesmo fornecedor, vencimentos e anexo', all(
-              'rateio — Loja' in x.descricao and 'Rateio de R$ 150,01 entre lojas: Loja ZZ NFe Vitoria R$ 75,01; Loja ZZ NFe Rio R$ 50,00; Loja ZZ NFe SP R$ 25,00' in x.observacao and x.pessoa_documento == FORN
-              and x.anexo_nome.endswith('.xml') for x in tr) and {x.vencimento.isoformat() for x in tr} == {'2019-06-02', '2019-07-02'}
-              and len({x.anexo.name for x in tr}) == 1, [(x.descricao, x.anexo.name) for x in tr][:2])
-            t('a nota mostra os 6 títulos e fica lançada', 'id="nfeLancar"' not in c.get(f'/financeiro/notas/{nr.pk}/').content.decode())
+            c.post(f'/financeiro/notas/{nr.pk}/lancar/', dict(base_r, rateio_loja=[str(loja_es.pk), str(loja_rj.pk), str(loja_sp.pk)],
+                                                               rateio_valor=['75,01', '50,00', '25,00']))
+            tr = list(Titulo.objects.filter(nota_fiscal=nr).order_by('parcela'))
+            t('continua uma despesa só: um título por parcela, sem dividir', [(x.parcela, x.valor) for x in tr]
+              == [(1, Decimal('100.00')), (2, Decimal('50.01'))] and all('rateio' not in x.descricao for x in tr),
+              [(x.parcela, x.valor, x.descricao) for x in tr])
+            div = {x.parcela: {r_.loja.name: r_.valor for r_ in x.rateios.select_related('loja')} for x in tr}
+            t('a divisão das lojas fica informada em cada parcela', div == {
+                1: {'Loja ZZ NFe Vitoria': Decimal('50.00'), 'Loja ZZ NFe Rio': Decimal('33.33'), 'Loja ZZ NFe SP': Decimal('16.67')},
+                2: {'Loja ZZ NFe Vitoria': Decimal('25.01'), 'Loja ZZ NFe Rio': Decimal('16.67'), 'Loja ZZ NFe SP': Decimal('8.33')}}, div)
+            t('loja do título = a de maior parte', all(x.loja_id == loja_es.pk for x in tr))
+            t('rateio na rastreabilidade', LogFinanceiro.objects.filter(objeto_id=str(tr[0].pk), descricao__contains='Rateio entre 3 lojas').exists())
             antes_t = Titulo.objects.count()
             c.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Aluguel compartilhado', 'vencimento': '2026-12-05', 'valor': '1000,00',
-                                                       'parcelas': '2', 'intervalo': 'MENSAL', 'valor_modo': 'total', 'ratear': '1',
-                                                       'rateio_loja': [str(loja_es.pk), str(loja_rj.pk)], 'rateio_valor': ['700,00', '300,00']})
-            al = list(Titulo.objects.filter(descricao__startswith='ZZ Aluguel compartilhado').order_by('loja__name', 'parcela'))
-            t('Contas a pagar também rateia (2 parcelas × 2 lojas)', Titulo.objects.count() == antes_t + 4
-              and [(x.loja.name, x.valor, x.vencimento.isoformat()) for x in al] == [
-                  ('Loja ZZ NFe Rio', Decimal('150.00'), '2026-12-05'), ('Loja ZZ NFe Rio', Decimal('150.00'), '2027-01-05'),
-                  ('Loja ZZ NFe Vitoria', Decimal('350.00'), '2026-12-05'), ('Loja ZZ NFe Vitoria', Decimal('350.00'), '2027-01-05')],
-              [(x.loja.name, x.valor, x.vencimento) for x in al])
+                                               'parcelas': '2', 'intervalo': 'MENSAL', 'valor_modo': 'total', 'ratear': '1',
+                                               'rateio_loja': [str(loja_es.pk), str(loja_rj.pk)], 'rateio_valor': ['300,00', '700,00']})
+            al = list(Titulo.objects.filter(descricao='ZZ Aluguel compartilhado').order_by('parcela'))
+            t('Contas a pagar também: 2 parcelas (não 4), cada uma com a divisão e a maior loja como principal',
+              Titulo.objects.count() == antes_t + 2 and [x.valor for x in al] == [Decimal('500.00')] * 2
+              and all(x.loja_id == loja_rj.pk and {r_.loja_id: r_.valor for r_ in x.rateios.all()} ==
+                      {loja_es.pk: Decimal('150.00'), loja_rj.pk: Decimal('350.00')} for x in al))
+            corpo = c.get('/financeiro/pagar/?situacao=todos&q=ZZ+Aluguel').content.decode()
+            t('lista de Contas a pagar mostra "Rateio · 2 lojas"', 'Rateio · 2 lojas' in corpo)
+            corpo = c.get(f'/financeiro/pagar/?situacao=todos&q=ZZ+Aluguel&loja={loja_es.pk}').content.decode()
+            t('filtro por loja acha o título pela loja do rateio', 'ZZ Aluguel compartilhado' in corpo)
+
+            print('\n== EDITAR O RATEIO NA TELA DO TÍTULO ==')
+            a1 = al[0]
+            corpo = c.get(f'/financeiro/titulo/{a1.pk}/').content.decode()
+            t('tela do título mostra o rateio e "Editar rateio" já preenchido', 'id="finRateioCartao"' in corpo and 'Editar rateio' in corpo
+              and corpo.count('name="rateio_valor"') == 2 and 'value="350.00"' in corpo and 'Tirar o rateio' in corpo)
+            r = c.post(f'/financeiro/titulo/{a1.pk}/ratear/', {'ratear': '1', 'rateio_loja': [str(loja_es.pk), str(loja_rj.pk)],
+                                                               'rateio_valor': ['100,00', '100,00']})
+            t('rateio que não fecha o valor não muda nada', {r_.valor for r_ in a1.rateios.all()} == {Decimal('150.00'), Decimal('350.00')})
+            c.post(f'/financeiro/titulo/{a1.pk}/ratear/', {'ratear': '1', 'todas_parcelas': '1',
+                                                           'rateio_loja': [str(loja_es.pk), str(loja_rj.pk), str(loja_sp.pk)],
+                                                           'rateio_valor': ['250,00', '125,00', '125,00']})
+            a1.refresh_from_db()
+            al2 = Titulo.objects.get(pk=al[1].pk)
+            t('editar o rateio refaz a divisão (nesta e nas outras parcelas), título continua o mesmo',
+              all({r_.loja_id: r_.valor for r_ in x.rateios.all()} == {loja_es.pk: Decimal('250.00'), loja_rj.pk: Decimal('125.00'),
+                                                                      loja_sp.pk: Decimal('125.00')} for x in (a1, al2))
+              and a1.valor == Decimal('500.00') and a1.loja_id == loja_es.pk
+              and Titulo.objects.filter(descricao='ZZ Aluguel compartilhado').count() == 2)
+            t('a troca fica na rastreabilidade com o antes', LogFinanceiro.objects.filter(
+              objeto_id=str(a1.pk), descricao__contains='Refez o rateio').exists())
+            c.post(f'/financeiro/titulo/{a1.pk}/editar/', {'descricao': 'ZZ Aluguel compartilhado', 'vencimento': '2026-12-05',
+                                                           'valor': '600,00', 'loja': str(loja_sp.pk)})
+            a1.refresh_from_db()
+            t('mudar o valor do título leva o rateio junto, na mesma proporção', a1.valor == Decimal('600.00')
+              and {r_.loja_id: r_.valor for r_ in a1.rateios.all()} == {loja_es.pk: Decimal('300.00'), loja_rj.pk: Decimal('150.00'),
+                                                                        loja_sp.pk: Decimal('150.00')} and a1.loja_id == loja_es.pk)
+            c.post(f'/financeiro/titulo/{a1.pk}/ratear/', {'tirar': '1', 'loja': str(loja_rj.pk)})
+            a1.refresh_from_db()
+            t('tirar o rateio: volta a ser de uma loja só', not a1.rateios.exists() and a1.loja_id == loja_rj.pk
+              and RateioTitulo.objects.filter(titulo=al2).count() == 3)
 
             print('\n== RATEAR TÍTULO JÁ LANÇADO ==')
             c.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Energia rateável', 'vencimento': '2026-12-10', 'valor': '300,00',
                                                'parcelas': '3', 'intervalo': 'MENSAL', 'valor_modo': 'total', 'loja': str(loja_es.pk)})
             p1, p2, p3 = Titulo.objects.filter(descricao='ZZ Energia rateável').order_by('parcela')
             Titulo.objects.filter(pk=p3.pk).update(status='CANCELADO')
-            corpo = c.get(f'/financeiro/titulo/{p1.pk}/').content.decode()
-            t('tela do título tem "Ratear entre lojas" (com as outras parcelas em aberto)', 'data-abrir="#finRatear"' in corpo
-              and f'/financeiro/titulo/{p1.pk}/ratear/' in corpo and 'outras 1 parcela em aberto' in corpo, corpo.count('finRatear'))
-            r = c.post(f'/financeiro/titulo/{p1.pk}/ratear/', {'ratear': '1', 'rateio_loja': [str(loja_es.pk), str(loja_rj.pk)],
-                                                               'rateio_valor': ['70,00', '20,00']})
-            p1.refresh_from_db()
-            t('rateio que não fecha o valor não mexe no título', p1.valor == Decimal('100.00') and p1.loja_id == loja_es.pk)
-            r = c.post(f'/financeiro/titulo/{p1.pk}/ratear/', {'ratear': '1', 'todas_parcelas': '1',
-                                                               'rateio_loja': [str(loja_es.pk), str(loja_rj.pk), str(loja_sp.pk)],
-                                                               'rateio_valor': ['50,00', '33,33', '16,67']})
-            todos = list(Titulo.objects.filter(descricao__startswith='ZZ Energia rateável').order_by('parcela', 'loja__name'))
-            p1.refresh_from_db()
-            t('o original fica com a parte da 1ª loja', (p1.loja_id, p1.valor) == (loja_es.pk, Decimal('50.00'))
-              and 'rateio — Loja ZZ NFe Vitoria' in p1.descricao and 'Rateio de R$ 100,00 entre lojas: Loja ZZ NFe Vitoria R$ 50,00; Loja ZZ NFe Rio R$ 33,33' in p1.observacao)
-            abertos = [x for x in todos if x.status != 'CANCELADO']
-            t('parcelas 1 e 2 viram 3 títulos cada (somando a parcela); a cancelada fica', len(abertos) == 6
-              and all(sum(x.valor for x in abertos if x.parcela == n) == Decimal('100.00') for n in (1, 2))
-              and Titulo.objects.get(pk=p3.pk).valor == Decimal('100.00') and Titulo.objects.get(pk=p3.pk).loja_id == loja_es.pk,
-              [(x.parcela, x.loja.name, x.valor) for x in abertos])
-            rj = [x for x in abertos if x.loja_id == loja_rj.pk]
-            t('as parcelas de cada loja nova ficam no mesmo grupo e com o vencimento delas', len(rj) == 2 and rj[0].grupo == rj[1].grupo
-              and rj[0].grupo != p1.grupo and [x.vencimento.isoformat() for x in rj] == ['2026-12-10', '2027-01-10']
-              and [x.valor for x in rj] == [Decimal('33.33'), Decimal('33.33')])
-            t('rateio na rastreabilidade', LogFinanceiro.objects.filter(descricao__contains='Rateou a pagar entre 3 lojas').exists())
-            msgs = [str(m) for m in r.wsgi_request._messages]
-            t('mensagem diz o que foi feito e o que ficou', any('6 título(s) em 2 parcelas' in m and '1 parcela(s)' in m for m in msgs), msgs)
             Titulo.objects.filter(pk=p2.pk).update(valor_baixado=Decimal('10'), status='PARCIAL')
-            r = c.post(f'/financeiro/titulo/{p2.pk}/ratear/', {'ratear': '1', 'rateio_loja': [str(loja_es.pk), str(loja_rj.pk)],
-                                                               'rateio_valor': ['25,00', '25,00']})
-            t('título com pagamento não se rateia', Titulo.objects.get(pk=p2.pk).valor == Decimal('50.00')
-              and 'Ratear entre lojas' not in c.get(f'/financeiro/titulo/{p2.pk}/').content.decode())
+            corpo = c.get(f'/financeiro/titulo/{p1.pk}/').content.decode()
+            t('tela do título tem "Ratear entre lojas"', 'data-abrir="#finRatear"' in corpo and 'Ratear entre lojas' in corpo
+              and 'outras 1 parcela deste lançamento' in corpo)
+            c.post(f'/financeiro/titulo/{p1.pk}/ratear/', {'ratear': '1', 'todas_parcelas': '1',
+                                                           'rateio_loja': [str(loja_es.pk), str(loja_rj.pk), str(loja_sp.pk)],
+                                                           'rateio_valor': ['50,00', '33,33', '16,67']})
+            p1.refresh_from_db()
+            p2 = Titulo.objects.get(pk=p2.pk)
+            t('título lançado ganha o rateio sem virar vários', Titulo.objects.filter(descricao='ZZ Energia rateável').count() == 3
+              and p1.valor == Decimal('100.00') and p1.rateios.count() == 3 and p2.rateios.count() == 3
+              and not Titulo.objects.get(pk=p3.pk).rateios.exists())
+            t('título já com pagamento também pode ter o rateio informado', 'Ratear entre lojas' in c.get(f'/financeiro/titulo/{p2.pk}/').content.decode()
+              or 'Editar rateio' in c.get(f'/financeiro/titulo/{p2.pk}/').content.decode())
 
             Titulo.objects.create(tipo='PAGAR', descricao='ZZ entrada pelo PIS/Cofins', vencimento=quando.date(),
                                   valor=Decimal('150'), nota=r_ok, origem='NFE')

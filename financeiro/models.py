@@ -244,6 +244,25 @@ class Titulo(models.Model):
         return f'{self.parcela}/{self.parcelas}' if self.parcelas > 1 else ''
 
 
+class RateioTitulo(models.Model):
+    """Quanto de um título é de cada loja. O título continua um só (um pagamento); isto só informa a divisão.
+
+    A soma das linhas é o valor do título. `Titulo.loja` fica com a loja de maior parte (a "principal").
+    """
+    titulo = models.ForeignKey(Titulo, on_delete=models.CASCADE, related_name='rateios', verbose_name='Título')
+    loja = models.ForeignKey('users.Sector', on_delete=models.PROTECT, related_name='+', verbose_name='Loja')
+    valor = _dinheiro(verbose_name='Valor da loja')
+
+    class Meta:
+        ordering = ['-valor', 'id']
+        unique_together = [('titulo', 'loja')]
+        verbose_name = 'Rateio do título'
+        verbose_name_plural = 'Rateios dos títulos'
+
+    def __str__(self):
+        return f'{self.titulo_id} · {self.loja_id}: {self.valor}'
+
+
 class Baixa(models.Model):
     """Um pagamento (ou recebimento) de um título. Não se apaga: estorna-se."""
 

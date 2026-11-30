@@ -105,51 +105,8 @@ def _cronograma(valor, vencimento, parcelas=1, intervalo='MENSAL', vencimentos=N
     return datas, valores
 
 
-@transaction.atomic
-def criar_titulos_rateados(dados, rateio, usuario=None, request=None, parcelas=1, intervalo='MENSAL',
-                           vencimentos=None, valores=None, anexo=None):
-    """Rateio da despesa (ou receita) entre lojas: um título por loja, com a parte de cada parcela.
-
-    `rateio` = [(loja, percentual)], somando 100. Cada parcela é dividida pelos percentuais (centavos
-    que sobram ficam com a última loja), então cada loja vê a sua parte em todas as telas por loja.
-    Todas ficam com o mesmo fornecedor, documento e linha digitável; a observação descreve o rateio.
-    """
-    datas, totais = _cronograma(dados['valor'], dados['vencimento'], parcelas, intervalo, vencimentos, valores)
-    if sum(totais) <= ZERO:
-        raise RegraFinanceira('O valor precisa ser maior que zero.')
-    partes = []                     # partes[i][j] = valor da loja i na parcela j
-    for i, (_loja, pct) in enumerate(rateio):
-        if i < len(rateio) - 1:
-            partes.append([(v * pct / 100).quantize(CENTAVO, rounding=ROUND_HALF_UP) for v in totais])
-        else:
-            partes.append([v - sum(p[j] for p in partes) for j, v in enumerate(totais)])
-    if any(v <= ZERO for linha in partes for v in linha):
-        raise RegraFinanceira('Com esse rateio alguma loja ficaria com parcela zerada: ajuste os percentuais.')
-    def brl(v):
-        return 'R$ ' + f'{v:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
-
-    resumo = '; '.join(f'{loja.name} {brl(sum(partes[i]))}' for i, (loja, _pct) in enumerate(rateio))
-    observacao = (dados.get('observacao') or '').strip()
-    observacao = (observacao + '\n' if observacao else '') + f'Rateio de {brl(sum(totais))} entre lojas: {resumo}.'
-    criados, primeiro_anexo = [], None
-    for i, (loja, pct) in enumerate(rateio):
-        rotulo = f' (rateio — {loja.name})'
-        campos = dict(dados, loja=loja, valor=sum(partes[i]), vencimento=datas[0], observacao=observacao,
-                      descricao=(dados['descricao'][:200 - len(rotulo)] + rotulo)[:200])
-        da_loja = criar_titulos(campos, usuario=usuario, request=request, vencimentos=datas, valores=partes[i],
-                                anexo=anexo if primeiro_anexo is None else None)
-        if anexo is not None:
-            if primeiro_anexo is None:
-                primeiro_anexo = (da_loja[0].anexo.name, da_loja[0].anexo_nome)
-            else:
-                Titulo.objects.filter(pk__in=[t.pk for t in da_loja]).update(anexo=primeiro_anexo[0],
-                                                                              anexo_nome=primeiro_anexo[1])
-        criados.extend(da_loja)
-    return criados
-
-
 def _partes_do_rateio(valor, rateio):
-    """Valor dividido pelos percentuais (arredondamento comum; o que sobra fica com a última loja)."""
+    """Valor dividido pelas proporções (arredondamento comum; o que sobra fica com a última loja)."""
     partes = [(valor * pct / 100).quantize(CENTAVO, rounding=ROUND_HALF_UP) for _l, pct in rateio[:-1]]
     return partes + [valor - sum(partes)]
 
@@ -158,60 +115,96 @@ def _brl(v):
     return 'R$ ' + f'{v:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
 
 
+def descrever_rateio(titulo):
+    return '; '.join(f'{r.loja.name} {_brl(r.valor)}' for r in titulo.rateios.select_related('loja').order_by('-valor', 'id'))
+
+
+def aplicar_rateio(titulo, rateio):
+    """Grava (substituindo) quanto do título é de cada loja. O título segue um só; a loja dele vira a de maior parte.
+
+    `rateio` = [(loja, proporção em %)]; as partes somam exatamente o valor do título.
+    """
+    from .models import RateioTitulo
+    partes = _partes_do_rateio(titulo.valor, rateio)
+    if any(v <= ZERO for v in partes):
+        raise RegraFinanceira('Com esse rateio alguma loja ficaria com valor zerado'
+                              + (f' na parcela {titulo.parcela}.' if titulo.parcelas > 1 else '.'))
+    RateioTitulo.objects.filter(titulo=titulo).delete()
+    RateioTitulo.objects.bulk_create([RateioTitulo(titulo=titulo, loja=loja, valor=v)
+                                      for (loja, _p), v in zip(rateio, partes)])
+    principal = max(zip(rateio, partes), key=lambda x: x[1])[0][0]
+    if titulo.loja_id != principal.pk:
+        titulo.loja = principal
+        titulo.save(update_fields=['loja', 'atualizado_em'])
+    return partes
+
+
+def ajustar_rateio_ao_valor(titulo):
+    """O valor do título mudou: o rateio acompanha, na mesma proporção que tinha."""
+    linhas = list(titulo.rateios.select_related('loja').order_by('-valor', 'id'))
+    soma = sum(r.valor for r in linhas)
+    if not linhas or soma == titulo.valor or soma <= ZERO:
+        return
+    aplicar_rateio(titulo, [(r.loja, r.valor * 100 / soma) for r in linhas])
+
+
+@transaction.atomic
+def criar_titulos_rateados(dados, rateio, usuario=None, request=None, parcelas=1, intervalo='MENSAL',
+                           vencimentos=None, valores=None, anexo=None):
+    """Lança o título (ou as parcelas) normalmente — uma despesa só — e informa a divisão entre lojas.
+
+    `rateio` = [(loja, proporção em %)]; cada parcela recebe a divisão na mesma proporção.
+    """
+    criados = criar_titulos(dict(dados, loja=rateio[0][0]), usuario=usuario, request=request, parcelas=parcelas,
+                            intervalo=intervalo, vencimentos=vencimentos, valores=valores, anexo=anexo)
+    for t in criados:
+        aplicar_rateio(t, rateio)
+        auditoria.registrar(request, 'EDITAR', f'Rateio entre {len(rateio)} lojas: {descrever_rateio(t)}',
+                            area=_area(t), obj=t, valor=t.valor, usuario=usuario)
+    return criados
+
+
 @transaction.atomic
 def ratear_titulo(titulo, rateio, usuario=None, request=None, todas_parcelas=False):
-    """Rateia um título já lançado entre lojas: o original fica com a parte da 1ª loja e nasce um título
-    para cada outra loja (mesmo fornecedor, vencimento, parcela, documento e anexo).
+    """Cria ou refaz a divisão de um título entre lojas (o título continua um só).
 
-    Só título em aberto e sem baixa. Com `todas_parcelas`, faz o mesmo nas outras parcelas em aberto
-    (sem baixa) do mesmo grupo; as parcelas de cada loja ficam num grupo próprio.
-    Devolve (títulos tocados ou criados, parcelas puladas).
+    Com `todas_parcelas`, as outras parcelas do lançamento (não canceladas) recebem a mesma proporção.
+    Devolve (títulos rateados, parcelas puladas).
     """
     alvo = Titulo.objects.select_for_update().get(pk=titulo.pk)
-    if alvo.status != 'ABERTO' or alvo.valor_baixado > ZERO:
-        raise RegraFinanceira('Só dá para ratear título em aberto e sem pagamento lançado.')
+    if alvo.status == 'CANCELADO':
+        raise RegraFinanceira('Título cancelado não se rateia.')
     alvos, pulados = [alvo], []
     if todas_parcelas and alvo.parcelas > 1:
         for outro in Titulo.objects.select_for_update().filter(grupo=alvo.grupo).exclude(pk=alvo.pk).order_by('parcela'):
-            if outro.status == 'ABERTO' and outro.valor_baixado == ZERO:
-                alvos.append(outro)
-            else:
-                pulados.append(outro)
-    grupos = [None] + [uuid.uuid4() for _ in rateio[1:]]
-    saida = []
+            (pulados if outro.status == 'CANCELADO' else alvos).append(outro)
     for t in sorted(alvos, key=lambda x: x.parcela):
-        if t.valor <= ZERO:
+        antes = descrever_rateio(t)
+        aplicar_rateio(t, rateio)
+        auditoria.registrar(request, 'EDITAR', (f'Refez o rateio' if antes else 'Rateou') + f' entre {len(rateio)} lojas: '
+                            f'{descrever_rateio(t)}' + (f' (antes: {antes})' if antes else ''),
+                            area=_area(t), obj=t, valor=t.valor, usuario=usuario)
+    return alvos, pulados
+
+
+@transaction.atomic
+def tirar_rateio(titulo, loja, usuario=None, request=None, todas_parcelas=False):
+    """Volta o título (e, se pedido, as outras parcelas) para uma loja só."""
+    from .models import RateioTitulo
+    alvos = [Titulo.objects.select_for_update().get(pk=titulo.pk)]
+    if todas_parcelas and alvos[0].parcelas > 1:
+        alvos += list(Titulo.objects.select_for_update().filter(grupo=alvos[0].grupo).exclude(pk=titulo.pk)
+                      .exclude(status='CANCELADO'))
+    for t in alvos:
+        antes = descrever_rateio(t)
+        if not antes:
             continue
-        partes = _partes_do_rateio(t.valor, rateio)
-        if any(v <= ZERO for v in partes):
-            raise RegraFinanceira(f'Com esse rateio alguma loja ficaria com valor zerado na parcela {t.parcela}.')
-        antes = auditoria.foto(t)
-        valor_total = t.valor
-        nota = f'Rateio de {_brl(valor_total)} entre lojas: ' + '; '.join(
-            f'{loja.name} {_brl(partes[i])}' for i, (loja, _p) in enumerate(rateio)) + '.'
-        observacao = (t.observacao.strip() + '\n' if t.observacao.strip() else '') + nota
-        base_descricao = t.descricao
-        for i, (loja, pct) in enumerate(rateio):
-            rotulo = f' (rateio — {loja.name})'
-            descricao = (base_descricao[:200 - len(rotulo)] + rotulo)[:200]
-            if i == 0:
-                t.loja, t.valor, t.descricao, t.observacao = loja, partes[0], descricao, observacao
-                t.save()
-                auditoria.registrar(request, 'EDITAR', f'Rateou {t.get_tipo_display().lower()} entre {len(rateio)} lojas: '
-                                    f'{t.descricao}', area=_area(t), obj=t, valor=t.valor, antes=antes,
-                                    depois=auditoria.foto(t), usuario=usuario)
-                saida.append(t)
-                continue
-            novo = Titulo.objects.get(pk=t.pk)
-            novo.pk = novo.id = None
-            novo.loja, novo.valor, novo.descricao, novo.observacao = loja, partes[i], descricao, observacao
-            novo.grupo, novo.criado_por = grupos[i], usuario
-            novo.save()
-            auditoria.registrar(request, 'CRIAR', f'Rateio: {novo.get_tipo_display().lower()} da loja {loja.name}: '
-                                f'{novo.descricao}', area=_area(novo), obj=novo, valor=novo.valor,
-                                depois=auditoria.foto(novo), usuario=usuario)
-            saida.append(novo)
-    return saida, pulados
+        RateioTitulo.objects.filter(titulo=t).delete()
+        t.loja = loja
+        t.save(update_fields=['loja', 'atualizado_em'])
+        auditoria.registrar(request, 'EDITAR', f'Tirou o rateio ({antes}); ficou na loja {loja.name if loja else "—"}',
+                            area=_area(t), obj=t, valor=t.valor, usuario=usuario)
+    return alvos
 
 
 @transaction.atomic
@@ -223,9 +216,14 @@ def editar_titulo(titulo, campos, usuario=None, request=None):
     novo_valor = Decimal(campos.get('valor', titulo.valor))
     if novo_valor < titulo.valor_baixado:
         raise RegraFinanceira(f'O valor não pode ficar abaixo do que já foi baixado (R$ {titulo.valor_baixado}).')
+    tinha_rateio = titulo.rateios.exists()
     for nome, valor in campos.items():
+        if nome == 'loja' and tinha_rateio:
+            continue                # com rateio, a loja é a de maior parte (muda pelo rateio)
         setattr(titulo, nome, valor)
     titulo.save()
+    if tinha_rateio:
+        ajustar_rateio_ao_valor(titulo)
     atualizar_status(titulo)
     a, d = auditoria.diferenca(antes, auditoria.foto(titulo))
     if d:

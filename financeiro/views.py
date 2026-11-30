@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from contagem_caixa.permissions import lojas as todas_as_lojas
 
 from . import servicos
-from .models import (Baixa, ContaBancaria, ExtratoLinha, LogFinanceiro, PlanoConta, RecebivelCartao, Titulo)
+from .models import (RateioTitulo, Baixa, ContaBancaria, ExtratoLinha, LogFinanceiro, PlanoConta, RecebivelCartao, Titulo)
 from .permissoes import AREAS, e_superadmin, exige, filtrar_por_loja, lojas_permitidas, pode, pode_piscofins, ve_loja
 
 ZERO = Decimal('0.00')
@@ -152,10 +152,18 @@ def _formulario_basico(request, tipo=None):
     }
 
 
+def titulos_da_loja(qs, user):
+    """Recorte por loja de títulos: a loja do título ou qualquer loja do rateio dele."""
+    ids = lojas_permitidas(user)
+    if ids is None:
+        return qs
+    return qs.filter(Q(loja_id__in=ids) | Q(pk__in=RateioTitulo.objects.filter(loja_id__in=ids).values('titulo_id')))
+
+
 def _titulos_visiveis(user):
     qs = Titulo.objects.all()
     tipos = [t for t, area in (('PAGAR', 'pagar'), ('RECEBER', 'receber')) if pode(user, area)]
-    return filtrar_por_loja(qs.filter(tipo__in=tipos), user)
+    return titulos_da_loja(qs.filter(tipo__in=tipos), user)
 
 
 def _titulo_ou_404(request, pk):
@@ -318,7 +326,8 @@ def filtrar_titulos(request, qs):
     if ate:
         qs = qs.filter(vencimento__lte=ate)
     if f['loja'].isdigit():
-        qs = qs.filter(loja_id=int(f['loja']))
+        qs = qs.filter(Q(loja_id=int(f['loja']))
+                       | Q(pk__in=RateioTitulo.objects.filter(loja_id=int(f['loja'])).values('titulo_id')))
     elif f['loja'] == 'sem':
         qs = qs.filter(loja__isnull=True)
     if f['plano'].isdigit():
@@ -341,10 +350,11 @@ def _totais(qs):
 
 def _lista_titulos(request, tipo, aba, modo='titulos'):
     user = request.user
-    qs = filtrar_por_loja(Titulo.objects.filter(tipo=tipo) if tipo else _titulos_visiveis(user), user)
+    qs = titulos_da_loja(Titulo.objects.filter(tipo=tipo) if tipo else _titulos_visiveis(user), user)
     qs, filtro = filtrar_titulos(request, qs)
     ordem = 'vencimento' if filtro['situacao'] not in ('quitados', 'cancelados', 'todos') else '-vencimento'
-    pagina = Paginator(qs.select_related('loja', 'plano', 'conta_prevista').order_by(ordem, 'id'), 100) \
+    pagina = Paginator(qs.select_related('loja', 'plano', 'conta_prevista').prefetch_related('rateios__loja')
+                       .order_by(ordem, 'id'), 100) \
         .get_page(request.GET.get('p'))
     parametros = request.GET.copy()
     parametros.pop('p', None)
@@ -414,7 +424,8 @@ def _ler_titulo(request, tipo, titulo=None):
         campos['loja'] = lojas_do(request.user).filter(pk=int(loja_id)).first()
         if campos['loja'] is None:
             raise Invalido('Loja fora das suas lojas liberadas.')
-    elif lojas_permitidas(request.user) is not None and p.get('ratear') != '1':
+    elif (lojas_permitidas(request.user) is not None and p.get('ratear') != '1'
+          and not (titulo is not None and titulo.rateios.exists())):
         raise Invalido('Escolha a loja do título.')
     conta_id = p.get('conta_prevista') or ''
     campos['conta_prevista'] = ContaBancaria.objects.filter(pk=int(conta_id)).first() if conta_id.isdigit() else None
@@ -515,9 +526,9 @@ def titulo(request, pk):
         'pode_editar': pode(request.user, f'{area}.editar'),
         'pode_cancelar': pode(request.user, f'{area}.cancelar'),
     })
-    contexto['pode_ratear'] = (contexto['pode_editar'] and titulo.status == 'ABERTO' and titulo.valor_baixado == 0
-                               and len(contexto['lojas']) > 1)
-    contexto['irmaos_abertos'] = [t for t in contexto['irmaos'] if t.status == 'ABERTO' and t.valor_baixado == 0]
+    contexto['pode_ratear'] = contexto['pode_editar'] and titulo.status != 'CANCELADO' and len(contexto['lojas']) > 1
+    contexto['irmaos_abertos'] = [t for t in contexto['irmaos'] if t.status != 'CANCELADO']
+    contexto['rateios'] = list(titulo.rateios.select_related('loja').order_by('-valor', 'id'))
     return render(request, 'financeiro/titulo.html', contexto)
 
 
@@ -544,25 +555,35 @@ def titulo_editar(request, pk):
 @login_required
 @require_POST
 def titulo_ratear(request, pk):
-    """Rateia um título lançado (e, se pedido, as outras parcelas em aberto) entre lojas."""
+    """Cria, refaz ou tira a divisão de um título entre lojas (o título continua um só)."""
     titulo = _titulo_ou_404(request, pk)
     area = 'pagar' if titulo.tipo == 'PAGAR' else 'receber'
     if not pode(request.user, f'{area}.editar'):
         messages.error(request, 'Editar títulos não está liberado para o seu usuário.')
         return redirect('financeiro:titulo', pk)
+    todas = request.POST.get('todas_parcelas') == '1'
     try:
+        if request.POST.get('tirar') == '1':
+            loja_id = request.POST.get('loja') or ''
+            loja = lojas_do(request.user).filter(pk=int(loja_id)).first() if loja_id.isdigit() else None
+            if loja_id.isdigit() and loja is None:
+                raise Invalido('Loja fora das suas lojas liberadas.')
+            if loja is None and lojas_permitidas(request.user) is not None:
+                raise Invalido('Escolha a loja que fica com o título.')
+            servicos.tirar_rateio(titulo, loja, usuario=request.user, request=request, todas_parcelas=todas)
+            messages.success(request, 'Rateio tirado: o título ficou numa loja só.')
+            return redirect('financeiro:titulo', pk)
         rateio = ler_rateio(request, titulo.valor)
         if not rateio:
             raise Invalido('Escolha as lojas e os valores do rateio.')
         feitos, pulados = servicos.ratear_titulo(titulo, rateio, usuario=request.user, request=request,
-                                                 todas_parcelas=request.POST.get('todas_parcelas') == '1')
+                                                 todas_parcelas=todas)
     except (Invalido, servicos.RegraFinanceira) as exc:
         messages.error(request, str(exc))
         return redirect('financeiro:titulo', pk)
-    parcelas = len({t.parcela for t in feitos})
-    messages.success(request, f'Rateado entre {len(rateio)} lojas: {len(feitos)} título(s)'
-                     + (f' em {parcelas} parcelas' if parcelas > 1 else '') + '.'
-                     + (f' {len(pulados)} parcela(s) já paga(s) ou cancelada(s) ficaram como estavam.' if pulados else ''))
+    messages.success(request, f'Rateio salvo entre {len(rateio)} lojas'
+                     + (f' em {len(feitos)} parcelas' if len(feitos) > 1 else '') + '.'
+                     + (f' {len(pulados)} parcela(s) cancelada(s) ficaram como estavam.' if pulados else ''))
     return redirect('financeiro:titulo', pk)
 
 

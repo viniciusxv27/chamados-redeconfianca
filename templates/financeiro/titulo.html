@@ -6,7 +6,7 @@
 {% block fin_acoes %}
 <a href="{% if titulo.tipo == 'PAGAR' %}{% url 'financeiro:pagar' %}{% else %}{% url 'financeiro:receber' %}{% endif %}" class="fin-btn fin-btn-claro"><i class="fas fa-arrow-left"></i>Voltar</a>
 {% if pode_editar and titulo.status != 'CANCELADO' %}<button type="button" data-abrir="#finEditar" class="fin-btn fin-btn-claro"><i class="fas fa-pen"></i>Editar</button>{% endif %}
-{% if pode_ratear %}<button type="button" data-abrir="#finRatear" class="fin-btn fin-btn-claro"><i class="fas fa-chart-pie"></i>Ratear entre lojas</button>{% endif %}
+{% if pode_ratear %}<button type="button" data-abrir="#finRatear" class="fin-btn fin-btn-claro"><i class="fas fa-chart-pie"></i>{% if rateios %}Editar rateio{% else %}Ratear entre lojas{% endif %}</button>{% endif %}
 {% if pode.baixas_baixar and titulo.status != 'QUITADO' and titulo.status != 'CANCELADO' %}
 <button type="button" data-abrir="#finModalBaixa" class="fin-btn fin-btn-verde"><i class="fas fa-check"></i>{% if titulo.tipo == 'PAGAR' %}Pagar{% else %}Receber{% endif %}</button>
 {% endif %}
@@ -111,6 +111,19 @@
     </div>
 
     <aside class="space-y-4 fin-lateral min-w-0">
+        {% if rateios %}
+        <div class="fin-card overflow-hidden" id="finRateioCartao">
+            <div class="fin-cab"><h2><i class="fas fa-chart-pie text-gray-400 mr-1.5"></i>Rateio entre lojas</h2>
+                {% if pode_ratear %}<button type="button" data-abrir="#finRatear" class="fin-link"><i class="fas fa-pen"></i>Editar</button>{% endif %}</div>
+            <ul class="divide-y divide-gray-100">
+                {% for r in rateios %}
+                <li class="px-4 py-2 flex items-center justify-between gap-2 text-sm"><span class="min-w-0 truncate">{{ r.loja.name }}</span>
+                    <span class="tabular whitespace-nowrap font-semibold">{{ r.valor|brl_zero }}</span></li>
+                {% endfor %}
+            </ul>
+            <p class="px-4 py-2 text-[11px] text-gray-500 border-t border-gray-100">Uma despesa só ({{ titulo.valor|brl_zero }}); a divisão é informativa. Loja principal: {{ titulo.loja.name }}.</p>
+        </div>
+        {% endif %}
         {% if irmaos %}
         <div class="fin-card overflow-hidden">
             <div class="fin-cab"><h2><i class="fas fa-layer-group text-gray-400 mr-1.5"></i>Outras parcelas</h2><span class="text-[11px] text-gray-500">esta é {{ titulo.rotulo_parcela }}</span></div>
@@ -224,9 +237,17 @@
                 <button type="button" data-fechar class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100" aria-label="Fechar"><i class="fas fa-xmark"></i></button>
             </div>
             <div class="p-5 space-y-3">
-                <p class="text-sm text-gray-600">Digite quanto deste título ({{ titulo.valor|brl_zero }}{% if titulo.rotulo_parcela %}, parcela {{ titulo.rotulo_parcela }}{% endif %}) fica com cada loja. Ele fica com a parte da <strong>primeira loja</strong>; cada outra loja ganha um título com a sua parte, mesmo vencimento e fornecedor.</p>
+                <p class="text-sm text-gray-600">Informe quanto deste título ({{ titulo.valor|brl_zero }}{% if titulo.rotulo_parcela %}, parcela {{ titulo.rotulo_parcela }}{% endif %}) é de cada loja. <strong>Continua uma despesa só</strong>, com um pagamento; a divisão fica registrada no título e ele aparece para as lojas do rateio.</p>
                 <div class="space-y-1.5" data-rateio-linhas>
-                    {% for linha_rateio in '12' %}
+                    {% if rateios %}{% for r in rateios %}
+                    <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
+                        <select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required><option value="">Escolha a loja…</option>
+                            {% for l in lojas %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select>
+                        <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required value="{{ r.valor|stringformat:'.2f' }}"></div>
+                        <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
+                        <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
+                    </div>
+                    {% endfor %}{% else %}{% for linha_rateio in '12' %}
                     <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
                         <select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required><option value="">Escolha a loja…</option>
                             {% for l in lojas %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select>
@@ -234,7 +255,7 @@
                         <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
                         <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
                     </div>
-                    {% endfor %}
+                    {% endfor %}{% endif %}
                 </div>
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <p class="text-xs" data-rateio-soma aria-live="polite"></p>
@@ -245,14 +266,24 @@
                 </div>
                 {% if irmaos_abertos %}
                 <label class="flex items-start gap-2 text-sm text-gray-700 rounded-lg bg-gray-50 px-3 py-2"><input type="checkbox" name="todas_parcelas" value="1" checked class="accent-emerald-600 mt-0.5">
-                    <span>Ratear também as outras {{ irmaos_abertos|length }} parcela{{ irmaos_abertos|length|pluralize }} em aberto deste lançamento <span class="text-xs text-gray-500 block">Na mesma proporção dos valores acima. Parcelas já pagas ou canceladas ficam como estão.</span></span></label>
+                    <span>Aplicar também nas outras {{ irmaos_abertos|length }} parcela{{ irmaos_abertos|length|pluralize }} deste lançamento <span class="text-xs text-gray-500 block">Na mesma proporção dos valores acima. Parcelas canceladas ficam como estão.</span></span></label>
                 {% endif %}
             </div>
-            <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2">
-                <button type="button" data-fechar class="fin-btn fin-btn-claro">Cancelar</button>
-                <button type="submit" class="fin-btn fin-btn-verde"><i class="fas fa-check"></i>Ratear</button>
+            <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex flex-wrap items-center justify-between gap-2">
+                {% if rateios %}<button type="submit" form="finTirarRateio" class="text-sm text-red-600 hover:underline" data-livre><i class="fas fa-rotate-left mr-1"></i>Tirar o rateio</button>{% else %}<span></span>{% endif %}
+                <div class="flex gap-2">
+                    <button type="button" data-fechar class="fin-btn fin-btn-claro">Cancelar</button>
+                    <button type="submit" class="fin-btn fin-btn-verde"><i class="fas fa-check"></i>{% if rateios %}Salvar rateio{% else %}Ratear{% endif %}</button>
+                </div>
             </div>
         </form>
+        {% if rateios %}
+        <form method="post" action="{% url 'financeiro:titulo_ratear' titulo.id %}" id="finTirarRateio" class="hidden"
+              data-fin-confirmar="O título volta a ser só da loja {{ titulo.loja.name }}{% if irmaos_abertos %} (e as outras parcelas também){% endif %}." data-fin-titulo="Tirar o rateio?" data-fin-botao="Tirar rateio">{% csrf_token %}
+            <input type="hidden" name="tirar" value="1"><input type="hidden" name="loja" value="{{ titulo.loja_id|default:'' }}">
+            {% if irmaos_abertos %}<input type="hidden" name="todas_parcelas" value="1">{% endif %}
+        </form>
+        {% endif %}
     </div>
 </div>
 <script>
@@ -297,6 +328,7 @@
     form.querySelector('[data-rateio-igual]').addEventListener('click', igual);
     linhas.addEventListener('focusin', function (e) { if (e.target.matches('[name=rateio_valor]')) completar(e.target); });
     linhas.addEventListener('click', function (e) { var b = e.target.closest('[data-rateio-tirar]'); if (b && linhas.children.length > 2) { b.closest('[data-rateio-linha]').remove(); pintar(); } });
+    linhas.querySelectorAll('[name=rateio_valor]').forEach(function (i) { if (i.value) i.value = i.value.replace('.', ','); });
     form.addEventListener('input', pintar);
     form.addEventListener('submit', function (e) {
         var lojas = [], falta = pintar();
