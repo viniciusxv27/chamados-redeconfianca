@@ -76,6 +76,24 @@ def quadro(request):
     })
 
 
+@login_required
+def exportar(request):
+    """Baixa o quadro em .xlsx com os filtros que estão na tela (mesma permissão de quem vê o quadro)."""
+    from django.http import HttpResponse
+
+    from . import exportar as exp
+
+    if not servicos.pode_acessar(request.user):
+        messages.error(request, 'O Quadro de HC é só para quem o SUPERADMIN liberou.')
+        return redirect('dashboard')
+    hoje = timezone.localdate()
+    conteudo, _contagem = exp.montar_planilha(servicos.montar_quadro(hoje), exp.ler_filtros(request.GET), request.user)
+    resposta = HttpResponse(
+        conteudo, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = f'attachment; filename="quadro-hc-{timezone.localtime():%Y-%m-%d_%H%M}.xlsx"'
+    return resposta
+
+
 @_api
 def simular(request, dados):
     m = servicos.ler_movimentacao(dict(dados), request.user)

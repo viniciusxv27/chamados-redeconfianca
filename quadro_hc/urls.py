@@ -6,6 +6,7 @@ app_name = 'quadro_hc'
 
 urlpatterns = [
     path('', views.quadro, name='quadro'),
+    path('exportar/', views.exportar, name='exportar'),
     path('acessos/', views.acessos, name='acessos'),
     path('importar/', views.importar, name='importar'),
     path('simular/', views.simular, name='simular'),
