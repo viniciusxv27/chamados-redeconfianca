@@ -176,8 +176,11 @@ def de_paginas(ini, fim, ids):
         o_que = (f'Enviou ({a.metodo})' if envio else 'Abriu a página')
         detalhe = endereco + (f' · resposta {a.status}' if a.status and a.status >= 400 else '') \
             + (f' · {a.duracao_ms} ms' if a.duracao_ms is not None else '')
-        saida.append(_evento(a.criado_em, a.user_id, 'paginas', _modulo_do_caminho(a.caminho), o_que, detalhe,
-                             a.ip, endereco=endereco))
+        ev = _evento(a.criado_em, a.user_id, 'paginas', _modulo_do_caminho(a.caminho), o_que, detalhe,
+                     a.ip, endereco=endereco)
+        # Envio da posição (POST /maps/api/minha-posicao/): o rastro ganha "Ver no mapa posição" (30/11/2026).
+        ev['posicao'] = envio and a.caminho.rstrip('/') == '/maps/api/minha-posicao'
+        saida.append(ev)
     return saida
 
 

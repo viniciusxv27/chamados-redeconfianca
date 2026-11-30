@@ -21,6 +21,10 @@ de três fontes (páginas e envios, ações registradas, varredura retroativa do
                     background:#F8FAFC; position:sticky; top:0; z-index:1; }
     .rt-tabela td { padding:.5rem .7rem; border-top:1px solid #F1F5F9; vertical-align:top; }
     .rt-tabela tr.auto td { color:#94A3B8; }
+    .rt-ver-mapa { display:inline-flex; align-items:center; gap:.35rem; margin-top:.35rem; padding:.25rem .65rem; border-radius:.5rem;
+        font-size:.75rem; font-weight:700; background:#FFF1E8; color:#C2410C; white-space:nowrap; }
+    .rt-ver-mapa:hover { background:#F97316; color:#fff; }
+    html.dark .rt-ver-mapa { background:rgba(249,115,22,.16); color:#FDBA74; }
     .rt-hora { font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:700; color:#0F172A; }
     .rt-det { overflow-wrap:anywhere; color:#475569; }
     .rt-pessoas { max-height:14rem; overflow-y:auto; border:1px solid #E2E8F0; border-radius:.6rem; padding:.3rem; }
@@ -134,7 +138,7 @@ de três fontes (páginas e envios, ações registradas, varredura retroativa do
                         <td><span class="font-semibold">{{ e.pessoa }}</span>{% if e.setor %}<span class="block text-xs text-gray-400">{{ e.setor }}</span>{% endif %}</td>
                         <td><span class="rt-fonte rt-f-{{ e.fonte }}">{% for c, r in todas_fontes %}{% if c == e.fonte %}{{ r }}{% endif %}{% endfor %}</span>{% if e.automatico %}<span class="block text-[11px] text-gray-400 mt-0.5">automático</span>{% endif %}</td>
                         <td><span class="font-semibold">{{ e.o_que }}</span><span class="block text-xs text-gray-400">{{ e.modulo }}{% if e.vinculo %} · como {{ e.vinculo|lower }}{% endif %}</span></td>
-                        <td class="rt-det">{% if e.endereco and e.fonte == 'paginas' and e.o_que == 'Abriu a página' %}<a href="{{ e.endereco }}" class="underline hover:text-orange-600" target="_blank" rel="noopener">{{ e.detalhe }}</a>{% else %}{{ e.detalhe }}{% endif %}{% if e.ip %}<span class="block text-[11px] text-gray-400">IP {{ e.ip }}</span>{% endif %}</td>
+                        <td class="rt-det">{% if e.endereco and e.fonte == 'paginas' and e.o_que == 'Abriu a página' %}<a href="{{ e.endereco }}" class="underline hover:text-orange-600" target="_blank" rel="noopener">{{ e.detalhe }}</a>{% else %}{{ e.detalhe }}{% endif %}{% if e.posicao and ver_mapa %}<a href="{% url 'maps:mapa' %}?usuario={{ e.user_id }}&amp;em={{ e.local|date:'Y-m-d\TH:i:s' }}" target="_blank" rel="noopener" class="rt-ver-mapa"><i class="fas fa-location-dot"></i>Ver no mapa posição</a>{% endif %}{% if e.ip %}<span class="block text-[11px] text-gray-400">IP {{ e.ip }}</span>{% endif %}</td>
                     </tr>
                     {% empty %}
                     <tr><td colspan="5" class="text-center text-gray-400 py-10">Nada registrado com esses filtros.</td></tr>

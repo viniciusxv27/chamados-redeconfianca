@@ -63,7 +63,9 @@ def rastro_atividades(request):
 
     parametros = request.GET.copy()
     parametros.pop('page', None)
+    from maps.permissions import pode_ver_mapa
     return render(request, 'core/activity_history_rastro.html', {
+        'ver_mapa': pode_ver_mapa(request.user),
         'pagina': pagina, 'resumo': resumo, 'avisos': avisos, 'total': len(eventos),
         'de': de, 'ate': ate, 'mesmo_dia': de == ate, 'ids': ids, 'fontes': fontes, 'sem_auto': sem_auto,
         'busca': busca, 'todas_fontes': rastro.FONTES, 'max_dias': rastro.MAX_DIAS,
