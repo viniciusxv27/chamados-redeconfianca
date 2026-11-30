@@ -16,6 +16,7 @@
     </div>
 </header>
 
+{% if imp.dados.aviso_mes %}<div class="gm-aviso erro"><i class="fas fa-calendar-xmark" style="margin-top:2px"></i><span>{{ imp.dados.aviso_mes }} Confira antes de aplicar.</span></div>{% endif %}
 {% if imp.dados.nao_reconhecidas %}
 <div class="gm-aviso"><i class="fas fa-store-slash" style="margin-top:2px"></i><span>Lojas que não reconheci (ficam de fora): <strong>{{ imp.dados.nao_reconhecidas|join:", " }}</strong>. Inclua o nome em "Outros nomes" na aba <a href="{% url 'gestao_metas:lojas' %}">Lojas</a> e suba de novo.</span></div>
 {% endif %}
@@ -64,7 +65,7 @@
     </tbody>
 </table>
 </div>
-<p class="gm-legenda">Aba lida: {{ imp.dados.aba }}. Fixa da Vivo é em quantidade.</p>
+<p class="gm-legenda">Aba(s) lida(s): {{ imp.dados.aba }}. Fixa da Vivo é em quantidade (FTTH + IPTV, Meta Fis).</p>
 {% endif %}
 
 {% if imp.tipo == 'PLANILHA' %}

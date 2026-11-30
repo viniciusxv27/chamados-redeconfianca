@@ -34,7 +34,7 @@
 
 <section class="gm-card gm-secao" style="margin:0">
     <h2><i class="fas fa-flag-checkered" style="color:var(--gm-cor)"></i> Arquivo de metas da Vivo</h2>
-    <p class="gm-sub" style="margin-bottom:12px">A META VIVO por loja e pilar (uma coluna por pilar, ou PDV / Pilar / Meta). Abas com consultor são ignoradas.</p>
+    <p class="gm-sub" style="margin-bottom:12px">O arquivo "Metas Revenda" da Vivo: uma aba por pilar (Móvel Total, Smartphones, Eletrônicos, Fibra, SVA, Seguros), a loja pelo CREDENC (o código ADABAS da loja). Também aceita uma coluna por pilar ou PDV / Pilar / Meta.</p>
     <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="tipo" value="meta_vivo">
         <select class="gm-campo" name="competencia_id" required style="width:100%;margin-bottom:8px" aria-label="Competência">{% for c in competencias %}<option value="{{ c.id }}" {% if comp and comp.id == c.id %}selected{% endif %}>{{ c.mes|date:"F/Y" }}{% if c.fechada %} (fechada){% endif %}</option>{% empty %}<option value="">Abra uma competência antes</option>{% endfor %}</select>
         <input class="gm-campo" type="file" name="arquivo" accept=".xlsx" required style="width:100%;padding-top:6px" {% if not gm_editor %}disabled{% endif %} aria-label="Arquivo da Vivo">

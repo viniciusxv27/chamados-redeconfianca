@@ -347,14 +347,115 @@ PILAR_NO_CABECALHO = [('MOVEL', 'movel'), ('FIXA', 'fixa'), ('SVA', 'sva'), ('SE
                       ('SMARTPHONE', 'smartphone'), ('ELETRONICO', 'eletronicos'), ('ESSENCIA', 'essenciais')]
 
 
+# Arquivo "Metas Revenda - <mês>" da Vivo (dezembro/2026 em diante): uma aba por pilar, cabeçalho
+# TERR | GV | GA | REDE | CREDENC | NOME PDV | <mês> ... A loja vem do CREDENC, que é o código ADABAS da
+# loja no portal (o NOME PDV da Vivo não serve: "MASTERCEL VIANA" é a Marcílio de Noronha, "ALTO LAGE" é
+# Itacibá). Abas que não são pilar do módulo (Pós Puro e Controle, que somam o Móvel Total; NN; B2B;
+# Contestação; Totalização) ficam de fora.
+ABAS_REVENDA = [('MOVEL TOTAL', 'movel'), ('SMARTPHONE', 'smartphone'), ('ELETRONICO', 'eletronicos'),
+                ('FIBRA', 'fixa'), ('SERVICOS DIGITAIS', 'sva'), ('SVA', 'sva'), ('SEGURO', 'seguros'),
+                ('ESSENCIA', 'essenciais')]
+# De-para da Vivo (CREDENC → loja do módulo), conferido em 30/11/2026. Vale quando a loja do portal ainda
+# não tem o ADABAS preenchido; o ADABAS do setor ligado à loja manda.
+CREDENC_DA_LOJA = {
+    'RJD1220-002': 'BOM JESUS DO ITABAPOANA', 'RJD1220-003': 'QUISSAMA', 'RJD1220-004': 'SANTO ANTONIO DE PADUA',
+    'RJD1220-005': 'SAO FIDELIS', 'RJD1220-001': 'MIRACEMA', 'ESD0267-012': 'ICONHA', 'ESD0267-013': 'ANCHIETA',
+    'ESD0267-011': 'PIUMA', 'ESD0267-016': 'SERRA SEDE', 'ESLA013-001': 'LARANJEIRAS', 'ESD0267-004': 'MONTSERRAT',
+    'ESD0267-007': 'MARCILIO DE NORONHA', 'ESD0267-008': 'PORTO CANOA', 'ESD0267-009': 'JACARAIPE',
+    'ESD0267-010': 'ITACIBA', 'ESD0267-015': 'NORTE SUL', 'ESD0267-018': 'CENTRO VIX', 'ESD0267-017': 'GLORIA',
+    'ESD0386-001': 'MASTERPLACE', 'ESD0267-014': 'CENTRO VILA VELHA',
+}
+
+
+def _pilar_da_aba_revenda(titulo):
+    t = cab(titulo)
+    for termo, pilar in ABAS_REVENDA:
+        if termo in t:
+            return pilar
+    return None
+
+
+def loja_do_credenc(credenc, nome_pdv, mapa, por_adabas):
+    """O nome da loja do módulo para gravar (o MapaLojas acha por ele); sem loja, o texto da Vivo."""
+    codigo = ' '.join(str(credenc or '').split()).upper()
+    loja = por_adabas.get(codigo)
+    if loja is None and codigo in CREDENC_DA_LOJA:
+        loja = mapa.achar(CREDENC_DA_LOJA[codigo])
+    if loja is not None:
+        return loja.nome
+    return ' · '.join(x for x in (codigo, ' '.join(str(nome_pdv or '').split())) if x)
+
+
+def _ler_metas_revenda(wb):
+    """(metas, abas lidas, meses do cabeçalho) do arquivo "Metas Revenda", ou None se não for esse formato."""
+    mapa = servicos.MapaLojas()
+    por_adabas = {(l.setor.adabas or '').strip().upper(): l for l in mapa.lojas if l.setor_id and l.setor.adabas}
+    metas, lidas, meses = [], [], set()
+    for ws in wb.worksheets:
+        pilar = _pilar_da_aba_revenda(ws.title)
+        if pilar is None:
+            continue
+        linhas = [list(l) for l in ws.iter_rows(min_row=1, max_row=200, values_only=True)]
+        h = next((i for i, l in enumerate(linhas[:15]) if 'CREDENC' in [cab(c) for c in l]), None)
+        if h is None:
+            continue
+        cabs = [cab(c) for c in linhas[h]]
+        col_cred = cabs.index('CREDENC')
+        col_nome = cabs.index('NOME PDV') if 'NOME PDV' in cabs else None
+        # As colunas de meta têm o mês no cabeçalho; a linha de cima diz se é R$ ou físico.
+        datas = [j for j, c in enumerate(linhas[h]) if isinstance(c, (datetime, date)) and j > col_cred]
+        if not datas:
+            continue
+        meses.update(_mes_de(linhas[h][j]) for j in datas)
+        rotulo = {}
+        for j in datas:
+            for i in range(h - 1, -1, -1):
+                if j < len(linhas[i]) and linhas[i][j] not in (None, ''):
+                    rotulo[j] = cab(linhas[i][j])
+                    break
+        if pilar == 'fixa':
+            # Fixa do módulo é em quantidade (TV + banda larga): FTTH (Fis) + IPTV (Fis).
+            colunas = [j for j in datas if 'FIS' in rotulo.get(j, '')]
+        else:
+            colunas = [next((j for j in datas if 'FIS' not in rotulo.get(j, '')), datas[0])]
+        if not colunas:
+            continue
+        n = 0
+        for linha in linhas[h + 1:]:
+            credenc = linha[col_cred] if col_cred < len(linha) else None
+            if not str(credenc or '').strip():
+                continue  # "Total" / "Total Geral" não têm CREDENC
+            valores = [_num(linha[j]) for j in colunas if j < len(linha)]
+            valores = [v for v in valores if v is not None]
+            if not valores:
+                continue
+            nome_pdv = linha[col_nome] if col_nome is not None and col_nome < len(linha) else ''
+            metas.append([loja_do_credenc(credenc, nome_pdv, mapa, por_adabas), pilar, sum(valores)])
+            n += 1
+        if n:
+            lidas.append(ws.title)
+    if not metas:
+        return None
+    return metas, lidas, sorted(m for m in meses if m)
+
+
 def ler_meta_vivo(arquivo):
-    """Acha a aba com uma coluna de loja (PDV/LOJA/FILIAL) e uma coluna por pilar, ou o formato longo
-    (PDV, PILAR, META). Abas com coluna de consultor são de meta individual e ficam de fora."""
+    """Lê o arquivo de metas da Vivo. Formato "Metas Revenda" (uma aba por pilar, loja pelo CREDENC);
+    senão, a aba com uma coluna de loja (PDV/LOJA/FILIAL) e uma coluna por pilar, ou o formato longo
+    (PDV, PILAR, META). Abas com coluna de consultor são de meta individual e ficam de fora.
+
+    Devolve (metas, aba, extra): metas = [[nome da loja, pilar, valor]], extra = {'meses': [...]} quando o
+    arquivo diz o mês."""
     import openpyxl
     try:
         wb = openpyxl.load_workbook(arquivo, data_only=True, read_only=True)
     except Exception as exc:  # noqa: BLE001
         raise ValueError('Não consegui abrir o arquivo como planilha Excel (.xlsx): {}'.format(exc))
+    revenda = _ler_metas_revenda(wb)
+    if revenda:
+        wb.close()
+        metas, lidas, meses = revenda
+        return metas, ', '.join(lidas), {'meses': meses}
     abas = sorted(wb.worksheets, key=lambda ws: (0 if 'PDV' in cab(ws.title) else 1))
     for ws in abas:
         linhas = [list(l) for l in ws.iter_rows(values_only=True)]
@@ -399,21 +500,27 @@ def ler_meta_vivo(arquivo):
                         metas.append([loja, pilar, valor])
             if metas:
                 wb.close()
-                return metas, ws.title
+                return metas, ws.title, {}
     wb.close()
-    raise ValueError('Não achei uma aba com a coluna da loja (PDV) e as colunas dos pilares '
+    raise ValueError('Não achei as abas do arquivo de metas da Vivo: nem o "Metas Revenda" (uma aba por pilar, '
+                     'com CREDENC e NOME PDV) nem uma aba com a coluna da loja (PDV) e as colunas dos pilares '
                      '(Móvel, Fixa, SVA, Seguro, Smartphone, Eletrônicos, Essenciais).')
 
 
 def previa_meta_vivo(arquivo, competencia, user):
-    metas, aba = ler_meta_vivo(arquivo)
+    metas, aba, extra = ler_meta_vivo(arquivo)
     mapa = servicos.MapaLojas()
     nao = sorted({m[0] for m in metas if mapa.achar(m[0]) is None and normalizar(m[0]) not in NAO_SAO_LOJAS})
+    aviso_mes = ''
+    meses = extra.get('meses') or []
+    if competencia and meses and competencia.mes not in meses:
+        aviso_mes = 'O arquivo é de {}, mas a competência escolhida é {}.'.format(
+            ' e '.join(servicos.rotulo_mes(m, True) for m in meses), servicos.rotulo_mes(competencia.mes, True))
     return ImportacaoMetas.objects.create(
         tipo=ImportacaoMetas.META_VIVO, competencia=competencia, arquivo_nome=arquivo.name[:255],
-        dados={'metas_vivo': metas, 'aba': aba, 'nao_reconhecidas': nao,
+        dados={'metas_vivo': metas, 'aba': aba, 'nao_reconhecidas': nao, 'aviso_mes': aviso_mes,
                'pilares': sorted({m[1] for m in metas})},
-        criado_por=user, resumo='Aba "{}" · {} valor(es)'.format(aba, len(metas))[:400])
+        criado_por=user, resumo='{} "{}" · {} valor(es)'.format('Abas' if ', ' in aba else 'Aba', aba, len(metas))[:400])
 
 
 # ---------------------------------------------------------------------------
