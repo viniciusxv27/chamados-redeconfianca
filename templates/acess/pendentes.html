@@ -35,6 +35,10 @@
         .ac-dados-grade dt { font-size:9.5px; font-weight:700; letter-spacing:.03em; color:var(--ac-th); text-transform:uppercase; }
         .ac-dados-grade dd { margin:0; font-size:12.5px; color:var(--ac-campo-txt); overflow-wrap:anywhere; line-height:1.35; }
         .ac-dados-grade dd.vazio { color:var(--ac-placeholder); }
+        /* Copiar cada dado (30/11/2026): o botão fica logo depois do valor */
+        .ac-dados-grade dd { display:flex; align-items:flex-start; gap:4px; }
+        .ac-dados-grade dd > span { min-width:0; }
+        .ac-dados-grade dd .ac-copiar { flex:0 0 auto; margin-top:-1px; }
         @media (max-width:640px) { .ac-card-corpo { flex-basis:100%; } }
         @media (max-width:420px) { .ac-dados-grade { grid-template-columns:repeat(2, minmax(0, 1fr)); padding:8px 10px; } }
     </style>
@@ -53,7 +57,7 @@
                         <button type="button" class="ac-btn ac-btn-claro ac-btn-mini ml-auto" data-copiar="{{ c.texto_card }}" title="Copiar os dados nesta ordem" data-copiar-card><i class="far fa-copy"></i>Copiar dados</button></summary>
                     <dl class="ac-dados-grade">
                         {% for rotulo, valor in c.dados_card %}
-                        <div{% if rotulo == 'ENDEREÇO COMPLETO' %} class="ac-dados-largo"{% endif %}><dt>{{ rotulo }}</dt><dd{% if not valor %} class="vazio"{% endif %}>{{ valor|default:"—" }}</dd></div>
+                        <div{% if rotulo == 'ENDEREÇO COMPLETO' %} class="ac-dados-largo"{% endif %}><dt>{{ rotulo }}</dt><dd{% if not valor %} class="vazio"{% endif %}><span>{{ valor|default:"—" }}</span>{% if valor %}<button type="button" class="ac-copiar" data-copiar="{{ valor }}" title="Copiar {{ rotulo|lower }}" aria-label="Copiar {{ rotulo|lower }}"><i class="far fa-copy"></i></button>{% endif %}</dd></div>
                         {% endfor %}
                     </dl>
                     {% if c.local and c.loja_vinculo and c.loja_vinculo != c.local %}<p class="text-[11px] text-gray-500 mt-1">Local na ficha: {{ c.local.name }} · vínculo {{ c.loja_vinculo.name }}</p>{% endif %}
