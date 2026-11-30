@@ -4,6 +4,7 @@ from . import views
 from . import commission_views
 from . import commission_projection_views
 from . import commission_historico
+from . import commission_coordenacoes_views
 
 urlpatterns = [
     path('', views.dashboard_view, name='dashboard'),
@@ -45,6 +46,8 @@ urlpatterns = [
          RedirectView.as_view(pattern_name='commission_history', query_string=True, permanent=False),
          name='commission_history_antigo'),
     path('commission/refresh/', commission_views.commission_refresh, name='commission_refresh'),
+    path('commission/coordenacoes/', commission_coordenacoes_views.commission_coordenacoes_view,
+         name='commission_coordenacoes'),
     path('commission/export/', commission_views.export_commission_excel, name='commission_export'),
     path('api/commission/', commission_views.commission_api, name='commission_api'),
     path('api/vendas-pilar/', commission_views.api_vendas_por_pilar, name='api_vendas_pilar'),

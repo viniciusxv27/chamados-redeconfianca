@@ -26,6 +26,8 @@ from io import BytesIO
 import re
 import unicodedata
 from users.models import User, Sector, SystemConfig, CommissionSpreadsheetVersion
+from users.coordenacoes import casa_coordenador, e_coordenacao, rotulo as rotulo_coordenacao
+from users.coordenacoes import versao as versao_coordenacoes
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
@@ -1025,7 +1027,8 @@ def fetch_metas_por_pilar_coordenador(coordenador_nome, urls=None, cache_suffix=
     
     Agrupa por PILAR e soma Receita de todas as lojas do coordenador.
     """
-    cache_key = f"metas_pilar_coord_{coordenador_nome.replace(' ', '_')}_{cache_suffix or 'default'}"
+    cache_key = (f"metas_pilar_coord_{coordenador_nome.replace(' ', '_')}_{cache_suffix or 'default'}"
+                 f"_c{versao_coordenacoes()}")
     
     # Verificar cache
     cached_data = cache.get(cache_key)
@@ -1123,11 +1126,8 @@ def fetch_metas_por_pilar_coordenador(coordenador_nome, urls=None, cache_suffix=
         
         # Processar cada linha - filtrar por primeiro nome do coordenador
         for idx, row in df.iterrows():
-            row_coord = normalize_text(row.get(coord_col, ''))
-            row_coord_first = get_first_name(row.get(coord_col, ''))
-            
-            # Comparar pelo primeiro nome
-            if row_coord_first and coord_first_name and row_coord_first == coord_first_name:
+            # Coordenação ligada ao coordenador (desde out/2026) ou primeiro nome (planilhas antigas)
+            if casa_coordenador(row.get(coord_col, ''), coordenador_nome):
                 # Identificar o pilar desta linha
                 pilar_val = normalize_text(row.get(pilar_col, ''))
                 
@@ -1177,10 +1177,7 @@ def fetch_metas_por_pilar_coordenador(coordenador_nome, urls=None, cache_suffix=
                 if coord_col_exc and receita_col_exc and pilar_col_exc:
                     # Processar cada linha - filtrar por primeiro nome do coordenador
                     for idx, row in df_exclusao.iterrows():
-                        row_coord = normalize_text(row.get(coord_col_exc, ''))
-                        row_coord_first = get_first_name(row.get(coord_col_exc, ''))
-                        
-                        if row_coord_first and coord_first_name and row_coord_first == coord_first_name:
+                        if casa_coordenador(row.get(coord_col_exc, ''), coordenador_nome):
                             # Identificar o pilar desta linha
                             pilar_val = normalize_text(row.get(pilar_col_exc, ''))
                             
@@ -1924,7 +1921,7 @@ def process_commission_data(data, is_gerente=False, metas_pilar=None, iq_data=No
             'nome': data.get('NOME', ''),
             'cargo': data.get('CARGO', ''),
             'pdv': data.get('PDV', ''),
-            'coordenador': data.get('COORDENADOR (A)', ''),
+            'coordenador': rotulo_coordenacao(data.get('COORDENADOR (A)', ''), data.get('PDV')),
         },
         'pilares': [],
         'comissoes': {},
@@ -2825,7 +2822,8 @@ def fetch_lojas_por_coordenador(coordenador_nome, excel_url=None, cache_suffix=N
     Lê a sheet REMUNERAÇÃO GERENTE e filtra pela coluna COORDENADOR (A).
     Compara pelo primeiro nome do coordenador.
     """
-    cache_key = f"lojas_coordenador_{coordenador_nome.replace(' ', '_')}_{cache_suffix or 'default'}"
+    cache_key = (f"lojas_coordenador_{coordenador_nome.replace(' ', '_')}_{cache_suffix or 'default'}"
+                 f"_c{versao_coordenacoes()}")
     cached_data = cache.get(cache_key)
     
     if cached_data:
@@ -2877,12 +2875,8 @@ def fetch_lojas_por_coordenador(coordenador_nome, excel_url=None, cache_suffix=N
         
         lojas = []
         for idx, row in df.iterrows():
-            # Pegar o primeiro nome do valor na coluna COORDENADOR (A)
-            row_coord_full = normalize_name(row.get(coord_col, ''))
-            row_coord_first = get_first_name(row.get(coord_col, ''))
-            
-            # Comparar pelo primeiro nome
-            if row_coord_first and coord_first_name and row_coord_first == coord_first_name:
+            # Coordenação ligada ao coordenador (desde out/2026) ou primeiro nome (planilhas antigas)
+            if casa_coordenador(row.get(coord_col, ''), coordenador_nome):
                 pdv = row.get('PDV', '')
                 gerente = row.get('NOME', '')
                 if pd.notna(pdv) and str(pdv).strip():
@@ -3637,14 +3631,13 @@ def commission_coordenador_view(request):
     if all_gerentes_result.get('success'):
         for gerente_data in all_gerentes_result['users']:
             pdv = str(gerente_data['data'].get('PDV', '')).strip().upper()
-            coord_full = str(gerente_data['data'].get('COORDENADOR (A)', '')).strip().upper()
-            coord_first = get_first_name(coord_full)
+            coord_valor = gerente_data['data'].get('COORDENADOR (A)', '')
             
-            # Filtrar apenas gerentes deste coordenador - comparar pelo primeiro nome
-            if (user_first_name and coord_first and coord_first == user_first_name) or pdv in pdvs_coordenador:
+            # Gerentes deste coordenador: coordenação ligada a ele ou primeiro nome (planilhas antigas)
+            if casa_coordenador(coord_valor, user_first_name) or pdv in pdvs_coordenador:
                 processed = process_simple_commission_data(gerente_data['data'], is_gerente=True)
                 processed['pdv'] = gerente_data['data'].get('PDV', '')
-                processed['coordenador'] = gerente_data['data'].get('COORDENADOR (A)', '')
+                processed['coordenador'] = rotulo_coordenacao(coord_valor, gerente_data['data'].get('PDV', ''))
                 gerentes_data.append(processed)
     
     # Criar lojas diretamente a partir de gerentes_data (mesma fonte que Desempenho dos Gerentes)
@@ -4237,6 +4230,11 @@ def api_vendas_por_pilar(request):
     def coordenador_match(row_coordenacao):
         """Verifica se a coordenação da linha corresponde ao coordenador"""
         if not row_coordenacao:
+            return False
+        # Coordenação ligada ao coordenador (desde out/2026) ou o nome dele (planilhas antigas)
+        if casa_coordenador(row_coordenacao, user_full_name) or casa_coordenador(row_coordenacao, user_first_name):
+            return True
+        if e_coordenacao(row_coordenacao):
             return False
         coord_upper = normalize_text(row_coordenacao)
         

@@ -618,8 +618,17 @@ def aplicar(m: MovimentacaoHC, autor, ip=None) -> MovimentacaoHC:
                 c.sectors.add(m.novo_setor)
             registrar(c, antes, autor, ip=ip)
             if m.desligar:
-                MovimentacaoHC.objects.filter(colaborador=c, situacao=MovimentacaoHC.AGENDADA).exclude(pk=m.pk) \
+                outras = list(MovimentacaoHC.objects.filter(colaborador=c, situacao=MovimentacaoHC.AGENDADA)
+                              .exclude(pk=m.pk))
+                MovimentacaoHC.objects.filter(pk__in=[o.pk for o in outras]) \
                     .update(situacao=MovimentacaoHC.CANCELADA, cancelado_em=timezone.now(), cancelado_por=autor)
+                for o in outras:
+                    try:
+                        from acess.servicos import cancelar_transferencia
+                        with transaction.atomic():
+                            cancelar_transferencia(o, autor)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning('Cancelamento da transferência %s não chegou ao Acess: %s', o.pk, exc)
         m.situacao = MovimentacaoHC.APLICADA
         m.aplicado_por = autor
         m.aplicado_em = timezone.now()
@@ -638,7 +647,23 @@ def registrar_movimentacao(dados: dict, autor, ip=None) -> tuple[MovimentacaoHC,
     else:
         m.save()
         aplicar(m, autor, ip)
+    _transferencia_no_acess(m)
     return m, sim
+
+
+def _transferencia_no_acess(m):
+    """Mudança de loja vira pedido em Solicitações do Acess (popup no dia para quem trata chamados).
+
+    Nunca impede a movimentação: qualquer erro fica só no log.
+    """
+    if not (m.colaborador_id and m.novo_setor_id and not m.desligar):
+        return
+    try:
+        from acess.servicos import solicitar_transferencia
+        with transaction.atomic():
+            solicitar_transferencia(m)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('Transferência %s não foi para o Acess: %s', m.pk, exc)
 
 
 def aplicar_agendada(m: MovimentacaoHC, autor, ip=None):
@@ -654,6 +679,12 @@ def cancelar(m: MovimentacaoHC, autor):
     m.cancelado_por = autor
     m.cancelado_em = timezone.now()
     m.save(update_fields=['situacao', 'cancelado_por', 'cancelado_em'])
+    try:
+        from acess.servicos import cancelar_transferencia
+        with transaction.atomic():
+            cancelar_transferencia(m, autor)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('Cancelamento da transferência %s não chegou ao Acess: %s', m.pk, exc)
 
 
 # ---------------------------------------------------------------------------

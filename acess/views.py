@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 from users.models import Sector
 
 from . import servicos as sv
-from .models import (AvisoInativacao, PedidoDesligamento, MOTIVOS_CHAMADO, SISTEMAS, SISTEMAS_CHAMADO, STATUS_SISTEMA, AcessoAcess, Chamado, Colaborador,
+from .models import (AvisoInativacao, PedidoDesligamento, MOTIVO_TRANSFERENCIA, MOTIVOS_CHAMADO, SISTEMAS, SISTEMAS_CHAMADO, STATUS_SISTEMA, AcessoAcess, Chamado, Colaborador,
                      LogAcess, ModeloMensagem, Solicitacao, XmlGefac)
 from .permissoes import FUNCOES, completar, e_superadmin, exige, pode, pode_pedir_desligamento, trata_chamados
 
@@ -49,6 +49,10 @@ def _ctx(request, aba, **extra):
     if perms['chamados_ver']:
         contadores['chamados'] = Chamado.objects.filter(status=Chamado.ANDAMENTO).count()
         contadores['solicitacoes'] = Solicitacao.objects.filter(status=Solicitacao.ABERTA).count()
+        abertas_transf = Solicitacao.objects.filter(motivo=MOTIVO_TRANSFERENCIA, status=Solicitacao.ABERTA)
+        contadores['transferencias'] = abertas_transf.count()
+        contadores['transferencias_hoje'] = (abertas_transf.filter(executar_em__lte=timezone.localdate()).count()
+                                             if contadores['transferencias'] else 0)
     if perms['desligamentos_gerenciar']:
         contadores['inativados'] = AvisoInativacao.objects.filter(status=AvisoInativacao.PENDENTE).count()
         contadores['desligamentos'] = Colaborador.objects.filter(
@@ -656,14 +660,39 @@ def solicitar(request):
 def solicitacoes(request):
     st = request.GET.get('status') or 'abertas'
     qs = Solicitacao.objects.select_related('solicitante', 'solicitante__sector', 'colaborador', 'colaborador__local',
-                                            'colaborador__loja_vinculo', 'chamado', 'tratado_por')
+                                            'colaborador__loja_vinculo', 'chamado', 'tratado_por', 'transferir_de',
+                                            'transferir_para', 'movimentacao_hc')
     if st == 'abertas':
         qs = qs.filter(status=Solicitacao.ABERTA).order_by('criado_em')
+    elif st == 'transferencias':
+        # As do dia (e atrasadas) primeiro; depois as agendadas, pela data.
+        qs = qs.filter(motivo=MOTIVO_TRANSFERENCIA, status=Solicitacao.ABERTA).order_by('executar_em', 'criado_em')
     pagina = Paginator(qs, 40).get_page(request.GET.get('p'))
     return render(request, 'acess/solicitacoes.html', _ctx(
         request, 'solicitacoes', pagina=pagina, solicitacoes=pagina.object_list, st=st, motivos=MOTIVOS_CHAMADO,
-        sistemas_chamado=SISTEMAS_CHAMADO,
-        pode_tratar=pode(request.user, 'chamados.tratar'), pode_criar=pode(request.user, 'chamados.criar')))
+        sistemas_chamado=SISTEMAS_CHAMADO, setores=Sector.objects.order_by('name'), unidades=lojas_do_acess(),
+        pode_tratar=pode(request.user, 'chamados.tratar'), pode_criar=pode(request.user, 'chamados.criar'),
+        pode_transferir=pode(request.user, 'colaboradores.transferir'), hoje=timezone.localdate()))
+
+
+@login_required
+@exige('chamados.tratar')
+@require_POST
+def solicitacao_transferir(request, pk):
+    """Faz a transferência de loja na ficha (local e vínculo) e resolve o pedido que veio do Quadro de HC."""
+    sol = get_object_or_404(Solicitacao, pk=pk)
+    p = request.POST
+    mudar_ficha = p.get('mudar_ficha') == '1'
+    if mudar_ficha and not pode(request.user, 'colaboradores.transferir'):
+        messages.error(request, 'Transferir a ficha não está liberado para o seu usuário: conclua escrevendo o que foi feito.')
+        return _voltar(request, reverse('acess:solicitacoes') + '?status=transferencias')
+    try:
+        sv.concluir_transferencia(sol, _setor(p.get('local')), _setor(p.get('loja_vinculo')), p.get('versao'),
+                                  p.get('observacao'), request.user, request, mudar_ficha=mudar_ficha)
+        messages.success(request, f'Transferência {sol.numero} feita e pedido concluído.')
+    except sv.RegraAcess as exc:
+        _erro(request, exc)
+    return _voltar(request, reverse('acess:solicitacoes') + '?status=transferencias')
 
 
 @login_required

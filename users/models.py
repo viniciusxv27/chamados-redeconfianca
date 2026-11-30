@@ -1703,3 +1703,32 @@ class ValidacaoHC(models.Model):
 
     def __str__(self):
         return f'{self.setor} — {self.referencia:%m/%Y}'
+
+
+class CoordenacaoComercial(models.Model):
+    """Quem é o(a) coordenador(a) de cada coordenação da planilha de comissão.
+
+    Desde outubro/2026 a coluna "COORDENADOR (A)" da planilha (e a COORDENAÇÃO
+    das bases de pagamento e exclusão) traz a coordenação — GRANDE VITÓRIA,
+    INTERIOR ES/RJ, SERRA ou SP — e não mais o primeiro nome de quem coordena.
+    O SUPERADMIN liga cada uma a um usuário em /users/commission/coordenacoes/;
+    é por essa ligação que o cartão do coordenador acha as lojas e as vendas.
+    """
+
+    nome = models.CharField(max_length=60, unique=True, verbose_name='Coordenação')
+    coordenador = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='coordenacoes_comerciais', verbose_name='Coordenador(a)')
+    ordem = models.PositiveSmallIntegerField(default=0)
+    atualizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='Atualizado por')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['ordem', 'nome']
+        verbose_name = 'Coordenação comercial'
+        verbose_name_plural = 'Coordenações comerciais'
+
+    def __str__(self):
+        return self.nome

@@ -130,6 +130,13 @@
     <span class="font-semibold whitespace-nowrap">Decidir <i class="fas fa-arrow-right"></i></span>
 </a>
 {% endif %}
+{% if contadores.transferencias_hoje and not st == 'transferencias' %}
+<a href="{% url 'acess:solicitacoes' %}?status=transferencias" class="mb-4 flex items-center gap-3 p-3 rounded-xl border border-red-200 bg-red-50 text-red-800 text-sm hover:bg-red-100">
+    <i class="fas fa-people-arrows text-red-600"></i>
+    <span class="flex-1"><strong>{{ contadores.transferencias_hoje }}</strong> transferência{{ contadores.transferencias_hoje|pluralize }} de loja do Quadro de HC para fazer hoje. Quem trata chamados fica com o portal travado até concluir.</span>
+    <span class="font-semibold whitespace-nowrap">Fazer <i class="fas fa-arrow-right"></i></span>
+</a>
+{% endif %}
 {% block ac_conteudo %}{% endblock %}
 
 <script>

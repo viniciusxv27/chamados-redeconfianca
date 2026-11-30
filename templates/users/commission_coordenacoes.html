@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+
+{% block title %}Coordenações · Remuneração Variável{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-6 max-w-5xl">
+
+    <div class="flex items-start justify-between gap-4 flex-wrap mb-6">
+        <div class="min-w-0">
+            <h1 class="text-2xl font-bold text-gray-900 flex items-center gap-2"><i class="fas fa-sitemap text-primary"></i>Coordenações</h1>
+            <p class="text-sm text-gray-500 mt-1">A coluna "Coordenador(a)" da planilha de comissão traz a coordenação. Ligue cada uma a quem coordena: é por aqui que o cartão do coordenador acha as lojas e as vendas dele.</p>
+        </div>
+        <a href="{% url 'commission' %}" class="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 text-sm hover:bg-gray-50 whitespace-nowrap">
+            <i class="fas fa-arrow-left mr-1.5"></i>Voltar</a>
+    </div>
+
+    {% if messages %}{% for m in messages %}
+    <div class="mb-4 px-4 py-3 rounded-xl text-sm {% if m.tags == 'error' %}bg-red-50 text-red-700 border border-red-200{% elif m.tags == 'info' %}bg-sky-50 text-sky-700 border border-sky-200{% else %}bg-green-50 text-green-700 border border-green-200{% endif %}">{{ m }}</div>
+    {% endfor %}{% endif %}
+
+    {% if faltam %}
+    <div class="mb-4 px-4 py-3 rounded-xl text-sm bg-amber-50 text-amber-800 border border-amber-200">
+        <i class="fas fa-triangle-exclamation mr-1.5"></i>{{ faltam }} coordenaç{{ faltam|pluralize:"ão,ões" }} sem coordenador(a): quem coordena não vê as lojas no cartão até a ligação ser salva.
+    </div>
+    {% endif %}
+
+    <form method="post">{% csrf_token %}
+        <div class="grid md:grid-cols-2 gap-4 mb-6">
+            {% for l in linhas %}
+            <div class="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="font-bold text-gray-900 text-lg">{{ l.c.nome }}</h2>
+                    {% if l.c.coordenador %}
+                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-green-50 text-green-700"><i class="fas fa-link"></i>Ligada</span>
+                    {% else %}
+                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700"><i class="fas fa-link-slash"></i>Sem ligação</span>
+                    {% endif %}
+                </div>
+                <label class="block">
+                    <span class="block text-xs font-semibold text-gray-500 mb-1">Coordenador(a)</span>
+                    <select name="coord_{{ l.c.id }}" id="coord_{{ l.c.id }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+                        <option value="">— ninguém —</option>
+                        {% for u in candidatos %}<option value="{{ u.id }}" {% if u.id == l.c.coordenador_id %}selected{% endif %}>{{ u.get_full_name|default:u.username }}{% if u.job_title %} · {{ u.job_title }}{% endif %}</option>{% endfor %}
+                    </select>
+                </label>
+                {% if l.sugerido %}
+                <p class="text-xs text-gray-500">
+                    <i class="fas fa-lightbulb text-amber-500 mr-1"></i>A carteira dessas lojas é de <strong class="text-gray-700">{{ l.sugerido.get_full_name }}</strong>.
+                    <button type="button" class="text-primary font-semibold hover:underline" data-usar="coord_{{ l.c.id }}" data-valor="{{ l.sugerido.id }}">Usar</button>
+                </p>
+                {% endif %}
+                <div>
+                    <p class="text-xs font-semibold text-gray-500 mb-1.5">Lojas na planilha{% if versao_planilha %} ({{ versao_planilha }}){% endif %}</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        {% for p in l.lojas %}<span class="text-xs px-2 py-0.5 rounded-md bg-gray-100 text-gray-700">{{ p|title }}</span>
+                        {% empty %}<span class="text-xs text-gray-400">Nenhuma loja com esta coordenação na planilha.</span>{% endfor %}
+                    </div>
+                </div>
+                {% if l.c.atualizado_por and l.c.coordenador %}
+                <p class="text-[11px] text-gray-400">Ligada por {{ l.c.atualizado_por.first_name|title }} em {{ l.c.atualizado_em|date:"d/m/Y H:i" }}</p>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if sem_coordenacao %}
+        <div class="mb-6 px-4 py-3 rounded-xl text-sm bg-amber-50 text-amber-800 border border-amber-200">
+            Lojas da planilha com coordenação fora destas quatro: {{ sem_coordenacao|join:", " }}.
+        </div>
+        {% endif %}
+
+        <div class="flex justify-end">
+            <button class="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-orange-600"><i class="fas fa-check mr-1.5"></i>Salvar ligações</button>
+        </div>
+    </form>
+
+    <p class="text-xs text-gray-400 mt-6">Planilhas até setembro/2026 traziam o primeiro nome de quem coordenava: nelas o cartão continua achando as lojas pelo primeiro nome, e a tela mostra a coordenação da loja.</p>
+</div>
+<script>
+document.querySelectorAll('[data-usar]').forEach(function (b) {
+    b.addEventListener('click', function () {
+        var s = document.getElementById(b.dataset.usar);
+        if (s) { s.value = b.dataset.valor; s.dispatchEvent(new Event('change')); }
+    });
+});
+</script>
+{% endblock %}

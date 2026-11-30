@@ -144,9 +144,11 @@ def _escopo(user, papel, linhas):
         return l['user_id'] == user.id or (meu_nome and normalizar(l['pessoa']) == meu_nome)
     if papel == 'coordenador':
         from simulator.services import get_coordinator_sectors
+        from .coordenacoes import casa_coordenador
         lojas = {normalizar(s.name) for s in get_coordinator_sectors(user)}
         return [l for l in linhas if e_minha(l) or l['loja'] in lojas
-                or (l['coordenador'] and normalizar(l['coordenador']) == meu_nome)]
+                or (l['coordenador'] and (normalizar(l['coordenador']) == meu_nome
+                                          or casa_coordenador(l['coordenador'], user.get_full_name())))]
     if papel == 'gerente':
         minha_loja = normalizar(user.sector.name) if user.sector_id else ''
         return [l for l in linhas if e_minha(l) or (minha_loja and l['loja'] == minha_loja)]

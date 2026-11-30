@@ -27,6 +27,7 @@ urlpatterns = [
     path('solicitar/', views.solicitar, name='solicitar'),
     path('solicitacoes/', views.solicitacoes, name='solicitacoes'),
     path('solicitacoes/<int:pk>/responder/', views.solicitacao_responder, name='solicitacao_responder'),
+    path('solicitacoes/<int:pk>/transferir/', views.solicitacao_transferir, name='solicitacao_transferir'),
     path('historico/', views.historico, name='historico'),
     path('pedir-desligamento/', views.pedir_desligamento, name='pedir_desligamento'),
     path('desligamentos/pedido/<int:pk>/', views.pedido_desligamento_decidir, name='pedido_desligamento_decidir'),

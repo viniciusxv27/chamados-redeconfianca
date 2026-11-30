@@ -30,6 +30,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from users import commission_views as cv
+from users.coordenacoes import casa_coordenador
 from users.models import User
 
 from ..autenticacao import TokenMobileAuthentication
@@ -145,15 +146,11 @@ def _pessoas_do_coordenador(user, urls, ref):
     todos = cv.fetch_all_users_from_sheet(cv.SHEET_GERENTE, excel_url=urls['comissao'],
                                           cache_suffix=ref['cache_suffix'])
 
-    def primeiro_nome(nome):
-        texto = str(nome or '').strip().upper()
-        return texto.split()[0] if texto and texto != 'NAN' else ''
-
     for linha in (todos.get('users') or []) if todos.get('success') else []:
         dados = linha['data']
         pdv = str(dados.get('PDV', '')).strip().upper()
-        coord = primeiro_nome(dados.get('COORDENADOR (A)', ''))
-        if not ((primeiro and coord and coord == primeiro) or pdv in pdvs):
+        # Coordenação ligada ao coordenador (desde out/2026) ou primeiro nome (planilhas antigas)
+        if not (casa_coordenador(dados.get('COORDENADOR (A)', ''), primeiro) or pdv in pdvs):
             continue
         nome = str(dados.get('NOME') or '').strip()
         partes = nome.split()

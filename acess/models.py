@@ -30,6 +30,9 @@ MOTIVOS_CHAMADO = [
     ('LIBERACAO', 'Liberação de acesso'), ('LIBERACAO_INICIAL', 'Liberação inicial do login'),
     ('TROCA_EMAIL', 'Troca de e-mail'), ('TOKEN', 'Instalação/configuração de token'),
 ]
+# Só para Solicitação: nasce da transferência de loja lançada no Quadro de HC (não aparece no Suporte).
+MOTIVO_TRANSFERENCIA = 'TRANSFERENCIA'
+MOTIVOS_SOLICITACAO = MOTIVOS_CHAMADO + [(MOTIVO_TRANSFERENCIA, 'Transferência de loja')]
 
 
 class AcessoAcess(models.Model):
@@ -280,12 +283,18 @@ class Solicitacao(models.Model):
     solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
     colaborador = models.ForeignKey(Colaborador, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='solicitacoes', help_text='A ficha de quem pediu, se houver.')
-    motivo = models.CharField(max_length=20, choices=MOTIVOS_CHAMADO)
+    motivo = models.CharField(max_length=20, choices=MOTIVOS_SOLICITACAO)
     sistemas = models.JSONField(default=list, blank=True)
     descricao = models.TextField(max_length=2000)
     contato = models.CharField(max_length=40, blank=True)
     status = models.CharField(max_length=12, choices=STATUS, default=ABERTA, db_index=True)
     chamado = models.ForeignKey(Chamado, on_delete=models.SET_NULL, null=True, blank=True, related_name='solicitacoes')
+    # Transferência de loja vinda do Quadro de HC: quem trata chamados é cobrado (popup) a partir do dia.
+    movimentacao_hc = models.ForeignKey('quadro_hc.MovimentacaoHC', on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name='solicitacoes_acess')
+    transferir_de = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    transferir_para = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    executar_em = models.DateField('Dia da transferência', null=True, blank=True, db_index=True)
     resposta = models.TextField(max_length=1000, blank=True)
     tratado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='+')
@@ -301,6 +310,15 @@ class Solicitacao(models.Model):
     @property
     def numero(self):
         return f'SOL-{self.pk}'
+
+    @property
+    def e_transferencia(self):
+        return self.motivo == MOTIVO_TRANSFERENCIA
+
+    @property
+    def transferencia_para_fazer(self):
+        return bool(self.e_transferencia and self.status == self.ABERTA and self.executar_em
+                    and self.executar_em <= timezone.localdate())
 
 
 class AvisoInativacao(models.Model):

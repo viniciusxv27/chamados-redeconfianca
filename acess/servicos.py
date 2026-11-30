@@ -853,6 +853,7 @@ def vincular_solicitacao(sol, chamado, usuario=None):
     avisar_solicitante(sol, f'Chamado #{chamado.codigo} aberto',
                        f'O time de Acessos abriu o chamado #{chamado.codigo} para o seu pedido '
                        f'({sol.get_motivo_display().lower()}).')
+    _limpar_popup_transferencia()
     return sol
 
 
@@ -872,6 +873,93 @@ def responder_solicitacao(sol, status, resposta, usuario=None, request=None):
     registrar(request, 'SOLICITACAO_' + status, 'CHAMADO', f'{sol.numero} {sol.get_status_display().lower()}: {resposta[:200]}',
               colaborador=sol.colaborador, usuario=usuario)
     avisar_solicitante(sol, f'Pedido de acesso {sol.get_status_display().lower()}', resposta[:500])
+    _limpar_popup_transferencia()
+    return sol
+
+
+# ── Transferência de loja lançada no Quadro de HC ──────────────────────────
+def _limpar_popup_transferencia():
+    try:
+        from .popup_checkers import limpar_cache
+        limpar_cache()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@transaction.atomic
+def solicitar_transferencia(m):
+    """A transferência de loja do Quadro de HC vira um pedido em Solicitações (um por movimentação).
+
+    Vale para movimentação com colaborador e loja nova (sem desligamento), agendada ou aplicada na hora.
+    O dia da movimentação é o dia em que quem trata chamados é cobrado pelo popup.
+    """
+    from .models import MOTIVO_TRANSFERENCIA
+    if not (m and m.pk and m.colaborador_id and m.novo_setor_id and not m.desligar and m.criado_por_id):
+        return None
+    if Solicitacao.objects.filter(movimentacao_hc_id=m.pk).exists():
+        return None
+    c = ficha_do_usuario(m.colaborador)
+    quando = f'{m.data:%d/%m/%Y}'
+    descricao = (f'Transferência pelo Quadro de HC: {m.resumo}. Dia da transferência: {quando}.'
+                 + (f' Obs.: {m.observacao}' if m.observacao else ''))
+    sol = Solicitacao.objects.create(
+        solicitante=m.criado_por, colaborador=c, motivo=MOTIVO_TRANSFERENCIA, descricao=descricao[:2000],
+        movimentacao_hc=m, transferir_de=m.setor_origem, transferir_para=m.novo_setor, executar_em=m.data)
+    registrar(None, 'SOLICITACAO_ABERTA', 'TRANSFERENCIA',
+              f'Quadro de HC: transferir {m.nome_origem} para a {m.novo_setor.name} em {quando} ({sol.numero})',
+              colaborador=c, usuario=m.criado_por)
+    _notificar(quem_trata_chamados(), f'Transferência de loja {sol.numero}', f'{m.resumo} — fazer em {quando}.',
+               '/acess/solicitacoes/?status=transferencias')
+    _limpar_popup_transferencia()
+    return sol
+
+
+@transaction.atomic
+def cancelar_transferencia(m, usuario=None):
+    """Movimentação cancelada no Quadro de HC: o pedido que ainda aguarda sai da fila (e do popup)."""
+    feitas = 0
+    for sol in Solicitacao.objects.select_for_update().filter(movimentacao_hc_id=m.pk, status=Solicitacao.ABERTA):
+        sol.status, sol.resposta = Solicitacao.RECUSADA, 'Transferência cancelada no Quadro de HC.'
+        sol.tratado_por, sol.tratado_em = usuario, timezone.now()
+        sol.save(update_fields=['status', 'resposta', 'tratado_por', 'tratado_em'])
+        registrar(None, 'SOLICITACAO_RECUSADA', 'TRANSFERENCIA', f'{sol.numero}: transferência cancelada no Quadro de HC',
+                  colaborador=sol.colaborador, usuario=usuario)
+        feitas += 1
+    if feitas:
+        _limpar_popup_transferencia()
+    return feitas
+
+
+@transaction.atomic
+def concluir_transferencia(sol, local=None, loja_vinculo=None, versao=None, observacao='', usuario=None, request=None,
+                           mudar_ficha=True):
+    """Faz a transferência na ficha (local e loja de vínculo, como a ação "Transferir") e resolve o pedido.
+
+    Sem ficha no Acess (ou sem mudar a ficha), conclui com a observação do que foi feito.
+    """
+    sol = Solicitacao.objects.select_for_update(of=('self',)).select_related('colaborador').get(pk=sol.pk)
+    if not sol.e_transferencia:
+        raise RegraAcess('Este pedido não é de transferência de loja.')
+    if sol.status != Solicitacao.ABERTA:
+        raise RegraAcess(f'O pedido {sol.numero} já foi tratado.')
+    observacao = str(observacao or '').strip()[:500]
+    c = sol.colaborador
+    if c is None and sol.movimentacao_hc_id and sol.movimentacao_hc.colaborador_id:
+        c = ficha_do_usuario(sol.movimentacao_hc.colaborador)
+    feito = ''
+    if c is not None and mudar_ficha:
+        c = transferir(c, local, loja_vinculo, versao, usuario, request)
+        feito = f'Local: {c.local.name}' + (f' · loja de vínculo: {c.loja_vinculo.name}' if c.loja_vinculo else '') + '.'
+    elif not observacao:
+        raise RegraAcess('Escreva o que foi feito (a pessoa não tem ficha no Acess ou a ficha não foi alterada).')
+    resposta = ' '.join(x for x in ('Transferência feita no Acess.', feito, observacao) if x)[:1000]
+    sol.status, sol.resposta, sol.colaborador = Solicitacao.RESOLVIDA, resposta, c
+    sol.tratado_por, sol.tratado_em = usuario, timezone.now()
+    sol.save(update_fields=['status', 'resposta', 'colaborador', 'tratado_por', 'tratado_em'])
+    registrar(request, 'SOLICITACAO_RESOLVIDA', 'TRANSFERENCIA', f'{sol.numero}: {resposta[:300]}', colaborador=c,
+              usuario=usuario)
+    avisar_solicitante(sol, f'Transferência {sol.numero} feita no Acess', resposta[:500])
+    _limpar_popup_transferencia()
     return sol
 
 
