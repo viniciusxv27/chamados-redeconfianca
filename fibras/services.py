@@ -1,6 +1,7 @@
 """Serviços do módulo Fibras: sync do MySQL e notificações."""
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from datetime import date, timedelta
@@ -17,6 +18,7 @@ from .quadro import invalida_quadro
 
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def _normalize(value) -> str:
@@ -165,6 +167,79 @@ def fetch_fibras_by_protocols(protocols: Iterable[str]) -> list[dict]:
             pass
 
     return rows
+
+
+_COLUNAS_VIVOGO = """
+    `ID_da_venda`, `Nº_protocolo`, `CPF_do_cliente`, `Nome_do_cliente`, `endereço_do_cliente`, `Nº_acesso`,
+    `Plano_novo`, COALESCE(`receita_calculada`, `Receita`, 0) AS valor, `PDV`, `Nome_do_vendedor`,
+    `data_da_venda`, `pilar`, `Serviço_Técnico`, `Venda_ativa`, `Documento_do_cliente`
+"""
+_CHAVES_VIVOGO = ['numero_da_venda', 'numero_protocolo', 'cpf', 'cliente', 'endereco', 'numero_acesso', 'plano',
+                  'valor', 'pdv', 'vendedor', 'data_da_venda', 'pilar', 'servico_tecnico', 'venda_ativa', 'documento']
+
+
+def fetch_fibras_por_venda(numeros: Iterable[str], *, desde: Optional[date] = None) -> list[dict]:
+    """As vendas pelo número (``ID_da_venda``) direto na TABELA ``vendas_servicos`` do Vivo GO.
+
+    Não usa a view ``vendas_servicos_2026`` (pedido de 30/11/2026). ``ID_da_venda`` não tem índice na tabela
+    (~280 mil linhas): com ``desde`` a busca usa o índice de data (300 vendas: 8,8 s → 4,3 s).
+    Falha de conexão devolve lista vazia (a importação segue sem a atualização).
+    """
+    numeros = [n for n in {str(n).strip() for n in numeros} if n]
+    if not numeros:
+        return []
+    try:
+        import pymysql  # type: ignore
+        conn = pymysql.connect(**_mysql_config())
+    except Exception:
+        logger.warning('Fibras: Vivo GO fora do ar; vendas "Não localizado" não foram atualizadas', exc_info=True)
+        return []
+    rows: list[dict] = []
+    try:
+        with conn.cursor() as cur:
+            for i in range(0, len(numeros), 500):
+                lote = numeros[i:i + 500]
+                sql = (f"SELECT {_COLUNAS_VIVOGO} FROM vendas_servicos WHERE `ID_da_venda` IN "
+                       f"({','.join(['%s'] * len(lote))})")
+                args = list(lote)
+                if desde:
+                    sql += ' AND data_da_venda >= %s'
+                    args.append(desde)
+                cur.execute(sql, args)
+                rows += [dict(zip(_CHAVES_VIVOGO, r)) for r in cur.fetchall()]
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    return rows
+
+
+@invalida_quadro
+def atualizar_do_vivogo(ids, *, desde: Optional[date] = None) -> int:
+    """Relê no Vivo GO (tabela ``vendas_servicos``) as vendas ``ids`` e regrava os campos que vêm de lá
+    (protocolo, PDV, data, CPF/CNPJ, cliente…), para o cruzamento seguinte tentar achar a ORDEM de novo.
+
+    Usado nas vendas "Não localizado" antes de cada cruzamento (30/11/2026). Status e agendamento não vão
+    aqui: quem decide é o cruzamento. Devolve quantas vendas mudaram.
+    """
+    fibras = {f.numero_da_venda: f for f in Fibra.objects.filter(pk__in=list(ids))}
+    if not fibras:
+        return 0
+    campos = list(_campos_do_mysql({}).keys())
+    alteradas = []
+    for r in fetch_fibras_por_venda(fibras, desde=desde):
+        f = fibras.get(str(r.get('numero_da_venda') or '').strip())
+        if not f:
+            continue
+        novos = _campos_do_mysql(r)
+        if any(getattr(f, k) != v for k, v in novos.items()):
+            for k, v in novos.items():
+                setattr(f, k, v)
+            alteradas.append(f)
+    if alteradas:
+        Fibra.objects.bulk_update(alteradas, campos, batch_size=500)
+    return len(alteradas)
 
 
 def _campos_do_mysql(r: dict) -> dict:

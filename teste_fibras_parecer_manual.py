@@ -93,10 +93,14 @@ try:
     ci.force_login(ilha)
 
     print('== PARECER MANUAL x NOVA BASE DA ESTEIRA (16/11/2026) ==')
+    # A Esteira localiza as duas primeiro; o parecer manual vem depois. Venda ainda "Não localizado" que acha
+    # a ORDEM segue a Esteira mesmo com o à mão (30/11/2026) — isso fica em teste_fibras_nao_localizado.py.
+    importar(linha(7311111111, '3.2 PENDENTE AGENDAMENTO'), linha(7322222222, '3.2 PENDENTE AGENDAMENTO'))
     r = ci.post(f'/fibras/{fm.pk}/status/ajax/', {'status': Fibra.STATUS_PROBLEMA})
     fm.refresh_from_db()
     t('mudar o status à mão marca parecer manual', r.status_code == 200 and fm.status == Fibra.STATUS_PROBLEMA
       and fm.status_manual and fm.status_manual_por == ilha and fm.status_manual_em is not None, (r.status_code, fm.status))
+    hist_antes = FibraStatusHistory.objects.filter(fibra=fm, retorno__startswith='Esteira Vivo:').count()
     r = importar(linha(7311111111, '1.1 INSTALADA', '09/04/2031'), linha(7322222222, '1.1 INSTALADA', '2031-04-10'))
     t('a importação roda', r.status_code == 200, r.content[:300])
     fm.refresh_from_db(); fa.refresh_from_db()
@@ -104,8 +108,8 @@ try:
     t('mas atualiza o resto (o que a Esteira diz fica guardado)', fm.status_planilha_raw == '1.1 INSTALADA'
       and fm.status_esteira == Fibra.STATUS_INSTALADO, fm.status_planilha_raw)
     t('quem não tem parecer manual segue a Esteira', fa.status == Fibra.STATUS_INSTALADO and not fa.status_manual, fa.status)
-    t('nenhum histórico "Esteira Vivo" na venda manual', not FibraStatusHistory.objects.filter(
-        fibra=fm, retorno__startswith='Esteira Vivo:').exists())
+    t('nenhum histórico "Esteira Vivo" novo na venda manual', FibraStatusHistory.objects.filter(
+        fibra=fm, retorno__startswith='Esteira Vivo:').count() == hist_antes)
     importar(linha(7311111111, '3.8 CANCELADA'), linha(7322222222, '1.1 INSTALADA'))
     fm.refresh_from_db()
     t('segunda importação também respeita', fm.status == Fibra.STATUS_PROBLEMA)

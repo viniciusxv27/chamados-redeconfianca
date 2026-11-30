@@ -112,7 +112,11 @@ try:
         f_ag = fibra('ZZP1', '8200000001')                       # Esteira 3.2 → Pendente agendamento
         f_ret = fibra('ZZP2', '8200000002')                      # Esteira 3.3 → Pendente retenção
         f_ins = fibra('ZZP3', '8200000003')                      # Esteira 3.0 → continua Pendente
-        f_man = fibra('ZZP4', '8200000004', status_manual=True)  # à mão em Pendente: continua, com alerta
+        # à mão em Pendente numa venda já localizada: continua, com alerta. (Venda ainda "Não localizado"
+        # que acha a ORDEM segue a Esteira mesmo com o à mão — 30/11/2026, ver teste_fibras_nao_localizado.py.)
+        from django.utils import timezone
+        f_man = fibra('ZZP4', '8200000004', status_manual=True, status_cruzamento='Localizada',
+                      ordem_vinculada='8200000004', last_planilha_at=timezone.now())
 
         print('== Ninguém escolhe "Pendente" ==')
         try:

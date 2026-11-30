@@ -424,7 +424,21 @@ def tabela(df: pd.DataFrame, limite: int | None = None) -> dict:
 @invalida_quadro
 def executar(param: dict | None = None, *, by_user=None, origem='manual', notificar=True) -> Cruzamento:
     """Roda o cruzamento e grava o resultado nas fibras e na Esteira."""
-    from .services import _map_planilha_status, _notify_vendor
+    from .services import _map_planilha_status, _notify_vendor, atualizar_do_vivogo
+
+    # "Não localizado" (30/11/2026): antes de cruzar, as vendas sem ORDEM são relidas no Vivo GO (tabela
+    # vendas_servicos) — protocolo, loja ou data corrigidos lá passam a valer — e, se agora acharem a ORDEM,
+    # a Esteira manda nelas mesmo que o status ou o agendamento tenham sido postos à mão.
+    p0 = _param_limpo(param)
+    ini0, fim0 = date.fromisoformat(p0['ini']), date.fromisoformat(p0['fim'])
+    folga = timedelta(days=p0['janela'])
+    forcar = set(ids_nao_localizados(ini0 - folga, fim0 + folga))
+    if forcar:
+        try:
+            atualizar_do_vivogo(forcar, desde=ini0 - timedelta(days=60))
+        except Exception:  # noqa: BLE001 — Vivo GO fora do ar não impede o cruzamento
+            import logging
+            logging.getLogger(__name__).warning('Fibras: não deu para reler as "Não localizado"', exc_info=True)
 
     c = calcular(param)
     rg, nl, linhas, an = c['rg'], c['nl'], c['linhas'], c['an']
@@ -446,6 +460,7 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
         # são gravados depois, só onde mudou e com a trava "à mão" conferida na hora de gravar.
         mudancas = []
         agendas = []
+        agendas_liberadas = []   # agendamento à mão de venda que estava "Não localizado" e achou a ORDEM
         vinculos = {}
         for i, r in rg.iterrows():
             f = fibras.get(linhas.at[i, 'linha_go'])
@@ -484,19 +499,32 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
                 f.status_planilha_raw = e.status_instalacao[:120]
                 f.sla_agenda = e.sla_agenda[:120]
                 f.motivo_planilha = e.motivo[:255]
-                # Agendamento posto à mão na lista manda nele (19/11/2026), como o status.
-                if not f.agendamento_manual and f.data_agendamento != e.data_agenda:
+                achou = f.id in forcar   # estava "Não localizado" e agora casou com uma ORDEM
+                # Agendamento posto à mão na lista manda nele (19/11/2026), como o status — menos na venda
+                # que estava "Não localizado" e achou a ORDEM agora (30/11/2026): aí vale a Esteira.
+                if achou and f.agendamento_manual:
+                    f.data_agendamento = e.data_agenda
+                    agendas_liberadas.append(f)
+                elif not f.agendamento_manual and f.data_agendamento != e.data_agenda:
                     f.data_agendamento = e.data_agenda
                     agendas.append(f)
                 novo = _map_planilha_status(e.status_instalacao)
-                # Parecer manual manda: a Esteira atualiza o resto, mas não troca o status (16/11/2026).
-                if novo and novo != f.status and not f.status_manual:
+                # Parecer manual manda: a Esteira atualiza o resto, mas não troca o status (16/11/2026),
+                # a não ser na venda que estava "Não localizado" e achou a ORDEM agora.
+                if novo and (novo != f.status or (achou and f.status_manual)) and (achou or not f.status_manual):
                     mudancas.append((f, novo, e.status_instalacao))
         Fibra.objects.bulk_update(list(fibras.values()), campos, batch_size=500)
         if agendas:
             # O filtro entra no UPDATE: quem marcou "à mão" depois da leitura acima não é sobrescrito.
             Fibra.objects.filter(agendamento_manual=False).bulk_update(agendas, ['data_agendamento'], batch_size=500)
-        mudancas = _gravar_status_da_esteira(mudancas, by_user)
+        for f in agendas_liberadas:
+            Fibra.objects.filter(pk=f.pk).update(data_agendamento=f.data_agendamento, agendamento_manual=False,
+                                                 agendamento_manual_em=None, agendamento_manual_por=None)
+            FibraStatusHistory.objects.create(
+                fibra=f, status_anterior=f.status, status_novo=f.status, alterado_por=by_user,
+                retorno=('Estava "Não localizado" e achou a ORDEM na Esteira Vivo: o agendamento posto à mão deu '
+                         f'lugar ao da Esteira ({f.data_agendamento.strftime("%d/%m/%Y") if f.data_agendamento else "sem data"}).'))
+        mudancas = _gravar_status_da_esteira(mudancas, by_user, liberar={f.pk for f in fibras.values() if f.pk in forcar})
 
         # Esteira: escopo e vínculo
         EsteiraVenda.objects.filter(importacao=c['imp']).update(no_escopo=False, fibra=None)
@@ -522,29 +550,69 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
     return cruz
 
 
-def _gravar_status_da_esteira(mudancas, by_user):
+def ids_nao_localizados(de, ate) -> list[int]:
+    """Vendas "Não localizado" do período (30/11/2026): o último cruzamento não achou a ORDEM, ou a venda
+    (nem instalada nem cancelada) não veio na última Esteira. Vale também para quem tem status ou agendamento
+    à mão — é justamente o que se quer reler. ORDEM vinculada à mão fica de fora (já está decidida)."""
+    from django.db.models import Max, Q
+
+    ultimo = Fibra.objects.aggregate(m=Max('last_planilha_at'))['m']
+    fora = Q(last_planilha_at__isnull=True)
+    if ultimo:
+        fora |= Q(last_planilha_at__lt=ultimo)
+    cond = Q(status_cruzamento=cz.NAO_LOCALIZADA) | (
+        fora & ~Q(status__in=[Fibra.STATUS_CANCELADO, Fibra.STATUS_INSTALADO]))
+    return list(Fibra.objects.filter(cond, data_da_venda__gte=de, data_da_venda__lte=ate, ordem_manual='')
+                .values_list('id', flat=True))
+
+
+def _gravar_status_da_esteira(mudancas, by_user, liberar=frozenset()):
     """Grava o status que a Esteira deu, conferindo a venda NA HORA (trava a linha até o fim da importação).
 
     Quem virou "à mão" ou já está no status novo desde a leitura do começo fica de fora — sem gravar e
     sem histórico. Devolve [(fibra, antigo, novo)] do que de fato mudou.
+
+    ``liberar``: vendas que estavam "Não localizado" e acharam a ORDEM agora (30/11/2026). Nelas a Esteira
+    manda mesmo com status à mão, e o "à mão" é desligado (a venda volta a seguir a Esteira).
     """
+    from django.db.models import Q
+
     if not mudancas:
         return []
-    atuais = dict(Fibra.objects.select_for_update().filter(pk__in=[f.pk for f, _, _ in mudancas], status_manual=False)
-                  .values_list('pk', 'status'))
-    feitas, por_status = [], {}
+    pks = [f.pk for f, _, _ in mudancas]
+    atuais = dict(Fibra.objects.select_for_update().filter(pk__in=pks)
+                  .filter(Q(status_manual=False) | Q(pk__in=list(liberar))).values_list('pk', 'status'))
+    manuais = set(Fibra.objects.filter(pk__in=pks, status_manual=True).values_list('pk', flat=True))
+    feitas, por_status, soltar = [], {}, []
     for f, novo, bruto in mudancas:
         antigo = atuais.get(f.pk)
-        if antigo is None or antigo == novo:
+        if antigo is None:
+            continue
+        if f.pk in liberar and f.pk in manuais:
+            soltar.append((f, antigo, novo, bruto))
+        if antigo == novo:
             continue
         f.status = novo
         por_status.setdefault(novo, []).append(f.pk)
         feitas.append((f, antigo, novo, bruto))
     for novo, ids in por_status.items():
         Fibra.objects.filter(pk__in=ids).update(status=novo)
-    FibraStatusHistory.objects.bulk_create([
-        FibraStatusHistory(fibra=f, status_anterior=antigo, status_novo=novo, retorno=f'Esteira Vivo: {bruto[:80]}',
-                           alterado_por=by_user) for f, antigo, novo, bruto in feitas])
+    if soltar:
+        Fibra.objects.filter(pk__in=[f.pk for f, *_ in soltar]).update(
+            status_manual=False, status_manual_em=None, status_manual_por=None)
+        for f, *_ in soltar:
+            f.status_manual = False
+    soltos = {f.pk for f, *_ in soltar}
+    historico = [FibraStatusHistory(
+        fibra=f, status_anterior=antigo, status_novo=novo, alterado_por=by_user,
+        retorno=(f'Esteira Vivo: {bruto[:80]}' + (' (estava "Não localizado" e achou a ORDEM: o status posto à mão '
+                                                    'deu lugar ao da Esteira)' if f.pk in soltos else '')))
+        for f, antigo, novo, bruto in feitas]
+    historico += [FibraStatusHistory(
+        fibra=f, status_anterior=antigo, status_novo=novo, alterado_por=by_user,
+        retorno=f'Estava "Não localizado" e achou a ORDEM na Esteira Vivo ({bruto[:60]}): volta a seguir a Esteira.')
+        for f, antigo, novo, bruto in soltar if antigo == novo]
+    FibraStatusHistory.objects.bulk_create(historico)
     return [(f, antigo, novo) for f, antigo, novo, _ in feitas]
 
 

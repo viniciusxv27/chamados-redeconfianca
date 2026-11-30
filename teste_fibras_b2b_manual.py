@@ -129,12 +129,17 @@ try:
         f_vinc = fibra('ZZB4', '9999')                                        # ORDEM vinculada à mão, fora da Esteira
         f_b2b = fibra('ZZB5', 'S000007529271', cpf='01.834.552/0001-68')       # B2B
         f_nl = fibra('ZZB6', '8100000099')                                    # sem ORDEM: Não localizado
-        services.change_status(f_st, Fibra.STATUS_PENDENTE_RETENCAO, changed_by=ilha)
-        services.mudar_agendamento(f_ag, date(2031, 3, 20), changed_by=ilha)
         Fibra.objects.filter(pk=f_vinc.pk).update(ordem_manual='8100000077')
 
         arq = analitico([('8100000001', '3.6 ENCERRADA', None), ('8100000002', '1.1 INSTALADA', None),
                          ('8100000003', '3.5 AGENDADA', '2031-03-25 08:30')])
+        # Primeiro a Esteira localiza as vendas; só depois alguém mexe à mão. Venda que ainda está
+        # "Não localizado" segue a Esteira quando acha a ORDEM, mesmo com o à mão (30/11/2026).
+        r = ci.post('/fibras/importar/', {'planilha': SimpleUploadedFile('ANALITICO DE VENDAS.xlsx', arq),
+                                          'voltar': '/fibras/?periodo=todos'})
+        t('importação que localiza as vendas', r.status_code == 302, r.status_code)
+        services.change_status(Fibra.objects.get(pk=f_st.pk), Fibra.STATUS_PENDENTE_RETENCAO, changed_by=ilha)
+        services.mudar_agendamento(Fibra.objects.get(pk=f_ag.pk), date(2031, 3, 20), changed_by=ilha)
         for rodada in (1, 2):
             print(f'== Importação {rodada} da Esteira ==')
             r = ci.post('/fibras/importar/', {'planilha': SimpleUploadedFile('ANALITICO DE VENDAS.xlsx', arq),
