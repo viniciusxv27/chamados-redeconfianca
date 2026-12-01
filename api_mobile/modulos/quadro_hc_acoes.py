@@ -238,10 +238,22 @@ def vaga_fechar(request, pk):
 
 @_protecao('POST')
 def meta(request):
-    """POST {colaborador, percentual: 100|80|60} — quadro_hc/views.py:189 (servicos.salvar_meta_proporcional)."""
+    """POST {colaborador, percentual: 100|80|60 | modo: PROPORCIONAL|SEM_META, dias_uteis, dias_uteis_mes}
+    — quadro_hc/views.py:190 (servicos.salvar_meta_proporcional). Devolve escolha, fator, rótulo e os DU."""
     c = _corpo(request)
-    return _chamar_view(request, _web().meta_proporcional,
-                        corpo={'colaborador': c.get('colaborador'), 'percentual': c.get('percentual')})
+    corpo = {chave: c.get(chave) for chave in ('colaborador', 'percentual', 'modo', 'dias_uteis', 'dias_uteis_mes')
+             if c.get(chave) not in (None, '')}
+    return _chamar_view(request, _web().meta_proporcional, corpo=corpo)
+
+
+@_protecao('POST')
+def meta_do_mes(request):
+    """POST {setor, colaborador, pilar, meta, competencia?} — a meta de um consultor num pilar, editada à mão
+    (quadro_hc/views.py:200, metas_mes.salvar): só a do mês, com a competência fechada; meta vazia tira a meta
+    da pessoa no pilar; grava no histórico do Gerenciamento de metas e sincroniza o mês no Power BI."""
+    c = _corpo(request)
+    corpo = {chave: c.get(chave) for chave in ('setor', 'colaborador', 'pilar', 'meta', 'competencia') if chave in c}
+    return _chamar_view(request, _web().meta_do_mes, corpo=corpo)
 
 
 # ---------------------------------------------------------------------------
@@ -531,6 +543,7 @@ urlpatterns = [
     path('vagas/', vaga_abrir, name='quadro_hc_vaga_abrir'),
     path('vagas/<int:pk>/fechar/', vaga_fechar, name='quadro_hc_vaga_fechar'),
     path('meta/', meta, name='quadro_hc_meta'),
+    path('meta-do-mes/', meta_do_mes, name='quadro_hc_meta_do_mes'),
     path('carteiras/', carteiras, name='quadro_hc_carteiras'),
     path('carteiras/salvar/', carteira_salvar, name='quadro_hc_carteira_salvar'),
     path('carteiras/<int:pk>/excluir/', carteira_excluir, name='quadro_hc_carteira_excluir'),

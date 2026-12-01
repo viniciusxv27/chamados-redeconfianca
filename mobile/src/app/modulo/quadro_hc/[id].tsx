@@ -3,6 +3,8 @@
  * as pessoas (status, admissão, férias/afastado, marcas) e as vagas em aberto.
  * Chega com os filtros de item da rede (busca, cargo, rápido) e dá para ver todos.
  * Quem gerencia abre e fecha vaga (quadro_hc/views.py:135-152) e exporta a loja em .xlsx.
+ * Com a competência do mês fechada no Gerenciamento de metas, "Metas de <mês>": a meta de cada consultor por
+ * pilar, editável por quem gerencia (templates/quadro_hc/_metas_mes.html, quadro_hc/metas_mes.py).
  */
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -11,12 +13,13 @@ import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { exportarPlanilha, Folha } from '@/components/modulos/quadro_hc/formulario';
 import { abrirPessoa, abrirPrevisto } from '@/components/modulos/quadro_hc/navegar';
 import { BarraComposicao, CartaoPessoa, CartaoVaga, NumerosHC, SeloHC, TabelaComparacao, corDoGrupo, dataCurta } from '@/components/modulos/quadro_hc/pecas';
-import { BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
+import { BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Chip, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado, marca } from '@/constants/theme';
-import { useAbrirVaga, useFecharVaga, useLojaHC, useOpcoesQuadroHC } from '@/hooks/modulos/quadro_hc';
+import { useAbrirVaga, useFecharVaga, useLojaHC, useOpcoesQuadroHC, useSalvarMetaDoMes } from '@/hooks/modulos/quadro_hc';
 import { mensagemDoErro } from '@/services/api';
-import type { FiltroQuadro, LojaDetalhe, PessoaHC, Rapido } from '@/services/modulos/quadro_hc';
+import type { FiltroQuadro, LojaDetalhe, MetasDoMes, PessoaHC, PilarMetaMes, Rapido } from '@/services/modulos/quadro_hc';
+import { numero, reais } from '@/utils/dinheiro';
 
 const ROTULO_RAPIDO: Record<Rapido, string> = {
   alerta: 'com alerta',
@@ -54,6 +57,7 @@ export default function LojaHC() {
           refreshControl={<RefreshControl refreshing={isRefetching && !isPlaceholderData} onRefresh={() => void refetch()} tintColor={marca[500]} colors={[marca[500]]} />}>
           <Cabecalho dados={data} />
           <PainelHC dados={data} />
+          {data.metas_mes ? <MetasMes loja={data.loja.id} metas={data.metas_mes} podeEditar={data.pode_gerenciar} /> : null}
           {temFiltro ? (
             <Cartao style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Texto variante="legenda" tom="suave" className="flex-1">
@@ -185,6 +189,146 @@ function Pessoas({ dados }: { dados: LojaDetalhe }) {
         </View>
       ) : null}
     </View>
+  );
+}
+
+function valorPilar(v: number | null | undefined, fixa: boolean) {
+  if (v == null) return '—';
+  return fixa ? numero(v) : reais(v);
+}
+
+function situacaoPilar(p: Pick<PilarMetaMes, 'situacao' | 'falta' | 'sobra' | 'fixa'>) {
+  if (p.situacao === 'falta') return { texto: `falta ${valorPilar(p.falta, p.fixa)}`, cor: estado.perigo };
+  if (p.situacao === 'sobra') return { texto: `passa ${valorPilar(p.sobra, p.fixa)}`, cor: estado.alerta };
+  if (p.situacao === 'ok') return { texto: 'fechou', cor: estado.sucesso };
+  return { texto: 'sem meta', cor: undefined };
+}
+
+/**
+ * "Metas de <mês>" (templates/quadro_hc/_metas_mes.html): por pilar, a meta de cada consultor, quanto já está
+ * distribuído e a meta da loja (falta/sobra). Quem gerencia muda o valor e sai do campo: grava
+ * (quadro_hc/views.py:200, metas_mes.salvar), entra no histórico do Gerenciamento de metas e sincroniza o mês no
+ * Power BI. Campo vazio tira a meta da pessoa no pilar.
+ */
+function MetasMes({ loja, metas, podeEditar }: { loja: number; metas: MetasDoMes; podeEditar: boolean }) {
+  const [pilar, setPilar] = useState(metas.pilares.find((p) => p.situacao === 'falta' || p.situacao === 'sobra')?.chave ?? metas.pilares[0]?.chave ?? '');
+  const p = metas.pilares.find((x) => x.chave === pilar) ?? metas.pilares[0];
+  const resumo = metas.faltando.length
+    ? { texto: `Falta em ${metas.faltando.join(', ')}`, cor: estado.perigo }
+    : metas.sobrando.length
+      ? { texto: `Passa da loja em ${metas.sobrando.join(', ')}`, cor: estado.alerta }
+      : { texto: 'Meta da loja distribuída', cor: estado.sucesso };
+  return (
+    <Cartao style={{ padding: 16, gap: 12 }}>
+      <View className="gap-1.5">
+        <Texto variante="corpoForte">{`Metas de ${metas.mes_nome}`}</Texto>
+        <View className="flex-row">
+          <Selo texto={resumo.texto} cor={resumo.cor} ponto={false} />
+        </View>
+      </View>
+      {metas.linhas.length && p ? (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {metas.pilares.map((x) => (
+              <Chip key={x.chave} rotulo={x.fixa ? `${x.nome} (qtd)` : x.nome} ativo={x.chave === p.chave} onPress={() => setPilar(x.chave)} />
+            ))}
+          </ScrollView>
+          <PilarDoMes key={p.chave} loja={loja} metas={metas} pilar={p} podeEditar={podeEditar} />
+          <Texto variante="legenda" tom="fraco">
+            {podeEditar
+              ? `Mude o valor e saia do campo: grava, entra no histórico do Gerenciamento de metas e sincroniza ${metas.mes_nome} no Power BI. Campo vazio tira a meta da pessoa no pilar.`
+              : 'Só quem gerencia o quadro edita as metas.'}
+          </Texto>
+        </>
+      ) : (
+        <Texto variante="legenda" tom="suave">
+          Nenhum consultor nesta loja para receber meta.
+        </Texto>
+      )}
+    </Cartao>
+  );
+}
+
+function PilarDoMes({ loja, metas, pilar, podeEditar }: { loja: number; metas: MetasDoMes; pilar: PilarMetaMes; podeEditar: boolean }) {
+  const salvar = useSalvarMetaDoMes();
+  // O que o servidor devolveu na última gravação (soma e situação do pilar) até a loja recarregar.
+  const [conta, setConta] = useState<Pick<PilarMetaMes, 'soma' | 'situacao' | 'falta' | 'sobra'> | null>(null);
+  const atual = { ...pilar, ...(conta ?? {}) };
+  const sit = situacaoPilar(atual);
+  return (
+    <View className="gap-3">
+      <View className="gap-0.5">
+        <View className="flex-row justify-between">
+          <Texto variante="legenda" tom="suave">
+            Distribuído
+          </Texto>
+          <Texto variante="legenda">{valorPilar(atual.soma, pilar.fixa)}</Texto>
+        </View>
+        <View className="flex-row justify-between">
+          <Texto variante="legenda" tom="suave">
+            Meta da loja
+          </Texto>
+          <Texto variante="legenda">{valorPilar(pilar.total, pilar.fixa)}</Texto>
+        </View>
+        <View className="flex-row justify-between">
+          <Texto variante="legenda" tom="suave">
+            Situação
+          </Texto>
+          <Texto variante="legenda" style={sit.cor ? { color: sit.cor, fontWeight: '700' } : undefined}>
+            {sit.texto}
+          </Texto>
+        </View>
+      </View>
+      {metas.linhas.map((l) => {
+        const v = l.valores.find((x) => x.pilar === pilar.chave);
+        return (
+          <CampoMetaDoMes
+            key={l.id}
+            rotulo={`${l.nome} · ${l.rotulo}${l.no_quadro ? '' : ' · não está mais na loja'}`}
+            inicial={v?.campo ?? ''}
+            fixa={pilar.fixa}
+            podeEditar={podeEditar}
+            aoGravar={(meta, voltar) =>
+              salvar.mutate(
+                { setor: loja, colaborador: l.id, pilar: pilar.chave, meta, competencia: metas.competencia },
+                {
+                  onSuccess: (r) => setConta({ soma: r.soma, situacao: r.situacao, falta: r.falta, sobra: r.sobra }),
+                  onError: (e) => {
+                    voltar();
+                    Alert.alert('Quadro de HC', mensagemDoErro(e));
+                  },
+                },
+              )
+            }
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+function CampoMetaDoMes({ rotulo, inicial, fixa, podeEditar, aoGravar }: { rotulo: string; inicial: string; fixa: boolean; podeEditar: boolean; aoGravar: (meta: string, voltar: () => void) => void }) {
+  const [texto, setTexto] = useState(inicial);
+  const [gravado, setGravado] = useState(inicial);
+  return (
+    <Campo
+      rotulo={rotulo}
+      placeholder="—"
+      value={texto}
+      onChangeText={setTexto}
+      editable={podeEditar}
+      keyboardType={fixa ? 'number-pad' : 'decimal-pad'}
+      onEndEditing={() => {
+        const novo = texto.trim();
+        if (novo === gravado.trim()) return;
+        const antes = gravado;
+        setGravado(novo);
+        aoGravar(novo, () => {
+          setGravado(antes);
+          setTexto(antes);
+        });
+      }}
+    />
   );
 }
 

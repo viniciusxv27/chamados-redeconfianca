@@ -74,6 +74,7 @@ export type Importacao = ImportacaoResumo & {
   nao_reconhecidas: string[];
   falhas: string[];
   aviso_mes: string | null;
+  aviso_fixa?: string | null;
   ignoradas: { motivo: string; n: number }[];
   pilares: { valor: string; rotulo: string }[];
   grades?: { mes: string; rotulo: string; linhas: LinhaPrevia[] }[];
@@ -122,6 +123,10 @@ export type LinhaMeta = {
   yxy: number | null;
   mxquad: number | null;
   mxmeta: number | null;
+  /** Consultores da loja no Quadro de HC (null/0 = sem HC). */
+  hc?: number | null;
+  /** Meta por consultor: a meta ÷ HC, todos como 100% (só referência; a divisão oficial é a do Salvar). */
+  meta_por_cn?: number | null;
   // Fixa
   meses_valor?: (number | null)[];
   media_quad_valor?: number | null;

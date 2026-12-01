@@ -195,6 +195,10 @@ try:
     t('conferência da meta Vivo: valor por pilar e a aba lida', lv and lv['pilares']['movel']['valor'] == 50000.0
       and jv.get('aba') == 'META ZZ' and jv.get('competencia') == '2099-01'
       and 'março de 2099' in (jv.get('aviso_mes') or ''), jv)
+    # 01/12/2026: base sem "Serviço Técnico" avisa que cada venda de Fixa conta 1 (gestao_metas/importacao.py).
+    imp_base.dados = {**(imp_base.dados or {}), 'aviso_fixa': 'ZZ aviso da Fixa'}
+    imp_base.save(update_fields=['dados'])
+    t('conferência traz o aviso da Fixa', c_vi.get(f'{M}/importacoes/{imp_base.pk}/').json().get('aviso_fixa') == 'ZZ aviso da Fixa')
     t('importação que não existe: 404', c_vi.get(f'{M}/importacoes/999999999/').status_code == 404)
 
     r = post(c_vi, f'{M}/importacoes/{imp_banco.pk}/', {'acao': 'aplicar'})

@@ -150,13 +150,29 @@ def inicio(request):
     if not pode_ver_modulo(user, cfg):
         return _sem_acesso(request)
 
+    filtros, _base, qs, kpis = filtrar_inicio(user, cfg, request.GET)
+    pagina = Paginator(qs.order_by('-criado_em'), POR_PAGINA).get_page(request.GET.get('pagina'))
+    lojas_filtro = []
+    if pode_receber(user, cfg) or pode_ver_gestao(user, cfg):
+        from users.models import Sector
+
+        lojas_filtro = Sector.objects.filter(renovas__isnull=False).distinct().order_by('name')
+    return render(request, 'renova/inicio.html', _contexto(
+        request, cfg, 'inicio', pagina=pagina, kpis=kpis, filtros=filtros, lojas_filtro=lojas_filtro,
+        querystring=urlencode({k: v for k, v in filtros.items() if v}), aprovacoes=Renova.APROVACOES,
+        pode_aprovar_ids={r.pk for r in pagina if r.aguardando_aprovacao and pode_aprovar(user, r)},
+        voltar=request.get_full_path()))
+
+
+def filtrar_inicio(user, cfg, params):
+    """(filtros, base, qs, kpis) da lista de avaliações — a tela e o app usam os mesmos."""
     base = renovas_visiveis(user, cfg)
     filtros = {
-        'q': (request.GET.get('q') or '').strip()[:60],
-        'recebimento': request.GET.get('recebimento') or '',
-        'aprovacao': request.GET.get('aprovacao') or '',
-        'loja': request.GET.get('loja') or '',
-        'mes': request.GET.get('mes') or '',
+        'q': (params.get('q') or '').strip()[:60],
+        'recebimento': params.get('recebimento') or '',
+        'aprovacao': params.get('aprovacao') or '',
+        'loja': params.get('loja') or '',
+        'mes': params.get('mes') or '',
     }
     qs = base
     if filtros['q']:
@@ -189,17 +205,7 @@ def inicio(request):
         chegaram=Count('id', filter=Q(recebimento=Renova.CHEGOU)),
         nao_chegaram=Count('id', filter=Q(recebimento=Renova.NAO_CHEGOU)),
     )
-    pagina = Paginator(qs.order_by('-criado_em'), POR_PAGINA).get_page(request.GET.get('pagina'))
-    lojas_filtro = []
-    if pode_receber(user, cfg) or pode_ver_gestao(user, cfg):
-        from users.models import Sector
-
-        lojas_filtro = Sector.objects.filter(renovas__isnull=False).distinct().order_by('name')
-    return render(request, 'renova/inicio.html', _contexto(
-        request, cfg, 'inicio', pagina=pagina, kpis=kpis, filtros=filtros, lojas_filtro=lojas_filtro,
-        querystring=urlencode({k: v for k, v in filtros.items() if v}), aprovacoes=Renova.APROVACOES,
-        pode_aprovar_ids={r.pk for r in pagina if r.aguardando_aprovacao and pode_aprovar(user, r)},
-        voltar=request.get_full_path()))
+    return filtros, base, qs, kpis
 
 
 # Etapas da tela de nova avaliação (a ordem em que o vendedor preenche) e onde cada erro aparece.
@@ -258,6 +264,40 @@ def _lojas_no_contrato(cfg, lojas):
     return dados
 
 
+def registrar_avaliacao(user, cfg, post, arquivos, setores, sem_categoria):
+    """Lê, confere e grava uma avaliação enviada: (renova, gerentes avisados, erros por campo).
+
+    É o envio da tela /renova/nova/ — e do app, que manda os mesmos campos. Com erro,
+    nada é gravado e ``renova`` vem None.
+    """
+    renova, gerentes = None, []
+    dados, erros = ler_checklist(
+        post, lojas={str(s.pk): s for s in setores},
+        precos={str(p.pk): p for p in PrecoAparelho.objects.filter(ativo=True)}, cfg=cfg)
+    fotos, erros_fotos = ler_fotos(arquivos)
+    erros.update(erros_fotos)
+    if sem_categoria:
+        erros['categoria'] = ('A categoria do chamado do Renova não está configurada. '
+                              'Peça ao SUPERADMIN para configurar antes de concluir.')
+    if not erros:
+        # O contrato guarda a empresa e o CNPJ de agora: reimpresso, continua o que o cliente assinou.
+        dados['contrato_empresa'] = cfg.contrato_empresa
+        dados['contrato_cnpj'] = cfg.dados_da_loja(dados['loja'].pk)[1]
+        try:
+            with transaction.atomic():
+                renova = Renova.objects.create(criado_por=user, **dados)
+                gravar_fotos(renova, fotos)
+        except Exception:                                   # noqa: BLE001 — armazenamento fora do ar
+            logger.exception('Renova não foi salva (fotos no armazenamento ou gravação no banco)')
+            renova = None
+            erros['fotos'] = ('A avaliação não foi salva: as fotos não subiram (o armazenamento não respondeu). '
+                              'Nada foi gravado — tente enviar de novo em instantes.')
+    if not erros:
+        gerentes = avisar_gerentes(renova, user)
+        limpar_cache_do_menu([g.pk for g in gerentes])
+    return renova, gerentes, erros
+
+
 @login_required
 def nova(request):
     cfg = configuracao()
@@ -272,29 +312,9 @@ def nova(request):
     sem_categoria = cfg.categoria_id is None or not cfg.categoria.is_active
     erros = {}
     if request.method == 'POST':
-        dados, erros = ler_checklist(
-            request.POST, lojas={str(s.pk): s for s in lojas + outros_setores},
-            precos={str(p.pk): p for p in PrecoAparelho.objects.filter(ativo=True)}, cfg=cfg)
-        fotos, erros_fotos = ler_fotos(request.FILES)
-        erros.update(erros_fotos)
-        if sem_categoria:
-            erros['categoria'] = ('A categoria do chamado do Renova não está configurada. '
-                                  'Peça ao SUPERADMIN para configurar antes de concluir.')
+        renova, gerentes, erros = registrar_avaliacao(user, cfg, request.POST, request.FILES, lojas + outros_setores,
+                                                      sem_categoria)
         if not erros:
-            # O contrato guarda a empresa e o CNPJ de agora: reimpresso, continua o que o cliente assinou.
-            dados['contrato_empresa'] = cfg.contrato_empresa
-            dados['contrato_cnpj'] = cfg.dados_da_loja(dados['loja'].pk)[1]
-            try:
-                with transaction.atomic():
-                    renova = Renova.objects.create(criado_por=user, **dados)
-                    gravar_fotos(renova, fotos)
-            except Exception:                                   # noqa: BLE001 — armazenamento fora do ar
-                logger.exception('Renova não foi salva (fotos no armazenamento ou gravação no banco)')
-                erros['fotos'] = ('A avaliação não foi salva: as fotos não subiram (o armazenamento não respondeu). '
-                                  'Nada foi gravado — tente enviar de novo em instantes.')
-        if not erros:
-            gerentes = avisar_gerentes(renova, user)
-            limpar_cache_do_menu([g.pk for g in gerentes])
             if gerentes:
                 nomes = ', '.join(g.full_name or g.get_username() for g in gerentes)
                 messages.success(request, f'Avaliação {renova.codigo} enviada para o gerente da loja aprovar ({nomes}). '
@@ -612,12 +632,29 @@ def gestao(request):
         messages.error(request, 'O quadro de gestão do Renova é do financeiro — peça acesso ao SUPERADMIN.')
         return redirect('renova:inicio' if pode_ver_modulo(user, cfg) else 'dashboard')
 
+    filtros, _base, resumo, qs = filtrar_gestao(request.GET)
+
+    if request.GET.get('formato') == 'csv':
+        return _gestao_csv(qs)
+
+    from users.models import Sector
+
+    pagina = Paginator(qs, 50).get_page(request.GET.get('pagina'))
+    return render(request, 'renova/gestao.html', _contexto(
+        request, cfg, 'gestao', pagina=pagina, resumo=resumo, filtros=filtros, situacoes=Renova.SITUACOES,
+        lojas_filtro=Sector.objects.filter(renovas__isnull=False).distinct().order_by('name'),
+        querystring=urlencode({k: v for k, v in filtros.items() if v}),
+        base_qs=urlencode({k: v for k, v in filtros.items() if v and k != 'situacao'})))
+
+
+def filtrar_gestao(params):
+    """(filtros, base, resumo, qs) do quadro de gestão — a tela, a planilha e o app usam os mesmos."""
     filtros = {
-        'q': (request.GET.get('q') or '').strip()[:60],
-        'situacao': request.GET.get('situacao') or '',
-        'loja': request.GET.get('loja') or '',
-        'de': request.GET.get('de') or '',
-        'ate': request.GET.get('ate') or '',
+        'q': (params.get('q') or '').strip()[:60],
+        'situacao': params.get('situacao') or '',
+        'loja': params.get('loja') or '',
+        'de': params.get('de') or '',
+        'ate': params.get('ate') or '',
     }
     base = Renova.objects.select_related('loja', 'criado_por', 'aprovacao_por', 'recebido_por', 'chamado')
     if filtros['loja'].isdigit():
@@ -642,18 +679,7 @@ def gestao(request):
 
     qs = base.filter(FILTROS_SITUACAO[filtros['situacao']]) if filtros['situacao'] in FILTROS_SITUACAO else base
     qs = qs.order_by('-criado_em')
-
-    if request.GET.get('formato') == 'csv':
-        return _gestao_csv(qs)
-
-    from users.models import Sector
-
-    pagina = Paginator(qs, 50).get_page(request.GET.get('pagina'))
-    return render(request, 'renova/gestao.html', _contexto(
-        request, cfg, 'gestao', pagina=pagina, resumo=resumo, filtros=filtros, situacoes=Renova.SITUACOES,
-        lojas_filtro=Sector.objects.filter(renovas__isnull=False).distinct().order_by('name'),
-        querystring=urlencode({k: v for k, v in filtros.items() if v}),
-        base_qs=urlencode({k: v for k, v in filtros.items() if v and k != 'situacao'})))
+    return filtros, base, resumo, qs
 
 
 def _gestao_csv(qs):

@@ -140,7 +140,7 @@ function ConteudoPlanilha({ dados: d, quem }: { dados: DadosPlanilha; quem?: str
       </Texto>
       {d.pilares.map((p, i) => (
         <Entrada key={p.chave} indice={i + 2}>
-          <CartaoPilar pilar={p} />
+          <CartaoPilar pilar={p} semPremios={!!d.sem_premios} />
         </Entrada>
       ))}
 

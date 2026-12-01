@@ -29,7 +29,8 @@ from django.utils import timezone
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
 
-from quadro_hc import servicos
+from quadro_hc import metas_mes, servicos
+from quadro_hc.dias_uteis import dias_uteis_do_mes
 from quadro_hc.models import FUNCOES, AjusteHC, MovimentacaoHC
 from users.models import Sector, User
 
@@ -196,8 +197,14 @@ def _pessoa(p, extra=None, completo=False):
         'novo': p['novo'], 'sai_em': dados.iso(p['sai_em']), 'demissao_antiga': dados.iso(p['demissao_antiga']),
         'observacao': p['observacao'],
         'agendadas': [{'id': a['id'], 'data': dados.iso(a['data']), 'resumo': a['resumo']} for a in p['agendadas']],
+        # afastado (01/12/2026): licença/INSS pelo ajuste manual — esmaecido no quadro, a conta não muda
+        # (quadro_hc/servicos.py:_pessoa, templates/quadro_hc/_marcas.html).
+        'afastado': bool(p.get('afastado')),
         'ajuste': p['ajuste'], 'ajustado': _ajustado(p), 'alerta': _tem_alerta(p), 'experiencia': _experiencia(p),
         'e_consultor': bool(p.get('e_consultor')), 'meta_pct': p.get('meta_pct'), 'meta_rotulo': p.get('meta_rotulo'),
+        # Select "Meta" da web (templates/quadro_hc/_meta_pct.html): '100'|'80'|'60'|'PROPORCIONAL'|'SEM_META' e,
+        # no Proporcional, "de __ de __ DU" (servicos.dados_da_meta, quadro_hc/servicos.py:232).
+        'meta_escolha': p.get('meta_escolha') or '100', 'meta_du': p.get('meta_du'), 'meta_du_mes': p.get('meta_du_mes'),
         'setor_id': p['setor_id'], 'setor_cadastro': p['setor_cadastro'],
     }
     item.update(extra.get(p['id'], {}) if extra else {})
@@ -267,6 +274,8 @@ def quadro(request):
                           'hc': _numeros([b for b in c['lojas']]), 'lojas': lojas})
 
     todas = [b for _c, b in _blocos(q)]
+    # Resumo do topo "Metas de <mês>" (quadro.html, metas_mes.montar): lojas com falta/sobra na distribuição.
+    mm = metas_mes.montar(q, hoje)
     return Response({
         'hoje': dados.iso(hoje), 'papel': _papel(request.user), 'pode_gerenciar': servicos.pode_gerenciar(request.user),
         'kpis': {
@@ -282,6 +291,8 @@ def quadro(request):
         'sem_loja': [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo']} for p in q['sem_loja']],
         'fora': [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'loja': p['loja'], 'motivo': p['motivo']}
                  for p in q['fora']],
+        'metas_mes': ({'mes_nome': mm['mes_nome'], 'lojas': mm['lojas'], 'com_falta': mm['com_falta'],
+                       'com_sobra': mm['com_sobra']} if mm else None),
     })
 
 
@@ -304,10 +315,39 @@ def _achar_loja(q, pk):
     raise Http404
 
 
+def _du_do_mes():
+    hoje = timezone.localdate()
+    return dias_uteis_do_mes(hoje.year, hoje.month)
+
+
+def _num(valor):
+    return float(valor) if valor is not None else None
+
+
+def _metas_do_mes(resumo, b):
+    """A tabela "Metas de <mês>" da loja (templates/quadro_hc/_metas_mes.html, quadro_hc/metas_mes.py:montar):
+    a meta de cada consultor por pilar, com a competência do mês fechada no Gerenciamento de metas."""
+    mm = b.get('metas_mes') if resumo else None
+    if not mm:
+        return None
+    return {
+        'mes_nome': resumo['mes_nome'], 'competencia': resumo['competencia'].codigo,
+        'pilares': [{'chave': p['chave'], 'nome': p['nome'], 'fixa': p['fixa'], 'total': _num(p['total']),
+                     'soma': _num(p['soma']), 'situacao': p['situacao'], 'falta': _num(p['falta']),
+                     'sobra': _num(p['sobra'])} for p in mm['pilares']],
+        'linhas': [{'id': l['id'], 'nome': l['nome'], 'rotulo': l['rotulo'], 'no_quadro': l['no_quadro'],
+                    'valores': [{'pilar': v['pilar'], 'fixa': v['fixa'], 'campo': v['campo']} for v in l['valores']]}
+                   for l in mm['linhas']],
+        'faltando': mm['faltando'], 'sobrando': mm['sobrando'],
+    }
+
+
 def _loja_detalhe(request, pk):
     hoje = timezone.localdate()
     q = servicos.montar_quadro(hoje)
     c, b = _achar_loja(q, pk)
+    # Competência do mês fechada: a meta de cada consultor por pilar (quadro_hc/views.py:54-55, metas_mes.montar).
+    resumo_metas = metas_mes.montar(q, hoje)
     filtro = Filtro(request.query_params)
     filtro.carteira = filtro.loja = ''          # já estamos na loja
     itens = [it for it in _itens(b) if filtro.item_ok(it)]
@@ -326,6 +366,9 @@ def _loja_detalhe(request, pk):
                             for t, v in itens if t == 'prevista'],
         # Todas as funções, para o formulário do HC previsto (quadro.html:719-724).
         'previsto': [{'funcao': f, 'quantidade': prev.get(f, 0)} for f, _r in FUNCOES],
+        # Sugestão do "de __ DU" do Proporcional (quadro_hc/views.py:76, dias_uteis.dias_uteis_do_mes).
+        'du_do_mes': _du_do_mes(),
+        'metas_mes': _metas_do_mes(resumo_metas, b),
     }
 
 
@@ -344,18 +387,21 @@ def pessoa(request, pk):
             if p['id'] == pk:
                 return Response({**_pessoa(p, _situacao_cadastro([pk]), completo=True), 'fora': False,
                                  'loja': {'id': b['setor'].id, 'nome': b['setor'].name}, 'carteira': c['nome'],
-                                 'pode_gerenciar': servicos.pode_gerenciar(request.user)})
+                                 'pode_gerenciar': servicos.pode_gerenciar(request.user), 'du_do_mes': _du_do_mes()})
     for p in q['sem_loja']:
         if p['id'] == pk:
             return Response({**_pessoa(p, _situacao_cadastro([pk]), completo=True), 'fora': False, 'loja': None,
-                             'carteira': '', 'pode_gerenciar': servicos.pode_gerenciar(request.user)})
+                             'carteira': '', 'pode_gerenciar': servicos.pode_gerenciar(request.user),
+                             'du_do_mes': _du_do_mes()})
     for p in q['fora']:
         if p['id'] == pk:
             a = AjusteHC.objects.select_related('setor').filter(colaborador_id=pk).first()
             return Response({
                 'id': pk, 'nome': p['nome'], 'cargo': p['cargo'], 'fora': True, 'loja_cadastro': p['loja'],
                 'ajuste': ({'funcao': a.funcao, 'setor': a.setor_id, 'setor_nome': a.setor.name if a.setor else '',
-                            'situacao': a.situacao, 'motivo': a.motivo} if a else None),
+                            'situacao': a.situacao, 'motivo': a.motivo, 'afastamento': a.afastamento,
+                            'afastamento_nome': a.get_afastamento_display() if a.afastamento else ''}
+                           if a else None),
                 'pode_gerenciar': servicos.pode_gerenciar(request.user)})
     raise Http404
 

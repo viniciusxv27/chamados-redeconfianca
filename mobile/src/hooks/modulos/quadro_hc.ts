@@ -1,7 +1,7 @@
 /** Hooks do módulo Quadro de HC (TanStack Query sobre src/services/modulos/quadro_hc.ts). */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type AcaoAcesso, type FiltroQuadro, type NovaMovimentacao, type NovoAjuste, quadroHC, type SalvarCarteira } from '@/services/modulos/quadro_hc';
+import { type AcaoAcesso, type FiltroQuadro, type NovaMeta, type NovaMovimentacao, type NovoAjuste, quadroHC, type SalvarCarteira } from '@/services/modulos/quadro_hc';
 
 export const chavesQuadroHC = {
   tudo: ['m', 'quadro_hc'] as const,
@@ -94,7 +94,13 @@ export function useFecharVaga() {
 }
 
 export function useSalvarMeta() {
-  return useGravar(({ colaborador, percentual }: { colaborador: number; percentual: number }) => quadroHC.salvarMeta(colaborador, percentual));
+  return useGravar((meta: NovaMeta) => quadroHC.salvarMeta(meta));
+}
+
+export function useSalvarMetaDoMes() {
+  return useGravar(({ setor, colaborador, pilar, meta, competencia }: { setor: number; colaborador: number; pilar: string; meta: string; competencia: string }) =>
+    quadroHC.salvarMetaDoMes(setor, colaborador, pilar, meta, competencia),
+  );
 }
 
 export function useCarteirasHC() {

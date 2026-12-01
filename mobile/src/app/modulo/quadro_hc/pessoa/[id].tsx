@@ -2,7 +2,7 @@
  * Pessoa no Quadro de HC: função no quadro (e de onde veio), situação, admissão,
  * experiência, férias/afastado, marcas, movimentações agendadas e histórico.
  * Quem gerencia o quadro abre o ajuste manual, movimenta, escreve a observação e escolhe a meta
- * do consultor (100/80/60%) daqui — as mesmas ações da linha da pessoa na web.
+ * do consultor (100/80/60%, Proporcional por dias úteis ou Sem meta) daqui — as mesmas ações da linha da pessoa na web.
  */
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -12,12 +12,12 @@ import { LinhaValor } from '@/components/modulos/comum';
 import { Folha } from '@/components/modulos/quadro_hc/formulario';
 import { abrirAjuste, abrirMovimentacoes, abrirMovimentar } from '@/components/modulos/quadro_hc/navegar';
 import { SelosPessoa, corDoGrupo, dataCurta } from '@/components/modulos/quadro_hc/pecas';
-import { Avatar, BarraDetalhe, Botao, Campo, Cartao, EsqueletoLista, EstadoErro, Icone, Pressionavel, Segmentado, Tela, Texto } from '@/components/ui';
+import { Avatar, BarraDetalhe, Botao, Campo, Cartao, Chip, EsqueletoLista, EstadoErro, Icone, Pressionavel, Tela, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
 import { usePessoaHC, useSalvarMeta, useSalvarObservacao } from '@/hooks/modulos/quadro_hc';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
-import type { AjustePessoa, PessoaDetalhe } from '@/services/modulos/quadro_hc';
+import type { AjustePessoa, EscolhaMeta, PessoaDetalhe } from '@/services/modulos/quadro_hc';
 
 const ORIGEM = { cargo: 'Pelo cargo do cadastro', grupo: 'Pelo grupo GERENTES (lotado na loja)', manual: 'Por ajuste manual' } as const;
 const SITUACAO_AJUSTE = { AUTO: 'Pelo cadastro', INCLUIR: 'Contar no quadro', EXCLUIR: 'Não contar no quadro' } as const;
@@ -71,6 +71,7 @@ function CartaoAjuste({ ajuste }: { ajuste: NonNullable<AjustePessoa> }) {
       {ajuste.funcao ? <LinhaValor rotulo="Função no quadro" valor={ajuste.funcao} /> : null}
       {ajuste.setor_nome ? <LinhaValor rotulo="Conta na loja" valor={ajuste.setor_nome} /> : null}
       <LinhaValor rotulo="Situação" valor={SITUACAO_AJUSTE[ajuste.situacao] ?? ajuste.situacao} />
+      {ajuste.afastamento ? <LinhaValor rotulo="Afastado" valor={ajuste.afastamento_nome || ajuste.afastamento} /> : null}
       {ajuste.motivo ? (
         <Texto variante="legenda" tom="suave" className="pt-1">
           Motivo: {ajuste.motivo}
@@ -111,10 +112,18 @@ function Dentro({ pessoa: p }: { pessoa: Extract<PessoaDetalhe, { fora: false }>
         <LinhaValor rotulo="Função no quadro" valor={p.grupo} destaque cor={corDoGrupo(p.grupo)} />
         <LinhaValor rotulo="De onde veio" valor={ORIGEM[p.origem_funcao]} />
         {p.origem_funcao !== 'cargo' ? <LinhaValor rotulo="Pelo cargo seria" valor={p.cargo_grupo} /> : null}
-        {p.e_consultor && p.meta_pct && !p.pode_gerenciar ? <LinhaValor rotulo="Meta do consultor" valor={`${p.meta_pct}%`} /> : null}
+        {p.e_consultor && !p.pode_gerenciar ? <LinhaValor rotulo="Meta do consultor" valor={p.meta_rotulo || `Meta de ${p.meta_pct ?? 100}%`} /> : null}
       </Cartao>
 
-      {p.e_consultor && p.pode_gerenciar ? <MetaConsultor pessoa={p.id} atual={p.meta_pct ?? 100} /> : null}
+      {p.e_consultor && p.pode_gerenciar ? (
+        <MetaConsultor
+          pessoa={p.id}
+          atual={p.meta_escolha ?? (String(p.meta_pct ?? 100) as EscolhaMeta)}
+          pct={p.meta_pct}
+          du={p.meta_du ?? null}
+          duMes={p.meta_du_mes ?? p.du_do_mes ?? null}
+        />
+      ) : null}
 
       {p.ajuste ? <CartaoAjuste ajuste={p.ajuste} /> : null}
 
@@ -188,38 +197,87 @@ function Dentro({ pessoa: p }: { pessoa: Extract<PessoaDetalhe, { fora: false }>
   );
 }
 
-const METAS = [
-  { valor: '100', rotulo: '100%' },
-  { valor: '80', rotulo: '80%' },
-  { valor: '60', rotulo: '60%' },
-] as const;
+const METAS: { valor: EscolhaMeta; rotulo: string }[] = [
+  { valor: '100', rotulo: 'Meta de 100%' },
+  { valor: '80', rotulo: 'Meta de 80%' },
+  { valor: '60', rotulo: 'Meta de 60%' },
+  { valor: 'PROPORCIONAL', rotulo: 'Proporcional' },
+  { valor: 'SEM_META', rotulo: 'Sem meta' },
+];
 
-/** O select "Meta" do consultor (quadro_hc/views.py:189): quanto da meta cheia ele recebe na divisão da loja. */
-function MetaConsultor({ pessoa, atual }: { pessoa: number; atual: number }) {
+/**
+ * O select "Meta" do consultor (templates/quadro_hc/_meta_pct.html, quadro_hc/views.py:190): 100/80/60% da meta
+ * cheia, Proporcional (meta cheia ÷ dias úteis do mês × dias úteis que vai trabalhar) ou Sem meta (fica fora da
+ * divisão da loja). Usada ao dividir a meta da loja no Gerenciamento de metas.
+ */
+function MetaConsultor({ pessoa, atual, pct, du, duMes }: { pessoa: number; atual: EscolhaMeta; pct: number | null; du: number | null; duMes: number | null }) {
   const salvar = useSalvarMeta();
-  const [valor, setValor] = useState(String(atual));
+  const [valor, setValor] = useState<EscolhaMeta>(atual);
+  const [dias, setDias] = useState(du ? String(du) : '');
+  const [diasMes, setDiasMes] = useState(duMes ? String(duMes) : '');
+  const [fator, setFator] = useState<number | null>(atual === 'PROPORCIONAL' ? pct : null);
+
+  function gravar(escolha: EscolhaMeta, anterior: EscolhaMeta) {
+    salvar.mutate(
+      escolha === 'PROPORCIONAL'
+        ? { colaborador: pessoa, escolha, dias_uteis: Number(dias) || undefined, dias_uteis_mes: Number(diasMes) || undefined }
+        : { colaborador: pessoa, escolha },
+      {
+        onSuccess: (r) => setFator(escolha === 'PROPORCIONAL' ? r.fator : null),
+        onError: (e) => {
+          setValor(anterior);
+          Alert.alert('Quadro de HC', mensagemDoErro(e));
+        },
+      },
+    );
+  }
+
   return (
     <Cartao style={{ padding: 16, gap: 10 }}>
       <Texto variante="corpoForte">Meta do consultor</Texto>
-      <Segmentado
-        opcoes={METAS.map((m) => ({ ...m }))}
-        valor={valor}
-        aoMudar={(v) => {
-          const anterior = valor;
-          setValor(v);
-          salvar.mutate(
-            { colaborador: pessoa, percentual: Number(v) },
-            {
-              onError: (e) => {
-                setValor(anterior);
-                Alert.alert('Quadro de HC', mensagemDoErro(e));
-              },
-            },
-          );
-        }}
-      />
+      <View className="flex-row flex-wrap gap-2">
+        {METAS.map((m) => (
+          <Chip
+            key={m.valor}
+            rotulo={m.rotulo}
+            ativo={valor === m.valor}
+            onPress={() => {
+              if (m.valor === valor) return;
+              const anterior = valor;
+              setValor(m.valor);
+              // Proporcional só grava com os dias úteis (botão OK), como o "de __ de __ DU" da web.
+              if (m.valor !== 'PROPORCIONAL') gravar(m.valor, anterior);
+            }}
+          />
+        ))}
+      </View>
+      {valor === 'PROPORCIONAL' ? (
+        <View className="gap-2">
+          <View className="flex-row gap-2">
+            <View className="flex-1">
+              <Campo rotulo="Proporcional de (DU)" placeholder="Dias úteis" keyboardType="number-pad" value={dias} onChangeText={(t) => setDias(t.replace(/\D/g, ''))} maxLength={2} />
+            </View>
+            <View className="flex-1">
+              <Campo
+                rotulo="de (DU do mês)"
+                placeholder="Dias úteis do mês"
+                keyboardType="number-pad"
+                value={diasMes}
+                onChangeText={(t) => setDiasMes(t.replace(/\D/g, ''))}
+                maxLength={2}
+                ajuda="Segunda a sábado, sem feriado nacional: mude se a loja tiver feriado local."
+              />
+            </View>
+          </View>
+          <Botao titulo="OK" tamanho="sm" icone="checkmark" desativado={!dias} carregando={salvar.isPending} onPress={() => gravar('PROPORCIONAL', 'PROPORCIONAL')} />
+        </View>
+      ) : null}
       <Texto variante="legenda" tom="fraco">
-        {salvar.isPending ? 'Salvando…' : 'Usada ao dividir a meta da loja no Gerenciamento de metas.'}
+        {salvar.isPending
+          ? 'Salvando…'
+          : valor === 'PROPORCIONAL' && fator != null
+            ? `= ${fator}% da meta. Usada ao dividir a meta da loja no Gerenciamento de metas.`
+            : 'Usada ao dividir a meta da loja no Gerenciamento de metas.'}
       </Texto>
     </Cartao>
   );

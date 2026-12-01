@@ -1,6 +1,6 @@
 /**
  * Ajuste manual de uma pessoa no Quadro de HC (o mesmo da gaveta da web): função
- * no quadro, loja onde conta, se entra na conta e o motivo. Muda só a conta do
+ * no quadro, loja onde conta, se entra na conta, afastado (licença, INSS…) e o motivo. Muda só a conta do
  * quadro — o cadastro fica como está. A regra é a do portal (servicos.salvar_ajuste).
  */
 import { router, useLocalSearchParams } from 'expo-router';
@@ -57,6 +57,10 @@ function Formulario({ pessoa, opcoes }: { pessoa: PessoaDetalhe; opcoes: OpcoesQ
   const [setor, setSetor] = useState<number>(atual?.setor ?? 0);
   const [situacao, setSituacao] = useState<SituacaoAjuste>(atual?.situacao ?? (pessoa.fora ? 'EXCLUIR' : 'AUTO'));
   const [motivo, setMotivo] = useState(atual?.motivo ?? '');
+  const afastamentos = useMemo(() => opcoes.afastamentos ?? [], [opcoes.afastamentos]);
+  const [afastamento, setAfastamento] = useState(atual?.afastamento ?? '');
+  const itensAfastamento = useMemo(() => [{ id: 0, nome: 'Não está afastado' }, ...afastamentos.map((a, i) => ({ id: i + 1, nome: a.rotulo }))], [afastamentos]);
+  const idAfastamento = afastamento ? afastamentos.findIndex((a) => a.valor === afastamento) + 1 : 0;
   const salvar = useSalvarAjuste();
 
   const itensFuncao = useMemo(() => [{ id: 0, nome: 'Pelo cargo do cadastro' }, ...opcoes.funcoes.map((f, i) => ({ id: i + 1, nome: f }))], [opcoes.funcoes]);
@@ -68,8 +72,8 @@ function Formulario({ pessoa, opcoes }: { pessoa: PessoaDetalhe; opcoes: OpcoesQ
   function enviar(tirar = false) {
     salvar.mutate(
       tirar
-        ? { colaborador: pessoa.id, funcao: '', setor: null, situacao: 'AUTO', motivo: '' }
-        : { colaborador: pessoa.id, funcao, setor: setor || null, situacao, motivo: motivo.trim() },
+        ? { colaborador: pessoa.id, funcao: '', setor: null, situacao: 'AUTO', motivo: '', afastamento: '' }
+        : { colaborador: pessoa.id, funcao, setor: setor || null, situacao, motivo: motivo.trim(), afastamento },
       { onSuccess: () => router.back() },
     );
   }
@@ -108,6 +112,14 @@ function Formulario({ pessoa, opcoes }: { pessoa: PessoaDetalhe; opcoes: OpcoesQ
           </Texto>
           <Segmentado opcoes={SITUACOES} valor={situacao} aoMudar={setSituacao} />
         </View>
+        {afastamentos.length ? (
+          <View className="gap-1.5">
+            <Seletor rotulo="Afastado" placeholder="Não está afastado" itens={itensAfastamento} valor={idAfastamento} aoEscolher={(i) => setAfastamento(i ? (afastamentos[i - 1]?.valor ?? '') : '')} />
+            <Texto variante="legenda" tom="fraco">
+              Licença, INSS…: a pessoa fica esmaecida no quadro e continua contando como sempre. Só o afastamento: o tipo vira o motivo.
+            </Texto>
+          </View>
+        ) : null}
         <Campo rotulo="Motivo" placeholder="Ex.: é a gerente da loja; cargo errado no cadastro" value={motivo} onChangeText={setMotivo} maxLength={300} multiline />
 
         {salvar.isError ? (

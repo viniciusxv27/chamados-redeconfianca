@@ -143,6 +143,10 @@ def _linha(linha, fixa, divisao=None):
         'meta': _n(linha.get('meta')),
         'alvo': _n(linha.get('alvo')),
         **{c: _n(linha.get(c), 4) for c in COMPARACOES},
+        # "Meta por consultor" (01/12/2026, templates/gestao_metas/_por_cn.html): a meta ÷ HC do Quadro de HC,
+        # todos como 100% — só referência (gestao_metas/servicos.py:_por_consultor). hc None/0 = "sem HC".
+        'hc': linha.get('hc'),
+        'meta_por_cn': _n(linha.get('meta_por_cn'), 1 if fixa else 2),
     }
     if fixa:
         saida.update({

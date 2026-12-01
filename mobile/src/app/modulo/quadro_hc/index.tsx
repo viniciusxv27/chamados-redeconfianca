@@ -86,6 +86,7 @@ export default function QuadroHC() {
           <View className="gap-4">
             <Topo quadro={data} />
             <Acoes quadro={data} filtro={filtro} />
+            {data.metas_mes ? <MetasDoMesTopo quadro={data} /> : null}
 
             {/* Filtros */}
             <View className="gap-3">
@@ -297,6 +298,50 @@ function Avulsos({ quadro }: { quadro: Quadro }) {
           </View>
         </Cartao>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Resumo "Metas de <mês>" do topo (templates/quadro_hc/quadro.html:328-344): com a competência do mês fechada no
+ * Gerenciamento de metas, quantas lojas têm meta faltando (ou passando) na distribuição entre os consultores.
+ * Toque na loja para editar a meta de cada um.
+ */
+function MetasDoMesTopo({ quadro }: { quadro: Quadro }) {
+  const mm = quadro.metas_mes;
+  if (!mm) return null;
+  const texto =
+    (mm.com_falta.length
+      ? `${mm.com_falta.length} de ${mm.lojas} loja(s) com meta faltando para distribuir`
+      : `Em todas as ${mm.lojas} lojas a meta está distribuída entre os consultores`) +
+    (mm.com_sobra.length ? ` · ${mm.com_sobra.length} passando da meta da loja` : '') +
+    '.' +
+    (quadro.pode_gerenciar ? ' Edite a meta de cada um na loja: cada mudança sincroniza o mês no Power BI.' : '');
+  return (
+    <View className="px-5">
+      <Cartao style={{ padding: 16, gap: 8 }}>
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Texto variante="corpoForte">{`Metas de ${mm.mes_nome}`}</Texto>
+          <Selo texto="competência fechada" cor={estado.sucesso} ponto={false} />
+        </View>
+        <Texto variante="legenda" tom="suave">
+          {texto}
+        </Texto>
+        {mm.com_falta.length || mm.com_sobra.length ? (
+          <View className="flex-row flex-wrap gap-1.5">
+            {mm.com_falta.map((l) => (
+              <Pressionavel key={`f${l.setor}`} onPress={() => abrirLoja(l.setor, {})} accessibilityRole="button" accessibilityLabel={`${l.nome}: falta em ${l.pilares.join(', ')}`}>
+                <Selo texto={l.nome} cor={estado.perigo} ponto={false} />
+              </Pressionavel>
+            ))}
+            {mm.com_sobra.map((l) => (
+              <Pressionavel key={`s${l.setor}`} onPress={() => abrirLoja(l.setor, {})} accessibilityRole="button" accessibilityLabel={`${l.nome}: passa em ${l.pilares.join(', ')}`}>
+                <Selo texto={l.nome} cor={estado.alerta} ponto={false} />
+              </Pressionavel>
+            ))}
+          </View>
+        ) : null}
+      </Cartao>
     </View>
   );
 }

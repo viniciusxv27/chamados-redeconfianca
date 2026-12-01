@@ -62,7 +62,7 @@ export function SeletorReferencia({ opcoes, atual, aoEscolher }: { opcoes: Refer
 }
 
 /** Um pilar: recolhido mostra o atingimento do mês e o total; tocando abre o detalhamento. */
-export function CartaoPilar({ pilar: p }: { pilar: PilarComissao }) {
+export function CartaoPilar({ pilar: p, semPremios = false }: { pilar: PilarComissao; semPremios?: boolean }) {
   const cores = useCores();
   const [aberto, setAberto] = useState(false);
   const doMes = p.atingimentos[p.atingimentos.length - 1]?.pct ?? 0;
@@ -104,8 +104,8 @@ export function CartaoPilar({ pilar: p }: { pilar: PilarComissao }) {
             <LinhaValor rotulo="Atingimento da loja" valor={p.carteira_sem_dado ? 'sem dado na planilha' : porcentagem(p.carteira, false)} />
           ) : null}
           <LinhaValor rotulo="Comissão" valor={reais(p.comissao)} />
-          <LinhaValor rotulo="Premiação individual" valor={reais(p.premiacao_individual)} />
-          <LinhaValor rotulo="Premiação coletiva" valor={reais(p.premiacao_coletiva)} />
+          {semPremios ? null : <LinhaValor rotulo="Premiação individual" valor={reais(p.premiacao_individual)} />}
+          {semPremios ? null : <LinhaValor rotulo="Premiação coletiva" valor={reais(p.premiacao_coletiva)} />}
           <LinhaValor rotulo={p.hunter_id ? `Hunter (${p.hunter_id})` : 'Hunter'} valor={reais(p.hunter)} />
           {p.iq_pct != null ? <LinhaValor rotulo="IQ" valor={porcentagem(p.iq_pct, false)} cor={p.iq_pct < 0 ? estado.perigo : undefined} /> : null}
           {p.meta_total || p.pago || p.exclusao ? (

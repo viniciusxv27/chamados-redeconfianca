@@ -8,7 +8,7 @@ import { LinhaValor } from '@/components/modulos/comum';
 import { Botao, Campo, Cartao, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado } from '@/constants/theme';
-import { useConexaoDireta, useGravadorCameras, useInstaladorGravador, useSalvarGravador, useTokenGravador } from '@/hooks/modulos/cameras';
+import { useConectarApi, useConexaoDireta, useGravadorCameras, useInstaladorGravador, useSalvarGravador, useTokenGravador } from '@/hooks/modulos/cameras';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { EdicaoGravador, Gravador } from '@/services/modulos/cameras';
@@ -128,6 +128,7 @@ function Formulario({ g }: { g: Gravador }) {
 
       <Botao titulo="Salvar loja" icone="save-outline" carregando={salvar.isPending} onPress={() => void gravar()} />
 
+      <ConexaoApi g={g} />
       <ConexaoDireta g={g} />
       <Agente g={g} />
 
@@ -235,6 +236,104 @@ function Agente({ g }: { g: Gravador }) {
   );
 }
 
+const UPLOAD: Record<string, string> = { OK: 'Configurado', SEM_SUPORTE: 'Não tem', DISPONIVEL: 'Tem (direta desligada)' };
+
+/**
+ * Conexão automática pela API Intelbras (cameras/views.py gravador_conectar_api, templates/cameras/gravador_form.html
+ * #conexao-api): o agente da loja (3.2+) fala com o gravador, lê o modelo e as câmeras e, com a conexão direta
+ * ligada, configura o envio sozinho. O pedido vale no próximo sinal do agente (cerca de 1 minuto).
+ */
+function ConexaoApi({ g }: { g: Gravador }) {
+  const pedir = useConectarApi(g.id);
+  const c = g.conexao_api;
+  if (!c) return null;
+  const r = c.resultado;
+  const selo = c.esperando
+    ? { texto: 'Esperando o agente', cor: estado.alerta }
+    : r?.erro
+      ? { texto: 'Não conectou', cor: estado.perigo }
+      : c.lido_em
+        ? { texto: 'Conectado', cor: estado.sucesso }
+        : null;
+
+  async function conectar() {
+    const ok = await confirmar(
+      c?.lido_em ? 'Conectar de novo?' : 'Conectar automaticamente?',
+      `O agente de ${g.loja} lê o gravador (modelo e câmeras) e, com a conexão direta ligada, configura o envio. Vale no próximo sinal do agente.`,
+      'Conectar',
+      false,
+    );
+    if (ok) pedir.mutate();
+  }
+
+  return (
+    <Secao icone="sparkles-outline" titulo="Conexão automática (API Intelbras)" cor={estado.info}>
+      <Texto variante="legenda" tom="suave">
+        O agente da loja fala com o gravador pela API da Intelbras: lê o modelo e as câmeras (com os nomes) e, com a conexão direta ligada, configura o envio sozinho. Ninguém precisa abrir o gravador.
+      </Texto>
+      {selo ? <LinhaValor rotulo="Situação" valor={selo.texto} cor={selo.cor} destaque /> : null}
+      {!c.versao_ok ? (
+        <Faixa
+          cor={estado.info}
+          icone="information-circle-outline"
+          texto={`O agente desta loja é a versão ${g.versao_agente || '—'}; a conexão automática vem a partir da ${c.versao_minima}. Atualize (ou reinstale) o agente da loja para ela funcionar.`}
+        />
+      ) : null}
+      {c.esperando && c.pedido_em ? (
+        <Faixa cor={estado.alerta} icone="hourglass-outline" texto={`Pedido feito às ${dataHora(c.pedido_em)}. O agente responde no próximo sinal (cerca de 1 minuto); puxe a tela para atualizar.`} />
+      ) : null}
+      {r ? (
+        <>
+          <LinhaValor rotulo="Gravador" valor={r.modelo || '—'} />
+          <LinhaValor rotulo="Câmeras lidas" valor={String(r.canais.length)} />
+          <LinhaValor
+            rotulo="Envio (Upload HTTP)"
+            valor={r.erro ? '—' : (UPLOAD[r.upload_estado ?? ''] ?? '—')}
+            cor={r.erro || r.upload_estado === 'SEM_SUPORTE' ? estado.alerta : undefined}
+          />
+          {r.erro ? (
+            <Faixa cor={estado.perigo} icone="warning-outline" texto={r.erro} />
+          ) : (
+            <Texto variante="legenda" tom="suave">
+              {[
+                `Lido em ${c.lido_em ? dataHora(c.lido_em) : '—'}`,
+                r.serial ? `serial ${r.serial}` : '',
+                r.firmware ? `firmware ${r.firmware}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ') +
+                '.' +
+                (r.upload_mensagem ? ` ${r.upload_mensagem}` : '') +
+                (r.canais.length ? ` Câmeras: ${r.canais.map((x) => (x.nome ? `${x.numero} ${x.nome}` : String(x.numero))).join(', ')}.` : '')}
+            </Texto>
+          )}
+        </>
+      ) : null}
+      <Botao
+        titulo={c.lido_em ? 'Conectar de novo' : 'Conectar automaticamente'}
+        icone="flash-outline"
+        variante="secundario"
+        desativado={!c.pode_pedir}
+        carregando={pedir.isPending}
+        onPress={() => void conectar()}
+      />
+      {!c.pode_pedir ? (
+        <Texto variante="legenda" tom="fraco">
+          Falta o IP do gravador na loja.
+        </Texto>
+      ) : null}
+      {pedir.isSuccess ? (
+        <Faixa
+          cor={pedir.data.avisos?.length ? estado.alerta : estado.sucesso}
+          icone={pedir.data.avisos?.length ? 'information-circle-outline' : 'checkmark-circle-outline'}
+          texto={[pedir.data.mensagem, ...(pedir.data.avisos ?? [])].join(' ')}
+        />
+      ) : null}
+      {pedir.isError ? <Faixa cor={estado.perigo} icone="alert-circle-outline" texto={mensagemDoErro(pedir.error)} /> : null}
+    </Secao>
+  );
+}
+
 /**
  * Conexão direta Intelbras (cameras/views.py gravador_conexao_direta): o gravador manda evento + foto para o
  * portal sozinho, sem computador na loja. Vídeo ao vivo e clipe continuam precisando do agente.
@@ -267,8 +366,15 @@ function ConexaoDireta({ g }: { g: Gravador }) {
           <LinhaValor rotulo="Último envio" valor={c.ultimo_envio_em ? `${dataHora(c.ultimo_envio_em)} (${tempoRelativo(c.ultimo_envio_em)})` : '—'} />
           <LinhaValor rotulo="Envios" valor={String(c.envios)} />
           {c.ultimo_evento ? <LinhaValor rotulo="Último evento" valor={c.ultimo_evento} /> : null}
+          {!c.envios ? (
+            <Faixa
+              cor={estado.alerta}
+              icone="warning-outline"
+              texto="Nada chegou ainda? O gravador precisa ter o menu Upload Automático (ou Upload HTTP). Alguns modelos não têm — o MHDX 1108 do Escritório, por exemplo — e nesses a conexão direta não funciona: use o agente. Confira também se o HTTPS está ligado na porta 443 (sem HTTPS não chega: o portal redireciona a porta 80) e se o gravador está no IP de cima."
+            />
+          ) : null}
           <Texto variante="legenda" tom="suave">
-            No gravador (Upload HTTP), use o servidor, a porta 443 com HTTPS e o caminho abaixo. Ou abra o link de configuração num navegador conectado à rede da loja.
+            No gravador (Upload HTTP), use o servidor, a porta 443 (só HTTPS) e o caminho abaixo. Ou abra o link de configuração num navegador conectado à rede da loja.
           </Texto>
           <LinhaValor rotulo="Servidor" valor={c.servidor} />
           {c.caminho ? (

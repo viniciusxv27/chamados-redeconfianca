@@ -110,7 +110,8 @@ try:
             t(f'colaborador: 403 em GET /{rota}', r.status_code == 403, r.status_code)
         rotas_post = ('alertas/lote/', f'alertas/{alertas[0].pk}/ia/', f'canais/{c1.pk}/', 'configuracao/',
                       'configuracao/importar/', f'gravadores/{g.pk}/', f'gravadores/{g.pk}/token/',
-                      f'gravadores/{g.pk}/instalador/', f'gravadores/{g.pk}/conexao-direta/')
+                      f'gravadores/{g.pk}/instalador/', f'gravadores/{g.pk}/conexao-direta/',
+                      f'gravadores/{g.pk}/conectar-api/')
         for rota in rotas_post:
             r = cm.post(f'{M}/{rota}', {}, content_type='application/json')
             t(f'colaborador: 403 em POST /{rota}', r.status_code == 403, r.status_code)
@@ -315,6 +316,33 @@ try:
         t('desligar: sem chave', r.status_code == 200 and not Gravador.objects.get(pk=g.pk).conexao_direta)
         t('…registros conexao_direta_* pelo app', AcessoCamera.objects.filter(
             user=chefe, acao__startswith='conexao_direta_', detalhe__endswith='pelo app').count() == 3)
+
+        print('\n== CONEXÃO AUTOMÁTICA PELA API INTELBRAS (cameras/views.py gravador_conectar_api) ==')
+        from cameras.intelbras import registrar_resultado_da_api
+        j = cc.get(f'{M}/gravadores/{g.pk}/').json()['conexao_api']
+        t('antes do pedido: nada lido, agente 3.1 sem a conexão automática', j['esperando'] is False and j['lido_em'] is None
+          and j['resultado'] is None and j['versao_ok'] is False and j['versao_minima'] == '3.2' and j['pode_pedir'], j)
+        r = cc.post(f'{M}/gravadores/{g.pk}/conectar-api/', {}, content_type='application/json')
+        j = r.json()
+        t('pedido feito com o aviso do agente antigo (o da web)', r.status_code == 200 and j['gravador']['conexao_api']['esperando']
+          and any('3.2' in a for a in j.get('avisos', [])) and Gravador.objects.get(pk=g.pk).api_pedido_em is not None, r.content[:300])
+        t('…registro conectar_api pelo app', AcessoCamera.objects.filter(user=chefe, acao='conectar_api', detalhe__endswith='pelo app').exists())
+        Gravador.objects.filter(pk=g.pk).update(versao_agente='3.2.0')
+        r = cc.post(f'{M}/gravadores/{g.pk}/conectar-api/', {}, content_type='application/json')
+        t('agente 3.2: mensagem de sucesso, sem aviso', r.status_code == 200 and 'Pedido enviado' in r.json()['mensagem']
+          and not r.json()['avisos'], r.content[:300])
+        gp = Gravador.objects.get(pk=g.pk)
+        registrar_resultado_da_api(gp, {'pedido': gp.api_pedido_em.isoformat(),
+                                        'dispositivo': {'modelo': 'ZZ MHDX', 'firmware': '4.0', 'serial': 'ZZS1'},
+                                        'canais': [{'numero': 1, 'nome': 'CAM 1'}, {'numero': 2, 'nome': 'CAM 2'}],
+                                        'upload': {'estado': 'SEM_SUPORTE', 'mensagem': 'ZZ sem Upload HTTP'}})
+        j = cc.get(f'{M}/gravadores/{g.pk}/').json()['conexao_api']
+        t('resultado do agente: modelo, câmeras e envio', j['esperando'] is False and j['lido_em'] and j['resultado']['modelo'] == 'ZZ MHDX'
+          and len(j['resultado']['canais']) == 2 and j['resultado']['upload_estado'] == 'SEM_SUPORTE' and j['versao_ok'], j)
+        Gravador.objects.filter(pk=g.pk).update(ip_local='')
+        t('sem IP do gravador: não dá para pedir', cc.get(f'{M}/gravadores/{g.pk}/').json()['conexao_api']['pode_pedir'] is False)
+        Gravador.objects.filter(pk=g.pk).update(ip_local='192.0.2.10')
+        t('loja sem gravador: 404', cc.post(f'{M}/gravadores/{sem.pk}/conectar-api/', {}, content_type='application/json').status_code == 404)
 
         print('\n== CSV DOS INDICADORES (cameras/views.py:203) ==')
         hoje = timezone.localdate().isoformat()

@@ -48,6 +48,8 @@ export type DadosPlanilha = {
   descontos: { advertencia: number; excedente: number; price: number; total: number };
   composicao: { rotulo: string; valor: number }[];
   pilares: PilarComissao[];
+  /** Coordenador: sem "Premiação individual" e "Premiação coletiva" no detalhamento por pilar. */
+  sem_premios?: boolean;
 };
 
 export type DadosAparte = {

@@ -364,6 +364,30 @@ def _gravador_json(request, g):
         'instalador_publicado': bool(ConfigCameras.atual().instalador_arquivo),
         'caminho_web': f'/cameras/configuracao/{g.pk}/',
         'conexao_direta': _conexao_direta_json(request, g),
+        'conexao_api': _conexao_api_json(g),
+    }
+
+
+def _conexao_api_json(g):
+    """O card "Conexão automática (API Intelbras)" de templates/cameras/gravador_form.html (commit 75635f3c): a tela
+    pede, o agente da loja (3.2+) lê o gravador (modelo, câmeras) e configura o Upload HTTP; o resultado volta
+    em ``api_resultado``. ``versao_ok`` = cameras/views.py gravador_editar (``api_versao_ok``)."""
+    r = g.api_resultado if isinstance(g.api_resultado, dict) else {}
+    upload = r.get('upload') if isinstance(r.get('upload'), dict) else {}
+    return {
+        'versao_ok': servicos._versao(g.versao_agente) >= web.VERSAO_COM_API,
+        'versao_minima': '.'.join(str(n) for n in web.VERSAO_COM_API),
+        'esperando': g.api_esperando,
+        'pedido_em': dados.iso(g.api_pedido_em),
+        'lido_em': dados.iso(g.api_em),
+        'pode_pedir': bool(g.ip_local),           # sem o IP do gravador o botão da web fica desligado
+        'resultado': {
+            'erro': r.get('erro') or None, 'modelo': r.get('modelo') or None, 'firmware': r.get('firmware') or None,
+            'serial': r.get('serial') or None,
+            'canais': [{'numero': c.get('numero'), 'nome': c.get('nome') or ''} for c in r.get('canais') or []
+                       if isinstance(c, dict)],
+            'upload_estado': upload.get('estado') or None, 'upload_mensagem': upload.get('mensagem') or None,
+        } if g.api_em else None,
     }
 
 
@@ -467,6 +491,22 @@ def gravador_conexao_direta(request, pk):
     return resposta
 
 
+@_api(('POST',))
+def gravador_conectar_api(request, pk):
+    """cameras/views.py gravador_conectar_api: pede ao agente da loja a conexão automática pela API Intelbras
+    (vale no próximo sinal, cerca de 1 minuto). Agente anterior à 3.2: o pedido fica feito e volta o aviso."""
+    g = Gravador.objects.filter(pk=pk, tem_equipamento=True).first()
+    if g is None:
+        raise Http404('Loja sem gravador.')
+    _resposta, textos, _ = _chamar_portal(request, web.gravador_conectar_api, pk)
+    resposta = _resposta_dos_recados(textos)
+    if resposta.status_code == 200:
+        if resposta.data.get('mensagem') == 'Feito.' and resposta.data.get('avisos'):
+            resposta.data['mensagem'] = 'Pedido feito.'
+        resposta.data['gravador'] = _gravador_json(request, _gravador(pk))
+    return resposta
+
+
 # ── Indicadores em CSV (cameras/views.py:203, ?formato=csv) ──────────────────
 
 @_api()
@@ -508,6 +548,7 @@ urlpatterns = [
     path('gravadores/<int:pk>/', gravador, name='m_cameras_gravador'),
     path('gravadores/<int:pk>/token/', gravador_token, name='m_cameras_gravador_token'),
     path('gravadores/<int:pk>/conexao-direta/', gravador_conexao_direta, name='m_cameras_gravador_conexao_direta'),
+    path('gravadores/<int:pk>/conectar-api/', gravador_conectar_api, name='m_cameras_gravador_conectar_api'),
     path('gravadores/<int:pk>/instalador/', gravador_instalador, name='m_cameras_gravador_instalador'),
     path('indicadores/csv/', indicadores_csv, name='m_cameras_indicadores_csv'),
 ]

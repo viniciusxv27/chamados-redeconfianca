@@ -216,6 +216,15 @@ try:
         t('lojas só as liberadas e loja obrigatória', [l['id'] for l in j['lojas']] == [loja_a.pk] and j['loja_obrigatoria'])
         t('plano de despesa ativo no formulário', any(p['id'] == despesa.pk for p in j['planos']))
         t('SUPERADMIN: loja não obrigatória', cchefe.get(f'{M}/opcoes/').json()['loja_obrigatoria'] is False)
+        # 01/12/2026: "Depósito bancário" na forma e a sede administrativa (Escritório) nas linhas do rateio.
+        t('forma "Depósito bancário" nas opções', {'valor': 'DEPOSITO', 'rotulo': 'Depósito bancário'} in j['formas'])
+        t('rateio de quem tem lojas: só as liberadas, sem a sede', [l['id'] for l in j['lojas_rateio']] == [loja_a.pk], j['lojas_rateio'])
+        sede = Sector.objects.filter(name__iregex=r'^\s*(escrit[oó]rio|sede\s+adm)').exclude(name__istartswith='loja').first() \
+            or Sector.objects.create(name='Escritório')
+        jr = cchefe.get(f'{M}/opcoes/').json()
+        t('quem vê todas: a sede administrativa no topo do rateio (com o rótulo da web)',
+          jr['lojas_rateio'] and jr['lojas_rateio'][0]['nome'].startswith('Sede administrativa')
+          and sede.pk in [l['id'] for l in jr['lojas_rateio']] and sede.pk not in [l['id'] for l in jr['lojas']], jr['lojas_rateio'][:2])
 
         print('\n== LANÇAR ==')
         hoje = timezone.localdate()
@@ -256,6 +265,12 @@ try:
           == sorted([(loja_a.pk, Decimal('600.00')), (loja_b.pk, Decimal('400.00'))]), (r.status_code, j))
         r = post(ca, f'{M}/titulos/novo/', {**rateio, 'rateio_valor': ['600,00', '400,00']})
         t('rateio com loja não liberada: 400', r.status_code == 400 and 'liberadas' in r.json()['erro'], r.content)
+        r = post(cchefe, f'{M}/titulos/novo/', {**rateio, 'descricao': 'ZZ Internet sede app', 'valor': '200,00', 'forma': 'DEPOSITO', 'pessoa_nome': 'ZZ Provedor',
+                                                 'rateio_loja': [sede.pk, loja_a.pk], 'rateio_valor': ['150,00', '50,00']})
+        zs = Titulo.objects.filter(pk__in=r.json().get('ids', [])).first()
+        t('rateio com a sede administrativa e "Depósito bancário" pelo app', r.status_code == 201 and zs and zs.forma == 'DEPOSITO'
+          and zs.loja_id == sede.pk and {x.loja_id: x.valor for x in zs.rateios.all()} == {sede.pk: Decimal('150.00'), loja_a.pk: Decimal('50.00')},
+          r.content[:300])
 
         print('\n== LISTA E RECORTE ==')
         j = ca.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'situacao': 'todos', 'q': 'ZZ'}).json()

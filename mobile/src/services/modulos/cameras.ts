@@ -337,6 +337,28 @@ export type Gravador = {
   caminho_web: string;
   /** Conexão direta Intelbras: o gravador manda evento + foto sem agente (Upload HTTP). */
   conexao_direta: ConexaoDireta;
+  /** Conexão automática pela API Intelbras: o agente da loja (3.2+) lê o gravador e configura o Upload HTTP. */
+  conexao_api?: ConexaoApi;
+};
+
+export type ConexaoApi = {
+  versao_ok: boolean;
+  versao_minima: string;
+  esperando: boolean;
+  pedido_em: string | null;
+  lido_em: string | null;
+  /** Sem o IP do gravador na loja não dá para pedir. */
+  pode_pedir: boolean;
+  resultado: {
+    erro: string | null;
+    modelo: string | null;
+    firmware: string | null;
+    serial: string | null;
+    canais: { numero: number; nome: string }[];
+    /** OK | SEM_SUPORTE | DISPONIVEL | … */
+    upload_estado: string | null;
+    upload_mensagem: string | null;
+  } | null;
 };
 
 export type ConexaoDireta = {
@@ -453,6 +475,10 @@ export const cameras = {
   },
   async conexaoDireta(id: number, acao: 'ligar' | 'trocar' | 'desligar') {
     const { data } = await api.post<Resultado & { gravador: Gravador }>(`/m/cameras/gravadores/${id}/conexao-direta/`, { acao });
+    return data;
+  },
+  async conectarApi(id: number) {
+    const { data } = await api.post<Resultado & { gravador: Gravador }>(`/m/cameras/gravadores/${id}/conectar-api/`, {});
     return data;
   },
   async instalador(id: number) {

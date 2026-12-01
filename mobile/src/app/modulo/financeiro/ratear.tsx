@@ -48,7 +48,7 @@ function FormRateio({ t, opcoes }: { t: Titulo; opcoes: Opcoes }) {
   return (
         <>
           <Aviso texto="O título continua um só (um pagamento). O rateio diz quanto é de cada loja; a loja do título vira a de maior parte." />
-          <EditorRateio lojas={opcoes.lojas} linhas={linhas} aoMudar={setLinhas} total={t.valor} />
+          <EditorRateio lojas={opcoes.lojas_rateio ?? opcoes.lojas} linhas={linhas} aoMudar={setLinhas} total={t.valor} />
           {t.parcelas > 1 && t.pode.ratear_parcelas ? (
             <Alternar rotulo="Fazer o mesmo nas outras parcelas" valor={todas} aoMudar={setTodas} ajuda="Cada parcela recebe a divisão na mesma proporção (as canceladas ficam como estão)." />
           ) : null}

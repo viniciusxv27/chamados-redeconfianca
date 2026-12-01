@@ -381,7 +381,12 @@ def calcular_comissao(user, papel, alvo, urls, ref):
     if tipo == 'aparte':
         return _serializar_aparte(processed), None
     meses = cv.get_month_names(ref['year'], ref['month'])
-    return _serializar_planilha(processed, meses, tipo), None
+    saida = _serializar_planilha(processed, meses, tipo)
+    # Coordenador não tem prêmio individual nem coletivo: o Detalhamento por Pilar esconde as duas colunas
+    # (users/commission_views.py:3207 ``sem_premios`` em commission.html; a tela do próprio coordenador,
+    # commission_coordenador.html, também não as tem).
+    saida['sem_premios'] = tipo == 'coordenador'
+    return saida, None
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────

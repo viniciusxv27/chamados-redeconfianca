@@ -54,6 +54,9 @@ urlpatterns = [
     path('m/financeiro/', include('api_mobile.modulos.financeiro')),
     path('m/assistente/', include('api_mobile.modulos.assistente')),
     path('m/email/', include('api_mobile.modulos.email')),
+    path('m/fibras/', include('api_mobile.modulos.fibras')),
+    path('m/contestacao/', include('api_mobile.modulos.contestacao')),
+    path('m/renova/', include('api_mobile.modulos.renova')),
     path('m/facilitador/', include('api_mobile.modulos.facilitador')),
     path('m/gestao_metas/', include('api_mobile.modulos.gestao_metas')),
 ]

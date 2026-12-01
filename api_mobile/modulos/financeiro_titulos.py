@@ -104,6 +104,10 @@ def opcoes(request):
                                                             if tipo else {}))
     return Response({
         'lojas': [loja(l) for l in web.lojas_do(request.user)],
+        # Linhas do rateio: as lojas e, para quem vê todas, a sede administrativa no topo (``lojas_do_rateio``,
+        # financeiro/views.py:144), com o mesmo rótulo da web ("Sede administrativa (Escritório)").
+        'lojas_rateio': [{'id': l.pk, 'nome': getattr(l, 'rotulo_rateio', None) or l.name}
+                         for l in web.lojas_do_rateio(request.user)],
         # Sem loja escolhida só quem vê todas as lojas lança (views.py:417).
         'loja_obrigatoria': lojas_permitidas(request.user) is not None,
         'contas': [{'id': c.pk, 'nome': c.nome, 'loja': c.loja.name if c.loja_id else None}
@@ -164,7 +168,7 @@ def titulo(request, pk):
             Q(objeto_tipo='titulo', objeto_id=str(t.pk))
             | Q(objeto_tipo='baixa', objeto_id__in=[str(b.pk) for b in baixas])).select_related('loja')[:60]]
     pode_editar = pode(user, f'{area}.editar')
-    lojas = list(web.lojas_do(user))
+    lojas = list(web.lojas_do_rateio(user))  # pode_ratear da web conta as lojas do rateio (views.py:543)
     saida = titulo_resumo(t)
     saida.update({
         'codigo_barras': t.codigo_barras or None, 'pix_favorecido': t.pix_favorecido or None,

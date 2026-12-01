@@ -228,12 +228,12 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
           ) : null}
 
           <Secao titulo="Loja e classificação">
-            {!idTitulo && opcoes.lojas.length > 1 ? (
+            {!idTitulo && (opcoes.lojas_rateio ?? opcoes.lojas).length > 1 ? (
               <Alternar rotulo="Ratear entre lojas" valor={ratear} aoMudar={setRatear} ajuda="Cada loja recebe um valor em R$; a soma tem de fechar o valor do lançamento." />
             ) : null}
             {ratear ? (
               <>
-                <EditorRateio lojas={opcoes.lojas} linhas={rateio} aoMudar={setRateio} total={totalRateio} />
+                <EditorRateio lojas={opcoes.lojas_rateio ?? opcoes.lojas} linhas={rateio} aoMudar={setRateio} total={totalRateio} />
                 {erros.rateio ? (
                   <Texto variante="legenda" tom="perigo">
                     {erros.rateio}

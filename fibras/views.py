@@ -515,6 +515,15 @@ def sync_now(request):
 def relatorio(request):
     de, ate = _periodo(request)
     qs = _filtrar_periodo(fibras_visiveis(request.user), de, ate)
+    return render(request, 'fibras/relatorio.html', {
+        **contexto_relatorio(qs),
+        **_ctx_periodo(request, de, ate),
+    })
+
+
+def contexto_relatorio(qs):
+    """Os números do relatório nas vendas ``qs`` (já no recorte e no período). Também usado pelo app
+    (api_mobile/modulos/fibras.py), para os dois mostrarem a mesma conta."""
     total = qs.count() or 1  # evita divisão por zero
     receita_total = qs.aggregate(t=Sum('valor'))['t'] or Decimal('0')
 
@@ -597,7 +606,7 @@ def relatorio(request):
     chart_receita = [float(b['receita']) for b in blocos]
     chart_colors = ['#3B82F6', '#F59E0B', '#EF4444', '#10B981', '#6B7280', '#A855F7']
 
-    return render(request, 'fibras/relatorio.html', {
+    return {
         'blocos': blocos,
         'total': qs.count(),
         'receita_total': receita_total,
@@ -617,8 +626,7 @@ def relatorio(request):
         'chart_qtd': chart_qtd,
         'chart_receita': chart_receita,
         'chart_colors': chart_colors,
-        **_ctx_periodo(request, de, ate),
-    })
+    }
 
 
 @login_required

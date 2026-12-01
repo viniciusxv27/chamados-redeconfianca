@@ -241,6 +241,95 @@ try:
     r = post(cg, 'meta/', {'colaborador': cons3.pk, 'percentual': 50})
     t('meta 50% = 400', r.status_code == 400)
 
+    print('\n== META PROPORCIONAL (DIAS ÚTEIS) E SEM META ==')
+    r = post(cg, 'meta/', {'colaborador': cons2.pk, 'modo': 'PROPORCIONAL', 'dias_uteis': 13, 'dias_uteis_mes': 26})
+    mp2 = MetaProporcional.objects.get(colaborador=cons2)
+    t('Proporcional 13 de 26 DU = 50% da meta', r.status_code == 200 and r.json().get('escolha') == 'PROPORCIONAL'
+      and float(r.json().get('fator')) == 50 and mp2.modo == 'PROPORCIONAL' and mp2.dias_uteis == 13, r.content[:200])
+    r = post(cg, 'meta/', {'colaborador': cons2.pk, 'modo': 'PROPORCIONAL', 'dias_uteis_mes': 26})
+    t('Proporcional sem os dias úteis = 400 com a frase da web', r.status_code == 400 and 'dias úteis' in r.json().get('erro', ''))
+    r = post(cg, 'meta/', {'colaborador': cons1.pk, 'modo': 'SEM_META'})
+    t('Sem meta = fator 0', r.status_code == 200 and r.json().get('escolha') == 'SEM_META' and float(r.json().get('fator')) == 0,
+      r.content[:200])
+    r = post(cv, 'meta/', {'colaborador': cons1.pk, 'modo': 'SEM_META'})
+    t('Ver: Sem meta = 403', r.status_code == 403)
+    r = cg.get(f'{M}/pessoa/{cons2.pk}/')
+    j = r.json()
+    t('pessoa traz a escolha, os DU e a sugestão do mês', j.get('meta_escolha') == 'PROPORCIONAL' and j.get('meta_du') == 13
+      and j.get('meta_du_mes') == 26 and isinstance(j.get('du_do_mes'), int) and j.get('meta_rotulo') == 'Proporcional · 13 de 26 DU', j)
+    r = cg.get(f'{M}/loja/{loja_a.pk}/')
+    j = r.json()
+    p1 = cg.get(f'{M}/pessoa/{cons1.pk}/').json()
+    t('Sem meta no consultor e du_do_mes na loja', p1.get('meta_escolha') == 'SEM_META' and p1.get('meta_pct') == 0
+      and isinstance(j.get('du_do_mes'), int), p1.get('meta_escolha'))
+    t('loja sem competência fechada no Gerenciamento: sem "Metas do mês"', j.get('metas_mes') is None)
+
+    print('\n== METAS DO MÊS (competência fechada) ==')
+    from datetime import date
+    from decimal import Decimal
+    from gestao_metas.models import Competencia, LojaMeta, MetaConsultor, MetaLoja
+    from quadro_hc import metas_mes
+    comp_zz = Competencia.objects.create(mes=date(2099, 1, 1), status=Competencia.FECHADA)
+    lm_a = LojaMeta.objects.create(nome='ZZ HCAPP ALFA', chave='ZZ HCAPP ALFA', setor=loja_a, regiao='ES', ordem=9990)
+    MetaLoja.objects.create(competencia=comp_zz, loja=lm_a, pilar='movel', meta=Decimal('9000'))
+    MetaLoja.objects.create(competencia=comp_zz, loja=lm_a, pilar='fixa', meta=Decimal('30'), nova_meta=30)
+    MetaConsultor.objects.create(competencia=comp_zz, loja=lm_a, pilar='movel', colaborador=cons3, colaborador_nome='ZZ cons3',
+                                 percentual=100, meta=Decimal('3000'), meta_loja=Decimal('9000'), qtd_consultores=1)
+    so_esta = mock.patch.object(metas_mes, 'competencia_do_mes', lambda hoje=None: comp_zz)
+    sync = mock.patch('gestao_metas.power_bi_sync.sincronizar', return_value={'upload': None})
+    so_esta.start()
+    sincronizar = sync.start()
+    try:
+        r = cg.get(f'{M}/loja/{loja_a.pk}/')
+        mm = r.json().get('metas_mes') or {}
+        movel = next((p for p in mm.get('pilares', []) if p['chave'] == 'movel'), {})
+        l3 = next((l for l in mm.get('linhas', []) if l['id'] == cons3.pk), {})
+        t('loja mostra "Metas de janeiro/2099"', mm.get('mes_nome') == 'janeiro/2099' and mm.get('competencia') == '2099-01', mm)
+        t('Móvel: meta 9.000, distribuído 3.000, falta 6.000', movel.get('total') == 9000 and movel.get('soma') == 3000
+          and movel.get('situacao') == 'falta' and movel.get('falta') == 6000, movel)
+        t('linha do consultor com o valor do campo', any(v['pilar'] == 'movel' and v['campo'] == '3000' for v in l3.get('valores', [])), l3)
+        t('a Fixa vai marcada como quantidade', any(p['chave'] == 'fixa' and p['fixa'] for p in mm.get('pilares', [])))
+        r = cg.get(f'{M}/')
+        topo = r.json().get('metas_mes') or {}
+        t('topo do quadro: a loja aparece com falta', any(x['setor'] == loja_a.pk for x in topo.get('com_falta', [])), topo)
+        corpo = {'setor': loja_a.pk, 'colaborador': cons2.pk, 'pilar': 'movel', 'meta': '6.000', 'competencia': '2099-01'}
+        r = post(cv, 'meta-do-mes/', corpo)
+        t('Ver: editar a meta do mês = 403', r.status_code == 403)
+        r = post(cg, 'meta-do-mes/', corpo)
+        j = r.json()
+        t('Gerenciar: grava e fecha a conta da loja', r.status_code == 200 and j.get('situacao') == 'ok' and j.get('soma') == 9000
+          and MetaConsultor.objects.get(competencia=comp_zz, loja=lm_a, pilar='movel', colaborador=cons2).meta == Decimal('6000'), j)
+        t('sincroniza o mês no Power BI (dublê)', sincronizar.called)
+        r = post(cg, 'meta-do-mes/', {**corpo, 'competencia': '2098-12'})
+        t('outra competência = 400', r.status_code == 400 and 'Só a meta do mês' in r.json().get('erro', ''))
+        r = post(cg, 'meta-do-mes/', {**corpo, 'pilar': 'fixa', 'meta': '2,5'})
+        t('Fixa com decimal = 400 (é quantidade)', r.status_code == 400 and 'quantidade' in r.json().get('erro', ''))
+        r = post(cg, 'meta-do-mes/', {**corpo, 'pilar': 'xyz'})
+        t('pilar desconhecido = 400', r.status_code == 400)
+        r = post(cg, 'meta-do-mes/', {**corpo, 'meta': ''})
+        t('campo vazio tira a meta da pessoa no pilar', r.status_code == 200 and r.json().get('situacao') == 'falta'
+          and not MetaConsultor.objects.filter(competencia=comp_zz, loja=lm_a, pilar='movel', colaborador=cons2).exists())
+        comp_zz.status = Competencia.ABERTA
+        comp_zz.save(update_fields=['status'])
+        r = post(cg, 'meta-do-mes/', corpo)
+        t('competência aberta = 400', r.status_code == 400 and 'aberta' in r.json().get('erro', ''))
+        t('competência aberta: a loja não mostra as metas do mês', cg.get(f'{M}/loja/{loja_a.pk}/').json().get('metas_mes') is None)
+    finally:
+        so_esta.stop()
+        sync.stop()
+
+    print('\n== AFASTADO NO AJUSTE MANUAL ==')
+    r = cg.post(f'{BASE}/m/quadro_hc/ajuste/', {'colaborador': cons3.pk, 'funcao': '', 'setor': None, 'situacao': 'AUTO',
+                                               'motivo': '', 'afastamento': 'LICENCA_MEDICA'}, content_type='application/json')
+    t('só o afastamento: grava (o tipo vira o motivo)', r.status_code == 200, r.content[:200])
+    j = cg.get(f'{M}/pessoa/{cons3.pk}/').json()
+    t('pessoa afastada, com o nome do afastamento', j.get('afastado') is True
+      and (j.get('ajuste') or {}).get('afastamento_nome') == 'Licença médica / INSS', j.get('ajuste'))
+    t('opções trazem os tipos de afastamento', any(a['valor'] == 'LICENCA_MEDICA' for a in cg.get(f'{M}/opcoes/').json().get('afastamentos', [])))
+    r = cg.post(f'{BASE}/m/quadro_hc/ajuste/', {'colaborador': cons3.pk, 'funcao': '', 'setor': None, 'situacao': 'AUTO',
+                                               'motivo': '', 'afastamento': ''}, content_type='application/json')
+    t('tirar o ajuste tira o afastamento', r.status_code == 200 and cg.get(f'{M}/pessoa/{cons3.pk}/').json().get('afastado') is False)
+
     print('\n== CARTEIRAS ==')
     r = post(cg, 'carteiras/salvar/', {'nome': 'ZZ Carteira App', 'coordenador_nome': 'ZZ Coord', 'ordem': 998,
                                        'lojas': [loja_a.pk, loja_b.pk]})

@@ -31,8 +31,9 @@ function CartaoLinha({ linha, pilares, vivo }: { linha: LinhaPrevia; pilares: Im
       {pilares.map((p) => {
         const c = linha.pilares[p.valor];
         if (!c) return null;
+        // Fixa é quantidade (templates/gestao_metas/importacao.html, 01/12/2026): só a contagem, sem a receita.
         const fixa = p.valor === 'fixa' && !vivo;
-        const gravado = c.atual != null || c.atual_qtd != null;
+        const gravado = fixa ? c.atual_qtd != null : c.atual != null;
         return (
           <View key={p.valor} className="flex-row items-start gap-2" style={{ borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 6 }}>
             <Texto variante="legenda" tom="suave" style={{ width: 92 }}>
@@ -40,13 +41,11 @@ function CartaoLinha({ linha, pilares, vivo }: { linha: LinhaPrevia; pilares: Im
             </Texto>
             <View className="flex-1 items-end">
               <Texto variante="corpoForte">
-                {num(c.valor, vivo ? 1 : 2)}
-                {fixa ? ` · ${num(c.qtd, 0)} (TV ${num(c.tv, 0)})` : ''}
+                {fixa ? `${num(c.qtd, 0)}${c.tv ? ` (TV ${num(c.tv, 0)})` : ''}` : num(c.valor, vivo ? 1 : 2)}
               </Texto>
               {gravado ? (
                 <Texto variante="legenda" tom="fraco">
-                  gravado: {num(c.atual, vivo ? 1 : 2)}
-                  {fixa ? ` · ${num(c.atual_qtd, 0)}` : ''}
+                  gravado: {fixa ? num(c.atual_qtd, 0) : num(c.atual, vivo ? 1 : 2)}
                 </Texto>
               ) : null}
             </View>
@@ -123,6 +122,7 @@ export default function ConferirImportacao() {
           {data.nao_reconhecidas.length ? (
             <Aviso tom="aviso" icone="storefront-outline" texto={`Lojas que não reconheci (ficam de fora): ${data.nao_reconhecidas.join(', ')}. Inclua o nome em "Outros nomes" em Lojas e suba de novo.`} />
           ) : null}
+          {data.aviso_fixa ? <Aviso tom="aviso" icone="information-circle-outline" texto={data.aviso_fixa} /> : null}
           {data.falhas.length ? <Aviso tom="perigo" texto={`Meses que o banco não devolveu: ${data.falhas.join(' · ')}`} /> : null}
           {data.ignoradas.length ? (
             <Cartao style={{ padding: 14, gap: 4 }}>
@@ -151,7 +151,7 @@ export default function ConferirImportacao() {
                   <Texto variante="titulo3">{grade.rotulo.charAt(0).toUpperCase() + grade.rotulo.slice(1)}</Texto>
                   {data.pilares.some((p) => p.valor === 'fixa') ? (
                     <Texto variante="legenda" tom="fraco">
-                      Fixa: R$ · quantidade (TV).
+                      Fixa em quantidade (TV).
                     </Texto>
                   ) : null}
                   {filtrar(grade.linhas).map((l, i) => (

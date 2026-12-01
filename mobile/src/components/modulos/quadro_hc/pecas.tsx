@@ -181,7 +181,8 @@ export function SelosPessoa({ pessoa: p }: { pessoa: PessoaHC }) {
       {p.sai_em ? <Selo texto={`Sai ${dataCurta(p.sai_em, false)}`} cor={estado.perigo} ponto={false} /> : null}
       {p.demissao_antiga ? <Selo texto={`Demissão ${dataCurta(p.demissao_antiga)} no cadastro`} cor={estado.perigo} ponto={false} /> : null}
       {p.origem_funcao === 'grupo' ? <Selo texto="Gerente pelo grupo" cor={estado.info} ponto={false} /> : null}
-      {p.ajuste ? <Selo texto="Ajuste manual" cor="#6B7280" ponto={false} /> : null}
+      {p.ajuste && (p.ajuste.funcao || p.ajuste.setor_nome || p.ajuste.situacao === 'INCLUIR') ? <Selo texto="Ajuste manual" cor="#6B7280" ponto={false} /> : null}
+      {p.afastado ? <Selo texto={`Afastado · ${(p.ajuste?.afastamento_nome ?? '').toLowerCase()}`} cor="#6B7280" ponto={false} /> : null}
       {p.experiencia ? <Selo texto="Experiência em 7 dias" cor={estado.alerta} ponto={false} /> : null}
       {p.agendadas.length ? <Selo texto={`Agendada ${dataCurta(p.agendadas[0]!.data, false)}`} cor={estado.alerta} ponto={false} /> : null}
     </View>
@@ -192,7 +193,7 @@ export function CartaoPessoa({ pessoa, onPress }: { pessoa: PessoaHC; onPress: (
   const cores = useCores();
   const cor = corDoGrupo(pessoa.grupo);
   return (
-    <Cartao onPress={onPress} acessibilidade={`Abrir ${pessoa.nome}`} style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <Cartao onPress={onPress} acessibilidade={`Abrir ${pessoa.nome}`} style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pessoa.afastado ? 0.55 : 1 }}>
       <Avatar nome={pessoa.nome} tamanho={44} borda={cor} />
       <View className="flex-1 gap-1">
         <Texto variante="corpoForte" numberOfLines={1}>

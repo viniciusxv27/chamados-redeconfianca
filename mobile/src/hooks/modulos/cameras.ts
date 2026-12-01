@@ -175,6 +175,15 @@ export function useInstaladorGravador(id: number) {
   return useMutation({ mutationFn: () => cameras.instalador(id) });
 }
 
+/** Pede ao agente da loja a conexão automática pela API Intelbras (vale no próximo sinal). */
+export function useConectarApi(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: () => cameras.conectarApi(id),
+    onSuccess: (r) => cliente.setQueryData(['m', 'cameras', 'gravador', id], r.gravador),
+  });
+}
+
 /** Liga, troca a chave ou desliga a conexão direta Intelbras da loja. */
 export function useConexaoDireta(id: number) {
   const cliente = useQueryClient();

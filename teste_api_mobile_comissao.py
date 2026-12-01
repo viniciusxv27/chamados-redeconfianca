@@ -314,9 +314,13 @@ try:
                 silencioso(cv.commission_view, req)
             web = capturado.get('ctx', {}).get('data')
             api = resp.data.get('dados')
-            t('gerente real: RV total igual à web', api and web
-              and abs(api['total'] - round(web['totais']['remuneracao_final'], 2)) < 0.01,
-              (api and api['total'], web and web['totais']['remuneracao_final']))
+            if resp.data.get('somente_atingimentos'):
+                # "Somente atingimentos" ligado na versão (users/commission_somente.py): a API manda R$ como null.
+                t('gerente real: somente atingimentos, sem R$ na API', api and api['total'] is None)
+            else:
+                t('gerente real: RV total igual à web', api and web
+                  and abs(api['total'] - round(web['totais']['remuneracao_final'], 2)) < 0.01,
+                  (api and api['total'], web and web['totais']['remuneracao_final']))
             ids_web = {u.id for u in capturado['ctx'].get('sector_users', [])}
             ids_api = {p['id'] for p in mod.pessoas_visiveis(ger_real, 'gerente', urls, ref_padrao)}
             t('gerente real: o seletor tem as mesmas pessoas da web', ids_web == ids_api, (ids_web ^ ids_api))
@@ -326,6 +330,15 @@ finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)
     print('\nrollback: nada deste teste foi gravado no banco.')
+
+print('\n== COORDENADOR SEM P. INDIVIDUAL / P. COLETIVA (commission_views.py sem_premios) ==')
+_processado = {'pilares': [{'nome': 'Móvel'}], 'comissoes': {}, 'alto_desempenho': {}, 'bonus': {}, 'hunter': {},
+               'totais': {}, 'info': {}}
+_ref = {'year': 2026, 'month': 11, 'phase': None, 'cache_suffix': ''}
+for _tipo, _esperado in (('coordenador', True), ('cn', False), ('gerente', False)):
+    with mock.patch.object(mod, '_planilha', return_value=(_tipo, {'success': True}, _processado)):
+        _dados, _erro = mod.calcular_comissao(None, 'superadmin', None, {}, _ref)
+    t(f'{_tipo}: sem_premios = {_esperado}', _erro is None and _dados.get('sem_premios') is _esperado, _dados and _dados.get('sem_premios'))
 
 print(f'\n{ok} OK / {fail} falhas')
 sys.exit(1 if fail else 0)

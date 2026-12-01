@@ -133,6 +133,14 @@ try:
     t('editor grava a meta (formato brasileiro)', r.status_code == 200 and m and m.meta == Decimal('15700.50')
       and r.json()['linha']['meta'] == 15700.5 and r.json()['linha']['alvo'] == 15700.5, r.content[:300])
     t('a variação vem recalculada (M×M = meta ÷ último mês − 1)', abs(r.json()['linha']['mxm'] - (15700.5 / 4000 - 1)) < 1e-3)
+    # 01/12/2026: "Meta por consultor" = meta da loja ÷ HC do Quadro de HC (gestao_metas/servicos.py:_por_consultor).
+    with mock.patch('gestao_metas.servicos.hc_das_lojas', return_value={setor.pk: 4}):
+        jm = c_ed.get(f'{M}/2099-01/', {'pilar': 'movel'}).json()
+    lm = next((x for x in jm.get('linhas', []) if x['loja_id'] == loja_a.pk), {})
+    lb = next((x for x in jm.get('linhas', []) if x['loja_id'] == loja_b.pk), {})
+    t('meta por consultor: 15.700,50 ÷ 4 CNs', lm.get('hc') == 4 and abs((lm.get('meta_por_cn') or 0) - 3925.125) < 0.01, lm.get('meta_por_cn'))
+    t('loja sem setor: sem HC', not lb.get('hc') and lb.get('meta_por_cn') is None)
+    t('rede também traz a meta por consultor', 'meta_por_cn' in jm['rede'] and 'hc' in jm['rede'])
     t('fica no histórico', HistoricoMeta.objects.filter(competencia=comp, loja=loja_a, campo='meta', por=editor).exists())
     r = post(c_vi, url, {'loja': loja_a.pk, 'pilar': 'movel', 'campo': 'meta', 'valor': '1'})
     m.refresh_from_db()

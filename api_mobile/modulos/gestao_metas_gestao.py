@@ -232,6 +232,8 @@ def importacao(request, pk):
              'nao_reconhecidas': dados.get('nao_reconhecidas') or [], 'falhas': dados.get('falhas') or [],
              # Arquivo da Vivo de outro mês que o da competência (importacao.previa_meta_vivo).
              'aviso_mes': dados.get('aviso_mes') or None,
+             # Base sem "Serviço Técnico": cada venda de Fixa conta 1 como banda larga (importacao.py, 01/12/2026).
+             'aviso_fixa': dados.get('aviso_fixa') or None,
              'ignoradas': [{'motivo': k, 'n': v} for k, v in (dados.get('ignoradas') or {}).items()],
              'pilares': [{'valor': p, 'rotulo': n} for p, n in ctx.get('pilares_da_previa', [])]}
     if 'grades' in ctx:

@@ -84,9 +84,25 @@ export type Quadro = {
   carteiras: CarteiraHC[];
   sem_loja: { id: number; nome: string; cargo: string }[];
   fora: { id: number; nome: string; cargo: string; loja: string; motivo: string }[];
+  /** Resumo "Metas de <mês>" (competência do mês fechada no Gerenciamento de metas); null = não há o que mostrar. */
+  metas_mes?: {
+    mes_nome: string;
+    lojas: number;
+    com_falta: { setor: number; nome: string; pilares: string[] }[];
+    com_sobra: { setor: number; nome: string; pilares: string[] }[];
+  } | null;
 };
 
-export type AjustePessoa = { funcao: string; setor: number | null; setor_nome: string; situacao: SituacaoAjuste; motivo: string } | null;
+export type AjustePessoa = {
+  funcao: string;
+  setor: number | null;
+  setor_nome: string;
+  situacao: SituacaoAjuste;
+  motivo: string;
+  /** Afastado (licença, INSS…): '' = não está afastado. Só muda a aparência; a conta segue a situação. */
+  afastamento?: string;
+  afastamento_nome?: string;
+} | null;
 
 export type PessoaHC = {
   id: number;
@@ -122,9 +138,56 @@ export type PessoaHC = {
   alerta: boolean;
   experiencia: boolean;
   e_consultor: boolean;
+  /** Afastado pelo ajuste manual: aparece esmaecido no quadro, a conta não muda. */
+  afastado?: boolean;
+  /** Quanto da meta cheia (0–100): Sem meta = 0; Proporcional = DU ÷ DU do mês. */
   meta_pct: number | null;
+  meta_rotulo?: string | null;
+  /** O select "Meta" da web: '100' | '80' | '60' | 'PROPORCIONAL' | 'SEM_META'. */
+  meta_escolha?: EscolhaMeta;
+  meta_du?: number | null;
+  meta_du_mes?: number | null;
   setor_id: number | null;
   setor_cadastro: number | null;
+};
+
+export type EscolhaMeta = '100' | '80' | '60' | 'PROPORCIONAL' | 'SEM_META';
+
+export type NovaMeta = { colaborador: number; escolha: EscolhaMeta; dias_uteis?: number; dias_uteis_mes?: number };
+
+export type PilarMetaMes = {
+  chave: string;
+  nome: string;
+  fixa: boolean;
+  total: number | null;
+  soma: number;
+  situacao: 'ok' | 'falta' | 'sobra' | 'sem_meta';
+  falta: number | null;
+  sobra: number | null;
+};
+
+/** "Metas de <mês>" da loja: a meta de cada consultor por pilar (só com a competência do mês fechada). */
+export type MetasDoMes = {
+  mes_nome: string;
+  competencia: string;
+  pilares: PilarMetaMes[];
+  linhas: { id: number; nome: string; rotulo: string; no_quadro: boolean; valores: { pilar: string; fixa: boolean; campo: string }[] }[];
+  faltando: string[];
+  sobrando: string[];
+};
+
+export type MetaDoMesSalva = {
+  ok: boolean;
+  msg: string;
+  pilar: string;
+  pilar_nome: string;
+  fixa: boolean;
+  meta: string;
+  total: number | null;
+  soma: number;
+  situacao: PilarMetaMes['situacao'];
+  falta: number;
+  sobra: number;
 };
 
 export type LojaDetalhe = {
@@ -136,6 +199,8 @@ export type LojaDetalhe = {
   vagas: { id: number; cargo: string; observacao: string; aberta_em: string | null; aberta_por: string }[];
   vagas_previstas: { grupo: string; real: number; previsto: number }[];
   previsto: { funcao: string; quantidade: number }[];
+  du_do_mes?: number;
+  metas_mes?: MetasDoMes | null;
 };
 
 export type PessoaDetalhe =
@@ -145,6 +210,7 @@ export type PessoaDetalhe =
       carteira: string;
       historico: { quando: string; frase: string; origem: 'quadro' | 'cadastro' }[];
       pode_gerenciar: boolean;
+      du_do_mes?: number;
     })
   | { id: number; nome: string; cargo: string; fora: true; loja_cadastro: string; ajuste: AjustePessoa; pode_gerenciar: boolean };
 
@@ -152,10 +218,11 @@ export type OpcoesQuadro = {
   cargos: string[];
   funcoes: string[];
   situacoes_ajuste: { valor: SituacaoAjuste; rotulo: string }[];
+  afastamentos?: { valor: string; rotulo: string }[];
   setores: { id: number; nome: string }[];
 };
 
-export type NovoAjuste = { colaborador: number; funcao: string; setor: number | null; situacao: SituacaoAjuste; motivo: string };
+export type NovoAjuste = { colaborador: number; funcao: string; setor: number | null; situacao: SituacaoAjuste; motivo: string; afastamento?: string };
 
 
 // ── Ações (api_mobile/modulos/quadro_hc_acoes.py) ──────────────────────────
@@ -403,8 +470,14 @@ export const quadroHC = {
     const { data } = await api.post<Resposta>(`/m/quadro_hc/vagas/${id}/fechar/`);
     return data;
   },
-  async salvarMeta(colaborador: number, percentual: number) {
-    const { data } = await api.post<Resposta & { percentual: number }>('/m/quadro_hc/meta/', { colaborador, percentual });
+  async salvarMeta({ colaborador, escolha, dias_uteis, dias_uteis_mes }: NovaMeta) {
+    const corpo = /^\d+$/.test(escolha) ? { colaborador, percentual: Number(escolha) } : { colaborador, modo: escolha, dias_uteis, dias_uteis_mes };
+    const { data } = await api.post<Resposta & { percentual: number; escolha: EscolhaMeta; fator: number; rotulo: string }>('/m/quadro_hc/meta/', corpo);
+    return data;
+  },
+  /** Meta de um consultor num pilar, à mão (só a do mês, competência fechada); vazio tira a meta. */
+  async salvarMetaDoMes(setor: number, colaborador: number, pilar: string, meta: string, competencia: string) {
+    const { data } = await api.post<MetaDoMesSalva>('/m/quadro_hc/meta-do-mes/', { setor, colaborador, pilar, meta, competencia });
     return data;
   },
 

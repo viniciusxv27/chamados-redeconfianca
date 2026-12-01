@@ -28,6 +28,12 @@ function vibrar() {
 }
 
 /** Número da API → texto para o campo (vírgula decimal, sem milhar — o portal lê os dois jeitos). */
+/** "Meta por consultor" (templates/gestao_metas/_por_cn.html): a meta ÷ HC do Quadro de HC, todos como 100%. */
+function textoPorConsultor(linha: LinhaMeta, fixa: boolean) {
+  if (linha.meta_por_cn != null) return `${fixa ? numero(linha.meta_por_cn, 1) : valorDoPilar(linha.meta_por_cn, false)} (÷ ${linha.hc} CN${linha.hc === 1 ? '' : 's'})`;
+  return linha.hc ? '—' : 'sem HC';
+}
+
 function paraCampo(v: number | null | undefined) {
   if (v == null) return '';
   return String(v).replace('.', ',');
@@ -154,6 +160,7 @@ export default function CompetenciaMetas() {
                     <Referencia rotulo="Meta Vivo" valor={valorDoPilar(doPilar.rede.meta_vivo, doPilar.fixa)} />
                     <Referencia rotulo={`Meta ${data.rotulos.mes_anterior}`} valor={valorDoPilar(doPilar.rede.meta_anterior, doPilar.fixa)} />
                   </View>
+                  <LinhaValor rotulo="Meta por consultor (÷ HC do Quadro)" valor={textoPorConsultor(doPilar.rede, doPilar.fixa)} />
                   {doPilar.rede.alvo != null ? <Variacoes linha={doPilar.rede} /> : null}
                   {doPilar.grupos.length ? (
                     <View className="gap-1" style={{ marginTop: 4 }}>
@@ -283,6 +290,7 @@ function FolhaLoja({ comp, linha, feito, aoFechar }: { comp: Competencia; linha:
             </>
           ) : null}
           {feito != null ? <LinhaValor rotulo={`Realizado até agora (${rot.competencia})`} valor={valorDoPilar(feito, fixa)} cor={estado.sucesso} /> : null}
+          <LinhaValor rotulo="Meta por consultor" valor={textoPorConsultor(linha, fixa)} />
         </Cartao>
         {linha.alvo != null ? <Variacoes linha={linha} /> : null}
 

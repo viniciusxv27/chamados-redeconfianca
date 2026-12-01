@@ -80,6 +80,8 @@ export type Painel = {
 
 export type Opcoes = {
   lojas: Loja[];
+  /** Lojas das linhas do rateio: as lojas e, para quem vê todas, a sede administrativa no topo. */
+  lojas_rateio?: Loja[];
   loja_obrigatoria: boolean;
   contas: { id: number; nome: string; loja: string | null }[];
   planos: { id: number; nome: string }[];
