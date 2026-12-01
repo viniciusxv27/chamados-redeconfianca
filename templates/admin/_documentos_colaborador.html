@@ -1,10 +1,13 @@
-{% comment %}Documentos do colaborador, por categoria (perfil e edição do cadastro). Recebe `alvo`.{% endcomment %}
+{% comment %}Documentos do colaborador, por categoria (perfil e edição do cadastro). Recebe `alvo`; com `recolhivel` (perfil, 01/12/2026) começa recolhido e abre no clique — o script do recolher fica na página.{% endcomment %}
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden" id="documentos">
-    <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between gap-3 flex-wrap">
+    <div class="px-6 py-4 {% if not recolhivel %}border-b{% endif %} border-gray-200 flex items-center justify-between gap-3 flex-wrap" {% if recolhivel %}data-recolher-cabeca{% endif %}>
         <h3 class="text-lg font-semibold text-gray-900 flex items-center">
+            {% if recolhivel %}<button type="button" class="flex items-center text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    data-recolher="docsCorpo{{ alvo.id }}" aria-expanded="false" aria-controls="docsCorpo{{ alvo.id }}" title="Mostrar / ocultar os documentos">{% endif %}
             <i class="fas fa-folder-open text-gray-500 mr-2"></i>
             Documentos
             <span class="ml-2 text-sm font-normal text-gray-500">({{ documents|length }})</span>
+            {% if recolhivel %}<i class="fas fa-chevron-down ml-2 text-sm text-gray-400 transition-transform" data-recolher-seta aria-hidden="true"></i></button>{% endif %}
         </h3>
         <div class="flex items-center gap-2 flex-wrap">
             {% if pode_configurar_documentos %}
@@ -20,7 +23,7 @@
         </div>
     </div>
 
-    <div class="p-6">
+    <div class="p-6" id="docsCorpo{{ alvo.id }}" {% if recolhivel %}hidden{% endif %}>
         <nav class="flex gap-1.5 flex-wrap mb-4" aria-label="Categorias de documento">
             {% for g in grupos_documentos %}
             <a href="#doc-{{ g.categoria|lower }}" data-cat-secao="{{ g.categoria }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium {% if g.lista %}border-gray-300 text-gray-700 bg-white hover:bg-gray-50{% else %}border-dashed border-gray-200 text-gray-400{% endif %}">

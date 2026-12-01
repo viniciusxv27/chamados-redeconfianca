@@ -255,19 +255,24 @@
         </div>
 
         <!-- Documentos -->
-        {% include 'admin/_documentos_colaborador.html' with alvo=target %}
+        {% include 'admin/_documentos_colaborador.html' with alvo=target recolhivel=True %}
 
         <!-- Documentos para assinatura (app documentos) -->
-        <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900 flex items-center">
-                    <i class="fas fa-file-signature text-gray-500 mr-2"></i>
-                    Documentos para Assinatura
+        <div class="bg-white rounded-xl shadow-sm overflow-hidden" id="documentosAssinatura">
+            <div class="px-6 py-4 border-gray-200" data-recolher-cabeca>
+                <h3 class="text-lg font-semibold text-gray-900">
+                    <button type="button" class="flex items-center text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            data-recolher="assinaturaCorpo" aria-expanded="false" aria-controls="assinaturaCorpo" title="Mostrar / ocultar os documentos para assinatura">
+                        <i class="fas fa-file-signature text-gray-500 mr-2"></i>
+                        Documentos para Assinatura
+                        <span class="ml-2 text-sm font-normal text-gray-500">({{ pending_documents|length }} pendente{{ pending_documents|length|pluralize }} · {{ signed_documents|length }} assinado{{ signed_documents|length|pluralize }})</span>
+                        <i class="fas fa-chevron-down ml-2 text-sm text-gray-400 transition-transform" data-recolher-seta aria-hidden="true"></i>
+                    </button>
                 </h3>
                 <p class="text-sm text-gray-500 mt-1">Documentos eletrônicos enviados para este colaborador assinar.</p>
             </div>
 
-            <div class="p-6 space-y-6">
+            <div class="p-6 space-y-6" id="assinaturaCorpo" hidden>
                 <!-- Pendentes de assinatura -->
                 <div>
                     <h4 class="text-sm font-semibold text-amber-700 mb-3 flex items-center">
@@ -456,4 +461,37 @@
     }
 </script>
 {% endif %}
+<script>
+/* "Documentos" e "Documentos para Assinatura" começam recolhidos (01/12/2026); o título abre e fecha.
+   Voltando de um envio (#documentos, #doc-…), a seção já abre para mostrar o que entrou. */
+(function () {
+    function abrir(botao, aberto) {
+        var corpo = document.getElementById(botao.getAttribute('aria-controls'));
+        if (!corpo) return;
+        corpo.hidden = !aberto;
+        botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+        var seta = botao.querySelector('[data-recolher-seta]');
+        if (seta) seta.style.transform = aberto ? 'rotate(180deg)' : '';
+        var cabeca = botao.closest('[data-recolher-cabeca]');
+        if (cabeca) cabeca.classList.toggle('border-b', aberto);
+    }
+    var botoes = document.querySelectorAll('[data-recolher]');
+    botoes.forEach(function (b) {
+        b.addEventListener('click', function () { abrir(b, b.getAttribute('aria-expanded') !== 'true'); });
+    });
+    function pelaAncora() {
+        var h = location.hash || '';
+        botoes.forEach(function (b) {
+            var secao = b.closest('#documentos, #documentosAssinatura');
+            var alvo = h ? document.getElementById(decodeURIComponent(h.slice(1))) : null;
+            if (secao && alvo && secao.contains(alvo)) {
+                abrir(b, true);
+                if (alvo !== secao) alvo.scrollIntoView();
+            }
+        });
+    }
+    pelaAncora();
+    window.addEventListener('hashchange', pelaAncora);
+})();
+</script>
 {% endblock %}
