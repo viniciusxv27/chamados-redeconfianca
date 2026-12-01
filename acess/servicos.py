@@ -274,6 +274,29 @@ def editar_dados(c, dados, versao, usuario=None, request=None):
 
 
 @transaction.atomic
+def definir_login_usado(c, outro, versao, usuario=None, request=None):
+    """Anota (ou tira) que esta pessoa usa o login de outra ficha (01/12/2026). Só registro: nada muda nos acessos."""
+    c = _travar(c)
+    conferir_versao(c, versao)
+    if outro is not None and outro.pk == c.pk:
+        raise RegraAcess('Escolha outra pessoa: aqui se anota o login de outra ficha que esta pessoa usa.')
+    if outro is not None and outro.login_usado_id == c.pk:
+        raise RegraAcess(f'{outro.nome} já está anotado como usando o login de {c.nome}. Tire de lá primeiro.')
+    antes = c.login_usado
+    if (antes.pk if antes else None) == (outro.pk if outro else None):
+        return c
+    def rotulo(x):
+        return f'{x.nome} ({x.login})' if x and x.login else (x.nome if x else '')
+    c.login_usado = outro
+    _salvar(c, ['login_usado'])
+    descricao = (f'Anotou que {c.nome} usa o login de {rotulo(outro)}' if outro
+                 else f'Tirou a anotação de login usado de {c.nome}')
+    registrar(request, 'DADOS', 'DADOS', descricao, colaborador=c, usuario=usuario,
+              antes={'login_usado': rotulo(antes)}, depois={'login_usado': rotulo(outro)})
+    return c
+
+
+@transaction.atomic
 def transferir(c, local, loja_vinculo, versao, usuario=None, request=None):
     c = _travar(c)
     conferir_versao(c, versao)

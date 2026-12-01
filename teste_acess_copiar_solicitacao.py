@@ -108,7 +108,7 @@ try:
         t('sem JavaScript continua salvando com a mensagem', c.telefone == '27 97777-3333'
           and 'Dados salvos.' in [str(m) for m in r.context['messages']])
         h = co.get(f'/acess/colaborador/{c.id}/').content.decode()
-        t('ficha marca os blocos que salvam na tela', h.count('" data-ficha-form') == 3 and 'data-autosalvar' in h
+        t('ficha marca os blocos que salvam na tela (sistemas, dados, login usado, local; 01/12/2026)', h.count('" data-ficha-form') == 4 and 'data-autosalvar' in h
           and 'beforeunload' in h)
 
         print('— Copiar')

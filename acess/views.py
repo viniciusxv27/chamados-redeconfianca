@@ -274,7 +274,7 @@ def exportar(request):
 @login_required
 @exige('colaboradores.ver')
 def ficha(request, pk):
-    c = get_object_or_404(Colaborador.objects.select_related('local', 'loja_vinculo', 'user'), pk=pk)
+    c = get_object_or_404(Colaborador.objects.select_related('local', 'loja_vinculo', 'user', 'login_usado'), pk=pk)
     return render(request, 'acess/ficha.html', _ctx(
         request, 'colaboradores', c=c, sistemas=[(s, c.status_de(s)) for s in SISTEMAS], status_opcoes=STATUS_SISTEMA,
         unidades=lojas_do_acess(), setores=Sector.objects.order_by('name'),
@@ -282,7 +282,11 @@ def ficha(request, pk):
         historico=list(c.historico.all()[:40]) if pode(request.user, 'historico.ver') else None,
         perfil_requerido=sv.rotulo_perfil(sv.perfil_regional_requerido(c)), etapas=ETAPAS,
         modelos=ModeloMensagem.objects.all(), motivos=MOTIVOS_CHAMADO, sistemas_chamado=SISTEMAS_CHAMADO,
-        xmls_gefac=list(c.xmls_gefac.select_related('enviado_por')), pode_xml_gefac=_pode_xml_gefac(request.user)))
+        xmls_gefac=list(c.xmls_gefac.select_related('enviado_por')), pode_xml_gefac=_pode_xml_gefac(request.user),
+        # "Login usado": as outras fichas para escolher (ativas, e a já escolhida mesmo se desligada) e quem usa o desta.
+        opcoes_login_usado=list(Colaborador.objects.filter(Q(status=Colaborador.ATIVO) | Q(pk=c.login_usado_id))
+                                .exclude(pk=c.pk).only('id', 'nome', 'login', 'status').order_by('nome')),
+        usam_meu_login=list(c.usam_meu_login.only('id', 'nome', 'login', 'status').order_by('nome'))))
 
 
 @login_required
@@ -295,7 +299,8 @@ def ficha_acao(request, pk):
     p, u = request.POST, request.user
     acao, versao = p.get('acao'), p.get('versao')
     por_fetch = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
-    precisa = {'dados': 'colaboradores.editar', 'transferir': 'colaboradores.transferir',
+    precisa = {'dados': 'colaboradores.editar', 'login_usado': 'colaboradores.editar',
+               'transferir': 'colaboradores.transferir',
                'sistemas': 'sistemas.concluir', 'excluir': 'colaboradores.excluir'}.get(acao)
     if not precisa or not pode(u, precisa):
         aviso = 'Esta ação não está liberada para o seu usuário.'
@@ -308,6 +313,14 @@ def ficha_acao(request, pk):
             c = sv.editar_dados(c, {k: p.get(k) for k in ('nome', 'cpf', 'nascimento', 'email', 'telefone', 'cargo')},
                                 versao, u, request)
             msg = 'Dados salvos.'
+        elif acao == 'login_usado':
+            outro = None
+            if (p.get('login_usado') or '').strip():
+                outro = Colaborador.objects.filter(pk=_int(p.get('login_usado'))).first()
+                if outro is None:
+                    raise sv.RegraAcess('Pessoa não encontrada.')
+            c = sv.definir_login_usado(c, outro, versao, u, request)
+            msg = 'Login usado salvo.'
         elif acao == 'transferir':
             c = sv.transferir(c, _setor(p.get('local')), _setor(p.get('loja_vinculo')), versao, u, request)
             msg = 'Local e vínculo salvos.'
@@ -332,7 +345,7 @@ def ficha_acao(request, pk):
                                        'cargo': c.cargo, 'nascimento': c.nascimento.isoformat() if c.nascimento else ''},
                              'sistemas': {s: c.status_de(s) for s in SISTEMAS},
                              'copia': {k: v for _r, k, v in c.dados_para_copiar()}, 'copia_tudo': c.texto_para_copiar,
-                             'recarregar': acao == 'transferir'})
+                             'recarregar': acao in ('transferir', 'login_usado')})
     messages.success(request, msg)
     return redirect('acess:ficha', pk)
 

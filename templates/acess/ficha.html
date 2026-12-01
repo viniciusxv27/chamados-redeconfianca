@@ -133,6 +133,22 @@
         {% if c.user %}<p class="text-[11px] text-gray-500"><i class="fas fa-link"></i> Usuário do portal: {{ c.user.get_full_name }} · {{ c.get_origem_display }}</p>{% endif %}
     </form>
 
+    {# Login usado (01/12/2026): registro de que esta pessoa usa o login de outra ficha. #}
+    <form method="post" action="{% url 'acess:ficha_acao' c.id %}" class="ac-card p-4 space-y-2.5" data-ficha-form id="acLoginUsado">
+        {% csrf_token %}<input type="hidden" name="acao" value="login_usado"><input type="hidden" name="versao" value="{{ c.versao }}">
+        <h2 class="font-bold text-sm"><i class="fas fa-user-group text-gray-400 mr-1.5"></i>Login usado</h2>
+        <div><label class="ac-label" for="acLoginUsadoCampo">Usa o login de</label>
+            <select name="login_usado" id="acLoginUsadoCampo" class="ac-input" {% if not p.colaboradores_editar %}disabled{% endif %}>
+                <option value="">O próprio login (ninguém)</option>
+                {% for o in opcoes_login_usado %}<option value="{{ o.id }}" {% if c.login_usado_id == o.id %}selected{% endif %}>{{ o.nome }}{% if o.login %} · {{ o.login }}{% endif %}{% if o.status != 'ATIVO' %} · desligado{% endif %}</option>{% endfor %}
+            </select>
+            <p class="text-[10px] text-gray-400 mt-0.5">Só para ficar registrado que esta pessoa entra com o login de outra. Não muda nenhum acesso.</p></div>
+        {% if c.login_usado %}<p class="text-[11px] text-gray-600"><i class="fas fa-arrow-right text-gray-400"></i> Usa o login de <a href="{% url 'acess:ficha' c.login_usado_id %}" class="font-semibold underline">{{ c.login_usado.nome }}</a>{% if c.login_usado.login %} · <span class="tabular">{{ c.login_usado.login }}</span>{% endif %}</p>{% endif %}
+        {% if usam_meu_login %}<p class="text-[11px] text-gray-600"><i class="fas fa-arrow-left text-gray-400"></i> Usam o login desta pessoa: {% for o in usam_meu_login %}<a href="{% url 'acess:ficha' o.id %}" class="font-semibold underline">{{ o.nome }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+        {% if p.colaboradores_editar and c.status == 'ATIVO' %}<button class="ac-btn ac-btn-claro w-full justify-center" data-livre><i class="fas fa-check"></i>Salvar login usado</button>
+        <p class="text-[11px] text-center text-gray-500" data-situacao></p>{% endif %}
+    </form>
+
     {# Local e vínculo #}
     <form method="post" action="{% url 'acess:ficha_acao' c.id %}" class="ac-card p-4 space-y-2.5" data-ficha-form>
         {% csrf_token %}<input type="hidden" name="acao" value="transferir"><input type="hidden" name="versao" value="{{ c.versao }}">

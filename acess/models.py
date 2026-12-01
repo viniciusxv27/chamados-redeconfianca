@@ -74,6 +74,9 @@ class Colaborador(models.Model):
     loja_vinculo = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True,
                                      related_name='+', verbose_name='Loja de vínculo')
     login = models.CharField('Login / matrícula', max_length=40, blank=True)
+    # "Login usado" (01/12/2026): registro de que esta pessoa usa o login de outra (a ficha dona do login).
+    login_usado = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='usam_meu_login',
+                                    verbose_name='Login usado', help_text='A ficha de quem é o login que esta pessoa usa.')
     sistemas = models.JSONField(default=dict, blank=True)
 
     etapa = models.PositiveSmallIntegerField(default=1, db_index=True)
