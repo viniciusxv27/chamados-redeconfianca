@@ -141,8 +141,22 @@ def _pode_ver_fechamento(user):
     return pode_ver(user)
 
 
+def lojas_do_rateio(user):
+    """Lojas que entram no rateio: as lojas liberadas e, para quem vê todas, a sede administrativa (Escritório)."""
+    lista = list(lojas_do(user))
+    if lojas_permitidas(user) is None:
+        ja = {l.pk for l in lista}
+        from users.models import Sector
+        for sede in Sector.objects.filter(name__iregex=r'^\s*(escrit[oó]rio|sede\s+adm)').exclude(name__istartswith='loja'):
+            if sede.pk not in ja:
+                sede.rotulo_rateio = 'Sede administrativa' + ('' if 'sede' in sede.name.lower() else f' ({sede.name})')
+                lista.insert(0, sede)
+    return lista
+
+
 def _formulario_basico(request, tipo=None):
     return {
+        'lojas_rateio': lojas_do_rateio(request.user),
         'lojas': lojas_do(request.user),
         'contas': ContaBancaria.objects.filter(ativa=True),
         'planos': PlanoConta.objects.filter(ativa=True, analitica=True,
@@ -444,7 +458,7 @@ def ler_rateio(request, total):
     total = Decimal(total or 0)
     if total <= 0:
         raise Invalido('Rateio: informe o valor do lançamento antes de ratear.')
-    permitidas = {l.pk: l for l in lojas_do(request.user)}
+    permitidas = {l.pk: l for l in lojas_do_rateio(request.user)}
     linhas, vistas = [], set()
     for loja_id, valor in zip(p.getlist('rateio_loja'), p.getlist('rateio_valor')):
         if not (loja_id or valor or '').strip():
@@ -526,7 +540,7 @@ def titulo(request, pk):
         'pode_editar': pode(request.user, f'{area}.editar'),
         'pode_cancelar': pode(request.user, f'{area}.cancelar'),
     })
-    contexto['pode_ratear'] = contexto['pode_editar'] and titulo.status != 'CANCELADO' and len(contexto['lojas']) > 1
+    contexto['pode_ratear'] = contexto['pode_editar'] and titulo.status != 'CANCELADO' and len(contexto['lojas_rateio']) > 1
     contexto['irmaos_abertos'] = [t for t in contexto['irmaos'] if t.status != 'CANCELADO']
     contexto['rateios'] = list(titulo.rateios.select_related('loja').order_by('-valor', 'id'))
     return render(request, 'financeiro/titulo.html', contexto)

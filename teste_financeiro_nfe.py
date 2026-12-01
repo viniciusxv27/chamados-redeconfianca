@@ -903,6 +903,21 @@ try:
             corpo = c.get(f'/financeiro/pagar/?situacao=todos&q=ZZ+Aluguel&loja={loja_es.pk}').content.decode()
             t('filtro por loja acha o título pela loja do rateio', 'ZZ Aluguel compartilhado' in corpo)
 
+            from users.models import Sector as _Setor
+            sede = _Setor.objects.filter(name__iregex=r'^\s*(escrit[oó]rio|sede\s+adm)').exclude(name__istartswith='loja').first() \
+                or _Setor.objects.create(name='Escritório')
+            corpo = c.get('/financeiro/pagar/').content.decode()
+            t('sede administrativa aparece nas opções do rateio', 'Sede administrativa' in corpo
+              and f'<option value="{sede.pk}">Sede administrativa' in corpo)
+            c.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Internet sede e loja', 'vencimento': '2026-12-15', 'valor': '200,00',
+                                               'forma': 'DEPOSITO', 'ratear': '1', 'rateio_loja': [str(sede.pk), str(loja_es.pk)],
+                                               'rateio_valor': ['150,00', '50,00']})
+            zi = Titulo.objects.filter(descricao='ZZ Internet sede e loja').first()
+            t('rateio com a sede administrativa e forma "Depósito bancário"', zi is not None and zi.forma == 'DEPOSITO'
+              and zi.get_forma_display() == 'Depósito bancário' and zi.loja_id == sede.pk
+              and {r_.loja_id: r_.valor for r_ in zi.rateios.all()} == {sede.pk: Decimal('150.00'), loja_es.pk: Decimal('50.00')})
+            t('"Depósito bancário" nas formas do modal', '<option value="DEPOSITO"' in corpo and 'Depósito bancário' in corpo)
+
             print('\n== EDITAR O RATEIO NA TELA DO TÍTULO ==')
             a1 = al[0]
             corpo = c.get(f'/financeiro/titulo/{a1.pk}/').content.decode()

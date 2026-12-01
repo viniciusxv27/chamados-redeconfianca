@@ -166,7 +166,8 @@ class Titulo(models.Model):
     STATUS = [('ABERTO', 'Em aberto'), ('PARCIAL', 'Parcial'), ('QUITADO', 'Quitado'), ('CANCELADO', 'Cancelado')]
     FORMAS = [
         ('BOLETO', 'Boleto'), ('PIX', 'PIX'), ('TED', 'TED/DOC'), ('DINHEIRO', 'Dinheiro'),
-        ('CARTAO', 'Cartão'), ('DEBITO', 'Débito automático'), ('CHEQUE', 'Cheque'), ('OUTRO', 'Outro'),
+        ('CARTAO', 'Cartão'), ('DEBITO', 'Débito automático'), ('DEPOSITO', 'Depósito bancário'), ('CHEQUE', 'Cheque'),
+        ('OUTRO', 'Outro'),
     ]
     ORIGENS = [('MANUAL', 'Manual'), ('NFE', 'Nota fiscal (SEFAZ)'), ('PISCOFINS', 'PIS/Cofins'),
                ('IMPORTACAO', 'Importação')]

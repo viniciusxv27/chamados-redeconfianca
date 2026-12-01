@@ -242,7 +242,7 @@
                     {% if rateios %}{% for r in rateios %}
                     <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
                         <select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required><option value="">Escolha a loja…</option>
-                            {% for l in lojas %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select>
+                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}</select>
                         <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required value="{{ r.valor|stringformat:'.2f' }}"></div>
                         <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
                         <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
@@ -250,7 +250,7 @@
                     {% endfor %}{% else %}{% for linha_rateio in '12' %}
                     <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
                         <select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required><option value="">Escolha a loja…</option>
-                            {% for l in lojas %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select>
+                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}</select>
                         <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required></div>
                         <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
                         <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
