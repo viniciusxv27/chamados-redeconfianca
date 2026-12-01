@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 from users.models import Sector, User
 
 from . import servicos
-from .models import FUNCOES, Carteira, MovimentacaoHC, ObservacaoHC, VagaHC
+from .models import FUNCOES, AjusteHC, Carteira, MovimentacaoHC, ObservacaoHC, VagaHC
 from .servicos import ErroQuadro
 
 logger = logging.getLogger(__name__)
@@ -69,6 +69,7 @@ def quadro(request):
         'coordenadores': User.objects.filter(is_active=True).filter(job_title__icontains='COORDENADOR')
         .order_by('first_name'),
         'funcoes': [f for f, _r in FUNCOES],
+        'afastamentos': AjusteHC.AFASTAMENTOS,
         'json_js': {'setores': [{'id': s.id, 'nome': s.name} for s in setores], 'pessoas': pessoas,
                     'funcoes': [f for f, _r in FUNCOES],
                     'cargos': servicos.cargos_disponiveis(), 'hoje': hoje.isoformat()},

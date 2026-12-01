@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 from . import views
 from . import commission_views
+from .commission_somente import mascarar
 from . import commission_projection_views
 from . import commission_historico
 from . import commission_coordenacoes_views
@@ -36,7 +37,7 @@ urlpatterns = [
     path('change-password/', views.change_password_view, name='change_password'),
     
     # Comissionamento
-    path('commission/', commission_views.commission_view, name='commission'),
+    path('commission/', mascarar(commission_views.commission_view), name='commission'),
     # 13/11/2026: o Histórico por cargo virou a tela principal (é para ela que o menu leva);
     # as Médias de Comissão ganharam endereço próprio. O endereço antigo do histórico
     # redireciona mantendo os filtros (?cargo=…&setor=…) de quem salvou o link.
@@ -48,10 +49,10 @@ urlpatterns = [
     path('commission/refresh/', commission_views.commission_refresh, name='commission_refresh'),
     path('commission/coordenacoes/', commission_coordenacoes_views.commission_coordenacoes_view,
          name='commission_coordenacoes'),
-    path('commission/export/', commission_views.export_commission_excel, name='commission_export'),
-    path('api/commission/', commission_views.commission_api, name='commission_api'),
-    path('api/vendas-pilar/', commission_views.api_vendas_por_pilar, name='api_vendas_pilar'),
-    path('api/vendas-pilar/export/', commission_views.export_vendas_pilar_excel, name='export_vendas_pilar'),
+    path('commission/export/', mascarar(commission_views.export_commission_excel, recusar=True), name='commission_export'),
+    path('api/commission/', mascarar(commission_views.commission_api, recusar=True), name='commission_api'),
+    path('api/vendas-pilar/', mascarar(commission_views.api_vendas_por_pilar), name='api_vendas_pilar'),
+    path('api/vendas-pilar/export/', mascarar(commission_views.export_vendas_pilar_excel, recusar=True), name='export_vendas_pilar'),
     
     # Admin URLs - usando 'manage' para evitar conflito com django admin
     path('manage/', views.admin_panel_view, name='admin_panel'),

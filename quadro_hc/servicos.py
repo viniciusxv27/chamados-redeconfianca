@@ -194,17 +194,22 @@ def _pessoa(u, obs, hist, agendadas, hoje, ajuste=None, gerentes=frozenset(), me
             return 'proxima'
         return 'passou' if d < hoje else ''
     ordem, grupo, origem_funcao = funcao_da_pessoa(u, ajuste, gerentes)
-    demissao_antiga = bool(u.demission_date and u.demission_date <= hoje)
+    # Ativo (ou afastado/férias) com demissão antiga no cadastro saiu e voltou: a demissão velha não aparece
+    # (01/12/2026, pedido: "pode tirar a informação de demitido, sempre no caso de estiver ativo").
+    demissao_antiga = bool(u.demission_date and u.demission_date <= hoje and u.status not in STATUS_TRABALHANDO)
     return {
         'id': u.id, 'nome': nome_completo(u), 'cargo': ' '.join((u.job_title or '').split()), 'grupo': grupo,
         'ordem': ordem, 'cidade': ' - '.join(x for x in (u.neighborhood, u.city) if x), 'login': _login(u.login_code),
         'nascimento': u.birth_date, 'contratacao': adm, 'exp1': exp1, 'exp2': exp2,
         'exp1_alerta': alerta(exp1), 'exp2_alerta': alerta(exp2), 'telefone': u.phone,
         'observacao': obs.get(u.id, ''), 'historico': hist.get(u.id, []), 'agendadas': agendadas.get(u.id, []),
-        'sai_em': u.demission_date if not demissao_antiga else None, 'demissao_antiga': u.demission_date if demissao_antiga else None,
+        'sai_em': u.demission_date if u.demission_date and u.demission_date > hoje else None, 'demissao_antiga': u.demission_date if demissao_antiga else None,
         'origem_funcao': origem_funcao, 'cargo_grupo': grupo_do_cargo(u.job_title)[1],
         'ajuste': ({'funcao': ajuste.funcao, 'setor': ajuste.setor_id, 'setor_nome': ajuste.setor.name if ajuste.setor else '',
-                    'situacao': ajuste.situacao, 'motivo': ajuste.motivo} if ajuste else None),
+                    'situacao': ajuste.situacao, 'motivo': ajuste.motivo, 'afastamento': ajuste.afastamento,
+                    'afastamento_nome': ajuste.get_afastamento_display() if ajuste.afastamento else ''}
+                   if ajuste else None),
+        'afastado': bool(ajuste and ajuste.afastamento),
         'status': u.get_status_display() if u.status != User.STATUS_ATIVO else '',
         'novo': bool(adm and adm >= hoje - timedelta(days=30)),
         'setor_id': (ajuste.setor_id if ajuste and ajuste.setor_id else u.sector_id), 'setor_cadastro': u.sector_id,
@@ -380,7 +385,8 @@ def montar_quadro(hoje=None) -> dict:
                       'motivo': ajustes[u.id].motivo} for u in fora],
             'demissao_antiga': sum(1 for b in todas for p in b['pessoas'] if p['demissao_antiga'])
             + sum(1 for p in sem_loja if p['demissao_antiga']),
-            'ajustes': sum(1 for a in ajustes.values() if a.funcao or a.setor_id or a.situacao != AjusteHC.AUTO),
+            'ajustes': sum(1 for a in ajustes.values()
+                           if a.funcao or a.setor_id or a.situacao != AjusteHC.AUTO or a.afastamento),
             'sem_gerente': sum(1 for b in todas if b['sem_gerente']),
             'exp_proximas': sum(1 for b in todas for p in b['pessoas']
                                 if 'proxima' in (p['exp1_alerta'], p['exp2_alerta'])),
@@ -418,14 +424,20 @@ def salvar_ajuste(dados: dict, autor) -> AjusteHC | None:
     setor = Sector.objects.filter(pk=dados.get('setor')).first() if str(dados.get('setor') or '').isdigit() else None
     if setor and setor.id == pessoa.sector_id:
         setor = None
+    afastamento = str(dados.get('afastamento') or '').strip()
+    if afastamento and afastamento not in dict(AjusteHC.AFASTAMENTOS):
+        raise ErroQuadro('Tipo de afastamento inválido.')
     motivo = str(dados.get('motivo') or '').strip()[:300]
-    if not funcao and not setor and situacao == AjusteHC.AUTO:
+    if not funcao and not setor and situacao == AjusteHC.AUTO and not afastamento:
         AjusteHC.objects.filter(colaborador=pessoa).delete()
         return None
+    if not motivo and afastamento and not funcao and not setor and situacao == AjusteHC.AUTO:
+        motivo = dict(AjusteHC.AFASTAMENTOS)[afastamento]   # só o afastamento: o tipo já diz o motivo
     if not motivo:
         raise ErroQuadro('Diga o motivo do ajuste (fica registrado no quadro).')
     ajuste, _ = AjusteHC.objects.update_or_create(colaborador=pessoa, defaults={
-        'funcao': funcao, 'setor': setor, 'situacao': situacao, 'motivo': motivo, 'atualizado_por': autor})
+        'funcao': funcao, 'setor': setor, 'situacao': situacao, 'motivo': motivo, 'afastamento': afastamento,
+        'atualizado_por': autor})
     return ajuste
 
 

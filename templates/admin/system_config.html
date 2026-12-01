@@ -425,7 +425,7 @@
                     Visões do Comissionamento
                 </h2>
                 <p class="text-sm text-gray-500 mt-1">
-                    Escolha quem enxerga cada versão. Serve, por exemplo, para soltar a prévia
+                    Escolha quem enxerga cada versão e se ela mostra valores. Serve, por exemplo, para soltar a prévia
                     (antes da contestação) só para gerentes e coordenadores e deixar a versão
                     fechada para todo mundo.
                 </p>
@@ -441,6 +441,7 @@
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fase</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Situação</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Liberar para</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Somente atingimentos</th>
                             </tr>
                         </thead>
                         <tbody class="bg-white divide-y divide-gray-200">
@@ -470,16 +471,23 @@
                                 </td>
                                 <td class="px-6 py-4 text-sm">
                                     <select name="liberado_{{ v.id }}"
-                                            class="w-full max-w-[16rem] border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                                            class="w-full min-w-[11rem] max-w-[16rem] border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent">
                                         {% for codigo, rotulo in commission_publicos %}
                                         <option value="{{ codigo }}" {% if codigo == v.liberado_para %}selected{% endif %}>{{ rotulo }}</option>
                                         {% endfor %}
                                     </select>
                                 </td>
+                                <td class="px-6 py-4 text-sm">
+                                    <label class="inline-flex items-center gap-2 cursor-pointer whitespace-nowrap" title="As visões desta versão mostram só os atingimentos (%), sem nenhum valor em R$">
+                                        <input type="checkbox" name="somente_{{ v.id }}" value="1" {% if v.somente_atingimentos %}checked{% endif %}
+                                               class="w-4 h-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500">
+                                        <span class="text-gray-700">Sem valores</span>
+                                    </label>
+                                </td>
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="4" class="px-6 py-4 text-sm text-gray-500">
+                                <td colspan="5" class="px-6 py-4 text-sm text-gray-500">
                                     Nenhuma versão cadastrada ainda.
                                 </td>
                             </tr>
@@ -495,6 +503,8 @@
                         <strong>Todos</strong> mantém como está hoje. As outras opções usam os grupos
                         <strong>GERENTES</strong> e <strong>COORDENADORES</strong>: quem fica de fora não vê
                         essa referência nem no filtro de mês/fase. O SuperAdmin enxerga todas.
+                        <strong>Somente atingimentos</strong>: as visões da versão mostram só os % de atingimento,
+                        sem nenhum valor em R$ (vale para todos, inclusive o SuperAdmin; exportar fica bloqueado).
                     </p>
                     <button type="submit"
                             class="px-5 py-2.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-semibold">

@@ -443,8 +443,40 @@ def resumo(request):
     except Exception:                                   # noqa: BLE001 — planilha fora do ar
         logger.exception('Comissão (app): falha ao calcular para %s (alvo %s)', user.pk, alvo.pk)
         dados, erro = None, 'Não foi possível ler a planilha agora. Tente de novo em instantes.'
+    from users.commission_somente import ativo_na_referencia
+    saida['somente_atingimentos'] = ativo_na_referencia(ref['year'], ref['month'], ref.get('phase'))
+    if saida['somente_atingimentos'] and dados:
+        dados = sem_valores(dados)
     saida['dados'], saida['erro'] = dados, erro
     return Response(saida)
+
+
+# "Somente atingimentos" (01/12/2026, users/commission_somente.py): a versão mostra só os %; todo valor em R$
+# vai como null (o app escreve "—"). Fica: atingimentos, média, carteira e quantidades.
+_SEM_VALOR_PILAR = ('comissao', 'premiacao_individual', 'premiacao_coletiva', 'hunter', 'total', 'meta', 'realizado')
+_SEM_VALOR_TOPO = ('total', 'comissao_total', 'premiacao_total', 'total_pilares', 'salario_base')
+
+
+def sem_valores(dados):
+    dados = dict(dados)
+    for chave in _SEM_VALOR_TOPO:
+        if chave in dados:
+            dados[chave] = None
+    if 'aceleradores' in dados:
+        dados['aceleradores'] = {k: None for k in dados['aceleradores']}
+    if 'descontos' in dados:
+        dados['descontos'] = {k: None for k in dados['descontos']}
+    if 'composicao' in dados:
+        dados['composicao'] = []
+    pilares = []
+    for p in dados.get('pilares') or []:
+        p = dict(p)
+        for chave in _SEM_VALOR_PILAR:
+            if chave in p and not (chave in ('meta', 'realizado') and p.get('quantidade')):
+                p[chave] = None
+        pilares.append(p)
+    dados['pilares'] = pilares
+    return dados
 
 
 @api_view(['GET'])

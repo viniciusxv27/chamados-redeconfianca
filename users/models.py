@@ -195,6 +195,12 @@ class CommissionSpreadsheetVersion(models.Model):
         verbose_name='Liberado para',
         help_text='Quem enxerga esta versão no comissionamento',
     )
+    # "Somente Atingimentos" (01/12/2026): as visões desta versão mostram só os % de atingimento — nenhum
+    # valor em R$ (comissão, prêmios, receita, descontos). Ver users/commission_somente.py.
+    somente_atingimentos = models.BooleanField(
+        default=False, db_default=False, verbose_name='Somente atingimentos',
+        help_text='As visões desta versão não mostram valores, só os atingimentos',
+    )
 
     STATUS_DRAFT = 'draft'
     STATUS_RELEASED = 'released'

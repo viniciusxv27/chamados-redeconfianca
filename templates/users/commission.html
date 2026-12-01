@@ -149,7 +149,8 @@
         </div>
     </div>
     
-    <!-- Grid de Gráficos -->
+    <!-- Grid de Gráficos (só R$: some em "Somente atingimentos") -->
+    {% if not request.rc_somente_atingimentos %}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <!-- Gráfico de Barras - Remuneração Variável -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
@@ -169,6 +170,7 @@
             </div>
         </div>
     </div>
+    {% endif %}
     
     <!-- Atingimentos por Pilar -->
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">

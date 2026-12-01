@@ -120,6 +120,9 @@
   .hc .acoes { opacity: .55; transition: opacity .15s; }
   .hc [draggable="true"] { cursor: grab; }
   .hc .arrastando { opacity: .45; }
+  /* Afastado (licença, INSS…) pelo ajuste manual: continua no quadro, esmaecido; a ação volta ao normal no foco. */
+  .hc .afastado > * { opacity: .5; transition: opacity .15s; }
+  .hc .afastado:hover > *, .hc .afastado:focus-within > * { opacity: .85; }
   .hc .obs { width: 100%; min-width: 7rem; border: 1px dashed transparent; border-radius: .5rem; padding: .2rem .4rem; background: transparent; color: var(--txt); font-size: .78rem; }
   .hc .obs:hover { border-color: var(--borda); }
   .hc .meta-pct { display: block; margin-top: .3rem; max-width: 9.5rem; border: 1px solid var(--borda); border-radius: .5rem; padding: .15rem .35rem; background: var(--sup); color: var(--txt); font-size: .72rem; font-weight: 600; }
@@ -234,7 +237,7 @@
   {% if q.demissao_antiga %}
   <button type="button" data-rapido-aviso="demissao" class="w-full text-left mb-4 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-sm flex items-center gap-3 hover:bg-red-100 transition">
     <span class="w-9 h-9 rounded-xl bg-red-500 text-white grid place-items-center"><i class="fas fa-calendar-xmark"></i></span>
-    <span><b>{{ q.demissao_antiga }}</b> pessoa(s) trabalham (login e status ativos), mas o cadastro tem data de demissão no passado. Elas entram no quadro; confira a demissão no cadastro. Clique para ver.</span>
+    <span><b>{{ q.demissao_antiga }}</b> pessoa(s) estão no quadro por ajuste manual, mas o cadastro tem data de demissão no passado e o status não é ativo. Confira o cadastro. Clique para ver.</span>
     <i class="fas fa-arrow-right ml-auto"></i>
   </button>
   {% endif %}
@@ -287,7 +290,7 @@
           <button type="button" class="pilula" data-rapido="alerta" aria-pressed="false"><i class="fas fa-bell text-amber-500"></i>Com alerta</button>
           <button type="button" class="pilula" data-rapido="vaga" aria-pressed="false"><i class="fas fa-user-clock text-amber-500"></i>Vagas</button>
           <button type="button" class="pilula" data-rapido="novo" aria-pressed="false"><i class="fas fa-seedling text-green-500"></i>Novos</button>
-          {% if q.demissao_antiga %}<button type="button" class="pilula" data-rapido="demissao" aria-pressed="false" title="Trabalham, mas o cadastro tem demissão antiga"><i class="fas fa-calendar-xmark text-red-500"></i>Demissão no cadastro <span class="n">{{ q.demissao_antiga }}</span></button>{% endif %}
+          {% if q.demissao_antiga %}<button type="button" class="pilula" data-rapido="demissao" aria-pressed="false" title="No quadro por ajuste, mas o cadastro tem demissão antiga e não está ativo"><i class="fas fa-calendar-xmark text-red-500"></i>Demissão no cadastro <span class="n">{{ q.demissao_antiga }}</span></button>{% endif %}
           <button type="button" class="pilula" data-rapido="ajustado" aria-pressed="false" title="Função ou loja que não vêm do cargo/loja do cadastro"><i class="fas fa-sliders text-sky-500"></i>Ajustados</button>
           <button type="button" class="pilula" id="btRecolher" title="Recolher/abrir todas as lojas" aria-label="Recolher ou abrir todas as lojas"><i class="fas fa-down-left-and-up-right-to-center"></i></button>
         </div>
@@ -343,7 +346,7 @@
                 <thead><tr><th class="col-nome">Nome</th><th>Cargo</th><th class="col-extra">Cidade onde reside</th><th>Login</th><th class="col-extra">Nascimento</th><th>Contratação</th><th>Exp. 1ª</th><th>Exp. 2ª</th><th>Obs.</th><th class="col-extra">Telefone</th><th><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                   {% for p in b.pessoas %}
-                  <tr class="item g-{{ p.grupo|slugify }}" data-item data-pessoa="{{ p.id }}" data-cargo="{{ p.cargo }}" draggable="true" {% if p.demissao_antiga %}data-demissao{% endif %} {% if p.ajuste or p.origem_funcao != 'cargo' %}data-ajustado{% endif %}
+                  <tr class="item g-{{ p.grupo|slugify }}{% if p.afastado %} afastado{% endif %}" data-item data-pessoa="{{ p.id }}" data-cargo="{{ p.cargo }}" draggable="true" {% if p.demissao_antiga %}data-demissao{% endif %} {% if p.ajuste or p.origem_funcao != 'cargo' %}data-ajustado{% endif %}
                       data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} {{ p.cidade|lower }}"
                       {% if p.novo %}data-novo{% endif %}
                       {% if p.exp1_alerta == 'proxima' or p.exp2_alerta == 'proxima' %}data-experiencia{% endif %}
@@ -379,7 +382,7 @@
                     <td data-label="Exp. 2ª" class="tabular whitespace-nowrap"><span class="{% if p.exp2_alerta == 'proxima' %}exp-proxima{% elif p.exp2_alerta == 'passou' %}exp-passou{% endif %}">{{ p.exp2|date:"d/m/y"|default:"—" }}</span></td>
                     <td data-label="Obs."><input class="obs" value="{{ p.observacao }}" data-obs="{{ p.id }}" maxlength="500" aria-label="Observação de {{ p.nome }}" placeholder="adicionar…"></td>
                     <td data-label="Telefone" class="whitespace-nowrap tabular col-extra">{% if p.telefone %}<a href="tel:{{ p.telefone|cut:' '|cut:'-' }}" class="hover:underline">{{ p.telefone }}</a>{% else %}—{% endif %}</td>
-                    <td class="text-right"><div class="acoes flex gap-1 justify-end"><button type="button" class="bt bt-claro !py-1 !px-2 !text-xs" data-ajustar="{{ p.id }}" data-nome="{{ p.nome }}" data-cargo-cad="{{ p.cargo|default:'sem cargo' }}" data-funcao="{{ p.ajuste.funcao|default:'' }}" data-setor="{{ p.ajuste.setor|default:'' }}" data-situacao="{{ p.ajuste.situacao|default:'AUTO' }}" data-motivo="{{ p.ajuste.motivo|default:'' }}" data-demissao="{{ p.demissao_antiga|date:'d/m/Y' }}" aria-label="Ajustar {{ p.nome }} no quadro" title="Ajuste manual no quadro"><i class="fas fa-sliders"></i></button><button type="button" class="bt bt-claro !py-1 !px-2.5 !text-xs" data-movimentar="{{ p.id }}" aria-label="Movimentar {{ p.nome }}"><i class="fas fa-people-arrows"></i><span class="txt-mov">Movimentar</span></button></div></td>
+                    <td class="text-right"><div class="acoes flex gap-1 justify-end"><button type="button" class="bt bt-claro !py-1 !px-2 !text-xs" data-ajustar="{{ p.id }}" data-nome="{{ p.nome }}" data-cargo-cad="{{ p.cargo|default:'sem cargo' }}" data-funcao="{{ p.ajuste.funcao|default:'' }}" data-setor="{{ p.ajuste.setor|default:'' }}" data-situacao="{{ p.ajuste.situacao|default:'AUTO' }}" data-motivo="{{ p.ajuste.motivo|default:'' }}" data-afastamento="{{ p.ajuste.afastamento|default:'' }}" data-demissao="{{ p.demissao_antiga|date:'d/m/Y' }}" aria-label="Ajustar {{ p.nome }} no quadro" title="Ajuste manual no quadro"><i class="fas fa-sliders"></i></button><button type="button" class="bt bt-claro !py-1 !px-2.5 !text-xs" data-movimentar="{{ p.id }}" aria-label="Movimentar {{ p.nome }}"><i class="fas fa-people-arrows"></i><span class="txt-mov">Movimentar</span></button></div></td>
                   </tr>
                   {% endfor %}
                   {% for v in b.vagas %}
@@ -406,7 +409,7 @@
             <!-- cartões -->
             <div class="so-cartoes grade border-t" style="border-color:var(--borda)">
               {% for p in b.pessoas %}
-              <div class="pcard g-{{ p.grupo|slugify }}" data-item data-pessoa="{{ p.id }}" data-cargo="{{ p.cargo }}" draggable="true" {% if p.demissao_antiga %}data-demissao{% endif %} {% if p.ajuste or p.origem_funcao != 'cargo' %}data-ajustado{% endif %}
+              <div class="pcard g-{{ p.grupo|slugify }}{% if p.afastado %} afastado{% endif %}" data-item data-pessoa="{{ p.id }}" data-cargo="{{ p.cargo }}" draggable="true" {% if p.demissao_antiga %}data-demissao{% endif %} {% if p.ajuste or p.origem_funcao != 'cargo' %}data-ajustado{% endif %}
                    data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} {{ p.cidade|lower }}"
                    {% if p.novo %}data-novo{% endif %}
                    {% if p.exp1_alerta == 'proxima' or p.exp2_alerta == 'proxima' %}data-experiencia{% endif %}
@@ -418,7 +421,7 @@
                     <span class="chip-g g-{{ p.grupo|slugify }} mt-1">{{ p.cargo|default:"sem cargo" }}</span>
                     {% include 'quadro_hc/_meta_pct.html' %}
                   </div>
-                  <button type="button" class="t3 hover:text-orange-500 px-1" data-ajustar="{{ p.id }}" data-nome="{{ p.nome }}" data-cargo-cad="{{ p.cargo|default:'sem cargo' }}" data-funcao="{{ p.ajuste.funcao|default:'' }}" data-setor="{{ p.ajuste.setor|default:'' }}" data-situacao="{{ p.ajuste.situacao|default:'AUTO' }}" data-motivo="{{ p.ajuste.motivo|default:'' }}" data-demissao="{{ p.demissao_antiga|date:'d/m/Y' }}" aria-label="Ajustar {{ p.nome }} no quadro" title="Ajuste manual"><i class="fas fa-sliders"></i></button>
+                  <button type="button" class="t3 hover:text-orange-500 px-1" data-ajustar="{{ p.id }}" data-nome="{{ p.nome }}" data-cargo-cad="{{ p.cargo|default:'sem cargo' }}" data-funcao="{{ p.ajuste.funcao|default:'' }}" data-setor="{{ p.ajuste.setor|default:'' }}" data-situacao="{{ p.ajuste.situacao|default:'AUTO' }}" data-motivo="{{ p.ajuste.motivo|default:'' }}" data-afastamento="{{ p.ajuste.afastamento|default:'' }}" data-demissao="{{ p.demissao_antiga|date:'d/m/Y' }}" aria-label="Ajustar {{ p.nome }} no quadro" title="Ajuste manual"><i class="fas fa-sliders"></i></button>
                   <button type="button" class="t3 hover:text-orange-500 px-1" data-movimentar="{{ p.id }}" aria-label="Movimentar {{ p.nome }}"><i class="fas fa-people-arrows"></i></button>
                 </div>
                 <div class="flex flex-wrap gap-1 mt-2">
@@ -692,6 +695,9 @@
           <p class="text-[11px] t3 mt-1">Ex.: a gerente que está com cargo de consultora no cadastro.</p></div>
         <div><label class="block text-xs font-bold t2 mb-1" for="aSetor">Loja onde conta</label>
           <select id="aSetor" name="setor" class="campo"><option value="">A loja do cadastro</option>{% for s in setores %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div><label class="block text-xs font-bold t2 mb-1" for="aAfastamento">Afastado</label>
+          <select id="aAfastamento" name="afastamento" class="campo"><option value="">Não está afastado</option>{% for v, r in afastamentos %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select>
+          <p class="text-[11px] t3 mt-1">Só deixa a pessoa esmaecida no quadro (licença, INSS…). A conta não muda.</p></div>
         <fieldset><legend class="block text-xs font-bold t2 mb-1">Entra na conta?</legend>
           <div class="grid grid-cols-3 gap-2">
             <label class="opcao"><input type="radio" name="situacao" value="AUTO" checked><i class="fas fa-id-card"></i>Pelo cadastro</label>
@@ -1091,9 +1097,10 @@
     fa.setor.value = b.dataset.setor || '';
     (fa.querySelector(`input[name=situacao][value="${b.dataset.situacao || 'AUTO'}"]`) || fa.situacao[0]).checked = true;
     fa.motivo.value = b.dataset.motivo || '';
+    fa.afastamento.value = b.dataset.afastamento || '';
     const d = $('#aDemissao');
     d.hidden = !b.dataset.demissao;
-    d.textContent = b.dataset.demissao ? `O cadastro tem demissão em ${b.dataset.demissao}, mas a pessoa está ativa. Ela já conta no quadro; se a demissão é real, use Movimentar → Desligar.` : '';
+    d.textContent = b.dataset.demissao ? `O cadastro tem demissão em ${b.dataset.demissao} e o status não é ativo. Se a pessoa voltou, corrija o cadastro; se a demissão é real, tire o ajuste.` : '';
     abrirGaveta('gavetaAjuste');
   }
   $$('[data-ajustar]').forEach(b => b.addEventListener('click', () => abrirAjuste(b)));
@@ -1104,7 +1111,8 @@
   fa.addEventListener('submit', e => {
     e.preventDefault();
     enviarAjuste({colaborador: fa.colaborador.value, funcao: fa.funcao.value, setor: fa.setor.value,
-                  situacao: (fa.querySelector('input[name=situacao]:checked') || {}).value || 'AUTO', motivo: fa.motivo.value});
+                  situacao: (fa.querySelector('input[name=situacao]:checked') || {}).value || 'AUTO', motivo: fa.motivo.value,
+                  afastamento: fa.afastamento.value});
   });
   $('#aLimpar').addEventListener('click', () => enviarAjuste({colaborador: fa.colaborador.value, situacao: 'AUTO'}));
 

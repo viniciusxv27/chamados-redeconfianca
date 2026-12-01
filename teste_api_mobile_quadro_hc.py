@@ -147,7 +147,8 @@ try:
     t('Beta: gerente pelo grupo conta como gerente', not b['sem_gerente']
       and {g['grupo']: g['n'] for g in b['resumo']}.get('Gerente') == 1, b['resumo'])
     t('Beta: sobra 2 consultores', b['situacao_hc'] == 'sobra' and b['sobra'] == 2 and b['falta'] == 0, b)
-    t('Alfa: marcas (demissão, ajustado, novo)', a['marcas']['demissao'] == 1 and a['marcas']['novos'] == 1, a['marcas'])
+    # 01/12/2026: ativo com demissão antiga "saiu e voltou" — não leva mais a marca de demissão.
+    t('Alfa: marcas (ativo com demissão antiga sem marca, novo)', a['marcas']['demissao'] == 0 and a['marcas']['novos'] == 1, a['marcas'])
     t('Beta: ajustado (gerente pelo grupo)', b['marcas']['ajustados'] == 1, b['marcas'])
     t('desligado não entra no quadro', desligado.pk not in {p['id'] for _c, bb in blocos.values() for p in bb['pessoas']})
 
@@ -164,7 +165,7 @@ try:
     ls, _ = lojas_de(cc, busca='serra')
     t('busca por cidade (sem acento/caixa)', loja_a.pk in ls)
     ls, _ = lojas_de(cc, rapido='demissao', carteira=carteira.pk)
-    t('rápido demissão + carteira', set(ls) == {loja_a.pk} and ls[loja_a.pk]['encontrados'] == 1, ls.keys())
+    t('rápido demissão + carteira: o ativo não entra', loja_a.pk not in ls, ls.keys())
     ls, _ = lojas_de(cc, rapido='vaga', loja=loja_a.pk)
     t('rápido vagas: as 3 vagas pelo previsto da Alfa', ls[loja_a.pk]['encontrados'] == 3, ls.get(loja_a.pk))
     ls, _ = lojas_de(cc, rapido='ajustado', loja=loja_b.pk)
@@ -190,7 +191,7 @@ try:
     t('férias com datas', pf['situacao'] == 'FERIAS' and pf['status'] == 'Férias'
       and pf['ferias_fim'] == (hoje + timedelta(days=10)).isoformat(), pf)
     pd = next(p for p in d['pessoas'] if p['id'] == cons_dem.pk)
-    t('demissão antiga marcada', pd['demissao_antiga'] == (hoje - timedelta(days=300)).isoformat() and pd['login'] == '99887766001')
+    t('ativo com demissão antiga: sem marca', not pd['demissao_antiga'] and not pd.get('sai_em') and pd['login'] == '99887766001', pd.get('demissao_antiga'))
     t('3 vagas pelo previsto', len(d['vagas_previstas']) == 3 and all(v['grupo'] == 'Consultor' for v in d['vagas_previstas']))
     prev = {x['funcao']: x['quantidade'] for x in d['previsto']}
     t('previsto com todas as funções', prev['Consultor'] == 5 and prev['Gerente'] == 1 and prev['Recepção'] == 0 and len(prev) == 9)

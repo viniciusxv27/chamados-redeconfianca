@@ -140,6 +140,17 @@ class AjusteHC(models.Model):
                               verbose_name='Loja no quadro', help_text='Vazio = a loja do cadastro.')
     situacao = models.CharField(max_length=8, choices=SITUACOES, default=AUTO)
     motivo = models.CharField(max_length=300, blank=True)
+    # Afastado (01/12/2026): licença, INSS… Só muda a aparência — a pessoa fica esmaecida no quadro e
+    # continua contando como sempre (quem decide a conta é a ``situacao``).
+    AFASTAMENTOS = [
+        ('LICENCA_MATERNIDADE', 'Licença-maternidade'),
+        ('LICENCA_PATERNIDADE', 'Licença-paternidade'),
+        ('LICENCA_MEDICA', 'Licença médica / INSS'),
+        ('ACIDENTE', 'Acidente de trabalho'),
+        ('OUTRO', 'Outro afastamento'),
+    ]
+    afastamento = models.CharField('Afastado', max_length=30, choices=AFASTAMENTOS, blank=True, default='',
+                                   db_default='', help_text='Vazio = não está afastado.')
     atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='+')
     atualizado_em = models.DateTimeField(auto_now=True)

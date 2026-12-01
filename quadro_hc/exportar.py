@@ -137,6 +137,8 @@ def _ajuste(p) -> str:
         partes.append(f"conta na {a['setor_nome']}")
     if a['situacao'] == 'INCLUIR' and not partes:
         partes.append('contado à mão')
+    if a.get('afastamento_nome'):
+        partes.append(f"afastado ({a['afastamento_nome'].lower()})")
     return ' · '.join(partes) + (f" — {a['motivo']}" if a['motivo'] else '')
 
 

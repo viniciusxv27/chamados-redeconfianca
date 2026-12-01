@@ -292,6 +292,7 @@ def opcoes(request):
         'cargos': servicos.cargos_disponiveis(),
         'funcoes': [f for f, _r in FUNCOES],
         'situacoes_ajuste': [{'valor': v, 'rotulo': r} for v, r in AjusteHC.SITUACOES],
+        'afastamentos': [{'valor': v, 'rotulo': r} for v, r in AjusteHC.AFASTAMENTOS],
         'setores': [{'id': s.id, 'nome': s.name} for s in Sector.objects.order_by('name')],
     })
 

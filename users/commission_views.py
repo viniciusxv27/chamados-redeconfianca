@@ -112,6 +112,18 @@ def get_excel_urls(selected_year=None, selected_month=None, selected_phase=None)
         }
 
 
+def _somente_atingimentos(request):
+    """A versão desta tela está em "Somente Atingimentos"? (users/commission_somente.py)"""
+    from .commission_somente import ativo
+    return ativo(request)
+
+
+def _charts_da_tela(request, charts):
+    """Dados dos gráficos; em "Somente Atingimentos", só o de atingimento (o resto é R$)."""
+    from .commission_somente import graficos
+    return graficos(charts) if _somente_atingimentos(request) else charts
+
+
 def resolve_commission_reference_from_request(request):
     """Resolve mês/ano/fase de referência com base no que a pessoa pode ver.
 
@@ -3230,7 +3242,7 @@ def commission_superadmin_view(request):
                 processed = process_commission_data(result['data'], target_is_gerente, metas_pilar, iq_data)
 
             context['data'] = processed
-            context['charts_json'] = json.dumps(processed['charts'])
+            context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
 
         return render(request, 'users/commission.html', context)
 
@@ -3389,7 +3401,7 @@ def commission_recepcionista_view(request):
             result['data'].get('PREMIAÇÃO') or result['data'].get('PREMIACAO')
         )
         context['data'] = processed
-        context['charts_json'] = json.dumps(processed['charts'])
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
 
     return render(request, 'users/commission.html', context)
 
@@ -3474,7 +3486,7 @@ def commission_cn_view(request):
         )
         processed = process_commission_data(result['data'], is_gerente, metas_pilar, iq_data)
         context['data'] = processed
-        context['charts_json'] = json.dumps(processed['charts'])
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
     
     return render(request, 'users/commission.html', context)
 
@@ -3575,7 +3587,7 @@ def commission_gerente_view(request):
         )
         processed = process_commission_data(result['data'], target_is_gerente, metas_pilar, iq_data)
         context['data'] = processed
-        context['charts_json'] = json.dumps(processed['charts'])
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
     
     return render(request, 'users/commission_gerente.html', context)
 
@@ -3763,7 +3775,7 @@ def commission_coordenador_view(request):
         'lojas': lojas,
         'lojas_coordenador': lojas_coordenador,
         'lojas_resumo': lojas_resumo,
-        'lojas_resumo_json': json.dumps(lojas_resumo),
+        'lojas_resumo_json': json.dumps([] if _somente_atingimentos(request) else lojas_resumo),
         'gerentes_data': gerentes_data,
         'padrao_by_sector': padrao_by_sector,
         'result': result,
@@ -3797,7 +3809,7 @@ def commission_coordenador_view(request):
         )
         processed = process_commission_data(result['data'], target_is_gerente, metas_pilar, iq_data)
         context['data'] = processed
-        context['charts_json'] = json.dumps(processed['charts'])
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
         context['target_is_gerente'] = target_is_gerente
     elif not viewing_user and result.get('success'):
         # Coordenador visualizando seus próprios dados - usar função específica
@@ -3810,7 +3822,7 @@ def commission_coordenador_view(request):
         )
         processed = process_coordenador_commission_data(result['data'], metas_pilar)
         context['data'] = processed
-        context['charts_json'] = json.dumps(processed['charts'])
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
         context['target_is_gerente'] = False
         context['is_coordenador'] = True
     

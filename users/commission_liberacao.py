@@ -120,18 +120,27 @@ def versoes_para_tela():
 
 
 def salvar_liberacoes(dados, usuario=None):
-    """Grava o público de cada versão vindo do formulário.
+    """Grava o público e o "Somente atingimentos" de cada versão vindo do formulário.
 
     Só toca nas versões que vieram no POST e com valor conhecido — formulário
     adulterado não vira configuração inválida. Devolve quantas mudaram.
     """
     alteradas = 0
     for versao in _Versao.objects.all():
+        if f'liberado_{versao.id}' not in dados:
+            continue                     # versão que não estava na tela: nada muda
+        campos = []
         escolhido = (dados.get(f'liberado_{versao.id}') or '').strip().upper()
-        if escolhido not in PUBLICOS_VALIDOS or escolhido == versao.liberado_para:
+        if escolhido in PUBLICOS_VALIDOS and escolhido != versao.liberado_para:
+            versao.liberado_para = escolhido
+            campos.append('liberado_para')
+        # "Somente atingimentos" (01/12/2026): caixinha — desmarcada não vem no POST.
+        somente = bool(dados.get(f'somente_{versao.id}'))
+        if somente != versao.somente_atingimentos:
+            versao.somente_atingimentos = somente
+            campos.append('somente_atingimentos')
+        if not campos:
             continue
-        versao.liberado_para = escolhido
-        campos = ['liberado_para']
         if usuario is not None:
             versao.updated_by = usuario
             campos.append('updated_by')

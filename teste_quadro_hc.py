@@ -245,13 +245,15 @@ try:
     saiu = pessoa('zzhc.saiu', G, 'CONSULTOR DE VENDAS', demission_date=hoje - timedelta(days=3), status='INATIVO')
     q = servicos.montar_quadro()
     gente = {p['id']: p for p in next(b for c in q['carteiras'] for b in c['lojas'] if b['setor'].id == G.id)['pessoas']}
-    t('ativa com demissão antiga no cadastro entra no quadro', antiga.id in gente and gente[antiga.id]['demissao_antiga'] == date(2024, 11, 1))
+    # 01/12/2026: ativa com demissão antiga "saiu e voltou" — entra no quadro sem a marca de demissão.
+    t('ativa com demissão antiga no cadastro entra no quadro, sem marca', antiga.id in gente and not gente[antiga.id]['demissao_antiga'])
     t('e não aparece como "sai em"', gente.get(antiga.id, {}).get('sai_em') is None)
     t('desligada de fato (status inativo) fica de fora', saiu.id not in gente)
     t('login de planilha sem ".0"', gente.get(antiga.id, {}).get('login') == '81079439')
-    t('o quadro conta as demissões antigas', q['demissao_antiga'] >= 1)
+    t('o quadro não conta a demissão antiga de quem está ativo', not any(
+        p['demissao_antiga'] for c in q['carteiras'] for b in c['lojas'] for p in b['pessoas'] if p['id'] == antiga.id))
     html = ca.get('/quadro-hc/').content.decode()
-    t('e avisa no topo', 'data de demissão no passado' in html and 'demissão 01/11/24 no cadastro' in html)
+    t('e a tela não mostra a demissão dela', 'demissão 01/11/24 no cadastro' not in html)
 
     r = post('/quadro-hc/ajuste/', {'colaborador': comum.pk, 'funcao': 'Gerente'})
     t('ajuste manual pede motivo', r.status_code == 400 and 'motivo' in r.json()['erro'])
