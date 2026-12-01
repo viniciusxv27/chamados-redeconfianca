@@ -276,6 +276,21 @@ def consultores_da_loja(setor, hoje=None) -> list[dict]:
     return [{'user': u, 'nome': nome_completo(u), 'percentual': pcts.get(u.id, MetaProporcional.CHEIA)} for u in saida]
 
 
+def quantidade_de_consultores_por_setor(hoje=None) -> dict:
+    """{setor_id: quantos consultores o quadro mostra na loja} — a regra de ``consultores_da_loja``,
+    numa leitura só do quadro (a tela de metas pergunta por todas as lojas de uma vez)."""
+    hoje = hoje or timezone.localdate()
+    pessoas, _fora, ajustes = pessoas_do_quadro(hoje)
+    gerentes = ids_gerentes_por_grupo()
+    contagem = {}
+    for u in pessoas:
+        aj = ajustes.get(u.id)
+        setor_id = aj.setor_id if aj and aj.setor_id else u.sector_id
+        if setor_id and funcao_da_pessoa(u, aj, gerentes)[1] in GRUPOS_CONSULTOR:
+            contagem[setor_id] = contagem.get(setor_id, 0) + 1
+    return contagem
+
+
 def salvar_meta_proporcional(dados: dict, autor) -> MetaProporcional:
     """Grava o select "Meta" de um consultor do quadro (com quem alterou e quando)."""
     pessoa = User.objects.filter(pk=dados.get('colaborador') or 0).select_related('sector').first()

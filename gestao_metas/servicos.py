@@ -20,6 +20,7 @@ O ticket médio (o XLOOKUP da planilha estava com #REF!) é o R$ da Fixa ÷ a
 quantidade (TV + Fixa) somados nos 4 meses mais recentes antes de M em que a
 loja tem os dois; sem isso, o ticket da rede no mesmo critério.
 """
+import logging
 import math
 import re
 import unicodedata
@@ -35,6 +36,8 @@ MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', '
 MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro',
                 'outubro', 'novembro', 'dezembro']
 ORDEM_REGIOES = ['RJ', 'ES', 'SP']
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -267,6 +270,23 @@ def _ticket(valores_qtds):
     return float(sum(float(v) for v, _ in usados)) / soma_q if soma_q else None
 
 
+def hc_das_lojas():
+    """{setor_id: consultores no Quadro de HC hoje}. Quadro fora do ar não derruba a tela: fica vazio."""
+    try:
+        from quadro_hc.servicos import quantidade_de_consultores_por_setor
+        return quantidade_de_consultores_por_setor()
+    except Exception:  # noqa: BLE001
+        logger.warning('Gestão de metas: Quadro de HC não lido para a meta por consultor', exc_info=True)
+        return {}
+
+
+def _por_consultor(valor, hc):
+    """Meta por consultor (01/12/2026): a meta da loja ÷ HC, todos como 100% — só para referência."""
+    if valor is None or not hc:
+        return None
+    return float(valor) / hc
+
+
 def montar(competencia, pilares=None):
     """Tudo o que a tela (e o Excel) precisam: {pilar: {'linhas': [...], 'grupos': [...], 'rede': {...}}}."""
     pilares = pilares or [p for p, _ in PILARES]
@@ -279,6 +299,7 @@ def montar(competencia, pilares=None):
     reais = _realizados(ids, set(meses_quad + [mes_ano] + meses_ticket), pilares)
     metas = {(m.loja_id, m.pilar): m for m in MetaLoja.objects.filter(competencia=competencia, loja_id__in=ids)}
     anteriores, comp_anterior = metas_anteriores(competencia)
+    hc = hc_das_lojas()
 
     # Ticket da rede (reserva para loja sem histórico de Fixa).
     rede_pares = []
@@ -335,6 +356,10 @@ def montar(competencia, pilares=None):
             else:
                 alvo = linha['meta']
             linha['alvo'] = alvo
+            linha['hc'] = hc.get(loja.setor_id) if loja.setor_id else None
+            linha['meta_por_cn'] = _por_consultor(alvo, linha['hc'])
+            if fixa:
+                linha['meta_por_cn_valor'] = _por_consultor(linha['meta'], linha['hc'])
             linha.update(_comparacoes(alvo, linha))
             linhas.append(linha)
 
@@ -384,6 +409,10 @@ def _somar(linhas, titulo, fixa):
         t['alvo'] = t['nova_meta']
     else:
         t['alvo'] = t['meta']
+    t['hc'] = _soma(l.get('hc') for l in linhas)
+    t['meta_por_cn'] = _por_consultor(t['alvo'], t['hc'])
+    if fixa:
+        t['meta_por_cn_valor'] = _por_consultor(t['meta'], t['hc'])
     t.update(_comparacoes(t['alvo'], t))
     return t
 

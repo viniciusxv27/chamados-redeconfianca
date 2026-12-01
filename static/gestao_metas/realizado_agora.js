@@ -37,7 +37,7 @@
 
   function celula(td, real, alvo, fixa, titulo) {
     if (real == null) { td.innerHTML = '<span class="gm-agora-vazio">—</span>'; td.title = ''; return; }
-    var texto = fixa ? br(real) : br(real);
+    var texto = fixa ? br(real) : 'R$ ' + br(real);   // receita em R$
     var pct = alvo ? real / alvo : null;
     var classe = pct == null ? 'neutro' : pct >= 1 ? 'bateu' : pct >= 0.7 ? 'perto' : 'longe';
     td.innerHTML = '<strong class="gm-agora-valor">' + texto + '</strong>' +

@@ -20,6 +20,17 @@ def num(valor, casas=0):
 
 
 @register.filter
+def moeda(valor, casas=0):
+    """Receita em R$ (01/12/2026: "tudo que se tratar de receita, temos que pôr em R$")."""
+    if valor is None or valor == '':
+        return '—'
+    try:
+        return 'R$ ' + _br(valor, int(casas))
+    except (TypeError, ValueError):
+        return '—'
+
+
+@register.filter
 def campo(valor):
     """Valor para dentro do <input>: sem milhar, vírgula decimal só se houver centavos."""
     if valor is None:

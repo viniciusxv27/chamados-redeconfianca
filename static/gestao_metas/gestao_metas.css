@@ -172,3 +172,10 @@ select.gm-entrada { width: 78px; text-align: left; }
 .gm-agora-pct.perto { color: var(--gm-ambar); }
 .gm-agora-pct.longe { color: var(--gm-vermelho); }
 .gm-agora-status { font-size: 12.5px; color: var(--gm-texto-2); margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+
+/* Receita em R$ no campo da meta e a coluna "Meta por consultor" (01/12/2026) */
+.gm-rs { display: inline-flex; align-items: center; gap: 3px; }
+.gm-rs > i { font-style: normal; font-size: 11px; font-weight: 700; opacity: .6; }
+.gm-por-cn strong { display: block; font-variant-numeric: tabular-nums; }
+.gm-por-cn small { display: block; font-size: 10.5px; opacity: .65; white-space: nowrap; }

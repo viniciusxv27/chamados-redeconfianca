@@ -71,7 +71,7 @@
                 {% if p.fixa %}<th colspan="2" class="sep">R$ da Fixa</th>{% endif %}
                 <th colspan="2" class="sep">Referências</th>
                 <th colspan="{% if p.fixa %}7{% else %}1{% endif %}" class="sep meta-col">Meta</th>
-                <th class="sep agora-col">Até agora</th>
+                <th colspan="2" class="sep agora-col">Até agora</th>
                 <th colspan="4" class="sep">Meta comparada com…</th>
             </tr>
             <tr>
@@ -90,6 +90,7 @@
                 <th class="sep meta-col">Meta {{ rotulo_comp }}</th>
                 {% endif %}
                 <th class="sep agora-col" title="O que a loja já vendeu em {{ rotulo_comp }} (banco de vendas) e quanto isso é da meta{% if p.fixa %} (quantidade TV + Fixa × nova meta){% endif %}">Realizado até o momento</th>
+                <th class="agora-col" title="A meta da loja ÷ HC (consultores no Quadro de HC), todos como 100% — só para referência; a divisão oficial é a do botão Salvar">Meta por consultor</th>
                 <th class="sep" title="Meta ÷ realizado de {{ rotulo_ant }} − 1">M × M</th>
                 <th title="Meta ÷ realizado de {{ rotulo_ano }} − 1">Y × Y</th>
                 <th title="Meta ÷ média do quadrimestre − 1">Meta × Quad</th>
@@ -102,15 +103,15 @@
                 data-quad="{{ l.media_quad|dado }}" data-ant="{{ l.meta_anterior|dado }}"{% if p.fixa %} data-ticket="{{ l.ticket|dado }}"{% endif %}>
                 <td class="loja">{% if l.regiao %}<span class="regiao">{{ l.regiao }}</span>{% endif %}<strong style="display:inline">{{ l.loja.nome }}</strong>{% if l.loja.pdv_vivo %}<small style="display:block">{{ l.loja.pdv_vivo }}</small>{% endif %}
                     <div class="gm-divide">{% if pode_editar %}<button type="button" class="gm-botao pequeno" data-dividir title="Grava a meta da loja e a divide entre os consultores do Quadro de HC (100%, 80% ou 60%)" aria-label="Salvar e dividir a meta da {{ l.loja.nome }}"><i class="fas fa-floppy-disk"></i>Salvar</button>{% endif %}
-                    <small data-divisao-resumo title="{% for d in l.divisao %}{{ d.colaborador_nome }} ({{ d.percentual }}%): {% if p.fixa %}{{ d.meta|num }}{% else %}{{ d.meta|num:2 }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}">{% if l.divisao %}<i class="fas fa-users"></i> ÷ {{ l.divisao|length }} consultor{{ l.divisao|length|pluralize:"es" }}{% endif %}</small></div></td>
-                <td data-rot="Real {{ rotulo_ano }}">{% if p.fixa %}{{ l.real_ano_anterior|num }}{% else %}{{ l.real_ano_anterior|num }}{% endif %}</td>
-                {% for v in l.meses %}<td data-rot="{{ rotulos_quad|item:forloop.counter0 }}" class="{% if forloop.first %}sep {% endif %}{% if not forloop.last %}sem-celular{% endif %}"{% if p.fixa %} title="TV {{ l.meses_tv|item:forloop.counter0|num }} · Fixa {{ l.meses_fixa|item:forloop.counter0|num }} · R$ {{ l.meses_valor|item:forloop.counter0|num:2 }}"{% endif %}>{{ v|num }}</td>{% endfor %}
-                <td data-rot="Média quad" class="destaque">{% if p.fixa %}{{ l.media_quad|num:1 }}{% else %}{{ l.media_quad|num }}{% endif %}</td>
-                {% if p.fixa %}<td data-rot="Média R$" class="sep">{{ l.media_quad_valor|num }}</td><td data-rot="Ticket médio" class="{% if l.ticket_da_rede %}fraco{% endif %}" {% if l.ticket_da_rede %}title="Sem histórico da loja: ticket da rede"{% endif %}>{{ l.ticket|num:2 }}</td>{% endif %}
-                <td data-rot="Meta Vivo" class="sep">{% if p.fixa %}{{ l.meta_vivo|num:1 }}{% else %}{{ l.meta_vivo|num }}{% endif %}</td>
-                <td data-rot="Meta {{ rotulo_ant }}">{{ l.meta_anterior|num }}</td>
+                    <small data-divisao-resumo title="{% for d in l.divisao %}{{ d.colaborador_nome }} ({{ d.percentual }}%): {% if p.fixa %}{{ d.meta|num }}{% else %}{{ d.meta|moeda:2 }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}">{% if l.divisao %}<i class="fas fa-users"></i> ÷ {{ l.divisao|length }} consultor{{ l.divisao|length|pluralize:"es" }}{% endif %}</small></div></td>
+                <td data-rot="Real {{ rotulo_ano }}">{% if p.fixa %}{{ l.real_ano_anterior|num }}{% else %}{{ l.real_ano_anterior|moeda }}{% endif %}</td>
+                {% for v in l.meses %}<td data-rot="{{ rotulos_quad|item:forloop.counter0 }}" class="{% if forloop.first %}sep {% endif %}{% if not forloop.last %}sem-celular{% endif %}"{% if p.fixa %} title="TV {{ l.meses_tv|item:forloop.counter0|num }} · Fixa {{ l.meses_fixa|item:forloop.counter0|num }} · R$ {{ l.meses_valor|item:forloop.counter0|num:2 }}"{% endif %}>{% if p.fixa %}{{ v|num }}{% else %}{{ v|moeda }}{% endif %}</td>{% endfor %}
+                <td data-rot="Média quad" class="destaque">{% if p.fixa %}{{ l.media_quad|num:1 }}{% else %}{{ l.media_quad|moeda }}{% endif %}</td>
+                {% if p.fixa %}<td data-rot="Média R$" class="sep">{{ l.media_quad_valor|moeda }}</td><td data-rot="Ticket médio" class="{% if l.ticket_da_rede %}fraco{% endif %}" {% if l.ticket_da_rede %}title="Sem histórico da loja: ticket da rede"{% endif %}>{{ l.ticket|moeda:2 }}</td>{% endif %}
+                <td data-rot="Meta Vivo" class="sep">{% if p.fixa %}{{ l.meta_vivo|num:1 }}{% else %}{{ l.meta_vivo|moeda }}{% endif %}</td>
+                <td data-rot="Meta {{ rotulo_ant }}">{% if p.fixa %}{{ l.meta_anterior|num }}{% else %}{{ l.meta_anterior|moeda }}{% endif %}</td>
                 {% if p.fixa %}
-                <td data-rot="Meta R$" class="sep meta-col">{% if pode_editar %}<input class="gm-entrada" data-campo="meta" inputmode="decimal" value="{{ l.meta|campo }}" placeholder="—" aria-label="Meta R$ {{ l.loja.nome }}">{% else %}{{ l.meta|num }}{% endif %}</td>
+                <td data-rot="Meta R$" class="sep meta-col">{% if pode_editar %}<span class="gm-rs"><i>R$</i><input class="gm-entrada" data-campo="meta" inputmode="decimal" value="{{ l.meta|campo }}" placeholder="—" aria-label="Meta R$ {{ l.loja.nome }}"></span>{% else %}{{ l.meta|moeda }}{% endif %}</td>
                 <td data-rot="Consultores" class="meta-col">{% if pode_editar %}<input class="gm-entrada curta" data-campo="qtd_cns" inputmode="numeric" value="{{ l.qtd_cns|default_if_none:'' }}" placeholder="—" aria-label="Consultores {{ l.loja.nome }}">{% else %}{{ l.qtd_cns|num }}{% endif %}</td>
                 <td data-rot="QTD" class="meta-col" data-c="qtd">{{ l.qtd|num }}</td>
                 <td data-rot="Por CN ↑" class="meta-col" data-c="cima">{{ l.cima|num }}</td>
@@ -118,9 +119,10 @@
                 <td data-rot="Decisão" class="meta-col">{% if pode_editar %}<select class="gm-entrada" data-campo="decisao" aria-label="Decisão {{ l.loja.nome }}"><option value="CIMA" {% if l.decisao != 'BAIXO' %}selected{% endif %}>Cima</option><option value="BAIXO" {% if l.decisao == 'BAIXO' %}selected{% endif %}>Baixo</option></select>{% elif l.decisao == 'BAIXO' %}Baixo{% else %}Cima{% endif %}</td>
                 <td data-rot="Nova meta" class="meta-col destaque" data-c="nova_meta">{{ l.nova_meta|num }}</td>
                 {% else %}
-                <td data-rot="Meta {{ rotulo_comp }}" class="sep meta-col">{% if pode_editar %}<input class="gm-entrada" data-campo="meta" inputmode="decimal" value="{{ l.meta|campo }}" placeholder="—" aria-label="Meta {{ l.loja.nome }}">{% else %}<strong>{{ l.meta|num }}</strong>{% endif %}</td>
+                <td data-rot="Meta {{ rotulo_comp }}" class="sep meta-col">{% if pode_editar %}<span class="gm-rs"><i>R$</i><input class="gm-entrada" data-campo="meta" inputmode="decimal" value="{{ l.meta|campo }}" placeholder="—" aria-label="Meta {{ l.loja.nome }}"></span>{% else %}<strong>{{ l.meta|moeda }}</strong>{% endif %}</td>
                 {% endif %}
                 <td data-rot="Realizado até o momento" class="sep agora-col" data-agora><span class="gm-agora-vazio">…</span></td>
+                <td data-rot="Meta por consultor" class="agora-col gm-por-cn" data-c="por_cn" data-hc="{{ l.hc|default_if_none:'' }}" title="{% if l.hc %}Meta ÷ {{ l.hc }} consultor{{ l.hc|pluralize:'es' }} do Quadro de HC (todos como 100%){% else %}Loja sem consultor no Quadro de HC{% endif %}">{% include 'gestao_metas/_por_cn.html' with v=l %}</td>
                 <td data-rot="M × M" class="sep"><span class="gm-chip {{ l.mxm|tom }}" data-c="mxm">{{ l.mxm|pct }}</span></td>
                 <td data-rot="Y × Y"><span class="gm-chip {{ l.yxy|tom }}" data-c="yxy">{{ l.yxy|pct }}</span></td>
                 <td data-rot="Meta × Quad"><span class="gm-chip {{ l.mxquad|tom }}" data-c="mxquad">{{ l.mxquad|pct }}</span></td>
@@ -140,6 +142,6 @@
 </section>
 {% endfor %}
 </div>
-<script src="{% static 'gestao_metas/gestao_metas.js' %}?v=2"></script>
-<script src="{% static 'gestao_metas/realizado_agora.js' %}?v=1"></script>
+<script src="{% static 'gestao_metas/gestao_metas.js' %}?v=3"></script>
+<script src="{% static 'gestao_metas/realizado_agora.js' %}?v=2"></script>
 {% endblock %}

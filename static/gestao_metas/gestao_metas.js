@@ -47,6 +47,21 @@
     if (n == null || isNaN(n)) return '—';
     return n.toLocaleString('pt-BR', { minimumFractionDigits: casas || 0, maximumFractionDigits: casas || 0 });
   }
+  // Receita sempre em R$ (01/12/2026).
+  function moeda(n, casas) {
+    if (n == null || isNaN(n)) return '—';
+    return 'R$ ' + br(n, casas);
+  }
+  // Meta por consultor: a meta ÷ HC do Quadro de HC, todos como 100% (só referência).
+  function porConsultor(cel, alvo, valorFixa, fixa) {
+    if (!cel) return;
+    var hc = Number(cel.dataset.hc || 0);
+    if (!hc) { cel.innerHTML = '<span class="gm-agora-vazio" title="Sem consultor no Quadro de HC">sem HC</span>'; return; }
+    if (alvo == null || isNaN(alvo)) { cel.innerHTML = '<span class="gm-agora-vazio">—</span>'; return; }
+    var principal = fixa ? br(alvo / hc, 1) : moeda(alvo / hc);
+    var extra = fixa && valorFixa != null && !isNaN(valorFixa) ? moeda(valorFixa / hc) + ' · ' : '';
+    cel.innerHTML = '<strong>' + principal + '</strong><small>' + extra + '÷ ' + hc + ' CN' + (hc === 1 ? '' : 's') + '</small>';
+  }
   function variacao(meta, base) {
     if (meta == null) return null;
     if (!base) return 0;
@@ -77,6 +92,7 @@
     var painel = tr.closest('.gm-painel');
     if (painel.dataset.pilar !== 'fixa') {
       comparar(tr, meta);
+      porConsultor(tr.querySelector('[data-c=por_cn]'), meta, null, false);
       return;
     }
     var ticket = dado(tr, 'ticket');
@@ -100,6 +116,7 @@
     tr.querySelector('[data-c=baixo]').textContent = br(r.baixo);
     tr.querySelector('[data-c=nova_meta]').textContent = br(r.nova);
     comparar(tr, r.nova);
+    porConsultor(tr.querySelector('[data-c=por_cn]'), r.nova, meta, true);
   }
 
   // Subtotais RJ / ES / SP e REDE: somam as linhas das lojas.
@@ -119,9 +136,11 @@
       });
       campos.forEach(function (c) {
         var cel = tf.querySelector('[data-s=' + c + ']');
-        if (cel) cel.textContent = br(somas[c] == null ? null : somas[c]);
+        if (cel) cel.textContent = (c === 'meta' ? moeda : br)(somas[c] == null ? null : somas[c]);
       });
-      comparar(tf, fixa ? (somas.nova_meta == null ? null : somas.nova_meta) : (somas.meta == null ? null : somas.meta));
+      var alvo = fixa ? (somas.nova_meta == null ? null : somas.nova_meta) : (somas.meta == null ? null : somas.meta);
+      comparar(tf, alvo);
+      porConsultor(tf.querySelector('[data-s=por_cn]'), alvo, somas.meta == null ? null : somas.meta, fixa);
     });
   }
 
@@ -177,6 +196,7 @@
         tr.querySelector('[data-c=nova_meta]').textContent = br(l.nova_meta);
         tr._fixa.nova_meta = l.nova_meta;
         comparar(tr, l.nova_meta);
+        porConsultor(tr.querySelector('[data-c=por_cn]'), l.nova_meta, tr._fixa.meta, true);
         recalcularTotais(painel);
       }
       if (!pendentes) aviso(painel, 'Tudo salvo às ' + resp.salvo_em + '.', '');

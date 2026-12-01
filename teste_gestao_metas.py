@@ -567,5 +567,41 @@ for arq in list(pathlib.Path('gestao_metas').rglob('*.py')):
             fstr.append('{}:{}'.format(arq, n))
 t('f-strings compatíveis com Python 3.11', not fstr, fstr)
 
+print('R$ e meta por consultor (01/12/2026)')
+from gestao_metas import servicos as _sv
+from gestao_metas.models import LojaMeta as _Loja, MetaLoja as _Meta, Competencia as _Comp
+from gestao_metas.templatetags.gestao_metas_tags import moeda as _moeda
+t('filtro moeda: R$ com milhar brasileiro', _moeda(17000) == 'R$ 17.000' and _moeda(1234.5, 2) == 'R$ 1.234,50'
+  and _moeda(None) == '—')
+cs.post('/gestao-metas/abrir/', {'mes': '2027-06'})
+_jun = _Comp.objects.get(mes='2027-06-01')
+_com_setor = [l for l in _Loja.objects.filter(ativa=True).exclude(setor=None).order_by('ordem', 'nome')][:2]
+_l1, _l2 = _com_setor
+_Meta.objects.update_or_create(competencia=_jun, loja=_l1, pilar='movel', defaults={'meta': 30000})
+_Meta.objects.update_or_create(competencia=_jun, loja=_l2, pilar='movel', defaults={'meta': 12000})
+with mock.patch.object(_sv, 'hc_das_lojas', return_value={_l1.setor_id: 3}):
+    _dados, _ = _sv.montar(_jun, ['movel'])
+    _linhas = {x['loja_id']: x for x in _dados['movel']['linhas']}
+    t('meta por consultor = meta ÷ HC do Quadro (todos 100%)', _linhas[_l1.id]['hc'] == 3
+      and abs(_linhas[_l1.id]['meta_por_cn'] - 10000) < 0.01, _linhas[_l1.id].get('meta_por_cn'))
+    t('loja sem consultor no Quadro: sem meta por consultor', _linhas[_l2.id]['meta_por_cn'] is None)
+    _rede = _dados['movel']['rede']
+    t('REDE: meta total ÷ HC total', _rede['hc'] == 3 and abs(_rede['meta_por_cn'] - (_rede['meta'] / 3)) < 0.01,
+      (_rede.get('hc'), _rede.get('meta_por_cn')))
+    _html = ce.get('/gestao-metas/2027-06/').content.decode()
+t('tela: coluna "Meta por consultor" ao lado do realizado até o momento',
+  'Realizado até o momento</th>' in _html and _html.index('Realizado até o momento</th>') < _html.index('>Meta por consultor</th>'))
+t('tela: a loja mostra R$ 10.000 ÷ 3 CNs', 'R$ 10.000</strong><small>÷ 3 CNs</small>' in _html)
+t('tela: sem HC avisa', 'sem HC</span>' in _html)
+t('tela: o campo da meta leva R$', '<span class="gm-rs"><i>R$</i><input' in _html)
+t('tela: total da meta em R$', 'data-s="meta">R$ ' in _html)
+_ro = cl.get('/gestao-metas/2027-06/').content.decode()
+t('visualizador: meta em R$ (sem campo)', '<strong>R$ 30.000</strong>' in _ro)
+_js = pathlib.Path('static/gestao_metas/gestao_metas.js').read_text(encoding='utf-8')
+_js2 = pathlib.Path('static/gestao_metas/realizado_agora.js').read_text(encoding='utf-8')
+t('JS: recalcula a meta por consultor e põe R$ nos totais', 'function porConsultor(' in _js and 'function moeda(' in _js
+  and "(c === 'meta' ? moeda : br)" in _js)
+t('JS: realizado até o momento em R$', "'R$ ' + br(real)" in _js2)
+
 print('\n{} ok, {} falha(s), {} bloco(s) pulado(s)'.format(ok, fail, pulados))
 sys.exit(1 if fail else 0)
