@@ -374,6 +374,14 @@ def api_mensagem(request, conta):
     return JsonResponse({'ok': True, 'mensagem': dados})
 
 
+@login_required
+@require_GET
+def api_csrf(request):
+    """Token CSRF novo para a caixa aberta há horas (01/12/2026): o da página pode ter vencido."""
+    from django.middleware.csrf import get_token
+    return JsonResponse({'ok': True, 'csrf': get_token(request)})
+
+
 @_api
 @require_POST
 def api_acao(request, conta):

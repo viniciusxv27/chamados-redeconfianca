@@ -79,7 +79,7 @@ html.dark .wm-campo { background: var(--tema-superficie-3); border-color: var(--
 .wm-icone-botao.wm-ativo { background: var(--wm-laranja-suave); color: var(--wm-laranja-escuro); }
 .wm-icone-botao:disabled { opacity: .35; pointer-events: none; }
 
-.wm-corpo { flex: 1; display: grid; grid-template-columns: 236px minmax(300px, 400px) minmax(0, 1fr); min-height: 0; }
+.wm-corpo { flex: 1; display: grid; grid-template-columns: 236px var(--wm-lista, minmax(300px, 400px)) minmax(0, 1fr); min-height: 0; }
 .wm-coluna { min-height: 0; display: flex; flex-direction: column; }
 .wm-pastas { border-right: 1px solid var(--wm-borda); background: var(--wm-fundo); padding: .85rem .6rem; overflow-y: auto; }
 .wm-lista { border-right: 1px solid var(--wm-borda); }
@@ -320,10 +320,10 @@ html.dark .wm-soltar { background: rgba(27, 33, 48, .94); }
 
 /* ── Responsivo ───────────────────────────────────────────────────────── */
 @media (max-width: 1279px) {
-    .wm-corpo { grid-template-columns: 210px minmax(280px, 360px) minmax(0, 1fr); }
+    .wm-corpo { grid-template-columns: 210px var(--wm-lista, minmax(280px, 360px)) minmax(0, 1fr); }
 }
 @media (max-width: 1023px) {
-    .wm-corpo { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
+    .wm-corpo { grid-template-columns: var(--wm-lista, minmax(280px, 360px)) minmax(0, 1fr); }
     .wm-pastas { position: absolute; z-index: 40; top: 0; bottom: 0; left: 0; width: 260px; transform: translateX(-105%);
         transition: transform .22s ease; box-shadow: 16px 0 40px -20px rgba(0, 0, 0, .4); }
     .wm-app.wm-pastas-abertas .wm-pastas { transform: none; }
@@ -499,7 +499,7 @@ html.wm-tela-cheia .wm-compor { z-index: 75; }
 /* Pastas do e-mail escondidas: a lista e a mensagem ficam com a largura toda (PC). */
 @media (min-width: 1024px) {
     .wm-corpo { transition: grid-template-columns .22s ease; }
-    .wm-app.wm-sem-pastas .wm-corpo { grid-template-columns: 0 minmax(300px, 380px) minmax(0, 1fr); }
+    .wm-app.wm-sem-pastas .wm-corpo { grid-template-columns: 0 var(--wm-lista, minmax(300px, 380px)) minmax(0, 1fr); }
     .wm-app.wm-sem-pastas .wm-pastas { visibility: hidden; padding: 0; border: 0; overflow: hidden; }
 }
 .wm-msg { max-width: 1180px; }
@@ -559,3 +559,16 @@ html.dark .wm-icone-botao.wm-restaurar { background: rgba(16, 185, 129, .15); co
     .wm-conversa-ponto { left: -1.6rem; }
     .wm-conversa-para { display: none; }
 }
+
+/* Largura da lista (01/12/2026): alça na borda direita da lista; arrastar aumenta ou diminui, duplo clique
+   volta ao padrão. Fica guardada por pessoa no navegador. Só onde lista e mensagem ficam lado a lado. */
+.wm-lista { position: relative; }
+.wm-alca-lista { position: absolute; top: 0; bottom: 0; right: -5px; width: 10px; z-index: 6; cursor: col-resize;
+    touch-action: none; background: transparent; border: 0; padding: 0; }
+.wm-alca-lista::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; border-radius: 2px;
+    background: transparent; transition: background .15s; }
+.wm-alca-lista:hover::after, .wm-alca-lista:focus-visible::after, .wm-app.wm-arrastando-lista .wm-alca-lista::after { background: var(--wm-laranja); }
+.wm-alca-lista:focus-visible { outline: none; }
+.wm-app.wm-arrastando-lista, .wm-app.wm-arrastando-lista * { cursor: col-resize !important; user-select: none; }
+.wm-app.wm-arrastando-lista .wm-corpo { transition: none; }
+@media (max-width: 767px) { .wm-alca-lista { display: none; } }

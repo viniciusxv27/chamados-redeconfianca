@@ -120,17 +120,38 @@
     }
 
     // ── API ───────────────────────────────────────────────────────────────
+    // Token CSRF de agora (01/12/2026): a caixa fica aberta o dia inteiro e o token que veio com a página
+    // deixa de valer quando o portal troca o do navegador (entrar de novo em outra aba, por exemplo) — aí
+    // "marcar como não lida", mover e excluir davam 403. Vale o cookie do momento; sem ele, o da página.
+    function tokenCsrf() {
+        const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : CFG.csrf;
+    }
+    async function renovarCsrf() {
+        try {
+            const r = await fetch(URL.csrf, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
+            const d = await r.json();
+            if (d && d.csrf) CFG.csrf = d.csrf;
+            return !!(d && d.csrf);
+        } catch (e) { return false; }
+    }
     async function api(url, opcoes) {
         opcoes = opcoes || {};
         let destino = url;
         if (opcoes.params) destino += '?' + new URLSearchParams(opcoes.params).toString();
         const init = {method: opcoes.method || 'GET', headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'};
-        if (init.method !== 'GET') init.headers['X-CSRFToken'] = CFG.csrf;
+        if (init.method !== 'GET') init.headers['X-CSRFToken'] = tokenCsrf();
         if (opcoes.json) { init.body = JSON.stringify(opcoes.json); init.headers['Content-Type'] = 'application/json'; }
         if (opcoes.form) init.body = opcoes.form;
         let r;
         try {
             r = await fetch(destino, init);
+            if (r.status === 403 && init.method !== 'GET' && !opcoes.jaRenovou && await renovarCsrf()) {
+                // Token vencido: pega um novo e tenta uma vez de novo, sem a pessoa perceber. Vale o que o
+                // servidor acabou de entregar (com dois cookies csrftoken, o lido do cookie pode ser o errado).
+                init.headers['X-CSRFToken'] = CFG.csrf;
+                r = await fetch(destino, init);
+            }
         } catch (e) {
             throw new Error('Sem conexão com o portal. Confira a internet.');
         }
@@ -143,6 +164,78 @@
         if (!r.ok || dados.ok === false) throw new Error(dados.erro || `Erro ${r.status}`);
         return dados;
     }
+
+    // ── Largura da lista: arrastar a borda (01/12/2026) ───────────────────
+    // "Permita aumentar ou diminuir o tamanho da lista de e-mails." A largura vai numa variável do CSS
+    // (--wm-lista) e fica guardada no navegador; duplo clique volta ao padrão; setas ←/→ também ajustam.
+    const LISTA_MIN = 260, LEITURA_MIN = 340, CHAVE_LARGURA = 'wmListaLargura';
+    function limitesDaLista() {
+        const corpo = app.querySelector('.wm-corpo');
+        const pastas = app.querySelector('.wm-pastas');
+        const ocupadoPastas = pastas && getComputedStyle(pastas).position !== 'absolute' ? pastas.getBoundingClientRect().width : 0;
+        const max = Math.max(LISTA_MIN, (corpo ? corpo.getBoundingClientRect().width : window.innerWidth) - ocupadoPastas - LEITURA_MIN);
+        return [LISTA_MIN, max];
+    }
+    // ``desejada`` = a largura que a pessoa escolheu. A que vale na tela é ela dentro do limite de agora: com o
+    // menu do portal abrindo/fechando ou a janela menor, a lista encolhe e depois volta sozinha.
+    let desejada = null;
+    function guardarLargura() {
+        try {
+            if (desejada == null) localStorage.removeItem(CHAVE_LARGURA);
+            else localStorage.setItem(CHAVE_LARGURA, String(desejada));
+        } catch (e) { /* sem storage */ }
+    }
+    function aplicarLarguraLista() {
+        if (desejada == null) { app.style.removeProperty('--wm-lista'); return; }
+        const [min, max] = limitesDaLista();
+        app.style.setProperty('--wm-lista', Math.round(Math.min(max, Math.max(min, desejada))) + 'px');
+    }
+    function escolherLargura(px) {
+        const [min, max] = limitesDaLista();
+        desejada = Math.round(Math.min(max, Math.max(min, px)));
+        aplicarLarguraLista();
+    }
+    (function iniciarAlcaDaLista() {
+        const lista = app.querySelector('.wm-lista');
+        const corpo = app.querySelector('.wm-corpo');
+        if (!lista || !corpo) return;
+        const alca = cria('<button type="button" class="wm-alca-lista" role="separator" aria-orientation="vertical" aria-label="Largura da lista de e-mails (arraste; duplo clique volta ao padrão)" title="Arraste para aumentar ou diminuir a lista · duplo clique volta ao padrão"></button>');
+        lista.appendChild(alca);
+        try { desejada = parseInt(localStorage.getItem(CHAVE_LARGURA) || '', 10) || null; } catch (e) { desejada = null; }
+        aplicarLarguraLista();
+        if (window.ResizeObserver) new ResizeObserver(() => aplicarLarguraLista()).observe(corpo);
+        window.addEventListener('resize', aplicarLarguraLista);
+        let inicioX = 0, inicioW = 0, arrastando = false;
+        alca.addEventListener('pointerdown', e => {
+            if (e.button !== 0) return;
+            arrastando = true;
+            inicioX = e.clientX;
+            inicioW = lista.getBoundingClientRect().width;
+            alca.setPointerCapture(e.pointerId);   // o iframe da mensagem não rouba o arraste
+            app.classList.add('wm-arrastando-lista');
+            e.preventDefault();
+        });
+        alca.addEventListener('pointermove', e => {
+            if (arrastando) escolherLargura(inicioW + (e.clientX - inicioX));
+        });
+        const soltar = e => {
+            if (!arrastando) return;
+            arrastando = false;
+            app.classList.remove('wm-arrastando-lista');
+            try { alca.releasePointerCapture(e.pointerId); } catch (erro) { /* já solto */ }
+            guardarLargura();
+        };
+        alca.addEventListener('pointerup', soltar);
+        alca.addEventListener('pointercancel', soltar);
+        alca.addEventListener('dblclick', () => { desejada = null; aplicarLarguraLista(); guardarLargura(); });
+        alca.addEventListener('keydown', e => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            e.stopPropagation();   // não vira atalho da caixa
+            escolherLargura(lista.getBoundingClientRect().width + (e.key === 'ArrowRight' ? 24 : -24));
+            guardarLargura();
+        });
+    })();
 
     // ── Altura: o app ocupa a tela do portal sem rolar a página ───────────
     // A caixa encosta nas bordas da área do portal (sem margem) e vai até o fim da tela.
@@ -1056,7 +1149,7 @@
         });
         $('#wmDesconectar', fundo).addEventListener('click', () => {
             if (!confirm('Desconectar o e-mail do portal? A senha guardada é apagada e você precisará entrar de novo para usar a caixa aqui. (Seus e-mails continuam no servidor.)')) return;
-            const f = cria(`<form method="post" action="${esc(URL.desconectar)}"><input type="hidden" name="csrfmiddlewaretoken" value="${esc(CFG.csrf)}"></form>`);
+            const f = cria(`<form method="post" action="${esc(URL.desconectar)}"><input type="hidden" name="csrfmiddlewaretoken" value="${esc(tokenCsrf())}"></form>`);
             document.body.appendChild(f);
             f.submit();
         });

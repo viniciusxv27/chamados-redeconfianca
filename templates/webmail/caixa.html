@@ -4,7 +4,7 @@
 {% block title %}E-mail{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=9">
+<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=10">
 {# A caixa calcula a própria altura para caber na tela; sem isto a página rola e o topo some sob o cabeçalho. #}
 <style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }</style>
 {% endblock %}
@@ -122,6 +122,7 @@
         "buscaTexto": "{% url 'webmail:api_busca_texto' %}",
         "mensagem": "{% url 'webmail:api_mensagem' %}",
         "acao": "{% url 'webmail:api_acao' %}",
+        "csrf": "{% url 'webmail:api_csrf' %}",
         "conversa": "{% url 'webmail:api_conversa' %}",
         "assinatura": "{% url 'webmail:assinatura' %}",
         "resumo": "{% url 'webmail:api_resumo' %}",
@@ -139,5 +140,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'webmail/webmail.js' %}?v=11"></script>
+<script src="{% static 'webmail/webmail.js' %}?v=13"></script>
 {% endblock %}

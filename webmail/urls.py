@@ -18,6 +18,7 @@ urlpatterns = [
     path('api/busca-texto/', views.api_busca_texto, name='api_busca_texto'),
     path('api/mensagem/', views.api_mensagem, name='api_mensagem'),
     path('api/acao/', views.api_acao, name='api_acao'),
+    path('api/csrf/', views.api_csrf, name='api_csrf'),
     path('api/conversa/', views.api_conversa, name='api_conversa'),
     path('api/resumo/', views.api_resumo, name='api_resumo'),
     path('api/novidades/', views.api_novidades, name='api_novidades'),
