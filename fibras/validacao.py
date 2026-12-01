@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import pandas as pd
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import cruzamento as cz
@@ -526,17 +527,31 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
                          f'lugar ao da Esteira ({f.data_agendamento.strftime("%d/%m/%Y") if f.data_agendamento else "sem data"}).'))
         mudancas = _gravar_status_da_esteira(mudancas, by_user, liberar={f.pk for f in fibras.values() if f.pk in forcar})
 
-        # Esteira: escopo e vínculo
-        EsteiraVenda.objects.filter(importacao=c['imp']).update(no_escopo=False, fibra=None)
+        # Esteira: escopo e vínculo — só nas linhas que este cruzamento olhou (01/12/2026). Antes zerava a
+        # Esteira inteira: o "Cruzar" de dezembro (Esteira só até 24/11) desfez os vínculos e o "não lançadas"
+        # de outubro e novembro, e a /fibras/ ficou zerada. Olhou = criada no período ou ligada a uma venda
+        # do período (a venda pode casar com ORDEM de um dia antes/depois).
+        de_novo = EsteiraVenda.objects.filter(importacao=c['imp']).filter(
+            Q(data_criacao__gte=ini0, data_criacao__lte=fim0) | Q(fibra_id__in=list(fibras)))
+        refeitas = set(de_novo.values_list('id', flat=True))
+        de_novo.update(no_escopo=False, fibra=None)
         dentro = [int(i) for i in an.index[c['escopo'].to_numpy()]]
         EsteiraVenda.objects.filter(id__in=dentro).update(no_escopo=True)
+        # A ORDEM que agora casou com venda deste período sai do vínculo antigo (ex.: de outra venda).
+        EsteiraVenda.objects.filter(id__in=list(vinculos)).exclude(id__in=list(refeitas)).update(fibra=None)
+        EsteiraVenda.objects.filter(fibra_id__in=list(vinculos.values())).exclude(id__in=list(vinculos)).update(fibra=None)
         for eid, fid in vinculos.items():
             EsteiraVenda.objects.filter(id=eid).update(fibra_id=fid)
 
-        # "Ordens inconsistentes" do kanban = vendas não lançadas do escopo
+        # "Ordens inconsistentes" do kanban = vendas não lançadas do escopo. Só as ORDENS deste período saem
+        # da lista; as de outros períodos ficam até um cruzamento delas (ou somem se a Esteira nova não as traz).
         nao_lancadas = {o: st for o, st in EsteiraVenda.objects.filter(id__in=[int(i) for i in nl.index])
                         .values_list('ordem', 'status_instalacao') if o}
-        PlanilhaOrdemInconsistente.objects.exclude(ordem__in=list(nao_lancadas)).delete()
+        ordens_refeitas = set(EsteiraVenda.objects.filter(id__in=list(refeitas) + dentro).values_list('ordem', flat=True))
+        ordens_da_esteira = set(EsteiraVenda.objects.filter(importacao=c['imp']).values_list('ordem', flat=True))
+        (PlanilhaOrdemInconsistente.objects.exclude(ordem__in=list(nao_lancadas))
+         .filter(Q(ordem__in=[o[:60] for o in ordens_refeitas if o]) | ~Q(ordem__in=[o[:60] for o in ordens_da_esteira if o]))
+         .delete())
         for ordem, st in nao_lancadas.items():
             obj, criado = PlanilhaOrdemInconsistente.objects.get_or_create(ordem=ordem[:60],
                                                                            defaults={'status_raw': st[:120]})
@@ -694,7 +709,8 @@ def resultado_json(cruz: Cruzamento | None = None) -> dict | None:
         'data': e.data_criacao.strftime('%d/%m/%Y') if e.data_criacao else '', 'adabas': e.adabas, 'ordem': e.ordem,
         'produto': e.produto, 'vendedor': e.nome_vendedor, 'etapa': e.etapa_instalacao,
         'status_inst': e.status_instalacao,
-    } for e in EsteiraVenda.objects.filter(importacao=cruz.importacao, no_escopo=True, fibra__isnull=True)
+    } for e in EsteiraVenda.objects.filter(importacao=cruz.importacao, no_escopo=True, fibra__isnull=True,
+                                           data_criacao__gte=cruz.ini, data_criacao__lte=cruz.fim)
         .order_by('data_criacao', 'linha')] if cruz.importacao_id else []
     quem = cruz.executado_por.get_full_name() if cruz.executado_por else ''
     return {'quando': timezone.localtime(cruz.executado_em).strftime('%d/%m/%Y %H:%M:%S'), 'por': quem,

@@ -38,6 +38,7 @@ urlpatterns = [
     path('file/<str:file_id>/zip/', zip_copia.baixar_zip, name='baixar_zip'),
     # Vários itens marcados na pasta (setor ou pasta liberada) num ZIP só.
     path('zip/selecao/', zip_copia.baixar_zip_selecao, name='baixar_zip_selecao'),
+    path('contagem/', views.contagem_pastas, name='contagem_pastas'),
     # Liberar aquele arquivo/pasta para uma pessoa, pelo menu da própria listagem.
     path('file/<str:file_id>/acesso/', views.item_acesso, name='item_acesso'),
     path('file/<str:file_id>/acesso/remover/', views.item_acesso_remover, name='item_acesso_remover'),

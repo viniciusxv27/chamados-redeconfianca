@@ -475,6 +475,106 @@ def obter(file_id, fields=FIELDS):
     return _executar(service().files().get(fileId=file_id, fields=fields, **_params()))
 
 
+# ── Quantos itens tem cada pasta (01/12/2026) ───────────────────────────────
+# A grade mostra "3 arquivos · 2 pastas" (ou "vazia") em cada pasta. Contar é
+# listar os filhos: um pedido por pasta seria uma ida ao Google (~1 s) por
+# cartão. Então: o que está no cache sai de graça e o resto vai num `batch` só
+# (até 100 pastas por chamada). A chave leva a versão da listagem da pasta —
+# enviar/criar/mover/excluir nela (``esquecer``) já aposenta a contagem velha.
+TTL_CONTAGEM = 600
+TETO_CONTAGEM = 1000     # uma página do Google; acima disso a tela mostra "1000+"
+PAGINA_DA_GRADE = 60     # o tamanho de página da grade (drive/views.py)
+
+
+_ORDENS_DA_GRADE = ('folder,name', 'folder,name desc', 'folder,modifiedTime desc', 'folder,modifiedTime',
+                    'folder,quotaBytesUsed desc', 'folder,quotaBytesUsed')
+
+
+def _contar(itens, tem_mais=False):
+    pastas = sum(1 for i in itens if i.get('mimeType') == FOLDER_MIME)
+    return {'arquivos': len(itens) - pastas, 'pastas': pastas, 'mais': bool(tem_mais)}
+
+
+def contagens(ids, so_cache=False):
+    """``{id: {'arquivos': n, 'pastas': m, 'mais': bool}}`` dos filhos diretos de cada pasta.
+
+    ``so_cache=True`` não vai ao Google: devolve só o que já se sabe (a tela usa
+    para desenhar na hora e pede o resto depois). Pasta que o Google não
+    respondeu fica de fora — quem chama mostra sem contagem. Sabido = contagem
+    guardada ou a 1ª página da listagem guardada sem 2ª página (pasta aberta há
+    pouco); tudo lido do cache em duas idas, para qualquer número de pastas.
+    """
+    cache = _cache()
+    ids = list(dict.fromkeys(i for i in ids if i))
+    if not ids:
+        return {}
+    versoes = cache.get_many([f'drive:lista:v:{i}' for i in ids])
+    chaves, das_listas = {}, {}
+    for i in ids:
+        v = versoes.get(f'drive:lista:v:{i}') or 0
+        chaves[i] = f'drive:contagem:{i}:{v}'
+        das_listas[i] = [f'drive:lista:{i}:{v}:{order}:{tamanho}:0:0'
+                         for order in _ORDENS_DA_GRADE for tamanho in (PAGINA_DA_GRADE, 100)]
+    guardados = cache.get_many(list(chaves.values()) + [k for ks in das_listas.values() for k in ks])
+    achados, faltando = {}, []
+    for i in ids:
+        valor = guardados.get(chaves[i])
+        if valor is None:
+            for k in das_listas[i]:
+                lista = guardados.get(k)
+                if lista is not None and not lista[1]:
+                    valor = _contar(lista[0])
+                    break
+        if valor is not None:
+            achados[i] = valor
+        else:
+            faltando.append(i)
+    if so_cache or not faltando:
+        return achados
+
+    novos = {}
+
+    def guardar(request_id, resposta, excecao):
+        if excecao is None and resposta is not None:
+            novos[request_id] = _contar(resposta.get('files', []), resposta.get('nextPageToken'))
+
+    for inicio in range(0, len(faltando), LOTE_MAXIMO):
+        pedaco = faltando[inicio:inicio + LOTE_MAXIMO]
+        if len(pedaco) >= MINIMO_PARA_LOTE:
+            try:
+                servico = service()
+                lote = servico.new_batch_http_request(callback=guardar)
+                for folder_id in pedaco:
+                    lote.add(servico.files().list(
+                        q=f"'{folder_id}' in parents and trashed=false", pageSize=TETO_CONTAGEM,
+                        fields='nextPageToken, files(mimeType)', **_params_lista()), request_id=folder_id)
+                lote.execute()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug('Lote de contagens indisponível (%s); indo um a um.', exc)
+        # Poucas pastas (ou o lote falhou / dublê sem `batch`): pela `listar`, na mesma página de 60 que
+        # a grade abre — a listagem fica no cache para quando a pessoa entrar na pasta.
+        for folder_id in pedaco:
+            if folder_id in novos:
+                continue
+            try:
+                itens, prox = listar(folder_id, page_size=PAGINA_DA_GRADE)
+            except DriveError:
+                continue
+            if prox:
+                try:
+                    resp = _executar(service().files().list(
+                        q=f"'{folder_id}' in parents and trashed=false", pageSize=TETO_CONTAGEM,
+                        fields='nextPageToken, files(mimeType)', **_params_lista()))
+                    itens, prox = resp.get('files', []), resp.get('nextPageToken')
+                except Exception:  # noqa: BLE001 — fica o "60+" da primeira página
+                    pass
+            novos[folder_id] = _contar(itens, prox)
+    if novos:
+        cache.set_many({chaves[i]: v for i, v in novos.items()}, TTL_CONTAGEM)
+    achados.update(novos)
+    return achados
+
+
 def cadeia(file_id, ate_root=None, limite=30):
     """Sobe pelos pais uma vez só e devolve ``[meta leve, ...]`` do item ao topo.
 

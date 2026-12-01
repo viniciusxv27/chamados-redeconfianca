@@ -26,6 +26,7 @@ from communications.models import CommunicationGroup
 from users.models import Sector
 
 from . import audit
+from .templatetags.drive_extras import texto_contagem
 from . import edicao_local
 from . import gdrive
 from . import visualizacao as vis
@@ -419,8 +420,13 @@ def _listar_raiz(request, raiz, folder_id, nivel):
 
     favset = set(DriveFavorite.objects.filter(user=request.user).values_list('file_id', flat=True))
     itens = [_enriquecer(f) for f in itens]
+    # Quantos itens tem cada pasta: só o que já está no cache entra aqui (sem ida ao Google); o resto a
+    # tela pede depois, num lote só, em drive:contagem_pastas.
+    contagens = gdrive.contagens([f['id'] for f in itens if f['is_folder']], so_cache=True)
     for f in itens:
         f['fav'] = f['id'] in favset
+        if f['is_folder']:
+            f['contagem'] = contagens.get(f['id'])
 
     ctx = {
         'mapping': raiz, 'raiz': raiz, 'sector': raiz.sector, 'folder_id': alvo,
@@ -457,6 +463,37 @@ def _listar_raiz(request, raiz, folder_id, nivel):
             })
         return render(request, 'drive/_lista.html', ctx)
     return render(request, 'drive/browse.html', ctx)
+
+
+MAX_CONTAGEM = 200
+_ID_DRIVE_RE = re.compile(r'^[A-Za-z0-9_-]{1,100}$')   # sem aspas: o id entra na consulta do Google
+
+
+@login_required
+def contagem_pastas(request):
+    """`?pasta=<pasta aberta>&id=…&id=…` → ``{id: {arquivos, pastas, mais}}`` das subpastas dela.
+
+    Permissão como a do ZIP da seleção: VER na pasta aberta, conferido uma vez (o nível só cresce para
+    dentro), e só conta o que está mesmo nela — o pai vem do cache de metadados que a listagem acabou de
+    encher (``gdrive.pais_de``). Id de outra pasta fica de fora, sem erro. A contagem vai num lote só.
+    """
+    pasta = (request.GET.get('pasta') or '').strip()
+    ids = list(dict.fromkeys(i.strip() for i in request.GET.getlist('id') if i.strip()))[:MAX_CONTAGEM]
+    if not _ID_DRIVE_RE.match(pasta) or not all(_ID_DRIVE_RE.match(i) for i in ids):
+        return JsonResponse({'ok': False, 'erro': 'Pedido inválido.'}, status=400)
+    raiz, nivel = perms.file_allowed(request.user, pasta)
+    if not raiz or nivel < ORDEM['VIEW']:
+        return JsonResponse({'ok': False, 'erro': 'Sem acesso a esta pasta.'}, status=403)
+    if not ids:
+        return JsonResponse({'ok': True, 'contagens': {}})
+    try:
+        pais = gdrive.pais_de(ids)
+        dentro = [i for i in ids if pais.get(i) == pasta]
+        contagens = gdrive.contagens(dentro)
+    except gdrive.DriveError as exc:   # inclui Drive não configurado
+        return JsonResponse({'ok': False, 'erro': str(exc)}, status=502)
+    return JsonResponse({'ok': True, 'contagens': {
+        i: dict(c, texto=texto_contagem(c)) for i, c in contagens.items()}})
 
 
 # ─── arquivo: preview / conteúdo / versões ───────────────────────────────────

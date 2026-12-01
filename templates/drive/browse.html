@@ -735,6 +735,39 @@ function dvAplicarFragmento(dados){
     if (window.RCUsoLocal) window.RCUsoLocal.marcarMenus();
     dvFecharMenus();
     if (window.dvAtualizarSelecao) dvAtualizarSelecao();   // a seleção é da pasta: trocou, zera
+    dvContarPastas();
+}
+
+/* Quantos arquivos e subpastas tem cada pasta da grade (01/12/2026). O que o
+   servidor já sabia veio pronto no HTML (data-pronta); o resto vai num pedido
+   só — lá ele é um lote ao Google, não uma chamada por pasta. */
+async function dvContarPastas(){
+    const pasta = window.DV_FOLDER;
+    const faltam = Array.from(document.querySelectorAll('#dv-grid [data-dv-contar]:not([data-pronta])'));
+    if (!pasta || !faltam.length) return;
+    faltam.forEach(el => el.setAttribute('data-pronta', '…'));   // não pede duas vezes
+    const url = new URL('{% url "drive:contagem_pastas" %}', window.location.origin);
+    url.searchParams.set('pasta', pasta);
+    faltam.slice(0, 200).forEach(el => url.searchParams.append('id', el.dataset.dvContar));
+    let dados = null;
+    try {
+        const r = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, cache: 'no-store'});
+        dados = r.ok ? await r.json() : null;
+    } catch (e) { dados = null; }
+    if (window.DV_FOLDER !== pasta) return;          // a pessoa já trocou de pasta
+    const contagens = (dados && dados.contagens) || {};
+    faltam.forEach(el => {
+        const c = contagens[el.dataset.dvContar];
+        if (!c) { el.removeAttribute('data-pronta'); return; }   // sem resposta: fica "Pasta"
+        el.textContent = c.texto;
+        el.classList.toggle('dv-vazia', !c.arquivos && !c.pastas && !c.mais);
+        el.setAttribute('data-pronta', '1');
+    });
+    // O fragmento guardado desta pasta passa a ter as contagens: voltar não pede de novo.
+    const atual = window.location.pathname + window.location.search;
+    const guardado = DV_CACHE.get(atual);
+    const grade = document.getElementById('dv-grid');
+    if (guardado && grade && guardado.folder_id === pasta) guardado.lista = grade.innerHTML;
 }
 
 async function dvIrPara(url, opcoes){
@@ -825,6 +858,7 @@ window.addEventListener('popstate', e => {
         folder_id: '{{ folder_id }}',
         url_zip: zip ? zip.getAttribute('href') : '',
     });
+    dvContarPastas();
 })();
 
 function dvRecarregarPasta(){
@@ -846,6 +880,7 @@ function dvCarregarMais(btn){
             // Os cartões novos também precisam saber o que já está em uso local.
             if (window.RCUsoLocal) window.RCUsoLocal.marcarMenus();
             if (window.dvAtualizarSelecao) dvAtualizarSelecao();
+            dvContarPastas();
         }).catch(() => { btn.disabled = false; btn.textContent = 'Carregar mais'; });
 }
 {% if pode_upload %}

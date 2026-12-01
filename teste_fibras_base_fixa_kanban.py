@@ -102,9 +102,14 @@ try:
         print('— Abre no mês')
         r = ci.get('/fibras/')
         hoje = timezone.localdate()
-        t('sem período na URL: mês corrente', r.context['filtro_de'] == hoje.replace(day=1).isoformat()
-          and r.context['filtro_ate'][:7] == hoje.isoformat()[:7], (r.context['filtro_de'], r.context['filtro_ate']))
-        t('rótulo do mês inteiro', r.context['periodo_rotulo'].endswith(f'de {hoje.year}'), r.context['periodo_rotulo'])
+        # Desde 01/12/2026: o mês corrente, puxado para trás até o mês da última Esteira importada.
+        from fibras.views import _periodo_padrao
+        de_p, ate_p = _periodo_padrao()
+        t('sem período na URL: período padrão (mês corrente, ou desde o mês da Esteira)',
+          r.context['filtro_de'] == de_p.isoformat() and r.context['filtro_ate'] == ate_p.isoformat()
+          and ate_p.isoformat()[:7] == hoje.isoformat()[:7], (r.context['filtro_de'], r.context['filtro_ate']))
+        t('rótulo do período', r.context['periodo_rotulo'].endswith(f'de {hoje.year}') if de_p.month == hoje.month
+          else r.context['periodo_rotulo'] == f'{de_p:%d/%m/%Y} a {ate_p:%d/%m/%Y}', r.context['periodo_rotulo'])
         t('o "x" do período leva a todos', 'periodo=todos' in r.context['sem_periodo_url'])
         t('?periodo=todos mostra tudo', not ci.get('/fibras/?periodo=todos').context['periodo_ativo'])
         t('datas limpas no filtro mostram tudo', not ci.get('/fibras/?de=&ate=').context['periodo_ativo'])

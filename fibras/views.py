@@ -50,14 +50,42 @@ def _fim_do_mes(dia):
     return dia.replace(day=monthrange(dia.year, dia.month)[1])
 
 
+def _fim_da_esteira():
+    """Último dia que a Esteira Vivo importada traz (data de criação da ORDEM), ou None."""
+    from django.db.models import Max
+
+    from . import quadro
+    from .models import EsteiraVenda
+    from .validacao import ultima_importacao
+
+    def _buscar():
+        imp = ultima_importacao()
+        if not imp:
+            return False
+        return EsteiraVenda.objects.filter(importacao=imp).aggregate(m=Max('data_criacao'))['m'] or False
+
+    return quadro.em_cache('fim_esteira', _buscar) or None
+
+
+def _periodo_padrao():
+    """O mês corrente — ou, se a Esteira importada ainda não chegou nele, do mês em que ela termina até o
+    fim do mês corrente (01/12/2026). Na virada do mês a lista abria só no mês novo, sem Esteira: todos os
+    indicadores e o Cruzar ficavam zerados até a importação seguinte."""
+    hoje = timezone.localdate()
+    de = hoje.replace(day=1)
+    fim_esteira = _fim_da_esteira()
+    if fim_esteira and fim_esteira < de:
+        de = fim_esteira.replace(day=1)
+    return de, _fim_do_mes(hoje)
+
+
 def _periodo_ou_mes(request):
-    """A lista abre no mês corrente. Quem limpou as datas (de/ate vazios) ou pediu
-    ?periodo=todos vê tudo."""
+    """A lista abre no período padrão (o mês corrente, puxado para trás até o mês da última Esteira).
+    Quem limpou as datas (de/ate vazios) ou pediu ?periodo=todos vê tudo."""
     de, ate = _periodo(request)
     if de or ate or 'de' in request.GET or 'ate' in request.GET or request.GET.get('periodo') == 'todos':
         return de, ate
-    hoje = timezone.localdate()
-    return hoje.replace(day=1), _fim_do_mes(hoje)
+    return _periodo_padrao()
 
 
 def _filtrar_periodo(qs, de, ate):
@@ -208,6 +236,7 @@ def lista(request):
                                      qs=qs, extra=f'ilha={is_ilha}'),
         'cruzar_ini': cruzar_ini,
         'cruzar_fim': cruzar_fim,
+        'fim_esteira': _fim_da_esteira(),
         'inconsistencias': inconsistencias,
         'inconsistencias_count': len(inconsistencias),
         **ctx_periodo,

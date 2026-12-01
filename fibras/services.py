@@ -43,6 +43,10 @@ def fetch_fibras_from_mysql(
     """Lê as vendas de Fibra do MySQL do mês corrente.
 
     Fibra = ``vendas_servicos`` com ``pilar = 'FIXA'``.
+
+    O mês vai como faixa de datas (01/12/2026): ``YEAR()``/``MONTH()`` na coluna impediam o índice de data
+    (~280 mil linhas varridas, 11–15 s por mês) e o "Cruzar", que sincroniza 3 ou 4 meses antes de cruzar,
+    passava de um minuto e caía no tempo-limite. Com a faixa: ~1,5 s por mês.
     """
     try:
         import pymysql  # type: ignore
@@ -52,6 +56,8 @@ def fetch_fibras_from_mysql(
     now = timezone.now()
     year = year or now.year
     month = month or now.month
+    inicio = date(year, month, 1)
+    seguinte = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
 
     try:
         conn = pymysql.connect(**_mysql_config())
@@ -80,12 +86,12 @@ def fetch_fibras_from_mysql(
                     `Venda_ativa`,
                     `Documento_do_cliente`
                 FROM vendas_servicos
-                WHERE YEAR(data_da_venda) = %s
-                  AND MONTH(data_da_venda) = %s
+                WHERE data_da_venda >= %s
+                  AND data_da_venda < %s
                   AND UPPER(`pilar`) = 'FIXA'
                   AND `Serviço_Técnico` = 'Alta Banda Larga'
                 """,
-                (year, month),
+                (inicio, seguinte),
             )
             cols = [
                 'numero_da_venda', 'numero_protocolo', 'cpf', 'cliente', 'endereco', 'numero_acesso',
@@ -407,6 +413,9 @@ def sync_fibras_periodo(ini: Optional[date] = None, fim: Optional[date] = None) 
     """
     hoje = timezone.localdate()
     ini, fim = ini or hoje, fim or hoje
+    # Mês que ainda não começou não tem venda: o Cruzar de dezembro (fim + 1 dia) buscava janeiro à toa.
+    if ini <= hoje < fim:
+        fim = hoje
     meses = meses_entre(min(ini, fim), max(ini, fim))
     if (hoje.year, hoje.month) not in meses:
         meses.append((hoje.year, hoje.month))

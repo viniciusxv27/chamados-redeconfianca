@@ -211,7 +211,7 @@ html.dark .fb-novo { color: #A5B4FC; }
     <div class="fb-val-cab">
       <div>
         <h2><i class="fas fa-code-compare" aria-hidden="true" style="color:var(--fb-pri)"></i> Validação Base × Esteira <span class="fb-tag">{{ v.k.pedidos }} venda{{ v.k.pedidos|pluralize }}{% if periodo_ativo %} · {{ periodo_rotulo }}{% endif %}</span></h2>
-        <p>{% if v.cruzamento %}Último cruzamento: {{ v.cruzamento.executado_em|date:"d/m/Y H:i" }}{% if v.cruzamento.executado_por %} por {{ v.cruzamento.executado_por.get_full_name }}{% endif %} ({{ v.cruzamento.ini|date:"d/m" }} a {{ v.cruzamento.fim|date:"d/m/Y" }}){% else %}Nenhum cruzamento feito ainda.{% endif %}{% if v.importacao %} · Esteira: {{ v.importacao.nome_arquivo }} ({{ v.importacao.importado_em|date:"d/m H:i" }}){% else %} · Esteira não importada{% endif %}</p>
+        <p>{% if v.cruzamento %}Último cruzamento: {{ v.cruzamento.executado_em|date:"d/m/Y H:i" }}{% if v.cruzamento.executado_por %} por {{ v.cruzamento.executado_por.get_full_name }}{% endif %} ({{ v.cruzamento.ini|date:"d/m" }} a {{ v.cruzamento.fim|date:"d/m/Y" }}){% else %}Nenhum cruzamento feito ainda.{% endif %}{% if v.importacao %} · Esteira: {{ v.importacao.nome_arquivo }} ({{ v.importacao.importado_em|date:"d/m H:i" }}){% if fim_esteira %}, com ORDENS até {{ fim_esteira|date:"d/m/Y" }}{% endif %}{% else %} · Esteira não importada{% endif %}</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="fb-btn leve pequeno" id="fbValLimpar" hidden><i class="fas fa-xmark" aria-hidden="true"></i> Tirar filtro</button>
@@ -490,7 +490,14 @@ html.dark .fb-novo { color: #A5B4FC; }
     fetch(vCruzar.dataset.url, { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': FB.csrf() || tokenCsrf },
       body: JSON.stringify({ ini: vCruzar.dataset.ini, fim: vCruzar.dataset.fim }) })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (r) {
+        // Resposta que não é JSON = o servidor (ou o proxy) desistiu no meio: diz isso em vez de "Unexpected token".
+        return r.json().catch(function () {
+          return { erro: r.status === 502 || r.status === 504
+            ? 'O cruzamento demorou demais e a conexão caiu (' + r.status + '). Recarregue a página em 1 minuto: ele pode ter terminado.'
+            : 'Resposta inválida do servidor (' + r.status + ').' };
+        }).then(function (j) { return { ok: r.ok && !j.erro, j: j }; });
+      })
       .then(function (res) {
         if (!res.ok) throw new Error(res.j.erro || 'Falha ao cruzar.');
         FB.toast('Cruzamento feito: ' + ((res.j.kpis || {}).pedidos || 0) + ' pedido(s) analisados. Atualizando…', true);

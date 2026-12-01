@@ -464,7 +464,9 @@ async function api(rota, corpo) {
   if (corpo instanceof FormData) op.body = corpo;
   else if (corpo !== undefined) { op.body = JSON.stringify(corpo); op.headers["Content-Type"] = "application/json"; }
   const r = await fetch(rota, op);
-  const j = await r.json().catch(() => ({erro: "Resposta inválida do servidor"}));
+  const j = await r.json().catch(() => ({erro: (r.status === 502 || r.status === 504)
+    ? `O servidor demorou demais e a conexão caiu (${r.status}). Recarregue em 1 minuto: a operação pode ter terminado.`
+    : `Resposta inválida do servidor (${r.status})`}));
   if (!r.ok || j.erro) throw new Error(j.erro || r.statusText);
   return j;
 }

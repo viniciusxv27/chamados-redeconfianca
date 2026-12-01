@@ -41,3 +41,25 @@ def meu_drive_ligado(user):
         return bool(cfg and cfg.usa_conta_propria and cfg.oauth_refresh_token)
     except Exception:  # noqa: BLE001 — a aba nunca derruba a tela
         return False
+
+
+def texto_contagem(c):
+    """"3 arquivos · 2 subpastas", "vazia" ou "1.000+ itens" — a linha da pasta na grade (01/12/2026)."""
+    if not c:
+        return ''
+    arquivos, pastas = int(c.get('arquivos') or 0), int(c.get('pastas') or 0)
+    if c.get('mais'):
+        return f'{arquivos + pastas:,}+ itens'.replace(',', '.')
+    if not arquivos and not pastas:
+        return 'vazia'
+    partes = []
+    if arquivos:
+        partes.append(f'{arquivos} arquivo{"s" if arquivos != 1 else ""}')
+    if pastas:
+        partes.append(f'{pastas} subpasta{"s" if pastas != 1 else ""}')
+    return ' · '.join(partes)
+
+
+@register.filter
+def contagem_pasta(c):
+    return texto_contagem(c)
