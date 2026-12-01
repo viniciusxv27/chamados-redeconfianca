@@ -106,8 +106,9 @@ def fetch_fibras_from_mysql(
 def fetch_fibras_by_protocols(protocols: Iterable[str]) -> list[dict]:
     """Busca no MySQL todas as vendas cujos ``Nº_protocolo`` estejam em ``protocols``.
 
-    Não filtra por mês/pilar — usa só o protocolo para garantir o cruzamento
-    direto com o que veio da planilha.
+    Não filtra por mês — usa o protocolo para garantir o cruzamento direto com o
+    que veio da planilha. Filtra ``pilar = 'FIXA'``: o mesmo protocolo pode ter
+    Seguro e SVA (01/12/2026).
     """
     protocols = [p for p in {str(p).strip() for p in protocols} if p]
     if not protocols:
@@ -155,6 +156,7 @@ def fetch_fibras_by_protocols(protocols: Iterable[str]) -> list[dict]:
                         `Documento_do_cliente`
                     FROM vendas_servicos
                     WHERE `Nº_protocolo` IN ({placeholders})
+                      AND UPPER(`pilar`) = 'FIXA'
                     """,
                     chunk,
                 )
@@ -181,6 +183,8 @@ _CHAVES_VIVOGO = ['numero_da_venda', 'numero_protocolo', 'cpf', 'cliente', 'ende
 def fetch_fibras_por_venda(numeros: Iterable[str], *, desde: Optional[date] = None) -> list[dict]:
     """As vendas pelo número (``ID_da_venda``) direto na TABELA ``vendas_servicos`` do Vivo GO.
 
+    Só ``pilar = 'FIXA'`` (01/12/2026): a mesma venda tem também as linhas de Seguro, SVA e Móvel, e a
+    última lida sobrescrevia a Fibra — o /fibras/ aparecia com venda de Seguro e SVA.
     Não usa a view ``vendas_servicos_2026`` (pedido de 30/11/2026). ``ID_da_venda`` não tem índice na tabela
     (~280 mil linhas): com ``desde`` a busca usa o índice de data (300 vendas: 8,8 s → 4,3 s).
     Falha de conexão devolve lista vazia (a importação segue sem a atualização).
@@ -200,7 +204,7 @@ def fetch_fibras_por_venda(numeros: Iterable[str], *, desde: Optional[date] = No
             for i in range(0, len(numeros), 500):
                 lote = numeros[i:i + 500]
                 sql = (f"SELECT {_COLUNAS_VIVOGO} FROM vendas_servicos WHERE `ID_da_venda` IN "
-                       f"({','.join(['%s'] * len(lote))})")
+                       f"({','.join(['%s'] * len(lote))}) AND UPPER(`pilar`) = 'FIXA'")
                 args = list(lote)
                 if desde:
                     sql += ' AND data_da_venda >= %s'
@@ -228,7 +232,7 @@ def atualizar_do_vivogo(ids, *, desde: Optional[date] = None) -> int:
         return 0
     campos = list(_campos_do_mysql({}).keys())
     alteradas = []
-    for r in fetch_fibras_por_venda(fibras, desde=desde):
+    for r in linha_da_fibra_por_venda(fetch_fibras_por_venda(fibras, desde=desde)).values():
         f = fibras.get(str(r.get('numero_da_venda') or '').strip())
         if not f:
             continue
@@ -240,6 +244,29 @@ def atualizar_do_vivogo(ids, *, desde: Optional[date] = None) -> int:
     if alteradas:
         Fibra.objects.bulk_update(alteradas, campos, batch_size=500)
     return len(alteradas)
+
+
+SERVICO_DA_FIBRA = 'alta banda larga'
+
+
+def linha_da_fibra_por_venda(rows) -> dict:
+    """Uma linha por venda: a de Fixa e, havendo mais de uma, a de "Alta Banda Larga" (a Fibra).
+
+    O Vivo GO guarda cada serviço da venda numa linha com o mesmo ``ID_da_venda``; sem escolher, a
+    última lida (Seguro, SVA, Upgrade) ficava no lugar da Fibra.
+    """
+    escolhidas = {}
+    for r in rows:
+        if str(r.get('pilar') or '').strip().upper() != 'FIXA':
+            continue
+        numero = str(r.get('numero_da_venda') or '').strip()
+        if not numero:
+            continue
+        atual = escolhidas.get(numero)
+        e_fibra = str(r.get('servico_tecnico') or '').strip().lower() == SERVICO_DA_FIBRA
+        if atual is None or (e_fibra and str(atual.get('servico_tecnico') or '').strip().lower() != SERVICO_DA_FIBRA):
+            escolhidas[numero] = r
+    return escolhidas
 
 
 def _campos_do_mysql(r: dict) -> dict:
