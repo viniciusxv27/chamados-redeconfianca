@@ -64,6 +64,11 @@ Intelbras para o endereço desta loja. Sem agente e sem abrir porta na loja. Reg
         <div class="{% if 'Atenção' in gravador.upload_ultimo_evento %}atencao{% endif %}"><span>Último evento</span><strong title="{{ gravador.upload_ultimo_evento }}">{{ gravador.upload_ultimo_evento|default:"—" }}</strong></div>
     </div>
 
+    {% if not gravador.upload_recebidos %}
+    {% comment %}01/12/2026: o gravador do Escritório (MHDX 1108, firmware 4.000) não tem Upload HTTP — a API responde "Bad Request" para PictureHttpUpload. O portal recebia normalmente; quem não mandava era o gravador.{% endcomment %}
+    <p class="ca-direta-aviso"><i class="fas fa-triangle-exclamation"></i> <span><strong>Nada chegou ainda?</strong> O gravador precisa ter o menu <em>Upload Automático</em> (ou <em>Upload HTTP</em>). Alguns modelos não têm — o MHDX 1108 do Escritório, por exemplo — e nesses a conexão direta não funciona: use o agente. Confira também se o HTTPS está ligado na porta 443 (sem HTTPS não chega: o portal redireciona a porta 80) e se o gravador está no IP de cima.</span></p>
+    {% endif %}
+
     <ol class="ca-direta-passos">
         <li>
             <b>1</b>
@@ -76,7 +81,7 @@ Intelbras para o endereço desta loja. Sem agente e sem abrir porta na loja. Reg
                 <p>Adicione um servidor com estes dados e marque <em>Habilitar</em> e <em>Enviar imagem</em>:</p>
                 <div class="ca-direta-campos">
                     <div class="ca-direta-campo"><span>Endereço</span><code>{{ direta.servidor }}</code><button type="button" data-copiar="{{ direta.servidor }}" title="Copiar"><i class="far fa-copy"></i></button></div>
-                    <div class="ca-direta-campo"><span>Porta</span><code>443</code><em>com HTTPS · sem HTTPS: 80</em></div>
+                    <div class="ca-direta-campo"><span>Porta</span><code>443</code><em title="Sem HTTPS não chega: o portal redireciona a porta 80 e o gravador não segue">só HTTPS</em></div>
                     <div class="ca-direta-campo largo"><span>Caminho</span><code>{{ direta.caminho }}</code><button type="button" data-copiar="{{ direta.caminho }}" title="Copiar"><i class="far fa-copy"></i></button></div>
                     <div class="ca-direta-campo"><span>Autenticação</span><code>Basic</code></div>
                     <div class="ca-direta-campo"><span>Usuário</span><code>portal</code><button type="button" data-copiar="portal" title="Copiar"><i class="far fa-copy"></i></button></div>

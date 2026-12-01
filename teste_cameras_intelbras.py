@@ -290,5 +290,16 @@ html = cc.get(f'/cameras/configuracao/{g.pk}/').content.decode()
 t('sem IP do gravador: pede o IP para montar o link', 'Preencha o <strong>IP do gravador na loja</strong>' in html
   and 'configManager.cgi' not in html)
 
+print('\n== 6) SÓ HTTPS E O "NADA CHEGOU" (01/12/2026) ==')
+# O portal redireciona a porta 80 (301) e o gravador não segue: a tela não pode oferecer HTTP.
+t('a tela não oferece mais "sem HTTPS: 80"', 'sem HTTPS: 80' not in html and '>só HTTPS<' in html)
+Gravador.objects.filter(pk=g.pk).update(upload_recebidos=0)
+html = cc.get(f'/cameras/configuracao/{g.pk}/').content.decode()
+t('sem nenhum envio: explica que o gravador precisa ter Upload HTTP (MHDX 1108 não tem) e o agente',
+  'Nada chegou ainda?' in html and 'MHDX 1108' in html and 'use o agente' in html and 'sem HTTPS não chega' in html)
+Gravador.objects.filter(pk=g.pk).update(upload_recebidos=3)
+html = cc.get(f'/cameras/configuracao/{g.pk}/').content.decode()
+t('com envio recebido, o aviso some', 'Nada chegou ainda?' not in html)
+
 print(f'\n{ok} OK / {fail} falhas')
 sys.exit(1 if fail else 0)
