@@ -3191,6 +3191,8 @@ def commission_superadmin_view(request):
             'viewing_other': True,
             'is_gerente': target_is_gerente,
             'target_is_gerente': target_is_gerente,
+            # Coordenador não tem prêmio individual nem coletivo: o Detalhamento por Pilar esconde as duas colunas.
+            'sem_premios': target_is_coordenador,
             'sector_users': [],
             'result': result,
             'meses': meses,

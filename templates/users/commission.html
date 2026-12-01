@@ -258,8 +258,8 @@
                     <tr class="bg-gray-50 text-xs font-medium text-gray-500 uppercase tracking-wider">
                         <th class="px-4 py-3 text-left">Pilar</th>
                         <th class="px-4 py-3 text-right">Comissão</th>
-                        <th class="px-4 py-3 text-right">P. Individual</th>
-                        <th class="px-4 py-3 text-right">P. Coletiva</th>
+                        {% if not sem_premios %}<th class="px-4 py-3 text-right">P. Individual</th>{% endif %}
+                        {% if not sem_premios %}<th class="px-4 py-3 text-right">P. Coletiva</th>{% endif %}
                         <th class="px-4 py-3 text-right">Hunter</th>
                         <th class="px-4 py-3 text-right">Id. Hunter</th>
                         <th class="px-4 py-3 text-right bg-cyan-50 text-cyan-700">IQ</th>
@@ -277,8 +277,8 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.movel|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.movel|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.movel|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.movel|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.movel|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.hunter.movel|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-700">{{ data.bonus_hunter.movel|default:"-" }}</td>
                         <td class="px-4 py-3 text-right font-medium text-gray-800 bg-cyan-50/50">{{ data.pilares.0.iq_multiplicador|iq_decimal }}</td>
@@ -294,8 +294,8 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.fixa|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.fixa|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.fixa|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.fixa|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.fixa|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.hunter.fixa|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-700">{{ data.bonus_hunter.fixa|default:"-" }}</td>
                         <td class="px-4 py-3 text-right font-medium text-gray-800 bg-cyan-50/50">{{ data.pilares.1.iq_multiplicador|iq_decimal }}</td>
@@ -311,8 +311,8 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.smartphone|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.smartphone|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.smartphone|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.smartphone|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.smartphone|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.hunter.smartphone|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-700">{{ data.bonus_hunter.smartphone|default:"-" }}</td>
                         <td class="px-4 py-3 text-right font-medium text-gray-400 bg-cyan-50/50">-</td>
@@ -328,8 +328,8 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.eletronicos_a|add:data.comissoes.eletronicos_b|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.eletronicos_a|add:data.alto_desempenho.eletronicos_b|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.eletronicos|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.eletronicos_a|add:data.alto_desempenho.eletronicos_b|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.eletronicos|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.hunter.eletronicos|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-700">{{ data.bonus_hunter.eletronicos|default:"-" }}</td>
                         <td class="px-4 py-3 text-right font-medium text-gray-400 bg-cyan-50/50">-</td>
@@ -345,8 +345,8 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.essenciais_a|add:data.comissoes.essenciais_b|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.essenciais_a|add:data.alto_desempenho.essenciais_b|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.essenciais|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.essenciais_a|add:data.alto_desempenho.essenciais_b|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.essenciais|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.hunter.essenciais|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-700">{{ data.bonus_hunter.essenciais|default:"-" }}</td>
                         <td class="px-4 py-3 text-right font-medium text-gray-400 bg-cyan-50/50">-</td>
@@ -362,8 +362,8 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.seguro|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.seguro|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.seguro|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.seguro|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.seguro|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.hunter.seguro|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-700">{{ data.bonus_hunter.seguro|default:"-" }}</td>
                         <td class="px-4 py-3 text-right font-medium text-gray-400 bg-cyan-50/50">-</td>
@@ -379,8 +379,8 @@
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.sva|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.sva|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.sva|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.alto_desempenho.sva|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-gray-700">R$ {{ data.bonus.sva|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ data.hunter.sva|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-700">{{ data.bonus_hunter.sva|default:"-" }}</td>
                         <td class="px-4 py-3 text-right font-medium text-gray-400 bg-cyan-50/50">-</td>
@@ -391,15 +391,15 @@
                     <tr class="bg-gray-50">
                         <td class="px-4 py-3 text-gray-800 font-medium">Subtotal Pilares</td>
                         <td class="px-4 py-3 text-right text-green-600 font-medium">R$ {{ data.comissoes.total|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-amber-600 font-medium">R$ {{ data.alto_desempenho.total|floatformat:2 }}</td>
-                        <td class="px-4 py-3 text-right text-blue-600 font-medium">R$ {{ data.bonus.total|floatformat:2 }}</td>
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-amber-600 font-medium">R$ {{ data.alto_desempenho.total|floatformat:2 }}</td>{% endif %}
+                        {% if not sem_premios %}<td class="px-4 py-3 text-right text-blue-600 font-medium">R$ {{ data.bonus.total|floatformat:2 }}</td>{% endif %}
                         <td class="px-4 py-3 text-right text-purple-600 font-medium">R$ {{ data.hunter.total|floatformat:2 }}</td>
                         <td class="px-4 py-3 text-right text-gray-600 font-medium">-</td>
                         <td class="px-4 py-3 text-right text-cyan-600 bg-cyan-50/50 font-medium">-</td>
                         <td class="px-4 py-3 text-right font-bold text-purple-700 bg-purple-100">R$ {{ data.totais.total_pilares_com_iq|floatformat:2 }}</td>
                     </tr>
                     <tr class="bg-purple-50 border-t-2 border-purple-200">
-                        <td class="px-4 py-3" colspan="7">
+                        <td class="px-4 py-3" colspan="{% if sem_premios %}5{% else %}7{% endif %}">
                             <div class="flex items-center gap-2">
                                 <span class="text-lg">🚀</span>
                                 <span class="font-semibold text-purple-800">Acelerador 6/7 Pilares</span>
@@ -408,7 +408,7 @@
                         <td class="px-4 py-3 text-right font-bold text-purple-700 bg-purple-100">R$ {{ data.aceleradores.seis_pilares|floatformat:2 }}</td>
                     </tr>
                     <tr class="bg-amber-50 border-t border-amber-200">
-                        <td class="px-4 py-3" colspan="7">
+                        <td class="px-4 py-3" colspan="{% if sem_premios %}5{% else %}7{% endif %}">
                             <div class="flex items-center gap-2">
                                 <span class="text-lg">🎯</span>
                                 <span class="font-semibold text-amber-800">Acelerador Micro Indicadores</span>
@@ -418,7 +418,7 @@
                     </tr>
                     <tr class="bg-gray-100 font-bold border-t-2 border-gray-300">
                         <td class="px-4 py-3 text-gray-800">TOTAL GERAL</td>
-                        <td class="px-4 py-3 text-right text-primary" colspan="6"></td>
+                        <td class="px-4 py-3 text-right text-primary" colspan="{% if sem_premios %}4{% else %}6{% endif %}"></td>
                         <td class="px-4 py-3 text-right text-green-700 bg-green-100 text-lg">R$ {{ data.totais.remuneracao_final|floatformat:2 }}</td>
                     </tr>
                 </tfoot>
