@@ -1541,13 +1541,14 @@ def meta_update_status(request, meta_id):
     antes = meta.status
     meta.status = novo
     avisados = []
+    reaberta = _desfazer_avaliacao_ao_reabrir(meta, antes)
     if novo == Meta.Status.ENTREGUE and not meta.entregue_em:
         meta.entregue_em = timezone.now()
         avisados = _gestores_da_meta(meta)
         _notify(avisados, 'Meta entregue',
                 f'"{meta.titulo}" foi marcada como entregue.',
                 f'/impulso/metas/{meta.id}/')
-    meta.save(update_fields=['status', 'entregue_em', 'updated_at'])
+    meta.save(update_fields=['status', 'entregue_em', 'updated_at'] + reaberta)
     _avisar_criador_superadmin(meta, request.user, antes, avisados)
     proxima = meta.criar_proxima_ocorrencia() if novo == Meta.Status.ENTREGUE else None
     return JsonResponse({'ok': True, 'status': meta.status,
@@ -1579,6 +1580,25 @@ def _midia_da_descricao(request):
 
 def _gestores_da_meta(meta):
     return [meta.gestor] if meta.gestor_id else []
+
+
+CAMPOS_DA_AVALIACAO = ['nota_qualidade', 'nota_prazo', 'avaliacao_comentario', 'avaliado_em', 'avaliado_por']
+
+
+def _desfazer_avaliacao_ao_reabrir(meta, antes):
+    """Meta que sai de "Concluída" (arrastada no Kanban ou entregue de novo) volta a esperar avaliação.
+
+    01/12/2026: as notas antigas ficavam gravadas — o "Avaliar" sumia (a tela só o mostra para meta sem nota),
+    ninguém conseguia aprovar de novo e a nota que foi desfeita ainda entrava na pontuação do mês.
+    Devolve os campos a gravar.
+    """
+    if antes != Meta.Status.CONCLUIDA or meta.status == Meta.Status.CONCLUIDA:
+        return []
+    meta.nota_qualidade = meta.nota_prazo = None
+    meta.avaliacao_comentario = ''
+    meta.avaliado_em = None
+    meta.avaliado_por = None
+    return list(CAMPOS_DA_AVALIACAO)
 
 
 def _avisar_criador_superadmin(meta, ator, antes, ja_avisados=()):
@@ -1615,7 +1635,8 @@ def meta_entregar(request, meta_id):
     antes = meta.status
     meta.status = Meta.Status.ENTREGUE
     meta.entregue_em = timezone.now()
-    meta.save(update_fields=['entrega_link', 'status', 'entregue_em', 'updated_at'])
+    reaberta = _desfazer_avaliacao_ao_reabrir(meta, antes)
+    meta.save(update_fields=['entrega_link', 'status', 'entregue_em', 'updated_at'] + reaberta)
     _notify(_gestores_da_meta(meta), 'Meta entregue',
             f'"{meta.titulo}" foi entregue por {request.user.get_full_name() or request.user.email}.',
             f'/impulso/metas/{meta.id}/')
