@@ -73,7 +73,7 @@ def t(nome, cond, extra=''):
         print(f'  FALHA {nome} {extra}')
 
 
-GRUPO = '5527997784149-1559515095@g.us'
+GRUPO = '120363418305158515@g.us'
 cargas = {'par': ('', '')}
 enviados = []
 resposta = [(True, '{"key": {"id": "falso"}}')]

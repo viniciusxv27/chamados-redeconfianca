@@ -34,7 +34,7 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-GRUPO_PADRAO = '5527997784149-1559515095@g.us'     # "Quem lidera, resolve."
+GRUPO_PADRAO = '120363418305158515@g.us'     # "Quem lidera, resolve."
 ESPERA = timedelta(minutes=5)
 ESPERA_SEM_IQ09 = timedelta(minutes=30)
 MAX_TENTATIVAS = 3
