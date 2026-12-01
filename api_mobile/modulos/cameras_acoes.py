@@ -294,7 +294,7 @@ def _configuracao_json(request):
         'acessos': [{'quem': a.user.get_full_name() if a.user_id else None, 'acao': a.acao,
                      'loja': a.gravador.loja if a.gravador_id else None, 'detalhe': a.detalhe or None,
                      'em': dados.iso(a.em)} for a in AcessoCamera.objects.select_related('user', 'gravador')[:30]],
-        'endereco': request.build_absolute_uri('/').rstrip('/'),
+        'endereco': dados.absoluta(request, '/').rstrip('/'),
         'caminho_web': '/cameras/configuracao/',
     }
 
@@ -378,7 +378,7 @@ def _conexao_direta_json(request, g):
         'chave': chave or None,
         'servidor': servidor,
         'caminho': intelbras.caminho_de_envio(chave) if chave else None,
-        'url': request.build_absolute_uri(intelbras.caminho_de_envio(chave)) if chave else None,
+        'url': dados.absoluta(request, intelbras.caminho_de_envio(chave)) if chave else None,
         'link_configuracao': intelbras.link_de_configuracao(g, servidor, chave) if chave else None,
         'eventos': list(intelbras.EVENTOS_ENVIADOS),
         'ultimo_envio_em': dados.iso(g.upload_ultimo_em),

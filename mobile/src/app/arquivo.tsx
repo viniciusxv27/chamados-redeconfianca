@@ -64,7 +64,9 @@ fetch(URL_ARQUIVO, {credentials:'same-origin'}).then(function(r){
 }
 
 export default function ArquivoNoApp() {
-  const { url = '', nome = 'arquivo', titulo } = useLocalSearchParams<{ url?: string; nome?: string; titulo?: string }>();
+  const { url: urlBruta = '', nome = 'arquivo', titulo } = useLocalSearchParams<{ url?: string; nome?: string; titulo?: string }>();
+  // Link http do servidor (atrás do proxy HTTPS) seria bloqueado no Android: vira https.
+  const url = URL_PORTAL.startsWith('https://') && /^http:\/\//i.test(String(urlBruta)) ? `https://${String(urlBruta).slice(7)}` : String(urlBruta);
   const { escuro, cores } = useTema();
   const insets = useSafeAreaInsets();
   const [compartilhando, setCompartilhando] = useState(false);

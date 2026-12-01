@@ -27,6 +27,7 @@ from rest_framework.response import Response
 
 from core.middleware import log_action
 
+from . import dados
 from .autenticacao import TokenMobileAuthentication
 from .models import TokenMobile
 
@@ -53,23 +54,25 @@ def sessao(request):
         return Response({'detail': 'Caminho inválido.'}, status=400)
     bilhete = signing.dumps({'u': request.user.pk, 't': request.auth.pk, 'n': secrets.token_urlsafe(12),
                              'c': caminho}, salt=SAL, compress=True)
-    url = request.build_absolute_uri(reverse('api_mobile:portal_entrar', args=[bilhete]))
+    # dados.absoluta: atrás do proxy HTTPS o Django enxerga http; link http na WebView do Android
+    # (sem tráfego em texto claro) dava net::ERR_CLEARTEXT_NOT_PERMITTED.
+    url = dados.absoluta(request, reverse('api_mobile:portal_entrar', args=[bilhete]))
     return Response({'url': url, 'validade': VALIDADE})
 
 
 def entrar(request, bilhete):
     try:
-        dados = signing.loads(bilhete, salt=SAL, max_age=VALIDADE)
+        info = signing.loads(bilhete, salt=SAL, max_age=VALIDADE)
     except signing.BadSignature:  # inclui SignatureExpired
         return HttpResponseBadRequest('Link expirado. Volte ao app e abra de novo.')
-    caminho = caminho_seguro(dados.get('c'))
+    caminho = caminho_seguro(info.get('c'))
     if caminho is None:
         return HttpResponseBadRequest('Caminho inválido.')
     # Uso único: o primeiro que gravar a marca leva; quem repetir o link toma 400.
-    if not cache.add(f'portal_sessao:{dados["n"]}', 1, VALIDADE * 2):
+    if not cache.add(f'portal_sessao:{info["n"]}', 1, VALIDADE * 2):
         return HttpResponseBadRequest('Link já usado. Volte ao app e abra de novo.')
-    token = TokenMobile.objects.filter(pk=dados.get('t'), user_id=dados.get('u'), revogado_em__isnull=True).first()
-    user = get_user_model().objects.filter(pk=dados.get('u'), is_active=True).first()
+    token = TokenMobile.objects.filter(pk=info.get('t'), user_id=info.get('u'), revogado_em__isnull=True).first()
+    user = get_user_model().objects.filter(pk=info.get('u'), is_active=True).first()
     if token is None or user is None:
         return HttpResponseBadRequest('Sessão do app encerrada. Entre de novo no app.')
     if not (request.user.is_authenticated and request.user.pk == user.pk):

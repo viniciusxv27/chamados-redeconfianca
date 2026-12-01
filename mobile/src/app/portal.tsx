@@ -26,7 +26,13 @@ import { api, mensagemDoErro, URL_PORTAL } from '@/services/api';
 
 const MARCA_DO_APP = 'window.__rcWebview = true; true;';
 
+/** Força https quando o portal é https (link http vindo do servidor seria bloqueado no Android). */
+function seguro(url: string) {
+  return URL_PORTAL.startsWith('https://') && /^http:\/\//i.test(url) ? `https://${url.slice('http://'.length)}` : url;
+}
+
 function enderecoCompleto(caminho: string) {
+  if (/^https?:\/\//.test(caminho)) return seguro(caminho);
   return /^https?:\/\//.test(caminho) ? caminho : `${URL_PORTAL}${caminho.startsWith('/') ? '' : '/'}${caminho}`;
 }
 
@@ -58,7 +64,7 @@ export default function PaginaDoPortal() {
   const pelaPonte = !!interno && estado === 'logado';
   const ponte = useQuery({
     queryKey: ['portal-sessao', interno, tentativa],
-    queryFn: () => api.post<{ url: string }>('/portal/sessao/', { caminho: interno }).then((r) => r.data.url),
+    queryFn: () => api.post<{ url: string }>('/portal/sessao/', { caminho: interno }).then((r) => seguro(r.data.url)),
     enabled: pelaPonte,
     gcTime: 0,
     staleTime: Infinity,
@@ -150,6 +156,13 @@ export default function PaginaDoPortal() {
             // Telefone, e-mail, WhatsApp e lojas de apps: o sistema abre (a WebView não sabe).
             if (/^(tel|mailto|whatsapp|intent|market|sms):/i.test(req.url)) {
               void Linking.openURL(req.url).catch(() => undefined);
+              return false;
+            }
+            // Link http:// (o servidor atrás do proxy HTTPS às vezes monta assim): o Android bloqueia
+            // texto claro (net::ERR_CLEARTEXT_NOT_PERMITTED). Troca por https e segue.
+            if (/^http:\/\//i.test(req.url) && URL_PORTAL.startsWith('https://')) {
+              const https = `https://${req.url.slice('http://'.length)}`;
+              web.current?.injectJavaScript(`window.location.replace(${JSON.stringify(https)}); true;`);
               return false;
             }
             return true;
