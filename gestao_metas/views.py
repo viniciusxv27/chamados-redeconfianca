@@ -203,8 +203,10 @@ def fechar(request, codigo):
             servicos.reabrir(comp, request.user)
             messages.success(request, 'Competência reaberta.')
     elif not comp.fechada:
-        servicos.fechar(comp, request.user)
-        messages.success(request, 'Competência fechada: as metas dela viram a "meta mês anterior" da próxima.')
+        divididas = servicos.fechar(comp, request.user)
+        messages.success(request, 'Competência fechada: as metas dela viram a "meta mês anterior" da próxima.'
+                         + (f' {divididas} loja/pilar sem divisão foram divididas entre os consultores do Quadro de HC'
+                            ' (a meta de cada um aparece e se edita no quadro).' if divididas else ''))
     return redirect('gestao_metas:competencia', codigo=comp.codigo)
 
 

@@ -1,0 +1,40 @@
+{% load gestao_metas_tags %}
+{% comment %}Metas do mês (competência fechada no Gerenciamento de metas): a meta de cada consultor por pilar, editável por quem gerencia o quadro. Cada gravação sincroniza o mês no Power BI. Rodapé: meta da loja × distribuído (falta/sobra).{% endcomment %}
+{% with mm=b.metas_mes %}
+<details class="metas-mes border-t" style="border-color:var(--borda)" data-metas-mes="{{ b.setor.id }}" {% if mm.faltando or mm.sobrando %}open{% endif %}>
+  <summary class="px-4 py-2.5 flex items-center gap-2 flex-wrap cursor-pointer">
+    <i class="fas fa-chevron-right seta-mm text-[10px] t3"></i>
+    <span class="text-xs font-extrabold uppercase tracking-wide">Metas de {{ metas_do_mes.mes_nome }}</span>
+    <span class="tag {% if mm.faltando %}tag-erro{% elif mm.sobrando %}tag-alerta{% else %}tag-ok{% endif %}" data-mm-resumo="{{ b.setor.id }}">{% if mm.faltando %}<i class="fas fa-triangle-exclamation"></i>falta em {{ mm.faltando|join:", " }}{% elif mm.sobrando %}<i class="fas fa-arrow-up"></i>passa da loja em {{ mm.sobrando|join:", " }}{% else %}<i class="fas fa-check"></i>meta da loja distribuída{% endif %}</span>
+  </summary>
+  <div class="px-4 pb-3">
+    {% if mm.linhas %}
+    <div class="mm-rolagem">
+      <table class="mm-tabela tabular" data-mm-tabela="{{ b.setor.id }}">
+        <thead><tr><th class="text-left">Consultor</th>{% for p in mm.pilares %}<th>{{ p.nome }}{% if p.fixa %} <span class="t3 font-semibold">(qtd)</span>{% endif %}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for l in mm.linhas %}
+          <tr{% if not l.no_quadro %} class="mm-fora"{% endif %}>
+            <th class="text-left font-semibold"><span class="block leading-tight">{{ l.nome }}</span><span class="text-[10px] t3 font-semibold">{{ l.rotulo }}{% if not l.no_quadro %} · não está mais na loja{% endif %}</span></th>
+            {% for v in l.valores %}
+            <td><input class="mm-campo" inputmode="{% if v.fixa %}numeric{% else %}decimal{% endif %}" value="{{ v.campo }}" data-valor="{{ v.campo }}"
+                       data-mm-pessoa="{{ l.id }}" data-mm-pilar="{{ v.pilar }}" data-mm-setor="{{ b.setor.id }}"
+                       aria-label="Meta de {{ l.nome }} em {{ v.pilar }}" placeholder="—" {% if not pode_gerenciar %}disabled{% endif %}></td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><th class="text-left">Distribuído</th>{% for p in mm.pilares %}<td data-mm-soma="{{ b.setor.id }}-{{ p.chave }}">{% if p.fixa %}{{ p.soma|num }}{% else %}{{ p.soma|moeda }}{% endif %}</td>{% endfor %}</tr>
+          <tr><th class="text-left">Meta da loja</th>{% for p in mm.pilares %}<td>{% if p.total is None %}—{% elif p.fixa %}{{ p.total|num }}{% else %}{{ p.total|moeda }}{% endif %}</td>{% endfor %}</tr>
+          <tr><th class="text-left">Situação</th>{% for p in mm.pilares %}<td data-mm-sit="{{ b.setor.id }}-{{ p.chave }}" data-mm-nome="{{ p.nome }}" data-mm-fixa="{% if p.fixa %}1{% endif %}" class="mm-{{ p.situacao }}">{% if p.situacao == 'falta' %}falta {% if p.fixa %}{{ p.falta|num }}{% else %}{{ p.falta|moeda }}{% endif %}{% elif p.situacao == 'sobra' %}passa {% if p.fixa %}{{ p.sobra|num }}{% else %}{{ p.sobra|moeda }}{% endif %}{% elif p.situacao == 'ok' %}fechou{% else %}sem meta{% endif %}</td>{% endfor %}</tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="text-[11px] t3 mt-2">{% if pode_gerenciar %}Mude o valor e saia do campo: grava, entra no histórico do Gerenciamento de metas e sincroniza {{ metas_do_mes.mes_nome }} no Power BI. Campo vazio tira a meta da pessoa no pilar.{% else %}Só quem gerencia o quadro edita as metas.{% endif %}</p>
+    {% else %}
+    <p class="text-sm t3 py-2">Nenhum consultor nesta loja para receber meta.</p>
+    {% endif %}
+  </div>
+</details>
+{% endwith %}

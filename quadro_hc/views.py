@@ -12,7 +12,8 @@ from django.views.decorators.http import require_POST
 
 from users.models import Sector, User
 
-from . import servicos
+from . import metas_mes, servicos
+from .dias_uteis import dias_uteis_do_mes
 from .models import FUNCOES, AjusteHC, Carteira, MovimentacaoHC, ObservacaoHC, VagaHC
 from .servicos import ErroQuadro
 
@@ -50,6 +51,8 @@ def quadro(request):
         return redirect('dashboard')
     hoje = timezone.localdate()
     dados = servicos.montar_quadro(hoje)
+    # Competência do mês fechada no Gerenciamento de metas: a meta de cada consultor por pilar (01/12/2026).
+    metas_do_mes = metas_mes.montar(dados, hoje)
     futuras = list(MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.AGENDADA)
                    .select_related('colaborador', 'criado_por', 'novo_setor', 'setor_origem').order_by('data', 'id'))
     historico = list(MovimentacaoHC.objects.exclude(situacao=MovimentacaoHC.AGENDADA)
@@ -70,6 +73,8 @@ def quadro(request):
         .order_by('first_name'),
         'funcoes': [f for f, _r in FUNCOES],
         'afastamentos': AjusteHC.AFASTAMENTOS,
+        'du_do_mes': dias_uteis_do_mes(hoje.year, hoje.month),
+        'metas_do_mes': metas_do_mes,
         'json_js': {'setores': [{'id': s.id, 'nome': s.name} for s in setores], 'pessoas': pessoas,
                     'funcoes': [f for f, _r in FUNCOES],
                     'cargos': servicos.cargos_disponiveis(), 'hoje': hoje.isoformat()},
@@ -183,10 +188,19 @@ def previsto(request, dados):
 
 @_api
 def meta_proporcional(request, dados):
-    """Select "Meta" do consultor: 100%, 80% ou 60% da meta cheia (usado ao dividir a meta da loja)."""
+    """Select "Meta" do consultor: 100/80/60%, Proporcional (dias úteis) ou Sem meta (usado ao dividir a meta da loja)."""
     m = servicos.salvar_meta_proporcional(dict(dados), request.user)
     nome = servicos.nome_completo(m.colaborador)
-    return JsonResponse({'ok': True, 'percentual': m.percentual, 'msg': f'{nome}: {m.get_percentual_display()}.'})
+    meta = servicos.dados_da_meta(m)
+    return JsonResponse({'ok': True, 'percentual': m.percentual, 'escolha': meta['meta_escolha'],
+                         'fator': meta['meta_pct'], 'rotulo': meta['meta_rotulo'],
+                         'dias_uteis': m.dias_uteis, 'dias_uteis_mes': m.dias_uteis_mes, 'msg': f'{nome}: {m.rotulo}.'})
+
+
+@_api
+def meta_do_mes(request, dados):
+    """Meta de um consultor num pilar, editada à mão no quadro (só a do mês, com a competência fechada)."""
+    return JsonResponse({'ok': True, **metas_mes.salvar(dict(dados), request.user)})
 
 
 @login_required

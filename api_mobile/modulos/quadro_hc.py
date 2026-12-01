@@ -197,7 +197,7 @@ def _pessoa(p, extra=None, completo=False):
         'observacao': p['observacao'],
         'agendadas': [{'id': a['id'], 'data': dados.iso(a['data']), 'resumo': a['resumo']} for a in p['agendadas']],
         'ajuste': p['ajuste'], 'ajustado': _ajustado(p), 'alerta': _tem_alerta(p), 'experiencia': _experiencia(p),
-        'e_consultor': bool(p.get('e_consultor')), 'meta_pct': p.get('meta_pct'),
+        'e_consultor': bool(p.get('e_consultor')), 'meta_pct': p.get('meta_pct'), 'meta_rotulo': p.get('meta_rotulo'),
         'setor_id': p['setor_id'], 'setor_cadastro': p['setor_cadastro'],
     }
     item.update(extra.get(p['id'], {}) if extra else {})

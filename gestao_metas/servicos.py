@@ -546,12 +546,42 @@ def preencher(competencia, pilar, origem, percentual=0, arredondar=0, somente_va
     return alteradas
 
 
+@transaction.atomic
 def fechar(competencia, user):
+    """Fecha a competência. Antes, a loja/pilar que ainda não foi dividida entre os consultores ganha a
+    divisão do Quadro de HC (01/12/2026: depois do fechamento, o quadro mostra a meta de cada um)."""
+    divididas = completar_divisoes(competencia, user)
     competencia.status = Competencia.FECHADA
     competencia.fechada_por = user
     competencia.fechada_em = timezone.now()
     competencia.save(update_fields=['status', 'fechada_por', 'fechada_em'])
     registrar(competencia, None, '', 'status', 'Aberta', 'Fechada', user, 'Fechar competência')
+    return divididas
+
+
+def completar_divisoes(competencia, user, hoje=None):
+    """Divide (como o botão Salvar) cada loja/pilar com meta e sem divisão gravada. Não refaz o que já
+    foi dividido. Devolve quantas loja/pilar foram divididas agora."""
+    from quadro_hc.servicos import consultores_por_setor
+
+    from .models import MetaConsultor
+    ja = set(MetaConsultor.objects.filter(competencia=competencia).values_list('loja_id', 'pilar').distinct())
+    por_setor = None
+    feitas = 0
+    for loja in LojaMeta.objects.filter(ativa=True, setor__isnull=False).select_related('setor'):
+        for pilar, _nome in PILARES:
+            if (loja.id, pilar) in ja:
+                continue
+            total, _casas = total_para_dividir(competencia, loja, pilar)
+            if total is None:
+                continue
+            if por_setor is None:
+                por_setor = consultores_por_setor(hoje)
+            if not por_setor.get(loja.setor_id):
+                continue
+            _gravar_divisao(competencia, loja, pilar, user, por_setor[loja.setor_id], 'Fechar competência')
+            feitas += 1
+    return feitas
 
 
 def reabrir(competencia, user):
@@ -604,10 +634,12 @@ def dividir_meta_loja(total, consultores, casas=2):
     if total < 0:
         raise ValueError('A meta não pode ser negativa.')
     total = total.quantize(unidade)
-    itens = [(chave, int(pct)) for chave, pct in consultores]
+    # 01/12/2026: o percentual pode ser fracionário (Proporcional: 100 × DU que vai trabalhar ÷ DU do mês)
+    # e 0 (Sem meta: fica com 0, e a parte dele vai para quem tem meta cheia).
+    itens = [(chave, Decimal(str(pct))) for chave, pct in consultores]
     if not itens:
         return []
-    if any(p <= 0 or p > CHEIA for _, p in itens):
+    if any(p < 0 or p > CHEIA for _, p in itens):
         raise ValueError('Percentual de meta inválido.')
 
     def para_baixo(valor):
@@ -628,9 +660,11 @@ def dividir_meta_loja(total, consultores, casas=2):
         recebem = cheios
     else:
         soma_pct = sum(p for _, p in itens)
+        if not soma_pct:  # todos sem meta: ninguém recebe (o quadro mostra a falta)
+            return [(chave, p, Decimal(0).quantize(unidade)) for chave, p in itens]
         for i, (_, p) in enumerate(itens):
             partes[i] = para_baixo(total * p / soma_pct)
-        recebem = list(range(n))
+        recebem = [i for i, (_, p) in enumerate(itens) if p > 0]
     falta = total - sum(partes)
     k = 0
     while falta > 0:
@@ -653,7 +687,6 @@ def dividir_e_gravar(competencia, loja, pilar, user, hoje=None):
     """Pega os consultores da loja no Quadro de HC e grava a meta de cada um (refaz a divisão inteira)."""
     from quadro_hc.servicos import consultores_da_loja
 
-    from .models import MetaConsultor
     if competencia.fechada:
         raise PermissionError('A competência está fechada.')
     if pilar not in dict(PILARES):
@@ -668,6 +701,12 @@ def dividir_e_gravar(competencia, loja, pilar, user, hoje=None):
     consultores = consultores_da_loja(loja.setor_id, hoje)
     if not consultores:
         raise ValueError('O Quadro de HC não tem consultor na {}.'.format(loja.setor.name))
+    return _gravar_divisao(competencia, loja, pilar, user, consultores, 'Botão Salvar (Quadro de HC)')
+
+
+def _gravar_divisao(competencia, loja, pilar, user, consultores, origem):
+    from .models import MetaConsultor
+    total, casas = total_para_dividir(competencia, loja, pilar)
     partes = dividir_meta_loja(total, [(c['user'], c['percentual']) for c in consultores], casas)
     antes = MetaConsultor.objects.filter(competencia=competencia, loja=loja, pilar=pilar)
     n_antes = antes.count()
@@ -675,18 +714,18 @@ def dividir_e_gravar(competencia, loja, pilar, user, hoje=None):
     autor = user if getattr(user, 'is_authenticated', False) else None
     MetaConsultor.objects.bulk_create([
         MetaConsultor(competencia=competencia, loja=loja, pilar=pilar, colaborador=u,
-                      colaborador_nome=(u.get_full_name() or u.username)[:200], percentual=pct, meta=parte,
+                      colaborador_nome=(u.get_full_name() or u.username)[:200], percentual=int(round(pct)), meta=parte,
                       meta_loja=total, qtd_consultores=len(partes), gerado_por=autor)
         for u, pct, parte in partes])
     registrar(competencia, loja, pilar, 'divisao_consultores',
               '{} consultor(es)'.format(n_antes) if n_antes else '',
-              '{} consultor(es) · {}'.format(len(partes), _txt(total)), user, 'Botão Salvar (Quadro de HC)')
+              '{} consultor(es) · {}'.format(len(partes), _txt(total)), user, origem)
     n = len(partes)
     base = total / n
     return {
         'total': float(total), 'casas': casas, 'n': n, 'base': float(base),
         'cheios': sum(1 for _, p, _v in partes if p == CHEIA),
-        'itens': [{'id': u.id, 'nome': u.get_full_name() or u.username, 'percentual': p, 'meta': float(v)}
+        'itens': [{'id': u.id, 'nome': u.get_full_name() or u.username, 'percentual': float(round(p, 1)), 'meta': float(v)}
                   for u, p, v in partes],
         'qtd_cns': (MetaLoja.objects.filter(competencia=competencia, loja=loja, pilar='fixa')
                     .values_list('qtd_cns', flat=True).first() if pilar == 'fixa' else None),

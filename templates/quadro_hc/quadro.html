@@ -128,6 +128,33 @@
   .hc .meta-pct { display: block; margin-top: .3rem; max-width: 9.5rem; border: 1px solid var(--borda); border-radius: .5rem; padding: .15rem .35rem; background: var(--sup); color: var(--txt); font-size: .72rem; font-weight: 600; }
   .hc .meta-pct.reduzida { border-color: var(--pri); color: var(--pri-esc); }
   .hc .meta-pct:disabled { opacity: .75; cursor: default; }
+  /* Metas do mês (competência fechada): tabela consultor × pilar dentro do card da loja. */
+  .hc .metas-mes > summary { list-style: none; } .hc .metas-mes > summary::-webkit-details-marker { display: none; }
+  .hc .metas-mes .seta-mm { transition: transform .15s; } .hc .metas-mes[open] .seta-mm { transform: rotate(90deg); }
+  .hc .mm-rolagem { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--borda); border-radius: .75rem; }
+  .hc .mm-tabela { width: 100%; min-width: 760px; border-collapse: collapse; font-size: .74rem; }
+  .hc .mm-tabela th, .hc .mm-tabela td { padding: .35rem .45rem; border-bottom: 1px solid var(--borda-suave); text-align: right; white-space: nowrap; }
+  .hc .mm-tabela thead th { background: var(--sup-2); font-size: .66rem; text-transform: uppercase; letter-spacing: .03em; color: var(--txt-2); }
+  .hc .mm-tabela tbody th { white-space: normal; min-width: 10rem; max-width: 14rem; position: sticky; left: 0; background: var(--sup); z-index: 1; }
+  .hc .mm-tabela thead th:first-child, .hc .mm-tabela tfoot th { position: sticky; left: 0; z-index: 1; }
+  .hc .mm-tabela thead th:first-child { background: var(--sup-2); }
+  .hc .mm-tabela tfoot th, .hc .mm-tabela tfoot td { background: var(--sup-2); font-weight: 700; }
+  .hc .mm-tabela .text-left { text-align: left; }
+  .hc .mm-fora > * { opacity: .6; }
+  .hc .mm-campo { width: 6.2rem; border: 1px solid var(--borda); border-radius: .45rem; padding: .2rem .4rem; background: var(--sup); color: var(--txt); text-align: right; font-weight: 600; font-size: .74rem; }
+  .hc .mm-campo:focus { outline: none; border-color: var(--pri); box-shadow: 0 0 0 3px var(--pri-suave); }
+  .hc .mm-campo.salvando { opacity: .6; } .hc .mm-campo.salvo { border-color: #22C55E; }
+  .hc .mm-campo:disabled { background: transparent; border-color: transparent; }
+  .hc .mm-falta { color: #B91C1C; } .hc .mm-sobra { color: #B45309; } .hc .mm-ok { color: #15803D; } .hc .mm-sem_meta { color: var(--txt-3); }
+  html.dark .hc .mm-falta { color: #FCA5A5; } html.dark .hc .mm-sobra { color: #FCD34D; } html.dark .hc .mm-ok { color: #86EFAC; }
+  .hc button.tag { cursor: pointer; border: 0; }
+  .hc .meta-du { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .35rem; margin-top: .3rem; font-size: .7rem; color: var(--txt-2); }
+  .hc .meta-du[hidden] { display: none; }
+  .hc .meta-du input { width: 2.9rem; border: 1px solid var(--borda); border-radius: .4rem; padding: .1rem .25rem; background: var(--sup); color: var(--txt); font-size: .72rem; font-weight: 700; text-align: center; }
+  .hc .meta-du input:focus { outline: none; border-color: var(--pri); box-shadow: 0 0 0 3px var(--pri-suave); }
+  .hc .meta-du-ok { border: 0; border-radius: .4rem; padding: .12rem .5rem; background: var(--pri); color: #fff; font-size: .68rem; font-weight: 700; cursor: pointer; }
+  .hc .meta-du small { flex-basis: 100%; color: var(--pri-esc); font-weight: 600; }
+  html.dark .hc .meta-du small { color: var(--pri); }
   .hc .obs:focus { outline: none; border-style: solid; border-color: var(--pri); background: var(--sup); box-shadow: 0 0 0 3px var(--pri-suave); }
   .hc .exp-proxima { background: #FEF3C7; color: #92400E; border-radius: .35rem; padding: 0 .3rem; font-weight: 700; }
   html.dark .hc .exp-proxima { background: rgba(245,158,11,.2); color: #FCD34D; }
@@ -298,6 +325,24 @@
       </div>
     </div>
 
+    {% if metas_do_mes %}
+    <section class="card mm-topo px-4 py-3.5 mb-5" aria-label="Metas do mês">
+      <div class="flex items-start gap-3 flex-wrap">
+        <span class="w-9 h-9 rounded-xl grid place-items-center text-white shrink-0" style="background:linear-gradient(135deg,#FF6B35,#E85A26)"><i class="fas fa-coins"></i></span>
+        <div class="min-w-0 flex-1">
+          <h2 class="font-extrabold text-[15px] leading-tight">Metas de {{ metas_do_mes.mes_nome }} <span class="tag tag-ok align-middle">competência fechada</span></h2>
+          <p class="text-xs t2 mt-1" id="mmTopoTexto">{% if metas_do_mes.com_falta %}{{ metas_do_mes.com_falta|length }} de {{ metas_do_mes.lojas }} loja(s) com meta faltando para distribuir{% else %}Em todas as {{ metas_do_mes.lojas }} lojas a meta está distribuída entre os consultores{% endif %}{% if metas_do_mes.com_sobra %} · {{ metas_do_mes.com_sobra|length }} passando da meta da loja{% endif %}. {% if pode_gerenciar %}Edite a meta de cada um no fim do card da loja: cada mudança sincroniza o mês no Power BI.{% endif %}</p>
+          {% if metas_do_mes.com_falta or metas_do_mes.com_sobra %}
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            {% for l in metas_do_mes.com_falta %}<button type="button" class="tag tag-erro" data-ir-metas="{{ l.setor }}" title="Falta em {{ l.pilares|join:', ' }}"><i class="fas fa-triangle-exclamation"></i>{{ l.nome }}</button>{% endfor %}
+            {% for l in metas_do_mes.com_sobra %}<button type="button" class="tag tag-alerta" data-ir-metas="{{ l.setor }}" title="Passa em {{ l.pilares|join:', ' }}"><i class="fas fa-arrow-up"></i>{{ l.nome }}</button>{% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
     {% for c in q.carteiras %}
     <div class="mb-7" data-carteira="{{ c.id }}">
       <div class="flex items-end justify-between gap-3 mb-3 flex-wrap px-1">
@@ -323,6 +368,7 @@
                   {% if b.total_vagas %}<span class="tag tag-alerta"><i class="fas fa-user-clock"></i>{{ b.total_vagas }} vaga(s)</span>{% endif %}
                   {% if b.sem_gerente %}<span class="tag tag-erro"><i class="fas fa-triangle-exclamation"></i>sem gerente</span>{% endif %}
                   {% if b.total_previsto %}<span class="tag {% if b.falta %}tag-alerta{% else %}tag-ok{% endif %}" title="{% for c in b.comparacao %}{{ c.grupo }}: {{ c.real }}/{{ c.previsto }}{% if not forloop.last %} · {% endif %}{% endfor %}"><i class="fas fa-bullseye"></i>HC {{ b.total }}/{{ b.total_previsto }}{% if b.falta %} · falta{{ b.falta|pluralize:"m" }} {{ b.falta }}{% endif %}</span>{% endif %}
+                  {% if b.metas_mes.faltando %}<span class="tag tag-erro" data-mm-tag="{{ b.setor.id }}" title="Meta de {{ metas_do_mes.mes_nome }}: o distribuído entre os consultores não chega à meta da loja"><i class="fas fa-coins"></i><span>falta meta em {{ b.metas_mes.faltando|length }} pilar{{ b.metas_mes.faltando|length|pluralize:"es" }}</span></span>{% endif %}
                 </div>
               </div>
             </button>
@@ -465,6 +511,7 @@
               {% endfor %}
             </div>
             {% if not b.pessoas and not b.vagas and not b.vagas_previstas %}<p class="text-center text-sm t3 py-6 border-t" style="border-color:var(--borda)">Ninguém nesta loja. Arraste alguém para cá ou abra uma vaga.</p>{% endif %}
+            {% if b.metas_mes %}{% include 'quadro_hc/_metas_mes.html' %}{% endif %}
           </div></div>
         </article>
         {% endfor %}
@@ -762,7 +809,7 @@
     observacao: "{% url 'quadro_hc:observacao' %}", vaga: "{% url 'quadro_hc:vaga_abrir' %}",
     carteira: "{% url 'quadro_hc:carteira_salvar' %}",
     ajuste: "{% url 'quadro_hc:ajuste' %}", previsto: "{% url 'quadro_hc:previsto' %}",
-    metaPct: "{% url 'quadro_hc:meta_proporcional' %}",
+    metaPct: "{% url 'quadro_hc:meta_proporcional' %}", metaMes: "{% url 'quadro_hc:meta_do_mes' %}",
     aplicar: id => "{% url 'quadro_hc:mov_aplicar' 0 %}".replace('/0/', `/${id}/`),
     cancelar: id => "{% url 'quadro_hc:mov_cancelar' 0 %}".replace('/0/', `/${id}/`),
     fecharVaga: id => "{% url 'quadro_hc:vaga_fechar' 0 %}".replace('/0/', `/${id}/`),
@@ -915,21 +962,103 @@
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
   });
 
-  /* ---------- meta do consultor (100/80/60%): grava ao mudar ---------- */
+  /* ---------- meta do consultor: 100/80/60% e Sem meta gravam ao mudar; Proporcional pede os dias úteis ---------- */
+  function aplicarMeta(id, r) {
+    $$(`[data-meta-pct="${id}"]`).forEach(o => { o.value = r.escolha; o.dataset.valor = r.escolha; o.classList.toggle('reduzida', r.escolha !== '100'); });
+    $$(`[data-meta-du="${id}"]`).forEach(b => { b.hidden = r.escolha !== 'PROPORCIONAL'; });
+    if (r.escolha === 'PROPORCIONAL') {
+      $$(`[data-du="${id}"]`).forEach(i => { i.value = r.dias_uteis; });
+      $$(`[data-du-mes="${id}"]`).forEach(i => { i.value = r.dias_uteis_mes; });
+      $$(`[data-du-pct="${id}"]`).forEach(s => { s.textContent = `= ${String(r.fator).replace('.', ',')}% da meta`; });
+    }
+  }
+  async function salvarMeta(id, corpo, sel) {
+    const antes = sel ? sel.dataset.valor : null;
+    if (sel) sel.disabled = true;
+    try {
+      const r = await api(URL_.metaPct, Object.assign({colaborador: id}, corpo));
+      aplicarMeta(id, r);
+      toast(r.msg || 'Meta salva');
+    } catch (e) {
+      if (sel && antes !== null) { sel.value = antes; $$(`[data-meta-du="${id}"]`).forEach(b => { b.hidden = antes !== 'PROPORCIONAL'; }); }
+      toast(e.message, true);
+    } finally { if (sel) sel.disabled = false; }
+  }
   $$('[data-meta-pct]').forEach(sel => {
-    sel.addEventListener('change', async () => {
-      const antes = sel.dataset.valor;
-      sel.disabled = true;
-      try {
-        const r = await api(URL_.metaPct, {colaborador: sel.dataset.metaPct, percentual: sel.value});
-        $$(`[data-meta-pct="${sel.dataset.metaPct}"]`).forEach(o => {
-          o.value = String(r.percentual); o.dataset.valor = String(r.percentual); o.classList.toggle('reduzida', r.percentual !== 100);
-        });
-        toast(r.msg || 'Meta salva');
-      } catch (e) { sel.value = antes; toast(e.message, true); }
-      finally { sel.disabled = false; }
+    sel.addEventListener('change', () => {
+      const id = sel.dataset.metaPct, bloco = sel.closest('[data-meta-bloco]');
+      if (sel.value === 'PROPORCIONAL') {
+        // Só grava com os dias úteis: abre os campos ao lado e espera o OK (ou Enter).
+        $$(`[data-meta-du="${id}"]`).forEach(b => { b.hidden = false; });
+        bloco?.querySelector('[data-du]')?.focus();
+        return;
+      }
+      $$(`[data-meta-du="${id}"]`).forEach(b => { b.hidden = true; });
+      salvarMeta(id, {percentual: sel.value}, sel);
     });
   });
+  function salvarProporcional(id, origem) {
+    const bloco = origem.closest('[data-meta-bloco]');
+    const du = bloco.querySelector('[data-du]').value, duMes = bloco.querySelector('[data-du-mes]').value;
+    if (!du) { toast('Informe de quantos dias úteis.', true); bloco.querySelector('[data-du]').focus(); return; }
+    salvarMeta(id, {percentual: 'PROPORCIONAL', dias_uteis: du, dias_uteis_mes: duMes}, bloco.querySelector('[data-meta-pct]'));
+  }
+  $$('[data-du-salvar]').forEach(b => b.addEventListener('click', () => salvarProporcional(b.dataset.duSalvar, b)));
+  $$('[data-du], [data-du-mes]').forEach(inp => inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); salvarProporcional(inp.dataset.du || inp.dataset.duMes, inp); }
+  }));
+
+  /* ---------- metas do mês (competência fechada): grava ao sair do campo ---------- */
+  const brl = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL', maximumFractionDigits: 0});
+  const qtd = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 0});
+  const fmtMeta = (v, fixa) => (fixa ? qtd : brl).format(v || 0);
+  function atualizarPilar(setor, r) {
+    const soma = document.querySelector(`[data-mm-soma="${setor}-${r.pilar}"]`);
+    if (soma) soma.textContent = fmtMeta(r.soma, r.fixa);
+    const sit = document.querySelector(`[data-mm-sit="${setor}-${r.pilar}"]`);
+    if (sit) {
+      sit.className = 'mm-' + r.situacao;
+      sit.textContent = r.situacao === 'falta' ? 'falta ' + fmtMeta(r.falta, r.fixa)
+        : r.situacao === 'sobra' ? 'passa ' + fmtMeta(r.sobra, r.fixa) : r.situacao === 'ok' ? 'fechou' : 'sem meta';
+    }
+    const cel = $$(`[data-mm-sit^="${setor}-"]`);
+    const falta = cel.filter(c => c.classList.contains('mm-falta')).map(c => c.dataset.mmNome);
+    const sobra = cel.filter(c => c.classList.contains('mm-sobra')).map(c => c.dataset.mmNome);
+    const res = document.querySelector(`[data-mm-resumo="${setor}"]`);
+    if (res) {
+      res.className = 'tag ' + (falta.length ? 'tag-erro' : sobra.length ? 'tag-alerta' : 'tag-ok');
+      res.innerHTML = falta.length ? '<i class="fas fa-triangle-exclamation"></i>' : sobra.length ? '<i class="fas fa-arrow-up"></i>' : '<i class="fas fa-check"></i>';
+      res.append(falta.length ? 'falta em ' + falta.join(', ') : sobra.length ? 'passa da loja em ' + sobra.join(', ') : 'meta da loja distribuída');
+    }
+    const tag = document.querySelector(`[data-mm-tag="${setor}"]`);
+    if (tag) { tag.hidden = !falta.length; tag.querySelector('span').textContent = `falta meta em ${falta.length} pilar${falta.length === 1 ? '' : 'es'}`; }
+  }
+  $$('[data-mm-pessoa]').forEach(inp => {
+    const salvar = async () => {
+      if (inp.disabled || inp.value.trim() === inp.dataset.valor) return;
+      inp.classList.add('salvando'); inp.classList.remove('salvo');
+      try {
+        const r = await api(URL_.metaMes, {colaborador: inp.dataset.mmPessoa, setor: inp.dataset.mmSetor, pilar: inp.dataset.mmPilar,
+          meta: inp.value.trim(), competencia: "{{ metas_do_mes.competencia.codigo|default:'' }}"});
+        inp.value = r.meta; inp.dataset.valor = r.meta; inp.classList.add('salvo');
+        atualizarPilar(inp.dataset.mmSetor, r);
+        toast(r.msg || 'Meta salva');
+      } catch (e) { inp.value = inp.dataset.valor; toast(e.message, true); }
+      finally { inp.classList.remove('salvando'); }
+    };
+    inp.addEventListener('change', salvar);
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+      if (e.key === 'Escape') { inp.value = inp.dataset.valor; inp.blur(); }
+    });
+  });
+  $$('[data-ir-metas]').forEach(b => b.addEventListener('click', () => {
+    const card = document.querySelector(`[data-loja="${b.dataset.irMetas}"]`), det = document.querySelector(`[data-metas-mes="${b.dataset.irMetas}"]`);
+    if (!card || !det) return;
+    card.hidden = false; card.closest('[data-carteira]')?.removeAttribute('hidden');
+    if (card.classList.contains('fechada')) card.querySelector('[data-alternar-loja]')?.click();
+    det.open = true; det.scrollIntoView({behavior: semMovimento ? 'auto' : 'smooth', block: 'center'});
+  }));
 
   /* ---------- gavetas ---------- */
   let focoAntes = null;

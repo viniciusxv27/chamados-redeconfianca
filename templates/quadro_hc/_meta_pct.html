@@ -1,6 +1,15 @@
-{% comment %}Select "Meta" do consultor (100/80/60% da meta cheia): o Gerenciamento de metas usa ao dividir a meta da loja.{% endcomment %}
-{% if p.e_consultor %}<select class="meta-pct{% if p.meta_pct != 100 %} reduzida{% endif %}" data-meta-pct="{{ p.id }}" data-valor="{{ p.meta_pct }}" aria-label="Meta de {{ p.nome }}" title="Meta do consultor: usada ao dividir a meta da loja no Gerenciamento de metas" {% if not pode_gerenciar %}disabled{% endif %}>
-  <option value="100" {% if p.meta_pct == 100 %}selected{% endif %}>Meta de 100%</option>
-  <option value="80" {% if p.meta_pct == 80 %}selected{% endif %}>Meta de 80%</option>
-  <option value="60" {% if p.meta_pct == 60 %}selected{% endif %}>Meta de 60%</option>
-</select>{% endif %}
+{% comment %}Select "Meta" do consultor (100/80/60%, Proporcional por dias úteis ou Sem meta): o Gerenciamento de metas usa ao dividir a meta da loja. No Proporcional abre "de quantos dias úteis".{% endcomment %}
+{% if p.e_consultor %}<span class="meta-escolha" data-meta-bloco="{{ p.id }}">
+<select class="meta-pct{% if p.meta_escolha != '100' %} reduzida{% endif %}" data-meta-pct="{{ p.id }}" data-valor="{{ p.meta_escolha }}" aria-label="Meta de {{ p.nome }}" title="Meta do consultor: usada ao dividir a meta da loja no Gerenciamento de metas" {% if not pode_gerenciar %}disabled{% endif %}>
+  <option value="100" {% if p.meta_escolha == '100' %}selected{% endif %}>Meta de 100%</option>
+  <option value="80" {% if p.meta_escolha == '80' %}selected{% endif %}>Meta de 80%</option>
+  <option value="60" {% if p.meta_escolha == '60' %}selected{% endif %}>Meta de 60%</option>
+  <option value="PROPORCIONAL" {% if p.meta_escolha == 'PROPORCIONAL' %}selected{% endif %}>Proporcional</option>
+  <option value="SEM_META" {% if p.meta_escolha == 'SEM_META' %}selected{% endif %}>Sem meta</option>
+</select>
+<span class="meta-du" data-meta-du="{{ p.id }}" {% if p.meta_escolha != 'PROPORCIONAL' %}hidden{% endif %}>
+  <label>Proporcional de <input type="number" min="1" max="31" inputmode="numeric" data-du="{{ p.id }}" value="{{ p.meta_du|default_if_none:'' }}" aria-label="Dias úteis que {{ p.nome }} vai trabalhar" {% if not pode_gerenciar %}disabled{% endif %}></label>
+  <label>de <input type="number" min="1" max="31" inputmode="numeric" data-du-mes="{{ p.id }}" value="{{ p.meta_du_mes|default_if_none:du_do_mes }}" aria-label="Dias úteis do mês" title="Dias úteis do mês (segunda a sábado, sem feriado nacional): mude se a loja tiver feriado local" {% if not pode_gerenciar %}disabled{% endif %}> DU</label>
+  {% if pode_gerenciar %}<button type="button" class="meta-du-ok" data-du-salvar="{{ p.id }}">OK</button>{% endif %}
+  <small data-du-pct="{{ p.id }}">{% if p.meta_escolha == 'PROPORCIONAL' %}= {{ p.meta_pct }}% da meta{% endif %}</small>
+</span></span>{% endif %}

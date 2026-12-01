@@ -207,9 +207,17 @@ class MetaProporcional(models.Model):
     CHEIA = 100
     PERCENTUAIS = [(100, 'Meta de 100%'), (80, 'Meta de 80%'), (60, 'Meta de 60%')]
 
+    # 01/12/2026: além de 100/80/60%, "Proporcional" (meta cheia ÷ dias úteis do mês × dias úteis que a
+    # pessoa vai trabalhar) e "Sem meta" (fica fora da divisão da loja).
+    PERCENTUAL, PROPORCIONAL, SEM_META = '', 'PROPORCIONAL', 'SEM_META'
+    MODOS = [(PERCENTUAL, 'Percentual'), (PROPORCIONAL, 'Proporcional (dias úteis)'), (SEM_META, 'Sem meta')]
+
     colaborador = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                                        related_name='meta_proporcional_hc')
     percentual = models.PositiveSmallIntegerField(choices=PERCENTUAIS, default=CHEIA)
+    modo = models.CharField(max_length=12, choices=MODOS, blank=True, default='', db_default='')
+    dias_uteis = models.PositiveSmallIntegerField(null=True, blank=True, help_text='Proporcional: dias úteis que vai trabalhar.')
+    dias_uteis_mes = models.PositiveSmallIntegerField(null=True, blank=True, help_text='Proporcional: dias úteis do mês.')
     atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='+')
     atualizado_em = models.DateTimeField(auto_now=True)
@@ -219,4 +227,24 @@ class MetaProporcional(models.Model):
         verbose_name_plural = 'Metas proporcionais dos consultores'
 
     def __str__(self):
-        return f'{self.colaborador} · {self.percentual}%'
+        return f'{self.colaborador} · {self.rotulo}'
+
+    @property
+    def fator(self):
+        """Quanto da meta cheia (Decimal 0–100, em %): sem meta = 0; proporcional = DU ÷ DU do mês."""
+        from decimal import Decimal
+        if self.modo == self.SEM_META:
+            return Decimal(0)
+        if self.modo == self.PROPORCIONAL:
+            if not self.dias_uteis or not self.dias_uteis_mes:
+                return Decimal(0)
+            return min(Decimal(100), Decimal(100) * self.dias_uteis / self.dias_uteis_mes)
+        return Decimal(self.percentual)
+
+    @property
+    def rotulo(self):
+        if self.modo == self.SEM_META:
+            return 'Sem meta'
+        if self.modo == self.PROPORCIONAL:
+            return f'Proporcional · {self.dias_uteis or 0} de {self.dias_uteis_mes or 0} DU'
+        return f'Meta de {self.percentual}%'

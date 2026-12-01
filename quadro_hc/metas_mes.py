@@ -1,0 +1,201 @@
+"""Metas do mês no Quadro de HC, depois do fechamento da competência (01/12/2026).
+
+Pedido: "Após o fechamento da competência em /gestao-metas/, em /quadro-hc/ deve aparecer as metas de
+cada um e ser possível quem mexe no quadro editar as metas de qualquer pilar de cada usuário manualmente
+e ir informando se falta valor em meta para loja e tudo; sempre que for editada a meta em /quadro-hc/ e
+tiver fechado a competência, deve sincronizar o mês em /power-bi/manage/metas/. Somente consegue editar
+em /quadro-hc/ a meta do mês."
+
+- A competência é a do mês corrente (``Competencia.mes`` = dia 1 deste mês) e só aparece fechada.
+- A meta de cada consultor é a ``MetaConsultor`` (a divisão do Gerenciamento de metas; ao fechar, quem
+  não tinha divisão ganha a do quadro). Aqui se edita valor a valor.
+- Cada loja mostra, por pilar, a meta da loja (``MetaLoja.meta_final``), quanto já está distribuído e
+  quanto falta (ou sobra). O topo do quadro resume as lojas com falta.
+- Cada gravação fica no histórico do Gerenciamento de metas e sincroniza o mês no Power BI
+  (``gestao_metas.power_bi_sync``).
+"""
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from django.db import DatabaseError, transaction
+from django.utils import timezone
+
+from .servicos import ErroQuadro, dados_da_meta, metas_de_consultor, nome_completo
+
+MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro',
+         'novembro', 'dezembro']
+
+
+def competencia_do_mes(hoje=None):
+    from gestao_metas.models import Competencia
+    hoje = hoje or timezone.localdate()
+    return Competencia.objects.filter(mes=date(hoje.year, hoje.month, 1)).first()
+
+
+def _situacao(total, soma, fixa):
+    if total is None:
+        return {'situacao': 'sem_meta', 'falta': None, 'sobra': None}
+    dif = Decimal(soma) - Decimal(total)
+    tolerancia = Decimal('0.5') if fixa else Decimal('0.01')
+    if abs(dif) < tolerancia:
+        return {'situacao': 'ok', 'falta': Decimal(0), 'sobra': Decimal(0)}
+    return {'situacao': 'falta' if dif < 0 else 'sobra', 'falta': max(-dif, Decimal(0)), 'sobra': max(dif, Decimal(0))}
+
+
+def _valor_campo(valor, fixa):
+    """Decimal → texto do <input>: sem milhar, vírgula decimal só quando há centavos."""
+    if valor is None:
+        return ''
+    valor = Decimal(valor)
+    if fixa or valor == valor.to_integral_value():
+        return str(int(valor))
+    return f'{valor:.2f}'.replace('.', ',')
+
+
+def montar(dados_quadro, hoje=None):
+    """Põe ``b['metas_mes']`` em cada loja do quadro e devolve o resumo do topo (ou None: não há o que mostrar)."""
+    from gestao_metas.models import PILARES, LojaMeta, MetaConsultor, MetaLoja
+    try:
+        with transaction.atomic():
+            comp = competencia_do_mes(hoje)
+            if not comp or not comp.fechada:
+                return None
+            lojas = {}
+            for loja in LojaMeta.objects.filter(ativa=True, setor__isnull=False).order_by('ordem', 'nome'):
+                lojas.setdefault(loja.setor_id, loja)
+            metas_loja = {(m.loja_id, m.pilar): m.meta_final for m in MetaLoja.objects.filter(competencia=comp)}
+            por_loja = defaultdict(lambda: defaultdict(dict))
+            nomes = {}
+            for mc in MetaConsultor.objects.filter(competencia=comp).order_by('id'):
+                if mc.colaborador_id:
+                    por_loja[mc.loja_id][mc.colaborador_id][mc.pilar] = mc.meta
+                    nomes[mc.colaborador_id] = mc.colaborador_nome
+    except DatabaseError:
+        return None
+
+    fora_ids = {uid for d in por_loja.values() for uid in d}
+    from users.models import User
+    fora_users = {u.id: u for u in User.objects.filter(pk__in=fora_ids)}
+    metas_pessoa = metas_de_consultor(fora_ids)
+    com_falta, com_sobra, n_lojas = [], [], 0
+    for c in dados_quadro['carteiras']:
+        for b in c['lojas']:
+            loja = lojas.get(b['setor'].id)
+            if not loja:
+                continue
+            n_lojas += 1
+            gravadas = por_loja.get(loja.id, {})
+            linhas = []
+            no_quadro = [p for p in b['pessoas'] if p['e_consultor']]
+            ids_quadro = {p['id'] for p in no_quadro}
+            for p in no_quadro:
+                linhas.append({'id': p['id'], 'nome': p['nome'], 'rotulo': p['meta_rotulo'], 'no_quadro': True,
+                               'metas': gravadas.get(p['id'], {})})
+            for uid, metas in gravadas.items():
+                if uid in ids_quadro:
+                    continue
+                u = fora_users.get(uid)
+                linhas.append({'id': uid, 'nome': nome_completo(u) if u else nomes.get(uid, ''), 'no_quadro': False,
+                               'rotulo': dados_da_meta(metas_pessoa.get(uid))['meta_rotulo'], 'metas': metas})
+            pilares = []
+            for chave, nome in PILARES:
+                fixa = chave == 'fixa'
+                total = metas_loja.get((loja.id, chave))
+                soma = sum((l['metas'].get(chave) or Decimal(0) for l in linhas), Decimal(0))
+                pilares.append({'chave': chave, 'nome': nome, 'fixa': fixa, 'total': total, 'soma': soma,
+                                **_situacao(total, soma, fixa)})
+            for linha in linhas:
+                linha['valores'] = [{'pilar': p['chave'], 'fixa': p['fixa'],
+                                     'campo': _valor_campo(linha['metas'].get(p['chave']), p['fixa'])} for p in pilares]
+            faltando = [p['nome'] for p in pilares if p['situacao'] == 'falta']
+            sobrando = [p['nome'] for p in pilares if p['situacao'] == 'sobra']
+            b['metas_mes'] = {'loja': loja, 'pilares': pilares, 'linhas': linhas, 'faltando': faltando,
+                              'sobrando': sobrando}
+            if faltando:
+                com_falta.append({'setor': b['setor'].id, 'nome': b['setor'].name, 'pilares': faltando})
+            if sobrando:
+                com_sobra.append({'setor': b['setor'].id, 'nome': b['setor'].name, 'pilares': sobrando})
+    return {'competencia': comp, 'mes_nome': f'{MESES[comp.mes.month - 1]}/{comp.mes.year}', 'lojas': n_lojas,
+            'com_falta': com_falta, 'com_sobra': com_sobra}
+
+
+def _numero(texto, fixa):
+    s = re.sub(r'[^\d,.\-]', '', str(texto or ''))
+    if not s:
+        return None
+    if ',' in s:
+        s = s.replace('.', '').replace(',', '.')
+    elif re.fullmatch(r'-?\d{1,3}(\.\d{3})+', s):
+        s = s.replace('.', '')
+    try:
+        valor = Decimal(s)
+    except InvalidOperation:
+        raise ErroQuadro('Valor de meta inválido.')
+    if valor < 0:
+        raise ErroQuadro('A meta não pode ser negativa.')
+    if fixa and valor != valor.to_integral_value():
+        raise ErroQuadro('A Fixa é em quantidade: use número inteiro.')
+    return valor.quantize(Decimal(1) if fixa else Decimal('0.01'))
+
+
+@transaction.atomic
+def salvar(dados: dict, autor, hoje=None) -> dict:
+    """Grava a meta de um consultor num pilar (a do mês, com a competência fechada) e sincroniza o Power BI."""
+    from gestao_metas import power_bi_sync
+    from gestao_metas.models import PILARES_DICT, LojaMeta, MetaConsultor, MetaLoja
+    from gestao_metas.servicos import registrar
+    from users.models import User
+
+    comp = competencia_do_mes(hoje)
+    if not comp:
+        raise ErroQuadro('Este mês ainda não tem competência no Gerenciamento de metas.')
+    pedida = str(dados.get('competencia') or '').strip()
+    if pedida and pedida != comp.codigo:
+        raise ErroQuadro(f'Só a meta do mês ({comp.mes:%m/%Y}) pode ser editada no quadro.')
+    if not comp.fechada:
+        raise ErroQuadro('A competência do mês ainda está aberta: a meta de cada um aparece aqui depois do fechamento.')
+    pilar = str(dados.get('pilar') or '')
+    if pilar not in PILARES_DICT:
+        raise ErroQuadro('Pilar desconhecido.')
+    loja = LojaMeta.objects.filter(ativa=True, setor_id=dados.get('setor') or 0).first() \
+        if str(dados.get('setor') or '').isdigit() else None
+    if not loja:
+        raise ErroQuadro('Esta loja não está no Gerenciamento de metas.')
+    pessoa = User.objects.filter(pk=dados.get('colaborador') or 0).first() \
+        if str(dados.get('colaborador') or '').isdigit() else None
+    if not pessoa:
+        raise ErroQuadro('Colaborador não encontrado.')
+    fixa = pilar == 'fixa'
+    valor = _numero(dados.get('meta'), fixa)
+    total = (MetaLoja.objects.filter(competencia=comp, loja=loja, pilar=pilar)
+             .values_list('nova_meta' if fixa else 'meta', flat=True).first())
+    nome = nome_completo(pessoa)
+    qs = MetaConsultor.objects.select_for_update().filter(competencia=comp, loja=loja, pilar=pilar)
+    atual = qs.filter(colaborador=pessoa).first()
+    antes = atual.meta if atual else None
+    if valor is None:
+        if atual:
+            atual.delete()
+    else:
+        mp = metas_de_consultor([pessoa.id]).get(pessoa.id)
+        pct = int(round(mp.fator)) if mp else 100
+        MetaConsultor.objects.update_or_create(
+            competencia=comp, loja=loja, pilar=pilar, colaborador=pessoa,
+            defaults={'colaborador_nome': (pessoa.get_full_name() or pessoa.username)[:200], 'meta': valor,
+                      'percentual': atual.percentual if atual else pct, 'meta_loja': Decimal(total or 0),
+                      'qtd_consultores': max(qs.count(), 1),
+                      'gerado_por': autor if getattr(autor, 'is_authenticated', False) else None})
+    if (antes is None) != (valor is None) or (antes is not None and Decimal(antes) != valor):
+        registrar(comp, loja, pilar, 'meta_consultor', f'{nome}: {antes}' if antes is not None else '',
+                  f'{nome}: {valor}' if valor is not None else f'{nome}: sem meta', autor, 'Quadro de HC (à mão)')
+    soma = sum(qs.values_list('meta', flat=True), Decimal(0))
+    sync = power_bi_sync.sincronizar(comp, autor)
+    sit = _situacao(total, soma, fixa)
+    return {'pilar': pilar, 'pilar_nome': PILARES_DICT[pilar], 'fixa': fixa, 'meta': _valor_campo(valor, fixa),
+            'total': float(total) if total is not None else None, 'soma': float(soma),
+            'situacao': sit['situacao'], 'falta': float(sit['falta'] or 0), 'sobra': float(sit['sobra'] or 0),
+            'power_bi': sync, 'msg': f'{nome} · {PILARES_DICT[pilar]}: meta salva e mês sincronizado no Power BI.'}

@@ -5,6 +5,7 @@ import logging
 import unicodedata
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.db import DatabaseError, transaction
 from django.db.models import Q
@@ -12,6 +13,7 @@ from django.utils import timezone
 
 from users.models import Sector, User, UserChangeLog
 
+from .dias_uteis import dias_uteis_do_mes
 from .models import AjusteHC, Carteira, HCPrevisto, MetaProporcional, MovimentacaoHC, ObservacaoHC, VagaHC
 
 logger = logging.getLogger(__name__)
@@ -214,10 +216,27 @@ def _pessoa(u, obs, hist, agendadas, hoje, ajuste=None, gerentes=frozenset(), me
         'novo': bool(adm and adm >= hoje - timedelta(days=30)),
         'setor_id': (ajuste.setor_id if ajuste and ajuste.setor_id else u.sector_id), 'setor_cadastro': u.sector_id,
         'iniciais': ''.join(x[:1] for x in nome_completo(u).split()[:2]).upper() or '?',
-        # Consultor tem o select "Meta" (100/80/60%) usado ao dividir a meta da loja no Gerenciamento de metas.
+        # Consultor tem o select "Meta" (100/80/60%, Proporcional por dias úteis ou Sem meta) usado ao dividir
+        # a meta da loja no Gerenciamento de metas.
         'e_consultor': grupo in GRUPOS_CONSULTOR,
-        'meta_pct': (metas or {}).get(u.id, MetaProporcional.CHEIA),
+        **dados_da_meta((metas or {}).get(u.id)),
     }
+
+
+def _numero(valor):
+    """Decimal → int quando inteiro (100), senão float com 1 casa (46,2)."""
+    valor = Decimal(valor)
+    return int(valor) if valor == valor.to_integral_value() else float(round(valor, 1))
+
+
+def dados_da_meta(mp) -> dict:
+    """Campos da meta do consultor para a tela (``mp`` = MetaProporcional ou None = meta cheia)."""
+    if mp is None:
+        return {'meta_pct': MetaProporcional.CHEIA, 'meta_escolha': '100', 'meta_rotulo': 'Meta de 100%',
+                'meta_du': None, 'meta_du_mes': None}
+    escolha = mp.modo or str(mp.percentual)
+    return {'meta_pct': _numero(mp.fator), 'meta_escolha': escolha, 'meta_rotulo': mp.rotulo,
+            'meta_du': mp.dias_uteis, 'meta_du_mes': mp.dias_uteis_mes}
 
 
 def pessoas_do_quadro(hoje=None):
@@ -238,16 +257,21 @@ def pessoas_do_quadro(hoje=None):
 GRUPOS_CONSULTOR = ('Consultor pleno', 'Consultor')
 
 
-def percentuais_de_meta(ids=None) -> dict:
-    """{user_id: percentual} de quem não está na meta cheia (quem não está aqui = 100%)."""
+def metas_de_consultor(ids=None) -> dict:
+    """{user_id: MetaProporcional} de quem tem a meta escolhida no quadro (quem não está aqui = 100%)."""
     qs = MetaProporcional.objects.all()
     if ids is not None:
         qs = qs.filter(colaborador_id__in=list(ids))
     try:
         with transaction.atomic():  # savepoint: servidor sem a tabela (migrate pendente) não derruba a página
-            return dict(qs.values_list('colaborador_id', 'percentual'))
+            return {m.colaborador_id: m for m in qs}
     except DatabaseError:
         return {}
+
+
+def percentuais_de_meta(ids=None) -> dict:
+    """{user_id: quanto da meta cheia (Decimal 0–100)}: 80/60%, proporcional (DU ÷ DU do mês) ou 0 (sem meta)."""
+    return {uid: m.fator for uid, m in metas_de_consultor(ids).items()}
 
 
 def ids_por_funcao(funcoes, hoje=None) -> set:
@@ -258,27 +282,35 @@ def ids_por_funcao(funcoes, hoje=None) -> set:
     return {u.id for u in pessoas if funcao_da_pessoa(u, ajustes.get(u.id), gerentes)[1] in funcoes}
 
 
+def consultores_por_setor(hoje=None) -> dict:
+    """{setor_id: [consultores]} numa leitura só do quadro (ver ``consultores_da_loja``)."""
+    hoje = hoje or timezone.localdate()
+    pessoas, _fora, ajustes = pessoas_do_quadro(hoje)
+    gerentes = ids_gerentes_por_grupo()
+    por_setor = defaultdict(list)
+    for u in pessoas:
+        aj = ajustes.get(u.id)
+        setor_id = aj.setor_id if aj and aj.setor_id else u.sector_id
+        if setor_id and funcao_da_pessoa(u, aj, gerentes)[1] in GRUPOS_CONSULTOR:
+            por_setor[setor_id].append(u)
+    metas = metas_de_consultor([u.id for lista in por_setor.values() for u in lista])
+    saida = {}
+    for setor_id, lista in por_setor.items():
+        lista.sort(key=lambda u: _norm(nome_completo(u)))
+        saida[setor_id] = [{'user': u, 'nome': nome_completo(u),
+                            'percentual': metas[u.id].fator if u.id in metas else Decimal(MetaProporcional.CHEIA),
+                            'rotulo': metas[u.id].rotulo if u.id in metas else 'Meta de 100%'} for u in lista]
+    return saida
+
+
 def consultores_da_loja(setor, hoje=None) -> list[dict]:
     """Os consultores (consultor e consultor pleno) que o quadro mostra na loja, com o percentual de meta.
 
     Mesma regra do quadro: ativos (demissão antiga com status de quem trabalha
     conta), ajuste manual de função/loja/contar, gerente pelo grupo GERENTES
-    não é consultor.
+    não é consultor. "Sem meta" entra com 0 (a parte dele vai para quem tem meta cheia).
     """
-    hoje = hoje or timezone.localdate()
-    setor_id = getattr(setor, 'pk', setor)
-    pessoas, _fora, ajustes = pessoas_do_quadro(hoje)
-    gerentes = ids_gerentes_por_grupo()
-    saida = []
-    for u in pessoas:
-        aj = ajustes.get(u.id)
-        if ((aj.setor_id if aj and aj.setor_id else u.sector_id) != setor_id):
-            continue
-        if funcao_da_pessoa(u, aj, gerentes)[1] in GRUPOS_CONSULTOR:
-            saida.append(u)
-    pcts = percentuais_de_meta([u.id for u in saida])
-    saida.sort(key=lambda u: _norm(nome_completo(u)))
-    return [{'user': u, 'nome': nome_completo(u), 'percentual': pcts.get(u.id, MetaProporcional.CHEIA)} for u in saida]
+    return consultores_por_setor(hoje).get(getattr(setor, 'pk', setor), [])
 
 
 def quantidade_de_consultores_por_setor(hoje=None) -> dict:
@@ -301,17 +333,33 @@ def salvar_meta_proporcional(dados: dict, autor) -> MetaProporcional:
     pessoa = User.objects.filter(pk=dados.get('colaborador') or 0).select_related('sector').first()
     if not pessoa:
         raise ErroQuadro('Colaborador não encontrado.')
-    try:
-        pct = int(str(dados.get('percentual') or '').strip().rstrip('%'))
-    except ValueError:
-        pct = None
-    if pct not in dict(MetaProporcional.PERCENTUAIS):
-        raise ErroQuadro('Meta inválida: escolha 100%, 80% ou 60%.')
+    escolha = str(dados.get('modo') or dados.get('percentual') or '').strip().rstrip('%').upper()
+    valores = {'percentual': MetaProporcional.CHEIA, 'modo': '', 'dias_uteis': None, 'dias_uteis_mes': None,
+               'atualizado_por': autor}
+    if escolha in (MetaProporcional.PROPORCIONAL, MetaProporcional.SEM_META):
+        valores['modo'] = escolha
+    elif escolha.isdigit() and int(escolha) in dict(MetaProporcional.PERCENTUAIS):
+        valores['percentual'] = int(escolha)
+    else:
+        raise ErroQuadro('Meta inválida: escolha 100%, 80%, 60%, Proporcional ou Sem meta.')
+    if escolha == MetaProporcional.PROPORCIONAL:
+        def inteiro(campo):
+            try:
+                return int(str(dados.get(campo) or '').strip())
+            except ValueError:
+                return None
+        hoje = timezone.localdate()
+        du_mes = inteiro('dias_uteis_mes') or dias_uteis_do_mes(hoje.year, hoje.month)
+        du = inteiro('dias_uteis')
+        if not 1 <= du_mes <= 31:
+            raise ErroQuadro('Dias úteis do mês: de 1 a 31.')
+        if du is None or not 1 <= du <= du_mes:
+            raise ErroQuadro(f'Proporcional: informe de quantos dias úteis (de 1 a {du_mes}).')
+        valores.update(dias_uteis=du, dias_uteis_mes=du_mes)
     ajuste = AjusteHC.objects.filter(colaborador=pessoa).first()
     if funcao_da_pessoa(pessoa, ajuste, ids_gerentes_por_grupo())[1] not in GRUPOS_CONSULTOR:
         raise ErroQuadro('A meta proporcional é só para consultor.')
-    meta, _ = MetaProporcional.objects.update_or_create(
-        colaborador=pessoa, defaults={'percentual': pct, 'atualizado_por': autor})
+    meta, _ = MetaProporcional.objects.update_or_create(colaborador=pessoa, defaults=valores)
     return meta
 
 
@@ -321,7 +369,7 @@ def montar_quadro(hoje=None) -> dict:
     pessoas, fora, ajustes = pessoas_do_quadro(hoje)
     gerentes = ids_gerentes_por_grupo()
     ids = [p.id for p in pessoas]
-    metas = percentuais_de_meta(ids)
+    metas = metas_de_consultor(ids)
     obs = dict(ObservacaoHC.objects.filter(colaborador_id__in=ids).values_list('colaborador_id', 'texto'))
     hist = historico_por_pessoa(ids)
     agendadas = defaultdict(list)

@@ -147,7 +147,7 @@ def _valores(carteira_nome, loja_nome, adabas, linha):
         p = linha['p']
         return [carteira_nome, loja_nome, adabas, linha['tipo'], p['nome'], p['cargo'] or 'sem cargo', p['grupo'],
                 ORIGEM.get(p['origem_funcao'], p['origem_funcao']),
-                f"{p['meta_pct']}%" if p['e_consultor'] else '', _situacao(p), p['cidade'], p['login'],
+                ((f"{p['meta_pct']}%" if p['meta_escolha'].isdigit() else p['meta_rotulo']) if p['e_consultor'] else ''), _situacao(p), p['cidade'], p['login'],
                 p['nascimento'], p['contratacao'], p['exp1'], p['exp2'], p['observacao'], p['telefone'] or '',
                 _ajuste(p), ' | '.join(f"{a['data']:%d/%m/%Y}: {a['resumo']}" for a in p['agendadas']),
                 (f"{p['historico'][0]['frase']} · {p['historico'][0]['quando']}" if p['historico'] else '')]
