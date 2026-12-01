@@ -141,11 +141,12 @@ try:
     t('meta negativa: 400 com a mensagem do portal',
       'negativa' in post(c_ed, url, {'loja': loja_a.pk, 'pilar': 'movel', 'campo': 'meta', 'valor': '-5'}).json().get('erro', ''))
     t('CNs fora da Fixa: 400', post(c_ed, url, {'loja': loja_a.pk, 'pilar': 'movel', 'campo': 'qtd_cns', 'valor': '3'}).status_code == 400)
-    post(c_ed, url, {'loja': loja_a.pk, 'pilar': 'fixa', 'campo': 'meta', 'valor': '20000'})
+    # 01/12/2026: a meta da Fixa é quantidade (sem ticket): meta 100 → QTD 100.
+    post(c_ed, url, {'loja': loja_a.pk, 'pilar': 'fixa', 'campo': 'meta', 'valor': '100'})
     post(c_ed, url, {'loja': loja_a.pk, 'pilar': 'fixa', 'campo': 'qtd_cns', 'valor': '3'})
     r = post(c_ed, url, {'loja': loja_a.pk, 'pilar': 'fixa', 'campo': 'decisao', 'valor': 'BAIXO'})
     lf = r.json().get('linha') or {}
-    t('Fixa: ticket, QTD e a nova meta pela decisão', r.status_code == 200 and lf['ticket'] == 200.0 and lf['qtd'] == 100
+    t('Fixa: QTD = a meta e a nova meta pela decisão', r.status_code == 200 and lf['qtd'] == 100
       and lf['qtd_cns'] == 3 and lf['decisao'] == 'BAIXO' and lf['nova_meta'] == lf['baixo'] * 3, lf)
 
     print('\n== SALVAR E DIVIDIR (view dividir + Quadro de HC) ==')

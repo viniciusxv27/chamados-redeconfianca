@@ -95,13 +95,13 @@
       porConsultor(tr.querySelector('[data-c=por_cn]'), meta, null, false);
       return;
     }
-    var ticket = dado(tr, 'ticket');
+    // Fixa é quantidade (01/12/2026): a meta já é a QTD (para cima), sem ticket nem R$.
     var cnsEl = tr.querySelector('[data-campo=qtd_cns]');
     var cns = cnsEl ? lerNumero(cnsEl.value) : null;
     var dec = tr.querySelector('[data-campo=decisao]');
     var r = { qtd: null, cima: null, baixo: null, nova: null };
-    if (meta != null && ticket) {
-      r.qtd = cima(meta / ticket);
+    if (meta != null) {
+      r.qtd = cima(meta);
       if (cns) {
         r.cima = cima(r.qtd / cns);
         r.baixo = baixo(r.qtd / cns);
@@ -116,7 +116,7 @@
     tr.querySelector('[data-c=baixo]').textContent = br(r.baixo);
     tr.querySelector('[data-c=nova_meta]').textContent = br(r.nova);
     comparar(tr, r.nova);
-    porConsultor(tr.querySelector('[data-c=por_cn]'), r.nova, meta, true);
+    porConsultor(tr.querySelector('[data-c=por_cn]'), r.nova, null, true);
   }
 
   // Subtotais RJ / ES / SP e REDE: somam as linhas das lojas.
@@ -136,11 +136,11 @@
       });
       campos.forEach(function (c) {
         var cel = tf.querySelector('[data-s=' + c + ']');
-        if (cel) cel.textContent = (c === 'meta' ? moeda : br)(somas[c] == null ? null : somas[c]);
+        if (cel) cel.textContent = (c === 'meta' && !fixa ? moeda : br)(somas[c] == null ? null : somas[c]);
       });
       var alvo = fixa ? (somas.nova_meta == null ? null : somas.nova_meta) : (somas.meta == null ? null : somas.meta);
       comparar(tf, alvo);
-      porConsultor(tf.querySelector('[data-s=por_cn]'), alvo, somas.meta == null ? null : somas.meta, fixa);
+      porConsultor(tf.querySelector('[data-s=por_cn]'), alvo, null, fixa);
     });
   }
 
@@ -192,11 +192,11 @@
       setTimeout(function () { entrada.classList.remove('salvo'); }, 1200);
       var l = resp.linha || {};
       if (painel.dataset.pilar === 'fixa' && tr._fixa) {
-        // O servidor manda: se a conta dele divergir (ex.: ticket mudou), fica a dele.
+        // O servidor manda: se a conta dele divergir, fica a dele.
         tr.querySelector('[data-c=nova_meta]').textContent = br(l.nova_meta);
         tr._fixa.nova_meta = l.nova_meta;
         comparar(tr, l.nova_meta);
-        porConsultor(tr.querySelector('[data-c=por_cn]'), l.nova_meta, tr._fixa.meta, true);
+        porConsultor(tr.querySelector('[data-c=por_cn]'), l.nova_meta, null, true);
         recalcularTotais(painel);
       }
       if (!pendentes) aviso(painel, 'Tudo salvo às ' + resp.salvo_em + '.', '');

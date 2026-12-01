@@ -273,13 +273,14 @@ else:
     qt = sum(wf[c + '4'].value for c in ('AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI'))
     t('FIXA: ticket médio = R$ ÷ quantidade de mar–jun/26', perto(l['ticket'], rs / qt, 1e-6), (l['ticket'], rs / qt))
     loja = LojaMeta.objects.get(chave='MASTERPLACE')
-    resp = ce.post('/gestao-metas/2026-11/salvar/', json.dumps({'loja': loja.id, 'pilar': 'fixa', 'campo': 'meta', 'valor': '10500'}),
+    # 01/12/2026: a meta da Fixa é quantidade (sem ticket): QTD = a meta para cima.
+    resp = ce.post('/gestao-metas/2026-11/salvar/', json.dumps({'loja': loja.id, 'pilar': 'fixa', 'campo': 'meta', 'valor': '95'}),
                    content_type='application/json')
-    q = math.ceil(10500 / (rs / qt))
+    q = 95
     cima, baixo = math.ceil(q / 6), math.floor(q / 6)
     li = resp.json()['linha']
     t('FIXA: conta com sobra (↑ ≠ ↓)', cima != baixo, (q, cima, baixo))
-    t('FIXA: QTD = ARRED.CIMA(meta ÷ ticket), por CN ↑/↓, nova meta = ↑ × CNs',
+    t('FIXA: QTD = a meta (quantidade), por CN ↑/↓, nova meta = ↑ × CNs',
       li['qtd'] == q and li['cima'] == cima and li['baixo'] == baixo and li['nova_meta'] == cima * 6, li)
     t('FIXA: M×M = nova meta ÷ (TV+Fixa de out) − 1', perto(li['mxm'], cima * 6 / (wf['AP4'].value + wf['AQ4'].value) - 1, 1e-9))
     t('FIXA: Y×Y e Meta×Quad sobre quantidades', perto(li['yxy'], cima * 6 / wf['AV4'].value - 1, 1e-9)
@@ -600,7 +601,7 @@ t('visualizador: meta em R$ (sem campo)', '<strong>R$ 30.000</strong>' in _ro)
 _js = pathlib.Path('static/gestao_metas/gestao_metas.js').read_text(encoding='utf-8')
 _js2 = pathlib.Path('static/gestao_metas/realizado_agora.js').read_text(encoding='utf-8')
 t('JS: recalcula a meta por consultor e põe R$ nos totais', 'function porConsultor(' in _js and 'function moeda(' in _js
-  and "(c === 'meta' ? moeda : br)" in _js)
+  and "(c === 'meta' && !fixa ? moeda : br)" in _js)
 t('JS: realizado até o momento em R$', "'R$ ' + br(real)" in _js2)
 
 print('\n{} ok, {} falha(s), {} bloco(s) pulado(s)'.format(ok, fail, pulados))

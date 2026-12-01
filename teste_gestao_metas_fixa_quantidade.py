@@ -128,6 +128,36 @@ try:
         rz = Realizado.objects.get(loja=loja, mes=date(2031, 11, 1), pilar='fixa')
         t('grava a quantidade da Fixa', rz.qtd_fixa == 3 and rz.qtd_tv == 0 and rz.quantidade == 3,
           (rz.qtd_tv, rz.qtd_fixa))
+
+        print('\n== META DA FIXA EM QUANTIDADE (sem R$, sem ticket) ==')
+        from gestao_metas import servicos
+        from gestao_metas.models import Competencia, MetaLoja
+        t('a conta não usa ticket: meta 90, 6 CNs → QTD 90, ↑ 15, nova meta 90',
+          servicos.calcular_fixa(90, 104.76, 6, MetaLoja.CIMA) == {'qtd': 90, 'cima': 15, 'baixo': 15, 'nova_meta': 90},
+          servicos.calcular_fixa(90, 104.76, 6, MetaLoja.CIMA))
+        t('arredonda por consultor (109 ÷ 7 → ↑ 16 × 7 = 112; ↓ 15 × 7 = 105)',
+          servicos.calcular_fixa(109, None, 7, MetaLoja.CIMA)['nova_meta'] == 112
+          and servicos.calcular_fixa(109, None, 7, MetaLoja.BAIXO)['nova_meta'] == 105)
+        t('sem consultor, a nova meta é a própria meta', servicos.calcular_fixa(60, None, None, MetaLoja.CIMA)['nova_meta'] == 60)
+        ant = Competencia.objects.create(mes=date(2031, 10, 1), status=Competencia.FECHADA)
+        atual = Competencia.objects.create(mes=date(2031, 11, 1))
+        MetaLoja.objects.create(competencia=ant, loja=loja, pilar='fixa', meta=90, qtd_cns=6, nova_meta=90)
+        MetaLoja.objects.create(competencia=atual, loja=loja, pilar='fixa', qtd_cns=6)
+        dados, _ = servicos.montar(atual, ['fixa'])
+        linha = [l for l in dados['fixa']['linhas'] if l['loja'].id == loja.id][0]
+        t('a meta do mês anterior vem da meta (nova meta em quantidade): 90', linha['meta_anterior'] == 90.0,
+          linha['meta_anterior'])
+        servicos.preencher(atual, 'fixa', 'meta_anterior', percentual=10, user=chefe)
+        m = MetaLoja.objects.get(competencia=atual, loja=loja, pilar='fixa')
+        t('"preencher pela meta anterior +10%" dá quantidade (99), sem passar por R$',
+          m.meta == 99 and m.nova_meta == 102, (m.meta, m.nova_meta))
+        html = c.get('/gestao-metas/2031-11/').content.decode()
+        fixa = html[html.find('data-pilar="fixa"'):]
+        t('a tela da Fixa mostra "Meta (qtd)"', 'Meta (qtd)' in fixa)
+        t('sem "Meta R$", "Média R$" nem "Ticket médio" na Fixa',
+          'Meta R$' not in fixa and 'Média R$' not in fixa and 'Ticket médio' not in fixa)
+        t('o campo da meta da Fixa sem o R$ na frente', 'aria-label="Meta da Fixa (quantidade)' in fixa
+          and '<i>R$</i><input class="gm-entrada" data-campo="meta" inputmode="numeric"' not in fixa)
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

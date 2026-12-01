@@ -11,15 +11,17 @@
    pilar), para o módulo já nascer com o histórico.
 
 Regras do realizado (conferidas contra a planilha de novembro/2026):
-- Serviços: só ``Venda ativa`` = 1 e ``Status do serviço`` = Confirmado; o valor
-  é a coluna ``Receita``.
+- Serviços: só ``Venda ativa`` = 1 e serviço não cancelado (``Status do serviço``
+  "Não avaliado" da base da Vivo conta — 01/12/2026); o valor é a coluna ``Receita``.
+  A base exportada da Vivo vem com "Filial", "Data" e "Serviço" (o serviço técnico).
 - Fixa: R$ = todo o pilar Fixa; QTD TV = serviço técnico "Alta TV"; QTD FIXA =
   "Alta Banda Larga" + "Portabilidade Fixa".
-- Produtos: ``Valor líquido de venda do produto`` por pilar (Smartphone,
-  Eletrônicos, Essenciais).
+- Produtos: ``Valor líquido de venda do produto`` (na base da Vivo, ``VALOR DE VENDA``)
+  por pilar (Smartphone, Eletrônicos, Essenciais).
 """
 import csv
 import io
+import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -112,6 +114,8 @@ def _num(valor):
 
 
 ATIVA_SIM = {'1', 'SIM', 'S', 'TRUE', 'VERDADEIRO', 'ATIVA', 'ATIVO', '1.0'}
+# Status do serviço que não conta (o resto conta: "Confirmado", "Não avaliado", "Em análise"…).
+STATUS_FORA = re.compile(r'CANCEL|REPROV|RECUS|INVALID|ESTORN|DEVOLV')
 
 
 # ---------------------------------------------------------------------------
@@ -136,21 +140,24 @@ def ler_base(arquivo, nome):
     inicio = None
     for i, linha in enumerate(linhas[:30]):
         cabs = [cab(c) for c in linha]
-        if 'PILAR' in cabs and any(c == 'PDV' or c.startswith('PDV') for c in cabs):
+        # PDV ou Filial (a base exportada direto da Vivo chama a loja de "Filial", 01/12/2026).
+        if 'PILAR' in cabs and any(c in ('PDV', 'FILIAL') or c.startswith('PDV') for c in cabs):
             inicio = i
             break
     if inicio is None:
-        raise ValueError('Não achei o cabeçalho com as colunas PDV e Pilar nas primeiras linhas.')
+        raise ValueError('Não achei o cabeçalho com as colunas PDV (ou Filial) e Pilar nas primeiras linhas.')
     cabs = [cab(c) for c in linhas[inicio]]
     col = {
-        'pdv': _achar_coluna(cabs, exatos=('PDV',), contem=('PDV',), evitar=('ID', 'UF')),
-        'data': _achar_coluna(cabs, exatos=('DATA DA VENDA',), contem=('DATA DA VENDA', 'DATA VENDA')),
+        'pdv': _achar_coluna(cabs, exatos=('PDV', 'FILIAL'), contem=('PDV',), evitar=('ID', 'UF')),
+        'data': _achar_coluna(cabs, exatos=('DATA DA VENDA', 'DATA'), contem=('DATA DA VENDA', 'DATA VENDA')),
         'pilar': _achar_coluna(cabs, exatos=('PILAR',)),
-        'valor_produto': _achar_coluna(cabs, contem=('VALOR LIQUIDO DE VENDA DO PRODUTO', 'VALOR LIQUIDO')),
+        'valor_produto': _achar_coluna(cabs, exatos=('VALOR DE VENDA',),
+                                       contem=('VALOR LIQUIDO DE VENDA DO PRODUTO', 'VALOR LIQUIDO')),
         'receita': _achar_coluna(cabs, exatos=('RECEITA',), contem=('RECEITA CALCULADA',)),
         'ativa': _achar_coluna(cabs, exatos=('VENDA ATIVA',)),
         'status': _achar_coluna(cabs, exatos=('STATUS DO SERVICO',)),
-        'tecnico': _achar_coluna(cabs, exatos=('SERVICO TECNICO',)),
+        'tecnico': _achar_coluna(cabs, exatos=('SERVICO TECNICO', 'SERVICO')),
+        'cancelamento': _achar_coluna(cabs, exatos=('DATA DE CANCELAMENTO',)),
     }
     if col['receita'] is not None and (col['tecnico'] is not None or col['status'] is not None):
         tipo, col_valor, aceitos = 'servicos', col['receita'], PILARES_SERVICO
@@ -177,8 +184,14 @@ def ler_base(arquivo, nome):
         if col['ativa'] is not None and cab(cel('ativa')) not in ATIVA_SIM:
             ignoradas['venda inativa'] += 1
             continue
-        if tipo == 'servicos' and col['status'] is not None and cab(cel('status')) != 'CONFIRMADO':
-            ignoradas['serviço não confirmado'] += 1
+        # Só sai o serviço cancelado (01/12/2026). A base da Vivo traz quase tudo como "Não avaliado" (o BKO
+        # ainda não auditou) — exigir "Confirmado" jogava fora ~86% das vendas e o realizado de nov/2026 saiu
+        # errado; no banco do Vivo GO essas mesmas vendas estão "Confirmado" e somam igual.
+        if tipo == 'servicos' and col['status'] is not None and STATUS_FORA.search(cab(cel('status'))):
+            ignoradas['serviço cancelado'] += 1
+            continue
+        if col['cancelamento'] is not None and cel('cancelamento') not in (None, ''):
+            ignoradas['serviço cancelado'] += 1
             continue
         pilar = pilar_do_texto(cel('pilar'))
         if pilar not in aceitos:

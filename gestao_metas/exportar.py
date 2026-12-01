@@ -152,7 +152,7 @@ def _aba_padrao(ws, pilar, bloco, meses, reais):
 
 
 def _aba_fixa(ws, bloco, meses, reais):
-    # A PDV VIVO · B PDV REDE · C FIXA (R$) · D QTD CNS · E QTD · F ARRED/CIMA · G ARRED/BAIXO · H Decisão ·
+    # A PDV VIVO · B PDV REDE · C FIXA (QTD, 01/12/2026) · D QTD CNS · E QTD · F ARRED/CIMA · G ARRED/BAIXO · H Decisão ·
     # I NOVA META · J TICKET MÉDIO · R$ por mês · MEDIA QUAD · vazio · (QTD TV, QTD FIXA) por mês · MEDIA QUAD ·
     # vazio · META VIVO · META MÊS ANTERIOR · REAL ANO ANTERIOR · vazio · M X M · Y X Y · META X QUAD · M X M
     meses_qtd = meses[-8:]
@@ -170,7 +170,7 @@ def _aba_fixa(ws, bloco, meses, reais):
     _cabecalho(ws, 1, c_comp, 'REALIZADO')
     ws.merge_cells(start_row=1, start_column=c_comp + 2, end_row=1, end_column=c_comp + 3)
     _cabecalho(ws, 1, c_comp + 2, 'META')
-    titulos = [('PDV VIVO', 34), ('PDV REDE', 26), ('FIXA', 13), ('QTD CNS', 9), ('QTD', 8), ('ARRED/CIMA', 11),
+    titulos = [('PDV VIVO', 34), ('PDV REDE', 26), ('META FIXA (QTD)', 15), ('QTD CNS', 9), ('QTD', 8), ('ARRED/CIMA', 11),
                ('ARRED/BAIXO', 11), ('Decisão', 9), ('NOVA META', 11), ('TICKET MÉDIO', 12)]
     for i, (titulo, largura) in enumerate(titulos, start=1):
         _cabecalho(ws, 3, i, titulo, largura)
@@ -204,7 +204,7 @@ def _aba_fixa(ws, bloco, meses, reais):
                    if tipo == 'rede' or (l['regiao'] or 'Sem região') == item['titulo']]
             _escrever(ws, r, 1, 'REDE' if tipo == 'rede' else '', negrito=True, fundo=fundo)
             _escrever(ws, r, 2, '' if tipo == 'rede' else item['titulo'], negrito=True, fundo=fundo)
-        _escrever(ws, r, 3, item['meta'], MOEDA, negrito, fundo or AMARELO)
+        _escrever(ws, r, 3, item['meta'], INTEIRO, negrito, fundo or AMARELO)
         _escrever(ws, r, 4, item['qtd_cns'], INTEIRO, negrito, fundo or AMARELO)
         _escrever(ws, r, 5, item['qtd'], INTEIRO, negrito, fundo)
         _escrever(ws, r, 6, item['cima'], INTEIRO, negrito, fundo)

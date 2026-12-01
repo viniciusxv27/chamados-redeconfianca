@@ -19,7 +19,7 @@ import { useCompetencia, useDividirMeta, useFecharCompetencia, usePreencherMetas
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { CampoMeta, Competencia, Decisao, LinhaMeta } from '@/services/modulos/gestao_metas';
-import { numero, reais } from '@/utils/dinheiro';
+import { numero } from '@/utils/dinheiro';
 import { comAlfa } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
@@ -273,17 +273,11 @@ function FolhaLoja({ comp, linha, feito, aoFechar }: { comp: Competencia; linha:
           ))}
           <LinhaValor rotulo="Média do quadrimestre" valor={valorDoPilar(linha.media_quad, fixa)} destaque />
           <LinhaValor rotulo={`Real ${rot.ano_anterior}`} valor={valorDoPilar(linha.real_ano_anterior, fixa)} />
-          {fixa ? (
-            <>
-              <LinhaValor rotulo="Média R$ da Fixa" valor={reais(linha.media_quad_valor)} />
-              <LinhaValor rotulo={linha.ticket_da_rede ? 'Ticket médio (da rede)' : 'Ticket médio'} valor={reais(linha.ticket)} />
-            </>
-          ) : null}
           <LinhaValor rotulo="Meta Vivo" valor={linha.meta_vivo == null ? '—' : fixa ? numero(linha.meta_vivo, 1) : valorDoPilar(linha.meta_vivo, false)} />
           <LinhaValor rotulo={`Meta ${rot.mes_anterior}`} valor={valorDoPilar(linha.meta_anterior, fixa)} />
           {fixa ? (
             <>
-              <LinhaValor rotulo="QTD (meta R$ ÷ ticket)" valor={numero(linha.qtd)} />
+              <LinhaValor rotulo="QTD (a meta, para cima)" valor={numero(linha.qtd)} />
               <LinhaValor rotulo="Por CN ↑ / ↓" valor={`${numero(linha.cima)} / ${numero(linha.baixo)}`} />
               <LinhaValor rotulo="Nova meta (qtd)" valor={numero(linha.nova_meta)} destaque />
             </>
@@ -294,7 +288,7 @@ function FolhaLoja({ comp, linha, feito, aoFechar }: { comp: Competencia; linha:
 
         {comp.pode_editar ? (
           <View className="gap-3">
-            <Campo rotulo={fixa ? `Meta ${rot.competencia} (R$ da Fixa)` : `Meta ${rot.competencia}`} icone="flag-outline" keyboardType="decimal-pad" placeholder="—" value={meta} onChangeText={setMeta} />
+            <Campo rotulo={fixa ? `Meta ${rot.competencia} (quantidade)` : `Meta ${rot.competencia}`} icone="flag-outline" keyboardType={fixa ? 'number-pad' : 'decimal-pad'} placeholder="—" value={meta} onChangeText={setMeta} />
             {fixa ? (
               <>
                 <Campo rotulo="CNs (consultores)" icone="people-outline" keyboardType="number-pad" placeholder="—" value={cns} onChangeText={setCns} />

@@ -60,7 +60,7 @@
       var d = porLoja[tr.dataset.loja];
       var real = d ? (fixa ? d.qtd : d.valor) : 0;
       var alvo = alvoDaLinha(tr, fixa);
-      celula(td, real, alvo, fixa, fixa && d ? 'TV ' + br(d.tv) + ' · Fixa ' + br(d.fixa) + ' · R$ ' + br(d.valor, 2) : '');
+      celula(td, real, alvo, fixa, fixa && d ? 'TV ' + br(d.tv) + ' · Fixa ' + br(d.fixa) : '');   // Fixa: só quantidade
       var regiao = tr.dataset.regiao || 'Sem região';
       [regiao, 'REDE'].forEach(function (g) {
         somas[g] = somas[g] || {real: 0, valor: 0};
@@ -73,7 +73,7 @@
       if (!td) return;
       var s = somas[tf.dataset.grupo];
       if (!s || !dados || dados.situacao === 'futuro' || dados.situacao === 'sem_dados') { td.innerHTML = ''; return; }
-      celula(td, s.real, alvoDaLinha(tf, fixa), fixa, fixa ? 'R$ ' + br(s.valor, 2) : '');
+      celula(td, s.real, alvoDaLinha(tf, fixa), fixa, '');
     });
   }
 

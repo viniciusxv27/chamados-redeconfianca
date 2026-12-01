@@ -11,10 +11,12 @@ Para a competência M (o mês da meta):
   M×M = meta / realizado de M-1 − 1; Y×Y = meta / real ano anterior − 1;
   Meta×Quad = meta / média quad − 1; Meta×Meta ant. = meta / meta mês anterior − 1.
 
-Fixa (quantidade): meta em R$ → QTD = ARREDONDAR.PARA.CIMA(meta / ticket
-médio); por consultor, para cima e para baixo; a nova meta é o valor por
-consultor escolhido (Cima/Baixo) × consultores. As comparações da Fixa usam a
-nova meta contra quantidades (TV + Fixa).
+Fixa: SEMPRE em quantidade, nunca em R$ (01/12/2026). A meta digitada já é a
+quantidade (TV + Fixa): QTD = a meta arredondada para cima; por consultor, para
+cima e para baixo; a nova meta é o valor por consultor escolhido (Cima/Baixo) ×
+consultores. As comparações da Fixa usam a nova meta contra quantidades. Antes a
+meta era lida como R$ e dividida pelo ticket médio — a meta 90 de novembro virou
+nova meta 6 e a "meta do mês anterior" de dezembro saiu errada.
 
 O ticket médio (o XLOOKUP da planilha estava com #REF!) é o R$ da Fixa ÷ a
 quantidade (TV + Fixa) somados nos 4 meses mais recentes antes de M em que a
@@ -123,11 +125,15 @@ def _arred_baixo(x):
 
 
 def calcular_fixa(meta, ticket, qtd_cns, decisao):
-    """QTD, por consultor (cima/baixo) e a nova meta — as colunas E, F, G e I da aba FIXA."""
+    """QTD, por consultor (cima/baixo) e a nova meta — as colunas E, F, G e I da aba FIXA.
+
+    A meta da Fixa é quantidade (01/12/2026): o ``ticket`` não entra mais na conta (fica no parâmetro só
+    para quem ainda o passa).
+    """
     saida = {'qtd': None, 'cima': None, 'baixo': None, 'nova_meta': None}
-    if meta is None or not ticket:
+    if meta is None:
         return saida
-    qtd = _arred_cima(float(meta) / float(ticket))
+    qtd = _arred_cima(float(meta))
     saida['qtd'] = qtd
     if qtd_cns:
         cima = _arred_cima(qtd / qtd_cns)
@@ -514,8 +520,8 @@ ORIGENS = {
 def preencher(competencia, pilar, origem, percentual=0, arredondar=0, somente_vazias=False, user=None):
     """Preenchimento rápido: a meta de todas as lojas = referência × (1 + x%), arredondada.
 
-    Na Fixa a meta é em R$: média, último mês e ano anterior usam o R$ da Fixa;
-    meta Vivo e meta anterior (quantidades) viram R$ pelo ticket médio da loja.
+    Na Fixa tudo é quantidade (01/12/2026): média, último mês, ano anterior, meta Vivo e meta anterior entram
+    como estão, e a meta sai inteira (para cima).
     """
     if competencia.fechada:
         raise PermissionError('A competência está fechada.')
@@ -528,23 +534,13 @@ def preencher(competencia, pilar, origem, percentual=0, arredondar=0, somente_va
     for linha in dados[pilar]['linhas']:
         if somente_vazias and linha['meta'] is not None:
             continue
-        if pilar == 'fixa':
-            if origem in ('meta_vivo', 'meta_anterior'):
-                base = linha[origem] * linha['ticket'] if (linha[origem] is not None and linha['ticket']) else None
-            elif origem == 'media_quad':
-                base = linha['media_quad_valor']
-            elif origem == 'ultimo':
-                base = linha['meses_valor'][-1]
-            else:
-                base = linha['real_ano_anterior_valor']
-        else:
-            base = linha[origem]
+        base = linha[origem]
         if base is None:
             continue
         valor = base * fator
         if arredondar:
             valor = round(valor / arredondar) * arredondar
-        valor = Decimal(str(round(valor, 2)))
+        valor = Decimal(_arred_cima(valor)) if pilar == 'fixa' else Decimal(str(round(valor, 2)))
         salvar_campo(competencia, linha['loja'], pilar, 'meta', valor, user, origem=rotulo[:60])
         alteradas += 1
     return alteradas
