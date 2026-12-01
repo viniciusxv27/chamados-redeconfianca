@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}{% block gm_titulo %}Gerenciamento de metas{% endblock %} · Rede Confiança{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'gestao_metas/gestao_metas.css' %}?v=4">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'gestao_metas/gestao_metas.css' %}?v=6">{% endblock %}
 {% block content %}
-<div class="gm">
+<div class="gm {% block gm_classe %}{% endblock %}">
     <nav class="gm-abas">
         <a href="{% url 'gestao_metas:inicio' %}" class="{% if aba == 'inicio' or aba == 'competencia' %}ativa{% endif %}"><i class="fas fa-bullseye mr-1"></i>Competências</a>
         <a href="{% url 'gestao_metas:importar' %}{% if comp %}?competencia={{ comp.codigo }}{% endif %}" class="{% if aba == 'importar' %}ativa{% endif %}"><i class="fas fa-file-import mr-1"></i>Importar dados</a>

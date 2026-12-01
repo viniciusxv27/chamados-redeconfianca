@@ -1,0 +1,29 @@
+{% comment %}Barra de visualização da tabela de metas (01/12/2026): visão, colunas, densidade, caber na largura e tela cheia. Só apresentação; a escolha fica no navegador (static/gestao_metas/visao.js).{% endcomment %}
+<div class="gm-visao" data-visao-barra>
+    <div class="gm-segmento" role="group" aria-label="Visão da tabela">
+        <button type="button" data-visao="completa" title="Todas as colunas">Completa</button>
+        <button type="button" data-visao="resumida" title="Média do quadrimestre, referências, meta e comparações">Resumida</button>
+        <button type="button" data-visao="acompanhar" title="Só a meta e o realizado até agora">Acompanhar</button>
+    </div>
+    <details class="gm-colunas">
+        <summary class="gm-botao pequeno" title="Escolher quais grupos de colunas aparecem"><i class="fas fa-table-columns"></i>Colunas</summary>
+        <div class="gm-colunas-menu">
+            <p>Mostrar na tabela</p>
+            <label><input type="checkbox" data-grupo-col="ano" checked> Ano anterior</label>
+            <label><input type="checkbox" data-grupo-col="meses" checked> Últimos 4 meses</label>
+            <label><input type="checkbox" data-grupo-col="media" checked> Média do quadrimestre</label>
+            <label><input type="checkbox" data-grupo-col="ref" checked> Meta Vivo e meta anterior</label>
+            <label><input type="checkbox" data-grupo-col="calc" checked> Cálculo da Fixa (QTD e por CN)</label>
+            <label><input type="checkbox" data-grupo-col="agora" checked> Até agora e meta por consultor</label>
+            <label><input type="checkbox" data-grupo-col="comp" checked> Comparações</label>
+            <small>A loja e a meta aparecem sempre.</small>
+        </div>
+    </details>
+    <div class="gm-segmento" role="group" aria-label="Tamanho das linhas">
+        <button type="button" data-densidade="compacta" title="Linhas baixas e letra menor: cabe mais na tela"><i class="fas fa-compress-alt"></i><span>Compacta</span></button>
+        <button type="button" data-densidade="normal" title="Tamanho padrão">Normal</button>
+        <button type="button" data-densidade="ampla" title="Letra maior e mais espaço"><i class="fas fa-expand-alt"></i><span>Ampla</span></button>
+    </div>
+    <label class="gm-check so-pc" title="Diminui a tabela até caber toda na largura, sem rolar para o lado"><input type="checkbox" data-caber> Caber na largura</label>
+    <button type="button" class="gm-botao pequeno primario" data-expandir title="Abre a tabela na tela inteira, sem o menu (Esc para sair)"><i class="fas fa-expand"></i><span>Expandir</span></button>
+</div>

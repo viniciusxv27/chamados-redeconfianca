@@ -249,40 +249,48 @@
     box.innerHTML = html;
     box.hidden = false;
   }
-  tela.querySelectorAll('[data-dividir]').forEach(function (botao) {
-    botao.addEventListener('click', function () {
-      var tr = botao.closest('tr');
-      var painel = botao.closest('.gm-painel');
-      var nomeLoja = tr.querySelector('.loja strong').textContent;
-      var campos = {};
-      tr.querySelectorAll('.gm-entrada').forEach(function (e) { campos[e.dataset.campo] = e.value; });
-      botao.disabled = true;
-      pendentes += 1;
-      aviso(painel, 'Salvando e dividindo a meta da ' + nomeLoja + '…', 'salvando');
-      fetch(urlDividir, {
-        method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'Accept': 'application/json' },
-        body: JSON.stringify({ loja: tr.dataset.loja, pilar: painel.dataset.pilar, campos: campos })
-      }).then(function (r) {
-        return r.json().catch(function () { return { ok: false, erro: 'Resposta inválida (' + r.status + ').' }; });
-      }).then(function (resp) {
-        pendentes -= 1;
-        botao.disabled = false;
-        var l = resp.linha || {};
-        if (painel.dataset.pilar === 'fixa' && tr._fixa && resp.linha) {
-          tr.querySelector('[data-c=nova_meta]').textContent = br(l.nova_meta);
-          tr._fixa.nova_meta = l.nova_meta;
-          comparar(tr, l.nova_meta);
-          recalcularTotais(painel);
-        }
-        if (!resp.ok) {
+  // Grava a meta da linha e divide (a mesma chamada do botão Salvar). Devolve uma Promise com {ok, erro}.
+  // "lote" = vem do Salvar todas: não mostra a divisão de cada loja, só o resumo no fim.
+  function salvarLinha(tr, painel, lote) {
+    var botao = tr.querySelector('[data-dividir]');
+    var nomeLoja = tr.querySelector('.loja strong').textContent;
+    var campos = {};
+    tr.querySelectorAll('.gm-entrada').forEach(function (e) { campos[e.dataset.campo] = e.value; });
+    if (botao) botao.disabled = true;
+    pendentes += 1;
+    if (!lote) aviso(painel, 'Salvando e dividindo a meta da ' + nomeLoja + '…', 'salvando');
+    return fetch(urlDividir, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'Accept': 'application/json' },
+      body: JSON.stringify({ loja: tr.dataset.loja, pilar: painel.dataset.pilar, campos: campos })
+    }).then(function (r) {
+      return r.json().catch(function () { return { ok: false, erro: 'Resposta inválida (' + r.status + ').' }; });
+    }).then(function (resp) {
+      pendentes -= 1;
+      if (botao) botao.disabled = false;
+      var l = resp.linha || {};
+      if (painel.dataset.pilar === 'fixa' && tr._fixa && resp.linha) {
+        tr.querySelector('[data-c=nova_meta]').textContent = br(l.nova_meta);
+        tr._fixa.nova_meta = l.nova_meta;
+        comparar(tr, l.nova_meta);
+        recalcularTotais(painel);
+      }
+      if (!resp.ok) {
+        if (!lote) {
           aviso(painel, resp.erro || 'Não salvou.', 'erro');
           retorno(painel, '<i class="fas fa-triangle-exclamation" style="margin-top:2px"></i><span><strong>' +
             escapar(nomeLoja) + ':</strong> ' + escapar(resp.erro || 'Não salvou.') + '</span>', 'erro');
-          return;
         }
-        var d = resp.divisao;
-        var casas = d.casas;
+        return { ok: false, loja: nomeLoja, erro: resp.erro || 'Não salvou.' };
+      }
+      var d = resp.divisao;
+      var casas = d.casas;
+      var resumo = tr.querySelector('[data-divisao-resumo]');
+      if (resumo) {
+        resumo.innerHTML = '<i class="fas fa-users"></i> ÷ ' + d.n + ' consultor' + (d.n === 1 ? '' : 'es');
+        resumo.title = d.itens.map(function (it) { return it.nome + ' (' + it.percentual + '%): ' + br(it.meta, casas); }).join(' · ');
+      }
+      if (!lote) {
         var itens = d.itens.map(function (it) {
           return '<li>' + escapar(it.nome) + ' <small>(' + it.percentual + '%)</small>: <strong>' + br(it.meta, casas) + '</strong></li>';
         }).join('');
@@ -293,16 +301,62 @@
         retorno(painel, '<i class="fas fa-users" style="margin-top:2px"></i><div><strong>' + escapar(resp.loja_nome) + ' · ' +
           escapar(resp.pilar_nome) + ':</strong> ' + br(d.total, casas) + ' dividido entre ' + d.n + ' consultor' +
           (d.n === 1 ? '' : 'es') + ' (base ' + br(d.base, 2) + ').' + extra + '<ul class="gm-divisao-lista">' + itens + '</ul></div>', 'ok');
-        var resumo = tr.querySelector('[data-divisao-resumo]');
-        if (resumo) {
-          resumo.innerHTML = '<i class="fas fa-users"></i> ÷ ' + d.n + ' consultor' + (d.n === 1 ? '' : 'es');
-          resumo.title = d.itens.map(function (it) { return it.nome + ' (' + it.percentual + '%): ' + br(it.meta, casas); }).join(' · ');
-        }
         if (!pendentes) aviso(painel, 'Tudo salvo às ' + resp.salvo_em + '.', '');
-      }).catch(function () {
-        pendentes -= 1;
+      }
+      return { ok: true, loja: nomeLoja, salvo_em: resp.salvo_em };
+    }).catch(function () {
+      pendentes -= 1;
+      if (botao) botao.disabled = false;
+      if (!lote) aviso(painel, 'Sem conexão: a meta não foi dividida. Tente de novo.', 'erro');
+      return { ok: false, loja: nomeLoja, erro: 'Sem conexão.' };
+    });
+  }
+  tela.querySelectorAll('[data-dividir]').forEach(function (botao) {
+    botao.addEventListener('click', function () { salvarLinha(botao.closest('tr'), botao.closest('.gm-painel'), false); });
+  });
+
+  // ---------- Salvar todas: o mesmo Salvar de cada loja do pilar, uma por vez (01/12/2026) ----------
+  tela.querySelectorAll('[data-salvar-todas]').forEach(function (botao) {
+    botao.addEventListener('click', function () {
+      var painel = botao.closest('.gm-painel');
+      var nomePilar = (tela.querySelector('.gm-pilares button[data-pilar="' + painel.dataset.pilar + '"]') || {}).textContent || '';
+      var linhas = Array.prototype.slice.call(painel.querySelectorAll('tbody tr[data-loja]'));
+      var comMeta = linhas.filter(function (tr) {
+        var m = tr.querySelector('.gm-entrada[data-campo=meta]');
+        return m && String(m.value).trim() !== '';
+      });
+      var semMeta = linhas.length - comMeta.length;
+      if (!comMeta.length) { aviso(painel, 'Nenhuma loja com meta preenchida em ' + nomePilar + '.', 'erro'); return; }
+      if (!confirm('Salvar e dividir a meta das ' + comMeta.length + ' loja' + (comMeta.length === 1 ? '' : 's') + ' de ' + nomePilar +
+        ' entre os consultores do Quadro de HC?' + (semMeta ? '\n\n' + semMeta + ' loja' + (semMeta === 1 ? '' : 's') + ' sem meta fica' + (semMeta === 1 ? '' : 'm') + ' de fora.' : ''))) return;
+      var original = botao.innerHTML;
+      botao.disabled = true;
+      var feitos = [], i = 0;
+      function proxima() {
+        if (i >= comMeta.length) return Promise.resolve();
+        var tr = comMeta[i++];
+        botao.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>Salvando ' + i + ' de ' + comMeta.length + '…';
+        aviso(painel, 'Salvando e dividindo ' + i + ' de ' + comMeta.length + ': ' + tr.querySelector('.loja strong').textContent + '…', 'salvando');
+        return salvarLinha(tr, painel, true).then(function (r) { feitos.push(r); return proxima(); });
+      }
+      proxima().then(function () {
         botao.disabled = false;
-        aviso(painel, 'Sem conexão: a meta não foi dividida. Tente de novo.', 'erro');
+        botao.innerHTML = original;
+        var certos = feitos.filter(function (r) { return r.ok; });
+        var erros = feitos.filter(function (r) { return !r.ok; });
+        var hora = (certos[certos.length - 1] || {}).salvo_em;
+        var html = '<i class="fas fa-' + (erros.length ? 'triangle-exclamation' : 'users') + '" style="margin-top:2px"></i><div><strong>' +
+          escapar(nomePilar) + ':</strong> ' + certos.length + ' loja' + (certos.length === 1 ? '' : 's') + ' salva' + (certos.length === 1 ? '' : 's') +
+          ' e dividida' + (certos.length === 1 ? '' : 's') + ' entre os consultores.' +
+          (semMeta ? ' ' + semMeta + ' sem meta ficou' + (semMeta === 1 ? '' : 'ram') + ' de fora.' : '');
+        if (erros.length) {
+          html += ' <strong>' + erros.length + ' com problema:</strong><ul class="gm-divisao-lista">' + erros.map(function (r) {
+            return '<li><strong>' + escapar(r.loja) + ':</strong> ' + escapar(r.erro) + '</li>';
+          }).join('') + '</ul>';
+        }
+        retorno(painel, html + '</div>', erros.length ? 'erro' : 'ok');
+        aviso(painel, erros.length ? erros.length + ' loja' + (erros.length === 1 ? '' : 's') + ' não dividida' + (erros.length === 1 ? '' : 's') + '.'
+          : 'Tudo salvo' + (hora ? ' às ' + hora : '') + '.', erros.length ? 'erro' : '');
       });
     });
   });

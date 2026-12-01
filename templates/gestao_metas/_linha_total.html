@@ -1,25 +1,25 @@
 {% load gestao_metas_tags %}<tr class="{{ classe }}" data-grupo="{{ grupo }}" data-ultimo="{{ t.ultimo|dado }}" data-ano="{{ t.real_ano_anterior|dado }}" data-quad="{{ t.media_quad|dado }}" data-ant="{{ t.meta_anterior|dado }}">
     <td class="loja">{% if grupo == 'REDE' %}<strong>REDE</strong>{% else %}<strong>{{ t.titulo }}</strong>{% endif %}<small style="display:block">{{ t.qtd_lojas }} loja{{ t.qtd_lojas|pluralize }}</small></td>
-    <td data-rot="Real ano anterior">{% if p.fixa %}{{ t.real_ano_anterior|num }}{% else %}{{ t.real_ano_anterior|moeda }}{% endif %}</td>
-    {% for v in t.meses %}<td data-rot="Mês {{ forloop.counter }}" class="{% if forloop.first %}sep {% endif %}{% if not forloop.last %}sem-celular{% endif %}">{% if p.fixa %}{{ v|num }}{% else %}{{ v|moeda }}{% endif %}</td>{% endfor %}
-    <td data-rot="Média quad">{% if p.fixa %}{{ t.media_quad|num:1 }}{% else %}{{ t.media_quad|moeda }}{% endif %}</td>
-    <td data-rot="Meta Vivo" class="sep">{% if p.fixa %}{{ t.meta_vivo|num:1 }}{% else %}{{ t.meta_vivo|moeda }}{% endif %}</td>
-    <td data-rot="Meta anterior">{% if p.fixa %}{{ t.meta_anterior|num }}{% else %}{{ t.meta_anterior|moeda }}{% endif %}</td>
+    <td data-rot="Real ano anterior" class="c-ano">{% if p.fixa %}{{ t.real_ano_anterior|num }}{% else %}{{ t.real_ano_anterior|moeda }}{% endif %}</td>
+    {% for v in t.meses %}<td data-rot="Mês {{ forloop.counter }}" class="c-meses {% if forloop.first %}sep {% endif %}{% if not forloop.last %}sem-celular{% endif %}">{% if p.fixa %}{{ v|num }}{% else %}{{ v|moeda }}{% endif %}</td>{% endfor %}
+    <td data-rot="Média quad" class="c-media">{% if p.fixa %}{{ t.media_quad|num:1 }}{% else %}{{ t.media_quad|moeda }}{% endif %}</td>
+    <td data-rot="Meta Vivo" class="sep c-ref">{% if p.fixa %}{{ t.meta_vivo|num:1 }}{% else %}{{ t.meta_vivo|moeda }}{% endif %}</td>
+    <td data-rot="Meta anterior" class="c-ref">{% if p.fixa %}{{ t.meta_anterior|num }}{% else %}{{ t.meta_anterior|moeda }}{% endif %}</td>
     {% if p.fixa %}
     <td data-rot="Meta (qtd)" class="sep meta-col" data-s="meta">{{ t.meta|num }}</td>
     <td data-rot="Consultores" class="meta-col" data-s="qtd_cns">{{ t.qtd_cns|num }}</td>
-    <td data-rot="QTD" class="meta-col" data-s="qtd">{{ t.qtd|num }}</td>
-    <td data-rot="Por CN ↑" class="meta-col" data-s="cima">{{ t.cima|num }}</td>
-    <td data-rot="Por CN ↓" class="meta-col" data-s="baixo">{{ t.baixo|num }}</td>
+    <td data-rot="QTD" class="meta-col c-calc" data-s="qtd">{{ t.qtd|num }}</td>
+    <td data-rot="Por CN ↑" class="meta-col c-calc" data-s="cima">{{ t.cima|num }}</td>
+    <td data-rot="Por CN ↓" class="meta-col c-calc" data-s="baixo">{{ t.baixo|num }}</td>
     <td class="meta-col sem-celular" data-rot="Decisão"></td>
     <td data-rot="Nova meta" class="meta-col" data-s="nova_meta">{{ t.nova_meta|num }}</td>
     {% else %}
     <td data-rot="Meta" class="sep meta-col" data-s="meta">{{ t.meta|moeda }}</td>
     {% endif %}
-    <td data-rot="Realizado até o momento" class="sep agora-col" data-agora-total></td>
-    <td data-rot="Meta por consultor" class="agora-col gm-por-cn" data-s="por_cn" data-hc="{{ t.hc|default_if_none:'' }}">{% include 'gestao_metas/_por_cn.html' with v=t %}</td>
-    <td data-rot="M × M" class="sep"><span class="gm-chip {{ t.mxm|tom }}" data-c="mxm">{{ t.mxm|pct }}</span></td>
-    <td data-rot="Y × Y"><span class="gm-chip {{ t.yxy|tom }}" data-c="yxy">{{ t.yxy|pct }}</span></td>
-    <td data-rot="Meta × Quad"><span class="gm-chip {{ t.mxquad|tom }}" data-c="mxquad">{{ t.mxquad|pct }}</span></td>
-    <td data-rot="Meta × Ant."><span class="gm-chip {{ t.mxmeta|tom }}" data-c="mxmeta">{{ t.mxmeta|pct }}</span></td>
+    <td data-rot="Realizado até o momento" class="sep agora-col c-agora" data-agora-total></td>
+    <td data-rot="Meta por consultor" class="agora-col gm-por-cn c-agora" data-s="por_cn" data-hc="{{ t.hc|default_if_none:'' }}">{% include 'gestao_metas/_por_cn.html' with v=t %}</td>
+    <td data-rot="M × M" class="sep c-comp"><span class="gm-chip {{ t.mxm|tom }}" data-c="mxm">{{ t.mxm|pct }}</span></td>
+    <td data-rot="Y × Y" class="c-comp"><span class="gm-chip {{ t.yxy|tom }}" data-c="yxy">{{ t.yxy|pct }}</span></td>
+    <td data-rot="Meta × Quad" class="c-comp"><span class="gm-chip {{ t.mxquad|tom }}" data-c="mxquad">{{ t.mxquad|pct }}</span></td>
+    <td data-rot="Meta × Ant." class="c-comp"><span class="gm-chip {{ t.mxmeta|tom }}" data-c="mxmeta">{{ t.mxmeta|pct }}</span></td>
 </tr>

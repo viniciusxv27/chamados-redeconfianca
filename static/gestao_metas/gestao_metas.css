@@ -82,16 +82,16 @@ html.dark .gm-pilares button.ativo { color: #111827; }
 /* Tabela: rola dentro do próprio quadro; 1ª coluna, cabeçalho e rodapé fixos */
 .gm-rolagem { overflow: auto; max-height: calc(100vh - 140px); min-height: 320px; border-radius: 14px; border: 1px solid var(--gm-borda);
   background: var(--gm-card); max-width: 100%; }
-.gm-tabela { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.gm-tabela th, .gm-tabela td { padding: 7px 9px; border-bottom: 1px solid var(--gm-borda); white-space: nowrap; text-align: right; background: var(--gm-card); }
-.gm-tabela thead th { position: sticky; top: 0; z-index: 3; background: var(--gm-card-2); font-size: 11px; font-weight: 700;
+.gm-tabela { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.gm-tabela th, .gm-tabela td { padding: 9px 11px; border-bottom: 1px solid var(--gm-borda); white-space: nowrap; text-align: right; background: var(--gm-card); }
+.gm-tabela thead th { position: sticky; top: 0; z-index: 3; background: var(--gm-card-2); font-size: 11.5px; font-weight: 700;
   color: var(--gm-texto-2); text-transform: uppercase; letter-spacing: .03em; vertical-align: bottom; }
 .gm-tabela thead tr.grupo th { top: 0; text-align: center; font-size: 10.5px; color: var(--gm-texto-3); border-bottom: 0; padding-bottom: 2px; }
-.gm-tabela thead tr.grupo + tr th { top: 24px; }
+.gm-tabela thead tr.grupo + tr th { top: var(--gm-topo-2, 26px); }
 .gm-tabela .loja { position: sticky; left: 0; z-index: 2; text-align: left; min-width: 190px; max-width: 230px; white-space: normal;
   box-shadow: 1px 0 0 var(--gm-borda); }
 .gm-tabela thead .loja { z-index: 4; }
-.gm-tabela td.loja strong { display: block; font-size: 12.5px; line-height: 1.25; }
+.gm-tabela td.loja strong { display: block; font-size: 13.5px; line-height: 1.25; }
 .gm-tabela td.loja small { color: var(--gm-texto-3); font-size: 10.5px; }
 .gm-tabela .regiao { display: inline-block; font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 5px; margin-right: 4px;
   background: var(--gm-cinza-claro); color: var(--gm-texto-2); }
@@ -179,3 +179,85 @@ select.gm-entrada { width: 78px; text-align: left; }
 .gm-rs > i { font-style: normal; font-size: 11px; font-weight: 700; opacity: .6; }
 .gm-por-cn strong { display: block; font-variant-numeric: tabular-nums; }
 .gm-por-cn small { display: block; font-size: 10.5px; opacity: .65; white-space: nowrap; }
+
+
+/* Visualização da tabela (01/12/2026): visão, colunas, densidade, caber na largura e tela cheia. */
+.gm.larga { max-width: none; }
+.gm-cabeca-tabela { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.gm-cabeca-tabela .gm-pilares { margin-bottom: 0; min-width: 0; max-width: 100%; }
+.gm-visao { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.gm-segmento { display: inline-flex; border: 1px solid var(--gm-borda); border-radius: 10px; overflow: hidden; background: var(--gm-card); }
+.gm-segmento button { height: 30px; padding: 0 11px; border: 0; background: transparent; color: var(--gm-texto-2); font-size: 12px; font-weight: 600;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.gm-segmento button + button { border-left: 1px solid var(--gm-borda); }
+.gm-segmento button:hover { color: var(--gm-cor); }
+.gm-segmento button.ativo { background: var(--gm-cor-claro); color: var(--gm-cor); }
+.gm-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--gm-texto-2); margin: 0; cursor: pointer; white-space: nowrap; }
+.gm-colunas { position: relative; }
+.gm-colunas > summary { list-style: none; }
+.gm-colunas > summary::-webkit-details-marker { display: none; }
+.gm-colunas[open] > summary { border-color: var(--gm-cor); color: var(--gm-cor); }
+.gm-colunas-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 270px; max-width: calc(100vw - 24px); padding: 12px 14px;
+  background: var(--gm-card); border: 1px solid var(--gm-borda); border-radius: 12px; box-shadow: 0 10px 30px rgba(16, 24, 40, .16);
+  display: flex; flex-direction: column; gap: 7px; }
+.gm-colunas-menu p { margin: 0 0 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--gm-texto-3); }
+.gm-colunas-menu label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gm-texto); margin: 0; cursor: pointer; }
+.gm-colunas-menu small { font-size: 11px; color: var(--gm-texto-3); }
+
+/* Grupos de colunas escondidos */
+#gmTela.sem-ano .c-ano, #gmTela.sem-meses .c-meses, #gmTela.sem-media .c-media, #gmTela.sem-ref .c-ref,
+#gmTela.sem-calc .c-calc, #gmTela.sem-agora .c-agora, #gmTela.sem-comp .c-comp { display: none !important; }
+@media (min-width: 761px) { #gmTela.sem-meses .gm-tabela .c-media { border-left: 2px solid var(--gm-borda); } }
+#gmTela.sem-agora .gm-agora-status { display: none; }
+
+/* Densidade */
+#gmTela.dens-compacta .gm-tabela { font-size: 12px; }
+#gmTela.dens-compacta .gm-tabela th, #gmTela.dens-compacta .gm-tabela td { padding: 4px 7px; }
+#gmTela.dens-compacta .gm-tabela thead th { font-size: 10.5px; }
+#gmTela.dens-compacta .gm-tabela td.loja strong { font-size: 12px; }
+#gmTela.dens-compacta .gm-tabela .loja { min-width: 160px; }
+#gmTela.dens-compacta .gm-entrada { height: 26px; width: 92px; }
+#gmTela.dens-compacta .gm-entrada.curta { width: 48px; }
+#gmTela.dens-compacta select.gm-entrada { width: 70px; }
+#gmTela.dens-compacta .gm-chip { min-width: 54px; font-size: 11px; padding: 1px 6px; }
+#gmTela.dens-compacta .gm-divide { margin-top: 3px; }
+#gmTela.dens-compacta .gm-divide .gm-botao.pequeno { height: 22px; font-size: 11px; }
+#gmTela.dens-ampla .gm-tabela { font-size: 15px; }
+#gmTela.dens-ampla .gm-tabela th, #gmTela.dens-ampla .gm-tabela td { padding: 12px 14px; }
+#gmTela.dens-ampla .gm-tabela thead th { font-size: 12.5px; }
+#gmTela.dens-ampla .gm-tabela td.loja strong { font-size: 15px; }
+#gmTela.dens-ampla .gm-tabela .loja { min-width: 220px; max-width: 280px; }
+#gmTela.dens-ampla .gm-entrada { height: 36px; width: 124px; }
+#gmTela.dens-ampla .gm-entrada.curta { width: 62px; }
+#gmTela.dens-ampla select.gm-entrada { width: 90px; }
+#gmTela.dens-ampla .gm-chip { min-width: 70px; font-size: 13px; padding: 3px 9px; }
+#gmTela.dens-ampla .gm-agora-pct, #gmTela.dens-ampla .gm-por-cn small, #gmTela.dens-ampla td.loja small { font-size: 12px; }
+
+/* Tela cheia: a tabela sai do layout com o menu e ocupa a janela toda. */
+html.gm-tela-cheia, html.gm-tela-cheia body { overflow: hidden !important; }
+#gmTela.expandida { position: fixed; inset: 0; z-index: 1500; background: var(--gm-fundo); padding: 10px 14px 8px;
+  display: flex; flex-direction: column; overflow: hidden; }
+#gmTela.expandida .gm-cabeca-tabela { flex-shrink: 0; margin-bottom: 8px; }
+#gmTela.expandida .gm-painel:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#gmTela.expandida .gm-ferramentas { margin-bottom: 8px; padding: 6px 10px; flex-shrink: 0; }
+#gmTela.expandida .gm-rolagem { flex: 1; min-height: 0; max-height: none; }
+#gmTela.expandida .gm-legenda { flex-shrink: 0; margin-top: 6px; }
+#gmTela.expandida > .gm-aviso, #gmTela.expandida .gm-agora-status { flex-shrink: 0; }
+
+@media (max-width: 760px) {
+  .gm-cabeca-tabela { flex-direction: column; align-items: stretch; }
+  .gm-visao { gap: 6px; }
+  .gm-visao .so-pc { display: none; }
+  .gm-segmento button { padding: 0 9px; }
+  .gm-segmento [data-densidade] i { display: none; }
+  .gm-visao { position: relative; }
+  .gm-colunas { position: static; }
+  .gm-colunas-menu { left: 0; right: 0; width: auto; max-width: none; }
+  #gmTela.expandida { overflow-y: auto; padding: 8px 10px; display: block; }
+  #gmTela.expandida .gm-painel:not([hidden]) { display: block; }
+  /* Nos cartões do celular a densidade muda o espaço e a letra. */
+  #gmTela.dens-compacta .gm-rolagem.cartoes .gm-tabela tr { padding: 4px 10px 6px; }
+  #gmTela.dens-compacta .gm-rolagem.cartoes .gm-tabela td { padding: 3px 0; }
+  #gmTela.dens-ampla .gm-rolagem.cartoes .gm-tabela td { padding: 7px 0; }
+  #gmTela.dens-ampla .gm-rolagem.cartoes .gm-tabela td::before { font-size: 12.5px; }
+}
