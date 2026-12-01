@@ -164,6 +164,7 @@ def ler_base(arquivo, nome):
     agregado = defaultdict(lambda: [0.0, 0, 0])
     ignoradas = Counter()
     lidas = 0
+    fixa_sem_tecnico = False
     for linha in linhas[inicio + 1:]:
         if not linha or all(c in (None, '') for c in linha):
             continue
@@ -195,14 +196,22 @@ def ler_base(arquivo, nome):
         soma = agregado[chave]
         soma[0] += _num(cel('receita') if tipo == 'servicos' else cel('valor_produto')) or 0.0
         if pilar == 'fixa':
-            tecnico = cab(cel('tecnico'))
-            if tecnico in TECNICO_TV:
-                soma[1] += 1
-            elif tecnico in TECNICO_FIXA:
+            # A Fixa do módulo é em QUANTIDADE (01/12/2026): cada venda conta 1. Base sem a coluna
+            # "Serviço Técnico" (ex.: a base corrigida) não diz o que é TV: tudo entra como banda larga —
+            # antes ficava 0 e só a receita aparecia na Fixa.
+            if col['tecnico'] is None:
                 soma[2] += 1
+                fixa_sem_tecnico = True
+            else:
+                tecnico = cab(cel('tecnico'))
+                if tecnico in TECNICO_TV:
+                    soma[1] += 1
+                elif tecnico in TECNICO_FIXA:
+                    soma[2] += 1
     if not agregado:
         raise ValueError('Nenhuma venda aproveitável no arquivo ({} linhas lidas).'.format(lidas))
-    return {'tipo': tipo, 'agregado': agregado, 'linhas_lidas': lidas, 'ignoradas': dict(ignoradas)}
+    return {'tipo': tipo, 'agregado': agregado, 'linhas_lidas': lidas, 'ignoradas': dict(ignoradas),
+            'fixa_sem_tecnico': fixa_sem_tecnico}
 
 
 def _realizados_da_soma(agregado, tipo_base):
@@ -218,7 +227,7 @@ def _realizados_da_soma(agregado, tipo_base):
 
 def previa_bases(arquivos, user, substituir=True):
     """Uma prévia para um ou mais arquivos de base (produtos e serviços juntos)."""
-    realizados, nomes, tipos, ignoradas, lidas = [], [], [], Counter(), 0
+    realizados, nomes, tipos, ignoradas, lidas, sem_tecnico = [], [], [], Counter(), 0, False
     for arquivo in arquivos:
         if getattr(arquivo, 'size', 0) > LIMITE_ARQUIVO:
             raise ValueError('{}: arquivo grande demais (máx. 60 MB).'.format(arquivo.name))
@@ -228,9 +237,13 @@ def previa_bases(arquivos, user, substituir=True):
         tipos.append(lido['tipo'])
         ignoradas.update(lido['ignoradas'])
         lidas += lido['linhas_lidas']
+        sem_tecnico = sem_tecnico or lido.get('fixa_sem_tecnico', False)
     rotulos = {'servicos': 'serviços', 'produtos': 'produtos'}
     dados = _montar_previa_realizado(realizados)
     dados.update({'linhas_lidas': lidas, 'ignoradas': dict(ignoradas), 'bases': [rotulos[t] for t in tipos]})
+    if sem_tecnico:
+        dados['aviso_fixa'] = ('A base de serviços não tem a coluna "Serviço Técnico": cada venda de Fixa '
+                               'conta 1 como banda larga (sem separar a TV).')
     return ImportacaoMetas.objects.create(
         tipo=ImportacaoMetas.BASE, arquivo_nome=', '.join(nomes)[:255], dados=dados, substituir=substituir,
         criado_por=user, resumo='{} linha(s) · base de {}'.format(lidas, ' e '.join(rotulos[t] for t in tipos))[:400])
