@@ -586,6 +586,7 @@ def gravador_editar(request, gravador_id):
     return render(request, 'cameras/gravador_form.html', {
         'aba': 'configuracao', 'gravador': gravador, 'setores': Sector.objects.order_by('name'),
         'quantos': gravador.canais.filter(ativo=True).count() or 1,
+        'api_versao_ok': servicos._versao(gravador.versao_agente) >= VERSAO_COM_API,
         'direta': {
             'chave': chave,
             'servidor': servidor,
@@ -613,6 +614,24 @@ def gravador_conexao_direta(request, gravador_id):
         _registrar(request, 'conexao_direta_desligar', gravador)
         messages.success(request, 'Conexão direta desligada: o portal não aceita mais os envios deste gravador.')
     return redirect('cameras:gravador_editar', gravador.id)
+
+
+VERSAO_COM_API = (3, 2)
+
+
+@exige_superadmin
+@require_POST
+def gravador_conectar_api(request, gravador_id):
+    """Pede ao agente da loja a conexão automática pela API Intelbras (modelo, câmeras e Upload HTTP)."""
+    gravador = get_object_or_404(Gravador, pk=gravador_id, tem_equipamento=True)
+    Gravador.objects.filter(pk=gravador.pk).update(api_pedido_em=timezone.now())
+    _registrar(request, 'conectar_api', gravador)
+    if servicos._versao(gravador.versao_agente) < VERSAO_COM_API:
+        messages.warning(request, f'Pedido feito, mas o agente desta loja é a versão {gravador.versao_agente or "?"}: '
+                                  'a conexão automática vem a partir da 3.2. Atualize ou reinstale o agente da loja.')
+    else:
+        messages.success(request, 'Pedido enviado ao agente da loja. Em cerca de 1 minuto o resultado aparece aqui.')
+    return redirect(reverse('cameras:gravador_editar', args=[gravador.id]) + '#conexao-api')
 
 
 @exige_superadmin

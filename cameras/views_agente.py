@@ -58,7 +58,20 @@ def sinal(request, gravador):
     gravador.versao_agente = campos['versao_agente']
     # O sinal das lojas é o relógio do módulo: vigia de loja sem contato, vídeos atrasados e limpeza.
     avisos.rotina()
-    return JsonResponse(servicos.resposta_do_sinal(gravador, list(gravador.canais.all()), request.cameras_config))
+    return JsonResponse(servicos.resposta_do_sinal(gravador, list(gravador.canais.all()), request.cameras_config,
+                                                   servidor=request.get_host().split(':')[0]))
+
+
+@_do_agente
+def receber_intelbras_api(request, gravador):
+    """Resultado da conexão automática pela API Intelbras (o agente leu o gravador na rede da loja)."""
+    try:
+        dados = json.loads(request.body or b'{}')
+    except ValueError:
+        return JsonResponse({'erro': 'JSON inválido.'}, status=400)
+    if not intelbras.registrar_resultado_da_api(gravador, dados):
+        return JsonResponse({'ok': True, 'ignorado': 'pedido antigo'})
+    return JsonResponse({'ok': True})
 
 
 @_do_agente

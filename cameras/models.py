@@ -105,6 +105,11 @@ class Gravador(models.Model):
     upload_ultimo_em = models.DateTimeField(null=True, blank=True, editable=False)
     upload_ultimo_evento = models.CharField(max_length=120, blank=True, db_default='', editable=False)
     upload_recebidos = models.PositiveIntegerField(default=0, db_default=0, editable=False)
+    # Conexão automática pela API Intelbras (01/12/2026): a tela pede, o agente da loja fala com o gravador
+    # (modelo, câmeras, Upload HTTP) e devolve o resultado. Ver agente_cameras/intelbras_api.py.
+    api_pedido_em = models.DateTimeField(null=True, blank=True, editable=False)
+    api_em = models.DateTimeField(null=True, blank=True, editable=False)
+    api_resultado = models.JSONField(default=dict, db_default={}, blank=True, editable=False)
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -156,6 +161,11 @@ class Gravador(models.Model):
     @property
     def chave_upload(self):
         return decifrar(self.upload_chave_cifrada) if self.upload_chave_cifrada else ''
+
+    @property
+    def api_esperando(self):
+        """Pedido de conexão automática ainda sem resposta do agente."""
+        return bool(self.api_pedido_em and (not self.api_em or self.api_em < self.api_pedido_em))
 
     @property
     def conexao_direta(self):

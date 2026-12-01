@@ -27,6 +27,37 @@
     </fieldset>
     <div class="inteiro ca-fim"><a class="ca-botao claro" href="{% url 'cameras:configuracao' %}">Cancelar</a><button class="ca-botao">Salvar</button></div>
 </form>
+{% comment %}Conexão automática pela API Intelbras (01/12/2026): o agente da loja lê o gravador e configura o Upload HTTP. Regra em agente_cameras/intelbras_api.py.{% endcomment %}
+<section class="ca-card ca-direta" id="conexao-api">
+    <header class="ca-direta-cabeca">
+        <span class="ca-direta-selo"><i class="fas fa-wand-magic-sparkles"></i></span>
+        <div class="ca-direta-titulo">
+            <h2>Conexão automática (API Intelbras)</h2>
+            <p>O agente da loja fala com o gravador pela API da Intelbras: lê o modelo e as câmeras (com os nomes) e, com a conexão direta ligada, configura o envio sozinho. Ninguém precisa abrir o gravador.</p>
+        </div>
+        {% if gravador.api_esperando %}<span class="ca-direta-estado espera"><i></i>Esperando o agente</span>
+        {% elif gravador.api_resultado.erro %}<span class="ca-direta-estado velho"><i></i>Não conectou</span>
+        {% elif gravador.api_em %}<span class="ca-direta-estado ok"><i></i>Conectado</span>{% endif %}
+    </header>
+    {% if not api_versao_ok %}
+    <p class="ca-direta-aviso"><i class="fas fa-circle-info"></i> <span>O agente desta loja é a versão <strong>{{ gravador.versao_agente|default:"—" }}</strong>; a conexão automática vem a partir da <strong>3.2</strong>. Atualize (ou reinstale) o agente da loja para ela funcionar.</span></p>
+    {% endif %}
+    {% if gravador.api_esperando %}
+    <p class="ca-direta-aviso"><i class="fas fa-hourglass-half"></i> <span>Pedido feito às {{ gravador.api_pedido_em|date:"H:i" }}. O agente responde no próximo sinal (cerca de 1 minuto); atualize a página.</span></p>
+    {% endif %}
+    {% with r=gravador.api_resultado %}{% if gravador.api_em %}
+    <div class="ca-direta-numeros">
+        <div><span>Gravador</span><strong title="{{ r.firmware }}">{{ r.modelo|default:"—" }}</strong></div>
+        <div><span>Câmeras lidas</span><strong>{{ r.canais|length }}</strong></div>
+        <div class="{% if r.upload.estado == 'SEM_SUPORTE' or r.erro %}atencao{% endif %}"><span>Envio (Upload HTTP)</span><strong>{% if r.erro %}—{% elif r.upload.estado == 'OK' %}Configurado{% elif r.upload.estado == 'SEM_SUPORTE' %}Não tem{% elif r.upload.estado == 'DISPONIVEL' %}Tem (direta desligada){% else %}—{% endif %}</strong></div>
+    </div>
+    {% if r.erro %}<p class="ca-direta-aviso"><i class="fas fa-triangle-exclamation"></i> <span>{{ r.erro }}</span></p>
+    {% else %}<p style="margin:8px 0 0;font-size:12px;line-height:1.5;opacity:.85"><i class="fas fa-check" style="color:#16a34a"></i> Lido em {{ gravador.api_em|date:"d/m H:i" }}{% if r.serial %} · serial {{ r.serial }}{% endif %}{% if r.firmware %} · firmware {{ r.firmware|truncatechars:28 }}{% endif %}.{% if r.upload.mensagem %} {{ r.upload.mensagem }}{% endif %}{% if r.canais %} Câmeras: {% for c in r.canais %}{{ c.numero }}{% if c.nome %} {{ c.nome }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>{% endif %}
+    {% endif %}{% endwith %}
+    <form method="post" action="{% url 'cameras:gravador_conectar_api' gravador.id %}" style="margin-top:10px">{% csrf_token %}
+        <button class="ca-botao ca-direta-ligar"{% if not gravador.ip_local %} disabled title="Falta o IP do gravador na loja"{% endif %}><i class="fas fa-plug-circle-bolt"></i>{% if gravador.api_em %}Conectar de novo{% else %}Conectar automaticamente{% endif %}</button>
+    </form>
+</section>
 {% comment %}
 Conexão direta Intelbras (30/11/2026): o gravador manda evento + foto pelo Upload HTTP da API
 Intelbras para o endereço desta loja. Sem agente e sem abrir porta na loja. Regra em cameras/intelbras.py.

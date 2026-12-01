@@ -79,7 +79,7 @@ def fotos_dos_canais(ids, desde=0):
     return {chaves[c]: foto for c, foto in cache.get_many(list(chaves)).items() if foto and foto['em'] > desde}
 
 
-def resposta_do_sinal(gravador, canais, config=None):
+def resposta_do_sinal(gravador, canais, config=None, servidor=''):
     """O que o agente deve fazer agora. Só manda foto quando tem alguém olhando: poupa a internet da loja."""
     ativos = [c for c in canais if c.ativo]
     foco = cache.get(_chave_foco(gravador.id))
@@ -111,7 +111,14 @@ def resposta_do_sinal(gravador, canais, config=None):
         'alertas': {'FORA_HORARIO': gravador.alerta_fora_horario, 'PERMANENCIA': gravador.alerta_permanencia,
                     'ITEM_SUMIU': True},
         'atualizacao': atualizacao_para(gravador, config),
+        # "Conectar automaticamente" (API Intelbras) pedido na tela; agente 3.2 em diante faz.
+        'intelbras_api': _tarefa_api(gravador, servidor),
     }
+
+
+def _tarefa_api(gravador, servidor):
+    from .intelbras import tarefa_para_o_agente
+    return tarefa_para_o_agente(gravador, servidor)
 
 
 def _versao(texto):

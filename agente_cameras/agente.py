@@ -24,9 +24,10 @@ from urllib.parse import quote
 import requests
 
 from descoberta import descobrir
+import intelbras_api
 from regras import ZONA_MOSTRUARIO, ZONA_PORTA, Analisador, Metricas, zonas_do_tipo
 
-VERSAO = '3.1'
+VERSAO = '3.2'
 SEGUNDOS_ENTRE_SAUDES = 60
 SEGUNDOS_ENTRE_ENVIOS = 10
 SEGUNDOS_PARA_TER_IMAGEM = 20         # câmera sem quadro novo há mais que isso está "sem imagem"
@@ -151,6 +152,10 @@ class Portal:
 
     def metricas(self, eventos):
         self.sessao.post(self.base + 'metricas/', json={'eventos': eventos}, timeout=TIMEOUT).raise_for_status()
+
+    def intelbras_api(self, resultado):
+        """Resultado da "Conexão automática" (API Intelbras) pedida na tela do gravador (3.2)."""
+        self.sessao.post(self.base + 'intelbras-api/', json=resultado, timeout=TIMEOUT).raise_for_status()
 
     def descoberta(self, resultado):
         dados = {**resultado, 'canais': ','.join(str(c) for c in resultado.get('canais', []))}
@@ -453,6 +458,16 @@ def fim_do_log(pasta, tamanho=TAMANHO_DO_LOG):
     return re.sub(r'rtsp://[^\s\'"]*@', 'rtsp://***@', texto)
 
 
+def conectar_pela_api(portal, gravador, tarefa):
+    """Roda a tarefa da API Intelbras fora do laço (o gravador pode demorar) e devolve o resultado ao portal."""
+    resultado = intelbras_api.executar(gravador, tarefa)
+    log.info('API Intelbras: %s', resultado.get('erro') or (resultado.get('upload') or {}).get('estado') or 'lido')
+    try:
+        portal.intelbras_api(resultado)
+    except requests.RequestException as erro:
+        log.warning('API Intelbras: o portal não recebeu o resultado (%s)', type(erro).__name__)
+
+
 def precisa_descobrir(gravador, cameras, ultima, agora):
     """Sem IP, ou com todas as câmeras sem imagem (o IP pode ter mudado), procura de novo, sem insistir."""
     if ultima is not None and agora - ultima < SEGUNDOS_ENTRE_DESCOBERTAS:
@@ -647,6 +662,7 @@ def rodar(config):
     estado, cameras = {}, {}
     clipes, montador = iniciar_gravacao(pasta)
     ultima_descoberta = None
+    ultima_tarefa_api = None
     vigia, aviso_vivo = iniciar_ao_vivo(config, estado)
     aviso = aviso_vivo or aviso
     log_enviado_em = saude_enviada_em = contato_em = 0.0
@@ -697,6 +713,12 @@ def rodar(config):
                     log.info('Procura: %s', achado.get('ip') or achado.get('erro'))
                     time.sleep(1)
                     continue
+                tarefa = resposta.get('intelbras_api')
+                if tarefa and gravador['ip'] and tarefa.get('pedido') != ultima_tarefa_api:
+                    # "Conectar automaticamente" da tela: uma vez por pedido, em segundo plano.
+                    ultima_tarefa_api = tarefa.get('pedido')
+                    threading.Thread(target=conectar_pela_api, args=(portal, dict(gravador), tarefa),
+                                     name='intelbras-api', daemon=True).start()
                 if gravador['ip']:
                     estado.update(abre_as=resposta['abre_as'], fecha_as=resposta['fecha_as'], matinal=resposta.get('matinal'),
                                   canais={c['numero']: c for c in resposta['canais']}, ajustes=resposta.get('ajustes') or {},

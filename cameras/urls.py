@@ -32,6 +32,7 @@ urlpatterns = [
     path('agente/ativar/', views_agente.ativar, name='agente_ativar'),
     path('agente/sinal/', views_agente.sinal, name='agente_sinal'),
     path('agente/descoberta/', views_agente.receber_descoberta, name='agente_descoberta'),
+    path('agente/intelbras-api/', views_agente.receber_intelbras_api, name='agente_intelbras_api'),
     path('agente/metricas/', views_agente.receber_metricas, name='agente_metricas'),
     path('agente/fotos/', views_agente.receber_fotos, name='agente_fotos'),
     path('agente/alerta/', views_agente.receber_alerta, name='agente_alerta'),
@@ -39,4 +40,5 @@ urlpatterns = [
     # Conexão direta Intelbras (Upload HTTP do gravador, sem agente).
     path('intelbras/<str:chave>/', views_agente.receber_intelbras, name='intelbras_receber'),
     path('configuracao/<int:gravador_id>/conexao-direta/', views.gravador_conexao_direta, name='gravador_conexao_direta'),
+    path('configuracao/<int:gravador_id>/conectar-api/', views.gravador_conectar_api, name='gravador_conectar_api'),
 ]

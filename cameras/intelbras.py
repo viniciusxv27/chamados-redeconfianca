@@ -314,15 +314,12 @@ def caminho_de_envio(chave):
     return f'/cameras/intelbras/{chave}/'
 
 
-def link_de_configuracao(gravador, servidor, chave, porta=443, https=True):
-    """O link que, aberto num navegador na rede da loja, configura o Upload HTTP no gravador.
+def campos_de_configuracao(gravador, servidor, chave, porta=443, https=True):
+    """Os campos do ``setConfig`` (API Intelbras) que ligam o Upload HTTP no gravador.
 
-    É o ``configManager.cgi?action=setConfig`` da API Intelbras: o gravador pede o login dele
-    (o mesmo usuário e senha do ISIC) e responde "OK". Liga também o envio de foto na detecção
-    de movimento de cada câmera. Sem o IP do gravador na loja, não dá para montar.
+    O link da tela e a conexão automática do agente (01/12/2026) usam os mesmos. Liga também o envio de
+    foto na detecção de movimento de cada câmera; o gravador responde "OK".
     """
-    if not gravador.ip_local:
-        return ''
     base = 'PictureHttpUpload'
     servidor0 = f'{base}.UploadServerList[0]'
     campos = [
@@ -341,5 +338,71 @@ def link_de_configuracao(gravador, servidor, chave, porta=443, https=True):
     for i in range(quantos):
         campos.append((f'MotionDetect[{i}].EventHandler.PictureHttpUploadEnable', 'true'))
         campos.append((f'MotionDetect[{i}].EventHandler.SnapshotEnable', 'true'))
+    return campos
+
+
+def link_de_configuracao(gravador, servidor, chave, porta=443, https=True):
+    """O link que, aberto num navegador na rede da loja, configura o Upload HTTP no gravador."""
+    if not gravador.ip_local:
+        return ''
+    campos = campos_de_configuracao(gravador, servidor, chave, porta, https)
     consulta = urlencode(campos, safe='[]', quote_via=quote)
     return f'http://{gravador.ip_local}/cgi-bin/configManager.cgi?action=setConfig&{consulta}'
+
+
+# ---------------------------------------------------------------------------
+# Conexão automática pelo agente (01/12/2026)
+# ---------------------------------------------------------------------------
+
+def tarefa_para_o_agente(gravador, servidor):
+    """O que vai no sinal quando a tela pediu "Conectar automaticamente" e o agente ainda não respondeu."""
+    if not gravador.api_esperando:
+        return None
+    chave = gravador.chave_upload if gravador.conexao_direta else ''
+    return {
+        'pedido': gravador.api_pedido_em.isoformat(),
+        'upload': {'campos': campos_de_configuracao(gravador, servidor, chave)} if chave and servidor else None,
+    }
+
+
+def _texto(valor, tamanho):
+    return str(valor or '').strip()[:tamanho]
+
+
+def registrar_resultado_da_api(gravador, dados):
+    """Guarda o que o agente leu do gravador. Nome de câmera só entra onde está vazio (o da tela manda)."""
+    from django.utils import timezone
+    from .models import Canal, Gravador
+
+    if not isinstance(dados, dict) or not gravador.api_pedido_em:
+        return False
+    if _texto(dados.get('pedido'), 40) != gravador.api_pedido_em.isoformat()[:40]:
+        return False                                    # resposta de um pedido antigo
+    dispositivo = dados.get('dispositivo') if isinstance(dados.get('dispositivo'), dict) else {}
+    upload = dados.get('upload') if isinstance(dados.get('upload'), dict) else {}
+    canais = []
+    for c in dados.get('canais') if isinstance(dados.get('canais'), list) else []:
+        try:
+            numero = int(c.get('numero'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if 1 <= numero <= 64:
+            canais.append({'numero': numero, 'nome': _texto(c.get('nome'), 80)})
+    resultado = {
+        'erro': _texto(dados.get('erro'), 255),
+        'modelo': _texto(dispositivo.get('modelo'), 80), 'firmware': _texto(dispositivo.get('firmware'), 80),
+        'serial': _texto(dispositivo.get('serial'), 60),
+        'canais': canais,
+        'upload': {'estado': _texto(upload.get('estado'), 20), 'mensagem': _texto(upload.get('mensagem'), 200)},
+    }
+    campos = {'api_em': timezone.now(), 'api_resultado': resultado}
+    if resultado['modelo']:
+        campos['modelo_detectado'] = resultado['modelo']
+    if resultado['serial']:
+        campos['serial_detectado'] = resultado['serial']
+    Gravador.objects.filter(pk=gravador.pk).update(**campos)
+    for c in canais:
+        canal, _ = Canal.objects.get_or_create(gravador=gravador, numero=c['numero'])
+        if c['nome'] and not canal.nome:
+            Canal.objects.filter(pk=canal.pk).update(nome=c['nome'])
+    return True
