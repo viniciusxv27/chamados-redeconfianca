@@ -25,6 +25,10 @@
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE"
       ]
     },
     "web": {
@@ -82,7 +86,8 @@
         "expo-audio",
         {
           "microphonePermission": "O app usa o microfone para gravar reuniões da Agenda e o som dos vídeos que você publica.",
-          "enableBackgroundRecording": true
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
         }
       ]
     ],

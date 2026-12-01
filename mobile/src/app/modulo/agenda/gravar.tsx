@@ -38,7 +38,7 @@ import { comAlfa, tempoRelativo } from '@/utils/formatar';
  * plugin do expo-audio (app.json). Enquanto ele não está ligado, a gravação pausa sozinha quando o app
  * sai da frente e continua quando volta — e a tela fica acesa enquanto grava.
  */
-const GRAVAR_EM_SEGUNDO_PLANO = true;
+const GRAVAR_EM_SEGUNDO_PLANO = false;
 
 /** Voz: AAC mono a 64 kbps (~29 MB por hora). O portal converte e transcreve no servidor. */
 const OPCOES_GRAVACAO: RecordingOptions = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64000 };
