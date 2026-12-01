@@ -1,4 +1,7 @@
-"""/sap/automacao/ (17/11/2026): o SUPERADMIN publica versões da Automação SAP e o app da loja se atualiza sozinho. Banco descartável."""
+"""/sap/automacao/ (17/11/2026): o SUPERADMIN publica versões da Automação SAP e o app da loja se atualiza sozinho. Banco descartável.
+
+01/12/2026: a versão nova sobe como instalador (.exe), não mais como .zip (teste_automacao_sap_instalador.py cobre o resto).
+"""
 import io
 import json
 import os
@@ -106,6 +109,16 @@ def pacote(nome='AutomacaoSAP_v1.2.1.zip', exe=True, internal=True, extra=None, 
     return SimpleUploadedFile(nome, buf.getvalue(), content_type='application/zip')
 
 
+def instalador(nome='AutomacaoSAP_Setup_v1.2.1.exe', conteudo=b'instalador', dll=False):
+    """Programa do Windows mínimo: MZ, e_lfanew em 0x3C, assinatura PE e o cabeçalho COFF."""
+    import struct
+    cabeca = bytearray(b'MZ' + b'\0' * 0x7E)
+    struct.pack_into('<I', cabeca, 0x3C, 0x80)
+    coff = struct.pack('<HHIIIHH', 0x14C, 1, 0, 0, 0, 0xE0, 0x2102 if dll else 0x0102)
+    return SimpleUploadedFile(nome, bytes(cabeca) + b'PE\0\0' + coff + b'\0' * 64 + conteudo,
+                              content_type='application/vnd.microsoft.portable-executable')
+
+
 sa = novo('super', hierarchy='SUPERADMIN')
 adm = novo('adm', hierarchy='ADMIN')
 comum = novo('comum', hierarchy='PADRAO')
@@ -136,15 +149,15 @@ t('quem não vê a Visão SAP não entra', r.status_code == 302)
 t('anônimo vai para o login', anon.get(U).status_code == 302)
 
 print('Envio')
-r = cadm.post(U + 'enviar/', {'arquivo': pacote()})
+r = cadm.post(U + 'enviar/', {'arquivo': instalador()})
 t('ADMIN não envia', VersaoAutomacaoSAP.objects.count() == 0)
-r = csa.post(U + 'enviar/', {'arquivo': pacote(), 'notas': 'Primeira no portal', 'publicar': 'on'}, follow=True)
+r = csa.post(U + 'enviar/', {'arquivo': instalador(), 'notas': 'Primeira no portal', 'publicar': 'on'}, follow=True)
 v121 = VersaoAutomacaoSAP.objects.filter(versao='1.2.1').first()
 t('envia e pega a versão do nome do arquivo', v121 is not None and v121.publicada and v121.notas == 'Primeira no portal',
   [m.message for m in r.context['messages']] if r.context else r.status_code)
 t('guarda sha256 e tamanho', v121 and len(v121.sha256) == 64 and v121.tamanho > 0)
-t('arquivo salvo com nome da versão', v121 and v121.arquivo.name.endswith('AutomacaoSAP_v1.2.1.zip'))
-r = csa.post(U + 'enviar/', {'arquivo': pacote()}, follow=True)
+t('arquivo salvo com nome da versão', v121 and v121.arquivo.name.endswith('AutomacaoSAP_v1.2.1.exe'))
+r = csa.post(U + 'enviar/', {'arquivo': instalador()}, follow=True)
 t('mesma versão de novo é recusada', VersaoAutomacaoSAP.objects.count() == 1 and 'já foi enviada' in r.content.decode())
 
 
@@ -154,21 +167,19 @@ def recusa(nome, arq, trecho, **post):
     t(nome, VersaoAutomacaoSAP.objects.count() == antes and trecho in r.content.decode(), r.content.decode()[:0])
 
 
-recusa('sem .exe é recusado', pacote('AutomacaoSAP_v1.3.0.zip', exe=False), 'Não achei o AutomacaoSAP.exe')
-recusa('sem _internal é recusado', pacote('AutomacaoSAP_v1.3.0.zip', internal=False), 'pasta _internal')
-recusa('caminho para fora (zip slip) é recusado', pacote('AutomacaoSAP_v1.3.0.zip', extra={'..\\..\\Windows\\x.dll': b'x'}),
-       'Caminho perigoso')
-recusa('arquivo que não é zip é recusado', SimpleUploadedFile('AutomacaoSAP_v1.3.0.zip', b'nada'), 'não é um .zip')
-recusa('sem versão no nome nem no campo é recusado', pacote('AutomacaoSAP.zip'), 'formato 1.2.3')
+recusa('o .zip (mesmo certinho) não é mais aceito', pacote('AutomacaoSAP_v1.3.0.zip'), 'não é mais aceito')
+recusa('arquivo que não é programa do Windows é recusado', SimpleUploadedFile('AutomacaoSAP_v1.3.0.exe', b'nada'),
+       'não é um programa do Windows')
+recusa('sem versão no nome nem no campo é recusado', instalador('AutomacaoSAP_Setup.exe'), 'formato 1.2.3')
 
-r = csa.post(U + 'enviar/', {'arquivo': pacote('qualquer.zip', barra='/', conteudo=b'MZ-1.10'), 'versao': 'v1.10.0',
+r = csa.post(U + 'enviar/', {'arquivo': instalador('qualquer.exe', conteudo=b'1.10'), 'versao': 'v1.10.0',
                              'publicar': 'on'}, follow=True)
-t('versão digitada vale (e aceita zip com barra normal)', VersaoAutomacaoSAP.objects.filter(versao='1.10.0').exists())
-r = csa.post(U + 'enviar/', {'arquivo': pacote('AutomacaoSAP_v1.9.0.zip', conteudo=b'MZ-1.9'), 'publicar': 'on'}, follow=True)
+t('versão digitada vale', VersaoAutomacaoSAP.objects.filter(versao='1.10.0').exists())
+r = csa.post(U + 'enviar/', {'arquivo': instalador('AutomacaoSAP_Setup_v1.9.0.exe', conteudo=b'1.9'), 'publicar': 'on'}, follow=True)
 t('versão menor enviada depois avisa que a maior continua',
   'continua sendo a oferecida' in r.content.decode() and VersaoAutomacaoSAP.atual().versao == '1.10.0',
   VersaoAutomacaoSAP.atual())
-r = csa.post(U + 'enviar/', {'arquivo': pacote('AutomacaoSAP_v2.0.0.zip', conteudo=b'MZ-2'), 'publicar': 'off'}, follow=True)
+r = csa.post(U + 'enviar/', {'arquivo': instalador('AutomacaoSAP_Setup_v2.0.0.exe', conteudo=b'2'), 'publicar': 'off'}, follow=True)
 t('enviar sem publicar não muda a atual', VersaoAutomacaoSAP.atual().versao == '1.10.0'
   and not VersaoAutomacaoSAP.objects.get(versao='2.0.0').publicada)
 
@@ -184,30 +195,30 @@ t('publicar de novo volta a ser a atual', VersaoAutomacaoSAP.atual().versao == '
 print('Download pela tela')
 v200 = VersaoAutomacaoSAP.objects.get(versao='2.0.0')
 r = cadm.get(f'{U}{v110.id}/baixar/')
-t('ADMIN baixa a versão publicada', r.status_code == 200 and b''.join(r.streaming_content)[:2] == b'PK'
-  and 'AutomacaoSAP_v1.10.0.zip' in r['Content-Disposition'])
+t('ADMIN baixa a versão publicada (o instalador .exe)', r.status_code == 200 and b''.join(r.streaming_content)[:2] == b'MZ'
+  and 'AutomacaoSAP_Instalador_v1.10.0.exe' in r['Content-Disposition'])
 t('conta o download', VersaoAutomacaoSAP.objects.get(pk=v110.pk).downloads == 1)
 t('não publicada: ADMIN não baixa', cadm.get(f'{U}{v200.id}/baixar/').status_code == 404)
 t('não publicada: SUPERADMIN baixa', csa.get(f'{U}{v200.id}/baixar/').status_code == 200)
 h = cadm.get(U).content.decode()
 t('ADMIN não vê a versão não publicada na lista', 'data-versao="2.0.0"' not in h and 'data-versao="1.10.0"' in h)
-t('tela mostra a atual com botão de baixar', 'Baixar a versão 1.10.0' in h)
+t('tela mostra a atual com botão de baixar', 'Baixar o instalador 1.10.0' in h)
 
 print('API do app')
 chave = ChaveAutomacaoSAP.get().chave
 API = '/sap/automacao/api/versao/'
-t('sem chave: 403', anon.get(API + '?atual=1.2.1').status_code == 403)
-t('chave errada: 403', anon.get(API + '?atual=1.2.1', HTTP_X_CHAVE_AUTOMACAO='errada').status_code == 403)
-r = anon.get(API + '?atual=1.2.1', HTTP_X_CHAVE_AUTOMACAO=chave)
+t('sem chave: 403', anon.get(API + '?formatos=exe,zip&atual=1.2.1').status_code == 403)
+t('chave errada: 403', anon.get(API + '?formatos=exe,zip&atual=1.2.1', HTTP_X_CHAVE_AUTOMACAO='errada').status_code == 403)
+r = anon.get(API + '?formatos=exe,zip&atual=1.2.1', HTTP_X_CHAVE_AUTOMACAO=chave)
 d = r.json()
 t('com chave: diz a versão atual e manda atualizar', r.status_code == 200 and d['versao'] == '1.10.0' and d['atualizar'] is True
   and d['sha256'] == v110.sha256 and d['tamanho'] == v110.tamanho and d['preservar'] == ['config', 'logs'], d)
 t('compara por número, não por texto (1.10.0 > 1.9.0)',
-  anon.get(API + '?atual=1.9.0', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is True)
-t('já na atual: não atualiza', anon.get(API + '?atual=1.10.0', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is False)
+  anon.get(API + '?formatos=exe,zip&atual=1.9.0', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is True)
+t('já na atual: não atualiza', anon.get(API + '?formatos=exe,zip&atual=1.10.0', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is False)
 t('mais nova que a publicada (teste local): não atualiza',
-  anon.get(API + '?atual=2.0.0', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is False)
-t('versão ilegível: não atualiza', anon.get(API + '?atual=abc', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is False)
+  anon.get(API + '?formatos=exe,zip&atual=2.0.0', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is False)
+t('versão ilegível: não atualiza', anon.get(API + '?formatos=exe,zip&atual=abc', HTTP_X_CHAVE_AUTOMACAO=chave).json()['atualizar'] is False)
 r = anon.get(d['url'].replace('http://testserver', ''), HTTP_X_CHAVE_AUTOMACAO=chave)
 corpo = b''.join(r.streaming_content)
 import hashlib
@@ -217,7 +228,7 @@ t('download da API sem chave: 403', anon.get(d['url'].replace('http://testserver
 t('versão não publicada não sai pela API',
   anon.get('/sap/automacao/api/baixar/2.0.0/', HTTP_X_CHAVE_AUTOMACAO=chave).status_code == 404)
 csa.post(U + 'chave/')
-t('trocar a chave invalida a antiga', anon.get(API + '?atual=1.2.1', HTTP_X_CHAVE_AUTOMACAO=chave).status_code == 403
+t('trocar a chave invalida a antiga', anon.get(API + '?formatos=exe,zip&atual=1.2.1', HTTP_X_CHAVE_AUTOMACAO=chave).status_code == 403
   and anon.get(API, HTTP_X_CHAVE_AUTOMACAO=ChaveAutomacaoSAP.get().chave).status_code == 200)
 cadm.post(U + 'chave/')
 t('ADMIN não troca a chave', anon.get(API, HTTP_X_CHAVE_AUTOMACAO=ChaveAutomacaoSAP.get().chave).status_code == 200)
@@ -230,7 +241,7 @@ cgest = Client(); cgest.force_login(gest)
 h = cgest.get(U).content.decode()
 t('gestor vê o formulário de envio, mas não a chave nem a ponte', 'Enviar versão nova' in h
   and 'data-chave-app' not in h and ChaveAutomacaoSAP.get().chave not in h and 'data-ponte-enviar' not in h)
-r = cgest.post(U + 'enviar/', {'arquivo': pacote('AutomacaoSAP_v3.0.0.zip'), 'notas': 'do gestor', 'publicar': 'off'}, follow=True)
+r = cgest.post(U + 'enviar/', {'arquivo': instalador('AutomacaoSAP_Setup_v3.0.0.exe'), 'notas': 'do gestor', 'publicar': 'off'}, follow=True)
 v300 = VersaoAutomacaoSAP.objects.filter(versao='3.0.0').first()
 t('gestor envia (sem publicar) e fica como quem enviou', v300 is not None and not v300.publicada and v300.enviada_por_id == gest.pk)
 t('gestor vê e baixa a versão não publicada', '3.0.0' in cgest.get(U).content.decode()
@@ -260,7 +271,7 @@ h = cadm.get(U).content.decode()
 t('a tela traz a janela do app no portal', 'id="pnApp"' in h and 'auditoria_sap/ponte.js' in h
   and 'data-sessao="/sap/automacao/ponte/sessao/"' in h and 'automacao_logo_claro.png' in h)
 t('sem instalador da ponte publicado, não oferece download', 'data-baixar-ponte=""' in h)
-t('o texto não diz mais que o app não roda pelo navegador', 'não roda pelo navegador' not in h and 'Aqui no portal' in h)
+t('o texto não diz mais que o app não roda pelo navegador', 'não roda pelo navegador' not in h and 'aqui no portal' in h)
 SESSAO = '/sap/automacao/ponte/sessao/'
 r = cadm.get(SESSAO)
 j = r.json()
@@ -356,8 +367,11 @@ def abrir_local(pedido, timeout=None):
     return abrir_no_portal(pedido, timeout)
 
 
-zipado = atualizador.baixar(info_local, str(pasta / 'p.zip'), chave, abrir=abrir_local)
-t('baixar confere o sha256 e grava', os.path.getsize(zipado) == info['tamanho'])
+baixado = atualizador.baixar(info_local, str(pasta / 'p.exe'), chave, abrir=abrir_local)
+t('baixar confere o sha256 e grava', os.path.getsize(baixado) == info['tamanho'])
+zipado = str(pasta / 'antigo.zip')
+with open(zipado, 'wb') as f:
+    f.write(pacote().read())
 try:
     atualizador.baixar(dict(info_local, sha256='0' * 64), str(pasta / 'x.zip'), chave, abrir=abrir_local)
     t('sha256 diferente é recusado', False)
@@ -387,15 +401,14 @@ t('o .bat volta atrás se a cópia falhar e reabre o app', ':volta' in bat and '
 t('fora do .exe empacotado não faz nada', atualizador.atualizar_se_preciso('1.0.0') is False)
 t('versões comparadas por número', atualizador.versao_em_tupla('1.10.0') > atualizador.versao_em_tupla('1.9.9'))
 
-print('Pacote real (Downloads), só conferido')
-real = pathlib.Path('/Users/teste/Downloads/AutomacaoSAP_v1.2.1.zip')
-if real.exists():
-    with open(real, 'rb') as f:
-        sha, tam = automacao.conferir_zip(f)
-    t('o zip 1.2.1 de verdade passa na conferência', len(sha) == 64 and tam == real.stat().st_size)
-    t('a versão sai do nome do arquivo real', automacao.versao_do_nome(real.name) == '1.2.1')
+print('Instalador real (Downloads), só conferido')
+reais = sorted(pathlib.Path('/Users/teste/Downloads').glob('AutomacaoSAP*.exe'))
+if reais:
+    with open(reais[-1], 'rb') as f:
+        sha, tam = automacao.conferir_instalador(f, reais[-1].name)
+    t(f'o instalador de verdade ({reais[-1].name}) passa na conferência', len(sha) == 64 and tam == reais[-1].stat().st_size)
 else:
-    print('  (pulado: zip real não está em Downloads)')
+    print('  (pulado: nenhum AutomacaoSAP*.exe em Downloads)')
 
 print(f'\n{ok} OK, {fail} falha(s)')
 sys.exit(1 if fail else 0)

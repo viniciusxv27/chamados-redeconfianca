@@ -467,12 +467,15 @@ class CobrancaRenova(models.Model):
 
 
 # ── Automação SAP (o app da loja) ──────────────────────────────────────────────
-# O SUPERADMIN publica aqui cada versão nova do AutomacaoSAP (o .zip da pasta
-# inteira). O app, ao abrir, pergunta ao portal qual é a versão atual e se
-# atualiza sozinho; ninguém precisa mais baixar e copiar a pasta à mão.
+# O SUPERADMIN publica aqui cada versão nova do AutomacaoSAP. Desde 01/12/2026 é o
+# instalador (.exe) que a loja instala e abre como qualquer programa; as versões
+# antigas (.zip da pasta inteira) continuam guardadas e são o que o app antigo e a
+# Ponte recebem (eles só sabem extrair zip). O app, ao abrir, pergunta ao portal
+# qual é a versão atual e se atualiza sozinho.
 
 def _caminho_automacao(instancia, nome):
-    return f'automacao_sap/AutomacaoSAP_v{instancia.versao}.zip'
+    extensao = '.exe' if str(nome or '').lower().endswith('.exe') else '.zip'
+    return f'automacao_sap/AutomacaoSAP_v{instancia.versao}{extensao}'
 
 
 def versao_em_tupla(texto):
@@ -511,10 +514,25 @@ class VersaoAutomacaoSAP(models.Model):
     def tupla(self):
         return versao_em_tupla(self.versao)
 
+    @property
+    def formato(self):
+        """'exe' (instalador, desde 01/12/2026) ou 'zip' (a pasta inteira, das versões antigas)."""
+        return 'exe' if str(self.arquivo.name or '').lower().endswith('.exe') else 'zip'
+
+    @property
+    def nome_para_baixar(self):
+        if self.formato == 'exe':
+            return f'AutomacaoSAP_Instalador_v{self.versao}.exe'
+        return f'AutomacaoSAP_v{self.versao}.zip'
+
     @classmethod
-    def atual(cls):
-        """A maior versão publicada (por número, não pela data de envio)."""
-        publicadas = [v for v in cls.objects.filter(publicada=True) if v.tupla]
+    def atual(cls, formatos=None):
+        """A maior versão publicada (por número, não pela data de envio).
+
+        ``formatos`` limita a quem sabe abrir: o app antigo e a Ponte só extraem zip.
+        """
+        publicadas = [v for v in cls.objects.filter(publicada=True) if v.tupla
+                      and (formatos is None or v.formato in formatos)]
         return max(publicadas, key=lambda v: v.tupla, default=None)
 
 

@@ -66,7 +66,7 @@
 
 <section id="pnApp" class="pn mb-4" data-sessao="{% url 'auditoria_sap:automacao_ponte_sessao' %}"
          data-baixar-ponte="{% if ponte %}{% url 'auditoria_sap:automacao_ponte_baixar' %}{% endif %}"
-         data-versao="{{ atual.versao|default:'' }}" data-logo="{% static 'auditoria_sap/automacao_logo_claro.png' %}"
+         data-versao="{{ atual_ponte.versao|default:'' }}" data-logo="{% static 'auditoria_sap/automacao_logo_claro.png' %}"
          aria-label="Automação SAP rodando dentro do portal">
     <div class="pn-barra">
         <img src="{% static 'auditoria_sap/automacao_logo_claro.png' %}" alt="">
@@ -94,13 +94,23 @@
                 <div class="min-w-0">
                     <p class="sap-rotulo">Versão atual</p>
                     <p class="text-2xl font-bold text-gray-900 tabular">{{ atual.versao }}</p>
-                    <p class="text-xs text-gray-500 mt-0.5">publicada em {{ atual.enviada_em|date:"d/m/Y H:i" }} · {{ atual.tamanho|filesizeformat }}</p>
+                    <p class="text-xs text-gray-500 mt-0.5">publicada em {{ atual.enviada_em|date:"d/m/Y H:i" }} · {{ atual.tamanho|filesizeformat }} · {% if atual.formato == 'exe' %}instalador (.exe){% else %}.zip (formato antigo){% endif %}</p>
                 </div>
-                <a href="{% url 'auditoria_sap:automacao_baixar' atual.id %}"
-                   class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-sky-600 text-white rounded-lg text-sm font-medium hover:bg-sky-700">
-                    <i class="fas fa-download"></i>Baixar a versão {{ atual.versao }}
+                <a href="{% url 'auditoria_sap:automacao_baixar' atual.id %}" data-baixar-atual
+                   class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-sky-600 text-white rounded-lg text-sm font-medium hover:bg-sky-700 text-center">
+                    {% if atual.formato == 'exe' %}<i class="fab fa-windows"></i>Baixar o instalador {{ atual.versao }}{% else %}<i class="fas fa-download"></i>Baixar a versão {{ atual.versao }} (.zip){% endif %}
                 </a>
             </div>
+            {% if atual.formato == 'exe' %}
+            <p class="text-xs text-gray-500 mt-3"><i class="fas fa-circle-check text-emerald-600 mr-1"></i>Baixe, abra o arquivo e siga o instalador: depois a Automação SAP abre como qualquer programa do Windows.</p>
+            {% endif %}
+            {% if pode_enviar and atual.formato == 'exe' %}
+            <p class="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mt-3" data-aviso-zip>
+                <i class="fas fa-triangle-exclamation mr-1"></i>Quem ainda usa o app do .zip ou abre pela Ponte aqui no portal
+                {% if atual_ponte %}continua na {{ atual_ponte.versao }} (a última .zip){% else %}não recebe esta versão sozinho{% endif %}
+                até instalar o .exe: eles só sabem atualizar com .zip.
+            </p>
+            {% endif %}
             {% if atual.notas %}
             <div class="mt-4 pt-4 border-t border-gray-100">
                 <p class="sap-rotulo mb-1">O que mudou</p>
@@ -115,9 +125,9 @@
         <section class="sap-card p-5 text-sm text-gray-700">
             <h2 class="font-semibold text-gray-800 mb-2"><i class="fas fa-circle-info text-sky-600 mr-1.5"></i>Como funciona</h2>
             <ul class="list-disc pl-5 space-y-1">
-                <li><strong>Aqui no portal (recomendado):</strong> com a <strong>Ponte</strong> instalada uma vez no Windows da loja, o app abre na janela acima — ela instala e atualiza o app sozinha. Precisa ser o computador que tem o SAP GUI aberto: é ele que o app comanda.</li>
-                <li><strong>Ou na área de trabalho:</strong> baixe o .zip e extraia a pasta <code>AutomacaoSAP</code> inteira (ex.: <code>C:\AutomacaoSAP</code>). A Ponte também acha e usa essa pasta.</li>
-                <li>Ao abrir, o app confere aqui se há versão nova e se atualiza sozinho, mantendo as pastas <code>config</code> e <code>logs</code> da loja.</li>
+                <li><strong>No computador da loja:</strong> baixe o <strong>instalador (.exe)</strong>, abra e siga os passos; depois é só abrir a Automação SAP como qualquer programa. Precisa ser o computador que tem o SAP GUI: é ele que o app comanda.</li>
+                <li><strong>Ou aqui no portal:</strong> com a <strong>Ponte</strong> instalada uma vez no Windows da loja, o app abre na janela acima. A Ponte ainda instala só as versões antigas (.zip).</li>
+                <li>Ao abrir, o app confere aqui se há versão nova e, se houver, baixa e abre o instalador dela sozinho.</li>
                 <li>Fechou a página? Em alguns segundos o app volta para a área de trabalho, sem perder o que estava fazendo.</li>
             </ul>
         </section>
@@ -135,6 +145,7 @@
                             {{ v.versao }}
                             {% if atual and v.id == atual.id %}<span class="sap-chip sap-resolvida ml-1">atual</span>
                             {% elif not v.publicada %}<span class="sap-chip sap-saiu ml-1">não publicada</span>{% endif %}
+                            <span class="text-[11px] font-medium text-gray-500 ml-1">{% if v.formato == 'exe' %}instalador .exe{% else %}.zip{% endif %}</span>
                         </p>
                         <p class="text-[11px] text-gray-500">
                             {{ v.enviada_em|date:"d/m/Y H:i" }}{% if v.enviada_por %} · {{ v.enviada_por.get_full_name|default:v.enviada_por.email }}{% endif %}
@@ -144,7 +155,7 @@
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <a href="{% url 'auditoria_sap:automacao_baixar' v.id %}" class="px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50">
-                            <i class="fas fa-download mr-1"></i>Baixar
+                            <i class="fas fa-download mr-1"></i>Baixar{% if v.formato == 'exe' %} .exe{% else %} .zip{% endif %}
                         </a>
                         {% if pode_enviar %}
                         <form method="post" action="{% url 'auditoria_sap:automacao_publicar' v.id %}"
@@ -172,11 +183,11 @@
               class="sap-card p-5 flex flex-col gap-3" id="automacaoEnviar">
             {% csrf_token %}
             <h2 class="font-semibold text-gray-800"><i class="fas fa-cloud-arrow-up text-sky-600 mr-1.5"></i>Enviar versão nova</h2>
-            <p class="text-xs text-gray-500">O .zip com a pasta AutomacaoSAP inteira (o .exe e a pasta _internal), do jeito que já é distribuído.</p>
-            <input type="file" name="arquivo" accept=".zip" required class="text-sm min-w-0" id="automacaoArquivo">
+            <p class="text-xs text-gray-500">O instalador (.exe) da Automação SAP, o mesmo que a loja baixa, instala e abre como qualquer programa. Até {{ tamanho_maximo|filesizeformat }}.</p>
+            <input type="file" name="arquivo" accept=".exe,application/vnd.microsoft.portable-executable,application/x-msdownload" required class="text-sm min-w-0 max-w-full" id="automacaoArquivo">
             <div>
                 <label class="block text-xs text-gray-500 mb-1" for="automacaoVersao">Versão</label>
-                <input type="text" name="versao" id="automacaoVersao" placeholder="sai do nome do arquivo (ex.: 1.2.1)"
+                <input type="text" name="versao" id="automacaoVersao" placeholder="sai do nome do instalador (ex.: 1.2.1)"
                        class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-sm">
             </div>
             <div>
@@ -189,7 +200,7 @@
                 Publicar já para as lojas
             </label>
             <button type="submit" id="automacaoBotao" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-sm font-medium hover:bg-sky-700 disabled:opacity-60 disabled:cursor-wait">
-                <i class="fas fa-upload mr-1.5"></i>Enviar
+                <i class="fas fa-upload mr-1.5"></i>Enviar o instalador
             </button>
         </form>
 

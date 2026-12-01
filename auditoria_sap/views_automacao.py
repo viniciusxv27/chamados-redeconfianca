@@ -58,9 +58,10 @@ def _log(request, texto):
 
 
 def _entregar(versao):
+    """O arquivo da versão com nome e tipo certos: o instalador sai como .exe para abrir como qualquer programa."""
     if automacao.em_disco():
-        return FileResponse(versao.arquivo.open('rb'), as_attachment=True,
-                            filename=f'AutomacaoSAP_v{versao.versao}.zip')
+        return FileResponse(versao.arquivo.open('rb'), as_attachment=True, filename=versao.nome_para_baixar,
+                            content_type=automacao.tipo_do_arquivo(versao))
     return redirect(automacao.link_temporario(versao))
 
 
@@ -74,8 +75,11 @@ def tela(request):
     contexto = {
         'aba': 'automacao', 'ultima': ultima_sincronizacao(), 'e_gestor': e_gestor(request.user),
         'pode_escolher_gestores': pode_escolher_gestores(request.user),
-        'atual': VersaoAutomacaoSAP.atual(), 'versoes': versoes if pode_enviar else [v for v in versoes if v.publicada],
-        'superadmin': superadmin, 'pode_enviar': pode_enviar, 'ponte': automacao.ponte_oferecida(), 'ponte_enviada': InstaladorPonteSAP.atual(),
+        'atual': VersaoAutomacaoSAP.atual(),
+        # A Ponte só instala zip: a janela compara a instalada com a última .zip publicada.
+        'atual_ponte': VersaoAutomacaoSAP.atual(automacao.FORMATOS_ANTIGOS),
+        'versoes': versoes if pode_enviar else [v for v in versoes if v.publicada],
+        'superadmin': superadmin, 'pode_enviar': pode_enviar, 'tamanho_maximo': automacao.TAMANHO_MAXIMO, 'ponte': automacao.ponte_oferecida(), 'ponte_enviada': InstaladorPonteSAP.atual(),
     }
     if superadmin:
         contexto['chave'] = ChaveAutomacaoSAP.get()
@@ -90,19 +94,19 @@ def enviar(request):
         return barra
     arquivo = request.FILES.get('arquivo')
     if not arquivo:
-        messages.error(request, 'Escolha o .zip da versão.')
+        messages.error(request, 'Escolha o instalador (.exe) da versão.')
+        return redirect('auditoria_sap:automacao')
+    try:
+        sha256, tamanho = automacao.conferir_instalador(arquivo, arquivo.name)
+    except automacao.PacoteInvalido as erro:
+        messages.error(request, f'Instalador recusado: {erro}')
         return redirect('auditoria_sap:automacao')
     versao = (request.POST.get('versao') or '').strip().lstrip('vV') or automacao.versao_do_nome(arquivo.name)
     if not versao_em_tupla(versao):
-        messages.error(request, 'Informe a versão no formato 1.2.3 (ou deixe no nome do arquivo, ex.: AutomacaoSAP_v1.2.3.zip).')
+        messages.error(request, 'Informe a versão no formato 1.2.3 (ou deixe no nome do arquivo, ex.: AutomacaoSAP_Setup_v1.2.3.exe).')
         return redirect('auditoria_sap:automacao')
     if VersaoAutomacaoSAP.objects.filter(versao=versao).exists():
         messages.error(request, f'A versão {versao} já foi enviada. Use um número novo.')
-        return redirect('auditoria_sap:automacao')
-    try:
-        sha256, tamanho = automacao.conferir_zip(arquivo)
-    except automacao.PacoteInvalido as erro:
-        messages.error(request, f'Pacote recusado: {erro}')
         return redirect('auditoria_sap:automacao')
     atual = VersaoAutomacaoSAP.atual()
     try:
@@ -113,12 +117,13 @@ def enviar(request):
     except IntegrityError:
         messages.error(request, f'A versão {versao} já foi enviada. Use um número novo.')
         return redirect('auditoria_sap:automacao')
-    _log(request, f'Automação SAP: versão {versao} enviada ({tamanho // 1024} KB, sha256 {sha256[:12]}…)'
+    _log(request, f'Automação SAP: instalador {versao} enviado ({tamanho // 1024} KB, sha256 {sha256[:12]}…)'
                   f'{"" if nova.publicada else " — sem publicar"}')
     if nova.publicada and atual and nova.tupla < atual.tupla:
         messages.warning(request, f'Versão {versao} salva, mas a {atual.versao} é maior e continua sendo a oferecida às lojas.')
     elif nova.publicada:
-        messages.success(request, f'Versão {versao} publicada: os apps das lojas se atualizam na próxima vez que abrirem.')
+        messages.success(request, f'Versão {versao} publicada: o instalador já sai no botão de baixar e os apps que '
+                                  f'já vieram do instalador se atualizam na próxima vez que abrirem.')
     else:
         messages.success(request, f'Versão {versao} salva sem publicar. Publique quando quiser liberar para as lojas.')
     return redirect('auditoria_sap:automacao')
@@ -253,15 +258,29 @@ def ponte_baixar(request):
 
 @require_GET
 def api_versao(request):
-    """O app pergunta, ao abrir: GET ?atual=1.2.1 com o cabeçalho X-Chave-Automacao."""
+    """O app pergunta, ao abrir: GET ?atual=1.2.1&formatos=exe,zip com o cabeçalho X-Chave-Automacao.
+
+    ``formatos`` é o que o cliente sabe abrir. Sem ele (o app antigo e a Ponte, que só extraem zip)
+    continua valendo a maior versão .zip publicada, e ``instalador`` avisa que já existe uma maior
+    como instalador (.exe) para instalar à mão.
+    """
     if not automacao.chave_confere(request, ChaveAutomacaoSAP.get().chave):
         return JsonResponse({'erro': 'Chave inválida.'}, status=403)
-    atual = VersaoAutomacaoSAP.atual()
+    formatos = automacao.formatos_pedidos(request.GET.get('formatos'))
+    atual = VersaoAutomacaoSAP.atual(formatos)
+    geral = VersaoAutomacaoSAP.atual()
+    instalador = None
+    if geral is not None and geral.formato not in formatos and (atual is None or geral.tupla > atual.tupla):
+        instalador = {'versao': geral.versao, 'formato': geral.formato,
+                      'pagina': request.build_absolute_uri(reverse('auditoria_sap:automacao')),
+                      'aviso': f'A versão {geral.versao} saiu como instalador (.exe): baixe em Visão SAP › Automação SAP, '
+                               f'instale e abra como qualquer programa.'}
     if atual is None:
-        return JsonResponse({'versao': None, 'atualizar': False})
+        return JsonResponse({'versao': None, 'atualizar': False, 'instalador': instalador})
     instalada = versao_em_tupla(request.GET.get('atual'))
     return JsonResponse({
-        'versao': atual.versao,
+        'versao': atual.versao, 'formato': atual.formato, 'arquivo': atual.nome_para_baixar,
+        'instalador': instalador,
         'atualizar': bool(instalada) and instalada < atual.tupla,
         'url': request.build_absolute_uri(reverse('auditoria_sap:automacao_api_baixar', args=[atual.versao])),
         'sha256': atual.sha256, 'tamanho': atual.tamanho, 'notas': atual.notas,
