@@ -421,7 +421,7 @@
                 <div class="wm-item-linha">
                     ${m.lida ? '' : '<span class="wm-ponto"></span>'}
                     <span class="wm-item-de">${linhaPessoas(m)}</span>
-                    <span class="wm-item-icones">${m.respondida ? '<i class="fas fa-reply" title="Respondida"></i>' : ''}${m.anexo ? '<i class="fas fa-paperclip" title="Tem anexo"></i>' : ''}</span>
+                    <span class="wm-item-icones">${m.respondida ? '<i class="fas fa-reply" title="Respondida"></i>' : ''}${m.encaminhada ? '<i class="fas fa-share" title="Encaminhada"></i>' : ''}${m.anexo ? '<i class="fas fa-paperclip" title="Tem anexo"></i>' : ''}</span>
                     <span class="wm-item-data" title="${esc(dataLonga(m.data))}">${esc(dataCurta(m.data))}</span>
                 </div>
                 <div class="wm-item-linha">
@@ -433,6 +433,7 @@
             <div class="wm-acoes-rapidas">
                 ${pastaAtual().papel === 'lixeira' ? '<button type="button" data-rapida="restaurar" title="Restaurar para a caixa de entrada"><i class="fas fa-trash-arrow-up"></i></button>' : '<button type="button" data-rapida="arquivo" title="Arquivar"><i class="fas fa-box-archive"></i></button>'}
                 <button type="button" data-rapida="lixeira" title="Excluir"><i class="far fa-trash-can"></i></button>
+                <button type="button" data-rapida="encaminhar" title="Encaminhar"><i class="fas fa-share"></i></button>
                 <button type="button" data-rapida="${m.lida ? 'nao_lida' : 'lida'}" title="${m.lida ? 'Marcar como não lida' : 'Marcar como lida'}"><i class="far ${m.lida ? 'fa-envelope' : 'fa-envelope-open'}"></i></button>
             </div>
         </div>`;
@@ -632,6 +633,10 @@
             <button type="button" class="wm-icone-botao ${msg.sinalizada ? 'wm-ativo' : ''}" data-ler="estrela" title="${msg.sinalizada ? 'Tirar de Importante (S)' : 'Marcar como Importante (S)'}"><i class="${msg.sinalizada ? 'fas text-amber-500' : 'far'} fa-star"></i></button>
             <button type="button" class="wm-icone-botao" data-ler="mover" title="Mover para…"><i class="fas fa-folder-tree"></i></button>
             <button type="button" class="wm-icone-botao" data-ler="mais" title="Mais"><i class="fas fa-ellipsis-vertical"></i></button>
+            <span class="w-px h-5 mx-1" style="background:var(--wm-borda-forte)"></span>
+            <button type="button" class="wm-icone-botao wm-responder-barra" data-ler="responder" title="Responder (R)"><i class="fas fa-reply"></i></button>
+            <button type="button" class="wm-icone-botao wm-responder-barra" data-ler="todos" title="Responder a todos (A)"><i class="fas fa-reply-all"></i></button>
+            <button type="button" class="wm-icone-botao wm-encaminhar wm-responder-barra" data-ler="encaminhar" title="Encaminhar (F)"><i class="fas fa-share"></i><span class="hidden xl:inline text-[12px] font-semibold ml-1">Encaminhar</span></button>
             <div class="ml-auto flex items-center gap-0.5">
                 <span class="text-[11px] mr-1 hidden sm:inline" style="color:var(--wm-texto-3)">${idx >= 0 ? `${(E.pagina - 1) * 50 + idx + 1} de ${E.total}` : ''}</span>
                 <button type="button" class="wm-icone-botao" data-ler="anterior" title="Mais recente (K)" ${idx <= 0 ? 'disabled' : ''}><i class="fas fa-chevron-up text-xs"></i></button>
@@ -1075,7 +1080,7 @@
             <button type="button" class="wm-icone-botao" data-fechar><i class="fas fa-xmark"></i></button></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 mt-4">
             <div>${linha(['C'], 'Escrever') + linha(['/'], 'Buscar') + linha(['J'], 'Mensagem mais antiga') + linha(['K'], 'Mensagem mais recente') + linha(['Enter'], 'Abrir') + linha(['Esc'], 'Fechar / voltar') + linha(['X'], 'Selecionar')}</div>
-            <div>${linha(['R'], 'Responder') + linha(['A'], 'Responder a todos') + linha(['F'], 'Encaminhar') + linha(['E'], 'Arquivar') + linha(['#'], 'Excluir') + linha(['S'], 'Marcar como Importante') + linha(['U'], 'Marcar como não lida') + linha(['Ctrl', 'Z'], 'Desfazer a última ação') + linha(['Ctrl', 'Enter'], 'Enviar (ao escrever)')}</div>
+            <div>${linha(['R'], 'Responder') + linha(['A'], 'Responder a todos') + linha(['F'], 'Encaminhar (com várias marcadas, vão juntas)') + linha(['E'], 'Arquivar') + linha(['#'], 'Excluir') + linha(['S'], 'Marcar como Importante') + linha(['U'], 'Marcar como não lida') + linha(['Ctrl', 'Z'], 'Desfazer a última ação') + linha(['Ctrl', 'Enter'], 'Enviar (ao escrever)')}</div>
             </div></div>`);
     }
 
@@ -1329,6 +1334,7 @@
 
         const c = {
             el: el, sujo: false, enviando: false, arquivos: [], encaminhados: (opcoes.anexosOriginais || []).slice(),
+            emls: (opcoes.emls || []).slice(),
             rascunhoUid: opcoes.rascunhoUid || null, extras: opcoes.extras || {}, timer: null,
         };
         const q = s => $(`[data-c="${s}"]`, el);
@@ -1351,6 +1357,7 @@
                 caixaAnexos.appendChild(elc);
             };
             c.encaminhados.forEach((a, i) => chip(a.nome, a.tamanho, () => { c.encaminhados.splice(i, 1); desenharAnexos(); sujar(); }));
+            c.emls.forEach((m, i) => chip(m.nome, m.tamanho, () => { c.emls.splice(i, 1); desenharAnexos(); sujar(); }));
             c.arquivos.forEach((f, i) => chip(f.name, f.size, () => { c.arquivos.splice(i, 1); desenharAnexos(); sujar(); }));
         }
         function anexar(arquivos) {
@@ -1387,6 +1394,7 @@
                 if (c.encaminhados.length) c.encaminhados.forEach(a => form.append('encaminhar_anexo', a.nome));
                 else form.append('encaminhar_anexo', '__nenhum__');
             }
+            if (c.emls.length) form.append('encaminhar_eml', JSON.stringify(c.emls.map(m => ({pasta: m.pasta, uid: m.uid}))));
             ['responde_a', 'referencias', 'respondida_pasta', 'respondida_uid'].forEach(k => { if (c.extras[k]) form.append(k, c.extras[k]); });
             if (c.rascunhoUid) form.append('rascunho_uid', c.rascunhoUid);
             return form;
@@ -1555,6 +1563,34 @@
             extras: {encaminhar_pasta: msg.pasta, encaminhar_uid: msg.uid},
         });
     }
+    // Encaminhar a partir da lista (sem a mensagem aberta): uma só vai como encaminhamento normal
+    // (texto citado + anexos dela); várias vão juntas numa mensagem nova, cada uma como anexo .eml.
+    async function encaminharVarias(uids) {
+        uids = Array.from(uids || []);
+        if (!uids.length) return;
+        if (uids.length === 1) {
+            if (E.msg && E.msg.uid === uids[0]) { encaminhar(E.msg); return; }
+            try {
+                const d = await api(URL.mensagem, {params: {pasta: E.pasta, uid: uids[0], imagens: '1'}});
+                const m = msgDaLista(uids[0]);
+                if (m && !m.lida) { m.lida = true; redesenharItem(m.uid); }
+                encaminhar(d.mensagem);
+            } catch (e) { aviso(e.message, {erro: true}); }
+            return;
+        }
+        if (uids.length > 20) { aviso('Encaminhe até 20 mensagens de uma vez.', {erro: true}); return; }
+        encaminharComoAnexo(uids.map(u => msgDaLista(u) || {uid: u, pasta: E.pasta, assunto: ''}));
+    }
+    function encaminharComoAnexo(msgs) {
+        const lista = msgs.map(m => ({pasta: m.pasta || E.pasta, uid: m.uid, tamanho: m.tamanho || 0,
+            nome: ((m.assunto || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || `mensagem-${m.uid}`) + '.eml'}));
+        const total = lista.reduce((a, m) => a + (m.tamanho || 0), 0);
+        if (total > 7 * 1024 * 1024) { aviso('As mensagens passam de 7 MB juntas (o servidor de e-mail aceita até 10 MB). Encaminhe menos de uma vez.', {erro: true}); return; }
+        const assunto = msgs.length === 1 ? prefixo(msgs[0].assunto, 'Enc') : `Enc: ${msgs.length} mensagens`;
+        abrirCompor({titulo: msgs.length === 1 ? 'Encaminhar como anexo' : `Encaminhar ${msgs.length} mensagens`,
+            assunto: assunto, corpo: '<p><br></p>' + blocoAssinatura(), emls: lista});
+    }
+
     async function abrirRascunho(uid) {
         try {
             const d = await api(URL.mensagem, {params: {pasta: E.pasta, uid: uid, imagens: '1'}});
@@ -1640,7 +1676,8 @@
                         : {rotulo: 'Marcar como spam', icone: 'fas fa-shield-virus', fn: () => executarAcao('spam', E.marcadas)},
                     '-', ...opcoesMover(Array.from(E.marcadas)),
                 ]);
-            } else executarAcao(lote.dataset.lote, E.marcadas);
+            } else if (lote.dataset.lote === 'encaminhar') encaminharVarias(Array.from(E.marcadas));
+            else executarAcao(lote.dataset.lote, E.marcadas);
             return;
         }
         const ler = ev.target.closest('[data-ler]');
@@ -1671,7 +1708,7 @@
         if (!msg) return;
         if (qual === 'responder') responder(msg, false);
         else if (qual === 'todos') responder(msg, true);
-        else if (qual === 'encaminhar') encaminhar(msg);
+        else if (qual === 'encaminhar') { if (E.marcadas.size > 1) encaminharVarias(Array.from(E.marcadas)); else encaminhar(msg); }
         else if (qual === 'imagens') abrirMensagem(msg.uid, {imagens: true, semHistorico: true, ler: true});
         else if (qual === 'detalhes') document.getElementById('wmDetalhes').classList.toggle('hidden');
         else if (qual === 'anterior' || qual === 'seguinte') {
@@ -1694,6 +1731,8 @@
         else if (qual === 'mais') {
             abrirMenu(botao, [
                 {rotulo: 'Responder a todos', icone: 'fas fa-reply-all', fn: () => responder(msg, true)},
+                {rotulo: 'Encaminhar', icone: 'fas fa-share', fn: () => encaminhar(msg)},
+                {rotulo: 'Encaminhar como anexo (.eml)', icone: 'fas fa-paperclip', fn: () => encaminharComoAnexo([msg])},
                 {rotulo: 'Imprimir', icone: 'fas fa-print', fn: () => { const f = $('iframe', leituraEl); if (f && f.contentWindow) f.contentWindow.print(); }},
                 {rotulo: 'Baixar original (.eml)', icone: 'fas fa-file-arrow-down', fn: () => { window.location.href = URL.original + '?' + new URLSearchParams({pasta: msg.pasta, uid: msg.uid}); }},
                 {rotulo: 'Mostrar imagens', icone: 'far fa-image', fn: () => abrirMensagem(msg.uid, {imagens: true, semHistorico: true, ler: true})},
@@ -1718,6 +1757,7 @@
             return;
         }
         const rapida = ev.target.closest('[data-rapida]');
+        if (rapida && rapida.dataset.rapida === 'encaminhar') { encaminharVarias(E.marcadas.has(uid) ? Array.from(E.marcadas) : [uid]); return; }
         if (rapida) { executarAcao(rapida.dataset.rapida, E.marcadas.has(uid) ? Array.from(E.marcadas) : [uid]); return; }
         if (ev.target.closest('[data-acao="marcar"]') || ev.ctrlKey || ev.metaKey || ev.shiftKey || E.marcadas.size) {
             marcar(uid, ev.shiftKey);
@@ -1854,7 +1894,7 @@
             Enter: () => { if (E.lista[E.foco]) abrirMensagem(E.lista[E.foco].uid); },
             o: () => { if (E.lista[E.foco]) abrirMensagem(E.lista[E.foco].uid); },
             x: () => { if (E.lista[E.foco]) marcar(E.lista[E.foco].uid, false); },
-            r: () => responder(msg, false), a: () => responder(msg, true), f: () => encaminhar(msg),
+            r: () => responder(msg, false), a: () => responder(msg, true), f: () => { if (E.marcadas.size) encaminharVarias(Array.from(E.marcadas)); else if (msg) encaminhar(msg); else if (E.lista[E.foco]) encaminharVarias([E.lista[E.foco].uid]); },
             e: () => alvoAtual() && executarAcao('arquivo', alvoAtual()),
             '#': () => alvoAtual() && executarAcao('lixeira', alvoAtual()),
             Delete: () => alvoAtual() && executarAcao('lixeira', alvoAtual()),

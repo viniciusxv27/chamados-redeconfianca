@@ -65,6 +65,11 @@ class IMAPComUidplus(IMAPFalso):  # noqa: F821
             valor, self.literal = self.literal.decode(), None
             caixa = SERVIDOR.pastas[self.sel]  # noqa: F821
             return 'OK', [' '.join(str(m.uid) for m in caixa if (m.msg.get('Message-ID') or '').strip() == valor).encode()]
+        if comando == 'STORE' and '$' in args[2]:
+            # Palavra-chave ($Forwarded): o dublê de origem só guarda as marcas com barra.
+            for m in self._msgs(args[0]):
+                for f in re.findall(r'\$\w+', args[2]):
+                    (m.flags.add if args[1].startswith('+') else m.flags.discard)(f)
         return super().uid(comando, *args)
 
 
@@ -193,6 +198,46 @@ try:
     t('assunto_base tira Re/RES/Enc/Fwd', wc.assunto_base('RES: Re: ENC: Fwd: Orçamento  da loja') == 'orçamento da loja')  # noqa: F821
     r = c.get('/email/api/conversa/?pasta=INBOX&uid=999')
     t('conversa de mensagem que não existe: 404', r.status_code == 404)  # noqa: F821
+
+    print('\n== ENCAMINHAR ==')
+    from email import message_from_bytes as _mfb, policy as _pol
+    SERVIDOR.enviados.clear()  # noqa: F821
+    u_prop = SERVIDOR.guardar('INBOX', mensagem_html())  # noqa: F821
+    r = c.post('/email/api/enviar/', {'para': 'joao@redeconfianca.com.br', 'assunto': 'Enc: Proposta comercial — outubro',
+                                      'corpo': '<p>Veja abaixo.</p>', 'encaminhar_pasta': 'INBOX', 'encaminhar_uid': u_prop})
+    enviada = SERVIDOR.enviados[-1][0] if SERVIDOR.enviados else None  # noqa: F821
+    nomes = sorted(p.get_filename() for p in enviada.walk() if p.get_filename()) if enviada else []
+    t('encaminhar uma: sai com os anexos da original', r.status_code == 200 and nomes == ['pagina.html', 'proposta.pdf'], (r.content[:200], nomes))  # noqa: F821
+    orig = next(m for m in SERVIDOR.pastas['INBOX'] if m.uid == u_prop)  # noqa: F821
+    t('a original fica marcada como encaminhada ($Forwarded)', '$Forwarded' in orig.flags, orig.flags)  # noqa: F821
+    item = next(m for m in c.get('/email/api/lista/?pasta=INBOX').json()['mensagens'] if m['uid'] == u_prop)
+    t('a lista sabe que ela foi encaminhada', item['encaminhada'] is True)  # noqa: F821
+    alvo = [m.uid for m in SERVIDOR.pastas['INBOX'] if m.uid != u_prop][:2]  # noqa: F821
+    r = c.post('/email/api/enviar/', {'para': 'joao@redeconfianca.com.br', 'assunto': 'Enc: 2 mensagens', 'corpo': '<p>Seguem.</p>',
+                                      'encaminhar_eml': json.dumps([{'pasta': 'INBOX', 'uid': u} for u in alvo])})
+    enviada = SERVIDOR.enviados[-1][0]  # noqa: F821
+    emls = [p for p in enviada.walk() if p.get_content_type() == 'message/rfc822']
+    t('várias de uma vez: cada uma vai inteira como anexo .eml', r.status_code == 200 and len(emls) == 2  # noqa: F821
+      and all((p.get_filename() or '').endswith('.eml') for p in emls), [p.get_filename() for p in emls])
+    assuntos = {m.assunto for m in SERVIDOR.pastas['INBOX'] if m.uid in alvo}  # noqa: F821
+    t('o .eml leva o nome do assunto (sem caractere proibido em nome de arquivo)',
+      {p.get_filename()[:-4] for p in emls} == {re.sub(r'\s+', ' ', x.replace(':', ' ')) for x in assuntos}, ([p.get_filename() for p in emls], assuntos))  # noqa: F821
+    bruto = SERVIDOR.enviados[-1][0].as_bytes()  # noqa: F821
+    lida = _mfb(bruto, policy=_pol.default)
+    dentro = [p for p in lida.walk() if p.get_content_type() == 'message/rfc822']
+    t('quem recebe abre o .eml (mensagem completa dentro, sem base64)', len(dentro) == 2  # noqa: F821
+      and {str(p.get_content()['Subject']) for p in dentro} == assuntos
+      and all(p.get('Content-Transfer-Encoding', '7bit').lower() != 'base64' for p in dentro),
+      [(p.get('Content-Transfer-Encoding'), str(p.get_content()['Subject'])) for p in dentro])
+    t('e as encaminhadas ficam marcadas', all('$Forwarded' in m.flags for m in SERVIDOR.pastas['INBOX'] if m.uid in alvo))  # noqa: F821
+    r = c.post('/email/api/enviar/', {'para': 'joao@redeconfianca.com.br', 'assunto': 'x', 'corpo': 'x', 'encaminhar_eml': 'lixo'})
+    t('campo estragado não quebra o envio', r.status_code == 200)  # noqa: F821
+    js = open(os.path.join(AQUI, 'static/webmail/webmail.js'), encoding='utf-8').read()
+    html = c.get('/email/').content.decode()
+    t('Encaminhar na barra da mensagem, no menu, na ação rápida e na seleção', 'data-ler="encaminhar" title="Encaminhar (F)"' in js  # noqa: F821
+      and "rotulo: 'Encaminhar como anexo (.eml)'" in js and 'data-rapida="encaminhar"' in js and 'data-lote="encaminhar"' in html)
+    for p in ('INBOX',):
+        SERVIDOR.pastas[p] = []  # noqa: F821
 
     print('\n== ASSINATURA COM A LOGO ==')
     r = c.get('/email/assinatura/', {'nome': 'JOÃO DOS SANTOS', 'cargo': 'Gerente', 'telefone': '27999998888'}).json()

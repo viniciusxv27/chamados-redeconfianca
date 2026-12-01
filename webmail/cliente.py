@@ -693,6 +693,7 @@ def _resumos(s, uids):
             'lida': '\\seen' in flags,
             'sinalizada': '\\flagged' in flags,
             'respondida': '\\answered' in flags,
+            'encaminhada': '$forwarded' in flags,
             'rascunho': '\\draft' in flags,
             'tamanho': int(r.get('RFC822.SIZE') or 0),
             'anexo': _tem_anexo(r.get('BODYSTRUCTURE')),
@@ -1413,6 +1414,14 @@ def montar(conta, para='', cc='', cco='', assunto='', html_corpo='', anexos=(),
             parte_html.add_related(dado, maintype=principal, subtype=sub, cid=f'<{cid}>',
                                    disposition='inline', filename=f'{cid.split("@")[0]}.{sub}')
     for nome, mime, dado in anexos:
+        if mime == 'message/rfc822':
+            # Mensagem encaminhada como anexo: vai como mensagem (8bit), que é como os clientes de
+            # e-mail abrem — message/rfc822 em base64 não vale pela norma e o Gmail mostra como arquivo.
+            try:
+                msg.add_attachment(email_lib.message_from_bytes(dado, policy=policy.default), filename=nome)
+                continue
+            except (TypeError, ValueError, LookupError):
+                mime = 'application/octet-stream'
         principal, _, sub = (mime or 'application/octet-stream').partition('/')
         msg.add_attachment(dado, maintype=principal or 'application',
                            subtype=sub or 'octet-stream', filename=nome)
@@ -1541,8 +1550,9 @@ def enviar(conta, msg, destinos):
     return recusados or {}
 
 
-def depois_do_envio(s, msg, destinos, rascunho_uid=None, respondida=None):
-    """Cópia em Enviados (com o Cco), rascunho apagado e original marcado como respondido."""
+def depois_do_envio(s, msg, destinos, rascunho_uid=None, respondida=None, encaminhadas=()):
+    """Cópia em Enviados (com o Cco), rascunho apagado e original marcado como respondido
+    (\\Answered) ou encaminhado ($Forwarded — a marca que o Thunderbird e o Roundcube usam)."""
     copia = msg
     aviso = ''
     if destinos['cco']:
@@ -1566,7 +1576,20 @@ def depois_do_envio(s, msg, destinos, rascunho_uid=None, respondida=None):
             s.uid('STORE', str(int(uid)), '+FLAGS.SILENT', '(\\Answered)')
         except (ErroEmail, ValueError, imaplib.IMAP4.error):
             pass
+    for pasta, uid in encaminhadas or ():
+        try:
+            s.selecionar(pasta, forcar=True)
+            s.uid('STORE', str(int(uid)), '+FLAGS.SILENT', '($Forwarded)')
+        except (ErroEmail, ValueError, imaplib.IMAP4.error):
+            pass
     return aviso
+
+
+def nome_eml(dado, uid):
+    """Nome do .eml de uma mensagem encaminhada como anexo: o assunto dela."""
+    assunto = conteudo.cabecalho(BytesHeaderParser().parsebytes(dado or b'').get('Subject')) or ''
+    assunto = re.sub(r'\s+', ' ', re.sub(r'[\\/:*?"<>|\r\n\t]+', ' ', assunto)).strip()[:80]
+    return (assunto or f'mensagem-{uid}') + '.eml'
 
 
 def salvar_rascunho(s, msg, rascunho_uid=None):

@@ -509,6 +509,15 @@ html.wm-tela-cheia .wm-compor { z-index: 75; }
 .wm-anexos-topo .wm-anexo { padding: .5rem .6rem; }
 a.wm-anexo:hover { border-color: var(--wm-laranja); }
 
+/* Encaminhar na barra da mensagem */
+.wm-icone-botao.wm-encaminhar { width: auto; min-width: 2.35rem; padding: 0 .6rem; }
+/* No celular a barra rola de lado: responder e encaminhar vêm logo depois do voltar, à vista. */
+@media (max-width: 767px) {
+    .wm-leitura-barra [data-ler="voltar"] { order: -2; }
+    .wm-leitura-barra .wm-responder-barra { order: -1; }
+    .wm-leitura-barra [data-ler="todos"] { display: none; }
+}
+
 /* Restaurar da lixeira */
 .wm-icone-botao.wm-restaurar { width: auto; padding: 0 .65rem; color: #047857; background: #ECFDF5; }
 .wm-icone-botao.wm-restaurar:hover { color: #065F46; background: #D1FAE5; }

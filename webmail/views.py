@@ -531,6 +531,19 @@ def original(request, conta):
     return _baixar(f'mensagem-{uid}.eml', 'message/rfc822', dado, False)
 
 
+def _emls(p):
+    """[(pasta, uid)] das mensagens encaminhadas como anexo (campo ``encaminhar_eml``, JSON)."""
+    try:
+        itens = json.loads(p.get('encaminhar_eml') or '[]')
+    except ValueError:
+        return []
+    saida = []
+    for item in itens[:20] if isinstance(itens, list) else []:
+        if isinstance(item, dict) and _int(item.get('uid'), 0) and item.get('pasta'):
+            saida.append((str(item['pasta'])[:300], _int(item['uid'], 0)))
+    return saida
+
+
 def _ler_envio(request, conta, rascunho):
     anexos = []
     for arquivo in request.FILES.getlist('anexos'):
@@ -542,6 +555,10 @@ def _ler_envio(request, conta, rascunho):
         manter = set(p.getlist('encaminhar_anexo'))
         anexos += [a for a in cliente.executar(conta, lambda s: cliente.anexos_de(s, encaminhar[0], encaminhar[1]))
                    if not manter or a[0] in manter]
+    # Várias mensagens encaminhadas de uma vez: cada uma vai inteira, como anexo .eml.
+    for pasta, uid in _emls(p):
+        dado = cliente.executar(conta, lambda s, pasta=pasta, uid=uid: cliente.original(s, pasta, uid))
+        anexos.append((cliente.nome_eml(dado, uid), 'message/rfc822', dado))
     return cliente.montar(
         conta, para=p.get('para', ''), cc=p.get('cc', ''), cco=p.get('cco', ''),
         assunto=p.get('assunto', ''), html_corpo=p.get('corpo', ''), anexos=anexos,
@@ -555,10 +572,14 @@ def api_enviar(request, conta):
     recusados = cliente.enviar(conta, msg, destinos)
     p = request.POST
     respondida = (p.get('respondida_pasta'), p.get('respondida_uid')) if p.get('respondida_uid') else None
+    encaminhadas = _emls(p)
+    if _int(p.get('encaminhar_uid'), 0):
+        encaminhadas.append((p.get('encaminhar_pasta') or 'INBOX', _int(p.get('encaminhar_uid'), 0)))
     aviso = ''
     try:
         aviso = cliente.executar(conta, lambda s: cliente.depois_do_envio(
-            s, msg, destinos, rascunho_uid=p.get('rascunho_uid') or None, respondida=respondida)) or ''
+            s, msg, destinos, rascunho_uid=p.get('rascunho_uid') or None, respondida=respondida,
+            encaminhadas=encaminhadas)) or ''
     except cliente.ErroEmail as exc:
         logger.warning('Envio feito; arrumação depois falhou: %s', exc)
         aviso = 'Enviado, mas a cópia não foi guardada em Enviados.'
