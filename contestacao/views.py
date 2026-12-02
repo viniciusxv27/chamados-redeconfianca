@@ -154,11 +154,17 @@ def _open_contestation_filter(since=None):
     return base_filter
 
 
+def _sem_acento(texto):
+    texto = unicodedata.normalize('NFKD', str(texto or ''))
+    return ''.join(ch for ch in texto if not unicodedata.combining(ch))
+
+
 def _normalize_sector_name(sector_name):
     """Remove 'LOJA' e normaliza o nome do setor para comparação com filial."""
     if not sector_name:
         return ''
-    normalized = sector_name.strip().upper()
+    # Sem acento (02/12/2026): o setor "Loja Carapicuíba" não casava com a filial "CARAPICUIBA" da base.
+    normalized = _sem_acento(sector_name).strip().upper()
     # Remove variações de "LOJA" do início
     for prefix in ['LOJA ', 'LOJA_', 'LOJA-']:
         if normalized.startswith(prefix):
@@ -171,7 +177,7 @@ def _match_sector_to_filial(user_sectors, filial):
     if not filial or not user_sectors:
         return False
     
-    filial_upper = filial.strip().upper()
+    filial_upper = _sem_acento(filial).strip().upper()
     for sector in user_sectors:
         sector_norm = _normalize_sector_name(sector)
         # Tenta diferentes formas de comparação
