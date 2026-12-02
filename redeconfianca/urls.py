@@ -108,7 +108,6 @@ urlpatterns = [
     path('files/', include('files.urls')),
     path('trainings/', include('trainings.urls')),
     path('suppliers/', include('suppliers.urls')),
-    path('purchases/', include('purchases.urls')),
     path('notifications/', include('notifications.urls')),
     path('compliments/', include('compliments.urls')),  # Sistema de elogios
     path('checklists/', include('checklists.urls')),  # Sistema de checklists
@@ -124,7 +123,8 @@ urlpatterns = [
     path('simulator/', include('simulator.urls')),  # Simulador
     path('social/', include('social.urls')),  # Feed da rede (25/11/2026)
     path('feedback/', include('feedback.urls')),  # Módulo de Feedback Geral
-    path('fibras/', include('fibras.urls')),  # Acompanhamento de Fibras
+    path('fibras/', include('fibras.urls')),
+    path('acompanhamento-fibras/', include('acompanhamento_fibras.urls')),  # Kanban das fibras para os gerentes
     path('validad1/', include('validad1.urls')),  # Validação D-1
     path('popups/', include('portal_popups.urls')),  # Popups configuráveis do portal
     path('documentos/', include('documentos.urls')),  # Documentos para assinatura digital

@@ -67,13 +67,8 @@ def supplier_detail(request, pk):
         return redirect('home')
     
     supplier = get_object_or_404(Supplier, pk=pk, is_active=True)
-    purchases = supplier.purchases.all()[:5]  # Últimas 5 compras
-    
     context = {
         'supplier': supplier,
-        'recent_purchases': purchases,
-        'total_purchases': supplier.purchases.count(),
-        'delivered_purchases': supplier.purchases.filter(status='ENTREGUE').count(),
     }
     
     return render(request, 'suppliers/supplier_detail.html', context)

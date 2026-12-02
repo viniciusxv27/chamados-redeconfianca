@@ -1,0 +1,232 @@
+"""/acompanhamento-fibras/ (01/12/2026): o Kanban das fibras para os gerentes.
+
+Pedido: "Acompanhamento de Fibras — de começo o SUPERADMIN apenas poderá ver, e deve ter
+um botão para liberar para os gerentes (usuários Padrão com cargo que contém "Gerente");
+cada gerente poderá ver (somente visualização e abrir suporte) os da sua loja (setor),
+sempre ligado com /fibras/, em Kanban com os status possíveis; ao clicar ver os detalhes;
+"Tratar Fibra" abre um suporte em /projects/support/admin/template/ com "SUPORTE FIXA"".
+
+Banco descartável (sqlite, syncdb): nada sai daqui.
+"""
+import os
+import pathlib
+import sys
+import tempfile
+from datetime import timedelta
+from decimal import Decimal
+from unittest import mock
+
+import django
+
+PASTA = pathlib.Path(tempfile.mkdtemp(prefix='zz-acomp-fibras-'))
+(PASTA / 'zz_acomp_fibras_settings.py').write_text(f"""
+from redeconfianca.settings import *              # noqa: F401,F403
+
+DATABASES = {{'default': {{'ENGINE': 'django.db.backends.sqlite3',
+                          'NAME': r'{PASTA}/banco.sqlite3'}}}}
+
+
+class SemMigrations:
+    def __contains__(self, item):
+        return True
+
+    def __getitem__(self, item):
+        return None
+
+
+MIGRATION_MODULES = SemMigrations()
+
+USE_S3 = False
+MEDIA_ROOT = r'{PASTA}/media'
+MEDIA_URL = '/media/'
+STORAGES = {{
+    'default': {{'BACKEND': 'django.core.files.storage.FileSystemStorage'}},
+    'staticfiles': {{'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}},
+}}
+DEBUG = False
+OPENAI_API_KEY = ''
+ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']
+CACHES = {{
+    'default': {{'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-acf'}},
+    'local': {{'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-acf-2'}},
+}}
+""")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(PASTA))
+os.environ['DJANGO_SETTINGS_MODULE'] = 'zz_acomp_fibras_settings'
+os.environ.setdefault('RC_VARREDURA_ROTINA', '0')
+
+django.setup()
+
+from django.core.management import call_command
+from django.test import Client
+from django.test.utils import setup_test_environment
+
+setup_test_environment()
+call_command('migrate', run_syncdb=True, verbosity=0)
+
+
+import json
+from datetime import date, timedelta
+
+import requests
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+
+from acompanhamento_fibras.models import ConfiguracaoAcompanhamento, TratativaFibra
+from acompanhamento_fibras.permissoes import normalizar_loja, pode_ver
+from fibras.models import Fibra
+from projects.models_chat import SupportCategory, SupportChat, SupportChatMessage
+from users.models import Sector
+
+User = get_user_model()
+ok = fail = 0
+
+
+def t(nome, cond, extra=''):
+    global ok, fail
+    if cond:
+        ok += 1
+        print(f'  OK   {nome}')
+    else:
+        fail += 1
+        print(f'  FALHA {nome} {extra}')
+
+
+def sem_rede(*a, **k):
+    raise AssertionError('teste tentou sair para a rede')
+
+
+for nome in ('get', 'post', 'request'):
+    mock.patch.object(requests, nome, sem_rede).start()
+
+n = 0
+
+
+def novo(hier='PADRAO', cargo='', setor=None, **kw):
+    global n
+    n += 1
+    return User.objects.create_user(email=f'u{n}@x.com', username=f'u{n}', password='x', first_name='Pessoa',
+                                    last_name=str(n), hierarchy=hier, job_title=cargo, sector=setor, **kw)
+
+
+ilha = Sector.objects.create(name='Ilha de Qualidade')
+carapicuiba = Sector.objects.create(name='Loja Carapicuíba')
+gloria = Sector.objects.create(name='Loja Glória')
+sem_fibra = Sector.objects.create(name='Loja Nova')
+
+chefe = novo('SUPERADMIN', 'Diretor')
+gerente = novo('PADRAO', 'GERENTE DE VENDAS', carapicuiba)
+gerente2 = novo('PADRAO', 'Gerente Operacional', gloria)
+gerente_sem = novo('PADRAO', 'Gerente de Vendas', sem_fibra)
+consultor = novo('PADRAO', 'CONSULTOR DE VENDAS', carapicuiba)
+supervisor_gerente = novo('SUPERVISOR', 'GERENTE OPERACIONAL I', carapicuiba)
+
+hoje = date.today()
+def fibra(numero, pdv, status, dias=3, **kw):
+    return Fibra.objects.create(numero_da_venda=numero, pdv=pdv, status=status, cliente=f'Cliente {numero}',
+                                data_da_venda=hoje - timedelta(days=dias), plano='Vivo Fibra 500', **kw)
+
+f1 = fibra('1001', 'CARAPICUIBA', 'agendado', cpf='123.456.789-09', data_agendamento=hoje + timedelta(days=2),
+           retorno_myrella='Técnico confirmado')
+f2 = fibra('1002', 'CARAPICUIBA', 'pendente_tecnica')
+f3 = fibra('1003', 'CARAPICUIBA', 'instalado', dias=200)
+f4 = fibra('2001', 'GLÓRIA', 'problema')
+f5 = fibra('2002', 'GLORIA', 'cancelado')
+
+print('== QUEM ENTRA ==')
+t('normaliza acento, caixa e o "Loja"', normalizar_loja('Loja Carapicuíba') == normalizar_loja('CARAPICUIBA') == 'CARAPICUIBA')
+t('SUPERADMIN entra de saída', pode_ver(chefe))
+t('gerente não entra antes da liberação', not pode_ver(gerente))
+c = Client(); c.force_login(gerente)
+r = c.get('/acompanhamento-fibras/')
+t('e a tela manda embora', r.status_code == 302, r.status_code)
+cs = Client(); cs.force_login(chefe)
+html = cs.get('/').content.decode()
+t('menu do SUPERADMIN tem o item', '/acompanhamento-fibras/' in html)
+html = c.get('/').content.decode()
+t('menu do gerente ainda não', '/acompanhamento-fibras/' not in html)
+
+r = cs.get('/acompanhamento-fibras/')
+html = r.content.decode()
+t('SUPERADMIN abre o Kanban', r.status_code == 200, r.status_code)
+t('com o botão de liberar', 'Liberar para os gerentes' in html)
+t('conta os gerentes e quantos têm loja em Fibras', '3 gerentes hoje' in html and '2 com a loja' in html and '1 sem loja' in html, html[html.find('gerente'):][:200])
+t('vê as lojas todas (padrão 60 dias)', all(f'data-id="{f.id}"' in html for f in (f1, f2, f4, f5)))
+t('a venda de 200 dias fica fora dos 60', f'data-id="{f3.id}"' not in html)
+t('com "Tudo" ela aparece', f'data-id="{f3.id}"' in cs.get('/acompanhamento-fibras/?periodo=tudo').content.decode())
+t('colunas com os status (sem "Pendente (reclassificar)" vazio)', 'Pendente técnica' in html and 'Instalado' in html and 'reclassificar' not in html)
+t('filtro de loja', f'data-id="{f4.id}"' not in cs.get('/acompanhamento-fibras/?loja=CARAPICUIBA').content.decode())
+t('busca por cliente', f'data-id="{f2.id}"' in (h := cs.get('/acompanhamento-fibras/?q=Cliente 1002').content.decode()) and f'data-id="{f1.id}"' not in h)
+
+print('\n== LIBERAR ==')
+r = c.post('/acompanhamento-fibras/liberacao/', {'liberar': '1'})
+t('gerente não consegue liberar', not ConfiguracaoAcompanhamento.objects.filter(liberado_gerentes=True).exists())
+r = cs.post('/acompanhamento-fibras/liberacao/', {'liberar': '1'})
+t('SUPERADMIN libera', r.status_code == 302 and ConfiguracaoAcompanhamento.objects.get().liberado_gerentes)
+t('gerente agora entra (cache limpo na hora)', pode_ver(gerente))
+t('consultor continua fora', not pode_ver(consultor))
+t('SUPERVISOR com cargo de gerente fica fora (só usuário Padrão)', not pode_ver(supervisor_gerente))
+t('menu do gerente mostra o item', '/acompanhamento-fibras/' in c.get('/').content.decode())
+
+r = c.get('/acompanhamento-fibras/')
+html = r.content.decode()
+t('gerente abre o Kanban', r.status_code == 200, r.status_code)
+t('vê só as da loja dele', f'data-id="{f1.id}"' in html and f'data-id="{f2.id}"' in html and f'data-id="{f4.id}"' not in html)
+t('sem o botão de liberar', 'Liberar para os gerentes' not in html and 'Bloquear' not in html)
+t('não troca de loja pelo endereço', f'data-id="{f4.id}"' not in c.get('/acompanhamento-fibras/?loja=GL%C3%93RIA').content.decode())
+c2 = Client(); c2.force_login(gerente2)
+h2 = c2.get('/acompanhamento-fibras/').content.decode()
+t('gerente da Glória vê as duas grafias do PDV', f'data-id="{f4.id}"' in h2 and f'data-id="{f5.id}"' in h2 and f'data-id="{f1.id}"' not in h2)
+c3 = Client(); c3.force_login(gerente_sem)
+t('gerente de loja sem fibra vê o aviso vazio', 'Nenhuma fibra da sua loja' in c3.get('/acompanhamento-fibras/').content.decode())
+
+print('\n== FICHA ==')
+j = c.get(f'/acompanhamento-fibras/{f1.id}/').json()
+t('ficha em JSON', j['ok'] and j['fibra']['venda'] == '1001' and j['fibra']['status_rotulo'] == 'Agendado', j)
+t('com agendamento e retorno da Ilha', j['fibra']['agendamento'] and j['fibra']['retorno'] == 'Técnico confirmado')
+t('ficha de outra loja: 404', c.get(f'/acompanhamento-fibras/{f4.id}/').status_code == 404)
+t('consultor não abre ficha', Client().get(f'/acompanhamento-fibras/{f1.id}/').status_code in (302, 403))
+
+print('\n== SÓ VISUALIZAÇÃO ==')
+antes = Fibra.objects.get(pk=f1.pk).status
+t('gerente não muda status em /fibras/', c.post(f'/fibras/{f1.id}/status/', {'status': 'cancelado'}).status_code in (302, 403)
+  and Fibra.objects.get(pk=f1.pk).status == antes)
+
+print('\n== TRATAR FIBRA ==')
+t('ainda não existe "SUPORTE FIXA"', not SupportCategory.objects.filter(name='SUPORTE FIXA').exists())
+r = c.post(f'/acompanhamento-fibras/{f1.id}/tratar/', {'descricao': 'Cliente pediu reagendamento'})
+j = r.json()
+t('abre o suporte', r.status_code == 200 and j['ok'] and j.get('protocolo'), j)
+cat = SupportCategory.objects.filter(name='SUPORTE FIXA').first()
+t('a categoria nasce no setor da Ilha', cat and cat.sector_id == ilha.id)
+chat = SupportChat.objects.get(pk=j['chat_id'])
+t('chat na Ilha, categoria SUPORTE FIXA, na fila', chat.sector_id == ilha.id and chat.category_id == cat.id and chat.status == 'AGUARDANDO')
+t('aberto em nome do gerente', chat.user_id == gerente.id)
+t('título com a venda', chat.title == 'Ilha de Qualidade - SUPORTE FIXA - Venda 1001', chat.title)
+msg = SupportChatMessage.objects.get(chat=chat).message
+t('mensagem com o pedido e os dados da venda', 'Cliente pediu reagendamento' in msg and 'Cliente 1001' in msg and 'CARAPICUIBA' in msg
+  and 'Agendado' in msg and '/fibras/' in msg, msg)
+t('tratativa liga a venda ao chat', TratativaFibra.objects.filter(fibra=f1, chat=chat, aberto_por=gerente).exists())
+t('aparece no painel do Suporte (admin/template) para a Ilha', cs.get('/projects/support/admin/template/').status_code == 200)
+r = c.post(f'/acompanhamento-fibras/{f1.id}/tratar/', {'descricao': 'de novo'})
+t('segundo clique não duplica: devolve o aberto', r.json().get('ja_aberto') and SupportChat.objects.filter(category=cat).count() == 1)
+html = c.get('/acompanhamento-fibras/').content.decode()
+t('o cartão mostra o protocolo do suporte aberto', chat.protocol in html)
+j = c.get(f'/acompanhamento-fibras/{f1.id}/').json()
+t('a ficha lista a tratativa', j['tratativas'] and j['tratativas'][0]['aberto'] and j['tratativas'][0]['protocolo'] == chat.protocol)
+SupportChat.objects.filter(pk=chat.pk).update(status='FECHADO')
+r = c.post(f'/acompanhamento-fibras/{f1.id}/tratar/', {'descricao': 'voltou o problema'})
+t('com o anterior fechado, abre outro', r.json().get('ok') and not r.json().get('ja_aberto') and SupportChat.objects.filter(category=cat).count() == 2)
+t('não trata fibra de outra loja', c.post(f'/acompanhamento-fibras/{f4.id}/tratar/', {'descricao': 'x'}).status_code == 404)
+t('consultor não trata', (lambda cc: (cc.force_login(consultor), cc.post(f'/acompanhamento-fibras/{f2.id}/tratar/').status_code)[1])(Client()) == 403)
+r = cs.post(f'/acompanhamento-fibras/{f4.id}/tratar/', {'descricao': 'x'})
+t('SUPERADMIN também trata (usa a mesma categoria)', r.json().get('ok') and SupportCategory.objects.filter(name='SUPORTE FIXA').count() == 1)
+
+print('\n== BLOQUEAR ==')
+cs.post('/acompanhamento-fibras/liberacao/', {'liberar': '0'})
+t('bloqueado, gerente sai na hora', not pode_ver(gerente) and c.get('/acompanhamento-fibras/').status_code == 302)
+
+print(f'\n{ok} OK / {fail} falhas')
+sys.exit(1 if fail else 0)

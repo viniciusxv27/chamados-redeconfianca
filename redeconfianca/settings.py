@@ -54,7 +54,7 @@ INSTALLED_APPS = [
     'trainings',
     'projects',
     'suppliers',
-    'purchases',
+    'purchases',  # Módulo /purchases/ removido em 01/12/2026: fica só o modelo, para os dados e o vínculo com fornecedores
     'compliments',  # Sistema de elogios
     'checklists',  # Sistema de checklists
     'benefits',  # Clube de Benefícios
@@ -69,7 +69,8 @@ INSTALLED_APPS = [
     'simulator',  # Simulador de comissionamento
     'feedback',  # Módulo de Feedback Geral (FM-005)
     'social',  # Feed da rede: fotos e vídeos com curtidas e comentários (25/11/2026)
-    'fibras',  # Acompanhamento de Fibras
+    'fibras',  # Fibras (gestão das vendas de fibra)
+    'acompanhamento_fibras',  # Acompanhamento de Fibras: Kanban só leitura para os gerentes (01/12/2026)
     'validad1',  # Validação D-1
     'portal_popups',  # Popups configuráveis do portal
     'documentos',  # Documentos para assinatura digital
@@ -189,6 +190,7 @@ TEMPLATES = [
                 'solicitacoes_dp.context_processors.solicitacoes_dp_menu',
                 'vendas.context_processors.vendas_menu',
                 'fibras.context_processors.fibras_menu',
+                'acompanhamento_fibras.context_processors.acompanhamento_fibras_menu',
                 'tangerino.context_processors.tangerino_gate',
                 'contagem_caixa.context_processors.caixa_menu',
                 'maps.context_processors.coleta_posicao',

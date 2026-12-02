@@ -1,0 +1,352 @@
+{% extends "base.html" %}
+{% load l10n %}
+{% block title %}Acompanhamento de Fibras{% endblock %}
+
+{% block extra_css %}
+{% include 'fibras/_fb_estilo.html' %}
+<style>
+.af-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.af-filtros .fb-campo { width: auto; min-width: 180px; }
+.af-filtros .af-resultado { margin-left: auto; font-size: 12.5px; color: var(--fb-suave); font-variant-numeric: tabular-nums; }
+
+.af-lib { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.af-lib .af-lib-ico { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; display: grid; place-items: center; font-size: 17px;
+  background: var(--fb-campo); color: var(--fb-suave-2); }
+.af-lib.on .af-lib-ico { background: color-mix(in srgb, var(--fb-verde) 16%, transparent); color: var(--fb-verde); }
+.af-lib .af-lib-txt { flex: 1 1 280px; min-width: 0; }
+.af-lib .af-lib-txt b { display: block; font-size: 14.5px; }
+.af-lib .af-lib-txt span { font-size: 12.5px; color: var(--fb-suave-2); }
+
+/* Kanban: colunas com rolagem própria; a faixa rola para o lado */
+.af-quadro { display: flex; gap: 12px; overflow-x: auto; padding: 2px 2px 14px; scroll-snap-type: x proximity; align-items: flex-start; }
+.af-col { flex: 0 0 280px; max-width: 280px; background: var(--fb-card-2); border-radius: var(--fb-raio-lg); box-shadow: inset 0 0 0 1px var(--fb-linha);
+  display: flex; flex-direction: column; max-height: calc(100vh - 250px); min-height: 160px; scroll-snap-align: start; }
+.af-col-cab { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--fb-linha); position: sticky; top: 0; }
+.af-col-cab h3 { margin: 0; font-size: 13.5px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-col-cab .af-n { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 980px; background: color-mix(in srgb, var(--st) 14%, transparent); color: var(--st);
+  font-variant-numeric: tabular-nums; }
+.af-col-corpo { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.af-col-vazia { font-size: 12.5px; color: var(--fb-suave); text-align: center; padding: 18px 6px; }
+.af-mais { display: block; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--fb-pri) !important; padding: 8px; border-radius: 10px; }
+.af-mais:hover { background: var(--fb-pri-suave); }
+
+.af-card { text-align: left; width: 100%; border: 0; cursor: pointer; background: var(--fb-card); border-radius: 12px; padding: 10px 12px 10px 14px;
+  box-shadow: var(--fb-sombra); position: relative; transition: transform .15s var(--fb-ease), box-shadow .15s var(--fb-ease); }
+.af-card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--st); }
+.af-card:hover { transform: translateY(-1px); box-shadow: var(--fb-sombra-lg); }
+.af-card .af-cli { display: block; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-card .af-linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 3px; font-size: 11.5px; color: var(--fb-suave-2); }
+.af-card .af-linha i { width: 12px; text-align: center; color: var(--fb-suave); }
+.af-card .af-plano { display: block; font-size: 12px; color: var(--fb-suave-2); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-card .af-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.af-card .af-sup { background: color-mix(in srgb, var(--fb-azul) 14%, transparent); color: var(--fb-azul); }
+
+/* Painel da ficha */
+.af-fundo { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 9990; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.af-fundo.aberto { opacity: 1; pointer-events: auto; }
+.af-painel { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); z-index: 9991; background: var(--fb-bg); color: var(--fb-texto);
+  transform: translateX(105%); transition: transform .28s var(--fb-ease); display: flex; flex-direction: column; box-shadow: var(--fb-sombra-lg); }
+.af-painel.aberto { transform: none; }
+.af-painel-cab { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--fb-linha); background: var(--fb-card); }
+.af-painel-cab h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.af-painel-cab p { margin: 3px 0 0; font-size: 12.5px; color: var(--fb-suave-2); }
+.af-painel-corpo { overflow-y: auto; padding: 16px 20px 28px; flex: 1; }
+.af-sec { background: var(--fb-card); border-radius: var(--fb-raio); padding: 14px 16px; box-shadow: var(--fb-sombra); margin-bottom: 12px; }
+.af-sec h4 { margin: 0 0 10px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--fb-suave); }
+.af-dados { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.af-dados div { min-width: 0; }
+.af-dados dt { font-size: 11.5px; color: var(--fb-suave); }
+.af-dados dd { margin: 1px 0 0; font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.af-dados .af-largo { grid-column: 1 / -1; }
+.af-hist { list-style: none; margin: 0; padding: 0; }
+.af-hist li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--fb-linha); font-size: 12.5px; }
+.af-hist li:first-child { border-top: 0; padding-top: 0; }
+.af-hist .st-ponto { margin-top: 5px; }
+.af-hist small { display: block; color: var(--fb-suave); }
+.af-trat { border-top: 1px solid var(--fb-linha); padding: 8px 0; font-size: 12.5px; }
+.af-trat:first-of-type { border-top: 0; padding-top: 0; }
+.af-tratar textarea { width: 100%; min-height: 96px; resize: vertical; }
+.af-painel-rodape { padding: 12px 20px; border-top: 1px solid var(--fb-linha); background: var(--fb-card); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.af-msg { font-size: 13px; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; }
+.af-msg.ok { background: color-mix(in srgb, var(--fb-verde) 14%, transparent); color: var(--fb-verde); }
+.af-msg.erro { background: color-mix(in srgb, var(--fb-vermelho) 12%, transparent); color: var(--fb-vermelho); }
+.af-carregando { display: grid; place-items: center; padding: 60px 0; color: var(--fb-suave); }
+.af-carregando i { animation: fb-girar 1s linear infinite; font-size: 20px; }
+@media (max-width: 640px) {
+  .fb { padding: 16px 12px 30px; }
+  .af-col { flex-basis: 84vw; max-width: 84vw; max-height: none; }
+  .af-dados { grid-template-columns: 1fr; }
+  .af-filtros .fb-campo { min-width: 0; flex: 1 1 100%; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fb" id="af">
+  <div class="fb-cab">
+    <div>
+      <h1><span class="fb-ico" style="background: linear-gradient(135deg,#0EA5E9,#2563EB)"><i class="fas fa-network-wired"></i></span>Acompanhamento de Fibras</h1>
+      <p>
+        {% if superadmin %}Todas as lojas. As vendas e os status vêm de Fibras; aqui é só para acompanhar.
+        {% else %}As fibras da {{ minha_loja|default:"sua loja" }}. Clique numa venda para ver os detalhes ou tratar.{% endif %}
+      </p>
+    </div>
+  </div>
+
+  {% if superadmin %}
+  <div class="fb-card af-lib {% if liberado_gerentes %}on{% endif %}">
+    <span class="af-lib-ico"><i class="fas {% if liberado_gerentes %}fa-lock-open{% else %}fa-lock{% endif %}"></i></span>
+    <div class="af-lib-txt">
+      {% if liberado_gerentes %}
+      <b>Liberado para os gerentes</b>
+      <span>Cada gerente (usuário Padrão com "Gerente" no cargo) vê as fibras da loja dele, só para ver e abrir suporte.
+        {% if config.alterado_por %}Liberado por {{ config.alterado_por.get_full_name|default:config.alterado_por.username }} em {{ config.alterado_em|date:"d/m/Y H:i" }}.{% endif %}</span>
+      {% else %}
+      <b>Só o SUPERADMIN vê este módulo</b>
+      <span>Ao liberar, cada gerente (usuário Padrão com "Gerente" no cargo) passa a ver as fibras da loja dele, só para ver e abrir suporte.</span>
+      {% endif %}
+      {% if gerentes %}<span style="display:block;margin-top:4px">{{ gerentes.total }} gerente{{ gerentes.total|pluralize }} hoje · {{ gerentes.com_loja }} com a loja achada em Fibras{% if gerentes.sem_loja %} · {{ gerentes.sem_loja }} sem loja de Fibras (não verão vendas){% endif %}.</span>{% endif %}
+    </div>
+    <form method="post" action="{% url 'acompanhamento_fibras:liberacao' %}">
+      {% csrf_token %}
+      {% if liberado_gerentes %}
+      <input type="hidden" name="liberar" value="0">
+      <button class="fb-btn perigo" type="submit"><i class="fas fa-lock"></i> Bloquear para os gerentes</button>
+      {% else %}
+      <input type="hidden" name="liberar" value="1">
+      <button class="fb-btn primario" type="submit"><i class="fas fa-lock-open"></i> Liberar para os gerentes</button>
+      {% endif %}
+    </form>
+  </div>
+  {% endif %}
+
+  <form class="af-filtros" method="get" id="af-filtros">
+    <div class="fb-seg" role="group" aria-label="Período da venda">
+      {% for valor, rotulo in periodos %}
+      <button type="submit" name="periodo" value="{{ valor }}" {% if valor == periodo %}aria-pressed="true"{% endif %}>{{ rotulo }}</button>
+      {% endfor %}
+    </div>
+    <input type="hidden" name="periodo" value="{{ periodo }}" id="af-periodo-atual">
+    {% if superadmin %}
+    <select class="fb-campo" name="loja" onchange="this.form.submit()" aria-label="Loja">
+      <option value="">Todas as lojas</option>
+      {% for l in lojas %}<option value="{{ l }}" {% if l == loja %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <div class="fb-busca">
+      <i class="fas fa-search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--fb-suave);font-size:13px;pointer-events:none"></i>
+      <input class="fb-campo" type="search" name="q" value="{{ busca }}" placeholder="Cliente, venda, protocolo, CPF, vendedor…" aria-label="Buscar">
+    </div>
+    <span class="af-resultado">{{ total }} venda{{ total|pluralize }} no período</span>
+  </form>
+
+  {% if not superadmin and not total and not busca %}
+  <div class="fb-card" style="text-align:center;color:var(--fb-suave-2)">
+    <i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:6px"></i>
+    Nenhuma fibra da sua loja neste período.
+  </div>
+  {% endif %}
+
+  <div class="af-quadro" id="af-quadro">
+    {% for col in colunas %}
+    <section class="af-col" data-st="{{ col.chave }}" aria-label="{{ col.rotulo }}">
+      <header class="af-col-cab"><span class="st-ponto"></span><h3 title="{{ col.rotulo }}">{{ col.rotulo }}</h3><span class="af-n">{{ col.total }}</span></header>
+      <div class="af-col-corpo">
+        {% for f in col.itens %}
+        <button type="button" class="af-card" data-st="{{ f.status }}" data-id="{{ f.id }}">
+          <span class="af-cli">{{ f.cliente|default:"Cliente sem nome" }}</span>
+          <span class="af-linha"><span><i class="fas fa-hashtag"></i>{{ f.numero_da_venda }}</span>{% if f.data_da_venda %}<span><i class="fas fa-calendar"></i>{{ f.data_da_venda|date:"d/m/y" }}</span>{% endif %}</span>
+          {% if f.plano %}<span class="af-plano">{{ f.plano }}</span>{% endif %}
+          <span class="af-linha">
+            {% if superadmin %}<span><i class="fas fa-store"></i>{{ f.pdv|default:"—" }}</span>{% endif %}
+            {% if f.vendedor %}<span><i class="fas fa-user"></i>{{ f.vendedor|truncatechars:22 }}</span>{% endif %}
+          </span>
+          {% if f.data_agendamento or f.suporte_aberto %}
+          <span class="af-tags">
+            {% if f.data_agendamento %}<span class="fb-tag manual"><i class="fas fa-calendar-check"></i>{{ f.data_agendamento|date:"d/m" }}</span>{% endif %}
+            {% if f.suporte_aberto %}<span class="fb-tag af-sup" title="Suporte aberto"><i class="fas fa-headset"></i>{{ f.suporte_aberto }}</span>{% endif %}
+          </span>
+          {% endif %}
+        </button>
+        {% empty %}
+        <div class="af-col-vazia">Nenhuma venda</div>
+        {% endfor %}
+        {% if col.faltam %}
+        <a class="af-mais" href="?periodo={{ periodo }}&loja={{ loja|urlencode }}&q={{ busca|urlencode }}&ver={{ col.chave }}#af-quadro">Ver mais {{ col.faltam }}</a>
+        {% endif %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="af-fundo" id="af-fundo"></div>
+<aside class="af-painel fb" id="af-painel" role="dialog" aria-modal="true" aria-labelledby="af-p-titulo" aria-hidden="true" style="border-radius:0;padding:0">
+  <div class="af-painel-cab">
+    <div style="flex:1;min-width:0">
+      <h2 id="af-p-titulo">Venda</h2>
+      <p id="af-p-sub"></p>
+    </div>
+    <button type="button" class="fb-btn icone leve" id="af-fechar" aria-label="Fechar"><i class="fas fa-times"></i></button>
+  </div>
+  <div class="af-painel-corpo" id="af-p-corpo"></div>
+  <div class="af-painel-rodape" id="af-p-rodape" hidden>
+    <button type="button" class="fb-btn primario" id="af-btn-tratar"><i class="fas fa-headset"></i> Tratar Fibra</button>
+  </div>
+</aside>
+{% csrf_token %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var URL_FICHA = '{% url "acompanhamento_fibras:ficha" 0 %}';
+  var URL_TRATAR = '{% url "acompanhamento_fibras:tratar" 0 %}';
+  var painel = document.getElementById('af-painel'), fundo = document.getElementById('af-fundo');
+  var corpo = document.getElementById('af-p-corpo'), rodape = document.getElementById('af-p-rodape');
+  var titulo = document.getElementById('af-p-titulo'), sub = document.getElementById('af-p-sub');
+  var atual = null, ultimoFoco = null;
+
+  // O segmentado de período usa o próprio botão; o hidden só vale quando o envio vem da busca/loja.
+  document.getElementById('af-filtros').addEventListener('submit', function (e) {
+    if (e.submitter && e.submitter.name === 'periodo') document.getElementById('af-periodo-atual').disabled = true;
+  });
+
+  function csrf() { var i = document.querySelector('input[name=csrfmiddlewaretoken]'); return i ? i.value : ''; }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  function url(base, id) { return base.replace('/0/', '/' + id + '/'); }
+  function campo(rotulo, valor, largo) {
+    return '<div' + (largo ? ' class="af-largo"' : '') + '><dt>' + esc(rotulo) + '</dt><dd>' + (valor ? esc(valor) : '—') + '</dd></div>';
+  }
+
+  function abrir(id) {
+    ultimoFoco = document.activeElement;
+    atual = id;
+    titulo.textContent = 'Carregando…'; sub.textContent = '';
+    corpo.innerHTML = '<div class="af-carregando"><i class="fas fa-spinner"></i></div>';
+    rodape.hidden = true;
+    painel.classList.add('aberto'); fundo.classList.add('aberto'); painel.setAttribute('aria-hidden', 'false');
+    document.getElementById('af-fechar').focus();
+    fetch(url(URL_FICHA, id), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (atual === id) desenhar(j); })
+      .catch(function () { corpo.innerHTML = '<div class="af-msg erro">Não consegui carregar a venda. Tente de novo.</div>'; });
+  }
+
+  function fechar() {
+    painel.classList.remove('aberto'); fundo.classList.remove('aberto'); painel.setAttribute('aria-hidden', 'true');
+    atual = null;
+    if (ultimoFoco) ultimoFoco.focus();
+  }
+
+  function desenhar(j) {
+    if (!j.ok) { corpo.innerHTML = '<div class="af-msg erro">' + esc(j.erro || 'Venda não encontrada.') + '</div>'; return; }
+    var f = j.fibra;
+    titulo.textContent = f.cliente || 'Cliente sem nome';
+    sub.innerHTML = 'Venda ' + esc(f.venda) + ' · <span class="st-pill" data-st="' + esc(f.status) + '">' + esc(f.status_rotulo) + '</span>';
+    var h = '<div id="af-aviso"></div>';
+    h += '<section class="af-sec"><h4>Venda</h4><dl class="af-dados">' +
+      campo('Número da venda', f.venda) + campo('Protocolo', f.protocolo) +
+      campo('CPF / CNPJ', f.cpf) + campo('Número de acesso', f.acesso) +
+      campo('Plano', f.plano, true) + campo('Valor', f.valor ? 'R$ ' + f.valor : '') + campo('Data da venda', f.data_venda) +
+      campo('Loja', f.loja) + campo('Vendedor', f.vendedor) + campo('Endereço', f.endereco, true) + '</dl></section>';
+    h += '<section class="af-sec"><h4>Instalação</h4><dl class="af-dados">' +
+      campo('Status', f.status_rotulo) + campo('Agendamento', f.agendamento) +
+      (f.etapa ? campo('Etapa', f.etapa) : '') + (f.sla ? campo('SLA da agenda', f.sla) : '') +
+      (f.motivo ? campo('Motivo', f.motivo, true) : '') +
+      campo('Retorno da Ilha', f.retorno, true) + campo('Atualizado em', f.atualizado) + '</dl></section>';
+    if (j.tratativas.length) {
+      h += '<section class="af-sec"><h4>Suportes desta venda</h4>';
+      j.tratativas.forEach(function (t) {
+        h += '<div class="af-trat"><b>' + esc(t.protocolo || '—') + '</b> · ' + esc(t.status) + '<br><small style="color:var(--fb-suave)">' +
+          esc(t.por) + ' · ' + esc(t.quando) + '</small>' + (t.descricao ? '<div>' + esc(t.descricao) + '</div>' : '') +
+          (t.aberto && t.chat_id ? '<div style="margin-top:6px"><button type="button" class="fb-btn pequeno leve" data-chat="' + t.chat_id + '"><i class="fas fa-comments"></i> Abrir o chat</button></div>' : '') +
+          '</div>';
+      });
+      h += '</section>';
+    }
+    if (j.historico.length) {
+      h += '<section class="af-sec"><h4>Histórico de status</h4><ul class="af-hist">';
+      j.historico.forEach(function (x) {
+        h += '<li data-st="' + esc(x.para_chave) + '"><span class="st-ponto"></span><div><b>' + esc(x.para) + '</b> <small>' + esc(x.quando) +
+          ' · antes: ' + esc(x.de) + '</small>' + (x.retorno ? '<div>' + esc(x.retorno) + '</div>' : '') + '</div></li>';
+      });
+      h += '</ul></section>';
+    }
+    h += '<section class="af-sec af-tratar" id="af-form" hidden><h4>Tratar Fibra</h4>' +
+      '<p style="margin:0 0 8px;font-size:12.5px;color:var(--fb-suave-2)">Abre um suporte <b>SUPORTE FIXA</b> para a Ilha com os dados desta venda. Conte o que precisa ser resolvido:</p>' +
+      '<textarea class="fb-campo" id="af-descricao" maxlength="2000" placeholder="Ex.: cliente sem técnico na data agendada, pediu reagendamento para sábado…"></textarea>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="fb-btn leve" id="af-cancelar">Cancelar</button>' +
+      '<button type="button" class="fb-btn primario" id="af-enviar"><i class="fas fa-paper-plane"></i> Abrir suporte</button></div></section>';
+    corpo.innerHTML = h;
+    var aberto = j.tratativas.some(function (t) { return t.aberto; });
+    var btn = document.getElementById('af-btn-tratar');
+    btn.innerHTML = aberto ? '<i class="fas fa-headset"></i> Tratar Fibra (já tem suporte aberto)' : '<i class="fas fa-headset"></i> Tratar Fibra';
+    rodape.hidden = false;
+  }
+
+  function abrirChat(id) {
+    if (typeof window.toggleSupportChat === 'function' && typeof window.openChat === 'function') {
+      var janela = document.getElementById('supportChatWindow');
+      if (!janela || janela.style.display === 'none' || !janela.style.display) window.toggleSupportChat();
+      if (typeof window.switchTab === 'function') window.switchTab('my');
+      setTimeout(function () { window.openChat(id); }, 300);
+      fechar();
+    } else {
+      window.location.href = '/projects/support/chats/';
+    }
+  }
+
+  function enviar() {
+    var b = document.getElementById('af-enviar');
+    b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Abrindo…';
+    var dados = new FormData();
+    dados.append('descricao', document.getElementById('af-descricao').value);
+    fetch(url(URL_TRATAR, atual), { method: 'POST', body: dados, credentials: 'same-origin',
+      headers: { 'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var aviso = document.getElementById('af-aviso');
+        if (!j.ok) {
+          aviso.innerHTML = '<div class="af-msg erro">' + esc(j.erro || 'Não deu para abrir o suporte.') + '</div>';
+          b.disabled = false; b.innerHTML = '<i class="fas fa-paper-plane"></i> Abrir suporte';
+          return;
+        }
+        aviso.innerHTML = '<div class="af-msg ok"><i class="fas fa-check-circle"></i> ' + esc(j.mensagem) +
+          (j.posicao ? ' Posição na fila: ' + esc(j.posicao) + '.' : '') +
+          (j.chat_id ? ' <button type="button" class="fb-btn pequeno leve" data-chat="' + j.chat_id + '" style="margin-left:6px"><i class="fas fa-comments"></i> Abrir o chat</button>' : '') + '</div>';
+        document.getElementById('af-form').hidden = true;
+        painel.querySelector('.af-painel-corpo').scrollTop = 0;
+        var card = document.querySelector('.af-card[data-id="' + atual + '"]');
+        if (card && j.protocolo && !card.querySelector('.af-sup')) {
+          var tags = card.querySelector('.af-tags');
+          if (!tags) { tags = document.createElement('span'); tags.className = 'af-tags'; card.appendChild(tags); }
+          tags.insertAdjacentHTML('beforeend', '<span class="fb-tag af-sup"><i class="fas fa-headset"></i>' + esc(j.protocolo) + '</span>');
+        }
+      })
+      .catch(function () {
+        document.getElementById('af-aviso').innerHTML = '<div class="af-msg erro">Falha de conexão. Tente de novo.</div>';
+        b.disabled = false; b.innerHTML = '<i class="fas fa-paper-plane"></i> Abrir suporte';
+      });
+  }
+
+  document.getElementById('af-quadro').addEventListener('click', function (e) {
+    var c = e.target.closest('.af-card'); if (c) abrir(c.dataset.id);
+  });
+  painel.addEventListener('click', function (e) {
+    var chat = e.target.closest('[data-chat]'); if (chat) { abrirChat(chat.dataset.chat); return; }
+    if (e.target.closest('#af-enviar')) { enviar(); return; }
+    if (e.target.closest('#af-cancelar')) { document.getElementById('af-form').hidden = true; rodape.hidden = false; return; }
+  });
+  document.getElementById('af-btn-tratar').addEventListener('click', function () {
+    var form = document.getElementById('af-form'); if (!form) return;
+    form.hidden = false; rodape.hidden = true;
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('af-descricao').focus();
+  });
+  document.getElementById('af-fechar').addEventListener('click', fechar);
+  fundo.addEventListener('click', fechar);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && painel.classList.contains('aberto')) fechar(); });
+})();
+</script>
+{% endblock %}
