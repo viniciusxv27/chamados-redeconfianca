@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import importacao, servicos
+from . import alerta, importacao, servicos
 from .models import TIPOS_SUGERIDOS, AcessoUniformes, ItemUniforme, MovimentoUniforme
 from .permissoes import e_superadmin, pode_administrar_acessos, pode_gerir
 from .servicos import ErroEstoque
@@ -111,8 +111,11 @@ def estoque(request):
     }
     resumo['pecas'] = resumo['novos'] + resumo['usados']
     ultimos = list(servicos.filtrar_movimentos({})[:8])
+    # Popup de estoque baixo/crítico (regra em alerta.py).
+    alertas = alerta.alertas_de_estoque()
     return render(request, 'uniformes/estoque.html', _base_ctx(
         request, itens=itens, tipos=tipos, tamanhos=tamanhos, resumo=resumo, ultimos=ultimos,
+        alertas=alertas, alertas_resumo=alerta.resumo_de_alertas(alertas),
         itens_json=_itens_json(ativos), filtro=request.GET, tipos_sugeridos=TIPOS_SUGERIDOS))
 
 

@@ -1,0 +1,101 @@
+{% comment %}
+Popup de estoque baixo/crítico ao abrir /uniformes/ (02/12/2026). Mesmo visual
+do popup de primeiro acesso da home (users/_photo_request_popup.html): cartão
+.rc-modal com cabeçalho em degradê laranja. A regra dos níveis fica em
+uniformes/alerta.py. Fecha no X, no "Entendi", no fundo e no Esc; fechado, não
+volta nesta aba enquanto a lista não mudar (sessionStorage com a assinatura).
+O botão [data-alerta-abrir] da tela reabre.
+{% endcomment %}
+{% if alertas %}
+<div id="un-alerta-estoque" role="dialog" aria-modal="true" aria-labelledby="un-alerta-titulo"
+     data-assinatura="{{ alertas_resumo.assinatura }}"
+     class="rc-modal hidden fixed inset-0 z-[10001] bg-black/50 flex items-center justify-center p-3 sm:p-4">
+  <div class="rc-modal-card bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)]">
+    <div class="bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-5 text-white text-center relative flex-shrink-0">
+      <button type="button" data-alerta-fechar aria-label="Fechar"
+              class="absolute top-3 right-4 text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+      <i class="fas fa-tshirt text-3xl mb-2"></i>
+      <h3 id="un-alerta-titulo" class="text-lg font-bold leading-tight">Estoque de uniformes baixo</h3>
+      <p class="text-xs text-white/90 mt-1">
+        {% if alertas_resumo.criticos %}{{ alertas_resumo.criticos }} crítico{{ alertas_resumo.criticos|pluralize }}{% endif %}{% if alertas_resumo.criticos and alertas_resumo.baixos %} · {% endif %}{% if alertas_resumo.baixos %}{{ alertas_resumo.baixos }} baixo{{ alertas_resumo.baixos|pluralize }}{% endif %}
+      </p>
+    </div>
+    <div class="px-5 sm:px-6 py-4 overflow-y-auto min-h-0">
+      <p class="text-sm text-gray-600 mb-3 text-center">
+        Antecipe o pedido destes uniformes para não faltar peça em inauguração ou manutenção de loja.
+      </p>
+      <p class="text-[11px] text-gray-500 mb-3 text-center">
+        <span class="font-semibold text-red-600">Crítico</span>: até 1/3 do maior estoque que o item já teve, ou zerado ·
+        <span class="font-semibold text-amber-600">Baixo</span>: até a metade.
+      </p>
+      <ul class="space-y-2" data-alerta-lista>
+        {% for a in alertas %}
+        <li class="flex items-center gap-3 rounded-xl border px-3 py-2.5 {% if a.critico %}border-red-200 bg-red-50{% else %}border-amber-200 bg-amber-50{% endif %}" data-nivel="{{ a.nivel }}">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-gray-900 leading-snug">
+              {{ a.peca }}{% if a.complemento %} <span class="font-normal text-gray-500">{{ a.complemento }}</span>{% endif %}
+            </p>
+            <div class="mt-1 flex flex-wrap gap-1 text-[11px] font-semibold">
+              <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-700" title="Modelo">{{ a.modelo|default:"Modelo —" }}</span>
+              <span class="px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-700" title="Público">{{ a.publico|default:"Público —" }}</span>
+              <span class="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700" title="Tamanho">Tam. {{ a.tamanho|default:"único" }}</span>
+            </div>
+          </div>
+          <div class="text-right flex-shrink-0">
+            <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide {% if a.critico %}bg-red-600 text-white{% else %}bg-amber-500 text-white{% endif %}">{% if a.critico %}Crítico{% else %}Baixo{% endif %}</span>
+            <p class="text-xl font-bold leading-tight mt-0.5 {% if a.critico %}text-red-700{% else %}text-amber-700{% endif %}">{{ a.atual }}</p>
+            <p class="text-[11px] text-gray-500 leading-tight">{% if a.referencia %}de {{ a.referencia }}{% else %}sem estoque{% endif %}</p>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="px-6 py-4 bg-gray-50 flex items-center justify-end gap-3 flex-shrink-0">
+      <button type="button" data-alerta-fechar
+              class="w-full sm:w-auto px-5 py-2.5 bg-primary text-white rounded-lg hover:bg-orange-600 transition-colors text-sm font-semibold">Entendi</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var modal = document.getElementById('un-alerta-estoque');
+  if (!modal) return;
+  var CHAVE = 'un_alerta_estoque_fechado';
+  var assinatura = modal.dataset.assinatura || '';
+  var aberto = false;
+
+  function abrir() {
+    if (aberto) return;
+    aberto = true;
+    modal.classList.remove('hidden', 'esta-fechando');
+    // A animação entra por classe num quadro: sem quadro o popup só aparece (nunca fica invisível na frente).
+    requestAnimationFrame(function () { modal.classList.add('rc-anima'); });
+    var botao = modal.querySelector('[data-alerta-fechar]:not([aria-label])');
+    if (botao) try { botao.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function fechar() {
+    if (!aberto) return;
+    aberto = false;
+    try { sessionStorage.setItem(CHAVE, assinatura); } catch (e) {}
+    // pointer-events sai já com a classe: a tela responde mesmo se o timer não rodar.
+    modal.classList.add('esta-fechando');
+    setTimeout(function () {
+      modal.classList.add('hidden');
+      modal.classList.remove('esta-fechando', 'rc-anima');
+    }, 230);
+  }
+
+  modal.querySelectorAll('[data-alerta-fechar]').forEach(function (b) { b.addEventListener('click', fechar); });
+  modal.addEventListener('click', function (e) { if (e.target === modal) fechar(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && aberto) fechar(); });
+  document.querySelectorAll('[data-alerta-abrir]').forEach(function (b) { b.addEventListener('click', abrir); });
+
+  var jaFechado = '';
+  try { jaFechado = sessionStorage.getItem(CHAVE) || ''; } catch (e) {}
+  if (jaFechado !== assinatura) abrir();
+})();
+</script>
+{% endif %}

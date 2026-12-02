@@ -15,6 +15,12 @@ nesta mesma tela; retirada e devolução têm tela própria (várias peças, com
 </style>
 <div class="max-w-7xl mx-auto px-1 sm:px-2">
   {% include 'uniformes/_nav.html' with aba='estoque' %}
+  {% if alertas %}
+  <button type="button" data-alerta-abrir class="mb-4 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-sm font-semibold {% if alertas_resumo.criticos %}border-red-200 bg-red-50 text-red-700 hover:bg-red-100{% else %}border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100{% endif %}">
+    <i class="fas fa-exclamation-triangle"></i>
+    Alerta de estoque: {% if alertas_resumo.criticos %}{{ alertas_resumo.criticos }} crítico{{ alertas_resumo.criticos|pluralize }}{% endif %}{% if alertas_resumo.criticos and alertas_resumo.baixos %} · {% endif %}{% if alertas_resumo.baixos %}{{ alertas_resumo.baixos }} baixo{{ alertas_resumo.baixos|pluralize }}{% endif %}
+  </button>
+  {% endif %}
 
   <!-- Resumo -->
   <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5" data-resumo-estoque>
@@ -344,4 +350,5 @@ nesta mesma tela; retirada e devolução têm tela própria (várias peças, com
   });
 })();
 </script>
+{% include 'uniformes/_alerta_estoque.html' %}
 {% endblock %}
