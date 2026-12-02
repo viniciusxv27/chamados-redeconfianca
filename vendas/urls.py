@@ -13,6 +13,7 @@ urlpatterns = [
     path('cliente/', views.cliente_historico, name='cliente_historico'),
     path('precos/', views.precos, name='precos'),
     path('precos/buscar/', views.precos_buscar, name='precos_buscar'),
+    path('precos/<int:pk>/atualizacoes/', views.precos_atualizacoes, name='precos_atualizacoes'),
     path('precos/importar/', views.precos_import, name='precos_import'),
     path('precos/importar/email/', views.precos_email, name='precos_email'),
     path('precos/novo/', views.precos_create, name='precos_create'),

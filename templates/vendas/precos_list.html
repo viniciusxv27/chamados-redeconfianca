@@ -39,6 +39,10 @@
     .tp-menor { background: #ECFDF5; color: #047857 !important; font-weight: 700; border-radius: .4rem; }
     html.dark .tp-menor { background: rgba(16, 185, 129, .16); color: #6ee7b7 !important; }
     .tp-modal { background: rgba(17, 24, 39, .55); backdrop-filter: blur(2px); }
+    .tp-de { text-decoration: line-through; color: #9CA3AF; }
+    .tp-mudou { background: #FEF3C7; color: #92400E; font-weight: 700; border-radius: .4rem; }
+    html.dark .tp-mudou { background: rgba(245, 158, 11, .18); color: #fcd34d; }
+    [data-atualizacoes].so-mudou tr.tp-igual { display: none; }
     mark.tp-achado { background: #FDE68A; color: inherit; border-radius: .2rem; padding: 0 .1rem; }
 </style>
 {% endblock %}
@@ -106,10 +110,15 @@
                 <p class="text-xl font-bold text-purple-700 tabular leading-tight">{% if p.a_partir is not None %}{{ p.a_partir|brl }}{% else %}—{% endif %}</p>
                 {% if p.pix %}<p class="text-[11px] text-emerald-700 tabular"><i class="fas fa-qrcode mr-0.5"></i>PIX a partir de {{ p.pix|brl }}</p>{% endif %}
             </div>
+            <div class="flex flex-col items-end gap-1.5">
             {% if p.grupos %}
             <button type="button" class="px-3 py-1.5 rounded-lg border border-purple-200 text-purple-700 text-xs font-semibold hover:bg-purple-50 whitespace-nowrap" data-tabela="tp{{ i.id }}">
                 <i class="fas fa-table-cells mr-1"></i>Ver tabela</button>
             {% endif %}
+            <button type="button" class="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-50 whitespace-nowrap"
+                    data-atualizacoes="{% url 'vendas:precos_atualizacoes' i.id %}" title="Comparativo da tabela deste produto a cada importação">
+                <i class="fas fa-clock-rotate-left mr-1"></i>Ver atualizações</button>
+            </div>
         </div>
         {% if p.grupos %}
         <template id="tp{{ i.id }}">
@@ -197,6 +206,22 @@
     document.addEventListener('click', function (e) {
         const b = e.target.closest('[data-tabela]');
         if (b) { caixa.innerHTML = ''; caixa.appendChild(document.getElementById(b.dataset.tabela).content.cloneNode(true)); modal.classList.remove('hidden'); return; }
+        // "Ver atualizações": o comparativo vem do servidor (02/12/2026).
+        const at = e.target.closest('button[data-atualizacoes]');
+        if (at) {
+            caixa.innerHTML = '<div class="px-5 py-10 text-center text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando atualizações…</div>';
+            modal.classList.remove('hidden');
+            fetch(at.dataset.atualizacoes, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+                .then(function (html) {
+                    caixa.innerHTML = html;
+                    const corpo = caixa.querySelector('[data-atualizacoes]'), so = caixa.querySelector('[data-so-mudou]');
+                    if (corpo) corpo.classList.add('so-mudou');
+                    if (so && corpo) so.addEventListener('change', function () { corpo.classList.toggle('so-mudou', so.checked); });
+                })
+                .catch(function () { caixa.innerHTML = '<div class="px-5 py-10 text-center text-gray-500">Não foi possível carregar as atualizações. <button type="button" data-fechar class="ml-2 underline">Fechar</button></div>'; });
+            return;
+        }
         if (e.target === modal || e.target.closest('[data-fechar]')) modal.classList.add('hidden');
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') modal.classList.add('hidden'); });

@@ -630,6 +630,81 @@ def _resumo_de_preco(item):
     }
 
 
+def _comparar_retratos(antes, depois):
+    """Matriz grupo × condição com o valor de antes e o de depois de cada célula."""
+    ta, td = (antes or {}).get('tabela') or {}, (depois or {}).get('tabela') or {}
+    grupos = list(td) + [g for g in ta if g not in td]
+    ordem = [slv.COND_BASE, slv.COND_PIX] + [f'{n}x' for n in range(2, 25)]
+    todas = {c for g in grupos for c in list((ta.get(g) or {})) + list((td.get(g) or {}))}
+    colunas = [c for c in ordem if c in todas] + sorted(todas - set(ordem))
+    linhas, mudaram = [], 0
+    for g in grupos:
+        celulas, mudou_linha = [], False
+        for c in colunas:
+            de, para = (ta.get(g) or {}).get(c), (td.get(g) or {}).get(c)
+            # Produto que entrou ou saiu: a tabela aparece sem destaque (não há o que comparar).
+            mudou = de != para and antes is not None and depois is not None
+            mudou_linha |= mudou
+            mudaram += mudou
+            celulas.append({'de': slv.dinheiro(de), 'para': slv.dinheiro(para), 'mudou': mudou})
+        linhas.append({'grupo': g, 'celulas': celulas, 'mudou': mudou_linha,
+                       'entrou': g not in ta and bool(ta), 'saiu': g not in td and bool(td)})
+    return {'colunas': [{'chave': c, 'rotulo': slv.ROTULOS_CONDICAO.get(c, c)} for c in colunas],
+            'linhas': linhas, 'celulas_mudaram': mudaram}
+
+
+def _variacao_resumo(antes, depois, campo):
+    de = slv.dinheiro((antes or {}).get(campo))
+    para = slv.dinheiro((depois or {}).get(campo))
+    if de is None and para is None:
+        return None
+    pct = ((para - de) / de * 100).quantize(Decimal('0.1')) if (de and para and de != para) else None
+    return {'de': de, 'para': para, 'mudou': de != para, 'pct': pct, 'sobe': bool(de and para and para > de)}
+
+
+@login_required
+@exige('modulo.ver')
+def precos_atualizacoes(request, pk):
+    """"Ver atualizações" de um produto: o comparativo da tabela dele a cada importação (02/12/2026).
+
+    Pedido: "devo poder ver os valores de cada produto, adicioner um botão ao lado de 'ver tabela',
+    'Ver Atualizações', será um comparativo das tabelas". O detalhe vem de AtualizacaoPreco (só o que
+    mudou, desde 02/12/2026); antes disso, o que houver nas listas do aviso de cada importação.
+    """
+    from .models import AtualizacaoPreco
+    item = get_object_or_404(ItemPreco, pk=pk)
+    registros = list(AtualizacaoPreco.objects.filter(categoria=item.categoria, nome=item.nome)
+                     .select_related('importacao', 'importacao__usuario').order_by('-importacao__quando', '-id')[:30])
+    atualizacoes = []
+    for r in registros:
+        atualizacoes.append({
+            'quando': r.importacao.quando, 'origem': r.importacao.get_origem_display(),
+            'arquivo': r.importacao.arquivo, 'tipo': r.tipo, 'tipo_rotulo': r.get_tipo_display(),
+            'preco': _variacao_resumo(r.antes, r.depois, 'preco'),
+            'pix': _variacao_resumo(r.antes, r.depois, 'pix'),
+            'matriz': _comparar_retratos(r.antes, r.depois),
+        })
+    # Importações antigas (sem o detalhe por produto): o que o aviso guardou, se o produto estava nas listas.
+    com_detalhe = {r.importacao_id for r in registros}
+    primeira_com_detalhe = (AtualizacaoPreco.objects.order_by('importacao__quando')
+                            .values_list('importacao__quando', flat=True).first())
+    antigas = []
+    qs_antigas = ImportacaoPrecos.objects.filter(erro='').exclude(aviso=None).exclude(pk__in=com_detalhe)
+    if primeira_com_detalhe:
+        qs_antigas = qs_antigas.filter(quando__lt=primeira_com_detalhe)
+    for imp in qs_antigas.order_by('-quando')[:60]:
+        aviso = imp.aviso if isinstance(imp.aviso, dict) else {}
+        for lista in (aviso.get('precos') or []) + (aviso.get('nomes') or []):
+            for it in lista.get('itens') or []:
+                if (it.get('nome') or '').strip().casefold() == item.nome.strip().casefold():
+                    antigas.append({'quando': imp.quando, 'lista': lista.get('titulo'), 'tipo': lista.get('tipo'),
+                                    'mudancas': it.get('mudancas') or [], 'preco': it.get('preco') or ''})
+    return render(request, 'vendas/_precos_atualizacoes.html', {
+        'item': item, 'atualizacoes': atualizacoes, 'antigas': antigas[:20],
+        'desde': primeira_com_detalhe,
+    })
+
+
 @login_required
 @exige('modulo.ver')
 def precos(request):

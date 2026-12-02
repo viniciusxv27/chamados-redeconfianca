@@ -530,6 +530,31 @@ class ImportacaoPrecos(models.Model):
 
 
 
+class AtualizacaoPreco(models.Model):
+    """O que mudou num produto numa importação da tabela (02/12/2026, botão "Ver atualizações").
+
+    Pedido: "devo poder ver os valores de cada produto ... 'Ver Atualizações', será um
+    comparativo das tabelas". Só grava o que mudou (novo, alterado, saiu): ``antes`` e
+    ``depois`` são o retrato do produto ({'preco', 'pix', 'tabela': grupo → condição → valor}),
+    em texto. Importações anteriores a esta data não têm o detalhe.
+    """
+    NOVO, ALTERADO, REMOVIDO = 'novo', 'alterado', 'removido'
+    TIPOS = [(NOVO, 'Entrou na tabela'), (ALTERADO, 'Mudou'), (REMOVIDO, 'Saiu da tabela')]
+
+    importacao = models.ForeignKey(ImportacaoPrecos, on_delete=models.CASCADE, related_name='atualizacoes')
+    categoria = models.CharField(max_length=120)
+    nome = models.CharField(max_length=255)
+    tipo = models.CharField(max_length=10, choices=TIPOS)
+    antes = models.JSONField(null=True, blank=True)
+    depois = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Atualização de preço'
+        verbose_name_plural = 'Atualizações de preço'
+        ordering = ['-importacao__quando', 'nome']
+        indexes = [models.Index(fields=['categoria', 'nome'], name='vendas_atpreco_produto')]
+
+
 class CompraVivoGo(models.Model):
     """Espelho das views vendas_produtos_2026 / vendas_servicos_2026 do MySQL do Vivo GO.
 

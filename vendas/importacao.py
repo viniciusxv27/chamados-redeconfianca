@@ -10,7 +10,7 @@ import logging
 from django.utils import timezone
 
 from . import aviso_precos
-from .models import ImportacaoPrecos
+from .models import AtualizacaoPreco, ImportacaoPrecos
 from .services import importar_tabela_precos
 
 logger = logging.getLogger(__name__)
@@ -37,6 +37,13 @@ def registrar_importacao(arquivo, nome_arquivo, *, usuario=None, origem='manual'
     registro.sem_mudanca, registro.rejeitados = resumo['sem_mudanca'], resumo['rejeitados'][:500]
     registro.removidos = resumo['removidos'] + resumo['inativados']
     registro.save()
+    # O que mudou em cada produto ("Ver atualizações" no catálogo). Falhar aqui não desfaz a importação.
+    try:
+        AtualizacaoPreco.objects.bulk_create([
+            AtualizacaoPreco(importacao=registro, categoria=cat[:120], nome=nome[:255], tipo=tipo, antes=a, depois=d)
+            for cat, nome, tipo, a, d in resumo.get('mudancas') or []], batch_size=500)
+    except Exception:  # noqa: BLE001
+        logger.exception('Tabela de preços: histórico por produto não gravado')
 
     # A tabela já está gravada: daqui para baixo nada desfaz a importação.
     resultado = {'arquivo': registro.arquivo, 'envios': None, 'sku': resumo.get('sku'),

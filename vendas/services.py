@@ -302,4 +302,7 @@ def importar_tabela_precos(file_obj, sheets=None):
     depois = {(aba, nome): precos_do_item(valor, extra)
               for aba, produtos in lidos.items() for nome, (valor, extra) in produtos.items()}
     resumo['variacao'] = calcular_variacao(antes, depois)
+    # Produto a produto, para o "Ver atualizações" do catálogo (gravado em importacao.registrar_importacao).
+    from .aviso_precos import mudancas_por_produto
+    resumo['mudancas'] = mudancas_por_produto(antes, depois)
     return resumo

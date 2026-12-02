@@ -100,6 +100,43 @@ def calcular_variacao(antes, depois):
     return {'subiram': subiram, 'diminuiram': diminuiram, 'novos': novos, 'removidos': removidos, 'outros': outros}
 
 
+def _retrato_texto(p):
+    """O retrato de um produto em texto, para gravar em JSON (AtualizacaoPreco).
+
+    Cada valor vira '1234.56' (o banco guarda número; a planilha pode vir em Decimal ou texto):
+    assim só conta como mudança o que mudou de verdade.
+    """
+    from .slv import dinheiro
+
+    def txt(v):
+        d = dinheiro(v)
+        return str(d) if d is not None else None
+
+    tabela = {}
+    for grupo, conds in (p.get('tabela') or {}).items():
+        if isinstance(conds, dict):
+            linha = {str(c): txt(v) for c, v in conds.items() if txt(v) is not None}
+            if linha:
+                tabela[str(grupo)] = linha
+    return {'preco': txt(p.get('Preço')), 'pix': txt(p.get('PIX')), 'tabela': tabela or None}
+
+
+def mudancas_por_produto(antes, depois):
+    """Tudo o que mudou, produto a produto (inclusive só nas parcelas): [(categoria, nome, tipo, antes, depois)]."""
+    saida = []
+    for chave in sorted(antes.keys() | depois.keys()):
+        a, d = antes.get(chave), depois.get(chave)
+        if a is None:
+            saida.append((chave[0], chave[1], 'novo', None, _retrato_texto(d)))
+        elif d is None:
+            saida.append((chave[0], chave[1], 'removido', _retrato_texto(a), None))
+        else:
+            ra, rd = _retrato_texto(a), _retrato_texto(d)
+            if ra != rd:
+                saida.append((chave[0], chave[1], 'alterado', ra, rd))
+    return saida
+
+
 # ── Texto ──────────────────────────────────────────────────────────────────────
 
 def brl(valor):
