@@ -69,13 +69,22 @@ def minutos_de_almoco(status, agora=None):
     return _minutos((agora or timezone.localtime()) - comeco)
 
 
+def intervalo_do_dia(config, agora=None):
+    """(mínimo, longo) do intervalo para o dia de ``agora``: o do dia da semana, senão o geral."""
+    agora = agora or timezone.localtime()
+    if hasattr(config, 'intervalo_do_dia'):
+        return config.intervalo_do_dia(agora)
+    return (getattr(config, 'almoco_minimo_minutos', 60) or 0,
+            getattr(config, 'almoco_maximo_minutos', 65) or 65)
+
+
 def volta_do_almoco_liberada(status, config, agora=None):
     """(pode_voltar, faltam_minutos) — o almoço tem duração mínima.
 
     Quem bate a volta cedo demais gera um intervalo inválido na folha, que o
     RH depois tem de ajustar à mão. Barrar aqui evita criar o problema.
     """
-    minimo = getattr(config, 'almoco_minimo_minutos', 60) or 0
+    minimo = intervalo_do_dia(config, agora)[0] or 0
     if not minimo or not em_almoco(status):
         return True, 0
     decorridos = minutos_de_almoco(status, agora)
@@ -110,12 +119,12 @@ def avisos(status, config, agora=None):
 
     # 3. Almoço passou do limite.
     decorridos = minutos_de_almoco(status, agora)
-    maximo = getattr(config, 'almoco_maximo_minutos', 65) or 65
+    maximo = intervalo_do_dia(config, agora)[1] or 65
     if decorridos is not None and decorridos > maximo:
         horas, minutos = divmod(decorridos, 60)
         achados.append({
             'chave': ALMOCO_LONGO,
-            'titulo': 'Seu intervalo já passou de uma hora',
+            'titulo': f'Seu intervalo já passou de {maximo} minutos',
             'texto': (f'Você saiu para o almoço há {horas}h{minutos:02d}. '
                       f'Registre a volta para não gerar desconto na folha.'),
         })
@@ -146,7 +155,7 @@ def bloqueio(status, pendencias, config, agora=None):
     # 4. Em almoço: o portal só libera a volta.
     if getattr(config, 'bloquear_durante_almoco', False) and em_almoco(status):
         decorridos = minutos_de_almoco(status, agora) or 0
-        minimo = getattr(config, 'almoco_minimo_minutos', 60) or 0
+        minimo = intervalo_do_dia(config, agora)[0] or 0
         return {
             'motivo': EM_ALMOCO,
             'titulo': 'Bom almoço!',
@@ -154,6 +163,7 @@ def bloqueio(status, pendencias, config, agora=None):
                       'intervalo.'),
             'minutos': decorridos,
             'falta_para_o_minimo': max(0, minimo - decorridos),
+            'minimo': minimo,
         }
 
     # 5. Não bateu a entrada.

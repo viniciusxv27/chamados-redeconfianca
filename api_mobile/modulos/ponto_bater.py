@@ -79,7 +79,7 @@ def estado_do_registro(user, config):
         'registro_desligado': not (config.permitir_bater_ponto or config.permitir_ponto_atrasado),
         'url_relogio_web': portal['url_relogio_web'],
         'exige_foto': bool(config.exigir_foto),
-        'almoco_minimo_minutos': config.almoco_minimo_minutos,
+        'almoco_minimo_minutos': config.intervalo_do_dia()[0],  # o do dia da semana (02/12/2026)
         'disponivel': False,
         'motivo': None,
         'situacao': None, 'rotulo': None, 'proxima_acao': 'ENTRADA', 'dentro': False, 'desde': None,

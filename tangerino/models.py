@@ -2,6 +2,7 @@ from datetime import time
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 def _hhmm(minutos, com_sinal=False):
@@ -88,6 +89,11 @@ class ConfiguracaoTangerino(models.Model):
     almoco_maximo_minutos = models.PositiveSmallIntegerField(
         default=65, verbose_name='Intervalo considerado longo (minutos)',
         help_text='Acima disso o portal avisa que o almoço passou da hora.')
+    # Por dia da semana (02/12/2026): {"0": {"minimo": 60, "maximo": 65}, …} com 0 = segunda … 6 = domingo.
+    # Dia sem valor (ou valor vazio) usa os dois campos acima.
+    intervalos_por_dia = models.JSONField(
+        null=True, blank=True, verbose_name='Intervalo por dia da semana',
+        help_text='Mínimo e longo de cada dia da semana; vazio = usa o geral.')
     lembrete_almoco_hora = models.TimeField(
         default=time(16, 0), verbose_name='Hora do lembrete de almoço',
         help_text='Se não houver saída para o intervalo até esta hora, avisa.')
@@ -124,6 +130,28 @@ class ConfiguracaoTangerino(models.Model):
 
     def __str__(self):
         return 'Configuração do módulo Ponto e Férias'
+
+    DIAS_DA_SEMANA = ('Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo')
+
+    def intervalo_do_dia(self, dia=None):
+        """(mínimo, longo) do intervalo no dia da semana de ``dia`` (date/datetime; hoje se None)."""
+        if dia is None:
+            dia = timezone.localdate()
+        minimo, maximo = self.almoco_minimo_minutos, self.almoco_maximo_minutos
+        proprio = (self.intervalos_por_dia or {}).get(str(dia.weekday())) or {}
+        if proprio.get('minimo'):
+            minimo = int(proprio['minimo'])
+        if proprio.get('maximo'):
+            maximo = int(proprio['maximo'])
+        return minimo, maximo
+
+    def intervalos_da_semana(self):
+        """Uma linha por dia (segunda a domingo) para a tela de configuração."""
+        dados = self.intervalos_por_dia or {}
+        return [{'indice': i, 'nome': nome,
+                 'minimo': (dados.get(str(i)) or {}).get('minimo') or '',
+                 'maximo': (dados.get(str(i)) or {}).get('maximo') or ''}
+                for i, nome in enumerate(self.DIAS_DA_SEMANA)]
 
     def save(self, *args, **kwargs):
         self.pk = 1                       # singleton

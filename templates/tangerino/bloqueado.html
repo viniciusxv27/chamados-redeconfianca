@@ -30,7 +30,7 @@
         <p class="text-sm text-amber-700 mt-2">
           <i class="fas fa-hourglass-half mr-1"></i>
           A volta libera em {{ motivo.falta_para_o_minimo }} minuto(s) —
-          o intervalo precisa ter pelo menos {{ config.almoco_minimo_minutos }} minutos.
+          o intervalo precisa ter pelo menos {{ motivo.minimo|default:config.almoco_minimo_minutos }} minutos.
         </p>
         {% else %}
         <p class="text-sm text-emerald-700 mt-2">

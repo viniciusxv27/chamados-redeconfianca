@@ -564,7 +564,7 @@ def api_bater_ponto(request):
                 return JsonResponse(
                     {'sucesso': False, 'motivo': 'ALMOCO_CURTO', 'faltam_minutos': faltam,
                      'erro': f'O intervalo precisa ter pelo menos '
-                             f'{config.almoco_minimo_minutos} minutos. '
+                             f'{regras.intervalo_do_dia(config)[0]} minutos. '
                              f'Faltam {faltam} minuto(s) para você poder '
                              f'registrar a volta.'},
                     status=400)
@@ -1263,6 +1263,17 @@ def configuracao(request):
             bruto = (request.POST.get(campo) or '').strip()
             if bruto.isdigit() and minimo <= int(bruto) <= maximo:
                 setattr(config, campo, int(bruto))
+        # Intervalo por dia da semana (02/12/2026): vazio = usa o geral; fora de 1–240 é ignorado.
+        por_dia = {}
+        for i in range(7):
+            dia = {}
+            for chave, nome in (('minimo', f'intervalo_minimo_{i}'), ('maximo', f'intervalo_longo_{i}')):
+                bruto = (request.POST.get(nome) or '').strip()
+                if bruto.isdigit() and 1 <= int(bruto) <= 240:
+                    dia[chave] = int(bruto)
+            if dia:
+                por_dia[str(i)] = dia
+        config.intervalos_por_dia = por_dia or None
         for campo in ('lembrete_almoco_hora', 'entrada_manha_de', 'entrada_manha_ate'):
             hora = parse_time(request.POST.get(campo) or '')
             if hora:
