@@ -162,8 +162,12 @@ def _observacao(d, descricao, forma, loja):
     return '\n'.join(partes)
 
 
-def analisar(texto, lojas_permitidas=None):
-    """Lê o arquivo sem gravar nada. ``lojas_permitidas``: None = todas; senão os ids que a pessoa vê."""
+def analisar(texto, lojas_permitidas=None, incluir_pagas=False):
+    """Lê o arquivo sem gravar nada. ``lojas_permitidas``: None = todas; senão os ids que a pessoa vê.
+
+    ``incluir_pagas`` (recarga do Financeiro): as já pagas entram em ``novos`` com ``_pago`` = a linha lida,
+    para quem chama lançar a baixa; sem isso ficam de fora (só em ``pagas``).
+    """
     a = Analise()
     lojas, normalizar = _lojas_por_nome()
     contas = {c.conta: c for c in ContaBancaria.objects.all() if c.conta}
@@ -190,9 +194,11 @@ def analisar(texto, lojas_permitidas=None):
             continue
         pago = _dinheiro(d.get('valor pago')) or Decimal('0')
         situacao = chave_texto(d.get('situacao'))
-        if d.get('data de pagamento') or pago > 0 or (situacao and situacao != 'a pagar'):
+        foi_paga = bool(d.get('data de pagamento') or pago > 0 or (situacao and situacao != 'a pagar'))
+        if foi_paga:
             a.pagas.append((n, fornecedor, vencimento, valor))
-            continue
+            if not incluir_pagas:
+                continue
         loja = lojas.get(normalizar(d.get('filial')))
         if lojas_permitidas is not None and (loja is None or loja.id not in lojas_permitidas):
             a.rejeitadas.append((n, f'filial fora das suas lojas: "{d.get("filial", "")}"'))
@@ -229,6 +235,7 @@ def analisar(texto, lojas_permitidas=None):
             'grupo': uuid.uuid5(NAMESPACE_MOVIMENTO, movimento) if movimento else uuid.uuid4(),
             'observacao': _observacao(d, descricao, forma, loja),
             '_plano': (grupo_plano, despesa) if despesa else None,
+            '_pago': d if foi_paga else None,
         })
     return a
 
@@ -275,7 +282,7 @@ def importar(analise, nome_arquivo='', usuario=None, request=None):
     planos = _criar_planos({n['_plano'] for n in analise.novos if n['_plano']})
     titulos = []
     for n in analise.novos:
-        campos = {k: v for k, v in n.items() if k != '_plano'}
+        campos = {k: v for k, v in n.items() if not k.startswith('_')}
         titulos.append(Titulo(plano=planos.get(n['_plano']), criado_por=usuario, **campos))
     Titulo.objects.bulk_create(titulos, batch_size=200)
     if titulos:
