@@ -93,6 +93,16 @@ try:
       and recebida.baixas.get().conta.tipo == 'CAIXA' and recebida.plano.tipo == 'RECEITA' and recebida.pessoa_nome == 'ZZ CLIENTE')
     t('valor R$ 0,00 fica de fora (com o motivo)', len(rej) == 1 and 'R$ 0,00' in rej[0][1])
     t('parcela 1/2 lida', Titulo.objects.get(numero_movimento='ZZ800002').parcelas == 2)
+
+    # relatório mais novo: a aberta foi recebida e entrou uma linha nova; nada duplica
+    MAIS_NOVO = RECEBER.replace('A Receber;01/12/2026;05/12/2026;;PIX', 'Recebido;01/12/2026;05/12/2026;01/12/2026;Dinheiro') + \
+        "A Receber;02/12/2026;06/12/2026;;PIX;GLÓRIA;;ZZ Venda Teste;;;;ZZ NOVO;;;ZZ800004;;;'1/1';;;Não;;;;ZZ;25,00;0,00;0,00;0,00;0,00;25,00;0,00;\n"
+    novos, planos, _s, _r = carga_legado.itens_receber(MAIS_NOVO)
+    r = carga_legado.atualizar(novos, planos, 'RECEBER')
+    t('atualizar: existente ganha a baixa, novo é criado, nada duplica',
+      r['baixa_nova'] == 1 and r['novos'] == 1 and r['ja_existia'] == 1
+      and Titulo.objects.get(numero_movimento='ZZ800002').status == 'QUITADO'
+      and Titulo.objects.filter(numero_movimento__startswith='ZZ8').count() == 3, dict(r))
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

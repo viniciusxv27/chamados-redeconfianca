@@ -2575,14 +2575,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    window.addEventListener('beforeunload', function (event) {
-        const hasPending = Object.keys(window.pendingReasons || {}).length > 0;
-        const hasDraftText = Object.values(window.reasonDrafts || {}).some((v) => (v || '').trim().length > 0);
-        if (hasPending || hasDraftText) {
-            event.preventDefault();
-            event.returnValue = '';
-        }
-    });
+    // Sem aviso de "sair da página": o carrinho e os rascunhos ficam salvos (navegador + servidor).
 });
 </script>
 {% endblock %}

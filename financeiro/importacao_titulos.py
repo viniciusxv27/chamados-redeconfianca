@@ -162,7 +162,7 @@ def _observacao(d, descricao, forma, loja):
     return '\n'.join(partes)
 
 
-def analisar(texto, lojas_permitidas=None, incluir_pagas=False):
+def analisar(texto, lojas_permitidas=None, incluir_pagas=False, pular_existentes=True):
     """Lê o arquivo sem gravar nada. ``lojas_permitidas``: None = todas; senão os ids que a pessoa vê.
 
     ``incluir_pagas`` (recarga do Financeiro): as já pagas entram em ``novos`` com ``_pago`` = a linha lida,
@@ -214,7 +214,7 @@ def analisar(texto, lojas_permitidas=None, incluir_pagas=False):
             a.repetidas.append((n, fornecedor, vencimento, valor))
             continue
         vistos.add(chave)
-        if chave in (ja_movimento if movimento else ja_sem_movimento):
+        if pular_existentes and chave in (ja_movimento if movimento else ja_sem_movimento):
             a.ja_existem += 1
             continue
 

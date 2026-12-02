@@ -13,7 +13,7 @@ import csv
 import io
 import re
 import uuid
-from collections import Counter, OrderedDict
+from collections import Counter, defaultdict, OrderedDict
 from datetime import date
 from decimal import Decimal
 
@@ -130,9 +130,14 @@ def carregar_extrato(texto, usuario=None):
 # ── Contas a pagar ──────────────────────────────────────────────────────────
 def carregar_pagar(texto, usuario=None):
     """Todas as linhas: em aberto como título; pagas como título + baixa na conta do "Débito"."""
+    novos, planos, sem_loja, rejeitadas = itens_pagar(texto)
+    return _gravar(novos, planos, usuario), sem_loja, rejeitadas
+
+
+def itens_pagar(texto, pular_existentes=True):
     sede = _sede()
     contas = {c.conta: c for c in ContaBancaria.objects.all() if c.conta}
-    analise = imp.analisar(texto, incluir_pagas=True)
+    analise = imp.analisar(texto, incluir_pagas=True, pular_existentes=pular_existentes)
     for item in analise.novos:
         if item['conta_prevista'] is None and 'Débito: Caixa' in (item['observacao'] or '').split('\n'):
             item['conta_prevista'] = conta_caixa()
@@ -148,7 +153,7 @@ def carregar_pagar(texto, usuario=None):
             item['observacao'] = '\n'.join(l for l in item['observacao'].split('\n') if l != f'Filial: {SEDE}')
     planos = imp._criar_planos({n['_plano'] for n in analise.novos if n['_plano']})
     sem_loja = Counter({k: v for k, v in analise.sem_loja.items() if k.upper() != SEDE})
-    return _gravar(analise.novos, planos, usuario), sem_loja, analise.rejeitadas + [
+    return analise.novos, planos, sem_loja, analise.rejeitadas + [
         (n, f'linha repetida no arquivo ({f}, {v:%d/%m/%Y}, R$ {val})') for n, f, v, val in analise.repetidas]
 
 
@@ -185,6 +190,11 @@ def _planos_receita(nomes):
 
 
 def carregar_receber(texto, usuario=None):
+    novos, planos, sem_loja, rejeitadas = itens_receber(texto)
+    return _gravar(novos, planos, usuario), sem_loja, rejeitadas
+
+
+def itens_receber(texto):
     lojas, normalizar = imp._lojas_por_nome()
     sede = _sede()
     caixa = conta_caixa()
@@ -239,7 +249,7 @@ def carregar_receber(texto, usuario=None):
                               'juros': imp._dinheiro(d.get('juros (r$)')) or Decimal('0'), 'desconto': Decimal('0'),
                               'conta': caixa}
         novos.append(item)
-    return _gravar(novos, planos, usuario), sem_loja, rejeitadas
+    return novos, planos, sem_loja, rejeitadas
 
 
 # ── Gravar títulos e baixas ─────────────────────────────────────────────────
@@ -263,3 +273,36 @@ def _gravar(novos, planos, usuario):
         feitas += 1
     return {'titulos': len(titulos), 'baixas': feitas, 'sem_conta': sem_conta,
             'valor': sum((t.valor for t in titulos), Decimal('0'))}
+
+
+# ── Atualizar com um relatório mais novo (sem apagar nada) ─────────────────
+def atualizar(novos, planos, tipo, usuario=None):
+    """Relatório mais novo do mesmo período. O par é Nº do movimento + vencimento + valor (o mesmo movimento
+    tem várias linhas no mesmo dia, uma por forma de pagamento). O que já existe ganha a baixa se agora está
+    pago/recebido; o que não existe é criado. Nada é apagado nem tem o valor trocado. Devolve o resumo."""
+    existentes = defaultdict(list)
+    for t in Titulo.objects.filter(tipo=tipo).exclude(status='CANCELADO').order_by('id'):
+        existentes[(t.numero_movimento, t.vencimento, t.valor)].append(t)
+    criar, resumo = [], Counter()
+    for n in novos:
+        par = existentes.get((n['numero_movimento'], n['vencimento'], n['valor']))
+        if not par:
+            criar.append(n)
+            continue
+        t = par.pop(0)
+        b = n.get('_baixa')
+        if b and t.status in ('ABERTO', 'PARCIAL'):
+            if b['conta'] is None:
+                resumo['pago_sem_conta'] += 1
+            else:
+                servicos.baixar(t, b['data'], min(b['valor'], t.saldo), b['conta'], t.forma, juros=b['juros'],
+                                desconto=b['desconto'], observacao='Baixa importada do relatório do sistema antigo',
+                                usuario=usuario)
+                resumo['baixa_nova'] += 1
+                continue
+        resumo['ja_existia'] += 1
+    gravado = _gravar(criar, planos, usuario)
+    resumo['novos'] = gravado['titulos']
+    resumo['novos_com_baixa'] = gravado['baixas']
+    resumo['valor_novos'] = gravado['valor']
+    return resumo
