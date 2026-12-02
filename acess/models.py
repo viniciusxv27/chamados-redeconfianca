@@ -32,7 +32,10 @@ MOTIVOS_CHAMADO = [
 ]
 # Só para Solicitação: nasce da transferência de loja lançada no Quadro de HC (não aparece no Suporte).
 MOTIVO_TRANSFERENCIA = 'TRANSFERENCIA'
-MOTIVOS_SOLICITACAO = MOTIVOS_CHAMADO + [(MOTIVO_TRANSFERENCIA, 'Transferência de loja')]
+# Pedido feito no Quadro de HC dentro do Acess que não muda a loja (só o cargo): o time trata e responde.
+MOTIVO_MOVIMENTACAO = 'MOVIMENTACAO_HC'
+MOTIVOS_SOLICITACAO = MOTIVOS_CHAMADO + [(MOTIVO_TRANSFERENCIA, 'Transferência de loja'),
+                                         (MOTIVO_MOVIMENTACAO, 'Mudança de cargo (Quadro de HC)')]
 
 
 class AcessoAcess(models.Model):
@@ -298,6 +301,9 @@ class Solicitacao(models.Model):
     transferir_de = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     transferir_para = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     executar_em = models.DateField('Dia da transferência', null=True, blank=True, db_index=True)
+    # Quem muda (o usuário do portal): o pedido feito pelo Quadro de HC do Acess pode não ter ficha.
+    pessoa = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='+', help_text='Quem muda de loja/cargo (pedidos do Quadro de HC).')
     resposta = models.TextField(max_length=1000, blank=True)
     tratado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='+')
@@ -317,6 +323,14 @@ class Solicitacao(models.Model):
     @property
     def e_transferencia(self):
         return self.motivo == MOTIVO_TRANSFERENCIA
+
+    @property
+    def e_movimentacao(self):
+        return self.motivo == MOTIVO_MOVIMENTACAO
+
+    @property
+    def do_quadro(self):
+        return self.motivo in (MOTIVO_TRANSFERENCIA, MOTIVO_MOVIMENTACAO)
 
     @property
     def transferencia_para_fazer(self):

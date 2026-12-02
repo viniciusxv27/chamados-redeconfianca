@@ -1,0 +1,25 @@
+{% comment %}Uma pessoa do Quadro de HC no Acess (só leitura). p = linha de quadro_hc.servicos._pessoa; b = bloco da loja (ou nada).{% endcomment %}
+<div class="qh-pessoa{% if p.afastado %} afastado{% endif %}" data-item data-funcao="{{ p.grupo }}"
+     data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} {{ p.cidade|lower }}"
+     {% if p.novo %}data-novo{% endif %} {% if p.afastado %}data-afastado{% endif %} {% if p.agendadas %}data-agendada{% endif %}
+     {% if p.pedido %}data-pedido{% endif %} {% if p.exp1_alerta == 'proxima' or p.exp2_alerta == 'proxima' %}data-alerta{% endif %}>
+    <span class="qh-ini" aria-hidden="true">{{ p.iniciais }}</span>
+    <div class="min-w-0 flex-1">
+        <p class="qh-nome">{{ p.nome }}{% if p.login %} <span class="text-[11px] font-normal text-gray-500 tabular">· {{ p.login }}</span>{% endif %}</p>
+        <p class="qh-sub">{{ p.cargo|default:"sem cargo" }}{% if p.grupo != p.cargo_grupo %} · conta como {{ p.grupo|lower }}{% endif %}{% if p.contratacao %} · desde {{ p.contratacao|date:"d/m/Y" }}{% endif %}</p>
+        <div class="qh-marcas">
+            {% if p.origem_funcao == 'grupo' %}<span class="ac-chip bg-sky-50 text-sky-700" title="No grupo GERENTES e lotado na loja"><i class="fas fa-user-tie"></i>gerente pelo grupo</span>{% endif %}
+            {% if p.ajuste.setor_nome %}<span class="ac-chip bg-gray-100 text-gray-700" title="Ajuste manual: {{ p.ajuste.motivo }}"><i class="fas fa-sliders"></i>conta na {{ p.ajuste.setor_nome }}</span>{% endif %}
+            {% if p.afastado %}<span class="ac-chip bg-gray-100 text-gray-700"><i class="fas fa-bed"></i>afastado · {{ p.ajuste.afastamento_nome|lower }}</span>{% elif p.status %}<span class="ac-chip bg-gray-100 text-gray-700">{{ p.status|lower }}</span>{% endif %}
+            {% if p.novo %}<span class="ac-chip bg-emerald-50 text-emerald-700"><i class="fas fa-seedling"></i>novo</span>{% endif %}
+            {% if p.exp1_alerta == 'proxima' %}<span class="ac-chip bg-amber-100 text-amber-800" title="Fim da 1ª experiência (45 dias)"><i class="fas fa-bell"></i>45 dias em {{ p.exp1|date:"d/m" }}</span>{% endif %}
+            {% if p.exp2_alerta == 'proxima' %}<span class="ac-chip bg-amber-100 text-amber-800" title="Fim da 2ª experiência (90 dias)"><i class="fas fa-bell"></i>90 dias em {{ p.exp2|date:"d/m" }}</span>{% endif %}
+            {% if p.sai_em %}<span class="ac-chip bg-red-100 text-red-700"><i class="fas fa-door-open"></i>sai em {{ p.sai_em|date:"d/m/Y" }}</span>{% endif %}
+            {% for a in p.agendadas %}<span class="ac-chip bg-sky-50 text-sky-700" title="{{ a.resumo }}"><i class="far fa-calendar"></i>{{ a.data|date:"d/m" }}: movimentação agendada no quadro</span>{% endfor %}
+            {% if p.pedido %}<span class="ac-chip bg-amber-100 text-amber-800" title="{{ p.pedido.descricao }}"><i class="fas fa-inbox"></i>{{ p.pedido.numero }} aguardando{% if p.pedido.transferir_para %} · para {{ p.pedido.transferir_para.name }}{% endif %}</span>{% endif %}
+        </div>
+    </div>
+    {% if pode_pedir and not p.pedido %}
+    <button type="button" class="ac-btn ac-btn-claro ac-btn-mini flex-shrink-0" data-pedir="{{ p.id }}" data-nome="{{ p.nome }}" data-cargo="{{ p.cargo }}" data-loja="{{ b.setor.name|default:'' }}" aria-label="Pedir movimentação de {{ p.nome }}"><i class="fas fa-people-arrows"></i><span class="hidden sm:inline">Pedir</span></button>
+    {% endif %}
+</div>

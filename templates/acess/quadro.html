@@ -1,0 +1,217 @@
+{% extends 'acess/base.html' %}
+{% block ac_titulo %}Acess · Quadro de HC{% endblock %}
+{% block ac_cabecalho %}Quadro de HC{% endblock %}
+{% block ac_subtitulo %}Quem está em cada loja, com cargo e situação — o mesmo quadro do Quadro de HC, só para ver. Movimentação vira pedido em Solicitações.{% endblock %}
+
+{% block ac_conteudo %}
+<style>
+    .qh-kpis { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; }
+    @media (min-width:640px) { .qh-kpis { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+    .qh-kpi { padding:.7rem .9rem; text-align:left; }
+    .qh-kpi b { display:block; font-size:1.35rem; line-height:1.2; color:var(--ac-campo-txt); font-variant-numeric:tabular-nums; }
+    .qh-kpi span { font-size:.72rem; color:var(--ac-label); }
+    .qh-kpi[aria-pressed="true"] { box-shadow:0 0 0 2px var(--ac-tab-linha); }
+    .qh-pilula { display:inline-flex; align-items:center; gap:.35rem; padding:.3rem .7rem; border-radius:9999px; font-size:.78rem; font-weight:600;
+        border:1px solid var(--ac-claro-borda); background:var(--ac-claro-bg); color:var(--ac-claro-txt); }
+    .qh-pilula[aria-pressed="true"] { border-color:var(--ac-tab-linha); background:var(--ac-tab-bg); color:var(--ac-tab-txt); }
+    .qh-filtros { display:grid; grid-template-columns:1fr; gap:.5rem; }
+    @media (min-width:768px) { .qh-filtros { grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)); } }
+    .qh-lojas { display:grid; grid-template-columns:minmax(0,1fr); gap:.75rem; }
+    @media (min-width:1024px) { .qh-lojas { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    .qh-pessoa { display:flex; align-items:flex-start; gap:.6rem; padding:.55rem .9rem; border-top:1px solid var(--ac-borda-suave); }
+    .qh-pessoa.afastado { opacity:.55; }
+    .qh-ini { width:2rem; height:2rem; border-radius:9999px; flex-shrink:0; display:flex; align-items:center; justify-content:center;
+        font-size:.7rem; font-weight:700; background:var(--ac-n-bg); color:var(--ac-n-txt); }
+    .qh-nome { font-weight:600; color:var(--ac-campo-txt); overflow-wrap:anywhere; }
+    .qh-sub { font-size:.75rem; color:var(--ac-label); overflow-wrap:anywhere; }
+    .qh-marcas { display:flex; flex-wrap:wrap; gap:.25rem; margin-top:.25rem; }
+    .qh-oculto { display:none !important; }
+</style>
+
+<div class="qh-kpis mb-4">
+    <div class="ac-card qh-kpi"><b>{{ q.total }}</b><span>Pessoas no quadro</span></div>
+    <div class="ac-card qh-kpi"><b>{{ q.lojas }}</b><span>Lojas</span></div>
+    <button type="button" class="ac-card qh-kpi" data-rapido="sem-gerente" aria-pressed="false"><b class="{% if q.sem_gerente %}!text-red-600{% endif %}">{{ q.sem_gerente }}</b><span>Lojas sem gerente</span></button>
+    <button type="button" class="ac-card qh-kpi" data-rapido="vaga" aria-pressed="false"><b>{{ q.vagas }}</b><span>Vagas em aberto</span></button>
+    <button type="button" class="ac-card qh-kpi" data-rapido="alerta" aria-pressed="false"><b>{{ q.exp_proximas }}</b><span>Experiência em 7 dias</span></button>
+</div>
+
+<div class="ac-card p-3 mb-4 space-y-2.5">
+    <div class="qh-filtros">
+        <input type="search" id="qhBusca" class="ac-input" placeholder="Buscar nome, login, cargo ou cidade…" aria-label="Buscar no quadro">
+        <select id="qhCarteira" class="ac-input" aria-label="Carteira"><option value="">Todas as carteiras</option>{% for c in q.carteiras %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
+        <select id="qhLoja" class="ac-input" aria-label="Loja"><option value="">Todas as lojas</option>{% for c in q.carteiras %}{% for b in c.lojas %}<option value="{{ b.setor.id }}">{{ b.setor.name }}</option>{% endfor %}{% endfor %}</select>
+        <select id="qhFuncao" class="ac-input" aria-label="Função"><option value="">Todas as funções</option>{% for f in funcoes_hc %}<option>{{ f }}</option>{% endfor %}</select>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" class="qh-pilula" data-rapido="novo" aria-pressed="false"><i class="fas fa-seedling text-green-500"></i>Novos</button>
+        <button type="button" class="qh-pilula" data-rapido="afastado" aria-pressed="false"><i class="fas fa-bed text-gray-400"></i>Afastados</button>
+        <button type="button" class="qh-pilula" data-rapido="agendada" aria-pressed="false"><i class="far fa-calendar text-sky-500"></i>Movimentação agendada</button>
+        <button type="button" class="qh-pilula" data-rapido="pedido" aria-pressed="false"><i class="fas fa-inbox text-amber-500"></i>Com pedido aberto</button>
+        <button type="button" class="ac-btn ac-btn-claro ac-btn-mini ml-auto" id="qhLimpar"><i class="fas fa-eraser"></i>Limpar</button>
+    </div>
+    <p class="text-[11px] text-gray-500" id="qhContagem" aria-live="polite"></p>
+</div>
+
+<p id="qhVazio" class="ac-card p-6 mb-6 text-center text-sm text-gray-500 qh-oculto">Nenhuma loja ou pessoa com esses filtros.</p>
+{% for c in q.carteiras %}
+<section class="mb-6" data-carteira="{{ c.id }}">
+    <div class="flex items-baseline gap-2 flex-wrap mb-2">
+        <h2 class="text-base font-bold text-gray-900">{{ c.nome }}</h2>
+        {% if c.coordenacao %}<span class="text-xs text-gray-500">{{ c.coordenacao }}</span>{% endif %}
+        <span class="text-xs text-gray-500">· {{ c.total }} pessoa{{ c.total|pluralize }}{% if c.vagas %} · {{ c.vagas }} vaga{{ c.vagas|pluralize }}{% endif %}</span>
+    </div>
+    <div class="qh-lojas">
+        {% for b in c.lojas %}
+        <article class="ac-card overflow-hidden" data-loja="{{ b.setor.id }}" {% if b.sem_gerente %}data-sem-gerente{% endif %}>
+            <div class="px-4 py-3 flex items-start gap-2 flex-wrap">
+                <div class="min-w-0 flex-1">
+                    <h3 class="font-semibold text-gray-900">{{ b.setor.name }}</h3>
+                    <p class="text-[11px] text-gray-500">{{ b.total }} pessoa{{ b.total|pluralize }}{% if b.total_previsto %} · previsto {{ b.total_previsto }}{% if b.falta %} · faltam {{ b.falta }}{% endif %}{% endif %}</p>
+                </div>
+                {% if b.sem_gerente %}<span class="ac-chip bg-red-100 text-red-700"><i class="fas fa-triangle-exclamation"></i>sem gerente</span>{% endif %}
+            </div>
+            {% if b.resumo %}<div class="px-4 pb-2 flex flex-wrap gap-1">{% for grupo, n in b.resumo %}<span class="ac-chip bg-gray-100 text-gray-700">{{ grupo }}: {{ n }}</span>{% endfor %}</div>{% endif %}
+            {% for p in b.pessoas %}{% include 'acess/_quadro_pessoa.html' %}{% endfor %}
+            {% for v in b.vagas %}
+            <div class="qh-pessoa" data-item data-vaga data-funcao="" data-busca="vaga em aberto {{ v.cargo|lower }}">
+                <span class="qh-ini" aria-hidden="true"><i class="fas fa-user-clock"></i></span>
+                <div class="min-w-0"><p class="qh-nome">Vaga em aberto</p><p class="qh-sub">{{ v.cargo }}{% if v.observacao %} · {{ v.observacao }}{% endif %}</p></div>
+            </div>
+            {% endfor %}
+            {% for v in b.vagas_previstas %}
+            <div class="qh-pessoa" data-item data-vaga data-funcao="{{ v.grupo }}" data-busca="vaga em aberto {{ v.grupo|lower }} hc previsto">
+                <span class="qh-ini" aria-hidden="true"><i class="fas fa-user-clock"></i></span>
+                <div class="min-w-0"><p class="qh-nome">Vaga em aberto</p><p class="qh-sub">{{ v.grupo }} · HC previsto {{ v.previsto }}, hoje {{ v.real }}</p></div>
+            </div>
+            {% endfor %}
+        </article>
+        {% endfor %}
+    </div>
+</section>
+{% endfor %}
+
+{% if q.sem_loja %}
+<section class="mb-6" data-carteira="sem-loja">
+    <h2 class="text-base font-bold text-gray-900 mb-2">Sem loja no cadastro <span class="text-xs font-normal text-gray-500">· {{ q.sem_loja|length }}</span></h2>
+    <article class="ac-card overflow-hidden" data-loja="">
+        {% for p in q.sem_loja %}{% include 'acess/_quadro_pessoa.html' %}{% endfor %}
+    </article>
+</section>
+{% endif %}
+
+<section class="mb-6">
+    <h2 class="text-base font-bold text-gray-900 mb-1">Pedidos de movimentação</h2>
+    <p class="text-xs text-gray-500 mb-2">Os últimos pedidos feitos aqui e as transferências que vieram do Quadro de HC. O time trata em <a href="{% url 'acess:solicitacoes' %}?status=todas" class="text-amber-700 hover:underline">Solicitações</a>.</p>
+    <div class="ac-card overflow-hidden">
+        {% for s in recentes %}
+        <div class="qh-pessoa items-center flex-wrap">
+            <span class="ac-chip bg-gray-100 text-gray-700 tabular">{{ s.numero }}</span>
+            <div class="min-w-0 flex-1">
+                <p class="qh-nome">{% firstof s.pessoa.get_full_name s.colaborador.nome "—" %}</p>
+                <p class="qh-sub">{% if s.e_transferencia %}{{ s.transferir_de.name|default:"sem loja" }} → {{ s.transferir_para.name|default:"—" }}{% else %}{{ s.get_motivo_display }}{% endif %}{% if s.executar_em %} · dia {{ s.executar_em|date:"d/m/Y" }}{% endif %} · pedido por {% firstof s.solicitante.get_full_name s.solicitante.email %}{% if not s.movimentacao_hc_id %} no Acess{% endif %}</p>
+                {% if s.resposta %}<p class="qh-sub mt-0.5"><strong>Resposta:</strong> {{ s.resposta }}</p>{% endif %}
+            </div>
+            <span class="ac-chip {% if s.status == 'ABERTA' %}bg-amber-100 text-amber-800{% elif s.status == 'EM_CHAMADO' %}bg-indigo-50 text-indigo-700{% elif s.status == 'RESOLVIDA' %}s-OK{% else %}bg-red-100 text-red-700{% endif %}">{{ s.get_status_display }}</span>
+        </div>
+        {% empty %}
+        <p class="p-6 text-center text-sm text-gray-400">Nenhum pedido de movimentação ainda.</p>
+        {% endfor %}
+    </div>
+</section>
+
+{% if pode_pedir %}
+<div class="ac-modal" id="qhPedido" role="dialog" aria-modal="true" aria-labelledby="qhPedidoTitulo">
+    <div class="sm:max-w-lg">
+        <form method="post" action="{% url 'acess:quadro_pedir' %}" class="p-5 space-y-3" id="qhPedidoForm">{% csrf_token %}
+            <input type="hidden" name="colaborador">
+            <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 id="qhPedidoTitulo" class="text-lg font-bold text-gray-900">Pedir movimentação</h2>
+                    <p class="text-sm text-gray-600" data-qh-quem></p>
+                </div>
+                <button type="button" class="ac-copiar" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button>
+            </div>
+            <p class="text-xs p-2 rounded-lg bg-amber-50 text-amber-900">O quadro não muda daqui: o pedido vai para Solicitações do Acess e quem gerencia o Quadro de HC é avisado para lançar a movimentação.</p>
+            <div><label class="ac-label" for="qhNovaLoja">Nova loja</label>
+                <select name="novo_setor" id="qhNovaLoja" class="ac-input"><option value="">Continua na mesma loja</option>{% for x in setores %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></div>
+            <div><label class="ac-label" for="qhNovoCargo">Novo cargo</label>
+                <input name="novo_cargo" id="qhNovoCargo" class="ac-input" list="qhCargos" maxlength="100" placeholder="Deixe vazio se o cargo não muda" autocomplete="off">
+                <datalist id="qhCargos">{% for c in cargos %}<option value="{{ c }}">{% endfor %}</datalist></div>
+            <div><label class="ac-label" for="qhData">Dia da movimentação</label>
+                <input type="date" name="data" id="qhData" class="ac-input" min="{{ hoje|date:'Y-m-d' }}" value="{{ hoje|date:'Y-m-d' }}" required></div>
+            <div><label class="ac-label" for="qhObs">Observação</label>
+                <textarea name="observacao" id="qhObs" rows="2" maxlength="500" class="ac-input" placeholder="Opcional"></textarea></div>
+            {% if pode_pedir_desligamento %}<p class="text-xs text-gray-500">Desligamento tem pedido próprio: <a href="{% url 'acess:pedir_desligamento' %}" class="text-amber-700 hover:underline">Pedir desligamento</a>.</p>{% endif %}
+            <div class="flex gap-2 justify-end pt-1">
+                <button type="button" class="ac-btn ac-btn-claro" data-fechar>Cancelar</button>
+                <button class="ac-btn ac-btn-pri"><i class="fas fa-paper-plane"></i>Enviar pedido</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+    var $ = function (s) { return document.querySelector(s); }, $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+    var rapido = '';
+    function normal(t) { return (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function filtrar() {
+        var termo = normal($('#qhBusca').value.trim()), carteira = $('#qhCarteira').value, loja = $('#qhLoja').value,
+            funcao = $('#qhFuncao').value, pessoas = 0, filtrando = !!(termo || funcao || rapido);
+        $$('[data-carteira]').forEach(function (sec) {
+            var lojasVisiveis = 0, mostraCarteira = !carteira || sec.dataset.carteira === carteira;
+            sec.querySelectorAll('[data-loja]').forEach(function (card) {
+                var mostraLoja = mostraCarteira && (!loja || card.dataset.loja === loja)
+                    && (rapido !== 'sem-gerente' || card.hasAttribute('data-sem-gerente')), itens = 0;
+                card.querySelectorAll('[data-item]').forEach(function (it) {
+                    var ok = mostraLoja && (!termo || normal(it.dataset.busca).indexOf(termo) > -1)
+                        && (!funcao || it.dataset.funcao === funcao)
+                        && (!rapido || rapido === 'sem-gerente' || it.hasAttribute('data-' + rapido));
+                    it.classList.toggle('qh-oculto', !ok);
+                    if (ok) { itens++; if (!it.hasAttribute('data-vaga')) pessoas++; }
+                });
+                var ver = mostraLoja && (itens > 0 || (!filtrando && rapido !== 'sem-gerente') || (rapido === 'sem-gerente' && !termo && !funcao));
+                card.classList.toggle('qh-oculto', !ver);
+                if (ver) lojasVisiveis++;
+            });
+            sec.classList.toggle('qh-oculto', lojasVisiveis === 0);
+        });
+        $('#qhVazio').classList.toggle('qh-oculto', $$('[data-carteira]').some(function (x) { return !x.classList.contains('qh-oculto'); }));
+        $('#qhContagem').textContent = pessoas + ' pessoa' + (pessoas === 1 ? '' : 's') + ' na tela.';
+    }
+    ['#qhBusca', '#qhCarteira', '#qhLoja', '#qhFuncao'].forEach(function (s) { $(s).addEventListener('input', filtrar); });
+    $$('[data-rapido]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            rapido = rapido === b.dataset.rapido ? '' : b.dataset.rapido;
+            $$('[data-rapido]').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.rapido === rapido ? 'true' : 'false'); });
+            filtrar();
+        });
+    });
+    $('#qhLimpar').addEventListener('click', function () {
+        ['#qhBusca', '#qhCarteira', '#qhLoja', '#qhFuncao'].forEach(function (s) { $(s).value = ''; });
+        rapido = ''; $$('[data-rapido]').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); }); filtrar();
+    });
+    filtrar();
+
+    var modal = document.getElementById('qhPedido');
+    if (!modal) return;
+    var form = document.getElementById('qhPedidoForm');
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-pedir]');
+        if (b) {
+            form.reset();
+            form.colaborador.value = b.dataset.pedir;
+            modal.querySelector('[data-qh-quem]').textContent = b.dataset.nome + ' · ' + (b.dataset.cargo || 'sem cargo') + ' · ' + (b.dataset.loja || 'sem loja');
+            modal.classList.add('aberto');
+            setTimeout(function () { form.novo_setor.focus(); }, 50);
+            return;
+        }
+    });  /* fechar (botão, fundo, Esc) fica com o acess/base.html */
+    form.addEventListener('submit', function (e) {
+        if (!form.novo_setor.value && !form.novo_cargo.value.trim()) { e.preventDefault(); alert('Escolha a nova loja ou o novo cargo.'); }
+    });
+})();
+</script>
+{% endblock %}

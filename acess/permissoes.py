@@ -31,6 +31,10 @@ FUNCOES = [
     ('mensagens.gerenciar', 'Gerenciar mensagens WhatsApp', 'Editar os textos dos modelos de mensagem.', []),
     ('popups.gerenciar', 'Popups de login com erro',
      'Criar popups que perguntam ao portal (por setor e hierarquia) se há login com erro, e ver as respostas.', []),
+    ('quadro.ver', 'Ver o Quadro de HC', 'Ver quem está em cada loja, cargo e situação (só leitura; não edita o quadro).',
+     []),
+    ('quadro.pedir', 'Pedir movimentação do quadro',
+     'Pedir transferência de loja ou mudança de cargo pelo Quadro de HC: vira pedido em Solicitações.', ['quadro.ver']),
 ]
 CHAVES = {f[0] for f in FUNCOES}
 EXIGE = {f[0]: f[3] for f in FUNCOES}

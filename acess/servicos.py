@@ -921,19 +921,96 @@ def solicitar_transferencia(m):
         return None
     if Solicitacao.objects.filter(movimentacao_hc_id=m.pk).exists():
         return None
-    c = ficha_do_usuario(m.colaborador)
     quando = f'{m.data:%d/%m/%Y}'
+    # Já pedida pelo Quadro de HC do Acess para a mesma loja: a movimentação lançada no quadro atende
+    # esse pedido (passa a ser dele e o dia é o do quadro), sem abrir um segundo.
+    pedido = (Solicitacao.objects.select_for_update(of=('self',))
+              .filter(motivo=MOTIVO_TRANSFERENCIA, status=Solicitacao.ABERTA, movimentacao_hc__isnull=True,
+                      pessoa_id=m.colaborador_id, transferir_para_id=m.novo_setor_id).order_by('criado_em').first())
+    if pedido is not None:
+        pedido.movimentacao_hc, pedido.executar_em = m, m.data
+        pedido.descricao = (pedido.descricao + f'\nLançada no Quadro de HC: {m.resumo}. Dia: {quando}.')[:2000]
+        pedido.save(update_fields=['movimentacao_hc', 'executar_em', 'descricao'])
+        _limpar_popup_transferencia()
+        return pedido
+    c = ficha_do_usuario(m.colaborador)
     descricao = (f'Transferência pelo Quadro de HC: {m.resumo}. Dia da transferência: {quando}.'
                  + (f' Obs.: {m.observacao}' if m.observacao else ''))
     sol = Solicitacao.objects.create(
         solicitante=m.criado_por, colaborador=c, motivo=MOTIVO_TRANSFERENCIA, descricao=descricao[:2000],
-        movimentacao_hc=m, transferir_de=m.setor_origem, transferir_para=m.novo_setor, executar_em=m.data)
+        movimentacao_hc=m, pessoa=m.colaborador, transferir_de=m.setor_origem, transferir_para=m.novo_setor, executar_em=m.data)
     registrar(None, 'SOLICITACAO_ABERTA', 'TRANSFERENCIA',
               f'Quadro de HC: transferir {m.nome_origem} para a {m.novo_setor.name} em {quando} ({sol.numero})',
               colaborador=c, usuario=m.criado_por)
     _notificar(quem_trata_chamados(), f'Transferência de loja {sol.numero}', f'{m.resumo} — fazer em {quando}.',
                '/acess/solicitacoes/?status=transferencias')
     _limpar_popup_transferencia()
+    return sol
+
+
+def quem_gerencia_quadro():
+    """Quem gerencia o Quadro de HC (liberado pelo SUPERADMIN): é quem lança a movimentação no quadro."""
+    from django.contrib.auth import get_user_model
+    try:
+        from quadro_hc.models import AcessoQuadroHC
+        return list(get_user_model().objects.filter(is_active=True, acesso_quadro_hc__papel=AcessoQuadroHC.GERENCIAR))
+    except Exception:  # noqa: BLE001 — tabela não migrada noutro servidor
+        return []
+
+
+@transaction.atomic
+def pedir_movimentacao(autor, dados, request=None):
+    """Pedido de movimentação feito pelo Quadro de HC dentro do Acess: vira Solicitação, o quadro não muda.
+
+    A leitura e a validação são as do Quadro de HC (``ler_movimentacao``, sem gravar) e o impacto é o da
+    simulação dele. Mudança de loja entra como "Transferência de loja" (o mesmo pedido que o quadro gera:
+    aba Transferências, popup no dia para quem trata chamados); só o cargo, como "Mudança de cargo".
+    Quem gerencia o quadro é avisado para lançar a movimentação lá — e ao lançar a mesma transferência,
+    o quadro atende este pedido em vez de abrir outro (``solicitar_transferencia``).
+    """
+    from quadro_hc import servicos as hc
+
+    from .models import MOTIVO_MOVIMENTACAO, MOTIVO_TRANSFERENCIA
+    pessoa_id = str(dados.get('colaborador') or '').strip()
+    if not pessoa_id.isdigit() or int(pessoa_id) not in {u.id for u in hc.pessoas_do_quadro()[0]}:
+        raise RegraAcess('Escolha uma pessoa do quadro.')
+    hoje = timezone.localdate()
+    try:
+        m = hc.ler_movimentacao({'colaborador': pessoa_id, 'novo_setor': dados.get('novo_setor') or '',
+                                 'novo_cargo': dados.get('novo_cargo') or '', 'data': dados.get('data') or '',
+                                 'observacao': dados.get('observacao') or ''}, autor)
+    except hc.ErroQuadro as exc:
+        raise RegraAcess(str(exc))
+    if not (m.novo_setor or m.novo_cargo):
+        raise RegraAcess('Nada muda: escolha a nova loja ou o novo cargo.')
+    if m.data < hoje:
+        raise RegraAcess('O dia da movimentação não pode ser no passado.')
+    pessoa = m.colaborador
+    aberto = (Solicitacao.objects.filter(pessoa=pessoa, status=Solicitacao.ABERTA,
+                                         motivo__in=(MOTIVO_TRANSFERENCIA, MOTIVO_MOVIMENTACAO)).first())
+    if aberto is not None:
+        raise RegraAcess(f'Já existe o pedido {aberto.numero} aguardando para {hc.nome_completo(pessoa)}. '
+                         'Espere o retorno ou peça para o time responder antes.')
+    avisos = hc.simular(m).get('avisos') or []
+    quando = f'{m.data:%d/%m/%Y}'
+    descricao = (f'Pedido pelo Quadro de HC do Acess: {m.resumo}. Dia: {quando}.'
+                 + (f' Obs.: {m.observacao}' if m.observacao else '')
+                 + (f'\nAvisos do quadro: {" ".join(avisos)}' if avisos else ''))
+    transferencia = bool(m.novo_setor)
+    c = ficha_do_usuario(pessoa)
+    sol = Solicitacao.objects.create(
+        solicitante=autor, colaborador=c, pessoa=pessoa, descricao=descricao[:2000], executar_em=m.data,
+        motivo=MOTIVO_TRANSFERENCIA if transferencia else MOTIVO_MOVIMENTACAO,
+        transferir_de=m.setor_origem if transferencia else None, transferir_para=m.novo_setor)
+    registrar(request, 'SOLICITACAO_ABERTA', 'TRANSFERENCIA' if transferencia else 'DADOS',
+              f'Quadro de HC no Acess: {m.resumo} em {quando} ({sol.numero})', colaborador=c, usuario=autor)
+    _notificar(quem_trata_chamados(), f'{sol.get_motivo_display()} {sol.numero}', f'{m.resumo} — fazer em {quando}.',
+               '/acess/solicitacoes/' + ('?status=transferencias' if transferencia else ''))
+    gestores = [u for u in quem_gerencia_quadro() if u.pk != autor.pk]
+    _notificar(gestores, f'Movimentação pedida no Acess ({sol.numero})',
+               f'{m.resumo} — dia {quando}. Lance no Quadro de HC se for o caso.', '/quadro-hc/')
+    _limpar_popup_transferencia()
+    sol.avisos_do_quadro = avisos
     return sol
 
 

@@ -27,6 +27,7 @@ ABAS = [('dashboard', 'Dashboard', 'fa-gauge-high', None), ('lojas', 'Lojas & Se
         ('colaboradores', 'Colaboradores', 'fa-users', 'colaboradores.ver'),
         ('pendentes', 'Acessos pendentes', 'fa-list-check', 'colaboradores.ver'),
         ('liberados', 'Logins liberados', 'fa-circle-check', 'colaboradores.ver'),
+        ('quadro', 'Quadro de HC', 'fa-sitemap', 'quadro.ver'),
         ('chamados', 'Chamados', 'fa-headset', 'chamados.ver'),
         ('solicitacoes', 'Solicitações', 'fa-inbox', 'chamados.ver'),
         ('historico', 'Histórico', 'fa-clock-rotate-left', 'historico.ver'),
@@ -540,6 +541,56 @@ def whatsapp(request, pk):
         return JsonResponse({'ok': False, 'erro': str(exc)}, status=400)
 
 
+# ── Quadro de HC (só ver) e pedido de movimentação ─────────────────────────
+@login_required
+@exige('quadro.ver')
+def quadro(request):
+    """O Quadro de HC como o /quadro-hc/ mostra (mesmas regras do quadro_hc), só para ver.
+
+    Daqui só sai pedido: a movimentação vira Solicitação e quem gerencia o quadro lança lá.
+    """
+    from quadro_hc import servicos as hc
+    from quadro_hc.models import FUNCOES as FUNCOES_HC
+
+    from .models import MOTIVO_MOVIMENTACAO
+    hoje = timezone.localdate()
+    dados = hc.montar_quadro(hoje)
+    do_quadro = (MOTIVO_TRANSFERENCIA, MOTIVO_MOVIMENTACAO)
+    abertos = {}
+    for s in (Solicitacao.objects.filter(status=Solicitacao.ABERTA, motivo__in=do_quadro, pessoa__isnull=False)
+              .select_related('transferir_para').order_by('criado_em')):
+        abertos.setdefault(s.pessoa_id, s)
+    for c in dados['carteiras']:
+        for b in c['lojas']:
+            for p in b['pessoas']:
+                p['pedido'] = abertos.get(p['id'])
+    for p in dados['sem_loja']:
+        p['pedido'] = abertos.get(p['id'])
+    recentes = list(Solicitacao.objects.filter(motivo__in=do_quadro)
+                    .select_related('pessoa', 'solicitante', 'transferir_de', 'transferir_para', 'tratado_por')
+                    .order_by('-criado_em')[:30])
+    return render(request, 'acess/quadro.html', _ctx(
+        request, 'quadro', q=dados, hoje=hoje, recentes=recentes, funcoes_hc=[f for f, _r in FUNCOES_HC],
+        setores=Sector.objects.order_by('name'), cargos=hc.cargos_disponiveis(),
+        pode_pedir=pode(request.user, 'quadro.pedir'), pode_pedir_desligamento=pode_pedir_desligamento(request.user)))
+
+
+@login_required
+@exige('quadro.pedir')
+@require_POST
+def quadro_pedir(request):
+    try:
+        sol = sv.pedir_movimentacao(request.user, request.POST, request)
+    except sv.RegraAcess as exc:
+        _erro(request, exc)
+    else:
+        messages.success(request, f'Pedido {sol.numero} enviado ({sol.get_motivo_display().lower()}). '
+                                  'O quadro só muda quando quem gerencia o Quadro de HC lançar a movimentação.')
+        for aviso in sol.avisos_do_quadro:
+            messages.warning(request, aviso)
+    return redirect('acess:quadro')
+
+
 # ── Logins liberados ────────────────────────────────────────────────────────
 @login_required
 @exige('colaboradores.ver')
@@ -674,7 +725,7 @@ def solicitacoes(request):
     st = request.GET.get('status') or 'abertas'
     qs = Solicitacao.objects.select_related('solicitante', 'solicitante__sector', 'colaborador', 'colaborador__local',
                                             'colaborador__loja_vinculo', 'chamado', 'tratado_por', 'transferir_de',
-                                            'transferir_para', 'movimentacao_hc')
+                                            'transferir_para', 'movimentacao_hc', 'pessoa')
     if st == 'abertas':
         qs = qs.filter(status=Solicitacao.ABERTA).order_by('criado_em')
     elif st == 'transferencias':
