@@ -598,7 +598,8 @@ class AvisoCargaEstoque(models.Model):
 
     Uma linha por carga (o carimbo ``AAAAMMDD_HHMMSS`` da MB52), gravada antes de
     mandar: o ``unique`` é a disputa entre os workers e os outros servidores —
-    quem não consegue gravar não manda (``auditoria_sap/aviso_estoque.py``).
+    quem não consegue gravar não manda. Aviso removido: o portal não manda mais
+    essa mensagem; o modelo fica só por causa do banco compartilhado.
     """
 
     carga = models.CharField(max_length=20, unique=True, verbose_name='Carga (AAAAMMDD_HHMMSS)')
