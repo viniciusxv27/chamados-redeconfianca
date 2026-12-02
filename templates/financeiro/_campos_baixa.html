@@ -3,12 +3,14 @@
 <div class="p-5 grid grid-cols-2 gap-3 fin-campos-baixa">
     <div><label class="fin-label">Data do pagamento</label>
         <input type="date" name="data" value="{% if baixa %}{{ baixa.data|date:'Y-m-d' }}{% else %}{{ hoje|date:'Y-m-d' }}{% endif %}" class="fin-input" required></div>
-    <div><label class="fin-label">Valor principal (R$)</label>
-        <input type="text" inputmode="decimal" name="valor" value="{% if baixa %}{{ baixa.valor|stringformat:'.2f' }}{% endif %}" class="fin-input text-right tabular" required autofocus></div>
+    <div><label class="fin-label">Valor pago (R$)</label>
+        <input type="text" inputmode="decimal" name="pago" value="{% if baixa %}{{ baixa.total|stringformat:'.2f' }}{% endif %}" class="fin-input text-right tabular font-bold" required autofocus aria-describedby="finAjudaPago"></div>
     <div><label class="fin-label">Juros (R$)</label><input type="text" inputmode="decimal" name="juros" value="{% if baixa and baixa.juros %}{{ baixa.juros|stringformat:'.2f' }}{% endif %}" class="fin-input text-right tabular" placeholder="0,00"></div>
     <div><label class="fin-label">Multa (R$)</label><input type="text" inputmode="decimal" name="multa" value="{% if baixa and baixa.multa %}{{ baixa.multa|stringformat:'.2f' }}{% endif %}" class="fin-input text-right tabular" placeholder="0,00"></div>
     <div><label class="fin-label">Desconto (R$)</label><input type="text" inputmode="decimal" name="desconto" value="{% if baixa and baixa.desconto %}{{ baixa.desconto|stringformat:'.2f' }}{% endif %}" class="fin-input text-right tabular" placeholder="0,00"></div>
-    <div class="flex flex-col justify-center rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-2"><p class="text-[11px] text-emerald-800 font-semibold">Total que sai/entra na conta</p><p class="text-lg font-extrabold tabular text-emerald-900 fin-total-baixa" aria-live="polite">—</p></div>
+    <div class="flex flex-col justify-center rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-2"><p class="text-[11px] text-emerald-800 font-semibold">Abate do título</p><p class="text-lg font-extrabold tabular text-emerald-900 fin-total-baixa" aria-live="polite">—</p></div>
+    <p class="col-span-2 text-xs text-gray-500 -mt-1" id="finAjudaPago">Digite o que saiu (ou entrou) na conta. Pago a mais, a diferença vai para juros.</p>
+    <label class="col-span-2 hidden items-center gap-2 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-sm text-amber-900 fin-quitar"><input type="checkbox" name="quitar" value="1" class="accent-emerald-600 w-4 h-4"><span>Quitar o título: a diferença de <strong class="tabular fin-quitar-dif"></strong> vira desconto (sem marcar, a baixa é parcial)</span></label>
     <div><label class="fin-label">Conta bancária</label>
         <select name="conta" class="fin-input" required><option value="">Escolha…</option>{% for c in contas %}<option value="{{ c.id }}" {% if baixa and baixa.conta_id == c.id %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></div>
     <div><label class="fin-label">Forma</label>
@@ -24,11 +26,33 @@
     document.querySelectorAll('.fin-campos-baixa').forEach(function (bloco) {
         if (bloco.dataset.pronto) return; bloco.dataset.pronto = '1';
         var form = bloco.closest('form');
-        function total() {
-            var t = num(form.valor.value) + num(form.juros.value) + num(form.multa.value) - num(form.desconto.value);
-            bloco.querySelector('.fin-total-baixa').textContent = t.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+        var autoJuros = false;
+        function brl(v) { return v.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}); }
+        function total(e) {
+            var saldo = form.dataset.saldo ? Number(form.dataset.saldo) : null;
+            var pago = num(form.pago.value);
+            if (e && (e.target === form.juros || e.target === form.multa)) autoJuros = false;
+            if (saldo !== null && (!e || e.target === form.pago)) {
+                var excesso = Math.round((pago - num(form.multa.value) + num(form.desconto.value) - saldo) * 100) / 100;
+                if (excesso > 0 && (autoJuros || !num(form.juros.value)) && !num(form.multa.value)) {
+                    form.juros.value = excesso.toFixed(2).replace('.', ','); autoJuros = true;
+                } else if (autoJuros) { form.juros.value = ''; autoJuros = false; }
+            }
+            var principal = Math.round((pago - num(form.juros.value) - num(form.multa.value) + num(form.desconto.value)) * 100) / 100;
+            var caixa = bloco.querySelector('.fin-quitar');
+            var falta = saldo !== null ? Math.round((saldo - principal) * 100) / 100 : 0;
+            if (falta > 0 && principal > 0) {
+                caixa.classList.remove('hidden'); caixa.classList.add('flex');
+                bloco.querySelector('.fin-quitar-dif').textContent = brl(falta);
+            } else {
+                caixa.classList.add('hidden'); caixa.classList.remove('flex');
+                caixa.querySelector('input').checked = false;
+            }
+            var quita = caixa.querySelector('input').checked && falta > 0;
+            bloco.querySelector('.fin-total-baixa').textContent = brl(quita ? saldo : principal)
+                + (saldo !== null && !quita && falta > 0 ? ' (parcial)' : '');
         }
-        form.addEventListener('input', total);
+        form.addEventListener('input', total); form.addEventListener('change', total);
         total();
     });
 })();

@@ -240,6 +240,28 @@ try:
         r = cc.post(f'/financeiro/titulo/{p1.id}/baixar/', {'data': HOJE.isoformat(), 'valor': '1', 'conta': conta.id, 'forma': 'PIX'})
         t('título quitado não recebe baixa', Baixa.objects.filter(titulo=p1).count() == 2)
 
+        print('\n== BAIXA PELO VALOR PAGO ==')
+        def novo_titulo(valor):
+            n = Titulo.objects.get(pk=p1.pk)
+            n.pk = None
+            n.valor, n.status, n.valor_baixado = D(valor), 'ABERTO', D('0')
+            n.save()
+            return n
+        conta_vp = ContaBancaria.objects.create(nome='ZZ CONTA VALOR PAGO', agencia='1', conta='ZZVP1')
+        for nome, valor, dados, esperado in (
+            ('pago igual ao saldo quita', '100', {'pago': '100,00'}, ('QUITADO', D('100'), D('0'), D('0'))),
+            ('pago a mais: a diferença vira juros e quita', '100', {'pago': '107,50'}, ('QUITADO', D('100'), D('7.50'), D('0'))),
+            ('pago a menos sem quitar: parcial do valor pago', '100', {'pago': '60'}, ('PARCIAL', D('60'), D('0'), D('0'))),
+            ('pago a menos quitando: a diferença vira desconto', '100', {'pago': '95', 'quitar': '1'}, ('QUITADO', D('100'), D('0'), D('5'))),
+            ('com juros digitado: principal = pago - juros', '100', {'pago': '103', 'juros': '3'}, ('QUITADO', D('100'), D('3'), D('0'))),
+        ):
+            n = novo_titulo(valor)
+            cc.post(f'/financeiro/titulo/{n.id}/baixar/', {'data': HOJE.isoformat(), 'conta': conta_vp.id, 'forma': 'PIX', **dados})
+            n.refresh_from_db()
+            b = Baixa.objects.filter(titulo=n).first()
+            got = (n.status, b and b.valor, b and b.juros, b and b.desconto)
+            t(nome, got == esperado and b.total == D(dados['pago'].replace(',', '.')), got)
+
         print('\n== CONTAS PAGAS: CORRIGIR E ESTORNAR ==')
         cc.post(f'/financeiro/baixa/{segunda.id}/editar/', {'data': HOJE.isoformat(), 'valor': '13,33', 'juros': '2,00',
                                                            'conta': conta.id, 'forma': 'BOLETO'})

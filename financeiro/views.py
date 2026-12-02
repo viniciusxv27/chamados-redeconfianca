@@ -642,13 +642,24 @@ def _ler_baixa(request, titulo=None):
     forma = p.get('forma') if p.get('forma') in dict(Titulo.FORMAS) else ''
     if not forma:
         raise Invalido('Escolha a forma de pagamento.')
+    juros = dinheiro(p.get('juros'), campo='juros')
+    multa = dinheiro(p.get('multa'), campo='multa')
+    desconto = dinheiro(p.get('desconto'), campo='desconto')
+    if 'pago' in p:
+        # O que se digita é o que saiu/entrou na conta; o principal é o que sobra tirando juros e multa.
+        pago = dinheiro(p.get('pago'), obrigatorio=True, campo='valor pago')
+        valor = pago - juros - multa + desconto
+        saldo = titulo.saldo if titulo is not None else None
+        if saldo is not None and valor > saldo and not juros and not multa:
+            juros, valor = valor - saldo, saldo        # pagou a mais: a diferença é juros
+        elif saldo is not None and ZERO < valor < saldo and p.get('quitar'):
+            desconto, valor = desconto + saldo - valor, saldo   # quitou por menos: a diferença é desconto
+    else:
+        valor = dinheiro(p.get('valor'), obrigatorio=True)
     return {
         'data': data(p.get('data'), campo='data do pagamento'),
         'conta': conta, 'forma': forma,
-        'valor': dinheiro(p.get('valor'), obrigatorio=True),
-        'juros': dinheiro(p.get('juros'), campo='juros'),
-        'multa': dinheiro(p.get('multa'), campo='multa'),
-        'desconto': dinheiro(p.get('desconto'), campo='desconto'),
+        'valor': valor, 'juros': juros, 'multa': multa, 'desconto': desconto,
         'observacao': (p.get('observacao') or '').strip()[:255],
     }
 

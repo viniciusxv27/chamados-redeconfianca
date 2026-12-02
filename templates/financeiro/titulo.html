@@ -183,7 +183,8 @@
 <script>
 (function () {
     var f = document.querySelector('#finModalBaixa form');
-    f.valor.value = '{{ titulo.saldo|stringformat:".2f" }}'.replace('.', ',');
+    f.dataset.saldo = '{{ titulo.saldo|stringformat:".2f" }}';
+    f.pago.value = '{{ titulo.saldo|stringformat:".2f" }}'.replace('.', ',');
     {% if titulo.forma %}f.forma.value = '{{ titulo.forma }}';{% endif %}
     {% if titulo.conta_prevista_id %}f.conta.value = '{{ titulo.conta_prevista_id }}';{% endif %}
     f.dispatchEvent(new Event('input'));

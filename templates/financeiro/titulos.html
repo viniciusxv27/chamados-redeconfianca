@@ -194,7 +194,9 @@
         f.action = urlBaixa.replace('/0/', '/' + botao.dataset.titulo + '/');
         document.getElementById('finBaixaTitulo').textContent = botao.dataset.tipo === 'PAGAR' ? 'Pagar título' : 'Receber título';
         document.getElementById('finBaixaDescricao').textContent = botao.dataset.descricao;
-        f.valor.value = Number(botao.dataset.saldo).toFixed(2).replace('.', ',');
+        f.dataset.saldo = botao.dataset.saldo;
+        f.juros.value = f.multa.value = f.desconto.value = '';
+        f.pago.value = Number(botao.dataset.saldo).toFixed(2).replace('.', ',');
         if (botao.dataset.forma) f.forma.value = botao.dataset.forma;
         if (botao.dataset.conta) f.conta.value = botao.dataset.conta;
         f.dispatchEvent(new Event('input'));
