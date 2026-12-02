@@ -251,7 +251,10 @@ class RateioTitulo(models.Model):
     A soma das linhas é o valor do título. `Titulo.loja` fica com a loja de maior parte (a "principal").
     """
     titulo = models.ForeignKey(Titulo, on_delete=models.CASCADE, related_name='rateios', verbose_name='Título')
-    loja = models.ForeignKey('users.Sector', on_delete=models.PROTECT, related_name='+', verbose_name='Loja')
+    loja = models.ForeignKey('users.Sector', on_delete=models.PROTECT, related_name='+', null=True, blank=True,
+                             verbose_name='Loja')
+    # Loja digitada à mão (não cadastrada no portal); vale quando `loja` está vazia.
+    loja_nome = models.CharField(max_length=120, blank=True, default='', db_default='', verbose_name='Loja (digitada)')
     valor = _dinheiro(verbose_name='Valor da loja')
 
     class Meta:
@@ -261,7 +264,11 @@ class RateioTitulo(models.Model):
         verbose_name_plural = 'Rateios dos títulos'
 
     def __str__(self):
-        return f'{self.titulo_id} · {self.loja_id}: {self.valor}'
+        return f'{self.titulo_id} · {self.nome}: {self.valor}'
+
+    @property
+    def nome(self):
+        return self.loja.name if self.loja_id else (self.loja_nome or '—')
 
 
 class Baixa(models.Model):

@@ -111,10 +111,16 @@ tem cobrança, `parcelas_nf` (as duplicatas: número, vencimento e valor, editá
     }
     painel.querySelector('[data-rateio-mais]').addEventListener('click', function () {
         var nova = linhas.querySelector('[data-rateio-linha]').cloneNode(true);
-        nova.querySelector('select').value = ''; nova.querySelector('input').value = '';
+        nova.querySelector('select').value = ''; nova.querySelectorAll('input').forEach(function (i) { i.value = ''; }); nova.querySelector('[name=rateio_outra]').classList.add('hidden');
         linhas.appendChild(nova); pintar(); nova.querySelector('select').focus();
     });
     painel.querySelector('[data-rateio-igual]').addEventListener('click', igual);
+    linhas.addEventListener('change', function (e) {
+        if (!e.target.matches('[data-rateio-select]')) return;
+        var campo = e.target.parentNode.querySelector('[name=rateio_outra]');
+        campo.classList.toggle('hidden', e.target.value !== 'outra');
+        if (e.target.value === 'outra') campo.focus();
+    });
     linhas.addEventListener('focusin', function (e) { if (e.target.matches('[name=rateio_valor]')) completar(e.target); });
     linhas.addEventListener('click', function (e) { var b = e.target.closest('[data-rateio-tirar]'); if (b && linhas.children.length > 2) { b.closest('[data-rateio-linha]').remove(); pintar(); } });
     liga.addEventListener('change', alternar);
@@ -123,7 +129,7 @@ tem cobrança, `parcelas_nf` (as duplicatas: número, vencimento e valor, editá
     form.addEventListener('submit', function (e) {
         if (!liga.checked) return;
         var lojas = [], falta = pintar();
-        linhas.querySelectorAll('[data-rateio-linha]').forEach(function (r) { lojas.push(r.querySelector('select').value); });
+        linhas.querySelectorAll('[data-rateio-linha]').forEach(function (r) { var sel = r.querySelector('select').value, outra = r.querySelector('[name=rateio_outra]').value.trim().toLowerCase(); lojas.push(sel === 'outra' ? (outra ? 'o:' + outra : '') : sel); });
         var erro = lojas.some(function (l) { return !l; }) ? 'Escolha a loja de cada linha do rateio.'
             : new Set(lojas).size !== lojas.length ? 'A mesma loja aparece duas vezes no rateio.'
             : falta > 0 ? 'Ainda falta ratear ' + window.Fin.brl(falta / 100) + '.' : falta < 0 ? 'O rateio passou ' + window.Fin.brl(-falta / 100) + ' do total.' : '';

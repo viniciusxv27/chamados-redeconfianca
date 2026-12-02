@@ -117,7 +117,7 @@
                 {% if pode_ratear %}<button type="button" data-abrir="#finRatear" class="fin-link"><i class="fas fa-pen"></i>Editar</button>{% endif %}</div>
             <ul class="divide-y divide-gray-100">
                 {% for r in rateios %}
-                <li class="px-4 py-2 flex items-center justify-between gap-2 text-sm"><span class="min-w-0 truncate">{{ r.loja.name }}</span>
+                <li class="px-4 py-2 flex items-center justify-between gap-2 text-sm"><span class="min-w-0 truncate">{{ r.nome }}{% if not r.loja_id %} <span class="text-[10px] text-gray-400">(digitada)</span>{% endif %}</span>
                     <span class="tabular whitespace-nowrap font-semibold">{{ r.valor|brl_zero }}</span></li>
                 {% endfor %}
             </ul>
@@ -242,16 +242,20 @@
                 <div class="space-y-1.5" data-rateio-linhas>
                     {% if rateios %}{% for r in rateios %}
                     <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
-                        <select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required><option value="">Escolha a loja…</option>
-                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}</select>
+                        <div><select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required data-rateio-select><option value="">Escolha a loja…</option>
+                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}
+                            <option value="outra"{% if not r.loja_id %} selected{% endif %}>Outra loja (digitar)…</option></select>
+                            <input name="rateio_outra" class="fin-input mt-1{% if r.loja_id %} hidden{% endif %}" placeholder="Nome da loja" maxlength="120" aria-label="Nome da outra loja" value="{{ r.loja_nome }}"></div>
                         <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required value="{{ r.valor|stringformat:'.2f' }}"></div>
                         <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
                         <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
                     </div>
                     {% endfor %}{% else %}{% for linha_rateio in '12' %}
                     <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
-                        <select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required><option value="">Escolha a loja…</option>
-                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}</select>
+                        <div><select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required data-rateio-select><option value="">Escolha a loja…</option>
+                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}
+                            <option value="outra">Outra loja (digitar)…</option></select>
+                            <input name="rateio_outra" class="fin-input mt-1 hidden" placeholder="Nome da loja" maxlength="120" aria-label="Nome da outra loja" value=""></div>
                         <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required></div>
                         <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
                         <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
@@ -323,18 +327,25 @@
     }
     form.querySelector('[data-rateio-mais]').addEventListener('click', function () {
         var nova = linhas.querySelector('[data-rateio-linha]').cloneNode(true);
-        nova.querySelector('select').value = ''; nova.querySelector('input').value = '';
+        nova.querySelector('select').value = ''; nova.querySelectorAll('input').forEach(function (i) { i.value = ''; }); nova.querySelector('[name=rateio_outra]').classList.add('hidden');
         linhas.appendChild(nova); pintar(); nova.querySelector('select').focus();
     });
     form.querySelector('[data-rateio-igual]').addEventListener('click', igual);
+    linhas.addEventListener('change', function (e) {
+        if (!e.target.matches('[data-rateio-select]')) return;
+        var campo = e.target.parentNode.querySelector('[name=rateio_outra]');
+        campo.classList.toggle('hidden', e.target.value !== 'outra');
+        if (e.target.value === 'outra') campo.focus();
+    });
     linhas.addEventListener('focusin', function (e) { if (e.target.matches('[name=rateio_valor]')) completar(e.target); });
     linhas.addEventListener('click', function (e) { var b = e.target.closest('[data-rateio-tirar]'); if (b && linhas.children.length > 2) { b.closest('[data-rateio-linha]').remove(); pintar(); } });
     linhas.querySelectorAll('[name=rateio_valor]').forEach(function (i) { if (i.value) i.value = i.value.replace('.', ','); });
     form.addEventListener('input', pintar);
     form.addEventListener('submit', function (e) {
         var lojas = [], falta = pintar();
-        linhas.querySelectorAll('[data-rateio-linha]').forEach(function (r) { lojas.push(r.querySelector('select').value); });
-        var erro = new Set(lojas).size !== lojas.length ? 'A mesma loja aparece duas vezes no rateio.'
+        linhas.querySelectorAll('[data-rateio-linha]').forEach(function (r) { var sel = r.querySelector('select').value, outra = r.querySelector('[name=rateio_outra]').value.trim().toLowerCase(); lojas.push(sel === 'outra' ? (outra ? 'o:' + outra : '') : sel); });
+        var erro = lojas.some(function (l) { return !l; }) ? 'Escolha a loja de cada linha do rateio (ou digite o nome da outra loja).'
+            : new Set(lojas).size !== lojas.length ? 'A mesma loja aparece duas vezes no rateio.'
             : falta > 0 ? 'Ainda falta ratear ' + window.Fin.brl(falta / 100) + '.' : falta < 0 ? 'O rateio passou ' + window.Fin.brl(-falta / 100) + ' do total.' : '';
         if (erro) { e.preventDefault(); e.stopImmediatePropagation(); window.Fin.toast(erro, 'error'); }
     }, true);

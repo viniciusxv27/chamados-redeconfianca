@@ -209,6 +209,30 @@ try:
         cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Ruim', 'vencimento': venc.isoformat(), 'valor': 'abc'})
         t('valor ilegível não lança', not Titulo.objects.filter(descricao='ZZ Ruim').exists())
 
+        print('\n== RATEIO COM LOJA DIGITADA ==')
+        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Livre', 'vencimento': venc.isoformat(), 'valor': '300,00',
+                                           'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_a.id, 'outra', 'outra'],
+                                           'rateio_outra': ['', 'ZZ Loja Parceira', 'loja zz fin b'],
+                                           'rateio_valor': ['150,00', '100,00', '50,00']})
+        livre = Titulo.objects.filter(descricao='ZZ Rateio Livre').first()
+        rs = list(livre.rateios.order_by('-valor')) if livre else []
+        t('lança com loja digitada no rateio', livre is not None and [(r.loja_id, r.loja_nome, r.valor) for r in rs]
+          == [(loja_a.id, '', D('150.00')), (None, 'ZZ Loja Parceira', D('100.00')), (loja_b.id, '', D('50.00'))],
+          [(r.loja_id, r.loja_nome, r.valor) for r in rs])
+        t('a loja do título é a cadastrada de maior parte', livre is not None and livre.loja_id == loja_a.id)
+        t('aparece na tela do título', livre is not None and 'ZZ Loja Parceira' in cc.get(f'/financeiro/titulo/{livre.id}/').content.decode())
+        cc.post(f'/financeiro/titulo/{livre.id}/ratear/', {'ratear': '1', 'rateio_loja': ['outra', 'outra'], 'rateio_outra': ['ZZ X', 'zz x'],
+                                                          'rateio_valor': ['200', '100']})
+        t('a mesma loja digitada duas vezes não passa', livre.rateios.filter(loja_nome='ZZ Loja Parceira').exists())
+        cc.post(f'/financeiro/titulo/{livre.id}/ratear/', {'ratear': '1', 'rateio_loja': ['outra', loja_b.id], 'rateio_outra': ['', ''],
+                                                          'rateio_valor': ['200', '100']})
+        t('outra loja sem nome não passa', livre.rateios.filter(loja_nome='ZZ Loja Parceira').exists())
+        r = cc.post(f'/financeiro/titulo/{livre.id}/ratear/', {'ratear': '1', 'rateio_loja': ['outra', loja_b.id], 'rateio_outra': ['ZZ Nova', ''],
+                                                              'rateio_valor': ['200', '100']}, follow=True)
+        livre.refresh_from_db()
+        t('editar o rateio troca pela loja digitada', sorted((r.loja_nome or r.loja.name, r.valor) for r in livre.rateios.all())
+          == [('Loja ZZ Fin B', D('100.00')), ('ZZ Nova', D('200.00'))] and livre.loja_id == loja_b.id)
+
         print('\n== RECORTE POR LOJA ==')
         da_b = Titulo.objects.filter(descricao='ZZ Internet').first()
         html = ca.get('/financeiro/pagar/').content.decode()

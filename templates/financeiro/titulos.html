@@ -87,7 +87,7 @@
                 <a href="{% url 'financeiro:titulo' t.id %}" class="font-semibold text-gray-900 hover:text-emerald-700">{{ t.descricao }}</a>{% if t.rotulo_parcela %} <span class="text-gray-400 text-xs">{{ t.rotulo_parcela }}</span>{% endif %}
                 <p class="text-[11px] text-gray-500">{{ t.pessoa_nome|default:"" }}{% if t.numero_documento %} · nº {{ t.numero_documento }}{% endif %}{% if t.plano %} · {{ t.plano.codigo }} {{ t.plano.nome }}{% endif %}</p>
             </td>
-            <td class="text-xs text-gray-600 whitespace-nowrap">{% with rs=t.rateios.all %}{% if rs %}<span title="{% for r in rs %}{{ r.loja.name }}: R$ {{ r.valor }}{% if not forloop.last %} · {% endif %}{% endfor %}"><i class="fas fa-chart-pie text-emerald-600 mr-1"></i>Rateio · {{ rs|length }} lojas</span>{% else %}{{ t.loja.name|default:"—" }}{% endif %}{% endwith %}</td>
+            <td class="text-xs text-gray-600 whitespace-nowrap">{% with rs=t.rateios.all %}{% if rs %}<span title="{% for r in rs %}{{ r.nome }}: R$ {{ r.valor }}{% if not forloop.last %} · {% endif %}{% endfor %}"><i class="fas fa-chart-pie text-emerald-600 mr-1"></i>Rateio · {{ rs|length }} lojas</span>{% else %}{{ t.loja.name|default:"—" }}{% endif %}{% endwith %}</td>
             <td class="text-right tabular whitespace-nowrap" data-v="{{ t.valor|unlocalize }}">{{ t.valor|brl_zero }}</td>
             <td class="text-right tabular whitespace-nowrap font-bold" data-v="{{ t.saldo|unlocalize }}">{{ t.saldo|brl_zero }}</td>
             <td>{% if t.vencido %}<span class="fin-chip st-VENCIDO">Vencido</span>{% else %}<span class="fin-chip st-{{ t.status }}">{{ t.get_status_display }}</span>{% endif %}</td>

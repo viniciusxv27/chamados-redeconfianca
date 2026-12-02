@@ -116,13 +116,14 @@ def _brl(v):
 
 
 def descrever_rateio(titulo):
-    return '; '.join(f'{r.loja.name} {_brl(r.valor)}' for r in titulo.rateios.select_related('loja').order_by('-valor', 'id'))
+    return '; '.join(f'{r.nome} {_brl(r.valor)}' for r in titulo.rateios.select_related('loja').order_by('-valor', 'id'))
 
 
 def aplicar_rateio(titulo, rateio):
     """Grava (substituindo) quanto do título é de cada loja. O título segue um só; a loja dele vira a de maior parte.
 
-    `rateio` = [(loja, proporção em %)]; as partes somam exatamente o valor do título.
+    `rateio` = [(loja, proporção em %)]; as partes somam exatamente o valor do título. A loja pode ser um texto
+    (loja digitada à mão, fora do cadastro): fica registrada pelo nome e não vira a loja do título.
     """
     from .models import RateioTitulo
     partes = _partes_do_rateio(titulo.valor, rateio)
@@ -130,10 +131,13 @@ def aplicar_rateio(titulo, rateio):
         raise RegraFinanceira('Com esse rateio alguma loja ficaria com valor zerado'
                               + (f' na parcela {titulo.parcela}.' if titulo.parcelas > 1 else '.'))
     RateioTitulo.objects.filter(titulo=titulo).delete()
-    RateioTitulo.objects.bulk_create([RateioTitulo(titulo=titulo, loja=loja, valor=v)
-                                      for (loja, _p), v in zip(rateio, partes)])
-    principal = max(zip(rateio, partes), key=lambda x: x[1])[0][0]
-    if titulo.loja_id != principal.pk:
+    RateioTitulo.objects.bulk_create([
+        RateioTitulo(titulo=titulo, loja=None if isinstance(loja, str) else loja,
+                     loja_nome=loja[:120] if isinstance(loja, str) else '', valor=v)
+        for (loja, _p), v in zip(rateio, partes)])
+    cadastradas = [(l, v) for (l, _p), v in zip(rateio, partes) if not isinstance(l, str)]
+    principal = max(cadastradas, key=lambda x: x[1])[0] if cadastradas else None
+    if principal is not None and titulo.loja_id != principal.pk:
         titulo.loja = principal
         titulo.save(update_fields=['loja', 'atualizado_em'])
     return partes
@@ -145,7 +149,7 @@ def ajustar_rateio_ao_valor(titulo):
     soma = sum(r.valor for r in linhas)
     if not linhas or soma == titulo.valor or soma <= ZERO:
         return
-    aplicar_rateio(titulo, [(r.loja, r.valor * 100 / soma) for r in linhas])
+    aplicar_rateio(titulo, [(r.loja or r.loja_nome, r.valor * 100 / soma) for r in linhas])
 
 
 @transaction.atomic
@@ -155,7 +159,8 @@ def criar_titulos_rateados(dados, rateio, usuario=None, request=None, parcelas=1
 
     `rateio` = [(loja, proporção em %)]; cada parcela recebe a divisão na mesma proporção.
     """
-    criados = criar_titulos(dict(dados, loja=rateio[0][0]), usuario=usuario, request=request, parcelas=parcelas,
+    primeira = next((l for l, _p in rateio if not isinstance(l, str)), dados.get('loja'))
+    criados = criar_titulos(dict(dados, loja=primeira), usuario=usuario, request=request, parcelas=parcelas,
                             intervalo=intervalo, vencimentos=vencimentos, valores=valores, anexo=anexo)
     for t in criados:
         aplicar_rateio(t, rateio)

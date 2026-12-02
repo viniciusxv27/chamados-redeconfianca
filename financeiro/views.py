@@ -459,19 +459,32 @@ def ler_rateio(request, total):
     if total <= 0:
         raise Invalido('Rateio: informe o valor do lançamento antes de ratear.')
     permitidas = {l.pk: l for l in lojas_do_rateio(request.user)}
+    por_nome = {' '.join(l.name.lower().split()): l for l in permitidas.values()}
+    lojas, valores = p.getlist('rateio_loja'), p.getlist('rateio_valor')
+    outras = p.getlist('rateio_outra') + [''] * len(lojas)
     linhas, vistas = [], set()
-    for loja_id, valor in zip(p.getlist('rateio_loja'), p.getlist('rateio_valor')):
-        if not (loja_id or valor or '').strip():
+    for loja_id, valor, outra in zip(lojas, valores, outras):
+        outra = ' '.join((outra or '').split())
+        if loja_id == 'outra':
+            # Loja digitada à mão: se o nome é de uma loja liberada, vale a do cadastro.
+            if not outra:
+                raise Invalido('Rateio: digite o nome da outra loja.')
+            alvo = por_nome.get(outra.lower(), outra[:120])
+        elif not (loja_id or valor or '').strip():
             continue
-        if not loja_id.isdigit() or int(loja_id) not in permitidas:
-            raise Invalido('Rateio: escolha lojas das suas lojas liberadas.')
-        if int(loja_id) in vistas:
-            raise Invalido(f'Rateio: a loja {permitidas[int(loja_id)].name} aparece duas vezes.')
-        vistas.add(int(loja_id))
+        elif loja_id.isdigit() and int(loja_id) in permitidas:
+            alvo = permitidas[int(loja_id)]
+        else:
+            raise Invalido('Rateio: escolha lojas das suas lojas liberadas (ou "Outra loja" e digite o nome).')
+        chave = alvo.lower() if isinstance(alvo, str) else alvo.pk
+        nome = alvo if isinstance(alvo, str) else alvo.name
+        if chave in vistas:
+            raise Invalido(f'Rateio: a loja {nome} aparece duas vezes.')
+        vistas.add(chave)
         quanto = dinheiro(valor, obrigatorio=True, campo='valor do rateio')
         if quanto <= 0:
             raise Invalido('Rateio: todo valor precisa ser maior que zero.')
-        linhas.append((permitidas[int(loja_id)], quanto))
+        linhas.append((alvo, quanto))
     if len(linhas) < 2:
         raise Invalido('Rateio: escolha ao menos duas lojas (com uma só, use o campo Loja).')
     soma = sum(v for _l, v in linhas)
@@ -540,7 +553,7 @@ def titulo(request, pk):
         'pode_editar': pode(request.user, f'{area}.editar'),
         'pode_cancelar': pode(request.user, f'{area}.cancelar'),
     })
-    contexto['pode_ratear'] = contexto['pode_editar'] and titulo.status != 'CANCELADO' and len(contexto['lojas_rateio']) > 1
+    contexto['pode_ratear'] = contexto['pode_editar'] and titulo.status != 'CANCELADO'
     contexto['irmaos_abertos'] = [t for t in contexto['irmaos'] if t.status != 'CANCELADO']
     contexto['rateios'] = list(titulo.rateios.select_related('loja').order_by('-valor', 'id'))
     return render(request, 'financeiro/titulo.html', contexto)

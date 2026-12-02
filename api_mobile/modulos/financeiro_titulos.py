@@ -63,7 +63,7 @@ def titulo_resumo(t):
         'forma': t.forma or None, 'forma_nome': FORMAS.get(t.forma) if t.forma else None,
         'origem': t.origem, 'tem_anexo': bool(t.anexo),
         # Rateio entre lojas: o título é um só e informa quanto é de cada loja (financeiro.RateioTitulo).
-        'rateios': [{'loja': loja(r.loja), 'valor': num(r.valor)} for r in t.rateios.all()],
+        'rateios': [{'loja': loja(r.loja) or {'id': None, 'nome': r.loja_nome}, 'valor': num(r.valor)} for r in t.rateios.all()],
     }
 
 
