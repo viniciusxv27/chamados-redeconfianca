@@ -59,21 +59,28 @@ def _coordenacoes_conhecidas(atual_id):
 
 
 @transaction.atomic
-def sincronizar(competencia, user=None) -> dict:
-    """Escreve as metas da competência no mês do Power BI. Devolve um resumo do que trocou."""
+def sincronizar(competencia, user=None, lojas=None, simular=False) -> dict:
+    """Escreve as metas da competência no mês do Power BI. Devolve um resumo do que trocou.
+
+    ``lojas``: só estas LojaMeta (ids); None = todas. ``simular``: não grava nada e devolve, em ``previa``,
+    loja a loja o que está no Power BI hoje e o que entraria (botão "Importar metas", 02/12/2026)."""
     from power_bi.models import GoalEntry, GoalUpload
     ano, mes = competencia.mes.year, competencia.mes.month
-    upload = GoalUpload.objects.select_for_update().filter(year=ano, month=mes).first()
+    if simular:
+        upload = GoalUpload.objects.filter(year=ano, month=mes).first()
+    else:
+        upload = GoalUpload.objects.select_for_update().filter(year=ano, month=mes).first()
     criado = upload is None
-    if criado:
+    if criado and not simular:
         upload = GoalUpload.objects.create(year=ano, month=mes, fixa_as_percentage=True, source_file_name=ORIGEM,
                                            uploaded_by=user if getattr(user, 'is_authenticated', False) else None)
     PDV, CN = GoalEntry.SHEET_PDV_REAL, GoalEntry.SHEET_CN_REAL
-    existentes = list(upload.entries.all())
+    existentes = list(upload.entries.all()) if upload else []
+    previa = []
     nome_da_loja = {}  # norm → como está escrito na carga
     for e in existentes:
         nome_da_loja.setdefault(_norm(e.store_name), e.store_name)
-    coordenacoes = _coordenacoes_conhecidas(upload.id)
+    coordenacoes = _coordenacoes_conhecidas(upload.id if upload else None)
 
     metas_loja = defaultdict(dict)
     for m in MetaLoja.objects.filter(competencia=competencia):
@@ -86,6 +93,8 @@ def sincronizar(competencia, user=None) -> dict:
     apagar, novas = [], []
     lojas_trocadas = consultores = 0
     for loja in LojaMeta.objects.filter(ativa=True).order_by('ordem', 'nome'):
+        if lojas is not None and loja.id not in lojas:
+            continue
         pilares_loja = metas_loja.get(loja.id) or {}
         pilares_cn = {p: lista for p, lista in (divisao.get(loja.id) or {}).items() if lista}
         if not pilares_loja and not pilares_cn:
@@ -105,7 +114,8 @@ def sincronizar(competencia, user=None) -> dict:
                     continue
                 nome = (mc.colaborador.get_full_name() if mc.colaborador else '') or mc.colaborador_nome
                 p = por_pessoa.setdefault(mc.colaborador_id or nome, {'nome': ' '.join(nome.upper().split()),
-                                                                     'pct': mc.percentual, 'metas': {}})
+                                                                     'pct': mc.percentual, 'metas': {},
+                                                                     'colaborador': mc.colaborador_id})
                 p['metas'][pilar] = mc.meta
         consultores += len(por_pessoa)
         # Nome do consultor como já estava na carga (o comissionamento casa pelo nome).
@@ -113,6 +123,26 @@ def sincronizar(competencia, user=None) -> dict:
         for p in por_pessoa.values():
             p['nome'] = nomes_cn.get(_norm(p['nome']), p['nome'])
 
+        if simular:
+            atual_pdv = {e.pilar: e.goal_value for e in da_loja if e.sheet_type == PDV}
+            atual_cn = defaultdict(dict)
+            for e in da_loja:
+                if e.sheet_type == CN:
+                    atual_cn[_norm(e.user_name)][e.pilar] = e.goal_value
+            pessoas_atuais = {_norm(p['nome']) for p in por_pessoa.values()}
+            previa.append({
+                'loja': loja, 'loja_nome': loja_nome, 'coordenacao': coord, 'na_carga': bool(da_loja),
+                'pilares': {p: {'novo': v, 'atual': atual_pdv.get(ROTULO[p])} for p, v in pilares_loja.items()},
+                'pilares_divididos': sorted(pilares_cn),
+                'consultores': [{'nome': p['nome'], 'pct': p['pct'], 'colaborador': p['colaborador'],
+                                 'metas': {x: {'novo': v, 'atual': atual_cn.get(_norm(p['nome']), {}).get(ROTULO[x])}
+                                           for x, v in p['metas'].items()}}
+                                for p in por_pessoa.values()],
+                # Quem está na carga do mês nos pilares divididos e não estará mais.
+                'saem': sorted({e.user_name for e in da_loja if e.sheet_type == CN
+                                and e.pilar in {ROTULO[x] for x in pilares_cn}
+                                and _norm(e.user_name) not in pessoas_atuais}),
+            })
         if pilares_loja:
             apagar += [e.id for e in da_loja if e.sheet_type == PDV and e.pilar in {ROTULO[x] for x in pilares_loja}]
             n_cn = len(por_pessoa) or next((e.row_data.get('CN') for e in da_loja if e.sheet_type == PDV
@@ -131,12 +161,18 @@ def sincronizar(competencia, user=None) -> dict:
                     novas.append(GoalEntry(upload=upload, sheet_type=CN, store_name=loja_nome, user_name=p['nome'],
                                            pilar=ROTULO[pilar], goal_value=Decimal(valor), row_number=0,
                                            row_data=linha))
+    if simular:
+        return {'upload': upload.id if upload else None, 'criado': criado, 'lojas': lojas_trocadas,
+                'consultores': consultores, 'linhas': len(novas), 'removidas': len(apagar), 'previa': previa}
     GoalEntry.objects.filter(pk__in=apagar).delete()
     GoalEntry.objects.bulk_create(novas)
     # % CN no cadastro, como a importação da planilha faz (pela pessoa, sem casar nome).
     from users.models import User
     pcts = {}
-    for mc in MetaConsultor.objects.filter(competencia=competencia, colaborador__isnull=False):
+    filtro_pct = MetaConsultor.objects.filter(competencia=competencia, colaborador__isnull=False)
+    if lojas is not None:
+        filtro_pct = filtro_pct.filter(loja_id__in=lojas)
+    for mc in filtro_pct:
         pcts.setdefault(mc.colaborador_id, f'{mc.percentual}%')
     mudar = [u for u in User.objects.filter(pk__in=list(pcts)).only('id', 'pcn') if u.pcn != pcts[u.id]]
     for u in mudar:
@@ -148,3 +184,91 @@ def sincronizar(competencia, user=None) -> dict:
     upload.save()  # updated_at novo: o simulador refaz o cache das metas
     return {'upload': upload.id, 'criado': criado, 'lojas': lojas_trocadas, 'consultores': consultores,
             'linhas': len(novas), 'removidas': len(apagar)}
+
+
+# ---------------------------------------------------------------------------
+# Botão "Importar metas" da competência fechada (02/12/2026)
+# ---------------------------------------------------------------------------
+# Pedido: "Quando a competencia for fechada ... já deve ir automaticamente para /power-bi/manage/metas/
+# lembrando da regra do /quadro-hc/ da divisão das metas, ou ... quando a competencia estiver fechada deve
+# ter um botão 'Importar metas', onde ele deve poder ver uma prévia de como vai ficar e poder ajustar caso
+# de algo errado".
+#
+# A prévia roda a divisão do fechamento (completar_divisoes) e a sincronização em modo simulado numa
+# transação desfeita. Os ajustes da prévia gravam na meta do consultor (MetaConsultor, com histórico),
+# como a edição do Quadro de HC — assim uma sincronização futura não desfaz o que foi acertado.
+
+def chave_ajuste(loja_id, pilar, colaborador_id):
+    return f'cn__{loja_id}__{pilar}__{colaborador_id}'
+
+
+def previa(competencia, user=None) -> dict:
+    """O que o botão Importar metas faria agora, sem gravar nada."""
+    from . import servicos
+    resultado = {}
+    with transaction.atomic():
+        divididas = servicos.completar_divisoes(competencia, user)
+        resultado = sincronizar(competencia, user, simular=True)
+        resultado['divididas_agora'] = divididas
+        transaction.set_rollback(True)
+    return resultado
+
+
+@transaction.atomic
+def importar(competencia, user, lojas, ajustes) -> dict:
+    """Divide o que faltar, aplica os ajustes da prévia e escreve as lojas marcadas no Power BI.
+
+    ``lojas``: ids de LojaMeta marcadas. ``ajustes``: {(loja_id, pilar, colaborador_id): texto do campo}
+    só dos valores que mudaram na prévia (texto vazio = consultor sem meta naquele pilar).
+    """
+    from quadro_hc.metas_mes import _numero
+    from users.models import User
+
+    from . import servicos
+    from .models import PILARES_DICT
+
+    if not competencia.fechada:
+        raise ValueError('Feche a competência antes de importar as metas para o Power BI.')
+    lojas = {int(x) for x in lojas}
+    if not lojas:
+        raise ValueError('Marque pelo menos uma loja para importar.')
+    divididas = servicos.completar_divisoes(competencia, user)
+    ajustados = 0
+    for (loja_id, pilar, colaborador_id), texto in ajustes.items():
+        if loja_id not in lojas or pilar not in PILARES_DICT:
+            continue
+        fixa = pilar == 'fixa'
+        try:
+            valor = _numero(texto, fixa)
+        except Exception as exc:  # ErroQuadro: mensagem pronta
+            raise ValueError(f'{PILARES_DICT[pilar]}: {exc}')
+        if valor is None and str(texto or '').strip():
+            raise ValueError(f'{PILARES_DICT[pilar]}: valor de meta inválido ("{str(texto).strip()[:20]}").')
+        mc = (MetaConsultor.objects.select_for_update()
+              .filter(competencia=competencia, loja_id=loja_id, pilar=pilar, colaborador_id=colaborador_id).first())
+        pessoa = User.objects.filter(pk=colaborador_id).first()
+        if not pessoa:
+            continue
+        nome = (pessoa.get_full_name() or pessoa.username)
+        antes = mc.meta if mc else None
+        if valor is None:
+            if not mc:
+                continue
+            mc.delete()
+        elif mc:
+            if Decimal(mc.meta) == valor:
+                continue
+            mc.meta = valor
+            mc.save(update_fields=['meta'])
+        else:
+            continue  # a prévia só mostra quem já está na divisão
+        loja = LojaMeta.objects.get(pk=loja_id)
+        servicos.registrar(competencia, loja, pilar, 'meta_consultor', f'{nome}: {antes}' if antes is not None else '',
+                           f'{nome}: {valor}' if valor is not None else f'{nome}: sem meta', user,
+                           'Importar metas (prévia)')
+        ajustados += 1
+    resumo = sincronizar(competencia, user, lojas=lojas)
+    resumo.update({'divididas_agora': divididas, 'ajustados': ajustados})
+    servicos.registrar(competencia, None, '', 'power_bi', '', f"{resumo['lojas']} lojas importadas", user,
+                       'Importar metas')
+    return resumo

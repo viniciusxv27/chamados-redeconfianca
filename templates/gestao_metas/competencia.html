@@ -13,6 +13,7 @@
         <a class="gm-botao" href="{% url 'gestao_metas:importar' %}?competencia={{ comp.codigo }}"><i class="fas fa-file-import"></i>Importar dados</a>
         <a class="gm-botao" href="{% url 'gestao_metas:excel' comp.codigo %}"><i class="fas fa-file-excel"></i>Exportar Excel</a>
         <a class="gm-botao" href="{% url 'gestao_metas:historico' comp.codigo %}"><i class="fas fa-clock-rotate-left"></i>Histórico</a>
+        {% if gm_editor and comp.fechada %}<a class="gm-botao primario" href="{% url 'gestao_metas:importar_power_bi' comp.codigo %}" title="Prévia do que vai para /power-bi/manage/metas/, com ajuste antes de gravar"><i class="fas fa-file-import"></i>Importar metas</a>{% endif %}
         {% if gm_editor and not comp.fechada %}
         <form method="post" action="{% url 'gestao_metas:fechar' comp.codigo %}" onsubmit="return confirm('Fechar a competência? Ela fica só para leitura e as metas viram a meta do mês anterior da próxima.')">{% csrf_token %}
             <button class="gm-botao primario" name="acao" value="fechar"><i class="fas fa-lock"></i>Fechar competência</button></form>

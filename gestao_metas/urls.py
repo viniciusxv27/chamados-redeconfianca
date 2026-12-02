@@ -19,4 +19,5 @@ urlpatterns = [
     path('<str:codigo>/excel/', views.baixar_excel, name='excel'),
     path('<str:codigo>/historico/', views.historico, name='historico'),
     path('<str:codigo>/realizado-agora/', views.realizado_agora, name='realizado_agora'),
+    path('<str:codigo>/importar-power-bi/', views.importar_power_bi, name='importar_power_bi'),
 ]

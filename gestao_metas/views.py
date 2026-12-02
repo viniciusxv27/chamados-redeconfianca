@@ -453,3 +453,85 @@ def acessos(request):
         usuarios=User.objects.filter(is_active=True).exclude(pk__in=[a.user_id for a in lista if a.user_id])
                              .select_related('sector').order_by('first_name', 'last_name'),
         grupos=CommunicationGroup.objects.exclude(pk__in=[a.grupo_id for a in lista if a.grupo_id]).order_by('name')))
+
+
+@login_required
+@exige(editar=True)
+def importar_power_bi(request, codigo):
+    """Competência fechada → mês em /power-bi/manage/metas/, com prévia ajustável (02/12/2026)."""
+    from decimal import Decimal
+
+    from quadro_hc.metas_mes import _valor_campo
+
+    from . import power_bi_sync
+    comp = _competencia(codigo)
+    if not comp.fechada:
+        messages.error(request, 'Feche a competência antes de importar as metas para o Power BI.')
+        return redirect('gestao_metas:competencia', codigo=comp.codigo)
+
+    if request.method == 'POST':
+        lojas = [x for x in request.POST.getlist('loja') if x.isdigit()]
+        ajustes = {}
+        for nome, valor in request.POST.items():
+            if not nome.startswith('cn__'):
+                continue
+            partes = nome.split('__')
+            if len(partes) != 4 or not partes[1].isdigit() or not partes[3].isdigit():
+                continue
+            if (valor or '').strip() != (request.POST.get('orig__' + nome[4:]) or '').strip():
+                ajustes[(int(partes[1]), partes[2], int(partes[3]))] = valor
+        try:
+            r = power_bi_sync.importar(comp, request.user, lojas, ajustes)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return redirect('gestao_metas:importar_power_bi', codigo=comp.codigo)
+        messages.success(request, (
+            f"Metas de {servicos.rotulo_mes(comp.mes, True)} importadas para o Power BI: {r['lojas']} loja(s), "
+            f"{r['consultores']} consultor(es)"
+            + (f", {r['ajustados']} ajuste(s) da prévia gravado(s)" if r['ajustados'] else '')
+            + (f", {r['divididas_agora']} loja/pilar dividida(s) agora pela regra do Quadro de HC" if r['divididas_agora'] else '')
+            + '. Para levar ao MySQL, use "Sincronizar MySQL" na tela do Power BI.'))
+        return redirect(reverse('power_bi:manage_goals'))
+
+    dados = power_bi_sync.previa(comp, request.user)
+    lojas = []
+    for item in dados['previa']:
+        pilares = []
+        for chave, nome in PILARES:
+            info = item['pilares'].get(chave)
+            dividido = chave in item['pilares_divididos']
+            if not info and not dividido:
+                continue
+            fixa = chave == 'fixa'
+            soma = sum((Decimal(c['metas'][chave]['novo']) for c in item['consultores'] if chave in c['metas']),
+                       Decimal(0))
+            novo = info['novo'] if info else None
+            pilares.append({'chave': chave, 'nome': nome, 'fixa': fixa, 'novo': novo,
+                            'atual': info['atual'] if info else None, 'soma': soma,
+                            'dif': (soma - Decimal(novo)) if novo is not None and dividido else None,
+                            'dividido': dividido})
+        consultores = []
+        for c in item['consultores']:
+            celulas = []
+            for p in pilares:
+                m = c['metas'].get(p['chave'])
+                if not m:
+                    celulas.append(None)
+                    continue
+                campo = power_bi_sync.chave_ajuste(item['loja'].id, p['chave'], c['colaborador']) if c['colaborador'] else ''
+                celulas.append({'campo': campo, 'valor': _valor_campo(m['novo'], p['fixa']), 'novo': m['novo'],
+                                'atual': m['atual'], 'fixa': p['fixa'], 'pilar': p['chave'],
+                                'mudou': m['atual'] is None or Decimal(m['atual']) != Decimal(m['novo'])})
+            consultores.append({'nome': c['nome'], 'pct': c['pct'], 'celulas': celulas})
+        mudou = any(p['atual'] is None or (p['novo'] is not None and Decimal(p['atual']) != Decimal(p['novo']))
+                    for p in pilares) or any(x and x['mudou'] for c in consultores for x in c['celulas']) or item['saem']
+        lojas.append({'loja': item['loja'], 'nome': item['loja_nome'], 'coordenacao': item['coordenacao'],
+                      'na_carga': item['na_carga'], 'pilares': pilares, 'consultores': consultores,
+                      'saem': item['saem'], 'mudou': mudou,
+                      'problema': any(p['dif'] for p in pilares)})
+    from power_bi.models import GoalUpload
+    upload = GoalUpload.objects.filter(year=comp.mes.year, month=comp.mes.month).first()
+    return render(request, 'gestao_metas/importar_power_bi.html', _base(
+        request, aba='competencia', comp=comp, titulo_mes=servicos.rotulo_mes(comp.mes, True), lojas=lojas,
+        resumo=dados, upload=upload, com_problema=sum(1 for x in lojas if x['problema']),
+        mudam=sum(1 for x in lojas if x['mudou'])))

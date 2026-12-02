@@ -1,0 +1,144 @@
+{% extends 'gestao_metas/_base.html' %}
+{% load gestao_metas_tags %}
+{% block gm_titulo %}Importar metas · {{ titulo_mes }}{% endblock %}
+{% block gm_classe %}larga{% endblock %}
+{% block gm_conteudo %}
+{% comment %}Prévia do botão "Importar metas" (02/12/2026): o que vai para /power-bi/manage/metas/, ajustável antes de gravar.{% endcomment %}
+<header class="gm-topo">
+    <div class="gm-titulo"><span class="gm-icone"><i class="fas fa-file-import"></i></span>
+        <div><h1>Importar metas de {{ titulo_mes }}</h1>
+            <p>Prévia do que vai para o Power BI (<a href="{% url 'power_bi:manage_goals' %}" style="text-decoration:underline">metas do mês</a>). Nada foi gravado ainda.</p></div></div>
+    <div class="gm-acoes">
+        <a class="gm-botao" href="{% url 'gestao_metas:competencia' comp.codigo %}"><i class="fas fa-arrow-left"></i>Voltar</a>
+    </div>
+</header>
+
+<div class="gm-aviso ok"><i class="fas fa-circle-info" style="margin-top:2px"></i><span>
+    A meta de cada loja vem do Gerenciamento de metas e a de cada consultor vem da divisão pela regra do Quadro de HC (100%, 80%, 60%, proporcional ou sem meta).
+    {% if resumo.divididas_agora %}<strong>{{ resumo.divididas_agora }} loja/pilar ainda sem divisão</strong> aparecem já divididas aqui; a divisão é gravada ao importar.{% endif %}
+    {% if upload %}O mês já tem uma carga no Power BI: só as lojas e os pilares que o portal tem são trocados, o resto continua como está.{% else %}O mês ainda não tem carga no Power BI: ela será criada.{% endif %}
+    Ajuste a meta de um consultor no campo (fica gravado no Gerenciamento de metas, com histórico). Para mudar a meta da loja, é preciso reabrir a competência.
+</span></div>
+
+{% if not lojas %}
+<div class="gm-card gm-vazio">Nenhuma loja com meta nesta competência.</div>
+{% else %}
+<form method="post" id="gmImportar">{% csrf_token %}
+<div class="gm-card gm-ferramentas">
+    <span class="rotulo">Resumo</span>
+    <span class="gm-selo cor">{{ lojas|length }} loja{{ lojas|length|pluralize }}</span>
+    <span class="gm-selo {% if mudam %}ambar{% else %}cinza{% endif %}">{{ mudam }} mudam no Power BI</span>
+    {% if com_problema %}<span class="gm-selo ambar" data-problemas>{{ com_problema }} com soma dos consultores diferente da meta</span>{% endif %}
+    <label><input type="checkbox" data-so-mudam> só as que mudam</label>
+    <label><input type="checkbox" data-marcar-todas checked> todas marcadas</label>
+    <button class="gm-botao pequeno primario" style="margin-left:auto" onclick="return confirm('Importar as metas das lojas marcadas para o Power BI de {{ titulo_mes }}?')"><i class="fas fa-file-import"></i>Importar metas</button>
+</div>
+
+{% for l in lojas %}
+<section class="gm-card gm-imp-loja{% if not l.mudou %} igual{% endif %}" data-imp-loja>
+    <header class="gm-imp-cabeca">
+        <label class="gm-imp-marca"><input type="checkbox" name="loja" value="{{ l.loja.id }}" checked>
+            <strong>{{ l.nome }}</strong></label>
+        {% if l.coordenacao %}<span class="gm-selo cinza">{{ l.coordenacao }}</span>{% endif %}
+        {% if not l.na_carga %}<span class="gm-selo cor">nova no Power BI</span>{% elif l.mudou %}<span class="gm-selo ambar">muda</span>{% else %}<span class="gm-selo verde">igual ao Power BI</span>{% endif %}
+        {% if l.saem %}<span class="gm-sub">Saem da carga: {{ l.saem|join:", " }}</span>{% endif %}
+    </header>
+    <div class="gm-rolagem gm-imp-rolagem">
+    <table class="gm-tabela simples" data-rc-wrapped="1">
+        <thead><tr><th class="loja">&nbsp;</th>{% for p in l.pilares %}<th>{{ p.nome }}{% if p.fixa %} <small>(qtd)</small>{% endif %}</th>{% endfor %}</tr></thead>
+        <tbody>
+            <tr class="gm-imp-total"><td class="loja"><strong>Meta da loja</strong><small style="display:block">Power BI hoje → vai entrar</small></td>
+                {% for p in l.pilares %}<td data-meta="{{ p.novo|dado }}" data-pilar="{{ p.chave }}">
+                    {% if p.novo is not None %}<strong>{% if p.fixa %}{{ p.novo|num }}{% else %}{{ p.novo|moeda }}{% endif %}</strong>{% else %}<span class="gm-agora-vazio">—</span>{% endif %}
+                    <small class="gm-imp-hoje">hoje {% if p.atual is None %}—{% elif p.fixa %}{{ p.atual|num }}{% else %}{{ p.atual|moeda }}{% endif %}</small></td>{% endfor %}</tr>
+            {% for c in l.consultores %}
+            <tr><td class="loja">{{ c.nome }} <small>({{ c.pct }}%)</small></td>
+                {% for x in c.celulas %}<td>{% if x %}
+                    {% if x.campo %}<input class="gm-entrada" name="{{ x.campo }}" value="{{ x.valor }}" inputmode="{% if x.fixa %}numeric{% else %}decimal{% endif %}" data-pilar="{{ x.pilar }}" aria-label="Meta de {{ c.nome }}">
+                    <input type="hidden" name="orig__{{ x.campo|slice:'4:' }}" value="{{ x.valor }}">
+                    {% else %}<strong data-pilar="{{ x.pilar }}" data-valor="{{ x.novo|dado }}">{% if x.fixa %}{{ x.novo|num }}{% else %}{{ x.novo|moeda }}{% endif %}</strong>{% endif %}
+                    <small class="gm-imp-hoje{% if x.mudou %} mudou{% endif %}">hoje {% if x.atual is None %}—{% elif x.fixa %}{{ x.atual|num }}{% else %}{{ x.atual|moeda }}{% endif %}</small>
+                {% else %}<span class="gm-agora-vazio">—</span>{% endif %}</td>{% endfor %}</tr>
+            {% empty %}
+            <tr><td class="loja" colspan="{{ l.pilares|length|add:1 }}"><span class="gm-sub">Sem divisão entre consultores: vai só a meta da loja.</span></td></tr>
+            {% endfor %}
+            {% if l.consultores %}
+            <tr class="gm-imp-soma"><td class="loja"><strong>Soma dos consultores</strong></td>
+                {% for p in l.pilares %}<td data-soma="{{ p.chave }}" data-fixa="{% if p.fixa %}1{% endif %}">{% if p.dividido %}{% if p.fixa %}{{ p.soma|num }}{% else %}{{ p.soma|moeda }}{% endif %}{% if p.dif %}<small class="gm-imp-dif">{% if p.dif > 0 %}sobra{% else %}falta{% endif %}</small>{% endif %}{% else %}<span class="gm-agora-vazio">não dividido</span>{% endif %}</td>{% endfor %}</tr>
+            {% endif %}
+        </tbody>
+    </table>
+    </div>
+</section>
+{% endfor %}
+<div class="gm-acoes" style="justify-content:flex-end;margin-top:12px">
+    <button class="gm-botao primario" onclick="return confirm('Importar as metas das lojas marcadas para o Power BI de {{ titulo_mes }}?')"><i class="fas fa-file-import"></i>Importar metas</button>
+</div>
+</form>
+{% endif %}
+
+<style>
+.gm-imp-loja { padding: 12px 14px; margin-bottom: 12px; }
+.gm-imp-loja.oculta { display: none; }
+.gm-imp-cabeca { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.gm-imp-marca { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; margin: 0; cursor: pointer; }
+.gm-imp-rolagem { max-height: none; min-height: 0; }
+.gm-imp-loja .gm-tabela td { vertical-align: top; }
+.gm-imp-loja .gm-tabela .loja { min-width: 200px; }
+.gm-imp-hoje { display: block; font-size: 11px; color: var(--gm-texto-3); white-space: nowrap; }
+.gm-imp-hoje.mudou { color: var(--gm-ambar); }
+.gm-imp-total td, .gm-imp-soma td { background: var(--gm-card-2); }
+.gm-imp-dif { display: block; font-size: 11px; font-weight: 700; color: var(--gm-vermelho); }
+.gm-imp-soma td.ok .gm-imp-dif { display: none; }
+@media (max-width: 760px) {
+  .gm-imp-loja { padding: 10px; }
+  .gm-imp-loja .gm-tabela .loja { min-width: 140px; position: sticky; left: 0; z-index: 1; }
+}
+</style>
+<script>
+(function () {
+  var form = document.getElementById('gmImportar');
+  if (!form) return;
+  function numero(t) {
+    t = String(t || '').replace(/R\$|\s/g, '');
+    if (!t) return 0;
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    var n = Number(t); return isFinite(n) ? n : 0;
+  }
+  function br(n, fixa) {
+    return (fixa ? '' : 'R$ ') + n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: fixa ? 0 : 2 });
+  }
+  // Soma dos consultores e falta/sobra refeitas ao digitar.
+  function refazer(secao) {
+    secao.querySelectorAll('[data-soma]').forEach(function (cel) {
+      var pilar = cel.dataset.soma, fixa = cel.dataset.fixa === '1', soma = 0;
+      secao.querySelectorAll('input.gm-entrada[data-pilar="' + pilar + '"]').forEach(function (i) { soma += numero(i.value); });
+      secao.querySelectorAll('strong[data-pilar="' + pilar + '"][data-valor]').forEach(function (s) { soma += Number(s.dataset.valor || 0); });
+      var metaCel = secao.querySelector('.gm-imp-total [data-pilar="' + pilar + '"]');
+      var meta = metaCel && metaCel.dataset.meta !== '' ? Number(metaCel.dataset.meta) : null;
+      var dif = meta == null ? 0 : soma - meta;
+      var ok = Math.abs(dif) < (fixa ? 0.5 : 0.01);
+      cel.classList.toggle('ok', ok);
+      cel.innerHTML = br(soma, fixa) + (ok ? '' : '<small class="gm-imp-dif">' + (dif > 0 ? 'sobra ' : 'falta ') + br(Math.abs(dif), fixa) + '</small>');
+    });
+  }
+  form.querySelectorAll('[data-imp-loja]').forEach(function (secao) {
+    refazer(secao);
+    secao.addEventListener('input', function (ev) { if (ev.target.matches('input.gm-entrada')) refazer(secao); });
+  });
+  var so = form.querySelector('[data-so-mudam]');
+  if (so) so.addEventListener('change', function () {
+    form.querySelectorAll('[data-imp-loja].igual').forEach(function (s) { s.classList.toggle('oculta', so.checked); });
+  });
+  var todas = form.querySelector('[data-marcar-todas]');
+  if (todas) todas.addEventListener('change', function () {
+    form.querySelectorAll('input[name=loja]').forEach(function (c) { c.checked = todas.checked; });
+  });
+  // Enter num campo não envia o formulário sem querer.
+  form.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && ev.target.matches('input.gm-entrada')) ev.preventDefault();
+  });
+})();
+</script>
+{% endblock %}
