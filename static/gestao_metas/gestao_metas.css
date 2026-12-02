@@ -261,3 +261,26 @@ html.gm-tela-cheia, html.gm-tela-cheia body { overflow: hidden !important; }
   #gmTela.dens-ampla .gm-rolagem.cartoes .gm-tabela td { padding: 7px 0; }
   #gmTela.dens-ampla .gm-rolagem.cartoes .gm-tabela td::before { font-size: 12.5px; }
 }
+
+/* Fixa: realizado do ano anterior sem quantidade gravada → contagem do banco de vendas (01/12/2026). */
+.gm-do-banco { font-size: .75em; color: var(--gm-texto-3); margin-right: 2px; }
+
+/* Fixa inteira na tela (01/12/2026, "nessa visão deve conseguir ver a tabela toda, mesmo que diminua o tamanho
+   das informações"): são 22 colunas; no computador a tabela fica enxuta (cabeçalho quebra linha, campos de
+   quantidade estreitos) e o visao.js ainda a encolhe até caber na largura. O celular continua em cartões. */
+@media (min-width: 761px) {
+  #painel-fixa .gm-tabela { font-size: 12px; }
+  #painel-fixa .gm-tabela th, #painel-fixa .gm-tabela td { padding: 4px 6px; }
+  #painel-fixa .gm-tabela thead th { white-space: normal; font-size: 10.5px; line-height: 1.2; min-width: 0; vertical-align: bottom; }
+  #painel-fixa .gm-tabela thead tr.grupo th { font-size: 10px; }
+  #painel-fixa .gm-tabela .loja { min-width: 140px; max-width: 170px; }
+  #painel-fixa .gm-tabela td.loja strong { font-size: 12px; }
+  #painel-fixa .gm-tabela td.loja small { font-size: 9.5px; }
+  #painel-fixa .gm-entrada { width: 54px; height: 26px; padding: 0 5px; font-size: 12px; }
+  #painel-fixa .gm-entrada.curta { width: 40px; }
+  #painel-fixa select.gm-entrada { width: 62px; }
+  #painel-fixa .gm-chip { min-width: 0; font-size: 10.5px; padding: 1px 5px; }
+  #painel-fixa .gm-tabela .agora-col { min-width: 0; }
+  #painel-fixa .gm-agora-pct, #painel-fixa .gm-por-cn small { font-size: 9.5px; }
+  #painel-fixa .gm-divide .gm-botao.pequeno { height: 22px; font-size: 11px; padding: 0 7px; }
+}

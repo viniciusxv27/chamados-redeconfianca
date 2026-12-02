@@ -65,21 +65,33 @@
   }
 
   // "Caber na largura": diminui a tabela (CSS zoom) até não precisar rolar para o lado.
+  // A Fixa cabe sempre (01/12/2026: "nessa visão deve conseguir ver a tabela toda, mesmo que diminua o
+  // tamanho das informações"): tem as colunas do cálculo e passa da tela em qualquer monitor.
+  function painelAtivo() { return tela.querySelector('.gm-painel:not([hidden])'); }
+  function sempreCabe() { var p = painelAtivo(); return !!(p && p.dataset.pilar === 'fixa'); }
   function ajustarCaber() {
     tela.querySelectorAll('.gm-tabela').forEach(function (t) { t.style.zoom = ''; });
-    if (!estado.caber || celular()) return;
-    var painel = tela.querySelector('.gm-painel:not([hidden])');
+    var fixa = sempreCabe();
+    tela.classList.toggle('caber', estado.caber || fixa);
+    var caixaCaber = barra.querySelector('[data-caber]');
+    if (caixaCaber) {
+      caixaCaber.checked = estado.caber || fixa;
+      caixaCaber.disabled = fixa;
+      caixaCaber.parentElement.title = fixa ? 'Na Fixa a tabela sempre cabe inteira na largura'
+                                            : 'Diminui a tabela até caber toda na largura, sem rolar para o lado';
+    }
+    if (!(estado.caber || fixa) || celular()) return;
+    var painel = painelAtivo();
     var caixa = painel && painel.querySelector('.gm-rolagem');
     var tabela = caixa && caixa.querySelector('.gm-tabela');
     if (!tabela) return;
     var largura = tabela.scrollWidth, cabe = caixa.clientWidth - 2;
-    if (largura > cabe && cabe > 0) tabela.style.zoom = String(Math.max(0.5, cabe / largura));
+    if (largura > cabe && cabe > 0) tabela.style.zoom = String(Math.max(fixa ? 0.3 : 0.5, cabe / largura));
   }
 
   function aplicar() {
     GRUPOS.forEach(function (g) { tela.classList.toggle('sem-' + g, estado.ocultas.indexOf(g) >= 0); });
     DENSIDADES.forEach(function (d) { tela.classList.toggle('dens-' + d, estado.densidade === d); });
-    tela.classList.toggle('caber', estado.caber);
     barra.querySelectorAll('[data-visao]').forEach(function (b) {
       var sim = b.dataset.visao === estado.visao;
       b.classList.toggle('ativo', sim);
@@ -91,8 +103,6 @@
       b.setAttribute('aria-pressed', sim ? 'true' : 'false');
     });
     barra.querySelectorAll('[data-grupo-col]').forEach(function (c) { c.checked = estado.ocultas.indexOf(c.dataset.grupoCol) < 0; });
-    var caber = barra.querySelector('[data-caber]');
-    if (caber) caber.checked = estado.caber;
     ajustarGrupos();
     ajustarTopo();
     ajustarCaber();
@@ -162,7 +172,7 @@
   if (window.MutationObserver) {
     var refazer;
     new MutationObserver(function () {
-      if (!estado.caber) return;
+      if (!estado.caber && !sempreCabe()) return;
       clearTimeout(refazer);
       refazer = setTimeout(ajustarCaber, 150);
     }).observe(tela, { childList: true, subtree: true });

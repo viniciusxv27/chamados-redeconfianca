@@ -276,6 +276,41 @@ def _ticket(valores_qtds):
     return float(sum(float(v) for v, _ in usados)) / soma_q if soma_q else None
 
 
+BANCO_FIXA_CACHE = 6 * 3600
+
+
+def quantidades_fixa_do_banco(mes):
+    """{loja_id: vendas de Fixa (TV + banda larga)} do mês, direto do banco de vendas (Vivo GO).
+
+    01/12/2026: o realizado de dez/2025 veio da planilha antiga só com o R$ da Fixa, e o Y × Y da Fixa
+    (que é em quantidade) ficava zerado. Mês sem a quantidade gravada usa esta contagem, com as mesmas
+    regras da busca no banco da importação. Guardado 6 h; banco fora do ar → None (guardado 10 min).
+    """
+    from django.core.cache import cache
+
+    from . import importacao
+    mes = primeiro_dia(mes)
+    chave = f'gestao_metas:fixa_banco:{mes:%Y-%m}'
+    guardado = cache.get(chave)
+    if guardado is not None:
+        return guardado or None
+    try:
+        agregado = importacao.buscar_mes_no_banco(mes)
+    except Exception:  # noqa: BLE001 — sem banco a tela segue com o que tem
+        logger.warning('Gestão de metas: quantidade da Fixa de %s não lida no banco', mes, exc_info=True)
+        cache.set(chave, {}, 600)
+        return None
+    mapa = MapaLojas()
+    saida = {}
+    for (pdv, _m, pilar), (_valor, tv, fx) in agregado.items():
+        loja = mapa.achar(pdv) if pilar == 'fixa' else None
+        if loja is not None:
+            saida[loja.id] = saida.get(loja.id, 0) + int(tv or 0) + int(fx or 0)
+    saida = {'lojas': saida}
+    cache.set(chave, saida, BANCO_FIXA_CACHE)
+    return saida
+
+
 def hc_das_lojas():
     """{setor_id: consultores no Quadro de HC hoje}. Quadro fora do ar não derruba a tela: fica vazio."""
     try:
@@ -306,6 +341,11 @@ def montar(competencia, pilares=None):
     metas = {(m.loja_id, m.pilar): m for m in MetaLoja.objects.filter(competencia=competencia, loja_id__in=ids)}
     anteriores, comp_anterior = metas_anteriores(competencia)
     hc = hc_das_lojas()
+    # Y × Y da Fixa: loja sem a quantidade do mesmo mês do ano anterior (só o R$ da planilha antiga)
+    # usa a contagem do banco de vendas.
+    fixa_ano_banco = None
+    if 'fixa' in pilares and any(r.quantidade is None for (_l, m, p), r in reais.items() if m == mes_ano and p == 'fixa'):
+        fixa_ano_banco = quantidades_fixa_do_banco(mes_ano)
 
     # Ticket da rede (reserva para loja sem histórico de Fixa).
     rede_pares = []
@@ -350,6 +390,13 @@ def montar(competencia, pilares=None):
                 linha['meses_tv'] = [getattr(rs.get((loja.id, mes, 'fixa')), 'qtd_tv', None) for mes in meses_quad]
                 linha['meses_fixa'] = [getattr(rs.get((loja.id, mes, 'fixa')), 'qtd_fixa', None) for mes in meses_quad]
                 linha['real_ano_anterior_valor'] = real(mes_ano)
+                linha['ano_do_banco'] = False
+                # Sem venda no banco: 0 se a loja tinha o mês gravado (só sem a quantidade); loja que nem
+                # existia (sem realizado e sem venda) continua sem o dado.
+                if (linha['real_ano_anterior'] is None and fixa_ano_banco is not None
+                        and (loja.id in fixa_ano_banco['lojas'] or (loja.id, mes_ano, 'fixa') in reais)):
+                    linha['real_ano_anterior'] = fixa_ano_banco['lojas'].get(loja.id, 0)
+                    linha['ano_do_banco'] = True
                 pares = [(real(mes), real(mes, 'qtd')) for mes in meses_ticket]
                 ticket = _ticket(pares)
                 linha['ticket_da_rede'] = ticket is None and ticket_rede is not None
