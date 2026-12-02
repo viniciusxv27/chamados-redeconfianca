@@ -2392,14 +2392,22 @@ def manage_contestations(request):
     # duas bases. Ancorar só na BASE_EXCLUSAO escondia as contestações de valor
     # sempre que as duas planilhas fossem sincronizadas em meses diferentes: a
     # contestação nascia direto em "antigas" e ninguém analisava.
+    #
+    # 01/12/2026: também é da rodada toda contestação de venda do lote mais
+    # recente (de cada base), seja qual for o dia em que foi enviada. Só pelo mês,
+    # a base sincronizada em 30/11 mandou para "antigas" as 95 pendentes enviadas
+    # em 01/12 — a fila do gestor parecia vazia. O mês continua valendo (união),
+    # para nada que já aparecia sumir.
     last_sync_at = _get_last_sync_at()
     meses_ativos = {(d.year, d.month) for d in
                     (last_sync_at, _get_last_pagamento_sync_at()) if d is not None}
+    lotes_atuais = [lote.pk for lote in (_get_latest_sync_batch(TipoBase.EXCLUSAO),
+                                         _get_latest_sync_batch(TipoBase.PAGAMENTO)) if lote is not None]
 
     show_old = request.GET.get('antigas') == '1'
     old_contestations_count = 0
-    if meses_ativos:
-        rodada = Q()
+    if meses_ativos or lotes_atuais:
+        rodada = Q(exclusion__sync_batch_id__in=lotes_atuais) if lotes_atuais else Q()
         for ano, mes in meses_ativos:
             rodada |= Q(created_at__year=ano, created_at__month=mes)
         if show_old:
