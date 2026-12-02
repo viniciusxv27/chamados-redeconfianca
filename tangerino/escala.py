@@ -132,3 +132,27 @@ def mes_de_referencia(semana_inicio):
     """
     quinta = semana_inicio + timedelta(days=3)
     return quinta.year, quinta.month
+
+
+# ─── Pessoas sem cadastro no portal (só o nome) ─────────────────────────────
+
+def setores_alvo(user, setor_id=None):
+    """IDs dos setores cujas pessoas sem cadastro ``user`` enxerga; None = todos (gestor global sem filtro)."""
+    try:
+        setor_id = int(setor_id) if setor_id not in (None, '') else None
+    except (TypeError, ValueError):
+        setor_id = None
+    if e_gestor_global(user):
+        return {setor_id} if setor_id else None
+    setores = setores_do_gerente(user)
+    return {setor_id} if (setor_id and setor_id in setores) else setores
+
+
+def avulsas_da_semana(user, semana_inicio, setor_id=None):
+    """Escalas de pessoas sem cadastro (só o nome) que ``user`` enxerga na semana."""
+    from .models import Escala
+    qs = Escala.objects.filter(colaborador__isnull=True, semana_inicio=semana_inicio)
+    alvo = setores_alvo(user, setor_id)
+    if alvo is not None:
+        qs = qs.filter(setor_id__in=alvo)
+    return qs.select_related('setor').order_by('nome_avulso', 'id')

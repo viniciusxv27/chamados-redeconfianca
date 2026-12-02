@@ -657,13 +657,22 @@ def _mapa_escala_dias(colaborador_ids, semana_inicio):
     return {(d.escala.colaborador_id, d.data): d for d in qs}
 
 
-def _montar_grade(colaboradores, dias, mapa):
-    """Uma linha por colaborador; uma célula por dia, mais o total da semana."""
+def _montar_grade(colaboradores, dias, mapa, avulsas=()):
+    """Uma linha por colaborador; uma célula por dia, mais o total da semana.
+
+    ``avulsas``: escalas de pessoas sem cadastro no portal (só o nome), com os dias já
+    carregados; entram depois dos colaboradores, com a chave ``a<id da escala>``.
+    """
     grade = []
-    for c in colaboradores:
+    linhas = [(c, str(c.id), {(c.id, d): mapa.get((c.id, d)) for d in dias}) for c in colaboradores]
+    for e in avulsas:
+        por_data = {x.data: x for x in e.dias.all()}
+        linhas.append((e, f'a{e.id}', {(e.id, d): por_data.get(d) for d in dias}))
+    for c, chave, mapa_linha in linhas:
+        avulsa = chave.startswith('a')
         celulas, minutos = [], 0
         for d in dias:
-            ed = mapa.get((c.id, d))
+            ed = mapa_linha.get((c.id, d))
             celulas.append({
                 'data': d,
                 'entrada': ed.entrada if ed else None,
@@ -677,7 +686,11 @@ def _montar_grade(colaboradores, dias, mapa):
             })
             minutos += ed.minutos if ed else 0
         grade.append({
-            'colaborador': c,
+            'colaborador': None if avulsa else c,
+            'chave': chave,
+            'avulsa': c if avulsa else None,
+            'nome': c.nome if avulsa else c.full_name,
+            'setor_nome': (c.setor.name if c.setor_id else '') if avulsa else (c.sector.name if c.sector_id else ''),
             'celulas': celulas,
             'minutos': minutos,
             'horas': minutos / 60,
@@ -727,8 +740,11 @@ def escala(request):
         colaboradores = list(escala_svc.colaboradores_geridos(
             request.user, setor_id=setor_id or None))
         mapa = _mapa_escala_dias([c.id for c in colaboradores], semana_inicio)
-        contexto['grade'] = _montar_grade(colaboradores, dias, mapa)
+        avulsas = list(escala_svc.avulsas_da_semana(request.user, semana_inicio, setor_id or None)
+                       .prefetch_related('dias'))
+        contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas)
         contexto['total_colaboradores'] = len(colaboradores)
+        contexto['total_avulsas'] = len(avulsas)
         contexto['abaixo_da_meta'] = sum(1 for l in contexto['grade'] if l['abaixo'])
         contexto['setores'] = escala_svc.setores_para_filtro(request.user)
         contexto['setor_escolhido'] = setor_id
@@ -772,9 +788,13 @@ def escala_salvar(request):
     # o POST traga outros ids.
     permitidos = {c.id for c in escala_svc.colaboradores_geridos(request.user)}
     alvos = {int(v) for v in request.POST.getlist('colaborador') if v.isdigit()} & permitidos
+    # Pessoas sem cadastro (só o nome): a chave dos campos é "a<id da escala>".
+    ids_avulsas = {int(v) for v in request.POST.getlist('avulsa') if v.isdigit()}
+    avulsas = {e.id: e for e in escala_svc.avulsas_da_semana(request.user, semana_inicio)
+               .filter(id__in=ids_avulsas)} if ids_avulsas else {}
 
     salvos = 0
-    for uid in alvos:
+    for uid in list(alvos) + [f'a{i}' for i in avulsas]:
         planos = []
         for d in dias:
             iso = d.isoformat()
@@ -789,7 +809,10 @@ def escala_salvar(request):
             horarios = (entrada, saida_almoco, volta_almoco, saida)
             planos.append((d, folga, feriado, horarios, bool(folga or feriado or any(horarios))))
 
-        obj = Escala.objects.filter(colaborador_id=uid, semana_inicio=semana_inicio).first()
+        if isinstance(uid, str):
+            obj = avulsas[int(uid[1:])]
+        else:
+            obj = Escala.objects.filter(colaborador_id=uid, semana_inicio=semana_inicio).first()
         algo = any(p[4] for p in planos)
         if not obj and not algo:
             continue
@@ -817,10 +840,68 @@ def escala_salvar(request):
         salvos += 1
 
     messages.success(request, f'Escala salva para {salvos} colaborador(es).')
+    return redirect(_url_da_escala(semana_inicio, request.POST.get('setor')))
+
+
+def _url_da_escala(semana_inicio, setor=None):
     destino = f"{reverse('tangerino:escala')}?inicio={semana_inicio.isoformat()}"
-    if request.POST.get('setor'):
-        destino += f"&setor={request.POST['setor']}"
+    if setor and str(setor).isdigit():
+        destino += f"&setor={setor}"
+    return destino
+
+
+@login_required
+@require_POST
+def escala_avulsa_adicionar(request):
+    """Põe na escala da semana uma pessoa que ainda não está no portal, só pelo nome (02/12/2026)."""
+    if not escala_svc.pode_gerenciar(request.user):
+        messages.error(request, 'Você não tem acesso para editar escalas.')
+        return redirect('tangerino:escala')
+    try:
+        semana_inicio = escala_svc.monday_of(date.fromisoformat(request.POST['inicio']))
+    except (KeyError, ValueError):
+        messages.error(request, 'Semana inválida.')
+        return redirect('tangerino:escala')
+    filtro = (request.POST.get('setor') or '').strip()
+    destino = _url_da_escala(semana_inicio, filtro)
+    nome = ' '.join((request.POST.get('nome') or '').split())[:120]
+    if len(nome) < 2:
+        messages.error(request, 'Digite o nome da pessoa.')
+        return redirect(destino)
+    # O setor é o escolhido no formulário; precisa ser um que o gestor enxerga.
+    validos = set(escala_svc.setores_para_filtro(request.user).values_list('id', flat=True))
+    escolhido = (request.POST.get('setor_pessoa') or filtro or '').strip()
+    setor_id = int(escolhido) if escolhido.isdigit() and int(escolhido) in validos else None
+    if setor_id is None and len(validos) == 1:
+        setor_id = next(iter(validos))
+    if setor_id is None:
+        messages.error(request, 'Escolha o setor (loja) da pessoa.')
+        return redirect(destino)
+    if Escala.objects.filter(colaborador__isnull=True, semana_inicio=semana_inicio, setor_id=setor_id,
+                             nome_avulso__iexact=nome).exists():
+        messages.info(request, f'{nome} já está na escala desta semana.')
+        return redirect(destino)
+    Escala.objects.create(nome_avulso=nome, setor_id=setor_id, semana_inicio=semana_inicio,
+                          criado_por=request.user, atualizado_por=request.user)
+    messages.success(request, f'{nome} entrou na escala da semana (sem cadastro no portal). Preencha os dias e salve.')
     return redirect(destino)
+
+
+@login_required
+@require_POST
+def escala_avulsa_remover(request, pk):
+    """Tira da semana uma pessoa sem cadastro (some com os dias dela)."""
+    if not escala_svc.pode_gerenciar(request.user):
+        messages.error(request, 'Você não tem acesso para editar escalas.')
+        return redirect('tangerino:escala')
+    obj = Escala.objects.filter(pk=pk, colaborador__isnull=True).first()
+    if not obj or not escala_svc.avulsas_da_semana(request.user, obj.semana_inicio).filter(pk=pk).exists():
+        messages.error(request, 'Pessoa não encontrada na sua escala.')
+        return redirect('tangerino:escala')
+    nome, semana = obj.nome, obj.semana_inicio
+    obj.delete()
+    messages.success(request, f'{nome} saiu da escala desta semana.')
+    return redirect(_url_da_escala(semana, request.POST.get('setor')))
 
 
 @login_required
@@ -856,6 +937,25 @@ def escala_replicar(request):
             if not criada:
                 destino.atualizado_por = request.user
                 destino.save(update_fields=['atualizado_por', 'atualizado_em'])
+            destino.dias.all().delete()
+            EscalaDia.objects.bulk_create([EscalaDia(
+                escala=destino, data=d.data + timedelta(days=7), entrada=d.entrada, saida_almoco=d.saida_almoco,
+                volta_almoco=d.volta_almoco, saida=d.saida, folga=d.folga, feriado=d.feriado,
+                observacao=d.observacao) for d in dias])
+            copiadas += 1
+        # Pessoas sem cadastro da semana anterior vêm junto (mesmo nome e setor).
+        for origem in escala_svc.avulsas_da_semana(request.user, anterior, setor_id or None).prefetch_related('dias'):
+            dias = [d for d in origem.dias.all() if d.preenchido]
+            destino = (Escala.objects.filter(colaborador__isnull=True, semana_inicio=semana_inicio,
+                                             setor_id=origem.setor_id, nome_avulso__iexact=origem.nome_avulso)
+                       .first())
+            if destino:
+                destino.atualizado_por = request.user
+                destino.save(update_fields=['atualizado_por', 'atualizado_em'])
+            else:
+                destino = Escala.objects.create(nome_avulso=origem.nome_avulso, setor_id=origem.setor_id,
+                                                semana_inicio=semana_inicio, criado_por=request.user,
+                                                atualizado_por=request.user)
             destino.dias.all().delete()
             EscalaDia.objects.bulk_create([EscalaDia(
                 escala=destino, data=d.data + timedelta(days=7), entrada=d.entrada, saida_almoco=d.saida_almoco,

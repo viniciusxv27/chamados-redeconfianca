@@ -709,10 +709,16 @@ class Escala(models.Model):
     tela mostra o rótulo amigável, mas o banco guarda a data, que é exata.
     """
     colaborador = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
         related_name='escalas', verbose_name='Colaborador')
     semana_inicio = models.DateField(
         db_index=True, verbose_name='Início da semana (segunda-feira)')
+    # Pessoa que ainda não está no portal (02/12/2026): entra na escala da semana só pelo nome,
+    # sem colaborador. Fica no setor (loja) em que foi adicionada; ponto/pendências não a enxergam.
+    nome_avulso = models.CharField(max_length=120, blank=True, default='', db_default='',
+                                   verbose_name='Nome (sem cadastro no portal)')
+    setor = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='+', verbose_name='Setor (pessoa sem cadastro)')
 
     criado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -734,7 +740,18 @@ class Escala(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.colaborador} — semana de {self.semana_inicio:%d/%m/%Y}"
+        return f"{self.nome} — semana de {self.semana_inicio:%d/%m/%Y}"
+
+    @property
+    def avulsa(self):
+        """Pessoa sem cadastro no portal (só o nome)."""
+        return self.colaborador_id is None
+
+    @property
+    def nome(self):
+        if self.colaborador_id:
+            return self.colaborador.get_full_name() or self.colaborador.username
+        return self.nome_avulso or '(sem nome)'
 
 
 # Jornada semanal da CLT usada como meta na tela da escala.
