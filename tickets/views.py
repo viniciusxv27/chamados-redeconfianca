@@ -1001,6 +1001,9 @@ def ticket_detail_view(request, ticket_id):
         'next_url': next_url,
         'motivos_encerramento': Ticket.MOTIVO_ENCERRAMENTO_CHOICES,
     }
+    # Categoria "Contas a Pagar": botão "Importar Conta a Pagar" (vira título em /financeiro/pagar/).
+    from .conta_pagar import contexto_do_chamado
+    context['conta_pagar'] = contexto_do_chamado(ticket, user)
     return render(request, 'tickets/detail.html', context)
 
 

@@ -130,6 +130,7 @@ select[multiple] option:hover {
                     <i class="fas fa-arrow-left mr-2"></i>
                     Voltar
                 </a>
+                {% if conta_pagar %}{% include 'tickets/_importar_conta_pagar.html' with parte='botao' %}{% endif %}
                 {% if ticket.created_by == user and ticket.status == 'RESOLVIDO' %}
                     <button class="bg-success text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors text-sm sm:text-base">
                         Concluir e Fechar
@@ -1303,4 +1304,5 @@ function closeImageModal() {
     <img id="modalImage" src="" alt="">
 </div>
 
+{% if conta_pagar and not conta_pagar.ja %}{% include 'tickets/_importar_conta_pagar.html' with parte='popup' %}{% endif %}
 {% endblock %}

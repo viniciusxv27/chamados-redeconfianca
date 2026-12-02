@@ -1,0 +1,248 @@
+{% comment %}
+Chamado da categoria "Contas a Pagar" → título a pagar no Financeiro (tickets/conta_pagar.py).
+parte='botao': o botão do cabeçalho (ou "Já importado" com o link do título).
+parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
+{% endcomment %}
+{% if parte == 'botao' %}
+    {% if conta_pagar.ja %}
+        <a href="{{ conta_pagar.url_titulo }}" id="cp-ja-importado"
+           class="bg-green-50 text-green-800 border border-green-300 px-4 py-2 rounded-lg hover:bg-green-100 transition-colors text-sm sm:text-base flex items-center"
+           title="Título #{{ conta_pagar.ja.pk }} em /financeiro/pagar/">
+            <i class="fas fa-circle-check mr-2"></i>
+            Já importado · título #{{ conta_pagar.ja.pk }}
+        </a>
+    {% else %}
+        <button type="button" id="cp-abrir" onclick="cpAbrir()"
+                class="bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors text-sm sm:text-base flex items-center">
+            <i class="fas fa-file-invoice-dollar mr-2"></i>
+            Importar Conta a Pagar
+        </button>
+    {% endif %}
+{% elif parte == 'popup' %}
+{% with c=conta_pagar.campos a=conta_pagar.achados %}
+<div id="cp-popup" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="cp-titulo">
+    <div class="absolute inset-0 bg-black/50" onclick="cpFechar()"></div>
+    <div class="relative mx-auto my-4 sm:my-10 w-[calc(100%-2rem)] max-w-2xl bg-white rounded-xl shadow-xl flex flex-col max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-5rem)]">
+        <div class="flex items-start justify-between px-5 py-4 border-b">
+            <div>
+                <h2 id="cp-titulo" class="text-lg font-semibold text-gray-900">
+                    <i class="fas fa-file-invoice-dollar text-emerald-600 mr-1"></i> Importar Conta a Pagar
+                </h2>
+                <p class="text-xs text-gray-500 mt-1">Lança o chamado #{{ ticket.id }} como título em Financeiro › A pagar. Confira os dados antes de lançar.</p>
+            </div>
+            <button type="button" onclick="cpFechar()" class="text-gray-400 hover:text-gray-600 text-xl leading-none" aria-label="Fechar">&times;</button>
+        </div>
+
+        <form id="cp-form" method="post" action="{{ conta_pagar.url }}" enctype="multipart/form-data" class="overflow-y-auto px-5 py-4 space-y-3" novalidate>
+            {% csrf_token %}
+            {% if conta_pagar.faltando %}
+                <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-sm px-3 py-2">
+                    <i class="fas fa-circle-exclamation mr-1"></i>
+                    Não achei no chamado: <strong>{{ conta_pagar.faltando|join:", " }}</strong>. Preencha para lançar.
+                </div>
+            {% else %}
+                <div class="rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm px-3 py-2">
+                    <i class="fas fa-wand-magic-sparkles mr-1"></i>
+                    Os campos obrigatórios vieram do chamado. Campos em amarelo não estavam no chamado.
+                </div>
+            {% endif %}
+            <div id="cp-erro" class="hidden rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm px-3 py-2"></div>
+
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-descricao">Descrição *</label>
+                <input id="cp-descricao" name="descricao" maxlength="200" required value="{{ c.descricao }}"
+                       class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.descricao %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-valor">Valor (R$) *</label>
+                    <input id="cp-valor" name="valor" inputmode="decimal" required value="{{ c.valor }}" placeholder="0,00"
+                           class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.valor %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-vencimento">Vencimento *</label>
+                    <input id="cp-vencimento" name="vencimento" type="date" required value="{{ c.vencimento }}"
+                           class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.vencimento %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-emissao">Emissão</label>
+                    <input id="cp-emissao" name="emissao" type="date" value="{{ c.emissao }}"
+                           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-pessoa">Quem recebe (fornecedor)</label>
+                    <input id="cp-pessoa" name="pessoa_nome" maxlength="200" value="{{ c.pessoa_nome }}"
+                           class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.pessoa_nome %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-documento">CNPJ / CPF</label>
+                    <input id="cp-documento" name="pessoa_documento" inputmode="numeric" value="{{ c.pessoa_documento }}"
+                           class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.pessoa_documento %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-forma">Forma prevista</label>
+                    <select id="cp-forma" name="forma" class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.forma %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                        <option value="">—</option>
+                        {% for v, r in conta_pagar.formas %}<option value="{{ v }}"{% if v == c.forma %} selected{% endif %}>{{ r }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-pix">Chave PIX do favorecido</label>
+                    <input id="cp-pix" name="pix_favorecido" maxlength="120" value="{{ c.pix_favorecido }}"
+                           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-barras">Linha digitável do boleto</label>
+                <input id="cp-barras" name="codigo_barras" inputmode="numeric" value="{{ c.codigo_barras }}"
+                       class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-mono">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-loja">Loja{% if conta_pagar.loja_obrigatoria %} *{% endif %}</label>
+                    <select id="cp-loja" name="loja" class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.loja %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                        <option value="">{% if conta_pagar.loja_obrigatoria %}Escolha a loja{% else %}Sem loja{% endif %}</option>
+                        {% for l in conta_pagar.lojas %}<option value="{{ l.pk }}"{% if c.loja == l.pk|stringformat:"s" %} selected{% endif %}>{{ l.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-plano">Plano de contas</label>
+                    <select id="cp-plano" name="plano" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                        <option value="">—</option>
+                        {% for p in conta_pagar.planos %}<option value="{{ p.pk }}">{{ p.codigo }} · {{ p.nome }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-conta">Conta prevista</label>
+                    <select id="cp-conta" name="conta_prevista" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                        <option value="">—</option>
+                        {% for ct in conta_pagar.contas %}<option value="{{ ct.pk }}">{{ ct.nome }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-competencia">Competência</label>
+                    <input id="cp-competencia" name="competencia" type="month" value="{{ c.competencia }}"
+                           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-gray-700 mb-1">Nº do documento</label>
+                    <div class="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">{{ c.numero_documento }} <span class="text-xs text-gray-400">(liga o título ao chamado)</span></div>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1">Anexo do título</label>
+                {% if conta_pagar.anexos %}
+                    <div class="space-y-1 text-sm">
+                        {% for an in conta_pagar.anexos %}
+                            <label class="flex items-center gap-2"><input type="radio" name="anexo_chamado" value="{{ an.pk }}"{% if conta_pagar.anexo_padrao == an.pk %} checked{% endif %}>
+                                <span class="truncate">{{ an.original_filename }}</span><span class="text-xs text-gray-400">(do chamado)</span></label>
+                        {% endfor %}
+                        <label class="flex items-center gap-2"><input type="radio" name="anexo_chamado" value=""{% if not conta_pagar.anexo_padrao %} checked{% endif %}> <span>Nenhum anexo do chamado</span></label>
+                    </div>
+                {% endif %}
+                <input type="file" name="anexo" accept=".pdf,.jpg,.jpeg,.png,.webp,.xml" class="mt-2 block w-full text-sm text-gray-600">
+                <p class="text-xs text-gray-400 mt-1">PDF, imagem ou XML até 15 MB. Um arquivo escolhido aqui vale no lugar do anexo do chamado.</p>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-obs">Observação</label>
+                <textarea id="cp-obs" name="observacao" rows="5" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">{{ c.observacao }}</textarea>
+            </div>
+        </form>
+
+        <div id="cp-sucesso" class="hidden px-5 py-6 text-center">
+            <i class="fas fa-circle-check text-4xl text-emerald-600"></i>
+            <p id="cp-sucesso-msg" class="mt-3 text-gray-800 font-medium"></p>
+            <a id="cp-sucesso-link" href="#" class="inline-flex items-center mt-3 text-emerald-700 hover:underline"><i class="fas fa-arrow-up-right-from-square mr-1"></i> Abrir o título no Financeiro</a>
+        </div>
+
+        <div id="cp-rodape" class="flex justify-end gap-2 px-5 py-3 border-t bg-gray-50 rounded-b-xl">
+            <button type="button" onclick="cpFechar()" class="px-4 py-2 rounded-lg text-sm bg-white border border-gray-300 hover:bg-gray-100">Cancelar</button>
+            <button type="submit" form="cp-form" id="cp-enviar" class="px-4 py-2 rounded-lg text-sm bg-emerald-600 text-white hover:bg-emerald-700">
+                <i class="fas fa-check mr-1"></i> Lançar no Financeiro
+            </button>
+        </div>
+    </div>
+</div>
+{% endwith %}
+<script>
+(function () {
+    var popup = document.getElementById('cp-popup');
+    var form = document.getElementById('cp-form');
+    var erro = document.getElementById('cp-erro');
+    var enviar = document.getElementById('cp-enviar');
+    window.cpAbrir = function () {
+        popup.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        var vazio = form.querySelector('input[required]:placeholder-shown, input[required][value=""]');
+        (vazio || document.getElementById('cp-descricao')).focus();
+    };
+    window.cpFechar = function () {
+        popup.classList.add('hidden');
+        document.body.style.overflow = '';
+    };
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !popup.classList.contains('hidden')) cpFechar();
+    });
+    function mostrarErro(msg) {
+        erro.textContent = msg;
+        erro.classList.remove('hidden');
+        form.scrollTop = 0;
+    }
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        erro.classList.add('hidden');
+        var faltam = [];
+        [['cp-descricao', 'Descrição'], ['cp-valor', 'Valor'], ['cp-vencimento', 'Vencimento']].forEach(function (par) {
+            var el = document.getElementById(par[0]);
+            if (!el.value.trim()) { faltam.push(par[1]); el.classList.add('border-red-400'); }
+        });
+        {% if conta_pagar.loja_obrigatoria %}
+        if (!document.getElementById('cp-loja').value) faltam.push('Loja');
+        {% endif %}
+        if (faltam.length) { mostrarErro('Preencha: ' + faltam.join(', ') + '.'); return; }
+        enviar.disabled = true;
+        enviar.classList.add('opacity-60');
+        fetch(form.action, {method: 'POST', body: new FormData(form), credentials: 'same-origin',
+                            headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}})
+            .then(function (r) { return r.json().catch(function () { return {ok: false, mensagem: 'Resposta inesperada do servidor (' + r.status + ').'}; }); })
+            .then(function (d) {
+                if (!d.ok) {
+                    mostrarErro(d.mensagem || 'Não deu para lançar.');
+                    if (d.url) {   // já importado (por outra pessoa, em outra aba)
+                        var a = document.createElement('a');
+                        a.href = d.url; a.className = 'ml-1 underline'; a.textContent = 'Abrir o título';
+                        erro.appendChild(a);
+                    }
+                    enviar.disabled = false; enviar.classList.remove('opacity-60');
+                    return;
+                }
+                form.classList.add('hidden');
+                document.getElementById('cp-rodape').classList.add('hidden');
+                document.getElementById('cp-sucesso-msg').textContent = d.mensagem;
+                document.getElementById('cp-sucesso-link').href = d.url;
+                document.getElementById('cp-sucesso').classList.remove('hidden');
+                var botao = document.getElementById('cp-abrir');
+                if (botao) {
+                    var link = document.createElement('a');
+                    link.href = d.url;
+                    link.id = 'cp-ja-importado';
+                    link.className = 'bg-green-50 text-green-800 border border-green-300 px-4 py-2 rounded-lg hover:bg-green-100 transition-colors text-sm sm:text-base flex items-center';
+                    link.innerHTML = '<i class="fas fa-circle-check mr-2"></i>';
+                    link.appendChild(document.createTextNode('Já importado · título #' + d.titulo));
+                    botao.replaceWith(link);
+                }
+            })
+            .catch(function () {
+                mostrarErro('Sem conexão com o portal. Tente de novo.');
+                enviar.disabled = false; enviar.classList.remove('opacity-60');
+            });
+    });
+})();
+</script>
+{% endif %}
