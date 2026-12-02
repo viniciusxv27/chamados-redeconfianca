@@ -1047,15 +1047,26 @@ def goals_list_view(request):
         all_stores = sorted({entry.store_name for entry in all_entries if entry.store_name and not _is_network_store(entry.store_name)})
         all_pilares = sorted({entry.pilar for entry in all_entries if entry.pilar})
 
+    # Fixa em quantidade (02/12/2026). Pedido: "Quando o Pilar for FIXA — Meta total, Meta CN e Meta da
+    # Loja deve ser a divisão da quantidade, por fixa ser em quantidade a META". Com o filtro no pilar
+    # FIXA (e a carga com Fixa em quantidade) os cartões somam as unidades em vez de zerar o R$.
+    def _em_quantidade(pilar):
+        return fixa_as_percentage and _is_fixa_pilar(pilar)
+
+    quantity_mode = bool(selected_pilar) and _em_quantidade(selected_pilar)
+
+    def _conta_no_total(pilar):
+        return quantity_mode or not _em_quantidade(pilar)
+
     cn_total_value = sum(
         (item.goal_value or Decimal('0.00'))
         for item in cn_entries
-        if not (fixa_as_percentage and _is_fixa_pilar(item.pilar))
+        if _conta_no_total(item.pilar)
     )
     pdv_total_value = sum(
         (item.goal_value or Decimal('0.00'))
         for item in pdv_entries
-        if not (fixa_as_percentage and _is_fixa_pilar(item.pilar))
+        if _conta_no_total(item.pilar)
     )
     # Quando vendedor estiver filtrado, o total nao deve agregar a rede inteira.
     if selected_cn or selected_seller:
@@ -1073,20 +1084,6 @@ def goals_list_view(request):
         if item.goal_value is not None:
             pilar_pdv_map[item.pilar or 'SEM PILAR'] += item.goal_value
 
-    cn_pilar_rows = []
-    cn_max_total = max(pilar_cn_map.values()) if pilar_cn_map else Decimal('0.00')
-    cn_max_total = cn_max_total if cn_max_total > Decimal('0.00') else Decimal('1.00')
-    for pilar in sorted(pilar_cn_map.keys()):
-        total = pilar_cn_map[pilar]
-        is_quantity = fixa_as_percentage and _is_fixa_pilar(pilar)
-        cn_pilar_rows.append({
-            'pilar': pilar,
-            'total': total,
-            'is_quantity': is_quantity,
-            'bar_percent': float((total / cn_max_total) * Decimal('100')),
-        })
-
-    manager_cn_table_rows = []
     manager_cn_table_columns = [
         'SVA',
         'SEGURO',
@@ -1096,32 +1093,141 @@ def goals_list_view(request):
         'ELETRONICOS',
         'ESSENCIAIS',
     ]
+
+    # Tabela antiga do gerente (vendedor × pilar). A tela passou a usar painel_cn_lojas, mas o app
+    # (api_mobile/modulos/power_bi_metas.py) monta a mesma tabela e teste_api_mobile_power_bi_metas.py
+    # confere os números da web com os do app por ela.
+    manager_cn_table_rows = []
     if is_gerente_user:
         by_seller = defaultdict(lambda: defaultdict(lambda: Decimal('0.00')))
         for item in cn_entries:
-            seller = item.user_name or 'SEM CONSULTOR'
-            pilar = _normalize_text(item.pilar)
             if item.goal_value is None:
                 continue
-            by_seller[seller][pilar] += item.goal_value
-
+            by_seller[item.user_name or 'SEM CONSULTOR'][_normalize_text(item.pilar)] += item.goal_value
         for seller in sorted(by_seller.keys()):
-            row_total = Decimal('0.00')
-            row = {
-                'seller': seller,
-                'ordered_cells': [],
-            }
+            row = {'seller': seller, 'ordered_cells': [], 'row_total': Decimal('0.00')}
             for column in manager_cn_table_columns:
                 value = by_seller[seller].get(column, Decimal('0.00'))
-                is_quantity = fixa_as_percentage and _is_fixa_pilar(column)
-                row['ordered_cells'].append({
-                    'value': value,
-                    'is_quantity': is_quantity,
-                })
+                is_quantity = _em_quantidade(column)
+                row['ordered_cells'].append({'value': value, 'is_quantity': is_quantity})
                 if not is_quantity:
-                    row_total += value
-            row['row_total'] = row_total
+                    row['row_total'] += value
             manager_cn_table_rows.append(row)
+
+    # Painel CN (02/12/2026). Pedido: "No Painel CN deve ser a divisão da Meta da loja pela quantidade de
+    # CNS e a meta de cada um individualmente". Por loja: meta da loja (PDV) ÷ nº de CNs = média por CN,
+    # ao lado da meta própria de cada CN (pode diferir da média pelo % CN: 100/80/60/proporcional).
+    # Nº de CNs = consultores distintos da loja na carga do mês (qualquer pilar), sem filtro de vendedor;
+    # sem nenhum, vale o "CN" que a linha PDV da planilha declara.
+    cns_por_loja = defaultdict(set)
+    cn_declarado = {}
+    if current_upload:
+        for store, name in GoalEntry.objects.filter(
+            upload=current_upload, sheet_type=GoalEntry.SHEET_CN_REAL,
+        ).values_list('store_name', 'user_name'):
+            if name:
+                cns_por_loja[_normalize_text(store)].add(_normalize_text(name))
+    for item in pdv_entries:
+        dados = item.row_data if isinstance(item.row_data, dict) else {}
+        try:
+            declarado = int(Decimal(str(dados.get('CN') or 0)))
+        except Exception:
+            declarado = 0
+        if declarado:
+            cn_declarado.setdefault(_normalize_text(item.store_name), declarado)
+
+    def _n_cns(store_key):
+        return len(cns_por_loja.get(store_key) or ()) or cn_declarado.get(store_key, 0)
+
+    def _media(total, n, quantidade):
+        # Fixa (quantidade) com 1 casa: 55 ÷ 4 = 13,8 un.; R$ em centavos.
+        if total is None or not n:
+            return None
+        return (Decimal(total) / Decimal(n)).quantize(Decimal('0.1') if quantidade else Decimal('0.01'))
+
+    # Colunas do painel: a ordem fixa dos pilares + algum pilar a mais que a carga tenha.
+    painel_cn_columns = list(manager_cn_table_columns)
+    for item in list(cn_entries) + list(pdv_entries):
+        pilar = _normalize_text(item.pilar) or 'SEM PILAR'
+        if pilar not in painel_cn_columns:
+            painel_cn_columns.append(pilar)
+    if selected_pilar:
+        painel_cn_columns = [c for c in painel_cn_columns if c == _normalize_text(selected_pilar)]
+
+    lojas_painel = {}
+    for item in list(pdv_entries) + list(cn_entries):
+        if _is_network_store(item.store_name):
+            continue
+        key = _normalize_text(item.store_name) or 'SEM LOJA'
+        loja = lojas_painel.setdefault(key, {
+            'store': item.store_name or 'SEM LOJA', 'key': key,
+            'loja_meta': {}, 'cns': {},
+        })
+        pilar = _normalize_text(item.pilar) or 'SEM PILAR'
+        if item.sheet_type == GoalEntry.SHEET_PDV_REAL:
+            if item.goal_value is not None:
+                loja['loja_meta'][pilar] = loja['loja_meta'].get(pilar, Decimal('0.00')) + item.goal_value
+        else:
+            seller_key = _normalize_text(item.user_name) or 'SEM CONSULTOR'
+            cn = loja['cns'].setdefault(seller_key, {
+                'name': item.user_name or 'SEM CONSULTOR',
+                'pct': (item.row_data or {}).get('% CN', '') if isinstance(item.row_data, dict) else '',
+                'metas': {},
+            })
+            if item.goal_value is not None:
+                cn['metas'][pilar] = cn['metas'].get(pilar, Decimal('0.00')) + item.goal_value
+
+    painel_cn_lojas = []
+    for key in sorted(lojas_painel, key=lambda k: lojas_painel[k]['store']):
+        loja = lojas_painel[key]
+        n_cns = _n_cns(key)
+        colunas = []
+        for column in painel_cn_columns:
+            meta_loja = loja['loja_meta'].get(column)
+            colunas.append({
+                'pilar': column,
+                'is_quantity': _em_quantidade(column),
+                'loja_meta': meta_loja,
+                'media': _media(meta_loja, n_cns, _em_quantidade(column)),
+            })
+        cns = []
+        for cn in sorted(loja['cns'].values(), key=lambda c: c['name']):
+            cells = []
+            for col in colunas:
+                valor = cn['metas'].get(col['pilar'])
+                diff = None
+                if valor is not None and col['media'] is not None:
+                    diff = valor - col['media']
+                cells.append({'value': valor, 'is_quantity': col['is_quantity'],
+                              'acima': diff is not None and diff > 0, 'abaixo': diff is not None and diff < 0})
+            cns.append({'name': cn['name'], 'pct': cn['pct'], 'cells': cells})
+        painel_cn_lojas.append({'store': loja['store'], 'n_cns': n_cns, 'colunas': colunas, 'cns': cns})
+
+    # Média da seleção por pilar (cartões do painel): soma das metas das lojas ÷ soma dos CNs dessas lojas.
+    loja_soma = defaultdict(lambda: Decimal('0.00'))
+    cns_soma = defaultdict(int)
+    for loja in painel_cn_lojas:
+        for col in loja['colunas']:
+            if col['loja_meta'] is not None:
+                loja_soma[col['pilar']] += col['loja_meta']
+                cns_soma[col['pilar']] += loja['n_cns']
+
+    cn_pilar_rows = []
+    cn_max_total = max(pilar_cn_map.values()) if pilar_cn_map else Decimal('0.00')
+    cn_max_total = cn_max_total if cn_max_total > Decimal('0.00') else Decimal('1.00')
+    for pilar in sorted(pilar_cn_map.keys()):
+        total = pilar_cn_map[pilar]
+        is_quantity = _em_quantidade(pilar)
+        chave = _normalize_text(pilar) or 'SEM PILAR'
+        cn_pilar_rows.append({
+            'pilar': pilar,
+            'total': total,
+            'is_quantity': is_quantity,
+            'bar_percent': float((total / cn_max_total) * Decimal('100')),
+            'loja_meta': loja_soma.get(chave),
+            'n_cns': cns_soma.get(chave, 0),
+            'media': _media(loja_soma.get(chave), cns_soma.get(chave, 0), is_quantity),
+        })
 
     pdv_pilar_rows = []
     pdv_max_total = max(pilar_pdv_map.values()) if pilar_pdv_map else Decimal('0.00')
@@ -1140,7 +1246,7 @@ def goals_list_view(request):
     for item in cn_entries:
         if item.goal_value is None:
             continue
-        if fixa_as_percentage and _is_fixa_pilar(item.pilar):
+        if not _conta_no_total(item.pilar):
             continue
         consultant_key = item.user_name or 'SEM CONSULTOR'
         consultant_totals[consultant_key] += item.goal_value
@@ -1155,7 +1261,7 @@ def goals_list_view(request):
         for item in pdv_entries:
             if item.goal_value is None:
                 continue
-            if fixa_as_percentage and _is_fixa_pilar(item.pilar):
+            if not _conta_no_total(item.pilar):
                 continue
             store_key = item.store_name or 'SEM LOJA'
             store_totals[store_key] += item.goal_value
@@ -1191,6 +1297,9 @@ def goals_list_view(request):
         'top_stores': top_stores,
         'manager_cn_table_columns': manager_cn_table_columns,
         'manager_cn_table_rows': manager_cn_table_rows,
+        'painel_cn_lojas': painel_cn_lojas,
+        'painel_cn_columns': painel_cn_columns,
+        'quantity_mode': quantity_mode,
         'fixa_as_percentage': fixa_as_percentage,
         'now': timezone.now(),
     }

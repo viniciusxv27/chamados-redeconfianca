@@ -165,6 +165,32 @@
         color: #334155;
     }
 
+    .cn-media-box {
+        margin-top: 0.55rem;
+        padding-top: 0.5rem;
+        border-top: 1px dashed #bfdbfe;
+        font-size: 0.75rem;
+        color: #334155;
+        line-height: 1.5;
+    }
+
+    .cn-loja-head td {
+        background: #eff6ff;
+        color: #1e3a8a;
+    }
+
+    .cn-loja-meta td {
+        background: #f0fdf4;
+        color: #166534;
+        font-weight: 600;
+    }
+
+    .cn-loja-media td {
+        background: #f8fafc;
+        color: #1d4ed8;
+        font-weight: 600;
+    }
+
     .manager-cn-summary {
         border: 1px solid #e2e8f0;
         border-radius: 1rem;
@@ -253,19 +279,34 @@
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         {% if not is_gerente_user %}
         <div class="kpi-card">
-            <p class="kpi-label">Meta total</p>
+            <p class="kpi-label">Meta total{% if quantity_mode %} · em quantidade{% endif %}</p>
+            {% if quantity_mode %}
+            <h2 class="kpi-value js-qtd" data-value="{{ total_value|default:'0'|stringformat:'s' }}" data-sufixo=" un.">0 un.</h2>
+            {% else %}
             <h2 class="kpi-value js-currency" data-value="{{ total_value|default:'0' }}">R$ 0,00</h2>
+            {% endif %}
             <p class="text-xs text-gray-500 mt-2">Consolidado do periodo selecionado</p>
         </div>
         {% endif %}
         <div class="kpi-card">
-            <p class="kpi-label">Metas CN</p>
+            <p class="kpi-label">Metas CN{% if quantity_mode %} · em quantidade{% endif %}</p>
+            {% if quantity_mode %}
+            <h2 class="kpi-value text-blue-700 js-qtd" data-value="{{ cn_total|default:'0'|stringformat:'s' }}" data-sufixo=" un.">0 un.</h2>
+            {% for row in cn_pilar_rows %}{% if row.media is not None %}
+            <p class="text-xs text-gray-500 mt-2">Soma das metas individuais · média por CN: <strong class="js-qtd" data-value="{{ row.media|stringformat:'s' }}" data-sufixo=" un.">0</strong> (meta da loja ÷ {{ row.n_cns }} CN{{ row.n_cns|pluralize:"s" }})</p>
+            {% endif %}{% endfor %}
+            {% else %}
             <h2 class="kpi-value text-blue-700 js-currency" data-value="{{ cn_total|default:'0' }}">R$ 0,00</h2>
+            {% endif %}
         </div>
         {% if is_gerente_user or not is_standard_user or is_cn_user %}
         <div class="kpi-card">
-            <p class="kpi-label">Meta da loja (PDV)</p>
+            <p class="kpi-label">Meta da loja (PDV){% if quantity_mode %} · em quantidade{% endif %}</p>
+            {% if quantity_mode %}
+            <h2 class="kpi-value text-emerald-700 js-qtd" data-value="{{ pdv_total|default:'0'|stringformat:'s' }}" data-sufixo=" un.">0 un.</h2>
+            {% else %}
             <h2 class="kpi-value text-emerald-700 js-currency" data-value="{{ pdv_total|default:'0' }}">R$ 0,00</h2>
+            {% endif %}
         </div>
         {% endif %}
     </div>
@@ -312,48 +353,92 @@
 
             {% if fixa_as_percentage %}
             <div class="mb-4 text-xs text-blue-800 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
-                Pilar FIXA exibido como quantidade (inteiro). Valores de FIXA nao entram no total em R$.
+                Pilar FIXA exibido em quantidade (un.). {% if quantity_mode %}Com o filtro em FIXA, os totais somam as unidades.{% else %}Valores de FIXA nao entram no total em R$.{% endif %}
             </div>
             {% endif %}
 
-            {% if is_gerente_user %}
-            <div class="overflow-x-auto">
-                <table class="manager-cn-table min-w-full text-sm">
-                    <thead class="bg-gray-50">
-                        <tr>
-                            <th class="px-3 py-2 text-left font-semibold text-gray-700 border-b">Nome</th>
-                            {% for col in manager_cn_table_columns %}
-                            <th class="px-3 py-2 text-right font-semibold text-gray-700 border-b">{{ col }}</th>
-                            {% endfor %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in manager_cn_table_rows %}
-                        <tr class="odd:bg-white even:bg-gray-50/40">
-                            <td class="px-3 py-2 border-b text-gray-800 font-medium">{{ row.seller }}</td>
-                            {% for cell in row.ordered_cells %}
-                            <td class="px-3 py-2 border-b text-right text-gray-700 {% if cell.is_quantity %}js-integer{% else %}js-currency{% endif %}" data-value="{{ cell.value|default:'0' }}">{% if cell.is_quantity %}0{% else %}R$ 0,00{% endif %}</td>
-                            {% endfor %}
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="9" class="px-3 py-8 text-center text-gray-500">Sem metas CN para a loja selecionada.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
+            {% if not is_gerente_user %}
             <div class="cn-pillar-grid">
                 {% for row in cn_pilar_rows %}
                 <div class="cn-pillar-card">
                     <p class="cn-pillar-title">{{ row.pilar }}</p>
-                    <p class="cn-pillar-value {% if row.is_quantity %}js-integer{% else %}js-currency{% endif %}" data-value="{{ row.total|default:'0' }}">{% if row.is_quantity %}0{% else %}R$ 0,00{% endif %}</p>
+                    <p class="cn-pillar-value {% if row.is_quantity %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ row.total|default:'0'|stringformat:'s' }}" {% if row.is_quantity %}data-sufixo=" un."{% endif %}>{% if row.is_quantity %}0{% else %}R$ 0,00{% endif %}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">{% if is_cn_user %}Minha meta{% else %}Soma das metas individuais{% endif %}</p>
+                    {% if row.media is not None %}
+                    <div class="cn-media-box">
+                        <div>Meta da loja: <strong class="{% if row.is_quantity %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ row.loja_meta|stringformat:'s' }}" {% if row.is_quantity %}data-sufixo=" un."{% endif %}>0</strong></div>
+                        <div>Média por CN (÷ {{ row.n_cns }}): <strong class="{% if row.is_quantity %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ row.media|stringformat:'s' }}" {% if row.is_quantity %}data-sufixo=" un."{% endif %}>0</strong></div>
+                    </div>
+                    {% endif %}
                 </div>
                 {% empty %}
                 <p class="text-sm text-gray-500">Sem metas CN para o periodo selecionado.</p>
                 {% endfor %}
             </div>
+            {% endif %}
+
+            {% if painel_cn_lojas %}
+            <div class="{% if not is_gerente_user %}mt-6{% endif %}">
+                <h4 class="text-sm font-semibold text-gray-800 mb-1">Meta da loja dividida pelos CNs e meta individual</h4>
+                <p class="text-xs text-gray-500 mb-3">
+                    <strong>Média por CN</strong> = meta da loja ÷ nº de CNs da loja.
+                    <strong>Meta individual</strong> = a meta de cada CN, que pode ficar acima ou abaixo da média pelo % CN (100%, 80%, 60%, proporcional).
+                    {% if fixa_as_percentage %}FIXA em quantidade (un.).{% endif %}
+                </p>
+                <div class="overflow-x-auto">
+                    <table class="manager-cn-table min-w-full text-sm">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-3 py-2 text-left font-semibold text-gray-700 border-b">Nome</th>
+                                <th class="px-3 py-2 text-right font-semibold text-gray-700 border-b">% CN</th>
+                                {% for col in painel_cn_columns %}
+                                <th class="px-3 py-2 text-right font-semibold text-gray-700 border-b">{{ col }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        {% for loja in painel_cn_lojas %}
+                        <tbody>
+                            <tr class="cn-loja-head">
+                                <td colspan="{{ painel_cn_columns|length|add:2 }}" class="px-3 py-2 border-b">
+                                    <strong>{{ loja.store }}</strong>
+                                    <span class="text-xs text-gray-500">· {{ loja.n_cns }} CN{{ loja.n_cns|pluralize:"s" }}</span>
+                                </td>
+                            </tr>
+                            <tr class="cn-loja-meta">
+                                <td class="px-3 py-1.5 border-b">Meta da loja</td>
+                                <td class="px-3 py-1.5 border-b"></td>
+                                {% for col in loja.colunas %}
+                                <td class="px-3 py-1.5 border-b text-right">{% if col.loja_meta is not None %}<span class="{% if col.is_quantity %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ col.loja_meta|stringformat:'s' }}">0</span>{% else %}<span class="text-gray-300">—</span>{% endif %}</td>
+                                {% endfor %}
+                            </tr>
+                            <tr class="cn-loja-media">
+                                <td class="px-3 py-1.5 border-b">Média por CN <span class="text-xs">(meta da loja ÷ {{ loja.n_cns }})</span></td>
+                                <td class="px-3 py-1.5 border-b"></td>
+                                {% for col in loja.colunas %}
+                                <td class="px-3 py-1.5 border-b text-right">{% if col.media is not None %}<span class="{% if col.is_quantity %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ col.media|stringformat:'s' }}">0</span>{% else %}<span class="text-gray-300">—</span>{% endif %}</td>
+                                {% endfor %}
+                            </tr>
+                            {% for cn in loja.cns %}
+                            <tr class="odd:bg-white even:bg-gray-50/40">
+                                <td class="px-3 py-2 border-b text-gray-800 font-medium">{{ cn.name }}</td>
+                                <td class="px-3 py-2 border-b text-right text-gray-500">{{ cn.pct|default:"—" }}</td>
+                                {% for cell in cn.cells %}
+                                <td class="px-3 py-2 border-b text-right {% if cell.acima %}text-emerald-700{% elif cell.abaixo %}text-amber-700{% else %}text-gray-700{% endif %}">{% if cell.value is not None %}<span class="{% if cell.is_quantity %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ cell.value|stringformat:'s' }}">0</span>{% else %}<span class="text-gray-300">—</span>{% endif %}</td>
+                                {% endfor %}
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="{{ painel_cn_columns|length|add:2 }}" class="px-3 py-3 border-b text-center text-gray-500">Sem meta individual de CN nesta loja.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        {% endfor %}
+                    </table>
+                </div>
+                <p class="text-[11px] text-gray-500 mt-2"><span class="text-emerald-700 font-semibold">Verde</span>: meta individual acima da média · <span class="text-amber-700 font-semibold">laranja</span>: abaixo da média.</p>
+            </div>
+            {% elif is_gerente_user %}
+            <p class="text-sm text-gray-500">Sem metas CN para a loja selecionada.</p>
             {% endif %}
         </div>
 
@@ -373,7 +458,7 @@
                         <span class="consultant-pill {% if forloop.counter <= 3 %}top{% endif %}">#{{ forloop.counter }}</span>
                         <span class="text-gray-700 truncate">{{ item.name }}</span>
                     </div>
-                    <span class="font-semibold text-blue-700 js-currency" data-value="{{ item.total|default:'0' }}">R$ 0,00</span>
+                    <span class="font-semibold text-blue-700 {% if quantity_mode %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ item.total|default:'0'|stringformat:'s' }}" {% if quantity_mode %}data-sufixo=" un."{% endif %}>{% if quantity_mode %}0{% else %}R$ 0,00{% endif %}</span>
                 </div>
                 {% empty %}
                 <p class="text-sm text-gray-500">Sem metas CN para exibir.</p>
@@ -411,7 +496,7 @@
                         <span class="consultant-pill {% if forloop.counter <= 3 %}top{% endif %}">#{{ forloop.counter }}</span>
                         <span class="text-gray-700 truncate">{{ item.store }}</span>
                     </div>
-                    <span class="font-semibold text-emerald-700 js-currency" data-value="{{ item.total|default:'0' }}">R$ 0,00</span>
+                    <span class="font-semibold text-emerald-700 {% if quantity_mode %}js-qtd{% else %}js-currency{% endif %}" data-value="{{ item.total|default:'0'|stringformat:'s' }}" {% if quantity_mode %}data-sufixo=" un."{% endif %}>{% if quantity_mode %}0{% else %}R$ 0,00{% endif %}</span>
                 </div>
                 {% empty %}
                 <p class="text-sm text-gray-500">Sem metas de loja para exibir.</p>
@@ -475,6 +560,13 @@
         document.querySelectorAll('.js-currency').forEach(function (el) {
             const value = parseNumeric(el.dataset.value);
             el.textContent = currencyFormatter.format(value);
+        });
+
+        // Quantidade (Fixa): inteiro, ou 1 casa quando a divisão não é exata (55 ÷ 4 = 13,8).
+        const qtdFormatter = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+        document.querySelectorAll('.js-qtd').forEach(function (el) {
+            const value = parseNumeric(el.dataset.value);
+            el.textContent = qtdFormatter.format(value) + (el.dataset.sufixo || '');
         });
 
         document.querySelectorAll('.js-integer').forEach(function (el) {
