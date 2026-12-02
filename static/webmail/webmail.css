@@ -79,7 +79,7 @@ html.dark .wm-campo { background: var(--tema-superficie-3); border-color: var(--
 .wm-icone-botao.wm-ativo { background: var(--wm-laranja-suave); color: var(--wm-laranja-escuro); }
 .wm-icone-botao:disabled { opacity: .35; pointer-events: none; }
 
-.wm-corpo { flex: 1; display: grid; grid-template-columns: 236px var(--wm-lista, minmax(300px, 400px)) minmax(0, 1fr); min-height: 0; }
+.wm-corpo { flex: 1; display: grid; grid-template-columns: 236px var(--wm-lista, minmax(280px, 340px)) minmax(0, 1fr); min-height: 0; }
 .wm-coluna { min-height: 0; display: flex; flex-direction: column; }
 .wm-pastas { border-right: 1px solid var(--wm-borda); background: var(--wm-fundo); padding: .85rem .6rem; overflow-y: auto; }
 .wm-lista { border-right: 1px solid var(--wm-borda); }
@@ -499,7 +499,7 @@ html.wm-tela-cheia .wm-compor { z-index: 75; }
 /* Pastas do e-mail escondidas: a lista e a mensagem ficam com a largura toda (PC). */
 @media (min-width: 1024px) {
     .wm-corpo { transition: grid-template-columns .22s ease; }
-    .wm-app.wm-sem-pastas .wm-corpo { grid-template-columns: 0 var(--wm-lista, minmax(300px, 380px)) minmax(0, 1fr); }
+    .wm-app.wm-sem-pastas .wm-corpo { grid-template-columns: 0 var(--wm-lista, minmax(280px, 340px)) minmax(0, 1fr); }
     .wm-app.wm-sem-pastas .wm-pastas { visibility: hidden; padding: 0; border: 0; overflow: hidden; }
 }
 .wm-msg { max-width: 1180px; }
@@ -581,3 +581,14 @@ html.dark .wm-icone-botao.wm-restaurar { background: rgba(16, 185, 129, .15); co
 .wm-app.wm-arrastando-lista, .wm-app.wm-arrastando-lista * { cursor: col-resize !important; user-select: none; }
 .wm-app.wm-arrastando-lista .wm-corpo { transition: none; }
 @media (max-width: 767px) { .wm-alca-lista { display: none; } }
+
+/* Leitura aproveitando a tela toda (02/12/2026): sem largura máxima nem margem sobrando à direita;
+   lista mais estreita por padrão (a alça continua ajustando) e o corpo da mensagem ocupa o resto. */
+.wm-msg { max-width: none; margin: 0; }
+.wm-geral { max-width: none; }
+@media (min-width: 1024px) {
+    .wm-app { border-radius: 0; border-left: 0; border-right: 0; }
+    .wm-msg { padding: 1.1rem 1.25rem 1.6rem; }
+    .wm-quadro { padding: .6rem .75rem; }
+}
+.wm-leitura, .wm-leitura-rolagem, .wm-msg, .wm-quadro { min-width: 0; }
