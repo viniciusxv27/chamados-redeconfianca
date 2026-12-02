@@ -315,6 +315,35 @@
     botao.addEventListener('click', function () { salvarLinha(botao.closest('tr'), botao.closest('.gm-painel'), false); });
   });
 
+  // ---------- Replicar Meta Mês Anterior (01/12/2026): copia a "Meta <mês anterior>" da linha para a meta do mês ----------
+  // Vai pelo salvamento automático (como se tivesse digitado); o Salvar de cima continua dividindo entre os consultores.
+  function paraCampo(n, fixa) {
+    if (fixa || Math.round(n) === n) return String(Math.round(n));
+    return n.toFixed(2).replace('.', ',');
+  }
+  tela.querySelectorAll('[data-replicar]').forEach(function (botao) {
+    botao.addEventListener('click', function () {
+      var tr = botao.closest('tr');
+      var painel = botao.closest('.gm-painel');
+      var nomeLoja = tr.querySelector('.loja strong').textContent;
+      var mesAnt = botao.dataset.mesAnt || 'mês anterior';
+      var anterior = dado(tr, 'ant');
+      var entrada = tr.querySelector('.gm-entrada[data-campo=meta]');
+      if (!entrada) return;
+      if (anterior == null || isNaN(anterior)) { aviso(painel, nomeLoja + ': sem meta de ' + mesAnt + ' para replicar.', 'erro'); return; }
+      var novo = paraCampo(anterior, painel.dataset.pilar === 'fixa');
+      var atual = lerNumero(entrada.value);
+      if (atual === anterior) { aviso(painel, nomeLoja + ': a meta já é a de ' + mesAnt + '.', ''); return; }
+      if (atual != null && !isNaN(atual) && !confirm('Trocar a meta da ' + nomeLoja + ' (' + entrada.value + ') pela de ' + mesAnt + ' (' + novo + ')?')) return;
+      entrada.value = novo;
+      entrada.dispatchEvent(new Event('change', { bubbles: true }));
+      entrada.classList.add('replicada');
+      setTimeout(function () { entrada.classList.remove('replicada'); }, 1500);
+      retorno(painel, '<i class="fas fa-clone" style="margin-top:2px"></i><span><strong>' + escapar(nomeLoja) + ':</strong> meta de ' +
+        escapar(mesAnt) + ' replicada (' + escapar(novo) + '). Use <strong>Salvar</strong> na linha para dividir entre os consultores.</span>', 'ok');
+    });
+  });
+
   // ---------- Salvar todas: o mesmo Salvar de cada loja do pilar, uma por vez (01/12/2026) ----------
   tela.querySelectorAll('[data-salvar-todas]').forEach(function (botao) {
     botao.addEventListener('click', function () {

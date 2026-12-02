@@ -106,7 +106,8 @@
                 data-quad="{{ l.media_quad|dado }}" data-ant="{{ l.meta_anterior|dado }}"{% if p.fixa %} data-ticket="{{ l.ticket|dado }}"{% endif %}>
                 <td class="loja">{% if l.regiao %}<span class="regiao">{{ l.regiao }}</span>{% endif %}<strong style="display:inline">{{ l.loja.nome }}</strong>{% if l.loja.pdv_vivo %}<small style="display:block">{{ l.loja.pdv_vivo }}</small>{% endif %}
                     <div class="gm-divide">{% if pode_editar %}<button type="button" class="gm-botao pequeno" data-dividir title="Grava a meta da loja e a divide entre os consultores do Quadro de HC (100%, 80% ou 60%)" aria-label="Salvar e dividir a meta da {{ l.loja.nome }}"><i class="fas fa-floppy-disk"></i>Salvar</button>{% endif %}
-                    <small data-divisao-resumo title="{% for d in l.divisao %}{{ d.colaborador_nome }} ({{ d.percentual }}%): {% if p.fixa %}{{ d.meta|num }}{% else %}{{ d.meta|moeda:2 }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}">{% if l.divisao %}<i class="fas fa-users"></i> ÷ {{ l.divisao|length }} consultor{{ l.divisao|length|pluralize:"es" }}{% endif %}</small></div></td>
+                    <small data-divisao-resumo title="{% for d in l.divisao %}{{ d.colaborador_nome }} ({{ d.percentual }}%): {% if p.fixa %}{{ d.meta|num }}{% else %}{{ d.meta|moeda:2 }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}">{% if l.divisao %}<i class="fas fa-users"></i> ÷ {{ l.divisao|length }} consultor{{ l.divisao|length|pluralize:"es" }}{% endif %}</small></div>
+                    {% if pode_editar %}<div class="gm-replicar"><button type="button" class="gm-botao pequeno" data-replicar data-mes-ant="{{ rotulo_ant }}"{% if l.meta_anterior is None %} disabled{% endif %} title="{% if l.meta_anterior is None %}Sem meta de {{ rotulo_ant }} para esta loja{% else %}Copia a meta de {{ rotulo_ant }} ({% if p.fixa %}{{ l.meta_anterior|num }}{% else %}{{ l.meta_anterior|moeda }}{% endif %}) para a meta deste mês{% endif %}" aria-label="Replicar a meta de {{ rotulo_ant }} na {{ l.loja.nome }}"><i class="fas fa-clone"></i>Replicar Meta Mês Anterior</button></div>{% endif %}</td>
                 <td data-rot="Real {{ rotulo_ano }}" class="c-ano"{% if l.ano_do_banco %} title="Quantidade de vendas da Fixa no banco de vendas (Vivo GO): o realizado de {{ rotulo_ano }} gravado não tinha a quantidade"{% endif %}>{% if p.fixa %}{% if l.ano_do_banco %}<i class="fas fa-database gm-do-banco" aria-label="do banco de vendas"></i> {% endif %}{{ l.real_ano_anterior|num }}{% else %}{{ l.real_ano_anterior|moeda }}{% endif %}</td>
                 {% for v in l.meses %}<td data-rot="{{ rotulos_quad|item:forloop.counter0 }}" class="c-meses {% if forloop.first %}sep {% endif %}{% if not forloop.last %}sem-celular{% endif %}"{% if p.fixa %} title="TV {{ l.meses_tv|item:forloop.counter0|num }} · Fixa {{ l.meses_fixa|item:forloop.counter0|num }}"{% endif %}>{% if p.fixa %}{{ v|num }}{% else %}{{ v|moeda }}{% endif %}</td>{% endfor %}
                 <td data-rot="Média quad" class="destaque c-media">{% if p.fixa %}{{ l.media_quad|num:1 }}{% else %}{{ l.media_quad|moeda }}{% endif %}</td>
@@ -144,7 +145,7 @@
 </section>
 {% endfor %}
 </div>
-<script src="{% static 'gestao_metas/gestao_metas.js' %}?v=5"></script>
+<script src="{% static 'gestao_metas/gestao_metas.js' %}?v=6"></script>
 <script src="{% static 'gestao_metas/realizado_agora.js' %}?v=3"></script>
 <script src="{% static 'gestao_metas/visao.js' %}?v=2"></script>
 {% endblock %}

@@ -284,3 +284,10 @@ html.gm-tela-cheia, html.gm-tela-cheia body { overflow: hidden !important; }
   #painel-fixa .gm-agora-pct, #painel-fixa .gm-por-cn small { font-size: 9.5px; }
   #painel-fixa .gm-divide .gm-botao.pequeno { height: 22px; font-size: 11px; padding: 0 7px; }
 }
+
+/* Replicar Meta Mês Anterior (01/12/2026): embaixo do Salvar da loja. */
+.gm-replicar { margin-top: 4px; }
+.gm-replicar .gm-botao.pequeno { height: 24px; padding: 0 8px; font-size: 11px; gap: 5px; white-space: nowrap; }
+.gm-replicar .gm-botao:disabled { opacity: .45; cursor: not-allowed; }
+.gm-entrada.replicada { border-color: var(--gm-cor); box-shadow: 0 0 0 3px var(--gm-cor-claro); }
+#gmTela.dens-compacta .gm-replicar .gm-botao.pequeno, #painel-fixa .gm-replicar .gm-botao.pequeno { height: 21px; font-size: 10.5px; padding: 0 6px; }
