@@ -4,7 +4,7 @@ Só para quem gerencia (``_can_manage_contestations``, contestacao/views.py:48: 
 global); cada endpoint confere, e as ações rodam a PRÓPRIA view da web.
 
 - Lista: ``manage_contestations`` (views.py:2361) — rodada corrente (mês da última sincronização de
-  qualquer base), filtros de status/loja/mês de abertura/antigas, cartões por setor (a lista só sai
+  qualquer base, ou venda do lote mais recente de cada base — 01/12/2026), filtros de status/loja/mês de abertura/antigas, cartões por setor (a lista só sai
   com o setor escolhido, como na web) e as contagens por status.
 - Analisar: ``approve_contestation``, ``approve_and_contest_contestation``, ``reject_contestation``
   (parecer + anexo), ``mark_paid``, ``bulk_mark_paid``, ``move_denied_to_payment``,
@@ -71,10 +71,16 @@ def lista(request):
     filtro = p.get('status', 'pending')
     ultima = web._get_last_sync_at()
     meses = {(d.year, d.month) for d in (ultima, web._get_last_pagamento_sync_at()) if d is not None}
+    # 01/12/2026 (contestacao/views.py manage_contestations): também é da rodada toda contestação de venda do
+    # lote mais recente de cada base, em união com o mês — enviadas no dia seguinte à sincronização não caem
+    # em "antigas".
+    from contestacao.models import TipoBase
+    lotes = [lote.pk for lote in (web._get_latest_sync_batch(TipoBase.EXCLUSAO),
+                                  web._get_latest_sync_batch(TipoBase.PAGAMENTO)) if lote is not None]
     antigas = p.get('antigas') == '1'
     antigas_conta = 0
-    if meses:
-        rodada = Q()
+    if meses or lotes:
+        rodada = Q(exclusion__sync_batch_id__in=lotes) if lotes else Q()
         for ano, mes in meses:
             rodada |= Q(created_at__year=ano, created_at__month=mes)
         if antigas:

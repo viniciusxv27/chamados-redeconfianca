@@ -138,6 +138,8 @@ export type LinhaMeta = {
   baixo?: number | null;
   decisao?: Decisao;
   nova_meta?: number | null;
+  /** Real do ano anterior (Fixa) veio da contagem do banco de vendas: o realizado gravado não tinha a quantidade. */
+  ano_do_banco?: boolean;
   // Loja
   loja_id?: number;
   loja?: string;

@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 # Ordem em que aparecem no app.
 CHAVES = ['impulso', 'ponto', 'folha_ponto', 'agenda', 'cursos', 'contracheque', 'documentos', 'comissao', 'simulador', 'gestao_metas',
           'progresso', 'rotina_adm', 'financeiro', 'vendas', 'power_bi', 'power_bi_metas', 'mercadinho', 'facilitador', 'checklists',
-          'quadro_hc', 'cameras', 'usuarios', 'assistente', 'email', 'fibras', 'contestacao', 'renova']
+          'quadro_hc', 'cameras', 'usuarios', 'assistente', 'email', 'fibras', 'acompanhamento_fibras', 'contestacao', 'renova']
 
 
 def carregar(chave):

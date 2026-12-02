@@ -232,6 +232,40 @@ function FolhaLoja({ comp, linha, feito, aoFechar }: { comp: Competencia; linha:
   const [decisao, setDecisao] = useState<Decisao>(linha.decisao ?? 'CIMA');
   const [divisao, setDivisao] = useState(linha.divisao ?? []);
   const ocupado = salvar.isPending || dividir.isPending;
+  const [replicando, setReplicando] = useState(false);
+
+  /**
+   * "Replicar Meta Mês Anterior" (01/12/2026, static/gestao_metas/gestao_metas.js `[data-replicar]`): copia a
+   * "Meta <mês anterior>" da loja (na Fixa, em quantidade) para a meta do mês e grava pelo mesmo salvar do campo
+   * "meta" — como o salvamento automático da web; o "Salvar e dividir" continua dividindo entre os consultores.
+   */
+  function replicar() {
+    const anterior = linha.meta_anterior;
+    const mesAnt = comp.rotulos.mes_anterior;
+    if (anterior == null) return Alert.alert(linha.loja ?? 'Loja', `Sem meta de ${mesAnt} para replicar.`);
+    const novo = fixa || Math.round(anterior) === anterior ? String(Math.round(anterior)) : anterior.toFixed(2).replace('.', ',');
+    const atual = meta.trim() ? Number(meta.replace(/\./g, '').replace(',', '.')) : null;
+    if (atual === anterior) return Alert.alert(linha.loja ?? 'Loja', `A meta já é a de ${mesAnt}.`);
+    const gravar = async () => {
+      setReplicando(true);
+      try {
+        await salvar.mutateAsync({ loja: linha.loja_id ?? 0, campo: 'meta', valor: novo });
+        setMeta(novo);
+        vibrar();
+        Alert.alert('Meta replicada', `Meta de ${mesAnt} replicada (${novo}). Use "Salvar e dividir entre os CNs" para dividir entre os consultores.`);
+      } catch (e) {
+        Alert.alert('Não deu certo', mensagemDoErro(e));
+      } finally {
+        setReplicando(false);
+      }
+    };
+    if (atual != null && !Number.isNaN(atual)) {
+      Alert.alert('Replicar a meta?', `Trocar a meta da ${linha.loja ?? 'loja'} (${meta}) pela de ${mesAnt} (${novo})?`, [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Trocar', onPress: () => void gravar() },
+      ]);
+    } else void gravar();
+  }
 
   function campos(): Partial<Record<CampoMeta, string>> {
     const c: Partial<Record<CampoMeta, string>> = {};
@@ -279,7 +313,12 @@ function FolhaLoja({ comp, linha, feito, aoFechar }: { comp: Competencia; linha:
             <LinhaValor key={m} rotulo={`Realizado ${m}${fixa ? ' (TV + Fixa)' : ''}`} valor={valorDoPilar(linha.meses[i], fixa)} />
           ))}
           <LinhaValor rotulo="Média do quadrimestre" valor={valorDoPilar(linha.media_quad, fixa)} destaque />
-          <LinhaValor rotulo={`Real ${rot.ano_anterior}`} valor={valorDoPilar(linha.real_ano_anterior, fixa)} />
+          <LinhaValor rotulo={`Real ${rot.ano_anterior}${linha.ano_do_banco ? ' (do banco de vendas)' : ''}`} valor={valorDoPilar(linha.real_ano_anterior, fixa)} />
+          {linha.ano_do_banco ? (
+            <Texto variante="legenda" tom="fraco" style={{ paddingBottom: 6 }}>
+              Quantidade de vendas da Fixa no banco de vendas (Vivo GO): o realizado de {rot.ano_anterior} gravado não tinha a quantidade.
+            </Texto>
+          ) : null}
           <LinhaValor rotulo="Meta Vivo" valor={linha.meta_vivo == null ? '—' : fixa ? numero(linha.meta_vivo, 1) : valorDoPilar(linha.meta_vivo, false)} />
           <LinhaValor rotulo={`Meta ${rot.mes_anterior}`} valor={valorDoPilar(linha.meta_anterior, fixa)} />
           {fixa ? (
@@ -315,7 +354,20 @@ function FolhaLoja({ comp, linha, feito, aoFechar }: { comp: Competencia; linha:
                 </View>
               </>
             ) : null}
-            <Botao titulo="Salvar" icone="checkmark" onPress={() => void gravar()} carregando={salvar.isPending} desativado={ocupado} />
+            <Botao titulo="Salvar" icone="checkmark" onPress={() => void gravar()} carregando={salvar.isPending && !replicando} desativado={ocupado} />
+            <Botao
+              titulo="Replicar Meta Mês Anterior"
+              variante="secundario"
+              icone="copy-outline"
+              onPress={replicar}
+              carregando={replicando}
+              desativado={ocupado || linha.meta_anterior == null}
+            />
+            {linha.meta_anterior == null ? (
+              <Texto variante="legenda" tom="fraco">
+                Sem meta de {rot.mes_anterior} para esta loja.
+              </Texto>
+            ) : null}
             <Botao titulo="Salvar e dividir entre os CNs" variante="secundario" icone="git-branch-outline" onPress={gravarEDividir} carregando={dividir.isPending} desativado={ocupado} />
             <Texto variante="legenda" tom="fraco">
               Dividir usa os consultores do Quadro de HC da loja (metas de 100%, 80% e 60%).

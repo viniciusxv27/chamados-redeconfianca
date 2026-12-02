@@ -131,6 +131,8 @@ const ROTAS_DE_MODULO: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^\/fibras\/(\d+)\/chat\/?$/, (m) => `/modulo/fibras/chat/${m[1]}`],
   [/^\/fibras\/(\d+)\/?$/, (m) => `/modulo/fibras/venda/${m[1]}`],
   [/^\/fibras\/?$/, () => '/modulo/fibras'],
+  [/^\/acompanhamento-fibras\/(\d+)\/?$/, (m) => `/modulo/acompanhamento_fibras/venda/${m[1]}`],
+  [/^\/acompanhamento-fibras\/?$/, () => '/modulo/acompanhamento_fibras'],
   [/^\/contestacao\/(\d+)\/?$/, (m) => `/modulo/contestacao/contestacao/${m[1]}`],
   [/^\/contestacao\/minhas\/?$/, () => '/modulo/contestacao/minhas'],
   [/^\/contestacao\/gerenciar\/?$/, () => '/modulo/contestacao/gestao'],

@@ -16,6 +16,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AberturaAnimada } from '@/components/navegacao/abertura-animada';
@@ -67,11 +68,13 @@ function AppComAbertura() {
   const [abertura, setAbertura] = useState(true);
   const sair = useCallback(() => setRevelar(true), []);
   const terminar = useCallback(() => setAbertura(false), []);
+  // View com flex:1 explícito: a abertura cobre ESTE quadro (que ocupa a tela toda) mesmo antes de a
+  // navegação existir — sem isso o pai podia ter altura 0 e a abertura colava no topo.
   return (
-    <>
+    <View style={{ flex: 1 }}>
       {revelar ? <Navegacao /> : null}
       {abertura ? <AberturaAnimada pronto={estado !== 'carregando' && tema.pronto} aoSair={sair} aoTerminar={terminar} /> : null}
-    </>
+    </View>
   );
 }
 

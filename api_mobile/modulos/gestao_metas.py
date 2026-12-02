@@ -160,6 +160,9 @@ def _linha(linha, fixa, divisao=None):
             'baixo': linha.get('baixo'),
             'decisao': linha.get('decisao'),
             'nova_meta': linha.get('nova_meta'),
+            # Y × Y da Fixa (01/12/2026, gestao_metas/servicos.py:montar): mês do ano anterior gravado sem a
+            # quantidade usa a contagem de vendas da Fixa do banco de vendas — a tela marca "do banco".
+            'ano_do_banco': bool(linha.get('ano_do_banco')),
         })
     if 'loja' in linha:
         loja = linha['loja']

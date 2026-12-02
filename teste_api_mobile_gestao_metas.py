@@ -156,6 +156,8 @@ try:
     lf = r.json().get('linha') or {}
     t('Fixa: QTD = a meta e a nova meta pela decisão', r.status_code == 200 and lf['qtd'] == 100
       and lf['qtd_cns'] == 3 and lf['decisao'] == 'BAIXO' and lf['nova_meta'] == lf['baixo'] * 3, lf)
+    # 363199be (01/12/2026): o Y × Y da Fixa diz se o real do ano anterior veio do banco de vendas.
+    t('Fixa: linha traz ano_do_banco (bool)', isinstance(lf.get('ano_do_banco'), bool), lf.get('ano_do_banco'))
 
     print('\n== SALVAR E DIVIDIR (view dividir + Quadro de HC) ==')
     url = f'{M}/2099-01/dividir/'

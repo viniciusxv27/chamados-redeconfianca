@@ -272,6 +272,13 @@ try:
           and j['resultados'] == [] and j['metricas']['pending']['linhas'] >= 2, (cartao, len(j.get('resultados', []))))
         j = cgs.get(f'{M}/gestao/', {'status': 'pending', 'setor': LOJA}).json()
         t('com a loja escolhida: as 2 pendentes', {x['id'] for x in j['resultados']} == {c1.pk, c2.pk})
+        # dc1c7124 (01/12/2026): venda do lote mais recente é da rodada mesmo enviada noutro mês.
+        criada_em = c2.created_at
+        Contestation.objects.filter(pk=c2.pk).update(created_at=criada_em - __import__("datetime").timedelta(days=70))
+        j = cgs.get(f'{M}/gestao/', {'status': 'pending', 'setor': LOJA}).json()
+        t('contestação do lote atual criada noutro mês continua na rodada', c2.pk in {x['id'] for x in j['resultados']}
+          and c2.pk not in {x['id'] for x in cgs.get(f'{M}/gestao/', {'status': 'pending', 'setor': LOJA, 'antigas': '1'}).json()['resultados']})
+        Contestation.objects.filter(pk=c2.pk).update(created_at=criada_em)
         r = cgs.post(f'{M}/gestao/carrinho/salvar/', {'ids': [c1.pk], 'decisao': 'rejected', 'observacao': 'ZZ sem prova'},
                      content_type='application/json')
         t('carrinho do gestor: marcou negar', r.status_code == 200 and r.json()['total'] == 1 and r.json()['decisoes'], r.content[:200])
