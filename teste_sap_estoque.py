@@ -237,6 +237,10 @@ t('mais perto com saldo: Piúma', perto and perto['centro'] == '064E' and perto[
 trans = {l['produto']['material']: l for l in est.matriz(foto, cols, modo='transito')}
 t('em trânsito: o Galaxy chegando em Anchieta', list(trans) == [GALAXY] and trans[GALAXY]['qtds'][0] == 1)
 t('busca por nome sem acento', [l['produto']['material'] for l in est.matriz(foto, cols, busca='pelicula')] == [PELICULA])
+t('busca de vários produtos separados por ;', sorted(l['produto']['material'] for l in est.matriz(foto, cols, busca='pelicula; galaxy'))
+  == sorted([PELICULA, GALAXY]), [l['produto']['material'] for l in est.matriz(foto, cols, busca='pelicula; galaxy')])
+t('vírgula também separa e pedaço vazio não abre tudo', [l['produto']['material'] for l in est.matriz(foto, cols, busca='pelicula, ;')] == [PELICULA])
+t('termos_da_busca sem acento e sem repetir', est.termos_da_busca('Película; galaxy a55 ,película') == ['pelicula', 'galaxy a55'])
 
 print('\n== 4) REPOSIÇÃO ==')
 rep = {l['produto']['material']: l for l in est.reposicao(foto, '057E')}

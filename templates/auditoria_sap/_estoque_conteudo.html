@@ -28,7 +28,8 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
             <span class="sap-rotulo"><i class="fas fa-box mr-1"></i>Produto</span>
             <div class="relative mt-1">
                 <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
-                <input type="search" name="q" value="{{ f.q }}" placeholder="Nome, cor, material ou fabricante" id="estBusca"
+                <input type="search" name="q" value="{{ f.q }}" placeholder="Nome, cor ou material — vários: separe com ;" id="estBusca"
+                       title="Para buscar mais de um produto, separe com ; (ex.: iphone 15; galaxy a55; redmi 13)"
                        autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="estSugestoes" aria-expanded="false"
                        class="w-full rounded-xl border border-gray-200 pl-8 pr-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
                 <div id="estSugestoes" class="est-sug hidden" role="listbox"></div>
@@ -302,7 +303,7 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
             {% endif %}
             <div class="relative">
                 <i class="fas fa-filter absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-[11px]"></i>
-                <input type="search" id="estFiltroRapido" placeholder="Filtrar nesta lista…" autocomplete="off"
+                <input type="search" id="estFiltroRapido" placeholder="Filtrar nesta lista… (vários: separe com ;)" autocomplete="off"
                        class="w-48 sm:w-56 rounded-lg border border-gray-200 pl-7 pr-2 py-1.5 text-xs focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
             </div>
             {% if f.aba == 'disponivel' %}

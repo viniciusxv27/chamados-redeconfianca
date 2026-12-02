@@ -11,6 +11,7 @@ peça na loja vizinha.
 """
 import csv
 import logging
+import re
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -143,7 +144,7 @@ def _filtros(request, foto, abas=ABAS):
     return {
         'aba': aba,
         'loja': loja,
-        'q': (g.get('q') or '').strip()[:80],
+        'q': (g.get('q') or '').strip()[:300],
         'categoria': (g.get('categoria') or '').strip(),
         'serial': (g.get('serial') or '').strip()[:40],
         'situacao': g.get('situacao') if g.get('situacao') in {s for s, _r in SITUACOES_REPOSICAO} else '',
@@ -627,7 +628,8 @@ def estoque_sugestoes(request, lp=False):
     """O campo Produto se autopreenche (25/11/2026): até 12 produtos que batem com o que foi digitado.
 
     Um por nome (as cores do mesmo aparelho viram uma sugestão só), quem tem mais estoque primeiro."""
-    termo = (request.GET.get('q') or '').strip()[:80]
+    # Com vários produtos na busca ("a; b"), sugere só para o último que está sendo digitado.
+    termo = re.split(r'[;,]', (request.GET.get('q') or ''))[-1].strip()[:80]
     if len(termo) < 2:
         return JsonResponse({'ok': True, 'sugestoes': []})
     try:

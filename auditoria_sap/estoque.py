@@ -591,12 +591,26 @@ def produto(foto, material):
 
 
 def bate_busca(foto, material, busca):
-    """A busca da tela: nome comercial, descrição do SAP, material, cor ou fabricante."""
-    if not busca:
+    """A busca da tela: nome comercial, descrição do SAP, material, cor ou fabricante.
+
+    Vários produtos de uma vez: separados por ";" (ou ","), vale o que bater com qualquer um deles;
+    dentro de cada um, todas as palavras precisam bater."""
+    grupos = termos_da_busca(busca)
+    if not grupos:
         return True
     p = produto(foto, material)
     alvo = _sem_acento(' '.join((p['nome'], p['descricao_sap'], material, p['cor'], p['fabricante'])))
-    return all(parte in alvo for parte in _sem_acento(busca).split())
+    return any(all(parte in alvo for parte in g.split()) for g in grupos)
+
+
+def termos_da_busca(busca):
+    """Os produtos digitados na busca (separados por ";" ou ","), sem acento e sem repetir."""
+    vistos = []
+    for g in re.split(r'[;,]', _sem_acento(busca or '')):
+        g = ' '.join(g.split())
+        if g and g not in vistos:
+            vistos.append(g)
+    return vistos
 
 
 def livre_para_venda(foto, centro, material):

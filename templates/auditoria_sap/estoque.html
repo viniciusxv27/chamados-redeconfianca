@@ -518,10 +518,12 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         filtro.addEventListener('input', function () {
             clearTimeout(espera);
             espera = setTimeout(function () {
-                var termos = semAcento(filtro.value).split(/\s+/).filter(Boolean), visiveis = 0;
+                // Vários produtos separados por ";" ou ",": mostra o que bater com qualquer um.
+                var grupos = semAcento(filtro.value).split(/[;,]/).map(function (g) { return g.split(/\s+/).filter(Boolean); })
+                    .filter(function (g) { return g.length; }), visiveis = 0;
                 app.querySelectorAll('table[data-tabela] tbody tr').forEach(function (tr) {
                     var alvo = semAcento(tr.getAttribute('data-busca'));
-                    var mostra = termos.every(function (t) { return alvo.indexOf(t) >= 0; });
+                    var mostra = !grupos.length || grupos.some(function (g) { return g.every(function (t) { return alvo.indexOf(t) >= 0; }); });
                     tr.style.display = mostra ? '' : 'none';
                     if (mostra) visiveis++;
                 });
@@ -575,9 +577,13 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         var categoria = document.querySelector('#estFiltros select[name=categoria]');
         var espera = null, pedidoSug = 0, ativa = -1, itens = [];
         function fechar() { caixa.classList.add('hidden'); campo.setAttribute('aria-expanded', 'false'); ativa = -1; }
+        // Vários produtos: "a; b; c". As sugestões são do último pedaço; escolher troca só ele.
+        function partes() { return campo.value.split(/[;,]/); }
+        function ultimo() { var p = partes(); return p[p.length - 1].trim(); }
         function escolher(i) {
             if (!itens[i]) return;
-            campo.value = itens[i].nome;
+            var p = partes(); p.pop();
+            campo.value = p.map(function (x) { return x.trim(); }).filter(Boolean).concat([itens[i].nome]).join('; ');
             fechar();
             if (campo.form.requestSubmit) campo.form.requestSubmit(); else campo.form.submit();
         }
@@ -603,14 +609,14 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         }
         campo.addEventListener('input', function () {
             clearTimeout(espera);
-            var termo = campo.value.trim();
+            var termo = ultimo();
             if (termo.length < 2) { fechar(); return; }
             espera = setTimeout(function () {
                 var meu = ++pedidoSug;
                 var url = URL_SUG + '?q=' + encodeURIComponent(termo) + (categoria && categoria.value ? '&categoria=' + encodeURIComponent(categoria.value) : '');
                 fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'})
                     .then(function (r) { return r.json(); })
-                    .then(function (d) { if (meu === pedidoSug && d.ok && campo.value.trim().length >= 2) mostrar(d.sugestoes || []); })
+                    .then(function (d) { if (meu === pedidoSug && d.ok && ultimo().length >= 2) mostrar(d.sugestoes || []); })
                     .catch(function () {});
             }, 200);
         });
