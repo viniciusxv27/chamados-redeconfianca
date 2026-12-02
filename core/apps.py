@@ -8,3 +8,5 @@ class CoreConfig(AppConfig):
     def ready(self):
         """Importar signals quando o app estiver pronto"""
         import core.signals
+        from core.desempenho import ligar_sinais
+        ligar_sinais()

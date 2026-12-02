@@ -128,11 +128,17 @@ class ConfiguracaoTangerino(models.Model):
     def save(self, *args, **kwargs):
         self.pk = 1                       # singleton
         super().save(*args, **kwargs)
+        from core.desempenho import esquecer_da_requisicao
+        esquecer_da_requisicao('tangerino:configuracao')
 
     @classmethod
     def get(cls):
-        obj, _ = cls.objects.get_or_create(pk=1)
-        return obj
+        from core.desempenho import memo_da_requisicao
+
+        def _ler():
+            obj, _ = cls.objects.get_or_create(pk=1)
+            return obj
+        return memo_da_requisicao('tangerino:configuracao', _ler)
 
     def libera(self, user):
         """O usuário enxerga alguma parte do módulo (ponto ou férias)?"""

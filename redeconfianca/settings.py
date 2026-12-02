@@ -140,6 +140,8 @@ TANGERINO_PUNCH_BASE = config('TANGERINO_PUNCH_BASE', default='')
 
 MIDDLEWARE = [
     'core.saude.SaudeMiddleware',  # /saude/ do HEALTHCHECK: responde antes de tudo (sem banco/sessão)
+    'core.desempenho.CompressaoMiddleware',  # gzip do HTML/JSON (o gunicorn responde direto, sem proxy compactando)
+    'core.desempenho.MemoDaRequisicaoMiddleware',  # o mesmo cálculo da página vai ao banco uma vez só
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -177,40 +179,40 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'notifications.context_processors.unread_notifications_count',
                 'notifications.context_processors.user_support_sectors',
-                'assets.context_processors.inventory_context',
-                'contestacao.context_processors.contestacao_menu_context',
-                'feedback.context_processors.survey_menu',
+                'core.menus.assets__inventory_context',
+                'core.menus.contestacao__contestacao_menu_context',
+                'core.menus.feedback__survey_menu',
                 'portal_popups.context_processors.portal_popup_gate',
-                'impulso.context_processors.impulso_menu',
-                'cartoes.context_processors.cartoes_menu',
+                'core.menus.impulso__impulso_menu',
+                'core.menus.cartoes__cartoes_menu',
                 'webmail.context_processors.email_menu',
-                'financeiro.context_processors.financeiro_menu',
-                'acess.context_processors.acess_menu',
-                'orcamentos.context_processors.orcamentos_menu',
-                'solicitacoes_dp.context_processors.solicitacoes_dp_menu',
-                'vendas.context_processors.vendas_menu',
-                'fibras.context_processors.fibras_menu',
+                'core.menus.financeiro__financeiro_menu',
+                'core.menus.acess__acess_menu',
+                'core.menus.orcamentos__orcamentos_menu',
+                'core.menus.solicitacoes_dp__solicitacoes_dp_menu',
+                'core.menus.vendas__vendas_menu',
+                'core.menus.fibras__fibras_menu',
                 'acompanhamento_fibras.context_processors.acompanhamento_fibras_menu',
                 'tangerino.context_processors.tangerino_gate',
-                'contagem_caixa.context_processors.caixa_menu',
+                'core.menus.contagem_caixa__caixa_menu',
                 'maps.context_processors.coleta_posicao',
-                'cursos.context_processors.cursos_menu',
-                'curriculos.context_processors.banco_de_talentos',
+                'core.menus.cursos__cursos_menu',
+                'core.menus.curriculos__banco_de_talentos',
                 'reunioes.context_processors.reunioes_lembrete',
                 'renova.context_processors.renova_menu',
                 'drive.context_processors.drive_menu',
                 'quiz.context_processors.quiz_menu',
                 'rotina.context_processors.rotina_menu',
-                'rotina_adm.context_processors.rotina_adm_menu',
-                'contas_pagar.context_processors.contas_pagar_menu',
-                'auditoria_d1.context_processors.auditoria_d1_menu',
-                'cameras.context_processors.cameras_menu',
-                'quadro_hc.context_processors.quadro_hc_menu',
-                'carreira.context_processors.carreira_menu',
-                'uniformes.context_processors.uniformes_menu',
-                'gestao_metas.context_processors.gestao_metas_menu',
-                'apresentacoes.context_processors.apresentacoes_menu',
-                'users.context_processors_commission.comissionamento_menu',
+                'core.menus.rotina_adm__rotina_adm_menu',
+                'core.menus.contas_pagar__contas_pagar_menu',
+                'core.menus.auditoria_d1__auditoria_d1_menu',
+                'core.menus.cameras__cameras_menu',
+                'core.menus.quadro_hc__quadro_hc_menu',
+                'core.menus.carreira__carreira_menu',
+                'core.menus.uniformes__uniformes_menu',
+                'core.menus.gestao_metas__gestao_metas_menu',
+                'core.menus.apresentacoes__apresentacoes_menu',
+                'core.menus.users__comissionamento_menu',
             ],
         },
     },
@@ -322,7 +324,13 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # Estático continua exatamente como está rodando hoje (o whitenoise serve pelo
 # middleware). Ligar o CompressedManifest é decisão à parte: exige collectstatic
 # e conferir toda referência de {% static %}, e não pode ser efeito colateral.
-STORAGES_ESTATICO = {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}
+#
+# 01/12/2026: CompressedStaticFilesStorage (sem Manifest): mesmos nomes e endereços,
+# o collectstatic só grava um .gz ao lado de cada arquivo e o WhiteNoise entrega o
+# compactado. Os arquivos ficam 5 min no navegador (antes: max-age=0, uma ida ao
+# servidor por arquivo em toda página); o que muda de verdade já leva ?v=N no endereço.
+STORAGES_ESTATICO = {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'}
+WHITENOISE_MAX_AGE = 300
 
 # O disco local é o caminho de fallback (e o padrão fora do S3): precisa apontar
 # para algum lugar de verdade, senão o arquivo é gravado na pasta de onde o

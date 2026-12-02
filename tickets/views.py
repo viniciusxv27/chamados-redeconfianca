@@ -345,7 +345,8 @@ def tickets_list_view(request):
     # Aplicar ordenação por data de atualização (mais recente primeiro)
     # As etiquetas aparecem em cada linha da lista: sem o prefetch seriam
     # tantas consultas quanto chamados na página.
-    tickets = tickets.prefetch_related('tags').order_by('-updated_at')
+    tickets = (tickets.select_related('category', 'sector', 'created_by', 'assigned_to')
+               .prefetch_related('tags').order_by('-updated_at'))
 
     # Configurar paginação - permite escolher quantidade por página
     per_page = request.GET.get('per_page', '25')

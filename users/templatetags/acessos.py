@@ -14,7 +14,9 @@ register = template.Library()
 
 @register.filter
 def tem_acesso(user, chave):
-    return _tem_acesso(user, chave)
+    # O menu repete a mesma chave (até 3x na mesma página): uma ida ao gate por requisição.
+    from core.desempenho import memo_da_requisicao
+    return memo_da_requisicao(('tem_acesso', getattr(user, 'pk', None), chave), lambda: _tem_acesso(user, chave))
 
 
 @register.filter

@@ -286,7 +286,7 @@ def is_user_gerente(user):
     try:
         gerente_group = CommunicationGroup.objects.filter(name__icontains="GERENTES").first()
         if gerente_group:
-            return user in gerente_group.members.all()
+            return gerente_group.members.filter(pk=user.pk).exists()
     except:
         pass
     return False
@@ -298,7 +298,7 @@ def is_user_coordenador(user):
     try:
         coord_group = CommunicationGroup.objects.filter(name__icontains="COORDENADORES").first()
         if coord_group:
-            return user in coord_group.members.all()
+            return coord_group.members.filter(pk=user.pk).exists()
     except:
         pass
     return False
@@ -310,7 +310,7 @@ def is_user_recepcionista(user):
     try:
         recep_group = CommunicationGroup.objects.filter(name__icontains="RECEPCIONISTAS").first()
         if recep_group:
-            return user in recep_group.members.all()
+            return recep_group.members.filter(pk=user.pk).exists()
     except Exception:
         pass
     return False

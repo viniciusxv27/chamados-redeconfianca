@@ -124,7 +124,8 @@ try:
     padrao = json.loads(re.search(r'<script id="wm-assinatura-padrao" type="application/json">(.*?)</script>', html, re.S).group(1))
     t('assinatura padrão com a logo, o nome arrumado e o cargo', 'webmail/assinatura-rc.png' in padrao  # noqa: F821
       and 'Ana Maria da Souza' in padrao and 'Analista Financeira' in padrao and ANA in padrao, padrao[:200])
-    t('o base.html sabe recolher o menu sem gravar a escolha', 'window.rcRecolherMenu' in open(os.path.join(AQUI, 'templates/base.html')).read())  # noqa: F821
+    t('o base.html sabe recolher o menu sem gravar a escolha', 'window.rcRecolherMenu' in open(os.path.join(AQUI, 'static/js/portal/menu-e-layout.js'), encoding='utf-8').read()
+      and 'js/portal/menu-e-layout.js' in open(os.path.join(AQUI, 'templates/base.html'), encoding='utf-8').read())  # noqa: F821
     js = open(os.path.join(AQUI, 'static/webmail/webmail.js'), encoding='utf-8').read()
     t('a barra de leitura age nas marcadas (excluir vários)', 'executarAcao(qual, alvoDaBarra(msg))' in js  # noqa: F821
       and 'if (E.marcadas.size) return Array.from(E.marcadas);' in js)

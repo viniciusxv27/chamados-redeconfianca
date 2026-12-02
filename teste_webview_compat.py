@@ -113,6 +113,9 @@ print('\n== MENU DO CELULAR (a "tela cinza" do print de 11/11) ==')
 t('o fundo do menu só aparece com o menu aberto', 'html:not(.rc-menu-aberto) #mobileOverlay { display: none !important; }' in h)
 t('no celular o menu entra sem animação (não depende de quadro)', _re.search(
     r'@media \(max-width: 1023px\) \{\s*#sidebar \{ transition: none !important; \}\s*html\.rc-menu-aberto #sidebar \{ transform: none !important; \}', h) is not None)
+# O JS do menu saiu do base.html para static/js/portal/menu-e-layout.js (01/12/2026, cache do navegador).
+t('a página carrega o JS do menu', 'js/portal/menu-e-layout.js' in h)
+h = h + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static/js/portal/menu-e-layout.js'), encoding='utf-8').read()
 abrir = h[h.find('function openMobileMenu()'):h.find('function closeMobileMenu()')]
 fechar = h[h.find('function closeMobileMenu()'):h.find('window.rcFecharMenuCelular')]
 t('abrir marca rc-menu-aberto e fechar desmarca', "classList.add('rc-menu-aberto')" in abrir and "classList.remove('rc-menu-aberto')" in fechar)

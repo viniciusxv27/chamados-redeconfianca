@@ -69,9 +69,20 @@ class ConfiguracaoCursos(models.Model):
 
     @classmethod
     def get(cls):
-        obj = cls.objects.prefetch_related(
-            'grupos', 'setores', 'gestores', 'usuarios').first()
-        return obj or cls.objects.create()
+        # Middleware, menu e home pediam a configuração (5 consultas cada) na mesma
+        # página: agora vem do memo da requisição. gestores/usuarios não entram no
+        # prefetch: no_escopo e e_gestor perguntam ao banco direto (e guardam abaixo).
+        from core.desempenho import memo_da_requisicao
+
+        def _ler():
+            obj = cls.objects.prefetch_related('grupos', 'setores').first()
+            return obj or cls.objects.create()
+        return memo_da_requisicao('cursos:configuracao', _ler)
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        from core.desempenho import esquecer_da_requisicao
+        esquecer_da_requisicao('cursos:configuracao')
 
     def no_escopo(self, user):
         """A pessoa é cobrada pelos cursos?
@@ -86,7 +97,13 @@ class ConfiguracaoCursos(models.Model):
         """
         if not (user and user.is_authenticated and user.is_active):
             return False
+        guardado = getattr(self, '_no_escopo_de', {})
+        if user.pk not in guardado:
+            guardado[user.pk] = self._calcular_escopo(user)
+            self._no_escopo_de = guardado
+        return guardado[user.pk]
 
+    def _calcular_escopo(self, user):
         if self.usuarios.filter(id=user.id).exists():
             return True
 
@@ -108,7 +125,12 @@ class ConfiguracaoCursos(models.Model):
         if user.is_superuser or getattr(user, 'hierarchy', '') == 'SUPERADMIN':
             return True
         from users.module_access import user_has_module
-        return self.gestores.filter(id=user.id).exists() or user_has_module(user, 'cursos.gestao')
+        guardado = getattr(self, '_gestor_de', {})
+        if user.pk not in guardado:
+            guardado[user.pk] = (self.gestores.filter(id=user.id).exists()
+                                 or user_has_module(user, 'cursos.gestao'))
+            self._gestor_de = guardado
+        return guardado[user.pk]
 
     @property
     def dias_da_cobranca(self):

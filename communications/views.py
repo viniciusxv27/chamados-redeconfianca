@@ -158,14 +158,14 @@ def home_feed(request):
         is_pinned=True
     ).filter(
         Q(send_to_all=True) | Q(recipients=request.user)
-    ).distinct().prefetch_related('images', 'liked_by').order_by('-created_at')[:3]
+    ).distinct().select_related('sender').prefetch_related('images', 'liked_by').order_by('-created_at')[:3]
 
     # Feed de comunicados (não fixados)
     communications_list = Communication.objects.filter(
         is_pinned=False
     ).filter(
         Q(send_to_all=True) | Q(recipients=request.user)
-    ).distinct().prefetch_related('images', 'liked_by').order_by('-created_at')
+    ).distinct().select_related('sender').prefetch_related('images', 'liked_by').order_by('-created_at')
     
     # Reconhecimento (antes "Elogios Recentes"): a faixa da home mostra os mais
     # recentes e o "Ver todos" leva ao mural com todos (compliments:mural).

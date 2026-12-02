@@ -139,8 +139,18 @@ class ActiveSessionMiddleware(MiddlewareMixin):
         user = getattr(request, 'user', None)
         if user is None or not user.is_authenticated:
             return None
+        # last_activity com precisão de 1 minuto basta para a lista de sessões; o
+        # UPDATE em toda página era uma ida ao banco a mais em cada tela.
+        from django.core.cache import caches
+        chave = f'sessao_ativa:{request.session.session_key}:{user.pk}'
+        try:
+            if request.session.session_key and caches['local'].get(chave):
+                return None
+        except Exception:
+            pass
         try:
             _sync_session(request, user)
+            caches['local'].set(chave, True, 60)
         except Exception:
             pass
         return None
