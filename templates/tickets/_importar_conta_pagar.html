@@ -3,6 +3,7 @@ Chamado da categoria "Contas a Pagar" → título a pagar no Financeiro (tickets
 parte='botao': o botão do cabeçalho (ou "Já importado" com o link do título).
 parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
 {% endcomment %}
+{% load static %}
 {% if parte == 'botao' %}
     {% if conta_pagar.ja %}
         <a href="{{ conta_pagar.url_titulo }}" id="cp-ja-importado"
@@ -111,7 +112,7 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-plano">Plano de contas</label>
-                    <select id="cp-plano" name="plano" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                    <select id="cp-plano" name="plano" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" data-busca data-busca-placeholder="Digite o código ou o nome da conta…">
                         <option value="">—</option>
                         {% for p in conta_pagar.planos %}<option value="{{ p.pk }}">{{ p.codigo }} · {{ p.nome }}</option>{% endfor %}
                     </select>
@@ -245,4 +246,5 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
     });
 })();
 </script>
+<script src="{% static 'js/select-busca.js' %}?v=1" defer></script>
 {% endif %}

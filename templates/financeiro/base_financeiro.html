@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load caixa_tags %}
+{% load caixa_tags static %}
 
 {% block title %}{% block fin_titulo %}Financeiro{% endblock %}{% endblock %}
 
@@ -450,6 +450,7 @@ window.Fin.brl = function (n) { return Number(n || 0).toLocaleString('pt-BR', {s
     </div>
 </div>
 </div>
+<script src="{% static 'js/select-busca.js' %}?v=1" defer></script>
 
 <script>
 /* Financeiro — peças comuns de todas as telas (sem dependências).

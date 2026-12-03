@@ -215,7 +215,7 @@
                 {% endfor %}
                 </div>
                 <button type="button" class="text-xs text-emerald-700 hover:underline" onclick="var l=document.getElementById('nfLinhas');var c=l.lastElementChild.cloneNode(true);c.querySelectorAll('input').forEach(function(i){i.value=''});l.appendChild(c)">+ parcela</button>
-                <select name="plano" class="w-full border border-gray-300 rounded-lg px-2 py-1.5"><option value="">Plano de contas…</option>{% for p in planos %}<option value="{{ p.id }}">{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select>
+                <select name="plano" class="w-full border border-gray-300 rounded-lg px-2 py-1.5" data-busca data-busca-placeholder="Digite o código ou o nome da conta…"><option value="">Plano de contas…</option>{% for p in planos %}<option value="{{ p.id }}">{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select>
                 <div class="grid grid-cols-2 gap-2">
                     <select name="conta_prevista" class="border border-gray-300 rounded-lg px-2 py-1.5"><option value="">Conta prevista…</option>{% for c in contas %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select>
                     <select name="forma" class="border border-gray-300 rounded-lg px-2 py-1.5"><option value="BOLETO">Boleto</option><option value="PIX">PIX</option><option value="TED">TED/DOC</option><option value="DEBITO">Débito automático</option><option value="CARTAO">Cartão</option><option value="OUTRO">Outro</option></select>

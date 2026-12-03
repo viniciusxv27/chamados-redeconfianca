@@ -66,7 +66,7 @@
                 {% endif %}
                 {% endif %}
                 <div class="col-span-2"><label class="fin-label">Plano de contas</label>
-                    <select name="plano" class="fin-input"><option value="">—</option>
+                    <select name="plano" class="fin-input" data-busca data-busca-placeholder="Digite o código ou o nome da conta…"><option value="">—</option>
                         {% for p in planos %}<option value="{{ p.id }}" {% if t.plano_id == p.id %}selected{% endif %}>{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select>
                     {% if not planos %}<p class="text-[11px] text-gray-400 mt-1">O plano de contas está vazio — crie em "Plano de contas".</p>{% endif %}</div>
                 <div class="col-span-2"><div class="flex items-center justify-between gap-2"><label class="fin-label">Loja</label>

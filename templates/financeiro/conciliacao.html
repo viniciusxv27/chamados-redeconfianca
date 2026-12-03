@@ -182,7 +182,7 @@
             <div class="px-5 py-4 border-b border-gray-100"><h3 class="font-bold text-gray-900">Lançar {{ l.valor|brl_zero }} em {{ conta.nome }}</h3><p class="text-xs text-gray-500">{{ l.data|date:"d/m/Y" }} · já entra conciliado com esta linha</p></div>
             <div class="p-5 space-y-3">
                 <div><label class="fin-label">Descrição</label><input name="descricao" value="{{ l.descricao }}" maxlength="200" class="fin-input"></div>
-                <div><label class="fin-label">Plano de contas</label><select name="plano" class="fin-input"><option value="">—</option>{% for p in planos %}<option value="{{ p.id }}">{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select></div>
+                <div><label class="fin-label">Plano de contas</label><select name="plano" class="fin-input" data-busca data-busca-placeholder="Digite o código ou o nome da conta…"><option value="">—</option>{% for p in planos %}<option value="{{ p.id }}">{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select></div>
             </div>
             <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2"><button type="button" data-fechar class="fin-btn fin-btn-claro">Cancelar</button><button type="submit" class="fin-btn fin-btn-verde">Lançar e conciliar</button></div>
         </form>
