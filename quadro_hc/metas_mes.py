@@ -142,24 +142,50 @@ def _resumo_pilar(comp, loja, pilar):
 
 @transaction.atomic
 def depois_da_regra(pessoa, autor, hoje=None):
-    """A regra de meta de um CN mudou no quadro (03/12/2026): com a competência do mês fechada, a meta das
-    lojas/pilares dele é dividida de novo pela regra nova e o mês vai para o Power BI. None = nada a refazer."""
+    """A regra de meta (% meta) de um CN mudou no quadro: a meta das lojas/pilares dele é dividida de novo
+    pela regra nova e o Power BI recebe o mês. None = nada a refazer.
+
+    03/12/2026, 1ª versão: só a competência do mês corrente e só fechada.
+    03/12/2026, pedido "Ao alterar a % meta de algum CN, deve sincronizar as metas e ja atualizar e refletir em
+    /gestao-metas/ e /metas/": vale para toda competência deste mês em diante que já tenha divisão (aberta ou
+    fechada) — /gestao-metas/ mostra a divisão nova na hora; a fechada também vai para /power-bi/metas/ (a
+    aberta vai quando for fechada, como sempre). Entra também a loja do quadro em que ele ainda não estava na
+    divisão (ex.: chegou depois da divisão)."""
     from gestao_metas import power_bi_sync
-    from gestao_metas.models import MetaConsultor
+    from gestao_metas.models import Competencia, LojaMeta, MetaConsultor
     from gestao_metas.servicos import aplicar_regras_de_meta
 
-    comp = competencia_do_mes(hoje)
-    if not comp or not comp.fechada:
+    from .servicos import consultores_por_setor
+
+    hoje = hoje or timezone.localdate()
+    comps = list(Competencia.objects.filter(mes__gte=date(hoje.year, hoje.month, 1)).order_by('mes'))
+    if not comps:
         return None
-    lojas = set(MetaConsultor.objects.filter(competencia=comp, colaborador=pessoa).values_list('loja_id', flat=True))
-    if not lojas:
+    por_setor = consultores_por_setor(hoje)
+    setores_dele = {sid for sid, lista in por_setor.items() if any(c['user'].id == pessoa.id for c in lista)}
+    lojas_do_quadro = set(LojaMeta.objects.filter(setor_id__in=setores_dele, ativa=True).values_list('id', flat=True))
+    atual = competencia_do_mes(hoje)
+    total, pilares, meses, sync_atual = 0, [], [], None
+    for comp in comps:
+        lojas = lojas_do_quadro | set(MetaConsultor.objects.filter(competencia=comp, colaborador=pessoa)
+                                      .values_list('loja_id', flat=True))
+        if not lojas:
+            continue
+        refeitas = aplicar_regras_de_meta(comp, autor, lojas=lojas, hoje=hoje, por_setor=por_setor,
+                                          pessoa_id=pessoa.id)
+        if not refeitas:
+            continue
+        sync = power_bi_sync.sincronizar(comp, autor) if comp.fechada else None
+        total += len(refeitas)
+        meses.append({'mes': f'{MESES[comp.mes.month - 1]}/{comp.mes.year}', 'refeitas': len(refeitas),
+                      'fechada': comp.fechada, 'power_bi': bool(sync)})
+        if atual and comp.pk == atual.pk:
+            sync_atual = sync
+            if comp.fechada:  # só a do mês fechada aparece nos cards do quadro
+                pilares = [_resumo_pilar(comp, loja, pilar) for loja, pilar in refeitas]
+    if not total:
         return None
-    refeitas = aplicar_regras_de_meta(comp, autor, lojas=lojas, hoje=hoje)
-    if not refeitas:
-        return None
-    sync = power_bi_sync.sincronizar(comp, autor)
-    return {'refeitas': len(refeitas), 'pilares': [_resumo_pilar(comp, loja, pilar) for loja, pilar in refeitas],
-            'power_bi': sync}
+    return {'refeitas': total, 'pilares': pilares, 'power_bi': sync_atual, 'competencias': meses}
 
 
 def _numero(texto, fixa):

@@ -197,8 +197,12 @@ def meta_proporcional(request, dados):
     refeito = metas_mes.depois_da_regra(m.colaborador, request.user)
     msg = f'{nome}: {m.rotulo}.'
     if refeito:
-        msg += (f" Meta do mês dividida de novo em {refeito['refeitas']} pilar(es) pela regra nova"
-                ' e sincronizada no Power BI.')
+        partes = []
+        for c in refeito.get('competencias') or []:
+            onde = ('Gerenciamento de metas e Power BI' if c['fechada']
+                    else 'Gerenciamento de metas (o Power BI recebe ao fechar a competência)')
+            partes.append(f"{c['mes']}: {c['refeitas']} pilar(es) — {onde}")
+        msg += ' Meta dividida de novo pela regra nova e sincronizada. ' + '; '.join(partes) + '.'
     return JsonResponse({'ok': True, 'percentual': m.percentual, 'escolha': meta['meta_escolha'],
                          'fator': meta['meta_pct'], 'rotulo': meta['meta_rotulo'],
                          'dias_uteis': m.dias_uteis, 'dias_uteis_mes': m.dias_uteis_mes, 'msg': msg,

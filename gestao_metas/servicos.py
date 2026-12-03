@@ -636,7 +636,7 @@ def completar_divisoes(competencia, user, hoje=None):
 ORIGEM_REGRAS = 'Regra de meta do CN mudou'
 
 
-def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=None, por_setor=None):
+def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=None, por_setor=None, pessoa_id=None):
     """Divide de novo a loja/pilar em que a regra de meta de algum CN mudou depois da divisão (03/12/2026).
 
     Pedido: "Ao Sincronizar as metas, deve lembrar das regras de meta de cada CN, 100%, 80%, 60%, sem Meta
@@ -647,6 +647,10 @@ def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=Non
     a sincronização levava a velha para o Power BI. Aqui a loja/pilar é refeita como no botão Salvar
     (consultores e regras de hoje no quadro). Loja/pilar em que ninguém mudou de regra fica como está: o
     que foi acertado à mão continua. Devolve [(LojaMeta, pilar)] refeitas.
+
+    ``pessoa_id`` (03/12/2026, a % do CN mudou no Quadro de HC): a loja/pilar também é refeita quando essa
+    pessoa é consultora da loja no quadro e não tem meta nenhuma dela na loja naquela competência (chegou
+    depois da divisão). Quem foi tirado à mão de um pilar, mas está nos outros, continua fora dele.
     """
     from .models import MetaConsultor
 
@@ -660,6 +664,10 @@ def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=Non
         gravadas[(loja_id, pilar)][colaborador_id] = pct
     if not gravadas:
         return []
+    lojas_da_pessoa = set()
+    if pessoa_id is not None:
+        lojas_da_pessoa = set(MetaConsultor.objects.filter(competencia=competencia, colaborador_id=pessoa_id)
+                              .values_list('loja_id', flat=True))
     if por_setor is None:
         from quadro_hc.servicos import consultores_por_setor
         por_setor = consultores_por_setor(hoje)
@@ -673,7 +681,9 @@ def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=Non
             continue
         consultores = por_setor.get(loja.setor_id) or []
         regra = {c['user'].id: int(round(c['percentual'])) for c in consultores}
-        if not any(uid in regra and regra[uid] != pct for uid, pct in pcts.items()):
+        mudou = any(uid in regra and regra[uid] != pct for uid, pct in pcts.items())
+        faltava = pessoa_id is not None and pessoa_id in regra and loja_id not in lojas_da_pessoa
+        if not (mudou or faltava):
             continue
         if total_para_dividir(competencia, loja, pilar)[0] is None:
             continue

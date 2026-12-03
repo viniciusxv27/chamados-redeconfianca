@@ -420,5 +420,44 @@ t('Importar metas grava pela regra nova', metas(loja_a, 'sva') == {ana.id: D('16
   metas(loja_a, 'sva'))
 t('a tela do quadro tem o redesenho após trocar a regra', 'redesenharMetasMes(r.metas_mes)' in cs.get('/quadro-hc/').content.decode())
 
+print('\n== % META DO CN TAMBÉM NO PRÓXIMO MÊS E QUEM FALTAVA NA DIVISÃO (03/12/2026) ==')
+# Pedido: "Ao alterar a % meta de algum CN, deve sincronizar as metas e ja atualizar e refletir em
+# /gestao-metas/ e /metas/". Próximo mês aberto, já dividido no Gerenciamento de metas.
+prox_mes = date(mes.year + (mes.month == 12), mes.month % 12 + 1, 1)
+comp2, _ = gm.abrir_competencia(prox_mes, chefe)
+MetaLoja.objects.filter(competencia=comp2).delete()
+MetaLoja.objects.create(competencia=comp2, loja=loja_a, pilar='sva', meta=D('3000'))
+gm.dividir_e_gravar(comp2, loja_a, 'sva', chefe)
+
+
+def metas2(pilar):
+    return {m.colaborador_id: m.meta for m in MetaConsultor.objects.filter(competencia=comp2, loja=loja_a, pilar=pilar)}
+
+
+t('próximo mês dividido pela regra de hoje (Ana 1.600, Bia 800, Caio 600)',
+  metas2('sva') == {ana.id: D('1600'), bia.id: D('800'), caio.id: D('600')}, metas2('sva'))
+cargas_antes = GoalUpload.objects.filter(year=prox_mes.year, month=prox_mes.month).count()
+r = post_json(cs, '/quadro-hc/meta/', {'colaborador': bia.id, 'percentual': '100'})
+j = r.json()
+t('Bia 80% → 100%: o mês e o próximo (aberto) são refeitos e a mensagem diz onde',
+  r.status_code == 200 and j.get('metas_mes') and len(j['metas_mes']['competencias']) == 2
+  and 'Gerenciamento de metas' in j.get('msg', '') and 'ao fechar' in j.get('msg', ''), j)
+t('/gestao-metas/ do próximo mês já com a Bia em 100% (Ana e Bia 1.200, Caio 600)',
+  metas2('sva') == {ana.id: D('1200'), bia.id: D('1200'), caio.id: D('600')}, metas2('sva'))
+t('competência aberta não vai ao Power BI (vai ao fechar)',
+  GoalUpload.objects.filter(year=prox_mes.year, month=prox_mes.month).count() == cargas_antes)
+cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
+t('mês fechado: /power-bi/metas/ com a Bia no SVA em 1.200 e % CN 100%', cn[('BIA ZZ', 'SVA')].goal_value == D('1200')
+  and cn[('BIA ZZ', 'SVA')].row_data.get('% CN') == '100%', cn.get(('BIA ZZ', 'SVA')))
+
+# CN que chegou à loja depois da divisão: trocar a % dele já o põe na divisão (nos dois meses).
+duda = pessoa('zzmm.duda', A, 'CONSULTOR DE VENDAS', 'Duda')
+t('Duda ainda fora da divisão', duda.id not in metas2('sva'))
+r = post_json(cs, '/quadro-hc/meta/', {'colaborador': duda.id, 'percentual': '60'})
+t('Duda 60%: entra na divisão do próximo mês (SVA 3.000: base 750, Duda 450, Caio 450, Ana e Bia 1.050)',
+  r.status_code == 200 and metas2('sva') == {ana.id: D('1050'), bia.id: D('1050'), caio.id: D('450'), duda.id: D('450')},
+  (r.content[:300], metas2('sva')))
+t('… e no mês fechado também', mc(loja_a, 'sva', duda) is not None and mc(loja_a, 'sva', duda).percentual == 60)
+
 print('\n{} ok, {} falha(s)'.format(ok, fail))
 sys.exit(1 if fail else 0)
