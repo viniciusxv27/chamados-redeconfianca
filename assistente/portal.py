@@ -53,7 +53,7 @@ MAPA = [
     ('/projects/', 'Projetos', 'projetos e tarefas'),
     ('/impulso/', 'Impulso', 'metas do Kanban, ranking, Conectar, Inovar'),
     ('/feedback/', 'Feedbacks', 'feedbacks recebidos e dados'),
-    ('/compliments/', 'Elogios', 'elogios recebidos e enviados'),
+    ('/compliments/', 'Reconhecimento', 'elogios recebidos e enviados'),
     ('/prizes/', 'Mercadinho / C$', 'prêmios e saldo de Confianças'),
     ('/benefits/', 'Clube de benefícios', 'benefícios e parceiros'),
     ('/cursos/', 'Cursos Vivo', 'cursos obrigatórios e progresso'),

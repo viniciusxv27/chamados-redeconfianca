@@ -3,219 +3,127 @@
 
 {% block title %}Painel Administrativo - Rede Confiança{% endblock %}
 
+{% block extra_css %}
+{% include '_rc_animacoes.html' %}
+<style>
+    .rc-adm-link {
+        display: flex; align-items: center; gap: .6rem; padding: .6rem .75rem; border-radius: .9rem;
+        font-size: .875rem; font-weight: 500; color: #374151; background: #f9fafb; border: 1px solid #f3f4f6;
+        transition: background-color .2s ease, border-color .2s ease, transform .2s cubic-bezier(.2, .8, .2, 1);
+    }
+    .rc-adm-link:hover { background: #fff7ed; border-color: #fed7aa; color: #c2410c; transform: translateX(3px); }
+    .rc-adm-link i { width: 1.1rem; text-align: center; color: #9ca3af; transition: color .2s ease; }
+    .rc-adm-link:hover i { color: #f97316; }
+    .rc-adm-link .rc-adm-seta { margin-left: auto; font-size: .7rem; opacity: 0; transition: opacity .2s ease; }
+    .rc-adm-link:hover .rc-adm-seta { opacity: 1; }
+    html.dark .rc-adm-link { color: var(--tema-texto, #e5e7eb); background: rgba(255, 255, 255, .04); border-color: var(--tema-borda, rgba(255, 255, 255, .08)); }
+    html.dark .rc-adm-link:hover { background: rgba(249, 115, 22, .12); border-color: rgba(249, 115, 22, .35); color: #fdba74; }
+    @media (prefers-reduced-motion: reduce) { .rc-adm-link, .rc-adm-link:hover { transition: none; transform: none; } }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-0">
-    <!-- Page Header -->
-    <div class="mb-6 sm:mb-8">
-        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Painel Administrativo</h1>
-        <p class="text-gray-600 mt-2 text-sm sm:text-base">Gerenciar usuários, setores e configurações do sistema</p>
-    </div>
-    
-    <!-- Quick Stats -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-6 sm:mb-8">
-        <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6">
-            <div class="flex items-center">
-                <div class="p-2 sm:p-3 rounded-full bg-blue-100 flex-shrink-0">
-                    <i class="fas fa-users text-blue-600 text-sm sm:text-base"></i>
+<div class="max-w-6xl mx-auto px-4 sm:px-0">
+    {% comment %}Topo no estilo da home (03/12/2026): os números levam para a tela de cada um.{% endcomment %}
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-6">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-3" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div class="min-w-0">
+                    <h1 class="text-2xl sm:text-3xl font-bold flex items-center gap-3"><i class="fas fa-user-shield"></i> Painel Administrativo</h1>
+                    <p class="rc-hero-suave text-sm mt-1">Usuários, setores, grupos e configurações do portal.</p>
                 </div>
-                <div class="ml-3 sm:ml-4 min-w-0 flex-1">
-                    <p class="text-xs sm:text-sm font-medium text-gray-600">Total de Usuários</p>
-                    <p class="text-lg sm:text-2xl font-semibold text-gray-900">{{ total_users }}</p>
-                </div>
+                <a href="{% url 'create_user' %}" data-rc-pop class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-orange-600 font-semibold text-sm shadow hover:shadow-md transition-shadow">
+                    <i class="fas fa-user-plus"></i> Criar usuário
+                </a>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mt-5">
+                <a href="{% url 'manage_users' %}" style="--i: 1" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3">
+                    <span class="block text-2xl font-bold" data-rc-conta="{{ total_users }}">{{ total_users }}</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-users mr-1"></i>Usuários</span>
+                </a>
+                <a href="{% url 'manage_sectors' %}" style="--i: 2" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3">
+                    <span class="block text-2xl font-bold" data-rc-conta="{{ total_sectors }}">{{ total_sectors }}</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-building mr-1"></i>Setores</span>
+                </a>
+                <a href="{% url 'tickets_list' %}" style="--i: 3" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3">
+                    <span class="block text-2xl font-bold" data-rc-conta="{{ open_tickets_count|default:0 }}">{{ open_tickets_count|default:"0" }}</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-ticket-alt mr-1"></i>Chamados abertos</span>
+                </a>
+                <a href="{% url 'manage_cs' %}" style="--i: 4" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3">
+                    <span class="block text-2xl font-bold">{{ total_cs_circulation|floatformat:'0g'|default:"0" }}</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-coins mr-1"></i>C$ em circulação</span>
+                </a>
             </div>
         </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6">
-            <div class="flex items-center">
-                <div class="p-2 sm:p-3 rounded-full bg-green-100 flex-shrink-0">
-                    <i class="fas fa-building text-green-600 text-sm sm:text-base"></i>
-                </div>
-                <div class="ml-3 sm:ml-4 min-w-0 flex-1">
-                    <p class="text-xs sm:text-sm font-medium text-gray-600">Setores</p>
-                    <p class="text-lg sm:text-2xl font-semibold text-gray-900">{{ total_sectors }}</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6">
-            <div class="flex items-center">
-                <div class="p-2 sm:p-3 rounded-full bg-yellow-100 flex-shrink-0">
-                    <i class="fas fa-ticket-alt text-yellow-600 text-sm sm:text-base"></i>
-                </div>
-                <div class="ml-3 sm:ml-4 min-w-0 flex-1">
-                    <p class="text-xs sm:text-sm font-medium text-gray-600 truncate">Chamados Abertos</p>
-                    <p class="text-lg sm:text-2xl font-semibold text-gray-900">{{ open_tickets_count|default:"0" }}</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6">
-            <div class="flex items-center">
-                <div class="p-2 sm:p-3 rounded-full bg-primary/10 flex-shrink-0">
-                    <i class="fas fa-coins text-primary text-sm sm:text-base"></i>
-                </div>
-                <div class="ml-3 sm:ml-4 min-w-0 flex-1">
-                    <p class="text-xs sm:text-sm font-medium text-gray-600 truncate">C$ em Circulação</p>
-                    <p class="text-lg sm:text-2xl font-semibold text-primary">{{ total_cs_circulation|floatformat:0|default:"0" }}</p>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Quick Actions -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-6 mb-6 sm:mb-8">
-        <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6">
-            <h3 class="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">
-                <i class="fas fa-users text-blue-600 mr-2"></i>
-                Usuários
-            </h3>
-            <p class="text-gray-600 mb-3 sm:mb-4 text-xs sm:text-sm">Criar, editar e gerenciar usuários</p>
+    </section>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+        <article class="rc-post rc-sobe bg-white rounded-2xl border border-gray-100 shadow-sm p-5" style="--i: 5">
+            <h2 class="rc-secao-titulo text-base font-semibold text-gray-900 mb-1">
+                <span class="rc-secao-icone bg-gradient-to-br from-blue-500 to-indigo-500"><i class="fas fa-users"></i></span> Usuários
+            </h2>
+            <p class="text-xs text-gray-500 mb-4">Criar, editar e gerenciar usuários.</p>
             <div class="space-y-2">
-                <a href="{% url 'manage_users' %}" class="block bg-primary text-white px-3 sm:px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors text-center text-xs sm:text-sm">
-                    Gerenciar Usuários
-                </a>
-                <a href="{% url 'create_user' %}" class="block bg-green-600 text-white px-3 sm:px-4 py-2 rounded-lg hover:bg-green-700 transition-colors text-center text-xs sm:text-sm">
-                    Criar Usuário
-                </a>
+                <a href="{% url 'manage_users' %}" class="rc-adm-link"><i class="fas fa-list"></i> Gerenciar usuários <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'create_user' %}" class="rc-adm-link"><i class="fas fa-user-plus"></i> Criar usuário <i class="fas fa-arrow-right rc-adm-seta"></i></a>
             </div>
-        </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4">
-                <i class="fas fa-building text-green-600 mr-2"></i>
-                Setores
-            </h3>
-            <p class="text-gray-600 mb-4 text-sm">Configurar setores e categorias</p>
+        </article>
+
+        <article class="rc-post rc-sobe bg-white rounded-2xl border border-gray-100 shadow-sm p-5" style="--i: 6">
+            <h2 class="rc-secao-titulo text-base font-semibold text-gray-900 mb-1">
+                <span class="rc-secao-icone bg-gradient-to-br from-emerald-500 to-green-600"><i class="fas fa-building"></i></span> Setores
+            </h2>
+            <p class="text-xs text-gray-500 mb-4">Setores, lojas e categorias de chamado.</p>
             <div class="space-y-2">
-                <a href="{% url 'manage_sectors' %}" class="block bg-secondary text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors text-center text-sm">
-                    Gerenciar Setores
-                </a>
-                <a href="{% url 'manage_categories' %}" class="block bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-center text-sm">
-                    Gerenciar Categorias
-                </a>
+                <a href="{% url 'manage_sectors' %}" class="rc-adm-link"><i class="fas fa-building"></i> Gerenciar setores <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'manage_categories' %}" class="rc-adm-link"><i class="fas fa-tags"></i> Gerenciar categorias <i class="fas fa-arrow-right rc-adm-seta"></i></a>
             </div>
-        </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4">
-                <i class="fas fa-user-friends text-purple-600 mr-2"></i>
-                Grupos
-            </h3>
-            <p class="text-gray-600 mb-4 text-sm">Gerenciar grupos de comunicação</p>
+        </article>
+
+        <article class="rc-post rc-sobe bg-white rounded-2xl border border-gray-100 shadow-sm p-5" style="--i: 7">
+            <h2 class="rc-secao-titulo text-base font-semibold text-gray-900 mb-1">
+                <span class="rc-secao-icone bg-gradient-to-br from-purple-500 to-fuchsia-500"><i class="fas fa-user-friends"></i></span> Grupos
+            </h2>
+            <p class="text-xs text-gray-500 mb-4">Grupos de comunicação e de acesso.</p>
             <div class="space-y-2">
-                <a href="{% url 'manage_groups' %}" class="block bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors text-center text-sm">
-                    Gerenciar Grupos
-                </a>
-                <a href="{% url 'create_group' %}" class="block bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors text-center text-sm">
-                    Criar Grupo
-                </a>
+                <a href="{% url 'manage_groups' %}" class="rc-adm-link"><i class="fas fa-users-cog"></i> Gerenciar grupos <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'create_group' %}" class="rc-adm-link"><i class="fas fa-plus"></i> Criar grupo <i class="fas fa-arrow-right rc-adm-seta"></i></a>
             </div>
-        </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4">
-                <i class="fas fa-graduation-cap text-indigo-600 mr-2"></i>
-                Treinamentos
-            </h3>
-            <p class="text-gray-600 mb-4 text-sm">Sistema de treinamentos e tutoriais</p>
+        </article>
+
+        <article class="rc-post rc-sobe bg-white rounded-2xl border border-gray-100 shadow-sm p-5" style="--i: 8">
+            <h2 class="rc-secao-titulo text-base font-semibold text-gray-900 mb-1">
+                <span class="rc-secao-icone bg-gradient-to-br from-amber-400 to-orange-500"><i class="fas fa-coins"></i></span> Confianças C$
+            </h2>
+            <p class="text-xs text-gray-500 mb-4">Pontos, prêmios e resgates.</p>
             <div class="space-y-2">
-                <a href="{% url 'help_tutorials' %}" class="block bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors text-center text-sm">
-                    Ver Treinamentos
-                </a>
-                <a href="{% url 'manage_training_categories' %}" class="block bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-center text-sm">
-                    Categorias
-                </a>
+                <a href="{% url 'manage_cs' %}" class="rc-adm-link"><i class="fas fa-coins"></i> Gerenciar C$ <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'pending_cs_transactions' %}" class="rc-adm-link"><i class="fas fa-clock"></i> Aprovar C$
+                    {% if pending_transactions_count > 0 %}<span class="bg-red-500 text-white text-xs font-semibold px-2 py-0.5 rounded-full">{{ pending_transactions_count }}</span>{% endif %}
+                    <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'manage_prizes' %}" class="rc-adm-link"><i class="fas fa-gift"></i> Prêmios <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'manage_prize_categories' %}" class="rc-adm-link"><i class="fas fa-layer-group"></i> Categorias de prêmios <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'manage_redemptions' %}" class="rc-adm-link"><i class="fas fa-handshake"></i> Resgates <i class="fas fa-arrow-right rc-adm-seta"></i></a>
             </div>
-        </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4">
-                <i class="fas fa-coins text-yellow-600 mr-2"></i>
-                Confianças C$
-            </h3>
-            <p class="text-gray-600 mb-4 text-sm">Gerenciar sistema de pontos</p>
+        </article>
+
+        {% if user.hierarchy == 'SUPERADMIN' %}
+        <article class="rc-post rc-sobe bg-white rounded-2xl border border-gray-100 shadow-sm p-5" style="--i: 9">
+            <h2 class="rc-secao-titulo text-base font-semibold text-gray-900 mb-1">
+                <span class="rc-secao-icone bg-gradient-to-br from-gray-700 to-gray-900"><i class="fas fa-cog"></i></span> Sistema
+            </h2>
+            <p class="text-xs text-gray-500 mb-4">Configurações, Power BI e metas.</p>
             <div class="space-y-2">
-                <a href="{% url 'manage_cs' %}" class="block bg-success text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors text-center text-sm">
-                    Gerenciar C$
-                </a>
-                <a href="{% url 'pending_cs_transactions' %}" class="block bg-yellow-600 text-white px-4 py-2 rounded-lg hover:bg-yellow-700 transition-colors text-center text-sm">
-                    <i class="fas fa-clock mr-1"></i>
-                    Aprovar C$ 
-                    {% if pending_transactions_count > 0 %}
-                        <span class="bg-red-500 text-white text-xs px-2 py-1 rounded-full ml-1">{{ pending_transactions_count }}</span>
-                    {% endif %}
-                </a>
-                <a href="{% url 'manage_prizes' %}" class="block bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors text-center text-sm">
-                    Prêmios
-                </a>
-                <a href="{% url 'manage_prize_categories' %}" class="block bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors text-center text-sm">
-                    Categorias de Prêmios
-                </a>
-                <a href="{% url 'manage_redemptions' %}" class="block bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors text-center text-sm">
-                    Resgates
-                </a>
+                <a href="{% url 'system_config' %}" class="rc-adm-link"><i class="fas fa-sliders-h"></i> Configurações <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'power_bi:manage' %}" class="rc-adm-link"><i class="fas fa-chart-line"></i> Power BI <i class="fas fa-arrow-right rc-adm-seta"></i></a>
+                <a href="{% url 'power_bi:manage_goals' %}" class="rc-adm-link"><i class="fas fa-bullseye"></i> Metas <i class="fas fa-arrow-right rc-adm-seta"></i></a>
             </div>
-        </div>
-        
-        <div class="bg-white rounded-lg shadow-sm p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4">
-                <i class="fas fa-cog text-purple-600 mr-2"></i>
-                Sistema
-            </h3>
-            <p class="text-gray-600 mb-4 text-sm">Comunicados e configurações</p>
-            <div class="space-y-2">
-                <a href="{% url 'communications:create_communication' %}" class="block bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-center text-sm">
-                    Criar Comunicado
-                </a>
-                <a href="{% url 'manage_webhooks' %}" class="block bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors text-center text-sm">
-                    <i class="fas fa-cloud mr-2"></i>
-                    Webhooks
-                </a>
-                {% if user.hierarchy == 'SUPERADMIN' %}
-                <a href="{% url 'system_config' %}" class="block bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors text-center text-sm">
-                    <i class="fas fa-sliders-h mr-2"></i>
-                    Configurações
-                </a>
-                <a href="{% url 'power_bi:manage' %}" class="block bg-gray-800 text-white px-4 py-2 rounded-lg hover:bg-black transition-colors text-center text-sm">
-                    <i class="fas fa-chart-line mr-2"></i>
-                    Power BI
-                </a>
-                <a href="{% url 'power_bi:manage_goals' %}" class="block bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors text-center text-sm">
-                    <i class="fas fa-bullseye mr-2"></i>
-                    Metas
-                </a>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    
-    <!-- Recent Activity -->
-    <div class="bg-white rounded-lg shadow-sm">
-        <div class="px-6 py-4 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-900">Usuários Recentes</h3>
-        </div>
-        
-        <div class="p-6">
-            <div class="space-y-4">
-                {% for recent_user in recent_users %}
-                <div class="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
-                    <div class="flex items-center space-x-4">
-                        <div class="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center">
-                            <i class="fas fa-user text-gray-600"></i>
-                        </div>
-                        <div>
-                            <p class="text-sm font-medium text-gray-900">{{ recent_user.full_name }}</p>
-                            <p class="text-sm text-gray-500">{{ recent_user.email }} - {{ recent_user.get_hierarchy_display }}</p>
-                        </div>
-                    </div>
-                    <div class="text-right">
-                        <p class="text-sm text-gray-500">Criado em</p>
-                        <p class="text-sm font-medium text-gray-900">{{ recent_user.created_at|date:"d/m/Y" }}</p>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
+        </article>
+        {% endif %}
     </div>
 </div>
+{% include '_rc_animacoes_script.html' %}
 {% endblock %}

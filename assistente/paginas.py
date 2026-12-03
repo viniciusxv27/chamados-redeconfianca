@@ -109,7 +109,7 @@ PAGINAS = (
            'beneficio clube parceiro desconto convenio'),
     Pagina('marketplace', 'Mercadinho', 'Prêmios para resgatar com Confianças (C$).',
            'mercadinho premio resgate resgatar confianca moeda loja produto'),
-    Pagina('compliments:dashboard', 'Elogios', 'Elogios recebidos e enviados.', 'elogio reconhecimento parabens'),
+    Pagina('compliments:dashboard', 'Reconhecimento', 'Elogios recebidos e enviados.', 'elogio reconhecimento parabens'),
     Pagina('feedback:dashboard', 'Feedbacks', 'Feedbacks recebidos e dados.', 'feedback avaliacao retorno devolutiva'),
     Pagina('trainings_list', 'Treinamentos', 'Vídeos de treinamento da rede.',
            'treinamento video aula tutorial capacitacao aprender'),

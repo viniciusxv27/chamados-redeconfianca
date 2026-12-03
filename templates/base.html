@@ -458,8 +458,8 @@
                             <a href="{% url 'compliments:dashboard' %}" data-rota="{% url 'compliments:dashboard' %}"
                                class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
                                 <i class="fas fa-star text-yellow-400 flex-shrink-0 w-5 text-center"></i>
-                                <span class="text-sm">Elogios</span>
-                                <div class="tooltip-collapsed">Elogios</div>
+                                <span class="text-sm">Reconhecimento</span>
+                                <div class="tooltip-collapsed">Reconhecimento</div>
                                 <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-yellow-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
                             </a>
                         </li>
@@ -1063,15 +1063,6 @@
                         <!-- Sub Menu Administrativo -->
                         <li class="submenu-content hidden" id="management-menu">
                             <ul class="space-y-0.5 ml-4 pl-2.5 border-l border-gray-800">
-                                {% if user.can_manage_users and user.hierarchy == 'SUPERADMIN' %}
-                                <li>
-                                    <a href="{% url 'manage_purchase_approvers' %}" class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group" title="Aprovadores de Compras">
-                                        <i class="fas fa-clipboard-check text-teal-400 flex-shrink-0 w-5 text-center"></i>
-                                        <span>Aprovadores</span>
-                                        <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-teal-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
-                                    </a>
-                                </li>
-                                {% endif %}
                                 {% if user.can_manage_users %}
                                 <li>
                                     <a href="{% url 'manage_categories' %}" class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group" title="Categorias">
@@ -1133,15 +1124,6 @@
                                         <i class="fas fa-exclamation-triangle text-orange-400 flex-shrink-0 w-5 text-center"></i>
                                         <span>Gestão de Risco</span>
                                         <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-orange-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
-                                    </a>
-                                </li>
-                                {% endif %}
-                                {% if user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
-                                <li>
-                                    <a href="{% url 'groups:group_management' %}" class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group" title="Gerenciar Grupos">
-                                        <i class="fas fa-users-cog text-cyan-400 flex-shrink-0 w-5 text-center"></i>
-                                        <span>Grupos</span>
-                                        <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-cyan-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
                                     </a>
                                 </li>
                                 {% endif %}

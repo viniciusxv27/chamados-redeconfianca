@@ -245,7 +245,6 @@ def admin_panel_view(request):
     context = {
         'total_users': User.objects.count(),
         'total_sectors': Sector.objects.count(),
-        'recent_users': User.objects.order_by('-created_at')[:5],
         'pending_transactions_count': pending_transactions_count,
         'total_cs_circulation': total_cs_circulation,
         'open_tickets_count': open_tickets_count,
