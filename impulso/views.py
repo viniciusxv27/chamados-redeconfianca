@@ -26,6 +26,7 @@ from . import ai
 from . import filtros as filtros_impulso
 from .ai import generate_feedback_summary
 from . import ciclos as ciclos_service
+from .regras_por_usuario import vincula_ao_gestor_do_colaborador
 from .models import (
     FAIXAS_DA_NOTA,
     AcessoAutoriaIdeia,
@@ -43,7 +44,7 @@ from .utils import (
     FAIXAS, calcular_faixa, e_superadmin, faixa_info, get_adms_lojas, get_colaboradores,
     impulso_ciclos_required, pode_gerir_ciclos,
     get_gestores, get_superadmins,
-    get_colaboradores_do_gestor, get_gestores_do_setor,
+    get_colaboradores_do_gestor, get_gestores_do_setor, gestor_responsavel,
     is_impulso_manager, impulso_manager_required, impulso_member_required,
     impulso_member_or_superadmin_required,
 )
@@ -653,6 +654,26 @@ def _gestores_da_area_por_colaborador(quem):
     return mapa
 
 
+def _gestor_responsavel_por_colaborador(quem):
+    """{id do colaborador: {id, nome}} — o que `utils.gestor_responsavel` escolheria, para todos de uma vez.
+
+    Só para quem está em CRIADORES_VINCULAM_AO_GESTOR_DO_COLABORADOR: a tela
+    mostra (e trava) o gestor que o servidor vai gravar ao escolher o colaborador.
+    """
+    if not vincula_ao_gestor_do_colaborador(quem.id):
+        return {}
+    area = _gestores_da_area_por_colaborador(quem)
+    setor_g = dict(get_gestores().values_list('id', 'sector_id'))
+    mapa = {}
+    for cid, setor in get_colaboradores().filter(id__in=[int(c) for c in area]).values_list('id', 'sector_id'):
+        lista = area.get(str(cid)) or []
+        if not lista:
+            continue
+        do_principal = [g for g in lista if setor and setor_g.get(g['id']) == setor]
+        mapa[str(cid)] = (do_principal or lista)[0]
+    return mapa
+
+
 def _tarefa_da_agenda(user, tarefa_id):
     """Tarefa de uma ata de reunião (agenda) que `user` enxerga, ou None.
 
@@ -765,6 +786,8 @@ def _contexto_do_form_da_meta(request, sou_gestor, sou_superadmin, sou_adm_loja,
         'gestores_da_area_sa': (_gestores_da_area_por_colaborador(request.user)
                                 if sou_superadmin and sou_gestor else {}),
         'sou_adm_loja': sou_adm_loja,
+        # Criador que não escolhe o gestor (regras_por_usuario): o de cada colaborador.
+        'gestor_auto': _gestor_responsavel_por_colaborador(request.user) if sou_gestor else {},
         'colaboradores': get_colaboradores() if sou_gestor else None,
         # Chamar colega do setor para fazer junto — vale para todo mundo, não
         # só para o gestor: quem toca a tarefa é quem sabe com quem vai tocar.
@@ -839,6 +862,13 @@ def meta_create(request):
             escolhido = get_gestores().filter(
                 id=_int_or_none(request.POST.get('gestor'))).first()
             gestor = escolhido or request.user
+            # Quem está em regras_por_usuario.CRIADORES_VINCULAM_AO_GESTOR_DO_COLABORADOR
+            # não escolhe: a atividade fica com o gestor responsável do colaborador
+            # (o do setor dele). Sem gestor na área, vale o escolhido de sempre.
+            responsavel = (gestor_responsavel(colaborador, exceto=request.user)
+                           if vincula_ao_gestor_do_colaborador(request.user.id) else None)
+            if responsavel is not None:
+                gestor = responsavel
 
             # Demanda para gente de OUTRA área não entra na fila direto: quem
             # responde pela área do colaborador precisa aprovar. Sem isso, um
@@ -868,7 +898,7 @@ def meta_create(request):
                     # fora anularia justamente essa trava.
                     aprovador = gestores_da_area.filter(
                         id=_int_or_none(request.POST.get('gestor_aprovador'))).first()
-                    gestor = aprovador or gestores_da_area.first()
+                    gestor = responsavel or aprovador or gestores_da_area.first()
                     fora_da_area = True
 
             # SUPERADMIN marcou "Enviar para aprovação do Gestor" numa meta que
@@ -1777,11 +1807,15 @@ def meta_editar(request, meta_id):
     # (mudar de mês tiraria a meta da conta do mês sem o gestor decidir).
     corrige_cadastro = not gerencia and meta.dono_corrige_cadastro(request.user)
     manda_no_prazo = gerencia or corrige_cadastro
+    # Atividade de quem está em regras_por_usuario.CRIADORES_COM_PRAZO_TRAVADO:
+    # a data é a da criação, para todo mundo (recorrência continua editável).
+    prazo_travado = meta.prazo_travado
 
     if request.method == 'POST':
         titulo = (request.POST.get('titulo') or '').strip()
         descricao = (request.POST.get('descricao') or '').strip()
-        prazo = parse_date(request.POST.get('prazo') or '') if manda_no_prazo else meta.prazo
+        prazo = (parse_date(request.POST.get('prazo') or '')
+                 if manda_no_prazo and not prazo_travado else meta.prazo)
         recorrencia = ((request.POST.get('recorrencia') or meta.recorrencia)
                        if manda_no_prazo else meta.recorrencia)
 
@@ -1796,7 +1830,10 @@ def meta_editar(request, meta_id):
         apenas_dias_uteis = ((recorrencia != Meta.Recorrencia.UNICA
                               and request.POST.get('apenas_dias_uteis') == 'on')
                              if manda_no_prazo else meta.apenas_dias_uteis)
-        prazo, aviso_dia_util = _prazo_em_dia_util(prazo, apenas_dias_uteis)
+        if prazo_travado:
+            aviso_dia_util = None    # nem o "somente dias úteis" anda com a data travada
+        else:
+            prazo, aviso_dia_util = _prazo_em_dia_util(prazo, apenas_dias_uteis)
 
         # O prazo pode ir para trás numa edição — a atividade já existe e às
         # vezes o combinado mudou. O que não pode é nascer vencida, e isso a
@@ -1864,6 +1901,7 @@ def meta_editar(request, meta_id):
         'prioridades': Meta.Prioridade.choices,
         'corrige_cadastro': corrige_cadastro,
         'manda_no_prazo': manda_no_prazo,
+        'prazo_travado': prazo_travado,
         'sou_ponto_focal': meta.e_ponto_focal(request.user),
         'sou_dono_so_texto': not manda_no_prazo and meta.dono_edita_texto(request.user),
         'ideia_de_origem': meta.ideias_originadas.first(),

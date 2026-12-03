@@ -198,6 +198,27 @@ def get_gestores_do_setor(user):
             .distinct())
 
 
+def gestor_responsavel(colaborador, exceto=None):
+    """O gestor do Impulso que responde pelo colaborador, ou None.
+
+    A mesma régua de `get_gestores_do_setor` (um setor em comum), com
+    preferência pelo gestor do SETOR PRINCIPAL do colaborador; havendo mais de
+    um, o primeiro em ordem alfabética. `exceto` tira quem está criando — ele
+    não vira o gestor de si mesmo por acaso.
+    """
+    if colaborador is None:
+        return None
+    gestores = get_gestores_do_setor(colaborador)
+    if exceto is not None:
+        gestores = gestores.exclude(id=exceto.id)
+    gestores = list(gestores)
+    principal = getattr(colaborador, 'sector_id', None)
+    for g in gestores:
+        if principal and g.sector_id == principal:
+            return g
+    return gestores[0] if gestores else None
+
+
 def get_colaboradores_do_gestor(gestor):
     """Colaboradores que o gestor atende: os de qualquer setor atrelado a ele.
 

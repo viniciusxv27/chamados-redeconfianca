@@ -107,6 +107,7 @@
                     É quem avalia a meta no fim e aparece como responsável no card.
                     Escolhendo outra pessoa, ela é avisada.
                 </p>
+                <p class="hidden text-xs text-blue-700 mt-1" id="impGestorAuto"></p>
                 <p class="hidden text-xs text-amber-700 mt-1" id="impAjudaGestorAdm">
                     <i class="fas fa-store mr-1"></i>ADM de loja de outra área: pode ser qualquer gestor do Impulso.
                     Sendo você, a meta entra direto no Kanban; sendo outra pessoa, ela aprova antes e avalia no fim.
@@ -371,13 +372,36 @@
 
 {{ fora_da_area|json_script:"impForaJson" }}
 {% if sou_superadmin %}{{ gestores_da_area_sa|json_script:"impAreaSAJson" }}{% endif %}
+{% if gestor_auto %}{{ gestor_auto|json_script:"impGestorAutoJson" }}{% endif %}
 <script>
 // Colaborador de outra área: avisa na hora da escolha e pergunta para qual
 // gestor de lá vai a aprovação. Descobrir isso só depois de salvar faria a
 // pessoa achar que a meta entrou no Kanban quando ela está parada esperando.
 function impChecarArea() {
+    var auto = impGestorAutomatico();
     impChecarAreaBase();
+    if (auto) {
+        var ap = document.getElementById('impGestorAprovador');
+        if (ap) ap.value = String(auto.id);
+    }
     impFluxoSuperadmin();
+}
+
+// Criador que não escolhe o gestor (impulso/regras_por_usuario.py): a
+// atividade fica com o gestor responsável do colaborador — o servidor grava
+// esse, então a tela mostra e trava a escolha.
+function impGestorAutomatico() {
+    var dados = document.getElementById('impGestorAutoJson');
+    var colab = document.getElementById('impColaborador');
+    var g = document.getElementById('impGestor');
+    var aviso = document.getElementById('impGestorAuto');
+    if (!dados || !colab || !g || !aviso) return null;
+    var auto = JSON.parse(dados.textContent || '{}')[colab.value];
+    if (auto) g.value = String(auto.id);
+    g.disabled = !!auto;
+    aviso.textContent = auto ? 'Vinculada automaticamente ao gestor responsável do colaborador: ' + auto.nome + '.' : '';
+    aviso.classList.toggle('hidden', !auto);
+    return auto || null;
 }
 
 function impChecarAreaBase() {

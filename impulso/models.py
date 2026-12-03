@@ -253,6 +253,22 @@ class Meta(models.Model):
         return round((self.nota_qualidade + self.nota_prazo) / 2, 1)
 
     @property
+    def prazo_travado(self):
+        """A data não muda depois de criada (quem criou está em regras_por_usuario)."""
+        from .regras_por_usuario import prazo_travado_para
+        return prazo_travado_para(self.created_by_id)
+
+    def save(self, *args, **kwargs):
+        # Garantia da trava do prazo para qualquer caminho que não passe pela
+        # tela (assistente, script, decisão de ideia): a data gravada volta.
+        campos = kwargs.get('update_fields')
+        if self.pk and self.prazo_travado and (campos is None or 'prazo' in campos):
+            gravado = type(self).objects.filter(pk=self.pk).values_list('prazo', flat=True).first()
+            if gravado is not None:
+                self.prazo = gravado
+        super().save(*args, **kwargs)
+
+    @property
     def is_overdue(self):
         if self.status == self.Status.CONCLUIDA or not self.prazo:
             return False

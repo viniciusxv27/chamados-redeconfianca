@@ -217,7 +217,10 @@ def meta_editar(request, meta_id):
             'apenas_dias_uteis': meta.apenas_dias_uteis,
             'descricao_foto': fmt.dados.url_absoluta(request, meta.descricao_foto),
             'descricao_audio': fmt.dados.url_absoluta(request, meta.descricao_audio),
-            'manda_no_prazo': manda_no_prazo,
+            # Data travada (impulso/regras_por_usuario.py): o app já publicado mostra o prazo
+            # fixo quando manda_no_prazo vem falso; o servidor ignora o prazo enviado de todo jeito.
+            'manda_no_prazo': manda_no_prazo and not meta.prazo_travado,
+            'prazo_travado': meta.prazo_travado,
             'corrige_cadastro': corrige_cadastro,
             'sou_ponto_focal': meta.e_ponto_focal(user),
             'sou_dono_so_texto': not manda_no_prazo and meta.dono_edita_texto(user),
