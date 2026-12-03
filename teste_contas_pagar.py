@@ -605,6 +605,42 @@ t('OPERADOR não salva configuração', co.post(P, {'aba': 'regras', 'acao': 're
 for aba in ('bancos', 'categorias', 'regras'):
     t(f'aba {aba} abre', cf.get(P + '?aba=' + aba).status_code == 200)
 
+print('== CONTAS LANÇADAS NO FINANCEIRO ==')
+from financeiro import servicos as fin_servicos  # noqa: E402
+from financeiro.models import Titulo as FinTitulo  # noqa: E402
+from contas_pagar.models import Rascunho  # noqa: E402
+fin = fin_servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Aluguel do portal', 'valor': D('321.00'),
+                                  'vencimento': HOJE, 'pessoa_nome': 'ZZ IMOBILIARIA',
+                                  'conta_prevista': B_SICOOB.conta_financeiro, 'forma': 'PIX'}, usuario=admin)[0]
+FinTitulo.objects.create(tipo='PAGAR', descricao='ZZ Do sistema antigo', valor=D('9'), vencimento=HOJE,
+                         numero_movimento='123456')
+r = subir(co, csv_base())
+rid = r.json()['id']
+d = co.get(f'/contas-a-pagar/api/rascunhos/{rid}/').json()
+do_fin = [x for x in d['titulos'] if x['movimento'].startswith('FIN')]
+t('lançado no Financeiro entra no rascunho junto com a base', len(do_fin) == 1 and do_fin[0]['valor'] == 321.0
+  and do_fin[0]['fornecedor'] == 'ZZ IMOBILIARIA' and do_fin[0]['banco_id'] == B_SICOOB.id, do_fin)
+t('o que veio do sistema antigo (com Nº do movimento) não entra de novo', not any('antigo' in (x['observacoes'] or '')
+                                                                                    for x in d['titulos']))
+t('a tela "Pagar hoje" avisa quantas vêm do Financeiro', 'lançada no Financeiro' in co.get('/contas-a-pagar/pagar-hoje/').content.decode())
+fin_servicos.baixar(fin, HOJE, fin.saldo, B_SICOOB.conta_financeiro, 'PIX', usuario=admin)
+d = co.get(f'/contas-a-pagar/api/rascunhos/{rid}/').json()
+t('pago no Financeiro sai do rascunho', not [x for x in d['titulos'] if x['movimento'].startswith('FIN')])
+fin2 = fin_servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Luz do portal', 'valor': D('50.00'),
+                                   'vencimento': HOJE}, usuario=admin)[0]
+d = co.get(f'/contas-a-pagar/api/rascunhos/{rid}/').json()
+t('lançado depois de importar aparece no rascunho aberto', [x['valor'] for x in d['titulos'] if x['movimento'].startswith('FIN')] == [50.0])
+r = co.post('/contas-a-pagar/api/rascunhos/', {'so_financeiro': '1'})
+so = Rascunho.objects.get(pk=r.json()['id'])
+t('montar sem a base: rascunho só com o Financeiro', so.arquivo == 'Contas lançadas no Financeiro'
+  and so.titulos.count() == 1 and so.qtd_linhas == 1, (so.arquivo, so.titulos.count()))
+so.delete()
+Rascunho.objects.filter(pk=rid).delete()
+from financeiro.models import Baixa as FinBaixa, MovimentoBancario as FinMov  # noqa: E402
+FinMov.objects.filter(baixa__titulo__descricao__startswith='ZZ').delete()
+FinBaixa.objects.filter(titulo__descricao__startswith='ZZ').delete()
+FinTitulo.objects.filter(descricao__startswith='ZZ').delete()
+
 print('== ACESSOS (SUPERADMIN) ==')
 ca.post('/contas-a-pagar/acessos/', {'acao': 'adicionar', 'user': nada.id, 'papel': 'OPERADOR'})
 a = AcessoContasPagar.objects.filter(user=nada).first()

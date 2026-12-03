@@ -60,12 +60,97 @@ def _num(v):
     return float(v) if v is not None else 0.0
 
 
+# ── Contas lançadas no Financeiro (/financeiro/pagar/) ─────────────────────
+# Pedido de 03/12/2026: "Sempre que for lançado [em /financeiro/pagar/], além do que já existe, deve vir para
+# /contas-a-pagar/". Entram no rascunho como uma linha a mais da base, com as mesmas colunas do relatório.
+# Só as lançadas no portal: as que vieram do sistema antigo (com Nº do movimento) já estão na BASE VIVOGO.
+MARCA_FINANCEIRO = '_financeiro_id'
+ARQUIVO_SO_FINANCEIRO = 'Contas lançadas no Financeiro'
+
+
+def _br(d):
+    return d.strftime('%d/%m/%Y') if d else ''
+
+
+def _valor_br(v):
+    return f'{v:.2f}'.replace('.', ',')
+
+
+def abertos_do_financeiro():
+    from financeiro.models import Titulo
+    return (Titulo.objects.filter(tipo='PAGAR', status__in=('ABERTO', 'PARCIAL'), numero_movimento='')
+            .select_related('loja', 'plano', 'plano__pai', 'conta_prevista').order_by('vencimento', 'id'))
+
+
+def linha_do_financeiro(t):
+    """O título do Financeiro com as colunas da BASE VIVOGO (o que as regras daqui leem)."""
+    conta = t.conta_prevista
+    if conta is None:
+        debito = ''
+    elif conta.tipo == 'CAIXA':
+        debito = 'Caixa'
+    else:
+        debito = 'Conta ( AG: %s CC: %s)' % (_agencia_sem_digito(conta.agencia),
+                                             re.sub(r'\D', '', (conta.conta or '').split('-')[0]))
+    plano = t.plano
+    return {
+        MARCA_FINANCEIRO: t.pk,
+        'Situação': 'A Pagar',
+        'Data de lançamento': _br(timezone.localtime(t.criado_em).date() if t.criado_em else None),
+        'Data de vencimento': _br(t.vencimento),
+        'Forma pagamento': t.get_forma_display() if t.forma else '',
+        'Filial': t.loja.name if t.loja_id else '',
+        'Plano de Contas': (plano.pai.nome if plano and plano.pai_id else (plano.nome if plano else '')),
+        'Despesa': plano.nome if plano else t.descricao,
+        'Obs. despesa': t.descricao,
+        'Fornecedor': t.pessoa_nome,
+        'CNPJ/CPF Fornecedor': t.pessoa_documento,
+        'Nº do movimento': f'FIN {t.numero}' if t.numero else f'FIN #{t.pk}',
+        'Nº do documento / Linha de pagamento': t.codigo_barras or t.numero_documento,
+        'Nota fiscal': t.numero_documento,
+        'Observações': t.descricao + (f' ({t.rotulo_parcela})' if t.rotulo_parcela else ''),
+        'Débito': debito,
+        'Valor total': _valor_br(t.valor),
+        'Valor líquido': _valor_br(t.saldo),
+    }
+
+
+def trazer_do_financeiro(r):
+    """Põe no rascunho as contas em aberto lançadas no Financeiro; as que foram pagas ou canceladas lá saem,
+    e as que mudaram (valor, vencimento, conta…) são atualizadas. Devolve quantas estão no rascunho."""
+    abertos = {t.pk: t for t in abertos_do_financeiro()}
+    ja = {}
+    for tr in r.titulos.all():
+        fid = (tr.dados or {}).get(MARCA_FINANCEIRO)
+        if fid:
+            ja[fid] = tr
+    sair = [tr.pk for fid, tr in ja.items() if fid not in abertos]
+    if sair:
+        TituloRascunho.objects.filter(pk__in=sair).delete()
+    novos = []
+    for fid, t in abertos.items():
+        linha = linha_do_financeiro(t)
+        if fid in ja:
+            tr = ja[fid]
+            if tr.dados != linha or tr.vencimento != t.vencimento or tr.valor != t.saldo:
+                TituloRascunho.objects.filter(pk=tr.pk).update(dados=linha, vencimento=t.vencimento, valor=t.saldo)
+        else:
+            novos.append(TituloRascunho(rascunho=r, vencimento=t.vencimento, valor=t.saldo, dados=linha))
+    TituloRascunho.objects.bulk_create(novos)
+    return len(abertos)
+
+
 # ── Rascunho ───────────────────────────────────────────────────────────────
 @transaction.atomic
 def importar(user, nome, conteudo):
-    """Lê a BASE VIVOGO e cria o rascunho (levanta ``regras.ArquivoInvalido``)."""
-    linhas = regras.ler_arquivo(nome, conteudo)
-    regras.validar_linhas(linhas)
+    """Lê a BASE VIVOGO e cria o rascunho (levanta ``regras.ArquivoInvalido``). Sem arquivo
+    (``conteudo`` None), o rascunho nasce só com as contas lançadas no Financeiro."""
+    if conteudo is None:
+        linhas = []
+        nome = ARQUIVO_SO_FINANCEIRO
+    else:
+        linhas = regras.ler_arquivo(nome, conteudo)
+        regras.validar_linhas(linhas)
     hoje = timezone.localdate()
     r = Rascunho.objects.create(user=user, arquivo=(nome or '')[:255], data_pagamento=hoje, venc_ini=hoje,
                                 venc_fim=hoje, qtd_linhas=len(linhas))
@@ -73,6 +158,10 @@ def importar(user, nome, conteudo):
         TituloRascunho(rascunho=r, vencimento=regras.parse_data(row.get('Data de vencimento')),
                        valor=regras.dinheiro(regras.parse_num(row.get('Valor líquido'))), dados=row)
         for row in linhas], batch_size=500)
+    do_financeiro = trazer_do_financeiro(r)
+    if do_financeiro or conteudo is None:
+        r.qtd_linhas = len(linhas) + do_financeiro
+        r.save(update_fields=['qtd_linhas'])
     aviso = ''
     try:  # pré-preenche os saldos (sem transferência) com o último dia publicado
         por_nome = {c.nome: c for c in contas_do_financeiro()}
@@ -97,6 +186,7 @@ def titulos_do_rascunho(r, ctx=None):
 
 def detalhe(r):
     """O que a tela de montagem precisa (JSON)."""
+    trazer_do_financeiro(r)
     ctx = contexto_regras()
     titulos = titulos_do_rascunho(r, ctx)
     for t in titulos:
@@ -155,7 +245,8 @@ def salvar(r, dados):
 
 
 def calcular_publicacao(r, agora=None):
-    """(selecionados, linhas de títulos, linhas de saldo) do rascunho, sem gravar nada."""
+    """(selecionados, linhas de títulos, linhas de saldo) do rascunho (atualiza só as contas do Financeiro)."""
+    trazer_do_financeiro(r)
     ctx = contexto_regras()
     titulos = titulos_do_rascunho(r, ctx)
     sel = regras.selecionados(titulos, r.venc_ini, r.venc_fim)

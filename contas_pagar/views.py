@@ -200,8 +200,10 @@ def pagar_hoje(request):
         pub_hoje = next((h for h in servicos.historico() if h['data_pagamento'] == hoje), None)
     except mysql.ContasPagarIndisponivel as exc:
         messages.warning(request, str(exc))
+    abertos = servicos.abertos_do_financeiro()
     return render(request, 'contas_pagar/pagar_hoje.html', _ctx(
-        request, 'pagar', rascunhos=list(_meus_rascunhos(request.user)[:10]), pub_hoje=pub_hoje))
+        request, 'pagar', rascunhos=list(_meus_rascunhos(request.user)[:10]), pub_hoje=pub_hoje,
+        do_financeiro=abertos.count()))
 
 
 @login_required
@@ -216,6 +218,10 @@ def pagar_hoje_montar(request, pk):
 @require_POST
 def api_importar(request):
     arq = request.FILES.get('arquivo')
+    if not arq and request.POST.get('so_financeiro') == '1':
+        r, aviso = servicos.importar(request.user, '', None)
+        return JsonResponse({'id': r.id, 'aviso': aviso,
+                             'url': reverse('contas_pagar:pagar_hoje_montar', args=[r.id])})
     if not arq:
         return JsonResponse({'erro': 'Escolha o arquivo da BASE VIVOGO.'}, status=400)
     if arq.size > MAX_ARQUIVO:
