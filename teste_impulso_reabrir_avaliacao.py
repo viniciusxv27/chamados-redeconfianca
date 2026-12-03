@@ -129,6 +129,33 @@ try:
     r = cc.post(f'/impulso/metas/{outra.id}/status/', {'status': 'EM_ANDAMENTO'})
     outra.refresh_from_db()
     t('A fazer → Em andamento continua igual', r.status_code == 200 and outra.status == Meta.Status.EM_ANDAMENTO)
+
+    print('\n== SUPERADMIN QUE CRIOU MOVE PARA QUALQUER COLUNA ==')
+    r = cs.post(f'/impulso/metas/{outra.id}/status/', {'status': 'CONCLUIDA'})
+    outra.refresh_from_db()
+    t('SUPERADMIN que não criou a meta não joga em Concluída', r.status_code == 400 and outra.status == Meta.Status.EM_ANDAMENTO)
+    dele = Meta.objects.create(gestor=gestor, colaborador=colab, titulo='ZZ Do chefe', descricao='ZZ',
+                               prazo=hoje + timedelta(days=3), created_by=chefe)
+    r = cs.post(f'/impulso/metas/{dele.id}/status/', {'status': 'CONCLUIDA'})
+    dele.refresh_from_db()
+    t('SUPERADMIN que criou joga em Concluída', r.status_code == 200 and dele.status == Meta.Status.CONCLUIDA, r.content[:200])
+    r = cs.post(f'/impulso/metas/{dele.id}/status/', {'status': 'A_FAZER'})
+    dele.refresh_from_db()
+    t('e tira de Concluída para A fazer', r.status_code == 200 and dele.status == Meta.Status.A_FAZER)
+    r = cg.post(f'/impulso/metas/{dele.id}/status/', {'status': 'CONCLUIDA'})
+    dele.refresh_from_db()
+    t('o gestor continua sem jogar em Concluída', r.status_code == 400 and dele.status == Meta.Status.A_FAZER)
+    cs.post(f'/impulso/metas/{dele.id}/status/', {'status': 'CONCLUIDA'})
+    from django.template.loader import render_to_string
+    from django.test import RequestFactory
+    rq = RequestFactory().get('/impulso/metas/'); rq.user = chefe
+    card = render_to_string('impulso/_card_meta.html', {'m': dele, 'col': {'status': 'CONCLUIDA'},
+                                                        'eu_superadmin': True, 'user': chefe}, request=rq)
+    t('no Kanban o card concluído dele fica arrastável', 'data-livre="1"' in card and 'draggable="true"' in card)
+    rq.user = gestor
+    card = render_to_string('impulso/_card_meta.html', {'m': dele, 'col': {'status': 'CONCLUIDA'},
+                                                        'eu_superadmin': False, 'user': gestor}, request=rq)
+    t('para os outros o concluído segue parado', 'data-livre' not in card and 'draggable="false"' in card)
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

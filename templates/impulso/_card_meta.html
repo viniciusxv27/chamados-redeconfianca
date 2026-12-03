@@ -5,8 +5,8 @@ Extraído para include porque a coluna "A Fazer" passou a renderizar os mesmos
 cartões agrupados por prazo — duas cópias do markup viravam duas versões
 diferentes do cartão na primeira alteração.
 {% endcomment %}
-<div class="kanban-card imp-card p-3.5 {% if m.card_vinicius %}imp-card-vinicius {% endif %}{% if col.status != 'CONCLUIDA' %}cursor-grab active:cursor-grabbing{% endif %}"
-     draggable="{% if col.status == 'CONCLUIDA' %}false{% else %}true{% endif %}" data-meta-id="{{ m.id }}">
+<div class="kanban-card imp-card p-3.5 {% if m.card_vinicius %}imp-card-vinicius {% endif %}{% if col.status != 'CONCLUIDA' or eu_superadmin and m.created_by_id == user.id %}cursor-grab active:cursor-grabbing{% endif %}"
+     draggable="{% if col.status != 'CONCLUIDA' or eu_superadmin and m.created_by_id == user.id %}true{% else %}false{% endif %}" data-meta-id="{{ m.id }}"{% if eu_superadmin and m.created_by_id == user.id %} data-livre="1"{% endif %}>
     <div class="flex items-start justify-between gap-2">
         <a href="{% url 'impulso:meta_detail' m.id %}" class="text-sm font-semibold text-gray-800 hover:text-orange-600 leading-snug">{{ m.titulo }}</a>
         <div class="flex items-center gap-1 flex-shrink-0">

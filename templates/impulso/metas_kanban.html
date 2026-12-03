@@ -154,7 +154,7 @@ Ficam fora do filtro de mês — são pedidos esperando resposta, não tarefas d
         </div>
 
         <div class="p-2.5 space-y-2.5 flex-1 kanban-dropzone" data-status="{{ col.status }}"
-             {% if col.status == 'CONCLUIDA' %}data-droppable="false"{% else %}data-droppable="true"{% endif %}>
+             data-droppable="true"{% if col.status == 'CONCLUIDA' %} data-so-livre="1"{% endif %}>
             {% if col.grupos %}
             {% comment %}
             "A Fazer" agrupada por vencimento: a pergunta de quem abre o Kanban
@@ -229,7 +229,10 @@ Ficam fora do filtro de mês — são pedidos esperando resposta, não tarefas d
     });
 
     document.querySelectorAll('.kanban-dropzone[data-droppable="true"]').forEach(zone => {
+        // Concluída só recebe card de quem move livre (o SUPERADMIN que criou a meta); os outros concluem na avaliação.
+        const aceita = () => dragged && (!zone.dataset.soLivre || dragged.dataset.livre === '1');
         zone.addEventListener('dragover', e => {
+            if (!aceita()) return;
             e.preventDefault();
             zone.classList.add('ring-2', 'ring-orange-300', 'bg-orange-50/40');
         });
@@ -237,7 +240,7 @@ Ficam fora do filtro de mês — são pedidos esperando resposta, não tarefas d
         zone.addEventListener('drop', e => {
             e.preventDefault();
             zone.classList.remove('ring-2', 'ring-orange-300', 'bg-orange-50/40');
-            if (!dragged) return;
+            if (!aceita()) return;
             const card = dragged;
             const metaId = card.dataset.metaId;
             const newStatus = zone.dataset.status;

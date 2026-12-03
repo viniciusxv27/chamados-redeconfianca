@@ -508,6 +508,7 @@ def metas_kanban(request):
         'a_fazer_vinicius': a_fazer_vinicius,
         'criadores': _criadores_de_metas(user) if e_superadmin(user) else None,
         'criado_por_id': _criado_por_do_kanban(request),
+        'eu_superadmin': e_superadmin(request.user),
         'manter_no_criador': {c: v for c, v in escolhidos.items() if c != 'criado_por'},
         # O "Mostrar mais" pede as próximas com os mesmos filtros da tela.
         'query_kanban': request.GET.urlencode(),
@@ -540,7 +541,8 @@ def metas_kanban_concluidas(request):
             m.card_vinicius = m.created_by_id == ID_VINICIUS
     # Um render só: por card, os processadores de contexto do portal rodariam de novo a cada um.
     html = render_to_string('impulso/_cards_concluidas.html',
-                            {'metas': metas, 'col': {'status': Meta.Status.CONCLUIDA.value}}, request=request)
+                            {'metas': metas, 'col': {'status': Meta.Status.CONCLUIDA.value},
+                             'eu_superadmin': e_superadmin(request.user)}, request=request)
     return JsonResponse({'ok': True, 'html': html, 'proximo': inicio + len(metas),
                          'restantes': max(total - inicio - len(metas), 0)})
 
@@ -1550,6 +1552,11 @@ def meta_detail(request, meta_id):
     return render(request, 'impulso/meta_detail.html', context)
 
 
+def _move_livre(user, meta):
+    """O SUPERADMIN que criou a meta arrasta o card para qualquer coluna (pedido de 03/12/2026)."""
+    return bool(user and meta.created_by_id and meta.created_by_id == user.id and e_superadmin(user))
+
+
 @require_POST
 @impulso_member_required
 def meta_update_status(request, meta_id):
@@ -1557,12 +1564,16 @@ def meta_update_status(request, meta_id):
     if not _pode_ver_meta(request.user, meta):
         return JsonResponse({'ok': False, 'error': 'sem permissão'}, status=403)
 
-    if not meta.vale_pontos:
+    # 03/12/2026: o SUPERADMIN que criou a meta move o card para qualquer coluna, inclusive tirando de Concluída.
+    livre = _move_livre(request.user, meta)
+    if not meta.vale_pontos and not livre:
         return JsonResponse(
             {'ok': False, 'error': 'Esta meta ainda não foi aprovada pelo gestor.'}, status=400)
 
     novo = request.POST.get('status') or ''
     permitidos = [Meta.Status.A_FAZER, Meta.Status.EM_ANDAMENTO, Meta.Status.ENTREGUE]
+    if livre:
+        permitidos = list(Meta.Status)
     if novo not in [s.value for s in permitidos]:
         return JsonResponse(
             {'ok': False, 'error': 'Status inválido. A conclusão é feita na avaliação do gestor.'},
