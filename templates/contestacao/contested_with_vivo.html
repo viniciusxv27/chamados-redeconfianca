@@ -10,6 +10,10 @@
             <p class="text-sm text-gray-500 mt-1">Lista de vendas com botão "Aprovar e Contestar"</p>
         </div>
         <div class="flex gap-2">
+            <button type="button" onclick="document.getElementById('vivoPlanilha').showModal()"
+                    class="inline-flex items-center px-3 py-2 text-sm font-semibold bg-indigo-600 text-white rounded-md hover:bg-indigo-700 shadow-sm">
+                <i class="fas fa-file-csv mr-2"></i> Planilha para a Vivo
+            </button>
             <a href="{% url 'contestacao:manage_contestations' %}" class="inline-flex items-center px-3 py-2 text-sm font-medium bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">
                 <i class="fas fa-arrow-left mr-2"></i> Voltar ao Gerenciar
             </a>
@@ -119,6 +123,68 @@
     </div>
     {% endif %}
 </div>
+
+<dialog id="vivoPlanilha" class="rounded-xl p-0 w-[min(32rem,calc(100vw-2rem))] shadow-2xl backdrop:bg-black/40">
+    <form method="get" action="{% url 'contestacao:contested_with_vivo_planilha' %}" onsubmit="setTimeout(function () { document.getElementById('vivoPlanilha').close(); }, 300)">
+        <div class="px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-3">
+            <div>
+                <h3 class="font-bold text-gray-900"><i class="fas fa-file-csv mr-2 text-indigo-600"></i>Planilha para a Vivo</h3>
+                <p class="text-xs text-gray-500 mt-0.5">No formato do arquivo de contestação da Vivo (CONT_B2C): uma linha por venda.</p>
+            </div>
+            <button type="button" onclick="this.closest('dialog').close()" class="text-gray-400 hover:text-gray-600" aria-label="Fechar"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="p-5 grid grid-cols-2 gap-3 text-sm">
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1" for="vpPilar">Pilar</label>
+                <select id="vpPilar" name="pilar" class="w-full border border-gray-300 rounded-md px-2 py-1.5">
+                    <option value="">Todos</option>
+                    {% for chave, nome in vivo_pilares %}<option value="{{ nome }}" {% if chave == 'MOVEL' %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1" for="vpMes">Mês da venda</label>
+                <select id="vpMes" name="mes" class="w-full border border-gray-300 rounded-md px-2 py-1.5">
+                    <option value="">Todos</option>
+                    {% for valor, nome in vivo_meses %}<option value="{{ valor }}">{{ nome }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1" for="vpSit">Situação</label>
+                <select id="vpSit" name="situacao" class="w-full border border-gray-300 rounded-md px-2 py-1.5">
+                    <option value="abertas">Sem as pagas e negadas</option>
+                    <option value="todas">Todas</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1" for="vpProt">Protocolo</label>
+                <input id="vpProt" name="protocolo" maxlength="40" placeholder="Ex.: CR09260619" class="w-full border border-gray-300 rounded-md px-2 py-1.5">
+            </div>
+            <div class="col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1" for="vpLoja">Loja</label>
+                <select id="vpLoja" name="filial" class="w-full border border-gray-300 rounded-md px-2 py-1.5">
+                    <option value="">Todas</option>
+                    {% for f in filiais %}<option value="{{ f }}" {% if filial_filter == f %}selected{% endif %}>{{ f }}</option>{% endfor %}
+                </select>
+            </div>
+            <details class="col-span-2">
+                <summary class="text-xs text-indigo-700 cursor-pointer hover:underline">CNPJ, motivo e observação</summary>
+                <div class="mt-2 grid grid-cols-2 gap-3">
+                    <div><label class="block text-xs font-medium text-gray-600 mb-1" for="vpCnpj">CNPJ</label>
+                        <input id="vpCnpj" name="cnpj" value="{{ vivo_padrao.cnpj }}" maxlength="18" class="w-full border border-gray-300 rounded-md px-2 py-1.5"></div>
+                    <div><label class="block text-xs font-medium text-gray-600 mb-1" for="vpMotivo">Motivo</label>
+                        <input id="vpMotivo" name="motivo" value="{{ vivo_padrao.motivo }}" maxlength="120" class="w-full border border-gray-300 rounded-md px-2 py-1.5"></div>
+                    <div class="col-span-2"><label class="block text-xs font-medium text-gray-600 mb-1" for="vpObs">Observação</label>
+                        <input id="vpObs" name="observacao" value="{{ vivo_padrao.observacao }}" maxlength="200" class="w-full border border-gray-300 rounded-md px-2 py-1.5"></div>
+                </div>
+            </details>
+            <p class="col-span-2 text-[11px] leading-snug text-gray-500">PDV sai do ADABAS da loja. Comissão: Móvel vira "ALTA DE VOZ" ("UP DE VOZ" quando a venda fala em upgrade/migração); os outros pilares vão com o nome do pilar. Valor contestado = receita − recebido.</p>
+        </div>
+        <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2 rounded-b-xl">
+            <button type="button" onclick="this.closest('dialog').close()" class="px-3 py-2 text-sm bg-white border border-gray-300 rounded-md hover:bg-gray-50">Cancelar</button>
+            <button type="submit" class="inline-flex items-center px-3 py-2 text-sm font-semibold bg-indigo-600 text-white rounded-md hover:bg-indigo-700"><i class="fas fa-download mr-2"></i>Baixar planilha</button>
+        </div>
+    </form>
+</dialog>
 
 {{ chart_labels|json_script:"stores-chart-labels" }}
 {{ chart_totals|json_script:"stores-chart-totals" }}

@@ -51,6 +51,7 @@ urlpatterns = [
     path('gerenciar/liberar-gestor-global/', views.manage_global_contestation_managers, name='manage_global_contestation_managers'),
     path('gerenciar/liberar-refazer/', views.release_sector_for_retry, name='release_sector_for_retry'),
     path('gerenciar/vendas-a-contestar-vivo/', views.contested_with_vivo, name='contested_with_vivo'),
+    path('gerenciar/vendas-a-contestar-vivo/planilha/', views.contested_with_vivo_planilha, name='contested_with_vivo_planilha'),
     path('dashboard/exportar-vendas/', views.export_contested_sales, name='export_contested_sales'),
     path('dashboard/exportar-todas-vendas/', views.export_all_sales, name='export_all_sales'),
     path('dashboard/exportar-relatorio/', views.export_contestation_report, name='export_contestation_report'),

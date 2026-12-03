@@ -2906,6 +2906,16 @@ def contested_with_vivo(request):
     chart_labels = [row['exclusion__filial'] or '-' for row in chart_rows]
     chart_totals = [row['total_sales'] for row in chart_rows]
 
+    # Opções do botão "Planilha para a Vivo" (03/12/2026): pilares (MOVEL e MÓVEL juntos) e meses das vendas.
+    from . import planilha_vivo
+    pilares, meses = {}, set()
+    for pilar, data_venda in qs.values_list('exclusion__pilar', 'exclusion__data_venda'):
+        if pilar:
+            pilares.setdefault(planilha_vivo.chave_pilar(pilar), pilar.strip().upper())
+        mes = planilha_vivo.mes_da_venda(data_venda)
+        if mes:
+            meses.add(mes)
+
     context = {
         'contestations': qs.order_by('-created_at')[:300],
         'filiais': filiais,
@@ -2914,8 +2924,51 @@ def contested_with_vivo(request):
         'total_value': total_value,
         'chart_labels': chart_labels,
         'chart_totals': chart_totals,
+        'vivo_pilares': sorted(pilares.items(), key=lambda p: p[1]),
+        'vivo_meses': [(m, f'{m[5:]}/{m[:4]}') for m in sorted(meses, reverse=True)],
+        'vivo_padrao': {'cnpj': planilha_vivo.CNPJ_PADRAO, 'motivo': planilha_vivo.MOTIVO_PADRAO,
+                        'observacao': planilha_vivo.OBSERVACAO_PADRAO},
     }
     return render(request, 'contestacao/contested_with_vivo.html', context)
+
+
+@login_required
+def contested_with_vivo_planilha(request):
+    """Baixa as vendas a contestar no formato da planilha da Vivo (CONT_B2C) (03/12/2026).
+
+    Pedido: "Precisava que tivesse um botão com essas informações (Planilha em anexo)". Mesmo recorte da
+    tela (visibilidade por setor e loja) mais pilar, mês da venda e situação escolhidos no botão.
+    """
+    from . import planilha_vivo
+    if not _can_manage_contestations(request.user):
+        messages.error(request, 'Sem permissão para gerenciar contestações.')
+        return redirect('contestacao:my_contestations')
+
+    qs = Contestation.objects.filter(approval_mode='approved_and_contested').select_related('exclusion')
+    qs = _apply_sector_visibility_filter(qs, request.user)
+    filial = request.GET.get('filial', '').strip()
+    if filial:
+        qs = qs.filter(exclusion__filial__iexact=filial)
+    pilar = request.GET.get('pilar', '').strip()
+    mes = request.GET.get('mes', '').strip()
+    situacao = request.GET.get('situacao', 'abertas')
+    linhas = planilha_vivo.filtrar(qs.order_by('exclusion__filial', 'exclusion__data_venda', 'id'),
+                                   pilar=pilar, mes=mes, situacao=situacao)
+
+    protocolo = request.GET.get('protocolo', '').strip()[:40]
+    conteudo, _sem_pdv = planilha_vivo.gerar_csv(
+        linhas,
+        cnpj=request.GET.get('cnpj', '').strip() or planilha_vivo.CNPJ_PADRAO,
+        motivo=request.GET.get('motivo', '').strip()[:120] or planilha_vivo.MOTIVO_PADRAO,
+        observacao=request.GET.get('observacao', '').strip()[:200] or planilha_vivo.OBSERVACAO_PADRAO,
+        protocolo=protocolo,
+    )
+    partes = ['CONT_B2C', planilha_vivo.sem_acento(pilar).strip().upper() or 'TODOS']
+    partes.append(protocolo or timezone.localdate().strftime('%d%m%Y'))
+    nome = ' - '.join(p.replace('/', '-').replace('"', '') for p in partes) + '.csv'
+    resposta = HttpResponse(conteudo, content_type='text/csv; charset=windows-1252')
+    resposta['Content-Disposition'] = f'attachment; filename="{nome}"'
+    return resposta
 
 
 @login_required
