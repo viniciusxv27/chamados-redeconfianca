@@ -15,7 +15,7 @@
 
 <div class="gm-aviso ok"><i class="fas fa-circle-info" style="margin-top:2px"></i><span>
     A meta de cada loja vem do Gerenciamento de metas e a de cada consultor vem da divisão pela regra do Quadro de HC (100%, 80%, 60%, proporcional ou sem meta).
-    {% if resumo.divididas_agora %}<strong>{{ resumo.divididas_agora }} loja/pilar ainda sem divisão</strong> aparecem já divididas aqui; a divisão é gravada ao importar.{% endif %}
+    {% if resumo.divididas_agora %}<strong>{{ resumo.divididas_agora }} loja/pilar sem divisão ou com a regra de algum CN trocada</strong> (100/80/60%, Sem meta, Proporcional) aparecem já divididas aqui pela regra de hoje do Quadro de HC; a divisão é gravada ao importar.{% endif %}
     {% if upload %}O mês já tem uma carga no Power BI: só as lojas e os pilares que o portal tem são trocados, o resto continua como está.{% else %}O mês ainda não tem carga no Power BI: ela será criada.{% endif %}
     Ajuste a meta de um consultor no campo (fica gravado no Gerenciamento de metas, com histórico). Para mudar a meta da loja, é preciso reabrir a competência.
 </span></div>

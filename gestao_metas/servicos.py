@@ -26,6 +26,7 @@ import logging
 import math
 import re
 import unicodedata
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -608,7 +609,8 @@ def fechar(competencia, user):
 
 def completar_divisoes(competencia, user, hoje=None):
     """Divide (como o botão Salvar) cada loja/pilar com meta e sem divisão gravada. Não refaz o que já
-    foi dividido. Devolve quantas loja/pilar foram divididas agora."""
+    foi dividido — a não ser que a regra de meta de algum CN tenha mudado depois da divisão
+    (``aplicar_regras_de_meta``, 03/12/2026). Devolve quantas loja/pilar foram divididas agora."""
     from quadro_hc.servicos import consultores_por_setor
 
     from .models import MetaConsultor
@@ -628,7 +630,56 @@ def completar_divisoes(competencia, user, hoje=None):
                 continue
             _gravar_divisao(competencia, loja, pilar, user, por_setor[loja.setor_id], 'Fechar competência')
             feitas += 1
-    return feitas
+    return feitas + len(aplicar_regras_de_meta(competencia, user, hoje=hoje, por_setor=por_setor))
+
+
+ORIGEM_REGRAS = 'Regra de meta do CN mudou'
+
+
+def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=None, por_setor=None):
+    """Divide de novo a loja/pilar em que a regra de meta de algum CN mudou depois da divisão (03/12/2026).
+
+    Pedido: "Ao Sincronizar as metas, deve lembrar das regras de meta de cada CN, 100%, 80%, 60%, sem Meta
+    e Proporcional. Dividindo de forma Correta para refletir certo em /power-bi/metas/".
+
+    A ``MetaConsultor`` guarda o percentual do CN no momento da divisão. Quando a regra muda depois no
+    Quadro de HC (ex.: 100% → Sem meta, ou os dias úteis do Proporcional), a divisão gravada ficava velha e
+    a sincronização levava a velha para o Power BI. Aqui a loja/pilar é refeita como no botão Salvar
+    (consultores e regras de hoje no quadro). Loja/pilar em que ninguém mudou de regra fica como está: o
+    que foi acertado à mão continua. Devolve [(LojaMeta, pilar)] refeitas.
+    """
+    from .models import MetaConsultor
+
+    qs = MetaConsultor.objects.filter(competencia=competencia, colaborador__isnull=False)
+    if lojas is not None:
+        qs = qs.filter(loja_id__in=list(lojas))
+    if pilares is not None:
+        qs = qs.filter(pilar__in=list(pilares))
+    gravadas = defaultdict(dict)
+    for loja_id, pilar, colaborador_id, pct in qs.values_list('loja_id', 'pilar', 'colaborador_id', 'percentual'):
+        gravadas[(loja_id, pilar)][colaborador_id] = pct
+    if not gravadas:
+        return []
+    if por_setor is None:
+        from quadro_hc.servicos import consultores_por_setor
+        por_setor = consultores_por_setor(hoje)
+    lojas_meta = {l.id: l for l in LojaMeta.objects.filter(pk__in={k[0] for k in gravadas}, ativa=True,
+                                                            setor__isnull=False).select_related('setor')}
+    ordem = {p: i for i, (p, _n) in enumerate(PILARES)}
+    refeitas = []
+    for (loja_id, pilar), pcts in sorted(gravadas.items(), key=lambda kv: (kv[0][0], ordem.get(kv[0][1], 99))):
+        loja = lojas_meta.get(loja_id)
+        if not loja:
+            continue
+        consultores = por_setor.get(loja.setor_id) or []
+        regra = {c['user'].id: int(round(c['percentual'])) for c in consultores}
+        if not any(uid in regra and regra[uid] != pct for uid, pct in pcts.items()):
+            continue
+        if total_para_dividir(competencia, loja, pilar)[0] is None:
+            continue
+        _gravar_divisao(competencia, loja, pilar, user, consultores, ORIGEM_REGRAS)
+        refeitas.append((loja, pilar))
+    return refeitas
 
 
 def reabrir(competencia, user):

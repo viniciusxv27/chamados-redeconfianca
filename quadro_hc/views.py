@@ -192,9 +192,17 @@ def meta_proporcional(request, dados):
     m = servicos.salvar_meta_proporcional(dict(dados), request.user)
     nome = servicos.nome_completo(m.colaborador)
     meta = servicos.dados_da_meta(m)
+    # 03/12/2026: com a competência do mês fechada, a meta da loja é dividida de novo pela regra nova
+    # (quem virou Sem meta sai, a parte dele vai para os outros) e o mês vai para o Power BI.
+    refeito = metas_mes.depois_da_regra(m.colaborador, request.user)
+    msg = f'{nome}: {m.rotulo}.'
+    if refeito:
+        msg += (f" Meta do mês dividida de novo em {refeito['refeitas']} pilar(es) pela regra nova"
+                ' e sincronizada no Power BI.')
     return JsonResponse({'ok': True, 'percentual': m.percentual, 'escolha': meta['meta_escolha'],
                          'fator': meta['meta_pct'], 'rotulo': meta['meta_rotulo'],
-                         'dias_uteis': m.dias_uteis, 'dias_uteis_mes': m.dias_uteis_mes, 'msg': f'{nome}: {m.rotulo}.'})
+                         'dias_uteis': m.dias_uteis, 'dias_uteis_mes': m.dias_uteis_mes, 'msg': msg,
+                         'metas_mes': refeito})
 
 
 @_api

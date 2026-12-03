@@ -978,6 +978,7 @@
     try {
       const r = await api(URL_.metaPct, Object.assign({colaborador: id}, corpo));
       aplicarMeta(id, r);
+      redesenharMetasMes(r.metas_mes);
       toast(r.msg || 'Meta salva');
     } catch (e) {
       if (sel && antes !== null) { sel.value = antes; $$(`[data-meta-du="${id}"]`).forEach(b => { b.hidden = antes !== 'PROPORCIONAL'; }); }
@@ -1032,6 +1033,17 @@
     }
     const tag = document.querySelector(`[data-mm-tag="${setor}"]`);
     if (tag) { tag.hidden = !falta.length; tag.querySelector('span').textContent = `falta meta em ${falta.length} pilar${falta.length === 1 ? '' : 'es'}`; }
+  }
+  // Regra de meta trocada com a competência fechada: a loja/pilar foi dividida de novo no servidor.
+  function redesenharMetasMes(mm) {
+    if (!mm || !mm.pilares) return;
+    mm.pilares.forEach(p => {
+      $$(`[data-mm-setor="${p.setor}"][data-mm-pilar="${p.pilar}"]`).forEach(inp => {
+        const v = p.campos[inp.dataset.mmPessoa] ?? '';
+        inp.value = v; inp.dataset.valor = v;
+      });
+      atualizarPilar(String(p.setor), p);
+    });
   }
   $$('[data-mm-pessoa]').forEach(inp => {
     const salvar = async () => {

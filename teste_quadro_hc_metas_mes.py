@@ -17,6 +17,9 @@ O que este teste cobre:
   registra no histórico e sincroniza o mês no Power BI (PDV + CN, nome com acento da carga mantido,
   loja que o portal não tem fica como veio);
 - só a meta do mês, só quem gerencia o quadro, Fixa só inteiro.
+- (03/12/2026) "Ao Sincronizar as metas, deve lembrar das regras de meta de cada CN, 100%, 80%, 60%, sem Meta e
+  Proporcional": regra trocada depois da divisão refaz a loja/pilar (no quadro, na edição à mão, na
+  sincronização e na prévia/Importar metas); sem troca de regra, o valor acertado à mão fica.
 
 Banco descartável (sqlite montado dos models); nada sai para a rede.
 """
@@ -347,6 +350,75 @@ t('reaberta: editar é recusado', r.status_code == 400 and 'aberta' in r.json().
 gm.fechar(comp, chefe)
 with mock.patch.object(metas_mes, 'competencia_do_mes', lambda hoje=None: None):
     t('mês sem competência: nada aparece', '<details class="metas-mes' not in cs.get('/quadro-hc/').content.decode())
+
+print('\n== REGRA DO CN MUDOU DEPOIS DA DIVISÃO (03/12/2026) ==')
+from gestao_metas import power_bi_sync
+
+
+def mc(loja, pilar, pessoa):
+    return MetaConsultor.objects.filter(competencia=comp, loja=loja, pilar=pilar, colaborador=pessoa).first()
+
+
+def metas(loja, pilar):
+    return {m.colaborador_id: m.meta for m in MetaConsultor.objects.filter(competencia=comp, loja=loja, pilar=pilar)}
+
+
+# Hoje: Ana 100%, Bia Proporcional 50%, Caio Sem meta. Móvel da Alfa: Ana 7.000 (à mão), Bia 1.500, Caio tirado.
+r = power_bi_sync.sincronizar(comp, chefe)
+t('sincronizar sem regra trocada não refaz nada', r['regras_refeitas'] == 0 and mc(loja_a, 'movel', ana).meta == D('7000'), r)
+
+# Caio sai de "Sem meta" e vai para 100% no quadro, com a competência do mês fechada.
+r = post_json(cs, '/quadro-hc/meta/', {'colaborador': caio.id, 'percentual': '100'})
+j = r.json()
+t('trocar a regra no quadro refaz as metas da loja dele e avisa', r.status_code == 200 and j.get('metas_mes')
+  and j['metas_mes']['refeitas'] == 2 and 'dividida de novo' in j.get('msg', ''), r.content[:400])
+sva = metas(loja_a, 'sva')
+t('SVA 3.000 refeito pela regra: base 1.000, Bia 50% = 500, Ana e Caio (100%) 1.250',
+  sva == {ana.id: D('1250'), bia.id: D('500'), caio.id: D('1250')}, sva)
+t('Fixa 30 refeita em inteiros: Bia 5, Ana 13 e Caio 12 (fecha 30)',
+  metas(loja_a, 'fixa') == {ana.id: 13, bia.id: 5, caio.id: 12}, metas(loja_a, 'fixa'))
+t('o percentual gravado do Caio passa a 100', mc(loja_a, 'sva', caio).percentual == 100)
+t('Móvel (ninguém com regra trocada nele) mantém o acerto à mão da Ana', mc(loja_a, 'movel', ana).meta == D('7000'))
+t('fica no histórico como "Regra de meta do CN mudou"', HistoricoMeta.objects.filter(
+    competencia=comp, origem=gm.ORIGEM_REGRAS, campo='divisao_consultores').count() == 2)
+p_sva = next(p for p in j['metas_mes']['pilares'] if p['pilar'] == 'sva')
+t('a resposta traz os campos e a conta da loja para a tela redesenhar',
+  p_sva['setor'] == A.id and p_sva['campos'].get(str(caio.id)) == '1250' and p_sva['situacao'] == 'ok', p_sva)
+cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
+t('Power BI: Caio entra no SVA com 1.250 e % CN 100%', ('CAIO ZZ', 'SVA') in cn
+  and cn[('CAIO ZZ', 'SVA')].goal_value == D('1250') and cn[('CAIO ZZ', 'SVA')].row_data.get('% CN') == '100%', cn.keys())
+t('Power BI: Ana no SVA com 1.250', cn[('ANA  ZZ', 'SVA')].goal_value == D('1250'))
+r = post_json(cs, '/quadro-hc/meta/', {'colaborador': caio.id, 'percentual': '100'})
+t('mesma regra de novo: nada a refazer', r.status_code == 200 and r.json().get('metas_mes') is None)
+
+# Regra trocada fora daqui (ex.: antes desta correção): Bia 50% → 80% sem passar pelo quadro.
+MetaProporcional.objects.filter(colaborador=bia).update(modo='', percentual=80, dias_uteis=None, dias_uteis_mes=None)
+r = post_json(cs, url, {'colaborador': ana.id, 'setor': A.id, 'pilar': 'movel', 'meta': '6500', 'competencia': comp.codigo})
+movel = metas(loja_a, 'movel')
+t('editar à mão com regra velha na loja: refaz pela regra (Bia 80% = 2.400, Caio 3.300) e grava o digitado (Ana 6.500)',
+  r.status_code == 200 and movel == {ana.id: D('6500'), bia.id: D('2400'), caio.id: D('3300')}, (r.content[:200], movel))
+t('… e a sincronização logo depois não desfaz o digitado', mc(loja_a, 'movel', ana).meta == D('6500'))
+t('… a sincronização refez os outros pilares pela regra nova (SVA: Bia 800, Ana e Caio 1.100)',
+  metas(loja_a, 'sva') == {ana.id: D('1100'), bia.id: D('800'), caio.id: D('1100')}, metas(loja_a, 'sva'))
+cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
+t('Power BI e cadastro com a Bia em 80%', cn[('BIA ZZ', 'SVA')].goal_value == D('800')
+  and cn[('BIA ZZ', 'MOVEL')].row_data.get('% CN') == '80%' and User.objects.get(pk=bia.pk).pcn == '80%')
+r = power_bi_sync.sincronizar(comp, chefe)
+t('sincronizar de novo: nada a refazer, o digitado fica', r['regras_refeitas'] == 0
+  and mc(loja_a, 'movel', ana).meta == D('6500'))
+
+# Gerenciamento de metas: a prévia do "Importar metas" já mostra a regra nova, sem gravar; o Importar grava.
+MetaProporcional.objects.update_or_create(colaborador=caio, defaults={'percentual': 60, 'modo': ''})
+prev = power_bi_sync.previa(comp, chefe)
+alfa = next(x for x in prev['previa'] if x['loja'].id == loja_a.id)
+caio_prev = next(c for c in alfa['consultores'] if c['nome'] == 'CAIO ZZ')
+t('prévia: Caio 60% no SVA = 600 (Ana 1.600, Bia 800)', caio_prev['metas']['sva']['novo'] == D('600')
+  and caio_prev['pct'] == 60, caio_prev)
+t('prévia não grava nada', mc(loja_a, 'sva', caio).meta == D('1100') and mc(loja_a, 'sva', caio).percentual == 100)
+power_bi_sync.importar(comp, chefe, [loja_a.id], {})
+t('Importar metas grava pela regra nova', metas(loja_a, 'sva') == {ana.id: D('1600'), bia.id: D('800'), caio.id: D('600')},
+  metas(loja_a, 'sva'))
+t('a tela do quadro tem o redesenho após trocar a regra', 'redesenharMetasMes(r.metas_mes)' in cs.get('/quadro-hc/').content.decode())
 
 print('\n{} ok, {} falha(s)'.format(ok, fail))
 sys.exit(1 if fail else 0)

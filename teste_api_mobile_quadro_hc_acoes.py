@@ -274,7 +274,7 @@ try:
     MetaLoja.objects.create(competencia=comp_zz, loja=lm_a, pilar='movel', meta=Decimal('9000'))
     MetaLoja.objects.create(competencia=comp_zz, loja=lm_a, pilar='fixa', meta=Decimal('30'), nova_meta=30)
     MetaConsultor.objects.create(competencia=comp_zz, loja=lm_a, pilar='movel', colaborador=cons3, colaborador_nome='ZZ cons3',
-                                 percentual=100, meta=Decimal('3000'), meta_loja=Decimal('9000'), qtd_consultores=1)
+                                 percentual=80, meta=Decimal('3000'), meta_loja=Decimal('9000'), qtd_consultores=1)
     so_esta = mock.patch.object(metas_mes, 'competencia_do_mes', lambda hoje=None: comp_zz)
     sync = mock.patch('gestao_metas.power_bi_sync.sincronizar', return_value={'upload': None})
     so_esta.start()

@@ -10,6 +10,9 @@ ao Gerenciamento de metas, no formato da planilha "ARQUIVO DE METAS" que já era
   ``CN`` = quantos consultores têm meta e a ``COORDENAÇÃO`` que a loja já tinha nas cargas;
 - METAS_CN_REAL: a meta de cada consultor por pilar (``MetaConsultor``), com ``% CN``.
 
+Antes de escrever, a loja/pilar em que a regra de meta de algum CN mudou depois da divisão (100/80/60%,
+Sem meta, Proporcional) é dividida de novo (``servicos.aplicar_regras_de_meta``, 03/12/2026).
+
 Troca só o que o portal tem: loja/pilar sem meta no Gerenciamento e loja/pilar ainda não dividida
 entre consultores ficam como vieram da planilha. Meta zero (Sem meta) não vira linha. Não manda nada
 ao MySQL: o botão "Sincronizar MySQL" da tela do Power BI continua sendo o passo seguinte.
@@ -65,6 +68,11 @@ def sincronizar(competencia, user=None, lojas=None, simular=False) -> dict:
     ``lojas``: só estas LojaMeta (ids); None = todas. ``simular``: não grava nada e devolve, em ``previa``,
     loja a loja o que está no Power BI hoje e o que entraria (botão "Importar metas", 02/12/2026)."""
     from power_bi.models import GoalEntry, GoalUpload
+
+    from . import servicos
+    # A regra de cada CN de hoje (100/80/60%, Sem meta, Proporcional) vale na sincronização: divisão
+    # feita antes de a regra mudar é refeita. Na prévia (simular) a transação dela é desfeita no fim.
+    regras_refeitas = len(servicos.aplicar_regras_de_meta(competencia, user, lojas=lojas))
     ano, mes = competencia.mes.year, competencia.mes.month
     if simular:
         upload = GoalUpload.objects.filter(year=ano, month=mes).first()
@@ -163,7 +171,8 @@ def sincronizar(competencia, user=None, lojas=None, simular=False) -> dict:
                                            row_data=linha))
     if simular:
         return {'upload': upload.id if upload else None, 'criado': criado, 'lojas': lojas_trocadas,
-                'consultores': consultores, 'linhas': len(novas), 'removidas': len(apagar), 'previa': previa}
+                'consultores': consultores, 'linhas': len(novas), 'removidas': len(apagar), 'previa': previa,
+                'regras_refeitas': regras_refeitas}
     GoalEntry.objects.filter(pk__in=apagar).delete()
     GoalEntry.objects.bulk_create(novas)
     # % CN no cadastro, como a importação da planilha faz (pela pessoa, sem casar nome).
@@ -183,7 +192,7 @@ def sincronizar(competencia, user=None, lojas=None, simular=False) -> dict:
         upload.source_file_name = f'{upload.source_file_name} + {ORIGEM}'[:255]
     upload.save()  # updated_at novo: o simulador refaz o cache das metas
     return {'upload': upload.id, 'criado': criado, 'lojas': lojas_trocadas, 'consultores': consultores,
-            'linhas': len(novas), 'removidas': len(apagar)}
+            'linhas': len(novas), 'removidas': len(apagar), 'regras_refeitas': regras_refeitas}
 
 
 # ---------------------------------------------------------------------------

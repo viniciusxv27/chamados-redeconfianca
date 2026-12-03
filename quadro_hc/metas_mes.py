@@ -123,6 +123,45 @@ def montar(dados_quadro, hoje=None):
             'com_falta': com_falta, 'com_sobra': com_sobra}
 
 
+def _resumo_pilar(comp, loja, pilar):
+    """O que a tela do quadro precisa para redesenhar uma loja/pilar: os campos de cada um e a falta/sobra."""
+    from gestao_metas.models import PILARES_DICT, MetaConsultor, MetaLoja
+    fixa = pilar == 'fixa'
+    total = (MetaLoja.objects.filter(competencia=comp, loja=loja, pilar=pilar)
+             .values_list('nova_meta' if fixa else 'meta', flat=True).first())
+    campos = {mc.colaborador_id: _valor_campo(mc.meta, fixa)
+              for mc in MetaConsultor.objects.filter(competencia=comp, loja=loja, pilar=pilar, colaborador__isnull=False)}
+    soma = sum(MetaConsultor.objects.filter(competencia=comp, loja=loja, pilar=pilar).values_list('meta', flat=True),
+               Decimal(0))
+    sit = _situacao(total, soma, fixa)
+    return {'setor': loja.setor_id, 'pilar': pilar, 'pilar_nome': PILARES_DICT.get(pilar, pilar), 'fixa': fixa,
+            'campos': {str(k): v for k, v in campos.items()}, 'total': float(total) if total is not None else None,
+            'soma': float(soma), 'situacao': sit['situacao'], 'falta': float(sit['falta'] or 0),
+            'sobra': float(sit['sobra'] or 0)}
+
+
+@transaction.atomic
+def depois_da_regra(pessoa, autor, hoje=None):
+    """A regra de meta de um CN mudou no quadro (03/12/2026): com a competência do mês fechada, a meta das
+    lojas/pilares dele é dividida de novo pela regra nova e o mês vai para o Power BI. None = nada a refazer."""
+    from gestao_metas import power_bi_sync
+    from gestao_metas.models import MetaConsultor
+    from gestao_metas.servicos import aplicar_regras_de_meta
+
+    comp = competencia_do_mes(hoje)
+    if not comp or not comp.fechada:
+        return None
+    lojas = set(MetaConsultor.objects.filter(competencia=comp, colaborador=pessoa).values_list('loja_id', flat=True))
+    if not lojas:
+        return None
+    refeitas = aplicar_regras_de_meta(comp, autor, lojas=lojas, hoje=hoje)
+    if not refeitas:
+        return None
+    sync = power_bi_sync.sincronizar(comp, autor)
+    return {'refeitas': len(refeitas), 'pilares': [_resumo_pilar(comp, loja, pilar) for loja, pilar in refeitas],
+            'power_bi': sync}
+
+
 def _numero(texto, fixa):
     s = re.sub(r'[^\d,.\-]', '', str(texto or ''))
     if not s:
@@ -174,6 +213,10 @@ def salvar(dados: dict, autor, hoje=None) -> dict:
     total = (MetaLoja.objects.filter(competencia=comp, loja=loja, pilar=pilar)
              .values_list('nova_meta' if fixa else 'meta', flat=True).first())
     nome = nome_completo(pessoa)
+    # Regra de algum CN mudou depois da divisão: refaz a loja/pilar pela regra de hoje ANTES do valor
+    # digitado (senão a sincronização logo abaixo refaria e apagaria o que acabou de ser digitado).
+    from gestao_metas.servicos import aplicar_regras_de_meta
+    aplicar_regras_de_meta(comp, autor, lojas=[loja.id], pilares=[pilar], hoje=hoje)
     qs = MetaConsultor.objects.select_for_update().filter(competencia=comp, loja=loja, pilar=pilar)
     atual = qs.filter(colaborador=pessoa).first()
     antes = atual.meta if atual else None
@@ -186,7 +229,7 @@ def salvar(dados: dict, autor, hoje=None) -> dict:
         MetaConsultor.objects.update_or_create(
             competencia=comp, loja=loja, pilar=pilar, colaborador=pessoa,
             defaults={'colaborador_nome': (pessoa.get_full_name() or pessoa.username)[:200], 'meta': valor,
-                      'percentual': atual.percentual if atual else pct, 'meta_loja': Decimal(total or 0),
+                      'percentual': pct, 'meta_loja': Decimal(total or 0),
                       'qtd_consultores': max(qs.count(), 1),
                       'gerado_por': autor if getattr(autor, 'is_authenticated', False) else None})
     if (antes is None) != (valor is None) or (antes is not None and Decimal(antes) != valor):
