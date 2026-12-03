@@ -4,39 +4,177 @@
 
 {% block extra_css %}
 <style>
-    .pp-card { background:#fff; border:1px solid #E9EDF2; border-radius:1.15rem; box-shadow:0 1px 2px rgba(16,24,40,.04); }
-    .pp-topo { border-radius:1.5rem; color:#fff; background:radial-gradient(900px 300px at 0% 0%, rgba(255,255,255,.18), transparent 60%),
-               linear-gradient(135deg,#4F46E5 0%,#7C3AED 45%,#DB2777 100%); }
-    .pp-num { font-size:1.9rem; font-weight:800; line-height:1; }
-    .pp-chave { position:relative; width:3.25rem; height:1.8rem; border-radius:999px; background:rgba(255,255,255,.3); transition:background .2s; }
+    /* Painel do Plano de Carreira (03/12/2026): visão rápida da equipe, quem está perto de subir e onde trava. */
+    .pp [hidden] { display:none !important; }
+    .pp { --pp-sup:#fff; --pp-sup2:#F8FAFC; --pp-borda:#E9EDF2; --pp-texto:#0F172A; --pp-texto2:#475569; --pp-texto3:#94A3B8; }
+    .pp-card { background:var(--pp-sup); border:1px solid var(--pp-borda); border-radius:1.25rem; box-shadow:0 1px 2px rgba(16,24,40,.04); }
+    .pp-topo { position:relative; overflow:hidden; isolation:isolate; border-radius:1.75rem; color:#fff;
+               background:radial-gradient(900px 320px at 0% 0%, rgba(255,255,255,.18), transparent 60%),
+                          linear-gradient(135deg,#4338CA 0%,#7C3AED 45%,#DB2777 100%);
+               box-shadow:0 24px 48px -28px rgba(76,29,149,.65); }
+    .pp-bolha { position:absolute; border-radius:999px; pointer-events:none; z-index:-1;
+                background:radial-gradient(circle at 30% 30%, rgba(255,255,255,.26), rgba(255,255,255,0) 70%);
+                animation:ppFlutua 15s ease-in-out infinite; }
+    .pp-bolha.b1 { width:24rem; height:24rem; right:-7rem; top:-9rem; }
+    .pp-bolha.b2 { width:11rem; height:11rem; left:30%; bottom:-5rem; animation-duration:19s; animation-delay:-5s; }
+    @keyframes ppFlutua { 0%,100% { transform:translate(0,0) scale(1); } 50% { transform:translate(-14px,16px) scale(1.07); } }
+    .pp-entra { animation:ppEntra .65s cubic-bezier(.22,1,.36,1) both; animation-delay:var(--d,0s); }
+    @keyframes ppEntra { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+
+    .pp-chave { position:relative; width:3.25rem; height:1.8rem; border-radius:999px; background:rgba(255,255,255,.3); transition:background .2s; flex-shrink:0; }
     .pp-chave::after { content:''; position:absolute; top:.2rem; left:.2rem; width:1.4rem; height:1.4rem; border-radius:999px; background:#fff;
                        transition:transform .25s cubic-bezier(.34,1.56,.64,1); box-shadow:0 2px 6px rgba(0,0,0,.2); }
     .pp-chave.ligada { background:#10B981; }
     .pp-chave.ligada::after { transform:translateX(1.45rem); }
-    .pp-pontos { display:flex; gap:3px; }
-    .pp-pontos i { width:.6rem; height:.6rem; border-radius:3px; background:#E2E8F0; display:block; }
-    .pp-pontos i.ok { background:#10B981; }
-    .pp-pontos i.falta { background:#FBBF24; }
-    .pp-campo { border:1px solid #E2E8F0; border-radius:.6rem; padding:.35rem .55rem; font-size:.8rem; background:#fff; }
-    html.dark .pp-card { background:var(--tema-superficie); border-color:var(--tema-borda); }
+
+    /* Indicadores. */
+    .pp-kpi { position:relative; overflow:hidden; padding:1rem; transition:transform .25s ease, box-shadow .25s ease; }
+    .pp-kpi:hover { transform:translateY(-3px); box-shadow:0 16px 28px -18px var(--c); }
+    .pp-kpi::after { content:''; position:absolute; right:-1.5rem; top:-1.5rem; width:5rem; height:5rem; border-radius:999px; background:var(--c); opacity:.08; }
+    .pp-kpi-icone { width:2.25rem; height:2.25rem; border-radius:.8rem; display:flex; align-items:center; justify-content:center; color:#fff;
+                    background:var(--c); box-shadow:0 6px 14px -8px var(--c); }
+    .pp-num { font-size:1.9rem; font-weight:800; line-height:1; color:var(--pp-texto); }
+
+    /* Anéis pequenos. */
+    .pp-anel { width:3rem; height:3rem; flex-shrink:0; }
+    .pp-anel circle { fill:none; stroke-width:3.6; }
+    .pp-anel .fundo { stroke:#EEF2F7; }
+    .pp-anel .frente { stroke:var(--c,#7C3AED); stroke-linecap:round; stroke-dasharray:0 100; transform:rotate(-90deg); transform-origin:50% 50%;
+                       transition:stroke-dasharray 1.3s cubic-bezier(.22,1,.36,1); }
+    .pp-anel text { font-size:9px; font-weight:800; fill:var(--pp-texto); text-anchor:middle; dominant-baseline:central; }
+    .pp-anel-grande { width:4.5rem; height:4.5rem; }
+
+    /* Requisitos por pessoa: um ícone por etapa. */
+    .pp-pontos { display:flex; flex-wrap:wrap; gap:4px; }
+    .pp-pontos i { width:1.55rem; height:1.55rem; border-radius:.5rem; display:flex; align-items:center; justify-content:center; font-size:.62rem;
+                   background:#F1F5F9; color:#94A3B8; transition:transform .2s cubic-bezier(.34,1.56,.64,1); }
+    .pp-pontos i:hover { transform:translateY(-2px) scale(1.1); }
+    .pp-pontos i.ok { background:var(--c); color:#fff; }
+    .pp-pontos i.falta { background:#FEF3C7; color:#B45309; box-shadow:inset 0 0 0 1.5px #FCD34D; }
+    .pp-pontos i.aguardando { background:#F1F5F9; color:#94A3B8; box-shadow:inset 0 0 0 1.5px #CBD5E1; }
+
+    /* Perto de subir. */
+    .pp-perto { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(15rem,1fr); gap:.75rem; overflow-x:auto; padding:.25rem .1rem .75rem;
+                scroll-snap-type:x mandatory; scrollbar-width:thin; }
+    .pp-perto > * { scroll-snap-align:start; }
+    .pp-perto-card { position:relative; display:block; padding:1rem; border-radius:1.15rem; background:var(--pp-sup); border:1px solid var(--pp-borda);
+                     transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+    .pp-perto-card:hover { transform:translateY(-4px); box-shadow:0 18px 30px -20px rgba(124,58,237,.6); border-color:#C4B5FD; }
+    .pp-perto-card.concluiu { background:linear-gradient(160deg,#FFFBEB,var(--pp-sup) 60%); border-color:#FDE68A; }
+    .pp-selo { display:inline-flex; align-items:center; gap:.3rem; padding:.15rem .55rem; border-radius:999px; font-size:.65rem; font-weight:800; white-space:nowrap; }
+    .pp-selo.concluiu { background:#FEF3C7; color:#92400E; }
+    .pp-selo.perto { background:#EDE9FE; color:#6D28D9; }
+    .pp-selo.caminho { background:#E0F2FE; color:#0369A1; }
+    .pp-selo.sem { background:#F1F5F9; color:#64748B; }
+
+    /* Gráficos. */
+    .pp-colunas { display:flex; align-items:flex-end; gap:.4rem; height:8.5rem; padding-top:1.2rem; }
+    .pp-coluna { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:.3rem; }
+    .pp-coluna-barra { position:relative; width:100%; max-width:2.4rem; min-height:4px; border-radius:.6rem .6rem .25rem .25rem;
+                       background:linear-gradient(180deg,var(--c1),var(--c2)); transform-origin:bottom; transform:scaleY(0);
+                       transition:transform 1s cubic-bezier(.22,1,.36,1); transition-delay:var(--d,0s); }
+    .pp-coluna-barra b { position:absolute; top:-1.15rem; left:50%; transform:translateX(-50%); font-size:.68rem; font-weight:800; color:var(--pp-texto2); }
+    .pp-pronto .pp-coluna-barra { transform:scaleY(1); }
+    .pp-coluna small { font-size:.65rem; font-weight:700; color:var(--pp-texto3); }
+    .pp-barra { position:relative; height:.5rem; border-radius:999px; background:#EEF2F7; overflow:hidden; }
+    .pp-barra > span { position:absolute; inset:0 auto 0 0; border-radius:999px; background:var(--c); transform-origin:left; transform:scaleX(0);
+                       transition:transform 1.1s cubic-bezier(.22,1,.36,1); transition-delay:var(--d,0s); }
+    .pp-pronto .pp-barra > span { transform:scaleX(1); }
+
+    /* Lista de consultores. */
+    .pp-ferramentas { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+    .pp-chips { display:inline-flex; gap:.25rem; padding:.25rem; border-radius:999px; background:var(--pp-sup2); border:1px solid var(--pp-borda);
+                overflow-x:auto; max-width:100%; scrollbar-width:none; }
+    .pp-chips::-webkit-scrollbar { display:none; }
+    .pp-chip { display:inline-flex; align-items:center; gap:.35rem; padding:.38rem .75rem; border-radius:999px; font-size:.74rem; font-weight:700;
+               color:var(--pp-texto2); white-space:nowrap; transition:background .2s, color .2s, box-shadow .2s; }
+    .pp-chip em { font-style:normal; font-size:.64rem; padding:.05rem .4rem; border-radius:999px; background:rgba(100,116,139,.14); }
+    .pp-chip.ativo { background:var(--pp-sup); color:var(--pp-texto); box-shadow:0 2px 8px -2px rgba(15,23,42,.18); }
+    .pp-chip.ativo em { background:#7C3AED; color:#fff; }
+    .pp-campo { border:1px solid #E2E8F0; border-radius:.75rem; padding:.45rem .7rem; font-size:.82rem; background:#fff;
+                transition:border-color .2s ease, box-shadow .2s ease; }
+    .pp-campo:focus { outline:none; border-color:#A78BFA; box-shadow:0 0 0 3px rgba(167,139,250,.25); }
+    .pp-busca { position:relative; flex:1; min-width:12rem; }
+    .pp-busca i { position:absolute; left:.75rem; top:50%; transform:translateY(-50%); color:var(--pp-texto3); font-size:.8rem; }
+    .pp-busca input { width:100%; padding-left:2.1rem; }
+    .pp-modo { display:inline-flex; border:1px solid var(--pp-borda); border-radius:.75rem; overflow:hidden; }
+    .pp-modo button { padding:.42rem .65rem; font-size:.8rem; color:var(--pp-texto3); transition:background .2s, color .2s; }
+    .pp-modo button.ativo { background:#7C3AED; color:#fff; }
+    .pp-grade { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fill,minmax(17rem,1fr)); }
+    .pp-grade.lista { grid-template-columns:1fr; gap:.5rem; }
+    .pp-pessoa { display:flex; flex-direction:column; gap:.75rem; padding:1rem; transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease, opacity .25s ease; }
+    .pp-pessoa:hover { transform:translateY(-3px); box-shadow:0 16px 28px -20px rgba(15,23,42,.45); border-color:#DDD6FE; }
+    .pp-pessoa.pp-some { opacity:0; transform:scale(.96); }
+    .pp-pessoa.pp-aparece { animation:ppEntra .45s cubic-bezier(.22,1,.36,1) both; }
+    .pp-grade.lista .pp-pessoa { padding:.7rem 1rem; }
+    @media (min-width:768px) {
+        .pp-grade.lista .pp-pessoa { flex-direction:row; align-items:center; }
+        .pp-grade.lista .pp-pessoa-topo { flex:0 0 18rem; min-width:0; }
+        .pp-grade.lista .pp-pessoa-meio { flex:1; }
+        .pp-grade.lista .pp-pessoa-pe { border-top:0; padding-top:0; }
+    }
+    .pp-pessoa-pe { display:flex; align-items:center; justify-content:space-between; gap:.5rem; border-top:1px solid var(--pp-borda); padding-top:.6rem; }
+    .pp-avatar { width:2.6rem; height:2.6rem; border-radius:.9rem; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+                 color:#fff; font-weight:800; font-size:.9rem; background:linear-gradient(135deg,var(--a1),var(--a2)); }
+    .pp-abrir { display:inline-flex; align-items:center; gap:.35rem; font-size:.75rem; font-weight:700; color:#6D28D9; white-space:nowrap; }
+    .pp-abrir i { transition:transform .2s ease; }
+    .pp-pessoa:hover .pp-abrir i, .pp-perto-card:hover .pp-abrir i { transform:translateX(3px); }
+    .pp-vazio { text-align:center; padding:2.5rem 1rem; border-radius:1.25rem; border:1px dashed var(--pp-borda); background:var(--pp-sup); color:var(--pp-texto2); }
+    .pp-vazio-icone { width:3.5rem; height:3.5rem; margin:0 auto .75rem; border-radius:1.1rem; display:flex; align-items:center; justify-content:center;
+                      font-size:1.4rem; background:linear-gradient(135deg,#EDE9FE,#FCE7F3); color:#7C3AED; }
+    .pp-botao { transition:transform .15s ease, filter .2s ease, background .2s ease; }
+    .pp-botao:active { transform:scale(.97); }
+    .pp-trilha-item { display:flex; align-items:center; gap:.55rem; padding:.4rem .55rem; border-radius:.7rem; font-size:.85rem; cursor:pointer; transition:background .15s; }
+    .pp-trilha-item:hover { background:var(--pp-sup2); }
+    .pp-girando { animation:ppGira 1s linear infinite; }
+    @keyframes ppGira { to { transform:rotate(360deg); } }
+    @media (min-width:1024px) { .pp-lado-fixo { position:sticky; top:5rem; } }
+
+    @media (prefers-reduced-motion: reduce) {
+        .pp-bolha, .pp-entra, .pp-pessoa.pp-aparece, .pp-girando { animation:none; }
+        .pp-anel .frente, .pp-coluna-barra, .pp-barra > span, .pp-pessoa { transition:none; }
+        .pp-coluna-barra, .pp-barra > span { transform:none; }
+        .pp-kpi:hover, .pp-pessoa:hover, .pp-perto-card:hover, .pp-pontos i:hover { transform:none; }
+    }
+    html.dark .pp { --pp-sup:var(--tema-superficie); --pp-sup2:var(--tema-superficie-2); --pp-borda:var(--tema-borda);
+                    --pp-texto:var(--tema-texto); --pp-texto2:var(--tema-texto-2); --pp-texto3:var(--tema-texto-3); }
     html.dark .pp-campo { background:var(--tema-superficie-2); border-color:var(--tema-borda); color:var(--tema-texto); }
-    html.dark .pp-pontos i { background:var(--tema-superficie-3); }
+    html.dark .pp-pontos i, html.dark .pp-pontos i.aguardando { background:var(--tema-superficie-3); color:var(--tema-texto-3); }
+    html.dark .pp-pontos i.falta { background:rgba(251,191,36,.15); color:#FCD34D; box-shadow:inset 0 0 0 1.5px rgba(251,191,36,.4); }
+    html.dark .pp-anel .fundo { stroke:var(--tema-superficie-3); }
+    html.dark .pp-barra { background:var(--tema-superficie-3); }
+    html.dark .pp-perto-card.concluiu { background:linear-gradient(160deg,rgba(245,158,11,.14),var(--tema-superficie) 60%); border-color:rgba(245,158,11,.35); }
+    html.dark .pp-selo.concluiu { background:rgba(245,158,11,.18); color:#FCD34D; }
+    html.dark .pp-selo.perto { background:rgba(139,92,246,.2); color:#C4B5FD; }
+    html.dark .pp-selo.caminho { background:rgba(14,165,233,.18); color:#7DD3FC; }
+    html.dark .pp-selo.sem { background:var(--tema-superficie-3); color:var(--tema-texto-2); }
+    html.dark .pp-abrir { color:#C4B5FD; }
+    html.dark .pp-vazio-icone { background:var(--tema-superficie-3); }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-6" data-painel-progresso>
+<div class="pp max-w-7xl mx-auto space-y-6" data-painel-progresso>
     <section class="pp-topo p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center gap-5">
-        <div class="flex-1 min-w-0">
-            <p class="text-xs uppercase tracking-widest opacity-80 font-semibold">Plano de Carreira</p>
+        <span class="pp-bolha b1"></span><span class="pp-bolha b2"></span>
+        <div class="flex-1 min-w-0 pp-entra">
+            <p class="text-xs uppercase tracking-widest opacity-80 font-semibold"><i class="fas fa-route mr-1"></i>Plano de Carreira</p>
             <h1 class="text-2xl sm:text-3xl font-extrabold">O caminho do consultor até Pleno</h1>
             <p class="text-sm opacity-90 mt-1 max-w-2xl">Cada consultor do comercial vê os requisitos e o que falta. Quem cumpre todos cai aqui para você decidir a promoção.</p>
+            {% if resumo.calculados %}
+            <div class="mt-4 flex items-center gap-3">
+                <div class="flex-1 max-w-sm">
+                    <div class="flex justify-between text-xs font-semibold mb-1"><span>Média da equipe</span><span>{{ resumo.media }} de {{ requisitos_visual|length }}</span></div>
+                    <div class="pp-barra" style="background:rgba(255,255,255,.22)"><span style="width:{{ resumo.media_pct }}%;--c:linear-gradient(90deg,#FDE68A,#fff)"></span></div>
+                </div>
+            </div>
+            {% endif %}
         </div>
-        <form method="post" action="{% url 'carreira:liberar' %}" class="flex items-center gap-3 bg-white/10 rounded-2xl px-4 py-3" data-liberar>
+        <form method="post" action="{% url 'carreira:liberar' %}" class="pp-entra flex items-center gap-3 bg-white/10 rounded-2xl px-4 py-3 backdrop-blur-sm border border-white/20" style="--d:.1s" data-liberar>
             {% csrf_token %}
             <input type="hidden" name="liberado" value="{% if config.liberado %}0{% else %}1{% endif %}">
             <div class="text-sm">
-                <p class="font-bold">{% if config.liberado %}Liberado para o comercial{% else %}Só o SUPERADMIN vê{% endif %}</p>
+                <p class="font-bold">{% if config.liberado %}<i class="fas fa-eye mr-1"></i>Liberado para o comercial{% else %}<i class="fas fa-eye-slash mr-1"></i>Só o SUPERADMIN vê{% endif %}</p>
                 <p class="text-xs opacity-80">{% if config.liberado %}Os consultores veem "Plano de Carreira" no menu.{% else %}Libere quando quiser mostrar aos consultores.{% endif %}</p>
             </div>
             <button type="submit" class="pp-chave {% if config.liberado %}ligada{% endif %}" title="{% if config.liberado %}Esconder do comercial{% else %}Liberar para o comercial{% endif %}"
@@ -44,117 +182,373 @@
         </form>
     </section>
 
-    <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        <div class="pp-card p-4"><p class="text-xs text-gray-500">Consultores no quadro de HC</p><p class="pp-num text-gray-900 mt-2">{{ pessoas|length }}</p></div>
-        <div class="pp-card p-4"><p class="text-xs text-gray-500">Pedidos em análise</p><p class="pp-num text-indigo-600 mt-2">{{ pedidos|length }}</p></div>
-        <div class="pp-card p-4"><p class="text-xs text-gray-500">Trilhas da Formação</p><p class="pp-num text-pink-600 mt-2">{{ trilhas_escolhidas|length }}</p></div>
+    {# ------------------------------------------------------------ indicadores #}
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        <div class="pp-card pp-kpi pp-entra" style="--c:#6366F1">
+            <div class="flex items-center justify-between"><p class="text-xs font-semibold text-gray-500">Consultores no quadro de HC</p><span class="pp-kpi-icone"><i class="fas fa-users"></i></span></div>
+            <p class="pp-num mt-2" data-contar="{{ pessoas|length }}">{{ pessoas|length }}</p>
+        </div>
+        <button type="button" class="pp-card pp-kpi pp-entra text-left" style="--c:#7C3AED;--d:.05s" data-ir-grupo="perto">
+            <div class="flex items-center justify-between"><p class="text-xs font-semibold text-gray-500">Perto de subir <span class="text-gray-400">(faltam 1–2)</span></p><span class="pp-kpi-icone"><i class="fas fa-rocket"></i></span></div>
+            <p class="pp-num mt-2" data-contar="{{ resumo.perto }}">{{ resumo.perto }}</p>
+        </button>
+        <button type="button" class="pp-card pp-kpi pp-entra text-left" style="--c:#F59E0B;--d:.1s" data-ir-grupo="concluiu">
+            <div class="flex items-center justify-between"><p class="text-xs font-semibold text-gray-500">Cumpriram tudo</p><span class="pp-kpi-icone"><i class="fas fa-trophy"></i></span></div>
+            <p class="pp-num mt-2" data-contar="{{ resumo.concluiu }}">{{ resumo.concluiu }}</p>
+        </button>
+        <a href="#pedidos" class="pp-card pp-kpi pp-entra" style="--c:#4F46E5;--d:.15s">
+            <div class="flex items-center justify-between"><p class="text-xs font-semibold text-gray-500">Pedidos em análise</p><span class="pp-kpi-icone {% if pedidos %}animate-pulse{% endif %}"><i class="fas fa-gavel"></i></span></div>
+            <p class="pp-num mt-2" data-contar="{{ pedidos|length }}">{{ pedidos|length }}</p>
+        </a>
+        <a href="#formacao" class="pp-card pp-kpi pp-entra col-span-2 md:col-span-1" style="--c:#EC4899;--d:.2s">
+            <div class="flex items-center justify-between"><p class="text-xs font-semibold text-gray-500">Trilhas da Formação</p><span class="pp-kpi-icone"><i class="fas fa-graduation-cap"></i></span></div>
+            <p class="pp-num mt-2" data-contar="{{ trilhas_escolhidas|length }}">{{ trilhas_escolhidas|length }}</p>
+        </a>
     </div>
 
     {# ------------------------------------------------------- pedidos em análise #}
-    <section>
-        <h2 class="text-lg font-bold text-gray-900 mb-3"><i class="fas fa-gavel text-indigo-500 mr-1.5"></i>Pedidos de promoção</h2>
+    <section id="pedidos" class="scroll-mt-20">
+        <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-lg font-bold text-gray-900"><i class="fas fa-gavel text-indigo-500 mr-1.5"></i>Pedidos de promoção</h2>
+            {% if pedidos %}<span class="pp-selo perto">{{ pedidos|length }} esperando você</span>{% endif %}
+        </div>
         {% if pedidos %}
         <div class="grid md:grid-cols-2 gap-4">
             {% for p in pedidos %}
-            <form method="post" action="{% url 'carreira:decidir' p.pk %}" class="pp-card p-4 space-y-3" data-pedido="{{ p.pk }}">
+            <form method="post" action="{% url 'carreira:decidir' p.pk %}" class="pp-card pp-entra p-4 space-y-3 !border-indigo-200" style="--d:{{ forloop.counter0 }}00ms" data-pedido="{{ p.pk }}">
                 {% csrf_token %}
-                <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0"><p class="font-bold text-gray-900">{{ p.user.full_name }}</p>
-                        <p class="text-xs text-gray-500">{{ p.user.sector.name|default:"—" }} · desde {{ p.criado_em|date:"d/m/Y" }}</p></div>
-                    <a href="{% url 'carreira:pessoa' p.user_id %}" class="text-xs font-semibold text-indigo-600 hover:underline whitespace-nowrap">Ver jornada →</a>
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="pp-avatar" style="--a1:#F59E0B;--a2:#DB2777">{{ p.user.first_name|slice:":1"|upper }}{{ p.user.last_name|slice:":1"|upper }}</span>
+                        <div class="min-w-0"><p class="font-bold text-gray-900 truncate">{{ p.user.full_name }}</p>
+                            <p class="text-xs text-gray-500">{{ p.user.sector.name|default:"—" }} · desde {{ p.criado_em|date:"d/m/Y" }}</p></div>
+                    </div>
+                    <a href="{% url 'carreira:pessoa' p.user_id %}" class="pp-abrir">Ver jornada <i class="fas fa-arrow-right"></i></a>
                 </div>
-                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs">
-                    {% for r in p.requisitos %}<li class="flex items-start gap-1.5"><i class="fas fa-circle-check text-emerald-500 mt-0.5"></i><span><strong>{{ r.titulo }}:</strong> {{ r.valor }}</span></li>{% endfor %}
+                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                    {% for r in p.requisitos %}<li class="flex items-start gap-1.5 rounded-lg bg-emerald-50 text-emerald-900 px-2 py-1.5"><i class="fas fa-circle-check text-emerald-500 mt-0.5"></i><span><strong>{{ r.titulo }}:</strong> {{ r.valor }}</span></li>{% endfor %}
                 </ul>
                 <textarea name="parecer" rows="2" class="pp-campo w-full" placeholder="Parecer (obrigatório para “ainda não”)"></textarea>
                 <div class="grid grid-cols-2 gap-2">
-                    <button name="decisao" value="PROMOVIDO" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"
+                    <button name="decisao" value="PROMOVIDO" class="pp-botao px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"
                             onclick="return confirm('Promover {{ p.user.first_name|escapejs }} a Consultor Pleno?')"><i class="fas fa-crown mr-1"></i>Promover</button>
-                    <button name="decisao" value="NAO_AGORA" class="px-3 py-2 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Ainda não</button>
+                    <button name="decisao" value="NAO_AGORA" class="pp-botao px-3 py-2 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Ainda não</button>
                 </div>
             </form>
             {% endfor %}
         </div>
         {% else %}
-        <div class="pp-card p-6 text-center text-sm text-gray-500"><i class="fas fa-inbox text-2xl text-gray-300"></i><p class="mt-2">Nenhum pedido esperando decisão.</p></div>
+        <div class="pp-vazio pp-entra">
+            <div class="pp-vazio-icone"><i class="fas fa-inbox"></i></div>
+            <p class="font-bold text-gray-800">Nenhum pedido esperando decisão</p>
+            <p class="text-sm mt-1">Quando um consultor cumprir os {{ requisitos_visual|length }} requisitos, o pedido aparece aqui sozinho.</p>
+        </div>
         {% endif %}
         {% if decididos %}
-        <details class="mt-3 pp-card p-3">
-            <summary class="text-sm font-semibold text-gray-700 cursor-pointer">Decisões recentes</summary>
-            <ul class="mt-2 text-xs space-y-1">{% for p in decididos %}
-                <li>{{ p.decidido_em|date:"d/m/Y" }} · <strong>{{ p.user.full_name }}</strong> — {{ p.get_situacao_display }}{% if p.decidido_por %} ({{ p.decidido_por.first_name }}){% endif %}{% if p.parecer %}: “{{ p.parecer|truncatechars:100 }}”{% endif %}</li>
-            {% endfor %}</ul>
+        <details class="mt-3 pp-card p-3 group">
+            <summary class="text-sm font-semibold text-gray-700 cursor-pointer flex items-center gap-2"><i class="fas fa-clock-rotate-left text-gray-400"></i>Decisões recentes <i class="fas fa-chevron-down text-[10px] ml-auto transition-transform group-open:rotate-180"></i></summary>
+            <ol class="mt-3 relative border-l-2 border-gray-100 ml-2 space-y-2.5 text-xs">{% for p in decididos %}
+                <li class="pl-4 relative"><span class="absolute -left-[7px] top-1 w-3 h-3 rounded-full {% if p.situacao == 'PROMOVIDO' %}bg-emerald-500{% else %}bg-slate-400{% endif %}"></span>
+                    {{ p.decidido_em|date:"d/m/Y" }} · <strong>{{ p.user.full_name }}</strong> — {{ p.get_situacao_display }}{% if p.decidido_por %} ({{ p.decidido_por.first_name }}){% endif %}{% if p.parecer %}: “{{ p.parecer|truncatechars:100 }}”{% endif %}</li>
+            {% endfor %}</ol>
         </details>
         {% endif %}
     </section>
 
-    <div class="grid lg:grid-cols-3 gap-6">
-        {# --------------------------------------------------------- consultores #}
-        <section class="lg:col-span-2 min-w-0">
-            <div class="flex items-end justify-between gap-3 mb-3">
-                <h2 class="text-lg font-bold text-gray-900"><i class="fas fa-route text-violet-500 mr-1.5"></i>Consultores</h2>
-                <input type="search" placeholder="Filtrar por nome ou loja…" data-filtro-pessoas class="pp-campo w-56">
+    {# ---------------------------------------------- visão rápida da equipe #}
+    <div class="grid lg:grid-cols-3 gap-4">
+        <section class="pp-card p-4 lg:col-span-3 xl:col-span-1 min-w-0 pp-entra">
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <p class="font-bold text-gray-900"><i class="fas fa-rocket text-violet-500 mr-1.5"></i>Perto de subir</p>
+                <span class="text-[11px] text-gray-400">faltam até 2</span>
             </div>
-            <div class="pp-card overflow-hidden">
-                <table class="w-full text-sm" data-rc-wrapped="1">
-                    <thead class="bg-gray-50 text-xs text-gray-500 uppercase"><tr>
-                        <th class="text-left px-4 py-2">Consultor</th><th class="text-left px-2 py-2 hidden sm:table-cell">Loja</th>
-                        <th class="text-left px-2 py-2">Requisitos</th><th class="px-4 py-2"></th></tr></thead>
-                    <tbody class="divide-y divide-gray-100">
-                        {% for p in pessoas %}
-                        <tr data-pessoa="{{ p.full_name|lower }} {{ p.sector.name|lower }}">
-                            <td class="px-4 py-2"><p class="font-semibold text-gray-900">{{ p.full_name }}</p><p class="text-[11px] text-gray-500">{{ p.nivel }}</p></td>
-                            <td class="px-2 py-2 text-xs text-gray-600 hidden sm:table-cell">{{ p.sector.name }}</td>
-                            <td class="px-2 py-2">
-                                {% if p.retrato %}
-                                <div class="flex items-center gap-2"><div class="pp-pontos">{% for chave, situacao in p.retrato.requisitos.items %}<i class="{{ situacao }}" title="{{ chave }}: {{ situacao }}"></i>{% endfor %}</div>
-                                    <span class="text-xs font-semibold text-gray-700">{{ p.retrato.cumpridos }}/{{ p.retrato.total }}</span></div>
-                                {% else %}<span class="text-xs text-gray-400">ainda não calculado</span>{% endif %}
-                            </td>
-                            <td class="px-4 py-2 text-right"><a href="{% url 'carreira:pessoa' p.pk %}" class="text-xs font-semibold text-indigo-600 hover:underline whitespace-nowrap">Abrir e lançar →</a></td>
-                        </tr>
-                        {% empty %}<tr><td colspan="4" class="px-4 py-6 text-center text-gray-500">Nenhum consultor no /quadro-hc/.</td></tr>{% endfor %}
-                    </tbody>
-                </table>
+            {% if perto_de_subir %}
+            <div class="pp-perto xl:!grid-flow-row xl:!grid-cols-1 xl:max-h-[22rem] xl:overflow-y-auto">
+                {% for p in perto_de_subir %}
+                <a href="{% url 'carreira:pessoa' p.pk %}" class="pp-perto-card {{ p.grupo }}">
+                    <div class="flex items-center gap-3">
+                        <svg class="pp-anel" viewBox="0 0 36 36" style="--c:{% if p.grupo == 'concluiu' %}#F59E0B{% else %}#7C3AED{% endif %}" aria-hidden="true">
+                            <circle class="fundo" cx="18" cy="18" r="15.9155"></circle><circle class="frente" cx="18" cy="18" r="15.9155" data-pct="{{ p.pct }}"></circle>
+                            <text x="18" y="18">{{ p.retrato.cumpridos }}/{{ p.retrato.total }}</text></svg>
+                        <div class="min-w-0 flex-1">
+                            <p class="font-bold text-gray-900 truncate">{{ p.full_name }}</p>
+                            <p class="text-[11px] text-gray-500 truncate">{{ p.sector.name|default:"—" }}</p>
+                        </div>
+                    </div>
+                    <div class="mt-2 flex items-center justify-between gap-2">
+                        {% if p.grupo == 'concluiu' %}<span class="pp-selo concluiu"><i class="fas fa-trophy"></i>Cumpriu tudo</span>
+                        {% else %}<span class="text-[11px] text-gray-500 flex items-center gap-1 min-w-0">Falta:{% for f in p.faltando %}<i class="fas {{ f.icone }} text-[11px]" style="color:{{ f.cor }}" title="{{ f.titulo }}"></i>{% endfor %}</span>{% endif %}
+                        <span class="pp-abrir">Abrir <i class="fas fa-arrow-right"></i></span>
+                    </div>
+                </a>
+                {% endfor %}
             </div>
-            <p class="text-[11px] text-gray-400 mt-2">Os pontinhos são o último retrato de cada um (atualiza quando a pessoa ou você abre a jornada).</p>
+            {% else %}
+            <div class="text-center py-6 text-sm text-gray-500"><div class="pp-vazio-icone !w-12 !h-12 !text-lg"><i class="fas fa-seedling"></i></div>Ninguém a 2 passos ainda. A equipe está construindo o caminho.</div>
+            {% endif %}
         </section>
 
-        <aside class="space-y-6 min-w-0">
+        <section class="pp-card p-4 min-w-0 pp-entra" style="--d:.06s">
+            <p class="font-bold text-gray-900"><i class="fas fa-chart-simple text-sky-500 mr-1.5"></i>Quantos requisitos cada um tem</p>
+            <p class="text-[11px] text-gray-400">Consultores por número de requisitos cumpridos{% if resumo.sem %} · {{ resumo.sem }} ainda sem cálculo{% endif %}</p>
+            {% if resumo.calculados %}
+            <div class="pp-colunas">
+                {% for d in distribuicao %}
+                <div class="pp-coluna" title="{{ d.qtd }} consultor(es) com {{ d.n }} requisito(s)">
+                    <div class="pp-coluna-barra" style="height:{% if d.qtd %}{{ d.pct }}%{% else %}4px{% endif %};--d:{{ forloop.counter0 }}0ms;{% if forloop.last %}--c1:#FBBF24;--c2:#F59E0B{% elif d.n >= 5 %}--c1:#A78BFA;--c2:#7C3AED{% else %}--c1:#BAE6FD;--c2:#38BDF8{% endif %}"><b>{{ d.qtd }}</b></div>
+                    <small>{{ d.n }}</small>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-6 text-sm text-gray-500"><div class="pp-vazio-icone !w-12 !h-12 !text-lg"><i class="fas fa-chart-simple"></i></div>Os números aparecem quando os consultores abrirem a jornada.</div>
+            {% endif %}
+        </section>
+
+        <section class="pp-card p-4 min-w-0 pp-entra" style="--d:.12s">
+            <p class="font-bold text-gray-900"><i class="fas fa-traffic-light text-rose-500 mr-1.5"></i>Onde a equipe trava</p>
+            <p class="text-[11px] text-gray-400">% dos consultores que já cumprem cada requisito (do menor para o maior)</p>
+            {% if resumo.calculados %}
+            <ul class="mt-3 space-y-2.5">
+                {% for g in gargalos %}
+                <li>
+                    <div class="flex items-center justify-between text-xs mb-1">
+                        <span class="flex items-center gap-1.5 font-semibold text-gray-700"><i class="fas {{ g.icone }} w-4 text-center" style="color:{{ g.cor }}"></i>{{ g.titulo }}</span>
+                        <span class="text-gray-500"><strong class="text-gray-800">{{ g.pct }}%</strong> · {{ g.ok }}/{{ g.com }}</span>
+                    </div>
+                    <div class="pp-barra"><span style="width:{{ g.pct }}%;--c:{{ g.cor }};--d:{{ forloop.counter0 }}0ms"></span></div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <div class="text-center py-6 text-sm text-gray-500"><div class="pp-vazio-icone !w-12 !h-12 !text-lg"><i class="fas fa-traffic-light"></i></div>Sem retratos para comparar ainda.</div>
+            {% endif %}
+        </section>
+    </div>
+
+    <div class="grid lg:grid-cols-3 gap-6">
+        {# --------------------------------------------------------- consultores #}
+        <section id="consultores" class="lg:col-span-2 min-w-0 scroll-mt-20">
+            <div class="flex items-end justify-between gap-3 mb-3">
+                <h2 class="text-lg font-bold text-gray-900"><i class="fas fa-route text-violet-500 mr-1.5"></i>Consultores</h2>
+                <span class="text-xs text-gray-500"><span data-mostrando>{{ pessoas|length }}</span> de {{ pessoas|length }}</span>
+            </div>
+            <div class="pp-ferramentas mb-3">
+                <label class="pp-busca"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="Filtrar por nome ou loja…" data-filtro-pessoas class="pp-campo"></label>
+                <select class="pp-campo" data-ordem aria-label="Ordenar">
+                    <option value="perto">Mais perto de subir</option>
+                    <option value="nome">Nome</option>
+                    <option value="loja">Loja</option>
+                </select>
+                <div class="pp-modo" role="group" aria-label="Modo de exibição">
+                    <button type="button" class="ativo" data-modo="grade" title="Cartões"><i class="fas fa-table-cells-large"></i></button>
+                    <button type="button" data-modo="lista" title="Lista"><i class="fas fa-list"></i></button>
+                </div>
+                <div class="pp-chips w-full" role="tablist" aria-label="Filtrar por situação">
+                    <button type="button" class="pp-chip ativo" data-grupo-filtro="todos">Todos <em>{{ pessoas|length }}</em></button>
+                    <button type="button" class="pp-chip" data-grupo-filtro="concluiu"><i class="fas fa-trophy text-amber-500"></i>Cumpriu tudo <em>{{ resumo.concluiu }}</em></button>
+                    <button type="button" class="pp-chip" data-grupo-filtro="perto"><i class="fas fa-rocket text-violet-500"></i>Perto de subir <em>{{ resumo.perto }}</em></button>
+                    <button type="button" class="pp-chip" data-grupo-filtro="caminho"><i class="fas fa-person-walking text-sky-500"></i>No caminho <em>{{ resumo.caminho }}</em></button>
+                    <button type="button" class="pp-chip" data-grupo-filtro="sem"><i class="fas fa-hourglass-start text-slate-400"></i>Sem cálculo <em>{{ resumo.sem }}</em></button>
+                </div>
+            </div>
+
+            {% if pessoas %}
+            <div class="pp-grade" data-grade>
+                {% for p in pessoas %}
+                <article class="pp-card pp-pessoa" data-pessoa="{{ p.full_name|lower }} {{ p.sector.name|lower }}" data-grupo="{{ p.grupo }}"
+                         data-cumpridos="{{ p.retrato.cumpridos|default:0 }}" data-nome="{{ p.full_name|lower }}" data-loja="{{ p.sector.name|lower }}" data-ordem-original="{{ forloop.counter0 }}">
+                    <div class="pp-pessoa-topo flex items-center gap-3">
+                        <span class="pp-avatar" style="{% cycle '--a1:#6366F1;--a2:#8B5CF6' '--a1:#0EA5E9;--a2:#6366F1' '--a1:#EC4899;--a2:#F97316' '--a1:#10B981;--a2:#0EA5E9' '--a1:#8B5CF6;--a2:#EC4899' %}">{{ p.first_name|slice:":1"|upper }}{{ p.last_name|slice:":1"|upper }}</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="font-semibold text-gray-900 truncate">{{ p.full_name }}</p>
+                            <p class="text-[11px] text-gray-500 truncate">{{ p.nivel }}{% if p.sector %} · {{ p.sector.name }}{% endif %}</p>
+                        </div>
+                        {% if p.retrato %}
+                        <svg class="pp-anel" viewBox="0 0 36 36" style="--c:{% if p.grupo == 'concluiu' %}#F59E0B{% elif p.grupo == 'perto' %}#7C3AED{% else %}#0EA5E9{% endif %}" aria-hidden="true">
+                            <circle class="fundo" cx="18" cy="18" r="15.9155"></circle><circle class="frente" cx="18" cy="18" r="15.9155" data-pct="{{ p.pct }}"></circle>
+                            <text x="18" y="18">{{ p.pct }}%</text></svg>
+                        {% endif %}
+                    </div>
+                    <div class="pp-pessoa-meio">
+                        {% if p.retrato %}
+                        <div class="flex items-center gap-2"><div class="pp-pontos">{% for x in p.pontos %}<i class="fas {{ x.icone }} {{ x.situacao }}" style="--c:{{ x.cor }}" title="{{ x.titulo }}: {% if x.situacao == 'ok' %}conquistado{% elif x.situacao == 'falta' %}em andamento{% else %}aguardando dado{% endif %}"></i>{% endfor %}</div>
+                            <span class="text-xs font-bold text-gray-700 ml-auto">{{ p.retrato.cumpridos }}/{{ p.retrato.total }}</span></div>
+                        {% else %}<p class="text-xs text-gray-400 flex items-center gap-1.5"><i class="fas fa-hourglass-start"></i>ainda não calculado</p>{% endif %}
+                    </div>
+                    <div class="pp-pessoa-pe">
+                        <span class="pp-selo {{ p.grupo }}">{% if p.grupo == 'concluiu' %}<i class="fas fa-trophy"></i>Cumpriu tudo{% elif p.grupo == 'perto' %}<i class="fas fa-rocket"></i>Perto de subir{% elif p.grupo == 'caminho' %}<i class="fas fa-person-walking"></i>No caminho{% else %}<i class="fas fa-hourglass-start"></i>Sem cálculo{% endif %}</span>
+                        <a href="{% url 'carreira:pessoa' p.pk %}" class="pp-abrir">Abrir e lançar <i class="fas fa-arrow-right"></i></a>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+            <div class="pp-vazio mt-2" data-vazio-pessoas hidden>
+                <div class="pp-vazio-icone"><i class="fas fa-magnifying-glass"></i></div>
+                <p class="font-bold text-gray-800">Ninguém com esse filtro</p>
+                <p class="text-sm mt-1">Tente outro nome, loja ou situação.</p>
+            </div>
+            {% else %}
+            <div class="pp-vazio">
+                <div class="pp-vazio-icone"><i class="fas fa-user-slash"></i></div>
+                <p class="font-bold text-gray-800">Nenhum consultor no /quadro-hc/.</p>
+                <p class="text-sm mt-1">O painel mostra quem o Quadro de HC tem como "Consultor".</p>
+            </div>
+            {% endif %}
+            <p class="text-[11px] text-gray-400 mt-2"><i class="fas fa-circle-info mr-1"></i>Os ícones são o último retrato de cada um (atualiza quando a pessoa ou você abre a jornada). Colorido = conquistado, amarelo = em andamento, cinza = aguardando dado.</p>
+        </section>
+
+        <aside class="min-w-0">
+          <div class="space-y-5 pp-lado-fixo">
             {# ------------------------------------------------- resultado (comissionamento) #}
-            <form method="post" action="{% url 'carreira:atualizar_resultado' %}" class="pp-card p-4" data-resultado>
+            <form method="post" action="{% url 'carreira:atualizar_resultado' %}" class="pp-card p-4 pp-entra" data-resultado>
                 {% csrf_token %}
-                <p class="font-bold text-gray-900"><i class="fas fa-chart-line text-sky-500 mr-1.5"></i>Resultado</p>
-                <p class="text-xs text-gray-500 mt-0.5">Média dos 7 pilares nos últimos 6 meses, do comissionamento <strong>pós-contestação</strong>. Atualiza sozinho todo dia às 6h30.</p>
+                <p class="font-bold text-gray-900 flex items-center gap-2"><span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center"><i class="fas fa-chart-line text-sm"></i></span>Resultado</p>
+                <p class="text-xs text-gray-500 mt-2">Média dos 7 pilares nos últimos 6 meses, do comissionamento <strong>pós-contestação</strong>. Atualiza sozinho todo dia às 6h30.</p>
                 <p class="text-xs text-gray-600 mt-2"><i class="far fa-clock mr-1"></i>{% if resultado_em %}Última leitura: {{ resultado_em|date:"d/m/Y H:i" }}{% else %}Ainda não lido.{% endif %}</p>
-                <button class="mt-3 w-full px-3 py-2 rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700"><i class="fas fa-rotate mr-1"></i>Atualizar agora</button>
+                <button class="pp-botao mt-3 w-full px-3 py-2 rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700" data-girar><i class="fas fa-rotate mr-1"></i>Atualizar agora</button>
             </form>
 
             {# ------------------------------------------------------ formação #}
-            <form method="post" action="{% url 'carreira:trilhas' %}" class="pp-card p-4" data-trilhas>
+            <form id="formacao" method="post" action="{% url 'carreira:trilhas' %}" class="pp-card p-4 pp-entra scroll-mt-20" style="--d:.08s" data-trilhas>
                 {% csrf_token %}
-                <p class="font-bold text-gray-900"><i class="fas fa-graduation-cap text-pink-500 mr-1.5"></i>Trilhas da Formação</p>
-                <p class="text-xs text-gray-500 mt-0.5">"Trilha do consultor e formação de responsável de loja": marque as trilhas que contam.</p>
-                <div class="mt-2 max-h-56 overflow-y-auto space-y-1">
+                <p class="font-bold text-gray-900 flex items-center gap-2"><span class="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center"><i class="fas fa-graduation-cap text-sm"></i></span>Trilhas da Formação
+                    <span class="ml-auto text-xs font-bold px-2 py-0.5 rounded-full bg-pink-100 text-pink-700"><span data-trilhas-marcadas>{{ trilhas_escolhidas|length }}</span> marcada(s)</span></p>
+                <p class="text-xs text-gray-500 mt-2">"Trilha do consultor e formação de responsável de loja": marque as trilhas que contam.</p>
+                {% if trilhas %}<label class="pp-busca mt-2 block"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="Buscar trilha…" class="pp-campo" data-busca-trilha></label>{% endif %}
+                <div class="mt-2 max-h-64 overflow-y-auto space-y-0.5">
                     {% for t in trilhas %}
-                    <label class="flex items-center gap-2 text-sm py-0.5"><input type="checkbox" name="trilhas" value="{{ t.pk }}" {% if t.pk in trilhas_escolhidas %}checked{% endif %} class="rounded border-gray-300 text-pink-600">{{ t.title }}</label>
+                    <label class="pp-trilha-item" data-trilha="{{ t.title|lower }}"><input type="checkbox" name="trilhas" value="{{ t.pk }}" {% if t.pk in trilhas_escolhidas %}checked{% endif %} class="rounded border-gray-300 text-pink-600">{{ t.title }}</label>
                     {% empty %}<p class="text-xs text-gray-500">Nenhuma trilha cadastrada.</p>{% endfor %}
                 </div>
-                <button class="mt-3 w-full px-3 py-2 rounded-xl bg-pink-600 text-white text-sm font-semibold hover:bg-pink-700">Salvar trilhas</button>
+                <button class="pp-botao mt-3 w-full px-3 py-2 rounded-xl bg-pink-600 text-white text-sm font-semibold hover:bg-pink-700">Salvar trilhas</button>
             </form>
-
+          </div>
         </aside>
     </div>
 </div>
 <script>
 (function () {
-    var f = document.querySelector('[data-filtro-pessoas]');
-    if (!f) return;
-    f.addEventListener('input', function () {
-        var termo = f.value.trim().toLowerCase();
-        document.querySelectorAll('tr[data-pessoa]').forEach(function (tr) {
-            tr.hidden = termo && tr.dataset.pessoa.indexOf(termo) === -1;
+    var raiz = document.querySelector('[data-painel-progresso]');
+    if (!raiz) return;
+    var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Contadores, anéis e barras animam ao entrar.
+    raiz.querySelectorAll('[data-contar]').forEach(function (el) {
+        var alvo = Number(el.getAttribute('data-contar')) || 0;
+        if (calmo || !alvo) { el.textContent = alvo; return; }
+        el.textContent = '0';
+        var ini = performance.now(), dur = 1200;
+        (function passo(t) {
+            var p = Math.min(1, (t - ini) / dur);
+            el.textContent = Math.round(alvo * (1 - Math.pow(1 - p, 3)));
+            if (p < 1) requestAnimationFrame(passo);
+        })(ini);
+    });
+    function encherAneis(escopo) {
+        escopo.querySelectorAll('.pp-anel .frente[data-pct]').forEach(function (c) {
+            var pct = Math.max(0, Math.min(100, Number(c.getAttribute('data-pct')) || 0));
+            c.style.strokeDasharray = pct + ' 100';
         });
+    }
+    requestAnimationFrame(function () {
+        setTimeout(function () { raiz.classList.add('pp-pronto'); encherAneis(raiz); }, 120);
+    });
+
+    // Consultores: busca, situação, ordem e modo de exibição.
+    var grade = raiz.querySelector('[data-grade]');
+    if (grade) {
+        var cards = Array.prototype.slice.call(grade.querySelectorAll('[data-pessoa]'));
+        var busca = raiz.querySelector('[data-filtro-pessoas]');
+        var ordem = raiz.querySelector('[data-ordem]');
+        var vazio = raiz.querySelector('[data-vazio-pessoas]');
+        var mostrando = raiz.querySelector('[data-mostrando]');
+        var grupo = 'todos', rodada = 0;
+
+        function aplicar() {
+            var termo = (busca.value || '').trim().toLowerCase();
+            var minha = ++rodada;
+            var visiveis = cards.filter(function (c) {
+                return (!termo || c.getAttribute('data-pessoa').indexOf(termo) !== -1)
+                    && (grupo === 'todos' || c.getAttribute('data-grupo') === grupo);
+            });
+            cards.forEach(function (c) { if (visiveis.indexOf(c) === -1 && !c.hidden) c.classList.add('pp-some'); });
+            setTimeout(function () {
+                if (minha !== rodada) return;
+                cards.forEach(function (c) {
+                    var ver = visiveis.indexOf(c) !== -1;
+                    var voltou = ver && c.hidden;
+                    c.hidden = !ver;
+                    c.classList.remove('pp-some');
+                    if (voltou && !calmo) { c.classList.remove('pp-aparece'); void c.offsetWidth; c.classList.add('pp-aparece'); }
+                });
+                if (vazio) vazio.hidden = visiveis.length > 0;
+                if (mostrando) mostrando.textContent = visiveis.length;
+            }, calmo ? 0 : 200);
+        }
+        function ordenar() {
+            var como = ordem.value;
+            var lista = cards.slice().sort(function (a, b) {
+                if (como === 'nome') return a.dataset.nome.localeCompare(b.dataset.nome, 'pt-BR');
+                if (como === 'loja') return a.dataset.loja.localeCompare(b.dataset.loja, 'pt-BR') || a.dataset.nome.localeCompare(b.dataset.nome, 'pt-BR');
+                return Number(a.dataset.ordemOriginal) - Number(b.dataset.ordemOriginal);
+            });
+            lista.forEach(function (c, i) {
+                grade.appendChild(c);
+                if (!calmo && !c.hidden) {
+                    c.style.animationDelay = Math.min(i, 12) * 25 + 'ms';
+                    c.classList.remove('pp-aparece'); void c.offsetWidth; c.classList.add('pp-aparece');
+                }
+            });
+        }
+        function escolherGrupo(qual) {
+            grupo = qual;
+            raiz.querySelectorAll('[data-grupo-filtro]').forEach(function (b) {
+                b.classList.toggle('ativo', b.getAttribute('data-grupo-filtro') === qual);
+            });
+            aplicar();
+        }
+        busca.addEventListener('input', aplicar);
+        ordem.addEventListener('change', ordenar);
+        raiz.querySelectorAll('[data-grupo-filtro]').forEach(function (b) {
+            b.addEventListener('click', function () { escolherGrupo(b.getAttribute('data-grupo-filtro')); });
+        });
+        raiz.querySelectorAll('[data-ir-grupo]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                escolherGrupo(b.getAttribute('data-ir-grupo'));
+                var alvo = document.getElementById('consultores');
+                if (alvo) alvo.scrollIntoView({behavior: calmo ? 'auto' : 'smooth', block: 'start'});
+            });
+        });
+        function modo(qual) {
+            grade.classList.toggle('lista', qual === 'lista');
+            raiz.querySelectorAll('[data-modo]').forEach(function (b) { b.classList.toggle('ativo', b.getAttribute('data-modo') === qual); });
+            try { localStorage.setItem('progresso_painel_modo', qual); } catch (e) {}
+        }
+        raiz.querySelectorAll('[data-modo]').forEach(function (b) {
+            b.addEventListener('click', function () { modo(b.getAttribute('data-modo')); });
+        });
+        try { if (localStorage.getItem('progresso_painel_modo') === 'lista') modo('lista'); } catch (e) {}
+    }
+
+    // Trilhas: busca e contador das marcadas.
+    var buscaTrilha = raiz.querySelector('[data-busca-trilha]');
+    if (buscaTrilha) buscaTrilha.addEventListener('input', function () {
+        var termo = buscaTrilha.value.trim().toLowerCase();
+        raiz.querySelectorAll('[data-trilha]').forEach(function (l) { l.hidden = termo && l.getAttribute('data-trilha').indexOf(termo) === -1; });
+    });
+    var marcadas = raiz.querySelector('[data-trilhas-marcadas]');
+    raiz.querySelectorAll('[data-trilhas] input[type=checkbox]').forEach(function (c) {
+        c.addEventListener('change', function () {
+            if (marcadas) marcadas.textContent = raiz.querySelectorAll('[data-trilhas] input[type=checkbox]:checked').length;
+        });
+    });
+
+    // "Atualizar agora": o ícone gira enquanto envia.
+    var girar = raiz.querySelector('[data-girar]');
+    if (girar) girar.closest('form').addEventListener('submit', function () {
+        var i = girar.querySelector('i');
+        if (i) i.classList.add('pp-girando');
     });
 })();
 </script>

@@ -54,6 +54,18 @@ def _decimal(texto, minimo=None, maximo=None):
     return valor
 
 
+def _resumo_visual(dados):
+    """Só para o visual da jornada: quantos em cada situação e o requisito mais perto de sair."""
+    reqs = dados['requisitos']
+    em_andamento = [r for r in reqs if r['situacao'] == regras.FALTA]
+    return {
+        'n_ok': sum(1 for r in reqs if r['situacao'] == regras.OK),
+        'n_falta': len(em_andamento),
+        'n_aguardando': sum(1 for r in reqs if r['situacao'] == regras.AGUARDANDO),
+        'mais_perto': max(em_andamento, key=lambda r: r['progresso'], default=None),
+    }
+
+
 # ---------------------------------------------------------------------------
 # O consultor
 # ---------------------------------------------------------------------------
@@ -69,7 +81,7 @@ def jornada(request):
     regras.guardar_retrato(dados)
     novo = regras.pedir_promocao_se_concluiu(user, dados)
     return render(request, 'carreira/jornada.html', {
-        **dados, 'pessoa': user, 'novo_pedido': bool(novo), 'eu_mesmo': True,
+        **dados, **_resumo_visual(dados), 'pessoa': user, 'novo_pedido': bool(novo), 'eu_mesmo': True,
     })
 
 
@@ -108,7 +120,9 @@ def painel(request):
         p.retrato = regras.retrato_atual(perfil.retrato if perfil else {})
         p.nivel = perfil.get_nivel_display() if perfil else 'Consultor Jr'
     pessoas.sort(key=lambda p: (-(p.retrato.get('cumpridos') or 0), (p.first_name or '').upper()))
+    visao = _visao_da_equipe(pessoas)
     return render(request, 'carreira/painel.html', {
+        **visao,
         'config': config,
         'trilhas': KnowledgeTrail.objects.order_by('title'),
         'trilhas_escolhidas': set(config.trilhas.values_list('pk', flat=True)),
@@ -118,6 +132,79 @@ def painel(request):
         'pessoas': pessoas,
         'resultado_em': PerfilCarreira.objects.aggregate(m=Max('resultado_auto_em'))['m'],
     })
+
+
+# O visual dos 7 requisitos no painel (mesmos títulos, ícones e cores de regras.py).
+REQUISITOS_VISUAL = [
+    ('tempo', '12 meses como Jr', 'fa-hourglass-half', '#6366F1'),
+    ('resultado', 'Resultado', 'fa-chart-line', '#0EA5E9'),
+    ('satisfacao', 'Satisfação do cliente', 'fa-face-smile', '#F59E0B'),
+    ('qualidade', 'Qualidade', 'fa-clipboard-check', '#10B981'),
+    ('assiduidade', 'Assiduidade', 'fa-calendar-check', '#8B5CF6'),
+    ('conduta', 'Conduta', 'fa-user-shield', '#EF4444'),
+    ('formacao', 'Formação', 'fa-graduation-cap', '#EC4899'),
+]
+
+
+def _visao_da_equipe(pessoas):
+    """Só para o visual do painel: ícones por pessoa, quem está perto de subir, distribuição e gargalos.
+
+    Lê o retrato já guardado (nada de recalcular a jornada de cada um).
+    """
+    visual = {chave: (titulo, icone, cor) for chave, titulo, icone, cor in REQUISITOS_VISUAL}
+    ok_por_req = {chave: 0 for chave, *_ in REQUISITOS_VISUAL}
+    com_req = {chave: 0 for chave, *_ in REQUISITOS_VISUAL}
+    for p in pessoas:
+        reqs = (p.retrato or {}).get('requisitos') or {}
+        cumpridos, total = p.retrato.get('cumpridos') or 0, p.retrato.get('total') or 0
+        p.pontos = []
+        for chave, situacao in reqs.items():
+            titulo, icone, cor = visual.get(chave, (chave, 'fa-circle', '#94A3B8'))
+            p.pontos.append({'chave': chave, 'titulo': titulo, 'icone': icone, 'cor': cor, 'situacao': situacao})
+            if chave in ok_por_req:
+                com_req[chave] += 1
+                ok_por_req[chave] += situacao == regras.OK
+        ordem = [c for c, *_ in REQUISITOS_VISUAL]
+        p.pontos.sort(key=lambda x: ordem.index(x['chave']) if x['chave'] in ordem else 99)
+        p.faltando = [x for x in p.pontos if x['situacao'] != regras.OK]
+        p.pct = round(cumpridos * 100 / total) if total else 0
+        perfil = getattr(p, 'perfil_carreira', None)
+        p.retrato_em = perfil.retrato_em if perfil else None
+        if not reqs:
+            p.grupo = 'sem'
+        elif cumpridos >= total:
+            p.grupo = 'concluiu'
+        elif total - cumpridos <= 2:
+            p.grupo = 'perto'
+        else:
+            p.grupo = 'caminho'
+    calculados = [p for p in pessoas if p.grupo != 'sem']
+    contagem = {}
+    for p in calculados:
+        contagem[p.retrato.get('cumpridos') or 0] = contagem.get(p.retrato.get('cumpridos') or 0, 0) + 1
+    maior = max(contagem.values(), default=0) or 1
+    distribuicao = [{'n': n, 'qtd': contagem.get(n, 0), 'pct': round(contagem.get(n, 0) * 100 / maior)}
+                    for n in range(len(REQUISITOS_VISUAL) + 1)]
+    gargalos = sorted(({'titulo': t, 'icone': i, 'cor': c, 'ok': ok_por_req[k], 'com': com_req[k],
+                        'pct': round(ok_por_req[k] * 100 / com_req[k]) if com_req[k] else 0}
+                       for k, t, i, c in REQUISITOS_VISUAL), key=lambda g: (g['pct'], g['titulo']))
+    perto = [p for p in pessoas if p.grupo in ('concluiu', 'perto')][:8]
+    media = (sum(p.retrato.get('cumpridos') or 0 for p in calculados) / len(calculados)) if calculados else 0
+    return {
+        'requisitos_visual': REQUISITOS_VISUAL,
+        'perto_de_subir': perto,
+        'distribuicao': distribuicao,
+        'gargalos': gargalos,
+        'resumo': {
+            'perto': sum(1 for p in pessoas if p.grupo == 'perto'),
+            'concluiu': sum(1 for p in pessoas if p.grupo == 'concluiu'),
+            'caminho': sum(1 for p in pessoas if p.grupo == 'caminho'),
+            'sem': sum(1 for p in pessoas if p.grupo == 'sem'),
+            'calculados': len(calculados),
+            'media': round(media, 1),
+            'media_pct': round(media * 100 / len(REQUISITOS_VISUAL)) if calculados else 0,
+        },
+    }
 
 
 @login_required
@@ -208,7 +295,7 @@ def pessoa(request, user_id):
     regras.guardar_retrato(dados)
     regras.pedir_promocao_se_concluiu(alvo, dados)
     return render(request, 'carreira/jornada.html', {
-        **dados, 'pessoa': alvo, 'eu_mesmo': False, 'modo_superadmin': True,
+        **dados, **_resumo_visual(dados), 'pessoa': alvo, 'eu_mesmo': False, 'modo_superadmin': True,
         'advertencias': Advertencia.objects.filter(user=alvo).select_related('registrado_por'),
         'pedidos': PedidoPromocao.objects.filter(user=alvo).select_related('decidido_por'),
     })

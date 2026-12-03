@@ -4,141 +4,288 @@
 
 {% block extra_css %}
 <style>
-    /* Progresso (25/11/2026): a jornada do consultor até Pleno — gamificada, com movimento e sem exagero. */
-    .pg-hero { position:relative; overflow:hidden; border-radius:1.5rem; color:#fff;
-               background:radial-gradient(900px 300px at 0% 0%, rgba(255,255,255,.18), transparent 60%),
-                          linear-gradient(135deg,#4F46E5 0%,#7C3AED 45%,#DB2777 100%); }
-    .pg-hero::after { content:''; position:absolute; inset:auto -10% -60% auto; width:28rem; height:28rem; border-radius:999px;
-                      background:radial-gradient(circle, rgba(255,255,255,.16), transparent 65%); pointer-events:none; }
-    .pg-hero-pleno { background:radial-gradient(900px 300px at 0% 0%, rgba(255,255,255,.25), transparent 60%),
-                                linear-gradient(135deg,#B45309 0%,#D97706 40%,#F59E0B 75%,#FBBF24 100%); }
-    .pg-avatar { width:4.25rem; height:4.25rem; border-radius:1.25rem; display:flex; align-items:center; justify-content:center;
-                 font-weight:800; font-size:1.5rem; background:rgba(255,255,255,.18); border:2px solid rgba(255,255,255,.35);
-                 backdrop-filter:blur(6px); }
-    .pg-anel { width:9.5rem; height:9.5rem; }
-    .pg-anel circle { fill:none; stroke-width:12; }
-    .pg-anel .fundo { stroke:rgba(255,255,255,.2); }
-    .pg-anel .frente { stroke:#fff; stroke-linecap:round; transform:rotate(-90deg); transform-origin:50% 50%;
-                       transition:stroke-dashoffset 1.6s cubic-bezier(.22,1,.36,1); filter:drop-shadow(0 0 6px rgba(255,255,255,.6)); }
-    .pg-xp { height:.65rem; border-radius:999px; background:rgba(255,255,255,.2); overflow:hidden; }
-    .pg-xp > span { display:block; height:100%; width:0; border-radius:999px; background:linear-gradient(90deg,#FDE68A,#FFFFFF);
-                    transition:width 1.6s cubic-bezier(.22,1,.36,1); }
-    .pg-selo { display:inline-flex; align-items:center; gap:.4rem; padding:.3rem .75rem; border-radius:999px; font-size:.75rem;
-               font-weight:700; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.3); }
+    /* Plano de Carreira (03/12/2026): a jornada até Pleno redesenhada — trilha animada, filtros e estados claros. */
+    .pg [hidden] { display:none !important; }
+    .pg { --pg-sup:#fff; --pg-sup2:#F8FAFC; --pg-borda:#E9EDF2; --pg-texto:#0F172A; --pg-texto2:#475569; --pg-texto3:#94A3B8; }
+    .pg-hero { position:relative; overflow:hidden; border-radius:1.75rem; color:#fff; isolation:isolate;
+               background:radial-gradient(900px 320px at 0% 0%, rgba(255,255,255,.18), transparent 60%),
+                          linear-gradient(135deg,#4338CA 0%,#7C3AED 45%,#DB2777 100%);
+               box-shadow:0 24px 48px -28px rgba(76,29,149,.65); }
+    .pg-hero-pleno { background:radial-gradient(900px 320px at 0% 0%, rgba(255,255,255,.25), transparent 60%),
+                                linear-gradient(135deg,#B45309 0%,#D97706 40%,#F59E0B 75%,#FBBF24 100%);
+                     box-shadow:0 24px 48px -28px rgba(180,83,9,.7); }
+    .pg-bolha { position:absolute; border-radius:999px; pointer-events:none; z-index:-1; filter:blur(2px);
+                background:radial-gradient(circle at 30% 30%, rgba(255,255,255,.28), rgba(255,255,255,0) 70%);
+                animation:pgFlutua 14s ease-in-out infinite; }
+    .pg-bolha.b1 { width:22rem; height:22rem; right:-6rem; top:-8rem; }
+    .pg-bolha.b2 { width:12rem; height:12rem; left:38%; bottom:-6rem; animation-duration:18s; animation-delay:-4s; }
+    .pg-bolha.b3 { width:7rem; height:7rem; left:-2rem; top:40%; animation-duration:11s; animation-delay:-7s; }
+    @keyframes pgFlutua { 0%,100% { transform:translate(0,0) scale(1); } 50% { transform:translate(14px,-18px) scale(1.06); } }
+    .pg-entra { animation:pgEntra .7s cubic-bezier(.22,1,.36,1) both; animation-delay:var(--d,0s); }
+    @keyframes pgEntra { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:none; } }
 
-    /* O caminho: uma trilha com as estações (uma por requisito). */
+    .pg-avatar { position:relative; width:4.5rem; height:4.5rem; border-radius:1.35rem; display:flex; align-items:center; justify-content:center;
+                 font-weight:800; font-size:1.55rem; background:rgba(255,255,255,.18); border:2px solid rgba(255,255,255,.4);
+                 backdrop-filter:blur(6px); box-shadow:0 10px 24px -12px rgba(0,0,0,.45); }
+    .pg-avatar-nivel { position:absolute; right:-.5rem; bottom:-.5rem; width:1.75rem; height:1.75rem; border-radius:.7rem;
+                       display:flex; align-items:center; justify-content:center; font-size:.75rem; background:#fff; color:#7C3AED;
+                       box-shadow:0 4px 10px rgba(0,0,0,.2); }
+    .pg-hero-pleno .pg-avatar-nivel { color:#D97706; }
+
+    /* Jr → Pleno: a régua dos níveis. */
+    .pg-niveis { display:flex; align-items:center; gap:.6rem; }
+    .pg-nivel { display:inline-flex; align-items:center; gap:.4rem; padding:.35rem .8rem; border-radius:999px; font-size:.75rem;
+                font-weight:700; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.3); white-space:nowrap; }
+    .pg-nivel.atual { background:#fff; color:#4C1D95; border-color:#fff; box-shadow:0 6px 16px -6px rgba(0,0,0,.35); }
+    .pg-hero-pleno .pg-nivel.atual { color:#92400E; }
+    .pg-regua { position:relative; flex:1; min-width:3rem; height:.5rem; border-radius:999px; background:rgba(255,255,255,.22); overflow:hidden; }
+    .pg-regua > span, .pg-xp > span { position:absolute; inset:0 auto 0 0; border-radius:999px; transform-origin:left;
+                                      transform:scaleX(0); transition:transform 1.6s cubic-bezier(.22,1,.36,1) .25s; }
+    .pg-regua > span { background:linear-gradient(90deg,#FDE68A,#fff); }
+    .pg-pronto .pg-regua > span, .pg-pronto .pg-xp > span { transform:scaleX(1); }
+    .pg-xp { position:relative; height:.7rem; border-radius:999px; background:rgba(255,255,255,.2); overflow:hidden; }
+    .pg-xp > span { background:linear-gradient(90deg,#FDE68A,#FFFFFF); }
+    .pg-xp > span::after { content:''; position:absolute; inset:0; border-radius:inherit;
+                           background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent); background-size:50% 100%;
+                           background-repeat:no-repeat; animation:pgVarre 2.8s ease-in-out infinite 1.8s; }
+    @keyframes pgVarre { from { background-position:-60% 0; } to { background-position:160% 0; } }
+
+    .pg-anel { width:10rem; height:10rem; }
+    .pg-anel circle { fill:none; stroke-width:11; }
+    .pg-anel .fundo { stroke:rgba(255,255,255,.2); }
+    .pg-anel .frente { stroke:url(#pgAnelCor); stroke-linecap:round; transform:rotate(-90deg); transform-origin:50% 50%;
+                       transition:stroke-dashoffset 1.8s cubic-bezier(.22,1,.36,1); filter:drop-shadow(0 0 6px rgba(255,255,255,.55)); }
+    .pg-mini { display:flex; flex-direction:column; align-items:center; gap:.1rem; min-width:4.6rem; padding:.55rem .6rem; border-radius:1rem;
+               background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.22); backdrop-filter:blur(6px); }
+    .pg-mini b { font-size:1.35rem; line-height:1; font-weight:800; }
+    .pg-mini small { font-size:.65rem; font-weight:600; opacity:.9; text-align:center; line-height:1.15; }
+    .pg-perto { display:flex; align-items:center; gap:.7rem; padding:.6rem .75rem; border-radius:1rem; background:rgba(15,23,42,.18);
+                border:1px solid rgba(255,255,255,.2); text-align:left; transition:background .2s ease, transform .2s ease; }
+    .pg-perto:hover { background:rgba(15,23,42,.28); transform:translateY(-1px); }
+
+    /* O mapa: as 7 estações num relance. */
+    .pg-mapa { display:flex; align-items:center; gap:0; overflow-x:auto; padding:.4rem .25rem .6rem; scrollbar-width:none; }
+    .pg-mapa::-webkit-scrollbar { display:none; }
+    .pg-mapa-ponto { position:relative; flex-shrink:0; width:2.75rem; height:2.75rem; border-radius:.95rem; display:flex; align-items:center;
+                     justify-content:center; font-size:.95rem; color:#fff; background:var(--c); border:0; cursor:pointer;
+                     box-shadow:0 6px 14px -8px var(--c); transition:transform .2s cubic-bezier(.34,1.56,.64,1); }
+    .pg-mapa-ponto:hover, .pg-mapa-ponto:focus-visible { transform:translateY(-3px) scale(1.06); outline:none; }
+    .pg-mapa-ponto.falta { background:var(--pg-sup); color:var(--c); box-shadow:inset 0 0 0 2px var(--c); }
+    .pg-mapa-ponto.aguardando { background:var(--pg-sup2); color:var(--pg-texto3); box-shadow:inset 0 0 0 2px #CBD5E1; }
+    .pg-mapa-ponto.ok::after { content:'\f00c'; font-family:'Font Awesome 6 Free'; font-weight:900; position:absolute; right:-.3rem; top:-.3rem;
+                               width:1.05rem; height:1.05rem; border-radius:999px; background:#10B981; color:#fff; font-size:.5rem;
+                               display:flex; align-items:center; justify-content:center; border:2px solid var(--pg-sup); }
+    .pg-mapa-elo { flex:1 0 1rem; min-width:1rem; height:3px; border-radius:3px; background:#E2E8F0; position:relative; overflow:hidden; }
+    .pg-mapa-elo.ok > span { position:absolute; inset:0; background:linear-gradient(90deg,#10B981,#34D399); transform-origin:left;
+                             transform:scaleX(0); transition:transform .5s ease; transition-delay:var(--d,0s); }
+    .pg-pronto .pg-mapa-elo.ok > span { transform:scaleX(1); }
+    .pg-mapa-fim { flex-shrink:0; width:2.75rem; height:2.75rem; border-radius:999px; display:flex; align-items:center; justify-content:center;
+                   background:#FEF3C7; color:#D97706; font-size:1rem; }
+    .pg-mapa-fim.ok { background:linear-gradient(135deg,#F59E0B,#FBBF24); color:#fff; }
+
+    /* Filtros. */
+    .pg-filtros { display:inline-flex; gap:.25rem; padding:.25rem; border-radius:999px; background:var(--pg-sup2); border:1px solid var(--pg-borda);
+                  overflow-x:auto; max-width:100%; scrollbar-width:none; }
+    .pg-filtros::-webkit-scrollbar { display:none; }
+    .pg-filtro { display:inline-flex; align-items:center; gap:.35rem; padding:.4rem .8rem; border-radius:999px; font-size:.75rem; font-weight:700;
+                 color:var(--pg-texto2); white-space:nowrap; transition:background .2s ease, color .2s ease, box-shadow .2s ease; }
+    .pg-filtro em { font-style:normal; font-size:.65rem; padding:.05rem .4rem; border-radius:999px; background:rgba(100,116,139,.14); }
+    .pg-filtro.ativo { background:var(--pg-sup); color:var(--pg-texto); box-shadow:0 2px 8px -2px rgba(15,23,42,.18); }
+    .pg-filtro.ativo em { background:#4F46E5; color:#fff; }
+
+    /* A trilha: uma estação por requisito. */
     .pg-trilha { position:relative; }
     .pg-trilha::before { content:''; position:absolute; left:1.6rem; top:1rem; bottom:1rem; width:4px; border-radius:4px;
                          background:linear-gradient(180deg,#C7D2FE,#FBCFE8); }
     @media (min-width:1024px) { .pg-trilha::before { left:50%; transform:translateX(-50%); } }
     .pg-estacao { position:relative; display:flex; gap:1rem; align-items:flex-start; opacity:0; transform:translateY(18px);
-                  transition:opacity .6s ease, transform .6s cubic-bezier(.22,1,.36,1); }
+                  transition:opacity .55s ease, transform .55s cubic-bezier(.22,1,.36,1); }
     .pg-estacao.visivel { opacity:1; transform:none; }
+    .pg-estacao.pg-some { opacity:0 !important; transform:scale(.96) translateY(8px) !important; }
+    .pg-estacao.pg-destaque .pg-cartao { animation:pgDestaque 1.4s ease; }
+    @keyframes pgDestaque { 0%,100% { box-shadow:0 1px 2px rgba(16,24,40,.04); } 30% { box-shadow:0 0 0 4px var(--c), 0 18px 30px -16px var(--c); } }
     .pg-no { position:relative; z-index:1; flex-shrink:0; width:3.25rem; height:3.25rem; border-radius:1rem; display:flex;
              align-items:center; justify-content:center; font-size:1.15rem; color:#fff; background:var(--c);
-             box-shadow:0 8px 18px -8px var(--c); }
+             box-shadow:0 8px 18px -8px var(--c); transition:transform .3s cubic-bezier(.34,1.56,.64,1); }
+    .pg-estacao:hover .pg-no { transform:rotate(-6deg) scale(1.06); }
     .pg-estacao.ok .pg-no::after { content:'\f00c'; font-family:'Font Awesome 6 Free'; font-weight:900; position:absolute; right:-.45rem;
              bottom:-.45rem; width:1.35rem; height:1.35rem; border-radius:999px; background:#10B981; color:#fff; font-size:.65rem;
              display:flex; align-items:center; justify-content:center; border:2px solid #fff; }
+    .pg-estacao.falta .pg-no { animation:pgPulsoCor 2.4s ease-in-out infinite; }
+    @keyframes pgPulsoCor { 0%,100% { box-shadow:0 8px 18px -8px var(--c), 0 0 0 0 rgba(251,191,36,.45); }
+                            50% { box-shadow:0 8px 18px -8px var(--c), 0 0 0 9px rgba(251,191,36,0); } }
     .pg-estacao.aguardando .pg-no { background:#CBD5E1; box-shadow:none; }
-    .pg-cartao { flex:1; min-width:0; background:#fff; border:1px solid #E9EDF2; border-radius:1.15rem; padding:1rem 1.1rem;
-                 box-shadow:0 1px 2px rgba(16,24,40,.04); transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
-    .pg-cartao:hover { transform:translateY(-2px); box-shadow:0 12px 24px -14px var(--c); border-color:var(--c); }
+    .pg-cartao { position:relative; flex:1; min-width:0; background:var(--pg-sup); border:1px solid var(--pg-borda); border-radius:1.25rem;
+                 padding:1rem 1.1rem; box-shadow:0 1px 2px rgba(16,24,40,.04); overflow:hidden;
+                 transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+    .pg-cartao::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--c); opacity:.85; }
+    .pg-cartao:hover { transform:translateY(-3px); box-shadow:0 16px 28px -16px var(--c); border-color:var(--c); }
     .pg-estacao.ok .pg-cartao { background:linear-gradient(180deg,#F0FDF4,#FFFFFF); border-color:#BBF7D0; }
-    .pg-estacao.ok .pg-cartao::before { content:''; position:absolute; }
-    .pg-barra { height:.55rem; border-radius:999px; background:#EEF2F7; overflow:hidden; }
-    .pg-barra > span { display:block; height:100%; width:0; border-radius:999px; background:var(--c);
-                       transition:width 1.2s cubic-bezier(.22,1,.36,1); }
+    .pg-estacao.ok .pg-cartao::before { background:#10B981; }
+    .pg-estacao.aguardando .pg-cartao { border-style:dashed; }
+    .pg-estacao.aguardando .pg-cartao::before { background:#CBD5E1; }
+    .pg-barra { position:relative; flex:1; height:.55rem; border-radius:999px; background:#EEF2F7; overflow:hidden; }
+    .pg-barra > span { position:absolute; inset:0 auto 0 0; border-radius:999px; background:var(--c); transform-origin:left;
+                       transform:scaleX(0); transition:transform 1.2s cubic-bezier(.22,1,.36,1) .15s; }
+    .pg-estacao.visivel .pg-barra > span { transform:scaleX(1); }
     .pg-estacao.ok .pg-barra > span { background:linear-gradient(90deg,#10B981,#34D399); }
-    .pg-chip { display:inline-flex; align-items:center; gap:.3rem; padding:.15rem .55rem; border-radius:999px; font-size:.68rem; font-weight:700; }
+    .pg-pct { font-size:.72rem; font-weight:800; color:var(--c); min-width:2.6rem; text-align:right; }
+    .pg-estacao.ok .pg-pct { color:#059669; }
+    .pg-chip { display:inline-flex; align-items:center; gap:.3rem; padding:.2rem .6rem; border-radius:999px; font-size:.68rem; font-weight:700; white-space:nowrap; }
     .pg-chip-ok { background:#DCFCE7; color:#166534; }
     .pg-chip-falta { background:#FEF3C7; color:#92400E; }
     .pg-chip-aguardando { background:#F1F5F9; color:#64748B; }
+    .pg-dica { display:flex; gap:.5rem; align-items:flex-start; margin-top:.6rem; padding:.55rem .7rem; border-radius:.8rem; font-size:.75rem;
+               background:var(--pg-sup2); color:var(--pg-texto2); }
+    .pg-estacao.falta .pg-dica { background:#FFFBEB; color:#92400E; }
+    .pg-estacao.ok .pg-dica { background:rgba(16,185,129,.08); color:#166534; }
+    .pg-como-botao { margin-top:.55rem; display:inline-flex; align-items:center; gap:.35rem; font-size:.72rem; font-weight:700; color:var(--pg-texto3);
+                     background:none; border:0; padding:0; cursor:pointer; transition:color .2s; }
+    .pg-como-botao:hover { color:var(--pg-texto2); }
+    .pg-como-botao i { transition:transform .3s ease; }
+    .pg-como-botao[aria-expanded="true"] i { transform:rotate(180deg); }
+    .pg-como { display:grid; grid-template-rows:0fr; transition:grid-template-rows .35s ease; }
+    .pg-como > div { overflow:hidden; }
+    .pg-como.aberto { grid-template-rows:1fr; }
     .pg-brilho { position:relative; overflow:hidden; }
     .pg-brilho::after { content:''; position:absolute; top:0; left:-60%; width:40%; height:100%; transform:skewX(-20deg);
                         background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent); animation:pgBrilho 3.5s ease-in-out infinite; }
     @keyframes pgBrilho { 0%,60% { left:-60%; } 100% { left:130%; } }
     @media (min-width:1024px) {
         .pg-estacao { width:calc(50% - 2rem); }
-        .pg-estacao.direita { margin-left:auto; flex-direction:row-reverse; text-align:right; }
-        .pg-estacao.direita .pg-cartao { text-align:left; }
+        .pg-estacao.direita { margin-left:auto; flex-direction:row-reverse; }
         .pg-estacao .pg-no { position:absolute; top:.5rem; }
         .pg-estacao.esquerda .pg-no { right:-3.65rem; }
         .pg-estacao.direita .pg-no { left:-3.65rem; }
+        .pg-estacao.esquerda .pg-cartao::before { left:auto; right:0; }
     }
     /* Na tela do SUPERADMIN a trilha divide a largura com os lançamentos: uma coluna só. */
     @media (min-width:1024px) {
         .pg-trilha-simples::before { left:1.6rem; transform:none; }
         .pg-trilha-simples .pg-estacao { width:auto; }
-        .pg-trilha-simples .pg-estacao.direita { margin-left:0; flex-direction:row; text-align:left; }
+        .pg-trilha-simples .pg-estacao.direita { margin-left:0; flex-direction:row; }
         .pg-trilha-simples .pg-estacao .pg-no { position:relative; top:auto; left:auto; right:auto; }
+        .pg-trilha-simples .pg-estacao.esquerda .pg-cartao::before { left:0; right:auto; }
     }
+    .pg-final { display:flex; justify-content:center; }
+    .pg-final-cartao { display:flex; align-items:center; gap:1rem; padding:1rem 1.25rem; border-radius:1.25rem; position:relative; z-index:1;
+                       background:linear-gradient(135deg,#FFFBEB,#FEF3C7); border:1px solid #FDE68A; max-width:28rem; }
+    .pg-final-cartao.ok { background:linear-gradient(135deg,#F59E0B,#FBBF24); border-color:#F59E0B; color:#fff; }
+    .pg-coroa { width:3.25rem; height:3.25rem; border-radius:1rem; display:flex; align-items:center; justify-content:center; font-size:1.35rem;
+                background:#fff; color:#D97706; box-shadow:0 8px 18px -10px #D97706; flex-shrink:0; }
+    .pg-vazio { text-align:center; padding:2.5rem 1rem; border-radius:1.25rem; border:1px dashed var(--pg-borda); background:var(--pg-sup);
+                color:var(--pg-texto2); animation:pgEntra .45s ease both; }
+    .pg-vazio-icone { width:3.5rem; height:3.5rem; margin:0 auto .75rem; border-radius:1.1rem; display:flex; align-items:center; justify-content:center;
+                      font-size:1.4rem; background:linear-gradient(135deg,#EEF2FF,#FCE7F3); color:#7C3AED; }
     .pg-pulso { animation:pgPulso 2s ease-in-out infinite; }
     @keyframes pgPulso { 0%,100% { box-shadow:0 0 0 0 rgba(99,102,241,.45); } 50% { box-shadow:0 0 0 10px rgba(99,102,241,0); } }
+    .pg-aviso { display:flex; flex-direction:column; gap:1rem; border-radius:1.25rem; padding:1rem 1.25rem; }
+    @media (min-width:640px) { .pg-aviso { flex-direction:row; align-items:center; } }
+
+    /* Lado do SUPERADMIN. */
+    .pg-lado { background:var(--pg-sup); border:1px solid var(--pg-borda); border-radius:1.25rem; padding:1rem; box-shadow:0 1px 2px rgba(16,24,40,.04); }
+    .pg-lado-titulo { display:flex; align-items:center; gap:.6rem; font-weight:800; color:var(--pg-texto); }
+    .pg-lado-icone { width:2rem; height:2rem; border-radius:.7rem; display:flex; align-items:center; justify-content:center; font-size:.85rem; }
+    .pg-campo { width:100%; border:1px solid #E2E8F0; border-radius:.75rem; padding:.5rem .75rem; font-size:.85rem; background:#fff;
+                transition:border-color .2s ease, box-shadow .2s ease; }
+    .pg-campo:focus { outline:none; border-color:#818CF8; box-shadow:0 0 0 3px rgba(129,140,248,.25); }
+    .pg-botao { transition:transform .15s ease, filter .2s ease, background .2s ease; }
+    .pg-botao:active { transform:scale(.97); }
+    @media (min-width:1024px) { .pg-lado-fixo { position:sticky; top:5rem; } }
+
     .pg-modal { position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:1rem;
                 background:rgba(15,23,42,.55); backdrop-filter:blur(3px); opacity:0; pointer-events:none; transition:opacity .3s ease; }
     .pg-modal.aberto { opacity:1; pointer-events:auto; }
     .pg-modal > div { transform:scale(.85) translateY(20px); transition:transform .45s cubic-bezier(.34,1.56,.64,1); }
     .pg-modal.aberto > div { transform:none; }
     #pgConfete { position:fixed; inset:0; pointer-events:none; z-index:80; }
-    .pg-campo { width:100%; border:1px solid #E2E8F0; border-radius:.7rem; padding:.45rem .7rem; font-size:.85rem; }
+
     @media (prefers-reduced-motion: reduce) {
-        .pg-estacao { opacity:1; transform:none; transition:none; }
-        .pg-anel .frente, .pg-xp > span, .pg-barra > span { transition:none; }
-        .pg-brilho::after, .pg-pulso { animation:none; }
+        .pg-estacao, .pg-estacao.pg-some { opacity:1; transform:none; transition:none; }
+        .pg-anel .frente, .pg-regua > span, .pg-xp > span, .pg-barra > span, .pg-mapa-elo.ok > span, .pg-como { transition:none; }
+        .pg-regua > span, .pg-xp > span, .pg-barra > span, .pg-mapa-elo.ok > span { transform:scaleX(1); }
+        .pg-brilho::after, .pg-pulso, .pg-bolha, .pg-entra, .pg-vazio, .pg-xp > span::after, .pg-estacao.falta .pg-no,
+        .pg-estacao.pg-destaque .pg-cartao { animation:none; }
+        .pg-cartao:hover, .pg-mapa-ponto:hover, .pg-estacao:hover .pg-no { transform:none; }
     }
-    html.dark .pg-cartao { background:var(--tema-superficie); border-color:var(--tema-borda); }
+    html.dark .pg { --pg-sup:var(--tema-superficie); --pg-sup2:var(--tema-superficie-2); --pg-borda:var(--tema-borda);
+                    --pg-texto:var(--tema-texto); --pg-texto2:var(--tema-texto-2); --pg-texto3:var(--tema-texto-3); }
     html.dark .pg-estacao.ok .pg-cartao { background:linear-gradient(180deg, rgba(16,185,129,.12), var(--tema-superficie)); border-color:rgba(16,185,129,.35); }
-    html.dark .pg-barra { background:var(--tema-superficie-3); }
+    html.dark .pg-barra, html.dark .pg-mapa-elo { background:var(--tema-superficie-3); }
     html.dark .pg-trilha::before { background:linear-gradient(180deg, rgba(99,102,241,.45), rgba(236,72,153,.45)); }
     html.dark .pg-estacao.ok .pg-no::after { border-color:var(--tema-superficie); }
+    html.dark .pg-estacao.aguardando .pg-no, html.dark .pg-mapa-ponto.aguardando { background:var(--tema-superficie-3); color:var(--tema-texto-3); }
+    html.dark .pg-estacao.falta .pg-dica { background:rgba(251,191,36,.1); color:#FCD34D; }
+    html.dark .pg-estacao.ok .pg-dica { background:rgba(16,185,129,.1); color:#6EE7B7; }
+    html.dark .pg-chip-ok { background:rgba(16,185,129,.18); color:#6EE7B7; }
+    html.dark .pg-chip-falta { background:rgba(251,191,36,.16); color:#FCD34D; }
+    html.dark .pg-chip-aguardando { background:var(--tema-superficie-3); color:var(--tema-texto-2); }
+    html.dark .pg-final-cartao:not(.ok) { background:rgba(245,158,11,.1); border-color:rgba(245,158,11,.35); }
     html.dark .pg-campo { background:var(--tema-superficie-2); border-color:var(--tema-borda); color:var(--tema-texto); }
+    html.dark .pg-vazio-icone { background:var(--tema-superficie-3); }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto" data-progresso>
+<div class="pg max-w-6xl mx-auto" data-progresso>
     {% if modo_superadmin %}
-    <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <a href="{% url 'carreira:painel' %}" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"><i class="fas fa-arrow-left text-xs"></i>Painel do Progresso</a>
+    <div class="mb-3 flex flex-wrap items-center gap-2 text-sm pg-entra">
+        <a href="{% url 'carreira:painel' %}" class="pg-botao inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"><i class="fas fa-arrow-left text-xs"></i>Painel do Plano de Carreira</a>
         <span class="text-gray-500">Você está vendo a jornada de <strong>{{ pessoa.full_name }}</strong> como SUPERADMIN (com os números do comitê).</span>
     </div>
     {% endif %}
 
     {# ------------------------------------------------------------------ topo #}
-    <section class="pg-hero {% if pleno %}pg-hero-pleno{% endif %} p-5 sm:p-7 mb-6">
-        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center gap-6">
+    <section class="pg-hero {% if pleno %}pg-hero-pleno{% endif %} p-5 sm:p-7 mb-5">
+        <span class="pg-bolha b1"></span><span class="pg-bolha b2"></span><span class="pg-bolha b3"></span>
+        <div class="flex flex-col lg:flex-row lg:items-center gap-6">
             <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-4">
-                    <div class="pg-avatar">{{ pessoa.first_name|slice:":1"|upper }}{{ pessoa.last_name|slice:":1"|upper }}</div>
+                <div class="flex items-center gap-4 pg-entra">
+                    <div class="pg-avatar">{{ pessoa.first_name|slice:":1"|upper }}{{ pessoa.last_name|slice:":1"|upper }}
+                        <span class="pg-avatar-nivel"><i class="fas {% if pleno %}fa-crown{% else %}fa-seedling{% endif %}"></i></span></div>
                     <div class="min-w-0">
                         <p class="text-xs uppercase tracking-widest opacity-80 font-semibold">Plano de Carreira</p>
                         <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight truncate">{% if eu_mesmo %}Olá, {{ pessoa.first_name|title }}!{% else %}{{ pessoa.full_name }}{% endif %}</h1>
-                        <p class="text-sm opacity-90">{% if pessoa.sector %}{{ pessoa.sector.name }} · {% endif %}{{ pessoa.job_title|default:"Consultor"|title }}</p>
+                        <p class="text-sm opacity-90 truncate">{% if pessoa.sector %}{{ pessoa.sector.name }} · {% endif %}{{ pessoa.job_title|default:"Consultor"|title }}</p>
                     </div>
                 </div>
-                <div class="mt-5 flex flex-wrap items-center gap-2">
-                    <span class="pg-selo"><i class="fas fa-seedling"></i>Consultor Jr</span>
-                    <i class="fas fa-arrow-right-long opacity-70"></i>
-                    <span class="pg-selo {% if pleno %}pg-brilho{% endif %}"><i class="fas fa-crown"></i>Consultor Pleno</span>
+
+                <div class="mt-5 pg-niveis pg-entra" style="--d:.08s">
+                    <span class="pg-nivel {% if not pleno %}atual{% endif %}"><i class="fas fa-seedling"></i>Consultor Jr</span>
+                    <span class="pg-regua" title="{{ percentual }}% do caminho"><span style="width:{% if pleno %}100{% else %}{{ percentual }}{% endif %}%"></span></span>
+                    <span class="pg-nivel {% if pleno %}atual pg-brilho{% endif %}"><i class="fas fa-crown"></i>Consultor Pleno</span>
                 </div>
-                <div class="mt-5 max-w-md">
+
+                <div class="mt-5 max-w-md pg-entra" style="--d:.14s">
                     <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
                         <span><i class="fas fa-bolt mr-1"></i>XP da jornada</span>
                         <span><span data-contar="{{ xp }}">0</span> / {{ xp_total }}</span>
                     </div>
-                    <div class="pg-xp"><span data-largura="{% widthratio xp xp_total 100 %}"></span></div>
+                    <div class="pg-xp"><span style="width:{% widthratio xp xp_total 100 %}%"></span></div>
                 </div>
-                <p class="mt-4 text-sm sm:text-base opacity-95 max-w-xl">
+
+                <p class="mt-4 text-sm sm:text-base opacity-95 max-w-xl pg-entra" style="--d:.2s">
                     {% if pleno %}Você chegou lá: <strong>Consultor Pleno</strong>. Seu certificado está aqui embaixo.
                     {% elif concluiu %}Todos os requisitos cumpridos! Seu pedido de promoção está com o SUPERADMIN.
                     {% elif cumpridos == 0 %}Seu caminho até Pleno começa aqui. Veja abaixo o que falta em cada etapa.
                     {% else %}Você já conquistou <strong>{{ cumpridos }} de {{ total }}</strong> requisitos. Falta{{ faltam|pluralize:"m" }} {{ faltam }} — veja abaixo o que fazer em cada um.{% endif %}
                 </p>
+
+                {% if mais_perto and not pleno %}
+                <button type="button" class="pg-perto mt-4 pg-entra" style="--d:.26s" data-ir="{{ mais_perto.chave }}">
+                    <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:{{ mais_perto.cor }}"><i class="fas {{ mais_perto.icone }}"></i></span>
+                    <span class="min-w-0"><span class="block text-[11px] uppercase tracking-wide opacity-80 font-bold">Mais perto de conquistar</span>
+                        <span class="block text-sm font-bold truncate">{{ mais_perto.titulo }} · {{ mais_perto.progresso_pct }}%</span></span>
+                    <i class="fas fa-arrow-down ml-1 opacity-80"></i>
+                </button>
+                {% endif %}
             </div>
-            <div class="flex items-center gap-5 self-center">
+
+            <div class="flex flex-col items-center gap-4 self-center pg-entra" style="--d:.1s">
                 <div class="relative">
                     <svg class="pg-anel" viewBox="0 0 120 120" aria-hidden="true">
+                        <defs><linearGradient id="pgAnelCor" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#FFFFFF"></stop><stop offset="100%" stop-color="#FDE68A"></stop></linearGradient></defs>
                         <circle class="fundo" cx="60" cy="60" r="52"></circle>
                         <circle class="frente" cx="60" cy="60" r="52" stroke-dasharray="326.73" stroke-dashoffset="326.73" data-anel="{{ percentual }}"></circle>
                     </svg>
@@ -147,56 +294,80 @@
                         <p class="text-[11px] font-semibold opacity-90 mt-1">{{ cumpridos }} de {{ total }}</p>
                     </div>
                 </div>
+                <div class="flex gap-2">
+                    <div class="pg-mini"><b data-contar="{{ n_ok }}">0</b><small><i class="fas fa-circle-check"></i> conquistados</small></div>
+                    <div class="pg-mini"><b data-contar="{{ n_falta }}">0</b><small><i class="fas fa-person-running"></i> em andamento</small></div>
+                    <div class="pg-mini"><b data-contar="{{ n_aguardando }}">0</b><small><i class="fas fa-clock"></i> aguardando</small></div>
+                </div>
             </div>
         </div>
     </section>
 
     {# ---------------------------------------------------------- situação do pedido #}
     {% if pleno %}
-    <div class="mb-6 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-yellow-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4" data-situacao="pleno">
+    <div class="pg-aviso pg-entra mb-5 border border-amber-200 bg-gradient-to-r from-amber-50 to-yellow-50" data-situacao="pleno">
         <div class="w-12 h-12 rounded-2xl bg-amber-400 text-white flex items-center justify-center text-xl shrink-0 pg-brilho"><i class="fas fa-trophy"></i></div>
         <div class="flex-1"><p class="font-bold text-amber-900">Promoção a Pleno aprovada{% if perfil.promovido_em %} em {{ perfil.promovido_em|date:"d/m/Y" }}{% endif %}!</p>
             <p class="text-sm text-amber-800">Parabéns pela dedicação. Guarde seu certificado.</p></div>
-        <a href="{% if eu_mesmo %}{% url 'carreira:certificado' %}{% else %}{% url 'carreira:certificado_de' pessoa.pk %}{% endif %}" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-semibold hover:bg-amber-600"><i class="fas fa-award"></i>Ver certificado</a>
+        <a href="{% if eu_mesmo %}{% url 'carreira:certificado' %}{% else %}{% url 'carreira:certificado_de' pessoa.pk %}{% endif %}" class="pg-botao inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white font-semibold hover:bg-amber-600"><i class="fas fa-award"></i>Ver certificado</a>
     </div>
     {% elif pedido and pedido.situacao == 'ANALISE' %}
-    <div class="mb-6 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4" data-situacao="analise">
+    <div class="pg-aviso pg-entra mb-5 border border-indigo-200 bg-indigo-50" data-situacao="analise">
         <div class="w-12 h-12 rounded-2xl bg-indigo-500 text-white flex items-center justify-center text-xl shrink-0 pg-pulso"><i class="fas fa-hourglass-half"></i></div>
         <div class="flex-1"><p class="font-bold text-indigo-900">Enviado para análise do SUPERADMIN</p>
             <p class="text-sm text-indigo-800">Desde {{ pedido.criado_em|date:"d/m/Y" }}. Você recebe um aviso assim que houver decisão.</p></div>
-        {% if concluiu %}<a href="{% if eu_mesmo %}{% url 'carreira:certificado' %}{% else %}{% url 'carreira:certificado_de' pessoa.pk %}{% endif %}" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700"><i class="fas fa-award"></i>Certificado da jornada</a>{% endif %}
+        {% if concluiu %}<a href="{% if eu_mesmo %}{% url 'carreira:certificado' %}{% else %}{% url 'carreira:certificado_de' pessoa.pk %}{% endif %}" class="pg-botao inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700"><i class="fas fa-award"></i>Certificado da jornada</a>{% endif %}
     </div>
     {% elif pedido and pedido.situacao == 'NAO_AGORA' %}
-    <div class="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5" data-situacao="nao_agora">
-        <p class="font-bold text-slate-800"><i class="fas fa-comment-dots mr-1.5 text-slate-500"></i>Retorno do pedido de {{ pedido.criado_em|date:"d/m/Y" }}: ainda não</p>
-        {% if pedido.parecer %}<p class="text-sm text-slate-700 mt-1">“{{ pedido.parecer }}”</p>{% endif %}
-        <p class="text-xs text-slate-500 mt-1">Continue cumprindo os requisitos: um novo pedido sai sozinho no próximo trimestre.</p>
+    <div class="pg-aviso pg-entra mb-5 border border-slate-200 bg-slate-50" data-situacao="nao_agora">
+        <div class="w-12 h-12 rounded-2xl bg-slate-400 text-white flex items-center justify-center text-xl shrink-0"><i class="fas fa-comment-dots"></i></div>
+        <div class="flex-1">
+            <p class="font-bold text-slate-800">Retorno do pedido de {{ pedido.criado_em|date:"d/m/Y" }}: ainda não</p>
+            {% if pedido.parecer %}<p class="text-sm text-slate-700 mt-1">“{{ pedido.parecer }}”</p>{% endif %}
+            <p class="text-xs text-slate-500 mt-1">Continue cumprindo os requisitos: um novo pedido sai sozinho no próximo trimestre.</p>
+        </div>
     </div>
     {% endif %}
 
+    {# ---------------------------------------------------------- mapa rápido #}
+    <nav class="pg-lado mb-5 pg-entra" style="--d:.18s" aria-label="Requisitos num relance">
+        <div class="flex items-center justify-between gap-2 mb-1">
+            <p class="text-xs font-bold uppercase tracking-wide text-gray-500"><i class="fas fa-route mr-1"></i>Seu mapa até Pleno</p>
+            <p class="text-xs text-gray-400 hidden sm:block">Toque numa etapa para ir até ela</p>
+        </div>
+        <div class="pg-mapa">
+            {% for r in requisitos %}
+            <button type="button" class="pg-mapa-ponto {{ r.situacao }}" style="--c:{{ r.cor }}" data-ir="{{ r.chave }}" title="{{ r.titulo }} · {{ r.progresso_pct }}%" aria-label="{{ r.titulo }}"><i class="fas {{ r.icone }}"></i></button>
+            <span class="pg-mapa-elo {% if r.situacao == 'ok' %}ok{% endif %}" style="--d:{{ forloop.counter0 }}00ms"><span></span></span>
+            {% endfor %}
+            <span class="pg-mapa-fim {% if concluiu or pleno %}ok pg-brilho{% endif %}" title="Consultor Pleno"><i class="fas fa-crown"></i></span>
+        </div>
+    </nav>
+
     <div class="grid {% if modo_superadmin %}lg:grid-cols-3{% endif %} gap-6">
         <div class="{% if modo_superadmin %}lg:col-span-2{% endif %} min-w-0">
-            <div class="flex items-end justify-between gap-3 mb-4">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
                 <div>
                     <h2 class="text-lg font-bold text-gray-900">O caminho até Pleno</h2>
                     <p class="text-sm text-gray-500">{{ total }} requisitos. Cada um conquistado acende na trilha.</p>
                 </div>
-                <div class="hidden sm:flex items-center gap-3 text-xs text-gray-500">
-                    <span><span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1"></span>Conquistado</span>
-                    <span><span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 mr-1"></span>Em andamento</span>
-                    <span><span class="inline-block w-2.5 h-2.5 rounded-full bg-slate-300 mr-1"></span>Aguardando dado</span>
+                <div class="pg-filtros" role="tablist" aria-label="Filtrar requisitos">
+                    <button type="button" class="pg-filtro ativo" data-filtro="todos" role="tab" aria-selected="true">Todos <em>{{ total }}</em></button>
+                    <button type="button" class="pg-filtro" data-filtro="ok" role="tab" aria-selected="false"><i class="fas fa-circle-check text-emerald-500"></i>Conquistado <em>{{ n_ok }}</em></button>
+                    <button type="button" class="pg-filtro" data-filtro="falta" role="tab" aria-selected="false"><i class="fas fa-person-running text-amber-500"></i>Em andamento <em>{{ n_falta }}</em></button>
+                    <button type="button" class="pg-filtro" data-filtro="aguardando" role="tab" aria-selected="false"><i class="fas fa-clock text-slate-400"></i>Aguardando dado <em>{{ n_aguardando }}</em></button>
                 </div>
             </div>
 
             {# --------------------------------------------------------------- trilha #}
-            <div class="pg-trilha {% if modo_superadmin %}pg-trilha-simples{% endif %} space-y-5 lg:space-y-6">
+            <div class="pg-trilha {% if modo_superadmin %}pg-trilha-simples{% endif %} space-y-5 lg:space-y-6" data-trilha>
                 {% for r in requisitos %}
-                <article class="pg-estacao {{ r.situacao }} {% cycle 'esquerda' 'direita' %}" style="--c:{{ r.cor }}" data-requisito="{{ r.chave }}" data-situacao="{{ r.situacao }}">
+                <article id="req-{{ r.chave }}" class="pg-estacao {{ r.situacao }} {% cycle 'esquerda' 'direita' %}" style="--c:{{ r.cor }}" data-requisito="{{ r.chave }}" data-situacao="{{ r.situacao }}">
                     <div class="pg-no" title="{{ r.titulo }}"><i class="fas {{ r.icone }}"></i></div>
                     <div class="pg-cartao">
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0">
-                                <p class="text-[11px] font-bold uppercase tracking-wide" style="color:{{ r.cor }}">Etapa {{ r.numero }}</p>
+                                <p class="text-[11px] font-bold uppercase tracking-wide" style="color:{{ r.cor }}">Etapa {{ r.numero }} de {{ total }}</p>
                                 <h3 class="font-bold text-gray-900 leading-snug">{{ r.titulo }}</h3>
                             </div>
                             {% if r.situacao == 'ok' %}<span class="pg-chip pg-chip-ok"><i class="fas fa-circle-check"></i>Conquistado</span>
@@ -204,8 +375,11 @@
                             {% else %}<span class="pg-chip pg-chip-aguardando"><i class="fas fa-clock"></i>Aguardando dado</span>{% endif %}
                         </div>
                         <p class="mt-2 text-sm font-semibold text-gray-800">{{ r.valor }}</p>
-                        <div class="pg-barra mt-2"><span data-largura="{{ r.progresso_pct }}"></span></div>
-                        <p class="mt-2 text-xs text-gray-600">{{ r.dica }}</p>
+                        <div class="mt-2 flex items-center gap-2">
+                            <div class="pg-barra"><span style="width:{{ r.progresso_pct }}%"></span></div>
+                            <span class="pg-pct"><span data-contar="{{ r.progresso_pct }}">0</span>%</span>
+                        </div>
+                        <div class="pg-dica"><i class="fas {% if r.situacao == 'ok' %}fa-star{% elif r.situacao == 'falta' %}fa-lightbulb{% else %}fa-circle-info{% endif %} mt-0.5"></i><span>{{ r.dica }}</span></div>
                         {% if r.pilares %}
                         <div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5" data-pilares>
                             {% for p in r.pilares %}<span class="text-[11px] rounded-lg px-2 py-1 {% if p.ok %}bg-emerald-50 text-emerald-800{% else %}bg-amber-50 text-amber-800{% endif %}" title="{{ p.meses }} mês(es) com número">{{ p.nome }} <strong>{{ p.media|floatformat:0 }}%</strong></span>{% endfor %}
@@ -216,18 +390,23 @@
                             {% for t in r.trilhas %}<li class="text-xs flex items-center gap-1.5 {% if t.feita %}text-emerald-700{% else %}text-gray-500{% endif %}"><i class="fas {% if t.feita %}fa-circle-check{% else %}fa-circle{% endif %} text-[10px]"></i>{{ t.nome }}</li>{% endfor %}
                         </ul>
                         {% endif %}
-                        <details class="mt-2">
-                            <summary class="text-xs font-semibold text-gray-500 cursor-pointer hover:text-gray-700">Como é medido</summary>
-                            <p class="mt-1 text-xs text-gray-500">{{ r.como }} <span class="text-gray-400">· {{ r.onde }}</span></p>
-                        </details>
+                        <button type="button" class="pg-como-botao" aria-expanded="false" aria-controls="como-{{ r.chave }}" data-como>Como é medido <i class="fas fa-chevron-down text-[10px]"></i></button>
+                        <div class="pg-como" id="como-{{ r.chave }}"><div><p class="pt-1 text-xs text-gray-500">{{ r.como }} <span class="text-gray-400">· {{ r.onde }}</span></p></div></div>
                     </div>
                 </article>
                 {% endfor %}
-                <div class="pg-estacao {% if concluiu or pleno %}ok{% else %}aguardando{% endif %} esquerda lg:!ml-auto lg:!mr-auto lg:!w-auto lg:justify-center" style="--c:#F59E0B" data-final>
-                    <div class="pg-no lg:!static {% if concluiu or pleno %}pg-brilho{% endif %}"><i class="fas fa-crown"></i></div>
-                    <div class="pg-cartao lg:!flex-none">
-                        <p class="font-extrabold text-gray-900">Consultor Pleno</p>
-                        <p class="text-xs text-gray-500">{% if pleno %}Conquistado!{% elif concluiu %}Pedido enviado para o SUPERADMIN.{% else %}Cumprindo os 8, o pedido vai sozinho para análise.{% endif %}</p>
+                <div class="pg-vazio" data-vazio hidden>
+                    <div class="pg-vazio-icone"><i class="fas fa-filter"></i></div>
+                    <p class="font-bold text-gray-800" data-vazio-titulo>Nada por aqui</p>
+                    <p class="text-sm mt-1" data-vazio-texto>Nenhum requisito nesta situação.</p>
+                </div>
+                <div class="pg-final pg-estacao {% if concluiu or pleno %}ok{% else %}aguardando{% endif %} lg:!w-auto lg:!ml-0" style="--c:#F59E0B" data-final>
+                    <div class="pg-final-cartao {% if concluiu or pleno %}ok{% endif %}">
+                        <div class="pg-coroa {% if concluiu or pleno %}pg-brilho{% endif %}"><i class="fas fa-crown"></i></div>
+                        <div>
+                            <p class="font-extrabold {% if not concluiu and not pleno %}text-gray-900{% endif %}">Consultor Pleno</p>
+                            <p class="text-xs {% if concluiu or pleno %}opacity-95{% else %}text-gray-500{% endif %}">{% if pleno %}Conquistado!{% elif concluiu %}Pedido enviado para o SUPERADMIN.{% else %}Cumprindo os {{ total }}, o pedido vai sozinho para análise.{% endif %}</p>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -235,23 +414,24 @@
 
         {% if modo_superadmin %}
         {# ----------------------------------------------------- lançamentos do SUPERADMIN #}
-        <aside class="space-y-4 min-w-0">
+        <aside class="min-w-0">
+          <div class="space-y-4 pg-lado-fixo">
             {% for p in pedidos %}{% if p.situacao == 'ANALISE' %}
-            <form method="post" action="{% url 'carreira:decidir' p.pk %}" class="sap-card bg-white rounded-2xl border border-indigo-200 p-4 space-y-2" data-decidir>
+            <form method="post" action="{% url 'carreira:decidir' p.pk %}" class="pg-lado pg-entra space-y-3 !border-indigo-200" data-decidir>
                 {% csrf_token %}
-                <p class="font-bold text-indigo-900"><i class="fas fa-gavel mr-1.5"></i>Pedido de promoção</p>
+                <p class="pg-lado-titulo"><span class="pg-lado-icone bg-indigo-100 text-indigo-600 pg-pulso"><i class="fas fa-gavel"></i></span>Pedido de promoção</p>
                 <p class="text-xs text-gray-500">Desde {{ p.criado_em|date:"d/m/Y H:i" }} — cumpriu os {{ total }} requisitos.</p>
                 <textarea name="parecer" rows="3" class="pg-campo" placeholder="Parecer (obrigatório para “ainda não”)"></textarea>
                 <div class="grid grid-cols-2 gap-2">
-                    <button name="decisao" value="PROMOVIDO" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700" onclick="return confirm('Promover {{ pessoa.first_name|escapejs }} a Consultor Pleno?')"><i class="fas fa-crown mr-1"></i>Promover</button>
-                    <button name="decisao" value="NAO_AGORA" class="px-3 py-2 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Ainda não</button>
+                    <button name="decisao" value="PROMOVIDO" class="pg-botao px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700" onclick="return confirm('Promover {{ pessoa.first_name|escapejs }} a Consultor Pleno?')"><i class="fas fa-crown mr-1"></i>Promover</button>
+                    <button name="decisao" value="NAO_AGORA" class="pg-botao px-3 py-2 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Ainda não</button>
                 </div>
             </form>
             {% endif %}{% endfor %}
 
-            <form method="post" action="{% url 'carreira:pessoa_salvar' pessoa.pk %}" class="bg-white rounded-2xl border border-gray-200 p-4 space-y-3" data-lancar>
+            <form method="post" action="{% url 'carreira:pessoa_salvar' pessoa.pk %}" class="pg-lado pg-entra space-y-3" style="--d:.06s" data-lancar>
                 {% csrf_token %}
-                <p class="font-bold text-gray-900"><i class="fas fa-pen-to-square mr-1.5 text-indigo-500"></i>Lançar dados da jornada</p>
+                <p class="pg-lado-titulo"><span class="pg-lado-icone bg-indigo-100 text-indigo-600"><i class="fas fa-pen-to-square"></i></span>Lançar dados da jornada</p>
                 <label class="block text-xs text-gray-600">Última promoção <span class="text-gray-400">(vazio = admissão {{ pessoa.admission_date|date:"d/m/Y"|default:"—" }})</span>
                     <input type="date" name="ultima_promocao" value="{{ perfil.ultima_promocao|date:'Y-m-d' }}" class="pg-campo mt-1"></label>
                 <div class="grid grid-cols-2 gap-2">
@@ -262,19 +442,22 @@
                 </div>
                 <label class="block text-xs text-gray-600">Satisfação do cliente (nota de 0 a 5)
                     <input name="satisfacao_nota" inputmode="decimal" value="{{ perfil.satisfacao_nota|default_if_none:'' }}" class="pg-campo mt-1" placeholder="ex.: 4,6"></label>
-                <details class="rounded-xl border border-gray-100 p-2">
-                    <summary class="text-xs font-semibold text-gray-600 cursor-pointer">Corrigir Qualidade ou Assiduidade à mão</summary>
-                    <p class="text-[11px] text-gray-400 mt-1">Vazio usa o automático (D-1 e ponto). Preenchido, o número lançado vale.</p>
-                    <div class="grid grid-cols-2 gap-2 mt-2">
-                        <label class="block text-xs text-gray-600">% de erro (D-1)<input name="qualidade_manual" inputmode="decimal" value="{{ perfil.qualidade_manual|default_if_none:'' }}" class="pg-campo mt-1"></label>
-                        <label class="block text-xs text-gray-600">% de absenteísmo<input name="assiduidade_manual" inputmode="decimal" value="{{ perfil.assiduidade_manual|default_if_none:'' }}" class="pg-campo mt-1"></label>
-                    </div>
-                </details>
-                <button class="w-full px-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"><i class="fas fa-check mr-1"></i>Salvar</button>
+                <div class="rounded-xl border border-gray-100 p-2">
+                    <button type="button" class="pg-como-botao !mt-0 !text-gray-600" aria-expanded="false" aria-controls="pgCorrigir" data-como>Corrigir Qualidade ou Assiduidade à mão <i class="fas fa-chevron-down text-[10px]"></i></button>
+                    <div class="pg-como" id="pgCorrigir"><div>
+                        <p class="text-[11px] text-gray-400 mt-1">Vazio usa o automático (D-1 e ponto). Preenchido, o número lançado vale.</p>
+                        <div class="grid grid-cols-2 gap-2 mt-2 pb-1">
+                            <label class="block text-xs text-gray-600">% de erro (D-1)<input name="qualidade_manual" inputmode="decimal" value="{{ perfil.qualidade_manual|default_if_none:'' }}" class="pg-campo mt-1"></label>
+                            <label class="block text-xs text-gray-600">% de absenteísmo<input name="assiduidade_manual" inputmode="decimal" value="{{ perfil.assiduidade_manual|default_if_none:'' }}" class="pg-campo mt-1"></label>
+                        </div>
+                    </div></div>
+                </div>
+                <button class="pg-botao w-full px-3 py-2.5 rounded-xl text-white text-sm font-semibold hover:brightness-110" style="background:linear-gradient(135deg,#4F46E5,#7C3AED)"><i class="fas fa-check mr-1"></i>Salvar</button>
             </form>
 
-            <div class="bg-white rounded-2xl border border-gray-200 p-4" data-advertencias>
-                <p class="font-bold text-gray-900"><i class="fas fa-triangle-exclamation mr-1.5 text-red-500"></i>Advertências</p>
+            <div class="pg-lado pg-entra" style="--d:.12s" data-advertencias>
+                <p class="pg-lado-titulo"><span class="pg-lado-icone bg-red-100 text-red-600"><i class="fas fa-triangle-exclamation"></i></span>Advertências
+                    <span class="ml-auto text-xs font-bold px-2 py-0.5 rounded-full {% if advertencias %}bg-red-100 text-red-700{% else %}bg-emerald-100 text-emerald-700{% endif %}">{{ advertencias|length }}</span></p>
                 <ul class="mt-2 divide-y divide-gray-100 text-sm">
                     {% for a in advertencias %}
                     <li class="py-2 flex items-start justify-between gap-2">
@@ -282,23 +465,25 @@
                         <form method="post" action="{% url 'carreira:advertencia' pessoa.pk %}" onsubmit="return confirm('Apagar esta advertência?')">{% csrf_token %}
                             <button name="apagar" value="{{ a.pk }}" class="text-xs text-red-600 hover:underline">Apagar</button></form>
                     </li>
-                    {% empty %}<li class="py-2 text-xs text-gray-500">Nenhuma advertência registrada.</li>{% endfor %}
+                    {% empty %}<li class="py-3 text-xs text-gray-500 flex items-center gap-2"><i class="fas fa-shield-halved text-emerald-500"></i>Nenhuma advertência registrada.</li>{% endfor %}
                 </ul>
                 <form method="post" action="{% url 'carreira:advertencia' pessoa.pk %}" class="mt-2 space-y-2">{% csrf_token %}
                     <input type="date" name="data" required class="pg-campo">
                     <input name="motivo" class="pg-campo" placeholder="Motivo">
-                    <button class="w-full px-3 py-2 rounded-xl border border-red-200 text-red-700 text-sm font-semibold hover:bg-red-50">Registrar advertência</button>
+                    <button class="pg-botao w-full px-3 py-2 rounded-xl border border-red-200 text-red-700 text-sm font-semibold hover:bg-red-50">Registrar advertência</button>
                 </form>
             </div>
 
             {% if pedidos %}
-            <div class="bg-white rounded-2xl border border-gray-200 p-4">
-                <p class="font-bold text-gray-900"><i class="fas fa-clock-rotate-left mr-1.5 text-gray-400"></i>Pedidos</p>
-                <ul class="mt-2 space-y-1.5 text-xs">{% for p in pedidos %}
-                    <li>{{ p.criado_em|date:"d/m/Y" }} · <strong>{{ p.get_situacao_display }}</strong>{% if p.decidido_por %} por {{ p.decidido_por.first_name }}{% endif %}{% if p.parecer %} — “{{ p.parecer|truncatechars:90 }}”{% endif %}</li>
-                {% endfor %}</ul>
+            <div class="pg-lado pg-entra" style="--d:.18s">
+                <p class="pg-lado-titulo"><span class="pg-lado-icone bg-slate-100 text-slate-500"><i class="fas fa-clock-rotate-left"></i></span>Pedidos</p>
+                <ol class="mt-3 relative border-l-2 border-gray-100 ml-2 space-y-3 text-xs">{% for p in pedidos %}
+                    <li class="pl-4 relative"><span class="absolute -left-[7px] top-1 w-3 h-3 rounded-full {% if p.situacao == 'PROMOVIDO' %}bg-emerald-500{% elif p.situacao == 'ANALISE' %}bg-indigo-500{% else %}bg-slate-400{% endif %}"></span>
+                        {{ p.criado_em|date:"d/m/Y" }} · <strong>{{ p.get_situacao_display }}</strong>{% if p.decidido_por %} por {{ p.decidido_por.first_name }}{% endif %}{% if p.parecer %} — “{{ p.parecer|truncatechars:90 }}”{% endif %}</li>
+                {% endfor %}</ol>
             </div>
             {% endif %}
+          </div>
         </aside>
         {% endif %}
     </div>
@@ -322,9 +507,12 @@
 
 <script>
 (function () {
+    var raiz = document.querySelector('[data-progresso]');
+    if (!raiz) return;
     var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     // Números que sobem contando.
-    document.querySelectorAll('[data-contar]').forEach(function (el) {
+    function contar(el) {
         var alvo = Number(el.getAttribute('data-contar')) || 0;
         if (calmo || !alvo) { el.textContent = alvo; return; }
         var ini = performance.now(), dur = 1400;
@@ -333,23 +521,24 @@
             el.textContent = Math.round(alvo * suave);
             if (p < 1) requestAnimationFrame(passo);
         })(ini);
-    });
-    // Anel e barras crescem depois que a página aparece.
+    }
+    document.querySelectorAll('.pg-hero [data-contar]').forEach(contar);
+
+    // Anel, régua, XP e o mapa crescem depois que a página aparece.
     requestAnimationFrame(function () {
         setTimeout(function () {
-            var anel = document.querySelector('[data-anel]');
+            raiz.classList.add('pg-pronto');
+            var anel = raiz.querySelector('[data-anel]');
             if (anel) anel.style.strokeDashoffset = 326.73 * (1 - (Number(anel.getAttribute('data-anel')) || 0) / 100);
-            var xp = document.querySelector('.pg-xp > span');
-            if (xp) xp.style.width = Math.min(100, Number(xp.getAttribute('data-largura')) || 0) + '%';
         }, 120);
     });
+
     // As estações aparecem uma a uma ao rolar.
-    var estacoes = document.querySelectorAll('.pg-estacao');
+    var estacoes = Array.prototype.slice.call(raiz.querySelectorAll('.pg-estacao'));
     function acender(el, atraso) {
         setTimeout(function () {
             el.classList.add('visivel');
-            var barra = el.querySelector('.pg-barra > span');
-            if (barra) barra.style.width = Math.min(100, Number(barra.getAttribute('data-largura')) || 0) + '%';
+            el.querySelectorAll('[data-contar]').forEach(contar);
         }, atraso);
     }
     if (calmo || !('IntersectionObserver' in window)) {
@@ -362,9 +551,84 @@
                 io.unobserve(e.target);
                 acender(e.target, (fila++ % 4) * 110);
             });
-        }, {threshold: 0.15});
+        }, {threshold: 0.12});
         estacoes.forEach(function (el) { io.observe(el); });
     }
+
+    // "Como é medido": abre e fecha deslizando.
+    raiz.querySelectorAll('[data-como]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var alvo = document.getElementById(b.getAttribute('aria-controls'));
+            var abrir = b.getAttribute('aria-expanded') !== 'true';
+            b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+            if (alvo) alvo.classList.toggle('aberto', abrir);
+        });
+    });
+
+    // Ir até a etapa (mapa e "mais perto de conquistar").
+    var filtroAtual = 'todos';
+    raiz.querySelectorAll('[data-ir]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var el = document.getElementById('req-' + b.getAttribute('data-ir'));
+            if (!el) return;
+            if (el.hidden) filtrar('todos');
+            acender(el, 0);
+            el.scrollIntoView({behavior: calmo ? 'auto' : 'smooth', block: 'center'});
+            el.classList.remove('pg-destaque');
+            void el.offsetWidth;
+            el.classList.add('pg-destaque');
+            setTimeout(function () { el.classList.remove('pg-destaque'); }, 1500);
+        });
+    });
+
+    // Filtros: some e volta com transição; os lados da trilha se reorganizam.
+    var cards = estacoes.filter(function (el) { return el.hasAttribute('data-requisito'); });
+    var vazio = raiz.querySelector('[data-vazio]');
+    var textosVazio = {
+        ok: ['Ainda sem conquistas', 'Cada requisito cumprido aparece aqui. O primeiro está logo ali!'],
+        falta: ['Nada em andamento', 'Nenhum requisito está pela metade agora.'],
+        aguardando: ['Nenhum dado pendente', 'Todos os requisitos já têm número para medir.']
+    };
+    function arrumarLados() {
+        var i = 0;
+        cards.forEach(function (el) {
+            if (el.hidden) return;
+            el.classList.toggle('esquerda', i % 2 === 0);
+            el.classList.toggle('direita', i % 2 === 1);
+            i++;
+        });
+    }
+    function filtrar(qual) {
+        filtroAtual = qual;
+        raiz.querySelectorAll('[data-filtro]').forEach(function (b) {
+            var ativo = b.getAttribute('data-filtro') === qual;
+            b.classList.toggle('ativo', ativo);
+            b.setAttribute('aria-selected', ativo ? 'true' : 'false');
+        });
+        var mostrar = cards.filter(function (el) { return qual === 'todos' || el.getAttribute('data-situacao') === qual; });
+        var esconder = cards.filter(function (el) { return mostrar.indexOf(el) === -1; });
+        esconder.forEach(function (el) { el.classList.add('pg-some'); });
+        setTimeout(function () {
+            if (filtroAtual !== qual) return;
+            esconder.forEach(function (el) { el.hidden = true; });
+            mostrar.forEach(function (el) { el.hidden = false; el.classList.add('pg-some'); acender(el, 0); });
+            arrumarLados();
+            if (vazio) {
+                vazio.hidden = mostrar.length > 0;
+                var t = textosVazio[qual];
+                if (t && !mostrar.length) {
+                    vazio.querySelector('[data-vazio-titulo]').textContent = t[0];
+                    vazio.querySelector('[data-vazio-texto]').textContent = t[1];
+                }
+            }
+            requestAnimationFrame(function () { requestAnimationFrame(function () {
+                mostrar.forEach(function (el) { el.classList.remove('pg-some'); });
+            }); });
+        }, calmo ? 0 : 220);
+    }
+    raiz.querySelectorAll('[data-filtro]').forEach(function (b) {
+        b.addEventListener('click', function () { filtrar(b.getAttribute('data-filtro')); });
+    });
 
     // Parabéns: confete e o cartão, uma vez por conquista (lembrado neste navegador).
     var modal = document.getElementById('pgParabens');
