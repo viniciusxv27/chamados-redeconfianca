@@ -1733,6 +1733,7 @@
                 {rotulo: 'Responder a todos', icone: 'fas fa-reply-all', fn: () => responder(msg, true)},
                 {rotulo: 'Encaminhar', icone: 'fas fa-share', fn: () => encaminhar(msg)},
                 {rotulo: 'Encaminhar como anexo (.eml)', icone: 'fas fa-paperclip', fn: () => encaminharComoAnexo([msg])},
+                {rotulo: 'Abrir em outra janela', icone: 'fas fa-up-right-from-square', fn: () => abrirEmJanela(msg.uid, msg.pasta)},
                 {rotulo: 'Imprimir', icone: 'fas fa-print', fn: () => { const f = $('iframe', leituraEl); if (f && f.contentWindow) f.contentWindow.print(); }},
                 {rotulo: 'Baixar original (.eml)', icone: 'fas fa-file-arrow-down', fn: () => { window.location.href = URL.original + '?' + new URLSearchParams({pasta: msg.pasta, uid: msg.uid}); }},
                 {rotulo: 'Mostrar imagens', icone: 'far fa-image', fn: () => abrirMensagem(msg.uid, {imagens: true, semHistorico: true, ler: true})},
@@ -1764,6 +1765,31 @@
             return;
         }
         abrirMensagem(uid);
+    });
+
+    // Duplo clique: a mensagem numa janela própria (pedido de 03/12/2026). O primeiro
+    // clique já abriu na leitura (e marcou como lida); o segundo abre a janela.
+    function abrirEmJanela(uid, pasta) {
+        const url = URL.janela + '?' + new URLSearchParams({pasta: pasta || E.pasta, uid: uid});
+        const larg = Math.max(480, Math.min(1000, (screen.availWidth || 1000) - 60));
+        const alt = Math.max(480, Math.min(900, (screen.availHeight || 900) - 60));
+        const esq = Math.max(0, Math.round(((screen.availWidth || larg) - larg) / 2));
+        const topo = Math.max(0, Math.round(((screen.availHeight || alt) - alt) / 2));
+        const jan = window.open(url, 'rc_email_' + uid, `popup=yes,width=${larg},height=${alt},left=${esq},top=${topo}`);
+        if (jan) { try { jan.focus(); } catch (e) { /* janela de outro processo */ } }
+        else aviso('O navegador bloqueou a janela nova. Libere as janelas pop-up deste site e tente de novo.');
+    }
+    itensEl.addEventListener('dblclick', ev => {
+        const item = ev.target.closest('.wm-item[data-uid]');
+        if (!item || ev.target.closest('[data-acao], [data-rapida]')) return;
+        const m = msgDaLista(Number(item.dataset.uid));
+        if (m && m.rascunho && pastaAtual().papel === 'rascunhos') return;   // rascunho abre no Escrever
+        ev.preventDefault();
+        abrirEmJanela(Number(item.dataset.uid));
+    });
+    // O duplo clique não seleciona o texto do item.
+    itensEl.addEventListener('mousedown', ev => {
+        if (ev.detail > 1 && ev.target.closest('.wm-item[data-uid]')) ev.preventDefault();
     });
 
     // Arrastar mensagens para uma pasta.

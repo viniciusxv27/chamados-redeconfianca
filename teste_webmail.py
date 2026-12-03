@@ -560,6 +560,32 @@ try:
     r = c.get('/email/api/mensagem/?pasta=INBOX&uid=999')
     t('mensagem que não existe: 404', r.status_code == 404)
 
+    print(chr(10) + '== OUTRA JANELA (duplo clique) ==')
+    r = c.get(f'/email/janela/?pasta=INBOX&uid={u_html}')
+    corpo = r.content.decode()
+    t('janela: abre a mensagem sozinha', r.status_code == 200 and 'srcdoc=' in corpo and 'sandbox=' in corpo
+      and 'rc-conteudo' not in corpo, r.status_code)
+    t('janela: conteúdo limpo e escapado no srcdoc', '<script' not in corpo.split('srcdoc=')[1].split('></iframe>')[0]
+      and '&lt;' in corpo.split('srcdoc=')[1][:400])
+    t('janela: anexos com baixar e abrir', 'proposta.pdf' in corpo and 'inline=1' in corpo and 'inline=0' in corpo
+      and 'pagina.html' in corpo)
+    t('janela: imagens bloqueadas com botão para mostrar', 'Mostrar imagens' in corpo and 'imagens=1' in corpo)
+    t('janela: não guarda em cache', 'no-store' in r['Cache-Control'])
+    r = c.get(f'/email/janela/?pasta=INBOX&uid={u_html}&imagens=1')
+    t('janela: com imagens liberadas', 'Mostrar imagens' not in r.content.decode()
+      and 'https://rastreio.com/pixel.gif' in r.content.decode())
+    r = c.get('/email/janela/?pasta=INBOX&uid=999')
+    t('janela: mensagem que não existe avisa', r.status_code == 404 and 'Não deu para abrir' in r.content.decode())
+    r = c.get('/email/janela/?pasta=INBOX')
+    t('janela: sem uid', r.status_code == 400)
+    from django.test import Client as _C
+    r = _C().get(f'/email/janela/?pasta=INBOX&uid={u_html}')
+    t('janela: sem login vai para o login', r.status_code == 302 and 'login' in r['Location'].lower())
+    js = open('static/webmail/webmail.js', encoding='utf-8').read()
+    t('lista: duplo clique abre a janela', "addEventListener('dblclick'" in js and 'URL.janela' in js
+      and "'janela'" not in js)
+    t('caixa: endereço da janela no CFG', "webmail:janela" in open('templates/webmail/caixa.html', encoding='utf-8').read())
+
     print('\n== AÇÕES ==')
     j = lambda **kw: c.post('/email/api/acao/', data=__import__('json').dumps(kw), content_type='application/json')
     j(pasta='INBOX', uids=[u_txt], acao='nao_lida')

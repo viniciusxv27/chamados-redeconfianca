@@ -15,6 +15,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
@@ -529,6 +530,60 @@ def original(request, conta):
     uid = _int(request.GET.get('uid'), 0)
     dado = cliente.executar(conta, lambda s: cliente.original(s, pasta, uid))
     return _baixar(f'mensagem-{uid}.eml', 'message/rfc822', dado, False)
+
+
+@login_required
+@require_GET
+def janela(request):
+    """O e-mail sozinho, numa janela própria (duplo clique na lista).
+
+    Pedido: "Ao clicar 2 vezes no email, deve abrir o conteudo do email em uma
+    outra janela". Mesmo conteúdo limpo da leitura (cliente.ler), sem a caixa em volta.
+    """
+    conta = _conta(request)
+    if conta is None or conta.senha_recusada:
+        return redirect('webmail:caixa')
+    pasta = request.GET.get('pasta') or 'INBOX'
+    uid = _int(request.GET.get('uid'), 0)
+    imagens = request.GET.get('imagens') == '1'
+    contexto = {'pasta': pasta, 'uid': uid, 'msg': None, 'erro': ''}
+    status = 200
+    if not uid:
+        contexto['erro'], status = 'Mensagem inválida.', 400
+    else:
+        try:
+            msg = cliente.executar(conta, lambda s: cliente.ler(s, pasta, uid, imagens=imagens))
+        except cliente.ErroEmail as exc:
+            if isinstance(exc, cliente.SenhaRecusada):
+                _erro(exc, conta)
+                return redirect('webmail:caixa')
+            contexto['erro'], status = str(exc), getattr(exc, 'status', 400)
+        else:
+            if msg.get('era_nao_lida') and pasta.upper() == 'INBOX':
+                n = cache.get(chave_nao_lidas(request.user.pk))
+                if n:
+                    guardar_nao_lidas(request.user.pk, n - 1)
+            from urllib.parse import urlencode
+            for a in msg.get('anexos') or []:
+                base = {'pasta': pasta, 'uid': uid, 'secao': a['secao']}
+                a['url'] = f"{reverse('webmail:anexo')}?{urlencode({**base, 'inline': '0'})}"
+                if a['mime'].startswith('image/') or a['mime'] == 'application/pdf':
+                    a['url_ver'] = f"{reverse('webmail:anexo')}?{urlencode({**base, 'inline': '1'})}"
+            if msg.get('data'):
+                from datetime import datetime
+                try:
+                    msg['data_obj'] = timezone.localtime(datetime.fromisoformat(msg['data']))
+                except (ValueError, TypeError):
+                    msg['data_obj'] = None
+            contexto['msg'] = msg
+            contexto['url_imagens'] = f"{request.path}?{urlencode({'pasta': pasta, 'uid': uid, 'imagens': '1'})}"
+            contexto['url_original'] = f"{reverse('webmail:original')}?{urlencode({'pasta': pasta, 'uid': uid})}"
+            contexto['url_caixa'] = reverse('webmail:caixa') + '#' + urlencode(
+                {**({'pasta': pasta} if pasta != 'INBOX' else {}), 'm': uid})
+    resposta = render(request, 'webmail/janela.html', contexto, status=status)
+    resposta['Cache-Control'] = 'private, no-store'
+    resposta['Referrer-Policy'] = 'no-referrer'
+    return resposta
 
 
 def _emls(p):

@@ -1,0 +1,127 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+O e-mail numa janela própria (duplo clique na lista de /email/). Página solta,
+sem o menu do portal: só a mensagem, os anexos e o que dá para fazer com ela
+aqui (imprimir, baixar o original, mostrar imagens, abrir na caixa).
+O conteúdo vem já limpo (cliente.ler) e vai num iframe com sandbox, igual à leitura da caixa.
+{% endcomment %}
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="only light">
+    <meta name="referrer" content="no-referrer">
+    <title>{% if msg %}{{ msg.assunto }}{% else %}E-mail{% endif %} · E-mail</title>
+    <link rel="icon" type="image/png" href="{% static 'images/logo3.png' %}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root { --laranja: #FF6B35; --borda: #ECECF1; --fundo: #F7F7FA; --texto: #111827; --texto-2: #4B5563; --texto-3: #9CA3AF; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; background: var(--fundo); color: var(--texto);
+            font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+        .barra { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
+            padding: .55rem 1rem; background: #fff; border-bottom: 1px solid var(--borda); }
+        .barra .marca { display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 13px; color: var(--texto-2); margin-right: auto; }
+        .barra .marca i { color: var(--laranja); }
+        .botao { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .75rem; border-radius: .7rem;
+            border: 1px solid var(--borda); background: #fff; color: var(--texto-2); font-weight: 600; font-size: 12.5px;
+            font-family: inherit; text-decoration: none; cursor: pointer; }
+        .botao:hover { border-color: var(--laranja); color: var(--laranja); }
+        .botao.principal { background: var(--laranja); border-color: var(--laranja); color: #fff; }
+        .botao.principal:hover { filter: brightness(.95); color: #fff; }
+        main { max-width: 980px; margin: 0 auto; padding: 1.25rem 1rem 2.5rem; }
+        .cartao { background: #fff; border: 1px solid var(--borda); border-radius: 1.1rem; padding: 1.4rem 1.5rem; }
+        h1 { font-size: 1.35rem; line-height: 1.35; margin: 0 0 1rem; word-break: break-word; }
+        .remetente { display: flex; gap: .8rem; align-items: flex-start; }
+        .avatar { width: 2.6rem; height: 2.6rem; flex-shrink: 0; border-radius: 999px; display: grid; place-items: center;
+            background: #FFF1EB; color: var(--laranja); font-weight: 700; }
+        .quem { flex: 1; min-width: 0; font-size: 13px; color: var(--texto-2); line-height: 1.6; }
+        .quem strong { color: var(--texto); font-size: 14.5px; }
+        .quando { text-align: right; font-size: 12px; color: var(--texto-2); white-space: nowrap; }
+        .aviso { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; padding: .65rem .9rem;
+            border-radius: .8rem; background: #FFF7ED; border: 1px solid #FED7AA; font-size: 12.5px; color: #9A3412; }
+        .anexos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .5rem; margin-top: 1rem; }
+        .anexo { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--borda);
+            border-radius: .8rem; font-size: 12.5px; min-width: 0; }
+        .anexo .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+        .anexo a { color: var(--texto-2); padding: .25rem .35rem; border-radius: .4rem; }
+        .anexo a:hover { color: var(--laranja); background: #FFF1EB; }
+        .quadro { margin-top: 1.1rem; border-top: 1px solid var(--borda); padding-top: 1rem; }
+        .quadro iframe { width: 100%; min-height: 200px; border: 0; display: block; background: #fff; }
+        .erro { text-align: center; padding: 3rem 1rem; color: var(--texto-2); }
+        .erro i { font-size: 2rem; color: var(--laranja); }
+        @media print {
+            .barra, .aviso, .anexo a { display: none !important; }
+            html, body { background: #fff; }
+            main { padding: 0; max-width: none; }
+            .cartao { border: 0; padding: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="barra">
+        <span class="marca"><i class="fas fa-envelope-open-text"></i>E-mail</span>
+        {% if msg %}
+        <a class="botao principal" href="{{ url_caixa }}" target="rc_email_caixa" title="Abrir esta mensagem na caixa, para responder ou encaminhar"><i class="fas fa-reply"></i>Responder na caixa</a>
+        <button type="button" class="botao" onclick="window.print()" title="Imprimir"><i class="fas fa-print"></i>Imprimir</button>
+        <a class="botao" href="{{ url_original }}" title="Baixar a mensagem original (.eml)"><i class="fas fa-download"></i>Original</a>
+        {% endif %}
+        <button type="button" class="botao" onclick="window.close()" title="Fechar esta janela"><i class="fas fa-xmark"></i>Fechar</button>
+    </div>
+    <main>
+        {% if msg %}
+        <article class="cartao">
+            <h1>{% if msg.sinalizada %}<i class="fas fa-star" style="color:#F59E0B;font-size:.9em" title="Importante"></i> {% endif %}{{ msg.assunto }}</h1>
+            <div class="remetente">
+                <span class="avatar">{{ msg.de.nome|default:msg.de.email|slice:":1"|upper }}</span>
+                <div class="quem">
+                    <div><strong>{{ msg.de.nome|default:msg.de.email }}</strong>{% if msg.de.nome and msg.de.email %} &lt;{{ msg.de.email }}&gt;{% endif %}</div>
+                    <div>Para: {% for p in msg.para %}{{ p.nome|default:p.email }}{% if p.nome %} &lt;{{ p.email }}&gt;{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
+                    {% if msg.cc %}<div>Cc: {% for p in msg.cc %}{{ p.nome|default:p.email }}{% if p.nome %} &lt;{{ p.email }}&gt;{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                    {% if msg.responder_para %}<div>Responder para: {% for p in msg.responder_para %}{{ p.email }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                </div>
+                {% if msg.data_obj %}<div class="quando">{{ msg.data_obj|date:"d/m/Y" }}<br>{{ msg.data_obj|date:"H:i" }}</div>{% endif %}
+            </div>
+            {% if msg.imagens_bloqueadas %}
+            <div class="aviso"><i class="fas fa-shield-alt"></i>
+                <span style="flex:1;min-width:180px">Imagens externas bloqueadas — elas avisam ao remetente que você abriu o e-mail.</span>
+                <a class="botao" href="{{ url_imagens }}">Mostrar imagens</a></div>
+            {% endif %}
+            {% if msg.anexos %}
+            <div class="anexos">{% for a in msg.anexos %}
+                <div class="anexo"><i class="fas fa-paperclip" style="color:var(--texto-3)"></i>
+                    <span class="nome" title="{{ a.nome }}">{{ a.nome }}</span>
+                    {% if a.url_ver %}<a href="{{ a.url_ver }}" target="_blank" rel="noopener" title="Abrir"><i class="far fa-eye"></i></a>{% endif %}
+                    <a href="{{ a.url }}" title="Baixar"><i class="fas fa-download"></i></a></div>
+            {% endfor %}</div>
+            {% endif %}
+            <div class="quadro"><iframe id="wmJanelaCorpo" title="Conteúdo do e-mail"
+                sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
+                referrerpolicy="no-referrer" srcdoc="{{ msg.documento }}"></iframe></div>
+        </article>
+        {% else %}
+        <div class="cartao erro"><i class="fas fa-envelope-open"></i>
+            <p style="font-weight:700;color:var(--texto)">Não deu para abrir</p>
+            <p>{{ erro|default:"Mensagem não encontrada." }}</p></div>
+        {% endif %}
+    </main>
+    {% if msg %}
+    <script>
+    // O iframe cresce com o e-mail: a página rola uma vez só, como a leitura da caixa.
+    (function () {
+        var iframe = document.getElementById('wmJanelaCorpo');
+        function ligar() {
+            var doc = iframe.contentDocument;
+            if (!doc || !doc.documentElement) return;
+            var ajustar = function () { iframe.style.height = Math.max(200, doc.documentElement.scrollHeight + 4) + 'px'; };
+            ajustar();
+            if (window.ResizeObserver && doc.body) new ResizeObserver(ajustar).observe(doc.body);
+            Array.prototype.forEach.call(doc.images || [], function (img) { img.addEventListener('load', ajustar); });
+        }
+        iframe.addEventListener('load', ligar);
+        if (iframe.contentDocument && iframe.contentDocument.readyState === 'complete') ligar();
+    })();
+    </script>
+    {% endif %}
+</body>
+</html>

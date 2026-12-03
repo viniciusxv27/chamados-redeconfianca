@@ -12,6 +12,7 @@ urlpatterns = [
     path('assinatura/', views.assinatura, name='assinatura'),
     path('anexo/', views.anexo, name='anexo'),
     path('original/', views.original, name='original'),
+    path('janela/', views.janela, name='janela'),
     path('api/pastas/', views.api_pastas, name='api_pastas'),
     path('api/pastas/criar/', views.api_criar_pasta, name='api_criar_pasta'),
     path('api/lista/', views.api_lista, name='api_lista'),
