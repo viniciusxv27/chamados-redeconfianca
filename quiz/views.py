@@ -26,10 +26,10 @@ from django.views.decorators.http import require_POST
 
 from core.models import NotificationMixin
 
-from . import jogo, publico, relatorios
+from . import jogo, livre, publico, relatorios
 from .models import (ALTERNATIVAS_MAX, ALTERNATIVAS_MIN, TEMPO_MAXIMO, TEMPO_MINIMO, Alternativa,
                      Participante, Pergunta, Quiz, Sala)
-from .permissoes import e_superadmin, participacao, pode_conduzir, pode_gerenciar
+from .permissoes import e_superadmin, participacao, pode_acompanhar, pode_conduzir, pode_gerenciar
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -71,7 +71,26 @@ def so_gestao(view):
 
 
 def _sala(codigo):
-    return get_object_or_404(Sala.objects.select_related('quiz', 'responsavel'), codigo=(codigo or '').upper())
+    sala = get_object_or_404(Sala.objects.select_related('quiz', 'responsavel'), codigo=(codigo or '').upper())
+    # Sala livre com o prazo vencido fecha na primeira vez que alguém a abre.
+    return livre.fechar_se_venceu(sala) if sala.livre else sala
+
+
+def so_quem_acompanha(view):
+    """Painel e resultados da sala: a gestão e quem conduz esta sala.
+
+    O responsável escolhido na sala (regional, gerente da loja) não precisa da
+    chave quiz.gestao para conduzir — só para criar quiz e sala.
+    """
+    @wraps(view)
+    @login_required
+    def envoltorio(request, codigo, *args, **kwargs):
+        sala = _sala(codigo)
+        if not pode_acompanhar(request.user, sala):
+            messages.error(request, 'Só quem conduz a sala (ou a gestão do Quiz) abre o painel dela.')
+            return redirect('quiz:inicio')
+        return view(request, sala, *args, **kwargs)
+    return envoltorio
 
 
 def _url_da_sala(sala):
@@ -178,6 +197,7 @@ def _avisar_liberado(pessoa, quem_liberou):
 
 @login_required
 def inicio(request):
+    livre.encerrar_vencidas()
     minhas = list(Participante.objects.filter(user=request.user)
                   .select_related('sala', 'sala__quiz', 'sala__responsavel')
                   .exclude(sala__fase=Sala.Fase.CANCELADA))
@@ -185,12 +205,13 @@ def inicio(request):
     historico = sorted((p for p in minhas if p.sala.encerrada),
                        key=lambda p: p.sala.agendada_para, reverse=True)[:30]
     ctx = _contexto(request, 'inicio', abertas=abertas, historico=historico)
-    if ctx['pode_gerenciar']:
-        # O gestor vê, logo na entrada, as salas que ele conduz (o SUPERADMIN, todas as abertas).
-        conduzo = Sala.objects.filter(fase__in=Sala.ABERTAS)
-        if not e_superadmin(request.user):
-            conduzo = conduzo.filter(responsavel=request.user)
-        ctx['minhas_salas'] = (conduzo.select_related('quiz').annotate(convidados=Count('participantes'))
+    # As salas que a pessoa conduz (o SUPERADMIN, todas as abertas). Quem foi
+    # escolhido como responsável vê aqui a sala mesmo sem a gestão do Quiz.
+    conduzo = Sala.objects.filter(fase__in=Sala.ABERTAS)
+    if not e_superadmin(request.user):
+        conduzo = conduzo.filter(Q(responsavel=request.user) | Q(criada_por=request.user))
+    ctx['minhas_salas'] = list(conduzo.select_related('quiz', 'responsavel')
+                               .annotate(convidados=Count('participantes'))
                                .order_by('agendada_para')[:10])
     return render(request, 'quiz/inicio.html', ctx)
 
@@ -225,6 +246,8 @@ def entrar(request):
     """
     codigo = ''.join((request.POST.get('codigo') or '').split()).upper()
     sala = Sala.objects.filter(codigo=codigo).first() if codigo else None
+    if sala is not None and sala.livre:
+        sala = livre.fechar_se_venceu(sala)
     if sala is None:
         messages.error(request, f'Não existe sala com o código "{codigo}". Confira as letras e os números.')
         return redirect('quiz:inicio')
@@ -284,10 +307,32 @@ def estado(request, codigo):
     participante = participacao(request.user, sala)
     if participante is None:
         return JsonResponse({'ok': False, 'erro': 'Você não foi chamado para esta sala.'}, status=403)
+    if sala.livre:
+        dados = livre.estado_participante(sala, participante)
+        if dados.get('etapa') in ('FIM', 'ENCERRADA') and participante.entrou_em:
+            dados['url_resultado'] = reverse('quiz:meu_resultado', args=[sala.codigo])
+        return JsonResponse({'ok': True, **dados})
     dados = jogo.estado_participante(sala, participante)
     if dados['fase'] == Sala.Fase.ENCERRADA and participante.entrou_em:
         dados['url_resultado'] = reverse('quiz:meu_resultado', args=[sala.codigo])
     return JsonResponse({'ok': True, **dados})
+
+
+@login_required
+@require_POST
+def abrir(request, codigo):
+    """Modo livre: abre a próxima pergunta desta pessoa (o relógio dela começa aqui)."""
+    sala = _sala(codigo)
+    participante = participacao(request.user, sala)
+    if participante is None:
+        return JsonResponse({'ok': False, 'erro': 'Você não está nesta sala.'}, status=403)
+    if not sala.livre:
+        return JsonResponse({'ok': False, 'erro': 'Nesta sala quem passa as perguntas é o responsável.'}, status=409)
+    try:
+        sala = livre.abrir_proxima(sala, participante)
+    except jogo.ErroJogo as exc:
+        return JsonResponse({'ok': False, 'erro': str(exc)}, status=409)
+    return JsonResponse({'ok': True, **livre.estado_participante(sala, participante)})
 
 
 @login_required
@@ -306,6 +351,10 @@ def responder(request, codigo):
     if indice is None or alternativa is None:
         return JsonResponse({'ok': False, 'erro': 'Escolha uma alternativa.'}, status=400)
     try:
+        if sala.livre:
+            resposta = livre.responder(sala, participante, indice, alternativa)
+            # Sem a alternativa certa: quem terminou passaria o gabarito para quem ainda vai jogar.
+            return JsonResponse({'ok': True, 'correta': resposta.correta, 'pontos': resposta.pontos})
         jogo.responder(sala, participante, indice, alternativa)
     except jogo.ErroJogo as exc:
         return JsonResponse({'ok': False, 'erro': str(exc)}, status=409)
@@ -318,13 +367,16 @@ def meu_resultado(request, codigo):
     participante = participacao(request.user, sala)
     if participante is None:
         return redirect('quiz:inicio')
-    if not sala.encerrada:
+    # Modo livre: quem já terminou vê o resultado (e o ranking) com a sala ainda aberta.
+    if not (sala.encerrada or (sala.livre and participante.concluiu_em)):
         return redirect('quiz:jogar', codigo=sala.codigo)
     if participante.entrou_em is None:
         messages.info(request, f'Você não participou da partida "{sala.titulo}".')
         return redirect('quiz:inicio')
     return render(request, 'quiz/resultado_participante.html', _contexto(
         request, 'inicio', sala=sala, participante=participante,
+        gabarito=livre.gabarito_liberado(sala),
+        ranking=jogo.ranking(sala) if sala.livre else None,
         r=relatorios.resultado_do_participante(sala, participante)))
 
 
@@ -648,6 +700,7 @@ def banco(request, pk):
 # ===========================================================================
 @so_gestao
 def salas(request):
+    livre.encerrar_vencidas()
     situacao = request.GET.get('situacao') or 'abertas'
     lista = (Sala.objects.select_related('quiz', 'responsavel')
              .annotate(convidados=Count('participantes', distinct=True),
@@ -686,18 +739,34 @@ def _form_sala(request, sala=None, erro=''):
                 item['marcado'] = str(item['id']) in marcados
     pessoas = (User.objects.filter(is_active=True).exclude(pk=request.user.pk).select_related('sector')
                .order_by('first_name', 'last_name'))
-    agendada = request.POST.get('agendada_para') if request.method == 'POST' else (
-        timezone.localtime(sala.agendada_para).strftime('%Y-%m-%dT%H:%M') if sala else '')
+    def _campo_data(valor):
+        return timezone.localtime(valor).strftime('%Y-%m-%dT%H:%M') if valor else ''
+
+    if request.method == 'POST':
+        agendada = request.POST.get('agendada_para')
+        fecha = request.POST.get('fecha_em') or ''
+        modo = request.POST.get('modo') or Sala.Modo.AO_VIVO
+        responsavel_id = _inteiro(request.POST.get('responsavel'))
+    else:
+        agendada = _campo_data(sala.agendada_para) if sala else ''
+        fecha = _campo_data(sala.fecha_em) if sala else ''
+        modo = sala.modo if sala else (request.GET.get('modo') or Sala.Modo.AO_VIVO)
+        responsavel_id = (sala.responsavel_id if sala else None) or request.user.pk
+    responsavel_atual = User.objects.filter(pk=responsavel_id).first() if responsavel_id else None
     return render(request, 'quiz/sala_form.html', _contexto(
         request, 'salas', sala=sala, erro=erro, catalogo=catalogo, pessoas=pessoas,
-        marcados_pessoas=marcados_pessoas,
+        marcados_pessoas=marcados_pessoas, modos=Sala.Modo.choices,
+        ja_comecou=bool(sala and sala.fase != Sala.Fase.AGENDADA),
+        responsavel_atual=responsavel_atual,
+        agora_campo=_campo_data(timezone.now()),
         abas=[(caminho, rotulo, catalogo[caminho]) for caminho, rotulo in (
             ('lojas', 'Lojas'), ('setores', 'Setores'), ('cargos', 'Cargos'), ('grupos', 'Grupos'),
             ('coordenacoes', 'Coordenação'))],
         quizzes=Quiz.objects.filter(status=Quiz.Status.PUBLICADO).annotate(total=Count('perguntas'))
         .order_by('titulo'),
         valores={'quiz': request.POST.get('quiz', sala.quiz_id if sala else request.GET.get('quiz', '')),
-                 'nome': request.POST.get('nome', sala.nome if sala else ''), 'agendada_para': agendada}))
+                 'nome': request.POST.get('nome', sala.nome if sala else ''), 'agendada_para': agendada,
+                 'fecha_em': fecha, 'modo': modo, 'responsavel': responsavel_id}))
 
 
 @so_gestao
@@ -713,7 +782,8 @@ def sala_editar(request, codigo):
     if not pode_conduzir(request.user, sala):
         messages.error(request, 'Só o responsável pela sala (ou o SUPERADMIN) muda a sala.')
         return redirect('quiz:salas')
-    if sala.fase != Sala.Fase.AGENDADA:
+    # Sala livre em andamento ainda muda (prazo, responsável, participantes); a ao vivo, não.
+    if not (sala.fase == Sala.Fase.AGENDADA or (sala.livre and sala.aberta)):
         messages.error(request, 'A sala já começou: não dá mais para mudar data nem participantes.')
         return redirect('quiz:painel', codigo=sala.codigo)
     if request.method != 'POST':
@@ -722,33 +792,67 @@ def sala_editar(request, codigo):
 
 
 def _salvar_sala(request, sala=None):
+    ja_comecou = bool(sala and sala.fase != Sala.Fase.AGENDADA)
     quiz = Quiz.objects.filter(pk=_inteiro(request.POST.get('quiz')), status=Quiz.Status.PUBLICADO).first()
     agendada = _ler_data_hora(request.POST.get('agendada_para'))
+    modo = request.POST.get('modo') or Sala.Modo.AO_VIVO
+    texto_fecha = (request.POST.get('fecha_em') or '').strip()
+    fecha_em = _ler_data_hora(texto_fecha) if texto_fecha else None
+    if ja_comecou:
+        # Em andamento, o quiz, o modo e a abertura ficam como estão (as respostas já dadas apontam para eles).
+        quiz, modo, agendada = sala.quiz, sala.modo, sala.agendada_para
+    responsavel_id = _inteiro(request.POST.get('responsavel')) or request.user.pk
+    responsavel = User.objects.filter(pk=responsavel_id, is_active=True).first()
     catalogo = publico.catalogo(request.user)
     escolhidos = publico.escolhidos_do_post(request.POST)
     ids = publico.expandir(catalogo, escolhidos)
     ids |= {i for i in (_inteiro(x) for x in request.POST.getlist('usuarios')) if i}
     ids.discard(request.user.pk)
+    if responsavel is not None:
+        ids.discard(responsavel.pk)            # quem conduz não joga
     convidados = list(User.objects.filter(pk__in=ids, is_active=True))
     if quiz is None:
         return _form_sala(request, sala, 'Escolha um quiz publicado.')
     if agendada is None:
         return _form_sala(request, sala, 'Informe a data e o horário.')
+    if modo not in Sala.Modo.values:
+        return _form_sala(request, sala, 'Escolha o modo da sala: ao vivo ou livre.')
+    if responsavel is None:
+        return _form_sala(request, sala, 'Escolha quem conduz a sala (um usuário ativo).')
+    if modo == Sala.Modo.LIVRE and texto_fecha and fecha_em is None:
+        return _form_sala(request, sala, 'A data e a hora de fechamento não estão certas.')
+    if modo == Sala.Modo.LIVRE and fecha_em is not None and fecha_em <= agendada:
+        return _form_sala(request, sala, 'O fechamento tem de ser depois da abertura da sala.')
+    if modo == Sala.Modo.LIVRE and fecha_em is not None and fecha_em <= timezone.now():
+        return _form_sala(request, sala, 'O fechamento já passou: escolha uma data e hora no futuro.')
     if not convidados:
         return _form_sala(request, sala, 'Selecione quem vai participar (por pessoa, loja, cargo, setor ou grupo).')
+    if modo != Sala.Modo.LIVRE:
+        fecha_em = None
     origem = publico.origens(catalogo, escolhidos)
+    responsavel_antes = sala.responsavel_id if sala else None
     with transaction.atomic():
         if sala is None:
             sala = Sala.objects.create(quiz=quiz, nome=(request.POST.get('nome') or '').strip()[:150],
-                                       agendada_para=agendada, responsavel=request.user)
+                                       agendada_para=agendada, responsavel=responsavel, criada_por=request.user,
+                                       modo=modo, fecha_em=fecha_em)
             novo = True
         else:
             sala.quiz = quiz
             sala.nome = (request.POST.get('nome') or '').strip()[:150]
             sala.agendada_para = agendada
+            sala.modo = modo
+            sala.fecha_em = fecha_em
+            sala.responsavel = responsavel
+            if sala.criada_por_id is None and responsavel_antes and responsavel_antes != responsavel.pk:
+                # Sala antiga (de antes de dar para escolher o responsável): quem a criou
+                # era o responsável — passa a ser "quem criou" e continua conduzindo.
+                sala.criada_por_id = responsavel_antes
             sala.versao += 1
             sala.save()
             novo = False
+        # Quem passou a conduzir deixa de ser participante (se ainda não tinha jogado).
+        sala.participantes.filter(user=responsavel, entrou_em__isnull=True).delete()
         antes = set(sala.participantes.values_list('user_id', flat=True))
         agora_ids = {u.pk for u in convidados}
         # Quem saiu da seleção sai da sala — menos quem já entrou nela.
@@ -758,9 +862,18 @@ def _salvar_sala(request, sala=None):
             Participante(sala=sala, user=u, origem=origem.get(u.pk, (Participante.Origem.MANUAL, ''))[0],
                          rotulo_origem=origem.get(u.pk, ('', ''))[1][:120]) for u in chegando])
     _limpar_menu(*chegando)
-    _notificar(chegando, 'Você foi chamado para um quiz',
-               f'"{sala.titulo}" — {_quando(sala)}. Código da sala: {sala.codigo}. Entre pelo menu Quiz.',
-               _url_da_sala(sala))
+    if sala.livre:
+        prazo = f' até {timezone.localtime(sala.fecha_em):%d/%m às %H:%M}' if sala.fecha_em else ''
+        texto = (f'"{sala.titulo}" — jogue quando quiser, a partir de {_quando(sala)}{prazo}. '
+                 f'Código da sala: {sala.codigo}. Entre pelo menu Quiz.')
+    else:
+        texto = f'"{sala.titulo}" — {_quando(sala)}. Código da sala: {sala.codigo}. Entre pelo menu Quiz.'
+    _notificar(chegando, 'Você foi chamado para um quiz', texto, _url_da_sala(sala))
+    if responsavel.pk != request.user.pk and responsavel.pk != responsavel_antes:
+        _notificar([responsavel], 'Você vai conduzir um quiz',
+                   f'{request.user.get_full_name() or request.user.username} escolheu você para conduzir '
+                   f'"{sala.titulo}" ({"modo livre" if sala.livre else _quando(sala)}). Código: {sala.codigo}.',
+                   reverse('quiz:painel', args=[sala.codigo]))
     if novo:
         messages.success(request, f'Sala criada com o código {sala.codigo}. {len(convidados)} participante(s) '
                                   f'avisado(s) no portal.')
@@ -773,30 +886,32 @@ def _salvar_sala(request, sala=None):
 # ===========================================================================
 # Painel ao vivo do responsável
 # ===========================================================================
-@so_gestao
-def painel(request, codigo):
-    sala = _sala(codigo)
+def _estado_do_painel(sala):
+    return livre.estado_responsavel(sala) if sala.livre else jogo.estado_responsavel(sala)
+
+
+@so_quem_acompanha
+def painel(request, sala):
     return render(request, 'quiz/painel.html', _contexto(
         request, 'salas', sala=sala, pode_conduzir=pode_conduzir(request.user, sala), cores=CORES, formas=FORMAS,
         url_jogar=request.build_absolute_uri(reverse('quiz:inicio'))))
 
 
-@so_gestao
-def painel_estado(request, codigo):
-    sala = _sala(codigo)
-    return JsonResponse({'ok': True, **jogo.estado_responsavel(sala)})
+@so_quem_acompanha
+def painel_estado(request, sala):
+    return JsonResponse({'ok': True, **_estado_do_painel(sala)})
 
 
-@so_gestao
 @require_POST
-def painel_acao(request, codigo):
-    sala = _sala(codigo)
+@so_quem_acompanha
+def painel_acao(request, sala):
     if not pode_conduzir(request.user, sala):
-        return JsonResponse({'ok': False, 'erro': 'Só o responsável pela sala (ou o SUPERADMIN) conduz a partida.'},
+        return JsonResponse({'ok': False, 'erro': 'Só quem conduz a sala (ou o SUPERADMIN) conduz a partida.'},
                             status=403)
     acao = request.POST.get('acao') or ''
-    passos = {'iniciar': jogo.iniciar, 'revelar': jogo.revelar, 'proxima': jogo.proxima,
-              'encerrar': jogo.encerrar, 'cancelar': jogo.cancelar}
+    passos = livre.PASSOS if sala.livre else {
+        'iniciar': jogo.iniciar, 'revelar': jogo.revelar, 'proxima': jogo.proxima,
+        'encerrar': jogo.encerrar, 'cancelar': jogo.cancelar}
     if acao not in passos:
         return JsonResponse({'ok': False, 'erro': 'Ação desconhecida.'}, status=400)
     try:
@@ -807,15 +922,14 @@ def painel_acao(request, codigo):
         fora = User.objects.filter(quiz_participacoes__sala=sala, quiz_participacoes__entrou_em__isnull=True)
         _notificar(fora, 'O quiz começou!', f'"{sala.titulo}" já está rolando — entre agora na sala {sala.codigo}.',
                    _url_da_sala(sala))
-    return JsonResponse({'ok': True, **jogo.estado_responsavel(sala)})
+    return JsonResponse({'ok': True, **_estado_do_painel(sala)})
 
 
 # ===========================================================================
 # Resultados e relatórios
 # ===========================================================================
-@so_gestao
-def resultados(request, codigo):
-    sala = _sala(codigo)
+@so_quem_acompanha
+def resultados(request, sala):
     return render(request, 'quiz/resultados.html', _contexto(
         request, 'salas', sala=sala, r=relatorios.resultado_da_sala(sala)))
 
@@ -826,9 +940,8 @@ def _xlsx(conteudo, nome):
     return resposta
 
 
-@so_gestao
-def resultados_excel(request, codigo):
-    sala = _sala(codigo)
+@so_quem_acompanha
+def resultados_excel(request, sala):
     return _xlsx(relatorios.planilha_da_sala(sala), f'quiz-{sala.codigo}-resultado.xlsx')
 
 

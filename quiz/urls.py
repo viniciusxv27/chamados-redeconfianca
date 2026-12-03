@@ -14,6 +14,7 @@ urlpatterns = [
     path('sala/<str:codigo>/', views.jogar, name='jogar'),
     path('sala/<str:codigo>/estado/', views.estado, name='estado'),
     path('sala/<str:codigo>/responder/', views.responder, name='responder'),
+    path('sala/<str:codigo>/abrir/', views.abrir, name='abrir'),          # modo livre: próxima pergunta
     path('sala/<str:codigo>/meu-resultado/', views.meu_resultado, name='meu_resultado'),
 
     # Gestão: quizzes e perguntas

@@ -52,6 +52,7 @@
     var URL_ESTADO = "{% url 'quiz:estado' sala.codigo %}";
     var URL_RESPONDER = "{% url 'quiz:responder' sala.codigo %}";
     var URL_INICIO = "{% url 'quiz:inicio' %}";
+    var URL_ABRIR = "{% url 'quiz:abrir' sala.codigo %}";
     var CABECALHOS = {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'};
     var CORES = ['vermelho', 'azul', 'amarelo', 'verde'];
     var FORMAS = ['▲', '◆', '●', '■'];
@@ -82,6 +83,9 @@
     }
 
     function restante() { return Math.max(0, prazo - performance.now()); }
+    function ehLivre(e) { return !!e && e.modo === 'LIVRE'; }
+    // A pergunta está aberta para esta pessoa? (ao vivo: a da sala; livre: a dela)
+    function emPergunta(e) { return !!e && (ehLivre(e) ? e.etapa === 'PERGUNTA' : e.fase === 'PERGUNTA'); }
 
     // ---------------------------------------------------------------- telas
     function placarHtml(lista, euPosicao) {
@@ -90,6 +94,7 @@
             return '<li class="' + (p.posicao === euPosicao ? 'qz-linha-eu' : 'qz-linha') + ' flex items-center gap-3 rounded-xl px-3 py-2">'
                 + '<span class="w-7 text-center font-extrabold text-violet-700">' + p.posicao + 'º</span>'
                 + '<span class="flex-1 font-semibold text-gray-800 truncate">' + esc(p.nome) + '</span>'
+                + (p.terminou === false ? '<span class="text-[11px] text-gray-400">jogando</span>' : '')
                 + '<span class="font-bold text-gray-800">' + p.pontos + '</span></li>';
         }).join('') + '</ol>';
     }
@@ -200,6 +205,69 @@
             + '</div></section>';
     }
 
+    // ---------------------------------------------------------------- modo livre
+    function faixaMinha(m) {
+        if (m.respondida && m.correta) return '<div class="qz-faixa qz-faixa-certa"><p class="text-3xl">🎉</p><p class="text-2xl font-extrabold">Acertou!</p><p class="text-lg font-semibold">+' + m.pontos + ' pontos</p></div>';
+        if (m.respondida) return '<div class="qz-faixa qz-faixa-errada"><p class="text-3xl">😬</p><p class="text-2xl font-extrabold">Errou</p><p class="text-sm">Resposta errada não pontua.</p></div>';
+        return '<div class="qz-faixa qz-faixa-vazia"><p class="text-3xl">⏰</p><p class="text-2xl font-extrabold">O tempo acabou</p><p class="text-sm">Conta como não respondida.</p></div>';
+    }
+
+    function botaoAbrir(rotulo, icone) {
+        return '<button type="button" data-abrir="1" class="qz-btn qz-btn-laranja w-full sm:w-auto text-lg px-6 py-4"' + (enviando ? ' disabled' : '') + '>'
+            + (enviando ? '<i class="fas fa-spinner fa-spin"></i>Abrindo…' : '<i class="fas ' + icone + '"></i>' + rotulo) + '</button>';
+    }
+
+    function prazoLivre(e) {
+        return e.fecha_em ? '<p class="text-xs text-gray-500 mt-3">A sala fecha em ' + esc(e.fecha_em) + '.</p>' : '';
+    }
+
+    function telaLivreAguardando(e) {
+        return '<section class="qz-card p-6 sm:p-10 text-center">'
+            + '<p class="text-5xl">⏳</p>'
+            + '<h2 class="text-2xl font-extrabold text-gray-800 mt-3">A sala ainda não abriu</h2>'
+            + '<p class="text-gray-600 mt-2">Ela abre em <strong>' + esc(e.abre_em) + '</strong>. Deixe esta tela aberta ou volte depois — você joga no seu ritmo.</p>'
+            + prazoLivre(e) + '</section>';
+    }
+
+    function telaLivreInicio(e) {
+        return '<section class="qz-card p-6 sm:p-10 text-center space-y-3">'
+            + '<p class="text-5xl">🎮</p>'
+            + '<h2 class="text-2xl font-extrabold text-gray-800">Jogue no seu ritmo</h2>'
+            + '<p class="text-gray-600">São <strong>' + e.total_perguntas + '</strong> pergunta' + (e.total_perguntas === 1 ? '' : 's') + '. O tempo de cada uma começa quando ela aparece na sua tela — entre uma e outra, você respira.</p>'
+            + '<p class="text-sm text-gray-500">Acertar vale pontos — e acertar rápido vale mais. Errar vale zero. Você entra no ranking da sala assim que começar.</p>'
+            + '<div class="pt-2">' + botaoAbrir('Começar', 'fa-play') + '</div>'
+            + prazoLivre(e) + '</section>';
+    }
+
+    function telaLivreFeedback(e) {
+        return '<section class="space-y-4">' + faixaMinha(e.minha || {})
+            + '<div class="qz-card p-4 sm:p-5 space-y-3 text-center">'
+            + '<p class="text-xs font-bold text-violet-700">Pergunta ' + (e.indice + 1) + ' de ' + e.total_perguntas + '</p>'
+            + '<p class="font-bold text-gray-800">' + esc(e.enunciado) + '</p>'
+            + '<p class="text-gray-700">Você está com <strong class="text-violet-700">' + e.pontos_total + '</strong> pontos.</p>'
+            + '<p class="text-xs text-gray-500">A resposta certa aparece no seu resultado quando a sala fechar.</p>'
+            + '<div class="pt-1">' + botaoAbrir('Próxima pergunta', 'fa-arrow-right') + '</div>'
+            + '<p class="text-xs text-gray-400">O tempo da próxima só começa quando você tocar no botão.</p>'
+            + '</div></section>';
+    }
+
+    function telaLivreFim(e) {
+        return '<section class="space-y-4">'
+            + (e.minha ? faixaMinha(e.minha) : '')
+            + '<div class="qz-card p-5 sm:p-8 text-center space-y-3">'
+            + '<h2 class="text-2xl sm:text-3xl font-extrabold text-gray-800">🏁 Você terminou!</h2>'
+            + (e.posicao ? '<p class="text-gray-700">Por enquanto você está em <strong class="text-2xl text-violet-700">' + e.posicao + 'º</strong> de ' + e.presentes
+                + ' com <strong>' + e.pontos_total + '</strong> pontos · ' + e.acertos + ' acerto' + (e.acertos === 1 ? '' : 's') + ' e ' + e.erros + ' erro' + (e.erros === 1 ? '' : 's') + '</p>' : '')
+            + '<p class="text-xs text-gray-500">A sala segue aberta para quem ainda não jogou' + (e.jogando ? ' (' + e.jogando + ' ainda jogando)' : '') + ': o ranking pode mudar até ela fechar.</p>'
+            + (e.url_resultado ? '<a href="' + esc(e.url_resultado) + '" class="qz-btn qz-btn-claro"><i class="fas fa-list-check"></i>Meu resultado</a>' : '')
+            + '</div>'
+            + '<div class="qz-card p-4 sm:p-5"><h3 class="text-sm font-bold text-gray-800 mb-2"><i class="fas fa-medal text-orange-500 mr-1"></i>Ranking da sala</h3>'
+            + placarHtml(e.ranking, e.posicao) + '</div></section>';
+    }
+
+    var TELAS_LIVRE = {AGUARDANDO: telaLivreAguardando, INICIO: telaLivreInicio, PERGUNTA: telaPergunta,
+                       FEEDBACK: telaLivreFeedback, FIM: telaLivreFim, ENCERRADA: telaFim};
+
     function telaCancelada() {
         return '<section class="qz-card p-10 text-center"><p class="text-lg font-bold text-gray-800">Esta sala foi cancelada.</p>'
             + '<a href="' + URL_INICIO + '" class="qz-btn qz-btn-claro mt-4"><i class="fas fa-arrow-left"></i>Voltar</a></section>';
@@ -208,22 +276,31 @@
     function desenhar(e, forcar) {
         var anterior = estado;
         estado = e;
-        if (e.fase === 'PERGUNTA') {
+        if (emPergunta(e)) {
             var novoPrazo = performance.now() + e.restante_ms;
-            if (!anterior || anterior.indice !== e.indice || anterior.fase !== 'PERGUNTA' || Math.abs(novoPrazo - prazo) > 400) prazo = novoPrazo;
+            if (!emPergunta(anterior) || anterior.indice !== e.indice || Math.abs(novoPrazo - prazo) > 400) prazo = novoPrazo;
             limite = e.tempo_limite * 1000;
         }
-        var nova = [e.fase, e.versao, e.indice, e.respondida ? 1 : 0, e.fase === 'AGENDADA' ? e.presentes : ''].join(':');
+        var nova;
+        if (ehLivre(e)) {
+            nova = ['L', e.fase, e.etapa, e.indice, e.respondida ? 1 : 0, e.etapa === 'FIM' ? JSON.stringify(e.ranking) : ''].join(':');
+        } else {
+            nova = [e.fase, e.versao, e.indice, e.respondida ? 1 : 0, e.fase === 'AGENDADA' ? e.presentes : ''].join(':');
+        }
         if (nova === chave && !forcar) return;
-        if (!anterior || anterior.fase !== e.fase || anterior.indice !== e.indice) escolhida = null;
+        if (!anterior || anterior.fase !== e.fase || anterior.etapa !== e.etapa || anterior.indice !== e.indice) escolhida = null;
         chave = nova;
+        if (ehLivre(e) && e.fase !== 'CANCELADA') {
+            conteudo.innerHTML = (TELAS_LIVRE[e.etapa] || telaCancelada)(e);
+            return;
+        }
         var telas = {AGENDADA: telaEspera, PERGUNTA: telaPergunta, RESULTADO: telaResultado, ENCERRADA: telaFim, CANCELADA: telaCancelada};
         conteudo.innerHTML = (telas[e.fase] || telaCancelada)(e);
     }
 
     var esgotou = false;
     function tique() {
-        if (estado && estado.fase === 'PERGUNTA') {
+        if (emPergunta(estado)) {
             var resta = restante();
             var relogio = document.getElementById('qz-relogio');
             var barra = document.getElementById('qz-barra');
@@ -258,6 +335,12 @@
                 // O relógio da pergunta anda aqui na tela; consultar a cada ~2 s basta para
                 // ver a próxima fase. O sorteio espalha as consultas de quem entrou junto.
                 var base = e.fase === 'AGENDADA' ? 2500 : (e.fase === 'PERGUNTA' && !e.respondida ? 1800 : 2200);
+                if (ehLivre(e)) {
+                    // No modo livre ninguém espera ninguém: a tela só precisa saber se a sala fechou
+                    // (e, na espera da abertura, quando ela abre).
+                    base = e.etapa === 'PERGUNTA' ? 4000 : (e.consultar_ms || 6000);
+                    if (e.etapa === 'AGUARDANDO') base = Math.min(base, (e.abre_em_ms || 0) + 300);
+                }
                 espera = setTimeout(consultar, base + Math.floor(Math.random() * 600));
             }
         }).catch(function (erro) {
@@ -268,8 +351,28 @@
         });
     }
 
+    function abrirProxima() {
+        if (!estado || enviando) return;
+        enviando = true;
+        desenhar(estado, true);
+        pedir(URL_ABRIR, {method: 'POST', headers: Object.assign({'X-CSRFToken': csrf()}, CABECALHOS)})
+            .then(function (e) {
+                enviando = false;
+                if (!e.ok) { avisar(e.erro || 'Não deu para abrir a pergunta.'); chave = ''; consultar(); return; }
+                avisar('');
+                chave = '';
+                desenhar(e, true);
+                consultar();
+            })
+            .catch(function (erro) {
+                enviando = false;
+                avisar(erro.sessao ? erro.message : 'Sem conexão com o portal. Tente de novo.');
+                desenhar(estado, true);
+            });
+    }
+
     function confirmar() {
-        if (!estado || estado.fase !== 'PERGUNTA' || escolhida === null || enviando || estado.respondida) return;
+        if (!emPergunta(estado) || escolhida === null || enviando || estado.respondida) return;
         enviando = true;
         desenhar(estado, true);
         pedir(URL_RESPONDER, {
@@ -296,7 +399,8 @@
     }
 
     conteudo.addEventListener('click', function (ev) {
-        if (!estado || estado.fase !== 'PERGUNTA' || estado.respondida || enviando || restante() <= 0) return;
+        if (ev.target.closest('[data-abrir]')) { abrirProxima(); return; }
+        if (!emPergunta(estado) || estado.respondida || enviando || restante() <= 0) return;
         var opcao = ev.target.closest('[data-alternativa]');
         if (opcao) {
             escolhida = parseInt(opcao.dataset.alternativa, 10);

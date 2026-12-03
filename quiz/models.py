@@ -7,7 +7,9 @@
   alternativas, exatamente uma correta.
 - ``Sala``: uma rodada de competição de um quiz — código, data/hora e
   responsável. A partida anda por fases (``Sala.Fase``), sempre pelo relógio do
-  servidor (ver ``quiz/jogo.py``).
+  servidor (ver ``quiz/jogo.py``). Dois modos: **ao vivo** (o responsável
+  conduz e todos respondem juntos) e **livre** (cada um entra quando quiser e
+  responde no próprio ritmo; ver ``quiz/livre.py``).
 - ``Participante``: quem foi chamado para a sala, e por qual caminho.
 - ``Resposta``: o que cada participante respondeu em cada pergunta, quando e
   quantos pontos valeu.
@@ -143,6 +145,10 @@ class Sala(models.Model):
         ENCERRADA = 'ENCERRADA', 'Encerrada'
         CANCELADA = 'CANCELADA', 'Cancelada'
 
+    class Modo(models.TextChoices):
+        AO_VIVO = 'AO_VIVO', 'Ao vivo (alguém conduz, todos juntos)'
+        LIVRE = 'LIVRE', 'Livre (cada um no seu ritmo)'
+
     AO_VIVO = (Fase.PERGUNTA, Fase.RESULTADO)
     ABERTAS = (Fase.AGENDADA, Fase.PERGUNTA, Fase.RESULTADO)
 
@@ -151,8 +157,19 @@ class Sala(models.Model):
                             help_text='Opcional — sem nome, a sala usa o nome do quiz.')
     codigo = models.CharField(max_length=8, unique=True, default=gerar_codigo, verbose_name='Código')
     agendada_para = models.DateTimeField(verbose_name='Data e horário')
+    # Quem conduz a sala (inicia, avança, encerra). Pode ser outra pessoa que não
+    # quem criou — o regional ou o gerente da loja —, mesmo sem a chave quiz.gestao.
     responsavel = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
                                     related_name='quiz_salas', verbose_name='Responsável')
+    # Quem criou continua podendo conduzir depois de passar a sala para outra pessoa.
+    criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='quiz_salas_criadas', verbose_name='Criada por')
+    # Banco compartilhado: servidores com o código antigo gravam sala sem este
+    # campo — o db_default garante "ao vivo" para elas.
+    modo = models.CharField(max_length=10, choices=Modo.choices, default=Modo.AO_VIVO,
+                            db_default=Modo.AO_VIVO, verbose_name='Modo')
+    # Só no modo livre: depois disso ninguém mais joga e a sala se encerra sozinha.
+    fecha_em = models.DateTimeField(null=True, blank=True, verbose_name='Fecha em (opcional)')
     fase = models.CharField(max_length=10, choices=Fase.choices, default=Fase.AGENDADA)
     pergunta_atual = models.PositiveSmallIntegerField(null=True, blank=True,
                                                       verbose_name='Pergunta no ar (posição)')
@@ -187,6 +204,10 @@ class Sala(models.Model):
     def encerrada(self):
         return self.fase == self.Fase.ENCERRADA
 
+    @property
+    def livre(self):
+        return self.modo == self.Modo.LIVRE
+
 
 class Participante(models.Model):
     class Origem(models.TextChoices):
@@ -215,6 +236,8 @@ class Participante(models.Model):
     erros = models.PositiveSmallIntegerField(default=0)
     # Desempate: com os mesmos pontos, fica na frente quem somou menos tempo nos acertos.
     tempo_acertos_ms = models.PositiveIntegerField(default=0)
+    # Modo livre: quando passou pela última pergunta (respondeu ou o tempo acabou).
+    concluiu_em = models.DateTimeField(null=True, blank=True, verbose_name='Terminou em')
 
     class Meta:
         verbose_name = 'Participante'

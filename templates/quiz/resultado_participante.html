@@ -6,6 +6,9 @@
 {% block quiz_acoes %}<a href="{% url 'quiz:inicio' %}" class="qz-btn bg-white/15 text-white hover:bg-white/25"><i class="fas fa-arrow-left"></i>Voltar</a>{% endblock %}
 
 {% block quiz_conteudo %}
+{% if not gabarito %}
+<p class="rounded-xl bg-violet-50 text-violet-900 text-sm px-4 py-3"><i class="fas fa-person-running mr-1"></i>A sala ainda está aberta para quem não jogou: o ranking pode mudar e a resposta certa de cada pergunta aparece aqui quando ela fechar{% if sala.fecha_em %} ({{ sala.fecha_em|date:"d/m/Y" }} às {{ sala.fecha_em|time:"H:i" }}){% endif %}.</p>
+{% endif %}
 <section class="grid grid-cols-2 md:grid-cols-5 gap-3">
     <div class="qz-card p-4 text-center col-span-2 md:col-span-1">
         <p class="text-xs font-semibold text-gray-500 uppercase">Posição</p>
@@ -29,6 +32,22 @@
         <p class="text-3xl font-extrabold text-gray-500 mt-1">{{ r.sem_resposta }}</p>
     </div>
 </section>
+
+{% if ranking %}
+<section class="qz-card p-5">
+    <h2 class="text-base font-bold text-gray-800 mb-3"><i class="fas fa-medal text-orange-500 mr-1"></i>Ranking da sala</h2>
+    <ol class="space-y-1.5">
+        {% for p in ranking %}
+        <li class="{% if p.pk == participante.pk %}qz-linha-eu{% else %}qz-linha{% endif %} flex items-center gap-3 rounded-xl px-3 py-2">
+            <span class="w-7 text-center font-extrabold text-violet-700">{{ p.posicao }}º</span>
+            <span class="flex-1 font-semibold text-gray-800 truncate">{{ p.nome }}</span>
+            {% if not sala.encerrada and not p.concluiu_em %}<span class="text-[11px] text-gray-400">jogando</span>{% endif %}
+            <span class="font-bold text-gray-800">{{ p.pontos }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+</section>
+{% endif %}
 
 {% if r.podio %}
 <section class="qz-card p-5">
@@ -55,10 +74,10 @@
             </div>
             <div class="rounded-lg px-3 py-2 bg-emerald-50">
                 <dt class="text-xs text-gray-500">Resposta certa</dt>
-                <dd class="font-semibold text-emerald-800">{{ l.certa.texto|default:'—' }}</dd>
+                <dd class="font-semibold text-emerald-800">{% if gabarito %}{{ l.certa.texto|default:'—' }}{% else %}aparece quando a sala fechar{% endif %}</dd>
             </div>
         </dl>
-        {% if l.pergunta.explicacao %}<p class="text-xs text-gray-500 mt-2"><i class="fas fa-lightbulb text-amber-500 mr-1"></i>{{ l.pergunta.explicacao }}</p>{% endif %}
+        {% if l.pergunta.explicacao and gabarito %}<p class="text-xs text-gray-500 mt-2"><i class="fas fa-lightbulb text-amber-500 mr-1"></i>{{ l.pergunta.explicacao }}</p>{% endif %}
     </article>
     {% endfor %}
 </section>

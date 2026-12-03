@@ -20,7 +20,8 @@
             <div class="min-w-0">
                 <p class="font-semibold text-gray-800">
                     {{ s.titulo }}
-                    {% if s.ao_vivo %}<span class="qz-chip qz-chip-vermelho ml-1"><i class="fas fa-circle text-[8px] animate-pulse"></i>Ao vivo</span>
+                    {% if s.livre and s.aberta %}<span class="qz-chip qz-chip-roxo ml-1"><i class="fas fa-person-running"></i>Livre{% if s.fase != 'AGENDADA' %} · em andamento{% endif %}</span>
+                    {% elif s.ao_vivo %}<span class="qz-chip qz-chip-vermelho ml-1"><i class="fas fa-circle text-[8px] animate-pulse"></i>Ao vivo</span>
                     {% elif s.fase == 'AGENDADA' %}<span class="qz-chip qz-chip-roxo ml-1">Marcada</span>
                     {% elif s.encerrada %}<span class="qz-chip qz-chip-verde ml-1">Encerrada</span>
                     {% else %}<span class="qz-chip qz-chip-cinza ml-1">Cancelada</span>{% endif %}
@@ -30,14 +31,15 @@
                     · código <span class="qz-codigo">{{ s.codigo }}</span>
                     {% if s.nome %}· quiz "{{ s.quiz.titulo }}"{% endif %}
                     · {{ s.presentes }} de {{ s.convidados }} entraram
-                    {% if s.responsavel %}· responsável: {{ s.responsavel.get_full_name|default:s.responsavel.username }}{% endif %}
+                    {% if s.livre and s.fecha_em %}· fecha {{ s.fecha_em|date:"d/m/Y H:i" }}{% endif %}
+                    {% if s.responsavel %}· conduz: {{ s.responsavel.get_full_name|default:s.responsavel.username }}{% endif %}
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">
                 {% if s.encerrada %}
                 <a href="{% url 'quiz:resultados' s.codigo %}" class="qz-btn qz-btn-roxo"><i class="fas fa-chart-column"></i>Resultados</a>
                 {% elif s.aberta %}
-                {% if s.fase == 'AGENDADA' %}<a href="{% url 'quiz:sala_editar' s.codigo %}" class="qz-btn qz-btn-claro"><i class="fas fa-pen"></i>Editar</a>{% endif %}
+                {% if s.fase == 'AGENDADA' or s.livre %}<a href="{% url 'quiz:sala_editar' s.codigo %}" class="qz-btn qz-btn-claro"><i class="fas fa-pen"></i>Editar</a>{% endif %}
                 <a href="{% url 'quiz:painel' s.codigo %}" class="qz-btn qz-btn-laranja"><i class="fas fa-tv"></i>Painel</a>
                 {% endif %}
             </div>

@@ -2,7 +2,7 @@
 
 {% block quiz_titulo %}{% if sala %}Editar sala{% else %}Nova sala{% endif %}{% endblock %}
 {% block quiz_h1 %}{% if sala %}Editar sala {{ sala.codigo }}{% else %}Nova sala{% endif %}{% endblock %}
-{% block quiz_sub %}Escolha o quiz, a data e quem joga. Cada participante recebe um aviso no sino do portal com o botão para a sala.{% endblock %}
+{% block quiz_sub %}Escolha o quiz, o modo, quem conduz e quem joga. Cada participante recebe um aviso no sino do portal com o botão para a sala.{% endblock %}
 
 {% block quiz_css %}
 <style>
@@ -17,6 +17,12 @@
     html.dark .qz-aba-ativa { color: #C4B5FD; border-bottom-color: #8B5CF6; }
     html.dark .qz-aba .qz-aba-n { background: rgba(124, 58, 237, .25); color: #DDD6FE; }
     html.dark .qz-opcao:hover { background: rgba(124, 58, 237, .12); }
+    .qz-modo { display: flex; gap: .75rem; align-items: flex-start; padding: .85rem 1rem; border: 2px solid #E5E7EB;
+               border-radius: .9rem; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+    .qz-modo:has(input:checked) { border-color: #7C3AED; background: #F7F5FC; }
+    .qz-modo:has(input:disabled) { cursor: not-allowed; opacity: .75; }
+    html.dark .qz-modo { border-color: #374151; }
+    html.dark .qz-modo:has(input:checked) { border-color: #8B5CF6; background: rgba(124, 58, 237, .12); }
 </style>
 {% endblock %}
 
@@ -29,7 +35,7 @@
         <div class="md:col-span-2">
             <label for="qz-quiz" class="qz-rotulo">Quiz *</label>
             {% if quizzes %}
-            <select id="qz-quiz" name="quiz" required class="qz-input">
+            <select id="qz-quiz" name="quiz" required class="qz-input" {% if ja_comecou %}disabled{% endif %}>
                 <option value="">Escolha um quiz publicado…</option>
                 {% for q in quizzes %}
                 <option value="{{ q.pk }}" {% if q.pk|stringformat:"s" == valores.quiz|stringformat:"s" %}selected{% endif %}>
@@ -48,8 +54,60 @@
                    placeholder="Sem nome, a sala usa o nome do quiz">
         </div>
         <div>
-            <label for="qz-quando" class="qz-rotulo">Data e horário *</label>
-            <input id="qz-quando" name="agendada_para" type="datetime-local" required value="{{ valores.agendada_para }}" class="qz-input">
+            <label for="qz-quando" class="qz-rotulo"><span data-so-modo="AO_VIVO">Data e horário *</span><span data-so-modo="LIVRE">Abre em *</span></label>
+            <input id="qz-quando" name="agendada_para" type="datetime-local" required value="{{ valores.agendada_para }}" class="qz-input"
+                   {% if ja_comecou %}disabled{% endif %}>
+            <p class="text-[11px] text-gray-500 mt-1" data-so-modo="LIVRE">A partir daqui cada um entra quando quiser.
+                {% if not ja_comecou %}<button type="button" id="qz-agora" data-agora="{{ agora_campo }}" class="font-semibold text-violet-700 hover:underline">Abrir já</button>{% endif %}</p>
+        </div>
+
+        <fieldset class="md:col-span-2">
+            <legend class="qz-rotulo">Modo da sala *</legend>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="qz-modo">
+                    <input type="radio" name="modo" value="AO_VIVO" class="mt-1 text-violet-600 focus:ring-violet-500"
+                           {% if valores.modo != 'LIVRE' %}checked{% endif %} {% if ja_comecou %}disabled{% endif %}>
+                    <span>
+                        <span class="block text-sm font-bold text-gray-800"><i class="fas fa-tv text-orange-600 mr-1"></i>Ao vivo</span>
+                        <span class="block text-xs text-gray-500 mt-0.5">Quem conduz começa a partida e passa as perguntas; todos respondem juntos, no mesmo tempo.</span>
+                    </span>
+                </label>
+                <label class="qz-modo">
+                    <input type="radio" name="modo" value="LIVRE" class="mt-1 text-violet-600 focus:ring-violet-500"
+                           {% if valores.modo == 'LIVRE' %}checked{% endif %} {% if ja_comecou %}disabled{% endif %}>
+                    <span>
+                        <span class="block text-sm font-bold text-gray-800"><i class="fas fa-person-running text-violet-600 mr-1"></i>Livre — cada um no seu ritmo</span>
+                        <span class="block text-xs text-gray-500 mt-0.5">Cada pessoa entra quando puder (manhã ou tarde), responde sozinha com o tempo de cada pergunta contando de quando ela abriu e já entra no ranking. A sala fica aberta até você encerrar ou até o fechamento.</span>
+                    </span>
+                </label>
+            </div>
+            {% if ja_comecou %}<input type="hidden" name="modo" value="{{ valores.modo }}">
+            <p class="text-[11px] text-gray-500 mt-1">A sala já está em andamento: o quiz, o modo e a abertura não mudam mais.</p>{% endif %}
+        </fieldset>
+
+        <div data-so-modo="LIVRE">
+            <label for="qz-fecha" class="qz-rotulo">Fecha em (opcional)</label>
+            <input id="qz-fecha" name="fecha_em" type="datetime-local" value="{{ valores.fecha_em }}" class="qz-input">
+            <p class="text-[11px] text-gray-500 mt-1">Depois disso ninguém mais joga e a sala se encerra sozinha. Em branco, fica aberta até você encerrar no painel.</p>
+        </div>
+
+        <div class="md:col-span-2" id="qz-bloco-responsavel">
+            <label for="qz-busca-responsavel" class="qz-rotulo">Quem conduz a sala *</label>
+            <p class="text-[11px] text-gray-500 mb-1">Pode ser outra pessoa — o regional, o gerente da loja. Ela abre o painel da sala pelo Quiz
+                (mesmo sem acesso para criar quiz), {% if valores.modo == 'LIVRE' %}acompanha{% else %}inicia, conduz{% endif %} e encerra. Você continua podendo conduzir também.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input type="search" id="qz-busca-responsavel" class="qz-input" placeholder="Buscar por nome, cargo ou setor…" aria-label="Buscar quem conduz">
+                <select id="qz-responsavel" name="responsavel" required class="qz-input">
+                    <option value="{{ request.user.pk }}" data-busca="{{ request.user.get_full_name|lower }} eu" {% if valores.responsavel|stringformat:"s" == request.user.pk|stringformat:"s" %}selected{% endif %}>Eu ({{ request.user.get_full_name|default:request.user.username }})</option>
+                    {% for p in pessoas %}
+                    <option value="{{ p.id }}" data-busca="{{ p.get_full_name|lower }} {{ p.username|lower }} {{ p.job_title|lower }} {{ p.sector.name|lower }}"
+                            {% if valores.responsavel|stringformat:"s" == p.id|stringformat:"s" %}selected{% endif %}>{{ p.get_full_name|default:p.username }}{% if p.job_title %} · {{ p.job_title }}{% endif %}{% if p.sector %} · {{ p.sector.name }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% if sala and sala.criada_por and sala.criada_por_id != sala.responsavel_id %}
+            <p class="text-[11px] text-gray-500 mt-1">Criada por {{ sala.criada_por.get_full_name|default:sala.criada_por.username }}, que também pode conduzir.</p>
+            {% endif %}
         </div>
         {% if sala %}
         <p class="md:col-span-2 text-xs text-gray-500"><i class="fas fa-circle-info mr-1"></i>O código continua <span class="qz-codigo">{{ sala.codigo }}</span>. Quem sair da seleção deixa de ver a sala — menos quem já entrou nela. Só quem for acrescentado agora recebe aviso.</p>
@@ -158,6 +216,37 @@
         // Enter no filtro não envia o formulário.
         campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     });
+
+    // Modo: mostra só o que vale para o escolhido (fechamento e "Abre em" são do modo livre).
+    function modoAtual() {
+        var marcado = form.querySelector('input[name="modo"]:checked') || form.querySelector('input[name="modo"][type="hidden"]');
+        return marcado ? marcado.value : 'AO_VIVO';
+    }
+    function aplicarModo() {
+        var modo = modoAtual();
+        form.querySelectorAll('[data-so-modo]').forEach(function (el) {
+            el.style.display = el.dataset.soModo === modo ? '' : 'none';
+        });
+    }
+    form.querySelectorAll('input[name="modo"]').forEach(function (el) { el.addEventListener('change', aplicarModo); });
+    aplicarModo();
+    var agora = document.getElementById('qz-agora');
+    if (agora) agora.addEventListener('click', function () { document.getElementById('qz-quando').value = agora.dataset.agora; });
+
+    // Busca de quem conduz: filtra a lista e já escolhe o primeiro que bate.
+    var busca = document.getElementById('qz-busca-responsavel');
+    var seletor = document.getElementById('qz-responsavel');
+    busca.addEventListener('input', function () {
+        var q = busca.value.trim().toLowerCase();
+        var primeiro = null;
+        Array.prototype.forEach.call(seletor.options, function (op) {
+            var bate = !q || (op.dataset.busca || '').indexOf(q) !== -1 || op.text.toLowerCase().indexOf(q) !== -1;
+            op.hidden = !bate;
+            if (bate && !primeiro) primeiro = op;
+        });
+        if (q && primeiro && seletor.selectedOptions[0] && seletor.selectedOptions[0].hidden) seletor.value = primeiro.value;
+    });
+    busca.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
 
     recontar();
 })();

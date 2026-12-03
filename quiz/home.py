@@ -26,6 +26,10 @@ def salas_aguardando(user):
 
     participacoes = (Participante.objects
                      .filter(user=user, sala__fase__in=Sala.ABERTAS)
+                     # Modo livre: quem já terminou não tem mais nada esperando, e sala com
+                     # o prazo vencido (ainda não varrida) não conta.
+                     .exclude(concluiu_em__isnull=False)
+                     .exclude(sala__modo=Sala.Modo.LIVRE, sala__fecha_em__lte=timezone.now())
                      .select_related('sala', 'sala__quiz')
                      .order_by('sala__agendada_para'))
     agora = timezone.localtime()
@@ -34,11 +38,13 @@ def salas_aguardando(user):
         sala = p.sala
         salas.append({
             'sala': sala,
-            'ao_vivo': sala.ao_vivo,
+            'ao_vivo': sala.ao_vivo and not sala.livre,
+            'livre': sala.livre,
             'ja_entrou': bool(p.entrou_em),
             'quando': timezone.localtime(sala.agendada_para),
             'hoje': timezone.localtime(sala.agendada_para).date() == agora.date(),
-            'atrasada': sala.fase == sala.Fase.AGENDADA and sala.agendada_para < timezone.now(),
+            'atrasada': sala.fase == sala.Fase.AGENDADA and sala.agendada_para < timezone.now() and not sala.livre,
+            'aberta_agora': sala.livre and sala.agendada_para <= timezone.now(),
         })
     return salas
 

@@ -42,11 +42,18 @@
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
+                    {% if p.sala.livre %}
+                    {% if p.concluiu_em %}<span class="qz-chip qz-chip-verde"><i class="fas fa-check"></i>Você terminou</span>
+                    <a href="{% url 'quiz:meu_resultado' p.sala.codigo %}" class="qz-btn qz-btn-claro"><i class="fas fa-medal"></i>Ver ranking</a>
+                    {% else %}<span class="qz-chip qz-chip-roxo"><i class="fas fa-person-running"></i>No seu ritmo{% if p.sala.fecha_em %} · até {{ p.sala.fecha_em|date:"d/m H:i" }}{% endif %}</span>
+                    <a href="{% url 'quiz:jogar' p.sala.codigo %}" class="qz-btn qz-btn-laranja"><i class="fas fa-play"></i>Jogar</a>{% endif %}
+                    {% else %}
                     {% if p.sala.ao_vivo %}<span class="qz-chip qz-chip-vermelho"><i class="fas fa-circle text-[8px] animate-pulse"></i>Ao vivo</span>
                     {% else %}<span class="qz-chip qz-chip-roxo">Marcada</span>{% endif %}
                     <a href="{% url 'quiz:jogar' p.sala.codigo %}" class="qz-btn {% if p.sala.ao_vivo %}qz-btn-laranja{% else %}qz-btn-roxo{% endif %}">
                         <i class="fas fa-right-to-bracket"></i>Entrar na sala
                     </a>
+                    {% endif %}
                 </div>
             </li>
             {% endfor %}
@@ -57,11 +64,11 @@
     </section>
 </div>
 
-{% if pode_gerenciar %}
+{% if pode_gerenciar or minhas_salas %}
 <section class="qz-card p-5">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-base font-bold text-gray-800"><i class="fas fa-tv text-orange-600 mr-1.5"></i>Salas que você conduz</h2>
-        <a href="{% url 'quiz:salas' %}" class="text-sm font-semibold text-violet-700 hover:underline">Todas as salas</a>
+        {% if pode_gerenciar %}<a href="{% url 'quiz:salas' %}" class="text-sm font-semibold text-violet-700 hover:underline">Todas as salas</a>{% endif %}
     </div>
     {% if minhas_salas %}
     <ul class="mt-3 divide-y divide-gray-100">
@@ -69,8 +76,9 @@
         <li class="py-3 flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <p class="font-semibold text-gray-800">{{ s.titulo }}</p>
-                <p class="text-xs text-gray-500 mt-0.5">{{ s.agendada_para|date:"d/m/Y" }} às {{ s.agendada_para|time:"H:i" }}
-                    · <span class="qz-codigo">{{ s.codigo }}</span> · {{ s.convidados }} participante{{ s.convidados|pluralize }}</p>
+                <p class="text-xs text-gray-500 mt-0.5">{% if s.livre %}Modo livre · abre {% endif %}{{ s.agendada_para|date:"d/m/Y" }} às {{ s.agendada_para|time:"H:i" }}
+                    · <span class="qz-codigo">{{ s.codigo }}</span> · {{ s.convidados }} participante{{ s.convidados|pluralize }}
+                    {% if s.responsavel_id != request.user.pk and s.responsavel %}· conduz: {{ s.responsavel.get_full_name|default:s.responsavel.username }}{% endif %}</p>
             </div>
             <a href="{% url 'quiz:painel' s.codigo %}" class="qz-btn qz-btn-laranja"><i class="fas fa-play"></i>Abrir painel</a>
         </li>

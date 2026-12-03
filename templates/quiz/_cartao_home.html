@@ -24,6 +24,10 @@ com destaque para a que já está ao vivo — e leva direto para jogar.
           <p class="qzh-quando">
             {% if item.ao_vivo %}
             <span class="qzh-vivo"><span class="qzh-ponto"></span>acontecendo agora</span>
+            {% elif item.livre and item.aberta_agora %}
+            jogue quando quiser{% if item.sala.fecha_em %} até {{ item.sala.fecha_em|date:"d/m H:i" }}{% endif %}
+            {% elif item.livre %}
+            abre {% if item.hoje %}hoje{% else %}{{ item.quando|date:"d/m" }}{% endif %} às {{ item.quando|date:"H:i" }} · no seu ritmo
             {% elif item.hoje %}
             hoje às {{ item.quando|date:"H:i" }}
             {% else %}
@@ -33,7 +37,7 @@ com destaque para a que já está ao vivo — e leva direto para jogar.
           </p>
         </div>
         <a href="{% url 'quiz:jogar' item.sala.codigo %}" class="qzh-botao {% if item.ao_vivo %}qzh-botao-vivo{% endif %}">
-          {% if item.ao_vivo %}Entrar agora{% elif item.ja_entrou %}Voltar{% else %}Entrar{% endif %}
+          {% if item.ao_vivo %}Entrar agora{% elif item.livre and item.aberta_agora %}Jogar{% elif item.ja_entrou %}Voltar{% else %}Entrar{% endif %}
           <i class="fas fa-arrow-right ml-1.5 text-xs"></i>
         </a>
       </li>
