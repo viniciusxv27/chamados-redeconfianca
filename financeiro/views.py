@@ -1,10 +1,12 @@
 """Telas do Financeiro: painel, caixa das lojas, títulos e baixas."""
+import logging
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,13 +18,16 @@ from django.views.decorators.http import require_POST
 from contagem_caixa.permissions import lojas as todas_as_lojas
 
 from . import servicos
-from .models import (RateioTitulo, Baixa, ContaBancaria, ExtratoLinha, LogFinanceiro, PlanoConta, RecebivelCartao, Titulo)
+from .models import (RateioTitulo, Baixa, ContaBancaria, DespesaMesTitulo, ExtratoLinha, LogFinanceiro, PlanoConta,
+                     RecebivelCartao, Titulo)
 from .permissoes import AREAS, e_superadmin, exige, filtrar_por_loja, lojas_permitidas, pode, pode_piscofins, ve_loja
 
 ZERO = Decimal('0.00')
 TAMANHO_MAXIMO = 15 * 1024 * 1024
 EXTENSOES = ('.pdf', '.jpg', '.jpeg', '.png', '.webp', '.xml')
 TIPO_DA_URL = {'pagar': 'PAGAR', 'receber': 'RECEBER'}
+
+logger = logging.getLogger(__name__)
 
 
 # ── Apoio ───────────────────────────────────────────────────────────────────
@@ -459,6 +464,12 @@ def _exportar_titulos(request, tipo, qs, filtro):
 @login_required
 @exige('pagar.ver')
 def pagar(request):
+    # Conta recorrente: o título do mês aparece mesmo que a tarefa diária ainda não tenha rodado.
+    try:
+        with transaction.atomic():  # savepoint: um erro aqui não envenena a requisição
+            servicos.lancar_recorrentes()
+    except Exception:  # noqa: BLE001 — a lista abre de qualquer jeito
+        logger.exception('Falha ao lançar as contas a pagar recorrentes')
     return _lista_titulos(request, 'PAGAR', 'pagar')
 
 
@@ -585,16 +596,30 @@ def titulo_novo(request, area):
         valor_e_da_parcela = request.POST.get('valor_modo') == 'parcela'
         if valor_e_da_parcela and parcelas > 1:
             campos['valor'] = campos['valor'] * parcelas
+        # "Recorrente" (03/12/2026): a conta volta todo mês, no dia do vencimento.
+        recorrente = tipo == 'PAGAR' and request.POST.get('recorrente') == '1'
+        if recorrente and parcelas > 1:
+            raise Invalido('Conta recorrente é lançada uma por mês: deixe 1 parcela (ou desmarque "Recorrente").')
         rateio = ler_rateio(request, campos['valor'])
-        if rateio:
-            criados = servicos.criar_titulos_rateados(dict(campos, tipo=tipo), rateio, usuario=request.user,
-                                                      request=request, parcelas=parcelas, intervalo=intervalo,
-                                                      anexo=anexo)
-        else:
-            criados = servicos.criar_titulos(dict(campos, tipo=tipo), usuario=request.user, request=request,
-                                             parcelas=parcelas, intervalo=intervalo, anexo=anexo)
+        with transaction.atomic():
+            if rateio:
+                criados = servicos.criar_titulos_rateados(dict(campos, tipo=tipo), rateio, usuario=request.user,
+                                                          request=request, parcelas=parcelas, intervalo=intervalo,
+                                                          anexo=anexo)
+            else:
+                criados = servicos.criar_titulos(dict(campos, tipo=tipo), usuario=request.user, request=request,
+                                                 parcelas=parcelas, intervalo=intervalo, anexo=anexo)
+            despesa = servicos.tornar_recorrente(criados[0], usuario=request.user, request=request) \
+                if recorrente else None
     except (Invalido, servicos.RegraFinanceira, ValueError) as exc:
         messages.error(request, str(exc))
+        return _voltar(request, f'financeiro:{area}')
+    if despesa is not None:
+        seguintes = DespesaMesTitulo.objects.filter(mes__despesa=despesa).exclude(titulo=criados[0]).count()
+        messages.success(request, f'Conta recorrente lançada: {criados[0].descricao}. Ela volta todo mês no dia '
+                                  f'{despesa.dia_vencimento}'
+                                  + (f' ({seguintes} mês(es) seguinte(s) já lançado(s))' if seguintes else '')
+                                  + '. Para parar, desative em Despesas recorrentes.')
         return _voltar(request, f'financeiro:{area}')
     if rateio:
         messages.success(request, f'Lançado com rateio entre {len(rateio)} lojas: {len(criados)} título(s).')

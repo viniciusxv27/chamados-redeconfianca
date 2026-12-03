@@ -40,6 +40,8 @@ TAREFAS = [
      'Progresso: média dos 7 pilares nos últimos 6 meses, do comissionamento pós-contestação'),
     ('cameras_limpar_videos', time(3, 0), 'cameras.servicos.limpar_videos_antigos',
      'Câmeras: apaga os vídeos de alerta vencidos (falso alarme 30 dias, abertos 90, furto confirmado 1 ano)'),
+    ('financeiro_recorrentes', time(5, 0), 'financeiro.servicos.tarefa_recorrentes',
+     'Financeiro: lança as contas a pagar recorrentes (todo mês, no dia do vencimento) até o mês que vem'),
     ('core_limpar_acessos', time(3, 30), 'core.rastro_middleware.limpar_antigos',
      'Histórico: apaga os acessos a páginas mais velhos que ACESSOS_DIAS_GUARDADOS (padrão 400 dias)'),
 ]

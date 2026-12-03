@@ -160,6 +160,7 @@ def _ler_despesa(request):
         'valor_esperado': dinheiro(p.get('valor_esperado'), obrigatorio=True, campo='valor esperado'),
         'inicio': data(inicio + '-01' if len(inicio) == 7 else inicio, campo='mês de início'),
         'ativa': p.get('ativa', 'on') == 'on',
+        'lanca_titulo': p.get('lanca_titulo', 'off') == 'on',
         'observacao': (p.get('observacao') or '').strip(),
     }
     dia = (p.get('dia_vencimento') or '').strip()

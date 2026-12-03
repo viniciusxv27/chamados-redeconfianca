@@ -523,6 +523,8 @@ def criar_despesa(campos, usuario=None, request=None):
     despesa = DespesaRecorrente.objects.create(criado_por=usuario, **campos)
     auditoria.registrar(request, 'CRIAR', f'Cadastrou a despesa recorrente: {despesa.nome}', area='recorrentes',
                         obj=despesa, valor=despesa.valor_esperado, depois=auditoria.foto(despesa), usuario=usuario)
+    if despesa.ativa and despesa.lanca_titulo and despesa.titulo_modelo_id is None:
+        lancar_recorrentes(despesas=[despesa.pk], usuario=usuario)
     return despesa
 
 
@@ -532,14 +534,22 @@ def editar_despesa(despesa, campos, usuario=None, request=None):
     _conferir_despesa(campos, despesa)
     campos = dict(campos, nome=campos['nome'].strip(), tipo=_tipo_padronizado(campos.get('tipo')),
                   inicio=campos['inicio'].replace(day=1))
+    ligou = campos.get('lanca_titulo') and not despesa.lanca_titulo
     antes = auditoria.foto(despesa)
     for nome, valor in campos.items():
         setattr(despesa, nome, valor)
+    if ligou:
+        # Religada depois de um tempo parada: começa no mês de hoje (não lança os meses que passaram).
+        anterior = somar_meses(timezone.localdate().replace(day=1), -1)
+        if despesa.lancado_ate is None or despesa.lancado_ate < anterior:
+            despesa.lancado_ate = anterior
     despesa.save()
     a, d = auditoria.diferenca(antes, auditoria.foto(despesa))
     if d:
         auditoria.registrar(request, 'EDITAR', f'Editou a despesa recorrente: {despesa.nome}', area='recorrentes',
                             obj=despesa, valor=despesa.valor_esperado, antes=a, depois=d, usuario=usuario)
+    if despesa.ativa and despesa.lanca_titulo:
+        lancar_recorrentes(despesas=[despesa.pk], usuario=usuario)
     return despesa
 
 
@@ -658,3 +668,104 @@ def lancar_titulo_da_despesa(despesa, competencia, valor, vencimento, usuario=No
         'competencia': competencia.replace(day=1)}, usuario=usuario, request=request)
     vincular_titulo(despesa, competencia, criados[0], usuario=usuario, request=request)
     return criados[0]
+
+
+# ── Conta a pagar recorrente (03/12/2026) ───────────────────────────────────
+# Pedido: "Ao Lançar uma conta a pagar, adicionar a opção 'recorrente', E aí a partir disso, a despesa
+# constará todos os meses no dia do vencimento". O título lançado com "Recorrente" vira uma despesa
+# recorrente (a grade de /financeiro/recorrentes/) que lança sozinha a conta a pagar de cada mês, até o
+# mês que vem, no dia do vencimento. Para parar: desmarcar "lança sozinha" ou desativar a despesa.
+MESES_A_FRENTE = 1
+
+
+def _rateio_do_modelo(titulo):
+    linhas = list(titulo.rateios.select_related('loja').order_by('-valor', 'id')) if titulo else []
+    soma = sum(r.valor for r in linhas)
+    if len(linhas) < 2 or soma <= ZERO:
+        return None
+    return [(r.loja or r.loja_nome, r.valor * 100 / soma) for r in linhas]
+
+
+@transaction.atomic
+def tornar_recorrente(titulo, usuario=None, request=None):
+    """O título lançado com "Recorrente": vira a despesa recorrente que lança a conta todo mês."""
+    if titulo.tipo != 'PAGAR':
+        raise RegraFinanceira('Só conta a pagar pode ser recorrente.')
+    if titulo.parcelas > 1:
+        raise RegraFinanceira('Conta recorrente é lançada uma por mês: deixe 1 parcela.')
+    mes = titulo.vencimento.replace(day=1)
+    despesa = criar_despesa({
+        'nome': titulo.descricao[:120], 'tipo': titulo.plano.nome[:60] if titulo.plano else 'Contas a pagar',
+        'fornecedor': titulo.pessoa_nome[:200], 'fornecedor_documento': titulo.pessoa_documento,
+        'loja': titulo.loja, 'plano': titulo.plano, 'valor_esperado': titulo.valor,
+        'dia_vencimento': titulo.vencimento.day, 'inicio': mes, 'ativa': True,
+        'observacao': f'Lançada como recorrente em Contas a pagar (título nº {titulo.numero or titulo.pk}).',
+        'lanca_titulo': True, 'titulo_modelo': titulo, 'lancado_ate': mes,
+    }, usuario=usuario, request=request)
+    vincular_titulo(despesa, mes, titulo, usuario=usuario, request=request)
+    lancar_recorrentes(despesas=[despesa.pk], usuario=usuario)
+    return despesa
+
+
+def _lancar_mes(despesa, mes, hoje, usuario=None):
+    modelo = despesa.titulo_modelo
+    base = (modelo.descricao if modelo else despesa.nome).strip()
+    dados = {
+        'tipo': 'PAGAR', 'descricao': f'{base} - {mes:%m/%Y}'[:200],
+        'pessoa_nome': (despesa.fornecedor or (modelo.pessoa_nome if modelo else ''))[:200],
+        'pessoa_documento': despesa.fornecedor_documento or (modelo.pessoa_documento if modelo else ''),
+        'plano': despesa.plano, 'loja': despesa.loja, 'emissao': hoje,
+        'vencimento': despesa.vencimento_em(mes), 'competencia': mes, 'valor': despesa.valor_esperado,
+        'origem': 'RECORRENTE',
+    }
+    if modelo is not None:
+        dados.update(conta_prevista=modelo.conta_prevista, forma=modelo.forma,
+                     pix_favorecido=modelo.pix_favorecido, observacao=modelo.observacao)
+    rateio = _rateio_do_modelo(modelo)
+    if rateio:
+        titulo = criar_titulos_rateados(dados, rateio, usuario=usuario)[0]
+    else:
+        titulo = criar_titulos(dados, usuario=usuario)[0]
+    vincular_titulo(despesa, mes, titulo, usuario=usuario)
+    return titulo
+
+
+def lancar_recorrentes(hoje=None, despesas=None, usuario=None):
+    """Lança as contas a pagar das despesas recorrentes "lança sozinha", até o mês que vem. Devolve os títulos.
+
+    Mês que já tem título (não cancelado), foi anotado como pago ou "sem cobrança" não ganha outro.
+    Roda ao abrir Contas a pagar, na tarefa diária e ao marcar uma conta como recorrente.
+    """
+    hoje = hoje or timezone.localdate()
+    limite = somar_meses(hoje.replace(day=1), MESES_A_FRENTE)
+    from django.db.models import Q
+    qs = (DespesaRecorrente.objects.filter(ativa=True, lanca_titulo=True)
+          .filter(Q(lancado_ate__isnull=True) | Q(lancado_ate__lt=limite)))
+    if despesas is not None:
+        qs = qs.filter(pk__in=list(despesas))
+    criados = []
+    for pk in list(qs.values_list('pk', flat=True)):
+        with transaction.atomic():
+            despesa = (DespesaRecorrente.objects.select_for_update().select_related('titulo_modelo', 'loja', 'plano')
+                       .filter(pk=pk, ativa=True, lanca_titulo=True).first())
+            if despesa is None:
+                continue
+            if despesa.lancado_ate:
+                mes = somar_meses(despesa.lancado_ate.replace(day=1), 1)
+            else:
+                mes = max(despesa.inicio.replace(day=1), hoje.replace(day=1))
+            while mes <= limite:
+                registro = DespesaMes.objects.filter(despesa=despesa, competencia=mes).first()
+                ocupado = registro is not None and (registro.sem_cobranca or registro.pago_em is not None
+                                                    or _titulos_validos(registro).exists())
+                if not ocupado:
+                    criados.append(_lancar_mes(despesa, mes, hoje, usuario))
+                despesa.lancado_ate = mes
+                mes = somar_meses(mes, 1)
+            despesa.save(update_fields=['lancado_ate', 'atualizado_em'])
+    return criados
+
+
+def tarefa_recorrentes():
+    """Tarefa diária (core.agendador_diario)."""
+    return len(lancar_recorrentes())

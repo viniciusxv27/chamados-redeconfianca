@@ -170,7 +170,7 @@ class Titulo(models.Model):
         ('OUTRO', 'Outro'),
     ]
     ORIGENS = [('MANUAL', 'Manual'), ('NFE', 'Nota fiscal (SEFAZ)'), ('PISCOFINS', 'PIS/Cofins'),
-               ('IMPORTACAO', 'Importação')]
+               ('IMPORTACAO', 'Importação'), ('RECORRENTE', 'Recorrente (lançada sozinha)')]
 
     tipo = models.CharField(max_length=7, choices=TIPOS, db_index=True, verbose_name='Tipo')
     descricao = models.CharField(max_length=200, verbose_name='Descrição')
@@ -600,6 +600,14 @@ class DespesaRecorrente(models.Model):
     inicio = models.DateField(verbose_name='Acompanhar desde (mês)')
     ativa = models.BooleanField(default=True, db_index=True, verbose_name='Ativa')
     observacao = models.TextField(blank=True, verbose_name='Observação')
+    # Conta a pagar "Recorrente" (03/12/2026): o portal lança sozinho o título de cada mês, no dia do
+    # vencimento, copiando o título que a criou (forma, conta, PIX, rateio...). ``lancado_ate`` é o último
+    # mês já lançado: cancelar ou excluir o título de um mês não faz ele voltar.
+    lanca_titulo = models.BooleanField(default=False, db_default=False,
+                                       verbose_name='Lança a conta a pagar sozinha todo mês')
+    titulo_modelo = models.ForeignKey('financeiro.Titulo', on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+', verbose_name='Título que originou')
+    lancado_ate = models.DateField(null=True, blank=True, verbose_name='Contas a pagar lançadas até (mês)')
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+', verbose_name='Cadastrada por')
     criado_em = models.DateTimeField(auto_now_add=True)

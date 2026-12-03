@@ -3,7 +3,7 @@
     {% csrf_token %}<input type="hidden" name="voltar" value="{{ caminho }}">
     <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
         <div class="min-w-0"><h3 class="font-bold text-gray-900">{% if d %}Editar despesa recorrente{% else %}Nova despesa recorrente{% endif %}</h3>
-            <p class="text-xs text-gray-500">Cadastrar não lança nada em Contas a Pagar.</p></div>
+            <p class="text-xs text-gray-500">Só lança em Contas a Pagar se marcar "Lançar a conta a pagar sozinha".</p></div>
         {% if not em_pagina %}<button type="button" data-fechar class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 shrink-0" aria-label="Fechar"><i class="fas fa-xmark"></i></button>{% endif %}
     </div>
     <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -34,6 +34,7 @@
             <p class="rec-nota mt-1">Ajuda a achar o título certo quando o mesmo fornecedor manda várias contas no mês.</p></div>
         <div class="sm:col-span-2"><label class="fin-label" for="recObs{{ d.id|default:'' }}">Observação</label>
             <textarea id="recObs{{ d.id|default:'' }}" name="observacao" rows="2" class="fin-input">{{ d.observacao|default:'' }}</textarea></div>
+        <label class="flex items-start gap-2 text-sm sm:col-span-2 min-h-[32px] cursor-pointer"><input type="hidden" name="lanca_titulo" value="off"><input type="checkbox" name="lanca_titulo" value="on" {% if d.lanca_titulo %}checked{% endif %} class="accent-violet-600 w-4 h-4 mt-0.5"><span>Lançar a conta a pagar sozinha todo mês, no dia do vencimento <span class="rec-nota block">Até o mês que vem; cancelar o título de um mês não faz ele voltar.</span></span></label>
         <label class="flex items-center gap-2 text-sm sm:col-span-2 min-h-[32px] cursor-pointer"><input type="hidden" name="ativa" value="off"><input type="checkbox" name="ativa" value="on" {% if not d or d.ativa %}checked{% endif %} class="accent-emerald-600 w-4 h-4">Despesa ativa</label>
     </div>
     <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2 flex-wrap">

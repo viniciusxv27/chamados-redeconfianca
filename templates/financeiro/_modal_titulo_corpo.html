@@ -49,6 +49,21 @@
                     <label class="flex items-center gap-1.5"><input type="radio" name="valor_modo" value="parcela" class="accent-emerald-600">é o de cada parcela</label>
                 </div>
                 <p class="col-span-2 sm:col-span-4 text-xs rounded-lg bg-emerald-50 text-emerald-800 px-3 py-2" id="finPreviaParcelas" hidden aria-live="polite"></p>
+                {% if tipo == 'PAGAR' %}
+                {% comment %}Recorrente (03/12/2026): a conta volta todo mês, no dia do vencimento (financeiro.servicos.tornar_recorrente).{% endcomment %}
+                <label class="col-span-2 sm:col-span-4 flex items-start gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 cursor-pointer">
+                    <input type="checkbox" name="recorrente" value="1" class="accent-violet-600 w-4 h-4 mt-0.5" id="finRecorrente">
+                    <span><strong><i class="fas fa-rotate mr-1"></i>Recorrente</strong> — esta conta volta todo mês, no mesmo dia do vencimento: o portal lança sozinho o título de cada mês em Contas a pagar. Para parar, desative em Despesas recorrentes.</span>
+                </label>
+                <script>(function () {
+                    var r = document.getElementById('finRecorrente'), p = document.getElementById('finParcelas');
+                    if (!r || !p) return;
+                    r.addEventListener('change', function () {
+                        if (r.checked) { p.value = 1; p.dispatchEvent(new Event('input', {bubbles: true})); }
+                        p.disabled = r.checked;
+                    });
+                })();</script>
+                {% endif %}
                 {% endif %}
                 <div class="col-span-2"><label class="fin-label">Plano de contas</label>
                     <select name="plano" class="fin-input"><option value="">—</option>
