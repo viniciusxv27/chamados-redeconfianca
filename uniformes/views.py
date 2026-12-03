@@ -69,7 +69,7 @@ def _base_ctx(request, **extra):
 
 
 def _itens_json(itens):
-    return [{'id': i.id, 'nome': i.nome, 'tipo': i.tipo, 'tamanho': i.tamanho, 'saldo': i.saldo,
+    return [{'id': i.id, 'nome': i.nome, 'tipo': i.tipo, 'descricao': i.descricao, 'tamanho': i.tamanho, 'saldo': i.saldo,
              'saldo_usado': i.saldo_usado} for i in itens]
 
 

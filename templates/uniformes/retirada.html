@@ -128,22 +128,7 @@ gravados sozinhos; a data de entrega pode ficar vazia e ser preenchida depois.
     escolhido.classList.remove('hidden');
     caixaBusca.classList.add('hidden');
     dica.textContent = 'Os itens no tamanho da ficha aparecem marcados com ★.';
-    linhas.querySelectorAll('select').forEach(preencherOpcoes);
-  }
-
-  function preencherOpcoes(sel) {
-    var valor = sel.value;
-    sel.innerHTML = '';
-    var vazio = el('option', '', 'Escolha a peça…'); vazio.value = ''; sel.appendChild(vazio);
-    itens.forEach(function (i) {
-      var tam = atual ? tipoCombina(i.tipo, atual) : '';
-      var marca = tam && norm(tam) === norm(i.tamanho) ? '★ ' : '';
-      var o = el('option', '', marca + i.nome + ' — novas ' + i.saldo + ' · usadas ' + i.saldo_usado);
-      o.value = i.id;
-      if (i.saldo + i.saldo_usado <= 0) o.disabled = true;
-      sel.appendChild(o);
-    });
-    sel.value = valor;
+    linhas.querySelectorAll('[data-combo]').forEach(function (c) { if (c._atualizar) c._atualizar(); });
   }
 
   function porId(id) {
@@ -168,18 +153,151 @@ gravados sozinhos; a data de entrega pode ficar vazia e ser preenchida depois.
     selCond.value = escolha;
   }
 
+  // Campo de peça com busca: digita para filtrar (sem acento, várias palavras), agrupa por
+  // tipo + modelo, mostra o estoque e aceita setas/Enter. O valor enviado continua sendo o
+  // id do item no campo "item" (hidden), igual ao antigo <select name="item">.
+  function textoBusca(i) { return norm(i.tipo + ' ' + (i.descricao || '') + ' ' + i.tamanho + ' ' + i.nome); }
+  function criarCombo(itemId) {
+    var raiz = el('div', 'basis-full sm:basis-auto sm:flex-1 min-w-0 relative');
+    raiz.setAttribute('data-combo', '');
+    var hid = el('input'); hid.type = 'hidden'; hid.name = 'item';
+    var campoTxt = el('input', 'w-full border border-gray-300 rounded-lg pl-8 pr-2 py-2 text-sm');
+    campoTxt.type = 'text'; campoTxt.placeholder = 'Digite para achar: camisa, CN masculino, GG…';
+    campoTxt.autocomplete = 'off'; campoTxt.setAttribute('autocapitalize', 'none');
+    campoTxt.setAttribute('role', 'combobox'); campoTxt.setAttribute('aria-expanded', 'false');
+    campoTxt.setAttribute('aria-label', 'Peça');
+    var lupa = el('i', 'fas fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none');
+    var caixa = el('div', 'hidden absolute z-30 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-72 overflow-y-auto');
+    caixa.setAttribute('role', 'listbox');
+    caixa.style.webkitOverflowScrolling = 'touch';
+    raiz.appendChild(hid); raiz.appendChild(lupa); raiz.appendChild(campoTxt); raiz.appendChild(caixa);
+    var visiveis = [], ativo = -1, aberto = false;
+
+    raiz.valor = function () { return hid.value; };
+
+    function definir(item, avisar) {
+      hid.value = item ? item.id : '';
+      campoTxt.value = item ? item.nome : '';
+      if (avisar) raiz.dispatchEvent(new Event('un-escolheu'));
+    }
+    function fechar() {
+      aberto = false; caixa.classList.add('hidden'); campoTxt.setAttribute('aria-expanded', 'false');
+      // Texto solto sem escolha não vale: volta ao item escolhido (ou limpa).
+      var it = porId(hid.value);
+      campoTxt.value = it ? it.nome : '';
+    }
+    function marcarAtivo(n) {
+      var bs = caixa.querySelectorAll('[data-opcao]');
+      if (!bs.length) { ativo = -1; return; }
+      ativo = (n + bs.length) % bs.length;
+      bs.forEach(function (b, k) {
+        var on = k === ativo;
+        b.classList.toggle('bg-sky-100', on);
+        if (on) {
+          var t = b.offsetTop, h = b.offsetHeight;
+          if (t < caixa.scrollTop) caixa.scrollTop = t - 30;
+          else if (t + h > caixa.scrollTop + caixa.clientHeight) caixa.scrollTop = t + h - caixa.clientHeight + 4;
+        }
+      });
+    }
+    function linhaOpcao(i, estrela) {
+      var total = i.saldo + i.saldo_usado;
+      var b = el('button', 'w-full text-left px-3 py-2 flex items-center justify-between gap-2 ' +
+                 (total <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-50'));
+      b.type = 'button'; b.setAttribute('data-opcao', ''); b.setAttribute('role', 'option');
+      b.disabled = total <= 0;
+      var esq = el('span', 'min-w-0');
+      esq.appendChild(el('span', 'block text-sm text-gray-800 truncate', (estrela ? '★ ' : '') + i.tipo + (i.tamanho ? ' · tam. ' + i.tamanho : '')));
+      var dir = el('span', 'flex-shrink-0 text-[11px] text-right leading-tight');
+      if (total <= 0) { dir.appendChild(el('span', 'text-red-600 font-medium', 'sem estoque')); }
+      else {
+        dir.appendChild(el('span', 'block text-emerald-700', 'novas ' + i.saldo));
+        dir.appendChild(el('span', 'block text-amber-700', 'usadas ' + i.saldo_usado));
+      }
+      b.appendChild(esq); b.appendChild(dir);
+      b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      b.addEventListener('click', function () {
+        if (total <= 0) return;
+        definir(i, true); fechar(); campoTxt.blur();
+      });
+      b._item = i;
+      return b;
+    }
+    function desenhar(filtrar) {
+      var palavras = filtrar ? norm(campoTxt.value).split(/\s+/).filter(Boolean) : [];
+      caixa.innerHTML = '';
+      var achados = itens.filter(function (i) {
+        var t = textoBusca(i);
+        return palavras.every(function (w) { return t.indexOf(w) >= 0; });
+      });
+      var grupos = [], mapa = {};
+      function grupo(nome) { if (!mapa[nome]) { mapa[nome] = { nome: nome, itens: [] }; grupos.push(mapa[nome]); } return mapa[nome]; }
+      // Peças no tamanho da ficha do colaborador vêm primeiro.
+      var daFicha = {};
+      if (atual) {
+        achados.forEach(function (i) {
+          var tam = tipoCombina(i.tipo, atual);
+          if (tam && norm(tam) === norm(i.tamanho)) { daFicha[i.id] = true; grupo('★ No tamanho da ficha de ' + atual.nome.split(' ')[0]).itens.push(i); }
+        });
+      }
+      achados.forEach(function (i) {
+        if (daFicha[i.id]) return;
+        grupo(i.tipo + (i.descricao ? ' · ' + i.descricao : '')).itens.push(i);
+      });
+      grupos.forEach(function (g) {
+        var h = el('div', 'sticky top-0 bg-gray-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500 border-b border-gray-100', g.nome);
+        caixa.appendChild(h);
+        g.itens.forEach(function (i) {
+          var b = linhaOpcao(i, !!daFicha[i.id]);
+          if (!daFicha[i.id]) { b.firstChild.firstChild.textContent = i.tamanho ? 'Tamanho ' + i.tamanho : i.tipo; }
+          else { b.firstChild.firstChild.textContent = '★ ' + i.nome; }
+          caixa.appendChild(b);
+        });
+      });
+      if (!achados.length) caixa.appendChild(el('p', 'px-3 py-3 text-sm text-gray-400', 'Nenhuma peça com esse texto.'));
+      visiveis = achados;
+      ativo = -1;
+      var primeiro = palavras.length ? 0 : -1;
+      if (primeiro >= 0) {
+        var bs = caixa.querySelectorAll('[data-opcao]:not([disabled])');
+        if (bs.length) { ativo = Array.prototype.indexOf.call(caixa.querySelectorAll('[data-opcao]'), bs[0]); marcarAtivo(ativo); }
+      }
+    }
+    function abrir(filtrar) {
+      aberto = true; caixa.classList.remove('hidden'); campoTxt.setAttribute('aria-expanded', 'true');
+      desenhar(filtrar);
+    }
+    campoTxt.addEventListener('focus', function () { campoTxt.select(); abrir(false); });
+    campoTxt.addEventListener('click', function () { if (!aberto) abrir(false); });
+    campoTxt.addEventListener('input', function () { if (hid.value) { hid.value = ''; raiz.dispatchEvent(new Event('un-escolheu')); } abrir(true); });
+    campoTxt.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== campoTxt) fechar(); }, 120); });
+    campoTxt.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); if (!aberto) abrir(false); marcarAtivo(ativo + 1); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (!aberto) abrir(false); marcarAtivo(ativo - 1); }
+      else if (ev.key === 'Enter') {
+        if (aberto) {
+          ev.preventDefault();
+          var bs = caixa.querySelectorAll('[data-opcao]');
+          if (ativo >= 0 && bs[ativo] && !bs[ativo].disabled) { definir(bs[ativo]._item, true); fechar(); }
+        }
+      }
+      else if (ev.key === 'Escape') { if (aberto) { ev.preventDefault(); fechar(); } }
+    });
+    // Ao trocar de colaborador, a lista aberta recalcula as estrelas.
+    raiz._atualizar = function () { if (aberto) desenhar(false); };
+    if (itemId && porId(itemId)) definir(porId(itemId), false);
+    return raiz;
+  }
+
   function novaLinha(itemId) {
     var linha = el('div', 'flex flex-wrap sm:flex-nowrap gap-2 items-center');
     linha.setAttribute('data-linha-peca', '');
-    var sel = el('select', 'basis-full sm:basis-auto sm:flex-1 min-w-0 border border-gray-300 rounded-lg px-2 py-2 text-sm');
-    sel.name = 'item'; sel.required = true;
-    preencherOpcoes(sel);
-    if (itemId) sel.value = itemId;
+    var sel = criarCombo(itemId);
     var cond = el('select', 'flex-1 sm:flex-none sm:w-32 min-w-0 border border-gray-300 rounded-lg px-2 py-2 text-sm');
     cond.name = 'condicao';
     cond.setAttribute('aria-label', 'Peça nova ou usada');
-    preencherCondicao(cond, porId(sel.value));
-    sel.addEventListener('change', function () { preencherCondicao(cond, porId(sel.value)); });
+    preencherCondicao(cond, porId(sel.valor()));
+    sel.addEventListener('un-escolheu', function () { preencherCondicao(cond, porId(sel.valor())); });
     var qtd = el('input', 'w-20 border border-gray-300 rounded-lg px-2 py-2 text-sm');
     qtd.type = 'number'; qtd.name = 'quantidade'; qtd.min = '1'; qtd.step = '1'; qtd.value = '1'; qtd.required = true;
     qtd.setAttribute('aria-label', 'Quantidade');
@@ -196,7 +314,10 @@ gravados sozinhos; a data de entrega pode ficar vazia e ser preenchida depois.
   });
   document.getElementById('un-add').addEventListener('click', function () { novaLinha(); });
   document.getElementById('un-retirada').addEventListener('submit', function (ev) {
-    if (!campo.value) { ev.preventDefault(); alert('Escolha para quem é a retirada.'); }
+    if (!campo.value) { ev.preventDefault(); alert('Escolha para quem é a retirada.'); return; }
+    var faltando = null;
+    linhas.querySelectorAll('[data-combo]').forEach(function (c) { if (!c.valor() && !faltando) faltando = c; });
+    if (faltando) { ev.preventDefault(); alert('Escolha a peça em todas as linhas (digite para buscar).'); faltando.querySelector('input[type=text]').focus(); }
   });
 
   desenharLista();
