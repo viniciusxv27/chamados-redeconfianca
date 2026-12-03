@@ -89,7 +89,37 @@ def criar_titulos(dados, usuario=None, request=None, parcelas=1, intervalo='MENS
                             + (f' ({titulo.rotulo_parcela})' if titulo.rotulo_parcela else ''),
                             area=_area(titulo), obj=titulo, valor=titulo.valor, depois=auditoria.foto(titulo),
                             usuario=usuario)
+    numerar()
+    for t in criados:
+        t.refresh_from_db(fields=['numero'])
     return criados
+
+
+def numerar():
+    """Dá o Nº a todo título que ainda não tem (lançado aqui, importado ou criado por servidor com código antigo).
+
+    Sequência própria de cada tipo (a pagar e a receber); as parcelas de um lançamento dividem o mesmo número.
+    O lock do Postgres evita dois lançamentos ao mesmo tempo com o mesmo número."""
+    from django.db import connection
+    from django.db.models import Max
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as c:
+            c.execute('SELECT pg_advisory_xact_lock(%s)', [7301202612])
+    faltam = list(Titulo.objects.filter(numero__isnull=True).order_by('id').values_list('id', 'tipo', 'grupo'))
+    if not faltam:
+        return 0
+    ultimo = {tipo: Titulo.objects.filter(tipo=tipo).aggregate(m=Max('numero'))['m'] or 0 for tipo in {f[1] for f in faltam}}
+    ja = dict(Titulo.objects.filter(grupo__in={f[2] for f in faltam}, numero__isnull=False)
+              .values_list('grupo', 'numero'))
+    por_numero = {}
+    for pk, tipo, grupo in faltam:
+        if grupo not in ja:
+            ultimo[tipo] += 1
+            ja[grupo] = ultimo[tipo]
+        por_numero.setdefault(ja[grupo], []).append(pk)
+    for numero, ids in por_numero.items():
+        Titulo.objects.filter(pk__in=ids).update(numero=numero)
+    return len(faltam)
 
 
 def _cronograma(valor, vencimento, parcelas=1, intervalo='MENSAL', vencimentos=None, valores=None):

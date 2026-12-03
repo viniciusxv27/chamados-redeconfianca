@@ -179,6 +179,8 @@ class Titulo(models.Model):
     numero_documento = models.CharField(max_length=60, blank=True, verbose_name='Nº do documento')
     # Nº do movimento no sistema de origem (importação): é a chave para reimportar sem duplicar.
     # db_default: o código já commitado (sem esta coluna) roda nos outros servidores no mesmo banco.
+    # Nº do lançamento no portal: um por lançamento (as parcelas dividem o mesmo), em sequência por tipo.
+    numero = models.PositiveIntegerField(null=True, blank=True, db_index=True, verbose_name='Nº')
     numero_movimento = models.CharField(max_length=30, blank=True, default='', db_default='', db_index=True,
                                         verbose_name='Nº do movimento (origem)')
     plano = models.ForeignKey(PlanoConta, on_delete=models.PROTECT, null=True, blank=True,

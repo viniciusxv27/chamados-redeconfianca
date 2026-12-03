@@ -350,6 +350,9 @@ def filtrar_titulos(request, qs):
         digitos = ''.join(c for c in f['q'] if c.isdigit())
         filtro = (Q(descricao__icontains=f['q']) | Q(pessoa_nome__icontains=f['q'])
                   | Q(numero_documento__icontains=f['q']) | Q(observacao__icontains=f['q']))
+        numero = f['q'].lstrip('nNº°o. ').strip()
+        if numero.isdigit() and len(numero) < 10:
+            filtro |= Q(numero=int(numero))
         if len(digitos) >= 4:
             filtro |= Q(pessoa_documento__contains=digitos) | Q(codigo_barras__contains=digitos)
         qs = qs.filter(filtro)

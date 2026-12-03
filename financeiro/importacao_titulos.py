@@ -285,6 +285,8 @@ def importar(analise, nome_arquivo='', usuario=None, request=None):
         campos = {k: v for k, v in n.items() if not k.startswith('_')}
         titulos.append(Titulo(plano=planos.get(n['_plano']), criado_por=usuario, **campos))
     Titulo.objects.bulk_create(titulos, batch_size=200)
+    from .servicos import numerar
+    numerar()
     if titulos:
         auditoria.registrar(request, 'IMPORTAR', f'Importou {len(titulos)} conta(s) a pagar de {nome_arquivo or "planilha"}'[:300],
                             area='pagar', valor=analise.total, usuario=usuario)

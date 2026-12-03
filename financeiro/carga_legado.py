@@ -260,6 +260,7 @@ def _gravar(novos, planos, usuario):
         titulos.append(Titulo(plano=planos.get(n['_plano']), criado_por=usuario, **campos))
         baixas.append(n.get('_baixa'))
     Titulo.objects.bulk_create(titulos, batch_size=300)
+    servicos.numerar()
     feitas, sem_conta = 0, []
     for titulo, baixa in zip(titulos, baixas):
         if not baixa:

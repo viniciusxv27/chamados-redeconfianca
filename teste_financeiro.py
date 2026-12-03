@@ -209,6 +209,21 @@ try:
         cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Ruim', 'vencimento': venc.isoformat(), 'valor': 'abc'})
         t('valor ilegível não lança', not Titulo.objects.filter(descricao='ZZ Ruim').exists())
 
+        print('\n== NÚMERO DO LANÇAMENTO ==')
+        internet = Titulo.objects.filter(descricao='ZZ Internet').order_by('parcela')
+        t('parcelas dividem o mesmo Nº', len({p.numero for p in parcelas}) == 1 and parcelas[0].numero, [p.numero for p in parcelas])
+        t('o lançamento seguinte é o próximo Nº', internet[0].numero == parcelas[0].numero + 1 == internet[1].numero,
+          (parcelas[0].numero, [i.numero for i in internet]))
+        h = cc.get(f'/financeiro/pagar/?q=Nº {internet[0].numero}').content.decode()
+        t('busca pelo Nº acha o lançamento', '>ZZ Internet</a>' in h and '>ZZ Aluguel</a>' not in h)
+        t('o Nº aparece na lista e no título', f'Nº {internet[0].numero}' in h
+          and f'Nº {internet[0].numero}' in cc.get(f'/financeiro/titulo/{internet[0].id}/').content.decode())
+        sem = Titulo.objects.create(tipo='PAGAR', descricao='ZZ Sem Nº', valor=D('5'), vencimento=HOJE)
+        servicos.numerar()
+        sem.refresh_from_db()
+        t('título criado sem Nº (código antigo) ganha o próximo', sem.numero == internet[0].numero + 1, sem.numero)
+        sem.delete()
+
         print('\n== RATEIO COM LOJA DIGITADA ==')
         cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Livre', 'vencimento': venc.isoformat(), 'valor': '300,00',
                                            'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_a.id, 'outra', 'outra'],
