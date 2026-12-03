@@ -374,7 +374,20 @@ t('mesma justificativa: de acordo continua', resp(a2).situacao_cn == 'de_acordo'
 nao(cg, a2, 'Cliente cancelou e pediu estorno')
 t('justificativa nova: volta a esperar a Ana', resp(a2).situacao_cn == 'aguardando'
   and resp(a2).cn_respondido_em is None)
-acordo(ca, a2, 'de_acordo')
+
+print('SUPERADMIN dá o de acordo pelo CN')
+t('SUPERADMIN vê o botão "De acordo pelo CN"', 'De acordo pelo CN' in cc.get(LISTA).content.decode())
+t('o gerente não vê o botão', 'De acordo pelo CN' not in cg.get(LISTA).content.decode())
+acordo(cc, a2, 'discorda', 'SUPERADMIN tentando discordar')
+t('SUPERADMIN não discorda pelo CN', resp(a2).situacao_cn == 'aguardando')
+r = acordo(cc, a2, 'de_acordo')
+ra2 = resp(a2)
+t('SUPERADMIN dá o de acordo pelo CN', r.status_code == 302 and ra2.situacao_cn == 'de_acordo'
+  and ra2.cn_respondido_por_id == chefe.pk and ra2.cn_id == ana.pk)
+h = ultimo('cn_de_acordo')
+t('histórico: feito pelo SUPERADMIN em nome da Ana', h and h.user_id == chefe.pk and h.extra_data['em_nome_do_cn']
+  and h.extra_data['para_cn_id'] == ana.pk)
+t('a tela mostra quem deu, pelo CN', 'pelo CN)' in cc.get(LISTA).content.decode())
 
 print('CN discorda: volta para o gerente')
 nao(cg, a3, 'Venda duplicada na base')

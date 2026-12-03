@@ -1185,6 +1185,7 @@ def exclusion_list(request):
         'equipe': painel_equipe,
         'papel': painel_equipe['papel'],
         'min_justificativa': equipe.MIN_JUSTIFICATIVA,
+        'da_de_acordo_pelo_cn': equipe.da_de_acordo_pelo_cn(request.user),
     }
     return render(request, 'contestacao/exclusion_list.html', context)
 
@@ -2192,17 +2193,18 @@ def cn_de_acordo_nao(request, exclusion_id):
     if resposta is None:
         messages.error(request, 'Esta venda não tem mais o Não do gerente.')
         return _voltar_para_lista(request)
-    if resposta.cn_id != request.user.pk:
-        messages.error(request, 'Só o CN dono da venda dá o de acordo no Não.')
+    acao = request.POST.get('acao')
+    pelo_cn = resposta.cn_id != request.user.pk
+    if pelo_cn and not (acao == 'de_acordo' and equipe.da_de_acordo_pelo_cn(request.user)):
+        messages.error(request, 'Só o CN dono da venda (ou o SUPERADMIN, pelo CN) dá o de acordo no Não.')
         return _voltar_para_lista(request)
     if resposta.situacao_cn == RespostaNaoContesta.AUTOMATICO:
         messages.warning(request, f'O prazo passou: {equipe.ROTULO_AUTOMATICO.lower()}.')
         return _voltar_para_lista(request)
-    if not equipe.pode_dar_de_acordo_no_nao(request.user, resposta):
-        messages.info(request, 'Você já respondeu este Não.')
+    if not equipe.pode_dar_de_acordo_no_nao(request.user, resposta, acao or 'de_acordo'):
+        messages.info(request, 'Este Não já foi respondido.' if pelo_cn else 'Você já respondeu este Não.')
         return _voltar_para_lista(request)
 
-    acao = request.POST.get('acao')
     motivo = ' '.join((request.POST.get('motivo') or '').split())
     if acao not in ('de_acordo', 'discorda'):
         messages.error(request, 'Escolha "De acordo" ou "Discordo".')
@@ -2231,7 +2233,8 @@ def cn_de_acordo_nao(request, exclusion_id):
                                               justificativa_do_gerente=r.justificativa,
                                               gerente_id=r.preenchido_por_id))
     if acao == 'de_acordo':
-        messages.success(request, f'De acordo registrado na venda de {venda.nome_cliente or venda.pk}.')
+        messages.success(request, f'De acordo registrado{" pelo CN" if pelo_cn else ""} na venda de '
+                                  f'{venda.nome_cliente or venda.pk}.')
     else:
         messages.success(request, 'Discordância registrada. A venda voltou para o gerente decidir.')
     return _voltar_para_lista(request)

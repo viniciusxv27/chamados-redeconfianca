@@ -184,12 +184,20 @@ def pode_responder(user, venda, dono_id=None):
         ExclusionRecord.objects.filter(pk=venda.pk), user).exists()
 
 
-def pode_dar_de_acordo_no_nao(user, resposta):
-    """O de acordo (ou a discordância) do Não é do CN dono da venda, dentro do prazo."""
-    return bool(resposta is not None and user and resposta.cn_id
-                and resposta.cn_id == user.pk
-                and resposta.situacao_cn == RespostaNaoContesta.AGUARDANDO
-                and (resposta.prazo_cn is None or resposta.prazo_cn > timezone.now()))
+def da_de_acordo_pelo_cn(user):
+    """SUPERADMIN dá o de acordo no Não em nome do CN (pedido de 03/12/2026). Só o de acordo: discordar segue do CN."""
+    return bool(user and getattr(user, 'is_authenticated', False)
+                and (user.is_superuser or getattr(user, 'hierarchy', '') == 'SUPERADMIN'))
+
+
+def pode_dar_de_acordo_no_nao(user, resposta, acao='de_acordo'):
+    """O de acordo (ou a discordância) do Não é do CN dono da venda, dentro do prazo.
+    O SUPERADMIN também dá o de acordo (não a discordância) pelo CN."""
+    if not (resposta is not None and user and resposta.cn_id
+            and resposta.situacao_cn == RespostaNaoContesta.AGUARDANDO
+            and (resposta.prazo_cn is None or resposta.prazo_cn > timezone.now())):
+        return False
+    return resposta.cn_id == user.pk or (acao == 'de_acordo' and da_de_acordo_pelo_cn(user))
 
 
 def cn_ativo(user_ou_id):
