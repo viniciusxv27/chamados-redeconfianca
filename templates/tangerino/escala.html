@@ -153,6 +153,23 @@
                                 <i class="fas fa-wand-magic-sparkles mr-1"></i>Definir a semana toda
                             </button>
                             {% if linha.avulsa %}
+                            <details class="esc-atrelar mt-1">
+                                <summary class="text-[11px] text-violet-700 hover:underline cursor-pointer"><i class="fas fa-link mr-1"></i>Atrelar a um usuário</summary>
+                                {% if linha.atrelar %}
+                                <select name="usuario" form="escAtrelar{{ linha.avulsa.id }}" required aria-label="Usuário do portal para {{ linha.nome }}"
+                                        class="mt-1 w-full px-2 py-1 border border-gray-200 rounded-lg text-[12px] bg-white">
+                                    <option value="">Escolha o usuário…</option>
+                                    {% for u in linha.atrelar %}<option value="{{ u.id }}">{{ u.get_full_name|default:u.username }}</option>{% endfor %}
+                                </select>
+                                <button type="submit" form="escAtrelar{{ linha.avulsa.id }}"
+                                        class="mt-1 w-full inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-700">
+                                    <i class="fas fa-link"></i>Atrelar
+                                </button>
+                                <p class="mt-1 text-[10px] leading-tight text-gray-400">As semanas de {{ linha.nome }} passam para o cadastro escolhido.</p>
+                                {% else %}
+                                <p class="mt-1 text-[11px] leading-tight text-gray-500">Nenhum usuário PADRÃO em {{ linha.setor_nome|default:"o setor dela" }} para atrelar.</p>
+                                {% endif %}
+                            </details>
                             <button type="submit" form="escRemover{{ linha.avulsa.id }}" class="block mt-1 text-[11px] text-gray-400 hover:text-red-600 hover:underline"
                                     onclick="return confirm('Tirar {{ linha.nome|escapejs }} da escala desta semana?')">
                                 <i class="fas fa-user-minus mr-1"></i>Tirar da semana
@@ -222,10 +239,13 @@
     <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-700">
         <i class="fas fa-plus"></i>Adicionar à semana
     </button>
-    <p class="w-full text-[11px] text-gray-400">Entra só nesta semana, só com o nome (o ponto não cobra batida dela). "Replicar semana passada" traz junto. Quando a pessoa ganhar cadastro, tire-a daqui.</p>
+    <p class="w-full text-[11px] text-gray-400">Entra só nesta semana, só com o nome (o ponto não cobra batida dela). "Replicar semana passada" traz junto. Quando a pessoa ganhar cadastro, use "Atrelar a um usuário" na linha dela: as semanas passam para o cadastro.</p>
 </form>
 {% for linha in grade %}{% if linha.avulsa %}
 <form method="post" action="{% url 'tangerino:escala_avulsa_remover' linha.avulsa.id %}" id="escRemover{{ linha.avulsa.id }}" class="hidden">
+    {% csrf_token %}<input type="hidden" name="setor" value="{{ setor_escolhido }}">
+</form>
+<form method="post" action="{% url 'tangerino:escala_avulsa_atrelar' linha.avulsa.id %}" id="escAtrelar{{ linha.avulsa.id }}" class="hidden">
     {% csrf_token %}<input type="hidden" name="setor" value="{{ setor_escolhido }}">
 </form>
 {% endif %}{% endfor %}
@@ -466,7 +486,7 @@ window.addEventListener('beforeunload', function (e) { if (escSujo) { e.preventD
 const escForm = document.getElementById('escForm');
 if (escForm) escForm.addEventListener('submit', function () { escSujo = false; });
 // Adicionar/tirar pessoa sem cadastro recarrega a tela: avisa se a grade tem algo não salvo.
-document.querySelectorAll('#escAvulsaForm, form[id^="escRemover"]').forEach(function (f) {
+document.querySelectorAll('#escAvulsaForm, form[id^="escRemover"], form[id^="escAtrelar"]').forEach(function (f) {
     f.addEventListener('submit', function (e) {
         if (escSujo && !confirm('Há alterações não salvas nesta semana: elas se perdem. Continuar?')) { e.preventDefault(); return; }
         escSujo = false;

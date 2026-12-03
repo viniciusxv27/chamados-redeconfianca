@@ -25,6 +25,7 @@ urlpatterns = [
     path('ponto/escala/replicar/', views.escala_replicar, name='escala_replicar'),
     path('ponto/escala/sem-cadastro/', views.escala_avulsa_adicionar, name='escala_avulsa_adicionar'),
     path('ponto/escala/sem-cadastro/<int:pk>/remover/', views.escala_avulsa_remover, name='escala_avulsa_remover'),
+    path('ponto/escala/sem-cadastro/<int:pk>/atrelar/', views.escala_avulsa_atrelar, name='escala_avulsa_atrelar'),
     path('ponto/escala/gestores/', views.escala_gestores, name='escala_gestores'),
 
     # Férias

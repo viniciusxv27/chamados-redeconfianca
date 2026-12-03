@@ -743,6 +743,14 @@ def escala(request):
         avulsas = list(escala_svc.avulsas_da_semana(request.user, semana_inicio, setor_id or None)
                        .prefetch_related('dias'))
         contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas)
+        # Pessoa sem cadastro pode ser atrelada a um usuário PADRÃO do setor dela (03/12/2026).
+        candidatos = {}
+        for linha in contexto['grade']:
+            if linha['avulsa']:
+                sid = linha['avulsa'].setor_id
+                if sid not in candidatos:
+                    candidatos[sid] = list(escala_svc.usuarios_para_atrelar(request.user, sid))
+                linha['atrelar'] = candidatos[sid]
         contexto['total_colaboradores'] = len(colaboradores)
         contexto['total_avulsas'] = len(avulsas)
         contexto['abaixo_da_meta'] = sum(1 for l in contexto['grade'] if l['abaixo'])
@@ -902,6 +910,37 @@ def escala_avulsa_remover(request, pk):
     obj.delete()
     messages.success(request, f'{nome} saiu da escala desta semana.')
     return redirect(_url_da_escala(semana, request.POST.get('setor')))
+
+
+@login_required
+@require_POST
+def escala_avulsa_atrelar(request, pk):
+    """Atrela a pessoa sem cadastro a um usuário PADRÃO do setor dela (03/12/2026).
+
+    Pedido: "Quando o usuário não tiver cadastro, devo poder atrelar ele a qualquer usuário do portal
+    (usuário PADRÃO, somente do setor dele)". Todas as semanas dela (mesmo nome e setor) passam para o
+    cadastro do usuário; nada do que ele já tinha preenchido é apagado.
+    """
+    if not escala_svc.pode_gerenciar(request.user):
+        messages.error(request, 'Você não tem acesso para editar escalas.')
+        return redirect('tangerino:escala')
+    obj = Escala.objects.filter(pk=pk, colaborador__isnull=True).select_related('setor').first()
+    if not obj or not escala_svc.avulsas_da_semana(request.user, obj.semana_inicio).filter(pk=pk).exists():
+        messages.error(request, 'Pessoa não encontrada na sua escala.')
+        return redirect('tangerino:escala')
+    destino = _url_da_escala(obj.semana_inicio, request.POST.get('setor'))
+    uid = (request.POST.get('usuario') or '').strip()
+    usuario = (escala_svc.usuarios_para_atrelar(request.user, obj.setor_id).filter(pk=int(uid)).first()
+               if uid.isdigit() else None)
+    if usuario is None:
+        setor = obj.setor.name if obj.setor_id else 'do setor dela'
+        messages.error(request, f'Escolha um usuário PADRÃO de {setor} para atrelar {obj.nome}.')
+        return redirect(destino)
+    nome = obj.nome
+    semanas = escala_svc.atrelar_avulsa(obj, usuario, request.user)
+    messages.success(request, f'{nome} foi atrelado(a) a {usuario.get_full_name() or usuario.username}: '
+                              f'{semanas} semana(s) de escala passaram para o cadastro.')
+    return redirect(destino)
 
 
 @login_required

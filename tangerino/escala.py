@@ -148,6 +148,64 @@ def setores_alvo(user, setor_id=None):
     return {setor_id} if (setor_id and setor_id in setores) else setores
 
 
+def usuarios_para_atrelar(user, setor_id):
+    """Usuários do portal a que uma pessoa sem cadastro do setor ``setor_id`` pode ser atrelada (03/12/2026).
+
+    Pedido: "Quando o usuário não tiver cadastro, devo poder atrelar ele a qualquer usuário do portal
+    (usuário PADRÃO, somente do setor dele)". Os mesmos que ``user`` escala (PADRÃO, ativos, fora do
+    GERENTES), só os do setor da pessoa (principal ou adicional).
+    """
+    from users.models import User as U
+    if not setor_id:
+        return U.objects.none()
+    alvo = setores_alvo(user, setor_id)
+    if alvo is not None and setor_id not in alvo:
+        return U.objects.none()
+    return colaboradores_geridos(user, setor_id=setor_id).filter(Q(sector_id=setor_id) | Q(sectors__id=setor_id))
+
+
+def atrelar_avulsa(avulsa, usuario, autor=None):
+    """Passa a pessoa sem cadastro para o cadastro de ``usuario``: todas as semanas dela (mesmo nome e setor).
+
+    Semana em que o usuário ainda não tinha escala: a escala vira dele. Semana em que já tinha: os dias que
+    ele não tinha preenchidos vêm da pessoa sem cadastro (o que já estava no cadastro fica) e a linha sem
+    cadastro some. Devolve quantas semanas passaram.
+    """
+    from django.db import transaction
+
+    from .models import Escala, EscalaDia
+    with transaction.atomic():
+        semanas = list(Escala.objects.select_for_update().filter(
+            colaborador__isnull=True, setor_id=avulsa.setor_id, nome_avulso__iexact=avulsa.nome_avulso)
+            .order_by('semana_inicio', 'id'))
+        passaram = 0
+        for e in semanas:
+            destino = Escala.objects.filter(colaborador=usuario, semana_inicio=e.semana_inicio).first()
+            if destino is None:
+                e.colaborador = usuario
+                e.nome_avulso = ''
+                e.setor = None
+                e.atualizado_por = autor
+                e.save(update_fields=['colaborador', 'nome_avulso', 'setor', 'atualizado_por', 'atualizado_em'])
+                passaram += 1
+                continue
+            ja = {d.data: d for d in destino.dias.all()}
+            for dia in e.dias.all():
+                if not dia.preenchido:
+                    continue
+                atual = ja.get(dia.data)
+                if atual is not None and atual.preenchido:
+                    continue
+                if atual is not None:
+                    atual.delete()
+                EscalaDia.objects.filter(pk=dia.pk).update(escala=destino)
+            destino.atualizado_por = autor
+            destino.save(update_fields=['atualizado_por', 'atualizado_em'])
+            e.delete()
+            passaram += 1
+    return passaram
+
+
 def avulsas_da_semana(user, semana_inicio, setor_id=None):
     """Escalas de pessoas sem cadastro (só o nome) que ``user`` enxerga na semana."""
     from .models import Escala

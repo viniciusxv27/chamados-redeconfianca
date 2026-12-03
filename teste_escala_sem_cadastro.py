@@ -133,11 +133,64 @@ with transaction.atomic():
       and not EscalaDia.objects.filter(escala_id=nova.id).exists())
     t('a semana seguinte continua com a cópia', Escala.objects.filter(pk=copia.pk).exists())
 
+    print('== ATRELAR A UM USUÁRIO (03/12/2026) ==')
+    outro_col = User.objects.create_user(username='esc.avulsa.outro', email='esc.avulsa.outro@exemplo-teste.local',
+                                         password='S3nha!teste', first_name='Outro', last_name='Setor',
+                                         hierarchy='PADRAO')
+    outro_col.sector = outro_setor
+    outro_col.save(update_fields=['sector'])
+    chefe = User.objects.create_user(username='esc.avulsa.chefe', email='esc.avulsa.chefe@exemplo-teste.local',
+                                     password='S3nha!teste', first_name='Chefe', last_name='Admin',
+                                     hierarchy='SUPERADMIN')
+    chefe.sector = setor
+    chefe.save(update_fields=['sector'])
+    duas = segunda + timedelta(days=14)
+    joao = Escala.objects.create(nome_avulso='João Novo', setor=setor, semana_inicio=segunda)
+    EscalaDia.objects.create(escala=joao, data=segunda, entrada=time(9), saida=time(18))
+    EscalaDia.objects.create(escala=joao, data=segunda + timedelta(days=2), entrada=time(10), saida=time(19))
+    joao2 = Escala.objects.create(nome_avulso='joão novo', setor=setor, semana_inicio=duas)
+    EscalaDia.objects.create(escala=joao2, data=duas + timedelta(days=1), entrada=time(7), saida=time(16))
+    html = c.get(url).content.decode()
+    trecho = html.split('Atrelar a um usuário')[1].split('</details>')[0] if 'Atrelar a um usuário' in html else ''
+    t('a linha sem cadastro tem "Atrelar a um usuário"', bool(trecho) and f'escAtrelar{joao.id}' in html)
+    t('a lista só tem PADRÃO do setor dela (sem gerente, sem outro setor, sem SUPERADMIN)',
+      f'value="{colab.id}"' in trecho and f'value="{outro_col.id}"' not in trecho
+      and f'value="{gerente.id}"' not in trecho and f'value="{chefe.id}"' not in trecho, trecho[:400])
+    r = c.post(f'/ponto/escala/sem-cadastro/{joao.id}/atrelar/', {'usuario': str(outro_col.id)})
+    t('usuário de outro setor é recusado', r.status_code == 302 and Escala.objects.filter(pk=joao.pk, colaborador__isnull=True).exists())
+    r = c.post(f'/ponto/escala/sem-cadastro/{joao.id}/atrelar/', {'usuario': str(chefe.id)})
+    t('usuário que não é PADRÃO é recusado', Escala.objects.filter(pk=joao.pk, colaborador__isnull=True).exists())
+    r = c.post(f'/ponto/escala/sem-cadastro/{alheia.id}/atrelar/', {'usuario': str(outro_col.id)})
+    t('não atrela pessoa de outra loja', Escala.objects.filter(pk=alheia.pk, colaborador__isnull=True).exists())
+    r = c.post(f'/ponto/escala/sem-cadastro/{joao.id}/atrelar/', {'usuario': str(colab.id)})
+    t('atrela e volta para a semana', r.status_code == 302 and segunda.isoformat() in r['Location'])
+    t('não sobra a pessoa sem cadastro (nenhuma semana)',
+      not Escala.objects.filter(colaborador__isnull=True, nome_avulso__iexact='joão novo').exists())
+    seg_colab = Escala.objects.get(colaborador=colab, semana_inicio=segunda)
+    t('semana em que ele já tinha escala: o que ele tinha fica (segunda 08:00)',
+      EscalaDia.objects.get(escala=seg_colab, data=segunda).entrada == time(8))
+    t('… e o dia que faltava vem da pessoa sem cadastro (quarta 10:00)',
+      EscalaDia.objects.filter(escala=seg_colab, data=segunda + timedelta(days=2), entrada=time(10)).exists())
+    e2 = Escala.objects.filter(colaborador=colab, semana_inicio=duas).first()
+    t('semana em que ele não tinha: a escala vira dele com os dias', e2 is not None and e2.pk == joao2.pk
+      and e2.nome_avulso == '' and EscalaDia.objects.filter(escala=e2, data=duas + timedelta(days=1), entrada=time(7)).exists())
+    cg = Client()
+    cg.force_login(chefe)
+    joana = Escala.objects.create(nome_avulso='Joana Global', setor=outro_setor, semana_inicio=segunda)
+    html = cg.get(url + f'&setor={outro_setor.id}').content.decode()
+    trecho = html.split('Atrelar a um usuário')[1].split('</details>')[0] if 'Atrelar a um usuário' in html else ''
+    t('gestor global: lista os PADRÃO do setor da pessoa', f'value="{outro_col.id}"' in trecho
+      and f'value="{colab.id}"' not in trecho, trecho[:300])
+    r = cg.post(f'/ponto/escala/sem-cadastro/{joana.id}/atrelar/', {'usuario': str(outro_col.id)})
+    t('gestor global atrela no setor dela', Escala.objects.filter(pk=joana.pk, colaborador=outro_col).exists())
+
     print('== PERMISSÃO ==')
     cc = Client()
     cc.force_login(colab)
     cc.post('/ponto/escala/sem-cadastro/', {'inicio': segunda.isoformat(), 'nome': 'Sem Permissão'})
     t('colaborador comum não adiciona', not Escala.objects.filter(nome_avulso='Sem Permissão').exists())
+    cc.post(f'/ponto/escala/sem-cadastro/{alheia.id}/atrelar/', {'usuario': str(colab.id)})
+    t('colaborador comum não atrela', Escala.objects.filter(pk=alheia.pk, colaborador__isnull=True).exists())
     html = cc.get(url).content.decode()
     t('colaborador comum não vê o formulário', 'name="nome"' not in html)
     transaction.set_rollback(True)
