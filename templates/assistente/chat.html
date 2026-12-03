@@ -45,71 +45,100 @@
     html.dark .rc-md th { background: var(--tema-superficie-2, #232a3b); color: var(--tema-texto, #e7eaf0); }
     html.dark .rc-md th, html.dark .rc-md td { border-bottom-color: var(--tema-borda-suave, #262e40); }
 </style>
-<div class="max-w-3xl mx-auto px-3 sm:px-4 py-4 flex flex-col" style="min-height: calc(100vh - 6rem);">
+{% include 'assistente/_pagina_estilo.html' %}
+<div class="ast max-w-3xl mx-auto px-3 sm:px-4 py-4 flex flex-col gap-3" style="min-height: calc(100vh - 6rem);">
     {% csrf_token %}
-    <!-- Cabeçalho -->
-    <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
-        <div>
-            <h1 class="text-xl font-bold text-gray-900 flex items-center"><i class="fas fa-robot text-primary mr-2"></i>Assistente Claude</h1>
-            <p class="text-sm text-gray-500">Pergunte sobre qualquer área do portal que você acessa, peça análises detalhadas e documentos (Word, Excel, PDF) — e deixe ele cuidar da sua agenda e das suas reuniões.</p>
+    <!-- Topo: quem é o assistente -->
+    <header class="ast-topo">
+        <span class="ast-bolinha ast-bolinha-1" aria-hidden="true"></span>
+        <span class="ast-bolinha ast-bolinha-2" aria-hidden="true"></span>
+        <div class="relative p-4 sm:p-6">
+            <div class="flex items-center gap-3 sm:gap-4">
+                <span class="ast-avatar" aria-hidden="true">
+                    <img src="{% static 'img/assistente/robo.jpg' %}" alt="" width="76" height="76" decoding="async">
+                    {% if pode_usar %}<span class="ast-online"></span>{% endif %}
+                </span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-xl sm:text-2xl font-bold leading-tight">Assistente Claude</h1>
+                        {% if pode_usar %}
+                        <span class="ast-selo"><i class="fas fa-circle text-[6px] text-green-300"></i>Pronto para ajudar</span>
+                        {% else %}
+                        <span class="ast-selo"><i class="fas fa-plug"></i>Desconectado</span>
+                        {% endif %}
+                    </div>
+                    <p class="ast-suave hidden sm:block text-sm mt-1 leading-snug">Pergunte sobre qualquer área do portal que você acessa, peça análises detalhadas e documentos (Word, Excel, PDF) — e deixe ele cuidar da sua agenda e das suas reuniões.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 mt-4 flex-wrap">
+                {% if historico %}
+                <form method="post" action="{% url 'assistente:limpar' %}" onsubmit="return confirm('Limpar toda a conversa?');">
+                    {% csrf_token %}<button class="ast-acao"><i class="fas fa-eraser"></i>Limpar</button>
+                </form>
+                {% endif %}
+                <a href="{% url 'assistente:documentos' %}" class="ast-acao"><i class="fas fa-file-lines"></i>Documentos</a>
+                <a href="{% url 'settings' %}" class="ast-acao"><i class="fas fa-cog"></i>Configurações</a>
+            </div>
         </div>
-        <div class="flex items-center gap-2">
-            {% if historico %}
-            <form method="post" action="{% url 'assistente:limpar' %}" onsubmit="return confirm('Limpar toda a conversa?');">
-                {% csrf_token %}<button class="px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"><i class="fas fa-eraser mr-1.5"></i>Limpar</button>
-            </form>
-            {% endif %}
-            <a href="{% url 'assistente:documentos' %}" class="px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"><i class="fas fa-file-lines mr-1.5"></i>Documentos</a>
-            <a href="{% url 'settings' %}" class="px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"><i class="fas fa-cog mr-1.5"></i>Configurações</a>
-        </div>
-    </div>
+    </header>
 
     {% if not pode_usar %}
-    <div class="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 text-sm text-amber-800 mb-3">
-        <i class="fas fa-triangle-exclamation mr-1"></i>
-        Você ainda não conectou o seu Claude.
-        <a href="{% url 'settings' %}" class="font-semibold underline">Conectar agora</a> em Configurações.
+    <div class="bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3 text-sm text-amber-800 flex items-start gap-2">
+        <i class="fas fa-triangle-exclamation mt-0.5"></i>
+        <span>Você ainda não conectou o seu Claude.
+        <a href="{% url 'settings' %}" class="font-semibold underline">Conectar agora</a> em Configurações.</span>
     </div>
     {% endif %}
 
     <!-- Mensagens -->
-    <div id="msgs" class="flex-1 overflow-y-auto space-y-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-3">
-        {% for m in historico %}
-        <div class="flex {% if m.papel == 'user' %}justify-end{% endif %}">
+    <div class="ast-painel relative flex-1 flex flex-col min-h-0" style="min-height: 22rem;">
+        <div id="msgs" class="ast-msgs flex-1 overflow-y-auto space-y-4 p-3 sm:p-5" style="max-height: calc(100vh - 21rem); min-height: 20rem;" aria-live="polite">
+            {% for m in historico %}
             {% if m.papel == 'user' %}
-            <div class="max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap bg-primary text-white">{{ m.conteudo }}</div>
-            {% else %}
-            <div class="rc-md max-w-[85%] min-w-0 rounded-2xl px-4 py-3 text-sm bg-gray-100 text-gray-800" data-markdown>{{ m.conteudo }}</div>
-            {% endif %}
-        </div>
-        {% empty %}
-        <div id="msgs-vazio" class="text-center text-gray-400 py-10">
-            <i class="fas fa-comments text-3xl text-gray-200 mb-2 block"></i>
-            <p class="text-sm">Comece perguntando algo sobre os seus dados no portal.</p>
-            <div class="flex flex-wrap justify-center gap-2 mt-4">
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">O que eu tenho pendente em todo o portal?</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Faça uma análise detalhada do meu comissionamento deste mês</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Crie um relatório em Word dos meus chamados em aberto</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Meus chamados abertos</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Tenho cursos pendentes?</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Documentos que preciso assinar</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Minha última folha de ponto</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Minhas reuniões desta semana</button>
-                <button type="button" class="dv-sug px-3 py-1.5 text-xs rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50">Resuma a última ata de reunião</button>
+            <div class="ast-linha ast-linha-user">
+                <div class="ast-bolha ast-bolha-user max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap bg-primary text-white">{{ m.conteudo }}</div>
             </div>
+            {% else %}
+            <div class="ast-linha">
+                <img class="ast-mini" src="{% static 'img/assistente/robo.jpg' %}" alt="" width="32" height="32" decoding="async">
+                <div class="min-w-0 max-w-[85%]">
+                    <div class="ast-bolha ast-bolha-bot rc-md min-w-0 rounded-2xl px-4 py-3 text-sm bg-gray-100 text-gray-800" data-markdown>{{ m.conteudo }}</div>
+                    <div class="ast-ferramentas"><button type="button" class="ast-ferramenta ast-copiar"><i class="far fa-copy"></i>Copiar</button></div>
+                </div>
+            </div>
+            {% endif %}
+            {% empty %}
+            <div id="msgs-vazio" class="py-4 sm:py-8">
+                <div class="ast-vazio-robo"><img src="{% static 'img/assistente/robo.jpg' %}" alt="" width="104" height="104" decoding="async"></div>
+                <h2 class="text-center text-xl sm:text-2xl font-bold mt-5"><span class="ast-titulo-degrade">Como posso ajudar{% if user.first_name %}, {{ user.first_name }}{% endif %}?</span></h2>
+                <p class="text-center text-sm mt-1" style="color: var(--ast-texto-2);">Escolha uma sugestão ou escreva do seu jeito. Eu consulto o portal por você.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-6">
+                    <button type="button" class="dv-sug ast-sug" style="--i: 1" data-pergunta="O que eu tenho pendente em todo o portal?"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#ff6b35,#f7931e)"><i class="fas fa-list-check"></i></span><span>O que eu tenho pendente em todo o portal?</span></button>
+                    <button type="button" class="dv-sug ast-sug" style="--i: 2" data-pergunta="Faça uma análise detalhada do meu comissionamento deste mês"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#10b981,#059669)"><i class="fas fa-chart-line"></i></span><span>Faça uma análise detalhada do meu comissionamento deste mês</span></button>
+                    <button type="button" class="dv-sug ast-sug" style="--i: 3" data-pergunta="Crie um relatório em Word dos meus chamados em aberto"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#3b82f6,#2563eb)"><i class="fas fa-file-word"></i></span><span>Crie um relatório em Word dos meus chamados em aberto</span></button>
+                    <button type="button" class="dv-sug ast-sug" style="--i: 4" data-pergunta="Minhas reuniões desta semana"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#a855f7,#7c3aed)"><i class="fas fa-calendar-week"></i></span><span>Minhas reuniões desta semana</span></button>
+                    <button type="button" class="dv-sug ast-sug" style="--i: 5" data-pergunta="Meus chamados abertos"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#f43f5e,#e11d48)"><i class="fas fa-ticket"></i></span><span>Meus chamados abertos</span></button>
+                    <button type="button" class="dv-sug ast-sug" style="--i: 6" data-pergunta="Tenho cursos pendentes?"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#f59e0b,#d97706)"><i class="fas fa-graduation-cap"></i></span><span>Tenho cursos pendentes?</span></button>
+                    <button type="button" class="dv-sug ast-sug" style="--i: 7" data-pergunta="Documentos que preciso assinar"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#14b8a6,#0d9488)"><i class="fas fa-file-signature"></i></span><span>Documentos que preciso assinar</span></button>
+                    <button type="button" class="dv-sug ast-sug" style="--i: 8" data-pergunta="Minha última folha de ponto"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#6366f1,#4f46e5)"><i class="fas fa-clock"></i></span><span>Minha última folha de ponto</span></button>
+                    <button type="button" class="dv-sug ast-sug sm:col-span-2" style="--i: 9" data-pergunta="Resuma a última ata de reunião"><span class="ast-sug-icone" style="background: linear-gradient(135deg,#ec4899,#db2777)"><i class="fas fa-file-pen"></i></span><span>Resuma a última ata de reunião</span></button>
+                </div>
+            </div>
+            {% endfor %}
         </div>
-        {% endfor %}
+        <button type="button" id="ast-ao-fim" class="ast-ao-fim" hidden><i class="fas fa-arrow-down"></i>Ir para o fim</button>
     </div>
 
     <!-- Entrada -->
-    <form id="chat-form" class="flex items-end gap-2">
-        <textarea id="chat-input" rows="1" placeholder="Escreva a sua pergunta..." {% if not pode_usar %}disabled{% endif %}
-                  class="flex-1 border border-gray-300 rounded-xl px-4 py-3 text-sm resize-none focus:ring-2 focus:ring-primary focus:border-transparent disabled:bg-gray-100"></textarea>
-        <button id="chat-enviar" type="submit" {% if not pode_usar %}disabled{% endif %}
-                class="bg-primary text-white rounded-xl px-4 py-3 hover:bg-orange-600 disabled:bg-gray-300 disabled:cursor-not-allowed">
-            <i class="fas fa-paper-plane"></i>
-        </button>
-    </form>
+    <div class="sticky bottom-0 pb-1" style="z-index: 6;">
+        <form id="chat-form" class="ast-entrada">
+            <textarea id="chat-input" rows="1" placeholder="Pergunte qualquer coisa sobre o portal..." aria-label="Escreva a sua pergunta" {% if not pode_usar %}disabled{% endif %}></textarea>
+            <button id="chat-enviar" type="submit" class="ast-enviar" aria-label="Enviar" title="Enviar" {% if not pode_usar %}disabled{% endif %}>
+                <i class="fas fa-paper-plane"></i>
+            </button>
+        </form>
+        <p class="ast-dica text-center mt-1.5 hidden sm:block"><kbd class="font-sans font-semibold">Enter</kbd> envia · <kbd class="font-sans font-semibold">Shift + Enter</kbd> quebra a linha · o assistente pode errar: confira os números importantes.</p>
+    </div>
 </div>
 
 <script src="{% static 'js/rc-markdown.js' %}"></script>
@@ -119,30 +148,97 @@
     var input = document.getElementById('chat-input');
     var btn = document.getElementById('chat-enviar');
     var msgs = document.getElementById('msgs');
+    var aoFim = document.getElementById('ast-ao-fim');
     var URL_ENVIAR = "{% url 'assistente:enviar' %}";
+    var ROBO = "{% static 'img/assistente/robo.jpg' %}";
 
     function csrf() {
         var el = document.querySelector('[name=csrfmiddlewaretoken]');
         return el ? el.value : '';
     }
-    function scrollFim() { msgs.scrollTop = msgs.scrollHeight; }
+    function pertoDoFim() { return msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120; }
+    // Rola até o fim; "seguir" = só se a pessoa já estava lá embaixo (não puxa quem subiu para ler).
+    function scrollFim(seguir) {
+        if (seguir && !pertoDoFim()) { aoFim.hidden = false; return; }
+        msgs.scrollTop = msgs.scrollHeight;
+        aoFim.hidden = true;
+    }
+    msgs.addEventListener('scroll', function () { if (pertoDoFim()) aoFim.hidden = true; });
+    aoFim.addEventListener('click', function () { scrollFim(false); });
 
+    function copiar(texto, botao) {
+        function pronto() {
+            var antes = botao.innerHTML;
+            botao.innerHTML = '<i class="fas fa-check"></i>Copiado';
+            setTimeout(function () { botao.innerHTML = antes; }, 1600);
+        }
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(texto).then(pronto, function () {});
+            return;
+        }
+        var t = document.createElement('textarea');
+        t.value = texto; t.style.position = 'fixed'; t.style.opacity = '0';
+        document.body.appendChild(t); t.select();
+        try { document.execCommand('copy'); pronto(); } catch (err) { /* sem cópia */ }
+        t.remove();
+    }
+    msgs.addEventListener('click', function (e) {
+        var b = e.target.closest('.ast-copiar');
+        if (!b) return;
+        var bolhaBot = b.parentNode.previousElementSibling;
+        if (bolhaBot) copiar(bolhaBot._bruto || bolhaBot.innerText, b);
+    });
+    function ferramentas(coluna) {
+        var f = document.createElement('div');
+        f.className = 'ast-ferramentas';
+        f.innerHTML = '<button type="button" class="ast-ferramenta ast-copiar"><i class="far fa-copy"></i>Copiar</button>';
+        coluna.appendChild(f);
+    }
+
+    // Uma linha da conversa: a pessoa à direita; o assistente à esquerda, com o robô.
     function bolha(papel, texto, classeExtra) {
         var vazio = document.getElementById('msgs-vazio');
         if (vazio) vazio.remove();
+        var seguir = msgs.children.length > 0;
         var linha = document.createElement('div');
-        linha.className = 'flex' + (papel === 'user' ? ' justify-end' : '');
+        linha.className = 'ast-linha ast-entra' + (papel === 'user' ? ' ast-linha-user' : '');
         var b = document.createElement('div');
-        // Resposta de verdade do assistente vem em Markdown; aviso, erro e "Pensando…" ficam em texto puro.
+        // Resposta de verdade do assistente vem em Markdown; aviso e erro ficam em texto puro.
         var markdown = papel !== 'user' && !classeExtra && !!window.RCMarkdown;
-        b.className = 'max-w-[85%] min-w-0 rounded-2xl px-4 text-sm ' +
+        b.className = 'ast-bolha min-w-0 rounded-2xl px-4 text-sm ' +
+            (papel === 'user' ? 'ast-bolha-user max-w-[85%] ' : (classeExtra ? 'ast-bolha-erro ' : 'ast-bolha-bot ')) +
             (markdown ? 'rc-md py-3 ' : 'py-2.5 whitespace-pre-wrap ') +
             (papel === 'user' ? 'bg-primary text-white' : (classeExtra || 'bg-gray-100 text-gray-800'));
+        b._bruto = texto;
         if (markdown) { b.innerHTML = window.RCMarkdown.render(texto); } else { b.textContent = texto; }
-        linha.appendChild(b);
+        if (papel === 'user') {
+            linha.appendChild(b);
+        } else {
+            var mini = document.createElement('img');
+            mini.className = 'ast-mini'; mini.src = ROBO; mini.alt = '';
+            var coluna = document.createElement('div');
+            coluna.className = 'min-w-0 max-w-[85%]';
+            coluna.appendChild(b);
+            linha.appendChild(mini);
+            linha.appendChild(coluna);
+        }
         msgs.appendChild(linha);
-        scrollFim();
+        scrollFim(papel !== 'user' && seguir);
         return b;
+    }
+
+    // "Pensando": robô + três pontinhos + o que ele está fazendo agora (status do stream).
+    function criarPensando(texto) {
+        var linha = document.createElement('div');
+        linha.className = 'ast-linha ast-entra';
+        linha.innerHTML = '<img class="ast-mini" alt=""><div class="ast-pensando"><span class="ast-pontos" aria-hidden="true"><i></i><i></i><i></i></span><span class="ast-status"></span></div>';
+        linha.querySelector('img').src = ROBO;
+        linha.querySelector('.ast-status').textContent = texto;
+        return linha;
+    }
+    function textoPensando(linha, texto) {
+        var s = linha.querySelector('.ast-status');
+        if (s) s.textContent = texto;
     }
 
     input.addEventListener('input', function () {
@@ -153,7 +249,11 @@
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
     });
     document.querySelectorAll('.dv-sug').forEach(function (s) {
-        s.addEventListener('click', function () { input.value = s.textContent; input.focus(); form.requestSubmit(); });
+        s.addEventListener('click', function () {
+            if (input.disabled) return;
+            input.value = s.getAttribute('data-pergunta') || s.textContent.trim();
+            input.focus(); form.requestSubmit();
+        });
     });
 
     // Lê a resposta em NDJSON conforme chega: status ("Consultando o ponto"), pedaços do texto e o fim.
@@ -193,44 +293,50 @@
         bolha('user', texto);
         input.value = ''; input.style.height = 'auto';
         input.disabled = true; btn.disabled = true;
-        var pensando = bolha('assistant', 'Pensando…', 'bg-gray-50 text-gray-400 italic');
-        var inicio = Date.now(), status = 'Pensando…';
+        var status = 'Pensando…';
+        var pensando = criarPensando(status);
+        msgs.appendChild(pensando);
+        scrollFim(false);
+        var inicio = Date.now();
         var relogio = setInterval(function () {
             var s = Math.round((Date.now() - inicio) / 1000);
-            if (pensando.isConnected) pensando.textContent = status + (s >= 5 ? ' · ' + s + ' s' : '');
+            if (pensando.isConnected) textoPensando(pensando, status + (s >= 5 ? ' · ' + s + ' s' : ''));
         }, 1000);
         var resposta = null, acumulado = '', desenhar = null, terminou = false;
 
         function escrever() {
             desenhar = null;
             if (!resposta) {
-                if (pensando.isConnected) pensando.parentNode.remove();
+                if (pensando.isConnected) pensando.remove();
                 resposta = bolha('assistant', '');
             }
+            var seguir = pertoDoFim();
+            resposta._bruto = acumulado;
             resposta.innerHTML = window.RCMarkdown ? window.RCMarkdown.render(acumulado) : '';
             if (!window.RCMarkdown) resposta.textContent = acumulado;
-            scrollFim();
+            if (seguir) { msgs.scrollTop = msgs.scrollHeight; } else { aoFim.hidden = false; }
         }
         function evento(d) {
             if (d.tipo === 'status') {
                 status = d.texto + '…';
-                if (!resposta && pensando.isConnected) pensando.textContent = status;
+                if (!resposta && pensando.isConnected) textoPensando(pensando, status);
             } else if (d.tipo === 'texto') {
                 acumulado += d.delta;
                 if (!desenhar) desenhar = requestAnimationFrame(escrever);
             } else if (d.tipo === 'limpar') {
                 acumulado = '';
-                if (resposta) { resposta.parentNode.remove(); resposta = null; }
-                if (!pensando.isConnected) pensando = bolha('assistant', status, 'bg-gray-50 text-gray-400 italic');
+                if (resposta) { resposta.closest('.ast-linha').remove(); resposta = null; }
+                if (!pensando.isConnected) { textoPensando(pensando, status); msgs.appendChild(pensando); scrollFim(true); }
             } else if (d.tipo === 'fim') {
                 terminou = true;
                 acumulado = d.resposta || acumulado;
                 if (desenhar) cancelAnimationFrame(desenhar);
                 escrever();
+                ferramentas(resposta.parentNode);
             } else if (d.tipo === 'erro') {
                 terminou = true;
-                if (pensando.isConnected) pensando.parentNode.remove();
-                if (resposta) { resposta.parentNode.remove(); resposta = null; }
+                if (pensando.isConnected) pensando.remove();
+                if (resposta) { resposta.closest('.ast-linha').remove(); resposta = null; }
                 mostrarErro(d);
             }
         }
@@ -256,17 +362,19 @@
         .catch(function () { if (!terminou) evento({tipo: 'erro', erro: 'Erro de conexão. Tente de novo.'}); })
         .finally(function () {
             clearInterval(relogio);
-            if (pensando.isConnected) pensando.parentNode.remove();
+            if (pensando.isConnected) pensando.remove();
             input.disabled = false; btn.disabled = false; input.focus();
         });
     });
 
-    if (window.RCMarkdown) {
-        document.querySelectorAll('[data-markdown]').forEach(function (el) {
-            el.innerHTML = window.RCMarkdown.render(el.textContent);
-        });
-    }
-    scrollFim();
+    document.querySelectorAll('[data-markdown]').forEach(function (el) {
+        el._bruto = el.textContent;
+        if (window.RCMarkdown) el.innerHTML = window.RCMarkdown.render(el.textContent);
+    });
+    // Abre já no fim da conversa, sem animar a rolagem.
+    msgs.style.scrollBehavior = 'auto';
+    scrollFim(false);
+    msgs.style.scrollBehavior = '';
 })();
 </script>
 {% endblock %}

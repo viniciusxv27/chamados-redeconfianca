@@ -314,6 +314,9 @@
         </div>
     </section>
 
+    {# Assistente virtual em destaque (03/12/2026): abre a janela flutuante; sem consulta ao banco. #}
+    {% include 'assistente/_home_cartao.html' %}
+
     {% comment %}Cartão do Impulso (25/11/2026): só para quem é do Impulso. Vem depois que a home carrega
     (impulso:resumo_home) para a pontuação não atrasar a página; se não vier nada, o espaço some.{% endcomment %}
     {% if can_access_impulso %}

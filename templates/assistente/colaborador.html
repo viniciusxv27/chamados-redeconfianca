@@ -1,10 +1,27 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Assistente{% endblock %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto px-3 sm:px-4 py-4">
-    <h1 class="text-xl font-bold text-gray-900 flex items-center"><i class="fas fa-robot text-primary mr-2"></i>Assistente</h1>
-    <p class="text-sm text-gray-500 mb-3">Descreva a sua dúvida: o assistente mostra o passo a passo, os POPs e as páginas que você pode abrir e, se precisar, deixa um chamado pronto para você revisar e enviar.</p>
+{% include 'assistente/_pagina_estilo.html' %}
+<div class="ast max-w-3xl mx-auto px-3 sm:px-4 py-4 flex flex-col gap-3">
+    <header class="ast-topo">
+        <span class="ast-bolinha ast-bolinha-1" aria-hidden="true"></span>
+        <span class="ast-bolinha ast-bolinha-2" aria-hidden="true"></span>
+        <div class="relative p-4 sm:p-6 flex items-center gap-3 sm:gap-4">
+            <span class="ast-avatar" aria-hidden="true">
+                <img src="{% static 'img/assistente/robo.jpg' %}" alt="" width="76" height="76" decoding="async">
+                <span class="ast-online"></span>
+            </span>
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h1 class="text-xl sm:text-2xl font-bold leading-tight">Assistente</h1>
+                    <span class="ast-selo"><i class="fas fa-circle text-[6px] text-green-300"></i>Online</span>
+                </div>
+                <p class="ast-suave text-xs sm:text-sm mt-1 leading-snug">Descreva a sua dúvida: o assistente mostra o passo a passo, os POPs e as páginas que você pode abrir e, se precisar, deixa um chamado pronto para você revisar e enviar.</p>
+            </div>
+        </div>
+    </header>
     <div id="rcAssistEmbutido"></div>
 </div>
 {% endblock %}
