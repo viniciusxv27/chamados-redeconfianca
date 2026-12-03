@@ -224,6 +224,23 @@ try:
         t('título criado sem Nº (código antigo) ganha o próximo', sem.numero == internet[0].numero + 1, sem.numero)
         sem.delete()
 
+        print('\n== EXPORTAR ==')
+        import io as _io
+        from openpyxl import load_workbook
+        t('botão Exportar na lista', 'exportar=xlsx' in cc.get('/financeiro/pagar/').content.decode())
+        r = cc.get('/financeiro/pagar/?q=ZZ Aluguel&exportar=xlsx')
+        folha = load_workbook(_io.BytesIO(r.content)).active if r.status_code == 200 else None
+        linhas = list(folha.iter_rows(min_row=2, values_only=True)) if folha else []
+        dados = [l for l in linhas if l[2] == 'ZZ Aluguel']
+        t('exporta o Excel com os filtros (todas as parcelas, com Nº e saldo)', r['Content-Type'].startswith(
+            'application/vnd.openxmlformats') and len(dados) == 3 and dados[0][0] == parcelas[0].numero
+          and float(dados[0][16]) == float(parcelas[0].saldo) and linhas[-1][2] == 'Total', (r.status_code, dados[:1]))
+        t('exportação fica no log', LogFinanceiro.objects.filter(acao='EXPORTAR', usuario=chefe).exists())
+        r = cb.get('/financeiro/pagar/?exportar=xlsx')
+        nomes = [l[2] for l in load_workbook(_io.BytesIO(r.content)).active.iter_rows(min_row=2, values_only=True)] \
+            if r.status_code == 200 else ['?']
+        t('quem vê só a loja dele exporta só a loja dele', 'ZZ Aluguel' not in nomes, (r.status_code, nomes[:5]))
+
         print('\n== RATEIO COM LOJA DIGITADA ==')
         cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Livre', 'vencimento': venc.isoformat(), 'valor': '300,00',
                                            'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_a.id, 'outra', 'outra'],

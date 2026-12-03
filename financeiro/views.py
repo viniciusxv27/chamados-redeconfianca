@@ -370,6 +370,8 @@ def _lista_titulos(request, tipo, aba, modo='titulos'):
     qs = titulos_da_loja(Titulo.objects.filter(tipo=tipo) if tipo else _titulos_visiveis(user), user)
     qs, filtro = filtrar_titulos(request, qs)
     ordem = 'vencimento' if filtro['situacao'] not in ('quitados', 'cancelados', 'todos') else '-vencimento'
+    if tipo and request.GET.get('exportar') == 'xlsx':
+        return _exportar_titulos(request, tipo, qs.order_by(ordem, 'id'), filtro)
     pagina = Paginator(qs.select_related('loja', 'plano', 'conta_prevista').prefetch_related('rateios__loja')
                        .order_by(ordem, 'id'), 100) \
         .get_page(request.GET.get('p'))
@@ -386,6 +388,72 @@ def _lista_titulos(request, tipo, aba, modo='titulos'):
         'pode_editar': pode(user, f'{"pagar" if tipo == "PAGAR" else "receber"}.editar') if tipo else False,
     })
     return render(request, 'financeiro/titulos.html', contexto)
+
+
+def _exportar_titulos(request, tipo, qs, filtro):
+    """A lista de contas a pagar/receber em Excel, com os mesmos filtros da tela (todas as páginas)."""
+    from io import BytesIO
+
+    from django.http import HttpResponse
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    from . import auditoria
+    from .recorrentes import _texto_seguro as txt
+
+    pagar_ = tipo == 'PAGAR'
+    livro = Workbook()
+    folha = livro.active
+    folha.title = 'Contas a pagar' if pagar_ else 'Contas a receber'
+    cab = ['Nº', 'Vencimento', 'Descrição', 'Parcela', 'Fornecedor' if pagar_ else 'Cliente', 'CNPJ/CPF',
+           'Nº do documento', 'Plano de contas', 'Loja', 'Rateio', 'Forma', 'Conta prevista', 'Emissão', 'Competência',
+           'Valor', 'Pago' if pagar_ else 'Recebido', 'Saldo', 'Situação', 'Nº do movimento (sistema antigo)',
+           'Linha digitável', 'Observação', 'Lançado em', 'Lançado por']
+    folha.append(cab)
+    for c in folha[1]:
+        c.font, c.fill = Font(bold=True, color='FFFFFFFF'), PatternFill('solid', fgColor='FF065F46')
+    qs = qs.select_related('loja', 'plano', 'conta_prevista', 'criado_por').prefetch_related('rateios__loja')
+    n = 0
+    for t in qs.iterator(chunk_size=500):
+        n += 1
+        rateio = '; '.join(f'{r.nome}: {r.valor:.2f}'.replace('.', ',') for r in t.rateios.all())
+        folha.append([
+            t.numero, t.vencimento, txt(t.descricao), t.rotulo_parcela or '', txt(t.pessoa_nome), t.pessoa_documento,
+            txt(t.numero_documento), txt(f'{t.plano.codigo} {t.plano.nome}' if t.plano_id else ''),
+            t.loja.name if t.loja_id else 'Escritório / sem loja', txt(rateio), t.get_forma_display() if t.forma else '',
+            t.conta_prevista.nome if t.conta_prevista_id else '', t.emissao, t.competencia, t.valor, t.valor_baixado,
+            t.saldo, t.get_status_display(), t.numero_movimento, txt(t.codigo_barras), txt(t.observacao),
+            timezone.localtime(t.criado_em).replace(tzinfo=None) if t.criado_em else None,
+            (t.criado_por.get_full_name() or t.criado_por.username) if t.criado_por_id else '',
+        ])
+    formatos = {2: 'DD/MM/YYYY', 13: 'DD/MM/YYYY', 14: 'MM/YYYY', 15: 'R$ #,##0.00', 16: 'R$ #,##0.00',
+                17: 'R$ #,##0.00', 22: 'DD/MM/YYYY HH:MM'}
+    for col, fmt in formatos.items():
+        for linha in range(2, n + 2):
+            folha.cell(linha, col).number_format = fmt
+    if n:
+        total = n + 2
+        folha.cell(total, 3, 'Total').font = Font(bold=True)
+        for col in (15, 16, 17):
+            letra = get_column_letter(col)
+            c = folha.cell(total, col, f'=SUM({letra}2:{letra}{n + 1})')
+            c.font, c.number_format = Font(bold=True), 'R$ #,##0.00'
+    larguras = [8, 12, 40, 8, 32, 18, 16, 30, 24, 30, 14, 24, 12, 12, 14, 14, 14, 12, 16, 20, 40, 17, 22]
+    for i, w in enumerate(larguras, start=1):
+        folha.column_dimensions[get_column_letter(i)].width = w
+    folha.freeze_panes = 'A2'
+    folha.auto_filter.ref = f'A1:{get_column_letter(len(cab))}{n + 1}'
+    saida = BytesIO()
+    livro.save(saida)
+    area = 'pagar' if pagar_ else 'receber'
+    auditoria.registrar(request, 'EXPORTAR', f'Exportou {n} conta(s) a {"pagar" if pagar_ else "receber"} '
+                        f'(situação: {filtro["situacao"]})', area=area)
+    nome = f'contas-a-{area}-{timezone.localdate():%Y-%m-%d}.xlsx'
+    resposta = HttpResponse(saida.getvalue(),
+                            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = f'attachment; filename="{nome}"'
+    return resposta
 
 
 @login_required
