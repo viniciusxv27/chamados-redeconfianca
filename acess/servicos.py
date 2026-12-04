@@ -383,14 +383,15 @@ def concluir_academia(c, versao, usuario=None, request=None):
         raise RegraAcess('Esta pessoa não está na Etapa 3 (Academia V).')
     c.sistemas = dict(c.sistemas or {}, TREINAMENTO='OK')
     c.entrega_login = 'PENDENTE'
-    c.check_pool, c.check_perfil, c.check_login, c.check_sap = False, '', False, False
-    _salvar(c, ['sistemas', 'entrega_login', 'check_pool', 'check_perfil', 'check_login', 'check_sap'])
+    c.check_pool, c.check_perfil, c.check_login, c.check_sap, c.check_ged = False, '', False, False, False
+    _salvar(c, ['sistemas', 'entrega_login', 'check_pool', 'check_perfil', 'check_login', 'check_sap', 'check_ged'])
     registrar(request, 'ACADEMIA_CONCLUIDA', 'CONCLUSAO', f'Concluiu a Academia V de {c.nome}', colaborador=c,
               usuario=usuario)
     return c
 
 
-ITENS_CHECKLIST = {'pool': 'Pool de cobrança', 'perfil': 'Perfil regional', 'login': 'Teste do login', 'sap': 'Senha SAP'}
+ITENS_CHECKLIST = {'pool': 'Pool de cobrança', 'perfil': 'Perfil regional', 'login': 'Teste do login', 'sap': 'Senha SAP',
+                   'ged': 'Vincular ADABAS no GED'}
 
 
 @transaction.atomic
@@ -415,7 +416,8 @@ def salvar_checklist(c, item, marcado, versao, usuario=None, request=None):
 
 
 def checklist_completo(c):
-    return c.check_pool and c.check_login and c.check_sap and c.check_perfil == perfil_regional_requerido(c)
+    return (c.check_pool and c.check_login and c.check_sap and c.check_ged
+            and c.check_perfil == perfil_regional_requerido(c))
 
 
 def chamado_de_liberacao(c):
@@ -430,7 +432,7 @@ def finalizar_liberacao(c, versao, usuario=None, request=None, chamado_versao=No
     if c.etapa_calculada != 4:
         raise RegraAcess('Esta pessoa não está na Etapa 4.')
     if not checklist_completo(c):
-        raise RegraAcess('Complete o checklist (os quatro itens, com o perfil regional atual) antes de finalizar.')
+        raise RegraAcess('Complete o checklist (os cinco itens, com o perfil regional atual) antes de finalizar.')
     chamado = chamado_de_liberacao(c)
     if chamado is not None:
         chamado = Chamado.objects.select_for_update().get(pk=chamado.pk)

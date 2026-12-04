@@ -400,6 +400,9 @@ def pendentes(request):
                  + (' Marcado para outro perfil: confira de novo.' if c.check_perfil and c.check_perfil != c.perfil_requerido else '')),
                 ('login', 'Teste do login', c.check_login, 'Acesso testado fora do portal.'),
                 ('sap', 'Senha SAP', c.check_sap, 'Senha SAP criada fora do portal.'),
+                ('ged', 'Vincular ADABAS no GED', c.check_ged,
+                 f'ADABAS {c.unidade_adabas} vinculado no Vivo GED.' if c.unidade_adabas
+                 else 'ADABAS da loja de vínculo vinculado no Vivo GED.'),
             ]
     return render(request, 'acess/pendentes.html', _ctx(
         request, 'pendentes', etapa=etapa, etapas=[(n, r, len(por_etapa[n])) for n, r in ETAPAS], linhas=linhas,

@@ -89,6 +89,7 @@ class Colaborador(models.Model):
     check_perfil = models.CharField(max_length=20, blank=True, help_text='Perfil regional confirmado (ASSURANT/RENOVA_ALLIED).')
     check_login = models.BooleanField(default=False)
     check_sap = models.BooleanField(default=False)
+    check_ged = models.BooleanField('ADABAS vinculado no GED', default=False, db_default=False)
     liberado_em = models.DateTimeField(null=True, blank=True)
 
     status = models.CharField(max_length=10, default=ATIVO, db_index=True)

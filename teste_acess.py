@@ -136,10 +136,21 @@ try:
         cc.post(url, {'acao': 'finalizar', 'confirmo': '1', 'versao': c1.versao})
         c1.refresh_from_db()
         t('sem checklist não finaliza', c1.entrega_login == 'PENDENTE')
+        html_card = cc.get('/acess/pendentes/?etapa=4').content.decode()
+        t('o card Checklist mostra "Vincular ADABAS no GED"', 'Vincular ADABAS no GED' in html_card
+          and 'name="item" value="ged"' in html_card)
         for item in ('pool', 'perfil', 'login', 'sap'):
             c1.refresh_from_db()
             cc.post(url, {'acao': 'checklist', 'item': item, 'marcado': '1', 'versao': c1.versao})
         c1.refresh_from_db()
+        t('sem o GED o checklist não fecha', not sv.checklist_completo(c1))
+        cc.post(url, {'acao': 'finalizar', 'confirmo': '1', 'versao': c1.versao})
+        c1.refresh_from_db()
+        t('e não finaliza', c1.entrega_login == 'PENDENTE')
+        cc.post(url, {'acao': 'checklist', 'item': 'ged', 'marcado': '1', 'versao': c1.versao})
+        c1.refresh_from_db()
+        t('GED marcado fica salvo e vai para o histórico', c1.check_ged and LogAcess.objects.filter(
+            acao='CHECKLIST', colaborador=c1, descricao__contains='Vincular ADABAS no GED').exists())
         t('checklist completo', sv.checklist_completo(c1) and c1.check_perfil == 'RENOVA_ALLIED')
         cc.post(f'/acess/colaborador/{c1.id}/acao/', {'acao': 'transferir', 'local': sp.id, 'loja_vinculo': '', 'versao': c1.versao})
         c1.refresh_from_db()
