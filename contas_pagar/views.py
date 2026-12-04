@@ -108,6 +108,8 @@ def painel(request):
     except mysql.ContasPagarIndisponivel:
         dias_programados = []
     c['aviso_mysql'] = dados.get('aviso') or ''
+    from financeiro.permissoes import pode as pode_financeiro
+    c['pode_ajustar_saldo'] = pode_financeiro(request.user, 'bancos.lancar')
 
     todos = dados['titulos']
     titulos = sorted(regras.filtrar_titulos(todos, **filtros), key=lambda t: t['valor'])  # como o original: por valor
@@ -157,6 +159,40 @@ def painel(request):
               'algum_filtro': any(filtros.values()), 'dias_programados': dias_programados,
               'banco_filtro_nome': regras.separar_banco(filtros['banco'])[0]})
     return render(request, 'contas_pagar/painel.html', c)
+
+
+@login_required
+@exige(CONSULTA)
+@require_POST
+def saldo_ajustar(request):
+    """Editar o saldo de uma conta pelo card "Acompanhamento de contas": vira o "Ajuste manual de saldo" do Financeiro
+    (financeiro.servicos.ajustar_saldo, com a data de hoje). Precisa poder lançar em Financeiro › Bancos."""
+    from financeiro import servicos as fin_servicos
+    from financeiro.models import ContaBancaria as ContaFinanceiro
+    from financeiro.permissoes import filtrar_por_loja, pode as pode_financeiro
+    from financeiro.views import Invalido
+    from financeiro.views_banco import _com_sinal
+
+    voltar = request.POST.get('voltar') or ''
+    destino = voltar if voltar.startswith('/contas-a-pagar/') else reverse('contas_pagar:painel')
+    if not pode_financeiro(request.user, 'bancos.lancar'):
+        messages.error(request, 'Editar saldo precisa da permissão de lançar em Financeiro › Bancos.')
+        return redirect(destino)
+    pk = request.POST.get('conta') or ''
+    conta = filtrar_por_loja(ContaFinanceiro.objects.filter(ativa=True), request.user).filter(
+        pk=int(pk) if pk.isdigit() else 0).first()
+    if conta is None:
+        messages.error(request, 'Conta não encontrada no Financeiro.')
+        return redirect(destino)
+    try:
+        saldo = _com_sinal(request.POST.get('saldo'), campo='saldo', obrigatorio=True)
+        fin_servicos.ajustar_saldo(conta, timezone.localdate(), saldo,
+                                   request.POST.get('motivo') or 'editado no Contas a Pagar',
+                                   usuario=request.user, request=request)
+        messages.success(request, f'Saldo de {conta.nome} atualizado para {fin_servicos._brl(saldo)}.')
+    except (Invalido, fin_servicos.RegraFinanceira) as exc:
+        messages.error(request, str(exc))
+    return redirect(destino)
 
 
 @login_required

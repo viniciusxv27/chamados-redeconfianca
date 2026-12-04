@@ -11,6 +11,7 @@ urlpatterns = [
     path('historico/', views.historico, name='historico'),
     path('historico/excluir/', views.historico_excluir, name='historico_excluir'),
     path('configuracoes/', views.configuracoes, name='configuracoes'),
+    path('saldo/', views.saldo_ajustar, name='saldo_ajustar'),
     path('acessos/', views.acessos, name='acessos'),
     # APIs da montagem do pagar hoje (e o painel em JSON)
     path('api/painel/', views.api_painel, name='api_painel'),

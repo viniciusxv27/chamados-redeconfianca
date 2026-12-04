@@ -1,0 +1,8 @@
+{% load contas_pagar_fmt %}{% comment %}Valor da conta no card "Acompanhamento de contas" + o lápis que edita o saldo no Financeiro
+(views.saldo_ajustar). Recebe b (linha do banco) e valor.{% endcomment %}<span class="cp-saldo-ver">{% if valor %}{{ valor|brl }}{% else %}—{% endif %}{% if b.ajuste_manual %} <i class="fas fa-hand cp-mao" data-saldo-manual title="Saldo ajustado à mão em {{ b.ajuste_manual.data|date:'d/m/Y' }}{% if b.ajuste_manual.criado_por %} por {{ b.ajuste_manual.criado_por.get_full_name|default:b.ajuste_manual.criado_por.username }}{% endif %}" aria-label="Ajustado à mão"></i>{% endif %}{% if b.editavel and pode_ajustar_saldo %}<button type="button" class="cp-icone cp-editar-saldo" data-editar-saldo title="Editar saldo" aria-label="Editar saldo de {{ b.nome }}"><i class="fas fa-pen"></i></button>{% endif %}</span>{% if b.editavel and pode_ajustar_saldo %}
+<form method="post" action="{% url 'contas_pagar:saldo_ajustar' %}" class="cp-saldo-form" data-saldo-form hidden>{% csrf_token %}
+    <input type="hidden" name="conta" value="{{ b.conta_financeiro_id }}"><input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+    <input class="cp-campo" name="saldo" value="{{ b.saldo_atual|moeda_campo }}" inputmode="decimal" placeholder="0,00" required aria-label="Saldo correto de {{ b.nome }}">
+    <button class="cp-botao peq pri" title="Salvar o saldo"><i class="fas fa-check"></i></button>
+    <button type="button" class="cp-icone" data-saldo-cancelar title="Cancelar" aria-label="Cancelar"><i class="fas fa-xmark"></i></button>
+</form>{% endif %}

@@ -379,7 +379,7 @@ def do_financeiro_no_periodo(ini, fim, publicados=(), ctx=None):
 def painel(ini, fim):
     """O painel do período: o que o "Pagar hoje" publicou no MySQL e tudo do /financeiro/pagar/.
 
-    Os saldos dos bancos continuam sendo os publicados. Sem o MySQL, o painel mostra o Financeiro e
+    Os saldos dos bancos vêm do Financeiro (saldos_no_acompanhamento). Sem o MySQL, o painel mostra o Financeiro e
     devolve o motivo em ``aviso`` (antes a tela ficava só com o erro).
     """
     aviso = ''
@@ -404,7 +404,48 @@ def painel(ini, fim):
     }
     dados['qtd_programados'] = len(titulos)
     dados['aviso'] = aviso
+    saldos_no_acompanhamento(dados['bancos'], do_fin, ini, fim, bancos_cad)
     return dados
+
+
+def saldos_no_acompanhamento(linhas, do_fin, ini, fim, bancos_cad, hoje=None):
+    """O card "Acompanhamento de contas" com o saldo de cada conta no Financeiro (editável lá e daqui).
+
+    Pedido de 04/12/2026: "No card 'Acompanhamento de contas', deve refletir os saldos e poder editar também".
+    - período que chega a hoje ou adiante: saldo = o de hoje no Financeiro (já sem o que foi pago); pagamentos =
+      a programação publicada + o que está em aberto no Financeiro para a conta no período;
+    - período todo no passado: saldo = o da véspera do período; pagamentos = publicada + tudo do Financeiro no período.
+    Conta do tipo Aplicação entra na coluna Aplicação. Aplicação/garantida/transferência publicadas continuam.
+    Cada linha ganha ``conta_financeiro_id``, ``saldo_em``, ``editavel`` e ``ajuste_manual``.
+    """
+    from datetime import timedelta
+
+    from financeiro.servicos import ajustes_de_saldo
+
+    hoje = hoje or timezone.localdate()
+    por_nome = {regras.nome_banco(b): b['id'] for b in bancos_cad}
+    espelhos = {c.pk: c for c in ContaBancaria.objects.filter(pk__in=por_nome.values(), conta_financeiro__isnull=False)
+                .select_related('conta_financeiro')}
+    passado = fim < hoje
+    saldo_em = (ini - timedelta(days=1)) if passado else hoje
+    ajustes = ajustes_de_saldo([c.conta_financeiro_id for c in espelhos.values()])
+    for b in linhas:
+        espelho = espelhos.get(por_nome.get(b['banco']))
+        if espelho is None:
+            continue
+        conta = espelho.conta_financeiro
+        saldo = conta.saldo(ate=saldo_em) if saldo_em >= conta.data_saldo_inicial else conta.saldo_inicial
+        do_banco = [t for t in do_fin if t['banco'] == b['banco'] and (passado or t['situacao_financeiro'] == 'Em aberto')]
+        if conta.tipo == 'APLICACAO':
+            b['aplicacao'] = saldo
+        else:
+            b['saldo'] = saldo
+        b['pagamentos'] = b['pagamentos'] + sum((t['valor'] for t in do_banco), regras.ZERO)
+        b['saldo_final'] = regras.saldo_final(b['aplicacao'], b['garantida'], b['saldo'], b['pagamentos'],
+                                              b['transferencia'])
+        b['total'] = b['aplicacao'] + b['garantida'] + b['saldo']
+        b.update({'conta_financeiro_id': conta.pk, 'saldo_em': saldo_em, 'editavel': not passado and conta.ativa,
+                  'saldo_atual': saldo, 'ajuste_manual': ajustes.get(conta.pk), 'tipo_financeiro': conta.tipo})
 
 
 def historico():

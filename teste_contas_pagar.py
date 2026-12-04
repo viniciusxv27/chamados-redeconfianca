@@ -733,6 +733,37 @@ html = cf.get('/contas-a-pagar/configuracoes/?aba=bancos').content.decode()
 t('e as configurações acompanham', 'data-saldo-manual' not in html)
 FinMov2.objects.filter(conta=fsic, origem='SALDO').delete()
 
+print('-- card "Acompanhamento de contas" reflete e edita o saldo (04/12/2026)')
+aberto_sic = fin_servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Agua do card', 'valor': D('40.00'),
+                                        'vencimento': HOJE, 'pessoa_nome': 'ZZ AGUA',
+                                        'conta_prevista': fsic}, usuario=admin)[0]
+fin_servicos.ajustar_saldo(fsic, HOJE, D('500.00'), 'teste do card', usuario=admin)
+r = ca.get('/contas-a-pagar/?modo=hoje')
+linha = next(b for b in r.context['dados']['bancos'] if b.get('conta_financeiro_id') == fsic.pk)
+t('o card traz o saldo de hoje do Financeiro', linha['saldo'] == D('500.00') and linha['editavel'], linha)
+t('pagamentos somam o que está em aberto no Financeiro para a conta', linha['pagamentos'] >= D('40.00')
+  and linha['saldo_final'] == linha['saldo'] + linha['aplicacao'] + linha['garantida'] - linha['pagamentos'] + linha['transferencia'])
+html = r.content.decode()
+t('tem o lápis para editar e o sinal do ajuste à mão', 'cp-editar-saldo" data-editar-saldo' in html and 'data-saldo-form' in html
+  and f'data-saldo-conta="{fsic.pk}"' in html and 'cp-mao' in html)
+r = ca.post('/contas-a-pagar/saldo/', {'conta': fsic.pk, 'saldo': '2.345,67', 'voltar': '/contas-a-pagar/?modo=hoje'})
+t('editar pelo card grava o ajuste no Financeiro e volta para o painel', r.status_code == 302
+  and r['Location'] == '/contas-a-pagar/?modo=hoje' and fsic.saldo() == D('2345.67'), (r.status_code, fsic.saldo()))
+t('e fica como "Ajuste manual de saldo"', FinMov2.objects.filter(conta=fsic, origem='SALDO', estornado=False,
+                                                                 descricao__contains='Contas a Pagar').exists())
+r = ca.post('/contas-a-pagar/saldo/', {'conta': fsic.pk, 'saldo': '1', 'voltar': 'https://fora.exemplo/'})
+t('voltar para fora do Contas a Pagar não vale', r['Location'] == '/contas-a-pagar/')
+r = cc.post('/contas-a-pagar/saldo/', {'conta': fsic.pk, 'saldo': '9'})
+t('sem permissão de lançar no Financeiro não edita', fsic.saldo() == D('1.00'), fsic.saldo())
+t('nem vê o lápis', 'cp-editar-saldo" data-editar-saldo' not in cc.get('/contas-a-pagar/?modo=hoje').content.decode())
+ONTEM2 = HOJE - timedelta(days=1)
+r = ca.get(f'/contas-a-pagar/?modo=custom&ini={ONTEM2.isoformat()}&fim={ONTEM2.isoformat()}')
+linha = next((b for b in r.context['dados']['bancos'] if b.get('conta_financeiro_id') == fsic.pk), None) if r.context.get('dados') else None
+t('período passado mostra o saldo da véspera e não edita', linha is None or not linha['editavel'])
+for m in FinMov2.objects.filter(conta=fsic, origem='SALDO'):
+    m.delete()
+FinTitulo.objects.filter(pk=aberto_sic.pk).delete()
+
 print('== ACESSOS (SUPERADMIN) ==')
 ca.post('/contas-a-pagar/acessos/', {'acao': 'adicionar', 'user': nada.id, 'papel': 'OPERADOR'})
 a = AcessoContasPagar.objects.filter(user=nada).first()

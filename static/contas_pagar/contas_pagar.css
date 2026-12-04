@@ -126,6 +126,15 @@ html.dark .cp-fin-icone { color: #1a2030; }
 .cp-fin-valor.ok { background: var(--cp-pos-claro); color: var(--cp-pos); }
 @media (max-width: 640px) { .cp-fin-valores { width: 100%; } .cp-fin-valor { flex: 1 1 0; } .cp-fin-valores .cp-botao { width: 100%; justify-content: center; } }
 
+/* Saldo editável no "Acompanhamento de contas" */
+.cp-saldo-ver { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.cp-saldo-ver[hidden], .cp-saldo-form[hidden] { display: none; }
+.cp-mao { color: var(--cp-aviso); font-size: 11px; }
+.cp-editar-saldo { width: 26px; height: 26px; font-size: 11px; opacity: .55; }
+tr:hover .cp-editar-saldo, .cp-editar-saldo:focus-visible { opacity: 1; }
+.cp-saldo-form { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.cp-saldo-form .cp-campo { width: 130px; text-align: right; padding: 5px 8px; font-variant-numeric: tabular-nums; }
+
 /* Agrupamentos (categoria / filial) */
 .cp-grade-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .cp-lista-barras a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 18px; color: var(--cp-texto); border-left: 3px solid transparent; }
@@ -202,3 +211,6 @@ html.dark .cp .cp-botao.pri { color: #1a2030; }
   .cp-tabela .obs { min-width: 180px; }
 }
 .cp .cp-tabela td .cp-banco-nome, .cp .cp-tabela td .cp-banco-sub { min-width: 160px; }
+
+/* "Acompanhamento de contas": rolagem própria (o lápis do saldo não empurra a tabela para fora do card) */
+.cp [data-acompanhamento] { min-width: 760px; }
