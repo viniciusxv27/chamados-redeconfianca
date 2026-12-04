@@ -951,6 +951,10 @@ def goals_list_view(request):
     selected_pilar = '' if (is_standard_user or is_gerente_user) else request.GET.get('pilar', '').strip()
     selected_cn = request.GET.get('cn', '').strip() if is_gerente_user else ''
     selected_seller = request.GET.get('seller', '').strip() if not is_cn_user else ''
+    # Exportar (04/12/2026): "tudo" = a competência inteira que a pessoa pode ver; "filtros" = o que está na tela.
+    exportar = request.GET.get('exportar', '').strip()
+    if exportar == 'tudo':
+        selected_store = selected_pilar = selected_cn = selected_seller = ''
 
     if current_upload:
         entries = GoalEntry.objects.filter(upload=current_upload).order_by('sheet_type', 'store_name', 'pilar', 'user_name')
@@ -1039,6 +1043,12 @@ def goals_list_view(request):
             if _normalize_text(entry.user_name) == selected_seller_normalized
         ]
         cn_entries = cn_entries.filter(id__in=cn_ids)
+
+    if exportar in ('tudo', 'filtros') and current_upload:
+        filtros = [(rotulo, valor) for rotulo, valor in (
+            ('Loja', selected_store), ('Pilar', selected_pilar), ('CN', selected_cn), ('Vendedor', selected_seller),
+        ) if valor]
+        return _exportar_metas(request, current_upload, cn_entries, pdv_entries, filtros)
 
     all_stores = []
     all_pilares = []
@@ -1302,8 +1312,92 @@ def goals_list_view(request):
         'quantity_mode': quantity_mode,
         'fixa_as_percentage': fixa_as_percentage,
         'now': timezone.now(),
+        'tem_filtro': bool(selected_store or selected_pilar or selected_cn or selected_seller),
+        'url_exportar_filtros': _url_exportar(request, 'filtros', current_upload),
+        'url_exportar_tudo': _url_exportar(request, 'tudo', current_upload),
     }
     return render(request, 'power_bi/goals_list.html', context)
+
+
+def _url_exportar(request, modo, upload):
+    """Link de exportação: com os filtros da tela (``filtros``) ou só a competência (``tudo``)."""
+    from django.http import QueryDict
+    if modo == 'tudo':
+        query = QueryDict(mutable=True)
+        if upload:
+            query['month'], query['year'] = upload.month, upload.year
+    else:
+        query = request.GET.copy()
+        if upload:
+            query.setdefault('month', str(upload.month))
+            query.setdefault('year', str(upload.year))
+    query['exportar'] = modo
+    return f'?{query.urlencode()}'
+
+
+def _exportar_metas(request, upload, cn_entries, pdv_entries, filtros):
+    """Excel das metas que a tela mostra para esta pessoa: metas por CN, metas da loja e os filtros usados.
+
+    Fixa em quantidade (carga com fixa_as_percentage) sai como unidade, nunca em R$.
+    """
+    from io import BytesIO
+
+    from openpyxl.styles import Alignment
+    from openpyxl.utils import get_column_letter
+
+    def unidade(pilar):
+        return 'Unidade' if (upload.fixa_as_percentage and _is_fixa_pilar(pilar)) else 'R$'
+
+    def formatar(ws, larguras, col_valor, col_unidade):
+        cabecalho = PatternFill('solid', fgColor='F97316')
+        for celula in ws[1]:
+            celula.font = Font(bold=True, color='FFFFFF')
+            celula.fill = cabecalho
+            celula.alignment = Alignment(vertical='center')
+        for i, largura in enumerate(larguras, start=1):
+            ws.column_dimensions[get_column_letter(i)].width = largura
+        for linha in ws.iter_rows(min_row=2):
+            valor, und = linha[col_valor - 1], linha[col_unidade - 1]
+            if isinstance(valor.value, (int, float)):
+                valor.number_format = '#,##0' if und.value == 'Unidade' else '"R$" #,##0.00'
+        ws.freeze_panes = 'A2'
+        ws.auto_filter.ref = ws.dimensions
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Metas por CN'
+    ws.append(['Loja', 'Consultor', 'Pilar', '% CN', 'Meta', 'Unidade'])
+    for e in sorted(cn_entries, key=lambda x: (_normalize_text(x.store_name), _normalize_text(x.user_name),
+                                               _normalize_text(x.pilar))):
+        ws.append([e.store_name, e.user_name, e.pilar, _pcn_from_row_data(e.row_data),
+                   float(e.goal_value) if e.goal_value is not None else None, unidade(e.pilar)])
+    formatar(ws, [26, 36, 16, 8, 16, 10], 5, 6)
+
+    ws = wb.create_sheet('Metas da loja')
+    ws.append(['Loja', 'Pilar', 'Meta', 'Unidade'])
+    for e in sorted(pdv_entries, key=lambda x: (_normalize_text(x.store_name), _normalize_text(x.pilar))):
+        ws.append([e.store_name, e.pilar, float(e.goal_value) if e.goal_value is not None else None,
+                   unidade(e.pilar)])
+    formatar(ws, [26, 16, 16, 10], 3, 4)
+
+    ws = wb.create_sheet('Filtros')
+    ws.append(['Competência', f'{upload.month:02d}/{upload.year}'])
+    for rotulo, valor in filtros or [('Filtros', 'Nenhum (tudo o que você pode ver)')]:
+        ws.append([rotulo, valor])
+    ws.append(['Gerado em', timezone.localtime().strftime('%d/%m/%Y %H:%M')])
+    ws.append(['Gerado por', request.user.get_full_name() or request.user.username])
+    ws.column_dimensions['A'].width = 14
+    ws.column_dimensions['B'].width = 40
+    for linha in ws.iter_rows():
+        linha[0].font = Font(bold=True)
+
+    saida = BytesIO()
+    wb.save(saida)
+    nome = f'metas_{upload.month:02d}_{upload.year}{"_filtrado" if filtros else ""}.xlsx'
+    resposta = HttpResponse(saida.getvalue(),
+                            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = f'attachment; filename="{nome}"'
+    return resposta
 
 
 @login_required

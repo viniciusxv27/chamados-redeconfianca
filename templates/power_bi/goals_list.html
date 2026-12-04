@@ -274,6 +274,18 @@
                 Filtrar
             </button>
         </form>
+        {% if current_upload %}
+        <div class="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-2">
+            <span class="text-sm text-gray-500 mr-1"><i class="fas fa-file-excel text-green-600 mr-1"></i>Exportar para Excel:</span>
+            {% if tem_filtro %}
+            <a href="{{ url_exportar_filtros }}" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700">
+                <i class="fas fa-filter"></i>Com os filtros</a>
+            {% endif %}
+            <a href="{{ url_exportar_tudo }}" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-semibold hover:bg-gray-50">
+                <i class="fas fa-download"></i>{% if is_cn_user %}Minhas metas{% else %}Tudo do mês{% endif %}</a>
+            {% if not tem_filtro and not is_cn_user %}<span class="text-xs text-gray-400">Filtre por loja, pilar ou vendedor para exportar só o recorte.</span>{% endif %}
+        </div>
+        {% endif %}
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
