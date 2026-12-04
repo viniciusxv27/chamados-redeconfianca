@@ -372,11 +372,12 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
                 <span class="est-cartao-num" data-na-rede><span class="rot">Na rede</span><b>{{ c.rede|floatformat:0 }}</b><span class="pe">{{ c.lojas_com_saldo }} loja{{ c.lojas_com_saldo|pluralize }}</span></span>
             </span>
             {% if c.preco %}
-            <span class="est-cartao-preco" data-preco>R$ {{ c.preco.valor|floatformat:"2g" }}{% if c.preco.parcela21 %}<span>ou 21x de R$ {{ c.preco.parcela21|floatformat:"2g" }}</span>{% elif c.preco.pix %}<span>PIX R$ {{ c.preco.pix|floatformat:"2g" }}</span>{% endif %}</span>
+            <span class="est-cartao-preco" data-preco>R$ {{ c.preco.valor|floatformat:"2g" }}{% if c.preco.parcela21 %}<span>ou 21x de R$ {{ c.preco.parcela21|floatformat:"2g" }}</span>{% elif c.preco.pix %}<span>PIX R$ {{ c.preco.pix|floatformat:"2g" }}</span>{% endif %}
+                {% if c.produto.renova %}<span class="est-cartao-voucher" data-voucher title="Voucher Vivo Renova (troca do usado) até {{ c.produto.renova.fim|date:'d/m' }}"><i class="fas fa-recycle"></i>Voucher Renova R$ {{ c.produto.renova.desconto|floatformat:"2g" }}{% if c.com_voucher is not None %} · fica R$ {{ c.com_voucher|floatformat:"2g" }}{% endif %}</span>{% endif %}</span>
             {% else %}
             <span class="est-cartao-sem-preco">sem preço na tabela</span>
+            {% if c.produto.renova %}<span class="est-cartao-voucher" data-voucher><i class="fas fa-recycle"></i>Voucher Renova R$ {{ c.produto.renova.desconto|floatformat:"2g" }}</span>{% endif %}
             {% endif %}
-            {% if c.produto.renova %}<span class="est-renova est-cartao-renova"><i class="fas fa-recycle"></i>Renova −R$ {{ c.produto.renova.desconto|floatformat:0 }}</span>{% endif %}
             {% if c.onde %}
             <span class="est-cartao-onde">
                 <span class="rot">{% if f.loja %}Mais perto com saldo{% else %}Onde mais tem{% endif %}</span>

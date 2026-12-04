@@ -498,7 +498,11 @@ g = next((c for c in cart if c['produto']['material'] == GALAXY), None)
 t('o cartão traz na loja, na rede e quantas lojas', g is not None and g['na_loja'] is not None and g['rede'] >= 1
   and g['lojas_com_saldo'] >= 1, g)
 t('o preço da tabela no cartão', g and g['preco'] and g['preco']['valor'] == 2299.0 and 'R$ 2.299,00' in html, g and g.get('preco'))
-t('e o selo do Renova', 'est-cartao-renova' in html and 'Renova −R$ 300' in html)
+t('o voucher Renova no preço do cartão, com o valor que fica', 'est-cartao-voucher' in html and 'Voucher Renova R$ 300,00' in html
+  and 'fica R$ 1.999,00' in html and g and g['com_voucher'] == 1999.0, g and g.get('com_voucher'))
+pg = cc.get('/sap/estoque/?aba=disponivel&loja=todas').content.decode()
+t('a gaveta mostra o voucher dentro da caixa do preço (e "sem voucher" quando não tem)', 'function linhaVoucher' in pg
+  and "blocoPreco(d.preco, false, d.renova)" in pg and "blocoPreco(d.preco, true, d.renova)" in pg and 'blocoRenova(' not in pg)
 t('as lojas mais perto com saldo (sem a própria) com distância', g and all(o['centro'] != '057E' for o in g['onde'])
   and all(o['km'] is not None for o in g['onde']), g and g['onde'])
 t('o que tem na loja vem primeiro', [bool(c['na_loja']) for c in cart] == sorted((bool(c['na_loja']) for c in cart), reverse=True))

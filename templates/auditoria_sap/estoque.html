@@ -208,6 +208,12 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
     .est-preco { border-radius:1rem; padding:.9rem 1rem; background:linear-gradient(135deg,#F0F9FF,#EEF2FF); border:1px solid #E0E7FF; }
     .est-preco-valor { font-size:1.6rem; font-weight:800; line-height:1.1; color:#0F172A; font-variant-numeric:tabular-nums; }
     .est-renova-aviso { border-radius:1rem; padding:.75rem 1rem; background:#ECFDF5; border:1px solid #A7F3D0; color:#065F46; }
+    .est-voucher { display:flex; align-items:flex-start; gap:.55rem; border-radius:.75rem; padding:.5rem .7rem; background:#ECFDF5; border:1px solid #A7F3D0; color:#065F46; font-size:.8rem; }
+    .est-voucher > i { font-size:1rem; margin-top:.1rem; }
+    .est-voucher-valor { font-size:1rem; }
+    .est-voucher-nao { display:block; background:transparent; border:1px dashed #CBD5E1; color:#64748B; font-size:11px; padding:.35rem .6rem; }
+    .est-cartao-voucher { display:inline-flex; align-items:center; gap:.3rem; margin-top:.3rem; font-size:11px; font-weight:700; color:#065F46;
+                          background:#ECFDF5; border:1px solid #A7F3D0; border-radius:999px; padding:.1rem .5rem; align-self:flex-start; }
     .est-copiar { display:inline-flex; align-items:center; justify-content:center; width:1.35rem; height:1.35rem; border-radius:.4rem;
                   color:#94A3B8; transition:background .15s, color .15s; flex:none; }
     .est-copiar:hover { background:#E0F2FE; color:#0369A1; }
@@ -257,6 +263,8 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
     html.dark .est-preco { background:var(--tema-superficie-2); border-color:var(--tema-borda); }
     html.dark .est-preco-valor { color:var(--tema-texto); }
     html.dark .est-renova-aviso { background:rgba(34,197,94,.12); border-color:rgba(34,197,94,.35); color:#a7f3d0; }
+    html.dark .est-voucher, html.dark .est-cartao-voucher { background:rgba(34,197,94,.12); border-color:rgba(34,197,94,.35); color:#a7f3d0; }
+    html.dark .est-voucher-nao { background:transparent; border-color:var(--tema-borda); color:var(--tema-texto-suave, #94A3B8); }
     html.dark .est-barra-topo { background:var(--tema-superficie-2); border-color:var(--tema-borda); }
     html.dark .est-nav button, html.dark .est-nav select { background:var(--tema-superficie); border-color:var(--tema-borda); color:var(--tema-texto); }
     html.dark .est-rolagem::-webkit-scrollbar-thumb { background:var(--tema-superficie-3); border-color:var(--tema-superficie); }
@@ -745,12 +753,14 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
 
     /* ---- Preço e Renova (na gaveta do produto e na dos seriais) ---- */
     function reais(v) { return v == null ? '—' : Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}); }
-    function blocoRenova(r) {
-        if (!r) return '';
-        return '<div class="est-renova-aviso mt-3 flex items-start gap-3"><i class="fas fa-recycle text-xl mt-0.5"></i><div>' +
-            '<p class="font-bold">Tem desconto Vivo Renova: ' + reais(r.desconto) + '</p>' +
-            '<p class="text-xs mt-0.5">Na troca do aparelho usado, até ' + esc(r.ate) +
-            (r.com_renova != null ? ' · o preço cai para <strong class="est-renova-preco" data-desconto="' + r.desconto + '">' + reais(r.com_renova) + '</strong>' : '') + '.</p></div></div>';
+    // O voucher disponível é o desconto Vivo Renova (04/12/2026: "na parte do preço deve ter o valor do voucher
+    // disponível"). Fica dentro da caixa do preço; o "fica por" acompanha o plano escolhido.
+    function linhaVoucher(r, preco) {
+        if (!r) return '<p class="est-voucher est-voucher-nao mt-2" data-voucher><i class="fas fa-ticket mr-1"></i>Voucher Renova: <strong>sem voucher</strong> para este produto</p>';
+        return '<div class="est-voucher mt-2" data-voucher data-desconto="' + r.desconto + '"><i class="fas fa-recycle"></i><div>' +
+            '<p>Voucher Renova disponível <strong class="est-voucher-valor">' + reais(r.desconto) + '</strong></p>' +
+            '<p class="text-[11px] opacity-90">Na troca do aparelho usado, até ' + esc(r.ate) +
+            (preco != null ? ' · com o voucher fica <strong class="est-renova-preco">' + reais(Math.max(0, preco - r.desconto)) + '</strong>' : '') + '</p></div></div>';
     }
     function linhasDoPreco(g) {
         var linhas = [];
@@ -765,12 +775,12 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         if (!g) return;
         caixa.querySelector('.est-preco-valor').textContent = reais(g.preco);
         caixa.querySelector('.est-preco-linhas').innerHTML = linhasDoPreco(g);
-        // O preço com Renova acompanha o plano escolhido.
-        var corpo = caixa.parentNode, renova = corpo && corpo.querySelector('.est-renova-preco');
-        if (renova) renova.textContent = reais(Math.max(0, g.preco - Number(renova.getAttribute('data-desconto'))));
+        // O preço com o voucher Renova acompanha o plano escolhido.
+        var voucher = caixa.querySelector('[data-voucher][data-desconto]'), renova = voucher && voucher.querySelector('.est-renova-preco');
+        if (renova) renova.textContent = reais(Math.max(0, g.preco - Number(voucher.getAttribute('data-desconto'))));
     };
-    function blocoPreco(p, compacto) {
-        if (!p) return '<div class="est-preco text-sm text-gray-500"><i class="fas fa-tag mr-1"></i>Sem preço na tabela de valores de /vendas para este produto.</div>';
+    function blocoPreco(p, compacto, renova) {
+        if (!p) return '<div class="est-preco text-sm text-gray-500"><i class="fas fa-tag mr-1"></i>Sem preço na tabela de valores de /vendas para este produto.' + linhaVoucher(renova, null) + '</div>';
         var grupos = (p.grupos || []).filter(function (g) { return g.preco != null; });
         var atual = grupos.length ? (grupos.find(function (g) { return g.grupo === p.grupo; }) || grupos[0]) : null;
         var base = atual || {preco: p.valor, pix: p.pix, parcela12: p.parcela12, parcela21: p.parcela21, total21: p.total21};
@@ -782,7 +792,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         var html = '<div class="est-preco" id="' + id + '">' +
             '<div class="flex items-center justify-between gap-2"><p class="text-[11px] uppercase tracking-wide font-bold text-sky-700">Preço</p>' + seletor + '</div>' +
             '<p class="est-preco-valor mt-1">' + reais(base.preco) + '</p>' +
-            '<div class="est-preco-linhas">' + linhasDoPreco(base) + '</div>' +
+            '<div class="est-preco-linhas">' + linhasDoPreco(base) + '</div>' + linhaVoucher(renova, base.preco) +
             '<p class="mt-2 text-[10px] text-gray-400">Tabela de valores de /vendas' + (p.atualizado ? ' de ' + esc(p.atualizado) : '') +
             (p.portfolio ? ' · portfólio ' + esc(p.portfolio) : '') +
             (p.pelo_nome ? ' · achado pelo nome (' + esc(p.nome) + ')' : '') + '</p></div>';
@@ -837,7 +847,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
                         '<span class="est-trilho est-trilho-fino mt-1.5"><span class="est-parte-livre est-cresce" style="width:' + (l.livre * 100 / maior) + '%"></span>' +
                         '<span class="est-parte-transito est-cresce" style="width:' + (l.transito * 100 / maior) + '%"></span></span></li>';
                 }).join('') + '</ul>' : '<p class="mt-2 text-sm text-gray-500">Sem saldo livre nem em trânsito na rede.</p>';
-                document.getElementById('estGavetaCorpo').innerHTML = blocoPreco(d.preco, false) + blocoRenova(d.renova) +
+                document.getElementById('estGavetaCorpo').innerHTML = blocoPreco(d.preco, false, d.renova) +
                     '<p class="mt-4 text-[11px] uppercase tracking-wide font-bold text-gray-500">Onde tem · ' + d.livre_rede + ' livre' + (d.transito_rede ? ' · ' + d.transito_rede + ' a caminho' : '') + '</p>' + lojas;
                 document.getElementById('estGavetaRodape').innerHTML = '<i class="fas fa-circle-info mr-1"></i>Clique numa quantidade para ver os seriais. Quanto mais forte o verde, mais unidades; amarelo/laranja: 1–2; azul: a caminho.';
             })
@@ -883,7 +893,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
                     }).join('') + '</ul>';
                     if (d.sem_serial) html += '<p class="mt-2 text-xs text-gray-500">+ ' + d.sem_serial + ' unidade(s) sem serial.</p>';
                 }
-                document.getElementById('estGavetaCorpo').innerHTML = blocoPreco(d.preco, true) + blocoRenova(d.renova) +
+                document.getElementById('estGavetaCorpo').innerHTML = blocoPreco(d.preco, true, d.renova) +
                     '<p class="mt-4 mb-2 text-[11px] uppercase tracking-wide font-bold text-gray-500">' + (transito ? 'A caminho' : 'Seriais livres para venda') + '</p>' + html;
                 document.getElementById('estGavetaRodape').innerHTML = transito
                     ? '<i class="fas fa-circle-info mr-1"></i>Confirme a chegada antes de oferecer a unidade ao cliente.'

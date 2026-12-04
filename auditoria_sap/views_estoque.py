@@ -364,6 +364,9 @@ def _completar_cartao(foto, cartao, loja):
     """Preço da tabela, cor/ícone da categoria e as lojas com saldo (as mais perto da loja escolhida)."""
     p = cartao['produto']
     cartao['preco'] = preco_do_material(p['material'], p['nome'])
+    renova = p.get('renova')
+    cartao['com_voucher'] = (round(max(cartao['preco']['valor'] - renova['desconto'], 0), 2)
+                             if renova and cartao['preco'] and cartao['preco'].get('valor') else None)
     cartao['icone'], cartao['cor_categoria'] = icone_da_categoria(p['categoria'] or 'Sem categoria')
     por_loja = cartao.pop('por_loja')
     if loja:
