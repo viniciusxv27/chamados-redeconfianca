@@ -487,6 +487,29 @@ t('a matriz pinta a quantidade em escala', re.search(r'class="est-q est-q-[1-5]"
   and 'est-q-5' in r.content.decode())
 t('anônimo não recebe o miolo', Client().get('/sap/estoque/?aba=disponivel', HTTP_X_ESTOQUE_PARCIAL='1').status_code == 302)
 
+print('\n== 11c) VISÃO SIMPLIFICADA EM CARTÕES (04/12/2026) ==')
+r = cc.get('/sap/estoque/?aba=simples&loja=057E')
+html = r.content.decode()
+cart = list(r.context['pagina'].object_list)
+t('aba com a tartaruga', r.status_code == 200 and 'Visão Simplificada' in html and '🐢' in html and 'aba=simples' in html)
+t('um cartão por produto com saldo, que abre a gaveta', 'data-cartoes' in html and f'data-produto="{GALAXY}"' in html
+  and 'est-cartao' in html and 'id="estRolagem"' not in html.split('data-cartoes')[1].split('estNadaNoFiltro')[0])
+g = next((c for c in cart if c['produto']['material'] == GALAXY), None)
+t('o cartão traz na loja, na rede e quantas lojas', g is not None and g['na_loja'] is not None and g['rede'] >= 1
+  and g['lojas_com_saldo'] >= 1, g)
+t('o preço da tabela no cartão', g and g['preco'] and g['preco']['valor'] == 2299.0 and 'R$ 2.299,00' in html, g and g.get('preco'))
+t('e o selo do Renova', 'est-cartao-renova' in html and 'Renova −R$ 300' in html)
+t('as lojas mais perto com saldo (sem a própria) com distância', g and all(o['centro'] != '057E' for o in g['onde'])
+  and all(o['km'] is not None for o in g['onde']), g and g['onde'])
+t('o que tem na loja vem primeiro', [bool(c['na_loja']) for c in cart] == sorted((bool(c['na_loja']) for c in cart), reverse=True))
+r = cc.get('/sap/estoque/?aba=simples&loja=todas&categoria=Essenciais')
+t('filtra por categoria (sem loja: sem o número da loja)', r.status_code == 200
+  and all(c['produto']['categoria'] == 'Essenciais' for c in r.context['pagina'].object_list)
+  and 'data-na-loja' not in r.content.decode())
+r = cc.get('/sap/estoque/?aba=simples&loja=057E', HTTP_X_ESTOQUE_PARCIAL='1')
+t('troca de aba sem recarregar também serve os cartões', r.status_code == 200 and 'data-cartoes' in r.content.decode()
+  and '<html' not in r.content.decode())
+
 print('\n== 12) O CAMPO PRODUTO SE AUTOPREENCHE ==')
 j = cc.get('/sap/estoque/sugestoes/?q=gal', HTTP_X_REQUESTED_WITH='XMLHttpRequest').json()
 nomes = [s['nome'] for s in j['sugestoes']]

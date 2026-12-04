@@ -65,6 +65,9 @@ logger = logging.getLogger(__name__)
 ABAS = (
     ('inicio', 'Panorama', 'fa-chart-pie'),
     ('disponivel', 'Disponível', 'fa-boxes-stacked'),
+    # 04/12/2026: "Visão Simplificada com ícone de tartaruga" — o disponível em cartões (o ícone é o 🐢: o
+    # Font Awesome gratuito não tem tartaruga; o template troca 'tartaruga' pelo emoji).
+    ('simples', 'Visão Simplificada', 'tartaruga'),
     ('transito', 'Em trânsito', 'fa-truck-fast'),
     ('reposicao', 'Reposição', 'fa-cart-plus'),
     ('detalhado', 'Detalhado', 'fa-list'),
@@ -96,6 +99,8 @@ FILTROS_DE_TELA = ('aba', 'q', 'categoria', 'serial', 'loja', 'pagina', 'situaca
 # numa página; ordenar e filtrar é na hora, no navegador, sobre o que está na tela.
 LINHAS_POR_PAGINA = 600
 UNIDADES_POR_PAGINA = 500
+CARTOES_POR_PAGINA = 48
+LOJAS_NO_CARTAO = 3
 # Uma cor por loja (na ordem de ``LOJAS``): o nome pintado no cabeçalho, nos chips e na gaveta.
 CORES_DAS_LOJAS = (
     ('#0EA5E9', '#E0F2FE'), ('#8B5CF6', '#EDE9FE'), ('#F97316', '#FFEDD5'), ('#10B981', '#D1FAE5'),
@@ -332,6 +337,46 @@ def _matriz(foto, filtros, modo):
     return colunas, linhas
 
 
+def _cartoes_simples(foto, filtros):
+    """A Visão Simplificada (04/12/2026): um cartão por produto com saldo livre na rede.
+
+    Com loja escolhida, o que tem nela vem primeiro. O preço e as lojas do cartão só se calculam para a
+    página que aparece (``_completar_cartao``)."""
+    todas = est.colunas_da_matriz(foto, '')
+    linhas = est.matriz(foto, todas, modo='disponivel', busca=filtros['q'], categoria=filtros['categoria'])
+    loja = filtros['loja']
+    centros = [c['centro'] for c in todas]
+    indice = centros.index(loja) if loja in centros else None
+    cartoes = []
+    for linha in linhas:
+        por_loja = {c: q for c, q in zip(centros, linha['qtds']) if q}
+        cartoes.append({'produto': linha['produto'], 'rede': linha['rede'], 'por_loja': por_loja,
+                        'na_loja': linha['qtds'][indice] if indice is not None else None,
+                        'lojas_com_saldo': len(por_loja)})
+    if loja:
+        cartoes.sort(key=lambda c: (not c['na_loja'], c['produto']['nome'].lower(), c['produto']['cor']))
+    else:
+        cartoes.sort(key=lambda c: (c['produto']['nome'].lower(), c['produto']['cor']))
+    return cartoes
+
+
+def _completar_cartao(foto, cartao, loja):
+    """Preço da tabela, cor/ícone da categoria e as lojas com saldo (as mais perto da loja escolhida)."""
+    p = cartao['produto']
+    cartao['preco'] = preco_do_material(p['material'], p['nome'])
+    cartao['icone'], cartao['cor_categoria'] = icone_da_categoria(p['categoria'] or 'Sem categoria')
+    por_loja = cartao.pop('por_loja')
+    if loja:
+        km = dict(est.vizinhas(loja, quantas=0, centros=list(por_loja)))
+        ordem = sorted((c for c in por_loja if c != loja), key=lambda c: km.get(c, 99999))
+    else:
+        km = {}
+        ordem = sorted(por_loja, key=lambda c: -por_loja[c])
+    cartao['onde'] = [{'centro': c, 'nome': est.nome_do_centro(foto, c), 'qtd': por_loja[c], 'km': km.get(c),
+                       'cor': cor_da_loja(c)} for c in ordem[:LOJAS_NO_CARTAO]]
+    cartao['outras_lojas'] = max(len(ordem) - LOJAS_NO_CARTAO, 0)
+
+
 # A matriz da rede passa de 2 MB de HTML e vira ~100 KB comprimida (o portal não
 # comprime as respostas por padrão).
 @gzip_page
@@ -386,7 +431,14 @@ def estoque(request, lp=False):
             u['cor'] = cor_da_loja(u['centro'])
             u['produto'] = est.produto(foto, u['material'])
 
-    if aba in ('disponivel', 'transito'):
+    if aba == 'simples':
+        cartoes = _cartoes_simples(foto, filtros)
+        pagina = Paginator(cartoes, CARTOES_POR_PAGINA).get_page(request.GET.get('pagina'))
+        for c in pagina.object_list:
+            _completar_cartao(foto, c, filtros['loja'])
+        contexto.update(pagina=pagina, total_linhas=len(cartoes),
+                        total_unidades=int(sum(c['rede'] for c in cartoes)))
+    elif aba in ('disponivel', 'transito'):
         colunas, linhas = _matriz(foto, filtros, aba)
         pagina = Paginator(linhas, LINHAS_POR_PAGINA).get_page(request.GET.get('pagina'))
         contexto.update(colunas=colunas, pagina=pagina, total_linhas=len(linhas),
