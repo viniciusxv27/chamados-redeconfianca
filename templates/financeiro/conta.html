@@ -8,6 +8,7 @@
 {% if pode.conciliacao_ver %}<a href="{% url 'financeiro:conciliacao' %}?conta={{ conta.id }}" class="fin-btn fin-btn-claro"><i class="fas fa-scale-balanced"></i>Conciliar</a>{% endif %}
 {% if pode.bancos_editar %}<button type="button" data-abrir="#finConta" class="fin-btn fin-btn-claro"><i class="fas fa-pen"></i>Editar</button>{% endif %}
 {% if pode.bancos_lancar and conta.ativa %}
+<button type="button" data-abrir="#finAjustarSaldo" data-ajustar-saldo="{% url 'financeiro:conta_ajustar_saldo' conta.id %}" data-conta-nome="{{ conta.nome }}" data-saldo-hoje="{{ saldo_hoje|unlocalize }}" class="fin-btn fin-btn-claro"><i class="fas fa-pen-to-square"></i>Ajustar saldo</button>
 <button type="button" data-abrir="#finTransferir" class="fin-btn fin-btn-claro"><i class="fas fa-right-left"></i>Transferir</button>
 <button type="button" data-abrir="#finAvulso" class="fin-btn fin-btn-verde"><i class="fas fa-plus"></i>Lançamento avulso</button>
 {% endif %}
@@ -54,7 +55,8 @@
             <div><dt>Conta</dt><dd class="tabular">{{ conta.conta|default:"—" }}{% if conta.digito %}-{{ conta.digito }}{% endif %}</dd></div>
             <div class="col-span-2"><dt>Titular</dt><dd class="break-words">{{ conta.titular_nome|default:"—" }}{% if conta.titular_documento %}<span class="block text-xs text-gray-500 tabular">{{ conta.titular_documento }}</span>{% endif %}</dd></div>
             {% if conta.chave_pix %}<div class="col-span-2"><dt>Chave PIX</dt><dd class="flex items-center gap-2 flex-wrap"><span class="break-all">{{ conta.chave_pix }}</span><button type="button" class="fin-acao fin-acao-verde" data-fin-copiar="{{ conta.chave_pix }}" data-fin-copiado="Chave PIX copiada."><i class="fas fa-copy"></i>copiar</button></dd></div>{% endif %}
-            <div class="col-span-2"><dt>Saldo hoje</dt><dd class="text-lg font-extrabold tabular {% if saldo_hoje < 0 %}text-red-600{% endif %}">{{ saldo_hoje|brl_zero }}</dd></div>
+            <div class="col-span-2"><dt>Saldo hoje</dt><dd class="text-lg font-extrabold tabular {% if saldo_hoje < 0 %}text-red-600{% endif %}">{{ saldo_hoje|brl_zero }}</dd>
+                {% if ajuste_manual %}<p class="mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1.5" data-saldo-manual><i class="fas fa-hand mr-1"></i>Ajustado à mão em {{ ajuste_manual.data|date:"d/m/Y" }}{% if ajuste_manual.criado_por %} por {{ ajuste_manual.criado_por.get_full_name|default:ajuste_manual.criado_por.username }}{% endif %} ({% if ajuste_manual.valor > 0 %}+{% endif %}{{ ajuste_manual.valor|brl }})</p>{% endif %}</div>
         </dl>
     </div>
 </div>
@@ -82,7 +84,7 @@
                 </span>
                 <p class="text-[11px] text-gray-500 mt-0.5">{% if m.plano %}{{ m.plano.codigo }} {{ m.plano.nome }} · {% endif %}{{ m.criado_por.get_full_name|default:"" }}</p>
             </td>
-            <td class="text-xs whitespace-nowrap">{{ m.get_origem_display }}{% if m.conciliado %}<span class="fin-chip bg-emerald-50 text-emerald-700 ml-1"><i class="fas fa-check"></i>conciliado</span>{% endif %}{% if m.estornado %}<span class="fin-chip st-CANCELADO ml-1">estornado</span>{% endif %}</td>
+            <td class="text-xs whitespace-nowrap">{% if m.origem == 'SALDO' %}<span class="fin-chip bg-amber-100 text-amber-800" data-mov-saldo-manual><i class="fas fa-hand"></i>{{ m.get_origem_display }}</span>{% else %}{{ m.get_origem_display }}{% endif %}{% if m.conciliado %}<span class="fin-chip bg-emerald-50 text-emerald-700 ml-1"><i class="fas fa-check"></i>conciliado</span>{% endif %}{% if m.estornado %}<span class="fin-chip st-CANCELADO ml-1">estornado</span>{% endif %}</td>
             <td class="text-right tabular font-bold whitespace-nowrap {% if m.valor < 0 %}text-rose-700{% else %}text-emerald-700{% endif %}" data-v="{{ m.valor|unlocalize }}">{{ m.valor|brl_zero }}</td>
             <td class="text-right tabular whitespace-nowrap text-gray-600" data-v="{% if not m.estornado %}{{ m.saldo_corrente|unlocalize }}{% endif %}">{% if not m.estornado %}{{ m.saldo_corrente|brl_zero }}{% endif %}</td>
             <td class="text-right whitespace-nowrap text-xs fin-td-acoes">
@@ -147,6 +149,7 @@
 {% endif %}
 
 {% if pode.bancos_editar %}{% include 'financeiro/_modal_conta.html' %}{% endif %}
+{% if pode.bancos_lancar and conta.ativa %}{% include 'financeiro/_modal_ajustar_saldo.html' %}{% endif %}
 {% endblock %}
 
 {% block extra_js %}

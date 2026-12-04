@@ -152,7 +152,7 @@ def painel(request):
             d += timedelta(days=1)
     c.update({'dados': dados, 'titulos': titulos, 'tot': tot, 'multi': multi, 'por_cat': por_cat, 'por_fil': por_fil,
               'dias': dias, 'dias_curtos': len(dias) <= 16, 'qtd_todos': len(todos), 'origens': origens,
-              'qtd_programados': dados['qtd_programados'], 'fin': dados['financeiro'],
+              'qtd_programados': dados['qtd_programados'], 'fin': dados['financeiro'], 'origem_fin': origens[1],
               'valor_filtrado': sum((t['valor'] for t in titulos), regras.ZERO),
               'algum_filtro': any(filtros.values()), 'dias_programados': dias_programados,
               'banco_filtro_nome': regras.separar_banco(filtros['banco'])[0]})
@@ -354,7 +354,9 @@ def configuracoes(request):
         return redirect(reverse('contas_pagar:configuracoes') + '?aba=' + aba)
     cats = list(Categoria.objects.order_by('tipo'))
     from financeiro.permissoes import pode as pode_financeiro
-    c = _ctx(request, 'config', aba_config=aba, bancos=list(servicos.contas_do_financeiro()),
+    bancos = list(servicos.contas_do_financeiro())
+    saldo_em_uso = servicos.saldos_do_financeiro(bancos)
+    c = _ctx(request, 'config', aba_config=aba, bancos=bancos, saldo_em_uso=saldo_em_uso,
              pode_financeiro_bancos=pode_financeiro(request.user, 'bancos.ver'),
              categorias=cats, opcoes=sorted({x.categoria for x in cats}), cfg=ConfiguracaoContasPagar.atual())
     if aba == 'categorias':

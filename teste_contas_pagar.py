@@ -659,6 +659,8 @@ t('cancelado não entra', not any('Cancelado' in x['observacoes'] for x in fin_h
 t('os programados de hoje continuam lá', any(x['origem'] == 'Programado' for x in r.context['titulos']))
 t('tela marca a origem Financeiro', 'data-origem-financeiro' in html and 'Financeiro · Pago' in html and 'Financeiro · Em aberto' in html)
 t('e resume quanto vem do Financeiro', 'data-resumo-financeiro' in html)
+t('o resumo virou faixa com os valores em destaque e o atalho "Ver só estes"', 'cp-fin-resumo' in html
+  and 'data-fin-aberto' in html and 'data-fin-pago' in html and 'data-fin-ver-so' in html and 'origem=Financeiro' in html)
 r = cc.get('/contas-a-pagar/?modo=hoje&origem=Financeiro')
 t('filtro por origem: só Financeiro', r.context['titulos'] and all(x['origem'] == 'Financeiro' for x in r.context['titulos']))
 r = cc.get('/contas-a-pagar/?modo=hoje&origem=Programado')
@@ -685,6 +687,51 @@ from financeiro.models import Baixa as FinBaixa, MovimentoBancario as FinMov  # 
 FinMov.objects.filter(baixa__titulo__descricao__startswith='ZZ').delete()
 FinBaixa.objects.filter(titulo__descricao__startswith='ZZ').delete()
 FinTitulo.objects.filter(descricao__startswith='ZZ').delete()
+
+print('== SALDO EDITADO À MÃO NO FINANCEIRO E REFLETIDO NAS CONFIGURAÇÕES ==')
+# Pedidos de 04/12/2026: "/financeiro/bancos/: permita editar o saldo das contas manualmente e sinalize" e
+# "/contas-a-pagar/configuracoes/: precisa refletir o saldo das contas puxadas de lá também".
+from financeiro.models import MovimentoBancario as FinMov2  # noqa: E402
+fsic = B_SICOOB.conta_financeiro
+fsic.refresh_from_db()
+URL_AJ = f'/financeiro/bancos/{fsic.pk}/saldo/'
+antes = fsic.saldo()
+r = ca.post(URL_AJ, {'saldo': '1.234,56', 'data': HOJE.isoformat(), 'motivo': 'conferido no extrato'})
+mov = FinMov2.objects.filter(conta=fsic, origem='SALDO').order_by('-id').first()
+t('ajustar saldo: a conta passa a ter o saldo informado', r.status_code == 302 and fsic.saldo() == D('1234.56'), fsic.saldo())
+t('a diferença vira "Ajuste manual de saldo" com o de-para e o motivo', mov and mov.valor == D('1234.56') - antes
+  and 'Ajuste manual de saldo' in mov.descricao and 'conferido no extrato' in mov.descricao and mov.criado_por_id == admin.id,
+  mov and mov.descricao)
+ca.post(URL_AJ, {'saldo': '-100,00', 'data': HOJE.isoformat()})
+t('aceita negativo (cheque especial)', fsic.saldo() == D('-100.00'), fsic.saldo())
+n = FinMov2.objects.filter(conta=fsic, origem='SALDO').count()
+ca.post(URL_AJ, {'saldo': '-100', 'data': HOJE.isoformat()})
+t('mesmo saldo: nada é lançado', FinMov2.objects.filter(conta=fsic, origem='SALDO').count() == n)
+ca.post(URL_AJ, {'saldo': '5', 'data': (HOJE + timedelta(days=1)).isoformat()})
+ca.post(URL_AJ, {'saldo': '5', 'data': (fsic.data_saldo_inicial - timedelta(days=1)).isoformat()})
+ca.post(URL_AJ, {'saldo': '', 'data': HOJE.isoformat()})
+t('data futura, antes do saldo inicial ou sem valor: recusa', FinMov2.objects.filter(conta=fsic, origem='SALDO').count() == n
+  and fsic.saldo() == D('-100.00'))
+r = cc.post(URL_AJ, {'saldo': '999', 'data': HOJE.isoformat()})
+t('sem acesso ao Financeiro não ajusta', r.status_code in (302, 403) and fsic.saldo() == D('-100.00'), r.status_code)
+html = ca.get('/financeiro/bancos/').content.decode()
+t('/financeiro/bancos/: cartão sinaliza o saldo ajustado à mão e tem "Ajustar saldo"', 'data-saldo-manual' in html
+  and 'Ajustado à mão · ' in html and 'Saldo ajustado à mão em' in html and 'data-ajustar-saldo="' + URL_AJ + '"' in html and 'id="finAjustarSaldo"' in html
+  and 'data-qtd-ajustadas' in html)
+html = ca.get(f'/financeiro/bancos/{fsic.pk}/').content.decode()
+t('extrato marca o movimento e o saldo de hoje mostra o sinal', 'data-mov-saldo-manual' in html and 'data-saldo-manual' in html
+  and 'Ajustado à mão em' in html and 'id="finAjustarSaldo"' in html)
+html = cf.get('/contas-a-pagar/configuracoes/?aba=bancos').content.decode()
+t('configurações do Contas a Pagar mostram o saldo de cada conta no Financeiro', 'Saldo no Financeiro' in html
+  and f'data-saldo-financeiro="{B_SICOOB.id}"' in html and '-R$ 100,00' in html, html[html.find('Saldo no Financeiro'):][:400])
+t('com o sinal do ajuste feito à mão e o total das contas em uso', 'data-saldo-manual' in html and 'data-saldo-total-financeiro' in html)
+for m in FinMov2.objects.filter(conta=fsic, origem='SALDO', estornado=False):
+    fin_servicos.estornar_movimento(m, 'teste desfaz', usuario=admin)
+t('estornar o ajuste devolve o saldo e tira o sinal', fsic.saldo() == antes
+  and 'data-saldo-manual' not in ca.get('/financeiro/bancos/').content.decode())
+html = cf.get('/contas-a-pagar/configuracoes/?aba=bancos').content.decode()
+t('e as configurações acompanham', 'data-saldo-manual' not in html)
+FinMov2.objects.filter(conta=fsic, origem='SALDO').delete()
 
 print('== ACESSOS (SUPERADMIN) ==')
 ca.post('/contas-a-pagar/acessos/', {'acao': 'adicionar', 'user': nada.id, 'papel': 'OPERADOR'})

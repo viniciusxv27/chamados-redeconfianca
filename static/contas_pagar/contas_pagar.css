@@ -107,6 +107,25 @@ html.dark .cp {
 .cp-selo.neg { background: var(--cp-neg-claro); color: var(--cp-neg); }
 .cp-selo.cinza { background: var(--cp-card-2); color: var(--cp-texto-2); }
 
+/* Resumo do que veio do Financeiro (painel) */
+.cp-fin-resumo { display: flex; align-items: center; gap: 12px 14px; flex-wrap: wrap; margin: 0 0 12px; padding: 12px 14px;
+  border: 1px solid var(--cp-borda); border-left: 4px solid var(--cp-pri); border-radius: 14px;
+  background: linear-gradient(90deg, var(--cp-pri-claro), var(--cp-card) 70%); }
+.cp-fin-icone { width: 38px; height: 38px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--cp-pri); color: #fff; flex-shrink: 0; font-size: 15px; }
+html.dark .cp-fin-icone { color: #1a2030; }
+.cp-fin-texto { flex: 1 1 260px; min-width: 0; }
+.cp-fin-titulo { margin: 0; font-size: 13.5px; font-weight: 800; color: var(--cp-texto); }
+.cp-fin-nota { margin: 2px 0 0; font-size: 12px; color: var(--cp-texto-3); }
+.cp-fin-nota a { color: var(--cp-pri); font-weight: 700; }
+.cp-fin-valores { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cp-fin-valor { display: flex; flex-direction: column; padding: 5px 12px; border-radius: 10px; line-height: 1.2; }
+.cp-fin-valor span { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; opacity: .85; }
+.cp-fin-valor b { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-fin-valor.aviso { background: var(--cp-aviso-claro); color: var(--cp-aviso); }
+.cp-fin-valor.ok { background: var(--cp-pos-claro); color: var(--cp-pos); }
+@media (max-width: 640px) { .cp-fin-valores { width: 100%; } .cp-fin-valor { flex: 1 1 0; } .cp-fin-valores .cp-botao { width: 100%; justify-content: center; } }
+
 /* Agrupamentos (categoria / filial) */
 .cp-grade-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .cp-lista-barras a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 18px; color: var(--cp-texto); border-left: 3px solid transparent; }

@@ -79,6 +79,7 @@ urlpatterns = [
     path('bancos/<int:pk>/', views_banco.conta, name='conta'),
     path('bancos/<int:pk>/editar/', views_banco.conta_salvar, name='conta_editar'),
     path('bancos/<int:pk>/avulso/', views_banco.conta_avulso, name='conta_avulso'),
+    path('bancos/<int:pk>/saldo/', views_banco.conta_ajustar_saldo, name='conta_ajustar_saldo'),
     path('bancos/<int:pk>/transferir/', views_banco.conta_transferir, name='conta_transferir'),
     path('bancos/movimento/<int:pk>/estornar/', views_banco.movimento_estornar, name='movimento_estornar'),
 

@@ -319,7 +319,10 @@ class MovimentoBancario(models.Model):
     """O que passa na conta: + entra, − sai."""
 
     ORIGENS = [('BAIXA', 'Baixa de título'), ('AJUSTE', 'Lançamento avulso'),
-               ('TRANSFERENCIA', 'Transferência entre contas')]
+               ('TRANSFERENCIA', 'Transferência entre contas'),
+               # 04/12/2026: "Permita editar o saldo das contas manualmente e sinalize" — a diferença entre o
+               # saldo do portal e o informado vira este movimento (servicos.ajustar_saldo).
+               ('SALDO', 'Ajuste manual de saldo')]
 
     conta = models.ForeignKey(ContaBancaria, on_delete=models.PROTECT, related_name='movimentos',
                               verbose_name='Conta')

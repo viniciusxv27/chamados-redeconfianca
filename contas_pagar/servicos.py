@@ -48,6 +48,24 @@ def contas_do_financeiro():
             .exclude(conta_financeiro__tipo='CAIXA').select_related('conta_financeiro').order_by('ordem', 'id'))
 
 
+def saldos_do_financeiro(contas):
+    """Põe em cada conta o saldo de hoje no Financeiro (``saldo_financeiro``) e o último ajuste feito à mão lá
+    (``ajuste_manual``, ou None). Devolve a soma das contas em uso. Pedido de 04/12/2026: "Precisa refletir o
+    saldo das contas puxadas de lá também"."""
+    from decimal import Decimal
+
+    from financeiro.servicos import ajustes_de_saldo
+
+    ajustes = ajustes_de_saldo([c.conta_financeiro_id for c in contas])
+    total = Decimal('0.00')
+    for c in contas:
+        c.saldo_financeiro = c.conta_financeiro.saldo()
+        c.ajuste_manual = ajustes.get(c.conta_financeiro_id)
+        if c.ativo:
+            total += c.saldo_financeiro
+    return total
+
+
 def contexto_regras():
     """(bancos, categorias, config) como o carregar_ctx() antigo."""
     bancos = [b.como_dict() for b in contas_do_financeiro()]
@@ -381,6 +399,8 @@ def painel(ini, fim):
         'qtd': len(do_fin),
         'aberto': sum((t['valor'] for t in do_fin if t['situacao_financeiro'] == 'Em aberto'), regras.ZERO),
         'pago': sum((t['valor'] for t in do_fin if t['situacao_financeiro'] == 'Pago'), regras.ZERO),
+        'qtd_aberto': sum(1 for t in do_fin if t['situacao_financeiro'] == 'Em aberto'),
+        'qtd_pago': sum(1 for t in do_fin if t['situacao_financeiro'] == 'Pago'),
     }
     dados['qtd_programados'] = len(titulos)
     dados['aviso'] = aviso

@@ -40,9 +40,18 @@
         <div class="cp-seg" data-origens aria-label="Origem dos títulos">{% for o in origens %}<a href="{{ o.url }}" class="{% if o.ativo %}on{% endif %}" title="{{ o.valor|brl }}">{{ o.rotulo }} · {{ o.qtd }}</a>{% endfor %}</div>
         <input class="cp-campo busca" id="cpBusca" type="search" placeholder="Buscar fornecedor, filial, observação…" style="width:300px" aria-label="Buscar nos títulos">
     </div>
-    {% if fin.qtd %}<p class="mudo" style="font-size:12px;margin:0 0 8px" data-resumo-financeiro><i class="fas fa-circle-info"></i>
-        Do <a href="{% url 'financeiro:pagar' %}">Financeiro</a>: {{ fin.qtd }} título{{ fin.qtd|pluralize }}{% if fin.aberto %} · <b>{{ fin.aberto|brl }}</b> em aberto{% endif %}{% if fin.pago %} · <b>{{ fin.pago|brl }}</b> já pago{% endif %}.
-        O acompanhamento dos bancos continua sendo o publicado no Pagar hoje.</p>{% endif %}
+    {% if fin.qtd %}<div class="cp-fin-resumo" data-resumo-financeiro>
+        <span class="cp-fin-icone" aria-hidden="true"><i class="fas fa-building-columns"></i></span>
+        <div class="cp-fin-texto">
+            <p class="cp-fin-titulo">Do Financeiro · {{ fin.qtd }} título{{ fin.qtd|pluralize }} neste período</p>
+            <p class="cp-fin-nota">Entram sozinhos a partir do <a href="{% url 'financeiro:pagar' %}">Contas a pagar do Financeiro</a>. Os saldos dos bancos continuam os publicados no Pagar hoje.</p>
+        </div>
+        <div class="cp-fin-valores">
+            {% if fin.aberto %}<div class="cp-fin-valor aviso" data-fin-aberto><span>Em aberto{% if fin.qtd_aberto %} · {{ fin.qtd_aberto }}{% endif %}</span><b>{{ fin.aberto|brl }}</b></div>{% endif %}
+            {% if fin.pago %}<div class="cp-fin-valor ok" data-fin-pago><span>Já pago{% if fin.qtd_pago %} · {{ fin.qtd_pago }}{% endif %}</span><b>{{ fin.pago|brl }}</b></div>{% endif %}
+            <a href="{{ origem_fin.url }}" class="cp-botao peq{% if origem_fin.ativo %} pri{% endif %}" data-fin-ver-so>{% if origem_fin.ativo %}<i class="fas fa-xmark"></i>Mostrar todos{% else %}<i class="fas fa-filter"></i>Ver só estes{% endif %}</a>
+        </div>
+    </div>{% endif %}
     <div class="cp-rolagem" style="max-height:560px">
     <table class="cp-tabela" id="cpTitulos" data-rc-wrapped="1">
         <thead><tr>

@@ -31,22 +31,25 @@ def bancos(request):
     hoje = timezone.localdate()
     pendentes = dict(ExtratoLinha.objects.filter(movimento__isnull=True, ignorada=False)
                      .values('conta').annotate(n=Count('id')).values_list('conta', 'n'))
+    ajustes = servicos.ajustes_de_saldo(contas)
     for c in contas:
         c.saldo_atual = c.saldo()
         c.pendentes = pendentes.get(c.id, 0)
+        c.ajuste_manual = ajustes.get(c.id)
     contexto = _contexto_base(request, 'bancos')
     contexto.update({'contas': contas, 'lojas': lojas_do(request.user), 'tipos': ContaBancaria.TIPOS, 'hoje': hoje,
                      'saldo_total': sum((c.saldo_atual for c in contas if c.ativa), ZERO),
+                     'qtd_ajustadas': sum(1 for c in contas if c.ajuste_manual),
                      'planos': PlanoConta.objects.filter(ativa=True, analitica=True)})
     return render(request, 'financeiro/bancos.html', contexto)
 
 
-def _com_sinal(texto):
+def _com_sinal(texto, campo='saldo inicial', obrigatorio=False):
     """Saldo pode ser negativo (cheque especial): '-1.234,56'."""
-    bruto = (texto or '').strip()
+    bruto = (texto or '').strip().replace('R$', '').strip()
     if bruto.startswith('-'):
-        return -dinheiro(bruto[1:], campo='saldo inicial')
-    return dinheiro(bruto, campo='saldo inicial')
+        return -dinheiro(bruto[1:].strip(), campo=campo, obrigatorio=obrigatorio)
+    return dinheiro(bruto, campo=campo, obrigatorio=obrigatorio)
 
 
 def _ler_conta(request):
@@ -133,6 +136,7 @@ def conta(request, pk):
     contexto.update({
         'conta': conta, 'movimentos': list(reversed(linhas)), 'de': de, 'ate': ate,
         'saldo_anterior': saldo_anterior, 'saldo_final': corrente, 'saldo_hoje': conta.saldo(),
+        'ajuste_manual': servicos.ajustes_de_saldo([conta]).get(conta.pk),
         'entradas': entradas, 'saidas': saidas, 'hoje': hoje,
         'contas': ContaBancaria.objects.filter(ativa=True).exclude(pk=conta.pk),
         'lojas': lojas_do(request.user), 'tipos': ContaBancaria.TIPOS,
@@ -161,6 +165,23 @@ def conta_avulso(request, pk):
     except (Invalido, servicos.RegraFinanceira) as exc:
         messages.error(request, str(exc))
     return redirect('financeiro:conta', pk)
+
+
+@login_required
+@exige('bancos.lancar')
+@require_POST
+def conta_ajustar_saldo(request, pk):
+    """Saldo editado à mão: a diferença vira um "Ajuste manual de saldo" (fica sinalizado na conta e no extrato)."""
+    conta = get_object_or_404(_contas(request.user), pk=pk)
+    p = request.POST
+    try:
+        saldo = _com_sinal(p.get('saldo'), campo='saldo correto', obrigatorio=True)
+        quando = data(p.get('data'), obrigatorio=False) or timezone.localdate()
+        mov = servicos.ajustar_saldo(conta, quando, saldo, p.get('motivo'), usuario=request.user, request=request)
+        messages.success(request, f'Saldo de {conta.nome} ajustado (diferença lançada: {servicos._brl(mov.valor)}).')
+    except (Invalido, servicos.RegraFinanceira) as exc:
+        messages.error(request, str(exc))
+    return _voltar(request, reverse('financeiro:conta', args=[conta.pk]))
 
 
 @login_required

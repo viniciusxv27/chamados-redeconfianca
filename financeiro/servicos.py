@@ -449,6 +449,54 @@ def lancar_avulso(conta, data, valor, descricao, plano=None, usuario=None, reque
     return mov
 
 
+def _brl(valor):
+    texto = f'{abs(valor):,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
+    return f'-R$ {texto}' if valor < 0 else f'R$ {texto}'
+
+
+@transaction.atomic
+def ajustar_saldo(conta, data, saldo_correto, motivo='', usuario=None, request=None):
+    """Deixa o saldo da conta em `saldo_correto` no fim do dia `data`: lança a diferença como "Ajuste manual de saldo".
+
+    O histórico não muda (é um movimento a mais, que pode ser estornado), e os lançamentos depois da data continuam
+    somando por cima. Pedido de 04/12/2026: "Permita editar o saldo das contas manualmente e sinalize".
+    """
+    from .models import ContaBancaria
+
+    hoje = timezone.localdate()
+    if data is None:
+        raise RegraFinanceira('Informe a data do saldo.')
+    if data > hoje:
+        raise RegraFinanceira('O saldo não pode ser ajustado numa data futura.')
+    conta = ContaBancaria.objects.select_for_update().get(pk=conta.pk)  # dois ajustes ao mesmo tempo não somam
+    if data < conta.data_saldo_inicial:
+        raise RegraFinanceira(f'A conta começa em {conta.data_saldo_inicial:%d/%m/%Y}: para antes disso, '
+                              'edite o saldo inicial da conta.')
+    atual = conta.saldo(ate=data)
+    diferenca = saldo_correto - atual
+    if not diferenca:
+        raise RegraFinanceira(f'O saldo em {data:%d/%m/%Y} já é {_brl(atual)}: nada a ajustar.')
+    motivo = ' '.join((motivo or '').split())
+    texto = f'Ajuste manual de saldo: {_brl(atual)} → {_brl(saldo_correto)}' + (f' — {motivo}' if motivo else '')
+    mov = MovimentoBancario.objects.create(conta=conta, data=data, valor=diferenca, descricao=texto[:200],
+                                           origem='SALDO', criado_por=usuario)
+    auditoria.registrar(request, 'EDITAR', f'Ajustou à mão o saldo de {conta.nome} em {data:%d/%m/%Y}'
+                        + (f' — {motivo}' if motivo else ''), area='bancos', obj=mov, valor=diferenca,
+                        loja=conta.loja, antes={'saldo': str(atual)}, depois={'saldo': str(saldo_correto)},
+                        usuario=usuario)
+    return mov
+
+
+def ajustes_de_saldo(contas):
+    """{conta_id: último "Ajuste manual de saldo" valendo} — o sinal de saldo mexido à mão nas telas."""
+    ids = [c.pk if hasattr(c, 'pk') else c for c in contas]
+    ultimos = {}
+    for mov in (MovimentoBancario.objects.filter(conta_id__in=ids, origem='SALDO', estornado=False)
+                .select_related('criado_por').order_by('conta_id', '-data', '-id')):
+        ultimos.setdefault(mov.conta_id, mov)
+    return ultimos
+
+
 @transaction.atomic
 def transferir(origem, destino, data, valor, descricao='', usuario=None, request=None):
     if origem.pk == destino.pk:
