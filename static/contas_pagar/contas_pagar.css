@@ -213,4 +213,15 @@ html.dark .cp .cp-botao.pri { color: #1a2030; }
 .cp .cp-tabela td .cp-banco-nome, .cp .cp-tabela td .cp-banco-sub { min-width: 160px; }
 
 /* "Acompanhamento de contas": rolagem própria (o lápis do saldo não empurra a tabela para fora do card) */
-.cp [data-acompanhamento] { min-width: 760px; }
+.cp [data-acompanhamento] { min-width: 820px; }
+
+/* Pagamentos e transferência editáveis no "Acompanhamento de contas" */
+.cp .cp-ac-edita { display: none; }
+.cp tr.editando .cp-ac-edita { display: inline-flex; align-items: center; gap: 4px; }
+.cp tr.editando .cp-ac-ver { display: none; }
+.cp tr.editando { background: var(--cp-sel); cursor: default; }
+.cp input.cp-ac-edita { width: 100px; text-align: right; padding: 5px 8px; font-variant-numeric: tabular-nums; }
+.cp-editado { color: var(--cp-pri); font-size: 10px; }
+.cp-ac-acoes .cp-icone { width: 28px; height: 28px; font-size: 12px; }
+.cp-ac-acoes .cp-botao.peq { padding: 5px 8px; }
+.cp tr.editando .cp-ac-acoes .cp-ac-edita { gap: 2px; }

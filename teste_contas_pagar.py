@@ -760,6 +760,44 @@ ONTEM2 = HOJE - timedelta(days=1)
 r = ca.get(f'/contas-a-pagar/?modo=custom&ini={ONTEM2.isoformat()}&fim={ONTEM2.isoformat()}')
 linha = next((b for b in r.context['dados']['bancos'] if b.get('conta_financeiro_id') == fsic.pk), None) if r.context.get('dados') else None
 t('período passado mostra o saldo da véspera e não edita', linha is None or not linha['editavel'])
+print('-- pagamentos e transferência editáveis no card (04/12/2026)')
+from contas_pagar.models import AjusteAcompanhamento  # noqa: E402
+
+
+def linha_sic(cli, url='/contas-a-pagar/?modo=hoje'):
+    r = cli.get(url)
+    return r, next(b for b in r.context['dados']['bancos'] if b.get('conta_financeiro_id') == fsic.pk)
+
+
+r, antes_l = linha_sic(ca)
+ACOMP = {'banco': antes_l['banco'], 'ini': HOJE.isoformat(), 'fim': HOJE.isoformat(), 'voltar': '/contas-a-pagar/?modo=hoje'}
+r = co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagamentos': '1.000,00', 'transferencia': '-250,50'})
+r2, l = linha_sic(ca)
+t('operador edita pagamentos e transferência e volta para o painel', r.status_code == 302 and r['Location'] == ACOMP['voltar']
+  and l['pagamentos'] == D('1000.00') and l['transferencia'] == D('-250.50'), (l['pagamentos'], l['transferencia']))
+t('o saldo final passa a usar os valores editados', l['saldo_final'] == l['base'] - D('1000.00') - D('250.50'), l['saldo_final'])
+t('o calculado fica guardado para comparar', l['pagamentos_calculado'] == antes_l['pagamentos']
+  and l['transferencia_calculado'] == antes_l['transferencia'])
+t('os totais do card acompanham', r2.context['tot']['pagamentos'] >= D('1000.00'))
+html = r2.content.decode()
+t('a tela marca o que foi editado e tem o editor da linha', 'data-editado' in html and 'cp-icone cp-ac-ver" data-acomp-editar' in html
+  and 'calculado:' in html and 'name="transferencia"' in html)
+_, l = linha_sic(ca, f'/contas-a-pagar/?modo=custom&ini={HOJE.isoformat()}&fim={(HOJE + timedelta(days=1)).isoformat()}')
+t('vale só para o período em que foi editado', l['ajuste_card'] is None and l['pagamentos'] == l['pagamentos_calculado'])
+co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagamentos': '', 'transferencia': '300'})
+_, l = linha_sic(ca)
+t('campo vazio volta a acompanhar o calculado', l['pagamentos'] == antes_l['pagamentos'] and l['transferencia'] == D('300'))
+co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagamentos': '-5', 'transferencia': '1'})
+_, l = linha_sic(ca)
+t('pagamentos negativos são recusados', l['transferencia'] == D('300'))
+cc.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagamentos': '7', 'transferencia': '7'})
+_, l = linha_sic(ca)
+t('consulta não edita', l['transferencia'] == D('300'))
+t('nem vê o editor', 'cp-icone cp-ac-ver" data-acomp-editar' not in cc.get('/contas-a-pagar/?modo=hoje').content.decode())
+co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'limpar'})
+_, l = linha_sic(ca)
+t('"voltar ao calculado" apaga o ajuste', l['ajuste_card'] is None and l['transferencia'] == antes_l['transferencia']
+  and not AjusteAcompanhamento.objects.filter(banco=ACOMP['banco']).exists())
 for m in FinMov2.objects.filter(conta=fsic, origem='SALDO'):
     m.delete()
 FinTitulo.objects.filter(pk=aberto_sic.pk).delete()

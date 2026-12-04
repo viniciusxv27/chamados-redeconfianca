@@ -405,7 +405,61 @@ def painel(ini, fim):
     dados['qtd_programados'] = len(titulos)
     dados['aviso'] = aviso
     saldos_no_acompanhamento(dados['bancos'], do_fin, ini, fim, bancos_cad)
+    aplicar_ajustes_do_acompanhamento(dados['bancos'], ini, fim)
     return dados
+
+
+def aplicar_ajustes_do_acompanhamento(linhas, ini, fim):
+    """Pagamentos/transferência editados à mão no card (AjusteAcompanhamento do mesmo período) por cima do calculado.
+
+    Cada linha guarda o calculado em ``pagamentos_calculado``/``transferencia_calculado`` e o ajuste em ``ajuste_card``;
+    o saldo final é refeito com os valores editados. ``base`` = aplicação + garantida + saldo (o que o saldo final parte).
+    """
+    from .models import AjusteAcompanhamento
+
+    ajustes = {a.banco: a for a in AjusteAcompanhamento.objects.filter(ini=ini, fim=fim).select_related('atualizado_por')}
+    for b in linhas:
+        b['pagamentos_calculado'], b['transferencia_calculado'] = b['pagamentos'], b['transferencia']
+        b['base'] = b['aplicacao'] + b['garantida'] + b['saldo']
+        a = ajustes.get(b['banco'])
+        b['ajuste_card'] = a
+        if a is None:
+            continue
+        if a.pagamentos is not None:
+            b['pagamentos'] = a.pagamentos
+        if a.transferencia is not None:
+            b['transferencia'] = a.transferencia
+        b['saldo_final'] = regras.saldo_final(b['aplicacao'], b['garantida'], b['saldo'], b['pagamentos'],
+                                              b['transferencia'])
+
+
+class AjusteInvalido(ValueError):
+    pass
+
+
+def salvar_ajuste_do_acompanhamento(ini, fim, banco, pagamentos, transferencia, calculado, user):
+    """Grava (ou apaga, se os dois vierem vazios) o que foi editado no card. ``calculado`` = (pagamentos, transf.)."""
+    from .models import AjusteAcompanhamento
+
+    banco = (banco or '').strip()[:200]
+    if not banco:
+        raise AjusteInvalido('Banco não informado.')
+    if ini is None or fim is None or fim < ini:
+        raise AjusteInvalido('Período inválido.')
+    if pagamentos is not None and pagamentos < 0:
+        raise AjusteInvalido('Pagamentos não podem ser negativos.')
+    limite = regras.ZERO + 10 ** 12
+    for v in (pagamentos, transferencia):
+        if v is not None and abs(v) > limite:
+            raise AjusteInvalido('Valor alto demais.')
+    if pagamentos is None and transferencia is None:
+        AjusteAcompanhamento.objects.filter(ini=ini, fim=fim, banco=banco).delete()
+        return None
+    ajuste, _ = AjusteAcompanhamento.objects.update_or_create(
+        ini=ini, fim=fim, banco=banco,
+        defaults={'pagamentos': pagamentos, 'transferencia': transferencia, 'pagamentos_calculado': calculado[0],
+                  'transferencia_calculado': calculado[1], 'atualizado_por': user})
+    return ajuste
 
 
 def saldos_no_acompanhamento(linhas, do_fin, ini, fim, bancos_cad, hoje=None):

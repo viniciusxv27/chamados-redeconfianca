@@ -162,6 +162,57 @@ def painel(request):
 
 
 @login_required
+@exige(OPERADOR)
+@require_POST
+def acompanhamento_ajustar(request):
+    """Editar pagamentos e transferência de um banco no card "Acompanhamento de contas" (vale para o período da tela).
+
+    acao=limpar volta ao calculado. O saldo final da linha passa a usar os valores editados.
+    """
+    from datetime import date as _date
+
+    from financeiro.views import Invalido
+    from financeiro.views_banco import _com_sinal
+
+    P = request.POST
+    voltar = P.get('voltar') or ''
+    destino = voltar if voltar.startswith('/contas-a-pagar/') else reverse('contas_pagar:painel')
+    try:
+        ini, fim = _date.fromisoformat(P.get('ini') or ''), _date.fromisoformat(P.get('fim') or '')
+    except ValueError:
+        messages.error(request, 'Período inválido.')
+        return redirect(destino)
+    banco = (P.get('banco') or '').strip()
+    linha = next((b for b in servicos.painel(ini, fim)['bancos'] if b['banco'] == banco), None)
+    if linha is None:
+        messages.error(request, 'Banco não encontrado no acompanhamento deste período.')
+        return redirect(destino)
+
+    def valor(campo, rotulo):
+        bruto = (P.get(campo) or '').strip()
+        return None if not bruto else _com_sinal(bruto, campo=rotulo)
+
+    try:
+        if P.get('acao') == 'limpar':
+            pag = transf = None
+        else:
+            pag, transf = valor('pagamentos', 'valor de pagamentos'), valor('transferencia', 'valor da transferência')
+            # Igual ao calculado não é ajuste: fica vazio (continua acompanhando o cálculo).
+            if pag is not None and pag == linha['pagamentos_calculado']:
+                pag = None
+            if transf is not None and transf == linha['transferencia_calculado']:
+                transf = None
+        servicos.salvar_ajuste_do_acompanhamento(ini, fim, banco, pag, transf,
+                                                 (linha['pagamentos_calculado'], linha['transferencia_calculado']),
+                                                 request.user)
+        messages.success(request, f'{linha["nome"]}: ' + ('valores calculados de volta.' if pag is None and transf is None
+                                                          else 'pagamentos/transferência atualizados.'))
+    except (Invalido, servicos.AjusteInvalido) as exc:
+        messages.error(request, str(exc))
+    return redirect(destino)
+
+
+@login_required
 @exige(CONSULTA)
 @require_POST
 def saldo_ajustar(request):

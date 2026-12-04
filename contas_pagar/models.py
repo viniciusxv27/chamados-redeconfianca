@@ -177,3 +177,31 @@ class LogContasPagar(models.Model):
 
     def __str__(self):
         return f'{self.get_acao_display()} {self.data_pagamento:%d/%m/%Y} ({self.qtd_titulos} títulos)'
+
+
+class AjusteAcompanhamento(models.Model):
+    """Pagamentos e transferência de um banco no card "Acompanhamento de contas", editados à mão para um período.
+
+    Pedido de 04/12/2026: "a pessoa deve poder editar pagamentos e transferências, podendo mudar os valores e alterar o
+    Saldo Final". Vazio = usa o calculado. Vale só para o mesmo período (ini–fim) em que foi editado.
+    """
+
+    ini = models.DateField(verbose_name='Início do período')
+    fim = models.DateField(verbose_name='Fim do período')
+    banco = models.CharField(max_length=200, verbose_name='Banco')
+    pagamentos = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    transferencia = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    # O que o painel calculava quando editaram (só para mostrar "calculado: R$ ...").
+    pagamentos_calculado = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    transferencia_calculado = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['ini', 'fim', 'banco'], name='contas_pagar_ajuste_acomp_unico')]
+        verbose_name = 'Ajuste do acompanhamento de contas'
+        verbose_name_plural = 'Ajustes do acompanhamento de contas'
+
+    def __str__(self):
+        return f'{self.banco} · {self.ini:%d/%m/%Y}–{self.fim:%d/%m/%Y}'
