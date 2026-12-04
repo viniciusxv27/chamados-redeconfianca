@@ -354,11 +354,13 @@ def montar_painel(ini, fim, titulos, saldos, bancos_cad=()):
     return {'ini': _iso(ini), 'fim': _iso(fim), 'dias': dias, 'titulos': tits, 'bancos': linhas}
 
 
-def filtrar_titulos(titulos, banco=None, categoria=None, filial=None, busca=''):
-    """Filtros do painel (clicar num banco, categoria ou filial; caixa de busca). Somam-se (E)."""
+def filtrar_titulos(titulos, banco=None, categoria=None, filial=None, busca='', origem=None):
+    """Filtros do painel (clicar num banco, categoria, filial ou origem; caixa de busca). Somam-se (E)."""
     q = (busca or '').strip().lower()
     saida = []
     for t in titulos:
+        if origem and t.get('origem') != origem:
+            continue
         if banco and t['banco'] != banco:
             continue
         if categoria and t['tipo_macro'] != categoria:

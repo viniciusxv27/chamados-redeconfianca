@@ -76,7 +76,7 @@ def _periodo_pedido(request, hoje):
 def painel(request):
     hoje = timezone.localdate()
     modo, ini, fim = _periodo_pedido(request, hoje)
-    filtros = {k: (request.GET.get(k) or '').strip() for k in ('banco', 'categoria', 'filial')}
+    filtros = {k: (request.GET.get(k) or '').strip() for k in ('banco', 'categoria', 'filial', 'origem')}
 
     def link(**mudar):
         q = {'modo': modo, 'ini': ini.isoformat(), 'fim': fim.isoformat(), **{k: v for k, v in filtros.items() if v}}
@@ -99,13 +99,15 @@ def painel(request):
         setas[nome] = link(modo=m2, ini=a.isoformat(), fim=b.isoformat())
 
     c = _ctx(request, 'painel', modo=modo, ini=ini, fim=fim, hoje=hoje, modos=modos, setas=setas, filtros=filtros,
-             rotulo=_rotulo_periodo(modo, ini, fim, hoje), limpar=link(banco='', categoria='', filial=''))
+             rotulo=_rotulo_periodo(modo, ini, fim, hoje), limpar=link(banco='', categoria='', filial='', origem=''))
+    # 04/12/2026: o painel também traz tudo do /financeiro/pagar/ (servicos.painel); sem o MySQL, mostra o
+    # Financeiro com o aviso em vez de parar no erro.
+    dados = servicos.painel(ini, fim)
     try:
-        dados = servicos.painel(ini, fim)
         dias_programados = [h['data_pagamento'].isoformat() for h in servicos.historico() if h['data_pagamento']]
-    except mysql.ContasPagarIndisponivel as exc:
-        c['erro'] = str(exc)
-        return render(request, 'contas_pagar/painel.html', c)
+    except mysql.ContasPagarIndisponivel:
+        dias_programados = []
+    c['aviso_mysql'] = dados.get('aviso') or ''
 
     todos = dados['titulos']
     titulos = sorted(regras.filtrar_titulos(todos, **filtros), key=lambda t: t['valor'])  # como o original: por valor
@@ -118,10 +120,18 @@ def painel(request):
     # categorias e filiais: somam os títulos já filtrados pelos outros dois cliques
     por_cat = [{'rotulo': k, 'qtd': q, 'valor': v, 'url': alternar('categoria', k), 'ativo': filtros['categoria'] == k}
                for k, q, v in regras.agrupar(regras.filtrar_titulos(todos, banco=filtros['banco'],
-                                                                    filial=filtros['filial']), 'tipo_macro')]
+                                                                    filial=filtros['filial'],
+                                                                    origem=filtros['origem']), 'tipo_macro')]
     por_fil = [{'rotulo': k, 'qtd': q, 'valor': v, 'url': alternar('filial', k), 'ativo': filtros['filial'] == k}
                for k, q, v in regras.agrupar(regras.filtrar_titulos(todos, banco=filtros['banco'],
-                                                                    categoria=filtros['categoria']), 'filial')]
+                                                                    categoria=filtros['categoria'],
+                                                                    origem=filtros['origem']), 'filial')]
+    origens = []
+    for rotulo in (servicos.ORIGEM_PROGRAMADO, servicos.ORIGEM_FINANCEIRO):
+        do_tipo = [t for t in regras.filtrar_titulos(todos, banco=filtros['banco'], categoria=filtros['categoria'],
+                                                     filial=filtros['filial']) if t.get('origem') == rotulo]
+        origens.append({'rotulo': rotulo, 'qtd': len(do_tipo), 'valor': sum((t['valor'] for t in do_tipo), regras.ZERO),
+                        'url': alternar('origem', rotulo), 'ativo': filtros['origem'] == rotulo})
     for t in titulos:
         t['url_cat'] = alternar('categoria', t['tipo_macro'])
         t['url_fil'] = alternar('filial', t['filial'])
@@ -141,7 +151,8 @@ def painel(request):
                                                                          ini=d.isoformat(), fim=d.isoformat())})
             d += timedelta(days=1)
     c.update({'dados': dados, 'titulos': titulos, 'tot': tot, 'multi': multi, 'por_cat': por_cat, 'por_fil': por_fil,
-              'dias': dias, 'dias_curtos': len(dias) <= 16, 'qtd_todos': len(todos),
+              'dias': dias, 'dias_curtos': len(dias) <= 16, 'qtd_todos': len(todos), 'origens': origens,
+              'qtd_programados': dados['qtd_programados'], 'fin': dados['financeiro'],
               'valor_filtrado': sum((t['valor'] for t in titulos), regras.ZERO),
               'algum_filtro': any(filtros.values()), 'dias_programados': dias_programados,
               'banco_filtro_nome': regras.separar_banco(filtros['banco'])[0]})
@@ -155,13 +166,10 @@ def api_painel(request):
     """O painel em JSON (mesmos parâmetros da tela: ini, fim, banco, categoria, filial, busca)."""
     hoje = timezone.localdate()
     _, ini, fim = _periodo_pedido(request, hoje)
-    try:
-        d = servicos.painel(ini, fim)
-    except mysql.ContasPagarIndisponivel as exc:
-        return JsonResponse({'erro': str(exc)}, status=503)
+    d = servicos.painel(ini, fim)
     d['titulos'] = regras.filtrar_titulos(d['titulos'], banco=request.GET.get('banco'),
                                           categoria=request.GET.get('categoria'), filial=request.GET.get('filial'),
-                                          busca=request.GET.get('busca', ''))
+                                          busca=request.GET.get('busca', ''), origem=request.GET.get('origem'))
     d['totais'] = regras.totais_bancos(d['bancos'])
     return JsonResponse(_json(d))
 

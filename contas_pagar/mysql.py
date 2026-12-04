@@ -93,7 +93,7 @@ def ler_periodo(ini, fim):
     try:
         with con.cursor() as c:
             c.execute("""SELECT data_pagamento, vencimento, fornecedor, filial, observacoes, tipo_macro,
-                                banco_pagador AS banco, valor_liquido AS valor, despesa
+                                banco_pagador AS banco, valor_liquido AS valor, despesa, num_movimento
                          FROM cp_titulos_programados WHERE data_pagamento BETWEEN %s AND %s
                          ORDER BY data_pagamento, valor_liquido""", (ini, fim))
             titulos = list(c.fetchall())

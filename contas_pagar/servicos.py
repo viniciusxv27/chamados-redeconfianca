@@ -296,10 +296,95 @@ def sem_categoria():
 
 
 # ── Painel e histórico ─────────────────────────────────────────────────────
+ORIGEM_PROGRAMADO = 'Programado'
+ORIGEM_FINANCEIRO = 'Financeiro'
+
+
+def _movimentos_do_titulo(t):
+    """Os Nº do movimento com que este título pode ter sido publicado: o do sistema antigo e o "FIN …" daqui."""
+    saida = {f'FIN {t.numero}' if t.numero else f'FIN #{t.pk}'}
+    if t.numero_movimento:
+        saida.add(t.numero_movimento.strip())
+    return saida
+
+
+def _debito_da_conta(conta):
+    if conta is None:
+        return ''
+    if conta.tipo == 'CAIXA':
+        return 'Caixa'
+    return 'Conta ( AG: %s CC: %s)' % (_agencia_sem_digito(conta.agencia),
+                                       re.sub(r'\D', '', (conta.conta or '').split('-')[0]))
+
+
+def do_financeiro_no_periodo(ini, fim, publicados=(), ctx=None):
+    """Tudo do /financeiro/pagar/ que cai no período, no formato das linhas do painel.
+
+    Pedido de 04/12/2026: "/contas-a-pagar/ deve mostrar automaticamente tudo do /financeiro/pagar/".
+    - em aberto (ABERTO/PARCIAL): pela data de vencimento, valor = saldo, banco = conta prevista;
+    - pago: cada baixa não estornada, pela data do pagamento, valor = o que saiu, banco = conta da baixa.
+    O que já foi publicado pelo "Pagar hoje" (mesmo Nº do movimento e vencimento) não se repete.
+    Cancelado não entra. Tipo macro, agging e banco saem das mesmas regras do rascunho.
+    """
+    from financeiro.models import Baixa, Titulo
+
+    bancos, cats, cfg = ctx or contexto_regras()
+    ja = {(str(m or '').strip(), str(v or '')[:10]) for m, v in publicados}
+
+    def publicado(t):
+        venc = t.vencimento.isoformat() if t.vencimento else ''
+        return any((m, venc) in ja for m in _movimentos_do_titulo(t))
+
+    def linha(t, dia, valor, situacao, conta):
+        row = linha_do_financeiro(t)
+        row['Débito'] = _debito_da_conta(conta)
+        row['Valor líquido'] = _valor_br(valor)
+        tr = regras.titulo_tratado(t.pk, t.vencimento, valor, False, row, bancos, cats, cfg)
+        return {'data_pagamento': dia.isoformat(), 'vencimento': tr['vencimento'], 'fornecedor': tr['fornecedor'],
+                'filial': tr['filial'], 'observacoes': tr['observacoes'], 'tipo_macro': tr['tipo_macro'],
+                'banco': tr['banco'], 'valor': regras.dinheiro(valor), 'despesa': tr['despesa'],
+                'origem': ORIGEM_FINANCEIRO, 'situacao_financeiro': situacao, 'titulo_id': t.pk}
+
+    saida = []
+    relacionados = ('loja', 'plano', 'plano__pai', 'conta_prevista')
+    for t in (Titulo.objects.filter(tipo='PAGAR', status__in=('ABERTO', 'PARCIAL'), vencimento__range=(ini, fim))
+              .select_related(*relacionados).order_by('vencimento', 'id')):
+        if t.saldo > 0 and not publicado(t):
+            saida.append(linha(t, t.vencimento, t.saldo, 'Em aberto', t.conta_prevista))
+    for b in (Baixa.objects.filter(titulo__tipo='PAGAR', estornada=False, data__range=(ini, fim))
+              .select_related('conta', *[f'titulo__{r}' for r in relacionados]).order_by('data', 'id')):
+        if b.total > 0 and not publicado(b.titulo):
+            saida.append(linha(b.titulo, b.data, b.total, 'Pago', b.conta))
+    return saida
+
+
 def painel(ini, fim):
-    titulos, saldos = mysql.ler_periodo(ini, fim)
-    bancos_cad = [b.como_dict() for b in contas_do_financeiro()]
-    return regras.montar_painel(ini, fim, titulos, saldos, bancos_cad)
+    """O painel do período: o que o "Pagar hoje" publicou no MySQL e tudo do /financeiro/pagar/.
+
+    Os saldos dos bancos continuam sendo os publicados. Sem o MySQL, o painel mostra o Financeiro e
+    devolve o motivo em ``aviso`` (antes a tela ficava só com o erro).
+    """
+    aviso = ''
+    try:
+        titulos, saldos = mysql.ler_periodo(ini, fim)
+    except mysql.ContasPagarIndisponivel as exc:
+        titulos, saldos, aviso = [], [], str(exc)
+    ctx = contexto_regras()
+    bancos_cad = ctx[0]
+    dados = regras.montar_painel(ini, fim, titulos, saldos, bancos_cad)
+    for t in dados['titulos']:
+        t['origem'] = ORIGEM_PROGRAMADO
+    do_fin = do_financeiro_no_periodo(ini, fim, [(t.get('num_movimento'), t.get('vencimento')) for t in titulos], ctx)
+    dados['titulos'] += do_fin
+    dados['dias'] = sorted(set(dados['dias']) | {t['data_pagamento'] for t in do_fin})
+    dados['financeiro'] = {
+        'qtd': len(do_fin),
+        'aberto': sum((t['valor'] for t in do_fin if t['situacao_financeiro'] == 'Em aberto'), regras.ZERO),
+        'pago': sum((t['valor'] for t in do_fin if t['situacao_financeiro'] == 'Pago'), regras.ZERO),
+    }
+    dados['qtd_programados'] = len(titulos)
+    dados['aviso'] = aviso
+    return dados
 
 
 def historico():

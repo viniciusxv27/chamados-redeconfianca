@@ -482,7 +482,7 @@ r = cc.get(f'/contas-a-pagar/?modo=custom&ini={ONTEM.isoformat()}&fim={AMANHA.is
 t('intervalo: soma os dois dias publicados', r.context['qtd_todos'] == 1 + 7, r.context['qtd_todos'])
 t('mês abre', cc.get(f'/contas-a-pagar/?modo=mes&ini={HOJE.isoformat()}').status_code == 200)
 r = cc.get(f'/contas-a-pagar/?modo=custom&ini={(HOJE + timedelta(days=40)).isoformat()}&fim={(HOJE + timedelta(days=41)).isoformat()}')
-t('período sem nada publicado: mensagem de vazio', 'Nenhuma programação publicada neste período' in r.content.decode())
+t('período sem nada publicado nem no Financeiro: mensagem de vazio', 'Nada a pagar neste período' in r.content.decode())
 ini_m, fim_m = regras.periodo('mes', HOJE)
 base = f'/contas-a-pagar/?modo=custom&ini={ONTEM.isoformat()}&fim={AMANHA.isoformat()}'
 nome_inter = B_INTER.nome
@@ -636,6 +636,51 @@ t('montar sem a base: rascunho só com o Financeiro', so.arquivo == 'Contas lan�
   and so.titulos.count() == 1 and so.qtd_linhas == 1, (so.arquivo, so.titulos.count()))
 so.delete()
 Rascunho.objects.filter(pk=rid).delete()
+
+print('== O PAINEL MOSTRA TUDO DO /financeiro/pagar/ ==')
+# Pedido de 04/12/2026: "/contas-a-pagar/ deve mostrar automaticamente tudo do /financeiro/pagar/".
+FIM_ANO = HOJE + timedelta(days=30)
+fin3 = fin_servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Internet do mes que vem', 'valor': D('77.70'),
+                                   'vencimento': FIM_ANO, 'pessoa_nome': 'ZZ PROVEDOR',
+                                   'conta_prevista': B_SICOOB.conta_financeiro}, usuario=admin)[0]
+fin_cancelado = fin_servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Cancelado', 'valor': D('5'),
+                                            'vencimento': HOJE}, usuario=admin)[0]
+FinTitulo.objects.filter(pk=fin_cancelado.pk).update(status='CANCELADO')
+r = cc.get(f'/contas-a-pagar/?modo=hoje')
+html = r.content.decode()
+fin_hoje = [x for x in r.context['titulos'] if x['origem'] == 'Financeiro']
+t('sem criar rascunho, o painel de hoje traz o que está em aberto no Financeiro',
+  any(x['fornecedor'] == '' and x['valor'] == D('50.00') and x['situacao_financeiro'] == 'Em aberto' for x in fin_hoje)
+  or any('Luz do portal' in x['observacoes'] and x['situacao_financeiro'] == 'Em aberto' for x in fin_hoje), fin_hoje)
+t('e o que foi pago no Financeiro, pela data do pagamento', any(x['fornecedor'] == 'ZZ IMOBILIARIA' and x['valor'] == D('321.00')
+  and x['situacao_financeiro'] == 'Pago' and x['banco'] == regras.nome_banco(B_SICOOB.como_dict()) for x in fin_hoje), fin_hoje)
+t('o que veio do sistema antigo também (é do /financeiro/pagar/)', any('sistema antigo' in x['observacoes'] for x in fin_hoje))
+t('cancelado não entra', not any('Cancelado' in x['observacoes'] for x in fin_hoje))
+t('os programados de hoje continuam lá', any(x['origem'] == 'Programado' for x in r.context['titulos']))
+t('tela marca a origem Financeiro', 'data-origem-financeiro' in html and 'Financeiro · Pago' in html and 'Financeiro · Em aberto' in html)
+t('e resume quanto vem do Financeiro', 'data-resumo-financeiro' in html)
+r = cc.get('/contas-a-pagar/?modo=hoje&origem=Financeiro')
+t('filtro por origem: só Financeiro', r.context['titulos'] and all(x['origem'] == 'Financeiro' for x in r.context['titulos']))
+r = cc.get('/contas-a-pagar/?modo=hoje&origem=Programado')
+t('filtro por origem: só programados', r.context['titulos'] and all(x['origem'] == 'Programado' for x in r.context['titulos']))
+r = cc.get(f'/contas-a-pagar/?modo=custom&ini={FIM_ANO.isoformat()}&fim={FIM_ANO.isoformat()}')
+t('dia sem programação publicada mostra o que vence no Financeiro', r.status_code == 200
+  and [x['fornecedor'] for x in r.context['titulos']] == ['ZZ PROVEDOR'] and 'Nada a pagar' not in r.content.decode())
+j = cc.get(f'/contas-a-pagar/api/painel/?ini={FIM_ANO.isoformat()}&fim={FIM_ANO.isoformat()}').json()
+t('a API do painel traz o mesmo', [x['fornecedor'] for x in j['titulos']] == ['ZZ PROVEDOR'] and j['financeiro']['qtd'] == 1, j.get('titulos'))
+antigo = FinTitulo.objects.get(descricao='ZZ Do sistema antigo')
+sem_publicado = servicos.do_financeiro_no_periodo(HOJE, HOJE)
+com_publicado = servicos.do_financeiro_no_periodo(HOJE, HOJE, [('123456', HOJE.isoformat())])
+t('o que já foi publicado (mesmo Nº do movimento e vencimento) não aparece duas vezes',
+  any(x['titulo_id'] == antigo.pk for x in sem_publicado) and not any(x['titulo_id'] == antigo.pk for x in com_publicado))
+com_fin = servicos.do_financeiro_no_periodo(FIM_ANO, FIM_ANO, [(f'FIN {fin3.numero}' if fin3.numero else f'FIN #{fin3.pk}', FIM_ANO)])
+t('nem o lançado no portal que foi publicado pelo Pagar hoje', com_fin == [], com_fin)
+duble.fora = True
+r = cc.get(f'/contas-a-pagar/?modo=custom&ini={FIM_ANO.isoformat()}&fim={FIM_ANO.isoformat()}')
+t('MySQL fora: o painel mostra o Financeiro com o aviso', r.status_code == 200 and 'data-aviso-mysql' in r.content.decode()
+  and [x['fornecedor'] for x in r.context['titulos']] == ['ZZ PROVEDOR'])
+duble.fora = False
+
 from financeiro.models import Baixa as FinBaixa, MovimentoBancario as FinMov  # noqa: E402
 FinMov.objects.filter(baixa__titulo__descricao__startswith='ZZ').delete()
 FinBaixa.objects.filter(titulo__descricao__startswith='ZZ').delete()

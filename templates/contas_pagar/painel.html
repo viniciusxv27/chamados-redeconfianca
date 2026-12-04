@@ -14,30 +14,35 @@
     </div>
 </header>
 
+{% if aviso_mysql %}<div class="cp-msg warning" data-aviso-mysql><i class="fas fa-plug-circle-xmark mr-1"></i>A programação publicada não pôde ser lida agora — abaixo, só o que está no Financeiro. ({{ aviso_mysql }})</div>{% endif %}
 {% if not erro %}
 {% if not dados.dias %}
-<div class="cp-card"><div class="cp-vazio"><i class="fas fa-inbox"></i><h3>Nenhuma programação publicada neste período</h3>
-    <p>Quando a programação de pagamentos for publicada{% if cp_operar %} em <a href="{% url 'contas_pagar:pagar_hoje' %}">Pagar hoje</a>{% endif %}, ela aparecerá aqui.</p></div></div>
+<div class="cp-card"><div class="cp-vazio"><i class="fas fa-inbox"></i><h3>Nada a pagar neste período</h3>
+    <p>Aqui aparecem as contas do <a href="{% url 'financeiro:pagar' %}">Financeiro › Contas a pagar</a> (em aberto pelo vencimento, pagas pela data do pagamento) e a programação publicada{% if cp_operar %} em <a href="{% url 'contas_pagar:pagar_hoje' %}">Pagar hoje</a>{% endif %}.</p></div></div>
 {% else %}
 <section class="cp-kpis">
     <div class="cp-card cp-kpi k-pos"><div class="rot">Saldo em conta</div><div class="val">{{ tot.em_conta|brl_curto }}</div>
         <div class="pe">{% if tot.garantida %}inclui {{ tot.garantida|brl_curto }} conta garantida{% elif multi %}abertura do período{% else %}saldo disponível{% endif %}</div></div>
     <div class="cp-card cp-kpi k-pos"><div class="rot">Aplicações</div><div class="val">{{ tot.aplicacao|brl_curto }}</div><div class="pe">investimentos</div></div>
-    <div class="cp-card cp-kpi k-neg"><div class="rot">Pagamentos</div><div class="val neg">{{ tot.pagamentos|brl_curto }}</div><div class="pe">{{ qtd_todos }} título{{ qtd_todos|pluralize }}</div></div>
+    <div class="cp-card cp-kpi k-neg"><div class="rot">Pagamentos</div><div class="val neg">{{ tot.pagamentos|brl_curto }}</div><div class="pe">{{ qtd_programados }} programado{{ qtd_programados|pluralize }}{% if fin.qtd %} · +{{ fin.qtd }} do Financeiro{% endif %}</div></div>
     <div class="cp-card cp-kpi"><div class="rot">Transferências</div><div class="val">{{ tot.transferencia|brl_curto }}</div><div class="pe">{% if tot.transferencia %}saldo líquido{% else %}entre contas · zerado{% endif %}</div></div>
     <div class="cp-card cp-kpi k-ok"><div class="rot">Saldo final</div><div class="val {% if tot.saldo_final < 0 %}neg{% else %}pos{% endif %}">{{ tot.saldo_final|brl_curto }}</div><div class="pe">{% if multi %}após o último dia{% else %}após pagamentos{% endif %}</div></div>
 </section>
 
 <section class="cp-card">
     <div class="cp-card-cab">
-        <div><h2>Títulos programados</h2>
+        <div><h2>Títulos do período</h2>
             <div class="sub"><span id="cpContagem">{{ titulos|length }} título(s) · <b>{{ valor_filtrado|brl }}</b></span>
                 {% if filtros.banco %} · <span class="cp-selo"><i class="fas fa-building-columns"></i>{{ banco_filtro_nome }}</span>{% endif %}
                 {% if filtros.categoria %} · <span class="cp-selo"><i class="fas fa-tag"></i>{{ filtros.categoria }}</span>{% endif %}
                 {% if filtros.filial %} · <span class="cp-selo"><i class="fas fa-store"></i>{{ filtros.filial }}</span>{% endif %}
                 {% if algum_filtro %} <a href="{{ limpar }}">limpar filtro</a>{% endif %}</div></div>
+        <div class="cp-seg" data-origens aria-label="Origem dos títulos">{% for o in origens %}<a href="{{ o.url }}" class="{% if o.ativo %}on{% endif %}" title="{{ o.valor|brl }}">{{ o.rotulo }} · {{ o.qtd }}</a>{% endfor %}</div>
         <input class="cp-campo busca" id="cpBusca" type="search" placeholder="Buscar fornecedor, filial, observação…" style="width:300px" aria-label="Buscar nos títulos">
     </div>
+    {% if fin.qtd %}<p class="mudo" style="font-size:12px;margin:0 0 8px" data-resumo-financeiro><i class="fas fa-circle-info"></i>
+        Do <a href="{% url 'financeiro:pagar' %}">Financeiro</a>: {{ fin.qtd }} título{{ fin.qtd|pluralize }}{% if fin.aberto %} · <b>{{ fin.aberto|brl }}</b> em aberto{% endif %}{% if fin.pago %} · <b>{{ fin.pago|brl }}</b> já pago{% endif %}.
+        O acompanhamento dos bancos continua sendo o publicado no Pagar hoje.</p>{% endif %}
     <div class="cp-rolagem" style="max-height:560px">
     <table class="cp-tabela" id="cpTitulos" data-rc-wrapped="1">
         <thead><tr>
@@ -50,7 +55,7 @@
         <tr data-valor="{{ t.valor|stringformat:'s' }}">
             {% if multi %}<td class="nw" data-v="{{ t.data_pagamento }}">{{ t.data_pagamento|slice:'8:10' }}/{{ t.data_pagamento|slice:'5:7' }}/{{ t.data_pagamento|slice:'0:4' }}</td>{% endif %}
             <td class="nw" data-v="{{ t.vencimento }}">{% if t.vencimento %}{{ t.vencimento|slice:'8:10' }}/{{ t.vencimento|slice:'5:7' }}/{{ t.vencimento|slice:'0:4' }}{% endif %}</td>
-            <td>{{ t.fornecedor }}</td>
+            <td>{{ t.fornecedor }}{% if t.origem == 'Financeiro' %} <span class="cp-selo {% if t.situacao_financeiro == 'Pago' %}ok{% else %}aviso{% endif %}" data-origem-financeiro title="Lançada em Financeiro › Contas a pagar">Financeiro · {{ t.situacao_financeiro }}</span>{% endif %}</td>
             <td class="obs">{{ t.observacoes }}</td>
             <td><a class="filtro" href="{{ t.url_fil }}" title="Filtrar por esta filial">{{ t.filial }}</a></td>
             <td><a class="filtro" href="{{ t.url_cat }}" title="Filtrar por esta categoria">{{ t.tipo_macro }}</a></td>
