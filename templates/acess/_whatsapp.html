@@ -1,6 +1,10 @@
 {% comment %}
 Botões data-wa="url" data-modelo="chave" (opcional data-senha="1" para pedir a senha).
 Prepara o texto no servidor e abre o WhatsApp; o envio é do operador — o portal não manda nada.
+Imagem (04/12/2026, "na parte de enviar mensagem permita colocar imagem"): o link wa.me só leva texto,
+então a imagem fica no navegador de quem opera — no computador vai copiada ao abrir o WhatsApp (cola com
+Ctrl+V na conversa); no celular, "Enviar com imagem" abre o compartilhar do aparelho com texto e imagem.
+Nada da imagem sobe para o portal.
 {% endcomment %}
 <div class="ac-modal" id="acModalWa" role="dialog" aria-modal="true">
     <div class="sm:max-w-lg">
@@ -12,10 +16,28 @@ Prepara o texto no servidor e abre o WhatsApp; o envio é do operador — o port
             <button type="button" id="acWaGerar" class="ac-btn ac-btn-claro"><i class="fas fa-wand-magic-sparkles"></i>Montar mensagem</button>
             <p id="acWaErro" class="text-red-600 text-sm" hidden></p>
             <textarea id="acWaTexto" rows="6" class="ac-input" readonly hidden></textarea>
+            <div id="acWaImgBloco" data-wa-imagem>
+                <label class="ac-label">Imagem (opcional)</label>
+                <div id="acWaImgVazio" class="flex items-center gap-2 flex-wrap">
+                    <label class="ac-btn ac-btn-claro cursor-pointer"><i class="far fa-image"></i>Escolher imagem
+                        <input type="file" id="acWaImgInput" accept="image/*" class="sr-only"></label>
+                    <span class="text-[11px] text-gray-500">ou cole aqui (Ctrl+V) · até 10 MB</span>
+                </div>
+                <div id="acWaImgCheio" class="hidden items-center gap-3 min-w-0">
+                    <img id="acWaImgPrevia" alt="Imagem escolhida" class="w-16 h-16 rounded-lg object-cover border border-gray-200 flex-shrink-0">
+                    <div class="min-w-0 flex-1">
+                        <p id="acWaImgNome" class="text-sm text-gray-700 truncate"></p>
+                        <p id="acWaImgDica" class="text-[11px] text-gray-500"></p>
+                    </div>
+                    <button type="button" id="acWaImgTirar" class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-red-500 flex-shrink-0" title="Tirar a imagem" aria-label="Tirar a imagem"><i class="fas fa-xmark"></i></button>
+                </div>
+                <p id="acWaImgErro" class="text-red-600 text-xs mt-1" hidden></p>
+            </div>
             <p class="text-[11px] text-gray-500">Abrir o WhatsApp não confirma o envio: quem envia é você.</p>
         </div>
-        <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2">
+        <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex flex-wrap justify-end gap-2">
             <button type="button" id="acWaCopiar" class="ac-btn ac-btn-claro" disabled><i class="far fa-copy"></i>Copiar</button>
+            <button type="button" id="acWaCompartilhar" class="ac-btn ac-btn-pri hidden" disabled><i class="fas fa-share-nodes"></i>Enviar com imagem</button>
             <a id="acWaAbrir" href="#" target="_blank" rel="noopener" class="ac-btn ac-btn-pri pointer-events-none opacity-50"><i class="fab fa-whatsapp"></i>Abrir WhatsApp</a>
         </div>
     </div>
@@ -49,5 +71,89 @@ Prepara o texto no servidor e abre o WhatsApp; o envio é do operador — o port
     document.getElementById('acWaGerar').addEventListener('click', gerar);
     document.getElementById('acWaModelo').addEventListener('change', limpar);
     document.getElementById('acWaCopiar').addEventListener('click', function () { navigator.clipboard.writeText(document.getElementById('acWaTexto').value); this.innerHTML = '<i class="fas fa-check"></i>Copiado'; });
+})();
+(function () {
+    // ── Imagem: fica só no navegador (o link do WhatsApp não leva arquivo) ──
+    var MAX = 10 * 1024 * 1024, LADO = 2560;
+    var modal = document.getElementById('acModalWa');
+    var input = document.getElementById('acWaImgInput');
+    var abrir = document.getElementById('acWaAbrir');
+    var compartilhar = document.getElementById('acWaCompartilhar');
+    var imagem = null, previa = '';
+    var celular = window.matchMedia('(pointer: coarse)').matches;
+    function podeCompartilhar(f) {
+        try { return !!(celular && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; }
+    }
+    function erro(t) { var e = document.getElementById('acWaImgErro'); e.textContent = t || ''; e.hidden = !t; }
+    function mostrar() {
+        var tem = !!imagem;
+        // Classe, não o atributo hidden: o "flex" do Tailwind passa por cima do atributo.
+        document.getElementById('acWaImgVazio').classList.toggle('hidden', tem);
+        var cheio = document.getElementById('acWaImgCheio');
+        cheio.classList.toggle('hidden', !tem); cheio.classList.toggle('flex', tem);
+        var share = tem && podeCompartilhar(imagem);
+        compartilhar.classList.toggle('hidden', !share);
+        compartilhar.disabled = !document.getElementById('acWaTexto').value || document.getElementById('acWaTexto').hidden;
+        if (!tem) return;
+        document.getElementById('acWaImgPrevia').src = previa;
+        document.getElementById('acWaImgNome').textContent = imagem.name || 'imagem';
+        document.getElementById('acWaImgDica').textContent = share
+            ? 'Use "Enviar com imagem" e escolha a conversa no WhatsApp.'
+            : (celular ? 'Ao abrir o WhatsApp a imagem vai copiada: toque e segure na conversa e cole.'
+                       : 'Ao abrir o WhatsApp a imagem vai copiada: cole (Ctrl+V) na conversa.');
+    }
+    function usar(f) {
+        erro('');
+        if (!f) return;
+        if (!/^image\//.test(f.type || '')) { erro('Escolha um arquivo de imagem.'); return; }
+        if (f.size > MAX) { erro('Imagem acima de 10 MB.'); return; }
+        if (previa) URL.revokeObjectURL(previa);
+        imagem = f; previa = URL.createObjectURL(f);
+        mostrar();
+    }
+    function tirar() {
+        if (previa) URL.revokeObjectURL(previa);
+        imagem = null; previa = ''; input.value = ''; erro(''); mostrar();
+    }
+    // A área de transferência só aceita PNG em todos os navegadores: converte (e reduz o que for enorme).
+    function emPng(f) {
+        if (f.type === 'image/png') return Promise.resolve(f);
+        return createImageBitmap(f).then(function (bmp) {
+            var k = Math.min(1, LADO / Math.max(bmp.width, bmp.height));
+            var c = document.createElement('canvas');
+            c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+            c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+            return new Promise(function (ok) { c.toBlob(ok, 'image/png'); });
+        });
+    }
+    window.acWaImagemPng = emPng;
+    input.addEventListener('change', function () { usar(input.files && input.files[0]); });
+    document.getElementById('acWaImgTirar').addEventListener('click', tirar);
+    modal.addEventListener('paste', function (e) {
+        var itens = (e.clipboardData && e.clipboardData.files) || [];
+        for (var i = 0; i < itens.length; i++) { if (/^image\//.test(itens[i].type)) { e.preventDefault(); usar(itens[i]); return; } }
+    });
+    // Abrir o WhatsApp com imagem: copia no mesmo clique (o navegador exige o gesto) e segue o link.
+    abrir.addEventListener('click', function () {
+        if (!imagem || abrir.classList.contains('pointer-events-none')) return;
+        try {
+            navigator.clipboard.write([new ClipboardItem({ 'image/png': emPng(imagem) })]).then(function () {
+                document.getElementById('acWaImgDica').innerHTML = '<i class="fas fa-check text-emerald-600 mr-1"></i>Imagem copiada: cole na conversa do WhatsApp' + (celular ? '.' : ' (Ctrl+V).');
+            }, function () {
+                erro('O navegador não deixou copiar a imagem: no WhatsApp, anexe pelo clipe (a mesma imagem que você escolheu).');
+            });
+        } catch (e) {
+            erro('Este navegador não copia imagem: no WhatsApp, anexe pelo clipe (a mesma imagem que você escolheu).');
+        }
+    });
+    compartilhar.addEventListener('click', function () {
+        if (!imagem) return;
+        navigator.share({ files: [imagem], text: document.getElementById('acWaTexto').value }).catch(function (e) {
+            if (e && e.name !== 'AbortError') erro('Não deu para compartilhar daqui. Use "Abrir WhatsApp".');
+        });
+    });
+    // Texto pronto/limpo muda o estado do "Enviar com imagem"; cada abertura do modal começa sem imagem.
+    new MutationObserver(mostrar).observe(document.getElementById('acWaTexto'), { attributes: true, attributeFilter: ['hidden'] });
+    document.addEventListener('click', function (e) { if (e.target.closest('[data-wa]')) tirar(); });
 })();
 </script>
