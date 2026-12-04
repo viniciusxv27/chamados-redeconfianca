@@ -290,7 +290,42 @@ def _nota_anterior(fb):
     return None
 
 
-def avaliar_feedback(fb):
+_SEM_ANTERIOR_CALCULADA = object()
+
+
+def notas_anteriores(feedbacks):
+    """{id do feedback: nota anterior (0-100) ou None}, em lote — a mesma conta de ``_nota_anterior``.
+
+    Para listas (/impulso/feedbacks/): uma consulta para todas as pessoas, em vez de uma por feedback.
+    """
+    from feedback.models import Feedback
+
+    pessoas = {fb.evaluatee_id for fb in feedbacks}
+    historico = {}
+    for antigo in (Feedback.objects.filter(evaluatee_id__in=pessoas)
+                   .only('id', 'evaluatee_id', 'created_at', *[c for c, _ in Feedback.SCALE_FIELDS])
+                   .order_by('evaluatee_id', 'created_at')):
+        historico.setdefault(antigo.evaluatee_id, []).append(antigo)
+    saida = {}
+    for fb in feedbacks:
+        antes = [a for a in historico.get(fb.evaluatee_id, []) if a.created_at < fb.created_at][-20:]
+        saida[fb.id] = None
+        for antigo in reversed(antes):
+            media = antigo.average_score()
+            if media is not None:
+                saida[fb.id] = round(float(media) * 10, 1)
+                break
+    return saida
+
+
+def feedback_vale_mais(dados, escolhido):
+    """Entre dois feedbacks do mês: vale o que garante o ponto e, entre dois que garantem, a nota maior."""
+    return (escolhido is None
+            or (dados['atingiu'] and not escolhido['atingiu'])
+            or (dados['atingiu'] == escolhido['atingiu'] and dados['nota'] > escolhido['nota']))
+
+
+def avaliar_feedback(fb, anterior=_SEM_ANTERIOR_CALCULADA):
     """Este feedback garante os 10 pontos do Impulso? E por qual caminho?
 
     São três caminhos, e basta um:
@@ -311,7 +346,8 @@ def avaliar_feedback(fb):
         return None
 
     nota = round(float(media) * 10, 1)                 # escala 0-10 -> 0-100
-    anterior = _nota_anterior(fb)
+    if anterior is _SEM_ANTERIOR_CALCULADA:
+        anterior = _nota_anterior(fb)
 
     primeiro = anterior is None
     evoluiu = (anterior is not None) and nota > anterior
@@ -354,13 +390,7 @@ def _nota_feedback(user, inicio, fim, corte=None):
         if dados is None:
             continue
         # Vale o que garante o ponto; entre dois que garantem, a nota maior.
-        melhor_que = (
-            escolhido is None
-            or (dados['atingiu'] and not escolhido['atingiu'])
-            or (dados['atingiu'] == escolhido['atingiu']
-                and dados['nota'] > escolhido['nota'])
-        )
-        if melhor_que:
+        if feedback_vale_mais(dados, escolhido):
             escolhido = dados
 
     if escolhido is None:

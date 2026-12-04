@@ -136,6 +136,7 @@ urlpatterns = [
     path('manage/cs-transactions/', views.pending_cs_transactions_view, name='pending_cs_transactions'),
     path('manage/cs-transactions/<int:transaction_id>/approve/', views.approve_cs_transaction, name='approve_cs_transaction'),
     path('manage/cs-transactions/<int:transaction_id>/reject/', views.reject_cs_transaction, name='reject_cs_transaction'),
+    path('manage/cs-transactions/<int:transaction_id>/edit/', views.edit_cs_transaction, name='edit_cs_transaction'),
     
     # Checklist URLs
     path('checklist/', views.checklist_dashboard_view, name='checklist_dashboard'),

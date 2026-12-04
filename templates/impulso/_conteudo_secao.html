@@ -72,21 +72,20 @@
                 ser a mesma coisa quando a conferência entrou. Sem separar,
                 ninguém sabe se o ponto já conta.
                 {% endcomment %}
-                {% if c.minha_conclusao.aprovacao == 'APROVADA' and c.minha_conclusao.concluido %}
-                <span class="text-xs text-emerald-600" title="Conferido pelo gestor — os pontos contam">
-                    <i class="fas fa-circle-check mr-1"></i>Concluído
+                {% comment %}04/12/2026: o selo é de quem o conteúdo é (views._status_do_card), não sempre de quem está olhando.{% endcomment %}
+                {% with st=c.status_card %}
+                <span class="text-xs min-w-0 truncate
+                             {% if st.estado == 'aprovado' %}text-emerald-600{% elif st.estado == 'recusado' %}text-red-600{% elif st.estado == 'aguardando' or st.estado == 'falta_concluir' %}text-amber-600{% elif st.estado == 'equipe' %}text-indigo-600{% else %}text-gray-400{% endif %}"
+                      data-status-card="{{ st.estado }}"
+                      title="{% if st.estado == 'aprovado' %}Conferido pelo gestor — os pontos contam{% elif st.estado == 'recusado' %}{% if not st.quem %}{{ c.minha_conclusao.observacao }}{% else %}Recusado na conferência{% endif %}{% elif st.estado == 'aguardando' %}Aguardando o gestor conferir{% elif st.estado == 'falta_concluir' %}O vídeo foi assistido, mas falta apertar “Marcar como concluído”{% elif st.estado == 'equipe' %}{{ st.aprovados }} conferido(s) e {{ st.aguardando }} em conferência, de {{ st.total }}{% else %}Ainda não concluído{% endif %}">
+                    {% if st.estado == 'aprovado' %}<i class="fas fa-circle-check mr-1"></i>{% if st.total > 1 %}Todos concluíram{% else %}Concluído{% endif %}
+                    {% elif st.estado == 'recusado' %}<i class="fas fa-circle-xmark mr-1"></i>Recusado
+                    {% elif st.estado == 'aguardando' %}<i class="fas fa-hourglass-half mr-1"></i>Em conferência
+                    {% elif st.estado == 'falta_concluir' %}<i class="fas fa-circle-exclamation mr-1"></i>Falta concluir
+                    {% elif st.estado == 'equipe' %}<i class="fas fa-users mr-1"></i>{{ st.aprovados|add:st.aguardando }}/{{ st.total }} concluíram
+                    {% else %}<i class="far fa-circle mr-1"></i>Pendente{% if st.total > 1 %} · 0/{{ st.total }}{% endif %}{% endif %}{% if st.quem %} · {{ st.quem }}{% endif %}
                 </span>
-                {% elif c.minha_conclusao.aprovacao == 'RECUSADA' %}
-                <span class="text-xs text-red-600" title="{{ c.minha_conclusao.observacao }}">
-                    <i class="fas fa-circle-xmark mr-1"></i>Recusado
-                </span>
-                {% elif c.minha_conclusao and c.minha_conclusao.concluido %}
-                <span class="text-xs text-amber-600" title="Aguardando o gestor conferir">
-                    <i class="fas fa-hourglass-half mr-1"></i>Em conferência
-                </span>
-                {% else %}
-                <span class="text-xs text-gray-400"><i class="far fa-circle mr-1"></i>Pendente</span>
-                {% endif %}
+                {% endwith %}
                 <a href="{% url 'impulso:conteudo_detail' c.id %}" class="text-xs text-emerald-600 hover:underline">Abrir</a>
             </div>
         </div>

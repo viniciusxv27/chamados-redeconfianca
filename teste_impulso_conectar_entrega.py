@@ -211,20 +211,23 @@ t('quem entregou remove o próprio item', status == 200 and dado.get('ok'), (sta
 t('e o item some de verdade', conclusao.entregas.count() == 3, conclusao.entregas.count())
 
 print('\n== CONCLUIR: ENTREGA COBRADA NO SERVIDOR ==')
-c_bruno.post(f'/impulso/conectar/{curso.id}/concluir/', follow=True)
+# Curso pede o relato e a nota desde 04/12/2026 (teste_impulso_conectar_status_curso.py cobre a regra).
+RELATO = {'aprendizado': 'Aprendi a ouvir o cliente antes de oferecer.',
+          'aplicacao': 'Vou perguntar a necessidade antes de mostrar o aparelho.', 'nota_curso': '8'}
+c_bruno.post(f'/impulso/conectar/{curso.id}/concluir/', RELATO, follow=True)
 conclusao_bruno = ConclusaoConteudo.objects.filter(conteudo=curso, user=bruno).first()
 t('conteúdo que exige entrega não fecha vazio',
   conclusao_bruno is not None and not conclusao_bruno.concluido)
 
 r = c_bruno.post(f'/impulso/conectar/{curso.id}/concluir/',
-                 {'arquivos': [arquivo('relatorio.pdf')]}, follow=True)
+                 {**RELATO, 'arquivos': [arquivo('relatorio.pdf')]}, follow=True)
 conclusao_bruno.refresh_from_db()
 t('com anexo no mesmo envio, fecha', conclusao_bruno.concluido)
 t('e fica aguardando conferência',
   conclusao_bruno.aprovacao == ConclusaoConteudo.Aprovacao.PENDENTE)
 t('o anexo virou entrega', conclusao_bruno.entregas.count() == 1)
 
-c_ana.post(f'/impulso/conectar/{curso.id}/concluir/', follow=True)
+c_ana.post(f'/impulso/conectar/{curso.id}/concluir/', RELATO, follow=True)
 conclusao.refresh_from_db()
 t('quem já tinha anexado fecha sem mandar nada de novo', conclusao.concluido)
 

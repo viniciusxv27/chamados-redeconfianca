@@ -1148,6 +1148,21 @@ class ConclusaoConteudo(models.Model):
         blank=True, verbose_name='Observação de quem conferiu',
         help_text='Obrigatória na recusa: é o que a pessoa lê para corrigir.')
 
+    # Curso (04/12/2026): além do certificado, a pessoa conta o que aprendeu,
+    # o que vai levar para o dia a dia e dá uma nota ao curso. Exigido no
+    # servidor (views.conteudo_concluir) só quando o conteúdo é Curso.
+    # db_default: o banco é compartilhado com servidores que rodam o código
+    # anterior e inserem conclusões sem estas colunas.
+    NOTA_CURSO_MIN = 0
+    NOTA_CURSO_MAX = 10
+    MINIMO_RELATO_CURSO = 20
+    aprendizado = models.TextField(
+        blank=True, default='', db_default='', verbose_name='O que aprendeu no curso')
+    aplicacao = models.TextField(
+        blank=True, default='', db_default='', verbose_name='O que vai implementar no dia a dia')
+    nota_curso = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name='Nota para o curso (0 a 10)')
+
     # Acompanhamento do vídeo. Guardado no servidor porque a checagem no
     # navegador sozinha não vale nada: bastaria um POST direto para "concluir"
     # sem ter assistido.

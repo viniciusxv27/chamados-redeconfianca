@@ -2538,26 +2538,33 @@ def _url_assiduidade(request, dia=None):
 
 @impulso_member_required
 def feedback_list(request):
-    """Lista de feedbacks, com filtros e o panorama das notas da IA.
+    """Feedbacks do Impulso = os aplicados em /feedback/ (04/12/2026: "os feedbacks aplicados lá contam").
 
-    Quem vê o quê: superadmin enxerga a empresa inteira; gestor vê os que
-    aplicou; colaborador vê os que recebeu.
+    Antes a lista lia o registro próprio do Impulso (ImpulsoFeedback, vazio), enquanto a pontuação
+    já vinha do formulário FM-005 de /feedback/. Agora a lista é o que pontua: cada feedback com a
+    nota (0-100), se garante os pontos e por qual caminho — a mesma conta de ``avaliar_feedback``.
+
+    Quem vê o quê: superadmin, a empresa inteira; gestor, os que aplicou e os da equipe;
+    colaborador, os que recebeu (sem a nota, como em /feedback/).
     """
+    from feedback.models import Feedback as FeedbackFormal
+
+    from .scoring import (FEEDBACK_NOTA_MINIMA, avaliar_feedback, feedback_vale_mais,
+                          notas_anteriores, pt)
+
     user = request.user
     gestor = is_impulso_manager(user)
-    tudo = user.is_superuser
+    tudo = user.is_superuser or getattr(user, 'hierarchy', '') == 'SUPERADMIN'
+    so_os_meus = not (tudo or gestor)
 
     if tudo:
-        feedbacks = ImpulsoFeedback.objects.all()
+        universo = FeedbackFormal.objects.all()
     elif gestor:
-        # Mesma regra do Kanban: os setores do gestor, não só os feedbacks que
-        # ele mesmo aplicou.
         equipe = list(get_colaboradores_do_gestor(user).values_list('id', flat=True))
-        feedbacks = ImpulsoFeedback.objects.filter(
-            Q(gestor=user) | Q(colaborador_id__in=equipe)).distinct()
+        universo = FeedbackFormal.objects.filter(Q(evaluator=user) | Q(evaluatee_id__in=equipe))
     else:
-        feedbacks = ImpulsoFeedback.objects.filter(colaborador=user)
-    feedbacks = feedbacks.select_related('colaborador', 'gestor')
+        universo = FeedbackFormal.objects.filter(evaluatee=user)
+    feedbacks = universo.select_related('evaluatee', 'evaluator')
 
     # ── Filtros ─────────────────────────────────────────────────────────────
     colaborador_id = _int_or_none(request.GET.get('colaborador'))
@@ -2567,158 +2574,99 @@ def feedback_list(request):
     busca = (request.GET.get('q') or '').strip()
 
     if colaborador_id:
-        feedbacks = feedbacks.filter(colaborador_id=colaborador_id)
-    if gestor_id:
-        feedbacks = feedbacks.filter(gestor_id=gestor_id)
+        feedbacks = feedbacks.filter(evaluatee_id=colaborador_id)
+    if gestor_id and not so_os_meus:
+        feedbacks = feedbacks.filter(evaluator_id=gestor_id)
     if mes:
         try:
             ano_f, mes_f = mes.split('-')
-            feedbacks = feedbacks.filter(referencia_mes__year=int(ano_f),
-                                         referencia_mes__month=int(mes_f))
+            feedbacks = feedbacks.filter(data__year=int(ano_f), data__month=int(mes_f))
         except (ValueError, TypeError):
             mes = ''
-    if situacao == 'sem_analise':
-        feedbacks = feedbacks.filter(ai_summary='')
-    elif situacao == 'com_analise':
-        feedbacks = feedbacks.exclude(ai_summary='')
-    elif situacao == 'atencao':
-        feedbacks = feedbacks.filter(nota_ia__lt=5)
     if busca:
         feedbacks = feedbacks.filter(
-            Q(colaborador__first_name__icontains=busca)
-            | Q(colaborador__last_name__icontains=busca)
-            | Q(colaborador__email__icontains=busca)
+            Q(evaluatee__first_name__icontains=busca)
+            | Q(evaluatee__last_name__icontains=busca)
+            | Q(evaluatee__email__icontains=busca)
+            | Q(evaluator__first_name__icontains=busca)
+            | Q(evaluator__last_name__icontains=busca)
             | Q(pontos_fortes__icontains=busca)
-            | Q(pontos_melhoria__icontains=busca))
+            | Q(oportunidades_melhoria__icontains=busca))
 
-    # Aqui o `q` já procurava no nome E no texto do feedback — mantido, porque
-    # achar pelo que foi escrito é útil. O setor entra por cima.
     # (nome `filtro_pessoa` e não `f`: `f` é a variável dos comprehensions abaixo.)
     filtro_pessoa = filtros_impulso.ler(request)
     if filtro_pessoa['setor']:
         feedbacks = filtros_impulso.por(
-            feedbacks, {'nome': '', 'setor': filtro_pessoa['setor'], 'ativo': True},
-            'colaborador')
+            feedbacks, {'nome': '', 'setor': filtro_pessoa['setor'], 'ativo': True}, 'evaluatee')
 
-    lista = list(feedbacks)
+    lista = list(feedbacks.order_by('-data', '-created_at'))
 
-    # ── Panorama ────────────────────────────────────────────────────────────
-    notas = [float(f.nota_ia) for f in lista if f.nota_ia is not None]
-    resumo = {
-        'total': len(lista),
-        'com_analise': sum(1 for f in lista if f.ai_summary),
-        'sem_analise': sum(1 for f in lista if not f.ai_summary),
-        'media': round(sum(notas) / len(notas), 1) if notas else None,
-        'abaixo': sum(1 for n in notas if n < 5),
-        'pessoas': len({f.colaborador_id for f in lista}),
-    }
-    resumo['media_percentual'] = int(resumo['media'] * 10) if resumo['media'] else 0
-
-    # Distribuição por faixa, para a barra do topo.
-    contagens = {
-        'abaixo': sum(1 for n in notas if n < 5),
-        'parcial': sum(1 for n in notas if 5 <= n < 7),
-        'esperado': sum(1 for n in notas if 7 <= n < 9),
-        'acima': sum(1 for n in notas if n >= 9),
-    }
-    total_notas = len(notas) or 1
-    resumo['faixas'] = [dict(FAIXAS_DA_NOTA[chave], n=n,
-                             pct=round(n / total_notas * 100))
-                        for chave, n in contagens.items()]
-    resumo['faixa_media'] = (
-        FAIXAS_DA_NOTA['abaixo'] if resumo['media'] and resumo['media'] < 5 else
-        FAIXAS_DA_NOTA['parcial'] if resumo['media'] and resumo['media'] < 7 else
-        FAIXAS_DA_NOTA['esperado'] if resumo['media'] and resumo['media'] < 9 else
-        FAIXAS_DA_NOTA['acima'] if resumo['media'] else None)
-
-    # ── Feedback formal do mês (módulo /feedback/) ──────────────────────────
-    # São dois registros da mesma conversa: aqui fica o texto do gestor, e no
-    # /feedback/ fica o formulário FM-005, que tem as notas. É a nota de lá que
-    # vira ponto de feedback no Impulso — mostrá-la aqui evita abrir outro
-    # módulo só para entender de onde saiu a pontuação.
-    # O peso do feedback deixou de ser constante: agora vem da régua (geral ou
-    # da própria pessoa), editável em /impulso/acompanhamento/pesos/.
-    from .scoring import (FEEDBACK_NOTA_MINIMA, avaliar_feedback, periodo_do_mes,
-                          pt)
-
-    inicio_mes, fim_mes = periodo_do_mes()
-
-    formais = {}
-    try:
-        from feedback.models import Feedback as FeedbackFormal
-        do_mes = FeedbackFormal.objects.filter(data__gte=inicio_mes, data__lte=fim_mes)
-        if not tudo:
-            # Gestor vê a nota de quem ele acompanha; colaborador, só a sua.
-            alvos = {f.colaborador_id for f in lista}
-            if gestor:
-                alvos |= {u.id for u in get_colaboradores()}
-            alvos.add(user.id)
-            do_mes = do_mes.filter(evaluatee_id__in=alvos)
-
-        for fb in (do_mes
-                   .select_related('evaluatee', 'evaluator')
-                   .order_by('-data', '-created_at')):
-            dados = avaliar_feedback(fb)
+    # ── A conta da pontuação, em lote ───────────────────────────────────────
+    anteriores = notas_anteriores(lista)
+    for fb in lista:
+        fb.avaliacao = avaliar_feedback(fb, anterior=anteriores.get(fb.id))
+        fb.conta_no_mes = False
+    # Vale um por pessoa e mês — escolhido entre TODOS os dela no mês, não só os filtrados.
+    meses_pessoas = {(fb.evaluatee_id, fb.data.year, fb.data.month) for fb in lista}
+    escolhido_do_mes = {}
+    if meses_pessoas:
+        do_mes = [fb for fb in (FeedbackFormal.objects
+                                .filter(evaluatee_id__in={m[0] for m in meses_pessoas},
+                                        data__gte=min(date(a, m, 1) for _, a, m in meses_pessoas))
+                                .order_by('-data', '-created_at'))
+                  if (fb.evaluatee_id, fb.data.year, fb.data.month) in meses_pessoas]
+        notas_do_mes = notas_anteriores(do_mes)
+        for fb in do_mes:
+            dados = avaliar_feedback(fb, anterior=notas_do_mes.get(fb.id))
             if dados is None:
                 continue
-            escolhido = formais.get(fb.evaluatee_id)
-            # A mesma regra da pontuação, na mesma função: vale o que garante o
-            # ponto e, entre dois que garantem, a nota maior. Duas contas
-            # diferentes para o mesmo número foi erro que já aconteceu aqui.
-            if escolhido and not (
-                    (dados['atingiu'] and not escolhido['atingiu'])
-                    or (dados['atingiu'] == escolhido['atingiu']
-                        and dados['nota'] > escolhido['nota'])):
-                continue
-            formais[fb.evaluatee_id] = dict(
-                dados, colaborador=fb.evaluatee, feedback=fb,
-                pontos=pt('feedback', fb.evaluatee) if dados['atingiu'] else 0)
-    except Exception:                                       # módulo indisponível
-        formais = {}
+            chave = (fb.evaluatee_id, fb.data.year, fb.data.month)
+            atual = escolhido_do_mes.get(chave)
+            if feedback_vale_mais(dados, atual[1] if atual else None):
+                escolhido_do_mes[chave] = (fb.id, dados)
+    for fb in lista:
+        escolhido = escolhido_do_mes.get((fb.evaluatee_id, fb.data.year, fb.data.month))
+        fb.conta_no_mes = bool(escolhido and escolhido[0] == fb.id)
+        fb.pontos = pt('feedback', fb.evaluatee) if (fb.conta_no_mes and fb.avaliacao['atingiu']) else 0
 
-    for f in lista:
-        f.formal = formais.get(f.colaborador_id)
+    if situacao == 'garante':
+        lista = [fb for fb in lista if fb.avaliacao and fb.avaliacao['atingiu']]
+    elif situacao == 'nao_garante':
+        lista = [fb for fb in lista if fb.avaliacao and not fb.avaliacao['atingiu']]
+    elif situacao == 'sem_nota':
+        lista = [fb for fb in lista if fb.avaliacao is None]
+    elif situacao == 'conta':
+        lista = [fb for fb in lista if fb.conta_no_mes]
+    else:
+        situacao = ''
 
-    com_nota = list(formais.values())
-    resumo_formal = {
-        'com_nota': len(com_nota),
-        'atingiram': sum(1 for d in com_nota if d['atingiu']),
-        'media': round(sum(d['nota'] for d in com_nota) / len(com_nota), 1)
-        if com_nota else None,
+    # ── Panorama ────────────────────────────────────────────────────────────
+    avaliados = [fb.avaliacao for fb in lista if fb.avaliacao]
+    notas = [d['nota'] for d in avaliados]
+    resumo = {
+        'total': len(lista),
+        'pessoas': len({fb.evaluatee_id for fb in lista}),
+        'media': round(sum(notas) / len(notas), 1) if notas else None,
+        'garantem': sum(1 for d in avaliados if d['atingiu']),
+        'nao_garantem': sum(1 for d in avaliados if not d['atingiu']),
+        'sem_nota': sum(1 for fb in lista if fb.avaliacao is None),
+        'pontos_no_mes': sum(fb.pontos for fb in lista),
         'minimo': FEEDBACK_NOTA_MINIMA,
         'pontos': pt('feedback'),
-        'mes': inicio_mes,
-        # Tem nota no mês e ainda não tem feedback do Impulso registrado.
-        'sem_registro': sorted(
-            (d for uid, d in formais.items()
-             if uid not in {f.colaborador_id for f in lista}),
-            key=lambda d: -d['nota'])[:12],
     }
 
-    # Opções dos filtros saem do universo visível, não da lista já filtrada —
-    # senão, ao escolher alguém, os outros sumiriam do próprio seletor.
-    if tudo:
-        universo = ImpulsoFeedback.objects.all()
-    elif gestor:
-        universo = ImpulsoFeedback.objects.filter(
-            Q(gestor=user) | Q(colaborador_id__in=list(
-                get_colaboradores_do_gestor(user).values_list('id', flat=True)))).distinct()
-    else:
-        universo = ImpulsoFeedback.objects.filter(colaborador=user)
     context = {
         'feedbacks': lista,
         'resumo': resumo,
-        'formal': resumo_formal,
         'is_gestor': gestor,
         've_tudo': tudo,
-        'colaboradores': (User.objects.filter(
-            id__in=universo.values_list('colaborador_id', flat=True))
-            .order_by('first_name', 'last_name')),
-        'gestores': (User.objects.filter(
-            id__in=universo.values_list('gestor_id', flat=True))
-            .order_by('first_name', 'last_name')) if (tudo or gestor) else None,
-        'meses': sorted({f.referencia_mes.strftime('%Y-%m')
-                         for f in universo.only('referencia_mes')}, reverse=True),
+        'so_os_meus': so_os_meus,
+        'colaboradores': (User.objects.filter(id__in=universo.values_list('evaluatee_id', flat=True))
+                          .order_by('first_name', 'last_name')) if not so_os_meus else None,
+        'gestores': (User.objects.filter(id__in=universo.values_list('evaluator_id', flat=True))
+                     .order_by('first_name', 'last_name')) if not so_os_meus else None,
+        'meses': sorted({d.strftime('%Y-%m') for d in universo.values_list('data', flat=True) if d},
+                        reverse=True),
         'f_colaborador': colaborador_id, 'f_gestor': gestor_id,
         'f_mes': mes, 'f_situacao': situacao, 'f_busca': busca,
         'tem_filtro': any([colaborador_id, gestor_id, mes, situacao, busca,
@@ -2861,6 +2809,71 @@ def pode_ver_conteudo(user, conteudo):
     return any(u.pk == user.pk for u in designados)
 
 
+def _estado_da_conclusao(conclusao):
+    """'aprovado' | 'recusado' | 'aguardando' | 'falta_concluir' | 'pendente' — o selo do card."""
+    if conclusao is None:
+        return 'pendente'
+    if conclusao.concluido and conclusao.aprovacao == ConclusaoConteudo.Aprovacao.APROVADA:
+        return 'aprovado'
+    if conclusao.aprovacao == ConclusaoConteudo.Aprovacao.RECUSADA:
+        return 'recusado'
+    if conclusao.concluido:
+        return 'aguardando'
+    # Assistiu o vídeo inteiro ou já anexou e não apertou "Marcar como concluído":
+    # para quem fez, isso é "feito" — o card avisa o que falta em vez de "Pendente".
+    if conclusao.video_concluido:
+        return 'falta_concluir'
+    return 'pendente'
+
+
+def _status_do_card(conteudo, user, filtradas=None):
+    """De quem é o status mostrado no card do Conectar, e qual é.
+
+    04/12/2026 ("tem os que a pessoa concluiu aparecendo como pendente"): o card
+    mostrava sempre a conclusão de QUEM ESTÁ OLHANDO. O gestor abria um POP que
+    a Ana subiu e concluiu — e via "Pendente", porque o gestor não fez. Agora:
+
+    - conteúdo dirigido a outras pessoas (não a quem olha) → status delas;
+    - gestor filtrando por nome/setor (``filtradas`` = {id: User}) → status de
+      quem o filtro achou entre os destinatários;
+    - o resto (é para mim, ou para toda a equipe sem filtro) → o meu status.
+
+    Devolve {'estado', 'quem' (nome de uma pessoa, ou None = eu),
+    'total', 'aprovados', 'aguardando'} — total > 1 vira "x/y concluíram".
+    """
+    designados = {u.pk: u for u in conteudo.obrigatorio_para.all()}
+    if filtradas is not None:
+        alvos = ({i: u for i, u in designados.items() if i in filtradas} if designados
+                 else dict(filtradas))
+        if not alvos:
+            alvos = designados
+    elif designados and user.pk not in designados:
+        alvos = designados
+    else:
+        alvos = None
+
+    if not alvos:
+        return {'estado': _estado_da_conclusao(getattr(conteudo, 'minha_conclusao', None)),
+                'quem': None, 'total': 1, 'aprovados': 0, 'aguardando': 0}
+
+    por_pessoa = {cc.user_id: cc for cc in conteudo.conclusoes.all() if cc.user_id in alvos}
+    estados = [_estado_da_conclusao(por_pessoa.get(i)) for i in alvos]
+    if len(alvos) == 1:
+        pessoa = next(iter(alvos.values()))
+        return {'estado': estados[0], 'quem': pessoa.first_name or pessoa.get_full_name() or pessoa.email,
+                'total': 1, 'aprovados': 0, 'aguardando': 0}
+    aprovados = estados.count('aprovado')
+    aguardando = estados.count('aguardando')
+    if aprovados == len(estados):
+        estado = 'aprovado'
+    elif aprovados or aguardando:
+        estado = 'equipe'
+    else:
+        estado = 'pendente'
+    return {'estado': estado, 'quem': None, 'total': len(estados),
+            'aprovados': aprovados, 'aguardando': aguardando}
+
+
 @impulso_member_required
 def conectar_list(request):
     user = request.user
@@ -2892,8 +2905,14 @@ def conectar_list(request):
     # diferentes, e separá-los fazia a pessoa concluir o PDF sem ver o vídeo.
     grupos = {ConteudoConectar.GRUPO_CURSO: [],
               ConteudoConectar.GRUPO_POP_VIDEO: []}
+    # Gestor procurando por pessoa: o card mostra o status de quem foi achado.
+    filtradas = None
+    if gestor and (f['nome'] or f['setor']):
+        filtradas = {u.pk: u for u in filtros_impulso.pessoas(
+            get_user_model().objects.filter(is_active=True), f).only('id', 'first_name', 'last_name', 'email')}
     for c in conteudos:
         c.minha_conclusao = minhas.get(c.id)
+        c.status_card = _status_do_card(c, user, filtradas)
         c.pode_apagar = c.pode_excluir(user)
         c.editavel = c.pode_apagar or c.pode_editar(user)
         c.impacto = c.impacto_da_exclusao if c.pode_apagar else None
@@ -3234,6 +3253,7 @@ def conteudo_detail(request, conteudo_id):
         # Item entregue só sai antes de alguém aprovar: depois disso ele é a
         # prova do ponto que já valeu.
         'pode_mexer_na_entrega': bool(conclusao and not conclusao.aprovada),
+        'notas_curso': range(ConclusaoConteudo.NOTA_CURSO_MIN, ConclusaoConteudo.NOTA_CURSO_MAX + 1),
         'is_gestor': gestor,
         # O prefetch só entra quando a tabela já existe: no servidor que ainda
         # não rodou o migrate, a consulta derrubaria a tela.
@@ -3359,6 +3379,15 @@ def conteudo_concluir(request, conteudo_id):
             + (f' Faltam cerca de {int(falta // 60)}min{int(falta % 60):02d}s.' if falta else ''))
         return redirect('impulso:conteudo_detail', conteudo_id=conteudo.id)
 
+    # Curso (04/12/2026): o que aprendeu, o que vai implementar e a nota —
+    # conferido antes de gravar qualquer anexo, para o erro não deixar meia entrega.
+    relato_curso = None
+    if conteudo.tipo == ConteudoConectar.Tipo.CURSO:
+        relato_curso, problema = _ler_relato_do_curso(request.POST)
+        if problema:
+            messages.error(request, problema)
+            return redirect(reverse('impulso:conteudo_detail', args=[conteudo.id]) + '#relatoCurso')
+
     # Anexos mandados no mesmo envio do "concluir" (quem não usa o botão de
     # anexar item a item, ou quem está sem JavaScript).
     novos = request.FILES.getlist('arquivos')
@@ -3382,6 +3411,10 @@ def conteudo_concluir(request, conteudo_id):
 
     conclusao.concluido = True
     conclusao.concluido_em = timezone.now()
+    if relato_curso:
+        conclusao.aprendizado = relato_curso['aprendizado']
+        conclusao.aplicacao = relato_curso['aplicacao']
+        conclusao.nota_curso = relato_curso['nota_curso']
     certificado = request.FILES.get('certificado')
     if certificado:
         conclusao.certificado = certificado
@@ -3408,6 +3441,25 @@ def conteudo_concluir(request, conteudo_id):
     messages.success(request, 'Conteúdo marcado como concluído. '
                               'Os pontos entram quando o gestor conferir.')
     return redirect('impulso:conteudo_detail', conteudo_id=conteudo.id)
+
+
+def _ler_relato_do_curso(dados):
+    """({'aprendizado', 'aplicacao', 'nota_curso'}, None) ou (None, mensagem de erro)."""
+    minimo = ConclusaoConteudo.MINIMO_RELATO_CURSO
+    aprendizado = (dados.get('aprendizado') or '').strip()[:4000]
+    aplicacao = (dados.get('aplicacao') or '').strip()[:4000]
+    if len(aprendizado) < minimo:
+        return None, f'Conte o que você aprendeu no curso (pelo menos {minimo} caracteres).'
+    if len(aplicacao) < minimo:
+        return None, f'Conte o que vai implementar no dia a dia (pelo menos {minimo} caracteres).'
+    bruto = (dados.get('nota_curso') or '').strip()
+    try:
+        nota = int(bruto)
+    except ValueError:
+        return None, 'Dê uma nota de 0 a 10 para o curso.'
+    if not ConclusaoConteudo.NOTA_CURSO_MIN <= nota <= ConclusaoConteudo.NOTA_CURSO_MAX:
+        return None, 'Dê uma nota de 0 a 10 para o curso.'
+    return {'aprendizado': aprendizado, 'aplicacao': aplicacao, 'nota_curso': nota}, None
 
 
 @impulso_member_required
@@ -3458,6 +3510,8 @@ def conectar_conferir(request):
             'itens': itens,
             'pode_decidir': c.pode_decidir(user),
             'video_ok': c.video_concluido,
+            # Curso: o relato e a nota entram na conferência (04/12/2026).
+            'relato': c if (c.conteudo.tipo == ConteudoConectar.Tipo.CURSO and c.aprendizado) else None,
         })
 
     # ── Cobertura por conteúdo: o outro lado da mesma pergunta ──────────────

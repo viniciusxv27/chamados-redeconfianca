@@ -428,6 +428,18 @@ try:
     r = post(ca, f'{M}/conectar/{pop.pk}/concluir/')
     t('concluir com entrega: aguardando conferência', r.status_code == 200
       and r.json()['conteudo']['minha_conclusao']['aprovacao'] == 'PENDENTE', r.content[:200])
+    # Curso pede o que aprendeu, o que vai implementar e a nota (04/12/2026).
+    curso_m = ConteudoConectar.objects.create(tipo='CURSO', titulo='ZZ Curso da Ana', criado_por=gil)
+    curso_m.obrigatorio_para.add(ana)
+    j = ca.get(f'{M}/conectar/{curso_m.pk}/').json()
+    t('curso avisa que pede relato', j.get('pede_relato_curso') is True, j)
+    r = post(ca, f'{M}/conectar/{curso_m.pk}/concluir/')
+    t('curso sem relato: 400 com o porquê', r.status_code == 400 and 'aprendeu' in r.json()['erro'], r.content[:200])
+    r = post(ca, f'{M}/conectar/{curso_m.pk}/concluir/', {'aprendizado': 'ZZ aprendi a ouvir o cliente primeiro.',
+                                                          'aplicacao': 'ZZ vou perguntar antes de oferecer.',
+                                                          'nota_curso': 8})
+    t('curso com relato e nota conclui', r.status_code == 200
+      and r.json()['conteudo']['relato_curso']['nota_curso'] == 8, r.content[:200])
     t('colaborador não confere', ca.get(f'{M}/conectar/conferir/').status_code == 403)
     j = cg.get(f'{M}/conectar/conferir/').json()
     linha = next((l for l in j['linhas'] if l['conteudo']['id'] == pop.pk), None)

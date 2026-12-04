@@ -746,7 +746,7 @@ def lancar_recorrentes(hoje=None, despesas=None, usuario=None):
     criados = []
     for pk in list(qs.values_list('pk', flat=True)):
         with transaction.atomic():
-            despesa = (DespesaRecorrente.objects.select_for_update().select_related('titulo_modelo', 'loja', 'plano')
+            despesa = (DespesaRecorrente.objects.select_for_update(of=('self',)).select_related('titulo_modelo', 'loja', 'plano')
                        .filter(pk=pk, ativa=True, lanca_titulo=True).first())
             if despesa is None:
                 continue

@@ -173,6 +173,39 @@
         <form method="post" action="{% url 'impulso:conteudo_concluir' conteudo.id %}"
               enctype="multipart/form-data" class="mt-3 flex items-center gap-3 flex-wrap">
             {% csrf_token %}
+            {% if conteudo.tipo == 'CURSO' %}
+            {% comment %}04/12/2026: curso pede, além do certificado, o relato e a nota (views._ler_relato_do_curso).{% endcomment %}
+            <fieldset id="relatoCurso" class="w-full rounded-xl border border-indigo-100 bg-indigo-50 p-3 sm:p-4 space-y-3"
+                      {% if conclusao.aprovada %}disabled{% endif %}>
+                <legend class="px-1 text-sm font-semibold text-indigo-800"><i class="fas fa-graduation-cap mr-1.5"></i>Sobre o curso</legend>
+                <div>
+                    <label for="cursoAprendizado" class="block text-xs font-medium text-gray-700 mb-1">O que você aprendeu? <span class="text-red-500">*</span></label>
+                    <textarea name="aprendizado" id="cursoAprendizado" rows="3" required minlength="20" maxlength="4000"
+                              placeholder="Os pontos principais do curso, com as suas palavras."
+                              class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">{{ conclusao.aprendizado|default:'' }}</textarea>
+                </div>
+                <div>
+                    <label for="cursoAplicacao" class="block text-xs font-medium text-gray-700 mb-1">O que vai implementar no dia a dia? <span class="text-red-500">*</span></label>
+                    <textarea name="aplicacao" id="cursoAplicacao" rows="3" required minlength="20" maxlength="4000"
+                              placeholder="O que muda no seu trabalho a partir de agora."
+                              class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">{{ conclusao.aplicacao|default:'' }}</textarea>
+                </div>
+                <div>
+                    <p class="block text-xs font-medium text-gray-700 mb-1.5">Que nota você dá para o curso? <span class="text-red-500">*</span> <span class="font-normal text-gray-400">(0 a 10)</span></p>
+                    <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Nota para o curso">
+                        {% for n in notas_curso %}
+                        <label class="cursor-pointer">
+                            <input type="radio" name="nota_curso" value="{{ n }}" class="peer sr-only" required
+                                   {% if conclusao.nota_curso == n %}checked{% endif %}>
+                            <span class="w-9 h-9 rounded-lg border border-gray-200 bg-white flex items-center justify-center text-sm font-semibold text-gray-600 tabular-nums
+                                         peer-checked:bg-indigo-600 peer-checked:border-indigo-600 peer-checked:text-white
+                                         peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-300 hover:border-indigo-300">{{ n }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </fieldset>
+            {% endif %}
             <button type="submit" id="impBtnConcluir"
                     {% if conteudo.video_reproduzivel and not conclusao.video_concluido %}disabled{% endif %}
                     class="px-4 py-2 rounded-lg bg-emerald-500 text-white text-sm hover:bg-emerald-600
@@ -211,6 +244,9 @@
                 O que a pessoa entregou fica à vista aqui: antes só aparecia um
                 ícone de certificado, e quem conferia tinha de adivinhar o resto.
                 {% endcomment %}
+                {% if conteudo.tipo == 'CURSO' and cc.concluido and cc.aprendizado %}
+                {% include 'impulso/_relato_curso.html' with cc=cc %}
+                {% endif %}
                 {% with itens=cc.itens_entregues %}
                 {% if itens %}
                 <div class="flex flex-wrap items-center gap-1.5 mt-1.5">

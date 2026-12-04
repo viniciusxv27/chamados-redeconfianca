@@ -106,6 +106,10 @@ def _detalhe(request, conteudo):
         # Item entregue só sai antes de alguém aprovar (conteudo_detail: pode_mexer_na_entrega).
         'pode_mexer_na_entrega': not (conclusao and conclusao.aprovada),
         'pode_concluir': not (conclusao and conclusao.concluido and conclusao.aprovacao != ConclusaoConteudo.Aprovacao.RECUSADA),
+        # Curso pede relato e nota para concluir (views._ler_relato_do_curso).
+        'pede_relato_curso': conteudo.tipo == conteudo.Tipo.CURSO,
+        'relato_curso': ({'aprendizado': conclusao.aprendizado, 'aplicacao': conclusao.aplicacao,
+                          'nota_curso': conclusao.nota_curso} if conclusao else None),
         'url_web': f'/impulso/conectar/{conteudo.pk}/',
     }
 
@@ -159,7 +163,11 @@ def conteudo_concluir(request, conteudo_id):
     c = _conteudo_visivel(request, conteudo_id)
     if c is None:
         return erro('Este conteúdo não foi direcionado para você.', status.HTTP_404_NOT_FOUND)
-    _resposta, avisos = chamar_view(request, view, c.pk, post={'url': texto(request, 'url')},
+    # Curso (04/12/2026): o que aprendeu, o que vai implementar e a nota (0 a 10) vão junto.
+    _resposta, avisos = chamar_view(request, view, c.pk, post={'url': texto(request, 'url'),
+                                                               'aprendizado': texto(request, 'aprendizado'),
+                                                               'aplicacao': texto(request, 'aplicacao'),
+                                                               'nota_curso': texto(request, 'nota_curso')},
                                     arquivos={'arquivos': arquivos(request, 'arquivos')})
     problema = primeiro_erro(avisos)
     feito = ConclusaoConteudo.objects.filter(conteudo=c, user=request.user, concluido=True,

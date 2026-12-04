@@ -138,7 +138,10 @@ try:
     t('GET não decide (405)', r.status_code == 405, r.status_code)
 
     print('\n== REENVIO DEPOIS DA RECUSA ==')
-    r = cc.post(f'/impulso/conectar/{conteudo.id}/concluir/', follow=True)
+    # Curso pede o relato e a nota desde 04/12/2026.
+    r = cc.post(f'/impulso/conectar/{conteudo.id}/concluir/',
+                {'aprendizado': 'Aprendi o passo a passo do atendimento.',
+                 'aplicacao': 'Vou seguir o roteiro em todo atendimento.', 'nota_curso': '7'}, follow=True)
     c.refresh_from_db()
     t('volta para a fila', c.aprovacao == ConclusaoConteudo.Aprovacao.PENDENTE,
       c.aprovacao)
@@ -192,7 +195,8 @@ try:
     t('tem "Em conferência"', 'Em conferência' in secao)
     t('tem "Recusado"', 'Recusado' in secao)
     t('e "Concluído" só quando aprovado',
-      "c.minha_conclusao.aprovacao == 'APROVADA'" in secao)
+      # 04/12/2026: o selo vem de views._estado_da_conclusao (aprovado = concluído + APROVADA).
+      "st.estado == 'aprovado'" in secao)
 
 finally:
     transaction.set_rollback(True)

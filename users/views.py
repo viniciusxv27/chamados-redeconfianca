@@ -6479,6 +6479,52 @@ def approve_cs_transaction(request, transaction_id):
 
 
 @login_required
+@require_POST
+def edit_cs_transaction(request, transaction_id):
+    """Quem criou a solicitação de C$ edita valor, descrição e validade enquanto ela está pendente (04/12/2026)."""
+    from prizes.aprovacao_cs import EdicaoInvalida, ler_edicao, pode_editar
+    from prizes.models import CSTransaction
+
+    if not request.user.can_manage_users():
+        return JsonResponse({'error': 'Acesso negado.'}, status=403)
+    with transaction.atomic():
+        cs_transaction = (CSTransaction.objects.select_for_update(of=('self',)).select_related('user')
+                          .filter(id=transaction_id).first())
+        if cs_transaction is None:
+            return JsonResponse({'error': 'Solicitação não encontrada.'}, status=404)
+        if not pode_editar(cs_transaction, request.user):
+            if cs_transaction.status != 'PENDING':
+                return JsonResponse({'error': 'Esta solicitação já foi aprovada ou rejeitada: não dá mais para editar.'}, status=400)
+            return JsonResponse({'error': 'Só quem criou a solicitação pode editá-la.'}, status=403)
+        try:
+            novos = ler_edicao(request.POST)
+        except EdicaoInvalida as erro:
+            return JsonResponse({'error': str(erro)}, status=400)
+        antes = (cs_transaction.amount, cs_transaction.description, cs_transaction.expiration_date)
+        cs_transaction.amount = novos['amount']
+        cs_transaction.description = novos['description']
+        cs_transaction.expiration_date = novos['expiration_date']
+        cs_transaction.save(update_fields=['amount', 'description', 'expiration_date'])
+    mudou = []
+    if antes[0] != novos['amount']:
+        mudou.append(f'valor C$ {antes[0]} → C$ {novos["amount"]}')
+    if antes[1] != novos['description']:
+        mudou.append('descrição')
+    if antes[2] != novos['expiration_date']:
+        mudou.append(f'validade {antes[2] or "—"} → {novos["expiration_date"] or "—"}')
+    log_action(request.user, 'CS_CHANGE',
+               f'Solicitação de C$ #{cs_transaction.id} para {cs_transaction.user.get_full_name()} editada: '
+               + (', '.join(mudou) or 'sem mudança'), request)
+    return JsonResponse({
+        'success': True,
+        'message': 'Solicitação atualizada.' if mudou else 'Nada mudou.',
+        'amount': f'{cs_transaction.amount:.2f}',
+        'description': cs_transaction.description,
+        'expiration_date': cs_transaction.expiration_date.isoformat() if cs_transaction.expiration_date else '',
+    })
+
+
+@login_required
 @require_POST  
 def reject_cs_transaction(request, transaction_id):
     """Rejeitar uma transação C$ pendente"""

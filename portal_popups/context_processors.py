@@ -127,6 +127,22 @@ def _com_popup_do_acess(ctx, user, is_home):
 
 
 def portal_popup_gate(request):
+    """O gate de /popups/ e, na home, o aviso de C$ para aprovar (prizes/aprovacao_cs.py, 04/12/2026)."""
+    ctx = _gate_dos_popups(request)
+    resolver = getattr(request, 'resolver_match', None)
+    if not (resolver and resolver.url_name == 'home' and not resolver.namespace):
+        return ctx
+    if ctx.get('portal_popup') or ctx.get('acess_popup_login'):
+        return ctx                      # um popup por vez
+    try:
+        from prizes.aprovacao_cs import pendentes_para_aprovar
+        cs = pendentes_para_aprovar(getattr(request, 'user', None))
+    except Exception:
+        cs = None
+    return dict(ctx, cs_aprovar_popup=cs) if cs else ctx
+
+
+def _gate_dos_popups(request):
     empty = {'portal_popup': None, 'portal_popup_blocking': False}
 
     user = getattr(request, 'user', None)

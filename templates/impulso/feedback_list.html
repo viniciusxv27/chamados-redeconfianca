@@ -1,164 +1,83 @@
 {% extends 'impulso/base_impulso.html' %}
 
 {% block impulso_content %}
+{% comment %}04/12/2026: a lista é a dos feedbacks aplicados em /feedback/ — são eles que valem os pontos do Impulso.{% endcomment %}
 
 <div class="flex items-start justify-between gap-3 mb-4 flex-wrap">
-    <div>
+    <div class="min-w-0">
         <h2 class="font-semibold text-gray-800 text-lg">
             <i class="fas fa-comment-dots text-indigo-500 mr-2"></i>
             {% if ve_tudo %}Feedbacks da empresa{% elif is_gestor %}Feedbacks aplicados{% else %}Meus feedbacks{% endif %}
         </h2>
         <p class="text-xs text-gray-400 mt-0.5">
-            {% if ve_tudo %}Você vê todos os feedbacks do Impulso.
-            {% elif is_gestor %}Os feedbacks que você aplicou.
-            {% else %}Os feedbacks que você recebeu.{% endif %}
+            Os feedbacks aplicados em <a href="{% url 'feedback:dashboard' %}" class="text-indigo-600 hover:underline">Feedback</a>
+            — são eles que valem os {{ resumo.pontos|floatformat:"-2" }} pontos do Impulso no mês.
+            {% if ve_tudo %}Você vê os da empresa inteira.{% elif is_gestor %}Os que você aplicou e os da sua equipe.{% else %}Os que você recebeu.{% endif %}
         </p>
     </div>
     {% if is_gestor %}
-    <a href="{% url 'impulso:feedback_create' %}"
+    <a href="{% url 'feedback:create' %}"
        class="px-4 py-2 rounded-lg bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-600 shadow-sm">
-        <i class="fas fa-plus mr-1.5"></i>Novo feedback
+        <i class="fas fa-plus mr-1.5"></i>Aplicar feedback
     </a>
     {% endif %}
 </div>
 
 <!-- Panorama -->
-<div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+<div class="grid grid-cols-2 {% if so_os_meus %}lg:grid-cols-3{% else %}lg:grid-cols-5{% endif %} gap-3 mb-4" data-panorama-feedback>
     <div class="imp-card imp-card-hover p-4">
         <p class="text-xs text-gray-500">Feedbacks</p>
         <p class="text-3xl font-bold text-gray-900 tabular-nums">{{ resumo.total }}</p>
         <p class="text-[11px] text-gray-400 mt-0.5">{{ resumo.pessoas }} pessoa{{ resumo.pessoas|pluralize:"s" }}</p>
     </div>
-
+    {% if not so_os_meus %}
     <div class="imp-card imp-card-hover p-4">
-        <p class="text-xs text-gray-500">Nota média da IA</p>
-        {% if resumo.media %}
-        <p class="text-3xl font-bold tabular-nums {{ resumo.faixa_media.texto }}">
-            {{ resumo.media }}<span class="text-base font-normal text-gray-300">/10</span>
+        <p class="text-xs text-gray-500">Nota média</p>
+        {% if resumo.media is not None %}
+        <p class="text-3xl font-bold tabular-nums {% if resumo.media >= resumo.minimo %}text-emerald-600{% else %}text-gray-800{% endif %}">
+            {{ resumo.media }}<span class="text-base font-normal text-gray-300">/100</span>
         </p>
-        <div class="imp-bar-track h-1.5 mt-2">
-            <div class="imp-bar-fill h-1.5 {{ resumo.faixa_media.barra }}"
-                 style="width: {{ resumo.media_percentual }}%"></div>
-        </div>
         {% else %}
         <p class="text-3xl font-bold text-gray-300">—</p>
-        <p class="text-[11px] text-gray-400 mt-0.5">nenhuma análise ainda</p>
         {% endif %}
+        <p class="text-[11px] text-gray-400 mt-0.5">das notas do formulário</p>
     </div>
-
+    {% endif %}
     <div class="imp-card imp-card-hover p-4">
-        <p class="text-xs text-gray-500">Com análise</p>
-        <p class="text-3xl font-bold text-emerald-600 tabular-nums">{{ resumo.com_analise }}</p>
-        <p class="text-[11px] text-gray-400 mt-0.5">de {{ resumo.total }}</p>
+        <p class="text-xs text-gray-500">Garantem os pontos</p>
+        <p class="text-3xl font-bold text-emerald-600 tabular-nums">{{ resumo.garantem }}</p>
+        <p class="text-[11px] text-gray-400 mt-0.5">primeiro, evoluiu ou nota {{ resumo.minimo }}+</p>
     </div>
-
     <div class="imp-card imp-card-hover p-4">
-        <p class="text-xs text-gray-500">Sem análise</p>
-        <p class="text-3xl font-bold {% if resumo.sem_analise %}text-amber-600{% else %}text-gray-300{% endif %} tabular-nums">{{ resumo.sem_analise }}</p>
-        <p class="text-[11px] text-gray-400 mt-0.5">a IA tenta de novo ao abrir</p>
+        <p class="text-xs text-gray-500">Não garantem</p>
+        <p class="text-3xl font-bold {% if resumo.nao_garantem %}text-amber-600{% else %}text-gray-300{% endif %} tabular-nums">{{ resumo.nao_garantem }}</p>
+        <p class="text-[11px] text-gray-400 mt-0.5">nota não subiu nem chegou a {{ resumo.minimo }}</p>
     </div>
-
+    {% if not so_os_meus %}
     <div class="imp-card imp-card-hover p-4">
-        <p class="text-xs text-gray-500">Abaixo do esperado</p>
-        <p class="text-3xl font-bold {% if resumo.abaixo %}text-red-600{% else %}text-gray-300{% endif %} tabular-nums">{{ resumo.abaixo }}</p>
-        <p class="text-[11px] text-gray-400 mt-0.5">nota menor que 5</p>
-    </div>
-</div>
-
-{% if formal.com_nota %}
-<!-- Nota do feedback formal (módulo /feedback/) -->
-<div class="imp-card p-5 mb-4">
-    <div class="flex items-start justify-between gap-4 flex-wrap mb-3">
-        <div>
-            <h3 class="font-semibold text-gray-800 text-sm">
-                <i class="fas fa-clipboard-check text-emerald-600 mr-1.5"></i>
-                Feedback formal de {{ formal.mes|date:"F/Y" }}
-            </h3>
-            <p class="text-xs text-gray-400 mt-0.5">
-                Vem do módulo <a href="/feedback/" class="text-indigo-600 hover:underline">Feedback</a> (FM-005).
-                É esta nota que vale os {{ formal.pontos }} pontos do Impulso, garantidos de
-                <strong>três formas</strong>: primeiro feedback recebido, nota maior que a do
-                feedback anterior, ou nota {{ formal.minimo }} de 100 para cima.
-            </p>
-        </div>
-        <div class="flex items-center gap-6 text-center">
-            <div>
-                <p class="text-2xl font-bold text-gray-900 tabular-nums">{{ formal.com_nota }}</p>
-                <p class="text-[11px] text-gray-400">com nota</p>
-            </div>
-            <div>
-                <p class="text-2xl font-bold text-emerald-600 tabular-nums">{{ formal.atingiram }}</p>
-                <p class="text-[11px] text-gray-400">atingiram</p>
-            </div>
-            {% if formal.media %}
-            <div>
-                <p class="text-2xl font-bold text-gray-700 tabular-nums">{{ formal.media }}</p>
-                <p class="text-[11px] text-gray-400">média</p>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-
-    {% if formal.sem_registro %}
-    <div class="border-t border-gray-100 pt-3">
-        <p class="text-xs text-gray-500 mb-2">
-            <i class="fas fa-triangle-exclamation text-amber-500 mr-1"></i>
-            Com nota no mês e ainda sem feedback registrado aqui:
-        </p>
-        <div class="flex flex-wrap gap-2">
-            {% for d in formal.sem_registro %}
-            <span title="{{ d.motivo }}"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border
-                         {% if d.atingiu %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-amber-50 border-amber-200 text-amber-800{% endif %}">
-                {{ d.colaborador.get_full_name|default:d.colaborador.email }}
-                <strong class="tabular-nums">{{ d.nota }}</strong>
-                {% if d.nota_alta %}
-                {% elif d.primeiro %}<i class="fas fa-seedling text-[10px]" title="primeiro feedback"></i>
-                {% elif d.evoluiu %}<i class="fas fa-arrow-trend-up text-[10px]" title="nota subiu"></i>{% endif %}
-            </span>
-            {% endfor %}
-        </div>
+        <p class="text-xs text-gray-500">Sem nota</p>
+        <p class="text-3xl font-bold {% if resumo.sem_nota %}text-red-600{% else %}text-gray-300{% endif %} tabular-nums">{{ resumo.sem_nota }}</p>
+        <p class="text-[11px] text-gray-400 mt-0.5">formulário sem as notas 0-10</p>
     </div>
     {% endif %}
 </div>
-{% endif %}
 
-{% if resumo.media %}
-<!-- Distribuição das notas -->
-<div class="imp-card p-4 mb-4">
-    <div class="flex items-center justify-between mb-2">
-        <p class="text-xs font-semibold text-gray-600">Distribuição das notas</p>
-        <p class="text-[11px] text-gray-400">clique numa faixa para filtrar</p>
-    </div>
-    <div class="flex h-3 rounded-full overflow-hidden bg-gray-100">
-        {% for f in resumo.faixas %}{% if f.n %}
-        <div class="{{ f.barra }} transition-all" style="width: {{ f.pct }}%"
-             title="{{ f.rotulo }}: {{ f.n }}"></div>
-        {% endif %}{% endfor %}
-    </div>
-    <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2.5">
-        {% for f in resumo.faixas %}
-        <a href="?situacao={% if f.chave == 'abaixo' %}atencao{% else %}com_analise{% endif %}"
-           class="flex items-center gap-1.5 text-[11px] hover:underline {% if f.n %}text-gray-600{% else %}text-gray-300 pointer-events-none{% endif %}">
-            <span class="w-2 h-2 rounded-full {{ f.ponto }} {% if not f.n %}opacity-30{% endif %}"></span>
-            {{ f.rotulo }} <span class="tabular-nums font-semibold">{{ f.n }}</span>
-        </a>
-        {% endfor %}
-    </div>
-</div>
-{% endif %}
+<p class="text-[11px] text-gray-500 -mt-2 mb-4" data-tres-caminhos>
+    <i class="fas fa-circle-info text-indigo-400 mr-1"></i>O feedback do mês garante os {{ resumo.pontos|floatformat:"-2" }} pontos por um de três caminhos:
+    é o primeiro feedback recebido, tem nota maior que a do anterior ou tem nota {{ resumo.minimo }} ou mais (de 100).
+</p>
 
 <!-- Filtros -->
 <form method="get" class="imp-card p-3 mb-4 flex flex-wrap items-end gap-2">
     <div class="flex-1 min-w-[180px]">
-        <label class="block text-[11px] text-gray-500 mb-1">Buscar</label>
-        <input type="text" name="q" value="{{ f_busca }}" placeholder="nome ou trecho do texto…"
+        <label class="block text-[11px] text-gray-500 mb-1" for="fbBusca">Buscar</label>
+        <input type="text" name="q" id="fbBusca" value="{{ f_busca }}" placeholder="nome ou trecho do texto…"
                class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
     </div>
     {% if colaboradores %}
-    <div>
-        <label class="block text-[11px] text-gray-500 mb-1">Colaborador</label>
-        <select name="colaborador" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+    <div class="min-w-0 max-w-full">
+        <label class="block text-[11px] text-gray-500 mb-1" for="fbColaborador">Colaborador</label>
+        <select name="colaborador" id="fbColaborador" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm max-w-full">
             <option value="">Todos</option>
             {% for c in colaboradores %}
             <option value="{{ c.id }}" {% if f_colaborador == c.id %}selected{% endif %}>{{ c.get_full_name|default:c.email }}</option>
@@ -167,9 +86,9 @@
     </div>
     {% endif %}
     {% if gestores %}
-    <div>
-        <label class="block text-[11px] text-gray-500 mb-1">Gestor</label>
-        <select name="gestor" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+    <div class="min-w-0 max-w-full">
+        <label class="block text-[11px] text-gray-500 mb-1" for="fbGestor">Aplicado por</label>
+        <select name="gestor" id="fbGestor" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm max-w-full">
             <option value="">Todos</option>
             {% for g in gestores %}
             <option value="{{ g.id }}" {% if f_gestor == g.id %}selected{% endif %}>{{ g.get_full_name|default:g.email }}</option>
@@ -178,19 +97,20 @@
     </div>
     {% endif %}
     <div>
-        <label class="block text-[11px] text-gray-500 mb-1">Mês</label>
-        <select name="mes" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+        <label class="block text-[11px] text-gray-500 mb-1" for="fbMes">Mês</label>
+        <select name="mes" id="fbMes" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
             <option value="">Todos</option>
             {% for m in meses %}<option value="{{ m }}" {% if f_mes == m %}selected{% endif %}>{{ m }}</option>{% endfor %}
         </select>
     </div>
     <div>
-        <label class="block text-[11px] text-gray-500 mb-1">Situação</label>
-        <select name="situacao" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+        <label class="block text-[11px] text-gray-500 mb-1" for="fbSituacao">Situação</label>
+        <select name="situacao" id="fbSituacao" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
             <option value="">Todas</option>
-            <option value="com_analise" {% if f_situacao == 'com_analise' %}selected{% endif %}>Com análise</option>
-            <option value="sem_analise" {% if f_situacao == 'sem_analise' %}selected{% endif %}>Sem análise</option>
-            <option value="atencao" {% if f_situacao == 'atencao' %}selected{% endif %}>Abaixo do esperado</option>
+            <option value="conta" {% if f_situacao == 'conta' %}selected{% endif %}>O que conta no mês</option>
+            <option value="garante" {% if f_situacao == 'garante' %}selected{% endif %}>Garante os pontos</option>
+            <option value="nao_garante" {% if f_situacao == 'nao_garante' %}selected{% endif %}>Não garante</option>
+            {% if not so_os_meus %}<option value="sem_nota" {% if f_situacao == 'sem_nota' %}selected{% endif %}>Sem nota</option>{% endif %}
         </select>
     </div>
     <button class="px-4 py-1.5 rounded-lg bg-gray-800 text-white text-sm hover:bg-gray-900">Filtrar</button>
@@ -202,68 +122,57 @@
 <!-- Cards -->
 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
     {% for fb in feedbacks %}
-    <a href="{% url 'impulso:feedback_detail' fb.id %}"
-       class="imp-card imp-card-hover p-4 block group">
+    {% with d=fb.avaliacao %}
+    <a href="{% url 'feedback:detail' fb.id %}" data-feedback="{{ fb.id }}"
+       class="imp-card imp-card-hover p-4 block group min-w-0">
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
                 <p class="font-semibold text-gray-900 truncate group-hover:text-indigo-700">
-                    {{ fb.colaborador.get_full_name|default:fb.colaborador.email }}
+                    {{ fb.evaluatee.get_full_name|default:fb.evaluatee.email }}
                 </p>
                 <p class="text-[11px] text-gray-400 mt-0.5">
-                    {{ fb.referencia_mes|date:"F/Y" }} · por {{ fb.gestor.get_full_name|default:fb.gestor.email }}
+                    {{ fb.data|date:"d/m/Y" }} · por {{ fb.evaluator.get_full_name|default:fb.evaluator.email }}
                 </p>
             </div>
-
-            {% if fb.nota_ia is not None %}
-            {% with faixa=fb.faixa_da_nota %}
-            <div class="flex-shrink-0 text-center">
-                <div class="w-12 h-12 rounded-full flex items-center justify-center {{ faixa.fundo }} border-2 {{ faixa.borda }}">
-                    <span class="text-base font-bold {{ faixa.texto_forte }} tabular-nums">{{ fb.nota_ia }}</span>
-                </div>
-                <span class="block text-[10px] {{ faixa.texto }} mt-1 font-medium">
-                    <i class="fas {{ faixa.icone }}"></i>
-                </span>
+            {% if d and not so_os_meus %}
+            <div class="flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center border-2
+                        {% if d.atingiu %}bg-emerald-50 border-emerald-300{% else %}bg-amber-50 border-amber-300{% endif %}"
+                 title="Nota do formulário (0-100)">
+                <span class="text-sm font-bold tabular-nums {% if d.atingiu %}text-emerald-700{% else %}text-amber-700{% endif %}">{{ d.nota|floatformat:"-1" }}</span>
             </div>
-            {% endwith %}
-            {% else %}
-            <div class="flex-shrink-0 w-12 h-12 rounded-full border-2 border-dashed border-gray-200 flex items-center justify-center">
-                <i class="fas fa-robot text-gray-300 text-xs"></i>
+            {% elif not d %}
+            <div class="flex-shrink-0 w-12 h-12 rounded-full border-2 border-dashed border-gray-200 flex items-center justify-center" title="Sem nota">
+                <i class="fas fa-minus text-gray-300 text-xs"></i>
             </div>
             {% endif %}
         </div>
 
-        {% if fb.nota_ia is not None %}
-        {% with faixa=fb.faixa_da_nota %}
-        <div class="imp-bar-track h-1.5 mt-3">
-            <div class="imp-bar-fill h-1.5 {{ faixa.barra }}" style="width: {{ fb.nota_percentual }}%"></div>
-        </div>
-        <p class="text-[11px] {{ faixa.texto }} mt-1.5 font-medium">{{ faixa.rotulo }}</p>
-        {% endwith %}
-        {% endif %}
-
-        {% if fb.formal %}
-        <div class="mt-3 rounded-lg px-3 py-2 border {% if fb.formal.atingiu %}bg-emerald-50 border-emerald-100{% else %}bg-amber-50 border-amber-100{% endif %}">
-            <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] {% if fb.formal.atingiu %}text-emerald-800{% else %}text-amber-800{% endif %} font-semibold">
-                    <i class="fas fa-clipboard-check mr-1"></i>Feedback formal do mês
+        {% if d %}
+        <div class="mt-3 rounded-lg px-3 py-2 border {% if d.atingiu %}bg-emerald-50 border-emerald-100{% else %}bg-amber-50 border-amber-100{% endif %}">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-[11px] font-semibold {% if d.atingiu %}text-emerald-800{% else %}text-amber-800{% endif %}">
+                    {% if d.atingiu %}<i class="fas fa-circle-check mr-1"></i>Garante {{ resumo.pontos|floatformat:"-2" }} pts
+                    {% else %}<i class="fas fa-circle-exclamation mr-1"></i>Não garante os pontos{% endif %}
                 </span>
-                <span class="text-sm font-bold {% if fb.formal.atingiu %}text-emerald-700{% else %}text-amber-700{% endif %} tabular-nums">
-                    {{ fb.formal.nota }}<span class="text-[10px] font-normal">/100</span>
-                </span>
+                {% if fb.conta_no_mes %}
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700" data-conta-no-mes>conta no mês</span>
+                {% else %}
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500" title="Outro feedback do mesmo mês vale mais para esta pessoa">outro do mês vale</span>
+                {% endif %}
             </div>
-            <p class="text-[11px] {% if fb.formal.atingiu %}text-emerald-700/80{% else %}text-amber-700/80{% endif %} mt-0.5">
-                {% if fb.formal.atingiu %}garante{% else %}não garante{% endif %}
-                {{ formal.pontos }} pts · {{ fb.formal.motivo }}
+            <p class="text-[11px] mt-0.5 {% if d.atingiu %}text-emerald-700/80{% else %}text-amber-700/80{% endif %}">
+                {% if so_os_meus %}{% if d.nota_alta %}nota alta{% elif d.primeiro %}primeiro feedback recebido{% elif d.evoluiu %}a nota subiu em relação ao anterior{% else %}a nota não subiu nem chegou à faixa alta{% endif %}{% else %}{{ d.motivo }}{% endif %}
             </p>
         </div>
+        {% else %}
+        <p class="mt-3 text-[11px] text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>Formulário sem as notas 0-10: não vale pontos.</p>
         {% endif %}
 
-        <p class="text-xs text-gray-500 mt-3 line-clamp-3 leading-relaxed">
-            {% if fb.ai_summary %}{{ fb.resumo_curto|truncatewords:28 }}
-            {% else %}<span class="text-amber-600"><i class="fas fa-hourglass-half mr-1"></i>Análise da IA ainda não gerada — abrir o feedback dispara uma nova tentativa.</span>
-            {% endif %}
-        </p>
+        {% if fb.pontos_fortes %}
+        <p class="text-xs text-gray-500 mt-3 line-clamp-3 leading-relaxed"><span class="font-semibold text-gray-600">Pontos fortes:</span> {{ fb.pontos_fortes|truncatewords:28 }}</p>
+        {% endif %}
     </a>
+    {% endwith %}
     {% empty %}
     <div class="imp-card p-10 text-center text-gray-400 md:col-span-2 xl:col-span-3">
         <i class="fas fa-comment-slash text-gray-200 text-4xl mb-3 block"></i>
@@ -271,7 +180,7 @@
         Nenhum feedback com esses filtros.
         <a href="{% url 'impulso:feedback_list' %}" class="text-indigo-600 hover:underline">limpar filtros</a>
         {% else %}
-        Nenhum feedback ainda.
+        Nenhum feedback aplicado ainda.
         {% endif %}
     </div>
     {% endfor %}
