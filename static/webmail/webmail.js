@@ -366,6 +366,12 @@
             E.entrada = !opcoes.silencioso;
             E.lista = d.mensagens; E.total = d.total; E.paginas = d.paginas;
             sincronizou(true);
+            if (d.regras_movidas) {
+                // As regras de pasta levaram o que chegou: os números das pastas mudam.
+                aviso(d.regras_movidas === 1 ? '1 mensagem foi para a pasta da sua regra' : `${d.regras_movidas} mensagens foram para as pastas das suas regras`,
+                    {icone: 'fa-folder-tree', acao: {rotulo: 'Regras', fn: () => mostrarOrganizar()}});
+                recarregarPastas();
+            }
             if (E.msg) { const aberta = E.lista.find(m => m.uid === E.msg.uid); if (aberta) aberta.lida = true; }
             E.lista.forEach(m => lembrarContato(m.de));
             const visiveis = new Set(E.lista.map(m => m.uid));
@@ -594,8 +600,32 @@
         }
     }
 
-    function listaPessoas(pessoas) {
-        return (pessoas || []).map(p => `<span title="${esc(p.email)}">${esc(eu(p.email) ? 'mim' : nomeDe(p))}</span>`).join(', ');
+    // Para/Cc compactos (05/12/2026): "Reduzir a visualização das pessoas em cópia". Aparecem as
+    // primeiras pessoas e um "+N" que abre o resto (e fecha de novo); sobra de uma só aparece direto.
+    const PESSOAS_VISIVEIS = 3;
+    function listaPessoas(pessoas, opcoes) {
+        opcoes = opcoes || {};
+        const lista = pessoas || [];
+        const limite = opcoes.limite || PESSOAS_VISIVEIS;
+        const fmt = opcoes.completo
+            ? p => `<span title="${esc(p.email)}">${esc(p.nome ? `${p.nome} <${p.email}>` : p.email)}</span>`
+            : p => `<span title="${esc(p.email)}">${esc(eu(p.email) ? 'mim' : nomeDe(p))}</span>`;
+        if (lista.length <= limite + 1) return lista.map(fmt).join(', ');
+        const resto = lista.slice(limite);
+        const dica = resto.slice(0, 12).map(p => p.email).join(', ') + (resto.length > 12 ? ', …' : '');
+        return lista.slice(0, limite).map(fmt).join(', ')
+            + `<span class="wm-pessoas-resto" hidden>, ${resto.map(fmt).join(', ')}</span>`
+            + `<button type="button" class="wm-pessoas-mais" data-pessoas-mais="${resto.length}" data-rotulo="${esc(opcoes.rotulo || 'pessoas')}" aria-expanded="false"
+                aria-label="Mostrar mais ${resto.length} ${esc(opcoes.rotulo || 'pessoas')}" title="${esc(dica)}">+${resto.length}</button>`;
+    }
+    function alternarPessoas(botao) {
+        const resto = botao.previousElementSibling;
+        if (!resto || !resto.classList.contains('wm-pessoas-resto')) return;
+        const abrir = resto.hidden;
+        resto.hidden = !abrir;
+        botao.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+        botao.textContent = abrir ? 'mostrar menos' : '+' + botao.dataset.pessoasMais;
+        botao.setAttribute('aria-label', abrir ? 'Mostrar menos' : `Mostrar mais ${botao.dataset.pessoasMais} ${botao.dataset.rotulo || 'pessoas'}`);
     }
 
     function iconeAnexo(mime, nome) {
@@ -656,13 +686,13 @@
                         <span class="font-bold text-[15px]" style="color:var(--wm-texto)">${esc(nomeDe(remetente))}</span>
                         ${remetente.nome && remetente.email ? `<span class="text-[12px]" style="color:var(--wm-texto-3)">&lt;${esc(remetente.email)}&gt;</span>` : ''}
                     </div>
-                    <div class="wm-detalhes mt-0.5">para ${listaPessoas(msg.para) || '—'}${temCc ? `, cc ${listaPessoas(msg.cc)}` : ''}
-                        <button type="button" data-ler="detalhes" class="ml-1" title="Detalhes"><i class="fas fa-caret-down"></i></button></div>
+                    <div class="wm-detalhes mt-0.5">para ${listaPessoas(msg.para, {rotulo: 'destinatários'}) || '—'}${temCc ? ` · cc ${listaPessoas(msg.cc, {limite: 2, rotulo: 'pessoas em cópia'})}` : ''}
+                        <button type="button" data-ler="detalhes" class="ml-1" title="Detalhes" aria-label="Detalhes do cabeçalho"><i class="fas fa-caret-down"></i></button></div>
                     <div class="wm-detalhes hidden mt-2 p-3 rounded-xl text-[12px] leading-6" id="wmDetalhes" style="background:var(--wm-fundo)">
                         <div><strong>De:</strong> ${esc(nomeDe(remetente))} &lt;${esc(remetente.email)}&gt;</div>
                         ${(msg.responder_para || []).length ? `<div><strong>Responder para:</strong> ${esc(msg.responder_para.map(p => p.email).join(', '))}</div>` : ''}
-                        <div><strong>Para:</strong> ${esc((msg.para || []).map(p => p.nome ? `${p.nome} <${p.email}>` : p.email).join(', ') || '—')}</div>
-                        ${temCc ? `<div><strong>Cc:</strong> ${esc(msg.cc.map(p => p.nome ? `${p.nome} <${p.email}>` : p.email).join(', '))}</div>` : ''}
+                        <div><strong>Para:</strong> ${listaPessoas(msg.para, {completo: true, limite: 5, rotulo: 'destinatários'}) || '—'}</div>
+                        ${temCc ? `<div><strong>Cc:</strong> ${listaPessoas(msg.cc, {completo: true, limite: 5, rotulo: 'pessoas em cópia'})}</div>` : ''}
                         <div><strong>Data:</strong> ${esc(dataLonga(msg.data))}</div>
                     </div>
                 </div>
@@ -1111,6 +1141,8 @@
                     <span><strong>Avisar quando chegar e-mail</strong><br><small>Notificação no celular (app do portal) e no computador, mesmo com o portal fechado.</small></span></label>
                 <button type="button" class="wm-botao mt-2 text-[12.5px]" id="wmPrefPermitir"><i class="fas fa-bell"></i><span>Permitir notificações neste aparelho</span></button>
                 <p class="text-[11px] mt-1" style="color:var(--wm-texto-3)" id="wmPrefPermissao"></p></div>
+            <div class="mt-4"><label class="wm-rotulo">Pastas e regras</label>
+                <button type="button" class="wm-botao text-[12.5px]" id="wmPrefOrganizar"><i class="fas fa-folder-tree"></i><span>Organizar pastas e regras (para onde cada e-mail vai)</span></button></div>
             <div class="flex items-center justify-between gap-3 mt-6 pt-5 border-t flex-wrap" style="border-color:var(--wm-borda)">
                 <button type="button" id="wmDesconectar" class="text-[13px] font-semibold text-red-600 hover:underline"><i class="fas fa-power-off mr-1"></i>Desconectar e apagar a senha</button>
                 <div class="flex gap-2"><button type="button" class="wm-botao" data-fechar>Cancelar</button>
@@ -1152,6 +1184,7 @@
             } catch (e) { /* o navegador recusou o pedido */ }
             setTimeout(textoPermissao, 1500);
         });
+        $('#wmPrefOrganizar', fundo).addEventListener('click', () => { fundo.remove(); mostrarOrganizar(); });
         $('#wmDesconectar', fundo).addEventListener('click', () => {
             if (!confirm('Desconectar o e-mail do portal? A senha guardada é apagada e você precisará entrar de novo para usar a caixa aqui. (Seus e-mails continuam no servidor.)')) return;
             const f = cria(`<form method="post" action="${esc(URL.desconectar)}"><input type="hidden" name="csrfmiddlewaretoken" value="${esc(tokenCsrf())}"></form>`);
@@ -1185,6 +1218,298 @@
             aviso(`Pasta “${nome.trim()}” criada`);
             carregarPastas();
         } catch (e) { aviso(e.message, {erro: true}); }
+    }
+
+    // ── Organizar: pastas e regras (05/12/2026) ───────────────────────────
+    // Pedido: "Configurar corretamente as pastas pra ficar organizado, não tem a opção de configurar,
+    // configurar se sempre os emails daquele endereço especifico vai ir para a pasta e essas coisas".
+    // Pastas da pessoa: criar (também dentro de outra), renomear e apagar (só vazia); as do sistema
+    // (Entrada, Enviados, Rascunhos, Lixeira, Spam, Arquivo) ficam como estão. Regras: "e-mails de
+    // <endereço ou domínio> vão sempre para a pasta X" — a caixa de entrada aplica sozinha ao listar.
+    function nomeDaPasta(p) { return p.papel ? p.nome : (p.caminho || p.nome); }
+    function pastaPorId(id) { return E.pastas.find(p => p.id === id); }
+    // Destinos de regra: as pastas da pessoa primeiro; das do sistema, só Arquivo, Spam e Lixeira
+    // (e-mail que chega não tem por que ir para Enviados ou Rascunhos).
+    function opcoesDestino(selecionada) {
+        const opcao = p => `<option value="${esc(p.id)}" ${p.id === selecionada ? 'selected' : ''}>${esc(nomeDaPasta(p))}</option>`;
+        const minhas = E.pastas.filter(p => !p.papel), sistema = E.pastas.filter(p => ['arquivo', 'spam', 'lixeira'].includes(p.papel));
+        return `<option value="" disabled ${selecionada && pastaPorId(selecionada) ? '' : 'selected'}>Escolha a pasta…</option>`
+            + (minhas.length ? `<optgroup label="Suas pastas">${minhas.map(opcao).join('')}</optgroup>` : '')
+            + (sistema.length ? `<optgroup label="Do sistema">${sistema.map(opcao).join('')}</optgroup>` : '');
+    }
+    function textoRegra(r) {
+        const pasta = pastaPorId(r.pasta);
+        return `E-mails ${r.dominio ? 'do domínio' : 'de'} <strong>${esc(r.remetente)}</strong>`
+            + (r.assunto ? ` com “${esc(r.assunto)}” no assunto` : '')
+            + ` <i class="fas fa-arrow-right text-[10px] mx-0.5" style="color:var(--wm-texto-3)" aria-hidden="true"></i><span class="sr-only">vão para</span> `
+            + `<strong>${esc(pasta ? nomeDaPasta(pasta) : (r.pasta_nome || r.pasta))}</strong>`
+            + (pasta ? '' : ' <span class="wm-org-alerta"><i class="fas fa-triangle-exclamation"></i>a pasta não existe mais</span>');
+    }
+    // "Nova pasta…" ao lado da escolha do destino: cria e já deixa escolhida.
+    async function novaPastaPara(select) {
+        const nome = prompt('Nome da nova pasta:');
+        if (!nome || !nome.trim()) return;
+        const form = new FormData();
+        form.append('nome', nome.trim());
+        try {
+            const d = await api(URL.criarPasta, {method: 'POST', form: form});
+            await carregarPastas();
+            select.innerHTML = opcoesDestino(d.id);
+            aviso(`Pasta “${nome.trim()}” criada`);
+        } catch (e) { aviso(e.message, {erro: true}); }
+    }
+    async function depoisDeMover(movidas) {
+        if (!movidas) return;
+        carregarPastas();
+        if (E.pasta === 'INBOX') carregarLista({silencioso: E.lista.length > 0});
+    }
+
+    async function mostrarOrganizar() {
+        await carregarPastas();
+        let regras = [];
+        const fundo = modal(`<div class="p-6 wm-org" id="wmOrganizar">
+            <div class="flex items-center justify-between"><h3 class="text-lg font-bold"><i class="fas fa-folder-tree mr-2" style="color:var(--wm-laranja)"></i>Pastas e regras</h3>
+            <button type="button" class="wm-icone-botao" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
+
+            <h4 class="wm-org-titulo mt-5">Suas pastas</h4>
+            <p class="wm-org-ajuda">As pastas do sistema ficam como estão. As suas dá para renomear e, vazias, apagar.</p>
+            <div class="wm-org-lista" id="wmOrgPastas"></div>
+            <form class="wm-org-form mt-2" id="wmOrgNovaPasta" autocomplete="off">
+                <input class="wm-campo" name="nome" maxlength="80" required placeholder="Nome da nova pasta" aria-label="Nome da nova pasta">
+                <select class="wm-campo" name="pai" aria-label="Onde criar"><option value="">no primeiro nível</option>
+                    ${E.pastas.filter(p => !p.papel).map(p => `<option value="${esc(p.id)}">dentro de ${esc(nomeDaPasta(p))}</option>`).join('')}</select>
+                <button type="submit" class="wm-botao-primario"><i class="fas fa-folder-plus"></i>Criar</button>
+            </form>
+
+            <h4 class="wm-org-titulo mt-7">Regras: para onde cada e-mail vai</h4>
+            <p class="wm-org-ajuda">Valem para a caixa de entrada: o que chegar do remetente vai direto para a pasta escolhida.
+                Use o e-mail completo (nome@empresa.com) ou só o domínio (empresa.com) para pegar todo mundo de lá.</p>
+            <div class="wm-org-lista" id="wmOrgRegras"><div class="wm-esqueleto h-10"></div></div>
+            <form class="wm-org-regra mt-3" id="wmOrgNovaRegra" autocomplete="off">
+                <div><label class="wm-rotulo" for="wmOrgRemetente">E-mails de</label>
+                    <input class="wm-campo" id="wmOrgRemetente" name="remetente" maxlength="254" required placeholder="nome@empresa.com ou empresa.com"></div>
+                <div><label class="wm-rotulo" for="wmOrgAssunto">Com o assunto contendo <span style="font-weight:400;color:var(--wm-texto-3)">(opcional)</span></label>
+                    <input class="wm-campo" id="wmOrgAssunto" name="assunto" maxlength="200" placeholder="ex.: Boleto"></div>
+                <div><label class="wm-rotulo" for="wmOrgPasta">Vão sempre para a pasta</label>
+                    <div class="flex gap-2"><select class="wm-campo" id="wmOrgPasta" name="pasta" required>${opcoesDestino('')}</select>
+                    <button type="button" class="wm-botao whitespace-nowrap" data-org="nova-pasta-destino" title="Criar uma pasta nova para esta regra"><i class="fas fa-folder-plus"></i><span class="hidden sm:inline">Nova</span></button></div></div>
+                <label class="wm-interruptor"><input type="checkbox" name="aplicar" checked>
+                    <span><strong>Mover também os que já estão na caixa de entrada</strong><br><small>Sem marcar, a regra vale só para o que chegar daqui para a frente.</small></span></label>
+                <div class="flex justify-end"><button type="submit" class="wm-botao-primario"><i class="fas fa-plus"></i>Criar regra</button></div>
+            </form>
+            <div class="flex items-center justify-between gap-3 mt-6 pt-5 border-t flex-wrap" style="border-color:var(--wm-borda)">
+                <button type="button" class="wm-botao" id="wmOrgAplicar"><i class="fas fa-wand-magic-sparkles"></i>Aplicar agora às mensagens que já estão na caixa</button>
+                <button type="button" class="wm-botao" data-fechar>Fechar</button></div>
+        </div>`);
+        $('.wm-modal', fundo).classList.add('wm-modal-largo');
+
+        function desenharPastasOrg() {
+            const usadas = {};
+            regras.forEach(r => { usadas[r.pasta] = (usadas[r.pasta] || 0) + 1; });
+            $('#wmOrgPastas', fundo).innerHTML = E.pastas.map(p => {
+                const sistema = !!p.papel;
+                const recuo = sistema ? '' : `style="padding-left:${0.7 + Math.min(p.nivel, 4) * 0.9}rem"`;
+                const qtd = `<span class="wm-org-qtd" title="${p.total} mensage${p.total === 1 ? 'm' : 'ns'}">${p.total || 0}</span>`;
+                const acoes = sistema
+                    ? '<span class="wm-org-selo" title="Pasta do sistema: não muda de nome nem pode ser apagada"><i class="fas fa-lock"></i>do sistema</span>'
+                    : `<button type="button" class="wm-icone-botao" data-org="renomear" data-id="${esc(p.id)}" title="Renomear" aria-label="Renomear a pasta ${esc(p.nome)}"><i class="fas fa-pen"></i></button>
+                       <button type="button" class="wm-icone-botao" data-org="apagar" data-id="${esc(p.id)}" ${p.total ? 'aria-disabled="true"' : ''}
+                           title="${p.total ? 'Esvazie a pasta antes de apagar' : 'Apagar a pasta'}" aria-label="Apagar a pasta ${esc(p.nome)}"><i class="far fa-trash-can"></i></button>`;
+                return `<div class="wm-org-item" ${recuo}><i class="fas ${ICONE_PAPEL[p.papel] || 'fa-folder'} wm-org-icone"></i>
+                    <span class="flex-1 min-w-0 truncate" title="${esc(p.caminho || p.nome)}">${esc(p.nome)}</span>
+                    ${usadas[p.id] ? `<span class="wm-org-selo" title="Regras que mandam e-mails para esta pasta"><i class="fas fa-filter"></i>${usadas[p.id]}</span>` : ''}
+                    ${qtd}${acoes}</div>`;
+            }).join('');
+        }
+        function desenharRegras() {
+            const caixa = $('#wmOrgRegras', fundo);
+            if (!regras.length) {
+                caixa.innerHTML = '<p class="wm-org-vazio"><i class="fas fa-filter mr-1"></i>Nenhuma regra ainda. Crie abaixo ou, com um e-mail aberto, use <strong>⋮ › Sempre mover e-mails deste remetente para…</strong></p>';
+                return;
+            }
+            caixa.innerHTML = regras.map(r => `<div class="wm-org-item ${r.ativa ? '' : 'wm-org-desligada'}">
+                <input type="checkbox" class="wm-org-chave" data-org="ativa" data-id="${r.id}" ${r.ativa ? 'checked' : ''} aria-label="Regra ligada" title="${r.ativa ? 'Ligada — desmarque para pausar' : 'Pausada — marque para ligar'}">
+                <div class="flex-1 min-w-0 text-[13px] leading-5"><div>${textoRegra(r)}</div>
+                    <p class="text-[11px]" style="color:var(--wm-texto-3)">${r.movidas ? `${r.movidas} mensage${r.movidas === 1 ? 'm movida' : 'ns movidas'}${r.ultima_aplicacao ? ' · a última ' + esc(relativo(r.ultima_aplicacao)) : ''}` : 'Nenhuma mensagem movida ainda'}${r.ativa ? '' : ' · pausada'}</p></div>
+                <button type="button" class="wm-icone-botao" data-org="aplicar-regra" data-id="${r.id}" title="Aplicar agora esta regra ao que está na caixa de entrada" aria-label="Aplicar agora esta regra" ${r.ativa ? '' : 'disabled'}><i class="fas fa-wand-magic-sparkles"></i></button>
+                <button type="button" class="wm-icone-botao" data-org="apagar-regra" data-id="${r.id}" title="Apagar a regra" aria-label="Apagar a regra"><i class="far fa-trash-can"></i></button></div>`).join('');
+        }
+        async function carregarRegras() {
+            try {
+                regras = (await api(URL.regras)).regras || [];
+            } catch (e) {
+                $('#wmOrgRegras', fundo).innerHTML = `<p class="wm-org-vazio">${esc(e.message)}</p>`;
+                return;
+            }
+            desenharRegras();
+            desenharPastasOrg();
+        }
+        async function aplicar(id) {
+            const form = new FormData();
+            if (id) form.append('id', id);
+            const botao = id ? null : $('#wmOrgAplicar', fundo);
+            if (botao) botao.disabled = true;
+            try {
+                const d = await api(URL.aplicarRegras, {method: 'POST', form: form});
+                regras = d.regras || regras;
+                desenharRegras();
+                aviso(d.movidas ? (d.movidas === 1 ? '1 mensagem movida' : `${d.movidas} mensagens movidas`) : 'Nada para mover: a caixa de entrada já está em ordem',
+                    {icone: 'fa-folder-tree'});
+                await depoisDeMover(d.movidas);
+                desenharPastasOrg();
+            } catch (e) { aviso(e.message, {erro: true}); }
+            finally { if (botao) botao.disabled = false; }
+        }
+
+        desenharPastasOrg();
+        carregarRegras();
+
+        $('#wmOrgNovaPasta', fundo).addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const f = ev.target;
+            const form = new FormData();
+            form.append('nome', f.nome.value.trim());
+            form.append('pai', f.pai.value);
+            try {
+                await api(URL.criarPasta, {method: 'POST', form: form});
+                aviso(`Pasta “${f.nome.value.trim()}” criada`);
+                f.nome.value = '';
+                await carregarPastas();
+                f.pai.innerHTML = '<option value="">no primeiro nível</option>' + E.pastas.filter(p => !p.papel).map(p => `<option value="${esc(p.id)}">dentro de ${esc(nomeDaPasta(p))}</option>`).join('');
+                $('#wmOrgPasta', fundo).innerHTML = opcoesDestino($('#wmOrgPasta', fundo).value);
+                desenharPastasOrg();
+            } catch (e) { aviso(e.message, {erro: true}); }
+        });
+        $('#wmOrgNovaRegra', fundo).addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const f = ev.target;
+            const form = new FormData();
+            form.append('remetente', f.remetente.value);
+            form.append('assunto', f.assunto.value);
+            form.append('pasta', f.pasta.value);
+            form.append('aplicar', f.aplicar.checked ? '1' : '0');
+            const botao = $('button[type="submit"]', f);
+            botao.disabled = true;
+            try {
+                const d = await api(URL.salvarRegra, {method: 'POST', form: form});
+                aviso('Regra criada' + (d.movidas ? ` · ${d.movidas === 1 ? '1 mensagem movida' : d.movidas + ' mensagens movidas'}` : ''), {icone: 'fa-folder-tree'});
+                f.remetente.value = ''; f.assunto.value = '';
+                await carregarRegras();
+                await depoisDeMover(d.movidas);
+                desenharPastasOrg();
+            } catch (e) { aviso(e.message, {erro: true}); }
+            finally { botao.disabled = false; }
+        });
+        $('#wmOrgAplicar', fundo).addEventListener('click', () => aplicar(null));
+        fundo.addEventListener('change', async ev => {
+            const chave = ev.target.closest('[data-org="ativa"]');
+            if (!chave) return;
+            const form = new FormData();
+            form.append('id', chave.dataset.id);
+            form.append('ativa', chave.checked ? '1' : '0');
+            try {
+                const d = await api(URL.salvarRegra, {method: 'POST', form: form});
+                regras = regras.map(r => r.id === d.regra.id ? d.regra : r);
+                desenharRegras();
+            } catch (e) { chave.checked = !chave.checked; aviso(e.message, {erro: true}); }
+        });
+        fundo.addEventListener('click', async ev => {
+            const b = ev.target.closest('[data-org]');
+            if (!b || b.dataset.org === 'ativa') return;
+            const id = b.dataset.id;
+            if (b.dataset.org === 'nova-pasta-destino') { await novaPastaPara($('#wmOrgPasta', fundo)); desenharPastasOrg(); return; }
+            if (b.dataset.org === 'aplicar-regra') { aplicar(id); return; }
+            if (b.dataset.org === 'apagar-regra') {
+                if (!confirm('Apagar esta regra? Os e-mails já movidos continuam onde estão.')) return;
+                const form = new FormData();
+                form.append('id', id);
+                try {
+                    await api(URL.apagarRegra, {method: 'POST', form: form});
+                    regras = regras.filter(r => String(r.id) !== String(id));
+                    desenharRegras(); desenharPastasOrg();
+                    aviso('Regra apagada');
+                } catch (e) { aviso(e.message, {erro: true}); }
+                return;
+            }
+            const p = pastaPorId(id);
+            if (!p) return;
+            if (b.dataset.org === 'renomear') {
+                const nome = prompt('Novo nome da pasta:', p.nome);
+                if (!nome || !nome.trim() || nome.trim() === p.nome) return;
+                const form = new FormData();
+                form.append('pasta', p.id);
+                form.append('nome', nome.trim());
+                try {
+                    const d = await api(URL.renomearPasta, {method: 'POST', form: form});
+                    aviso(`Pasta renomeada para “${nome.trim()}”`);
+                    const aberta = E.pasta === p.id || E.pasta.startsWith(p.id + (p.delim || '\u0000'));
+                    await carregarPastas();
+                    if (aberta) irParaPasta(d.id + E.pasta.slice(p.id.length), {forcar: true});
+                    await carregarRegras();
+                } catch (e) { aviso(e.message, {erro: true}); }
+            } else if (b.dataset.org === 'apagar') {
+                if (p.total) { aviso(`Esvazie a pasta “${p.nome}” antes: ela tem ${p.total} mensage${p.total === 1 ? 'm' : 'ns'}.`, {erro: true}); return; }
+                const n = regras.filter(r => r.pasta === p.id).length;
+                if (!confirm(`Apagar a pasta “${p.nome}”?` + (n ? ` ${n === 1 ? 'A regra que manda' : `As ${n} regras que mandam`} e-mails para ela também ${n === 1 ? 'será apagada' : 'serão apagadas'}.` : ''))) return;
+                const form = new FormData();
+                form.append('pasta', p.id);
+                try {
+                    await api(URL.apagarPasta, {method: 'POST', form: form});
+                    aviso(`Pasta “${p.nome}” apagada`);
+                    if (E.pasta === p.id) irParaPasta('INBOX', {forcar: true});
+                    await carregarPastas();
+                    await carregarRegras();
+                } catch (e) { aviso(e.message, {erro: true}); }
+            }
+        });
+    }
+
+    // Do e-mail aberto: "Sempre mover e-mails deste remetente para…" (o endereço ou o domínio dele).
+    async function regraDoRemetente(msg) {
+        const email = ((msg.de || {}).email || '').toLowerCase();
+        if (!email) return;
+        if (!E.pastas.length) await carregarPastas();
+        const dominio = email.split('@')[1] || '';
+        const fundo = modal(`<form class="p-6" id="wmRegraRapida" autocomplete="off">
+            <div class="flex items-center justify-between"><h3 class="text-lg font-bold"><i class="fas fa-folder-tree mr-2" style="color:var(--wm-laranja)"></i>Sempre mover para uma pasta</h3>
+            <button type="button" class="wm-icone-botao" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
+            <fieldset class="mt-5"><legend class="wm-rotulo">E-mails de</legend>
+                <label class="wm-interruptor"><input type="radio" name="remetente" value="${esc(email)}" checked>
+                    <span><strong>${esc(email)}</strong><br><small>só este endereço${msg.de.nome ? ` (${esc(msg.de.nome)})` : ''}</small></span></label>
+                ${dominio ? `<label class="wm-interruptor mt-2"><input type="radio" name="remetente" value="${esc(dominio)}">
+                    <span><strong>qualquer pessoa de @${esc(dominio)}</strong><br><small>o domínio inteiro</small></span></label>` : ''}
+            </fieldset>
+            <div class="mt-4"><label class="wm-rotulo" for="wmRegraPasta">Vão sempre para a pasta</label>
+                <div class="flex gap-2"><select class="wm-campo" id="wmRegraPasta" name="pasta" required>${opcoesDestino(msg.pasta !== 'INBOX' ? msg.pasta : '')}</select>
+                <button type="button" class="wm-botao whitespace-nowrap" id="wmRegraNovaPasta" title="Criar uma pasta nova"><i class="fas fa-folder-plus"></i><span class="hidden sm:inline">Nova</span></button></div></div>
+            <label class="wm-interruptor mt-4"><input type="checkbox" name="aplicar" checked>
+                <span><strong>Mover também os que já estão na caixa de entrada</strong><br><small>Inclusive este e-mail, se ele estiver lá.</small></span></label>
+            <div class="flex items-center justify-between gap-3 mt-6 pt-5 border-t flex-wrap" style="border-color:var(--wm-borda)">
+                <button type="button" class="text-[12.5px] font-semibold" style="color:var(--wm-laranja-escuro)" id="wmRegraTodas"><i class="fas fa-list-check mr-1"></i>Ver todas as regras</button>
+                <div class="flex gap-2"><button type="button" class="wm-botao" data-fechar>Cancelar</button>
+                <button type="submit" class="wm-botao-primario"><i class="fas fa-check"></i>Criar regra</button></div></div></form>`);
+        $('#wmRegraNovaPasta', fundo).addEventListener('click', () => novaPastaPara($('#wmRegraPasta', fundo)));
+        $('#wmRegraTodas', fundo).addEventListener('click', () => { fundo.remove(); mostrarOrganizar(); });
+        $('#wmRegraRapida', fundo).addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const f = ev.target;
+            const form = new FormData();
+            form.append('remetente', f.querySelector('input[name="remetente"]:checked').value);
+            form.append('pasta', f.pasta.value);
+            form.append('aplicar', f.aplicar.checked ? '1' : '0');
+            const botao = $('button[type="submit"]', f);
+            botao.disabled = true;
+            try {
+                const d = await api(URL.salvarRegra, {method: 'POST', form: form});
+                fundo.remove();
+                const destino = pastaPorId(d.regra.pasta);
+                aviso(`Regra criada: ${d.regra.remetente} → ${destino ? nomeDaPasta(destino) : d.regra.pasta_nome}`
+                    + (d.movidas ? ` · ${d.movidas === 1 ? '1 mensagem movida' : d.movidas + ' mensagens movidas'}` : ''), {icone: 'fa-folder-tree'});
+                // O e-mail aberto foi junto para a pasta: a leitura fecha.
+                if (d.movidas && E.msg && E.msg.uid === msg.uid && msg.pasta === 'INBOX') fecharLeitura();
+                await depoisDeMover(d.movidas);
+            } catch (e) { aviso(e.message, {erro: true}); botao.disabled = false; }
+        });
     }
 
     // ── Contatos (sugestões do campo Para) ────────────────────────────────
@@ -1623,6 +1948,8 @@
     function fecharPastasMovel() { app.classList.remove('wm-pastas-abertas'); }
 
     app.addEventListener('click', ev => {
+        const maisPessoas = ev.target.closest('[data-pessoas-mais]');
+        if (maisPessoas) { alternarPessoas(maisPessoas); return; }
         const wm = ev.target.closest('[data-wm]');
         if (wm) {
             const qual = wm.dataset.wm;
@@ -1645,6 +1972,7 @@
             }
             else if (qual === 'atalhos') mostrarAtalhos();
             else if (qual === 'nova-pasta') novaPasta();
+            else if (qual === 'organizar') { fecharPastasMovel(); mostrarOrganizar(); }
             else if (qual === 'abrir-pastas') app.classList.add('wm-pastas-abertas');
             else if (qual === 'fechar-pastas') fecharPastasMovel();
             else if (qual === 'selecionar-todas') {
@@ -1734,6 +2062,7 @@
                 {rotulo: 'Encaminhar', icone: 'fas fa-share', fn: () => encaminhar(msg)},
                 {rotulo: 'Encaminhar como anexo (.eml)', icone: 'fas fa-paperclip', fn: () => encaminharComoAnexo([msg])},
                 {rotulo: 'Abrir em outra janela', icone: 'fas fa-up-right-from-square', fn: () => abrirEmJanela(msg.uid, msg.pasta)},
+                ...((msg.de || {}).email ? [{rotulo: 'Sempre mover e-mails deste remetente para…', icone: 'fas fa-folder-tree', fn: () => regraDoRemetente(msg)}] : []),
                 {rotulo: 'Imprimir', icone: 'fas fa-print', fn: () => { const f = $('iframe', leituraEl); if (f && f.contentWindow) f.contentWindow.print(); }},
                 {rotulo: 'Baixar original (.eml)', icone: 'fas fa-file-arrow-down', fn: () => { window.location.href = URL.original + '?' + new URLSearchParams({pasta: msg.pasta, uid: msg.uid}); }},
                 {rotulo: 'Mostrar imagens', icone: 'far fa-image', fn: () => abrirMensagem(msg.uid, {imagens: true, semHistorico: true, ler: true})},

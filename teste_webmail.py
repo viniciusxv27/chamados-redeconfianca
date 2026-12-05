@@ -11,31 +11,62 @@ formato cru do imaplib — BODYSTRUCTURE, literais, APPENDUID — para o código
 verdade (webmail/cliente.py) ser exercitado inteiro, sem rede. O SMTP também é
 dublê: nada sai daqui.
 
-Caches em memória, transação desfeita no fim: não grava nada no banco.
+Banco descartável (05/12/2026): sqlite numa pasta temporária, com o schema direto dos
+models — a tabela das regras de pasta (webmail_regrapasta) só existe no Postgres
+compartilhado depois do `migrate webmail`, e assim nada deste teste chega perto dele.
+Caches em memória, transação desfeita no fim.
 """
 import os
+import pathlib
 import re
 import sys
+import tempfile
 from email import message_from_bytes, policy
 from email.message import EmailMessage
 
 import django
 
+PASTA_TESTE = pathlib.Path(tempfile.mkdtemp(prefix='zz-webmail-'))
+(PASTA_TESTE / 'zz_webmail_settings.py').write_text(f"""
+from redeconfianca.settings import *              # noqa: F401,F403
+
+DATABASES = {{'default': {{'ENGINE': 'django.db.backends.sqlite3',
+                          'NAME': r'{PASTA_TESTE}/banco.sqlite3'}}}}
+
+
+class SemMigrations:
+    def __contains__(self, item):
+        return True
+
+    def __getitem__(self, item):
+        return None
+
+
+MIGRATION_MODULES = SemMigrations()
+USE_S3 = False
+MEDIA_ROOT = r'{PASTA_TESTE}/media'
+STORAGES = {{
+    'default': {{'BACKEND': 'django.core.files.storage.FileSystemStorage'}},
+    'staticfiles': {{'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}},
+}}
+CACHES = {{n: {{'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-webmail-' + n}}
+          for n in CACHES}}
+""", encoding='utf-8')
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'redeconfianca.settings')
+sys.path.insert(0, str(PASTA_TESTE))
+os.environ['DJANGO_SETTINGS_MODULE'] = 'zz_webmail_settings'
 os.environ.setdefault('RC_VARREDURA_ROTINA', '0')
 
 from django.conf import settings
 
-settings.CACHES = {
-    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-webmail'},
-    'local': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-webmail-2'},
-}
 django.setup()
 
+from django.core.management import call_command
 from django.test.utils import setup_test_environment
 
 setup_test_environment()
+call_command('migrate', run_syncdb=True, verbosity=0)
 if 'testserver' not in settings.ALLOWED_HOSTS:
     settings.ALLOWED_HOSTS.append('testserver')
 
@@ -137,6 +168,8 @@ class ServidorFalso:
         self.enviados = []
         self.buscas = []
         self.literal_mais = False
+        self.comandos = []               # UID MOVE/COPY/EXPUNGE… na ordem (regras de pasta)
+        self.respeitar_datas = False     # SINCE/BEFORE de verdade (só nos testes das regras)
 
     def guardar(self, pasta, dados, flags=(), data=None):
         uid = self.proximo[pasta]
@@ -147,6 +180,13 @@ class ServidorFalso:
 
 
 SERVIDOR = ServidorFalso()
+
+
+def _dia(texto):
+    """'5-Dec-2026' ou '05-Dec-2026 10:00:00 -0300' → date (como o SINCE/BEFORE do IMAP compara)."""
+    from datetime import date
+    dia, mes, ano = texto.split()[0].split('-')
+    return date(int(ano), cliente._MESES.index(mes.title()) + 1, int(dia))
 
 
 class IMAPFalso:
@@ -221,6 +261,28 @@ class IMAPFalso:
     def subscribe(self, pasta):
         return 'OK', [b'ok']
 
+    def unsubscribe(self, pasta):
+        return 'OK', [b'ok']
+
+    def rename(self, antiga, nova):
+        antiga, nova = self._nome(antiga), self._nome(nova)
+        if antiga not in SERVIDOR.pastas or nova in SERVIDOR.pastas:
+            return 'NO', [b'Rename failed']
+        for nome in list(SERVIDOR.pastas):                 # as subpastas vão junto, como no Dovecot
+            if nome == antiga or nome.startswith(antiga + '/'):
+                alvo = nova + nome[len(antiga):]
+                SERVIDOR.pastas[alvo] = SERVIDOR.pastas.pop(nome)
+                SERVIDOR.proximo[alvo] = SERVIDOR.proximo.pop(nome)
+        return 'OK', [b'Rename completed']
+
+    def delete(self, pasta):
+        nome = self._nome(pasta)
+        if nome not in SERVIDOR.pastas or nome == self.sel:
+            return 'NO', [b'Delete failed']
+        del SERVIDOR.pastas[nome]
+        del SERVIDOR.proximo[nome]
+        return 'OK', [b'Delete completed']
+
     def append(self, pasta, flags, data, dados):
         nome = self._nome(pasta)
         uid = SERVIDOR.guardar(nome, dados, re.findall(r'\\\w+', flags or ''))
@@ -239,6 +301,7 @@ class IMAPFalso:
 
     def uid(self, comando, *args):
         comando = comando.upper()
+        SERVIDOR.comandos.append(comando)
         caixa = SERVIDOR.pastas[self.sel]
         if comando == 'SORT':
             # (REVERSE ARRIVAL) UTF-8 <critérios>: a busca e depois a data de chegada.
@@ -272,19 +335,27 @@ class IMAPFalso:
                     continue
                 a = args[i].upper()
                 if a in ('SUBJECT', 'FROM', 'TO', 'CC'):
-                    achadas = [m for m in achadas if texto in cabecalho(m, a)]
+                    valor = texto
+                    if i + 1 < len(args) and isinstance(args[i + 1], str) and args[i + 1].startswith('"'):
+                        i += 1                     # valor entre aspas (regras de pasta: FROM "dominio")
+                        valor = self._nome(args[i]).lower()
+                    achadas = [m for m in achadas if valor in cabecalho(m, a)]
                 elif a == 'UID':
                     i += 1
                     quais = {int(u) for u in args[i].split(',')}
                     achadas = [m for m in achadas if m.uid in quais]
                 elif a == 'BEFORE':
                     i += 1
+                    if SERVIDOR.respeitar_datas:
+                        achadas = [m for m in achadas if _dia(m.data) < _dia(args[i])]
                 elif a == 'UNSEEN':
                     achadas = [m for m in achadas if '\\Seen' not in m.flags]
                 elif a == 'FLAGGED':
                     achadas = [m for m in achadas if '\\Flagged' in m.flags]
                 elif a == 'SINCE':
                     i += 1
+                    if SERVIDOR.respeitar_datas:
+                        achadas = [m for m in achadas if _dia(m.data) >= _dia(args[i])]
                 elif a == 'HEADER':
                     campo, valor = args[i + 1], args[i + 2]
                     achadas = [m for m in achadas if valor.lower() in (m.msg.get(campo) or '').lower()]
@@ -703,6 +774,233 @@ try:
     html = cc.get('/email/').content.decode()
     t('quem não conectou o e-mail não pede contador nem vê bolinha',
       'data-atualizar="1"' not in html and re.search(r'id="rc-email-badge"[^>]*class="[^"]*hidden', html) is not None)
+
+    print('\n== PARA/CC COMPACTOS (05/12/2026) ==')
+    # Pedido: "Reduzir a visualização das pessoas em cópia".
+    from webmail import views as wv_c
+    pessoas = [{'nome': f'P{i}', 'email': f'p{i}@x.com'} for i in range(7)]
+    t('até 4 pessoas: todas aparecem (sem "+1")', wv_c._compactar(pessoas[:4]) == {'visiveis': pessoas[:4], 'resto': []})
+    t('7 pessoas: 3 aparecem e 4 ficam no "+4"', len(wv_c._compactar(pessoas)['visiveis']) == 3
+      and len(wv_c._compactar(pessoas)['resto']) == 4)
+    muitos = EmailMessage()
+    muitos['From'] = 'chefe@redeconfianca.com.br'
+    muitos['To'] = 'ana.souza@redeconfianca.com.br, joao@redeconfianca.com.br'
+    muitos['Cc'] = ', '.join(f'"Pessoa {i}" <pessoa{i}@redeconfianca.com.br>' for i in range(9))
+    muitos['Subject'] = 'Reunião geral'
+    muitos['Date'] = 'Thu, 08 Oct 2026 09:00:00 -0300'
+    muitos.set_content('Pauta em anexo.')
+    u_muitos = SERVIDOR.guardar('INBOX', muitos.as_bytes(), flags=['\\Seen'])
+    corpo = c.get(f'/email/janela/?pasta=INBOX&uid={u_muitos}').content.decode()
+    t('janela: cc longo mostra 3 pessoas e "+6"', 'data-mais="wmCcResto"' in corpo and '>+6</button>' in corpo
+      and 'id="wmCcResto" hidden' in corpo and corpo.count('Pessoa ') == 9, corpo.count('Pessoa '))
+    t('janela: o "+N" é botão acessível (aria-expanded/aria-controls)',
+      'aria-expanded="false" aria-controls="wmCcResto"' in corpo)
+    t('janela: Para curto fica inteiro (sem "+N")', 'data-mais="wmParaResto"' not in corpo)
+    t('janela: na impressão sai a lista inteira', '.pessoas .resto[hidden] { display: inline !important; }' in corpo)
+    SERVIDOR.pastas['INBOX'] = [m for m in SERVIDOR.pastas['INBOX'] if m.uid != u_muitos]
+    js = open('static/webmail/webmail.js', encoding='utf-8').read()
+    t('caixa: leitura com Para/Cc compactos e "+N" que abre e fecha', 'data-pessoas-mais' in js
+      and 'function alternarPessoas' in js and "listaPessoas(msg.cc, {limite: 2" in js)
+    css = open('static/webmail/webmail.css', encoding='utf-8').read()
+    t('caixa: "+N" com cor no tema escuro', 'html.dark .wm-msg .wm-pessoas-mais' in css)
+
+    print('\n== PASTAS E REGRAS (05/12/2026) ==')
+    # Pedido: "Configurar corretamente as pastas pra ficar organizado ... configurar se sempre os
+    # emails daquele endereço especifico vai ir para a pasta". O servidor volta como estava no fim.
+    from webmail.models import RegraPasta
+    from webmail import avisos
+    foto = {k: [(m, set(m.flags)) for m in v] for k, v in SERVIDOR.pastas.items()}
+    foto_proximo = dict(SERVIDOR.proximo)
+    SERVIDOR.respeitar_datas = True
+    cliente.esquecer(conta.pk)
+    from datetime import date as _date
+
+    def hoje_imap():
+        d = _date.today()
+        return f'{d.day:02d}-{cliente._MESES[d.month - 1]}-{d.year} 10:00:00 -0300'
+
+    nr = cliente.normalizar_remetente
+    t('remetente: "Nome <E-MAIL>" vira só o endereço', nr('Fulano <JOAO@Fornecedor.com>') == 'joao@fornecedor.com')
+    t('remetente: "@dominio" vira o domínio', nr('@Fornecedor.com') == 'fornecedor.com' and nr('fornecedor.com') == 'fornecedor.com')
+    ruins = 0
+    for valor in ('', 'nada', 'joão@x.com', '"x"@y.com', 'a@b', 'x y.com'):
+        try:
+            nr(valor)
+        except cliente.ErroEmail:
+            ruins += 1
+    t('remetente inválido (vazio, sem domínio, acento, aspas) é recusado', ruins == 6, ruins)
+    rc = cliente.regra_casa
+    t('regra por e-mail: só o endereço exato (joana.carlos@ não entra)',
+      rc({'remetente': 'carlos@fornecedor.com'}, 'Carlos@Fornecedor.com')
+      and not rc({'remetente': 'carlos@fornecedor.com'}, 'joana.carlos@fornecedor.com'))
+    t('regra por domínio: subdomínio entra, .com.br não',
+      rc({'remetente': 'fornecedor.com'}, 'nf@sub.fornecedor.com') and not rc({'remetente': 'fornecedor.com'}, 'nf@fornecedor.com.br'))
+    t('assunto sem diferença de acento e maiúscula', rc({'remetente': 'x.com', 'assunto': 'relatorio'}, 'a@x.com', 'RELATÓRIO de maio')
+      and not rc({'remetente': 'x.com', 'assunto': 'boleto'}, 'a@x.com', 'Relatório'))
+
+    # Pastas: criar dentro de outra, e as do sistema ficam como estão.
+    r = c.post('/email/api/pastas/criar/', {'nome': 'Fornecedores'})
+    r2 = c.post('/email/api/pastas/criar/', {'nome': 'Boletos', 'pai': 'Fornecedores'})
+    t('criar pasta e subpasta', r.json().get('id') == 'Fornecedores' and r2.json().get('id') == 'Fornecedores/Boletos'
+      and 'Fornecedores/Boletos' in SERVIDOR.pastas, r2.content[:200])
+    erros = []
+    for url, dados in (('renomear', {'pasta': 'Sent', 'nome': 'Velhos'}), ('renomear', {'pasta': 'INBOX', 'nome': 'Entrada'}),
+                       ('apagar', {'pasta': 'Trash'}), ('apagar', {'pasta': 'INBOX'}), ('apagar', {'pasta': 'Drafts'})):
+        r = c.post(f'/email/api/pastas/{url}/', dados)
+        erros.append(r.status_code == 400 and 'sistema' in r.json().get('erro', ''))
+    t('pastas do sistema não são renomeadas nem apagadas', all(erros) and all(p in SERVIDOR.pastas for p in ('INBOX', 'Sent', 'Trash', 'Drafts')), erros)
+    r = c.post('/email/api/pastas/apagar/', {'pasta': 'Projetos'})
+    t('pasta com mensagens não é apagada', r.status_code == 400 and 'vazia' in r.json()['erro'] and 'Projetos' in SERVIDOR.pastas, r.json())
+    r = c.post('/email/api/pastas/apagar/', {'pasta': 'Fornecedores'})
+    t('pasta com subpastas não é apagada', r.status_code == 400 and 'subpastas' in r.json()['erro'] and 'Fornecedores' in SERVIDOR.pastas)
+    r = c.post('/email/api/pastas/renomear/', {'pasta': 'Projetos', 'nome': 'a/b'})
+    t('renomear com a barra (o separador) é recusado', r.status_code == 400 and 'Projetos' in SERVIDOR.pastas)
+    r = c.post('/email/api/pastas/renomear/', {'pasta': 'Nao Existe', 'nome': 'X'})
+    t('renomear pasta que não existe: 404', r.status_code == 404)
+
+    # Regras.
+    r = c.post('/email/api/regras/salvar/', {'remetente': 'Carlos <carlos@fornecedor.com>', 'pasta': 'Fornecedores/Boletos', 'aplicar': '0'})
+    regra = RegraPasta.objects.filter(conta=conta).first()
+    t('criar regra (endereço do remetente)', r.status_code == 200 and regra is not None and regra.remetente == 'carlos@fornecedor.com'
+      and regra.pasta_nome == 'Fornecedores/Boletos' and r.json()['movidas'] == 0, r.content[:300])
+    r = c.post('/email/api/regras/salvar/', {'remetente': 'carlos@fornecedor.com', 'pasta': 'Fornecedores/Boletos'})
+    t('a mesma regra de novo não duplica', r.status_code == 200 and RegraPasta.objects.filter(conta=conta).count() == 1)
+    r = c.post('/email/api/regras/salvar/', {'remetente': 'carlos@fornecedor.com', 'pasta': 'INBOX'})
+    r2 = c.post('/email/api/regras/salvar/', {'remetente': 'carlos@fornecedor.com', 'pasta': 'Nao Existe'})
+    r3 = c.post('/email/api/regras/salvar/', {'remetente': 'carlos', 'pasta': 'Projetos'})
+    t('regra para a entrada, para pasta inexistente ou com remetente ruim: recusada',
+      r.status_code == r2.status_code == r3.status_code == 400 and RegraPasta.objects.filter(conta=conta).count() == 1)
+    d = c.get('/email/api/regras/').json()
+    t('listar as regras', d['ok'] and [x['remetente'] for x in d['regras']] == ['carlos@fornecedor.com']
+      and d['regras'][0]['dominio'] is False)
+
+    # Aplicação automática ao listar a entrada: só o que chegou desde a regra, e só o remetente exato.
+    u_boleto = SERVIDOR.guardar('INBOX', mensagem_texto('Boleto de dezembro', de='"Carlos" <carlos@fornecedor.com>'), data=hoje_imap())
+    u_joana = SERVIDOR.guardar('INBOX', mensagem_texto('Oi', de='joana.carlos@fornecedor.com'), data=hoje_imap())
+    u_nf = SERVIDOR.guardar('INBOX', mensagem_texto('Nota fiscal', de='nf@fornecedor.com.br'), data=hoje_imap())
+    u_rel = SERVIDOR.guardar('INBOX', mensagem_texto('Relatório mensal', de='rh@sub.empresa-x.com'), data=hoje_imap())
+    from email.utils import parseaddr
+    antigos_carlos = [m.uid for m in SERVIDOR.pastas['INBOX'] if parseaddr(m.msg.get('From') or '')[1] == 'carlos@fornecedor.com'
+                      and m.uid != u_boleto]
+    SERVIDOR.comandos.clear()
+    d = c.get('/email/api/lista/?pasta=INBOX').json()
+    na_entrada = [m.uid for m in SERVIDOR.pastas['INBOX']]
+    t('ao listar a entrada, a regra leva o que chegou', d['regras_movidas'] == 1 and u_boleto not in na_entrada
+      and [m.assunto for m in SERVIDOR.pastas['Fornecedores/Boletos']] == ['Boleto de dezembro'], d.get('regras_movidas'))
+    t('a lista já vem sem a mensagem movida', u_boleto not in [m['uid'] for m in d['mensagens']])
+    t('remetente parecido (joana.carlos@) fica na entrada', u_joana in na_entrada)
+    t('o que já estava antes da regra fica (é o "Aplicar agora")', antigos_carlos and all(u in na_entrada for u in antigos_carlos),
+      antigos_carlos)
+    t('moveu com UID MOVE', 'MOVE' in SERVIDOR.comandos, SERVIDOR.comandos)
+    regra.refresh_from_db()
+    t('a regra conta o que moveu', regra.movidas == 1 and regra.ultima_aplicacao is not None)
+    SERVIDOR.comandos.clear()
+    buscas_antes = len(SERVIDOR.buscas)
+    d = c.get('/email/api/lista/?pasta=INBOX').json()
+    t('sem nada novo na entrada, a regra nem vai ao servidor', d['regras_movidas'] == 0
+      and not any('"carlos@fornecedor.com"' in a for a in SERVIDOR.buscas[buscas_antes:]), SERVIDOR.buscas[buscas_antes:])
+    d = c.get('/email/api/lista/?pasta=Projetos').json()
+    t('outra pasta listada não aplica regras', d['regras_movidas'] == 0)
+
+    # "Aplicar agora às mensagens que já estão na caixa".
+    r = c.post('/email/api/regras/aplicar/').json()
+    t('aplicar agora leva o que já estava na entrada', r['ok'] and r['movidas'] == len(antigos_carlos)
+      and not any(u in [m.uid for m in SERVIDOR.pastas['INBOX']] for u in antigos_carlos)
+      and r['regras'][0]['movidas'] == 1 + len(antigos_carlos), r)
+
+    # Regra por domínio + assunto, criada já aplicando (como o atalho do e-mail aberto).
+    r = c.post('/email/api/regras/salvar/', {'remetente': '@empresa-x.com', 'assunto': 'relatório', 'pasta': 'Projetos', 'aplicar': '1'}).json()
+    t('regra por domínio e assunto, aplicada na hora', r['ok'] and r['movidas'] == 1 and r['regra']['dominio']
+      and 'Relatório mensal' in [m.assunto for m in SERVIDOR.pastas['Projetos']], r)
+    r = c.post('/email/api/regras/salvar/', {'remetente': 'fornecedor.com', 'pasta': 'Fornecedores', 'aplicar': '1'}).json()
+    na_entrada = [m.uid for m in SERVIDOR.pastas['INBOX']]
+    t('domínio leva joana.carlos@fornecedor.com e deixa nf@fornecedor.com.br', r['movidas'] == 1
+      and u_joana not in na_entrada and u_nf in na_entrada, r)
+
+    # Pausar, e o que a pessoa pôs de volta na entrada.
+    regra_dom = RegraPasta.objects.get(conta=conta, remetente='fornecedor.com')
+    r = c.post('/email/api/regras/salvar/', {'id': regra_dom.pk, 'ativa': '0'}).json()
+    regra_dom.refresh_from_db()
+    t('pausar a regra (só o interruptor)', r['ok'] and not regra_dom.ativa and regra_dom.pasta == 'Fornecedores')
+    u_pausa = SERVIDOR.guardar('INBOX', mensagem_texto('Cotação', de='vendas@fornecedor.com'), data=hoje_imap())
+    c.get('/email/api/lista/?pasta=INBOX')
+    t('regra pausada não move', u_pausa in [m.uid for m in SERVIDOR.pastas['INBOX']])
+    c.post('/email/api/regras/salvar/', {'id': regra_dom.pk, 'ativa': '1'})
+    u_volta = SERVIDOR.guardar('INBOX', mensagem_texto('Boleto que eu restaurei', de='carlos@fornecedor.com'), data=hoje_imap())
+    avisos.ignorar(conta.pk, [u_volta])
+    d = c.get('/email/api/lista/?pasta=INBOX').json()
+    na_entrada = [m.uid for m in SERVIDOR.pastas['INBOX']]
+    t('ligada de novo: leva o que chegou', u_pausa not in na_entrada and d['regras_movidas'] == 1, d['regras_movidas'])
+    t('o que a pessoa restaurou para a entrada não é levado de novo sozinho', u_volta in na_entrada)
+
+    # Servidor sem MOVE: COPY + \Deleted + EXPUNGE.
+    sessao = cliente._SESSOES[conta.pk]
+    sessao.caps.discard('MOVE')
+    SERVIDOR.comandos.clear()
+    r = c.post('/email/api/regras/aplicar/', {'id': regra.pk}).json()
+    t('sem MOVE: copia, marca \\Deleted e apaga da entrada', r['movidas'] == 1 and u_volta not in [m.uid for m in SERVIDOR.pastas['INBOX']]
+      and SERVIDOR.comandos[-3:] == ['COPY', 'STORE', 'EXPUNGE']
+      and 'Boleto que eu restaurei' in [m.assunto for m in SERVIDOR.pastas['Fornecedores/Boletos']], SERVIDOR.comandos)
+    sessao.caps.add('MOVE')
+
+    # Renomear leva as regras junto (a pasta e as subpastas).
+    r = c.post('/email/api/pastas/renomear/', {'pasta': 'Fornecedores', 'nome': 'Parceiros'})
+    regra.refresh_from_db(); regra_dom.refresh_from_db()
+    t('renomear pasta (as subpastas vão junto)', r.json().get('id') == 'Parceiros' and 'Parceiros/Boletos' in SERVIDOR.pastas
+      and 'Fornecedores' not in SERVIDOR.pastas, r.content[:200])
+    t('as regras seguem a pasta renomeada', regra_dom.pasta == 'Parceiros' and regra.pasta == 'Parceiros/Boletos', (regra_dom.pasta, regra.pasta))
+
+    # Apagar pasta vazia apaga as regras dela; regra com pasta que sumiu é pulada.
+    c.post('/email/api/pastas/criar/', {'nome': 'Vazia'})
+    c.post('/email/api/regras/salvar/', {'remetente': 'ninguem@vazio.com', 'pasta': 'Vazia', 'aplicar': '0'})
+    r = c.post('/email/api/pastas/apagar/', {'pasta': 'Vazia'}).json()
+    t('apagar pasta vazia (e a regra dela)', r['ok'] and r['regras_apagadas'] == 1 and 'Vazia' not in SERVIDOR.pastas
+      and not RegraPasta.objects.filter(conta=conta, pasta='Vazia').exists(), r)
+    RegraPasta.objects.filter(pk=regra_dom.pk).update(ativa=False)    # fica só a regra da pasta que vai sumir
+    del SERVIDOR.pastas['Parceiros/Boletos']
+    cliente.esquecer(conta.pk)
+    u_orfa = SERVIDOR.guardar('INBOX', mensagem_texto('Sem destino', de='carlos@fornecedor.com'), data=hoje_imap())
+    r = c.get('/email/api/lista/?pasta=INBOX')
+    t('regra com pasta que não existe mais: pulada, a caixa abre normal', r.status_code == 200
+      and u_orfa in [m.uid for m in SERVIDOR.pastas['INBOX']])
+
+    # Só a própria conta mexe nas regras.
+    sem_conta = Client()
+    sem_conta.force_login(beto)
+    r = sem_conta.post('/email/api/regras/apagar/', {'id': regra.pk})
+    t('outra pessoa não apaga regra de ninguém', r.status_code in (401, 404) and RegraPasta.objects.filter(pk=regra.pk).exists(),
+      r.status_code)
+    r = c.post('/email/api/regras/apagar/', {'id': regra.pk}).json()
+    t('apagar a regra', r['ok'] and not RegraPasta.objects.filter(pk=regra.pk).exists())
+    r = c.post('/email/api/regras/apagar/', {'id': regra.pk})
+    t('apagar regra que não existe: 404', r.status_code == 404)
+
+    # Tela: onde configurar.
+    caixa_html = c.get('/email/').content.decode()
+    t('caixa: botão "Pastas e regras" e as URLs novas', 'data-wm="organizar"' in caixa_html
+      and '/email/api/regras/salvar/' in caixa_html and '/email/api/pastas/renomear/' in caixa_html
+      and 'webmail.js?v=17' in caixa_html)
+    t('caixa: atalho no e-mail aberto e botão "Aplicar agora"', 'Sempre mover e-mails deste remetente para' in js
+      and 'Aplicar agora às mensagens que já estão na caixa' in js and 'function mostrarOrganizar' in js)
+
+    # Trocar de caixa (outro e-mail) apaga as regras da caixa antiga.
+    c.post('/email/api/regras/salvar/', {'remetente': 'x@y.com', 'pasta': 'Projetos', 'aplicar': '0'})
+    SERVIDOR.usuarios['ana.outra@redeconfianca.com.br'] = 'outra-senha'
+    c.post('/email/conectar/', {'email': 'ana.outra@redeconfianca.com.br', 'senha': 'outra-senha'})
+    t('trocar o e-mail ligado apaga as regras da caixa antiga', not RegraPasta.objects.filter(conta=conta).exists())
+    c.post('/email/conectar/', {'email': 'ana.souza@redeconfianca.com.br', 'senha': 'S3nh@-Çerta'})
+    conta.refresh_from_db()
+
+    # O servidor volta como estava, para os testes seguintes.
+    SERVIDOR.pastas = {k: [m for m, _f in v] for k, v in foto.items()}
+    for v in foto.values():
+        for m, flags in v:
+            m.flags = flags
+    SERVIDOR.proximo = foto_proximo
+    SERVIDOR.respeitar_datas = False
+    RegraPasta.objects.filter(conta=conta).delete()
+    cliente.esquecer(conta.pk)
+    c.get('/email/api/pastas/')                          # a conexão de novo aberta, como antes
 
     print('\n== SENHA TROCADA NO SERVIDOR ==')
     conexoes = SERVIDOR.conexoes

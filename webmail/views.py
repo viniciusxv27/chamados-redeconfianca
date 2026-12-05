@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import cliente
 from .conteudo import limpar_assinatura
-from .models import ContaEmail
+from .models import ContaEmail, RegraPasta
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +200,9 @@ def conectar(request):
 
     conta = ContaEmail.objects.filter(usuario=request.user).first() or ContaEmail(usuario=request.user)
     trocou = conta.pk and conta.email != email
+    if trocou:
+        # Outra caixa, outras pastas: as regras da caixa antiga não valem nesta (05/12/2026).
+        RegraPasta.objects.filter(conta=conta).delete()
     conta.email = email
     conta.definir_senha(senha)
     if trocou or not conta.pk:
@@ -268,8 +271,146 @@ def api_pastas(request, conta):
 @_api
 @require_POST
 def api_criar_pasta(request, conta):
-    nome = cliente.executar(conta, lambda s: cliente.criar_pasta(s, request.POST.get('nome')))
+    nome = cliente.executar(conta, lambda s: cliente.criar_pasta(
+        s, request.POST.get('nome'), pai=(request.POST.get('pai') or '').strip()))
     return JsonResponse({'ok': True, 'id': nome})
+
+
+# ── Organizar: pastas e regras (05/12/2026) ───────────────────────────────
+# Pedido: "Configurar corretamente as pastas pra ficar organizado, não tem a opção de
+# configurar, configurar se sempre os emails daquele endereço especifico vai ir para a
+# pasta e essas coisas". Renomear e apagar (vazia) as pastas da pessoa — as do sistema
+# não — e regras "e-mails de <endereço ou domínio> vão sempre para a pasta X".
+
+MAX_REGRAS = 100
+
+
+def _regras(conta, so_ativas=False):
+    from django.db import DatabaseError
+    qs = RegraPasta.objects.filter(conta=conta)
+    if so_ativas:
+        qs = qs.filter(ativa=True)
+    try:
+        return [r.como_dict() for r in qs.order_by('pk')]
+    except DatabaseError as exc:          # tabela ainda não migrada neste banco: a caixa segue sem regras
+        logger.warning('Regras do e-mail indisponíveis: %s', exc)
+        return []
+
+
+def _registrar_movidas(conta, movidas):
+    """Conta o que cada regra moveu e zera o número do menu (a entrada mudou)."""
+    if not movidas:
+        return 0
+    from django.db.models import F
+    agora = timezone.now()
+    for pk, n in movidas.items():
+        RegraPasta.objects.filter(pk=pk, conta=conta).update(movidas=F('movidas') + n, ultima_aplicacao=agora)
+    cache.delete(chave_nao_lidas(conta.usuario_id))
+    return sum(movidas.values())
+
+
+def _ignorados(conta):
+    """Mensagens que a pessoa pôs de volta na entrada (restaurou, desfez): a regra automática não as leva."""
+    from .avisos import chave_ignorar
+    return cache.get(chave_ignorar(conta.pk)) or []
+
+
+@_api
+@require_POST
+def api_renomear_pasta(request, conta):
+    antigo = (request.POST.get('pasta') or '').strip()
+    novo, delim = cliente.executar(conta, lambda s: cliente.renomear_pasta(s, antigo, request.POST.get('nome')))
+    if novo != antigo:
+        # As regras que mandavam para ela (ou para uma subpasta dela) seguem a pasta.
+        nome = next((p['caminho'] for p in cliente.executar(conta, cliente._listar_pastas) if p['id'] == novo), novo)
+        RegraPasta.objects.filter(conta=conta, pasta=antigo).update(pasta=novo, pasta_nome=nome)
+        if delim:
+            for r in RegraPasta.objects.filter(conta=conta, pasta__startswith=antigo + delim):
+                r.pasta = novo + r.pasta[len(antigo):]
+                r.pasta_nome = ''
+                r.save(update_fields=['pasta', 'pasta_nome', 'atualizada_em'])
+    return JsonResponse({'ok': True, 'id': novo})
+
+
+@_api
+@require_POST
+def api_apagar_pasta(request, conta):
+    pasta = (request.POST.get('pasta') or '').strip()
+    cliente.executar(conta, lambda s: cliente.apagar_pasta(s, pasta))
+    regras = RegraPasta.objects.filter(conta=conta, pasta=pasta).delete()[0]
+    return JsonResponse({'ok': True, 'regras_apagadas': regras})
+
+
+@_api
+@require_GET
+def api_regras(request, conta):
+    return JsonResponse({'ok': True, 'regras': _regras(conta)})
+
+
+@_api
+@require_POST
+def api_regra_salvar(request, conta):
+    """Cria ou altera uma regra. ``aplicar=1``: move já o que está na caixa de entrada."""
+    p = request.POST
+    regra = None
+    if p.get('id'):
+        regra = RegraPasta.objects.filter(conta=conta, pk=_int(p.get('id'), 0)).first()
+        if regra is None:
+            return JsonResponse({'ok': False, 'erro': 'Regra não encontrada.'}, status=404)
+    if regra is not None and 'remetente' not in p:
+        regra.ativa = p.get('ativa') == '1'          # só ligar/desligar
+        regra.save(update_fields=['ativa', 'atualizada_em'])
+        return JsonResponse({'ok': True, 'regra': regra.como_dict(), 'movidas': 0})
+
+    remetente = cliente.normalizar_remetente(p.get('remetente'))
+    assunto = ' '.join((p.get('assunto') or '').split())[:200]
+    pasta = (p.get('pasta') or '').strip()
+    destino = next((x for x in cliente.executar(conta, cliente._listar_pastas) if x['id'] == pasta), None)
+    if destino is None:
+        return JsonResponse({'ok': False, 'erro': 'Escolha a pasta para onde os e-mails vão.'}, status=400)
+    if destino['papel'] == 'entrada':
+        return JsonResponse({'ok': False, 'erro': 'Escolha uma pasta diferente da caixa de entrada.'}, status=400)
+    if regra is None:
+        # A mesma regra de novo (mesmo remetente e assunto): só troca a pasta.
+        regra = RegraPasta.objects.filter(conta=conta, remetente=remetente, assunto__iexact=assunto).first()
+    if regra is None:
+        if RegraPasta.objects.filter(conta=conta).count() >= MAX_REGRAS:
+            return JsonResponse({'ok': False, 'erro': f'Limite de {MAX_REGRAS} regras: apague alguma antes.'},
+                                status=400)
+        regra = RegraPasta(conta=conta)
+    regra.remetente, regra.assunto, regra.pasta = remetente, assunto, pasta
+    regra.pasta_nome = destino['caminho'] if not destino['papel'] else destino['nome']
+    if 'ativa' in p or not regra.pk:
+        regra.ativa = p.get('ativa', '1') == '1'
+    regra.save()
+    movidas = 0
+    if p.get('aplicar') == '1' and regra.ativa:
+        movidas = _registrar_movidas(conta, cliente.executar(
+            conta, lambda s: cliente.aplicar_regras(s, [regra.como_dict()])))
+        regra.refresh_from_db()
+    return JsonResponse({'ok': True, 'regra': regra.como_dict(), 'movidas': movidas})
+
+
+@_api
+@require_POST
+def api_regra_apagar(request, conta):
+    apagadas = RegraPasta.objects.filter(conta=conta, pk=_int(request.POST.get('id'), 0)).delete()[0]
+    if not apagadas:
+        return JsonResponse({'ok': False, 'erro': 'Regra não encontrada.'}, status=404)
+    return JsonResponse({'ok': True})
+
+
+@_api
+@require_POST
+def api_regras_aplicar(request, conta):
+    """"Aplicar agora às mensagens que já estão na caixa": todas as regras ativas (ou só ``id``)."""
+    regras = _regras(conta, so_ativas=True)
+    if request.POST.get('id'):
+        regras = [r for r in regras if r['id'] == _int(request.POST.get('id'), 0)]
+    if not regras:
+        return JsonResponse({'ok': True, 'movidas': 0, 'regras': _regras(conta)})
+    movidas = _registrar_movidas(conta, cliente.executar(conta, lambda s: cliente.aplicar_regras(s, regras)))
+    return JsonResponse({'ok': True, 'movidas': movidas, 'regras': _regras(conta)})
 
 
 def _int(valor, padrao=1):
@@ -291,9 +432,21 @@ def api_lista(request, conta):
         def no_texto(marca):
             achado = cache.get(_chave_texto(conta, pasta, busca, filtro, marca))
             return achado.get('uids') if isinstance(achado, dict) else None
-    dados = cliente.executar(conta, lambda s: cliente.listar(
-        s, pasta, _int(request.GET.get('pagina')), busca, filtro, no_texto=no_texto))
-    return JsonResponse({'ok': True, **dados})
+    # Regras de pasta (05/12/2026): a entrada listada já vem arrumada — o que chegou e bate com
+    # uma regra vai para a pasta dela antes de a lista ser montada. Falha da regra não trava a caixa.
+    regras = _regras(conta, so_ativas=True) if pasta == 'INBOX' else []
+    ignorar = _ignorados(conta) if regras else []
+    movidas = {}
+
+    def rodar(s):
+        if regras:
+            try:
+                movidas.update(cliente.aplicar_regras(s, regras, so_novas=True, ignorar=ignorar))
+            except cliente.ErroEmail as exc:
+                logger.warning('Regras do e-mail não aplicadas (conta %s): %s', conta.pk, exc)
+        return cliente.listar(s, pasta, _int(request.GET.get('pagina')), busca, filtro, no_texto=no_texto)
+    dados = cliente.executar(conta, rodar)
+    return JsonResponse({'ok': True, **dados, 'regras_movidas': _registrar_movidas(conta, movidas)})
 
 
 # ── Busca no texto das mensagens (em segundo plano) ───────────────────────
@@ -532,6 +685,18 @@ def original(request, conta):
     return _baixar(f'mensagem-{uid}.eml', 'message/rfc822', dado, False)
 
 
+PESSOAS_VISIVEIS = 3
+
+
+def _compactar(pessoas, limite=PESSOAS_VISIVEIS):
+    """Para/Cc longos (05/12/2026, "reduzir a visualização das pessoas em cópia"): as primeiras
+    ``limite`` pessoas e o resto atrás de um "+N". Sobra de uma só aparece direto (sem "+1")."""
+    pessoas = list(pessoas or [])
+    if len(pessoas) <= limite + 1:
+        return {'visiveis': pessoas, 'resto': []}
+    return {'visiveis': pessoas[:limite], 'resto': pessoas[limite:]}
+
+
 @login_required
 @require_GET
 def janela(request):
@@ -575,6 +740,8 @@ def janela(request):
                     msg['data_obj'] = timezone.localtime(datetime.fromisoformat(msg['data']))
                 except (ValueError, TypeError):
                     msg['data_obj'] = None
+            msg['para_compacto'] = _compactar(msg.get('para'))
+            msg['cc_compacto'] = _compactar(msg.get('cc'))
             contexto['msg'] = msg
             contexto['url_imagens'] = f"{request.path}?{urlencode({'pasta': pasta, 'uid': uid, 'imagens': '1'})}"
             contexto['url_original'] = f"{reverse('webmail:original')}?{urlencode({'pasta': pasta, 'uid': uid})}"

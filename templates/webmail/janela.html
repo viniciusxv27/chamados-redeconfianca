@@ -37,6 +37,11 @@ O conteúdo vem já limpo (cliente.ler) e vai num iframe com sandbox, igual à l
             background: #FFF1EB; color: var(--laranja); font-weight: 700; }
         .quem { flex: 1; min-width: 0; font-size: 13px; color: var(--texto-2); line-height: 1.6; }
         .quem strong { color: var(--texto); font-size: 14.5px; }
+        .pessoas span[title] { cursor: help; }
+        .pessoas .mais { margin-left: .3rem; padding: 0 .45rem; border-radius: 999px; border: 1px solid #FED7AA; background: #FFF7ED;
+            color: #C2410C; font-weight: 600; font-size: 11.5px; line-height: 1.6; font-family: inherit; cursor: pointer; vertical-align: baseline; }
+        .pessoas .mais:hover { border-color: var(--laranja); }
+        .pessoas .mais:focus-visible { outline: 2px solid var(--laranja); outline-offset: 1px; }
         .quando { text-align: right; font-size: 12px; color: var(--texto-2); white-space: nowrap; }
         .aviso { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; padding: .65rem .9rem;
             border-radius: .8rem; background: #FFF7ED; border: 1px solid #FED7AA; font-size: 12.5px; color: #9A3412; }
@@ -52,6 +57,8 @@ O conteúdo vem já limpo (cliente.ler) e vai num iframe com sandbox, igual à l
         .erro i { font-size: 2rem; color: var(--laranja); }
         @media print {
             .barra, .aviso, .anexo a { display: none !important; }
+            .pessoas .mais { display: none !important; }
+            .pessoas .resto[hidden] { display: inline !important; }
             html, body { background: #fff; }
             main { padding: 0; max-width: none; }
             .cartao { border: 0; padding: 0; }
@@ -76,8 +83,11 @@ O conteúdo vem já limpo (cliente.ler) e vai num iframe com sandbox, igual à l
                 <span class="avatar">{{ msg.de.nome|default:msg.de.email|slice:":1"|upper }}</span>
                 <div class="quem">
                     <div><strong>{{ msg.de.nome|default:msg.de.email }}</strong>{% if msg.de.nome and msg.de.email %} &lt;{{ msg.de.email }}&gt;{% endif %}</div>
-                    <div>Para: {% for p in msg.para %}{{ p.nome|default:p.email }}{% if p.nome %} &lt;{{ p.email }}&gt;{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</div>
-                    {% if msg.cc %}<div>Cc: {% for p in msg.cc %}{{ p.nome|default:p.email }}{% if p.nome %} &lt;{{ p.email }}&gt;{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                    {% comment %}Para/Cc longos ficam nas 3 primeiras pessoas + "+N" (05/12/2026: "Reduzir a visualização das pessoas em cópia").{% endcomment %}
+                    <div class="pessoas">Para: {% for p in msg.para_compacto.visiveis %}<span title="{{ p.email }}">{{ p.nome|default:p.email }}</span>{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}{% if msg.para_compacto.resto %}<span class="resto" id="wmParaResto" hidden>, {% for p in msg.para_compacto.resto %}<span title="{{ p.email }}">{{ p.nome|default:p.email }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+                        <button type="button" class="mais" data-mais="wmParaResto" data-n="{{ msg.para_compacto.resto|length }}" aria-expanded="false" aria-controls="wmParaResto" aria-label="Mostrar mais {{ msg.para_compacto.resto|length }} destinatários">+{{ msg.para_compacto.resto|length }}</button>{% endif %}</div>
+                    {% if msg.cc %}<div class="pessoas">Cc: {% for p in msg.cc_compacto.visiveis %}<span title="{{ p.email }}">{{ p.nome|default:p.email }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}{% if msg.cc_compacto.resto %}<span class="resto" id="wmCcResto" hidden>, {% for p in msg.cc_compacto.resto %}<span title="{{ p.email }}">{{ p.nome|default:p.email }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+                        <button type="button" class="mais" data-mais="wmCcResto" data-n="{{ msg.cc_compacto.resto|length }}" aria-expanded="false" aria-controls="wmCcResto" aria-label="Mostrar mais {{ msg.cc_compacto.resto|length }} pessoas em cópia">+{{ msg.cc_compacto.resto|length }}</button>{% endif %}</div>{% endif %}
                     {% if msg.responder_para %}<div>Responder para: {% for p in msg.responder_para %}{{ p.email }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
                 </div>
                 {% if msg.data_obj %}<div class="quando">{{ msg.data_obj|date:"d/m/Y" }}<br>{{ msg.data_obj|date:"H:i" }}</div>{% endif %}
@@ -107,6 +117,17 @@ O conteúdo vem já limpo (cliente.ler) e vai num iframe com sandbox, igual à l
     </main>
     {% if msg %}
     <script>
+    // "+N" do Para/Cc: mostra (ou volta a esconder) o resto das pessoas.
+    document.addEventListener('click', function (ev) {
+        var b = ev.target.closest && ev.target.closest('[data-mais]');
+        if (!b) return;
+        var resto = document.getElementById(b.getAttribute('data-mais'));
+        if (!resto) return;
+        var abrir = resto.hidden;
+        resto.hidden = !abrir;
+        b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+        b.textContent = abrir ? 'mostrar menos' : '+' + b.getAttribute('data-n');
+    });
     // O iframe cresce com o e-mail: a página rola uma vez só, como a leitura da caixa.
     (function () {
         var iframe = document.getElementById('wmJanelaCorpo');

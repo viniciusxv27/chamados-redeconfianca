@@ -55,3 +55,63 @@ class ContaEmail(models.Model):
     def senha(self):
         from .seguranca import decifrar
         return decifrar(self.senha_cifrada)
+
+
+class RegraPasta(models.Model):
+    """Regra de organização: e-mail de um endereço (ou domínio) vai sempre para uma pasta.
+
+    Pedido de 05/12/2026: "Configurar corretamente as pastas pra ficar organizado ...
+    configurar se sempre os emails daquele endereço especifico vai ir para a pasta".
+    O portal aplica as regras na caixa de entrada quando ela é listada (cliente.aplicar_regras):
+    move pelo IMAP as mensagens que batem com o remetente (e, se houver, com o assunto).
+
+    ``remetente`` é um e-mail completo (``joao@fornecedor.com``) ou um domínio
+    (``fornecedor.com``, vale também para os subdomínios). ``pasta`` é o nome da pasta
+    no servidor (o "id" que a tela usa, já em UTF-7 do IMAP).
+
+    ``db_constraint=False``: enquanto o deploy não chega a todos os servidores, o código
+    antigo (que não conhece esta tabela) pode apagar uma ContaEmail ao desconectar — sem
+    chave estrangeira no banco isso não quebra; o código novo apaga as regras junto.
+    """
+
+    conta = models.ForeignKey(ContaEmail, on_delete=models.CASCADE, related_name='regras',
+                              db_constraint=False, verbose_name='Conta de e-mail')
+    remetente = models.CharField(max_length=254, verbose_name='Remetente (e-mail ou domínio)')
+    assunto = models.CharField(max_length=200, blank=True, default='',
+                               verbose_name='Assunto contém (opcional)')
+    pasta = models.CharField(max_length=500, verbose_name='Pasta de destino (nome no servidor)')
+    pasta_nome = models.CharField(max_length=500, blank=True, default='',
+                                  verbose_name='Pasta de destino (como aparece)')
+    ativa = models.BooleanField(default=True, verbose_name='Ativa')
+    movidas = models.PositiveIntegerField(default=0, verbose_name='Mensagens já movidas')
+    ultima_aplicacao = models.DateTimeField(null=True, blank=True, verbose_name='Moveu pela última vez em')
+    criada_em = models.DateTimeField(auto_now_add=True)
+    atualizada_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Regra de pasta do e-mail'
+        verbose_name_plural = 'Regras de pasta do e-mail'
+        ordering = ['conta', 'pk']
+
+    def __str__(self):
+        extra = f' + assunto "{self.assunto}"' if self.assunto else ''
+        return f'{self.remetente}{extra} → {self.pasta_nome or self.pasta}'
+
+    @property
+    def dominio(self):
+        """True quando a regra vale para um domínio inteiro (sem @ no remetente)."""
+        return '@' not in self.remetente
+
+    def como_dict(self):
+        return {
+            'id': self.pk,
+            'remetente': self.remetente,
+            'assunto': self.assunto,
+            'pasta': self.pasta,
+            'pasta_nome': self.pasta_nome or self.pasta,
+            'ativa': self.ativa,
+            'dominio': self.dominio,
+            'movidas': self.movidas,
+            'ultima_aplicacao': self.ultima_aplicacao.isoformat() if self.ultima_aplicacao else None,
+            'criada_em': self.criada_em.isoformat() if self.criada_em else None,
+        }

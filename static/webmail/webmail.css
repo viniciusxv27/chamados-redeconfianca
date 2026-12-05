@@ -592,3 +592,38 @@ html.dark .wm-icone-botao.wm-restaurar { background: rgba(16, 185, 129, .15); co
     .wm-quadro { padding: .6rem .75rem; }
 }
 .wm-leitura, .wm-leitura-rolagem, .wm-msg, .wm-quadro { min-width: 0; }
+
+/* Para/Cc compactos (05/12/2026): "Reduzir a visualização das pessoas em cópia" — as primeiras pessoas
+   e um "+N" que abre o resto. Seletores com .wm-msg para vencer o ".wm-detalhes button". */
+.wm-msg .wm-pessoas-mais { display: inline-flex; align-items: center; margin-left: .3rem; padding: 0 .45rem; border-radius: 999px;
+    font-size: .7rem; font-weight: 700; line-height: 1.55; color: var(--wm-laranja-escuro); background: var(--wm-laranja-suave);
+    border: 1px solid transparent; vertical-align: baseline; cursor: pointer; white-space: nowrap; }
+.wm-msg .wm-pessoas-mais:hover { border-color: var(--wm-laranja); color: var(--wm-laranja-escuro); }
+.wm-msg .wm-pessoas-mais:focus-visible { outline: 2px solid var(--wm-laranja); outline-offset: 1px; }
+html.dark .wm-msg .wm-pessoas-mais, html.dark .wm-msg .wm-pessoas-mais:hover { color: #FDBA74; }
+.wm-detalhes span[title] { cursor: help; }
+
+/* Pastas e regras (05/12/2026): "configurar se sempre os emails daquele endereço especifico vai ir para a pasta". */
+.wm-modal.wm-modal-largo { width: min(680px, 100%); }
+.wm-org-titulo { font-size: .9rem; font-weight: 700; color: var(--wm-texto); }
+.wm-org-ajuda { font-size: .76rem; color: var(--wm-texto-3); margin-top: .15rem; margin-bottom: .6rem; line-height: 1.45; }
+.wm-org-lista { border: 1px solid var(--wm-borda); border-radius: .9rem; overflow: hidden; max-height: 18rem; overflow-y: auto; }
+.wm-org-item { display: flex; align-items: center; gap: .55rem; padding: .45rem .7rem; font-size: .84rem; color: var(--wm-texto);
+    border-top: 1px solid var(--wm-borda); min-height: 2.6rem; }
+.wm-org-item:first-child { border-top: 0; }
+.wm-org-item .wm-icone-botao { width: 2rem; height: 2rem; }
+.wm-org-item [aria-disabled="true"] { opacity: .4; }
+.wm-org-icone { width: 1.1rem; text-align: center; color: var(--wm-texto-3); }
+.wm-org-qtd { font-size: .72rem; color: var(--wm-texto-3); font-variant-numeric: tabular-nums; min-width: 1.6rem; text-align: right; }
+.wm-org-selo { display: inline-flex; align-items: center; gap: .3rem; font-size: .68rem; font-weight: 600; color: var(--wm-texto-3);
+    background: var(--wm-fundo); border-radius: 999px; padding: .12rem .5rem; white-space: nowrap; }
+.wm-org-alerta { display: inline-flex; align-items: center; gap: .25rem; font-size: .7rem; font-weight: 600; color: #B45309; }
+html.dark .wm-org-alerta { color: #FBBF24; }
+.wm-org-chave { width: 1rem; height: 1rem; accent-color: var(--wm-laranja); flex-shrink: 0; cursor: pointer; }
+.wm-org-desligada > div { opacity: .55; }
+.wm-org-vazio { padding: .9rem; font-size: .8rem; color: var(--wm-texto-3); text-align: center; }
+.wm-org-form { display: flex; gap: .5rem; flex-wrap: wrap; }
+.wm-org-form .wm-campo { flex: 1 1 10rem; width: auto; padding: .55rem .8rem; font-size: .85rem; }
+.wm-org-regra { display: grid; gap: .75rem; padding: .9rem; border-radius: .9rem; background: var(--wm-fundo); }
+.wm-org-regra .wm-campo, #wmRegraRapida .wm-campo { padding: .55rem .8rem; font-size: .85rem; }
+.wm-org-regra .wm-interruptor { background: var(--wm-cartao); }

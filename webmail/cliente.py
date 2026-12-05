@@ -369,6 +369,7 @@ class Sessao:
         self._pastas_em = 0.0
         self.prefixo = ''          # namespace pessoal ("INBOX." na UNI5; "" no servidor novo)
         self.buscas = {}           # (pasta, busca, filtro) → (marca da pasta, UIDs em ordem)
+        self.regras_vistas = None  # (regras, marca da entrada) da última aplicação automática
 
     def abrir(self):
         if not self._senha:
@@ -537,6 +538,7 @@ def _listar_pastas(s, forcar=False):
             'caminho': relativo,
             'nivel': nivel,
             'papel': papel or '',
+            'delim': p['delim'] or '',
         })
 
     def ordem(p):
@@ -589,12 +591,43 @@ def pastas(s):
     return saida
 
 
-def criar_pasta(s, nome):
+def _pasta_por_id(s, pasta_id):
+    p = next((p for p in _listar_pastas(s, forcar=True) if p['id'] == pasta_id), None)
+    if p is None:
+        raise NaoEncontrada('Pasta não encontrada.')
+    return p
+
+
+def pasta_do_sistema(p):
+    """Caixa de entrada, Enviados, Rascunhos, Lixeira, Spam e Arquivo: não mudam de nome nem somem."""
+    return bool(p.get('papel')) or (p.get('id') or '').upper() == 'INBOX'
+
+
+MSG_PASTA_SISTEMA = ('Essa é uma pasta do sistema (Caixa de entrada, Enviados, Rascunhos, Lixeira, Spam ou '
+                     'Arquivo): ela não pode ser renomeada nem apagada.')
+
+
+def _esquecer_pasta(s, pasta_id):
+    """A pasta mudou de nome ou sumiu: nada guardado na sessão aponta mais para ela."""
+    if s.pasta == pasta_id:
+        s.pasta = None
+    for chave in [k for k in s.buscas if k[0] == pasta_id]:
+        s.buscas.pop(chave, None)
+
+
+def criar_pasta(s, nome, pai=''):
+    """Pasta nova no primeiro nível ou, com ``pai`` (id de uma pasta), dentro dela."""
     from .imap_parser import utf7_codificar
     nome = (nome or '').strip().replace('"', '')[:80]
     if not nome:
         raise ErroEmail('Dê um nome à pasta.')
-    bruto = s.prefixo + utf7_codificar(nome)
+    if pai:
+        p = _pasta_por_id(s, pai)
+        if not p['delim']:
+            raise ErroEmail('O servidor não aceita pastas dentro de outras.')
+        bruto = p['id'] + p['delim'] + utf7_codificar(nome)
+    else:
+        bruto = s.prefixo + utf7_codificar(nome)
     typ, _ = s.con.create(_q(bruto))
     if typ != 'OK':
         raise ErroEmail('O servidor não criou a pasta (o nome já existe?).')
@@ -604,6 +637,67 @@ def criar_pasta(s, nome):
         pass
     _listar_pastas(s, forcar=True)
     return bruto
+
+
+def renomear_pasta(s, pasta_id, nome):
+    """Novo nome para uma pasta da pessoa (fica no mesmo lugar; as subpastas vão junto).
+
+    Pedido de 05/12/2026 ("configurar corretamente as pastas pra ficar organizado").
+    Devolve ``(id_novo, delimitador)`` — quem guarda o id antigo (as regras) acerta o seu.
+    """
+    from .imap_parser import utf7_codificar
+    p = _pasta_por_id(s, pasta_id)
+    if pasta_do_sistema(p):
+        raise ErroEmail(MSG_PASTA_SISTEMA)
+    nome = (nome or '').strip().replace('"', '')[:80]
+    if not nome:
+        raise ErroEmail('Dê um nome à pasta.')
+    delim = p['delim']
+    if delim and delim in nome:
+        raise ErroEmail(f'Use só o nome da pasta, sem "{delim}".')
+    pai = p['id'].rsplit(delim, 1)[0] + delim if delim and delim in p['id'] else ''
+    if not pai and s.prefixo and p['id'].upper().startswith(s.prefixo.upper()):
+        pai = p['id'][:len(s.prefixo)]
+    novo = pai + utf7_codificar(nome)
+    if novo == p['id']:
+        return novo, delim
+    typ, _ = s.con.rename(_q(p['id']), _q(novo))
+    if typ != 'OK':
+        raise ErroEmail('O servidor não renomeou a pasta (já existe outra com esse nome?).')
+    for comando, alvo in ((s.con.unsubscribe, p['id']), (s.con.subscribe, novo)):
+        try:
+            comando(_q(alvo))
+        except imaplib.IMAP4.error:
+            pass
+    _esquecer_pasta(s, p['id'])
+    _listar_pastas(s, forcar=True)
+    return novo, delim
+
+
+def apagar_pasta(s, pasta_id):
+    """Apaga uma pasta da pessoa — só vazia e sem subpastas (nada se perde sem querer)."""
+    p = _pasta_por_id(s, pasta_id)
+    if pasta_do_sistema(p):
+        raise ErroEmail(MSG_PASTA_SISTEMA)
+    filhas = [q for q in s._pastas or [] if p['delim'] and q['id'].startswith(p['id'] + p['delim'])]
+    if filhas:
+        raise ErroEmail('Essa pasta tem subpastas: apague ou renomeie as subpastas antes.')
+    total = _status(s, p['id'], '(MESSAGES)').get('MESSAGES', 0)
+    if total:
+        raise ErroEmail(f'Só dá para apagar pasta vazia: mova ou exclua as {total} mensage'
+                        f'{"ns" if total > 1 else "m"} dela antes.')
+    if s.pasta == p['id']:
+        s.selecionar('INBOX', forcar=True)       # o servidor não apaga a pasta que está aberta
+    typ, _ = s.con.delete(_q(p['id']))
+    if typ != 'OK':
+        raise ErroEmail('O servidor não apagou a pasta.')
+    try:
+        s.con.unsubscribe(_q(p['id']))
+    except imaplib.IMAP4.error:
+        pass
+    _esquecer_pasta(s, p['id'])
+    _listar_pastas(s, forcar=True)
+    return p['id']
 
 
 # ── Lista de mensagens ────────────────────────────────────────────────────
@@ -1284,6 +1378,134 @@ def acao(s, pasta, uids, qual, destino='', volta=None):
         _apagar(s, uids)
         return 'apagada'
     raise ErroEmail('Ação desconhecida.')
+
+
+# ── Regras de pasta ("e-mails de X vão sempre para a pasta Y") ────────────
+# Pedido de 05/12/2026: "configurar se sempre os emails daquele endereço especifico vai ir para
+# a pasta". As regras ficam no banco do portal (models.RegraPasta) e valem na caixa de entrada:
+# quando ela é listada, o que chegou e bate com uma regra é movido pelo IMAP (MOVE; sem MOVE,
+# COPY + \Deleted + EXPUNGE). A busca no servidor (FROM/SUBJECT, no índice de cabeçalhos) só
+# acha candidatos; o remetente é conferido aqui — "ana@x.com" não pode levar "joana@x.com", e o
+# domínio "x.com" não leva "x.com.br".
+
+REGRAS_LOTE = 500              # mensagens por MOVE/FETCH
+REGRAS_MAX_POR_VEZ = 5000      # teto de uma aplicação (a próxima continua de onde parou)
+_RE_ENDERECO = re.compile(r'[a-z0-9.!#$%&\'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+')
+_RE_DOMINIO = re.compile(r'[a-z0-9-]+(\.[a-z0-9-]+)+')
+
+
+def normalizar_remetente(texto):
+    """'Fulano <JOAO@Fornecedor.com>' → 'joao@fornecedor.com'; '@fornecedor.com' → 'fornecedor.com'.
+
+    ErroEmail se não for um e-mail nem um domínio (só ASCII: vai entre aspas no SEARCH do IMAP).
+    """
+    from email.utils import parseaddr
+    valor = (texto or '').strip()
+    if '<' in valor:
+        valor = parseaddr(valor)[1] or valor
+    valor = valor.strip().strip('<>').strip().lower()
+    if valor.startswith('@'):
+        valor = valor[1:]
+    if valor.startswith('*.'):
+        valor = valor[2:]
+    if len(valor) > 254 or not valor.isascii():
+        raise ErroEmail('Remetente inválido: use um e-mail (nome@empresa.com) ou um domínio (empresa.com).')
+    if _RE_ENDERECO.fullmatch(valor) or ('@' not in valor and _RE_DOMINIO.fullmatch(valor)):
+        return valor
+    raise ErroEmail('Remetente inválido: use um e-mail (nome@empresa.com) ou um domínio (empresa.com).')
+
+
+def _sem_acento(texto):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', texto or '') if not unicodedata.combining(c)).casefold()
+
+
+def regra_casa(regra, de_email, assunto=''):
+    """A mensagem (e-mail do remetente, assunto) bate com a regra?"""
+    de = (de_email or '').strip().lower()
+    alvo = (regra.get('remetente') or '').lower()
+    if not de or not alvo:
+        return False
+    if '@' in alvo:
+        casou = de == alvo
+    else:
+        dominio = de.rpartition('@')[2]
+        casou = dominio == alvo or dominio.endswith('.' + alvo)
+    if casou and regra.get('assunto'):
+        casou = _sem_acento(regra['assunto']) in _sem_acento(assunto)
+    return casou
+
+
+def _mover_regra(s, uids, destino):
+    """MOVE (RFC 6851); servidor sem MOVE, ou que recusou: COPY + \\Deleted + EXPUNGE."""
+    if 'MOVE' in s.caps:
+        try:
+            s.uid('MOVE', uids, _q(destino))
+            return
+        except ErroEmail as exc:
+            logger.warning('E-mail: MOVE recusado (%s); indo por COPY', exc)
+    s.uid('COPY', uids, _q(destino))
+    _apagar(s, uids)
+
+
+def aplicar_regras(s, regras, so_novas=False, ignorar=()):
+    """Move da caixa de entrada o que bate com as regras. Devolve ``{id da regra: quantas}``.
+
+    ``regras``: dicts com id, remetente, assunto, pasta e criada_em (models.RegraPasta.como_dict).
+    ``so_novas`` (a aplicação automática, ao listar): só o que chegou desde o dia em que a regra
+    foi criada, e só quando a caixa mudou desde a última vez nesta conexão — sem novidade, nem
+    vai ao servidor. O que já estava antes é com o botão "Aplicar agora" (``so_novas=False``).
+    ``ignorar``: UIDs que a própria pessoa pôs de volta na entrada (restaurou, desfez) — ficam.
+    A primeira regra que casa vence; pasta de destino que não existe mais é pulada.
+    """
+    regras = [r for r in regras or [] if r.get('remetente') and r.get('pasta') and r['pasta'].upper() != 'INBOX']
+    if not regras:
+        return {}
+    s.selecionar('INBOX', sincronizar=True)
+    assinatura = tuple((r['id'], r['remetente'], r.get('assunto') or '', r['pasta']) for r in regras)
+    if so_novas:
+        estado = (assinatura, marca(s, 'INBOX'))
+        if getattr(s, 'regras_vistas', None) == estado:
+            return {}
+    existentes = {p['id'] for p in _listar_pastas(s)}
+    ignorar = {int(u) for u in ignorar or ()}
+    ja, movidas, total = set(), {}, 0
+    parser = BytesHeaderParser()
+    for r in regras:
+        if r['pasta'] not in existentes or total >= REGRAS_MAX_POR_VEZ:
+            continue
+        criterios = ['FROM', _q(r['remetente'])]
+        if so_novas and r.get('criada_em'):
+            try:
+                desde = timezone.localtime(datetime.fromisoformat(r['criada_em'])).date()
+                criterios += ['SINCE', _data_imap(desde)]
+            except (TypeError, ValueError):
+                pass
+        if r.get('assunto'):
+            s.con.literal = r['assunto'].encode('utf-8')     # o literal vai no fim do comando
+            criterios.append('SUBJECT')
+        dados = s.uid('SEARCH', 'CHARSET', 'UTF-8', *criterios)
+        candidatos = sorted({int(u) for u in (dados[0] or b'').split() if u.isdigit()} - ja - ignorar)
+        candidatos = candidatos[:REGRAS_MAX_POR_VEZ - total]
+        certos = []
+        for i in range(0, len(candidatos), REGRAS_LOTE):
+            lote = ','.join(map(str, candidatos[i:i + REGRAS_LOTE]))
+            for resp in respostas_fetch(s.uid('FETCH', lote, '(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])')):
+                if not resp.get('UID'):
+                    continue
+                cab = parser.parsebytes(chave_body(resp) or b'')
+                de = (conteudo.enderecos(cab.get('From')) or [{'email': ''}])[0]['email']
+                if regra_casa(r, de, conteudo.cabecalho(cab.get('Subject')) or ''):
+                    certos.append(int(resp['UID']))
+        certos.sort()
+        for i in range(0, len(certos), REGRAS_LOTE):
+            _mover_regra(s, ','.join(map(str, certos[i:i + REGRAS_LOTE])), r['pasta'])
+        if certos:
+            ja.update(certos)
+            movidas[r['id']] = len(certos)
+            total += len(certos)
+    s.regras_vistas = (assinatura, marca(s, 'INBOX'))
+    return movidas
 
 
 # ── Visão geral e novidades ───────────────────────────────────────────────

@@ -4,7 +4,7 @@
 {% block title %}E-mail{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=13">
+<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=14">
 {# A caixa calcula a própria altura para caber na tela; sem isto a página rola e o topo some sob o cabeçalho. #}
 <style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }</style>
 {% endblock %}
@@ -51,11 +51,18 @@
             </nav>
             <div class="wm-secao-titulo" id="wmTituloMinhas" hidden>
                 <span>Minhas pastas</span>
-                <button type="button" data-wm="nova-pasta" title="Nova pasta" class="hover:text-orange-500"><i class="fas fa-plus"></i></button>
+                <span class="flex items-center gap-2.5">
+                    <button type="button" data-wm="organizar" title="Organizar pastas e regras" aria-label="Organizar pastas e regras" class="hover:text-orange-500"><i class="fas fa-sliders"></i></button>
+                    <button type="button" data-wm="nova-pasta" title="Nova pasta" aria-label="Nova pasta" class="hover:text-orange-500"><i class="fas fa-plus"></i></button>
+                </span>
             </div>
             <nav class="space-y-0.5" id="wmPastasMinhas"></nav>
             <button type="button" data-wm="nova-pasta" id="wmNovaPastaSolta" class="wm-pasta mt-1 text-[13px]" hidden>
                 <i class="fas fa-folder-plus"></i><span class="wm-nome">Nova pasta</span>
+            </button>
+            {# Pastas e regras (05/12/2026): "configurar se sempre os emails daquele endereço especifico vai ir para a pasta". #}
+            <button type="button" data-wm="organizar" class="wm-pasta mt-1 text-[13px]" title="Criar, renomear e apagar pastas; regras de para onde cada e-mail vai">
+                <i class="fas fa-sliders"></i><span class="wm-nome">Pastas e regras</span>
             </button>
             <div class="wm-quota" id="wmQuota" hidden>
                 <div class="flex items-center justify-between text-[11px] font-semibold mb-1.5" style="color:var(--wm-texto-2)">
@@ -119,6 +126,12 @@
     "urls": {
         "pastas": "{% url 'webmail:api_pastas' %}",
         "criarPasta": "{% url 'webmail:api_criar_pasta' %}",
+        "renomearPasta": "{% url 'webmail:api_renomear_pasta' %}",
+        "apagarPasta": "{% url 'webmail:api_apagar_pasta' %}",
+        "regras": "{% url 'webmail:api_regras' %}",
+        "salvarRegra": "{% url 'webmail:api_regra_salvar' %}",
+        "apagarRegra": "{% url 'webmail:api_regra_apagar' %}",
+        "aplicarRegras": "{% url 'webmail:api_regras_aplicar' %}",
         "lista": "{% url 'webmail:api_lista' %}",
         "buscaTexto": "{% url 'webmail:api_busca_texto' %}",
         "mensagem": "{% url 'webmail:api_mensagem' %}",
@@ -142,5 +155,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'webmail/webmail.js' %}?v=16"></script>
+<script src="{% static 'webmail/webmail.js' %}?v=17"></script>
 {% endblock %}
