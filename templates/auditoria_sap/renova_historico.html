@@ -1,0 +1,88 @@
+{% extends 'auditoria_sap/base_sap.html' %}
+{% comment %}
+Histórico dos vouchers Vivo Renova (05/12/2026). Pedido: "deve ser possível guardar o valor do desconto
+renova num banco pra casos de consulta antiga". Cada desconto que passa pela tabela do SAP fica guardado
+(auditoria_sap.DescontoRenovaHistorico); aqui se consulta pelo aparelho e pela data.
+{% endcomment %}
+{% block sap_titulo %}Visão SAP — Histórico do voucher Renova{% endblock %}
+{% block sap_cabecalho %}Histórico do voucher Renova{% endblock %}
+{% block sap_subtitulo %}Todos os descontos Vivo Renova que já passaram pela tabela do SAP, guardados para consulta{% endblock %}
+{% block sap_acoes %}
+<a href="{% url 'auditoria_sap:estoque' %}" class="inline-flex items-center px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+    <i class="fas fa-arrow-left mr-1.5"></i>Voltar ao estoque
+</a>
+{% endblock %}
+
+{% block sap_conteudo %}
+<form method="get" class="sap-card p-3 sm:p-4 mb-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+    <label class="block sm:col-span-6">
+        <span class="sap-rotulo"><i class="fas fa-mobile-screen mr-1"></i>Aparelho</span>
+        <input type="search" name="q" value="{{ q }}" placeholder="Ex.: iPhone 17 Pro 256" autocomplete="off"
+               class="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
+    </label>
+    <label class="block sm:col-span-3">
+        <span class="sap-rotulo"><i class="far fa-calendar mr-1"></i>Vigente em</span>
+        <input type="date" name="data" value="{{ data_txt }}"
+               class="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
+    </label>
+    <div class="sm:col-span-3 flex gap-2">
+        <button type="submit" class="flex-1 inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700">
+            <i class="fas fa-magnifying-glass mr-1.5"></i>Consultar
+        </button>
+        {% if q or data %}<a href="?" class="inline-flex items-center px-3 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50" title="Limpar"><i class="fas fa-times"></i></a>{% endif %}
+    </div>
+</form>
+
+{% if erro %}
+<div class="sap-card p-6 text-center text-sm text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>{{ erro }}</div>
+{% elif not pagina.object_list %}
+<div class="sap-card p-10 text-center text-sm text-gray-500">
+    <i class="fas fa-ticket text-3xl text-gray-300 mb-3 block"></i>
+    {% if q or data %}Nenhum voucher guardado com esse filtro.{% else %}Nenhum voucher guardado ainda: o histórico começa a encher na próxima leitura do estoque.{% endif %}
+</div>
+{% else %}
+<div class="sap-card overflow-hidden">
+    <div class="px-4 py-2.5 border-b border-gray-100 text-xs text-gray-500">
+        {{ total }} desconto{{ total|pluralize }}{% if data %} vigente{{ total|pluralize }} em {{ data|date:"d/m/Y" }}{% endif %}
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="text-[11px] uppercase tracking-wide text-gray-500 bg-gray-50">
+                <tr>
+                    <th class="text-left px-4 py-2.5">Aparelho</th>
+                    <th class="text-left px-4 py-2.5">Fabricante</th>
+                    <th class="text-right px-4 py-2.5">Voucher</th>
+                    <th class="text-left px-4 py-2.5">Vigência</th>
+                    <th class="text-left px-4 py-2.5">Situação</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+                {% for h in pagina %}
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-2.5">
+                        <p class="font-semibold text-gray-900">{{ h.modelo }}</p>
+                        {% if h.nome_comercial and h.nome_comercial != h.modelo %}<p class="text-[11px] text-gray-500">{{ h.nome_comercial }}</p>{% endif %}
+                    </td>
+                    <td class="px-4 py-2.5 text-gray-700">{{ h.fabricante|default:"—" }}</td>
+                    <td class="px-4 py-2.5 text-right font-bold text-emerald-700 tabular-nums">R$ {{ h.desconto|floatformat:"2g" }}</td>
+                    <td class="px-4 py-2.5 text-gray-700 tabular-nums whitespace-nowrap">{{ h.inicio|date:"d/m/Y" }} a {{ h.fim|date:"d/m/Y" }}</td>
+                    <td class="px-4 py-2.5">
+                        {% if h.inicio <= hoje and h.fim >= hoje %}<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">Vigente</span>
+                        {% elif h.inicio > hoje %}<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700">Ainda vai começar</span>
+                        {% else %}<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">Encerrado</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if pagina.has_other_pages %}
+    <div class="px-4 py-3 border-t border-gray-100 flex items-center justify-between text-sm">
+        {% if pagina.has_previous %}<a href="?{{ q_atual }}&pagina={{ pagina.previous_page_number }}" class="px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50"><i class="fas fa-chevron-left mr-1"></i>Anterior</a>{% else %}<span></span>{% endif %}
+        <span class="text-gray-500">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        {% if pagina.has_next %}<a href="?{{ q_atual }}&pagina={{ pagina.next_page_number }}" class="px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50">Próxima<i class="fas fa-chevron-right ml-1"></i></a>{% else %}<span></span>{% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -619,3 +619,36 @@ class AvisoCargaEstoque(models.Model):
 
     def __str__(self):
         return f'Carga {self.carga} ({"enviado" if self.enviado else "não enviado"})'
+
+
+class DescontoRenovaHistorico(models.Model):
+    """Cada desconto (voucher) Vivo Renova que já apareceu na tabela do SAP, guardado para consulta antiga.
+
+    Pedido (05/12/2026): "deve ser possível guardar o valor do desconto renova num banco pra casos de
+    consulta antiga". A ``descontos_fabricante`` do SAP é trocada a cada campanha; aqui fica tudo o
+    que já passou por ela — uma linha por aparelho, valor e vigência (mudou o valor, é outra linha).
+    Gravado a cada leitura do estoque (``estoque.guardar_historico_renova``).
+    """
+
+    fabricante = models.CharField(max_length=80, blank=True, default='', verbose_name='Fabricante')
+    modelo = models.CharField(max_length=200, verbose_name='Modelo')
+    nome_comercial = models.CharField(max_length=200, blank=True, default='', verbose_name='Nome comercial')
+    chave = models.CharField(max_length=200, db_index=True, verbose_name='Chave do nome',
+                             help_text='Nome sem acento, espaço nem pontuação: é como casa com o produto do estoque.')
+    desconto = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Desconto (voucher)')
+    inicio = models.DateField(verbose_name='Início')
+    fim = models.DateField(db_index=True, verbose_name='Fim')
+    primeiro_visto = models.DateTimeField(auto_now_add=True, verbose_name='Guardado em')
+    ultimo_visto = models.DateTimeField(null=True, blank=True, verbose_name='Visto no SAP pela última vez')
+
+    class Meta:
+        verbose_name = 'Desconto Renova (histórico)'
+        verbose_name_plural = 'Descontos Renova (histórico)'
+        ordering = ['-fim', '-inicio', 'modelo']
+        constraints = [
+            models.UniqueConstraint(fields=['modelo', 'nome_comercial', 'inicio', 'fim', 'desconto'],
+                                    name='desconto_renova_historico_unico'),
+        ]
+
+    def __str__(self):
+        return f'{self.modelo}: R$ {self.desconto} ({self.inicio:%d/%m/%Y} a {self.fim:%d/%m/%Y})'

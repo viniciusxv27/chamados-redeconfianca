@@ -398,6 +398,8 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
     var URL_SUG = '{% url "auditoria_sap:estoque_sugestoes" %}';
     {% endif %}
     var CAMINHO = location.pathname;
+    var URL_HIST_RENOVA = '{% url "auditoria_sap:estoque_renova_historico" %}';
+    var HIST_RENOVA = {lista: [], nome: ''};   // vouchers Renova guardados do produto aberto na gaveta (05/12/2026)
     var app = document.getElementById('estApp');
     var gaveta = document.getElementById('estGaveta'), fundo = document.getElementById('estFundo');
     var progresso = document.getElementById('estProgresso');
@@ -557,12 +559,34 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         setTimeout(ajustar, 300);
     }
 
-    /* ---- Filtro rápido: esconde na hora o que não bate, sem recarregar. ---- */
+    /* ---- Filtro rápido: esconde na hora o que não bate, sem recarregar. Com a lista em várias
+       páginas (ou já filtrada no servidor), pede de novo ao servidor, que filtra todas as páginas
+       (05/12/2026: "o filtro de 'Filtrar nesta lista...' não está pegando" — só via a página aberta). ---- */
+    var filtroFoco = null;
     function ligarFiltroRapido() {
         var filtro = document.getElementById('estFiltroRapido');
         if (!filtro) return;
-        var espera;
+        var espera, esperaServidor;
+        if (filtroFoco !== null) {          // a lista veio do servidor enquanto digitava: o cursor continua no campo
+            if (filtro.value !== filtroFoco) filtro.value = filtroFoco;
+            filtro.focus();
+            try { filtro.setSelectionRange(filtro.value.length, filtro.value.length); } catch (e) {}
+            filtroFoco = null;
+            if (filtro.value !== (filtro.getAttribute('data-servidor') || '')) filtro.dispatchEvent(new Event('input'));
+        }
+        var noServidor = function () {
+            var paginas = +filtro.getAttribute('data-paginas') || 1, servidor = filtro.getAttribute('data-servidor') || '';
+            var valor = filtro.value.trim();
+            if (valor === servidor.trim() || (paginas <= 1 && !servidor)) return;
+            var url = new URL(location.href);
+            if (valor) url.searchParams.set('filtro', valor); else url.searchParams.delete('filtro');
+            url.searchParams.delete('pagina');
+            filtroFoco = filtro.value;
+            ir(url.pathname + url.search, false, true);
+        };
         filtro.addEventListener('input', function () {
+            clearTimeout(esperaServidor);
+            esperaServidor = setTimeout(noServidor, 450);
             clearTimeout(espera);
             espera = setTimeout(function () {
                 // Vários produtos separados por ";" ou ",": mostra o que bater com qualquer um.
@@ -574,7 +598,12 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
                     tr.style.display = mostra ? '' : 'none';
                     if (mostra) visiveis++;
                 });
-                var nada = document.getElementById('estNadaNoFiltro'); if (nada) nada.classList.toggle('hidden', visiveis > 0);
+                var nada = document.getElementById('estNadaNoFiltro');
+                if (nada) {
+                    var procurando = !visiveis && (+filtro.getAttribute('data-paginas') || 1) > 1;
+                    nada.textContent = procurando ? 'Procurando nas outras páginas…' : 'Nada nesta lista com esse filtro.';
+                    nada.classList.toggle('hidden', visiveis > 0);
+                }
             }, 120);
         });
     }
@@ -688,7 +717,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
        Qualquer falha (sessão caiu, SAP fora) vira a navegação normal.
        ===================================================================== */
     var pedido = 0;
-    function ir(url, empilhar) {
+    function ir(url, empilhar, trocar) {
         var meu = ++pedido;
         app.classList.add('est-carregando');
         app.setAttribute('aria-busy', 'true');
@@ -701,6 +730,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
             .then(function (html) {
                 if (meu !== pedido) return;
                 if (empilhar) history.pushState({estoque: true}, '', url);
+                else if (trocar) history.replaceState({estoque: true}, '', url);
                 window.estFechar();
                 app.innerHTML = html;
                 app.classList.remove('est-entra'); void app.offsetWidth; app.classList.add('est-entra');
@@ -708,7 +738,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
                 var topo = app.getBoundingClientRect().top;
                 if (topo < -120) window.scrollTo({top: window.pageYOffset + topo - 12, behavior: semMovimento ? 'auto' : 'smooth'});
             })
-            .catch(function () { if (meu === pedido) location.href = url; })
+            .catch(function () { if (meu === pedido) { filtroFoco = null; location.href = url; } })
             .then(function () {
                 if (meu !== pedido) return;
                 app.classList.remove('est-carregando');
@@ -755,12 +785,32 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
     function reais(v) { return v == null ? '—' : Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}); }
     // O voucher disponível é o desconto Vivo Renova (04/12/2026: "na parte do preço deve ter o valor do voucher
     // disponível"). Fica dentro da caixa do preço; o "fica por" acompanha o plano escolhido.
+    // Histórico guardado no portal (05/12/2026: "guardar o valor do desconto renova num banco pra casos de
+    // consulta antiga"): o último voucher que já venceu e a lista, com o atalho para a consulta completa.
+    function historicoVoucher() {
+        var lista = HIST_RENOVA.lista || [];
+        if (!lista.length) return '';
+        var itens = lista.map(function (h) {
+            return '<li class="flex justify-between gap-2"><span>' + esc(h.de) + ' a ' + esc(h.ate) + (h.vigente ? ' · <b>vigente</b>' : '') +
+                '</span><strong>' + reais(h.desconto) + '</strong></li>';
+        }).join('');
+        return '<details class="est-voucher-hist mt-1 text-[11px]"><summary class="cursor-pointer select-none opacity-80 hover:opacity-100">' +
+            '<i class="fas fa-clock-rotate-left mr-1"></i>Histórico de vouchers (' + lista.length + ')</summary>' +
+            '<ul class="mt-1 space-y-0.5">' + itens + '</ul>' +
+            '<a class="inline-block mt-1 underline" href="' + URL_HIST_RENOVA + '?q=' + encodeURIComponent(HIST_RENOVA.nome || '') + '">Consultar todos</a></details>';
+    }
     function linhaVoucher(r, preco) {
-        if (!r) return '<p class="est-voucher est-voucher-nao mt-2" data-voucher><i class="fas fa-ticket mr-1"></i>Voucher Renova: <strong>sem voucher</strong> para este produto</p>';
+        if (!r) {
+            var ultimo = (HIST_RENOVA.lista || []).filter(function (h) { return !h.vigente; })[0];
+            return '<div class="est-voucher est-voucher-nao mt-2" data-voucher><p><i class="fas fa-ticket mr-1"></i>Voucher Renova: <strong>sem voucher vigente</strong> para este produto</p>' +
+                (ultimo ? '<p class="mt-0.5">Último: <strong>' + reais(ultimo.desconto) + '</strong> (de ' + esc(ultimo.de) + ' a ' + esc(ultimo.ate) + ')</p>' : '') +
+                historicoVoucher() + '</div>';
+        }
         return '<div class="est-voucher mt-2" data-voucher data-desconto="' + r.desconto + '"><i class="fas fa-recycle"></i><div>' +
             '<p>Voucher Renova disponível <strong class="est-voucher-valor">' + reais(r.desconto) + '</strong></p>' +
             '<p class="text-[11px] opacity-90">Na troca do aparelho usado, até ' + esc(r.ate) +
-            (preco != null ? ' · com o voucher fica <strong class="est-renova-preco">' + reais(Math.max(0, preco - r.desconto)) + '</strong>' : '') + '</p></div></div>';
+            (preco != null ? ' · com o voucher fica <strong class="est-renova-preco">' + reais(Math.max(0, preco - r.desconto)) + '</strong>' : '') + '</p>' +
+            historicoVoucher() + '</div></div>';
     }
     function linhasDoPreco(g) {
         var linhas = [];
@@ -847,6 +897,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
                         '<span class="est-trilho est-trilho-fino mt-1.5"><span class="est-parte-livre est-cresce" style="width:' + (l.livre * 100 / maior) + '%"></span>' +
                         '<span class="est-parte-transito est-cresce" style="width:' + (l.transito * 100 / maior) + '%"></span></span></li>';
                 }).join('') + '</ul>' : '<p class="mt-2 text-sm text-gray-500">Sem saldo livre nem em trânsito na rede.</p>';
+                HIST_RENOVA = {lista: d.renova_historico || [], nome: (d.produto || {}).nome || ''};
                 document.getElementById('estGavetaCorpo').innerHTML = blocoPreco(d.preco, false, d.renova) +
                     '<p class="mt-4 text-[11px] uppercase tracking-wide font-bold text-gray-500">Onde tem · ' + d.livre_rede + ' livre' + (d.transito_rede ? ' · ' + d.transito_rede + ' a caminho' : '') + '</p>' + lojas;
                 document.getElementById('estGavetaRodape').innerHTML = '<i class="fas fa-circle-info mr-1"></i>Clique numa quantidade para ver os seriais. Quanto mais forte o verde, mais unidades; amarelo/laranja: 1–2; azul: a caminho.';
@@ -893,6 +944,7 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
                     }).join('') + '</ul>';
                     if (d.sem_serial) html += '<p class="mt-2 text-xs text-gray-500">+ ' + d.sem_serial + ' unidade(s) sem serial.</p>';
                 }
+                HIST_RENOVA = {lista: d.renova_historico || [], nome: (d.produto || {}).nome || ''};
                 document.getElementById('estGavetaCorpo').innerHTML = blocoPreco(d.preco, true, d.renova) +
                     '<p class="mt-4 mb-2 text-[11px] uppercase tracking-wide font-bold text-gray-500">' + (transito ? 'A caminho' : 'Seriais livres para venda') + '</p>' + html;
                 document.getElementById('estGavetaRodape').innerHTML = transito

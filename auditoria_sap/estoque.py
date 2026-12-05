@@ -34,6 +34,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from django.core.cache import cache
 from django.utils import timezone
@@ -330,6 +331,54 @@ def _ler_renova(hoje):
     return renova
 
 
+def guardar_historico_renova():
+    """Guarda no portal todo desconto Renova da tabela do SAP que ainda não estava guardado (05/12/2026).
+
+    Pedido: "deve ser possível guardar o valor do desconto renova num banco pra casos de consulta antiga".
+    Lê a ``descontos_fabricante`` inteira (vigentes e vencidos; é pequena) e grava o que é novo; o que já
+    estava ganha a data em que foi visto de novo. Devolve quantos entraram.
+    """
+    from django.db import transaction
+
+    from .models import DescontoRenovaHistorico as Historico
+    agora = timezone.now()
+    with transaction.atomic():                   # savepoint: se a tabela faltar, a requisição segue
+        existentes = {(h.modelo, h.nome_comercial, h.inicio, h.fim, h.desconto): h.pk
+                      for h in Historico.objects.only('id', 'modelo', 'nome_comercial', 'inicio', 'fim', 'desconto')}
+    novos, vistos, na_leva = [], [], set()
+    for r in mysql._consultar("SELECT fabricante, modelo, nome_comercial, desconto, inicio, fim FROM descontos_fabricante"):
+        desconto = _numero(r['desconto'])
+        modelo = (_texto(r['modelo']) or _texto(r['nome_comercial']))[:200]
+        if desconto <= 0 or not modelo or not r['inicio'] or not r['fim']:
+            continue
+        nome = _texto(r['nome_comercial'])[:200]
+        chave = (modelo, nome, r['inicio'], r['fim'], Decimal(str(desconto)).quantize(Decimal('0.01')))
+        if chave in existentes:
+            vistos.append(existentes[chave])
+        elif chave not in na_leva:
+            na_leva.add(chave)
+            novos.append(Historico(fabricante=_texto(r['fabricante'])[:80], modelo=modelo, nome_comercial=nome,
+                                   chave=_chave_nome(nome or modelo)[:200], desconto=chave[4],
+                                   inicio=r['inicio'], fim=r['fim'], ultimo_visto=agora))
+    with transaction.atomic():
+        Historico.objects.bulk_create(novos, ignore_conflicts=True)
+        if vistos:
+            Historico.objects.filter(pk__in=vistos).update(ultimo_visto=agora)
+    return len(novos)
+
+
+def historico_renova(nome, limite=6):
+    """Os vouchers Renova já guardados para o produto (pelo nome), do mais recente ao mais antigo."""
+    from django.db import transaction
+
+    from .models import DescontoRenovaHistorico as Historico
+    chave = _chave_nome(nome)
+    if not chave:
+        return []
+    with transaction.atomic():                   # savepoint: um erro aqui não derruba a requisição
+        return list(Historico.objects.filter(chave=chave).order_by('-fim', '-inicio')[:limite])
+
+
 def _ler_vendas(hoje):
     """({(centro, material): [vendas 30 d, vendas 90 d]}, {material: nome no Vivo GO})."""
     d30, d90 = hoje - timedelta(days=30), hoje - timedelta(days=90)
@@ -510,6 +559,10 @@ def _fotografia_completa(forcar=False):
         except mysql.SapIndisponivel:
             logger.warning('Estoque SAP: descontos do Renova não lidos', exc_info=True)
             renova = {}
+        try:
+            guardar_historico_renova()           # 05/12/2026: o histórico dos vouchers fica no portal
+        except Exception:                        # noqa: BLE001 — o estoque abre mesmo sem guardar
+            logger.warning('Estoque SAP: histórico do Renova não guardado', exc_info=True)
         descricoes = {**desc_iq09, **desc_mb52}
         materiais = ({m for (_c, m) in saldos} | {m for (_c, m) in transito} | {u[0] for u in unidades}
                      | set(catalogo))

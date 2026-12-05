@@ -216,6 +216,15 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
         {% else %}
         <p class="mt-3 text-xs text-gray-500">Sem vendas nos últimos 90 dias para medir.</p>
         {% endif %}
+        {% if not sem_vendas and not lp %}
+        {# 05/12/2026: "fazer um botão no qual ele gera um relatório do que pedir pra cada loja de acordo com a quantidade vendida nos últimos 30 e 90 dias" #}
+        <a href="{% url 'auditoria_sap:estoque_reposicao_relatorio' %}?loja={{ f.loja|default:'todas' }}{% if f.categoria %}&categoria={{ f.categoria|urlencode }}{% endif %}{% if f.q %}&q={{ f.q|urlencode }}{% endif %}"
+           download class="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 shadow-sm"
+           title="Excel com o que pedir para cada loja: o maior entre a venda de 30 dias e a média mensal dos 90 dias, menos o livre e o que está em trânsito">
+            <i class="fas fa-file-excel"></i>Relatório do que pedir {% if f.loja %}({{ loja_nome }}){% else %}por loja{% endif %}
+        </a>
+        <p class="mt-1 text-[10px] leading-tight text-gray-400 text-center">Pelas vendas de 30 e 90 dias, já descontando o livre e o que está a caminho.</p>
+        {% endif %}
     </section>
 
     {# Tempo parado: há quanto tempo a unidade livre não se mexe. #}
@@ -306,6 +315,7 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
             <div class="relative">
                 <i class="fas fa-filter absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-[11px]"></i>
                 <input type="search" id="estFiltroRapido" placeholder="Filtrar nesta lista… (vários: separe com ;)" autocomplete="off"
+                       value="{{ f.filtro }}" data-servidor="{{ f.filtro }}" data-paginas="{{ pagina.paginator.num_pages|default:1 }}"
                        class="w-48 sm:w-56 rounded-lg border border-gray-200 pl-7 pr-2 py-1.5 text-xs focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
             </div>
             {% if f.aba == 'disponivel' %}
@@ -388,7 +398,7 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
         </button>
         {% endfor %}
     </div>
-    <p id="estNadaNoFiltro" class="hidden p-6 text-center text-sm text-gray-500">Nada nesta lista com esse filtro.</p>
+    <p id="estNadaNoFiltro" class="{% if not f.filtro or pagina.object_list %}hidden {% endif %}p-6 text-center text-sm text-gray-500">Nada nesta lista com esse filtro.</p>
     {% include 'auditoria_sap/_estoque_paginas.html' %}
     {% elif pagina.object_list %}
     <div class="est-barra-topo" id="estBarraTopo" aria-hidden="true"><div></div></div>
@@ -578,7 +588,7 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
         </table>
     {% endif %}
     </div>
-    <p id="estNadaNoFiltro" class="hidden p-6 text-center text-sm text-gray-500">Nada nesta lista com esse filtro.</p>
+    <p id="estNadaNoFiltro" class="{% if not f.filtro or pagina.object_list %}hidden {% endif %}p-6 text-center text-sm text-gray-500">Nada nesta lista com esse filtro.</p>
     {% include 'auditoria_sap/_estoque_paginas.html' %}
     {% else %}
     <div class="p-10 text-center text-gray-500 text-sm">

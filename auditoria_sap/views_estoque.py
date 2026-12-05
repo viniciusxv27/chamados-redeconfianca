@@ -15,6 +15,7 @@ import re
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -94,7 +95,7 @@ IDADES = (
     ('mais90', 'Mais de 90 dias', 91, None, '#EF4444'),
 )
 FILTROS_DE_TELA = ('aba', 'q', 'categoria', 'serial', 'loja', 'pagina', 'situacao', 'deposito', 'fabricante',
-                   'ordem', 'formato', 'idade')
+                   'ordem', 'formato', 'idade', 'filtro')
 # A tabela rola dentro do cartão (cabeçalho e produto fixos), então cabe muito mais
 # numa página; ordenar e filtrar é na hora, no navegador, sobre o que está na tela.
 LINHAS_POR_PAGINA = 600
@@ -157,7 +158,36 @@ def _filtros(request, foto, abas=ABAS):
         'fabricante': (g.get('fabricante') or '').strip(),
         'ordem': 'rede' if g.get('ordem') == 'rede' else 'nome',
         'idade': idade,
+        # "Filtrar nesta lista" (05/12/2026): com a lista em várias páginas, o filtro vem para cá e vale
+        # para todas as páginas, não só para a que está na tela.
+        'filtro': (g.get('filtro') or '').strip()[:200],
     }
+
+
+def _grupos_do_filtro(texto):
+    """'fone preto; capa' → [['fone', 'preto'], ['capa']]: bate quem tiver todos os termos de algum grupo."""
+    grupos = [est._sem_acento(g).split() for g in re.split(r'[;,]', texto or '')]
+    return [g for g in grupos if g]
+
+
+def _filtrar_lista(itens, texto):
+    """O mesmo filtro do navegador (``data-busca`` das linhas e cartões), aplicado à lista inteira.
+
+    Pedido (05/12/2026): "Em qualquer categoria, o filtro de 'Filtrar nesta lista...' não está pegando" —
+    ele só olhava a página aberta (48 cartões, 600 linhas); o produto da página seguinte não aparecia.
+    """
+    grupos = _grupos_do_filtro(texto)
+    if not grupos:
+        return itens
+    saida = []
+    for item in itens:
+        p = item.get('produto') or {}
+        alvo = est._sem_acento(' '.join(str(x or '') for x in (
+            p.get('nome'), p.get('cor'), p.get('material'), p.get('categoria'), p.get('fabricante'),
+            p.get('descricao_sap'), item.get('material'), item.get('serial'), item.get('loja'), item.get('deposito'))))
+        if any(all(t in alvo for t in g) for g in grupos):
+            saida.append(item)
+    return saida
 
 
 def _query(filtros, **troca):
@@ -435,7 +465,7 @@ def estoque(request, lp=False):
             u['produto'] = est.produto(foto, u['material'])
 
     if aba == 'simples':
-        cartoes = _cartoes_simples(foto, filtros)
+        cartoes = _filtrar_lista(_cartoes_simples(foto, filtros), filtros['filtro'])
         pagina = Paginator(cartoes, CARTOES_POR_PAGINA).get_page(request.GET.get('pagina'))
         for c in pagina.object_list:
             _completar_cartao(foto, c, filtros['loja'])
@@ -443,13 +473,15 @@ def estoque(request, lp=False):
                         total_unidades=int(sum(c['rede'] for c in cartoes)))
     elif aba in ('disponivel', 'transito'):
         colunas, linhas = _matriz(foto, filtros, aba)
+        linhas = _filtrar_lista(linhas, filtros['filtro'])
         pagina = Paginator(linhas, LINHAS_POR_PAGINA).get_page(request.GET.get('pagina'))
         contexto.update(colunas=colunas, pagina=pagina, total_linhas=len(linhas),
                         total_unidades=int(sum(l['total'] for l in linhas)))
     elif aba == 'reposicao':
         todas = est.reposicao(foto, filtros['loja'] or None, busca=filtros['q'], categoria=filtros['categoria'])
         contagem = _contar_situacoes(todas)
-        linhas = [l for l in todas if not filtros['situacao'] or l['situacao'] == filtros['situacao']]
+        linhas = _filtrar_lista([l for l in todas if not filtros['situacao'] or l['situacao'] == filtros['situacao']],
+                                filtros['filtro'])
         for linha in linhas:
             linha['cor'] = cor_da_loja(linha['centro'])
             if linha['buscar_em']:
@@ -461,7 +493,7 @@ def estoque(request, lp=False):
                                    for chave, rotulo in SITUACOES_REPOSICAO],
                         sugestao_filtrada=sum(l['sugestao'] for l in linhas))
     elif aba == 'detalhado':
-        unidades = _detalhado(foto, filtros)
+        unidades = _filtrar_lista(_detalhado(foto, filtros), filtros['filtro'])
         if request.GET.get('formato') == 'csv':
             return _csv_detalhado(foto, unidades)
         depositos = sorted({u[3] for u in foto['unidades']} - {''})
@@ -469,8 +501,8 @@ def estoque(request, lp=False):
                         total_linhas=len(unidades), idades=IDADES,
                         depositos=[(d, est.DEPOSITOS.get(d, d)) for d in depositos] + [('TRANSITO', 'Em trânsito')])
     else:
-        linhas = est.catalogo(foto, busca=filtros['q'], categoria=filtros['categoria'],
-                              fabricante=filtros['fabricante'])
+        linhas = _filtrar_lista(est.catalogo(foto, busca=filtros['q'], categoria=filtros['categoria'],
+                                             fabricante=filtros['fabricante']), filtros['filtro'])
         contexto.update(pagina=Paginator(linhas, LINHAS_POR_PAGINA).get_page(request.GET.get('pagina')),
                         total_linhas=len(linhas), fabricantes=est.fabricantes(foto))
     return _responder(request, contexto)
@@ -635,6 +667,17 @@ def preco_do_material(material, nome=''):
         return None
 
 
+def _historico_renova_json(nome):
+    """Os vouchers Renova guardados para o produto (05/12/2026), para a gaveta mostrar o último vencido."""
+    try:
+        hoje = timezone.localdate()
+        return [{'desconto': float(h.desconto), 'de': h.inicio.strftime('%d/%m/%Y'), 'ate': h.fim.strftime('%d/%m/%Y'),
+                 'vigente': h.inicio <= hoje <= h.fim} for h in est.historico_renova(nome)]
+    except Exception:                                            # noqa: BLE001 — sem histórico, a gaveta abre igual
+        logger.warning('Estoque SAP: histórico do Renova não lido', exc_info=True)
+        return []
+
+
 def _renova_para_json(renova, preco):
     if not renova:
         return None
@@ -670,11 +713,190 @@ def estoque_produto(request, lp=False):
                                       'descricao_sap')},
         'preco': preco,
         'renova': _renova_para_json(p.get('renova'), preco),
+        'renova_historico': _historico_renova_json(p['nome']),
         'lojas': lojas,
         'livre_rede': sum(l['livre'] for l in lojas),
         'transito_rede': sum(l['transito'] for l in lojas),
         'minha': est.nome_do_centro(foto, minha) if minha in est.centros_da_foto(foto) else '',
     })
+
+
+@login_required
+@so_quem_ve_estoque
+def estoque_renova_historico(request):
+    """Consulta dos vouchers Vivo Renova já guardados no portal (05/12/2026).
+
+    Pedido: "deve ser possível guardar o valor do desconto renova num banco pra casos de consulta antiga".
+    Busca pelo aparelho (vários termos, em qualquer ordem) e, se quiser, só o que valia numa data.
+    """
+    from datetime import datetime as _dt
+
+    from django.db.models import Q
+
+    from .models import DescontoRenovaHistorico as Historico
+    q = (request.GET.get('q') or '').strip()[:120]
+    data_txt = (request.GET.get('data') or '').strip()
+    try:
+        data = _dt.strptime(data_txt, '%Y-%m-%d').date() if data_txt else None
+    except ValueError:
+        data = None
+    qs = Historico.objects.all()
+    for termo in q.split():
+        qs = qs.filter(Q(modelo__icontains=termo) | Q(nome_comercial__icontains=termo) | Q(fabricante__icontains=termo))
+    if data:
+        qs = qs.filter(inicio__lte=data, fim__gte=data)
+    erro = ''
+    try:
+        with transaction.atomic():                               # savepoint: sem a tabela, mostra o aviso
+            pagina = Paginator(qs.order_by('-fim', '-inicio', 'modelo'), 100).get_page(request.GET.get('pagina'))
+            total = pagina.paginator.count
+            pagina.object_list = list(pagina.object_list)
+    except Exception:                                            # noqa: BLE001 — tabela ainda não criada (antes do migrate)
+        logger.warning('Histórico Renova indisponível', exc_info=True)
+        pagina, total, erro = None, 0, 'O histórico do Renova ainda não está disponível.'
+    from urllib.parse import urlencode
+    return render(request, 'auditoria_sap/renova_historico.html', {
+        'aba': 'estoque', 'so_estoque': so_estoque(request.user), 'pagina': pagina, 'total': total, 'erro': erro,
+        'q': q, 'data': data, 'data_txt': data.isoformat() if data else '', 'hoje': timezone.localdate(),
+        'q_atual': urlencode({k: v for k, v in (('q', q), ('data', data.isoformat() if data else '')) if v}),
+    })
+
+
+# Base do pedido no relatório (05/12/2026): o maior entre a venda dos últimos 30 dias e a média mensal
+# dos 90 dias — um mês fraco não zera o pedido de quem vende bem, e um mês forte puxa o pedido para cima.
+def _base_do_mes(v30, v90):
+    import math
+    return max(v30 or 0, math.ceil((v90 or 0) / 3))
+
+
+@login_required
+@so_quem_ve_estoque
+def estoque_reposicao_relatorio(request):
+    """Excel do que pedir para cada loja, pelas vendas de 30 e 90 dias (05/12/2026).
+
+    Pedido: no card "Saúde da reposição", "fazer um botão no qual ele gera um relatório do que pedir pra
+    cada loja de acordo com a quantidade vendida nos últimos 30 e 90 dias". Pedir = (o maior entre a venda
+    de 30 dias e a média mensal dos 90 dias) − (livre + em trânsito). Uma aba de resumo, uma com a rede
+    toda e uma por loja; vale a loja, a categoria e o produto escolhidos na tela.
+    """
+    import io
+    import re as _re
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    try:
+        foto = est.fotografia()
+    except SapIndisponivel as exc:
+        messages.error(request, f'Estoque SAP indisponível agora: {exc}')
+        return redirect('auditoria_sap:estoque')
+    if foto.get('vendas') is None:
+        messages.error(request, 'Sem as vendas do Vivo GO agora: não dá para montar o pedido.')
+        return redirect('auditoria_sap:estoque')
+    filtros = _filtros(request, foto)
+    rotulos = {chave: rotulo for chave, rotulo, _c, _d in SAUDE}
+    linhas = []
+    for l in est.reposicao(foto, filtros['loja'] or None, busca=filtros['q'], categoria=filtros['categoria']):
+        base = _base_do_mes(l['v30'], l['v90'])
+        pedir = max(0, int(-(-(base - l['estoque']) // 1)))
+        if pedir <= 0:
+            continue
+        b = l['buscar_em']
+        linhas.append({**l, 'base': base, 'pedir': pedir, 'media90': round((l['v90'] or 0) / 3, 1),
+                       'buscar': (f"{b['nome']} ({b['sobra']} sobrando" + (f", {b['km']:.0f} km)" if b.get('km') is not None else ')'))
+                       if b else ''})
+    ordem = {'critico': 0, 'ruptura': 1, 'insuficiente': 2, 'ok': 3}
+    linhas.sort(key=lambda l: (l['loja'], ordem.get(l['situacao'], 9), -l['pedir'], l['produto']['nome']))
+
+    wb = Workbook()
+    cab_fonte, cab_fundo = Font(bold=True, color='FFFFFF'), PatternFill('solid', fgColor='0369A1')
+    cores = {'critico': 'FEE2E2', 'ruptura': 'FCE7F3', 'insuficiente': 'FFEDD5'}
+
+    def cabecalho(ws, nomes, larguras):
+        ws.append(nomes)
+        for i, largura in enumerate(larguras, start=1):
+            c = ws.cell(row=ws.max_row, column=i)
+            c.font, c.fill = cab_fonte, cab_fundo
+            c.alignment = Alignment(vertical='center', wrap_text=True)
+            ws.column_dimensions[get_column_letter(i)].width = largura
+        ws.freeze_panes = ws.cell(row=ws.max_row + 1, column=1)
+
+    colunas = ['Produto', 'Cor', 'Material', 'Categoria', 'Situação', 'Vendas 30 dias', 'Vendas 90 dias',
+               'Média mês (90 d)', 'Base do mês', 'Livre', 'Em trânsito', 'PEDIR', 'Pode buscar antes em']
+    larguras = [42, 14, 12, 16, 13, 10, 10, 11, 10, 8, 10, 9, 36]
+
+    def linha_produto(l):
+        p = l['produto']
+        return [p['nome'], p.get('cor', ''), p['material'], p.get('categoria', ''), rotulos.get(l['situacao'], l['situacao']),
+                l['v30'], l['v90'], l['media90'], l['base'], l['livre'], l['transito'], l['pedir'], l['buscar']]
+
+    def pintar(ws, linha_n, situacao, col_pedir):
+        if situacao in cores:
+            ws.cell(row=linha_n, column=5).fill = PatternFill('solid', fgColor=cores[situacao])
+        ws.cell(row=linha_n, column=col_pedir).font = Font(bold=True)
+
+    # Resumo
+    ws = wb.active
+    ws.title = 'Resumo'
+    agora = timezone.localtime()
+    ws.append([f'Pedido sugerido por loja · {agora:%d/%m/%Y %H:%M}'])
+    ws['A1'].font = Font(bold=True, size=13)
+    ws.append(['Pedir = o maior entre a venda dos últimos 30 dias e a média mensal dos 90 dias, menos o livre e o '
+               'que está em trânsito. "Pode buscar antes em": loja perto com sobra (transferência antes do pedido).'])
+    ws['A2'].alignment = Alignment(wrap_text=True)
+    ws.merge_cells('A2:F2')
+    ws.row_dimensions[2].height = 45
+    filtros_txt = ', '.join(x for x in (est.nome_do_centro(foto, filtros['loja']) if filtros['loja'] else 'Todas as lojas',
+                                        filtros['categoria'] and f"categoria {filtros['categoria']}",
+                                        filtros['q'] and f"produto {filtros['q']}") if x)
+    ws.append([f'Filtro: {filtros_txt}'])
+    ws.append([])
+    cabecalho(ws, ['Loja', 'Produtos a pedir', 'Unidades a pedir', 'Críticos', 'Em ruptura', 'Insuficientes'], [34, 14, 14, 10, 11, 12])
+    por_loja = {}
+    for l in linhas:
+        por_loja.setdefault(l['loja'], []).append(l)
+    for loja, itens in por_loja.items():
+        conta = lambda s: sum(1 for i in itens if i['situacao'] == s)  # noqa: E731
+        ws.append([loja, len(itens), sum(i['pedir'] for i in itens), conta('critico'), conta('ruptura'), conta('insuficiente')])
+    ws.append(['TOTAL', len(linhas), sum(l['pedir'] for l in linhas)])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+
+    # A rede toda (uma linha por loja × produto)
+    if len(por_loja) > 1:
+        ws = wb.create_sheet('Todas as lojas')
+        cabecalho(ws, ['Loja'] + colunas, [26] + larguras)
+        for l in linhas:
+            ws.append([l['loja']] + linha_produto(l))
+            pintar(ws, ws.max_row, l['situacao'], 13)
+        ws.auto_filter.ref = ws.dimensions
+
+    usados = set()
+    for loja, itens in por_loja.items():
+        nome = _re.sub(r'[\\/*?:\[\]]', ' ', loja)[:28].strip() or 'Loja'
+        base_nome, n = nome, 2
+        while nome.lower() in usados:
+            nome, n = f'{base_nome[:25]} {n}', n + 1
+        usados.add(nome.lower())
+        ws = wb.create_sheet(nome)
+        cabecalho(ws, colunas, larguras)
+        for l in itens:
+            ws.append(linha_produto(l))
+            pintar(ws, ws.max_row, l['situacao'], 12)
+        ws.append([])
+        ws.append(['Total a pedir', '', '', '', '', '', '', '', '', '', '', sum(i['pedir'] for i in itens)])
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True)
+        ws.auto_filter.ref = f'A1:{get_column_letter(len(colunas))}{len(itens) + 1}'
+
+    saida = io.BytesIO()
+    wb.save(saida)
+    sufixo = _re.sub(r'[^A-Za-z0-9]+', '-', est.nome_do_centro(foto, filtros['loja'])).strip('-') if filtros['loja'] else 'todas-as-lojas'
+    resposta = HttpResponse(saida.getvalue(),
+                            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = f'attachment; filename="pedido-reposicao-{sufixo}-{agora:%Y%m%d}.xlsx"'
+    return resposta
 
 
 @login_required
@@ -741,6 +963,7 @@ def estoque_unidades(request, lp=False):
         'produto': {k: p[k] for k in ('nome', 'cor', 'material', 'categoria', 'descricao_sap')},
         'preco': preco_do_material(material, p['nome']),
         'renova': _renova_para_json(p.get('renova'), preco_do_material(material, p['nome'])),
+        'renova_historico': _historico_renova_json(p['nome']),
         'quantidade': int(qtd),
         'sem_serial': max(0, int(qtd) - len(unidades)),
         'unidades': [{

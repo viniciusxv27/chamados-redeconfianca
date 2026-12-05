@@ -16,6 +16,8 @@ urlpatterns = [
     path('estoque/unidades/', views_estoque.estoque_unidades, name='estoque_unidades'),
     path('estoque/produto/', views_estoque.estoque_produto, name='estoque_produto'),
     path('estoque/sugestoes/', views_estoque.estoque_sugestoes, name='estoque_sugestoes'),
+    path('estoque/renova-historico/', views_estoque.estoque_renova_historico, name='estoque_renova_historico'),
+    path('estoque/reposicao-relatorio/', views_estoque.estoque_reposicao_relatorio, name='estoque_reposicao_relatorio'),
     # Estoque LP (26/11/2026): só o SUPERADMIN; a mesma tela com os centros de LP.
     path('estoque-lp/', views_estoque.estoque_lp, name='estoque_lp'),
     path('estoque-lp/unidades/', views_estoque.estoque_lp_unidades, name='estoque_lp_unidades'),
