@@ -808,7 +808,8 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         }
         return '<div class="est-voucher mt-2" data-voucher data-desconto="' + r.desconto + '"><i class="fas fa-recycle"></i><div>' +
             '<p>Voucher Renova disponível <strong class="est-voucher-valor">' + reais(r.desconto) + '</strong></p>' +
-            '<p class="text-[11px] opacity-90">Na troca do aparelho usado, até ' + esc(r.ate) +
+            '<p class="text-[11px] opacity-90">Na troca do aparelho usado, ' +
+            (r.ate ? 'até ' + esc(r.ate) : 'pela tabela de preços' + (r.desde ? ' de ' + esc(r.desde) : '')) +
             (preco != null ? ' · com o voucher fica <strong class="est-renova-preco">' + reais(Math.max(0, preco - r.desconto)) + '</strong>' : '') + '</p>' +
             historicoVoucher() + '</div></div>';
     }

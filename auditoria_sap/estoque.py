@@ -31,6 +31,7 @@ carga (muda 2–3 vezes por dia) e a tela trabalha sempre em cima dela.
 import logging
 import math
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -367,6 +368,98 @@ def guardar_historico_renova():
     return len(novos)
 
 
+_RENOVA_TABELA = {}
+RENOVA_TABELA_RECHECAR = 60          # segundos entre uma conferência e outra de que a tabela de preços mudou
+
+
+def renova_da_tabela():
+    """O voucher Renova da tabela de preços vigente (/vendas/precos/, ``extra['renova']``) — 05/12/2026.
+
+    Pedido: "aparentemente continua não importando os renovas, a tabela atual de renova tem isso tudo
+    e na tabela de preço tá identificado como renova". A planilha da Vivo traz o desconto no bloco
+    "TABELA RENOVA"; a importação passou a guardá-lo, e ele vale mais que a ``descontos_fabricante``
+    do SAP (que parou em 30/11). Devolve ``({SKU: item}, {chave do nome: item})``, item no formato de
+    ``_ler_renova`` com ``fim`` None (vale enquanto a tabela valer) e ``desde`` (data da tabela).
+    Guardado em memória; confere se a tabela mudou no máximo a cada minuto.
+    """
+    agora = time.monotonic()
+    if _RENOVA_TABELA and agora - _RENOVA_TABELA['checado'] < RENOVA_TABELA_RECHECAR:
+        return _RENOVA_TABELA['dados']
+    try:
+        from django.db import transaction
+        from django.db.models import Count, Max
+
+        from vendas.models import ImportacaoPrecos, ItemPreco
+        with transaction.atomic():
+            ativos = ItemPreco.objects.filter(ativo=True)
+            marca = tuple(ativos.aggregate(n=Count('id'), i=Max('importado_em'), u=Max('updated_at')).values())
+            if _RENOVA_TABELA.get('marca') == marca:
+                _RENOVA_TABELA['checado'] = agora
+                return _RENOVA_TABELA['dados']
+            ultima = ImportacaoPrecos.objects.filter(erro='').order_by('-quando').values_list('quando', flat=True).first()
+            desde = timezone.localdate(ultima) if ultima else None
+            por_sku, por_nome = {}, {}
+            for item in ativos.only('nome', 'cod_sap', 'extra'):
+                extra = item.extra if isinstance(item.extra, dict) else {}
+                desconto = _numero(extra.get('renova'))
+                if desconto <= 0:
+                    continue
+                dado = {'desconto': desconto, 'fim': None, 'desde': desde, 'modelo': item.nome,
+                        'fabricante': extra.get('MARCA') or '', 'fonte': 'tabela'}
+                for sku in [item.cod_sap] + [s.get('sku') for s in (extra.get('skus') or []) if isinstance(s, dict)]:
+                    if sku:
+                        por_sku.setdefault(str(sku).strip().upper(), dado)
+                chave = _chave_nome(item.nome)
+                if chave and (chave not in por_nome or por_nome[chave]['desconto'] < desconto):
+                    por_nome[chave] = dado
+    except Exception:                        # noqa: BLE001 — sem a tabela, fica o Renova do SAP
+        logger.warning('Estoque SAP: Renova da tabela de preços não lido', exc_info=True)
+        por_sku, por_nome, marca = {}, {}, None
+    _RENOVA_TABELA.update(marca=marca, checado=agora, dados=(por_sku, por_nome))
+    return _RENOVA_TABELA['dados']
+
+
+def guardar_renova_da_tabela(itens, desde, hoje=None):
+    """Põe no histórico o voucher Renova de cada produto da tabela de preços (05/12/2026).
+
+    ``itens``: [(nome, fabricante, desconto)]. Se o produto já tem o mesmo desconto num período que
+    chega até a véspera de ``desde``, o período só se estende até hoje; senão começa um novo em
+    ``desde``. Devolve (novos, estendidos).
+    """
+    from django.db import transaction
+
+    from .models import DescontoRenovaHistorico as Historico
+    hoje = hoje or timezone.localdate()
+    fim = max(desde, hoje)
+    pedidos = {}
+    for nome, fabricante, desconto in itens:
+        nome = _texto(nome)[:200]
+        valor = Decimal(str(desconto)).quantize(Decimal('0.01'))
+        if nome and valor > 0:
+            pedidos[nome] = (_texto(fabricante)[:80], valor)
+    if not pedidos:
+        return 0, 0
+    novos, estendidos = [], 0
+    with transaction.atomic():
+        ultimos = {}
+        for h in (Historico.objects.filter(modelo__in=list(pedidos), nome_comercial__in=list(pedidos))
+                  .order_by('modelo', '-fim')):
+            if h.modelo == h.nome_comercial:
+                ultimos.setdefault(h.modelo, h)
+        for nome, (fabricante, valor) in pedidos.items():
+            h = ultimos.get(nome)
+            if h and h.desconto == valor and h.fim >= desde - timedelta(days=1):
+                if h.fim < fim:
+                    Historico.objects.filter(pk=h.pk).update(fim=fim, ultimo_visto=timezone.now())
+                    estendidos += 1
+                continue
+            novos.append(Historico(fabricante=fabricante, modelo=nome, nome_comercial=nome,
+                                   chave=_chave_nome(nome)[:200], desconto=valor, inicio=desde, fim=fim,
+                                   ultimo_visto=timezone.now()))
+        Historico.objects.bulk_create(novos, ignore_conflicts=True)
+    return len(novos), estendidos
+
+
 def historico_renova(nome, limite=6):
     """Os vouchers Renova já guardados para o produto (pelo nome), do mais recente ao mais antigo."""
     from django.db import transaction
@@ -563,6 +656,14 @@ def _fotografia_completa(forcar=False):
             guardar_historico_renova()           # 05/12/2026: o histórico dos vouchers fica no portal
         except Exception:                        # noqa: BLE001 — o estoque abre mesmo sem guardar
             logger.warning('Estoque SAP: histórico do Renova não guardado', exc_info=True)
+        try:                                     # e o da tabela de preços segue valendo enquanto ela vale
+            _sku, _nome = renova_da_tabela()
+            itens = {id(d): d for d in list(_sku.values()) + list(_nome.values())}.values()
+            if itens:
+                guardar_renova_da_tabela([(d['modelo'], d['fabricante'], d['desconto']) for d in itens],
+                                         next(iter(itens))['desde'] or hoje, hoje)
+        except Exception:                        # noqa: BLE001
+            logger.warning('Estoque SAP: histórico do Renova da tabela não guardado', exc_info=True)
         descricoes = {**desc_iq09, **desc_mb52}
         materiais = ({m for (_c, m) in saldos} | {m for (_c, m) in transito} | {u[0] for u in unidades}
                      | set(catalogo))
@@ -639,8 +740,16 @@ def produto(foto, material):
         'gama': cat.get('gama', ''),
         'descricao_sap': descricao,
         'tem_cadastro': bool(cat),
-        'renova': (foto.get('renova') or {}).get(_chave_nome(nome)),
+        'renova': _renova_do_produto(foto, material, nome),
     }
+
+
+def _renova_do_produto(foto, material, nome):
+    """O voucher Renova: o da tabela de preços (pelo SKU, depois pelo nome) e, sem ele, o do SAP."""
+    por_sku, por_nome = renova_da_tabela()
+    chave = _chave_nome(nome)
+    return (por_sku.get((material or '').upper()) or por_nome.get(chave)
+            or (foto.get('renova') or {}).get(chave))
 
 
 def bate_busca(foto, material, busca):

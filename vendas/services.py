@@ -9,6 +9,10 @@ A importação **substitui** a tabela: só ficam os produtos destas três abas �
   que o vendedor escolhe ao pôr o produto na venda (vendas/slv.py). "-" na
   célula = o produto não sai naquele grupo.
 - ``ELETRÔNICOS_LP_Não Conectados``: o valor é o **PVP Base**.
+- O voucher **Vivo Renova** (05/12/2026): a coluna ``DESCONTO`` do bloco "TABELA RENOVA" das
+  duas primeiras abas vai para ``extra['renova']`` (só quando há desconto). É de onde o
+  /sap/estoque/ tira o voucher; antes a importação ignorava o bloco e o estoque só via a
+  tabela ``descontos_fabricante`` do SAP, que parou em 30/11 ("continua não importando os renovas").
 
 O SKU vem da aba ``PRODUTOS`` (coluna ``Cod_Sap``), ligada pelo **Nome Comercial**.
 Um produto costuma ter vários SKUs, um por cor: todos vão para ``extra['skus']`` e a
@@ -97,6 +101,32 @@ def _colunas_regular(linhas, i_cab):
     return blocos
 
 
+def _coluna_renova(linhas, i_cab):
+    """Índice da coluna DESCONTO do bloco "TABELA RENOVA" (o primeiro; o de "TABELA ANTERIOR" fica de fora)."""
+    marcas, cab = linhas[i_cab - 1], linhas[i_cab]
+    inicio = next((j for j, v in enumerate(marcas) if _texto(v).upper() == 'TABELA RENOVA'), None)
+    if inicio is None:
+        return None
+    fim = next((j for j, v in enumerate(marcas) if j > inicio and _texto(v)), len(cab))
+    return next((j for j in range(inicio, min(fim, len(cab))) if _texto(cab[j]).upper() == 'DESCONTO'), None)
+
+
+def vigencia_da_tabela(linhas, i_cab):
+    """'Vigência a partir de: 03/12/2026' (acima do cabeçalho) → date; None se não achar."""
+    from datetime import date, datetime
+    for linha in linhas[:i_cab]:
+        for celula in linha:
+            if isinstance(celula, datetime):
+                continue
+            m = re.search(r'vig[eê]ncia.*?(\d{1,2})/(\d{1,2})/(\d{4})', _texto(celula), re.I)
+            if m:
+                try:
+                    return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+                except ValueError:
+                    return None
+    return None
+
+
 def _rotulo(valor):
     """'Cod_Sap' → 'cod sap'; 'CÓD. SAP' → 'cod sap'."""
     texto = unicodedata.normalize('NFKD', _texto(valor))
@@ -174,6 +204,11 @@ def _ler_aba(ws, nome_aba, resumo, skus=None):
     col = {rotulo.upper(): j for j, rotulo in enumerate(cab) if rotulo}
     c_nome = col['NOME COMERCIAL']
     blocos = _colunas_regular(linhas, i_cab) if nome_aba in ABAS_COM_TABELA else None
+    c_renova = _coluna_renova(linhas, i_cab) if nome_aba in ABAS_COM_TABELA else None
+    if nome_aba in ABAS_COM_TABELA and not resumo.get('vigencia'):
+        vigencia = vigencia_da_tabela(linhas, i_cab)
+        if vigencia:
+            resumo['vigencia'] = vigencia.isoformat()
     c_pvp = col.get('PVP BASE')
     produtos = {}
     for l in linhas[i_cab + 1:]:
@@ -198,6 +233,9 @@ def _ler_aba(ws, nome_aba, resumo, skus=None):
                 continue
             extra['tabela'] = tabela
             extra['grupos'] = list(tabela)
+            renova = _valor(l[c_renova]) if c_renova is not None and c_renova < len(l) else None
+            if renova:
+                extra['renova'] = renova
             valor = Decimal(next(iter(tabela.values()))[COND_BASE])
         else:
             bruto = l[c_pvp] if c_pvp is not None and c_pvp < len(l) else None
@@ -244,6 +282,7 @@ def importar_tabela_precos(file_obj, sheets=None):
                     if len(info_sku['exemplos_sem_sku']) < 10:
                         info_sku['exemplos_sem_sku'].append(nome[:80])
     resumo['sku'] = info_sku
+    resumo['renova'] = sum(1 for produtos in lidos.values() for _v, extra in produtos.values() if extra.get('renova'))
     agora = timezone.now()
 
     with transaction.atomic():
@@ -305,4 +344,16 @@ def importar_tabela_precos(file_obj, sheets=None):
     # Produto a produto, para o "Ver atualizações" do catálogo (gravado em importacao.registrar_importacao).
     from .aviso_precos import mudancas_por_produto
     resumo['mudancas'] = mudancas_por_produto(antes, depois)
+    # O voucher Renova de cada produto vai para o histórico do /sap/estoque/ (consulta antiga).
+    try:
+        from datetime import date
+
+        from auditoria_sap.estoque import guardar_renova_da_tabela
+        desde = date.fromisoformat(resumo['vigencia']) if resumo.get('vigencia') else timezone.localdate()
+        guardar_renova_da_tabela([(nome, extra.get('MARCA') or '', extra['renova'])
+                                  for produtos in lidos.values() for nome, (_v, extra) in produtos.items()
+                                  if extra.get('renova')], desde)
+    except Exception:  # noqa: BLE001 — a tabela de preços já está gravada; o histórico não a desfaz
+        import logging
+        logging.getLogger(__name__).warning('Tabela de preços: histórico do Renova não gravado', exc_info=True)
     return resumo

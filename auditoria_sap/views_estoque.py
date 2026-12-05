@@ -682,9 +682,13 @@ def _renova_para_json(renova, preco):
     if not renova:
         return None
     valor = preco['valor'] if preco else None
+    fim, desde = renova.get('fim'), renova.get('desde')
     return {
         'desconto': renova['desconto'],
-        'ate': renova['fim'].strftime('%d/%m/%Y') if hasattr(renova['fim'], 'strftime') else str(renova['fim']),
+        # Da tabela de preços (05/12/2026) não há data de fim: vale enquanto a tabela valer.
+        'ate': fim.strftime('%d/%m/%Y') if hasattr(fim, 'strftime') else (str(fim) if fim else ''),
+        'desde': desde.strftime('%d/%m/%Y') if hasattr(desde, 'strftime') else '',
+        'fonte': renova.get('fonte') or 'sap',
         'modelo': renova['modelo'],
         'com_renova': round(valor - renova['desconto'], 2) if valor else None,
     }
