@@ -4,7 +4,7 @@
 {% block title %}{{ file.title }} - Arquivos - Rede Confiança{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
     <!-- Header -->
     <div class="mb-8">
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
@@ -105,52 +105,58 @@
             </div>
         </div>
         
-        <!-- File Content Preview -->
-        <div class="p-6">
-            {% if content_type == 'application/pdf' %}
-                <!-- PDF Preview -->
-                <div class="text-center py-8">
-                    <i class="fas fa-file-pdf text-6xl text-red-500 mb-4"></i>
-                    <h4 class="text-lg font-medium text-gray-900 mb-2">Arquivo PDF</h4>
-                    <p class="text-gray-600 mb-4">Clique no botão abaixo para fazer o download do arquivo PDF.</p>
-                    <a href="{% url 'files:file_download' file.id %}" 
-                       class="bg-red-600 text-white px-6 py-3 rounded-lg hover:bg-red-700 transition-colors inline-flex items-center">
-                        <i class="fas fa-download mr-2"></i>
-                        Baixar PDF
+        <!-- Pré-visualização: o arquivo vem pelo portal (files:file_preview) -->
+        {% url 'files:file_preview' file.id as url_previa %}
+        <div class="p-4 sm:p-6" data-previa="{{ previa|default:'nenhuma' }}">
+            {% if previa == 'pdf' %}
+                <div class="rounded-lg border border-gray-200 bg-gray-100 overflow-hidden" data-com-pdf="{{ url_previa }}">
+                    <div class="flex items-center gap-2 px-3 py-2 bg-white border-b border-gray-200">
+                        <i class="fas fa-file-pdf text-red-500"></i>
+                        <span class="flex-1 min-w-0 truncate text-sm font-medium text-gray-800">{{ file.title }}</span>
+                        <span class="text-xs text-gray-400 whitespace-nowrap" data-pdf-contagem></span>
+                        <a href="{{ url_previa }}" target="_blank" rel="noopener" class="text-xs font-semibold text-red-600 hover:text-red-700 whitespace-nowrap">
+                            <i class="fas fa-up-right-from-square mr-1"></i>Abrir
+                        </a>
+                    </div>
+                    <div class="overflow-y-auto p-2 flex flex-col items-center gap-2" style="max-height: 80vh" data-pdf-paginas>
+                        <div class="py-10 text-sm text-gray-400" data-pdf-carregando><i class="fas fa-spinner fa-spin mr-1"></i>Carregando o PDF…</div>
+                    </div>
+                    <div class="hidden p-6 text-center text-sm text-gray-600" data-pdf-falha>
+                        Não deu para mostrar o PDF aqui.
+                        <a href="{% url 'files:file_download' file.id %}" class="font-semibold text-red-600 underline">Baixar o PDF</a>
+                    </div>
+                </div>
+                {% include 'communications/_anexos_script.html' %}
+
+            {% elif previa == 'imagem' %}
+                <div class="rounded-lg bg-gray-100 flex items-center justify-center overflow-hidden">
+                    <a href="{{ url_previa }}" target="_blank" rel="noopener" title="Abrir em tamanho real">
+                        <img src="{{ url_previa }}" alt="{{ file.title }}" class="max-w-full object-contain" style="max-height: 80vh">
                     </a>
                 </div>
-                
-            {% elif content_type|slice:":5" == 'image' %}
-                <!-- Image Preview -->
-                <div class="text-center">
-                    <div class="max-w-full max-h-96 overflow-hidden rounded-lg bg-gray-100 flex items-center justify-center">
-                        <img src="{{ file.file.url }}" alt="{{ file.title }}" 
-                             class="max-w-full max-h-96 object-contain">
-                    </div>
+
+            {% elif previa == 'video' %}
+                <div class="bg-black rounded-lg overflow-hidden">
+                    <video src="{{ url_previa }}" controls playsinline preload="metadata" class="block w-full bg-black" style="max-height: 75vh"></video>
                 </div>
-                
-            {% elif content_type == 'text/plain' %}
-                <!-- Text Preview -->
-                <div class="bg-gray-50 rounded-lg p-4">
-                    <div class="font-mono text-sm text-gray-800 whitespace-pre-wrap">
-                        <!-- Aqui você pode adicionar lógica para ler e exibir o conteúdo do arquivo de texto -->
-                        <div class="text-center py-4 text-gray-600">
-                            <i class="fas fa-file-alt text-4xl mb-2"></i><br>
-                            Visualização de texto não disponível.<br>
-                            Faça o download para ver o conteúdo completo.
-                        </div>
-                    </div>
+
+            {% elif previa == 'audio' %}
+                <div class="py-6 flex flex-col items-center gap-3">
+                    <i class="fas fa-file-audio text-5xl text-indigo-500"></i>
+                    <audio src="{{ url_previa }}" controls preload="metadata" class="w-full max-w-xl"></audio>
                 </div>
-                
+
+            {% elif previa == 'texto' %}
+                <pre class="bg-gray-50 border border-gray-200 rounded-lg p-4 font-mono text-xs sm:text-sm text-gray-800 whitespace-pre-wrap break-words overflow-auto" style="max-height: 75vh">{{ texto_previa }}</pre>
+
             {% else %}
-                <!-- Generic File Preview -->
                 <div class="text-center py-8">
                     <i class="fas fa-file text-6xl text-gray-400 mb-4"></i>
-                    <h4 class="text-lg font-medium text-gray-900 mb-2">Visualização não disponível</h4>
+                    <h4 class="text-lg font-medium text-gray-900 mb-2">Pré-visualização não disponível</h4>
                     <p class="text-gray-600 mb-4">
-                        Este tipo de arquivo ({{ content_type|default:"desconhecido" }}) não pode ser visualizado no navegador.
+                        Este tipo de arquivo ({{ file.file_extension|upper|default:"desconhecido" }}) não abre no navegador. Faça o download para ver.
                     </p>
-                    <a href="{% url 'files:file_download' file.id %}" 
+                    <a href="{% url 'files:file_download' file.id %}"
                        class="bg-primary text-white px-6 py-3 rounded-lg hover:bg-primary-dark transition-colors inline-flex items-center">
                         <i class="fas fa-download mr-2"></i>
                         Fazer Download

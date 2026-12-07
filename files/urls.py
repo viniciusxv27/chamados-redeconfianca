@@ -7,6 +7,7 @@ urlpatterns = [
     path('', views.files_list, name='files_list'),
     path('upload/', views.file_upload_view, name='file_upload'),
     path('<int:pk>/', views.file_detail, name='file_detail'),
+    path('<int:pk>/ver/', views.file_preview, name='file_preview'),
     path('<int:pk>/download/', views.file_download, name='file_download'),
     path('create-folder/', views.create_folder, name='create_folder'),
     path('create-category/', views.create_category, name='create_category'),

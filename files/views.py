@@ -14,6 +14,7 @@ from . import acesso
 from .acesso import Acao, pode_gerir, e_superadmin
 import os
 import mimetypes
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 
 def get_client_ip(request):
@@ -611,6 +612,78 @@ def delete_category(request, category_id):
     })
 
 
+# ── Pré-visualização (07/12/2026: "em /files/{id}/ * Coloque a pré visualização") ──────────────────
+# O arquivo é servido pelo próprio portal (inline): o MinIO é outro endereço e não manda CORS, e o PDF.js
+# (o mesmo dos comunicados, que funciona no celular e no app) precisa ler da mesma origem.
+EXT_PREVIA = {
+    'pdf': {'.pdf'},
+    'imagem': {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg'},
+    'video': {'.mp4', '.webm', '.mov', '.m4v', '.ogv'},
+    'audio': {'.mp3', '.wav', '.ogg', '.m4a', '.aac', '.opus'},
+    'texto': {'.txt', '.csv', '.log', '.md', '.json', '.xml'},
+}
+TIPOS_INLINE = {'.svg': 'image/svg+xml', '.mov': 'video/mp4', '.m4a': 'audio/mp4', '.opus': 'audio/ogg',
+                '.csv': 'text/plain', '.json': 'text/plain', '.xml': 'text/plain', '.md': 'text/plain',
+                '.log': 'text/plain'}
+LIMITE_TEXTO_PREVIA = 200 * 1024
+
+
+def tipo_de_previa(file, content_type=''):
+    """'pdf', 'imagem', 'video', 'audio', 'texto' ou '' (sem prévia)."""
+    if not file.file:
+        return ''
+    ext = file.file_extension
+    for tipo, exts in EXT_PREVIA.items():
+        if ext in exts:
+            return tipo
+    return ''
+
+
+def _texto_da_previa(file):
+    """Começo do arquivo de texto (até 200 KB) ou None se não der para ler."""
+    try:
+        with file.file.open('rb') as f:
+            bruto = f.read(LIMITE_TEXTO_PREVIA + 1)
+    except Exception:
+        return None
+    cortado = len(bruto) > LIMITE_TEXTO_PREVIA
+    bruto = bruto[:LIMITE_TEXTO_PREVIA]
+    try:
+        texto = bruto.decode('utf-8')
+    except UnicodeDecodeError:
+        texto = bruto.decode('latin-1')
+    return texto + ('\n\n… (prévia cortada em 200 KB — baixe para ver o arquivo inteiro)' if cortado else '')
+
+
+@login_required
+@xframe_options_sameorigin
+def file_preview(request, pk):
+    """Serve o arquivo inline para a prévia (mesmo acesso do detalhe; quem abre já ficou no log do detalhe)."""
+    from django.http import FileResponse
+    file = get_object_or_404(acesso.arquivos(), id=pk)
+    if not acesso.Visao(request.user).arquivo(file):
+        acesso.registrar(Acao.NEGADO, file, request=request, detalhe='Prévia sem acesso')
+        raise Http404('Sem acesso a este arquivo.')
+    previa = tipo_de_previa(file)
+    if not previa:
+        raise Http404('Este tipo de arquivo não tem prévia.')
+    try:
+        arquivo = file.file.open('rb')
+    except Exception:
+        raise Http404('Arquivo não encontrado.')
+    ext = file.file_extension
+    tipo = TIPOS_INLINE.get(ext) or mimetypes.guess_type(file.file.name)[0] or 'application/octet-stream'
+    if tipo.startswith('text/'):
+        tipo += '; charset=utf-8'
+    resposta = FileResponse(arquivo, content_type=tipo, as_attachment=False,
+                            filename=f'{(file.title or "arquivo")[:80]}{ext}')
+    resposta['Cache-Control'] = 'private, max-age=3600'
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    if ext == '.svg':  # SVG pode ter script: só como imagem, nunca como página do portal
+        resposta['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    return resposta
+
+
 @login_required
 def file_detail(request, pk):
     """Visualizar arquivo"""
@@ -638,9 +711,16 @@ def file_detail(request, pk):
         except:
             content_type = 'application/octet-stream'
     
+    previa, texto = tipo_de_previa(file, content_type), ''
+    if previa == 'texto':
+        texto = _texto_da_previa(file)
+        if texto is None:
+            previa = ''
     return render(request, 'files/file_detail.html', {
         'file': file,
         'content_type': content_type,
+        'previa': previa,
+        'texto_previa': texto or '',
         'pode_excluir': acesso.pode_excluir_arquivo(request.user, file),
         'e_superadmin': e_superadmin(request.user),
     })

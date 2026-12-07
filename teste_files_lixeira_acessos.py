@@ -283,6 +283,48 @@ try:
     t('a lista do SUPERADMIN tem os atalhos', 'Movimentações' in html and 'Lixeira' in html
       and 'Por usuário' in html and 'Acesso por pessoa' in html)
 
+    print('\n== PRÉ-VISUALIZAÇÃO EM /files/<id>/ (07/12/2026) ==')
+
+    def com_arquivo(titulo, nome, conteudo):
+        a = SharedFile(title=titulo, category=cat_pub, uploaded_by=adm)
+        a.file.save(nome, ContentFile(conteudo), save=False)
+        a.save()
+        return a
+
+    r = c_padrao.get(f'/files/{f_todos.pk}/')
+    html = r.content.decode()
+    t('PDF: desenhado na tela pelo leitor dos comunicados', r.status_code == 200
+      and f'data-com-pdf="/files/{f_todos.pk}/ver/"' in html and html.count('var PDFJS =') == 1)
+    r = c_padrao.get(f'/files/{f_todos.pk}/ver/')
+    corpo = b''.join(r.streaming_content) if r.status_code == 200 else b''
+    t('o arquivo vem inline pelo portal', r.status_code == 200 and r['Content-Type'] == 'application/pdf'
+      and r['Content-Disposition'].startswith('inline') and corpo == b'%PDF-1.4 teste', (r.status_code, r.get('Content-Type')))
+    so_outro = arquivo('ZZ só do outro', cat_pub, visibility='USER', target_user=outro)
+    t('sem acesso, a prévia não abre', c_padrao.get(f'/files/{so_outro.pk}/ver/').status_code == 404
+      and c_outro.get(f'/files/{so_outro.pk}/ver/').status_code == 200)
+    t('sem login, não abre', Client().get(f'/files/{f_todos.pk}/ver/').status_code == 302)
+    img = com_arquivo('ZZ foto', 'foto.png', b'\x89PNG\r\n\x1a\nzz')
+    html = c_padrao.get(f'/files/{img.pk}/').content.decode()
+    t('imagem: <img> pela prévia', f'<img src="/files/{img.pk}/ver/"' in html)
+    t('e vem como imagem', c_padrao.get(f'/files/{img.pk}/ver/')['Content-Type'] == 'image/png')
+    vid = com_arquivo('ZZ video', 'treino.mp4', b'\x00\x00\x00\x18ftypmp42')
+    t('vídeo: player', f'<video src="/files/{vid.pk}/ver/"' in c_padrao.get(f'/files/{vid.pk}/').content.decode())
+    aud = com_arquivo('ZZ audio', 'aviso.mp3', b'ID3zz')
+    t('áudio: player', f'<audio src="/files/{aud.pk}/ver/"' in c_padrao.get(f'/files/{aud.pk}/').content.decode())
+    txt = com_arquivo('ZZ texto', 'lista.csv', 'nome;loja\nJoão;<b>Glória</b>\n'.encode('utf-8'))
+    html = c_padrao.get(f'/files/{txt.pk}/').content.decode()
+    t('texto/CSV: conteúdo na tela, escapado', 'João;&lt;b&gt;Glória&lt;/b&gt;' in html and '<b>Glória</b>' not in html)
+    lat = com_arquivo('ZZ latin', 'velho.txt', 'ação'.encode('latin-1'))
+    t('texto em latin-1 também abre', 'ação' in c_padrao.get(f'/files/{lat.pk}/').content.decode())
+    doc = com_arquivo('ZZ doc', 'contrato.docx', b'PK\x03\x04zz')
+    html = c_padrao.get(f'/files/{doc.pk}/').content.decode()
+    t('Word: avisa que não tem prévia e oferece o download', 'Pré-visualização não disponível' in html
+      and 'data-previa="nenhuma"' in html)
+    t('e a rota de prévia não serve o .docx', c_padrao.get(f'/files/{doc.pk}/ver/').status_code == 404)
+    svg = com_arquivo('ZZ svg', 'logo.svg', b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+    r = c_padrao.get(f'/files/{svg.pk}/ver/')
+    t('SVG vai com sandbox (script não roda)', 'sandbox' in r.get('Content-Security-Policy', ''))
+
     for p in pilha:
         p.stop()
 finally:
