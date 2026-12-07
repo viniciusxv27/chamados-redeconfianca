@@ -160,6 +160,40 @@ t('colunas com os status (sem "Pendente (reclassificar)" vazio)', 'Pendente téc
 t('filtro de loja', f'data-id="{f4.id}"' not in cs.get('/acompanhamento-fibras/?loja=CARAPICUIBA').content.decode())
 t('busca por cliente', f'data-id="{f2.id}"' in (h := cs.get('/acompanhamento-fibras/?q=Cliente 1002').content.decode()) and f'data-id="{f1.id}"' not in h)
 
+print('\n== CARTEIRAS (07/12/2026) ==')
+from quadro_hc.models import Carteira
+cart_sp = Carteira.objects.create(nome='SPC', coordenador=chefe, ordem=1)
+cart_sp.lojas.add(carapicuiba)
+cart_rj = Carteira.objects.create(nome='RIO', coordenador_nome='Fulana Coord', ordem=2)
+cart_rj.lojas.add(gloria, sem_fibra)
+f6 = fibra('3001', 'PDV AVULSO', 'agendado')
+html = cs.get('/acompanhamento-fibras/').content.decode()
+t('mostra as carteiras com quantas vendas cada uma tem',
+  f'data-carteira="{cart_sp.id}"' in html and f'data-carteira="{cart_rj.id}"' in html and 'Toda a rede' in html)
+import re as _re
+def num_do_chip(h, cid):
+    m = _re.search(r'data-carteira="%s".*?<b>(\d+)</b>' % cid, h, _re.S)
+    return int(m.group(1)) if m else None
+t('contagem por carteira (60 dias)', (num_do_chip(html, cart_sp.id), num_do_chip(html, cart_rj.id)) == (2, 2),
+  (num_do_chip(html, cart_sp.id), num_do_chip(html, cart_rj.id)))
+t('PDV fora de carteira aparece em "Sem carteira"', 'Sem carteira' in html)
+h = cs.get(f'/acompanhamento-fibras/?carteira={cart_rj.id}').content.decode()
+t('filtra pela carteira', f'data-id="{f4.id}"' in h and f'data-id="{f5.id}"' in h
+  and f'data-id="{f1.id}"' not in h and f'data-id="{f6.id}"' not in h)
+t('a loja só lista as da carteira', '<option value="CARAPICUIBA"' not in h and ('<option value="GLORIA"' in h or '<option value="GLÓRIA"' in h))
+t('o filtro ativo aparece para tirar', 'Carteira RIO' in h and 'Limpar filtros' in h)
+h = cs.get('/acompanhamento-fibras/?carteira=sem').content.decode()
+t('"Sem carteira" mostra só o PDV sem carteira', f'data-id="{f6.id}"' in h and f'data-id="{f1.id}"' not in h)
+h = cs.get(f'/acompanhamento-fibras/?carteira={cart_sp.id}&loja=GLORIA').content.decode()
+t('loja de outra carteira é ignorada', f'data-id="{f1.id}"' in h and f'data-id="{f5.id}"' not in h)
+t('trocar de carteira solta a loja', f'?carteira={cart_rj.id}&amp;periodo' not in h and f'carteira={cart_rj.id}' in h
+  and 'loja=GLORIA' not in h.split(f'data-carteira="{cart_rj.id}"')[0].rsplit('href=', 1)[-1])
+t('carteira inventada é ignorada', f'data-id="{f6.id}"' in cs.get('/acompanhamento-fibras/?carteira=99999').content.decode())
+h = cs.get('/acompanhamento-fibras/').content.decode()
+t('resumo com total, instaladas, problema e canceladas', 'data-grupo="instalado"' in h and 'data-grupo="problema"' in h
+  and 'data-grupo="andamento"' in h and 'Em andamento' in h)
+f6.delete()
+
 print('\n== LIBERAR ==')
 r = c.post('/acompanhamento-fibras/liberacao/', {'liberar': '1'})
 t('gerente não consegue liberar', not ConfiguracaoAcompanhamento.objects.filter(liberado_gerentes=True).exists())

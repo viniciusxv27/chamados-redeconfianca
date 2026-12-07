@@ -9,6 +9,7 @@ from django.db.models import Count, Q
 from django.http import JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from urllib.parse import urlencode
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -71,6 +72,37 @@ def _tratativas_abertas(ids):
     return {fid: proto for fid, proto in abertas}
 
 
+def _carteiras(pdvs):
+    """As carteiras do Quadro de HC (coordenação → lojas) com os PDVs de Fibras de cada uma.
+
+    07/12/2026: "por filtros por carteira". O PDV casa com a loja da carteira pelo nome (sem acento e sem "Loja").
+    Devolve [{'id', 'nome', 'coordenacao', 'pdvs'}] e os PDVs que não estão em nenhuma carteira.
+    """
+    from quadro_hc.models import Carteira
+
+    from .permissoes import normalizar_loja
+    por_nome = {}
+    for p in pdvs:
+        por_nome.setdefault(normalizar_loja(p), []).append(p)
+    saida, usados = [], set()
+    for c in Carteira.objects.prefetch_related('lojas').select_related('coordenador'):
+        meus = sorted({p for s in c.lojas.all() for p in por_nome.get(normalizar_loja(s.name), [])})
+        usados.update(meus)
+        saida.append({'id': str(c.id), 'nome': c.nome, 'coordenacao': c.coordenacao or '', 'pdvs': meus})
+    return saida, sorted(set(pdvs) - usados)
+
+
+# Os números do topo: o que já instalou, o que segue em andamento e o que travou.
+GRUPOS_RESUMO = [
+    ('andamento', 'Em andamento', 'fa-hourglass-half', {'agendado', 'pendente_agendamento', 'pendente_retencao',
+                                                        'pendente_instalacao', 'pendente_enriquec',
+                                                        'pendente_tecnica', 'pendente'}),
+    ('instalado', 'Instaladas', 'fa-circle-check', {'instalado'}),
+    ('problema', 'Com problema', 'fa-triangle-exclamation', {'problema'}),
+    ('cancelado', 'Canceladas', 'fa-ban', {'cancelado'}),
+]
+
+
 @_exige_acesso
 def kanban(request):
     user = request.user
@@ -81,15 +113,24 @@ def kanban(request):
     if periodo not in dict(PERIODOS):
         periodo = '60'
     loja = (request.GET.get('loja') or '').strip() if superadmin else ''
+    carteira = (request.GET.get('carteira') or '').strip() if superadmin else ''
     busca = (request.GET.get('q') or '').strip()
     ver_tudo = request.GET.get('ver') or ''
 
-    lojas = []
+    lojas, carteiras, sem_carteira, carteira_atual = [], [], [], None
     if superadmin:
-        lojas = sorted({p for p in Fibra.objects.order_by().values_list('pdv', flat=True).distinct() if p})
+        todos_pdvs = sorted({p for p in Fibra.objects.order_by().values_list('pdv', flat=True).distinct() if p})
+        carteiras, sem_carteira = _carteiras(todos_pdvs)
+        if carteira == 'sem':
+            carteira_atual = {'id': 'sem', 'nome': 'Sem carteira', 'coordenacao': '', 'pdvs': sem_carteira}
+        else:
+            carteira_atual = next((c for c in carteiras if c['id'] == carteira), None)
+            if carteira_atual is None:
+                carteira = ''
+        lojas = carteira_atual['pdvs'] if carteira_atual else todos_pdvs
+        if loja and loja not in lojas:
+            loja = ''
     qs = _filtrar_periodo(base, periodo)
-    if loja:
-        qs = qs.filter(pdv=loja)
     if busca:
         digitos = ''.join(c for c in busca if c.isdigit())
         cond = (Q(cliente__icontains=busca) | Q(numero_da_venda__icontains=busca)
@@ -98,6 +139,17 @@ def kanban(request):
         if len(digitos) >= 5:
             cond |= Q(cpf__icontains=digitos)
         qs = qs.filter(cond)
+    if superadmin:
+        # Quantas vendas cada carteira tem no período (e na busca), para os botões de carteira.
+        por_pdv = dict(qs.order_by().values_list('pdv').annotate(n=Count('id')))
+        for c in carteiras:
+            c['total'] = sum(por_pdv.get(p, 0) for p in c['pdvs'])
+        total_sem_carteira = sum(por_pdv.get(p, 0) for p in sem_carteira)
+        total_rede = sum(por_pdv.values())
+    if carteira_atual:
+        qs = qs.filter(pdv__in=carteira_atual['pdvs'])
+    if loja:
+        qs = qs.filter(pdv=loja)
 
     contagem = dict(qs.order_by().values_list('status').annotate(n=Count('id')))
     colunas_def = _colunas_do_kanban(bool(contagem.get(Fibra.STATUS_PENDENTE)))
@@ -122,15 +174,55 @@ def kanban(request):
     if superadmin:
         gerentes = _resumo_gerentes()
 
+    total = sum(contagem.values())
+    resumo = []
+    for chave, rotulo, icone, status in GRUPOS_RESUMO:
+        n = sum(contagem.get(st, 0) for st in status)
+        resumo.append({'chave': chave, 'rotulo': rotulo, 'icone': icone, 'n': n,
+                       'pct': round(n * 100 / total) if total else 0})
+    for col in colunas:
+        col['pct'] = round(col['total'] * 100 / total) if total else 0
+
+    atuais = {'periodo': periodo, 'carteira': carteira, 'loja': loja, 'q': busca}
+
+    def link(**mudar):
+        q = {**atuais, **mudar}
+        return '?' + urlencode({k: v for k, v in q.items() if v})
+
+    filtros_ativos = []
+    if carteira_atual:
+        filtros_ativos.append({'rotulo': f"Carteira {carteira_atual['nome']}", 'url': link(carteira='', loja='')})
+    if loja:
+        filtros_ativos.append({'rotulo': f'Loja {loja}', 'url': link(loja='')})
+    if busca:
+        filtros_ativos.append({'rotulo': f'Busca “{busca}”', 'url': link(q='')})
+    periodos = [{'valor': v, 'rotulo': r, 'url': link(periodo=v), 'ativo': v == periodo} for v, r in PERIODOS]
+    # Trocar de carteira solta a loja (ela pode não ser da carteira nova).
+    for c in carteiras:
+        c['url'] = link(carteira=c['id'], loja='')
+        c['ativo'] = c['id'] == carteira
+    for col in colunas:
+        col['url_mais'] = link(ver=col['chave']) + '#af-col-' + col['chave']
+
     minha_loja = None
     if not superadmin:
         minha_loja = getattr(getattr(user, 'sector', None), 'name', '') or ''
 
     return render(request, 'acompanhamento_fibras/kanban.html', {
         'colunas': colunas,
-        'total': sum(contagem.values()),
-        'periodo': periodo, 'periodos': PERIODOS,
+        'total': total,
+        'resumo': resumo,
+        'periodo': periodo, 'periodos': periodos,
+        'periodo_rotulo': dict(PERIODOS)[periodo],
         'loja': loja, 'lojas': lojas, 'busca': busca,
+        'carteira': carteira, 'carteiras': carteiras, 'carteira_atual': carteira_atual,
+        'tem_sem_carteira': bool(sem_carteira),
+        'total_sem_carteira': total_sem_carteira if superadmin else 0,
+        'total_rede': total_rede if superadmin else 0,
+        'filtros_ativos': filtros_ativos,
+        'url_todas_carteiras': link(carteira='', loja=''),
+        'url_sem_carteira': link(carteira='sem', loja=''),
+        'url_limpar': link(carteira='', loja='', q=''),
         'superadmin': superadmin,
         'config': config,
         'liberado_gerentes': bool(config and config.liberado_gerentes),

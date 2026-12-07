@@ -5,9 +5,57 @@
 {% block extra_css %}
 {% include 'fibras/_fb_estilo.html' %}
 <style>
-.af-filtros { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-.af-filtros .fb-campo { width: auto; min-width: 180px; }
-.af-filtros .af-resultado { margin-left: auto; font-size: 12.5px; color: var(--fb-suave); font-variant-numeric: tabular-nums; }
+/* Barra de filtros: período, busca, carteira e loja num cartão só */
+.af-barra { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+.af-barra-linha { display: flex; gap: 14px 20px; flex-wrap: wrap; align-items: flex-end; }
+.af-barra-fim { justify-content: space-between; }
+.af-bloco { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.af-bloco-busca { flex: 1 1 320px; }
+.af-bloco-loja { flex: 0 1 300px; }
+.af-rot { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--fb-suave); }
+.af-rot i { margin-right: 3px; }
+.af-busca { display: flex; gap: 8px; }
+.af-busca .fb-campo { flex: 1; min-width: 0; }
+.af-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.af-chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border-radius: 12px; background: var(--fb-campo);
+  color: var(--fb-texto) !important; font-size: 13px; font-weight: 600; text-decoration: none !important; line-height: 1.2;
+  box-shadow: inset 0 0 0 1px var(--fb-linha); transition: background .15s, box-shadow .15s, transform .15s; }
+.af-chip:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--fb-pri), var(--fb-sombra); }
+.af-chip i { color: var(--fb-suave); }
+.af-chip .af-chip-txt { display: flex; flex-direction: column; }
+.af-chip small { font-size: 10.5px; font-weight: 500; color: var(--fb-suave-2); }
+.af-chip b { font-size: 12px; padding: 2px 8px; border-radius: 980px; background: var(--fb-card); font-variant-numeric: tabular-nums; }
+.af-chip.leve { background: transparent; }
+.af-chip.on { background: var(--fb-pri); color: #fff !important; box-shadow: none; }
+.af-chip.on i, .af-chip.on small { color: rgba(255,255,255,.85); }
+.af-chip.on b { background: rgba(255,255,255,.22); color: #fff; }
+.af-ativos { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.af-ativo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 980px;
+  background: var(--fb-pri-suave); color: var(--fb-pri) !important; text-decoration: none !important; }
+.af-ativo:hover { filter: brightness(.95); }
+.af-limpar { font-size: 12px; font-weight: 600; color: var(--fb-suave-2) !important; margin-left: 4px; }
+
+/* Resumo: total e grupos de status */
+.af-resumo { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.af-kpi { display: flex; align-items: center; gap: 10px; background: var(--fb-card); border-radius: var(--fb-raio); padding: 12px 14px; box-shadow: var(--fb-sombra); min-width: 0; }
+.af-kpi-ico { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; display: grid; place-items: center; font-size: 15px;
+  background: color-mix(in srgb, var(--k) 14%, transparent); color: var(--k); }
+.af-kpi b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.af-kpi span { font-size: 12px; color: var(--fb-suave-2); }
+.af-kpi { --k: var(--fb-pri); }
+.af-kpi[data-grupo="andamento"] { --k: var(--st-pendente_agendamento, #F59E0B); }
+.af-kpi[data-grupo="instalado"] { --k: var(--st-instalado, #16A34A); }
+.af-kpi[data-grupo="problema"] { --k: var(--st-problema, #DC2626); }
+.af-kpi[data-grupo="cancelado"] { --k: var(--st-cancelado, #6B7280); }
+.af-barra-st { display: flex; gap: 2px; height: 8px; border-radius: 980px; overflow: hidden; margin-bottom: 16px; background: var(--fb-linha); }
+.af-barra-st a { background: var(--st); min-width: 4px; transition: filter .15s; }
+.af-barra-st a:hover { filter: brightness(1.15); }
+.af-vazio { text-align: center; color: var(--fb-suave-2); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 30px 16px; }
+.af-vazio i { font-size: 26px; color: var(--fb-suave); }
+.af-col-pct { flex: 0 0 100%; height: 3px; border-radius: 3px; background: var(--fb-linha); overflow: hidden; margin-top: 2px; }
+.af-col-pct span { display: block; height: 100%; background: var(--st); border-radius: 3px; }
+.af-col-cab { flex-wrap: wrap; row-gap: 6px; }
+.af-col:target { box-shadow: inset 0 0 0 2px var(--st); }
 
 .af-lib { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .af-lib .af-lib-ico { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; display: grid; place-items: center; font-size: 17px;
@@ -76,7 +124,13 @@
   .fb { padding: 16px 12px 30px; }
   .af-col { flex-basis: 84vw; max-width: 84vw; max-height: none; }
   .af-dados { grid-template-columns: 1fr; }
-  .af-filtros .fb-campo { min-width: 0; flex: 1 1 100%; }
+  .af-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .af-kpi-total { grid-column: 1 / -1; }
+  .af-bloco, .af-bloco-loja { flex: 1 1 100%; }
+  .af-some-cel { display: none; }
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+  .af-resumo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 </style>
 {% endblock %}
@@ -120,37 +174,97 @@
   </div>
   {% endif %}
 
-  <form class="af-filtros" method="get" id="af-filtros">
-    <div class="fb-seg" role="group" aria-label="Período da venda">
-      {% for valor, rotulo in periodos %}
-      <button type="submit" name="periodo" value="{{ valor }}" {% if valor == periodo %}aria-pressed="true"{% endif %}>{{ rotulo }}</button>
-      {% endfor %}
+  <form class="fb-card af-barra" method="get" id="af-filtros" role="search">
+    <input type="hidden" name="periodo" value="{{ periodo }}">
+    {% if carteira %}<input type="hidden" name="carteira" value="{{ carteira }}">{% endif %}
+    <div class="af-barra-linha">
+      <div class="af-bloco">
+        <span class="af-rot"><i class="fas fa-calendar-days"></i> Período da venda</span>
+        <nav class="fb-seg" aria-label="Período da venda">
+          {% for p in periodos %}<a href="{{ p.url }}" {% if p.ativo %}aria-current="page"{% endif %}>{{ p.rotulo }}</a>{% endfor %}
+        </nav>
+      </div>
+      <div class="af-bloco af-bloco-busca">
+        <span class="af-rot"><i class="fas fa-magnifying-glass"></i> Buscar venda</span>
+        <div class="af-busca">
+          <input class="fb-campo" type="search" name="q" value="{{ busca }}" placeholder="Cliente, venda, protocolo, CPF, vendedor…" aria-label="Buscar">
+          <button class="fb-btn primario" type="submit"><i class="fas fa-search"></i><span class="af-some-cel"> Buscar</span></button>
+        </div>
+      </div>
     </div>
-    <input type="hidden" name="periodo" value="{{ periodo }}" id="af-periodo-atual">
+
     {% if superadmin %}
-    <select class="fb-campo" name="loja" onchange="this.form.submit()" aria-label="Loja">
-      <option value="">Todas as lojas</option>
-      {% for l in lojas %}<option value="{{ l }}" {% if l == loja %}selected{% endif %}>{{ l }}</option>{% endfor %}
-    </select>
-    {% endif %}
-    <div class="fb-busca">
-      <i class="fas fa-search" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--fb-suave);font-size:13px;pointer-events:none"></i>
-      <input class="fb-campo" type="search" name="q" value="{{ busca }}" placeholder="Cliente, venda, protocolo, CPF, vendedor…" aria-label="Buscar">
+    <div class="af-bloco" data-carteiras>
+      <span class="af-rot"><i class="fas fa-briefcase"></i> Carteira</span>
+      <div class="af-chips">
+        <a class="af-chip {% if not carteira %}on{% endif %}" href="{{ url_todas_carteiras }}">
+          <i class="fas fa-globe"></i><span>Toda a rede</span><b>{{ total_rede }}</b></a>
+        {% for c in carteiras %}
+        <a class="af-chip {% if c.ativo %}on{% endif %}" href="{{ c.url }}" data-carteira="{{ c.id }}"
+           title="{% if c.coordenacao %}Coordenação: {{ c.coordenacao }} · {% endif %}{{ c.pdvs|length }} loja{{ c.pdvs|length|pluralize }}">
+          <span class="af-chip-txt"><span>{{ c.nome }}</span>{% if c.coordenacao %}<small>{{ c.coordenacao|title|truncatechars:26 }}</small>{% endif %}</span><b>{{ c.total }}</b></a>
+        {% endfor %}
+        {% if tem_sem_carteira %}
+        <a class="af-chip leve {% if carteira == 'sem' %}on{% endif %}" href="{{ url_sem_carteira }}" title="Lojas de Fibras que não estão em nenhuma carteira do Quadro de HC">
+          <i class="fas fa-circle-question"></i><span>Sem carteira</span><b>{{ total_sem_carteira }}</b></a>
+        {% endif %}
+      </div>
     </div>
-    <span class="af-resultado">{{ total }} venda{{ total|pluralize }} no período</span>
+    <div class="af-barra-linha af-barra-fim">
+      <label class="af-bloco af-bloco-loja">
+        <span class="af-rot"><i class="fas fa-store"></i> Loja{% if carteira_atual %} da carteira {{ carteira_atual.nome }}{% endif %}</span>
+        <select class="fb-campo" name="loja" onchange="this.form.submit()" aria-label="Loja">
+          <option value="">{% if carteira_atual %}Todas as lojas da carteira ({{ lojas|length }}){% else %}Todas as lojas ({{ lojas|length }}){% endif %}</option>
+          {% for l in lojas %}<option value="{{ l }}" {% if l == loja %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </label>
+      {% if filtros_ativos %}
+      <div class="af-ativos" aria-label="Filtros ativos">
+        {% for f in filtros_ativos %}<a class="af-ativo" href="{{ f.url }}" title="Tirar este filtro">{{ f.rotulo }} <i class="fas fa-xmark"></i></a>{% endfor %}
+        <a class="af-limpar" href="{{ url_limpar }}">Limpar filtros</a>
+      </div>
+      {% endif %}
+    </div>
+    {% elif filtros_ativos %}
+    <div class="af-ativos" aria-label="Filtros ativos">
+      {% for f in filtros_ativos %}<a class="af-ativo" href="{{ f.url }}" title="Tirar este filtro">{{ f.rotulo }} <i class="fas fa-xmark"></i></a>{% endfor %}
+    </div>
+    {% endif %}
   </form>
 
-  {% if not superadmin and not total and not busca %}
-  <div class="fb-card" style="text-align:center;color:var(--fb-suave-2)">
-    <i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:6px"></i>
-    Nenhuma fibra da sua loja neste período.
+  <div class="af-resumo" aria-label="Resumo das vendas filtradas">
+    <div class="af-kpi af-kpi-total">
+      <span class="af-kpi-ico"><i class="fas fa-network-wired"></i></span>
+      <div><b>{{ total }}</b><span>venda{{ total|pluralize }} · {{ periodo_rotulo|lower }}</span></div>
+    </div>
+    {% for r in resumo %}
+    <div class="af-kpi" data-grupo="{{ r.chave }}">
+      <span class="af-kpi-ico"><i class="fas {{ r.icone }}"></i></span>
+      <div><b>{{ r.n }}</b><span>{{ r.rotulo }}{% if total %} · {{ r.pct }}%{% endif %}</span></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if total %}
+  <div class="af-barra-st" role="img" aria-label="Distribuição por status">
+    {% for col in colunas %}{% if col.total %}<a href="#af-col-{{ col.chave }}" data-st="{{ col.chave }}" style="flex: {{ col.total|unlocalize }} 1 0" title="{{ col.rotulo }}: {{ col.total }} ({{ col.pct }}%)"></a>{% endif %}{% endfor %}
   </div>
   {% endif %}
 
-  <div class="af-quadro" id="af-quadro">
+  {% if not total %}
+  <div class="fb-card af-vazio">
+    <i class="fas fa-inbox"></i>
+    <b>Nenhuma {% if filtros_ativos %}venda de fibra com estes filtros{% elif superadmin %}venda de fibra neste período{% else %}fibra da sua loja neste período{% endif %}.</b>
+    {% if filtros_ativos and superadmin %}<a class="fb-btn leve pequeno" href="{{ url_limpar }}">Limpar filtros</a>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="af-quadro" id="af-quadro" {% if not total %}hidden{% endif %}>
     {% for col in colunas %}
-    <section class="af-col" data-st="{{ col.chave }}" aria-label="{{ col.rotulo }}">
-      <header class="af-col-cab"><span class="st-ponto"></span><h3 title="{{ col.rotulo }}">{{ col.rotulo }}</h3><span class="af-n">{{ col.total }}</span></header>
+    <section class="af-col" data-st="{{ col.chave }}" id="af-col-{{ col.chave }}" aria-label="{{ col.rotulo }}">
+      <header class="af-col-cab">
+        <span class="st-ponto"></span><h3 title="{{ col.rotulo }}">{{ col.rotulo }}</h3><span class="af-n">{{ col.total }}</span>
+        <span class="af-col-pct" aria-hidden="true"><span style="width: {{ col.pct }}%"></span></span>
+      </header>
       <div class="af-col-corpo">
         {% for f in col.itens %}
         <button type="button" class="af-card" data-st="{{ f.status }}" data-id="{{ f.id }}">
@@ -169,10 +283,10 @@
           {% endif %}
         </button>
         {% empty %}
-        <div class="af-col-vazia">Nenhuma venda</div>
+        <div class="af-col-vazia"><i class="fas fa-check"></i> Nenhuma venda aqui</div>
         {% endfor %}
         {% if col.faltam %}
-        <a class="af-mais" href="?periodo={{ periodo }}&loja={{ loja|urlencode }}&q={{ busca|urlencode }}&ver={{ col.chave }}#af-quadro">Ver mais {{ col.faltam }}</a>
+        <a class="af-mais" href="{{ col.url_mais }}">Ver mais {{ col.faltam }}</a>
         {% endif %}
       </div>
     </section>
@@ -207,10 +321,6 @@
   var titulo = document.getElementById('af-p-titulo'), sub = document.getElementById('af-p-sub');
   var atual = null, ultimoFoco = null;
 
-  // O segmentado de período usa o próprio botão; o hidden só vale quando o envio vem da busca/loja.
-  document.getElementById('af-filtros').addEventListener('submit', function (e) {
-    if (e.submitter && e.submitter.name === 'periodo') document.getElementById('af-periodo-atual').disabled = true;
-  });
 
   function csrf() { var i = document.querySelector('input[name=csrfmiddlewaretoken]'); return i ? i.value : ''; }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
