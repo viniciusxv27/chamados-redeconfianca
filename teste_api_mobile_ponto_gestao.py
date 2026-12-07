@@ -295,6 +295,23 @@ try:
     t('quem não é escalável não é gravado (trava da view)', r.status_code == 200
       and not Escala.objects.filter(colaborador=gestor).exists() and '0 colaborador' in r.json()['mensagem'], r.content[:200])
 
+    # 4f9f648a (03/12/2026): pessoa sem cadastro aparece à parte e pode ser atrelada a um usuário PADRÃO do setor.
+    joao = Escala.objects.create(nome_avulso='ZZ João Sem Cadastro', setor=setor, semana_inicio=segunda)
+    EscalaDia.objects.create(escala=joao, data=segunda + timedelta(days=1), entrada=time(9), saida=time(18))
+    j = cg.get(f'{M}/escala/equipe/', {'inicio': segunda.isoformat(), 'setor': setor.pk}).json()
+    sc = next((p for p in j.get('sem_cadastro', []) if p['id'] == joao.pk), None)
+    t('grade traz a pessoa sem cadastro com quem pode receber', sc and sc['nome'] == 'ZZ João Sem Cadastro'
+      and sc['celulas'][1]['entrada'] == '09:00' and outro.pk in {u['id'] for u in sc['atrelar']}
+      and gestor.pk not in {u['id'] for u in sc['atrelar']}, sc)
+    t('colaborador: 403 ao atrelar', post(cc, f'{M}/escala/sem-cadastro/{joao.pk}/atrelar/', {'usuario': outro.pk}).status_code == 403)
+    r = post(cg, f'{M}/escala/sem-cadastro/{joao.pk}/atrelar/', {'usuario': gestor.pk, 'setor': setor.pk})
+    t('atrelar a quem não é PADRÃO do setor: 400 com a frase da web', r.status_code == 400
+      and 'PADRÃO' in r.json().get('erro', ''), r.content[:200])
+    r = post(cg, f'{M}/escala/sem-cadastro/{joao.pk}/atrelar/', {'usuario': outro.pk, 'setor': setor.pk})
+    joao.refresh_from_db()
+    t('atrelada: a semana vira do cadastro', r.status_code == 200 and joao.colaborador_id == outro.pk
+      and 'atrelado' in r.json()['mensagem'], r.content[:200])
+
     print('\n== NADA SAIU ==')
     t('nenhuma ida à rede', rede == [], rede)
 finally:

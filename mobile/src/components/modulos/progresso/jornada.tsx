@@ -100,6 +100,11 @@ export function TopoJornada({ jornada, euMesmo }: { jornada: Jornada; euMesmo: b
       <Texto variante="corpo" tom="branco">
         {frase(jornada, euMesmo)}
       </Texto>
+      {jornada.resumo?.mais_perto && !jornada.concluiu ? (
+        <Texto variante="legenda" tom="branco">
+          {`Mais perto de sair: ${jornada.resumo.mais_perto.titulo} (${jornada.resumo.mais_perto.progresso_pct}%)`}
+        </Texto>
+      ) : null}
     </LinearGradient>
   );
 }

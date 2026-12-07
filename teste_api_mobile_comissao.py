@@ -340,5 +340,16 @@ for _tipo, _esperado in (('coordenador', True), ('cn', False), ('gerente', False
         _dados, _erro = mod.calcular_comissao(None, 'superadmin', None, {}, _ref)
     t(f'{_tipo}: sem_premios = {_esperado}', _erro is None and _dados.get('sem_premios') is _esperado, _dados and _dados.get('sem_premios'))
 
+
+print('\n== ACHADA EM OUTRA ABA (5e2dc772: mudou de cargo) ==')
+with mock.patch.object(mod, '_planilha', return_value=('gerente', {'success': True, 'outra_aba': True, 'sheet': 'REMUNERAÇÃO GERENTE',
+                                                                   'aba_do_cargo': 'REMUNERAÇÃO CN'}, _processado)):
+    _dados, _erro = mod.calcular_comissao(None, 'superadmin', None, {}, _ref)
+t('a tela do app recebe de qual aba vieram os números', _erro is None
+  and _dados.get('outra_aba') == {'aba_do_cargo': 'REMUNERAÇÃO CN', 'aba': 'REMUNERAÇÃO GERENTE'}, _dados and _dados.get('outra_aba'))
+with mock.patch.object(mod, '_planilha', return_value=('cn', {'success': True}, _processado)):
+    _dados, _erro = mod.calcular_comissao(None, 'superadmin', None, {}, _ref)
+t('na aba do cargo: sem aviso', _erro is None and _dados.get('outra_aba') is None)
+
 print(f'\n{ok} OK / {fail} falhas')
 sys.exit(1 if fail else 0)

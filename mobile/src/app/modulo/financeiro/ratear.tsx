@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
 import { Alternar, avisarResultado, Aviso, confirmar, Secao, textoDoNumero } from '@/components/modulos/financeiro/pecas';
-import { corpoDoRateio, EditorRateio, type LinhaRateio, rateioOk } from '@/components/modulos/financeiro/rateio';
+import { corpoDoRateio, EditorRateio, type LinhaRateio, linhaDoRateio, rateioOk } from '@/components/modulos/financeiro/rateio';
 import { Botao, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { useAcaoFinanceiro, useOpcoesFinanceiro, useTitulo } from '@/hooks/modulos/financeiro';
@@ -36,7 +36,7 @@ function FormRateio({ t, opcoes }: { t: Titulo; opcoes: Opcoes }) {
   // Começa com o rateio que o título já tem (ou a loja dele + uma linha vazia).
   const [linhas, setLinhas] = useState<LinhaRateio[]>(() =>
     t.rateios.length
-      ? t.rateios.map((r) => ({ loja: r.loja.id, valor: textoDoNumero(r.valor) }))
+      ? t.rateios.map((r) => linhaDoRateio(r, textoDoNumero(r.valor)))
       : [
           { loja: t.loja?.id ?? null, valor: '' },
           { loja: null, valor: '' },
@@ -48,7 +48,7 @@ function FormRateio({ t, opcoes }: { t: Titulo; opcoes: Opcoes }) {
   return (
         <>
           <Aviso texto="O título continua um só (um pagamento). O rateio diz quanto é de cada loja; a loja do título vira a de maior parte." />
-          <EditorRateio lojas={opcoes.lojas_rateio ?? opcoes.lojas} linhas={linhas} aoMudar={setLinhas} total={t.valor} />
+          <EditorRateio lojas={opcoes.lojas_rateio ?? opcoes.lojas} linhas={linhas} aoMudar={setLinhas} total={t.valor} outraLoja={opcoes.rateio_outra_loja ?? false} />
           {t.parcelas > 1 && t.pode.ratear_parcelas ? (
             <Alternar rotulo="Fazer o mesmo nas outras parcelas" valor={todas} aoMudar={setTodas} ajuda="Cada parcela recebe a divisão na mesma proporção (as canceladas ficam como estão)." />
           ) : null}

@@ -402,6 +402,9 @@ def calcular_comissao(user, papel, alvo, urls, ref):
     # (users/commission_views.py:3207 ``sem_premios`` em commission.html; a tela do próprio coordenador,
     # commission_coordenador.html, também não as tem).
     saida['sem_premios'] = tipo == 'coordenador'
+    # Achada fora da aba do cargo (07/12/2026, fetch_excel_data_nas_abas): a web avisa de qual aba vieram os números.
+    saida['outra_aba'] = ({'aba_do_cargo': result.get('aba_do_cargo') or '', 'aba': result.get('sheet') or ''}
+                          if result.get('outra_aba') else None)
     return saida, None
 
 

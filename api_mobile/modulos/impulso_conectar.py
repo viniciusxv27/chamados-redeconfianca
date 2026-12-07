@@ -36,8 +36,18 @@ def _item(request, item, user):
             'pode_remover': bool(item.id) and item.pode_remover(user)}
 
 
-def _conteudo_card(c, conclusao):
+def _status_card(c, user):
+    """De quem é o status do card e qual é (impulso/views.py ``_status_do_card``, 04/12/2026): conteúdo dirigido a
+    outras pessoas mostra o status delas ("x/y concluíram" com vários destinatários); o resto, o meu."""
+    from impulso.views import _status_do_card
+    s = _status_do_card(c, user)
+    return {'estado': s['estado'], 'quem': s['quem'], 'total': s['total'], 'aprovados': s['aprovados'],
+            'aguardando': s['aguardando']}
+
+
+def _conteudo_card(c, conclusao, status_card=None):
     return {
+        'status_card': status_card,
         'id': c.pk, 'titulo': c.titulo, 'tipo': c.tipo, 'rotulo': c.rotulo, 'grupo': c.grupo,
         'obrigatorio': c.obrigatorio, 'exige_entrega': c.exige_entrega,
         'inicio': c.inicio.isoformat() if c.inicio else None, 'fim': c.fim.isoformat() if c.fim else None,
@@ -55,11 +65,13 @@ def conectar(request):
 
     user = request.user
     gestor = is_impulso_manager(user)
-    conteudos = list(conteudos_para(user, gestor).order_by('-criado_em'))
+    conteudos = list(conteudos_para(user, gestor).order_by('-criado_em')
+                     .prefetch_related('obrigatorio_para', 'conclusoes'))
     minhas = {c.conteudo_id: c for c in ConclusaoConteudo.objects.filter(user=user)}
     grupos = {ConteudoConectar.GRUPO_CURSO: [], ConteudoConectar.GRUPO_POP_VIDEO: []}
     for c in conteudos:
-        grupos[c.grupo].append(_conteudo_card(c, minhas.get(c.id)))
+        c.minha_conclusao = minhas.get(c.id)
+        grupos[c.grupo].append(_conteudo_card(c, minhas.get(c.id), _status_card(c, user)))
 
     a_conferir = 0
     if gestor:
@@ -108,6 +120,7 @@ def _detalhe(request, conteudo):
         'pode_concluir': not (conclusao and conclusao.concluido and conclusao.aprovacao != ConclusaoConteudo.Aprovacao.RECUSADA),
         # Curso pede relato e nota para concluir (views._ler_relato_do_curso).
         'pede_relato_curso': conteudo.tipo == conteudo.Tipo.CURSO,
+        'minimo_relato_curso': ConclusaoConteudo.MINIMO_RELATO_CURSO,
         'relato_curso': ({'aprendizado': conclusao.aprendizado, 'aplicacao': conclusao.aplicacao,
                           'nota_curso': conclusao.nota_curso} if conclusao else None),
         'url_web': f'/impulso/conectar/{conteudo.pk}/',
@@ -216,6 +229,9 @@ def conferir(request):
             'itens': [_item(request, i, user) for i in c.itens_entregues()],
             'pode_decidir': c.pode_decidir(user),
             'video_ok': c.video_concluido,
+            # Curso: o relato e a nota entram na conferência (_relato_curso.html, 04/12/2026).
+            'relato_curso': ({'aprendizado': c.aprendizado, 'aplicacao': c.aplicacao or None, 'nota_curso': c.nota_curso}
+                             if c.conteudo.tipo == c.conteudo.Tipo.CURSO and c.aprendizado else None),
         })
     return Response({'linhas': linhas, 'contagem': contagem, 'status': filtro,
                      'hoje': timezone.localdate().isoformat()})

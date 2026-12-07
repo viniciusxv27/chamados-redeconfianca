@@ -271,6 +271,40 @@ try:
         t('rateio com a sede administrativa e "Depósito bancário" pelo app', r.status_code == 201 and zs and zs.forma == 'DEPOSITO'
           and zs.loja_id == sede.pk and {x.loja_id: x.valor for x in zs.rateios.all()} == {sede.pk: Decimal('150.00'), loja_a.pk: Decimal('50.00')},
           r.content[:300])
+        # 07/12/2026: quem vê todas tem também os setores no rateio (grupo "Setores"); 02/12: "Outra loja (digitar)".
+        setor_rh = Sector.objects.create(name='ZZ Setor RH App')
+        jr = cchefe.get(f'{M}/opcoes/', {'tipo': 'PAGAR'}).json()
+        grupos = {l['id']: l.get('grupo') for l in jr['lojas_rateio']}
+        t('rateio de quem vê todas: setores no grupo "Setores", lojas em "Lojas", sede em "Sede"',
+          grupos.get(setor_rh.pk) == 'Setores' and grupos.get(loja_a.pk) == 'Lojas' and grupos.get(sede.pk) == 'Sede'
+          and jr['rateio_outra_loja'] and jr['pode_recorrente'], (grupos.get(setor_rh.pk), grupos.get(loja_a.pk)))
+        t('filtro "Loja / setor": setores para quem vê todas, nada para quem tem lojas',
+          setor_rh.pk in [x['id'] for x in jr['setores_filtro']] and ca.get(f'{M}/opcoes/').json()['setores_filtro'] == [])
+        t('filtro de forma com "Sem forma informada"', {'valor': 'sem', 'rotulo': 'Sem forma informada'} in jr['formas_filtro'])
+        r = post(cchefe, f'{M}/titulos/novo/', {**rateio, 'descricao': 'ZZ Frete outra loja app', 'valor': '300,00', 'pessoa_nome': 'ZZ Transportadora',
+                                                 'rateio_loja': [loja_a.pk, 'outra', setor_rh.pk],
+                                                 'rateio_outra': ['', 'ZZ Loja Parceira', ''],
+                                                 'rateio_valor': ['100,00', '120,00', '80,00']})
+        zo = Titulo.objects.filter(pk__in=r.json().get('ids', [])).first()
+        t('rateio com loja digitada e setor pelo app (a loja do título é a cadastrada de maior parte)',
+          r.status_code == 201 and zo and zo.loja_id == loja_a.pk
+          and sorted((x.loja_id or 0, x.loja_nome, x.valor) for x in zo.rateios.all())
+          == sorted([(loja_a.pk, '', Decimal('100.00')), (0, 'ZZ Loja Parceira', Decimal('120.00')),
+                     (setor_rh.pk, '', Decimal('80.00'))]), r.content[:300])
+        jo = cchefe.get(f'{M}/titulos/{zo.pk}/').json()
+        t('detalhe devolve a loja digitada (id nulo, com o nome)',
+          {'loja': {'id': None, 'nome': 'ZZ Loja Parceira'}, 'valor': 120.0} in jo['rateios'], jo['rateios'])
+        r = post(cchefe, f'{M}/titulos/novo/', {**rateio, 'descricao': 'ZZ sem nome', 'valor': '100,00',
+                                                 'rateio_loja': [loja_a.pk, 'outra'], 'rateio_outra': ['', ''],
+                                                 'rateio_valor': ['50,00', '50,00']})
+        t('"outra" sem o nome: 400 com a frase da web', r.status_code == 400 and 'nome da outra loja' in r.json()['erro'], r.content)
+        jf = cchefe.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'situacao': 'todos', 'loja': setor_rh.pk}).json()
+        t('lista filtrada pelo setor traz o rateado para ele', [x['id'] for x in jf['resultados']] == [zo.pk], jf.get('resultados'))
+        # 03/12/2026: conta recorrente (1 parcela só).
+        r = post(cchefe, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Recorrente app', 'pessoa_nome': 'ZZ Recorrente Ltda', 'recorrente': True, 'parcelas': 2})
+        t('recorrente com 2 parcelas: 400 da web', r.status_code == 400 and 'Recorrente' in r.json()['erro'], r.content)
+        r = post(cchefe, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Recorrente app', 'pessoa_nome': 'ZZ Recorrente Ltda', 'recorrente': True})
+        t('recorrente lançada pelo app', r.status_code == 201 and 'volta todo mês' in r.json()['mensagem'], r.content[:300])
 
         print('\n== LISTA E RECORTE ==')
         j = ca.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'situacao': 'todos', 'q': 'ZZ'}).json()
@@ -287,6 +321,28 @@ try:
         t('baixa de títulos (sem tipo) para quem baixa', {p.pk for p in parcelas} <= {x['id'] for x in j['resultados']})
         t('caio não abre a baixa de títulos', cc.get(f'{M}/titulos/').status_code == 403)
         t('busca pelo nome', ca.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'q': 'Imobiliária'}).json()['total'] == 4)
+        # 03/12/2026: Nº do lançamento (as parcelas dividem o número) e a busca "Nº 123".
+        jn = ca.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'situacao': 'todos', 'q': 'Imobiliária'}).json()
+        numeros = {x['numero'] for x in jn['resultados'] if x['id'] in {p.pk for p in parcelas}}
+        t('Nº do lançamento na lista (as 3 parcelas com o mesmo)', len(numeros) == 1 and None not in numeros, numeros)
+        jn = ca.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'situacao': 'todos', 'q': f'Nº {next(iter(numeros))}'}).json()
+        t('busca "Nº 123" acha o lançamento', {p.pk for p in parcelas} <= {x['id'] for x in jn['resultados']})
+        # 07/12/2026: filtro "Forma de pagamento" (prevista ou de alguma baixa; "sem" = sem forma).
+        jf = ca.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'situacao': 'todos', 'q': 'ZZ', 'forma': 'BOLETO'}).json()
+        t('filtro de forma: só os de boleto', jf['total'] and all(x['forma'] == 'BOLETO' for x in jf['resultados'])
+          and jf['filtro']['forma'] == 'BOLETO', jf.get('filtro'))
+        t('filtro de forma "pix": nenhum (nada previsto nem baixado em PIX)',
+          ca.get(f'{M}/titulos/', {'tipo': 'PAGAR', 'situacao': 'todos', 'q': 'ZZ', 'forma': 'PIX'}).json()['total'] == 0)
+        # 050e9be5: Exportar (Excel com os filtros da tela), por link assinado.
+        je = ca.get(f'{M}/titulos/exportar/', {'tipo': 'PAGAR', 'situacao': 'todos', 'q': 'Aluguel app'}).json()
+        r = ca.get(caminho(je['url']))
+        corpo_xlsx = b''.join(r.streaming_content) if r.status_code == 200 else b''
+        from openpyxl import load_workbook
+        linhas_x = list(load_workbook(io.BytesIO(corpo_xlsx)).active.iter_rows(values_only=True)) if corpo_xlsx else []
+        t('exportar: link do .xlsx com os filtros (3 parcelas + total)', je['nome'].endswith('.xlsx') and r.status_code == 200
+          and linhas_x and linhas_x[0][0] == 'Nº' and len([l for l in linhas_x[1:] if l[0]]) == 3, (r.status_code, len(linhas_x)))
+        t('exportar fica no LogFinanceiro', LogFinanceiro.objects.filter(acao='EXPORTAR', usuario=ana).exists())
+        t('exportar a receber sem liberação: 403', ca.get(f'{M}/titulos/exportar/', {'tipo': 'RECEBER'}).status_code == 403)
 
         print('\n== O TÍTULO ==')
         p1 = parcelas[0]
@@ -337,6 +393,26 @@ try:
         r = post(cchefe, f'{M}/baixas/{baixa.pk}/estornar/', {'motivo': 'ZZ pagamento duplicado'})
         p1.refresh_from_db()
         t('estornou: título volta a ficar em aberto', r.status_code == 200 and p1.status == 'ABERTO', r.content)
+        # 02/12/2026: baixa pelo valor pago — pago a mais vira juros; a menos com "quitar" vira desconto.
+        r = post(cchefe, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Pago app', 'valor': '100,00'})
+        pg1 = Titulo.objects.get(pk=r.json()['ids'][0])
+        r = post(ca, f'{M}/titulos/{pg1.pk}/baixar/', {'data': hoje.isoformat(), 'conta': conta.pk, 'forma': 'PIX', 'pago': '105,00'})
+        b1 = pg1.baixas.first()
+        pg1.refresh_from_db()
+        t('pago a mais: quita e a diferença vira juros', r.status_code == 200 and pg1.status == 'QUITADO' and b1
+          and b1.valor == Decimal('100.00') and b1.juros == Decimal('5.00'), r.content)
+        r = post(cchefe, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Pago menos app', 'valor': '100,00'})
+        pg2 = Titulo.objects.get(pk=r.json()['ids'][0])
+        r = post(ca, f'{M}/titulos/{pg2.pk}/baixar/', {'data': hoje.isoformat(), 'conta': conta.pk, 'forma': 'PIX',
+                                                        'pago': '90,00', 'quitar': True})
+        b2 = pg2.baixas.first()
+        pg2.refresh_from_db()
+        t('pago a menos com "quitar": a diferença vira desconto', r.status_code == 200 and pg2.status == 'QUITADO'
+          and b2.valor == Decimal('100.00') and b2.desconto == Decimal('10.00'), r.content)
+        r = post(cchefe, f'{M}/baixas/{b1.pk}/editar/', {'pago': '103,00', 'juros': '3,00'})
+        b1.refresh_from_db()
+        t('corrigir a baixa pelo valor pago', r.status_code == 200 and b1.valor == Decimal('100.00') and b1.juros == Decimal('3.00'),
+          r.content)
         r = post(ca, f'{M}/titulos/baixar-lote/', {'titulos': [parcelas[1].pk, parcelas[2].pk], 'data': hoje.isoformat(),
                                                    'conta': conta.pk, 'forma': 'BOLETO'})
         t('baixa em lote', r.status_code == 200 and '2 título(s) baixado(s)' in r.json()['mensagem'], r.content)
@@ -397,6 +473,19 @@ try:
           and j['saldo_anterior'] == 1000.0, (j['saldo_anterior'], da_baixa))
         r = post(cchefe, f'{M}/bancos/movimento/{tarifa["id"]}/estornar/', {'motivo': 'ZZ tarifa indevida'})
         t('estornar movimento', r.status_code == 200 and MovimentoBancario.objects.get(pk=tarifa['id']).estornado, r.content)
+        # 04/12/2026: "Ajustar saldo" — a diferença vira "Ajuste manual de saldo" e a conta fica sinalizada.
+        antes = conta.saldo()
+        r = post(cchefe, f'{M}/bancos/{conta.pk}/saldo/', {'saldo': '5.000,00', 'data': hoje.isoformat(), 'motivo': 'ZZ extrato'})
+        aj = MovimentoBancario.objects.filter(conta=conta, origem='SALDO').first()
+        t('ajustar saldo: lança a diferença', r.status_code == 200 and aj and aj.valor == Decimal('5000.00') - antes
+          and conta.saldo() == Decimal('5000.00'), r.content)
+        j = cchefe.get(f'{M}/bancos/').json()
+        cj = next(c for c in j['contas'] if c['id'] == conta.pk)
+        t('conta sinalizada "Ajustado à mão" na lista e no extrato', cj['ajuste_manual'] and cj['ajuste_manual']['id'] == aj.pk
+          and j['qtd_ajustadas'] >= 1 and cchefe.get(f'{M}/bancos/{conta.pk}/').json()['conta']['ajuste_manual'], cj.get('ajuste_manual'))
+        r = post(cchefe, f'{M}/bancos/{conta.pk}/saldo/', {'saldo': '5000', 'data': hoje.isoformat()})
+        t('mesmo saldo: 400 "nada a ajustar"', r.status_code == 400 and 'nada a ajustar' in r.json()['erro'], r.content)
+        t('ajustar saldo sem bancos.lancar: 403', post(ca, f'{M}/bancos/{conta.pk}/saldo/', {'saldo': '1'}).status_code == 403)
 
         print('\n== PLANO DE CONTAS ==')
         t('plano sem liberação: 403', ca.get(f'{M}/plano/').status_code == 403)

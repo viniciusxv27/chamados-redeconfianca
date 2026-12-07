@@ -4,6 +4,7 @@
  * Quem gerencia o quadro abre o ajuste manual, movimenta, escreve a observação e escolhe a meta
  * do consultor (100/80/60%, Proporcional por dias úteis ou Sem meta) daqui — as mesmas ações da linha da pessoa na web.
  */
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Linking, ScrollView, View } from 'react-native';
@@ -212,6 +213,7 @@ const METAS: { valor: EscolhaMeta; rotulo: string }[] = [
  */
 function MetaConsultor({ pessoa, atual, pct, du, duMes }: { pessoa: number; atual: EscolhaMeta; pct: number | null; du: number | null; duMes: number | null }) {
   const salvar = useSalvarMeta();
+  const cliente = useQueryClient();
   const [valor, setValor] = useState<EscolhaMeta>(atual);
   const [dias, setDias] = useState(du ? String(du) : '');
   const [diasMes, setDiasMes] = useState(duMes ? String(duMes) : '');
@@ -223,7 +225,16 @@ function MetaConsultor({ pessoa, atual, pct, du, duMes }: { pessoa: number; atua
         ? { colaborador: pessoa, escolha, dias_uteis: Number(dias) || undefined, dias_uteis_mes: Number(diasMes) || undefined }
         : { colaborador: pessoa, escolha },
       {
-        onSuccess: (r) => setFator(escolha === 'PROPORCIONAL' ? r.fator : null),
+        onSuccess: (r) => {
+          setFator(escolha === 'PROPORCIONAL' ? r.fator : null);
+          // 03/12/2026: a divisão da meta foi refeita pela regra nova — avisa onde (como a mensagem da web) e
+          // recarrega o Gerenciamento de metas e as Metas do Power BI abertas no app.
+          if (r.metas_mes) {
+            void cliente.invalidateQueries({ queryKey: ['m', 'gestao_metas'] });
+            void cliente.invalidateQueries({ queryKey: ['m', 'power_bi_metas'] });
+            if (r.msg) Alert.alert('Meta dividida de novo', r.msg);
+          }
+        },
         onError: (e) => {
           setValor(anterior);
           Alert.alert('Quadro de HC', mensagemDoErro(e));

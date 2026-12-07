@@ -2,21 +2,24 @@
  * Metas — o /power-bi/metas/ no celular. O recorte é o da web: o consultor vê
  * as metas dele e a da loja; o gerente vê a loja, CN a CN; as demais
  * hierarquias veem a rede com filtro de loja, pilar e vendedor.
- * Subir, excluir e sincronizar a planilha ficam no portal.
+ * Exportar para Excel como a web: "Com os filtros" (o que está na tela) ou "Tudo do mês" (o que a pessoa
+ * pode ver na competência). Subir, excluir e sincronizar a planilha ficam no portal.
  */
 import { useSessao } from '@/providers/sessao';
 import { MaisNoPortal } from '@/components/chamados/folha';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 
 import { EsqueletoBloco, Indicador, TelaModulo } from '@/components/modulos/comum';
+import { compartilharPlanilha } from '@/components/modulos/mercadinho/formulario';
 import { CartaoRanking, CartaoVendedor, PainelPilares } from '@/components/modulos/power_bi_metas/pecas';
-import { BotaoIcone, Cartao, Chip, Entrada, EstadoVazio, Icone, Segmentado, Texto } from '@/components/ui';
+import { Botao, BotaoIcone, Cartao, Chip, Entrada, EstadoVazio, Icone, Segmentado, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado, marca } from '@/constants/theme';
 import { useMetas } from '@/hooks/modulos/power_bi_metas';
-import type { FiltroMetas, ResumoMetas } from '@/services/modulos/power_bi_metas';
+import { mensagemDoErro } from '@/services/api';
+import { type FiltroMetas, metas, type ResumoMetas } from '@/services/modulos/power_bi_metas';
 import { reais } from '@/utils/dinheiro';
 import { comAlfa } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
@@ -40,6 +43,23 @@ export default function Metas() {
   const [filtro, setFiltro] = useState<FiltroMetas>({});
   const [painel, setPainel] = useState<Painel>('cn');
   const { data, isPending, error, refetch, isRefetching, isFetching } = useMetas(filtro);
+
+  const [exportando, setExportando] = useState<'filtros' | 'tudo' | null>(null);
+
+  async function exportar(modo: 'filtros' | 'tudo') {
+    if (!data?.competencia) return;
+    setExportando(modo);
+    try {
+      const { url, nome } = await metas.linkExportacao({ ...filtro, ano: data.competencia.ano, mes: data.competencia.mes }, modo);
+      await compartilharPlanilha(url, nome);
+    } catch (e) {
+      Alert.alert('Não deu para exportar', mensagemDoErro(e));
+    } finally {
+      setExportando(null);
+    }
+  }
+  // "Com os filtros" só aparece com loja, pilar, vendedor ou CN escolhido (goals_list.html).
+  const temFiltro = !!(filtro.loja || filtro.pilar || filtro.vendedor || filtro.cn);
 
   const subtitulo = data?.competencia ? `Competência ${data.competencia.rotulo}` : 'Metas do período';
 
@@ -76,6 +96,30 @@ export default function Metas() {
           ) : null}
 
           <Filtros resumo={data} filtro={filtro} setFiltro={setFiltro} />
+          <View className="flex-row gap-2">
+            {temFiltro ? (
+              <Botao
+                titulo="Excel com os filtros"
+                icone="download-outline"
+                variante="secundario"
+                tamanho="sm"
+                style={{ flex: 1 }}
+                carregando={exportando === 'filtros'}
+                desativado={!!exportando}
+                onPress={() => void exportar('filtros')}
+              />
+            ) : null}
+            <Botao
+              titulo={data.perfil === 'cn' ? 'Excel: minhas metas' : 'Excel: tudo do mês'}
+              icone="download-outline"
+              variante="secundario"
+              tamanho="sm"
+              style={{ flex: 1 }}
+              carregando={exportando === 'tudo'}
+              desativado={!!exportando}
+              onPress={() => void exportar('tudo')}
+            />
+          </View>
 
           {isFetching && !isRefetching ? <EsqueletoBloco linhas={5} /> : <Conteudo resumo={data} painel={painel} setPainel={setPainel} />}
 

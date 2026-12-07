@@ -81,8 +81,14 @@ def _nao(r, user, pode_responder, com_venda=False):
         'cn_motivo': r.cn_motivo or '',
         'gerente_resposta': r.gerente_resposta or '',
         'mantido_por': cm.nome(r.mantido_por) if r.mantido_por_id else None,
-        # O de acordo é do CN dono da venda, dentro do prazo (equipe.pode_dar_de_acordo_no_nao).
+        # O de acordo é do CN dono da venda, dentro do prazo (equipe.pode_dar_de_acordo_no_nao); desde 03/12/2026 o
+        # SUPERADMIN também dá o de acordo "pelo CN" — discordar segue só do CN.
         'eu_dou_de_acordo': equipe.pode_dar_de_acordo_no_nao(user, r),
+        'eu_discordo': equipe.pode_dar_de_acordo_no_nao(user, r, 'discorda'),
+        'pelo_cn': bool(r.cn_id and r.cn_id != user.pk and equipe.pode_dar_de_acordo_no_nao(user, r)),
+        # "(dado por X, pelo CN)" quando o de acordo foi de outra pessoa (_nao_info.html).
+        'de_acordo_dado_por': cm.nome(r.cn_respondido_por)
+        if r.cn_respondido_por_id and r.cn_respondido_por_id != r.cn_id else None,
         # A discordância do CN volta para o gerente decidir (manter_nao, views.py:2236).
         'posso_manter': bool(pode_responder and r.situacao_cn == RespostaNaoContesta.DISCORDA),
     }

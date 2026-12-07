@@ -337,7 +337,7 @@ export function CartaoTitulo({ t, marcado, aoMarcar, onPress }: { t: TituloResum
             {t.rotulo_parcela ? ` · ${t.rotulo_parcela}` : ''}
           </Texto>
           <Texto variante="legenda" tom="suave" numberOfLines={1}>
-            {[t.pessoa_nome, t.loja?.nome].filter(Boolean).join(' · ') || '—'}
+            {[t.numero ? `Nº ${t.numero}` : null, t.pessoa_nome, t.loja?.nome].filter(Boolean).join(' · ') || '—'}
           </Texto>
           {t.rateios.length ? (
             <Texto variante="legenda" tom="fraco" numberOfLines={2}>

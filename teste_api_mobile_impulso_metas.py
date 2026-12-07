@@ -157,6 +157,13 @@ try:
       [g['id'] for g in j['fora_da_area'].get(str(caio.pk), {}).get('gestores', [])] == [gus.pk], j.get('fora_da_area'))
     t("gestor: ADM de loja de outra área vem marcado", j['fora_da_area'].get(str(lia.pk), {}).get('adm_loja') is True)
     t('gestor: ele mesmo marcado na lista de gestores', any(g['eu'] and g['id'] == gil.pk for g in j['gestores']))
+    # b22c7317 (03/12/2026): quem está em regras_por_usuario.CRIADORES_VINCULAM_AO_GESTOR_DO_COLABORADOR (o 41) não
+    # escolhe o gestor — o formulário recebe o gestor responsável de cada colaborador para mostrar travado.
+    t('gestor comum: sem gestor travado', j.get('gestor_auto') == {}, j.get('gestor_auto'))
+    with mock.patch('impulso.views.vincula_ao_gestor_do_colaborador', lambda uid: uid == gil.pk):
+        ja = cg.get(f'{M}/metas/nova/').json()
+    t('criador vinculado: gestor responsável de cada colaborador (outra área = o gestor de lá)',
+      (ja.get('gestor_auto') or {}).get(str(caio.pk), {}).get('id') == gus.pk, ja.get('gestor_auto'))
 
     reuniao = MeetingTranscription.objects.create(owner=gil, title='ZZ Reunião do app', status='completed')
     tarefa = TaskActivity.objects.create(title='ZZ Tarefa da reunião', assigned_to=ana, created_by=gil, status='PENDING',
@@ -444,6 +451,19 @@ try:
     j = cg.get(f'{M}/conectar/conferir/').json()
     linha = next((l for l in j['linhas'] if l['conteudo']['id'] == pop.pk), None)
     t('gestor vê a conclusão com os itens', linha and linha['pode_decidir'] and len(linha['itens']) == 2, j)
+    lc = next((l for l in j['linhas'] if l['conteudo']['id'] == curso_m.pk), None)
+    t('conferência do curso traz o relato e a nota', lc and lc['relato_curso']
+      and lc['relato_curso']['nota_curso'] == 8 and 'ouvir' in lc['relato_curso']['aprendizado'], lc)
+    t('POP sem relato', linha['relato_curso'] is None)
+    # 349ab378: o card do gestor mostra o status de quem o conteúdo é (não o dele, que não fez).
+    jg = cg.get(f'{M}/conectar/').json()
+    cg_pop = next((c for c in jg['videos_pops'] + jg['cursos'] if c['id'] == pop.pk), None)
+    t('card do gestor: status da Ana (aguardando), não "pendente" dele', cg_pop and cg_pop['status_card']['estado'] == 'aguardando'
+      and cg_pop['status_card']['quem'], cg_pop and cg_pop.get('status_card'))
+    ja = ca.get(f'{M}/conectar/').json()
+    ca_pop = next((c for c in ja['videos_pops'] if c['id'] == pop.pk), None)
+    t('card da Ana: o status dela (quem = eu)', ca_pop and ca_pop['status_card']['estado'] == 'aguardando'
+      and ca_pop['status_card']['quem'] is None, ca_pop and ca_pop.get('status_card'))
     t('recusar sem motivo: 400', post(cg, f'{M}/conectar/conclusoes/{linha["id"]}/decidir/', {'decisao': 'recusar'}).status_code == 400)
     r = post(cg, f'{M}/conectar/conclusoes/{linha["id"]}/decidir/', {'decisao': 'aprovar'})
     t('gestor aprova', r.status_code == 200 and r.json()['aprovacao'] == 'APROVADA', r.content[:200])

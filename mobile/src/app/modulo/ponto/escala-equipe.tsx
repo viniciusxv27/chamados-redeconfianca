@@ -2,6 +2,8 @@
  * Escala da loja (/ponto/escala/ do portal, para quem monta): a grade da semana de quem a pessoa
  * escala, o editor da semana de cada colaborador (a view escala_salvar) e "Replicar semana passada"
  * (a view escala_replicar). Quem pode é a regra da web (escala.pode_gerenciar).
+ * Pessoas sem cadastro (só o nome) aparecem à parte e podem ser atreladas a um usuário PADRÃO do setor
+ * delas (a view escala_avulsa_atrelar); os dias delas se editam na web.
  */
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
@@ -13,12 +15,14 @@ import { dataCurta, Faixa } from '@/components/modulos/ponto/pecas';
 import { TelaModulo } from '@/components/modulos/comum';
 import { Botao, Cartao, Entrada, EstadoVazio, Selo, Texto } from '@/components/ui';
 import { estado, fontes } from '@/constants/theme';
-import { useEscalaEquipe, useReplicarEscala, useSalvarEscala } from '@/hooks/modulos/ponto';
+import { Seletor } from '@/components/ui/seletor';
+import { useAtrelarSemCadastro, useEscalaEquipe, useReplicarEscala, useSalvarEscala } from '@/hooks/modulos/ponto';
 import { mensagemDoErro } from '@/services/api';
 import type { DiaParaSalvar, EscalaEquipe as Dados, TipoDiaEscala } from '@/services/modulos/ponto';
 import { useCores } from '@/providers/tema';
 
 type Linha = Dados['linhas'][number];
+type SemCadastro = NonNullable<Dados['sem_cadastro']>[number];
 type DiaEditado = { data: string; nome: string; tipo: TipoDiaEscala | ''; entrada: string; saida_almoco: string; volta_almoco: string; saida: string };
 
 const TIPOS = [
@@ -44,6 +48,32 @@ export default function EscalaDaEquipe() {
   const replicar = useReplicarEscala();
   const [editando, setEditando] = useState<{ linha: Linha; dias: DiaEditado[] } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const atrelar = useAtrelarSemCadastro();
+  const [atrelando, setAtrelando] = useState<SemCadastro | null>(null);
+  const [usuario, setUsuario] = useState<number | null>(null);
+
+  function confirmarAtrelar() {
+    if (!atrelando || !usuario) return;
+    const alvo = atrelando.atrelar.find((u) => u.id === usuario);
+    Alert.alert('Atrelar a um usuário?', `Todas as semanas de ${atrelando.nome} passam para o cadastro de ${alvo?.nome ?? 'quem você escolheu'}. O que já estava preenchido no cadastro fica.`, [
+      { text: 'Voltar', style: 'cancel' },
+      {
+        text: 'Atrelar',
+        onPress: () =>
+          atrelar.mutate(
+            { id: atrelando.id, usuario, setor },
+            {
+              onSuccess: (r) => {
+                setAtrelando(null);
+                setUsuario(null);
+                Alert.alert('Escala', r.mensagem);
+              },
+              onError: (e) => Alert.alert('Não deu para atrelar', mensagemDoErro(e)),
+            },
+          ),
+      },
+    ]);
+  }
 
   function abrir(l: Linha) {
     if (!data) return;
@@ -163,8 +193,68 @@ export default function EscalaDaEquipe() {
           ) : (
             <EstadoVazio icone="people-outline" titulo="Ninguém para escalar" texto="Os colaboradores PADRÃO do seu setor aparecem aqui." />
           )}
+          {data.sem_cadastro?.length ? (
+            <View className="gap-3">
+              <Texto variante="rotulo" tom="fraco">
+                SEM CADASTRO NO PORTAL
+              </Texto>
+              {data.sem_cadastro.map((p) => (
+                <Cartao key={p.id} style={{ padding: 14, gap: 8 }}>
+                  <View className="flex-row items-center gap-2">
+                    <View className="flex-1">
+                      <Texto variante="corpoForte" numberOfLines={1}>
+                        {p.nome}
+                      </Texto>
+                      <Texto variante="legenda" tom="fraco" numberOfLines={1}>
+                        {[p.setor, 'sem cadastro'].filter(Boolean).join(' · ')}
+                      </Texto>
+                    </View>
+                    <Selo texto={`${p.horas.toFixed(1).replace('.', ',')}h`} cor={p.abaixo ? estado.alerta : estado.sucesso} />
+                  </View>
+                  <View className="flex-row flex-wrap gap-x-3 gap-y-1">
+                    {p.celulas.map((c, j) => (
+                      <Texto key={c.data} variante="legenda" tom={c.tipo === 'FOLGA' || c.tipo === 'FERIADO' ? 'fraco' : 'suave'}>
+                        <Texto variante="legenda" style={{ fontFamily: fontes.seminegrito, color: cores.texto }}>
+                          {data.dias[j]?.nome}
+                        </Texto>{' '}
+                        {resumoCelula(c)}
+                      </Texto>
+                    ))}
+                  </View>
+                  {p.atrelar.length ? (
+                    <Botao
+                      titulo="Atrelar a um usuário"
+                      icone="link-outline"
+                      variante="secundario"
+                      tamanho="sm"
+                      onPress={() => {
+                        setUsuario(null);
+                        setAtrelando(p);
+                      }}
+                    />
+                  ) : (
+                    <Texto variante="legenda" tom="fraco">
+                      Nenhum usuário PADRÃO no setor dela para atrelar.
+                    </Texto>
+                  )}
+                </Cartao>
+              ))}
+            </View>
+          ) : null}
         </>
       ) : null}
+
+      <Folha aberta={!!atrelando} titulo={atrelando ? `Atrelar · ${atrelando.nome}` : 'Atrelar'} aoFechar={() => setAtrelando(null)}>
+        {atrelando ? (
+          <>
+            <Texto variante="legenda" tom="suave">
+              {`Só usuários PADRÃO de ${atrelando.setor ?? 'setor dela'}. Todas as semanas desta pessoa passam para o cadastro escolhido.`}
+            </Texto>
+            <Seletor rotulo="Usuário do portal" placeholder="Escolha o usuário" itens={atrelando.atrelar} valor={usuario} aoEscolher={setUsuario} />
+            <Botao titulo="Atrelar" icone="link-outline" desativado={!usuario} carregando={atrelar.isPending} onPress={confirmarAtrelar} />
+          </>
+        ) : null}
+      </Folha>
 
       <Folha aberta={!!editando} titulo={editando ? `Escala · ${editando.linha.colaborador.nome}` : 'Escala'} aoFechar={() => setEditando(null)}>
         {editando ? (

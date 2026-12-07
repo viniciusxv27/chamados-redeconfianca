@@ -39,7 +39,7 @@ export default function ExtratoConta() {
   const consulta = useExtrato(numero, filtro);
   const d = consulta.data;
   const mes = escolhido ?? d?.de.slice(0, 7) ?? null;
-  const [folha, setFolha] = useState<'avulso' | 'transferir' | Movimento | null>(null);
+  const [folha, setFolha] = useState<'avulso' | 'transferir' | 'saldo' | Movimento | null>(null);
   const estornar = useAcaoFinanceiro(({ mov, motivo }: { mov: number; motivo: string }) => financeiro.estornarMovimento(mov, motivo));
 
   return (
@@ -68,7 +68,20 @@ export default function ExtratoConta() {
             <View className="flex-row gap-2">
               <Botao titulo="Lançamento avulso" icone="add" variante="secundario" tamanho="sm" larguraTotal={false} onPress={() => setFolha('avulso')} />
               <Botao titulo="Transferir" icone="swap-horizontal" variante="secundario" tamanho="sm" larguraTotal={false} onPress={() => setFolha('transferir')} />
+              <Botao titulo="Ajustar saldo" icone="create-outline" variante="secundario" tamanho="sm" larguraTotal={false} onPress={() => setFolha('saldo')} />
             </View>
+          ) : null}
+          {d.conta.ajuste_manual ? (
+            <Cartao style={{ padding: 12, gap: 2, backgroundColor: 'rgba(139, 92, 246, 0.10)' }}>
+              <Texto variante="corpoForte" style={{ color: '#8B5CF6' }}>
+                Ajustado à mão
+              </Texto>
+              <Texto variante="legenda" tom="suave">
+                {[`Em ${dataBR(d.conta.ajuste_manual.data)}`, d.conta.ajuste_manual.por ? `por ${d.conta.ajuste_manual.por}` : null, `diferença ${reais(d.conta.ajuste_manual.valor)}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Texto>
+            </Cartao>
           ) : null}
           <Chip rotulo="Mostrar estornados" ativo={estornados} onPress={() => setEstornados((v) => !v)} />
           {d.movimentos.length ? (
@@ -96,6 +109,7 @@ export default function ExtratoConta() {
                   </View>
                   <View className="flex-row items-center gap-2">
                     {m.conciliado ? <Selo texto="Conciliado" cor="#27AE60" /> : null}
+                    {m.origem === 'SALDO' && !m.estornado ? <Selo texto="Ajuste manual" cor="#8B5CF6" /> : null}
                     {m.estornado ? <Selo texto="Estornado" cor="#9CA3AF" /> : null}
                     {d.pode_lancar && m.estornavel ? (
                       <Texto variante="legenda" tom="perigo" onPress={() => setFolha(m)}>
@@ -110,6 +124,7 @@ export default function ExtratoConta() {
             <EstadoVazio icone="receipt-outline" titulo="Sem movimento no mês" />
           )}
           <FolhaAvulso aberta={folha === 'avulso'} conta={numero} hoje={d.ate} aoFechar={() => setFolha(null)} />
+          <FolhaSaldo aberta={folha === 'saldo'} conta={numero} saldoHoje={d.conta.saldo ?? 0} hoje={d.ate} aoFechar={() => setFolha(null)} />
           <FolhaTransferir aberta={folha === 'transferir'} conta={numero} destinos={d.destinos} hoje={d.ate} aoFechar={() => setFolha(null)} />
           <FolhaTexto
             aberta={typeof folha === 'object' && folha != null}
@@ -174,6 +189,49 @@ function FolhaAvulso({ aberta, conta, hoje, aoFechar }: { aberta: boolean; conta
           void avisarResultado(acao.mutateAsync({ sentido, data: isoDaData(dia), valor, descricao: descricao.trim(), plano: plano ?? '' }), () => {
             setValor('');
             setDescricao('');
+            aoFechar();
+          })
+        }
+      />
+    </Folha>
+  );
+}
+
+/**
+ * "Ajustar saldo" (views_banco.conta_ajustar_saldo): o saldo correto no fim do dia escolhido; a diferença entra como
+ * "Ajuste manual de saldo" (estornável) e a conta fica sinalizada. Saldo negativo: comece com "-".
+ */
+function FolhaSaldo({ aberta, conta, saldoHoje, hoje, aoFechar }: { aberta: boolean; conta: number; saldoHoje: number; hoje: string; aoFechar: () => void }) {
+  const [dia, setDia] = useState(dataBR(hoje));
+  const [saldo, setSaldo] = useState('');
+  const [negativo, setNegativo] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const acao = useAcaoFinanceiro((corpo: CorpoForm) => financeiro.ajustarSaldo(conta, corpo));
+  const ok = isoDaData(dia) && saldo.trim() !== '' && !Number.isNaN(numeroDoTexto(saldo));
+  return (
+    <Folha aberta={aberta} titulo="Ajustar saldo" aoFechar={aoFechar}>
+      <Texto variante="legenda" tom="suave">
+        {`Saldo de hoje no portal: ${reais(saldoHoje)}. Informe o saldo correto e a data: a diferença entra como "Ajuste manual de saldo" e a conta fica sinalizada.`}
+      </Texto>
+      <Segmentado
+        opcoes={[
+          { valor: 'positivo', rotulo: 'Saldo positivo' },
+          { valor: 'negativo', rotulo: 'Negativo' },
+        ]}
+        valor={negativo ? 'negativo' : 'positivo'}
+        aoMudar={(v) => setNegativo(v === 'negativo')}
+      />
+      <CampoValor rotulo="Saldo correto" valor={saldo} aoMudar={setSaldo} />
+      <CampoData rotulo="Saldo no fim do dia" valor={dia} aoMudar={setDia} />
+      <Campo rotulo="Motivo" placeholder="Opcional" value={motivo} onChangeText={setMotivo} maxLength={150} />
+      <Botao
+        titulo="Ajustar saldo"
+        desativado={!ok}
+        carregando={acao.isPending}
+        onPress={() =>
+          void avisarResultado(acao.mutateAsync({ saldo: `${negativo ? '-' : ''}${saldo.trim()}`, data: isoDaData(dia), motivo: motivo.trim() }), () => {
+            setSaldo('');
+            setMotivo('');
             aoFechar();
           })
         }

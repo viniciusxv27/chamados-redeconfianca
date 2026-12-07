@@ -80,6 +80,15 @@ export default function ConferirConectar() {
                   Sem itens anexados.
                 </Texto>
               )}
+              {l.relato_curso ? (
+                <View className="gap-1" style={{ padding: 10, borderRadius: 10, backgroundColor: 'rgba(99, 102, 241, 0.08)' }}>
+                  <Texto variante="legenda" style={{ color: '#4F46E5' }}>
+                    {`Sobre o curso${l.relato_curso.nota_curso != null ? ` · nota ${l.relato_curso.nota_curso}/10` : ''}`}
+                  </Texto>
+                  <Texto variante="legenda" tom="suave">{`Aprendeu: ${l.relato_curso.aprendizado}`}</Texto>
+                  {l.relato_curso.aplicacao ? <Texto variante="legenda" tom="suave">{`Vai implementar: ${l.relato_curso.aplicacao}`}</Texto> : null}
+                </View>
+              ) : null}
               {l.observacao ? (
                 <Texto variante="legenda" tom={l.aprovacao === 'RECUSADA' ? 'perigo' : 'suave'}>
                   {`Observação: ${l.observacao}`}

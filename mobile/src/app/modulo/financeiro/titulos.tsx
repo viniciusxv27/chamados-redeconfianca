@@ -1,6 +1,6 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -13,6 +13,7 @@ import {
   dataBR,
   SeletorOpcao,
 } from '@/components/modulos/financeiro/pecas';
+import { compartilharPlanilha } from '@/components/modulos/mercadinho/formulario';
 import { BarraDetalhe, Botao, BotaoIcone, CabecalhoGrande, Campo, Cartao, Chip, EsqueletoLista, EstadoErro, EstadoVazio, Tela, Texto } from '@/components/ui';
 import { EsqueletoRodape } from '@/components/ui/esqueleto';
 import { Seletor } from '@/components/ui/seletor';
@@ -44,7 +45,23 @@ export default function ListaTitulos() {
   const [texto, setTexto] = useState('');
   const busca = useAdiado(texto.trim());
   const [loja, setLoja] = useState<number | undefined>(Number(params.loja) || undefined);
-  const filtro = useMemo(() => ({ tipo, situacao, q: busca || undefined, loja }), [tipo, situacao, busca, loja]);
+  // Filtro "Forma de pagamento" (07/12/2026): a prevista no título ou a de alguma baixa; "sem" = sem forma.
+  const [forma, setForma] = useState('');
+  const filtro = useMemo(() => ({ tipo, situacao, q: busca || undefined, loja, forma: forma || undefined }), [tipo, situacao, busca, loja, forma]);
+  const [exportando, setExportando] = useState(false);
+
+  /** Botão Exportar da web: o Excel com os filtros da tela (todas as páginas). */
+  async function exportar() {
+    setExportando(true);
+    try {
+      const { url, nome } = await financeiro.linkExportacao(filtro);
+      await compartilharPlanilha(url, nome);
+    } catch (e) {
+      Alert.alert('Não deu para exportar', mensagemDoErro(e));
+    } finally {
+      setExportando(false);
+    }
+  }
   const consulta = useTitulos(filtro);
   const primeira = consulta.data?.pages[0];
   const titulos = useMemo(() => consulta.data?.pages.flatMap((p) => p.resultados) ?? [], [consulta.data]);
@@ -56,19 +73,33 @@ export default function ListaTitulos() {
 
   const cabecalho = (
     <View style={{ gap: 14, paddingBottom: 4 }}>
-      <Campo icone="search" placeholder="Descrição, fornecedor, documento, CNPJ…" value={texto} onChangeText={setTexto} autoCorrect={false} returnKeyType="search" />
+      <Campo icone="search" placeholder="Nº, descrição, fornecedor, documento, CNPJ…" value={texto} onChangeText={setTexto} autoCorrect={false} returnKeyType="search" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }} style={{ marginHorizontal: -20 }}>
         {(opcoes.data?.situacoes ?? [{ valor: 'abertos', rotulo: 'Em aberto' }]).map((s) => (
           <Chip key={s.valor} rotulo={s.rotulo} ativo={situacao === s.valor} onPress={() => setSituacao(s.valor)} />
         ))}
       </ScrollView>
-      {(opcoes.data?.lojas.length ?? 0) > 1 ? (
+      {(opcoes.data?.lojas.length ?? 0) > 1 || (opcoes.data?.setores_filtro?.length ?? 0) > 0 ? (
         <Seletor
-          rotulo="Loja"
+          rotulo={opcoes.data?.setores_filtro?.length ? 'Loja / setor' : 'Loja'}
           placeholder="Todas as lojas"
-          itens={[{ id: 0, nome: 'Todas as lojas' }, ...(opcoes.data?.lojas ?? [])]}
+          itens={[
+            { id: 0, nome: 'Todas as lojas' },
+            ...(opcoes.data?.lojas ?? []),
+            // O setor traz os títulos rateados para ele (filtrar_titulos da web).
+            ...(opcoes.data?.setores_filtro ?? []).map((x) => ({ ...x, detalhe: 'Setor' })),
+          ]}
           valor={loja ?? 0}
           aoEscolher={(id) => setLoja(id || undefined)}
+        />
+      ) : null}
+      {!lote ? (
+        <SeletorOpcao
+          rotulo="Forma de pagamento"
+          placeholder="Todas as formas"
+          opcoes={[{ valor: '', rotulo: 'Todas as formas' }, ...(opcoes.data?.formas_filtro ?? opcoes.data?.formas ?? [])]}
+          valor={forma}
+          aoEscolher={setForma}
         />
       ) : null}
       {primeira ? (
@@ -94,8 +125,13 @@ export default function ListaTitulos() {
     <Tela>
       <BarraDetalhe
         direita={
-          tipo === 'PAGAR' ? (
-            <BotaoIcone icone="cloud-upload-outline" rotulo="Importar CSV no portal" onPress={() => void abrirNoPortal('/financeiro/pagar/importar/', 'Importar contas a pagar')} />
+          tipo ? (
+            <View className="flex-row items-center gap-1">
+              <BotaoIcone icone={exportando ? 'hourglass-outline' : 'download-outline'} rotulo="Exportar Excel com estes filtros" onPress={() => (exportando ? undefined : void exportar())} />
+              {tipo === 'PAGAR' ? (
+                <BotaoIcone icone="cloud-upload-outline" rotulo="Importar CSV no portal" onPress={() => void abrirNoPortal('/financeiro/pagar/importar/', 'Importar contas a pagar')} />
+              ) : null}
+            </View>
           ) : undefined
         }
       />

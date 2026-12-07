@@ -9,7 +9,10 @@ import { reais } from '@/utils/dinheiro';
 import { comAlfa } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
-/** Contas bancárias (/financeiro/bancos/): saldo de cada uma e o que falta conciliar. Cadastro fica no portal. */
+/**
+ * Contas bancárias (/financeiro/bancos/): saldo de cada uma e o que falta conciliar. Cadastro fica no portal.
+ * Conta com saldo editado à mão ("Ajustar saldo", no extrato) aparece com o selo "Ajustado à mão".
+ */
 export default function Bancos() {
   const { data, isPending, error, refetch, isRefetching } = useBancos();
   return (
@@ -42,6 +45,7 @@ export default function Bancos() {
                   <View className="flex-row gap-2">
                     {!c.ativa ? <Selo texto="Inativa" cor="#9CA3AF" /> : null}
                     {c.pendentes ? <Selo texto={`${c.pendentes} linha(s) do extrato a conciliar`} cor="#F39C12" /> : null}
+                    {c.ajuste_manual ? <Selo texto="Ajustado à mão" cor="#8B5CF6" /> : null}
                   </View>
                 </Cartao>
               ))}

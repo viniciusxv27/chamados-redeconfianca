@@ -51,6 +51,8 @@ export type Jornada = {
   pedido: PedidoPromocao | null;
   /** Caminho da página do certificado no portal (abre dentro do app), quando já sai. */
   certificado: string | null;
+  /** Resumo da jornada (como o visual novo da web): quantos em cada situação e o requisito mais perto de sair. */
+  resumo?: { n_ok: number; n_falta: number; n_aguardando: number; mais_perto: { chave: string; titulo: string; progresso_pct: number } | null };
 };
 
 export type InicioProgresso = { modo: 'painel'; e_superadmin: true } | ({ modo: 'jornada'; e_superadmin: boolean; novo_pedido: boolean } & Jornada);
@@ -63,6 +65,18 @@ export type PessoaPainel = {
   cumpridos: number | null;
   total: number | null;
   requisitos: { chave: string; situacao: Situacao }[];
+  /** concluiu · perto (faltam até 2) · caminho · sem (ainda sem retrato). */
+  grupo?: 'concluiu' | 'perto' | 'caminho' | 'sem';
+  pct?: number;
+  faltando?: string[];
+};
+
+export type VisaoEquipe = {
+  resumo: { perto: number; concluiu: number; caminho: number; sem: number; calculados: number; media: number; media_pct: number };
+  /** Os 7 requisitos do menos cumprido ao mais cumprido na equipe. */
+  gargalos: { titulo: string; cor: string; ok: number; com: number; pct: number }[];
+  distribuicao: { n: number; qtd: number; pct: number }[];
+  perto_de_subir: { id: number; nome: string | null; setor: string | null; pct: number; faltando: string[] }[];
 };
 
 export type Painel = {
@@ -71,6 +85,7 @@ export type Painel = {
   pedidos: (PedidoPromocao & { pessoa_id: number; pessoa: string | null; setor: string | null })[];
   decididos: (PedidoPromocao & { pessoa_id: number; pessoa: string | null })[];
   pessoas: PessoaPainel[];
+  visao?: VisaoEquipe;
   resultado_em: string | null;
 };
 

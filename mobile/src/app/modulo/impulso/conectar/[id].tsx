@@ -6,7 +6,7 @@ import { Alert, Platform, View } from 'react-native';
 import { TelaModulo, abrirArquivo } from '@/components/modulos/comum';
 import { ItemDaEntrega, situacao } from '@/components/modulos/impulso/conectar';
 import { ArquivosEscolhidos, Aviso, Folha } from '@/components/modulos/impulso/form';
-import { Botao, BotaoIcone, Campo, Cartao, Selo, Texto } from '@/components/ui';
+import { Botao, BotaoIcone, Campo, Cartao, Chip, Selo, Texto } from '@/components/ui';
 import { estado, marca } from '@/constants/theme';
 import { useAcaoConteudo, useConteudo } from '@/hooks/modulos/impulso';
 import { mensagemDoErro } from '@/services/api';
@@ -40,7 +40,15 @@ export default function ConteudoConectar() {
 function Corpo({ c }: { c: DetalheConteudo }) {
   const entregar = useAcaoConteudo(c.id, (e: { url?: string; titulo?: string; arquivos?: ArquivoLocal[] }) => impulsoConectar.entregar(c.id, e));
   const remover = useAcaoConteudo(c.id, (entregaId: number) => impulsoConectar.removerItem(entregaId));
-  const concluir = useAcaoConteudo(c.id, () => impulsoConectar.concluir(c.id));
+  const [aprendizado, setAprendizado] = useState(c.relato_curso?.aprendizado ?? '');
+  const [aplicacao, setAplicacao] = useState(c.relato_curso?.aplicacao ?? '');
+  const [nota, setNota] = useState<number | null>(c.relato_curso?.nota_curso ?? null);
+  // Curso (04/12/2026): o que aprendeu, o que vai implementar e a nota vão junto com a conclusão.
+  const concluir = useAcaoConteudo(c.id, () =>
+    impulsoConectar.concluir(c.id, c.pede_relato_curso ? { aprendizado: aprendizado.trim(), aplicacao: aplicacao.trim(), nota_curso: nota } : undefined),
+  );
+  const minimo = c.minimo_relato_curso ?? 20;
+  const faltaRelato = !!c.pede_relato_curso && (aprendizado.trim().length < minimo || aplicacao.trim().length < minimo || nota == null);
   const [modo, setModo] = useState<'arquivo' | 'link' | null>(null);
   const [arquivos, setArquivos] = useState<ArquivoLocal[]>([]);
   const [url, setUrl] = useState('');
@@ -120,6 +128,35 @@ function Corpo({ c }: { c: DetalheConteudo }) {
 
       {c.pode_concluir ? (
         <View className="gap-2">
+          {c.pede_relato_curso ? (
+            <Cartao style={{ padding: 16, gap: 10 }}>
+              <Texto variante="corpoForte">Sobre o curso</Texto>
+              <Campo
+                rotulo="O que você aprendeu?"
+                value={aprendizado}
+                onChangeText={setAprendizado}
+                multiline
+                maxLength={4000}
+                ajuda={`Pelo menos ${minimo} caracteres.`}
+              />
+              <Campo
+                rotulo="O que vai implementar no dia a dia?"
+                value={aplicacao}
+                onChangeText={setAplicacao}
+                multiline
+                maxLength={4000}
+                ajuda={`Pelo menos ${minimo} caracteres.`}
+              />
+              <Texto variante="legenda" tom="suave">
+                Nota para o curso (0 a 10)
+              </Texto>
+              <View className="flex-row flex-wrap gap-2">
+                {Array.from({ length: 11 }, (_x, n) => (
+                  <Chip key={n} rotulo={String(n)} ativo={nota === n} onPress={() => setNota(n)} />
+                ))}
+              </View>
+            </Cartao>
+          ) : null}
           {concluir.isError ? (
             <Texto variante="legenda" tom="perigo">
               {mensagemDoErro(concluir.error)}
@@ -129,7 +166,7 @@ function Corpo({ c }: { c: DetalheConteudo }) {
             titulo={c.minha_conclusao?.aprovacao === 'RECUSADA' ? 'Reenviar para conferência' : 'Marcar como concluído'}
             icone="checkmark-done"
             carregando={concluir.isPending}
-            desativado={precisaVideo}
+            desativado={precisaVideo || faltaRelato}
             onPress={() =>
               concluir.mutate(undefined, {
                 onSuccess: (r) => {

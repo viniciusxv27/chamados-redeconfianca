@@ -490,6 +490,17 @@ def escala_equipe(request):
     setor_id = (request.query_params.get('setor') or '').strip()
     colaboradores = list(escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None))
     grade = _montar_grade(colaboradores, dias, _mapa_escala_dias([c.id for c in colaboradores], semana))
+    # Pessoas sem cadastro (só o nome) da semana, como na web (views.escala): o app mostra e deixa atrelar a um
+    # usuário PADRÃO do setor dela (escala.usuarios_para_atrelar, 03/12/2026). A edição dos dias delas fica na web.
+    avulsas = list(escala_svc.avulsas_da_semana(request.user, semana, setor_id or None)
+                   .select_related('setor').prefetch_related('dias'))
+    grade_avulsas = _montar_grade([], dias, {}, avulsas)
+    candidatos = {}
+    for linha in grade_avulsas:
+        sid = linha['avulsa'].setor_id
+        if sid not in candidatos:
+            candidatos[sid] = [{'id': u.pk, 'nome': u.get_full_name() or u.username}
+                               for u in escala_svc.usuarios_para_atrelar(request.user, sid)]
     return Response({
         'semana_inicio': semana.isoformat(), 'semana_fim': (semana + timedelta(days=6)).isoformat(),
         'anterior': (semana - timedelta(days=7)).isoformat(), 'proxima': (semana + timedelta(days=7)).isoformat(),
@@ -507,6 +518,15 @@ def escala_equipe(request):
                                  'volta_almoco': _hhmm_t(c['volta_almoco']), 'saida': _hhmm_t(c['saida']),
                                  'horas': round(c['horas'], 2)} for c in l['celulas']]}
                    for l in grade],
+        'sem_cadastro': [{
+            'id': l['avulsa'].pk, 'nome': l['nome'], 'setor': l['setor_nome'] or None,
+            'horas': round(l['horas'], 2), 'abaixo': l['abaixo'],
+            'celulas': [{'data': c['data'].isoformat(), 'tipo': c['tipo'] or None,
+                         'entrada': _hhmm_t(c['entrada']), 'saida_almoco': _hhmm_t(c['saida_almoco']),
+                         'volta_almoco': _hhmm_t(c['volta_almoco']), 'saida': _hhmm_t(c['saida']),
+                         'horas': round(c['horas'], 2)} for c in l['celulas']],
+            'atrelar': candidatos.get(l['avulsa'].setor_id, []),
+        } for l in grade_avulsas],
     })
 
 
@@ -556,6 +576,25 @@ def escala_replicar(request):
     return Response({'ok': True, 'mensagem': ' '.join(t for _n, t in avisos) or 'Feito.'})
 
 
+@api_view(['POST'])
+@authentication_classes([TokenMobileAuthentication])
+@permission_classes(PERM)
+def escala_atrelar(request, pk):
+    """Atrela a pessoa sem cadastro a um usuário PADRÃO do setor dela (views.escala_avulsa_atrelar, 03/12/2026).
+
+    Corpo: {usuario, setor?}. Todas as semanas dela (mesmo nome e setor) passam para o cadastro; o que o usuário já
+    tinha preenchido fica. O servidor confere setor, PADRÃO e acesso de quem monta a escala (a própria view)."""
+    from tangerino import views as web
+    _exigir_escala(request.user)
+    corpo = dados_do_corpo(request)
+    _resposta, avisos = chamar_view(request, web.escala_avulsa_atrelar, pk,
+                                    post={'usuario': str(corpo.get('usuario') or ''), 'setor': corpo.get('setor') or ''})
+    erros = [t for n, t in avisos if n == 'error']
+    if erros:
+        return erro(erros[0])
+    return Response({'ok': True, 'mensagem': ' '.join(t for _n, t in avisos) or 'Feito.'})
+
+
 urlpatterns = [
     path('gestao/', papeis, name='ponto_gestao'),
     path('equipe/', equipe, name='ponto_equipe'),
@@ -567,4 +606,5 @@ urlpatterns = [
     path('escala/equipe/', escala_equipe, name='ponto_escala_equipe'),
     path('escala/salvar/', escala_salvar, name='ponto_escala_salvar'),
     path('escala/replicar/', escala_replicar, name='ponto_escala_replicar'),
+    path('escala/sem-cadastro/<int:pk>/atrelar/', escala_atrelar, name='ponto_escala_atrelar'),
 ]

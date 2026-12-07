@@ -19,8 +19,27 @@ export function situacao(c: ConclusaoConectar | null): { texto: string; cor: str
   return { texto: 'Aguardando conferência', cor: estado.alerta };
 }
 
+/** O selo do card quando o status é de outra(s) pessoa(s) (impulso/views.py ``_status_do_card``). */
+function situacaoDoCard(st: NonNullable<CartaoConteudo['status_card']>): { texto: string; cor: string } {
+  if (st.total > 1) {
+    const cor = st.estado === 'aprovado' ? estado.sucesso : st.estado === 'equipe' ? estado.alerta : estado.info;
+    return { texto: `${st.aprovados}/${st.total} concluíram${st.aguardando ? ` · ${st.aguardando} aguardando` : ''}`, cor };
+  }
+  const base: Record<string, { texto: string; cor: string }> = {
+    aprovado: { texto: 'Aprovado', cor: estado.sucesso },
+    recusado: { texto: 'Recusado', cor: estado.perigo },
+    aguardando: { texto: 'Aguardando conferência', cor: estado.alerta },
+    falta_concluir: { texto: 'Falta concluir', cor: estado.alerta },
+    pendente: { texto: 'Pendente', cor: estado.info },
+  };
+  const s = base[st.estado] ?? base.pendente!;
+  return st.quem ? { texto: `${st.quem}: ${s.texto}`, cor: s.cor } : s;
+}
+
 export function CartaoConteudoConectar({ conteudo, onPress }: { conteudo: CartaoConteudo; onPress: () => void }) {
-  const s = situacao(conteudo.minha_conclusao);
+  const st = conteudo.status_card;
+  // Conteúdo de outra pessoa (ou de várias): o status delas, não o meu (o gestor não fez o POP da Ana).
+  const s = st && (st.quem || st.total > 1) ? situacaoDoCard(st) : situacao(conteudo.minha_conclusao);
   return (
     <Cartao onPress={onPress} acessibilidade={conteudo.titulo} style={{ padding: 16, flexDirection: 'row', gap: 14, alignItems: 'center' }}>
       <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: comAlfa(marca[500], 0.12), alignItems: 'center', justifyContent: 'center' }}>

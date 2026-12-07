@@ -191,6 +191,28 @@ try:
     m_conc.refresh_from_db()
     t('concluída não volta de coluna', r.status_code == 400 and m_conc.status == 'CONCLUIDA')
     t('mover meta alheia: 404', post(ca, f'{M}/metas/{m_caio.pk}/status/', {'status': 'EM_ANDAMENTO'}).status_code == 404)
+    # 4d566df9 (03/12/2026): o SUPERADMIN que criou a meta move para qualquer coluna, inclusive tirando de Concluída.
+    chefe = novo('chefe', s1, 'SUPERADMIN')
+    grupo(GRUPO_GESTOR).members.add(chefe)
+    cchefe = entrar(chefe)
+    m_livre = Meta.objects.create(gestor=gil, colaborador=ana, titulo='ZZ concluída do chefe', descricao='v', prazo=hoje,
+                                  status=Meta.Status.CONCLUIDA, nota_qualidade=5, nota_prazo=5, created_by=chefe)
+    j = cchefe.get(f'{M}/metas/{m_livre.pk}/').json()
+    t('SUPERADMIN criador: card concluído pode mover para as outras colunas', j.get('pode_mover')
+      and set(j.get('status_possiveis') or []) == {'A_FAZER', 'EM_ANDAMENTO', 'ENTREGUE'}, (j.get('pode_mover'), j.get('status_possiveis')))
+    j = ca.get(f'{M}/metas/{m_livre.pk}/').json()
+    t('a colaboradora não move o card concluído do SUPERADMIN', not j.get('pode_mover'), j.get('pode_mover'))
+    r = post(ca, f'{M}/metas/{m_livre.pk}/status/', {'status': 'A_FAZER'})
+    t('colaboradora: concluída não volta (400)', r.status_code == 400, r.content[:200])
+    r = post(cchefe, f'{M}/metas/{m_livre.pk}/status/', {'status': 'EM_ANDAMENTO'})
+    m_livre.refresh_from_db()
+    t('SUPERADMIN criador tira de Concluída', r.status_code == 200 and m_livre.status == 'EM_ANDAMENTO', r.content[:200])
+    r = post(cchefe, f'{M}/metas/{m_livre.pk}/status/', {'status': 'CONCLUIDA'})
+    m_livre.refresh_from_db()
+    t('SUPERADMIN criador põe em Concluída', r.status_code == 200 and m_livre.status == 'CONCLUIDA', r.content[:200])
+    cards = [c for col in cchefe.get(f'{M}/metas/', {'colaborador': ana.pk}).json().get('colunas', [])
+             for c in col['metas'] if c['id'] == m_livre.pk]
+    t('card do Kanban também diz que move', bool(cards) and cards[0]['pode_mover'], cards[:1])
 
     print('\n== TO-DO ==')
     r = post(ca, f'{M}/metas/itens/{i1.pk}/marcar/')

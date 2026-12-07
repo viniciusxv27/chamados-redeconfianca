@@ -16,14 +16,19 @@ Regras (de onde veio cada uma):
       com o nome dele e a meta PDV da loja dele (setor/PDV), sem filtros;
     * gerente (PADRAO no grupo GERENTES): a loja dele, com filtro por CN;
     * demais hierarquias: a rede inteira, com filtro por loja, pilar e vendedor;
+- exportar para Excel (04/12/2026): a própria ``goals_list_view`` com ``exportar=tudo|filtros`` — a mesma
+  planilha e o mesmo recorte do perfil (rede, loja do gerente, só as metas do CN), por link assinado;
 - histórico de cargas (arquivo, itens, atualização): só SUPERADMIN, como a
   ``manage_goals_view`` (power_bi/views.py:1187). Subir, excluir e sincronizar
   com o MySQL ficam no portal.
 """
+import io
+import re
 from collections import defaultdict
 from decimal import Decimal
 
 from django.db.models import Count
+from django.http import Http404, QueryDict
 from django.urls import path
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.exceptions import PermissionDenied
@@ -33,6 +38,7 @@ from power_bi import views as pv
 from power_bi.models import GoalEntry, GoalUpload
 
 from .. import dados
+from ..arquivos import link, registrar
 from ..autenticacao import TokenMobileAuthentication
 from . import permissao
 
@@ -311,7 +317,56 @@ def cargas(request):
     } for c in lista]})
 
 
+# Nomes do app → nomes da querystring da web (templates/power_bi/goals_list.html).
+_PARAMETROS_WEB = (('ano', 'year'), ('mes', 'month'), ('loja', 'store'), ('pilar', 'pilar'), ('vendedor', 'seller'),
+                   ('cn', 'cn'))
+
+
+@registrar('power_bi_metas_xlsx')
+def _planilha(user, consulta):
+    """O Excel de ``goals_list_view`` (``_exportar_metas``, power_bi/views.py) para o dono do link: a view recorta pelo
+    perfil dele de novo (gerente fica na loja dele mesmo pedindo outra; CN, só as próprias metas)."""
+    from django.test import RequestFactory
+    if not pode_entrar(user):
+        raise Http404
+    pedido = RequestFactory().get('/power-bi/metas/', data=QueryDict(consulta or ''))
+    pedido.user = user
+    resposta = pv.goals_list_view(pedido)
+    if resposta.status_code != 200 or 'spreadsheetml' not in resposta.get('Content-Type', ''):
+        raise Http404('Sem carga de metas para exportar.')
+    achado = re.search(r'filename="([^"]+)"', resposta.get('Content-Disposition', ''))
+    return io.BytesIO(resposta.content), achado.group(1) if achado else 'metas.xlsx', resposta['Content-Type']
+
+
+@api_view(['GET'])
+@authentication_classes([TokenMobileAuthentication])
+@permission_classes([permissao('power_bi_metas')])
+def exportar(request):
+    """Botões "Com os filtros" e "Tudo do mês" da web: ?modo=filtros|tudo &ano &mes &loja &pilar &vendedor &cn.
+    Devolve o link (assinado, poucos minutos) do .xlsx; o app baixa e compartilha."""
+    q = request.query_params
+    modo = 'tudo' if q.get('modo') == 'tudo' else 'filtros'
+    consulta = QueryDict(mutable=True)
+    for nome_app, nome_web in _PARAMETROS_WEB:
+        valor = str(q.get(nome_app) or '').strip()
+        # "Tudo do mês" leva só a competência (power_bi/views.py:_url_exportar).
+        if valor and (modo == 'filtros' or nome_web in ('year', 'month')):
+            consulta[nome_web] = valor
+    consulta['exportar'] = modo
+    atual = GoalUpload.objects.order_by('-year', '-month', '-updated_at')
+    if consulta.get('year') and consulta.get('month'):
+        atual = atual.filter(year=consulta['year'], month=consulta['month']) if consulta['year'].isdigit() \
+            and consulta['month'].isdigit() else atual.none()
+    upload = atual.first() or GoalUpload.objects.order_by('-year', '-month', '-updated_at').first()
+    if upload is None:
+        return Response({'erro': 'Ainda não há carga de metas para exportar.'}, status=400)
+    sufixo = '_filtrado' if modo == 'filtros' and any(consulta.get(k) for k in ('store', 'pilar', 'seller', 'cn')) else ''
+    return Response({'url': link(request, 'power_bi_metas_xlsx', consulta.urlencode()),
+                     'nome': f'metas_{upload.month:02d}_{upload.year}{sufixo}.xlsx'})
+
+
 urlpatterns = [
     path('', resumo, name='power_bi_metas_resumo'),
+    path('exportar/', exportar, name='power_bi_metas_exportar'),
     path('cargas/', cargas, name='power_bi_metas_cargas'),
 ]

@@ -67,6 +67,12 @@ export type Nao = {
   gerente_resposta: string;
   mantido_por: string | null;
   eu_dou_de_acordo: boolean;
+  /** Discordar segue só do CN (o SUPERADMIN só dá o de acordo, pelo CN). */
+  eu_discordo?: boolean;
+  /** O de acordo seria dado em nome do CN (SUPERADMIN): fica no histórico com o nome de quem deu. */
+  pelo_cn?: boolean;
+  /** Quem deu o de acordo, quando não foi o próprio CN ("dado por X, pelo CN"). */
+  de_acordo_dado_por?: string | null;
   posso_manter: boolean;
   venda?: VendaBasica;
 };

@@ -95,6 +95,7 @@ export default function DetalheTitulo() {
           <Cartao style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
             <LinhaValor rotulo={pagar ? 'Fornecedor' : 'Cliente'} valor={[t.pessoa_nome, t.pessoa_documento].filter(Boolean).join(' · ') || '—'} />
             <LinhaValor rotulo="Loja" valor={t.loja?.nome ?? '—'} />
+            {t.numero ? <LinhaValor rotulo="Nº do lançamento" valor={`Nº ${t.numero}`} /> : null}
             <LinhaValor rotulo="Nº do documento" valor={t.numero_documento ?? '—'} />
             <LinhaValor rotulo="Emissão · competência" valor={`${dataBR(t.emissao)}${t.competencia ? ` · ${t.competencia.slice(5)}/${t.competencia.slice(0, 4)}` : ''}`} />
             <LinhaValor rotulo="Plano de contas" valor={t.plano ? `${t.plano.codigo} ${t.plano.nome}` : '—'} />
@@ -106,7 +107,7 @@ export default function DetalheTitulo() {
             <Secao titulo="Rateio entre lojas">
               <Cartao style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
                 {t.rateios.map((r) => (
-                  <LinhaValor key={r.loja.id} rotulo={r.loja.nome} valor={reais(r.valor)} />
+                  <LinhaValor key={`${r.loja.id ?? 'o'}-${r.loja.nome}`} rotulo={r.loja.id == null ? `${r.loja.nome} (digitada)` : r.loja.nome} valor={reais(r.valor)} />
                 ))}
               </Cartao>
             </Secao>

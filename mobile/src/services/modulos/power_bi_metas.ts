@@ -36,4 +36,7 @@ export type CargaMetas = Competencia & { id: number; arquivo: string; itens: num
 export const metas = {
   resumo: (filtro: FiltroMetas) => api.get<ResumoMetas>('/m/power_bi_metas/', { params: filtro }).then((r) => r.data),
   cargas: () => api.get<{ resultados: CargaMetas[] }>('/m/power_bi_metas/cargas/').then((r) => r.data.resultados),
+  /** Link (assinado, poucos minutos) do Excel da web: "Com os filtros" (o que está na tela) ou "Tudo do mês". */
+  linkExportacao: (filtro: FiltroMetas, modo: 'filtros' | 'tudo') =>
+    api.get<{ url: string; nome: string }>('/m/power_bi_metas/exportar/', { params: { ...filtro, modo } }).then((r) => r.data),
 };

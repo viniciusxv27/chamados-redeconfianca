@@ -167,7 +167,7 @@ function Formulario({ dados, tarefa }: { dados: FormularioMeta; tarefa: number |
       recorrencia,
       apenas_dias_uteis: recorrencia !== 'UNICA' && diasUteis,
       colaborador: colab,
-      gestor: gestor ? (outraArea ? null : gestorDono) : paraMim ? gestorDono : null,
+      gestor: gestor ? (outraArea ? null : (gestorAuto?.id ?? gestorDono)) : paraMim ? gestorDono : null,
       gestor_aprovador: gestor ? (outraArea ? (aprovador ?? gestoresDeLa[0]?.id ?? null) : saPedeComigo ? (aprovador ?? gestoresSA[0]?.id ?? null) : null) : paraAdm ? aprovador : null,
       precisa_aprovacao: precisa,
       enviar_aprovacao: sa && enviarAprov,
@@ -212,6 +212,7 @@ function Formulario({ dados, tarefa }: { dados: FormularioMeta; tarefa: number |
     });
   }
 
+  const gestorAuto = colab != null ? (dados.gestor_auto?.[String(colab)] ?? null) : null;
   const gestoresItens = dados.gestores.map((g) => ({ id: g.id, nome: g.eu ? `${g.nome} (você)` : g.nome }));
 
   return (
@@ -257,7 +258,10 @@ function Formulario({ dados, tarefa }: { dados: FormularioMeta; tarefa: number |
                 erro={erros.colaborador}
                 aoEscolher={(id) => {
                   setColab(id);
-                  setAprovador(null);
+                  // Gestor travado (regras_por_usuario): a atividade fica com o gestor responsável do colaborador.
+                  const auto = dados.gestor_auto?.[String(id)];
+                  if (auto) setGestorDono(auto.id);
+                  setAprovador(auto ? auto.id : null);
                   limpar('colaborador');
                 }}
               />
@@ -266,13 +270,19 @@ function Formulario({ dados, tarefa }: { dados: FormularioMeta; tarefa: number |
                   <Seletor
                     rotulo={admForaDaArea ? 'Gestor que aprova e avalia *' : 'Gestor responsável *'}
                     placeholder="Selecione…"
-                    itens={gestoresItens}
-                    valor={gestorDono}
+                    itens={gestorAuto && !gestoresItens.some((g) => g.id === gestorAuto.id) ? [...gestoresItens, gestorAuto] : gestoresItens}
+                    valor={gestorAuto ? gestorAuto.id : gestorDono}
+                    desativado={!!gestorAuto}
                     aoEscolher={(id) => {
                       setGestorDono(id);
                       setAprovador(null);
                     }}
                   />
+                  {gestorAuto ? (
+                    <Texto variante="legenda" style={{ color: estado.info }}>
+                      {`Vinculada automaticamente ao gestor responsável do colaborador: ${gestorAuto.nome}.`}
+                    </Texto>
+                  ) : null}
                   <Texto variante="legenda" tom="fraco">
                     {admForaDaArea
                       ? 'ADM de loja de outra área: pode ser qualquer gestor do Impulso. Sendo você, a meta entra direto no Kanban; sendo outra pessoa, ela aprova antes e avalia no fim.'

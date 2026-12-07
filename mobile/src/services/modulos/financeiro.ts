@@ -38,6 +38,8 @@ export type RegistroLog = {
 
 export type TituloResumo = {
   id: number;
+  /** Nº do lançamento (as parcelas de um lançamento dividem o mesmo número). */
+  numero: number | null;
   tipo: TipoTitulo;
   descricao: string;
   pessoa_nome: string | null;
@@ -60,7 +62,8 @@ export type TituloResumo = {
   forma_nome: string | null;
   origem: string;
   tem_anexo: boolean;
-  rateios: { loja: Loja; valor: number }[];
+  /** Loja digitada à mão no rateio vem com id nulo e o nome digitado. */
+  rateios: { loja: { id: number | null; nome: string }; valor: number }[];
 };
 
 export type Painel = {
@@ -80,8 +83,16 @@ export type Painel = {
 
 export type Opcoes = {
   lojas: Loja[];
-  /** Lojas das linhas do rateio: as lojas e, para quem vê todas, a sede administrativa no topo. */
-  lojas_rateio?: Loja[];
+  /** Linhas do rateio: as lojas e, para quem vê todas, a sede administrativa no topo e todos os setores do portal. */
+  lojas_rateio?: (Loja & { grupo?: 'Sede' | 'Lojas' | 'Setores' })[];
+  /** "Outra loja (digitar)…" no rateio (rateio_loja=outra + rateio_outra=<nome>). */
+  rateio_outra_loja?: boolean;
+  /** Filtro "Loja / setor" da lista: os setores (não lojas), só para quem vê todas. */
+  setores_filtro?: Loja[];
+  /** Filtro "Forma de pagamento" (com "Sem forma informada"). */
+  formas_filtro?: Opcao[];
+  /** "Recorrente" ao lançar conta a pagar. */
+  pode_recorrente?: boolean;
   loja_obrigatoria: boolean;
   contas: { id: number; nome: string; loja: string | null }[];
   planos: { id: number; nome: string }[];
@@ -92,7 +103,7 @@ export type Opcoes = {
   hoje: string;
 };
 
-export type FiltroTitulos = { tipo?: TipoTitulo; situacao?: string; q?: string; loja?: number; de?: string; ate?: string; plano?: number };
+export type FiltroTitulos = { tipo?: TipoTitulo; situacao?: string; q?: string; loja?: number; de?: string; ate?: string; plano?: number; forma?: string };
 
 export type PaginaTitulos = Pagina<TituloResumo> & {
   totais: { valor: number; baixado: number; saldo: number; n: number };
@@ -202,9 +213,11 @@ export type ContaBanco = {
   pendentes: number | null;
   saldo_inicial: number;
   data_saldo_inicial: string;
+  /** Último "Ajuste manual de saldo" valendo: a conta aparece como "Ajustado à mão". */
+  ajuste_manual: { id: number; data: string; valor: number; descricao: string; por: string | null; em: string | null } | null;
 };
 
-export type Bancos = { contas: ContaBanco[]; saldo_total: number; pode_editar: boolean; pode_lancar: boolean; planos: { id: number; nome: string }[] };
+export type Bancos = { contas: ContaBanco[]; saldo_total: number; qtd_ajustadas?: number; pode_editar: boolean; pode_lancar: boolean; planos: { id: number; nome: string }[] };
 
 export type Movimento = {
   id: number;
@@ -388,6 +401,11 @@ export const financeiro = {
     const { data } = await api.get<PaginaTitulos>(`${BASE}/titulos/`, { params: { ...f, pagina } });
     return data;
   },
+  /** Link (assinado, poucos minutos) do Excel da lista com os mesmos filtros (botão Exportar da web). */
+  async linkExportacao(f: FiltroTitulos) {
+    const { data } = await api.get<{ url: string; nome: string }>(`${BASE}/titulos/exportar/`, { params: f });
+    return data;
+  },
   async titulo(id: number) {
     const { data } = await api.get<Titulo>(`${BASE}/titulos/${id}/`);
     return data;
@@ -419,6 +437,8 @@ export const financeiro = {
   },
   avulso: (id: number, corpo: CorpoForm) => enviar(`${BASE}/bancos/${id}/avulso/`, corpo),
   transferir: (id: number, corpo: CorpoForm) => enviar(`${BASE}/bancos/${id}/transferir/`, corpo),
+  /** "Ajustar saldo": {saldo, data, motivo} — a diferença vira "Ajuste manual de saldo" (estornável). */
+  ajustarSaldo: (id: number, corpo: CorpoForm) => enviar(`${BASE}/bancos/${id}/saldo/`, corpo),
   estornarMovimento: (id: number, motivo: string) => enviar(`${BASE}/bancos/movimento/${id}/estornar/`, { motivo }),
   async plano() {
     const { data } = await api.get<{ contas: ContaPlano[]; pode_editar: boolean }>(`${BASE}/plano/`);

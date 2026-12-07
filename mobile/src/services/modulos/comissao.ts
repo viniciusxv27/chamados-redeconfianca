@@ -50,6 +50,8 @@ export type DadosPlanilha = {
   pilares: PilarComissao[];
   /** Coordenador: sem "Premiação individual" e "Premiação coletiva" no detalhamento por pilar. */
   sem_premios?: boolean;
+  /** A pessoa não estava na aba do cargo: os números vêm da aba onde ela está (pode ter mudado de cargo). */
+  outra_aba?: { aba_do_cargo: string; aba: string } | null;
 };
 
 export type DadosAparte = {

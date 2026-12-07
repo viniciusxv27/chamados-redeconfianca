@@ -309,6 +309,14 @@ try:
         r = post(cg, 'meta-do-mes/', {**corpo, 'meta': ''})
         t('campo vazio tira a meta da pessoa no pilar', r.status_code == 200 and r.json().get('situacao') == 'falta'
           and not MetaConsultor.objects.filter(competencia=comp_zz, loja=lm_a, pilar='movel', colaborador=cons2).exists())
+        # 30ab8891 (03/12/2026): trocar a % meta do CN refaz a divisão (mês atual em diante) e diz onde.
+        sincronizar.reset_mock()
+        r = post(cg, 'meta/', {'colaborador': cons3.pk, 'percentual': 60})
+        j = r.json()
+        t('trocar a % meta refaz a divisão e devolve o que foi refeito', r.status_code == 200 and (j.get('metas_mes') or {}).get('refeitas')
+          and 'Meta dividida de novo' in j.get('msg', '') and 'janeiro/2099' in j.get('msg', '')
+          and MetaConsultor.objects.get(competencia=comp_zz, loja=lm_a, pilar='movel', colaborador=cons3).percentual == 60
+          and sincronizar.called, j)
         comp_zz.status = Competencia.ABERTA
         comp_zz.save(update_fields=['status'])
         r = post(cg, 'meta-do-mes/', corpo)

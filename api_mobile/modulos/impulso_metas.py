@@ -121,6 +121,9 @@ def _formulario(request):
         'colegas_parceria': [_pessoa_curta(c) for c in contexto['colegas_parceria']],
         'fora_da_area': contexto['fora_da_area'],
         'gestores_da_area_sa': contexto['gestores_da_area_sa'],
+        # Criador em regras_por_usuario.CRIADORES_VINCULAM_AO_GESTOR_DO_COLABORADOR (03/12/2026): {colaborador:
+        # {id, nome}} — a atividade fica com o gestor responsável do colaborador (o servidor grava esse de todo jeito).
+        'gestor_auto': contexto.get('gestor_auto') or {},
         'prioridades': _escolhas(contexto['prioridades']),
         'prioridade_padrao': Meta.Prioridade.MEDIA,
         'recorrencias': [{'valor': v, 'rotulo': r, 'ajuda': AJUDA_RECORRENCIA.get(v, '')}

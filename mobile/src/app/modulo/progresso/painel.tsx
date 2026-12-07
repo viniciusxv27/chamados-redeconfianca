@@ -11,7 +11,7 @@ import { Alert, Platform, Switch, View } from 'react-native';
 
 import { Indicador, TelaModulo } from '@/components/modulos/comum';
 import { COR_SITUACAO, DecidirPedido } from '@/components/modulos/progresso/jornada';
-import { Botao, Campo, Cartao, Entrada, EstadoVazio, Icone, Texto } from '@/components/ui';
+import { Botao, Campo, Cartao, Entrada, EstadoVazio, Icone, Selo, Texto } from '@/components/ui';
 import { estado, marca } from '@/constants/theme';
 import { useAtualizarResultado, useDecidirPedido, useLiberarProgresso, usePainelProgresso, useTrilhasProgresso } from '@/hooks/modulos/progresso';
 import { useCores } from '@/providers/tema';
@@ -106,7 +106,34 @@ export default function PainelCarreira() {
             <Indicador rotulo="Consultores no quadro de HC" valor={String(data.pessoas.length)} icone="people-outline" cor={marca[500]} />
             <Indicador rotulo="Pedidos em análise" valor={String(data.pedidos.length)} icone="paper-plane-outline" cor={estado.info} />
             <Indicador rotulo="Trilhas da Formação" valor={String(data.trilhas.filter((t) => t.escolhida).length)} icone="school-outline" cor="#EC4899" />
+            {data.visao ? (
+              <>
+                <Indicador rotulo="Perto de subir (faltam até 2)" valor={String(data.visao.resumo.perto)} icone="rocket-outline" cor={estado.alerta} />
+                <Indicador rotulo="Cumpriram os 7" valor={String(data.visao.resumo.concluiu)} icone="trophy-outline" cor={estado.sucesso} />
+                <Indicador rotulo="Média de requisitos" valor={`${String(data.visao.resumo.media).replace('.', ',')} de 7`} icone="stats-chart-outline" cor={estado.info} />
+              </>
+            ) : null}
           </View>
+
+          {data.visao?.gargalos.length && data.visao.resumo.calculados ? (
+            <Cartao style={{ padding: 16, gap: 10 }}>
+              <Texto variante="corpoForte">Gargalos da equipe</Texto>
+              <Texto variante="legenda" tom="suave">
+                Quantos já cumprem cada requisito (do que mais trava para o que menos trava).
+              </Texto>
+              {data.visao.gargalos.map((g) => (
+                <View key={g.titulo} className="gap-1">
+                  <View className="flex-row justify-between">
+                    <Texto variante="legenda">{g.titulo}</Texto>
+                    <Texto variante="legenda" tom="suave">{`${g.ok} de ${g.com} · ${g.pct}%`}</Texto>
+                  </View>
+                  <View style={{ height: 6, borderRadius: 3, backgroundColor: cores.superficie3, overflow: 'hidden' }}>
+                    <View style={{ width: `${g.pct}%`, height: 6, backgroundColor: g.cor }} />
+                  </View>
+                </View>
+              ))}
+            </Cartao>
+          ) : null}
 
           <Texto variante="titulo3">Pedidos de promoção</Texto>
           {data.pedidos.length ? (
@@ -181,6 +208,7 @@ export default function PainelCarreira() {
                         {[p.setor, p.nivel].filter(Boolean).join(' · ')}
                       </Texto>
                     </View>
+                    {p.grupo === 'perto' ? <Selo texto="Perto de subir" cor={estado.alerta} /> : p.grupo === 'concluiu' ? <Selo texto="Cumpriu os 7" cor={estado.sucesso} /> : null}
                     <Texto variante="corpoForte">{p.total ? `${p.cumpridos ?? 0}/${p.total}` : ''}</Texto>
                     <Icone nome="chevron-forward" tamanho={16} cor={cores.texto3} />
                   </View>
@@ -195,6 +223,11 @@ export default function PainelCarreira() {
                       ainda não calculado
                     </Texto>
                   )}
+                  {p.grupo === 'perto' && p.faltando?.length ? (
+                    <Texto variante="legenda" tom="suave" numberOfLines={2}>
+                      {`Falta: ${p.faltando.join(', ')}`}
+                    </Texto>
+                  ) : null}
                 </Cartao>
               </Entrada>
             ))

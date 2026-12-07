@@ -236,6 +236,32 @@ try:
     t('mês sem carga: cai na mais recente e avisa', j['competencia']['rotulo'] == '01/2099' and j['competencia_trocada'] is True)
     t('ano inválido não quebra', get(c_rede, ano='abc', mes='x').status_code == 200)
 
+    print('\n== EXPORTAR (Excel da web, 04/12/2026) ==')
+    from openpyxl import load_workbook
+    from urllib.parse import urlparse
+
+    def planilha(c, **params):
+        j = c.get(f'{M}/exportar/', params).json()
+        r = c.get(urlparse(j['url']).path)
+        corpo = b''.join(r.streaming_content) if r.status_code == 200 else b''
+        livro = load_workbook(io.BytesIO(corpo)) if corpo else None
+        return j, livro
+
+    j, livro = planilha(c_rede, ano=2099, mes=1, modo='filtros', loja='QWXZ ALFAZZ')
+    linhas_cn = list(livro['Metas por CN'].iter_rows(min_row=2, values_only=True)) if livro else []
+    t('rede, com os filtros: só a loja filtrada, nome _filtrado', j['nome'] == 'metas_01_2099_filtrado.xlsx'
+      and linhas_cn and {l[0] for l in linhas_cn} == {'QWXZ ALFAZZ'}, (j, linhas_cn))
+    t('Fixa em quantidade sai como Unidade', any(l[2] == 'FIXA' and l[5] == 'Unidade' for l in linhas_cn), linhas_cn)
+    j, livro = planilha(c_rede, ano=2099, mes=1, modo='tudo', loja='QWXZ ALFAZZ')
+    lojas = {l[0] for l in livro['Metas por CN'].iter_rows(min_row=2, values_only=True)} if livro else set()
+    t('rede, tudo do mês: ignora o filtro', j['nome'] == 'metas_01_2099.xlsx' and {'QWXZ ALFAZZ', 'PLMK BETAZZ'} <= lojas, lojas)
+    j, livro = planilha(c_cn, ano=2099, mes=1, modo='tudo')
+    nomes = {l[1] for l in livro['Metas por CN'].iter_rows(min_row=2, values_only=True)} if livro else set()
+    t('consultor: só as próprias metas', nomes == {cn.get_full_name()}, nomes)
+    j, livro = planilha(c_ger, ano=2099, mes=1, modo='filtros', loja='PLMK BETAZZ')
+    lojas = {l[0] for l in livro['Metas por CN'].iter_rows(min_row=2, values_only=True)} if livro else set()
+    t('gerente: fica na loja dele mesmo pedindo outra', 'PLMK BETAZZ' not in lojas, lojas)
+
     print('\n== PESSOAS REAIS (carga real mais recente) ==')
     if real:
         filtro = {'year': str(real.year), 'month': str(real.month)}

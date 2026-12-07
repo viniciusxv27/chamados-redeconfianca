@@ -148,6 +148,14 @@ def _pedido(p):
                             'situacao': r.get('situacao')} for r in (p.requisitos or []) if isinstance(r, dict)]}
 
 
+def _resumo_visual(dados):
+    r = _web()._resumo_visual(dados)
+    perto = r.get('mais_perto')
+    return {'n_ok': r['n_ok'], 'n_falta': r['n_falta'], 'n_aguardando': r['n_aguardando'],
+            'mais_perto': {'chave': perto['chave'], 'titulo': perto['titulo'], 'progresso_pct': perto.get('progresso_pct', 0)}
+            if perto else None}
+
+
 def _jornada(dados, pessoa, eu_mesmo):
     perfil = dados['perfil']
     certificado = '/progresso/certificado/' if eu_mesmo else f'/progresso/certificado/{pessoa.pk}/'
@@ -159,6 +167,9 @@ def _jornada(dados, pessoa, eu_mesmo):
         'cumpridos': dados['cumpridos'], 'total': dados['total'], 'percentual': dados['percentual'],
         'faltam': dados['faltam'], 'xp': dados['xp'], 'xp_total': dados['xp_total'],
         'concluiu': dados['concluiu'], 'pleno': dados['pleno'],
+        # O resumo do visual novo da jornada (carreira/views.py ``_resumo_visual``, 03/12/2026): quantos em cada
+        # situação e o requisito em andamento mais perto de sair.
+        'resumo': _resumo_visual(dados),
         'nivel': perfil.nivel, 'nivel_nome': perfil.get_nivel_display(), 'promovido_em': iso(perfil.promovido_em),
         'pedido': _pedido(dados['pedido']),
         # O certificado sai com tudo cumprido (views.certificado) — página de imprimir, aberta no portal.
@@ -199,14 +210,24 @@ def painel(request):
 
     config = ConfigCarreira.atual()
     escolhidas = set(config.trilhas.values_list('pk', flat=True))
-    pessoas = []
-    for p in _web()._comercial():
+    usuarios = list(_web()._comercial())
+    for p in usuarios:
         perfil = getattr(p, 'perfil_carreira', None)
-        retrato = regras.retrato_atual(perfil.retrato if perfil else {})
+        p.retrato = regras.retrato_atual(perfil.retrato if perfil else {})
+    # A mesma ordem da web antes da visão ("perto de subir" são os 8 primeiros nela).
+    usuarios.sort(key=lambda p: (-(p.retrato.get('cumpridos') or 0), (p.first_name or '').upper()))
+    # A visão da equipe do painel novo (carreira/views.py ``_visao_da_equipe``, 03/12/2026): grupo de cada pessoa
+    # (concluiu / perto = faltam até 2 / caminho / sem retrato), o que falta, quem está perto de subir e os gargalos.
+    visao = _web()._visao_da_equipe(usuarios)
+    pessoas = []
+    for p in usuarios:
+        perfil = getattr(p, 'perfil_carreira', None)
+        retrato = p.retrato
         pessoas.append({'id': p.pk, 'nome': _nome(p), 'setor': p.sector.name if p.sector_id else None,
                         'nivel': perfil.get_nivel_display() if perfil else 'Consultor Jr',
                         'cumpridos': retrato.get('cumpridos'), 'total': retrato.get('total'),
-                        'requisitos': [{'chave': k, 'situacao': v} for k, v in (retrato.get('requisitos') or {}).items()]})
+                        'requisitos': [{'chave': k, 'situacao': v} for k, v in (retrato.get('requisitos') or {}).items()],
+                        'grupo': p.grupo, 'pct': p.pct, 'faltando': [x['titulo'] for x in p.faltando]})
     pessoas.sort(key=lambda p: (-(p['cumpridos'] or 0), (p['nome'] or '').upper()))
     pedidos = PedidoPromocao.objects.filter(situacao=PedidoPromocao.ANALISE).select_related('user', 'user__sector')
     decididos = PedidoPromocao.objects.exclude(situacao=PedidoPromocao.ANALISE).select_related('user', 'decidido_por')[:15]
@@ -217,6 +238,15 @@ def painel(request):
                      'setor': p.user.sector.name if p.user.sector_id else None} for p in pedidos],
         'decididos': [{**_pedido(p), 'pessoa_id': p.user_id, 'pessoa': _nome(p.user)} for p in decididos],
         'pessoas': pessoas,
+        'visao': {
+            'resumo': visao['resumo'],
+            'gargalos': [{'titulo': g['titulo'], 'cor': g['cor'], 'ok': g['ok'], 'com': g['com'], 'pct': g['pct']}
+                         for g in visao['gargalos']],
+            'distribuicao': visao['distribuicao'],
+            'perto_de_subir': [{'id': p.pk, 'nome': _nome(p), 'setor': p.sector.name if p.sector_id else None,
+                                'pct': p.pct, 'faltando': [x['titulo'] for x in p.faltando]}
+                               for p in visao['perto_de_subir']],
+        },
         'resultado_em': iso(PerfilCarreira.objects.aggregate(m=Max('resultado_auto_em'))['m']),
     })
 

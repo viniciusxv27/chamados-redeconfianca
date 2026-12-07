@@ -262,6 +262,8 @@ export type FormularioMeta = {
   colegas_parceria: PessoaEscolha[];
   fora_da_area: Record<string, { area: string; adm_loja?: boolean; gestores?: { id: number; nome: string }[] }>;
   gestores_da_area_sa: Record<string, { id: number; nome: string }[]>;
+  /** Quem cria com o gestor travado: {colaborador: gestor responsável dele} (vazio para os outros). */
+  gestor_auto?: Record<string, { id: number; nome: string }>;
   prioridades: Escolha[];
   prioridade_padrao: string;
   recorrencias: Escolha[];
@@ -385,7 +387,15 @@ export type CartaoConteudo = {
   fim: string | null;
   no_periodo: boolean;
   minha_conclusao: ConclusaoConectar | null;
+  /**
+   * O status que o card mostra (como o portal desde 04/12/2026): conteúdo dirigido a outras pessoas mostra o delas
+   * (``quem`` = primeiro nome; vários destinatários = "x/y concluíram"); ``quem`` nulo = o meu.
+   */
+  status_card?: { estado: 'aprovado' | 'recusado' | 'aguardando' | 'falta_concluir' | 'pendente' | 'equipe'; quem: string | null; total: number; aprovados: number; aguardando: number } | null;
 };
+
+/** Curso: o que aprendeu, o que vai implementar no dia a dia e a nota (0 a 10). */
+export type RelatoCurso = { aprendizado: string; aplicacao: string | null; nota_curso: number | null };
 
 export type ItemEntrega = { id: number | null; nome: string; especie: 'link' | 'video' | 'imagem' | 'documento'; link: string | null; pode_remover: boolean };
 
@@ -398,6 +408,10 @@ export type DetalheConteudo = CartaoConteudo & {
   meus_itens: ItemEntrega[];
   pode_mexer_na_entrega: boolean;
   pode_concluir: boolean;
+  /** Curso pede relato e nota para concluir (mínimo de caracteres em cada texto). */
+  pede_relato_curso?: boolean;
+  minimo_relato_curso?: number;
+  relato_curso?: RelatoCurso | null;
   url_web: string;
 };
 
@@ -417,6 +431,7 @@ export type LinhaConferencia = {
   itens: ItemEntrega[];
   pode_decidir: boolean;
   video_ok: boolean;
+  relato_curso?: RelatoCurso | null;
 };
 
 export type Conferencia = { linhas: LinhaConferencia[]; contagem: Record<string, number>; status: string };
@@ -620,8 +635,9 @@ export const impulsoConectar = {
     const { data } = await api.post<{ mensagem: string; conteudo: DetalheConteudo }>(`${BASE}/conectar/entregas/${entregaId}/remover/`);
     return data;
   },
-  async concluir(id: number) {
-    const { data } = await api.post<{ mensagem: string; conteudo: DetalheConteudo }>(`${BASE}/conectar/${id}/concluir/`);
+  /** Curso manda o relato junto: {aprendizado, aplicacao, nota_curso (0 a 10)}. */
+  async concluir(id: number, relato?: { aprendizado: string; aplicacao: string; nota_curso: number | null }) {
+    const { data } = await api.post<{ mensagem: string; conteudo: DetalheConteudo }>(`${BASE}/conectar/${id}/concluir/`, relato ?? {});
     return data;
   },
   async conferencia(status: string) {

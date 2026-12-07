@@ -123,6 +123,13 @@ function Conteudo({ resumo }: { resumo: ResumoComissao }) {
 function ConteudoPlanilha({ dados: d, quem }: { dados: DadosPlanilha; quem?: string }) {
   return (
     <>
+      {d.outra_aba ? (
+        <Cartao style={{ padding: 14, gap: 4, backgroundColor: 'rgba(243, 156, 18, 0.10)' }}>
+          <Texto variante="legenda" style={{ color: estado.alerta }}>
+            {`Não estava na aba ${d.outra_aba.aba_do_cargo || 'do cargo'} (a do cargo no portal); os números vêm da aba ${d.outra_aba.aba}, onde a pessoa está nesta planilha — ela pode ter mudado de cargo.`}
+          </Texto>
+        </Cartao>
+      ) : null}
       <Entrada>
         <CartaoTotal rotulo="RV total" valor={d.total} linha={[quem ?? d.nome, d.cargo || 'Consultor'].filter(Boolean).join(' · ')} />
       </Entrada>

@@ -659,6 +659,8 @@ export type EscalaEquipe = {
   e_global: boolean;
   abaixo_da_meta: number;
   linhas: { colaborador: Pessoa; horas: number; abaixo: boolean; celulas: CelulaEscala[] }[];
+  /** Pessoas sem cadastro (só o nome) na semana; ``atrelar`` = usuários PADRÃO do setor dela a que dá para atrelar. */
+  sem_cadastro?: { id: number; nome: string; setor: string | null; horas: number; abaixo: boolean; celulas: CelulaEscala[]; atrelar: { id: number; nome: string }[] }[];
 };
 
 export type DiaParaSalvar = { data: string; tipo: TipoDiaEscala | ''; entrada?: string; saida_almoco?: string; volta_almoco?: string; saida?: string };
@@ -734,6 +736,11 @@ export const pontoGestao = {
   },
   async escalaEquipe(inicio: string, setor: string) {
     const { data } = await api.get<EscalaEquipe>(`${BASE}/escala/equipe/`, { params: { inicio: inicio || undefined, setor: setor || undefined } });
+    return data;
+  },
+  /** Atrela a pessoa sem cadastro a um usuário PADRÃO do setor dela: todas as semanas dela passam para o cadastro. */
+  async atrelarSemCadastro(id: number, usuario: number, setor: string) {
+    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/escala/sem-cadastro/${id}/atrelar/`, { usuario, setor });
     return data;
   },
   async salvarEscala(inicio: string, colaborador: number, setor: string, dias: DiaParaSalvar[]) {

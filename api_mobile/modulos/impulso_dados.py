@@ -50,6 +50,13 @@ def faixas():
     return [faixa(f['nome']) for f in FAIXAS]
 
 
+def move_livre(user, meta):
+    """A régua da web (impulso/views.py ``_move_livre``): o SUPERADMIN que criou a meta move o card para qualquer
+    coluna, inclusive tirando de Concluída e com a meta ainda não aprovada."""
+    from impulso.views import _move_livre
+    return _move_livre(user, meta)
+
+
 def card(request, m, hoje=None):
     """Um card do Kanban. Espera ``m`` preparado por ``_preparar_cards`` (novidades) e com itens no prefetch."""
     hoje = hoje or timezone.localdate()
@@ -74,8 +81,9 @@ def card(request, m, hoje=None):
         'novidades': novidades,
         'tem_novidade': any(novidades.values()),
         'nota': numero(m.media_avaliacao),
-        # O card da coluna Concluída não arrasta no portal (templates/impulso/_card_meta.html:9).
-        'pode_mover': m.vale_pontos and m.status != Meta.Status.CONCLUIDA,
+        # O card da coluna Concluída não arrasta no portal (templates/impulso/_card_meta.html:9) — exceto o do
+        # SUPERADMIN que criou a meta, que move para qualquer coluna (impulso.views._move_livre, 03/12/2026).
+        'pode_mover': (m.vale_pontos and m.status != Meta.Status.CONCLUIDA) or move_livre(request.user, m),
     }
 
 

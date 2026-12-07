@@ -249,6 +249,28 @@ try:
         t('desfazer o Não', r.status_code == 200 and r.json()['desfeito']
           and not RespostaNaoContesta.objects.filter(exclusion=v3).exists(), r.content[:200])
 
+        print('\n== DE ACORDO PELO CN (SUPERADMIN, 03/12/2026) ==')
+        chefe = novo('chefe', 'SUPERADMIN', 'ZZCHEFE', 'CONTESTA APP')
+        cchefe = entrar(chefe)
+        v6 = venda(6, 'ZZCN Contesta App')
+        r = cg.post(f'{M}/vendas/{v6.pk}/nao/', {'justificativa': 'ZZ venda correta, sem contestar'}, content_type='application/json')
+        t('gerente responde Não na venda do CN', r.status_code == 200, r.content[:200])
+        n6 = cchefe.get(f'{M}/vendas/{v6.pk}/').json()['nao']
+        t('SUPERADMIN: dá o de acordo pelo CN, mas não discorda', n6 and n6['eu_dou_de_acordo'] and n6['pelo_cn']
+          and not n6['eu_discordo'], n6)
+        n6cn = ccn.get(f'{M}/vendas/{v6.pk}/').json()['nao']
+        t('o CN: de acordo e discordar, sem "pelo CN"', n6cn['eu_dou_de_acordo'] and n6cn['eu_discordo'] and not n6cn['pelo_cn'], n6cn)
+        r = cchefe.post(f'{M}/vendas/{v6.pk}/nao/de-acordo/', {'acao': 'discorda', 'motivo': 'ZZ discordo pelo CN'},
+                        content_type='application/json')
+        t('SUPERADMIN não discorda pelo CN: 400', r.status_code == 400
+          and RespostaNaoContesta.objects.get(exclusion=v6).situacao_cn == RespostaNaoContesta.AGUARDANDO, r.content[:200])
+        r = cchefe.post(f'{M}/vendas/{v6.pk}/nao/de-acordo/', {'acao': 'de_acordo'}, content_type='application/json')
+        r6 = RespostaNaoContesta.objects.get(exclusion=v6)
+        t('SUPERADMIN dá o de acordo pelo CN', r.status_code == 200 and r6.situacao_cn == RespostaNaoContesta.DE_ACORDO
+          and r6.cn_respondido_por_id == chefe.pk, r.content[:200])
+        n6 = ccn.get(f'{M}/vendas/{v6.pk}/').json()['nao']
+        t('a tela mostra "dado por X, pelo CN"', n6['de_acordo_dado_por'] and 'ZZCHEFE' in n6['de_acordo_dado_por'], n6)
+
         print('\n== MINHAS E DETALHE ==')
         c1, c2 = Contestation.objects.get(exclusion=v1), Contestation.objects.get(exclusion=v2)
         j = cg.get(f'{M}/minhas/').json()

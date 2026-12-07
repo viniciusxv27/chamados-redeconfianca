@@ -472,7 +472,11 @@ export const quadroHC = {
   },
   async salvarMeta({ colaborador, escolha, dias_uteis, dias_uteis_mes }: NovaMeta) {
     const corpo = /^\d+$/.test(escolha) ? { colaborador, percentual: Number(escolha) } : { colaborador, modo: escolha, dias_uteis, dias_uteis_mes };
-    const { data } = await api.post<Resposta & { percentual: number; escolha: EscolhaMeta; fator: number; rotulo: string }>('/m/quadro_hc/meta/', corpo);
+    // metas_mes: trocar a % meta refaz a divisão deste mês em diante (Gerenciamento de metas e, fechada, Power BI);
+    // ``msg`` diz mês a mês o que foi refeito e onde (quadro_hc/views.py:meta_proporcional).
+    const { data } = await api.post<
+      Resposta & { percentual: number; escolha: EscolhaMeta; fator: number; rotulo: string; metas_mes?: { refeitas: number } | null }
+    >('/m/quadro_hc/meta/', corpo);
     return data;
   },
   /** Meta de um consultor num pilar, à mão (só a do mês, competência fechada); vazio tira a meta. */

@@ -333,11 +333,14 @@ def _detalhe(request, meta_id, marcar_visto=True):
     responsaveis = {meta.colaborador_id} | {p.id for p in participantes}
     sou_participante = user.id in {p.id for p in participantes}
     aberta = meta.vale_pontos and meta.status != Meta.Status.CONCLUIDA
+    # 03/12/2026: o SUPERADMIN que criou a meta move para qualquer coluna (impulso.views._move_livre).
+    livre = fmt.move_livre(user, meta)
     gestor_impulso = is_impulso_manager(user)
     regras = {
         # Kanban: todo card fora da Concluída arrasta; o servidor confere aprovação e quem vê (meta_update_status).
-        'pode_mover': aberta,
-        'status_possiveis': ([s for s in (Meta.Status.A_FAZER, Meta.Status.EM_ANDAMENTO, Meta.Status.ENTREGUE)
+        'pode_mover': aberta or livre,
+        'status_possiveis': ([s for s in Meta.KANBAN_STATUSES if s != meta.status] if livre else
+                             [s for s in (Meta.Status.A_FAZER, Meta.Status.EM_ANDAMENTO, Meta.Status.ENTREGUE)
                               if s != meta.status] if aberta else []),
         # A régua de impulso/views.py `meta_item_toggle` (responsáveis, gestor da meta ou superuser).
         'pode_marcar_itens': user.id in responsaveis or meta.gestor_id == user.id or user.is_superuser,
@@ -414,8 +417,8 @@ def meta_status(request, meta_id):
     from impulso.views import meta_update_status
 
     m = _meta_visivel(request, meta_id)
-    if m.status == Meta.Status.CONCLUIDA:
-        # O portal não deixa arrastar o card concluído (_card_meta.html:9); a view sozinha aceitaria.
+    if m.status == Meta.Status.CONCLUIDA and not fmt.move_livre(request.user, m):
+        # O portal não deixa arrastar o card concluído (_card_meta.html:9), salvo o do SUPERADMIN que criou a meta.
         return _erro('Meta concluída não muda de coluna.')
     resposta, _avisos = _chamar_view_do_portal(request, meta_update_status, m.pk,
                                                post={'status': request.data.get('status') or ''})

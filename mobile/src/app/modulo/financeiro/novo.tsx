@@ -97,6 +97,7 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
     (previa?.parcelas ?? []).map((d) => ({ vencimento: dataBR(d.vencimento), valor: textoDoNumero(d.valor) })),
   );
   const [ratear, setRatear] = useState(false);
+  const [recorrente, setRecorrente] = useState(false);
   const [rateio, setRateio] = useState<LinhaRateio[]>([
     { loja: null, valor: '' },
     { loja: null, valor: '' },
@@ -129,7 +130,9 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
     if (emissao && !isoDaData(emissao)) e.emissao = 'Data inválida.';
     if (competencia && !/^\d{2}\/\d{4}$/.test(competencia)) e.competencia = 'Use MM/AAAA.';
     if (!ratear && opcoes.loja_obrigatoria && !loja && !(existente?.rateios.length ?? 0)) e.loja = 'Escolha a loja do título.';
-    if (ratear && !rateioOk(rateio, totalRateio)) e.rateio = 'Acerte o rateio: lojas diferentes e a soma igual ao valor.';
+    if (ratear && !rateioOk(rateio, totalRateio)) e.rateio = 'Acerte o rateio: lojas diferentes (digite o nome da outra loja) e a soma igual ao valor.';
+    // Como a web (financeiro/views.py:titulo_novo): conta recorrente é lançada uma por mês.
+    if (recorrente && nParcelas > 1) e.recorrente = 'Conta recorrente é lançada uma por mês: deixe 1 parcela (ou desmarque "Recorrente").';
     const doc = documento.replace(/\D/g, '');
     if (doc && doc.length !== 11 && doc.length !== 14) e.documento = 'O CNPJ/CPF precisa ter 11 ou 14 dígitos.';
     setErros(e);
@@ -159,6 +162,7 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
     if (!idTitulo) {
       Object.assign(corpo, { parcelas: nParcelas, intervalo, valor_modo: modo });
       if (ratear) Object.assign(corpo, { ratear: '1', ...corpoDoRateio(rateio) });
+      if (recorrente && podeRecorrente) corpo.recorrente = '1';
     }
     if (usaDuplicatas) {
       corpo.parcela_vencimento = duplicatas.map((d) => isoDaData(d.vencimento));
@@ -175,6 +179,10 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
   }
 
   const pagar = tipo === 'PAGAR';
+  // "Recorrente" (03/12/2026): só no lançamento novo de conta a pagar (não na edição nem ao lançar a NF-e).
+  const podeRecorrente = !idTitulo && !idNota && !!opcoes.pode_recorrente;
+  // Com "Outra loja (digitar)…" o rateio vale mesmo para quem tem uma loja só (a web mostra o botão sempre).
+  const podeRatear = (opcoes.lojas_rateio ?? opcoes.lojas).length > 1 || !!opcoes.rateio_outra_loja;
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
@@ -224,16 +232,31 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
                   <SeletorOpcao rotulo="Intervalo" placeholder="Mensal" opcoes={opcoes.intervalos} valor={intervalo} aoEscolher={setIntervalo} />
                 </>
               ) : null}
+              {podeRecorrente ? (
+                <>
+                  <Alternar
+                    rotulo="Recorrente"
+                    valor={recorrente}
+                    aoMudar={setRecorrente}
+                    ajuda="Esta conta volta todo mês, no mesmo dia do vencimento: o portal lança sozinho o título de cada mês. Para parar, desative em Despesas recorrentes."
+                  />
+                  {erros.recorrente ? (
+                    <Texto variante="legenda" tom="perigo">
+                      {erros.recorrente}
+                    </Texto>
+                  ) : null}
+                </>
+              ) : null}
             </Secao>
           ) : null}
 
           <Secao titulo="Loja e classificação">
-            {!idTitulo && (opcoes.lojas_rateio ?? opcoes.lojas).length > 1 ? (
+            {!idTitulo && podeRatear ? (
               <Alternar rotulo="Ratear entre lojas" valor={ratear} aoMudar={setRatear} ajuda="Cada loja recebe um valor em R$; a soma tem de fechar o valor do lançamento." />
             ) : null}
             {ratear ? (
               <>
-                <EditorRateio lojas={opcoes.lojas_rateio ?? opcoes.lojas} linhas={rateio} aoMudar={setRateio} total={totalRateio} />
+                <EditorRateio lojas={opcoes.lojas_rateio ?? opcoes.lojas} linhas={rateio} aoMudar={setRateio} total={totalRateio} outraLoja={opcoes.rateio_outra_loja ?? false} />
                 {erros.rateio ? (
                   <Texto variante="legenda" tom="perigo">
                     {erros.rateio}

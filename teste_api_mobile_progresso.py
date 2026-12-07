@@ -135,6 +135,9 @@ try:
     t('formação sem trilhas: aguardando', reqs['formacao']['situacao'] == 'aguardando' and reqs['formacao']['trilhas'] == [])
     t('resumo: cumpridos, XP, nível Jr, sem certificado', j['cumpridos'] == 4 and j['total'] == 7 and j['xp_total'] == 1000
       and j['nivel'] == 'JR' and j['certificado'] is None and j['pedido'] is None and j['pessoa']['setor'] == loja.name, j)
+    # b1ab67a3 (03/12/2026): o resumo do visual novo — 4 ok, 0 em andamento, 3 aguardando.
+    t('resumo visual da jornada (ok / em andamento / aguardando)', j['resumo']['n_ok'] == 4 and j['resumo']['n_falta'] == 0
+      and j['resumo']['n_aguardando'] == 3 and j['resumo']['mais_perto'] is None, j.get('resumo'))
     perfil = PerfilCarreira.objects.get(user=cn)
     t('o retrato fica guardado (o painel lê dele)', perfil.retrato.get('cumpridos') == 4 and perfil.retrato_em is not None)
     t('consultor não abre o painel nem a jornada de outro', c_cn.get(f'{M}/painel/').status_code == 403
@@ -146,6 +149,10 @@ try:
     t('painel: consultores do quadro com o último retrato', j['liberado'] is True and pc and pc['cumpridos'] == 4
       and pc['total'] == 7 and len(pc['requisitos']) == 7 and not any(p['id'] == fora.pk for p in j['pessoas']), j.get('pessoas'))
     t('painel: ordenado por cumpridos', [p['id'] for p in j['pessoas']][:1] == [cn.pk])
+    v = j.get('visao') or {}
+    t('painel: visão da equipe (grupo, o que falta, gargalos dos 7 requisitos)', pc.get('grupo') == 'caminho'
+      and len(pc.get('faltando') or []) == 3 and pc.get('pct') == 57 and len(v.get('gargalos') or []) == 7
+      and v['resumo']['calculados'] >= 1 and isinstance(v.get('perto_de_subir'), list), (pc, v.get('resumo')))
     r = post(c_sa, f'{M}/painel/resultado/')
     t('"Atualizar agora": a view do portal pede a releitura (dublê)', r.status_code == 200 and m_resultado.called
       and 'comissionamento' in r.json().get('mensagem', ''), r.content[:200])

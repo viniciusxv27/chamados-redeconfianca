@@ -255,6 +255,14 @@ export function useSalvarEscala() {
   });
 }
 
+export function useAtrelarSemCadastro() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, usuario, setor }: { id: number; usuario: number; setor: string }) => pontoGestao.atrelarSemCadastro(id, usuario, setor),
+    onSettled: () => void cliente.invalidateQueries({ queryKey: ['m', 'ponto', 'escala-equipe'] }),
+  });
+}
+
 export function useReplicarEscala() {
   const cliente = useQueryClient();
   return useMutation({

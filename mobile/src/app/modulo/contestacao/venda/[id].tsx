@@ -106,6 +106,11 @@ function BlocoNao({ v, minimo }: { v: Venda; minimo: number }) {
             De acordo do CN: {prazo(n.prazo_cn)}
           </Texto>
         ) : null}
+        {n.situacao_cn === 'de_acordo' && n.de_acordo_dado_por ? (
+          <Texto variante="legenda" tom="suave">
+            De acordo dado por {n.de_acordo_dado_por}, pelo CN
+          </Texto>
+        ) : null}
         {n.cn_motivo ? (
           <Texto variante="legenda" style={{ color: estado.perigo }}>
             O CN discorda: {n.cn_motivo}
@@ -120,13 +125,19 @@ function BlocoNao({ v, minimo }: { v: Venda; minimo: number }) {
       {n.eu_dou_de_acordo ? (
         <View className="flex-row gap-2">
           <Botao
-            titulo="De acordo"
+            titulo={n.pelo_cn ? 'De acordo pelo CN' : 'De acordo'}
             icone="checkmark-outline"
             larguraTotal={false}
             carregando={deAcordo.isPending}
-            onPress={() => void avisar(deAcordo.mutateAsync({ id: v.id, acao: 'de_acordo' }))}
+            onPress={async () => {
+              // SUPERADMIN dá o de acordo em nome do CN (03/12/2026): confirma antes, como a web.
+              if (n.pelo_cn && !(await confirmar('De acordo pelo CN', 'Dar o de acordo neste Não em nome do CN? Fica no histórico com o seu nome.', 'De acordo'))) return;
+              void avisar(deAcordo.mutateAsync({ id: v.id, acao: 'de_acordo' }));
+            }}
           />
-          <Botao titulo="Discordo" icone="close-outline" variante="secundario" larguraTotal={false} onPress={() => setFolha('discordar')} />
+          {n.eu_discordo ?? !n.pelo_cn ? (
+            <Botao titulo="Discordo" icone="close-outline" variante="secundario" larguraTotal={false} onPress={() => setFolha('discordar')} />
+          ) : null}
         </View>
       ) : null}
       {n.posso_manter ? <Botao titulo="Manter o Não" icone="hand-left-outline" variante="secundario" onPress={() => setFolha('manter')} /> : null}

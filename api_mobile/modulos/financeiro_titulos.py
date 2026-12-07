@@ -11,10 +11,11 @@ De onde vem cada regra (nada novo aqui):
 - Anexo do título e comprovante da baixa: o mesmo recorte do ``anexo`` da web (views.py:761), servido por link
   assinado do app (api_mobile/arquivos.py) e aberto dentro do app.
 """
+import io
 from datetime import timedelta
 
 from django.db.models import Count, Q, Sum
-from django.http import Http404
+from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404
 from django.urls import path
 from django.utils import timezone
@@ -53,7 +54,8 @@ def _plano(p):
 
 def titulo_resumo(t):
     return {
-        'id': t.pk, 'tipo': t.tipo, 'descricao': t.descricao, 'pessoa_nome': t.pessoa_nome or None,
+        # Nº do lançamento (Titulo.numero, 03/12/2026): as parcelas de um lançamento dividem o mesmo número.
+        'id': t.pk, 'numero': t.numero, 'tipo': t.tipo, 'descricao': t.descricao, 'pessoa_nome': t.pessoa_nome or None,
         'pessoa_documento': t.pessoa_documento or None, 'numero_documento': t.numero_documento or None,
         'loja': loja(t.loja), 'plano': _plano(t.plano), 'vencimento': dia(t.vencimento), 'emissao': dia(t.emissao),
         'competencia': t.competencia.strftime('%Y-%m') if t.competencia else None,
@@ -63,6 +65,7 @@ def titulo_resumo(t):
         'forma': t.forma or None, 'forma_nome': FORMAS.get(t.forma) if t.forma else None,
         'origem': t.origem, 'tem_anexo': bool(t.anexo),
         # Rateio entre lojas: o título é um só e informa quanto é de cada loja (financeiro.RateioTitulo).
+        # Loja digitada à mão (RateioTitulo.loja vazia, 02/12/2026) vem com id nulo e o nome digitado.
         'rateios': [{'loja': loja(r.loja) or {'id': None, 'nome': r.loja_nome}, 'valor': num(r.valor)} for r in t.rateios.all()],
     }
 
@@ -104,10 +107,18 @@ def opcoes(request):
                                                             if tipo else {}))
     return Response({
         'lojas': [loja(l) for l in web.lojas_do(request.user)],
-        # Linhas do rateio: as lojas e, para quem vê todas, a sede administrativa no topo (``lojas_do_rateio``,
-        # financeiro/views.py:144), com o mesmo rótulo da web ("Sede administrativa (Escritório)").
-        'lojas_rateio': [{'id': l.pk, 'nome': getattr(l, 'rotulo_rateio', None) or l.name}
+        # Linhas do rateio (``lojas_do_rateio``, financeiro/views.py:150): quem tem lojas restritas, só as dele;
+        # quem vê todas, a sede administrativa no topo, as lojas e todos os setores do portal (07/12/2026), com o
+        # grupo do <optgroup> da web (Sede / Lojas / Setores) e o mesmo rótulo ("Sede administrativa (Escritório)").
+        'lojas_rateio': [{'id': l.pk, 'nome': getattr(l, 'rotulo_rateio', None) or l.name,
+                          'grupo': getattr(l, 'grupo_rateio', 'Lojas')}
                          for l in web.lojas_do_rateio(request.user)],
+        # "Outra loja (digitar)…" no rateio (02/12/2026): rateio_loja=outra + rateio_outra=<nome> na mesma linha.
+        'rateio_outra_loja': True,
+        # Filtro "Loja / setor" da lista: os setores (não lojas), só para quem vê todas (``setores_do_filtro``).
+        'setores_filtro': [{'id': s.pk, 'nome': s.name} for s in web.setores_do_filtro(request.user)],
+        # "Recorrente" ao lançar conta a pagar (03/12/2026): volta todo mês no dia do vencimento (1 parcela só).
+        'pode_recorrente': tipo == 'PAGAR',
         # Sem loja escolhida só quem vê todas as lojas lança (views.py:417).
         'loja_obrigatoria': lojas_permitidas(request.user) is not None,
         'contas': [{'id': c.pk, 'nome': c.nome, 'loja': c.loja.name if c.loja_id else None}
@@ -116,6 +127,8 @@ def opcoes(request):
         'planos_filtro': [{'id': p.pk, 'nome': f'{p.codigo} {p.nome}', 'analitica': p.analitica}
                           for p in planos_filtro.order_by('codigo')],
         'formas': [{'valor': v, 'rotulo': r} for v, r in Titulo.FORMAS],
+        # Filtro "Forma de pagamento" da lista (07/12/2026): as formas e "Sem forma informada" (filtrar_titulos).
+        'formas_filtro': [{'valor': v, 'rotulo': r} for v, r in Titulo.FORMAS] + [{'valor': 'sem', 'rotulo': 'Sem forma informada'}],
         'intervalos': [{'valor': v, 'rotulo': r} for v, r in INTERVALOS],
         'situacoes': [{'valor': v, 'rotulo': r} for v, r in web.SITUACOES],
         'hoje': dia(timezone.localdate()),
@@ -128,7 +141,8 @@ def titulos(request):
     """Lista como /financeiro/pagar/, /receber/ e /baixas/ (``_lista_titulos``, views.py:342).
 
     ?tipo=PAGAR|RECEBER (sem tipo = a Baixa de títulos: pagar e receber juntos, exige baixas.baixar)
-    &situacao=abertos|vencidos|hoje|semana|quitados|cancelados|todos &de &ate &loja=<id>|sem &plano &q &pagina
+    &situacao=abertos|vencidos|hoje|semana|quitados|cancelados|todos &de &ate &loja=<id do setor>|sem &plano
+    &forma=<forma>|sem &q (aceita "Nº 123") &pagina — os filtros são os de ``filtrar_titulos`` da web.
     """
     user = request.user
     tipo = request.query_params.get('tipo')
@@ -168,7 +182,6 @@ def titulo(request, pk):
             Q(objeto_tipo='titulo', objeto_id=str(t.pk))
             | Q(objeto_tipo='baixa', objeto_id__in=[str(b.pk) for b in baixas])).select_related('loja')[:60]]
     pode_editar = pode(user, f'{area}.editar')
-    lojas = list(web.lojas_do_rateio(user))  # pode_ratear da web conta as lojas do rateio (views.py:543)
     saida = titulo_resumo(t)
     saida.update({
         'codigo_barras': t.codigo_barras or None, 'pix_favorecido': t.pix_favorecido or None,
@@ -186,7 +199,8 @@ def titulo(request, pk):
         'pode': {
             # Os botões da tela da web (financeiro/titulo.html:8-11 e 76).
             'editar': pode_editar and t.status != 'CANCELADO',
-            'ratear': pode_editar and t.status != 'CANCELADO' and len(lojas) > 1,
+            # Desde 02/12/2026 a web mostra o ratear mesmo com uma loja só (dá para digitar outra loja).
+            'ratear': pode_editar and t.status != 'CANCELADO',
             'ratear_parcelas': any(i.status != 'CANCELADO' for i in irmaos),
             'baixar': pode(user, 'baixas.baixar') and t.status not in ('QUITADO', 'CANCELADO'),
             'estornar': pode(user, 'baixas.estornar'),
@@ -208,7 +222,8 @@ def titulo_novo(request):
 
     tipo=PAGAR|RECEBER, descricao, valor, vencimento, emissao, competencia (AAAA-MM), loja, plano, conta_prevista,
     forma, pessoa_nome, pessoa_documento, numero_documento, codigo_barras, pix_favorecido, observacao,
-    parcelas, intervalo, valor_modo=total|parcela, ratear=1 + rateio_loja[] + rateio_valor[] (R$), anexo (arquivo).
+    parcelas, intervalo, valor_modo=total|parcela, ratear=1 + rateio_loja[] (id ou "outra") + rateio_valor[] (R$)
+    + rateio_outra[] (nome digitado, um por linha), recorrente=1 (só PAGAR, 1 parcela), anexo (arquivo).
     """
     tipo = (request.data.get('tipo') or '').upper()
     if tipo not in AREA_DO_TIPO:
@@ -242,7 +257,8 @@ def titulo_editar(request, pk):
 
 @api(['POST'])
 def titulo_ratear(request, pk):
-    """Cria/refaz o rateio: {rateio_loja: [ids], rateio_valor: [R$], todas_parcelas: bool} — os valores somam o
+    """Cria/refaz o rateio: {rateio_loja: [ids ou "outra"], rateio_valor: [R$], rateio_outra: [nome digitado, um por
+    linha], todas_parcelas: bool} — os valores somam o
     valor do título. Tirar o rateio: {tirar: true, loja: <id que fica com o título>, todas_parcelas}."""
     t = _titulo_ou_404(request, pk)
     exigir(request.user, f'{AREA_DO_TIPO[t.tipo]}.editar')
@@ -270,7 +286,11 @@ def titulo_excluir(request, pk):
 
 @api(['POST'])
 def titulo_baixar(request, pk):
-    """{data, conta, forma, valor, juros, multa, desconto, observacao} + comprovante (arquivo: foto ou PDF)."""
+    """{data, conta, forma, pago, juros, multa, desconto, quitar, observacao} + comprovante (foto ou PDF).
+
+    Baixa pelo valor pago (02/12/2026, ``_ler_baixa``): ``pago`` é o que saiu/entrou na conta; o principal é
+    pago − juros − multa + desconto. Pago a mais vira juros; a menos é parcial, ou ``quitar=1`` põe a diferença como
+    desconto. ``valor`` (principal) continua aceito no lugar de ``pago``."""
     exigir(request.user, 'baixas.baixar')
     _titulo_ou_404(request, pk)
     _resposta, mensagens = chamar_web(request, web.titulo_baixar, pk)
@@ -287,6 +307,49 @@ def baixar_lote(request):
     if erros and not feitos:
         return resposta_da_web(mensagens)
     return Response({'mensagem': feitos[0] if feitos else 'Nada baixado.', 'erros': erros})
+
+
+# ── Exportar (Excel com os filtros da tela) ──────────────────────────────────
+FILTROS_EXPORTACAO = ('situacao', 'de', 'ate', 'loja', 'plano', 'forma', 'q')
+
+
+@registrar('financeiro_titulos_xlsx')
+def _planilha_titulos(user, filtros):
+    """O Excel de ``_exportar_titulos`` (financeiro/views.py:428), com os filtros guardados no link assinado.
+
+    A permissão é conferida de novo com o dono do link; o LogFinanceiro "Exportou" é gravado na hora de baixar."""
+    from django.test import RequestFactory
+
+    from financeiro.permissoes import pode_entrar
+    q = QueryDict(filtros or '')
+    tipo = q.get('tipo')
+    if tipo not in AREA_DO_TIPO or not pode_entrar(user) or not pode(user, f'{AREA_DO_TIPO[tipo]}.ver'):
+        raise Http404
+    pedido = RequestFactory().get(f'/financeiro/{AREA_DO_TIPO[tipo]}/', data=q)
+    pedido.user = user
+    qs, filtro = web.filtrar_titulos(pedido, web._titulos_visiveis(user).filter(tipo=tipo))
+    ordem = 'vencimento' if filtro['situacao'] not in ('quitados', 'cancelados', 'todos') else '-vencimento'
+    resposta = web._exportar_titulos(pedido, tipo, qs.order_by(ordem, 'id'), filtro)
+    nome = f'contas-a-{AREA_DO_TIPO[tipo]}-{timezone.localdate():%Y-%m-%d}.xlsx'
+    return io.BytesIO(resposta.content), nome, resposta['Content-Type']
+
+
+@api()
+def titulos_exportar(request):
+    """Botão Exportar de /financeiro/pagar/ e /receber/ (050e9be5): ?tipo=PAGAR|RECEBER + os filtros da lista.
+    Devolve o link (assinado, poucos minutos) do .xlsx; o app baixa e compartilha."""
+    tipo = request.query_params.get('tipo')
+    if tipo not in AREA_DO_TIPO:
+        return erro('Diga se é conta a pagar ou a receber.')
+    exigir(request.user, f'{AREA_DO_TIPO[tipo]}.ver')
+    q = QueryDict(mutable=True)
+    q['tipo'] = tipo
+    for chave in FILTROS_EXPORTACAO:
+        valor = str(request.query_params.get(chave) or '').strip()
+        if valor:
+            q[chave] = valor
+    return Response({'url': link(request, 'financeiro_titulos_xlsx', q.urlencode()),
+                     'nome': f'contas-a-{AREA_DO_TIPO[tipo]}-{timezone.localdate():%Y-%m-%d}.xlsx'})
 
 
 # ── Pagas / recebidas ────────────────────────────────────────────────────────
@@ -334,7 +397,7 @@ def baixas(request):
 
 @api(['POST'])
 def baixa_editar(request, pk):
-    """Corrige a baixa pela web (views.py:732): {data, conta, forma, valor, juros, multa, desconto, observacao} +
+    """Corrige a baixa pela web: {data, conta, forma, pago (ou valor), juros, multa, desconto, observacao} +
     comprovante. O que o app não mandar fica como está."""
     exigir(request.user, 'baixas.estornar')
     request._request.user = request.user
@@ -430,6 +493,7 @@ urlpatterns = [
     path('opcoes/', opcoes, name='m_fin_opcoes'),
     path('titulos/', titulos, name='m_fin_titulos'),
     path('titulos/novo/', titulo_novo, name='m_fin_titulo_novo'),
+    path('titulos/exportar/', titulos_exportar, name='m_fin_titulos_exportar'),
     path('titulos/<int:pk>/', titulo, name='m_fin_titulo'),
     path('titulos/<int:pk>/editar/', titulo_editar, name='m_fin_titulo_editar'),
     path('titulos/<int:pk>/ratear/', titulo_ratear, name='m_fin_titulo_ratear'),

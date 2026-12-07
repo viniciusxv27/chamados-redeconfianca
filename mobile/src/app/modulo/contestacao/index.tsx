@@ -205,7 +205,11 @@ function PainelDoCN({ r }: { r: Resumo }) {
 
   async function concordar(n: Nao) {
     if (!n.venda) return;
-    if (!(await confirmar('De acordo', `Você concorda com o Não do gerente na venda de ${n.venda.cliente || n.venda.vendedor}?`, 'De acordo'))) return;
+    const cliente = n.venda.cliente || n.venda.vendedor;
+    const pergunta = n.pelo_cn
+      ? `Dar o de acordo neste Não em nome do CN (venda de ${cliente})? Fica no histórico com o seu nome.`
+      : `Você concorda com o Não do gerente na venda de ${cliente}?`;
+    if (!(await confirmar(n.pelo_cn ? 'De acordo pelo CN' : 'De acordo', pergunta, 'De acordo'))) return;
     await avisar(deAcordo.mutateAsync({ id: n.venda.id, acao: 'de_acordo' }));
   }
 
@@ -243,8 +247,10 @@ function PainelDoCN({ r }: { r: Resumo }) {
                 </Texto>
               ) : null}
               <View className="flex-row gap-2">
-                <Botao titulo="De acordo" icone="checkmark-outline" tamanho="sm" larguraTotal={false} carregando={deAcordo.isPending} onPress={() => void concordar(n)} />
-                <Botao titulo="Discordo" icone="close-outline" variante="secundario" tamanho="sm" larguraTotal={false} onPress={() => setDiscordar(n)} />
+                <Botao titulo={n.pelo_cn ? 'De acordo pelo CN' : 'De acordo'} icone="checkmark-outline" tamanho="sm" larguraTotal={false} carregando={deAcordo.isPending} onPress={() => void concordar(n)} />
+                {n.eu_discordo ?? !n.pelo_cn ? (
+                  <Botao titulo="Discordo" icone="close-outline" variante="secundario" tamanho="sm" larguraTotal={false} onPress={() => setDiscordar(n)} />
+                ) : null}
               </View>
             </>
           ) : null}

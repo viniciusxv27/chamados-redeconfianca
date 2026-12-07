@@ -21,7 +21,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from financeiro import fechamento as fch
-from financeiro import views_admin, views_banco, views_fechamento
+from financeiro import servicos, views_admin, views_banco, views_fechamento
 from financeiro.models import (ConfiguracaoFechamento, ContaBancaria, ExtratoLinha, FechamentoCaixa, LogFinanceiro,
                                PlanoConta)
 from financeiro.permissoes import AREAS, lojas_permitidas, pode
@@ -31,8 +31,16 @@ from .financeiro_apoio import (ZERO, api, chamar_web, dia, exigir, iso, log, loj
 
 
 # ── Contas bancárias ─────────────────────────────────────────────────────────
-def _conta(c, saldo=None, pendentes=None):
-    return {'id': c.pk, 'nome': c.nome, 'tipo': c.tipo, 'tipo_nome': c.get_tipo_display(),
+def _ajuste(mov):
+    """O sinal "Ajustado à mão" (04/12/2026): o último "Ajuste manual de saldo" valendo (servicos.ajustes_de_saldo)."""
+    if mov is None:
+        return None
+    return {'id': mov.pk, 'data': dia(mov.data), 'valor': num(mov.valor), 'descricao': mov.descricao,
+            'por': pessoa_nome(mov.criado_por), 'em': iso(mov.criado_em)}
+
+
+def _conta(c, saldo=None, pendentes=None, ajuste=None):
+    return {'ajuste_manual': _ajuste(ajuste),'id': c.pk, 'nome': c.nome, 'tipo': c.tipo, 'tipo_nome': c.get_tipo_display(),
             'banco': ' '.join(x for x in (c.banco_codigo, c.banco_nome) if x) or None,
             'agencia': c.agencia or None, 'numero': f'{c.conta}-{c.digito}' if c.digito else (c.conta or None),
             'titular': c.titular_nome or None, 'chave_pix': c.chave_pix or None, 'loja': loja(c.loja),
@@ -46,9 +54,10 @@ def bancos(request):
     contas = list(views_banco._contas(request.user).select_related('loja'))
     pendentes = dict(ExtratoLinha.objects.filter(movimento__isnull=True, ignorada=False)
                      .values('conta').annotate(n=Count('id')).values_list('conta', 'n'))
-    saida = [_conta(c, c.saldo(), pendentes.get(c.id, 0)) for c in contas]
+    ajustes = servicos.ajustes_de_saldo(contas)
+    saida = [_conta(c, c.saldo(), pendentes.get(c.id, 0), ajustes.get(c.id)) for c in contas]
     return Response({
-        'contas': saida,
+        'contas': saida, 'qtd_ajustadas': len(ajustes),
         'saldo_total': num(sum((c.saldo() for c in contas if c.ativa), ZERO)),
         'pode_editar': pode(request.user, 'bancos.editar'), 'pode_lancar': pode(request.user, 'bancos.lancar'),
         'planos': [{'id': p.pk, 'nome': f'{p.codigo} {p.nome}'}
@@ -85,7 +94,7 @@ def conta(request, pk):
     entradas = sum((m.valor for m in linhas if m.valor > 0 and not m.estornado), ZERO)
     saidas = sum((m.valor for m in linhas if m.valor < 0 and not m.estornado), ZERO)
     return Response({
-        'conta': _conta(c, c.saldo()), 'de': dia(de), 'ate': dia(ate), 'saldo_anterior': num(saldo_anterior),
+        'conta': _conta(c, c.saldo(), ajuste=servicos.ajustes_de_saldo([c]).get(c.pk)), 'de': dia(de), 'ate': dia(ate), 'saldo_anterior': num(saldo_anterior),
         'saldo_final': num(corrente), 'entradas': num(entradas), 'saidas': num(saidas),
         'movimentos': list(reversed(saida)),
         'destinos': [{'id': d.pk, 'nome': d.nome} for d in ContaBancaria.objects.filter(ativa=True).exclude(pk=c.pk)],
@@ -98,6 +107,15 @@ def conta_avulso(request, pk):
     """{data, valor, sentido=entrada|saida, descricao, plano} (views_banco.py:150)."""
     exigir(request.user, 'bancos.lancar')
     _r, mensagens = chamar_web(request, views_banco.conta_avulso, pk)
+    return resposta_da_web(mensagens)
+
+
+@api(['POST'])
+def conta_ajustar_saldo(request, pk):
+    """{saldo (pode ser negativo), data (padrão hoje), motivo} — "Ajustar saldo" (views_banco.conta_ajustar_saldo):
+    a diferença vira um "Ajuste manual de saldo" estornável e a conta fica sinalizada."""
+    exigir(request.user, 'bancos.lancar')
+    _r, mensagens = chamar_web(request, views_banco.conta_ajustar_saldo, pk)
     return resposta_da_web(mensagens)
 
 
@@ -253,6 +271,7 @@ urlpatterns = [
     path('bancos/', bancos, name='m_fin_bancos'),
     path('bancos/<int:pk>/', conta, name='m_fin_conta'),
     path('bancos/<int:pk>/avulso/', conta_avulso, name='m_fin_conta_avulso'),
+    path('bancos/<int:pk>/saldo/', conta_ajustar_saldo, name='m_fin_conta_ajustar_saldo'),
     path('bancos/<int:pk>/transferir/', conta_transferir, name='m_fin_conta_transferir'),
     path('bancos/movimento/<int:pk>/estornar/', movimento_estornar, name='m_fin_movimento_estornar'),
     path('plano/', plano, name='m_fin_plano'),
