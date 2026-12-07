@@ -86,6 +86,12 @@
     </div>
     {% endif %}
     
+    {% if result.outra_aba %}
+    <div class="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-outra-aba>
+        <i class="fas fa-random mt-0.5"></i>
+        <span>Não estava na aba <strong>{{ result.aba_do_cargo }}</strong> (a do cargo no portal); os números vêm da aba <strong>{{ result.sheet }}</strong>, onde a pessoa está nesta planilha &mdash; ela pode ter mudado de cargo.</span>
+    </div>
+    {% endif %}
     {% if result.error %}
     <!-- Estado de Erro -->
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center">

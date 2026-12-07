@@ -224,6 +224,14 @@ def _setor(u):
     return u.sector.name if getattr(u, 'sector', None) else None
 
 
+def _da_outra_aba(result, alvo, urls, suf):
+    """Pessoa achada fora da aba do cargo (mudou de cargo): o tipo e o cartão são os da aba onde está."""
+    aba = result.get('sheet')
+    processed = cv.processar_pela_aba(result['data'], aba, _nome(alvo), _setor(alvo), primeiro_nome=alvo.first_name,
+                                      urls=urls, cache_suffix=suf)
+    return cv.papel_da_aba(aba), result, processed
+
+
 def _planilha(user, papel, alvo, urls, ref):
     """Devolve ``(tipo, result, processed)`` como a visão web daquele caso faz."""
     suf = ref['cache_suffix']
@@ -237,18 +245,23 @@ def _planilha(user, papel, alvo, urls, ref):
     if proprio and papel == 'coordenador':
         # commission_views.py:3698-3712 e 3800-3812: aba de coordenador pelo PRIMEIRO NOME.
         primeiro = user.first_name.strip().upper() if user.first_name else ''
-        result = cv.fetch_excel_data(cv.SHEET_COORDENADOR, primeiro, excel_url=urls['comissao'], cache_suffix=suf)
+        result = cv.fetch_excel_data_nas_abas(cv.SHEET_COORDENADOR, primeiro, excel_url=urls['comissao'],
+                                              cache_suffix=suf, nome_completo=_nome(user))
         if not result.get('success'):
             return 'coordenador', result, None
+        if result.get('outra_aba'):
+            return _da_outra_aba(result, user, urls, suf)
         metas = cv.fetch_metas_por_pilar_coordenador(_nome(user), urls=urls, cache_suffix=suf)
         return 'coordenador', result, cv.process_coordenador_commission_data(result['data'], metas)
 
     if proprio and papel == 'recepcionista':
         # commission_views.py:3339-3410.
         nome = _nome(user)
-        result = cv.fetch_excel_data(cv.SHEET_RECEPCIONISTA, nome, excel_url=urls['comissao'], cache_suffix=suf)
+        result = cv.fetch_excel_data_nas_abas(cv.SHEET_RECEPCIONISTA, nome, excel_url=urls['comissao'], cache_suffix=suf)
         if not result.get('success'):
             return 'recepcionista', result, None
+        if result.get('outra_aba'):
+            return _da_outra_aba(result, user, urls, suf)
         metas = cv.fetch_metas_por_pilar(nome, False, _setor(user), urls=urls, cache_suffix=suf)
         iq = cv.fetch_iq_data(nome, excel_url=urls['comissao'], cache_suffix=suf)
         processed = cv.process_commission_data(result['data'], False, metas, iq)
@@ -280,9 +293,12 @@ def _planilha(user, papel, alvo, urls, ref):
         aba, busca = cv.SHEET_CN, _nome(alvo)
     tipo = 'gerente' if alvo_gerente else ('coordenador' if alvo_coord else 'cn')
 
-    result = cv.fetch_excel_data(aba, busca, excel_url=urls['comissao'], cache_suffix=suf)
+    result = cv.fetch_excel_data_nas_abas(aba, busca, excel_url=urls['comissao'], cache_suffix=suf,
+                                          nome_completo=_nome(alvo))
     if not result.get('success'):
         return tipo, result, None
+    if result.get('outra_aba'):
+        return _da_outra_aba(result, alvo, urls, suf)
     if alvo_coord:
         metas = cv.fetch_metas_por_pilar_coordenador(busca, urls=urls, cache_suffix=suf)
         return tipo, result, cv.process_coordenador_commission_data(result['data'], metas)

@@ -659,6 +659,99 @@ def fetch_excel_data(sheet_name, user_name, excel_url=None, cache_suffix=None):
         return {'error': f'Erro ao processar dados: {str(e)}'}
 
 
+ERRO_NAO_ENCONTRADO = 'Usuário não encontrado na planilha'
+
+
+def _nome_comparavel(valor):
+    import unicodedata
+    texto = unicodedata.normalize('NFKD', str(valor or '')).encode('ascii', 'ignore').decode()
+    return ' '.join(texto.upper().split())
+
+
+def _nome_da_linha(data):
+    """O nome escrito na linha achada (a coluna com NOME, como em fetch_excel_data)."""
+    for chave, valor in (data or {}).items():
+        if 'NOME' in str(chave).upper():
+            return valor
+    return None
+
+
+def _e_a_mesma_pessoa(nome_linha, nome_busca):
+    """Igual, ou um nome contém o outro e o menor tem nome e sobrenome.
+
+    Nas outras abas a busca é mais exigente que a da aba do cargo: um nome solto
+    ("PEDRO") casaria com qualquer Pedro de outra aba."""
+    a, b = _nome_comparavel(nome_linha), _nome_comparavel(nome_busca)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    menor, maior = (a, b) if len(a) <= len(b) else (b, a)
+    return len(menor.split()) >= 2 and menor in maior
+
+
+def fetch_excel_data_nas_abas(sheet_name, user_name, excel_url=None, cache_suffix=None, nome_completo=None):
+    """``fetch_excel_data`` na aba do cargo; se a pessoa não estiver lá, procura nas outras abas.
+
+    Pedido de 07/12/2026: "quando não encontrar em uma sheet pelo nome, procure nas
+    outras, mesmo se não tiver no cargo, pois a pessoa pode ter mudado de cargo
+    recentemente". O cargo no portal (grupo GERENTES, COORDENADORES…) e a aba da
+    planilha do mês podem não bater — a planilha é do mês fechado.
+
+    Achando em outra aba, devolve uma cópia do resultado com ``outra_aba=True`` e
+    ``aba_do_cargo`` (a que foi procurada primeiro); ``sheet`` diz onde achou, e é
+    por ela que o cartão é montado (``processar_pela_aba``). ``nome_completo``: o
+    nome usado nas outras abas quando a aba do cargo busca por outro nome (o
+    coordenador é procurado pelo primeiro nome).
+    """
+    result = fetch_excel_data(sheet_name, user_name, excel_url=excel_url, cache_suffix=cache_suffix)
+    if result.get('success') or result.get('error') != ERRO_NAO_ENCONTRADO:
+        return result
+    busca = (nome_completo or user_name or '').strip()
+    if len(busca.split()) < 2:
+        return result
+    for outra in (SHEET_GERENTE, SHEET_CN, SHEET_RECEPCIONISTA, SHEET_COORDENADOR):
+        if outra == sheet_name:
+            continue
+        achado = fetch_excel_data(outra, busca, excel_url=excel_url, cache_suffix=cache_suffix)
+        if achado.get('success') and _e_a_mesma_pessoa(_nome_da_linha(achado.get('data')), busca):
+            achado = dict(achado)
+            achado['outra_aba'] = True
+            achado['aba_do_cargo'] = sheet_name
+            return achado
+    return result
+
+
+def papel_da_aba(sheet_name):
+    return {SHEET_GERENTE: 'gerente', SHEET_COORDENADOR: 'coordenador',
+            SHEET_RECEPCIONISTA: 'recepcionista'}.get(sheet_name, 'cn')
+
+
+def processar_pela_aba(data, sheet_name, nome, setor=None, primeiro_nome=None, urls=None, cache_suffix=None):
+    """Monta o cartão do jeito da aba (o mesmo que cada visão faz para aquele cargo).
+
+    Usado quando a pessoa foi achada fora da aba do cargo: os números são os da
+    aba onde ela está, então o processamento também tem de ser o daquela aba."""
+    extra = {'urls': urls, 'cache_suffix': cache_suffix} if urls else {}
+    if sheet_name == SHEET_COORDENADOR:
+        metas = fetch_metas_por_pilar_coordenador(primeiro_nome or nome, **extra)
+        return process_coordenador_commission_data(data, metas)
+    is_gerente = sheet_name == SHEET_GERENTE
+    metas = fetch_metas_por_pilar(nome, is_gerente, setor, **extra)
+    if urls:
+        iq_data = fetch_iq_data(nome, excel_url=urls['comissao'], cache_suffix=cache_suffix)
+    else:
+        iq_data = fetch_iq_data(nome)
+    processed = process_commission_data(data, is_gerente, metas, iq_data)
+    if sheet_name == SHEET_RECEPCIONISTA:
+        processed['info']['cargo'] = 'Recepcionista'
+        processed['info']['pdv'] = setor
+        processed['info']['coordenador'] = data.get('GERENTE PDV')
+        processed['comissoes']['total'] = safe_float(data.get('COMISSÃO') or data.get('COMISSAO'))
+        processed['totais']['premiacao_cargo'] = safe_float(data.get('PREMIAÇÃO') or data.get('PREMIACAO'))
+    return processed
+
+
 def fetch_all_users_from_sheet(sheet_name, excel_url=None, cache_suffix=None):
     """
     Busca todos os usuários de uma sheet da planilha
@@ -3176,12 +3269,20 @@ def commission_superadmin_view(request):
             sheet_name = SHEET_CN
             lookup_name = target_user.get_full_name() or target_user.first_name
 
-        result = fetch_excel_data(
+        result = fetch_excel_data_nas_abas(
             sheet_name,
             lookup_name,
             excel_url=urls['comissao'],
             cache_suffix=reference['cache_suffix'],
+            nome_completo=target_user.get_full_name(),
         )
+        if result.get('outra_aba'):
+            # Achada fora da aba do cargo (mudou de cargo): vale o papel da aba onde está.
+            papel = papel_da_aba(result.get('sheet'))
+            target_is_gerente = papel == 'gerente'
+            target_is_coordenador = papel == 'coordenador'
+            target_is_recepcionista = papel == 'recepcionista'
+            lookup_name = (target_user.first_name if target_is_coordenador else None) or target_user.get_full_name()
 
         meses = get_month_names(reference['year'], reference['month'])
         target_sector = target_user.sector.name if hasattr(target_user, 'sector') and target_user.sector else None
@@ -3219,7 +3320,11 @@ def commission_superadmin_view(request):
         }
 
         if result.get('success'):
-            if target_is_coordenador:
+            if result.get('outra_aba'):
+                processed = processar_pela_aba(
+                    result['data'], result.get('sheet'), lookup_name, target_sector,
+                    primeiro_nome=target_user.first_name, urls=urls, cache_suffix=reference['cache_suffix'])
+            elif target_is_coordenador:
                 metas_pilar = fetch_metas_por_pilar_coordenador(
                     lookup_name,
                     urls=urls,
@@ -3349,7 +3454,7 @@ def commission_recepcionista_view(request):
     user_full_name = user.get_full_name() or user.first_name
     user_sector = user.sector.name if hasattr(user, 'sector') and user.sector else None
 
-    result = fetch_excel_data(
+    result = fetch_excel_data_nas_abas(
         sheet_name,
         user_full_name,
         excel_url=urls['comissao'],
@@ -3363,7 +3468,7 @@ def commission_recepcionista_view(request):
         'target_user': user,
         'viewing_other': False,
         'is_gerente': False,
-        'target_is_gerente': False,
+        'target_is_gerente': result.get('outra_aba', False) and result.get('sheet') == SHEET_GERENTE,
         'sector_users': [],
         'result': result,
         'meses': meses,
@@ -3377,7 +3482,14 @@ def commission_recepcionista_view(request):
         'selected_reference_phase': reference['phase'],
     }
 
-    if result.get('success'):
+    if result.get('success') and result.get('outra_aba'):
+        processed = processar_pela_aba(
+            result['data'], result.get('sheet'), user_full_name, user_sector,
+            primeiro_nome=user.first_name, urls=urls, cache_suffix=reference['cache_suffix'])
+        context['sem_premios'] = result.get('sheet') == SHEET_COORDENADOR
+        context['data'] = processed
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
+    elif result.get('success'):
         metas_pilar = fetch_metas_por_pilar(
             user_full_name,
             False,
@@ -3432,12 +3544,14 @@ def commission_cn_view(request):
     user_sector = user.sector.name if hasattr(user, 'sector') and user.sector else None
     
     # Buscar dados de comissionamento
-    result = fetch_excel_data(
+    result = fetch_excel_data_nas_abas(
         sheet_name,
         user_full_name,
         excel_url=urls['comissao'],
         cache_suffix=reference['cache_suffix'],
     )
+    if result.get('outra_aba'):
+        is_gerente = result.get('sheet') == SHEET_GERENTE   # mudou de cargo: vale a aba onde está
     
     # Buscar dados de vendas
     vendas_result = fetch_vendas_data(
@@ -3469,7 +3583,14 @@ def commission_cn_view(request):
         'selected_reference_phase': reference['phase'],
     }
     
-    if result.get('success'):
+    if result.get('success') and result.get('outra_aba'):
+        processed = processar_pela_aba(
+            result['data'], result.get('sheet'), user_full_name, user_sector,
+            primeiro_nome=user.first_name, urls=urls, cache_suffix=reference['cache_suffix'])
+        context['sem_premios'] = result.get('sheet') == SHEET_COORDENADOR
+        context['data'] = processed
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
+    elif result.get('success'):
         # Obter metas por pilar - CN busca por nome, Gerente busca por filial
         metas_pilar = fetch_metas_por_pilar(
             user_full_name,
@@ -3536,12 +3657,14 @@ def commission_gerente_view(request):
     user_full_name = target_user.get_full_name() or target_user.first_name
     
     # Buscar dados de comissionamento
-    result = fetch_excel_data(
+    result = fetch_excel_data_nas_abas(
         sheet_name,
         user_full_name,
         excel_url=urls['comissao'],
         cache_suffix=reference['cache_suffix'],
     )
+    if result.get('outra_aba'):
+        target_is_gerente = result.get('sheet') == SHEET_GERENTE   # mudou de cargo: vale a aba onde está
     
     # Buscar resumo de todos os vendedores da loja diretamente da BASE_PAGAMENTO
     target_sector = target_user.sector.name if hasattr(target_user, 'sector') and target_user.sector else None
@@ -3568,7 +3691,15 @@ def commission_gerente_view(request):
         'selected_reference_phase': reference['phase'],
     }
     
-    if result.get('success'):
+    if result.get('success') and result.get('outra_aba'):
+        target_sector = target_user.sector.name if hasattr(target_user, 'sector') and target_user.sector else None
+        processed = processar_pela_aba(
+            result['data'], result.get('sheet'), user_full_name, target_sector,
+            primeiro_nome=target_user.first_name, urls=urls, cache_suffix=reference['cache_suffix'])
+        context['sem_premios'] = result.get('sheet') == SHEET_COORDENADOR
+        context['data'] = processed
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
+    elif result.get('success'):
         # Buscar metas por pilar - Gerente busca por filial, CN busca por nome
         target_name = target_user.get_full_name() or target_user.first_name
         target_sector = target_user.sector.name if hasattr(target_user, 'sector') and target_user.sector else None
@@ -3702,7 +3833,7 @@ def commission_coordenador_view(request):
         target_is_gerente = is_user_gerente(viewing_user)
         sheet_name = SHEET_GERENTE if target_is_gerente else SHEET_CN
         user_full_name = viewing_user.get_full_name() or viewing_user.first_name
-        result = fetch_excel_data(
+        result = fetch_excel_data_nas_abas(
             sheet_name,
             user_full_name,
             excel_url=urls['comissao'],
@@ -3712,11 +3843,12 @@ def commission_coordenador_view(request):
         # Coordenador visualizando seus próprios dados
         # Na planilha de coordenador, busca pelo PRIMEIRO NOME apenas
         sheet_name = SHEET_COORDENADOR
-        result = fetch_excel_data(
+        result = fetch_excel_data_nas_abas(
             sheet_name,
             user_first_name,
             excel_url=urls['comissao'],
             cache_suffix=reference['cache_suffix'],
+            nome_completo=user.get_full_name(),
         )
     
     meses = get_month_names(reference['year'], reference['month'])
@@ -3789,7 +3921,18 @@ def commission_coordenador_view(request):
         'selected_reference_phase': reference['phase'],
     }
     
-    if viewing_user and result.get('success'):
+    if result.get('success') and result.get('outra_aba'):
+        # Achada fora da aba do cargo (mudou de cargo): o cartão sai do jeito da aba onde está.
+        alvo = viewing_user or user
+        alvo_setor = alvo.sector.name if getattr(alvo, 'sector', None) else None
+        processed = processar_pela_aba(
+            result['data'], result.get('sheet'), alvo.get_full_name() or alvo.first_name, alvo_setor,
+            primeiro_nome=alvo.first_name, urls=urls, cache_suffix=reference['cache_suffix'])
+        context['data'] = processed
+        context['charts_json'] = json.dumps(_charts_da_tela(request, processed['charts']))
+        context['target_is_gerente'] = result.get('sheet') == SHEET_GERENTE
+        context['is_coordenador'] = result.get('sheet') == SHEET_COORDENADOR
+    elif viewing_user and result.get('success'):
         target_is_gerente = is_user_gerente(viewing_user)
         # Buscar metas por pilar - Gerente busca por filial, CN busca por nome
         target_name = viewing_user.get_full_name() or viewing_user.first_name
@@ -3876,8 +4019,18 @@ def commission_api(request):
         user_full_name = target_user.get_full_name() or target_user.first_name
     target_sector = target_user.sector.name if hasattr(target_user, 'sector') and target_user.sector else None
     
-    result = fetch_excel_data(sheet_name, user_full_name)
+    result = fetch_excel_data_nas_abas(sheet_name, user_full_name, nome_completo=target_user.get_full_name())
     
+    if result.get('success') and result.get('outra_aba'):
+        processed = processar_pela_aba(result['data'], result.get('sheet'), target_user.get_full_name() or user_full_name,
+                                       target_sector, primeiro_nome=target_user.first_name)
+        return JsonResponse({
+            'success': True,
+            'data': processed,
+            'user_name': user_full_name,
+            'aba': result.get('sheet'),
+            'aba_do_cargo': result.get('aba_do_cargo'),
+        })
     if result.get('success'):
         if target_is_coordenador:
             metas_pilar = fetch_metas_por_pilar_coordenador(user_full_name)
@@ -4066,12 +4219,11 @@ def export_commission_excel(request):
     elif role == 'recepcionista':
         user_full_name = user.get_full_name() or user.first_name
         user_sector = user.sector.name if hasattr(user, 'sector') and user.sector else None
-        result = fetch_excel_data(SHEET_RECEPCIONISTA, user_full_name)
+        result = fetch_excel_data_nas_abas(SHEET_RECEPCIONISTA, user_full_name)
 
         if result.get('success'):
-            metas_pilar = fetch_metas_por_pilar(user_full_name, False, user_sector)
-            iq_data = fetch_iq_data(user_full_name)
-            processed = process_commission_data(result['data'], False, metas_pilar, iq_data)
+            processed = processar_pela_aba(result['data'], result.get('sheet') or SHEET_RECEPCIONISTA,
+                                           user_full_name, user_sector, primeiro_nome=user.first_name)
 
             ws['A1'] = 'Comissionamento - ' + user_full_name
             ws['A1'].font = Font(bold=True, size=14)
@@ -4093,9 +4245,12 @@ def export_commission_excel(request):
         # CN - Exportar dados próprios
         user_full_name = user.get_full_name() or user.first_name
         user_sector = user.sector.name if hasattr(user, 'sector') and user.sector else None
-        result = fetch_excel_data(SHEET_CN, user_full_name)
+        result = fetch_excel_data_nas_abas(SHEET_CN, user_full_name)
         
-        if result.get('success'):
+        if result.get('success') and result.get('outra_aba'):
+            processed = processar_pela_aba(result['data'], result.get('sheet'), user_full_name, user_sector,
+                                           primeiro_nome=user.first_name)
+        elif result.get('success'):
             # Buscar metas por pilar - CN busca por nome
             metas_pilar = fetch_metas_por_pilar(user_full_name, False, user_sector)
             # Buscar dados de IQ
