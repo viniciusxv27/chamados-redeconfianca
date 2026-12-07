@@ -16,7 +16,8 @@ from django.views.decorators.http import require_POST
 from fibras.models import Fibra
 
 from .models import ConfiguracaoAcompanhamento, TratativaFibra
-from .permissoes import fibras_do_usuario, is_superadmin, limpar_cache, pdvs_da_loja, pode_ver
+from .permissoes import (carteiras_do_coordenador, fibras_do_usuario, is_superadmin, limpar_cache, pdvs_da_loja,
+                         pdvs_do_usuario, pode_ver)
 
 CATEGORIA_SUPORTE = 'SUPORTE FIXA'
 SETOR_SUPORTE = 'Ilha de Qualidade'
@@ -105,32 +106,46 @@ GRUPOS_RESUMO = [
 
 @_exige_acesso
 def kanban(request):
+    """O Kanban. Filtros (07/12/2026: "Coloca os mesmos filtros que tem no modulo de fibras"): os do /fibras —
+    situação, vendedor, nº da venda, ordem/protocolo, só B2B e período De/Até (abre no mês, como lá) — mais a
+    busca livre, a carteira e a loja. O coordenador vê as carteiras dele; o gerente, a loja dele."""
+    from fibras import quadro
+    from fibras import views as fv
+
     user = request.user
     superadmin = is_superadmin(user)
     base = fibras_do_usuario(user)
+    g = request.GET
 
-    periodo = request.GET.get('periodo') or '60'
-    if periodo not in dict(PERIODOS):
-        periodo = '60'
-    loja = (request.GET.get('loja') or '').strip() if superadmin else ''
-    carteira = (request.GET.get('carteira') or '').strip() if superadmin else ''
-    busca = (request.GET.get('q') or '').strip()
-    ver_tudo = request.GET.get('ver') or ''
+    filtros = quadro.ler_filtros(request)
+    filtros['pdv'] = ''  # a loja é escolhida na lista (exata), não por texto
+    de, ate = fv._periodo_ou_mes(request)
+    busca = (g.get('q') or '').strip()
+    ver_tudo = g.get('ver') or ''
 
-    lojas, carteiras, sem_carteira, carteira_atual = [], [], [], None
-    if superadmin:
-        todos_pdvs = sorted({p for p in Fibra.objects.order_by().values_list('pdv', flat=True).distinct() if p})
+    todos_pdvs = sorted({p for p in Fibra.objects.order_by().values_list('pdv', flat=True).distinct() if p})
+    meus_pdvs = todos_pdvs if superadmin else pdvs_do_usuario(user)
+    coord_ids = [] if superadmin else carteiras_do_coordenador(user)
+
+    carteira = (g.get('carteira') or '').strip()
+    carteiras, sem_carteira, carteira_atual = [], [], None
+    if superadmin or coord_ids:
         carteiras, sem_carteira = _carteiras(todos_pdvs)
-        if carteira == 'sem':
+        if not superadmin:
+            carteiras = [c for c in carteiras if c['id'] in {str(i) for i in coord_ids}]
+            sem_carteira = []
+        if carteira == 'sem' and sem_carteira:
             carteira_atual = {'id': 'sem', 'nome': 'Sem carteira', 'coordenacao': '', 'pdvs': sem_carteira}
         else:
             carteira_atual = next((c for c in carteiras if c['id'] == carteira), None)
-            if carteira_atual is None:
-                carteira = ''
-        lojas = carteira_atual['pdvs'] if carteira_atual else todos_pdvs
-        if loja and loja not in lojas:
-            loja = ''
-    qs = _filtrar_periodo(base, periodo)
+    if carteira_atual is None:
+        carteira = ''
+    lojas = [p for p in (carteira_atual['pdvs'] if carteira_atual else meus_pdvs) if p in set(meus_pdvs)]
+    loja = (g.get('loja') or '').strip()
+    if loja not in lojas:
+        loja = ''
+
+    qs = fv._filtrar_periodo(quadro.aplicar_filtros(base, filtros), de, ate)
     if busca:
         digitos = ''.join(c for c in busca if c.isdigit())
         cond = (Q(cliente__icontains=busca) | Q(numero_da_venda__icontains=busca)
@@ -139,8 +154,9 @@ def kanban(request):
         if len(digitos) >= 5:
             cond |= Q(cpf__icontains=digitos)
         qs = qs.filter(cond)
-    if superadmin:
-        # Quantas vendas cada carteira tem no período (e na busca), para os botões de carteira.
+    total_rede = total_sem_carteira = 0
+    if carteiras:
+        # Quantas vendas cada carteira tem com os outros filtros, para os botões de carteira.
         por_pdv = dict(qs.order_by().values_list('pdv').annotate(n=Count('id')))
         for c in carteiras:
             c['total'] = sum(por_pdv.get(p, 0) for p in c['pdvs'])
@@ -153,6 +169,11 @@ def kanban(request):
 
     contagem = dict(qs.order_by().values_list('status').annotate(n=Count('id')))
     colunas_def = _colunas_do_kanban(bool(contagem.get(Fibra.STATUS_PENDENTE)))
+    situacoes = [(k, r, contagem.get(k, 0)) for k, r in colunas_def]
+    situacao = filtros['status'] if filtros['status'] in dict(colunas_def) else ''
+    if situacao:
+        colunas_def = [c for c in colunas_def if c[0] == situacao]
+        contagem = {situacao: contagem.get(situacao, 0)}
     campos = ('id', 'numero_da_venda', 'cliente', 'plano', 'valor', 'pdv', 'vendedor', 'data_da_venda',
               'data_agendamento', 'status', 'status_manual')
 
@@ -170,9 +191,7 @@ def kanban(request):
             f.suporte_aberto = abertas.get(f.id)
 
     config = ConfiguracaoAcompanhamento.objects.order_by('id').first() if superadmin else None
-    gerentes = None
-    if superadmin:
-        gerentes = _resumo_gerentes()
+    gerentes = _resumo_gerentes() if superadmin else None
 
     total = sum(contagem.values())
     resumo = []
@@ -183,26 +202,40 @@ def kanban(request):
     for col in colunas:
         col['pct'] = round(col['total'] * 100 / total) if total else 0
 
-    atuais = {'periodo': periodo, 'carteira': carteira, 'loja': loja, 'q': busca}
-
     def link(**mudar):
-        q = {**atuais, **mudar}
-        return '?' + urlencode({k: v for k, v in q.items() if v})
+        q = request.GET.copy()
+        q.pop('ver', None)
+        for k, v in mudar.items():
+            if v:
+                q[k] = v
+            else:
+                q.pop(k, None)
+        return '?' + q.urlencode() if q else request.path
 
+    rotulos = dict(Fibra.STATUS_CHOICES)
     filtros_ativos = []
     if carteira_atual:
         filtros_ativos.append({'rotulo': f"Carteira {carteira_atual['nome']}", 'url': link(carteira='', loja='')})
-    if loja:
-        filtros_ativos.append({'rotulo': f'Loja {loja}', 'url': link(loja='')})
-    if busca:
-        filtros_ativos.append({'rotulo': f'Busca “{busca}”', 'url': link(q='')})
-    periodos = [{'valor': v, 'rotulo': r, 'url': link(periodo=v), 'ativo': v == periodo} for v, r in PERIODOS]
+    for chave, valor, rotulo in (('loja', loja, f'Loja {loja}'),
+                                 ('status', situacao, f'Situação: {rotulos.get(situacao, situacao)}'),
+                                 ('vendedor', filtros['vendedor'], f"Vendedor “{filtros['vendedor']}”"),
+                                 ('venda', filtros['venda'], f"Venda “{filtros['venda']}”"),
+                                 ('ordem', filtros['ordem'], f"Ordem/protocolo “{filtros['ordem']}”"),
+                                 ('b2b', filtros['b2b'], 'Só B2B (CNPJ)'),
+                                 ('q', busca, f'Busca “{busca}”')):
+        if valor:
+            filtros_ativos.append({'rotulo': rotulo, 'url': link(**{chave: ''})})
     # Trocar de carteira solta a loja (ela pode não ser da carteira nova).
     for c in carteiras:
         c['url'] = link(carteira=c['id'], loja='')
         c['ativo'] = c['id'] == carteira
     for col in colunas:
         col['url_mais'] = link(ver=col['chave']) + '#af-col-' + col['chave']
+
+    ctx_periodo = fv._ctx_periodo(request, de, ate)
+    if ctx_periodo['periodo_ativo']:
+        # O "x" do período mostra tudo (sem ele, a tela voltaria para o mês), como no /fibras.
+        ctx_periodo['sem_periodo_url'] = link(de='', ate='', periodo='todos')
 
     minha_loja = None
     if not superadmin:
@@ -212,23 +245,32 @@ def kanban(request):
         'colunas': colunas,
         'total': total,
         'resumo': resumo,
-        'periodo': periodo, 'periodos': periodos,
-        'periodo_rotulo': dict(PERIODOS)[periodo],
+        'situacoes': situacoes,
+        'filtro_status': situacao,
+        'filtro_vendedor': filtros['vendedor'],
+        'filtro_venda': filtros['venda'],
+        'filtro_ordem': filtros['ordem'],
+        'filtro_b2b': filtros['b2b'],
         'loja': loja, 'lojas': lojas, 'busca': busca,
+        'mostra_lojas': len(lojas) > 1 or bool(loja),
         'carteira': carteira, 'carteiras': carteiras, 'carteira_atual': carteira_atual,
+        'mostra_carteiras': superadmin or len(carteiras) > 1,
+        'coordenador': bool(coord_ids),
         'tem_sem_carteira': bool(sem_carteira),
-        'total_sem_carteira': total_sem_carteira if superadmin else 0,
-        'total_rede': total_rede if superadmin else 0,
+        'total_sem_carteira': total_sem_carteira,
+        'total_rede': total_rede,
         'filtros_ativos': filtros_ativos,
+        'qtd_filtros': len(filtros_ativos) + (1 if ctx_periodo['periodo_ativo'] else 0),
         'url_todas_carteiras': link(carteira='', loja=''),
         'url_sem_carteira': link(carteira='sem', loja=''),
-        'url_limpar': link(carteira='', loja='', q=''),
+        'url_limpar': request.path,
         'superadmin': superadmin,
         'config': config,
         'liberado_gerentes': bool(config and config.liberado_gerentes),
         'gerentes': gerentes,
         'minha_loja': minha_loja,
         'limite_coluna': LIMITE_COLUNA,
+        **ctx_periodo,
     })
 
 

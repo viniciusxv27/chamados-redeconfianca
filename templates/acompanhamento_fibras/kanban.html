@@ -6,7 +6,11 @@
 {% include 'fibras/_fb_estilo.html' %}
 <style>
 /* Barra de filtros: período, busca, carteira e loja num cartão só */
-.af-barra { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+.af-barra { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.af-ferramentas { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.af-ferramentas .af-busca { flex: 1 1 360px; }
+.af-filtros { padding: 14px 16px; margin-bottom: 10px; }
+.af-ativos { margin-bottom: 12px; }
 .af-barra-linha { display: flex; gap: 14px 20px; flex-wrap: wrap; align-items: flex-end; }
 .af-barra-fim { justify-content: space-between; }
 .af-bloco { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -142,6 +146,7 @@
       <h1><span class="fb-ico" style="background: linear-gradient(135deg,#0EA5E9,#2563EB)"><i class="fas fa-network-wired"></i></span>Acompanhamento de Fibras</h1>
       <p>
         {% if superadmin %}Todas as lojas. As vendas e os status vêm de Fibras; aqui é só para acompanhar.
+        {% elif coordenador %}As fibras das lojas da sua carteira. Clique numa venda para ver os detalhes ou tratar.
         {% else %}As fibras da {{ minha_loja|default:"sua loja" }}. Clique numa venda para ver os detalhes ou tratar.{% endif %}
       </p>
     </div>
@@ -174,68 +179,78 @@
   </div>
   {% endif %}
 
-  <form class="fb-card af-barra" method="get" id="af-filtros" role="search">
-    <input type="hidden" name="periodo" value="{{ periodo }}">
-    {% if carteira %}<input type="hidden" name="carteira" value="{{ carteira }}">{% endif %}
-    <div class="af-barra-linha">
-      <div class="af-bloco">
-        <span class="af-rot"><i class="fas fa-calendar-days"></i> Período da venda</span>
-        <nav class="fb-seg" aria-label="Período da venda">
-          {% for p in periodos %}<a href="{{ p.url }}" {% if p.ativo %}aria-current="page"{% endif %}>{{ p.rotulo }}</a>{% endfor %}
-        </nav>
-      </div>
-      <div class="af-bloco af-bloco-busca">
-        <span class="af-rot"><i class="fas fa-magnifying-glass"></i> Buscar venda</span>
-        <div class="af-busca">
-          <input class="fb-campo" type="search" name="q" value="{{ busca }}" placeholder="Cliente, venda, protocolo, CPF, vendedor…" aria-label="Buscar">
-          <button class="fb-btn primario" type="submit"><i class="fas fa-search"></i><span class="af-some-cel"> Buscar</span></button>
-        </div>
-      </div>
-    </div>
-
-    {% if superadmin %}
-    <div class="af-bloco" data-carteiras>
-      <span class="af-rot"><i class="fas fa-briefcase"></i> Carteira</span>
-      <div class="af-chips">
-        <a class="af-chip {% if not carteira %}on{% endif %}" href="{{ url_todas_carteiras }}">
-          <i class="fas fa-globe"></i><span>Toda a rede</span><b>{{ total_rede }}</b></a>
-        {% for c in carteiras %}
-        <a class="af-chip {% if c.ativo %}on{% endif %}" href="{{ c.url }}" data-carteira="{{ c.id }}"
-           title="{% if c.coordenacao %}Coordenação: {{ c.coordenacao }} · {% endif %}{{ c.pdvs|length }} loja{{ c.pdvs|length|pluralize }}">
-          <span class="af-chip-txt"><span>{{ c.nome }}</span>{% if c.coordenacao %}<small>{{ c.coordenacao|title|truncatechars:26 }}</small>{% endif %}</span><b>{{ c.total }}</b></a>
-        {% endfor %}
-        {% if tem_sem_carteira %}
-        <a class="af-chip leve {% if carteira == 'sem' %}on{% endif %}" href="{{ url_sem_carteira }}" title="Lojas de Fibras que não estão em nenhuma carteira do Quadro de HC">
-          <i class="fas fa-circle-question"></i><span>Sem carteira</span><b>{{ total_sem_carteira }}</b></a>
-        {% endif %}
-      </div>
-    </div>
-    <div class="af-barra-linha af-barra-fim">
-      <label class="af-bloco af-bloco-loja">
-        <span class="af-rot"><i class="fas fa-store"></i> Loja{% if carteira_atual %} da carteira {{ carteira_atual.nome }}{% endif %}</span>
-        <select class="fb-campo" name="loja" onchange="this.form.submit()" aria-label="Loja">
-          <option value="">{% if carteira_atual %}Todas as lojas da carteira ({{ lojas|length }}){% else %}Todas as lojas ({{ lojas|length }}){% endif %}</option>
-          {% for l in lojas %}<option value="{{ l }}" {% if l == loja %}selected{% endif %}>{{ l }}</option>{% endfor %}
-        </select>
-      </label>
-      {% if filtros_ativos %}
-      <div class="af-ativos" aria-label="Filtros ativos">
-        {% for f in filtros_ativos %}<a class="af-ativo" href="{{ f.url }}" title="Tirar este filtro">{{ f.rotulo }} <i class="fas fa-xmark"></i></a>{% endfor %}
-        <a class="af-limpar" href="{{ url_limpar }}">Limpar filtros</a>
-      </div>
+  {% if mostra_carteiras %}
+  <div class="fb-card af-barra af-barra-carteiras" data-carteiras>
+    <span class="af-rot"><i class="fas fa-briefcase"></i> {% if superadmin %}Carteira{% else %}Suas carteiras{% endif %}</span>
+    <div class="af-chips">
+      <a class="af-chip {% if not carteira %}on{% endif %}" href="{{ url_todas_carteiras }}">
+        <i class="fas fa-globe"></i><span>{% if superadmin %}Toda a rede{% else %}Todas as suas{% endif %}</span><b>{{ total_rede }}</b></a>
+      {% for c in carteiras %}
+      <a class="af-chip {% if c.ativo %}on{% endif %}" href="{{ c.url }}" data-carteira="{{ c.id }}"
+         title="{% if c.coordenacao %}Coordenação: {{ c.coordenacao }} · {% endif %}{{ c.pdvs|length }} loja{{ c.pdvs|length|pluralize }}">
+        <span class="af-chip-txt"><span>{{ c.nome }}</span>{% if c.coordenacao and superadmin %}<small>{{ c.coordenacao|title|truncatechars:26 }}</small>{% endif %}</span><b>{{ c.total }}</b></a>
+      {% endfor %}
+      {% if tem_sem_carteira %}
+      <a class="af-chip leve {% if carteira == 'sem' %}on{% endif %}" href="{{ url_sem_carteira }}" title="Lojas de Fibras que não estão em nenhuma carteira do Quadro de HC">
+        <i class="fas fa-circle-question"></i><span>Sem carteira</span><b>{{ total_sem_carteira }}</b></a>
       {% endif %}
     </div>
-    {% elif filtros_ativos %}
-    <div class="af-ativos" aria-label="Filtros ativos">
-      {% for f in filtros_ativos %}<a class="af-ativo" href="{{ f.url }}" title="Tirar este filtro">{{ f.rotulo }} <i class="fas fa-xmark"></i></a>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="af-ferramentas">
+    <form method="get" class="af-busca" role="search">
+      {% for k, v in request.GET.items %}{% if k != 'q' and k != 'ver' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <input class="fb-campo" type="search" name="q" value="{{ busca }}" placeholder="Buscar: cliente, venda, protocolo, CPF, vendedor…" aria-label="Buscar">
+      <button class="fb-btn primario" type="submit"><i class="fas fa-search"></i><span class="af-some-cel"> Buscar</span></button>
+    </form>
+    <button type="button" class="fb-btn leve pequeno fb-filtro-toggle" data-fb-toggle="afFiltros" aria-expanded="false" aria-controls="afFiltros">
+      <i class="fas fa-sliders" aria-hidden="true"></i> Filtros{% if qtd_filtros %} <span class="fb-badge">{{ qtd_filtros }}</span>{% endif %}
+    </button>
+  </div>
+
+  <form method="get" class="fb-card fb-filtros-painel af-filtros" id="afFiltros" aria-label="Filtros">
+    {% if carteira %}<input type="hidden" name="carteira" value="{{ carteira }}">{% endif %}
+    {% if busca %}<input type="hidden" name="q" value="{{ busca }}">{% endif %}
+    <div class="fb-filtros">
+      <div><label class="fb-rotulo" for="fStatus">Situação</label>
+        <select id="fStatus" name="status" class="fb-campo">
+          <option value="">Todas</option>
+          {% for k, l, n in situacoes %}<option value="{{ k }}" {% if k == filtro_status %}selected{% endif %}>{{ l }} ({{ n }})</option>{% endfor %}
+        </select>
+      </div>
+      {% if mostra_lojas %}
+      <div><label class="fb-rotulo" for="fLoja">PDV{% if carteira_atual %} · {{ carteira_atual.nome }}{% endif %}</label>
+        <select id="fLoja" name="loja" class="fb-campo">
+          <option value="">Todos ({{ lojas|length }})</option>
+          {% for l in lojas %}<option value="{{ l }}" {% if l == loja %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div><label class="fb-rotulo" for="fVend">Vendedor</label><input id="fVend" type="text" name="vendedor" value="{{ filtro_vendedor }}" placeholder="Filtrar por vendedor" class="fb-campo"></div>
+      <div><label class="fb-rotulo" for="fVenda">Nº da venda</label><input id="fVenda" type="text" name="venda" value="{{ filtro_venda }}" placeholder="Nº da venda" class="fb-campo"></div>
+      <div><label class="fb-rotulo" for="fOrdem">Ordem / Protocolo</label><input id="fOrdem" type="text" name="ordem" value="{{ filtro_ordem }}" placeholder="Ordem / Protocolo" class="fb-campo"></div>
+      <div style="display:flex;align-items:flex-end"><label class="fb-rotulo" style="display:flex;align-items:center;gap:6px;margin:0 0 8px"><input type="checkbox" name="b2b" value="1" {% if filtro_b2b %}checked{% endif %}> Só B2B (CNPJ)</label></div>
+      {% include 'fibras/_fb_periodo.html' %}
+      <div class="fb-filtros-acoes">
+        <button class="fb-btn primario" type="submit"><i class="fas fa-filter" aria-hidden="true"></i> Filtrar</button>
+        <a href="{{ url_limpar }}" class="fb-btn leve">Limpar</a>
+      </div>
     </div>
-    {% endif %}
   </form>
+
+  {% if filtros_ativos or periodo_ativo %}
+  <div class="af-ativos" aria-label="Filtros ativos">
+    {% if periodo_ativo %}<a class="af-ativo" href="{{ sem_periodo_url }}" title="Tirar o período (mostra tudo)"><i class="fas fa-calendar-days"></i> {{ periodo_rotulo }} <i class="fas fa-xmark"></i></a>{% endif %}
+    {% for f in filtros_ativos %}<a class="af-ativo" href="{{ f.url }}" title="Tirar este filtro">{{ f.rotulo }} <i class="fas fa-xmark"></i></a>{% endfor %}
+    {% if filtros_ativos %}<a class="af-limpar" href="{{ url_limpar }}">Limpar filtros</a>{% endif %}
+  </div>
+  {% endif %}
 
   <div class="af-resumo" aria-label="Resumo das vendas filtradas">
     <div class="af-kpi af-kpi-total">
       <span class="af-kpi-ico"><i class="fas fa-network-wired"></i></span>
-      <div><b>{{ total }}</b><span>venda{{ total|pluralize }} · {{ periodo_rotulo|lower }}</span></div>
+      <div><b>{{ total }}</b><span>venda{{ total|pluralize }} · {% if periodo_ativo %}{{ periodo_rotulo }}{% else %}todo o período{% endif %}</span></div>
     </div>
     {% for r in resumo %}
     <div class="af-kpi" data-grupo="{{ r.chave }}">
@@ -312,6 +327,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'fibras/_fb_comum.html' %}
 <script>
 (function () {
   var URL_FICHA = '{% url "acompanhamento_fibras:ficha" 0 %}';
