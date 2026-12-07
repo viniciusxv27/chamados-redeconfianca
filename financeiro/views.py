@@ -1,5 +1,6 @@
 """Telas do Financeiro: painel, caixa das lojas, títulos e baixas."""
 import logging
+import re
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -147,22 +148,46 @@ def _pode_ver_fechamento(user):
 
 
 def lojas_do_rateio(user):
-    """Lojas que entram no rateio: as lojas liberadas e, para quem vê todas, a sede administrativa (Escritório)."""
+    """Lojas e setores que entram no rateio (``grupo_rateio`` separa as duas listas na tela).
+
+    Quem tem lojas restritas: só as lojas liberadas. Quem vê todas: as lojas e todos os setores do portal
+    (Escritório como "Sede administrativa" no topo). Pedido de 07/12/2026: "Nos rateios das filiais, deve
+    puxar todos os setores existentes para poder ter metricas de gasto tambem"."""
     lista = list(lojas_do(user))
+    for loja in lista:
+        loja.grupo_rateio = 'Lojas'
     if lojas_permitidas(user) is None:
         ja = {l.pk for l in lista}
         from users.models import Sector
-        for sede in Sector.objects.filter(name__iregex=r'^\s*(escrit[oó]rio|sede\s+adm)').exclude(name__istartswith='loja'):
-            if sede.pk not in ja:
-                sede.rotulo_rateio = 'Sede administrativa' + ('' if 'sede' in sede.name.lower() else f' ({sede.name})')
-                lista.insert(0, sede)
+        sedes, setores = [], []
+        for setor in Sector.objects.exclude(pk__in=ja).order_by('name'):
+            setor.grupo_rateio = 'Setores'
+            nome = setor.name.strip()
+            if re.match(r'(escrit[oó]rio|sede\s+adm)', nome, re.I):
+                setor.rotulo_rateio = 'Sede administrativa' + ('' if 'sede' in nome.lower() else f' ({nome})')
+                sedes.append(setor)
+            else:
+                setores.append(setor)
+        lista = sedes + lista + setores
+        for sede in sedes:
+            sede.grupo_rateio = 'Sede'
     return lista
+
+
+def setores_do_filtro(user):
+    """Setores (não lojas) para o filtro "Loja / setor" da lista — só para quem vê todas as lojas."""
+    if lojas_permitidas(user) is not None:
+        return []
+    from users.models import Sector
+    lojas = {l.pk for l in lojas_do(user)}
+    return [s for s in Sector.objects.order_by('name') if s.pk not in lojas]
 
 
 def _formulario_basico(request, tipo=None):
     return {
         'lojas_rateio': lojas_do_rateio(request.user),
         'lojas': lojas_do(request.user),
+        'setores_filtro': setores_do_filtro(request.user),
         'contas': ContaBancaria.objects.filter(ativa=True),
         'planos': PlanoConta.objects.filter(ativa=True, analitica=True,
                                             **({'tipo': 'DESPESA' if tipo == 'PAGAR' else 'RECEITA'} if tipo else {})),

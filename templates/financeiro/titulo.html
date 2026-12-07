@@ -243,7 +243,7 @@
                     {% if rateios %}{% for r in rateios %}
                     <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
                         <div><select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required data-rateio-select><option value="">Escolha a loja…</option>
-                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}
+                            {% for l in lojas_rateio %}{% ifchanged l.grupo_rateio %}{% if not forloop.first %}</optgroup>{% endif %}<optgroup label="{{ l.grupo_rateio }}">{% endifchanged %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% if forloop.last %}</optgroup>{% endif %}{% endfor %}
                             <option value="outra"{% if not r.loja_id %} selected{% endif %}>Outra loja (digitar)…</option></select>
                             <input name="rateio_outra" class="fin-input mt-1{% if r.loja_id %} hidden{% endif %}" placeholder="Nome da loja" maxlength="120" aria-label="Nome da outra loja" value="{{ r.loja_nome }}"></div>
                         <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required value="{{ r.valor|stringformat:'.2f' }}"></div>
@@ -253,7 +253,7 @@
                     {% endfor %}{% else %}{% for linha_rateio in '12' %}
                     <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
                         <div><select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required data-rateio-select><option value="">Escolha a loja…</option>
-                            {% for l in lojas_rateio %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% endfor %}
+                            {% for l in lojas_rateio %}{% ifchanged l.grupo_rateio %}{% if not forloop.first %}</optgroup>{% endif %}<optgroup label="{{ l.grupo_rateio }}">{% endifchanged %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% if forloop.last %}</optgroup>{% endif %}{% endfor %}
                             <option value="outra">Outra loja (digitar)…</option></select>
                             <input name="rateio_outra" class="fin-input mt-1 hidden" placeholder="Nome da loja" maxlength="120" aria-label="Nome da outra loja" value=""></div>
                         <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required></div>

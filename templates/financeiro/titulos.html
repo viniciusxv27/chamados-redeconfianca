@@ -46,9 +46,10 @@
                     <input type="search" id="finQ" form="finFiltro" name="q" value="{{ filtro.q }}" placeholder="Descrição, fornecedor, CNPJ, nº, código de barras" class="fin-input"></div>
                 <div><label class="fin-label" for="finDe">Vencimento de</label><input type="date" id="finDe" form="finFiltro" name="de" value="{{ filtro.de }}" class="fin-input"></div>
                 <div><label class="fin-label" for="finAte">até</label><input type="date" id="finAte" form="finFiltro" name="ate" value="{{ filtro.ate }}" class="fin-input"></div>
-                <div><label class="fin-label" for="finLoja">Loja</label>
+                <div><label class="fin-label" for="finLoja">{% if setores_filtro %}Loja / setor{% else %}Loja{% endif %}</label>
                     <select id="finLoja" form="finFiltro" name="loja" class="fin-input"><option value="">Todas</option><option value="sem" {% if filtro.loja == 'sem' %}selected{% endif %}>Sem loja (escritório)</option>
-                        {% for l in lojas %}<option value="{{ l.id }}" {% if filtro.loja == l.id|stringformat:'s' %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></div>
+                        {% if setores_filtro %}<optgroup label="Lojas">{% endif %}{% for l in lojas %}<option value="{{ l.id }}" {% if filtro.loja == l.id|stringformat:'s' %}selected{% endif %}>{{ l.name }}</option>{% endfor %}{% if setores_filtro %}</optgroup>
+                        <optgroup label="Setores">{% for l in setores_filtro %}<option value="{{ l.id }}" {% if filtro.loja == l.id|stringformat:'s' %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</optgroup>{% endif %}</select></div>
                 <div><label class="fin-label" for="finPlanoF">Plano de contas</label>
                     <select id="finPlanoF" form="finFiltro" name="plano" class="fin-input" data-busca data-busca-placeholder="Todos"><option value="">Todos</option>
                         {% for p in planos_filtro %}<option value="{{ p.id }}" {% if filtro.plano == p.id|stringformat:'s' %}selected{% endif %}>{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select></div>

@@ -265,6 +265,28 @@ try:
         t('editar o rateio troca pela loja digitada', sorted((r.loja_nome or r.loja.name, r.valor) for r in livre.rateios.all())
           == [('Loja ZZ Fin B', D('100.00')), ('ZZ Nova', D('200.00'))] and livre.loja_id == loja_b.id)
 
+        print('\n== RATEIO COM OS SETORES (07/12/2026) ==')
+        setor_rh = Sector.objects.create(name='ZZ Setor RH Fin')
+        html = cc.get('/financeiro/pagar/').content.decode()
+        t('o rateio de quem vê todas traz os setores, separados das lojas',
+          f'<option value="{setor_rh.id}">ZZ Setor RH Fin</option>' in html and '<optgroup label="Setores">' in html
+          and '<optgroup label="Lojas">' in html, html.count('optgroup'))
+        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Setor', 'vencimento': venc.isoformat(), 'valor': '300,00',
+                                           'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_a.id, setor_rh.id],
+                                           'rateio_outra': ['', ''], 'rateio_valor': ['100,00', '200,00']})
+        do_setor = Titulo.objects.filter(descricao='ZZ Rateio Setor').first()
+        t('lança rateado entre loja e setor', do_setor is not None and sorted(
+            (r.loja_id, r.valor) for r in do_setor.rateios.all()) == sorted([(loja_a.id, D('100.00')), (setor_rh.id, D('200.00'))]))
+        html = cc.get(f'/financeiro/pagar/?loja={setor_rh.id}').content.decode()
+        t('a lista filtra pelo setor (métrica de gasto do setor)', 'ZZ Rateio Setor' in html and 'ZZ Aluguel' not in html
+          and 'Loja / setor' in html)
+        r = cb.get('/financeiro/pagar/')
+        t('quem tem loja restrita não vê os setores no rateio', f'value="{setor_rh.id}"' not in r.content.decode())
+        r = cb.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Setor B', 'vencimento': venc.isoformat(), 'valor': '300,00',
+                                               'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_b.id, setor_rh.id],
+                                               'rateio_outra': ['', ''], 'rateio_valor': ['100,00', '200,00']})
+        t('… nem rateia para eles', not Titulo.objects.filter(descricao='ZZ Rateio Setor B').exists())
+
         print('\n== RECORTE POR LOJA ==')
         da_b = Titulo.objects.filter(descricao='ZZ Internet').first()
         html = ca.get('/financeiro/pagar/').content.decode()
