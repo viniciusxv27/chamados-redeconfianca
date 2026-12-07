@@ -191,9 +191,12 @@ class AjusteAcompanhamento(models.Model):
     banco = models.CharField(max_length=200, verbose_name='Banco')
     pagamentos = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
     transferencia = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    # 07/12/2026: "Deve poder inserir saldo em Aplicação no card". Vazio = a aplicação publicada/calculada.
+    aplicacao = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
     # O que o painel calculava quando editaram (só para mostrar "calculado: R$ ...").
     pagamentos_calculado = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
     transferencia_calculado = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    aplicacao_calculado = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
     atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='+')
     atualizado_em = models.DateTimeField(auto_now=True)

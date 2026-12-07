@@ -80,15 +80,16 @@
 </section>
 
 <section class="cp-card">
-    <div class="cp-card-cab"><div><h2>Acompanhamento de contas</h2><div class="sub">Clique em um banco para filtrar os títulos. Saldos do <a href="{% url 'financeiro:bancos' %}">Financeiro › Bancos</a>{% with b0=dados.bancos.0 %}{% if b0.saldo_em %} {% if b0.editavel %}de hoje{% else %}em {{ b0.saldo_em|date:"d/m/Y" }}{% endif %}{% endif %}{% endwith %}{% if pode_ajustar_saldo %} — use <i class="fas fa-pen" style="font-size:10px"></i> para corrigir{% endif %}; pagamentos = programação publicada + o que está em aberto no Financeiro.{% if cp_operar %} Em <i class="fas fa-pen-to-square" style="font-size:10px"></i> você muda pagamentos e transferência deste período e o saldo final acompanha.{% endif %}</div></div></div>
+    <div class="cp-card-cab"><div><h2>Acompanhamento de contas</h2><div class="sub">Clique em um banco para filtrar os títulos. Saldos do <a href="{% url 'financeiro:bancos' %}">Financeiro › Bancos</a>{% with b0=dados.bancos.0 %}{% if b0.saldo_em %} {% if b0.editavel %}de hoje{% else %}em {{ b0.saldo_em|date:"d/m/Y" }}{% endif %}{% endif %}{% endwith %}{% if pode_ajustar_saldo %} — use <i class="fas fa-pen" style="font-size:10px"></i> para corrigir{% endif %}; pagamentos = programação publicada + o que está em aberto no Financeiro.{% if cp_operar %} Em <i class="fas fa-pen-to-square" style="font-size:10px"></i> você muda aplicação, pagamentos e transferência deste período e o saldo final acompanha.{% endif %}</div></div></div>
     <div class="cp-rolagem"><table class="cp-tabela" data-rc-wrapped="1" data-acompanhamento>
         <thead><tr><th>Banco</th><th class="num">Saldo</th><th class="num">Aplicação</th><th class="num">Pagamentos</th><th class="num">Transf.</th><th class="num">Saldo final</th>{% if cp_operar %}<th aria-label="Editar"></th>{% endif %}</tr></thead>
         <tbody>
         {% for b in dados.bancos %}
-        <tr class="clicavel {% if b.ativo %}sel{% endif %}" data-href="{{ b.url }}" data-acomp-linha data-base="{{ b.base|stringformat:'s' }}">
+        <tr class="clicavel {% if b.ativo %}sel{% endif %}" data-href="{{ b.url }}" data-acomp-linha data-base="{{ b.base|stringformat:'s' }}" data-aplicacao="{{ b.aplicacao|stringformat:'s' }}">
             <td><a class="filtro cp-banco-nome" href="{{ b.url }}">{{ b.nome }}</a>{% if b.conta %}<div class="cp-banco-sub">{{ b.conta }}</div>{% endif %}</td>
             <td class="num nw {% if b.em_conta < 0 %}neg{% elif b.em_conta %}pos{% else %}mudo{% endif %}" data-saldo-conta="{{ b.conta_financeiro_id|default:'' }}">{% if b.conta_financeiro_id and b.tipo_financeiro != 'APLICACAO' %}{% include 'contas_pagar/_saldo_editavel.html' with valor=b.em_conta %}{% elif b.em_conta %}{{ b.em_conta|brl }}{% else %}—{% endif %}</td>
-            <td class="num nw {% if b.aplicacao %}pos{% else %}mudo{% endif %}">{% if b.conta_financeiro_id and b.tipo_financeiro == 'APLICACAO' %}{% include 'contas_pagar/_saldo_editavel.html' with valor=b.aplicacao %}{% elif b.aplicacao %}{{ b.aplicacao|brl }}{% else %}—{% endif %}</td>
+            <td class="num nw {% if b.aplicacao %}pos{% else %}mudo{% endif %}">{% if b.conta_financeiro_id and b.tipo_financeiro == 'APLICACAO' %}{% include 'contas_pagar/_saldo_editavel.html' with valor=b.aplicacao %}{% elif b.aplicacao_no_card %}<span class="cp-ac-ver">{% if b.aplicacao %}{{ b.aplicacao|brl }}{% else %}—{% endif %}{% if b.ajuste_card.aplicacao is not None %} <i class="fas fa-pen cp-editado" data-editado title="Editado à mão{% if b.ajuste_card.atualizado_por %} por {{ b.ajuste_card.atualizado_por.get_full_name|default:b.ajuste_card.atualizado_por.username }}{% endif %} · calculado: {{ b.aplicacao_calculado|brl }}" aria-label="Editado à mão"></i>{% endif %}</span>
+                {% if cp_operar %}<input class="cp-campo cp-ac-edita" form="fac{{ forloop.counter }}" name="aplicacao" value="{{ b.aplicacao|moeda_campo }}" inputmode="text" autocomplete="off" placeholder="0,00" aria-label="Aplicação de {{ b.nome }}" title="Saldo em aplicação. Pode fazer conta: 1000+500 = 1.500,00" data-acomp-campo="aplicacao">{% endif %}{% elif b.aplicacao %}{{ b.aplicacao|brl }}{% else %}—{% endif %}</td>
             <td class="num nw {% if b.pagamentos %}neg{% else %}mudo{% endif %}" data-acomp-pagamentos><span class="cp-ac-ver">{% if b.pagamentos %}{{ b.pagamentos|brl }}{% else %}—{% endif %}{% if b.ajuste_card.pagamentos is not None %} <i class="fas fa-pen cp-editado" data-editado title="Editado à mão{% if b.ajuste_card.atualizado_por %} por {{ b.ajuste_card.atualizado_por.get_full_name|default:b.ajuste_card.atualizado_por.username }}{% endif %} · calculado: {{ b.pagamentos_calculado|brl }}" aria-label="Editado à mão"></i>{% endif %}</span>
                 {% if cp_operar %}<input class="cp-campo cp-ac-edita" form="fac{{ forloop.counter }}" name="pagamentos" value="{{ b.pagamentos|moeda_campo }}" inputmode="decimal" placeholder="0,00" aria-label="Pagamentos de {{ b.nome }}" data-acomp-campo="pagamentos">{% endif %}</td>
             <td class="num nw {% if not b.transferencia %}mudo{% elif b.transferencia < 0 %}neg{% else %}pos{% endif %}" data-acomp-transferencia><span class="cp-ac-ver">{% if b.transferencia %}{{ b.transferencia|brl }}{% else %}—{% endif %}{% if b.ajuste_card.transferencia is not None %} <i class="fas fa-pen cp-editado" data-editado title="Editado à mão{% if b.ajuste_card.atualizado_por %} por {{ b.ajuste_card.atualizado_por.get_full_name|default:b.ajuste_card.atualizado_por.username }}{% endif %} · calculado: {{ b.transferencia_calculado|brl }}" aria-label="Editado à mão"></i>{% endif %}</span>
@@ -98,7 +99,7 @@
                 <form method="post" action="{% url 'contas_pagar:acompanhamento_ajustar' %}" id="fac{{ forloop.counter }}">{% csrf_token %}
                     <input type="hidden" name="banco" value="{{ b.banco }}"><input type="hidden" name="ini" value="{{ ini|date:'Y-m-d' }}"><input type="hidden" name="fim" value="{{ fim|date:'Y-m-d' }}">
                     <input type="hidden" name="voltar" value="{{ request.get_full_path }}"></form>
-                <button type="button" class="cp-icone cp-ac-ver" data-acomp-editar title="Editar pagamentos e transferência" aria-label="Editar pagamentos e transferência de {{ b.nome }}"><i class="fas fa-pen-to-square"></i></button>
+                <button type="button" class="cp-icone cp-ac-ver" data-acomp-editar title="Editar aplicação, pagamentos e transferência" aria-label="Editar aplicação, pagamentos e transferência de {{ b.nome }}"><i class="fas fa-pen-to-square"></i></button>
                 <span class="cp-ac-edita">
                     <button class="cp-botao peq pri" form="fac{{ forloop.counter }}" name="acao" value="salvar" title="Salvar"><i class="fas fa-check"></i></button>
                     {% if b.ajuste_card %}<button class="cp-botao peq" form="fac{{ forloop.counter }}" name="acao" value="limpar" title="Voltar aos valores calculados" data-acomp-limpar><i class="fas fa-rotate-left"></i></button>{% endif %}
@@ -191,9 +192,10 @@
   $$('[data-acomp-editar]').forEach(function (b) {
     var tr = b.closest('tr'), final = $('[data-acomp-final]', tr), original = final.innerHTML;
     var pag = $('[data-acomp-campo="pagamentos"]', tr), tra = $('[data-acomp-campo="transferencia"]', tr);
-    var base = parseFloat(tr.dataset.base || '0');
+    var apl = $('[data-acomp-campo="aplicacao"]', tr);  // só onde a aplicação é do card (07/12/2026)
+    var base = parseFloat(tr.dataset.base || '0') - (apl ? parseFloat(tr.dataset.aplicacao || '0') : 0);
     var previa = function () {
-      var v = base - numero(pag.value) + numero(tra.value);
+      var v = base + (apl ? numero(apl.value) : 0) - numero(pag.value) + numero(tra.value);
       final.innerHTML = isNaN(v) ? '<b>—</b>' : '<b>' + BRL.format(v) + '</b>';
       final.classList.toggle('neg', v < 0); final.classList.toggle('pos', v > 0);
     };
@@ -202,7 +204,7 @@
       tr.classList.add('editando'); previa(); pag.focus(); pag.select();
       tr.lastElementChild.scrollIntoView({block: 'nearest', inline: 'nearest'});  // o salvar fica à vista
     });
-    [pag, tra].forEach(function (c) {
+    [apl, pag, tra].filter(Boolean).forEach(function (c) {
       c.addEventListener('input', previa);
       c.addEventListener('blur', function () { resolverConta(c); previa(); });
       c.addEventListener('keydown', function (e) {

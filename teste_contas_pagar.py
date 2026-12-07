@@ -811,6 +811,25 @@ cc.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagament
 _, l = linha_sic(ca)
 t('consulta não edita', l['transferencia'] == D('300'))
 t('nem vê o editor', 'cp-icone cp-ac-ver" data-acomp-editar' not in cc.get('/contas-a-pagar/?modo=hoje').content.decode())
+print('-- saldo em Aplicação pelo card (07/12/2026)')
+r, l0 = linha_sic(ca)
+t('conta corrente tem a aplicação editável no card', l0['aplicacao_no_card'] and 'name="aplicacao"' in r.content.decode())
+co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagamentos': '', 'transferencia': '300',
+                                             'aplicacao': '1.000,00+500'})
+r, l = linha_sic(ca)
+t('operador insere o saldo em Aplicação (aceita conta)', l['aplicacao'] == D('1500') and l['ajuste_card'].aplicacao == D('1500'),
+  l['aplicacao'])
+t('o saldo final soma a aplicação', l['saldo_final'] == l0['saldo_final'] - l0['aplicacao'] + D('1500'),
+  (l['saldo_final'], l0['saldo_final']))
+t('o calculado fica guardado e a tela marca', l['aplicacao_calculado'] == l0['aplicacao_calculado']
+  and l['ajuste_card'].aplicacao_calculado == l0['aplicacao_calculado'] and r.context['tot']['aplicacao'] >= D('1500'))
+co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagamentos': '', 'transferencia': '300', 'aplicacao': '-1'})
+_, l = linha_sic(ca)
+t('aplicação negativa é recusada', l['aplicacao'] == D('1500'))
+co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'salvar', 'pagamentos': '', 'transferencia': '300', 'aplicacao': ''})
+_, l = linha_sic(ca)
+t('aplicação vazia volta ao calculado e mantém o resto', l['aplicacao'] == l0['aplicacao_calculado']
+  and l['transferencia'] == D('300') and l['ajuste_card'].aplicacao is None)
 co.post('/contas-a-pagar/acompanhamento/', {**ACOMP, 'acao': 'limpar'})
 _, l = linha_sic(ca)
 t('"voltar ao calculado" apaga o ajuste', l['ajuste_card'] is None and l['transferencia'] == antes_l['transferencia']

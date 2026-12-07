@@ -411,7 +411,7 @@ def painel(ini, fim):
 
 
 def aplicar_ajustes_do_acompanhamento(linhas, ini, fim):
-    """Pagamentos/transferência editados à mão no card (AjusteAcompanhamento do mesmo período) por cima do calculado.
+    """Pagamentos/transferência/aplicação editados à mão no card (AjusteAcompanhamento do mesmo período) por cima do calculado.
 
     Cada linha guarda o calculado em ``pagamentos_calculado``/``transferencia_calculado`` e o ajuste em ``ajuste_card``;
     o saldo final é refeito com os valores editados. ``base`` = aplicação + garantida + saldo (o que o saldo final parte).
@@ -421,9 +421,16 @@ def aplicar_ajustes_do_acompanhamento(linhas, ini, fim):
     ajustes = {a.banco: a for a in AjusteAcompanhamento.objects.filter(ini=ini, fim=fim).select_related('atualizado_por')}
     for b in linhas:
         b['pagamentos_calculado'], b['transferencia_calculado'] = b['pagamentos'], b['transferencia']
-        b['base'] = b['aplicacao'] + b['garantida'] + b['saldo']
+        b['aplicacao_calculado'] = b['aplicacao']
+        # A aplicação de uma conta do tipo Aplicação no Financeiro tem o lápis do saldo; as outras, o do card.
+        b['aplicacao_no_card'] = b.get('tipo_financeiro') != 'APLICACAO'
         a = ajustes.get(b['banco'])
         b['ajuste_card'] = a
+        if a is not None and a.aplicacao is not None and b['aplicacao_no_card']:
+            b['aplicacao'] = a.aplicacao
+            b['total'] = b['aplicacao'] + b['garantida'] + b['saldo']
+        b['base'] = b['aplicacao'] + b['garantida'] + b['saldo']
+        b['base_sem_aplicacao'] = b['garantida'] + b['saldo']
         if a is None:
             continue
         if a.pagamentos is not None:
@@ -438,8 +445,8 @@ class AjusteInvalido(ValueError):
     pass
 
 
-def salvar_ajuste_do_acompanhamento(ini, fim, banco, pagamentos, transferencia, calculado, user):
-    """Grava (ou apaga, se os dois vierem vazios) o que foi editado no card. ``calculado`` = (pagamentos, transf.)."""
+def salvar_ajuste_do_acompanhamento(ini, fim, banco, pagamentos, transferencia, calculado, user, aplicacao=None):
+    """Grava (ou apaga, se tudo vier vazio) o que foi editado no card. ``calculado`` = (pagamentos, transf.[, aplicação])."""
     from .models import AjusteAcompanhamento
 
     banco = (banco or '').strip()[:200]
@@ -449,17 +456,20 @@ def salvar_ajuste_do_acompanhamento(ini, fim, banco, pagamentos, transferencia, 
         raise AjusteInvalido('Período inválido.')
     if pagamentos is not None and pagamentos < 0:
         raise AjusteInvalido('Pagamentos não podem ser negativos.')
+    if aplicacao is not None and aplicacao < 0:
+        raise AjusteInvalido('A aplicação não pode ser negativa.')
     limite = regras.ZERO + 10 ** 12
-    for v in (pagamentos, transferencia):
+    for v in (pagamentos, transferencia, aplicacao):
         if v is not None and abs(v) > limite:
             raise AjusteInvalido('Valor alto demais.')
-    if pagamentos is None and transferencia is None:
+    if pagamentos is None and transferencia is None and aplicacao is None:
         AjusteAcompanhamento.objects.filter(ini=ini, fim=fim, banco=banco).delete()
         return None
     ajuste, _ = AjusteAcompanhamento.objects.update_or_create(
         ini=ini, fim=fim, banco=banco,
-        defaults={'pagamentos': pagamentos, 'transferencia': transferencia, 'pagamentos_calculado': calculado[0],
-                  'transferencia_calculado': calculado[1], 'atualizado_por': user})
+        defaults={'pagamentos': pagamentos, 'transferencia': transferencia, 'aplicacao': aplicacao,
+                  'pagamentos_calculado': calculado[0], 'transferencia_calculado': calculado[1],
+                  'aplicacao_calculado': calculado[2] if len(calculado) > 2 else None, 'atualizado_por': user})
     return ajuste
 
 

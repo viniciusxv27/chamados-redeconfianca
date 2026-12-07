@@ -172,7 +172,7 @@ def painel(request):
 @exige(OPERADOR)
 @require_POST
 def acompanhamento_ajustar(request):
-    """Editar pagamentos e transferência de um banco no card "Acompanhamento de contas" (vale para o período da tela).
+    """Editar pagamentos, transferência e aplicação de um banco no card "Acompanhamento de contas" (vale para o período da tela).
 
     acao=limpar volta ao calculado. O saldo final da linha passa a usar os valores editados.
     """
@@ -199,19 +199,25 @@ def acompanhamento_ajustar(request):
 
     try:
         if P.get('acao') == 'limpar':
-            pag = transf = None
+            pag = transf = apl = None
         else:
             pag, transf = valor('pagamentos', 'valor de pagamentos'), valor('transferencia', 'valor da transferência')
+            # 07/12/2026: saldo em Aplicação pelo card (a conta do tipo Aplicação no Financeiro segue pelo lápis do saldo).
+            apl = valor('aplicacao', 'valor da aplicação') if linha.get('aplicacao_no_card') else None
+            if apl is not None and apl == linha['aplicacao_calculado']:
+                apl = None
             # Igual ao calculado não é ajuste: fica vazio (continua acompanhando o cálculo).
             if pag is not None and pag == linha['pagamentos_calculado']:
                 pag = None
             if transf is not None and transf == linha['transferencia_calculado']:
                 transf = None
         servicos.salvar_ajuste_do_acompanhamento(ini, fim, banco, pag, transf,
-                                                 (linha['pagamentos_calculado'], linha['transferencia_calculado']),
-                                                 request.user)
-        messages.success(request, f'{linha["nome"]}: ' + ('valores calculados de volta.' if pag is None and transf is None
-                                                          else 'pagamentos/transferência atualizados.'))
+                                                 (linha['pagamentos_calculado'], linha['transferencia_calculado'],
+                                                  linha['aplicacao_calculado']),
+                                                 request.user, aplicacao=apl)
+        messages.success(request, f'{linha["nome"]}: ' + ('valores calculados de volta.'
+                                                          if pag is None and transf is None and apl is None
+                                                          else 'aplicação/pagamentos/transferência atualizados.'))
     except (Invalido, servicos.AjusteInvalido) as exc:
         messages.error(request, str(exc))
     return redirect(destino)
