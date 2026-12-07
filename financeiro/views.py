@@ -21,7 +21,8 @@ from contagem_caixa.permissions import lojas as todas_as_lojas
 from . import servicos
 from .models import (RateioTitulo, Baixa, ContaBancaria, DespesaMesTitulo, ExtratoLinha, LogFinanceiro, PlanoConta,
                      RecebivelCartao, Titulo)
-from .permissoes import AREAS, e_superadmin, exige, filtrar_por_loja, lojas_permitidas, pode, pode_piscofins, ve_loja
+from .permissoes import (AREAS, e_superadmin, exige, filtrar_por_loja, lojas_permitidas, pode, pode_fluxo_diario,
+                         pode_piscofins, ve_loja)
 
 ZERO = Decimal('0.00')
 TAMANHO_MAXIMO = 15 * 1024 * 1024
@@ -98,7 +99,7 @@ def _contexto_base(request, aba):
         'baixas.baixar', 'baixas.estornar', 'bancos.ver', 'bancos.editar', 'bancos.lancar', 'conciliacao.ver',
         'conciliacao.conciliar', 'cartoes.ver', 'cartoes.conciliar', 'plano.ver', 'plano.editar', 'auditoria.ver',
         'caixa.ver', 'notas.ver', 'notas.emitir', 'notas.cancelar')}, 'pode_baixas': pode_baixas, 'pode_fechamento': pode_fech,
-        'pode_piscofins': pode_pis}
+        'pode_piscofins': pode_pis, 'pode_fluxo': pode_fluxo_diario(user)}
 
 
 # Menu lateral do Financeiro: (título do grupo, [(aba, rótulo, ícone, condição)]). A aba é também o nome da URL.
@@ -109,7 +110,8 @@ _MENU = [
                 ('recorrentes', 'Recorrentes', 'fa-repeat', 'recorrentes'),
                 ('receber', 'A receber', 'fa-hand-holding-dollar', 'receber'),
                 ('recebidas', 'Recebidas', 'fa-circle-check', 'receber'),
-                ('baixas', 'Baixa de títulos', 'fa-list-check', '_baixas')]),
+                ('baixas', 'Baixa de títulos', 'fa-list-check', '_baixas'),
+                ('fluxo', 'Fluxo Diário', 'fa-money-bill-transfer', '_fluxo')]),
     ('Caixa e bancos', [('caixa', 'Caixa das lojas', 'fa-store', 'caixa'),
                         ('fechamento', 'Fechamento de caixa', 'fa-cash-register', '_fechamento'),
                         ('bancos', 'Contas bancárias', 'fa-building-columns', 'bancos'),
@@ -123,17 +125,22 @@ _MENU = [
 ]
 
 
+# Itens do menu que moram em outro app (a URL não é financeiro:<aba>).
+_URL_FORA = {'fluxo': 'contas_pagar:painel'}
+
+
 def _menu_grupos(user, aba, areas, pode_baixas, pode_fech, pode_pis):
     """Grupos do menu lateral só com o que a pessoa pode abrir, e o item da tela atual."""
     extra = {'sempre': True, '_baixas': pode_baixas, '_fechamento': pode_fech, '_piscofins': pode_pis,
-             '_superadmin': e_superadmin(user)}
+             '_superadmin': e_superadmin(user), '_fluxo': pode_fluxo_diario(user)}
     grupos, atual = [], None
     for titulo, itens in _MENU:
         visiveis = []
         for chave, rotulo, icone, cond in itens:
             if not (extra[cond] if cond in extra else cond in areas):
                 continue
-            item = {'aba': chave, 'rotulo': rotulo, 'icone': icone, 'url': reverse(f'financeiro:{chave}'), 'grupo': titulo}
+            url = reverse(_URL_FORA.get(chave, f'financeiro:{chave}'))
+            item = {'aba': chave, 'rotulo': rotulo, 'icone': icone, 'url': url, 'grupo': titulo}
             visiveis.append(item)
             if chave == aba:
                 atual = item
@@ -244,8 +251,12 @@ def _projecao(titulos, hoje, ve_pagar, ve_receber):
 def painel(request):
     from .permissoes import chaves_de
     if not e_superadmin(request.user) and not chaves_de(request.user):
-        # Só tem o Fechamento de caixa ou o PIS/Cofins: o painel estaria vazio.
-        return redirect('financeiro:fechamento' if _pode_ver_fechamento(request.user) else 'financeiro:piscofins')
+        # Só tem o Fechamento de caixa, o PIS/Cofins ou o Fluxo Diário: o painel estaria vazio.
+        if _pode_ver_fechamento(request.user):
+            return redirect('financeiro:fechamento')
+        if pode_piscofins(request.user) or not pode_fluxo_diario(request.user):
+            return redirect('financeiro:piscofins')
+        return redirect('contas_pagar:painel')
     hoje = timezone.localdate()
     semana = hoje + timedelta(days=7)
     user = request.user
@@ -547,12 +558,15 @@ def _ler_titulo(request, tipo, titulo=None):
     loja_id = p.get('loja') or ''
     campos['loja'] = None
     if loja_id.isdigit():
+        # Centro de custo (07/12/2026): a loja liberada ou, para quem vê todas, qualquer setor do portal.
         campos['loja'] = lojas_do(request.user).filter(pk=int(loja_id)).first()
         if campos['loja'] is None:
-            raise Invalido('Loja fora das suas lojas liberadas.')
+            campos['loja'] = next((s for s in setores_do_filtro(request.user) if s.pk == int(loja_id)), None)
+        if campos['loja'] is None:
+            raise Invalido('Centro de custo fora das suas lojas liberadas.')
     elif (lojas_permitidas(request.user) is not None and p.get('ratear') != '1'
           and not (titulo is not None and titulo.rateios.exists())):
-        raise Invalido('Escolha a loja do título.')
+        raise Invalido('Escolha o centro de custo do título.')
     conta_id = p.get('conta_prevista') or ''
     campos['conta_prevista'] = ContaBancaria.objects.filter(pk=int(conta_id)).first() if conta_id.isdigit() else None
     return campos

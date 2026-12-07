@@ -936,17 +936,7 @@
                             </a>
                         </li>
                         {% endif %}
-                        {% if contas_pagar_liberado %}
-                        <li>
-                            <a href="{% url 'contas_pagar:painel' %}" data-rota="{% url 'contas_pagar:painel' %}"
-                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
-                                <i class="fas fa-file-invoice-dollar text-emerald-400 flex-shrink-0 w-5 text-center"></i>
-                                <span class="text-sm flex-1">Contas a Pagar</span>
-                                <div class="tooltip-collapsed">Contas a Pagar</div>
-                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-emerald-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
-                            </a>
-                        </li>
-                        {% endif %}
+                        {% comment %}Contas a Pagar saiu daqui em 07/12/2026: virou o "Fluxo Diário" dentro do Financeiro.{% endcomment %}
                         {% if can_access_contestacao_menu %}
                         <li>
                             <a href="{% url 'contestacao:exclusion_list' %}" data-rota="{% url 'contestacao:exclusion_list' %}"

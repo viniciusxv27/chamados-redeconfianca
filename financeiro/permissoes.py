@@ -98,7 +98,16 @@ def pode_entrar(user):
     if e_superadmin(user) or bool(chaves_de(user)):
         return True
     from .fechamento import pode_ver                       # quem só tem o Fechamento de caixa
-    return pode_ver(user) or pode_piscofins(user)
+    return pode_ver(user) or pode_piscofins(user) or pode_fluxo_diario(user)
+
+
+def pode_fluxo_diario(user):
+    """Fluxo Diário (o antigo Contas a Pagar, /contas-a-pagar/, no Financeiro desde 07/12/2026): a regra dele."""
+    try:
+        from contas_pagar.permissoes import pode_ver
+        return pode_ver(user)
+    except Exception:  # noqa: BLE001 — tabela ainda não migrada: o menu não pode cair
+        return False
 
 
 def pode_piscofins(user):

@@ -69,11 +69,13 @@
                     <select name="plano" class="fin-input" data-busca data-busca-placeholder="Digite o código ou o nome da conta…"><option value="">—</option>
                         {% for p in planos %}<option value="{{ p.id }}" {% if t.plano_id == p.id %}selected{% endif %}>{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select>
                     {% if not planos %}<p class="text-[11px] text-gray-400 mt-1">O plano de contas está vazio — crie em "Plano de contas".</p>{% endif %}</div>
-                <div class="col-span-2"><div class="flex items-center justify-between gap-2"><label class="fin-label">Loja</label>
+                <div class="col-span-2"><div class="flex items-center justify-between gap-2"><label class="fin-label">Centro de custo</label>
                     {% if not titulo %}<label class="text-xs text-gray-600 inline-flex items-center gap-1.5 mb-1 cursor-pointer"><input type="checkbox" name="ratear" value="1" class="accent-emerald-600" data-rateio-liga>Ratear entre lojas</label>{% endif %}</div>
                     {% if titulo and rateios %}<p class="text-[11px] text-emerald-700 mb-1"><i class="fas fa-chart-pie mr-1"></i>Com rateio: a loja segue o rateio (edite pelo botão "Editar rateio").</p>{% endif %}
-                    <select name="loja" class="fin-input" data-rateio-loja-unica {% if titulo and rateios %}disabled{% endif %}><option value="">Escritório / sem loja</option>
-                        {% for l in lojas %}<option value="{{ l.id }}" {% if t.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></div>
+                    <select name="loja" class="fin-input" data-rateio-loja-unica {% if titulo and rateios %}disabled{% endif %}><option value="">Escritório / sem centro de custo</option>
+                        {% comment %}07/12/2026: "invés do campo Loja, coloque Centro de Custo, e deve puxar todos os setores também" (setores só para quem vê todas as lojas).{% endcomment %}
+                        {% if setores_filtro %}<optgroup label="Lojas">{% endif %}{% for l in lojas %}<option value="{{ l.id }}" {% if t.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}{% if setores_filtro %}</optgroup>
+                        <optgroup label="Setores">{% for l in setores_filtro %}<option value="{{ l.id }}" {% if t.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</optgroup>{% endif %}</select></div>
                 {% if not titulo %}
                 <div class="col-span-2 sm:col-span-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3" data-rateio hidden>
                     <div class="flex items-center justify-between gap-2 flex-wrap mb-2">

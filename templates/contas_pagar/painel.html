@@ -92,7 +92,7 @@
             <td class="num nw {% if b.pagamentos %}neg{% else %}mudo{% endif %}" data-acomp-pagamentos><span class="cp-ac-ver">{% if b.pagamentos %}{{ b.pagamentos|brl }}{% else %}—{% endif %}{% if b.ajuste_card.pagamentos is not None %} <i class="fas fa-pen cp-editado" data-editado title="Editado à mão{% if b.ajuste_card.atualizado_por %} por {{ b.ajuste_card.atualizado_por.get_full_name|default:b.ajuste_card.atualizado_por.username }}{% endif %} · calculado: {{ b.pagamentos_calculado|brl }}" aria-label="Editado à mão"></i>{% endif %}</span>
                 {% if cp_operar %}<input class="cp-campo cp-ac-edita" form="fac{{ forloop.counter }}" name="pagamentos" value="{{ b.pagamentos|moeda_campo }}" inputmode="decimal" placeholder="0,00" aria-label="Pagamentos de {{ b.nome }}" data-acomp-campo="pagamentos">{% endif %}</td>
             <td class="num nw {% if not b.transferencia %}mudo{% elif b.transferencia < 0 %}neg{% else %}pos{% endif %}" data-acomp-transferencia><span class="cp-ac-ver">{% if b.transferencia %}{{ b.transferencia|brl }}{% else %}—{% endif %}{% if b.ajuste_card.transferencia is not None %} <i class="fas fa-pen cp-editado" data-editado title="Editado à mão{% if b.ajuste_card.atualizado_por %} por {{ b.ajuste_card.atualizado_por.get_full_name|default:b.ajuste_card.atualizado_por.username }}{% endif %} · calculado: {{ b.transferencia_calculado|brl }}" aria-label="Editado à mão"></i>{% endif %}</span>
-                {% if cp_operar %}<input class="cp-campo cp-ac-edita" form="fac{{ forloop.counter }}" name="transferencia" value="{{ b.transferencia|moeda_campo }}" inputmode="decimal" placeholder="0,00" aria-label="Transferência de {{ b.nome }} (negativo = saiu)" title="Negativo = saiu da conta; positivo = entrou" data-acomp-campo="transferencia">{% endif %}</td>
+                {% if cp_operar %}<input class="cp-campo cp-ac-edita" form="fac{{ forloop.counter }}" name="transferencia" value="{{ b.transferencia|moeda_campo }}" inputmode="text" autocomplete="off" placeholder="0,00 ou -100-100" aria-label="Transferência de {{ b.nome }} (negativo = saiu)" title="Negativo = saiu da conta; positivo = entrou. Pode fazer conta: -100-100 = -200,00" data-acomp-campo="transferencia">{% endif %}</td>
             <td class="num nw {% if b.saldo_final < 0 %}neg{% elif b.saldo_final > 0 %}pos{% else %}mudo{% endif %}" data-acomp-final><b>{{ b.saldo_final|brl }}</b></td>
             {% if cp_operar %}<td class="num nw cp-ac-acoes">
                 <form method="post" action="{% url 'contas_pagar:acompanhamento_ajustar' %}" id="fac{{ forloop.counter }}">{% csrf_token %}
@@ -166,12 +166,27 @@
   });
 
   // editar pagamentos e transferência da linha: o saldo final acompanha enquanto digita
+  var umNumero = function (t) {
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    var n = Number(t); return t !== '' && isFinite(n) ? n : NaN;
+  };
+  // aceita conta de somar e subtrair: "-100-100" = -200 (07/12/2026)
   var numero = function (t) {
     t = String(t || '').replace(/R\$|\s/g, '');
     if (!t) return 0;
-    var neg = t.charAt(0) === '-'; if (neg) t = t.slice(1);
-    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
-    var n = Number(t); return isFinite(n) ? (neg ? -n : n) : NaN;
+    var partes = t.match(/[+-]?[^+-]*/g).filter(function (p) { return p !== ''; }), total = 0;
+    for (var i = 0; i < partes.length; i++) {
+      var p = partes[i], sinal = 1;
+      if (p.charAt(0) === '-' || p.charAt(0) === '+') { sinal = p.charAt(0) === '-' ? -1 : 1; p = p.slice(1); }
+      var n = umNumero(p); if (isNaN(n)) return NaN;
+      total += sinal * n;
+    }
+    return Math.round(total * 100) / 100;
+  };
+  var CAMPO = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var resolverConta = function (c) {  // ao sair do campo, a conta vira o resultado
+    if (!/\d[+-]/.test(String(c.value).replace(/\s/g, ''))) return;
+    var v = numero(c.value); if (!isNaN(v)) c.value = CAMPO.format(v);
   };
   $$('[data-acomp-editar]').forEach(function (b) {
     var tr = b.closest('tr'), final = $('[data-acomp-final]', tr), original = final.innerHTML;
@@ -189,6 +204,7 @@
     });
     [pag, tra].forEach(function (c) {
       c.addEventListener('input', previa);
+      c.addEventListener('blur', function () { resolverConta(c); previa(); });
       c.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') fechar();
         if (e.key === 'Enter') { e.preventDefault(); var f = document.getElementById(c.getAttribute('form')); f.requestSubmit ? f.requestSubmit($('[value="salvar"]', tr)) : f.submit(); }

@@ -28,10 +28,17 @@ MAX_ARQUIVO = 15 * 1024 * 1024
 
 
 def _ctx(request, aba, **extra):
-    c = contexto(request.user)
-    c['aba'] = aba
+    c = _casca_financeiro(request)
+    c.update(contexto(request.user))
+    c['cp_aba'] = aba
     c.update(extra)
     return c
+
+
+def _casca_financeiro(request):
+    """Menu do Financeiro em volta da tela (07/12/2026: "Contas a Pagar" virou "Fluxo Diário" do Financeiro)."""
+    from financeiro.views import _contexto_base
+    return _contexto_base(request, 'fluxo')
 
 
 def _data(v):
@@ -172,8 +179,6 @@ def acompanhamento_ajustar(request):
     from datetime import date as _date
 
     from financeiro.views import Invalido
-    from financeiro.views_banco import _com_sinal
-
     P = request.POST
     voltar = P.get('voltar') or ''
     destino = voltar if voltar.startswith('/contas-a-pagar/') else reverse('contas_pagar:painel')
@@ -190,7 +195,7 @@ def acompanhamento_ajustar(request):
 
     def valor(campo, rotulo):
         bruto = (P.get(campo) or '').strip()
-        return None if not bruto else _com_sinal(bruto, campo=rotulo)
+        return None if not bruto else conta_de_valores(bruto, rotulo)
 
     try:
         if P.get('acao') == 'limpar':
@@ -210,6 +215,31 @@ def acompanhamento_ajustar(request):
     except (Invalido, servicos.AjusteInvalido) as exc:
         messages.error(request, str(exc))
     return redirect(destino)
+
+
+def conta_de_valores(texto, rotulo='valor'):
+    """'-100-100' → -200; '1.000,50+20' → 1020,50 (07/12/2026: "devo poder colocar, exemplo -100-100 e dar o
+    resultado"). Só soma e subtração; cada parcela no formato da tela (1.234,56). Levanta Invalido."""
+    import re as _re
+    from decimal import Decimal as _D
+
+    from financeiro.views import Invalido, dinheiro
+    bruto = str(texto or '').replace('R$', '').replace(' ', '')
+    if not bruto:
+        raise Invalido(f'Informe o {rotulo}.')
+    partes = _re.findall(r'([+-]?)([^+-]*)', bruto)
+    total, alguma = _D(0), False
+    for sinal, numero in partes:
+        if not sinal and not numero:
+            continue
+        if not numero:
+            raise Invalido(f'{rotulo.capitalize()}: conta incompleta ("{bruto[:30]}").')
+        v = dinheiro(numero, campo=rotulo, obrigatorio=True)
+        total += -v if sinal == '-' else v
+        alguma = True
+    if not alguma:
+        raise Invalido(f'Informe o {rotulo}.')
+    return total
 
 
 @login_required

@@ -287,6 +287,17 @@ try:
                                                'rateio_outra': ['', ''], 'rateio_valor': ['100,00', '200,00']})
         t('… nem rateia para eles', not Titulo.objects.filter(descricao='ZZ Rateio Setor B').exists())
 
+        print('\n== CENTRO DE CUSTO NO LANÇAMENTO (07/12/2026) ==')
+        html = cc.get('/financeiro/pagar/').content.decode()
+        t('o campo virou "Centro de custo" com os setores', '>Centro de custo</label>' in html
+          and f'<option value="{setor_rh.id}" >ZZ Setor RH Fin</option>' in html, setor_rh.id)
+        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ CC Setor', 'vencimento': venc.isoformat(), 'valor': '80,00',
+                                           'parcelas': '1', 'loja': setor_rh.id})
+        t('lança com um setor como centro de custo', Titulo.objects.filter(descricao='ZZ CC Setor', loja=setor_rh).exists())
+        cb.post('/financeiro/pagar/novo/', {'descricao': 'ZZ CC Setor B', 'vencimento': venc.isoformat(), 'valor': '80,00',
+                                           'parcelas': '1', 'loja': setor_rh.id})
+        t('quem tem loja restrita não lança em setor', not Titulo.objects.filter(descricao='ZZ CC Setor B').exists())
+
         print('\n== FILTRO FORMA DE PAGAMENTO (07/12/2026) ==')
         Titulo.objects.filter(descricao='ZZ Rateio Setor').update(forma='PIX')
         html = cc.get('/financeiro/pagar/').content.decode()
