@@ -127,12 +127,12 @@ t('novembro/2026 tem 23 DU (sem 02, 15 e 20/11)', dias_uteis_do_mes(2026, 11) ==
 t('abril/2026 tira a Sexta-feira Santa (03/04) e Tiradentes', dias_uteis_do_mes(2026, 4) == 24, dias_uteis_do_mes(2026, 4))
 
 print('\n== DIVISÃO COM PROPORCIONAL E SEM META ==')
-# 3 consultores, meta 9.000: base 3.000; proporcional 13/26 DU = 50% → 1.500; sem meta → 0; o cheio fica com o resto.
+# 3 consultores, meta 9.000, pesos 1 / 0,5 / 0 (soma 1,5 → 6.000 por peso): 6.000, 3.000 e 0 (regra de 07/12/2026).
 r = gm.dividir_meta_loja(D('9000'), [('a', 100), ('b', D(100) * 13 / 26), ('c', 0)])
 partes = {k: v for k, _p, v in r}
-t('proporcional 13 de 26 DU = metade da base (1.500)', partes['b'] == D('1500.00'), partes)
+t('proporcional 13 de 26 DU = metade do de 100% (3.000)', partes['b'] == D('3000.00'), partes)
 t('sem meta fica com 0', partes['c'] == D('0.00'))
-t('o cheio fica com o resto e fecha 9.000', partes['a'] == D('7500.00') and sum(partes.values()) == D('9000'))
+t('o de 100% fica com 6.000 e fecha 9.000', partes['a'] == D('6000.00') and sum(partes.values()) == D('9000'))
 r = gm.dividir_meta_loja(D('100'), [('a', 0), ('b', 0)])
 t('todos sem meta: ninguém recebe (a falta aparece no quadro)', [v for _, _, v in r] == [0, 0])
 r = gm.dividir_meta_loja(D('1000'), [('a', D('46.15')), ('b', 0), ('c', 80)])
@@ -244,8 +244,8 @@ for loja, pilar, meta, nova in ((loja_a, 'movel', '9000', None), (loja_a, 'sva',
     MetaLoja.objects.create(competencia=comp, loja=loja, pilar=pilar, meta=D(meta), nova_meta=nova)
 res = gm.dividir_e_gravar(comp, loja_a, 'movel', chefe)
 movel = {m.colaborador_id: m for m in MetaConsultor.objects.filter(competencia=comp, loja=loja_a, pilar='movel')}
-t('Salvar do Gerenciamento: Ana 7.500, Bia 1.500 (13/26 DU), Caio 0 (sem meta)',
-  movel[ana.id].meta == D('7500') and movel[bia.id].meta == D('1500') and movel[caio.id].meta == 0,
+t('Salvar do Gerenciamento: Ana 6.000, Bia 3.000 (13/26 DU = peso 0,5), Caio 0 (sem meta)',
+  movel[ana.id].meta == D('6000') and movel[bia.id].meta == D('3000') and movel[caio.id].meta == 0,
   {k: v.meta for k, v in movel.items()})
 t('o percentual gravado é o arredondado (50) e a resposta vai em JSON',
   movel[bia.id].percentual == 50 and json.dumps(res) and res['itens'][1]['percentual'] == 50.0)
@@ -253,9 +253,9 @@ n_hist = HistoricoMeta.objects.filter(competencia=comp).count()
 divididas = gm.fechar(comp, chefe)
 comp.refresh_from_db()
 t('fechar divide o que faltava (Alfa SVA e Fixa, Beta Móvel)', comp.fechada and divididas == 3, divididas)
-t('… sem refazer o que já estava dividido', MetaConsultor.objects.get(pk=movel[ana.id].pk).meta == D('7500'))
-t('Fixa dividida em inteiros (30 ÷ 3 = base 10: Bia 50% = 5, Caio 0, Ana 25)', sorted(MetaConsultor.objects.filter(
-    competencia=comp, loja=loja_a, pilar='fixa').values_list('meta', flat=True)) == [0, 5, 25])
+t('… sem refazer o que já estava dividido', MetaConsultor.objects.get(pk=movel[ana.id].pk).meta == D('6000'))
+t('Fixa dividida em inteiros (30 ÷ pesos 1,5 = 20 por peso: Bia 50% = 10, Caio 0, Ana 20)', sorted(MetaConsultor.objects.filter(
+    competencia=comp, loja=loja_a, pilar='fixa').values_list('meta', flat=True)) == [0, 10, 20])
 t('Beta: Davi fica com tudo', MetaConsultor.objects.get(competencia=comp, loja=loja_b, pilar='movel').meta == D('1000'))
 t('fica no histórico como "Fechar competência"',
   HistoricoMeta.objects.filter(competencia=comp, origem='Fechar competência', campo='divisao_consultores').count() == 3)
@@ -283,24 +283,24 @@ t('o topo mostra "Metas de <mês>" com a competência fechada', f'Metas de {meta
 bloco = html.split(f'data-metas-mes="{A.id}"')[1].split('</details>')[0]
 t('o card da Alfa tem a tabela com os 7 pilares e um campo por consultor e pilar',
   bloco.count(f'data-mm-pessoa="{ana.id}"') == 7 and 'Eletrônicos' in bloco and 'Meta da loja' in bloco)
-t('Ana: Móvel 7500 e Fixa 25 nos campos',
-  f'value="7500" data-valor="7500"\n                       data-mm-pessoa="{ana.id}" data-mm-pilar="movel"' in bloco
-  and f'value="25" data-valor="25"\n                       data-mm-pessoa="{ana.id}" data-mm-pilar="fixa"' in bloco)
+t('Ana: Móvel 6000 e Fixa 20 nos campos',
+  f'value="6000" data-valor="6000"\n                       data-mm-pessoa="{ana.id}" data-mm-pilar="movel"' in bloco
+  and f'value="20" data-valor="20"\n                       data-mm-pessoa="{ana.id}" data-mm-pilar="fixa"' in bloco)
 t('Gerente não tem linha de meta', f'data-mm-pessoa="{gerente.id}"' not in bloco)
 t('tudo distribuído: "fechou" e o selo verde', 'meta da loja distribuída' in bloco and 'mm-falta' not in bloco)
 t('quem só vê o quadro vê os campos desabilitados',
   'disabled' in cl.get('/quadro-hc/').content.decode().split(f'data-mm-pessoa="{ana.id}"')[1][:200])
 
 url = '/quadro-hc/meta-do-mes/'
-r = post_json(cs, url, {'colaborador': ana.id, 'setor': A.id, 'pilar': 'movel', 'meta': '7.000',
+r = post_json(cs, url, {'colaborador': ana.id, 'setor': A.id, 'pilar': 'movel', 'meta': '5.500',
                         'competencia': comp.codigo})
 j = r.json()
-t('editar Móvel da Ana para 7.000 grava', r.status_code == 200 and MetaConsultor.objects.get(
-    competencia=comp, loja=loja_a, pilar='movel', colaborador=ana).meta == D('7000'), r.content[:300])
+t('editar Móvel da Ana para 5.500 grava', r.status_code == 200 and MetaConsultor.objects.get(
+    competencia=comp, loja=loja_a, pilar='movel', colaborador=ana).meta == D('5500'), r.content[:300])
 t('… e avisa que falta R$ 500 para a meta da loja', j.get('situacao') == 'falta' and j.get('falta') == 500.0
   and j.get('soma') == 8500.0, j)
 t('… fica no histórico do Gerenciamento de metas', HistoricoMeta.objects.filter(
-    competencia=comp, campo='meta_consultor', origem='Quadro de HC (à mão)', depois__contains='7000').exists())
+    competencia=comp, campo='meta_consultor', origem='Quadro de HC (à mão)', depois__contains='5500').exists())
 carga.refresh_from_db()
 pdv = {e.pilar: e for e in carga.entries.filter(sheet_type=PDV, store_name='ZZ ALFÁ')}
 t('Power BI: a Alfa mantém o nome da carga (com acento) e a meta da loja do Gerenciamento',
@@ -309,8 +309,8 @@ t('… com CN e COORDENAÇÃO na linha', pdv['MOVEL'].row_data.get('COORDENAÇÃ
   and pdv['MOVEL'].row_data.get('CN') == 2, pdv['MOVEL'].row_data)
 t('… pilar que o Gerenciamento não tem fica como veio (Seguro 700)', pdv['SEGURO'].goal_value == D('700'))
 cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
-t('CN: a Ana com o nome como estava na carga e o Móvel novo (7.000)', cn[('ANA  ZZ', 'MOVEL')].goal_value == D('7000'), cn)
-t('CN: Bia (proporcional) com % CN 50%', cn[('BIA ZZ', 'MOVEL')].goal_value == D('1500')
+t('CN: a Ana com o nome como estava na carga e o Móvel novo (5.500)', cn[('ANA  ZZ', 'MOVEL')].goal_value == D('5500'), cn)
+t('CN: Bia (proporcional) com % CN 50%', cn[('BIA ZZ', 'MOVEL')].goal_value == D('3000')
   and cn[('BIA ZZ', 'MOVEL')].row_data.get('% CN') == '50%')
 t('CN: sem meta (Caio, 0) não vira linha', not any(n == 'CAIO ZZ' for n, _p in cn))
 t('CN: pilar não dividido fica como veio (Seguro do VELHO)', ('VELHO ZZ', 'SEGURO') in cn)
@@ -363,9 +363,9 @@ def metas(loja, pilar):
     return {m.colaborador_id: m.meta for m in MetaConsultor.objects.filter(competencia=comp, loja=loja, pilar=pilar)}
 
 
-# Hoje: Ana 100%, Bia Proporcional 50%, Caio Sem meta. Móvel da Alfa: Ana 7.000 (à mão), Bia 1.500, Caio tirado.
+# Hoje: Ana 100%, Bia Proporcional 50%, Caio Sem meta. Móvel da Alfa: Ana 5.500 (à mão), Bia 3.000, Caio tirado.
 r = power_bi_sync.sincronizar(comp, chefe)
-t('sincronizar sem regra trocada não refaz nada', r['regras_refeitas'] == 0 and mc(loja_a, 'movel', ana).meta == D('7000'), r)
+t('sincronizar sem regra trocada não refaz nada', r['regras_refeitas'] == 0 and mc(loja_a, 'movel', ana).meta == D('5500'), r)
 
 # Caio sai de "Sem meta" e vai para 100% no quadro, com a competência do mês fechada.
 r = post_json(cs, '/quadro-hc/meta/', {'colaborador': caio.id, 'percentual': '100'})
@@ -373,21 +373,21 @@ j = r.json()
 t('trocar a regra no quadro refaz as metas da loja dele e avisa', r.status_code == 200 and j.get('metas_mes')
   and j['metas_mes']['refeitas'] == 2 and 'dividida de novo' in j.get('msg', ''), r.content[:400])
 sva = metas(loja_a, 'sva')
-t('SVA 3.000 refeito pela regra: base 1.000, Bia 50% = 500, Ana e Caio (100%) 1.250',
-  sva == {ana.id: D('1250'), bia.id: D('500'), caio.id: D('1250')}, sva)
-t('Fixa 30 refeita em inteiros: Bia 5, Ana 13 e Caio 12 (fecha 30)',
-  metas(loja_a, 'fixa') == {ana.id: 13, bia.id: 5, caio.id: 12}, metas(loja_a, 'fixa'))
+t('SVA 3.000 refeito pela regra: pesos 2,5 → Ana e Caio (100%) 1.200, Bia 50% = 600',
+  sva == {ana.id: D('1200'), bia.id: D('600'), caio.id: D('1200')}, sva)
+t('Fixa 30 refeita em inteiros: pesos 2,5 → Ana e Caio 12, Bia 6 (fecha 30)',
+  metas(loja_a, 'fixa') == {ana.id: 12, bia.id: 6, caio.id: 12}, metas(loja_a, 'fixa'))
 t('o percentual gravado do Caio passa a 100', mc(loja_a, 'sva', caio).percentual == 100)
-t('Móvel (ninguém com regra trocada nele) mantém o acerto à mão da Ana', mc(loja_a, 'movel', ana).meta == D('7000'))
+t('Móvel (ninguém com regra trocada nele) mantém o acerto à mão da Ana', mc(loja_a, 'movel', ana).meta == D('5500'))
 t('fica no histórico como "Regra de meta do CN mudou"', HistoricoMeta.objects.filter(
     competencia=comp, origem=gm.ORIGEM_REGRAS, campo='divisao_consultores').count() == 2)
 p_sva = next(p for p in j['metas_mes']['pilares'] if p['pilar'] == 'sva')
 t('a resposta traz os campos e a conta da loja para a tela redesenhar',
-  p_sva['setor'] == A.id and p_sva['campos'].get(str(caio.id)) == '1250' and p_sva['situacao'] == 'ok', p_sva)
+  p_sva['setor'] == A.id and p_sva['campos'].get(str(caio.id)) == '1200' and p_sva['situacao'] == 'ok', p_sva)
 cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
-t('Power BI: Caio entra no SVA com 1.250 e % CN 100%', ('CAIO ZZ', 'SVA') in cn
-  and cn[('CAIO ZZ', 'SVA')].goal_value == D('1250') and cn[('CAIO ZZ', 'SVA')].row_data.get('% CN') == '100%', cn.keys())
-t('Power BI: Ana no SVA com 1.250', cn[('ANA  ZZ', 'SVA')].goal_value == D('1250'))
+t('Power BI: Caio entra no SVA com 1.200 e % CN 100%', ('CAIO ZZ', 'SVA') in cn
+  and cn[('CAIO ZZ', 'SVA')].goal_value == D('1200') and cn[('CAIO ZZ', 'SVA')].row_data.get('% CN') == '100%', cn.keys())
+t('Power BI: Ana no SVA com 1.200', cn[('ANA  ZZ', 'SVA')].goal_value == D('1200'))
 r = post_json(cs, '/quadro-hc/meta/', {'colaborador': caio.id, 'percentual': '100'})
 t('mesma regra de novo: nada a refazer', r.status_code == 200 and r.json().get('metas_mes') is None)
 
@@ -395,13 +395,13 @@ t('mesma regra de novo: nada a refazer', r.status_code == 200 and r.json().get('
 MetaProporcional.objects.filter(colaborador=bia).update(modo='', percentual=80, dias_uteis=None, dias_uteis_mes=None)
 r = post_json(cs, url, {'colaborador': ana.id, 'setor': A.id, 'pilar': 'movel', 'meta': '6500', 'competencia': comp.codigo})
 movel = metas(loja_a, 'movel')
-t('editar à mão com regra velha na loja: refaz pela regra (Bia 80% = 2.400, Caio 3.300) e grava o digitado (Ana 6.500)',
-  r.status_code == 200 and movel == {ana.id: D('6500'), bia.id: D('2400'), caio.id: D('3300')}, (r.content[:200], movel))
+t('editar à mão com regra velha na loja: refaz pela regra (pesos 2,8: Bia 80% = 2.571,42, Caio 3.214,29) e grava o digitado (Ana 6.500)',
+  r.status_code == 200 and movel == {ana.id: D('6500'), bia.id: D('2571.42'), caio.id: D('3214.29')}, (r.content[:200], movel))
 t('… e a sincronização logo depois não desfaz o digitado', mc(loja_a, 'movel', ana).meta == D('6500'))
-t('… a sincronização refez os outros pilares pela regra nova (SVA: Bia 800, Ana e Caio 1.100)',
-  metas(loja_a, 'sva') == {ana.id: D('1100'), bia.id: D('800'), caio.id: D('1100')}, metas(loja_a, 'sva'))
+t('… a sincronização refez os outros pilares pela regra nova (SVA: Bia 857,14, Ana e Caio 1.071,43)',
+  metas(loja_a, 'sva') == {ana.id: D('1071.43'), bia.id: D('857.14'), caio.id: D('1071.43')}, metas(loja_a, 'sva'))
 cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
-t('Power BI e cadastro com a Bia em 80%', cn[('BIA ZZ', 'SVA')].goal_value == D('800')
+t('Power BI e cadastro com a Bia em 80%', cn[('BIA ZZ', 'SVA')].goal_value == D('857.14')
   and cn[('BIA ZZ', 'MOVEL')].row_data.get('% CN') == '80%' and User.objects.get(pk=bia.pk).pcn == '80%')
 r = power_bi_sync.sincronizar(comp, chefe)
 t('sincronizar de novo: nada a refazer, o digitado fica', r['regras_refeitas'] == 0
@@ -412,11 +412,11 @@ MetaProporcional.objects.update_or_create(colaborador=caio, defaults={'percentua
 prev = power_bi_sync.previa(comp, chefe)
 alfa = next(x for x in prev['previa'] if x['loja'].id == loja_a.id)
 caio_prev = next(c for c in alfa['consultores'] if c['nome'] == 'CAIO ZZ')
-t('prévia: Caio 60% no SVA = 600 (Ana 1.600, Bia 800)', caio_prev['metas']['sva']['novo'] == D('600')
+t('prévia: Caio 60% no SVA = 750 (Ana 1.250, Bia 1.000)', caio_prev['metas']['sva']['novo'] == D('750')
   and caio_prev['pct'] == 60, caio_prev)
-t('prévia não grava nada', mc(loja_a, 'sva', caio).meta == D('1100') and mc(loja_a, 'sva', caio).percentual == 100)
+t('prévia não grava nada', mc(loja_a, 'sva', caio).meta == D('1071.43') and mc(loja_a, 'sva', caio).percentual == 100)
 power_bi_sync.importar(comp, chefe, [loja_a.id], {})
-t('Importar metas grava pela regra nova', metas(loja_a, 'sva') == {ana.id: D('1600'), bia.id: D('800'), caio.id: D('600')},
+t('Importar metas grava pela regra nova', metas(loja_a, 'sva') == {ana.id: D('1250'), bia.id: D('1000'), caio.id: D('750')},
   metas(loja_a, 'sva'))
 t('a tela do quadro tem o redesenho após trocar a regra', 'redesenharMetasMes(r.metas_mes)' in cs.get('/quadro-hc/').content.decode())
 
@@ -434,28 +434,28 @@ def metas2(pilar):
     return {m.colaborador_id: m.meta for m in MetaConsultor.objects.filter(competencia=comp2, loja=loja_a, pilar=pilar)}
 
 
-t('próximo mês dividido pela regra de hoje (Ana 1.600, Bia 800, Caio 600)',
-  metas2('sva') == {ana.id: D('1600'), bia.id: D('800'), caio.id: D('600')}, metas2('sva'))
+t('próximo mês dividido pela regra de hoje (Ana 1.250, Bia 1.000, Caio 750)',
+  metas2('sva') == {ana.id: D('1250'), bia.id: D('1000'), caio.id: D('750')}, metas2('sva'))
 cargas_antes = GoalUpload.objects.filter(year=prox_mes.year, month=prox_mes.month).count()
 r = post_json(cs, '/quadro-hc/meta/', {'colaborador': bia.id, 'percentual': '100'})
 j = r.json()
 t('Bia 80% → 100%: o mês e o próximo (aberto) são refeitos e a mensagem diz onde',
   r.status_code == 200 and j.get('metas_mes') and len(j['metas_mes']['competencias']) == 2
   and 'Gerenciamento de metas' in j.get('msg', '') and 'ao fechar' in j.get('msg', ''), j)
-t('/gestao-metas/ do próximo mês já com a Bia em 100% (Ana e Bia 1.200, Caio 600)',
-  metas2('sva') == {ana.id: D('1200'), bia.id: D('1200'), caio.id: D('600')}, metas2('sva'))
+t('/gestao-metas/ do próximo mês já com a Bia em 100% (pesos 2,6: Ana e Bia 1.153,85, Caio 692,30)',
+  metas2('sva') == {ana.id: D('1153.85'), bia.id: D('1153.85'), caio.id: D('692.30')}, metas2('sva'))
 t('competência aberta não vai ao Power BI (vai ao fechar)',
   GoalUpload.objects.filter(year=prox_mes.year, month=prox_mes.month).count() == cargas_antes)
 cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
-t('mês fechado: /power-bi/metas/ com a Bia no SVA em 1.200 e % CN 100%', cn[('BIA ZZ', 'SVA')].goal_value == D('1200')
+t('mês fechado: /power-bi/metas/ com a Bia no SVA em 1.153,85 e % CN 100%', cn[('BIA ZZ', 'SVA')].goal_value == D('1153.85')
   and cn[('BIA ZZ', 'SVA')].row_data.get('% CN') == '100%', cn.get(('BIA ZZ', 'SVA')))
 
 # CN que chegou à loja depois da divisão: trocar a % dele já o põe na divisão (nos dois meses).
 duda = pessoa('zzmm.duda', A, 'CONSULTOR DE VENDAS', 'Duda')
 t('Duda ainda fora da divisão', duda.id not in metas2('sva'))
 r = post_json(cs, '/quadro-hc/meta/', {'colaborador': duda.id, 'percentual': '60'})
-t('Duda 60%: entra na divisão do próximo mês (SVA 3.000: base 750, Duda 450, Caio 450, Ana e Bia 1.050)',
-  r.status_code == 200 and metas2('sva') == {ana.id: D('1050'), bia.id: D('1050'), caio.id: D('450'), duda.id: D('450')},
+t('Duda 60%: entra na divisão do próximo mês (SVA 3.000, pesos 3,2: Ana e Bia 937,50, Duda e Caio 562,50)',
+  r.status_code == 200 and metas2('sva') == {ana.id: D('937.50'), bia.id: D('937.50'), caio.id: D('562.50'), duda.id: D('562.50')},
   (r.content[:300], metas2('sva')))
 t('… e no mês fechado também', mc(loja_a, 'sva', duda) is not None and mc(loja_a, 'sva', duda).percentual == 60)
 

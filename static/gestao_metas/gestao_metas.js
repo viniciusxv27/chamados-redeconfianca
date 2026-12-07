@@ -300,7 +300,7 @@
         }
         retorno(painel, '<i class="fas fa-users" style="margin-top:2px"></i><div><strong>' + escapar(resp.loja_nome) + ' · ' +
           escapar(resp.pilar_nome) + ':</strong> ' + br(d.total, casas) + ' dividido entre ' + d.n + ' consultor' +
-          (d.n === 1 ? '' : 'es') + ' (base ' + br(d.base, 2) + ').' + extra + '<ul class="gm-divisao-lista">' + itens + '</ul></div>', 'ok');
+          (d.n === 1 ? '' : 'es') + ' pelo % CN (soma dos pesos ' + br(d.soma_pesos, 2) + '; quem tem 100% fica com ' + br(d.base, casas) + ').' + extra + '<ul class="gm-divisao-lista">' + itens + '</ul></div>', 'ok');
         if (!pendentes) aviso(painel, 'Tudo salvo às ' + resp.salvo_em + '.', '');
       }
       return { ok: true, loja: nomeLoja, salvo_em: resp.salvo_em };

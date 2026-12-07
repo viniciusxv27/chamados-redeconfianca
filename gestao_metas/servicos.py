@@ -726,14 +726,18 @@ CHEIA = 100
 def dividir_meta_loja(total, consultores, casas=2):
     """Divide ``total`` entre ``consultores`` = [(chave, percentual), …] → [(chave, percentual, parte), …].
 
-    - base = total ÷ N (N = todos os consultores);
-    - quem tem meta de 80% (60%) fica com 0,8 (0,6) × base, arredondado para baixo;
-    - o que sobra (total − proporcionais) vai, em partes iguais, para quem tem meta cheia (100%),
-      que fica com base + sobra ÷ cheios;
-    - ninguém com 100%: o total é dividido proporcionalmente ao percentual de cada um;
-    - arredondamento: ``casas`` = 2 (centavos) ou 0 (quantidade inteira). A soma bate
-      exatamente com o total: o resto que o arredondamento deixa sai uma unidade (centavo ou
-      inteiro) por vez a partir do primeiro cheio da lista (sem cheio, a partir do primeiro).
+    Regra do dono (07/12/2026): a meta da loja é dividida pelo PESO (% CN) de cada consultor.
+    - peso = percentual ÷ 100 (100% = 1; 80% = 0,8; 60% = 0,6; Proporcional = DU ÷ DU do mês; Sem meta = 0);
+    - parte = total ÷ soma dos pesos × peso do consultor. Com todos em 100%, a soma dos pesos é o
+      número de consultores e a divisão fica igual (total ÷ N);
+      ex.: 1.000 com 100%, 100% e 50% (soma 2,5) → 400, 400 e 200;
+    - todos com Sem meta: ninguém recebe (o quadro mostra a falta);
+    - arredondamento: ``casas`` = 2 (centavos) ou 0 (quantidade inteira), para baixo. A soma bate
+      exatamente com o total: o resto sai uma unidade (centavo ou inteiro) por vez a partir de quem
+      tem o maior peso, na ordem da lista.
+
+    Antes (17/11 a 07/12/2026) o 80%/60% era tirado da divisão igual e a sobra ia para os de 100%,
+    o que deixava o 80% com ~77% da meta de quem tem 100%.
 
     Função pura (sem banco): a ordem da saída é a da entrada.
     """
@@ -742,37 +746,19 @@ def dividir_meta_loja(total, consultores, casas=2):
     if total < 0:
         raise ValueError('A meta não pode ser negativa.')
     total = total.quantize(unidade)
-    # 01/12/2026: o percentual pode ser fracionário (Proporcional: 100 × DU que vai trabalhar ÷ DU do mês)
-    # e 0 (Sem meta: fica com 0, e a parte dele vai para quem tem meta cheia).
+    # O percentual pode ser fracionário (Proporcional: 100 × DU que vai trabalhar ÷ DU do mês)
+    # e 0 (Sem meta: fica com 0, e a parte dele se divide entre os outros pelo peso).
     itens = [(chave, Decimal(str(pct))) for chave, pct in consultores]
     if not itens:
         return []
     if any(p < 0 or p > CHEIA for _, p in itens):
         raise ValueError('Percentual de meta inválido.')
 
-    def para_baixo(valor):
-        return valor.quantize(unidade, rounding='ROUND_FLOOR')
-
-    n = len(itens)
-    cheios = [i for i, (_, p) in enumerate(itens) if p == CHEIA]
-    partes = [Decimal(0)] * n
-    if cheios:
-        base = total / n
-        for i, (_, p) in enumerate(itens):
-            if p != CHEIA:
-                partes[i] = para_baixo(base * p / CHEIA)
-        resto = total - sum(partes)  # sobra dos reduzidos + a base de cada cheio
-        cada = para_baixo(resto / len(cheios))
-        for i in cheios:
-            partes[i] = cada
-        recebem = cheios
-    else:
-        soma_pct = sum(p for _, p in itens)
-        if not soma_pct:  # todos sem meta: ninguém recebe (o quadro mostra a falta)
-            return [(chave, p, Decimal(0).quantize(unidade)) for chave, p in itens]
-        for i, (_, p) in enumerate(itens):
-            partes[i] = para_baixo(total * p / soma_pct)
-        recebem = [i for i, (_, p) in enumerate(itens) if p > 0]
+    soma_pct = sum(p for _, p in itens)
+    if not soma_pct:  # todos sem meta: ninguém recebe (o quadro mostra a falta)
+        return [(chave, p, Decimal(0).quantize(unidade)) for chave, p in itens]
+    partes = [(total * p / soma_pct).quantize(unidade, rounding='ROUND_FLOOR') for _, p in itens]
+    recebem = sorted((i for i, (_, p) in enumerate(itens) if p > 0), key=lambda i: (-itens[i][1], i))
     falta = total - sum(partes)
     k = 0
     while falta > 0:
@@ -829,9 +815,12 @@ def _gravar_divisao(competencia, loja, pilar, user, consultores, origem):
               '{} consultor(es)'.format(n_antes) if n_antes else '',
               '{} consultor(es) · {}'.format(len(partes), _txt(total)), user, origem)
     n = len(partes)
-    base = total / n
+    # Regra por peso (07/12/2026): "base" = meta de quem tem 100% = total ÷ soma dos pesos.
+    soma_pesos = sum(Decimal(str(p)) for _, p, _v in partes) / CHEIA
+    base = total / soma_pesos if soma_pesos else Decimal(0)
     return {
         'total': float(total), 'casas': casas, 'n': n, 'base': float(base),
+        'soma_pesos': float(round(soma_pesos, 4)),
         'cheios': sum(1 for _, p, _v in partes if p == CHEIA),
         'itens': [{'id': u.id, 'nome': u.get_full_name() or u.username, 'percentual': float(round(p, 1)), 'meta': float(v)}
                   for u, p, v in partes],

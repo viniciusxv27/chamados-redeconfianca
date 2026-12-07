@@ -103,16 +103,23 @@ hoje = timezone.localdate()
 print('== DIVISÃO (função pura) ==')
 r = gm.dividir_meta_loja(10000, [('a', 100), ('b', 80), ('c', 100), ('d', 100)])
 partes = {k: v for k, _p, v in r}
-t('10.000 entre 4, um de 80%: ele fica com 2.000 (0,8 × base 2.500)', partes['b'] == D('2000.00'), partes)
-t('a sobra (500) vai para os 3 cheios: 2.666,67 / 2.666,67 / 2.666,66',
-  [partes['a'], partes['c'], partes['d']] == [D('2666.67'), D('2666.67'), D('2666.66')], partes)
+# Regra de 07/12/2026: total ÷ soma dos pesos × peso (soma 3,8 → 2.631,578… por peso).
+t('10.000 entre 4, um de 80%: ele fica com 0,8 × 10.000 ÷ 3,8 = 2.105,26', partes['b'] == D('2105.26'), partes)
+t('os 3 de 100% ficam com 10.000 ÷ 3,8 = 2.631,58 (o centavo do arredondamento vai para eles)',
+  [partes['a'], partes['c'], partes['d']] == [D('2631.58')] * 3, partes)
 t('a soma fecha exatamente 10.000', sum(partes.values()) == D('10000.00'), sum(partes.values()))
 t('a saída mantém a ordem e o percentual', [(k, p) for k, p, _ in r] == [('a', 100), ('b', 80), ('c', 100), ('d', 100)])
 
 r = gm.dividir_meta_loja(D('9000'), [('a', 100), ('b', 60), ('c', 80)])
 partes = {k: v for k, _p, v in r}
-t('60% e 80%: 0,6 × base e 0,8 × base (base 3.000)', partes['b'] == D('1800.00') and partes['c'] == D('2400.00'), partes)
-t('o único cheio leva base + toda a sobra (3.000 + 1.800)', partes['a'] == D('4800.00'), partes)
+t('60% e 80% (soma 2,4 → 3.750 por peso): 2.250 e 3.000', partes['b'] == D('2250.00') and partes['c'] == D('3000.00'), partes)
+t('o de 100% fica com 3.750', partes['a'] == D('3750.00'), partes)
+r = gm.dividir_meta_loja(D('1000'), [('a', 100), ('b', 100), ('c', 50)])
+t('exemplo do pedido: 1.000 com 100%, 100% e 50% → 400, 400 e 200',
+  [v for _, _, v in r] == [D('400.00'), D('400.00'), D('200.00')], r)
+r = gm.dividir_meta_loja(D('1000'), [('a', 100), ('b', 100), ('c', 100)])
+t('exemplo do pedido: 1.000 com três de 100% → 333,33 cada (o centavo que sobra vai para o primeiro)',
+  [v for _, _, v in r] == [D('333.34'), D('333.33'), D('333.33')], r)
 
 r = gm.dividir_meta_loja(D('9000'), [('a', 100), ('b', 100), ('c', 100)])
 t('todos com 100%: partes iguais', [v for _, _, v in r] == [D('3000.00')] * 3)
@@ -129,7 +136,7 @@ t('quantidade inteira: 20 entre 4 (um 80%) = 6 / 4 / 5 / 5', [partes[k] for k in
 t('… só inteiros', all(v == v.to_integral_value() for v in partes.values()))
 r = gm.dividir_meta_loja(10, [('a', 100), ('b', 60), ('c', 100), ('d', 100)], casas=0)
 partes = {k: v for k, _p, v in r}
-t('10 entre 4 (um 60%): quem tem 60% nunca passa do proporcional (1,5 → 1)', partes['b'] == 1 and sum(partes.values()) == 10,
+t('10 entre 4 (um 60%): quem tem 60% fica no proporcional (1,67 → 1) e o resto vai aos de 100%', partes['b'] == 1 and sum(partes.values()) == 10,
   partes)
 t('sem consultor: lista vazia', gm.dividir_meta_loja(100, []) == [])
 t('meta zero: todos zero', [v for _, _, v in gm.dividir_meta_loja(0, [('a', 100), ('b', 80)])] == [0, 0])
@@ -286,9 +293,9 @@ t('Salvar grava a meta da loja', r.status_code == 200 and MetaLoja.objects.get(c
   r.content[:300])
 mcs = {m.colaborador_id: m for m in MetaConsultor.objects.filter(competencia=comp, loja=loja_a, pilar='movel')}
 t('grava uma meta por consultor do quadro (5)', len(mcs) == 5, len(mcs))
-# base 2.000; Caio 80% = 1.600; Hugo 60% = 1.200; sobra 1.200 para 3 cheios = +400 → 2.400 cada.
-esperado = {ana.id: D('2400.00'), bia.id: D('2400.00'), caio.id: D('1600.00'), davi.id: D('2400.00'), antigo.id: D('1200.00')}
-t('valores: cheios 2.400, 80% = 1.600, 60% = 1.200', {k: m.meta for k, m in mcs.items()} == esperado,
+# Pesos 1 + 1 + 0,8 + 1 + 0,6 = 4,4 → 10.000 ÷ 4,4 = 2.272,727… por peso (regra de 07/12/2026).
+esperado = {ana.id: D('2272.73'), bia.id: D('2272.73'), caio.id: D('1818.18'), davi.id: D('2272.73'), antigo.id: D('1363.63')}
+t('valores: 100% = 2.272,73, 80% = 1.818,18, 60% = 1.363,63', {k: m.meta for k, m in mcs.items()} == esperado,
   {k: m.meta for k, m in mcs.items()})
 t('soma fecha a meta da loja', sum(m.meta for m in mcs.values()) == D('10000.00'))
 t('guarda percentual, total da loja, quantos e quem gerou',
@@ -296,12 +303,12 @@ t('guarda percentual, total da loja, quantos e quem gerou',
   and mcs[caio.id].gerado_por_id == editor_gm.id)
 d = corpo.get('divisao') or {}
 t('a resposta traz quantos e quanto cada um (para a tela)',
-  d.get('n') == 5 and d.get('base') == 2000.0 and len(d.get('itens', [])) == 5
-  and {i['nome']: i['meta'] for i in d['itens']}.get('Caio ZZ') == 1600.0, d)
+  d.get('n') == 5 and abs(d.get('base', 0) - 2272.73) < 0.01 and d.get('soma_pesos') == 4.4
+  and len(d.get('itens', [])) == 5 and {i['nome']: i['meta'] for i in d['itens']}.get('Caio ZZ') == 1818.18, d)
 t('fica no histórico', HistoricoMeta.objects.filter(competencia=comp, loja=loja_a, pilar='movel',
                                                     campo='divisao_consultores').exists())
 html = cs.get(f'/gestao-metas/{comp.codigo}/').content.decode()
-t('a tela mostra a divisão na linha (÷ 5 consultores)', '÷ 5 consultores' in html and 'Caio ZZ (80%): 1.600,00' in html)
+t('a tela mostra a divisão na linha (÷ 5 consultores)', '÷ 5 consultores' in html and 'Caio ZZ (80%): 1.818,18' in html)
 
 # Muda o quadro e salva de novo: refaz a divisão (sem duplicar; quem saiu some).
 post_json(cs, '/quadro-hc/meta/', {'colaborador': caio.id, 'percentual': 100})
@@ -310,9 +317,9 @@ r = post_json(ce, url, {'loja': loja_a.id, 'pilar': 'movel', 'campos': {'meta': 
 mcs = {m.colaborador_id: m.meta for m in MetaConsultor.objects.filter(competencia=comp, loja=loja_a, pilar='movel')}
 t('salvar de novo refaz a divisão (Davi saiu da loja e some)', r.status_code == 200 and set(mcs) == {ana.id, bia.id, caio.id, antigo.id},
   mcs)
-# base 2.500; Hugo 60% = 1.500; sobra 1.000 / 3 → 2.833,33… → 2.833,34 / 2.833,33 / 2.833,33
-t('novos valores fecham 10.000 (resto do centavo no primeiro cheio)',
-  [mcs[ana.id], mcs[bia.id], mcs[caio.id], mcs[antigo.id]] == [D('2833.34'), D('2833.33'), D('2833.33'), D('1500.00')]
+# Pesos 1 + 1 + 1 + 0,6 = 3,6 → 2.777,77… por peso; o centavo do arredondamento vai para os de 100%.
+t('novos valores fecham 10.000 (resto do centavo nos de 100%)',
+  [mcs[ana.id], mcs[bia.id], mcs[caio.id], mcs[antigo.id]] == [D('2777.78'), D('2777.78'), D('2777.78'), D('1666.66')]
   and sum(mcs.values()) == D('10000.00'), mcs)
 
 print('\n== FIXA: divide a nova meta (quantidade inteira) ==')
@@ -320,7 +327,7 @@ r = post_json(ce, url, {'loja': loja_a.id, 'pilar': 'fixa', 'campos': {'meta': '
 m_fixa = MetaLoja.objects.get(competencia=comp, loja=loja_a, pilar='fixa')
 t('Fixa: meta R$ 2.000 ÷ ticket 100 = nova meta 20', m_fixa.nova_meta == 20, (m_fixa.meta, m_fixa.nova_meta, r.content[:300]))
 mcs = {m.colaborador_id: m.meta for m in MetaConsultor.objects.filter(competencia=comp, loja=loja_a, pilar='fixa')}
-# 4 consultores (Ana, Bia, Caio 100; Hugo 60): base 5; Hugo 3; sobra 17 / 3 → 6, 6, 5
+# 4 consultores (Ana, Bia, Caio 100; Hugo 60): pesos 3,6 → 5,55 por peso; Hugo 3; o resto vai aos de 100% → 6, 6, 5
 t('divide 20 em inteiros: 6 / 6 / 5 / 3', [mcs.get(ana.id), mcs.get(bia.id), mcs.get(caio.id), mcs.get(antigo.id)] == [6, 6, 5, 3], mcs)
 t('… e fecha 20', sum(mcs.values()) == 20)
 r = post_json(ce, url, {'loja': loja_a.id, 'pilar': 'fixa', 'campos': {'qtd_cns': '3'}})
