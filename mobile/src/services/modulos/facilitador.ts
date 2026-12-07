@@ -25,6 +25,9 @@ export type Recurso = RecursoResumo & {
   atualizado_em: string | null;
   acessos: number | null;
   caminho_web: string;
+  /** Endereço final da página (arquivo HTML), aberto sem login. */
+  link_pagina?: string | null;
+  link_pagina_ativo?: boolean;
 };
 
 export type ListaFacilitador = { categorias: string[]; recursos: RecursoResumo[]; gerencia: boolean };

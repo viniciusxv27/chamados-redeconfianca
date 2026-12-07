@@ -65,7 +65,7 @@ def _resumo(r, gestor):
         'extensao': None if r.e_link else (r.extensao or None),
         'tamanho': None if r.e_link else (r.tamanho or None),
         'dominio': (r.dominio or None) if r.e_link else None,
-        'pagina': bool(r.e_html and r.arquivo),
+        'pagina': bool(r.e_pagina and r.arquivo),
         'oculto': (not r.ativo) if gestor else False,
     }
 
@@ -111,6 +111,11 @@ def detalhe(request, pk):
         # Quantos cliques/downloads: a web mostra só para quem gerencia (detalhe.html:132).
         'acessos': r.acessos if gestor else None,
         'caminho_web': f'/facilitador/{r.pk}/',
+        # "Link da página" do detalhe web (facilitador/views.py:133 e detalhe.html:84): o endereço final
+        # do HTML, aberto sem login; só vale com o item visível (link_pagina_ativo). dados.absoluta = https.
+        'link_pagina': (dados.absoluta(request, reverse('facilitador:pagina_publica', args=[r.token_pagina]))
+                        if (r.e_pagina and r.arquivo and r.token_pagina) else None),
+        'link_pagina_ativo': bool(r.e_pagina and r.arquivo and r.token_pagina and r.ativo),
     })
     return Response(saida)
 
@@ -129,7 +134,7 @@ def abrir(request, pk):
         return Response({'tipo': 'link', 'url': resposta['Location']})
     if not r.arquivo:
         return Response({'erro': 'Este item não tem arquivo.'}, status=status.HTTP_404_NOT_FOUND)
-    if r.e_html and r.ativo and r.token_pagina and request.data.get('como') != 'arquivo':
+    if r.e_pagina and r.ativo and r.token_pagina and request.data.get('como') != 'arquivo':
         # A página abre isolada no link público (pagina_publica conta o acesso, views.py:226).
         # Mesmo endereço de web.link_da_pagina (views.py:186), com o esquema do proxy (dados.absoluta).
         url = dados.absoluta(request, reverse('facilitador:pagina_publica', args=[r.token_pagina]))

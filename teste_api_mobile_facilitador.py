@@ -158,6 +158,12 @@ try:
           and rb['Content-Type'] == 'application/pdf', (rb.status_code, rb.get('Content-Type')))
         t('download conta acesso (como baixar)', pdf.acessos == 1, pdf.acessos)
 
+        d = ca.get(f'{M}/{pagina.pk}/').json()
+        t('detalhe do HTML traz o link final da página', (d.get('link_pagina') or '').endswith('/facilitador/p/zztokenpaginaapp/')
+          and d.get('link_pagina_ativo') is True, d)
+        d2 = ca.get(f'{M}/{pdf.pk}/').json()
+        t('arquivo comum não tem link de página', d2.get('link_pagina') is None and d2.get('link_pagina_ativo') is False, d2)
+
         r = ca.post(f'{M}/{pagina.pk}/abrir/')
         t('HTML: abre a página pública isolada', r.json().get('tipo') == 'pagina'
           and r.json()['url'].endswith('/facilitador/p/zztokenpaginaapp/'), r.json())
