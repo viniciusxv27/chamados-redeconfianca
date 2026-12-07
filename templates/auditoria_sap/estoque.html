@@ -559,21 +559,32 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
         setTimeout(ajustar, 300);
     }
 
-    /* ---- Filtro rápido: esconde na hora o que não bate, sem recarregar. Com a lista em várias
-       páginas (ou já filtrada no servidor), pede de novo ao servidor, que filtra todas as páginas
-       (05/12/2026: "o filtro de 'Filtrar nesta lista...' não está pegando" — só via a página aberta). ---- */
+    /* ---- Filtro da lista: só filtra ao apertar "Buscar" ou Enter (07/12/2026: "Invés de buscar
+       conforme digita, coloque um botão para fazer a busca"). Esconde na hora o que não bate e, com a
+       lista em várias páginas (ou já filtrada no servidor), pede de novo ao servidor, que filtra todas
+       as páginas (05/12/2026). Limpar no "x" do campo também vale como busca (volta a lista inteira). ---- */
     var filtroFoco = null;
     function ligarFiltroRapido() {
         var filtro = document.getElementById('estFiltroRapido');
         if (!filtro) return;
-        var espera, esperaServidor;
-        if (filtroFoco !== null) {          // a lista veio do servidor enquanto digitava: o cursor continua no campo
-            if (filtro.value !== filtroFoco) filtro.value = filtroFoco;
-            filtro.focus();
-            try { filtro.setSelectionRange(filtro.value.length, filtro.value.length); } catch (e) {}
-            filtroFoco = null;
-            if (filtro.value !== (filtro.getAttribute('data-servidor') || '')) filtro.dispatchEvent(new Event('input'));
-        }
+        var botao = document.getElementById('estFiltroBuscar');
+        var naPagina = function () {
+            // Vários produtos separados por ";" ou ",": mostra o que bater com qualquer um.
+            var grupos = semAcento(filtro.value).split(/[;,]/).map(function (g) { return g.split(/\s+/).filter(Boolean); })
+                .filter(function (g) { return g.length; }), visiveis = 0;
+            app.querySelectorAll('table[data-tabela] tbody tr, [data-cartoes] [data-busca]').forEach(function (tr) {
+                var alvo = semAcento(tr.getAttribute('data-busca'));
+                var mostra = !grupos.length || grupos.some(function (g) { return g.every(function (t) { return alvo.indexOf(t) >= 0; }); });
+                tr.style.display = mostra ? '' : 'none';
+                if (mostra) visiveis++;
+            });
+            var nada = document.getElementById('estNadaNoFiltro');
+            if (nada) {
+                var procurando = !visiveis && (+filtro.getAttribute('data-paginas') || 1) > 1;
+                nada.textContent = procurando ? 'Procurando nas outras páginas…' : 'Nada nesta lista com esse filtro.';
+                nada.classList.toggle('hidden', visiveis > 0);
+            }
+        };
         var noServidor = function () {
             var paginas = +filtro.getAttribute('data-paginas') || 1, servidor = filtro.getAttribute('data-servidor') || '';
             var valor = filtro.value.trim();
@@ -584,28 +595,20 @@ A matriz pinta a quantidade em escala (1, 2, 3+, 6+, 11+) e acende a loja no cab
             filtroFoco = filtro.value;
             ir(url.pathname + url.search, false, true);
         };
-        filtro.addEventListener('input', function () {
-            clearTimeout(esperaServidor);
-            esperaServidor = setTimeout(noServidor, 450);
-            clearTimeout(espera);
-            espera = setTimeout(function () {
-                // Vários produtos separados por ";" ou ",": mostra o que bater com qualquer um.
-                var grupos = semAcento(filtro.value).split(/[;,]/).map(function (g) { return g.split(/\s+/).filter(Boolean); })
-                    .filter(function (g) { return g.length; }), visiveis = 0;
-                app.querySelectorAll('table[data-tabela] tbody tr, [data-cartoes] [data-busca]').forEach(function (tr) {
-                    var alvo = semAcento(tr.getAttribute('data-busca'));
-                    var mostra = !grupos.length || grupos.some(function (g) { return g.every(function (t) { return alvo.indexOf(t) >= 0; }); });
-                    tr.style.display = mostra ? '' : 'none';
-                    if (mostra) visiveis++;
-                });
-                var nada = document.getElementById('estNadaNoFiltro');
-                if (nada) {
-                    var procurando = !visiveis && (+filtro.getAttribute('data-paginas') || 1) > 1;
-                    nada.textContent = procurando ? 'Procurando nas outras páginas…' : 'Nada nesta lista com esse filtro.';
-                    nada.classList.toggle('hidden', visiveis > 0);
-                }
-            }, 120);
+        var buscar = function () { naPagina(); noServidor(); };
+        if (filtroFoco !== null) {          // a lista voltou do servidor: o cursor continua no campo
+            if (filtro.value !== filtroFoco) filtro.value = filtroFoco;
+            filtro.focus();
+            try { filtro.setSelectionRange(filtro.value.length, filtro.value.length); } catch (e) {}
+            filtroFoco = null;
+            naPagina();
+        }
+        filtro.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); buscar(); }
         });
+        // O "x" do campo de busca limpa o texto: a lista volta inteira, sem precisar do botão.
+        filtro.addEventListener('search', function () { if (!filtro.value) buscar(); });
+        if (botao) botao.addEventListener('click', buscar);
     }
 
     /* ---- Passar o mouse numa quantidade acende o nome da loja no cabeçalho. ---- */

@@ -312,11 +312,18 @@ X-Estoque-Parcial) e troca no lugar, sem recarregar — o endereço acompanha (v
                 {% endif %}
             </div>
             {% endif %}
-            <div class="relative">
-                <i class="fas fa-filter absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-[11px]"></i>
-                <input type="search" id="estFiltroRapido" placeholder="Filtrar nesta lista… (vários: separe com ;)" autocomplete="off"
-                       value="{{ f.filtro }}" data-servidor="{{ f.filtro }}" data-paginas="{{ pagina.paginator.num_pages|default:1 }}"
-                       class="w-48 sm:w-56 rounded-lg border border-gray-200 pl-7 pr-2 py-1.5 text-xs focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
+            <div class="flex items-center gap-1.5">
+                <div class="relative">
+                    <i class="fas fa-filter absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-[11px]"></i>
+                    <input type="search" id="estFiltroRapido" placeholder="Filtrar nesta lista… (vários: separe com ;)" autocomplete="off"
+                           value="{{ f.filtro }}" data-servidor="{{ f.filtro }}" data-paginas="{{ pagina.paginator.num_pages|default:1 }}"
+                           enterkeyhint="search" title="Digite e aperte Enter ou o botão Buscar"
+                           class="w-44 sm:w-56 rounded-lg border border-gray-200 pl-7 pr-2 py-1.5 text-xs focus:ring-2 focus:ring-sky-200 focus:border-sky-400">
+                </div>
+                <button type="button" id="estFiltroBuscar" class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm"
+                        style="background:linear-gradient(135deg,#0284C7,#6366F1)" title="Filtrar a lista com o que foi digitado">
+                    <i class="fas fa-search text-[10px]"></i>Buscar
+                </button>
             </div>
             {% if f.aba == 'disponivel' %}
             <span class="hidden sm:inline-flex items-center gap-1 text-[11px] text-gray-500" title="Cor da quantidade: quanto mais forte, mais unidades">
