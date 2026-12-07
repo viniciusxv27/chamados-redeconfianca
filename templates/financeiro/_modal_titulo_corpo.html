@@ -15,7 +15,8 @@
                 <div class="col-span-2"><label class="fin-label">{% if tipo == 'PAGAR' %}Fornecedor{% else %}Cliente / pagador{% endif %}</label>
                     <input name="pessoa_nome" maxlength="200" value="{{ t.pessoa_nome|default:'' }}" class="fin-input"></div>
                 <div><label class="fin-label">CNPJ/CPF</label><input name="pessoa_documento" inputmode="numeric" value="{{ t.pessoa_documento|default:'' }}" class="fin-input"></div>
-                <div><label class="fin-label">Nº do documento</label><input name="numero_documento" maxlength="60" value="{{ t.numero_documento|default:'' }}" class="fin-input"></div>
+                {% if tipo == 'PAGAR' or titulo.tipo == 'PAGAR' %}<div><label class="fin-label">Nº do chamado <span class="font-normal text-gray-400">(opcional)</span></label><input name="numero_chamado" maxlength="30" value="{{ t.numero_chamado|default:'' }}" class="fin-input" placeholder="Ex.: 12345"></div>{% if t.numero_documento %}<input type="hidden" name="numero_documento" value="{{ t.numero_documento }}">{% endif %}
+                {% else %}<div><label class="fin-label">Nº do documento</label><input name="numero_documento" maxlength="60" value="{{ t.numero_documento|default:'' }}" class="fin-input"></div>{% endif %}
                 <div><label class="fin-label">Emissão</label><input type="date" name="emissao" value="{% if t %}{{ t.emissao|date:'Y-m-d' }}{% else %}{{ hoje|date:'Y-m-d' }}{% endif %}" class="fin-input"></div>
                 {% if not parcelas_nf %}<div><label class="fin-label">{% if titulo %}Vencimento *{% else %}1º vencimento *{% endif %}</label><input type="date" name="vencimento" required value="{{ t.vencimento|date:'Y-m-d' }}" class="fin-input"></div>{% endif %}
                 <div><label class="fin-label">Competência</label><input type="month" name="competencia" value="{{ t.competencia|date:'Y-m' }}" class="fin-input"></div>

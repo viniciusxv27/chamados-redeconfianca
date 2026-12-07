@@ -786,7 +786,37 @@ def edit_communication_view(request, communication_id):
         communication.active_until = active_until if active_until else None
         
         recipient_ids = request.POST.getlist('recipients')
-        
+
+        # Anexos do carrossel (imagem, vídeo e PDF) também na edição — 07/12/2026: "Permita colocar o PDF
+        # tambem na parte de edição, está só na hora de adicionar". Confere tudo antes de mexer.
+        from .models import CommunicationImage
+        atuais = list(communication.images.all())
+        remover = {int(i) for i in request.POST.getlist('remover_anexo') if i.isdigit()}
+        novos = request.FILES.getlist('photos')
+        ficam = [a for a in atuais if a.pk not in remover]
+        problema = (f'Máximo de {MAXIMO_DE_ANEXOS} anexos por comunicado.'
+                    if len(ficam) + len(novos) > MAXIMO_DE_ANEXOS
+                    else next((e for e in map(_erro_do_anexo, novos) if e), None))
+        if problema:
+            messages.error(request, f'Comunicado não salvo: {problema}')
+            return redirect('communications:edit_communication', communication_id=communication.id)
+        for a in atuais:
+            if a.pk in remover:
+                try:
+                    a.image.delete(save=False)
+                except Exception:
+                    pass
+                a.delete()
+        proxima = max((a.order for a in ficam), default=-1) + 1
+        for i, arquivo in enumerate(novos):
+            legenda = (request.POST.get(f'legenda_nova-{i}') or '').strip()[:200]
+            if not legenda and arquivo.name.lower().endswith('.pdf'):
+                legenda = arquivo.name.rsplit('.', 1)[0][:200]
+            CommunicationImage.objects.create(communication=communication, image=arquivo, caption=legenda,
+                                              order=proxima + i)
+        if ficam or novos:
+            communication.is_popup = False  # como na criação: com anexo, não é pop-up
+
         # Processar remoção de imagem
         if request.POST.get('remove_photo'):
             if communication.image:

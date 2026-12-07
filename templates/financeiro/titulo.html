@@ -35,7 +35,8 @@
             </div>
             <dl class="fin-fatos grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 border-t border-gray-100 text-sm">
                 <div><dt>{% if titulo.tipo == 'PAGAR' %}Fornecedor{% else %}Cliente{% endif %}</dt><dd class="text-gray-900 break-words">{{ titulo.pessoa_nome|default:"—" }}{% if titulo.pessoa_documento %}<span class="block text-xs text-gray-500 tabular">{{ titulo.pessoa_documento }}</span>{% endif %}</dd></div>
-                <div><dt>Documento</dt><dd class="break-words">{{ titulo.numero_documento|default:"—" }}</dd></div>
+                {% if titulo.tipo == 'PAGAR' %}<div><dt>Nº do chamado</dt><dd class="break-words">{{ titulo.numero_chamado|default:"—" }}{% if titulo.numero_documento %}<span class="block text-xs text-gray-500">Documento {{ titulo.numero_documento }}</span>{% endif %}</dd></div>
+                {% else %}<div><dt>Documento</dt><dd class="break-words">{{ titulo.numero_documento|default:"—" }}</dd></div>{% endif %}
                 <div><dt>Emissão · competência</dt><dd>{{ titulo.emissao|date:"d/m/Y" }}{% if titulo.competencia %} · {{ titulo.competencia|date:"m/Y" }}{% endif %}</dd></div>
                 <div><dt>Plano de contas</dt><dd class="break-words">{% if titulo.plano %}{{ titulo.plano.codigo }} {{ titulo.plano.nome }}{% else %}—{% endif %}</dd></div>
                 <div><dt>Conta e forma previstas</dt><dd class="break-words">{{ titulo.conta_prevista.nome|default:"—" }}{% if titulo.forma %} · {{ titulo.get_forma_display }}{% endif %}</dd></div>

@@ -395,7 +395,8 @@ def filtrar_titulos(request, qs):
     if f['q']:
         digitos = ''.join(c for c in f['q'] if c.isdigit())
         filtro = (Q(descricao__icontains=f['q']) | Q(pessoa_nome__icontains=f['q'])
-                  | Q(numero_documento__icontains=f['q']) | Q(observacao__icontains=f['q']))
+                  | Q(numero_documento__icontains=f['q']) | Q(numero_chamado__icontains=f['q'])
+                  | Q(observacao__icontains=f['q']))
         numero = f['q'].lstrip('nNº°o. ').strip()
         if numero.isdigit() and len(numero) < 10:
             filtro |= Q(numero=int(numero))
@@ -536,7 +537,6 @@ def _ler_titulo(request, tipo, titulo=None):
         'descricao': descricao[:200],
         'pessoa_nome': (p.get('pessoa_nome') or '').strip()[:200],
         'pessoa_documento': ''.join(c for c in (p.get('pessoa_documento') or '') if c.isdigit())[:14],
-        'numero_documento': (p.get('numero_documento') or '').strip()[:60],
         'emissao': data(p.get('emissao'), obrigatorio=False) or timezone.localdate(),
         'vencimento': data(p.get('vencimento'), campo='data de vencimento'),
         'competencia': data(p.get('competencia') + '-01' if len(p.get('competencia') or '') == 7
@@ -547,6 +547,10 @@ def _ler_titulo(request, tipo, titulo=None):
         'pix_favorecido': (p.get('pix_favorecido') or '').strip()[:120],
         'observacao': (p.get('observacao') or '').strip(),
     }
+    # A conta a pagar não mostra mais o Nº do documento (virou Nº do chamado): só mexe no que veio na tela.
+    for campo, tam in (('numero_documento', 60), ('numero_chamado', 30)):
+        if campo in p:
+            campos[campo] = (p.get(campo) or '').strip()[:tam]
     if campos['pessoa_documento'] and len(campos['pessoa_documento']) not in (11, 14):
         raise Invalido('O CNPJ/CPF precisa ter 11 ou 14 dígitos.')
     plano_id = p.get('plano') or ''

@@ -311,6 +311,34 @@ try:
                                            'parcelas': '1', 'loja': setor_rh.id})
         t('quem tem loja restrita não lança em setor', not Titulo.objects.filter(descricao='ZZ CC Setor B').exists())
 
+        print('\n== Nº DO CHAMADO NA CONTA A PAGAR (07/12/2026) ==')
+        html = cc.get('/financeiro/pagar/').content.decode()
+        t('o campo virou "Nº do chamado (opcional)"', 'Nº do chamado <span' in html and '(opcional)' in html
+          and 'name="numero_chamado"' in html and 'name="numero_documento"' not in html)
+        html = cc.get('/financeiro/receber/').content.decode()
+        t('no a receber segue o Nº do documento', 'name="numero_documento"' in html)
+        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Com chamado', 'vencimento': venc.isoformat(), 'valor': '55,00',
+                                           'parcelas': '1', 'numero_chamado': ' 4321 '})
+        com_ch = Titulo.objects.filter(descricao='ZZ Com chamado').first()
+        t('grava o nº do chamado', com_ch is not None and com_ch.numero_chamado == '4321', com_ch and com_ch.numero_chamado)
+        from contas_pagar.servicos import linha_do_financeiro
+        t('vai para as Observações do Fluxo Diário', linha_do_financeiro(com_ch)['Observações'] == 'ZZ Com chamado - Nº Chamado 4321',
+          linha_do_financeiro(com_ch)['Observações'])
+        sem_ch = Titulo.objects.filter(descricao='ZZ CC Setor').first()
+        t('sem chamado, a observação fica como era', linha_do_financeiro(sem_ch)['Observações'] == 'ZZ CC Setor')
+        from contas_pagar.servicos import do_financeiro_no_periodo
+        linhas = [l for l in do_financeiro_no_periodo(venc, venc) if l['titulo_id'] == com_ch.id]
+        t('a linha do painel traz o chamado', linhas and linhas[0]['observacoes'].endswith('- Nº Chamado 4321'), linhas)
+        Titulo.objects.filter(pk=com_ch.pk).update(numero_documento='NF 999')
+        cc.post(f'/financeiro/titulo/{com_ch.id}/editar/', {'descricao': 'ZZ Com chamado', 'vencimento': venc.isoformat(),
+                                                           'valor': '55,00', 'numero_chamado': '777', 'numero_documento': 'NF 999'})
+        com_ch.refresh_from_db()
+        t('editar troca o chamado e mantém o documento', (com_ch.numero_chamado, com_ch.numero_documento) == ('777', 'NF 999'),
+          (com_ch.numero_chamado, com_ch.numero_documento))
+        html = cc.get(f'/financeiro/titulo/{com_ch.id}/').content.decode()
+        t('a tela do título mostra o chamado', 'Nº do chamado</dt>' in html and '777' in html)
+        t('a busca acha pelo chamado', 'ZZ Com chamado' in cc.get('/financeiro/pagar/?q=777').content.decode())
+
         print('\n== FILTRO FORMA DE PAGAMENTO (07/12/2026) ==')
         Titulo.objects.filter(descricao='ZZ Rateio Setor').update(forma='PIX')
         html = cc.get('/financeiro/pagar/').content.decode()

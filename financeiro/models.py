@@ -177,6 +177,10 @@ class Titulo(models.Model):
     pessoa_nome = models.CharField(max_length=200, blank=True, verbose_name='Fornecedor / cliente')
     pessoa_documento = models.CharField(max_length=14, blank=True, db_index=True, verbose_name='CNPJ/CPF')
     numero_documento = models.CharField(max_length=60, blank=True, verbose_name='Nº do documento')
+    # 07/12/2026: na conta a pagar o campo da tela virou "Nº do chamado (opcional)"; o Nº do documento segue
+    # com a NF, a importação e o legado. Sai no Fluxo Diário depois da observação ("… - Nº Chamado 123").
+    numero_chamado = models.CharField(max_length=30, blank=True, default='', db_default='',
+                                      verbose_name='Nº do chamado')
     # Nº do movimento no sistema de origem (importação): é a chave para reimportar sem duplicar.
     # db_default: o código já commitado (sem esta coluna) roda nos outros servidores no mesmo banco.
     # Nº do lançamento no portal: um por lançamento (as parcelas dividem o mesmo), em sequência por tipo.

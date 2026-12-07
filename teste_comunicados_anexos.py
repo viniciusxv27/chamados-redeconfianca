@@ -180,6 +180,42 @@ outro = Communication.objects.create(title='ZZ outro', message='x', sender=chefe
 t('anexo de outro comunicado: 404', cl.get(f'/communications/{outro.id}/anexo/{anexos[2].id}/').status_code == 404)
 t('sem login não abre', Client().get(url_pdf).status_code in (302, 401, 403))
 
+print('\n== EDITAR: PÔR E TIRAR ANEXOS (07/12/2026) ==')
+ed = Communication.objects.create(title='ZZ edicao', message='<p>x</p>', sender=chefe, is_popup=True)
+html = c.get(f'/communications/{ed.id}/edit/').content.decode()
+t('a edição aceita imagem, vídeo e PDF', 'name="photos"' in html and 'accept="image/*,video/*,application/pdf,.pdf"' in html)
+
+
+def editar(com_obj, *arquivos, **extra):
+    dados = {'title': com_obj.title, 'message': '<p>x</p>', 'recipients': [str(leitor.id)], 'photos': list(arquivos)}
+    dados.update(extra)
+    return c.post(f'/communications/{com_obj.id}/edit/', dados, follow=True)
+
+
+editar(ed, arq('Manual da loja.pdf', PDF, 'application/pdf'), arq('foto.png', PNG, 'image/png'),
+       **{'legenda_nova-1': 'Fachada'})
+ed.refresh_from_db()
+lista = list(ed.images.order_by('order'))
+t('a edição põe o PDF e a imagem', [a.tipo for a in lista] == ['pdf', 'imagem'], [a.tipo for a in lista])
+t('o PDF leva o nome do arquivo e a imagem a legenda', [a.caption for a in lista] == ['Manual da loja', 'Fachada'],
+  [a.caption for a in lista])
+t('com anexo deixa de ser pop-up (como na criação)', ed.is_popup is False)
+html = c.get(f'/communications/{ed.id}/edit/').content.decode()
+t('a edição lista os anexos atuais para remover', f'name="remover_anexo" value="{lista[0].id}"' in html and 'fa-file-pdf' in html)
+html = cl.get(f'/communications/{ed.id}/').content.decode()
+t('o PDF posto na edição aparece no detalhe', f'data-com-pdf="/communications/{ed.id}/anexo/{lista[0].id}/"' in html)
+editar(ed, arq('Novo.pdf', PDF, 'application/pdf'), remover_anexo=[str(lista[1].id)])
+lista2 = list(ed.images.order_by('order'))
+t('remove o marcado e o novo entra no fim', [(a.tipo, a.caption) for a in lista2] == [('pdf', 'Manual da loja'), ('pdf', 'Novo')],
+  [(a.tipo, a.caption) for a in lista2])
+r = editar(ed, arq('falso.pdf', b'<html>x</html>', 'application/pdf'), remover_anexo=[str(lista2[0].id)], title='ZZ mudou')
+ed.refresh_from_db()
+t('arquivo recusado não salva nada', 'não é um PDF válido' in r.content.decode() and ed.title == 'ZZ edicao'
+  and ed.images.count() == 2)
+with mock.patch.object(com_views, 'MAXIMO_DE_ANEXOS', 2):
+    r = editar(ed, arq('mais.pdf', PDF, 'application/pdf'))
+t('respeita o máximo contando os que ficam', 'Máximo de 2 anexos' in r.content.decode() and ed.images.count() == 2)
+
 print('\n== API DO APP ==')
 from django.test import RequestFactory
 from api_mobile import dados

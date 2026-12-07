@@ -126,7 +126,8 @@ def linha_do_financeiro(t):
         'Nº do movimento': f'FIN {t.numero}' if t.numero else f'FIN #{t.pk}',
         'Nº do documento / Linha de pagamento': t.codigo_barras or t.numero_documento,
         'Nota fiscal': t.numero_documento,
-        'Observações': t.descricao + (f' ({t.rotulo_parcela})' if t.rotulo_parcela else ''),
+        'Observações': (t.descricao + (f' ({t.rotulo_parcela})' if t.rotulo_parcela else '')
+                        + (f' - Nº Chamado {t.numero_chamado}' if t.numero_chamado else '')),
         'Débito': debito,
         'Valor total': _valor_br(t.valor),
         'Valor líquido': _valor_br(t.saldo),
