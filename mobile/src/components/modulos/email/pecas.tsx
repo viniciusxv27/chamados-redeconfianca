@@ -240,6 +240,8 @@ export function DocumentoEmail({ html }: { html: string }) {
       allowsLinkPreview={false}
       dataDetectorTypes="none"
       style={{ flex: 1, backgroundColor: '#FFFFFF' }}
+      // camada de software: evita a falha do WebView no Android com conteúdo grande dentro da tela
+      androidLayerType="software"
       onShouldStartLoadWithRequest={(req) => {
         if (/^(about:|data:)/i.test(req.url)) return true;
         tocar(req.url);
@@ -304,7 +306,7 @@ export function EscolherPasta({
 
 /** Linha "De / Para / Cc" do cabeçalho da mensagem. */
 export function LinhaEnderecos({ rotulo, lista }: { rotulo: string; lista: Endereco[] }) {
-  if (!lista.length) return null;
+  if (!lista?.length) return null;
   return (
     <View style={{ flexDirection: 'row', gap: 6 }}>
       <Texto variante="legenda" tom="fraco" style={{ width: 34 }}>

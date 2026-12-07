@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Botao, Cartao, Icone, Texto } from '@/components/ui';
 import { type ControleWeb, Web } from '@/components/ui/web';
-import { estado, raios } from '@/constants/theme';
+import { estado } from '@/constants/theme';
 import { useCores } from '@/providers/tema';
 
 const PAGINA = `<!doctype html><html><head><meta charset="utf-8">
@@ -92,7 +92,7 @@ function QuadroAssinatura({ aberto, titulo, aoFechar, aoConfirmar }: { aberto: b
         <Texto variante="legenda" tom="suave">
           Assine com o dedo dentro do quadro branco.
         </Texto>
-        <View style={{ flex: 1, maxHeight: 360, borderRadius: raios.lg, overflow: 'hidden', borderWidth: 1, borderColor: cores.borda, backgroundColor: '#FFFFFF' }}>
+        <View style={{ flex: 1, maxHeight: 360, borderWidth: 1, borderColor: cores.borda, backgroundColor: '#FFFFFF' }}>
           {aberto ? (
             <Web
               ref={controle}

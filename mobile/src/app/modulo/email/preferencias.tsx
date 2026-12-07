@@ -128,7 +128,7 @@ function Formulario({ conta }: { conta: ContaEmail }) {
               <Texto variante="legenda" tom="fraco">
                 {conta.assinatura ? 'Esta é a sua assinatura:' : 'Sem assinatura própria, vai a padrão da Rede Confiança:'}
               </Texto>
-              <View style={{ height: 170, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: cores.borda, backgroundColor: '#FFFFFF' }}>
+              <View style={{ height: 170, borderWidth: 1, borderColor: cores.borda, backgroundColor: '#FFFFFF' }}>
                 <Web
                   source={{ html: `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:8px;font-family:Arial,sans-serif;font-size:14px">${assinaturaAtual}</body></html>`, baseUrl: URL_PORTAL }}
                   originWhitelist={['*']}

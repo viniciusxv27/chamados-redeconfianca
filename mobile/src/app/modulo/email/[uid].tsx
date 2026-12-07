@@ -78,7 +78,7 @@ export default function LerEmail() {
         <View style={{ flex: 1 }}>
           <ScrollView style={{ flexGrow: 0, maxHeight: '55%' }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 10, gap: 12 }}>
             <Texto variante="titulo2" selectable>
-              {m.assunto}
+              {m.assunto || '(sem assunto)'}
             </Texto>
             <Pressionavel onPress={() => setDetalhes((d) => !d)} escala={0.99} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }} accessibilityLabel="Ver detalhes do cabeçalho">
               <Avatar nome={nomeDe(m.de)} tamanho={42} />
@@ -87,16 +87,16 @@ export default function LerEmail() {
                   {nomeDe(m.de)}
                 </Texto>
                 <Texto variante="legenda" tom="fraco" numberOfLines={1}>
-                  {m.de.email} · {dataLonga(m.data)}
+                  {m.de?.email ?? ''} · {dataLonga(m.data)}
                 </Texto>
               </View>
               <Icone nome={detalhes ? 'chevron-up' : 'chevron-down'} tamanho={18} cor={cores.texto3} />
             </Pressionavel>
             {detalhes ? (
               <View style={{ gap: 4 }}>
-                <LinhaEnderecos rotulo="De" lista={[m.de]} />
-                <LinhaEnderecos rotulo="Para" lista={m.para} />
-                <LinhaEnderecos rotulo="Cc" lista={m.cc} />
+                <LinhaEnderecos rotulo="De" lista={m.de ? [m.de] : []} />
+                <LinhaEnderecos rotulo="Para" lista={m.para ?? []} />
+                <LinhaEnderecos rotulo="Cc" lista={m.cc ?? []} />
                 <Pressionavel onPress={() => void abrirArquivo(m.original, `mensagem-${m.uid}.eml`)} style={{ alignSelf: 'flex-start', paddingVertical: 4 }}>
                   <Texto variante="legenda" tom="marca">
                     Ver o original (.eml)
@@ -122,7 +122,7 @@ export default function LerEmail() {
               )}
             </ScrollView>
 
-            {m.anexos.length ? (
+            {m.anexos?.length ? (
               <View style={{ gap: 8 }}>
                 <Texto variante="rotulo" tom="fraco">
                   {m.anexos.length === 1 ? '1 anexo' : `${m.anexos.length} anexos`}
@@ -162,8 +162,10 @@ export default function LerEmail() {
               </Pressionavel>
             ) : null}
           </ScrollView>
-          <View style={{ flex: 1, marginHorizontal: 12, marginBottom: Math.max(insets.bottom, 12), borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: cores.borda }}>
-            <DocumentoEmail key={imagens ? 'com-imagens' : 'sem-imagens'} html={m.documento} />
+          {/* Sem borderRadius + overflow:hidden em volta da WebView: no Android esse recorte derruba o app
+              (falha nativa conhecida do WebView com corte arredondado). Só a borda reta. */}
+          <View style={{ flex: 1, marginHorizontal: 12, marginBottom: Math.max(insets.bottom, 12), borderWidth: 1, borderColor: cores.borda }}>
+            <DocumentoEmail key={imagens ? 'com-imagens' : 'sem-imagens'} html={m.documento || '<p></p>'} />
           </View>
         </View>
       )}
