@@ -238,6 +238,68 @@ try:
     t('virou PDF: some o link da página', pag.token_pagina == '' and cc.get(f'/facilitador/{pag.pk}/pagina/').status_code == 404)
     pdf = Recurso.objects.filter(nome_original__endswith='.pdf').exclude(pk=pag.pk).first()
     t('arquivo que não é HTML não tem página', pdf is None or cc.get(f'/facilitador/{pdf.pk}/pagina/').status_code == 404)
+
+    print('\n== ZIP DE SITE VIRA LINK (07/12/2026) ==')
+    import io as _io
+    import zipfile as _zip
+    from facilitador import site_zip
+
+    def zip_de(arquivos):
+        b = _io.BytesIO()
+        with _zip.ZipFile(b, 'w') as z:
+            for nome, conteudo in arquivos.items():
+                z.writestr(nome, conteudo)
+        return b.getvalue()
+
+    site = zip_de({'meu-site/index.html': '<html><link href="css/a.css" rel="stylesheet"><a href="sobre/">Sobre</a>Olá</html>',
+                   'meu-site/css/a.css': 'body{color:red}', 'meu-site/sobre/index.html': '<p>Página sobre</p>',
+                   'meu-site/img/logo.png': b'\x89PNG\r\n', '__MACOSX/meu-site/._index.html': 'lixo'})
+    r = ca.post('/facilitador/novo/', {'tipo': 'ARQUIVO', 'titulo': 'ZZ Site', 'ordem': 0, 'ativo': 'on',
+                                       'arquivo': SimpleUploadedFile('site.zip', site, content_type='application/zip')})
+    rs = Recurso.objects.filter(titulo='ZZ Site').first()
+    t('o zip com index.html vira site com link', rs is not None and rs.e_site and rs.token_pagina, rs and rs.token_pagina)
+    base = f'/facilitador/p/{rs.token_pagina}/'
+    r = Client().get(base)
+    t('o link abre o index.html sem login', r.status_code == 200 and b'Ol' in r.content and r['Content-Type'].startswith('text/html'),
+      r.status_code)
+    t('a página roda isolada (sandbox)', 'sandbox' in r.get('Content-Security-Policy', ''))
+    r = Client().get(base + 'css/a.css')
+    t('o CSS do site vem com o tipo certo', r.status_code == 200 and r.content == b'body{color:red}' and 'text/css' in r['Content-Type'])
+    t('a imagem também', Client().get(base + 'img/logo.png')['Content-Type'] == 'image/png')
+    r = Client().get(base + 'sobre')
+    t('pasta sem barra vai para a pasta com barra', r.status_code == 302 and r['Location'].endswith('/sobre/'), r.status_code)
+    t('a outra página do site abre', 'Página sobre' in Client().get(base + 'sobre/').content.decode())
+    t('não sai da pasta do site', Client().get(base + '../../../settings.py').status_code in (404, 400)
+      and Client().get(base + 'nao-existe.js').status_code == 404)
+    t('o lixo do macOS não foi publicado', site_zip.abrir(rs, '__MACOSX/meu-site/._index.html') is None)
+    acessos = Recurso.objects.get(pk=rs.pk).acessos
+    Client().get(base + 'css/a.css')
+    t('CSS/imagem não contam acesso, a página sim', Recurso.objects.get(pk=rs.pk).acessos == acessos)
+    html = ca.get(f'/facilitador/{rs.pk}/').content.decode()
+    t('o detalhe mostra o link do site e o botão Abrir site', 'Link do site' in html and 'Abrir site' in html and base in html)
+    t('o zip continua para baixar', ca.get(f'/facilitador/{rs.pk}/baixar/').status_code == 200)
+    pasta_antiga = site_zip.pasta(rs)
+    novo_site = zip_de({'index.html': '<p>Versão 2</p>'})
+    token = rs.token_pagina
+    ca.post(f'/facilitador/{rs.pk}/editar/', {'tipo': 'ARQUIVO', 'titulo': 'ZZ Site', 'ordem': 0, 'ativo': 'on',
+                                              'arquivo': SimpleUploadedFile('site2.zip', novo_site, content_type='application/zip')})
+    rs.refresh_from_db()
+    t('trocar o zip mantém o link e publica o novo', rs.token_pagina == token and b'Vers' in Client().get(base).content)
+    t('e a versão antiga sai do storage', site_zip.abrir(type('R', (), {'arquivo': type('A', (), {'name': ''})(), 'pk': rs.pk})(), '') is None
+      and not Recurso._meta.get_field('arquivo').storage.exists(pasta_antiga + 'css/a.css'))
+    ca.post(f'/facilitador/{rs.pk}/visibilidade/')
+    t('oculto, o link para', Client().get(base).status_code == 404)
+    ca.post(f'/facilitador/{rs.pk}/visibilidade/')
+    zip_comum = zip_de({'planilha.xlsx': 'x', 'leia.txt': 'y'})
+    ca.post('/facilitador/novo/', {'tipo': 'ARQUIVO', 'titulo': 'ZZ Zip comum', 'ordem': 0, 'ativo': 'on',
+                                   'arquivo': SimpleUploadedFile('docs.zip', zip_comum, content_type='application/zip')})
+    zc = Recurso.objects.get(titulo='ZZ Zip comum')
+    t('zip sem index.html fica só para baixar', not zc.e_site and not zc.token_pagina)
+    pasta_atual = site_zip.pasta(rs)
+    ca.post(f'/facilitador/{rs.pk}/excluir/')
+    t('excluir apaga o site do storage', not Recurso._meta.get_field('arquivo').storage.exists(pasta_atual + 'index.html'))
+    t('raiz do site: pasta única ou raiz', site_zip.raiz_do_site(['a/index.html', 'a/x.css']) == 'a/'
+      and site_zip.raiz_do_site(['index.html']) == '' and site_zip.raiz_do_site(['a/index.html', 'b/x']) is None)
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

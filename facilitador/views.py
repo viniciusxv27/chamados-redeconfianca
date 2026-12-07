@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
+from . import site_zip
 from .models import Recurso
 
 MAX_ARQUIVO_MB = 200
@@ -88,14 +89,34 @@ def _salvar(request, form, anterior=None):
             recurso.nome_original = enviado.name[:255]
             recurso.content_type = (enviado.content_type or '')[:120]
             recurso.tamanho = enviado.size
-    # HTML ganha link de página na hora; o link sobrevive à troca por outro HTML.
-    if recurso.e_html and recurso.arquivo:
+    # HTML (ou zip de site) ganha link de página na hora; o link sobrevive à troca do arquivo.
+    eh_site = False
+    if recurso.arquivo and not recurso.e_link and recurso.extensao == 'zip':
+        if enviado:
+            eh_site = site_zip.e_zip_de_site(enviado)
+        else:
+            eh_site = bool(anterior and anterior.e_site)
+    if (recurso.e_html or eh_site) and recurso.arquivo:
         recurso.token_pagina = recurso.token_pagina or _novo_token()
     else:
         recurso.token_pagina = ''
     if not recurso.pk:
         recurso.criado_por = request.user
     recurso.save()
+    recurso.aviso_site = ''
+    if eh_site and enviado:
+        try:
+            pasta_nova = site_zip.publicar(recurso, enviado)
+        except site_zip.SiteInvalido as exc:
+            recurso.token_pagina = ''
+            recurso.save(update_fields=['token_pagina'])
+            recurso.aviso_site = f'O zip ficou só para baixar: {exc}'
+            pasta_nova = ''
+        # Só fica a versão nova do site (a de um zip anterior sai).
+        if anterior and anterior.e_site and anterior.arquivo and site_zip.pasta(anterior) != pasta_nova:
+            site_zip.apagar_pasta(site_zip.pasta(anterior))
+    elif anterior and anterior.e_site and not recurso.e_site:
+        site_zip.apagar_sites(recurso.pk)
     # O arquivo trocado (ou que virou link) não fica esquecido no storage.
     if arquivo_antigo and arquivo_antigo != (recurso.arquivo.name if recurso.arquivo else ''):
         try:
@@ -130,7 +151,7 @@ def inicio(request):
 def detalhe(request, pk):
     recurso = _visivel(request, pk)
     qr_url = recurso.url if recurso.e_link else ''
-    link_pagina = link_da_pagina(request, recurso) if recurso.e_html and recurso.arquivo else ''
+    link_pagina = link_da_pagina(request, recurso) if recurso.e_pagina and recurso.arquivo else ''
     if link_pagina and recurso.ativo:
         qr_url = link_pagina        # a página abre no celular; não precisa do link de 24 h
     elif not recurso.e_link and recurso.arquivo and recurso.ativo:
@@ -211,25 +232,60 @@ def _servir_html(recurso):
     return resposta
 
 
+def _servir_site(request, recurso, caminho):
+    """Um arquivo do zip de site. A página (HTML) roda isolada como o HTML solto; o resto vai como é."""
+    achado = site_zip.abrir(recurso, caminho)
+    if achado is None:
+        raise Http404('Arquivo não encontrado neste site.')
+    conteudo, tipo, nome = achado
+    # "sobre" que é pasta: vai para "sobre/", senão os caminhos relativos da página quebram.
+    if caminho and not caminho.endswith('/') and nome.endswith(('/index.html', '/index.htm')):
+        return HttpResponseRedirect(request.path + '/' + (('?' + request.GET.urlencode()) if request.GET else ''))
+    if tipo in ('text/html', 'text/css', 'text/javascript', 'application/javascript', 'text/plain',
+                'image/svg+xml', 'application/json'):
+        tipo += '; charset=utf-8'
+    resposta = HttpResponse(conteudo, content_type=tipo)
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    resposta['Referrer-Policy'] = 'no-referrer'
+    if tipo.startswith(('text/html', 'image/svg+xml')):
+        resposta['Content-Security-Policy'] = SANDBOX_PAGINA
+        resposta['Cache-Control'] = 'private, no-cache'
+    else:
+        resposta['Cache-Control'] = 'public, max-age=300'
+    return resposta
+
+
+def _e_entrada(caminho):
+    """Abrir a página (conta acesso), não um CSS/imagem dela."""
+    return not caminho or caminho.endswith('/') or caminho.lower().endswith(('.html', '.htm'))
+
+
 @login_required
 @xframe_options_sameorigin
-def pagina(request, pk):
+def pagina(request, pk, caminho=''):
     """A página dentro do portal (e a prévia da tela de detalhe, com ?previa=1, que não conta acesso)."""
     recurso = _visivel(request, pk)
-    if not recurso.e_html or not recurso.arquivo:
+    if not recurso.e_pagina or not recurso.arquivo:
         raise Http404
-    if request.GET.get('previa') != '1':
+    if request.GET.get('previa') != '1' and _e_entrada(caminho):
         Recurso.objects.filter(pk=pk).update(acessos=F('acessos') + 1)
+    if recurso.e_site:
+        return _servir_site(request, recurso, caminho)
+    if caminho:
+        raise Http404
     return _servir_html(recurso)
 
 
-def pagina_publica(request, token):
+def pagina_publica(request, token, caminho=''):
     """O link da página: abre sem login enquanto o item estiver visível para todos."""
     recurso = (Recurso.objects.filter(token_pagina=token, ativo=True, tipo=Recurso.TIPO_ARQUIVO).first()
                if token else None)
-    if not recurso or not recurso.e_html or not recurso.arquivo:
+    if not recurso or not recurso.e_pagina or not recurso.arquivo or (caminho and not recurso.e_site):
         return render(request, 'facilitador/qr_invalido.html', {'expirado': False, 'pagina': True}, status=404)
-    Recurso.objects.filter(pk=recurso.pk).update(acessos=F('acessos') + 1)
+    if _e_entrada(caminho):
+        Recurso.objects.filter(pk=recurso.pk).update(acessos=F('acessos') + 1)
+    if recurso.e_site:
+        return _servir_site(request, recurso, caminho)
     return _servir_html(recurso)
 
 
@@ -238,7 +294,7 @@ def pagina_publica(request, token):
 def novo_link(request, pk):
     _so_superadmin(request)
     recurso = get_object_or_404(Recurso, pk=pk)
-    if recurso.e_html and recurso.arquivo:
+    if recurso.e_pagina and recurso.arquivo:
         recurso.token_pagina = _novo_token()
         recurso.save(update_fields=['token_pagina', 'atualizado_em'])
         messages.success(request, 'Link novo gerado. O link antigo e os QR codes impressos com ele pararam de funcionar.')
@@ -262,7 +318,10 @@ def novo(request):
     if request.method == 'POST' and form.is_valid():
         recurso = _salvar(request, form)
         messages.success(request, f'"{recurso.titulo}" publicado no Facilitador.'
-                                  + (' A página HTML já tem link próprio: veja abaixo.' if recurso.token_pagina else ''))
+                                  + (' O site do zip já está no ar, com link próprio: veja abaixo.' if recurso.e_site
+                                     else ' A página HTML já tem link próprio: veja abaixo.' if recurso.token_pagina else ''))
+        if recurso.aviso_site:
+            messages.warning(request, recurso.aviso_site)
         return redirect('facilitador:detalhe', pk=recurso.pk)
     return render(request, 'facilitador/form.html', {
         'form': form, 'recurso': None, 'categorias': _categorias(), 'max_mb': MAX_ARQUIVO_MB,
@@ -278,6 +337,8 @@ def editar(request, pk):
     if request.method == 'POST' and form.is_valid():
         recurso = _salvar(request, form, anterior)
         messages.success(request, 'Alterações salvas.')
+        if recurso.aviso_site:
+            messages.warning(request, recurso.aviso_site)
         return redirect('facilitador:detalhe', pk=recurso.pk)
     return render(request, 'facilitador/form.html', {
         'form': form, 'recurso': anterior, 'categorias': _categorias(), 'max_mb': MAX_ARQUIVO_MB,
@@ -306,6 +367,8 @@ def excluir(request, pk):
             recurso.arquivo.delete(save=False)
         except Exception:
             pass
+    if recurso.e_site:
+        site_zip.apagar_sites(recurso.pk)
     recurso.delete()
     messages.success(request, f'"{titulo}" excluído do Facilitador.')
     return redirect('facilitador:inicio')

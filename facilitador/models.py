@@ -113,6 +113,16 @@ class Recurso(models.Model):
         return not self.e_link and self.extensao in EXTENSOES_HTML
 
     @property
+    def e_site(self):
+        """Zip de site (tem index.html): publicado no link de página (facilitador/site_zip.py)."""
+        return not self.e_link and self.extensao == 'zip' and bool(self.token_pagina)
+
+    @property
+    def e_pagina(self):
+        """Abre como página com link próprio: HTML solto ou zip de site."""
+        return self.e_html or self.e_site
+
+    @property
     def e_pdf(self):
         return self.extensao == 'pdf'
 

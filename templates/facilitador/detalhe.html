@@ -50,10 +50,10 @@
                   class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-medium hover:bg-gray-50">
             <i class="fas fa-copy"></i> <span>Copiar link</span>
           </button>
-          {% elif recurso.e_html and recurso.arquivo %}
+          {% elif recurso.e_pagina and recurso.arquivo %}
           <a href="{% if recurso.ativo and link_pagina %}{{ link_pagina }}{% else %}{% url 'facilitador:pagina' recurso.pk %}{% endif %}" target="_blank" rel="noopener"
              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700">
-            <i class="fas fa-up-right-from-square"></i> Abrir página
+            <i class="fas fa-up-right-from-square"></i> Abrir {% if recurso.e_site %}site{% else %}página{% endif %}
           </a>
           {% if recurso.ativo and link_pagina %}
           <button type="button" id="fac-copiar" data-url="{{ link_pagina }}"
@@ -63,7 +63,7 @@
           {% endif %}
           <a href="{% url 'facilitador:baixar' recurso.pk %}"
              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-medium hover:bg-gray-50">
-            <i class="fas fa-download"></i> Baixar HTML
+            <i class="fas fa-download"></i> Baixar {% if recurso.e_site %}o zip{% else %}HTML{% endif %}
           </a>
           {% elif recurso.arquivo %}
           <a href="{% url 'facilitador:baixar' recurso.pk %}"
@@ -81,19 +81,19 @@
           {% endif %}
         </div>
 
-        {% if recurso.e_html and recurso.arquivo %}
+        {% if recurso.e_pagina and recurso.arquivo %}
         <div class="mt-5 rounded-xl border border-teal-100 bg-teal-50/60 p-3">
-          <p class="text-xs font-semibold text-teal-800 mb-1"><i class="fas fa-link mr-1"></i>Link da página</p>
+          <p class="text-xs font-semibold text-teal-800 mb-1"><i class="fas fa-link mr-1"></i>Link {% if recurso.e_site %}do site{% else %}da página{% endif %}</p>
           {% if recurso.ativo and link_pagina %}
           <a href="{{ link_pagina }}" target="_blank" rel="noopener" class="block text-sm text-teal-900 break-all hover:underline" id="fac-link-pagina">{{ link_pagina }}</a>
-          <p class="text-[11px] text-teal-700 mt-1">Abre sem login, para quem tiver o link, enquanto o item estiver visível. Trocar o arquivo por outro HTML mantém o link.</p>
+          <p class="text-[11px] text-teal-700 mt-1">Abre sem login, para quem tiver o link, enquanto o item estiver visível. {% if recurso.e_site %}Trocar o zip por outro mantém o link (o site novo entra no lugar).{% else %}Trocar o arquivo por outro HTML mantém o link.{% endif %}</p>
           {% else %}
           <p class="text-sm text-teal-900">O link funciona quando o item estiver visível para todos.</p>
           {% endif %}
         </div>
         <div class="mt-4">
           <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">Prévia</p>
-          <iframe src="{% url 'facilitador:pagina' recurso.pk %}?previa=1" title="Prévia de {{ recurso.titulo }}" loading="lazy"
+          <iframe src="{% if recurso.e_site and recurso.ativo and link_pagina %}{{ link_pagina }}{% else %}{% url 'facilitador:pagina' recurso.pk %}?previa=1{% endif %}" title="Prévia de {{ recurso.titulo }}" loading="lazy"
                   sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"
                   class="w-full h-[28rem] rounded-xl border border-gray-200 bg-white"></iframe>
         </div>
@@ -136,7 +136,7 @@
         · atualizado em {{ recurso.atualizado_em|date:"d/m/Y H:i" }}{% if recurso.criado_por %} · por {{ recurso.criado_por.full_name|default:recurso.criado_por.username }}{% endif %}
       </span>
       <a href="{% url 'facilitador:editar' recurso.pk %}" class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"><i class="fas fa-pen mr-1"></i>Editar</a>
-      {% if recurso.e_html and recurso.arquivo %}
+      {% if recurso.e_pagina and recurso.arquivo %}
       <form method="post" action="{% url 'facilitador:novo_link' recurso.pk %}" onsubmit="return confirm('Gerar um link novo? O link atual e os QR codes já impressos param de funcionar.');">{% csrf_token %}
         <button class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"><i class="fas fa-rotate mr-1"></i>Gerar novo link</button>
       </form>
