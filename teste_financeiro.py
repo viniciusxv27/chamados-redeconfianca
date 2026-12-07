@@ -287,6 +287,19 @@ try:
                                                'rateio_outra': ['', ''], 'rateio_valor': ['100,00', '200,00']})
         t('… nem rateia para eles', not Titulo.objects.filter(descricao='ZZ Rateio Setor B').exists())
 
+        print('\n== RATEIO POR MARCAÇÃO NO TÍTULO (07/12/2026) ==')
+        html = cc.get(f'/financeiro/titulo/{do_setor.id}/').content.decode()
+        t('o editor lista lojas e setores para marcar', f'<input type="checkbox" value="{setor_rh.id}"' in html
+          and f'<input type="checkbox" value="{loja_a.id}"' in html and 'data-rateio-grupo-todas' in html)
+        t('o rateio de hoje vem marcado com o valor', f'data-loja="{setor_rh.id}" data-nome="" data-valor="200.00"' in html)
+        t('linha de valor sai do modelo (não vai no envio sem marcar)', '<template id="finRateioLinha">' in html)
+        import os as _os
+        if _os.environ.get('ZZ_HTML_TITULO'):
+            open(_os.environ['ZZ_HTML_TITULO'], 'w').write(html)
+        cc.post(f'/financeiro/titulo/{do_setor.id}/ratear/', {'ratear': '1', 'rateio_loja': [loja_a.id, loja_b.id, setor_rh.id],
+                                                             'rateio_outra': ['', '', ''], 'rateio_valor': ['100,00', '100,00', '100,00']})
+        t('salva o rateio marcado em três', sorted(r.loja_id for r in do_setor.rateios.all()) == sorted([loja_a.id, loja_b.id, setor_rh.id]))
+
         print('\n== CENTRO DE CUSTO NO LANÇAMENTO (07/12/2026) ==')
         html = cc.get('/financeiro/pagar/').content.decode()
         t('o campo virou "Centro de custo" com os setores', '>Centro de custo</label>' in html

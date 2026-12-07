@@ -238,37 +238,47 @@
                 <button type="button" data-fechar class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100" aria-label="Fechar"><i class="fas fa-xmark"></i></button>
             </div>
             <div class="p-5 space-y-3">
-                <p class="text-sm text-gray-600">Informe quanto deste título ({{ titulo.valor|brl_zero }}{% if titulo.rotulo_parcela %}, parcela {{ titulo.rotulo_parcela }}{% endif %}) é de cada loja. <strong>Continua uma despesa só</strong>, com um pagamento; a divisão fica registrada no título e ele aparece para as lojas do rateio.</p>
-                <div class="space-y-1.5" data-rateio-linhas>
-                    {% if rateios %}{% for r in rateios %}
-                    <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
-                        <div><select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required data-rateio-select><option value="">Escolha a loja…</option>
-                            {% for l in lojas_rateio %}{% ifchanged l.grupo_rateio %}{% if not forloop.first %}</optgroup>{% endif %}<optgroup label="{{ l.grupo_rateio }}">{% endifchanged %}<option value="{{ l.id }}" {% if r.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% if forloop.last %}</optgroup>{% endif %}{% endfor %}
-                            <option value="outra"{% if not r.loja_id %} selected{% endif %}>Outra loja (digitar)…</option></select>
-                            <input name="rateio_outra" class="fin-input mt-1{% if r.loja_id %} hidden{% endif %}" placeholder="Nome da loja" maxlength="120" aria-label="Nome da outra loja" value="{{ r.loja_nome }}"></div>
-                        <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required value="{{ r.valor|stringformat:'.2f' }}"></div>
-                        <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
-                        <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
+                <p class="text-sm text-gray-600">Marque as lojas e setores e informe quanto deste título ({{ titulo.valor|brl_zero }}{% if titulo.rotulo_parcela %}, parcela {{ titulo.rotulo_parcela }}{% endif %}) é de cada um. <strong>Continua uma despesa só</strong>, com um pagamento; a divisão fica registrada no título e ele aparece para as lojas do rateio.</p>
+                {% comment %}07/12/2026: marca as lojas/setores de uma vez e abre o valor de cada uma (antes era linha a linha, escolhendo a loja em cada).{% endcomment %}
+                {% for r in rateios %}<span hidden data-rateio-ini data-loja="{{ r.loja_id|default:'' }}" data-nome="{{ r.loja_nome }}" data-valor="{{ r.valor|stringformat:'.2f' }}"></span>{% endfor %}
+                {% if not rateios and titulo.loja_id %}<span hidden data-rateio-ini data-loja="{{ titulo.loja_id }}" data-nome="" data-valor=""></span>{% endif %}
+                <div class="rounded-xl border border-gray-200">
+                    <div class="flex items-center gap-2 px-3 py-2 border-b border-gray-100 flex-wrap">
+                        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">1. Marque as lojas / setores</span>
+                        <input type="search" class="fin-input !py-1 text-sm flex-1 min-w-[10rem]" placeholder="Buscar…" aria-label="Buscar loja ou setor" data-rateio-busca>
+                        <span class="text-xs text-gray-500 tabular" data-rateio-contagem></span>
                     </div>
-                    {% endfor %}{% else %}{% for linha_rateio in '12' %}
-                    <div class="grid grid-cols-[1fr_8.5rem_5rem_2rem] gap-2 items-center" data-rateio-linha>
-                        <div><select name="rateio_loja" class="fin-input" aria-label="Loja do rateio" required data-rateio-select><option value="">Escolha a loja…</option>
-                            {% for l in lojas_rateio %}{% ifchanged l.grupo_rateio %}{% if not forloop.first %}</optgroup>{% endif %}<optgroup label="{{ l.grupo_rateio }}">{% endifchanged %}<option value="{{ l.id }}" {% if forloop.parentloop.first and titulo.loja_id == l.id %}selected{% endif %}>{{ l.rotulo_rateio|default:l.name }}</option>{% if forloop.last %}</optgroup>{% endif %}{% endfor %}
-                            <option value="outra">Outra loja (digitar)…</option></select>
-                            <input name="rateio_outra" class="fin-input mt-1 hidden" placeholder="Nome da loja" maxlength="120" aria-label="Nome da outra loja" value=""></div>
-                        <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor da loja" required></div>
-                        <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
-                        <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar a loja do rateio"><i class="fas fa-xmark"></i></button>
-                    </div>
-                    {% endfor %}{% endif %}
-                </div>
-                <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <p class="text-xs" data-rateio-soma aria-live="polite"></p>
-                    <div class="flex gap-3">
-                        <button type="button" class="fin-link" data-rateio-igual><i class="fas fa-equals"></i>Dividir igual</button>
-                        <button type="button" class="fin-link" data-rateio-mais><i class="fas fa-plus"></i>Loja</button>
+                    <div class="max-h-56 overflow-y-auto px-3 py-2 space-y-2" data-rateio-opcoes>
+                        {% for l in lojas_rateio %}{% ifchanged l.grupo_rateio %}{% if not forloop.first %}</div></div>{% endif %}
+                        <div data-rateio-grupo><div class="flex items-center justify-between"><p class="text-[11px] font-bold text-gray-400 uppercase tracking-wide">{{ l.grupo_rateio|default:'Lojas' }}</p>
+                            <button type="button" class="fin-link text-xs" data-rateio-grupo-todas>Marcar todas</button></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">{% endifchanged %}
+                            <label class="flex items-center gap-2 text-sm text-gray-700 rounded-md px-1.5 py-1 hover:bg-gray-50 cursor-pointer min-w-0" data-rateio-opcao data-busca="{{ l.rotulo_rateio|default:l.name|lower }}">
+                                <input type="checkbox" value="{{ l.id }}" class="accent-emerald-600 shrink-0" data-nome="{{ l.rotulo_rateio|default:l.name }}"><span class="truncate">{{ l.rotulo_rateio|default:l.name }}</span></label>
+                        {% if forloop.last %}</div></div>{% endif %}{% endfor %}
                     </div>
                 </div>
+                <div>
+                    <div class="flex items-center justify-between gap-2 flex-wrap mb-1.5">
+                        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">2. Valor de cada uma</span>
+                        <div class="flex gap-3">
+                            <button type="button" class="fin-link" data-rateio-igual><i class="fas fa-equals"></i>Dividir igual</button>
+                            <button type="button" class="fin-link" data-rateio-mais><i class="fas fa-plus"></i>Outra loja (digitar)</button>
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-400 text-center rounded-lg border border-dashed border-gray-200 py-3" data-rateio-vazio>Marque ao menos duas lojas ou setores acima.</p>
+                    <div class="space-y-1.5" data-rateio-linhas></div>
+                    <p class="text-xs mt-1.5" data-rateio-soma aria-live="polite"></p>
+                </div>
+                <template id="finRateioLinha">
+                    <div class="grid grid-cols-[1fr_8.5rem_4rem_2rem] gap-2 items-center" data-rateio-linha>
+                        <div class="min-w-0"><input type="hidden" name="rateio_loja" value=""><span class="text-sm font-medium text-gray-800 truncate block" data-rateio-nome></span>
+                            <input name="rateio_outra" type="hidden" class="fin-input" placeholder="Nome da loja" maxlength="120" aria-label="Nome da outra loja" value=""></div>
+                        <div class="relative"><span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">R$</span><input name="rateio_valor" inputmode="decimal" class="fin-input text-right tabular pl-8" placeholder="0,00" aria-label="Valor" required></div>
+                        <span class="text-sm text-right tabular text-gray-700" data-rateio-valor>—</span>
+                        <button type="button" class="fin-btn-icone w-8 h-8" data-rateio-tirar aria-label="Tirar do rateio"><i class="fas fa-xmark"></i></button>
+                    </div>
+                </template>
                 {% if irmaos_abertos %}
                 <label class="flex items-start gap-2 text-sm text-gray-700 rounded-lg bg-gray-50 px-3 py-2"><input type="checkbox" name="todas_parcelas" value="1" checked class="accent-emerald-600 mt-0.5">
                     <span>Aplicar também nas outras {{ irmaos_abertos|length }} parcela{{ irmaos_abertos|length|pluralize }} deste lançamento <span class="text-xs text-gray-500 block">Na mesma proporção dos valores acima. Parcelas canceladas ficam como estão.</span></span></label>
@@ -297,56 +307,108 @@
     if (!form) return;
     var VALOR = Number('{{ titulo.valor|stringformat:".2f" }}') || 0;
     var linhas = form.querySelector('[data-rateio-linhas]'), soma = form.querySelector('[data-rateio-soma]');
+    var opcoes = form.querySelector('[data-rateio-opcoes]'), vazio = form.querySelector('[data-rateio-vazio]');
+    var modelo = document.getElementById('finRateioLinha');
     function num(v) { v = (v || '').trim().replace(/\s|R\$/g, ''); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); return Number(v) || 0; }
-    function TOTAL() { return VALOR; }
-
     function brl(v) { return window.Fin.brl(v); }
+    function rows() { return linhas.querySelectorAll('[data-rateio-linha]'); }
+    function caixa(id) { return opcoes.querySelector('input[type=checkbox][value="' + id + '"]'); }
+
     function pintar() {
-        var t = Math.round(TOTAL() * 100), s = 0, rows = linhas.querySelectorAll('[data-rateio-linha]');
-        rows.forEach(function (r) {
+        var t = Math.round(VALOR * 100), s = 0, lista = rows();
+        lista.forEach(function (r) {
             var v = Math.round(num(r.querySelector('[name=rateio_valor]').value) * 100); s += v;
             r.querySelector('[data-rateio-valor]').textContent = v && t ? (v * 100 / t).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + '%' : '—';
-            r.querySelector('[data-rateio-tirar]').hidden = rows.length <= 2;
         });
+        vazio.hidden = lista.length > 0;
+        var marcadas = opcoes.querySelectorAll('input[type=checkbox]:checked').length;
+        form.querySelector('[data-rateio-contagem]').textContent = marcadas ? marcadas + ' marcada' + (marcadas > 1 ? 's' : '') : '';
         var falta = t - s;
-        soma.className = 'text-xs font-semibold ' + (falta === 0 && t ? 'text-emerald-700' : 'text-amber-700');
-        soma.textContent = !t ? 'Informe o valor do lançamento.' : falta === 0 ? 'Rateado ' + brl(s / 100) + ' de ' + brl(t / 100) + ' ✓'
+        soma.className = 'text-xs mt-1.5 font-semibold ' + (falta === 0 && t ? 'text-emerald-700' : 'text-amber-700');
+        soma.textContent = !lista.length ? '' : !t ? 'Informe o valor do lançamento.' : falta === 0 ? 'Rateado ' + brl(s / 100) + ' de ' + brl(t / 100) + ' ✓'
             : falta > 0 ? 'Falta ratear ' + brl(falta / 100) + ' (de ' + brl(t / 100) + ')' : 'Passou ' + brl(-falta / 100) + ' do total de ' + brl(t / 100);
         return falta;
     }
+    function novaLinha(id, nome, valor) {
+        var r = modelo.content.firstElementChild.cloneNode(true);
+        r.querySelector('[name=rateio_loja]').value = id || 'outra';
+        if (id) {
+            r.dataset.loja = id;
+            r.querySelector('[data-rateio-nome]').textContent = nome;
+        } else {
+            var campo = r.querySelector('[name=rateio_outra]');
+            campo.type = 'text'; campo.value = nome || ''; campo.required = true;
+            r.querySelector('[data-rateio-nome]').remove();
+        }
+        if (valor) r.querySelector('[name=rateio_valor]').value = valor;
+        linhas.appendChild(r);
+        return r;
+    }
+    function marcar(cb, ligado) {
+        cb.checked = ligado;
+        var existe = linhas.querySelector('[data-rateio-linha][data-loja="' + cb.value + '"]');
+        if (ligado && !existe) novaLinha(cb.value, cb.dataset.nome);
+        if (!ligado && existe) existe.remove();
+    }
     function igual() {
-        var rows = linhas.querySelectorAll('[data-rateio-linha]'), n = rows.length, t = Math.round(TOTAL() * 100), base = Math.floor(t / n);
-        rows.forEach(function (r, i) { var v = i === n - 1 ? t - base * (n - 1) : base; r.querySelector('[name=rateio_valor]').value = (v / 100).toFixed(2).replace('.', ','); });
+        var lista = rows(), n = lista.length, t = Math.round(VALOR * 100);
+        if (!n) return;
+        var base = Math.floor(t / n);
+        lista.forEach(function (r, i) { var v = i === n - 1 ? t - base * (n - 1) : base; r.querySelector('[name=rateio_valor]').value = (v / 100).toFixed(2).replace('.', ','); });
         pintar();
     }
-    function completar(campo) {
-        // Ao entrar num campo vazio, sugere o que falta.
-        if (campo.value.trim()) return;
-        var falta = pintar();
-        if (falta > 0) { campo.value = (falta / 100).toFixed(2).replace('.', ','); pintar(); campo.select(); }
-    }
+
+    opcoes.addEventListener('change', function (e) {
+        if (e.target.matches('input[type=checkbox]')) { marcar(e.target, e.target.checked); pintar(); }
+    });
+    opcoes.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-rateio-grupo-todas]'); if (!b) return;
+        var caixas = Array.prototype.filter.call(b.closest('[data-rateio-grupo]').querySelectorAll('input[type=checkbox]'),
+            function (cb) { return !cb.closest('[data-rateio-opcao]').hidden; });
+        var ligar = caixas.some(function (cb) { return !cb.checked; });
+        caixas.forEach(function (cb) { marcar(cb, ligar); });
+        b.textContent = ligar ? 'Desmarcar todas' : 'Marcar todas';
+        pintar();
+    });
+    form.querySelector('[data-rateio-busca]').addEventListener('input', function (e) {
+        var q = e.target.value.trim().toLowerCase();
+        opcoes.querySelectorAll('[data-rateio-opcao]').forEach(function (l) { l.hidden = !!q && l.dataset.busca.indexOf(q) < 0; });
+        opcoes.querySelectorAll('[data-rateio-grupo]').forEach(function (g) { g.hidden = !g.querySelector('[data-rateio-opcao]:not([hidden])'); });
+    });
+    form.querySelector('[data-rateio-busca]').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     form.querySelector('[data-rateio-mais]').addEventListener('click', function () {
-        var nova = linhas.querySelector('[data-rateio-linha]').cloneNode(true);
-        nova.querySelector('select').value = ''; nova.querySelectorAll('input').forEach(function (i) { i.value = ''; }); nova.querySelector('[name=rateio_outra]').classList.add('hidden');
-        linhas.appendChild(nova); pintar(); nova.querySelector('select').focus();
+        var r = novaLinha('', ''); pintar(); r.querySelector('[name=rateio_outra]').focus();
     });
     form.querySelector('[data-rateio-igual]').addEventListener('click', igual);
-    linhas.addEventListener('change', function (e) {
-        if (!e.target.matches('[data-rateio-select]')) return;
-        var campo = e.target.parentNode.querySelector('[name=rateio_outra]');
-        campo.classList.toggle('hidden', e.target.value !== 'outra');
-        if (e.target.value === 'outra') campo.focus();
+    linhas.addEventListener('focusin', function (e) {
+        // Ao entrar num campo de valor vazio, sugere o que falta.
+        var c = e.target; if (!c.matches('[name=rateio_valor]') || c.value.trim()) return;
+        var falta = pintar();
+        if (falta > 0) { c.value = (falta / 100).toFixed(2).replace('.', ','); pintar(); c.select(); }
     });
-    linhas.addEventListener('focusin', function (e) { if (e.target.matches('[name=rateio_valor]')) completar(e.target); });
-    linhas.addEventListener('click', function (e) { var b = e.target.closest('[data-rateio-tirar]'); if (b && linhas.children.length > 2) { b.closest('[data-rateio-linha]').remove(); pintar(); } });
-    linhas.querySelectorAll('[name=rateio_valor]').forEach(function (i) { if (i.value) i.value = i.value.replace('.', ','); });
-    form.addEventListener('input', pintar);
+    linhas.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-rateio-tirar]'); if (!b) return;
+        var r = b.closest('[data-rateio-linha]'), cb = r.dataset.loja && caixa(r.dataset.loja);
+        if (cb) cb.checked = false;
+        r.remove(); pintar();
+    });
+
+    // Rateio que já existe (ou a loja do título, para começar)
+    form.querySelectorAll('[data-rateio-ini]').forEach(function (s) {
+        var valor = s.dataset.valor ? s.dataset.valor.replace('.', ',') : '';
+        var cb = s.dataset.loja && caixa(s.dataset.loja);
+        if (cb) { cb.checked = true; novaLinha(cb.value, cb.dataset.nome, valor); }
+        else if (s.dataset.nome) novaLinha('', s.dataset.nome, valor);
+    });
+
+    form.addEventListener('input', function (e) { if (!e.target.matches('[data-rateio-busca]')) pintar(); });
     form.addEventListener('submit', function (e) {
         var lojas = [], falta = pintar();
-        linhas.querySelectorAll('[data-rateio-linha]').forEach(function (r) { var sel = r.querySelector('select').value, outra = r.querySelector('[name=rateio_outra]').value.trim().toLowerCase(); lojas.push(sel === 'outra' ? (outra ? 'o:' + outra : '') : sel); });
-        var erro = lojas.some(function (l) { return !l; }) ? 'Escolha a loja de cada linha do rateio (ou digite o nome da outra loja).'
+        rows().forEach(function (r) { var id = r.querySelector('[name=rateio_loja]').value, outra = r.querySelector('[name=rateio_outra]').value.trim().toLowerCase(); lojas.push(id === 'outra' ? (outra ? 'o:' + outra : '') : id); });
+        var erro = lojas.length < 2 ? 'Marque ao menos duas lojas ou setores para ratear.'
+            : lojas.some(function (l) { return !l; }) ? 'Digite o nome da outra loja.'
             : new Set(lojas).size !== lojas.length ? 'A mesma loja aparece duas vezes no rateio.'
-            : falta > 0 ? 'Ainda falta ratear ' + window.Fin.brl(falta / 100) + '.' : falta < 0 ? 'O rateio passou ' + window.Fin.brl(-falta / 100) + ' do total.' : '';
+            : falta > 0 ? 'Ainda falta ratear ' + brl(falta / 100) + '.' : falta < 0 ? 'O rateio passou ' + brl(-falta / 100) + ' do total.' : '';
         if (erro) { e.preventDefault(); e.stopImmediatePropagation(); window.Fin.toast(erro, 'error'); }
     }, true);
     pintar();
