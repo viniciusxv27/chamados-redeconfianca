@@ -512,6 +512,20 @@ t('VENDA DUPLICADA: cópia DUPLICADO, original UNICO', lin['105'][cab.index('VEN
   and lin['104'][cab.index('VENDA DUPLICADA')] == 'UNICO')
 t('Status e receita validada', lin['101'][cab.index('Status')] == 'Divergente' and lin['101'][cab.index('RECEITA VALIDADA')] == 30)
 
+
+def _vendas_planilha(hoje_):
+    with mock.patch.object(regras, 'hoje', lambda: hoje_):
+        ws_ = openpyxl.load_workbook(io.BytesIO(cc.get('/auditoria-d1/api/exportar-planilha?mes=2026-10').content))['base']
+    return {row[cab.index('Data')].date() for row in ws_.iter_rows(min_row=2, values_only=True)}, ws_.max_row
+
+
+_datas, _ = _vendas_planilha(dt.date(2026, 10, 6))
+t('planilha do mês só até o dia fechado: hoje 06/10 → só as vendas de 05/10', _datas == {dt.date(2026, 10, 5)}, _datas)
+_datas, _n = _vendas_planilha(dt.date(2026, 10, 5))
+t('planilha: vendas de hoje (05/10) ficam de fora; sem dia fechado sai só o cabeçalho', not _datas and _n == 1, (_datas, _n))
+_datas, _ = _vendas_planilha(dt.date(2026, 12, 7))
+t('planilha de mês já fechado sai inteira', dt.date(2026, 10, 5) in _datas)
+
 print('== CRUZAMENTO SVA ==')
 DS = dt.date(2026, 10, 10)
 venda('SV1', '200', DS, servico='SVA Móvel', grupo='SVA', pilar='SVA', plano='NETFLIX PADRAO', acesso=None,
@@ -883,7 +897,7 @@ from vendas.models import Plano  # noqa: E402
 # 1. botão "Exportar"
 pa = ca.get('/auditoria-d1/').content.decode()
 t('botão de exportar se chama "Exportar" (não "Exportar mês")', '<span>Exportar</span>' in pa and 'Exportar mês' not in pa)
-t('estáticos com ?v= novo', "esteira.js?v=6" in pa and "auditoria_d1.css?v=4" in pa)
+t('estáticos com ?v= novo', "esteira.js?v=7" in pa and "auditoria_d1.css?v=4" in pa)
 t('busca geral no topo, com o atalho / indicado', 'id="buscaGeral"' in pa and '( / )' in pa and 'id="bgPainel"' in pa)
 t('CONSULTA também tem a busca geral', 'id="buscaGeral"' in cc.get('/auditoria-d1/').content.decode())
 
@@ -1223,7 +1237,7 @@ _js = (pathlib.Path(__file__).resolve().parent / 'static' / 'auditoria_d1' / 'es
 t('card "Documento sem pontuação" com os dígitos do documento', '["Documento sem pontuação", dig(it.documento) || "—", dig(it.documento)]' in _js)
 t('cada card dos dados da venda tem o botão de copiar (menos os vazios)', 'class="copiar" data-copiar="${esc(alvo)}"' in _js
   and 'txt === "—" ? "" : txt' in _js)
-t('esteira.js e o CSS com versão nova', "esteira.js' %}?v=6" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / 'esteira.html').read_text()
+t('esteira.js e o CSS com versão nova', "esteira.js' %}?v=7" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / 'esteira.html').read_text()
   and "auditoria_d1.css' %}?v=4" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / '_base.html').read_text())
 
 print(f'\n{ok} ok, {fail} falha(s)')

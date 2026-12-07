@@ -538,14 +538,21 @@ CABECALHO_PLANILHA = [
     "CONTESTAÇÃO", "CONTESTADO POR", "MOTIVO CONTESTAÇÃO", "CONTESTAÇÃO ANALISADA POR", "CONTESTAÇÃO EM"]
 
 
+def ultimo_dia_fechado():
+    """A D-1 audita o dia anterior: o dia de hoje ainda está em aberto."""
+    return hoje() - dt.timedelta(days=1)
+
+
 def planilha_auditoria(inicio, fim):
-    """Todas as vendas do mês no layout da aba *base* da planilha (bytes do .xlsx)."""
+    """Vendas do mês até o último dia fechado (ontem), no layout da aba *base* da planilha (bytes do .xlsx).
+    Pedido de 07/12/2026: a planilha do mês sai só com as vendas de dia fechado — as de hoje ficam de fora."""
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
 
-    duplicados = indice_mes(inicio, fim)["duplicados"]
-    linhas = db.vendas_periodo(inicio, fim)
+    duplicados = indice_mes(inicio, fim)["duplicados"]  # o índice do mês inteiro, o mesmo da esteira (cache)
+    ate = min(fim, ultimo_dia_fechado())
+    linhas = db.vendas_periodo(inicio, ate) if ate >= inicio else []
     cab = CABECALHO_PLANILHA
     wb = openpyxl.Workbook()
     ws = wb.active

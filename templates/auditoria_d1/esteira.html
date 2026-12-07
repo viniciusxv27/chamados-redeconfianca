@@ -39,7 +39,7 @@
       <span>Base Fixa</span>
     </button>
     {% endif %}
-    <button type="button" class="btn-topo btn-topo-sec" id="btnPlanilha" title="Planilha completa da auditoria do mês (.xlsx)" aria-label="Planilha do mês">
+    <button type="button" class="btn-topo btn-topo-sec" id="btnPlanilha" title="Planilha da auditoria do mês até o último dia fechado (.xlsx)" aria-label="Planilha do mês">
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 15h16M10 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
     </button>
     {% if pode.auditar %}
@@ -272,4 +272,4 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 </div>
 {% endblock %}
-{% block extra_js %}<script src="{% static 'auditoria_d1/esteira.js' %}?v=6"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'auditoria_d1/esteira.js' %}?v=7"></script>{% endblock %}

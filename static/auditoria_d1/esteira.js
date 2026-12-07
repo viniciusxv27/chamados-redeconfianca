@@ -1130,7 +1130,7 @@
   // ------------------------------------------------------------ exportação
   // Exportar = CSV no modelo de importação do VivoGo com as alterações do mês; o resumo vem no cabeçalho X-Resumo.
   function ligarExportacao() {
-    $("#btnPlanilha").onclick = () => { window.location = URL_(`/api/exportar-planilha?mes=${S.mes}`); toast("Gerando a planilha do mês… pode levar alguns segundos"); };
+    $("#btnPlanilha").onclick = () => { window.location = URL_(`/api/exportar-planilha?mes=${S.mes}`); toast("Gerando a planilha do mês até o último dia fechado… pode levar alguns segundos"); };
     if (!existe("#btnExportar")) return;
     $("#btnExportar").onclick = async () => {
       const btn = $("#btnExportar");
