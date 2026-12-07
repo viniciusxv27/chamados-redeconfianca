@@ -446,6 +446,35 @@ try:
           set(MovimentoBancario.objects.filter(baixa__titulo__in=rec).values_list('valor', flat=True)) == {D('150.00')})
         t('Ana (só "dar baixa") abre a tela de baixa de títulos', ca.get('/financeiro/baixas/').status_code == 200)
 
+        print('\n== FORMA DA BAIXA = A INDICADA NO TÍTULO (07/12/2026) ==')
+        com_forma = servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Forma PIX', 'vencimento': HOJE, 'valor': D('40'),
+                                            'loja': loja_a, 'forma': 'PIX'}, usuario=chefe)[0]
+        sem_forma = servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Sem forma', 'vencimento': HOJE, 'valor': D('30'),
+                                            'loja': loja_a}, usuario=chefe)[0]
+        html = cc.get(f'/financeiro/titulo/{com_forma.id}/').content.decode()
+        t('a tela do título não pede a forma (mostra a indicada)', 'a indicada no título' in html
+          and '<div class="fin-forma-escolha" hidden>' in html)
+        html = cc.get(f'/financeiro/titulo/{sem_forma.id}/').content.decode()
+        t('sem forma indicada, pergunta', '<div class="fin-forma-fixa" hidden>' in html)
+        html = cc.get('/financeiro/baixas/').content.decode()
+        t('a lista leva a forma do título para o modal', 'data-forma="PIX" data-forma-rotulo="PIX"' in html)
+        cc.post(f'/financeiro/titulo/{com_forma.id}/baixar/', {'data': HOJE.isoformat(), 'pago': '40,00', 'conta': conta.id})
+        b = Baixa.objects.filter(titulo=com_forma).first()
+        t('baixa sem mandar a forma usa a do título', b is not None and b.forma == 'PIX', b and b.forma)
+        cc.post(f'/financeiro/titulo/{sem_forma.id}/baixar/', {'data': HOJE.isoformat(), 'pago': '30,00', 'conta': conta.id})
+        t('título sem forma ainda exige escolher', not Baixa.objects.filter(titulo=sem_forma).exists())
+        lote = servicos.criar_titulos({'tipo': 'PAGAR', 'descricao': 'ZZ Lote', 'vencimento': HOJE, 'valor': D('20'),
+                                       'loja': loja_a, 'forma': 'BOLETO'}, usuario=chefe, parcelas=2)
+        cc.post('/financeiro/baixas/lote/', {'titulos': [lote[0].id, sem_forma.id], 'data': HOJE.isoformat(), 'conta': conta.id})
+        t('lote com título sem forma e nenhuma escolhida: não baixa nada',
+          not Baixa.objects.filter(titulo__in=[lote[0], sem_forma]).exists())
+        cc.post('/financeiro/baixas/lote/', {'titulos': [lote[0].id, sem_forma.id], 'data': HOJE.isoformat(), 'conta': conta.id,
+                                             'forma': 'TED'})
+        t('lote: cada um na sua forma, a escolhida só para o sem forma',
+          (Baixa.objects.get(titulo=lote[0]).forma, Baixa.objects.get(titulo=sem_forma).forma) == ('BOLETO', 'TED'))
+        cc.post('/financeiro/baixas/lote/', {'titulos': [lote[1].id], 'data': HOJE.isoformat(), 'conta': conta.id})
+        t('lote só com forma indicada não precisa escolher', Baixa.objects.filter(titulo=lote[1], forma='BOLETO').exists())
+
         print('\n== CONCILIAÇÃO BANCÁRIA ==')
         mov_rec = MovimentoBancario.objects.filter(baixa__titulo=rec[0]).first()
         ofx = f"""OFXHEADER:100

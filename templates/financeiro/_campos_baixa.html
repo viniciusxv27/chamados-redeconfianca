@@ -13,14 +13,25 @@
     <label class="col-span-2 hidden items-center gap-2 rounded-xl bg-amber-50 border border-amber-100 px-3 py-2 text-sm text-amber-900 fin-quitar"><input type="checkbox" name="quitar" value="1" class="accent-emerald-600 w-4 h-4"><span>Quitar o título: a diferença de <strong class="tabular fin-quitar-dif"></strong> vira desconto (sem marcar, a baixa é parcial)</span></label>
     <div><label class="fin-label">Conta bancária</label>
         <select name="conta" class="fin-input" required><option value="">Escolha…</option>{% for c in contas %}<option value="{{ c.id }}" {% if baixa and baixa.conta_id == c.id %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></div>
-    <div><label class="fin-label">Forma</label>
-        <select name="forma" class="fin-input" required><option value="">Escolha…</option>{% for k, r in formas %}<option value="{{ k }}" {% if baixa and baixa.forma == k %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+    {% comment %}Dar baixa num título com forma indicada não pergunta: usa a dele (finFormaDaBaixa troca na lista).{% endcomment %}
+    <div class="fin-forma-escolha" {% if forma_fixa %}hidden{% endif %}><label class="fin-label">Forma</label>
+        <select name="forma" class="fin-input" {% if not forma_fixa %}required{% endif %}><option value="">Escolha…</option>{% for k, r in formas %}<option value="{{ k }}" {% if baixa and baixa.forma == k %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+    <div class="fin-forma-fixa" {% if not forma_fixa %}hidden{% endif %}><label class="fin-label">Forma</label>
+        <p class="fin-input bg-gray-50 text-gray-800 flex items-center justify-between gap-2"><strong data-forma-texto>{{ forma_fixa }}</strong><span class="text-[11px] text-gray-500 whitespace-nowrap">a indicada no título</span></p></div>
     <div class="col-span-2"><label class="fin-label">Observação</label><input type="text" name="observacao" maxlength="255" value="{{ baixa.observacao|default:'' }}" class="fin-input"></div>
     <div class="col-span-2"><label class="fin-label">Comprovante (PDF ou imagem){% if baixa and baixa.comprovante %} — já tem um; envie outro só para trocar{% endif %}</label>
         <input type="file" name="comprovante" accept=".pdf,.jpg,.jpeg,.png,.webp" class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-emerald-700 file:font-semibold hover:file:bg-emerald-100"></div>
     {% if not contas %}<p class="col-span-2 text-sm text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>Cadastre uma conta bancária antes de dar baixa.</p>{% endif %}
 </div>
 <script>
+window.finFormaDaBaixa = window.finFormaDaBaixa || function (form, codigo, rotulo) {
+    var escolha = form.querySelector('.fin-forma-escolha'), fixa = form.querySelector('.fin-forma-fixa');
+    if (!escolha || !fixa) return;
+    escolha.hidden = !!codigo; fixa.hidden = !codigo;
+    form.forma.required = !codigo;
+    form.forma.value = codigo || '';
+    fixa.querySelector('[data-forma-texto]').textContent = rotulo || '';
+};
 (function () {
     function num(v) { v = (v || '').trim().replace(/\s|R\$/g, ''); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); return Number(v) || 0; }
     document.querySelectorAll('.fin-campos-baixa').forEach(function (bloco) {

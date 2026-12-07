@@ -173,7 +173,7 @@
                 <div><h3 class="font-bold text-gray-900">{% if titulo.tipo == 'PAGAR' %}Pagar{% else %}Receber{% endif %}</h3><p class="text-xs text-gray-500">Saldo {{ titulo.saldo|brl_zero }}</p></div>
                 <button type="button" data-fechar class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100" aria-label="Fechar"><i class="fas fa-xmark"></i></button>
             </div>
-            {% include 'financeiro/_campos_baixa.html' %}
+            {% include 'financeiro/_campos_baixa.html' with forma_fixa=titulo.get_forma_display %}
             <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2">
                 <button type="button" data-fechar class="fin-btn fin-btn-claro">Cancelar</button>
                 <button type="submit" class="fin-btn fin-btn-verde"><i class="fas fa-check"></i>Confirmar</button>

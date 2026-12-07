@@ -796,7 +796,12 @@ def _ler_baixa(request, titulo=None):
     conta = ContaBancaria.objects.filter(pk=int(p['conta'])).first() if (p.get('conta') or '').isdigit() else None
     if conta is None:
         raise Invalido('Escolha a conta bancária.')
-    forma = p.get('forma') if p.get('forma') in dict(Titulo.FORMAS) else ''
+    # 07/12/2026: "Quando for da baixa, não peça a forma de pagamento, já use a que estava indicado" — dar
+    # baixa num título com forma prevista usa essa forma; só o título sem forma (e a correção) pergunta.
+    if titulo is not None and titulo.forma:
+        forma = titulo.forma
+    else:
+        forma = p.get('forma') if p.get('forma') in dict(Titulo.FORMAS) else ''
     if not forma:
         raise Invalido('Escolha a forma de pagamento.')
     juros = dinheiro(p.get('juros'), campo='juros')
@@ -850,17 +855,20 @@ def baixar_lote(request):
         conta = ContaBancaria.objects.filter(pk=int(p.get('conta') or 0), ativa=True).first()
         if conta is None:
             raise Invalido('Escolha a conta bancária.')
+        # A forma escolhida aqui só vale para os títulos sem forma indicada; os outros usam a deles.
         forma = p.get('forma') if p.get('forma') in dict(Titulo.FORMAS) else ''
-        if not forma:
-            raise Invalido('Escolha a forma de pagamento.')
         quando = data(p.get('data'), campo='data do pagamento')
     except (Invalido, ValueError) as exc:
         messages.error(request, str(exc))
         return _voltar(request, 'financeiro:baixas')
     feitos, erros, total = 0, [], ZERO
-    for titulo in _titulos_visiveis(request.user).filter(pk__in=ids, status__in=('ABERTO', 'PARCIAL')):
+    marcados = list(_titulos_visiveis(request.user).filter(pk__in=ids, status__in=('ABERTO', 'PARCIAL')))
+    if not forma and any(not t.forma for t in marcados):
+        messages.error(request, 'Escolha a forma de pagamento para os títulos que não têm uma indicada.')
+        return _voltar(request, 'financeiro:baixas')
+    for titulo in marcados:
         try:
-            baixa = servicos.baixar(titulo, quando, titulo.saldo, conta, forma, observacao='Baixa em lote',
+            baixa = servicos.baixar(titulo, quando, titulo.saldo, conta, titulo.forma or forma, observacao='Baixa em lote',
                                     usuario=request.user, request=request)
             feitos += 1
             total += baixa.total

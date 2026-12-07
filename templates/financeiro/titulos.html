@@ -86,7 +86,7 @@
         <tbody>
         {% for t in titulos %}
         <tr>
-            {% if pode.baixas_baixar %}<td class="fin-td-marca">{% if t.status == 'ABERTO' or t.status == 'PARCIAL' %}<input type="checkbox" name="titulos" value="{{ t.id }}" data-saldo="{{ t.saldo|unlocalize }}" class="fin-marca accent-emerald-600 w-4 h-4" aria-label="Marcar {{ t.descricao }}">{% endif %}</td>{% endif %}
+            {% if pode.baixas_baixar %}<td class="fin-td-marca">{% if t.status == 'ABERTO' or t.status == 'PARCIAL' %}<input type="checkbox" name="titulos" value="{{ t.id }}" data-saldo="{{ t.saldo|unlocalize }}" data-forma="{{ t.forma }}" class="fin-marca accent-emerald-600 w-4 h-4" aria-label="Marcar {{ t.descricao }}">{% endif %}</td>{% endif %}
             <td class="tabular whitespace-nowrap {% if t.vencido %}text-red-600 font-semibold{% endif %}" data-v="{{ t.vencimento|date:'Y-m-d' }}"><span>{% if t.vencido %}<i class="fas fa-circle-exclamation text-[10px] mr-1"></i>{% endif %}{{ t.vencimento|date:"d/m/Y" }}</span></td>
             {% if not tipo %}<td><span class="fin-chip {% if t.tipo == 'PAGAR' %}bg-rose-50 text-rose-700{% else %}bg-emerald-50 text-emerald-700{% endif %}"><i class="fas {% if t.tipo == 'PAGAR' %}fa-arrow-up{% else %}fa-arrow-down{% endif %} text-[9px]"></i>{% if t.tipo == 'PAGAR' %}Pagar{% else %}Receber{% endif %}</span></td>{% endif %}
             <td class="min-w-[14rem] fin-td-principal" data-v="{{ t.descricao }}">
@@ -102,7 +102,7 @@
                 {% if pode.baixas_baixar and t.status != 'QUITADO' and t.status != 'CANCELADO' %}
                 <button type="button" class="fin-acao fin-acao-verde" data-abrir="#finModalBaixa"
                         data-titulo="{{ t.id }}" data-descricao="{{ t.descricao }}{% if t.rotulo_parcela %} ({{ t.rotulo_parcela }}){% endif %}"
-                        data-saldo="{{ t.saldo|unlocalize }}" data-forma="{{ t.forma }}" data-conta="{{ t.conta_prevista_id|default:'' }}"
+                        data-saldo="{{ t.saldo|unlocalize }}" data-forma="{{ t.forma }}" data-forma-rotulo="{{ t.get_forma_display }}" data-conta="{{ t.conta_prevista_id|default:'' }}"
                         data-tipo="{{ t.tipo }}"><i class="fas fa-check"></i>{% if t.tipo == 'PAGAR' %}Pagar{% else %}Receber{% endif %}</button>
                 {% endif %}
                 <a href="{% url 'financeiro:titulo' t.id %}" class="fin-acao"><i class="fas fa-arrow-up-right-from-square text-[10px]"></i>abrir</a>
@@ -154,8 +154,9 @@
             <div><label class="fin-label">Data do pagamento</label><input type="date" name="data" value="{{ hoje|date:'Y-m-d' }}" class="fin-input" required></div>
             <div><label class="fin-label">Conta bancária</label>
                 <select name="conta" class="fin-input" required><option value="">Escolha…</option>{% for c in contas %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</select></div>
-            <div><label class="fin-label">Forma</label>
-                <select name="forma" class="fin-input" required><option value="">Escolha…</option>{% for k, r in formas %}<option value="{{ k }}">{{ r }}</option>{% endfor %}</select></div>
+            <p class="text-sm text-gray-600 rounded-xl bg-emerald-50 p-3" id="finLoteFormaInfo"><i class="fas fa-circle-check text-emerald-500 mr-1"></i>Cada título é baixado na forma de pagamento indicada nele.</p>
+            <div id="finLoteForma" hidden><label class="fin-label">Forma <span class="font-normal text-gray-400" id="finLoteSemForma"></span></label>
+                <select name="forma" class="fin-input"><option value="">Escolha…</option>{% for k, r in formas %}<option value="{{ k }}">{{ r }}</option>{% endfor %}</select></div>
             {% if not contas %}<p class="text-sm text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>Cadastre uma conta bancária antes de baixar.</p>{% endif %}
         </div>
         <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2">
@@ -193,6 +194,15 @@
         if (modal.id === 'finModalLote') {
             var r = resumo();
             document.getElementById('finLoteResumo').textContent = r.n + ' título(s) · ' + window.Fin.brl(r.total);
+            // Só pergunta a forma para os marcados que não têm uma indicada.
+            var semForma = marcas().filter(function (c) { return c.checked && !c.dataset.forma; }).length;
+            var caixa = document.getElementById('finLoteForma');
+            caixa.hidden = !semForma;
+            caixa.querySelector('select').required = !!semForma;
+            document.getElementById('finLoteSemForma').textContent = semForma ? '(para ' + semForma + ' título(s) sem forma indicada)' : '';
+            document.getElementById('finLoteFormaInfo').innerHTML = semForma === r.n
+                ? '<i class="fas fa-circle-info text-gray-400 mr-1"></i>Nenhum dos marcados tem forma indicada: escolha abaixo.'
+                : '<i class="fas fa-circle-check text-emerald-500 mr-1"></i>Cada título é baixado na forma de pagamento indicada nele' + (semForma ? '; escolha abaixo para os que não têm.' : '.');
             return;
         }
         if (modal.id !== 'finModalBaixa') return;
@@ -203,7 +213,7 @@
         f.dataset.saldo = botao.dataset.saldo;
         f.juros.value = f.multa.value = f.desconto.value = '';
         f.pago.value = Number(botao.dataset.saldo).toFixed(2).replace('.', ',');
-        if (botao.dataset.forma) f.forma.value = botao.dataset.forma;
+        window.finFormaDaBaixa(f, botao.dataset.forma, botao.dataset.formaRotulo);
         if (botao.dataset.conta) f.conta.value = botao.dataset.conta;
         f.dispatchEvent(new Event('input'));
     };
