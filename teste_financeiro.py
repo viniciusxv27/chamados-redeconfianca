@@ -287,6 +287,17 @@ try:
                                                'rateio_outra': ['', ''], 'rateio_valor': ['100,00', '200,00']})
         t('… nem rateia para eles', not Titulo.objects.filter(descricao='ZZ Rateio Setor B').exists())
 
+        print('\n== FILTRO FORMA DE PAGAMENTO (07/12/2026) ==')
+        Titulo.objects.filter(descricao='ZZ Rateio Setor').update(forma='PIX')
+        html = cc.get('/financeiro/pagar/').content.decode()
+        t('a lista tem o filtro Forma de pagamento', 'name="forma"' in html and '<option value="PIX"' in html)
+        html = cc.get('/financeiro/pagar/?forma=PIX').content.decode()
+        t('filtra pela forma prevista', 'ZZ Rateio Setor' in html and 'ZZ Rateio Livre' not in html)
+        html = cc.get('/financeiro/pagar/?forma=PIX&exportar=xlsx')
+        t('a exportação segue a forma', html.status_code == 200)
+        html = cc.get('/financeiro/pagar/?forma=sem').content.decode()
+        t('"Sem forma informada" tira os que têm forma', 'ZZ Rateio Setor' not in html)
+
         print('\n== RECORTE POR LOJA ==')
         da_b = Titulo.objects.filter(descricao='ZZ Internet').first()
         html = ca.get('/financeiro/pagar/').content.decode()

@@ -41,7 +41,7 @@
 <div id="finPainelFiltros" class="fin-painel-filtros mb-4">
     <div>
         <div class="fin-card p-3">
-            <div class="grid grid-cols-2 md:grid-cols-6 gap-2">
+            <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
                 <div class="col-span-2"><label class="fin-label" for="finQ">Busca (todas as páginas)</label>
                     <input type="search" id="finQ" form="finFiltro" name="q" value="{{ filtro.q }}" placeholder="Descrição, fornecedor, CNPJ, nº, código de barras" class="fin-input"></div>
                 <div><label class="fin-label" for="finDe">Vencimento de</label><input type="date" id="finDe" form="finFiltro" name="de" value="{{ filtro.de }}" class="fin-input"></div>
@@ -53,6 +53,10 @@
                 <div><label class="fin-label" for="finPlanoF">Plano de contas</label>
                     <select id="finPlanoF" form="finFiltro" name="plano" class="fin-input" data-busca data-busca-placeholder="Todos"><option value="">Todos</option>
                         {% for p in planos_filtro %}<option value="{{ p.id }}" {% if filtro.plano == p.id|stringformat:'s' %}selected{% endif %}>{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select></div>
+                <div><label class="fin-label" for="finForma">Forma de pagamento</label>
+                    <select id="finForma" form="finFiltro" name="forma" class="fin-input"><option value="">Todas</option>
+                        {% for valor, rotulo in formas %}<option value="{{ valor }}" {% if filtro.forma == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+                        <option value="sem" {% if filtro.forma == 'sem' %}selected{% endif %}>Sem forma informada</option></select></div>
             </div>
             <div class="flex justify-end gap-2 mt-3">
                 <a href="?" class="fin-btn fin-btn-claro"><i class="fas fa-eraser"></i>Limpar</a>

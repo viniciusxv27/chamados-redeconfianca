@@ -349,7 +349,7 @@ SITUACOES = [('abertos', 'Em aberto'), ('vencidos', 'Vencidos'), ('hoje', 'Vence
 
 def filtrar_titulos(request, qs):
     hoje = timezone.localdate()
-    f = {k: (request.GET.get(k) or '').strip() for k in ('situacao', 'de', 'ate', 'loja', 'plano', 'q', 'conta')}
+    f = {k: (request.GET.get(k) or '').strip() for k in ('situacao', 'de', 'ate', 'loja', 'plano', 'forma', 'q', 'conta')}
     f['situacao'] = f['situacao'] or 'abertos'
     s = f['situacao']
     if s == 'abertos':
@@ -376,6 +376,11 @@ def filtrar_titulos(request, qs):
         qs = qs.filter(loja__isnull=True)
     if f['plano'].isdigit():
         qs = qs.filter(Q(plano_id=int(f['plano'])) | Q(plano__pai_id=int(f['plano'])))
+    # Forma de pagamento (07/12/2026): a prevista no título ou a de alguma baixa dele; "sem" = sem forma prevista.
+    if f['forma'] in dict(Titulo.FORMAS):
+        qs = qs.filter(Q(forma=f['forma']) | Q(pk__in=Baixa.objects.filter(forma=f['forma']).values('titulo_id')))
+    elif f['forma'] == 'sem':
+        qs = qs.filter(forma='')
     if f['q']:
         digitos = ''.join(c for c in f['q'] if c.isdigit())
         filtro = (Q(descricao__icontains=f['q']) | Q(pessoa_nome__icontains=f['q'])
