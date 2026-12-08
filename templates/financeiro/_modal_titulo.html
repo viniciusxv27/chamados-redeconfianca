@@ -37,20 +37,80 @@ tem cobrança, `parcelas_nf` (as duplicatas: número, vencimento e valor, editá
 {% if not titulo and not parcelas_nf %}
 <script>
 (function () {
-    /* Prévia das parcelas enquanto digita (só mostra; quem calcula de verdade é o servidor). */
+    /* Prévia das parcelas enquanto digita (só mostra; quem calcula de verdade é o servidor).
+       Intervalo (08/12/2026): além dos prontos, "Outro intervalo (dias)" e "Escolher a data de cada parcela". */
     var modal = document.getElementById('finNovo');
     if (!modal) return;
     var f = modal.querySelector('form'), previa = document.getElementById('finPreviaParcelas');
+    var sel = document.getElementById('finIntervalo'), dias = document.getElementById('finIntervaloDias');
+    var caixaDatas = document.getElementById('finDatasParcelas'), datas = caixaDatas.querySelector('[data-datas]');
     function num(v) { v = (v || '').trim().replace(/\s|R\$/g, ''); if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.'); return Number(v) || 0; }
+    function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function br(s) { return s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '?'; }
+    function somarMeses(s, m) {   // como o servidor (somar_meses): dia 31 em mês curto vira o último dia
+        var d = new Date(s + 'T12:00:00'), dia = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + m);
+        var ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(dia, ultimo)); return iso(d);
+    }
+    function sugeridas(n) {
+        var p = f.vencimento.value, lista = [];
+        if (!p) return lista;
+        var passo = sel.value === 'DIAS' ? (parseInt(dias.value, 10) || 0) : (/^\d+$/.test(sel.value) ? +sel.value : 0);
+        for (var i = 0; i < n; i++) {
+            if (passo) { var d = new Date(p + 'T12:00:00'); d.setDate(d.getDate() + passo * i); lista.push(iso(d)); }
+            else lista.push(somarMeses(p, i));
+        }
+        return lista;
+    }
+    function montarDatas(n) {
+        // Mantém o que a pessoa já escolheu; as novas linhas vêm de mês em mês depois da última.
+        var atuais = Array.prototype.map.call(datas.querySelectorAll('input'), function (i) { return i.value; });
+        var base = sugeridas(n), feitas = atuais.filter(Boolean).length, ancora = atuais[feitas - 1];
+        datas.innerHTML = '';
+        for (var i = 0; i < n; i++) {
+            // Contadas da mesma âncora (não da anterior): 31/01 → 28/02 → 31/03, como o servidor.
+            var valor = atuais[i] || (feitas && ancora ? somarMeses(ancora, i - feitas + 1) : base[i] || '');
+            var rot = document.createElement('label'); rot.className = 'text-[11px] text-gray-500';
+            rot.textContent = 'Parcela ' + (i + 1);
+            var c = document.createElement('input'); c.type = 'date'; c.name = 'parcela_data'; c.required = true;
+            c.className = 'fin-input'; c.value = valor; c.setAttribute('aria-label', 'Data da parcela ' + (i + 1));
+            if (i === 0) c.setAttribute('data-primeira', '');
+            rot.appendChild(c); datas.appendChild(rot);
+        }
+    }
+    function datasAtuais(n) {
+        if (sel.value === 'DATAS') return Array.prototype.map.call(datas.querySelectorAll('input'), function (i) { return i.value; });
+        return sugeridas(n);
+    }
     function pintar() {
         var n = parseInt(f.parcelas.value, 10) || 1, v = num(f.valor.value);
         var modo = (f.querySelector('[name=valor_modo]:checked') || {}).value;
+        dias.hidden = dias.disabled = sel.value !== 'DIAS';
+        var escolher = sel.value === 'DATAS' && n > 1;
+        caixaDatas.hidden = !escolher;
+        if (escolher && datas.children.length !== n) montarDatas(n);
+        datas.querySelectorAll('input').forEach(function (i) { i.disabled = !escolher; });
         if (n < 2 || !v) { previa.hidden = true; return; }
         var cada = modo === 'parcela' ? v : v / n, total = modo === 'parcela' ? v * n : v;
-        previa.textContent = n + ' parcelas de ' + window.Fin.brl(cada) + ' · total ' + window.Fin.brl(total);
+        var lista = datasAtuais(n).map(br);
+        previa.textContent = n + ' parcelas de ' + window.Fin.brl(cada) + ' · total ' + window.Fin.brl(total)
+            + (lista.length ? ' · vencimentos: ' + (lista.length > 8 ? lista.slice(0, 7).join(', ') + ' … ' + lista[lista.length - 1] : lista.join(', ')) : '');
         previa.hidden = false;
     }
+    // A primeira data acompanha o 1º vencimento (e vice-versa).
+    f.vencimento.addEventListener('change', function () { var p = datas.querySelector('[data-primeira]'); if (p) p.value = f.vencimento.value; });
+    datas.addEventListener('change', function (e) { if (e.target.hasAttribute('data-primeira') && e.target.value) f.vencimento.value = e.target.value; });
+    sel.addEventListener('change', function () {
+        if (sel.value === 'DATAS') { datas.innerHTML = ''; }
+        if (sel.value === 'DIAS') setTimeout(function () { dias.focus(); }, 0);
+    });
     f.addEventListener('input', pintar); f.addEventListener('change', pintar);
+    f.addEventListener('submit', function (e) {
+        if (sel.value !== 'DATAS' || (parseInt(f.parcelas.value, 10) || 1) < 2) return;
+        var vals = datasAtuais(); var erro = vals.some(function (x) { return !x; }) ? 'Informe a data de cada parcela.'
+            : vals.some(function (x, i) { return i && x < vals[i - 1]; }) ? 'As datas das parcelas precisam estar em ordem.' : '';
+        if (erro) { e.preventDefault(); e.stopImmediatePropagation(); window.Fin.toast(erro, 'error'); }
+    }, true);
+    pintar();
 })();
 </script>
 {% endif %}

@@ -44,10 +44,16 @@
                 {% if not titulo and not parcelas_nf %}
                 <div><label class="fin-label">Parcelas</label><input type="number" name="parcelas" min="1" max="120" value="1" class="fin-input" id="finParcelas"></div>
                 <div><label class="fin-label">Intervalo</label>
-                    <select name="intervalo" class="fin-input"><option value="MENSAL">Mensal</option><option value="7">7 dias</option><option value="14">14 dias</option><option value="15">15 dias</option><option value="21">21 dias</option><option value="28">28 dias</option><option value="30">30 dias</option></select></div>
+                    <select name="intervalo" class="fin-input" id="finIntervalo"><option value="MENSAL">Mensal</option><option value="7">7 dias</option><option value="14">14 dias</option><option value="15">15 dias</option><option value="21">21 dias</option><option value="28">28 dias</option><option value="30">30 dias</option><option value="DIAS">Outro intervalo (dias)…</option><option value="DATAS">Escolher a data de cada parcela…</option></select>
+                    <input type="number" name="intervalo_dias" min="1" max="366" placeholder="Nº de dias" class="fin-input mt-1.5" id="finIntervaloDias" aria-label="Dias entre as parcelas" hidden disabled></div>
                 <div class="col-span-2 flex items-end pb-2 text-xs text-gray-600 gap-3" id="finValorModo">
                     <label class="flex items-center gap-1.5"><input type="radio" name="valor_modo" value="total" checked class="accent-emerald-600">o valor é o total</label>
                     <label class="flex items-center gap-1.5"><input type="radio" name="valor_modo" value="parcela" class="accent-emerald-600">é o de cada parcela</label>
+                </div>
+                {% comment %}08/12/2026: "escolher a data de cada parcela" — uma data por parcela (financeiro.views._ler_intervalo).{% endcomment %}
+                <div class="col-span-2 sm:col-span-4" id="finDatasParcelas" hidden>
+                    <label class="fin-label">Data de cada parcela</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" data-datas></div>
                 </div>
                 <p class="col-span-2 sm:col-span-4 text-xs rounded-lg bg-emerald-50 text-emerald-800 px-3 py-2" id="finPreviaParcelas" hidden aria-live="polite"></p>
                 {% if tipo == 'PAGAR' %}

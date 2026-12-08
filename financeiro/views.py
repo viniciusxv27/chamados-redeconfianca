@@ -627,6 +627,38 @@ def ler_rateio(request, total):
     return [(loja, valor * 100 / total) for loja, valor in linhas]
 
 
+INTERVALOS_PRONTOS = ('MENSAL', '7', '14', '15', '21', '28', '30')
+MAX_DIAS_INTERVALO = 366
+
+
+def _ler_intervalo(p, parcelas):
+    """(intervalo, vencimentos) do lançamento parcelado — 08/12/2026.
+
+    Pedido: "Ao lançar uma despesa, deve poder editar o Intervalo ou escolher a data de cada parcela, nem sempre
+    é semanal/quinzenal/mensal certinho". Além dos prontos: ``DIAS`` (a cada N dias, em ``intervalo_dias``) e
+    ``DATAS`` (uma data por parcela em ``parcela_data``; as datas mandam e o 1º vencimento vira a primeira).
+    """
+    intervalo = p.get('intervalo') or 'MENSAL'
+    if parcelas <= 1:
+        return 'MENSAL', None
+    if intervalo == 'DIAS':
+        texto = (p.get('intervalo_dias') or '').strip()
+        if not texto.isdigit() or not 1 <= int(texto) <= MAX_DIAS_INTERVALO:
+            raise Invalido(f'Intervalo: informe de 1 a {MAX_DIAS_INTERVALO} dias entre as parcelas.')
+        return str(int(texto)), None
+    if intervalo == 'DATAS':
+        textos = [t for t in p.getlist('parcela_data')]
+        if len(textos) != parcelas:
+            raise Invalido(f'Informe a data de cada uma das {parcelas} parcelas.')
+        datas = []
+        for i, texto in enumerate(textos, start=1):
+            datas.append(data(texto, campo=f'data da parcela {i}'))
+        if any(b < a for a, b in zip(datas, datas[1:])):
+            raise Invalido('As datas das parcelas precisam estar em ordem (da primeira para a última).')
+        return 'MENSAL', datas
+    return (intervalo if intervalo in INTERVALOS_PRONTOS else 'MENSAL'), None
+
+
 @login_required
 @require_POST
 def titulo_novo(request, area):
@@ -638,9 +670,9 @@ def titulo_novo(request, area):
         campos = _ler_titulo(request, tipo)
         anexo = arquivo_ok(request.FILES.get('anexo'))
         parcelas = int(request.POST.get('parcelas') or 1)
-        intervalo = request.POST.get('intervalo') or 'MENSAL'
-        if intervalo not in ('MENSAL', '7', '14', '15', '21', '28', '30'):
-            intervalo = 'MENSAL'
+        intervalo, vencimentos = _ler_intervalo(request.POST, parcelas)
+        if vencimentos:
+            campos['vencimento'] = vencimentos[0]
         valor_e_da_parcela = request.POST.get('valor_modo') == 'parcela'
         if valor_e_da_parcela and parcelas > 1:
             campos['valor'] = campos['valor'] * parcelas
@@ -653,10 +685,11 @@ def titulo_novo(request, area):
             if rateio:
                 criados = servicos.criar_titulos_rateados(dict(campos, tipo=tipo), rateio, usuario=request.user,
                                                           request=request, parcelas=parcelas, intervalo=intervalo,
-                                                          anexo=anexo)
+                                                          vencimentos=vencimentos, anexo=anexo)
             else:
                 criados = servicos.criar_titulos(dict(campos, tipo=tipo), usuario=request.user, request=request,
-                                                 parcelas=parcelas, intervalo=intervalo, anexo=anexo)
+                                                 parcelas=parcelas, intervalo=intervalo, vencimentos=vencimentos,
+                                                 anexo=anexo)
             despesa = servicos.tornar_recorrente(criados[0], usuario=request.user, request=request) \
                 if recorrente else None
     except (Invalido, servicos.RegraFinanceira, ValueError) as exc:
