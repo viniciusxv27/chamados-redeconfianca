@@ -186,13 +186,13 @@ def erro_d1(user, hoje):
     return resultado
 
 
-def _qualidade(user, perfil, hoje):
+def _qualidade(user, perfil, hoje, lote=None):
     base = {'chave': 'qualidade', 'titulo': 'Qualidade', 'icone': 'fa-clipboard-check', 'cor': '#10B981',
             'como': 'Até 5% de erro de lançamento nos últimos 3 meses (D-1).', 'onde': 'Portal (Validação D-1)'}
     if perfil.qualidade_manual is not None:
         erro, origem = perfil.qualidade_manual, 'lançado pelo SUPERADMIN'
     else:
-        d1 = erro_d1(user, hoje)
+        d1 = lote['d1'].get(user.pk) if lote is not None else erro_d1(user, hoje)
         if not d1:
             return {**base, 'situacao': AGUARDANDO, 'progresso': 0, 'valor': 'Sem vendas no D-1 nos últimos 3 meses',
                     'dica': 'O D-1 confere suas vendas todo dia; o percentual aparece aqui.'}
@@ -235,7 +235,7 @@ def absenteismo(user, hoje):
     return valor
 
 
-def _assiduidade(user, perfil, hoje):
+def _assiduidade(user, perfil, hoje, lote=None):
     base = {'chave': 'assiduidade', 'titulo': 'Assiduidade', 'icone': 'fa-calendar-check', 'cor': '#8B5CF6',
             'como': 'Absenteísmo de até 2% das horas previstas em 3 meses (cerca de 1 dia): faltas '
                     'injustificadas, atrasos e saídas antecipadas sem abono. Atestados e ausências legais não contam.',
@@ -244,7 +244,7 @@ def _assiduidade(user, perfil, hoje):
     if perfil.assiduidade_manual is not None:
         valor, detalhe = perfil.assiduidade_manual, ' · lançado pelo SUPERADMIN'
     else:
-        ponto = absenteismo(user, hoje)
+        ponto = lote['ponto'].get(user.pk) if lote is not None else absenteismo(user, hoje)
         valor = ponto['pct'] if ponto else None
         if ponto:
             partes = []
@@ -319,14 +319,18 @@ def _loja(user, perfil, hoje, mostrar_numero):
 # ---------------------------------------------------------------------------
 # A jornada inteira
 # ---------------------------------------------------------------------------
-def avaliar(user, hoje=None, para_superadmin=False):
-    """A jornada da pessoa: os 7 requisitos, quantos cumpridos, nível e o pedido de promoção."""
+def avaliar(user, hoje=None, para_superadmin=False, lote=None, config=None):
+    """A jornada da pessoa: os 7 requisitos, quantos cumpridos, nível e o pedido de promoção.
+
+    ``lote`` (de ``carreira.retratos``) traz o D-1 e o ponto de todo o comercial já lidos de uma vez:
+    {'d1': {user_id: (vendas, erros)}, 'ponto': {user_id: {...}}} — quem não está nele fica "aguardando".
+    """
     hoje = hoje or timezone.localdate()
     perfil = perfil_de(user)
-    config = ConfigCarreira.atual()
+    config = config or ConfigCarreira.atual()
     requisitos = [
         _tempo(user, perfil, hoje), _resultado(user, perfil, hoje), _satisfacao(user, perfil, hoje),
-        _qualidade(user, perfil, hoje), _assiduidade(user, perfil, hoje), _conduta(user, perfil, hoje),
+        _qualidade(user, perfil, hoje, lote), _assiduidade(user, perfil, hoje, lote), _conduta(user, perfil, hoje),
         _formacao(user, perfil, hoje, config),
     ]
     for i, r in enumerate(requisitos, 1):

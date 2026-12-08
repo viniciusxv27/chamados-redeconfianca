@@ -38,6 +38,8 @@ TAREFAS = [
      'Visão Renova: cobra no grupo da loja as vendas com Renova (ZVNB) sem chamado'),
     ('carreira_resultado', time(6, 30), 'carreira.resultado.tarefa_diaria',
      'Progresso: média dos 7 pilares nos últimos 6 meses, do comissionamento pós-contestação'),
+    ('carreira_retratos', time(6, 45), 'carreira.retratos.tarefa_diaria',
+     'Progresso: recalcula a jornada (os 7 requisitos) de todos os consultores do painel'),
     ('cameras_limpar_videos', time(3, 0), 'cameras.servicos.limpar_videos_antigos',
      'Câmeras: apaga os vídeos de alerta vencidos (falso alarme 30 dias, abertos 90, furto confirmado 1 ano)'),
     ('financeiro_recorrentes', time(5, 0), 'financeiro.servicos.tarefa_recorrentes',

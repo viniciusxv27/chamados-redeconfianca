@@ -395,11 +395,25 @@
                 <p class="text-sm mt-1">O painel mostra quem o Quadro de HC tem como "Consultor".</p>
             </div>
             {% endif %}
-            <p class="text-[11px] text-gray-400 mt-2"><i class="fas fa-circle-info mr-1"></i>Os ícones são o último retrato de cada um (atualiza quando a pessoa ou você abre a jornada). Colorido = conquistado, amarelo = em andamento, cinza = aguardando dado.</p>
+            <p class="text-[11px] text-gray-400 mt-2"><i class="fas fa-circle-info mr-1"></i>Os ícones são o retrato de cada um: o painel calcula todos os consultores uma vez por dia (e quando você clica em "Calcular todos"); abrir a jornada também atualiza. Colorido = conquistado, amarelo = em andamento, cinza = aguardando dado.</p>
         </section>
 
         <aside class="min-w-0">
           <div class="space-y-5 pp-lado-fixo">
+            {# ------------------------------------------------- jornada de todos (08/12/2026) #}
+            <form method="post" action="{% url 'carreira:calcular_todos' %}" class="pp-card p-4 pp-entra" data-calcular
+                  data-andamento-url="{% url 'carreira:calculo_andamento' %}"{% if calculo.rodando %} data-calculando{% endif %}>
+                {% csrf_token %}
+                <p class="font-bold text-gray-900 flex items-center gap-2"><span class="w-8 h-8 rounded-xl bg-violet-100 text-violet-600 flex items-center justify-center"><i class="fas fa-users-gear text-sm"></i></span>Jornada de todos</p>
+                <p class="text-xs text-gray-500 mt-2">Calcula os 7 requisitos de <strong>todos os {{ pessoas|length }} consultores</strong> de uma vez (D-1 e ponto lidos num lote só). Roda sozinho todo dia às 6h45.</p>
+                <div class="mt-2" data-calculo-andamento{% if not calculo.rodando %} hidden{% endif %}>
+                    <p class="text-xs text-violet-700 font-semibold"><i class="fas fa-rotate pp-girando mr-1"></i>Calculando… <span data-calculo-texto>{% if calculo.total %}{{ calculo.feitos }} de {{ calculo.total }}{% endif %}</span></p>
+                    <div class="h-1.5 rounded-full bg-violet-100 mt-1.5 overflow-hidden"><div class="h-full bg-violet-500 rounded-full transition-all" data-calculo-barra style="width:{% if calculo.total %}{% widthratio calculo.feitos calculo.total 100 %}{% else %}3{% endif %}%"></div></div>
+                </div>
+                <p class="text-xs text-gray-600 mt-2" data-calculo-quando{% if calculo.rodando %} hidden{% endif %}><i class="far fa-clock mr-1"></i>{% if calculado_em %}Todos calculados desde {{ calculado_em|date:"d/m/Y H:i" }}{% else %}{{ resumo.calculados }} de {{ pessoas|length }} calculados.{% endif %}</p>
+                <button class="pp-botao mt-3 w-full px-3 py-2 rounded-xl bg-violet-600 text-white text-sm font-semibold hover:bg-violet-700 disabled:opacity-60" data-girar-calculo{% if calculo.rodando %} disabled{% endif %}><i class="fas fa-calculator mr-1"></i>Calcular todos</button>
+            </form>
+
             {# ------------------------------------------------- resultado (comissionamento) #}
             <form method="post" action="{% url 'carreira:atualizar_resultado' %}" class="pp-card p-4 pp-entra" data-resultado>
                 {% csrf_token %}
@@ -550,6 +564,32 @@
         var i = girar.querySelector('i');
         if (i) i.classList.add('pp-girando');
     });
+
+    // "Jornada de todos": enquanto calcula, acompanha o andamento e recarrega o painel no fim.
+    var calc = raiz.querySelector('[data-calcular]');
+    if (calc) {
+        calc.addEventListener('submit', function () {
+            var b = calc.querySelector('[data-girar-calculo] i');
+            if (b) b.className = 'fas fa-rotate pp-girando mr-1';
+        });
+        if (calc.hasAttribute('data-calculando')) {
+            var texto = calc.querySelector('[data-calculo-texto]'), barra = calc.querySelector('[data-calculo-barra]');
+            var acompanhar = function () {
+                fetch(calc.getAttribute('data-andamento-url'), {credentials: 'same-origin'})
+                    .then(function (r) { return r.json(); })
+                    .then(function (a) {
+                        if (!a.rodando) { window.location.reload(); return; }
+                        if (a.total) {
+                            texto.textContent = a.feitos + ' de ' + a.total;
+                            barra.style.width = Math.max(3, Math.round(a.feitos * 100 / a.total)) + '%';
+                        }
+                        setTimeout(acompanhar, 3000);
+                    })
+                    .catch(function () { setTimeout(acompanhar, 6000); });
+            };
+            setTimeout(acompanhar, 2500);
+        }
+    }
 })();
 </script>
 {% endblock %}

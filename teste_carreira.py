@@ -394,5 +394,71 @@ from core.agendador_diario import TAREFAS
 t('roda sozinho todo dia (agendador diário)', any(c == 'carreira_resultado' and f == 'carreira.resultado.tarefa_diaria'
                                                  for c, _h, f, _d in TAREFAS))
 
+print('Calcular todos (08/12/2026: "Calcule todos os usuários")')
+from django.core.cache import cache
+from carreira import retratos
+from carreira.views import _comercial
+os.environ['RC_SEM_TAREFAS_DIARIAS'] = '1'     # o agendador diário não roda junto
+cache.clear()
+PerfilCarreira.objects.update(retrato={}, retrato_em=None)
+todos = list(_comercial())
+t('sem retrato, o painel pede o cálculo de todos', retratos.precisa_calcular(todos))
+with mock.patch('core.utils.processo_de_teste', return_value=False), \
+        mock.patch.object(retratos, 'calcular_em_segundo_plano', return_value=True) as disparo:
+    h = csa.get('/progresso/painel/').content.decode()
+t('o painel dispara sozinho quando falta retrato', disparo.called and 'data-calcular' in h)
+LOTE = {'d1': {ana.pk: (100, 2)}, 'ponto': {ana.pk: {'pct': Decimal('0.5'), 'dias_sem_batida': 0, 'minutos_atraso': 5}}}
+with mock.patch.object(retratos, 'd1_em_lote', lambda pessoas, hoje: LOTE['d1']), \
+        mock.patch.object(retratos, 'ponto_em_lote', lambda pessoas, hoje: LOTE['ponto']):
+    calculados, erros, _novos = retratos.calcular_com_trava()
+todos = list(_comercial())
+t('calcula todos os consultores do painel de uma vez', calculados == len(todos) >= 2 and erros == 0
+  and all((p.perfil_carreira.retrato or {}).get('requisitos') for p in todos), (calculados, len(todos)))
+ra = PerfilCarreira.objects.get(user=ana).retrato['requisitos']
+rb = PerfilCarreira.objects.get(user=beto).retrato['requisitos']
+t('D-1 e ponto vêm do lote (quem não está nele fica aguardando)', ra['qualidade'] == 'ok' and ra['assiduidade'] == 'ok'
+  and rb['qualidade'] == 'aguardando' and rb['assiduidade'] == 'aguardando', (ra, rb))
+t('no fim não fica "rodando" e o painel não redispara', not retratos.rodando() and not retratos.precisa_calcular(todos))
+h = csa.get('/progresso/painel/').content.decode()
+t('o painel mostra todos calculados', 'Sem cálculo <em>0</em>' in h and 'ainda não calculado' not in h
+  and 'Todos calculados desde' in h)
+with mock.patch.object(retratos, 'calcular_em_segundo_plano', return_value=True) as disparo:
+    r = csa.post('/progresso/painel/calcular/', follow=True)
+t('botão "Calcular todos" do SUPERADMIN', disparo.called and 'Calculando a jornada de todos' in r.content.decode())
+with mock.patch.object(retratos, 'calcular_em_segundo_plano') as disparo:
+    cana.post('/progresso/painel/calcular/')
+t('consultor não dispara o cálculo', not disparo.called)
+t('andamento: SUPERADMIN lê, consultor não', csa.get('/progresso/painel/calcular/andamento/').json()['rodando'] is False
+  and cana.get('/progresso/painel/calcular/andamento/').status_code == 404)
+
+from auditoria_d1 import mysql as d1mod
+consultas = []
+
+
+def consultar_falso(sql, params=()):
+    consultas.append((sql, params))
+    return [{'nome': 'ANA ZZ', 'vendas': 30, 'erros': 1}, {'nome': 'Ána zz ', 'vendas': 10, 'erros': 1},
+            {'nome': 'Beto ZZ', 'vendas': 0, 'erros': 0}]
+
+
+with mock.patch.object(d1mod, 'filtro_escopo', lambda: ('1=1', [])), mock.patch.object(d1mod, 'consultar', consultar_falso):
+    lote_d1 = retratos.d1_em_lote([User.objects.get(pk=ana.pk), User.objects.get(pk=beto.pk)], HOJE)
+t('D-1 em lote: uma consulta só, nome sem caixa/acento como o MySQL', len(consultas) == 1
+  and lote_d1 == {ana.pk: (40, 2)} and 'GROUP BY' in consultas[0][0], lote_d1)
+with mock.patch.object(d1mod, 'consultar', side_effect=d1mod.D1Indisponivel('fora')):
+    t('D-1 fora do ar: lote vazio (Qualidade aguardando), sem quebrar', retratos.d1_em_lote([ana], HOJE) == {})
+from tangerino import pendencias as pend
+User.objects.filter(pk__in=[ana.pk, beto.pk]).update(tangerino_employee_id=None)
+User.objects.filter(pk=ana.pk).update(tangerino_employee_id=777)
+chamadas = []
+with mock.patch.object(pend, 'linhas_do_periodo', lambda *a, **k: chamadas.append(k['usuarios']) or []), \
+        mock.patch.object(pend, 'absenteismo_das_linhas',
+                          lambda linhas, tol: {ana.pk: {'pct': Decimal('1.5'), 'dias_sem_batida': 1, 'minutos_atraso': 0}}):
+    lote_p = retratos.ponto_em_lote([User.objects.get(pk=ana.pk), User.objects.get(pk=beto.pk)], HOJE)
+t('ponto em lote: uma leitura com todo mundo que tem Tangerino', len(chamadas) == 1 and [u.pk for u in chamadas[0]] == [ana.pk]
+  and lote_p[ana.pk]['pct'] == Decimal('1.5') and beto.pk not in lote_p, lote_p)
+t('roda sozinho todo dia, depois do Resultado', any(c == 'carreira_retratos' and f == 'carreira.retratos.tarefa_diaria'
+                                                  for c, _h, f, _d in TAREFAS))
+
 print(f'\n{ok} OK, {fail} falha(s)')
 sys.exit(1 if fail else 0)

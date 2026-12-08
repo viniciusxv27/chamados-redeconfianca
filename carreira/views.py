@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Max
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -121,6 +121,15 @@ def painel(request):
         p.nivel = perfil.get_nivel_display() if perfil else 'Consultor Jr'
     pessoas.sort(key=lambda p: (-(p.retrato.get('cumpridos') or 0), (p.first_name or '').upper()))
     visao = _visao_da_equipe(pessoas)
+    # 08/12/2026 ("Calcule todos os usuários"): quem está sem retrato, ou com retrato de outro dia, é calculado
+    # numa thread — todos de uma vez, com o D-1 e o ponto lidos num lote só. A tela acompanha e recarrega no fim.
+    from core.utils import processo_de_teste
+
+    from . import retratos
+    if not processo_de_teste() and retratos.precisa_calcular(pessoas):
+        retratos.calcular_em_segundo_plano()
+    calculo = retratos.andamento()
+    datas = [p.retrato_em for p in pessoas if p.retrato_em]
     return render(request, 'carreira/painel.html', {
         **visao,
         'config': config,
@@ -131,6 +140,8 @@ def painel(request):
                                            .select_related('user', 'decidido_por')[:15],
         'pessoas': pessoas,
         'resultado_em': PerfilCarreira.objects.aggregate(m=Max('resultado_auto_em'))['m'],
+        'calculo': calculo,
+        'calculado_em': min(datas) if datas and len(datas) == len(pessoas) else None,
     })
 
 
@@ -236,6 +247,29 @@ def atualizar_resultado(request):
     else:
         messages.info(request, 'A atualização já está rodando.')
     return redirect('carreira:painel')
+
+
+@login_required
+@require_POST
+def calcular_todos(request):
+    """Refaz a jornada (os 7 requisitos) de todos os consultores do painel, numa thread."""
+    if (barra := _so_superadmin(request)) is not None:
+        return barra
+    from .retratos import calcular_em_segundo_plano
+    if calcular_em_segundo_plano():
+        messages.success(request, 'Calculando a jornada de todos os consultores. O painel se atualiza sozinho no fim.')
+    else:
+        messages.info(request, 'O cálculo de todos já está rodando.')
+    return redirect('carreira:painel')
+
+
+@login_required
+def calculo_andamento(request):
+    """Para o painel acompanhar o cálculo de todos: {'rodando', 'feitos', 'total'}."""
+    if not regras.e_superadmin(request.user):
+        raise Http404
+    from .retratos import andamento
+    return JsonResponse(andamento())
 
 
 @login_required

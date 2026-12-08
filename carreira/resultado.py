@@ -179,6 +179,8 @@ def atualizar_em_segundo_plano():
         try:
             close_old_connections()
             atualizar_todos()
+            from .retratos import calcular_com_trava
+            calcular_com_trava()          # o Resultado novo já entra no retrato de cada um
         except Exception:  # noqa: BLE001
             logger.exception('Progresso: atualização do resultado falhou')
         finally:
