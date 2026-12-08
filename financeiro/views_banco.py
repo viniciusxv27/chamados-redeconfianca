@@ -243,7 +243,7 @@ def conciliacao(request):
         linhas = linhas.filter(ignorada=True)
     pagina = Paginator(linhas.select_related('movimento', 'conciliada_por').order_by('-data', 'id'), 80) \
         .get_page(request.GET.get('p'))
-    livres = list(MovimentoBancario.objects.filter(conta=conta, estornado=False, conciliado=False)
+    livres = list(extrato.movimentos_para_conciliar(conta)
                   .select_related('baixa__titulo').order_by('-data', '-id')[:400])
     for linha in pagina.object_list:
         linha.sugestoes = extrato.candidatos(linha, livres) if not linha.movimento_id and not linha.ignorada else []
@@ -264,6 +264,8 @@ def conciliacao(request):
         'n_conciliadas': ExtratoLinha.objects.filter(conta=conta, movimento__isnull=False).count(),
         'n_ignoradas': ExtratoLinha.objects.filter(conta=conta, ignorada=True).count(),
         'movimentos_sem_extrato': len(livres),
+        'ajustes_fora': MovimentoBancario.objects.filter(conta=conta, estornado=False,
+                                                         origem__in=extrato.FORA_DA_CONCILIACAO).count(),
         'importacoes': importacoes,
         'planos': PlanoConta.objects.filter(ativa=True, analitica=True),
         'saldo_portal': conta.saldo(),

@@ -185,9 +185,20 @@ def importar(conta, nome, conteudo, usuario=None, request=None):
 
 
 # ── Conciliação ─────────────────────────────────────────────────────────────
+# O "Ajuste manual de saldo" (origem SALDO) é o saldo/transferência/depósito acertado à mão — quase sempre
+# no card "Acompanhamento de contas" do /contas-a-pagar/. Não passou pelo banco, então não tem par no
+# extrato: fica fora da conciliação (08/12/2026). Pedido: "Tudo que for alterado, seja de transferência
+# de saldo, deposito, que tenha a ver com conta bancaria deve ser desconsiderado na /financeiro/conciliacao/".
+FORA_DA_CONCILIACAO = ('SALDO',)
+
+
+def movimentos_para_conciliar(conta):
+    """Os movimentos do portal que esperam par no extrato: sem estorno, sem conciliar e sem os ajustes de saldo."""
+    return MovimentoBancario.objects.filter(conta=conta, estornado=False, conciliado=False)         .exclude(origem__in=FORA_DA_CONCILIACAO)
+
+
 def candidatos(linha, livres=None):
-    qs = livres if livres is not None else MovimentoBancario.objects.filter(
-        conta=linha.conta, estornado=False, conciliado=False)
+    qs = livres if livres is not None else movimentos_para_conciliar(linha.conta)
     return [m for m in qs if m.valor == linha.valor and abs((m.data - linha.data).days) <= JANELA_DIAS]
 
 
@@ -201,6 +212,8 @@ def conciliar(linha, movimento, usuario=None, request=None, automatico=False):
         raise ValueError('Este movimento já está conciliado (ou foi estornado).')
     if movimento.conta_id != linha.conta_id:
         raise ValueError('O movimento é de outra conta.')
+    if movimento.origem in FORA_DA_CONCILIACAO:
+        raise ValueError('Ajuste manual de saldo não entra na conciliação: ele não passou pelo banco.')
     linha.movimento, linha.conciliada_por, linha.conciliada_em, linha.ignorada = movimento, usuario, timezone.now(), False
     linha.save(update_fields=['movimento', 'conciliada_por', 'conciliada_em', 'ignorada'])
     movimento.conciliado = True
@@ -219,7 +232,7 @@ def desconciliar(linha, usuario=None, request=None):
 
 def conciliar_automatico(conta, usuario=None, request=None):
     """Casa as linhas que têm exatamente um candidato (e o candidato, uma linha só)."""
-    livres = list(MovimentoBancario.objects.filter(conta=conta, estornado=False, conciliado=False))
+    livres = list(movimentos_para_conciliar(conta))
     linhas = list(ExtratoLinha.objects.filter(conta=conta, movimento__isnull=True, ignorada=False))
     usados, feitos = set(), 0
     for linha in linhas:
