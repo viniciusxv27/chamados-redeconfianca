@@ -1,7 +1,8 @@
 /** Peças do Facilitador: ícone por tipo de arquivo, cartão do item e o "abrir" (link, página ou arquivo). */
 import { type Href, router } from 'expo-router';
-import { Alert, Linking, View } from 'react-native';
+import { Alert, View } from 'react-native';
 
+import { abrirNoPortal } from '@/utils/links';
 import { abrirArquivo } from '@/components/modulos/comum';
 import { Cartao, Icone, type NomeIcone, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
@@ -99,8 +100,10 @@ export function useAbrir() {
       { id, como },
       {
         onSuccess: (d) => {
-          if (d.tipo === 'link') {
-            Linking.openURL(d.url).catch(() => Alert.alert('Não deu para abrir', 'O celular não conseguiu abrir este link.'));
+          // Link e página (HTML ou site em zip) abrem DENTRO do app, na tela /portal (WebView com o
+          // endereço direto, JS ligado, página girável); só arquivo comum vai para o visualizador.
+          if (d.tipo === 'link' || d.tipo === 'pagina') {
+            void abrirNoPortal(d.url, undefined, { paisagem: true });
           } else {
             void abrirArquivo(d.url);
           }

@@ -238,10 +238,10 @@ export function DocumentoEmail({ html }: { html: string }) {
       setSupportMultipleWindows={false}
       allowFileAccess={false}
       allowsLinkPreview={false}
-      dataDetectorTypes="none"
+      // Lista, não texto: na arquitetura nova do Android dataDetectorTypes="none" (texto) derrubava o
+      // app (SIGSEGV em RawValue::castValue<vector<string>> ao ler a prop) — era o "fecha ao abrir e-mail".
+      dataDetectorTypes={['none']}
       style={{ flex: 1, backgroundColor: '#FFFFFF' }}
-      // camada de software: evita a falha do WebView no Android com conteúdo grande dentro da tela
-      androidLayerType="software"
       onShouldStartLoadWithRequest={(req) => {
         if (/^(about:|data:)/i.test(req.url)) return true;
         tocar(req.url);
