@@ -532,16 +532,13 @@ def contexto_relatorio(qs):
     # Calculado ANTES dos blocos por status para podermos excluir esses IDs
     # das outras categorias e evitar dupla contagem.
     from django.db.models import Max, Q
-    latest_import = Fibra.objects.aggregate(m=Max('last_planilha_at'))['m']
+    # Mesma régua do quadro (08/12/2026): o cruzamento do período de cada venda, e o que foi posto à mão
+    # (status ou ORDEM) não é "Não localizado".
+    from . import quadro
     nao_qs = qs.filter(
         Q(pilar__iexact='fixa') | Q(pilar__icontains='fixa') | Q(pilar=''),
-    ).exclude(status__in=[Fibra.STATUS_CANCELADO, Fibra.STATUS_INSTALADO])
-    if latest_import:
-        nao_qs = nao_qs.filter(
-            Q(last_planilha_at__isnull=True) | Q(last_planilha_at__lt=latest_import)
-        )
-    else:
-        nao_qs = nao_qs.filter(last_planilha_at__isnull=True)
+    ).exclude(status__in=[Fibra.STATUS_CANCELADO, Fibra.STATUS_INSTALADO]).filter(
+        status_manual=False, ordem_manual='').filter(quadro.ultimo_import().fora_da_esteira())
     qtd_nao_loc = nao_qs.count()
     receita_nao_loc = nao_qs.aggregate(t=Sum('valor'))['t'] or Decimal('0')
     nao_ids = set(nao_qs.values_list('id', flat=True))

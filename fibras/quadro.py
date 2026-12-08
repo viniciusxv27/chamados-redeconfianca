@@ -123,9 +123,84 @@ NAO_LOCALIZADO = 'nao_localizado'
 ROTULO_NAO_LOCALIZADO = 'Não localizado'
 
 
+class Cortes:
+    """Até quando cada venda devia ter aparecido na Esteira Vivo (08/12/2026).
+
+    Cada cruzamento só olha as vendas do período dele (ini − janela … fim + janela). Antes a régua era uma
+    só — o último cruzamento de todos —, e cruzar só dezembro jogava em "Não localizado" toda venda de
+    novembro achada minutos antes. Agora quem manda em cada data da venda é o cruzamento mais recente que
+    cobriu aquela data; data que nenhum cruzamento cobriu segue a régua antiga (o último de todos).
+    """
+    FOLGA = 10  # segundos entre o ``agora`` gravado nas vendas e o executado_em do cruzamento
+
+    def __init__(self, trechos, geral):
+        self.trechos = trechos   # [(de, ate, corte)] sem sobreposição
+        self.geral = geral       # Max(last_planilha_at): régua das datas sem cruzamento
+
+    def __bool__(self):
+        return bool(self.trechos or self.geral)
+
+    def corte(self, d):
+        if d is not None:
+            for de, ate, corte in self.trechos:
+                if de <= d <= ate:
+                    return corte
+        return self.geral
+
+    def fora_da_esteira(self):
+        """Q das vendas que o cruzamento da data delas não achou (o par de ``e_fora``)."""
+        cond = Q(last_planilha_at__isnull=True)
+        for de, ate, corte in self.trechos:
+            cond |= Q(data_da_venda__gte=de, data_da_venda__lte=ate, last_planilha_at__lt=corte)
+        if self.geral:
+            cobertas = Q(pk__in=[])
+            for de, ate, _ in self.trechos:
+                cobertas |= Q(data_da_venda__gte=de, data_da_venda__lte=ate)
+            cond |= ~cobertas & Q(last_planilha_at__lt=self.geral)
+        return cond
+
+    def e_fora(self, f):
+        if f.last_planilha_at is None:
+            return True
+        corte = self.corte(f.data_da_venda)
+        return bool(corte) and f.last_planilha_at < corte
+
+
+def calcular_cortes():
+    from datetime import timedelta
+
+    from .models import Cruzamento, Fibra
+
+    trechos = []
+
+    def _livres(a, b):
+        partes = [(a, b)]
+        for de, ate, _ in trechos:
+            novas = []
+            for x, y in partes:
+                if ate < x or de > y:
+                    novas.append((x, y))
+                    continue
+                if x < de:
+                    novas.append((x, de - timedelta(days=1)))
+                if y > ate:
+                    novas.append((ate + timedelta(days=1), y))
+            partes = novas
+        return partes
+
+    for ini, fim, janela, em in (Cruzamento.objects.order_by('-executado_em')
+                                 .values_list('ini', 'fim', 'janela', 'executado_em')):
+        folga = timedelta(days=janela or 0)
+        corte = em - timedelta(seconds=Cortes.FOLGA)
+        for de, ate in _livres(ini - folga, fim + folga):
+            trechos.append((de, ate, corte))
+    geral = Fibra.objects.aggregate(m=Max('last_planilha_at'))['m']
+    return Cortes(trechos, geral)
+
+
 def ultimo_import():
-    from .models import Fibra
-    return em_cache('ultimo_import', lambda: Fibra.objects.aggregate(m=Max('last_planilha_at'))['m'] or False) or None
+    """A régua do "Não localizado" (um ``Cortes``; o nome ficou do tempo em que era uma data só)."""
+    return em_cache('cortes_nl', calcular_cortes)
 
 
 def e_b2b(f):
@@ -139,10 +214,11 @@ def e_b2b(f):
 
 
 def e_nao_localizado(f, ultimo):
-    """Venda de Fixa, nem cancelada nem instalada, que a última planilha não trouxe.
+    """Venda de Fixa, nem cancelada nem instalada, que a Esteira do período dela não trouxe.
 
     O que foi decidido à mão manda (27/11/2026): status posto à mão ou ORDEM vinculada à mão deixam a
     venda no status dela. B2B também: a Esteira Vivo só traz B2C, então nunca "acharia" a venda.
+    ``ultimo``: o ``Cortes`` de ``ultimo_import()`` (uma data também vale: régua única, como antes).
     """
     from .models import Fibra
     pilar = (f.pilar or '').lower()
@@ -152,6 +228,8 @@ def e_nao_localizado(f, ultimo):
         return False
     if f.status_manual or f.ordem_manual or e_b2b(f):
         return False
+    if isinstance(ultimo, Cortes):
+        return ultimo.e_fora(f)
     if ultimo:
         return f.last_planilha_at is None or f.last_planilha_at < ultimo
     return f.last_planilha_at is None
@@ -282,7 +360,8 @@ def explicar(f, ultimo, rotulos):
         if f.last_planilha_at is None:
             frase = 'Não localizado: a venda nunca casou com uma ORDEM da Esteira Vivo'
         else:
-            frase = (f'Não localizado: não veio na última Esteira Vivo ({_quando(ultimo)}); '
+            quando = ultimo.corte(f.data_da_venda) if isinstance(ultimo, Cortes) else ultimo
+            frase = (f'Não localizado: não veio na última Esteira Vivo do período ({_quando(quando)}); '
                      f'a última vez foi em {_quando(f.last_planilha_at)}')
         frase += f'. Status guardado: {st}.'
     elif f.status_manual:

@@ -155,20 +155,24 @@ try:
         t('protocolo corrigido no Vivo GO veio para o portal', f_nl.numero_protocolo == '8300000001', f_nl.numero_protocolo)
         t('achou a ORDEM', f_nl.ordem_vinculada == '8300000001' and f_nl.status_cruzamento == 'Localizada',
           (f_nl.ordem_vinculada, f_nl.status_cruzamento))
-        t('status da Esteira mesmo com status à mão', f_nl.status == Fibra.STATUS_AGENDADO and not f_nl.status_manual,
-          (f_nl.status, f_nl.status_manual))
+        # 08/12/2026: o status posto à mão manda, mesmo na venda que estava "Não localizado".
+        t('status à mão continua mesmo achando a ORDEM', f_nl.status == Fibra.STATUS_PENDENTE_RETENCAO
+          and f_nl.status_manual, (f_nl.status, f_nl.status_manual))
         t('agendamento da Esteira mesmo com agendamento à mão', f_nl.data_agendamento == date(2031, 3, 25)
           and not f_nl.agendamento_manual, (f_nl.data_agendamento, f_nl.agendamento_manual))
         h = list(FibraStatusHistory.objects.filter(fibra=f_nl).values_list('retorno', flat=True))
-        t('histórico explica a troca', any('Não localizado' in x and 'achou a ORDEM' in x for x in h), h[:3])
+        t('histórico explica a troca do agendamento', any('Não localizado' in x and 'achou a ORDEM' in x for x in h), h[:3])
         t('já localizada: o status à mão continua valendo', f_loc.status == Fibra.STATUS_PENDENTE_RETENCAO
           and f_loc.status_manual, (f_loc.status, f_loc.status_manual))
         t('não localizada sem par: o à mão continua', f_fica.status == Fibra.STATUS_PROBLEMA and f_fica.status_manual)
 
-        print('== 3ª importação: agora segue a Esteira ==')
+        print('== 3ª importação: o status à mão continua ==')
         importar(('8300000002', '1.1 INSTALADA', None), ('8300000001', '1.1 INSTALADA', None))
         f_nl.refresh_from_db()
-        t('a ZZN1 segue a Esteira', f_nl.status == Fibra.STATUS_INSTALADO, f_nl.status)
+        t('a ZZN1 segue no status posto à mão', f_nl.status == Fibra.STATUS_PENDENTE_RETENCAO and f_nl.status_manual,
+          f_nl.status)
+        from fibras import quadro
+        t('e não aparece em "Não localizado"', not quadro.e_nao_localizado(f_nl, quadro.calcular_cortes()))
 
         print('== "Cruzar" (sem importar) também relê no Vivo GO ==')
         f_cruz = fibra('ZZN5', '8366666666')                # protocolo errado, status à mão
@@ -183,8 +187,8 @@ try:
         validacao.executar(validacao.parametros_atuais(), by_user=ilha, origem='manual', notificar=False)
         f_cruz.refresh_from_db()
         t('o cruzamento relê pela tabela vendas_servicos', any('FROM vendas_servicos WHERE' in x for x in SQL))
-        t('achou a ORDEM no "Cruzar" e seguiu a Esteira', f_cruz.ordem_vinculada == '8300000005'
-          and f_cruz.status == Fibra.STATUS_AGENDADO and not f_cruz.status_manual,
+        t('achou a ORDEM no "Cruzar" e manteve o status posto à mão', f_cruz.ordem_vinculada == '8300000005'
+          and f_cruz.status == Fibra.STATUS_PENDENTE_TECNICA and f_cruz.status_manual,
           (f_cruz.ordem_vinculada, f_cruz.status, f_cruz.status_manual))
 
         print('== Vivo GO fora do ar ==')

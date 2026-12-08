@@ -429,7 +429,7 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
 
     # "Não localizado" (30/11/2026): antes de cruzar, as vendas sem ORDEM são relidas no Vivo GO (tabela
     # vendas_servicos) — protocolo, loja ou data corrigidos lá passam a valer — e, se agora acharem a ORDEM,
-    # a Esteira manda nelas mesmo que o status ou o agendamento tenham sido postos à mão.
+    # a Esteira manda no agendamento posto à mão. O status posto à mão não é tocado (08/12/2026).
     p0 = _param_limpo(param)
     ini0, fim0 = date.fromisoformat(p0['ini']), date.fromisoformat(p0['fim'])
     folga = timedelta(days=p0['janela'])
@@ -510,9 +510,9 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
                     f.data_agendamento = e.data_agenda
                     agendas.append(f)
                 novo = _map_planilha_status(e.status_instalacao)
-                # Parecer manual manda: a Esteira atualiza o resto, mas não troca o status (16/11/2026),
-                # a não ser na venda que estava "Não localizado" e achou a ORDEM agora.
-                if novo and (novo != f.status or (achou and f.status_manual)) and (achou or not f.status_manual):
+                # Parecer manual manda: a Esteira atualiza o resto, mas não troca o status (16/11/2026).
+                # Desde 08/12/2026 vale também para a venda que estava "Não localizado" e achou a ORDEM.
+                if novo and novo != f.status and not f.status_manual:
                     mudancas.append((f, novo, e.status_instalacao))
         Fibra.objects.bulk_update(list(fibras.values()), campos, batch_size=500)
         if agendas:
@@ -525,7 +525,8 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
                 fibra=f, status_anterior=f.status, status_novo=f.status, alterado_por=by_user,
                 retorno=('Estava "Não localizado" e achou a ORDEM na Esteira Vivo: o agendamento posto à mão deu '
                          f'lugar ao da Esteira ({f.data_agendamento.strftime("%d/%m/%Y") if f.data_agendamento else "sem data"}).'))
-        mudancas = _gravar_status_da_esteira(mudancas, by_user, liberar={f.pk for f in fibras.values() if f.pk in forcar})
+        # Status posto à mão nunca é solto pela Esteira (08/12/2026) — nem na venda que estava "Não localizado".
+        mudancas = _gravar_status_da_esteira(mudancas, by_user)
 
         # Esteira: escopo e vínculo — só nas linhas que este cruzamento olhou (01/12/2026). Antes zerava a
         # Esteira inteira: o "Cruzar" de dezembro (Esteira só até 24/11) desfez os vínculos e o "não lançadas"
@@ -567,16 +568,15 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
 
 def ids_nao_localizados(de, ate) -> list[int]:
     """Vendas "Não localizado" do período (30/11/2026): o último cruzamento não achou a ORDEM, ou a venda
-    (nem instalada nem cancelada) não veio na última Esteira. Vale também para quem tem status ou agendamento
-    à mão — é justamente o que se quer reler. ORDEM vinculada à mão fica de fora (já está decidida)."""
-    from django.db.models import Max, Q
+    (nem instalada nem cancelada) não veio na Esteira do período dela. Entram as com status ou agendamento
+    à mão, para reler no Vivo GO; ao achar a ORDEM, a Esteira manda no agendamento, não no status posto à
+    mão (08/12/2026). ORDEM vinculada à mão fica de fora (já está decidida)."""
+    from django.db.models import Q
 
-    ultimo = Fibra.objects.aggregate(m=Max('last_planilha_at'))['m']
-    fora = Q(last_planilha_at__isnull=True)
-    if ultimo:
-        fora |= Q(last_planilha_at__lt=ultimo)
+    from . import quadro
+
     cond = Q(status_cruzamento=cz.NAO_LOCALIZADA) | (
-        fora & ~Q(status__in=[Fibra.STATUS_CANCELADO, Fibra.STATUS_INSTALADO]))
+        quadro.calcular_cortes().fora_da_esteira() & ~Q(status__in=[Fibra.STATUS_CANCELADO, Fibra.STATUS_INSTALADO]))
     return list(Fibra.objects.filter(cond, data_da_venda__gte=de, data_da_venda__lte=ate, ordem_manual='')
                 .values_list('id', flat=True))
 
