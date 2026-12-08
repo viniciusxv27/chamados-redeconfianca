@@ -446,18 +446,240 @@ def certificate_view(request, certificate_id):
     
     context = {
         'certificate': certificate,
+        'cantos': ('tl', 'tr', 'bl', 'br'),
+        'licoes_concluidas': LessonProgress.objects.filter(
+            lesson__module__trail=certificate.trail, user=certificate.user, completed=True
+        ).count(),
     }
     
     return render(request, 'knowledge_trails/certificate.html', context)
+
+
+_MESES_PT = ('janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
+             'agosto', 'setembro', 'outubro', 'novembro', 'dezembro')
+
+
+def _data_por_extenso(dt):
+    dt = timezone.localtime(dt) if timezone.is_aware(dt) else dt
+    return f'{dt.day:02d} de {_MESES_PT[dt.month - 1]} de {dt.year}'
+
+
+def _desenhar_certificado(p, certificate, width, height):
+    """Desenha o certificado (A4 paisagem) no canvas — mesmo visual da tela."""
+    import math
+    from io import BytesIO
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.units import cm
+    from reportlab.lib.utils import ImageReader, simpleSplit
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    navy, navy2 = HexColor('#1b2a4a'), HexColor('#2c3e66')
+    gold, gold_claro = HexColor('#b08a3e'), HexColor('#d8b968')
+    tinta, cinza = HexColor('#3d3d3d'), HexColor('#6b6b6b')
+    cx = width / 2
+
+    def centro(texto, y, fonte, tam, cor, espaco=0):
+        p.setFillColor(cor)
+        if not espaco:
+            p.setFont(fonte, tam)
+            p.drawCentredString(cx, y, texto)
+            return
+        p.saveState()  # o espaçamento entre letras não pode vazar para o resto
+        t = p.beginText()
+        t.setFont(fonte, tam)
+        t.setCharSpace(espaco)
+        w = stringWidth(texto, fonte, tam) + espaco * (len(texto) - 1)
+        t.setTextOrigin(cx - w / 2, y)
+        t.textOut(texto)
+        p.drawText(t)
+        p.restoreState()
+
+    def ajustar(texto, fonte, tam, largura, minimo):
+        while tam > minimo and stringWidth(texto, fonte, tam) > largura:
+            tam -= 1
+        return tam
+
+    def losango(x, y, r, cor):
+        p.setFillColor(cor)
+        path = p.beginPath()
+        path.moveTo(x, y + r); path.lineTo(x + r, y); path.lineTo(x, y - r); path.lineTo(x - r, y); path.close()
+        p.drawPath(path, stroke=0, fill=1)
+
+    # Papel
+    p.setFillColor(HexColor('#fbf7ec'))
+    p.rect(0, 0, width, height, stroke=0, fill=1)
+    p.setStrokeColor(HexColor('#efe6cf'))
+    p.setLineWidth(0.4)
+    passo = 0.32 * cm
+    for i in range(-int(height / passo), int(width / passo) + 1):
+        x0 = i * passo
+        p.line(x0, 0, x0 + height, height)
+
+    # Molduras: navy grossa, dourada fina, filete
+    m = 0.62 * cm
+    p.setStrokeColor(navy); p.setLineWidth(5)
+    p.rect(m, m, width - 2 * m, height - 2 * m, stroke=1, fill=0)
+    m2 = m + 0.27 * cm
+    p.setStrokeColor(gold); p.setLineWidth(1.4)
+    p.rect(m2, m2, width - 2 * m2, height - 2 * m2, stroke=1, fill=0)
+    m3 = m + 0.45 * cm
+    p.setLineWidth(0.5)
+    p.rect(m3, m3, width - 2 * m3, height - 2 * m3, stroke=1, fill=0)
+
+    # Cantos ornamentais
+    tam = 2.0 * cm
+    off = m + 0.75 * cm
+    for sx, sy, ox, oy in ((1, 1, off, off), (-1, 1, width - off, off),
+                           (1, -1, off, height - off), (-1, -1, width - off, height - off)):
+        p.saveState()
+        p.translate(ox, oy)
+        p.scale(sx, sy)
+        p.setStrokeColor(gold)
+        p.setLineWidth(1.6)
+        p.line(0, 0, 0, tam); p.line(0, 0, tam, 0)
+        p.setLineWidth(0.7)
+        p.line(0.22 * cm, 0.22 * cm, 0.22 * cm, tam * 0.72); p.line(0.22 * cm, 0.22 * cm, tam * 0.72, 0.22 * cm)
+        losango(0.42 * cm, 0.42 * cm, 0.13 * cm, gold)
+        p.setFillColor(gold)
+        p.circle(0, tam, 0.06 * cm, stroke=0, fill=1); p.circle(tam, 0, 0.06 * cm, stroke=0, fill=1)
+        p.restoreState()
+
+    # Marca d'água
+    p.setStrokeColor(HexColor('#f3ecda')); p.setLineWidth(4)
+    p.circle(cx, height * 0.47, 4.6 * cm, stroke=1, fill=0)
+
+    # Topo: logo da trilha ou nome da rede
+    topo = height - 2.55 * cm
+    logo_ok = False
+    if certificate.trail.certificate_logo:
+        try:
+            with certificate.trail.certificate_logo.open('rb') as f:
+                logo = ImageReader(BytesIO(f.read()))
+            lw, lh = logo.getSize()
+            h = 1.35 * cm
+            w = min(h * lw / lh, 5 * cm)
+            h = w * lh / lw
+            p.drawImage(logo, cx - w / 2, topo - h / 2, width=w, height=h, mask='auto')
+            logo_ok = True
+        except Exception:
+            logo_ok = False
+    if not logo_ok:
+        centro('REDE CONFIANÇA', topo - 4, 'Times-Roman', 10.5, navy2, espaco=4)
+
+    # Título
+    centro('CERTIFICADO', height - 4.45 * cm, 'Times-Bold', 44, navy, espaco=9)
+    sub_y = height - 5.35 * cm
+    centro('DE CONCLUSÃO', sub_y, 'Times-Roman', 12.5, gold, espaco=5)
+    sw = stringWidth('DE CONCLUSÃO', 'Times-Roman', 12.5) + 5 * 11
+    p.setStrokeColor(gold); p.setLineWidth(0.8)
+    p.line(cx - sw / 2 - 2.4 * cm, sub_y + 4, cx - sw / 2 - 0.35 * cm, sub_y + 4)
+    p.line(cx + sw / 2 + 0.35 * cm, sub_y + 4, cx + sw / 2 + 2.4 * cm, sub_y + 4)
+
+    # Texto
+    centro('Certificamos que', height - 7.35 * cm, 'Times-Italic', 16, cinza)
+    nome = certificate.user.get_full_name() or certificate.user.username
+    largura_util = width - 7 * cm
+    tn = ajustar(nome, 'Times-BoldItalic', 38, largura_util, 20)
+    nome_y = height - 8.9 * cm
+    centro(nome, nome_y, 'Times-BoldItalic', tn, navy)
+    nw = min(stringWidth(nome, 'Times-BoldItalic', tn) + 1.6 * cm, largura_util)
+    p.setStrokeColor(gold); p.setLineWidth(1)
+    p.line(cx - nw / 2, nome_y - 0.38 * cm, cx + nw / 2, nome_y - 0.38 * cm)
+
+    centro('concluiu com êxito a trilha de conhecimento', height - 10.35 * cm, 'Times-Roman', 16, tinta)
+    titulo = certificate.trail.title
+    # Título longo quebra em até duas linhas antes de diminuir a letra
+    for tt in range(22, 13, -1):
+        linhas = simpleSplit(titulo, 'Times-Bold', tt, largura_util)
+        if len(linhas) <= 2:
+            break
+    linhas = linhas[:2]
+    y = height - 11.45 * cm
+    for linha in linhas:
+        centro(linha, y, 'Times-Bold', tt, navy2)
+        y -= tt * 1.15
+
+    partes = [f'Carga horária {certificate.trail.estimated_hours}h',
+              f'{certificate.trail_progress.total_points_earned} pontos conquistados']
+    if certificate.trail.sector_id:
+        partes.append(certificate.trail.sector.name)
+    meta_y = y - 0.3 * cm
+    fonte_meta, tm, gap = 'Times-Roman', 12.5, 0.9 * cm
+    larguras = [stringWidth(t, fonte_meta, tm) for t in partes]
+    total = sum(larguras) + gap * (len(partes) - 1)
+    x = cx - total / 2
+    p.setFont(fonte_meta, tm); p.setFillColor(cinza)
+    for i, (t, w) in enumerate(zip(partes, larguras)):
+        p.setFillColor(cinza)
+        p.drawString(x, meta_y, t)
+        x += w
+        if i < len(partes) - 1:
+            losango(x + gap / 2, meta_y + 3.6, 2.6, gold)
+            x += gap
+
+    # Rodapé: data | selo | assinatura
+    base = 3.55 * cm
+    col = 8.2 * cm
+    for xc, alto, baixo in ((cx - col, _data_por_extenso(certificate.issued_at), 'DATA DE EMISSÃO'),
+                            (cx + col, 'Rede Confiança',
+                             (certificate.trail.sector.name.upper() if certificate.trail.sector_id
+                              else 'TRILHAS DE CONHECIMENTO'))):
+        p.setFillColor(navy); p.setFont('Times-Italic', 15)
+        p.drawCentredString(xc, base + 0.35 * cm, alto)
+        p.setStrokeColor(navy); p.setLineWidth(0.7)
+        p.line(xc - 3.3 * cm, base, xc + 3.3 * cm, base)
+        p.setFillColor(cinza); p.setFont('Times-Roman', 8.5)
+        p.saveState()
+        txt = p.beginText(); txt.setFont('Times-Roman', 8.5); txt.setCharSpace(2)
+        bw = stringWidth(baixo, 'Times-Roman', 8.5) + 2 * (len(baixo) - 1)
+        txt.setTextOrigin(xc - bw / 2, base - 0.48 * cm); txt.textOut(baixo); p.drawText(txt)
+        p.restoreState()
+
+    # Selo
+    sy = base + 0.55 * cm
+    r_ext, r_int = 1.62 * cm, 1.42 * cm
+    path = p.beginPath()
+    pontas = 24
+    for i in range(pontas * 2):
+        ang = math.pi / 2 + i * math.pi / pontas
+        r = r_ext if i % 2 == 0 else r_int
+        px, py = cx + r * math.cos(ang), sy + r * math.sin(ang)
+        (path.moveTo if i == 0 else path.lineTo)(px, py)
+    path.close()
+    p.setFillColor(HexColor('#c9a250'))
+    p.drawPath(path, stroke=0, fill=1)
+    p.setFillColor(navy)
+    p.circle(cx, sy, 1.2 * cm, stroke=0, fill=1)
+    p.setStrokeColor(gold_claro); p.setLineWidth(0.9)
+    p.circle(cx, sy, 1.09 * cm, stroke=1, fill=0)
+    p.setDash(1, 2); p.setLineWidth(0.4)
+    p.circle(cx, sy, 0.99 * cm, stroke=1, fill=0)
+    p.setDash()
+    try:
+        from django.contrib.staticfiles import finders
+        caminho = finders.find('images/logo-t.png')
+        if caminho:
+            lado = 1.35 * cm
+            p.drawImage(ImageReader(caminho), cx - lado / 2, sy - lado / 2, width=lado, height=lado, mask='auto')
+    except Exception:
+        pass
+
+    # Código
+    rotulo = 'Código de verificação  '
+    codigo = certificate.certificate_code or ''
+    w1 = stringWidth(rotulo, 'Times-Roman', 9)
+    w2 = stringWidth(codigo, 'Courier-Bold', 9.5)
+    x = cx - (w1 + w2) / 2
+    cy_ = 1.62 * cm
+    p.setFillColor(cinza); p.setFont('Times-Roman', 9); p.drawString(x, cy_, rotulo)
+    p.setFillColor(navy); p.setFont('Courier-Bold', 9.5); p.drawString(x + w1, cy_, codigo)
 
 
 @login_required
 def download_certificate_pdf(request, certificate_id):
     """Download do certificado em PDF"""
     from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.units import cm
     from reportlab.pdfgen import canvas
-    from reportlab.lib.utils import ImageReader
     from io import BytesIO
     
     certificate = get_object_or_404(
@@ -475,64 +697,8 @@ def download_certificate_pdf(request, certificate_id):
     p = canvas.Canvas(buffer, pagesize=landscape(A4))
     width, height = landscape(A4)
     
-    # Fundo
-    p.setFillColorRGB(0.95, 0.95, 0.98)
-    p.rect(0, 0, width, height, fill=1)
-    
-    # Borda decorativa
-    p.setStrokeColorRGB(0.2, 0.3, 0.6)
-    p.setLineWidth(3)
-    p.rect(1*cm, 1*cm, width-2*cm, height-2*cm)
-    
-    p.setLineWidth(1)
-    p.rect(1.5*cm, 1.5*cm, width-3*cm, height-3*cm)
-    
-    # Logo (se existir)
-    if certificate.trail.certificate_logo:
-        try:
-            logo = ImageReader(certificate.trail.certificate_logo.path)
-            p.drawImage(logo, width/2 - 3*cm, height - 6*cm, width=6*cm, height=3*cm, mask='auto')
-        except:
-            pass
-    
-    # Título
-    p.setFillColorRGB(0.2, 0.3, 0.6)
-    p.setFont("Helvetica-Bold", 36)
-    p.drawCentredString(width/2, height - 8*cm, "CERTIFICADO")
-    
-    p.setFont("Helvetica", 16)
-    p.drawCentredString(width/2, height - 9.5*cm, "DE CONCLUSÃO")
-    
-    # Texto principal
-    p.setFillColorRGB(0, 0, 0)
-    p.setFont("Helvetica", 14)
-    p.drawCentredString(width/2, height - 11.5*cm, "Certificamos que")
-    
-    p.setFont("Helvetica-Bold", 24)
-    p.setFillColorRGB(0.2, 0.3, 0.6)
-    p.drawCentredString(width/2, height - 13.5*cm, certificate.user.get_full_name())
-    
-    p.setFillColorRGB(0, 0, 0)
-    p.setFont("Helvetica", 14)
-    p.drawCentredString(width/2, height - 15*cm, "concluiu com êxito a trilha de conhecimento")
-    
-    p.setFont("Helvetica-Bold", 18)
-    p.setFillColorRGB(0.2, 0.3, 0.6)
-    p.drawCentredString(width/2, height - 16.5*cm, certificate.trail.title)
-    
-    # Informações adicionais
-    p.setFillColorRGB(0, 0, 0)
-    p.setFont("Helvetica", 12)
-    p.drawCentredString(width/2, height - 18*cm, 
-                       f"Carga horária: {certificate.trail.estimated_hours}h | "
-                       f"Pontuação: {certificate.trail_progress.total_points_earned} pontos")
-    
-    # Data e código
-    p.setFont("Helvetica", 10)
-    p.drawCentredString(width/2, 3*cm, 
-                       f"Emitido em: {certificate.issued_at.strftime('%d de %B de %Y')}")
-    p.drawCentredString(width/2, 2.5*cm, 
-                       f"Código de Verificação: {certificate.certificate_code}")
+    _desenhar_certificado(p, certificate, width, height)
+    p.setTitle(f'Certificado - {certificate.trail.title}')
     
     p.showPage()
     p.save()
