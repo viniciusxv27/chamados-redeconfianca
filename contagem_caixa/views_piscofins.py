@@ -5,6 +5,8 @@ aluguel com competência, fornecedor (CNPJ) e valor; o cadastro do fornecedor
 vem da Receita. No fechamento, a planilha de PIS/Cofins da competência sai
 pronta — e o pacote .zip leva junto todos os arquivos, para a contabilidade.
 """
+import logging
+import re
 from datetime import date
 from decimal import Decimal
 from functools import wraps
@@ -25,6 +27,8 @@ from . import cnpj as receita
 from .models import DocumentoPisCofins, FornecedorPisCofins, NotaRecebida, SincronizacaoDFe
 from .permissions import lojas, pode_piscofins
 from .views import ValorInvalido, _para_decimal
+
+logger = logging.getLogger(__name__)
 
 ZERO = Decimal('0.00')
 TAMANHO_MAXIMO = 15 * 1024 * 1024
@@ -310,11 +314,12 @@ def _com_manifestacao(notas):
     return notas
 
 
-def _contexto_sefaz(request, competencia):
-    """A visão das notas emitidas contra o CNPJ (SEFAZ) para a competência."""
-    from . import sefaz
+def _notas_sefaz(request, competencia):
+    """As notas da aba SEFAZ com os filtros da tela (situação, NF-e/NFS-e e busca).
 
-    visao = 'sefaz' if request.GET.get('visao') == 'sefaz' else 'lancados'
+    Devolve (a_lancar do mês sem filtro, do_mes, validas, notas, situacao, tipo_doc): a tela e o
+    "Baixar XMLs" (08/12/2026) leem daqui, para o .zip trazer exatamente as notas que a aba mostra.
+    """
     proximo = date(competencia.year + (competencia.month == 12), competencia.month % 12 + 1, 1)
     # NF-e entra pelo mês da emissão; NFS-e, pela competência da própria nota (é ela que vale no PIS/Cofins).
     do_mes = NotaRecebida.objects.filter(
@@ -322,15 +327,7 @@ def _contexto_sefaz(request, competencia):
         | Q(tipo_documento='NFSE', competencia__gte=competencia, competencia__lt=proximo)
         | Q(tipo_documento='NFSE', competencia__isnull=True, emissao__date__gte=competencia, emissao__date__lt=proximo))
     validas = do_mes.exclude(situacao='CANCELADA')
-    a_lancar = validas.filter(documento__isnull=True, ignorada=False)
-    contexto = {
-        'visao': visao,
-        'sefaz_configurado': sefaz.configurado(),
-        'sefaz_a_lancar': a_lancar.count(),
-        'sefaz_a_lancar_valor': a_lancar.aggregate(s=Sum('valor'))['s'] or ZERO,
-    }
-    if visao != 'sefaz':
-        return contexto
+    a_lancar = a_lancar_mes = validas.filter(documento__isnull=True, ignorada=False)
     situacao = request.GET.get('nf') or ''
     tipo_doc = request.GET.get('doc') or ''
     if tipo_doc in ('NFE', 'NFSE'):
@@ -351,6 +348,23 @@ def _contexto_sefaz(request, competencia):
         if len(digitos) >= 4:
             filtro |= Q(emitente_cnpj__contains=digitos) | Q(chave__contains=digitos)
         notas = notas.filter(filtro)
+    return a_lancar_mes, do_mes, validas, notas, situacao, tipo_doc
+
+
+def _contexto_sefaz(request, competencia):
+    """A visão das notas emitidas contra o CNPJ (SEFAZ) para a competência."""
+    from . import sefaz
+
+    visao = 'sefaz' if request.GET.get('visao') == 'sefaz' else 'lancados'
+    a_lancar, do_mes, validas, notas, situacao, tipo_doc = _notas_sefaz(request, competencia)
+    contexto = {
+        'visao': visao,
+        'sefaz_configurado': sefaz.configurado(),
+        'sefaz_a_lancar': a_lancar.count(),
+        'sefaz_a_lancar_valor': a_lancar.aggregate(s=Sum('valor'))['s'] or ZERO,
+    }
+    if visao != 'sefaz':
+        return contexto
     sincronizacoes = {s.cnpj: s for s in SincronizacaoDFe.objects.all()}
     contexto.update({
         'nf_situacao': situacao,
@@ -664,6 +678,72 @@ def piscofins_planilha(request):
     conteudo = planilha_piscofins(competencia, _documentos_do_mes(competencia))
     resposta = HttpResponse(conteudo, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resposta['Content-Disposition'] = f'attachment; filename="pis_cofins_{competencia:%Y-%m}.xlsx"'
+    return resposta
+
+
+def _xml_do_documento(d):
+    """O XML de um documento lançado: o da nota da SEFAZ ligada a ele ou o arquivo .xml anexado."""
+    for n in d.notas_sefaz.all():
+        conteudo = n.xml_completo or n.xml_resumo
+        if conteudo:
+            return f'{"NFSe" if n.tipo_documento == "NFSE" else "NFe"}{n.chave}.xml', conteudo.encode('utf-8')
+    if d.arquivo and (d.arquivo.name or '').lower().endswith('.xml'):
+        try:
+            with d.arquivo.open('rb') as f:
+                return (d.nome_arquivo or d.arquivo.name.rsplit('/', 1)[-1]), f.read()
+        except Exception:  # noqa: BLE001 — arquivo sumido do storage não derruba o .zip
+            logger.warning('XML do documento %s não abriu', d.pk)
+    return None, None
+
+
+@login_required
+@_liberado
+def piscofins_xmls(request):
+    """Os XMLs de todas as notas da aba aberta num .zip (08/12/2026).
+
+    Pedido: "colocar uma opção pra eu conseguir baixar o XML de todas as notas da aba". Vale o que a
+    aba mostra, com os mesmos filtros: na aba SEFAZ, as notas (situação, NF-e/NFS-e, busca); na aba
+    dos lançados, os documentos que têm XML (o da nota ligada ou o arquivo .xml anexado).
+    """
+    import zipfile
+    from io import BytesIO
+
+    competencia = _competencia(request.GET.get('competencia'))
+    if competencia is None:
+        messages.error(request, 'Escolha a competência.')
+        return redirect('financeiro:piscofins')
+    arquivos = []
+    if request.GET.get('visao') == 'sefaz':
+        notas = _notas_sefaz(request, competencia)[3]
+        for n in notas.order_by('emissao', 'id').only('chave', 'tipo_documento', 'xml_completo', 'xml_resumo'):
+            conteudo = n.xml_completo or n.xml_resumo
+            if conteudo:
+                arquivos.append((f'{"NFSe" if n.tipo_documento == "NFSE" else "NFe"}{n.chave}.xml',
+                                 conteudo.encode('utf-8')))
+        aba = 'sefaz'
+    else:
+        qs, _filtro = _consulta(competencia, request)
+        for d in qs.prefetch_related('notas_sefaz').order_by('criado_em', 'id'):
+            nome, conteudo = _xml_do_documento(d)
+            if conteudo:
+                arquivos.append((nome, conteudo))
+        aba = 'lancados'
+    voltar = reverse('financeiro:piscofins') + '?' + request.GET.urlencode()
+    if not arquivos:
+        messages.error(request, 'Nenhuma nota desta aba tem XML para baixar.')
+        return redirect(voltar)
+    saida, usados = BytesIO(), set()
+    with zipfile.ZipFile(saida, 'w', zipfile.ZIP_DEFLATED) as z:
+        for nome, conteudo in arquivos:
+            nome = re.sub(r'[\\/:*?"<>|]+', '_', nome) or 'nota.xml'
+            base, n = nome, 2
+            while nome.lower() in usados:          # mesmo nome duas vezes não sobrescreve
+                nome = base[:-4] + f' ({n}).xml' if base.lower().endswith('.xml') else f'{base} ({n})'
+                n += 1
+            usados.add(nome.lower())
+            z.writestr(nome, conteudo)
+    resposta = HttpResponse(saida.getvalue(), content_type='application/zip')
+    resposta['Content-Disposition'] = f'attachment; filename="xmls_{aba}_{competencia:%Y-%m}.zip"'
     return resposta
 
 

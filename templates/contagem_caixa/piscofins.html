@@ -259,6 +259,9 @@
             <h2 class="text-sm font-bold text-gray-900 flex-1"><i class="fas fa-list text-emerald-600 mr-1.5"></i>Documentos de {{ competencia|date:"m/Y" }}</h2>
             <input type="hidden" name="competencia" value="{{ competencia|date:'Y-m' }}">
             {% if filtro.tipo %}<input type="hidden" name="tipo" value="{{ filtro.tipo }}">{% endif %}
+            {% if documentos %}<a href="{% url 'contagem_caixa:piscofins_xmls' %}?competencia={{ competencia|date:'Y-m' }}{% if filtro.tipo %}&tipo={{ filtro.tipo|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 text-gray-700 text-xs font-medium rounded-lg hover:bg-gray-50 whitespace-nowrap" data-pc-xmls
+               title="Baixa num .zip o XML das notas desta lista (as que têm XML), com os filtros acima"><i class="fas fa-file-zipper text-amber-600"></i>Baixar XMLs</a>{% endif %}
             <input type="search" name="q" value="{{ filtro.q }}" placeholder="Fornecedor, CNPJ, número…"
                    class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm sm:w-56">
             {% if filtro.tipo or filtro.q %}<a href="?competencia={{ competencia|date:'Y-m' }}" class="text-xs text-gray-500 hover:underline whitespace-nowrap">limpar filtro</a>{% endif %}

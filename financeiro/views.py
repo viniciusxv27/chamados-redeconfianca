@@ -3,6 +3,7 @@ import logging
 import re
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -945,6 +946,8 @@ def _lista_baixas(request, tipo, aba):
     if f['q']:
         qs = qs.filter(Q(titulo__descricao__icontains=f['q']) | Q(titulo__pessoa_nome__icontains=f['q'])
                        | Q(titulo__numero_documento__icontains=f['q']) | Q(observacao__icontains=f['q']))
+    if request.GET.get('exportar') == 'xlsx':
+        return _exportar_baixas(request, tipo, qs.order_by('data', 'id'), f)
     baixas = list(qs.select_related('titulo', 'titulo__loja', 'conta', 'criado_por', 'estornada_por')
                   .order_by('-data', '-id')[:500])
     contexto = _contexto_base(request, aba)
@@ -955,8 +958,81 @@ def _lista_baixas(request, tipo, aba):
         'total_juros': sum((b.juros + b.multa for b in baixas if not b.estornada), ZERO),
         'total_desconto': sum((b.desconto for b in baixas if not b.estornada), ZERO),
         'limitado': len(baixas) == 500,
+        'query': '&'.join(f'{k}={quote(v)}' for k, v in f.items() if v),
     })
     return render(request, 'financeiro/baixas.html', contexto)
+
+
+def _exportar_baixas(request, tipo, qs, filtro):
+    """Contas pagas/recebidas em Excel, com os filtros da tela e todas as linhas (08/12/2026).
+
+    Pedido: "em /financeiro/pagas/ Coloque o botão para conseguir exportar relatório".
+    """
+    from io import BytesIO
+
+    from django.http import HttpResponse
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    from . import auditoria
+    from .recorrentes import _texto_seguro as txt
+
+    pagar_ = tipo == 'PAGAR'
+    livro = Workbook()
+    folha = livro.active
+    folha.title = 'Contas pagas' if pagar_ else 'Contas recebidas'
+    cab = ['Data do pagamento' if pagar_ else 'Data do recebimento', 'Nº', 'Descrição', 'Parcela',
+           'Fornecedor' if pagar_ else 'Cliente', 'CNPJ/CPF', 'Nº do chamado', 'Plano de contas', 'Loja', 'Vencimento',
+           'Valor principal', 'Juros', 'Multa', 'Desconto', 'Total', 'Conta', 'Forma', 'Observação da baixa',
+           'Situação', 'Baixado por', 'Baixado em', 'Estornada em', 'Motivo do estorno']
+    folha.append(cab)
+    for c in folha[1]:
+        c.font, c.fill = Font(bold=True, color='FFFFFFFF'), PatternFill('solid', fgColor='FF065F46')
+    qs = qs.select_related('titulo', 'titulo__loja', 'titulo__plano', 'conta', 'criado_por')
+    n = 0
+    for b in qs.iterator(chunk_size=500):
+        n += 1
+        t = b.titulo
+        folha.append([
+            b.data, t.numero, txt(t.descricao), t.rotulo_parcela or '', txt(t.pessoa_nome), t.pessoa_documento,
+            txt(t.numero_chamado), txt(f'{t.plano.codigo} {t.plano.nome}' if t.plano_id else ''),
+            t.loja.name if t.loja_id else 'Escritório / sem loja', t.vencimento, b.valor, b.juros, b.multa,
+            b.desconto, b.total, b.conta.nome if b.conta_id else '', b.get_forma_display() if b.forma else '',
+            txt(b.observacao), 'Estornada' if b.estornada else ('Paga' if pagar_ else 'Recebida'),
+            (b.criado_por.get_full_name() or b.criado_por.username) if b.criado_por_id else '',
+            timezone.localtime(b.criado_em).replace(tzinfo=None) if b.criado_em else None,
+            timezone.localtime(b.estornada_em).replace(tzinfo=None) if b.estornada_em else None,
+            txt(b.motivo_estorno),
+        ])
+    formatos = {1: 'DD/MM/YYYY', 10: 'DD/MM/YYYY', 11: 'R$ #,##0.00', 12: 'R$ #,##0.00', 13: 'R$ #,##0.00',
+                14: 'R$ #,##0.00', 15: 'R$ #,##0.00', 21: 'DD/MM/YYYY HH:MM', 22: 'DD/MM/YYYY HH:MM'}
+    for col, fmt in formatos.items():
+        for linha in range(2, n + 2):
+            folha.cell(linha, col).number_format = fmt
+    if n:
+        # Total sem as estornadas (como os totais da tela).
+        total = n + 2
+        folha.cell(total, 3, 'Total (sem estornadas)').font = Font(bold=True)
+        for col in (11, 12, 13, 14, 15):
+            letra = get_column_letter(col)
+            c = folha.cell(total, col, f'=SUMIFS({letra}2:{letra}{n + 1},S2:S{n + 1},"<>Estornada")')
+            c.font, c.number_format = Font(bold=True), 'R$ #,##0.00'
+    larguras = [14, 8, 40, 8, 32, 18, 12, 30, 24, 12, 14, 12, 12, 12, 14, 24, 14, 32, 12, 22, 17, 17, 30]
+    for i, w in enumerate(larguras, start=1):
+        folha.column_dimensions[get_column_letter(i)].width = w
+    folha.freeze_panes = 'A2'
+    folha.auto_filter.ref = f'A1:{get_column_letter(len(cab))}{n + 1}'
+    saida = BytesIO()
+    livro.save(saida)
+    area = 'pagar' if pagar_ else 'receber'
+    auditoria.registrar(request, 'EXPORTAR', f'Exportou {n} conta(s) {"paga(s)" if pagar_ else "recebida(s)"} '
+                        f'de {filtro["de"]} a {filtro["ate"]}', area=area)
+    nome = f'contas-{"pagas" if pagar_ else "recebidas"}-{filtro["de"]}-a-{filtro["ate"]}.xlsx'
+    resposta = HttpResponse(saida.getvalue(),
+                            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = f'attachment; filename="{nome}"'
+    return resposta
 
 
 @login_required

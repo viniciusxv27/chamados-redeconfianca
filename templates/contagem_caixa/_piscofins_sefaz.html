@@ -127,6 +127,9 @@
         <input type="hidden" name="visao" value="sefaz">
         {% if nf_situacao %}<input type="hidden" name="nf" value="{{ nf_situacao }}">{% endif %}
         {% if nf_doc %}<input type="hidden" name="doc" value="{{ nf_doc }}">{% endif %}
+        {% if notas %}<a href="{% url 'contagem_caixa:piscofins_xmls' %}?competencia={{ competencia|date:'Y-m' }}&visao=sefaz{% if nf_situacao %}&nf={{ nf_situacao|urlencode }}{% endif %}{% if nf_doc %}&doc={{ nf_doc|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}"
+           class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 text-gray-700 text-xs font-medium rounded-lg hover:bg-gray-50 whitespace-nowrap" data-pc-xmls
+           title="Baixa num .zip o XML de todas as notas desta aba, com os filtros acima"><i class="fas fa-file-zipper text-sky-600"></i>Baixar XMLs</a>{% endif %}
         <input type="search" name="q" value="{{ filtro.q }}" placeholder="Emitente, CNPJ, número, chave…"
                class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm sm:w-60">
     </form>

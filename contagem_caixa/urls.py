@@ -40,4 +40,5 @@ urlpatterns = [
     path('pis-cofins/sefaz/chave/', views_notas.importar_chave, name='piscofins_importar_chave'),
     path('pis-cofins/planilha/', views_piscofins.piscofins_planilha, name='piscofins_planilha'),
     path('pis-cofins/pacote/', views_piscofins.piscofins_pacote, name='piscofins_pacote'),
+    path('pis-cofins/xmls/', views_piscofins.piscofins_xmls, name='piscofins_xmls'),
 ]

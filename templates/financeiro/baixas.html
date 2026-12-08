@@ -4,6 +4,10 @@
 {% block fin_cabecalho %}{% if tipo == 'PAGAR' %}Contas pagas{% else %}Contas recebidas{% endif %}{% endblock %}
 {% block fin_subtitulo %}Edite ou cancele (estorne) os títulos já {% if tipo == 'PAGAR' %}pagos{% else %}recebidos{% endif %}{% endblock %}
 
+{% block fin_acoes %}
+<a href="?{% if query %}{{ query }}&{% endif %}exportar=xlsx" class="fin-btn fin-btn-claro" title="Baixa em Excel a lista com os filtros da tela (todas as linhas)"><i class="fas fa-file-excel"></i>Exportar</a>
+{% endblock %}
+
 {% block fin_conteudo %}
 <form method="get" id="finFiltro"></form>
 
