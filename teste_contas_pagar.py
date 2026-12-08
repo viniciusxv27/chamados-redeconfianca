@@ -746,15 +746,24 @@ t('pagamentos somam o que está em aberto no Financeiro para a conta', linha['pa
 html = r.content.decode()
 t('tem o lápis para editar e o sinal do ajuste à mão', 'cp-editar-saldo" data-editar-saldo' in html and 'data-saldo-form' in html
   and f'data-saldo-conta="{fsic.pk}"' in html and 'cp-mao' in html)
+from contas_pagar.models import AjusteSaldo  # noqa: E402
+saldos_antes = FinMov2.objects.filter(conta=fsic, origem='SALDO', estornado=False).count()
 r = ca.post('/contas-a-pagar/saldo/', {'conta': fsic.pk, 'saldo': '2.345,67', 'voltar': '/contas-a-pagar/?modo=hoje'})
-t('editar pelo card grava o ajuste no Financeiro e volta para o painel', r.status_code == 302
-  and r['Location'] == '/contas-a-pagar/?modo=hoje' and fsic.saldo() == D('2345.67'), (r.status_code, fsic.saldo()))
-t('e fica como "Ajuste manual de saldo"', FinMov2.objects.filter(conta=fsic, origem='SALDO', estornado=False,
-                                                                 descricao__contains='Contas a Pagar').exists())
+# 08/12/2026: "em /financeiro/bancos/ ... não deve contar os ajustes manuais de "Contas a Pagar", só conta em /contas-a-pagar/"
+t('editar pelo card muda o saldo no Contas a Pagar e volta para o painel', r.status_code == 302
+  and r['Location'] == '/contas-a-pagar/?modo=hoje' and servicos.saldo_da_conta(fsic) == D('2345.67'),
+  (r.status_code, servicos.saldo_da_conta(fsic)))
+t('o saldo do Financeiro não muda (o ajuste é só do Contas a Pagar)', fsic.saldo() == D('500.00')
+  and FinMov2.objects.filter(conta=fsic, origem='SALDO', estornado=False).count() == saldos_antes, fsic.saldo())
+t('fica como AjusteSaldo do Contas a Pagar', AjusteSaldo.objects.filter(conta=fsic, saldo_depois=D('2345.67'),
+                                                                        valor=D('1845.67')).exists())
+r = ca.get('/contas-a-pagar/?modo=hoje')
+linha = next(b for b in r.context['dados']['bancos'] if b.get('conta_financeiro_id') == fsic.pk)
+t('o card mostra o saldo com o ajuste daqui', linha['saldo'] == D('2345.67'), linha['saldo'])
 r = ca.post('/contas-a-pagar/saldo/', {'conta': fsic.pk, 'saldo': '1', 'voltar': 'https://fora.exemplo/'})
 t('voltar para fora do Contas a Pagar não vale', r['Location'] == '/contas-a-pagar/')
 r = cc.post('/contas-a-pagar/saldo/', {'conta': fsic.pk, 'saldo': '9'})
-t('sem permissão de lançar no Financeiro não edita', fsic.saldo() == D('1.00'), fsic.saldo())
+t('sem permissão de lançar no Financeiro não edita', servicos.saldo_da_conta(fsic) == D('1.00'), servicos.saldo_da_conta(fsic))
 t('nem vê o lápis', 'cp-editar-saldo" data-editar-saldo' not in cc.get('/contas-a-pagar/?modo=hoje').content.decode())
 ONTEM2 = HOJE - timedelta(days=1)
 r = ca.get(f'/contas-a-pagar/?modo=custom&ini={ONTEM2.isoformat()}&fim={ONTEM2.isoformat()}')

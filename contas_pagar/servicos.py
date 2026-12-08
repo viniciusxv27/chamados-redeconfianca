@@ -48,18 +48,78 @@ def contas_do_financeiro():
             .exclude(conta_financeiro__tipo='CAIXA').select_related('conta_financeiro').order_by('ordem', 'id'))
 
 
+# ── Saldo das contas no Contas a Pagar (08/12/2026) ────────────────────────
+# "em /financeiro/bancos/ ... não deve contar os ajustes manuais de "Contas a Pagar", só conta em
+# /contas-a-pagar/": o saldo editado aqui fica em AjusteSaldo e soma só aqui, por cima do Financeiro.
+def saldo_da_conta(conta, ate=None):
+    """Saldo da conta do Financeiro no Contas a Pagar: o de lá + os ajustes feitos aqui até a data."""
+    from django.db.models import Sum
+
+    from .models import AjusteSaldo
+
+    saldo = conta.saldo(ate=ate)
+    ajustes = AjusteSaldo.objects.filter(conta=conta, data__gte=conta.data_saldo_inicial)
+    if ate:
+        ajustes = ajustes.filter(data__lte=ate)
+    return saldo + (ajustes.aggregate(s=Sum('valor'))['s'] or regras.ZERO)
+
+
+def ajustes_de_saldo(contas):
+    """{conta_id: último ajuste de saldo valendo} — o feito aqui (AjusteSaldo) ou o "Ajuste manual de saldo" do
+    próprio Financeiro, o que for mais recente. É o sinal de "ajustado à mão" no card e nas Configurações."""
+    from financeiro.servicos import ajustes_de_saldo as do_financeiro
+
+    from .models import AjusteSaldo
+
+    ids = [c.pk if hasattr(c, 'pk') else c for c in contas]
+    ultimos = dict(do_financeiro(ids))
+    for a in AjusteSaldo.objects.filter(conta_id__in=ids).select_related('criado_por').order_by('conta_id', '-data', '-id'):
+        atual = ultimos.get(a.conta_id)
+        if atual is None or (a.data, a.criado_em) >= (atual.data, atual.criado_em):
+            ultimos[a.conta_id] = a
+    return ultimos
+
+
+@transaction.atomic
+def ajustar_saldo(conta, data, saldo_correto, motivo='', usuario=None):
+    """Deixa o saldo da conta no Contas a Pagar em ``saldo_correto`` no fim do dia ``data`` — só aqui.
+
+    A diferença entre o saldo daqui (Financeiro + ajustes daqui) e o informado vira um AjusteSaldo; o
+    Financeiro não muda. Mesmas regras do ajuste de lá: sem data futura, nem antes do saldo inicial da conta.
+    """
+    from financeiro.models import ContaBancaria as ContaFinanceiro
+    from financeiro.servicos import RegraFinanceira, _brl
+
+    from .models import AjusteSaldo
+
+    hoje = timezone.localdate()
+    if data is None:
+        raise RegraFinanceira('Informe a data do saldo.')
+    if data > hoje:
+        raise RegraFinanceira('O saldo não pode ser ajustado numa data futura.')
+    conta = ContaFinanceiro.objects.select_for_update().get(pk=conta.pk)  # dois ajustes ao mesmo tempo não somam
+    if data < conta.data_saldo_inicial:
+        raise RegraFinanceira(f'A conta começa em {conta.data_saldo_inicial:%d/%m/%Y}: para antes disso, '
+                              'edite o saldo inicial da conta no Financeiro.')
+    atual = saldo_da_conta(conta, ate=data)
+    diferenca = saldo_correto - atual
+    if not diferenca:
+        raise RegraFinanceira(f'O saldo em {data:%d/%m/%Y} já é {_brl(atual)}: nada a ajustar.')
+    return AjusteSaldo.objects.create(conta=conta, data=data, valor=diferenca, saldo_antes=atual,
+                                      saldo_depois=saldo_correto, motivo=' '.join((motivo or '').split())[:255],
+                                      criado_por=usuario)
+
+
 def saldos_do_financeiro(contas):
     """Põe em cada conta o saldo de hoje no Financeiro (``saldo_financeiro``) e o último ajuste feito à mão lá
     (``ajuste_manual``, ou None). Devolve a soma das contas em uso. Pedido de 04/12/2026: "Precisa refletir o
     saldo das contas puxadas de lá também"."""
     from decimal import Decimal
 
-    from financeiro.servicos import ajustes_de_saldo
-
     ajustes = ajustes_de_saldo([c.conta_financeiro_id for c in contas])
     total = Decimal('0.00')
     for c in contas:
-        c.saldo_financeiro = c.conta_financeiro.saldo()
+        c.saldo_financeiro = saldo_da_conta(c.conta_financeiro)   # com os ajustes feitos aqui (08/12/2026)
         c.ajuste_manual = ajustes.get(c.conta_financeiro_id)
         if c.ativo:
             total += c.saldo_financeiro
@@ -487,8 +547,6 @@ def saldos_no_acompanhamento(linhas, do_fin, ini, fim, bancos_cad, hoje=None):
     """
     from datetime import timedelta
 
-    from financeiro.servicos import ajustes_de_saldo
-
     hoje = hoje or timezone.localdate()
     por_nome = {regras.nome_banco(b): b['id'] for b in bancos_cad}
     espelhos = {c.pk: c for c in ContaBancaria.objects.filter(pk__in=por_nome.values(), conta_financeiro__isnull=False)
@@ -501,7 +559,7 @@ def saldos_no_acompanhamento(linhas, do_fin, ini, fim, bancos_cad, hoje=None):
         if espelho is None:
             continue
         conta = espelho.conta_financeiro
-        saldo = conta.saldo(ate=saldo_em) if saldo_em >= conta.data_saldo_inicial else conta.saldo_inicial
+        saldo = saldo_da_conta(conta, ate=saldo_em) if saldo_em >= conta.data_saldo_inicial else conta.saldo_inicial
         do_banco = [t for t in do_fin if t['banco'] == b['banco'] and (passado or t['situacao_financeiro'] == 'Em aberto')]
         if conta.tipo == 'APLICACAO':
             b['aplicacao'] = saldo

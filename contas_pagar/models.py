@@ -208,3 +208,43 @@ class AjusteAcompanhamento(models.Model):
 
     def __str__(self):
         return f'{self.banco} · {self.ini:%d/%m/%Y}–{self.fim:%d/%m/%Y}'
+
+
+class AjusteSaldo(models.Model):
+    """Saldo de uma conta do Financeiro editado à mão no /contas-a-pagar/ — vale só aqui (08/12/2026).
+
+    Pedido: "em /financeiro/bancos/ e /financeiro/bancos/{id} não deve contar os ajustes manuais de
+    "Contas a Pagar", só conta em /contas-a-pagar/". Antes o "Editar saldo" do card virava um
+    "Ajuste manual de saldo" no Financeiro (MovimentoBancario origem SALDO) e mudava o saldo de lá.
+    Agora a diferença fica aqui: saldo no Contas a Pagar = saldo do Financeiro + estes ajustes
+    (servicos.saldo_da_conta). O "Ajustar saldo" feito no próprio Financeiro continua valendo nos dois.
+    """
+
+    conta = models.ForeignKey('financeiro.ContaBancaria', on_delete=models.PROTECT, related_name='ajustes_contas_pagar',
+                              verbose_name='Conta do Financeiro')
+    data = models.DateField(db_index=True, verbose_name='Data do saldo')
+    valor = models.DecimalField(max_digits=15, decimal_places=2, verbose_name='Diferença (+/−)')
+    saldo_antes = models.DecimalField(max_digits=15, decimal_places=2, verbose_name='Saldo antes')
+    saldo_depois = models.DecimalField(max_digits=15, decimal_places=2, verbose_name='Saldo informado')
+    motivo = models.CharField(max_length=255, blank=True, verbose_name='Motivo')
+    # O "Ajuste manual de saldo" do Financeiro que este registro substituiu (os feitos antes de 08/12/2026).
+    movimento_antigo = models.IntegerField(null=True, blank=True, verbose_name='Movimento do Financeiro (antigo)')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+', verbose_name='Ajustado por')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-data', '-id']
+        verbose_name = 'Ajuste de saldo (Contas a Pagar)'
+        verbose_name_plural = 'Ajustes de saldo (Contas a Pagar)'
+
+    def __str__(self):
+        return f'{self.conta} · {self.data:%d/%m/%Y} · {self.valor}'
+
+    @property
+    def descricao(self):
+        def brl(v):
+            texto = f'{abs(v):,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.')
+            return f'-R$ {texto}' if v < 0 else f'R$ {texto}'
+        return (f'Ajuste manual de saldo (Contas a Pagar): {brl(self.saldo_antes)} → {brl(self.saldo_depois)}'
+                + (f' — {self.motivo}' if self.motivo else ''))

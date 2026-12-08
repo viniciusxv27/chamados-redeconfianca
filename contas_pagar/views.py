@@ -262,8 +262,10 @@ def conta_de_valores(texto, rotulo='valor'):
 @exige(CONSULTA)
 @require_POST
 def saldo_ajustar(request):
-    """Editar o saldo de uma conta pelo card "Acompanhamento de contas": vira o "Ajuste manual de saldo" do Financeiro
-    (financeiro.servicos.ajustar_saldo, com a data de hoje). Precisa poder lançar em Financeiro › Bancos."""
+    """Editar o saldo de uma conta pelo card "Acompanhamento de contas", com a data de hoje.
+
+    Desde 08/12/2026 o ajuste vale só no Contas a Pagar (servicos.ajustar_saldo → AjusteSaldo): o saldo em
+    /financeiro/bancos/ não muda. Continua pedindo a permissão de lançar em Financeiro › Bancos."""
     from financeiro import servicos as fin_servicos
     from financeiro.models import ContaBancaria as ContaFinanceiro
     from financeiro.permissoes import filtrar_por_loja, pode as pode_financeiro
@@ -283,10 +285,10 @@ def saldo_ajustar(request):
         return redirect(destino)
     try:
         saldo = _com_sinal(request.POST.get('saldo'), campo='saldo', obrigatorio=True)
-        fin_servicos.ajustar_saldo(conta, timezone.localdate(), saldo,
-                                   request.POST.get('motivo') or 'editado no Contas a Pagar',
-                                   usuario=request.user, request=request)
-        messages.success(request, f'Saldo de {conta.nome} atualizado para {fin_servicos._brl(saldo)}.')
+        servicos.ajustar_saldo(conta, timezone.localdate(), saldo, request.POST.get('motivo') or '',
+                               usuario=request.user)
+        messages.success(request, f'Saldo de {conta.nome} atualizado para {fin_servicos._brl(saldo)} no Contas a Pagar '
+                                  f'(o saldo em Financeiro › Bancos não muda).')
     except (Invalido, fin_servicos.RegraFinanceira) as exc:
         messages.error(request, str(exc))
     return redirect(destino)
