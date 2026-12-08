@@ -1164,8 +1164,12 @@ def _cabecalhos_conversa(s, uids):
 
 
 def conversa(s, pasta, uid, eu=''):
-    """A conversa da mensagem, da mais antiga para a mais nova, juntando Entrada, Enviados,
+    """A conversa da mensagem, da mais nova para a mais antiga, juntando Entrada, Enviados,
     Arquivo e a pasta onde ela está — o que a pessoa recebeu e o que respondeu.
+
+    Ordem (08/12/2026): "A Linha do tempo da conversa deve ser ordenada pela mais recente e ir
+    indo para a mais antiga" — a última resposta vem no topo, como na lista da caixa (a tela
+    do e-mail e o app mostram na ordem que vem daqui).
 
     Como os clientes de e-mail fazem: o fio são os cabeçalhos Message-ID, In-Reply-To e
     References; o assunto (sem "Re:", "RES:", "Enc:") acha os candidatos numa busca só por
@@ -1248,10 +1252,10 @@ def conversa(s, pasta, uid, eu=''):
             return datetime.fromisoformat(r['data']).timestamp() if r['data'] else 0
         except ValueError:
             return 0
-    saida.sort(key=lambda r: (quando(r), r['uid']))
+    saida.sort(key=lambda r: (quando(r), r['uid']), reverse=True)
     if len(saida) > CONVERSA_MAX:
         # Fica a mensagem aberta e as mais perto dela no tempo.
-        i = next((k for k, r in enumerate(saida) if r['atual']), len(saida) - 1)
+        i = next((k for k, r in enumerate(saida) if r['atual']), 0)
         ini = max(0, min(i - CONVERSA_MAX // 2, len(saida) - CONVERSA_MAX))
         saida = saida[ini:ini + CONVERSA_MAX]
     return saida

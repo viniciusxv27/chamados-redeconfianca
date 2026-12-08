@@ -184,15 +184,23 @@ try:
                                  '<f@rc>', responde='<c@forn>', refs='<a@forn> <b@rc> <c@forn>'), flags=['\\Seen'])
     d = c.get(f'/email/api/conversa/?pasta=INBOX&uid={cc}').json()
     linha = [(m['pasta'], m['assunto'], m['enviada'], m['atual']) for m in d['mensagens']]
-    t('a conversa junta entrada e enviados, da mais antiga para a mais nova', linha == [  # noqa: F821
-        ('INBOX', 'Orçamento da loja', False, False),
+    # 08/12/2026: "A Linha do tempo da conversa deve ser ordenada pela mais recente e ir indo para a mais antiga".
+    t('a conversa junta entrada e enviados, da mais recente para a mais antiga', linha == [  # noqa: F821
         ('Sent', 'Re: Orçamento da loja', True, False),
         ('INBOX', 'RES: Orçamento da loja', False, True),
-        ('Sent', 'Re: Orçamento da loja', True, False)], linha)
+        ('Sent', 'Re: Orçamento da loja', True, False),
+        ('INBOX', 'Orçamento da loja', False, False)], linha)
+    datas = [m['data'] for m in d['mensagens']]
+    t('linha do tempo: cada uma mais antiga que a de cima', datas == sorted(datas, reverse=True), datas)  # noqa: F821
     t('mesmo assunto de outra pessoa, sem o fio, fica de fora', all(m['de']['email'] != 'outra@empresa.com' for m in d['mensagens']))  # noqa: F821
     d = c.get(f'/email/api/conversa/?pasta=INBOX&uid={a}').json()
-    t('abrindo a primeira, as respostas que vieram depois aparecem (retroativa)', len(d['mensagens']) == 4  # noqa: F821
-      and d['mensagens'][0]['atual'])
+    t('abrindo a primeira, as respostas que vieram depois aparecem (retroativa) — ela fica no fim', len(d['mensagens']) == 4  # noqa: F821
+      and d['mensagens'][-1]['atual'] and not any(m['atual'] for m in d['mensagens'][:-1]))
+    with mock.patch.object(wc, 'CONVERSA_MAX', 2):
+        d = c.get(f'/email/api/conversa/?pasta=INBOX&uid={a}').json()
+    datas = [m['data'] for m in d['mensagens']]
+    t('conversa comprida: corta em volta da aberta e segue da mais recente para a mais antiga',  # noqa: F821
+      len(d['mensagens']) == 2 and d['mensagens'][-1]['atual'] and datas == sorted(datas, reverse=True), datas)
     sozinha = SERVIDOR.guardar('INBOX', msg('Só eu', 'z@z.com', ANA, base, '<z@z>'))  # noqa: F821
     d = c.get(f'/email/api/conversa/?pasta=INBOX&uid={sozinha}').json()
     t('mensagem sem resposta: sem linha do tempo', d['ok'] and d['mensagens'] == [])  # noqa: F821

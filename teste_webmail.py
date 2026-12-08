@@ -979,7 +979,7 @@ try:
     caixa_html = c.get('/email/').content.decode()
     t('caixa: botão "Pastas e regras" e as URLs novas', 'data-wm="organizar"' in caixa_html
       and '/email/api/regras/salvar/' in caixa_html and '/email/api/pastas/renomear/' in caixa_html
-      and 'webmail.js?v=18' in caixa_html)
+      and 'webmail.js?v=19' in caixa_html)
     t('caixa: atalho no e-mail aberto e botão "Aplicar agora"', 'Sempre mover e-mails deste remetente para' in js
       and 'Aplicar agora às mensagens que já estão na caixa' in js and 'function mostrarOrganizar' in js)
 
@@ -1001,6 +1001,14 @@ try:
       and 'ana.souza@redeconfianca.com.br' in caixa_html and 'ana.outra@redeconfianca.com.br' in caixa_html
       and '/email/trocar/' in caixa_html and '?nova=1' in caixa_html)
     t('a caixa diz de qual conta é', f'"conta": "{outra.pk}"' in caixa_html)
+    # 08/12/2026: "A Parte de trocar a conta de email está ficando embaixo aparentemente" — o menu ficava
+    # dentro do topo (overflow: hidden) e era cortado; agora flutua na tela (position: fixed, posto pelo JS).
+    _menu = re.search(r'<div class="(wm-contas-menu[^"]*)"', caixa_html)
+    _css = (pathlib.Path(__file__).resolve().parent / 'static/webmail/webmail.css').read_text(encoding='utf-8')
+    _js = (pathlib.Path(__file__).resolve().parent / 'static/webmail/webmail.js').read_text(encoding='utf-8')
+    t('menu das contas flutua acima de tudo (fixed, fora do corte do topo)', _menu is not None
+      and 'absolute' not in _menu.group(1).split() and re.search(r'\.wm-contas-menu \{[^}]*position: fixed', _css)
+      and "menu.addEventListener('toggle', posicionar)" in _js, _menu and _menu.group(1))
     r = c.get('/email/api/pastas/', HTTP_X_WM_CONTA=str(conta.pk))
     t('aba aberta na outra conta: 409 e recarrega, sem agir na caixa errada', r.status_code == 409 and r.json().get('trocou'))
     t('aba da conta em uso segue normal', c.get('/email/api/pastas/', HTTP_X_WM_CONTA=str(outra.pk)).status_code == 200)

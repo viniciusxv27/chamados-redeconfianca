@@ -627,3 +627,25 @@ html.dark .wm-org-alerta { color: #FBBF24; }
 .wm-org-regra { display: grid; gap: .75rem; padding: .9rem; border-radius: .9rem; background: var(--wm-fundo); }
 .wm-org-regra .wm-campo, #wmRegraRapida .wm-campo { padding: .55rem .8rem; font-size: .85rem; }
 .wm-org-regra .wm-interruptor { background: var(--wm-cartao); }
+
+/* ══ Trocar de e-mail no topo (08/12/2026) ═══════════════════════════════════════════
+   Pedido: "A Parte de trocar a conta de email está ficando embaixo aparentemente". O menu
+   das contas ficava dentro do topo, que corta o que passa da borda (overflow: hidden do
+   degradê) e da caixa (.wm-app também corta): abria por baixo das pastas e da lista,
+   invisível. Agora ele flutua na tela (position: fixed; o webmail.js põe logo abaixo do
+   nome e dentro da tela), acima das colunas, da cortina e do topo do portal. */
+.wm-contas > summary::-webkit-details-marker { display: none; }
+.wm-contas > summary { transition: background .15s; }
+.wm-contas > summary:hover, .wm-contas[open] > summary { background: rgba(255, 255, 255, .2); }
+.wm-contas > summary:focus-visible { outline: 2px solid rgba(255, 255, 255, .85); outline-offset: 1px; }
+.wm-topo .wm-eu-nome { color: #fff; }
+.wm-topo .wm-eu-email { color: rgba(255, 255, 255, .82); }
+.wm-contas-seta { color: rgba(255, 255, 255, .85); transition: transform .15s; }
+.wm-contas[open] .wm-contas-seta { transform: rotate(180deg); }
+.wm-contas-menu { position: fixed; z-index: 85; top: 4rem; left: .5rem; max-width: calc(100vw - 1rem);
+    max-height: calc(100vh - 1rem); overflow-y: auto; overscroll-behavior: contain; color: var(--wm-texto);
+    background: var(--wm-cartao); border-color: var(--wm-borda); box-shadow: 0 18px 40px -12px rgba(17, 24, 39, .35);
+    animation: wmAparece .12s ease both; }
+html.dark .wm-contas-menu { box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .7); }
+.wm-contas-menu button:not([disabled]):hover, .wm-contas-menu a:hover { background: var(--wm-hover); }
+.wm-contas-menu button[disabled] { cursor: default; }

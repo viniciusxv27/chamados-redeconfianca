@@ -4,12 +4,9 @@
 {% block title %}E-mail{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=14">
+<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=15">
 {# A caixa calcula a própria altura para caber na tela; sem isto a página rola e o topo some sob o cabeçalho. #}
-<style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }
-.wm-contas > summary::-webkit-details-marker { display: none; }
-.wm-contas > summary:hover, .wm-contas-menu button:not([disabled]):hover, .wm-contas-menu a:hover { background: var(--wm-hover); }
-.wm-contas-menu button[disabled] { cursor: default; }</style>
+<style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }</style>
 {% endblock %}
 
 {% block content %}
@@ -19,17 +16,19 @@
         <button type="button" class="wm-icone-botao" data-wm="alternar-pastas" title="Esconder as pastas (mensagem maior)" aria-label="Mostrar ou esconder as pastas" aria-pressed="false">
             <i class="fas fa-bars"></i>
         </button>
-        {% comment %}Mais de um e-mail (08/12/2026): clicar no nome abre as contas ligadas e troca entre elas.{% endcomment %}
-        <details class="wm-contas relative min-w-0" id="wmContas">
+        {% comment %}Mais de um e-mail (08/12/2026): clicar no nome abre as contas ligadas e troca entre elas.
+        O menu flutua na tela (webmail.css .wm-contas-menu, posto pelo webmail.js): dentro do topo ele era
+        cortado e ficava "embaixo" da lista.{% endcomment %}
+        <details class="wm-contas min-w-0" id="wmContas">
             <summary class="flex items-center gap-2.5 min-w-0 cursor-pointer list-none rounded-xl px-1.5 py-1" title="Trocar de e-mail" aria-label="Trocar de e-mail">
                 <span class="wm-avatar wm-avatar-eu">{{ iniciais }}</span>
                 <span class="min-w-0 wm-eu-texto hidden sm:block">
-                    <span class="block text-[13px] font-semibold truncate" style="color:var(--wm-texto)">{{ conta.remetente|default:conta.email }}</span>
-                    <span class="block text-[11px] truncate" style="color:var(--wm-texto-3)"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 align-middle"></span>{{ conta.email }}</span>
+                    <span class="wm-eu-nome block text-[13px] font-semibold truncate">{{ conta.remetente|default:conta.email }}</span>
+                    <span class="wm-eu-email block text-[11px] truncate"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 align-middle"></span>{{ conta.email }}</span>
                 </span>
-                <i class="fas fa-chevron-down text-[10px]" style="color:var(--wm-texto-3)"></i>
+                <i class="fas fa-chevron-down wm-contas-seta text-[10px]"></i>
             </summary>
-            <div class="wm-contas-menu absolute left-0 top-full mt-1.5 z-50 w-72 rounded-xl border shadow-lg py-1.5" style="background:var(--wm-cartao);border-color:var(--wm-borda)">
+            <div class="wm-contas-menu w-72 rounded-xl border py-1.5">
                 <p class="px-3.5 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide" style="color:var(--wm-texto-3)">Seus e-mails</p>
                 {% for c in contas %}
                 <form method="post" action="{% url 'webmail:trocar' %}">
@@ -180,5 +179,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'webmail/webmail.js' %}?v=18"></script>
+<script src="{% static 'webmail/webmail.js' %}?v=19"></script>
 {% endblock %}

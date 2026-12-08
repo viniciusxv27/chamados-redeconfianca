@@ -128,11 +128,26 @@
         return m ? decodeURIComponent(m[1]) : CFG.csrf;
     }
     // O menu de contas do topo fecha ao clicar fora ou com Esc.
+    // Menu flutuando (08/12/2026): "A Parte de trocar a conta de email está ficando embaixo aparentemente" —
+    // dentro do topo (overflow: hidden) ele era cortado e sumia atrás das colunas. Agora é position: fixed
+    // (webmail.css) e aqui vai para logo abaixo do nome, sem sair da tela (celular incluído).
     (function () {
         const menu = document.getElementById('wmContas');
         if (!menu) return;
+        const sumario = menu.querySelector('summary');
+        const caixa = menu.querySelector('.wm-contas-menu');
+        function posicionar() {
+            if (!menu.open || !caixa) return;
+            const r = sumario.getBoundingClientRect();
+            const largura = caixa.offsetWidth, altura = caixa.offsetHeight;
+            caixa.style.left = Math.max(8, Math.min(r.left, window.innerWidth - largura - 8)) + 'px';
+            caixa.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - altura - 8)) + 'px';
+        }
+        menu.addEventListener('toggle', posicionar);
+        window.addEventListener('resize', posicionar);
+        window.addEventListener('scroll', posicionar, true);
         document.addEventListener('click', (ev) => { if (menu.open && !menu.contains(ev.target)) menu.open = false; });
-        document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && menu.open) menu.open = false; });
+        document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && menu.open) { menu.open = false; sumario.focus(); } });
     })();
     async function renovarCsrf() {
         try {
@@ -743,7 +758,8 @@
 
     // ── Conversa: a linha do tempo do que chegou e do que foi respondido ──
     // O servidor junta Entrada, Enviados e Arquivo pelo fio do e-mail (Message-ID, In-Reply-To,
-    // References) e pelo assunto; aqui ela vira uma linha do tempo, da mais antiga para a mais nova.
+    // References) e pelo assunto; aqui ela vira uma linha do tempo na ordem que vem de lá: da mais
+    // recente para a mais antiga (08/12/2026: "deve ser ordenada pela mais recente e ir indo para a mais antiga").
     async function carregarConversa(msg) {
         const caixa = document.getElementById('wmConversa');
         if (!caixa) return;
