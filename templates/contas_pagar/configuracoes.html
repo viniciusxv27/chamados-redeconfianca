@@ -34,7 +34,7 @@
 {% if faltando %}
 <section class="cp-card">
     <div class="cp-card-cab"><div><h2 class="aviso">Tipos de despesa sem categoria</h2>
-        <div class="sub">Encontrados nas bases importadas (rascunhos) — aparecem como “Não Classificado”. Defina a categoria para corrigir.</div></div></div>
+        <div class="sub">Encontrados nas bases importadas (rascunhos) — sem categoria aqui, entram pelo grupo do plano de contas. Defina a categoria para corrigir. “Não classificado” não vale como categoria.</div></div></div>
     <table class="cp-tabela">
         <thead><tr><th>Tipo de conta (Despesa)</th><th class="num">Títulos</th><th>Categoria</th></tr></thead>
         <tbody>{% for tipo, qtd in faltando %}<tr><td>{{ tipo }}</td><td class="num">{{ qtd }}</td>

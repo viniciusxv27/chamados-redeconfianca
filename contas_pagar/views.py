@@ -141,6 +141,16 @@ def painel(request):
                                                      filial=filtros['filial']) if t.get('origem') == rotulo]
         origens.append({'rotulo': rotulo, 'qtd': len(do_tipo), 'valor': sum((t['valor'] for t in do_tipo), regras.ZERO),
                         'url': alternar('origem', rotulo), 'ativo': filtros['origem'] == rotulo})
+    # Nº do chamado na observação vira link para o chamado (08/12/2026) — só os que existem.
+    for t in titulos:
+        t['obs_partes'] = regras.partes_da_observacao(t.get('observacoes'))
+    ids = {i for t in titulos for _txt, i in t['obs_partes'] if i}
+    if ids:
+        from tickets.models import Ticket
+        existem = set(Ticket.objects.filter(pk__in=ids).values_list('pk', flat=True))
+        for t in titulos:
+            t['obs_partes'] = [(txt, reverse('ticket_detail', args=[i]) if i in existem else None)
+                               for txt, i in t['obs_partes']]
     for t in titulos:
         t['url_cat'] = alternar('categoria', t['tipo_macro'])
         t['url_fil'] = alternar('filial', t['filial'])
@@ -481,7 +491,7 @@ def configuracoes(request):
     saldo_em_uso = servicos.saldos_do_financeiro(bancos)
     c = _ctx(request, 'config', aba_config=aba, bancos=bancos, saldo_em_uso=saldo_em_uso,
              pode_financeiro_bancos=pode_financeiro(request.user, 'bancos.ver'),
-             categorias=cats, opcoes=sorted({x.categoria for x in cats}), cfg=ConfiguracaoContasPagar.atual())
+             categorias=cats, opcoes=sorted({x.categoria for x in cats if not regras.nao_classificado(x.categoria)}), cfg=ConfiguracaoContasPagar.atual())
     if aba == 'categorias':
         c['faltando'] = servicos.sem_categoria()
     return render(request, 'contas_pagar/configuracoes.html', c)
@@ -515,6 +525,9 @@ def _configuracoes_post(request):
         if not tipo or not cat:
             messages.error(request, 'Informe o tipo de conta e a categoria.')
             return
+        if regras.nao_classificado(cat):
+            messages.error(request, f'"{cat}" não é categoria: escolha a classificação da despesa.')
+            return
         with transaction.atomic():
             antigo = (P.get('tipo_antigo') or '').strip()
             if antigo and antigo != tipo:
@@ -536,6 +549,8 @@ def _configuracoes_post(request):
             return
         with transaction.atomic():
             for tipo, cat in pares:
+                if regras.nao_classificado(cat):   # sem classificação: vale o grupo do plano de contas
+                    continue
                 Categoria.objects.update_or_create(tipo=tipo[:255], defaults={'categoria': cat[:120]})
         messages.success(request, f'{len(pares)} categorias importadas.')
     elif acao == 'regras_salvar':

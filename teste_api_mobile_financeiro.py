@@ -241,7 +241,7 @@ try:
           and reg.rota.startswith('/api/mobile/v1/m/financeiro/') and reg.usuario_setor == loja_a.name,
           reg and (reg.rota, reg.usuario_id))
         r = post(ca, f'{M}/titulos/novo/', {**base, 'loja': ''})
-        t('sem loja (quem tem lojas): 400 com a frase da web', r.status_code == 400 and 'loja' in r.json()['erro'].lower(), r.content)
+        t('sem loja (quem tem lojas): 400 com a frase da web', r.status_code == 400 and ('loja' in r.json()['erro'].lower() or 'centro de custo' in r.json()['erro'].lower()), r.content)
         r = post(ca, f'{M}/titulos/novo/', {**base, 'loja': loja_b.pk})
         t('loja fora das liberadas: 400', r.status_code == 400 and 'liberadas' in r.json()['erro'], r.content)
         r = post(ca, f'{M}/titulos/novo/', {**base, 'tipo': 'RECEBER'})

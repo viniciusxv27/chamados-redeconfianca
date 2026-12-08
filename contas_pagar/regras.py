@@ -26,6 +26,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 NAO_INFORMADO = 'Não Informado'
 NAO_CLASSIFICADO = 'Não Classificado'
+SEM_PLANO = 'Sem plano de contas'
 
 AGGING_DESPESA_PADRAO = 'Compra'
 AGGING_FORNECEDOR_PADRAO = 'TELEFONICA BRASIL'
@@ -208,9 +209,28 @@ def tratar(row, bancos, cats, cfg):
     return agging, banco, tipo_macro
 
 
+def nao_classificado(categoria):
+    return not (categoria or '').strip() or (categoria or '').strip().lower() == NAO_CLASSIFICADO.lower()
+
+
+def classificar(tipo_macro, plano_grupo):
+    """A categoria do painel nunca fica "Não Classificado" (08/12/2026).
+
+    Pedido: "Na parte de categoria não pode ficar "Não Classificado", deve ter uma
+    classificação obrigatória". Vale a tabela de categorias (Configurações) quando ela
+    classifica a despesa; senão, o grupo do plano de contas do título (as contas do
+    Financeiro não estão na tabela antiga). Sem plano de contas, diz isso — o
+    /financeiro/pagar/ agora exige o plano ao lançar.
+    """
+    if not nao_classificado(tipo_macro):
+        return tipo_macro
+    return (plano_grupo or '').strip() or SEM_PLANO
+
+
 def titulo_tratado(tid, vencimento, valor, excluido, row, bancos, cats, cfg):
     """Um título do rascunho com as colunas do relatório e as 3 tratativas aplicadas."""
     agging, banco, tipo_macro = tratar(row, bancos, cats, cfg)
+    tipo_macro = classificar(tipo_macro, col(row, 'Plano de Contas'))
     return {
         'id': tid,
         'vencimento': vencimento.isoformat() if vencimento else '',
@@ -324,7 +344,8 @@ def montar_painel(ini, fim, titulos, saldos, bancos_cad=()):
     for t in titulos:
         tits.append({'data_pagamento': _dia(t['data_pagamento']), 'vencimento': _dia(t.get('vencimento')),
                      'fornecedor': t.get('fornecedor') or '', 'filial': t.get('filial') or '',
-                     'observacoes': t.get('observacoes') or '', 'tipo_macro': t.get('tipo_macro') or '',
+                     'observacoes': t.get('observacoes') or '',
+                     'tipo_macro': classificar(t.get('tipo_macro'), t.get('plano') or t.get('despesa')),
                      'banco': t.get('banco') or '', 'valor': _f(t.get('valor')), 'despesa': t.get('despesa') or '',
                      # 08/12/2026: "ideal seria aparecer o plano de contas aí" — a despesa (conta analítica) e o grupo.
                      'plano_conta': t.get('despesa') or t.get('plano') or '',
@@ -355,6 +376,25 @@ def montar_painel(ini, fim, titulos, saldos, bancos_cad=()):
         b['nome'], b['conta'] = separar_banco(b['banco'])
     dias = sorted({t['data_pagamento'] for t in tits} | {_dia(s['data_pagamento']) for s in saldos})
     return {'ini': _iso(ini), 'fim': _iso(fim), 'dias': dias, 'titulos': tits, 'bancos': linhas}
+
+
+CHAMADO_NA_OBS = re.compile(r'(?:\bn[º°o]\.?\s*)?\bchamado\s*(?:n[º°o]\.?\s*)?#?\s*(\d{1,8})\b', re.I)
+
+
+def partes_da_observacao(texto):
+    """A observação em pedaços [(texto, id do chamado ou None)] para o nº do chamado virar link (08/12/2026).
+
+    Pega "Nº Chamado 8888", "chamado #123" e "Chamado 123".
+    """
+    texto, partes, ini = texto or '', [], 0
+    for m in CHAMADO_NA_OBS.finditer(texto):
+        if m.start() > ini:
+            partes.append((texto[ini:m.start()], None))
+        partes.append((m.group(0), int(m.group(1))))
+        ini = m.end()
+    if ini < len(texto):
+        partes.append((texto[ini:], None))
+    return partes
 
 
 def filtrar_titulos(titulos, banco=None, categoria=None, filial=None, busca='', origem=None):

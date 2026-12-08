@@ -26,8 +26,8 @@
         <div><label class="fin-label" for="recInicio{{ d.id|default:'' }}">Acompanhar desde</label>
             <input id="recInicio{{ d.id|default:'' }}" name="inicio" type="month" required value="{% if d %}{{ d.inicio|date:'Y-m' }}{% else %}{{ hoje_mes|date:'Y-m' }}{% endif %}" class="fin-input">
             <p class="rec-nota mt-1">Antes deste mês nada é cobrado como vencido.</p></div>
-        <div><label class="fin-label" for="recPlano{{ d.id|default:'' }}">Plano de contas <span class="font-normal text-gray-400">(opcional)</span></label>
-            <select id="recPlano{{ d.id|default:'' }}" name="plano" class="fin-input" data-busca data-busca-placeholder="Digite o código ou o nome da conta…"><option value="">Nenhum</option>
+        <div><label class="fin-label" for="recPlano{{ d.id|default:'' }}">Plano de contas *</label>
+            <select id="recPlano{{ d.id|default:'' }}" name="plano" class="fin-input" required data-busca data-busca-placeholder="Digite o código ou o nome da conta…"><option value="">—</option>
                 {% for p in planos %}<option value="{{ p.id }}" {% if d.plano_id == p.id %}selected{% endif %}>{{ p.codigo }} {{ p.nome }}</option>{% endfor %}</select></div>
         <div class="sm:col-span-2"><label class="fin-label" for="recTermo{{ d.id|default:'' }}">Palavra na descrição do título <span class="font-normal text-gray-400">(opcional)</span></label>
             <input id="recTermo{{ d.id|default:'' }}" name="termo_titulo" maxlength="80" value="{{ d.termo_titulo|default:'' }}" class="fin-input" placeholder='Ex.: SALA 101'>

@@ -294,7 +294,14 @@ try:
         t('e o campo de importar pela chave', '/contagem-caixa/pis-cofins/sefaz/chave/' in html)
 
         print('\n== DAR ENTRADA ==')
+        from financeiro.models import PlanoConta
+        plano_zz = PlanoConta.objects.get_or_create(codigo='ZZ.NF.1', defaults={'nome': 'ZZ Acessórios', 'tipo': 'DESPESA'})[0]
         r = c.post(f'/contagem-caixa/pis-cofins/nota/{n1.id}/entrada/', {
+            'competencia': '2019-05', 'gerar_titulos': '1', 'parcela_vencimento': ['2019-06-03'], 'parcela_valor': ['300']})
+        t('sem plano de contas não dá entrada com contas a pagar (08/12/2026)',
+          not Titulo.objects.filter(nota=n1).exists())
+        r = c.post(f'/contagem-caixa/pis-cofins/nota/{n1.id}/entrada/', {
+            'plano': str(plano_zz.pk),
             'competencia': '2019-05', 'descricao': 'ZZ compra de acessórios', 'gerar_titulos': '1',
             'parcela_vencimento': ['2019-06-03', '2019-07-03'], 'parcela_valor': ['150.00', '150.00'], 'forma': 'BOLETO'})
         n1.refresh_from_db()
@@ -308,6 +315,7 @@ try:
         t('duas contas a pagar no Financeiro', len(tits) == 2 and [x.valor for x in tits] == [Decimal('150.00')] * 2)
         t('com origem na nota e fornecedor', all(x.origem == 'NFE' and x.pessoa_documento == FORN and x.tipo == 'PAGAR' for x in tits))
         r = c.post(f'/contagem-caixa/pis-cofins/nota/{n1.id}/entrada/', {
+            'plano': str(plano_zz.pk),
             'competencia': '2019-05', 'gerar_titulos': '1', 'parcela_vencimento': ['2019-06-03'], 'parcela_valor': ['300']})
         t('não gera contas a pagar duas vezes', Titulo.objects.filter(nota=n1).count() == 2)
         t('a entrada fica na rastreabilidade', LogFinanceiro.objects.filter(descricao__startswith='Deu entrada na NF 801').exists())

@@ -202,12 +202,17 @@ try:
           [p.valor for p in parcelas])
         t('de mês em mês', parcelas[1].vencimento.month == (venc.month % 12) + 1)
         t('mesmo grupo', len({p.grupo for p in parcelas}) == 1 and parcelas[2].rotulo_parcela == '3/3')
-        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Internet', 'vencimento': venc.isoformat(), 'valor': '50',
+        cc.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ Internet', 'vencimento': venc.isoformat(), 'valor': '50',
                                            'parcelas': '2', 'valor_modo': 'parcela', 'loja': loja_b.id})
         t('"valor de cada parcela" multiplica', list(Titulo.objects.filter(descricao='ZZ Internet')
                                                      .values_list('valor', flat=True)) == [D('50.00'), D('50.00')])
-        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Ruim', 'vencimento': venc.isoformat(), 'valor': 'abc'})
+        cc.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ Ruim', 'vencimento': venc.isoformat(), 'valor': 'abc'})
         t('valor ilegível não lança', not Titulo.objects.filter(descricao='ZZ Ruim').exists())
+        # 08/12/2026: o plano de contas classifica a despesa no /contas-a-pagar/ — conta a pagar sem ele não entra.
+        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Sem plano', 'vencimento': venc.isoformat(), 'valor': '10',
+                                           'loja': loja_a.id})
+        t('conta a pagar sem plano de contas não lança (08/12/2026)',
+          not Titulo.objects.filter(descricao='ZZ Sem plano').exists())
 
         print('\n== NÚMERO DO LANÇAMENTO ==')
         internet = Titulo.objects.filter(descricao='ZZ Internet').order_by('parcela')
@@ -242,7 +247,7 @@ try:
         t('quem vê só a loja dele exporta só a loja dele', 'ZZ Aluguel' not in nomes, (r.status_code, nomes[:5]))
 
         print('\n== RATEIO COM LOJA DIGITADA ==')
-        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Livre', 'vencimento': venc.isoformat(), 'valor': '300,00',
+        cc.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ Rateio Livre', 'vencimento': venc.isoformat(), 'valor': '300,00',
                                            'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_a.id, 'outra', 'outra'],
                                            'rateio_outra': ['', 'ZZ Loja Parceira', 'loja zz fin b'],
                                            'rateio_valor': ['150,00', '100,00', '50,00']})
@@ -271,7 +276,7 @@ try:
         t('o rateio de quem vê todas traz os setores, separados das lojas',
           f'<option value="{setor_rh.id}">ZZ Setor RH Fin</option>' in html and '<optgroup label="Setores">' in html
           and '<optgroup label="Lojas">' in html, html.count('optgroup'))
-        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Setor', 'vencimento': venc.isoformat(), 'valor': '300,00',
+        cc.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ Rateio Setor', 'vencimento': venc.isoformat(), 'valor': '300,00',
                                            'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_a.id, setor_rh.id],
                                            'rateio_outra': ['', ''], 'rateio_valor': ['100,00', '200,00']})
         do_setor = Titulo.objects.filter(descricao='ZZ Rateio Setor').first()
@@ -282,7 +287,7 @@ try:
           and 'Loja / setor' in html)
         r = cb.get('/financeiro/pagar/')
         t('quem tem loja restrita não vê os setores no rateio', f'value="{setor_rh.id}"' not in r.content.decode())
-        r = cb.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Rateio Setor B', 'vencimento': venc.isoformat(), 'valor': '300,00',
+        r = cb.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ Rateio Setor B', 'vencimento': venc.isoformat(), 'valor': '300,00',
                                                'parcelas': '1', 'ratear': '1', 'rateio_loja': [loja_b.id, setor_rh.id],
                                                'rateio_outra': ['', ''], 'rateio_valor': ['100,00', '200,00']})
         t('… nem rateia para eles', not Titulo.objects.filter(descricao='ZZ Rateio Setor B').exists())
@@ -304,10 +309,10 @@ try:
         html = cc.get('/financeiro/pagar/').content.decode()
         t('o campo virou "Centro de custo" com os setores', '>Centro de custo</label>' in html
           and f'<option value="{setor_rh.id}" >ZZ Setor RH Fin</option>' in html, setor_rh.id)
-        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ CC Setor', 'vencimento': venc.isoformat(), 'valor': '80,00',
+        cc.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ CC Setor', 'vencimento': venc.isoformat(), 'valor': '80,00',
                                            'parcelas': '1', 'loja': setor_rh.id})
         t('lança com um setor como centro de custo', Titulo.objects.filter(descricao='ZZ CC Setor', loja=setor_rh).exists())
-        cb.post('/financeiro/pagar/novo/', {'descricao': 'ZZ CC Setor B', 'vencimento': venc.isoformat(), 'valor': '80,00',
+        cb.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ CC Setor B', 'vencimento': venc.isoformat(), 'valor': '80,00',
                                            'parcelas': '1', 'loja': setor_rh.id})
         t('quem tem loja restrita não lança em setor', not Titulo.objects.filter(descricao='ZZ CC Setor B').exists())
 
@@ -317,7 +322,7 @@ try:
           and 'name="numero_chamado"' in html and 'name="numero_documento"' not in html)
         html = cc.get('/financeiro/receber/').content.decode()
         t('no a receber segue o Nº do documento', 'name="numero_documento"' in html)
-        cc.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Com chamado', 'vencimento': venc.isoformat(), 'valor': '55,00',
+        cc.post('/financeiro/pagar/novo/', {'plano': aluguel.id, 'descricao': 'ZZ Com chamado', 'vencimento': venc.isoformat(), 'valor': '55,00',
                                            'parcelas': '1', 'numero_chamado': ' 4321 '})
         com_ch = Titulo.objects.filter(descricao='ZZ Com chamado').first()
         t('grava o nº do chamado', com_ch is not None and com_ch.numero_chamado == '4321', com_ch and com_ch.numero_chamado)
@@ -330,7 +335,7 @@ try:
         linhas = [l for l in do_financeiro_no_periodo(venc, venc) if l['titulo_id'] == com_ch.id]
         t('a linha do painel traz o chamado', linhas and linhas[0]['observacoes'].endswith('- Nº Chamado 4321'), linhas)
         Titulo.objects.filter(pk=com_ch.pk).update(numero_documento='NF 999')
-        cc.post(f'/financeiro/titulo/{com_ch.id}/editar/', {'descricao': 'ZZ Com chamado', 'vencimento': venc.isoformat(),
+        cc.post(f'/financeiro/titulo/{com_ch.id}/editar/', {'plano': aluguel.id, 'descricao': 'ZZ Com chamado', 'vencimento': venc.isoformat(),
                                                            'valor': '55,00', 'numero_chamado': '777', 'numero_documento': 'NF 999'})
         com_ch.refresh_from_db()
         t('editar troca o chamado e mantém o documento', (com_ch.numero_chamado, com_ch.numero_documento) == ('777', 'NF 999'),

@@ -65,7 +65,7 @@
             {% if multi %}<td class="nw" data-v="{{ t.data_pagamento }}">{{ t.data_pagamento|slice:'8:10' }}/{{ t.data_pagamento|slice:'5:7' }}/{{ t.data_pagamento|slice:'0:4' }}</td>{% endif %}
             <td class="nw" data-v="{{ t.vencimento }}">{% if t.vencimento %}{{ t.vencimento|slice:'8:10' }}/{{ t.vencimento|slice:'5:7' }}/{{ t.vencimento|slice:'0:4' }}{% endif %}</td>
             <td>{{ t.fornecedor }}{% if t.origem == 'Financeiro' %} <span class="cp-selo {% if t.situacao_financeiro == 'Pago' %}ok{% else %}aviso{% endif %}" data-origem-financeiro title="Lançada em Financeiro › Contas a pagar">Financeiro · {{ t.situacao_financeiro }}</span>{% endif %}</td>
-            <td class="obs">{{ t.observacoes }}</td>
+            <td class="obs">{% for txt, url in t.obs_partes %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener" class="cp-chamado" title="Abrir o chamado">{{ txt }} <i class="fas fa-arrow-up-right-from-square" style="font-size:10px"></i></a>{% else %}{{ txt }}{% endif %}{% endfor %}</td>
             <td><a class="filtro" href="{{ t.url_fil }}" title="Filtrar por esta filial">{{ t.filial }}</a></td>
             <td><a class="filtro" href="{{ t.url_cat }}" title="Filtrar por esta categoria">{{ t.tipo_macro }}</a></td>
             <td class="plano" data-v="{{ t.plano_conta }}">{% if t.plano_conta %}{{ t.plano_conta }}{% if t.plano_grupo %}<div class="mudo" style="font-size:11px">{{ t.plano_grupo }}</div>{% endif %}{% else %}<span class="mudo">—</span>{% endif %}</td>

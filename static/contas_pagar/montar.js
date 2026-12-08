@@ -7,6 +7,13 @@
   // ------------------------------------------------------------------ utils
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
+  // Nº do chamado na observação vira link para o chamado (08/12/2026), como no painel.
+  var obsComChamado = function (s) {
+    return esc(s).replace(/(?:\bn[º°o]\.?\s*)?\bchamado\s*(?:n[º°o]\.?\s*)?#?\s*(\d{1,8})\b/gi, function (m, id) {
+      return '<a href="/tickets/' + id + '/" target="_blank" rel="noopener" class="cp-chamado" title="Abrir o chamado">' + m +
+        ' <i class="fas fa-arrow-up-right-from-square" style="font-size:10px"></i></a>';
+    });
+  };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   var NUM = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -110,8 +117,8 @@
         return '<tr class="' + (!dentro || O.excl.has(t.id) ? 'dim' : '') + '">' +
           '<td>' + (dentro ? '<input type="checkbox" class="cp-chk" data-t="' + t.id + '" aria-label="Incluir título" ' + (O.excl.has(t.id) ? '' : 'checked') + '>' : '') + '</td>' +
           '<td class="nw">' + dBR(t.vencimento) + (t.vencimento && t.vencimento < pag ? ' <span class="cp-selo aviso">vencido</span>' : '') + '</td>' +
-          '<td>' + esc(t.fornecedor) + '</td><td class="obs">' + esc(t.observacoes) + '</td><td>' + esc(t.filial) + '</td>' +
-          '<td><span class="cp-selo ' + (t.tipo_macro === 'Não Classificado' ? 'aviso' : 'cinza') + '">' + esc(t.tipo_macro) + '</span></td>' +
+          '<td>' + esc(t.fornecedor) + '</td><td class="obs">' + obsComChamado(t.observacoes) + '</td><td>' + esc(t.filial) + '</td>' +
+          '<td><span class="cp-selo ' + (t.tipo_macro === 'Não Classificado' || t.tipo_macro === 'Sem plano de contas' ? 'aviso' : 'cinza') + '">' + esc(t.tipo_macro) + '</span></td>' +
           '<td class="num"><b>' + brl(t.valor) + '</b></td>' +
           '<td class="cp-banco-sub">' + (t.banco_id ? esc(splitBanco(t.banco)[0]) : '<span class="cp-selo aviso" title="' + esc(t.debito) + '">Não informado</span>') + '</td></tr>';
       }).join('') || '<tr><td colspan="8" class="mudo" style="text-align:center;padding:24px">Nenhum título vence entre ' + dBR(ini) + ' e ' + dBR(fim) + '.</td></tr>') +

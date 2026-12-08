@@ -139,7 +139,9 @@ with mock.patch.object(requests, 'post', sem_rede), mock.patch.object(requests, 
 
     print('Lançar como recorrente')
     venc = ESTE_MES.replace(day=10)
-    base = {'descricao': 'Aluguel Loja A', 'pessoa_nome': 'Imobiliária ZZ', 'vencimento': venc.isoformat(),
+    # 08/12/2026: conta a pagar exige o plano de contas.
+    plano_zz = PlanoConta.objects.get_or_create(codigo='ZZ.REC.1', defaults={'nome': 'ZZ Aluguel', 'tipo': 'DESPESA'})[0]
+    base = {'plano': str(plano_zz.pk), 'descricao': 'Aluguel Loja A', 'pessoa_nome': 'Imobiliária ZZ', 'vencimento': venc.isoformat(),
             'valor': '1.500,00', 'loja': str(loja_a.id), 'forma': 'PIX', 'pix_favorecido': 'chave@zz.test',
             'observacao': 'contrato 12', 'parcelas': '1', 'intervalo': 'MENSAL', 'valor_modo': 'total', 'recorrente': '1'}
     r = c.post('/financeiro/pagar/novo/', base, follow=True)
@@ -189,7 +191,7 @@ with mock.patch.object(requests, 'post', sem_rede), mock.patch.object(requests, 
       == [date(2027, 2, 28), date(2027, 3, 31)], [x.vencimento for x in novos])
     r = c.post(f'/financeiro/recorrentes/{d31.pk}/editar/', {
         'nome': d31.nome, 'tipo': d31.tipo, 'loja': str(loja_a.id), 'valor_esperado': '99,90', 'dia_vencimento': '31',
-        'inicio': '2027-01', 'ativa': 'on', 'lanca_titulo': 'off'})
+        'inicio': '2027-01', 'ativa': 'on', 'lanca_titulo': 'off', 'plano': str(plano_zz.pk)})
     d31.refresh_from_db()
     t('desmarcar "lança sozinha" na despesa', not d31.lanca_titulo)
     t('… e não lança mais', servicos.lancar_recorrentes(hoje=date(2027, 6, 1), despesas=[d31.pk]) == [])

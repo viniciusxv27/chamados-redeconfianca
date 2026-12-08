@@ -95,6 +95,8 @@ html.dark .cp {
 .cp-tabela th.ordena { cursor: pointer; user-select: none; }
 .cp-tabela .obs { max-width: 340px; color: var(--cp-texto-2); font-size: 12.5px; }
 .cp-tabela a.filtro { color: inherit; }
+.cp-tabela a.cp-chamado { color: var(--cp-pri); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.cp-tabela a.cp-chamado:hover { text-decoration: underline; }
 .cp-tabela a.filtro:hover { color: var(--cp-pri); }
 .cp-rolagem { overflow: auto; }
 .cp-banco-nome { font-weight: 700; }

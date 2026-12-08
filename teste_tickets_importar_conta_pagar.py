@@ -210,7 +210,11 @@ with mock.patch.object(requests.Session, 'request', _sem_rede), mock.patch('requ
         print('Importar')
         url = f'/tickets/{chamado.pk}/importar-conta-pagar/'
         aj = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}
-        base = {'descricao': c['descricao'], 'pessoa_nome': c['pessoa_nome'],
+        # 08/12/2026: conta a pagar exige o plano de contas.
+        from financeiro.models import PlanoConta
+        plano_zz = PlanoConta.objects.get_or_create(codigo='ZZ.CH.1', defaults={'nome': 'ZZ Despesa do chamado',
+                                                                                'tipo': 'DESPESA'})[0]
+        base = {'plano': str(plano_zz.pk), 'descricao': c['descricao'], 'pessoa_nome': c['pessoa_nome'],
                 'pessoa_documento': c['pessoa_documento'], 'valor': c['valor'], 'vencimento': c['vencimento'],
                 'emissao': c['emissao'], 'forma': c['forma'], 'pix_favorecido': c['pix_favorecido'],
                 'codigo_barras': '', 'loja': c['loja'], 'observacao': c['observacao'],

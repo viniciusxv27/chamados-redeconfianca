@@ -111,8 +111,8 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-plano">Plano de contas</label>
-                    <select id="cp-plano" name="plano" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" data-busca data-busca-placeholder="Digite o código ou o nome da conta…">
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-plano">Plano de contas *</label>
+                    <select id="cp-plano" name="plano" required title="Escolha o plano de contas: é ele que classifica a despesa." class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" data-busca data-busca-placeholder="Digite o código ou o nome da conta…">
                         <option value="">—</option>
                         {% for p in conta_pagar.planos %}<option value="{{ p.pk }}">{{ p.codigo }} · {{ p.nome }}</option>{% endfor %}
                     </select>

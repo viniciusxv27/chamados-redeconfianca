@@ -890,7 +890,7 @@ try:
             t('loja do título = a de maior parte', all(x.loja_id == loja_es.pk for x in tr))
             t('rateio na rastreabilidade', LogFinanceiro.objects.filter(objeto_id=str(tr[0].pk), descricao__contains='Rateio entre 3 lojas').exists())
             antes_t = Titulo.objects.count()
-            c.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Aluguel compartilhado', 'vencimento': '2026-12-05', 'valor': '1000,00',
+            c.post('/financeiro/pagar/novo/', {'plano': str(plano.pk), 'descricao': 'ZZ Aluguel compartilhado', 'vencimento': '2026-12-05', 'valor': '1000,00',
                                                'parcelas': '2', 'intervalo': 'MENSAL', 'valor_modo': 'total', 'ratear': '1',
                                                'rateio_loja': [str(loja_es.pk), str(loja_rj.pk)], 'rateio_valor': ['300,00', '700,00']})
             al = list(Titulo.objects.filter(descricao='ZZ Aluguel compartilhado').order_by('parcela'))
@@ -909,7 +909,7 @@ try:
             corpo = c.get('/financeiro/pagar/').content.decode()
             t('sede administrativa aparece nas opções do rateio', 'Sede administrativa' in corpo
               and f'<option value="{sede.pk}">Sede administrativa' in corpo)
-            c.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Internet sede e loja', 'vencimento': '2026-12-15', 'valor': '200,00',
+            c.post('/financeiro/pagar/novo/', {'plano': str(plano.pk), 'descricao': 'ZZ Internet sede e loja', 'vencimento': '2026-12-15', 'valor': '200,00',
                                                'forma': 'DEPOSITO', 'ratear': '1', 'rateio_loja': [str(sede.pk), str(loja_es.pk)],
                                                'rateio_valor': ['150,00', '50,00']})
             zi = Titulo.objects.filter(descricao='ZZ Internet sede e loja').first()
@@ -938,7 +938,7 @@ try:
               and Titulo.objects.filter(descricao='ZZ Aluguel compartilhado').count() == 2)
             t('a troca fica na rastreabilidade com o antes', LogFinanceiro.objects.filter(
               objeto_id=str(a1.pk), descricao__contains='Refez o rateio').exists())
-            c.post(f'/financeiro/titulo/{a1.pk}/editar/', {'descricao': 'ZZ Aluguel compartilhado', 'vencimento': '2026-12-05',
+            c.post(f'/financeiro/titulo/{a1.pk}/editar/', {'plano': str(plano.pk), 'descricao': 'ZZ Aluguel compartilhado', 'vencimento': '2026-12-05',
                                                            'valor': '600,00', 'loja': str(loja_sp.pk)})
             a1.refresh_from_db()
             t('mudar o valor do título leva o rateio junto, na mesma proporção', a1.valor == Decimal('600.00')
@@ -950,7 +950,7 @@ try:
               and RateioTitulo.objects.filter(titulo=al2).count() == 3)
 
             print('\n== RATEAR TÍTULO JÁ LANÇADO ==')
-            c.post('/financeiro/pagar/novo/', {'descricao': 'ZZ Energia rateável', 'vencimento': '2026-12-10', 'valor': '300,00',
+            c.post('/financeiro/pagar/novo/', {'plano': str(plano.pk), 'descricao': 'ZZ Energia rateável', 'vencimento': '2026-12-10', 'valor': '300,00',
                                                'parcelas': '3', 'intervalo': 'MENSAL', 'valor_modo': 'total', 'loja': str(loja_es.pk)})
             p1, p2, p3 = Titulo.objects.filter(descricao='ZZ Energia rateável').order_by('parcela')
             Titulo.objects.filter(pk=p3.pk).update(status='CANCELADO')

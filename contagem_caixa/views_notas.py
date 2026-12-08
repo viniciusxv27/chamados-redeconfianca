@@ -225,6 +225,10 @@ def dar_entrada(request, pk):
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect('contagem_caixa:piscofins_nota', pk)
+    if gerar and not (request.POST.get('plano') or '').isdigit():
+        # 08/12/2026: o plano de contas classifica a despesa no /contas-a-pagar/ — conta a pagar não entra sem ele.
+        messages.error(request, 'Escolha o plano de contas das contas a pagar: é ele que classifica a despesa.')
+        return redirect('contagem_caixa:piscofins_nota', pk)
     if gerar and nota.titulos.exclude(status='CANCELADO').exists():
         messages.error(request, 'Esta nota já tem contas a pagar no Financeiro.')
         return redirect('contagem_caixa:piscofins_nota', pk)

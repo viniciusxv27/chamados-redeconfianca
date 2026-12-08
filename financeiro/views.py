@@ -559,6 +559,10 @@ def _ler_titulo(request, tipo, titulo=None):
         campos['plano'] = PlanoConta.objects.filter(pk=int(plano_id), analitica=True, ativa=True).first()
         if campos['plano'] is None:
             raise Invalido('Escolha uma conta analítica ativa do plano de contas.')
+    elif tipo == 'PAGAR':
+        # 08/12/2026: é o plano que classifica a despesa no /contas-a-pagar/ ("deve ter uma
+        # classificação obrigatória") — conta a pagar não entra mais sem ele.
+        raise Invalido('Escolha o plano de contas: é ele que classifica a despesa.')
     loja_id = p.get('loja') or ''
     campos['loja'] = None
     if loja_id.isdigit():

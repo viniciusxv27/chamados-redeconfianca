@@ -146,7 +146,9 @@ with mock.patch.object(requests, 'post', sem_rede), mock.patch.object(requests, 
 
     print('Cadastro')
     c = cliente(chefe)
-    dados = {'nome': 'Água Loja A', 'tipo': 'Água', 'loja': loja_a.id, 'fornecedor': 'CESAN', 'fornecedor_documento': '12.345.678/0001-90',
+    # 08/12/2026: a despesa recorrente exige o plano de contas.
+    plano_zz = PlanoConta.objects.get_or_create(codigo='ZZ.REC.2', defaults={'nome': 'ZZ Água', 'tipo': 'DESPESA'})[0]
+    dados = {'plano': plano_zz.id, 'nome': 'Água Loja A', 'tipo': 'Água', 'loja': loja_a.id, 'fornecedor': 'CESAN', 'fornecedor_documento': '12.345.678/0001-90',
              'valor_esperado': '1.000,50', 'dia_vencimento': '10', 'inicio': mes_atras(1).strftime('%Y-%m'), 'ativa': 'on'}
     r = c.post(URL + 'nova/', dados)
     d = DespesaRecorrente.objects.get()

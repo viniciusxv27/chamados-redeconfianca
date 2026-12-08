@@ -172,6 +172,9 @@ def _ler_despesa(request):
         campos['plano'] = PlanoConta.objects.filter(pk=int(p['plano']), analitica=True, ativa=True).first()
         if campos['plano'] is None:
             raise Invalido('Escolha uma conta analítica ativa do plano de contas.')
+    else:
+        # 08/12/2026: os títulos gerados entram no /contas-a-pagar/ — sem plano ficariam sem categoria.
+        raise Invalido('Escolha o plano de contas: é ele que classifica a despesa.')
     campos['loja'] = None
     if (p.get('loja') or '').isdigit():
         campos['loja'] = lojas_do(request.user).filter(pk=int(p['loja'])).first()
