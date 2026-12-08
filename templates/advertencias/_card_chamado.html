@@ -1,0 +1,16 @@
+{# Tela do chamado: o andamento da advertência ligada a ele (`advertencia`). #}
+<div class="mb-4 rounded-lg border border-red-200 bg-red-50/40 p-3 sm:p-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p class="text-sm font-semibold text-gray-900"><i class="fas fa-triangle-exclamation text-red-600 mr-1.5"></i>Advertência — {{ advertencia.nome }}</p>
+    <div class="flex items-center gap-2">
+      {% include 'advertencias/_status.html' with a=advertencia %}
+      {% if advertencia_modulo %}<a href="{% url 'advertencias:detalhe' advertencia.pk %}" class="text-xs text-red-700 hover:underline font-medium">Abrir no módulo <i class="fas fa-arrow-right text-[10px]"></i></a>{% endif %}
+    </div>
+  </div>
+  <p class="text-xs text-gray-600 mt-1.5">{{ advertencia.loja|default:'Loja não informada' }} · {{ advertencia.motivo_texto }}{% if advertencia.data_prevista %} · aplicação prevista para {{ advertencia.data_prevista|date:'d/m/Y' }}{% endif %}</p>
+  {% if advertencia.status == 'SOLICITADA' %}
+  <p class="text-xs text-gray-700 mt-2"><i class="fas fa-circle-info text-sky-600 mr-1"></i>DP: anexe neste chamado o documento para assinatura.</p>
+  {% elif advertencia.status == 'DOCUMENTO_ENVIADO' %}
+  <p class="text-xs text-gray-700 mt-2"><i class="fas fa-circle-info text-sky-600 mr-1"></i>Gestor: depois de assinada, anexe aqui a advertência assinada (PDF).</p>
+  {% endif %}
+</div>

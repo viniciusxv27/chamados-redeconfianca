@@ -1,0 +1,113 @@
+{% comment %}
+Campos da advertência — os mesmos no "Novo chamado" (categoria de medidas disciplinares) e no
+módulo. Usa `colaboradores`, `motivos` e, se houver, `adv` (edição) e `dados` (POST que voltou).
+Nome, loja e filial vêm do cadastro do colaborador escolhido (aba Usuários).
+{% endcomment %}
+{% firstof dados.adv_colaborador adv.colaborador_id '' as sel_colab %}
+{% firstof dados.adv_motivo adv.motivo '' as sel_motivo %}
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4" data-adv-campos>
+  <div class="md:col-span-2">
+    <label class="block text-sm font-medium text-gray-700 mb-1">Colaborador <span class="text-red-500">*</span></label>
+    <input type="text" data-adv-busca placeholder="Digite para filtrar por nome ou loja…"
+           class="w-full mb-2 border border-gray-300 rounded-lg px-3 py-2 text-sm">
+    <select name="adv_colaborador" data-adv-colaborador data-adv-obrigatorio class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+      <option value="">Selecione o colaborador</option>
+      {% for p in colaboradores %}
+      <option value="{{ p.id }}" data-loja="{{ p.sector.name|default:'' }}" data-filial="{{ p.branch_cnpj|default:'' }}"
+              {% if sel_colab|stringformat:'s' == p.id|stringformat:'s' %}selected{% endif %}>{{ p.get_full_name|default:p.email }}{% if p.sector %} — {{ p.sector.name }}{% endif %}{% if not p.is_active %} (inativo){% endif %}</option>
+      {% endfor %}
+    </select>
+    <p class="text-xs text-gray-500 mt-1.5" data-adv-cadastro>Loja e filial vêm do cadastro do colaborador.</p>
+  </div>
+  <div>
+    <label class="block text-sm font-medium text-gray-700 mb-1">Motivo <span class="text-red-500">*</span></label>
+    <select name="adv_motivo" data-adv-motivo data-adv-obrigatorio class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+      <option value="">Selecione o motivo</option>
+      {% for v, r in motivos %}<option value="{{ v }}" {% if sel_motivo == v %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+  </div>
+  <div data-adv-outro class="{% if sel_motivo != 'OUTRO' %}hidden{% endif %}">
+    <label class="block text-sm font-medium text-gray-700 mb-1">Qual motivo? <span class="text-red-500">*</span></label>
+    <input type="text" name="adv_motivo_outro" maxlength="255" value="{% firstof dados.adv_motivo_outro adv.motivo_outro '' %}"
+           placeholder="Descreva o motivo" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+  </div>
+  <div>
+    <label class="block text-sm font-medium text-gray-700 mb-1">Data prevista de aplicação</label>
+    <input type="date" name="adv_data_prevista" value="{% if dados %}{{ dados.adv_data_prevista }}{% else %}{{ adv.data_prevista|date:'Y-m-d' }}{% endif %}"
+           class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+  </div>
+  <div>
+    <label class="block text-sm font-medium text-gray-700 mb-1">Data da ocorrência</label>
+    <input type="date" name="adv_data_ocorrencia" value="{% if dados %}{{ dados.adv_data_ocorrencia }}{% else %}{{ adv.data_ocorrencia|date:'Y-m-d' }}{% endif %}"
+           class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+  </div>
+  <div class="md:col-span-2 rounded-lg border border-orange-200 bg-orange-50/50 p-3">
+    <label class="flex items-center gap-2 text-sm font-medium text-gray-800 cursor-pointer">
+      <input type="checkbox" name="adv_verbal_anterior" value="1" data-adv-verbal class="rounded text-orange-600"
+             {% if dados %}{% if dados.adv_verbal_anterior %}checked{% endif %}{% elif adv.verbal_anterior %}checked{% endif %}>
+      Já teve advertência verbal antes
+    </label>
+    <div data-adv-verbal-campos class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 {% if dados %}{% if not dados.adv_verbal_anterior %}hidden{% endif %}{% elif not adv.verbal_anterior %}hidden{% endif %}">
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Quando</label>
+        <input type="date" name="adv_verbal_data" value="{% if dados %}{{ dados.adv_verbal_data }}{% else %}{{ adv.verbal_data|date:'Y-m-d' }}{% endif %}"
+               class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-xs font-medium text-gray-600 mb-1">Sobre o quê</label>
+        <input type="text" name="adv_verbal_obs" maxlength="255" value="{% firstof dados.adv_verbal_obs adv.verbal_obs '' %}"
+               placeholder="Ex.: atrasos em outubro" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+      </div>
+    </div>
+  </div>
+  {% if com_relato %}
+  <div class="md:col-span-2">
+    <label class="block text-sm font-medium text-gray-700 mb-1">Relato</label>
+    <textarea name="adv_relato" rows="4" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+              placeholder="O que aconteceu">{% if dados %}{{ dados.adv_relato }}{% else %}{{ adv.relato }}{% endif %}</textarea>
+  </div>
+  {% endif %}
+</div>
+<script>
+(function () {
+  'use strict';
+  var caixas = document.querySelectorAll('[data-adv-campos]');
+  var caixa = caixas[caixas.length - 1];
+  if (!caixa || caixa.dataset.advPronto) return;
+  caixa.dataset.advPronto = '1';
+  var busca = caixa.querySelector('[data-adv-busca]');
+  var sel = caixa.querySelector('[data-adv-colaborador]');
+  var cadastro = caixa.querySelector('[data-adv-cadastro]');
+  var opcoes = Array.prototype.slice.call(sel.options).slice(1);
+  function semAcento(s) { return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  busca.addEventListener('input', function () {
+    var termo = semAcento(busca.value.trim());
+    var primeira = null;
+    opcoes.forEach(function (o) {
+      var mostra = !termo || semAcento(o.textContent).indexOf(termo) >= 0;
+      o.hidden = !mostra;
+      if (mostra && !primeira) primeira = o;
+    });
+    if (termo && primeira && (sel.selectedIndex <= 0 || sel.options[sel.selectedIndex].hidden)) {
+      sel.value = primeira.value;
+      mostrarCadastro();
+    }
+  });
+  function mostrarCadastro() {
+    var o = sel.options[sel.selectedIndex];
+    if (!o || !o.value) { cadastro.textContent = 'Loja e filial vêm do cadastro do colaborador.'; return; }
+    cadastro.innerHTML = '';
+    var loja = o.dataset.loja || 'sem loja no cadastro';
+    var filial = o.dataset.filial ? ' · Filial ' + o.dataset.filial : '';
+    cadastro.textContent = 'Do cadastro: ' + loja + filial;
+  }
+  sel.addEventListener('change', mostrarCadastro);
+  mostrarCadastro();
+  var motivo = caixa.querySelector('[data-adv-motivo]');
+  var outro = caixa.querySelector('[data-adv-outro]');
+  motivo.addEventListener('change', function () { outro.classList.toggle('hidden', motivo.value !== 'OUTRO'); });
+  var verbal = caixa.querySelector('[data-adv-verbal]');
+  var verbalCampos = caixa.querySelector('[data-adv-verbal-campos]');
+  verbal.addEventListener('change', function () { verbalCampos.classList.toggle('hidden', !verbal.checked); });
+})();
+</script>

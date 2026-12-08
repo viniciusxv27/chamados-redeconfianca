@@ -275,6 +275,8 @@
                 </select>
             </div>
             
+            {% if adv_categorias %}{% include 'advertencias/_bloco_chamado.html' %}{% endif %}
+
             <div>
                 <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
                     Mensagem <span class="text-red-500">*</span>
@@ -504,6 +506,7 @@ let categoryDefaultDescription = '';
 let categoryDefaultDescriptionLength = 0;
 
 function updateCategoryDefaults() {
+    if (window.advAtualizar) window.advAtualizar();
     const categorySelect = document.getElementById('category');
     const descriptionEditor = document.getElementById('description-editor');
     const solutionTimeInput = document.getElementById('solution_time_hours');

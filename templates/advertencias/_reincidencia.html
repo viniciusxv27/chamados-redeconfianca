@@ -1,0 +1,4 @@
+{# Selo de reincidência de uma advertência (`a`, já passada por marcar_reincidencia). #}
+{% if a.reincidente %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white" title="{{ a.anteriores|length }} advertência(s) antes desta{% if a.mesmo_motivo %}, pelo mesmo motivo{% endif %}"><i class="fas fa-repeat"></i>Reincidente · {{ a.numero }}ª{% if a.mesmo_motivo %} · mesmo motivo{% endif %}</span>
+{% else %}<span class="text-[11px] text-gray-400">1ª advertência</span>{% endif %}
+{% if a.verbal_anterior %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-50 text-orange-700 border border-orange-200" title="Já teve advertência verbal{% if a.verbal_data %} em {{ a.verbal_data|date:'d/m/Y' }}{% endif %}"><i class="fas fa-comment-dots"></i>Verbal antes</span>{% endif %}

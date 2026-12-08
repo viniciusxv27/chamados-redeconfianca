@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-1 sm:px-2">
+  {% include 'advertencias/_nav.html' with aba='lista' %}
+
+  <form method="post" enctype="multipart/form-data" class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden" id="adv-form">
+    {% csrf_token %}
+    <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+      <h2 class="font-semibold text-gray-900 text-lg">{{ titulo }}</h2>
+      {% if adv.pk %}<a href="{% url 'advertencias:detalhe' adv.pk %}" class="text-sm text-gray-500 hover:text-gray-800">Cancelar</a>{% else %}<a href="{% url 'advertencias:lista' %}" class="text-sm text-gray-500 hover:text-gray-800">Cancelar</a>{% endif %}
+    </div>
+    <div class="p-5 space-y-5">
+      {% include 'advertencias/_campos.html' with com_relato=True %}
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+          {% firstof dados.status adv.status 'SOLICITADA' as sel_status %}
+          <select name="status" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            {% for v, r in status_opcoes %}<option value="{{ v }}" {% if sel_status == v %}selected{% endif %}>{{ r }}</option>{% endfor %}
+          </select>
+          <p class="text-xs text-gray-500 mt-1">Com chamado, o status também anda sozinho com os anexos.</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Observação do DP</label>
+          <textarea name="observacao" rows="2" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">{% if dados %}{{ dados.observacao }}{% else %}{{ adv.observacao }}{% endif %}</textarea>
+        </div>
+      </div>
+
+      {% if not adv.pk %}
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Documento para assinatura (opcional)</label>
+          <input type="file" name="documento" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" class="text-sm w-full">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Advertência assinada (opcional)</label>
+          <input type="file" name="assinado" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" class="text-sm w-full">
+        </div>
+      </div>
+      <label class="flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50/60 p-3 cursor-pointer">
+        <input type="checkbox" name="abrir_chamado" value="1" class="mt-0.5 rounded text-sky-600"
+               {% if not dados or dados.abrir_chamado %}checked{% endif %}>
+        <span class="text-sm text-gray-800"><b>Abrir chamado para o DP</b><br>
+          <span class="text-xs text-gray-600">O chamado nasce na categoria "Relações Trabalhistas - Aplicação de Medidas Disciplinares", ligado a esta advertência. Desmarque para só registrar (ex.: uma advertência antiga da planilha).</span></span>
+      </label>
+      {% endif %}
+    </div>
+    <div class="px-5 py-4 border-t border-gray-100 bg-gray-50 flex justify-end">
+      <button class="px-6 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700"><i class="fas fa-check mr-1.5"></i>Salvar</button>
+    </div>
+  </form>
+</div>
+<script>
+document.querySelectorAll('#adv-form [data-adv-obrigatorio]').forEach(function (el) { el.required = true; });
+</script>
+{% endblock %}

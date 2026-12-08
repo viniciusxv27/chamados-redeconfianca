@@ -267,6 +267,14 @@ def _conduta(user, perfil, hoje):
     base = {'chave': 'conduta', 'titulo': 'Conduta', 'icone': 'fa-user-shield', 'cor': '#EF4444',
             'como': 'Nenhuma advertência escrita nos últimos 3 meses.', 'onde': 'Portal (RH)'}
     ultima = Advertencia.objects.filter(user=user, data__gt=hoje - timedelta(days=JANELA_DIAS)).order_by('-data').first()
+    # As advertências assinadas do módulo /advertencias/ também contam (08/12/2026).
+    try:
+        from advertencias.servicos import ultima_assinada
+        do_modulo = ultima_assinada(user, hoje - timedelta(days=JANELA_DIAS))
+    except Exception:  # noqa: BLE001 — sem o módulo, vale só a lista da carreira
+        do_modulo = None
+    if do_modulo and (ultima is None or do_modulo > ultima.data):
+        ultima = Advertencia(user=user, data=do_modulo)
     if ultima is None:
         return {**base, 'situacao': OK, 'progresso': 1, 'valor': 'Nenhuma advertência nos últimos 3 meses',
                 'dica': 'Conduta exemplar!'}

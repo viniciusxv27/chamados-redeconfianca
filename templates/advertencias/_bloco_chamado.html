@@ -1,0 +1,48 @@
+{% comment %}
+"Novo chamado": aparece só na categoria de medidas disciplinares. Com "Advertência", os campos
+viram o registro do módulo de Advertências (e um resumo no começo da mensagem do chamado).
+Escondido, fica desligado (disabled) e não vai no POST.
+{% endcomment %}
+<div id="adv-bloco" class="hidden rounded-lg border border-red-200 bg-red-50/40 p-4 space-y-4" data-categorias="{{ adv_categorias|join:',' }}">
+  <div class="flex items-start gap-3">
+    <i class="fas fa-triangle-exclamation text-red-600 mt-1"></i>
+    <div>
+      <h3 class="font-semibold text-gray-900">Dados da medida disciplinar</h3>
+      <p class="text-xs text-gray-600 mt-0.5">O DP responde neste chamado com o documento para assinatura. Depois de assinado, anexe aqui mesmo o documento assinado.</p>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-4 text-sm">
+    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="adv_medida" value="ADVERTENCIA" checked class="text-red-600"> Advertência</label>
+    <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="adv_medida" value="SUSPENSAO" class="text-red-600"> Suspensão disciplinar</label>
+  </div>
+  <div id="adv-campos-advertencia">
+    {% include 'advertencias/_campos.html' with colaboradores=adv_colaboradores motivos=adv_motivos %}
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var bloco = document.getElementById('adv-bloco');
+  if (!bloco) return;
+  var ids = (bloco.dataset.categorias || '').split(',').filter(Boolean);
+  var campos = document.getElementById('adv-campos-advertencia');
+  function medida() {
+    var r = bloco.querySelector('input[name="adv_medida"]:checked');
+    return r ? r.value : '';
+  }
+  window.advAtualizar = function () {
+    var cat = document.getElementById('category');
+    var ligado = !!(cat && ids.indexOf(cat.value) >= 0);
+    bloco.classList.toggle('hidden', !ligado);
+    var advertencia = ligado && medida() === 'ADVERTENCIA';
+    campos.classList.toggle('hidden', !advertencia);
+    bloco.querySelectorAll('input, select, textarea').forEach(function (el) {
+      var doBloco = el.name === 'adv_medida';
+      el.disabled = doBloco ? !ligado : !advertencia;
+    });
+    bloco.querySelectorAll('[data-adv-obrigatorio]').forEach(function (el) { el.required = advertencia; });
+  };
+  bloco.querySelectorAll('input[name="adv_medida"]').forEach(function (r) { r.addEventListener('change', window.advAtualizar); });
+  window.advAtualizar();
+})();
+</script>

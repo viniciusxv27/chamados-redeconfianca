@@ -1004,7 +1004,37 @@ def ticket_detail_view(request, ticket_id):
     # Categoria "Contas a Pagar": botão "Importar Conta a Pagar" (vira título em /financeiro/pagar/).
     from .conta_pagar import contexto_do_chamado
     context['conta_pagar'] = contexto_do_chamado(ticket, user)
+    context.update(_advertencia_do_chamado(ticket, user))
     return render(request, 'tickets/detail.html', context)
+
+
+def _advertencia_do_chamado(ticket, user):
+    """Chamado de advertência: o andamento dela aparece no chamado (módulo /advertencias/)."""
+    try:
+        from advertencias.models import Advertencia
+        from advertencias.permissoes import pode_ver
+        from django.db import transaction
+        with transaction.atomic():
+            adv = (Advertencia.objects.select_related('colaborador', 'colaborador__sector')
+                   .filter(ticket=ticket).first())
+        return {'advertencia': adv, 'advertencia_modulo': bool(adv) and pode_ver(user)}
+    except Exception:  # noqa: BLE001 — a tela do chamado abre mesmo sem o módulo
+        logger.exception('Advertência do chamado #%s', ticket.pk)
+        return {}
+
+
+def _contexto_advertencia():
+    """Novo chamado: o bloco "Dados da medida disciplinar" (só na categoria disciplinar)."""
+    try:
+        from advertencias.models import Advertencia
+        from advertencias.servicos import categorias_disciplinares
+        return {'adv_categorias': [str(i) for i in categorias_disciplinares()],
+                'adv_colaboradores': (User.objects.filter(is_active=True).select_related('sector')
+                                      .order_by('first_name', 'last_name')),
+                'adv_motivos': Advertencia.MOTIVOS}
+    except Exception:  # noqa: BLE001
+        logger.exception('Advertências: bloco do novo chamado')
+        return {}
 
 
 @login_required
@@ -2075,6 +2105,17 @@ def ticket_create_fixed_view(request):
             request
         )
         
+        # Medida disciplinar: o bloco "Dados da advertência" vira registro do módulo /advertencias/.
+        if category and request.POST.get('adv_medida'):
+            try:
+                from django.db import transaction
+                from advertencias.servicos import categorias_disciplinares, registrar_do_formulario
+                if category.id in categorias_disciplinares():
+                    with transaction.atomic():
+                        registrar_do_formulario(ticket, request.POST, request.user)
+            except Exception:  # noqa: BLE001 — o chamado já foi aberto; o módulo lê o texto depois
+                logger.exception('Advertências: não deu para registrar o chamado #%s', ticket.id)
+
         if attachments:
             messages.success(request, f'Chamado #{ticket.id} criado com sucesso! {len(attachments)} arquivo(s) anexado(s).')
         else:
@@ -2089,6 +2130,7 @@ def ticket_create_fixed_view(request):
         'users': users,
         'prefill': _preenchimento_do_chamado(request.GET),
     }
+    context.update(_contexto_advertencia())
     return render(request, 'tickets/create.html', context)
 
 

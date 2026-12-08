@@ -104,6 +104,7 @@ INSTALLED_APPS = [
     'carreira',  # Progresso: o caminho do consultor até Pleno (25/11/2026)
     'facilitador',  # Facilitador: arquivos e links úteis (todos veem; SUPERADMIN gerencia)
     'uniformes',  # Uniformes: estoque, retiradas e devoluções (SUPERADMIN + liberados)
+    'advertencias',  # Advertências: pedido do gestor (chamado), documento assinado e reincidência
     'gestao_metas',  # Gerenciamento de metas: meta do mês por loja e pilar (SUPERADMIN + liberados)
     'bugs',  # Bugs: colaborador relata, o Claude corrige e testa, SUPERADMIN aprova e publica (commit + push)
     # 'webpush',  # Django WebPush (temporariamente removido)
@@ -210,6 +211,7 @@ TEMPLATES = [
                 'core.menus.quadro_hc__quadro_hc_menu',
                 'core.menus.carreira__carreira_menu',
                 'core.menus.uniformes__uniformes_menu',
+                'core.menus.advertencias__advertencias_menu',
                 'core.menus.gestao_metas__gestao_metas_menu',
                 'core.menus.apresentacoes__apresentacoes_menu',
                 'core.menus.users__comissionamento_menu',

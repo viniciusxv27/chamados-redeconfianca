@@ -1,0 +1,462 @@
+"""Regras das advertências: o que vem do chamado, o status pelos anexos e a reincidência."""
+import html
+import logging
+import re
+import time
+import unicodedata
+from collections import defaultdict
+from datetime import date
+
+from django.db import transaction
+from django.utils import timezone
+from django.utils.html import escape
+
+from .models import Advertencia
+
+logger = logging.getLogger(__name__)
+A = Advertencia
+
+
+# ---------------------------------------------------------------------------
+# Texto
+# ---------------------------------------------------------------------------
+def sem_acento(texto):
+    texto = unicodedata.normalize('NFKD', texto or '')
+    return ''.join(c for c in texto if not unicodedata.combining(c))
+
+
+PALAVRAS_DE_LIGACAO = {'de', 'da', 'do', 'das', 'dos', 'e'}
+
+
+def normalizar_nome(nome):
+    """'Maria  da Silva 123' -> 'maria da silva' (sem acento, sem número, espaços simples)."""
+    nome = re.sub(r'[^a-z ]', ' ', sem_acento(nome).lower())
+    return ' '.join(nome.split())
+
+
+def _tokens(nome):
+    return {p for p in normalizar_nome(nome).split() if p not in PALAVRAS_DE_LIGACAO}
+
+
+def texto_puro(valor):
+    """HTML do editor do chamado -> texto corrido."""
+    valor = re.sub(r'<br\s*/?>|</p>|</li>|</div>', '\n', valor or '', flags=re.I)
+    valor = html.unescape(re.sub(r'<[^>]+>', ' ', valor))
+    return re.sub(r'[ \t\r\f\v]+', ' ', valor).strip()
+
+
+# ---------------------------------------------------------------------------
+# Que chamados são de advertência
+# ---------------------------------------------------------------------------
+_CATEGORIAS = {'em': 0.0, 'ids': []}
+
+
+def categorias_disciplinares():
+    """Ids das categorias "… Medidas Disciplinares" (guardados 5 min: todo chamado salvo pergunta)."""
+    if time.monotonic() - _CATEGORIAS['em'] > 300:
+        from tickets.models import Category
+        ids = [c.pk for c in Category.objects.filter(name__icontains='disciplinar').only('id', 'name')
+               if 'medidas disciplinares' in sem_acento(c.name).lower()]
+        _CATEGORIAS.update(em=time.monotonic(), ids=ids)
+    return _CATEGORIAS['ids']
+
+
+def esquecer_categorias():
+    _CATEGORIAS['em'] = 0.0
+
+
+# O modelo da categoria cita "(Advertência Escrita ou Suspensão Disciplinar)" como opção: isso não
+# faz de todo chamado uma advertência. Conta o que a pessoa escreveu.
+_PARENTESE_DO_MODELO = re.compile(r'\([^)]*advert[eê]ncia escrita[^)]*\)', re.I)
+MARCA_SUSPENSAO = 'Medida solicitada: Suspensão disciplinar'
+
+
+def fala_de_advertencia(ticket):
+    texto = f'{ticket.title or ""} {texto_puro(ticket.description)}'
+    texto = sem_acento(_PARENTESE_DO_MODELO.sub(' ', texto)).lower()
+    if sem_acento(MARCA_SUSPENSAO).lower() in texto:
+        return False
+    return 'advertencia' in texto
+
+
+def e_chamado_de_advertencia(ticket):
+    return bool(ticket.category_id and ticket.category_id in categorias_disciplinares()
+                and fala_de_advertencia(ticket))
+
+
+# ---------------------------------------------------------------------------
+# Leitura da descrição dos chamados (os antigos e os abertos sem o formulário)
+# ---------------------------------------------------------------------------
+_ROTULOS = [
+    ('nome', r'nome completo do colaborador\s*:'),
+    ('loja', r'(?:\bpdv|loja ou centro de custo)\s*:'),
+    ('motivo', r'motivo da advert[eê]ncia\s*:'),
+    ('tipificacao', r'tipifica[cç][aã]o da falta[^:\n]*:'),
+    ('medida', r'tipo de medida solicitada[^:\n]*:'),
+    ('dias', r'dias de suspens[aã]o[^:\n]*:'),
+    ('data', r'data da ocorr[eê]ncia[^:\n]*:'),
+    ('relato', r'relato detalhado da ocorr[eê]ncia\s*:'),
+    ('fim', r'dados para emiss[aã]o do termo disciplinar\s*:'),
+]
+_DATA = re.compile(r'(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})')
+
+
+def _data(texto):
+    m = _DATA.search(texto or '')
+    if not m:
+        return None
+    dia, mes, ano = (int(x) for x in m.groups())
+    if ano < 100:
+        ano += 2000
+    try:
+        return date(ano, mes, dia)
+    except ValueError:
+        return None
+
+
+def ler_descricao(texto):
+    """Os campos que o gestor preencheu no texto do chamado (o que não achar fica vazio)."""
+    marcas = []
+    for chave, padrao in _ROTULOS:
+        for m in re.finditer(padrao, texto, flags=re.I):
+            marcas.append((m.start(), m.end(), chave))
+    marcas.sort()
+    campos = {}
+    for i, (_, fim, chave) in enumerate(marcas):
+        proximo = marcas[i + 1][0] if i + 1 < len(marcas) else len(texto)
+        valor = ' '.join(texto[fim:proximo].split()).strip(' .;:-')
+        if valor and chave not in campos:
+            campos[chave] = valor
+    campos.pop('fim', None)
+    if 'data' in campos:
+        campos['data'] = _data(campos['data'])
+    return campos
+
+
+def motivo_do_texto(texto):
+    """Texto livre -> (código, "qual motivo" quando é Outro)."""
+    t = sem_acento(texto or '').lower()
+    if not t.strip():
+        return A.OUTRO, ''
+    if 'insubordin' in t:
+        return A.INSUBORDINACAO, ''
+    if 'atraso' in t:
+        return A.ATRASO, ''
+    if 'falta' in t or re.search(r'ausencias? (?:nao )?(?:injustificad|sem justificativa)', t):
+        return A.FALTA, ''
+    if 'desidia' in t or 'neglig' in t:
+        return A.DESIDIA, ''
+    if 'norma' in t:
+        return A.NORMA, ''
+    return A.OUTRO, ' '.join(texto.split())[:255]
+
+
+_PALAVRAS_DO_TITULO = re.compile(
+    r'\b(solicita[cç][aã]o|formaliza[cç][aã]o|pedido|advert[eê]ncia|disciplinar|de|para|a|o|loja|consultora?)\b',
+    re.I)
+
+
+def nome_pelo_titulo(titulo):
+    resto = _PALAVRAS_DO_TITULO.sub(' ', titulo or '')
+    resto = ' '.join(re.sub(r'[^\w ]', ' ', resto).split())
+    return resto if len(resto) >= 3 else ''
+
+
+def achar_colaborador(nome):
+    """Pessoa do cadastro com esse nome — só quando é uma só (ativo vale mais que inativo)."""
+    from users.models import User
+    procurado = normalizar_nome(nome)
+    if not procurado:
+        return None
+    palavras = _tokens(nome)
+    pessoas = list(User.objects.only('id', 'first_name', 'last_name', 'is_active'))
+    exatos = [u for u in pessoas if normalizar_nome(u.get_full_name()) == procurado]
+    if not exatos and len(palavras) >= 2:
+        # "Carlos Lucas Freire" acha "Carlos Lucas Freire Santana Pereira".
+        exatos = [u for u in pessoas if palavras <= _tokens(u.get_full_name())]
+    if len(exatos) > 1:
+        exatos = [u for u in exatos if u.is_active] or exatos
+    return exatos[0] if len(exatos) == 1 else None
+
+
+# ---------------------------------------------------------------------------
+# Chamado -> advertência
+# ---------------------------------------------------------------------------
+def importar_chamado(ticket, forcar=False):
+    """Cria a advertência do chamado (uma só por chamado). Devolve a advertência ou None."""
+    existente = A.objects.filter(ticket=ticket).first()
+    if existente:
+        return existente
+    if not forcar and not e_chamado_de_advertencia(ticket):
+        return None
+    campos = ler_descricao(texto_puro(ticket.description))
+    nome = campos.get('nome') or nome_pelo_titulo(ticket.title)
+    nome = re.sub(r'\d', '', nome).strip()
+    motivo, outro = motivo_do_texto(campos.get('tipificacao') or campos.get('motivo') or '')
+    relato = campos.get('relato') or campos.get('motivo') or ''
+    adv = A(ticket=ticket, colaborador=achar_colaborador(nome), colaborador_nome=nome[:200],
+            loja_informada=(campos.get('loja') or ticket.store_location or '')[:200],
+            motivo=motivo, motivo_outro=outro, relato=relato[:5000], data_ocorrencia=campos.get('data'),
+            solicitante_id=ticket.created_by_id, solicitada_em=ticket.created_at or timezone.now(),
+            origem='CHAMADO')
+    adv.save()
+    atualizar_pelos_anexos(adv)
+    return adv
+
+
+def sincronizar():
+    """Traz os chamados de advertência que ainda não estão no módulo. Devolve quantos vieram."""
+    from tickets.models import Ticket
+    ids = categorias_disciplinares()
+    if not ids:
+        return 0
+    novos = 0
+    for ticket in (Ticket.objects.filter(category_id__in=ids, advertencia__isnull=True)
+                   .only('id', 'title', 'description', 'category_id', 'store_location', 'created_by_id',
+                         'created_at')):
+        if e_chamado_de_advertencia(ticket):
+            with transaction.atomic():
+                importar_chamado(ticket)
+            novos += 1
+    return novos
+
+
+def atualizar_pelos_anexos(adv, salvar=True):
+    """O status anda sozinho com os anexos do chamado.
+
+    - Primeiro anexo de alguém que não abriu o chamado (o DP) = documento para assinatura.
+    - Anexo de quem abriu o chamado depois disso = documento assinado.
+    Só anda para a frente e não mexe em advertência marcada como não aplicada.
+    """
+    if adv.status == A.CANCELADA or not adv.ticket_id:
+        return False
+    ticket = adv.ticket
+    anexos = sorted(ticket.attachments.all(), key=lambda a: (a.uploaded_at, a.id))
+    usados = {adv.documento_anexo_id, adv.assinado_anexo_id} - {None}
+    mudou = False
+    if not adv.tem_documento:
+        doc = next((a for a in anexos if a.uploaded_by_id != ticket.created_by_id and a.id not in usados), None)
+        if doc:
+            adv.documento_anexo = doc
+            usados.add(doc.id)
+            mudou = True
+    if not adv.tem_assinado and adv.documento_anexo_id:
+        depois = [a for a in anexos if a.uploaded_by_id == ticket.created_by_id and a.id not in usados
+                  and a.uploaded_at >= adv.documento_anexo.uploaded_at]
+        if depois:
+            adv.assinado_anexo = depois[-1]
+            mudou = True
+    mudou = _avancar_status(adv) or mudou
+    if mudou and salvar:
+        adv.save()
+    return mudou
+
+
+def _avancar_status(adv):
+    novo = A.ASSINADA if adv.tem_assinado else (A.DOCUMENTO_ENVIADO if adv.tem_documento else A.SOLICITADA)
+    if adv.status != A.CANCELADA and A.ORDEM[novo] > A.ORDEM.get(adv.status, 0):
+        adv.status = novo
+        return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Reincidência
+# ---------------------------------------------------------------------------
+def chave_do_colaborador(adv):
+    if adv.colaborador_id:
+        return ('u', adv.colaborador_id)
+    nome = normalizar_nome(adv.colaborador_nome)
+    return ('n', nome) if nome else None
+
+
+def marcar_reincidencia(lista):
+    """Põe em cada advertência: ``anteriores`` (as aplicadas antes à mesma pessoa), ``numero``
+    (1ª, 2ª…), ``reincidente`` e ``mesmo_motivo``. As não aplicadas não contam."""
+    historico = defaultdict(list)
+    for a in (A.objects.exclude(status=A.CANCELADA)
+              .only('id', 'colaborador_id', 'colaborador_nome', 'motivo', 'solicitada_em')
+              .order_by('solicitada_em', 'id')):
+        chave = chave_do_colaborador(a)
+        if chave:
+            historico[chave].append(a)
+    for adv in lista:
+        chave = chave_do_colaborador(adv)
+        anteriores = [a for a in historico.get(chave, [])
+                      if (a.solicitada_em, a.id) < (adv.solicitada_em, adv.id)] if chave else []
+        adv.anteriores = anteriores
+        adv.numero = len(anteriores) + 1
+        adv.reincidente = bool(anteriores)
+        adv.mesmo_motivo = any(a.motivo == adv.motivo for a in anteriores) and adv.motivo != A.OUTRO
+    return lista
+
+
+def data_de_aplicacao(adv):
+    return adv.data_prevista or timezone.localtime(adv.solicitada_em).date()
+
+
+def ultima_assinada(user, depois_de):
+    """Data da última advertência assinada da pessoa depois de ``depois_de`` (Conduta do /progresso/)."""
+    datas = [data_de_aplicacao(a) for a in A.objects.filter(colaborador=user, status=A.ASSINADA)
+             .only('data_prevista', 'solicitada_em')]
+    datas = [d for d in datas if d > depois_de]
+    return max(datas) if datas else None
+
+
+def historico_do_colaborador(adv):
+    chave = chave_do_colaborador(adv)
+    if not chave:
+        return []
+    if chave[0] == 'u':
+        qs = A.objects.filter(colaborador_id=chave[1])
+    else:
+        qs = [a for a in A.objects.filter(colaborador__isnull=True) if chave_do_colaborador(a) == chave]
+        return sorted(qs, key=lambda a: (a.solicitada_em, a.id))
+    return list(qs.select_related('ticket').order_by('solicitada_em', 'id'))
+
+
+# ---------------------------------------------------------------------------
+# Texto que vai para o chamado
+# ---------------------------------------------------------------------------
+def _d(valor):
+    return valor.strftime('%d/%m/%Y') if valor else '—'
+
+
+def resumo_html(adv):
+    verbal = 'Não'
+    if adv.verbal_anterior:
+        verbal = 'Sim' + (f' ({_d(adv.verbal_data)})' if adv.verbal_data else '')
+        if adv.verbal_obs:
+            verbal += f' — {adv.verbal_obs}'
+    linhas = [
+        ('Colaborador', adv.nome), ('Loja', adv.loja or '—'), ('Filial (CNPJ)', adv.filial or '—'),
+        ('Motivo', adv.motivo_texto), ('Data da ocorrência', _d(adv.data_ocorrencia)),
+        ('Data prevista de aplicação', _d(adv.data_prevista)), ('Advertência verbal anterior', verbal),
+    ]
+    corpo = '<br>'.join(f'<b>{escape(r)}:</b> {escape(v)}' for r, v in linhas)
+    if adv.relato:
+        corpo += f'<br><b>Relato:</b> {escape(adv.relato)}'
+    return f'<p><b>Solicitação de advertência</b><br>{corpo}</p>'
+
+
+# ---------------------------------------------------------------------------
+# Formulário do chamado e lançamento pelo módulo
+# ---------------------------------------------------------------------------
+def _data_iso(valor):
+    try:
+        return date.fromisoformat((valor or '').strip())
+    except ValueError:
+        return None
+
+
+class Invalido(Exception):
+    pass
+
+
+def preencher(adv, dados):
+    """Campos do formulário (do chamado ou do módulo) -> advertência. Levanta Invalido."""
+    from users.models import User
+    valor = (dados.get('adv_colaborador') or '').strip()
+    colaborador = User.objects.select_related('sector').filter(pk=int(valor)).first() if valor.isdigit() else None
+    if not colaborador:
+        raise Invalido('Escolha o colaborador.')
+    motivo = (dados.get('adv_motivo') or '').strip()
+    if motivo not in dict(A.MOTIVOS):
+        raise Invalido('Escolha o motivo.')
+    outro = ' '.join((dados.get('adv_motivo_outro') or '').split())[:255]
+    if motivo == A.OUTRO and not outro:
+        raise Invalido('Descreva o motivo (opção "Outro").')
+    adv.colaborador = colaborador
+    adv.colaborador_nome = (colaborador.get_full_name() or colaborador.email)[:200]
+    adv.loja_informada = (colaborador.sector.name if colaborador.sector_id else '')[:200]
+    adv.motivo = motivo
+    adv.motivo_outro = outro if motivo == A.OUTRO else ''
+    adv.data_prevista = _data_iso(dados.get('adv_data_prevista'))
+    adv.data_ocorrencia = _data_iso(dados.get('adv_data_ocorrencia'))
+    adv.verbal_anterior = dados.get('adv_verbal_anterior') in ('1', 'on', 'true', 'sim')
+    adv.verbal_data = _data_iso(dados.get('adv_verbal_data')) if adv.verbal_anterior else None
+    adv.verbal_obs = (dados.get('adv_verbal_obs') or '').strip()[:255] if adv.verbal_anterior else ''
+    if 'adv_relato' in dados:
+        adv.relato = (dados.get('adv_relato') or '').strip()[:5000]
+    return adv
+
+
+def registrar_do_formulario(ticket, dados, usuario):
+    """Chamado aberto com o bloco "Dados da advertência" preenchido. Nunca derruba a abertura."""
+    medida = (dados.get('adv_medida') or '').strip()
+    if not medida:
+        return None
+    from tickets.models import Ticket
+    if medida == 'SUSPENSAO':
+        # Não é advertência: marca no texto para o módulo não trazer este chamado.
+        A.objects.filter(ticket=ticket, origem='CHAMADO').delete()
+        Ticket.objects.filter(pk=ticket.pk).update(
+            description=f'<p><b>{escape(MARCA_SUSPENSAO)}</b></p>' + (ticket.description or ''))
+        return None
+    adv = A.objects.filter(ticket=ticket).first() or A(ticket=ticket, origem='CHAMADO')
+    try:
+        preencher(adv, dados)
+    except Invalido:
+        # Sem os campos, a advertência fica com o que der para ler do texto (como as antigas).
+        return importar_chamado(ticket, forcar=True) if not adv.pk else adv
+    adv.solicitante = usuario
+    adv.solicitada_em = ticket.created_at or timezone.now()
+    adv.save()
+    novo_texto = resumo_html(adv) + (ticket.description or '')
+    campos = {'description': novo_texto}
+    if not ticket.store_location and adv.loja:
+        campos['store_location'] = adv.loja[:200]
+    Ticket.objects.filter(pk=ticket.pk).update(**campos)
+    ticket.description = novo_texto
+    atualizar_pelos_anexos(adv)
+    return adv
+
+
+def abrir_chamado(adv, usuario):
+    """Advertência lançada no módulo com "abrir chamado para o DP": o chamado nasce ligado a ela."""
+    from tickets.models import Category, Ticket, TicketLog
+    categoria = (Category.objects.select_related('sector').filter(pk__in=categorias_disciplinares(), is_active=True)
+                 .order_by('id').first())
+    if categoria is None:
+        raise Invalido('A categoria "Relações Trabalhistas - Aplicação de Medidas Disciplinares" não existe mais.')
+    ticket = Ticket(title=f'Advertência — {adv.nome}'[:200], description=resumo_html(adv), sector=categoria.sector,
+                    category=categoria, created_by=usuario, store_location=(adv.loja or '')[:200] or None,
+                    solution_time_hours=categoria.default_solution_time_hours or 24,
+                    requires_approval=categoria.requires_approval)
+    ticket._advertencia_pronta = True  # o sinal não cria outra
+    ticket.save()
+    TicketLog.objects.create(ticket=ticket, user=usuario, new_status='ABERTO',
+                             observation='Chamado criado pelo módulo de Advertências')
+    adv.ticket = ticket
+    return ticket
+
+
+def anexar(adv, arquivo, tipo, usuario):
+    """Documento para assinatura (tipo='documento') ou assinado (tipo='assinado').
+
+    Com chamado, o arquivo vira anexo dele (e um comentário avisa quem acompanha);
+    sem chamado, fica guardado na própria advertência.
+    """
+    from tickets.models import TicketAttachment, TicketComment
+    if adv.ticket_id:
+        anexo = TicketAttachment(ticket=adv.ticket, file=arquivo, original_filename=arquivo.name[:255],
+                                 file_size=arquivo.size, content_type=getattr(arquivo, 'content_type', '') or '',
+                                 uploaded_by=usuario)
+        anexo._advertencia_manual = True
+        anexo.save()
+        if tipo == 'documento':
+            adv.documento_anexo = anexo
+            texto = 'Documento da advertência para assinatura anexado pelo módulo de Advertências.'
+        else:
+            adv.assinado_anexo = anexo
+            texto = 'Advertência assinada anexada pelo módulo de Advertências.'
+        TicketComment.objects.create(ticket=adv.ticket, user=usuario, comment=texto)
+    elif tipo == 'documento':
+        adv.documento_arquivo = arquivo
+    else:
+        adv.assinado_arquivo = arquivo
+    if adv.status == A.CANCELADA:
+        adv.status = A.SOLICITADA
+    _avancar_status(adv)
+    adv.save()
+    return adv

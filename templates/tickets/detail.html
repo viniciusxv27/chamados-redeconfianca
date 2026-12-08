@@ -217,6 +217,8 @@ select[multiple] option:hover {
                         <div class="text-gray-700 text-sm sm:text-base leading-relaxed ticket-description">{{ ticket.description|strip_html }}</div>
                     </div>
                     
+                    {% if advertencia %}{% include 'advertencias/_card_chamado.html' %}{% endif %}
+
                     <!-- Attachments Section -->
                     {% if ticket.attachments.exists %}
                         <div class="mb-6">
