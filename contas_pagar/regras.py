@@ -325,7 +325,10 @@ def montar_painel(ini, fim, titulos, saldos, bancos_cad=()):
         tits.append({'data_pagamento': _dia(t['data_pagamento']), 'vencimento': _dia(t.get('vencimento')),
                      'fornecedor': t.get('fornecedor') or '', 'filial': t.get('filial') or '',
                      'observacoes': t.get('observacoes') or '', 'tipo_macro': t.get('tipo_macro') or '',
-                     'banco': t.get('banco') or '', 'valor': _f(t.get('valor')), 'despesa': t.get('despesa') or ''})
+                     'banco': t.get('banco') or '', 'valor': _f(t.get('valor')), 'despesa': t.get('despesa') or '',
+                     # 08/12/2026: "ideal seria aparecer o plano de contas aí" — a despesa (conta analítica) e o grupo.
+                     'plano_conta': t.get('despesa') or t.get('plano') or '',
+                     'plano_grupo': (t.get('plano') or '') if t.get('plano') != t.get('despesa') else ''})
     por_banco = {}
     for s in saldos:
         b = por_banco.get(s['banco'])
@@ -367,8 +370,9 @@ def filtrar_titulos(titulos, banco=None, categoria=None, filial=None, busca='', 
             continue
         if filial and t['filial'] != filial:
             continue
-        if q and q not in ' '.join(str(t[k]) for k in ('fornecedor', 'filial', 'observacoes', 'despesa',
-                                                         'banco', 'tipo_macro')).lower():
+        if q and q not in ' '.join(str(t.get(k) or '') for k in ('fornecedor', 'filial', 'observacoes', 'despesa',
+                                                                   'banco', 'tipo_macro', 'plano_conta',
+                                                                   'plano_grupo')).lower():
             continue
         saida.append(t)
     return saida

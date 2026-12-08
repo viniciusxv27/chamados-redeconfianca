@@ -662,19 +662,24 @@ def titulo_novo(request, area):
     except (Invalido, servicos.RegraFinanceira, ValueError) as exc:
         messages.error(request, str(exc))
         return _voltar(request, f'financeiro:{area}')
+    # 08/12/2026: "Ao lançar um título: seria legal se aparecesse o número da despesa gerada" — o Nº vem do
+    # servicos.numerar(), gravado depois da criação: lê do banco.
+    numeros = sorted({n for n in Titulo.objects.filter(pk__in=[c.pk for c in criados])
+                      .values_list('numero', flat=True) if n})
+    rotulo = ('Nº ' + ', '.join(str(n) for n in numeros) + ' · ') if numeros else ''
     if despesa is not None:
         seguintes = DespesaMesTitulo.objects.filter(mes__despesa=despesa).exclude(titulo=criados[0]).count()
-        messages.success(request, f'Conta recorrente lançada: {criados[0].descricao}. Ela volta todo mês no dia '
+        messages.success(request, f'Conta recorrente lançada: {rotulo}{criados[0].descricao}. Ela volta todo mês no dia '
                                   f'{despesa.dia_vencimento}'
                                   + (f' ({seguintes} mês(es) seguinte(s) já lançado(s))' if seguintes else '')
                                   + '. Para parar, desative em Despesas recorrentes.')
         return _voltar(request, f'financeiro:{area}')
     if rateio:
-        messages.success(request, f'Lançado com rateio entre {len(rateio)} lojas: {len(criados)} título(s).')
+        messages.success(request, f'Lançado com rateio entre {len(rateio)} lojas: {rotulo}{len(criados)} título(s).')
     elif len(criados) > 1:
-        messages.success(request, f'{len(criados)} parcelas lançadas: {criados[0].descricao}.')
+        messages.success(request, f'{len(criados)} parcelas lançadas: {rotulo}{criados[0].descricao}.')
     else:
-        messages.success(request, f'Título lançado: {criados[0].descricao}.')
+        messages.success(request, f'Título lançado: {rotulo}{criados[0].descricao}.')
     return _voltar(request, f'financeiro:{area}')
 
 

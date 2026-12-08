@@ -362,6 +362,8 @@ def do_financeiro_no_periodo(ini, fim, publicados=(), ctx=None):
         return {'data_pagamento': dia.isoformat(), 'vencimento': tr['vencimento'], 'fornecedor': tr['fornecedor'],
                 'filial': tr['filial'], 'observacoes': tr['observacoes'], 'tipo_macro': tr['tipo_macro'],
                 'banco': tr['banco'], 'valor': regras.dinheiro(valor), 'despesa': tr['despesa'],
+                'plano_conta': f'{t.plano.codigo} · {t.plano.nome}' if t.plano_id else '',
+                'plano_grupo': t.plano.pai.nome if t.plano_id and t.plano.pai_id else '',
                 'origem': ORIGEM_FINANCEIRO, 'situacao_financeiro': situacao, 'titulo_id': t.pk}
 
     saida = []

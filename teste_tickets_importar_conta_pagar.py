@@ -228,6 +228,9 @@ with mock.patch.object(requests.Session, 'request', _sem_rede), mock.patch('requ
         d = r.json()
         tit = Titulo.objects.filter(numero_documento=f'CHAMADO {chamado.pk}').first()
         t('lançou', r.status_code == 200 and d['ok'] and tit is not None and d['titulo'] == tit.pk, r.content[:300])
+        tit.refresh_from_db()
+        t('a resposta traz o Nº do título (08/12/2026)', tit.numero and d['numero'] == f'Nº {tit.numero}'
+          and f'Nº {tit.numero}' in d['mensagem'], d.get('mensagem'))
         t('link do título', d['url'] == f'/financeiro/titulo/{tit.pk}/')
         t('título a pagar com os dados', tit.tipo == 'PAGAR' and tit.valor == Decimal('1234.56')
           and tit.pessoa_documento == '08179496000114' and tit.loja_id == loja.pk and tit.forma == 'PIX'
@@ -260,7 +263,8 @@ with mock.patch.object(requests.Session, 'request', _sem_rede), mock.patch('requ
         h = cl.get(f'/tickets/{chamado.pk}/').content.decode()
         t('lojista vê o botão e a loja obrigatória', 'id="cp-abrir"' in h and 'Escolha a loja' in h)
         r = cl.post(url, dict(base, loja=''), **aj)
-        t('sem loja: recusa', r.status_code == 400 and 'loja' in r.json()['mensagem'].lower())
+        # 07/12/2026 (24ba91f): o Financeiro passou a chamar a loja de "centro de custo".
+        t('sem loja: recusa', r.status_code == 400 and any(p in r.json()['mensagem'].lower() for p in ('loja', 'centro de custo')))
         r = cl.post(url, dict(base, loja=str(outra_loja.pk)), **aj)
         t('loja fora das liberadas: recusa', r.status_code == 400)
         r = cl.post(url, base, **aj)

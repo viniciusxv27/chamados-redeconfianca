@@ -57,7 +57,7 @@
         <thead><tr>
             {% if multi %}<th class="ordena" data-tipo="texto">Pagamento</th>{% endif %}
             <th class="ordena" data-tipo="texto">Vencimento</th><th class="ordena" data-tipo="texto">Fornecedor</th><th>Observações</th>
-            <th class="ordena" data-tipo="texto">Filial</th><th class="ordena" data-tipo="texto">Categoria</th>
+            <th class="ordena" data-tipo="texto">Filial</th><th class="ordena" data-tipo="texto">Categoria</th><th class="ordena" data-tipo="texto">Plano de contas</th>
             <th class="ordena num" data-tipo="num">Valor líquido ▲</th><th class="ordena" data-tipo="texto">Banco pagador</th></tr></thead>
         <tbody>
         {% for t in titulos %}
@@ -68,11 +68,12 @@
             <td class="obs">{{ t.observacoes }}</td>
             <td><a class="filtro" href="{{ t.url_fil }}" title="Filtrar por esta filial">{{ t.filial }}</a></td>
             <td><a class="filtro" href="{{ t.url_cat }}" title="Filtrar por esta categoria">{{ t.tipo_macro }}</a></td>
+            <td class="plano" data-v="{{ t.plano_conta }}">{% if t.plano_conta %}{{ t.plano_conta }}{% if t.plano_grupo %}<div class="mudo" style="font-size:11px">{{ t.plano_grupo }}</div>{% endif %}{% else %}<span class="mudo">—</span>{% endif %}</td>
             <td class="num" data-v="{{ t.valor|stringformat:'s' }}"><b>{{ t.valor|brl }}</b></td>
             <td><a class="filtro" href="{{ t.url_banco }}" title="{{ t.banco }}">{{ t.banco_nome }}</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="8" class="mudo" style="text-align:center;padding:24px">Nenhum título encontrado.</td></tr>
+        <tr><td colspan="9" class="mudo" style="text-align:center;padding:24px">Nenhum título encontrado.</td></tr>
         {% endfor %}
         </tbody>
     </table>

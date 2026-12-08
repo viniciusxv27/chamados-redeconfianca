@@ -8,9 +8,9 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
     {% if conta_pagar.ja %}
         <a href="{{ conta_pagar.url_titulo }}" id="cp-ja-importado"
            class="bg-green-50 text-green-800 border border-green-300 px-4 py-2 rounded-lg hover:bg-green-100 transition-colors text-sm sm:text-base flex items-center"
-           title="Título #{{ conta_pagar.ja.pk }} em /financeiro/pagar/">
+           title="{% if conta_pagar.ja.numero %}Nº {{ conta_pagar.ja.numero }}{% else %}Título #{{ conta_pagar.ja.pk }}{% endif %} em /financeiro/pagar/">
             <i class="fas fa-circle-check mr-2"></i>
-            Já importado · título #{{ conta_pagar.ja.pk }}
+            Já importado · {% if conta_pagar.ja.numero %}Nº {{ conta_pagar.ja.numero }}{% else %}título #{{ conta_pagar.ja.pk }}{% endif %}
         </a>
     {% else %}
         <button type="button" id="cp-abrir" onclick="cpAbrir()"
@@ -235,7 +235,7 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
                     link.id = 'cp-ja-importado';
                     link.className = 'bg-green-50 text-green-800 border border-green-300 px-4 py-2 rounded-lg hover:bg-green-100 transition-colors text-sm sm:text-base flex items-center';
                     link.innerHTML = '<i class="fas fa-circle-check mr-2"></i>';
-                    link.appendChild(document.createTextNode('Já importado · título #' + d.titulo));
+                    link.appendChild(document.createTextNode('Já importado · ' + (d.numero || ('título #' + d.titulo))));
                     botao.replaceWith(link);
                 }
             })

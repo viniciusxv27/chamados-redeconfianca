@@ -344,13 +344,21 @@ def contexto_do_chamado(ticket, user):
 
 
 # ── A importação ────────────────────────────────────────────────────────────
+def _numero_do_titulo(titulo):
+    """'Nº 123' (o número que o Financeiro mostra; vem do servicos.numerar, gravado depois da criação) — 08/12/2026."""
+    from financeiro.models import Titulo
+    numero = Titulo.objects.filter(pk=titulo.pk).values_list('numero', flat=True).first()
+    return f'Nº {numero}' if numero else f'título #{titulo.pk}'
+
+
 def _resposta(request, ok, mensagem, ticket, titulo=None, status=200):
     quer_json = (request.headers.get('X-Requested-With') == 'XMLHttpRequest'
                  or 'application/json' in request.headers.get('Accept', ''))
     url = reverse('financeiro:titulo', args=[titulo.pk]) if titulo is not None else ''
     if quer_json:
         return JsonResponse({'ok': ok, 'mensagem': mensagem, 'url': url,
-                             'titulo': titulo.pk if titulo is not None else None}, status=status)
+                             'titulo': titulo.pk if titulo is not None else None,
+                             'numero': _numero_do_titulo(titulo) if titulo is not None else ''}, status=status)
     (messages.success if ok else messages.error)(request, mensagem)
     return redirect('ticket_detail', ticket_id=ticket.pk)
 
@@ -391,7 +399,7 @@ def importar_conta_pagar_view(request, ticket_id):
             Ticket.objects.select_for_update().filter(pk=ticket.pk).first()   # um clique duplo não lança duas vezes
             ja = titulo_importado(ticket)
             if ja is not None:
-                return _resposta(request, False, f'Este chamado já foi importado (título #{ja.pk}).',
+                return _resposta(request, False, f'Este chamado já foi importado ({_numero_do_titulo(ja)}).',
                                  ticket, titulo=ja, status=409)
             campos = _ler_titulo(request, 'PAGAR')
             campos['numero_documento'] = marca(ticket)
@@ -407,4 +415,4 @@ def importar_conta_pagar_view(request, ticket_id):
     titulo = criados[0]
     log_action(request.user, 'TICKET_UPDATE',
                f'Chamado #{ticket.pk} importado como conta a pagar no Financeiro (título #{titulo.pk})', request)
-    return _resposta(request, True, f'Conta a pagar lançada no Financeiro: título #{titulo.pk}.', ticket, titulo=titulo)
+    return _resposta(request, True, f'Conta a pagar lançada no Financeiro: {_numero_do_titulo(titulo)}.', ticket, titulo=titulo)
