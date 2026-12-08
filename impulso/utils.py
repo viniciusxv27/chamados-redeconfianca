@@ -148,6 +148,22 @@ def get_gestores():
             .distinct().order_by('first_name', 'last_name'))
 
 
+def get_gestores_para_quem_cria(user):
+    """Gestores que quem cria a meta pode pôr como "Gestor responsável".
+
+    Os do grupo GESTORES (IMPULSO) e, sendo ele gestor do Impulso, ele mesmo —
+    também quando é gestor pelo módulo de acesso ou superuser e não está no
+    grupo. Sem isso a pessoa não se achava na lista e a meta ia para o primeiro
+    gestor dela. Pedido (08/12/2026): "Quando um gestor qualquer estiver
+    criando uma meta ele deve poder colocar ele mesmo como gestor".
+    """
+    gestores = get_gestores()
+    if not is_impulso_manager(user):
+        return gestores
+    return (User.objects.filter(Q(id__in=gestores.values('id')) | Q(id=user.id))
+            .order_by('first_name', 'last_name'))
+
+
 def get_adms_lojas():
     """Usuários ativos de ADM's LOJAS.
 

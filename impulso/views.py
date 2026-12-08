@@ -43,7 +43,7 @@ from .views_projetos_intel import ESTAGIOS as ESTAGIOS_INTEL, projetos_do_quadro
 from .utils import (
     FAIXAS, calcular_faixa, e_superadmin, faixa_info, get_adms_lojas, get_colaboradores,
     impulso_ciclos_required, pode_gerir_ciclos,
-    get_gestores, get_superadmins,
+    get_gestores, get_gestores_para_quem_cria, get_superadmins,
     get_colaboradores_do_gestor, get_gestores_do_setor, gestor_responsavel,
     is_impulso_manager, impulso_manager_required, impulso_member_required,
     impulso_member_or_superadmin_required,
@@ -795,7 +795,8 @@ def _contexto_do_form_da_meta(request, sou_gestor, sou_superadmin, sou_adm_loja,
         # só para o gestor: quem toca a tarefa é quem sabe com quem vai tocar.
         'colegas_parceria': _colegas_para_parceria(request.user),
         'gestores_do_setor': gestores_do_setor,
-        'gestores': get_gestores(),
+        # Gestor responsável: quem cria também aparece, mesmo fora do grupo.
+        'gestores': get_gestores_para_quem_cria(request.user),
         # Quem não é gestor escolhe para quem é a atividade: ele mesmo ou alguém
         # de ADM's LOJAS.
         'adms_lojas': (None if sou_gestor
@@ -861,7 +862,7 @@ def meta_create(request):
             #
             # A lista é validada no servidor: só gestor do Impulso entra, e a
             # falta de escolha (ou uma escolha inválida) cai em quem criou.
-            escolhido = get_gestores().filter(
+            escolhido = get_gestores_para_quem_cria(request.user).filter(
                 id=_int_or_none(request.POST.get('gestor'))).first()
             gestor = escolhido or request.user
             # Quem está em regras_por_usuario.CRIADORES_VINCULAM_AO_GESTOR_DO_COLABORADOR
