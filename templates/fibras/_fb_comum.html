@@ -106,23 +106,101 @@ window.FB = window.FB || (function () {
   });
 
   // Botões "copiar" (CPF sem pontos, nº da venda, protocolo) em qualquer tela do módulo.
+  // 08/12/2026 — pedido: "Adicionar CPF sem pontuações, para facilitar a busca do CPF e o botão de copiar ao
+  // lado". O navigator.clipboard só existe em conexão segura (HTTPS): fora dela o clique não fazia nada. Agora
+  // há o plano B (execCommand) e o próprio botão vira um "✓" por um instante, além do aviso.
+  function copiarPlanoB(v) {
+    var ta = document.createElement('textarea');
+    ta.value = v; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    var feito = false;
+    try { feito = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return feito ? Promise.resolve() : Promise.reject(new Error('copiar'));
+  }
+  function copiarTexto(v) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(v).catch(function () { return copiarPlanoB(v); });
+    }
+    return copiarPlanoB(v);
+  }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-copiar]');
     if (!b) return;
     e.preventDefault();
-    var v = b.getAttribute('data-copiar');
-    if (navigator.clipboard) navigator.clipboard.writeText(v).then(function () { toast('Copiado: ' + v, true); }, function () { toast('Não foi possível copiar.', false); });
+    var v = b.getAttribute('data-copiar'), ic = b.querySelector('i');
+    copiarTexto(v).then(function () {
+      toast('Copiado: ' + v, true);
+      b.classList.add('copiado');
+      if (ic) ic.className = 'fas fa-check';
+      clearTimeout(b._fbCopiado);
+      b._fbCopiado = setTimeout(function () { b.classList.remove('copiado'); if (ic) ic.className = 'far fa-copy'; }, 1600);
+    }, function () { toast('Não foi possível copiar: ' + v, false); });
   });
 
-  // Seta de voltar: volta para a tela anterior do portal; aberta direto (sem histórico), vai à lista.
+  // Seta de voltar (08/12/2026) — pedido: "adicionar setinha de voltar, que volte realmente pra atividade
+  // anterior ao invés de voltar para a página de início". Cada aba anota as telas do /fibras por onde passou
+  // (com os filtros da URL) e a seta volta para a tela anterior a esta. Recarregar ou gravar algo na tela (o
+  // POST volta para a mesma URL) não conta como tela nova: antes, depois de mudar o status no detalhe (ou com o
+  // detalhe aberto em outra aba), a seta caía na lista sem filtros. Entrou no módulo vindo de outra página do
+  // portal: a seta da primeira tela volta para ela. Aberta direto (link externo), vai à lista.
+  var PILHA = 'fibras:pilha', ORIGEM = 'fibras:origem', VOLTANDO = 'fibras:voltando';
+  function sLer(k, padrao) {
+    try { var v = sessionStorage.getItem(k); return v === null ? padrao : JSON.parse(v); } catch (e) { return padrao; }
+  }
+  function sGravar(k, v) {
+    try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+  function telaAtual() { return location.pathname + location.search; }
+  function doPortal(url) { return !!url && url.indexOf(location.origin + '/') === 0; }
+  function doModulo(url) { return doPortal(url) && url.indexOf(location.origin + '/fibras/') === 0; }
+  var voltou = false;
+  function registrarTela() {
+    var aqui = telaAtual(), p = sLer(PILHA, []), ref = document.referrer;
+    voltou = sLer(VOLTANDO, null) === aqui;
+    sGravar(VOLTANDO, null);
+    if (doPortal(ref) && !doModulo(ref)) {
+      // Chegou de outra página do portal: começa a trilha de novo, lembrando de onde veio.
+      p = [aqui];
+      sGravar(ORIGEM, ref);
+    } else {
+      var i = p.lastIndexOf(aqui);
+      if (i !== -1) p = p.slice(0, i + 1);   // recarregou, voltou ou o POST trouxe de volta
+      else {
+        if (!p.length) sGravar(ORIGEM, null);
+        p.push(aqui);
+      }
+    }
+    sGravar(PILHA, p.slice(-30));
+  }
+  registrarTela();
+  window.addEventListener('pageshow', function (e) { if (e.persisted) registrarTela(); });
+  function destinoVoltar() {
+    var p = sLer(PILHA, []), aqui = telaAtual();
+    if (p.length && p[p.length - 1] === aqui) p.pop();
+    if (p.length) return p[p.length - 1];
+    var origem = sLer(ORIGEM, null);
+    if (origem) return origem;
+    var ref = document.referrer;   // ex.: detalhe aberto em outra aba a partir da lista
+    return doPortal(ref) && ref !== location.href ? ref : null;
+  }
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('[data-fb-voltar]');
-    if (!a) return;
-    var deOndeVeio = document.referrer && document.referrer.indexOf(location.origin) === 0 && document.referrer !== location.href;
-    if (deOndeVeio && history.length > 1) { e.preventDefault(); history.back(); }
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    var destino = destinoVoltar();
+    if (!destino) return;   // sem tela anterior: segue o link (a lista)
+    e.preventDefault();
+    var url = destino.charAt(0) === '/' ? location.origin + destino : destino;
+    sGravar(VOLTANDO, destino.charAt(0) === '/' ? destino : destino.replace(location.origin, ''));
+    // Se a anterior é a página de onde o navegador veio, o "voltar" dele devolve a tela como estava (rolagem,
+    // busca); senão (ex.: depois de um POST), abre o endereço anotado, com os filtros dela.
+    if (history.length > 1 && document.referrer === url) history.back();
+    else location.href = url;
   });
 
-  return { esc: esc, toast: toast, csrf: csrf, brl: brl, int: int, contar: contar, guardar: guardar, ler: ler, normalizar: normalizar };
+  return { esc: esc, toast: toast, csrf: csrf, brl: brl, int: int, contar: contar, guardar: guardar, ler: ler, normalizar: normalizar,
+           sessao: { ler: sLer, gravar: sGravar }, tela: telaAtual, voltou: function () { return voltou; } };
 })();
 </script>
 {% if messages %}<script type="application/json" id="fb-mensagens">[{% for m in messages %}{"texto": "{{ m|escapejs }}", "tag": "{{ m.tags|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]</script>{% endif %}

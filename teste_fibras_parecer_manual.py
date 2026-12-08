@@ -121,8 +121,9 @@ try:
       (fm.data_agendamento, fa.data_agendamento))
     t('guardada também na Esteira', EsteiraVenda.objects.get(ordem='7311111111').data_agenda == date(2031, 4, 9))
     lista = ci.get('/fibras/?de=2031-04-01&ate=2031-04-30').content.decode()
-    t('lista tem a coluna Agendamento com a data', 'data-ord="agenda"' in lista and '09/04/2031' in lista
-      and 'data-agenda="2031-04-09"' in lista)
+    # Quem pode mudar o status vê a data no campo editável (value="aaaa-mm-dd"); quem só vê, dd/mm/aaaa.
+    t('lista tem a coluna Data de agendamento com a data', 'data-ord="agenda"' in lista
+      and ('09/04/2031' in lista or 'value="2031-04-09"' in lista) and 'data-agenda="2031-04-09"' in lista)
     t('detalhe mostra a data de agendamento', '09/04/2031' in ci.get(f'/fibras/{fm.pk}/').content.decode())
 
     print('\n== CPF SEM PONTOS ==')

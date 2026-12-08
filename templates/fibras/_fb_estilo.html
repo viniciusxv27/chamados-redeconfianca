@@ -74,6 +74,17 @@ html.dark .fb {
 .fb-seta-voltar:hover { color: var(--fb-pri) !important; }
 .fb-copiar { border: 0; background: var(--fb-campo); color: var(--fb-suave-2); border-radius: 7px; width: 24px; height: 24px; cursor: pointer; font-size: 11px; vertical-align: middle; }
 .fb-copiar:hover { color: var(--fb-pri); }
+.fb-copiar.copiado { color: var(--fb-verde); background: color-mix(in srgb, var(--fb-verde) 14%, transparent); }
+/* CPF só com os números + copiar (08/12/2026) */
+.fb-cpf { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* Data de agendamento editável na linha (08/12/2026): borda verde ao gravar, vermelha se falhar */
+.fb-ag-input { font-size: 12px; padding: 2px 4px; border: 1px solid var(--fb-borda, #d1d5db); border-radius: 6px; background: transparent; color: inherit; transition: border-color .2s, box-shadow .2s; }
+.fb-ag-input.gravando { opacity: .6; cursor: progress; }
+.fb-ag-input.gravou { border-color: var(--fb-verde); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fb-verde) 25%, transparent); }
+.fb-ag-input.falhou { border-color: var(--fb-vermelho); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fb-vermelho) 25%, transparent); }
+.fb-ag-estado { display: block; font-size: 11px; font-weight: 600; margin-top: 2px; }
+.fb-ag-estado.ok { color: var(--fb-verde); }
+.fb-ag-estado.erro { color: var(--fb-vermelho); }
 .fb-manual { color: #b45309; font-weight: 600; white-space: nowrap; }
 html.dark .fb-manual { color: #fbbf24; }
 .fb-barra-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }

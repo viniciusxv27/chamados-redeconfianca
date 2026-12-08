@@ -132,6 +132,7 @@ html.dark .fb-novo { color: #A5B4FC; }
   .fb-tabela td.cel-cliente { grid-column: 1 / -1; font-size: 15px; order: -2; }
   .fb-tabela td.cel-cliente::before, .fb-tabela td.cel-acao::before, .fb-tabela td.cel-status::before { display: none; }
   .fb-tabela td.cel-status { order: -1; grid-column: 1 / -1; }
+  .fb-tabela td.cel-agenda { order: -1; grid-column: 1 / -1; }   /* no celular, a data de agendamento logo abaixo do status */
   .fb-tabela td.cel-retorno, .fb-tabela td.cel-plano, .fb-tabela td.cel-porque { grid-column: 1 / -1; max-width: none; }
   .fb-tabela td.cel-acao { grid-column: 1 / -1; }
   .fb-tabela td.cel-acao .fb-abrir { width: 100%; justify-content: center; padding: 8px; }
@@ -312,8 +313,9 @@ html.dark .fb-novo { color: #A5B4FC; }
           <th scope="col" class="num"><button type="button" data-ord="valor" data-tipo="num">Valor <i class="fas fa-sort" aria-hidden="true"></i></button></th>
           <th scope="col"><button type="button" data-ord="vendedor">Vendedor / PDV <i class="fas fa-sort" aria-hidden="true"></i></button></th>
           <th scope="col"><button type="button" data-ord="data">Data <i class="fas fa-sort" aria-hidden="true"></i></button></th>
-          <th scope="col"><button type="button" data-ord="agenda" title="Data de agendamento da instalação (coluna DATA_AGENDA da Esteira Vivo)">Agendamento <i class="fas fa-sort" aria-hidden="true"></i></button></th>
           <th scope="col" class="centro"><button type="button" data-ord="status">Status <i class="fas fa-sort" aria-hidden="true"></i></button></th>
+          {# 08/12/2026 — pedido: "adicionar coluna "data de agendamento" ao lado da coluna "status"": logo depois do Status, editável na linha. #}
+          <th scope="col"><button type="button" data-ord="agenda" title="Data de agendamento da instalação (vem da coluna DATA_AGENDA da Esteira Vivo; editável: o cliente pode trocar a data)">Data de agendamento <i class="fas fa-sort" aria-hidden="true"></i></button></th>
           <th scope="col" title="Por que a venda está nesta categoria">Por quê</th>
           <th scope="col">Retorno Myrella</th>
           <th scope="col"><span class="sr-only">Ações</span></th>
@@ -336,13 +338,13 @@ html.dark .fb-novo { color: #A5B4FC; }
           </td>
           <td data-label="Ordem" class="mono cel-ordem">{% if f.ordem_vinculada %}{{ f.ordem_vinculada }}{% else %}<span title="Sem ORDEM da Esteira vinculada" style="color:var(--fb-suave)">—</span>{% endif %}{% if f.numero_protocolo and f.numero_protocolo != f.ordem_vinculada %}<span class="sub" title="Protocolo da venda">prot. {{ f.numero_protocolo }}</span>{% endif %}{% if f.ordem_vinculada and f.assertividade %}<span class="sub"><span class="fb-tag {% if f.assertividade == 'Alta' %}alta{% elif f.assertividade == 'Manual' %}manual{% elif f.assertividade == 'Média' %}media{% else %}baixa{% endif %}" title="Assertividade do cruzamento com a Esteira Vivo">{{ f.assertividade }}</span>{% if f.conferencia_endereco == 'Divergente' or f.conferencia_endereco == 'Parcialmente divergente' %} <span class="fb-end-div" title="{{ f.detalhe_endereco }}"><i class="fas fa-location-dot" aria-hidden="true"></i> endereço</span>{% endif %}</span>{% elif f.e_b2b %}<span class="sub"><span class="fb-tag b2b" title="Cliente com CNPJ: a Esteira Vivo só traz B2C">B2B</span></span>{% endif %}</td>
           <td data-label="Cliente" class="cel-cliente forte">{{ f.cliente|default:"—" }}{% if f.endereco %}<span class="sub" style="font-weight:400" title="{{ f.endereco }}">{{ f.endereco|truncatechars:60 }}</span>{% endif %}</td>
-          <td data-label="CPF / Acesso" style="font-size:12px" class="mono">{{ f.cpf_digitos|default:"—" }}{% if f.cpf_digitos %} <button type="button" class="fb-copiar" data-copiar="{{ f.cpf_digitos }}" aria-label="Copiar CPF {{ f.cpf_digitos }}" title="Copiar"><i class="far fa-copy" aria-hidden="true"></i></button>{% endif %}<span class="sub">{{ f.numero_acesso }}</span></td>
+          <td data-label="CPF / Acesso" style="font-size:12px" class="mono">{% if f.cpf_digitos %}<span class="fb-cpf"><span title="CPF/CNPJ só com os números">{{ f.cpf_digitos }}</span><button type="button" class="fb-copiar" data-copiar="{{ f.cpf_digitos }}" aria-label="Copiar CPF {{ f.cpf_digitos }}" title="Copiar CPF (só números)"><i class="far fa-copy" aria-hidden="true"></i></button></span>{% else %}—{% endif %}<span class="sub">{{ f.numero_acesso }}</span></td>
           <td data-label="Plano" class="cel-plano" style="font-size:12px" title="{{ f.plano }}">{{ f.plano|truncatechars:35 }}</td>
           <td data-label="Valor" class="num valor">R$ {{ f.valor|floatformat:"2g" }}</td>
           <td data-label="Vendedor / PDV" style="font-size:12px">{{ f.vendedor }}<span class="sub">{{ f.pdv }}</span></td>
           <td data-label="Data" style="font-size:12px;white-space:nowrap">{{ f.data_da_venda|date:"d/m/Y" }}</td>
-          <td data-label="Agendamento" style="font-size:12px;white-space:nowrap">{% if fb_pode.status_alterar %}<input type="date" class="fb-ag-input" value="{{ f.data_agendamento|date:'Y-m-d' }}" data-mudar-agenda data-antes="{{ f.data_agendamento|date:'Y-m-d' }}" min="2000-01-01" max="2100-12-31" aria-label="Agendamento da venda {{ f.numero_da_venda }}" title="Data de agendamento (vazio limpa)" style="font-size:12px;padding:2px 4px;border:1px solid var(--fb-borda,#d1d5db);border-radius:6px;background:transparent;color:inherit">{% else %}{{ f.data_agendamento|date:"d/m/Y"|default:"—" }}{% endif %}{% if f.agendamento_manual %}<span class="sub fb-manual" data-agenda-manual title="Agendamento definido à mão: a importação da Esteira não troca"><i class="fas fa-hand" aria-hidden="true"></i> manual</span>{% endif %}</td>
           <td data-label="Status" class="centro cel-status">{% if fb_pode.status_alterar %}<select class="fb-st-select" data-st="{{ f.status }}" data-mudar-status aria-label="Status da venda {{ f.numero_da_venda }}">{% if f.status == 'pendente' %}<option value="pendente" selected disabled>Pendente (reclassificar)</option>{% endif %}{% for k, l in status_escolha %}<option value="{{ k }}" {% if k == f.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% else %}<span class="st-pill" data-st="{{ f.status }}">{{ f.get_status_display }}</span>{% endif %}{% if f.status_manual %}<span class="sub fb-manual" title="Status definido à mão: a importação da Esteira não troca{% if f.status_esteira and f.status_esteira != f.status %} (a Esteira diz: {{ f.status_planilha_raw }}){% endif %}"><i class="fas fa-hand" aria-hidden="true"></i> manual</span>{% endif %}{% if f.coluna == 'nao_localizado' %}<span class="sub" title="Fora da última planilha da Esteira">não localizado</span>{% endif %}{% if f.status == 'pendente' %}<span class="sub fb-alerta-pend" title="&quot;Pendente&quot; saiu: escolha um dos pendentes (agendamento, retenção, instalação, enriquecimento ou técnica)"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> reclassificar</span>{% endif %}</td>
+          <td data-label="Data de agendamento" class="cel-agenda" style="font-size:12px;white-space:nowrap">{% if fb_pode.status_alterar %}<input type="date" class="fb-ag-input" value="{{ f.data_agendamento|date:'Y-m-d' }}" data-mudar-agenda data-antes="{{ f.data_agendamento|date:'Y-m-d' }}" min="2000-01-01" max="2100-12-31" aria-label="Data de agendamento da venda {{ f.numero_da_venda }}" title="Data de agendamento (o cliente trocou a data? Mude aqui; vazio limpa)">{% else %}{{ f.data_agendamento|date:"d/m/Y"|default:"—" }}{% endif %}{% if f.agendamento_manual %}<span class="sub fb-manual" data-agenda-manual title="Agendamento definido à mão: a importação da Esteira não troca"><i class="fas fa-hand" aria-hidden="true"></i> manual</span>{% endif %}</td>
           <td data-label="Por quê" class="cel-porque"><span class="fb-porque-frase">{{ f.porque }}</span>{% if f.porque_detalhes %}<details class="fb-porque"><summary>ver detalhes</summary><ul>{% for d in f.porque_detalhes %}<li>{{ d }}</li>{% endfor %}</ul></details>{% endif %}</td>
           <td data-label="Retorno Myrella" class="retorno cel-retorno" title="{{ f.retorno_myrella }}">{{ f.retorno_myrella|truncatechars:60 }}</td>
           <td class="num cel-acao"><a href="{% url 'fibras:detail' f.pk %}" class="fb-abrir">Abrir <i class="fas fa-arrow-right" aria-hidden="true"></i></a></td>
@@ -422,10 +424,15 @@ html.dark .fb-novo { color: #A5B4FC; }
   }
 
   function aplicar() {
-    var termos = FB.normalizar(busca.value.trim()).split(/\s+/).filter(Boolean);
+    var termos = FB.normalizar(busca.value.trim()).split(/\s+/).filter(Boolean).map(function (t) {
+      // CPF colado com pontos (090.260.267-57) acha o CPF só com os números, e vice-versa (08/12/2026).
+      return { t: t, dig: /^[\d.\/-]+$/.test(t) && /[.\/-]/.test(t) ? t.replace(/\D/g, '') : '' };
+    });
     var vis = 0, soma = 0, porCol = {}, totQ = 0, totV = 0;
     linhas.forEach(function (tr) {
-      var casa = passaValidacao(tr) && termos.every(function (t) { return tr._busca.indexOf(t) !== -1; });
+      var casa = passaValidacao(tr) && termos.every(function (x) {
+        return tr._busca.indexOf(x.t) !== -1 || (x.dig && tr._busca.indexOf(x.dig) !== -1);
+      });
       var v = parseFloat(tr.dataset.valor) || 0;
       if (casa) {
         var c = porCol[tr.dataset.col] || (porCol[tr.dataset.col] = { q: 0, v: 0 });
@@ -565,24 +572,81 @@ html.dark .fb-novo { color: #A5B4FC; }
       .then(function () { sel.disabled = false; });
   });
 
-  /* Agendamento na própria linha: grava ao escolher a data (vazio limpa). */
+  /* Data de agendamento na própria linha: grava ao escolher a data (vazio limpa), sem recarregar a página.
+     08/12/2026 — pedido: "Os dados da coluna de data de agendamento precisam ser editáveis, já que ocorre do
+     cliente trocar a data de instalação". Digitando a data, o ano passa por 0002, 0020… e cada um disparava
+     uma gravação recusada: agora espera a data ficar completa (ou o campo perder o foco) e mostra na própria
+     célula "salvo" ou o erro. */
   var urlAgenda = (document.getElementById('fbUrlAgenda') || { dataset: {} }).dataset.url || '';
-  tbody.addEventListener('change', function (e) {
-    var inp = e.target.closest('[data-mudar-agenda]'); if (!inp) return;
-    var tr = inp.closest('tr[data-pk]'), antes = inp.dataset.antes || '';
-    inp.disabled = true;
-    var corpo = new FormData(); corpo.append('data_agendamento', inp.value);
+  function agendaCompleta(v) { return !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && +v.slice(0, 4) >= 2000 && +v.slice(0, 4) <= 2100); }
+  /* Data pela metade (dia/mês/ano faltando): o navegador dá value vazio e marca badInput — não é "limpar". */
+  function agendaPelaMetade(inp) { return !!(inp.validity && inp.validity.badInput); }
+  function agendaEstado(inp, classe, texto) {
+    var td = inp.closest('td'), s = td.querySelector('.fb-ag-estado');
+    inp.classList.remove('gravou', 'falhou');
+    if (s) s.remove();
+    clearTimeout(inp._fbEstado);
+    if (!classe) return;
+    inp.classList.add(classe === 'ok' ? 'gravou' : 'falhou');
+    s = document.createElement('span');
+    s.className = 'fb-ag-estado ' + classe; s.setAttribute('role', 'status'); s.textContent = texto;
+    inp.insertAdjacentElement('afterend', s);
+    inp._fbEstado = setTimeout(function () { agendaEstado(inp, ''); }, classe === 'ok' ? 2500 : 6000);
+  }
+  function gravarAgenda(inp) {
+    clearTimeout(inp._fbTimer); inp._fbTimer = null;
+    var tr = inp.closest('tr[data-pk]'), antes = inp.dataset.antes || '', valor = inp.value;
+    if (inp.classList.contains('gravando')) return;
+    if (agendaPelaMetade(inp) || !agendaCompleta(valor)) {
+      inp.value = antes;
+      agendaEstado(inp, 'erro', 'Data inválida');
+      FB.toast('Data de agendamento inválida ou incompleta (use uma data entre 2000 e 2100).', false);
+      return;
+    }
+    if (valor === antes) return;
+    inp.classList.add('gravando'); agendaEstado(inp, '');
+    var corpo = new FormData(); corpo.append('data_agendamento', valor);
     fetch(urlAgenda.replace(/\/0\/agendamento\/ajax\/$/, '/' + tr.dataset.pk + '/agendamento/ajax/'), {
       method: 'POST', body: corpo, credentials: 'same-origin', headers: { 'X-CSRFToken': FB.csrf() || tokenCsrf, 'X-Requested-With': 'XMLHttpRequest' }
-    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok && j.ok, j: j }; }); })
+    }).then(function (r) {
+      return r.json().catch(function () { return { ok: false, error: 'Resposta inválida do servidor (' + r.status + ').' }; })
+        .then(function (j) { return { ok: r.ok && j.ok, j: j, status: r.status }; });
+    })
       .then(function (res) {
-        if (!res.ok) throw new Error(res.j.error || 'Não foi possível gravar o agendamento.');
-        inp.value = inp.dataset.antes = res.j.data_agendamento; tr.dataset.agenda = res.j.data_agendamento;
+        if (!res.ok) throw new Error(res.status === 403 ? 'Sem permissão para mudar o agendamento.' : (res.j.error || 'Não foi possível gravar o agendamento.'));
+        inp.dataset.antes = res.j.data_agendamento; tr.dataset.agenda = res.j.data_agendamento;
+        if (inp.value === valor) inp.value = res.j.data_agendamento;
         if (res.j.agendamento_manual) fbSeloManual(inp.closest('td'), 'data-agenda-manual', 'Agendamento definido à mão: a importação da Esteira não troca');
+        agendaEstado(inp, 'ok', 'Salvo');
         FB.toast('Venda ' + tr.dataset.venda + ': agendamento ' + (res.j.data_agendamento_fmt || 'removido') + '.', true);
       })
-      .catch(function (err) { inp.value = antes; FB.toast(err.message, false); })
-      .then(function () { inp.disabled = false; });
+      .catch(function (err) {
+        if (inp.value === valor) inp.value = antes;
+        agendaEstado(inp, 'erro', 'Não salvou');
+        FB.toast(err.message || 'Não foi possível gravar o agendamento.', false);
+      })
+      .then(function () {
+        inp.classList.remove('gravando');
+        // Mudou de novo enquanto gravava: grava a última escolha.
+        if (inp.value !== (inp.dataset.antes || '') && !agendaPelaMetade(inp) && agendaCompleta(inp.value) && document.activeElement !== inp) gravarAgenda(inp);
+      });
+  }
+  tbody.addEventListener('change', function (e) {
+    var inp = e.target.closest('[data-mudar-agenda]'); if (!inp) return;
+    clearTimeout(inp._fbTimer); inp._fbTimer = null;
+    // Ainda digitando (ano 0002…) ou apagando: espera. Data apagada só grava ao sair do campo (ou Enter).
+    if (!inp.value || agendaPelaMetade(inp) || !agendaCompleta(inp.value)) return;
+    // Espera um instante (quem digita pode ainda estar mexendo no dia ou no mês); sair do campo grava na hora.
+    inp._fbTimer = setTimeout(function () { gravarAgenda(inp); }, 800);
+  });
+  tbody.addEventListener('focusout', function (e) {
+    var inp = e.target.closest && e.target.closest('[data-mudar-agenda]'); if (!inp) return;
+    if (inp.value !== (inp.dataset.antes || '') || agendaPelaMetade(inp)) gravarAgenda(inp);
+  });
+  tbody.addEventListener('keydown', function (e) {
+    var inp = e.target.closest && e.target.closest('[data-mudar-agenda]'); if (!inp) return;
+    if (e.key === 'Enter') { e.preventDefault(); gravarAgenda(inp); }
+    else if (e.key === 'Escape') { clearTimeout(inp._fbTimer); inp.value = inp.dataset.antes || ''; inp.blur(); }
   });
 
   /* Linha inteira abre a fibra (o link "Abrir" continua sendo o alvo acessível) */
@@ -640,7 +704,27 @@ html.dark .fb-novo { color: #A5B4FC; }
     document.querySelectorAll('#fbIncLista .fb-inc-item').forEach(function (it) { it.hidden = q && FB.normalizar(it.dataset.busca).indexOf(q) === -1; });
   });
 
+  /* Voltou pela seta (08/12/2026): a lista reabre como estava — busca, contador e indicador clicados e a
+     rolagem —, e não do zero. Fica guardado só nesta aba (sessionStorage). */
+  var chaveEstado = 'fibras:estado:' + FB.tela();
+  window.addEventListener('pagehide', function () {
+    FB.sessao.gravar(chaveEstado, { busca: busca.value, st: stAtivo, v: vFiltro, y: Math.round(window.scrollY || 0) });
+  });
+  var estado = FB.voltou() ? FB.sessao.ler(chaveEstado, null) : null;
+  if (estado) {
+    busca.value = estado.busca || '';
+    stAtivo = estado.st || '';
+    vFiltro = estado.v || '';
+    if (kpis) kpis.querySelectorAll('[data-chip]').forEach(function (x) {
+      var on = x.dataset.chip === stAtivo;
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      x.classList.toggle('ativo', on && !!stAtivo);
+    });
+    marcarValidacao();
+  }
+
   aplicar();
+  if (estado && estado.y) window.scrollTo(0, estado.y);
 })();
 </script>
 {% endblock %}

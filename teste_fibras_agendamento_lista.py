@@ -167,5 +167,40 @@ t('GET não vale', cv.get(URL(f_loja.pk)).status_code == 405)
 r = cs.post(URL(f_fora.pk), {'data_agendamento': '2026-12-02'}, **AJ)
 t('SUPERADMIN edita qualquer venda', r.status_code == 200)
 
+# 08/12/2026 — pedido: CPF sem pontuação com copiar, seta de voltar de verdade e "Data de agendamento" ao lado
+# do Status, editável.
+print('Lista: coluna "Data de agendamento", CPF só com números e seta de voltar')
+import re
+
+Fibra.objects.filter(pk=f_loja.pk).update(cpf='090.260.267-57')
+h = cs.get('/fibras/?periodo=todos').content.decode()
+cab = re.findall(r'<th scope="col"[^>]*>(?:<button[^>]*>)?([^<]+)', h)
+cab = [c.strip() for c in cab]
+t('"Data de agendamento" logo depois de "Status"', 'Status' in cab and cab.index('Data de agendamento') == cab.index('Status') + 1,
+  cab)
+t('"Agendamento" saiu de antes do Status', 'Agendamento' not in cab, cab)
+linha = h[h.index('data-venda="ZZF0002"'):]
+linha = linha[:linha.index('</tr>')]
+tds = re.findall(r'<td data-label="([^"]+)"', linha)
+t('célula da data logo depois da de status', tds.index('Data de agendamento') == tds.index('Status') + 1, tds)
+t('ordenar pela data de agendamento continua', 'data-ord="agenda"' in h)
+celulas = linha.split('data-busca=', 1)[1].split('">', 1)[1]
+t('CPF aparece só com os números', '09026026757' in celulas and '090.260.267-57' not in celulas, celulas[:300])
+t('botão de copiar o CPF ao lado', 'data-copiar="09026026757"' in linha and 'class="fb-cpf"' in linha)
+t('busca aceita o CPF com ou sem pontos', '090.260.267-57' in linha and '09026026757' in linha
+  and 'x.dig && tr._busca.indexOf(x.dig)' in h)
+t('copiar funciona sem HTTPS (plano B) e mostra "copiado"', "execCommand('copy')" in h and "classList.add('copiado')" in h)
+t('seta de voltar com a trilha da aba', 'data-fb-voltar' in h and "'fibras:pilha'" in h and 'history.back()' in h)
+t('lista volta como estava (busca/contador/rolagem)', "'fibras:estado:'" in h and 'FB.voltou()' in h)
+t('data digitada pela metade não grava', 'validity.badInput' in h)
+t('estado salvo/erro na própria célula', 'fb-ag-estado' in h)
+t('vendedor também vê a coluna nova',
+  'data-label="Data de agendamento"' in cv.get('/fibras/?periodo=todos').content.decode())
+hd = cs.get(f'/fibras/{f_loja.pk}/').content.decode()
+t('detalhe: CPF só números + copiar', 'CPF 09026026757' in hd and 'data-copiar="09026026757"' in hd)
+t('detalhe: seta de voltar usa a trilha', 'data-fb-voltar' in hd and "'fibras:pilha'" in hd)
+ha = cs.get('/fibras/acessos/').content.decode()
+t('acessos: a seta do topo também usa a trilha', 'data-fb-voltar' in ha and "'fibras:pilha'" in ha)
+
 print(f'\n{ok} OK, {fail} falha(s)')
 sys.exit(1 if fail else 0)
