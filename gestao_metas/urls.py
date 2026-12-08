@@ -20,4 +20,5 @@ urlpatterns = [
     path('<str:codigo>/historico/', views.historico, name='historico'),
     path('<str:codigo>/realizado-agora/', views.realizado_agora, name='realizado_agora'),
     path('<str:codigo>/importar-power-bi/', views.importar_power_bi, name='importar_power_bi'),
+    path('<str:codigo>/importar-power-bi/exportar/', views.exportar_metas_cn, name='exportar_metas_cn'),
 ]

@@ -457,6 +457,24 @@ def acessos(request):
 
 @login_required
 @exige(editar=True)
+def exportar_metas_cn(request, codigo):
+    """Botão "Exportar meta" da prévia (08/12/2026): as metas no modelo METAS-CN (gestao_metas/exportar_metas_cn.py)."""
+    from . import exportar_metas_cn as modelo, power_bi_sync
+    comp = _competencia(codigo)
+    if not comp.fechada:
+        messages.error(request, 'Feche a competência antes de exportar as metas.')
+        return redirect('gestao_metas:competencia', codigo=comp.codigo)
+    conteudo = modelo.gerar(comp, power_bi_sync.previa(comp, request.user))
+    nome = 'METAS-CN {:02d}.{} {}.xlsx'.format(comp.mes.month, comp.mes.year,
+                                                servicos.MESES_LONGOS[comp.mes.month - 1].capitalize())
+    resposta = HttpResponse(conteudo,
+                            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = 'attachment; filename="{}"'.format(nome)
+    return resposta
+
+
+@login_required
+@exige(editar=True)
 def importar_power_bi(request, codigo):
     """Competência fechada → mês em /power-bi/manage/metas/, com prévia ajustável (02/12/2026)."""
     from decimal import Decimal

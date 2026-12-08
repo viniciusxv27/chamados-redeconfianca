@@ -9,6 +9,7 @@
         <div><h1>Importar metas de {{ titulo_mes }}</h1>
             <p>Prévia do que vai para o Power BI (<a href="{% url 'power_bi:manage_goals' %}" style="text-decoration:underline">metas do mês</a>). Nada foi gravado ainda.</p></div></div>
     <div class="gm-acoes">
+        <a class="gm-botao" href="{% url 'gestao_metas:exportar_metas_cn' comp.codigo %}" title="As metas desta prévia no modelo METAS-CN (meta, meta por dia útil e acumulada de cada consultor)"><i class="fas fa-file-excel"></i>Exportar meta</a>
         <a class="gm-botao" href="{% url 'gestao_metas:competencia' comp.codigo %}"><i class="fas fa-arrow-left"></i>Voltar</a>
     </div>
 </header>
