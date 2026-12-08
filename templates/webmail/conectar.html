@@ -38,8 +38,14 @@
                 <div><strong>A senha do e-mail mudou.</strong> O servidor recusou a senha guardada — entre de novo com a senha atual.</div>
             </div>
             {% endif %}
+            {% if nova %}
+            <a href="{% url 'webmail:caixa' %}" class="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-orange-600 mb-4"><i class="fas fa-arrow-left text-xs"></i>Voltar para a caixa</a>
+            <h2 class="text-xl font-bold text-gray-900">Adicionar outro e-mail</h2>
+            <p class="text-sm text-gray-500 mt-1">Ele fica junto dos que você já ligou; troque entre eles clicando no seu nome, no topo da caixa.</p>
+            {% else %}
             <h2 class="text-xl font-bold text-gray-900">Conectar meu e-mail</h2>
             <p class="text-sm text-gray-500 mt-1">Use o endereço e a senha do seu e-mail{% if dominio %} <strong>@{{ dominio }}</strong>{% endif %}.</p>
+            {% endif %}
 
             <form method="post" action="{% url 'webmail:conectar' %}" class="mt-7 space-y-5" id="wmFormEntrar">
                 {% csrf_token %}
@@ -68,6 +74,22 @@
                     <i class="fas fa-plug"></i><span>Conectar</span>
                 </button>
             </form>
+
+            {% if outras %}
+            <div class="mt-7">
+                <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">{% if nova %}Já ligados{% else %}Ou abra outro e-mail seu{% endif %}</p>
+                <div class="space-y-1.5">
+                {% for c in outras %}
+                    <form method="post" action="{% url 'webmail:trocar' %}" class="flex items-center gap-3 px-3 py-2 rounded-xl border border-gray-100">
+                        {% csrf_token %}<input type="hidden" name="conta" value="{{ c.pk }}">
+                        <i class="fas fa-envelope text-gray-400"></i>
+                        <span class="flex-1 min-w-0 text-sm text-gray-800 truncate">{{ c.email }}{% if c.senha_recusada %} <span class="text-xs text-amber-600">(senha mudou)</span>{% endif %}</span>
+                        <button type="submit" class="text-sm font-semibold text-orange-600 hover:text-orange-700">Abrir</button>
+                    </form>
+                {% endfor %}
+                </div>
+            </div>
+            {% endif %}
 
             <div class="mt-7 pt-6 border-t border-gray-100 text-xs text-gray-500 space-y-2 leading-relaxed">
                 <p><i class="fas fa-lock text-gray-400 mr-1.5"></i>A senha é conferida direto no servidor <strong>{{ servidor }}</strong> e guardada <strong>cifrada</strong>, só para o portal abrir sua caixa. Ninguém do portal consegue vê-la.</p>

@@ -7,13 +7,16 @@ from django.utils import timezone
 class ContaEmail(models.Model):
     """Credencial da caixa no servidor de e-mail (poste.io).
 
+    Uma pessoa pode ligar mais de um e-mail (08/12/2026) e troca entre eles pelo nome no topo da
+    caixa. ``em_uso`` marca a que a caixa abre; as outras ficam guardadas.
+
     A senha fica cifrada (webmail/seguranca.py) e nunca volta para a tela.
     ``credencial_em`` muda a cada senha nova: é ela que invalida a conexão IMAP
     aberta com a senha antiga.
     """
 
-    usuario = models.OneToOneField(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='conta_email',
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='contas_email',
         verbose_name='Usuário do portal')
     email = models.EmailField(verbose_name='E-mail institucional', db_index=True)
     senha_cifrada = models.TextField(verbose_name='Senha (cifrada)')
@@ -27,6 +30,9 @@ class ContaEmail(models.Model):
     avisar_novos = models.BooleanField(
         default=True, db_default=True, verbose_name='Avisar e-mail novo',
         help_text='Push no celular e no computador quando chega e-mail na caixa de entrada.')
+    em_uso = models.BooleanField(
+        default=False, db_default=False, verbose_name='Em uso',
+        help_text='A conta que a caixa abre quando a pessoa tem mais de um e-mail ligado.')
     ultimo_acesso = models.DateTimeField(null=True, blank=True, verbose_name='Último acesso')
     ultimo_erro = models.CharField(max_length=300, blank=True, default='', verbose_name='Último erro')
     criada_em = models.DateTimeField(auto_now_add=True)
@@ -35,7 +41,9 @@ class ContaEmail(models.Model):
     class Meta:
         verbose_name = 'Conta de e-mail'
         verbose_name_plural = 'Contas de e-mail'
-        ordering = ['email']
+        # A em uso primeiro: quem pega ".first()" da pessoa (caixa, app, menu) pega a que ela escolheu.
+        ordering = ['-em_uso', 'email']
+        constraints = [models.UniqueConstraint(fields=['usuario', 'email'], name='webmail_conta_usuario_email')]
 
     def __str__(self):
         return f'{self.email} ({self.usuario})'

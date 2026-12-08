@@ -35,7 +35,20 @@ def _dominios():
 
 
 def _conta(request):
+    """A conta em uso (a ordenação põe ``em_uso`` primeiro)."""
     return ContaEmail.objects.filter(usuario=request.user).select_related('usuario').first()
+
+
+def _contas(request):
+    return list(ContaEmail.objects.filter(usuario=request.user).order_by('email'))
+
+
+def _usar(conta):
+    """Deixa ``conta`` em uso e as outras da pessoa guardadas."""
+    ContaEmail.objects.filter(usuario_id=conta.usuario_id).exclude(pk=conta.pk).update(em_uso=False)
+    ContaEmail.objects.filter(pk=conta.pk).update(em_uso=True)
+    conta.em_uso = True
+    _esquecer_menu(conta.usuario_id)
 
 
 def _esquecer_menu(user_id):
@@ -61,6 +74,11 @@ def _api(funcao):
         conta = _conta(request)
         if conta is None or conta.senha_recusada:
             return JsonResponse({'ok': False, 'erro': 'Conecte seu e-mail.', 'reconectar': True}, status=401)
+        # A caixa diz de qual conta é: trocou de conta em outra aba, esta não age na caixa errada.
+        pedida = request.headers.get('X-Wm-Conta')
+        if pedida and pedida != str(conta.pk):
+            return JsonResponse({'ok': False, 'trocou': True,
+                                 'erro': f'Você trocou para {conta.email} em outra aba. Recarregando…'}, status=409)
         try:
             resposta = funcao(request, conta, *args, **kwargs)
         except cliente.ErroEmail as exc:
@@ -79,15 +97,19 @@ def _api(funcao):
 @login_required
 def caixa(request):
     conta = _conta(request)
-    if conta is None or conta.senha_recusada:
+    nova = request.GET.get('nova') == '1' and conta is not None
+    if conta is None or conta.senha_recusada or nova:
         return render(request, 'webmail/conectar.html', {
-            'conta': conta,
+            'conta': None if nova else conta,
+            'nova': nova,
+            'outras': [c for c in _contas(request) if nova or c.pk != conta.pk],
             'dominio': (_dominios() or [''])[0],
             'servidor': cliente._host_imap('@' + ((_dominios() or [''])[0]))[0],
         })
     nome = conta.remetente or conta.email
     return render(request, 'webmail/caixa.html', {
         'conta': conta,
+        'contas': _contas(request),
         'iniciais': ''.join(p[0] for p in nome.split()[:2]).upper() or conta.email[:1].upper(),
         'assinatura_padrao': _assinatura_padrao(request.user, conta),
     })
@@ -198,19 +220,16 @@ def conectar(request):
         return redirect('webmail:caixa')
     cache.delete(chave)
 
-    conta = ContaEmail.objects.filter(usuario=request.user).first() or ContaEmail(usuario=request.user)
-    trocou = conta.pk and conta.email != email
-    if trocou:
-        # Outra caixa, outras pastas: as regras da caixa antiga não valem nesta (05/12/2026).
-        RegraPasta.objects.filter(conta=conta).delete()
-    conta.email = email
+    # Mais de um e-mail por pessoa (08/12/2026): o mesmo endereço atualiza a senha; outro endereço
+    # vira mais uma conta, e a caixa passa a abrir nela. As regras de cada caixa ficam com ela.
+    conta = ContaEmail.objects.filter(usuario=request.user, email=email).first()
+    if conta is None:
+        conta = ContaEmail(usuario=request.user, email=email, nome_exibicao=request.user.get_full_name() or '')
     conta.definir_senha(senha)
-    if trocou or not conta.pk:
-        conta.nome_exibicao = request.user.get_full_name() or ''
     conta.ultimo_acesso = timezone.now()
     conta.save()
     cliente.esquecer(conta.pk)
-    _esquecer_menu(request.user.pk)
+    _usar(conta)
     messages.success(request, f'Pronto! {email} está ligado ao seu usuário do portal.')
     return redirect('webmail:caixa')
 
@@ -219,11 +238,31 @@ def conectar(request):
 @require_POST
 def desconectar(request):
     conta = _conta(request)
+    if request.POST.get('conta'):
+        conta = ContaEmail.objects.filter(usuario=request.user, pk=request.POST.get('conta')).first()
     if conta is not None:
         cliente.esquecer(conta.pk)
+        RegraPasta.objects.filter(conta=conta).delete()
+        email = conta.email
         conta.delete()
         _esquecer_menu(request.user.pk)
-        messages.success(request, 'E-mail desconectado. A senha foi apagada do portal.')
+        outra = ContaEmail.objects.filter(usuario=request.user).first()
+        if outra is not None and not outra.em_uso:
+            _usar(outra)
+        messages.success(request, f'{email} desconectado. A senha foi apagada do portal.'
+                         + (f' A caixa agora abre em {outra.email}.' if outra else ''))
+    return redirect('webmail:caixa')
+
+
+@login_required
+@require_POST
+def trocar(request):
+    """Troca a caixa para outro e-mail já ligado (o nome no topo da caixa)."""
+    conta = ContaEmail.objects.filter(usuario=request.user, pk=request.POST.get('conta') or 0).first()
+    if conta is None:
+        messages.error(request, 'Esse e-mail não está ligado ao seu usuário.')
+    else:
+        _usar(conta)
     return redirect('webmail:caixa')
 
 

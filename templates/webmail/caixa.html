@@ -6,7 +6,10 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=14">
 {# A caixa calcula a própria altura para caber na tela; sem isto a página rola e o topo some sob o cabeçalho. #}
-<style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }</style>
+<style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }
+.wm-contas > summary::-webkit-details-marker { display: none; }
+.wm-contas > summary:hover, .wm-contas-menu button:not([disabled]):hover, .wm-contas-menu a:hover { background: var(--wm-hover); }
+.wm-contas-menu button[disabled] { cursor: default; }</style>
 {% endblock %}
 
 {% block content %}
@@ -16,13 +19,34 @@
         <button type="button" class="wm-icone-botao" data-wm="alternar-pastas" title="Esconder as pastas (mensagem maior)" aria-label="Mostrar ou esconder as pastas" aria-pressed="false">
             <i class="fas fa-bars"></i>
         </button>
-        <div class="flex items-center gap-2.5 min-w-0">
-            <span class="wm-avatar wm-avatar-eu" title="{{ conta.email }}">{{ iniciais }}</span>
-            <div class="min-w-0 wm-eu-texto hidden sm:block">
-                <p class="text-[13px] font-semibold truncate" style="color:var(--wm-texto)">{{ conta.remetente|default:conta.email }}</p>
-                <p class="text-[11px] truncate" style="color:var(--wm-texto-3)"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 align-middle"></span>{{ conta.email }}</p>
+        {% comment %}Mais de um e-mail (08/12/2026): clicar no nome abre as contas ligadas e troca entre elas.{% endcomment %}
+        <details class="wm-contas relative min-w-0" id="wmContas">
+            <summary class="flex items-center gap-2.5 min-w-0 cursor-pointer list-none rounded-xl px-1.5 py-1" title="Trocar de e-mail" aria-label="Trocar de e-mail">
+                <span class="wm-avatar wm-avatar-eu">{{ iniciais }}</span>
+                <span class="min-w-0 wm-eu-texto hidden sm:block">
+                    <span class="block text-[13px] font-semibold truncate" style="color:var(--wm-texto)">{{ conta.remetente|default:conta.email }}</span>
+                    <span class="block text-[11px] truncate" style="color:var(--wm-texto-3)"><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 align-middle"></span>{{ conta.email }}</span>
+                </span>
+                <i class="fas fa-chevron-down text-[10px]" style="color:var(--wm-texto-3)"></i>
+            </summary>
+            <div class="wm-contas-menu absolute left-0 top-full mt-1.5 z-50 w-72 rounded-xl border shadow-lg py-1.5" style="background:var(--wm-cartao);border-color:var(--wm-borda)">
+                <p class="px-3.5 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide" style="color:var(--wm-texto-3)">Seus e-mails</p>
+                {% for c in contas %}
+                <form method="post" action="{% url 'webmail:trocar' %}">
+                    {% csrf_token %}<input type="hidden" name="conta" value="{{ c.pk }}">
+                    <button type="submit" class="w-full flex items-center gap-2.5 px-3.5 py-2 text-left"{% if c.pk == conta.pk %} disabled aria-current="true"{% endif %} data-wm-conta="{{ c.pk }}">
+                        <i class="fas {% if c.pk == conta.pk %}fa-circle-check text-emerald-500{% else %}fa-envelope{% endif %} w-4 text-center" {% if c.pk != conta.pk %}style="color:var(--wm-texto-3)"{% endif %}></i>
+                        <span class="min-w-0">
+                            <span class="block text-[13px] truncate" style="color:var(--wm-texto)">{{ c.email }}</span>
+                            {% if c.senha_recusada %}<span class="block text-[11px] text-amber-600">Senha mudou: entre de novo</span>{% elif c.pk == conta.pk %}<span class="block text-[11px]" style="color:var(--wm-texto-3)">Aberta agora</span>{% endif %}
+                        </span>
+                    </button>
+                </form>
+                {% endfor %}
+                <div class="border-t my-1.5" style="border-color:var(--wm-borda)"></div>
+                <a href="{% url 'webmail:caixa' %}?nova=1" class="flex items-center gap-2.5 px-3.5 py-2 text-[13px]" style="color:var(--wm-texto)"><i class="fas fa-plus w-4 text-center text-orange-500"></i>Adicionar outro e-mail</a>
             </div>
-        </div>
+        </details>
         <form class="wm-busca ml-1 sm:ml-4" id="wmBuscaForm" role="search" autocomplete="off">
             <i class="fas fa-magnifying-glass"></i>
             <input type="search" id="wmBusca" placeholder="Buscar por assunto, pessoa ou texto" aria-label="Buscar e-mails">
@@ -117,6 +141,7 @@
 {{ conta.assinatura|json_script:"wm-assinatura" }}
 <script id="wm-config" type="application/json">{
     "email": "{{ conta.email|escapejs }}",
+    "conta": "{{ conta.pk }}",
     "nome": "{{ conta.remetente|default:conta.email|escapejs }}",
     "primeiroNome": "{{ request.user.first_name|default:request.user.username|escapejs }}",
     "nomeCompleto": "{{ request.user.get_full_name|escapejs }}",
@@ -155,5 +180,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'webmail/webmail.js' %}?v=17"></script>
+<script src="{% static 'webmail/webmail.js' %}?v=18"></script>
 {% endblock %}

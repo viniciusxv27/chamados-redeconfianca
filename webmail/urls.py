@@ -8,6 +8,7 @@ urlpatterns = [
     path('', views.caixa, name='caixa'),
     path('conectar/', views.conectar, name='conectar'),
     path('desconectar/', views.desconectar, name='desconectar'),
+    path('trocar/', views.trocar, name='trocar'),
     path('preferencias/', views.preferencias, name='preferencias'),
     path('assinatura/', views.assinatura, name='assinatura'),
     path('anexo/', views.anexo, name='anexo'),

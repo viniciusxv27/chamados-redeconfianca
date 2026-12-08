@@ -127,6 +127,13 @@
         const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
         return m ? decodeURIComponent(m[1]) : CFG.csrf;
     }
+    // O menu de contas do topo fecha ao clicar fora ou com Esc.
+    (function () {
+        const menu = document.getElementById('wmContas');
+        if (!menu) return;
+        document.addEventListener('click', (ev) => { if (menu.open && !menu.contains(ev.target)) menu.open = false; });
+        document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && menu.open) menu.open = false; });
+    })();
     async function renovarCsrf() {
         try {
             const r = await fetch(URL.csrf, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
@@ -140,6 +147,7 @@
         let destino = url;
         if (opcoes.params) destino += '?' + new URLSearchParams(opcoes.params).toString();
         const init = {method: opcoes.method || 'GET', headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'};
+        if (CFG.conta) init.headers['X-Wm-Conta'] = CFG.conta;   // de qual conta é esta caixa (várias contas, 08/12/2026)
         if (init.method !== 'GET') init.headers['X-CSRFToken'] = tokenCsrf();
         if (opcoes.json) { init.body = JSON.stringify(opcoes.json); init.headers['Content-Type'] = 'application/json'; }
         if (opcoes.form) init.body = opcoes.form;
@@ -157,6 +165,11 @@
         }
         let dados = {};
         try { dados = await r.json(); } catch (e) { dados = {}; }
+        if (r.status === 409 && dados.trocou) {
+            // Trocou de e-mail em outra aba: esta caixa recarrega na conta nova em vez de agir na errada.
+            window.location.reload();
+            throw new Error(dados.erro || 'Você trocou de e-mail em outra aba.');
+        }
         if (r.status === 401 && dados.reconectar) {
             window.location.href = URL.caixa;
             throw new Error(dados.erro || 'Entre de novo.');
@@ -1186,8 +1199,8 @@
         });
         $('#wmPrefOrganizar', fundo).addEventListener('click', () => { fundo.remove(); mostrarOrganizar(); });
         $('#wmDesconectar', fundo).addEventListener('click', () => {
-            if (!confirm('Desconectar o e-mail do portal? A senha guardada é apagada e você precisará entrar de novo para usar a caixa aqui. (Seus e-mails continuam no servidor.)')) return;
-            const f = cria(`<form method="post" action="${esc(URL.desconectar)}"><input type="hidden" name="csrfmiddlewaretoken" value="${esc(tokenCsrf())}"></form>`);
+            if (!confirm(`Desconectar ${CFG.email} do portal? A senha guardada é apagada e você precisará entrar de novo para usar esta caixa aqui. Os outros e-mails ligados continuam. (Seus e-mails continuam no servidor.)`)) return;
+            const f = cria(`<form method="post" action="${esc(URL.desconectar)}"><input type="hidden" name="csrfmiddlewaretoken" value="${esc(tokenCsrf())}"><input type="hidden" name="conta" value="${esc(CFG.conta || '')}"></form>`);
             document.body.appendChild(f);
             f.submit();
         });

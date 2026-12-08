@@ -979,16 +979,41 @@ try:
     caixa_html = c.get('/email/').content.decode()
     t('caixa: botão "Pastas e regras" e as URLs novas', 'data-wm="organizar"' in caixa_html
       and '/email/api/regras/salvar/' in caixa_html and '/email/api/pastas/renomear/' in caixa_html
-      and 'webmail.js?v=17' in caixa_html)
+      and 'webmail.js?v=18' in caixa_html)
     t('caixa: atalho no e-mail aberto e botão "Aplicar agora"', 'Sempre mover e-mails deste remetente para' in js
       and 'Aplicar agora às mensagens que já estão na caixa' in js and 'function mostrarOrganizar' in js)
 
-    # Trocar de caixa (outro e-mail) apaga as regras da caixa antiga.
+    # Mais de um e-mail (08/12/2026): outro endereço vira outra conta, e cada caixa guarda as regras dela.
+    print('\n== VÁRIOS E-MAILS ==')
     c.post('/email/api/regras/salvar/', {'remetente': 'x@y.com', 'pasta': 'Projetos', 'aplicar': '0'})
     SERVIDOR.usuarios['ana.outra@redeconfianca.com.br'] = 'outra-senha'
+    r = c.get('/email/?nova=1')
+    t('"Adicionar outro e-mail" abre o formulário com os já ligados',
+      'Adicionar outro e-mail' in r.content.decode() and 'ana.souza@redeconfianca.com.br' in r.content.decode())
     c.post('/email/conectar/', {'email': 'ana.outra@redeconfianca.com.br', 'senha': 'outra-senha'})
-    t('trocar o e-mail ligado apaga as regras da caixa antiga', not RegraPasta.objects.filter(conta=conta).exists())
+    contas_ana = list(ContaEmail.objects.filter(usuario=ana).order_by('email'))
+    outra = next((x for x in contas_ana if x.email == 'ana.outra@redeconfianca.com.br'), None)
+    t('a conta antiga continua e a nova entra em uso', len(contas_ana) == 2 and outra is not None and outra.em_uso
+      and not ContaEmail.objects.get(pk=conta.pk).em_uso, [(x.email, x.em_uso) for x in contas_ana])
+    t('as regras da caixa antiga ficam com ela', RegraPasta.objects.filter(conta=conta).exists())
+    caixa_html = c.get('/email/').content.decode()
+    t('topo: o nome abre a lista dos e-mails e "Adicionar outro"', 'id="wmContas"' in caixa_html
+      and 'ana.souza@redeconfianca.com.br' in caixa_html and 'ana.outra@redeconfianca.com.br' in caixa_html
+      and '/email/trocar/' in caixa_html and '?nova=1' in caixa_html)
+    t('a caixa diz de qual conta é', f'"conta": "{outra.pk}"' in caixa_html)
+    r = c.get('/email/api/pastas/', HTTP_X_WM_CONTA=str(conta.pk))
+    t('aba aberta na outra conta: 409 e recarrega, sem agir na caixa errada', r.status_code == 409 and r.json().get('trocou'))
+    t('aba da conta em uso segue normal', c.get('/email/api/pastas/', HTTP_X_WM_CONTA=str(outra.pk)).status_code == 200)
+    r = c.post('/email/trocar/', {'conta': conta.pk})
+    t('trocar volta para a primeira', r.status_code == 302 and ContaEmail.objects.get(pk=conta.pk).em_uso
+      and not ContaEmail.objects.get(pk=outra.pk).em_uso)
+    beto_conta = ContaEmail.objects.filter(usuario=beto).first()
+    if beto_conta:
+        c.post('/email/trocar/', {'conta': beto_conta.pk})
+        t('não troca para conta de outra pessoa', ContaEmail.objects.get(pk=conta.pk).em_uso
+          and ContaEmail.objects.get(pk=beto_conta.pk).usuario_id == beto.pk)
     c.post('/email/conectar/', {'email': 'ana.souza@redeconfianca.com.br', 'senha': 'S3nh@-Çerta'})
+    t('o mesmo e-mail de novo só atualiza a senha', ContaEmail.objects.filter(usuario=ana).count() == 2)
     conta.refresh_from_db()
 
     # O servidor volta como estava, para os testes seguintes.
@@ -1021,6 +1046,10 @@ try:
     r = c.post('/email/preferencias/', {'nome_exibicao': 'Ana S.', 'assinatura': '<p>Ana<img src=x onerror=alert(1)></p>'})
     conta.refresh_from_db()
     t('assinatura salva e limpa', r.json()['ok'] and 'onerror' not in conta.assinatura and conta.nome_exibicao == 'Ana S.')
+    c.post('/email/desconectar/', {'conta': conta.pk})
+    sobra = list(ContaEmail.objects.filter(usuario=ana))
+    t('desconectar apaga só aquela conta e a outra passa a abrir',
+      not ContaEmail.objects.filter(pk=conta.pk).exists() and len(sobra) == 1 and sobra[0].em_uso)
     c.post('/email/desconectar/')
     t('desconectar apaga a conta e a senha', not ContaEmail.objects.filter(usuario=ana).exists())
     from django.test import override_settings
