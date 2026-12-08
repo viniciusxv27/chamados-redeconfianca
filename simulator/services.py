@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 from communications.models import CommunicationGroup
 from users.models import User, Sector
 from .models import SimulatorFactorSet, CoordinatorStoreAccess
-from .sql_realizado import get_realized_sales_from_mysql, get_network_realized_sales_from_mysql
+from .sql_realizado import get_realized_sales_from_mysql, get_network_realized_sales_from_mysql, memo_do_request
 
 
 logger = logging.getLogger(__name__)
@@ -504,11 +504,18 @@ def get_default_factor_data(role: str) -> Dict[str, Any]:
     except OSError:
         stamp = 0
     cache_key = f'simulator_default_factors_{role}_{stamp}'
+    # Memória do processo antes do Redis remoto (a chave já muda com a planilha).
+    local = _local_cache()
+    cached = local.get(cache_key)
+    if cached is not None:
+        return cached
     cached = cache.get(cache_key)
     if cached is not None:
+        local.set(cache_key, cached, 3600)
         return cached
     data = load_default_factor_data(role)
     cache.set(cache_key, data, 3600)
+    local.set(cache_key, data, 3600)
     return data
 
 
@@ -546,10 +553,24 @@ def get_factor_set(role: str, updated_by: Optional[User] = None) -> SimulatorFac
 
 def load_dataframe(role: str, sheet_name: str) -> pd.DataFrame:
     cache_key = f"simulator_df_{role}_{sheet_name}"
+    # Memória do processo primeiro: buscar o DataFrame no Redis remoto a cada
+    # cálculo custava uma ida e volta de rede por planilha (08/12/2026). A chave
+    # local leva o mtime do arquivo, então planilha trocada não usa a cópia velha.
+    path = get_workbook_path(role)
+    try:
+        stamp = os.path.getmtime(path)
+    except OSError:
+        stamp = 0
+    local_key = f'{cache_key}_{stamp}'
+    local = _local_cache()
+    df = local.get(local_key)
+    if df is not None:
+        return df
     df = cache.get(cache_key)
     if df is None:
-        df = pd.read_excel(get_workbook_path(role), sheet_name=sheet_name, engine='openpyxl')
+        df = pd.read_excel(path, sheet_name=sheet_name, engine='openpyxl')
         cache.set(cache_key, df, 300)
+    local.set(local_key, df, 300)
     return df
 
 
@@ -708,6 +729,68 @@ def get_user_role(user: User) -> str:
         return ROLE_CONSULTOR
 
     return ROLE_CONSULTOR
+
+
+def _nome_do_setor_principal(user) -> str:
+    primary_sector = getattr(user, 'primary_sector', None)
+    return primary_sector.name if primary_sector else ''
+
+
+def get_user_roles(users) -> Dict[int, str]:
+    """``{user.id: papel}`` de vários usuários — a mesma regra de ``get_user_role``.
+
+    A lista do seletor do simulador chamava ``get_user_role`` pessoa a pessoa
+    (~6 consultas cada: grupos A PARTE, SNIPER, COORDENADORES e GERENTES); aqui
+    cada grupo é lido uma vez para a lista toda (08/12/2026).
+    """
+    users = list(users)
+    if not users:
+        return {}
+    # Mesmo cache por processo do get_user_role (60 s): quem já está lá não é
+    # recalculado, e o que for calculado aqui também serve ao get_user_role.
+    local = _local_cache()
+    chaves = {u.id: 'simsvc:get_user_role:%s' % u.id for u in users}
+    em_cache = local.get_many(list(chaves.values()))
+    papeis: Dict[int, str] = {uid: em_cache[k] for uid, k in chaves.items() if k in em_cache}
+    users = [u for u in users if u.id not in papeis]
+    if not users:
+        return papeis
+    ids = [u.id for u in users]
+
+    def membros(group) -> set:
+        if not group:
+            return set()
+        return set(group.members.filter(id__in=ids).values_list('id', flat=True))
+
+    aparte_ids = membros(get_aparte_group())
+    sniper_ids = set(User.objects.filter(id__in=ids, communication_groups__id=SNIPER_GROUP_ID)
+                     .values_list('id', flat=True))
+    coord_ids = membros(CommunicationGroup.objects.filter(name__icontains='COORDENADORES').first())
+    gerente_ids = None  # só lido se houver alguém PADRÃO que chegue lá
+
+    novos: Dict[int, str] = {}
+    for user in users:
+        hierarchy = getattr(user, 'hierarchy', None)
+        if user.is_superuser or hierarchy == 'SUPERADMIN':
+            papel = ROLE_SUPERADMIN
+        elif user.id in aparte_ids:
+            papel = ROLE_APART
+        elif user.id in sniper_ids or user.id in coord_ids:
+            papel = ROLE_COORDENADOR
+        elif hierarchy == 'SUPERVISOR' and 'comercial' in _nome_do_setor_principal(user).lower():
+            papel = ROLE_COORDENADOR
+        elif is_gerente_operacional(user):
+            papel = ROLE_GERENTE
+        elif hierarchy == 'PADRAO':
+            if gerente_ids is None:
+                gerente_ids = membros(CommunicationGroup.objects.filter(name__icontains='GERENTES').first())
+            papel = ROLE_GERENTE if user.id in gerente_ids else ROLE_CONSULTOR
+        else:
+            papel = ROLE_CONSULTOR
+        novos[user.id] = papel
+    local.set_many({chaves[uid]: papel for uid, papel in novos.items()}, 60)
+    papeis.update(novos)
+    return papeis
 
 
 def get_coordinator_sectors(user: User) -> List[Sector]:
@@ -1084,7 +1167,9 @@ def nome_da_loja(sector) -> str:
 
 def _latest_goal_upload():
     from power_bi.models import GoalUpload
-    return GoalUpload.objects.order_by('-year', '-month').first()
+    # Uma consulta por cálculo (dentro do realized_prefetch), não uma por pilar/loja.
+    return memo_do_request('latest_goal_upload',
+                           lambda: GoalUpload.objects.order_by('-year', '-month').first())
 
 
 def _power_bi_goal_maps() -> Dict[str, Dict[str, Dict[str, float]]]:
@@ -1094,6 +1179,12 @@ def _power_bi_goal_maps() -> Dict[str, Dict[str, Dict[str, float]]]:
     gente (ex.: médias da rede) fariam centenas de consultas idênticas.
     A chave inclui ``updated_at``, então reimportar a carga invalida o cache.
     """
+    # O cálculo de uma pessoa pede estes mapas ~10-17 vezes: dentro do
+    # realized_prefetch eles são montados uma vez só (08/12/2026).
+    return memo_do_request('pb_goal_maps', _power_bi_goal_maps_carregar)
+
+
+def _power_bi_goal_maps_carregar() -> Dict[str, Dict[str, Dict[str, float]]]:
     from power_bi.models import GoalEntry
 
     upload = _latest_goal_upload()
@@ -1101,8 +1192,13 @@ def _power_bi_goal_maps() -> Dict[str, Dict[str, Dict[str, float]]]:
         return {'cn': {}, 'pdv': {}}
 
     cache_key = f'simulator_pb_goal_maps_{upload.id}_{upload.updated_at.timestamp()}'
+    local = _local_cache()
+    cached = local.get(cache_key)
+    if cached is not None:
+        return cached
     cached = cache.get(cache_key)
     if cached is not None:
+        local.set(cache_key, cached, 300)
         return cached
 
     cn: Dict[str, Dict[str, float]] = {}
@@ -1127,6 +1223,7 @@ def _power_bi_goal_maps() -> Dict[str, Dict[str, Dict[str, float]]]:
 
     maps = {'cn': cn, 'pdv': pdv}
     cache.set(cache_key, maps, 300)
+    local.set(cache_key, maps, 300)
     return maps
 
 
@@ -1194,11 +1291,15 @@ def coordenacao_pela_carteira(pdv: str) -> Tuple[str, List[str]]:
     # "Loja Serra Sede" (o setor de quem não está na planilha) e "SERRA SEDE" são a mesma loja.
     if alvo.startswith('LOJA '):
         alvo = alvo[5:].lstrip(' -:').strip()
+    # As lojas de cada carteira já vêm ordenadas pelo nome no prefetch: antes o
+    # ``order_by`` no laço ignorava o prefetch e fazia uma consulta por carteira.
+    from django.db.models import Prefetch
     acessos = (CoordinatorStoreAccess.objects.select_related('coordinator')
-               .prefetch_related('sectors').order_by('-coordinator__is_active', 'id'))
+               .prefetch_related(Prefetch('sectors', queryset=Sector.objects.order_by('name')))
+               .order_by('-coordinator__is_active', 'id'))
     for acesso in acessos:
         lojas = []
-        for sector in acesso.sectors.order_by('name'):
+        for sector in acesso.sectors.all():
             nome = nome_da_loja(sector)
             if nome and nome not in lojas:
                 lojas.append(nome)

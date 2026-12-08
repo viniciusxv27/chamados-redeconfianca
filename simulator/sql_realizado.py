@@ -129,6 +129,36 @@ def _coordinator_pdvs(cursor, coord_name: str) -> list[str]:
 _STATE = threading.local()
 
 
+def _faixa_do_mes(year: int, month: int, yesterday):
+    """Filtro do mês em faixa de datas: ``(sql, params)``.
+
+    Mesmo recorte de ``YEAR(data_da_venda) = ano AND MONTH(data_da_venda) = mês
+    AND data_da_venda <= ontem`` (a coluna é DATE), mas sem função sobre a
+    coluna — o MySQL usa o índice de ``data_da_venda`` em vez de varrer a
+    tabela inteira. A carga do mês caiu de ~50-65 s para ~3 s (08/12/2026).
+    """
+    from datetime import date
+    inicio = date(year, month, 1)
+    fim = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    return ('data_da_venda >= %s AND data_da_venda < %s AND data_da_venda <= %s',
+            (inicio, fim, yesterday))
+
+
+def memo_do_request(chave, calcular):
+    """Guarda ``calcular()`` enquanto o ``realized_prefetch`` estiver aberto.
+
+    Um cálculo do simulador consulta as mesmas metas (Power BI) muitas vezes;
+    dentro do bloco a resposta é a mesma, então vai ao banco/Redis uma vez só.
+    Fora do bloco não guarda nada (comportamento de antes).
+    """
+    memo = getattr(_STATE, 'memo', None)
+    if memo is None:
+        return calcular()
+    if chave not in memo:
+        memo[chave] = calcular()
+    return memo[chave]
+
+
 def _fetch_grouped(cur, group_col_produto: str, group_col_servico: str,
                    year: int, month: int, yesterday) -> Dict[str, Dict[str, float]]:
     """Roda as 3 consultas do mês agrupadas por vendedor OU por PDV.
@@ -144,11 +174,7 @@ def _fetch_grouped(cur, group_col_produto: str, group_col_servico: str,
             return None
         return data.setdefault(key, dict(EMPTY_RESULT))
 
-    base_where = (
-        'YEAR(data_da_venda) = %s AND MONTH(data_da_venda) = %s '
-        'AND data_da_venda <= %s'
-    )
-    params = (year, month, yesterday)
+    base_where, params = _faixa_do_mes(year, month, yesterday)
 
     # ---------- vendas_produto (Smartphone / Eletronicos / Essenciais) ----------
     cur.execute(
@@ -280,11 +306,14 @@ def realized_prefetch(year: Optional[int] = None, month: Optional[int] = None,
     """
     maps = get_realized_maps(year, month, force_refresh=force_refresh)
     previous = getattr(_STATE, 'maps', None)
+    previous_memo = getattr(_STATE, 'memo', None)
     _STATE.maps = maps if maps.get('ok') else None
+    _STATE.memo = {}
     try:
         yield maps
     finally:
         _STATE.maps = previous
+        _STATE.memo = previous_memo
 
 
 def _lookup_prefetched(year: int, month: int, vendor: str, pdv: str,
@@ -379,8 +408,10 @@ def get_realized_sales_from_mysql(
 
             # Filtro de competência usa `data_da_venda` (presente em vendas_produto e vendas_servicos).
             # Corte D-1: considera apenas vendas até ontem.
-            base_where = ['YEAR(data_da_venda) = %s', 'MONTH(data_da_venda) = %s', 'data_da_venda <= %s']
-            base_params: list = [year, month, yesterday]
+            # Faixa de datas (usa o índice): ver _faixa_do_mes.
+            _faixa_sql, _faixa_params = _faixa_do_mes(year, month, yesterday)
+            base_where = [_faixa_sql]
+            base_params: list = list(_faixa_params)
 
             if vendor_norm:
                 base_where.append('UPPER({col}) = %s')
@@ -502,8 +533,7 @@ def get_network_realized_sales_from_mysql(
         return dict(EMPTY_RESULT)
 
     result = dict(EMPTY_RESULT)
-    base_where = 'YEAR(data_da_venda) = %s AND MONTH(data_da_venda) = %s AND data_da_venda <= %s'
-    base_params = (year, month, yesterday)
+    base_where, base_params = _faixa_do_mes(year, month, yesterday)
     try:
         with conn.cursor() as cur:
             # ---------- vendas_produto (Smartphone / Eletronicos / Essenciais) ----------

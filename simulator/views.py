@@ -2,8 +2,9 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 
 from users.models import Sector, User
 from .models import CoordinatorStoreAccess, SniperAssignment
@@ -34,6 +35,7 @@ from .services import (
     get_hunter_levels_from_request,
     get_simulator_excluded_user_ids,
     get_user_role,
+    get_user_roles,
     is_sniper_user,
     compute_consultor_simulation,
     compute_gerente_simulation,
@@ -97,32 +99,37 @@ def simulator_dashboard(request):
             if key.startswith('sim__'):
                 simulator_inputs[key[len('sim__'):]] = request.GET.get(key)
 
-    available_targets = []
+    # A lista de pessoas do seletor só aparece na casca da página: o fragmento
+    # de resultados (e o JSON de "Copiar") não a usa, e montá-la custava ~25
+    # consultas a cada troca de visão (08/12/2026). Cada perfil guarda aqui como
+    # montá-la; só a casca chama.
+    montar_alvos = list
     target_user = None
     target_role = None
     show_summary_only = False
 
     if role == ROLE_SUPERADMIN:
-        coordinators = get_all_coordinators()
-        gerentes = get_all_gerentes()
-        consultors = get_all_consultors()
-        snipers = get_all_snipers()
-        aparte_users = get_all_aparte_users()
+        def montar_alvos():
+            coordinators = get_all_coordinators()
+            gerentes = get_all_gerentes()
+            consultors = get_all_consultors()
+            snipers = get_all_snipers()
+            aparte_users = get_all_aparte_users()
 
-        coordinator_ids = {u.id for u in coordinators}
-        aparte_ids = {u.id for u in aparte_users}
-        sniper_targets = [
-            {'id': user.id, 'label': f"{user.get_full_name()} (Sniper)", 'role': ROLE_COORDENADOR}
-            for user in snipers if user.id not in coordinator_ids
-        ]
+            coordinator_ids = {u.id for u in coordinators}
+            aparte_ids = {u.id for u in aparte_users}
+            sniper_targets = [
+                {'id': user.id, 'label': f"{user.get_full_name()} (Sniper)", 'role': ROLE_COORDENADOR}
+                for user in snipers if user.id not in coordinator_ids
+            ]
 
-        available_targets = (
-            [{'id': user.id, 'label': f"{user.get_full_name()} (A parte)", 'role': ROLE_APART} for user in aparte_users]
-            + [{'id': user.id, 'label': f"{user.get_full_name()} (Coordenador)", 'role': ROLE_COORDENADOR} for user in coordinators if user.id not in aparte_ids]
-            + sniper_targets
-            + [{'id': user.id, 'label': f"{user.get_full_name()} (Gerente)", 'role': ROLE_GERENTE} for user in gerentes if user.id not in aparte_ids]
-            + [{'id': user.id, 'label': f"{user.get_full_name()} (Consultor)", 'role': ROLE_CONSULTOR} for user in consultors if user.id not in aparte_ids]
-        )
+            return (
+                [{'id': user.id, 'label': f"{user.get_full_name()} (A parte)", 'role': ROLE_APART} for user in aparte_users]
+                + [{'id': user.id, 'label': f"{user.get_full_name()} (Coordenador)", 'role': ROLE_COORDENADOR} for user in coordinators if user.id not in aparte_ids]
+                + sniper_targets
+                + [{'id': user.id, 'label': f"{user.get_full_name()} (Gerente)", 'role': ROLE_GERENTE} for user in gerentes if user.id not in aparte_ids]
+                + [{'id': user.id, 'label': f"{user.get_full_name()} (Consultor)", 'role': ROLE_CONSULTOR} for user in consultors if user.id not in aparte_ids]
+            )
 
         target_user_id = request.GET.get('user_id')
         if target_user_id:
@@ -135,39 +142,43 @@ def simulator_dashboard(request):
             show_summary_only = True
     elif role == ROLE_COORDENADOR:
         sectors = get_coordinator_sectors(current_user)
-        excluded = get_simulator_excluded_user_ids()
-        users_qs = (
-            User.objects.filter(is_active=True, sector__in=sectors)
-            .exclude(id__in=excluded)
-            .exclude(id=current_user.id)
-            .order_by('first_name', 'last_name')
-        )
 
-        def _role_label(u):
-            r = get_user_role(u)
-            if r == ROLE_CONSULTOR:
-                return 'Consultor'
-            if r == ROLE_GERENTE:
-                return 'Gerente'
-            if r == ROLE_COORDENADOR:
-                return 'Coordenador'
-            return ''
+        def montar_alvos():
+            excluded = get_simulator_excluded_user_ids()
+            users_qs = list(
+                User.objects.filter(is_active=True, sector__in=sectors)
+                .exclude(id__in=excluded)
+                .exclude(id=current_user.id)
+                .order_by('first_name', 'last_name')
+            )
+            papeis = get_user_roles(users_qs)
 
-        # O próprio coordenador aparece primeiro, para ver seu comissionamento.
-        available_targets = [{
-            'id': current_user.id,
-            'label': f"{current_user.get_full_name() or current_user.email} (Coordenador)",
-            'role': ROLE_COORDENADOR,
-        }]
-        for user in users_qs:
-            label_role = _role_label(user)
-            base_label = user.get_full_name() or user.email
-            label = f"{base_label} ({label_role})" if label_role else base_label
-            available_targets.append({
-                'id': user.id,
-                'label': label,
-                'role': get_user_role(user),
-            })
+            def _role_label(u):
+                r = papeis[u.id]
+                if r == ROLE_CONSULTOR:
+                    return 'Consultor'
+                if r == ROLE_GERENTE:
+                    return 'Gerente'
+                if r == ROLE_COORDENADOR:
+                    return 'Coordenador'
+                return ''
+
+            # O próprio coordenador aparece primeiro, para ver seu comissionamento.
+            alvos = [{
+                'id': current_user.id,
+                'label': f"{current_user.get_full_name() or current_user.email} (Coordenador)",
+                'role': ROLE_COORDENADOR,
+            }]
+            for user in users_qs:
+                label_role = _role_label(user)
+                base_label = user.get_full_name() or user.email
+                label = f"{base_label} ({label_role})" if label_role else base_label
+                alvos.append({
+                    'id': user.id,
+                    'label': label,
+                    'role': papeis[user.id],
+                })
+            return alvos
 
         target_user_id = request.GET.get('user_id')
         if target_user_id:
@@ -180,11 +191,13 @@ def simulator_dashboard(request):
             target_user = current_user
             target_role = ROLE_COORDENADOR
     elif role == ROLE_GERENTE:
-        sector_users = get_sector_users(current_user)
-        available_targets = [
-            {'id': user.id, 'label': user.get_full_name() or user.email, 'role': get_user_role(user)}
-            for user in sector_users
-        ]
+        def montar_alvos():
+            pessoas = get_sector_users(current_user)
+            papeis = get_user_roles(pessoas)
+            return [
+                {'id': user.id, 'label': user.get_full_name() or user.email, 'role': papeis[user.id]}
+                for user in pessoas
+            ]
 
         target_user_id = request.GET.get('user_id')
         if target_user_id:
@@ -198,19 +211,22 @@ def simulator_dashboard(request):
             target_role = ROLE_GERENTE
     elif role == ROLE_APART:
         # Usuário "A parte" vê apenas o próprio comissionamento.
-        available_targets = [{
-            'id': current_user.id,
-            'label': f"{current_user.get_full_name() or current_user.email} (A parte)",
-            'role': ROLE_APART,
-        }]
+        def montar_alvos():
+            return [{
+                'id': current_user.id,
+                'label': f"{current_user.get_full_name() or current_user.email} (A parte)",
+                'role': ROLE_APART,
+            }]
         target_user = current_user
         target_role = ROLE_APART
     else:
-        sector_users = get_sector_consultors(current_user)
-        available_targets = [
-            {'id': user.id, 'label': user.get_full_name() or user.email, 'role': get_user_role(user)}
-            for user in sector_users
-        ]
+        def montar_alvos():
+            pessoas = get_sector_consultors(current_user)
+            papeis = get_user_roles(pessoas)
+            return [
+                {'id': user.id, 'label': user.get_full_name() or user.email, 'role': papeis[user.id]}
+                for user in pessoas
+            ]
         target_user_id = request.GET.get('user_id')
         if target_user_id:
             target_user = get_object_or_404(User, id=target_user_id, is_active=True)
@@ -248,7 +264,7 @@ def simulator_dashboard(request):
         context = {
             'user': current_user,
             'role': role,
-            'available_targets': available_targets,
+            'available_targets': montar_alvos(),
             'target_user': target_user,
             'target_role': target_role,
             'simulation': None,
@@ -335,7 +351,9 @@ def simulator_dashboard(request):
         'simulator_prefill': prefill or {},
         'simulator_daily_metas': daily_metas,
     }
-    return render(request, 'simulator/_results.html', context)
+    # Fragmento sem os context processors do portal (menus, avisos, e-mail...):
+    # o _results.html não usa nenhum deles e eram ~6 consultas a cada visão.
+    return HttpResponse(render_to_string('simulator/_results.html', context))
 
 
 _VISOES_PARA_COPIAR = {'projecao': VIEW_PROJECAO, 'realizado': VIEW_REALIZADO}

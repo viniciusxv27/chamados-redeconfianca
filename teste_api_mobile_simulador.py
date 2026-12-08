@@ -292,10 +292,16 @@ try:
             capturado['ctx'] = context or {}
             return HttpResponse('ok')
 
+        # O fragmento de resultados é montado com render_to_string (sem os
+        # context processors do portal, 08/12/2026); a casca segue com render.
+        def render_to_string_falso(template, context=None, *a, **kw):
+            capturado['ctx'] = context or {}
+            return 'ok'
+
         req = RequestFactory().get('/simulator/', {'fragment': 'results', **params})
         req.user = u
         req._messages = CookieStorage(req)
-        with mock.patch('simulator.views.render', side_effect=render_falso):
+        with mock.patch('simulator.views.render', side_effect=render_falso),                 mock.patch('simulator.views.render_to_string', side_effect=render_to_string_falso):
             silencioso(sim_views.simulator_dashboard, req)
         return capturado.get('ctx', {}).get('simulation')
 
