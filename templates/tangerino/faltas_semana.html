@@ -23,6 +23,20 @@
     .fs-chip.ok { background:#ecfdf5; color:#047857; }
     .fs-chip.alerta { background:#fef3c7; color:#92400e; }
     .fs-msg { white-space:pre-wrap; font-size:.8rem; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:.5rem; padding:.75rem; color:#14532d; }
+    /* Tema escuro (09/12/2026): as classes desta página têm cor fixa e o tema-escuro.css não as alcança. */
+    html.dark .fs-kpi, html.dark .fs-loja { background:var(--tema-superficie); border-color:var(--tema-borda); }
+    html.dark .fs-kpi b { color:var(--tema-texto); }
+    html.dark .fs-kpi b.text-emerald-600 { color:#34d399; }
+    html.dark .fs-kpi b.text-gray-400 { color:var(--tema-texto-3); }
+    html.dark .fs-kpi span { color:var(--tema-texto-3); }
+    html.dark .fs-loja > summary:hover { background:var(--tema-superficie-2); }
+    html.dark .fs-chip { background:var(--tema-superficie-3); color:var(--tema-texto-2); }
+    html.dark .fs-chip.ok { background:rgba(16,185,129,.16); color:#6ee7b7; }
+    html.dark .fs-chip.alerta { background:rgba(245,158,11,.16); color:#fcd34d; }
+    html.dark .fs-msg { background:rgba(16,185,129,.08); border-color:rgba(16,185,129,.3); color:#d1fae5; }
+    html.dark .fs-lista { border-color:var(--tema-borda); background:var(--tema-superficie-2); }
+    html.dark .fs-salvar { background:#0891b2; }
+    html.dark .fs-salvar:hover { background:#0e7490; }
 </style>
 
 <form method="get" class="tg-card p-4 mb-4 flex flex-wrap gap-3 items-end">
@@ -152,7 +166,7 @@
                 <p class="text-xs text-gray-500 mb-1">Quem recebe o geral (DP)</p>
                 <input type="search" placeholder="Filtrar pessoas…" class="w-full border border-gray-300 rounded-lg px-2 py-1 text-sm mb-1"
                        oninput="var t=this.value.toLowerCase();this.nextElementSibling.querySelectorAll('label').forEach(function(l){l.style.display=l.textContent.toLowerCase().indexOf(t)>-1?'':'none'})">
-                <div class="max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-2 space-y-1">
+                <div class="fs-lista max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-2 space-y-1">
                     {% for p in pessoas %}
                     <label class="flex items-center gap-2 text-sm {% if p.id in escolhidos %}order-first{% endif %}">
                         <input type="checkbox" name="dp" value="{{ p.id }}" {% if p.id in escolhidos %}checked{% endif %}>
@@ -162,7 +176,7 @@
                     {% endfor %}
                 </div>
             </div>
-            <button class="w-full px-4 py-2 bg-gray-900 text-white rounded-lg text-sm hover:bg-black">Salvar</button>
+            <button class="fs-salvar w-full px-4 py-2 bg-gray-900 text-white rounded-lg text-sm hover:bg-black">Salvar</button>
         </form>
         {% else %}
         <div class="tg-card p-4 text-sm text-gray-600">
