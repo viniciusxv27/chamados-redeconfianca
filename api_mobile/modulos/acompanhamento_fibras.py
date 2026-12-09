@@ -166,7 +166,7 @@ def liberacao(request):
     from acompanhamento_fibras.permissoes import is_superadmin
 
     if not is_superadmin(request.user):
-        return _erro('Só o SUPERADMIN libera o Acompanhamento de Fibras.', status.HTTP_403_FORBIDDEN)
+        return _erro('Só o SUPERADMIN e a Administração liberam o Acompanhamento de Fibras.', status.HTTP_403_FORBIDDEN)
     liberar = request.data.get('liberar')
     liberar = liberar is True or str(liberar).lower() in ('1', 'true', 'sim')
     resposta, avisos = chamar_view(request, _web().liberacao, post={'liberar': '1' if liberar else '0'})

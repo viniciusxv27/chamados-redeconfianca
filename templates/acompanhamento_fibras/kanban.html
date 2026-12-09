@@ -163,7 +163,7 @@
       <span>Cada gerente (usuário Padrão com "Gerente" no cargo) vê as fibras da loja dele; cada coordenador, as da carteira (sem carteira, a rede); cada consultor, só as vendas dele. Só para ver e abrir suporte.
         {% if config.alterado_por %}Liberado por {{ config.alterado_por.get_full_name|default:config.alterado_por.username }} em {{ config.alterado_em|date:"d/m/Y H:i" }}.{% endif %}</span>
       {% else %}
-      <b>Só o SUPERADMIN vê este módulo</b>
+      <b>Só o SUPERADMIN e a Administração veem este módulo</b>
       <span>Ao liberar, cada gerente (usuário Padrão com "Gerente" no cargo) passa a ver as fibras da loja dele; cada coordenador, as da carteira (sem carteira, a rede); cada consultor, só as vendas dele. Só para ver e abrir suporte.</span>
       {% endif %}
       {% if gerentes %}<span style="display:block;margin-top:4px">{{ gerentes.total }} gerente{{ gerentes.total|pluralize }} hoje · {{ gerentes.com_loja }} com a loja achada em Fibras{% if gerentes.sem_loja %} · {{ gerentes.sem_loja }} sem loja de Fibras (não verão vendas){% endif %}.</span>{% endif %}

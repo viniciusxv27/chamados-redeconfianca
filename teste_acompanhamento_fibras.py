@@ -138,6 +138,14 @@ f5 = fibra('2002', 'GLORIA', 'cancelado')
 print('== QUEM ENTRA ==')
 t('normaliza acento, caixa e o "Loja"', normalizar_loja('Loja Carapicuíba') == normalizar_loja('CARAPICUIBA') == 'CARAPICUIBA')
 t('SUPERADMIN entra de saída', pode_ver(chefe))
+# 09/12/2026: "usuários com hierarquia: 'Administração', devem ter acesso completo tambem".
+adm = novo('ADMIN', 'Analista')
+t('Administração entra de saída (antes da liberação)', pode_ver(adm))
+t('Administração vê a rede inteira', set(fibras_do_usuario(adm).values_list('id', flat=True)) >= {f1.id, f2.id, f3.id, f4.id, f5.id})
+_cadm = Client(); _cadm.force_login(adm)
+_hadm = _cadm.get('/acompanhamento-fibras/').content.decode()
+t('Administração vê a liberação e todas as lojas', 'Liberar para os gerentes' in _hadm and 'Todas as lojas' in _hadm)
+t('Administrativo (outra hierarquia) não tem acesso completo', not pode_ver(novo('ADMINISTRATIVO', 'Analista')))
 t('gerente não entra antes da liberação', not pode_ver(gerente))
 c = Client(); c.force_login(gerente)
 r = c.get('/acompanhamento-fibras/')
@@ -209,7 +217,7 @@ html_cons = (lambda cc: (cc.force_login(consultor), cc.get('/acompanhamento-fibr
 t('Kanban do consultor: a venda dele e nenhuma outra', f'data-id="{fc.id}"' in html_cons and f'data-id="{f1.id}"' not in html_cons
   and 'As suas vendas de fibra' in html_cons)
 fc.delete()
-coord_cargo = novo('ADMIN', 'COORDENADOR DE VENDAS')
+coord_cargo = novo('SUPERVISOR', 'COORDENADOR DE VENDAS')
 t('coordenador de cargo sem carteira entra e vê a rede', pode_ver(coord_cargo)
   and set(fibras_do_usuario(coord_cargo).values_list('id', flat=True)) >= {f1.id, f4.id})
 t('SUPERVISOR com cargo de gerente fica fora (só usuário Padrão)', not pode_ver(supervisor_gerente))
@@ -229,7 +237,7 @@ t('gerente de loja sem fibra vê o aviso vazio', 'Nenhuma fibra da sua loja' in 
 
 print('\n== COORDENADOR VÊ A CARTEIRA (07/12/2026) ==')
 from django.core.cache import cache as _cache
-coord = novo('ADMIN', 'COORDENADOR DE VENDAS')
+coord = novo('SUPERVISOR', 'COORDENADOR DE VENDAS')  # Administração tem acesso completo (09/12/2026)
 f7 = fibra('4001', 'LOJA NOVA', 'agendado')
 cart_rj.coordenador = coord
 cart_rj.save()

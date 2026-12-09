@@ -292,7 +292,7 @@ def _resumo_gerentes():
 @require_POST
 def liberacao(request):
     if not is_superadmin(request.user):
-        messages.error(request, 'Só o SUPERADMIN libera o Acompanhamento de Fibras.')
+        messages.error(request, 'Só o SUPERADMIN e a Administração liberam o Acompanhamento de Fibras.')
         return redirect('home')
     config = ConfiguracaoAcompanhamento.atual()
     config.liberado_gerentes = request.POST.get('liberar') == '1'
@@ -303,7 +303,7 @@ def liberacao(request):
     if config.liberado_gerentes:
         messages.success(request, 'Liberado: cada gerente já vê as fibras da loja dele.')
     else:
-        messages.success(request, 'Bloqueado: só o SUPERADMIN vê o Acompanhamento de Fibras.')
+        messages.success(request, 'Bloqueado: só o SUPERADMIN e a Administração veem o Acompanhamento de Fibras.')
     return redirect('acompanhamento_fibras:kanban')
 
 

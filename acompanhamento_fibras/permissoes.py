@@ -1,6 +1,7 @@
 """Quem entra no Acompanhamento de Fibras e quais fibras cada um enxerga.
 
-- SUPERADMIN: sempre; vê a rede inteira e liga/desliga a liberação dos gerentes.
+- SUPERADMIN e a hierarquia "Administração" (ADMIN, 09/12/2026: "usuários com hierarquia: 'Administração',
+  devem ter acesso completo tambem"): sempre; veem a rede inteira e ligam/desligam a liberação.
 - Gerente (hierarquia PADRAO com "Gerente" no cargo): só depois da liberação, e
   só as fibras da loja dele (setor principal). Ver e "Tratar Fibra"; nada mais.
 - Coordenador (07/12/2026: "Coordenadores devem ter acesso a toda sua carteira"): quem é o
@@ -22,9 +23,14 @@ from django.core.cache import cache
 CHAVE_CACHE = 'acomp_fibras:liberado_gerentes'
 
 
+# Hierarquias com acesso completo ao módulo (a rede inteira e a liberação).
+ACESSO_COMPLETO = ('SUPERADMIN', 'ADMIN')
+
+
 def is_superadmin(user) -> bool:
+    """Acesso completo: SUPERADMIN ou a hierarquia "Administração" (ADMIN) — o nome ficou por compatibilidade."""
     return bool(user and getattr(user, 'is_authenticated', False)
-                and (user.is_superuser or getattr(user, 'hierarchy', None) == 'SUPERADMIN'))
+                and (user.is_superuser or getattr(user, 'hierarchy', None) in ACESSO_COMPLETO))
 
 
 def e_gerente(user) -> bool:
