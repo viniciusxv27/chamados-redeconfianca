@@ -687,6 +687,9 @@ class EscalaConfig(models.Model):
         settings.AUTH_USER_MODEL, blank=True, related_name='escala_gestor_de',
         verbose_name='Gestores globais de escala',
         help_text='Além do SUPERADMIN, enxergam e editam a escala de todos os setores.')
+    # Meta de quem não está em grupo de escala (09/12/2026: a carga vai deixar de ser 44h para todos).
+    horas_padrao = models.PositiveSmallIntegerField(
+        default=44, db_default=44, verbose_name='Carga padrão (h/semana) de quem não está em grupo')
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -724,6 +727,9 @@ class Escala(models.Model):
                                    verbose_name='Nome (sem cadastro no portal)')
     setor = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True,
                               related_name='+', verbose_name='Setor (pessoa sem cadastro)')
+    # A meta da semana (carga do grupo da pessoa quando a semana foi salva): mudar o grupo depois
+    # não muda o "abaixo da carga" das semanas passadas (09/12/2026).
+    meta_minutos = models.PositiveIntegerField(null=True, blank=True, verbose_name='Meta da semana (minutos)')
 
     criado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -1096,11 +1102,17 @@ class EnvioAlertaFaltas(models.Model):
 # intervalo pré-assinalado, ignorar feriado, intrajornada na folha, padrão da empresa e inativa.
 
 class ModeloEscala(models.Model):
-    """Um modelo de escala semanal, com as opções da escala da Sólides."""
+    """Um grupo de escala (antes "modelo"): a semana de horários e folgas de um grupo de pessoas de uma loja.
+
+    Desde 09/12/2026 cada grupo é de uma loja (``setor``); todos do grupo folgam nos mesmos dias e a carga
+    da semana do grupo é a meta de horas de quem está nele. Grupo sem loja = molde importado da Sólides.
+    """
 
     ORIGENS = [('portal', 'Criado no portal'), ('solides', 'Importado da Sólides')]
 
-    nome = models.CharField(max_length=120, verbose_name='Nome do modelo')
+    nome = models.CharField(max_length=120, verbose_name='Nome do grupo')
+    setor = models.ForeignKey('users.Sector', on_delete=models.SET_NULL, null=True, blank=True, db_index=True,
+                              related_name='grupos_escala', verbose_name='Loja')
     descricao = models.CharField(max_length=300, blank=True, default='', db_default='', verbose_name='Para quem é')
     origem = models.CharField(max_length=10, choices=ORIGENS, default='portal', db_default='portal')
     tangerino_id = models.BigIntegerField(null=True, blank=True, db_index=True,
@@ -1122,9 +1134,9 @@ class ModeloEscala(models.Model):
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = 'Modelo de escala'
-        verbose_name_plural = 'Modelos de escala'
-        ordering = ['inativo', 'nome']
+        verbose_name = 'Grupo de escala'
+        verbose_name_plural = 'Grupos de escala'
+        ordering = ['inativo', 'setor__name', 'nome']
 
     def __str__(self):
         return self.nome
@@ -1278,3 +1290,37 @@ class EnvioEscalaSolides(models.Model):
 
     def __str__(self):
         return f'{self.get_tipo_display()} · {"ok" if self.ok else "erro"} · {self.criado_em:%d/%m/%Y %H:%M}'
+
+
+class AcessoEscala(models.Model):
+    """O que o SUPERADMIN liberou para uma pessoa na Escala (09/12/2026).
+
+    ``permissoes`` é a lista de chaves "área.ação" (``AREAS`` × ``ACOES``; editar inclui ver).
+    ``alcance`` REDE = todas as lojas; LOJAS = só as marcadas em ``lojas`` (nenhuma marcada = nenhuma).
+    Gerente, coordenador, gestores globais e DP têm acesso automático (``tangerino.escala.lojas_permitidas``).
+    """
+
+    AREAS = [('semana', 'Escala da semana'), ('grupos', 'Grupos de escala'), ('pedidos', 'Pedidos ao DP'),
+             ('solides', 'Envio para a Sólides')]
+    ACOES = [('ver', 'Ver'), ('editar', 'Editar')]
+    LOJAS, REDE = 'LOJAS', 'REDE'
+    ALCANCES = [(LOJAS, 'Lojas escolhidas'), (REDE, 'Rede toda')]
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='acesso_escala',
+                                verbose_name='Pessoa')
+    ativo = models.BooleanField(default=True, db_default=True)
+    permissoes = models.JSONField(default=list, blank=True)
+    alcance = models.CharField(max_length=5, choices=ALCANCES, default=LOJAS, db_default=LOJAS)
+    lojas = models.ManyToManyField('users.Sector', blank=True, related_name='+')
+    observacao = models.CharField(max_length=200, blank=True, default='', db_default='')
+    concedido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Acesso à Escala'
+        verbose_name_plural = 'Acessos à Escala'
+
+    def __str__(self):
+        return f'{self.user} · {len(self.permissoes or [])} permissão(ões)'
