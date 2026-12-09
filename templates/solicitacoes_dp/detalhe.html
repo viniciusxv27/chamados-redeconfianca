@@ -108,7 +108,8 @@
       <form method="post" action="{% url 'solicitacoes_dp:acao' sol.pk %}" class="space-y-2 rounded-xl bg-emerald-50 p-3">{% csrf_token %}<input type="hidden" name="acao" value="aprovar">
         <textarea name="texto" rows="2" class="dp-campo" placeholder="Recado ao aprovar (opcional)"></textarea>
         {% if sol.tipo == 'AJUSTE' %}
-        <label class="flex items-center gap-2 text-xs text-emerald-900"><input type="checkbox" name="ajustado" value="1">Já lancei o ajuste no ponto</label>
+        <p class="text-xs text-emerald-900"><i class="fas fa-bolt mr-1"></i>Ao aprovar, os horários vão direto para a Sólides (incluir a batida que falta ou corrigir a errada) e aparecem em <a href="{% url 'tangerino:ajustes' %}" class="underline">/ponto/ajustes/</a>. Nada é removido sozinho.</p>
+        <label class="flex items-center gap-2 text-xs text-emerald-900"><input type="checkbox" name="ajustado" value="1">Já lancei o ajuste no ponto à mão (não gravar na Sólides)</label>
         {% else %}
         <label class="flex items-center gap-2 text-xs text-emerald-900"><input type="checkbox" name="arquivar" value="1" checked>Guardar nos documentos do colaborador ({% if sol.tipo == 'ATESTADO' %}Atestados{% else %}Declarações{% endif %})</label>
         {% endif %}
@@ -122,10 +123,13 @@
     {% endif %}
 
     {% if pode_lancar %}
-    <form method="post" action="{% url 'solicitacoes_dp:acao' sol.pk %}" class="tg-card p-4">{% csrf_token %}<input type="hidden" name="acao" value="lancar">
-      <p class="text-xs text-gray-600 mb-2">Aprovado, falta lançar na Sólides.</p>
-      <button class="w-full px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold"><i class="fas fa-check-double mr-1"></i>Marcar como lançado no ponto</button>
-    </form>
+    <section class="tg-card p-4 space-y-2">
+      <p class="text-xs text-gray-600">Aprovado, falta lançar na Sólides.{% if sol.ajustes_solides.exists %} Veja o que já foi tentado em <a href="{% url 'tangerino:ajustes' %}" class="underline">/ponto/ajustes/</a>.{% endif %}</p>
+      <form method="post" action="{% url 'solicitacoes_dp:acao' sol.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="solides">
+        <button class="w-full px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"><i class="fas fa-cloud-arrow-up mr-1"></i>Gravar na Sólides agora</button></form>
+      <form method="post" action="{% url 'solicitacoes_dp:acao' sol.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="lancar">
+        <button class="w-full px-3 py-2 rounded-lg border border-cyan-300 text-cyan-800 text-sm font-semibold hover:bg-cyan-50"><i class="fas fa-check-double mr-1"></i>Já lancei à mão: marcar como lançado</button></form>
+    </section>
     {% endif %}
 
     {% if pode_corrigir or pode_cancelar %}

@@ -52,7 +52,8 @@
             {% for a in historico %}
             <li class="px-5 py-2.5 flex flex-wrap items-center gap-2">
                 <span>{{ a.usuario.get_full_name }} · {{ a.dia|date:"d/m/Y" }} · {{ a.get_tipo_display }} <span class="text-gray-500">({{ a.resumo }})</span></span>
-                <span class="px-2 py-0.5 rounded-full text-[11px] {% if a.status == 'APLICADA' %}bg-emerald-50 text-emerald-700{% elif a.status == 'CANCELADA' %}bg-gray-100 text-gray-600{% else %}bg-red-50 text-red-700{% endif %}">{{ a.get_status_display }}{% if a.direto %} · edição direta{% endif %}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] {% if a.status == 'APLICADA' %}bg-emerald-50 text-emerald-700{% elif a.status == 'CANCELADA' %}bg-gray-100 text-gray-600{% else %}bg-red-50 text-red-700{% endif %}">{{ a.get_status_display }}{% if a.origem_dp_id %} · aprovado no DP{% elif a.direto %} · edição direta{% endif %}</span>
+                {% if a.origem_dp_id %}<a href="{% url 'solicitacoes_dp:detalhe' a.origem_dp_id %}" class="text-[11px] text-cyan-700 underline">solicitação #{{ a.origem_dp_id }}</a>{% endif %}
                 <span class="text-[11px] text-gray-400 ml-auto">{% if a.decidido_por %}{{ a.decidido_por.get_full_name }} · {{ a.decidido_em|date:"d/m/Y H:i" }}{% endif %}</span>
             </li>
             {% empty %}<li class="px-5 py-4 text-gray-400">Nada ainda.</li>{% endfor %}

@@ -149,9 +149,16 @@ def acao(request, pk):
             servicos.assumir(sol, request.user)
             messages.success(request, 'Análise iniciada: o colaborador foi avisado.')
         elif acao == 'aprovar':
-            servicos.aprovar(sol, request.user, texto, arquivar=request.POST.get('arquivar') == '1',
-                             ajustado=request.POST.get('ajustado') == '1')
+            sol = servicos.aprovar(sol, request.user, texto, arquivar=request.POST.get('arquivar') == '1',
+                                   ajustado=request.POST.get('ajustado') == '1')
             messages.success(request, 'Solicitação aprovada: o colaborador foi avisado.')
+            if sol.tipo == Solicitacao.AJUSTE and not sol.ajustado_no_ponto:
+                # 09/12/2026: aprovar já grava os horários na Sólides (aparecem em /ponto/ajustes/).
+                ok, msg = servicos.lancar_na_solides(sol, request.user)
+                (messages.success if ok else messages.warning)(request, msg)
+        elif acao == 'solides':
+            ok, msg = servicos.lancar_na_solides(sol, request.user)
+            (messages.success if ok else messages.warning)(request, msg)
         elif acao == 'devolver':
             servicos.devolver(sol, request.user, texto)
             messages.success(request, 'Devolvida para correção: o colaborador foi avisado.')

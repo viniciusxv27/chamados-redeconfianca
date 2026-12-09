@@ -978,6 +978,9 @@ class SolicitacaoAjustePonto(models.Model):
     retorno_solides = models.TextField(blank=True)
     aplicada_em = models.DateTimeField(null=True, blank=True)
     criado_em = models.DateTimeField(auto_now_add=True, db_index=True)
+    # 09/12/2026: ajuste gravado sozinho quando o DP aprova a solicitação em /ponto/solicitacoes/<id>/.
+    origem_dp = models.ForeignKey('solicitacoes_dp.Solicitacao', on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='ajustes_solides', verbose_name='Solicitação ao DP')
 
     class Meta:
         ordering = ['-criado_em']

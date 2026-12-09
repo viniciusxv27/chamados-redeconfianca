@@ -366,6 +366,40 @@ def lancar_ajuste(sol, por):
     return sol
 
 
+def lancar_na_solides(sol, por):
+    """Grava na Sólides os horários do ajuste aprovado (09/12/2026). Devolve ``(ok, mensagem)``.
+
+    Pedido: "ao aprovar, já deve ser automaticamente ajustado na Sólides no /ponto/ajustes/".
+    Cada operação aparece em /ponto/ajustes/; deu tudo certo, a solicitação fica "lançada no ponto".
+    Fora da transação de propósito: são chamadas à Sólides, e o que já foi gravado lá não volta atrás.
+    """
+    from tangerino import ajustes as tg
+    _exige_dp(por)
+    sol = S.objects.get(pk=sol.pk)
+    if sol.tipo != S.AJUSTE or sol.status != S.APROVADA or sol.ajustado_no_ponto:
+        raise Regra(['Só ajuste aprovado e ainda não lançado.'])
+    try:
+        feitos = tg.aplicar_horarios_dp(sol, por)
+    except tg.RegraAjuste as exc:
+        Evento.objects.create(solicitacao=sol, autor=por, acao=Evento.COMENTARIO,
+                              texto=f'Não foi para a Sólides: {exc}')
+        return False, f'O ajuste não foi para a Sólides: {exc}'
+    erros = [a for a in feitos if a.status != a.APLICADA]
+    linhas = [f'{a.get_tipo_display()}: {a.resumo}' + ('' if a.status == a.APLICADA else f' — recusado: {a.retorno_solides[:200]}')
+              for a in feitos]
+    if erros:
+        Evento.objects.create(solicitacao=sol, autor=por, acao=Evento.COMENTARIO,
+                              texto='A Sólides recusou parte do ajuste:\n' + '\n'.join(linhas))
+        return False, (f'A Sólides recusou {len(erros)} de {len(feitos)} operação(ões): '
+                       f'{erros[0].retorno_solides[:200]}. Veja em /ponto/ajustes/ ou tente de novo.')
+    sol.ajustado_no_ponto, sol.ajustado_em = True, timezone.now()
+    sol.save(update_fields=['ajustado_no_ponto', 'ajustado_em', 'atualizado_em'])
+    texto = ('Gravado na Sólides:\n' + '\n'.join(linhas)) if feitos else 'A Sólides já tinha esses horários: nada a mudar.'
+    Evento.objects.create(solicitacao=sol, autor=por, acao=Evento.AJUSTADA, texto=texto)
+    _avisar_colaborador(sol, 'Seu ajuste de ponto foi lançado', por)
+    return True, ('Ajuste gravado na Sólides: ' + '; '.join(linhas)) if feitos else 'A Sólides já tinha esses horários.'
+
+
 @transaction.atomic
 def comentar(sol, por, texto):
     texto = (texto or '').strip()

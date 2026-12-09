@@ -15,7 +15,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from .client import (TangerinoError, achar_marcacao, alterar_marcacao, excluir_marcacao,
-                     invalidar_cache_marcacoes, registrar_ponto_atrasado)
+                     invalidar_cache_marcacoes, justificativas_edicao, marcacoes_com_id,
+                     registrar_ponto_atrasado)
 from .models import ConfiguracaoTangerino, SolicitacaoAjustePonto
 
 logger = logging.getLogger(__name__)
@@ -204,3 +205,111 @@ def cancelar(sol, por):
     sol.status = Sol.CANCELADA
     sol.save(update_fields=['status'])
     return sol
+
+
+# ── Aprovado no DP → gravado na Sólides (09/12/2026) ──────────────────────
+# Pedido: "em /ponto/solicitacoes/{id}/ ao aprovar, já deve ser automaticamente ajustado na Sólides
+# no /ponto/ajustes/". A solicitação ao DP traz os horários certos do dia; aqui eles viram as mesmas
+# operações do /ponto/ajustes/ (incluir batida, alterar horário), comparadas com o que a Sólides tem.
+# Nada é removido sozinho: remover um par é decisão do DP, na tela de ajustes.
+
+def _minuto(dt):
+    return timezone.localtime(dt).replace(second=0, microsecond=0)
+
+
+def planejar(registradas, desejadas, horario_errado=False):
+    """O que fazer na Sólides para o dia ter os horários ``desejadas``.
+
+    Devolve ``[(tipo, antigo, novo)]``. Horário que já existe fica. Com a lista do dia inteira
+    (tantos horários quanto as batidas, ou mais), cada batida que sobrou vira o horário certo mais
+    próximo e o resto é incluído. Com uma lista menor que as batidas, a pessoa contou só o que
+    faltou: inclui — ou, se o motivo foi "bati no horário errado", corrige a batida mais próxima.
+    """
+    sobra_r = sorted(registradas)
+    sobra_d = []
+    for d in sorted(desejadas):
+        igual = next((r for r in sobra_r if _minuto(r) == _minuto(d)), None)
+        if igual is not None:
+            sobra_r.remove(igual)
+        else:
+            sobra_d.append(d)
+    if not sobra_d:
+        return []
+    corrigir = bool(sobra_r) and (len(desejadas) >= len(registradas) or horario_errado)
+    pares = []
+    if corrigir:
+        candidatos = sorted(((abs((d - r).total_seconds()), r, d) for r in sobra_r for d in sobra_d),
+                            key=lambda c: c[0])
+        usados_r, usados_d = set(), set()
+        for _dist, r, d in candidatos:
+            if r in usados_r or d in usados_d:
+                continue
+            usados_r.add(r); usados_d.add(d)
+            pares.append((Sol.ALTERAR, r, d))
+        sobra_d = [d for d in sobra_d if d not in usados_d]
+    return sorted(pares + [(Sol.INCLUIR, None, d) for d in sobra_d], key=lambda op: op[2])
+
+
+def _justificativa(motivo):
+    """A justificativa da Sólides para incluir batida, pelo motivo que a pessoa deu."""
+    import unicodedata
+
+    def plano(t):
+        return unicodedata.normalize('NFKD', str(t or '')).encode('ascii', 'ignore').decode().lower()
+    alvo = 'sistema indisponivel' if motivo == 'NAO_REGISTROU' else 'esquecimento'
+    itens = [j for j in justificativas_edicao() if isinstance(j, dict) and j.get('id')]
+    escolhida = next((j for j in itens if alvo in plano(j.get('description'))), None) or (itens[0] if itens else None)
+    if not escolhida:
+        raise RegraAjuste('A Sólides não devolveu as justificativas de batida: tente de novo em instantes.')
+    return escolhida['id'], str(escolhida.get('description') or '')[:200]
+
+
+def aplicar_horarios_dp(origem, por):
+    """Grava na Sólides os horários de uma solicitação ao DP aprovada. Devolve os ajustes criados.
+
+    Cada operação vira um ``SolicitacaoAjustePonto`` (aparece em /ponto/ajustes/, como edição direta
+    de quem aprovou). Erro da Sólides fica no ajuste (status ERRO) com a mensagem.
+    """
+    from datetime import datetime, time as dtime
+    config = ConfiguracaoTangerino.get()
+    if not ligado(config):
+        raise RegraAjuste('O ajuste de ponto pelo portal está desligado (/ponto/configuracao/): lance na Sólides à mão.')
+    usuario, dia = origem.colaborador, origem.data
+    employee_id = getattr(usuario, 'tangerino_employee_id', None)
+    if not employee_id:
+        raise RegraAjuste(f'{_nome(usuario)} não está vinculado a um funcionário da Sólides: lance à mão.')
+    desejadas = []
+    for m in origem.marcacoes or []:
+        try:
+            h, mi = str(m.get('hora') or '').split(':')[:2]
+            desejadas.append(timezone.make_aware(datetime.combine(dia, dtime(int(h), int(mi)))))
+        except (ValueError, TypeError, AttributeError):
+            raise RegraAjuste(f'Horário inválido na solicitação: {m.get("hora")!r}.')
+    if not desejadas:
+        raise RegraAjuste('A solicitação não tem horários.')
+    if max(desejadas) > timezone.now():
+        raise RegraAjuste('Há horário no futuro: lance quando ele passar.')
+    try:
+        batidas = marcacoes_com_id(employee_id, dia)
+    except TangerinoError as exc:
+        raise RegraAjuste(f'Não deu para ler o ponto na Sólides agora ({exc}). Tente de novo.')
+    registradas = [timezone.localtime(p[lado]) for p in batidas for lado in ('entrada', 'saida') if p.get(lado)]
+    operacoes = planejar(registradas, desejadas, horario_errado=origem.motivo_ajuste == 'HORARIO_ERRADO')
+    # Tentativa anterior que deu erro: esta refaz a conta a partir do que a Sólides tem agora.
+    Sol.objects.filter(origem_dp=origem, status__in=(Sol.ERRO, Sol.PENDENTE)).update(status=Sol.CANCELADA)
+    if not operacoes:
+        return []
+    justificativa_id, justificativa_texto = (None, '')
+    if any(t == Sol.INCLUIR for t, _a, _n in operacoes):
+        justificativa_id, justificativa_texto = _justificativa(origem.motivo_ajuste)
+    motivo = f'Solicitação ao DP #{origem.pk} ({origem.get_motivo_ajuste_display() or "ajuste"}): {origem.justificativa}'
+    criados, agora = [], timezone.now()
+    for tipo, antigo, novo in operacoes:
+        sol = Sol.objects.create(
+            usuario=usuario, employee_id=employee_id, solicitante=por, direto=True, tipo=tipo, dia=dia,
+            horario_antigo=antigo, horario_novo=novo, motivo=motivo[:1000], origem_dp=origem,
+            justificativa_id=justificativa_id if tipo == Sol.INCLUIR else None,
+            justificativa_texto=justificativa_texto if tipo == Sol.INCLUIR else '',
+            decidido_por=por, decidido_em=agora)
+        criados.append(aplicar(sol, por))
+    return criados
