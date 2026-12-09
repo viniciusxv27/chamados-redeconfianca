@@ -270,6 +270,50 @@ try:
         t('criar na Sólides com horários iguais reaproveita a escala que já existe', ok_ and not criar.called
           and gD.tangerino_id == 990001, msg)
 
+    if ETAPA in ('tudo', 'revisao'):
+        print('== REVISÃO FINAL (09/12/2026) ==')
+        csa = Client()
+        csa.force_login(sa)
+        # 1) intervalo principal desconta da carga
+        gi = ModeloEscala.objects.create(nome='ZZ Intervalo', setor=A)
+        for d in range(6):
+            ModeloEscalaDia.objects.create(modelo=gi, dia_semana=d, entrada1=time(8), saida1=time(17),
+                                           intervalo_inicio=time(12), intervalo_fim=time(13))
+        ModeloEscalaDia.objects.create(modelo=gi, dia_semana=6, folga=True)
+        t('intervalo principal sai da carga (seg–sáb 08–17 com 12–13 = 48h)', gi.horas_semana == 48, gi.horas_semana)
+        cel = gi.dias_por_semana()[0].para_escala()
+        t('e vira o almoço na grade', cel['saida_almoco'] == time(12) and cel['volta_almoco'] == time(13))
+        # 5) reimportar não reativa grupo de loja desligado
+        H = lambda h, m=0: (h * 60 + m) * 60000  # noqa: E731
+        gr = grupo_42h('ZZ Reat', A, tangerino_id=990077, inativo=True)
+        modelos_escala.importar_da_solides({'id': 990077, 'name': 'ZZ Reat', 'inactive': False,
+                                            'workScheduleTimetableList': [{'day': 2, 'startShift1': H(8), 'endShift1': H(17)}]}, sa)
+        gr.refresh_from_db()
+        t('reimportar não reativa o grupo de loja desligado', gr.inativo)
+        # 6) a ligação com a Sólides não some ao salvar, e quem só edita grupo da loja não troca a escala
+        gl = grupo_42h('ZZ Ligado', A, tangerino_id=990088)
+        x2 = mk('zzgr.lojaa')
+        ac2 = AcessoEscala.objects.create(user=x2, permissoes=['grupos.editar'], alcance=AcessoEscala.LOJAS)
+        ac2.lojas.set([A])
+        cx2 = Client()
+        cx2.force_login(x2)
+        d = {'nome': 'ZZ Ligado novo', 'setor': str(A.pk), 'tangerino_id': '990099'}
+        for i in range(5):
+            d.update({f'd{i}_entrada1': '08:00', f'd{i}_saida1': '12:00', f'd{i}_entrada2': '13:00', f'd{i}_saida2': '17:00'})
+        d.update({'d5_entrada1': '08:00', 'd5_saida1': '10:00', 'd6_folga': 'on'})
+        lista = [{'id': 1, 'name': 'Outra', 'inactive': False}]
+        with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=lista):
+            html = cx2.get(f'/ponto/escala/grupos/{gl.pk}/').content.decode()
+            t('a escala ligada aparece selecionada mesmo fora da lista da Sólides', 'value="990088" selected' in html)
+            cx2.post(f'/ponto/escala/grupos/{gl.pk}/', d)
+        gl.refresh_from_db()
+        t('quem só edita o grupo da loja não troca a escala da Sólides', gl.tangerino_id == 990088 and gl.nome == 'ZZ Ligado novo',
+          (gl.tangerino_id, gl.nome))
+        with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=lista):
+            csa.post(f'/ponto/escala/grupos/{gl.pk}/', {**d, 'tangerino_id': '990099'})
+        gl.refresh_from_db()
+        t('o SUPERADMIN troca', gl.tangerino_id == 990099)
+
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

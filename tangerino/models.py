@@ -1193,6 +1193,10 @@ class ModeloEscalaDia(models.Model):
         for a, b in self.turnos():
             i, f = a.hour * 60 + a.minute, b.hour * 60 + b.minute
             total += (f + 24 * 60 - i) if f < i else (f - i)
+        # O intervalo principal (almoço com horário fixo dentro de um turno) não é trabalhado (09/12/2026).
+        ii, fi = self.intervalo_inicio, self.intervalo_fim
+        if ii and fi and fi > ii and any(a <= ii and fi <= b for a, b in self.turnos() if b > a):
+            total -= (fi.hour * 60 + fi.minute) - (ii.hour * 60 + ii.minute)
         return total
 
     def para_escala(self):
@@ -1201,8 +1205,10 @@ class ModeloEscalaDia(models.Model):
         if self.folga or not turnos:
             return {'folga': True, 'entrada': None, 'saida_almoco': None, 'volta_almoco': None, 'saida': None}
         if len(turnos) == 1:
-            return {'folga': False, 'entrada': turnos[0][0], 'saida_almoco': None, 'volta_almoco': None,
-                    'saida': turnos[0][1]}
+            ii, fi = self.intervalo_inicio, self.intervalo_fim
+            dentro = bool(ii and fi and turnos[0][0] <= ii < fi <= turnos[0][1])
+            return {'folga': False, 'entrada': turnos[0][0], 'saida_almoco': ii if dentro else None,
+                    'volta_almoco': fi if dentro else None, 'saida': turnos[0][1]}
         # Dois turnos (ou três): o almoço é o intervalo entre o 1º e o 2º; a saída é a do último turno.
         return {'folga': False, 'entrada': turnos[0][0], 'saida_almoco': turnos[0][1], 'volta_almoco': turnos[1][0],
                 'saida': turnos[-1][1]}

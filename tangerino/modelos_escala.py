@@ -240,19 +240,22 @@ def importar_da_solides(escala, autor=None):
         modelo = ModeloEscala(tangerino_id=escala['id'], origem='solides', criado_por=autor)
     _aplicar_escala(modelo, escala, autor, nome=True)
     for grupo in ModeloEscala.objects.filter(tangerino_id=escala['id'], setor__isnull=False):
-        _aplicar_escala(grupo, escala, autor, nome=False)
+        _aplicar_escala(grupo, escala, autor, nome=False, ativo_da_loja=True)
     return modelo, criado
 
 
-def _aplicar_escala(modelo, escala, autor, nome=True):
-    """Opções e dias de uma escala da Sólides em ``modelo`` (o nome só no molde)."""
+def _aplicar_escala(modelo, escala, autor, nome=True, ativo_da_loja=False):
+    """Opções e dias de uma escala da Sólides em ``modelo`` (o nome só no molde).
+
+    ``ativo_da_loja``: no grupo de loja o "inativo" é decisão da loja; a Sólides só desliga, nunca religa.
+    """
     if nome or not modelo.nome:
         modelo.nome = (escala.get('name') or f"Escala {escala['id']}")[:120]
     modelo.padrao_empresa = bool(escala.get('standard'))
     modelo.ignorar_feriado = bool(escala.get('ignoreHoliday'))
     modelo.intervalo_pre_assinalado = bool(escala.get('preAssignedInterval'))
     modelo.intrajornada_na_folha = bool(escala.get('showIntradayInTimeSheet'))
-    modelo.inativo = bool(escala.get('inactive'))
+    modelo.inativo = (modelo.inativo or bool(escala.get('inactive'))) if ativo_da_loja else bool(escala.get('inactive'))
     modelo.atualizado_por = autor
     modelo.save()
     modelo.dias.all().delete()
@@ -390,8 +393,16 @@ def gravacao_ligada():
     return bool(ConfiguracaoTangerino.get().escala_solides_ativo)
 
 
-def pode_gravar(user):
-    return gravacao_ligada() and e_dp(user)
+def pode_gravar(user, setor_id=None):
+    """Chave ligada e "Envio para a Sólides: editar" (DP, SUPERADMIN ou liberação) na loja do grupo.
+
+    Sem loja (molde da Sólides), só quem tem o envio na rede toda.
+    """
+    if not gravacao_ligada():
+        return False
+    from .escala import TODAS, lojas_permitidas
+    lojas = lojas_permitidas(user, 'solides', 'editar')
+    return lojas == TODAS or (setor_id is not None and setor_id in lojas)
 
 
 def _millis(t):
@@ -432,7 +443,7 @@ def criar_na_solides(modelo, autor):
     from . import client
     from .models import EnvioEscalaSolides
 
-    if not pode_gravar(autor):
+    if not pode_gravar(autor, modelo.setor_id):
         return False, 'A gravação de escala na Sólides está desligada ou você não é do DP.'
     if modelo.tangerino_id:
         return False, 'Este modelo já está ligado a uma escala da Sólides (a API não altera escala existente).'
@@ -488,7 +499,7 @@ def trocar_na_solides(modelo, inicio, autor):
     from . import client
     from .models import EnvioEscalaSolides
 
-    if not pode_gravar(autor):
+    if not pode_gravar(autor, modelo.setor_id):
         return 0, 0, ['A gravação de escala na Sólides está desligada ou você não é do DP.']
     if not modelo.tangerino_id:
         return 0, 0, ['O modelo ainda não tem escala na Sólides: crie ou ligue antes.']

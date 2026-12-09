@@ -191,6 +191,37 @@ try:
         t('mas não marca o pedido como feito', pedido.status == PedidoEscalaDP.PENDENTE)
         t('o SUPERADMIN vê o link "Acessos" na escala', '/ponto/escala/acessos/' in csa.get('/ponto/escala/').content.decode())
         t('o gerente não vê', '/ponto/escala/acessos/' not in cg2.get('/ponto/escala/').content.decode())
+    if ETAPA in ('tudo', 'revisao'):
+        print('== REVISÃO FINAL (09/12/2026) ==')
+        from tangerino.models import Escala
+        from tangerino import modelos_escala as me
+        segunda = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=21)
+        # gerente só de A (o "gerente" acima também coordena) que ganhou "ver" em B
+        ger_a = mk('zzac.gerentea')
+        ger_a.communication_groups.add(gerentes)
+        liberar(ger_a, ['semana.ver'], lojas=[B])
+        cg3 = Client()
+        cg3.force_login(ger_a)
+        r = cg3.post('/ponto/escala/sem-cadastro/', {'inicio': segunda.isoformat(), 'nome': 'ZZ Forjada B',
+                                                          'setor_pessoa': str(B.pk)})
+        t('pessoa sem cadastro não entra em loja que ele só vê',
+          not Escala.objects.filter(nome_avulso='ZZ Forjada B', setor=B).exists())
+        r = cg3.get(f'/ponto/escala/?inicio={segunda.isoformat()}')
+        linhas = {l['colaborador'].pk: l for l in r.context['grade'] if l['colaborador']}
+        t('com editar em A e ver em B, a grade mostra as duas lojas', colab_a.pk in linhas and colab_b.pk in linhas,
+          sorted(linhas))
+        t('e só a de A fica editável', linhas.get(colab_a.pk, {}).get('editavel') is True
+          and linhas.get(colab_b.pk, {}).get('editavel') is False)
+        # liberação "Envio para a Sólides" vale para gravar
+        liberar(x, ['solides.editar'], lojas=[A])
+        cfg.escala_solides_ativo = True
+        cfg.save()
+        t('liberação solides.editar pode gravar na loja dela', me.pode_gravar(fresco(x), A.pk)
+          and not me.pode_gravar(fresco(x), B.pk))
+        t('quem não tem a liberação não grava', not me.pode_gravar(fresco(gerente), A.pk))
+        cfg.escala_solides_ativo = False
+        cfg.save()
+
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

@@ -86,10 +86,9 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                        class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
         </div>
         <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Escala correspondente na Sólides</span>
-            <select name="tangerino_id" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <select name="tangerino_id" {% if not pode_ligar %}disabled title="Quem liga o grupo à Sólides é o DP (ou quem tem o envio para a Sólides liberado)"{% endif %} class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
                 <option value="">— ainda não existe na Sólides (o DP cria) —</option>
                 {% for e in escalas_solides %}<option value="{{ e.id }}" {% if e.id == modelo.tangerino_id %}selected{% endif %}>{{ e.nome }} (#{{ e.id }})</option>{% endfor %}
-                {% if modelo.tangerino_id and not escalas_solides %}<option value="{{ modelo.tangerino_id }}" selected>#{{ modelo.tangerino_id }}</option>{% endif %}
             </select>
             <span class="me-dica block mt-1">É a escala da Sólides que tem estes mesmos horários. Ligada, o botão “Ligar pessoas pela Sólides” sabe quem está nela.</span></label>
     </section>

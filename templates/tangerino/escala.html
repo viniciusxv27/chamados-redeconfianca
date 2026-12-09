@@ -22,6 +22,8 @@
     .esc-resumo .t { display: inline-block; margin-top: .15rem; font-size: .68rem; font-weight: 600; color: #0E7490; }
     .esc-resumo.vazio { border: 1px dashed #D1D5DB; color: #9CA3AF; font-size: .72rem; display: grid; place-items: center; }
     .esc-resumo.folga { background: #F3F4F6; color: #6B7280; font-size: .78rem; font-weight: 600; display: grid; place-items: center; }
+    tr.esc-so-ver > td { opacity: .6; }
+    tr.esc-so-ver .esc-resumo { cursor: default; }
     .esc-resumo.feriado { background: #F5F3FF; color: #6D28D9; font-size: .78rem; font-weight: 600; display: grid; place-items: center; }
     .esc-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
     .esc-seg label { cursor: pointer; text-align: center; font-size: .78rem; font-weight: 600; border: 1px solid #D1D5DB; border-radius: .6rem; padding: .45rem .3rem; color: #374151; }
@@ -126,6 +128,7 @@
             <div class="flex items-center gap-2 flex-wrap">
                 {% if pode_editar %}<p class="text-xs text-gray-400">Clique num dia para editar: trabalho (4 horários), folga ou feriado. Meta: a carga do grupo de cada pessoa (sem grupo, {{ horas_padrao|floatformat:"-1" }}h).</p>
                 {% else %}<p class="text-xs font-semibold text-gray-500"><i class="fas fa-eye mr-1"></i>Somente leitura: você pode ver a escala destas lojas, sem editar.</p>{% endif %}
+                {% if so_ver_algumas %}<p class="text-xs font-semibold text-gray-500"><i class="fas fa-eye mr-1"></i>As linhas apagadas são de lojas que você só vê.</p>{% endif %}
                 {% if grade and pode_editar %}
                 <button type="button" id="escReplicar" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-cyan-200 text-cyan-800 bg-cyan-50 hover:bg-cyan-100"
                         title="Copia a escala da semana {{ semana_anterior_rotulo }} para esta semana">
@@ -151,10 +154,10 @@
                 </thead>
                 <tbody>
                     {% for linha in grade %}
-                    <tr data-linha="{{ linha.chave }}"{% if linha.avulsa %} class="esc-avulsa"{% endif %}>
+                    <tr data-linha="{{ linha.chave }}" class="{% if linha.avulsa %}esc-avulsa{% endif %}{% if not linha.editavel %} esc-so-ver{% endif %}">
                         <td class="esc-nome px-3 py-2 align-top">
-                            {% if linha.avulsa %}<input type="hidden" name="avulsa" value="{{ linha.avulsa.id }}">
-                            {% else %}<input type="hidden" name="colaborador" value="{{ linha.colaborador.id }}">{% endif %}
+                            {% if linha.editavel %}{% if linha.avulsa %}<input type="hidden" name="avulsa" value="{{ linha.avulsa.id }}">
+                            {% else %}<input type="hidden" name="colaborador" value="{{ linha.colaborador.id }}">{% endif %}{% endif %}
                             <p class="font-medium text-gray-800 leading-tight truncate" title="{{ linha.nome }}">{{ linha.nome }}</p>
                             <p class="text-[11px] text-gray-400 truncate">{{ linha.setor_nome|default:"Sem setor" }}</p>
                             {% if linha.avulsa %}<span class="inline-block mt-0.5 px-1.5 rounded bg-violet-100 text-violet-700 text-[11px] font-semibold" title="Ainda não está no portal: entrou só pelo nome">sem cadastro</span>{% endif %}
@@ -168,11 +171,11 @@
                             <span class="esc-aviso block text-[11px] text-amber-600 mt-0.5 {% if not linha.abaixo %}hidden{% endif %}">
                                 abaixo das {{ linha.meta_horas|floatformat:"-1" }}h
                             </span>
-                            {% if pode_editar %}<button type="button" onclick="escAbrirSemana(this)"
+                            {% if linha.editavel %}<button type="button" onclick="escAbrirSemana(this)"
                                     class="esc-repetir mt-1 text-[11px] text-cyan-700 hover:underline">
                                 <i class="fas fa-wand-magic-sparkles mr-1"></i>Definir a semana toda
                             </button>{% endif %}
-                            {% if linha.avulsa and pode_editar %}
+                            {% if linha.avulsa and linha.editavel %}
                             <details class="esc-atrelar mt-1">
                                 <summary class="text-[11px] text-violet-700 hover:underline cursor-pointer"><i class="fas fa-link mr-1"></i>Atrelar a um usuário</summary>
                                 {% if linha.atrelar %}
@@ -199,12 +202,12 @@
                         {% for cel in linha.celulas %}
                         {% with iso=cel.data|date:'Y-m-d' cid=linha.chave %}
                         <td class="esc-cel px-1 py-1 align-top {% if cel.data == hoje %}esc-hoje{% endif %}" data-iso="{{ iso }}">
-                            <input type="hidden" name="{{ np }}tipo_{{ cid }}_{{ iso }}" value="{{ cel.tipo }}" class="esc-tipo">
-                            <input type="hidden" name="{{ np }}entrada_{{ cid }}_{{ iso }}" value="{{ cel.entrada|time:'H:i' }}" class="esc-h" data-papel="entrada">
-                            <input type="hidden" name="{{ np }}saida_almoco_{{ cid }}_{{ iso }}" value="{{ cel.saida_almoco|time:'H:i' }}" class="esc-h" data-papel="saida_almoco">
-                            <input type="hidden" name="{{ np }}volta_almoco_{{ cid }}_{{ iso }}" value="{{ cel.volta_almoco|time:'H:i' }}" class="esc-h" data-papel="volta_almoco">
-                            <input type="hidden" name="{{ np }}saida_{{ cid }}_{{ iso }}" value="{{ cel.saida|time:'H:i' }}" class="esc-h" data-papel="saida">
-                            <button type="button" class="esc-resumo" {% if not pode_editar %}disabled {% endif %}aria-label="{% if pode_editar %}Editar{% else %}Ver{% endif %} {{ linha.nome }} em {{ cel.data|date:'d/m' }}"></button>
+                            <input type="hidden" name="{{ linha.np }}tipo_{{ cid }}_{{ iso }}" value="{{ cel.tipo }}" class="esc-tipo">
+                            <input type="hidden" name="{{ linha.np }}entrada_{{ cid }}_{{ iso }}" value="{{ cel.entrada|time:'H:i' }}" class="esc-h" data-papel="entrada">
+                            <input type="hidden" name="{{ linha.np }}saida_almoco_{{ cid }}_{{ iso }}" value="{{ cel.saida_almoco|time:'H:i' }}" class="esc-h" data-papel="saida_almoco">
+                            <input type="hidden" name="{{ linha.np }}volta_almoco_{{ cid }}_{{ iso }}" value="{{ cel.volta_almoco|time:'H:i' }}" class="esc-h" data-papel="volta_almoco">
+                            <input type="hidden" name="{{ linha.np }}saida_{{ cid }}_{{ iso }}" value="{{ cel.saida|time:'H:i' }}" class="esc-h" data-papel="saida">
+                            <button type="button" class="esc-resumo" {% if not linha.editavel %}disabled {% endif %}aria-label="{% if linha.editavel %}Editar{% else %}Ver{% endif %} {{ linha.nome }} em {{ cel.data|date:'d/m' }}"></button>
                         </td>
                         {% endwith %}
                         {% endfor %}

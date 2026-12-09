@@ -745,7 +745,7 @@ def escala(request):
     pode_gerenciar = escala_svc.pode_gerenciar(request.user)
     # Quem só tem "ver" a escala da semana (liberação do SUPERADMIN) enxerga a grade sem editar (09/12/2026).
     pode_ver_grade = escala_svc.pode_ver_semana(request.user)
-    acao_grade = 'editar' if pode_gerenciar else 'ver'
+    acao_grade = 'ver'  # a grade mostra tudo o que ele vê; cada linha diz se ele edita (09/12/2026)
     e_superadmin = e_gestor(request.user)
 
     contexto = {
@@ -788,11 +788,22 @@ def escala(request):
         from . import modelos_escala
         modelos = modelos_escala.modelos_das_pessoas([c.id for c in colaboradores])
         contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas, modelos)
+        if pode_gerenciar:
+            ed_colabs = set(escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None, acao='editar')
+                            .values_list('id', flat=True))
+            ed_avulsas = set(escala_svc.avulsas_da_semana(request.user, semana_inicio, setor_id or None, acao='editar')
+                             .values_list('id', flat=True))
+        else:
+            ed_colabs, ed_avulsas = set(), set()
+        for linha in contexto['grade']:
+            linha['editavel'] = (linha['avulsa'].id in ed_avulsas) if linha['avulsa'] else (linha['colaborador'].id in ed_colabs)
+            linha['np'] = '' if linha['editavel'] else 'ver_'
+        contexto['so_ver_algumas'] = pode_gerenciar and any(not l['editavel'] for l in contexto['grade'])
         contexto['vindas_do_modelo'] = sum(1 for l in contexto['grade'] if l.get('do_modelo'))
         # Pessoa sem cadastro pode ser atrelada a um usuário PADRÃO do setor dela (03/12/2026).
         candidatos = {}
         for linha in contexto['grade']:
-            if linha['avulsa'] and pode_gerenciar:
+            if linha['avulsa'] and linha['editavel']:
                 sid = linha['avulsa'].setor_id
                 if sid not in candidatos:
                     candidatos[sid] = list(escala_svc.usuarios_para_atrelar(request.user, sid))
@@ -954,7 +965,7 @@ def escala_avulsa_adicionar(request):
         messages.error(request, 'Digite o nome da pessoa.')
         return redirect(destino)
     # O setor é o escolhido no formulário; precisa ser um que o gestor enxerga.
-    validos = set(escala_svc.setores_para_filtro(request.user).values_list('id', flat=True))
+    validos = set(escala_svc.setores_para_filtro(request.user, acao='editar').values_list('id', flat=True))
     escolhido = (request.POST.get('setor_pessoa') or filtro or '').strip()
     setor_id = int(escolhido) if escolhido.isdigit() and int(escolhido) in validos else None
     if setor_id is None and len(validos) == 1:
@@ -1284,7 +1295,11 @@ def escala_modelo_form(request, pk=None):
         modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
         modelo.descricao = (p.get('descricao') or '').strip()[:300]
         tid = (p.get('tangerino_id') or '').strip()
-        modelo.tangerino_id = int(tid) if tid.isdigit() else None
+        # Trocar a ligação com a Sólides é do envio (DP/liberação "Envio para a Sólides"); quem só edita o grupo
+        # da loja mantém a que está (09/12/2026).
+        lojas_solides = escala_svc.lojas_permitidas(request.user, 'solides', 'editar')
+        if lojas_solides == escala_svc.TODAS or (setor_id is not None and setor_id in lojas_solides):
+            modelo.tangerino_id = int(tid) if tid.isdigit() else None
         for campo in ('padrao_empresa', 'ignorar_feriado', 'intervalo_pre_assinalado', 'intrajornada_na_folha',
                       'inativo'):
             setattr(modelo, campo, p.get(campo) == 'on')
@@ -1340,6 +1355,11 @@ def escala_modelo_form(request, pk=None):
         escalas_solides = [{'id': e['id'], 'nome': e.get('name') or ''} for e in modelos_escala.escalas_da_solides()]
     except TangerinoError:
         escalas_solides = []
+    # A escala ligada aparece sempre (a lista da Sólides pode vir sem ela): salvar não desliga sem querer.
+    if modelo.tangerino_id and not any(e['id'] == modelo.tangerino_id for e in escalas_solides):
+        escalas_solides.insert(0, {'id': modelo.tangerino_id, 'nome': 'Escala ligada'})
+    lojas_solides = escala_svc.lojas_permitidas(request.user, 'solides', 'editar')
+    pode_ligar = lojas_solides == escala_svc.TODAS or (setor_id is not None and setor_id in lojas_solides)
     from datetime import timedelta as _td
     hoje = timezone.localdate()
     envios = list(modelo.envios_solides.select_related('colaborador', 'autor')[:30]) if modelo.pk else []
@@ -1349,7 +1369,8 @@ def escala_modelo_form(request, pk=None):
         x['mudou'] = x['u'].id in mudou
     return render(request, 'tangerino/escala_modelo_form.html', {
         'lojas_editaveis': lojas_editaveis, 'setor_id': setor_id, 'na_rede': na_rede,
-        'gravacao_ligada': modelos_escala.gravacao_ligada(), 'pode_gravar': modelos_escala.pode_gravar(request.user),
+        'gravacao_ligada': modelos_escala.gravacao_ligada(),
+        'pode_gravar': modelos_escala.pode_gravar(request.user, modelo.setor_id), 'pode_ligar': pode_ligar,
         'envios': envios, 'com_solides': com_solides, 'hoje': hoje,
         'proxima_segunda': hoje + _td(days=7 - hoje.weekday()),
         'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelo': modelo, 'dias_form': dias_form,
