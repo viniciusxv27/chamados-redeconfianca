@@ -101,7 +101,12 @@ LIBERADOS_JORNADA = LIBERADOS + (
 # A liberação é por igualdade exata, e não por prefixo: `/ponto/equipe/`,
 # `/ponto/folhas/` e `/ponto/configuracao/` continuam trancados, senão o
 # bloqueio viraria um convite a passear pelo módulo inteiro.
-EXATOS_JORNADA = ('/ponto/',)
+#
+# O pedido de ajuste (09/12/2026) também passa: é por ele que quem esqueceu de bater pede a correção — e é
+# justamente quem está bloqueado que mais precisa. Antes o POST virava redirecionamento para
+# /ponto/bloqueado/ e a janela mostrava "Sem conexão: nada foi enviado". A tela do DP (/ponto/ajustes/)
+# continua trancada.
+EXATOS_JORNADA = ('/ponto/', '/ponto/ajustes/solicitar/')
 
 # Quanto tempo a decisão fica em memória do processo. Sem isto, cada clique no
 # portal viraria uma consulta ao Tangerino. Um minuto é curto o bastante para a

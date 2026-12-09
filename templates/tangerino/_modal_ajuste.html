@@ -102,7 +102,16 @@
         b.disabled = true;
         fetch(URL_SOLICITAR, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
                               body: JSON.stringify(corpo)})
-            .then(function (r) { return r.json(); })
+            .then(function (r) {
+                // Resposta que não é JSON (redirecionamento, erro do servidor): não é falta de internet.
+                var tipo = r.headers.get('Content-Type') || '';
+                if (tipo.indexOf('application/json') < 0) {
+                    return {ok: false, erro: r.redirected && r.url.indexOf('/ponto/bloqueado') >= 0
+                        ? 'O portal está bloqueado pela jornada de hoje e não deixou enviar. Recarregue a página e tente de novo; se continuar, avise o DP.'
+                        : 'O servidor não aceitou o envio (código ' + r.status + '). Recarregue a página e tente de novo.'};
+                }
+                return r.json();
+            })
             .then(function (j) {
                 if (!j.ok) { aviso(j.erro || 'Não foi possível.', false); return; }
                 aviso(j.msg, true);
