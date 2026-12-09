@@ -743,6 +743,9 @@ def escala(request):
     ano, mes = escala_svc.mes_de_referencia(semana_inicio)
 
     pode_gerenciar = escala_svc.pode_gerenciar(request.user)
+    # Quem só tem "ver" a escala da semana (liberação do SUPERADMIN) enxerga a grade sem editar (09/12/2026).
+    pode_ver_grade = escala_svc.pode_ver_semana(request.user)
+    acao_grade = 'editar' if pode_gerenciar else 'ver'
     e_superadmin = e_gestor(request.user)
 
     contexto = {
@@ -761,7 +764,10 @@ def escala(request):
         'ano': ano, 'mes': mes, 'mes_nome': MESES_PT[mes],
         'semanas': escala_svc.semanas_do_mes(ano, mes),
         'pode_gerenciar': pode_gerenciar,
-        'e_global': escala_svc.e_gestor_global(request.user),
+        'pode_editar': pode_gerenciar,
+        'pode_ver_grade': pode_ver_grade,
+        'np': '' if pode_gerenciar else 'ver_',
+        'e_global': escala_svc.lojas_permitidas(request.user, 'semana', acao_grade) == escala_svc.TODAS,
         'e_superadmin': e_superadmin,
         'horas_meta': HORAS_SEMANAIS,
     }
@@ -769,12 +775,12 @@ def escala(request):
     contexto['horas_padrao'] = _metas.minutos_padrao() / 60
     contexto['horas_meta'] = contexto['horas_padrao']
 
-    if pode_gerenciar:
+    if pode_ver_grade:
         setor_id = (request.GET.get('setor') or '').strip()
         colaboradores = list(escala_svc.colaboradores_geridos(
-            request.user, setor_id=setor_id or None))
+            request.user, setor_id=setor_id or None, acao=acao_grade))
         mapa = _mapa_escala_dias([c.id for c in colaboradores], semana_inicio)
-        avulsas = list(escala_svc.avulsas_da_semana(request.user, semana_inicio, setor_id or None)
+        avulsas = list(escala_svc.avulsas_da_semana(request.user, semana_inicio, setor_id or None, acao=acao_grade)
                        .prefetch_related('dias'))
         from . import modelos_escala
         modelos = modelos_escala.modelos_das_pessoas([c.id for c in colaboradores])
@@ -784,7 +790,7 @@ def escala(request):
         # Pessoa sem cadastro pode ser atrelada a um usuário PADRÃO do setor dela (03/12/2026).
         candidatos = {}
         for linha in contexto['grade']:
-            if linha['avulsa']:
+            if linha['avulsa'] and pode_gerenciar:
                 sid = linha['avulsa'].setor_id
                 if sid not in candidatos:
                     candidatos[sid] = list(escala_svc.usuarios_para_atrelar(request.user, sid))
@@ -792,7 +798,7 @@ def escala(request):
         contexto['total_colaboradores'] = len(colaboradores)
         contexto['total_avulsas'] = len(avulsas)
         contexto['abaixo_da_meta'] = sum(1 for l in contexto['grade'] if l['abaixo'])
-        contexto['setores'] = escala_svc.setores_para_filtro(request.user)
+        contexto['setores'] = escala_svc.setores_para_filtro(request.user, acao=acao_grade)
         contexto['setor_escolhido'] = setor_id
         from .models import PedidoEscalaDP
         contexto['pedidos_dp_semana'] = PedidoEscalaDP.objects.filter(

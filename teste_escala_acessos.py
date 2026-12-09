@@ -136,7 +136,7 @@ try:
         t('quem só vê enxerga a grade da loja', r.status_code == 200 and 'grade' in r.context
           and any(l['colaborador'] and l['colaborador'].pk == colab_a.pk for l in r.context['grade']))
         t('sem campos para editar', r.context.get('pode_editar') is False and 'name="entrada_' not in html)
-        cx.post('/ponto/escala/salvar/', {'semana': segunda.isoformat(), 'colaboradores': [str(colab_a.pk)],
+        cx.post('/ponto/escala/salvar/', {'inicio': segunda.isoformat(), 'colaborador': [str(colab_a.pk)],
                                           f'entrada_{colab_a.pk}_{segunda.isoformat()}': '08:00',
                                           f'saida_{colab_a.pk}_{segunda.isoformat()}': '17:00'})
         t('POST de quem só vê não grava nada', not Escala.objects.filter(colaborador=colab_a,
@@ -144,13 +144,18 @@ try:
         cg = Client()
         cg.force_login(gerente)
         gerente.carteiras_hc.all().delete()  # volta a ser só gerente da loja A
-        cg.post('/ponto/escala/salvar/', {'semana': segunda.isoformat(), 'colaboradores': [str(colab_b.pk)],
+        cg.post('/ponto/escala/salvar/', {'inicio': segunda.isoformat(), 'colaborador': [str(colab_b.pk)],
                                           f'entrada_{colab_b.pk}_{segunda.isoformat()}': '08:00',
                                           f'saida_{colab_b.pk}_{segunda.isoformat()}': '17:00'})
         t('gerente não grava escala de outra loja', not Escala.objects.filter(colaborador=colab_b,
                                                                                semana_inicio=segunda).exists())
         r = cg.get(f'/ponto/escala/?inicio={segunda.isoformat()}')
         t('gerente continua editando a dele', r.context.get('pode_editar') is True)
+        cg.post('/ponto/escala/salvar/', {'inicio': segunda.isoformat(), 'colaborador': [str(colab_a.pk)],
+                                          f'entrada_{colab_a.pk}_{segunda.isoformat()}': '08:00',
+                                          f'saida_{colab_a.pk}_{segunda.isoformat()}': '17:00'})
+        t('e o salvar do gerente grava (o POST do teste é válido)',
+          Escala.objects.filter(colaborador=colab_a, semana_inicio=segunda).exists())
 
     if ETAPA in ('tudo', 'acessos'):
         print('== TELA DE ACESSOS (SUPERADMIN) ==')

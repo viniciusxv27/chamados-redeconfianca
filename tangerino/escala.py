@@ -280,11 +280,11 @@ def atrelar_avulsa(avulsa, usuario, autor=None):
     return passaram
 
 
-def avulsas_da_semana(user, semana_inicio, setor_id=None):
+def avulsas_da_semana(user, semana_inicio, setor_id=None, acao='editar'):
     """Escalas de pessoas sem cadastro (só o nome) que ``user`` enxerga na semana."""
     from .models import Escala
     qs = Escala.objects.filter(colaborador__isnull=True, semana_inicio=semana_inicio)
-    alvo = setores_alvo(user, setor_id)
+    alvo = setores_alvo(user, setor_id, acao=acao)
     if alvo is not None:
         qs = qs.filter(setor_id__in=alvo)
     return qs.select_related('setor').order_by('nome_avulso', 'id')
