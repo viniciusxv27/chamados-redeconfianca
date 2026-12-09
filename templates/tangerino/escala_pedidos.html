@@ -1,0 +1,51 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}Pedidos ao DP · escala{% endblock %}
+{% block tg_cabecalho %}Escalas fora do modelo{% endblock %}
+{% block tg_subtitulo %}O coordenador mudou a escala da semana: o DP ajusta na Sólides e marca como feito{% endblock %}
+
+{% block tg_conteudo %}
+<div class="tg-card p-3 mb-4 flex flex-wrap items-center gap-2 text-sm">
+    {% for chave, rotulo, n in status_opcoes %}
+    <a href="?status={{ chave }}" class="px-3 py-1.5 rounded-full border {% if status == chave %}border-cyan-500 bg-cyan-50 text-cyan-800 font-semibold{% else %}border-gray-200 text-gray-600 hover:bg-gray-50{% endif %}">
+        {{ rotulo }} <span class="text-xs">({{ n }})</span></a>
+    {% endfor %}
+    <a href="{% url 'tangerino:escala_modelos' %}" class="ml-auto text-xs text-cyan-700 hover:underline">Modelos de escala</a>
+</div>
+{% if not setor_dp %}<p class="mb-3 text-xs text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>O setor do DP ainda não foi escolhido na Configuração do ponto: os avisos vão para o SUPERADMIN.</p>{% endif %}
+
+<div class="tg-card overflow-hidden">
+    <ul class="divide-y divide-gray-100">
+        {% for p in pedidos %}
+        <li class="px-4 py-3" data-pedido="{{ p.pk }}">
+            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <strong class="text-gray-900">{{ p.colaborador.get_full_name|default:p.colaborador.username }}</strong>
+                <span class="text-xs text-gray-500">{{ p.colaborador.sector.name|default:"" }} · semana de {{ p.semana_inicio|date:"d/m/Y" }} · modelo “{{ p.modelo_nome|default:"—" }}”</span>
+                <span class="text-[11px] px-1.5 py-0.5 rounded {% if p.status == 'PENDENTE' %}bg-amber-100 text-amber-800{% elif p.status == 'FEITO' %}bg-emerald-100 text-emerald-700{% else %}bg-gray-100 text-gray-500{% endif %}">{{ p.get_status_display }}</span>
+            </div>
+            <p class="text-xs text-gray-500 mt-0.5">Pedido por {{ p.solicitante.get_full_name|default:"—" }} em {{ p.atualizado_em|date:"d/m/Y H:i" }}{% if p.atendido_por %} · ajustado por {{ p.atendido_por.get_full_name }} em {{ p.atendido_em|date:"d/m/Y H:i" }}{% endif %}</p>
+            <div class="mt-2 overflow-x-auto">
+                <table class="text-[12.5px]" data-rc-wrapped="1">
+                    <thead><tr class="text-left text-gray-500"><th class="pr-4 font-semibold">Dia</th><th class="pr-4 font-semibold">No modelo</th><th class="font-semibold">Na escala da semana</th></tr></thead>
+                    <tbody>{% for d in p.diferencas %}<tr><td class="pr-4 py-0.5 whitespace-nowrap">{{ d.dia }}</td><td class="pr-4 py-0.5 text-gray-500 line-through">{{ d.modelo }}</td><td class="py-0.5 font-semibold text-gray-900">{{ d.escala }}</td></tr>{% endfor %}</tbody>
+                </table>
+            </div>
+            {% if p.observacao %}<p class="mt-1 text-xs text-gray-600"><i class="fas fa-comment-dots text-gray-400 mr-1"></i>{{ p.observacao }}</p>{% endif %}
+            {% if pode_tratar %}
+            <form method="post" class="mt-2 flex flex-wrap items-center gap-2">
+                {% csrf_token %}<input type="hidden" name="pedido" value="{{ p.pk }}"><input type="hidden" name="voltar" value="{{ status }}">
+                {% if p.status == 'PENDENTE' %}
+                <input name="observacao" maxlength="500" placeholder="Observação (opcional)" class="min-w-0 flex-1 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
+                <button name="acao" value="feito" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><i class="fas fa-check"></i>Ajustado na Sólides</button>
+                {% else %}
+                <button name="acao" value="reabrir" class="text-xs text-gray-500 hover:underline">Reabrir</button>
+                {% endif %}
+            </form>
+            {% endif %}
+        </li>
+        {% empty %}
+        <li class="px-4 py-10 text-center text-sm text-gray-400">Nenhum pedido aqui.</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endblock %}

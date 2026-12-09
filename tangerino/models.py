@@ -1077,3 +1077,168 @@ class EnvioAlertaFaltas(models.Model):
 
     def __str__(self):
         return f'{self.get_destino_display()} · {self.loja or self.user} · {self.periodo_fim:%d/%m/%Y}'
+
+
+# ─── Modelos de escala (09/12/2026) ──────────────────────────────────────────
+# Pedido: "um novo campo, diretamente ligado à Sólides para criação de modelos de escala, podendo criar modelos
+# pré-definidos e definindo as pessoas que vão ter aquela escala; quando o coordenador for mexer em /ponto/escala
+# já deve estar pré-definido o modelo e ele só altera se quiser; se alterar, deve informar o Departamento Pessoal
+# (o setor que edita o ponto na Sólides); a escala deve ter todas as opções que a Sólides oferece."
+# As opções são as da escala da Sólides (``/work-schedule``): até 3 turnos por dia, o intervalo principal,
+# intervalo pré-assinalado, ignorar feriado, intrajornada na folha, padrão da empresa e inativa.
+
+class ModeloEscala(models.Model):
+    """Um modelo de escala semanal, com as opções da escala da Sólides."""
+
+    ORIGENS = [('portal', 'Criado no portal'), ('solides', 'Importado da Sólides')]
+
+    nome = models.CharField(max_length=120, verbose_name='Nome do modelo')
+    descricao = models.CharField(max_length=300, blank=True, default='', db_default='', verbose_name='Para quem é')
+    origem = models.CharField(max_length=10, choices=ORIGENS, default='portal', db_default='portal')
+    tangerino_id = models.BigIntegerField(null=True, blank=True, db_index=True,
+                                          verbose_name='Escala correspondente na Sólides',
+                                          help_text='O id da escala (work-schedule) na Sólides que tem estes horários.')
+    # Opções da escala na Sólides (mesmos nomes da API, traduzidos).
+    padrao_empresa = models.BooleanField(default=False, db_default=False, verbose_name='Escala padrão da empresa')
+    ignorar_feriado = models.BooleanField(default=False, db_default=False, verbose_name='Ignorar feriados')
+    intervalo_pre_assinalado = models.BooleanField(default=False, db_default=False,
+                                                   verbose_name='Intervalo pré-assinalado')
+    intrajornada_na_folha = models.BooleanField(default=False, db_default=False,
+                                                verbose_name='Mostrar intrajornada na folha de ponto')
+    inativo = models.BooleanField(default=False, db_default=False, verbose_name='Inativo')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Modelo de escala'
+        verbose_name_plural = 'Modelos de escala'
+        ordering = ['inativo', 'nome']
+
+    def __str__(self):
+        return self.nome
+
+    def dias_por_semana(self):
+        """{0..6 (segunda..domingo): ModeloEscalaDia} — dia sem linha é folga."""
+        return {d.dia_semana: d for d in self.dias.all()}
+
+    @property
+    def minutos_semana(self):
+        return sum(d.minutos for d in self.dias.all())
+
+    @property
+    def horas_semana(self):
+        return self.minutos_semana / 60
+
+
+class ModeloEscalaDia(models.Model):
+    """Um dia da semana do modelo: até três turnos (como na Sólides) e o intervalo principal."""
+
+    DIAS = [(0, 'Segunda'), (1, 'Terça'), (2, 'Quarta'), (3, 'Quinta'), (4, 'Sexta'), (5, 'Sábado'), (6, 'Domingo')]
+
+    modelo = models.ForeignKey(ModeloEscala, on_delete=models.CASCADE, related_name='dias')
+    dia_semana = models.PositiveSmallIntegerField(choices=DIAS)
+    folga = models.BooleanField(default=False, db_default=False)
+    entrada1 = models.TimeField(null=True, blank=True, verbose_name='Entrada (1º turno)')
+    saida1 = models.TimeField(null=True, blank=True, verbose_name='Saída (1º turno)')
+    entrada2 = models.TimeField(null=True, blank=True, verbose_name='Entrada (2º turno)')
+    saida2 = models.TimeField(null=True, blank=True, verbose_name='Saída (2º turno)')
+    entrada3 = models.TimeField(null=True, blank=True, verbose_name='Entrada (3º turno)')
+    saida3 = models.TimeField(null=True, blank=True, verbose_name='Saída (3º turno)')
+    intervalo_inicio = models.TimeField(null=True, blank=True, verbose_name='Início do intervalo principal')
+    intervalo_fim = models.TimeField(null=True, blank=True, verbose_name='Fim do intervalo principal')
+    pre_assinalado_1_2 = models.BooleanField(default=False, db_default=False,
+                                             verbose_name='Intervalo entre o 1º e o 2º turno é pré-assinalado')
+    pre_assinalado_2_3 = models.BooleanField(default=False, db_default=False,
+                                             verbose_name='Intervalo entre o 2º e o 3º turno é pré-assinalado')
+
+    class Meta:
+        verbose_name = 'Dia do modelo de escala'
+        verbose_name_plural = 'Dias do modelo de escala'
+        ordering = ['dia_semana']
+        constraints = [models.UniqueConstraint(fields=['modelo', 'dia_semana'], name='modelo_escala_dia_unico')]
+
+    def turnos(self):
+        return [(a, b) for a, b in ((self.entrada1, self.saida1), (self.entrada2, self.saida2),
+                                    (self.entrada3, self.saida3)) if a and b]
+
+    @property
+    def minutos(self):
+        if self.folga:
+            return 0
+        total = 0
+        for a, b in self.turnos():
+            i, f = a.hour * 60 + a.minute, b.hour * 60 + b.minute
+            total += (f + 24 * 60 - i) if f < i else (f - i)
+        return total
+
+    def para_escala(self):
+        """Os quatro horários da grade da /ponto/escala/ (entrada, saída e volta do almoço, saída)."""
+        turnos = self.turnos()
+        if self.folga or not turnos:
+            return {'folga': True, 'entrada': None, 'saida_almoco': None, 'volta_almoco': None, 'saida': None}
+        if len(turnos) == 1:
+            return {'folga': False, 'entrada': turnos[0][0], 'saida_almoco': None, 'volta_almoco': None,
+                    'saida': turnos[0][1]}
+        # Dois turnos (ou três): o almoço é o intervalo entre o 1º e o 2º; a saída é a do último turno.
+        return {'folga': False, 'entrada': turnos[0][0], 'saida_almoco': turnos[0][1], 'volta_almoco': turnos[1][0],
+                'saida': turnos[-1][1]}
+
+
+class ModeloEscalaPessoa(models.Model):
+    """Quem segue cada modelo (uma pessoa, um modelo)."""
+
+    colaborador = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                       related_name='modelo_escala')
+    modelo = models.ForeignKey(ModeloEscala, on_delete=models.CASCADE, related_name='pessoas')
+    definido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    definido_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Pessoa no modelo de escala'
+        verbose_name_plural = 'Pessoas nos modelos de escala'
+
+    def __str__(self):
+        return f'{self.colaborador} → {self.modelo}'
+
+
+class PedidoEscalaDP(models.Model):
+    """A escala da semana saiu do modelo: o Departamento Pessoal ajusta na Sólides e marca como feito.
+
+    Um pedido por pessoa e semana (atualizado se a escala for salva de novo). Se a escala voltar a ser
+    igual ao modelo antes de o DP mexer, o pedido é cancelado sozinho.
+    """
+
+    PENDENTE, FEITO, CANCELADO = 'PENDENTE', 'FEITO', 'CANCELADO'
+    STATUS = [(PENDENTE, 'Aguardando o DP'), (FEITO, 'Ajustado na Sólides'), (CANCELADO, 'Cancelado')]
+
+    colaborador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                    related_name='pedidos_escala_dp')
+    semana_inicio = models.DateField(db_index=True)
+    modelo = models.ForeignKey(ModeloEscala, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    modelo_nome = models.CharField(max_length=120, blank=True, default='', db_default='')
+    diferencas = models.JSONField(default=list, blank=True,
+                                  help_text='[{"dia": "seg 08/12", "modelo": "08:00–17:00", "escala": "Folga"}]')
+    solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                    related_name='+')
+    status = models.CharField(max_length=10, choices=STATUS, default=PENDENTE, db_default=PENDENTE, db_index=True)
+    atendido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    atendido_em = models.DateTimeField(null=True, blank=True)
+    observacao = models.CharField(max_length=500, blank=True, default='', db_default='')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Pedido ao DP (escala fora do modelo)'
+        verbose_name_plural = 'Pedidos ao DP (escala fora do modelo)'
+        ordering = ['status', '-atualizado_em']
+        constraints = [models.UniqueConstraint(fields=['colaborador', 'semana_inicio'],
+                                               name='pedido_escala_dp_unico')]
+
+    def __str__(self):
+        return f'{self.colaborador} · semana de {self.semana_inicio:%d/%m/%Y} · {self.get_status_display()}'

@@ -1,0 +1,87 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}Modelos de escala{% endblock %}
+{% block tg_cabecalho %}Modelos de escala{% endblock %}
+{% block tg_subtitulo %}A semana-padrão de cada pessoa, com as opções da escala da Sólides{% endblock %}
+
+{% block tg_conteudo %}
+{% comment %}
+Modelos de escala (09/12/2026). Quem segue um modelo já tem a semana preenchida na /ponto/escala/; se o coordenador
+mudar, o Departamento Pessoal recebe um pedido para ajustar na Sólides.
+{% endcomment %}
+<div class="tg-card p-4 mb-4">
+    <div class="flex flex-wrap items-start gap-3">
+        <div class="min-w-0 flex-1">
+            <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-circle-info text-cyan-600 mr-1.5"></i>Como funciona</h2>
+            <ol class="mt-2 space-y-1 text-[13px] text-gray-600 list-decimal pl-5">
+                <li><strong>Crie o modelo</strong> (ou <strong>importe da Sólides</strong> as escalas que já existem lá): os horários de cada dia da semana, até 3 turnos, o intervalo e as opções da Sólides.</li>
+                <li><strong>Escolha quem segue</strong> o modelo — à mão no próprio modelo, ou pelo botão “Ligar pessoas pela Sólides”, que usa a escala que cada um tem hoje lá.</li>
+                <li>Na <a href="{% url 'tangerino:escala' %}" class="text-cyan-700 hover:underline">Escala</a>, a semana dessas pessoas <strong>já vem preenchida</strong>. O coordenador só muda se precisar.</li>
+                <li>Mudou e ficou diferente do modelo? O <strong>Departamento Pessoal{% if setor_dp %} ({{ setor_dp.name }}){% endif %}</strong> recebe um aviso com o que mudou e ajusta a escala na Sólides.</li>
+            </ol>
+            {% if not setor_dp %}<p class="mt-2 text-xs text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>O setor do DP ainda não foi escolhido em Configuração do ponto (o mesmo do ajuste de ponto): por enquanto os avisos vão para o SUPERADMIN.</p>{% endif %}
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a href="{% url 'tangerino:escala_modelo_novo' %}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-plus"></i>Novo modelo</a>
+            {% if integracao_ativa %}
+            <a href="?importar=1" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg border border-cyan-200 text-cyan-800 bg-cyan-50 hover:bg-cyan-100"><i class="fas fa-cloud-arrow-down"></i>Importar da Sólides</a>
+            <form method="post" action="{% url 'tangerino:escala_modelos_pessoas_solides' %}" onsubmit="return confirm('Pôr cada pessoa no modelo da escala que ela tem hoje na Sólides? Quem já tem modelo escolhido aqui fica como está.')">
+                {% csrf_token %}
+                <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg border border-gray-200 text-gray-700 bg-white hover:bg-gray-50" title="Usa a escala atual de cada funcionário na Sólides (só as escalas já importadas)"><i class="fas fa-user-check"></i>Ligar pessoas pela Sólides</button>
+            </form>
+            {% endif %}
+            <a href="{% url 'tangerino:escala_pedidos' %}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg border border-gray-200 text-gray-700 bg-white hover:bg-gray-50"><i class="fas fa-inbox"></i>Pedidos ao DP</a>
+        </div>
+    </div>
+</div>
+
+{% if solides is not None %}
+<form method="post" action="{% url 'tangerino:escala_modelos_importar' %}" class="tg-card p-4 mb-4" data-importar>
+    {% csrf_token %}
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+        <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-cloud-arrow-down text-cyan-600 mr-1.5"></i>Escalas cadastradas na Sólides ({{ solides|length }})</h2>
+        <div class="flex gap-2">
+            <button type="button" class="text-xs text-cyan-700 hover:underline" onclick="document.querySelectorAll('[data-importar] input[name=escala]:not(:disabled)').forEach(function (c) { c.checked = true; })">Marcar todas</button>
+            <a href="{% url 'tangerino:escala_modelos' %}" class="text-xs text-gray-500 hover:underline">Fechar</a>
+        </div>
+    </div>
+    <p class="text-xs text-gray-500 mt-1">Marque as que quer trazer como modelo. A que já foi importada é atualizada com o que está na Sólides hoje.</p>
+    <div class="mt-3 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 max-h-80 overflow-y-auto">
+        {% for e in solides %}
+        <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-gray-100 text-[13px] {% if e.inativa %}opacity-60{% endif %}">
+            <input type="checkbox" name="escala" value="{{ e.id }}" class="rounded border-gray-300 text-cyan-600">
+            <span class="min-w-0 truncate" title="{{ e.nome }}">{{ e.nome }}</span>
+            {% if e.ja %}<span class="ml-auto shrink-0 text-[10px] px-1.5 rounded bg-emerald-100 text-emerald-700">já importada</span>{% elif e.inativa %}<span class="ml-auto shrink-0 text-[10px] px-1.5 rounded bg-gray-100 text-gray-500">inativa</span>{% endif %}
+        </label>
+        {% endfor %}
+    </div>
+    <button class="mt-3 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-download"></i>Importar as marcadas</button>
+</form>
+{% endif %}
+
+<div class="tg-card overflow-hidden">
+    <ul class="divide-y divide-gray-100">
+        {% for m in modelos %}
+        <li class="px-4 py-3 flex flex-wrap items-start gap-3 {% if m.inativo %}opacity-60{% endif %}" data-modelo="{{ m.pk }}">
+            <div class="min-w-0 flex-1">
+                <p class="font-semibold text-gray-900 break-words">
+                    <a href="{% url 'tangerino:escala_modelo_editar' m.pk %}" class="hover:underline">{{ m.nome }}</a>
+                    {% if m.origem == 'solides' %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 align-middle">da Sólides</span>{% endif %}
+                    {% if m.padrao_empresa %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 align-middle">padrão da empresa</span>{% endif %}
+                    {% if m.inativo %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 align-middle">inativo</span>{% endif %}
+                </p>
+                {% if m.descricao %}<p class="text-xs text-gray-500 mt-0.5 break-words">{{ m.descricao }}</p>{% endif %}
+                <p class="text-[12px] text-gray-600 mt-1 break-words"><i class="far fa-clock text-gray-400 mr-1"></i>{{ m.resumo }} · <strong>{{ m.horas_semana|floatformat:1 }}h</strong>/semana</p>
+            </div>
+            <div class="text-right shrink-0">
+                <p class="text-sm font-semibold text-gray-800">{{ m.n_pessoas }} pessoa{{ m.n_pessoas|pluralize }}</p>
+                {% if m.tangerino_id %}<p class="text-[11px] text-gray-400">Sólides #{{ m.tangerino_id }}</p>{% else %}<p class="text-[11px] text-amber-600" title="Peça ao DP para criar esta escala na Sólides e ligue o id no modelo">sem escala na Sólides</p>{% endif %}
+                <a href="{% url 'tangerino:escala_modelo_editar' m.pk %}" class="text-xs text-cyan-700 hover:underline">Editar</a>
+            </div>
+        </li>
+        {% empty %}
+        <li class="px-4 py-10 text-center text-sm text-gray-400">Nenhum modelo ainda. Crie um ou importe as escalas da Sólides.</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endblock %}

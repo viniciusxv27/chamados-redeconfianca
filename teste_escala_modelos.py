@@ -1,0 +1,228 @@
+"""Escala: modelos de escala ligados à Sólides e pedido ao DP (09/12/2026).
+
+Pedido: "um novo campo, diretamente ligado à Sólides para criação de modelos de escala, podendo criar modelos
+pré-definidos e definindo as pessoas que vão ter aquela escala; quando o coordenador for mexer em /ponto/escala
+já deve estar pré-definido o modelo e ele só altera se quiser; se alterar, deve informar o Departamento Pessoal".
+
+Tudo numa transação desfeita, com cache LocMem. A Sólides é simulada (nada sai daqui).
+"""
+import os
+import sys
+from datetime import date, time, timedelta
+from unittest import mock
+
+import django
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'redeconfianca.settings')
+os.environ.setdefault('RC_VARREDURA_ROTINA', '0')
+
+from django.conf import settings
+
+settings.CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-esc-modelos'},
+    'local': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-esc-modelos-local'},
+}
+django.setup()
+
+from django.test.utils import setup_test_environment
+
+setup_test_environment()
+if 'testserver' not in settings.ALLOWED_HOSTS:
+    settings.ALLOWED_HOSTS.append('testserver')
+
+from django.db import transaction
+from django.test import Client
+
+from communications.models import CommunicationGroup
+from core.models import Notification
+from tangerino import modelos_escala
+from tangerino.models import (ConfiguracaoTangerino, Escala, EscalaDia, ModeloEscala, ModeloEscalaPessoa,
+                              PedidoEscalaDP)
+from users.models import Sector, User
+
+ok = fail = 0
+
+
+def t(nome, cond, extra=''):
+    global ok, fail
+    if cond:
+        ok += 1
+        print(f'  ok    {nome}')
+    else:
+        fail += 1
+        print(f'  FALHA {nome} {extra}')
+
+
+H = lambda h, m=0: (h * 60 + m) * 60000  # noqa: E731 — milissegundos do dia, como a Sólides manda
+
+ESCALA_SOLIDES = {
+    'id': 990001, 'name': 'ZZ 08 as 17 seg a sex', 'standard': False, 'inactive': False, 'ignoreHoliday': True,
+    'preAssignedInterval': True, 'showIntradayInTimeSheet': False,
+    'workScheduleTimetableList': [
+        {'day': d, 'startShift1': H(8), 'endShift1': H(12), 'startShift2': H(13), 'endShift2': H(17),
+         'intervalPreAssigned1And2': True} for d in (2, 3, 4, 5, 6)
+    ] + [{'day': 7, 'startShift1': H(8), 'endShift1': H(12)}],
+}
+
+marcador = transaction.atomic()
+marcador.__enter__()
+try:
+    setor = Sector.objects.create(name='ZZ Loja Modelos Escala')
+    setor_dp = Sector.objects.create(name='ZZ DP Modelos Escala')
+    gerentes, _ = CommunicationGroup.objects.get_or_create(name='GERENTES')
+    mk = lambda u, h='PADRAO', s=setor: User.objects.create_user(  # noqa: E731
+        username=u, email=f'{u}@exemplo-teste.local', password='S3nha!teste', first_name=u.split('.')[-1].title(),
+        last_name='Modelo', hierarchy=h, sector=s)
+    sa = mk('zzme.super', 'SUPERADMIN')
+    gerente = mk('zzme.gerente')
+    gerente.communication_groups.add(gerentes)
+    colab = mk('zzme.colab')
+    colab2 = mk('zzme.outro')
+    colab.tangerino_employee_id = 77770001
+    colab.save(update_fields=['tangerino_employee_id'])
+    dp = mk('zzme.dp', s=setor_dp)
+    cfg = ConfiguracaoTangerino.get()
+    cfg.ajustes_setor = setor_dp
+    cfg.save()
+
+    hoje = date.today()
+    segunda = hoje - timedelta(days=hoje.weekday()) + timedelta(days=7)  # semana que vem: sem nada salvo
+
+    print('== IMPORTAR DA SÓLIDES ==')
+    with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[ESCALA_SOLIDES]):
+        c = Client()
+        c.force_login(sa)
+        html = c.get('/ponto/escala/modelos/?importar=1').content.decode()
+        t('lista as escalas da Sólides', 'ZZ 08 as 17 seg a sex' in html and 'Importar as marcadas' in html)
+        r = c.post('/ponto/escala/modelos/importar/', {'escala': ['990001']})
+        t('importa e volta', r.status_code == 302)
+    modelo = ModeloEscala.objects.get(tangerino_id=990001)
+    dias = modelo.dias_por_semana()
+    t('origem e opções vêm da Sólides', modelo.origem == 'solides' and modelo.ignorar_feriado
+      and modelo.intervalo_pre_assinalado and not modelo.padrao_empresa)
+    t('seg = 08–12 · 13–17 (dia 2 da Sólides vira segunda)',
+      dias[0].entrada1 == time(8) and dias[0].saida2 == time(17) and dias[0].pre_assinalado_1_2)
+    t('sábado meio período, domingo folga', dias[5].saida1 == time(12) and not dias[5].entrada2 and 6 not in dias)
+    t('44h na semana', modelo.horas_semana == 44, modelo.horas_semana)
+    t('resumo legível', modelos_escala.resumo_semana(modelo) ==
+      'seg–sex 08:00–12:00 · 13:00–17:00 · sáb 08:00–12:00 · dom folga', modelos_escala.resumo_semana(modelo))
+
+    print('== LIGAR PESSOAS PELA SÓLIDES ==')
+    funcionarios = [{'id': 77770001, 'currentWorkSchedule': {'id': 990001}},
+                    {'id': 77770999, 'currentWorkSchedule': {'id': 990001}}]
+    with mock.patch('tangerino.client.listar_funcionarios', return_value=funcionarios):
+        r = c.post('/ponto/escala/modelos/pessoas-solides/')
+    t('colaborador entrou no modelo da escala atual', ModeloEscalaPessoa.objects.filter(
+        colaborador=colab, modelo=modelo).exists())
+
+    print('== CRIAR MODELO NO PORTAL ==')
+    with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
+        html = c.get('/ponto/escala/modelos/novo/').content.decode()
+        t('formulário explica as opções', 'Intervalo pré-assinalado' in html and 'Ignorar feriados' in html
+          and '3º turno' in html)
+        # O gerente não aparece (ninguém monta a escala de outro gerente): mandar o id dele não vale.
+        dados = {'nome': 'ZZ Tarde', 'descricao': 'quem fecha', 'pessoas': [str(colab2.id), str(gerente.id)],
+                 'intrajornada_na_folha': 'on'}
+        for d in range(7):
+            if d < 6:
+                dados.update({f'd{d}_entrada1': '13:00', f'd{d}_saida1': '22:00'})
+            else:
+                dados[f'd{d}_folga'] = 'on'
+        dados['d2_saida2'] = '23:00'  # 2º turno só com saída → erro
+        r = c.post('/ponto/escala/modelos/novo/', dados)
+        t('turno incompleto não grava', r.status_code == 200 and not ModeloEscala.objects.filter(nome='ZZ Tarde').exists())
+        t('mostra o erro', 'Quarta: o 2º turno precisa de entrada e saída' in r.content.decode())
+        dados.pop('d2_saida2')
+        r = c.post('/ponto/escala/modelos/novo/', dados)
+        tarde = ModeloEscala.objects.filter(nome='ZZ Tarde').first()
+        t('grava o modelo e a pessoa', r.status_code == 302 and tarde and tarde.intrajornada_na_folha
+          and tarde.pessoas.filter(colaborador=colab2).exists() and not tarde.pessoas.filter(colaborador=gerente).exists())
+        t('54h (seg–sáb 9h)', tarde and tarde.horas_semana == 54, tarde and tarde.horas_semana)
+
+    print('== GERENTE NÃO MEXE NOS MODELOS ==')
+    cg = Client()
+    cg.force_login(gerente)
+    t('modelos só para gestor global', cg.get('/ponto/escala/modelos/').status_code == 302)
+
+    print('== ESCALA JÁ VEM DO MODELO ==')
+    url = f'/ponto/escala/?inicio={segunda.isoformat()}'
+    html = cg.get(url).content.decode()
+    seg = segunda.isoformat()
+    t('segunda do colaborador vem 08:00', f'name="entrada_{colab.id}_{seg}" value="08:00"' in html)
+    t('volta do almoço 13:00', f'name="volta_almoco_{colab.id}_{seg}" value="13:00"' in html)
+    dom = (segunda + timedelta(days=6)).isoformat()
+    t('domingo vem folga', f'name="tipo_{colab.id}_{dom}" value="FOLGA"' in html)
+    t('marca "do modelo" e explica', 'do modelo · ZZ 08 as 17 seg a sex' in html and 'Departamento Pessoal' in html)
+
+    def post_semana(alterar=None):
+        dados = {'inicio': seg, 'setor': '', 'colaborador': [str(colab.id)]}
+        for i in range(7):
+            d = segunda + timedelta(days=i)
+            iso = d.isoformat()
+            cel = modelos_escala.celula_do_modelo(modelo, d)
+            dados[f'tipo_{colab.id}_{iso}'] = 'FOLGA' if cel['folga'] else 'TRABALHO'
+            for k in ('entrada', 'saida_almoco', 'volta_almoco', 'saida'):
+                dados[f'{k}_{colab.id}_{iso}'] = cel[k].strftime('%H:%M') if cel[k] else ''
+        for k, v in (alterar or {}).items():
+            dados[f'{k}_{colab.id}_{seg}'] = v
+        return cg.post('/ponto/escala/salvar/', dados)
+
+    print('== SALVAR IGUAL AO MODELO: NADA PARA O DP ==')
+    antes = Notification.objects.filter(user=dp).count()
+    post_semana()
+    t('salvou a semana', Escala.objects.filter(colaborador=colab, semana_inicio=segunda).exists())
+    t('sem pedido ao DP', not PedidoEscalaDP.objects.filter(colaborador=colab).exists())
+    html = cg.get(url).content.decode()
+    t('depois de salvo não é mais "do modelo"', 'do modelo · ZZ 08' not in html and 'ZZ 08 as 17 seg a sex' in html)
+
+    print('== MUDOU: AVISA O DP ==')
+    post_semana({'entrada': '09:00'})
+    pedido = PedidoEscalaDP.objects.filter(colaborador=colab, semana_inicio=segunda).first()
+    t('pedido pendente com a diferença', pedido and pedido.status == 'PENDENTE' and len(pedido.diferencas) == 1
+      and pedido.diferencas[0]['escala'].startswith('09:00') and pedido.diferencas[0]['modelo'].startswith('08:00'),
+      pedido and pedido.diferencas)
+    avisos = Notification.objects.filter(user=dp).count() - antes
+    t('o DP foi avisado', avisos == 1, avisos)
+    t('o SUPERADMIN não (há DP)', not Notification.objects.filter(user=sa, title__startswith='Escala fora').exists())
+    post_semana({'entrada': '09:00'})
+    t('salvar de novo igual não repete o aviso', Notification.objects.filter(user=dp).count() - antes == 1)
+
+    print('== TELA DO DP ==')
+    cd = Client()
+    cd.force_login(dp)
+    html = cd.get('/ponto/escala/pedidos-dp/').content.decode()
+    t('DP vê o pedido e o botão', 'Ajustado na Sólides' in html and 'Colab Modelo' in html)
+    t('gerente não vê', cg.get('/ponto/escala/pedidos-dp/').status_code == 302)
+
+    print('== VOLTOU AO MODELO: CANCELA ==')
+    post_semana()
+    pedido.refresh_from_db()
+    t('pedido cancelado sozinho', pedido.status == 'CANCELADO')
+
+    print('== DP MARCA FEITO ==')
+    post_semana({'tipo': 'FOLGA', 'entrada': '', 'saida_almoco': '', 'volta_almoco': '', 'saida': ''})
+    pedido.refresh_from_db()
+    t('reaberto como pendente (folga na segunda)', pedido.status == 'PENDENTE'
+      and pedido.diferencas[0]['escala'] == 'Folga')
+    r = cd.post('/ponto/escala/pedidos-dp/', {'pedido': pedido.pk, 'acao': 'feito', 'observacao': 'feito'})
+    pedido.refresh_from_db()
+    t('marcado como ajustado', pedido.status == 'FEITO' and pedido.atendido_por == dp)
+    t('quem pediu é avisado', Notification.objects.filter(user=gerente, title='Escala ajustada na Sólides').exists())
+    t('gerente não marca', cg.post('/ponto/escala/pedidos-dp/', {'pedido': pedido.pk, 'acao': 'reabrir'})
+      .status_code == 302 and PedidoEscalaDP.objects.get(pk=pedido.pk).status == 'FEITO')
+
+    print('== FERIADO NÃO É DIFERENÇA ==')
+    difs = modelos_escala.diferencas(modelo, [(segunda, False, True, (None, None, None, None))])
+    t('feriado ignorado', difs == [])
+
+    print('== SEM SETOR DO DP: VAI PARA O SUPERADMIN ==')
+    cfg.ajustes_setor = None
+    cfg.save()
+    t('SUPERADMIN recebe', sa in modelos_escala.pessoas_do_dp())
+finally:
+    transaction.set_rollback(True)
+    marcador.__exit__(None, None, None)
+
+print(f'\n{ok} ok, {fail} falha(s)')
+sys.exit(1 if fail else 0)

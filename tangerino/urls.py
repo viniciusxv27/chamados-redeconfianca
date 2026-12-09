@@ -27,6 +27,13 @@ urlpatterns = [
     path('ponto/escala/sem-cadastro/<int:pk>/remover/', views.escala_avulsa_remover, name='escala_avulsa_remover'),
     path('ponto/escala/sem-cadastro/<int:pk>/atrelar/', views.escala_avulsa_atrelar, name='escala_avulsa_atrelar'),
     path('ponto/escala/gestores/', views.escala_gestores, name='escala_gestores'),
+    # Modelos de escala ligados à Sólides e os pedidos ao DP (09/12/2026).
+    path('ponto/escala/modelos/', views.escala_modelos, name='escala_modelos'),
+    path('ponto/escala/modelos/novo/', views.escala_modelo_form, name='escala_modelo_novo'),
+    path('ponto/escala/modelos/<int:pk>/', views.escala_modelo_form, name='escala_modelo_editar'),
+    path('ponto/escala/modelos/importar/', views.escala_modelos_importar, name='escala_modelos_importar'),
+    path('ponto/escala/modelos/pessoas-solides/', views.escala_modelos_pessoas_solides, name='escala_modelos_pessoas_solides'),
+    path('ponto/escala/pedidos-dp/', views.escala_pedidos, name='escala_pedidos'),
 
     # Férias
     path('ferias/', views.minhas_ferias, name='minhas_ferias'),

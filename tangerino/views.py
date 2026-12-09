@@ -6,10 +6,11 @@ from datetime import date, timedelta
 
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Count
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_time
@@ -657,12 +658,19 @@ def _mapa_escala_dias(colaborador_ids, semana_inicio):
     return {(d.escala.colaborador_id, d.data): d for d in qs}
 
 
-def _montar_grade(colaboradores, dias, mapa, avulsas=()):
+def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
     """Uma linha por colaborador; uma célula por dia, mais o total da semana.
 
     ``avulsas``: escalas de pessoas sem cadastro no portal (só o nome), com os dias já
     carregados; entram depois dos colaboradores, com a chave ``a<id da escala>``.
+
+    ``modelos`` ({colaborador_id: ModeloEscala}, 09/12/2026): quem segue um modelo e ainda não tem nada
+    salvo na semana já vem com a semana do modelo preenchida (``do_modelo``); o coordenador só muda se quiser.
     """
+    from . import modelos_escala
+    from .models import minutos_do_dia
+
+    modelos = modelos or {}
     grade = []
     linhas = [(c, str(c.id), {(c.id, d): mapa.get((c.id, d)) for d in dias}) for c in colaboradores]
     for e in avulsas:
@@ -671,8 +679,20 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=()):
     for c, chave, mapa_linha in linhas:
         avulsa = chave.startswith('a')
         celulas, minutos = [], 0
+        modelo = None if avulsa else modelos.get(c.id)
+        do_modelo = modelo is not None and not any(mapa_linha.values())
         for d in dias:
             ed = mapa_linha.get((c.id, d))
+            if do_modelo:
+                m = modelos_escala.celula_do_modelo(modelo, d)
+                minutos_dia = minutos_do_dia(m['entrada'], m['saida_almoco'], m['volta_almoco'], m['saida'],
+                                             m['folga'])
+                celulas.append({'data': d, 'entrada': m['entrada'], 'saida_almoco': m['saida_almoco'],
+                                'volta_almoco': m['volta_almoco'], 'saida': m['saida'], 'folga': m['folga'],
+                                'feriado': False, 'tipo': 'FOLGA' if m['folga'] else 'TRABALHO',
+                                'horas': minutos_dia / 60})
+                minutos += minutos_dia
+                continue
             celulas.append({
                 'data': d,
                 'entrada': ed.entrada if ed else None,
@@ -690,6 +710,8 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=()):
             'chave': chave,
             'avulsa': c if avulsa else None,
             'nome': c.nome if avulsa else c.full_name,
+            'modelo': modelo,
+            'do_modelo': do_modelo,
             'setor_nome': (c.setor.name if c.setor_id else '') if avulsa else (c.sector.name if c.sector_id else ''),
             'celulas': celulas,
             'minutos': minutos,
@@ -742,7 +764,11 @@ def escala(request):
         mapa = _mapa_escala_dias([c.id for c in colaboradores], semana_inicio)
         avulsas = list(escala_svc.avulsas_da_semana(request.user, semana_inicio, setor_id or None)
                        .prefetch_related('dias'))
-        contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas)
+        from . import modelos_escala
+        modelos = modelos_escala.modelos_das_pessoas([c.id for c in colaboradores])
+        contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas, modelos)
+        contexto['vindas_do_modelo'] = sum(1 for l in contexto['grade'] if l.get('do_modelo'))
+        contexto['pode_modelos'] = escala_svc.e_gestor_global(request.user)
         # Pessoa sem cadastro pode ser atrelada a um usuário PADRÃO do setor dela (03/12/2026).
         candidatos = {}
         for linha in contexto['grade']:
@@ -756,6 +782,10 @@ def escala(request):
         contexto['abaixo_da_meta'] = sum(1 for l in contexto['grade'] if l['abaixo'])
         contexto['setores'] = escala_svc.setores_para_filtro(request.user)
         contexto['setor_escolhido'] = setor_id
+        from .models import PedidoEscalaDP
+        contexto['pedidos_dp_semana'] = PedidoEscalaDP.objects.filter(
+            semana_inicio=semana_inicio, status=PedidoEscalaDP.PENDENTE,
+            colaborador_id__in=[c.id for c in colaboradores]).count()
     else:
         obj = (Escala.objects.filter(colaborador=request.user, semana_inicio=semana_inicio)
                .prefetch_related('dias').first())
@@ -766,6 +796,12 @@ def escala(request):
         minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
         contexto['minhas_horas'] = minutos / 60
         contexto['minhas_horas_abaixo'] = minutos < HORAS_SEMANAIS * 60
+
+    from . import modelos_escala as _me
+    contexto['e_dp'] = _me.e_dp(request.user)
+    if contexto['e_dp']:
+        from .models import PedidoEscalaDP
+        contexto['pedidos_dp_pendentes'] = PedidoEscalaDP.objects.filter(status=PedidoEscalaDP.PENDENTE).count()
 
     if e_superadmin:
         cfg = EscalaConfig.get()
@@ -801,7 +837,9 @@ def escala_salvar(request):
     avulsas = {e.id: e for e in escala_svc.avulsas_da_semana(request.user, semana_inicio)
                .filter(id__in=ids_avulsas)} if ids_avulsas else {}
 
-    salvos = 0
+    from . import modelos_escala
+    modelos = modelos_escala.modelos_das_pessoas(alvos)
+    salvos, pedidos_dp, cancelados_dp = 0, 0, 0
     for uid in list(alvos) + [f'a{i}' for i in avulsas]:
         planos = []
         for d in dias:
@@ -846,8 +884,21 @@ def escala_salvar(request):
             else:
                 EscalaDia.objects.filter(escala=obj, data=d).delete()
         salvos += 1
+        # Saiu do modelo? O DP é quem ajusta a escala na Sólides (09/12/2026).
+        modelo = modelos.get(uid) if isinstance(uid, int) else None
+        if modelo is not None:
+            difs = modelos_escala.diferencas(modelo, [(d, folga, feriado, h) for d, folga, feriado, h, _ in planos])
+            feito = modelos_escala.registrar_pedido(obj.colaborador, semana_inicio, modelo, difs, request.user)
+            pedidos_dp += feito in ('novo', 'atualizado')
+            cancelados_dp += feito == 'cancelado'
 
     messages.success(request, f'Escala salva para {salvos} colaborador(es).')
+    if pedidos_dp:
+        messages.info(request, f'{pedidos_dp} escala(s) ficaram diferentes do modelo: o Departamento Pessoal foi '
+                               'avisado para ajustar na Sólides.')
+    if cancelados_dp:
+        messages.info(request, f'{cancelados_dp} escala(s) voltaram a ficar iguais ao modelo: o pedido ao '
+                               'Departamento Pessoal foi cancelado.')
     return redirect(_url_da_escala(semana_inicio, request.POST.get('setor')))
 
 
@@ -964,6 +1015,9 @@ def escala_replicar(request):
     anterior = semana_inicio - timedelta(days=7)
     ids = [c.id for c in escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None)]
     copiadas = 0
+    from . import modelos_escala
+    modelos = modelos_escala.modelos_das_pessoas(ids)
+    copiadas_de_modelo = []
     with transaction.atomic():
         for origem in (Escala.objects.filter(colaborador_id__in=ids, semana_inicio=anterior)
                        .prefetch_related('dias')):
@@ -982,6 +1036,8 @@ def escala_replicar(request):
                 volta_almoco=d.volta_almoco, saida=d.saida, folga=d.folga, feriado=d.feriado,
                 observacao=d.observacao) for d in dias])
             copiadas += 1
+            if origem.colaborador_id in modelos:
+                copiadas_de_modelo.append(destino)
         # Pessoas sem cadastro da semana anterior vêm junto (mesmo nome e setor).
         for origem in escala_svc.avulsas_da_semana(request.user, anterior, setor_id or None).prefetch_related('dias'):
             dias = [d for d in origem.dias.all() if d.preenchido]
@@ -1001,6 +1057,16 @@ def escala_replicar(request):
                 volta_almoco=d.volta_almoco, saida=d.saida, folga=d.folga, feriado=d.feriado,
                 observacao=d.observacao) for d in dias])
             copiadas += 1
+    # A semana copiada também é conferida contra o modelo de cada pessoa (09/12/2026).
+    avisados = 0
+    for destino in copiadas_de_modelo:
+        modelo = modelos[destino.colaborador_id]
+        difs = modelos_escala.diferencas(modelo, modelos_escala.planos_da_escala(destino, semana_inicio))
+        avisados += modelos_escala.registrar_pedido(destino.colaborador, semana_inicio, modelo, difs,
+                                                    request.user) in ('novo', 'atualizado')
+    if avisados:
+        messages.info(request, f'{avisados} escala(s) copiadas ficaram diferentes do modelo: o Departamento Pessoal '
+                               'foi avisado para ajustar na Sólides.')
     if copiadas:
         messages.success(request, f'Escala da semana de {anterior:%d/%m} replicada para {copiadas} colaborador(es).')
     else:
@@ -1024,6 +1090,215 @@ def escala_gestores(request):
     EscalaConfig.get().gestores.set(User.objects.filter(id__in=ids))
     messages.success(request, 'Gestores de escala atualizados.')
     return redirect('tangerino:escala')
+
+
+# ─── Modelos de escala ligados à Sólides (09/12/2026) ────────────────────────
+
+def _so_gestor_global(view):
+    from functools import wraps
+
+    @wraps(view)
+    def _view(request, *args, **kwargs):
+        if not escala_svc.e_gestor_global(request.user):
+            messages.error(request, 'Só quem gere todas as escalas (SUPERADMIN, Administração e os gestores '
+                                    'globais de escala) cuida dos modelos.')
+            return redirect('tangerino:escala')
+        return view(request, *args, **kwargs)
+    return login_required(_view)
+
+
+@_so_gestor_global
+def escala_modelos(request):
+    """Lista dos modelos, importação da Sólides e ligação automática das pessoas."""
+    from django.db.models import Count, Prefetch
+
+    from . import modelos_escala
+    from .models import ModeloEscala, ModeloEscalaDia
+
+    modelos = list(ModeloEscala.objects.annotate(n_pessoas=Count('pessoas'))
+                   .prefetch_related(Prefetch('dias', queryset=ModeloEscalaDia.objects.order_by('dia_semana')))
+                   .order_by('inativo', 'nome'))
+    for m in modelos:
+        m.resumo = modelos_escala.resumo_semana(m)
+    contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos,
+                'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
+                'integracao_ativa': integracao_ativa(), 'setor_dp': modelos_escala.setor_dp()}
+    if request.GET.get('importar'):
+        try:
+            ja = set(ModeloEscala.objects.exclude(tangerino_id=None).values_list('tangerino_id', flat=True))
+            contexto['solides'] = [{'id': e['id'], 'nome': e.get('name') or '', 'inativa': bool(e.get('inactive')),
+                                    'ja': e['id'] in ja,
+                                    'dias': len(e.get('workScheduleTimetableList') or [])}
+                                   for e in modelos_escala.escalas_da_solides()]
+        except TangerinoError as exc:
+            messages.error(request, f'Não consegui ler as escalas da Sólides: {exc}')
+    return render(request, 'tangerino/escala_modelos.html', contexto)
+
+
+@_so_gestor_global
+@require_POST
+def escala_modelos_importar(request):
+    """Importa da Sólides as escalas marcadas (cria o modelo ou atualiza o que já veio de lá)."""
+    from . import modelos_escala
+    ids = {int(v) for v in request.POST.getlist('escala') if v.isdigit()}
+    if not ids:
+        messages.error(request, 'Marque ao menos uma escala da Sólides.')
+        return redirect(f"{reverse('tangerino:escala_modelos')}?importar=1")
+    try:
+        escalas = [e for e in modelos_escala.escalas_da_solides() if e['id'] in ids]
+    except TangerinoError as exc:
+        messages.error(request, f'Não consegui ler as escalas da Sólides: {exc}')
+        return redirect('tangerino:escala_modelos')
+    novos = atualizados = 0
+    for e in escalas:
+        _, criado = modelos_escala.importar_da_solides(e, request.user)
+        novos += criado
+        atualizados += not criado
+    messages.success(request, f'Da Sólides: {novos} modelo(s) novo(s) e {atualizados} atualizado(s).')
+    return redirect('tangerino:escala_modelos')
+
+
+@_so_gestor_global
+@require_POST
+def escala_modelos_pessoas_solides(request):
+    """Põe cada pessoa no modelo da escala que ela tem hoje na Sólides."""
+    from . import modelos_escala
+    try:
+        ligados = modelos_escala.pessoas_pela_solides(request.user,
+                                                      so_sem_modelo=request.POST.get('todos') != '1')
+    except TangerinoError as exc:
+        messages.error(request, f'Não consegui ler os funcionários da Sólides: {exc}')
+        return redirect('tangerino:escala_modelos')
+    messages.success(request, f'{ligados} pessoa(s) ligada(s) ao modelo da escala que têm na Sólides.')
+    return redirect('tangerino:escala_modelos')
+
+
+@_so_gestor_global
+def escala_modelo_form(request, pk=None):
+    """Criar ou editar um modelo: os 7 dias (até 3 turnos e o intervalo, como na Sólides), as opções e as pessoas."""
+    from . import modelos_escala
+    from .models import ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa
+
+    modelo = get_object_or_404(ModeloEscala, pk=pk) if pk else ModeloEscala()
+    pessoas_disponiveis = list(escala_svc.colaboradores_geridos(request.user))
+    if request.method == 'POST':
+        p = request.POST
+        modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
+        modelo.descricao = (p.get('descricao') or '').strip()[:300]
+        tid = (p.get('tangerino_id') or '').strip()
+        modelo.tangerino_id = int(tid) if tid.isdigit() else None
+        for campo in ('padrao_empresa', 'ignorar_feriado', 'intervalo_pre_assinalado', 'intrajornada_na_folha',
+                      'inativo'):
+            setattr(modelo, campo, p.get(campo) == 'on')
+        modelo.atualizado_por = request.user
+        erros = [] if modelo.nome else ['Dê um nome ao modelo.']
+        if not erros:
+            novo = modelo.pk is None
+            if novo:
+                modelo.criado_por = request.user
+            with transaction.atomic():
+                modelo.save()
+                erros = modelos_escala.salvar_dias(modelo, p)
+                if erros:
+                    transaction.set_rollback(True)
+            if not erros:
+                permitidos = {u.id for u in pessoas_disponiveis}
+                escolhidos = {int(v) for v in p.getlist('pessoas') if v.isdigit()} & permitidos
+                ModeloEscalaPessoa.objects.filter(modelo=modelo).exclude(colaborador_id__in=escolhidos).delete()
+                for uid in escolhidos:
+                    ModeloEscalaPessoa.objects.update_or_create(colaborador_id=uid, defaults={
+                        'modelo': modelo, 'definido_por': request.user})
+                messages.success(request, f'Modelo "{modelo.nome}" salvo com {len(escolhidos)} pessoa(s).')
+                return redirect('tangerino:escala_modelos')
+            if novo:
+                modelo.pk = None
+        for e in erros:
+            messages.error(request, e)
+        dias_form = _dias_do_post(p)
+        escolhidos = {int(v) for v in p.getlist('pessoas') if v.isdigit()}
+    else:
+        por_dia = modelo.dias_por_semana() if modelo.pk else {}
+        dias_form = []
+        for dia, nome in ModeloEscalaDia.DIAS:
+            x = por_dia.get(dia)
+            dias_form.append({'dia': dia, 'nome': nome, 'folga': (x.folga or not x.turnos()) if x else bool(modelo.pk),
+                              **{c: (getattr(x, c) if x else None) for c in (
+                                  'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3',
+                                  'intervalo_inicio', 'intervalo_fim')},
+                              'pre_1_2': bool(x and x.pre_assinalado_1_2), 'pre_2_3': bool(x and x.pre_assinalado_2_3)})
+        escolhidos = set(modelo.pessoas.values_list('colaborador_id', flat=True)) if modelo.pk else set()
+    outros = dict(ModeloEscalaPessoa.objects.exclude(modelo_id=modelo.pk).values_list('colaborador_id', 'modelo__nome'))
+    pessoas = [{'u': u, 'marcado': u.id in escolhidos, 'outro': outros.get(u.id, ''),
+                'setor': u.sector.name if u.sector_id else ''} for u in pessoas_disponiveis]
+    try:
+        escalas_solides = [{'id': e['id'], 'nome': e.get('name') or ''} for e in modelos_escala.escalas_da_solides()]
+    except TangerinoError:
+        escalas_solides = []
+    return render(request, 'tangerino/escala_modelo_form.html', {
+        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelo': modelo, 'dias_form': dias_form,
+        'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
+        'pessoas': pessoas, 'escalas_solides': escalas_solides, 'setor_dp': modelos_escala.setor_dp(),
+    })
+
+
+def _dias_do_post(p):
+    """Os 7 dias como vieram no POST (para devolver o formulário com o que a pessoa digitou)."""
+    from django.utils.dateparse import parse_time
+
+    from .models import ModeloEscalaDia
+    saida = []
+    for dia, nome in ModeloEscalaDia.DIAS:
+        pre = f'd{dia}_'
+        saida.append({'dia': dia, 'nome': nome, 'folga': p.get(pre + 'folga') == 'on',
+                      **{c: parse_time(p.get(pre + c) or '') for c in (
+                          'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3',
+                          'intervalo_inicio', 'intervalo_fim')},
+                      'pre_1_2': p.get(pre + 'pre_1_2') == 'on', 'pre_2_3': p.get(pre + 'pre_2_3') == 'on'})
+    return saida
+
+
+@login_required
+def escala_pedidos(request):
+    """Pedidos ao DP: escalas salvas diferentes do modelo, para ajustar na Sólides (09/12/2026)."""
+    from . import modelos_escala
+    from .models import PedidoEscalaDP
+
+    pode_tratar = modelos_escala.e_dp(request.user)
+    if not (pode_tratar or escala_svc.e_gestor_global(request.user)):
+        messages.error(request, 'Só o Departamento Pessoal (o setor que edita o ponto na Sólides) vê estes pedidos.')
+        return redirect('tangerino:escala')
+    if request.method == 'POST':
+        if not pode_tratar:
+            messages.error(request, 'Só o Departamento Pessoal marca os pedidos.')
+            return redirect('tangerino:escala_pedidos')
+        pedido = get_object_or_404(PedidoEscalaDP, pk=request.POST.get('pedido') or 0)
+        acao = request.POST.get('acao')
+        if acao == 'feito':
+            pedido.status, pedido.atendido_por, pedido.atendido_em = PedidoEscalaDP.FEITO, request.user, timezone.now()
+            pedido.observacao = (request.POST.get('observacao') or '').strip()[:500]
+            pedido.save()
+            if pedido.solicitante_id:
+                modelos_escala._avisar([pedido.solicitante], 'Escala ajustada na Sólides',
+                                       f'O DP ajustou na Sólides a escala de {pedido.colaborador.get_full_name()} '
+                                       f'(semana de {pedido.semana_inicio:%d/%m/%Y}).',
+                                       f"{reverse('tangerino:escala')}?inicio={pedido.semana_inicio.isoformat()}")
+            messages.success(request, 'Pedido marcado como ajustado na Sólides.')
+        elif acao == 'reabrir':
+            pedido.status, pedido.atendido_por, pedido.atendido_em = PedidoEscalaDP.PENDENTE, None, None
+            pedido.save()
+            messages.success(request, 'Pedido reaberto.')
+        return redirect(f"{reverse('tangerino:escala_pedidos')}?status={request.POST.get('voltar') or ''}")
+    status = request.GET.get('status') or PedidoEscalaDP.PENDENTE
+    contagem = dict(PedidoEscalaDP.objects.order_by().values_list('status').annotate(n=Count('id')))
+    qs = PedidoEscalaDP.objects.select_related('colaborador', 'colaborador__sector', 'solicitante', 'atendido_por')
+    if status in dict(PedidoEscalaDP.STATUS):
+        qs = qs.filter(status=status)
+    return render(request, 'tangerino/escala_pedidos.html', {
+        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'pedidos': qs.order_by('-atualizado_em')[:300],
+        'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
+        'status': status, 'pode_tratar': pode_tratar, 'setor_dp': modelos_escala.setor_dp(),
+        'status_opcoes': [(k, rotulo, contagem.get(k, 0)) for k, rotulo in PedidoEscalaDP.STATUS],
+    })
 
 
 # ─── Férias ──────────────────────────────────────────────────────────────────

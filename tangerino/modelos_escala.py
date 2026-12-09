@@ -1,0 +1,324 @@
+"""Modelos de escala ligados à Sólides (09/12/2026).
+
+Pedido: "um novo campo, diretamente ligado à Sólides para criação de modelos de escala, podendo criar modelos
+pré-definidos e definindo as pessoas que vão ter aquela escala; quando o coordenador for mexer em /ponto/escala
+já deve estar pré-definido o modelo e ele só altera se quiser; se alterar, deve informar o Departamento Pessoal
+(o setor que edita o ponto manualmente pelo portal na Sólides)".
+
+Como funciona:
+
+* **Modelo** (``ModeloEscala``): a semana-padrão com as opções da escala da Sólides — até 3 turnos por dia, o
+  intervalo principal, intervalo pré-assinalado, ignorar feriado, intrajornada na folha, padrão da empresa e
+  inativo. Pode ser criado no portal ou **importado da Sólides** (``GET /work-schedule``, só leitura), e fica
+  ligado à escala de lá pelo id.
+* **Quem segue** (``ModeloEscalaPessoa``): uma pessoa, um modelo. Dá para escolher à mão ou **puxar da Sólides**:
+  cada funcionário de lá tem a escala atual (``currentWorkSchedule``); quem estiver numa escala importada entra
+  no modelo correspondente.
+* **Na /ponto/escala/**: a semana de quem tem modelo e ainda não tem escala já vem preenchida com o modelo. O
+  coordenador só muda se quiser. Salvou diferente do modelo → vira um **pedido ao DP** (``PedidoEscalaDP``)
+  com o que mudou, e o DP é avisado; quem ajusta a escala na Sólides é o DP, que marca o pedido como feito.
+  Voltou a ficar igual ao modelo antes de o DP mexer → o pedido é cancelado sozinho.
+
+O DP é o setor escolhido em /ponto/configuracao/ para o ajuste de ponto (``ConfiguracaoTangerino.ajustes_setor``,
+o mesmo setor que edita o ponto na Sólides). Sem setor escolhido, os avisos vão para o SUPERADMIN.
+
+O portal não grava escala na Sólides: só lê. Criar ou mudar a escala lá continua com o DP.
+"""
+import logging
+from datetime import time
+
+from django.db import transaction
+
+from .models import ConfiguracaoTangerino, ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa, PedidoEscalaDP
+
+logger = logging.getLogger(__name__)
+
+DIAS_CURTOS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']
+# A Sólides numera o dia como o Java: 1 = domingo … 7 = sábado. Aqui é 0 = segunda … 6 = domingo.
+SOLIDES_PARA_DIA = {2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 1: 6}
+
+
+# ─── Quem é o DP ─────────────────────────────────────────────────────────────
+
+def setor_dp():
+    return ConfiguracaoTangerino.get().ajustes_setor
+
+
+def e_superadmin(user):
+    return bool(user and getattr(user, 'is_authenticated', False)
+                and (user.is_superuser or getattr(user, 'hierarchy', '') == 'SUPERADMIN'))
+
+
+def e_dp(user):
+    """O setor que edita o ponto na Sólides (setor principal) ou o SUPERADMIN."""
+    if not (user and getattr(user, 'is_authenticated', False)):
+        return False
+    if e_superadmin(user):
+        return True
+    setor = ConfiguracaoTangerino.get().ajustes_setor_id
+    return bool(setor and user.sector_id == setor)
+
+
+def pessoas_do_dp():
+    from django.contrib.auth import get_user_model
+    U = get_user_model()
+    setor = ConfiguracaoTangerino.get().ajustes_setor_id
+    if setor:
+        gente = list(U.objects.filter(is_active=True, sector_id=setor))
+        if gente:
+            return gente
+    return list(U.objects.filter(is_active=True, hierarchy='SUPERADMIN'))
+
+
+def _avisar(usuarios, titulo, mensagem, url):
+    try:
+        from core.models import Notification
+        Notification.objects.bulk_create([Notification(user=u, title=titulo[:200], message=mensagem,
+                                                       notification_type='SYSTEM', related_url=url)
+                                          for u in usuarios])
+    except Exception:  # noqa: BLE001 — o aviso nunca impede salvar a escala
+        logger.exception('Escala: não deu para avisar o DP')
+
+
+# ─── Texto ───────────────────────────────────────────────────────────────────
+
+def _hm(t):
+    return t.strftime('%H:%M') if t else ''
+
+
+def texto_dia(folga=False, feriado=False, entrada=None, saida_almoco=None, volta_almoco=None, saida=None):
+    if feriado:
+        return 'Feriado'
+    if folga or not (entrada or saida):
+        return 'Folga'
+    if saida_almoco and volta_almoco:
+        return f'{_hm(entrada)}–{_hm(saida_almoco)} · {_hm(volta_almoco)}–{_hm(saida)}'
+    return f'{_hm(entrada)}–{_hm(saida)}'
+
+
+# ─── Modelos de quem ─────────────────────────────────────────────────────────
+
+def modelos_das_pessoas(ids):
+    """{colaborador_id: ModeloEscala (com os dias carregados)} — só modelos ativos."""
+    ligacoes = (ModeloEscalaPessoa.objects.filter(colaborador_id__in=list(ids), modelo__inativo=False)
+                .select_related('modelo').prefetch_related('modelo__dias'))
+    return {l.colaborador_id: l.modelo for l in ligacoes}
+
+
+def celula_do_modelo(modelo, data):
+    """O dia ``data`` como o modelo manda, no formato das células da /ponto/escala/."""
+    dia = modelo.dias_por_semana().get(data.weekday())
+    if dia is None:
+        return {'folga': True, 'entrada': None, 'saida_almoco': None, 'volta_almoco': None, 'saida': None}
+    return dia.para_escala()
+
+
+def diferencas(modelo, planos):
+    """O que a semana salva tem de diferente do modelo. ``planos`` = [(data, folga, feriado, (e, sa, va, s))].
+
+    Feriado não conta como diferença: é a data que é feriado, não a escala que mudou.
+    """
+    saida = []
+    for data, folga, feriado, horarios in planos:
+        if feriado:
+            continue
+        esperado = celula_do_modelo(modelo, data)
+        entrada, saida_almoco, volta_almoco, saida_ = horarios
+        livre = folga or not (entrada or saida_)
+        igual = (livre and esperado['folga']) or (
+            not livre and not esperado['folga'] and entrada == esperado['entrada'] and saida_ == esperado['saida']
+            and saida_almoco == esperado['saida_almoco'] and volta_almoco == esperado['volta_almoco'])
+        if not igual:
+            saida.append({'dia': f'{DIAS_CURTOS[data.weekday()]} {data:%d/%m}', 'data': data.isoformat(),
+                          'modelo': texto_dia(**esperado),
+                          'escala': texto_dia(folga=folga, entrada=entrada, saida_almoco=saida_almoco,
+                                              volta_almoco=volta_almoco, saida=saida_)})
+    return saida
+
+
+def planos_da_escala(escala, semana_inicio):
+    """Os 7 dias de uma ``Escala`` já gravada, no formato de ``diferencas``."""
+    from datetime import timedelta
+    por_data = {d.data: d for d in escala.dias.all()}
+    planos = []
+    for i in range(7):
+        data = semana_inicio + timedelta(days=i)
+        d = por_data.get(data)
+        if d is None:
+            planos.append((data, True, False, (None, None, None, None)))
+        else:
+            planos.append((data, d.folga, d.feriado, (d.entrada, d.saida_almoco, d.volta_almoco, d.saida)))
+    return planos
+
+
+def registrar_pedido(colaborador, semana_inicio, modelo, difs, solicitante):
+    """Cria/atualiza o pedido ao DP da semana, ou cancela se a semana voltou a ser igual ao modelo.
+
+    Devolve 'novo', 'atualizado', 'cancelado' ou None (nada a fazer).
+    """
+    from django.urls import reverse
+
+    with transaction.atomic():
+        pedido = (PedidoEscalaDP.objects.select_for_update()
+                  .filter(colaborador=colaborador, semana_inicio=semana_inicio).first())
+        if not difs:
+            if pedido and pedido.status == PedidoEscalaDP.PENDENTE:
+                pedido.status = PedidoEscalaDP.CANCELADO
+                pedido.observacao = 'A escala voltou a ficar igual ao modelo.'
+                pedido.save(update_fields=['status', 'observacao', 'atualizado_em'])
+                return 'cancelado'
+            return None
+        if pedido and pedido.status == PedidoEscalaDP.PENDENTE and pedido.diferencas == difs:
+            return None
+        resultado = 'atualizado' if pedido else 'novo'
+        if pedido is None:
+            pedido = PedidoEscalaDP(colaborador=colaborador, semana_inicio=semana_inicio)
+        pedido.modelo = modelo
+        pedido.modelo_nome = modelo.nome[:120]
+        pedido.diferencas = difs
+        pedido.solicitante = solicitante
+        pedido.status = PedidoEscalaDP.PENDENTE
+        pedido.atendido_por, pedido.atendido_em, pedido.observacao = None, None, ''
+        pedido.save()
+    nome = colaborador.get_full_name() or colaborador.username
+    quem = (solicitante.get_full_name() or solicitante.username) if solicitante else 'Alguém'
+    resumo = '; '.join(f"{d['dia']}: {d['escala']} (modelo {d['modelo']})" for d in difs[:4])
+    if len(difs) > 4:
+        resumo += f'; e mais {len(difs) - 4} dia(s)'
+    _avisar(pessoas_do_dp(), f'Escala fora do modelo: {nome}'[:200],
+            f'{quem} mudou a escala de {nome} na semana de {semana_inicio:%d/%m/%Y} (modelo "{modelo.nome}"). '
+            f'Ajuste na Sólides: {resumo}.', reverse('tangerino:escala_pedidos'))
+    return resultado
+
+
+# ─── Sólides (só leitura) ────────────────────────────────────────────────────
+
+def _hora(millis):
+    """Milissegundos desde o início do dia (como a Sólides manda) → time. 86400000 (24:00) vira 00:00."""
+    if millis is None:
+        return None
+    minutos = (int(millis) // 60000) % (24 * 60)
+    return time(minutos // 60, minutos % 60)
+
+
+def escalas_da_solides():
+    """As escalas cadastradas na Sólides (``GET /work-schedule``), da mais usada no nome para a menos."""
+    from .client import EMPLOYER_BASE, _paginar
+    return sorted(_paginar(EMPLOYER_BASE, '/work-schedule', {}), key=lambda e: (bool(e.get('inactive')),
+                                                                                 (e.get('name') or '').upper()))
+
+
+@transaction.atomic
+def importar_da_solides(escala, autor=None):
+    """Cria (ou atualiza) o modelo a partir de uma escala da Sólides; devolve (modelo, criado)."""
+    modelo = ModeloEscala.objects.filter(tangerino_id=escala['id']).first()
+    criado = modelo is None
+    if criado:
+        modelo = ModeloEscala(tangerino_id=escala['id'], origem='solides', criado_por=autor)
+    modelo.nome = (escala.get('name') or f"Escala {escala['id']}")[:120]
+    modelo.padrao_empresa = bool(escala.get('standard'))
+    modelo.ignorar_feriado = bool(escala.get('ignoreHoliday'))
+    modelo.intervalo_pre_assinalado = bool(escala.get('preAssignedInterval'))
+    modelo.intrajornada_na_folha = bool(escala.get('showIntradayInTimeSheet'))
+    modelo.inativo = bool(escala.get('inactive'))
+    modelo.atualizado_por = autor
+    modelo.save()
+    modelo.dias.all().delete()
+    novos = []
+    for linha in escala.get('workScheduleTimetableList') or []:
+        dia = SOLIDES_PARA_DIA.get(linha.get('day'))
+        if dia is None:
+            continue
+        novos.append(ModeloEscalaDia(
+            modelo=modelo, dia_semana=dia,
+            entrada1=_hora(linha.get('startShift1')), saida1=_hora(linha.get('endShift1')),
+            entrada2=_hora(linha.get('startShift2')), saida2=_hora(linha.get('endShift2')),
+            entrada3=_hora(linha.get('startShift3')), saida3=_hora(linha.get('endShift3')),
+            intervalo_inicio=_hora(linha.get('startMainInterval')), intervalo_fim=_hora(linha.get('endMainInterval')),
+            pre_assinalado_1_2=bool(linha.get('intervalPreAssigned1And2')),
+            pre_assinalado_2_3=bool(linha.get('intervalPreAssigned2And3'))))
+    ModeloEscalaDia.objects.bulk_create(novos)
+    return modelo, criado
+
+
+def pessoas_pela_solides(autor=None, so_sem_modelo=True):
+    """Liga cada pessoa ao modelo da escala que ela tem hoje na Sólides (``currentWorkSchedule``).
+
+    Só entra quem tem o cadastro ligado ao funcionário da Sólides e cuja escala de lá já foi importada.
+    Com ``so_sem_modelo``, quem já tem modelo escolhido no portal fica como está. Devolve quantos ligou.
+    """
+    from django.contrib.auth import get_user_model
+
+    from .client import listar_funcionarios
+    por_tangerino = {m.tangerino_id: m for m in ModeloEscala.objects.exclude(tangerino_id=None)}
+    usuarios = {u.tangerino_employee_id: u for u in get_user_model().objects.filter(is_active=True)
+                .exclude(tangerino_employee_id=None)}
+    ja = set(ModeloEscalaPessoa.objects.values_list('colaborador_id', flat=True))
+    ligados = 0
+    for f in listar_funcionarios(usar_cache=False):
+        u = usuarios.get(f.get('id'))
+        escala = (f.get('currentWorkSchedule') or {}).get('id')
+        modelo = por_tangerino.get(escala)
+        if not u or not modelo or (so_sem_modelo and u.pk in ja):
+            continue
+        ModeloEscalaPessoa.objects.update_or_create(colaborador=u, defaults={'modelo': modelo, 'definido_por': autor})
+        ligados += 1
+    return ligados
+
+
+# ─── Gravação do modelo pela tela ────────────────────────────────────────────
+
+def salvar_dias(modelo, post):
+    """Lê os 7 dias do formulário (``d<0..6>_*``) e grava. Devolve a lista de erros (vazia = gravou)."""
+    from django.utils.dateparse import parse_time
+
+    erros, novos = [], []
+    for dia, nome in ModeloEscalaDia.DIAS:
+        p = f'd{dia}_'
+        if post.get(p + 'folga') == 'on':
+            novos.append(ModeloEscalaDia(modelo=modelo, dia_semana=dia, folga=True))
+            continue
+        campos = {c: parse_time(post.get(p + c) or '') for c in ('entrada1', 'saida1', 'entrada2', 'saida2',
+                                                                    'entrada3', 'saida3', 'intervalo_inicio',
+                                                                    'intervalo_fim')}
+        for n in ('1', '2', '3'):
+            if bool(campos['entrada' + n]) != bool(campos['saida' + n]):
+                erros.append(f'{nome}: o {n}º turno precisa de entrada e saída.')
+        if campos['entrada2'] and not campos['entrada1']:
+            erros.append(f'{nome}: preencha o 1º turno antes do 2º.')
+        if campos['entrada3'] and not campos['entrada2']:
+            erros.append(f'{nome}: preencha o 2º turno antes do 3º.')
+        if bool(campos['intervalo_inicio']) != bool(campos['intervalo_fim']):
+            erros.append(f'{nome}: o intervalo principal precisa de início e fim.')
+        if not campos['entrada1']:
+            novos.append(ModeloEscalaDia(modelo=modelo, dia_semana=dia, folga=True))
+            continue
+        novos.append(ModeloEscalaDia(modelo=modelo, dia_semana=dia, folga=False,
+                                     pre_assinalado_1_2=post.get(p + 'pre_1_2') == 'on',
+                                     pre_assinalado_2_3=post.get(p + 'pre_2_3') == 'on', **campos))
+    if erros:
+        return erros
+    with transaction.atomic():
+        modelo.dias.all().delete()
+        ModeloEscalaDia.objects.bulk_create(novos)
+    return []
+
+
+def resumo_semana(modelo):
+    """'seg–sex 08:00–17:00 · sáb 08:00–12:00 · dom folga' (dias iguais seguidos juntos)."""
+    por_dia = modelo.dias_por_semana()
+    textos = []
+    for d in range(7):
+        x = por_dia.get(d)
+        textos.append('folga' if (x is None or x.folga or not x.turnos())
+                      else ' · '.join(f'{_hm(a)}–{_hm(b)}' for a, b in x.turnos()))
+    partes, i = [], 0
+    while i < 7:
+        j = i
+        while j + 1 < 7 and textos[j + 1] == textos[i]:
+            j += 1
+        dias = DIAS_CURTOS[i] if i == j else f'{DIAS_CURTOS[i]}–{DIAS_CURTOS[j]}'
+        partes.append(f'{dias} {textos[i]}')
+        i = j + 1
+    return ' · '.join(partes)
+

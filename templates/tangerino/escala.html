@@ -78,7 +78,24 @@
     </form>
 </div>
 
+{% if pode_modelos or e_dp %}
+<div class="tg-card p-3 mb-4 flex flex-wrap items-center gap-2 text-sm" data-esc-modelos>
+    <i class="fas fa-layer-group text-cyan-600"></i>
+    <span class="text-gray-700">Modelos de escala ligados à Sólides:</span>
+    {% if pode_modelos %}<a href="{% url 'tangerino:escala_modelos' %}" class="px-2.5 py-1 rounded-lg border border-cyan-200 bg-cyan-50 text-cyan-800 font-semibold hover:bg-cyan-100">Modelos</a>{% endif %}
+    <a href="{% url 'tangerino:escala_pedidos' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">Pedidos ao DP{% if pedidos_dp_pendentes %} <span class="ml-1 px-1.5 rounded-full bg-amber-500 text-white text-[11px]">{{ pedidos_dp_pendentes }}</span>{% endif %}</a>
+</div>
+{% endif %}
+
 {% if pode_gerenciar %}
+{% if vindas_do_modelo or pedidos_dp_semana %}
+<div class="mb-3 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5 text-[13px] text-cyan-900" data-esc-aviso-modelo>
+    <i class="fas fa-layer-group mr-1"></i>
+    {% if vindas_do_modelo %}{{ vindas_do_modelo }} pessoa{{ vindas_do_modelo|pluralize }} já {{ vindas_do_modelo|pluralize:"vem,vêm" }} com a semana do modelo de escala (marcadas <span class="px-1 rounded bg-cyan-100 text-cyan-800 text-[11px] font-semibold">do modelo</span>). Só mude se precisar e salve.{% endif %}
+    Se a escala ficar diferente do modelo, o <strong>Departamento Pessoal</strong> é avisado para ajustar na Sólides.
+    {% if pedidos_dp_semana %}<span class="block mt-0.5 text-amber-800"><i class="fas fa-hourglass-half mr-1"></i>{{ pedidos_dp_semana }} escala{{ pedidos_dp_semana|pluralize }} desta semana aguardando o DP.</span>{% endif %}
+</div>
+{% endif %}
 {# ── Grade editável (gestores) ───────────────────────────────────────── #}
 {% if grade %}
 <form method="post" action="{% url 'tangerino:escala_replicar' %}" id="escReplicarForm" class="hidden">
@@ -139,6 +156,7 @@
                             <p class="font-medium text-gray-800 leading-tight truncate" title="{{ linha.nome }}">{{ linha.nome }}</p>
                             <p class="text-[11px] text-gray-400 truncate">{{ linha.setor_nome|default:"Sem setor" }}</p>
                             {% if linha.avulsa %}<span class="inline-block mt-0.5 px-1.5 rounded bg-violet-100 text-violet-700 text-[11px] font-semibold" title="Ainda não está no portal: entrou só pelo nome">sem cadastro</span>{% endif %}
+                            {% if linha.modelo %}<span class="inline-block mt-0.5 max-w-full truncate px-1.5 rounded {% if linha.do_modelo %}bg-cyan-100 text-cyan-800{% else %}bg-gray-100 text-gray-600{% endif %} text-[11px] font-semibold" title="Modelo de escala: {{ linha.modelo.nome }}{% if linha.do_modelo %} — a semana veio preenchida pelo modelo; ainda não foi salva{% endif %}">{% if linha.do_modelo %}do modelo · {% endif %}{{ linha.modelo.nome }}</span>{% endif %}
                             <span class="esc-total inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold
                                          {% if linha.abaixo %}bg-amber-100 text-amber-700{% else %}bg-emerald-100 text-emerald-700{% endif %}"
                                   data-meta="{{ horas_meta }}" title="Horas da semana somando o que está preenchido">

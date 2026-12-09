@@ -1,0 +1,155 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}{% if modelo.pk %}{{ modelo.nome }}{% else %}Novo modelo de escala{% endif %}{% endblock %}
+{% block tg_cabecalho %}{% if modelo.pk %}Modelo: {{ modelo.nome }}{% else %}Novo modelo de escala{% endif %}{% endblock %}
+{% block tg_subtitulo %}Os horários de cada dia, as opções da Sólides e quem segue este modelo{% endblock %}
+
+{% block extra_css %}
+<style>
+.me-dia { display: grid; grid-template-columns: 7.5rem 1fr; gap: .75rem; align-items: start; }
+.me-turnos { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .5rem; }
+.me-turno { border: 1px solid #e5e7eb; border-radius: .6rem; padding: .45rem .55rem; background: #fff; }
+.me-turno label { display: block; font-size: 10.5px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
+.me-turno input[type=time] { width: 100%; font-size: 13px; padding: .2rem .3rem; border: 1px solid #e5e7eb; border-radius: .4rem; }
+.me-folga .me-turnos { display: none; }
+.me-dica { font-size: 11.5px; color: #6b7280; }
+@media (max-width: 640px) { .me-dia { grid-template-columns: 1fr; } }
+html.dark .me-turno { background: transparent; border-color: rgba(255,255,255,.12); }
+html.dark .me-turno input[type=time] { background: transparent; border-color: rgba(255,255,255,.15); color: inherit; }
+</style>
+{% endblock %}
+
+{% block tg_conteudo %}
+<form method="post" class="space-y-4" id="meForm">
+    {% csrf_token %}
+    <section class="tg-card p-4 space-y-3">
+        <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-tag text-cyan-600 mr-1.5"></i>Identificação</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Nome do modelo *</span>
+                <input name="nome" value="{{ modelo.nome }}" required maxlength="120" placeholder="Ex.: Loja — abertura (seg a sáb)"
+                       class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+            <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Para quem é (opcional)</span>
+                <input name="descricao" value="{{ modelo.descricao }}" maxlength="300" placeholder="Ex.: consultores que abrem a loja"
+                       class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+        </div>
+        <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Escala correspondente na Sólides</span>
+            <select name="tangerino_id" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="">— ainda não existe na Sólides (o DP cria) —</option>
+                {% for e in escalas_solides %}<option value="{{ e.id }}" {% if e.id == modelo.tangerino_id %}selected{% endif %}>{{ e.nome }} (#{{ e.id }})</option>{% endfor %}
+                {% if modelo.tangerino_id and not escalas_solides %}<option value="{{ modelo.tangerino_id }}" selected>#{{ modelo.tangerino_id }}</option>{% endif %}
+            </select>
+            <span class="me-dica block mt-1">É a escala da Sólides que tem estes mesmos horários. Ligada, o botão “Ligar pessoas pela Sólides” sabe quem está nela.</span></label>
+    </section>
+
+    <section class="tg-card p-4">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-bold text-gray-900"><i class="far fa-calendar text-cyan-600 mr-1.5"></i>Horários da semana</h2>
+            <button type="button" class="text-xs text-cyan-700 hover:underline" id="meCopiarSegunda" title="Copia os horários de segunda para terça a sexta">Copiar segunda para terça–sexta</button>
+        </div>
+        <p class="me-dica mt-1">Como na Sólides: cada dia tem até <strong>3 turnos</strong> (entrada e saída). O espaço entre um turno e o outro é o intervalo (almoço). Marque <strong>Folga</strong> no dia sem trabalho. O <strong>intervalo principal</strong> é opcional: use quando o almoço tem horário fixo dentro de um turno só.</p>
+        <div class="mt-3 space-y-3">
+            {% for d in dias_form %}
+            <div class="me-dia {% if d.folga %}me-folga{% endif %} border-t border-gray-100 pt-3" data-dia="{{ d.dia }}">
+                <div>
+                    <p class="font-semibold text-gray-800 text-sm">{{ d.nome }}</p>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-1"><input type="checkbox" name="d{{ d.dia }}_folga" {% if d.folga %}checked{% endif %} class="me-folga-cb rounded border-gray-300 text-cyan-600"> Folga</label>
+                    <p class="me-total text-[11px] text-gray-500 mt-1"></p>
+                </div>
+                <div class="me-turnos">
+                    <div class="me-turno"><label>1º turno · entrada</label><input type="time" name="d{{ d.dia }}_entrada1" value="{{ d.entrada1|time:'H:i' }}">
+                        <label class="mt-1">saída</label><input type="time" name="d{{ d.dia }}_saida1" value="{{ d.saida1|time:'H:i' }}"></div>
+                    <div class="me-turno"><label>2º turno · entrada</label><input type="time" name="d{{ d.dia }}_entrada2" value="{{ d.entrada2|time:'H:i' }}">
+                        <label class="mt-1">saída</label><input type="time" name="d{{ d.dia }}_saida2" value="{{ d.saida2|time:'H:i' }}">
+                        <label class="mt-1 normal-case font-normal text-[11px] text-gray-500 flex items-center gap-1"><input type="checkbox" name="d{{ d.dia }}_pre_1_2" {% if d.pre_1_2 %}checked{% endif %}> intervalo antes deste turno é pré-assinalado</label></div>
+                    <div class="me-turno"><label>3º turno · entrada</label><input type="time" name="d{{ d.dia }}_entrada3" value="{{ d.entrada3|time:'H:i' }}">
+                        <label class="mt-1">saída</label><input type="time" name="d{{ d.dia }}_saida3" value="{{ d.saida3|time:'H:i' }}">
+                        <label class="mt-1 normal-case font-normal text-[11px] text-gray-500 flex items-center gap-1"><input type="checkbox" name="d{{ d.dia }}_pre_2_3" {% if d.pre_2_3 %}checked{% endif %}> intervalo antes deste turno é pré-assinalado</label></div>
+                    <div class="me-turno"><label>Intervalo principal · início</label><input type="time" name="d{{ d.dia }}_intervalo_inicio" value="{{ d.intervalo_inicio|time:'H:i' }}">
+                        <label class="mt-1">fim</label><input type="time" name="d{{ d.dia }}_intervalo_fim" value="{{ d.intervalo_fim|time:'H:i' }}"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <p class="mt-3 text-sm font-semibold text-gray-800">Total da semana: <span id="meTotalSemana">—</span></p>
+    </section>
+
+    <section class="tg-card p-4 space-y-2">
+        <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-sliders text-cyan-600 mr-1.5"></i>Opções da escala (as mesmas da Sólides)</h2>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="intervalo_pre_assinalado" {% if modelo.intervalo_pre_assinalado %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
+            <span><strong>Intervalo pré-assinalado</strong><span class="me-dica block">A pessoa não precisa bater o ponto na saída e na volta do almoço: o intervalo já conta como feito.</span></span></label>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="ignorar_feriado" {% if modelo.ignorar_feriado %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
+            <span><strong>Ignorar feriados</strong><span class="me-dica block">Nos feriados a escala vale normalmente (para quem trabalha em feriado, como loja de shopping).</span></span></label>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="intrajornada_na_folha" {% if modelo.intrajornada_na_folha %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
+            <span><strong>Mostrar intrajornada na folha de ponto</strong><span class="me-dica block">A folha de ponto mostra os intervalos dentro da jornada.</span></span></label>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="padrao_empresa" {% if modelo.padrao_empresa %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
+            <span><strong>Escala padrão da empresa</strong><span class="me-dica block">A escala usada quando o funcionário entra sem outra escolhida.</span></span></label>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="inativo" {% if modelo.inativo %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
+            <span><strong>Inativo</strong><span class="me-dica block">Some da escala semanal (as pessoas ficam sem modelo) sem apagar nada.</span></span></label>
+    </section>
+
+    <section class="tg-card p-4">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-users text-cyan-600 mr-1.5"></i>Quem segue este modelo <span class="text-gray-400 font-normal" id="mePessoasConta"></span></h2>
+            <input type="search" id="meBuscaPessoa" placeholder="Buscar pessoa ou loja…" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64">
+        </div>
+        <p class="me-dica mt-1">Uma pessoa segue um modelo só. Quem já está em outro aparece marcado com o nome dele; escolher aqui troca.</p>
+        <div class="mt-3 grid gap-1 sm:grid-cols-2 lg:grid-cols-3 max-h-96 overflow-y-auto" id="mePessoas">
+            {% for p in pessoas %}
+            <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 text-[13px]" data-busca="{{ p.u.get_full_name|lower }} {{ p.setor|lower }}">
+                <input type="checkbox" name="pessoas" value="{{ p.u.id }}" {% if p.marcado %}checked{% endif %} class="rounded border-gray-300 text-cyan-600">
+                <span class="min-w-0"><span class="block truncate text-gray-800">{{ p.u.get_full_name|default:p.u.username }}</span>
+                    <span class="block truncate text-[11px] text-gray-400">{{ p.setor|default:"Sem setor" }}{% if p.outro %} · <span class="text-amber-600">hoje em “{{ p.outro }}”</span>{% endif %}</span></span>
+            </label>
+            {% empty %}<p class="text-sm text-gray-400">Ninguém para escolher.</p>{% endfor %}
+        </div>
+    </section>
+
+    <div class="flex flex-wrap items-center gap-2">
+        <button class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-check"></i>Salvar modelo</button>
+        <a href="{% url 'tangerino:escala_modelos' %}" class="px-3 py-2 text-sm text-gray-600 hover:underline">Voltar</a>
+    </div>
+</form>
+
+<script>
+(function () {
+    var form = document.getElementById('meForm');
+    function minutos(v) { if (!v) return null; var p = v.split(':'); return (+p[0]) * 60 + (+p[1]); }
+    function duracao(a, b) { var i = minutos(a), f = minutos(b); if (i === null || f === null) return 0; return f < i ? f + 1440 - i : f - i; }
+    function hhmm(m) { var h = Math.floor(m / 60), r = m % 60; return h + 'h' + (r ? String(r).padStart(2, '0') : ''); }
+    function recalcular() {
+        var total = 0;
+        form.querySelectorAll('.me-dia').forEach(function (dia) {
+            var n = dia.dataset.dia, folga = dia.querySelector('.me-folga-cb').checked, m = 0;
+            dia.classList.toggle('me-folga', folga);
+            if (!folga) [1, 2, 3].forEach(function (t) {
+                m += duracao(form.elements['d' + n + '_entrada' + t].value, form.elements['d' + n + '_saida' + t].value);
+            });
+            dia.querySelector('.me-total').textContent = folga ? 'folga' : (m ? hhmm(m) : 'sem horário (vira folga)');
+            total += m;
+        });
+        document.getElementById('meTotalSemana').textContent = hhmm(total);
+    }
+    form.addEventListener('input', recalcular);
+    form.addEventListener('change', recalcular);
+    document.getElementById('meCopiarSegunda').addEventListener('click', function () {
+        var campos = ['folga', 'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim', 'pre_1_2', 'pre_2_3'];
+        [1, 2, 3, 4].forEach(function (d) {
+            campos.forEach(function (c) {
+                var de = form.elements['d0_' + c], para = form.elements['d' + d + '_' + c];
+                if (!de || !para) return;
+                if (de.type === 'checkbox') para.checked = de.checked; else para.value = de.value;
+            });
+        });
+        recalcular();
+    });
+    var busca = document.getElementById('meBuscaPessoa'), conta = document.getElementById('mePessoasConta');
+    function contar() { conta.textContent = '(' + form.querySelectorAll('#mePessoas input:checked').length + ' marcada(s))'; }
+    busca.addEventListener('input', function () {
+        var q = busca.value.trim().toLowerCase();
+        form.querySelectorAll('#mePessoas [data-busca]').forEach(function (l) { l.style.display = !q || l.dataset.busca.indexOf(q) >= 0 ? '' : 'none'; });
+    });
+    document.getElementById('mePessoas').addEventListener('change', contar);
+    recalcular(); contar();
+})();
+</script>
+{% endblock %}
