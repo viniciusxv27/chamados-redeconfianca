@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 from users.models import Sector
 
 from . import regras
-from .models import Advertencia, ConfigCarreira, LojaApta, PedidoPromocao, PerfilCarreira
+from .models import ConfigCarreira, LojaApta, PedidoPromocao, PerfilCarreira
 
 User = get_user_model()
 
@@ -330,7 +330,7 @@ def pessoa(request, user_id):
     regras.pedir_promocao_se_concluiu(alvo, dados)
     return render(request, 'carreira/jornada.html', {
         **dados, **_resumo_visual(dados), 'pessoa': alvo, 'eu_mesmo': False, 'modo_superadmin': True,
-        'advertencias': Advertencia.objects.filter(user=alvo).select_related('registrado_por'),
+        'advertencias': _advertencias_do_modulo(alvo),
         'pedidos': PedidoPromocao.objects.filter(user=alvo).select_related('decidido_por'),
     })
 
@@ -359,24 +359,24 @@ def pessoa_salvar(request, user_id):
     return redirect('carreira:pessoa', alvo.pk)
 
 
+def _advertencias_do_modulo(alvo):
+    """As advertências da pessoa no /advertencias/ — é por elas que a Conduta é medida (09/12/2026)."""
+    try:
+        from advertencias.servicos import do_colaborador_para_carreira
+        return do_colaborador_para_carreira(alvo)
+    except Exception:  # noqa: BLE001 — sem o módulo, a lista fica vazia
+        return []
+
+
 @login_required
 @require_POST
 def advertencia(request, user_id):
+    """Registrar/apagar advertência aqui saiu (09/12/2026): a Conduta é medida pelo módulo /advertencias/."""
     if (barra := _so_superadmin(request)) is not None:
         return barra
     alvo = get_object_or_404(User, pk=user_id)
-    if request.POST.get('apagar'):
-        Advertencia.objects.filter(pk=request.POST['apagar'], user=alvo).delete()
-        messages.success(request, 'Advertência apagada.')
-        return redirect('carreira:pessoa', alvo.pk)
-    try:
-        dia = timezone.datetime.strptime(request.POST.get('data') or '', '%Y-%m-%d').date()
-    except ValueError:
-        messages.error(request, 'Informe a data da advertência.')
-        return redirect('carreira:pessoa', alvo.pk)
-    Advertencia.objects.create(user=alvo, data=dia, motivo=(request.POST.get('motivo') or '').strip()[:2000],
-                               registrado_por=request.user)
-    messages.success(request, 'Advertência registrada.')
+    messages.error(request, 'As advertências agora são lançadas no módulo Advertências (/advertencias/): '
+                            'é por ele que a Conduta é medida.')
     return redirect('carreira:pessoa', alvo.pk)
 
 

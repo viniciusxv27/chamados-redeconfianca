@@ -8,7 +8,7 @@
 | Satisfação | nota de 4,2 ou mais na pesquisa pós-venda                        | lançado (SUPERADMIN)                          |
 | Qualidade  | até 5% de erro de lançamento nos últimos 3 meses (D-1)           | auditoria D-1 (MySQL), ou lançado             |
 | Assiduidade| absenteísmo de até 2% das horas previstas em 3 meses             | ponto do Tangerino (``tangerino.pendencias``) |
-| Conduta    | nenhuma advertência escrita nos últimos 3 meses                  | ``Advertencia``                               |
+| Conduta    | nenhuma advertência aplicada nos últimos 3 meses                 | módulo /advertencias/ (``conduta``)           |
 | Formação   | as trilhas escolhidas pelo SUPERADMIN, concluídas                | ``knowledge_trails.TrailProgress``            |
 
 A antiga etapa 8, "Loja apta" (rentabilidade da loja no trimestre), saiu em 24/11/2026: ``_loja``
@@ -24,7 +24,7 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.utils import timezone
 
-from .models import Advertencia, ConfigCarreira, LojaApta, PedidoPromocao, PerfilCarreira
+from .models import ConfigCarreira, LojaApta, PedidoPromocao, PerfilCarreira
 
 logger = logging.getLogger(__name__)
 
@@ -264,24 +264,27 @@ def _assiduidade(user, perfil, hoje, lote=None):
 
 
 def _conduta(user, perfil, hoje):
+    """Medida pelo módulo /advertencias/ (09/12/2026: "A etapa de 'Conduta', deve ser medido conforme
+    /advertencias/"): nenhuma advertência aplicada (documento enviado ou assinado) nos últimos 3 meses. A lista
+    lançada à mão aqui na carreira deixou de contar."""
     base = {'chave': 'conduta', 'titulo': 'Conduta', 'icone': 'fa-user-shield', 'cor': '#EF4444',
-            'como': 'Nenhuma advertência escrita nos últimos 3 meses.', 'onde': 'Portal (RH)'}
-    ultima = Advertencia.objects.filter(user=user, data__gt=hoje - timedelta(days=JANELA_DIAS)).order_by('-data').first()
-    # As advertências assinadas do módulo /advertencias/ também contam (08/12/2026).
+            'como': 'Nenhuma advertência aplicada nos últimos 3 meses (módulo Advertências).',
+            'onde': 'Advertências (/advertencias/)'}
     try:
-        from advertencias.servicos import ultima_assinada
-        do_modulo = ultima_assinada(user, hoje - timedelta(days=JANELA_DIAS))
-    except Exception:  # noqa: BLE001 — sem o módulo, vale só a lista da carreira
-        do_modulo = None
-    if do_modulo and (ultima is None or do_modulo > ultima.data):
-        ultima = Advertencia(user=user, data=do_modulo)
+        from advertencias.servicos import conduta
+        ultima, solicitadas = conduta(user, hoje - timedelta(days=JANELA_DIAS))
+    except Exception:  # noqa: BLE001 — sem o módulo de Advertências, não há o que medir
+        return {**base, 'situacao': AGUARDANDO, 'progresso': 0, 'valor': 'Advertências indisponíveis',
+                'dica': 'A Conduta é medida pelo módulo Advertências.'}
+    aviso = (f' {solicitadas} advertência{"s" if solicitadas > 1 else ""} solicitada{"s" if solicitadas > 1 else ""}'
+             ' aguardando o DP.') if solicitadas else ''
     if ultima is None:
         return {**base, 'situacao': OK, 'progresso': 1, 'valor': 'Nenhuma advertência nos últimos 3 meses',
-                'dica': 'Conduta exemplar!'}
-    livre_em = ultima.data + timedelta(days=JANELA_DIAS)
-    passados = (hoje - ultima.data).days
+                'dica': 'Conduta exemplar!' + aviso}
+    livre_em = ultima + timedelta(days=JANELA_DIAS)
+    passados = (hoje - ultima).days
     return {**base, 'situacao': FALTA, 'progresso': max(0.05, passados / JANELA_DIAS),
-            'valor': f'Advertência em {_fmt_data(ultima.data)}', 'dica': f'Libera em {_fmt_data(livre_em)}.'}
+            'valor': f'Advertência em {_fmt_data(ultima)}', 'dica': f'Libera em {_fmt_data(livre_em)}.' + aviso}
 
 
 def _formacao(user, perfil, hoje, config):

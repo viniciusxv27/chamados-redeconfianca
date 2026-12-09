@@ -155,11 +155,32 @@ t('assiduidade: 3,5% não cumpre e mostra o detalhe do ponto', _a['situacao'] ==
   and '2 dia(s) sem batida' in _a['valor'] and '40 min' in _a['valor'], _a)
 PONTO['valor'] = {'pct': Decimal('1.20'), 'dias_sem_batida': 0, 'minutos_atraso': 25}
 t('conduta sem advertência cumpre', req['conduta']['situacao'] == 'ok')
-adv = Advertencia.objects.create(user=ana, data=HOJE - timedelta(days=20), motivo='atraso', registrado_por=sa)
-c = {r['chave']: r for r in regras.avaliar(ana)['requisitos']}['conduta']
-t('advertência nos últimos 3 meses trava e diz quando libera', c['situacao'] == 'falta' and 'Libera em' in c['dica'], c)
-adv.data = HOJE - timedelta(days=120); adv.save()
-t('advertência antiga não conta', {r['chave']: r for r in regras.avaliar(ana)['requisitos']}['conduta']['situacao'] == 'ok')
+# 09/12/2026: "A etapa de 'Conduta', deve ser medido conforme /advertencias/" — conta a aplicada no módulo.
+from advertencias.models import Advertencia as AdvModulo  # noqa: E402
+
+
+def _conduta(u=None):
+    return {r['chave']: r for r in regras.avaliar(u or ana)['requisitos']}['conduta']
+
+
+manual = Advertencia.objects.create(user=ana, data=HOJE - timedelta(days=20), motivo='atraso', registrado_por=sa)
+t('a lista lançada à mão na carreira não conta mais', _conduta()['situacao'] == 'ok', _conduta())
+manual.delete()
+adv = AdvModulo.objects.create(colaborador=ana, status=AdvModulo.SOLICITADA, motivo=AdvModulo.ATRASO,
+                               data_prevista=HOJE - timedelta(days=20))
+c = _conduta()
+t('só solicitada (o DP ainda não aplicou) não trava, mas avisa', c['situacao'] == 'ok' and 'aguardando o DP' in c['dica'], c)
+adv.status = AdvModulo.DOCUMENTO_ENVIADO; adv.save()
+c = _conduta()
+t('documento enviado (aplicada) nos últimos 3 meses trava e diz quando libera', c['situacao'] == 'falta'
+  and 'Libera em' in c['dica'] and 'Advertências' in c['onde'], c)
+adv.status = AdvModulo.ASSINADA; adv.save()
+t('assinada também trava', _conduta()['situacao'] == 'falta')
+adv.data_prevista = HOJE - timedelta(days=120); adv.save()
+t('advertência antiga não conta', _conduta()['situacao'] == 'ok')
+adv.data_prevista = HOJE - timedelta(days=10); adv.status = AdvModulo.CANCELADA; adv.save()
+t('"Não aplicada" não conta', _conduta()['situacao'] == 'ok')
+adv.delete()
 t('formação aguarda o SUPERADMIN escolher as trilhas', req['formacao']['situacao'] == 'aguardando')
 t('não há mais etapa de loja apta', 'loja' not in req)
 # a tela do consultor
@@ -279,10 +300,13 @@ for u in (gerente_loja, recep, pleno, virou_adm, fora_quadro, consultor_escr):
 h = csa.get(f'/progresso/pessoa/{beto.pk}/').content.decode()
 t('SUPERADMIN abre a jornada da pessoa com os lançamentos', 'Lançar dados da jornada' in h and 'Advertências' in h)
 csa.post(f'/progresso/pessoa/{beto.pk}/advertencia/', {'data': HOJE.isoformat(), 'motivo': 'Uniforme'})
-t('registra advertência', Advertencia.objects.filter(user=beto, motivo='Uniforme').exists())
-a = Advertencia.objects.get(user=beto, motivo='Uniforme')
-csa.post(f'/progresso/pessoa/{beto.pk}/advertencia/', {'apagar': a.pk})
-t('apaga advertência', not Advertencia.objects.filter(pk=a.pk).exists())
+t('não registra mais advertência na carreira (vai para /advertencias/)', not Advertencia.objects.filter(user=beto).exists())
+adv_beto = AdvModulo.objects.create(colaborador=beto, status=AdvModulo.ASSINADA, motivo=AdvModulo.OUTRO,
+                                    motivo_outro='Uniforme', data_prevista=HOJE - timedelta(days=5))
+h = csa.get(f'/progresso/pessoa/{beto.pk}/').content.decode()
+t('a jornada lista as advertências do módulo, com link', 'Uniforme' in h and f'/advertencias/{adv_beto.pk}/' in h
+  and 'Registrar advertência' not in h and 'Abrir Advertências' in h)
+adv_beto.delete()
 csa.post('/progresso/painel/liberar/', {'liberado': '0'})
 t('esconder volta a tirar do comercial', cana.get('/progresso/').status_code == 302)
 

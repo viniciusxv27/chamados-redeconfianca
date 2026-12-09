@@ -193,17 +193,18 @@ try:
         t('pedido criado à mão (sem trilha no banco)', True)
 
     print('\n== ADVERTÊNCIA (view advertencia) ==')
-    r = post(c_sa, url + 'advertencia/', {'data': '', 'motivo': 'x'})
-    t('sem data: 400', r.status_code == 400 and 'data' in r.json().get('erro', ''))
+    # 09/12/2026: a Conduta é medida pelo módulo /advertencias/; registrar aqui devolve o aviso e não grava.
+    from advertencias.models import Advertencia as AdvModulo
     r = post(c_sa, url + 'advertencia/', {'data': (timezone.localdate() - timedelta(days=5)).isoformat(), 'motivo': 'ZZ atraso'})
-    adv = Advertencia.objects.filter(user=cn).first()
-    t('registra advertência', r.status_code == 200 and adv and adv.motivo == 'ZZ atraso' and adv.registrado_por == sa)
+    t('registrar pela carreira: 400 com o aviso e nada gravado', r.status_code == 400
+      and 'Advertências' in r.json().get('erro', '') and not Advertencia.objects.filter(user=cn).exists(), r.content[:200])
+    adv = AdvModulo.objects.create(colaborador=cn, status=AdvModulo.ASSINADA, motivo=AdvModulo.ATRASO,
+                                   data_prevista=timezone.localdate() - timedelta(days=5))
     j = c_sa.get(url).json()
     reqs = {x['chave']: x for x in j['requisitos']}
-    t('conduta cai para "falta" e a advertência aparece', reqs['conduta']['situacao'] == 'falta'
-      and j['advertencias'][0]['motivo'] == 'ZZ atraso' and len(j['pedidos']) == 1)
-    r = post(c_sa, url + 'advertencia/', {'apagar': adv.pk})
-    t('apaga a advertência', r.status_code == 200 and not Advertencia.objects.filter(user=cn).exists())
+    t('conduta cai para "falta" e a advertência do módulo aparece', reqs['conduta']['situacao'] == 'falta'
+      and j['advertencias'][0]['motivo'] == 'Atraso' and j['advertencias'][0]['aplicada'] and len(j['pedidos']) == 1, j['advertencias'])
+    adv.delete()
 
     print('\n== DECIDIR O PEDIDO (view decidir) ==')
     durl = f'{M}/pedido/{pedido.pk}/decidir/'

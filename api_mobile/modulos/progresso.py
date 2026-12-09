@@ -295,7 +295,8 @@ def pessoa(request, user_id):
     if (barra := _so_superadmin(request)) is not None:
         return barra
     from carreira import regras
-    from carreira.models import Advertencia, PedidoPromocao
+    from carreira.models import PedidoPromocao
+    from carreira.views import _advertencias_do_modulo
 
     alvo = _alvo(user_id)
     dados = regras.avaliar(alvo, para_superadmin=True)
@@ -310,9 +311,10 @@ def pessoa(request, user_id):
             'satisfacao_nota': _n(perfil.satisfacao_nota), 'qualidade_manual': _n(perfil.qualidade_manual),
             'assiduidade_manual': _n(perfil.assiduidade_manual),
         },
-        'advertencias': [{'id': a.pk, 'data': _data(a.data), 'motivo': a.motivo or None,
-                          'registrado_por': _nome(a.registrado_por) if a.registrado_por_id else None}
-                         for a in Advertencia.objects.filter(user=alvo).select_related('registrado_por')],
+        # Do módulo /advertencias/ (09/12/2026): é por elas que a Conduta é medida; registrar/apagar saiu daqui.
+        'advertencias': [{'id': a.pk, 'data': _data(a.data_aplicacao), 'motivo': a.motivo_texto or None,
+                          'status': a.get_status_display(), 'aplicada': a.aplicada, 'registrado_por': None}
+                         for a in _advertencias_do_modulo(alvo)],
         'pedidos': [_pedido(p) for p in PedidoPromocao.objects.filter(user=alvo).select_related('decidido_por')],
     })
 
@@ -342,7 +344,8 @@ def pessoa_salvar(request, user_id):
 
 @_api(('POST',))
 def advertencia(request, user_id):
-    """Registrar ({data: 'AAAA-MM-DD', motivo}) ou apagar ({apagar: id}) advertência (``views.advertencia``)."""
+    """Registrar/apagar advertência saiu (09/12/2026): a Conduta é medida pelo módulo /advertencias/ e a view
+    da web (``views.advertencia``) devolve o aviso; mantido para o app antigo receber a mensagem."""
     if (barra := _so_superadmin(request)) is not None:
         return barra
     alvo = _alvo(user_id)

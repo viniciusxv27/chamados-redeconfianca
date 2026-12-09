@@ -296,11 +296,35 @@ def data_de_aplicacao(adv):
 
 
 def ultima_assinada(user, depois_de):
-    """Data da última advertência assinada da pessoa depois de ``depois_de`` (Conduta do /progresso/)."""
+    """Data da última advertência assinada da pessoa depois de ``depois_de``."""
     datas = [data_de_aplicacao(a) for a in A.objects.filter(colaborador=user, status=A.ASSINADA)
              .only('data_prevista', 'solicitada_em')]
     datas = [d for d in datas if d > depois_de]
     return max(datas) if datas else None
+
+
+# Conduta do Plano de Carreira (/progresso/, 09/12/2026: "A etapa de 'Conduta', deve ser medido conforme
+# /advertencias/"): conta a advertência APLICADA — documento enviado para assinar ou já assinado. A que
+# só foi solicitada (o DP ainda não aplicou) aparece como aviso; a "Não aplicada" não conta.
+APLICADAS = (A.DOCUMENTO_ENVIADO, A.ASSINADA)
+
+
+def do_colaborador_para_carreira(user):
+    """As advertências da pessoa no /advertencias/ (mais recente primeiro), menos as não aplicadas."""
+    lista = list(A.objects.filter(colaborador=user).exclude(status=A.CANCELADA)
+                 .only('id', 'status', 'motivo', 'motivo_outro', 'data_prevista', 'solicitada_em'))
+    for a in lista:
+        a.data_aplicacao = data_de_aplicacao(a)
+        a.aplicada = a.status in APLICADAS
+    return sorted(lista, key=lambda a: (a.data_aplicacao, a.id), reverse=True)
+
+
+def conduta(user, depois_de):
+    """(data da última aplicada depois de ``depois_de`` ou None, quantas estão só solicitadas)."""
+    lista = do_colaborador_para_carreira(user)
+    aplicadas = [a.data_aplicacao for a in lista if a.aplicada and a.data_aplicacao > depois_de]
+    solicitadas = sum(1 for a in lista if a.status == A.SOLICITADA)
+    return (max(aplicadas) if aplicadas else None), solicitadas
 
 
 def historico_do_colaborador(adv):
