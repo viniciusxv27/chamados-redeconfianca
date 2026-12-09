@@ -159,6 +159,18 @@ def _can_reprocess_transcription(user, transcription):
     return transcription.owner_id == user.id or _is_superadmin(user)
 
 
+def _pode_compartilhar(user, transcription):
+    """Compartilhar com pessoas ou por link aberto: quem criou ou o SUPERADMIN."""
+    return bool(user and user.is_authenticated) and (transcription.owner_id == user.id or _is_superadmin(user))
+
+
+def _url_link_aberto(request, transcription):
+    from django.urls import reverse
+    if not (transcription.link_ativo and transcription.link_token):
+        return ''
+    return request.build_absolute_uri(reverse('agenda:transcricao_publica', args=[transcription.link_token]))
+
+
 def _manageable_transcriptions_for_user(user):
     if _is_superadmin(user):
         return MeetingTranscription.objects.all()
@@ -2624,6 +2636,8 @@ def transcription_detail(request, pk):
         'pessoas_tarefa': pessoas_tarefa,
         'can_reprocess_transcription': _can_reprocess_transcription(request.user, transcription),
         'shared_ids': shared_ids,
+        'pode_compartilhar': _pode_compartilhar(request.user, transcription),
+        'link_aberto_url': _url_link_aberto(request, transcription),
         **_contexto_impulso(request.user, tasks),
     }
     return render(request, 'agenda/transcription_detail.html', context)
@@ -2672,8 +2686,10 @@ def _contexto_impulso(user, tasks):
 @login_required
 @require_POST
 def api_transcription_share(request, pk):
-    """Atualiza a lista de usuários com quem a transcrição é compartilhada (somente proprietário)."""
-    transcription = get_object_or_404(MeetingTranscription, pk=pk, owner=request.user)
+    """Atualiza a lista de usuários com quem a transcrição é compartilhada (quem criou ou o SUPERADMIN, 09/12/2026)."""
+    transcription = get_object_or_404(MeetingTranscription, pk=pk)
+    if not _pode_compartilhar(request.user, transcription):
+        return JsonResponse({'error': 'Só quem criou a transcrição ou o SUPERADMIN compartilha.'}, status=403)
 
     try:
         data = json.loads(request.body)
@@ -2689,8 +2705,8 @@ def api_transcription_share(request, pk):
     except (ValueError, TypeError):
         return JsonResponse({'error': 'IDs de usuário inválidos.'}, status=400)
 
-    # Não permitir compartilhar com o próprio dono
-    user_ids = [uid for uid in user_ids if uid != request.user.id]
+    # Não permitir compartilhar com o próprio dono (o SUPERADMIN pode compartilhar a de outra pessoa)
+    user_ids = [uid for uid in user_ids if uid != transcription.owner_id]
 
     target_users = list(User.objects.filter(is_active=True, pk__in=user_ids))
     previous_ids = set(transcription.shared_with.values_list('id', flat=True))
@@ -2714,6 +2730,58 @@ def api_transcription_share(request, pk):
         'shared_ids': sorted(new_ids),
         'message': 'Compartilhamento atualizado com sucesso!',
     })
+
+
+@login_required
+@require_POST
+def api_transcription_link(request, pk):
+    """Link aberto da transcrição: ``acao`` = ligar (cria o token se não houver), desligar ou novo (troca o
+    endereço — o antigo deixa de abrir). Só quem criou ou o SUPERADMIN."""
+    import secrets
+
+    transcription = get_object_or_404(MeetingTranscription, pk=pk)
+    if not _pode_compartilhar(request.user, transcription):
+        return JsonResponse({'error': 'Só quem criou a transcrição ou o SUPERADMIN compartilha.'}, status=403)
+    try:
+        acao = (json.loads(request.body or b'{}').get('acao') or '').strip()
+    except (json.JSONDecodeError, AttributeError):
+        return JsonResponse({'error': 'JSON inválido'}, status=400)
+    if acao not in ('ligar', 'desligar', 'novo'):
+        return JsonResponse({'error': 'Ação inválida.'}, status=400)
+    campos = ['link_ativo', 'link_token', 'link_criado_por', 'link_criado_em']
+    if acao == 'desligar':
+        transcription.link_ativo = False
+    else:
+        if acao == 'novo' or not transcription.link_token:
+            transcription.link_token = secrets.token_urlsafe(24)
+            transcription.link_acessos = 0
+            campos.append('link_acessos')
+        transcription.link_ativo = True
+        transcription.link_criado_por = request.user
+        transcription.link_criado_em = timezone.now()
+    transcription.save(update_fields=campos)
+    url = _url_link_aberto(request, transcription)
+    mensagens = {'ligar': 'Link aberto ligado: quem tiver o endereço lê a transcrição, sem login.',
+                 'novo': 'Link novo criado: o endereço antigo não abre mais.',
+                 'desligar': 'Link aberto desligado: o endereço não abre mais.'}
+    return JsonResponse({'ok': True, 'ativo': transcription.link_ativo, 'url': url, 'message': mensagens[acao]})
+
+
+def transcricao_publica(request, token):
+    """A transcrição pelo link aberto: sem login, só leitura (resumo, seções, decisões, ações e a transcrição
+    formatada; sem áudio nem tarefas). Link desligado, trocado ou inexistente respondem igual."""
+    transcription = None
+    if token and len(token) >= 16:
+        transcription = (MeetingTranscription.objects.select_related('owner')
+                         .filter(link_token=token, link_ativo=True, status='completed').first())
+    if transcription is None:
+        resposta = render(request, 'agenda/transcricao_publica.html', {'indisponivel': True}, status=404)
+    else:
+        MeetingTranscription.objects.filter(pk=transcription.pk).update(link_acessos=F('link_acessos') + 1)
+        resposta = render(request, 'agenda/transcricao_publica.html', {'transcription': transcription})
+    resposta['Cache-Control'] = 'no-store'
+    resposta['X-Robots-Tag'] = 'noindex, nofollow'
+    return resposta
 
 
 def _progresso_pct(t):

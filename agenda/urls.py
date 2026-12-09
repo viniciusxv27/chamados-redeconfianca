@@ -50,4 +50,7 @@ urlpatterns = [
     path('api/transcricoes/<int:pk>/tasks/<int:task_id>/impulso/', views.api_transcription_task_impulso, name='api_transcription_task_impulso'),
     path('api/transcricoes/<int:pk>/reprocess/', views.api_transcription_reprocess, name='api_transcription_reprocess'),
     path('api/transcricoes/<int:pk>/compartilhar/', views.api_transcription_share, name='api_transcription_share'),
+    path('api/transcricoes/<int:pk>/link/', views.api_transcription_link, name='api_transcription_link'),
+    # Link aberto (sem login): a transcrição só para leitura.
+    path('t/<str:token>/', views.transcricao_publica, name='transcricao_publica'),
 ]

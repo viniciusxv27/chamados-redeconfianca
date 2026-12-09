@@ -342,6 +342,15 @@ class MeetingTranscription(models.Model):
         verbose_name='Compartilhada com',
         help_text='Usuários que podem visualizar esta transcrição (somente leitura).',
     )
+    # Link aberto (09/12/2026: "A Pessoa que criou ou o SUPERADMIN deve poder compartilhar como link aberto ou
+    # usuário especifico"): quem tem o endereço /agenda/t/<token>/ lê, sem login, até alguém desligar o link.
+    link_token = models.CharField(max_length=64, blank=True, default='', db_default='', db_index=True,
+                                  verbose_name='Token do link aberto')
+    link_ativo = models.BooleanField(default=False, db_default=False, verbose_name='Link aberto ligado')
+    link_criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name='+', verbose_name='Link aberto ligado por')
+    link_criado_em = models.DateTimeField(null=True, blank=True, verbose_name='Link aberto ligado em')
+    link_acessos = models.PositiveIntegerField(default=0, db_default=0, verbose_name='Aberturas pelo link')
     title = models.CharField(max_length=255, verbose_name='Título da Reunião')
     audio_file = models.FileField(
         upload_to='transcriptions/audio/%Y/%m/',

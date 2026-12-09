@@ -143,7 +143,7 @@
                             class="inline-flex items-center px-4 py-2 bg-white/10 text-white text-sm font-medium rounded-lg hover:bg-white/20 active:scale-[.98] transition border border-white/20 backdrop-blur-sm">
                         <i class="fas fa-file-alt mr-2"></i> <span class="hidden sm:inline">Retranscrever com</span> Texto Bruto
                     </button>
-                    {% if is_owner %}
+                    {% if pode_compartilhar %}
                     <button type="button" onclick="openShareModal()" id="btn-share-main"
                             class="inline-flex items-center px-4 py-2 bg-white text-orange-700 text-sm font-semibold rounded-lg hover:bg-orange-50 active:scale-[.98] transition shadow-sm">
                         <i class="fas fa-share-alt mr-2"></i> Compartilhar
@@ -643,7 +643,7 @@
     {% endif %}
 </div>
 
-{% if is_owner %}
+{% if pode_compartilhar %}
 <!-- ===== Modal de Compartilhamento ===== -->
 <div id="share-modal" class="fixed inset-0 z-50 hidden" aria-modal="true" role="dialog">
     <div class="absolute inset-0 bg-gray-900/50 backdrop-blur-sm" onclick="closeShareModal()"></div>
@@ -658,7 +658,7 @@
                     </div>
                     <div class="min-w-0">
                         <h3 class="font-bold text-base leading-tight">Compartilhar transcrição</h3>
-                        <p class="text-xs text-orange-100 mt-0.5 truncate">Selecione quem poderá visualizar (somente leitura)</p>
+                        <p class="text-xs text-orange-100 mt-0.5 truncate">Por link aberto ou com pessoas do portal (somente leitura)</p>
                     </div>
                 </div>
                 <button type="button" onclick="closeShareModal()" class="text-white/80 hover:text-white transition flex-shrink-0">
@@ -668,6 +668,26 @@
 
             <!-- Body -->
             <div class="px-5 sm:px-6 py-4">
+                {% comment %}Link aberto (09/12/2026): quem tem o endereço lê sem login, até alguém desligar.{% endcomment %}
+                <div class="mb-4 rounded-xl border border-orange-100 bg-orange-50/60 p-3" id="link-aberto" data-ativo="{% if link_aberto_url %}1{% endif %}">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-sm font-semibold text-gray-800"><i class="fas fa-link text-orange-500 mr-1.5"></i>Link aberto</p>
+                        <label class="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer select-none">
+                            <input type="checkbox" id="link-aberto-toggle" class="w-4 h-4 rounded border-gray-300 text-orange-600 focus:ring-orange-400"
+                                   onchange="alternarLinkAberto(this)" {% if link_aberto_url %}checked{% endif %}>
+                            <span id="link-aberto-estado">{% if link_aberto_url %}Ligado{% else %}Desligado{% endif %}</span>
+                        </label>
+                    </div>
+                    <p class="text-[11px] text-gray-500 mt-1">Quem tiver o endereço lê a transcrição sem entrar no portal (sem áudio e sem as tarefas).{% if transcription.link_acessos %} Aberto {{ transcription.link_acessos }} vez{{ transcription.link_acessos|pluralize:"es" }}.{% endif %}</p>
+                    <div class="mt-2 flex items-center gap-1.5 {% if not link_aberto_url %}hidden{% endif %}" id="link-aberto-caixa">
+                        <input type="text" readonly id="link-aberto-url" value="{{ link_aberto_url }}"
+                               class="min-w-0 flex-1 px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs bg-white font-mono" onclick="this.select()">
+                        <button type="button" onclick="copiarLinkAberto(this)" class="px-2.5 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700" title="Copiar"><i class="far fa-copy mr-1"></i>Copiar</button>
+                        <button type="button" onclick="novoLinkAberto(this)" class="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs text-gray-600 hover:bg-gray-50" title="Trocar o endereço: o antigo deixa de abrir"><i class="fas fa-rotate"></i></button>
+                    </div>
+                </div>
+
+                <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 px-1">Pessoas do portal</p>
                 <!-- Search -->
                 <div class="relative mb-3">
                     <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
@@ -1173,6 +1193,44 @@ async function scheduleEvent(transcriptionId, eventIndex, btn) {
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-plus mr-1"></i> Agendar';
     }
+}
+
+// ---- Link aberto (09/12/2026) ----
+async function pedirLinkAberto(acao) {
+    const resp = await fetch(`/agenda/api/transcricoes/${transcriptionId}/link/`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+        body: JSON.stringify({acao: acao}),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || 'Não foi possível mudar o link.');
+    const caixa = document.getElementById('link-aberto-caixa');
+    document.getElementById('link-aberto-url').value = data.url || '';
+    caixa.classList.toggle('hidden', !data.ativo);
+    document.getElementById('link-aberto-toggle').checked = !!data.ativo;
+    document.getElementById('link-aberto-estado').textContent = data.ativo ? 'Ligado' : 'Desligado';
+    if (typeof showToast === 'function') showToast(data.message, 'success'); else if (data.message) console.log(data.message);
+    return data;
+}
+
+async function alternarLinkAberto(cb) {
+    cb.disabled = true;
+    try { await pedirLinkAberto(cb.checked ? 'ligar' : 'desligar'); }
+    catch (e) { cb.checked = !cb.checked; alert(e.message); }
+    finally { cb.disabled = false; }
+}
+
+async function novoLinkAberto(btn) {
+    if (!confirm('Trocar o endereço? Quem tem o link antigo deixa de conseguir abrir.')) return;
+    btn.disabled = true;
+    try { await pedirLinkAberto('novo'); } catch (e) { alert(e.message); } finally { btn.disabled = false; }
+}
+
+function copiarLinkAberto(btn) {
+    const campo = document.getElementById('link-aberto-url');
+    const pronto = () => { const antes = btn.innerHTML; btn.innerHTML = '<i class="fas fa-check mr-1"></i>Copiado'; setTimeout(() => { btn.innerHTML = antes; }, 1500); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(campo.value).then(pronto, () => { campo.select(); document.execCommand('copy'); pronto(); });
+    else { campo.select(); document.execCommand('copy'); pronto(); }
 }
 
 // ---- Compartilhamento ----
