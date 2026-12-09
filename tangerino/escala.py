@@ -47,9 +47,82 @@ def e_gestor_global(user):
     return EscalaConfig.get().gestores.filter(pk=user.pk).exists()
 
 
+# ─── Regra única: quem vê e quem edita cada parte (09/12/2026) ───────────────
+# Pedido: "Eu posso, como superadmin também, definir quem vai poder ver o quê, de todas as partes, e também
+# preciso que os coordenadores das carteiras possam definir as escalas das suas lojas, assim como os gerentes".
+
+TODAS = 'TODAS'
+AREAS = ('semana', 'grupos', 'pedidos', 'solides')
+
+
+def lojas_do_coordenador(user):
+    """Lojas das carteiras do Quadro de HC que ``user`` coordena."""
+    from quadro_hc.models import Carteira
+    return set(Carteira.objects.filter(coordenador=user).values_list('lojas', flat=True)) - {None}
+
+
+def _calcular_lojas(user, area, acao):
+    from . import modelos_escala
+    from .models import AcessoEscala
+
+    if modelos_escala.e_superadmin(user):
+        return TODAS
+    if e_gestor_global(user) and (area in ('semana', 'grupos') or (area, acao) == ('pedidos', 'ver')):
+        return TODAS
+    if area in ('grupos', 'pedidos', 'solides') and modelos_escala.e_dp(user):
+        return TODAS
+    lojas = set()
+    if area == 'semana':
+        if e_gerente(user):
+            lojas |= setores_do_gerente(user)
+        lojas |= lojas_do_coordenador(user)
+    acesso = AcessoEscala.objects.filter(user=user, ativo=True).first()
+    if acesso:
+        chaves = set(acesso.permissoes or [])
+        if f'{area}.{acao}' in chaves or f'{area}.editar' in chaves:
+            if acesso.alcance == AcessoEscala.REDE:
+                return TODAS
+            lojas |= set(acesso.lojas.values_list('id', flat=True))
+    return lojas
+
+
+def lojas_permitidas(user, area, acao='ver'):
+    """``TODAS`` ou o conjunto de ids das lojas em que ``user`` pode ``acao`` (ver/editar) na ``area``.
+
+    Soma as fontes: SUPERADMIN (tudo); gestor global (semana, grupos e ver os pedidos); DP (grupos,
+    pedidos e Sólides); gerente (semana das lojas dele); coordenador (semana das lojas da carteira);
+    liberação do SUPERADMIN (``AcessoEscala``: editar inclui ver; alcance "lojas" sem loja = nenhuma).
+    Guardado no próprio objeto do usuário (vale para a requisição).
+    """
+    if not (user and getattr(user, 'is_authenticated', False)):
+        return set()
+    memo = user.__dict__.setdefault('_escala_lojas', {})
+    chave = (area, acao)
+    if chave not in memo:
+        memo[chave] = _calcular_lojas(user, area, acao)
+    return memo[chave]
+
+
+def pode(user, area, acao='ver', setor_id=None):
+    """Tem alguma loja (ou a loja ``setor_id``) com ``acao`` na ``area``."""
+    lojas = lojas_permitidas(user, area, acao)
+    if lojas == TODAS:
+        return True
+    if setor_id is None:
+        return bool(lojas)
+    try:
+        return int(setor_id) in lojas
+    except (TypeError, ValueError):
+        return False
+
+
+def pode_ver_semana(user):
+    return pode(user, 'semana', 'ver')
+
+
 def pode_gerenciar(user):
-    """Pode montar/editar escala de alguém (gerente de loja ou gestor global)."""
-    return e_gestor_global(user) or e_gerente(user)
+    """Pode montar/editar a escala da semana de alguém."""
+    return pode(user, 'semana', 'editar')
 
 
 # ─── Quem cada gestor enxerga ────────────────────────────────────────────────
@@ -62,7 +135,7 @@ def setores_do_gerente(user):
     return ids
 
 
-def colaboradores_geridos(user, setor_id=None):
+def colaboradores_geridos(user, setor_id=None, acao='editar'):
     """Colaboradores que ``user`` pode escalar, opcionalmente filtrados por setor.
 
     Sempre PADRÃO, ativos e fora do grupo GERENTES — ninguém monta a escala de
@@ -79,11 +152,11 @@ def colaboradores_geridos(user, setor_id=None):
     qs = (U.objects.filter(hierarchy='PADRAO', is_active=True)
           .exclude(communication_groups__name__iexact=GERENTES_GROUP))
 
-    if e_gestor_global(user):
+    setores = lojas_permitidas(user, 'semana', acao)
+    if setores == TODAS:
         if setor_id:
             qs = qs.filter(Q(sector_id=setor_id) | Q(sectors__id=setor_id))
     else:
-        setores = setores_do_gerente(user)
         if not setores:
             return U.objects.none()
         alvo = {setor_id} if (setor_id and setor_id in setores) else setores
@@ -92,12 +165,13 @@ def colaboradores_geridos(user, setor_id=None):
     return qs.select_related('sector').distinct().order_by('first_name', 'last_name')
 
 
-def setores_para_filtro(user):
-    """Setores que aparecem no filtro: todos para o global, os dele para o gerente."""
+def setores_para_filtro(user, acao='ver'):
+    """Lojas que aparecem no filtro da escala da semana: as que ``user`` pode ver (ou editar)."""
     from users.models import Sector
-    if e_gestor_global(user):
+    lojas = lojas_permitidas(user, 'semana', acao)
+    if lojas == TODAS:
         return Sector.objects.order_by('name')
-    return Sector.objects.filter(id__in=setores_do_gerente(user)).order_by('name')
+    return Sector.objects.filter(id__in=lojas).order_by('name')
 
 
 # ─── Semanas ─────────────────────────────────────────────────────────────────
@@ -136,15 +210,15 @@ def mes_de_referencia(semana_inicio):
 
 # ─── Pessoas sem cadastro no portal (só o nome) ─────────────────────────────
 
-def setores_alvo(user, setor_id=None):
-    """IDs dos setores cujas pessoas sem cadastro ``user`` enxerga; None = todos (gestor global sem filtro)."""
+def setores_alvo(user, setor_id=None, acao='editar'):
+    """IDs dos setores cujas pessoas sem cadastro ``user`` enxerga; None = todos (acesso à rede, sem filtro)."""
     try:
         setor_id = int(setor_id) if setor_id not in (None, '') else None
     except (TypeError, ValueError):
         setor_id = None
-    if e_gestor_global(user):
+    setores = lojas_permitidas(user, 'semana', acao)
+    if setores == TODAS:
         return {setor_id} if setor_id else None
-    setores = setores_do_gerente(user)
     return {setor_id} if (setor_id and setor_id in setores) else setores
 
 
