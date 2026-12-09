@@ -773,6 +773,17 @@ def _base_do_mes(v30, v90):
     return max(v30 or 0, math.ceil((v90 or 0) / 3))
 
 
+def _adabas_por_centro():
+    """{centro SAP: código ADABAS} a partir do cadastro de setores (o setor casado pelo nome da loja)."""
+    from users.models import Sector
+    saida = {}
+    for nome, codigo in Sector.objects.exclude(adabas='').values_list('name', 'adabas'):
+        centro = est.centro_da_loja(nome)
+        if centro and centro not in saida:
+            saida[centro] = codigo.strip()
+    return saida
+
+
 @login_required
 @so_quem_ve_estoque
 def estoque_reposicao_relatorio(request):
@@ -824,7 +835,8 @@ def estoque_reposicao_relatorio(request):
             c.font, c.fill = cab_fonte, cab_fundo
             c.alignment = Alignment(vertical='center', wrap_text=True)
             ws.column_dimensions[get_column_letter(i)].width = largura
-        ws.freeze_panes = ws.cell(row=ws.max_row + 1, column=1)
+        # Por texto: ws.cell() criaria a linha de baixo vazia e os dados começariam uma linha depois.
+        ws.freeze_panes = f'A{ws.max_row + 1}'
 
     colunas = ['Produto', 'Cor', 'Material', 'Categoria', 'Situação', 'Vendas 30 dias', 'Vendas 90 dias',
                'Média mês (90 d)', 'Base do mês', 'Livre', 'Em trânsito', 'PEDIR', 'Pode buscar antes em']
@@ -835,10 +847,14 @@ def estoque_reposicao_relatorio(request):
         return [p['nome'], p.get('cor', ''), p['material'], p.get('categoria', ''), rotulos.get(l['situacao'], l['situacao']),
                 l['v30'], l['v90'], l['media90'], l['base'], l['livre'], l['transito'], l['pedir'], l['buscar']]
 
-    def pintar(ws, linha_n, situacao, col_pedir):
+    def pintar(ws, linha_n, situacao, col_situacao, col_pedir):
         if situacao in cores:
-            ws.cell(row=linha_n, column=5).fill = PatternFill('solid', fgColor=cores[situacao])
+            ws.cell(row=linha_n, column=col_situacao).fill = PatternFill('solid', fgColor=cores[situacao])
         ws.cell(row=linha_n, column=col_pedir).font = Font(bold=True)
+
+    # ADABAS da loja (09/12/2026), do cadastro de setores: pedido "add uma coluna com adabas aqui onde
+    # exporto o pedido (puxar de setores)". O setor é casado com o centro SAP pelo nome (centro_da_loja).
+    adabas = _adabas_por_centro()
 
     # Resumo
     ws = wb.active
@@ -856,24 +872,26 @@ def estoque_reposicao_relatorio(request):
                                         filtros['q'] and f"produto {filtros['q']}") if x)
     ws.append([f'Filtro: {filtros_txt}'])
     ws.append([])
-    cabecalho(ws, ['Loja', 'Produtos a pedir', 'Unidades a pedir', 'Críticos', 'Em ruptura', 'Insuficientes'], [34, 14, 14, 10, 11, 12])
+    cabecalho(ws, ['Loja', 'ADABAS', 'Produtos a pedir', 'Unidades a pedir', 'Críticos', 'Em ruptura', 'Insuficientes'],
+              [34, 16, 14, 14, 10, 11, 12])
     por_loja = {}
     for l in linhas:
         por_loja.setdefault(l['loja'], []).append(l)
     for loja, itens in por_loja.items():
         conta = lambda s: sum(1 for i in itens if i['situacao'] == s)  # noqa: E731
-        ws.append([loja, len(itens), sum(i['pedir'] for i in itens), conta('critico'), conta('ruptura'), conta('insuficiente')])
-    ws.append(['TOTAL', len(linhas), sum(l['pedir'] for l in linhas)])
+        ws.append([loja, adabas.get(itens[0]['centro'], ''), len(itens), sum(i['pedir'] for i in itens),
+                   conta('critico'), conta('ruptura'), conta('insuficiente')])
+    ws.append(['TOTAL', '', len(linhas), sum(l['pedir'] for l in linhas)])
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
 
     # A rede toda (uma linha por loja × produto)
     if len(por_loja) > 1:
         ws = wb.create_sheet('Todas as lojas')
-        cabecalho(ws, ['Loja'] + colunas, [26] + larguras)
+        cabecalho(ws, ['Loja', 'ADABAS'] + colunas, [26, 16] + larguras)
         for l in linhas:
-            ws.append([l['loja']] + linha_produto(l))
-            pintar(ws, ws.max_row, l['situacao'], 13)
+            ws.append([l['loja'], adabas.get(l['centro'], '')] + linha_produto(l))
+            pintar(ws, ws.max_row, l['situacao'], 7, 14)
         ws.auto_filter.ref = ws.dimensions
 
     usados = set()
@@ -884,15 +902,16 @@ def estoque_reposicao_relatorio(request):
             nome, n = f'{base_nome[:25]} {n}', n + 1
         usados.add(nome.lower())
         ws = wb.create_sheet(nome)
-        cabecalho(ws, colunas, larguras)
+        cabecalho(ws, ['ADABAS'] + colunas, [16] + larguras)
+        codigo = adabas.get(itens[0]['centro'], '')
         for l in itens:
-            ws.append(linha_produto(l))
-            pintar(ws, ws.max_row, l['situacao'], 12)
+            ws.append([codigo] + linha_produto(l))
+            pintar(ws, ws.max_row, l['situacao'], 6, 13)
         ws.append([])
-        ws.append(['Total a pedir', '', '', '', '', '', '', '', '', '', '', sum(i['pedir'] for i in itens)])
+        ws.append(['Total a pedir'] + [''] * 11 + [sum(i['pedir'] for i in itens)])
         for c in ws[ws.max_row]:
             c.font = Font(bold=True)
-        ws.auto_filter.ref = f'A1:{get_column_letter(len(colunas))}{len(itens) + 1}'
+        ws.auto_filter.ref = f'A1:{get_column_letter(len(colunas) + 1)}{len(itens) + 1}'
 
     saida = io.BytesIO()
     wb.save(saida)
