@@ -123,3 +123,30 @@ class RegraPasta(models.Model):
             'ultima_aplicacao': self.ultima_aplicacao.isoformat() if self.ultima_aplicacao else None,
             'criada_em': self.criada_em.isoformat() if self.criada_em else None,
         }
+
+
+class ConfigPasta(models.Model):
+    """Como cada pasta aparece no menu (09/12/2026).
+
+    Pedido: "criar subpastas, renomear, organizar e mexer na configuração de cada uma". A pasta é
+    do servidor de e-mail; aqui fica só o jeito de mostrar: cor, contador, escondida e a ordem entre
+    as irmãs. Renomear ou mover a pasta leva a configuração junto.
+    """
+
+    CONTADORES = [('nao_lidas', 'Não lidas'), ('total', 'Total de mensagens'), ('nenhum', 'Nenhum número')]
+
+    conta = models.ForeignKey(ContaEmail, on_delete=models.CASCADE, related_name='config_pastas')
+    pasta = models.CharField(max_length=500, verbose_name='Pasta (nome no servidor)')
+    cor = models.CharField(max_length=7, blank=True, default='', db_default='', verbose_name='Cor')
+    contador = models.CharField(max_length=10, choices=CONTADORES, default='nao_lidas', db_default='nao_lidas')
+    escondida = models.BooleanField(default=False, db_default=False, verbose_name='Escondida do menu')
+    ordem = models.IntegerField(default=0, db_default=0, verbose_name='Ordem entre as irmãs')
+    atualizada_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Configuração de pasta'
+        verbose_name_plural = 'Configurações de pasta'
+        constraints = [models.UniqueConstraint(fields=['conta', 'pasta'], name='webmail_config_pasta_unica')]
+
+    def como_dict(self):
+        return {'cor': self.cor, 'contador': self.contador, 'escondida': self.escondida, 'ordem': self.ordem}

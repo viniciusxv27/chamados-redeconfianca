@@ -658,12 +658,18 @@ def renomear_pasta(s, pasta_id, nome):
     pai = p['id'].rsplit(delim, 1)[0] + delim if delim and delim in p['id'] else ''
     if not pai and s.prefixo and p['id'].upper().startswith(s.prefixo.upper()):
         pai = p['id'][:len(s.prefixo)]
-    novo = pai + utf7_codificar(nome)
+    return _renomear_para(s, p, pai + utf7_codificar(nome)), delim
+
+
+def _renomear_para(s, p, novo):
+    """RENAME no servidor (as subpastas vão junto) e assinatura acertada. Devolve o id novo."""
     if novo == p['id']:
-        return novo, delim
+        return novo
+    if s.pasta == p['id'] or (p['delim'] and (s.pasta or '').startswith(p['id'] + p['delim'])):
+        s.selecionar('INBOX', forcar=True)       # pasta aberta não muda de lugar em todo servidor
     typ, _ = s.con.rename(_q(p['id']), _q(novo))
     if typ != 'OK':
-        raise ErroEmail('O servidor não renomeou a pasta (já existe outra com esse nome?).')
+        raise ErroEmail('O servidor não aceitou (já existe outra pasta com esse nome lá?).')
     for comando, alvo in ((s.con.unsubscribe, p['id']), (s.con.subscribe, novo)):
         try:
             comando(_q(alvo))
@@ -671,7 +677,34 @@ def renomear_pasta(s, pasta_id, nome):
             pass
     _esquecer_pasta(s, p['id'])
     _listar_pastas(s, forcar=True)
-    return novo, delim
+    return novo
+
+
+def mover_pasta(s, pasta_id, pai_id=''):
+    """Põe uma pasta da pessoa dentro de outra (``pai_id``) ou no primeiro nível (vazio).
+
+    Pedido de 09/12/2026 ("criar subpastas, renomear, organizar"). Mesmo nome, outro lugar;
+    as subpastas vão junto. Devolve ``(id_novo, delimitador)``.
+    """
+    p = _pasta_por_id(s, pasta_id)
+    if pasta_do_sistema(p):
+        raise ErroEmail(MSG_PASTA_SISTEMA)
+    delim = p['delim']
+    if not delim:
+        raise ErroEmail('O servidor não aceita pastas dentro de outras.')
+    folha = p['id'].rsplit(delim, 1)[-1] if delim in p['id'] else p['id']
+    if s.prefixo and folha.upper().startswith(s.prefixo.upper()):
+        folha = folha[len(s.prefixo):]
+    if pai_id:
+        pai = _pasta_por_id(s, pai_id)
+        if pai['id'] == p['id'] or pai['id'].startswith(p['id'] + delim):
+            raise ErroEmail('Não dá para pôr uma pasta dentro dela mesma.')
+        if pasta_do_sistema(pai):
+            raise ErroEmail('Pastas novas ficam no primeiro nível ou dentro das suas pastas.')
+        novo = pai['id'] + delim + folha
+    else:
+        novo = s.prefixo + folha
+    return _renomear_para(s, p, novo), delim
 
 
 def apagar_pasta(s, pasta_id):
@@ -929,6 +962,86 @@ def listar(s, pasta, pagina=1, busca='', filtro='', no_texto=None):
         'so_no_texto': [u for u in so_no_texto if str(u) in fatia],
         'total_no_texto': len(so_no_texto),
     }
+
+
+# ── Busca em todas as pastas (09/12/2026) ─────────────────────────────────
+# Pedido: "A busca deve buscar de todas as pastas e lugares do email, inclusive enviados".
+# Assunto, remetente, para e cópia (o índice do servidor responde rápido) em cada pasta; a lista
+# junta tudo pela data. As UIDs de cada pasta ficam 60 s na sessão: trocar de página não refaz.
+
+TODAS = '*'
+GUARDAR_TODAS_SEGUNDOS = 60
+
+
+def _datas(s, uids):
+    """{uid: datetime} das mensagens da pasta aberta (data da mensagem, como a ordem da lista)."""
+    if not uids:
+        return {}
+    dados = s.uid('FETCH', ','.join(str(u) for u in uids), '(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (DATE)])')
+    parser = BytesHeaderParser()
+    saida = {}
+    for r in respostas_fetch(dados):
+        uid = r.get('UID')
+        if uid:
+            saida[int(uid)] = _data_da_mensagem(parser.parsebytes(chave_body(r) or b''), r.get('INTERNALDATE'))
+    return saida
+
+
+def listar_todas(s, pagina=1, busca='', filtro=''):
+    """Uma página da busca em todas as pastas; cada mensagem diz de que pasta é."""
+    busca = (busca or '').strip()[:200]
+    pagina = max(1, pagina)
+    vazio = {'pasta': TODAS, 'total': 0, 'pagina': pagina, 'paginas': 1, 'mensagens': [], 'marca': '',
+             'so_no_texto': [], 'total_no_texto': 0, 'pastas_com': {}}
+    if len(busca) < 2:
+        return vazio
+    pastas_ = {p['id']: p for p in _listar_pastas(s)}
+    chave = (TODAS, busca.lower(), filtro)
+    guardada = s.buscas.get(chave)
+    if guardada and time.time() - guardada[0] < GUARDAR_TODAS_SEGUNDOS:
+        por_pasta = guardada[1]
+    else:
+        criterios = _criterios_do_filtro(filtro)
+        por_pasta = {}
+        for pid in pastas_:
+            try:
+                s.selecionar(pid)
+                uids = _buscar(s, criterios, busca)
+            except (NaoEncontrada, imaplib.IMAP4.error):
+                continue
+            if uids:
+                por_pasta[pid] = uids
+        s.buscas[chave] = (time.time(), por_pasta)
+        while len(s.buscas) > MAX_BUSCAS_GUARDADAS:
+            s.buscas.pop(next(iter(s.buscas)))
+    total = sum(len(u) for u in por_pasta.values())
+    if not total:
+        return vazio
+    # Cada pasta já vem da mais nova para a mais antiga: as N primeiras da busca toda estão entre
+    # as N primeiras de cada pasta.
+    limite = pagina * POR_PAGINA
+    candidatas = []
+    for pid, uids in por_pasta.items():
+        s.selecionar(pid)
+        datas = _datas(s, uids[:limite])
+        candidatas += [(datas.get(u), pid, u) for u in uids[:limite]]
+    minimo = datetime(1970, 1, 1, tzinfo=dt_timezone.utc)
+    candidatas.sort(key=lambda c: (c[0] or minimo), reverse=True)
+    fatia = candidatas[(pagina - 1) * POR_PAGINA: limite]
+    resumos = {}
+    for pid in {c[1] for c in fatia}:
+        s.selecionar(pid)
+        for m in _resumos(s, [str(c[2]) for c in fatia if c[1] == pid]):
+            resumos[(pid, m['uid'])] = m
+    mensagens = []
+    for _data, pid, uid in fatia:
+        m = resumos.get((pid, uid))
+        if m:
+            p = pastas_[pid]
+            mensagens.append({**m, 'pasta': pid, 'pasta_nome': p['nome'] if p['papel'] else p['caminho'],
+                              'papel': p['papel']})
+    return {**vazio, 'total': total, 'paginas': max(1, -(-total // POR_PAGINA)), 'mensagens': mensagens,
+            'pastas_com': {pid: len(u) for pid, u in por_pasta.items()}}
 
 
 DIAS_TEXTO_RECENTE = 90

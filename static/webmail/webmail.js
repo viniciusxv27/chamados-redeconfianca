@@ -22,7 +22,11 @@
         lista: [], marcadas: new Set(), ultimaMarcada: null, aberta: null, foco: -1, msg: null,
         uidnext: 0, carregandoLista: 0, novos: new Set(), buscaToken: 0, texto: {estado: '', total: 0, ativo: false}, soNoTexto: new Set(), totalNoTexto: 0, sincronizadoEm: 0, semConexao: false, ultimoTotal: null, contatos: new Map(), resumo: null,
         desfazer: [], conversa: null,
+        // 09/12/2026: a busca procura em todas as pastas ('*'); a pasta de antes volta ao limpar.
+        escopoBusca: 'todas', pastaAntesBusca: null, abertas: new Set(),
     };
+    try { (JSON.parse(localStorage.getItem('wm-pastas-abertas') || '[]') || []).forEach(id => E.abertas.add(id)); } catch (e) { /* sem storage */ }
+    function guardarAbertas() { try { localStorage.setItem('wm-pastas-abertas', JSON.stringify(Array.from(E.abertas))); } catch (e) { /* sem storage */ } }
 
     // ── Utilidades ────────────────────────────────────────────────────────
     const $ = (sel, raiz) => (raiz || document).querySelector(sel);
@@ -318,7 +322,11 @@
     const ICONE_PAPEL = {entrada: 'fa-inbox', enviados: 'fa-paper-plane', rascunhos: 'fa-file-signature', lixeira: 'fa-trash-can',
         spam: 'fa-shield-virus', arquivo: 'fa-box-archive'};
     function pastaPorPapel(papel) { return E.pastas.find(p => p.papel === papel); }
-    function pastaAtual() { return E.pastas.find(p => p.id === E.pasta) || {id: E.pasta, nome: E.pasta, papel: E.pasta === 'INBOX' ? 'entrada' : ''}; }
+    function pastaAtual() {
+        if (E.pasta === '*') return {id: '*', nome: 'Todas as pastas', papel: ''};
+        return E.pastas.find(p => p.id === E.pasta) || {id: E.pasta, nome: E.pasta, papel: E.pasta === 'INBOX' ? 'entrada' : ''};
+    }
+    function nomeDaPastaAntes() { const p = E.pastas.find(x => x.id === E.pastaAntesBusca); return p ? p.nome : 'Caixa de entrada'; }
 
     async function carregarPastas() {
         try {
@@ -332,23 +340,51 @@
     }
     const recarregarPastas = debounce(carregarPastas, 600);
 
+    // Pastas em árvore (09/12/2026): "Subpastas devem ficar recolhidas até serem abertas". A seta abre e
+    // fecha (lembrado no navegador); a pasta aberta mostra o caminho até ela. Cada pasta tem cor, contador
+    // e pode ficar escondida (Configurar), e o ⋯ / botão direito abre o menu dela.
+    function contadorDaPasta(p) {
+        const modo = (p.config || {}).contador || 'nao_lidas';
+        if (modo === 'nenhum') return '';
+        if (modo === 'total') return p.total ? `<span class="wm-contador wm-neutro">${p.total > 9999 ? '9999+' : p.total}</span>` : '';
+        if (p.papel === 'rascunhos') return p.total ? `<span class="wm-contador wm-neutro">${p.total}</span>` : '';
+        if (p.papel === 'enviados' || p.papel === 'lixeira') return '';
+        return p.nao_lidas ? `<span class="wm-contador">${p.nao_lidas > 999 ? '999+' : p.nao_lidas}</span>` : '';
+    }
+    function ancestrais(p) {
+        const saida = [];
+        let atual = p, guarda = 0;
+        while (atual && atual.pai && guarda++ < 20) { atual = E.pastas.find(x => x.id === atual.pai); if (atual) saida.push(atual); }
+        return saida;
+    }
+    function pastaVisivel(p) {
+        if ((p.config || {}).escondida && p.id !== E.pasta) return false;
+        return ancestrais(p).every(a => E.abertas.has(a.id));
+    }
     function botaoPasta(p) {
-        const contador = p.papel === 'rascunhos' || p.papel === 'enviados' || p.papel === 'lixeira'
-            ? (p.papel === 'rascunhos' && p.total ? `<span class="wm-contador wm-neutro">${p.total}</span>` : '')
-            : (p.nao_lidas ? `<span class="wm-contador">${p.nao_lidas > 999 ? '999+' : p.nao_lidas}</span>` : '');
-        const recuo = p.papel ? '' : `style="padding-left:${0.7 + Math.min(p.nivel, 4) * 0.85}rem"`;
-        return `<button type="button" class="wm-pasta ${p.id === E.pasta ? 'wm-ativa' : ''}" data-pasta="${esc(p.id)}" ${recuo} title="${esc(p.caminho || p.nome)}">
-            <i class="fas ${ICONE_PAPEL[p.papel] || 'fa-folder'}"></i><span class="wm-nome">${esc(p.nome)}</span>${contador}</button>`;
+        const nivel = p.papel && !p.pai ? 0 : Math.min(p.nivel || 0, 5);
+        const cor = (p.config || {}).cor;
+        const seta = p.filhas
+            ? `<span class="wm-pasta-seta" data-pasta-seta="${esc(p.id)}" role="button" title="${E.abertas.has(p.id) ? 'Recolher' : 'Mostrar'} as subpastas" aria-expanded="${E.abertas.has(p.id)}"><i class="fas fa-chevron-${E.abertas.has(p.id) ? 'down' : 'right'}"></i></span>`
+            : '<span class="wm-pasta-seta wm-vazia"></span>';
+        const menu = p.papel && !p.pai ? '' : `<span class="wm-pasta-menu" data-pasta-menu="${esc(p.id)}" role="button" title="Opções da pasta" aria-label="Opções da pasta ${esc(p.nome)}"><i class="fas fa-ellipsis"></i></span>`;
+        return `<button type="button" class="wm-pasta ${p.id === E.pasta ? 'wm-ativa' : ''} ${(p.config || {}).escondida ? 'wm-pasta-escondida' : ''}" data-pasta="${esc(p.id)}" style="padding-left:${0.35 + nivel * 0.85}rem" title="${esc(p.caminho || p.nome)}">
+            ${seta}<i class="fas ${ICONE_PAPEL[p.papel] || 'fa-folder'}"${cor ? ` style="color:${esc(cor)}"` : ''}></i><span class="wm-nome">${esc(p.nome)}</span>${contadorDaPasta(p)}${menu}</button>`;
     }
     function desenharPastas() {
-        const principais = E.pastas.filter(p => p.papel);
-        const minhas = E.pastas.filter(p => !p.papel);
-        document.getElementById('wmPastasPrincipais').innerHTML = principais.map(botaoPasta).join('');
-        document.getElementById('wmPastasMinhas').innerHTML = minhas.map(botaoPasta).join('');
+        // A pasta aberta fica à vista: as mães dela se abrem.
+        const atual = E.pastas.find(p => p.id === E.pasta);
+        if (atual) ancestrais(atual).forEach(a => E.abertas.add(a.id));
+        // Subpasta de uma pasta do sistema fica embaixo dela; as da pessoa, em "Minhas pastas".
+        const raiz = p => { const a = ancestrais(p); return a.length ? a[a.length - 1] : p; };
+        const principais = E.pastas.filter(p => raiz(p).papel);
+        const minhas = E.pastas.filter(p => !raiz(p).papel);
+        document.getElementById('wmPastasPrincipais').innerHTML = principais.filter(pastaVisivel).map(botaoPasta).join('');
+        document.getElementById('wmPastasMinhas').innerHTML = minhas.filter(pastaVisivel).map(botaoPasta).join('');
         document.getElementById('wmTituloMinhas').hidden = !minhas.length;
         document.getElementById('wmNovaPastaSolta').hidden = !!minhas.length;
         document.getElementById('wmNomePasta').textContent = E.busca ? `Busca: “${E.busca}”` : pastaAtual().nome;
-        buscaEl.placeholder = `Buscar em ${pastaAtual().nome}`;
+        buscaEl.placeholder = E.escopoBusca === 'todas' ? 'Buscar em todas as pastas' : `Buscar em ${pastaAtual().nome}`;
     }
     function atualizarTitulo() {
         const entrada = pastaPorPapel('entrada');
@@ -392,6 +428,11 @@
             // Atualização silenciosa: o que não estava na lista chega com destaque.
             E.novos = new Set(opcoes.silencioso && antes.size ? d.mensagens.filter(m => !antes.has(m.uid)).map(m => m.uid) : []);
             E.entrada = !opcoes.silencioso;
+            if (E.pasta === '*') {
+                // Busca em todas as pastas: a mesma UID existe em pastas diferentes. Na lista cada uma ganha
+                // um número só dela; a UID de verdade e a pasta ficam guardadas para abrir.
+                d.mensagens.forEach((m, i) => { m.uidReal = m.uid; m.uid = (E.pagina - 1) * 50 + i + 1; });
+            }
             E.lista = d.mensagens; E.total = d.total; E.paginas = d.paginas;
             sincronizou(true);
             if (d.regras_movidas) {
@@ -436,7 +477,7 @@
     }
 
     function linhaPessoas(m) {
-        const papel = pastaAtual().papel;
+        const papel = E.pasta === '*' ? m.papel : pastaAtual().papel;
         if (papel === 'enviados' || papel === 'rascunhos') {
             const para = (m.para || []).map(nomeDe).join(', ');
             return (papel === 'rascunhos' ? '<span style="color:#DC2626;font-weight:600">Rascunho</span> · ' : 'Para: ') + esc(para || '(sem destinatário)');
@@ -445,6 +486,7 @@
     }
 
     function itemHtml(m) {
+        if (E.pasta === '*') return itemTodasHtml(m);
         const pessoa = (pastaAtual().papel === 'enviados' || pastaAtual().papel === 'rascunhos') ? (m.para || [])[0] : m.de;
         const classes = ['wm-item', m.lida ? '' : 'wm-nao-lida', E.aberta === m.uid ? 'wm-aberto' : '', E.marcadas.has(m.uid) ? 'wm-marcado' : '',
             E.novos.has(m.uid) ? 'wm-nova' : '', E.entrada && E.indiceEntrada < 14 ? 'wm-entra' : ''].join(' ');
@@ -473,6 +515,29 @@
         </div>`;
     }
 
+    // Resultado da busca em todas as pastas: mostra de que pasta é; clicar abre dentro da pasta.
+    function itemTodasHtml(m) {
+        const pessoa = (m.papel === 'enviados' || m.papel === 'rascunhos') ? (m.para || [])[0] : m.de;
+        const p = E.pastas.find(x => x.id === m.pasta) || {};
+        const cor = (p.config || {}).cor;
+        return `<div class="wm-item ${m.lida ? '' : 'wm-nao-lida'}" data-uid="${m.uid}" draggable="false" role="option" aria-selected="false">
+            <div class="wm-avatar-cx">${avatar(pessoa)}</div>
+            <div class="wm-item-miolo">
+                <div class="wm-item-linha">
+                    ${m.lida ? '' : '<span class="wm-ponto"></span>'}
+                    <span class="wm-item-de">${linhaPessoas(m)}</span>
+                    <span class="wm-item-icones">${m.anexo ? '<i class="fas fa-paperclip" title="Tem anexo"></i>' : ''}</span>
+                    <span class="wm-item-data" title="${esc(dataLonga(m.data))}">${esc(dataCurta(m.data))}</span>
+                </div>
+                <div class="wm-item-linha">
+                    <span class="wm-item-assunto flex-1">${realce(m.assunto)}</span>
+                    <span class="wm-item-pasta" title="Está na pasta ${esc(m.pasta_nome)}"><i class="fas ${ICONE_PAPEL[m.papel] || 'fa-folder'}"${cor ? ` style="color:${esc(cor)}"` : ''}></i>${esc(m.pasta_nome)}</span>
+                </div>
+                ${m.previa ? `<div class="wm-item-previa">${realce(m.previa)}</div>` : ''}
+            </div>
+        </div>`;
+    }
+
     // Faixa da busca: quantos achou nos cabeçalhos e o andamento da busca no texto.
     const statusBuscaEl = document.getElementById('wmBuscaStatus');
     function desenharStatusBusca(provisorio) {
@@ -493,6 +558,12 @@
             else if (t.estado === 'parcial') html += `<span class="wm-busca-texto"><i class="fas fa-circle-notch wm-girando"></i>recentes prontas · lendo as mais antigas…</span>`;
             else if (t.estado === 'pronto') html += `<span class="wm-busca-texto wm-ok"><i class="fas fa-check"></i>texto de todas as mensagens conferido</span>`;
             else if (t.estado === 'erro') html += `<span class="wm-busca-texto wm-falhou"><i class="fas fa-triangle-exclamation"></i>${esc(t.erro || 'busca no texto indisponível')}</span>`;
+        }
+        if (!provisorio) {
+            html += E.pasta === '*'
+                ? `<span class="wm-busca-escopo">em todas as pastas · assunto, remetente e destinatários</span>`
+                  + `<button type="button" class="wm-busca-troca" data-wm="busca-so-pasta" title="Procurar só em ${esc(nomeDaPastaAntes())} (aí a busca lê também o texto das mensagens)">Só em ${esc(nomeDaPastaAntes())}</button>`
+                : `<button type="button" class="wm-busca-troca" data-wm="busca-todas" title="Procurar em todas as pastas, inclusive Enviados">Buscar em todas as pastas</button>`;
         }
         statusBuscaEl.innerHTML = html + '<button type="button" class="wm-limpar-busca" data-wm="limpar-busca" title="Limpar busca (Esc)"><i class="fas fa-xmark"></i></button>';
     }
@@ -592,8 +663,18 @@
             <div class="wm-esqueleto mt-8" style="height:260px;border-radius:1rem"></div></div></div>`;
     }
 
+    // Resultado da busca em todas as pastas: entra na pasta da mensagem (com a mesma busca) e abre.
+    async function abrirDaBusca(m) {
+        E.pasta = m.pasta; E.pagina = 1; E.marcadas.clear(); E.foco = -1; E.escopoBusca = 'pasta';
+        E.texto = {estado: '', total: 0, ativo: false};
+        desenharPastas();
+        await carregarLista();
+        historico(false);
+        abrirMensagem(m.uidReal);
+    }
     async function abrirMensagem(uid, opcoes) {
         opcoes = opcoes || {};
+        if (E.pasta === '*') { const achada = msgDaLista(uid); if (achada) abrirDaBusca(achada); return; }
         const m = msgDaLista(uid);
         if (m && m.rascunho && pastaAtual().papel === 'rascunhos' && !opcoes.ler) {
             return abrirRascunho(uid);
@@ -998,6 +1079,11 @@
         opcoes = opcoes || {};
         uids = Array.from(uids);
         if (!uids.length) return;
+        if (E.pasta === '*') {
+            // Na busca em todas as pastas cada mensagem é de uma pasta: abra a mensagem para agir nela.
+            aviso('Abra a mensagem para arquivar, mover ou apagar: na busca em todas as pastas a lista é só para achar.', {erro: true});
+            return;
+        }
         const pastaDaAcao = E.pasta;
         let qual = acao;
         if (acao === 'lixeira' && pastaAtual().papel === 'lixeira') {
@@ -1124,7 +1210,7 @@
         }));
     }
     document.addEventListener('click', ev => {
-        if (menuAberto && !menuAberto.contains(ev.target) && !ev.target.closest('[data-ler="mais"],[data-ler="mover"],[data-lote="mais"]')) fecharMenu();
+        if (menuAberto && !menuAberto.contains(ev.target) && !ev.target.closest('[data-ler="mais"],[data-ler="mover"],[data-lote="mais"],[data-pasta-menu]')) fecharMenu();
     });
 
     // ── Modais ────────────────────────────────────────────────────────────
@@ -1302,7 +1388,7 @@
             <button type="button" class="wm-icone-botao" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
 
             <h4 class="wm-org-titulo mt-5">Suas pastas</h4>
-            <p class="wm-org-ajuda">As pastas do sistema ficam como estão. As suas dá para renomear e, vazias, apagar.</p>
+            <p class="wm-org-ajuda">As pastas do sistema ficam como estão. As suas dá para subir e descer, configurar (nome, onde fica, cor, número, esconder), renomear e, vazias, apagar.</p>
             <div class="wm-org-lista" id="wmOrgPastas"></div>
             <form class="wm-org-form mt-2" id="wmOrgNovaPasta" autocomplete="off">
                 <input class="wm-campo" name="nome" maxlength="80" required placeholder="Nome da nova pasta" aria-label="Nome da nova pasta">
@@ -1342,7 +1428,10 @@
                 const qtd = `<span class="wm-org-qtd" title="${p.total} mensage${p.total === 1 ? 'm' : 'ns'}">${p.total || 0}</span>`;
                 const acoes = sistema
                     ? '<span class="wm-org-selo" title="Pasta do sistema: não muda de nome nem pode ser apagada"><i class="fas fa-lock"></i>do sistema</span>'
-                    : `<button type="button" class="wm-icone-botao" data-org="renomear" data-id="${esc(p.id)}" title="Renomear" aria-label="Renomear a pasta ${esc(p.nome)}"><i class="fas fa-pen"></i></button>
+                    : `<button type="button" class="wm-icone-botao" data-org="subir" data-id="${esc(p.id)}" title="Subir" aria-label="Subir a pasta ${esc(p.nome)}"><i class="fas fa-arrow-up"></i></button>
+                       <button type="button" class="wm-icone-botao" data-org="descer" data-id="${esc(p.id)}" title="Descer" aria-label="Descer a pasta ${esc(p.nome)}"><i class="fas fa-arrow-down"></i></button>
+                       <button type="button" class="wm-icone-botao" data-org="configurar" data-id="${esc(p.id)}" title="Configurar: nome, onde fica, cor, número, esconder" aria-label="Configurar a pasta ${esc(p.nome)}"><i class="fas fa-sliders"></i></button>
+                       <button type="button" class="wm-icone-botao" data-org="renomear" data-id="${esc(p.id)}" title="Renomear" aria-label="Renomear a pasta ${esc(p.nome)}"><i class="fas fa-pen"></i></button>
                        <button type="button" class="wm-icone-botao" data-org="apagar" data-id="${esc(p.id)}" ${p.total ? 'aria-disabled="true"' : ''}
                            title="${p.total ? 'Esvazie a pasta antes de apagar' : 'Apagar a pasta'}" aria-label="Apagar a pasta ${esc(p.nome)}"><i class="far fa-trash-can"></i></button>`;
                 return `<div class="wm-org-item" ${recuo}><i class="fas ${ICONE_PAPEL[p.papel] || 'fa-folder'} wm-org-icone"></i>
@@ -1463,6 +1552,10 @@
             }
             const p = pastaPorId(id);
             if (!p) return;
+            if (b.dataset.org === 'subir' || b.dataset.org === 'descer') {
+                await ordenarPasta(p, b.dataset.org); desenharPastasOrg(); return;
+            }
+            if (b.dataset.org === 'configurar') { fundo.remove(); configurarPasta(p); return; }
             if (b.dataset.org === 'renomear') {
                 const nome = prompt('Novo nome da pasta:', p.nome);
                 if (!nome || !nome.trim() || nome.trim() === p.nome) return;
@@ -1494,6 +1587,139 @@
         });
     }
 
+    // ── Cada pasta: abrir/recolher, menu e configuração (09/12/2026) ─────────
+    // Pedido: "Subpastas devem ficar recolhidas até serem abertas" e "Deve poder criar subpastas,
+    // renomear, organizar e mexer na configuração de cada uma".
+    const CORES_PASTA = ['', '#f97316', '#ef4444', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#64748b'];
+    function alternarSubpastas(id) {
+        if (E.abertas.has(id)) E.abertas.delete(id); else E.abertas.add(id);
+        guardarAbertas();
+        desenharPastas();
+    }
+    function descendentes(p) { return E.pastas.filter(x => ancestrais(x).some(a => a.id === p.id)); }
+    function pastaDoSistemaJs(p) { return !!p.papel || p.id === 'INBOX'; }
+    async function postar(url, campos) {
+        const form = new FormData();
+        Object.entries(campos).forEach(([k, v]) => form.append(k, v));
+        return api(url, {method: 'POST', form: form});
+    }
+    async function depoisDeMudarPasta(antigo, novo) {
+        await carregarPastas();
+        if (antigo !== novo && (E.pasta === antigo || E.pasta.startsWith(antigo + ((pastaPorId(novo) || {}).delim || '\u0000')))) {
+            irParaPasta(novo + E.pasta.slice(antigo.length), {forcar: true});
+        }
+        if (E.abertas.has(antigo)) { E.abertas.delete(antigo); E.abertas.add(novo); guardarAbertas(); }
+    }
+    async function novaSubpasta(p) {
+        const nome = prompt(`Nome da nova pasta dentro de “${p.nome}”:`);
+        if (!nome || !nome.trim()) return;
+        try {
+            await postar(URL.criarPasta, {nome: nome.trim(), pai: p.id});
+            E.abertas.add(p.id); guardarAbertas();
+            aviso(`Pasta “${nome.trim()}” criada dentro de “${p.nome}”`);
+            await carregarPastas();
+        } catch (e) { aviso(e.message, {erro: true}); }
+    }
+    async function ordenarPasta(p, direcao) {
+        try { await postar(URL.ordenarPasta, {pasta: p.id, direcao: direcao}); await carregarPastas(); }
+        catch (e) { aviso(e.message, {erro: true}); }
+    }
+    async function apagarPastaDoMenu(p) {
+        if (p.total) { aviso(`Esvazie a pasta “${p.nome}” antes: ela tem ${p.total} mensage${p.total === 1 ? 'm' : 'ns'}.`, {erro: true}); return; }
+        if (p.filhas) { aviso(`A pasta “${p.nome}” tem subpastas: apague ou mova as subpastas antes.`, {erro: true}); return; }
+        if (!confirm(`Apagar a pasta “${p.nome}”? As regras que mandam e-mails para ela também serão apagadas.`)) return;
+        try {
+            await postar(URL.apagarPasta, {pasta: p.id});
+            aviso(`Pasta “${p.nome}” apagada`);
+            if (E.pasta === p.id) irParaPasta('INBOX', {forcar: true});
+            await carregarPastas();
+        } catch (e) { aviso(e.message, {erro: true}); }
+    }
+    function menuDaPasta(id, ancora) {
+        const p = pastaPorId(id);
+        if (!p) return;
+        const sistema = pastaDoSistemaJs(p);
+        const irmas = E.pastas.filter(x => x.pai === p.pai && !(x.papel && !x.pai));
+        const i = irmas.findIndex(x => x.id === p.id);
+        const opcoes = [
+            {rotulo: 'Abrir', icone: 'fas fa-folder-open', fn: () => irParaPasta(p.id)},
+            p.filhas ? {rotulo: E.abertas.has(p.id) ? 'Recolher as subpastas' : 'Mostrar as subpastas', icone: 'fas fa-sitemap', fn: () => alternarSubpastas(p.id)} : null,
+            {rotulo: 'Nova subpasta…', icone: 'fas fa-folder-plus', fn: () => novaSubpasta(p)},
+            {rotulo: 'Configurar…', icone: 'fas fa-sliders', fn: () => configurarPasta(p)},
+        ];
+        if (!sistema) {
+            opcoes.push({rotulo: 'Renomear…', icone: 'fas fa-pen', fn: () => configurarPasta(p, 'nome')},
+                {rotulo: 'Mover para…', icone: 'fas fa-arrow-right-to-bracket', fn: () => configurarPasta(p, 'pai')});
+            if (i > 0) opcoes.push({rotulo: 'Subir', icone: 'fas fa-arrow-up', fn: () => ordenarPasta(p, 'subir')});
+            if (i >= 0 && i < irmas.length - 1) opcoes.push({rotulo: 'Descer', icone: 'fas fa-arrow-down', fn: () => ordenarPasta(p, 'descer')});
+            opcoes.push('-', {rotulo: 'Apagar a pasta', icone: 'far fa-trash-can', fn: () => apagarPastaDoMenu(p)});
+        }
+        abrirMenu(ancora, opcoes.filter(Boolean));
+    }
+    // Configurar uma pasta: nome, onde fica, cor, número ao lado e esconder do menu.
+    function configurarPasta(p, foco) {
+        const sistema = pastaDoSistemaJs(p);
+        const proibidas = new Set([p.id, ...descendentes(p).map(x => x.id)]);
+        const destinos = E.pastas.filter(x => !x.papel && !proibidas.has(x.id));
+        const cfg = p.config || {cor: '', contador: 'nao_lidas', escondida: false};
+        const fundo = modal(`<form class="p-6 wm-org" id="wmCfgPasta" autocomplete="off">
+            <div class="flex items-center justify-between"><h3 class="text-lg font-bold"><i class="fas ${ICONE_PAPEL[p.papel] || 'fa-folder'} mr-2" style="color:${esc(cfg.cor || 'var(--wm-laranja)')}"></i>Configurar “${esc(p.nome)}”</h3>
+            <button type="button" class="wm-icone-botao" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
+            ${sistema ? '<p class="wm-org-ajuda mt-2"><i class="fas fa-lock mr-1"></i>Pasta do sistema: o nome e o lugar não mudam. Dá para escolher a cor e o número ao lado.</p>' : `
+            <label class="wm-rotulo mt-4" for="wmCfgNome">Nome</label>
+            <input class="wm-campo" id="wmCfgNome" name="nome" maxlength="80" required value="${esc(p.nome)}">
+            <label class="wm-rotulo mt-4" for="wmCfgPai">Fica</label>
+            <select class="wm-campo" id="wmCfgPai" name="pai">
+                <option value="" ${p.pai ? '' : 'selected'}>no primeiro nível (Minhas pastas)</option>
+                ${destinos.map(x => `<option value="${esc(x.id)}" ${x.id === p.pai ? 'selected' : ''}>dentro de ${esc(nomeDaPasta(x))}</option>`).join('')}
+            </select>
+            <p class="wm-org-ajuda">As subpastas dela vão junto. As regras que mandam e-mails para ela continuam valendo.</p>`}
+            <span class="wm-rotulo mt-4 block">Cor</span>
+            <div class="wm-cores" role="radiogroup" aria-label="Cor da pasta">
+                ${CORES_PASTA.map(c => `<label class="wm-cor" title="${c ? c : 'Sem cor'}"><input type="radio" name="cor" value="${c}" ${c === (cfg.cor || '') ? 'checked' : ''}>
+                    <span style="${c ? `background:${c}` : ''}">${c ? '' : '<i class="fas fa-ban"></i>'}</span></label>`).join('')}
+            </div>
+            <label class="wm-rotulo mt-4" for="wmCfgContador">Número ao lado da pasta</label>
+            <select class="wm-campo" id="wmCfgContador" name="contador">
+                <option value="nao_lidas" ${cfg.contador === 'nao_lidas' ? 'selected' : ''}>Não lidas</option>
+                <option value="total" ${cfg.contador === 'total' ? 'selected' : ''}>Total de mensagens</option>
+                <option value="nenhum" ${cfg.contador === 'nenhum' ? 'selected' : ''}>Nenhum número</option>
+            </select>
+            ${sistema ? '' : `<label class="wm-interruptor mt-4"><input type="checkbox" name="escondida" ${cfg.escondida ? 'checked' : ''}>
+                <span><strong>Esconder do menu</strong><br><small>Continua existindo, na busca em todas as pastas e em “Pastas e regras”.</small></span></label>`}
+            <div class="flex justify-between items-center gap-2 mt-6 pt-4 border-t flex-wrap" style="border-color:var(--wm-borda)">
+                <button type="button" class="wm-botao" data-cfg="regras"><i class="fas fa-filter"></i>Regras desta pasta</button>
+                <span class="flex gap-2"><button type="button" class="wm-botao" data-fechar>Cancelar</button>
+                <button type="submit" class="wm-botao-primario"><i class="fas fa-check"></i>Salvar</button></span>
+            </div>
+        </form>`);
+        const f = $('#wmCfgPasta', fundo);
+        if (foco === 'nome' && f.nome) { f.nome.focus(); f.nome.select(); }
+        if (foco === 'pai' && f.pai) f.pai.focus();
+        $('[data-cfg="regras"]', fundo).addEventListener('click', () => { fundo.remove(); mostrarOrganizar(); });
+        f.addEventListener('submit', async ev => {
+            ev.preventDefault();
+            const botao = $('button[type="submit"]', f);
+            botao.disabled = true;
+            let id = p.id;
+            try {
+                if (!sistema && f.nome.value.trim() && f.nome.value.trim() !== p.nome) {
+                    id = (await postar(URL.renomearPasta, {pasta: id, nome: f.nome.value.trim()})).id;
+                }
+                if (!sistema && f.pai.value !== (p.pai || '')) {
+                    id = (await postar(URL.moverPasta, {pasta: id, pai: f.pai.value})).id;
+                }
+                await postar(URL.configurarPasta, {pasta: id, cor: (f.querySelector('input[name="cor"]:checked') || {}).value || '',
+                    contador: f.contador.value, escondida: f.escondida && f.escondida.checked ? '1' : '0'});
+                fundo.remove();
+                aviso('Pasta configurada', {icone: 'fa-folder'});
+                await depoisDeMudarPasta(p.id, id);
+            } catch (e) {
+                aviso(e.message, {erro: true});
+                if (id !== p.id) await depoisDeMudarPasta(p.id, id);
+            } finally { botao.disabled = false; }
+        });
+    }
     // Do e-mail aberto: "Sempre mover e-mails deste remetente para…" (o endereço ou o domínio dele).
     async function regraDoRemetente(msg) {
         const email = ((msg.de || {}).email || '').toLowerCase();
@@ -1958,8 +2184,9 @@
     // ── Histórico (voltar do celular, recarregar a página) ─────────────────
     function historico(empilhar) {
         const params = new URLSearchParams();
-        if (E.pasta !== 'INBOX') params.set('pasta', E.pasta);
-        if (E.aberta) params.set('m', E.aberta);
+        const pastaUrl = E.pasta === '*' ? (E.pastaAntesBusca || 'INBOX') : E.pasta;
+        if (pastaUrl !== 'INBOX') params.set('pasta', pastaUrl);
+        if (E.aberta && E.pasta !== '*') params.set('m', E.aberta);
         const alvo = location.pathname + (params.toString() ? '#' + params.toString() : '');
         if (empilhar) history.pushState({wm: true}, '', alvo); else history.replaceState({wm: true}, '', alvo);
     }
@@ -1985,6 +2212,8 @@
             const qual = wm.dataset.wm;
             if (qual === 'escrever') { fecharPastasMovel(); abrirCompor(); }
             else if (qual === 'limpar-busca') { limparBusca(); }
+            else if (qual === 'busca-todas') trocarEscopoBusca('todas');
+            else if (qual === 'busca-so-pasta') trocarEscopoBusca('pasta');
             else if (qual === 'atualizar') {
                 E.resumo = null;
                 const icone = $('[data-wm="atualizar"] i');
@@ -2015,6 +2244,10 @@
             else if (qual === 'pagina-seguinte' && E.pagina < E.paginas) { E.pagina++; carregarLista(); itensEl.scrollTop = 0; }
             return;
         }
+        const seta = ev.target.closest('[data-pasta-seta]');
+        if (seta) { alternarSubpastas(seta.dataset.pastaSeta); return; }
+        const menuPasta = ev.target.closest('[data-pasta-menu]');
+        if (menuPasta) { menuDaPasta(menuPasta.dataset.pastaMenu, menuPasta); return; }
         const pasta = ev.target.closest('[data-pasta]');
         if (pasta) { irParaPasta(pasta.dataset.pasta); return; }
         const filtro = ev.target.closest('[data-filtro]');
@@ -2111,6 +2344,7 @@
         const item = ev.target.closest('.wm-item[data-uid]');
         if (!item) return;
         const uid = Number(item.dataset.uid);
+        if (E.pasta === '*') { abrirMensagem(uid); return; }
         if (ev.target.closest('[data-acao="estrela"]')) {
             const m = msgDaLista(uid);
             executarAcao(m && m.sinalizada ? 'tirar_sinal' : 'sinalizar', [uid]);
@@ -2155,6 +2389,7 @@
     itensEl.addEventListener('dragstart', ev => {
         const item = ev.target.closest('.wm-item[data-uid]');
         if (!item) return;
+        if (E.pasta === '*') { ev.preventDefault(); return; }
         const uid = Number(item.dataset.uid);
         const uids = E.marcadas.has(uid) ? Array.from(E.marcadas) : [uid];
         ev.dataTransfer.setData('application/x-wm-uids', JSON.stringify(uids));
@@ -2165,6 +2400,13 @@
         setTimeout(() => fantasma.remove(), 0);
     });
     const colunaPastas = $('.wm-pastas', app);
+    // Botão direito numa pasta: o menu dela (09/12/2026).
+    colunaPastas.addEventListener('contextmenu', ev => {
+        const alvo = ev.target.closest('[data-pasta]');
+        if (!alvo) return;
+        ev.preventDefault();
+        menuDaPasta(alvo.dataset.pasta, alvo);
+    });
     colunaPastas.addEventListener('dragover', ev => {
         const alvo = ev.target.closest('[data-pasta]');
         if (!alvo || !Array.from(ev.dataTransfer.types).includes('application/x-wm-uids') || alvo.dataset.pasta === E.pasta) return;
@@ -2206,11 +2448,23 @@
         E.busca = termo; E.pagina = 1;
         E.texto = {estado: '', total: 0, ativo: false};
         E.soNoTexto = new Set(); E.totalNoTexto = 0;
+        if (!termo) {
+            if (E.pasta === '*') E.pasta = E.pastaAntesBusca || 'INBOX';
+            E.escopoBusca = 'todas';
+            desenharPastas();
+            await carregarLista({silencioso: E.lista.length > 0}); return;
+        }
+        // A busca procura em todas as pastas (09/12/2026); "Só em <pasta>" volta para a de antes.
+        if (E.escopoBusca === 'todas' && E.pasta !== '*') {
+            E.pastaAntesBusca = E.pasta; E.pasta = '*'; E.marcadas.clear();
+            // A mensagem aberta é de uma pasta só: na lista de todas as pastas ela fecha (as ações dela
+            // e o número dela não valem mais aqui).
+            if (E.aberta) { fecharLeitura(); historico(false); }
+        }
         desenharPastas();
-        if (!termo) { await carregarLista({silencioso: E.lista.length > 0}); return; }
         filtroInstantaneo(termo);
         await carregarLista({silencioso: true});
-        if (token !== E.buscaToken || termo.length < 3) { desenharStatusBusca(false); return; }
+        if (token !== E.buscaToken || termo.length < 3 || E.pasta === '*') { desenharStatusBusca(false); return; }
         acompanharBuscaTexto(token, termo);
     }
     async function acompanharBuscaTexto(token, termo) {
@@ -2239,6 +2493,13 @@
         }
     }
     function limparBusca() { buscaEl.value = ''; executarBusca(''); }
+    function trocarEscopoBusca(escopo) {
+        const termo = E.busca;
+        E.escopoBusca = escopo;
+        if (escopo === 'pasta' && E.pasta === '*') E.pasta = E.pastaAntesBusca || 'INBOX';
+        E.busca = '';                       // força refazer a busca no escopo novo
+        executarBusca(termo);
+    }
     const buscaDigitando = debounce(() => {
         const v = buscaEl.value.trim();
         if (v.length >= 2 || !v) executarBusca(v);

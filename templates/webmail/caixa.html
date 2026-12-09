@@ -4,7 +4,7 @@
 {% block title %}E-mail{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=15">
+<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=16">
 {# A caixa calcula a própria altura para caber na tela; sem isto a página rola e o topo some sob o cabeçalho. #}
 <style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }</style>
 {% endblock %}
@@ -152,6 +152,9 @@
         "criarPasta": "{% url 'webmail:api_criar_pasta' %}",
         "renomearPasta": "{% url 'webmail:api_renomear_pasta' %}",
         "apagarPasta": "{% url 'webmail:api_apagar_pasta' %}",
+        "moverPasta": "{% url 'webmail:api_mover_pasta' %}",
+        "configurarPasta": "{% url 'webmail:api_config_pasta' %}",
+        "ordenarPasta": "{% url 'webmail:api_ordenar_pasta' %}",
         "regras": "{% url 'webmail:api_regras' %}",
         "salvarRegra": "{% url 'webmail:api_regra_salvar' %}",
         "apagarRegra": "{% url 'webmail:api_regra_apagar' %}",
@@ -179,5 +182,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'webmail/webmail.js' %}?v=20"></script>
+<script src="{% static 'webmail/webmail.js' %}?v=23"></script>
 {% endblock %}

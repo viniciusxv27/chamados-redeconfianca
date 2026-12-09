@@ -964,6 +964,66 @@ try:
     t('regra com pasta que não existe mais: pulada, a caixa abre normal', r.status_code == 200
       and u_orfa in [m.uid for m in SERVIDOR.pastas['INBOX']])
 
+    print('== busca em todas as pastas, subpastas e configuração (09/12/2026) ==')
+    from webmail.models import ConfigPasta
+    SERVIDOR.guardar('Sent', mensagem_texto('Orçamento Zeta enviado'))
+    SERVIDOR.guardar('Projetos', mensagem_texto('Zeta: cronograma'))
+    SERVIDOR.guardar('INBOX', mensagem_texto('Outra coisa'))
+    cliente.esquecer(conta.pk)
+    r = c.get('/email/api/lista/', {'pasta': '*', 'busca': 'zeta'}).json()
+    achadas = {(m['pasta'], m['assunto']) for m in r.get('mensagens', [])}
+    t('busca em todas as pastas acha nos Enviados e numa pasta da pessoa', r['ok'] and r['total'] == 2
+      and ('Sent', 'Orçamento Zeta enviado') in achadas and ('Projetos', 'Zeta: cronograma') in achadas, r)
+    t('cada resultado diz a pasta (Enviados com o nome do sistema)', {m['pasta_nome'] for m in r['mensagens']}
+      == {'Enviados', 'Projetos'} and r['pastas_com'] == {'Sent': 1, 'Projetos': 1}, r.get('pastas_com'))
+    t('busca curta em todas as pastas não varre a caixa', c.get('/email/api/lista/', {'pasta': '*', 'busca': 'z'}).json()['total'] == 0)
+    SERVIDOR.guardar('Trash', mensagem_texto('Zeta antigo'))
+    r2 = c.get('/email/api/lista/', {'pasta': '*', 'busca': 'zeta'}).json()
+    t('a busca fica guardada um minuto (trocar de página não refaz)', r2['total'] == 2)
+    cliente.esquecer(conta.pk)
+    r2 = c.get('/email/api/lista/', {'pasta': '*', 'busca': 'zeta'}).json()
+    t('inclui a lixeira', r2['total'] == 3 and 'Trash' in r2['pastas_com'], r2.get('pastas_com'))
+
+    c.post('/email/api/pastas/criar/', {'nome': 'Clientes'})
+    c.post('/email/api/pastas/criar/', {'nome': 'Ativos', 'pai': 'Clientes'})
+    d = {p['id']: p for p in c.get('/email/api/pastas/').json()['pastas']}
+    t('a pasta diz a mãe e quantas filhas tem', d['Clientes/Ativos']['pai'] == 'Clientes' and d['Clientes']['filhas'] == 1
+      and d['Clientes']['config']['contador'] == 'nao_lidas', (d['Clientes/Ativos'].get('pai'), d['Clientes'].get('filhas')))
+    c.post('/email/api/pastas/configurar/', {'pasta': 'Projetos', 'cor': '#22c55e', 'contador': 'total', 'escondida': '1'})
+    r = c.post('/email/api/pastas/mover/', {'pasta': 'Projetos', 'pai': 'Clientes'})
+    t('mover a pasta para dentro de outra', r.status_code == 200 and r.json()['id'] == 'Clientes/Projetos'
+      and 'Clientes/Projetos' in SERVIDOR.pastas and 'Projetos' not in SERVIDOR.pastas, r.content[:200])
+    cfg = ConfigPasta.objects.filter(conta=conta, pasta='Clientes/Projetos').first()
+    t('a configuração vai junto', cfg and cfg.cor == '#22c55e' and cfg.contador == 'total' and cfg.escondida)
+    r = c.post('/email/api/pastas/mover/', {'pasta': 'Clientes', 'pai': 'Clientes/Ativos'})
+    t('não põe a pasta dentro dela mesma', r.status_code == 400 and 'dentro dela mesma' in r.json()['erro'])
+    r = c.post('/email/api/pastas/mover/', {'pasta': 'Sent', 'pai': 'Clientes'})
+    t('pasta do sistema não se move', r.status_code == 400 and 'Sent' in SERVIDOR.pastas)
+    r = c.post('/email/api/pastas/mover/', {'pasta': 'Clientes/Projetos', 'pai': ''})
+    t('volta para o primeiro nível', r.json().get('id') == 'Projetos' and 'Projetos' in SERVIDOR.pastas
+      and ConfigPasta.objects.filter(conta=conta, pasta='Projetos', cor='#22c55e').exists())
+    r = c.post('/email/api/pastas/renomear/', {'pasta': 'Clientes', 'nome': 'Carteira'})
+    t('renomear leva a configuração das subpastas', r.json().get('id') == 'Carteira' and 'Carteira/Ativos' in SERVIDOR.pastas)
+    t('cor fora da paleta é recusada', c.post('/email/api/pastas/configurar/', {'pasta': 'Projetos', 'cor': 'red'}).status_code == 400)
+    t('a entrada não pode ser escondida', c.post('/email/api/pastas/configurar/', {'pasta': 'INBOX', 'escondida': '1'}).status_code == 400)
+    t('a entrada aceita cor e contador', c.post('/email/api/pastas/configurar/', {'pasta': 'INBOX', 'cor': '#3b82f6', 'contador': 'nenhum'}).status_code == 200)
+
+    def ordem_topo():
+        return [p['id'] for p in c.get('/email/api/pastas/').json()['pastas'] if not p['papel'] and not p['pai']]
+    antes = ordem_topo()
+    alvo = antes[-1]
+    c.post('/email/api/pastas/ordenar/', {'pasta': alvo, 'direcao': 'subir'})
+    depois = ordem_topo()
+    t('subir a pasta entre as irmãs', depois.index(alvo) == len(antes) - 2, (antes, depois))
+    ids = [p['id'] for p in c.get('/email/api/pastas/').json()['pastas']]
+    t('subpasta logo depois da mãe e as do sistema primeiro', ids.index('Carteira/Ativos') == ids.index('Carteira') + 1
+      and ids[0] == 'INBOX' and ids.index('Sent') < ids.index('Carteira'), ids)
+    t('pasta do sistema não muda de ordem', c.post('/email/api/pastas/ordenar/', {'pasta': 'Sent', 'direcao': 'subir'}).status_code == 400)
+    c.post('/email/api/pastas/apagar/', {'pasta': 'Carteira/Ativos'})
+    ConfigPasta.objects.update_or_create(conta=conta, pasta='Carteira', defaults={'cor': '#ef4444'})
+    c.post('/email/api/pastas/apagar/', {'pasta': 'Carteira'})
+    t('apagar a pasta apaga a configuração dela', not ConfigPasta.objects.filter(conta=conta, pasta='Carteira').exists())
+
     # Só a própria conta mexe nas regras.
     sem_conta = Client()
     sem_conta.force_login(beto)
@@ -979,7 +1039,8 @@ try:
     caixa_html = c.get('/email/').content.decode()
     t('caixa: botão "Pastas e regras" e as URLs novas', 'data-wm="organizar"' in caixa_html
       and '/email/api/regras/salvar/' in caixa_html and '/email/api/pastas/renomear/' in caixa_html
-      and 'webmail.js?v=20' in caixa_html)
+      and '/email/api/pastas/mover/' in caixa_html and '/email/api/pastas/configurar/' in caixa_html
+      and '/email/api/pastas/ordenar/' in caixa_html and 'webmail.js?v=23' in caixa_html and 'webmail.css?v=16' in caixa_html)
     t('caixa: atalho no e-mail aberto e botão "Aplicar agora"', 'Sempre mover e-mails deste remetente para' in js
       and 'Aplicar agora às mensagens que já estão na caixa' in js and 'function mostrarOrganizar' in js)
 

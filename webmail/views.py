@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import cliente
 from .conteudo import limpar_assinatura
-from .models import ContaEmail, RegraPasta
+from .models import ConfigPasta, ContaEmail, RegraPasta
 
 logger = logging.getLogger(__name__)
 
@@ -304,7 +304,129 @@ def api_pastas(request, conta):
     entrada = next((p for p in pastas if p['papel'] == 'entrada'), None)
     if entrada:
         guardar_nao_lidas(request.user.pk, entrada['nao_lidas'])
-    return JsonResponse({'ok': True, 'pastas': pastas})
+    return JsonResponse({'ok': True, 'pastas': _arvore(conta, pastas)})
+
+
+# ── Árvore de pastas e configuração de cada uma (09/12/2026) ──────────────
+# Pedido: "Subpastas devem ficar recolhidas até serem abertas" e "Deve poder criar subpastas,
+# renomear, organizar e mexer na configuração de cada uma".
+
+CORES_PASTA = {'', '#f97316', '#ef4444', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#64748b'}
+
+
+def _configs(conta):
+    from django.db import DatabaseError
+    try:
+        return {c.pasta: c for c in ConfigPasta.objects.filter(conta=conta)}
+    except DatabaseError as exc:                 # tabela ainda não migrada neste banco
+        logger.warning('Configuração das pastas indisponível: %s', exc)
+        return {}
+
+
+def _pai_de(p, por_caminho):
+    """Id da pasta-mãe (pelo caminho visível), ou ''."""
+    d = p.get('delim')
+    if not d or d not in p['caminho']:
+        return ''
+    mae = por_caminho.get(p['caminho'].rsplit(d, 1)[0])
+    return mae['id'] if mae else ''
+
+
+def _arvore(conta, pastas):
+    """As pastas com a configuração, a mãe e o número de filhas; em ordem de árvore (irmãs pela ordem)."""
+    configs = _configs(conta)
+    por_caminho = {p['caminho']: p for p in pastas}
+    sistema = [p['id'] for p in pastas if p['papel']]
+    for p in pastas:
+        c = configs.get(p['id'])
+        p['config'] = c.como_dict() if c else {'cor': '', 'contador': 'nao_lidas', 'escondida': False, 'ordem': 0}
+        p['pai'] = _pai_de(p, por_caminho)
+    filhas = {}
+    for p in pastas:
+        filhas[p['pai']] = filhas.get(p['pai'], 0) + 1
+    por_id = {p['id']: p for p in pastas}
+
+    def chave(p, visto=()):
+        propria = ((0, sistema.index(p['id']), '') if p['papel'] and not p['pai']
+                   else (1, p['config']['ordem'], p['nome'].lower()))
+        mae = por_id.get(p['pai'])
+        if mae is None or mae['id'] in visto:
+            return (propria,)
+        return chave(mae, visto + (p['id'],)) + (propria,)
+    for p in pastas:
+        p['filhas'] = filhas.get(p['id'], 0)
+    return sorted(pastas, key=chave)
+
+
+def _pasta_mudou(conta, antigo, novo, delim):
+    """A pasta ``antigo`` virou ``novo`` (renomeada ou movida): regras e configurações vão junto."""
+    if novo == antigo:
+        return
+    nome = next((p['caminho'] for p in cliente.executar(conta, cliente._listar_pastas) if p['id'] == novo), novo)
+    RegraPasta.objects.filter(conta=conta, pasta=antigo).update(pasta=novo, pasta_nome=nome)
+    ConfigPasta.objects.filter(conta=conta, pasta=novo).delete()
+    ConfigPasta.objects.filter(conta=conta, pasta=antigo).update(pasta=novo)
+    if delim:
+        for r in RegraPasta.objects.filter(conta=conta, pasta__startswith=antigo + delim):
+            r.pasta = novo + r.pasta[len(antigo):]
+            r.pasta_nome = ''
+            r.save(update_fields=['pasta', 'pasta_nome', 'atualizada_em'])
+        for c in ConfigPasta.objects.filter(conta=conta, pasta__startswith=antigo + delim):
+            c.pasta = novo + c.pasta[len(antigo):]
+            c.save(update_fields=['pasta', 'atualizada_em'])
+
+
+@_api
+@require_POST
+def api_mover_pasta(request, conta):
+    antigo = (request.POST.get('pasta') or '').strip()
+    novo, delim = cliente.executar(conta, lambda s: cliente.mover_pasta(s, antigo, (request.POST.get('pai') or '').strip()))
+    _pasta_mudou(conta, antigo, novo, delim)
+    return JsonResponse({'ok': True, 'id': novo})
+
+
+@_api
+@require_POST
+def api_config_pasta(request, conta):
+    pasta = (request.POST.get('pasta') or '').strip()
+    p = next((x for x in cliente.executar(conta, cliente._listar_pastas) if x['id'] == pasta), None)
+    if p is None:
+        return JsonResponse({'ok': False, 'erro': 'Pasta não encontrada.'}, status=404)
+    cor = (request.POST.get('cor') or '').strip().lower()
+    if cor not in CORES_PASTA:
+        return JsonResponse({'ok': False, 'erro': 'Cor inválida.'}, status=400)
+    contador = request.POST.get('contador') or 'nao_lidas'
+    if contador not in dict(ConfigPasta.CONTADORES):
+        return JsonResponse({'ok': False, 'erro': 'Contador inválido.'}, status=400)
+    escondida = request.POST.get('escondida') == '1'
+    if escondida and cliente.pasta_do_sistema(p):
+        return JsonResponse({'ok': False, 'erro': 'As pastas do sistema não podem ser escondidas.'}, status=400)
+    c, _ = ConfigPasta.objects.get_or_create(conta=conta, pasta=pasta)
+    c.cor, c.contador, c.escondida = cor, contador, escondida
+    c.save()
+    return JsonResponse({'ok': True, 'config': c.como_dict()})
+
+
+@_api
+@require_POST
+def api_ordenar_pasta(request, conta):
+    """Sobe ou desce a pasta entre as irmãs (as do sistema ficam onde estão)."""
+    pasta = (request.POST.get('pasta') or '').strip()
+    direcao = -1 if request.POST.get('direcao') == 'subir' else 1
+    pastas = _arvore(conta, [dict(p) for p in cliente.executar(conta, cliente._listar_pastas)])
+    p = next((x for x in pastas if x['id'] == pasta), None)
+    if p is None:
+        return JsonResponse({'ok': False, 'erro': 'Pasta não encontrada.'}, status=404)
+    if cliente.pasta_do_sistema(p) and not p['pai']:
+        return JsonResponse({'ok': False, 'erro': 'As pastas do sistema ficam na ordem delas.'}, status=400)
+    irmas = [x for x in pastas if x['pai'] == p['pai'] and not (x['papel'] and not x['pai'])]
+    i = irmas.index(p)
+    j = i + direcao
+    if 0 <= j < len(irmas):
+        irmas[i], irmas[j] = irmas[j], irmas[i]
+        for n, x in enumerate(irmas):
+            ConfigPasta.objects.update_or_create(conta=conta, pasta=x['id'], defaults={'ordem': n})
+    return JsonResponse({'ok': True})
 
 
 @_api
@@ -359,15 +481,8 @@ def _ignorados(conta):
 def api_renomear_pasta(request, conta):
     antigo = (request.POST.get('pasta') or '').strip()
     novo, delim = cliente.executar(conta, lambda s: cliente.renomear_pasta(s, antigo, request.POST.get('nome')))
-    if novo != antigo:
-        # As regras que mandavam para ela (ou para uma subpasta dela) seguem a pasta.
-        nome = next((p['caminho'] for p in cliente.executar(conta, cliente._listar_pastas) if p['id'] == novo), novo)
-        RegraPasta.objects.filter(conta=conta, pasta=antigo).update(pasta=novo, pasta_nome=nome)
-        if delim:
-            for r in RegraPasta.objects.filter(conta=conta, pasta__startswith=antigo + delim):
-                r.pasta = novo + r.pasta[len(antigo):]
-                r.pasta_nome = ''
-                r.save(update_fields=['pasta', 'pasta_nome', 'atualizada_em'])
+    # As regras e a configuração dela (e das subpastas) seguem a pasta.
+    _pasta_mudou(conta, antigo, novo, delim)
     return JsonResponse({'ok': True, 'id': novo})
 
 
@@ -377,6 +492,7 @@ def api_apagar_pasta(request, conta):
     pasta = (request.POST.get('pasta') or '').strip()
     cliente.executar(conta, lambda s: cliente.apagar_pasta(s, pasta))
     regras = RegraPasta.objects.filter(conta=conta, pasta=pasta).delete()[0]
+    ConfigPasta.objects.filter(conta=conta, pasta=pasta).delete()
     return JsonResponse({'ok': True, 'regras_apagadas': regras})
 
 
@@ -465,6 +581,10 @@ def api_lista(request, conta):
     pasta = request.GET.get('pasta') or 'INBOX'
     busca = (request.GET.get('busca') or '').strip()[:200]
     filtro = request.GET.get('filtro') or ''
+    if pasta == cliente.TODAS:
+        # Busca em todas as pastas (09/12/2026): cada mensagem vem com a pasta dela.
+        dados = cliente.executar(conta, lambda s: cliente.listar_todas(s, _int(request.GET.get('pagina')), busca, filtro))
+        return JsonResponse({'ok': True, **dados, 'regras_movidas': 0})
     no_texto = None
     if busca and request.GET.get('texto') == '1':
         # O que a busca no corpo (api_busca_texto, em segundo plano) já achou para esta marca da pasta.
