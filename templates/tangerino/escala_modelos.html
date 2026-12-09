@@ -124,7 +124,7 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem est√° num grupo j√
             </div>
         </header>
         <div class="gr-grade" title="{{ m.resumo }}">
-            {% for d in m.semana %}<div class="gr-dia {% if d.folga %}folga{% endif %}"><b>{{ d.dia }}</b><span>{{ d.texto }}</span></div>{% endfor %}
+            {% for d in m.semana %}<div class="gr-dia {% if d.folga %}folga{% endif %}" title="{{ d.dia }}: {{ d.texto }}"><b>{{ d.dia }}</b>{% if d.folga %}<span>folga</span><span>&nbsp;</span>{% else %}<span>{{ d.inicio }}</span><span>{{ d.fim }}</span>{% endif %}</div>{% endfor %}
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
             <i class="fas fa-users text-gray-400 text-xs mr-0.5"></i>

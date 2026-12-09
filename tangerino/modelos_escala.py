@@ -354,7 +354,7 @@ def celula_curta(modelo, dia):
     turnos = x.turnos()
     curto = lambda t: t.strftime('%H') if t.minute == 0 else t.strftime('%H:%M')  # noqa: E731
     return {'dia': DIAS_CURTOS[dia], 'folga': False, 'texto': f'{curto(turnos[0][0])}–{curto(turnos[-1][1])}',
-            'horas': x.minutos / 60}
+            'inicio': curto(turnos[0][0]), 'fim': curto(turnos[-1][1]), 'horas': x.minutos / 60}
 
 
 def resumo_semana(modelo):

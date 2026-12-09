@@ -96,7 +96,7 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
                     </div>
                 </li>
                 {% empty %}
-                <li class="px-4 py-8 text-center text-sm text-gray-400">Nenhuma liberação ainda. Os acessos automáticos ao lado já valem.</li>
+                <li class="px-4 py-8 text-center text-sm text-gray-400">Nenhuma liberação ainda. Os acessos automáticos (abaixo ou ao lado) já valem.</li>
                 {% endfor %}
             </ul>
         </section>
@@ -107,17 +107,17 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
             {% csrf_token %}<input type="hidden" name="acao" value="padrao">
             <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-hourglass-half text-cyan-600 mr-1.5"></i>Carga padrão</h2>
             <p class="text-xs text-gray-500 mt-1">Meta da semana de quem não está em nenhum grupo. Quem está num grupo segue a carga do grupo.</p>
-            <div class="mt-2 flex items-center gap-2">
+            <div class="mt-2 flex flex-wrap items-center gap-2">
                 <input type="number" name="horas_padrao" value="{{ horas_padrao }}" min="1" max="60" required class="w-24 border border-gray-300 rounded-lg px-3 py-2 text-sm">
                 <span class="text-sm text-gray-600">horas/semana</span>
-                <button class="ml-auto px-3 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700">Salvar</button>
+                <button class="px-3 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700">Salvar</button>
             </div>
         </form>
 
         <section class="tg-card p-4 ac-auto space-y-4">
             <div>
                 <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-wand-magic-sparkles text-cyan-600 mr-1.5"></i>Acesso automático</h2>
-                <p class="text-xs text-gray-500 mt-1">Vem do cargo de cada um; não precisa liberar. Uma liberação ao lado soma a isto.</p>
+                <p class="text-xs text-gray-500 mt-1">Vem do cargo de cada um; não precisa liberar. Uma liberação nesta tela soma a isto.</p>
             </div>
             <div>
                 <h3>Gerentes — editam a semana da loja</h3>
@@ -178,7 +178,9 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
         b.addEventListener('click', function () {
             var perms = (b.dataset.permissoes || '').split(','), lojas = (b.dataset.lojas || '').split(',');
             pessoa.value = b.dataset.user;
-            form.querySelectorAll('input[name=permissoes]').forEach(function (c) { c.checked = perms.indexOf(c.value) !== -1; });
+            form.querySelectorAll('input[name=permissoes]').forEach(function (c) {
+                c.checked = perms.indexOf(c.value) !== -1 || perms.indexOf(c.value.replace('.ver', '.editar')) !== -1;
+            });
             form.querySelector('input[name=alcance][value="' + (b.dataset.alcance || 'LOJAS') + '"]').checked = true;
             form.querySelectorAll('#acLojas input').forEach(function (c) { c.checked = lojas.indexOf(c.value) !== -1; });
             document.getElementById('acObs').value = b.dataset.obs || '';
