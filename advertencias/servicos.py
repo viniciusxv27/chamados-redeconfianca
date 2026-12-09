@@ -11,10 +11,95 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
 
-from .models import Advertencia
+from .models import Advertencia, EventoAdvertencia
 
 logger = logging.getLogger(__name__)
 A = Advertencia
+
+
+# ---------------------------------------------------------------------------
+# Histórico de cada advertência (09/12/2026): "Toda advertência deve ter o histórico de tudo"
+# ---------------------------------------------------------------------------
+E = EventoAdvertencia
+
+CAMPOS_HISTORICO = [
+    ('colaborador_id', 'Colaborador'), ('motivo', 'Motivo'), ('motivo_outro', 'Qual motivo'),
+    ('relato', 'Relato'), ('data_ocorrencia', 'Data da ocorrência'), ('data_prevista', 'Data prevista de aplicação'),
+    ('verbal_anterior', 'Advertência verbal anterior'), ('verbal_data', 'Data da advertência verbal'),
+    ('verbal_obs', 'Sobre a advertência verbal'), ('status', 'Status'), ('observacao', 'Observação do DP'),
+]
+
+
+def _mostrar(adv, campo, valor):
+    if valor in (None, ''):
+        return '—'
+    if campo == 'colaborador_id':
+        from users.models import User
+        u = User.objects.filter(pk=valor).first()
+        return (u.get_full_name() or u.email) if u else f'#{valor}'
+    if campo == 'motivo':
+        return dict(A.MOTIVOS).get(valor, valor)
+    if campo == 'status':
+        return dict(A.STATUS).get(valor, valor)
+    if isinstance(valor, bool):
+        return 'Sim' if valor else 'Não'
+    if isinstance(valor, date):
+        return valor.strftime('%d/%m/%Y')
+    return str(valor)[:500]
+
+
+def foto(adv):
+    """Os campos como estão agora (para comparar depois de editar)."""
+    return {campo: getattr(adv, campo) for campo, _rotulo in CAMPOS_HISTORICO}
+
+
+def diferencas(adv, antes):
+    saida = []
+    for campo, rotulo in CAMPOS_HISTORICO:
+        velho, novo = antes.get(campo), getattr(adv, campo)
+        if (velho or None) != (novo or None):
+            saida.append({'campo': rotulo, 'antes': _mostrar(adv, campo, velho), 'depois': _mostrar(adv, campo, novo)})
+    return saida
+
+
+def registrar(adv, autor, acao, texto='', alteracoes=None, em=None):
+    """Grava um passo no histórico. Nunca derruba o que está sendo feito."""
+    try:
+        with transaction.atomic():
+            return E.objects.create(advertencia=adv, autor=autor if getattr(autor, 'pk', None) else None, acao=acao,
+                                    texto=(texto or '')[:2000], alteracoes=alteracoes or [], em=em or timezone.now())
+    except Exception:  # noqa: BLE001
+        logger.exception('Advertências: histórico da advertência %s não gravado', getattr(adv, 'pk', None))
+        return None
+
+
+def cancelar(adv, usuario, motivo):
+    """Cancela sem apagar: fica na lista como cancelada, com quem, quando e por quê. Levanta Invalido."""
+    motivo = ' '.join((motivo or '').split())
+    if adv.status == A.CANCELADA:
+        raise Invalido('Esta advertência já está cancelada.')
+    if len(motivo) < 5:
+        raise Invalido('Diga o motivo do cancelamento.')
+    antes = adv.status
+    adv.status = A.CANCELADA
+    adv.cancelada_por, adv.cancelada_em, adv.motivo_cancelamento = usuario, timezone.now(), motivo[:2000]
+    adv.save()
+    registrar(adv, usuario, E.CANCELADA, motivo,
+              [{'campo': 'Status', 'antes': dict(A.STATUS).get(antes, antes), 'depois': 'Cancelada'}])
+    return adv
+
+
+def reativar(adv, usuario, motivo=''):
+    """Desfaz o cancelamento: o status volta pelo que a advertência já tem (documento, assinatura)."""
+    if adv.status != A.CANCELADA:
+        raise Invalido('Esta advertência não está cancelada.')
+    adv.status = A.SOLICITADA
+    _avancar_status(adv)
+    adv.cancelada_por, adv.cancelada_em, adv.motivo_cancelamento = None, None, ''
+    adv.save()
+    registrar(adv, usuario, E.REATIVADA, ' '.join((motivo or '').split()),
+              [{'campo': 'Status', 'antes': 'Cancelada', 'depois': adv.get_status_display()}])
+    return adv
 
 
 # ---------------------------------------------------------------------------
@@ -200,6 +285,8 @@ def importar_chamado(ticket, forcar=False):
             solicitante_id=ticket.created_by_id, solicitada_em=ticket.created_at or timezone.now(),
             origem='CHAMADO')
     adv.save()
+    registrar(adv, ticket.created_by if ticket.created_by_id else None, E.CRIADA,
+              f'Trazida do chamado #{ticket.pk} ({ticket.title[:120]}).', em=ticket.created_at)
     atualizar_pelos_anexos(adv)
     return adv
 
@@ -230,6 +317,7 @@ def atualizar_pelos_anexos(adv, salvar=True):
     """
     if adv.status == A.CANCELADA or not adv.ticket_id:
         return False
+    status_antes, doc_antes, ass_antes = adv.status, adv.documento_anexo_id, adv.assinado_anexo_id
     ticket = adv.ticket
     anexos = sorted(ticket.attachments.all(), key=lambda a: (a.uploaded_at, a.id))
     usados = {adv.documento_anexo_id, adv.assinado_anexo_id} - {None}
@@ -249,6 +337,17 @@ def atualizar_pelos_anexos(adv, salvar=True):
     mudou = _avancar_status(adv) or mudou
     if mudou and salvar:
         adv.save()
+        for anexo_id, antes, rotulo in ((adv.documento_anexo_id, doc_antes, 'Documento para assinatura'),
+                                        (adv.assinado_anexo_id, ass_antes, 'Documento assinado')):
+            if anexo_id and anexo_id != antes:
+                anexo = next((a for a in anexos if a.id == anexo_id), None)
+                registrar(adv, anexo.uploaded_by if anexo else None, E.ANEXO,
+                          f'{rotulo} anexado no chamado #{ticket.pk}: {anexo.original_filename if anexo else ""}',
+                          em=anexo.uploaded_at if anexo else None)
+        if adv.status != status_antes:
+            registrar(adv, None, E.STATUS, 'Andou sozinho com os anexos do chamado.',
+                      [{'campo': 'Status', 'antes': dict(A.STATUS).get(status_antes, status_antes),
+                        'depois': adv.get_status_display()}])
     return mudou
 
 
@@ -418,6 +517,8 @@ def registrar_do_formulario(ticket, dados, usuario):
             description=f'<p><b>{escape(MARCA_SUSPENSAO)}</b></p>' + (ticket.description or ''))
         return None
     adv = A.objects.filter(ticket=ticket).first() or A(ticket=ticket, origem='CHAMADO')
+    nova = adv.pk is None
+    antes = foto(adv)
     try:
         preencher(adv, dados)
     except Invalido:
@@ -426,6 +527,11 @@ def registrar_do_formulario(ticket, dados, usuario):
     adv.solicitante = usuario
     adv.solicitada_em = ticket.created_at or timezone.now()
     adv.save()
+    if nova:
+        registrar(adv, usuario, E.CRIADA, f'Aberta pelo formulário do chamado #{ticket.pk}.')
+    else:
+        registrar(adv, usuario, E.EDITADA, f'Dados preenchidos no formulário do chamado #{ticket.pk}.',
+                  diferencas(adv, antes))
     novo_texto = resumo_html(adv) + (ticket.description or '')
     campos = {'description': novo_texto}
     if not ticket.store_location and adv.loja:
@@ -462,6 +568,8 @@ def anexar(adv, arquivo, tipo, usuario):
     sem chamado, fica guardado na própria advertência.
     """
     from tickets.models import TicketAttachment, TicketComment
+    if adv.status == A.CANCELADA:
+        raise Invalido('Esta advertência está cancelada: reative antes de anexar.')
     if adv.ticket_id:
         anexo = TicketAttachment(ticket=adv.ticket, file=arquivo, original_filename=arquivo.name[:255],
                                  file_size=arquivo.size, content_type=getattr(arquivo, 'content_type', '') or '',
@@ -479,8 +587,12 @@ def anexar(adv, arquivo, tipo, usuario):
         adv.documento_arquivo = arquivo
     else:
         adv.assinado_arquivo = arquivo
-    if adv.status == A.CANCELADA:
-        adv.status = A.SOLICITADA
+    status_antes = adv.status
     _avancar_status(adv)
     adv.save()
+    rotulo = 'Documento para assinatura' if tipo == 'documento' else 'Documento assinado'
+    alteracoes = ([{'campo': 'Status', 'antes': dict(A.STATUS).get(status_antes, status_antes),
+                    'depois': adv.get_status_display()}] if adv.status != status_antes else [])
+    registrar(adv, usuario, E.ANEXO, f'{rotulo} anexado pelo módulo: {getattr(arquivo, "name", "")}'
+              + (f' (vai também para o chamado #{adv.ticket_id})' if adv.ticket_id else ''), alteracoes)
     return adv

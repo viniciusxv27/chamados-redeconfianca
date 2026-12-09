@@ -1,5 +1,5 @@
 {# Selo do status de uma advertência (`a`). #}
 {% if a.status == 'ASSINADA' %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fas fa-file-signature"></i>Assinada</span>
 {% elif a.status == 'DOCUMENTO_ENVIADO' %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200"><i class="fas fa-paper-plane"></i>Documento enviado</span>
-{% elif a.status == 'CANCELADA' %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-500 border border-gray-200"><i class="fas fa-ban"></i>Não aplicada</span>
+{% elif a.status == 'CANCELADA' %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-500 border border-gray-200"><i class="fas fa-ban"></i>Cancelada</span>
 {% else %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"><i class="fas fa-hourglass-half"></i>Solicitada</span>{% endif %}

@@ -170,15 +170,19 @@ def detalhe(request, pk):
     servicos.marcar_reincidencia([adv])
     historico = servicos.historico_do_colaborador(adv)
     servicos.marcar_reincidencia(historico)
+    eventos = list(adv.eventos.select_related('autor'))
     return render(request, 'advertencias/detalhe.html', _ctx(
-        request, adv=adv, historico=historico,
+        request, adv=adv, historico=historico, eventos=eventos,
         colaboradores=_colaboradores(adv.colaborador_id)))
 
 
 def _form(request, adv, titulo):
+    # Cancelar tem botão próprio (com motivo, no detalhe): o formulário não cancela nem reativa.
+    opcoes = [(v, r) for v, r in A.STATUS if v != A.CANCELADA] if adv.status != A.CANCELADA else \
+        [(A.CANCELADA, 'Cancelada')]
     return render(request, 'advertencias/form.html', _ctx(
         request, adv=adv, titulo=titulo, colaboradores=_colaboradores(adv.colaborador_id if adv.pk else None),
-        dados=request.POST if request.method == 'POST' else None))
+        dados=request.POST if request.method == 'POST' else None, status_opcoes=opcoes))
 
 
 @gestor_required
@@ -193,11 +197,13 @@ def nova(request):
             adv.criado_por = request.user
             adv.solicitada_em = timezone.now()
             status = request.POST.get('status') or A.SOLICITADA
-            adv.status = status if status in dict(A.STATUS) else A.SOLICITADA
+            adv.status = status if status in dict(A.STATUS) and status != A.CANCELADA else A.SOLICITADA
             adv.observacao = (request.POST.get('observacao') or '').strip()
             if request.POST.get('abrir_chamado') == '1':
                 servicos.abrir_chamado(adv, request.user)
             adv.save()
+            servicos.registrar(adv, request.user, servicos.E.CRIADA, 'Lançada no módulo de Advertências'
+                               + (f' com o chamado #{adv.ticket_id} aberto para o DP.' if adv.ticket_id else '.'))
             for tipo in ('documento', 'assinado'):
                 arquivo = request.FILES.get(tipo)
                 if arquivo:
@@ -220,12 +226,16 @@ def editar(request, pk):
         return _form(request, adv, f'Editar advertência nº {adv.pk}')
     try:
         with transaction.atomic():
+            antes = servicos.foto(adv)
             servicos.preencher(adv, request.POST)
             status = request.POST.get('status')
-            if status in dict(A.STATUS):
+            if status in dict(A.STATUS) and A.CANCELADA not in (status, adv.status):
                 adv.status = status
             adv.observacao = (request.POST.get('observacao') or '').strip()
             adv.save()
+            mudou = servicos.diferencas(adv, antes)
+            if mudou:
+                servicos.registrar(adv, request.user, servicos.E.EDITADA, '', mudou)
     except servicos.Invalido as erro:
         messages.error(request, str(erro))
         return _form(request, adv, f'Editar advertência nº {adv.pk}')
@@ -259,6 +269,35 @@ def anexar(request, pk):
         return redirect('advertencias:detalhe', pk=pk)
     messages.success(request, 'Documento para assinatura anexado.' if tipo == 'documento'
                      else 'Advertência assinada anexada.')
+    return redirect('advertencias:detalhe', pk=pk)
+
+
+@gestor_required
+@require_POST
+def cancelar(request, pk):
+    """Gestor do módulo ou SUPERADMIN cancela: a advertência fica, como cancelada (09/12/2026)."""
+    adv = get_object_or_404(A, pk=pk)
+    try:
+        with transaction.atomic():
+            servicos.cancelar(adv, request.user, request.POST.get('motivo'))
+    except servicos.Invalido as erro:
+        messages.error(request, str(erro))
+    else:
+        messages.success(request, 'Advertência cancelada. Ela continua no módulo, como cancelada, e não conta na reincidência.')
+    return redirect('advertencias:detalhe', pk=pk)
+
+
+@gestor_required
+@require_POST
+def reativar(request, pk):
+    adv = get_object_or_404(A, pk=pk)
+    try:
+        with transaction.atomic():
+            servicos.reativar(adv, request.user, request.POST.get('motivo'))
+    except servicos.Invalido as erro:
+        messages.error(request, str(erro))
+    else:
+        messages.success(request, 'Advertência reativada.')
     return redirect('advertencias:detalhe', pk=pk)
 
 

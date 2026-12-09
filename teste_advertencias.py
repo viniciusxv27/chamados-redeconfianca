@@ -255,16 +255,59 @@ r = c_super.post('/advertencias/nova/', {'adv_colaborador': carlos.pk, 'adv_moti
 t('"Outro" sem descrição é recusado', A.objects.filter(colaborador=carlos).count() == 2)
 
 print('Edição')
+from advertencias.models import EventoAdvertencia as Ev  # noqa: E402
+status_antes = adv.status
 r = c_dp.post(f'/advertencias/{adv.pk}/editar/', {
     'adv_colaborador': gysella.pk, 'adv_motivo': 'NORMA', 'adv_data_prevista': '2026-12-11', 'status': 'CANCELADA',
     'observacao': 'Negada pela diretoria'})
 adv.refresh_from_db()
-t('DP marca como não aplicada', adv.status == A.CANCELADA and adv.observacao == 'Negada pela diretoria')
+t('editar não cancela (cancelar tem botão próprio, com motivo)', adv.status == status_antes
+  and adv.observacao == 'Negada pela diretoria')
+ev = adv.eventos.filter(acao=Ev.EDITADA).first()
+campos = {x['campo']: x for x in (ev.alteracoes if ev else [])}
+t('a edição fica no histórico com o antes e o depois', ev and ev.autor_id == analista_dp.pk
+  and 'Motivo' not in campos and campos.get('Status') is None
+  and campos.get('Observação do DP', {}).get('depois') == 'Negada pela diretoria'
+  and campos.get('Data prevista de aplicação', {}).get('depois') == '11/12/2026', ev and ev.alteracoes)
+t('quem registrou também está no histórico', adv.eventos.filter(acao=Ev.CRIADA).exists())
+
+print('Cancelar (09/12/2026)')
+r = c_dp.post(f'/advertencias/{adv.pk}/cancelar/', {'motivo': 'x'})
+adv.refresh_from_db()
+t('cancelar sem motivo é recusado', adv.status != A.CANCELADA)
+r = c_gloja.post(f'/advertencias/{adv.pk}/cancelar/', {'motivo': 'Negada pela diretoria'})
+adv.refresh_from_db()
+t('quem não é gestor do módulo não cancela (404)', r.status_code == 404 and adv.status != A.CANCELADA)
+r = c_dp.post(f'/advertencias/{adv.pk}/cancelar/', {'motivo': 'Negada pela diretoria'})
+adv.refresh_from_db()
+t('gestor cancela: continua existindo, como cancelada', adv.status == A.CANCELADA
+  and adv.cancelada_por_id == analista_dp.pk and adv.cancelada_em and adv.motivo_cancelamento == 'Negada pela diretoria'
+  and A.objects.filter(pk=adv.pk).exists())
+t('o cancelamento fica no histórico com o motivo', adv.eventos.filter(acao=Ev.CANCELADA, autor=analista_dp,
+                                                                      texto='Negada pela diretoria').exists())
+html = c_dp.get(f'/advertencias/{adv.pk}/').content.decode()
+t('a página mostra "Advertência cancelada", o motivo e o histórico', 'Advertência cancelada' in html
+  and 'Negada pela diretoria' in html and 'Histórico desta advertência' in html and 'Reativar' in html)
+t('a lista continua mostrando, como cancelada', 'Cancelada' in c_dp.get('/advertencias/?status=CANCELADA').content.decode())
 anexo(novo, analista_dp, 'outro.pdf')
 adv.refresh_from_db()
-t('anexo novo não ressuscita a não aplicada', adv.status == A.CANCELADA)
+t('anexo novo no chamado não ressuscita a cancelada', adv.status == A.CANCELADA)
+r = c_dp.post(f'/advertencias/{adv.pk}/anexar/', {'tipo': 'documento',
+                                                   'arquivo': SimpleUploadedFile('x.pdf', b'%PDF zz')}, follow=True)
+adv.refresh_from_db()
+t('pelo módulo não anexa em cancelada', adv.status == A.CANCELADA and 'reative antes' in r.content.decode())
 servicos.marcar_reincidencia([seg])
-t('a não aplicada não conta na reincidência', not seg.reincidente)
+t('a cancelada não conta na reincidência', not seg.reincidente)
+r = c_super.post(f'/advertencias/{adv.pk}/reativar/', {})
+adv.refresh_from_db()
+t('SUPERADMIN reativa (status volta pelo que ela tem) e fica no histórico', adv.status != A.CANCELADA
+  and not adv.cancelada_por_id and adv.eventos.filter(acao=Ev.REATIVADA, autor=superadmin).exists())
+c_super.post(f'/advertencias/{adv.pk}/cancelar/', {'motivo': 'Negada pela diretoria, de novo'})
+adv.refresh_from_db()
+t('SUPERADMIN também cancela', adv.status == A.CANCELADA and adv.cancelada_por_id == superadmin.pk)
+t('histórico de tudo: registro, edição, cancelamentos e reativação',
+  {'CRIADA', 'EDITADA', 'CANCELADA', 'REATIVADA'} <= set(adv.eventos.values_list('acao', flat=True)))
+t('o anexo assinado pelo módulo ficou no histórico', seg.eventos.filter(acao=Ev.ANEXO).exists())
 
 print('Exportar')
 r = c_com.get('/advertencias/?exportar=xlsx')

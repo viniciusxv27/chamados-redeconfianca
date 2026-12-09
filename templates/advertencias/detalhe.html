@@ -11,6 +11,20 @@
     <a href="{% url 'advertencias:editar' adv.pk %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"><i class="fas fa-pen"></i>Editar</a>
   </div>
 
+  {% if adv.status == 'CANCELADA' %}
+  <div class="mb-4 rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 flex flex-wrap items-center gap-3">
+    <i class="fas fa-ban text-gray-500"></i>
+    <div class="flex-1 min-w-[14rem] text-sm text-gray-700">
+      <strong>Advertência cancelada</strong>{% if adv.cancelada_por %} por {{ adv.cancelada_por.get_full_name|default:adv.cancelada_por.email }}{% endif %}{% if adv.cancelada_em %} em {{ adv.cancelada_em|date:'d/m/Y H:i' }}{% endif %}.
+      Continua registrada aqui, mas não conta na reincidência nem no plano de carreira.
+      {% if adv.motivo_cancelamento %}<span class="block text-gray-600 mt-0.5">Motivo: {{ adv.motivo_cancelamento }}</span>{% endif %}
+    </div>
+    <form method="post" action="{% url 'advertencias:reativar' adv.pk %}" onsubmit="return confirm('Reativar esta advertência?');">{% csrf_token %}
+      <button class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-100"><i class="fas fa-rotate-left mr-1"></i>Reativar</button>
+    </form>
+  </div>
+  {% endif %}
+
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
     <div class="lg:col-span-2 space-y-5">
       <!-- Colaborador -->
@@ -59,21 +73,21 @@
             <p class="text-xs font-semibold text-gray-500">2. Documento para assinatura (DP)</p>
             {% if adv.tem_documento %}<a href="{{ adv.documento.0 }}" target="_blank" rel="noopener" class="text-sm text-sky-700 hover:underline break-all mt-1 inline-block"><i class="fas fa-file mr-1"></i>{{ adv.documento.1 }}</a>
             {% else %}<p class="text-sm text-gray-400 mt-1">Aguardando o DP</p>{% endif %}
-            <form method="post" action="{% url 'advertencias:anexar' adv.pk %}" enctype="multipart/form-data" class="mt-2 flex items-center gap-2">
+            {% if st != 'CANCELADA' %}<form method="post" action="{% url 'advertencias:anexar' adv.pk %}" enctype="multipart/form-data" class="mt-2 flex items-center gap-2">
               {% csrf_token %}<input type="hidden" name="tipo" value="documento">
               <input type="file" name="arquivo" required accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" class="text-xs w-full">
               <button class="shrink-0 px-2.5 py-1.5 rounded-md bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700" title="Anexar documento para assinatura"><i class="fas fa-upload"></i></button>
-            </form>
+            </form>{% endif %}
           </li>
           <li class="rounded-lg border p-3 {% if adv.tem_assinado %}border-emerald-200 bg-emerald-50/50{% else %}border-gray-200{% endif %}">
             <p class="text-xs font-semibold text-gray-500">3. Assinada (gestor)</p>
             {% if adv.tem_assinado %}<a href="{{ adv.assinado.0 }}" target="_blank" rel="noopener" class="text-sm text-emerald-700 hover:underline break-all mt-1 inline-block"><i class="fas fa-file-pdf mr-1"></i>{{ adv.assinado.1 }}</a>
             {% else %}<p class="text-sm text-gray-400 mt-1">Aguardando o documento assinado</p>{% endif %}
-            <form method="post" action="{% url 'advertencias:anexar' adv.pk %}" enctype="multipart/form-data" class="mt-2 flex items-center gap-2">
+            {% if st != 'CANCELADA' %}<form method="post" action="{% url 'advertencias:anexar' adv.pk %}" enctype="multipart/form-data" class="mt-2 flex items-center gap-2">
               {% csrf_token %}<input type="hidden" name="tipo" value="assinado">
               <input type="file" name="arquivo" required accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" class="text-xs w-full">
               <button class="shrink-0 px-2.5 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700" title="Anexar a advertência assinada"><i class="fas fa-upload"></i></button>
-            </form>
+            </form>{% endif %}
           </li>
         </ol>
         {% endwith %}
@@ -81,13 +95,40 @@
         <p class="text-xs text-gray-500 mt-3"><i class="fas fa-link mr-1"></i>Os anexos daqui vão para o chamado <a href="{% url 'ticket_detail' adv.ticket_id %}" target="_blank" rel="noopener" class="text-sky-700 underline">#{{ adv.ticket_id }}</a> — e o que for anexado lá aparece aqui.</p>
         {% endif %}
       </div>
+
+      <!-- Histórico desta advertência (09/12/2026) -->
+      <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden" id="historico">
+        <div class="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
+          <h3 class="font-semibold text-gray-800"><i class="fas fa-list-check text-gray-400 mr-1.5"></i>Histórico desta advertência</h3>
+          <span class="text-xs text-gray-500">{{ eventos|length }} registro(s)</span>
+        </div>
+        <ol class="divide-y divide-gray-100">
+          {% for e in eventos %}
+          <li class="px-5 py-3 text-sm">
+            <div class="flex flex-wrap items-baseline gap-x-2">
+              <span class="font-semibold {% if e.acao == 'CANCELADA' %}text-red-700{% elif e.acao == 'REATIVADA' %}text-emerald-700{% else %}text-gray-800{% endif %}">{{ e.get_acao_display }}</span>
+              <span class="text-gray-600">{% if e.autor %}{{ e.autor.get_full_name|default:e.autor.email }}{% else %}sistema{% endif %}</span>
+              <span class="text-xs text-gray-400 ml-auto">{{ e.em|date:'d/m/Y H:i' }}</span>
+            </div>
+            {% if e.texto %}<p class="text-gray-700 mt-0.5 whitespace-pre-line">{{ e.texto }}</p>{% endif %}
+            {% if e.alteracoes %}
+            <ul class="mt-1 space-y-0.5 text-xs">
+              {% for a in e.alteracoes %}<li><span class="text-gray-500">{{ a.campo }}:</span> <span class="line-through text-gray-400">{{ a.antes }}</span> <i class="fas fa-arrow-right text-[9px] text-gray-400 mx-0.5"></i> <span class="text-gray-800">{{ a.depois }}</span></li>{% endfor %}
+            </ul>
+            {% endif %}
+          </li>
+          {% empty %}
+          <li class="px-5 py-4 text-sm text-gray-400">Nada registrado ainda.</li>
+          {% endfor %}
+        </ol>
+      </div>
     </div>
 
     <!-- Histórico do colaborador -->
     <aside class="space-y-5">
       <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
         <div class="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-          <h3 class="font-semibold text-gray-800"><i class="fas fa-clock-rotate-left text-gray-400 mr-1.5"></i>Histórico</h3>
+          <h3 class="font-semibold text-gray-800"><i class="fas fa-clock-rotate-left text-gray-400 mr-1.5"></i>Advertências do colaborador</h3>
           <span class="text-xs text-gray-500">{{ historico|length }} registro(s)</span>
         </div>
         <ul class="divide-y divide-gray-100">
@@ -104,6 +145,15 @@
           {% endfor %}
         </ul>
       </div>
+      {% if adv.status != 'CANCELADA' %}
+      <form method="post" action="{% url 'advertencias:cancelar' adv.pk %}" class="bg-white border border-gray-200 rounded-xl shadow-sm p-4 space-y-2"
+            onsubmit="return confirm('Cancelar esta advertência? Ela continua registrada, como cancelada.');">{% csrf_token %}
+        <h3 class="font-semibold text-gray-800 text-sm"><i class="fas fa-ban text-red-500 mr-1.5"></i>Cancelar advertência</h3>
+        <p class="text-xs text-gray-500">Não apaga: ela fica no módulo como cancelada, com o motivo no histórico, e deixa de contar na reincidência.</p>
+        <textarea name="motivo" rows="2" required minlength="5" maxlength="2000" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Motivo do cancelamento"></textarea>
+        <button class="w-full px-3 py-2 rounded-lg border border-red-300 text-red-700 text-sm font-semibold hover:bg-red-50"><i class="fas fa-ban mr-1"></i>Cancelar advertência</button>
+      </form>
+      {% endif %}
       {% if adv.ticket %}
       <a href="{% url 'ticket_detail' adv.ticket_id %}" target="_blank" rel="noopener" class="block bg-white border border-gray-200 rounded-xl shadow-sm p-4 hover:border-sky-300">
         <p class="text-xs text-gray-500">Chamado</p>

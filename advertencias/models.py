@@ -57,7 +57,7 @@ class Advertencia(models.Model):
         (SOLICITADA, 'Solicitada'),
         (DOCUMENTO_ENVIADO, 'Documento enviado'),
         (ASSINADA, 'Assinada'),
-        (CANCELADA, 'Não aplicada'),
+        (CANCELADA, 'Cancelada'),
     ]
     # Ordem do fluxo: o status que vem dos anexos do chamado só anda para a frente.
     ORDEM = {SOLICITADA: 1, DOCUMENTO_ENVIADO: 2, ASSINADA: 3}
@@ -115,6 +115,11 @@ class Advertencia(models.Model):
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+')
     atualizado_em = models.DateTimeField(auto_now=True)
+    # Cancelamento (09/12/2026): a advertência continua existindo, como cancelada, com quem, quando e por quê.
+    cancelada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+', verbose_name='Cancelada por')
+    cancelada_em = models.DateTimeField(null=True, blank=True, verbose_name='Cancelada em')
+    motivo_cancelamento = models.TextField(blank=True, default='', db_default='', verbose_name='Motivo do cancelamento')
 
     class Meta:
         verbose_name = 'Advertência'
@@ -171,3 +176,33 @@ class Advertencia(models.Model):
     @property
     def tem_documento(self):
         return bool(self.documento_anexo_id or self.documento_arquivo)
+
+
+class EventoAdvertencia(models.Model):
+    """O histórico de tudo o que aconteceu com uma advertência (09/12/2026).
+
+    Pedido: "Toda advertência deve ter o histórico de tudo". Quem fez, quando, o quê e, na edição,
+    cada campo com o antes e o depois.
+    """
+
+    CRIADA, EDITADA, ANEXO, STATUS, CANCELADA, REATIVADA, CHAMADO = (
+        'CRIADA', 'EDITADA', 'ANEXO', 'STATUS', 'CANCELADA', 'REATIVADA', 'CHAMADO')
+    ACOES = [(CRIADA, 'Registrou'), (EDITADA, 'Editou'), (ANEXO, 'Anexou documento'), (STATUS, 'Status mudou'),
+             (CANCELADA, 'Cancelou'), (REATIVADA, 'Reativou'), (CHAMADO, 'Chamado')]
+
+    advertencia = models.ForeignKey(Advertencia, on_delete=models.CASCADE, related_name='eventos')
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='+')
+    acao = models.CharField(max_length=10, choices=ACOES)
+    texto = models.TextField(blank=True, default='')
+    # [{"campo": "Motivo", "antes": "Atraso", "depois": "Falta injustificada"}]
+    alteracoes = models.JSONField(default=list, blank=True)
+    em = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name = 'Evento da advertência'
+        verbose_name_plural = 'Histórico das advertências'
+        ordering = ['-em', '-id']
+
+    def __str__(self):
+        return f'{self.get_acao_display()} · advertência {self.advertencia_id}'
