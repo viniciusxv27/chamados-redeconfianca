@@ -156,9 +156,35 @@
             <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-clock-rotate-left text-purple-600 mr-1.5"></i>Histórico desta venda</h2>
             {% if pode_editar %}<a href="{% url 'vendas:historico' %}" class="text-[12px] text-purple-700 hover:underline">Todas as vendas</a>{% endif %}
         </div>
+        {% if historico_por_campo %}
+        {% comment %}Cada campo que já mudou, com a linha do tempo (09/12/2026: "historico de alteração de cada campo de cada venda").{% endcomment %}
+        <details class="border-b border-gray-100" data-historico-campos open>
+            <summary class="px-5 py-2.5 cursor-pointer text-[12px] font-semibold text-gray-700"><i class="fas fa-table-list text-purple-600 mr-1.5"></i>Por campo <span class="text-gray-400 font-normal">· {{ historico_por_campo|length }} campo{{ historico_por_campo|length|pluralize }} alterado{{ historico_por_campo|length|pluralize }}; os demais estão como no lançamento</span></summary>
+            <ul class="divide-y divide-gray-100">
+                {% for c in historico_por_campo %}
+                <li class="px-4 sm:px-5 py-2.5 text-[12px]" data-campo="{{ c.rotulo }}">
+                    <p class="flex flex-wrap items-baseline gap-1.5">
+                        {% if c.item %}<span class="text-gray-500">{{ c.item }} ·</span>{% endif %}
+                        <strong class="text-gray-900">{{ c.rotulo }}</strong>
+                        <span class="text-gray-400">· mudou {{ c.vezes }} vez{{ c.vezes|pluralize:"es" }} · hoje:</span>
+                        <span class="px-1.5 rounded bg-emerald-50 text-emerald-700">{{ c.atual|default:"(vazio)" }}</span>
+                    </p>
+                    <ol class="mt-1.5 ml-1 border-l-2 border-gray-100 pl-3 space-y-1">
+                        <li class="text-gray-500">No lançamento: <span class="text-gray-800">{{ c.original|default:"(vazio)" }}</span></li>
+                        {% for m in c.mudancas %}
+                        <li class="break-words"><i class="fas fa-arrow-right text-[9px] text-gray-400 mr-1"></i><span class="text-gray-800">{{ m.depois|default:"(vazio)" }}</span>
+                            <span class="text-gray-400">· {{ m.quem|default:"—" }} em {{ m.quando|date:"d/m/Y H:i" }}</span>{% if m.motivo %}<span class="text-gray-500"> · “{{ m.motivo|truncatechars:120 }}”</span>{% endif %}</li>
+                        {% endfor %}
+                    </ol>
+                </li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
         <ol class="divide-y divide-gray-100">
-            {% for lote in historico_venda %}{% include "vendas/_historico_lote.html" with lote=lote mostrar_venda=False %}
-            {% empty %}<li class="px-5 py-5 text-center text-sm text-gray-400">Nenhuma alteração depois do lançamento.</li>{% endfor %}
+            {% for lote in historico_venda %}{% include "vendas/_historico_lote.html" with lote=lote mostrar_venda=False %}{% endfor %}
+            {% if lancamento %}{% include "vendas/_historico_lancamento.html" with venda=venda ev=lancamento total=None produtos=0 servicos=0 mostrar_venda=False %}{% endif %}
+            {% if not historico_venda %}<li class="px-5 py-3 text-center text-xs text-gray-400">Nenhuma alteração depois do lançamento.</li>{% endif %}
         </ol>
     </section>
     {% endif %}

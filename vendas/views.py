@@ -232,12 +232,15 @@ def venda_detail(request, pk):
                                             'servicos__plano_anterior', 'servicos__servico_adicional')), pk=pk,
     )
     superadmin = is_superadmin(request.user)
-    historico = None
+    historico = por_campo = lancamento = None
     # O histórico da venda: SUPERADMIN, quem vê a rede e — desde 11/11/2026 — o vendedor
     # da venda (ou quem a lançou), para acompanhar o que mudaram nas vendas dele.
     da_pessoa = request.user.pk in (venda.vendedor_id, venda.created_by_id)
     if superadmin or ve_rede(request.user) or da_pessoa:
-        historico = _lotes_do_historico(RegistroAlteracao.objects.filter(venda_id=venda.pk, tipo__in=edicao.TIPOS_VENDA))
+        linhas = RegistroAlteracao.objects.filter(venda_id=venda.pk, tipo__in=edicao.TIPOS_VENDA)
+        historico = _lotes_do_historico(linhas)
+        por_campo = _historico_por_campo(linhas)
+        lancamento = _lancamento(venda)
     return render(request, 'vendas/venda_detail.html', {
         'venda': venda,
         'aba': 'vendas',
@@ -245,6 +248,8 @@ def venda_detail(request, pk):
         'versao': edicao.versao(venda) if superadmin else '',
         'bloqueios_exclusao': edicao.ligacoes_que_impedem(venda) if superadmin else [],
         'historico_venda': historico,
+        'historico_por_campo': por_campo,
+        'lancamento': lancamento,
     })
 
 
@@ -298,6 +303,34 @@ def _lotes_do_historico(qs):
     for lote in lotes:
         lote['linhas'].reverse()        # dentro da edição, na ordem em que foi gravado
     return lotes
+
+
+def _historico_por_campo(qs):
+    """Cada campo que já mudou na venda, com a linha do tempo (09/12/2026: "historico de alteração de cada campo
+    de cada venda"): o valor do lançamento (o "antes" da primeira mudança) e cada troca depois, com quem, quando
+    e o motivo. Campo que nunca mudou não aparece: está como foi lançado."""
+    campos, por_chave = [], {}
+    for h in qs.exclude(tipo='VENDA_EXCLUIDA').exclude(campo='dados').order_by('quando', 'id'):
+        chave = (h.tipo, h.objeto_id, h.campo)
+        if chave not in por_chave:
+            item = h.objeto_rotulo.split(' · ', 1)[1] if h.tipo != 'VENDA' and ' · ' in h.objeto_rotulo else ''
+            por_chave[chave] = {'item': item, 'rotulo': h.rotulo, 'tipo': h.get_tipo_display(),
+                                'original': h.antes, 'mudancas': []}
+            campos.append(por_chave[chave])
+        por_chave[chave]['mudancas'].append({'depois': h.depois, 'antes': h.antes, 'quem': h.usuario_nome,
+                                             'quando': h.quando, 'motivo': h.motivo})
+    for c in campos:
+        c['atual'] = c['mudancas'][-1]['depois']
+        c['vezes'] = len(c['mudancas'])
+    return campos
+
+
+def _lancamento(venda):
+    """O lançamento da venda como evento do histórico (vem da própria venda: quem lançou e quando)."""
+    quem = venda.created_by.get_full_name() if venda.created_by_id and venda.created_by else ''
+    return {'quando': venda.created_at, 'quem': quem or '—', 'data_venda': venda.data_venda,
+            'pdv': venda.pdv_nome or (venda.loja.name if venda.loja_id and venda.loja else ''),
+            'vendedor': venda.vendedor.get_full_name() if venda.vendedor_id and venda.vendedor else ''}
 
 
 @login_required
@@ -383,12 +416,46 @@ def venda_excluir(request, pk):
     return redirect('vendas:historico')
 
 
+POR_PAGINA_HISTORICO = 20
+
+
+class _PaginaHistorico:
+    """Página do histórico geral, que junta duas fontes ordenadas por data (lançamentos e edições/exclusões)."""
+
+    def __init__(self, numero, total, itens):
+        self.number, self.total, self.object_list = numero, total, itens
+        self.num_pages = max(1, -(-total // POR_PAGINA_HISTORICO))
+        self.paginator = self
+
+    def has_previous(self):
+        return self.number > 1
+
+    def has_next(self):
+        return self.number < self.num_pages
+
+    def has_other_pages(self):
+        return self.num_pages > 1
+
+    def previous_page_number(self):
+        return self.number - 1
+
+    def next_page_number(self):
+        return self.number + 1
+
+
 @login_required
 @_so_superadmin
 def historico(request):
-    """Edições e exclusões de venda (só SUPERADMIN): quem, quando, por quê, o antes e o depois."""
+    """Histórico geral das vendas (só SUPERADMIN): lançamentos, edições e exclusões, da mais nova para a mais
+    antiga (09/12/2026: "Preciso de um historico geral"). Edição e exclusão trazem quem, quando, o motivo e o
+    antes e o depois de cada campo; o lançamento, quem lançou, o PDV, o vendedor, o cliente e o total."""
+    from django.db.models import Max
+
+    f = {k: (request.GET.get(k) or '').strip() for k in ('venda', 'acao', 'usuario', 'pdv', 'de', 'ate')}
+    de, ate = parse_date(f['de']) if f['de'] else None, parse_date(f['ate']) if f['ate'] else None
+
+    # Edições e exclusões (o RegistroAlteracao, em lotes).
     qs = RegistroAlteracao.objects.filter(tipo__in=edicao.TIPOS_VENDA)
-    f = {k: (request.GET.get(k) or '').strip() for k in ('venda', 'acao', 'usuario', 'de', 'ate')}
     if f['venda'].isdigit():
         qs = qs.filter(venda_id=int(f['venda']))
     if f['acao'] == 'exclusao':
@@ -397,17 +464,62 @@ def historico(request):
         qs = qs.exclude(tipo='VENDA_EXCLUIDA')
     if f['usuario']:
         qs = qs.filter(usuario_nome__icontains=f['usuario'])
-    if f['de'] and parse_date(f['de']):
-        qs = qs.filter(quando__date__gte=parse_date(f['de']))
-    if f['ate'] and parse_date(f['ate']):
-        qs = qs.filter(quando__date__lte=parse_date(f['ate']))
-    from django.db.models import Max
+    if f['pdv']:
+        qs = qs.filter(pdv__icontains=f['pdv'])
+    if de:
+        qs = qs.filter(quando__date__gte=de)
+    if ate:
+        qs = qs.filter(quando__date__lte=ate)
     lotes_qs = qs.values('lote').annotate(ultimo=Max('quando')).order_by('-ultimo')
-    page = Paginator(lotes_qs, 20).get_page(request.GET.get('page'))
-    lotes = _lotes_do_historico(qs.filter(lote__in=[x['lote'] for x in page.object_list]))
+    if f['acao'] == 'lancamento':
+        lotes_qs = lotes_qs.none()
+
+    # Lançamentos (a própria venda: quem lançou e quando).
+    vendas = Venda.objects.select_related('loja', 'vendedor', 'created_by')
+    if f['venda'].isdigit():
+        vendas = vendas.filter(pk=int(f['venda']))
+    if f['usuario']:
+        termo = f['usuario']
+        vendas = vendas.filter(Q(created_by__first_name__icontains=termo) | Q(created_by__last_name__icontains=termo)
+                               | Q(created_by__email__icontains=termo))
+    if f['pdv']:
+        vendas = vendas.filter(Q(pdv_nome__icontains=f['pdv']) | Q(loja__name__icontains=f['pdv']))
+    if de:
+        vendas = vendas.filter(created_at__date__gte=de)
+    if ate:
+        vendas = vendas.filter(created_at__date__lte=ate)
+    if f['acao'] in ('edicao', 'exclusao'):
+        vendas = vendas.none()
+    vendas = vendas.order_by('-created_at', '-id')
+
+    # Junta as duas fontes pela data: a página N precisa só dos N×20 mais novos de cada lado.
+    try:
+        numero = max(1, int(request.GET.get('page') or 1))
+    except ValueError:
+        numero = 1
+    total = lotes_qs.count() + vendas.count()
+    numero = min(numero, max(1, -(-total // POR_PAGINA_HISTORICO)))
+    ate_aqui = numero * POR_PAGINA_HISTORICO
+    eventos = ([('edicao', x['ultimo'], x['lote']) for x in lotes_qs[:ate_aqui]]
+               + [('lancamento', v.created_at, v) for v in vendas[:ate_aqui]])
+    eventos.sort(key=lambda e: e[1], reverse=True)
+    eventos = eventos[ate_aqui - POR_PAGINA_HISTORICO:ate_aqui]
+    lotes = {l['lote']: l for l in _lotes_do_historico(qs.filter(lote__in=[e[2] for e in eventos if e[0] == 'edicao']))}
+    ids = [e[2].pk for e in eventos if e[0] == 'lancamento']
+    totais = {v.pk: v for v in Venda.objects.filter(pk__in=ids).prefetch_related('produtos', 'servicos')}
+    itens = []
+    for tipo, quando, alvo in eventos:
+        if tipo == 'edicao':
+            if alvo in lotes:
+                itens.append({'tipo': 'edicao', 'lote': lotes[alvo]})
+            continue
+        v = totais.get(alvo.pk, alvo)
+        itens.append({'tipo': 'lancamento', 'venda': v, 'evento': _lancamento(alvo), 'total': v.total,
+                      'produtos': len(v.produtos.all()), 'servicos': len(v.servicos.all())})
+    page = _PaginaHistorico(numero, total, itens)
     filtros = urlencode({k: v for k, v in f.items() if v})
     return render(request, 'vendas/historico.html', {
-        'aba': 'historico', 'lotes': lotes, 'page': page, 'f': f, 'filtros': filtros,
+        'aba': 'historico', 'itens': itens, 'page': page, 'f': f, 'filtros': filtros,
     })
 
 

@@ -1,0 +1,19 @@
+{% load vendas_tags %}
+{% comment %}
+O lançamento de uma venda no histórico (09/12/2026): quem lançou, quando, PDV, vendedor, cliente e total.
+Variáveis: venda, ev (views._lancamento), total, produtos, servicos e mostrar_venda (link para a venda).
+{% endcomment %}
+<li class="px-4 sm:px-5 py-3 text-[12px]" data-lancamento="{{ venda.pk }}">
+    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold"><i class="fas fa-plus mr-1"></i>Lançada</span>
+        {% if mostrar_venda %}<a href="{% url 'vendas:venda_detail' venda.pk %}" class="font-semibold text-purple-700 hover:underline">Venda #{{ venda.pk }}</a>{% endif %}
+        <span class="text-gray-500">{{ ev.quem }} · {{ ev.quando|date:"d/m/Y H:i" }}{% if ev.pdv %} · {{ ev.pdv }}{% endif %}</span>
+    </div>
+    <p class="mt-1 text-gray-700 break-words">
+        {% if ev.vendedor %}<span class="text-gray-500">Vendedor:</span> {{ ev.vendedor }} · {% endif %}
+        <span class="text-gray-500">Cliente:</span> {{ venda.cliente_nome|default:"—" }}
+        · <span class="text-gray-500">Data da venda:</span> {{ ev.data_venda|date:"d/m/Y H:i" }}
+        {% if total is not None %}· <span class="text-gray-500">Total:</span> {{ total|brl }}{% endif %}
+        {% if produtos or servicos %}· {{ produtos }} produto{{ produtos|pluralize }}, {{ servicos }} serviço{{ servicos|pluralize:"s" }}{% endif %}
+    </p>
+</li>

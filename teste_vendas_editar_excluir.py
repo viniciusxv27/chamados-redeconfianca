@@ -413,7 +413,7 @@ t('filtro: só exclusões', 'Excluída' in html_h and 'Editada' not in html_h)
 html_h = ca.get(f'/vendas/historico/?venda={venda.pk}&acao=edicao').content.decode()
 t('filtro: venda e só edições', 'Editada' in html_h and 'Excluída' not in html_h and 'Cliente pediu correção do nome' in html_h)
 html_h = ca.get('/vendas/historico/?usuario=ninguem-assim').content.decode()
-t('filtro sem resultado', 'Nenhuma edição ou exclusão de venda com esses filtros' in html_h)
+t('filtro sem resultado', 'Nada no histórico das vendas com esses filtros' in html_h)
 html_p = ca.get('/vendas/parametros/').content.decode()
 t('parametrização não mistura edição de venda', 'Cliente pediu correção do nome' not in html_p)
 r = ca.get(f'/vendas/{venda_b.pk}/editar/')
@@ -495,10 +495,41 @@ t('admin: inlines também só leitura', all(not i.has_change_permission(req, ven
                                          and not i.has_add_permission(req, venda_d) for i in va.get_inline_instances(req, venda_d))
   and va.has_view_permission(req, venda_d))
 
+print('== HISTÓRICO GERAL E POR CAMPO (09/12/2026) ==')
+# "Preciso de um historico geral e historico de alteração de cada campo de cada venda."
+html_g = ca.get('/vendas/historico/').content.decode()
+t('histórico geral traz lançamentos, edições e exclusões', 'Lançada' in html_g and 'Editada' in html_g and 'Excluída' in html_g)
+t('o lançamento mostra a venda com link', f'href="/vendas/{venda_d.pk}/"' in html_g and f'data-lancamento="{venda_d.pk}"' in html_g)
+html_l = ca.get('/vendas/historico/?acao=lancamento').content.decode()
+t('filtro: só lançamentos', 'Lançada' in html_l and 'Editada' not in html_l and 'Excluída' not in html_l)
+html_e = ca.get('/vendas/historico/?acao=edicao').content.decode()
+t('filtro: só edições não traz lançamento', 'Editada' in html_e and 'Lançada' not in html_e)
+html_p = ca.get('/vendas/historico/?acao=lancamento&pdv=nenhum-pdv-assim').content.decode()
+t('filtro por PDV', 'Nada no histórico das vendas com esses filtros' in html_p)
+html_pg = ca.get('/vendas/historico/?page=999').content.decode()
+t('página fora do fim cai na última', html_pg.count('data-lancamento=') + html_pg.count('data-lote=') >= 1)
+t('gestor (não SUPERADMIN) não abre o histórico geral', cg.get('/vendas/historico/').status_code == 302)
+html_v = ca.get(f'/vendas/{venda.pk}/').content.decode()
+t('a venda mostra o histórico por campo', 'data-historico-campos' in html_v and 'No lançamento:' in html_v
+  and 'mudou' in html_v)
+t('e o lançamento no fim da linha do tempo', f'data-lancamento="{venda.pk}"' in html_v
+  and html_v.index('data-lote=') < html_v.index(f'data-lancamento="{venda.pk}"'))
+from vendas.views import _historico_por_campo  # noqa: E402
+campos = _historico_por_campo(RegistroAlteracao.objects.filter(venda_id=venda.pk))
+nome = next((c for c in campos if c['rotulo'].lower().startswith('cliente')), None)
+t('por campo: valor do lançamento e o atual', nome is not None and nome['original'] != nome['atual'] and nome['vezes'] >= 1, campos[:3])
+t('por campo: cada mudança com quem e quando', all(m['quem'] and m['quando'] for c in campos for m in c['mudancas']))
+nova = Venda.objects.exclude(pk__in=RegistroAlteracao.objects.exclude(venda_id=None).values('venda_id')).first()
+if nova:
+    html_n = ca.get(f'/vendas/{nova.pk}/').content.decode()
+    t('venda sem edição: só o lançamento', 'data-historico-campos' not in html_n and f'data-lancamento="{nova.pk}"' in html_n
+      and 'Nenhuma alteração depois do lançamento' in html_n)
+
 print('== TEMPLATES ==')
 pastas = pathlib.Path(__file__).resolve().parent / 'templates' / 'vendas'
 multilinha = []
-for nome in ('venda_detail.html', 'venda_editar.html', 'historico.html', '_historico_lote.html', '_base_vendas.html'):
+for nome in ('venda_detail.html', 'venda_editar.html', 'historico.html', '_historico_lote.html', '_historico_lancamento.html',
+             '_base_vendas.html'):
     texto = (pastas / nome).read_text()
     for m in re.finditer(r'\{#(.*?)#\}', texto, re.S):
         if '\n' in m.group(1):

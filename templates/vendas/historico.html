@@ -2,19 +2,21 @@
 
 {% block title %}Histórico de vendas{% endblock %}
 {% block vd_icone %}fa-clock-rotate-left{% endblock %}
-{% block vd_cabecalho %}Histórico de alterações das vendas{% endblock %}
-{% block vd_subtitulo %}Edições e exclusões feitas pelo SUPERADMIN: quem, quando, o motivo e o antes e o depois de cada campo.{% endblock %}
+{% block vd_cabecalho %}Histórico das vendas{% endblock %}
+{% block vd_subtitulo %}Tudo o que aconteceu com as vendas: lançamentos, edições e exclusões — quem, quando, o motivo e o antes e o depois de cada campo.{% endblock %}
 
 {% block vd_conteudo %}
-<form method="get" class="vd-card p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end mb-4">
+<form method="get" class="vd-card p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end mb-4">
     <div><label class="vd-rotulo" for="fVenda">Nº da venda</label><input id="fVenda" name="venda" value="{{ f.venda }}" inputmode="numeric" class="vd-campo"></div>
     <div><label class="vd-rotulo" for="fAcao">O quê</label>
         <select id="fAcao" name="acao" class="vd-campo">
-            <option value="">Edições e exclusões</option>
+            <option value="">Tudo</option>
+            <option value="lancamento" {% if f.acao == 'lancamento' %}selected{% endif %}>Só lançamentos</option>
             <option value="edicao" {% if f.acao == 'edicao' %}selected{% endif %}>Só edições</option>
             <option value="exclusao" {% if f.acao == 'exclusao' %}selected{% endif %}>Só exclusões</option>
         </select></div>
     <div><label class="vd-rotulo" for="fUsuario">Quem fez</label><input id="fUsuario" name="usuario" value="{{ f.usuario }}" class="vd-campo"></div>
+    <div><label class="vd-rotulo" for="fPdv">PDV / loja</label><input id="fPdv" name="pdv" value="{{ f.pdv }}" class="vd-campo"></div>
     <div><label class="vd-rotulo" for="fDe">De</label><input id="fDe" type="date" name="de" value="{{ f.de }}" class="vd-campo"></div>
     <div><label class="vd-rotulo" for="fAte">Até</label><input id="fAte" type="date" name="ate" value="{{ f.ate }}" class="vd-campo"></div>
     <div class="flex gap-2 col-span-2 sm:col-span-1">
@@ -25,8 +27,10 @@
 
 <section class="vd-card overflow-hidden">
     <ol class="divide-y divide-gray-100">
-        {% for lote in lotes %}{% include "vendas/_historico_lote.html" with lote=lote mostrar_venda=True %}
-        {% empty %}<li class="px-5 py-8 text-center text-sm text-gray-400">Nenhuma edição ou exclusão de venda{% if filtros %} com esses filtros{% endif %}.</li>{% endfor %}
+        {% for it in itens %}
+        {% if it.tipo == 'edicao' %}{% include "vendas/_historico_lote.html" with lote=it.lote mostrar_venda=True %}
+        {% else %}{% include "vendas/_historico_lancamento.html" with venda=it.venda ev=it.evento total=it.total produtos=it.produtos servicos=it.servicos mostrar_venda=True %}{% endif %}
+        {% empty %}<li class="px-5 py-8 text-center text-sm text-gray-400">Nada no histórico das vendas{% if filtros %} com esses filtros{% endif %}.</li>{% endfor %}
     </ol>
 </section>
 
