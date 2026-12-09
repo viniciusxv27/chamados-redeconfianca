@@ -129,7 +129,7 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <h2 class="text-xl font-bold text-gray-900">{{ target.full_name }}</h2>
-                    <p class="text-gray-600">{{ target.email }}</p>
+                    <p class="text-gray-600 break-all">{{ target.email }}</p>
                     <div class="flex flex-wrap gap-2 mt-2">
                         <span class="px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700">{{ target.get_hierarchy_display }}</span>
                         {% if target.pre_registration_status == 'PENDING' %}
@@ -159,6 +159,21 @@
                     </div>
                 </div>
             </div>
+            {% comment %}Vínculo em destaque: empresa de contratação ao lado da loja e do CNPJ filial.{% endcomment %}
+            <div class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3" data-vinculo-colaborador>
+                <div class="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 min-w-0">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide flex items-center gap-1.5"><i class="fas fa-building text-primary"></i>Empresa de contratação</p>
+                    <p class="mt-1 text-base font-bold text-gray-900 break-words" data-empresa-contratacao-valor>{% if target.empresa_contratacao %}{{ target.empresa_contratacao }}{% else %}<span class="text-sm font-medium text-gray-400">Não informada</span>{% endif %}</p>
+                </div>
+                <div class="rounded-xl border border-gray-200 px-4 py-3 min-w-0">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide flex items-center gap-1.5"><i class="fas fa-store text-gray-400"></i>Loja</p>
+                    <p class="mt-1 text-base font-semibold text-gray-900 break-words">{% if target.sector %}{{ target.sector.name }}{% else %}<span class="text-sm font-medium text-gray-400">—</span>{% endif %}</p>
+                </div>
+                <div class="rounded-xl border border-gray-200 px-4 py-3 min-w-0">
+                    <p class="text-xs text-gray-500 uppercase tracking-wide flex items-center gap-1.5"><i class="fas fa-id-badge text-gray-400"></i>CNPJ filial</p>
+                    <p class="mt-1 text-base font-semibold text-gray-900 tabular-nums break-words">{% if target.branch_cnpj %}{{ target.branch_cnpj }}{% else %}<span class="text-sm font-medium text-gray-400">—</span>{% endif %}</p>
+                </div>
+            </div>
         </div>
 
         <!-- Dados detalhados -->
@@ -182,6 +197,7 @@
                 {% include 'admin/_profile_field.html' with label='Cor/Raça' value=target.get_skin_color_display %}
                 {% include 'admin/_profile_field.html' with label='Cargo' value=target.job_title %}
                 {% include 'admin/_profile_field.html' with label='Modelo de contratação' value=target.get_contract_type_display %}
+                {% include 'admin/_profile_field.html' with label='Empresa de contratação' value=target.empresa_contratacao %}
                 {% include 'admin/_profile_field.html' with label='CNPJ filial' value=target.branch_cnpj %}
                 {% if target.pix_key %}
                 {% include 'admin/_profile_field.html' with label='Chave PIX' value=target.pix_key_display %}

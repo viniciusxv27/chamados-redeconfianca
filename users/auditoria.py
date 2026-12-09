@@ -28,6 +28,7 @@ CAMPOS_AUDITADOS = [
     ('has_experience_window', 'Janela de experiência'),
     ('contract_type', 'Tipo de contrato'),
     ('branch_cnpj', 'CNPJ da filial'),
+    ('empresa_contratacao', 'Empresa de contratação'),
     ('salary', 'Salário'),
     ('pix_key', 'Chave PIX'),
     ('is_active', 'Login ativo'),

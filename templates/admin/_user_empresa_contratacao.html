@@ -1,0 +1,40 @@
+{% comment %}
+Campo "Empresa de contratação" em destaque, no início do cadastro (criação, edição e pré-cadastro).
+Parâmetros: empresa_valor (texto atual). Contexto: empresas_contratacao (lista para sugerir) e
+empresas_por_raiz_cnpj (raiz do CNPJ → empresa), de users/empresas_contratacao.py.
+Quando o CNPJ Filial (#branch_cnpj) muda e a empresa está vazia, ela é preenchida pela raiz do CNPJ.
+{% endcomment %}
+<div class="rounded-xl border border-primary/20 bg-primary/5 p-4" data-empresa-contratacao>
+    <label for="empresa_contratacao" class="flex items-center gap-2 text-sm font-semibold text-gray-900 mb-2">
+        <i class="fas fa-building text-primary"></i>
+        Empresa de contratação
+    </label>
+    <input type="text" id="empresa_contratacao" name="empresa_contratacao" maxlength="150" autocomplete="off"
+           value="{{ empresa_valor|default:'' }}" list="empresasContratacao"
+           placeholder="Razão social da empresa à qual o colaborador está vinculado"
+           class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-primary focus:border-transparent">
+    {% if empresas_contratacao %}
+    <datalist id="empresasContratacao">
+        {% for nome in empresas_contratacao %}<option value="{{ nome }}"></option>{% endfor %}
+    </datalist>
+    {% endif %}
+    <p class="text-xs text-gray-500 mt-1">Aparece em destaque no perfil, junto da loja e do CNPJ filial.{% if empresas_contratacao %} Clique no campo para escolher uma empresa já conhecida ou digite outra.{% endif %}</p>
+</div>
+{{ empresas_por_raiz_cnpj|default_if_none:''|json_script:"empresasPorRaizCnpj" }}
+<script>
+(function () {
+    // O CNPJ Filial vem mais abaixo no formulário: escuta no documento, não no campo.
+    var dados = document.getElementById('empresasPorRaizCnpj'), mapa = {};
+    try { mapa = JSON.parse(dados ? dados.textContent : '{}') || {}; } catch (e) { mapa = {}; }
+    function preencher(cnpj) {
+        var campo = document.getElementById('empresa_contratacao');
+        if (!campo || campo.value.trim()) return;
+        var raiz = cnpj.value.replace(/\D/g, '').slice(0, 8);
+        if (raiz.length === 8 && mapa[raiz]) campo.value = mapa[raiz];
+    }
+    document.addEventListener('change', function (e) { if (e.target && e.target.id === 'branch_cnpj') preencher(e.target); });
+    document.addEventListener('input', function (e) {
+        if (e.target && e.target.id === 'branch_cnpj' && e.target.value.replace(/\D/g, '').length >= 14) preencher(e.target);
+    });
+})();
+</script>

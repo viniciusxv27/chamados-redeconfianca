@@ -519,6 +519,10 @@
                 <span class="value {% if not target.contract_type %}empty{% endif %}">{{ target.get_contract_type_display|default:"—" }}</span>
             </div>
             <div class="field">
+                <span class="label">Empresa de contratação</span>
+                <span class="value {% if not target.empresa_contratacao %}empty{% endif %}">{{ target.empresa_contratacao|default:"—" }}</span>
+            </div>
+            <div class="field">
                 <span class="label">CNPJ filial</span>
                 <span class="value {% if not target.branch_cnpj %}empty{% endif %}">{{ target.branch_cnpj|default:"—" }}</span>
             </div>

@@ -58,6 +58,8 @@
                     </div>
                 </div>
 
+                {% include 'admin/_user_empresa_contratacao.html' with empresa_valor=form_data.empresa_contratacao %}
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                         <label for="sector" class="block text-sm font-medium text-gray-700 mb-2">Setor <span class="text-xs text-gray-400">(opcional)</span></label>

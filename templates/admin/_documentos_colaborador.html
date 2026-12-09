@@ -55,10 +55,29 @@
             <h4 class="font-medium text-blue-900 mb-3 flex items-center text-sm">
                 <i class="fas fa-plus mr-2"></i> Adicionar documentos
             </h4>
+            {% comment %}Vários arquivos de uma vez (09/12/2026): escolher ou arrastar; cada arquivo vira uma linha com categoria, tipo e nome; "Aplicar a todos" põe a mesma categoria em todos; o envio vai arquivo a arquivo (um pedido cada) com barra de progresso, e o que falhar fica na lista com o motivo. Sem JavaScript o campo "file" manda tudo num envio só.{% endcomment %}
             <form method="post" action="{% url 'admin_upload_user_document' alvo.id %}" enctype="multipart/form-data" id="docEnvio{{ alvo.id }}" data-doc-envio>
                 {% csrf_token %}
                 <input type="hidden" name="voltar" value="{{ request.path }}">
-                <div class="space-y-3" data-doc-linhas></div>
+                <label class="block cursor-pointer rounded-lg border-2 border-dashed border-blue-300 bg-white/70 px-4 py-5 text-center hover:bg-white transition-colors" data-doc-soltar>
+                    <i class="fas fa-cloud-arrow-up text-2xl text-blue-500" aria-hidden="true"></i>
+                    <span class="block mt-1 text-sm font-medium text-blue-900">Arraste os arquivos aqui ou <span class="underline underline-offset-2">escolha no aparelho</span></span>
+                    <span class="block mt-0.5 text-xs text-blue-700">Vários de uma vez · PDF, imagem ou Word · até 20 MB cada</span>
+                    <input type="file" name="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx" class="sr-only" data-doc-escolher>
+                </label>
+                <div class="hidden mt-3 flex flex-wrap items-end gap-2 p-3 rounded-lg bg-white border border-blue-200" data-doc-lote>
+                    <p class="w-full sm:w-auto sm:flex-1 text-sm text-blue-900"><b class="tabular-nums" data-doc-qtd>0</b> <span data-doc-qtd-rotulo>arquivos</span> · <span class="tabular-nums" data-doc-total>0 KB</span></p>
+                    <div class="flex-1 min-w-[12rem] sm:flex-none sm:w-56">
+                        <label class="block text-xs font-medium text-blue-900 mb-1" for="docCatTodos{{ alvo.id }}">Categoria para todos</label>
+                        <select id="docCatTodos{{ alvo.id }}" class="js-doc-cat-todos w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm">
+                            <option value="">Pelo nome do documento</option>
+                            {% for valor, rotulo in categorias_para_escolher %}<option value="{{ valor }}">{{ rotulo }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <button type="button" data-doc-aplicar class="px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-sm font-medium inline-flex items-center"><i class="fas fa-check-double mr-1.5"></i>Aplicar a todos</button>
+                    <button type="button" data-doc-limpar class="px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 text-sm inline-flex items-center"><i class="fas fa-trash-can mr-1.5"></i>Limpar lista</button>
+                </div>
+                <div class="space-y-2 mt-3" data-doc-linhas></div>
                 <div class="hidden mt-3 p-3 rounded-lg bg-white border border-blue-300" data-cat-nova role="group" aria-labelledby="catNovaTitulo{{ alvo.id }}">
                     <p class="text-xs font-semibold text-blue-900 mb-2" id="catNovaTitulo{{ alvo.id }}"><i class="fas fa-folder-plus mr-1"></i>Nova categoria de documento</p>
                     <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-2 items-end">
@@ -89,10 +108,17 @@
                     <div class="space-y-2" data-cat-ed-lista></div>
                     <p class="text-xs mt-2 text-red-600 hidden" data-cat-ed-erro role="alert"></p>
                 </div>
+                <div class="hidden mt-3" data-doc-progresso>
+                    <div class="flex items-center justify-between text-xs text-blue-900 mb-1"><span data-doc-progresso-texto>Enviando…</span><b class="tabular-nums" data-doc-progresso-pct>0%</b></div>
+                    <div class="h-2.5 rounded-full bg-blue-100 overflow-hidden" role="progressbar" aria-label="Envio dos documentos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-doc-progresso-barra>
+                        <div class="h-full bg-blue-600 transition-[width] duration-200" style="width:0%" data-doc-progresso-cheio></div>
+                    </div>
+                </div>
+                <div class="hidden mt-3 p-3 rounded-lg text-sm" data-doc-resumo role="status"></div>
                 <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
                     <div class="flex flex-wrap gap-2">
                     <button type="button" data-doc-mais class="px-3 py-2 rounded-lg border border-blue-300 bg-white text-blue-700 hover:bg-blue-100 text-sm font-medium inline-flex items-center">
-                        <i class="fas fa-plus mr-2"></i> Adicionar mais
+                        <i class="fas fa-plus mr-2"></i> Adicionar mais arquivos
                     </button>
                     <button type="button" data-cat-abrir class="px-3 py-2 rounded-lg border border-blue-300 bg-white text-blue-700 hover:bg-blue-100 text-sm font-medium inline-flex items-center">
                         <i class="fas fa-folder-plus mr-2"></i> Nova categoria
@@ -102,47 +128,48 @@
                     </button>
                     </div>
                     <button type="submit" data-doc-enviar class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-sm inline-flex items-center disabled:opacity-60">
-                        <i class="fas fa-upload mr-2"></i> <span>Enviar documento</span>
+                        <i class="fas fa-upload mr-2"></i> <span>Enviar documentos</span>
                     </button>
                 </div>
                 <p class="text-xs mt-2 text-emerald-700 hidden" data-cat-msg role="status"></p>
             </form>
             {% with sid=alvo.id|stringformat:"s" %}{% with jid="catEdDados"|add:sid %}{{ categorias_editaveis|json_script:jid }}{% endwith %}{% endwith %}
             <template id="docLinhaModelo{{ alvo.id }}">
-                <div class="doc-linha relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end p-3 rounded-lg bg-white/70 border border-blue-200" data-doc-linha>
-                    <p class="sm:col-span-2 lg:col-span-4 -mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-blue-800">
-                        <span data-doc-titulo>Documento 1</span>
-                        <button type="button" data-doc-tirar class="w-8 h-8 -my-1.5 -mr-1.5 rounded-lg text-blue-400 hover:text-red-600 hover:bg-red-50 normal-case" aria-label="Tirar esta linha" title="Tirar esta linha"><i class="fas fa-xmark"></i></button>
-                    </p>
-                    <div>
-                        <label class="block text-xs font-medium text-blue-900 mb-1" data-for="categoria">Categoria</label>
-                        <select data-nome="categoria" class="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm">
-                            <option value="">Pelo nome do documento</option>
-                            {% for valor, rotulo in categorias_para_escolher %}<option value="{{ valor }}">{{ rotulo }}</option>{% endfor %}
-                            <option value="__nova__">+ Nova categoria…</option>
-                        </select>
+                <div class="doc-linha p-3 rounded-lg bg-white border border-blue-200" data-doc-linha>
+                    <div class="flex items-start gap-3">
+                        <i class="fas fa-file text-blue-500 mt-1" data-doc-icone aria-hidden="true"></i>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-medium text-gray-900 break-all" data-doc-arquivo>arquivo.pdf</p>
+                            <p class="text-xs text-gray-500"><span class="tabular-nums" data-doc-tamanho></span> <span class="font-medium" data-doc-situacao></span></p>
+                        </div>
+                        <button type="button" data-doc-tirar class="w-8 h-8 -my-1 -mr-1 flex-shrink-0 rounded-lg text-blue-400 hover:text-red-600 hover:bg-red-50" aria-label="Tirar este arquivo" title="Tirar este arquivo"><i class="fas fa-xmark"></i></button>
                     </div>
-                    <div>
-                        <label class="block text-xs font-medium text-blue-900 mb-1" data-for="document_type">Tipo</label>
-                        <select data-nome="document_type" class="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm">
-                            <option value="">Outro (livre)</option>
-                            {% for rd in required_documents %}<option value="{{ rd.id }}">{{ rd.name }}</option>{% endfor %}
-                        </select>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2" data-doc-campos>
+                        <div>
+                            <label class="block text-xs font-medium text-blue-900 mb-1" data-for="categoria">Categoria</label>
+                            <select data-nome="categoria" class="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm">
+                                <option value="">Pelo nome do documento</option>
+                                {% for valor, rotulo in categorias_para_escolher %}<option value="{{ valor }}">{{ rotulo }}</option>{% endfor %}
+                                <option value="__nova__">+ Nova categoria…</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-blue-900 mb-1" data-for="document_type">Tipo</label>
+                            <select data-nome="document_type" class="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm">
+                                <option value="">Outro (livre)</option>
+                                {% for rd in required_documents %}<option value="{{ rd.id }}">{{ rd.name }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-blue-900 mb-1" data-for="document_name">Nome (se "Outro")</label>
+                            <input type="text" data-nome="document_name" placeholder="Ex: Contrato" maxlength="200"
+                                   class="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm">
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-xs font-medium text-blue-900 mb-1" data-for="document_name">Nome (se "Outro")</label>
-                        <input type="text" data-nome="document_name" placeholder="Ex: Contrato" maxlength="200"
-                               class="w-full px-3 py-2 border border-blue-300 rounded-lg bg-white text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-blue-900 mb-1" data-for="file">Arquivo(s)</label>
-                        <input type="file" data-nome="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
-                               class="w-full text-sm text-gray-700 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-sm file:bg-blue-500 file:text-white hover:file:bg-blue-600">
-                    </div>
-                    <p class="sm:col-span-2 lg:col-span-4 -mt-1 text-xs text-blue-800 break-words" data-doc-arquivos hidden></p>
+                    <p class="hidden mt-2 text-xs text-red-700 break-words" data-doc-erro role="alert"></p>
                 </div>
             </template>
-            <p class="text-xs text-blue-600 mt-2">Formatos aceitos: PDF, imagem ou Word (máx. 20MB cada). Use "Adicionar mais" para mandar vários documentos de uma vez; numa linha dá para escolher vários arquivos do mesmo tipo. Atestados e declarações enviados em "Solicitações ao DP" entram aqui sozinhos quando o DP aprova.</p>
+            <p class="text-xs text-blue-600 mt-2">Formatos aceitos: PDF, imagem ou Word (máx. 20MB cada). Escolha ou arraste vários arquivos de uma vez: cada um vira um documento, com a sua categoria. Atestados e declarações enviados em "Solicitações ao DP" entram aqui sozinhos quando o DP aprova.</p>
         </div>
     </div>
 </div>
@@ -150,52 +177,188 @@
 (function () {
     var form = document.getElementById('docEnvio{{ alvo.id }}'), modelo = document.getElementById('docLinhaModelo{{ alvo.id }}');
     if (!form || !modelo) return;
-    var caixa = form.querySelector('[data-doc-linhas]'), enviar = form.querySelector('[data-doc-enviar]'), proximo = 0;
-    function arquivos() {
-        return Array.prototype.reduce.call(caixa.querySelectorAll('input[type=file]'), function (n, f) { return n + f.files.length; }, 0);
+    var caixa = form.querySelector('[data-doc-linhas]'), enviar = form.querySelector('[data-doc-enviar]'), proximo = 0,
+        escolher = form.querySelector('[data-doc-escolher]'), soltar = form.querySelector('[data-doc-soltar]'),
+        lote = form.querySelector('[data-doc-lote]'), catTodos = form.querySelector('.js-doc-cat-todos'),
+        progresso = form.querySelector('[data-doc-progresso]'), resumo = form.querySelector('[data-doc-resumo]'), enviando = false;
+    // Com JavaScript o envio é arquivo a arquivo (abaixo); o campo de escolha só alimenta a lista.
+    escolher.removeAttribute('name');
+    var EXTENSOES = ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.doc', '.docx'], LIMITE = 20 * 1024 * 1024;
+    function tamanho(b) {
+        if (b < 1024) return b + ' B';
+        if (b < 1024 * 1024) return Math.round(b / 1024) + ' KB';
+        return (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+    }
+    function icone(nome) {
+        var ext = (nome.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+        if (ext === '.pdf') return 'fa-file-pdf text-red-500';
+        if (['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'].indexOf(ext) >= 0) return 'fa-file-image text-emerald-600';
+        if (ext === '.doc' || ext === '.docx') return 'fa-file-word text-blue-600';
+        return 'fa-file text-gray-400';
+    }
+    function recusa(f) {
+        var ext = (f.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+        if (EXTENSOES.indexOf(ext) < 0) return 'Formato não permitido (use PDF, imagem ou Word).';
+        if (f.size > LIMITE) return 'Passa do limite de 20 MB.';
+        if (!f.size) return 'Arquivo vazio.';
+        return '';
+    }
+    function linhas() { return Array.prototype.slice.call(caixa.querySelectorAll('[data-doc-linha]')); }
+    function marcar(linha, tipo, texto) {
+        var sit = linha.querySelector('[data-doc-situacao]'), erro = linha.querySelector('[data-doc-erro]');
+        linha.dataset.situacao = tipo;
+        linha.classList.toggle('border-red-300', tipo === 'erro'); linha.classList.toggle('bg-red-50', tipo === 'erro');
+        linha.classList.toggle('border-emerald-300', tipo === 'ok'); linha.classList.toggle('bg-emerald-50', tipo === 'ok');
+        linha.classList.toggle('border-blue-200', tipo !== 'erro' && tipo !== 'ok');
+        sit.className = 'font-medium ' + (tipo === 'erro' ? 'text-red-700' : tipo === 'ok' ? 'text-emerald-700' : 'text-blue-700');
+        sit.textContent = tipo === 'erro' ? '· não enviado' : tipo === 'ok' ? '· enviado' : tipo === 'enviando' ? '· enviando…' : '';
+        erro.textContent = tipo === 'erro' ? texto || 'Não deu para enviar.' : '';
+        erro.classList.toggle('hidden', tipo !== 'erro');
     }
     function renumerar() {
-        var linhas = caixa.querySelectorAll('[data-doc-linha]');
-        Array.prototype.forEach.call(linhas, function (l, i) {
-            l.querySelector('[data-doc-titulo]').textContent = 'Documento ' + (i + 1);
-            l.querySelector('[data-doc-tirar]').hidden = linhas.length < 2;
-        });
-        var n = arquivos();
-        enviar.querySelector('span').textContent = n > 1 ? 'Enviar ' + n + ' documentos' : 'Enviar documento';
+        var ls = linhas(), aptos = ls.filter(function (l) { return !l.dataset.recusa; }),
+            bytes = ls.reduce(function (n, l) { return n + l._arquivo.size; }, 0);
+        lote.classList.toggle('hidden', !ls.length);
+        form.querySelector('[data-doc-qtd]').textContent = ls.length;
+        form.querySelector('[data-doc-qtd-rotulo]').textContent = ls.length === 1 ? 'arquivo' : 'arquivos';
+        form.querySelector('[data-doc-total]').textContent = tamanho(bytes);
+        enviar.querySelector('span').textContent = aptos.length > 1 ? 'Enviar ' + aptos.length + ' documentos' : 'Enviar documento' + (aptos.length ? '' : 's');
+        if (!enviando) enviar.disabled = !aptos.length;
     }
-    function nova(foca) {
+    function nova(arquivo) {
         var i = proximo++, frag = modelo.content.cloneNode(true), linha = frag.querySelector('[data-doc-linha]');
         linha.querySelectorAll('[data-nome]').forEach(function (c) {
             c.name = c.getAttribute('data-nome') + '_' + i;
             c.id = 'doc{{ alvo.id }}_' + c.name;
         });
         linha.querySelectorAll('[data-for]').forEach(function (l) { l.htmlFor = 'doc{{ alvo.id }}_' + l.getAttribute('data-for') + '_' + i; });
+        linha._arquivo = arquivo; linha.dataset.indice = i;
+        linha.querySelector('[data-doc-arquivo]').textContent = arquivo.name;
+        linha.querySelector('[data-doc-tamanho]').textContent = tamanho(arquivo.size);
+        linha.querySelector('[data-doc-icone]').className = 'fas ' + icone(arquivo.name) + ' mt-1';
+        if (catTodos.value) linha.querySelector('select[data-nome="categoria"]').value = catTodos.value;
         caixa.appendChild(frag);
-        renumerar();
-        if (foca) { var s = linha.querySelector('select'); if (s) s.focus(); linha.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+        var r = recusa(arquivo);
+        // Recusado aqui mesmo (formato/tamanho): não vai ao servidor; sem campos, só o motivo e o "tirar".
+        if (r) { linha.dataset.recusa = '1'; marcar(linha, 'erro', r); linha.querySelector('[data-doc-campos]').classList.add('hidden'); }
         return linha;
     }
-    form.querySelector('[data-doc-mais]').addEventListener('click', function () { nova(true); });
+    function incluirArquivos(lista) {
+        if (enviando) return;
+        resumo.classList.add('hidden');
+        var ja = {};
+        linhas().forEach(function (l) { var f = l._arquivo; ja[f.name + '|' + f.size + '|' + f.lastModified] = 1; });
+        Array.prototype.forEach.call(lista || [], function (f) {
+            var k = f.name + '|' + f.size + '|' + f.lastModified;
+            if (ja[k]) return;
+            ja[k] = 1; nova(f);
+        });
+        renumerar();
+    }
+    escolher.addEventListener('change', function () { incluirArquivos(escolher.files); escolher.value = ''; });
+    form.querySelector('[data-doc-mais]').addEventListener('click', function () { escolher.click(); });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+        soltar.addEventListener(ev, function (e) { e.preventDefault(); soltar.classList.add('bg-white', 'border-blue-500'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+        soltar.addEventListener(ev, function (e) { e.preventDefault(); soltar.classList.remove('bg-white', 'border-blue-500'); });
+    });
+    soltar.addEventListener('drop', function (e) { if (e.dataTransfer) incluirArquivos(e.dataTransfer.files); });
+    form.querySelector('[data-doc-aplicar]').addEventListener('click', function () {
+        linhas().forEach(function (l) { var s = l.querySelector('select[data-nome="categoria"]'); s.value = catTodos.value; s.dataset.antes = catTodos.value; });
+        var rotulo = catTodos.options[catTodos.selectedIndex] ? catTodos.options[catTodos.selectedIndex].text : '';
+        mostrarMsg('“' + rotulo + '” aplicada a ' + linhas().length + ' arquivo(s).');
+    });
+    form.querySelector('[data-doc-limpar]').addEventListener('click', function () {
+        if (enviando) return;
+        caixa.textContent = ''; resumo.classList.add('hidden'); renumerar();
+    });
     caixa.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-doc-tirar]'); if (!b) return;
+        var b = e.target.closest('[data-doc-tirar]'); if (!b || enviando) return;
         b.closest('[data-doc-linha]').remove(); renumerar();
     });
-    caixa.addEventListener('change', function (e) {
-        if (e.target.type !== 'file') return;
-        var lista = e.target.closest('[data-doc-linha]').querySelector('[data-doc-arquivos]'), nomes = Array.prototype.map.call(e.target.files, function (f) { return f.name; });
-        lista.hidden = !nomes.length;
-        lista.textContent = nomes.length > 1 ? nomes.length + ' arquivos (um documento cada): ' + nomes.join(', ') : nomes.join('');
-        renumerar();
-    });
-    form.addEventListener('submit', function (e) {
-        if (!arquivos()) { e.preventDefault(); alert('Escolha ao menos um arquivo.'); return; }
-        // Linhas sem arquivo não vão.
-        caixa.querySelectorAll('[data-doc-linha]').forEach(function (l) {
-            if (!l.querySelector('input[type=file]').files.length) l.querySelectorAll('[name]').forEach(function (c) { c.disabled = true; });
+    function barra(feito, total, texto) {
+        var pct = total ? Math.min(100, Math.round(feito * 100 / total)) : 0;
+        progresso.querySelector('[data-doc-progresso-cheio]').style.width = pct + '%';
+        progresso.querySelector('[data-doc-progresso-pct]').textContent = pct + '%';
+        progresso.querySelector('[data-doc-progresso-barra]').setAttribute('aria-valuenow', pct);
+        if (texto) progresso.querySelector('[data-doc-progresso-texto]').textContent = texto;
+    }
+    function mandar(linha, aoAndar) {
+        return new Promise(function (resolve) {
+            var fd = new FormData(), i = linha.dataset.indice;
+            fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+            fd.append('resposta', 'json');
+            linha.querySelectorAll('[name]').forEach(function (c) { fd.append(c.name, c.value); });
+            fd.append('file_' + i, linha._arquivo, linha._arquivo.name);
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', form.action);
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.upload.onprogress = function (e) { if (e.lengthComputable) aoAndar(e.loaded); };
+            xhr.onload = function () {
+                var d = null;
+                try { d = JSON.parse(xhr.responseText); } catch (err) { d = null; }
+                if (!d) { resolve({ok: false, erro: xhr.status === 413 ? 'Arquivo grande demais para o servidor.' : 'Resposta inesperada do servidor (' + xhr.status + ').'}); return; }
+                var r = (d.resultados || []).filter(function (x) { return String(x.indice) === String(i); })[0] || {ok: false, erro: d.erro || 'Não deu para enviar.'};
+                resolve(r);
+            };
+            xhr.onerror = function () { resolve({ok: false, erro: 'Sem conexão. Tente de novo.'}); };
+            xhr.send(fd);
         });
-        enviar.disabled = true;
+    }
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (enviando) return;
+        var fila = linhas().filter(function (l) { return !l.dataset.recusa && l.dataset.situacao !== 'ok'; });
+        if (!fila.length) { alert('Escolha ao menos um arquivo.'); return; }
+        enviando = true; enviar.disabled = true;
         enviar.querySelector('i').className = 'fas fa-circle-notch fa-spin mr-2';
         enviar.querySelector('span').textContent = 'Enviando…';
+        resumo.classList.add('hidden'); progresso.classList.remove('hidden');
+        var total = fila.reduce(function (n, l) { return n + l._arquivo.size; }, 0) || 1, feito = 0, certos = 0, avisos = [], pos = 0;
+        barra(0, total, 'Enviando 1 de ' + fila.length + '…');
+        function proximoArquivo() {
+            if (pos >= fila.length) return terminar();
+            var linha = fila[pos++];
+            marcar(linha, 'enviando');
+            barra(feito, total, 'Enviando ' + pos + ' de ' + fila.length + ': ' + linha._arquivo.name);
+            mandar(linha, function (n) { barra(feito + n, total); }).then(function (r) {
+                feito += linha._arquivo.size; barra(feito, total);
+                if (r.ok) { certos++; marcar(linha, 'ok'); if (r.aviso) avisos.push(r.aviso); }
+                else marcar(linha, 'erro', r.erro);
+                proximoArquivo();
+            });
+        }
+        function terminar() {
+            enviando = false;
+            enviar.querySelector('i').className = 'fas fa-upload mr-2';
+            var falhas = linhas().filter(function (l) { return l.dataset.situacao === 'erro'; });
+            barra(total, total, certos + ' de ' + fila.length + ' enviado(s)');
+            if (!falhas.length && !avisos.length) {
+                resumo.className = 'mt-3 p-3 rounded-lg text-sm bg-emerald-50 border border-emerald-200 text-emerald-800';
+                resumo.textContent = certos === 1 ? 'Documento enviado. Atualizando a lista…' : certos + ' documentos enviados. Atualizando a lista…';
+                resumo.classList.remove('hidden');
+                setTimeout(function () { window.location.hash = 'documentos'; window.location.reload(); }, 700);
+                return;
+            }
+            // Algum falhou: os enviados saem da lista; os que falharam ficam, com o motivo, para tentar de novo.
+            linhas().forEach(function (l) { if (l.dataset.situacao === 'ok') l.remove(); });
+            resumo.className = 'mt-3 p-3 rounded-lg text-sm ' + (falhas.length ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-amber-50 border border-amber-200 text-amber-900');
+            resumo.textContent = '';
+            var linha1 = document.createElement('p');
+            linha1.textContent = (certos ? certos + ' enviado(s). ' : '') + (falhas.length ? falhas.length + ' arquivo(s) não foram enviados: veja o motivo em cada um abaixo.' : '');
+            resumo.appendChild(linha1);
+            avisos.forEach(function (a) { var p = document.createElement('p'); p.className = 'mt-1'; p.textContent = a; resumo.appendChild(p); });
+            if (certos) {
+                var b = document.createElement('button'); b.type = 'button'; b.className = 'mt-2 underline font-medium';
+                b.textContent = 'Atualizar a lista de documentos';
+                b.addEventListener('click', function () { window.location.hash = 'documentos'; window.location.reload(); });
+                resumo.appendChild(b);
+            }
+            resumo.classList.remove('hidden');
+            renumerar();
+        }
+        proximoArquivo();
     });
     // Categoria nova: pela opção "+ Nova categoria…" de uma linha ou pelo botão; vale na hora para todas as listas da tela.
     var painel = form.querySelector('[data-cat-nova]'), nomeCat = painel.querySelector('[data-cat-nome]'),
@@ -209,7 +372,7 @@
     }
     function fecharCat() { painel.classList.add('hidden'); nomeCat.value = ''; alvoCat = null; }
     function selectsDeCategoria() {
-        var lista = Array.prototype.slice.call(document.querySelectorAll('select[data-nome="categoria"], #documentos .js-doc-categoria'));
+        var lista = Array.prototype.slice.call(document.querySelectorAll('select[data-nome="categoria"], #documentos .js-doc-categoria, #documentos .js-doc-cat-todos'));
         var modeloSel = modelo.content.querySelector('select[data-nome="categoria"]');
         if (modeloSel) lista.push(modeloSel);
         return lista;
@@ -404,8 +567,8 @@
             })
             .catch(function () { item.querySelectorAll('button').forEach(function (x) { x.disabled = false; }); avisoEd('Sem conexão. Tente de novo.'); });
     });
-    window.addEventListener('pageshow', function (e) { if (e.persisted) { enviar.disabled = false; enviar.querySelector('i').className = 'fas fa-upload mr-2'; renumerar(); } });
-    nova(false);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) { enviando = false; enviar.querySelector('i').className = 'fas fa-upload mr-2'; renumerar(); } });
+    renumerar();
 })();
 document.querySelectorAll('#documentos .js-doc-categoria').forEach(function (sel) {
     var antes = sel.value;

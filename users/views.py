@@ -30,6 +30,7 @@ from .models import (CATEGORIA_DOC_ADMISSIONAL, CATEGORIA_DOC_ATESTADO, CATEGORI
                      User, Sector, UserSession, normalize_cpf, RequiredDocument, UserDocument,
                      EmergencyContact, Dependent)
 from .serializers import UserSerializer, SectorSerializer
+from .empresas_contratacao import contexto_empresas_contratacao, empresa_digitada
 from core.middleware import log_action
 import json
 
@@ -454,7 +455,9 @@ def export_users_excel(request):
         'Data Criação', 'Último Login',
         'CPF', 'PIS', 'Cargo', 'Data Nascimento', 'Data Admissão', 'Se Há Janela de Experiencia', 'Data de Demissão',
         'Login/Código', 'PDV', 'Bairro', 'Cidade',
-        'Perfil DISC', 'Tamanho Blusa', 'Tamanho Calça'
+        'Perfil DISC', 'Tamanho Blusa', 'Tamanho Calça',
+        # Depois das 25 colunas que a importação lê: ela ignora o que vem a mais.
+        'Empresa de contratação',
     ]
     
     # Estilizar cabeçalhos
@@ -499,6 +502,7 @@ def export_users_excel(request):
         ws.cell(row=row, column=23, value=user.disc_profile or "")
         ws.cell(row=row, column=24, value=user.uniform_size_shirt or "")
         ws.cell(row=row, column=25, value=user.uniform_size_pants or "")
+        ws.cell(row=row, column=26, value=user.empresa_contratacao or "")
     
     # Ajustar largura das colunas
     for col in range(1, len(headers) + 1):
@@ -990,6 +994,7 @@ def create_user_view(request):
         rg = request.POST.get('rg', '').strip()
         contract_type = request.POST.get('contract_type', '').strip()
         branch_cnpj = request.POST.get('branch_cnpj', '').strip()
+        empresa_contratacao = empresa_digitada(request.POST.get('empresa_contratacao'))
         salary = _parse_salary(request.POST.get('salary'))
         pix_key, pix_error = _parse_pix(request.POST.get('pix_key'))
 
@@ -1000,6 +1005,7 @@ def create_user_view(request):
             'pdv_opcoes': _pdv_choices(pdv), 'pdv_atual': pdv,
             'job_title_choices': _job_title_choices(),
             'state_choices': User.STATE_CHOICES,
+            **contexto_empresas_contratacao(),
         }
 
         if pix_error:
@@ -1073,6 +1079,7 @@ def create_user_view(request):
                 rg=rg,
                 contract_type=contract_type,
                 branch_cnpj=branch_cnpj,
+                empresa_contratacao=empresa_contratacao,
                 salary=salary,
                 pix_key=pix_key,
                 **endereco,
@@ -1112,6 +1119,7 @@ def create_user_view(request):
         'pdv_opcoes': _pdv_choices(), 'pdv_atual': '',
         'job_title_choices': _job_title_choices(),
         'state_choices': User.STATE_CHOICES,
+        **contexto_empresas_contratacao(),
     }
     return render(request, 'admin/create_user.html', context)
 
@@ -1298,6 +1306,9 @@ def edit_user_view(request, user_id):
                 user_to_edit.city = city
                 user_to_edit.contract_type = request.POST.get('contract_type', '').strip()
                 user_to_edit.branch_cnpj = request.POST.get('branch_cnpj', '').strip()
+                # Campo que não veio no POST (envio parcial) fica como está.
+                if 'empresa_contratacao' in request.POST:
+                    user_to_edit.empresa_contratacao = empresa_digitada(request.POST.get('empresa_contratacao'))
                 user_to_edit.salary = _parse_salary(request.POST.get('salary'))
 
                 pix_key, pix_error = _parse_pix(request.POST.get('pix_key'))
@@ -1412,6 +1423,7 @@ def edit_user_view(request, user_id):
         'pode_liberar_acessos': _pode_liberar_acessos(request.user),
         'emergency_rows': _emergency_rows(request, user_to_edit),
         'dependent_rows': _dependent_rows(request, user_to_edit),
+        **contexto_empresas_contratacao(),
         **_contexto_xml_gefac(user_to_edit),
         **(_contexto_documentos(request, user_to_edit) if request.user.can_manage_users() else {}),
     }
@@ -1690,6 +1702,7 @@ def pre_register_user_view(request):
         'pre_reg_stats': pre_reg_stats,
         'required_documents': RequiredDocument.objects.filter(is_active=True),
         'cnpjs_filial': _cnpjs_filial_em_uso(),
+        **contexto_empresas_contratacao(),
     }
 
     if request.method == 'POST':
@@ -1702,6 +1715,7 @@ def pre_register_user_view(request):
         admission_date = request.POST.get('admission_date', '').strip()
         salary = _parse_salary(request.POST.get('salary'))
         branch_cnpj, branch_cnpj_ok = _cnpj_filial(request.POST.get('branch_cnpj'))
+        empresa_contratacao = empresa_digitada(request.POST.get('empresa_contratacao'))
 
         context = {
             'sectors': Sector.objects.all(),
@@ -1771,6 +1785,7 @@ def pre_register_user_view(request):
                 admission_date=admission_date if admission_date else None,
                 salary=salary,
                 branch_cnpj=branch_cnpj,
+                empresa_contratacao=empresa_contratacao,
                 is_active=False,  # inativo até o colaborador concluir o pré-cadastro
                 pre_registration_status=User.PRE_REG_PENDING,
                 pre_registration_token=token,
@@ -2943,48 +2958,61 @@ def admin_upload_user_document_view(request, user_id):
 
     from .documentos_acesso import pode_ver_categoria
     target = get_object_or_404(User, id=user_id)
+    # A tela de documentos (09/12/2026) manda um arquivo por pedido, com barra de progresso, e
+    # pede a resposta em JSON (resposta=json) para marcar arquivo a arquivo o que entrou e o que não.
+    em_json = request.POST.get('resposta') == 'json'
     # Vários documentos de uma vez: cada linha da tela vem com sufixo (_0, _1…) e pode trazer
-    # mais de um arquivo. Sem sufixo é o formulário antigo, de um documento só.
+    # mais de um arquivo. Sem sufixo é o formulário antigo (ou a tela sem JavaScript): tudo numa linha só.
     indices = sorted({int(k.rsplit('_', 1)[1]) for k in request.FILES if k.startswith('file_') and k.rsplit('_', 1)[1].isdigit()})
-    linhas = [(f'_{i}', n) for n, i in enumerate(indices, start=1)]
+    linhas = [(f'_{i}', n, i) for n, i in enumerate(indices, start=1)]
     if not linhas and request.FILES.get('file'):
-        linhas = [('', 1)]
+        linhas = [('', 1, '')]
     if not linhas:
+        if em_json:
+            return JsonResponse({'ok': False, 'erro': 'Selecione um arquivo para enviar.', 'resultados': []}, status=400)
         messages.error(request, 'Selecione um arquivo para enviar.')
         return _voltar_documentos(request, target.id)
 
     categorias = dict(categorias_documento())
     inativas = set(CategoriaDocumento.objects.filter(ativa=False).values_list('chave', flat=True))
     tipos = {str(t.id): t for t in RequiredDocument.objects.filter(
-        id__in=[v for v in (request.POST.get(f'document_type{suf}') for suf, _n in linhas) if v and v.isdigit()])}
-    enviados, falhas, escondidos = [], [], []
-    for sufixo, numero in linhas:
+        id__in=[v for v in (request.POST.get(f'document_type{suf}') for suf, _n, _i in linhas) if v and v.isdigit()])}
+    enviados, falhas, escondidos, resultados = [], [], [], []
+    for sufixo, numero, indice in linhas:
         prefixo = f'Linha {numero}: ' if len(linhas) > 1 else ''
+        arquivos = request.FILES.getlist(f'file{sufixo}')
         categoria = request.POST.get(f'categoria{sufixo}', '')
+        erro_da_linha = ''
         if categoria and (categoria not in categorias or not pode_ver_categoria(request.user, categoria)):
-            falhas.append(f'{prefixo}você não tem acesso a esta categoria de documento.')
-            continue
-        if categoria and categoria in inativas:
-            falhas.append(f'{prefixo}a categoria "{categorias[categoria]}" está desativada; escolha outra.')
+            erro_da_linha = 'você não tem acesso a esta categoria de documento.'
+        elif categoria and categoria in inativas:
+            erro_da_linha = f'a categoria "{categorias[categoria]}" está desativada; escolha outra.'
+        if erro_da_linha:
+            falhas.append(f'{prefixo}{erro_da_linha}')
+            resultados += [{'indice': indice, 'arquivo': f.name, 'ok': False, 'erro': erro_da_linha[:1].upper() + erro_da_linha[1:]}
+                           for f in arquivos]
             continue
         doc_type = tipos.get(request.POST.get(f'document_type{sufixo}') or '')
         custom_name = request.POST.get(f'document_name{sufixo}', '').strip()
-        for uploaded in request.FILES.getlist(f'file{sufixo}'):
+        for uploaded in arquivos:
             ok, err = _document_is_valid(uploaded)
             if not ok:
                 falhas.append(f'{prefixo}{err}')
+                resultados.append({'indice': indice, 'arquivo': uploaded.name, 'ok': False, 'erro': err})
                 continue
             documento = _store_user_document(target, uploaded, document_type=doc_type, document_name=custom_name,
                                              uploaded_by=request.user)
+            aviso = ''
             if categoria:
                 UserDocument.objects.filter(pk=documento.pk).update(categoria=categoria)
             elif not pode_ver_categoria(request.user, documento.categoria_efetiva):
                 escondidos.append(documento)
+                aviso = (f'Pelo nome, "{documento.display_name}" ficou em '
+                         f'"{categorias[documento.categoria_efetiva]}", que tem acesso restrito: você não vai vê-lo na lista.')
             enviados.append(documento)
+            resultados.append({'indice': indice, 'arquivo': uploaded.name, 'ok': True, 'id': documento.pk,
+                               'categoria': categoria or documento.categoria_efetiva, 'aviso': aviso})
 
-    for documento in escondidos:
-        messages.info(request, f'Pelo nome, "{documento.display_name}" ficou em '
-                               f'"{categorias[documento.categoria_efetiva]}", que tem acesso restrito: você não vai vê-lo na lista.')
     if enviados:
         nomes = ', '.join(d.display_name or d.original_filename for d in enviados[:5]) + (
             f' e mais {len(enviados) - 5}' if len(enviados) > 5 else '')
@@ -2994,6 +3022,13 @@ def admin_upload_user_document_view(request, user_id):
             f'{len(enviados)} documento(s) adicionado(s) ao colaborador {target.full_name} ({target.email}): {nomes}',
             request
         )
+    if em_json:
+        return JsonResponse({'ok': not falhas, 'enviados': len(enviados), 'falhas': falhas, 'resultados': resultados})
+
+    for documento in escondidos:
+        messages.info(request, f'Pelo nome, "{documento.display_name}" ficou em '
+                               f'"{categorias[documento.categoria_efetiva]}", que tem acesso restrito: você não vai vê-lo na lista.')
+    if enviados:
         messages.success(request, 'Documento adicionado com sucesso.' if len(enviados) == 1
                          else f'{len(enviados)} documentos adicionados.')
     for falha in falhas:

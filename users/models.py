@@ -669,6 +669,11 @@ class User(AbstractUser):
                                      verbose_name="Modelo de Contratação")
     branch_cnpj = models.CharField(max_length=20, blank=True, default='',
                                    verbose_name="CNPJ Filial")
+    # Empresa (razão social) à qual o colaborador está vinculado. Texto livre,
+    # com sugestões das empresas já conhecidas (users/empresas_contratacao.py).
+    # db_default: os outros servidores rodam o código antigo no mesmo banco.
+    empresa_contratacao = models.CharField(max_length=150, blank=True, default='', db_default='',
+                                           verbose_name="Empresa de contratação")
     salary = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True,
         verbose_name="Salário",
