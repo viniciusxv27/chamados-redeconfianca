@@ -36,23 +36,45 @@ def _deve_bater_ponto(user):
     não se inventa bloqueio.
     """
     try:
-        from django.core.cache import caches
-
-        from tangerino.middleware import (CACHE_DECISAO_SEGUNDOS, chave_da_decisao,
-                                          decidir_bloqueio)
+        from tangerino.middleware import decisao_da_jornada
 
         if user.is_superuser or getattr(user, 'hierarchy', '') == 'SUPERADMIN':
             return False
-
-        cache = caches['local']
-        chave = chave_da_decisao(user)
-        decisao = cache.get(chave)
-        if decisao is None:
-            decisao = decidir_bloqueio(user) or {}
-            cache.set(chave, decisao, CACHE_DECISAO_SEGUNDOS)
-        return bool(decisao)
+        return bool(decisao_da_jornada(user))
     except Exception:
         return False
+
+
+def pendentes(user):
+    """Popups no ar, para a audiência de ``user`` e ainda não concluídos, na ordem.
+
+    [{'id', 'modo', 'depois', 'acao'}] — dado pronto, guardado no cache por página
+    (core/cache_por_pagina.py): o mesmo cálculo servia ao bloqueio de curso e ao
+    gate, em toda página, com uma consulta por checker. Responder o popup, ler o
+    comunicado, assinar o documento, concluir a trilha etc. sobem a versão e a
+    lista é refeita na hora. Com bloqueante pendente, vale só 10 s (os checkers de
+    acess e rotina_adm têm cache próprio de 15 s no processo). Erro sobe para quem chama,
+    que trata como "nada pendente" (fail-open) — e nada é guardado.
+    """
+    from core.cache_por_pagina import guardado
+
+    def calcular():
+        from .models import PortalPopup
+        itens = []
+        # Sem prefetch: quando o popup é target_all (caso do clima), applies_to
+        # retorna sem tocar nas relações — prefetch aqui só adicionaria queries.
+        for popup in PortalPopup.objects.filter(is_active=True).order_by('order', 'id'):
+            if popup.is_within_window() and popup.applies_to(user) and not popup.is_completed_by(user):
+                itens.append({'id': popup.pk, 'modo': popup.blocking_mode, 'depois': popup.block_after,
+                              'acao': popup.action_url or ''})
+        return itens
+    return guardado(user, 'popups.pendentes', calcular, areas=('popups', 'acessos'),
+                    segundos=lambda itens: 10 if any(_bloqueia_agora(i) for i in itens) else 60)
+
+
+def _bloqueia_agora(item):
+    from .models import PortalPopup
+    return PortalPopup(blocking_mode=item['modo'], block_after=item['depois']).is_blocking_now()
 
 
 def tem_popup_bloqueante_pendente(user):
@@ -70,12 +92,7 @@ def tem_popup_bloqueante_pendente(user):
     if _e_superadmin(user):
         return False
     try:
-        from .models import PortalPopup
-        for popup in PortalPopup.objects.filter(is_active=True).order_by('order', 'id'):
-            if (popup.is_within_window() and popup.applies_to(user)
-                    and not popup.is_completed_by(user) and popup.is_blocking_now()):
-                return True
-        return False
+        return any(_bloqueia_agora(item) for item in pendentes(user))
     except Exception:
         return False
 
@@ -173,24 +190,10 @@ def _gate_dos_popups(request):
     try:
         from .models import PortalPopup
 
-        # Sem prefetch: quando o popup é target_all (caso do clima), applies_to
-        # retorna sem tocar nas relações — prefetch aqui só adicionaria queries
-        # desperdiçadas em toda página autenticada (DB remoto).
-        candidates = PortalPopup.objects.filter(is_active=True).order_by('order', 'id')
+        def on_action_page(item):
+            return bool(item['acao']) and path.startswith(item['acao'])
 
-        def on_action_page(popup):
-            return bool(popup.action_url) and path.startswith(popup.action_url)
-
-        pending = []
-        for popup in candidates:
-            if not popup.is_within_window():
-                continue
-            if not popup.applies_to(user):
-                continue
-            if popup.is_completed_by(user):
-                continue
-            pending.append(popup)
-
+        pending = pendentes(user)
         if not pending:
             return _com_popup_do_acess(empty, user, is_home)
 
@@ -198,17 +201,18 @@ def _gate_dos_popups(request):
         # Se o usuário está na página de ação do primeiro bloqueante pendente,
         # libera a navegação para ele concluir a tarefa — sem deixar um segundo
         # bloqueante prender justamente essa página.
-        for popup in pending:
-            if popup.is_blocking_now():
-                if on_action_page(popup):
+        for item in pending:
+            if _bloqueia_agora(item):
+                if on_action_page(item):
                     return empty
-                return {'portal_popup': popup, 'portal_popup_blocking': not so_pulavel}
+                return {'portal_popup': PortalPopup.objects.get(pk=item['id']),
+                        'portal_popup_blocking': not so_pulavel}
 
         # Nenhum bloqueante pendente: mostra o primeiro pulável, apenas na home.
         if is_home:
             first = pending[0]
             if not on_action_page(first):
-                return {'portal_popup': first, 'portal_popup_blocking': False}
+                return {'portal_popup': PortalPopup.objects.get(pk=first['id']), 'portal_popup_blocking': False}
         return empty
     except Exception:
         # Nunca prende o usuário no portal por erro nesta camada.

@@ -367,17 +367,21 @@ def rotulos_de(chaves):
 def granted_modules(user):
     """Conjunto de chaves liberadas individualmente para ``user``.
 
-    Cacheado na instância do usuário: o menu checa vários módulos por request e
-    isto vira uma consulta só. Falha para conjunto vazio (nunca derruba a tela).
+    Cacheado na instância do usuário (o menu checa vários módulos por request) e,
+    entre páginas, no cache por página. Falha para conjunto vazio (nunca derruba a tela).
     """
     if not (user and getattr(user, 'is_authenticated', False)):
         return set()
     cached = getattr(user, '_granted_modules_cache', None)
     if cached is None:
         try:
+            # Entre páginas: 60 s no cache por página (core/cache_por_pagina.py); liberar
+            # ou tirar um módulo sobe a versão de 'acessos' e vale na próxima página.
+            from core.cache_por_pagina import guardado
+
             from .models import UserModuleAccess
-            cached = set(UserModuleAccess.objects
-                         .filter(user=user).values_list('module_key', flat=True))
+            cached = set(guardado(user, 'acessos.modulos', lambda: sorted(
+                UserModuleAccess.objects.filter(user=user).values_list('module_key', flat=True))))
         except Exception:
             cached = set()
         try:
@@ -449,7 +453,10 @@ def e_do_grupo_gerentes(user):
     cached = getattr(user, '_e_do_grupo_gerentes_cache', None)
     if cached is None:
         try:
-            cached = user.communication_groups.filter(name__iexact=GRUPO_GERENTES).exists()
+            # Entre páginas: cache por página (mudar o grupo sobe a versão de 'acessos').
+            from core.cache_por_pagina import guardado
+            cached = bool(guardado(user, 'grupos.gerentes', lambda: user.communication_groups.filter(
+                name__iexact=GRUPO_GERENTES).exists()))
         except Exception:  # noqa: BLE001
             cached = False
         try:

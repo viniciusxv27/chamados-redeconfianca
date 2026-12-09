@@ -30,21 +30,34 @@ def _modulo_da_pagina(request):
     return config.label
 
 
+def _liberado_local(user):
+    """Cache da memória do processo (quando o cache por página não vale: Redis fora)."""
+    from .permissoes import pode_usar
+
+    chave = f'apresentacoes:menu:{user.pk}'
+    guardado = caches['local'].get(chave)
+    if guardado is None:
+        guardado = {'apresentacoes_liberado': pode_usar(user)}
+        caches['local'].set(chave, guardado, CACHE_SEGUNDOS)
+    return guardado['apresentacoes_liberado']
+
+
 def apresentacoes_menu(request):
     user = getattr(request, 'user', None)
     vazio = {'apresentacoes_liberado': False, 'apresentacoes_modulo_atual': ''}
     if not (user and user.is_authenticated):
         return vazio
-    chave = f'apresentacoes:menu:{user.pk}'
     try:
-        guardado = caches['local'].get(chave)
-        if guardado is None:
-            from .permissoes import pode_usar
+        # Só o "liberado" fica guardado (cache por página, core/cache_por_pagina.py): o
+        # módulo atual é desta página. Antes o dicionário inteiro ficava 60 s no menu e o
+        # atalho apontava para o módulo da primeira página aberta no minuto.
+        from core.cache_por_pagina import guardado
 
-            guardado = {'apresentacoes_liberado': pode_usar(user)}
-            caches['local'].set(chave, guardado, CACHE_SEGUNDOS)
-        return {**guardado, 'apresentacoes_modulo_atual':
-                _modulo_da_pagina(request) if guardado['apresentacoes_liberado'] else ''}
+        from .permissoes import pode_usar
+        liberado = bool(guardado(user, 'menu:apresentacoes', lambda: bool(pode_usar(user)),
+                                 segundos=CACHE_SEGUNDOS, reserva=lambda: _liberado_local(user)))
+        return {'apresentacoes_liberado': liberado,
+                'apresentacoes_modulo_atual': _modulo_da_pagina(request) if liberado else ''}
     except Exception as exc:                                    # noqa: BLE001 — o menu nunca derruba a página
         logger.warning('Menu das apresentações não carregou: %s', exc)
         return vazio
@@ -55,3 +68,6 @@ def limpar_cache_do_menu(user_ids):
         caches['local'].delete_many([f'apresentacoes:menu:{pk}' for pk in user_ids])
     except Exception:                                           # noqa: BLE001
         pass
+    from core.cache_por_pagina import subir_pessoa
+    for pk in user_ids:
+        subir_pessoa(pk)

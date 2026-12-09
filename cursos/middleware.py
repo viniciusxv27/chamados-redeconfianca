@@ -18,6 +18,30 @@ LIBERADOS = (
 )
 
 
+def deve_bloquear(usuario):
+    """O portal desta pessoa fica travado pelo curso vencido agora? (sem o SUPERADMIN, que nunca trava)"""
+    from .models import ConfiguracaoCursos
+    from .permissions import vencidos_sem_comprovante
+
+    cfg = ConfiguracaoCursos.get()
+    if not cfg.bloquear_navegacao:
+        return False
+    if cfg.e_gestor(usuario):
+        return False
+
+    # Ordem de prioridade: PRIMEIRO o comunicado, DEPOIS o curso.
+    # Enquanto houver um popup bloqueante pendente (ex.: comunicado
+    # obrigatório a ler), o bloqueio de curso cede a vez — senão as duas
+    # travas se mordem: o popup do comunicado cobre a tela do curso e,
+    # ao clicar para abrir o comunicado, este middleware jogava a pessoa
+    # de volta para /cursos/bloqueado/, sem nunca deixar concluir nenhum.
+    from portal_popups.context_processors import tem_popup_bloqueante_pendente
+    if tem_popup_bloqueante_pendente(usuario):
+        return False
+
+    return bool(vencidos_sem_comprovante(usuario, cfg))
+
+
 class BloqueioCursoMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -40,26 +64,13 @@ class BloqueioCursoMiddleware:
             return self.get_response(request)
 
         try:
-            from .models import ConfiguracaoCursos
-            from .permissions import vencidos_sem_comprovante
+            # A decisão fica 60 s no cache por página (core/cache_por_pagina.py) e cai
+            # na hora quando muda curso, comprovante, configuração, popup ou acesso.
+            from django.utils import timezone
 
-            cfg = ConfiguracaoCursos.get()
-            if not cfg.bloquear_navegacao:
-                return self.get_response(request)
-            if cfg.e_gestor(usuario):
-                return self.get_response(request)
-
-            # Ordem de prioridade: PRIMEIRO o comunicado, DEPOIS o curso.
-            # Enquanto houver um popup bloqueante pendente (ex.: comunicado
-            # obrigatório a ler), o bloqueio de curso cede a vez — senão as duas
-            # travas se mordem: o popup do comunicado cobre a tela do curso e,
-            # ao clicar para abrir o comunicado, este middleware jogava a pessoa
-            # de volta para /cursos/bloqueado/, sem nunca deixar concluir nenhum.
-            from portal_popups.context_processors import tem_popup_bloqueante_pendente
-            if tem_popup_bloqueante_pendente(usuario):
-                return self.get_response(request)
-
-            if vencidos_sem_comprovante(usuario, cfg):
+            from core.cache_por_pagina import guardado
+            if guardado(usuario, 'cursos.bloqueio', lambda: deve_bloquear(usuario),
+                        areas=('cursos', 'popups', 'acessos'), extra=timezone.localdate()):
                 return redirect(reverse('cursos:bloqueado'))
         except Exception as exc:                     # nunca derruba a navegação
             logger.warning('Bloqueio de curso ignorado por erro: %s', exc)

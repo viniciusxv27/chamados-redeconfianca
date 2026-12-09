@@ -167,6 +167,7 @@ c.get('/'); c.get('/')
 with CaptureQueriesContext(connection) as q1:
     c.get('/communications/')
 caches['local'].clear()
+caches['default'].clear()   # LocMem neste teste: o menu agora fica no cache por página (core/cache_por_pagina.py)
 with CaptureQueriesContext(connection) as q2:
     c.get('/communications/')
 t('com o menu guardado, a página faz bem menos consultas', len(q1) + 15 <= len(q2), (len(q1), len(q2)))

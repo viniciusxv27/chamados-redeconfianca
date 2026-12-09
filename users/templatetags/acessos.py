@@ -14,9 +14,14 @@ register = template.Library()
 
 @register.filter
 def tem_acesso(user, chave):
-    # O menu repete a mesma chave (até 3x na mesma página): uma ida ao gate por requisição.
+    # O menu repete a mesma chave (até 3x na mesma página): uma ida ao gate por requisição,
+    # e entre páginas o cache por página (core/cache_por_pagina.py): mudança de acesso,
+    # grupo ou setor sobe a versão de 'acessos' e o menu é refeito na hora. As views
+    # continuam perguntando ao gate de verdade (users.module_access.tem_acesso).
+    from core.cache_por_pagina import guardado
     from core.desempenho import memo_da_requisicao
-    return memo_da_requisicao(('tem_acesso', getattr(user, 'pk', None), chave), lambda: _tem_acesso(user, chave))
+    return memo_da_requisicao(('tem_acesso', getattr(user, 'pk', None), chave),
+                              lambda: guardado(user, f'tem:{chave}', lambda: _tem_acesso(user, chave)))
 
 
 @register.filter

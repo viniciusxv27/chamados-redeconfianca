@@ -9,7 +9,8 @@ Mesmo desenho do bloqueio de curso, com duas diferenças que vêm do pedido:
 
 O custo foi medido: a consulta só acontece quando existe alguma trilha com
 bloqueio ligado, e o resultado fica 60 s em cache por pessoa — em toda
-requisição logada, o caminho normal é um `get` no cache.
+requisição logada, o caminho normal é ler o pacote do cache por página
+(core/cache_por_pagina.py), que derruba a trava na hora quando a trilha muda.
 """
 import logging
 
@@ -63,6 +64,25 @@ def trilha_que_trava(user):
     return None
 
 
+def _trilha_que_trava_id(usuario):
+    try:
+        trilha = trilha_que_trava(usuario)
+        return trilha.id if trilha else 0
+    except Exception as exc:                              # nunca derruba a navegação
+        logger.warning('Bloqueio de trilha ignorado por erro: %s', exc)
+        return 0
+
+
+def _trava_local(usuario):
+    cache = caches['local']
+    chave = f'trilhas:trava:{usuario.id}'
+    travado = cache.get(chave)
+    if travado is None:
+        travado = _trilha_que_trava_id(usuario)
+        cache.set(chave, travado, SEGUNDOS)
+    return travado
+
+
 class BloqueioTrilhaMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -74,17 +94,17 @@ class BloqueioTrilhaMiddleware:
         if any(request.path.startswith(p) for p in LIBERADOS):
             return self.get_response(request)
 
-        cache = caches['local']
-        chave = f'trilhas:trava:{usuario.id}'
-        travado = cache.get(chave)
-        if travado is None:
-            try:
-                trilha = trilha_que_trava(usuario)
-                travado = trilha.id if trilha else 0
-            except Exception as exc:                      # nunca derruba a navegação
-                logger.warning('Bloqueio de trilha ignorado por erro: %s', exc)
-                travado = 0
-            cache.set(chave, travado, SEGUNDOS)
+        # 60 s no cache por página (core/cache_por_pagina.py), igual em todos os
+        # workers: concluir/assinar ou mudar a trilha derruba na hora. Fora dele
+        # (Redis fora), o cache local do processo, como antes.
+        try:
+            from core.cache_por_pagina import guardado
+            travado = guardado(usuario, 'trilhas.trava', lambda: _trilha_que_trava_id(usuario),
+                               areas=('trilhas', 'acessos'), segundos=SEGUNDOS, extra=timezone.localdate(),
+                               reserva=lambda: _trava_local(usuario))
+        except Exception as exc:                          # nunca derruba a navegação
+            logger.warning('Bloqueio de trilha ignorado por erro: %s', exc)
+            travado = 0
 
         if travado:
             return redirect(reverse('knowledge_trails:trail_blocked', args=[travado]))
@@ -92,5 +112,7 @@ class BloqueioTrilhaMiddleware:
 
 
 def limpar_cache(user_id):
-    """Chamado ao concluir/assinar, para a trava sair na hora."""
+    """Chamado ao concluir/assinar, para a trava sair na hora (em todos os workers)."""
     caches['local'].delete(f'trilhas:trava:{user_id}')
+    from core.cache_por_pagina import subir_pessoa
+    subir_pessoa(user_id)

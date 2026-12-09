@@ -9,9 +9,10 @@ cortam isso sem mudar regra nenhuma:
   página (middleware, menu e a view) vai ao banco uma vez só. Vale só durante a
   requisição; fora dela (thread, comando) calcula sempre.
 - ``menu_por_usuario``: o resultado de um context processor de menu fica 60 s
-  por pessoa na memória do processo. Mudança de acesso feita neste processo
-  apaga na hora (sinais abaixo); nos outros workers aparece em até 60 s. As
-  telas continuam conferindo o acesso de verdade a cada abertura.
+  por pessoa no cache por página (core/cache_por_pagina.py, Redis compartilhado
+  desde 09/12/2026). Mudança de acesso sobe a versão da área 'acessos' e o menu
+  é recalculado na próxima página, em qualquer worker. As telas continuam
+  conferindo o acesso de verdade a cada abertura.
 - ``CompressaoMiddleware``: HTML/JSON saem compactados (gzip). O portal sai do
   gunicorn direto, sem proxy compactando: ~300 KB por página viram ~60 KB.
 """
@@ -21,7 +22,6 @@ import re
 from decimal import Decimal
 from importlib import import_module
 
-from django.core.cache import caches
 from django.middleware.gzip import GZipMiddleware
 
 logger = logging.getLogger(__name__)
@@ -39,10 +39,16 @@ class MemoDaRequisicaoMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        token = _memo.set({})
+        d = {'cpp:request': request}           # o dono do cache por página (core/cache_por_pagina.py)
+        token = _memo.set(d)
         try:
             return self.get_response(request)
         finally:
+            try:
+                from core.cache_por_pagina import ao_fim_da_requisicao
+                ao_fim_da_requisicao(d)        # versões que subiram e o pacote recalculado
+            except Exception:  # noqa: BLE001 — nunca derruba a resposta
+                logger.warning('Cache por página: fim da requisição falhou', exc_info=True)
             _memo.reset(token)
 
 
@@ -81,8 +87,12 @@ def _simples(valor, fundo=0):
     return False
 
 
-def menu_por_usuario(caminho, segundos=MENU_SEGUNDOS):
-    """Embrulha o context processor ``caminho`` ('app.modulo.funcao') com o cache por pessoa."""
+def menu_por_usuario(caminho, segundos=MENU_SEGUNDOS, areas=('acessos',)):
+    """Embrulha o context processor ``caminho`` ('app.modulo.funcao') com o cache por pessoa.
+
+    Fica no pacote da pessoa (core/cache_por_pagina.py) enquanto a versão de ``areas``
+    não mudar. Só dado simples é guardado; o resto é calculado em toda página.
+    """
     modulo, nome = caminho.rsplit('.', 1)
     original = {}
 
@@ -95,21 +105,8 @@ def menu_por_usuario(caminho, segundos=MENU_SEGUNDOS):
         user = getattr(request, 'user', None)
         if not (user and user.is_authenticated):
             return _funcao()(request)
-        quando = getattr(user, 'updated_at', None)
-        chave = f'menu:{caminho}:{user.pk}:{quando.timestamp() if quando else ""}:{_geracao[0]}'
-        try:
-            guardado = caches['local'].get(chave)
-        except Exception:  # noqa: BLE001
-            guardado = None
-        if guardado is not None:
-            return guardado
-        resultado = _funcao()(request)
-        if isinstance(resultado, dict) and _simples(resultado):
-            try:
-                caches['local'].set(chave, resultado, segundos)
-            except Exception:  # noqa: BLE001
-                pass
-        return resultado
+        from core.cache_por_pagina import guardado
+        return guardado(user, f'menu:{caminho}', lambda: _funcao()(request), areas=areas, segundos=segundos)
 
     processador.__name__ = nome
     processador.__qualname__ = f'menu_por_usuario({caminho})'
@@ -123,6 +120,17 @@ APPS_DE_ACESSO = {
     'solicitacoes_dp', 'vendas', 'fibras', 'acompanhamento_fibras', 'contagem_caixa', 'cursos', 'curriculos',
     'rotina', 'rotina_adm', 'contas_pagar', 'auditoria_d1', 'quadro_hc', 'gestao_metas', 'uniformes',
     'feedback', 'assets', 'contestacao', 'cameras', 'carreira', 'tangerino', 'projects',
+    # 09/12/2026: módulos do menu que tinham cadastro de acesso fora da lista (só o
+    # modelo de acesso conta; m2m destes apps não apaga o menu de ninguém).
+    'limpeza', 'folhaponto', 'auditoria_sap', 'drive', 'renova', 'apresentacoes', 'advertencias', 'reunioes',
+    'maps',
+}
+# Nestes, qualquer m2m (quem está em qual grupo/setor) também conta.
+APPS_M2M = {
+    'users', 'auth', 'communications', 'impulso', 'cartoes', 'financeiro', 'acess', 'orcamentos',
+    'solicitacoes_dp', 'vendas', 'fibras', 'acompanhamento_fibras', 'contagem_caixa', 'cursos', 'curriculos',
+    'rotina', 'rotina_adm', 'contas_pagar', 'auditoria_d1', 'quadro_hc', 'gestao_metas', 'uniformes',
+    'feedback', 'assets', 'contestacao', 'cameras', 'carreira', 'tangerino', 'projects',
 }
 
 
@@ -132,7 +140,8 @@ APPS_DE_ACESSO = {
 # os de fora do padrão que também mexem no menu vão na lista de extras.
 _PADRAO_ACESSO = re.compile(r'acess|access|permiss|config|gestor|liberac|responsav|manager|settings|group|grupo|membro|agent',
                             re.I)
-_EXTRAS = {'users.sector', 'cursos.atribuicaocurso', 'cursos.comprovante', 'rotina.rotinagerencial'}
+_EXTRAS = {'users.sector', 'cursos.atribuicaocurso', 'cursos.comprovante', 'rotina.rotinagerencial',
+           'rotina.atividaderotina', 'projects.supportcategory'}
 _modelos_de_acesso = None
 
 
@@ -152,9 +161,19 @@ def _mudou_acesso(sender, **kwargs):
     meta = getattr(sender, '_meta', None)
     if meta is None or meta.app_label not in APPS_DE_ACESSO:
         return
-    # m2m: quem está em qual grupo/setor (o "sender" é a tabela do meio).
-    if kwargs.get('action') is not None or _e_de_acesso(meta):
-        _geracao[0] += 1
+    acao = kwargs.get('action')
+    if acao is not None:
+        # m2m: quem está em qual grupo/setor (o "sender" é a tabela do meio).
+        if not acao.startswith('post_'):
+            return
+        dono = getattr(meta, 'auto_created', None)
+        if not (meta.app_label in APPS_M2M or (dono and _e_de_acesso(dono._meta))):
+            return
+    elif not _e_de_acesso(meta):
+        return
+    _geracao[0] += 1
+    from core.cache_por_pagina import subir
+    subir(area='acessos')
 
 
 def ligar_sinais():
@@ -162,6 +181,8 @@ def ligar_sinais():
     post_save.connect(_mudou_acesso, dispatch_uid='rc_menu_geracao_save')
     post_delete.connect(_mudou_acesso, dispatch_uid='rc_menu_geracao_delete')
     m2m_changed.connect(_mudou_acesso, dispatch_uid='rc_menu_geracao_m2m')
+    from core.cache_por_pagina import ligar_sinais as ligar_cache_por_pagina
+    ligar_cache_por_pagina()
 
 
 # --------------------------------------------------------------------------

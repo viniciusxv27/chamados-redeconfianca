@@ -28,5 +28,11 @@ carreira__carreira_menu = menu_por_usuario('carreira.context_processors.carreira
 uniformes__uniformes_menu = menu_por_usuario('uniformes.context_processors.uniformes_menu')
 advertencias__advertencias_menu = menu_por_usuario('advertencias.context_processors.advertencias_menu')
 gestao_metas__gestao_metas_menu = menu_por_usuario('gestao_metas.context_processors.gestao_metas_menu')
-apresentacoes__apresentacoes_menu = menu_por_usuario('apresentacoes.context_processors.apresentacoes_menu')
 users__comissionamento_menu = menu_por_usuario('users.context_processors_commission.comissionamento_menu')
+
+# 09/12/2026: os que ainda iam ao banco em toda página (medido no cache por página).
+notifications__user_support_sectors = menu_por_usuario('notifications.context_processors.user_support_sectors')
+tangerino__tangerino_gate = menu_por_usuario('tangerino.context_processors.tangerino_gate', areas=('acessos', 'ponto'))
+rotina__rotina_menu = menu_por_usuario('rotina.context_processors.rotina_menu')
+acompanhamento_fibras__acompanhamento_fibras_menu = menu_por_usuario(
+    'acompanhamento_fibras.context_processors.acompanhamento_fibras_menu')

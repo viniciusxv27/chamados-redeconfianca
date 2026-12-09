@@ -25,6 +25,17 @@ LIBERADOS = (
 )
 
 
+def checa_ferias(usuario):
+    """O bloqueio de férias vale para esta pessoa? (configuração ligada e módulo liberado)"""
+    from core.cache_por_pagina import guardado
+
+    def calcular():
+        from .models import ConfiguracaoTangerino
+        config = ConfiguracaoTangerino.get()
+        return bool(config.bloquear_navegacao_ferias and config.libera_ferias(usuario))
+    return guardado(usuario, 'ponto.ferias', calcular, areas=('ponto', 'acessos'))
+
+
 class BloqueioFeriasMiddleware:
     """Redireciona colaboradores de férias para a tela de aviso."""
 
@@ -60,9 +71,9 @@ class BloqueioFeriasMiddleware:
         try:
             # O bloqueio é opcional e vale apenas para quem tem o módulo
             # liberado — quem está fora do grupo nem sabe que ele existe.
-            from .models import ConfiguracaoTangerino
-            config = ConfiguracaoTangerino.get()
-            if not (config.bloquear_navegacao_ferias and config.libera_ferias(usuario)):
+            # A resposta fica 60 s no cache por página (cai quando a configuração
+            # do ponto ou o acesso mudam).
+            if not checa_ferias(usuario):
                 return self.get_response(request)
 
             if esta_de_ferias(usuario):
@@ -109,11 +120,35 @@ def chave_da_decisao(user):
 
 
 def limpar_decisao(user):
-    """Chamado depois de bater ponto, para o portal liberar na hora."""
+    """Chamado depois de bater ponto, para o portal liberar na hora (em todos os workers)."""
     try:
         _cache().delete(chave_da_decisao(user))
     except Exception:                                  # cache indisponível
         pass
+    from core.cache_por_pagina import subir_pessoa
+    subir_pessoa(getattr(user, 'pk', None))
+
+
+def decisao_da_jornada(user):
+    """A decisão de ``decidir_bloqueio`` ({} = livre), guardada 60 s por pessoa.
+
+    No cache por página (core/cache_por_pagina.py), igual em todos os workers:
+    bater o ponto (``limpar_decisao``) ou mudar a configuração derruba na hora.
+    Fora dele (outra pessoa, Redis fora), o cache local do processo, como antes.
+    """
+    from django.utils import timezone
+
+    from core.cache_por_pagina import guardado
+
+    def local():
+        chave = chave_da_decisao(user)
+        decisao = _cache().get(chave)
+        if decisao is None:
+            decisao = decidir_bloqueio(user) or {}
+            _cache().set(chave, decisao, CACHE_DECISAO_SEGUNDOS)
+        return decisao
+    return guardado(user, 'ponto.jornada', lambda: decidir_bloqueio(user) or {}, areas=('ponto', 'acessos'),
+                    segundos=CACHE_DECISAO_SEGUNDOS, extra=timezone.localdate(), reserva=local)
 
 
 def _trabalha_hoje(user):
@@ -197,11 +232,7 @@ class BloqueioJornadaMiddleware:
             return self.get_response(request)
 
         try:
-            chave = chave_da_decisao(usuario)
-            decisao = _cache().get(chave)
-            if decisao is None:
-                decisao = decidir_bloqueio(usuario) or {}
-                _cache().set(chave, decisao, CACHE_DECISAO_SEGUNDOS)
+            decisao = decisao_da_jornada(usuario)
             if decisao:
                 return redirect(reverse('tangerino:bloqueado'))
         except Exception as exc:                       # nunca derruba a navegação
