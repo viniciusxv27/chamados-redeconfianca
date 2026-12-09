@@ -743,13 +743,14 @@
                     ${ver ? `<a class="wm-icone-botao" href="${esc(urlAnexo(msg, a, true))}" target="_blank" rel="noopener" title="Abrir"><i class="far fa-eye"></i></a>` : ''}
                     <a class="wm-icone-botao" href="${esc(urlAnexo(msg, a, false))}" title="Baixar"><i class="fas fa-download"></i></a></div>`;
             }).join('')}</div>` : ''}
-            <div id="wmConversa" class="wm-conversa" hidden></div>
             <div class="wm-quadro mt-4"><iframe title="Conteúdo do e-mail" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals" referrerpolicy="no-referrer"></iframe></div>
             <div class="wm-responder-rapido">
                 <button type="button" class="wm-botao" data-ler="responder"><i class="fas fa-reply"></i>Responder</button>
                 ${(msg.para || []).length + (msg.cc || []).length > 1 ? '<button type="button" class="wm-botao" data-ler="todos"><i class="fas fa-reply-all"></i>Responder a todos</button>' : ''}
                 <button type="button" class="wm-botao" data-ler="encaminhar"><i class="fas fa-share"></i>Encaminhar</button>
             </div>
+            <!-- Histórico da conversa depois do conteúdo (09/12/2026: "O conteudo do email deve vir antes do historico da conversa") -->
+            <div id="wmConversa" class="wm-conversa" hidden></div>
         </article></div>`;
         montarIframe($('iframe', leituraEl), msg.documento);
         $('.wm-leitura-rolagem', leituraEl).scrollTop = 0;

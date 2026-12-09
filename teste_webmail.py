@@ -979,7 +979,7 @@ try:
     caixa_html = c.get('/email/').content.decode()
     t('caixa: botão "Pastas e regras" e as URLs novas', 'data-wm="organizar"' in caixa_html
       and '/email/api/regras/salvar/' in caixa_html and '/email/api/pastas/renomear/' in caixa_html
-      and 'webmail.js?v=19' in caixa_html)
+      and 'webmail.js?v=20' in caixa_html)
     t('caixa: atalho no e-mail aberto e botão "Aplicar agora"', 'Sempre mover e-mails deste remetente para' in js
       and 'Aplicar agora às mensagens que já estão na caixa' in js and 'function mostrarOrganizar' in js)
 
