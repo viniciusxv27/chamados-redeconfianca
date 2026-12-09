@@ -322,3 +322,134 @@ def resumo_semana(modelo):
         i = j + 1
     return ' · '.join(partes)
 
+
+
+# ─── Gravar na Sólides (09/12/2026) ──────────────────────────────────────────
+# A API cria escala (POST /work-schedule/register; não altera nem apaga) e troca a escala de uma pessoa a
+# partir de uma data (POST /employee-work-schedule/register). Nasce desligado
+# (ConfiguracaoTangerino.escala_solides_ativo) e só o DP (ou o SUPERADMIN) grava. Tudo vai para o
+# EnvioEscalaSolides, com o que foi mandado e o que voltou.
+
+DIA_PARA_SOLIDES = {v: k for k, v in SOLIDES_PARA_DIA.items()}
+
+
+def gravacao_ligada():
+    return bool(ConfiguracaoTangerino.get().escala_solides_ativo)
+
+
+def pode_gravar(user):
+    return gravacao_ligada() and e_dp(user)
+
+
+def _millis(t):
+    return (t.hour * 60 + t.minute) * 60000 if t else None
+
+
+def corpo_da_escala(modelo):
+    """O modelo no formato do POST /work-schedule/register. Dia de folga não vai (é assim na Sólides)."""
+    dias = []
+    for d in modelo.dias.order_by('dia_semana'):
+        if d.folga or not d.turnos():
+            continue
+        linha = {'day': DIA_PARA_SOLIDES[d.dia_semana]}
+        for n in (1, 2, 3):
+            a, b = getattr(d, f'entrada{n}'), getattr(d, f'saida{n}')
+            if a and b:
+                linha[f'startShift{n}'], linha[f'endShift{n}'] = _millis(a), _millis(b)
+        if d.intervalo_inicio and d.intervalo_fim:
+            linha['startMainInterval'], linha['endMainInterval'] = _millis(d.intervalo_inicio), _millis(d.intervalo_fim)
+        linha['intervalPreAssigned1And2'] = bool(d.pre_assinalado_1_2)
+        linha['intervalPreAssigned2And3'] = bool(d.pre_assinalado_2_3)
+        dias.append(linha)
+    return {'name': modelo.nome, 'standard': bool(modelo.padrao_empresa), 'ignoreHoliday': bool(modelo.ignorar_feriado),
+            'preAssignedInterval': bool(modelo.intervalo_pre_assinalado),
+            'showIntradayInTimeSheet': bool(modelo.intrajornada_na_folha), 'workScheduleTimetableList': dias}
+
+
+def _registrar(tipo, autor, modelo=None, colaborador=None, escala_id=None, inicio=None, ok=False, enviado=None,
+               resposta=''):
+    from .models import EnvioEscalaSolides
+    return EnvioEscalaSolides.objects.create(tipo=tipo, autor=autor, modelo=modelo, colaborador=colaborador,
+                                             tangerino_escala_id=escala_id, inicio=inicio, ok=ok,
+                                             enviado=enviado or {}, resposta=str(resposta)[:4000])
+
+
+def criar_na_solides(modelo, autor):
+    """Cria na Sólides a escala do modelo e liga o modelo a ela. Devolve (ok, mensagem)."""
+    from . import client
+    from .models import EnvioEscalaSolides
+
+    if not pode_gravar(autor):
+        return False, 'A gravação de escala na Sólides está desligada ou você não é do DP.'
+    if modelo.tangerino_id:
+        return False, 'Este modelo já está ligado a uma escala da Sólides (a API não altera escala existente).'
+    dias = [d for d in modelo.dias.all() if not d.folga and d.turnos()]
+    if not dias:
+        return False, 'O modelo não tem nenhum dia de trabalho.'
+    for d in dias:
+        for a, b in d.turnos():
+            if b <= a:
+                return False, (f'{d.get_dia_semana_display()}: turno que passa da meia-noite. '
+                               'Crie esta escala direto na Sólides e ligue o modelo a ela.')
+    try:
+        existentes = {(e.get('name') or '').strip().upper(): e['id'] for e in escalas_da_solides()}
+    except client.TangerinoError as exc:
+        return False, f'Não consegui ler as escalas da Sólides: {exc}'
+    if modelo.nome.strip().upper() in existentes:
+        return False, (f'Já existe na Sólides uma escala chamada "{modelo.nome}" '
+                       f'(#{existentes[modelo.nome.strip().upper()]}). Ligue o modelo a ela ou mude o nome.')
+    corpo = corpo_da_escala(modelo)
+    try:
+        resposta = client.criar_escala(corpo)
+    except client.TangerinoError as exc:
+        _registrar(EnvioEscalaSolides.CRIAR, autor, modelo, enviado=corpo, resposta=exc)
+        return False, f'A Sólides recusou: {exc}'
+    novo_id = (resposta or {}).get('id') if isinstance(resposta, dict) else None
+    _registrar(EnvioEscalaSolides.CRIAR, autor, modelo, escala_id=novo_id, ok=bool(novo_id), enviado=corpo,
+               resposta=resposta)
+    if not novo_id:
+        return False, 'A Sólides respondeu sem o número da escala criada: confira lá antes de tentar de novo.'
+    ModeloEscala.objects.filter(pk=modelo.pk).update(tangerino_id=novo_id, atualizado_por=autor)
+    modelo.tangerino_id = novo_id
+    return True, f'Escala "{modelo.nome}" criada na Sólides (#{novo_id}).'
+
+
+def trocar_na_solides(modelo, inicio, autor):
+    """Passa as pessoas do modelo para a escala dele na Sólides a partir de ``inicio``.
+
+    Pula quem não tem cadastro ligado à Sólides e quem já está nessa escala. Devolve (trocadas, puladas, erros).
+    """
+    from django.utils import timezone as tz
+
+    from . import client
+    from .models import EnvioEscalaSolides
+
+    if not pode_gravar(autor):
+        return 0, 0, ['A gravação de escala na Sólides está desligada ou você não é do DP.']
+    if not modelo.tangerino_id:
+        return 0, 0, ['O modelo ainda não tem escala na Sólides: crie ou ligue antes.']
+    if inicio < tz.localdate():
+        return 0, 0, ['A data de início não pode ser no passado (mexeria em folha já apurada).']
+    try:
+        atual = {f.get('id'): (f.get('currentWorkSchedule') or {}).get('id')
+                 for f in client.listar_funcionarios(usar_cache=False)}
+    except client.TangerinoError as exc:
+        return 0, 0, [f'Não consegui ler os funcionários da Sólides: {exc}']
+    trocadas, puladas, erros = 0, 0, []
+    for ligacao in modelo.pessoas.select_related('colaborador'):
+        u = ligacao.colaborador
+        emp = u.tangerino_employee_id
+        if not emp or atual.get(emp) == modelo.tangerino_id:
+            puladas += 1
+            continue
+        enviado = {'employeeId': emp, 'workScheduleId': modelo.tangerino_id, 'startDate': inicio.isoformat()}
+        try:
+            resposta = client.trocar_escala_funcionario(emp, modelo.tangerino_id, inicio)
+        except client.TangerinoError as exc:
+            _registrar(EnvioEscalaSolides.TROCAR, autor, modelo, u, modelo.tangerino_id, inicio, False, enviado, exc)
+            erros.append(f'{u.get_full_name() or u.username}: {exc}')
+            continue
+        _registrar(EnvioEscalaSolides.TROCAR, autor, modelo, u, modelo.tangerino_id, inicio, True, enviado,
+                   resposta if not isinstance(resposta, dict) else {k: resposta.get(k) for k in ('id', 'startDate')})
+        trocadas += 1
+    return trocadas, puladas, erros

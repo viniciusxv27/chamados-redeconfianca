@@ -35,6 +35,20 @@ mudar, o Departamento Pessoal recebe um pedido para ajustar na Sólides.
     </div>
 </div>
 
+<div class="tg-card p-3 mb-4 flex flex-wrap items-center gap-3 text-sm {% if gravacao_ligada %}border-emerald-200 bg-emerald-50{% endif %}" data-solides-chave>
+    <i class="fas {% if gravacao_ligada %}fa-cloud-arrow-up text-emerald-600{% else %}fa-lock text-gray-400{% endif %}"></i>
+    <div class="min-w-0 flex-1">
+        <p class="font-semibold text-gray-800">Gravar na Sólides: {% if gravacao_ligada %}ligado{% else %}desligado{% endif %}</p>
+        <p class="text-xs text-gray-500">Ligado, o DP{% if setor_dp %} ({{ setor_dp.name }}){% endif %} cria na Sólides a escala de um modelo e passa as pessoas dele para essa escala a partir de uma data. A API da Sólides só cria escala: alterar ou apagar uma que já existe continua sendo lá. Mudança de uma semana só continua pelos pedidos ao DP.</p>
+    </div>
+    {% if e_superadmin %}
+    <form method="post" action="{% url 'tangerino:escala_modelos_solides_chave' %}"{% if not gravacao_ligada %} onsubmit="return confirm('Ligar a gravação de escalas na Sólides? O DP passa a criar escalas e trocar a escala das pessoas lá pelo portal.')"{% endif %}>
+        {% csrf_token %}<input type="hidden" name="ligar" value="{% if gravacao_ligada %}0{% else %}1{% endif %}">
+        <button class="px-3 py-1.5 text-xs font-semibold rounded-lg {% if gravacao_ligada %}border border-gray-300 bg-white text-gray-700 hover:bg-gray-50{% else %}bg-emerald-600 text-white hover:bg-emerald-700{% endif %}">{% if gravacao_ligada %}Desligar{% else %}Ligar{% endif %}</button>
+    </form>
+    {% endif %}
+</div>
+
 {% if solides is not None %}
 <form method="post" action="{% url 'tangerino:escala_modelos_importar' %}" class="tg-card p-4 mb-4" data-importar>
     {% csrf_token %}

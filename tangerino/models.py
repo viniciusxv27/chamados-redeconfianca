@@ -82,6 +82,11 @@ class ConfiguracaoTangerino(models.Model):
         'users.Sector', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
         verbose_name='Setor que controla os ajustes',
         help_text='Quem tem este setor como setor principal aprova os pedidos e edita o ponto de qualquer pessoa.')
+    # Modelos de escala gravados na Sólides (09/12/2026): criar a escala e trocar a escala das pessoas
+    # a partir de uma data. Nasce desligado; o SUPERADMIN liga em /ponto/escala/modelos/.
+    escala_solides_ativo = models.BooleanField(
+        default=False, db_default=False, verbose_name='Gravar modelos de escala na Sólides',
+        help_text='Ligado: o DP cria na Sólides a escala de um modelo e troca a escala das pessoas dele.')
 
     almoco_minimo_minutos = models.PositiveSmallIntegerField(
         default=60, verbose_name='Duração mínima do intervalo (minutos)',
@@ -1242,3 +1247,31 @@ class PedidoEscalaDP(models.Model):
 
     def __str__(self):
         return f'{self.colaborador} · semana de {self.semana_inicio:%d/%m/%Y} · {self.get_status_display()}'
+
+
+class EnvioEscalaSolides(models.Model):
+    """Cada gravação de escala feita pelo portal na Sólides, com o que foi mandado e o que voltou."""
+
+    CRIAR, TROCAR = 'CRIAR_ESCALA', 'TROCAR_ESCALA'
+    TIPOS = [(CRIAR, 'Criou a escala na Sólides'), (TROCAR, 'Trocou a escala da pessoa na Sólides')]
+
+    tipo = models.CharField(max_length=15, choices=TIPOS)
+    modelo = models.ForeignKey(ModeloEscala, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='envios_solides')
+    colaborador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    tangerino_escala_id = models.BigIntegerField(null=True, blank=True)
+    inicio = models.DateField(null=True, blank=True, help_text='A partir de quando vale a troca de escala.')
+    ok = models.BooleanField(default=False, db_default=False)
+    enviado = models.JSONField(default=dict, blank=True)
+    resposta = models.TextField(blank=True, default='', db_default='')
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Envio de escala para a Sólides'
+        verbose_name_plural = 'Envios de escala para a Sólides'
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} · {"ok" if self.ok else "erro"} · {self.criado_em:%d/%m/%Y %H:%M}'

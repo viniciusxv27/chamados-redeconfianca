@@ -216,6 +216,88 @@ try:
     difs = modelos_escala.diferencas(modelo, [(segunda, False, True, (None, None, None, None))])
     t('feriado ignorado', difs == [])
 
+    print('== GRAVAR NA SÓLIDES (simulada) ==')
+    from tangerino.models import EnvioEscalaSolides
+    falso_post = mock.MagicMock(side_effect=AssertionError('chamada real à Sólides'))
+    with mock.patch('tangerino.client._request', falso_post):
+        cfg.escala_solides_ativo = False
+        cfg.save()
+        r = c.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        t('desligado: não cria', ModeloEscala.objects.get(pk=tarde.pk).tangerino_id is None
+          and not falso_post.called)
+        r = cg.post('/ponto/escala/modelos/solides-chave/', {'ligar': '1'})
+        cfg.refresh_from_db()
+        t('gerente não liga a chave', not cfg.escala_solides_ativo)
+        cd2 = Client(); cd2.force_login(dp)
+        cd2.post('/ponto/escala/modelos/solides-chave/', {'ligar': '1'})
+        cfg.refresh_from_db()
+        t('DP não liga a chave (só SUPERADMIN)', not cfg.escala_solides_ativo)
+        c.post('/ponto/escala/modelos/solides-chave/', {'ligar': '1'})
+        cfg.refresh_from_db()
+        t('SUPERADMIN liga', cfg.escala_solides_ativo)
+    cfg.ajustes_setor = setor_dp
+    cfg.save()
+
+    corpo = modelos_escala.corpo_da_escala(tarde)
+    seg_ = [d for d in corpo['workScheduleTimetableList'] if d['day'] == 2][0]
+    t('corpo: segunda = dia 2, 13h–22h em ms', seg_['startShift1'] == H(13) and seg_['endShift1'] == H(22))
+    t('corpo: domingo (folga) fica de fora', all(d['day'] != 1 for d in corpo['workScheduleTimetableList'])
+      and len(corpo['workScheduleTimetableList']) == 6)
+    t('corpo: opções', corpo['showIntradayInTimeSheet'] is True and corpo['ignoreHoliday'] is False
+      and corpo['name'] == 'ZZ Tarde')
+
+    cd2 = Client(); cd2.force_login(dp)
+    with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[{'id': 1, 'name': 'zz tarde'}]), \
+         mock.patch('tangerino.client.criar_escala') as criar:
+        r = cd2.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        t('nome repetido na Sólides: não cria', not criar.called and 'Já existe na Sólides' in
+          cd2.get(r['Location']).content.decode())
+    with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[ESCALA_SOLIDES]), \
+         mock.patch('tangerino.client.criar_escala', return_value={'id': 990777, 'name': 'ZZ Tarde'}) as criar:
+        t('gerente não cria', cg.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/').status_code == 302
+          and not criar.called)
+        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        tarde.refresh_from_db()
+        t('DP cria e liga o modelo', criar.call_count == 1 and tarde.tangerino_id == 990777)
+        t('registra o envio', EnvioEscalaSolides.objects.filter(modelo=tarde, tipo='CRIAR_ESCALA', ok=True,
+                                                                tangerino_escala_id=990777).exists())
+        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        t('não cria duas vezes', criar.call_count == 1)
+
+    colab2.tangerino_employee_id = 77770002
+    colab2.save(update_fields=['tangerino_employee_id'])
+    with mock.patch('tangerino.client.listar_funcionarios', return_value=[
+            {'id': 77770002, 'currentWorkSchedule': {'id': 990001}}]), \
+         mock.patch('tangerino.client.trocar_escala_funcionario', return_value={'id': 5}) as trocar:
+        ontem = (date.today() - timedelta(days=1)).isoformat()
+        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': ontem})
+        t('data no passado recusada', not trocar.called)
+        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()})
+        t('troca a escala da pessoa', trocar.call_count == 1 and trocar.call_args[0] == (77770002, 990777, segunda))
+        t('registra a troca', EnvioEscalaSolides.objects.filter(tipo='TROCAR_ESCALA', colaborador=colab2, ok=True,
+                                                                inicio=segunda).exists())
+    with mock.patch('tangerino.client.listar_funcionarios', return_value=[
+            {'id': 77770002, 'currentWorkSchedule': {'id': 990777}}]), \
+         mock.patch('tangerino.client.trocar_escala_funcionario') as trocar:
+        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()})
+        t('quem já está na escala fica como está', not trocar.called)
+    from tangerino.client import TangerinoError
+    with mock.patch('tangerino.client.listar_funcionarios', return_value=[
+            {'id': 77770002, 'currentWorkSchedule': {'id': 1}}]), \
+         mock.patch('tangerino.client.trocar_escala_funcionario', side_effect=TangerinoError('400 inválido')):
+        r = cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()},
+                     follow=True)
+        t('erro da Sólides aparece e fica registrado', '400 inválido' in r.content.decode()
+          and EnvioEscalaSolides.objects.filter(tipo='TROCAR_ESCALA', ok=False).exists())
+    html = cd2.get(f'/ponto/escala/modelos/{tarde.pk}/').content.decode()
+    t('tela mostra a escala ligada e os envios', '#990777' in html and 'Envios para a Sólides' in html)
+
+    print('== SALVAR O MODELO NÃO TIRA QUEM ENTROU PELA SÓLIDES ==')
+    ModeloEscalaPessoa.objects.update_or_create(colaborador=gerente, defaults={'modelo': tarde})
+    with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
+        c.post(f'/ponto/escala/modelos/{tarde.pk}/', {**dados, 'pessoas': [str(colab2.id)]})
+    t('gerente ligado por fora continua', ModeloEscalaPessoa.objects.filter(colaborador=gerente, modelo=tarde).exists())
+
     print('== SEM SETOR DO DP: VAI PARA O SUPERADMIN ==')
     cfg.ajustes_setor = None
     cfg.save()

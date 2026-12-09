@@ -786,6 +786,22 @@ def invalidar_cache_marcacoes(employee_id, dia=None):
         cache.delete(f"tangerino:marcacoes:{alvo}:{inicio_semana}:{dia}")
 
 
+# ─── Escalas (gravação, 09/12/2026) ─────────────────────────────────────────
+# Do Swagger público da Sólides (employer /v2/api-docs). A API só CRIA escala (não há PUT nem DELETE)
+# e troca a escala de uma pessoa a partir de uma data. A "escala livre" (dia a dia) pede login web
+# (cabeçalho TNG-WEB-TOKEN) e não funciona com o token da integração.
+
+def criar_escala(corpo):
+    """POST /work-schedule/register — devolve a escala criada (com o ``id`` novo). Erro propaga."""
+    return _post(EMPLOYER_BASE, '/work-schedule/register', corpo)
+
+
+def trocar_escala_funcionario(employee_id, work_schedule_id, inicio):
+    """POST /employee-work-schedule/register — a pessoa passa para a escala a partir de ``inicio`` (date)."""
+    return _post(EMPLOYER_BASE, '/employee-work-schedule/register', {
+        'employeeId': int(employee_id), 'workScheduleId': int(work_schedule_id), 'startDate': para_millis(inicio)})
+
+
 # ─── Diagnóstico ─────────────────────────────────────────────────────────────
 
 def testar_conexao():

@@ -20,6 +20,51 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
 {% endblock %}
 
 {% block tg_conteudo %}
+{% if modelo.pk %}
+<section class="tg-card p-4 mb-4 {% if pode_gravar %}border-emerald-200{% endif %}" data-solides-acoes>
+    <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-cloud-arrow-up text-cyan-600 mr-1.5"></i>Na Sólides</h2>
+    {% if modelo.tangerino_id %}
+    <p class="text-[13px] text-gray-600 mt-1">Ligado à escala <strong>#{{ modelo.tangerino_id }}</strong> da Sólides. {{ com_solides }} de {{ modelo.pessoas.count }} pessoa(s) deste modelo têm cadastro ligado à Sólides.</p>
+    {% else %}
+    <p class="text-[13px] text-gray-600 mt-1">Este modelo ainda não tem escala na Sólides.</p>
+    {% endif %}
+    {% if not gravacao_ligada %}
+    <p class="text-xs text-gray-500 mt-2"><i class="fas fa-lock mr-1"></i>A gravação na Sólides está desligada (o SUPERADMIN liga na lista de modelos). Por enquanto o DP faz lá à mão.</p>
+    {% elif not pode_gravar %}
+    <p class="text-xs text-gray-500 mt-2"><i class="fas fa-lock mr-1"></i>Só o Departamento Pessoal{% if setor_dp %} ({{ setor_dp.name }}){% endif %} grava na Sólides.</p>
+    {% elif not modelo.tangerino_id %}
+    <form method="post" action="{% url 'tangerino:escala_modelo_criar_solides' modelo.pk %}" class="mt-2"
+          onsubmit="return confirm('Criar na Sólides a escala &quot;{{ modelo.nome|escapejs }}&quot; com os horários salvos deste modelo? A Sólides não deixa alterar nem apagar pela integração: depois, só lá.')">
+        {% csrf_token %}
+        <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><i class="fas fa-plus"></i>Criar esta escala na Sólides</button>
+        <span class="block text-xs text-gray-500 mt-1">Usa os horários e as opções salvos (salve antes se mudou algo abaixo).</span>
+    </form>
+    {% else %}
+    <form method="post" action="{% url 'tangerino:escala_modelo_trocar_solides' modelo.pk %}" class="mt-2 flex flex-wrap items-end gap-2"
+          onsubmit="return confirm('Trocar na Sólides a escala das pessoas deste modelo a partir da data escolhida? Isso muda o cálculo do ponto delas a partir dessa data.')">
+        {% csrf_token %}
+        <label class="text-sm"><span class="block text-xs font-semibold text-gray-600">Vale a partir de</span>
+            <input type="date" name="inicio" required min="{{ hoje|date:'Y-m-d' }}" value="{{ proxima_segunda|date:'Y-m-d' }}" class="mt-1 border border-gray-300 rounded-lg px-3 py-1.5 text-sm"></label>
+        <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><i class="fas fa-user-clock"></i>Passar as pessoas para esta escala na Sólides</button>
+        <span class="block w-full text-xs text-gray-500">Quem já está nessa escala ou não tem cadastro ligado à Sólides fica como está. Data no passado não é aceita.</span>
+    </form>
+    {% endif %}
+    {% if envios %}
+    <details class="mt-3">
+        <summary class="text-xs text-cyan-700 cursor-pointer hover:underline">Envios para a Sólides ({{ envios|length }})</summary>
+        <ul class="mt-2 space-y-1 text-[12px]">
+            {% for e in envios %}
+            <li class="flex flex-wrap gap-x-2"><span class="{% if e.ok %}text-emerald-700{% else %}text-red-600{% endif %} font-semibold">{% if e.ok %}ok{% else %}erro{% endif %}</span>
+                <span class="text-gray-700">{{ e.get_tipo_display }}{% if e.colaborador %} · {{ e.colaborador.get_full_name }}{% endif %}{% if e.inicio %} · a partir de {{ e.inicio|date:"d/m/Y" }}{% endif %}</span>
+                <span class="text-gray-400">{{ e.criado_em|date:"d/m/Y H:i" }} · {{ e.autor.get_full_name|default:"—" }}</span>
+                {% if not e.ok %}<span class="w-full text-red-600 break-words">{{ e.resposta|truncatechars:200 }}</span>{% endif %}</li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+</section>
+{% endif %}
+
 <form method="post" class="space-y-4" id="meForm">
     {% csrf_token %}
     <section class="tg-card p-4 space-y-3">

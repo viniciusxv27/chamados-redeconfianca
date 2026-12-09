@@ -768,7 +768,7 @@ def escala(request):
         modelos = modelos_escala.modelos_das_pessoas([c.id for c in colaboradores])
         contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas, modelos)
         contexto['vindas_do_modelo'] = sum(1 for l in contexto['grade'] if l.get('do_modelo'))
-        contexto['pode_modelos'] = escala_svc.e_gestor_global(request.user)
+        contexto['pode_modelos'] = escala_svc.e_gestor_global(request.user) or modelos_escala.e_dp(request.user)
         # Pessoa sem cadastro pode ser atrelada a um usuário PADRÃO do setor dela (03/12/2026).
         candidatos = {}
         for linha in contexto['grade']:
@@ -1099,9 +1099,10 @@ def _so_gestor_global(view):
 
     @wraps(view)
     def _view(request, *args, **kwargs):
-        if not escala_svc.e_gestor_global(request.user):
+        from . import modelos_escala
+        if not (escala_svc.e_gestor_global(request.user) or modelos_escala.e_dp(request.user)):
             messages.error(request, 'Só quem gere todas as escalas (SUPERADMIN, Administração e os gestores '
-                                    'globais de escala) cuida dos modelos.')
+                                    'globais de escala) e o Departamento Pessoal cuidam dos modelos.')
             return redirect('tangerino:escala')
         return view(request, *args, **kwargs)
     return login_required(_view)
@@ -1122,7 +1123,9 @@ def escala_modelos(request):
         m.resumo = modelos_escala.resumo_semana(m)
     contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos,
                 'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
-                'integracao_ativa': integracao_ativa(), 'setor_dp': modelos_escala.setor_dp()}
+                'integracao_ativa': integracao_ativa(), 'setor_dp': modelos_escala.setor_dp(),
+                'gravacao_ligada': modelos_escala.gravacao_ligada(), 'pode_gravar': modelos_escala.pode_gravar(request.user),
+                'e_superadmin': modelos_escala.e_superadmin(request.user)}
     if request.GET.get('importar'):
         try:
             ja = set(ModeloEscala.objects.exclude(tangerino_id=None).values_list('tangerino_id', flat=True))
@@ -1180,7 +1183,12 @@ def escala_modelo_form(request, pk=None):
     from .models import ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa
 
     modelo = get_object_or_404(ModeloEscala, pk=pk) if pk else ModeloEscala()
-    pessoas_disponiveis = list(escala_svc.colaboradores_geridos(request.user))
+    if escala_svc.e_gestor_global(request.user):
+        pessoas_disponiveis = list(escala_svc.colaboradores_geridos(request.user))
+    else:  # DP: as mesmas pessoas que o gestor global escala
+        pessoas_disponiveis = list(get_user_model().objects.filter(hierarchy='PADRAO', is_active=True)
+                                   .exclude(communication_groups__name__iexact=escala_svc.GERENTES_GROUP)
+                                   .select_related('sector').distinct().order_by('first_name', 'last_name'))
     if request.method == 'POST':
         p = request.POST
         modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
@@ -1204,7 +1212,9 @@ def escala_modelo_form(request, pk=None):
             if not erros:
                 permitidos = {u.id for u in pessoas_disponiveis}
                 escolhidos = {int(v) for v in p.getlist('pessoas') if v.isdigit()} & permitidos
-                ModeloEscalaPessoa.objects.filter(modelo=modelo).exclude(colaborador_id__in=escolhidos).delete()
+                # Só tira quem aparecia na lista: gente ligada por fora dela (pela Sólides) fica.
+                (ModeloEscalaPessoa.objects.filter(modelo=modelo, colaborador_id__in=permitidos)
+                 .exclude(colaborador_id__in=escolhidos).delete())
                 for uid in escolhidos:
                     ModeloEscalaPessoa.objects.update_or_create(colaborador_id=uid, defaults={
                         'modelo': modelo, 'definido_por': request.user})
@@ -1234,11 +1244,68 @@ def escala_modelo_form(request, pk=None):
         escalas_solides = [{'id': e['id'], 'nome': e.get('name') or ''} for e in modelos_escala.escalas_da_solides()]
     except TangerinoError:
         escalas_solides = []
+    from datetime import timedelta as _td
+    hoje = timezone.localdate()
+    envios = list(modelo.envios_solides.select_related('colaborador', 'autor')[:30]) if modelo.pk else []
+    com_solides = (modelo.pessoas.exclude(colaborador__tangerino_employee_id=None).count() if modelo.pk else 0)
     return render(request, 'tangerino/escala_modelo_form.html', {
+        'gravacao_ligada': modelos_escala.gravacao_ligada(), 'pode_gravar': modelos_escala.pode_gravar(request.user),
+        'envios': envios, 'com_solides': com_solides, 'hoje': hoje,
+        'proxima_segunda': hoje + _td(days=7 - hoje.weekday()),
         'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelo': modelo, 'dias_form': dias_form,
         'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
         'pessoas': pessoas, 'escalas_solides': escalas_solides, 'setor_dp': modelos_escala.setor_dp(),
     })
+
+
+@_so_gestor_global
+@require_POST
+def escala_modelos_solides_chave(request):
+    """SUPERADMIN liga/desliga a gravação dos modelos de escala na Sólides."""
+    from . import modelos_escala
+    if not modelos_escala.e_superadmin(request.user):
+        messages.error(request, 'Só o SUPERADMIN liga a gravação na Sólides.')
+        return redirect('tangerino:escala_modelos')
+    cfg = ConfiguracaoTangerino.get()
+    cfg.escala_solides_ativo = request.POST.get('ligar') == '1'
+    cfg.atualizado_por = request.user
+    cfg.save(update_fields=['escala_solides_ativo', 'atualizado_por', 'atualizado_em'])
+    messages.success(request, 'Gravação na Sólides ligada.' if cfg.escala_solides_ativo
+                     else 'Gravação na Sólides desligada.')
+    return redirect('tangerino:escala_modelos')
+
+
+@_so_gestor_global
+@require_POST
+def escala_modelo_criar_solides(request, pk):
+    """Cria na Sólides a escala do modelo (só modelo sem escala ligada)."""
+    from . import modelos_escala
+    from .models import ModeloEscala
+    modelo = get_object_or_404(ModeloEscala, pk=pk)
+    ok_, msg = modelos_escala.criar_na_solides(modelo, request.user)
+    (messages.success if ok_ else messages.error)(request, msg)
+    return redirect('tangerino:escala_modelo_editar', pk=modelo.pk)
+
+
+@_so_gestor_global
+@require_POST
+def escala_modelo_trocar_solides(request, pk):
+    """Passa as pessoas do modelo para a escala dele na Sólides a partir da data escolhida."""
+    from . import modelos_escala
+    from .models import ModeloEscala
+    modelo = get_object_or_404(ModeloEscala, pk=pk)
+    inicio = parse_date(request.POST.get('inicio') or '')
+    if not inicio:
+        messages.error(request, 'Escolha a data a partir da qual vale a escala.')
+        return redirect('tangerino:escala_modelo_editar', pk=modelo.pk)
+    trocadas, puladas, erros = modelos_escala.trocar_na_solides(modelo, inicio, request.user)
+    if trocadas:
+        messages.success(request, f'{trocadas} pessoa(s) passaram para a escala na Sólides a partir de {inicio:%d/%m/%Y}.')
+    if puladas:
+        messages.info(request, f'{puladas} pessoa(s) ficaram como estavam (já nessa escala ou sem cadastro na Sólides).')
+    for e in erros[:10]:
+        messages.error(request, e)
+    return redirect('tangerino:escala_modelo_editar', pk=modelo.pk)
 
 
 def _dias_do_post(p):
