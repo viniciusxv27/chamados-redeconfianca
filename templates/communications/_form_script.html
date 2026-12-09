@@ -1,0 +1,224 @@
+{% comment %}
+JS comum de criar e editar comunicado: editor (formatação, cor, colar link), cor do título,
+"Enviar para todos", busca na lista de pessoas e o resumo do topo. Incluir uma vez, no fim.
+{% endcomment %}
+<script>
+// Mesmos limites do servidor (communications/views.py, LIMITE_DO_ANEXO).
+var LIMITE_DO_ANEXO = { imagem: 20, video: 100, pdf: 30, documento: 20 };
+var ROTULO_DO_ANEXO = { imagem: 'imagem', video: 'vídeo', pdf: 'PDF', documento: 'Word/Excel' };
+
+function tipoDoAnexo(file) {
+    const nome = (file.name || '').toLowerCase();
+    if (file.type === 'application/pdf' || nome.endsWith('.pdf')) return 'pdf';
+    if (/\.(docx?|xlsx?|csv)$/.test(nome)) return 'documento';
+    if ((file.type || '').startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/.test(nome)) return 'video';
+    if (/\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/.test(nome)) return 'imagem';
+    if (!/\.[a-z0-9]+$/.test(nome) && /^image\/(jpeg|png|gif|webp|heic|heif)$/.test(file.type || '')) return 'imagem';
+    return null;
+}
+
+function iconeDoDocumento(nome) {
+    nome = (nome || '').toLowerCase();
+    if (/\.docx?$/.test(nome)) return { icone: 'fa-file-word', cor: 'text-blue-600', fundo: 'bg-blue-50 border-blue-100', rotulo: 'Word' };
+    if (nome.endsWith('.csv')) return { icone: 'fa-file-csv', cor: 'text-emerald-600', fundo: 'bg-emerald-50 border-emerald-100', rotulo: 'CSV' };
+    return { icone: 'fa-file-excel', cor: 'text-emerald-600', fundo: 'bg-emerald-50 border-emerald-100', rotulo: 'Excel' };
+}
+
+function tamanhoLegivel(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 102400 ? 1 : 0).replace('.', ',') + ' KB';
+    return (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+}
+
+// O que impede o arquivo de entrar (mesma regra do servidor) — ou null.
+function problemaDoArquivo(file) {
+    var tipo = tipoDoAnexo(file);
+    if (!tipo) return '"' + file.name + '" não é um tipo aceito (imagem, vídeo, PDF, Word ou Excel).';
+    var limite = LIMITE_DO_ANEXO[tipo];
+    if (file.size > limite * 1024 * 1024) {
+        return '"' + file.name + '" tem ' + (file.size / 1024 / 1024).toFixed(0) + ' MB — o limite para ' + ROTULO_DO_ANEXO[tipo] + ' é ' + limite + ' MB.';
+    }
+    return null;
+}
+
+function escapar(texto) {
+    var d = document.createElement('div');
+    d.textContent = texto;
+    return d.innerHTML;
+}
+
+// Rich Text Editor
+function formatText(command) {
+    document.execCommand(command, false, null);
+    document.getElementById('message-editor').focus();
+    syncContent();
+}
+
+// ── Cor do texto ────────────────────────────────────────────────────────────
+// O corpo é um editor rich text, então a cor vai no próprio HTML da mensagem.
+// O título é um campo simples: a cor fica num campo separado do comunicado.
+var ULTIMA_SELECAO = null;
+
+function guardarSelecao() {
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount) ULTIMA_SELECAO = sel.getRangeAt(0).cloneRange();
+}
+
+function corDoCorpo(cor) {
+    var editor = document.getElementById('message-editor');
+    editor.focus();
+    // Clicar no seletor de cor tira o foco do editor e apaga a seleção;
+    // por isso ela é guardada antes e devolvida aqui.
+    if (ULTIMA_SELECAO) {
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(ULTIMA_SELECAO);
+    }
+    var vazia = window.getSelection().isCollapsed;
+    document.execCommand('styleWithCSS', false, true);
+    document.execCommand('foreColor', false, cor);
+    syncContent();
+    if (vazia) {
+        // Sem nada selecionado, a cor vale para o que for digitado a seguir.
+        editor.focus();
+    }
+}
+
+function syncContent() {
+    var editor = document.getElementById('message-editor');
+    var hiddenTextarea = document.getElementById('message');
+    if (editor && hiddenTextarea) { hiddenTextarea.value = editor.innerHTML; }
+}
+
+function handlePaste(event) {
+    event.preventDefault();
+    var paste = (event.clipboardData || window.clipboardData).getData('text');
+    // URL colada sozinha já entra clicável — é assim que quase todo link
+    // chega ao comunicado. O resto continua entrando como texto puro.
+    if (typeof rcLinkDePaste === 'function' && rcLinkDePaste(paste)) return;
+    document.execCommand('insertText', false, paste);
+    syncContent();
+}
+
+// "Enviar para todos" esconde a escolha de pessoas e grupos (e desmarca).
+function toggleRecipients() {
+    var sendToAll = document.getElementById('send_to_all');
+    var recipientsSection = document.getElementById('recipients-section');
+    if (!sendToAll || !recipientsSection) return;
+    if (sendToAll.checked) {
+        recipientsSection.style.display = 'none';
+        document.querySelectorAll('input[name="recipients"]').forEach(function (c) { c.required = false; c.checked = false; });
+        document.querySelectorAll('input[name="communication_groups"]').forEach(function (c) { c.checked = false; });
+    } else {
+        recipientsSection.style.display = 'block';
+    }
+    if (window.rcResumo) window.rcResumo();
+}
+
+(function () {
+    var editor = document.getElementById('message-editor');
+    if (editor) {
+        ['keyup', 'mouseup', 'blur'].forEach(function (ev) { editor.addEventListener(ev, guardarSelecao); });
+        editor.addEventListener('input', syncContent);
+    }
+
+    var picker = document.getElementById('body_color_picker');
+    if (picker) picker.addEventListener('input', function () { corDoCorpo(picker.value); });
+
+    // Atalhos para as cores mais usadas — o seletor completo continua ali para qualquer cor.
+    var atalhos = document.getElementById('body_color_atalhos');
+    if (atalhos) {
+        ['#DC2626', '#EA580C', '#16A34A', '#2563EB', '#7C3AED', '#111827'].forEach(function (cor) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.title = cor;
+            b.className = 'w-4 h-4 rounded-full border border-gray-300 hover:scale-110 transition-transform';
+            b.style.backgroundColor = cor;
+            b.addEventListener('click', function () { corDoCorpo(cor); });
+            atalhos.appendChild(b);
+        });
+    }
+
+    // Título
+    var campoTitulo = document.getElementById('title');
+    var seletorTitulo = document.getElementById('title_color_picker');
+    var guardado = document.getElementById('title_color');
+    var limpar = document.getElementById('title_color_reset');
+    function pintarTitulo(cor) {
+        guardado.value = cor || '';
+        campoTitulo.style.color = cor || '';
+        campoTitulo.style.fontWeight = cor ? '600' : '';
+    }
+    if (seletorTitulo) seletorTitulo.addEventListener('input', function () { pintarTitulo(seletorTitulo.value); });
+    if (limpar) limpar.addEventListener('click', function () { pintarTitulo(''); });
+    // Já vem com cor quando é edição de um comunicado existente.
+    if (guardado && guardado.value) pintarTitulo(guardado.value);
+
+    // Busca na lista de pessoas (nome, e-mail ou setor).
+    var busca = document.querySelector('[data-busca-pessoas]');
+    var pessoas = [].slice.call(document.querySelectorAll('[data-pessoa]'));
+    var semResultado = document.querySelector('[data-busca-vazia]');
+    function normalizar(t) { return (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    pessoas.forEach(function (p) { p.dataset.pessoaBusca = normalizar(p.dataset.pessoa); });
+    if (busca) {
+        busca.addEventListener('input', function () {
+            var termo = normalizar(busca.value.trim());
+            var vistos = 0;
+            pessoas.forEach(function (p) {
+                var mostra = !termo || p.dataset.pessoaBusca.indexOf(termo) !== -1;
+                p.hidden = !mostra;
+                if (mostra) vistos++;
+            });
+            if (semResultado) semResultado.classList.toggle('hidden', vistos > 0);
+        });
+        // Enter na busca não envia o formulário.
+        busca.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    }
+
+    // Resumo do topo: para quem vai, quantos anexos, o que está ligado.
+    var paraQuem = document.querySelector('[data-resumo-para]');
+    var anexosResumo = document.querySelector('[data-resumo-anexos]');
+    var contaPessoas = document.querySelector('[data-conta-pessoas]');
+    window.rcResumo = function () {
+        var todos = document.getElementById('send_to_all');
+        var nPessoas = document.querySelectorAll('input[name="recipients"]:checked').length;
+        var nGrupos = document.querySelectorAll('input[name="communication_groups"]:checked').length;
+        var grupoAntigo = document.getElementById('custom_group');
+        if (grupoAntigo && grupoAntigo.value) nGrupos += 1;
+        if (contaPessoas) contaPessoas.textContent = nPessoas ? (nPessoas + (nPessoas === 1 ? ' selecionada' : ' selecionadas')) : '';
+        if (paraQuem) {
+            var partes = [];
+            if (todos && todos.checked) partes.push('Todos');
+            else {
+                if (nGrupos) partes.push(nGrupos + (nGrupos === 1 ? ' grupo' : ' grupos'));
+                if (nPessoas) partes.push(nPessoas + (nPessoas === 1 ? ' pessoa' : ' pessoas'));
+            }
+            paraQuem.textContent = partes.length ? partes.join(' + ') : 'Ninguém ainda';
+        }
+        if (anexosResumo && typeof window.rcContarAnexos === 'function') {
+            var n = window.rcContarAnexos();
+            anexosResumo.textContent = n ? String(n) : 'Nenhum';
+        }
+        var algum = false;
+        document.querySelectorAll('[data-resumo-opcao]').forEach(function (chip) {
+            var caixa = document.getElementById(chip.dataset.resumoOpcao);
+            chip.hidden = !(caixa && caixa.checked);
+            if (!chip.hidden) algum = true;
+        });
+        var nada = document.querySelector('[data-resumo-nada]');
+        if (nada) nada.hidden = algum;
+    };
+    document.addEventListener('change', function (e) {
+        if (e.target && e.target.matches && e.target.matches('input, select')) window.rcResumo();
+    });
+    window.rcResumo();
+
+    // Voltou para a página pelo "voltar" do navegador: o botão de enviar destrava.
+    window.addEventListener('pageshow', function () {
+        document.querySelectorAll('[data-form-comunicado] button[type="submit"][disabled]').forEach(function (b) {
+            b.disabled = false;
+            if (b.dataset.rotulo) b.innerHTML = b.dataset.rotulo;
+        });
+    });
+})();
+</script>

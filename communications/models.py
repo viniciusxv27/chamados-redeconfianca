@@ -150,6 +150,17 @@ class Communication(models.Model):
     def created_by(self):
         """Alias para sender por compatibilidade"""
         return self.sender
+
+    # Os dois usam images.all(): aproveitam o prefetch_related('images') da home e da lista.
+    @property
+    def anexos_do_carrossel(self):
+        """Imagem, vídeo e PDF — o que aparece no carrossel."""
+        return [a for a in self.images.all() if a.no_carrossel]
+
+    @property
+    def anexos_documentos(self):
+        """Word e Excel — só na lista de anexos (não têm como aparecer no carrossel)."""
+        return [a for a in self.images.all() if a.e_documento]
     
     def is_active(self):
         """Verifica se o comunicado está ativo no momento"""
@@ -322,22 +333,58 @@ class CommunicationRead(models.Model):
 # Anexo do comunicado (18/11/2026): além de imagem, vídeo e PDF. O arquivo continua no
 # mesmo campo ``image`` (no banco é só o caminho; a validação de imagem do ImageField
 # só roda em formulário, e este campo não passa por nenhum) — o tipo vem da extensão,
-# que ``upload_communication_attachment`` preserva. Sem migração.
+# que ``upload_communication_attachment`` preserva.
+# 09/12/2026: também Word e Excel (tipo "documento"), que não entram no carrossel — vão
+# para a lista de anexos, com Visualizar/Baixar pelo portal. O nome e o tamanho do
+# arquivo passaram a ser guardados no envio (antes o nome virava uuid e se perdia).
+EXTENSOES_IMAGEM = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif', '.heic', '.heif')
 EXTENSOES_VIDEO = ('.mp4', '.webm', '.mov', '.m4v', '.ogv')
 EXTENSOES_PDF = ('.pdf',)
+EXTENSOES_WORD = ('.doc', '.docx')
+EXTENSOES_EXCEL = ('.xls', '.xlsx', '.csv')
+EXTENSOES_DOCUMENTO = EXTENSOES_WORD + EXTENSOES_EXCEL
+# O que tem prévia na tela (o .doc e o .xls antigos são binários: só baixar).
+EXTENSOES_COM_PREVIA = ('.docx', '.xlsx', '.csv')
 TIPOS_DE_VIDEO = {'.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm',
                   '.mov': 'video/quicktime', '.ogv': 'video/ogg'}
+TIPOS_DE_ARQUIVO = {
+    '.pdf': 'application/pdf',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.csv': 'text/csv; charset=utf-8',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif',
+    '.webp': 'image/webp', '.bmp': 'image/bmp', '.avif': 'image/avif', '.heic': 'image/heic',
+    '.heif': 'image/heif', **TIPOS_DE_VIDEO,
+}
 
 
 def tipo_do_anexo(nome):
-    """'pdf', 'video' ou 'imagem', pela extensão do arquivo."""
+    """'pdf', 'video', 'documento' (Word/Excel) ou 'imagem', pela extensão do arquivo."""
     import os
     ext = os.path.splitext(nome or '')[1].lower()
     if ext in EXTENSOES_PDF:
         return 'pdf'
     if ext in EXTENSOES_VIDEO:
         return 'video'
+    if ext in EXTENSOES_DOCUMENTO:
+        return 'documento'
     return 'imagem'
+
+
+def tamanho_legivel(n):
+    """1536 → "1,5 KB" (vazio quando não se sabe)."""
+    if n is None:
+        return ''
+    if n < 1024:
+        return f'{n} B'
+    for unidade in ('KB', 'MB', 'GB'):
+        n /= 1024
+        if n < 1024 or unidade == 'GB':
+            casas = 0 if n >= 100 else 1
+            return f'{n:.{casas}f} {unidade}'.replace('.', ',')
+    return ''
 
 
 class CommunicationImage(models.Model):
@@ -353,6 +400,11 @@ class CommunicationImage(models.Model):
         verbose_name="Imagem"
     )
     caption = models.CharField(max_length=200, blank=True, verbose_name="Legenda")
+    # Nome do arquivo como a pessoa enviou (o caminho guardado vira uuid) e o tamanho em
+    # bytes — a lista de anexos mostra os dois sem ir ao MinIO. Anexos antigos ficam vazios.
+    nome_arquivo = models.CharField(max_length=255, blank=True, default='', db_default='',
+                                    verbose_name="Nome do arquivo")
+    tamanho = models.PositiveBigIntegerField(null=True, blank=True, verbose_name="Tamanho (bytes)")
     order = models.PositiveIntegerField(default=0, verbose_name="Ordem")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Criado em")
     
@@ -363,6 +415,11 @@ class CommunicationImage(models.Model):
     
     def __str__(self):
         return f"Imagem {self.order + 1} - {self.communication.title}"
+
+    @property
+    def extensao(self):
+        import os
+        return os.path.splitext((self.image.name if self.image else '') or '')[1].lower()
 
     @property
     def tipo(self):
@@ -381,14 +438,85 @@ class CommunicationImage(models.Model):
         return self.tipo == 'pdf'
 
     @property
+    def e_documento(self):
+        return self.tipo == 'documento'
+
+    @property
+    def no_carrossel(self):
+        """Imagem, vídeo e PDF aparecem no carrossel; Word e Excel só na lista de anexos."""
+        return self.tipo != 'documento'
+
+    @property
     def tipo_do_video(self):
-        import os
-        return TIPOS_DE_VIDEO.get(os.path.splitext(self.image.name or '')[1].lower(), 'video/mp4')
+        return TIPOS_DE_VIDEO.get(self.extensao, 'video/mp4')
+
+    @property
+    def tipo_do_arquivo(self):
+        return TIPOS_DE_ARQUIVO.get(self.extensao, 'application/octet-stream')
+
+    @property
+    def rotulo(self):
+        """Como a lista de anexos chama o tipo do arquivo."""
+        ext = self.extensao
+        if ext in EXTENSOES_WORD:
+            return 'Word'
+        if ext == '.csv':
+            return 'CSV'
+        if ext in EXTENSOES_EXCEL:
+            return 'Excel'
+        return {'pdf': 'PDF', 'video': 'Vídeo'}.get(self.tipo, 'Imagem')
+
+    @property
+    def icone(self):
+        """Classe do Font Awesome e cor do ícone na lista de anexos."""
+        ext = self.extensao
+        if ext in EXTENSOES_WORD:
+            return 'fa-file-word text-blue-600'
+        if ext == '.csv':
+            return 'fa-file-csv text-emerald-600'
+        if ext in EXTENSOES_EXCEL:
+            return 'fa-file-excel text-emerald-600'
+        return {'pdf': 'fa-file-pdf text-red-500', 'video': 'fa-file-video text-indigo-500'}.get(
+            self.tipo, 'fa-file-image text-amber-500')
+
+    @property
+    def ver_na_tela(self):
+        """Como o "Visualizar" abre: 'imagem', 'pdf', 'video', 'previa' (docx/xlsx/csv) ou '' (só baixar)."""
+        if self.tipo in ('imagem', 'pdf', 'video'):
+            return self.tipo
+        return 'previa' if self.extensao in EXTENSOES_COM_PREVIA else ''
 
     @property
     def nome(self):
-        """O que a tela mostra do arquivo: a legenda ou, sem ela, o tipo."""
-        return self.caption or {'pdf': 'Documento PDF', 'video': 'Vídeo'}.get(self.tipo, 'Imagem')
+        """O que a tela mostra do arquivo: a legenda, o nome do arquivo ou, sem os dois, o tipo."""
+        import os
+        if self.caption:
+            return self.caption
+        if self.nome_arquivo:
+            return os.path.splitext(self.nome_arquivo)[0] or self.nome_arquivo
+        return {'pdf': 'Documento PDF', 'video': 'Vídeo', 'documento': f'Arquivo {self.rotulo}'}.get(
+            self.tipo, 'Imagem')
+
+    @property
+    def nome_para_baixar(self):
+        """Nome do arquivo no download: o original, ou a legenda com a extensão."""
+        import re
+        if self.nome_arquivo:
+            return self.nome_arquivo
+        base = re.sub(r'[\\/:*?"<>|\r\n]+', ' ', self.caption or '').strip()[:80]
+        return f'{base or "comunicado-" + str(self.communication_id)}{self.extensao}'
+
+    @property
+    def tamanho_legivel(self):
+        """Tamanho para a tela. Anexo antigo (sem o tamanho guardado) pergunta ao storage uma
+        vez e guarda; se o storage não responder, fica vazio."""
+        if self.tamanho is None and self.pk and self.image:
+            try:
+                self.tamanho = self.image.size
+                type(self).objects.filter(pk=self.pk).update(tamanho=self.tamanho)
+            except Exception:  # noqa: BLE001 — a lista não cai por causa do tamanho
+                return ''
+        return tamanho_legivel(self.tamanho)
 
 
 class CommunicationComment(models.Model):

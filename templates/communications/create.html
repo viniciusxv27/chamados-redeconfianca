@@ -4,751 +4,324 @@
 {% block title %}Criar Comunicado - Rede de Confiança{% endblock %}
 
 {% block extra_css %}
-<link href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" rel="stylesheet">
-<style>
-    .primary { background-color: #f97316; }
-    .primary:hover { background-color: #ea580c; }
-    
-    /* Estilos específicos para o cropper - melhorados para Safari/macOS */
-    #crop-container {
-        position: relative;
-        width: 100%;
-        background: #f9fafb;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    
-    #crop-img {
-        max-width: 100%;
-        max-height: 100%;
-        display: block !important;
-    }
-    
-    /* Melhorias para Safari e dispositivos Apple */
-    .cropper-container {
-        direction: ltr !important;
-        font-size: 0 !important;
-        line-height: 0 !important;
-        position: relative !important;
-        -ms-touch-action: none !important;
-        touch-action: none !important;
-        -webkit-user-select: none !important;
-        -moz-user-select: none !important;
-        -ms-user-select: none !important;
-        user-select: none !important;
-    }
-    
-    .cropper-container img {
-        display: block !important;
-        height: 100% !important;
-        image-orientation: 0deg !important;
-        max-height: none !important;
-        max-width: none !important;
-        min-height: 0 !important;
-        min-width: 0 !important;
-        width: 100% !important;
-    }
-    
-    .cropper-wrap-box,
-    .cropper-canvas,
-    .cropper-drag-box,
-    .cropper-crop-box,
-    .cropper-modal {
-        bottom: 0 !important;
-        left: 0 !important;
-        position: absolute !important;
-        right: 0 !important;
-        top: 0 !important;
-    }
-    
-    .cropper-drag-box {
-        background-color: inherit !important;
-        opacity: 0 !important;
-    }
-    
-    .cropper-modal {
-        background-color: #000 !important;
-        opacity: 0.5 !important;
-    }
-    
-    .cropper-view-box {
-        display: block !important;
-        height: 100% !important;
-        outline: 1px solid #39f !important;
-        outline-color: rgba(51, 153, 255, 0.75) !important;
-        overflow: hidden !important;
-        width: 100% !important;
-    }
-    
-    .cropper-dashed {
-        border: 0 dashed #eee !important;
-        display: block !important;
-        opacity: 0.5 !important;
-        position: absolute !important;
-    }
-    
-    .cropper-dashed.dashed-h {
-        border-bottom-width: 1px !important;
-        border-top-width: 1px !important;
-        height: calc(100% / 3) !important;
-        left: 0 !important;
-        top: calc(100% / 3) !important;
-        width: 100% !important;
-    }
-    
-    .cropper-dashed.dashed-v {
-        border-left-width: 1px !important;
-        border-right-width: 1px !important;
-        height: 100% !important;
-        left: calc(100% / 3) !important;
-        top: 0 !important;
-        width: calc(100% / 3) !important;
-    }
-    
-    .cropper-center {
-        display: block !important;
-        height: 0 !important;
-        left: 50% !important;
-        opacity: 0.75 !important;
-        position: absolute !important;
-        top: 50% !important;
-        width: 0 !important;
-    }
-    
-    .cropper-face,
-    .cropper-line,
-    .cropper-point {
-        display: block !important;
-        height: 100% !important;
-        opacity: 0.1 !important;
-        position: absolute !important;
-        width: 100% !important;
-    }
-    
-    .cropper-face {
-        background-color: #fff !important;
-        left: 0 !important;
-        top: 0 !important;
-    }
-    
-    .cropper-line {
-        background-color: #39f !important;
-    }
-    
-    .cropper-point {
-        background-color: #39f !important;
-        height: 5px !important;
-        opacity: 0.75 !important;
-        width: 5px !important;
-    }
-    
-    /* Melhores controles para trackpad do Mac */
-    .cropper-container {
-        -webkit-transform: translateZ(0);
-        transform: translateZ(0);
-    }
-    
-    /* Estilos para drag and drop de reordenação */
-    .draggable-item {
-        transition: all 0.2s ease;
-        cursor: move;
-    }
-    
-    .draggable-item:hover {
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-        transform: translateY(-2px);
-    }
-    
-    .draggable-item.dragging {
-        opacity: 0.4;
-    }
-    
-    .draggable-item.drag-over {
-        border-color: #f97316 !important;
-        border-width: 2px !important;
-        background-color: #fff7ed;
-    }
-</style>
+{% include 'communications/_form_estilo.html' %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
 <script src="{% static 'js/editor-link.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
-<div class="min-h-screen bg-gray-50 py-6">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <!-- Header -->
-        <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6">
-            <div class="px-6 py-4">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-center">
-                        <i class="fas fa-plus-circle text-primary text-2xl mr-3"></i>
-                        <div>
-                            <h1 class="text-2xl font-bold text-gray-900">Criar Novo Comunicado</h1>
-                            <p class="text-sm text-gray-600">Compartilhe informações importantes com sua equipe</p>
-                        </div>
+{% comment %}
+Visual da home (09/12/2026): topo rc-hero com o resumo do que vai ser enviado, seções em
+cartão e opções ao lado. Os campos e nomes do formulário são os mesmos de antes
+(create_communication_view). O editor de recorte de imagem saiu: nada o abria.
+{% endcomment %}
+<div class="max-w-6xl mx-auto px-4 sm:px-0">
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-5">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-3" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div class="min-w-0">
+                    <p class="rc-hero-suave text-xs font-semibold uppercase tracking-wide"><i class="fas fa-bullhorn mr-1"></i>Comunicados</p>
+                    <h1 class="text-2xl sm:text-3xl font-bold mt-1">Novo comunicado</h1>
+                    <p class="rc-hero-suave text-sm mt-1">Compartilhe informações importantes com a sua equipe.</p>
+                </div>
+                <a href="{% url 'communications:communications_list' %}" data-rc-pop
+                   class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-orange-600 font-semibold text-sm shadow hover:shadow-md transition-shadow">
+                    <i class="fas fa-arrow-left"></i> Voltar
+                </a>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 mt-5">
+                <div style="--i: 1" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3 min-w-0">
+                    <span class="block text-base sm:text-lg font-bold leading-tight break-words" data-resumo-para>Ninguém ainda</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-user-group mr-1"></i>Para quem</span>
+                </div>
+                <div style="--i: 2" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3 min-w-0">
+                    <span class="block text-base sm:text-lg font-bold" data-resumo-anexos>Nenhum</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-paperclip mr-1"></i>Anexos</span>
+                </div>
+                <div style="--i: 3" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3 min-w-0 col-span-2 sm:col-span-1">
+                    <div class="flex flex-wrap gap-1 min-h-[1.75rem] items-center">
+                        <span class="rc-resumo-chip" data-resumo-opcao="is_pinned" hidden><i class="fas fa-thumbtack"></i>Fixado</span>
+                        <span class="rc-resumo-chip" data-resumo-opcao="is_popup" hidden><i class="fas fa-window-maximize"></i>Pop-up</span>
+                        <span class="rc-resumo-chip" data-resumo-opcao="obrigatorio" hidden><i class="fas fa-lock"></i>Obrigatório</span>
+                        <span class="text-base sm:text-lg font-bold" data-resumo-nada>Nada</span>
                     </div>
-                    <a href="{% url 'communications:communications_list' %}" 
-                       class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors flex items-center">
-                        <i class="fas fa-arrow-left mr-2"></i>
-                        Voltar
-                    </a>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-sliders mr-1"></i>Destaque</span>
                 </div>
             </div>
         </div>
+    </section>
 
-        <!-- Formulário -->
-        <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-            <div class="px-6 py-6">
-                <form method="post" enctype="multipart/form-data" class="space-y-6">
-                    {% csrf_token %}
-                    
-                    <!-- Título -->
+    <form method="post" enctype="multipart/form-data" class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5 items-start" data-form-comunicado>
+        {% csrf_token %}
+        <div class="lg:col-span-2 space-y-4 min-w-0">
+            <!-- Conteúdo -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 1">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)"><i class="fas fa-pen-nib"></i></span>
+                    <h2 class="font-bold text-gray-900">Conteúdo</h2>
+                </div>
+                <div class="space-y-4">
                     <div>
-                        <label for="title" class="block text-sm font-semibold text-gray-900 mb-2">
-                            Título <span class="text-red-500">*</span>
-                        </label>
+                        <label for="title" class="rc-rotulo">Título <span class="text-red-500">*</span></label>
                         <div class="flex items-stretch gap-2">
-                            <input type="text"
-                                   class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
-                                   id="title"
-                                   name="title"
-                                   placeholder="Digite o título do comunicado"
-                                   required>
-                            <label class="flex items-center gap-2 px-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50"
-                                   title="Cor do título">
+                            <input type="text" class="rc-campo flex-1 min-w-0" id="title" name="title" maxlength="200"
+                                   placeholder="Digite o título do comunicado" required>
+                            <label class="flex items-center gap-2 px-3 rounded-xl border border-gray-200 cursor-pointer hover:bg-gray-50 flex-shrink-0" title="Cor do título">
                                 <i class="fas fa-palette text-gray-400"></i>
-                                <input type="color" id="title_color_picker" value="#111827"
-                                       class="w-8 h-8 border-0 bg-transparent cursor-pointer p-0">
+                                <input type="color" id="title_color_picker" value="#111827" class="w-7 h-7 border-0 bg-transparent cursor-pointer p-0">
                             </label>
-                            <button type="button" id="title_color_reset"
-                                    class="px-3 border border-gray-300 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-50"
-                                    title="Voltar à cor padrão">
+                            <button type="button" id="title_color_reset" class="px-3 rounded-xl border border-gray-200 text-gray-400 hover:text-gray-700 hover:bg-gray-50 flex-shrink-0" title="Voltar à cor padrão">
                                 <i class="fas fa-rotate-left"></i>
                             </button>
                         </div>
-                        <!-- Vazio = cor padrão do tema. Só é preenchido quando a pessoa escolhe. -->
+                        {% comment %}Vazio = cor padrão do tema. Só é preenchido quando a pessoa escolhe.{% endcomment %}
                         <input type="hidden" name="title_color" id="title_color" value="">
-                        <p class="text-xs text-gray-400 mt-1">
-                            A cor escolhida aparece no comunicado para quem recebe.
-                        </p>
+                        <p class="rc-dica">A cor escolhida aparece no comunicado para quem recebe.</p>
                     </div>
-
-                    <!-- Upload de Foto com Editor de Crop Melhorado -->
                     <div>
-                        <label for="photo" class="block text-sm font-semibold text-gray-900 mb-2">
-                            <i class="fas fa-paperclip text-primary mr-1"></i>
-                            Imagens, vídeos ou PDF
-                        </label>
-                        
-                        <!-- Upload nova foto -->
-                        <div class="flex items-center justify-center w-full">
-                            <label for="photo" class="flex flex-col items-center justify-center w-full h-64 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100" id="upload-area-label">
-                                <div class="flex flex-col items-center justify-center pt-5 pb-6" id="upload-area">
-                                    <i class="fas fa-cloud-upload-alt text-gray-400 text-4xl mb-4"></i>
-                                    <p class="mb-2 text-sm text-gray-500">
-                                        <span class="font-semibold">Clique para anexar</span> imagem, vídeo ou PDF
-                                    </p>
-                                    <p class="text-xs text-gray-500">Imagem até 20 MB · vídeo (MP4, MOV, WEBM) até 100 MB · PDF até 30 MB</p>
-                                </div>
-                                <input id="photo" name="photos" type="file" class="hidden" accept="image/*,video/*,application/pdf,.pdf" multiple onchange="previewImages(this)">
+                        <span class="rc-rotulo">Mensagem <span class="text-red-500">*</span></span>
+                        {% include 'communications/_editor_mensagem.html' %}
+                    </div>
+                </div>
+            </section>
+
+            <!-- Anexos -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 2">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#0ea5e9,#6366f1)"><i class="fas fa-paperclip"></i></span>
+                    <h2 class="font-bold text-gray-900">Anexos</h2>
+                    <span class="ml-auto text-xs text-gray-400">até 20 arquivos</span>
+                </div>
+                <label for="photo" id="upload-area-label" data-solta class="rc-solta flex flex-col items-center justify-center w-full px-4 py-8 text-center cursor-pointer">
+                    <span class="rc-solta-icone mb-3"><i class="fas fa-cloud-arrow-up text-xl"></i></span>
+                    <span class="text-sm text-gray-700"><span class="font-semibold text-orange-600">Clique para anexar</span> ou arraste os arquivos para cá</span>
+                    <span class="rc-tipos flex flex-wrap justify-center gap-1.5 mt-3">
+                        <span><i class="fas fa-file-image text-amber-500"></i>Imagem · 20 MB</span>
+                        <span><i class="fas fa-file-video text-indigo-500"></i>Vídeo · 100 MB</span>
+                        <span><i class="fas fa-file-pdf text-red-500"></i>PDF · 30 MB</span>
+                        <span><i class="fas fa-file-word text-blue-600"></i>Word · 20 MB</span>
+                        <span><i class="fas fa-file-excel text-emerald-600"></i>Excel/CSV · 20 MB</span>
+                    </span>
+                    <input id="photo" name="photos" type="file" class="hidden" multiple onchange="previewImages(this)"
+                           accept="image/*,video/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+                </label>
+
+                <div id="photos-preview" class="hidden">
+                    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-3">
+                        <div>
+                            <p class="text-sm font-semibold text-gray-800">Anexos selecionados: <span id="images-count">0</span></p>
+                            <p class="text-xs text-gray-500 mt-0.5"><i class="fas fa-up-down-left-right mr-1"></i>Arraste ou use as setas para a ordem do carrossel. Word e Excel ficam na lista de anexos do comunicado.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label for="photo" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-orange-700 text-xs font-semibold hover:bg-orange-100">
+                                <i class="fas fa-rotate"></i> Escolher outros
                             </label>
+                            <button type="button" onclick="removeAllPhotos()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">
+                                <i class="fas fa-trash"></i> Remover todos
+                            </button>
                         </div>
-                        
-                        <!-- Preview das imagens -->
-                        <div id="photos-preview" class="hidden mt-4">
-                            <div class="bg-gray-100 rounded-lg p-4">
-                                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-3 space-y-2 sm:space-y-0">
-                                    <div>
-                                        <p class="text-sm text-gray-600">Anexos selecionados: <span id="images-count">0</span></p>
-                                        <p class="text-xs text-blue-600 mt-1">
-                                            <i class="fas fa-info-circle mr-1"></i>
-                                            Arraste os anexos ou use as setas para ajustar a ordem do carrossel
-                                        </p>
-                                    </div>
-                                    <button type="button" onclick="removeAllPhotos()" class="bg-red-500 text-white px-3 py-1.5 rounded text-sm hover:bg-red-600 transition-colors">
-                                        <i class="fas fa-trash mr-1"></i>
-                                        Remover Todas
-                                    </button>
-                                </div>
-                                <div id="images-grid" class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                                    <!-- Imagens serão inseridas aqui via JavaScript -->
-                                </div>
-                            </div>
-                        </div>
-                        <p class="text-sm text-gray-500 mt-1">Você pode selecionar vários arquivos. Eles aparecem como carrossel no comunicado, na ordem acima — o vídeo com player e o PDF com as páginas na própria tela. Máximo: 20 anexos.</p>
                     </div>
+                    <div id="images-grid" class="grid grid-cols-2 md:grid-cols-3 gap-3"></div>
+                </div>
+                <p class="rc-dica">Imagens, vídeos e PDF aparecem como carrossel no comunicado (o vídeo com player e o PDF com as páginas na tela). Todos os arquivos ficam também na lista de anexos, com Visualizar e Baixar.</p>
+            </section>
 
-                    <!-- Mensagem -->
+            <!-- Para quem vai -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 3">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#8b5cf6,#ec4899)"><i class="fas fa-user-group"></i></span>
+                    <h2 class="font-bold text-gray-900">Para quem vai</h2>
+                </div>
+                <div class="space-y-4">
+                    <label class="rc-opcao" for="send_to_all">
+                        <input type="checkbox" id="send_to_all" name="send_to_all" onchange="toggleRecipients()">
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-globe-americas text-blue-500 mr-1"></i>Enviar para todos os usuários</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">O comunicado vai para todos os usuários ativos do sistema.</span>
+                        </span>
+                    </label>
+
                     <div>
-                        <label for="message" class="block text-sm font-semibold text-gray-900 mb-2">
-                            Mensagem <span class="text-red-500">*</span>
-                        </label>
-                        
-                        <!-- Rich Text Editor Toolbar -->
-                        <div class="border border-gray-300 rounded-lg overflow-hidden">
-                            <div class="bg-gray-50 px-3 py-2 border-b border-gray-300">
-                                <div class="flex flex-wrap items-center gap-1">
-                                    <button type="button" onclick="formatText('bold')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-bold text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('italic')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-italic text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('underline')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-underline text-gray-600"></i>
-                                    </button>
-                                    <div class="w-px h-6 bg-gray-300 mx-2"></div>
-                                    <button type="button" onclick="formatText('insertUnorderedList')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-list-ul text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('insertOrderedList')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-list-ol text-gray-600"></i>
-                                    </button>
-                                    <div class="w-px h-6 bg-gray-300 mx-2"></div>
-                                    <button type="button" onclick="formatText('justifyLeft')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-align-left text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('justifyCenter')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-align-center text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('justifyRight')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-align-right text-gray-600"></i>
-                                    </button>
-                                    <div class="w-px h-6 bg-gray-300 mx-2"></div>
-                                    {# onmousedown/preventDefault: sem isso o clique tira o foco do editor e a selecao se perde antes do onclick rodar. #}
-                                    <button type="button" onmousedown="event.preventDefault()" onclick="rcAbrirLink()"
-                                            class="p-2 hover:bg-gray-200 rounded" title="Inserir ou editar link">
-                                        <i class="fas fa-link text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onmousedown="event.preventDefault()" onclick="rcTirarLink()"
-                                            class="p-2 hover:bg-gray-200 rounded" title="Tirar o link">
-                                        <i class="fas fa-link-slash text-gray-600"></i>
-                                    </button>
-
-                                    <!-- Cor do texto selecionado no corpo -->
-                                    <label class="flex items-center gap-1 p-2 hover:bg-gray-200 rounded cursor-pointer"
-                                           title="Cor do texto">
-                                        <i class="fas fa-font text-gray-600"></i>
-                                        <input type="color" id="body_color_picker" value="#111827"
-                                               class="w-6 h-6 border-0 bg-transparent cursor-pointer p-0">
-                                    </label>
-                                    <button type="button" onclick="corDoCorpo('inherit')"
-                                            class="p-2 hover:bg-gray-200 rounded" title="Voltar à cor padrão">
-                                        <i class="fas fa-eraser text-gray-600"></i>
-                                    </button>
-
-                                    <div class="flex items-center gap-1 ml-1" id="body_color_atalhos"></div>
-                                </div>
-                            </div>
-                            
-                            <!-- Editor Area -->
-                            <div 
-                                id="message-editor" 
-                                class="min-h-[200px] p-4 outline-none focus:ring-0 bg-white"
-                                contenteditable="true"
-                                placeholder="Digite a mensagem do comunicado..."
-                                style="max-height: 400px; overflow-y: auto;"
-                                onkeyup="syncContent()"
-                                onpaste="handlePaste(event)"
-                            ></div>
-                        </div>
-                        
-                        <!-- Hidden textarea for form submission -->
-                        <textarea 
-                            class="hidden" 
-                            id="message" 
-                            name="message" 
-                            required
-                        ></textarea>
-                        
-                        <p class="text-sm text-gray-500 mt-2">
-                            Use a barra de ferramentas para formatar o texto. Suporte a <strong>negrito</strong>, 
-                            <em>itálico</em>, listas e alinhamento.
-                        </p>
+                        <label for="custom_group" class="rc-rotulo">Grupo de comunicação</label>
+                        <select name="custom_group" id="custom_group" class="rc-campo" onchange="toggleGroupRecipients()">
+                            <option value="">Selecionar destinatários individuais</option>
+                            <optgroup label="Grupos de Comunicação">
+                                {% for group in communication_groups %}
+                                <option value="{{ group.id }}">{{ group.name }} ({{ group.members.count }} membros)</option>
+                                {% endfor %}
+                            </optgroup>
+                        </select>
+                        <p class="rc-dica">Escolha um grupo para enviar para todos os membros, ou marque grupos e pessoas abaixo.</p>
                     </div>
 
-                    <!-- Período de Ativação -->
-                    <div class="bg-blue-50 rounded-lg p-4">
-                        <h3 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                            <i class="fas fa-calendar-alt text-blue-600 mr-2"></i>
-                            Período de Ativação
-                        </h3>
-                        
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <!-- Ativo a partir de -->
-                            <div>
-                                <label for="active_from" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Ativo a partir de
+                    <div id="recipients-section" class="space-y-4">
+                        {% if communication_groups %}
+                        <div>
+                            <span class="rc-rotulo">Grupos de comunicação</span>
+                            <div class="rounded-2xl border border-gray-200 p-1.5 rc-lista-pessoas" style="max-height: 13rem">
+                                {% for group in communication_groups %}
+                                <label class="rc-pessoa" for="group_{{ group.id }}">
+                                    <input type="checkbox" name="communication_groups" value="{{ group.id }}" id="group_{{ group.id }}" onchange="toggleGroupRecipients()">
+                                    <span class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-white" style="background:linear-gradient(135deg,#3b82f6,#6366f1)"><i class="fas fa-users text-xs"></i></span>
+                                    <span class="min-w-0">
+                                        <span class="block text-sm font-medium text-gray-900 truncate">{{ group.name }}</span>
+                                        <span class="block text-xs text-gray-500 truncate">{{ group.description|default:"Sem descrição" }} • {{ group.members.count }} membro{{ group.members.count|pluralize }}</span>
+                                    </span>
                                 </label>
-                                <input type="datetime-local" 
-                                       class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors" 
-                                       id="active_from" 
-                                       name="active_from">
-                                <p class="text-sm text-gray-500 mt-1">Deixe em branco para ativar imediatamente</p>
+                                {% endfor %}
                             </div>
+                            <p class="rc-dica">Um ou mais grupos: o comunicado vai para todos os membros.</p>
+                        </div>
+                        {% endif %}
 
-                            <!-- Ativo até -->
-                            <div>
-                                <label for="active_until" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Ativo até
-                                </label>
-                                <input type="datetime-local" 
-                                       class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors" 
-                                       id="active_until" 
-                                       name="active_until">
-                                <p class="text-sm text-gray-500 mt-1">Deixe em branco para não ter data limite</p>
+                        <div id="individual-users-section">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <span class="rc-rotulo !mb-0">Pessoas</span>
+                                <span class="text-xs font-semibold text-orange-600" data-conta-pessoas></span>
                             </div>
+                            <div class="relative mb-2">
+                                <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                                <input type="search" data-busca-pessoas class="rc-campo !pl-9" placeholder="Buscar por nome, e-mail ou setor…" aria-label="Buscar pessoas">
+                            </div>
+                            <div class="rounded-2xl border border-gray-200 p-1.5 rc-lista-pessoas">
+                                {% for user_option in users %}
+                                <label class="rc-pessoa" for="user_{{ user_option.id }}" data-pessoa="{{ user_option.get_full_name }} {{ user_option.email }} {{ user_option.sector.name|default:'' }}">
+                                    <input type="checkbox" name="recipients" value="{{ user_option.id }}" id="user_{{ user_option.id }}">
+                                    {% if user_option.profile_picture %}
+                                    <img src="{{ user_option.profile_picture.url }}" alt="" loading="lazy" class="w-8 h-8 rounded-full object-cover flex-shrink-0">
+                                    {% else %}
+                                    <span class="w-8 h-8 rounded-full bg-gray-400 flex items-center justify-center flex-shrink-0 text-white text-[11px] font-semibold">{{ user_option.first_name|slice:":1"|upper }}{{ user_option.last_name|slice:":1"|upper }}</span>
+                                    {% endif %}
+                                    <span class="min-w-0">
+                                        <span class="block text-sm font-medium text-gray-900 truncate">{{ user_option.get_full_name }}</span>
+                                        <span class="block text-xs text-gray-500 truncate">{{ user_option.email }} • {{ user_option.sector.name|default:"Sem setor" }}</span>
+                                    </span>
+                                </label>
+                                {% endfor %}
+                                <p class="hidden p-4 text-center text-sm text-gray-500" data-busca-vazia>Ninguém com esse nome.</p>
+                            </div>
+                            <p class="rc-dica">Marque as pessoas que devem receber este comunicado.</p>
                         </div>
                     </div>
-
-                    <!-- Opções de Envio -->
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Opções de Envio</h3>
-                        
-                        <div class="space-y-4">
-                            <!-- Fixar na Dashboard -->
-                            <div class="flex items-start">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary" 
-                                           type="checkbox" 
-                                           id="is_pinned" 
-                                           name="is_pinned">
-                                </div>
-                                <div class="ml-3">
-                                    <label for="is_pinned" class="text-sm font-medium text-gray-900">
-                                        Fixar na Dashboard
-                                    </label>
-                                    <p class="text-sm text-gray-500">O comunicado será destacado na página inicial</p>
-                                </div>
-                            </div>
-
-                            <!-- Exibir como Pop-up -->
-                            <div class="flex items-start">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary" 
-                                           type="checkbox" 
-                                           id="is_popup" 
-                                           name="is_popup">
-                                </div>
-                                <div class="ml-3">
-                                    <label for="is_popup" class="text-sm font-medium text-gray-900">
-                                        Exibir como Pop-up
-                                    </label>
-                                    <p class="text-sm text-gray-500">Será exibido automaticamente quando usuários acessarem o sistema</p>
-                                </div>
-                            </div>
-
-                            <!-- Obrigatoriedade: só os marcados travam o portal no popup de "de acordo" -->
-                            <div class="flex items-start rounded-lg border border-amber-200 bg-amber-50/60 p-3">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
-                                           type="checkbox"
-                                           id="obrigatorio"
-                                           name="obrigatorio">
-                                </div>
-                                <div class="ml-3">
-                                    <label for="obrigatorio" class="text-sm font-medium text-gray-900">
-                                        <i class="fas fa-lock text-amber-600 mr-1"></i>Obrigatoriedade
-                                    </label>
-                                    <p class="text-sm text-gray-500">
-                                        Marcado, o comunicado <strong>trava o portal</strong> no popup até a pessoa dar o "Estou Ciente".
-                                        Desmarcado, ela recebe e pode dar o de acordo, mas não fica travada.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Grupo Remetente - Mostrar apenas grupos do usuário -->
-                            <div>
-                                <label for="sender_group" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Enviar como
-                                </label>
-                                <select name="sender_group" id="sender_group" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors">
-                                    <option value="">{{ user.get_full_name }}</option>
-                                    {% for group in user_groups %}
-                                        <option value="{{ group.0 }}">{{ group.1 }}</option>
-                                    {% endfor %}
-                                    <!-- Grupos personalizados em que o usuário é membro -->
-                                    {% for group in user.communication_groups.all %}
-                                        <option value="custom_{{ group.id }}">{{ group.name }}</option>
-                                    {% endfor %}
-                                </select>
-                                <p class="text-sm text-gray-500 mt-1">Selecione o grupo que você representa ao enviar este comunicado</p>
-                            </div>
-
-                            <!-- Destinatários - Grupos + Usuários -->
-                            <div>
-                                <label for="custom_group" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Destinatários Específicos
-                                </label>
-                                <select name="custom_group" id="custom_group" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors" onchange="toggleGroupRecipients()">
-                                    <option value="">Selecionar destinatários individuais</option>
-                                    <optgroup label="Grupos de Comunicação">
-                                        {% for group in communication_groups %}
-                                            <option value="{{ group.id }}">{{ group.name }} ({{ group.members.count }} membros)</option>
-                                        {% endfor %}
-                                    </optgroup>
-                                </select>
-                                <p class="text-sm text-gray-500 mt-1">Escolha um grupo para enviar automaticamente para todos os membros, ou selecione usuários individualmente abaixo</p>
-                            </div>
-
-                            <!-- Enviar para todos -->
-                            <div class="flex items-start">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary" 
-                                           type="checkbox" 
-                                           id="send_to_all" 
-                                           name="send_to_all" 
-                                           onchange="toggleRecipients()">
-                                </div>
-                                <div class="ml-3">
-                                    <label for="send_to_all" class="text-sm font-medium text-gray-900">
-                                        Enviar para todos os usuários
-                                    </label>
-                                    <p class="text-sm text-gray-500">O comunicado será enviado para todos os usuários ativos do sistema</p>
-                                </div>
-                            </div>
-
-                            <!-- Destinatários específicos -->
-                            <div id="recipients-section">
-                                <label for="recipients" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Destinatários Específicos
-                                </label>
-                                
-                                <!-- Grupos de Comunicação -->
-                                {% if communication_groups %}
-                                <div class="mb-4">
-                                    <h4 class="text-sm font-medium text-gray-700 mb-2">Grupos de Comunicação</h4>
-                                    <div class="border border-gray-200 rounded-lg p-3 bg-gray-50 max-h-48 overflow-y-auto">
-                                        {% for group in communication_groups %}
-                                        <div class="flex items-center py-2 px-2 hover:bg-white rounded">
-                                            <input type="checkbox" 
-                                                   name="communication_groups" 
-                                                   value="{{ group.id }}" 
-                                                   id="group_{{ group.id }}"
-                                                   class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
-                                                   onchange="toggleGroupRecipients()">
-                                            <label for="group_{{ group.id }}" class="ml-3 flex-1 cursor-pointer">
-                                                <div class="flex items-center">
-                                                    <div class="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center mr-3">
-                                                        <i class="fas fa-users text-white text-xs"></i>
-                                                    </div>
-                                                    <div>
-                                                        <div class="text-sm font-medium text-gray-900">{{ group.name }}</div>
-                                                        <div class="text-xs text-gray-500">{{ group.description|default:"Sem descrição" }} • {{ group.members.count }} membro{{ group.members.count|pluralize }}</div>
-                                                    </div>
-                                                </div>
-                                            </label>
-                                        </div>
-                                        {% endfor %}
-                                    </div>
-                                    <p class="text-sm text-gray-500 mt-1">Selecione um ou mais grupos para enviar o comunicado para todos os seus membros</p>
-                                </div>
-                                {% endif %}
-                                
-                                <!-- Usuários Individuais -->
-                                <div id="individual-users-section">
-                                    <h4 class="text-sm font-medium text-gray-700 mb-2">Usuários Individuais</h4>
-                                    <div class="border border-gray-300 rounded-lg p-3 bg-white max-h-64 overflow-y-auto">
-                                        {% for user_option in users %}
-                                        <div class="flex items-center py-2 px-2 hover:bg-gray-50 rounded">
-                                            <input type="checkbox" 
-                                                   name="recipients" 
-                                                   value="{{ user_option.id }}" 
-                                                   id="user_{{ user_option.id }}"
-                                                   class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary">
-                                            <label for="user_{{ user_option.id }}" class="ml-3 flex-1 cursor-pointer">
-                                                <div class="flex items-center">
-                                                    {% if user_option.profile_picture %}
-                                                        <img src="{{ user_option.profile_picture.url }}" alt="{{ user_option.get_full_name }}" class="w-8 h-8 rounded-full mr-3">
-                                                    {% else %}
-                                                        <div class="w-8 h-8 bg-gray-500 rounded-full flex items-center justify-center mr-3">
-                                                            <i class="fas fa-user text-white text-xs"></i>
-                                                        </div>
-                                                    {% endif %}
-                                                    <div>
-                                                        <div class="text-sm font-medium text-gray-900">{{ user_option.get_full_name }}</div>
-                                                        <div class="text-xs text-gray-500">{{ user_option.email }} • {{ user_option.sector.name|default:"Sem setor" }}</div>
-                                                    </div>
-                                                </div>
-                                            </label>
-                                        </div>
-                                        {% endfor %}
-                                    </div>
-                                    <p class="text-sm text-gray-500 mt-1">Selecione os usuários específicos que devem receber este comunicado</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Botões -->
-                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 sm:gap-4 pt-6 border-t border-gray-200">
-                        <a href="{% url 'communications:communications_list' %}"
-                           class="w-full sm:w-auto text-center px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                            Cancelar
-                        </a>
-                        <button type="submit"
-                                class="w-full sm:w-auto bg-primary text-white px-6 py-3 rounded-lg hover:bg-orange-600 transition-colors flex items-center justify-center">
-                            <i class="fas fa-paper-plane mr-2"></i>
-                            Criar Comunicado
-                        </button>
-                    </div>
-                </form>
-            </div>
+                </div>
+            </section>
         </div>
-    </div>
+
+        <aside class="space-y-4 lg:sticky lg:top-4 min-w-0">
+            <!-- Publicação -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 2">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#16a34a,#22c55e)"><i class="fas fa-sliders"></i></span>
+                    <h2 class="font-bold text-gray-900">Publicação</h2>
+                </div>
+                <div class="space-y-3">
+                    <div>
+                        <label for="sender_group" class="rc-rotulo">Enviar como</label>
+                        <select name="sender_group" id="sender_group" class="rc-campo">
+                            <option value="">{{ user.get_full_name }}</option>
+                            {% for group in user_groups %}
+                            <option value="{{ group.0 }}">{{ group.1 }}</option>
+                            {% endfor %}
+                            {% for group in user.communication_groups.all %}
+                            <option value="custom_{{ group.id }}">{{ group.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <p class="rc-dica">O grupo que você representa ao enviar.</p>
+                    </div>
+                    <label class="rc-opcao" for="is_pinned">
+                        <input type="checkbox" id="is_pinned" name="is_pinned">
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-thumbtack text-red-500 mr-1"></i>Fixar na Dashboard</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">Fica em destaque na página inicial.</span>
+                        </span>
+                    </label>
+                    <label class="rc-opcao" for="is_popup">
+                        <input type="checkbox" id="is_popup" name="is_popup">
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-window-maximize text-indigo-500 mr-1"></i>Exibir como Pop-up</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">Aparece sozinho quando a pessoa entra no portal. Não vale para comunicado com anexo.</span>
+                        </span>
+                    </label>
+                    {% comment %}Obrigatoriedade: só os marcados travam o portal no popup de "de acordo".{% endcomment %}
+                    <label class="rc-opcao rc-opcao-alerta" for="obrigatorio">
+                        <input type="checkbox" id="obrigatorio" name="obrigatorio">
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-lock text-amber-600 mr-1"></i>Obrigatoriedade</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">Marcado, <strong>trava o portal</strong> no popup até a pessoa dar o "Estou Ciente". Desmarcado, ela recebe e pode dar o de acordo, mas não fica travada.</span>
+                        </span>
+                    </label>
+                </div>
+            </section>
+
+            <!-- Período -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 3">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#0ea5e9,#22c55e)"><i class="fas fa-calendar-days"></i></span>
+                    <h2 class="font-bold text-gray-900">Período de ativação</h2>
+                </div>
+                <div class="space-y-3">
+                    <div>
+                        <label for="active_from" class="rc-rotulo">Ativo a partir de</label>
+                        <input type="datetime-local" class="rc-campo" id="active_from" name="active_from">
+                        <p class="rc-dica">Em branco: ativa na hora.</p>
+                    </div>
+                    <div>
+                        <label for="active_until" class="rc-rotulo">Ativo até</label>
+                        <input type="datetime-local" class="rc-campo" id="active_until" name="active_until">
+                        <p class="rc-dica">Em branco: sem data limite.</p>
+                    </div>
+                </div>
+            </section>
+
+            <button type="submit" data-rc-pop class="w-full inline-flex items-center justify-center gap-2 py-3 rounded-2xl text-white font-semibold shadow-md hover:shadow-lg transition-shadow rc-sobe" style="--i: 4; background:linear-gradient(120deg,#ff6b35,#f59e0b)">
+                <i class="fas fa-paper-plane"></i> Criar Comunicado
+            </button>
+            <a href="{% url 'communications:communications_list' %}" class="block text-center text-sm font-semibold text-gray-500 hover:text-gray-700">Cancelar</a>
+        </aside>
+    </form>
 </div>
 
-<!-- Modal de Crop da Imagem -->
-<div id="cropModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
-    <div class="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-4 max-h-[90dvh] overflow-y-auto">
-        <!-- Header do Modal -->
-        <div class="flex items-center justify-between p-6 border-b border-gray-200">
-            <div>
-                <h3 class="text-lg font-semibold text-gray-900">Recortar Imagem</h3>
-                <p class="text-sm text-gray-600">Ajuste a área de recorte arrastando e redimensionando</p>
-            </div>
-            <button onclick="closeCropModal()" class="text-gray-400 hover:text-gray-600 transition-colors">
-                <i class="fas fa-times text-xl"></i>
-            </button>
-        </div>
-        
-        <!-- Área de Crop -->
-        <div class="p-6">
-            <div id="crop-container" class="bg-gray-100 rounded-lg border-2 border-dashed border-gray-300" style="height: min(500px, 50vh); overflow: hidden; position: relative;">
-                <img id="crop-img" src="" alt="Crop Image" style="display: none; max-width: 100%; max-height: 100%; object-fit: contain;">
-            </div>
-            
-            <!-- Controles adicionais para dispositivos touch -->
-            <div class="mt-4 flex items-center justify-between bg-gray-50 rounded-lg p-3">
-                <div class="flex items-center space-x-4">
-                    <button type="button" onclick="zoomIn()" class="bg-blue-500 text-white px-3 py-1.5 rounded text-sm hover:bg-blue-600">
-                        <i class="fas fa-search-plus"></i>
-                    </button>
-                    <button type="button" onclick="zoomOut()" class="bg-blue-500 text-white px-3 py-1.5 rounded text-sm hover:bg-blue-600">
-                        <i class="fas fa-search-minus"></i>
-                    </button>
-                </div>
-                <div class="text-sm text-gray-600">
-                    <i class="fas fa-mouse-pointer mr-1"></i>
-                    Use o mouse ou toque para ajustar
-                </div>
-            </div>
-        </div>
-        
-        <!-- Instruções -->
-        <div class="px-6 pb-4">
-            <div class="bg-blue-50 rounded-lg p-4">
-                <h4 class="text-sm font-medium text-blue-900 mb-2">
-                    <i class="fas fa-info-circle mr-2"></i>Como usar:
-                </h4>
-                <ul class="text-sm text-blue-800 space-y-1">
-                    <li>• <strong>Arrastar:</strong> Mova a área de recorte</li>
-                    <li>• <strong>Redimensionar:</strong> Puxe as bordas para ajustar o tamanho</li>
-                    <li>• <strong>Zoom:</strong> Use a roda do mouse ou pinch para ampliar/reduzir</li>
-                    <li>• <strong>Proporção:</strong> Mantém automaticamente a proporção 16:9 ideal para feeds</li>
-                </ul>
-            </div>
-        </div>
-        
-        <!-- Botões do Modal -->
-        <div class="flex items-center justify-between px-6 py-4 bg-gray-50 border-t border-gray-200">
-            <button onclick="resetCropInModal()" class="bg-gray-500 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors">
-                <i class="fas fa-undo mr-2"></i>
-                Resetar
-            </button>
-            <div class="flex gap-3">
-                <button onclick="closeCropModal()" class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                    Cancelar
-                </button>
-                <button onclick="applyCrop()" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors">
-                    <i class="fas fa-check mr-2"></i>
-                    Aplicar Recorte
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
+{% include 'communications/_form_script.html' %}
 <script>
-let cropper = null;
-let originalImageData = null;
-
-function toggleRecipients() {
-    const sendToAll = document.getElementById('send_to_all');
-    const recipientsSection = document.getElementById('recipients-section');
-    const recipientCheckboxes = document.querySelectorAll('input[name="recipients"]');
-    const groupCheckboxes = document.querySelectorAll('input[name="communication_groups"]');
-    
-    if (sendToAll.checked) {
-        recipientsSection.style.display = 'none';
-        recipientCheckboxes.forEach(checkbox => {
-            checkbox.required = false;
-            checkbox.checked = false;
-        });
-        groupCheckboxes.forEach(checkbox => {
-            checkbox.checked = false;
-        });
-    } else {
-        recipientsSection.style.display = 'block';
-    }
-}
-
 function toggleGroupRecipients() {
     const groupCheckboxes = document.querySelectorAll('input[name="communication_groups"]');
     const sendToAll = document.getElementById('send_to_all');
     const recipientCheckboxes = document.querySelectorAll('input[name="recipients"]');
     const individualSection = document.getElementById('individual-users-section');
-    
-    // Verificar se algum grupo foi selecionado
+
     const selectedGroups = Array.from(groupCheckboxes).filter(checkbox => checkbox.checked);
-    
+
     if (selectedGroups.length > 0) {
-        // Se grupos selecionados, desmarcar "enviar para todos" e desabilitar usuários individuais
+        // Com grupos marcados: desmarca "enviar para todos" e trava as pessoas avulsas.
         sendToAll.checked = false;
         recipientCheckboxes.forEach(checkbox => {
             checkbox.checked = false;
             checkbox.disabled = true;
         });
         individualSection.style.opacity = '0.5';
-        
-        // Adicionar texto informativo
-        const infoText = individualSection.querySelector('.group-info') || document.createElement('p');
         if (!individualSection.querySelector('.group-info')) {
+            const infoText = document.createElement('p');
             infoText.className = 'group-info text-xs text-blue-600 mt-2 font-medium';
-            infoText.innerHTML = '<i class="fas fa-info-circle mr-1"></i>Usuários individuais desabilitados (grupos selecionados)';
+            infoText.innerHTML = '<i class="fas fa-info-circle mr-1"></i>Pessoas avulsas desabilitadas (grupos selecionados)';
             individualSection.appendChild(infoText);
         }
     } else {
-        // Se nenhum grupo selecionado, reabilitar usuários individuais
-        recipientCheckboxes.forEach(checkbox => {
-            checkbox.disabled = false;
-        });
+        recipientCheckboxes.forEach(checkbox => { checkbox.disabled = false; });
         individualSection.style.opacity = '1';
-        
-        // Remover texto informativo
         const infoText = individualSection.querySelector('.group-info');
-        if (infoText) {
-            infoText.remove();
-        }
+        if (infoText) infoText.remove();
     }
+    if (window.rcResumo) window.rcResumo();
 }
 
 let selectedFiles = [];
 let imageDataArray = [];
-const LIMITE_DO_ANEXO = { imagem: 20, video: 100, pdf: 30 };
-const ROTULO_DO_ANEXO = { imagem: 'imagem', video: 'vídeo', pdf: 'PDF' };
-
-function tipoDoAnexo(file) {
-    const nome = (file.name || '').toLowerCase();
-    if (file.type === 'application/pdf' || nome.endsWith('.pdf')) return 'pdf';
-    if ((file.type || '').startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/.test(nome)) return 'video';
-    if ((file.type || '').startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/.test(nome)) return 'imagem';
-    return null;
-}
+window.rcContarAnexos = function () { return selectedFiles.length; };
 
 function previewImages(input) {
     const preview = document.getElementById('photos-preview');
@@ -756,104 +329,110 @@ function previewImages(input) {
     const imagesCount = document.getElementById('images-count');
     const popupCheckbox = document.getElementById('is_popup');
     const uploadAreaLabel = document.getElementById('upload-area-label');
-    
+
     if (input.files && input.files.length > 0) {
         const files = Array.from(input.files);
-        
+
         if (files.length > 20) {
             alert('Máximo de 20 anexos por comunicado.');
+            input.value = '';
             return;
         }
-        
-        // Mesmos limites do servidor (communications/views.py, LIMITE_DO_ANEXO).
+
         for (let file of files) {
             const tipo = tipoDoAnexo(file);
             if (!tipo) {
-                alert(`"${file.name}" não é imagem, vídeo nem PDF.`);
+                alert(`"${file.name}" não é um tipo aceito (imagem, vídeo, PDF, Word ou Excel).`);
+                input.value = '';
                 return;
             }
             const limite = LIMITE_DO_ANEXO[tipo];
             if (file.size > limite * 1024 * 1024) {
                 alert(`"${file.name}" tem ${(file.size / 1024 / 1024).toFixed(0)} MB — o limite para ${ROTULO_DO_ANEXO[tipo]} é ${limite} MB.`);
+                input.value = '';
                 return;
             }
         }
-        
+
         selectedFiles = files;
         imageDataArray = [];
         imagesGrid.innerHTML = '';
-        
+
         let loadedCount = 0;
-        
+
         files.forEach((file, index) => {
             const tipo = tipoDoAnexo(file);
-            // Vídeo e PDF não passam pelo FileReader (seriam dezenas de MB em memória):
-            // o vídeo mostra o próprio quadro pela URL local e o PDF, um cartão.
+            // Vídeo, PDF e documentos não passam pelo FileReader (seriam dezenas de MB em memória):
+            // o vídeo mostra o próprio quadro pela URL local; PDF e documentos, um cartão.
             const reader = tipo === 'imagem' ? new FileReader() : { readAsDataURL() { this.onload({ target: { result: tipo === 'video' ? URL.createObjectURL(file) : '' } }); } };
-            
+
             reader.onload = function(e) {
                 imageDataArray[index] = e.target.result;
-                const miniatura = tipo === 'video'
-                    ? `<video src="${e.target.result}" muted playsinline preload="metadata" class="w-full h-32 object-cover rounded bg-black"></video>`
-                    : tipo === 'pdf'
-                    ? `<div class="w-full h-32 rounded bg-red-50 border border-red-100 flex flex-col items-center justify-center text-red-500"><i class="fas fa-file-pdf text-3xl"></i><span class="text-[11px] font-semibold mt-1">PDF</span></div>`
-                    : `<img src="${e.target.result}" alt="Preview ${index + 1}" class="w-full h-32 object-cover rounded">`;
-                
-                // Criar preview da imagem
+                let miniatura;
+                if (tipo === 'video') {
+                    miniatura = `<video src="${e.target.result}" muted playsinline preload="metadata" class="w-full h-28 object-cover rounded-xl bg-black"></video>`;
+                } else if (tipo === 'pdf') {
+                    miniatura = `<div class="w-full h-28 rounded-xl bg-red-50 border border-red-100 flex flex-col items-center justify-center text-red-500"><i class="fas fa-file-pdf text-3xl"></i><span class="text-[11px] font-semibold mt-1">PDF · ${tamanhoLegivel(file.size)}</span></div>`;
+                } else if (tipo === 'documento') {
+                    const d = iconeDoDocumento(file.name);
+                    miniatura = `<div class="w-full h-28 rounded-xl border ${d.fundo} flex flex-col items-center justify-center ${d.cor}"><i class="fas ${d.icone} text-3xl"></i><span class="text-[11px] font-semibold mt-1">${d.rotulo} · ${tamanhoLegivel(file.size)}</span></div>`;
+                } else {
+                    miniatura = `<img src="${e.target.result}" alt="Prévia ${index + 1}" class="w-full h-28 object-cover rounded-xl">`;
+                }
+
                 const imageContainer = document.createElement('div');
-                imageContainer.className = 'relative bg-white rounded border p-2 draggable-item';
+                imageContainer.className = 'relative bg-white rounded-2xl border border-gray-200 p-2 draggable-item';
                 imageContainer.draggable = true;
                 imageContainer.dataset.index = index;
                 imageContainer.innerHTML = `
-                    <div class="absolute top-1 left-1 bg-primary text-white text-xs rounded-full w-6 h-6 flex items-center justify-center font-bold z-10">
+                    <div class="absolute top-3 left-3 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center font-bold z-10 shadow" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)">
                         ${index + 1}
                     </div>
-                    <div class="absolute top-1 right-1 flex space-x-1 z-10">
-                        <button type="button" onclick="moveImage(${index}, 'left')" class="bg-blue-500 hover:bg-blue-600 text-white rounded px-2 py-1 text-xs" title="Mover para esquerda">
+                    <div class="absolute top-3 right-3 flex gap-1 z-10">
+                        <button type="button" onclick="moveImage(${index}, 'left')" class="bg-black/55 hover:bg-black/75 text-white rounded-lg w-7 h-7 text-xs" title="Mover para a esquerda">
                             <i class="fas fa-arrow-left"></i>
                         </button>
-                        <button type="button" onclick="moveImage(${index}, 'right')" class="bg-blue-500 hover:bg-blue-600 text-white rounded px-2 py-1 text-xs" title="Mover para direita">
+                        <button type="button" onclick="moveImage(${index}, 'right')" class="bg-black/55 hover:bg-black/75 text-white rounded-lg w-7 h-7 text-xs" title="Mover para a direita">
                             <i class="fas fa-arrow-right"></i>
                         </button>
                     </div>
-                    <div class="aspect-w-16 aspect-h-9 mb-2 cursor-move" title="Arraste para reordenar">
+                    <div class="mb-2 cursor-move" title="Arraste para reordenar">
                         ${miniatura}
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs text-gray-600 truncate">${file.name}</span>
-                        <button type="button" onclick="removeImage(${index})" class="text-red-500 hover:text-red-700">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-xs text-gray-600 truncate">${escapar(file.name)}</span>
+                        <button type="button" onclick="removeImage(${index})" class="text-red-500 hover:text-red-700 w-6 h-6 flex-shrink-0" title="Tirar este anexo">
                             <i class="fas fa-trash text-xs"></i>
                         </button>
                     </div>
                     <div class="mt-1">
-                        <input type="text" placeholder="Legenda (opcional)" class="w-full text-xs border border-gray-200 rounded px-2 py-1" id="caption-${index}">
+                        <input type="text" maxlength="200" placeholder="${tipo === 'documento' ? 'Nome na lista (opcional)' : 'Legenda (opcional)'}" class="w-full text-xs border border-gray-200 rounded-lg px-2 py-1.5" id="caption-${index}">
                     </div>
                 `;
-                
-                // Adicionar eventos de drag and drop
+
                 imageContainer.addEventListener('dragstart', handleDragStart);
                 imageContainer.addEventListener('dragover', handleDragOver);
                 imageContainer.addEventListener('dragleave', handleDragLeave);
                 imageContainer.addEventListener('drop', handleDrop);
                 imageContainer.addEventListener('dragend', handleDragEnd);
-                
+
                 imagesGrid.appendChild(imageContainer);
                 loadedCount++;
-                
+
                 if (loadedCount === files.length) {
-                    // Todas as imagens foram carregadas
                     preview.classList.remove('hidden');
                     uploadAreaLabel.classList.add('hidden');
                     imagesCount.textContent = files.length;
-                    
-                    // Desabilitar pop-up se tem imagens
+
+                    // Com anexo, não pode ser pop-up.
                     if (popupCheckbox) {
                         popupCheckbox.disabled = true;
                         popupCheckbox.checked = false;
                     }
+                    if (window.rcResumo) window.rcResumo();
                 }
             };
-            
+
             reader.readAsDataURL(file);
         });
     }
@@ -862,11 +441,10 @@ function previewImages(input) {
 function removeImage(index) {
     selectedFiles.splice(index, 1);
     imageDataArray.splice(index, 1);
-    
+
     if (selectedFiles.length === 0) {
         removeAllPhotos();
     } else {
-        // Recriar o preview
         const input = document.getElementById('photo');
         const dt = new DataTransfer();
         selectedFiles.forEach(file => dt.items.add(file));
@@ -880,30 +458,28 @@ function removeAllPhotos() {
     const uploadAreaLabel = document.getElementById('upload-area-label');
     const popupCheckbox = document.getElementById('is_popup');
     const input = document.getElementById('photo');
-    
+
     selectedFiles = [];
     imageDataArray = [];
     input.value = '';
-    
+
     preview.classList.add('hidden');
     uploadAreaLabel.classList.remove('hidden');
-    
-    // Reabilitar pop-up
+
     if (popupCheckbox) {
         popupCheckbox.disabled = false;
     }
+    if (window.rcResumo) window.rcResumo();
 }
 
-// Funções de reordenação com botões
+// Reordenação pelas setas
 function moveImage(index, direction) {
     const newIndex = direction === 'left' ? index - 1 : index + 1;
-    
-    // Verificar limites
     if (newIndex < 0 || newIndex >= selectedFiles.length) {
         return;
     }
-    
-    // Salvar legendas antes de reordenar
+
+    // Guarda as legendas antes de reordenar
     const captions = {};
     selectedFiles.forEach((file, idx) => {
         const captionInput = document.getElementById(`caption-${idx}`);
@@ -911,32 +487,25 @@ function moveImage(index, direction) {
             captions[idx] = captionInput.value;
         }
     });
-    
-    // Trocar posições nos arrays
+
     [selectedFiles[index], selectedFiles[newIndex]] = [selectedFiles[newIndex], selectedFiles[index]];
     [imageDataArray[index], imageDataArray[newIndex]] = [imageDataArray[newIndex], imageDataArray[index]];
-    
-    // Recriar o preview
+
     const input = document.getElementById('photo');
     const dt = new DataTransfer();
     selectedFiles.forEach(file => dt.items.add(file));
     input.files = dt.files;
     previewImages(input);
-    
-    // Restaurar legendas nas novas posições
+
     setTimeout(() => {
-        const caption1 = captions[index] || '';
-        const caption2 = captions[newIndex] || '';
-        
         const captionInput1 = document.getElementById(`caption-${newIndex}`);
         const captionInput2 = document.getElementById(`caption-${index}`);
-        
-        if (captionInput1) captionInput1.value = caption1;
-        if (captionInput2) captionInput2.value = caption2;
+        if (captionInput1) captionInput1.value = captions[index] || '';
+        if (captionInput2) captionInput2.value = captions[newIndex] || '';
     }, 100);
 }
 
-// Variáveis para drag and drop
+// Reordenação arrastando
 let draggedElement = null;
 let draggedIndex = null;
 
@@ -953,17 +522,13 @@ function handleDragOver(e) {
         e.preventDefault();
     }
     e.dataTransfer.dropEffect = 'move';
-    
-    // Adicionar indicador visual
     if (this !== draggedElement) {
         this.classList.add('drag-over');
     }
-    
     return false;
 }
 
 function handleDragLeave(e) {
-    // Remover indicador visual
     this.classList.remove('drag-over');
 }
 
@@ -971,11 +536,13 @@ function handleDrop(e) {
     if (e.stopPropagation) {
         e.stopPropagation();
     }
-    
+    if (e.preventDefault) {
+        e.preventDefault();
+    }
+
     const dropIndex = parseInt(this.dataset.index);
-    
+
     if (draggedElement !== this && draggedIndex !== dropIndex) {
-        // Salvar legendas antes de reordenar
         const captions = {};
         selectedFiles.forEach((file, idx) => {
             const captionInput = document.getElementById(`caption-${idx}`);
@@ -983,28 +550,21 @@ function handleDrop(e) {
                 captions[idx] = captionInput.value;
             }
         });
-        
-        // Reordenar arrays
+
         const draggedFile = selectedFiles[draggedIndex];
         const draggedData = imageDataArray[draggedIndex];
-        const draggedCaption = captions[draggedIndex] || '';
-        
-        // Remover da posição original
+
         selectedFiles.splice(draggedIndex, 1);
         imageDataArray.splice(draggedIndex, 1);
-        
-        // Inserir na nova posição
         selectedFiles.splice(dropIndex, 0, draggedFile);
         imageDataArray.splice(dropIndex, 0, draggedData);
-        
-        // Recriar o preview
+
         const input = document.getElementById('photo');
         const dt = new DataTransfer();
         selectedFiles.forEach(file => dt.items.add(file));
         input.files = dt.files;
         previewImages(input);
-        
-        // Restaurar legendas
+
         setTimeout(() => {
             Object.keys(captions).forEach(oldIdx => {
                 let newIdx = oldIdx;
@@ -1019,7 +579,6 @@ function handleDrop(e) {
                         newIdx = parseInt(oldIdx) + 1;
                     }
                 }
-                
                 const captionInput = document.getElementById(`caption-${newIdx}`);
                 if (captionInput && captions[oldIdx]) {
                     captionInput.value = captions[oldIdx];
@@ -1027,484 +586,82 @@ function handleDrop(e) {
             });
         }, 100);
     }
-    
+
     this.classList.remove('drag-over');
     return false;
 }
 
 function handleDragEnd(e) {
-    // Resetar estilos
     document.querySelectorAll('.draggable-item').forEach(item => {
         item.classList.remove('dragging', 'drag-over');
     });
 }
 
-function openCropModal() {
-    if (!originalImageData) {
-        alert('Nenhuma imagem selecionada');
-        return;
-    }
-    
-    const modal = document.getElementById('cropModal');
-    const cropImg = document.getElementById('crop-img');
-    
-    // Mostrar modal
-    modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-    
-    // Limpar cropper anterior
-    if (cropper) {
-        cropper.destroy();
-        cropper = null;
-    }
-    
-    // Configurar imagem
-    cropImg.src = originalImageData;
-    cropImg.style.display = 'block';
-    
-    // Aguardar carregamento da imagem
-    cropImg.onload = function() {
-        
-        // Aguardar um pouco mais para garantir renderização
-        setTimeout(() => {
-            try {
-                // Verificar se Cropper está disponível
-                if (typeof Cropper === 'undefined') {
-                    console.error('Cropper.js não carregado');
-                    alert('Erro: Biblioteca de recorte não carregada. Recarregue a página.');
-                    return;
-                }
-                
-                
-                // Configurações otimizadas para Safari/macOS
-                cropper = new Cropper(cropImg, {
-                    aspectRatio: 16 / 9,
-                    viewMode: 1,
-                    dragMode: 'move',
-                    autoCropArea: 0.8,
-                    responsive: true,
-                    restore: false,
-                    guides: true,
-                    center: true,
-                    highlight: false,
-                    cropBoxMovable: true,
-                    cropBoxResizable: true,
-                    toggleDragModeOnDblclick: false,
-                    
-                    // Configurações específicas para melhor compatibilidade
-                    scalable: true,
-                    zoomable: true,
-                    zoomOnTouch: true,
-                    zoomOnWheel: true,
-                    wheelZoomRatio: 0.1,
-                    minCanvasWidth: 0,
-                    minCanvasHeight: 0,
-                    minCropBoxWidth: 100,
-                    minCropBoxHeight: 56,
-                    
-                    // Callbacks para debug
-                    ready: function() {
-                        
-                        // Forçar atualização inicial
-                        setTimeout(() => {
-                            this.cropper.crop();
-                        }, 100);
-                    },
-                    
-                    cropstart: function(e) {
-                    },
-                    
-                    cropmove: function(e) {
-                    },
-                    
-                    cropend: function(e) {
-                    },
-                    
-                    crop: function(e) {
-                    },
-                    
-                    error: function(error) {
-                        console.error('❌ Erro no Cropper:', error);
-                    }
-                });
-                
-            } catch (error) {
-                console.error('❌ Erro ao inicializar Cropper:', error);
-                alert('Erro ao inicializar o editor de imagem: ' + error.message);
-            }
-        }, 300);
-    };
-    
-    // Fallback se a imagem já estiver carregada
-    if (cropImg.complete) {
-        cropImg.onload();
-    }
-}
-
-// Funções de zoom para controles manuais
-function zoomIn() {
-    if (cropper) {
-        cropper.zoom(0.1);
-    }
-}
-
-function zoomOut() {
-    if (cropper) {
-        cropper.zoom(-0.1);
-    }
-}
-
-function closeCropModal() {
-    const modal = document.getElementById('cropModal');
-    modal.classList.add('hidden');
-    document.body.style.overflow = 'auto';
-    
-    if (cropper) {
-        cropper.destroy();
-        cropper = null;
-    }
-}
-
-function resetCropInModal() {
-    if (cropper && originalImageData) {
-        cropper.reset();
-    }
-}
-
-function applyCrop() {
-    
-    if (!cropper) {
-        console.error('❌ Cropper não está inicializado');
-        alert('Erro: Editor de recorte não está ativo. Tente fechar e abrir o modal novamente.');
-        return;
-    }
-    
-    try {
-        // Obter dados do crop
-        const cropData = cropper.getData();
-        
-        // Gerar canvas com a imagem cortada
-        const canvas = cropper.getCroppedCanvas({
-            width: 800,
-            height: 450,
-            minWidth: 400,
-            minHeight: 225,
-            maxWidth: 1200,
-            maxHeight: 675,
-            fillColor: '#fff',
-            imageSmoothingEnabled: true,
-            imageSmoothingQuality: 'high'
-        });
-        
-        if (!canvas) {
-            console.error('❌ Erro ao gerar canvas');
-            alert('Erro ao processar o recorte da imagem. Tente com uma imagem menor.');
-            return;
-        }
-        
-        
-        // Converter para blob com melhor compatibilidade
-        canvas.toBlob(function(blob) {
-            if (!blob) {
-                console.error('❌ Erro ao gerar blob');
-                alert('Erro ao gerar imagem recortada');
-                return;
-            }
-            
-            
-            const reader = new FileReader();
-            reader.onload = function() {
-                
-                // Salvar dados da imagem cortada
-                document.getElementById('cropped-image-data').value = reader.result;
-                
-                // Atualizar preview principal
-                const previewImg = document.getElementById('preview-img');
-                previewImg.src = reader.result;
-                
-                // Fechar modal
-                closeCropModal();
-                
-                // Mostrar feedback de sucesso
-                showSuccessNotification('Recorte aplicado com sucesso!');
-            };
-            
-            reader.onerror = function() {
-                console.error('❌ Erro ao ler blob');
-                alert('Erro ao processar imagem recortada');
-            };
-            
-            reader.readAsDataURL(blob);
-            
-        }, 'image/jpeg', 0.9);
-        
-    } catch (error) {
-        console.error('❌ Erro geral no applyCrop:', error);
-        alert('Erro ao aplicar recorte: ' + error.message);
-    }
-}
-
-function showSuccessNotification(message) {
-    const notification = document.createElement('div');
-    notification.className = 'fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg z-50 flex items-center animate-pulse';
-    notification.innerHTML = `<i class="fas fa-check-circle mr-2"></i>${message}`;
-    document.body.appendChild(notification);
-    
-    // Animar entrada
-    setTimeout(() => {
-        notification.classList.remove('animate-pulse');
-        notification.style.transform = 'translateY(0)';
-    }, 100);
-    
-    // Remover após 4 segundos
-    setTimeout(() => {
-        notification.style.transform = 'translateY(-100%)';
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.remove();
-            }
-        }, 300);
-    }, 4000);
-}
-
-function removePhoto() {
-    const photoInput = document.getElementById('photo');
-    const preview = document.getElementById('photo-preview');
-    const popupCheckbox = document.getElementById('is_popup');
-    const uploadAreaLabel = document.getElementById('upload-area-label');
-    
-    if (cropper) {
-        cropper.destroy();
-        cropper = null;
-    }
-    
-    photoInput.value = '';
-    preview.classList.add('hidden');
-    uploadAreaLabel.classList.remove('hidden');
-    
-    if (popupCheckbox) {
-        popupCheckbox.disabled = false;
-    }
-    
-    document.getElementById('cropped-image-data').value = '';
-    originalImageData = null;
-}
-
-// Rich Text Editor Functions
-function formatText(command) {
-    document.execCommand(command, false, null);
-    document.getElementById('message-editor').focus();
-    syncContent();
-}
-
-// ── Cor do texto ────────────────────────────────────────────────────────────
-// O corpo é um editor rich text, então a cor vai no próprio HTML da mensagem.
-// O título é um campo simples: a cor fica num campo separado do comunicado.
-
-var ULTIMA_SELECAO = null;
-
-function guardarSelecao() {
-    var sel = window.getSelection();
-    if (sel && sel.rangeCount) ULTIMA_SELECAO = sel.getRangeAt(0).cloneRange();
-}
-
-function corDoCorpo(cor) {
-    var editor = document.getElementById('message-editor');
-    editor.focus();
-    // Clicar no seletor de cor tira o foco do editor e apaga a seleção;
-    // por isso ela é guardada antes e devolvida aqui.
-    if (ULTIMA_SELECAO) {
-        var sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(ULTIMA_SELECAO);
-    }
-    var vazia = window.getSelection().isCollapsed;
-    document.execCommand('styleWithCSS', false, true);
-    document.execCommand('foreColor', false, cor);
-    syncContent();
-    if (vazia) {
-        // Sem nada selecionado, a cor vale para o que for digitado a seguir.
-        editor.focus();
-    }
-}
-
+// Arrastar arquivos do computador para a área de anexar.
 (function () {
-    var editor = document.getElementById('message-editor');
-    if (!editor) return;
-
-    ['keyup', 'mouseup', 'blur'].forEach(function (ev) {
-        editor.addEventListener(ev, guardarSelecao);
+    const area = document.querySelector('[data-solta]');
+    const input = document.getElementById('photo');
+    if (!area || !input) return;
+    ['dragenter', 'dragover'].forEach(ev => area.addEventListener(ev, e => {
+        if (!e.dataTransfer || Array.from(e.dataTransfer.types || []).indexOf('Files') === -1) return;
+        e.preventDefault();
+        area.classList.add('rc-solta-ativa');
+    }));
+    ['dragleave', 'drop'].forEach(ev => area.addEventListener(ev, () => area.classList.remove('rc-solta-ativa')));
+    area.addEventListener('drop', e => {
+        if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        input.files = e.dataTransfer.files;
+        previewImages(input);
     });
-
-    var picker = document.getElementById('body_color_picker');
-    if (picker) picker.addEventListener('input', function () { corDoCorpo(picker.value); });
-
-    // Atalhos para as cores mais usadas — o seletor completo continua ali
-    // para qualquer cor.
-    var atalhos = document.getElementById('body_color_atalhos');
-    if (atalhos) {
-        ['#DC2626', '#EA580C', '#16A34A', '#2563EB', '#7C3AED', '#111827'].forEach(function (cor) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.title = cor;
-            b.className = 'w-4 h-4 rounded-full border border-gray-300 hover:scale-110 transition-transform';
-            b.style.backgroundColor = cor;
-            b.addEventListener('click', function () { corDoCorpo(cor); });
-            atalhos.appendChild(b);
-        });
-    }
-
-    // Título
-    var campoTitulo = document.getElementById('title');
-    var seletorTitulo = document.getElementById('title_color_picker');
-    var guardado = document.getElementById('title_color');
-    var limpar = document.getElementById('title_color_reset');
-
-    function pintarTitulo(cor) {
-        guardado.value = cor || '';
-        campoTitulo.style.color = cor || '';
-        campoTitulo.style.fontWeight = cor ? '600' : '';
-    }
-    if (seletorTitulo) {
-        seletorTitulo.addEventListener('input', function () { pintarTitulo(seletorTitulo.value); });
-    }
-    if (limpar) limpar.addEventListener('click', function () { pintarTitulo(''); });
-    // Já vem com cor quando é edição de um comunicado existente.
-    if (guardado && guardado.value) pintarTitulo(guardado.value);
 })();
 
-function syncContent() {
-    const editor = document.getElementById('message-editor');
-    const hiddenTextarea = document.getElementById('message');
-    hiddenTextarea.value = editor.innerHTML;
-}
-
-function handlePaste(event) {
-    event.preventDefault();
-    
-    // Get pasted data
-    const paste = (event.clipboardData || window.clipboardData).getData('text');
-    
-    // URL colada sozinha já entra clicável — é assim que quase todo link
-    // chega ao comunicado. O resto continua entrando como texto puro.
-    if (typeof rcLinkDePaste === 'function' && rcLinkDePaste(paste)) return;
-
-    // Insert as plain text to avoid unwanted formatting
-    document.execCommand('insertText', false, paste);
-    syncContent();
-}
-
-// Add placeholder behavior
-function setupPlaceholder() {
-    const editor = document.getElementById('message-editor');
-    
-    editor.addEventListener('focus', function() {
-        if (this.textContent.trim() === '') {
-            this.innerHTML = '';
-        }
-    });
-    
-    editor.addEventListener('blur', function() {
-        if (this.textContent.trim() === '') {
-            this.innerHTML = '';
-        }
-    });
-    
-    // Set placeholder appearance
-    if (editor.textContent.trim() === '') {
-        editor.classList.add('placeholder-visible');
-    }
-}
-
-// CSS for placeholder
-const style = document.createElement('style');
-style.textContent = `
-    #message-editor:empty:before {
-        content: attr(placeholder);
-        color: #9CA3AF;
-        pointer-events: none;
-        font-style: italic;
-    }
-    #message-editor:focus:before {
-        display: none;
-    }
-`;
-document.head.appendChild(style);
-
-// Executar na carga da página
 document.addEventListener('DOMContentLoaded', function() {
-    
-    // Verificar se Cropper.js carregou
-    if (typeof Cropper !== 'undefined') {
-    } else {
-        console.error('❌ Cropper.js não foi carregado');
-    }
-    
     toggleRecipients();
-    setupPlaceholder();
-    
-    // Fechar modal com ESC
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && !document.getElementById('cropModal').classList.contains('hidden')) {
-            closeCropModal();
-        }
-    });
-    
-    // Debug: Verificar user agent (Safari, Chrome, etc)
-    
-    // Validação do formulário
-    const form = document.querySelector('form');
+
+    const form = document.querySelector('[data-form-comunicado]');
     form.addEventListener('submit', function(e) {
-        // Sincronizar conteúdo do editor antes de enviar
         syncContent();
-        
-        // Adicionar legendas das imagens ao formulário
-        if (selectedFiles.length > 0) {
-            selectedFiles.forEach((file, index) => {
-                const captionInput = document.getElementById(`caption-${index}`);
-                if (captionInput && captionInput.value.trim()) {
-                    const hiddenInput = document.createElement('input');
-                    hiddenInput.type = 'hidden';
-                    hiddenInput.name = `caption-${index}`;
-                    hiddenInput.value = captionInput.value.trim();
-                    form.appendChild(hiddenInput);
-                }
-            });
-        }
-        
+
         const sendToAll = document.getElementById('send_to_all');
         const recipientCheckboxes = document.querySelectorAll('input[name="recipients"]:checked');
         const groupCheckboxes = document.querySelectorAll('input[name="communication_groups"]:checked');
+        const customGroup = document.getElementById('custom_group');
         const messageEditor = document.getElementById('message-editor');
         const messageContent = messageEditor.textContent.trim();
-        
-        // Validar mensagem
+
         if (!messageContent) {
             e.preventDefault();
             alert('Por favor, digite uma mensagem para o comunicado.');
             messageEditor.focus();
             return false;
         }
-        
-        // Validar destinatários
-        if (!sendToAll.checked && recipientCheckboxes.length === 0 && groupCheckboxes.length === 0) {
+
+        if (!sendToAll.checked && recipientCheckboxes.length === 0 && groupCheckboxes.length === 0 && !(customGroup && customGroup.value)) {
             e.preventDefault();
             alert('Por favor, selecione "Enviar para todos", escolha um ou mais grupos ou selecione destinatários individuais.');
             return false;
         }
-        
-        // Se há imagem cortada, substituir o arquivo original
-        const croppedImageData = document.getElementById('cropped-image-data').value;
-        if (croppedImageData) {
-            // Criar um novo arquivo blob da imagem cortada
-            fetch(croppedImageData)
-                .then(res => res.blob())
-                .then(blob => {
-                    const file = new File([blob], 'comunicado_image.jpg', { type: 'image/jpeg' });
-                    const dataTransfer = new DataTransfer();
-                    dataTransfer.items.add(file);
-                    document.getElementById('photo').files = dataTransfer.files;
-                });
+
+        // Legendas dos anexos (o campo da legenda fica fora do envio até aqui).
+        form.querySelectorAll('input[data-legenda-enviada]').forEach(i => i.remove());
+        selectedFiles.forEach((file, index) => {
+            const captionInput = document.getElementById(`caption-${index}`);
+            if (captionInput && captionInput.value.trim()) {
+                const hiddenInput = document.createElement('input');
+                hiddenInput.type = 'hidden';
+                hiddenInput.name = `caption-${index}`;
+                hiddenInput.value = captionInput.value.trim();
+                hiddenInput.setAttribute('data-legenda-enviada', '');
+                form.appendChild(hiddenInput);
+            }
+        });
+
+        const botao = form.querySelector('button[type="submit"]');
+        if (botao) {
+            botao.dataset.rotulo = botao.innerHTML;
+            botao.disabled = true;
+            botao.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando…';
         }
     });
 });

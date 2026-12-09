@@ -375,6 +375,8 @@
                             </style>
                             {{ comm.message|safe }}
                         </div>
+                        {% comment %}Fixado não tem carrossel: todos os anexos vão na lista, com Visualizar/Baixar (09/12/2026).{% endcomment %}
+                        {% with anexos_fixado=comm.images.all %}{% if anexos_fixado %}<div class="mb-4">{% include 'communications/_anexos_lista.html' with anexos=anexos_fixado comm=comm compacto=True %}</div>{% endif %}{% endwith %}
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0">
                             <div class="flex items-center space-x-4 text-sm text-gray-500">
                                 <span>
@@ -393,6 +395,7 @@
             </div>
             {% endfor %}
         </div>
+        {% include 'communications/_anexos_script.html' %}
     </div>
     {% endif %}
 
@@ -573,14 +576,15 @@
                 <div class="p-4 sm:p-6">
                     <h2 class="text-lg sm:text-xl font-semibold text-gray-900 mb-3"{% if comm.title_color %} style="color: {{ comm.title_color }}"{% endif %}>{{ comm.title }}</h2>
                     
-                    {% if comm.image or comm.images.all %}
+                    {% with carrossel=comm.anexos_do_carrossel %}
+                    {% if comm.image or carrossel %}
                     <div class="mb-4">
-                        {% if comm.images.all %}
+                        {% if carrossel %}
                             <!-- Carrossel de múltiplas imagens -->
                             <div class="relative" id="carousel-home-{{ comm.id }}">
                                 <div class="overflow-hidden rounded-lg shadow-sm">
                                     <div class="flex transition-transform duration-300 ease-in-out" id="carousel-inner-home-{{ comm.id }}" data-current="0">
-                                        {% for image in comm.images.all %}
+                                        {% for image in carrossel %}
                                         <div class="w-full flex-shrink-0 relative">
                                             {% if not image.e_imagem %}
                                             {% include 'communications/_anexo.html' with anexo=image comm=comm primeira_pagina=True %}
@@ -599,7 +603,7 @@
                                     </div>
                                 </div>
                                 
-                                {% if comm.images.all|length > 1 %}
+                                {% if carrossel|length > 1 %}
                                 <!-- Botões de navegação -->
                                 <button onclick="
                                     var inner = document.getElementById('carousel-inner-home-{{ comm.id }}');
@@ -644,12 +648,12 @@
                                 
                                 <!-- Contador de imagens -->
                                 <div class="absolute top-2 right-2 bg-black bg-opacity-60 text-white px-2 py-1 rounded-full text-xs">
-                                    <span id="image-counter-home-{{ comm.id }}">1</span> / {{ comm.images.all|length }}
+                                    <span id="image-counter-home-{{ comm.id }}">1</span> / {{ carrossel|length }}
                                 </div>
                                 
                                 <!-- Indicadores -->
                                 <div class="absolute bottom-2 left-1/2 transform -translate-x-1/2 flex space-x-1">
-                                    {% for image in comm.images.all %}
+                                    {% for image in carrossel %}
                                     <button onclick="
                                         var inner = document.getElementById('carousel-inner-home-{{ comm.id }}');
                                         var current = {{ forloop.counter0 }};
@@ -678,6 +682,7 @@
                         {% endif %}
                     </div>
                     {% endif %}
+                    {% endwith %}
                     
                     <div class="prose prose-sm sm:prose max-w-none" data-rc-recolhe>
                         {{ comm.message|safe }}
@@ -685,6 +690,8 @@
                     <button type="button" class="hidden mt-2 text-sm font-semibold text-primary hover:underline" data-rc-recolhe-botao>
                         Continuar lendo <i class="fas fa-chevron-down text-xs ml-1"></i>
                     </button>
+                    {% comment %}Word e Excel não cabem no carrossel: vão numa lista com Visualizar/Baixar (09/12/2026).{% endcomment %}
+                    {% include 'communications/_anexos_lista.html' with anexos=comm.anexos_documentos comm=comm compacto=True %}
                 </div>
 
                 <!-- Post Actions -->

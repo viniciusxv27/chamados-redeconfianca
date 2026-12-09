@@ -76,7 +76,7 @@
                 <a href="{% url 'communications:communication_detail' communication.id %}" class="rc-miniatura flex-shrink-0 rounded-xl overflow-hidden bg-gray-100 flex items-center justify-center">
                     {% if primeira.e_imagem %}<img src="{{ primeira.image.url }}" alt="" loading="lazy" class="w-full h-full object-cover">
                     {% elif primeira.e_video %}<i class="fas fa-circle-play text-3xl text-gray-400"></i>
-                    {% else %}<i class="fas fa-file-pdf text-3xl text-red-400"></i>{% endif %}
+                    {% else %}<i class="fas {{ primeira.icone }} text-3xl opacity-70"></i>{% endif %}
                 </a>
                 {% endif %}
                 <div class="min-w-0 flex-1">

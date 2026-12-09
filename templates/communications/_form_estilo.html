@@ -1,0 +1,66 @@
+{% comment %}
+Visual das telas de criar e editar comunicado no estilo da home (09/12/2026): topo rc-hero,
+seções em cartão arredondado e entrada em cascata (_rc_animacoes.html). Só CSS.
+{% endcomment %}
+{% include '_rc_animacoes.html' %}
+<style>
+    .rc-campo { width: 100%; padding: .7rem .9rem; border-radius: .85rem; border: 1px solid #e5e7eb; background: #fff; font-size: .9rem; transition: border-color .15s ease, box-shadow .15s ease; }
+    .rc-campo:focus { outline: none; border-color: #fb923c; box-shadow: 0 0 0 3px rgba(251, 146, 60, .2); }
+    html.dark .rc-campo { background: var(--tema-superficie, #1f2937); border-color: var(--tema-borda, #374151); color: inherit; }
+    .rc-rotulo { display: block; font-size: .8rem; font-weight: 600; color: #374151; margin-bottom: .35rem; }
+    html.dark .rc-rotulo { color: #d1d5db; }
+    .rc-dica { font-size: .72rem; color: #6b7280; margin-top: .35rem; line-height: 1.4; }
+
+    /* Opções (fixar, pop-up, obrigatório, para todos): cartão que acende quando marcado. */
+    .rc-opcao { display: flex; gap: .75rem; align-items: flex-start; padding: .8rem .9rem; border-radius: 1rem; border: 1px solid #e5e7eb; background: #fff; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
+    .rc-opcao:hover { border-color: #fdba74; }
+    .rc-opcao:has(input:checked) { border-color: #fb923c; background: #fff7ed; box-shadow: 0 0 0 3px rgba(251, 146, 60, .12); }
+    .rc-opcao:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+    .rc-opcao input[type="checkbox"] { width: 1.1rem; height: 1.1rem; margin-top: .1rem; accent-color: #f97316; flex-shrink: 0; }
+    .rc-opcao-alerta:has(input:checked) { border-color: #f59e0b; background: #fffbeb; }
+    html.dark .rc-opcao { background: var(--tema-superficie, #1f2937); border-color: var(--tema-borda, #374151); }
+    html.dark .rc-opcao:has(input:checked) { background: rgba(249, 115, 22, .14); border-color: #f97316; }
+
+    /* Área de anexar */
+    .rc-solta { border: 2px dashed #d1d5db; border-radius: 1.25rem; background: #fafafa; transition: border-color .2s ease, background-color .2s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }
+    .rc-solta:hover, .rc-solta.rc-solta-ativa { border-color: #fb923c; background: #fff7ed; }
+    .rc-solta.rc-solta-ativa { transform: scale(1.01); }
+    html.dark .rc-solta { background: var(--tema-superficie-2, #111827); border-color: var(--tema-borda, #374151); }
+    html.dark .rc-solta:hover, html.dark .rc-solta.rc-solta-ativa { background: rgba(249, 115, 22, .12); border-color: #f97316; }
+    .rc-solta-icone { width: 3.5rem; height: 3.5rem; border-radius: 1.1rem; display: inline-flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #ff6b35, #f59e0b); box-shadow: 0 10px 22px -12px rgba(255, 107, 53, .9); }
+    .rc-tipos span { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .55rem; border-radius: 9999px; font-size: .68rem; font-weight: 600; background: #fff; border: 1px solid #e5e7eb; color: #4b5563; }
+    html.dark .rc-tipos span { background: var(--tema-superficie, #1f2937); border-color: var(--tema-borda, #374151); color: #d1d5db; }
+
+    /* Cartão de cada anexo escolhido (reordenar arrastando ou pelas setas) */
+    .draggable-item { transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease; cursor: move; }
+    .draggable-item:hover { box-shadow: 0 10px 22px -16px rgba(15, 23, 42, .45); transform: translateY(-2px); }
+    .draggable-item.dragging { opacity: .4; }
+    .draggable-item.drag-over { border-color: #f97316 !important; border-width: 2px !important; background-color: #fff7ed; }
+    html.dark .draggable-item.drag-over { background-color: rgba(249, 115, 22, .14); }
+
+    /* Editor: no escuro vira a mesma folha clara em que o comunicado é lido (.prose em tema-escuro.css). */
+    .rc-editor { min-height: 220px; max-height: 460px; overflow-y: auto; line-height: 1.6; background: #fff; color: #111827; }
+    .rc-editor ul { list-style: disc; padding-left: 1.4rem; }
+    .rc-editor ol { list-style: decimal; padding-left: 1.4rem; }
+    .rc-editor a { color: #1d4ed8; text-decoration: underline; }
+    html.dark .rc-editor { background: #f6f7f9 !important; color: #1f2937; }
+    #message-editor:empty:before { content: attr(placeholder); color: #9ca3af; pointer-events: none; font-style: italic; }
+    #message-editor:focus:before { display: none; }
+    .rc-ferramenta { width: 2.1rem; height: 2.1rem; border-radius: .6rem; display: inline-flex; align-items: center; justify-content: center; color: #4b5563; transition: background-color .15s ease, color .15s ease; }
+    .rc-ferramenta:hover { background: #ffedd5; color: #ea580c; }
+    html.dark .rc-ferramenta { color: #d1d5db; }
+    html.dark .rc-ferramenta:hover { background: rgba(249, 115, 22, .2); color: #fdba74; }
+
+    /* Lista de pessoas e grupos */
+    .rc-lista-pessoas { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; }
+    .rc-pessoa { display: flex; align-items: center; gap: .7rem; padding: .5rem .6rem; border-radius: .8rem; cursor: pointer; }
+    .rc-pessoa:hover { background: #f9fafb; }
+    .rc-pessoa:has(input:checked) { background: #fff7ed; }
+    html.dark .rc-pessoa:hover { background: var(--tema-superficie-2, #111827); }
+    html.dark .rc-pessoa:has(input:checked) { background: rgba(249, 115, 22, .14); }
+    .rc-pessoa input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: #f97316; flex-shrink: 0; }
+    .rc-pessoa[hidden] { display: none; }
+
+    .rc-resumo-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: rgba(255, 255, 255, .2); border: 1px solid rgba(255, 255, 255, .3); }
+    .rc-resumo-chip[hidden] { display: none; }
+</style>

@@ -347,69 +347,145 @@ def communication_list(request):
     })
 
 
-# Anexos do comunicado: imagem, vídeo e PDF (18/11/2026).
-LIMITE_DO_ANEXO = {'imagem': 20 * 1024 * 1024, 'video': 100 * 1024 * 1024, 'pdf': 30 * 1024 * 1024}
+# Anexos do comunicado: imagem, vídeo e PDF (18/11/2026); Word e Excel (09/12/2026).
+LIMITE_DO_ANEXO = {'imagem': 20 * 1024 * 1024, 'video': 100 * 1024 * 1024, 'pdf': 30 * 1024 * 1024,
+                   'documento': 20 * 1024 * 1024}
+ROTULO_DO_LIMITE = {'imagem': 'imagem', 'video': 'vídeo', 'pdf': 'PDF', 'documento': 'Word/Excel'}
 MAXIMO_DE_ANEXOS = 20
-EXTENSOES_IMAGEM = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif', '.heic', '.heif')
+from .models import EXTENSOES_IMAGEM, EXTENSOES_VIDEO, EXTENSOES_PDF, EXTENSOES_DOCUMENTO  # noqa: E402
+
+# Imagem sem extensão (colada, câmera do celular) entra pelo tipo — mas só os de bitmap:
+# SVG é XML com script e o anexo é servido pelo próprio portal.
+TIPOS_DE_IMAGEM_SEM_EXTENSAO = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif',
+                                'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif'}
+EXTENSOES_ACEITAS = EXTENSOES_IMAGEM + EXTENSOES_VIDEO + EXTENSOES_PDF + EXTENSOES_DOCUMENTO
+ZIP = b'PK\x03\x04'                       # .docx e .xlsx
+OLE = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'   # .doc e .xls antigos
 
 
 def _erro_do_anexo(arquivo):
-    """O que impede o arquivo de entrar no comunicado — ou None."""
+    """O que impede o arquivo de entrar no comunicado — ou None.
+
+    Só entra extensão da lista (imagem, vídeo, PDF, Word, Excel/CSV) e o começo do arquivo
+    tem que bater com o tipo: o anexo é servido pelo próprio portal.
+    """
     import os
     from .models import tipo_do_anexo
     nome = arquivo.name or ''
     ext = os.path.splitext(nome)[1].lower()
+    if not ext and (arquivo.content_type or '').lower() in TIPOS_DE_IMAGEM_SEM_EXTENSAO:
+        arquivo.name = nome = (nome or 'imagem') + TIPOS_DE_IMAGEM_SEM_EXTENSAO[arquivo.content_type.lower()]
+        ext = os.path.splitext(nome)[1].lower()
+    if ext not in EXTENSOES_ACEITAS:
+        return f'"{nome}" não é um tipo aceito (imagem, vídeo, PDF, Word ou Excel).'
     tipo = tipo_do_anexo(nome)
-    if tipo == 'imagem' and ext not in EXTENSOES_IMAGEM and not (arquivo.content_type or '').startswith('image/'):
-        return f'"{nome}" não é imagem, vídeo nem PDF.'
     if not arquivo.size:
         return f'"{nome}" chegou vazio.'
     limite = LIMITE_DO_ANEXO[tipo]
     if arquivo.size > limite:
-        rotulo = {'imagem': 'imagem', 'video': 'vídeo', 'pdf': 'PDF'}[tipo]
         return (f'"{nome}" tem {arquivo.size / 1024 / 1024:.0f} MB — o limite para '
-                f'{rotulo} é {limite // 1024 // 1024} MB.')
-    if tipo == 'pdf':
-        inicio = arquivo.read(1024)
-        arquivo.seek(0)
-        if b'%PDF' not in inicio:
-            return f'"{nome}" não é um PDF válido.'
+                f'{ROTULO_DO_LIMITE[tipo]} é {limite // 1024 // 1024} MB.')
+    inicio = arquivo.read(2048)
+    arquivo.seek(0)
+    if tipo == 'pdf' and b'%PDF' not in inicio[:1024]:
+        return f'"{nome}" não é um PDF válido.'
+    if ext in ('.docx', '.xlsx') and not inicio.startswith(ZIP):
+        return f'"{nome}" não é um arquivo {"Word" if ext == ".docx" else "Excel"} válido.'
+    if ext in ('.doc', '.xls') and not inicio.startswith(OLE):
+        return f'"{nome}" não é um arquivo {"Word" if ext == ".doc" else "Excel"} válido.'
+    if ext == '.csv' and b'\x00' in inicio:
+        return f'"{nome}" não é um CSV de texto.'
     return None
+
+
+def _anexar(communication, arquivo, legenda, ordem):
+    """Cria o anexo guardando o nome original e o tamanho (o caminho no storage vira uuid)."""
+    from .models import CommunicationImage
+    legenda = (legenda or '').strip()[:200]
+    if not legenda and arquivo.name.lower().endswith('.pdf'):
+        # Como sempre foi: o PDF sem legenda leva o nome do arquivo.
+        legenda = arquivo.name.rsplit('.', 1)[0][:200]
+    return CommunicationImage.objects.create(
+        communication=communication, image=arquivo, caption=legenda, order=ordem,
+        nome_arquivo=(arquivo.name or '')[-255:], tamanho=arquivo.size)
+
+
+def pode_ver_comunicado(user, communication):
+    """Quem pode abrir os anexos: os mesmos que recebem o comunicado (todos, ou os
+    destinatários), quem enviou, o SUPERADMIN e quem gerencia usuários (que já comenta)."""
+    if not (user and user.is_authenticated):
+        return False
+    if (user.is_superuser or getattr(user, 'hierarchy', '') == 'SUPERADMIN'
+            or communication.sender_id == user.id or communication.send_to_all):
+        return True
+    if communication.recipients.filter(pk=user.pk).exists():
+        return True
+    try:
+        return bool(user.can_manage_users())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _anexo_permitido(request, communication_id, anexo_id):
+    from django.http import Http404
+    from .models import CommunicationImage
+    anexo = get_object_or_404(CommunicationImage.objects.select_related('communication'),
+                              pk=anexo_id, communication_id=communication_id)
+    # 404 (e não 403) para quem não recebe: não confirma que o comunicado existe.
+    if not anexo.image or not pode_ver_comunicado(request.user, anexo.communication):
+        raise Http404('Anexo não encontrado.')
+    return anexo
 
 
 @login_required
 @xframe_options_sameorigin
 def communication_attachment_view(request, communication_id, anexo_id):
-    """Serve o anexo pelo próprio portal (inline).
+    """Serve o anexo pelo próprio portal — só para quem pode ver o comunicado.
 
     O PDF é desenhado na tela pelo PDF.js, que precisa ler o arquivo da mesma origem
     (o MinIO é outro endereço e não manda CORS). Também é o "abrir em tela cheia".
+    ``?baixar=1`` devolve como download, com o nome original. Word e Excel saem sempre
+    como download; inline só imagem, vídeo e PDF.
     """
-    import mimetypes
-    import os
-
     from django.http import FileResponse, Http404
 
-    from .models import CommunicationImage
-    anexo = get_object_or_404(CommunicationImage, pk=anexo_id, communication_id=communication_id)
-    if not anexo.image:
-        raise Http404('Anexo sem arquivo.')
+    anexo = _anexo_permitido(request, communication_id, anexo_id)
     try:
         arquivo = anexo.image.open('rb')
     except Exception:
         raise Http404('Arquivo do anexo não encontrado.')
-    ext = os.path.splitext(anexo.image.name)[1].lower()
-    tipo = 'application/pdf' if anexo.e_pdf else (mimetypes.types_map.get(ext) or 'application/octet-stream')
-    nome = f'{(anexo.caption or "comunicado-" + str(communication_id))[:80]}{ext}'
-    resposta = FileResponse(arquivo, content_type=tipo, as_attachment=False, filename=nome)
+    baixar = request.GET.get('baixar') == '1' or anexo.e_documento
+    resposta = FileResponse(arquivo, content_type=anexo.tipo_do_arquivo, as_attachment=baixar,
+                            filename=anexo.nome_para_baixar)
     resposta['Cache-Control'] = 'private, max-age=3600'
+    resposta['X-Content-Type-Options'] = 'nosniff'
     return resposta
+
+
+@login_required
+def communication_attachment_preview(request, communication_id, anexo_id):
+    """Prévia de Word (.docx), Excel (.xlsx) e CSV em JSON — o "Visualizar" desenha na tela."""
+    from django.http import Http404
+    from . import previa
+
+    anexo = _anexo_permitido(request, communication_id, anexo_id)
+    if anexo.ver_na_tela != 'previa':
+        raise Http404('Este anexo não tem prévia.')
+    try:
+        with anexo.image.open('rb') as arquivo:
+            dados = previa.previa_do_arquivo(arquivo, anexo.extensao)
+    except Exception:  # noqa: BLE001 — arquivo estranho: a tela oferece o download
+        import logging
+        logging.getLogger(__name__).warning('Prévia do anexo %s falhou', anexo.pk, exc_info=True)
+        dados = {'tipo': 'erro', 'mensagem': 'Não deu para mostrar a prévia deste arquivo. Baixe para abrir.'}
+    dados['nome'] = anexo.nome_para_baixar
+    return JsonResponse(dados)
 
 
 @login_required
 def communication_detail_view(request, communication_id):
     """View to display a single communication with details"""
-    communication = get_object_or_404(Communication, pk=communication_id)
+    communication = get_object_or_404(Communication.objects.prefetch_related('images'), pk=communication_id)
     
     # Mark as read for current user
     if request.user.is_authenticated:
@@ -649,26 +725,15 @@ def create_communication_view(request):
             
             # Processar upload de imagens múltiplas
             if 'photos' in request.FILES:
-                from .models import CommunicationImage
                 photos = request.FILES.getlist('photos')
                 
                 if photos:
-                    # Se tem imagens, forçar is_popup para False
+                    # Se tem anexos, forçar is_popup para False
                     communication.is_popup = False
                     communication.save()
                     
-                    # Processar cada imagem
                     for index, photo in enumerate(photos):
-                        caption = request.POST.get(f'caption-{index}', '')
-                        if not caption and photo.name.lower().endswith('.pdf'):
-                            # O nome do arquivo some no upload (vira uuid): o do PDF fica como legenda.
-                            caption = photo.name.rsplit('.', 1)[0][:200]
-                        CommunicationImage.objects.create(
-                            communication=communication,
-                            image=photo,
-                            caption=caption,
-                            order=index
-                        )
+                        _anexar(communication, photo, request.POST.get(f'caption-{index}', ''), index)
             
             # Manter compatibilidade com imagem única
             elif 'photo' in request.FILES:
@@ -789,7 +854,6 @@ def edit_communication_view(request, communication_id):
 
         # Anexos do carrossel (imagem, vídeo e PDF) também na edição — 07/12/2026: "Permita colocar o PDF
         # tambem na parte de edição, está só na hora de adicionar". Confere tudo antes de mexer.
-        from .models import CommunicationImage
         atuais = list(communication.images.all())
         remover = {int(i) for i in request.POST.getlist('remover_anexo') if i.isdigit()}
         novos = request.FILES.getlist('photos')
@@ -809,11 +873,7 @@ def edit_communication_view(request, communication_id):
                 a.delete()
         proxima = max((a.order for a in ficam), default=-1) + 1
         for i, arquivo in enumerate(novos):
-            legenda = (request.POST.get(f'legenda_nova-{i}') or '').strip()[:200]
-            if not legenda and arquivo.name.lower().endswith('.pdf'):
-                legenda = arquivo.name.rsplit('.', 1)[0][:200]
-            CommunicationImage.objects.create(communication=communication, image=arquivo, caption=legenda,
-                                              order=proxima + i)
+            _anexar(communication, arquivo, request.POST.get(f'legenda_nova-{i}'), proxima + i)
         if ficam or novos:
             communication.is_popup = False  # como na criação: com anexo, não é pop-up
 
@@ -855,7 +915,9 @@ def edit_communication_view(request, communication_id):
     
     context = {
         'communication': communication,
-        'users': User.objects.filter(is_active=True).order_by('first_name', 'last_name'),
+        'users': User.objects.filter(is_active=True).select_related('sector').order_by('first_name', 'last_name'),
+        # Um conjunto só: o template perguntava "u in communication.recipients.all" — uma consulta por pessoa.
+        'destinatarios': set(communication.recipients.values_list('id', flat=True)),
         'user': request.user,
     }
     return render(request, 'communications/edit.html', context)

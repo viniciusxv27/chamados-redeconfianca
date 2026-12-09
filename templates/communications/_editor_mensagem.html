@@ -1,0 +1,40 @@
+{% comment %}
+Editor da mensagem do comunicado (criar e editar). O HTML vai no <textarea name="message">,
+sincronizado por _form_script.html. Parâmetro: mensagem (HTML atual, na edição).
+Nos botões de link, onmousedown/preventDefault: sem isso o clique tira o foco do editor e a
+seleção se perde antes do onclick rodar.
+O <textarea> não leva "required": escondido, o navegador barrava o envio sem dizer nada;
+quem confere a mensagem vazia é o JS de cada tela (com aviso).
+{% endcomment %}
+<div class="rounded-2xl border border-gray-200 overflow-hidden focus-within:border-orange-400 focus-within:ring-4 focus-within:ring-orange-100 transition-shadow">
+    <div class="bg-gray-50 px-2 py-1.5 border-b border-gray-200 flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="Formatação">
+        <button type="button" onclick="formatText('bold')" class="rc-ferramenta" title="Negrito"><i class="fas fa-bold"></i></button>
+        <button type="button" onclick="formatText('italic')" class="rc-ferramenta" title="Itálico"><i class="fas fa-italic"></i></button>
+        <button type="button" onclick="formatText('underline')" class="rc-ferramenta" title="Sublinhado"><i class="fas fa-underline"></i></button>
+        <span class="w-px h-6 bg-gray-200 mx-1" aria-hidden="true"></span>
+        <button type="button" onclick="formatText('insertUnorderedList')" class="rc-ferramenta" title="Lista"><i class="fas fa-list-ul"></i></button>
+        <button type="button" onclick="formatText('insertOrderedList')" class="rc-ferramenta" title="Lista numerada"><i class="fas fa-list-ol"></i></button>
+        <span class="w-px h-6 bg-gray-200 mx-1" aria-hidden="true"></span>
+        <button type="button" onclick="formatText('justifyLeft')" class="rc-ferramenta" title="Alinhar à esquerda"><i class="fas fa-align-left"></i></button>
+        <button type="button" onclick="formatText('justifyCenter')" class="rc-ferramenta" title="Centralizar"><i class="fas fa-align-center"></i></button>
+        <button type="button" onclick="formatText('justifyRight')" class="rc-ferramenta" title="Alinhar à direita"><i class="fas fa-align-right"></i></button>
+        <span class="w-px h-6 bg-gray-200 mx-1" aria-hidden="true"></span>
+        <button type="button" onmousedown="event.preventDefault()" onclick="rcAbrirLink()" class="rc-ferramenta" title="Inserir ou editar link"><i class="fas fa-link"></i></button>
+        <button type="button" onmousedown="event.preventDefault()" onclick="rcTirarLink()" class="rc-ferramenta" title="Tirar o link"><i class="fas fa-link-slash"></i></button>
+        <span class="w-px h-6 bg-gray-200 mx-1" aria-hidden="true"></span>
+        <label class="rc-ferramenta cursor-pointer gap-1 !w-auto px-2" title="Cor do texto">
+            <i class="fas fa-font"></i>
+            <input type="color" id="body_color_picker" value="#111827" class="w-5 h-5 border-0 bg-transparent cursor-pointer p-0">
+        </label>
+        <button type="button" onclick="corDoCorpo('inherit')" class="rc-ferramenta" title="Voltar à cor padrão"><i class="fas fa-eraser"></i></button>
+        <div class="flex items-center gap-1 ml-1" id="body_color_atalhos"></div>
+    </div>
+    <div id="message-editor"
+         class="rc-editor p-4 outline-none focus:ring-0"
+         contenteditable="true"
+         placeholder="Escreva o comunicado…"
+         onkeyup="syncContent()"
+         onpaste="handlePaste(event)">{% if mensagem %}{{ mensagem|safe }}{% endif %}</div>
+</div>
+<textarea class="hidden" id="message" name="message">{% if mensagem %}{{ mensagem }}{% endif %}</textarea>
+<p class="rc-dica">Negrito, itálico, listas, alinhamento, links e cor do texto. Colar um endereço sozinho já vira link.</p>

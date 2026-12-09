@@ -3,665 +3,387 @@
 
 {% block title %}Editar Comunicado{% endblock %}
 
+{% block extra_css %}
+{% include 'communications/_form_estilo.html' %}
+{% endblock %}
+
 {% block content %}
-<div class="min-h-screen bg-gray-50">
-    <!-- Header -->
-    <div class="bg-white shadow-sm border-b border-gray-200 mb-6">
-        <div class="px-6 py-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-2xl font-bold text-gray-900 flex items-center">
-                        <i class="fas fa-edit text-primary mr-3"></i>
-                        Editar Comunicado
-                    </h1>
-                    <p class="text-gray-600 mt-1">Modifique as informações do comunicado</p>
+{% comment %}
+Visual da home (09/12/2026), no mesmo molde de /communications/create/. Os campos e nomes
+do formulário são os de sempre (edit_communication_view).
+{% endcomment %}
+<div class="max-w-6xl mx-auto px-4 sm:px-0">
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-5">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div class="min-w-0">
+                    <p class="rc-hero-suave text-xs font-semibold uppercase tracking-wide"><i class="fas fa-pen mr-1"></i>Editar comunicado</p>
+                    <h1 class="text-2xl sm:text-3xl font-bold mt-1 break-words">{{ communication.title }}</h1>
+                    <p class="rc-hero-suave text-sm mt-1">Enviado em {{ communication.created_at|date:"d/m/Y H:i" }}</p>
                 </div>
-                <a href="{% url 'communications:communication_detail' communication.id %}" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors flex items-center">
-                    <i class="fas fa-arrow-left mr-2"></i>
-                    Voltar
+                <a href="{% url 'communications:communication_detail' communication.id %}" data-rc-pop
+                   class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-orange-600 font-semibold text-sm shadow hover:shadow-md transition-shadow">
+                    <i class="fas fa-arrow-left"></i> Voltar
                 </a>
             </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 mt-5">
+                <div style="--i: 1" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3 min-w-0">
+                    <span class="block text-base sm:text-lg font-bold leading-tight break-words" data-resumo-para>—</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-user-group mr-1"></i>Para quem</span>
+                </div>
+                <div style="--i: 2" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3 min-w-0">
+                    <span class="block text-base sm:text-lg font-bold" data-resumo-anexos>—</span>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-paperclip mr-1"></i>Anexos</span>
+                </div>
+                <div style="--i: 3" class="rc-hero-acao rc-sobe rounded-2xl px-4 py-3 min-w-0 col-span-2 sm:col-span-1">
+                    <div class="flex flex-wrap gap-1 min-h-[1.75rem] items-center">
+                        <span class="rc-resumo-chip" data-resumo-opcao="is_pinned" hidden><i class="fas fa-thumbtack"></i>Fixado</span>
+                        <span class="rc-resumo-chip" data-resumo-opcao="is_popup" hidden><i class="fas fa-window-maximize"></i>Pop-up</span>
+                        <span class="rc-resumo-chip" data-resumo-opcao="obrigatorio" hidden><i class="fas fa-lock"></i>Obrigatório</span>
+                        <span class="text-base sm:text-lg font-bold" data-resumo-nada>Nada</span>
+                    </div>
+                    <span class="rc-hero-suave text-xs"><i class="fas fa-sliders mr-1"></i>Destaque</span>
+                </div>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Form -->
-    <div class="max-w-4xl mx-auto">
-        <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div class="p-6">
-                <form method="post" enctype="multipart/form-data" class="space-y-6">
-                    {% csrf_token %}
-                    
-                    <!-- Título -->
+    <form method="post" enctype="multipart/form-data" class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5 items-start" data-form-comunicado>
+        {% csrf_token %}
+        <div class="lg:col-span-2 space-y-4 min-w-0">
+            <!-- Conteúdo -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 1">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)"><i class="fas fa-pen-nib"></i></span>
+                    <h2 class="font-bold text-gray-900">Conteúdo</h2>
+                </div>
+                <div class="space-y-4">
                     <div>
-                        <label for="title" class="block text-sm font-semibold text-gray-900 mb-2">
-                            Título <span class="text-red-500">*</span>
-                        </label>
+                        <label for="title" class="rc-rotulo">Título <span class="text-red-500">*</span></label>
                         <div class="flex items-stretch gap-2">
-                            <input type="text"
-                                   class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
-                                   id="title"
-                                   name="title"
-                                   value="{{ communication.title }}"
-                                   placeholder="Digite o título do comunicado"
-                                   required>
-                            <label class="flex items-center gap-2 px-3 border border-gray-300 rounded-lg cursor-pointer hover:bg-gray-50"
-                                   title="Cor do título">
+                            <input type="text" class="rc-campo flex-1 min-w-0" id="title" name="title" maxlength="200"
+                                   value="{{ communication.title }}" placeholder="Digite o título do comunicado" required>
+                            <label class="flex items-center gap-2 px-3 rounded-xl border border-gray-200 cursor-pointer hover:bg-gray-50 flex-shrink-0" title="Cor do título">
                                 <i class="fas fa-palette text-gray-400"></i>
-                                <input type="color" id="title_color_picker"
-                                       value="{{ communication.title_color|default:'#111827' }}"
-                                       class="w-8 h-8 border-0 bg-transparent cursor-pointer p-0">
+                                <input type="color" id="title_color_picker" value="{{ communication.title_color|default:'#111827' }}" class="w-7 h-7 border-0 bg-transparent cursor-pointer p-0">
                             </label>
-                            <button type="button" id="title_color_reset"
-                                    class="px-3 border border-gray-300 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-50"
-                                    title="Voltar à cor padrão">
+                            <button type="button" id="title_color_reset" class="px-3 rounded-xl border border-gray-200 text-gray-400 hover:text-gray-700 hover:bg-gray-50 flex-shrink-0" title="Voltar à cor padrão">
                                 <i class="fas fa-rotate-left"></i>
                             </button>
                         </div>
                         <input type="hidden" name="title_color" id="title_color" value="{{ communication.title_color }}">
-                        <p class="text-xs text-gray-400 mt-1">
-                            A cor escolhida aparece no comunicado para quem recebe.
-                        </p>
+                        <p class="rc-dica">A cor escolhida aparece no comunicado para quem recebe.</p>
                     </div>
-
-                    <!-- Upload de Foto -->
                     <div>
-                        <label for="photo" class="block text-sm font-semibold text-gray-900 mb-2">
-                            <i class="fas fa-camera text-primary mr-1"></i>
-                            Foto do Comunicado
-                        </label>
-                        
-                        <!-- Foto atual (se existir) -->
-                        {% if communication.image %}
-                        <div class="mb-4">
-                            <p class="text-sm text-gray-600 mb-2">Foto atual:</p>
-                            <div class="relative inline-block">
-                                <img src="{{ communication.image.url }}" alt="Foto atual" class="w-full max-w-md h-auto object-contain rounded-lg bg-gray-50">
-                                <div class="absolute top-2 right-2">
-                                    <input type="checkbox" name="remove_photo" id="remove_photo" class="mr-1">
-                                    <label for="remove_photo" class="bg-red-500 text-white px-2 py-1 rounded text-xs">Remover foto</label>
-                                </div>
-                            </div>
+                        <span class="rc-rotulo">Mensagem <span class="text-red-500">*</span></span>
+                        {% include 'communications/_editor_mensagem.html' with mensagem=communication.message %}
+                    </div>
+                </div>
+            </section>
+
+            <!-- Anexos: imagem, vídeo, PDF, Word e Excel (também na edição) -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 2" data-anexos-edicao>
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#0ea5e9,#6366f1)"><i class="fas fa-paperclip"></i></span>
+                    <h2 class="font-bold text-gray-900">Anexos</h2>
+                    <span class="ml-auto text-xs text-gray-400">até 20 arquivos</span>
+                </div>
+                {% with anexos=communication.images.all %}
+                {% if anexos %}
+                <p class="text-sm font-semibold text-gray-800 mb-2">Anexos atuais <span class="font-normal text-gray-500">— marque para remover</span></p>
+                <ul class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+                    {% for a in anexos %}
+                    <li class="rounded-2xl border border-gray-200 p-2 bg-gray-50" data-anexo-atual="{{ a.pk }}">
+                        <div class="h-24 flex items-center justify-center rounded-xl bg-white overflow-hidden mb-2">
+                            {% if a.e_imagem %}<img src="{{ a.image.url }}" alt="{{ a.caption|default:'Imagem' }}" class="max-h-24 object-contain" loading="lazy">
+                            {% else %}<i class="fas {{ a.icone }} text-3xl" aria-hidden="true"></i>{% endif %}
                         </div>
-                        {% endif %}
-                        
-                        <!-- Upload nova foto -->
-                        <div class="flex items-center justify-center w-full">
-                            <label for="photo" class="flex flex-col items-center justify-center w-full h-64 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100">
-                                <div class="flex flex-col items-center justify-center pt-5 pb-6" id="upload-area">
-                                    <i class="fas fa-cloud-upload-alt text-gray-400 text-4xl mb-4"></i>
-                                    <p class="mb-2 text-sm text-gray-500">
-                                        <span class="font-semibold">
-                                            {% if communication.image %}Clique para alterar a foto{% else %}Clique para fazer upload{% endif %}
-                                        </span> ou arraste a imagem
-                                    </p>
-                                    <p class="text-xs text-gray-500">PNG, JPG ou JPEG (MAX. 5MB)</p>
-                                </div>
-                                <input id="photo" name="photo" type="file" class="hidden" accept="image/*" onchange="previewImage(this)">
+                        <p class="text-xs font-semibold text-gray-800 truncate" title="{{ a.nome_para_baixar }}">{{ a.nome }}</p>
+                        <p class="text-[11px] text-gray-500 truncate">{{ a.rotulo }}{% with t=a.tamanho_legivel %}{% if t %} · {{ t }}{% endif %}{% endwith %}</p>
+                        <label class="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 cursor-pointer">
+                            <input type="checkbox" name="remover_anexo" value="{{ a.pk }}" class="accent-red-600"> Remover
+                        </label>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% endwith %}
+
+                <label for="anexos-novos" data-solta class="rc-solta flex flex-col items-center justify-center w-full px-4 py-6 text-center cursor-pointer">
+                    <span class="rc-solta-icone mb-2"><i class="fas fa-cloud-arrow-up text-xl"></i></span>
+                    <span class="text-sm text-gray-700"><span class="font-semibold text-orange-600">Clique para adicionar anexos</span> ou arraste para cá</span>
+                    <span class="rc-tipos flex flex-wrap justify-center gap-1.5 mt-3">
+                        <span><i class="fas fa-file-image text-amber-500"></i>Imagem · 20 MB</span>
+                        <span><i class="fas fa-file-video text-indigo-500"></i>Vídeo · 100 MB</span>
+                        <span><i class="fas fa-file-pdf text-red-500"></i>PDF · 30 MB</span>
+                        <span><i class="fas fa-file-word text-blue-600"></i>Word · 20 MB</span>
+                        <span><i class="fas fa-file-excel text-emerald-600"></i>Excel/CSV · 20 MB</span>
+                    </span>
+                    <span class="text-xs text-gray-500 mt-2">Entram no fim do carrossel. Máximo: 20 anexos por comunicado.</span>
+                    <input id="anexos-novos" name="photos" type="file" class="hidden" multiple
+                           accept="image/*,video/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+                </label>
+                <ul id="anexos-novos-lista" class="mt-3 space-y-2 hidden"></ul>
+
+                <details class="mt-4 rounded-2xl border border-gray-200 bg-gray-50 p-3"{% if communication.image %} open{% endif %}>
+                    <summary class="cursor-pointer text-sm font-semibold text-gray-800"><i class="fas fa-camera text-orange-500 mr-1"></i>Foto de destaque <span class="font-normal text-gray-500">(modelo antigo, uma foto só)</span></summary>
+                    <div class="mt-3 space-y-3">
+                        {% if communication.image %}
+                        <div class="relative inline-block max-w-full">
+                            <img src="{{ communication.image.url }}" alt="Foto atual" class="w-full max-w-sm h-auto object-contain rounded-xl bg-white">
+                            <label for="remove_photo" class="absolute top-2 right-2 inline-flex items-center gap-1 bg-red-500 text-white px-2 py-1 rounded-lg text-xs cursor-pointer">
+                                <input type="checkbox" name="remove_photo" id="remove_photo"> Remover foto
                             </label>
                         </div>
-                        
-                        <!-- Preview da nova imagem -->
-                        <div id="photo-preview" class="hidden mt-4">
-                            <p class="text-sm text-gray-600 mb-2">Nova foto:</p>
-                            <div class="relative">
-                                <img id="preview-img" class="w-full max-w-md h-auto object-contain rounded-lg bg-gray-50" src="" alt="Preview">
-                                <button type="button" onclick="removePhoto()" class="absolute top-2 right-2 bg-red-500 text-white rounded-full p-2 hover:bg-red-600 transition-colors">
+                        {% endif %}
+                        <label for="photo" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 cursor-pointer hover:bg-gray-50">
+                            <i class="fas fa-image"></i> {% if communication.image %}Trocar a foto{% else %}Enviar uma foto{% endif %}
+                        </label>
+                        <input id="photo" name="photo" type="file" class="hidden" accept="image/*" onchange="previewImage(this)">
+                        <div id="photo-preview" class="hidden">
+                            <p class="text-xs text-gray-600 mb-1">Nova foto:</p>
+                            <div class="relative inline-block max-w-full">
+                                <img id="preview-img" class="w-full max-w-sm h-auto object-contain rounded-xl bg-white" src="" alt="Prévia">
+                                <button type="button" onclick="removePhoto()" class="absolute top-2 right-2 bg-red-500 text-white rounded-full w-8 h-8 hover:bg-red-600" title="Desfazer a troca">
                                     <i class="fas fa-times"></i>
                                 </button>
                             </div>
                         </div>
-                        <p class="text-sm text-gray-500 mt-1">A foto será exibida como destaque no feed de comunicados.</p>
+                        <p class="rc-dica">A foto é exibida como destaque no feed. Para novos arquivos, prefira os anexos acima.</p>
                     </div>
+                </details>
+            </section>
 
-                    <!-- Anexos do carrossel: imagem, vídeo e PDF (também na edição) -->
-                    <div data-anexos-edicao>
-                        <label for="anexos-novos" class="block text-sm font-semibold text-gray-900 mb-2">
-                            <i class="fas fa-paperclip text-primary mr-1"></i>
-                            Anexos (imagens, vídeos e PDF)
-                        </label>
-                        {% with anexos=communication.images.all %}
-                        {% if anexos %}
-                        <p class="text-sm text-gray-600 mb-2">Anexos atuais — marque para remover:</p>
-                        <ul class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-                            {% for a in anexos %}
-                            <li class="border border-gray-200 rounded-lg p-2 bg-gray-50" data-anexo-atual="{{ a.pk }}">
-                                <div class="h-24 flex items-center justify-center rounded bg-white overflow-hidden mb-2">
-                                    {% if a.e_imagem %}<img src="{{ a.image.url }}" alt="{{ a.caption|default:'Imagem' }}" class="max-h-24 object-contain" loading="lazy">
-                                    {% elif a.e_pdf %}<i class="fas fa-file-pdf text-red-500 text-3xl" aria-hidden="true"></i>
-                                    {% else %}<i class="fas fa-file-video text-indigo-500 text-3xl" aria-hidden="true"></i>{% endif %}
-                                </div>
-                                <p class="text-xs text-gray-700 truncate" title="{{ a.caption }}">{% if a.e_pdf %}PDF{% elif a.e_video %}Vídeo{% else %}Imagem{% endif %}{% if a.caption %} · {{ a.caption }}{% endif %}</p>
-                                <label class="mt-1 inline-flex items-center gap-1 text-xs text-red-600 cursor-pointer">
-                                    <input type="checkbox" name="remover_anexo" value="{{ a.pk }}"> Remover
-                                </label>
-                            </li>
+            <!-- Para quem vai -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 3">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#8b5cf6,#ec4899)"><i class="fas fa-user-group"></i></span>
+                    <h2 class="font-bold text-gray-900">Para quem vai</h2>
+                </div>
+                <div class="space-y-4">
+                    <label class="rc-opcao" for="send_to_all">
+                        <input type="checkbox" id="send_to_all" name="send_to_all" {% if communication.send_to_all %}checked{% endif %} onchange="toggleRecipients()">
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-globe-americas text-blue-500 mr-1"></i>Enviar para todos os usuários</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">O comunicado vale para todos os usuários ativos do sistema.</span>
+                        </span>
+                    </label>
+
+                    <div id="recipients-section">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="rc-rotulo !mb-0">Destinatários específicos</span>
+                            <span class="text-xs font-semibold text-orange-600" data-conta-pessoas></span>
+                        </div>
+                        <div class="relative mb-2">
+                            <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                            <input type="search" data-busca-pessoas class="rc-campo !pl-9" placeholder="Buscar por nome, e-mail ou setor…" aria-label="Buscar pessoas">
+                        </div>
+                        <div class="rounded-2xl border border-gray-200 p-1.5 rc-lista-pessoas">
+                            {% for u in users %}
+                            <label class="rc-pessoa" for="user_{{ u.id }}" data-pessoa="{{ u.full_name }} {{ u.email }} {{ u.sector.name|default:'' }}">
+                                <input type="checkbox" name="recipients" value="{{ u.id }}" id="user_{{ u.id }}" {% if u.id in destinatarios %}checked{% endif %}>
+                                <span class="w-8 h-8 rounded-full bg-gray-400 flex items-center justify-center flex-shrink-0 text-white text-[11px] font-semibold">{{ u.first_name|slice:":1"|upper }}{{ u.last_name|slice:":1"|upper }}</span>
+                                <span class="min-w-0">
+                                    <span class="block text-sm font-medium text-gray-900 truncate">{{ u.full_name }}</span>
+                                    <span class="block text-xs text-gray-500 truncate">{{ u.email }} • {{ u.sector.name|default:"Sem setor" }}</span>
+                                </span>
+                            </label>
                             {% endfor %}
-                        </ul>
-                        {% endif %}
-                        {% endwith %}
-                        <label for="anexos-novos" class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100">
-                            <i class="fas fa-cloud-upload-alt text-gray-400 text-3xl mb-2"></i>
-                            <p class="text-sm text-gray-500"><span class="font-semibold">Clique para adicionar anexos</span> — imagem, vídeo ou PDF</p>
-                            <p class="text-xs text-gray-500">Entram no fim do carrossel. Máximo: 20 anexos por comunicado.</p>
-                            <input id="anexos-novos" name="photos" type="file" class="hidden" accept="image/*,video/*,application/pdf,.pdf" multiple>
-                        </label>
-                        <ul id="anexos-novos-lista" class="mt-3 space-y-2 hidden"></ul>
-                    </div>
-                    <script>
-                    (function () {
-                        var input = document.getElementById('anexos-novos');
-                        var lista = document.getElementById('anexos-novos-lista');
-                        if (!input || !lista) return;
-                        input.addEventListener('change', function () {
-                            lista.innerHTML = '';
-                            Array.prototype.forEach.call(input.files, function (f, i) {
-                                var pdf = /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
-                                var video = (f.type || '').indexOf('video/') === 0;
-                                var li = document.createElement('li');
-                                li.className = 'flex items-center gap-2 text-sm bg-gray-50 border border-gray-200 rounded-lg px-3 py-2';
-                                var icone = document.createElement('i');
-                                icone.className = 'fas ' + (pdf ? 'fa-file-pdf text-red-500' : video ? 'fa-file-video text-indigo-500' : 'fa-file-image text-emerald-500');
-                                var nome = document.createElement('span');
-                                nome.className = 'truncate flex-1';
-                                nome.textContent = f.name;
-                                var legenda = document.createElement('input');
-                                legenda.type = 'text';
-                                legenda.name = 'legenda_nova-' + i;
-                                legenda.maxLength = 200;
-                                legenda.placeholder = 'Legenda (opcional)';
-                                legenda.className = 'text-xs border border-gray-200 rounded px-2 py-1 w-40';
-                                li.appendChild(icone); li.appendChild(nome); li.appendChild(legenda);
-                                lista.appendChild(li);
-                            });
-                            lista.classList.toggle('hidden', !input.files.length);
-                        });
-                    })();
-                    </script>
-
-                    <!-- Mensagem -->
-                    <div>
-                        <label for="message" class="block text-sm font-semibold text-gray-900 mb-2">
-                            Mensagem <span class="text-red-500">*</span>
-                        </label>
-                        
-                        <!-- Rich Text Editor Toolbar -->
-                        <div class="border border-gray-300 rounded-lg overflow-hidden">
-                            <div class="bg-gray-50 px-3 py-2 border-b border-gray-300">
-                                <div class="flex flex-wrap items-center gap-1">
-                                    <button type="button" onclick="formatText('bold')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-bold text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('italic')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-italic text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('underline')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-underline text-gray-600"></i>
-                                    </button>
-                                    <div class="w-px h-6 bg-gray-300 mx-2"></div>
-                                    <button type="button" onclick="formatText('insertUnorderedList')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-list-ul text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('insertOrderedList')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-list-ol text-gray-600"></i>
-                                    </button>
-                                    <div class="w-px h-6 bg-gray-300 mx-2"></div>
-                                    <button type="button" onclick="formatText('justifyLeft')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-align-left text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('justifyCenter')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-align-center text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onclick="formatText('justifyRight')" class="p-2 hover:bg-gray-200 rounded">
-                                        <i class="fas fa-align-right text-gray-600"></i>
-                                    </button>
-                                                                    <div class="w-px h-6 bg-gray-300 mx-2"></div>
-                                    {# onmousedown/preventDefault: sem isso o clique tira o foco do editor e a selecao se perde antes do onclick rodar. #}
-                                    <button type="button" onmousedown="event.preventDefault()" onclick="rcAbrirLink()"
-                                            class="p-2 hover:bg-gray-200 rounded" title="Inserir ou editar link">
-                                        <i class="fas fa-link text-gray-600"></i>
-                                    </button>
-                                    <button type="button" onmousedown="event.preventDefault()" onclick="rcTirarLink()"
-                                            class="p-2 hover:bg-gray-200 rounded" title="Tirar o link">
-                                        <i class="fas fa-link-slash text-gray-600"></i>
-                                    </button>
-
-                                    <!-- Cor do texto selecionado no corpo -->
-                                    <label class="flex items-center gap-1 p-2 hover:bg-gray-200 rounded cursor-pointer"
-                                           title="Cor do texto">
-                                        <i class="fas fa-font text-gray-600"></i>
-                                        <input type="color" id="body_color_picker" value="#111827"
-                                               class="w-6 h-6 border-0 bg-transparent cursor-pointer p-0">
-                                    </label>
-                                    <button type="button" onclick="corDoCorpo('inherit')"
-                                            class="p-2 hover:bg-gray-200 rounded" title="Voltar à cor padrão">
-                                        <i class="fas fa-eraser text-gray-600"></i>
-                                    </button>
-
-                                    <div class="flex items-center gap-1 ml-1" id="body_color_atalhos"></div>
-                                </div>
-                            </div>
-                            
-                            <!-- Editor Area -->
-                            <div 
-                                id="message-editor" 
-                                class="min-h-[200px] p-4 outline-none focus:ring-0 bg-white"
-                                contenteditable="true"
-                                placeholder="Digite a mensagem do comunicado..."
-                                style="max-height: 400px; overflow-y: auto;"
-                                onkeyup="syncContent()"
-                                onpaste="handlePaste(event)"
-                            >{{ communication.message|safe }}</div>
+                            <p class="hidden p-4 text-center text-sm text-gray-500" data-busca-vazia>Ninguém com esse nome.</p>
                         </div>
-                        
-                        <!-- Hidden textarea for form submission -->
-                        <textarea 
-                            class="hidden" 
-                            id="message" 
-                            name="message" 
-                            required
-                        >{{ communication.message }}</textarea>
-                        
-                        <p class="text-sm text-gray-500 mt-2">
-                            Use a barra de ferramentas para formatar o texto. Suporte a <strong>negrito</strong>, 
-                            <em>itálico</em>, listas e alinhamento.
-                        </p>
+                        <p class="rc-dica">Marque os usuários que devem receber este comunicado.</p>
                     </div>
-
-                    <!-- Período de Ativação -->
-                    <div class="bg-blue-50 rounded-lg p-4">
-                        <h3 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                            <i class="fas fa-calendar-alt text-blue-600 mr-2"></i>
-                            Período de Ativação
-                        </h3>
-                        
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <!-- Ativo a partir de -->
-                            <div>
-                                <label for="active_from" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Ativo a partir de
-                                </label>
-                                <input type="datetime-local" 
-                                       class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors" 
-                                       id="active_from" 
-                                       name="active_from"
-                                       value="{% if communication.active_from %}{{ communication.active_from|date:'Y-m-d\TH:i' }}{% endif %}">
-                                <p class="text-sm text-gray-500 mt-1">Deixe em branco para ativar imediatamente</p>
-                            </div>
-
-                            <!-- Ativo até -->
-                            <div>
-                                <label for="active_until" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Ativo até
-                                </label>
-                                <input type="datetime-local" 
-                                       class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors" 
-                                       id="active_until" 
-                                       name="active_until"
-                                       value="{% if communication.active_until %}{{ communication.active_until|date:'Y-m-d\TH:i' }}{% endif %}">
-                                <p class="text-sm text-gray-500 mt-1">Deixe em branco para não ter data limite</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Opções de Envio -->
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Opções de Envio</h3>
-                        
-                        <div class="space-y-4">
-                            <!-- Enviar para todos -->
-                            <div class="flex items-start">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary" 
-                                           type="checkbox" 
-                                           id="send_to_all" 
-                                           name="send_to_all" 
-                                           {% if communication.send_to_all %}checked{% endif %}
-                                           onchange="toggleRecipients()">
-                                </div>
-                                <div class="ml-3">
-                                    <label for="send_to_all" class="text-sm font-medium text-gray-900">
-                                        Enviar para todos os usuários
-                                    </label>
-                                    <p class="text-sm text-gray-500">O comunicado será enviado para todos os usuários ativos do sistema</p>
-                                </div>
-                            </div>
-                            
-                            <!-- Fixar no Dashboard -->
-                            <div class="flex items-start">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary" 
-                                           type="checkbox" 
-                                           id="is_pinned" 
-                                           name="is_pinned" 
-                                           {% if communication.is_pinned %}checked{% endif %}>
-                                </div>
-                                <div class="ml-3">
-                                    <label for="is_pinned" class="text-sm font-medium text-gray-900">
-                                        Fixar no Dashboard
-                                    </label>
-                                    <p class="text-sm text-gray-500">O comunicado aparecerá como destaque no dashboard para todos os usuários</p>
-                                </div>
-                            </div>
-                            
-                            <!-- Exibir como Pop-up -->
-                            <div class="flex items-start">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary" 
-                                           type="checkbox" 
-                                           id="is_popup" 
-                                           name="is_popup" 
-                                           {% if communication.is_popup %}checked{% endif %}>
-                                </div>
-                                <div class="ml-3">
-                                    <label for="is_popup" class="text-sm font-medium text-gray-900">
-                                        Exibir como Pop-up
-                                    </label>
-                                    <p class="text-sm text-gray-500">O comunicado será exibido como pop-up ao fazer login (não disponível para comunicados com imagem)</p>
-                                </div>
-                            </div>
-
-                            <!-- Obrigatoriedade: só os marcados travam o portal no popup de "de acordo" -->
-                            <div class="flex items-start rounded-lg border border-amber-200 bg-amber-50/60 p-3">
-                                <div class="flex items-center h-5">
-                                    <input class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
-                                           type="checkbox"
-                                           id="obrigatorio"
-                                           name="obrigatorio"
-                                           {% if communication.obrigatorio %}checked{% endif %}>
-                                </div>
-                                <div class="ml-3">
-                                    <label for="obrigatorio" class="text-sm font-medium text-gray-900">
-                                        <i class="fas fa-lock text-amber-600 mr-1"></i>Obrigatoriedade
-                                    </label>
-                                    <p class="text-sm text-gray-500">
-                                        Marcado, o comunicado <strong>trava o portal</strong> no popup até a pessoa dar o "Estou Ciente".
-                                        Desmarcar libera na hora quem ainda estava travado por ele.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Destinatários específicos -->
-                            <div id="recipients-section">
-                                <label for="recipients" class="block text-sm font-semibold text-gray-900 mb-2">
-                                    Destinatários Específicos
-                                </label>
-                                <div class="border border-gray-300 rounded-lg p-3 bg-white max-h-64 overflow-y-auto">
-                                    {% for u in users %}
-                                    <div class="flex items-center py-2 px-2 hover:bg-gray-50 rounded">
-                                        <input type="checkbox" 
-                                               name="recipients" 
-                                               value="{{ u.id }}" 
-                                               id="user_{{ u.id }}"
-                                               {% if u in communication.recipients.all %}checked{% endif %}
-                                               class="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary">
-                                        <label for="user_{{ u.id }}" class="ml-3 flex-1 cursor-pointer">
-                                            <div class="flex items-center">
-                                                <div class="w-8 h-8 bg-gray-500 rounded-full flex items-center justify-center mr-3">
-                                                    <i class="fas fa-user text-white text-xs"></i>
-                                                </div>
-                                                <div>
-                                                    <div class="text-sm font-medium text-gray-900">{{ u.full_name }}</div>
-                                                    <div class="text-xs text-gray-500">{{ u.email }} • {{ u.sector.name|default:"Sem setor" }}</div>
-                                                </div>
-                                            </div>
-                                        </label>
-                                    </div>
-                                    {% endfor %}
-                                </div>
-                                <p class="text-sm text-gray-500 mt-1">Selecione os usuários que devem receber este comunicado</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Botões -->
-                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 sm:gap-4 pt-6 border-t border-gray-200">
-                        <a href="{% url 'communications:communication_detail' communication.id %}"
-                           class="w-full sm:w-auto text-center px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                            Cancelar
-                        </a>
-                        <button type="submit"
-                                class="w-full sm:w-auto bg-primary text-white px-6 py-3 rounded-lg hover:bg-orange-600 transition-colors flex items-center justify-center">
-                            <i class="fas fa-save mr-2"></i>
-                            Salvar Alterações
-                        </button>
-                    </div>
-                </form>
-            </div>
+                </div>
+            </section>
         </div>
-    </div>
+
+        <aside class="space-y-4 lg:sticky lg:top-4 min-w-0">
+            <!-- Publicação -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 2">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#16a34a,#22c55e)"><i class="fas fa-sliders"></i></span>
+                    <h2 class="font-bold text-gray-900">Publicação</h2>
+                </div>
+                <div class="space-y-3">
+                    <label class="rc-opcao" for="is_pinned">
+                        <input type="checkbox" id="is_pinned" name="is_pinned" {% if communication.is_pinned %}checked{% endif %}>
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-thumbtack text-red-500 mr-1"></i>Fixar no Dashboard</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">Aparece como destaque no dashboard para todos os usuários.</span>
+                        </span>
+                    </label>
+                    <label class="rc-opcao" for="is_popup">
+                        <input type="checkbox" id="is_popup" name="is_popup" {% if communication.is_popup %}checked{% endif %}>
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-window-maximize text-indigo-500 mr-1"></i>Exibir como Pop-up</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">Aparece como pop-up ao entrar no portal (não vale para comunicado com imagem ou anexo).</span>
+                        </span>
+                    </label>
+                    {% comment %}Obrigatoriedade: só os marcados travam o portal no popup de "de acordo".{% endcomment %}
+                    <label class="rc-opcao rc-opcao-alerta" for="obrigatorio">
+                        <input type="checkbox" id="obrigatorio" name="obrigatorio" {% if communication.obrigatorio %}checked{% endif %}>
+                        <span>
+                            <span class="block text-sm font-semibold text-gray-900"><i class="fas fa-lock text-amber-600 mr-1"></i>Obrigatoriedade</span>
+                            <span class="block text-xs text-gray-500 mt-0.5">Marcado, <strong>trava o portal</strong> no popup até a pessoa dar o "Estou Ciente". Desmarcar libera na hora quem ainda estava travado por ele.</span>
+                        </span>
+                    </label>
+                </div>
+            </section>
+
+            <!-- Período -->
+            <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 rc-sobe" style="--i: 3">
+                <div class="rc-secao-titulo mb-4">
+                    <span class="rc-secao-icone" style="background:linear-gradient(135deg,#0ea5e9,#22c55e)"><i class="fas fa-calendar-days"></i></span>
+                    <h2 class="font-bold text-gray-900">Período de ativação</h2>
+                </div>
+                <div class="space-y-3">
+                    <div>
+                        <label for="active_from" class="rc-rotulo">Ativo a partir de</label>
+                        <input type="datetime-local" class="rc-campo" id="active_from" name="active_from"
+                               value="{% if communication.active_from %}{{ communication.active_from|date:'Y-m-d\TH:i' }}{% endif %}">
+                        <p class="rc-dica">Em branco: ativa na hora.</p>
+                    </div>
+                    <div>
+                        <label for="active_until" class="rc-rotulo">Ativo até</label>
+                        <input type="datetime-local" class="rc-campo" id="active_until" name="active_until"
+                               value="{% if communication.active_until %}{{ communication.active_until|date:'Y-m-d\TH:i' }}{% endif %}">
+                        <p class="rc-dica">Em branco: sem data limite.</p>
+                    </div>
+                </div>
+            </section>
+
+            <button type="submit" data-rc-pop class="w-full inline-flex items-center justify-center gap-2 py-3 rounded-2xl text-white font-semibold shadow-md hover:shadow-lg transition-shadow rc-sobe" style="--i: 4; background:linear-gradient(120deg,#ff6b35,#f59e0b)">
+                <i class="fas fa-save"></i> Salvar Alterações
+            </button>
+            <a href="{% url 'communications:communication_detail' communication.id %}" class="block text-center text-sm font-semibold text-gray-500 hover:text-gray-700">Cancelar</a>
+        </aside>
+    </form>
 </div>
 
+{% include 'communications/_form_script.html' %}
 <script>
-function toggleRecipients() {
-    const sendToAll = document.getElementById('send_to_all');
-    const recipientsSection = document.getElementById('recipients-section');
-    const recipientCheckboxes = document.querySelectorAll('input[name="recipients"]');
-    
-    if (sendToAll.checked) {
-        recipientsSection.style.display = 'none';
-        recipientCheckboxes.forEach(checkbox => {
-            checkbox.required = false;
-            checkbox.checked = false;
-        });
-    } else {
-        recipientsSection.style.display = 'block';
-    }
-}
-
 function previewImage(input) {
     const preview = document.getElementById('photo-preview');
     const previewImg = document.getElementById('preview-img');
-    
     if (input.files && input.files[0]) {
         const reader = new FileReader();
-        
         reader.onload = function(e) {
             previewImg.src = e.target.result;
             preview.classList.remove('hidden');
-        }
-        
+        };
         reader.readAsDataURL(input.files[0]);
     }
 }
 
 function removePhoto() {
-    const photoInput = document.getElementById('photo');
-    const preview = document.getElementById('photo-preview');
-    
-    photoInput.value = '';
-    preview.classList.add('hidden');
+    document.getElementById('photo').value = '';
+    document.getElementById('photo-preview').classList.add('hidden');
 }
 
-// Funções específicas para edição de foto
-function removeCurrentPhoto() {
-    if (confirm('Tem certeza que deseja remover esta foto?')) {
-        // Criar campo oculto para indicar remoção
-        const removeInput = document.createElement('input');
-        removeInput.type = 'hidden';
-        removeInput.name = 'remove_photo';
-        removeInput.value = 'true';
-        document.querySelector('form').appendChild(removeInput);
-        
-        // Esconder a foto atual
-        const currentPhotoContainer = document.getElementById('current-photo-container');
-        if (currentPhotoContainer) {
-            currentPhotoContainer.style.display = 'none';
-        }
-    }
-}
-
-function previewNewPhoto(input) {
-    if (input.files && input.files[0]) {
-        const reader = new FileReader();
-        const previewContainer = document.getElementById('new-photo-container');
-        const previewImg = document.getElementById('new-photo-preview');
-        
-        reader.onload = function(e) {
-            previewImg.src = e.target.result;
-            previewContainer.style.display = 'block';
-        }
-        
-        reader.readAsDataURL(input.files[0]);
-    }
-}
-
-function cancelNewPhoto() {
-    const photoInput = document.getElementById('photo-input');
-    const previewContainer = document.getElementById('new-photo-container');
-    
-    photoInput.value = '';
-    previewContainer.style.display = 'none';
-}
-
-// Rich Text Editor Functions
-function formatText(command) {
-    document.execCommand(command, false, null);
-    document.getElementById('message-editor').focus();
-    syncContent();
-}
-
-// ── Cor do texto ────────────────────────────────────────────────────────────
-// O corpo é um editor rich text, então a cor vai no próprio HTML da mensagem.
-// O título é um campo simples: a cor fica num campo separado do comunicado.
-
-var ULTIMA_SELECAO = null;
-
-function guardarSelecao() {
-    var sel = window.getSelection();
-    if (sel && sel.rangeCount) ULTIMA_SELECAO = sel.getRangeAt(0).cloneRange();
-}
-
-function corDoCorpo(cor) {
-    var editor = document.getElementById('message-editor');
-    editor.focus();
-    // Clicar no seletor de cor tira o foco do editor e apaga a seleção;
-    // por isso ela é guardada antes e devolvida aqui.
-    if (ULTIMA_SELECAO) {
-        var sel = window.getSelection();
-        sel.removeAllRanges();
-        sel.addRange(ULTIMA_SELECAO);
-    }
-    var vazia = window.getSelection().isCollapsed;
-    document.execCommand('styleWithCSS', false, true);
-    document.execCommand('foreColor', false, cor);
-    syncContent();
-    if (vazia) {
-        // Sem nada selecionado, a cor vale para o que for digitado a seguir.
-        editor.focus();
-    }
-}
-
+// Anexos novos: lista com o tipo, o tamanho e a legenda de cada um (legenda_nova-N).
 (function () {
-    var editor = document.getElementById('message-editor');
-    if (!editor) return;
+    var input = document.getElementById('anexos-novos');
+    var lista = document.getElementById('anexos-novos-lista');
+    if (!input || !lista) return;
 
-    ['keyup', 'mouseup', 'blur'].forEach(function (ev) {
-        editor.addEventListener(ev, guardarSelecao);
-    });
+    window.rcContarAnexos = function () {
+        var atuais = document.querySelectorAll('[data-anexo-atual]').length;
+        var saem = document.querySelectorAll('input[name="remover_anexo"]:checked').length;
+        return atuais - saem + (input.files ? input.files.length : 0);
+    };
 
-    var picker = document.getElementById('body_color_picker');
-    if (picker) picker.addEventListener('input', function () { corDoCorpo(picker.value); });
+    function montar() {
+        lista.innerHTML = '';
+        var problema = null;
+        Array.prototype.forEach.call(input.files, function (f) { problema = problema || problemaDoArquivo(f); });
+        if (problema) {
+            alert(problema);
+            input.value = '';
+        }
+        Array.prototype.forEach.call(input.files, function (f, i) {
+            var tipo = tipoDoAnexo(f);
+            var icone = tipo === 'pdf' ? 'fa-file-pdf text-red-500'
+                : tipo === 'video' ? 'fa-file-video text-indigo-500'
+                : tipo === 'documento' ? (function (d) { return d.icone + ' ' + d.cor; })(iconeDoDocumento(f.name))
+                : 'fa-file-image text-amber-500';
+            var li = document.createElement('li');
+            li.className = 'flex flex-wrap sm:flex-nowrap items-center gap-2 text-sm bg-gray-50 border border-gray-200 rounded-xl px-3 py-2';
+            var i1 = document.createElement('i');
+            i1.className = 'fas ' + icone + ' text-lg';
+            var nome = document.createElement('span');
+            nome.className = 'truncate flex-1 min-w-0';
+            nome.textContent = f.name;
+            var tamanho = document.createElement('span');
+            tamanho.className = 'text-xs text-gray-500 whitespace-nowrap';
+            tamanho.textContent = tamanhoLegivel(f.size);
+            var legenda = document.createElement('input');
+            legenda.type = 'text';
+            legenda.name = 'legenda_nova-' + i;
+            legenda.maxLength = 200;
+            legenda.placeholder = tipo === 'documento' ? 'Nome na lista (opcional)' : 'Legenda (opcional)';
+            legenda.className = 'text-xs border border-gray-200 rounded-lg px-2 py-1.5 w-full sm:w-44';
+            li.appendChild(i1); li.appendChild(nome); li.appendChild(tamanho); li.appendChild(legenda);
+            lista.appendChild(li);
+        });
+        lista.classList.toggle('hidden', !input.files.length);
+        if (window.rcResumo) window.rcResumo();
+    }
+    input.addEventListener('change', montar);
 
-    // Atalhos para as cores mais usadas — o seletor completo continua ali
-    // para qualquer cor.
-    var atalhos = document.getElementById('body_color_atalhos');
-    if (atalhos) {
-        ['#DC2626', '#EA580C', '#16A34A', '#2563EB', '#7C3AED', '#111827'].forEach(function (cor) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.title = cor;
-            b.className = 'w-4 h-4 rounded-full border border-gray-300 hover:scale-110 transition-transform';
-            b.style.backgroundColor = cor;
-            b.addEventListener('click', function () { corDoCorpo(cor); });
-            atalhos.appendChild(b);
+    // Arrastar arquivos do computador para a área de anexar.
+    var area = document.querySelector('[data-solta]');
+    if (area) {
+        ['dragenter', 'dragover'].forEach(function (ev) {
+            area.addEventListener(ev, function (e) {
+                if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') === -1) return;
+                e.preventDefault();
+                area.classList.add('rc-solta-ativa');
+            });
+        });
+        ['dragleave', 'drop'].forEach(function (ev) { area.addEventListener(ev, function () { area.classList.remove('rc-solta-ativa'); }); });
+        area.addEventListener('drop', function (e) {
+            if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+            e.preventDefault();
+            input.files = e.dataTransfer.files;
+            montar();
         });
     }
-
-    // Título
-    var campoTitulo = document.getElementById('title');
-    var seletorTitulo = document.getElementById('title_color_picker');
-    var guardado = document.getElementById('title_color');
-    var limpar = document.getElementById('title_color_reset');
-
-    function pintarTitulo(cor) {
-        guardado.value = cor || '';
-        campoTitulo.style.color = cor || '';
-        campoTitulo.style.fontWeight = cor ? '600' : '';
-    }
-    if (seletorTitulo) {
-        seletorTitulo.addEventListener('input', function () { pintarTitulo(seletorTitulo.value); });
-    }
-    if (limpar) limpar.addEventListener('click', function () { pintarTitulo(''); });
-    // Já vem com cor quando é edição de um comunicado existente.
-    if (guardado && guardado.value) pintarTitulo(guardado.value);
+    if (window.rcResumo) window.rcResumo();
 })();
 
-function syncContent() {
-    const editor = document.getElementById('message-editor');
-    const hiddenTextarea = document.getElementById('message');
-    hiddenTextarea.value = editor.innerHTML;
-}
-
-function handlePaste(event) {
-    event.preventDefault();
-    
-    // Get pasted data
-    const paste = (event.clipboardData || window.clipboardData).getData('text');
-    
-    // URL colada sozinha já entra clicável — é assim que quase todo link
-    // chega ao comunicado. O resto continua entrando como texto puro.
-    if (typeof rcLinkDePaste === 'function' && rcLinkDePaste(paste)) return;
-
-    // Insert as plain text to avoid unwanted formatting
-    document.execCommand('insertText', false, paste);
-    syncContent();
-}
-
-// Add CSS for placeholder
-const style = document.createElement('style');
-style.textContent = `
-    #message-editor:empty:before {
-        content: attr(placeholder);
-        color: #9CA3AF;
-        pointer-events: none;
-        font-style: italic;
-    }
-    #message-editor:focus:before {
-        display: none;
-    }
-`;
-document.head.appendChild(style);
-
-// Executar na carga da página
 document.addEventListener('DOMContentLoaded', function() {
     toggleRecipients();
-    
-    // Initialize editor content
     syncContent();
-    
-    // Validação do formulário
-    const form = document.querySelector('form');
+
+    const form = document.querySelector('[data-form-comunicado]');
     form.addEventListener('submit', function(e) {
-        // Sincronizar conteúdo do editor antes de enviar
         syncContent();
-        
+
         const sendToAll = document.getElementById('send_to_all');
         const recipientCheckboxes = document.querySelectorAll('input[name="recipients"]:checked');
         const messageEditor = document.getElementById('message-editor');
         const messageContent = messageEditor.textContent.trim();
-        
-        // Validar mensagem
+
         if (!messageContent) {
             e.preventDefault();
             alert('Por favor, digite uma mensagem para o comunicado.');
             messageEditor.focus();
             return false;
         }
-        
+
         if (!sendToAll.checked && recipientCheckboxes.length === 0) {
             e.preventDefault();
             alert('Por favor, selecione "Enviar para todos" ou escolha destinatários específicos.');
             return false;
+        }
+
+        const botao = form.querySelector('button[type="submit"]');
+        if (botao) {
+            botao.dataset.rotulo = botao.innerHTML;
+            botao.disabled = true;
+            botao.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando…';
         }
     });
 });

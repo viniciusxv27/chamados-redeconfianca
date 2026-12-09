@@ -58,7 +58,9 @@ try:
     print('== BARRA DE FERRAMENTAS ==')
     for arq in ['templates/communications/create.html',
                 'templates/communications/edit.html']:
-        html = ler(arq)
+        # Desde 09/12/2026 o editor e o JS ficam em partials incluídos pelas duas telas.
+        html = ler(arq) + ler('templates/communications/_editor_mensagem.html') \
+            + ler('templates/communications/_form_script.html')
         curto = arq.split('/')[-1]
         t(f'{curto}: tem o botão de link', 'rcAbrirLink()' in html)
         t(f'{curto}: tem o botão de tirar link', 'rcTirarLink()' in html)

@@ -2,6 +2,9 @@
 PDF e vídeo dos comunicados. Incluir uma vez por página, depois dos anexos.
 O PDF.js só é baixado quando um PDF aparece na tela, e cada PDF é desenhado na
 largura do seu quadro (funciona no celular e no app, onde <iframe> de PDF não abre).
+09/12/2026: também a janela do "Visualizar" da lista de anexos (_anexos_lista.html):
+imagem, PDF (o mesmo desenho), vídeo e prévia de Word/Excel/CSV (JSON da view
+communication_attachment_preview, montado com textContent).
 {% endcomment %}
 <script>
 (function () {
@@ -111,7 +114,179 @@ largura do seu quadro (funciona no celular e no app, onde <iframe> de PDF não a
         carrossel.querySelectorAll('video[data-com-video]').forEach(function (v) { v.pause(); });
     }, true);
 
-    window.__comunicadoAnexos = { procurar: procurar };
+    // ---------- "Visualizar" da lista de anexos ----------
+    var visor = null;
+    function el(tag, classe, texto) {
+        var e = document.createElement(tag);
+        if (classe) { e.className = classe; }
+        if (texto !== undefined && texto !== null) { e.textContent = texto; }
+        return e;
+    }
+    function montarVisor() {
+        if (visor) { return visor; }
+        var fundo = el('div', 'fixed inset-0 z-[90] hidden items-center justify-center p-2 sm:p-6 rc-modal-fundo');
+        fundo.style.background = 'rgba(15, 23, 42, .6)';
+        fundo.setAttribute('role', 'dialog');
+        fundo.setAttribute('aria-modal', 'true');
+        fundo.setAttribute('data-anexo-visor', '');
+        var cartao = el('div', 'rc-modal-cartao bg-white rounded-2xl shadow-2xl w-full max-w-5xl flex flex-col overflow-hidden');
+        cartao.style.maxHeight = '92dvh';
+        var topo = el('div', 'flex items-center gap-2 px-3 sm:px-4 py-3 border-b border-gray-100');
+        var titulo = el('p', 'flex-1 min-w-0 truncate text-sm sm:text-base font-semibold text-gray-900');
+        var baixar = el('a', 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-white text-xs font-semibold flex-shrink-0');
+        baixar.style.background = 'linear-gradient(120deg,#ff6b35,#f59e0b)';
+        baixar.setAttribute('download', '');
+        baixar.innerHTML = '<i class="fas fa-download"></i><span class="hidden sm:inline">Baixar</span>';
+        var fechar = el('button', 'w-9 h-9 rounded-xl text-gray-500 hover:bg-gray-100 flex items-center justify-center flex-shrink-0');
+        fechar.type = 'button';
+        fechar.setAttribute('aria-label', 'Fechar');
+        fechar.innerHTML = '<i class="fas fa-times text-lg"></i>';
+        var corpo = el('div', 'flex-1 overflow-auto bg-gray-50');
+        topo.appendChild(titulo); topo.appendChild(baixar); topo.appendChild(fechar);
+        cartao.appendChild(topo); cartao.appendChild(corpo);
+        fundo.appendChild(cartao);
+        document.body.appendChild(fundo);
+        function sair() {
+            corpo.querySelectorAll('video').forEach(function (v) { v.pause(); });
+            corpo.innerHTML = '';
+            fundo.classList.add('hidden');
+            fundo.classList.remove('flex');
+            document.documentElement.style.overflow = '';
+        }
+        fechar.addEventListener('click', sair);
+        fundo.addEventListener('click', function (e) { if (e.target === fundo) { sair(); } });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && !fundo.classList.contains('hidden')) { sair(); }
+        });
+        visor = { fundo: fundo, titulo: titulo, baixar: baixar, corpo: corpo, fechar: fechar };
+        return visor;
+    }
+
+    function aviso(texto, icone) {
+        var caixa = el('div', 'p-8 text-center text-sm text-gray-600');
+        caixa.innerHTML = '<i class="fas ' + (icone || 'fa-spinner fa-spin') + ' text-2xl text-gray-400 block mb-2"></i>';
+        caixa.appendChild(el('span', '', texto));
+        return caixa;
+    }
+
+    function tabela(linhas) {
+        var rolagem = el('div', 'overflow-auto');
+        var t = el('table', 'min-w-full text-xs sm:text-sm border-collapse bg-white');
+        linhas.forEach(function (linha, i) {
+            var tr = el('tr', i === 0 ? 'bg-gray-100 font-semibold text-gray-800' : 'text-gray-700');
+            tr.appendChild(el('td', 'px-2 py-1.5 border border-gray-200 text-gray-400 text-right select-none', String(i + 1)));
+            linha.forEach(function (valor) {
+                tr.appendChild(el('td', 'px-2 py-1.5 border border-gray-200 whitespace-pre-wrap align-top', valor));
+            });
+            t.appendChild(tr);
+        });
+        rolagem.appendChild(t);
+        return rolagem;
+    }
+
+    function mostrarPrevia(corpo, dados) {
+        corpo.innerHTML = '';
+        if (dados.tipo === 'erro') {
+            corpo.appendChild(aviso(dados.mensagem, 'fa-circle-exclamation'));
+            return;
+        }
+        var caixa = el('div', 'p-3 sm:p-4');
+        if (dados.tipo === 'texto') {
+            var folha = el('div', 'bg-white rounded-xl border border-gray-200 shadow-sm p-4 sm:p-8 max-w-3xl mx-auto space-y-3 text-sm sm:text-base text-gray-800 leading-relaxed');
+            if (!dados.paragrafos.length) { folha.appendChild(el('p', 'text-gray-500', 'O documento não tem texto para mostrar.')); }
+            dados.paragrafos.forEach(function (p) { folha.appendChild(el('p', 'whitespace-pre-wrap break-words', p)); });
+            caixa.appendChild(folha);
+            if (dados.cortado) { caixa.appendChild(el('p', 'text-xs text-gray-500 text-center mt-3', 'Prévia do começo do documento — baixe para ver tudo.')); }
+        } else {
+            var abas = dados.abas || [];
+            var botoes = el('div', 'flex flex-wrap gap-1.5 mb-3');
+            var area = el('div', '');
+            function ver(i) {
+                area.innerHTML = '';
+                var aba = abas[i];
+                if (!aba.linhas.length) { area.appendChild(el('p', 'text-sm text-gray-500 p-4 text-center', 'Aba vazia.')); }
+                else { area.appendChild(tabela(aba.linhas)); }
+                if (aba.cortado) { area.appendChild(el('p', 'text-xs text-gray-500 text-center mt-3', 'Prévia das primeiras linhas — baixe para ver a planilha inteira.')); }
+                botoes.querySelectorAll('button').forEach(function (b, j) {
+                    b.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold ' + (i === j ? 'text-white bg-emerald-600' : 'bg-white border border-gray-200 text-gray-700');
+                });
+            }
+            if (abas.length > 1) {
+                abas.forEach(function (aba, i) {
+                    var b = el('button', '', aba.nome || ('Aba ' + (i + 1)));
+                    b.type = 'button';
+                    b.addEventListener('click', function () { ver(i); });
+                    botoes.appendChild(b);
+                });
+                caixa.appendChild(botoes);
+            }
+            caixa.appendChild(area);
+            if (abas.length) { ver(0); } else { area.appendChild(el('p', 'text-sm text-gray-500 p-4 text-center', 'A planilha está vazia.')); }
+            if (dados.mais_abas) { caixa.appendChild(el('p', 'text-xs text-gray-500 text-center mt-2', 'E mais ' + dados.mais_abas + ' aba(s) — baixe para ver.')); }
+        }
+        corpo.appendChild(caixa);
+    }
+
+    function visualizar(botao) {
+        var v = montarVisor();
+        var d = botao.dataset;
+        v.titulo.textContent = d.nome || 'Anexo';
+        v.baixar.href = d.baixar;
+        v.corpo.innerHTML = '';
+        v.fundo.classList.remove('hidden');
+        v.fundo.classList.add('flex');
+        document.documentElement.style.overflow = 'hidden';
+        v.fechar.focus();
+        if (d.tipo === 'imagem') {
+            var caixa = el('div', 'p-2 sm:p-4 flex items-center justify-center');
+            var img = el('img', 'max-w-full h-auto rounded-lg');
+            img.style.maxHeight = '78dvh';
+            img.alt = d.nome || '';
+            img.src = d.url;
+            caixa.appendChild(img);
+            v.corpo.appendChild(caixa);
+        } else if (d.tipo === 'video') {
+            var video = el('video', 'block w-full bg-black');
+            video.style.maxHeight = '78dvh';
+            video.controls = true;
+            video.setAttribute('playsinline', '');
+            video.src = d.video || d.url;
+            v.corpo.appendChild(video);
+        } else if (d.tipo === 'pdf') {
+            var quadro = el('div', '');
+            quadro.dataset.comPdf = d.url;
+            quadro.dataset.pdfVisto = '1';
+            var paginas = el('div', 'p-2 flex flex-col items-center gap-2');
+            paginas.setAttribute('data-pdf-paginas', '');
+            var carregando = aviso('Carregando o PDF…');
+            carregando.setAttribute('data-pdf-carregando', '');
+            paginas.appendChild(carregando);
+            var falha = el('div', 'hidden p-6 text-center text-sm text-gray-600', 'Não deu para mostrar o PDF aqui. Use o Baixar.');
+            falha.setAttribute('data-pdf-falha', '');
+            quadro.appendChild(paginas);
+            quadro.appendChild(falha);
+            v.corpo.appendChild(quadro);
+            abrir(quadro);
+        } else if (d.tipo === 'previa') {
+            v.corpo.appendChild(aviso('Carregando a prévia…'));
+            fetch(d.previa, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                .then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
+                .then(function (dados) { mostrarPrevia(v.corpo, dados); })
+                .catch(function () {
+                    v.corpo.innerHTML = '';
+                    v.corpo.appendChild(aviso('Não deu para mostrar a prévia. Use o Baixar.', 'fa-circle-exclamation'));
+                });
+        }
+    }
+
+    document.addEventListener('click', function (e) {
+        var botao = e.target.closest && e.target.closest('[data-anexo-ver]');
+        if (!botao) { return; }
+        e.preventDefault();
+        visualizar(botao);
+    });
+
+    window.__comunicadoAnexos = { procurar: procurar, abrir: abrir, visualizar: visualizar };
     procurar();
 })();
 </script>
