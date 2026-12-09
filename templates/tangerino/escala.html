@@ -91,8 +91,8 @@
 {% if vindas_do_modelo or pedidos_dp_semana %}
 <div class="mb-3 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5 text-[13px] text-cyan-900" data-esc-aviso-modelo>
     <i class="fas fa-layer-group mr-1"></i>
-    {% if vindas_do_modelo %}{{ vindas_do_modelo }} pessoa{{ vindas_do_modelo|pluralize }} já {{ vindas_do_modelo|pluralize:"vem,vêm" }} com a semana do modelo de escala (marcadas <span class="px-1 rounded bg-cyan-100 text-cyan-800 text-[11px] font-semibold">do modelo</span>). Só mude se precisar e salve.{% endif %}
-    Se a escala ficar diferente do modelo, o <strong>Departamento Pessoal</strong> é avisado para ajustar na Sólides.
+    {% if vindas_do_modelo %}{{ vindas_do_modelo }} pessoa{{ vindas_do_modelo|pluralize }} já {{ vindas_do_modelo|pluralize:"vem,vêm" }} com a semana do grupo de escala (marcadas <span class="px-1 rounded bg-cyan-100 text-cyan-800 text-[11px] font-semibold">do grupo</span>). Só mude se precisar e salve.{% endif %}
+    Se a escala ficar diferente do grupo, o <strong>Departamento Pessoal</strong> é avisado para ajustar na Sólides.
     {% if pedidos_dp_semana %}<span class="block mt-0.5 text-amber-800"><i class="fas fa-hourglass-half mr-1"></i>{{ pedidos_dp_semana }} escala{{ pedidos_dp_semana|pluralize }} desta semana aguardando o DP.</span>{% endif %}
 </div>
 {% endif %}
@@ -118,7 +118,7 @@
                 <span id="esc-resumo-abaixo" class="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full
                              bg-amber-100 text-amber-700 text-[11px] font-semibold">
                     <i class="fas fa-triangle-exclamation text-[10px]"></i>
-                    {{ abaixo_da_meta }} abaixo de {{ horas_meta }}h
+                    {{ abaixo_da_meta }} abaixo da carga
                 </span>
                 {% endif %}
             </h3>
@@ -156,15 +156,15 @@
                             <p class="font-medium text-gray-800 leading-tight truncate" title="{{ linha.nome }}">{{ linha.nome }}</p>
                             <p class="text-[11px] text-gray-400 truncate">{{ linha.setor_nome|default:"Sem setor" }}</p>
                             {% if linha.avulsa %}<span class="inline-block mt-0.5 px-1.5 rounded bg-violet-100 text-violet-700 text-[11px] font-semibold" title="Ainda não está no portal: entrou só pelo nome">sem cadastro</span>{% endif %}
-                            {% if linha.modelo %}<span class="inline-block mt-0.5 max-w-full truncate px-1.5 rounded {% if linha.do_modelo %}bg-cyan-100 text-cyan-800{% else %}bg-gray-100 text-gray-600{% endif %} text-[11px] font-semibold" title="Modelo de escala: {{ linha.modelo.nome }}{% if linha.do_modelo %} — a semana veio preenchida pelo modelo; ainda não foi salva{% endif %}">{% if linha.do_modelo %}do modelo · {% endif %}{{ linha.modelo.nome }}</span>{% endif %}
+                            {% if linha.modelo %}<span class="inline-block mt-0.5 max-w-full truncate px-1.5 rounded {% if linha.do_modelo %}bg-cyan-100 text-cyan-800{% else %}bg-gray-100 text-gray-600{% endif %} text-[11px] font-semibold" title="Grupo de escala: {{ linha.modelo.nome }}{% if linha.do_modelo %} — a semana veio preenchida pelo grupo; ainda não foi salva{% endif %}">{% if linha.do_modelo %}do grupo · {% endif %}{{ linha.modelo.nome }}</span>{% endif %}
                             <span class="esc-total inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold
                                          {% if linha.abaixo %}bg-amber-100 text-amber-700{% else %}bg-emerald-100 text-emerald-700{% endif %}"
-                                  data-meta="{{ horas_meta }}" title="Horas da semana somando o que está preenchido">
+                                  data-meta-min="{{ linha.meta_minutos }}" title="Horas da semana somando o que está preenchido / carga {% if linha.modelo %}do grupo {{ linha.modelo.nome }}{% else %}padrão{% endif %}">
                                 <i class="fas {% if linha.abaixo %}fa-triangle-exclamation{% else %}fa-check{% endif %} text-[10px]"></i>
-                                <span class="esc-total-txt">{{ linha.horas|floatformat:1 }}h</span>
+                                <span class="esc-total-txt">{{ linha.horas|floatformat:1 }}h</span><span class="font-normal opacity-80">/ {{ linha.meta_horas|floatformat:"-1" }}h</span>
                             </span>
                             <span class="esc-aviso block text-[11px] text-amber-600 mt-0.5 {% if not linha.abaixo %}hidden{% endif %}">
-                                abaixo das {{ horas_meta }}h
+                                abaixo das {{ linha.meta_horas|floatformat:"-1" }}h
                             </span>
                             <button type="button" onclick="escAbrirSemana(this)"
                                     class="esc-repetir mt-1 text-[11px] text-cyan-700 hover:underline">
@@ -338,7 +338,7 @@
             <span class="text-sm font-bold {% if minhas_horas_abaixo %}text-amber-600{% else %}text-emerald-600{% endif %}">
                 {{ minhas_horas|floatformat:1 }}h
                 {% if minhas_horas_abaixo %}
-                <span class="block text-[11px] font-normal text-amber-600">abaixo das {{ horas_meta }}h semanais</span>
+                <span class="block text-[11px] font-normal text-amber-600">abaixo das {{ horas_meta|floatformat:"-1" }}h semanais</span>
                 {% endif %}
             </span>
         </div>
@@ -489,7 +489,7 @@ function escRecalcular(linha) {
     if (!marcador) return;
     let minutos = 0;
     linha.querySelectorAll('.esc-cel').forEach(function (c) { const v = escLer(c); if (v.tipo === 'TRABALHO') minutos += escContaDia(v); });
-    const meta = parseFloat(marcador.dataset.meta || '44') * 60, abaixo = minutos < meta;
+    const meta = parseInt(marcador.dataset.metaMin || '2640', 10), abaixo = minutos < meta;
     marcador.querySelector('.esc-total-txt').textContent = escHoras(minutos);
     marcador.classList.toggle('bg-amber-100', abaixo); marcador.classList.toggle('text-amber-700', abaixo);
     marcador.classList.toggle('bg-emerald-100', !abaixo); marcador.classList.toggle('text-emerald-700', !abaixo);

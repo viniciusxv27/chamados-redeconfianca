@@ -115,7 +115,8 @@ try:
     total = sum(d.minutos for d in EscalaDia.objects.filter(escala=esc))
     t('semana menor que 44h', total < HORAS_SEMANAIS * 60, f'{total/60:.2f}h')
     html = c.get(f'/ponto/escala/?inicio={segunda.isoformat()}').content.decode()
-    t('avisa que ficou abaixo de 44h', 'abaixo das 44h semanais' in html)
+    # 09/12/2026: a grade do gerente mostra a meta de cada linha (carga do grupo; sem grupo, a padrão de 44h).
+    t('avisa que ficou abaixo de 44h', 'abaixo das 44h' in html and '/ 44h' in html)
     t('conta o quanto ficou', '42,0h' in html or '42.0h' in html)
 
     # folga zera o dia

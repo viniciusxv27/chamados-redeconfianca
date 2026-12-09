@@ -239,7 +239,8 @@ def ferias(request):
 def escala(request):
     """A escala da semana da própria pessoa (Escala/EscalaDia do portal; nada vai ao Tangerino)."""
     from tangerino import escala as escala_svc
-    from tangerino.models import HORAS_SEMANAIS, Escala
+    from tangerino import modelos_escala
+    from tangerino.models import Escala
     hoje = timezone.localdate()
     try:
         base = date.fromisoformat(request.query_params.get('inicio') or '') if request.query_params.get('inicio') else hoje
@@ -264,6 +265,9 @@ def escala(request):
             'horas': round(ed.minutos / 60, 2) if ed else 0,
         })
     minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
+    metas = modelos_escala.metas_por_pessoa([request.user.pk])
+    meta = (modelos_escala.meta_da_escala(obj, metas) if obj
+            else metas.get(request.user.pk, modelos_escala.minutos_padrao()))
     return Response({
         'semana_inicio': semana_inicio.isoformat(),
         'semana_fim': (semana_inicio + timedelta(days=6)).isoformat(),
@@ -272,8 +276,8 @@ def escala(request):
         'dias': lista,
         'tem_escala': any(por_data.get(d) and por_data[d].preenchido for d in dias),
         'horas': round(minutos / 60, 2),
-        'horas_meta': HORAS_SEMANAIS,
-        'abaixo_da_meta': minutos < HORAS_SEMANAIS * 60,
+        'horas_meta': round(meta / 60, 2),
+        'abaixo_da_meta': minutos < meta,
         # Quem monta escala (gerente/gestor) vê a grade da equipe no portal; aqui é só a própria.
         'monta_escala': escala_svc.pode_gerenciar(request.user),
     })

@@ -485,7 +485,8 @@ def _ler_relatorio(user, args):
 
 def _ler_escala(user, args):
     from tangerino import escala as escala_svc
-    from tangerino.models import HORAS_SEMANAIS, Escala
+    from tangerino import modelos_escala
+    from tangerino.models import Escala
     from tangerino.views import _mapa_escala_dias, _montar_grade
 
     base = _data(args['dia'], 'dia') if args.get('dia') else timezone.localdate()
@@ -501,10 +502,14 @@ def _ler_escala(user, args):
             return f'{c["entrada"]:%H:%M}–{c["saida"]:%H:%M}'
         return '—'
 
-    cabecalho = f'Escala da semana {semana:%d/%m} a {dias[-1]:%d/%m/%Y} (meta {HORAS_SEMANAIS}h/semana)'
+    padrao = modelos_escala.minutos_padrao()
+    cabecalho = (f'Escala da semana {semana:%d/%m} a {dias[-1]:%d/%m/%Y} (meta = carga do grupo de escala '
+                 f'de cada pessoa; sem grupo, {padrao // 60}h/semana)')
     if escala_svc.pode_gerenciar(user) and not _sim(args.get('so_minha')):
         colaboradores = list(escala_svc.colaboradores_geridos(user, setor_id=args.get('setor_id')))
-        grade = _montar_grade(colaboradores, dias, _mapa_escala_dias([c.id for c in colaboradores], semana))
+        ids = [c.id for c in colaboradores]
+        grade = _montar_grade(colaboradores, dias, _mapa_escala_dias(ids, semana),
+                              modelos=modelos_escala.modelos_das_pessoas(ids))
         limite = _limite(args, 40, 300)
         abaixo = sum(1 for g in grade if g['abaixo'])
         linhas = [cabecalho + f' — {len(grade)} colaborador(es) que você escala, {abaixo} abaixo da meta']
@@ -512,7 +517,8 @@ def _ler_escala(user, args):
             c = g['colaborador']
             linhas.append(f'  {_nome(c)}' + (f' ({c.sector.name})' if c.sector_id else '') + ': '
                           + ' | '.join(f'{DIAS[i]} {cel(x)}' for i, x in enumerate(g['celulas']))
-                          + f' · {g["horas"]:.1f}h' + (' · ABAIXO da meta' if g['abaixo'] else ''))
+                          + f' · {g["horas"]:.1f}h de {g["meta_horas"]:.0f}h'
+                          + (' · ABAIXO da meta' if g['abaixo'] else ''))
         if len(grade) > limite:
             linhas.append(f'… e mais {len(grade) - limite}.')
         return '\n'.join(linhas)
@@ -521,7 +527,9 @@ def _ler_escala(user, args):
     if not any(por_data.get(d) and por_data[d].preenchido for d in dias):
         return cabecalho + ' — a sua ainda não foi montada pelo gerente.'
     minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
-    linhas = [cabecalho + f' — a sua: {minutos / 60:.1f}h' + (' (abaixo da meta)' if minutos < HORAS_SEMANAIS * 60 else '')]
+    meta = modelos_escala.meta_da_escala(obj, modelos_escala.metas_por_pessoa([user.pk]))
+    linhas = [cabecalho + f' — a sua: {minutos / 60:.1f}h de {meta / 60:.0f}h'
+              + (' (abaixo da meta)' if minutos < meta else '')]
     for i, d in enumerate(dias):
         ed = por_data.get(d)
         if ed is None or not ed.preenchido:

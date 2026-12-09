@@ -671,6 +671,7 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
     from .models import minutos_do_dia
 
     modelos = modelos or {}
+    padrao = modelos_escala.minutos_padrao()
     grade = []
     linhas = [(c, str(c.id), {(c.id, d): mapa.get((c.id, d)) for d in dias}) for c in colaboradores]
     for e in avulsas:
@@ -681,6 +682,12 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
         celulas, minutos = [], 0
         modelo = None if avulsa else modelos.get(c.id)
         do_modelo = modelo is not None and not any(mapa_linha.values())
+        # Meta da semana (09/12/2026): a gravada quando foi salva; senão a carga do grupo; senão o padrão.
+        salva = c if avulsa else next((x.escala for x in mapa_linha.values() if x is not None), None)
+        if salva is not None and salva.meta_minutos is not None:
+            meta = salva.meta_minutos
+        else:
+            meta = modelo.minutos_semana if modelo is not None else padrao
         for d in dias:
             ed = mapa_linha.get((c.id, d))
             if do_modelo:
@@ -716,7 +723,9 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
             'celulas': celulas,
             'minutos': minutos,
             'horas': minutos / 60,
-            'abaixo': minutos < HORAS_SEMANAIS * 60,
+            'meta_minutos': meta,
+            'meta_horas': meta / 60,
+            'abaixo': minutos < meta,
         })
     return grade
 
@@ -756,6 +765,9 @@ def escala(request):
         'e_superadmin': e_superadmin,
         'horas_meta': HORAS_SEMANAIS,
     }
+    from . import modelos_escala as _metas
+    contexto['horas_padrao'] = _metas.minutos_padrao() / 60
+    contexto['horas_meta'] = contexto['horas_padrao']
 
     if pode_gerenciar:
         setor_id = (request.GET.get('setor') or '').strip()
@@ -795,7 +807,10 @@ def escala(request):
         contexto['tem_escala'] = any(por_data.get(d) and por_data[d].preenchido for d in dias)
         minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
         contexto['minhas_horas'] = minutos / 60
-        contexto['minhas_horas_abaixo'] = minutos < HORAS_SEMANAIS * 60
+        minha_meta = _metas.meta_da_escala(obj, _metas.metas_por_pessoa([request.user.pk])) if obj else \
+            _metas.metas_por_pessoa([request.user.pk]).get(request.user.pk, _metas.minutos_padrao())
+        contexto['horas_meta'] = minha_meta / 60
+        contexto['minhas_horas_abaixo'] = minutos < minha_meta
 
     from . import modelos_escala as _me
     contexto['e_dp'] = _me.e_dp(request.user)
@@ -862,13 +877,16 @@ def escala_salvar(request):
         algo = any(p[4] for p in planos)
         if not obj and not algo:
             continue
+        meta = (modelos[uid].minutos_semana if isinstance(uid, int) and uid in modelos
+                else modelos_escala.minutos_padrao())
         if not obj:
             obj = Escala.objects.create(
-                colaborador_id=uid, semana_inicio=semana_inicio,
+                colaborador_id=uid, semana_inicio=semana_inicio, meta_minutos=meta,
                 criado_por=request.user, atualizado_por=request.user)
         else:
             obj.atualizado_por = request.user
-            obj.save(update_fields=['atualizado_por', 'atualizado_em'])
+            obj.meta_minutos = meta
+            obj.save(update_fields=['atualizado_por', 'atualizado_em', 'meta_minutos'])
 
         for d, folga, feriado, horarios, tem in planos:
             if tem:
@@ -1024,12 +1042,15 @@ def escala_replicar(request):
             dias = [d for d in origem.dias.all() if d.preenchido]
             if not dias:
                 continue
+            meta = (modelos[origem.colaborador_id].minutos_semana if origem.colaborador_id in modelos
+                    else modelos_escala.minutos_padrao())
             destino, criada = Escala.objects.get_or_create(
                 colaborador_id=origem.colaborador_id, semana_inicio=semana_inicio,
-                defaults={'criado_por': request.user, 'atualizado_por': request.user})
+                defaults={'criado_por': request.user, 'atualizado_por': request.user, 'meta_minutos': meta})
             if not criada:
                 destino.atualizado_por = request.user
-                destino.save(update_fields=['atualizado_por', 'atualizado_em'])
+                destino.meta_minutos = meta
+                destino.save(update_fields=['atualizado_por', 'atualizado_em', 'meta_minutos'])
             destino.dias.all().delete()
             EscalaDia.objects.bulk_create([EscalaDia(
                 escala=destino, data=d.data + timedelta(days=7), entrada=d.entrada, saida_almoco=d.saida_almoco,
@@ -1046,11 +1067,13 @@ def escala_replicar(request):
                        .first())
             if destino:
                 destino.atualizado_por = request.user
-                destino.save(update_fields=['atualizado_por', 'atualizado_em'])
+                destino.meta_minutos = modelos_escala.minutos_padrao()
+                destino.save(update_fields=['atualizado_por', 'atualizado_em', 'meta_minutos'])
             else:
                 destino = Escala.objects.create(nome_avulso=origem.nome_avulso, setor_id=origem.setor_id,
                                                 semana_inicio=semana_inicio, criado_por=request.user,
-                                                atualizado_por=request.user)
+                                                atualizado_por=request.user,
+                                                meta_minutos=modelos_escala.minutos_padrao())
             destino.dias.all().delete()
             EscalaDia.objects.bulk_create([EscalaDia(
                 escala=destino, data=d.data + timedelta(days=7), entrada=d.entrada, saida_almoco=d.saida_almoco,

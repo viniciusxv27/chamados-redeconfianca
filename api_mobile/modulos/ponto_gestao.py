@@ -477,7 +477,7 @@ def _exigir_escala(user):
 def escala_equipe(request):
     """A grade da semana de quem a pessoa escala (views.escala, ramo pode_gerenciar)."""
     from tangerino import escala as escala_svc
-    from tangerino.models import HORAS_SEMANAIS
+    from tangerino import modelos_escala
     from tangerino.views import _mapa_escala_dias, _montar_grade
     _exigir_escala(request.user)
     hoje = timezone.localdate()
@@ -489,7 +489,10 @@ def escala_equipe(request):
     dias = [semana + timedelta(days=i) for i in range(7)]
     setor_id = (request.query_params.get('setor') or '').strip()
     colaboradores = list(escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None))
-    grade = _montar_grade(colaboradores, dias, _mapa_escala_dias([c.id for c in colaboradores], semana))
+    ids = [c.id for c in colaboradores]
+    # Meta de cada pessoa pela carga do grupo de escala dela (09/12/2026), como na web.
+    grade = _montar_grade(colaboradores, dias, _mapa_escala_dias(ids, semana),
+                          modelos=modelos_escala.modelos_das_pessoas(ids))
     # Pessoas sem cadastro (só o nome) da semana, como na web (views.escala): o app mostra e deixa atrelar a um
     # usuário PADRÃO do setor dela (escala.usuarios_para_atrelar, 03/12/2026). A edição dos dias delas fica na web.
     avulsas = list(escala_svc.avulsas_da_semana(request.user, semana, setor_id or None)
@@ -506,13 +509,13 @@ def escala_equipe(request):
         'anterior': (semana - timedelta(days=7)).isoformat(), 'proxima': (semana + timedelta(days=7)).isoformat(),
         'hoje': hoje.isoformat(),
         'dias': [{'data': d.isoformat(), 'nome': DIAS_PT[i]} for i, d in enumerate(dias)],
-        'horas_meta': HORAS_SEMANAIS,
+        'horas_meta': modelos_escala.minutos_padrao() / 60,
         'setor': setor_id,
         'setores': [{'id': s.pk, 'nome': s.name} for s in escala_svc.setores_para_filtro(request.user)],
         'e_global': escala_svc.e_gestor_global(request.user),
         'abaixo_da_meta': sum(1 for l in grade if l['abaixo']),
         'linhas': [{'colaborador': dados.pessoa(request, l['colaborador']), 'horas': round(l['horas'], 2),
-                    'abaixo': l['abaixo'],
+                    'abaixo': l['abaixo'], 'horas_meta': round(l['meta_horas'], 2),
                     'celulas': [{'data': c['data'].isoformat(), 'tipo': c['tipo'] or None,
                                  'entrada': _hhmm_t(c['entrada']), 'saida_almoco': _hhmm_t(c['saida_almoco']),
                                  'volta_almoco': _hhmm_t(c['volta_almoco']), 'saida': _hhmm_t(c['saida']),

@@ -105,6 +105,25 @@ def modelos_das_pessoas(ids):
     return {l.colaborador_id: l.modelo for l in ligacoes}
 
 
+def minutos_padrao():
+    """Meta semanal de quem não está em grupo (EscalaConfig.horas_padrao; 44h se não houver)."""
+    from .models import EscalaConfig
+    return (EscalaConfig.get().horas_padrao or 44) * 60
+
+
+def metas_por_pessoa(ids):
+    """{colaborador_id: minutos da semana do grupo ativo} — quem não tem grupo fica de fora (usa o padrão)."""
+    return {uid: m.minutos_semana for uid, m in modelos_das_pessoas(ids).items()}
+
+
+def meta_da_escala(escala, metas, padrao=None):
+    """Meta de uma semana: a gravada quando foi salva; senão a do grupo atual; senão o padrão."""
+    if escala is not None and escala.meta_minutos is not None:
+        return escala.meta_minutos
+    uid = getattr(escala, 'colaborador_id', None) if escala is not None else None
+    return metas.get(uid, minutos_padrao() if padrao is None else padrao)
+
+
 def celula_do_modelo(modelo, data):
     """O dia ``data`` como o modelo manda, no formato das células da /ponto/escala/."""
     dia = modelo.dias_por_semana().get(data.weekday())

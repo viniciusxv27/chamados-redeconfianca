@@ -153,7 +153,7 @@ try:
     t('volta do almoço 13:00', f'name="volta_almoco_{colab.id}_{seg}" value="13:00"' in html)
     dom = (segunda + timedelta(days=6)).isoformat()
     t('domingo vem folga', f'name="tipo_{colab.id}_{dom}" value="FOLGA"' in html)
-    t('marca "do modelo" e explica', 'do modelo · ZZ 08 as 17 seg a sex' in html and 'Departamento Pessoal' in html)
+    t('marca "do grupo" e explica', 'do grupo · ZZ 08 as 17 seg a sex' in html and 'Departamento Pessoal' in html)
 
     def post_semana(alterar=None):
         dados = {'inicio': seg, 'setor': '', 'colaborador': [str(colab.id)]}
