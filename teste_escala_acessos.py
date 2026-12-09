@@ -184,6 +184,13 @@ try:
         csa.post('/ponto/escala/acessos/', {'acao': 'padrao', 'horas_padrao': '0'})
         t('carga padrão inválida é recusada', EscalaConfig.get().horas_padrao == 40)
         t('gestor global abre os pedidos ao DP', cgl.get('/ponto/escala/pedidos-dp/').status_code == 200)
+        from tangerino.models import PedidoEscalaDP
+        pedido = PedidoEscalaDP.objects.create(colaborador=colab_a, semana_inicio=date(2030, 1, 7))
+        cgl.post('/ponto/escala/pedidos-dp/', {'pedido': pedido.pk, 'acao': 'feito'})
+        pedido.refresh_from_db()
+        t('mas não marca o pedido como feito', pedido.status == PedidoEscalaDP.PENDENTE)
+        t('o SUPERADMIN vê o link "Acessos" na escala', '/ponto/escala/acessos/' in csa.get('/ponto/escala/').content.decode())
+        t('o gerente não vê', '/ponto/escala/acessos/' not in cg2.get('/ponto/escala/').content.decode())
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

@@ -44,6 +44,7 @@ urlpatterns = [
     path('ponto/escala/modelos/importar/', views.escala_modelos_importar),
     path('ponto/escala/modelos/pessoas-solides/', views.escala_modelos_pessoas_solides),
     path('ponto/escala/pedidos-dp/', views.escala_pedidos, name='escala_pedidos'),
+    path('ponto/escala/acessos/', views.escala_acessos, name='escala_acessos'),
     path('ponto/escala/grupos/solides-chave/', views.escala_modelos_solides_chave, name='escala_modelos_solides_chave'),
     path('ponto/escala/grupos/<int:pk>/criar-na-solides/', views.escala_modelo_criar_solides, name='escala_modelo_criar_solides'),
     path('ponto/escala/grupos/<int:pk>/trocar-na-solides/', views.escala_modelo_trocar_solides, name='escala_modelo_trocar_solides'),

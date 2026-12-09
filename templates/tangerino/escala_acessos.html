@@ -1,0 +1,195 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}Acessos da escala{% endblock %}
+{% block tg_cabecalho %}Acessos da escala{% endblock %}
+{% block tg_subtitulo %}Quem vê e quem edita cada parte da escala, e em quais lojas{% endblock %}
+
+{% block extra_css %}{{ block.super }}
+<style>
+    .ac-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .5rem; border-radius: 9999px; background: #ECFEFF; color: #155E75; font-size: .72rem; }
+    .ac-chip.cinza { background: #F3F4F6; color: #374151; }
+    .ac-matriz th, .ac-matriz td { padding: .4rem .5rem; }
+    .ac-matriz tbody tr + tr { border-top: 1px solid #F3F4F6; }
+    .ac-auto h3 { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #6B7280; }
+    html.dark .ac-chip { background: rgba(8, 145, 178, .2); color: #A5F3FC; }
+    html.dark .ac-chip.cinza { background: rgba(255, 255, 255, .08); color: #E5E7EB; }
+    html.dark .ac-matriz tbody tr + tr { border-color: rgba(255, 255, 255, .08); }
+    html.dark .ac-auto h3 { color: #9CA3AF; }
+</style>
+{% endblock %}
+
+{% block tg_conteudo %}
+{% comment %}
+Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas: soma os acessos automáticos
+(gerente, coordenador da carteira, gestor global, DP) com a liberação desta tela (AcessoEscala).
+{% endcomment %}
+<div class="mb-3"><a href="{% url 'tangerino:escala' %}" class="text-sm text-cyan-700 hover:underline"><i class="fas fa-arrow-left mr-1"></i>Voltar para a escala</a></div>
+
+<div class="grid gap-4 lg:grid-cols-3">
+    <div class="lg:col-span-2 space-y-4">
+        <form method="post" class="tg-card p-4 space-y-4" id="acForm">
+            {% csrf_token %}<input type="hidden" name="acao" value="salvar">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-user-shield text-cyan-600 mr-1.5"></i><span id="acTitulo">Liberar acesso para uma pessoa</span></h2>
+                <button type="button" id="acLimpar" class="hidden text-xs text-gray-500 hover:underline">Nova liberação</button>
+            </div>
+            <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Pessoa *</span>
+                <input type="search" id="acBuscaPessoa" placeholder="Buscar pelo nome…" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                <select name="user" id="acPessoa" required size="5" class="mt-1 w-full border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white">
+                    {% for u in pessoas %}<option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}{% if u.sector %} · {{ u.sector.name }}{% endif %}</option>{% endfor %}
+                </select></label>
+
+            <div>
+                <p class="text-xs font-semibold text-gray-600 mb-1">O que ela pode *</p>
+                <div class="overflow-x-auto"><table class="ac-matriz w-full text-sm">
+                    <thead><tr class="text-left text-xs text-gray-500"><th>Parte da escala</th><th class="text-center w-20">Ver</th><th class="text-center w-20">Editar</th></tr></thead>
+                    <tbody>
+                        {% for chave, nome in areas %}
+                        <tr>
+                            <td class="text-gray-800">{{ nome }}</td>
+                            <td class="text-center"><input type="checkbox" name="permissoes" value="{{ chave }}.ver" class="rounded border-gray-300 text-cyan-600"></td>
+                            <td class="text-center"><input type="checkbox" name="permissoes" value="{{ chave }}.editar" class="rounded border-gray-300 text-cyan-600" title="Editar já inclui ver"></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table></div>
+                <p class="text-[11px] text-gray-500 mt-1">Editar já inclui ver. "Grupos de escala" é criar grupos e pôr as pessoas; "Envio para a Sólides" é criar a escala e passar as pessoas lá.</p>
+            </div>
+
+            <div>
+                <p class="text-xs font-semibold text-gray-600 mb-1">Em quais lojas *</p>
+                <div class="flex gap-4 text-sm">
+                    <label class="flex items-center gap-1.5"><input type="radio" name="alcance" value="LOJAS" checked class="text-cyan-600"> Lojas escolhidas</label>
+                    <label class="flex items-center gap-1.5"><input type="radio" name="alcance" value="REDE" class="text-cyan-600"> Toda a rede</label>
+                </div>
+                <div id="acLojasBox" class="mt-2">
+                    <input type="search" id="acBuscaLoja" placeholder="Buscar loja…" class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+                    <div class="mt-2 grid gap-1 sm:grid-cols-2 max-h-56 overflow-y-auto" id="acLojas">
+                        {% for l in lojas %}<label class="flex items-center gap-2 text-[13px]" data-nome="{{ l.name|lower }}"><input type="checkbox" name="lojas" value="{{ l.pk }}" class="rounded border-gray-300 text-cyan-600">{{ l.name }}</label>{% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Observação</span>
+                <input name="observacao" id="acObs" maxlength="200" placeholder="Ex.: RH regional, cobre as férias da gerente" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+            <button class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-check"></i>Salvar acesso</button>
+        </form>
+
+        <section class="tg-card overflow-hidden">
+            <h2 class="px-4 pt-4 text-sm font-bold text-gray-900"><i class="fas fa-key text-cyan-600 mr-1.5"></i>Liberações ({{ liberacoes|length }})</h2>
+            <ul class="divide-y divide-gray-100 mt-2">
+                {% for a in liberacoes %}
+                <li class="px-4 py-3 flex flex-wrap items-start gap-3" data-acesso="{{ a.user_id }}">
+                    <div class="min-w-0 flex-1">
+                        <p class="font-semibold text-gray-900">{{ a.user.get_full_name|default:a.user.username }}{% if a.user.sector %} <span class="text-xs font-normal text-gray-400">· {{ a.user.sector.name }}</span>{% endif %}</p>
+                        <div class="flex flex-wrap gap-1 mt-1">{% for r in a.rotulos %}<span class="ac-chip">{{ r }}</span>{% endfor %}</div>
+                        <p class="text-xs text-gray-500 mt-1">{% if a.alcance == 'REDE' %}<strong>Toda a rede</strong>{% else %}{% for l in a.lojas.all %}{{ l.name }}{% if not forloop.last %}, {% endif %}{% empty %}sem lojas{% endfor %}{% endif %}{% if a.observacao %} · {{ a.observacao }}{% endif %}</p>
+                    </div>
+                    <div class="flex gap-2 shrink-0 text-xs">
+                        <button type="button" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50" data-editar
+                                data-user="{{ a.user_id }}" data-nome="{{ a.user.get_full_name|default:a.user.username }}" data-permissoes="{{ a.permissoes|join:',' }}"
+                                data-alcance="{{ a.alcance }}" data-lojas="{{ a.ids_lojas }}" data-obs="{{ a.observacao }}"><i class="fas fa-pen mr-1"></i>Editar</button>
+                        <form method="post" onsubmit="return confirm('Tirar a liberação de {{ a.user.get_full_name|escapejs }}? O acesso automático (se tiver) continua.')">
+                            {% csrf_token %}<input type="hidden" name="acao" value="remover"><input type="hidden" name="user" value="{{ a.user_id }}">
+                            <button class="px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50"><i class="fas fa-trash mr-1"></i>Remover</button>
+                        </form>
+                    </div>
+                </li>
+                {% empty %}
+                <li class="px-4 py-8 text-center text-sm text-gray-400">Nenhuma liberação ainda. Os acessos automáticos ao lado já valem.</li>
+                {% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <aside class="space-y-4">
+        <form method="post" class="tg-card p-4">
+            {% csrf_token %}<input type="hidden" name="acao" value="padrao">
+            <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-hourglass-half text-cyan-600 mr-1.5"></i>Carga padrão</h2>
+            <p class="text-xs text-gray-500 mt-1">Meta da semana de quem não está em nenhum grupo. Quem está num grupo segue a carga do grupo.</p>
+            <div class="mt-2 flex items-center gap-2">
+                <input type="number" name="horas_padrao" value="{{ horas_padrao }}" min="1" max="60" required class="w-24 border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                <span class="text-sm text-gray-600">horas/semana</span>
+                <button class="ml-auto px-3 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700">Salvar</button>
+            </div>
+        </form>
+
+        <section class="tg-card p-4 ac-auto space-y-4">
+            <div>
+                <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-wand-magic-sparkles text-cyan-600 mr-1.5"></i>Acesso automático</h2>
+                <p class="text-xs text-gray-500 mt-1">Vem do cargo de cada um; não precisa liberar. Uma liberação ao lado soma a isto.</p>
+            </div>
+            <div>
+                <h3>Gerentes — editam a semana da loja</h3>
+                <ul class="mt-1 space-y-0.5 text-[13px] text-gray-700 max-h-48 overflow-y-auto">
+                    {% for g in gerentes %}<li>{{ g.get_full_name|default:g.username }} <span class="text-gray-400">· {{ g.lojas_txt|default:"sem loja" }}</span></li>{% empty %}<li class="text-gray-400">Ninguém no grupo GERENTES.</li>{% endfor %}
+                </ul>
+            </div>
+            <div>
+                <h3>Coordenadores — editam a semana das lojas da carteira</h3>
+                <ul class="mt-1 space-y-1 text-[13px] text-gray-700">
+                    {% for c in carteiras %}<li><strong>{{ c.coordenador.get_full_name|default:c.coordenador_nome|default:"sem coordenador" }}</strong> <span class="text-gray-400">· {{ c.nome }}: {% for l in c.lojas.all %}{{ l.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% if not c.coordenador %} <span class="text-amber-600">(sem usuário ligado: não recebe acesso)</span>{% endif %}</li>{% empty %}<li class="text-gray-400">Nenhuma carteira no Quadro de HC.</li>{% endfor %}
+                </ul>
+            </div>
+            <div>
+                <h3>Gestores globais — semana e grupos de todas as lojas</h3>
+                <p class="mt-1 text-[13px] text-gray-700">Administração e: {% for g in gestores_globais %}{{ g.get_full_name|default:g.username }}{% if not forloop.last %}, {% endif %}{% empty %}ninguém mais{% endfor %}.</p>
+                <a href="{% url 'tangerino:escala' %}#esc-gestores" class="text-xs text-cyan-700 hover:underline">Mudar os gestores globais</a>
+            </div>
+            <div>
+                <h3>Departamento Pessoal — grupos, pedidos e Sólides</h3>
+                <p class="mt-1 text-[13px] text-gray-700">{% if setor_dp %}{{ setor_dp.name }}: {% else %}Sem setor definido (cai no SUPERADMIN): {% endif %}{% for u in pessoas_dp %}{{ u.get_full_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            </div>
+            <div>
+                <h3>SUPERADMIN — tudo</h3>
+                <div class="flex flex-wrap gap-1 mt-1">{% for u in superadmins %}<span class="ac-chip cinza">{{ u.get_full_name|default:u.username }}</span>{% endfor %}</div>
+            </div>
+        </section>
+    </aside>
+</div>
+
+<script>
+(function () {
+    var form = document.getElementById('acForm');
+    var pessoa = document.getElementById('acPessoa');
+    function filtrar(input, itens, texto) {
+        var q = (input.value || '').trim().toLowerCase();
+        itens.forEach(function (el) { el.hidden = q && texto(el).indexOf(q) === -1; });
+    }
+    document.getElementById('acBuscaPessoa').addEventListener('input', function () {
+        filtrar(this, Array.prototype.slice.call(pessoa.options), function (o) { return o.textContent.toLowerCase(); });
+    });
+    document.getElementById('acBuscaLoja').addEventListener('input', function () {
+        filtrar(this, Array.prototype.slice.call(document.querySelectorAll('#acLojas label')), function (l) { return l.dataset.nome; });
+    });
+    function alcance() {
+        var rede = form.querySelector('input[name=alcance][value=REDE]').checked;
+        document.getElementById('acLojasBox').classList.toggle('opacity-40', rede);
+        document.querySelectorAll('#acLojas input').forEach(function (c) { c.disabled = rede; });
+    }
+    form.querySelectorAll('input[name=alcance]').forEach(function (r) { r.addEventListener('change', alcance); });
+    // Editar já inclui ver: marcar editar marca ver.
+    form.querySelectorAll('input[name=permissoes][value$=".editar"]').forEach(function (c) {
+        c.addEventListener('change', function () {
+            if (c.checked) { form.querySelector('input[name=permissoes][value="' + c.value.replace('.editar', '.ver') + '"]').checked = true; }
+        });
+    });
+    document.querySelectorAll('[data-editar]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var perms = (b.dataset.permissoes || '').split(','), lojas = (b.dataset.lojas || '').split(',');
+            pessoa.value = b.dataset.user;
+            form.querySelectorAll('input[name=permissoes]').forEach(function (c) { c.checked = perms.indexOf(c.value) !== -1; });
+            form.querySelector('input[name=alcance][value="' + (b.dataset.alcance || 'LOJAS') + '"]').checked = true;
+            form.querySelectorAll('#acLojas input').forEach(function (c) { c.checked = lojas.indexOf(c.value) !== -1; });
+            document.getElementById('acObs').value = b.dataset.obs || '';
+            document.getElementById('acTitulo').textContent = 'Editando o acesso de ' + b.dataset.nome;
+            document.getElementById('acLimpar').classList.remove('hidden');
+            alcance();
+            form.scrollIntoView({behavior: 'smooth', block: 'start'});
+        });
+    });
+    document.getElementById('acLimpar').addEventListener('click', function () { location.reload(); });
+    alcance();
+})();
+</script>
+{% endblock %}

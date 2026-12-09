@@ -78,12 +78,13 @@
     </form>
 </div>
 
-{% if pode_modelos or pode_pedidos or e_dp %}
+{% if pode_modelos or pode_pedidos or e_dp or pode_acessos %}
 <div class="tg-card p-3 mb-4 flex flex-wrap items-center gap-2 text-sm" data-esc-modelos>
     <i class="fas fa-layer-group text-cyan-600"></i>
     <span class="text-gray-700">Grupos de escala de cada loja (horários, folgas e carga):</span>
     {% if pode_modelos %}<a href="{% url 'tangerino:escala_grupos' %}" class="px-2.5 py-1 rounded-lg border border-cyan-200 bg-cyan-50 text-cyan-800 font-semibold hover:bg-cyan-100">Grupos</a>{% endif %}
     <a href="{% url 'tangerino:escala_pedidos' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">Pedidos ao DP{% if pedidos_dp_pendentes %} <span class="ml-1 px-1.5 rounded-full bg-amber-500 text-white text-[11px]">{{ pedidos_dp_pendentes }}</span>{% endif %}</a>
+    {% if pode_acessos %}<a href="{% url 'tangerino:escala_acessos' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50" title="Quem vê e quem edita cada parte da escala"><i class="fas fa-user-shield mr-1"></i>Acessos</a>{% endif %}
 </div>
 {% endif %}
 

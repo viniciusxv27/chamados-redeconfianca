@@ -776,6 +776,7 @@ def escala(request):
     contexto['horas_meta'] = contexto['horas_padrao']
     contexto['pode_modelos'] = escala_svc.pode(request.user, 'grupos', 'ver')
     contexto['pode_pedidos'] = escala_svc.pode(request.user, 'pedidos', 'ver')
+    contexto['pode_acessos'] = _metas.e_superadmin(request.user)
 
     if pode_ver_grade:
         setor_id = (request.GET.get('setor') or '').strip()
@@ -1456,15 +1457,21 @@ def escala_pedidos(request):
     from . import modelos_escala
     from .models import PedidoEscalaDP
 
-    pode_tratar = modelos_escala.e_dp(request.user)
-    if not (pode_tratar or escala_svc.e_gestor_global(request.user)):
+    # Regra única (09/12/2026): ver = pedidos.ver; marcar = pedidos.editar (DP, SUPERADMIN ou liberação).
+    ver = escala_svc.lojas_permitidas(request.user, 'pedidos', 'ver')
+    tratar = escala_svc.lojas_permitidas(request.user, 'pedidos', 'editar')
+    pode_tratar = bool(tratar)
+    if not ver:
         messages.error(request, 'Só o Departamento Pessoal (o setor que edita o ponto na Sólides) vê estes pedidos.')
         return redirect('tangerino:escala')
     if request.method == 'POST':
         if not pode_tratar:
             messages.error(request, 'Só o Departamento Pessoal marca os pedidos.')
             return redirect('tangerino:escala_pedidos')
-        pedido = get_object_or_404(PedidoEscalaDP, pk=request.POST.get('pedido') or 0)
+        pedido = get_object_or_404(PedidoEscalaDP.objects.select_related('colaborador'), pk=request.POST.get('pedido') or 0)
+        if tratar != escala_svc.TODAS and pedido.colaborador.sector_id not in tratar:
+            messages.error(request, 'Este pedido é de uma loja que você não trata.')
+            return redirect('tangerino:escala_pedidos')
         acao = request.POST.get('acao')
         if acao == 'feito':
             pedido.status, pedido.atendido_por, pedido.atendido_em = PedidoEscalaDP.FEITO, request.user, timezone.now()
@@ -1484,6 +1491,8 @@ def escala_pedidos(request):
     status = request.GET.get('status') or PedidoEscalaDP.PENDENTE
     contagem = dict(PedidoEscalaDP.objects.order_by().values_list('status').annotate(n=Count('id')))
     qs = PedidoEscalaDP.objects.select_related('colaborador', 'colaborador__sector', 'solicitante', 'atendido_por')
+    if ver != escala_svc.TODAS:
+        qs = qs.filter(colaborador__sector_id__in=ver)
     if status in dict(PedidoEscalaDP.STATUS):
         qs = qs.filter(status=status)
     return render(request, 'tangerino/escala_pedidos.html', {
@@ -1492,6 +1501,85 @@ def escala_pedidos(request):
         'status': status, 'pode_tratar': pode_tratar, 'setor_dp': modelos_escala.setor_dp(),
         'status_opcoes': [(k, rotulo, contagem.get(k, 0)) for k, rotulo in PedidoEscalaDP.STATUS],
     })
+
+
+@login_required
+def escala_acessos(request):
+    """Quem vê e quem edita cada parte da escala (09/12/2026). Só o SUPERADMIN; para os outros a tela não existe.
+
+    Mostra os acessos automáticos (gerente, coordenador, gestor global, DP) e grava as liberações por pessoa
+    (``AcessoEscala``) e a carga padrão de quem não está em grupo.
+    """
+    from django.http import Http404
+
+    from quadro_hc.models import Carteira
+    from users.models import Sector
+
+    from . import modelos_escala
+    from .models import AcessoEscala
+
+    if not modelos_escala.e_superadmin(request.user):
+        raise Http404
+    validas = {f'{a}.{b}' for a, _ in AcessoEscala.AREAS for b, _ in AcessoEscala.ACOES}
+    if request.method == 'POST':
+        p = request.POST
+        acao = p.get('acao')
+        if acao == 'salvar':
+            alvo = get_object_or_404(User, pk=p.get('user') or 0)
+            permissoes = sorted({v for v in p.getlist('permissoes') if v in validas})
+            if not permissoes:
+                messages.error(request, 'Marque ao menos uma parte (ver ou editar).')
+                return redirect('tangerino:escala_acessos')
+            alcance = AcessoEscala.REDE if p.get('alcance') == AcessoEscala.REDE else AcessoEscala.LOJAS
+            lojas = list(Sector.objects.filter(pk__in=[v for v in p.getlist('lojas') if v.isdigit()]))
+            if alcance == AcessoEscala.LOJAS and not lojas:
+                messages.error(request, 'Escolha as lojas (ou marque "Toda a rede").')
+                return redirect('tangerino:escala_acessos')
+            acesso, _ = AcessoEscala.objects.update_or_create(user=alvo, defaults={
+                'ativo': True, 'permissoes': permissoes, 'alcance': alcance,
+                'observacao': (p.get('observacao') or '').strip()[:200], 'concedido_por': request.user})
+            acesso.lojas.set(lojas if alcance == AcessoEscala.LOJAS else [])
+            messages.success(request, f'Acesso de {alvo.get_full_name() or alvo.username} salvo.')
+        elif acao == 'remover':
+            n, _ = AcessoEscala.objects.filter(user_id=p.get('user') or 0).delete()
+            messages.success(request, 'Liberação removida.' if n else 'Não havia liberação para esta pessoa.')
+        elif acao == 'padrao':
+            bruto = (p.get('horas_padrao') or '').strip()
+            if bruto.isdigit() and 1 <= int(bruto) <= 60:
+                cfg = EscalaConfig.get()
+                cfg.horas_padrao = int(bruto)
+                cfg.save(update_fields=['horas_padrao'])
+                messages.success(request, f'Carga padrão agora é {bruto}h por semana.')
+            else:
+                messages.error(request, 'A carga padrão vai de 1 a 60 horas.')
+        return redirect('tangerino:escala_acessos')
+
+    nomes_area = dict(AcessoEscala.AREAS)
+    nomes_acao = dict(AcessoEscala.ACOES)
+    liberacoes = []
+    for a in (AcessoEscala.objects.select_related('user', 'user__sector', 'concedido_por')
+              .prefetch_related('lojas').order_by('user__first_name', 'user__last_name')):
+        a.rotulos = [f"{nomes_area.get(x.split('.')[0], x)}: {nomes_acao.get(x.split('.')[-1], '')}"
+                     for x in a.permissoes or []]
+        a.ids_lojas = ','.join(str(l.pk) for l in a.lojas.all())
+        liberacoes.append(a)
+    gerentes = (User.objects.filter(is_active=True, communication_groups__name__iexact=escala_svc.GERENTES_GROUP)
+                .select_related('sector').prefetch_related('sectors').distinct().order_by('first_name', 'last_name'))
+    for g in gerentes:
+        g.lojas_txt = ', '.join(sorted({s.name for s in g.sectors.all()} | ({g.sector.name} if g.sector else set())))
+    contexto = {
+        'aba': 'escala', 'e_gestor': e_gestor(request.user),
+        'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
+        'liberacoes': liberacoes, 'gerentes': gerentes,
+        'carteiras': Carteira.objects.select_related('coordenador').prefetch_related('lojas').order_by('nome'),
+        'gestores_globais': EscalaConfig.get().gestores.order_by('first_name'),
+        'setor_dp': modelos_escala.setor_dp(), 'pessoas_dp': modelos_escala.pessoas_do_dp(),
+        'superadmins': User.objects.filter(is_active=True, hierarchy='SUPERADMIN').order_by('first_name'),
+        'horas_padrao': EscalaConfig.get().horas_padrao,
+        'areas': AcessoEscala.AREAS, 'lojas': Sector.objects.order_by('name'),
+        'pessoas': User.objects.filter(is_active=True).select_related('sector').order_by('first_name', 'last_name'),
+    }
+    return render(request, 'tangerino/escala_acessos.html', contexto)
 
 
 # ─── Férias ──────────────────────────────────────────────────────────────────
