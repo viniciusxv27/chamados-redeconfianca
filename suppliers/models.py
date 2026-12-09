@@ -1,9 +1,8 @@
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
-import re
 
-import re
+from .documento import formatar_documento, problema_do_documento, so_digitos, tipo_documento
 
 
 class Supplier(models.Model):
@@ -14,11 +13,14 @@ class Supplier(models.Model):
         verbose_name="Nome",
         help_text="Nome da empresa fornecedora"
     )
+    # CPF ou CNPJ (09/12/2026): o campo continua "cnpj" no banco, mas aceita os dois e guarda só os
+    # dígitos (as telas formatam). Deixou de ser único: documento repetido em outro fornecedor ativo
+    # só entra com a confirmação de quem lança (suppliers.views._repetidos).
     cnpj = models.CharField(
         max_length=18,
-        unique=True,
-        verbose_name="CNPJ",
-        help_text="CNPJ da empresa (formato: 00.000.000/0000-00)"
+        db_index=True,
+        verbose_name="CPF/CNPJ",
+        help_text="CPF (11 dígitos) ou CNPJ (14 dígitos); guardado só com os dígitos"
     )
     contact = models.CharField(
         max_length=200,
@@ -82,22 +84,77 @@ class Supplier(models.Model):
             return ''
         return f'{base} · {self.preco_referencia}' if self.preco_referencia else base
     
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        inst = super().from_db(db, field_names, values)
+        inst._documento_original = so_digitos(inst.__dict__.get('cnpj'))
+        return inst
+
+    @property
+    def documento_formatado(self):
+        return formatar_documento(self.cnpj)
+
+    @property
+    def tipo_documento(self):
+        """'CPF' ou 'CNPJ' ('' para documento antigo fora do padrão)."""
+        return tipo_documento(self.cnpj)
+
+    @property
+    def documento_gravado(self):
+        """Dígitos do documento como estão no banco ('' para fornecedor novo)."""
+        return '' if self._state.adding else getattr(self, '_documento_original', '')
+
+    @property
+    def documento_mudou(self):
+        """Fornecedor novo ou documento diferente do que está gravado."""
+        return self._state.adding or so_digitos(self.cnpj) != getattr(self, '_documento_original', None)
+
     def clean(self):
-        """Validação customizada"""
+        """CPF ou CNPJ: 11 ou 14 dígitos, com dígitos verificadores; grava só os dígitos.
+
+        Os dígitos verificadores só são cobrados de documento novo ou trocado: os antigos que não
+        conferem (ex.: 00.000.000/0000-00, lançados quando o campo era único) continuam salvando.
+        """
         from django.core.exceptions import ValidationError
-        
-        # Validar CNPJ
-        if self.cnpj:
-            # Remove caracteres especiais
-            cnpj_numbers = re.sub(r'[^0-9]', '', self.cnpj)
-            
-            # Verifica se tem 14 dígitos
-            if len(cnpj_numbers) != 14:
-                raise ValidationError({'cnpj': 'CNPJ deve conter exatamente 14 dígitos'})
-            
-            # Formatar CNPJ
-            self.cnpj = f"{cnpj_numbers[:2]}.{cnpj_numbers[2:5]}.{cnpj_numbers[5:8]}/{cnpj_numbers[8:12]}-{cnpj_numbers[12:]}"
-    
+
+        digitos = so_digitos(self.cnpj)
+        if not digitos:
+            return  # o "campo obrigatório" já vem do clean_fields
+        if len(digitos) not in (11, 14) or self.documento_mudou:
+            problema = problema_do_documento(digitos)
+            if problema:
+                raise ValidationError({'cnpj': problema})
+        self.cnpj = digitos
+
     def save(self, *args, **kwargs):
         self.full_clean()
         super().save(*args, **kwargs)
+        self._documento_original = so_digitos(self.cnpj)
+
+
+class ItemFornecedor(models.Model):
+    """Item que o fornecedor vende (09/12/2026). Preço e observação são opcionais.
+
+    O preço/categoria do fornecedor continuam valendo como condição geral; o preço do item, quando
+    existe, é o daquele item.
+    """
+    fornecedor = models.ForeignKey(Supplier, on_delete=models.CASCADE, related_name='itens',
+                                   verbose_name='Fornecedor')
+    nome = models.CharField(max_length=150, verbose_name='Item')
+    preco = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, verbose_name='Preço (R$)')
+    observacao = models.CharField(max_length=200, blank=True, default='', db_default='', verbose_name='Observação')
+    ordem = models.PositiveSmallIntegerField(default=0, db_default=0)
+
+    class Meta:
+        verbose_name = 'Item do fornecedor'
+        verbose_name_plural = 'Itens do fornecedor'
+        ordering = ['ordem', 'id']
+
+    def __str__(self):
+        return self.nome
+
+    @property
+    def preco_br(self):
+        if self.preco is None:
+            return ''
+        return 'R$ ' + f'{self.preco:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')

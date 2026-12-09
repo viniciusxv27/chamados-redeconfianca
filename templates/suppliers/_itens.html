@@ -1,0 +1,87 @@
+{% comment %}
+Itens que o fornecedor vende (09/12/2026) — usado no cadastro e na edição.
+Uma linha por item (item_nome, item_preco, item_obs); "+ Adicionar item" cria linha nova e a lixeira
+tira. Linha sem nome é ignorada no servidor (suppliers.views._itens_validos). Valores em ``v.itens``.
+{% endcomment %}
+<div class="mb-8 rounded-2xl border border-gray-100 bg-gray-50/60 p-4 sm:p-5" data-itens>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <p class="text-sm font-semibold text-gray-700">Itens que vende <span class="text-gray-400 font-normal" data-itens-conta></span></p>
+        <button type="button" data-itens-add class="px-3 py-2 bg-white text-orange-600 border border-orange-200 rounded-xl text-sm font-semibold hover:bg-orange-50 inline-flex items-center gap-1.5">
+            <i class="fas fa-plus"></i>Adicionar item</button>
+    </div>
+    <p class="text-xs text-gray-500 mb-3">Liste cada produto ou serviço que dá para comprar com ele. Preço e observação são opcionais; a lista de fornecedores busca por estes itens.</p>
+    <div class="space-y-2" data-itens-lista>
+        {% for item in v.itens %}
+        <div class="rounded-2xl bg-white border border-gray-100 shadow-sm p-2 flex flex-col sm:flex-row gap-2" data-item>
+            <div class="flex gap-2 sm:flex-[1.4] min-w-0">
+                <input type="text" name="item_nome" maxlength="150" value="{{ item.nome }}" placeholder="Item (ex.: Papel A4)" aria-label="Item"
+                       class="flex-1 min-w-0 px-3 py-2.5 border-0 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium">
+                <button type="button" data-item-remover title="Remover item" aria-label="Remover item" class="sm:hidden shrink-0 w-10 rounded-xl text-red-500 hover:bg-red-50"><i class="fas fa-trash"></i></button>
+            </div>
+            <div class="grid grid-cols-5 gap-2 sm:flex sm:flex-1 min-w-0">
+                <input type="text" name="item_preco" inputmode="decimal" value="{{ item.preco }}" placeholder="Preço" aria-label="Preço do item (R$)"
+                       class="col-span-2 sm:w-28 min-w-0 px-3 py-2.5 border-0 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500">
+                <input type="text" name="item_obs" maxlength="200" value="{{ item.observacao }}" placeholder="Observação" aria-label="Observação do item"
+                       class="col-span-3 sm:flex-1 min-w-0 px-3 py-2.5 border-0 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500">
+            </div>
+            <button type="button" data-item-remover title="Remover item" aria-label="Remover item" class="hidden sm:inline-flex items-center justify-center shrink-0 w-10 rounded-xl text-red-500 hover:bg-red-50"><i class="fas fa-trash"></i></button>
+        </div>
+        {% endfor %}
+    </div>
+    <p class="text-sm text-gray-400 italic py-3 text-center {% if v.itens %}hidden{% endif %}" data-itens-vazio>Nenhum item. Toque em "Adicionar item".</p>
+    <template data-itens-modelo>
+        <div class="rounded-2xl bg-white border border-gray-100 shadow-sm p-2 flex flex-col sm:flex-row gap-2" data-item>
+            <div class="flex gap-2 sm:flex-[1.4] min-w-0">
+                <input type="text" name="item_nome" maxlength="150" placeholder="Item (ex.: Papel A4)" aria-label="Item"
+                       class="flex-1 min-w-0 px-3 py-2.5 border-0 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium">
+                <button type="button" data-item-remover title="Remover item" aria-label="Remover item" class="sm:hidden shrink-0 w-10 rounded-xl text-red-500 hover:bg-red-50"><i class="fas fa-trash"></i></button>
+            </div>
+            <div class="grid grid-cols-5 gap-2 sm:flex sm:flex-1 min-w-0">
+                <input type="text" name="item_preco" inputmode="decimal" placeholder="Preço" aria-label="Preço do item (R$)"
+                       class="col-span-2 sm:w-28 min-w-0 px-3 py-2.5 border-0 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500">
+                <input type="text" name="item_obs" maxlength="200" placeholder="Observação" aria-label="Observação do item"
+                       class="col-span-3 sm:flex-1 min-w-0 px-3 py-2.5 border-0 bg-gray-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500">
+            </div>
+            <button type="button" data-item-remover title="Remover item" aria-label="Remover item" class="hidden sm:inline-flex items-center justify-center shrink-0 w-10 rounded-xl text-red-500 hover:bg-red-50"><i class="fas fa-trash"></i></button>
+        </div>
+    </template>
+</div>
+<script>
+(function () {
+    var caixa = document.querySelector('[data-itens]');
+    if (!caixa) return;
+    var lista = caixa.querySelector('[data-itens-lista]'), modelo = caixa.querySelector('[data-itens-modelo]');
+    var vazio = caixa.querySelector('[data-itens-vazio]'), conta = caixa.querySelector('[data-itens-conta]');
+    function contar() {
+        var n = 0;
+        lista.querySelectorAll('input[name=item_nome]').forEach(function (i) { if (i.value.trim()) n++; });
+        conta.textContent = n ? '(' + n + ')' : '';
+        vazio.classList.toggle('hidden', !!lista.querySelector('[data-item]'));
+    }
+    function adicionar(depois) {
+        var linha = modelo.content.firstElementChild.cloneNode(true);
+        if (depois && depois.nextSibling) lista.insertBefore(linha, depois.nextSibling); else lista.appendChild(linha);
+        linha.querySelector('input[name=item_nome]').focus();
+        contar();
+        return linha;
+    }
+    caixa.querySelector('[data-itens-add]').addEventListener('click', function () { adicionar(); });
+    lista.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-item-remover]');
+        if (!b) return;
+        b.closest('[data-item]').remove();
+        contar();
+    });
+    lista.addEventListener('input', contar);
+    // Enter num item abre a linha seguinte em vez de enviar o formulário.
+    lista.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || !e.target.matches('input')) return;
+        e.preventDefault();
+        var linha = e.target.closest('[data-item]');
+        var prox = linha.nextElementSibling;
+        if (prox) prox.querySelector('input[name=item_nome]').focus(); else adicionar(linha);
+    });
+    if (!lista.querySelector('[data-item]')) { lista.appendChild(modelo.content.firstElementChild.cloneNode(true)); }
+    contar();
+})();
+</script>

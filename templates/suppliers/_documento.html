@@ -1,0 +1,136 @@
+{% comment %}
+CPF ou CNPJ do fornecedor (09/12/2026) — usado no cadastro e na edição.
+O campo "cnpj" aceita os dois (máscara pelo tamanho). Se o servidor achar outro fornecedor ativo com o
+mesmo documento (``repetidos``), abre o aviso com os nomes; "Lançar mesmo assim" põe os dígitos no
+campo oculto documento_repetido_ok e envia de novo. A conferência é do servidor (suppliers.views._repetidos).
+{% endcomment %}
+<div class="mb-6" data-documento data-original="{% if supplier %}{{ supplier.documento_gravado }}{% endif %}">
+    <label for="cnpj" class="block text-sm font-semibold text-gray-700 mb-3">CPF ou CNPJ *</label>
+    <input type="text"
+           id="cnpj"
+           name="cnpj"
+           inputmode="numeric"
+           autocomplete="off"
+           class="w-full px-4 py-4 border-0 bg-gray-50 rounded-2xl focus:outline-none focus:ring-2 focus:ring-orange-500 shadow-sm font-medium {% if repetidos %}ring-2 ring-amber-400{% endif %}"
+           value="{{ v.documento|default:'' }}"
+           placeholder="000.000.000-00 ou 00.000.000/0000-00"
+           maxlength="18"
+           required>
+    <p class="text-xs text-gray-500 mt-2 min-h-[1rem]" data-documento-dica>CPF (11 dígitos) ou CNPJ (14 dígitos)</p>
+    <input type="hidden" name="documento_repetido_ok" value="" data-documento-ok>
+
+    {% if repetidos %}
+    <div class="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" data-documento-aviso>
+        <p class="font-semibold flex items-start gap-2"><i class="fas fa-triangle-exclamation mt-0.5 text-amber-500"></i>
+            <span>O {{ documento_repetido_fmt }} já está em {{ repetidos|length }} fornecedor{{ repetidos|length|pluralize:"es" }}:</span></p>
+        <ul class="mt-2 space-y-1 pl-6 list-disc break-words">
+            {% for r in repetidos %}<li><a href="{% url 'suppliers:supplier_detail' r.pk %}" target="_blank" rel="noopener" class="font-semibold underline">{{ r.name }}</a>{% if r.categoria %} · {{ r.categoria }}{% endif %}</li>{% endfor %}
+        </ul>
+        <div class="mt-3 flex flex-col sm:flex-row gap-2">
+            <button type="button" data-documento-confirmar class="px-4 py-2.5 bg-amber-500 text-white rounded-xl font-semibold hover:bg-amber-600 inline-flex items-center justify-center gap-2">
+                <i class="fas fa-check"></i>Lançar mesmo assim</button>
+            <button type="button" data-documento-corrigir class="px-4 py-2.5 bg-white text-amber-800 border border-amber-200 rounded-xl font-semibold hover:bg-amber-100 inline-flex items-center justify-center gap-2">
+                <i class="fas fa-pen"></i>Corrigir o documento</button>
+        </div>
+    </div>
+
+    <div class="fixed inset-0 z-[1000] bg-black/50 flex items-center justify-center p-4" data-documento-modal role="dialog" aria-modal="true" aria-labelledby="documento-modal-titulo">
+        <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-5 max-h-[90vh] overflow-y-auto">
+            <h2 id="documento-modal-titulo" class="text-lg font-bold text-gray-900 flex items-start gap-2">
+                <i class="fas fa-triangle-exclamation text-amber-500 mt-1"></i>
+                <span>{% if documento_repetido|length == 11 %}CPF{% else %}CNPJ{% endif %} já cadastrado</span></h2>
+            <p class="text-sm text-gray-600 mt-2">O <strong class="whitespace-nowrap">{{ documento_repetido_fmt }}</strong> já é usado por:</p>
+            <ul class="mt-2 space-y-1 text-sm text-gray-900 break-words">
+                {% for r in repetidos %}<li class="flex items-start gap-2"><i class="fas fa-store text-orange-500 mt-1"></i><span><a href="{% url 'suppliers:supplier_detail' r.pk %}" target="_blank" rel="noopener" class="font-semibold hover:text-orange-600 underline">{{ r.name }}</a>{% if r.categoria %} <span class="text-gray-500">· {{ r.categoria }}</span>{% endif %}</span></li>{% endfor %}
+            </ul>
+            <p class="text-sm text-gray-600 mt-3">Se está certo que é o mesmo documento, confirme para lançar o fornecedor assim mesmo.</p>
+            <div class="mt-4 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                <button type="button" data-documento-corrigir class="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200">Corrigir o documento</button>
+                <button type="button" data-documento-confirmar class="px-4 py-2.5 bg-amber-500 text-white rounded-xl font-semibold hover:bg-amber-600 inline-flex items-center justify-center gap-2">
+                    <i class="fas fa-check"></i>Lançar mesmo assim</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+<script>
+(function () {
+    var caixa = document.querySelector('[data-documento]');
+    if (!caixa) return;
+    var campo = caixa.querySelector('#cnpj'), dica = caixa.querySelector('[data-documento-dica]');
+    var ok = caixa.querySelector('[data-documento-ok]'), form = campo.form;
+    var original = (caixa.dataset.original || '').replace(/\D/g, '');
+    var confirmado = '{{ documento_repetido|default:"" }}';
+
+    function mascara(d) {
+        d = d.slice(0, 14);
+        if (d.length <= 11) {
+            var r = d.slice(0, 3);
+            if (d.length > 3) r += '.' + d.slice(3, 6);
+            if (d.length > 6) r += '.' + d.slice(6, 9);
+            if (d.length > 9) r += '-' + d.slice(9);
+            return r;
+        }
+        return d.slice(0, 2) + '.' + d.slice(2, 5) + '.' + d.slice(5, 8) + '/' + d.slice(8, 12) + (d.length > 12 ? '-' + d.slice(12) : '');
+    }
+    function digito(base, pesos) {
+        var s = 0; for (var i = 0; i < base.length; i++) s += (+base[i]) * pesos[i];
+        var r = s % 11; return r < 2 ? 0 : 11 - r;
+    }
+    function valido(d) {
+        if (/^(\d)\1*$/.test(d)) return false;
+        if (d.length === 11) {
+            return digito(d.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[9]
+                && digito(d.slice(0, 10), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[10];
+        }
+        var p = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+        return digito(d.slice(0, 12), p) === +d[12] && digito(d.slice(0, 13), [6].concat(p)) === +d[13];
+    }
+    function atualizar() {
+        var d = campo.value.replace(/\D/g, '');
+        var cor = 'text-gray-500', txt = 'CPF (11 dígitos) ou CNPJ (14 dígitos)';
+        if (d.length === 11 || d.length === 14) {
+            var tipo = d.length === 11 ? 'CPF' : 'CNPJ';
+            if (d === original || valido(d)) { cor = 'text-green-600'; txt = tipo; }
+            else { cor = 'text-red-600'; txt = tipo + ' com dígitos verificadores que não conferem'; }
+        } else if (d.length) {
+            txt = d.length < 11 ? 'CPF: faltam ' + (11 - d.length) + ' dígito(s)' : 'CNPJ: faltam ' + (14 - d.length) + ' dígito(s)';
+        }
+        dica.className = 'text-xs mt-2 min-h-[1rem] ' + cor;
+        dica.textContent = txt;
+    }
+    campo.addEventListener('input', function () {
+        campo.value = mascara(campo.value.replace(/\D/g, ''));
+        ok.value = '';
+        atualizar();
+    });
+    if (campo.value) campo.value = mascara(campo.value.replace(/\D/g, '')) || campo.value;
+    atualizar();
+    form.addEventListener('submit', function (e) {
+        var d = campo.value.replace(/\D/g, '');
+        if (d.length !== 11 && d.length !== 14) {
+            e.preventDefault();
+            alert('O CPF tem 11 dígitos e o CNPJ tem 14. Confira o documento.');
+            campo.focus();
+        }
+    });
+
+    var modal = caixa.querySelector('[data-documento-modal]');  // os botões dele já ganharam os eventos abaixo
+    function fechar() { if (modal) modal.remove(); modal = null; }
+    caixa.querySelectorAll('[data-documento-confirmar]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            ok.value = confirmado;
+            fechar();
+            if (form.requestSubmit) form.requestSubmit(); else form.submit();
+        });
+    });
+    caixa.querySelectorAll('[data-documento-corrigir]').forEach(function (b) {
+        b.addEventListener('click', function () { fechar(); campo.focus(); campo.select(); });
+    });
+    if (modal) {
+        document.body.appendChild(modal);  // fora do container para cobrir a tela toda
+        modal.addEventListener('click', function (e) { if (e.target === modal) fechar(); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fechar(); });
+    }
+})();
+</script>
