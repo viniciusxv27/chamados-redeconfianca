@@ -1,8 +1,8 @@
 {% extends 'tangerino/base_tangerino.html' %}
 
-{% block tg_titulo %}{% if modelo.pk %}{{ modelo.nome }}{% else %}Novo modelo de escala{% endif %}{% endblock %}
-{% block tg_cabecalho %}{% if modelo.pk %}Modelo: {{ modelo.nome }}{% else %}Novo modelo de escala{% endif %}{% endblock %}
-{% block tg_subtitulo %}Os horários de cada dia, as opções da Sólides e quem segue este modelo{% endblock %}
+{% block tg_titulo %}{% if modelo.pk %}{{ modelo.nome }}{% else %}Novo grupo de escala{% endif %}{% endblock %}
+{% block tg_cabecalho %}{% if modelo.pk %}Grupo: {{ modelo.nome }}{% else %}Novo grupo de escala{% endif %}{% endblock %}
+{% block tg_subtitulo %}A loja, os horários e folgas de cada dia (iguais para todos do grupo), as opções da Sólides e as pessoas{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -24,24 +24,24 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
 <section class="tg-card p-4 mb-4 {% if pode_gravar %}border-emerald-200{% endif %}" data-solides-acoes>
     <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-cloud-arrow-up text-cyan-600 mr-1.5"></i>Na Sólides</h2>
     {% if modelo.tangerino_id %}
-    <p class="text-[13px] text-gray-600 mt-1">Ligado à escala <strong>#{{ modelo.tangerino_id }}</strong> da Sólides. {{ com_solides }} de {{ modelo.pessoas.count }} pessoa(s) deste modelo têm cadastro ligado à Sólides.</p>
+    <p class="text-[13px] text-gray-600 mt-1">Ligado à escala <strong>#{{ modelo.tangerino_id }}</strong> da Sólides. {{ com_solides }} de {{ modelo.pessoas.count }} pessoa(s) deste grupo têm cadastro ligado à Sólides.</p>
     {% else %}
-    <p class="text-[13px] text-gray-600 mt-1">Este modelo ainda não tem escala na Sólides.</p>
+    <p class="text-[13px] text-gray-600 mt-1">Este grupo ainda não tem escala na Sólides.</p>
     {% endif %}
     {% if not gravacao_ligada %}
-    <p class="text-xs text-gray-500 mt-2"><i class="fas fa-lock mr-1"></i>A gravação na Sólides está desligada (o SUPERADMIN liga na lista de modelos). Por enquanto o DP faz lá à mão.</p>
+    <p class="text-xs text-gray-500 mt-2"><i class="fas fa-lock mr-1"></i>A gravação na Sólides está desligada (o SUPERADMIN liga na lista de grupos). Por enquanto o DP faz lá à mão.</p>
     {% elif not pode_gravar %}
     <p class="text-xs text-gray-500 mt-2"><i class="fas fa-lock mr-1"></i>Só o Departamento Pessoal{% if setor_dp %} ({{ setor_dp.name }}){% endif %} grava na Sólides.</p>
     {% elif not modelo.tangerino_id %}
     <form method="post" action="{% url 'tangerino:escala_modelo_criar_solides' modelo.pk %}" class="mt-2"
-          onsubmit="return confirm('Criar na Sólides a escala &quot;{{ modelo.nome|escapejs }}&quot; com os horários salvos deste modelo? A Sólides não deixa alterar nem apagar pela integração: depois, só lá.')">
+          onsubmit="return confirm('Criar na Sólides a escala &quot;{{ modelo.nome|escapejs }}&quot; com os horários salvos deste grupo? A Sólides não deixa alterar nem apagar pela integração: depois, só lá.')">
         {% csrf_token %}
         <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><i class="fas fa-plus"></i>Criar esta escala na Sólides</button>
         <span class="block text-xs text-gray-500 mt-1">Usa os horários e as opções salvos (salve antes se mudou algo abaixo).</span>
     </form>
     {% else %}
     <form method="post" action="{% url 'tangerino:escala_modelo_trocar_solides' modelo.pk %}" class="mt-2 flex flex-wrap items-end gap-2"
-          onsubmit="return confirm('Trocar na Sólides a escala das pessoas deste modelo a partir da data escolhida? Isso muda o cálculo do ponto delas a partir dessa data.')">
+          onsubmit="return confirm('Trocar na Sólides a escala das pessoas deste grupo a partir da data escolhida? Isso muda o cálculo do ponto delas a partir dessa data.')">
         {% csrf_token %}
         <label class="text-sm"><span class="block text-xs font-semibold text-gray-600">Vale a partir de</span>
             <input type="date" name="inicio" required min="{{ hoje|date:'Y-m-d' }}" value="{{ proxima_segunda|date:'Y-m-d' }}" class="mt-1 border border-gray-300 rounded-lg px-3 py-1.5 text-sm"></label>
@@ -65,12 +65,20 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
 </section>
 {% endif %}
 
-<form method="post" class="space-y-4" id="meForm">
+<form method="post" class="space-y-4" id="meForm"{% if modelo.pk %} data-pk="{{ modelo.pk }}"{% endif %}>
     {% csrf_token %}
     <section class="tg-card p-4 space-y-3">
         <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-tag text-cyan-600 mr-1.5"></i>Identificação</h2>
+        <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Loja *</span>
+            <select name="setor" {% if not na_rede or not modelo.pk or modelo.setor_id %}required{% endif %}
+                    onchange="if (!document.getElementById('meForm').dataset.pk) { location.search = '?loja=' + this.value; }"
+                    class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="">{% if na_rede and modelo.pk and not modelo.setor_id %}Molde da Sólides (sem loja){% else %}Escolha a loja…{% endif %}</option>
+                {% for l in lojas_editaveis %}<option value="{{ l.pk }}" {% if l.pk == setor_id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}
+            </select>
+            <span class="me-dica block mt-1">O grupo é desta loja: só entram pessoas que têm ela como loja principal.{% if not modelo.pk %} Ao trocar a loja, a lista de pessoas abaixo muda.{% endif %}</span></label>
         <div class="grid gap-3 sm:grid-cols-2">
-            <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Nome do modelo *</span>
+            <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Nome do grupo *</span>
                 <input name="nome" value="{{ modelo.nome }}" required maxlength="120" placeholder="Ex.: Loja — abertura (seg a sáb)"
                        class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
             <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Para quem é (opcional)</span>
@@ -129,28 +137,29 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="padrao_empresa" {% if modelo.padrao_empresa %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
             <span><strong>Escala padrão da empresa</strong><span class="me-dica block">A escala usada quando o funcionário entra sem outra escolhida.</span></span></label>
         <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="inativo" {% if modelo.inativo %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
-            <span><strong>Inativo</strong><span class="me-dica block">Some da escala semanal (as pessoas ficam sem modelo) sem apagar nada.</span></span></label>
+            <span><strong>Inativo</strong><span class="me-dica block">Some da escala semanal (as pessoas ficam sem grupo e voltam à carga padrão) sem apagar nada.</span></span></label>
     </section>
 
     <section class="tg-card p-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-            <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-users text-cyan-600 mr-1.5"></i>Quem segue este modelo <span class="text-gray-400 font-normal" id="mePessoasConta"></span></h2>
+            <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-users text-cyan-600 mr-1.5"></i>Pessoas do grupo <span class="text-gray-400 font-normal" id="mePessoasConta"></span></h2>
             <input type="search" id="meBuscaPessoa" placeholder="Buscar pessoa ou loja…" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64">
         </div>
-        <p class="me-dica mt-1">Uma pessoa segue um modelo só. Quem já está em outro aparece marcado com o nome dele; escolher aqui troca.</p>
+        <p class="me-dica mt-1">Uma pessoa fica em um grupo só. Quem já está em outro aparece com o nome dele; marcar aqui tira de lá.</p>
+        {% if not setor_id and not pessoas %}<p class="text-xs text-amber-700 mt-2"><i class="fas fa-store mr-1"></i>Escolha a loja para ver as pessoas.</p>{% endif %}
         <div class="mt-3 grid gap-1 sm:grid-cols-2 lg:grid-cols-3 max-h-96 overflow-y-auto" id="mePessoas">
             {% for p in pessoas %}
             <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 text-[13px]" data-busca="{{ p.u.get_full_name|lower }} {{ p.setor|lower }}">
                 <input type="checkbox" name="pessoas" value="{{ p.u.id }}" {% if p.marcado %}checked{% endif %} class="rounded border-gray-300 text-cyan-600">
                 <span class="min-w-0"><span class="block truncate text-gray-800">{{ p.u.get_full_name|default:p.u.username }}</span>
-                    <span class="block truncate text-[11px] text-gray-400">{{ p.setor|default:"Sem setor" }}{% if p.outro %} · <span class="text-amber-600">hoje em “{{ p.outro }}”</span>{% endif %}</span></span>
+                    <span class="block truncate text-[11px] text-gray-400">{{ p.setor|default:"Sem setor" }}{% if p.outro %} · <span class="text-amber-600">sai de “{{ p.outro }}”</span>{% endif %}{% if p.mudou %} · <span class="text-amber-700 font-semibold">mudou de loja</span>{% endif %}</span></span>
             </label>
             {% empty %}<p class="text-sm text-gray-400">Ninguém para escolher.</p>{% endfor %}
         </div>
     </section>
 
     <div class="flex flex-wrap items-center gap-2">
-        <button class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-check"></i>Salvar modelo</button>
+        <button class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-check"></i>Salvar grupo</button>
         <a href="{% url 'tangerino:escala_modelos' %}" class="px-3 py-2 text-sm text-gray-600 hover:underline">Voltar</a>
     </div>
 </form>

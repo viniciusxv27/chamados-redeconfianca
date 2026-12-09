@@ -774,6 +774,8 @@ def escala(request):
     from . import modelos_escala as _metas
     contexto['horas_padrao'] = _metas.minutos_padrao() / 60
     contexto['horas_meta'] = contexto['horas_padrao']
+    contexto['pode_modelos'] = escala_svc.pode(request.user, 'grupos', 'ver')
+    contexto['pode_pedidos'] = escala_svc.pode(request.user, 'pedidos', 'ver')
 
     if pode_ver_grade:
         setor_id = (request.GET.get('setor') or '').strip()
@@ -786,7 +788,6 @@ def escala(request):
         modelos = modelos_escala.modelos_das_pessoas([c.id for c in colaboradores])
         contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas, modelos)
         contexto['vindas_do_modelo'] = sum(1 for l in contexto['grade'] if l.get('do_modelo'))
-        contexto['pode_modelos'] = escala_svc.e_gestor_global(request.user) or modelos_escala.e_dp(request.user)
         # Pessoa sem cadastro pode ser atrelada a um usuário PADRÃO do setor dela (03/12/2026).
         candidatos = {}
         for linha in contexto['grade']:
@@ -1123,34 +1124,78 @@ def escala_gestores(request):
 
 # ─── Modelos de escala ligados à Sólides (09/12/2026) ────────────────────────
 
-def _so_gestor_global(view):
+def _exige(area, acao='ver', rede=False):
+    """Trava das telas de grupos/Sólides pela regra única (``escala.lojas_permitidas``, 09/12/2026).
+
+    ``rede``: só quem tem a ``area`` em todas as lojas (importar e ligar pessoas pela Sólides mexem na rede).
+    """
     from functools import wraps
 
-    @wraps(view)
-    def _view(request, *args, **kwargs):
-        from . import modelos_escala
-        if not (escala_svc.e_gestor_global(request.user) or modelos_escala.e_dp(request.user)):
-            messages.error(request, 'Só quem gere todas as escalas (SUPERADMIN, Administração e os gestores '
-                                    'globais de escala) e o Departamento Pessoal cuidam dos modelos.')
-            return redirect('tangerino:escala')
-        return view(request, *args, **kwargs)
-    return login_required(_view)
+    def decorador(view):
+        @wraps(view)
+        def _view(request, *args, **kwargs):
+            lojas = escala_svc.lojas_permitidas(request.user, area, acao)
+            if (rede and lojas != escala_svc.TODAS) or not lojas:
+                messages.error(request, 'Você não tem acesso a esta parte da escala. Peça ao SUPERADMIN.')
+                return redirect('tangerino:escala')
+            return view(request, *args, **kwargs)
+        return login_required(_view)
+    return decorador
 
 
-@_so_gestor_global
+_so_gestor_global = _exige('grupos', 'editar', rede=True)
+
+
+@login_required
+def escala_modelos_antigo(request):
+    """/ponto/escala/modelos/ virou /ponto/escala/grupos/ (09/12/2026)."""
+    from django.http import HttpResponsePermanentRedirect
+    destino = reverse('tangerino:escala_grupos')
+    if request.META.get('QUERY_STRING'):
+        destino += '?' + request.META['QUERY_STRING']
+    return HttpResponsePermanentRedirect(destino)
+
+
+def _lojas_qs(lojas):
+    from users.models import Sector
+    qs = Sector.objects.order_by('name')
+    return qs if lojas == escala_svc.TODAS else qs.filter(pk__in=lojas)
+
+
+@_exige('grupos', 'ver')
 def escala_modelos(request):
-    """Lista dos modelos, importação da Sólides e ligação automática das pessoas."""
+    """Grupos de escala por loja (antes "modelos"), importação da Sólides e ligação automática das pessoas."""
     from django.db.models import Count, Prefetch
 
     from . import modelos_escala
-    from .models import ModeloEscala, ModeloEscalaDia
+    from .models import ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa
 
-    modelos = list(ModeloEscala.objects.annotate(n_pessoas=Count('pessoas'))
-                   .prefetch_related(Prefetch('dias', queryset=ModeloEscalaDia.objects.order_by('dia_semana')))
-                   .order_by('inativo', 'nome'))
+    ver = escala_svc.lojas_permitidas(request.user, 'grupos', 'ver')
+    editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
+    lojas = list(_lojas_qs(ver).filter(grupos_escala__isnull=False).distinct()) if ver == escala_svc.TODAS \
+        else list(_lojas_qs(ver))
+    loja = (request.GET.get('loja') or '').strip()
+    qs = ModeloEscala.objects.select_related('setor').annotate(n_pessoas=Count('pessoas')).prefetch_related(
+        Prefetch('dias', queryset=ModeloEscalaDia.objects.order_by('dia_semana')),
+        Prefetch('pessoas', queryset=ModeloEscalaPessoa.objects.select_related('colaborador')))
+    if ver != escala_svc.TODAS:
+        qs = qs.filter(setor_id__in=ver)
+    if loja == 'moldes' and ver == escala_svc.TODAS:
+        qs = qs.filter(setor__isnull=True)
+    elif loja.isdigit():
+        qs = qs.filter(setor_id=int(loja))
+    modelos = list(qs.order_by('inativo', 'setor__name', 'nome'))
     for m in modelos:
         m.resumo = modelos_escala.resumo_semana(m)
+        m.semana = [modelos_escala.celula_curta(m, d) for d in range(7)]
+        mudou = modelos_escala.mudou_de_loja(m) if m.setor_id else set()
+        m.membros = [{'nome': x.colaborador.get_full_name() or x.colaborador.username,
+                      'mudou': x.colaborador_id in mudou} for x in m.pessoas.all()]
+        m.n_mudou = len(mudou)
+        m.pode_editar = editar == escala_svc.TODAS or (m.setor_id in editar if m.setor_id else False)
     contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos,
+                'lojas': lojas, 'loja': loja, 'na_rede': editar == escala_svc.TODAS,
+                'pode_criar': bool(editar), 'lojas_copiar': list(_lojas_qs(editar)) if editar else [],
                 'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
                 'integracao_ativa': integracao_ativa(), 'setor_dp': modelos_escala.setor_dp(),
                 'gravacao_ligada': modelos_escala.gravacao_ligada(), 'pode_gravar': modelos_escala.pode_gravar(request.user),
@@ -1205,21 +1250,34 @@ def escala_modelos_pessoas_solides(request):
     return redirect('tangerino:escala_modelos')
 
 
-@_so_gestor_global
+@_exige('grupos', 'editar')
 def escala_modelo_form(request, pk=None):
-    """Criar ou editar um modelo: os 7 dias (até 3 turnos e o intervalo, como na Sólides), as opções e as pessoas."""
+    """Criar ou editar um grupo da loja: os 7 dias (até 3 turnos e o intervalo, como na Sólides), as opções e as pessoas."""
     from . import modelos_escala
     from .models import ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa
 
+    editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
+    na_rede = editar == escala_svc.TODAS
     modelo = get_object_or_404(ModeloEscala, pk=pk) if pk else ModeloEscala()
-    if escala_svc.e_gestor_global(request.user):
-        pessoas_disponiveis = list(escala_svc.colaboradores_geridos(request.user))
-    else:  # DP: as mesmas pessoas que o gestor global escala
-        pessoas_disponiveis = list(get_user_model().objects.filter(hierarchy='PADRAO', is_active=True)
-                                   .exclude(communication_groups__name__iexact=escala_svc.GERENTES_GROUP)
-                                   .select_related('sector').distinct().order_by('first_name', 'last_name'))
+    if modelo.pk and not (na_rede or modelo.setor_id in editar):
+        messages.error(request, 'Este grupo é de uma loja que você não pode editar.')
+        return redirect('tangerino:escala_grupos')
+    # A loja do grupo: a do POST, a da URL (?loja=) ou a que ele já tem. Molde sem loja só para quem edita a rede.
+    bruto = (request.POST.get('setor') if request.method == 'POST' else request.GET.get('loja', '')) or ''
+    if request.method != 'POST' and modelo.pk:
+        bruto = str(modelo.setor_id or '')
+    setor_id = int(bruto) if str(bruto).isdigit() else None
+    if setor_id is not None and not (na_rede or setor_id in editar):
+        setor_id = None
+    lojas_editaveis = list(_lojas_qs(editar))
+    pessoas_disponiveis = list(modelos_escala.pessoas_elegiveis(setor_id))
+    if modelo.pk:  # quem já está no grupo continua na lista (para poder tirar), mesmo que tenha mudado de loja
+        ja = [x.colaborador for x in modelo.pessoas.select_related('colaborador__sector')]
+        vistos = {u.pk for u in pessoas_disponiveis}
+        pessoas_disponiveis += [u for u in ja if u.pk not in vistos]
     if request.method == 'POST':
         p = request.POST
+        modelo.setor_id = setor_id
         modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
         modelo.descricao = (p.get('descricao') or '').strip()[:300]
         tid = (p.get('tangerino_id') or '').strip()
@@ -1228,7 +1286,9 @@ def escala_modelo_form(request, pk=None):
                       'inativo'):
             setattr(modelo, campo, p.get(campo) == 'on')
         modelo.atualizado_por = request.user
-        erros = [] if modelo.nome else ['Dê um nome ao modelo.']
+        erros = [] if modelo.nome else ['Dê um nome ao grupo.']
+        if setor_id is None and not (na_rede and modelo.pk and modelo.origem == 'solides'):
+            erros.append('Escolha a loja do grupo.')
         if not erros:
             novo = modelo.pk is None
             if novo:
@@ -1247,8 +1307,9 @@ def escala_modelo_form(request, pk=None):
                 for uid in escolhidos:
                     ModeloEscalaPessoa.objects.update_or_create(colaborador_id=uid, defaults={
                         'modelo': modelo, 'definido_por': request.user})
-                messages.success(request, f'Modelo "{modelo.nome}" salvo com {len(escolhidos)} pessoa(s).')
-                return redirect('tangerino:escala_modelos')
+                messages.success(request, f'Grupo "{modelo.nome}" salvo com {len(escolhidos)} pessoa(s).')
+                destino = reverse('tangerino:escala_grupos')
+                return redirect(f'{destino}?loja={modelo.setor_id}' if modelo.setor_id else destino)
             if novo:
                 modelo.pk = None
         for e in erros:
@@ -1277,7 +1338,11 @@ def escala_modelo_form(request, pk=None):
     hoje = timezone.localdate()
     envios = list(modelo.envios_solides.select_related('colaborador', 'autor')[:30]) if modelo.pk else []
     com_solides = (modelo.pessoas.exclude(colaborador__tangerino_employee_id=None).count() if modelo.pk else 0)
+    mudou = modelos_escala.mudou_de_loja(modelo) if modelo.pk else set()
+    for x in pessoas:
+        x['mudou'] = x['u'].id in mudou
     return render(request, 'tangerino/escala_modelo_form.html', {
+        'lojas_editaveis': lojas_editaveis, 'setor_id': setor_id, 'na_rede': na_rede,
         'gravacao_ligada': modelos_escala.gravacao_ligada(), 'pode_gravar': modelos_escala.pode_gravar(request.user),
         'envios': envios, 'com_solides': com_solides, 'hoje': hoje,
         'proxima_segunda': hoje + _td(days=7 - hoje.weekday()),
@@ -1287,7 +1352,7 @@ def escala_modelo_form(request, pk=None):
     })
 
 
-@_so_gestor_global
+@_exige('grupos', 'ver')
 @require_POST
 def escala_modelos_solides_chave(request):
     """SUPERADMIN liga/desliga a gravação dos modelos de escala na Sólides."""
@@ -1304,7 +1369,7 @@ def escala_modelos_solides_chave(request):
     return redirect('tangerino:escala_modelos')
 
 
-@_so_gestor_global
+@_exige('solides', 'editar')
 @require_POST
 def escala_modelo_criar_solides(request, pk):
     """Cria na Sólides a escala do modelo (só modelo sem escala ligada)."""
@@ -1316,7 +1381,7 @@ def escala_modelo_criar_solides(request, pk):
     return redirect('tangerino:escala_modelo_editar', pk=modelo.pk)
 
 
-@_so_gestor_global
+@_exige('solides', 'editar')
 @require_POST
 def escala_modelo_trocar_solides(request, pk):
     """Passa as pessoas do modelo para a escala dele na Sólides a partir da data escolhida."""
@@ -1335,6 +1400,33 @@ def escala_modelo_trocar_solides(request, pk):
     for e in erros[:10]:
         messages.error(request, e)
     return redirect('tangerino:escala_modelo_editar', pk=modelo.pk)
+
+
+@_exige('grupos', 'editar')
+@require_POST
+def escala_grupo_copiar(request, pk):
+    """Copia o grupo (horários, folgas e opções; sem as pessoas) para as lojas escolhidas."""
+    from . import modelos_escala
+    from .models import ModeloEscala
+    modelo = get_object_or_404(ModeloEscala, pk=pk)
+    editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
+    ids = {int(v) for v in request.POST.getlist('lojas') if v.isdigit()}
+    if editar != escala_svc.TODAS:
+        fora = ids - set(editar)
+        if fora or (modelo.setor_id not in editar):
+            messages.error(request, 'Você só copia grupos entre lojas que pode editar.')
+            return redirect('tangerino:escala_grupos')
+    if not ids:
+        messages.error(request, 'Escolha ao menos uma loja.')
+        return redirect('tangerino:escala_grupos')
+    criados, pulados = modelos_escala.copiar_para_lojas(modelo, ids, request.user)
+    if criados:
+        messages.success(request, f'Grupo "{modelo.nome}" copiado para {len(criados)} loja(s). '
+                                  'Agora ponha as pessoas de cada loja.')
+    if pulados:
+        messages.info(request, 'Já tinham um grupo com este nome (ficaram como estavam): ' + ', '.join(pulados) + '.')
+    destino = reverse('tangerino:escala_grupos')
+    return redirect(f'{destino}?loja={modelo.setor_id}' if modelo.setor_id else destino)
 
 
 def _dias_do_post(p):

@@ -145,6 +145,59 @@ try:
         conf.horas_padrao = 44
         conf.save()
         ModeloEscalaDia.objects.filter(modelo=g42, dia_semana=5).update(saida1=time(10))
+
+    if ETAPA in ('tudo', 'grupos'):
+        print('== TELA DE GRUPOS POR LOJA ==')
+        x = mk('zzgr.liberada')
+        acesso = AcessoEscala.objects.create(user=x, permissoes=['grupos.editar'], alcance=AcessoEscala.LOJAS)
+        acesso.lojas.set([A])
+        cx = Client()
+        cx.force_login(x)
+
+        def dados_grupo(nome, setor, pessoas=()):
+            d = {'nome': nome, 'setor': str(setor.pk), 'pessoas': [str(u.pk) for u in pessoas]}
+            for i in range(5):
+                d.update({f'd{i}_entrada1': '08:00', f'd{i}_saida1': '12:00', f'd{i}_entrada2': '13:00',
+                          f'd{i}_saida2': '17:00'})
+            d.update({'d5_entrada1': '08:00', 'd5_saida1': '10:00', 'd6_folga': 'on'})
+            return d
+
+        with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
+            html = cx.get(f'/ponto/escala/grupos/novo/?loja={A.pk}').content.decode()
+            t('o formulário oferece as pessoas da loja', f'value="{q.pk}"' in html and f'value="{pb.pk}"' not in html)
+            r = cx.post('/ponto/escala/grupos/novo/', dados_grupo('ZZ Abertura', A, [q, pb]))
+            g = ModeloEscala.objects.filter(nome='ZZ Abertura', setor=A).first()
+            t('cria o grupo na loja dele', r.status_code == 302 and g is not None)
+            t('com a pessoa da loja (a de outra loja não entra)', g and set(g.pessoas.values_list('colaborador_id', flat=True))
+              == {q.pk}, g and list(g.pessoas.values_list('colaborador_id', flat=True)))
+            r = cx.post('/ponto/escala/grupos/novo/', dados_grupo('ZZ Outra loja', B))
+            t('não cria grupo em loja que não é dele', not ModeloEscala.objects.filter(nome='ZZ Outra loja').exists())
+            r = cx.post('/ponto/escala/grupos/novo/', {**dados_grupo('ZZ Sem loja', A), 'setor': ''})
+            t('grupo novo precisa de loja', not ModeloEscala.objects.filter(nome='ZZ Sem loja').exists())
+        html = cx.get(f'/ponto/escala/grupos/?loja={A.pk}').content.decode()
+        t('a lista mostra o cartão com a carga', 'ZZ Abertura' in html and '42h' in html)
+        t('quem edita só a loja A não vê "Importar da Sólides"', 'Importar da Sólides' not in html)
+        r = cx.post(f'/ponto/escala/grupos/{g.pk}/copiar/', {'lojas': [str(B.pk), str(C.pk)]})
+        t('copiar para loja que não é dele não copia', not ModeloEscala.objects.filter(nome='ZZ Abertura', setor=B).exists())
+        acesso.lojas.set([A, B, C])
+        r = cx.post(f'/ponto/escala/grupos/{g.pk}/copiar/', {'lojas': [str(B.pk), str(C.pk)]})
+        copias = ModeloEscala.objects.filter(nome='ZZ Abertura', setor__in=[B, C])
+        t('copia para as lojas escolhidas, sem as pessoas', copias.count() == 2
+          and all(c.horas_semana == 42 and not c.pessoas.exists() for c in copias))
+        criados, pulados = modelos_escala.copiar_para_lojas(g, [B.pk], x)
+        t('copiar de novo pula a loja que já tem', not criados and pulados == [B.name], (criados, pulados))
+        q.sector = B
+        q.save()
+        t('pessoa que mudou de loja é apontada', modelos_escala.mudou_de_loja(g) == {q.pk})
+        html = cx.get(f'/ponto/escala/grupos/?loja={A.pk}').content.decode()
+        t('e o cartão mostra "mudou de loja"', 'mudou de loja' in html)
+        t('a URL antiga leva para a nova', cg.get('/ponto/escala/modelos/').status_code in (301, 302)
+          and cx.get('/ponto/escala/modelos/')['Location'].startswith('/ponto/escala/grupos/'))
+        t('gerente sem liberação não entra nos grupos', cg.get('/ponto/escala/grupos/').status_code in (302, 404))
+        csa = Client()
+        csa.force_login(sa)
+        t('SUPERADMIN vê "Importar da Sólides"', 'Importar da Sólides' in csa.get('/ponto/escala/grupos/').content.decode())
+
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

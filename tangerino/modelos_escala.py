@@ -323,6 +323,17 @@ def salvar_dias(modelo, post):
     return []
 
 
+def celula_curta(modelo, dia):
+    """Um dia do grupo para o cartão: {'dia': 'seg', 'folga': bool, 'texto': '08–17'} (horas cheias sem :00)."""
+    x = modelo.dias_por_semana().get(dia)
+    if x is None or x.folga or not x.turnos():
+        return {'dia': DIAS_CURTOS[dia], 'folga': True, 'texto': 'folga'}
+    turnos = x.turnos()
+    curto = lambda t: t.strftime('%H') if t.minute == 0 else t.strftime('%H:%M')  # noqa: E731
+    return {'dia': DIAS_CURTOS[dia], 'folga': False, 'texto': f'{curto(turnos[0][0])}–{curto(turnos[-1][1])}',
+            'horas': x.minutos / 60}
+
+
 def resumo_semana(modelo):
     """'seg–sex 08:00–17:00 · sáb 08:00–12:00 · dom folga' (dias iguais seguidos juntos)."""
     por_dia = modelo.dias_por_semana()
@@ -472,3 +483,52 @@ def trocar_na_solides(modelo, inicio, autor):
                    resposta if not isinstance(resposta, dict) else {k: resposta.get(k) for k in ('id', 'startDate')})
         trocadas += 1
     return trocadas, puladas, erros
+
+
+# ─── Grupos de escala por loja (09/12/2026) ─────────────────────────────────
+
+def pessoas_elegiveis(setor_id):
+    """Quem pode entrar num grupo da loja ``setor_id``: PADRÃO, ativo, fora do GERENTES, com ela como setor principal."""
+    from django.contrib.auth import get_user_model
+
+    from .escala import GERENTES_GROUP
+    if not setor_id:
+        return get_user_model().objects.none()
+    return (get_user_model().objects.filter(hierarchy='PADRAO', is_active=True, sector_id=setor_id)
+            .exclude(communication_groups__name__iexact=GERENTES_GROUP)
+            .select_related('sector').distinct().order_by('first_name', 'last_name'))
+
+
+def mudou_de_loja(modelo):
+    """Ids das pessoas do grupo cujo setor principal não é mais a loja do grupo."""
+    if not modelo.setor_id:
+        return set()
+    return set(modelo.pessoas.exclude(colaborador__sector_id=modelo.setor_id)
+               .values_list('colaborador_id', flat=True))
+
+
+@transaction.atomic
+def copiar_para_lojas(modelo, setor_ids, autor):
+    """Cria um grupo igual (dias e opções, sem pessoas e sem escala da Sólides) em cada loja.
+
+    Pula a loja que já tem um grupo com o mesmo nome. Devolve (grupos criados, nomes das lojas puladas).
+    """
+    from users.models import Sector
+    criados, pulados = [], []
+    dias = list(modelo.dias.all())
+    for setor in Sector.objects.filter(pk__in=list(setor_ids)).order_by('name'):
+        if setor.pk == modelo.setor_id or ModeloEscala.objects.filter(setor=setor, nome__iexact=modelo.nome).exists():
+            pulados.append(setor.name)
+            continue
+        novo = ModeloEscala.objects.create(
+            nome=modelo.nome, descricao=modelo.descricao, setor=setor, origem='portal',
+            padrao_empresa=modelo.padrao_empresa, ignorar_feriado=modelo.ignorar_feriado,
+            intervalo_pre_assinalado=modelo.intervalo_pre_assinalado,
+            intrajornada_na_folha=modelo.intrajornada_na_folha, criado_por=autor, atualizado_por=autor)
+        ModeloEscalaDia.objects.bulk_create([ModeloEscalaDia(
+            modelo=novo, dia_semana=d.dia_semana, folga=d.folga, entrada1=d.entrada1, saida1=d.saida1,
+            entrada2=d.entrada2, saida2=d.saida2, entrada3=d.entrada3, saida3=d.saida3,
+            intervalo_inicio=d.intervalo_inicio, intervalo_fim=d.intervalo_fim,
+            pre_assinalado_1_2=d.pre_assinalado_1_2, pre_assinalado_2_3=d.pre_assinalado_2_3) for d in dias])
+        criados.append(novo)
+    return criados, pulados

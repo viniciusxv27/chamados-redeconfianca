@@ -1,31 +1,53 @@
 {% extends 'tangerino/base_tangerino.html' %}
 
-{% block tg_titulo %}Modelos de escala{% endblock %}
-{% block tg_cabecalho %}Modelos de escala{% endblock %}
-{% block tg_subtitulo %}A semana-padrão de cada pessoa, com as opções da escala da Sólides{% endblock %}
+{% block tg_titulo %}Grupos de escala{% endblock %}
+{% block tg_cabecalho %}Grupos de escala{% endblock %}
+{% block tg_subtitulo %}Cada loja com os seus grupos: horários, folgas e a carga da semana{% endblock %}
+
+{% block extra_css %}{{ block.super }}
+<style>
+    .gr-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
+    .gr-dia { border-radius: .5rem; padding: .3rem .25rem; text-align: center; background: #ECFEFF; color: #155E75; }
+    .gr-dia.folga { background: #F3F4F6; color: #9CA3AF; }
+    .gr-dia b { display: block; font-size: .65rem; text-transform: uppercase; letter-spacing: .03em; opacity: .75; }
+    .gr-dia span { display: block; font-size: .72rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .gr-carga { font-size: 1.35rem; line-height: 1; font-weight: 800; color: #0E7490; font-variant-numeric: tabular-nums; }
+    .gr-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .5rem; border-radius: 9999px; background: #F3F4F6; color: #374151; font-size: .72rem; }
+    .gr-chip.mudou { background: #FEF3C7; color: #92400E; }
+    .gr-loja { padding: .35rem .75rem; border-radius: 9999px; border: 1px solid #E5E7EB; font-size: .8rem; color: #374151; background: #fff; white-space: nowrap; }
+    .gr-loja.ativa { background: #0891B2; border-color: #0891B2; color: #fff; font-weight: 600; }
+    @media (max-width: 480px) { .gr-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    html.dark .gr-dia { background: rgba(8, 145, 178, .18); color: #A5F3FC; }
+    html.dark .gr-dia.folga { background: rgba(255, 255, 255, .06); color: #9CA3AF; }
+    html.dark .gr-carga { color: #67E8F9; }
+    html.dark .gr-chip { background: rgba(255, 255, 255, .08); color: #E5E7EB; }
+    html.dark .gr-chip.mudou { background: rgba(245, 158, 11, .2); color: #FCD34D; }
+    html.dark .gr-loja { background: transparent; border-color: rgba(255, 255, 255, .15); color: #E5E7EB; }
+    html.dark .gr-loja.ativa { background: #0891B2; border-color: #0891B2; color: #fff; }
+</style>
+{% endblock %}
 
 {% block tg_conteudo %}
 {% comment %}
-Modelos de escala (09/12/2026). Quem segue um modelo já tem a semana preenchida na /ponto/escala/; se o coordenador
-mudar, o Departamento Pessoal recebe um pedido para ajustar na Sólides.
+Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo já tem a semana preenchida na
+/ponto/escala/ e a carga do grupo é a meta de horas dela. Todos do grupo folgam nos mesmos dias.
 {% endcomment %}
 <div class="tg-card p-4 mb-4">
     <div class="flex flex-wrap items-start gap-3">
         <div class="min-w-0 flex-1">
             <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-circle-info text-cyan-600 mr-1.5"></i>Como funciona</h2>
             <ol class="mt-2 space-y-1 text-[13px] text-gray-600 list-decimal pl-5">
-                <li><strong>Crie o modelo</strong> (ou <strong>importe da Sólides</strong> as escalas que já existem lá): os horários de cada dia da semana, até 3 turnos, o intervalo e as opções da Sólides.</li>
-                <li><strong>Escolha quem segue</strong> o modelo — à mão no próprio modelo, ou pelo botão “Ligar pessoas pela Sólides”, que usa a escala que cada um tem hoje lá.</li>
-                <li>Na <a href="{% url 'tangerino:escala' %}" class="text-cyan-700 hover:underline">Escala</a>, a semana dessas pessoas <strong>já vem preenchida</strong>. O coordenador só muda se precisar.</li>
-                <li>Mudou e ficou diferente do modelo? O <strong>Departamento Pessoal{% if setor_dp %} ({{ setor_dp.name }}){% endif %}</strong> recebe um aviso com o que mudou e ajusta a escala na Sólides.</li>
+                <li><strong>Crie o grupo da loja</strong>: os horários de cada dia e as folgas (todos do grupo folgam nos mesmos dias). A carga da semana (40h, 42h, 44h…) sai sozinha.</li>
+                <li><strong>Ponha as pessoas</strong> da loja no grupo. Cada pessoa fica em um grupo só.</li>
+                <li>Na <a href="{% url 'tangerino:escala' %}" class="text-cyan-700 hover:underline">Escala</a>, a semana delas <strong>já vem preenchida</strong> e a meta de horas é a carga do grupo.</li>
+                <li>Mudou a semana e ficou diferente do grupo? O <strong>Departamento Pessoal{% if setor_dp %} ({{ setor_dp.name }}){% endif %}</strong> é avisado para ajustar na Sólides.</li>
             </ol>
-            {% if not setor_dp %}<p class="mt-2 text-xs text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>O setor do DP ainda não foi escolhido em Configuração do ponto (o mesmo do ajuste de ponto): por enquanto os avisos vão para o SUPERADMIN.</p>{% endif %}
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="{% url 'tangerino:escala_modelo_novo' %}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-plus"></i>Novo modelo</a>
-            {% if integracao_ativa %}
+            {% if pode_criar %}<a href="{% url 'tangerino:escala_grupo_novo' %}{% if loja and loja != 'moldes' %}?loja={{ loja }}{% endif %}" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-plus"></i>Novo grupo</a>{% endif %}
+            {% if integracao_ativa and na_rede %}
             <a href="?importar=1" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg border border-cyan-200 text-cyan-800 bg-cyan-50 hover:bg-cyan-100"><i class="fas fa-cloud-arrow-down"></i>Importar da Sólides</a>
-            <form method="post" action="{% url 'tangerino:escala_modelos_pessoas_solides' %}" onsubmit="return confirm('Pôr cada pessoa no modelo da escala que ela tem hoje na Sólides? Quem já tem modelo escolhido aqui fica como está.')">
+            <form method="post" action="{% url 'tangerino:escala_modelos_pessoas_solides' %}" onsubmit="return confirm('Pôr cada pessoa no grupo da loja dela com a escala que ela tem hoje na Sólides? Quem já tem grupo escolhido aqui fica como está.')">
                 {% csrf_token %}
                 <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-lg border border-gray-200 text-gray-700 bg-white hover:bg-gray-50" title="Usa a escala atual de cada funcionário na Sólides (só as escalas já importadas)"><i class="fas fa-user-check"></i>Ligar pessoas pela Sólides</button>
             </form>
@@ -35,11 +57,12 @@ mudar, o Departamento Pessoal recebe um pedido para ajustar na Sólides.
     </div>
 </div>
 
+{% if na_rede %}
 <div class="tg-card p-3 mb-4 flex flex-wrap items-center gap-3 text-sm {% if gravacao_ligada %}border-emerald-200 bg-emerald-50{% endif %}" data-solides-chave>
     <i class="fas {% if gravacao_ligada %}fa-cloud-arrow-up text-emerald-600{% else %}fa-lock text-gray-400{% endif %}"></i>
     <div class="min-w-0 flex-1">
         <p class="font-semibold text-gray-800">Gravar na Sólides: {% if gravacao_ligada %}ligado{% else %}desligado{% endif %}</p>
-        <p class="text-xs text-gray-500">Ligado, o DP{% if setor_dp %} ({{ setor_dp.name }}){% endif %} cria na Sólides a escala de um modelo e passa as pessoas dele para essa escala a partir de uma data. A API da Sólides só cria escala: alterar ou apagar uma que já existe continua sendo lá. Mudança de uma semana só continua pelos pedidos ao DP.</p>
+        <p class="text-xs text-gray-500">Ligado, o DP{% if setor_dp %} ({{ setor_dp.name }}){% endif %} cria na Sólides a escala de um grupo e passa as pessoas dele para essa escala a partir de uma data. A API da Sólides só cria escala: alterar ou apagar uma que já existe continua sendo lá. Mudança de uma semana só continua pelos pedidos ao DP.</p>
     </div>
     {% if e_superadmin %}
     <form method="post" action="{% url 'tangerino:escala_modelos_solides_chave' %}"{% if not gravacao_ligada %} onsubmit="return confirm('Ligar a gravação de escalas na Sólides? O DP passa a criar escalas e trocar a escala das pessoas lá pelo portal.')"{% endif %}>
@@ -48,6 +71,8 @@ mudar, o Departamento Pessoal recebe um pedido para ajustar na Sólides.
     </form>
     {% endif %}
 </div>
+
+{% endif %}
 
 {% if solides is not None %}
 <form method="post" action="{% url 'tangerino:escala_modelos_importar' %}" class="tg-card p-4 mb-4" data-importar>
@@ -59,7 +84,7 @@ mudar, o Departamento Pessoal recebe um pedido para ajustar na Sólides.
             <a href="{% url 'tangerino:escala_modelos' %}" class="text-xs text-gray-500 hover:underline">Fechar</a>
         </div>
     </div>
-    <p class="text-xs text-gray-500 mt-1">Marque as que quer trazer como modelo. A que já foi importada é atualizada com o que está na Sólides hoje.</p>
+    <p class="text-xs text-gray-500 mt-1">Marque as que quer trazer como molde (sem loja); depois "Ligar pessoas pela Sólides" cria o grupo de cada loja. A que já foi importada é atualizada com o que está na Sólides hoje.</p>
     <div class="mt-3 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 max-h-80 overflow-y-auto">
         {% for e in solides %}
         <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-gray-100 text-[13px] {% if e.inativa %}opacity-60{% endif %}">
@@ -73,29 +98,62 @@ mudar, o Departamento Pessoal recebe um pedido para ajustar na Sólides.
 </form>
 {% endif %}
 
-<div class="tg-card overflow-hidden">
-    <ul class="divide-y divide-gray-100">
-        {% for m in modelos %}
-        <li class="px-4 py-3 flex flex-wrap items-start gap-3 {% if m.inativo %}opacity-60{% endif %}" data-modelo="{{ m.pk }}">
+{% if lojas|length > 1 or na_rede %}
+<nav class="flex gap-2 overflow-x-auto pb-2 mb-3" aria-label="Lojas">
+    <a href="?" class="gr-loja {% if not loja %}ativa{% endif %}">Todas</a>
+    {% for l in lojas %}<a href="?loja={{ l.pk }}" class="gr-loja {% if loja == l.pk|stringformat:'s' %}ativa{% endif %}">{{ l.name }}</a>{% endfor %}
+    {% if na_rede %}<a href="?loja=moldes" class="gr-loja {% if loja == 'moldes' %}ativa{% endif %}" title="Escalas importadas da Sólides, sem loja: servem de molde">Moldes da Sólides</a>{% endif %}
+</nav>
+{% endif %}
+
+<div class="grid gap-4 md:grid-cols-2">
+    {% for m in modelos %}
+    <article class="tg-card p-4 flex flex-col gap-3 {% if m.inativo %}opacity-60{% endif %}" data-modelo="{{ m.pk }}">
+        <header class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
-                <p class="font-semibold text-gray-900 break-words">
-                    <a href="{% url 'tangerino:escala_modelo_editar' m.pk %}" class="hover:underline">{{ m.nome }}</a>
-                    {% if m.origem == 'solides' %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 align-middle">da Sólides</span>{% endif %}
-                    {% if m.padrao_empresa %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 align-middle">padrão da empresa</span>{% endif %}
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{% if m.setor %}<i class="fas fa-store mr-1"></i>{{ m.setor.name }}{% else %}<i class="fas fa-cloud mr-1"></i>Molde da Sólides (sem loja){% endif %}</p>
+                <h3 class="font-bold text-gray-900 break-words">
+                    {% if m.pode_editar %}<a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="hover:underline">{{ m.nome }}</a>{% else %}{{ m.nome }}{% endif %}
                     {% if m.inativo %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 align-middle">inativo</span>{% endif %}
-                </p>
+                </h3>
                 {% if m.descricao %}<p class="text-xs text-gray-500 mt-0.5 break-words">{{ m.descricao }}</p>{% endif %}
-                <p class="text-[12px] text-gray-600 mt-1 break-words"><i class="far fa-clock text-gray-400 mr-1"></i>{{ m.resumo }} · <strong>{{ m.horas_semana|floatformat:1 }}h</strong>/semana</p>
             </div>
             <div class="text-right shrink-0">
-                <p class="text-sm font-semibold text-gray-800">{{ m.n_pessoas }} pessoa{{ m.n_pessoas|pluralize }}</p>
-                {% if m.tangerino_id %}<p class="text-[11px] text-gray-400">Sólides #{{ m.tangerino_id }}</p>{% else %}<p class="text-[11px] text-amber-600" title="Peça ao DP para criar esta escala na Sólides e ligue o id no modelo">sem escala na Sólides</p>{% endif %}
-                <a href="{% url 'tangerino:escala_modelo_editar' m.pk %}" class="text-xs text-cyan-700 hover:underline">Editar</a>
+                <p class="gr-carga">{{ m.horas_semana|floatformat:"-1" }}h</p>
+                <p class="text-[11px] text-gray-400">por semana</p>
             </div>
-        </li>
-        {% empty %}
-        <li class="px-4 py-10 text-center text-sm text-gray-400">Nenhum modelo ainda. Crie um ou importe as escalas da Sólides.</li>
-        {% endfor %}
-    </ul>
+        </header>
+        <div class="gr-grade" title="{{ m.resumo }}">
+            {% for d in m.semana %}<div class="gr-dia {% if d.folga %}folga{% endif %}"><b>{{ d.dia }}</b><span>{{ d.texto }}</span></div>{% endfor %}
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <i class="fas fa-users text-gray-400 text-xs mr-0.5"></i>
+            {% for p in m.membros|slice:":6" %}<span class="gr-chip {% if p.mudou %}mudou{% endif %}" {% if p.mudou %}title="Mudou de loja: troque de grupo"{% endif %}>{{ p.nome }}{% if p.mudou %} · mudou de loja{% endif %}</span>{% empty %}<span class="text-xs text-gray-400">Ninguém no grupo ainda</span>{% endfor %}
+            {% if m.membros|length > 6 %}<span class="gr-chip">+{{ m.membros|length|add:"-6" }}</span>{% endif %}
+        </div>
+        <footer class="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-xs">
+            {% if m.tangerino_id %}<span class="text-gray-500"><i class="fas fa-link mr-1"></i>Sólides #{{ m.tangerino_id }}</span>{% else %}<span class="text-amber-600" title="Peça ao DP para criar ou ligar esta escala na Sólides">sem escala na Sólides</span>{% endif %}
+            {% if m.n_mudou %}<span class="text-amber-700 font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i>{{ m.n_mudou }} mudou de loja</span>{% endif %}
+            {% if m.pode_editar %}
+            <a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"><i class="fas fa-pen"></i>Editar</a>
+            {% if lojas_copiar %}
+            <details class="relative">
+                <summary class="list-none cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-cyan-200 text-cyan-800 bg-cyan-50 hover:bg-cyan-100"><i class="fas fa-clone"></i>Copiar para lojas</summary>
+                <form method="post" action="{% url 'tangerino:escala_grupo_copiar' m.pk %}" class="absolute right-0 z-20 mt-1 w-72 tg-card p-3 shadow-lg">
+                    {% csrf_token %}
+                    <p class="text-xs text-gray-600 mb-2">Cria um grupo igual (horários, folgas e opções, sem as pessoas) em cada loja marcada. Loja que já tem grupo com este nome fica como está.</p>
+                    <div class="max-h-52 overflow-y-auto space-y-1">
+                        {% for l in lojas_copiar %}{% if l.pk != m.setor_id %}<label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="lojas" value="{{ l.pk }}" class="rounded border-gray-300 text-cyan-600">{{ l.name }}</label>{% endif %}{% endfor %}
+                    </div>
+                    <button class="mt-2 w-full px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-semibold hover:bg-cyan-700">Copiar</button>
+                </form>
+            </details>
+            {% endif %}
+            {% endif %}
+        </footer>
+    </article>
+    {% empty %}
+    <div class="tg-card md:col-span-2 px-4 py-10 text-center text-sm text-gray-400">Nenhum grupo {% if loja %}nesta loja {% endif %}ainda.{% if pode_criar %} Crie o primeiro pelo botão "Novo grupo".{% endif %}</div>
+    {% endfor %}
 </div>
 {% endblock %}

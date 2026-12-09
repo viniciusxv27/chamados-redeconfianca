@@ -93,9 +93,9 @@ try:
     with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[ESCALA_SOLIDES]):
         c = Client()
         c.force_login(sa)
-        html = c.get('/ponto/escala/modelos/?importar=1').content.decode()
+        html = c.get('/ponto/escala/grupos/?importar=1').content.decode()
         t('lista as escalas da Sólides', 'ZZ 08 as 17 seg a sex' in html and 'Importar as marcadas' in html)
-        r = c.post('/ponto/escala/modelos/importar/', {'escala': ['990001']})
+        r = c.post('/ponto/escala/grupos/importar/', {'escala': ['990001']})
         t('importa e volta', r.status_code == 302)
     modelo = ModeloEscala.objects.get(tangerino_id=990001)
     dias = modelo.dias_por_semana()
@@ -112,17 +112,18 @@ try:
     funcionarios = [{'id': 77770001, 'currentWorkSchedule': {'id': 990001}},
                     {'id': 77770999, 'currentWorkSchedule': {'id': 990001}}]
     with mock.patch('tangerino.client.listar_funcionarios', return_value=funcionarios):
-        r = c.post('/ponto/escala/modelos/pessoas-solides/')
+        r = c.post('/ponto/escala/grupos/pessoas-solides/')
     t('colaborador entrou no modelo da escala atual', ModeloEscalaPessoa.objects.filter(
         colaborador=colab, modelo=modelo).exists())
 
     print('== CRIAR MODELO NO PORTAL ==')
     with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
-        html = c.get('/ponto/escala/modelos/novo/').content.decode()
+        html = c.get('/ponto/escala/grupos/novo/').content.decode()
         t('formulário explica as opções', 'Intervalo pré-assinalado' in html and 'Ignorar feriados' in html
           and '3º turno' in html)
         # O gerente não aparece (ninguém monta a escala de outro gerente): mandar o id dele não vale.
-        dados = {'nome': 'ZZ Tarde', 'descricao': 'quem fecha', 'pessoas': [str(colab2.id), str(gerente.id)],
+        dados = {'nome': 'ZZ Tarde', 'descricao': 'quem fecha', 'setor': str(setor.pk),  # grupo é da loja (09/12/2026)
+                 'pessoas': [str(colab2.id), str(gerente.id)],
                  'intrajornada_na_folha': 'on'}
         for d in range(7):
             if d < 6:
@@ -130,11 +131,11 @@ try:
             else:
                 dados[f'd{d}_folga'] = 'on'
         dados['d2_saida2'] = '23:00'  # 2º turno só com saída → erro
-        r = c.post('/ponto/escala/modelos/novo/', dados)
+        r = c.post('/ponto/escala/grupos/novo/', dados)
         t('turno incompleto não grava', r.status_code == 200 and not ModeloEscala.objects.filter(nome='ZZ Tarde').exists())
         t('mostra o erro', 'Quarta: o 2º turno precisa de entrada e saída' in r.content.decode())
         dados.pop('d2_saida2')
-        r = c.post('/ponto/escala/modelos/novo/', dados)
+        r = c.post('/ponto/escala/grupos/novo/', dados)
         tarde = ModeloEscala.objects.filter(nome='ZZ Tarde').first()
         t('grava o modelo e a pessoa', r.status_code == 302 and tarde and tarde.intrajornada_na_folha
           and tarde.pessoas.filter(colaborador=colab2).exists() and not tarde.pessoas.filter(colaborador=gerente).exists())
@@ -143,7 +144,7 @@ try:
     print('== GERENTE NÃO MEXE NOS MODELOS ==')
     cg = Client()
     cg.force_login(gerente)
-    t('modelos só para gestor global', cg.get('/ponto/escala/modelos/').status_code == 302)
+    t('modelos só para gestor global', cg.get('/ponto/escala/grupos/').status_code == 302)
 
     print('== ESCALA JÁ VEM DO MODELO ==')
     url = f'/ponto/escala/?inicio={segunda.isoformat()}'
@@ -222,17 +223,17 @@ try:
     with mock.patch('tangerino.client._request', falso_post):
         cfg.escala_solides_ativo = False
         cfg.save()
-        r = c.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        r = c.post(f'/ponto/escala/grupos/{tarde.pk}/criar-na-solides/')
         t('desligado: não cria', ModeloEscala.objects.get(pk=tarde.pk).tangerino_id is None
           and not falso_post.called)
-        r = cg.post('/ponto/escala/modelos/solides-chave/', {'ligar': '1'})
+        r = cg.post('/ponto/escala/grupos/solides-chave/', {'ligar': '1'})
         cfg.refresh_from_db()
         t('gerente não liga a chave', not cfg.escala_solides_ativo)
         cd2 = Client(); cd2.force_login(dp)
-        cd2.post('/ponto/escala/modelos/solides-chave/', {'ligar': '1'})
+        cd2.post('/ponto/escala/grupos/solides-chave/', {'ligar': '1'})
         cfg.refresh_from_db()
         t('DP não liga a chave (só SUPERADMIN)', not cfg.escala_solides_ativo)
-        c.post('/ponto/escala/modelos/solides-chave/', {'ligar': '1'})
+        c.post('/ponto/escala/grupos/solides-chave/', {'ligar': '1'})
         cfg.refresh_from_db()
         t('SUPERADMIN liga', cfg.escala_solides_ativo)
     cfg.ajustes_setor = setor_dp
@@ -249,19 +250,19 @@ try:
     cd2 = Client(); cd2.force_login(dp)
     with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[{'id': 1, 'name': 'zz tarde'}]), \
          mock.patch('tangerino.client.criar_escala') as criar:
-        r = cd2.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        r = cd2.post(f'/ponto/escala/grupos/{tarde.pk}/criar-na-solides/')
         t('nome repetido na Sólides: não cria', not criar.called and 'Já existe na Sólides' in
           cd2.get(r['Location']).content.decode())
     with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[ESCALA_SOLIDES]), \
          mock.patch('tangerino.client.criar_escala', return_value={'id': 990777, 'name': 'ZZ Tarde'}) as criar:
-        t('gerente não cria', cg.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/').status_code == 302
+        t('gerente não cria', cg.post(f'/ponto/escala/grupos/{tarde.pk}/criar-na-solides/').status_code == 302
           and not criar.called)
-        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        cd2.post(f'/ponto/escala/grupos/{tarde.pk}/criar-na-solides/')
         tarde.refresh_from_db()
         t('DP cria e liga o modelo', criar.call_count == 1 and tarde.tangerino_id == 990777)
         t('registra o envio', EnvioEscalaSolides.objects.filter(modelo=tarde, tipo='CRIAR_ESCALA', ok=True,
                                                                 tangerino_escala_id=990777).exists())
-        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/criar-na-solides/')
+        cd2.post(f'/ponto/escala/grupos/{tarde.pk}/criar-na-solides/')
         t('não cria duas vezes', criar.call_count == 1)
 
     colab2.tangerino_employee_id = 77770002
@@ -270,32 +271,36 @@ try:
             {'id': 77770002, 'currentWorkSchedule': {'id': 990001}}]), \
          mock.patch('tangerino.client.trocar_escala_funcionario', return_value={'id': 5}) as trocar:
         ontem = (date.today() - timedelta(days=1)).isoformat()
-        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': ontem})
+        cd2.post(f'/ponto/escala/grupos/{tarde.pk}/trocar-na-solides/', {'inicio': ontem})
         t('data no passado recusada', not trocar.called)
-        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()})
+        cd2.post(f'/ponto/escala/grupos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()})
         t('troca a escala da pessoa', trocar.call_count == 1 and trocar.call_args[0] == (77770002, 990777, segunda))
         t('registra a troca', EnvioEscalaSolides.objects.filter(tipo='TROCAR_ESCALA', colaborador=colab2, ok=True,
                                                                 inicio=segunda).exists())
     with mock.patch('tangerino.client.listar_funcionarios', return_value=[
             {'id': 77770002, 'currentWorkSchedule': {'id': 990777}}]), \
          mock.patch('tangerino.client.trocar_escala_funcionario') as trocar:
-        cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()})
+        cd2.post(f'/ponto/escala/grupos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()})
         t('quem já está na escala fica como está', not trocar.called)
     from tangerino.client import TangerinoError
     with mock.patch('tangerino.client.listar_funcionarios', return_value=[
             {'id': 77770002, 'currentWorkSchedule': {'id': 1}}]), \
          mock.patch('tangerino.client.trocar_escala_funcionario', side_effect=TangerinoError('400 inválido')):
-        r = cd2.post(f'/ponto/escala/modelos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()},
+        r = cd2.post(f'/ponto/escala/grupos/{tarde.pk}/trocar-na-solides/', {'inicio': segunda.isoformat()},
                      follow=True)
         t('erro da Sólides aparece e fica registrado', '400 inválido' in r.content.decode()
           and EnvioEscalaSolides.objects.filter(tipo='TROCAR_ESCALA', ok=False).exists())
-    html = cd2.get(f'/ponto/escala/modelos/{tarde.pk}/').content.decode()
+    html = cd2.get(f'/ponto/escala/grupos/{tarde.pk}/').content.decode()
     t('tela mostra a escala ligada e os envios', '#990777' in html and 'Envios para a Sólides' in html)
 
     print('== SALVAR O MODELO NÃO TIRA QUEM ENTROU PELA SÓLIDES ==')
     ModeloEscalaPessoa.objects.update_or_create(colaborador=gerente, defaults={'modelo': tarde})
+    # 09/12/2026: quem já está no grupo aparece marcado no formulário (mesmo fora da lista da loja), para dar
+    # para tirar; salvar com ele marcado mantém.
     with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
-        c.post(f'/ponto/escala/modelos/{tarde.pk}/', {**dados, 'pessoas': [str(colab2.id)]})
+        html = c.get(f'/ponto/escala/grupos/{tarde.pk}/').content.decode()
+        t('quem entrou pela Sólides aparece marcado no grupo', f'value="{gerente.id}" checked' in html)
+        c.post(f'/ponto/escala/grupos/{tarde.pk}/', {**dados, 'pessoas': [str(colab2.id), str(gerente.id)]})
     t('gerente ligado por fora continua', ModeloEscalaPessoa.objects.filter(colaborador=gerente, modelo=tarde).exists())
 
     print('== SEM SETOR DO DP: VAI PARA O SUPERADMIN ==')
