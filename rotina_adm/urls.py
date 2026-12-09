@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import views, views_guardiao as vg, views_lvut as vl
+from . import views, views_chips as vc, views_guardiao as vg, views_lvut as vl
 
 app_name = 'rotina_adm'
 
@@ -34,4 +34,10 @@ urlpatterns = [
     path('guardiao/contagem/', vg.guardiao_contagem, name='guardiao_contagem'),
     path('guardiao/contagem/<int:contagem_id>/regularizar/', vg.guardiao_regularizar, name='guardiao_regularizar'),
     path('guardiao/missao/', vg.guardiao_missao, name='guardiao_missao'),
+    # Chips e Películas com os consultores (09/12/2026)
+    path('guardiao/chips/', vc.chips_tela, name='guardiao_chips'),
+    path('guardiao/chips/entregar/', vc.chips_entregar, name='guardiao_chips_entregar'),
+    path('guardiao/chips/acao/', vc.chips_acao, name='guardiao_chips_acao'),
+    path('guardiao/chips/conferir/', vc.chips_conferir, name='guardiao_chips_conferir'),
+    path('guardiao/chips/exportar/', vc.chips_exportar, name='guardiao_chips_exportar'),
 ]

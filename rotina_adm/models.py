@@ -333,3 +333,120 @@ class DivergenciaLVUT(models.Model):
 
     def __str__(self):
         return f'{self.get_tipo_display()} — {self.nome or self.material} {self.codigo}'
+
+
+class ItemConsultor(models.Model):
+    """Chip ou película entregue a um consultor da loja (Visão Guardião › Chips e Películas, 09/12/2026).
+
+    Cada chip (ICCID) ou película com serial é uma linha. Película sem serial é um lote por quantidade
+    (``codigo`` vazio, ``descricao`` e ``quantidade``). A situação anda assim:
+
+    - ``COM_CONSULTOR``: entregue (ou transferida) e ainda sem venda;
+    - ``VENDIDO``: o serial apareceu numa venda conciliada (Vivo GO × SAP) do próprio consultor;
+    - ``DEVOLVIDO``: voltou para a loja (``consultor`` guarda quem devolveu);
+    - ``DIVERGENTE``: a conferência achou algo errado (``motivo`` e ``detalhe``) — vendido por outro
+      vendedor, faturado no SAP sem venda no Vivo GO (ou o contrário) ou fora do estoque do SAP sem venda.
+
+    ``chave`` é o serial comparável com o SAP e o Vivo GO (regras em ``rotina_adm/chips.py``): o ICCID
+    perde o "89" do começo (a IQ09 guarda assim) e o serial perde os zeros à esquerda.
+    """
+
+    CHIP = 'CHIP'
+    PELICULA = 'PELICULA'
+    TIPOS = [(CHIP, 'Chip'), (PELICULA, 'Película')]
+    COM_CONSULTOR = 'COM_CONSULTOR'
+    VENDIDO = 'VENDIDO'
+    DEVOLVIDO = 'DEVOLVIDO'
+    DIVERGENTE = 'DIVERGENTE'
+    SITUACOES = [(COM_CONSULTOR, 'Com o consultor'), (VENDIDO, 'Vendido'), (DEVOLVIDO, 'Devolvido'),
+                 (DIVERGENTE, 'Divergente')]
+    VENDIDO_POR_OUTRO = 'VENDIDO_POR_OUTRO'
+    SAP_SEM_VIVOGO = 'SAP_SEM_VIVOGO'
+    VIVOGO_SEM_SAP = 'VIVOGO_SEM_SAP'
+    FORA_DO_ESTOQUE = 'FORA_DO_ESTOQUE'
+    MOTIVOS = [(VENDIDO_POR_OUTRO, 'Vendido por outro vendedor'),
+               (SAP_SEM_VIVOGO, 'No SAP sem venda no Vivo GO'),
+               (VIVOGO_SEM_SAP, 'No Vivo GO sem lançamento no SAP'),
+               (FORA_DO_ESTOQUE, 'Saiu do estoque do SAP sem venda')]
+
+    loja = models.ForeignKey('users.Sector', on_delete=models.CASCADE, related_name='itens_consultor',
+                             verbose_name='Loja')
+    tipo = models.CharField(max_length=8, choices=TIPOS, verbose_name='Tipo')
+    codigo = models.CharField(max_length=40, blank=True, default='', verbose_name='ICCID / serial')
+    chave = models.CharField(max_length=40, blank=True, default='', db_index=True,
+                             verbose_name='Serial comparável com o SAP')
+    descricao = models.CharField(max_length=200, blank=True, default='', verbose_name='Produto')
+    material = models.CharField(max_length=40, blank=True, default='', verbose_name='Material SAP')
+    quantidade = models.PositiveIntegerField(default=1, verbose_name='Quantidade')
+    consultor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='itens_recebidos_loja', verbose_name='Consultor')
+    situacao = models.CharField(max_length=14, choices=SITUACOES, default=COM_CONSULTOR, db_index=True,
+                                verbose_name='Situação')
+    motivo = models.CharField(max_length=18, choices=MOTIVOS, blank=True, default='',
+                              verbose_name='Divergência')
+    detalhe = models.TextField(blank=True, default='', verbose_name='O que a conferência achou')
+    entregue_em = models.DateTimeField(verbose_name='Entregue em')
+    entregue_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+', verbose_name='Entregue por')
+    observacao = models.TextField(blank=True, default='', verbose_name='Observação')
+    # A venda em que o serial apareceu (vw_conferencia_vendas_produtos ou o espelho da Visão SAP).
+    venda_id = models.CharField(max_length=60, blank=True, default='', verbose_name='Venda no Vivo GO')
+    venda_data = models.DateField(null=True, blank=True, verbose_name='Data da venda')
+    venda_vendedor = models.CharField(max_length=180, blank=True, default='', verbose_name='Vendedor da venda')
+    venda_nf = models.CharField(max_length=40, blank=True, default='', verbose_name='Nota fiscal')
+    conferido_em = models.DateTimeField(null=True, blank=True, verbose_name='Conferido com o SAP em')
+    # Divergência tratada pela loja: a conferência não volta a marcar o mesmo motivo.
+    tratado_motivo = models.CharField(max_length=18, blank=True, default='')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Chip/película com consultor'
+        verbose_name_plural = 'Chips e películas com consultores'
+        ordering = ['-entregue_em', '-id']
+        indexes = [models.Index(fields=['loja', 'situacao']), models.Index(fields=['consultor', 'situacao'])]
+        constraints = [models.UniqueConstraint(fields=['loja', 'chave'], condition=~models.Q(chave=''),
+                                               name='rotina_adm_item_consultor_serial_unico')]
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} {self.codigo or self.descricao} — {self.consultor}'
+
+    @property
+    def por_quantidade(self):
+        return not self.codigo
+
+
+class MovimentoItemConsultor(models.Model):
+    """O histórico de cada chip/película: entrega, transferência, devolução, venda, divergência, tratamento."""
+
+    ENTREGA = 'ENTREGA'
+    TRANSFERENCIA = 'TRANSFERENCIA'
+    DEVOLUCAO = 'DEVOLUCAO'
+    VENDA = 'VENDA'
+    BAIXA = 'BAIXA'
+    DIVERGENCIA = 'DIVERGENCIA'
+    NORMALIZADO = 'NORMALIZADO'
+    TRATADA = 'TRATADA'
+    ACOES = [(ENTREGA, 'Entregue'), (TRANSFERENCIA, 'Transferido'), (DEVOLUCAO, 'Devolvido'),
+             (VENDA, 'Venda conciliada'), (BAIXA, 'Baixa como vendido'), (DIVERGENCIA, 'Divergência'),
+             (NORMALIZADO, 'Divergência sumiu na conferência'), (TRATADA, 'Divergência tratada')]
+
+    item = models.ForeignKey(ItemConsultor, on_delete=models.CASCADE, related_name='movimentos')
+    acao = models.CharField(max_length=14, choices=ACOES)
+    de = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                           related_name='+', verbose_name='De')
+    para = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name='+', verbose_name='Para')
+    quantidade = models.PositiveIntegerField(default=1)
+    observacao = models.TextField(blank=True, default='')
+    por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                            related_name='+', verbose_name='Quem fez (vazio = conferência automática)')
+    quando = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = 'Movimento de chip/película'
+        verbose_name_plural = 'Movimentos de chips e películas'
+        ordering = ['-quando', '-id']
+
+    def __str__(self):
+        return f'{self.get_acao_display()} — {self.item}'

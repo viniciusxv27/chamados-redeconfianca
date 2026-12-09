@@ -1,0 +1,293 @@
+{% extends 'rotina_adm/guardiao/_base.html' %}
+{% block ra_titulo %}Chips e Películas{% endblock %}
+{% block mg_controles %}
+<div class="mg-controles">
+    {% if gestor and lojas %}
+    <form method="get">
+        <select name="loja" class="mg-select" onchange="this.form.submit()" aria-label="Loja">
+            {% for l in lojas %}<option value="{{ l.id }}"{% if loja and l.id == loja.id %} selected{% endif %}>{{ l.name }}</option>{% endfor %}
+        </select>
+    </form>
+    {% endif %}
+    {% if loja and pode_registrar and com_serial_aberto %}
+    <form method="post" action="{% url 'rotina_adm:guardiao_chips_conferir' %}" onsubmit="var b=this.querySelector('button');b.disabled=true;b.innerHTML='<i class=\'fas fa-spinner fa-spin\'></i>Conferindo…'">{% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="filtros" value="{{ filtros_q }}">
+        <button class="mg-botao pequeno" title="Lê as vendas do Vivo GO × SAP e o estoque agora (leva alguns segundos)"><i class="fas fa-rotate"></i>Conferir com o SAP</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block mg_conteudo %}
+<style>
+    .cp-cab-txt { font-size: 12px; color: var(--mg-texto-3); font-weight: 500; }
+    .cp-grade { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+    .cp-tipos { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .cp-tipos label { flex: 0 1 auto; flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--mg-borda); border-radius: 999px;
+        padding: 6px 12px; font-size: 12.5px; cursor: pointer; color: var(--mg-texto-2); }
+    .cp-tipos label:has(input:checked) { border-color: var(--mg-laranja-2); color: var(--mg-laranja); background: var(--mg-laranja-claro); }
+    .cp-tipos input { margin: 0; }
+    .cp-codigos { min-height: 130px !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .cp-conta { font-size: 12px; color: var(--mg-texto-3); margin-top: 4px; }
+    .cp-sit { --s: var(--mg-texto-2); --s-claro: var(--mg-card-2); }
+    .cp-sit.COM_CONSULTOR { --s: var(--mg-teal); --s-claro: var(--mg-teal-claro); }
+    .cp-sit.VENDIDO { --s: var(--mg-verde); --s-claro: var(--mg-verde-claro); }
+    .cp-sit.DIVERGENTE { --s: var(--mg-vermelho); --s-claro: var(--mg-vermelho-claro); }
+    .cp-tabela { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: auto; }
+    .cp-tabela th { text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--mg-texto-3);
+        padding: 9px 10px; border-bottom: 1px solid var(--mg-borda); white-space: nowrap; }
+    .cp-tabela td { padding: 9px 10px; border-bottom: 1px solid var(--mg-borda); vertical-align: top; overflow-wrap: anywhere; }
+    .cp-tabela tr:last-child td { border-bottom: 0; }
+    .cp-tabela .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cp-tabela .cod { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .cp-tabela .sub { display: block; font-size: 11.5px; color: var(--mg-texto-3); }
+    .cp-tabela .alerta { color: var(--mg-vermelho); font-weight: 700; }
+    .cp-filtros { padding: 14px 20px; border-bottom: 1px solid var(--mg-borda); }
+    .cp-filtros label { flex: 1 1 130px; }
+    .cp-lote { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 12px 20px; border-bottom: 1px solid var(--mg-borda); background: var(--mg-card-2); }
+    .cp-lote label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--mg-texto-2); flex: 1 1 140px; min-width: 0; }
+    .cp-div { padding: 12px 20px; border-bottom: 1px solid var(--mg-borda); }
+    .cp-div:last-child { border-bottom: 0; }
+    .cp-div-cab { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+    .cp-div details { margin-top: 8px; }
+    .cp-div summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--mg-laranja); }
+    .cp-mov { list-style: none; margin: 0; padding: 0; }
+    .cp-mov li { padding: 9px 20px; border-bottom: 1px solid var(--mg-borda); font-size: 12.5px; color: var(--mg-texto-2); overflow-wrap: anywhere; }
+    .cp-mov li:last-child { border-bottom: 0; }
+    .cp-mov b { color: var(--mg-texto); }
+    .cp-mov time { float: right; margin-left: 8px; font-size: 11.5px; color: var(--mg-texto-3); }
+    .cp-oculto { display: none !important; }
+    .cp-so-celular { display: none; }
+    @media (max-width: 1100px) { .cp-grade { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 760px) {
+        .cp-tabela thead { display: none; }
+        .cp-tabela, .cp-tabela tbody, .cp-tabela tr, .cp-tabela td { display: block; width: 100%; }
+        .cp-tabela tr { padding: 10px 14px; border-bottom: 1px solid var(--mg-borda); }
+        .cp-tabela tr:last-child { border-bottom: 0; }
+        .cp-tabela td { border: 0; padding: 2px 0; display: flex; justify-content: space-between; gap: 10px; text-align: right; }
+        .cp-tabela td::before { content: attr(data-rotulo); font-size: 11px; font-weight: 700; color: var(--mg-texto-3); text-align: left; flex-shrink: 0; }
+        .cp-tabela td.cp-principal { display: block; text-align: left; font-size: 14px; font-weight: 700; padding-bottom: 4px; }
+        .cp-tabela td.cp-principal::before { content: none; }
+        .cp-tabela td.cp-marca { display: block; text-align: left; }
+        .cp-tabela td.cp-marca::before { content: none; }
+        .cp-so-celular { display: inline; }
+        .cp-tabela .num { text-align: right; }
+        .cp-filtros, .cp-lote, .cp-div, .cp-mov li { padding-left: 14px; padding-right: 14px; }
+    }
+</style>
+
+{% if not loja %}
+<div class="mg-aviso info"><i class="fas fa-info-circle"></i><div>{% if gestor %}Nenhuma loja cadastrada no portal.{% else %}Seu setor principal não é uma loja: os chips e películas são controlados pela loja.{% endif %}</div></div>
+{% else %}
+
+<div class="mg-numeros">
+    <div class="mg-card mg-numero rc-sobe" style="--c:var(--mg-teal)"><strong><i class="fas fa-user-check"></i>{{ totais.em_maos }}</strong><span>Com os consultores</span></div>
+    <div class="mg-card mg-numero rc-sobe" style="--i:1;--c:var(--mg-verde)"><strong><i class="fas fa-circle-check"></i>{{ totais.vendidos }}</strong><span>Vendidos</span></div>
+    <div class="mg-card mg-numero rc-sobe" style="--i:2;--c:var(--mg-vermelho)"><strong><i class="fas fa-triangle-exclamation"></i>{{ totais.divergentes }}</strong><span>Divergentes</span></div>
+    <div class="mg-card mg-numero rc-sobe" style="--i:3"><strong><i class="fas fa-rotate-left"></i>{{ totais.devolvidos }}</strong><span>Devolvidos</span></div>
+    <div class="mg-card mg-numero rc-sobe" style="--i:4;--c:var(--mg-laranja)"><strong><i class="fas fa-sim-card"></i>{{ totais.total }}</strong><span>Entregues (total)</span></div>
+    <div class="mg-card mg-numero rc-sobe" style="--i:5;--c:var(--mg-roxo)"><strong style="font-size:14px"><i class="fas fa-clock"></i>{% if conferindo %}Conferindo…{% elif ultima_conferencia %}{{ ultima_conferencia|date:'d/m H:i' }}{% else %}—{% endif %}</strong><span>Última conferência com o SAP</span></div>
+</div>
+
+{% if conferindo %}
+<div class="mg-aviso info" style="margin-bottom:14px"><i class="fas fa-rotate fa-spin"></i><div>A conferência com as vendas do Vivo GO × SAP e o estoque está rodando em segundo plano. Recarregue a página em alguns segundos para ver as vendas e divergências novas.</div></div>
+{% endif %}
+
+<section class="mg-card{% if divergentes %} alerta{% endif %}" id="cpDivergencias" style="margin-bottom:14px;scroll-margin-top:90px">
+    <div class="mg-card-cab">
+        <h2><i class="fas fa-triangle-exclamation"></i>Divergências <span class="cp-cab-txt">· {{ divergentes|length }} ite{{ divergentes|length|pluralize:"m,ns" }}</span></h2>
+    </div>
+    {% if divergentes %}
+    {% for i in divergentes %}
+    <div class="cp-div">
+        <div class="cp-div-cab">
+            <b><span class="cp-cod">{{ i.codigo|default:i.descricao }}</span> · {{ i.get_tipo_display }} · {{ i.consultor.get_full_name|default:i.consultor.username|default:'sem consultor' }}</b>
+            <span class="mg-selo cp-sit DIVERGENTE"><i class="fas fa-triangle-exclamation"></i>{{ i.get_motivo_display }}</span>
+        </div>
+        <div class="mg-resumo" style="margin-top:4px">{{ i.detalhe }}</div>
+        <div class="cp-cab-txt" style="margin-top:2px">Entregue em {{ i.entregue_em|date:'d/m/Y' }}{% if i.entregue_por %} por {{ i.entregue_por.get_full_name }}{% endif %}</div>
+        {% if pode_registrar %}
+        <details>
+            <summary>Tratar divergência</summary>
+            <form method="post" action="{% url 'rotina_adm:guardiao_chips_acao' %}" class="mg-form" style="margin-top:8px">{% csrf_token %}
+                <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="acao" value="tratar"><input type="hidden" name="itens" value="{{ i.id }}"><input type="hidden" name="filtros" value="{{ filtros_q }}">
+                <label>Como foi resolvida<select name="resolucao" class="mg-input" required><option value="">Escolha…</option>{% for v, n in resolucoes %}<option value="{{ v }}">{{ n }}</option>{% endfor %}</select></label>
+                <label style="flex:2 1 220px">O que foi feito (evidência)<input type="text" name="observacao" class="mg-input" maxlength="2000" required placeholder="Ex.: venda corrigida no Vivo GO, chip achado na gaveta"></label>
+                <button class="mg-botao primario"><i class="fas fa-check"></i>Tratar</button>
+            </form>
+        </details>
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="mg-vazio">Nenhuma divergência em aberto. A tela cruza sozinha cada chip/película com as divergências da Visão SAP e, a cada 2 horas, com as vendas conciliadas do Vivo GO × SAP e o estoque.</div>
+    {% endif %}
+</section>
+
+<div class="cp-grade">
+    {% if pode_registrar %}
+    <section class="mg-card mg-card-pad" id="cpEntrega" style="scroll-margin-top:90px">
+        <h2 class="mg-h2" style="margin-bottom:12px"><i class="fas fa-barcode" style="color:var(--mg-laranja)"></i>Entrega ao consultor</h2>
+        <form method="post" action="{% url 'rotina_adm:guardiao_chips_entregar' %}" id="cpFormEntrega">{% csrf_token %}
+            <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="filtros" value="{{ filtros_q }}">
+            <input type="hidden" name="modo" value="serial" id="cpModo">
+            <div class="cp-tipos" role="radiogroup" aria-label="Tipo">
+                <label><input type="radio" name="tipo" value="CHIP" checked data-modo="serial">Chip (ICCID)</label>
+                <label><input type="radio" name="tipo" value="PELICULA" data-modo="serial">Película com serial</label>
+                <label><input type="radio" name="tipo" value="PELICULA" data-modo="quantidade">Película sem serial</label>
+            </div>
+            <div class="mg-form">
+                <label style="flex:2 1 220px">Consultor<select name="consultor" class="mg-input" required><option value="">Quem recebeu…</option>{% for c in consultores %}<option value="{{ c.id }}">{{ c.get_full_name|default:c.username }}</option>{% endfor %}</select></label>
+                <label>Data da entrega<input type="date" name="data" class="mg-input" value="{{ hoje|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" required></label>
+            </div>
+            <div data-modo="serial" style="margin-top:8px">
+                <label class="mg-form" style="display:block"><span style="font-size:11.5px;font-weight:600;color:var(--mg-texto-2)">ICCIDs / seriais — bipe um por linha ou cole vários</span>
+                    <textarea name="codigos" class="mg-input cp-codigos" id="cpCodigos" placeholder="8955…&#10;8955…" autocomplete="off" spellcheck="false"></textarea></label>
+                <div class="cp-conta" id="cpConta">0 código(s)</div>
+            </div>
+            <div data-modo="quantidade" class="mg-form cp-oculto" style="margin-top:8px">
+                <label style="flex:3 1 220px">Película<input type="text" name="descricao" class="mg-input" maxlength="200" placeholder="Ex.: Película de vidro iPhone 15"></label>
+                <label style="flex:1 1 90px">Quantidade<input type="number" name="quantidade" class="mg-input" min="1" max="1000" inputmode="numeric"></label>
+            </div>
+            <div class="mg-form" style="margin-top:8px">
+                <label style="flex:3 1 220px">Observação<input type="text" name="observacao" class="mg-input" maxlength="2000" placeholder="Opcional"></label>
+                <button class="mg-botao primario"><i class="fas fa-hand-holding"></i>Registrar entrega</button>
+            </div>
+            <p class="cp-cab-txt" style="margin:8px 0 0">Registrado por {{ request.user.get_full_name|default:request.user.username }}. Item que já está com outro consultor não entra de novo: use Transferir na lista. Película sem serial é controlada por quantidade.</p>
+        </form>
+    </section>
+    {% endif %}
+
+    <section class="mg-card" id="cpResumo" style="scroll-margin-top:90px">
+        <div class="mg-card-cab"><h2><i class="fas fa-users"></i>Resumo por consultor{% if filtrando %} <span class="cp-cab-txt">· filtrado</span>{% endif %}</h2></div>
+        {% if resumo %}
+        <table class="cp-tabela" data-rc-wrapped="1">
+            <thead><tr><th>Consultor</th><th class="num">Recebidos</th><th class="num">Vendidos</th><th class="num">Em mãos</th><th class="num">Diverg.</th><th class="num">Devolv.</th></tr></thead>
+            <tbody>
+            {% for l in resumo %}
+            <tr>
+                <td class="cp-principal" data-rotulo="Consultor">{% if l.consultor %}<a href="?{% if gestor %}loja={{ loja.id }}&amp;{% endif %}consultor={{ l.consultor.id }}#cpItens">{{ l.consultor.get_full_name|default:l.consultor.username }}</a>{% else %}—{% endif %}<span class="sub">{{ l.chips }} chip{{ l.chips|pluralize }} · {{ l.peliculas }} película{{ l.peliculas|pluralize }}</span></td>
+                <td class="num" data-rotulo="Recebidos">{{ l.recebidos }}</td>
+                <td class="num" data-rotulo="Vendidos">{{ l.vendidos }}</td>
+                <td class="num" data-rotulo="Em mãos">{{ l.em_maos }}</td>
+                <td class="num{% if l.divergentes %} alerta{% endif %}" data-rotulo="Divergentes">{{ l.divergentes }}</td>
+                <td class="num" data-rotulo="Devolvidos">{{ l.devolvidos }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="mg-vazio">Nenhum chip ou película entregue{% if filtrando %} com esses filtros{% endif %}.</div>
+        {% endif %}
+    </section>
+</div>
+
+<section class="mg-card" id="cpItens" style="margin-bottom:14px;scroll-margin-top:90px">
+    <div class="mg-card-cab">
+        <h2><i class="fas fa-list"></i>Itens <span class="cp-cab-txt">· {{ itens_total }}</span></h2>
+        <a class="mg-botao pequeno" href="{{ exportar_url }}"><i class="fas fa-file-excel"></i>Exportar .xlsx</a>
+    </div>
+    <form method="get" class="mg-form cp-filtros">
+        {% if gestor %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}
+        <label>Consultor<select name="consultor" class="mg-input"><option value="">Todos</option>{% for c in consultores %}<option value="{{ c.id }}"{% if f.consultor == c.id|stringformat:'s' %} selected{% endif %}>{{ c.get_full_name|default:c.username }}</option>{% endfor %}</select></label>
+        <label>Tipo<select name="tipo" class="mg-input"><option value="">Todos</option>{% for v, n in tipos %}<option value="{{ v }}"{% if f.tipo == v %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+        <label>Situação<select name="situacao" class="mg-input"><option value="">Todas</option>{% for v, n in situacoes %}<option value="{{ v }}"{% if f.situacao == v %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+        <label>Divergência<select name="motivo" class="mg-input"><option value="">Todas</option>{% for v, n in motivos %}<option value="{{ v }}"{% if f.motivo == v %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+        <label>Entregue de<input type="date" name="de" class="mg-input" value="{{ f.de }}"></label>
+        <label>até<input type="date" name="ate" class="mg-input" value="{{ f.ate }}"></label>
+        <label>ICCID / serial / venda<input type="search" name="busca" class="mg-input" value="{{ f.busca }}" maxlength="60"></label>
+        <button class="mg-botao"><i class="fas fa-filter"></i>Filtrar</button>
+        {% if filtrando %}<a class="mg-link" href="?{% if gestor %}loja={{ loja.id }}{% endif %}#cpItens" style="align-self:center">Limpar</a>{% endif %}
+    </form>
+    {% if itens %}
+    <form method="post" action="{% url 'rotina_adm:guardiao_chips_acao' %}" id="cpFormLote">{% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="filtros" value="{{ filtros_q }}">
+        {% if pode_registrar %}
+        <div class="cp-lote">
+            <label>Com os marcados (<span id="cpMarcados">0</span>)<select name="acao" class="mg-input" id="cpAcao" required><option value="">Escolha…</option><option value="transferir">Transferir para outro consultor</option><option value="devolver">Devolver à loja</option><option value="baixar">Dar baixa como vendida (película sem serial)</option></select></label>
+            <label class="cp-oculto" id="cpPara">Para<select name="para" class="mg-input"><option value="">Quem recebe…</option>{% for c in consultores %}<option value="{{ c.id }}">{{ c.get_full_name|default:c.username }}</option>{% endfor %}</select></label>
+            <label style="flex:0 1 110px" title="Só para um lote de película sem serial: quantas unidades (vazio = o lote inteiro)">Qtd. (lote)<input type="number" name="quantidade" class="mg-input" min="1" inputmode="numeric" placeholder="todas"></label>
+            <label style="flex:2 1 200px">Observação<input type="text" name="observacao" class="mg-input" maxlength="2000" placeholder="Opcional"></label>
+            <button class="mg-botao primario"><i class="fas fa-check"></i>Aplicar</button>
+        </div>
+        {% endif %}
+        <table class="cp-tabela" data-rc-wrapped="1">
+            <thead><tr>{% if pode_registrar %}<th><input type="checkbox" id="cpTodos" aria-label="Marcar todos"></th>{% endif %}<th>ICCID / serial</th><th>Consultor</th><th>Situação</th><th>Entregue</th><th>Venda</th></tr></thead>
+            <tbody>
+            {% for i in itens %}
+            <tr>
+                {% if pode_registrar %}<td class="cp-marca" data-rotulo="">{% if i.situacao == 'COM_CONSULTOR' or i.situacao == 'DIVERGENTE' %}<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mg-texto-3)"><input type="checkbox" name="itens" value="{{ i.id }}" class="cp-item"><span class="cp-so-celular">marcar</span></label>{% endif %}</td>{% endif %}
+                <td class="cp-principal" data-rotulo="Item"><span class="cod">{{ i.codigo|default:'' }}</span>{% if not i.codigo %}{{ i.quantidade }} × {{ i.descricao }}{% endif %}<span class="sub">{{ i.get_tipo_display }}{% if i.codigo and i.descricao %} · {{ i.descricao }}{% endif %}{% if not i.codigo %} · sem serial{% endif %}</span></td>
+                <td data-rotulo="Consultor">{{ i.consultor.get_full_name|default:i.consultor.username|default:'—' }}</td>
+                <td data-rotulo="Situação"><span><span class="mg-selo cp-sit {{ i.situacao }}">{{ i.get_situacao_display }}</span>{% if i.motivo %}<span class="sub">{{ i.get_motivo_display }}</span>{% endif %}</span></td>
+                <td data-rotulo="Entregue"><span>{{ i.entregue_em|date:'d/m/Y' }}<span class="sub">{{ i.entregue_por.get_full_name|default:'' }}</span></span></td>
+                <td data-rotulo="Venda"><span>{% if i.venda_id or i.venda_nf %}{% if i.venda_id %}{{ i.venda_id }}{% endif %}{% if i.venda_data %} · {{ i.venda_data|date:'d/m' }}{% endif %}<span class="sub">{% if i.venda_vendedor %}{{ i.venda_vendedor|title }}{% endif %}{% if i.venda_nf %} · NF {{ i.venda_nf }}{% endif %}</span>{% else %}—{% endif %}</span></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </form>
+    {% if itens_total > limite %}<div class="mg-vazio">Mostrando {{ limite }} de {{ itens_total }}. Use os filtros ou exporte o .xlsx para ver todos.</div>{% endif %}
+    {% else %}
+    <div class="mg-vazio">Nenhum item{% if filtrando %} com esses filtros{% endif %}.</div>
+    {% endif %}
+</section>
+
+<section class="mg-card" id="cpHistorico" style="margin-bottom:14px">
+    <div class="mg-card-cab"><h2><i class="fas fa-clock-rotate-left"></i>Últimas movimentações</h2></div>
+    {% if movimentos %}
+    <ul class="cp-mov">
+        {% for m in movimentos %}
+        <li><time>{{ m.quando|date:'d/m H:i' }}</time><b>{{ m.get_acao_display }}</b> · <span class="cod">{{ m.item.codigo|default:m.item.descricao }}</span>{% if m.quantidade > 1 %} ({{ m.quantidade }}){% endif %}{% if m.de %} · de {{ m.de.get_full_name }}{% endif %}{% if m.para %} · para {{ m.para.get_full_name }}{% endif %} · {% if m.por %}{{ m.por.get_full_name|default:m.por.username }}{% else %}conferência automática{% endif %}{% if m.observacao %}<br><span class="cp-cab-txt">{{ m.observacao }}</span>{% endif %}</li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="mg-vazio">Nada registrado ainda.</div>
+    {% endif %}
+</section>
+{% endif %}
+
+<script>
+(function () {
+    var form = document.getElementById('cpFormEntrega');
+    if (form) {
+        var modo = document.getElementById('cpModo');
+        var trocar = function () {
+            var r = form.querySelector('input[name="tipo"]:checked');
+            var m = r ? r.getAttribute('data-modo') : 'serial';
+            modo.value = m;
+            form.querySelectorAll('div[data-modo]').forEach(function (d) { d.classList.toggle('cp-oculto', d.getAttribute('data-modo') !== m); });
+            var q = form.querySelector('input[name="quantidade"]'), ds = form.querySelector('input[name="descricao"]');
+            q.required = ds.required = (m === 'quantidade');
+        };
+        form.querySelectorAll('input[name="tipo"]').forEach(function (r) { r.addEventListener('change', trocar); });
+        trocar();
+        var area = document.getElementById('cpCodigos'), conta = document.getElementById('cpConta');
+        var contar = function () {
+            var vistos = {};
+            (area.value.toUpperCase().split(/[\s,;]+/)).forEach(function (c) { c = c.replace(/[^0-9A-Z]/g, ''); if (c) vistos[c] = 1; });
+            conta.textContent = Object.keys(vistos).length + ' código(s)';
+        };
+        area.addEventListener('input', contar);
+        form.addEventListener('submit', function (e) {
+            if (modo.value === 'serial' && !area.value.trim()) { e.preventDefault(); area.focus(); conta.textContent = 'Bipe ou cole ao menos um código.'; }
+        });
+    }
+    var lote = document.getElementById('cpFormLote');
+    if (lote) {
+        var acao = document.getElementById('cpAcao'), para = document.getElementById('cpPara'), marcados = document.getElementById('cpMarcados');
+        var atualizar = function () { if (marcados) marcados.textContent = lote.querySelectorAll('.cp-item:checked').length; };
+        if (acao) acao.addEventListener('change', function () {
+            para.classList.toggle('cp-oculto', acao.value !== 'transferir');
+            para.querySelector('select').required = acao.value === 'transferir';
+        });
+        var todos = document.getElementById('cpTodos');
+        if (todos) todos.addEventListener('change', function () { lote.querySelectorAll('.cp-item').forEach(function (c) { c.checked = todos.checked; }); atualizar(); });
+        lote.addEventListener('change', atualizar);
+        lote.addEventListener('submit', function (e) {
+            if (!lote.querySelectorAll('.cp-item:checked').length) { e.preventDefault(); alert('Marque ao menos um item.'); }
+        });
+    }
+})();
+</script>
+{% endblock %}

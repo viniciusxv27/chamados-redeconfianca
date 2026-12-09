@@ -14,6 +14,7 @@
                     <p>Rede Confiança · Portal Guardião{% if not proprio %} · <b>{{ pessoa.get_full_name|default:pessoa.username }}</b>{% endif %}{% if loja %} · {{ loja.name }}{% endif %}</p>
                 </div>
             </div>
+            {% block mg_controles %}
             <form method="get" class="mg-controles">
                 {% if gestor and guardioes %}
                 <select name="pessoa" class="mg-select" onchange="this.form.submit()" aria-label="Guardião">
@@ -25,6 +26,7 @@
                 </select>
                 <span class="mg-ciclo{% if not aberto %} fechado{% endif %}">Ciclo {{ ciclo }}{% if not aberto %} · encerrado{% endif %}</span>
             </form>
+            {% endblock %}
         </div>
         <nav class="mg-abas">
             {% for chave, nome, icone in abas %}
