@@ -113,8 +113,9 @@ try:
                     {'id': 77770999, 'currentWorkSchedule': {'id': 990001}}]
     with mock.patch('tangerino.client.listar_funcionarios', return_value=funcionarios):
         r = c.post('/ponto/escala/grupos/pessoas-solides/')
-    t('colaborador entrou no modelo da escala atual', ModeloEscalaPessoa.objects.filter(
-        colaborador=colab, modelo=modelo).exists())
+    # 09/12/2026: a pessoa vai para o grupo da loja dela ligado à escala (nasce do molde importado).
+    t('colaborador entrou no grupo da loja com a escala atual', ModeloEscalaPessoa.objects.filter(
+        colaborador=colab, modelo__tangerino_id=990001, modelo__setor=colab.sector).exists())
 
     print('== CRIAR MODELO NO PORTAL ==')
     with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):

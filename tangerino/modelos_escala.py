@@ -229,12 +229,25 @@ def escalas_da_solides():
 
 @transaction.atomic
 def importar_da_solides(escala, autor=None):
-    """Cria (ou atualiza) o modelo a partir de uma escala da Sólides; devolve (modelo, criado)."""
-    modelo = ModeloEscala.objects.filter(tangerino_id=escala['id']).first()
+    """Cria (ou atualiza) o molde (grupo sem loja) de uma escala da Sólides; devolve (molde, criado).
+
+    Desde 09/12/2026 os grupos de loja ligados a esta escala também são atualizados: grupo ligado é, por
+    definição, igual à escala da Sólides (mudar o horário dele desliga — ``desligar_se_mudou``).
+    """
+    modelo = ModeloEscala.objects.filter(tangerino_id=escala['id'], setor__isnull=True).first()
     criado = modelo is None
     if criado:
         modelo = ModeloEscala(tangerino_id=escala['id'], origem='solides', criado_por=autor)
-    modelo.nome = (escala.get('name') or f"Escala {escala['id']}")[:120]
+    _aplicar_escala(modelo, escala, autor, nome=True)
+    for grupo in ModeloEscala.objects.filter(tangerino_id=escala['id'], setor__isnull=False):
+        _aplicar_escala(grupo, escala, autor, nome=False)
+    return modelo, criado
+
+
+def _aplicar_escala(modelo, escala, autor, nome=True):
+    """Opções e dias de uma escala da Sólides em ``modelo`` (o nome só no molde)."""
+    if nome or not modelo.nome:
+        modelo.nome = (escala.get('name') or f"Escala {escala['id']}")[:120]
     modelo.padrao_empresa = bool(escala.get('standard'))
     modelo.ignorar_feriado = bool(escala.get('ignoreHoliday'))
     modelo.intervalo_pre_assinalado = bool(escala.get('preAssignedInterval'))
@@ -257,7 +270,7 @@ def importar_da_solides(escala, autor=None):
             pre_assinalado_1_2=bool(linha.get('intervalPreAssigned1And2')),
             pre_assinalado_2_3=bool(linha.get('intervalPreAssigned2And3'))))
     ModeloEscalaDia.objects.bulk_create(novos)
-    return modelo, criado
+    return modelo
 
 
 def pessoas_pela_solides(autor=None, so_sem_modelo=True):
@@ -269,7 +282,11 @@ def pessoas_pela_solides(autor=None, so_sem_modelo=True):
     from django.contrib.auth import get_user_model
 
     from .client import listar_funcionarios
-    por_tangerino = {m.tangerino_id: m for m in ModeloEscala.objects.exclude(tangerino_id=None)}
+    # Grupos por loja (09/12/2026): cada pessoa vai para o grupo da loja dela ligado à escala; se a loja ainda
+    # não tem, ele nasce do molde (a escala importada, sem loja).
+    moldes = {m.tangerino_id: m for m in ModeloEscala.objects.filter(setor__isnull=True).exclude(tangerino_id=None)}
+    grupos = {(m.setor_id, m.tangerino_id): m for m in ModeloEscala.objects.filter(setor__isnull=False, inativo=False)
+              .exclude(tangerino_id=None).order_by('-pk')}
     usuarios = {u.tangerino_employee_id: u for u in get_user_model().objects.filter(is_active=True)
                 .exclude(tangerino_employee_id=None)}
     ja = set(ModeloEscalaPessoa.objects.values_list('colaborador_id', flat=True))
@@ -277,9 +294,15 @@ def pessoas_pela_solides(autor=None, so_sem_modelo=True):
     for f in listar_funcionarios(usar_cache=False):
         u = usuarios.get(f.get('id'))
         escala = (f.get('currentWorkSchedule') or {}).get('id')
-        modelo = por_tangerino.get(escala)
-        if not u or not modelo or (so_sem_modelo and u.pk in ja):
+        if not u or not u.sector_id or (so_sem_modelo and u.pk in ja):
             continue
+        modelo = grupos.get((u.sector_id, escala))
+        if modelo is None:
+            molde = moldes.get(escala)
+            if molde is None:
+                continue
+            modelo = _clonar(molde, u.sector_id, autor, tangerino_id=escala)
+            grupos[(u.sector_id, escala)] = modelo
         ModeloEscalaPessoa.objects.update_or_create(colaborador=u, defaults={'modelo': modelo, 'definido_por': autor})
         ligados += 1
     return ligados
@@ -421,6 +444,17 @@ def criar_na_solides(modelo, autor):
             if b <= a:
                 return False, (f'{d.get_dia_semana_display()}: turno que passa da meia-noite. '
                                'Crie esta escala direto na Sólides e ligue o modelo a ela.')
+    # Grupos de lojas diferentes com os mesmos horários usam a mesma escala da Sólides (09/12/2026).
+    minha = assinatura(modelo)
+    for outro in (ModeloEscala.objects.exclude(pk=modelo.pk).exclude(tangerino_id=None)
+                  .prefetch_related('dias').order_by('setor_id', 'pk')):
+        if assinatura(outro) == minha:
+            ModeloEscala.objects.filter(pk=modelo.pk).update(tangerino_id=outro.tangerino_id, atualizado_por=autor)
+            modelo.tangerino_id = outro.tangerino_id
+            _registrar(EnvioEscalaSolides.CRIAR, autor, modelo, escala_id=outro.tangerino_id, ok=True,
+                       enviado={'reaproveitada_de': outro.pk}, resposta='reaproveitada')
+            return True, (f'Ligado à escala "{outro.nome}" da Sólides (#{outro.tangerino_id}), '
+                          'que já tem estes horários.')
     try:
         existentes = {(e.get('name') or '').strip().upper(): e['id'] for e in escalas_da_solides()}
     except client.TangerinoError as exc:
@@ -520,15 +554,45 @@ def copiar_para_lojas(modelo, setor_ids, autor):
         if setor.pk == modelo.setor_id or ModeloEscala.objects.filter(setor=setor, nome__iexact=modelo.nome).exists():
             pulados.append(setor.name)
             continue
-        novo = ModeloEscala.objects.create(
-            nome=modelo.nome, descricao=modelo.descricao, setor=setor, origem='portal',
-            padrao_empresa=modelo.padrao_empresa, ignorar_feriado=modelo.ignorar_feriado,
-            intervalo_pre_assinalado=modelo.intervalo_pre_assinalado,
-            intrajornada_na_folha=modelo.intrajornada_na_folha, criado_por=autor, atualizado_por=autor)
-        ModeloEscalaDia.objects.bulk_create([ModeloEscalaDia(
-            modelo=novo, dia_semana=d.dia_semana, folga=d.folga, entrada1=d.entrada1, saida1=d.saida1,
-            entrada2=d.entrada2, saida2=d.saida2, entrada3=d.entrada3, saida3=d.saida3,
-            intervalo_inicio=d.intervalo_inicio, intervalo_fim=d.intervalo_fim,
-            pre_assinalado_1_2=d.pre_assinalado_1_2, pre_assinalado_2_3=d.pre_assinalado_2_3) for d in dias])
-        criados.append(novo)
+        criados.append(_clonar(modelo, setor.pk, autor, dias=dias))
     return criados, pulados
+
+
+def _clonar(modelo, setor_id, autor, tangerino_id=None, dias=None):
+    """Um grupo igual a ``modelo`` (opções e dias, sem pessoas) na loja ``setor_id``."""
+    novo = ModeloEscala.objects.create(
+        nome=modelo.nome, descricao=modelo.descricao, setor_id=setor_id, tangerino_id=tangerino_id,
+        origem='solides' if tangerino_id else 'portal',
+        padrao_empresa=modelo.padrao_empresa, ignorar_feriado=modelo.ignorar_feriado,
+        intervalo_pre_assinalado=modelo.intervalo_pre_assinalado,
+        intrajornada_na_folha=modelo.intrajornada_na_folha, criado_por=autor, atualizado_por=autor)
+    ModeloEscalaDia.objects.bulk_create([ModeloEscalaDia(
+        modelo=novo, dia_semana=d.dia_semana, folga=d.folga, entrada1=d.entrada1, saida1=d.saida1,
+        entrada2=d.entrada2, saida2=d.saida2, entrada3=d.entrada3, saida3=d.saida3,
+        intervalo_inicio=d.intervalo_inicio, intervalo_fim=d.intervalo_fim,
+        pre_assinalado_1_2=d.pre_assinalado_1_2, pre_assinalado_2_3=d.pre_assinalado_2_3)
+        for d in (dias if dias is not None else modelo.dias.all())])
+    return novo
+
+
+def assinatura(modelo):
+    """Os horários e as opções do grupo (sem o nome), para comparar com outro grupo ou com o que era antes."""
+    import json
+    corpo = corpo_da_escala(modelo)
+    corpo.pop('name', None)
+    return json.dumps(corpo, sort_keys=True)
+
+
+def desligar_se_mudou(modelo, antes, tangerino_antes, autor=None):
+    """Grupo ligado à Sólides cujos horários/opções mudaram deixa de estar ligado (09/12/2026).
+
+    Grupo ligado espelha a escala da Sólides; com horário diferente, "Trocar na Sólides" mandaria as pessoas
+    para a escala errada. Só desliga se a ligação não foi trocada à mão no mesmo salvar. Devolve True se desligou.
+    """
+    if not modelo.tangerino_id or modelo.tangerino_id != tangerino_antes or antes is None:
+        return False
+    if assinatura(modelo) == antes:
+        return False
+    ModeloEscala.objects.filter(pk=modelo.pk).update(tangerino_id=None, atualizado_por=autor)
+    modelo.tangerino_id = None
+    return True

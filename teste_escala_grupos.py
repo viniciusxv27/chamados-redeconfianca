@@ -198,6 +198,78 @@ try:
         csa.force_login(sa)
         t('SUPERADMIN vê "Importar da Sólides"', 'Importar da Sólides' in csa.get('/ponto/escala/grupos/').content.decode())
 
+    if ETAPA in ('tudo', 'solides'):
+        print('== SÓLIDES COM GRUPOS POR LOJA ==')
+        H = lambda h, m=0: (h * 60 + m) * 60000  # noqa: E731
+        csa = Client()
+        csa.force_login(sa)
+        gA = grupo_42h('ZZ Sol 42h', A, tangerino_id=990001)
+        gB = grupo_42h('ZZ Sol 42h', B, tangerino_id=990001)
+
+        def post_grupo(g, **mudar):
+            d = {'nome': g.nome, 'setor': str(g.setor_id), 'tangerino_id': str(g.tangerino_id or ''),
+                 'pessoas': [str(x) for x in g.pessoas.values_list('colaborador_id', flat=True)]}
+            for i in range(5):
+                d.update({f'd{i}_entrada1': '08:00', f'd{i}_saida1': '12:00', f'd{i}_entrada2': '13:00',
+                          f'd{i}_saida2': '17:00'})
+            d.update({'d5_entrada1': '08:00', 'd5_saida1': '10:00', 'd6_folga': 'on'})
+            d.update(mudar)
+            with mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
+                return csa.post(f'/ponto/escala/grupos/{g.pk}/', d)
+
+        post_grupo(gA, nome='ZZ Sol 42h (abertura)')
+        gA.refresh_from_db()
+        t('mudar só o nome mantém a ligação com a Sólides', gA.tangerino_id == 990001 and gA.nome.endswith('(abertura)'))
+        r = post_grupo(gA, d0_saida2='16:00')
+        gA.refresh_from_db()
+        gB.refresh_from_db()
+        t('mudar um horário desliga o grupo da escala da Sólides', gA.tangerino_id is None)
+        t('o outro grupo com a mesma escala continua ligado', gB.tangerino_id == 990001)
+
+        escala = {'id': 990001, 'name': 'ZZ Sol 42h', 'standard': False, 'inactive': False,
+                  'workScheduleTimetableList': [
+                      {'day': d, 'startShift1': H(9), 'endShift1': H(13), 'startShift2': H(14), 'endShift2': H(18)}
+                      for d in (2, 3, 4, 5, 6)] + [{'day': 7, 'startShift1': H(9), 'endShift1': H(11)}]}
+        molde, criado = modelos_escala.importar_da_solides(escala, sa)
+        gA.refresh_from_db()
+        gB.refresh_from_db()
+        t('reimportar cria/atualiza o molde sem loja', molde.setor_id is None and molde.tangerino_id == 990001)
+        t('e atualiza o grupo de loja ainda ligado', gB.dias_por_semana()[0].entrada1 == time(9))
+        t('o grupo desligado não muda', gA.dias_por_semana()[0].entrada1 == time(8))
+
+        ua = mk('zzgr.solidesa')
+        uc = mk('zzgr.solidesc', s=C)
+        User.objects.filter(pk=ua.pk).update(tangerino_employee_id=88880001)
+        User.objects.filter(pk=uc.pk).update(tangerino_employee_id=88880003)
+        funcionarios = [{'id': 88880001, 'currentWorkSchedule': {'id': 990001}},
+                        {'id': 88880003, 'currentWorkSchedule': {'id': 990001}}]
+        with mock.patch('tangerino.client.listar_funcionarios', return_value=funcionarios):
+            ligados = modelos_escala.pessoas_pela_solides(sa)
+        ga = ModeloEscalaPessoa.objects.filter(colaborador=ua).select_related('modelo').first()
+        gc = ModeloEscalaPessoa.objects.filter(colaborador=uc).select_related('modelo').first()
+        t('ligar pela Sólides põe cada pessoa no grupo da loja dela', ligados == 2 and ga and gc
+          and ga.modelo.setor_id == A.pk and gc.modelo.setor_id == C.pk
+          and ga.modelo.tangerino_id == 990001 and gc.modelo.tangerino_id == 990001,
+          (ligados, ga and ga.modelo.setor_id, gc and gc.modelo.setor_id))
+        t('o grupo da loja C nasceu do molde', gc and gc.modelo.dias_por_semana()[0].entrada1 == time(9)
+          and gc.modelo.pk != molde.pk)
+
+        cfg.escala_solides_ativo = True
+        cfg.save()
+        gD = grupo_42h('ZZ Sol nova', C)
+        ModeloEscalaDia.objects.filter(modelo=gD).delete()
+        for d in range(5):
+            ModeloEscalaDia.objects.create(modelo=gD, dia_semana=d, entrada1=time(9), saida1=time(13),
+                                           entrada2=time(14), saida2=time(18))
+        ModeloEscalaDia.objects.create(modelo=gD, dia_semana=5, entrada1=time(9), saida1=time(11))
+        ModeloEscalaDia.objects.create(modelo=gD, dia_semana=6, folga=True)
+        with mock.patch('tangerino.client.criar_escala') as criar, \
+                mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
+            ok_, msg = modelos_escala.criar_na_solides(gD, sa)
+        gD.refresh_from_db()
+        t('criar na Sólides com horários iguais reaproveita a escala que já existe', ok_ and not criar.called
+          and gD.tangerino_id == 990001, msg)
+
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

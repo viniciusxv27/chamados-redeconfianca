@@ -1277,6 +1277,8 @@ def escala_modelo_form(request, pk=None):
         pessoas_disponiveis += [u for u in ja if u.pk not in vistos]
     if request.method == 'POST':
         p = request.POST
+        antes_assinatura = modelos_escala.assinatura(modelo) if modelo.pk else None
+        tangerino_antes = modelo.tangerino_id
         modelo.setor_id = setor_id
         modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
         modelo.descricao = (p.get('descricao') or '').strip()[:300]
@@ -1298,6 +1300,9 @@ def escala_modelo_form(request, pk=None):
                 erros = modelos_escala.salvar_dias(modelo, p)
                 if erros:
                     transaction.set_rollback(True)
+                elif modelos_escala.desligar_se_mudou(modelo, antes_assinatura, tangerino_antes, request.user):
+                    messages.warning(request, 'Os horários mudaram: este grupo deixou de estar ligado à escala '
+                                              f'#{tangerino_antes} da Sólides. Crie ou religue a escala dele lá.')
             if not erros:
                 permitidos = {u.id for u in pessoas_disponiveis}
                 escolhidos = {int(v) for v in p.getlist('pessoas') if v.isdigit()} & permitidos
