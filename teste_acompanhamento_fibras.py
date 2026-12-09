@@ -75,7 +75,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 
 from acompanhamento_fibras.models import ConfiguracaoAcompanhamento, TratativaFibra
-from acompanhamento_fibras.permissoes import normalizar_loja, pode_ver
+from acompanhamento_fibras.permissoes import fibras_do_usuario, normalizar_loja, pode_ver
 from fibras.models import Fibra
 from projects.models_chat import SupportCategory, SupportChat, SupportChatMessage
 from users.models import Sector
@@ -200,7 +200,18 @@ t('gerente não consegue liberar', not ConfiguracaoAcompanhamento.objects.filter
 r = cs.post('/acompanhamento-fibras/liberacao/', {'liberar': '1'})
 t('SUPERADMIN libera', r.status_code == 302 and ConfiguracaoAcompanhamento.objects.get().liberado_gerentes)
 t('gerente agora entra (cache limpo na hora)', pode_ver(gerente))
-t('consultor continua fora', not pode_ver(consultor))
+# 09/12/2026: "Deve ser liberado para Consultores e Coordenadores tambem".
+t('consultor entra (módulo liberado)', pode_ver(consultor))
+fc = fibra('1009', 'CARAPICUIBA', 'agendado', vendedor=consultor.get_full_name().upper())
+ids_cons = set(fibras_do_usuario(consultor).values_list('id', flat=True))
+t('consultor vê só as vendas dele (não as da loja toda)', ids_cons == {fc.id}, ids_cons)
+html_cons = (lambda cc: (cc.force_login(consultor), cc.get('/acompanhamento-fibras/').content.decode())[1])(Client())
+t('Kanban do consultor: a venda dele e nenhuma outra', f'data-id="{fc.id}"' in html_cons and f'data-id="{f1.id}"' not in html_cons
+  and 'As suas vendas de fibra' in html_cons)
+fc.delete()
+coord_cargo = novo('ADMIN', 'COORDENADOR DE VENDAS')
+t('coordenador de cargo sem carteira entra e vê a rede', pode_ver(coord_cargo)
+  and set(fibras_do_usuario(coord_cargo).values_list('id', flat=True)) >= {f1.id, f4.id})
 t('SUPERVISOR com cargo de gerente fica fora (só usuário Padrão)', not pode_ver(supervisor_gerente))
 t('menu do gerente mostra o item', '/acompanhamento-fibras/' in c.get('/').content.decode())
 
@@ -306,7 +317,7 @@ SupportChat.objects.filter(pk=chat.pk).update(status='FECHADO')
 r = c.post(f'/acompanhamento-fibras/{f1.id}/tratar/', {'descricao': 'voltou o problema'})
 t('com o anterior fechado, abre outro', r.json().get('ok') and not r.json().get('ja_aberto') and SupportChat.objects.filter(category=cat).count() == 2)
 t('não trata fibra de outra loja', c.post(f'/acompanhamento-fibras/{f4.id}/tratar/', {'descricao': 'x'}).status_code == 404)
-t('consultor não trata', (lambda cc: (cc.force_login(consultor), cc.post(f'/acompanhamento-fibras/{f2.id}/tratar/').status_code)[1])(Client()) == 403)
+t('consultor não trata venda de outro vendedor', (lambda cc: (cc.force_login(consultor), cc.post(f'/acompanhamento-fibras/{f2.id}/tratar/').status_code)[1])(Client()) == 404)
 r = cs.post(f'/acompanhamento-fibras/{f4.id}/tratar/', {'descricao': 'x'})
 t('SUPERADMIN também trata (usa a mesma categoria)', r.json().get('ok') and SupportCategory.objects.filter(name='SUPORTE FIXA').count() == 1)
 

@@ -16,8 +16,8 @@ from django.views.decorators.http import require_POST
 from fibras.models import Fibra
 
 from .models import ConfiguracaoAcompanhamento, TratativaFibra
-from .permissoes import (carteiras_do_coordenador, fibras_do_usuario, is_superadmin, limpar_cache, pdvs_da_loja,
-                         pdvs_do_usuario, pode_ver)
+from .permissoes import (carteiras_do_coordenador, e_consultor, e_gerente, fibras_do_usuario, is_superadmin,
+                         limpar_cache, pdvs_da_loja, pdvs_do_usuario, pode_ver, ve_a_rede)
 
 CATEGORIA_SUPORTE = 'SUPORTE FIXA'
 SETOR_SUPORTE = 'Ilha de Qualidade'
@@ -256,6 +256,9 @@ def kanban(request):
         'carteira': carteira, 'carteiras': carteiras, 'carteira_atual': carteira_atual,
         'mostra_carteiras': superadmin or len(carteiras) > 1,
         'coordenador': bool(coord_ids),
+        've_a_rede': not superadmin and ve_a_rede(user),
+        'consultor': not superadmin and e_consultor(user),
+        'gerente': not superadmin and e_gerente(user),
         'tem_sem_carteira': bool(sem_carteira),
         'total_sem_carteira': total_sem_carteira,
         'total_rede': total_rede,

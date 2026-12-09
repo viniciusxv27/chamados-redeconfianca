@@ -146,7 +146,9 @@
       <h1><span class="fb-ico" style="background: linear-gradient(135deg,#0EA5E9,#2563EB)"><i class="fas fa-network-wired"></i></span>Acompanhamento de Fibras</h1>
       <p>
         {% if superadmin %}Todas as lojas. As vendas e os status vêm de Fibras; aqui é só para acompanhar.
+        {% elif ve_a_rede %}As fibras de todas as lojas. Clique numa venda para ver os detalhes ou tratar.
         {% elif coordenador %}As fibras das lojas da sua carteira. Clique numa venda para ver os detalhes ou tratar.
+        {% elif consultor and not gerente %}As suas vendas de fibra. Clique numa venda para ver os detalhes ou tratar.
         {% else %}As fibras da {{ minha_loja|default:"sua loja" }}. Clique numa venda para ver os detalhes ou tratar.{% endif %}
       </p>
     </div>
@@ -158,11 +160,11 @@
     <div class="af-lib-txt">
       {% if liberado_gerentes %}
       <b>Liberado para os gerentes</b>
-      <span>Cada gerente (usuário Padrão com "Gerente" no cargo) vê as fibras da loja dele, só para ver e abrir suporte.
+      <span>Cada gerente (usuário Padrão com "Gerente" no cargo) vê as fibras da loja dele; cada coordenador, as da carteira (sem carteira, a rede); cada consultor, só as vendas dele. Só para ver e abrir suporte.
         {% if config.alterado_por %}Liberado por {{ config.alterado_por.get_full_name|default:config.alterado_por.username }} em {{ config.alterado_em|date:"d/m/Y H:i" }}.{% endif %}</span>
       {% else %}
       <b>Só o SUPERADMIN vê este módulo</b>
-      <span>Ao liberar, cada gerente (usuário Padrão com "Gerente" no cargo) passa a ver as fibras da loja dele, só para ver e abrir suporte.</span>
+      <span>Ao liberar, cada gerente (usuário Padrão com "Gerente" no cargo) passa a ver as fibras da loja dele; cada coordenador, as da carteira (sem carteira, a rede); cada consultor, só as vendas dele. Só para ver e abrir suporte.</span>
       {% endif %}
       {% if gerentes %}<span style="display:block;margin-top:4px">{{ gerentes.total }} gerente{{ gerentes.total|pluralize }} hoje · {{ gerentes.com_loja }} com a loja achada em Fibras{% if gerentes.sem_loja %} · {{ gerentes.sem_loja }} sem loja de Fibras (não verão vendas){% endif %}.</span>{% endif %}
     </div>
@@ -268,7 +270,7 @@
   {% if not total %}
   <div class="fb-card af-vazio">
     <i class="fas fa-inbox"></i>
-    <b>Nenhuma {% if filtros_ativos %}venda de fibra com estes filtros{% elif superadmin %}venda de fibra neste período{% else %}fibra da sua loja neste período{% endif %}.</b>
+    <b>Nenhuma {% if filtros_ativos %}venda de fibra com estes filtros{% elif superadmin or ve_a_rede %}venda de fibra neste período{% elif consultor and not gerente %}venda sua de fibra neste período{% else %}fibra da sua loja neste período{% endif %}.</b>
     {% if filtros_ativos and superadmin %}<a class="fb-btn leve pequeno" href="{{ url_limpar }}">Limpar filtros</a>{% endif %}
   </div>
   {% endif %}

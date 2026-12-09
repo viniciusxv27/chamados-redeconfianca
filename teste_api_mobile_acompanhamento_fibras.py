@@ -158,8 +158,11 @@ try:
         t('SUPERADMIN libera pela view', r.status_code == 200 and r.json()['liberado'] is True
           and 'Liberado' in r.json()['mensagem'] and ConfiguracaoAcompanhamento.objects.get().liberado_gerentes,
           (r.status_code, r.content[:200]))
-        t('gerente passa a entrar; consultor não', pode_entrar(gerente) and not pode_entrar(consultor))
-        t('consultor: 403', ccons.get(f'{M}/').status_code == 403)
+        # 09/12/2026: consultor também entra, mas só com as vendas dele (aqui ele não tem nenhuma).
+        t('gerente e consultor passam a entrar', pode_entrar(gerente) and pode_entrar(consultor))
+        r = ccons.get(f'{M}/')
+        t('consultor: 200 e nenhuma venda de outro', r.status_code == 200
+          and not any(c['id'] in (f1.id, f2.id) for col in r.json().get('colunas', []) for c in col['itens']))
         j = cchefe.get(f'{M}/', {'loja': 'ZZACF ALFA'}).json()
         t('o SUPERADMIN vê quem liberou', j['liberacao']['liberado'] and j['liberacao']['por'] == 'ZZAcfChefe Teste'
           and j['liberacao']['em'], j['liberacao'])
@@ -218,7 +221,7 @@ try:
         t('a ficha lista a tratativa aberta com o chat', j['tratativas'] and j['tratativas'][0]['aberto']
           and j['tratativas'][0]['chat_id'] == chat.id)
         t('não trata fibra de outra loja: 404', cger.post(f'{M}/{f4.id}/tratar/', {}, content_type='application/json').status_code == 404)
-        t('consultor não trata: 403', ccons.post(f'{M}/{f2.id}/tratar/', {}, content_type='application/json').status_code == 403)
+        t('consultor não trata venda de outro: 404', ccons.post(f'{M}/{f2.id}/tratar/', {}, content_type='application/json').status_code == 404)
 
         print('\n== CHAT ==')
         r = cger.get(f'{M}/{f1.id}/chat/{chat.id}/')
