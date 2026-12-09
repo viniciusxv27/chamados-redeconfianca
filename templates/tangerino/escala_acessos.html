@@ -23,11 +23,28 @@
 Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas: soma os acessos automáticos
 (gerente, coordenador da carteira, gestor global, DP) com a liberação desta tela (AcessoEscala).
 {% endcomment %}
-<div class="mb-3"><a href="{% url 'tangerino:escala' %}" class="text-sm text-cyan-700 hover:underline"><i class="fas fa-arrow-left mr-1"></i>Voltar para a escala</a></div>
+{% include '_rc_animacoes.html' %}
+{% include 'tangerino/_escala_vivo.html' %}
+<section class="ev-hero rc-surge mb-4">
+    <span class="rc-forma rc-forma-1"></span><span class="rc-forma rc-forma-2"></span><span class="rc-forma rc-forma-3"></span>
+    <div class="relative flex flex-wrap items-center gap-5">
+        <div class="ev-hero-texto">
+            <a href="{% url 'tangerino:escala' %}" class="text-xs rc-hero-suave hover:underline"><i class="fas fa-arrow-left mr-1"></i>Voltar para a escala</a>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-1">Quem vê e quem mexe na escala</h2>
+            <p class="text-sm rc-hero-suave mt-1 max-w-xl">Gerentes, coordenadores, gestores globais e o DP já entram pelo cargo. Aqui você libera mais alguém, parte por parte, só nas lojas que quiser.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <div class="ev-stat rc-sobe" style="--i:0"><p class="ev-num" data-rc-conta="{{ liberacoes|length }}">{{ liberacoes|length }}</p><p class="ev-rot mt-1">liberações</p></div>
+            <div class="ev-stat rc-sobe" style="--i:1"><p class="ev-num" data-rc-conta="{{ gerentes|length }}">{{ gerentes|length }}</p><p class="ev-rot mt-1">gerentes</p></div>
+            <div class="ev-stat rc-sobe" style="--i:2"><p class="ev-num" data-rc-conta="{{ carteiras|length }}">{{ carteiras|length }}</p><p class="ev-rot mt-1">carteiras</p></div>
+            <div class="ev-stat rc-sobe" style="--i:3"><p class="ev-num">{{ horas_padrao }}h</p><p class="ev-rot mt-1">carga padrão</p></div>
+        </div>
+    </div>
+</section>
 
 <div class="grid gap-4 lg:grid-cols-3">
     <div class="lg:col-span-2 space-y-4">
-        <form method="post" class="tg-card p-4 space-y-4" id="acForm">
+        <form method="post" class="tg-card p-4 space-y-4 rc-sobe" style="--i:1" id="acForm">
             {% csrf_token %}<input type="hidden" name="acao" value="salvar">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-user-shield text-cyan-600 mr-1.5"></i><span id="acTitulo">Liberar acesso para uma pessoa</span></h2>
@@ -47,8 +64,8 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
                         {% for chave, nome in areas %}
                         <tr>
                             <td class="text-gray-800">{{ nome }}</td>
-                            <td class="text-center"><input type="checkbox" name="permissoes" value="{{ chave }}.ver" class="rounded border-gray-300 text-cyan-600"></td>
-                            <td class="text-center"><input type="checkbox" name="permissoes" value="{{ chave }}.editar" class="rounded border-gray-300 text-cyan-600" title="Editar já inclui ver"></td>
+                            <td class="text-center"><input type="checkbox" name="permissoes" value="{{ chave }}.ver" class="ev-chave" aria-label="{{ nome }}: ver"></td>
+                            <td class="text-center"><input type="checkbox" name="permissoes" value="{{ chave }}.editar" class="ev-chave" title="Editar já inclui ver" aria-label="{{ nome }}: editar"></td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -58,14 +75,19 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
 
             <div>
                 <p class="text-xs font-semibold text-gray-600 mb-1">Em quais lojas *</p>
-                <div class="flex gap-4 text-sm">
-                    <label class="flex items-center gap-1.5"><input type="radio" name="alcance" value="LOJAS" checked class="text-cyan-600"> Lojas escolhidas</label>
-                    <label class="flex items-center gap-1.5"><input type="radio" name="alcance" value="REDE" class="text-cyan-600"> Toda a rede</label>
+                <div class="ev-seg" role="radiogroup" aria-label="Alcance">
+                    <label><input type="radio" name="alcance" value="LOJAS" checked><span><i class="fas fa-store"></i>Lojas escolhidas</span></label>
+                    <label><input type="radio" name="alcance" value="REDE"><span><i class="fas fa-globe-americas"></i>Toda a rede</span></label>
                 </div>
                 <div id="acLojasBox" class="mt-2">
-                    <input type="search" id="acBuscaLoja" placeholder="Buscar loja…" class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
-                    <div class="mt-2 grid gap-1 sm:grid-cols-2 max-h-56 overflow-y-auto" id="acLojas">
-                        {% for l in lojas %}<label class="flex items-center gap-2 text-[13px]" data-nome="{{ l.name|lower }}"><input type="checkbox" name="lojas" value="{{ l.pk }}" class="rounded border-gray-300 text-cyan-600">{{ l.name }}</label>{% endfor %}
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="search" id="acBuscaLoja" placeholder="Buscar loja…" class="flex-1 min-w-[10rem] border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+                        <span class="text-xs font-bold text-cyan-700" id="acLojasConta">0 lojas</span>
+                        <button type="button" class="text-xs text-cyan-700 hover:underline" id="acMarcarVisiveis">Marcar as da busca</button>
+                        <button type="button" class="text-xs text-gray-500 hover:underline" id="acLimparLojas">Limpar</button>
+                    </div>
+                    <div class="mt-2 flex flex-wrap gap-1.5 max-h-56 overflow-y-auto p-0.5" id="acLojas">
+                        {% for l in lojas %}<label class="ev-tag" data-nome="{{ l.name|lower }}"><input type="checkbox" name="lojas" value="{{ l.pk }}"><span>{{ l.name }}</span></label>{% endfor %}
                     </div>
                 </div>
             </div>
@@ -79,7 +101,8 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
             <h2 class="px-4 pt-4 text-sm font-bold text-gray-900"><i class="fas fa-key text-cyan-600 mr-1.5"></i>Liberações ({{ liberacoes|length }})</h2>
             <ul class="divide-y divide-gray-100 mt-2">
                 {% for a in liberacoes %}
-                <li class="px-4 py-3 flex flex-wrap items-start gap-3" data-acesso="{{ a.user_id }}">
+                <li class="px-4 py-3 flex flex-wrap items-start gap-3 rc-sobe" style="--i:{% if forloop.counter0 < 10 %}{{ forloop.counter0 }}{% else %}10{% endif %}" data-acesso="{{ a.user_id }}">
+                    <span class="ev-av" data-nome="{{ a.user.get_full_name|default:a.user.username }}">{{ a.user.first_name|slice:":1"|upper }}{{ a.user.last_name|slice:":1"|upper }}</span>
                     <div class="min-w-0 flex-1">
                         <p class="font-semibold text-gray-900">{{ a.user.get_full_name|default:a.user.username }}{% if a.user.sector %} <span class="text-xs font-normal text-gray-400">· {{ a.user.sector.name }}</span>{% endif %}</p>
                         <div class="flex flex-wrap gap-1 mt-1">{% for r in a.rotulos %}<span class="ac-chip">{{ r }}</span>{% endfor %}</div>
@@ -162,9 +185,25 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
     document.getElementById('acBuscaLoja').addEventListener('input', function () {
         filtrar(this, Array.prototype.slice.call(document.querySelectorAll('#acLojas label')), function (l) { return l.dataset.nome; });
     });
+    function contarLojas() {
+        var n = form.querySelectorAll('#acLojas input:checked').length, el = document.getElementById('acLojasConta');
+        el.textContent = n + (n === 1 ? ' loja' : ' lojas');
+        el.classList.remove('rc-pop'); void el.offsetWidth; el.classList.add('rc-pop');
+    }
+    document.getElementById('acLojas').addEventListener('change', contarLojas);
+    document.getElementById('acMarcarVisiveis').addEventListener('click', function () {
+        form.querySelectorAll('#acLojas label:not([hidden]) input:not(:disabled)').forEach(function (c) { c.checked = true; });
+        contarLojas();
+    });
+    document.getElementById('acLimparLojas').addEventListener('click', function () {
+        form.querySelectorAll('#acLojas input').forEach(function (c) { c.checked = false; });
+        contarLojas();
+    });
     function alcance() {
         var rede = form.querySelector('input[name=alcance][value=REDE]').checked;
-        document.getElementById('acLojasBox').classList.toggle('opacity-40', rede);
+        var box = document.getElementById('acLojasBox');
+        box.style.transition = 'opacity .3s';
+        box.classList.toggle('opacity-40', rede);
         document.querySelectorAll('#acLojas input').forEach(function (c) { c.disabled = rede; });
     }
     form.querySelectorAll('input[name=alcance]').forEach(function (r) { r.addEventListener('change', alcance); });
@@ -186,12 +225,14 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
             document.getElementById('acObs').value = b.dataset.obs || '';
             document.getElementById('acTitulo').textContent = 'Editando o acesso de ' + b.dataset.nome;
             document.getElementById('acLimpar').classList.remove('hidden');
-            alcance();
-            form.scrollIntoView({behavior: 'smooth', block: 'start'});
+            alcance(); contarLojas();
+            form.scrollIntoView({behavior: window.EV && EV.calmo ? 'auto' : 'smooth', block: 'start'});
+            if (window.EV) EV.flash(form);
         });
     });
     document.getElementById('acLimpar').addEventListener('click', function () { location.reload(); });
     alcance();
 })();
 </script>
+{% include '_rc_animacoes_script.html' %}
 {% endblock %}

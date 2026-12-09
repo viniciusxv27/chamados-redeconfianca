@@ -23,6 +23,14 @@
     .esc-resumo.vazio { border: 1px dashed #D1D5DB; color: #9CA3AF; font-size: .72rem; display: grid; place-items: center; }
     .esc-resumo.folga { background: #F3F4F6; color: #6B7280; font-size: .78rem; font-weight: 600; display: grid; place-items: center; }
     tr.esc-so-ver > td { opacity: .6; }
+    tr.esc-entra > td { animation: esc-entra .5s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 40ms); }
+    tr.esc-so-ver.esc-entra > td { animation-name: esc-entra-so-ver; }
+    @keyframes esc-entra { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes esc-entra-so-ver { from { opacity: 0; } to { opacity: .6; } }
+    .esc-resumo { transition: border-color .15s, background .15s, transform .2s cubic-bezier(.2, .8, .2, 1.4); }
+    .esc-resumo:not(:disabled):hover { transform: translateY(-2px); }
+    .esc-resumo:not(:disabled):active { transform: scale(.96); }
+    @media (prefers-reduced-motion: reduce) { tr.esc-entra > td { animation: none; } .esc-resumo:hover, .esc-resumo:active { transform: none; } }
     tr.esc-so-ver .esc-resumo { cursor: default; }
     .esc-resumo.feriado { background: #F5F3FF; color: #6D28D9; font-size: .78rem; font-weight: 600; display: grid; place-items: center; }
     .esc-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
@@ -91,6 +99,25 @@
 {% endif %}
 
 {% if pode_ver_grade %}
+{% include '_rc_animacoes.html' %}
+{% include 'tangerino/_escala_vivo.html' %}
+{% if grade %}
+<section class="ev-hero rc-surge mb-4" data-ev-placar>
+    <span class="rc-forma rc-forma-1"></span><span class="rc-forma rc-forma-2"></span>
+    <div class="relative flex flex-wrap items-center gap-5">
+        <div class="ev-anel" id="evAnelSemana" data-pct="{{ pct_na_meta }}" data-ev-sem-texto><svg viewBox="0 0 110 110"><circle class="ev-trilho" cx="55" cy="55" r="46"/><circle class="ev-arco" cx="55" cy="55" r="46"/></svg><b><span><span id="evNaMeta">{{ na_meta }}</span>/{{ grade|length }}</span></b></div>
+        <div class="ev-hero-texto">
+            <p class="ev-rot">Semana de {{ semana_inicio|date:"d/m" }} a {{ semana_fim|date:"d/m" }}</p>
+            <h2 class="text-xl font-extrabold mt-0.5" id="evPlacarTitulo">{% if not abaixo_da_meta %}Semana completa: todo mundo na meta!{% else %}{{ na_meta }} de {{ grade|length }} na meta da semana{% endif %}</h2>
+            <p class="text-sm rc-hero-suave mt-1">Cada pessoa tem a meta da carga do grupo dela (sem grupo, {{ horas_padrao|floatformat:"-1" }}h). Preencha os dias e veja a barra de cada um encher.</p>
+        </div>
+        <div class="flex gap-2">
+            <div class="ev-stat"><p class="ev-num" id="evFaltam">{{ abaixo_da_meta }}</p><p class="ev-rot mt-1">abaixo da meta</p></div>
+            {% if vindas_do_modelo %}<div class="ev-stat"><p class="ev-num">{{ vindas_do_modelo }}</p><p class="ev-rot mt-1">vindas do grupo</p></div>{% endif %}
+        </div>
+    </div>
+</section>
+{% endif %}
 {% if vindas_do_modelo or pedidos_dp_semana %}
 <div class="mb-3 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-2.5 text-[13px] text-cyan-900" data-esc-aviso-modelo>
     <i class="fas fa-layer-group mr-1"></i>
@@ -154,7 +181,7 @@
                 </thead>
                 <tbody>
                     {% for linha in grade %}
-                    <tr data-linha="{{ linha.chave }}" class="{% if linha.avulsa %}esc-avulsa{% endif %}{% if not linha.editavel %} esc-so-ver{% endif %}">
+                    <tr data-linha="{{ linha.chave }}" data-nome="{{ linha.nome }}" style="--i:{% if forloop.counter0 < 15 %}{{ forloop.counter0 }}{% else %}15{% endif %}" class="esc-entra {% if linha.avulsa %}esc-avulsa{% endif %}{% if not linha.editavel %} esc-so-ver{% endif %}">
                         <td class="esc-nome px-3 py-2 align-top">
                             {% if linha.editavel %}{% if linha.avulsa %}<input type="hidden" name="avulsa" value="{{ linha.avulsa.id }}">
                             {% else %}<input type="hidden" name="colaborador" value="{{ linha.colaborador.id }}">{% endif %}{% endif %}
@@ -168,6 +195,7 @@
                                 <i class="fas {% if linha.abaixo %}fa-triangle-exclamation{% else %}fa-check{% endif %} text-[10px]"></i>
                                 <span class="esc-total-txt">{{ linha.horas|floatformat:1 }}h</span><span class="font-normal opacity-80">/ {{ linha.meta_horas|floatformat:"-1" }}h</span>
                             </span>
+                            <div class="ev-barra mt-1 w-28 max-w-full {% if not linha.abaixo %}ok{% endif %}" title="{{ linha.pct }}% da meta"><i style="width: {{ linha.pct }}%"></i></div>
                             <span class="esc-aviso block text-[11px] text-amber-600 mt-0.5 {% if not linha.abaixo %}hidden{% endif %}">
                                 abaixo das {{ linha.meta_horas|floatformat:"-1" }}h
                             </span>
@@ -471,6 +499,7 @@ function escGravar(celula, v) {
     celula.querySelector('.esc-tipo').value = v.tipo || '';
     celula.querySelectorAll('.esc-h').forEach(function (i) { i.value = v.tipo === 'TRABALHO' ? (v[i.dataset.papel] || '') : ''; });
     escDesenhar(celula);
+    if (window.EV) EV.flash(celula);
     escRecalcular(celula.closest('tr'));
     escMarcarSujo();
 }
@@ -504,7 +533,59 @@ function escRecalcular(linha) {
     if (icone) { icone.classList.toggle('fa-triangle-exclamation', abaixo); icone.classList.toggle('fa-check', !abaixo); }
     const aviso = linha.querySelector('.esc-aviso');
     if (aviso) aviso.classList.toggle('hidden', !abaixo);
+    linha.dispatchEvent(new CustomEvent('esc:total', {bubbles: true, detail: {minutos: minutos, meta: meta, abaixo: abaixo}}));
 }
+// Barra até a meta, comemoração de quem bate a meta e placar da semana (09/12/2026).
+(function () {
+    const tbody = document.querySelector('#escForm tbody');
+    if (!tbody || !window.EV) return;
+    tbody.querySelectorAll('tr[data-linha]').forEach(function (tr) {
+        const t = tr.querySelector('.esc-total');
+        tr.dataset.ok = t && t.classList.contains('bg-emerald-100') ? '1' : '0';
+    });
+    function placar(comemora) {
+        const linhas = tbody.querySelectorAll('tr[data-linha]');
+        let ok = 0;
+        linhas.forEach(function (tr) { if (tr.dataset.ok === '1') ok++; });
+        const total = linhas.length, anel = document.getElementById('evAnelSemana');
+        if (!anel) return;
+        EV.anel(anel, total ? 100 * ok / total : 0);
+        EV.conta(document.getElementById('evNaMeta'), ok);
+        EV.conta(document.getElementById('evFaltam'), total - ok);
+        const titulo = document.getElementById('evPlacarTitulo');
+        const tudo = total && ok === total;
+        titulo.textContent = tudo ? 'Semana completa: todo mundo na meta!' : ok + ' de ' + total + ' na meta da semana';
+        const selo = document.getElementById('esc-resumo-abaixo');
+        if (selo) {
+            selo.classList.toggle('hidden', tudo);
+            selo.innerHTML = '<i class="fas fa-triangle-exclamation text-[10px]"></i> ' + (total - ok) + ' abaixo da carga';
+        }
+        if (tudo && comemora) { EV.confete(null, null, 90); EV.conquista('Semana completa! Todo mundo na meta. Agora é só salvar.', 'fa-trophy'); }
+    }
+    tbody.addEventListener('esc:total', function (e) {
+        const tr = e.target.closest('tr[data-linha]'), d = e.detail;
+        const barra = tr.querySelector('.ev-barra');
+        if (barra) {
+            barra.querySelector('i').style.width = Math.min(100, d.meta ? 100 * d.minutos / d.meta : 100) + '%';
+            barra.classList.toggle('ok', !d.abaixo);
+        }
+        const antes = tr.dataset.ok === '1';
+        tr.dataset.ok = d.abaixo ? '0' : '1';
+        if (antes === !d.abaixo) return;
+        const badge = tr.querySelector('.esc-total');
+        if (!d.abaixo) {
+            badge.classList.remove('rc-pop'); void badge.offsetWidth; badge.classList.add('rc-pop');
+            const r = badge.getBoundingClientRect();
+            EV.confete(r.left + r.width / 2, r.top + r.height / 2, 22);
+            EV.conquista((tr.dataset.nome || 'A pessoa') + ' bateu a meta de ' + EV.num(d.meta / 60) + 'h!', 'fa-medal');
+        } else {
+            EV.sacode(badge);
+        }
+        const tinha = tbody.querySelectorAll('tr[data-linha]').length;
+        const okAgora = tbody.querySelectorAll('tr[data-linha][data-ok="1"]').length;
+        placar(!d.abaixo && okAgora === tinha);
+    });
+})();
 let escSujo = false;
 function escMarcarSujo() { escSujo = true; const s = document.getElementById('escSujo'); if (s) s.classList.remove('hidden'); }
 window.addEventListener('beforeunload', function (e) { if (escSujo) { e.preventDefault(); e.returnValue = ''; } });

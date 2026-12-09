@@ -4,7 +4,7 @@
 {% block tg_cabecalho %}{% if modelo.pk %}Grupo: {{ modelo.nome }}{% else %}Novo grupo de escala{% endif %}{% endblock %}
 {% block tg_subtitulo %}A loja, os horários e folgas de cada dia (iguais para todos do grupo), as opções da Sólides e as pessoas{% endblock %}
 
-{% block extra_css %}
+{% block extra_css %}{{ block.super }}
 <style>
 .me-dia { display: grid; grid-template-columns: 7.5rem 1fr; gap: .75rem; align-items: start; }
 .me-turnos { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .5rem; }
@@ -12,6 +12,25 @@
 .me-turno label { display: block; font-size: 10.5px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
 .me-turno input[type=time] { width: 100%; font-size: 13px; padding: .2rem .3rem; border: 1px solid #e5e7eb; border-radius: .4rem; }
 .me-folga .me-turnos { display: none; }
+.me-dia { transition: opacity .3s; }
+.me-folga > div:first-child { opacity: .7; }
+.me-turnos { animation: rc-surge .35s cubic-bezier(.2,.8,.2,1); }
+.ev-montador { position: sticky; top: 4.25rem; z-index: 15; backdrop-filter: blur(10px); background: rgba(255,255,255,.9); }
+.ev-carga { font-size: 2.1rem; line-height: 1; font-weight: 800; color: #0E7490; font-variant-numeric: tabular-nums; }
+.ev-preset { padding: .35rem .7rem; border-radius: .7rem; font-size: .8rem; font-weight: 700; border: 1px solid #A5F3FC; background: #ECFEFF; color: #0E7490; transition: transform .2s cubic-bezier(.2,.8,.2,1.4), background .2s; }
+.ev-preset:hover { transform: translateY(-2px) scale(1.04); background: #CFFAFE; }
+.ev-preset:active { transform: scale(.95); }
+.ev-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .2rem; min-width: 15rem; }
+.ev-mini a { border-radius: .45rem; padding: .2rem 0; text-align: center; font-size: .62rem; line-height: 1.25; background: #ECFEFF; color: #155E75; transition: background .3s, transform .2s; }
+.ev-mini a:hover { transform: translateY(-2px); }
+.ev-mini a.folga { background: #F3F4F6; color: #9CA3AF; }
+.ev-mini a b { display: block; text-transform: uppercase; font-size: .58rem; opacity: .7; }
+html.dark .ev-montador { background: rgba(17,24,39,.88); }
+html.dark .ev-carga { color: #67E8F9; }
+html.dark .ev-preset { background: rgba(8,145,178,.18); border-color: rgba(103,232,249,.3); color: #A5F3FC; }
+html.dark .ev-mini a { background: rgba(8,145,178,.18); color: #A5F3FC; }
+html.dark .ev-mini a.folga { background: rgba(255,255,255,.06); color: #9CA3AF; }
+@media (max-width: 640px) { .ev-montador { top: 3.75rem; } .ev-carga { font-size: 1.6rem; } .ev-montador .ev-mini { min-width: 0; flex: 1 1 100% !important; } .ev-montador .ev-passos, .ev-rotulo-rapido { display: none; } }
 .me-dica { font-size: 11.5px; color: #6b7280; }
 @media (max-width: 640px) { .me-dia { grid-template-columns: 1fr; } }
 html.dark .me-turno { background: transparent; border-color: rgba(255,255,255,.12); }
@@ -65,8 +84,37 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
 </section>
 {% endif %}
 
+{% include '_rc_animacoes.html' %}
+{% include 'tangerino/_escala_vivo.html' %}
 <form method="post" class="space-y-4" id="meForm"{% if modelo.pk %} data-pk="{{ modelo.pk }}"{% endif %}>
     {% csrf_token %}
+    <div class="ev-montador tg-card p-3 rc-surge" data-ev-montador>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div class="flex items-end gap-2">
+                <span class="ev-carga" id="evCarga">0h</span>
+                <span class="text-xs text-gray-500 pb-1">por semana<br><span id="evCargaDica" class="font-semibold"></span></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="ev-rotulo-rapido text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Montar rápido:</span>
+                <button type="button" class="ev-preset" data-preset="40" title="seg–sex 08–12 · 13–17, sáb e dom folga">40h</button>
+                <button type="button" class="ev-preset" data-preset="42" title="seg–sex 08–12 · 13–17, sáb 08–10, dom folga">42h</button>
+                <button type="button" class="ev-preset" data-preset="44" title="seg–sex 08–12 · 13–17, sáb 08–12, dom folga">44h</button>
+            </div>
+            <div class="ev-mini flex-1" id="evMini" aria-label="Prévia da semana">
+                {% for d in dias_form %}<a href="#meDia{{ d.dia }}" data-mini="{{ d.dia }}"><b>{{ d.nome|slice:":3" }}</b><span>—</span></a>{% endfor %}
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mt-3">
+            <div class="ev-passos" id="evPassos">
+                <span class="ev-passo" data-passo="loja"><i class="fas fa-check"></i>Loja</span>
+                <span class="ev-passo" data-passo="nome"><i class="fas fa-check"></i>Nome</span>
+                <span class="ev-passo" data-passo="horas"><i class="fas fa-check"></i>Horários</span>
+                <span class="ev-passo" data-passo="pessoas"><i class="fas fa-check"></i>Pessoas</span>
+            </div>
+            <div class="ev-barra flex-1 min-w-[6rem]" id="evPassosBarra"><i></i></div>
+            <span class="text-xs font-bold text-gray-500" id="evPassosTxt">0 de 4</span>
+        </div>
+    </div>
     <section class="tg-card p-4 space-y-3">
         <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-tag text-cyan-600 mr-1.5"></i>Identificação</h2>
         <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Loja *</span>
@@ -101,10 +149,10 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         <p class="me-dica mt-1">Como na Sólides: cada dia tem até <strong>3 turnos</strong> (entrada e saída). O espaço entre um turno e o outro é o intervalo (almoço). Marque <strong>Folga</strong> no dia sem trabalho. O <strong>intervalo principal</strong> é opcional: use quando o almoço tem horário fixo dentro de um turno só.</p>
         <div class="mt-3 space-y-3">
             {% for d in dias_form %}
-            <div class="me-dia {% if d.folga %}me-folga{% endif %} border-t border-gray-100 pt-3" data-dia="{{ d.dia }}">
+            <div class="me-dia {% if d.folga %}me-folga{% endif %} border-t border-gray-100 pt-3 rounded-lg" data-dia="{{ d.dia }}" id="meDia{{ d.dia }}" style="scroll-margin-top: 12rem">
                 <div>
                     <p class="font-semibold text-gray-800 text-sm">{{ d.nome }}</p>
-                    <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-1"><input type="checkbox" name="d{{ d.dia }}_folga" {% if d.folga %}checked{% endif %} class="me-folga-cb rounded border-gray-300 text-cyan-600"> Folga</label>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-1"><input type="checkbox" name="d{{ d.dia }}_folga" {% if d.folga %}checked{% endif %} class="me-folga-cb ev-chave"> Folga</label>
                     <p class="me-total text-[11px] text-gray-500 mt-1"></p>
                 </div>
                 <div class="me-turnos">
@@ -158,7 +206,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     </section>
 
     <div class="flex flex-wrap items-center gap-2">
-        <button class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700"><i class="fas fa-check"></i>Salvar grupo</button>
+        <button id="meSalvar" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700 transition"><i class="fas fa-check"></i>Salvar grupo</button>
         <a href="{% url 'tangerino:escala_modelos' %}" class="px-3 py-2 text-sm text-gray-600 hover:underline">Voltar</a>
     </div>
 </form>
@@ -169,19 +217,91 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     function minutos(v) { if (!v) return null; var p = v.split(':'); return (+p[0]) * 60 + (+p[1]); }
     function duracao(a, b) { var i = minutos(a), f = minutos(b); if (i === null || f === null) return 0; return f < i ? f + 1440 - i : f - i; }
     function hhmm(m) { var h = Math.floor(m / 60), r = m % 60; return h + 'h' + (r ? String(r).padStart(2, '0') : ''); }
+    function curto(v) { return v ? (v.slice(3) === '00' ? v.slice(0, 2) : v) : ''; }
+    var ultimaCarga = null;
     function recalcular() {
         var total = 0;
         form.querySelectorAll('.me-dia').forEach(function (dia) {
-            var n = dia.dataset.dia, folga = dia.querySelector('.me-folga-cb').checked, m = 0;
+            var n = dia.dataset.dia, folga = dia.querySelector('.me-folga-cb').checked, m = 0, ini = '', fim = '';
             dia.classList.toggle('me-folga', folga);
             if (!folga) [1, 2, 3].forEach(function (t) {
-                m += duracao(form.elements['d' + n + '_entrada' + t].value, form.elements['d' + n + '_saida' + t].value);
+                var a = form.elements['d' + n + '_entrada' + t].value, b = form.elements['d' + n + '_saida' + t].value;
+                var d = duracao(a, b);
+                if (d) { m += d; if (!ini) ini = a; fim = b; }
             });
+            // O intervalo principal dentro de um turno não conta como trabalhado (igual ao servidor).
+            var ii = minutos(form.elements['d' + n + '_intervalo_inicio'].value), fi = minutos(form.elements['d' + n + '_intervalo_fim'].value);
+            if (!folga && ii !== null && fi !== null && fi > ii) {
+                var dentro = [1, 2, 3].some(function (t) {
+                    var a = minutos(form.elements['d' + n + '_entrada' + t].value), b = minutos(form.elements['d' + n + '_saida' + t].value);
+                    return a !== null && b !== null && b > a && a <= ii && fi <= b;
+                });
+                if (dentro) m -= (fi - ii);
+            }
             dia.querySelector('.me-total').textContent = folga ? 'folga' : (m ? hhmm(m) : 'sem horário (vira folga)');
+            var mini = document.querySelector('[data-mini="' + n + '"]');
+            if (mini) {
+                var vazio = folga || !m;
+                mini.classList.toggle('folga', vazio);
+                mini.querySelector('span').innerHTML = vazio ? 'folga' : curto(ini) + '<br>' + curto(fim);
+            }
             total += m;
         });
         document.getElementById('meTotalSemana').textContent = hhmm(total);
+        var horas = total / 60;
+        if (ultimaCarga !== horas) {
+            window.EV.conta(document.getElementById('evCarga'), horas, 'h');
+            var dica = document.getElementById('evCargaDica');
+            dica.textContent = !total ? 'monte os dias' : (horas > 44 ? 'acima de 44h' : '');
+            dica.className = 'font-semibold ' + (horas > 44 ? 'text-red-600' : 'text-gray-400');
+            ultimaCarga = horas;
+        }
+        passos(total);
     }
+    function passos(total) {
+        var setor = form.elements.setor;
+        var feitos = {
+            loja: !!(setor && setor.value) || !!(setor && !setor.required),
+            nome: (form.elements.nome.value || '').trim().length > 1,
+            horas: total > 0,
+            pessoas: form.querySelectorAll('#mePessoas input:checked').length > 0
+        };
+        var n = 0;
+        Object.keys(feitos).forEach(function (k) {
+            var el = document.querySelector('[data-passo="' + k + '"]');
+            if (feitos[k]) n++;
+            if (el && el.classList.contains('feito') !== feitos[k]) el.classList.toggle('feito', feitos[k]);
+        });
+        var barra = document.getElementById('evPassosBarra');
+        barra.querySelector('i').style.width = (n * 25) + '%';
+        barra.classList.toggle('ok', n === 4);
+        document.getElementById('evPassosTxt').textContent = n === 4 ? 'pronto para salvar!' : n + ' de 4';
+        document.getElementById('meSalvar').classList.toggle('ev-brilha', n === 4);
+    }
+    var PRESETS = {40: null, 42: ['08:00', '10:00'], 44: ['08:00', '12:00']};
+    document.querySelectorAll('[data-preset]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var carga = +b.dataset.preset, sab = PRESETS[carga];
+            var temAlgo = [].some.call(form.querySelectorAll('.me-turnos input[type=time]'), function (i) { return i.value; });
+            if (temAlgo && !confirm('Trocar os horários da semana por ' + carga + 'h (seg–sex 08–12 · 13–17' + (sab ? ', sáb ' + sab.join('–') : '') + ')?')) return;
+            var util = ['08:00', '12:00', '13:00', '17:00'];
+            var dias = [[0, util], [1, util], [2, util], [3, util], [4, util], [5, sab ? [sab[0], sab[1], '', ''] : null], [6, null]];
+            dias.forEach(function (par, ordem) {
+                setTimeout(function () {
+                    var n = par[0], h = par[1];
+                    form.elements['d' + n + '_folga'].checked = !h;
+                    ['entrada1', 'saida1', 'entrada2', 'saida2'].forEach(function (c, i) { form.elements['d' + n + '_' + c].value = h ? h[i] : ''; });
+                    ['entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim'].forEach(function (c) { form.elements['d' + n + '_' + c].value = ''; });
+                    window.EV.flash(document.getElementById('meDia' + n));
+                    recalcular();
+                    if (ordem === dias.length - 1) {
+                        window.EV.conquista('Semana de ' + carga + 'h montada! Ajuste o que precisar.', 'fa-wand-magic-sparkles');
+                        var r = b.getBoundingClientRect(); window.EV.confete(r.left + r.width / 2, r.top + r.height / 2, 24);
+                    }
+                }, window.EV.calmo ? 0 : ordem * 70);
+            });
+        });
+    });
     form.addEventListener('input', recalcular);
     form.addEventListener('change', recalcular);
     document.getElementById('meCopiarSegunda').addEventListener('click', function () {
@@ -201,7 +321,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         var q = busca.value.trim().toLowerCase();
         form.querySelectorAll('#mePessoas [data-busca]').forEach(function (l) { l.style.display = !q || l.dataset.busca.indexOf(q) >= 0 ? '' : 'none'; });
     });
-    document.getElementById('mePessoas').addEventListener('change', contar);
+    document.getElementById('mePessoas').addEventListener('change', function () { contar(); recalcular(); });
     recalcular(); contar();
 })();
 </script>

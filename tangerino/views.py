@@ -811,6 +811,11 @@ def escala(request):
         contexto['total_colaboradores'] = len(colaboradores)
         contexto['total_avulsas'] = len(avulsas)
         contexto['abaixo_da_meta'] = sum(1 for l in contexto['grade'] if l['abaixo'])
+        for l in contexto['grade']:
+            l['pct'] = min(100, round(100 * l['minutos'] / l['meta_minutos'])) if l['meta_minutos'] else 100
+        n_linhas = len(contexto['grade'])
+        contexto['na_meta'] = n_linhas - contexto['abaixo_da_meta']
+        contexto['pct_na_meta'] = round(100 * contexto['na_meta'] / n_linhas) if n_linhas else 0
         contexto['setores'] = escala_svc.setores_para_filtro(request.user, acao=acao_grade)
         contexto['setor_escolhido'] = setor_id
         from .models import PedidoEscalaDP
@@ -1205,8 +1210,30 @@ def escala_modelos(request):
                       'mudou': x.colaborador_id in mudou} for x in m.pessoas.all()]
         m.n_mudou = len(mudou)
         m.pode_editar = editar == escala_svc.TODAS or (m.setor_id in editar if m.setor_id else False)
+        for p in m.membros:
+            partes = p['nome'].split()
+            p['ini'] = ((partes[0][:1] + (partes[-1][:1] if len(partes) > 1 else '')) if partes else '?').upper()
+        # Checklist do cartão: horários, pessoas e Sólides (09/12/2026).
+        m.passos = [('Horários', m.minutos_semana > 0), ('Pessoas', m.n_pessoas > 0), ('Sólides', bool(m.tangerino_id))]
+        m.pronto = sum(1 for _, ok in m.passos if ok)
+    # Placar do topo e, com uma loja escolhida, quanto da equipe dela já está em grupo.
+    ativos = [m for m in modelos if not m.inativo]
+    placar = {'grupos': len(ativos), 'pessoas': sum(m.n_pessoas for m in ativos),
+              'cargas': sorted({round(m.horas_semana, 1) for m in ativos if m.minutos_semana}),
+              'mudou': sum(m.n_mudou for m in ativos)}
+    equipe = None
+    if loja.isdigit():
+        elegiveis = list(modelos_escala.pessoas_elegiveis(int(loja)))
+        em_grupo = set(ModeloEscalaPessoa.objects.filter(
+            colaborador_id__in=[u.pk for u in elegiveis], modelo__setor_id=int(loja), modelo__inativo=False)
+            .values_list('colaborador_id', flat=True))
+        faltam = [u for u in elegiveis if u.pk not in em_grupo]
+        equipe = {'total': len(elegiveis), 'em_grupo': len(em_grupo), 'faltam': faltam[:12], 'n_faltam': len(faltam),
+                  'pct': round(100 * len(em_grupo) / len(elegiveis)) if elegiveis else 0,
+                  'loja': next((l for l in lojas if str(l.pk) == loja), None)}
     contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos,
                 'lojas': lojas, 'loja': loja, 'na_rede': editar == escala_svc.TODAS,
+                'placar': placar, 'equipe': equipe,
                 'pode_criar': bool(editar), 'lojas_copiar': list(_lojas_qs(editar)) if editar else [],
                 'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
                 'integracao_ativa': integracao_ativa(), 'setor_dp': modelos_escala.setor_dp(),
