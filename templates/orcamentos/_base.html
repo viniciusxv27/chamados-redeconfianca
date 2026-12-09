@@ -34,6 +34,7 @@
 
   <nav class="orc-abas flex gap-1 overflow-x-auto mb-5 pb-1" aria-label="Partes de Orçamentos">
     <a href="{% url 'orcamentos:inicio' %}" class="orc-aba {% if aba == 'inicio' %}ativa{% endif %}"><i class="fas fa-pen-to-square"></i>Novo orçamento</a>
+    <a href="{% url 'orcamentos:acompanhamento' %}" class="orc-aba {% if aba == 'acompanhamento' %}ativa{% endif %}"><i class="fas fa-list-check"></i>Acompanhamento</a>
     <a href="{% url 'orcamentos:mailing' %}" class="orc-aba {% if aba == 'mailing' %}ativa{% endif %}"><i class="fas fa-address-book"></i>Mailing da loja</a>
     {% if pode_gerir %}
     <a href="{% url 'orcamentos:gestao' %}" class="orc-aba {% if aba == 'gestao' %}ativa{% endif %}"><i class="fas fa-file-import"></i>Importar mailing</a>

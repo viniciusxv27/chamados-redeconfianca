@@ -17,6 +17,7 @@ from users.models import Sector
 from vendas import orcamentos as svc
 from vendas.models import Orcamento
 
+from . import acompanhamento as acomp
 from . import mailing, painel
 from .models import BaseMailing, ContatoMailing, GestorOrcamentos, LiberacaoOrcamentos
 from .permissoes import (e_superadmin, lojas_do_vendedor, lojas_geridas, pode_gerir, pode_usar,
@@ -101,6 +102,58 @@ def reabrir(request, pk):
     """Leva de novo à conversa do orçamento (só o próprio vendedor)."""
     orcamento = get_object_or_404(Orcamento, pk=pk, vendedor=request.user)
     return redirect(orcamento.link_whatsapp_web)
+
+
+# ── Acompanhamento das negociações ─────────────────────────────────────────
+@usar
+def acompanhamento(request):
+    user = request.user
+    hoje = timezone.localdate()
+    f = acomp.ler_filtros(request.GET, hoje)
+    gestor = acomp.e_gestor(user)
+    if not gestor:
+        f['loja'] = f['consultor'] = ''
+    base = acomp.anotar(acomp.filtrar_base(acomp.visiveis(user), f), hoje)
+    lista = acomp.ordenar(acomp.filtrar_status(base, f['status'], hoje)).select_related('loja', 'vendedor')
+    pagina = Paginator(lista, 30).get_page(request.GET.get('pagina'))
+    consultores = []
+    if gestor:
+        ids = acomp.visiveis(user).exclude(vendedor__isnull=True).values_list('vendedor_id', flat=True).distinct()
+        consultores = list(User.objects.filter(id__in=ids).order_by('first_name', 'last_name')
+                           .only('id', 'first_name', 'last_name', 'username'))
+    filtros_url = request.GET.copy()
+    filtros_url.pop('pagina', None)
+    sem_status = filtros_url.copy()
+    sem_status.pop('status', None)
+    return render(request, 'orcamentos/acompanhamento.html', _contexto(
+        request, 'acompanhamento', f=f, gestor=gestor, hoje=hoje, pagina=pagina,
+        itens=acomp.montar_itens(pagina, hoje), r=acomp.resumo(base, hoje),
+        status_opcoes=acomp.Acomp.STATUS, pilares=Orcamento.PILARES, lojas=acomp.lojas_do_filtro(user) if gestor else [],
+        consultores=consultores, qs=filtros_url.urlencode(), qs_sem_status=sem_status.urlencode(),
+        voltar=request.get_full_path(), limite_obs=acomp.LIMITE_OBSERVACAO))
+
+
+@usar
+@require_POST
+def acompanhamento_salvar(request, pk):
+    orcamento = get_object_or_404(acomp.visiveis(request.user), pk=pk)
+    destino = request.POST.get('voltar') or ''
+    if not destino.startswith('/orcamentos/acompanhamento/'):
+        destino = reverse('orcamentos:acompanhamento')
+    try:
+        status = request.POST.get('status') or None
+        mexer = 'retorno' in request.POST
+        retorno = acomp.ler_data(request.POST.get('retorno')) if mexer else None
+        _, ev = acomp.atualizar(orcamento, request.user, status=status, retorno=retorno,
+                                observacao=request.POST.get('observacao') or '', mexer_retorno=mexer)
+    except acomp.ErroAcompanhamento as e:
+        messages.error(request, f'{orcamento.cliente_nome}: {e}')
+    else:
+        if ev:
+            messages.success(request, f'Acompanhamento de {orcamento.cliente_nome} atualizado.')
+        else:
+            messages.info(request, 'Nada mudou.')
+    return redirect(f'{destino}#o{orcamento.pk}')
 
 
 # ── Mailing da loja (vendedor) ──────────────────────────────────────────────

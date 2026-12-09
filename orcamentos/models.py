@@ -115,3 +115,69 @@ class ContatoMailing(models.Model):
         if len(d) == 10:
             return f'({d[:2]}) {d[2:6]}-{d[6:]}'
         return self.numero
+
+
+class AcompanhamentoOrcamento(models.Model):
+    """Como anda a negociação de um orçamento enviado (09/12/2026).
+
+    Um por orçamento (``vendas.Orcamento``). Nasce na primeira mudança feita pelo
+    consultor ou gestor; até lá o orçamento conta como "Orçamento enviado".
+    """
+
+    ENVIADO, NEGOCIACAO, AGUARDANDO, VENDA, NAO_VENDA = 'ENVIADO', 'NEGOCIACAO', 'AGUARDANDO', 'VENDA', 'NAO_VENDA'
+    STATUS = [(ENVIADO, 'Orçamento enviado'), (NEGOCIACAO, 'Em negociação'), (AGUARDANDO, 'Aguardando retorno'),
+              (VENDA, 'Venda realizada'), (NAO_VENDA, 'Venda não realizada')]
+    CONCLUIDOS = (VENDA, NAO_VENDA)
+
+    orcamento = models.OneToOneField('vendas.Orcamento', on_delete=models.CASCADE, related_name='acompanhamento')
+    status = models.CharField(max_length=10, choices=STATUS, default=ENVIADO, db_default=ENVIADO, db_index=True)
+    retorno_em = models.DateField(null=True, blank=True, db_index=True, verbose_name='Retorno ao cliente')
+    ultima_observacao = models.CharField(max_length=300, blank=True, default='', db_default='')
+    concluido_em = models.DateTimeField(null=True, blank=True)
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Acompanhamento de orçamento'
+        verbose_name_plural = 'Acompanhamentos de orçamentos'
+
+    def __str__(self):
+        return f'{self.orcamento} · {self.get_status_display()}'
+
+    @property
+    def concluido(self):
+        return self.status in self.CONCLUIDOS
+
+
+class EventoAcompanhamento(models.Model):
+    """Histórico: cada gravação do acompanhamento (status, retorno e/ou observação), com quem e quando."""
+
+    acompanhamento = models.ForeignKey(AcompanhamentoOrcamento, on_delete=models.CASCADE, related_name='eventos')
+    status_de = models.CharField(max_length=10, blank=True)
+    status_para = models.CharField(max_length=10, blank=True)
+    mudou_retorno = models.BooleanField(default=False)
+    retorno_de = models.DateField(null=True, blank=True)
+    retorno_para = models.DateField(null=True, blank=True)
+    observacao = models.TextField(blank=True)
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='+')
+    autor_nome = models.CharField(max_length=200, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-criado_em', '-id']
+        verbose_name = 'Evento do acompanhamento'
+        verbose_name_plural = 'Eventos do acompanhamento'
+
+    def __str__(self):
+        return f'{self.acompanhamento_id} · {self.criado_em:%d/%m/%Y %H:%M}'
+
+    @property
+    def status_de_display(self):
+        return dict(AcompanhamentoOrcamento.STATUS).get(self.status_de, self.status_de)
+
+    @property
+    def status_para_display(self):
+        return dict(AcompanhamentoOrcamento.STATUS).get(self.status_para, self.status_para)

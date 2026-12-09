@@ -1,0 +1,170 @@
+{% extends 'orcamentos/_base.html' %}
+{% block orc_titulo %}Acompanhamento · Orçamentos{% endblock %}
+{% block orc_cabecalho %}Acompanhamento{% endblock %}
+{% block orc_subtitulo %}{% if gestor %}As negociações da sua equipe, do orçamento enviado até a venda{% else %}Suas negociações, do orçamento enviado até a venda{% endif %}{% endblock %}
+
+{% block orc_css %}
+<style>
+  .st-ENVIADO { background: #E0F2FE; color: #0369A1; }
+  .st-NEGOCIACAO { background: #EDE9FE; color: #6D28D9; }
+  .st-AGUARDANDO { background: #FEF3C7; color: #B45309; }
+  .st-VENDA { background: #D1FAE5; color: #047857; }
+  .st-NAO_VENDA { background: #F3F4F6; color: #4B5563; }
+  .ret-atrasado { background: #FEE2E2; color: #B91C1C; }
+  .ret-hoje { background: #FFEDD5; color: #C2410C; }
+  .ret-futuro { background: #F3F4F6; color: #374151; }
+  .acp-kpi { padding: .85rem 1rem; display: block; min-width: 0; }
+  .acp-kpi p:first-child { font-size: .72rem; color: #6B7280; font-weight: 600; }
+  .acp-kpi .v { font-size: 1.5rem; font-weight: 800; line-height: 1.15; color: #111827; font-variant-numeric: tabular-nums; }
+  .acp-kpi.ativo { border-color: #FF6B35; box-shadow: 0 0 0 2px rgba(255,107,53,.2); }
+  .acp-item.urgente { border-left: 4px solid #EF4444; }
+  .acp-item.hoje { border-left: 4px solid #F97316; }
+  .acp-item.concluido { opacity: .85; }
+  .acp-item > details > summary::-webkit-details-marker { display: none; }
+  .acp-hist li + li { border-top: 1px dashed #E5E7EB; }
+  html.dark .acp-kpi .v { color: var(--tema-texto, #e7eaf0); }
+  html.dark .st-NAO_VENDA, html.dark .ret-futuro { background: rgba(255,255,255,.08); color: #d1d5db; }
+</style>
+{% endblock %}
+
+{% block orc_conteudo %}
+<form method="get" class="orc-card p-3 mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end" aria-label="Filtros do acompanhamento">
+  <div class="min-w-0"><label class="orc-rotulo" for="aDe">De</label><input id="aDe" type="date" name="de" value="{{ f.de|date:'Y-m-d' }}" class="orc-campo"></div>
+  <div class="min-w-0"><label class="orc-rotulo" for="aAte">Até</label><input id="aAte" type="date" name="ate" value="{{ f.ate|date:'Y-m-d' }}" class="orc-campo"></div>
+  <div class="min-w-0"><label class="orc-rotulo" for="aPilar">Pilar</label>
+    <select id="aPilar" name="pilar" class="orc-campo"><option value="">Todos</option>
+      {% for v, r in pilares %}<option value="{{ v }}" {% if f.pilar == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+  <div class="min-w-0"><label class="orc-rotulo" for="aStatus">Status</label>
+    <select id="aStatus" name="status" class="orc-campo">
+      <option value="pendentes" {% if f.status == 'pendentes' %}selected{% endif %}>Pendentes</option>
+      <option value="retorno" {% if f.status == 'retorno' %}selected{% endif %}>Retorno hoje ou atrasado</option>
+      {% for v, r in status_opcoes %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      <option value="todos" {% if f.status == 'todos' %}selected{% endif %}>Todos</option>
+    </select></div>
+  {% if gestor %}
+  <div class="min-w-0"><label class="orc-rotulo" for="aLoja">Loja</label>
+    <select id="aLoja" name="loja" class="orc-campo"><option value="">Todas</option>
+      {% for l in lojas %}<option value="{{ l.id }}" {% if f.loja == l.id|stringformat:'s' %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></div>
+  <div class="min-w-0"><label class="orc-rotulo" for="aConsultor">Consultor</label>
+    <select id="aConsultor" name="consultor" class="orc-campo"><option value="">Todos</option>
+      {% for u in consultores %}<option value="{{ u.id }}" {% if f.consultor == u.id|stringformat:'s' %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select></div>
+  {% endif %}
+  <div class="min-w-0 col-span-2 {% if gestor %}sm:col-span-2 lg:col-span-4{% else %}sm:col-span-2 lg:col-span-1{% endif %}"><label class="orc-rotulo" for="aQ">Cliente</label>
+    <input id="aQ" type="search" name="q" value="{{ f.q }}" class="orc-campo" placeholder="Nome ou número…"></div>
+  <div class="col-span-2 sm:col-span-1 lg:col-span-{% if gestor %}2{% else %}1{% endif %} flex gap-2">
+    <button class="flex-1 px-4 py-2 rounded-lg bg-primary hover:bg-orange-600 text-white text-sm font-semibold"><i class="fas fa-filter mr-1"></i>Filtrar</button>
+    <a href="{% url 'orcamentos:acompanhamento' %}" class="px-3 py-2 rounded-lg border border-gray-300 text-sm text-gray-600 hover:bg-gray-50" title="Limpar filtros" aria-label="Limpar filtros"><i class="fas fa-rotate-left"></i></a>
+  </div>
+  <p class="col-span-2 sm:col-span-3 lg:col-span-6 text-[11px] text-gray-500">
+    {% if f.de or f.ate %}Orçamentos enviados {% if f.de %}de {{ f.de|date:"d/m/Y" }} {% endif %}{% if f.ate %}até {{ f.ate|date:"d/m/Y" }}{% endif %}{% else %}Todo o período{% endif %}
+    · <a class="underline" href="?de=&ate=&status={{ f.status }}">ver todo o período</a></p>
+</form>
+
+<div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+  <a href="?{{ qs_sem_status }}&status=pendentes" class="orc-card acp-kpi {% if f.status == 'pendentes' %}ativo{% endif %}"><p>Pendentes</p><p class="v">{{ r.pendentes }}</p><p class="text-[11px] text-gray-500">de {{ r.total }} no período</p></a>
+  <a href="?{{ qs_sem_status }}&status=retorno" class="orc-card acp-kpi {% if f.status == 'retorno' %}ativo{% endif %}"><p>Retorno hoje ou atrasado</p><p class="v {% if r.atrasados %}!text-red-600{% elif r.hoje %}!text-orange-600{% endif %}">{{ r.atrasados|add:r.hoje }}</p><p class="text-[11px] text-gray-500">{{ r.atrasados }} atrasado{{ r.atrasados|pluralize }} · {{ r.hoje }} hoje</p></a>
+  <a href="?{{ qs_sem_status }}&status=VENDA" class="orc-card acp-kpi {% if f.status == 'VENDA' %}ativo{% endif %}"><p>Vendas realizadas</p><p class="v !text-emerald-600">{{ r.vendas }}</p></a>
+  <a href="?{{ qs_sem_status }}&status=NAO_VENDA" class="orc-card acp-kpi {% if f.status == 'NAO_VENDA' %}ativo{% endif %}"><p>Não realizadas</p><p class="v">{{ r.perdidas }}</p></a>
+  <div class="orc-card acp-kpi col-span-2 lg:col-span-1"><p>Conversão</p><p class="v">{% if r.conversao is not None %}{{ r.conversao }}%{% else %}—{% endif %}</p><p class="text-[11px] text-gray-500">vendas entre as concluídas</p></div>
+</div>
+
+<nav class="orc-abas flex gap-1.5 overflow-x-auto mb-3 pb-1" aria-label="Status">
+  {% for v, rot in status_opcoes %}
+  <a href="?{{ qs_sem_status }}&status={{ v }}" class="orc-chip !py-1 !px-3 border {% if f.status == v %}bg-orange-500 text-white border-orange-500{% else %}bg-white text-gray-600 border-gray-200 hover:border-orange-300{% endif %}" {% if f.status == v %}aria-current="true"{% endif %}>
+    {{ rot }} <span class="opacity-75">{% for k, n in r.por_status.items %}{% if k == v %}{{ n }}{% endif %}{% endfor %}</span></a>
+  {% endfor %}
+  <a href="?{{ qs_sem_status }}&status=todos" class="orc-chip !py-1 !px-3 border {% if f.status == 'todos' %}bg-orange-500 text-white border-orange-500{% else %}bg-white text-gray-600 border-gray-200 hover:border-orange-300{% endif %}">Todos <span class="opacity-75">{{ r.total }}</span></a>
+</nav>
+
+<div class="space-y-2.5">
+  {% for o in itens %}
+  <article id="o{{ o.pk }}" class="orc-card acp-item overflow-hidden {% if o.retorno_situacao == 'atrasado' %}urgente{% elif o.retorno_situacao == 'hoje' %}hoje{% endif %}{% if o.acomp_concluido %} concluido{% endif %}">
+    <details>
+      <summary class="flex items-start gap-3 px-3 sm:px-4 py-3 cursor-pointer hover:bg-orange-50/40 list-none">
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-semibold text-gray-900 truncate">{{ o.cliente_nome }} <span class="font-normal text-gray-500">· {{ o.get_pilar_display }}</span></span>
+          <span class="block text-[11px] text-gray-500 truncate">Enviado {{ o.criado_em|date:"d/m/Y H:i" }} · {{ o.numero_formatado }}{% if gestor %} · {{ o.vendedor.get_full_name|default:o.vendedor_nome }}{% if o.loja %} · {{ o.loja.name }}{% endif %}{% endif %}</span>
+          {% if o.acomp.ultima_observacao %}<span class="block text-xs text-gray-600 mt-0.5 truncate"><i class="far fa-comment text-gray-400 mr-1"></i>{{ o.acomp.ultima_observacao }}</span>{% endif %}
+          <span class="flex flex-wrap gap-1.5 mt-1.5">
+            <span class="orc-chip st-{{ o.acomp_status }}">{{ o.acomp_rotulo }}</span>
+            {% if o.retorno_situacao == 'atrasado' %}<span class="orc-chip ret-atrasado"><i class="fas fa-triangle-exclamation"></i>Retorno atrasado · {{ o.acomp_retorno|date:"d/m" }}</span>
+            {% elif o.retorno_situacao == 'hoje' %}<span class="orc-chip ret-hoje"><i class="fas fa-phone"></i>Retorno hoje</span>
+            {% elif o.retorno_situacao == 'futuro' %}<span class="orc-chip ret-futuro"><i class="far fa-calendar"></i>Retorno {{ o.acomp_retorno|date:"d/m" }}</span>{% endif %}
+          </span>
+        </span>
+        <i class="fas fa-chevron-down text-gray-300 text-xs mt-1"></i>
+      </summary>
+      <div class="px-3 sm:px-4 pb-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <form method="post" action="{% url 'orcamentos:acompanhamento_salvar' o.pk %}" class="acp-form space-y-2.5 min-w-0">{% csrf_token %}
+          <input type="hidden" name="voltar" value="{{ voltar }}">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="min-w-0"><label class="orc-rotulo" for="st{{ o.pk }}">Status</label>
+              <select id="st{{ o.pk }}" name="status" class="orc-campo acp-status" data-atual="{{ o.acomp_status }}">
+                {% for v, rot in status_opcoes %}<option value="{{ v }}" {% if o.acomp_status == v %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+              </select></div>
+            <div class="min-w-0"><label class="orc-rotulo" for="rt{{ o.pk }}">Retorno ao cliente</label>
+              <input id="rt{{ o.pk }}" type="date" name="retorno" class="orc-campo" {% if o.retorno_situacao != 'atrasado' %}min="{{ hoje|date:'Y-m-d' }}" {% endif %}value="{{ o.acomp_retorno|date:'Y-m-d' }}"></div>
+          </div>
+          <div><label class="orc-rotulo" for="ob{{ o.pk }}">Observação</label>
+            <textarea id="ob{{ o.pk }}" name="observacao" class="orc-campo acp-obs" rows="3" maxlength="{{ limite_obs }}" placeholder="O que o cliente disse, o que ficou combinado…"></textarea>
+            <p class="acp-dica hidden text-[11px] text-red-600 mt-1">Conte por que a venda não saiu.</p></div>
+          <div class="flex flex-wrap gap-2">
+            <button class="flex-1 sm:flex-none px-4 py-2 rounded-lg bg-primary hover:bg-orange-600 text-white text-sm font-semibold"><i class="fas fa-check mr-1"></i>Salvar</button>
+            <a href="https://web.whatsapp.com/send?phone={{ o.numero }}" data-app="https://wa.me/{{ o.numero }}" target="_blank" rel="noopener" class="acp-wpp flex-1 sm:flex-none text-center px-4 py-2 rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold"><i class="fab fa-whatsapp mr-1"></i>Conversar</a>
+          </div>
+          <details class="text-xs"><summary class="cursor-pointer text-gray-500">Ver o orçamento enviado</summary>
+            <p class="mt-1.5 text-sm text-gray-700 whitespace-pre-wrap break-words rounded-xl bg-gray-50 p-3">{{ o.texto }}</p></details>
+        </form>
+        <div class="min-w-0">
+          <p class="orc-rotulo mb-1">Histórico</p>
+          <ol class="acp-hist text-xs text-gray-700">
+            {% for ev in o.eventos %}
+            <li class="py-1.5">
+              <p class="text-[11px] text-gray-500">{{ ev.criado_em|date:"d/m/Y H:i" }} · {{ ev.autor_nome|default:"—" }}</p>
+              {% if ev.status_para %}<p><span class="orc-chip st-{{ ev.status_de }}">{{ ev.status_de_display }}</span> <i class="fas fa-arrow-right text-gray-400 text-[10px]"></i> <span class="orc-chip st-{{ ev.status_para }}">{{ ev.status_para_display }}</span></p>{% endif %}
+              {% if ev.mudou_retorno %}<p class="mt-0.5"><i class="far fa-calendar text-gray-400 mr-1"></i>{% if ev.retorno_para %}Retorno {% if ev.retorno_de %}de {{ ev.retorno_de|date:"d/m/Y" }} para {% else %}em {% endif %}{{ ev.retorno_para|date:"d/m/Y" }}{% else %}Retorno {{ ev.retorno_de|date:"d/m/Y" }} retirado{% endif %}</p>{% endif %}
+              {% if ev.observacao %}<p class="mt-0.5 whitespace-pre-wrap break-words">{{ ev.observacao }}</p>{% endif %}
+            </li>
+            {% endfor %}
+            <li class="py-1.5"><p class="text-[11px] text-gray-500">{{ o.criado_em|date:"d/m/Y H:i" }} · {{ o.vendedor_nome|default:"—" }}</p><p><span class="orc-chip st-ENVIADO">Orçamento enviado</span></p></li>
+          </ol>
+        </div>
+      </div>
+    </details>
+  </article>
+  {% empty %}
+  <div class="orc-card px-5 py-12 text-center text-gray-400"><i class="fas fa-list-check text-gray-200 text-4xl mb-3 block"></i>Nenhum orçamento com esses filtros.</div>
+  {% endfor %}
+</div>
+
+{% if pagina.paginator.num_pages > 1 %}
+<div class="mt-3 flex items-center justify-between gap-2">
+  <span class="text-xs text-gray-400">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+  <div class="flex gap-1">
+    {% if pagina.has_previous %}<a href="?{{ qs }}&pagina={{ pagina.previous_page_number }}" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Anterior</a>{% endif %}
+    {% if pagina.has_next %}<a href="?{{ qs }}&pagina={{ pagina.next_page_number }}" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Próxima</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+  // Volta do salvar: abre o orçamento que acabou de mudar.
+  if (location.hash && /^#o\d+$/.test(location.hash)) {
+    var alvo = document.getElementById(location.hash.slice(1));
+    if (alvo) { var d = alvo.querySelector('details'); if (d) d.open = true; alvo.scrollIntoView({block: 'start'}); }
+  }
+  var celular = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  document.querySelectorAll('a.acp-wpp').forEach(function (a) { if (celular && a.dataset.app) a.href = a.dataset.app; });
+  // "Venda não realizada" pede o motivo.
+  document.querySelectorAll('form.acp-form').forEach(function (form) {
+    var st = form.querySelector('.acp-status'), obs = form.querySelector('.acp-obs'), dica = form.querySelector('.acp-dica');
+    function conferir() {
+      var pede = st.value === 'NAO_VENDA' && st.dataset.atual !== 'NAO_VENDA';
+      obs.required = pede; dica.classList.toggle('hidden', !pede);
+    }
+    st.addEventListener('change', conferir); conferir();
+  });
+})();
+</script>
+{% endblock %}
