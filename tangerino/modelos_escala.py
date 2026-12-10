@@ -532,15 +532,31 @@ def trocar_na_solides(modelo, inicio, autor):
 
 # ─── Grupos de escala por loja (09/12/2026) ─────────────────────────────────
 
+# Cores dos grupos (10/12/2026): "grupos de colaboradores estabelecendo folgas conjuntas, identificados por
+# cores diferentes". Dez tons fortes, legíveis com texto branco e no tema escuro.
+PALETA = ['#0E7490', '#7C3AED', '#DB2777', '#EA580C', '#16A34A', '#2563EB', '#CA8A04', '#DC2626', '#0D9488',
+          '#4F46E5']
+
+
+def cor_livre(setor_id, ignorar_pk=None):
+    """A primeira cor da paleta que nenhum grupo ativo da loja usa (todas usadas: a menos usada)."""
+    qs = ModeloEscala.objects.filter(setor_id=setor_id, inativo=False)
+    if ignorar_pk:
+        qs = qs.exclude(pk=ignorar_pk)
+    usadas = [m.cor_exibida for m in qs.only('id', 'cor')] if setor_id else []
+    return min(PALETA, key=lambda c: (usadas.count(c), PALETA.index(c)))
+
+
 def pessoas_elegiveis(setor_id):
-    """Quem pode entrar num grupo da loja ``setor_id``: PADRÃO, ativo, fora do GERENTES, com ela como setor principal."""
+    """Quem pode entrar num grupo da loja ``setor_id``: PADRÃO, ativo, com ela como setor principal.
+
+    GG e GO entram também (10/12/2026): a folga deles fica na escala, como a de todo mundo.
+    """
     from django.contrib.auth import get_user_model
 
-    from .escala import GERENTES_GROUP
     if not setor_id:
         return get_user_model().objects.none()
     return (get_user_model().objects.filter(hierarchy='PADRAO', is_active=True, sector_id=setor_id)
-            .exclude(communication_groups__name__iexact=GERENTES_GROUP)
             .select_related('sector').distinct().order_by('first_name', 'last_name'))
 
 

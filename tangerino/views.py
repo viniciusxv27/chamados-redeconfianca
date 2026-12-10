@@ -720,6 +720,8 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
             'modelo': modelo,
             'do_modelo': do_modelo,
             'setor_nome': (c.setor.name if c.setor_id else '') if avulsa else (c.sector.name if c.sector_id else ''),
+            'loja_id': c.setor_id if avulsa else c.sector_id,
+            'cor': modelo.cor_exibida if modelo is not None else '',
             'celulas': celulas,
             'minutos': minutos,
             'horas': minutos / 60,
@@ -728,6 +730,42 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
             'abaixo': minutos < meta,
         })
     return grade
+
+
+def _alertas_da_grade(grade, dias, semana_inicio, modelos=None):
+    """Papel (GG/GO) em cada linha e os alertas automáticos da semana (10/12/2026)."""
+    from users.models import Sector
+
+    from . import alertas_escala as al
+    papel = al.papeis([l['colaborador'] for l in grade if l['colaborador']])
+    for l in grade:
+        l['papel'] = papel.get(l['colaborador'].pk, '') if l['colaborador'] else ''
+    lojas = {l['loja_id'] for l in grade if l['loja_id']}
+    nomes = dict(Sector.objects.filter(pk__in=lojas).values_list('pk', 'name'))
+    anteriores = al.dias_anteriores([l['colaborador'].pk for l in grade if l['colaborador']], semana_inicio,
+                                    modelos or {})
+    alertas = al.calcular(grade, dias, horarios=al.horarios_das_lojas(lojas), anteriores=anteriores,
+                          nomes_lojas=nomes if len(lojas) > 1 else {})
+    por_linha = {}
+    for a in alertas:
+        if a['chave']:
+            por_linha.setdefault(a['chave'], []).append(a)
+    for l in grade:
+        l['alertas'] = por_linha.get(l['chave'], [])
+        l['dias_alerta'] = {a['data'] for a in l['alertas'] if a['data'] and a['tipo'] == 'jornada'}
+    return alertas
+
+
+def _grade_da_semana(user, semana_inicio, setor_id, acao='ver'):
+    """(grade, colaboradores, avulsas, modelos) da semana, como a tela mostra."""
+    from . import modelos_escala
+    dias = [semana_inicio + timedelta(days=i) for i in range(7)]
+    colaboradores = list(escala_svc.colaboradores_geridos(user, setor_id=setor_id or None, acao=acao))
+    mapa = _mapa_escala_dias([c.id for c in colaboradores], semana_inicio)
+    avulsas = list(escala_svc.avulsas_da_semana(user, semana_inicio, setor_id or None, acao=acao)
+                   .prefetch_related('dias'))
+    modelos = modelos_escala.modelos_das_pessoas([c.id for c in colaboradores])
+    return _montar_grade(colaboradores, dias, mapa, avulsas, modelos), colaboradores, avulsas, modelos
 
 
 @login_required
@@ -780,14 +818,21 @@ def escala(request):
 
     if pode_ver_grade:
         setor_id = (request.GET.get('setor') or '').strip()
-        colaboradores = list(escala_svc.colaboradores_geridos(
-            request.user, setor_id=setor_id or None, acao=acao_grade))
-        mapa = _mapa_escala_dias([c.id for c in colaboradores], semana_inicio)
-        avulsas = list(escala_svc.avulsas_da_semana(request.user, semana_inicio, setor_id or None, acao=acao_grade)
-                       .prefetch_related('dias'))
-        from . import modelos_escala
-        modelos = modelos_escala.modelos_das_pessoas([c.id for c in colaboradores])
-        contexto['grade'] = _montar_grade(colaboradores, dias, mapa, avulsas, modelos)
+        contexto['grade'], colaboradores, avulsas, modelos = _grade_da_semana(
+            request.user, semana_inicio, setor_id, acao_grade)
+        # Alertas automáticos e a folga da gerência (10/12/2026).
+        contexto['alertas'] = _alertas_da_grade(contexto['grade'], dias, semana_inicio, modelos)
+        from . import alertas_escala as _al
+        contexto['alertas_resumo'] = _al.resumo(contexto['alertas'])
+        contexto['alertas_tipos'] = _al.TIPOS
+        contexto['alertas_tipos_json'] = json.dumps(_al.TIPOS, ensure_ascii=False)
+        contexto['alertas_tem_horario'] = bool(_al.horarios_das_lojas({l['loja_id'] for l in contexto['grade']}))
+        if hoje in dias:
+            i_hoje = dias.index(hoje)
+            contexto['gerencia_de_folga'] = [
+                l for l in contexto['grade']
+                if l.get('papel') and l['celulas'][i_hoje]['tipo'] in ('FOLGA', 'FERIADO')]
+        contexto['sinalizacoes'] = _sinalizacoes_abertas(request.user, semana_inicio, setor_id)
         if pode_gerenciar:
             ed_colabs = set(escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None, acao='editar')
                             .values_list('id', flat=True))
@@ -942,6 +987,252 @@ def escala_salvar(request):
         messages.info(request, f'{cancelados_dp} escala(s) voltaram a ficar iguais ao modelo: o pedido ao '
                                'Departamento Pessoal foi cancelado.')
     return redirect(_url_da_escala(semana_inicio, request.POST.get('setor')))
+
+
+def _exige(area, acao='ver', rede=False):
+    """Trava das telas de grupos/Sólides pela regra única (``escala.lojas_permitidas``, 09/12/2026).
+
+    ``rede``: só quem tem a ``area`` em todas as lojas (importar e ligar pessoas pela Sólides mexem na rede).
+    """
+    from functools import wraps
+
+    def decorador(view):
+        @wraps(view)
+        def _view(request, *args, **kwargs):
+            lojas = escala_svc.lojas_permitidas(request.user, area, acao)
+            if (rede and lojas != escala_svc.TODAS) or not lojas:
+                messages.error(request, 'Você não tem acesso a esta parte da escala. Peça ao SUPERADMIN.')
+                return redirect('tangerino:escala')
+            return view(request, *args, **kwargs)
+        return login_required(_view)
+    return decorador
+
+
+def _sinalizacoes_abertas(user, semana_inicio, setor_id=''):
+    """Sinalizações do DP ainda sem correção, nas lojas que ``user`` vê na escala desta semana."""
+    from .models import SinalizacaoEscala
+    lojas = escala_svc.lojas_permitidas(user, 'semana', 'ver')
+    qs = SinalizacaoEscala.objects.filter(semana_inicio=semana_inicio, corrigida_em__isnull=True).select_related(
+        'setor', 'criado_por')
+    if lojas != escala_svc.TODAS:
+        qs = qs.filter(setor_id__in=lojas)
+    if str(setor_id).isdigit():
+        qs = qs.filter(setor_id=int(setor_id))
+    saida = list(qs)
+    for x in saida:
+        x.pode_corrigir = _pode_corrigir(user, x)
+    return saida
+
+
+def _pode_corrigir(user, sinalizacao):
+    return (escala_svc.pode(user, 'semana', 'editar', sinalizacao.setor_id)
+            or escala_svc.pode(user, 'pedidos', 'editar', sinalizacao.setor_id))
+
+
+@login_required
+@require_POST
+def escala_alertas(request):
+    """Alertas ao vivo: recalcula com o que está digitado na grade, antes de salvar (10/12/2026)."""
+    if not escala_svc.pode_ver_semana(request.user):
+        return JsonResponse({'erro': 'sem acesso'}, status=403)
+    try:
+        semana_inicio = escala_svc.monday_of(date.fromisoformat(request.POST['inicio']))
+    except (KeyError, ValueError):
+        return JsonResponse({'erro': 'semana inválida'}, status=400)
+    from .models import minutos_do_dia
+    dias = [semana_inicio + timedelta(days=i) for i in range(7)]
+    setor_id = (request.POST.get('setor') or '').strip()
+    grade, _c, _a, modelos = _grade_da_semana(request.user, semana_inicio, setor_id, 'ver')
+    enviados = set(request.POST.getlist('colaborador')) | {f'a{v}' for v in request.POST.getlist('avulsa')}
+    for linha in grade:
+        uid = linha['chave']
+        if uid not in enviados:
+            continue
+        total = 0
+        for c in linha['celulas']:
+            iso = c['data'].isoformat()
+            tipo = (request.POST.get(f'tipo_{uid}_{iso}') or '').upper()
+            campos = {k: parse_time(request.POST.get(f'{k}_{uid}_{iso}') or '')
+                      for k in ('entrada', 'saida_almoco', 'volta_almoco', 'saida')}
+            if tipo in ('FOLGA', 'FERIADO'):
+                campos = dict.fromkeys(campos)
+            elif any(campos.values()):
+                tipo = 'TRABALHO'
+            c.update(campos, tipo=tipo)
+            total += minutos_do_dia(campos['entrada'], campos['saida_almoco'], campos['volta_almoco'],
+                                    campos['saida'], tipo in ('FOLGA', 'FERIADO'))
+        linha['minutos'] = total
+    from . import alertas_escala as al
+    alertas = _alertas_da_grade(grade, dias, semana_inicio, modelos)
+    return JsonResponse({'alertas': [dict(a, data=a['data'].isoformat() if a['data'] else None) for a in alertas],
+                         'resumo': al.resumo(alertas)})
+
+
+@login_required
+@require_POST
+def escala_sinalizacao_corrigida(request, pk):
+    """A loja avisa que corrigiu o que o DP apontou."""
+    from .models import SinalizacaoEscala
+    s = get_object_or_404(SinalizacaoEscala, pk=pk)
+    if not _pode_corrigir(request.user, s):
+        messages.error(request, 'Você não edita a escala desta loja.')
+    elif s.corrigida_em is None:
+        s.corrigida_em = timezone.now()
+        s.corrigida_por = request.user
+        s.save(update_fields=['corrigida_em', 'corrigida_por'])
+        messages.success(request, 'Pronto: o Departamento Pessoal vai ver que a escala foi corrigida.')
+    destino = request.POST.get('voltar') or ''
+    if not destino.startswith('/ponto/'):
+        destino = _url_da_escala(s.semana_inicio, s.setor_id)
+    return redirect(destino)
+
+
+DIAS_SEMANA_NOMES = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
+
+
+@_exige('grupos', 'ver')
+def escala_lojas(request):
+    """Horário de cada loja (rua: horário único; shopping: 2 turnos) — 10/12/2026."""
+    from . import alertas_escala as al
+    ver = escala_svc.lojas_permitidas(request.user, 'grupos', 'ver')
+    editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
+    lojas = [x for x in _lojas_qs(ver) if x.name.lower().startswith('loja')] or list(_lojas_qs(ver))
+    horarios = al.horarios_das_lojas([x.pk for x in lojas])
+    cartoes = []
+    for x in lojas:
+        hl = horarios.get(x.pk)
+        dias = [{'nome': DIAS_SEMANA_NOMES[i][:3], 'faixa': hl['dias'][i] if hl else None} for i in range(7)]
+        cartoes.append({'setor': x, 'horario': hl, 'dias': dias,
+                        'pode_editar': editar == escala_svc.TODAS or x.pk in editar})
+    return render(request, 'tangerino/escala_lojas.html', {
+        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'cartoes': cartoes,
+        'configuradas': sum(1 for c in cartoes if c['horario']),
+        'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
+    })
+
+
+@_exige('grupos', 'editar')
+def escala_loja_form(request, setor_id):
+    """Tipo da loja e o horário de abrir e fechar de cada dia."""
+    from users.models import Sector
+
+    from .models import HorarioLoja, HorarioLojaDia
+    setor = get_object_or_404(Sector, pk=setor_id)
+    if not escala_svc.pode(request.user, 'grupos', 'editar', setor.pk):
+        messages.error(request, 'Você não edita o horário desta loja.')
+        return redirect('tangerino:escala_lojas')
+    hl = HorarioLoja.objects.filter(setor=setor).first()
+    if request.method == 'POST':
+        p = request.POST
+        tipo = p.get('tipo') if p.get('tipo') in (HorarioLoja.RUA, HorarioLoja.SHOPPING) else HorarioLoja.RUA
+        linhas, erros = [], []
+        for i in range(7):
+            fechada = p.get(f'd{i}_fechada') == 'on'
+            abre, fecha = parse_time(p.get(f'd{i}_abre') or ''), parse_time(p.get(f'd{i}_fecha') or '')
+            if not fechada and not (abre and fecha):
+                fechada = True
+            if not fechada and fecha <= abre:
+                erros.append(f'{DIAS_SEMANA_NOMES[i]}: a loja precisa abrir antes de fechar.')
+            linhas.append((i, fechada, None if fechada else abre, None if fechada else fecha))
+        if erros:
+            for e in erros:
+                messages.error(request, e)
+        else:
+            with transaction.atomic():
+                hl, _ = HorarioLoja.objects.update_or_create(setor=setor, defaults={
+                    'tipo': tipo, 'atualizado_por': request.user})
+                for i, fechada, abre, fecha in linhas:
+                    HorarioLojaDia.objects.update_or_create(horario=hl, dia_semana=i, defaults={
+                        'fechada': fechada, 'abre': abre, 'fecha': fecha})
+            messages.success(request, f'Horário de {setor.name} salvo.')
+            return redirect('tangerino:escala_lojas')
+        dias = [{'i': i, 'nome': DIAS_SEMANA_NOMES[i], 'fechada': f, 'abre': a, 'fecha': b}
+                for i, f, a, b in linhas]
+        tipo_atual = tipo
+    else:
+        por_dia = {d.dia_semana: d for d in hl.dias.all()} if hl else {}
+        dias = [{'i': i, 'nome': DIAS_SEMANA_NOMES[i], 'fechada': por_dia[i].fechada if i in por_dia else False,
+                 'abre': por_dia[i].abre if i in por_dia else None,
+                 'fecha': por_dia[i].fecha if i in por_dia else None} for i in range(7)]
+        tipo_atual = hl.tipo if hl else ''
+    return render(request, 'tangerino/escala_loja_form.html', {
+        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'setor': setor, 'dias': dias, 'tipo': tipo_atual,
+        'novo': hl is None, 'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
+    })
+
+
+@_exige('pedidos', 'ver')
+def escala_irregularidades(request):
+    """Painel do DP: alertas da escala de cada loja na semana e a sinalização para a loja corrigir."""
+    from users.models import Sector
+
+    from . import alertas_escala as al
+    from .models import SinalizacaoEscala
+    hoje = timezone.localdate()
+    try:
+        base = date.fromisoformat(request.GET.get('inicio') or request.POST.get('inicio') or '')
+    except ValueError:
+        base = hoje
+    semana_inicio = escala_svc.monday_of(base)
+    dias = [semana_inicio + timedelta(days=i) for i in range(7)]
+    lojas_ver = escala_svc.lojas_permitidas(request.user, 'pedidos', 'ver')
+
+    if request.method == 'POST':
+        sid = request.POST.get('setor') or ''
+        texto = (request.POST.get('texto') or '').strip()[:2000]
+        if not (sid.isdigit() and escala_svc.pode(request.user, 'pedidos', 'editar', int(sid))):
+            messages.error(request, 'Você não sinaliza a escala desta loja.')
+        elif not texto:
+            messages.error(request, 'Escreva o que a loja precisa corrigir.')
+        else:
+            SinalizacaoEscala.objects.create(setor_id=int(sid), semana_inicio=semana_inicio, texto=texto,
+                                             criado_por=request.user)
+            messages.success(request, 'Sinalizado: a loja vê o aviso no topo da escala da semana.')
+        return redirect(f"{reverse('tangerino:escala_irregularidades')}?inicio={semana_inicio.isoformat()}")
+
+    pessoas = list(escala_svc.pessoas_das_lojas(lojas_ver))
+    mapa = _mapa_escala_dias([c.id for c in pessoas], semana_inicio)
+    from . import modelos_escala
+    modelos = modelos_escala.modelos_das_pessoas([c.id for c in pessoas])
+    from .models import Escala as _Escala
+    avulsas = _Escala.objects.filter(semana_inicio=semana_inicio, colaborador__isnull=True).select_related('setor')
+    if lojas_ver != escala_svc.TODAS:
+        avulsas = avulsas.filter(setor_id__in=lojas_ver)
+    grade = _montar_grade(pessoas, dias, mapa, list(avulsas.prefetch_related('dias')), modelos)
+    alertas = _alertas_da_grade(grade, dias, semana_inicio, modelos)
+    sinal = {}
+    for s in SinalizacaoEscala.objects.filter(semana_inicio=semana_inicio).select_related(
+            'criado_por', 'corrigida_por').order_by('criado_em'):
+        sinal.setdefault(s.setor_id, []).append(s)
+    nomes = {x.pk: x for x in Sector.objects.filter(pk__in={l['loja_id'] for l in grade if l['loja_id']})}
+    por_loja = {}
+    # Só entra loja com alguém escalado na semana (ou já sinalizada): setor de escritório sem escala fica de fora.
+    com_escala = {l['loja_id'] for l in grade if l['minutos']} | set(sinal)
+    for l in grade:
+        if l['loja_id'] in nomes and l['loja_id'] in com_escala:
+            por_loja.setdefault(l['loja_id'], {'pessoas': 0, 'alertas': []})['pessoas'] += 1
+    for a in alertas:
+        if a['loja_id'] in por_loja:
+            por_loja[a['loja_id']]['alertas'].append(a)
+    lojas = []
+    for sid, info in por_loja.items():
+        r = al.resumo(info['alertas'])
+        lojas.append({'setor': nomes[sid], 'pessoas': info['pessoas'], 'alertas': info['alertas'],
+                      'total': r['total'], 'resumo': r, 'sinalizacoes': sinal.get(sid, []),
+                      'aberta': any(s.corrigida_em is None for s in sinal.get(sid, [])),
+                      'pode_sinalizar': escala_svc.pode(request.user, 'pedidos', 'editar', sid),
+                      'sugestao': '\n'.join('• ' + a['texto'] for a in info['alertas'][:12])})
+    lojas.sort(key=lambda x: (-x['total'], x['setor'].name))
+    resumo = al.resumo(alertas)
+    return render(request, 'tangerino/escala_irregularidades.html', {
+        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'lojas': lojas, 'resumo': resumo,
+        'tipos': al.TIPOS, 'semana_inicio': semana_inicio, 'semana_fim': semana_inicio + timedelta(days=6),
+        'semana_anterior': (semana_inicio - timedelta(days=7)).isoformat(),
+        'semana_proxima': (semana_inicio + timedelta(days=7)).isoformat(),
+        'lojas_com_alerta': sum(1 for x in lojas if x['total']),
+        'pode_ver_semana': escala_svc.pode_ver_semana(request.user),
+        'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
+    })
 
 
 def _url_da_escala(semana_inicio, setor=None):
@@ -1141,25 +1432,6 @@ def escala_gestores(request):
 
 # ─── Modelos de escala ligados à Sólides (09/12/2026) ────────────────────────
 
-def _exige(area, acao='ver', rede=False):
-    """Trava das telas de grupos/Sólides pela regra única (``escala.lojas_permitidas``, 09/12/2026).
-
-    ``rede``: só quem tem a ``area`` em todas as lojas (importar e ligar pessoas pela Sólides mexem na rede).
-    """
-    from functools import wraps
-
-    def decorador(view):
-        @wraps(view)
-        def _view(request, *args, **kwargs):
-            lojas = escala_svc.lojas_permitidas(request.user, area, acao)
-            if (rede and lojas != escala_svc.TODAS) or not lojas:
-                messages.error(request, 'Você não tem acesso a esta parte da escala. Peça ao SUPERADMIN.')
-                return redirect('tangerino:escala')
-            return view(request, *args, **kwargs)
-        return login_required(_view)
-    return decorador
-
-
 _so_gestor_global = _exige('grupos', 'editar', rede=True)
 
 
@@ -1330,6 +1602,11 @@ def escala_modelo_form(request, pk=None):
         for campo in ('padrao_empresa', 'ignorar_feriado', 'intervalo_pre_assinalado', 'intrajornada_na_folha',
                       'inativo'):
             setattr(modelo, campo, p.get(campo) == 'on')
+        cor = (p.get('cor') or '').strip().upper()
+        if cor in modelos_escala.PALETA:
+            modelo.cor = cor
+        elif not modelo.cor:
+            modelo.cor = modelos_escala.cor_livre(setor_id, modelo.pk)
         modelo.atualizado_por = request.user
         erros = [] if modelo.nome else ['Dê um nome ao grupo.']
         if setor_id is None and not (na_rede and modelo.pk and modelo.origem == 'solides'):
@@ -1394,7 +1671,15 @@ def escala_modelo_form(request, pk=None):
     mudou = modelos_escala.mudou_de_loja(modelo) if modelo.pk else set()
     for x in pessoas:
         x['mudou'] = x['u'].id in mudou
+    from . import alertas_escala as _al
+    horarios = _al.horarios_das_lojas([x.pk for x in lojas_editaveis])
+    horarios_json = json.dumps({str(k): {'tipo': v['tipo'], 'dias': {
+        str(i): ([f.strftime('%H:%M') for f in faixa] if faixa else None) for i, faixa in v['dias'].items()}}
+        for k, v in horarios.items()})
     return render(request, 'tangerino/escala_modelo_form.html', {
+        'paleta': modelos_escala.PALETA, 'horarios_json': horarios_json,
+        'cor_atual': (request.POST.get('cor') if request.method == 'POST' and request.POST.get('cor')
+                      in modelos_escala.PALETA else (modelo.cor or modelos_escala.cor_livre(setor_id, modelo.pk))),
         'lojas_editaveis': lojas_editaveis, 'setor_id': setor_id, 'na_rede': na_rede,
         'gravacao_ligada': modelos_escala.gravacao_ligada(),
         'pode_gravar': modelos_escala.pode_gravar(request.user, modelo.setor_id), 'pode_ligar': pode_ligar,

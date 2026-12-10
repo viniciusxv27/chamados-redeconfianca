@@ -138,9 +138,10 @@ def setores_do_gerente(user):
 def colaboradores_geridos(user, setor_id=None, acao='editar'):
     """Colaboradores que ``user`` pode escalar, opcionalmente filtrados por setor.
 
-    Sempre PADRÃO, ativos e fora do grupo GERENTES — ninguém monta a escala de
-    outro gerente. O gestor global vê todos; o gerente de loja, só os que
-    dividem setor com ele.
+    Sempre PADRÃO e ativos. Desde 10/12/2026 o gerente da loja (GG) e o gerente
+    operacional (GO) também entram ("Inclusão dos GGs e GOs na escala para
+    acompanhamento e controle geral"). O gestor global vê todos; o gerente de
+    loja, só os que dividem setor com ele.
     """
     from users.models import User as U
 
@@ -149,8 +150,7 @@ def colaboradores_geridos(user, setor_id=None, acao='editar'):
     except (TypeError, ValueError):
         setor_id = None
 
-    qs = (U.objects.filter(hierarchy='PADRAO', is_active=True)
-          .exclude(communication_groups__name__iexact=GERENTES_GROUP))
+    qs = U.objects.filter(hierarchy='PADRAO', is_active=True)
 
     setores = lojas_permitidas(user, 'semana', acao)
     if setores == TODAS:
@@ -163,6 +163,17 @@ def colaboradores_geridos(user, setor_id=None, acao='editar'):
         qs = qs.filter(Q(sector_id__in=alvo) | Q(sectors__id__in=alvo))
 
     return qs.select_related('sector').distinct().order_by('first_name', 'last_name')
+
+
+def pessoas_das_lojas(lojas):
+    """Quem entra na escala das ``lojas`` (``TODAS`` ou conjunto de ids): PADRÃO e ativos (GG e GO inclusive)."""
+    from users.models import User as U
+    qs = U.objects.filter(hierarchy='PADRAO', is_active=True)
+    if lojas != TODAS:
+        if not lojas:
+            return U.objects.none()
+        qs = qs.filter(sector_id__in=lojas)
+    return qs.select_related('sector').order_by('first_name', 'last_name')
 
 
 def setores_para_filtro(user, acao='ver'):
@@ -235,7 +246,9 @@ def usuarios_para_atrelar(user, setor_id):
     alvo = setores_alvo(user, setor_id)
     if alvo is not None and setor_id not in alvo:
         return U.objects.none()
-    return colaboradores_geridos(user, setor_id=setor_id).filter(Q(sector_id=setor_id) | Q(sectors__id=setor_id))
+    # GG e GO entram na escala desde 10/12/2026, mas a pessoa sem cadastro é alguém novo: não vira o gerente.
+    return (colaboradores_geridos(user, setor_id=setor_id).filter(Q(sector_id=setor_id) | Q(sectors__id=setor_id))
+            .exclude(communication_groups__name__iexact=GERENTES_GROUP))
 
 
 def atrelar_avulsa(avulsa, usuario, autor=None):

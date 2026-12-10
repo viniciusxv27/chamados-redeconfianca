@@ -1126,6 +1126,8 @@ class ModeloEscala(models.Model):
     intrajornada_na_folha = models.BooleanField(default=False, db_default=False,
                                                 verbose_name='Mostrar intrajornada na folha de ponto')
     inativo = models.BooleanField(default=False, db_default=False, verbose_name='Inativo')
+    # Cor que identifica o grupo na escala (10/12/2026); vazio = cor automática pela paleta.
+    cor = models.CharField(max_length=7, blank=True, default='', db_default='', verbose_name='Cor')
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+')
     atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -1140,6 +1142,11 @@ class ModeloEscala(models.Model):
 
     def __str__(self):
         return self.nome
+
+    @property
+    def cor_exibida(self):
+        from .modelos_escala import PALETA
+        return self.cor or PALETA[(self.pk or 0) % len(PALETA)]
 
     def dias_por_semana(self):
         """{0..6 (segunda..domingo): ModeloEscalaDia} — dia sem linha é folga."""
@@ -1330,3 +1337,60 @@ class AcessoEscala(models.Model):
 
     def __str__(self):
         return f'{self.user} · {len(self.permissoes or [])} permissão(ões)'
+
+
+class HorarioLoja(models.Model):
+    """Horário de funcionamento da loja, para encaixar os grupos e alertar a loja descoberta (10/12/2026).
+
+    Loja de rua trabalha em horário único; loja de shopping, em dois turnos (abertura e fechamento).
+    """
+    RUA = 'RUA'
+    SHOPPING = 'SHOPPING'
+    TIPOS = [(RUA, 'Loja de rua (horário único)'), (SHOPPING, 'Loja de shopping (2 turnos)')]
+
+    setor = models.OneToOneField('users.Sector', on_delete=models.CASCADE, related_name='horario_escala',
+                                 verbose_name='Loja')
+    tipo = models.CharField(max_length=10, choices=TIPOS, default=RUA, verbose_name='Tipo de loja')
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Horário da loja'
+        verbose_name_plural = 'Horários das lojas'
+
+    def __str__(self):
+        return f'{self.setor} ({self.get_tipo_display()})'
+
+
+class HorarioLojaDia(models.Model):
+    horario = models.ForeignKey(HorarioLoja, on_delete=models.CASCADE, related_name='dias')
+    dia_semana = models.PositiveSmallIntegerField(choices=ModeloEscalaDia.DIAS)
+    fechada = models.BooleanField(default=False)
+    abre = models.TimeField(null=True, blank=True)
+    fecha = models.TimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['dia_semana']
+        constraints = [models.UniqueConstraint(fields=['horario', 'dia_semana'], name='horario_loja_dia_unico')]
+
+
+class SinalizacaoEscala(models.Model):
+    """O DP aponta uma irregularidade na escala de uma loja numa semana; a loja marca quando corrigir."""
+    setor = models.ForeignKey('users.Sector', on_delete=models.CASCADE, related_name='+', verbose_name='Loja')
+    semana_inicio = models.DateField(db_index=True)
+    texto = models.TextField(verbose_name='O que corrigir')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    corrigida_em = models.DateTimeField(null=True, blank=True)
+    corrigida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+')
+
+    class Meta:
+        verbose_name = 'Sinalização do DP na escala'
+        verbose_name_plural = 'Sinalizações do DP na escala'
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return f'{self.setor} — semana de {self.semana_inicio:%d/%m}'

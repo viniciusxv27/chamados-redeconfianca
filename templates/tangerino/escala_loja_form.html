@@ -1,0 +1,79 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}Horário — {{ setor.name }}{% endblock %}
+{% block tg_cabecalho %}Horário da loja{% endblock %}
+{% block tg_subtitulo %}{{ setor.name }}{% endblock %}
+
+{% block extra_css %}{{ block.super }}
+<style>
+    .hl-linha { display: grid; grid-template-columns: 7rem auto 1fr 1fr; gap: .75rem; align-items: center; padding: .5rem 0; border-top: 1px solid #F3F4F6; transition: opacity .2s; }
+    .hl-linha.fechada .hl-hora { opacity: .35; pointer-events: none; }
+    .hl-hora input { width: 100%; border: 1px solid #D1D5DB; border-radius: .6rem; padding: .4rem .55rem; font-size: .9rem; font-variant-numeric: tabular-nums; }
+    @media (max-width: 640px) { .hl-linha { grid-template-columns: 1fr auto; } .hl-hora { grid-column: span 1; } }
+    html.dark .hl-linha { border-color: rgba(255, 255, 255, .06); }
+    html.dark .hl-hora input { background: #111827; border-color: #374151; color: #F9FAFB; }
+</style>
+{% endblock %}
+
+{% block tg_conteudo %}
+{% include '_rc_animacoes.html' %}
+{% include 'tangerino/_escala_vivo.html' %}
+<form method="post" class="max-w-3xl space-y-4" id="hlForm">
+    {% csrf_token %}
+    <section class="tg-card p-4 rc-surge">
+        <a href="{% url 'tangerino:escala_lojas' %}" class="text-xs text-cyan-700 hover:underline"><i class="fas fa-arrow-left mr-1"></i>Todas as lojas</a>
+        <h2 class="text-lg font-extrabold text-gray-900 mt-1"><i class="fas fa-store text-cyan-600 mr-1.5"></i>{{ setor.name }}</h2>
+        <p class="text-xs font-semibold text-gray-600 mt-3 mb-1.5">Tipo da loja</p>
+        <div class="ev-seg" role="radiogroup" aria-label="Tipo da loja">
+            <label><input type="radio" name="tipo" value="RUA" {% if tipo != 'SHOPPING' %}checked{% endif %}><span><i class="fas fa-road mr-1"></i>Rua · horário único</span></label>
+            <label><input type="radio" name="tipo" value="SHOPPING" {% if tipo == 'SHOPPING' %}checked{% endif %}><span><i class="fas fa-building mr-1"></i>Shopping · 2 turnos</span></label>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 mt-3">
+            <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Preencher com o padrão:</span>
+            <button type="button" class="ev-preset" data-padrao="RUA" title="seg–sex 08–18, sáb 08–13, dom fechada">Rua</button>
+            <button type="button" class="ev-preset" data-padrao="SHOPPING" title="seg–sáb 10–22, dom 14–20">Shopping</button>
+        </div>
+    </section>
+    <section class="tg-card p-4 rc-surge">
+        <h3 class="text-sm font-bold text-gray-900"><i class="fas fa-clock text-cyan-600 mr-1.5"></i>Abre e fecha</h3>
+        {% for d in dias %}
+        <div class="hl-linha {% if d.fechada %}fechada{% endif %}" id="hlDia{{ d.i }}">
+            <b class="text-sm text-gray-800">{{ d.nome }}</b>
+            <label class="inline-flex items-center gap-2 text-xs text-gray-600"><input type="checkbox" name="d{{ d.i }}_fechada" class="ev-chave" {% if d.fechada %}checked{% endif %}>fechada</label>
+            <label class="hl-hora text-[11px] font-semibold text-gray-500">ABRE<input type="time" name="d{{ d.i }}_abre" value="{{ d.abre|time:'H:i' }}"></label>
+            <label class="hl-hora text-[11px] font-semibold text-gray-500">FECHA<input type="time" name="d{{ d.i }}_fecha" value="{{ d.fecha|time:'H:i' }}"></label>
+        </div>
+        {% endfor %}
+    </section>
+    <div class="flex items-center justify-end gap-3">
+        <a href="{% url 'tangerino:escala_lojas' %}" class="text-sm text-gray-500 hover:underline">Cancelar</a>
+        <button class="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-bold hover:bg-cyan-700"><i class="fas fa-check mr-1"></i>Salvar horário</button>
+    </div>
+</form>
+<script>
+(function () {
+    var form = document.getElementById('hlForm');
+    var PADRAO = {RUA: [['08:00', '18:00'], ['08:00', '18:00'], ['08:00', '18:00'], ['08:00', '18:00'], ['08:00', '18:00'], ['08:00', '13:00'], null],
+                  SHOPPING: [['10:00', '22:00'], ['10:00', '22:00'], ['10:00', '22:00'], ['10:00', '22:00'], ['10:00', '22:00'], ['10:00', '22:00'], ['14:00', '20:00']]};
+    function pintar() {
+        for (var i = 0; i < 7; i++) document.getElementById('hlDia' + i).classList.toggle('fechada', form.elements['d' + i + '_fechada'].checked);
+    }
+    form.addEventListener('change', pintar);
+    document.querySelectorAll('[data-padrao]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var p = PADRAO[b.dataset.padrao];
+            form.querySelector('input[name=tipo][value="' + b.dataset.padrao + '"]').checked = true;
+            p.forEach(function (faixa, i) {
+                setTimeout(function () {
+                    form.elements['d' + i + '_fechada'].checked = !faixa;
+                    form.elements['d' + i + '_abre'].value = faixa ? faixa[0] : '';
+                    form.elements['d' + i + '_fecha'].value = faixa ? faixa[1] : '';
+                    pintar();
+                    if (window.EV) EV.flash(document.getElementById('hlDia' + i));
+                }, window.EV && EV.calmo ? 0 : i * 60);
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}

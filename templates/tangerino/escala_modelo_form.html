@@ -35,6 +35,16 @@ html.dark .ev-mini a.folga { background: rgba(255,255,255,.06); color: #9CA3AF; 
 @media (max-width: 640px) { .me-dia { grid-template-columns: 1fr; } }
 html.dark .me-turno { background: transparent; border-color: rgba(255,255,255,.12); }
 html.dark .me-turno input[type=time] { background: transparent; border-color: rgba(255,255,255,.15); color: inherit; }
+    .me-cor { cursor: pointer; }
+    .me-cor span { display: block; width: 2rem; height: 2rem; border-radius: 999px; background: var(--cor); box-shadow: 0 0 0 2px #fff, 0 0 0 3px transparent; transition: transform .15s, box-shadow .15s; }
+    .me-cor:hover span { transform: scale(1.1); }
+    .me-cor input:checked + span { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--cor); transform: scale(1.08); }
+    .me-cor input:focus-visible + span { outline: 2px solid #0891B2; outline-offset: 4px; }
+    html.dark .me-cor span { box-shadow: 0 0 0 2px #111827; }
+    html.dark .me-cor input:checked + span { box-shadow: 0 0 0 3px #111827, 0 0 0 5px var(--cor); }
+    .me-total.me-passou { color: #B91C1C; font-weight: 700; }
+    .me-dia.me-alerta { box-shadow: inset 4px 0 0 #F87171; }
+    #evEncaixe:not(.hidden) { display: flex; }
 </style>
 {% endblock %}
 
@@ -100,6 +110,12 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                 <button type="button" class="ev-preset" data-preset="42" title="seg–sex 08–12 · 13–17, sáb 08–10, dom folga">42h</button>
                 <button type="button" class="ev-preset" data-preset="44" title="seg–sex 08–12 · 13–17, sáb 08–12, dom folga">44h</button>
             </div>
+            <div class="hidden flex-wrap items-center gap-1.5" id="evEncaixe">
+                <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1"><i class="fas fa-store mr-1"></i>Encaixar na loja <span id="evEncaixeTipo" class="normal-case font-bold text-cyan-700"></span>:</span>
+                <button type="button" class="ev-preset" data-encaixe="unico" title="Abre e fecha a loja, com 1h de almoço">Turno único</button>
+                <button type="button" class="ev-preset" data-encaixe="abertura" title="Abre a loja e sai depois de 8h de trabalho (1h de almoço)">Abertura</button>
+                <button type="button" class="ev-preset" data-encaixe="fechamento" title="Entra 9h antes de fechar e fecha a loja (1h de almoço)">Fechamento</button>
+            </div>
             <div class="ev-mini flex-1" id="evMini" aria-label="Prévia da semana">
                 {% for d in dias_form %}<a href="#meDia{{ d.dia }}" data-mini="{{ d.dia }}"><b>{{ d.nome|slice:":3" }}</b><span>—</span></a>{% endfor %}
             </div>
@@ -133,6 +149,12 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                 <input name="descricao" value="{{ modelo.descricao }}" maxlength="300" placeholder="Ex.: consultores que abrem a loja"
                        class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
         </div>
+        <fieldset class="text-sm">
+            <legend class="text-xs font-semibold text-gray-600">Cor do grupo <span class="font-normal text-gray-400">— identifica o grupo e a folga dele na escala</span></legend>
+            <div class="me-cores mt-1.5 flex flex-wrap gap-2">
+                {% for c in paleta %}<label class="me-cor" style="--cor: {{ c }}" title="{{ c }}"><input type="radio" name="cor" value="{{ c }}" {% if c == cor_atual %}checked{% endif %} class="sr-only"><span></span></label>{% endfor %}
+            </div>
+        </fieldset>
         <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Escala correspondente na Sólides</span>
             <select name="tangerino_id" {% if not pode_ligar %}disabled title="Quem liga o grupo à Sólides é o DP (ou quem tem o envio para a Sólides liberado)"{% endif %} class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
                 <option value="">— ainda não existe na Sólides (o DP cria) —</option>
@@ -238,7 +260,10 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                 });
                 if (dentro) m -= (fi - ii);
             }
-            dia.querySelector('.me-total').textContent = folga ? 'folga' : (m ? hhmm(m) : 'sem horário (vira folga)');
+            var passou = !folga && m > 504;  // 8h24 por dia (alerta da escala, 10/12/2026)
+            dia.querySelector('.me-total').textContent = folga ? 'folga' : (m ? hhmm(m) + (passou ? ' · passa de 8h24' : '') : 'sem horário (vira folga)');
+            dia.querySelector('.me-total').classList.toggle('me-passou', passou);
+            dia.classList.toggle('me-alerta', passou);
             var mini = document.querySelector('[data-mini="' + n + '"]');
             if (mini) {
                 var vazio = folga || !m;
@@ -302,6 +327,45 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
             });
         });
     });
+    // Encaixar no horário da loja (rua: turno único; shopping: abertura e fechamento) — 10/12/2026.
+    var HORARIOS = {{ horarios_json|safe }};
+    function hm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+    function mostrarEncaixe() {
+        var hl = HORARIOS[(form.elements.setor || {}).value || ''], caixa = document.getElementById('evEncaixe');
+        caixa.classList.toggle('hidden', !hl);
+        if (!hl) return;
+        document.getElementById('evEncaixeTipo').textContent = hl.tipo === 'SHOPPING' ? '(shopping)' : '(rua)';
+        caixa.querySelector('[data-encaixe="unico"]').hidden = hl.tipo === 'SHOPPING';
+        caixa.querySelector('[data-encaixe="abertura"]').hidden = hl.tipo !== 'SHOPPING';
+        caixa.querySelector('[data-encaixe="fechamento"]').hidden = hl.tipo !== 'SHOPPING';
+    }
+    document.querySelectorAll('[data-encaixe]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var hl = HORARIOS[form.elements.setor.value], modo = b.dataset.encaixe;
+            if (!hl) return;
+            var temAlgo = [].some.call(form.querySelectorAll('.me-turnos input[type=time]'), function (i) { return i.value; });
+            if (temAlgo && !confirm('Trocar os horários da semana pelo turno "' + b.textContent.trim() + '" da loja?')) return;
+            [0, 1, 2, 3, 4, 5, 6].forEach(function (n, ordem) {
+                setTimeout(function () {
+                    var faixa = hl.dias[String(n)], t = null;
+                    if (faixa) {
+                        var a = minutos(faixa[0]), f = minutos(faixa[1]);
+                        if (f - a <= 360) t = [a, f, null, null];
+                        else if (modo === 'abertura') t = [a, a + 240, a + 300, Math.min(a + 540, f)];
+                        else if (modo === 'fechamento') { var ini = Math.max(f - 540, a); t = [ini, ini + 240, ini + 300, f]; }
+                        else t = [a, a + 240, a + 300, f];
+                    }
+                    form.elements['d' + n + '_folga'].checked = !t;
+                    ['entrada1', 'saida1', 'entrada2', 'saida2'].forEach(function (c, i) { form.elements['d' + n + '_' + c].value = t && t[i] !== null ? hm(t[i]) : ''; });
+                    ['entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim'].forEach(function (c) { form.elements['d' + n + '_' + c].value = ''; });
+                    window.EV.flash(document.getElementById('meDia' + n));
+                    recalcular();
+                    if (ordem === 6) window.EV.conquista('Semana encaixada no horário da loja. Agora marque a folga do grupo.', 'fa-store');
+                }, window.EV.calmo ? 0 : ordem * 70);
+            });
+        });
+    });
+    mostrarEncaixe();
     form.addEventListener('input', recalcular);
     form.addEventListener('change', recalcular);
     document.getElementById('meCopiarSegunda').addEventListener('click', function () {

@@ -37,6 +37,8 @@
     html.dark .gr-chip.mudou { background: rgba(245, 158, 11, .2); color: #FCD34D; }
     html.dark .gr-loja { background: transparent; border-color: rgba(255, 255, 255, .15); color: #E5E7EB; }
     html.dark .gr-loja.ativa { background: #0891B2; border-color: #0891B2; color: #fff; }
+    .gr-cor { border-top: 4px solid var(--cor); }
+    .gr-cor-ponto { display: inline-block; width: .7rem; height: .7rem; border-radius: 999px; background: var(--cor); margin-right: .35rem; vertical-align: middle; box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor) 25%, transparent); }
 </style>
 {% endblock %}
 
@@ -166,11 +168,11 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
 
 <div class="grid gap-4 md:grid-cols-2">
     {% for m in modelos %}
-    <article class="tg-card ev-cartao rc-sobe p-4 flex flex-col gap-3 {% if m.inativo %}opacity-60{% endif %}" style="--i:{% if forloop.counter0 < 12 %}{{ forloop.counter0 }}{% else %}12{% endif %}" data-modelo="{{ m.pk }}">
+    <article class="tg-card ev-cartao gr-cor rc-sobe p-4 flex flex-col gap-3 {% if m.inativo %}opacity-60{% endif %}" style="--i:{% if forloop.counter0 < 12 %}{{ forloop.counter0 }}{% else %}12{% endif %}; --cor: {{ m.cor_exibida }}" data-modelo="{{ m.pk }}" data-cor="{{ m.cor_exibida }}">
         <header class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{% if m.setor %}<i class="fas fa-store mr-1"></i>{{ m.setor.name }}{% else %}<i class="fas fa-cloud mr-1"></i>Molde da Sólides (sem loja){% endif %}</p>
-                <h3 class="font-bold text-gray-900 break-words">
+                <h3 class="font-bold text-gray-900 break-words"><span class="gr-cor-ponto" aria-hidden="true"></span>
                     {% if m.pode_editar %}<a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="hover:underline">{{ m.nome }}</a>{% else %}{{ m.nome }}{% endif %}
                     {% if m.inativo %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 align-middle">inativo</span>{% endif %}
                 </h3>

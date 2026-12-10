@@ -39,6 +39,31 @@
     .esc-seg label:has(input:focus-visible) { outline: 2px solid #0891B2; outline-offset: 2px; }
     .esc-dia-btn { font-size: .62rem; font-weight: 600; color: #7C3AED; }
     .esc-dia-btn:hover { text-decoration: underline; }
+    /* Cor do grupo, papel da gerência e alertas automáticos (10/12/2026) */
+    tr[data-cor] > td.esc-nome { box-shadow: inset 4px 0 0 var(--cor); }
+    .esc-grupo-chip { background: color-mix(in srgb, var(--cor) 14%, white); color: color-mix(in srgb, var(--cor) 80%, black); }
+    .esc-papel { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 0 .35rem; border-radius: .35rem; background: #111827; color: #fff; vertical-align: middle; }
+    .esc-papel.go { background: #4338CA; }
+    .esc-cel.esc-alerta .esc-resumo { border-color: #FCA5A5; background: #FEF2F2; }
+    .esc-cel.esc-alerta .esc-resumo .t { color: #B91C1C; }
+    .esc-al-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid transparent; cursor: pointer; transition: transform .15s; }
+    .esc-al-chip:hover { transform: translateY(-1px); }
+    .esc-al-chip[aria-pressed="false"] { opacity: .45; }
+    .esc-al-descoberto { background: #FEE2E2; color: #B91C1C; }
+    .esc-al-uma_pessoa { background: #FEF3C7; color: #92400E; }
+    .esc-al-jornada { background: #FFE4E6; color: #BE123C; }
+    .esc-al-sete_dias { background: #EDE9FE; color: #6D28D9; }
+    .esc-al-carga { background: #E0F2FE; color: #0369A1; }
+    .esc-al-item { display: flex; gap: .5rem; align-items: flex-start; font-size: 13px; color: #374151; padding: .3rem .5rem; border-radius: .6rem; animation: esc-entra .35s both; }
+    .esc-al-item:hover { background: #F9FAFB; }
+    .esc-al-item i { margin-top: .2rem; width: 1rem; text-align: center; }
+    .esc-al-ok { display: flex; align-items: center; gap: .5rem; color: #047857; font-weight: 600; font-size: 13px; }
+    #escAlertas.atualizando #escAlertasEstado::after { content: ' · recalculando…'; }
+    html.dark .esc-grupo-chip { background: color-mix(in srgb, var(--cor) 30%, #111827); color: #fff; }
+    html.dark .esc-al-item { color: #E5E7EB; }
+    html.dark .esc-al-item:hover { background: rgba(255,255,255,.04); }
+    html.dark .esc-cel.esc-alerta .esc-resumo { background: rgba(239,68,68,.12); border-color: rgba(248,113,113,.6); }
+    @media (prefers-reduced-motion: reduce) { .esc-al-item { animation: none; } }
 </style>
 {% endblock %}
 
@@ -94,6 +119,8 @@
     <span class="text-gray-700">Grupos de escala de cada loja (horários, folgas e carga):</span>
     {% if pode_modelos %}<a href="{% url 'tangerino:escala_grupos' %}" class="px-2.5 py-1 rounded-lg border border-cyan-200 bg-cyan-50 text-cyan-800 font-semibold hover:bg-cyan-100">Grupos</a>{% endif %}
     <a href="{% url 'tangerino:escala_pedidos' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">Pedidos ao DP{% if pedidos_dp_pendentes %} <span class="ml-1 px-1.5 rounded-full bg-amber-500 text-white text-[11px]">{{ pedidos_dp_pendentes }}</span>{% endif %}</a>
+    {% if pode_modelos %}<a href="{% url 'tangerino:escala_lojas' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50" title="Rua (horário único) ou shopping (2 turnos), e o horário de abrir e fechar"><i class="fas fa-store mr-1"></i>Horário das lojas</a>{% endif %}
+    {% if pode_pedidos %}<a href="{% url 'tangerino:escala_irregularidades' %}?inicio={{ semana_inicio|date:'Y-m-d' }}" class="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100" title="Painel do DP: alertas de todas as lojas na semana"><i class="fas fa-clipboard-check mr-1"></i>Irregularidades</a>{% endif %}
     {% if pode_acessos %}<a href="{% url 'tangerino:escala_acessos' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50" title="Quem vê e quem edita cada parte da escala"><i class="fas fa-user-shield mr-1"></i>Acessos</a>{% endif %}
 </div>
 {% endif %}
@@ -116,6 +143,49 @@
             {% if vindas_do_modelo %}<div class="ev-stat"><p class="ev-num">{{ vindas_do_modelo }}</p><p class="ev-rot mt-1">vindas do grupo</p></div>{% endif %}
         </div>
     </div>
+</section>
+{% endif %}
+{% for s in sinalizacoes %}
+<div class="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-900 rc-pop" data-esc-sinalizacao>
+    <div class="flex flex-wrap items-start gap-3">
+        <i class="fas fa-flag text-rose-500 mt-0.5"></i>
+        <div class="flex-1 min-w-0">
+            <p class="font-bold">O Departamento Pessoal sinalizou a escala de {{ s.setor.name }} nesta semana</p>
+            <p class="mt-1 whitespace-pre-line">{{ s.texto }}</p>
+            <p class="mt-1 text-[11px] text-rose-700/80">{{ s.criado_por.get_full_name|default:"DP" }} · {{ s.criado_em|date:"d/m H:i" }}</p>
+        </div>
+        {% if s.pode_corrigir %}
+        <form method="post" action="{% url 'tangerino:escala_sinalizacao_corrigida' s.pk %}">{% csrf_token %}
+            <input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+            <button class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700"><i class="fas fa-check mr-1"></i>Já corrigi</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+{% if gerencia_de_folga %}
+<div class="mb-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-[13px] text-indigo-900 flex flex-wrap items-center gap-2" data-esc-gerencia-folga>
+    <i class="fas fa-moon text-indigo-500"></i>
+    <strong>Gerência de folga hoje — não acionar:</strong>
+    {% for l in gerencia_de_folga %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-indigo-200"><span class="esc-papel {% if l.papel == 'GO' %}go{% endif %}">{{ l.papel }}</span>{{ l.nome }}{% if l.setor_nome %} <span class="text-indigo-400">· {{ l.setor_nome }}</span>{% endif %}</span>{% endfor %}
+    <span class="text-[11px] text-indigo-700/80 w-full">Folga é folga: assunto da loja vai para quem está escalado hoje.</span>
+</div>
+{% endif %}
+{% if grade %}
+<section class="tg-card p-4 mb-4 rc-surge" id="escAlertas" data-alertas>
+    <div class="flex flex-wrap items-center gap-2">
+        <span class="w-8 h-8 rounded-xl grid place-items-center {% if alertas %}bg-rose-100 text-rose-600{% else %}bg-emerald-100 text-emerald-600{% endif %}" id="escAlertasIcone"><i class="fas {% if alertas %}fa-bell{% else %}fa-shield-heart{% endif %}"></i></span>
+        <h3 class="font-bold text-gray-800">Alertas da semana</h3>
+        <span id="escAlertasTotal" class="px-2 py-0.5 rounded-full text-xs font-bold {% if alertas %}bg-rose-600 text-white{% else %}bg-emerald-100 text-emerald-700{% endif %}">{{ alertas|length }}</span>
+        <span id="escAlertasEstado" class="text-[11px] text-gray-400">{% if pode_editar %}atualiza enquanto você mexe na grade{% else %}como está salva{% endif %}</span>
+    </div>
+    <p class="text-[11px] text-gray-400 mt-1">Regras: até 8h24 por dia · folga a cada 7 dias · carga da semana igual à meta · loja nunca com uma pessoa só ou descoberta{% if not alertas_tem_horario %} (cadastre o <a class="underline" href="{% url 'tangerino:escala_lojas' %}">horário da loja</a> para conferir abertura e fechamento){% endif %}.</p>
+    <div id="escAlertasChips" class="flex flex-wrap gap-1.5 mt-2">
+        {% for tipo, rotulo in alertas_tipos.items %}{% for k, n in alertas_resumo.items %}{% if k == tipo %}<button type="button" class="esc-al-chip esc-al-{{ tipo }}" data-tipo="{{ tipo }}" aria-pressed="true">{{ rotulo }} <b>{{ n }}</b></button>{% endif %}{% endfor %}{% endfor %}
+    </div>
+    <ul id="escAlertasLista" class="mt-2 space-y-0.5 max-h-72 overflow-auto">
+        {% for a in alertas %}<li class="esc-al-item" data-tipo="{{ a.tipo }}" style="animation-delay: {% if forloop.counter0 < 12 %}{{ forloop.counter0 }}{% else %}12{% endif %}0ms"><i class="fas {% if a.tipo == 'descoberto' %}fa-door-open text-red-500{% elif a.tipo == 'uma_pessoa' %}fa-user text-amber-500{% elif a.tipo == 'jornada' %}fa-clock text-rose-500{% elif a.tipo == 'sete_dias' %}fa-calendar-xmark text-violet-500{% else %}fa-scale-balanced text-sky-500{% endif %}"></i><span>{{ a.texto }}</span></li>{% empty %}<li class="esc-al-ok"><i class="fas fa-circle-check"></i>Nenhum alerta: a escala está dentro das regras.</li>{% endfor %}
+    </ul>
 </section>
 {% endif %}
 {% if vindas_do_modelo or pedidos_dp_semana %}
@@ -181,14 +251,14 @@
                 </thead>
                 <tbody>
                     {% for linha in grade %}
-                    <tr data-linha="{{ linha.chave }}" data-nome="{{ linha.nome }}" style="--i:{% if forloop.counter0 < 15 %}{{ forloop.counter0 }}{% else %}15{% endif %}" class="esc-entra {% if linha.avulsa %}esc-avulsa{% endif %}{% if not linha.editavel %} esc-so-ver{% endif %}">
+                    <tr data-linha="{{ linha.chave }}" data-nome="{{ linha.nome }}"{% if linha.cor %} data-cor="{{ linha.cor }}"{% endif %} style="--i:{% if forloop.counter0 < 15 %}{{ forloop.counter0 }}{% else %}15{% endif %}{% if linha.cor %}; --cor: {{ linha.cor }}{% endif %}" class="esc-entra {% if linha.avulsa %}esc-avulsa{% endif %}{% if not linha.editavel %} esc-so-ver{% endif %}">
                         <td class="esc-nome px-3 py-2 align-top">
                             {% if linha.editavel %}{% if linha.avulsa %}<input type="hidden" name="avulsa" value="{{ linha.avulsa.id }}">
                             {% else %}<input type="hidden" name="colaborador" value="{{ linha.colaborador.id }}">{% endif %}{% endif %}
-                            <p class="font-medium text-gray-800 leading-tight truncate" title="{{ linha.nome }}">{{ linha.nome }}</p>
+                            <p class="font-medium text-gray-800 leading-tight truncate" title="{{ linha.nome }}">{% if linha.papel %}<span class="esc-papel {% if linha.papel == 'GO' %}go{% endif %} mr-1" title="{% if linha.papel == 'GO' %}Gerente operacional{% else %}Gerente da loja{% endif %}">{{ linha.papel }}</span>{% endif %}{{ linha.nome }}</p>
                             <p class="text-[11px] text-gray-400 truncate">{{ linha.setor_nome|default:"Sem setor" }}</p>
                             {% if linha.avulsa %}<span class="inline-block mt-0.5 px-1.5 rounded bg-violet-100 text-violet-700 text-[11px] font-semibold" title="Ainda não está no portal: entrou só pelo nome">sem cadastro</span>{% endif %}
-                            {% if linha.modelo %}<span class="inline-block mt-0.5 max-w-full truncate px-1.5 rounded {% if linha.do_modelo %}bg-cyan-100 text-cyan-800{% else %}bg-gray-100 text-gray-600{% endif %} text-[11px] font-semibold" title="Grupo de escala: {{ linha.modelo.nome }}{% if linha.do_modelo %} — a semana veio preenchida pelo grupo; ainda não foi salva{% endif %}">{% if linha.do_modelo %}do grupo · {% endif %}{{ linha.modelo.nome }}</span>{% endif %}
+                            {% if linha.modelo %}<span class="esc-grupo-chip inline-block mt-0.5 max-w-full truncate px-1.5 rounded text-[11px] font-semibold" title="Grupo de escala: {{ linha.modelo.nome }}{% if linha.do_modelo %} — a semana veio preenchida pelo grupo; ainda não foi salva{% endif %}">{% if linha.do_modelo %}do grupo · {% endif %}{{ linha.modelo.nome }}</span>{% endif %}
                             <span class="esc-total inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold
                                          {% if linha.abaixo %}bg-amber-100 text-amber-700{% else %}bg-emerald-100 text-emerald-700{% endif %}"
                                   data-meta-min="{{ linha.meta_minutos }}" title="Horas da semana somando o que está preenchido / carga {% if linha.modelo %}do grupo {{ linha.modelo.nome }}{% else %}padrão{% endif %}">
@@ -229,7 +299,7 @@
                         </td>
                         {% for cel in linha.celulas %}
                         {% with iso=cel.data|date:'Y-m-d' cid=linha.chave %}
-                        <td class="esc-cel px-1 py-1 align-top {% if cel.data == hoje %}esc-hoje{% endif %}" data-iso="{{ iso }}">
+                        <td class="esc-cel px-1 py-1 align-top {% if cel.data == hoje %}esc-hoje{% endif %}{% if cel.data in linha.dias_alerta %} esc-alerta{% endif %}" data-iso="{{ iso }}">
                             <input type="hidden" name="{{ linha.np }}tipo_{{ cid }}_{{ iso }}" value="{{ cel.tipo }}" class="esc-tipo">
                             <input type="hidden" name="{{ linha.np }}entrada_{{ cid }}_{{ iso }}" value="{{ cel.entrada|time:'H:i' }}" class="esc-h" data-papel="entrada">
                             <input type="hidden" name="{{ linha.np }}saida_almoco_{{ cid }}_{{ iso }}" value="{{ cel.saida_almoco|time:'H:i' }}" class="esc-h" data-papel="saida_almoco">
@@ -720,6 +790,76 @@ document.addEventListener('click', function (ev) { if (ev.target.id === 'escModa
 
 document.querySelectorAll('.esc-cel').forEach(escDesenhar);
 document.querySelectorAll('.esc-grid tbody tr').forEach(escRecalcular);
+
+// Alertas ao vivo (10/12/2026): a cada mudança na grade, o servidor recalcula com o que está digitado.
+(function () {
+    const painel = document.getElementById('escAlertas'), form = document.getElementById('escForm');
+    if (!painel || !form) return;
+    const TIPOS = {{ alertas_tipos_json|safe }};
+    const ICONES = {descoberto: 'fa-door-open text-red-500', uma_pessoa: 'fa-user text-amber-500', jornada: 'fa-clock text-rose-500',
+                    sete_dias: 'fa-calendar-xmark text-violet-500', carga: 'fa-scale-balanced text-sky-500'};
+    const ocultos = new Set();
+    let timer = null, pedido = 0, anterior = parseInt(document.getElementById('escAlertasTotal').textContent, 10) || 0;
+    function filtrar() {
+        painel.querySelectorAll('.esc-al-item').forEach(function (li) { li.hidden = ocultos.has(li.dataset.tipo); });
+        painel.querySelectorAll('.esc-al-chip').forEach(function (b) { b.setAttribute('aria-pressed', ocultos.has(b.dataset.tipo) ? 'false' : 'true'); });
+    }
+    painel.addEventListener('click', function (e) {
+        const b = e.target.closest('.esc-al-chip'); if (!b) return;
+        ocultos.has(b.dataset.tipo) ? ocultos.delete(b.dataset.tipo) : ocultos.add(b.dataset.tipo); filtrar();
+    });
+    function desenhar(js) {
+        const lista = document.getElementById('escAlertasLista'), chips = document.getElementById('escAlertasChips');
+        const total = js.alertas.length, selo = document.getElementById('escAlertasTotal'), ic = document.getElementById('escAlertasIcone');
+        lista.replaceChildren(); chips.replaceChildren();
+        Object.keys(TIPOS).forEach(function (t) {
+            const n = js.resumo[t]; if (!n) return;
+            const b = document.createElement('button'); b.type = 'button'; b.className = 'esc-al-chip esc-al-' + t; b.dataset.tipo = t;
+            const num = document.createElement('b'); num.textContent = n; b.append(TIPOS[t] + ' ', num); chips.appendChild(b);
+        });
+        js.alertas.forEach(function (a, i) {
+            const li = document.createElement('li'); li.className = 'esc-al-item'; li.dataset.tipo = a.tipo; li.style.animationDelay = Math.min(i, 12) * 10 + 'ms';
+            const icn = document.createElement('i'); icn.className = 'fas ' + (ICONES[a.tipo] || 'fa-bell');
+            const tx = document.createElement('span'); tx.textContent = a.texto; li.append(icn, tx); lista.appendChild(li);
+        });
+        if (!total) {
+            const li = document.createElement('li'); li.className = 'esc-al-ok';
+            const icn = document.createElement('i'); icn.className = 'fas fa-circle-check';
+            li.append(icn, 'Nenhum alerta: a escala está dentro das regras.'); lista.appendChild(li);
+        }
+        selo.textContent = total;
+        selo.className = 'px-2 py-0.5 rounded-full text-xs font-bold ' + (total ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-700');
+        ic.className = 'w-8 h-8 rounded-xl grid place-items-center ' + (total ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600');
+        ic.firstElementChild.className = 'fas ' + (total ? 'fa-bell' : 'fa-shield-heart');
+        if (window.EV) { total > anterior ? EV.sacode(selo) : (total < anterior && EV.flash(selo)); }
+        if (window.EV && anterior && !total) EV.conquista('Escala sem nenhum alerta!', 'fa-shield-heart');
+        anterior = total;
+        // Marca as células com mais de 8h24.
+        document.querySelectorAll('.esc-cel.esc-alerta').forEach(function (c) { c.classList.remove('esc-alerta'); });
+        js.alertas.forEach(function (a) {
+            if (a.tipo !== 'jornada' || !a.chave) return;
+            const c = document.querySelector('tr[data-linha="' + a.chave + '"] .esc-cel[data-iso="' + a.data + '"]');
+            if (c) c.classList.add('esc-alerta');
+        });
+        filtrar();
+    }
+    function recalcular() {
+        const n = ++pedido, dados = new FormData(form);
+        const setor = new URLSearchParams(location.search).get('setor'); if (setor) dados.set('setor', setor);
+        painel.classList.add('atualizando');
+        fetch('{% url "tangerino:escala_alertas" %}', {method: 'POST', body: dados, headers: {'X-Requested-With': 'fetch'}})
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (js) { if (js && n === pedido) desenhar(js); })
+            .catch(function () {})
+            .finally(function () { if (n === pedido) painel.classList.remove('atualizando'); });
+    }
+    let pronto = false;
+    form.addEventListener('esc:total', function () {
+        if (!pronto) return;
+        clearTimeout(timer); timer = setTimeout(recalcular, 450);
+    });
+    setTimeout(function () { pronto = true; }, 0);
+})();
 
 (function () {
     const busca = document.getElementById('esc-gestor-busca');

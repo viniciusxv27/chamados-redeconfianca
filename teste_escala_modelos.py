@@ -122,7 +122,7 @@ try:
         html = c.get('/ponto/escala/grupos/novo/').content.decode()
         t('formulário explica as opções', 'Intervalo pré-assinalado' in html and 'Ignorar feriados' in html
           and '3º turno' in html)
-        # O gerente não aparece (ninguém monta a escala de outro gerente): mandar o id dele não vale.
+        # 10/12/2026: o gerente (GG/GO) da loja também entra no grupo ("Inclusão dos GGs e GOs na escala").
         dados = {'nome': 'ZZ Tarde', 'descricao': 'quem fecha', 'setor': str(setor.pk),  # grupo é da loja (09/12/2026)
                  'pessoas': [str(colab2.id), str(gerente.id)],
                  'intrajornada_na_folha': 'on'}
@@ -139,7 +139,7 @@ try:
         r = c.post('/ponto/escala/grupos/novo/', dados)
         tarde = ModeloEscala.objects.filter(nome='ZZ Tarde').first()
         t('grava o modelo e a pessoa', r.status_code == 302 and tarde and tarde.intrajornada_na_folha
-          and tarde.pessoas.filter(colaborador=colab2).exists() and not tarde.pessoas.filter(colaborador=gerente).exists())
+          and tarde.pessoas.filter(colaborador=colab2).exists() and tarde.pessoas.filter(colaborador=gerente).exists())
         t('54h (seg–sáb 9h)', tarde and tarde.horas_semana == 54, tarde and tarde.horas_semana)
 
     print('== GERENTE NÃO MEXE NOS MODELOS ==')
