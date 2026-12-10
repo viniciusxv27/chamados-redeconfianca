@@ -23,7 +23,7 @@
         uidnext: 0, carregandoLista: 0, novos: new Set(), buscaToken: 0, texto: {estado: '', total: 0, ativo: false}, soNoTexto: new Set(), totalNoTexto: 0, sincronizadoEm: 0, semConexao: false, ultimoTotal: null, contatos: new Map(), resumo: null,
         desfazer: [], conversa: null,
         // 09/12/2026: a busca procura em todas as pastas ('*'); a pasta de antes volta ao limpar.
-        escopoBusca: 'todas', pastaAntesBusca: null, abertas: new Set(),
+        escopoBusca: 'todas', pastaAntesBusca: null, abertas: new Set(), verEscondidas: false,
     };
     try { (JSON.parse(localStorage.getItem('wm-pastas-abertas') || '[]') || []).forEach(id => E.abertas.add(id)); } catch (e) { /* sem storage */ }
     function guardarAbertas() { try { localStorage.setItem('wm-pastas-abertas', JSON.stringify(Array.from(E.abertas))); } catch (e) { /* sem storage */ } }
@@ -357,8 +357,10 @@
         while (atual && atual.pai && guarda++ < 20) { atual = E.pastas.find(x => x.id === atual.pai); if (atual) saida.push(atual); }
         return saida;
     }
+    // 10/12/2026: "Permita ocultar a pasta" — a escondida some do menu; "Mostrar pastas escondidas" traz de volta.
+    function eEntrada(p) { return p.id === 'INBOX' || p.papel === 'entrada'; }
     function pastaVisivel(p) {
-        if ((p.config || {}).escondida && p.id !== E.pasta) return false;
+        if ((p.config || {}).escondida && p.id !== E.pasta && !E.verEscondidas) return false;
         return ancestrais(p).every(a => E.abertas.has(a.id));
     }
     function botaoPasta(p) {
@@ -367,7 +369,7 @@
         const seta = p.filhas
             ? `<span class="wm-pasta-seta" data-pasta-seta="${esc(p.id)}" role="button" title="${E.abertas.has(p.id) ? 'Recolher' : 'Mostrar'} as subpastas" aria-expanded="${E.abertas.has(p.id)}"><i class="fas fa-chevron-${E.abertas.has(p.id) ? 'down' : 'right'}"></i></span>`
             : '<span class="wm-pasta-seta wm-vazia"></span>';
-        const menu = p.papel && !p.pai ? '' : `<span class="wm-pasta-menu" data-pasta-menu="${esc(p.id)}" role="button" title="Opções da pasta" aria-label="Opções da pasta ${esc(p.nome)}"><i class="fas fa-ellipsis"></i></span>`;
+        const menu = eEntrada(p) ? '' : `<span class="wm-pasta-menu" data-pasta-menu="${esc(p.id)}" role="button" title="Opções da pasta" aria-label="Opções da pasta ${esc(p.nome)}"><i class="fas fa-ellipsis"></i></span>`;
         return `<button type="button" class="wm-pasta ${p.id === E.pasta ? 'wm-ativa' : ''} ${(p.config || {}).escondida ? 'wm-pasta-escondida' : ''}" data-pasta="${esc(p.id)}" style="padding-left:${0.35 + nivel * 0.85}rem" title="${esc(p.caminho || p.nome)}">
             ${seta}<i class="fas ${ICONE_PAPEL[p.papel] || 'fa-folder'}"${cor ? ` style="color:${esc(cor)}"` : ''}></i><span class="wm-nome">${esc(p.nome)}</span>${contadorDaPasta(p)}${menu}</button>`;
     }
@@ -382,6 +384,12 @@
         document.getElementById('wmPastasPrincipais').innerHTML = principais.filter(pastaVisivel).map(botaoPasta).join('');
         document.getElementById('wmPastasMinhas').innerHTML = minhas.filter(pastaVisivel).map(botaoPasta).join('');
         document.getElementById('wmTituloMinhas').hidden = !minhas.length;
+        const escondidas = E.pastas.filter(p => (p.config || {}).escondida).length;
+        const ver = document.getElementById('wmVerEscondidas');
+        if (ver) {
+            ver.hidden = !escondidas;
+            ver.innerHTML = `<i class="fas fa-eye${E.verEscondidas ? '-slash' : ''}"></i>${E.verEscondidas ? 'Ocultar' : 'Mostrar'} ${escondidas} pasta${escondidas > 1 ? 's' : ''} escondida${escondidas > 1 ? 's' : ''}`;
+        }
         document.getElementById('wmNovaPastaSolta').hidden = !!minhas.length;
         document.getElementById('wmNomePasta').textContent = E.busca ? `Busca: “${E.busca}”` : pastaAtual().nome;
         buscaEl.placeholder = E.escopoBusca === 'todas' ? 'Buscar em todas as pastas' : `Buscar em ${pastaAtual().nome}`;
@@ -1665,7 +1673,7 @@
         const fundo = modal(`<form class="p-6 wm-org" id="wmCfgPasta" autocomplete="off">
             <div class="flex items-center justify-between"><h3 class="text-lg font-bold"><i class="fas ${ICONE_PAPEL[p.papel] || 'fa-folder'} mr-2" style="color:${esc(cfg.cor || 'var(--wm-laranja)')}"></i>Configurar “${esc(p.nome)}”</h3>
             <button type="button" class="wm-icone-botao" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
-            ${sistema ? '<p class="wm-org-ajuda mt-2"><i class="fas fa-lock mr-1"></i>Pasta do sistema: o nome e o lugar não mudam. Dá para escolher a cor e o número ao lado.</p>' : `
+            ${sistema ? '<p class="wm-org-ajuda mt-2"><i class="fas fa-lock mr-1"></i>Pasta do sistema: o nome e o lugar não mudam. Dá para escolher a cor, o número ao lado' + (eEntrada(p) ? '' : ' e esconder do menu') + '.</p>' : `
             <label class="wm-rotulo mt-4" for="wmCfgNome">Nome</label>
             <input class="wm-campo" id="wmCfgNome" name="nome" maxlength="80" required value="${esc(p.nome)}">
             <label class="wm-rotulo mt-4" for="wmCfgPai">Fica</label>
@@ -1685,8 +1693,8 @@
                 <option value="total" ${cfg.contador === 'total' ? 'selected' : ''}>Total de mensagens</option>
                 <option value="nenhum" ${cfg.contador === 'nenhum' ? 'selected' : ''}>Nenhum número</option>
             </select>
-            ${sistema ? '' : `<label class="wm-interruptor mt-4"><input type="checkbox" name="escondida" ${cfg.escondida ? 'checked' : ''}>
-                <span><strong>Esconder do menu</strong><br><small>Continua existindo, na busca em todas as pastas e em “Pastas e regras”.</small></span></label>`}
+            ${eEntrada(p) ? '' : `<label class="wm-interruptor mt-4"><input type="checkbox" name="escondida" ${cfg.escondida ? 'checked' : ''}>
+                <span><strong>Esconder do menu</strong><br><small>Continua existindo e recebendo e-mails; aparece na busca em todas as pastas e em “Mostrar pastas escondidas”, no fim da lista de pastas.</small></span></label>`}
             <div class="flex justify-between items-center gap-2 mt-6 pt-4 border-t flex-wrap" style="border-color:var(--wm-borda)">
                 <button type="button" class="wm-botao" data-cfg="regras"><i class="fas fa-filter"></i>Regras desta pasta</button>
                 <span class="flex gap-2"><button type="button" class="wm-botao" data-fechar>Cancelar</button>
@@ -2232,6 +2240,7 @@
             else if (qual === 'atalhos') mostrarAtalhos();
             else if (qual === 'nova-pasta') novaPasta();
             else if (qual === 'organizar') { fecharPastasMovel(); mostrarOrganizar(); }
+            else if (qual === 'ver-escondidas') { E.verEscondidas = !E.verEscondidas; desenharPastas(); }
             else if (qual === 'abrir-pastas') app.classList.add('wm-pastas-abertas');
             else if (qual === 'fechar-pastas') fecharPastasMovel();
             else if (qual === 'selecionar-todas') {

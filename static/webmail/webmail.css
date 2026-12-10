@@ -662,6 +662,8 @@ html.dark .wm-contas-menu { box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .7); }
 .wm-pasta-menu:hover { background: rgba(255, 107, 53, .14); color: var(--wm-laranja); }
 @media (hover: none) { .wm-pasta-menu { opacity: 1; } }
 .wm-pasta-escondida .wm-nome { font-style: italic; opacity: .7; }
+.wm-ver-escondidas { color: var(--wm-texto-3); gap: .5rem; }
+.wm-ver-escondidas i { width: 1rem; text-align: center; }
 .wm-item-pasta { flex-shrink: 0; max-width: 45%; display: inline-flex; align-items: center; gap: .3rem; padding: .05rem .45rem;
     border-radius: 999px; font-size: .68rem; font-weight: 600; color: var(--wm-texto-2); background: var(--wm-fundo-2, rgba(100, 116, 139, .12));
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

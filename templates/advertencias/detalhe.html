@@ -49,10 +49,10 @@
         </div>
 
         <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 mt-5 text-sm">
-          <div><dt class="text-xs text-gray-500">Motivo</dt><dd class="font-medium text-gray-900">{{ adv.motivo_texto }}</dd></div>
+          <div><dt class="text-xs text-gray-500">Motivo</dt><dd class="font-medium text-gray-900">{{ adv.motivo_texto }}{% if adv.tipo != 'ESCRITA' %} <span class="ml-1 px-2 py-0.5 rounded-full text-xs font-semibold {% if adv.tipo == 'SUSPENSAO' %}bg-red-100 text-red-700{% else %}bg-gray-100 text-gray-700{% endif %}">{{ adv.get_tipo_display }}</span>{% endif %}</dd></div>
           <div><dt class="text-xs text-gray-500">Data prevista de aplicação</dt><dd class="font-medium text-gray-900">{{ adv.data_prevista|date:'d/m/Y'|default:'—' }}</dd></div>
           <div><dt class="text-xs text-gray-500">Data da ocorrência</dt><dd class="text-gray-900">{{ adv.data_ocorrencia|date:'d/m/Y'|default:'—' }}</dd></div>
-          <div><dt class="text-xs text-gray-500">Solicitada por</dt><dd class="text-gray-900">{{ adv.solicitante.get_full_name|default:'—' }} <span class="text-gray-400">em {{ adv.solicitada_em|date:'d/m/Y H:i' }}</span></dd></div>
+          <div><dt class="text-xs text-gray-500">Solicitada por</dt><dd class="text-gray-900">{% if adv.solicitante %}{{ adv.solicitante.get_full_name }}{% else %}{{ adv.solicitante_nome|default:'—' }}{% endif %}{% if adv.origem == 'PLANILHA' %} <span class="text-xs text-emerald-700">(planilha)</span>{% endif %} <span class="text-gray-400">em {{ adv.solicitada_em|date:'d/m/Y H:i' }}</span></dd></div>
           <div class="sm:col-span-2"><dt class="text-xs text-gray-500">Advertência verbal anterior</dt>
             <dd class="text-gray-900">{% if adv.verbal_anterior %}Sim{% if adv.verbal_data %}, em {{ adv.verbal_data|date:'d/m/Y' }}{% endif %}{% if adv.verbal_obs %} — {{ adv.verbal_obs }}{% endif %}{% else %}Não{% endif %}</dd></div>
           {% if adv.relato %}<div class="sm:col-span-2"><dt class="text-xs text-gray-500">Relato</dt><dd class="text-gray-800 whitespace-pre-line bg-gray-50 rounded-lg p-3 mt-1">{{ adv.relato }}</dd></div>{% endif %}

@@ -1007,6 +1007,15 @@ try:
     t('cor fora da paleta é recusada', c.post('/email/api/pastas/configurar/', {'pasta': 'Projetos', 'cor': 'red'}).status_code == 400)
     t('a entrada não pode ser escondida', c.post('/email/api/pastas/configurar/', {'pasta': 'INBOX', 'escondida': '1'}).status_code == 400)
     t('a entrada aceita cor e contador', c.post('/email/api/pastas/configurar/', {'pasta': 'INBOX', 'cor': '#3b82f6', 'contador': 'nenhum'}).status_code == 200)
+    # 10/12/2026: "Permita ocultar a pasta na configuração da pasta" — Spam, Lixeira, Enviados… também se escondem;
+    # só a Caixa de entrada fica sempre no menu.
+    r = c.post('/email/api/pastas/configurar/', {'pasta': 'Junk', 'cor': '', 'contador': 'nao_lidas', 'escondida': '1'})
+    d = {p['id']: p for p in c.get('/email/api/pastas/').json()['pastas']}
+    t('pasta do sistema (Spam) pode ser escondida', r.status_code == 200 and d['Junk']['config']['escondida'], r.content[:200])
+    c.post('/email/api/pastas/configurar/', {'pasta': 'Junk', 'cor': '', 'contador': 'nao_lidas', 'escondida': '0'})
+    t('e volta a aparecer', not ConfigPasta.objects.get(conta=conta, pasta='Junk').escondida)
+    t('tela: pastas do sistema ganham o menu e há "Mostrar pastas escondidas"',
+      'wmVerEscondidas' in js and 'pastas escondidas' in js and "p.id === 'INBOX' || p.papel === 'entrada'" in js)
 
     def ordem_topo():
         return [p['id'] for p in c.get('/email/api/pastas/').json()['pastas'] if not p['papel'] and not p['pai']]
@@ -1040,7 +1049,7 @@ try:
     t('caixa: botão "Pastas e regras" e as URLs novas', 'data-wm="organizar"' in caixa_html
       and '/email/api/regras/salvar/' in caixa_html and '/email/api/pastas/renomear/' in caixa_html
       and '/email/api/pastas/mover/' in caixa_html and '/email/api/pastas/configurar/' in caixa_html
-      and '/email/api/pastas/ordenar/' in caixa_html and 'webmail.js?v=23' in caixa_html and 'webmail.css?v=16' in caixa_html)
+      and '/email/api/pastas/ordenar/' in caixa_html and 'webmail.js?v=24' in caixa_html and 'webmail.css?v=17' in caixa_html)
     t('caixa: atalho no e-mail aberto e botão "Aplicar agora"', 'Sempre mover e-mails deste remetente para' in js
       and 'Aplicar agora às mensagens que já estão na caixa' in js and 'function mostrarOrganizar' in js)
 

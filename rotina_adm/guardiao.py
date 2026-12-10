@@ -578,11 +578,26 @@ def m_fiscal(base, loja):
 
 
 # ── GARANTIR ────────────────────────────────────────────────────────────────
+PAUSAS = ('intervalo', 'almoco', 'pausa', 'descanso')
+
+
+def e_pausa(atividade):
+    """Intervalo/almoço na Rotina Gerencial: não é atividade a cumprir (10/12/2026)."""
+    titulo = _texto(atividade.titulo)
+    return any(titulo == p or titulo.startswith(p + ' ') for p in PAUSAS)
+
+
+def _texto(texto):
+    import unicodedata
+    t = unicodedata.normalize('NFKD', texto or '').encode('ascii', 'ignore').decode().lower()
+    return ' '.join(t.split())
+
+
 def m_agenda(base, pessoa, loja):
     """Check-list diário da loja (até o horário) + Rotina Gerencial da pessoa (no próprio dia)."""
     ate = base.ate
     dias = [base.inicio + timedelta(days=n) for n in range(max((ate - base.inicio).days + 1, 0))]
-    previstos = check_prazo = 0
+    previstos = check_prazo = check_atrasado = 0
     if loja is not None:
         prev, lista = base.checklist(loja)
         marcadas = defaultdict(dict)
@@ -595,8 +610,10 @@ def m_agenda(base, pessoa, loja):
             do_dia = prev.do_dia(loja.id, d, feitos.keys())
             previstos += len(do_dia) if d < base.hoje else len(feitos)
             check_prazo += sum(1 for ok in feitos.values() if ok)
-    rot_prev = rot_prazo = 0
+            check_atrasado += sum(1 for ok in feitos.values() if not ok)
+    rot_prev = rot_prazo = rot_fora = 0
     rotina, atividades, concl = base.rotina(pessoa)
+    atividades = [a for a in atividades if not e_pausa(a)]
     for d in dias:
         for a in atividades:
             if a.dia_semana != d.weekday() or (_dia(a.criada_em) or d) > d:
@@ -605,6 +622,7 @@ def m_agenda(base, pessoa, loja):
             if d < base.hoje or feita:
                 rot_prev += 1
                 rot_prazo += 1 if (feita and feita <= d) else 0
+                rot_fora += 1 if (feita and feita > d) else 0
     total = previstos + rot_prev
     ok = check_prazo + rot_prazo
     if not total:
@@ -612,10 +630,29 @@ def m_agenda(base, pessoa, loja):
                           aviso='Nenhuma atividade prevista: monte o check-list da loja e a Rotina Gerencial.',
                           detalhe={'check_prev': 0, 'check_ok': 0, 'rot_prev': 0, 'rot_ok': 0, 'tem_rotina': bool(rotina)})
     pct = round(ok * 100 / total, 2)
+    # 10/12/2026: "os pontos não estão contando corretamente" — o resumo diz o que ficou de fora e por quê.
+    partes = []
+    if previstos:
+        p = f'check-list {check_prazo} de {previstos} no horário'
+        if check_atrasado:
+            p += (f' ({check_atrasado} marcado{"s" if check_atrasado > 1 else ""} depois do horário: '
+                  f'não conta{"m" if check_atrasado > 1 else ""})')
+        partes.append(p)
+    if rot_prev:
+        p = f'rotina {rot_prazo} de {rot_prev} concluídas no dia'
+        sem = rot_prev - rot_prazo - rot_fora
+        extra = ([f'{rot_fora} concluída{"s" if rot_fora > 1 else ""} fora do dia'] if rot_fora else []) + \
+                ([f'{sem} sem conclusão'] if sem else [])
+        if extra:
+            p += f' ({", ".join(extra)})'
+        partes.append(p)
+    elif rotina is None:
+        partes.append('sem Rotina Gerencial ativa')
     return _resultado('agenda', proporcional(20, ok, total), pct=pct,
-                      detalhe={'check_prev': previstos, 'check_ok': check_prazo, 'rot_prev': rot_prev,
-                               'rot_ok': rot_prazo, 'tem_rotina': bool(rotina)},
-                      resumo=f'{ok} de {total} atividades no prazo ({fmt(pct)}%).')
+                      detalhe={'check_prev': previstos, 'check_ok': check_prazo, 'check_atrasado': check_atrasado,
+                               'rot_prev': rot_prev, 'rot_ok': rot_prazo, 'rot_fora': rot_fora,
+                               'tem_rotina': bool(rotina)},
+                      resumo=f'{ok} de {total} atividades no prazo ({fmt(pct)}%): ' + '; '.join(partes) + '.')
 
 
 def m_estoque_total(base, loja):

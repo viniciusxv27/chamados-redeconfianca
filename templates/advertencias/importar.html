@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+
+{% block title %}Importar planilha de advertências{% endblock %}
+
+{% block content %}
+{% comment %}
+10/12/2026: "Permita importar as advertencias da planilha modelo". Primeiro a prévia (quem foi achado no cadastro,
+o que já existe, o que tem erro); depois só as linhas marcadas viram advertência (origem "Importada da planilha").
+{% endcomment %}
+<div class="max-w-6xl mx-auto px-1 sm:px-2">
+  {% include 'advertencias/_nav.html' with aba='lista' %}
+
+  {% if not linhas %}
+  <form method="post" enctype="multipart/form-data" class="bg-white border border-gray-200 rounded-xl shadow-sm p-5 max-w-2xl">
+    {% csrf_token %}
+    <h2 class="font-semibold text-gray-800"><i class="fas fa-file-import text-emerald-600 mr-1.5"></i>Importar a planilha modelo</h2>
+    <p class="text-sm text-gray-600 mt-1">Use a planilha <b>ADVERTÊNCIAS.xlsx</b> (aba "Advertências"). As colunas lidas são:</p>
+    <div class="flex flex-wrap gap-1.5 mt-2">
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">GESTOR QUE APLICOU</span>
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">EM QUEM</span>
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">LOJA / FILIAL</span>
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">QUANDO</span>
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">MOTIVO</span>
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">TIPO</span>
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">SITUAÇÃO</span>
+      <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">OBSERVAÇÕES</span>
+    </div>
+    <p class="text-xs text-gray-500 mt-2">A coluna REINCIDENTE? não é lida: o portal calcula a reincidência pelo histórico de cada pessoa. Nada é gravado antes de você conferir a prévia.</p>
+    <label class="mt-4 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-emerald-300 rounded-xl p-6 text-center cursor-pointer hover:bg-emerald-50">
+      <i class="fas fa-file-excel text-3xl text-emerald-600"></i>
+      <span class="text-sm font-semibold text-gray-700" data-nome-arquivo>Escolher a planilha (.xlsx)</span>
+      <input type="file" name="arquivo" accept=".xlsx,.xlsm" required class="sr-only"
+             onchange="this.previousElementSibling.textContent = this.files[0] ? this.files[0].name : 'Escolher a planilha (.xlsx)'">
+    </label>
+    <div class="flex justify-end gap-2 mt-4">
+      <a href="{% url 'advertencias:lista' %}" class="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">Voltar</a>
+      <button class="px-5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><i class="fas fa-eye mr-1"></i>Ver a prévia</button>
+    </div>
+  </form>
+  {% else %}
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="confirmar" value="1">
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mb-4">
+      <div class="bg-white border border-gray-200 rounded-xl p-3"><p class="text-2xl font-bold text-gray-900">{{ resumo.total }}</p><p class="text-xs text-gray-500">linhas</p></div>
+      <div class="bg-white border border-emerald-200 rounded-xl p-3"><p class="text-2xl font-bold text-emerald-700">{{ resumo.novas }}</p><p class="text-xs text-gray-500">novas (marcadas)</p></div>
+      <div class="bg-white border border-gray-200 rounded-xl p-3"><p class="text-2xl font-bold text-gray-500">{{ resumo.repetidas }}</p><p class="text-xs text-gray-500">já no portal</p></div>
+      <div class="bg-white border border-amber-200 rounded-xl p-3"><p class="text-2xl font-bold text-amber-600">{{ resumo.sem_cadastro }}</p><p class="text-xs text-gray-500">pessoa não achada no cadastro</p></div>
+      <div class="bg-white border border-red-200 rounded-xl p-3"><p class="text-2xl font-bold text-red-600">{{ resumo.erros }}</p><p class="text-xs text-gray-500">com erro</p></div>
+    </div>
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+          <tr>
+            <th class="px-3 py-2 text-left"><input type="checkbox" checked data-todas aria-label="Marcar todas"></th>
+            <th class="px-3 py-2 text-left">Linha</th>
+            <th class="px-3 py-2 text-left">Em quem</th>
+            <th class="px-3 py-2 text-left">Quando</th>
+            <th class="px-3 py-2 text-left">Motivo</th>
+            <th class="px-3 py-2 text-left">Tipo · situação</th>
+            <th class="px-3 py-2 text-left">Gestor</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for l in linhas %}
+          <tr class="{% if l.erro %}bg-red-50{% elif l.repetida %}bg-gray-50 text-gray-400{% endif %}">
+            <td class="px-3 py-2"><input type="checkbox" name="linhas" value="{{ l.linha }}" {% if l.marcada %}checked{% endif %} {% if l.erro %}disabled{% endif %} data-linha></td>
+            <td class="px-3 py-2 text-gray-400">{{ l.linha }}</td>
+            <td class="px-3 py-2">
+              <p class="font-medium {% if not l.erro and not l.repetida %}text-gray-900{% endif %}">{{ l.colaborador_nome|default:"—" }}</p>
+              {% if l.colaborador_id %}<p class="text-xs text-emerald-700"><i class="fas fa-user-check mr-1"></i>{{ l.cadastro_nome }}</p>
+              {% elif not l.erro %}<p class="text-xs text-amber-600"><i class="fas fa-user-xmark mr-1"></i>não achado no cadastro (fica pelo nome{% if l.loja %}, {{ l.loja }}{% endif %})</p>{% endif %}
+              {% if l.erro %}<p class="text-xs text-red-600 font-semibold"><i class="fas fa-circle-exclamation mr-1"></i>{{ l.erro }}</p>{% endif %}
+              {% if l.repetida %}<p class="text-xs font-semibold"><i class="fas fa-clone mr-1"></i>já está no portal</p>{% endif %}
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap">{{ l.quando_br|default:"—" }}</td>
+            <td class="px-3 py-2 max-w-[18rem]"><span class="line-clamp-2">{{ l.motivo_texto }}</span></td>
+            <td class="px-3 py-2 whitespace-nowrap">
+              {% for k, v in tipos_nomes.items %}{% if k == l.tipo %}<span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if k == 'SUSPENSAO' %}bg-red-100 text-red-700{% else %}bg-gray-100 text-gray-700{% endif %}">{{ v }}</span>{% endif %}{% endfor %}
+              {% for k, v in status_nomes.items %}{% if k == l.status %}<span class="ml-1 text-xs text-gray-500">{{ v }}</span>{% endif %}{% endfor %}
+            </td>
+            <td class="px-3 py-2 text-xs">{{ l.gestor_nome|default:"—" }}{% if l.gestor_nome and not l.gestor_id %} <span class="text-amber-600">(não achado no cadastro)</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="flex flex-wrap items-center justify-end gap-2 mt-4">
+      <a href="{% url 'advertencias:importar' %}" class="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">Outra planilha</a>
+      <button class="px-5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><i class="fas fa-check mr-1"></i>Importar <span data-conta>{{ resumo.novas }}</span> advertência(s)</button>
+    </div>
+  </form>
+  <script>
+  (function () {
+    var todas = document.querySelector('[data-todas]'), marcas = document.querySelectorAll('[data-linha]:not(:disabled)');
+    function contar() { document.querySelector('[data-conta]').textContent = [].filter.call(marcas, function (m) { return m.checked; }).length; }
+    todas.addEventListener('change', function () { marcas.forEach(function (m) { m.checked = todas.checked; }); contar(); });
+    marcas.forEach(function (m) { m.addEventListener('change', contar); });
+  })();
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

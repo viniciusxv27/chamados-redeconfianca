@@ -77,6 +77,11 @@ class Advertencia(models.Model):
         (OUTRO, 'Outro'),
     ]
 
+    VERBAL = 'VERBAL'
+    ESCRITA = 'ESCRITA'
+    SUSPENSAO = 'SUSPENSAO'
+    TIPOS = [(VERBAL, 'Verbal'), (ESCRITA, 'Escrita'), (SUSPENSAO, 'Suspensão')]
+
     ticket = models.OneToOneField('tickets.Ticket', on_delete=models.SET_NULL, null=True, blank=True,
                                   related_name='advertencia', verbose_name='Chamado')
     colaborador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -111,7 +116,13 @@ class Advertencia(models.Model):
                                     related_name='advertencias_solicitadas', verbose_name='Solicitada por')
     solicitada_em = models.DateTimeField(default=timezone.now, db_index=True, verbose_name='Solicitada em')
     origem = models.CharField(max_length=10, default='CHAMADO',
-                              choices=[('CHAMADO', 'Chamado'), ('MODULO', 'Lançada no módulo')])
+                              choices=[('CHAMADO', 'Chamado'), ('MODULO', 'Lançada no módulo'),
+                                       ('PLANILHA', 'Importada da planilha')])
+    # Importação da planilha (10/12/2026): o tipo da medida e o gestor que aplicou quando ele não está no cadastro.
+    tipo = models.CharField(max_length=10, choices=TIPOS, default=ESCRITA, db_default=ESCRITA,
+                            verbose_name='Tipo da medida')
+    solicitante_nome = models.CharField(max_length=200, blank=True, default='', db_default='',
+                                        verbose_name='Gestor que aplicou (nome)')
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+')
     atualizado_em = models.DateTimeField(auto_now=True)

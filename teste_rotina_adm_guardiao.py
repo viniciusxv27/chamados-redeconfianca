@@ -283,6 +283,19 @@ def rodar():
     # 4 segundas em outubro (5, 12, 19, 26); 1 concluída no dia
     t('Agenda: rotina 1 de 4 no dia', (det['rot_ok'], det['rot_prev']) == (1, 4), det)
     t('Agenda: 3 de 58 = 1,03 ponto', pts(r, 'agenda') == round(20 * 3 / 58, 2), pts(r, 'agenda'))
+    # 10/12/2026 ("os pontos não estão contando corretamente"): o resumo diz o que ficou de fora e por quê.
+    res = r['por_chave']['agenda']['resumo']
+    t('Agenda: resumo separa check-list e rotina', 'check-list 2 de 54' in res.lower() and 'rotina 1 de 4' in res.lower(), res)
+    t('Agenda: resumo aponta o check-list marcado depois do horário', '1 marcado depois do horário: não conta' in res, res)
+    t('Agenda: resumo aponta a rotina concluída fora do dia', '1 concluída fora do dia' in res, res)
+    # Intervalo e almoço não são atividade a cumprir: não entram na conta.
+    pausa = AtividadeRotina.objects.create(rotina=rotina, dia_semana=0, inicio=time(12), fim=time(13), titulo='Intervalo')
+    almoco = AtividadeRotina.objects.create(rotina=rotina, dia_semana=0, inicio=time(13), fim=time(14),
+                                            titulo=' Almoço ')
+    AtividadeRotina.objects.filter(pk__in=[pausa.pk, almoco.pk]).update(criada_em=aware(date(2026, 9, 1)))
+    det = calc(ana)['por_chave']['agenda']['detalhe']
+    t('Agenda: intervalo e almoço da rotina não contam como atividade', (det['rot_ok'], det['rot_prev']) == (1, 4), det)
+    AtividadeRotina.objects.filter(pk__in=[pausa.pk, almoco.pk]).delete()
 
     # Hoje: o que ainda dá tempo não perde ponto (visto em 02/10 às cegas: o dia 2 só conta o que foi feito)
     r2 = calc(ana, hoje=date(2026, 10, 2))

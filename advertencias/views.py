@@ -164,6 +164,42 @@ def _exportar(advertencias):
 # Detalhe, edição e anexos
 # ---------------------------------------------------------------------------
 @gestor_required
+def importar(request):
+    """Importar a planilha modelo de advertências: prévia primeiro, depois só as linhas marcadas (10/12/2026)."""
+    chave = 'advertencias_importacao'
+    if request.method == 'POST' and request.POST.get('confirmar'):
+        linhas = request.session.pop(chave, None)
+        if not linhas:
+            messages.error(request, 'A prévia expirou: envie a planilha de novo.')
+            return redirect('advertencias:importar')
+        escolhidas = set(request.POST.getlist('linhas'))
+        criadas = servicos.importar_linhas([l for l in linhas if str(l['linha']) in escolhidas], request.user)
+        messages.success(request, f'{criadas} advertência(s) importada(s) da planilha.')
+        return redirect('advertencias:lista')
+    linhas = None
+    if request.method == 'POST':
+        arquivo = request.FILES.get('arquivo')
+        if not arquivo or not arquivo.name.lower().endswith(('.xlsx', '.xlsm')) or arquivo.size > TAMANHO_MAXIMO:
+            messages.error(request, 'Envie a planilha modelo em Excel (.xlsx), com até 15 MB.')
+        else:
+            try:
+                linhas = servicos.ler_planilha(arquivo)
+            except servicos.PlanilhaInvalida as exc:
+                messages.error(request, str(exc))
+            else:
+                request.session[chave] = linhas
+                if not linhas:
+                    messages.warning(request, 'A planilha não tem nenhuma advertência preenchida.')
+    resumo = None
+    if linhas:
+        resumo = {'total': len(linhas), 'novas': sum(1 for l in linhas if l['marcada']),
+                  'repetidas': sum(1 for l in linhas if l['repetida']), 'erros': sum(1 for l in linhas if l['erro']),
+                  'sem_cadastro': sum(1 for l in linhas if not l['colaborador_id'] and not l['erro'])}
+    return render(request, 'advertencias/importar.html', _ctx(
+        request, linhas=linhas, resumo=resumo, status_nomes=dict(A.STATUS), tipos_nomes=dict(A.TIPOS)))
+
+
+@gestor_required
 def detalhe(request, pk):
     adv = get_object_or_404(A.objects.select_related('colaborador', 'colaborador__sector', 'ticket', 'solicitante',
                                                      'documento_anexo', 'assinado_anexo'), pk=pk)

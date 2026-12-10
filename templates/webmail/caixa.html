@@ -4,7 +4,7 @@
 {% block title %}E-mail{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=16">
+<link rel="stylesheet" href="{% static 'webmail/webmail.css' %}?v=17">
 {# A caixa calcula a própria altura para caber na tela; sem isto a página rola e o topo some sob o cabeçalho. #}
 <style>#rc-conteudo { min-height: 0 !important; padding: 0 !important; }</style>
 {% endblock %}
@@ -83,6 +83,8 @@
             <button type="button" data-wm="nova-pasta" id="wmNovaPastaSolta" class="wm-pasta mt-1 text-[13px]" hidden>
                 <i class="fas fa-folder-plus"></i><span class="wm-nome">Nova pasta</span>
             </button>
+            {% comment %}10/12/2026: pasta escondida (Configurar → Esconder do menu) volta a aparecer por aqui.{% endcomment %}
+            <button type="button" data-wm="ver-escondidas" id="wmVerEscondidas" class="wm-pasta wm-ver-escondidas mt-1 text-[13px]" hidden></button>
             {# Pastas e regras (05/12/2026): "configurar se sempre os emails daquele endereço especifico vai ir para a pasta". #}
             <button type="button" data-wm="organizar" class="wm-pasta mt-1 text-[13px]" title="Criar, renomear e apagar pastas; regras de para onde cada e-mail vai">
                 <i class="fas fa-sliders"></i><span class="wm-nome">Pastas e regras</span>
@@ -182,5 +184,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'webmail/webmail.js' %}?v=23"></script>
+<script src="{% static 'webmail/webmail.js' %}?v=24"></script>
 {% endblock %}

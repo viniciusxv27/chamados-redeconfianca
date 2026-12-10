@@ -1,351 +1,264 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Enviar Arquivo - Rede Confiança{% endblock %}
+{% block title %}Enviar arquivos - Rede Confiança{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-    <!-- Page Header -->
-    <div class="mb-8">
-        <div class="flex items-center space-x-4">
-            <a href="{% url 'files:files_list' %}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" class="text-gray-600 hover:text-primary">
-                <i class="fas fa-arrow-left text-lg"></i>
-            </a>
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Enviar Arquivo</h1>
-                <p class="text-gray-600 mt-2">Compartilhe um novo arquivo com outros usuários</p>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Form -->
-    <div class="bg-white rounded-lg shadow-sm p-6">
-        <form method="post" enctype="multipart/form-data" class="space-y-6">
-            {% csrf_token %}
-            
-            {% if current_folder %}
-                <input type="hidden" name="folder" value="{{ current_folder.id }}">
-                
-                <!-- Current Folder Info -->
-                <div class="bg-blue-50 border border-blue-200 rounded-md p-4">
-                    <div class="flex items-center">
-                        <i class="fas fa-folder text-blue-500 mr-2"></i>
-                        <span class="text-sm text-blue-700">
-                            Enviando para a pasta: <strong>{{ current_folder.name }}</strong>
-                        </span>
-                    </div>
-                </div>
-            {% endif %}
-            
-            <!-- Title -->
-            <div>
-                <label for="title" class="block text-sm font-medium text-gray-700 mb-2">Título *</label>
-                <input type="text" name="title" id="title" required
-                       class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                       placeholder="Nome do arquivo para identificação">
-            </div>
-            
-            <!-- Description -->
-            <div>
-                <label for="description" class="block text-sm font-medium text-gray-700 mb-2">Descrição</label>
-                <textarea name="description" id="description" rows="3"
-                          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                          placeholder="Descrição opcional do arquivo"></textarea>
-            </div>
-            
-            <!-- File Upload -->
-            <div>
-                <label for="files" class="block text-sm font-medium text-gray-700 mb-2">Arquivo(s) *</label>
-                <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-primary transition-colors">
-                    <input type="file" name="files" id="files" required multiple class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.zip,.rar">
-                    <div id="file-upload-area" class="cursor-pointer">
-                        <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-4"></i>
-                        <p class="text-lg font-medium text-gray-600 mb-2">Clique para selecionar arquivo(s)</p>
-                        <p class="text-sm text-gray-500">ou arraste e solte aqui</p>
-                        <p class="text-xs text-gray-400 mt-2">
-                            <strong>Você pode selecionar múltiplos arquivos!</strong><br>
-                            Formatos aceitos: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, JPG, PNG, GIF, ZIP, RAR<br>
-                            Tamanho máximo por arquivo: 10MB
-                        </p>
-                    </div>
-                    <div id="file-info" class="hidden">
-                        <i class="fas fa-file text-4xl text-green-500 mb-4"></i>
-                        <div id="files-list" class="text-left mt-4 max-h-60 overflow-y-auto"></div>
-                        <button type="button" id="remove-file" class="text-red-500 text-sm mt-4 hover:text-red-700">
-                            <i class="fas fa-times mr-1"></i>Remover todos os arquivos
-                        </button>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Category -->
-            <div>
-                <label for="category" class="block text-sm font-medium text-gray-700 mb-2">Categoria *</label>
-                <select name="category" id="category" required
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
-                    <option value="">Selecione uma categoria</option>
-                    {% for category in categories %}
-                        <option value="{{ category.id }}">{{ category.name }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            
-            <!-- Visibility -->
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-2">Visibilidade *</label>
-                <div class="space-y-3">
-                    <label class="flex items-center">
-                        <input type="radio" name="visibility" value="ALL" class="mr-2" onchange="toggleTargetFields()">
-                        <span class="text-sm text-gray-700">Todos os usuários</span>
-                    </label>
-                    <label class="flex items-center">
-                        <input type="radio" name="visibility" value="SECTOR" class="mr-2" onchange="toggleTargetFields()">
-                        <span class="text-sm text-gray-700">Usuários de um setor específico</span>
-                    </label>
-                    <label class="flex items-center">
-                        <input type="radio" name="visibility" value="GROUP" class="mr-2" onchange="toggleTargetFields()">
-                        <span class="text-sm text-gray-700">Membros de um grupo específico</span>
-                    </label>
-                    <label class="flex items-center">
-                        <input type="radio" name="visibility" value="USER" class="mr-2" onchange="toggleTargetFields()">
-                        <span class="text-sm text-gray-700">Usuário específico</span>
-                    </label>
-                </div>
-            </div>
-            
-            <!-- Target Sector -->
-            <div id="target-sector-field" class="hidden">
-                <label for="target_sector" class="block text-sm font-medium text-gray-700 mb-2">Setor</label>
-                <select name="target_sector" id="target_sector"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
-                    <option value="">Carregando setores...</option>
-                </select>
-            </div>
-            
-            <!-- Target Group -->
-            <div id="target-group-field" class="hidden">
-                <label for="target_group" class="block text-sm font-medium text-gray-700 mb-2">Grupo</label>
-                <select name="target_group" id="target_group"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
-                    <option value="">Carregando grupos...</option>
-                </select>
-            </div>
-            
-            <!-- Target User -->
-            <div id="target-user-field" class="hidden">
-                <label for="target_user" class="block text-sm font-medium text-gray-700 mb-2">Usuário</label>
-                <select name="target_user" id="target_user"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
-                    <option value="">Selecione um usuário</option>
-                    {% for user_option in users %}
-                        <option value="{{ user_option.id }}">{{ user_option.full_name }} - {{ user_option.email }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            
-            <!-- Submit Buttons -->
-            <div class="flex justify-end space-x-4">
-                <a href="{% url 'files:files_list' %}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" class="bg-gray-300 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-400 transition-colors">
-                    Cancelar
+{% comment %}
+10/12/2026: visual da home (topo em degradê, cartões que sobem) e categoria opcional — "permita subir sem
+categoria ou criar nessa propria tela". "Sem categoria" vai para a categoria padrão da pasta;
+"Nova categoria" cria na hora, dentro da pasta (files.views._categoria_do_envio).
+{% endcomment %}
+{% include '_rc_animacoes.html' %}
+<style>
+    .fu-etapa { position: relative; }
+    .fu-num { width: 2rem; height: 2rem; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center;
+              font-weight: 700; font-size: .85rem; color: #fff; background: linear-gradient(135deg, #ff6b35, #f59e0b);
+              box-shadow: 0 6px 14px -8px rgba(234, 88, 12, .8); flex-shrink: 0; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+    .fu-etapa:hover .fu-num { transform: rotate(-8deg) scale(1.08); }
+    .fu-etapa.fu-ok .fu-num { background: linear-gradient(135deg, #16a34a, #22c55e); }
+    .fu-drop { border: 2px dashed #fdba74; background: linear-gradient(180deg, #fff7ed, #fff); transition: border-color .2s, background .2s, transform .2s; }
+    .fu-drop:hover, .fu-drop.fu-arrastando { border-color: #f97316; background: #ffedd5; transform: translateY(-1px); }
+    .fu-drop.fu-arrastando .fu-nuvem { animation: fu-pula .6s ease-in-out infinite alternate; }
+    .fu-nuvem { width: 4rem; height: 4rem; border-radius: 1.25rem; background: linear-gradient(135deg, #ff6b35, #f59e0b); color: #fff;
+                display: flex; align-items: center; justify-content: center; font-size: 1.6rem; box-shadow: 0 12px 24px -14px rgba(234, 88, 12, .9); }
+    @keyframes fu-pula { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+    .fu-arquivo { animation: rc-pop .35s cubic-bezier(.2, .8, .2, 1); }
+    .fu-opcao { cursor: pointer; display: block; }
+    .fu-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+    .fu-opcao > span { display: flex; align-items: center; gap: .6rem; border: 1.5px solid #e5e7eb; border-radius: .9rem; padding: .65rem .8rem;
+                       background: #fff; transition: border-color .2s, box-shadow .2s, transform .2s, background .2s; height: 100%; }
+    .fu-opcao:hover > span { border-color: #fdba74; transform: translateY(-1px); }
+    .fu-opcao input:checked + span { border-color: #f97316; background: #fff7ed; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
+    .fu-opcao input:focus-visible + span { outline: 2px solid #f97316; outline-offset: 2px; }
+    .fu-opcao i.fu-ico { width: 2rem; height: 2rem; border-radius: .6rem; display: flex; align-items: center; justify-content: center;
+                         background: #f3f4f6; color: #6b7280; flex-shrink: 0; transition: background .2s, color .2s; }
+    .fu-opcao input:checked + span i.fu-ico { background: #f97316; color: #fff; }
+    .fu-nova { overflow: hidden; max-height: 0; opacity: 0; transition: max-height .35s ease, opacity .3s ease, margin .3s ease; }
+    .fu-nova.fu-aberta { max-height: 6rem; opacity: 1; margin-top: .75rem; }
+    .fu-campo { width: 100%; border: 1.5px solid #e5e7eb; border-radius: .75rem; padding: .6rem .8rem; font-size: .9rem; transition: border-color .2s, box-shadow .2s; }
+    .fu-campo:focus { outline: none; border-color: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
+    .fu-enviar { background: linear-gradient(120deg, #ff6b35, #f59e0b); box-shadow: 0 12px 24px -14px rgba(234, 88, 12, .9); transition: transform .2s, box-shadow .2s, opacity .2s; }
+    .fu-enviar:hover { transform: translateY(-2px); box-shadow: 0 16px 28px -14px rgba(234, 88, 12, .95); }
+    .fu-enviar:disabled { opacity: .7; transform: none; }
+    html.dark .fu-drop { background: rgba(249, 115, 22, .06); border-color: rgba(249, 115, 22, .45); }
+    html.dark .fu-opcao > span, html.dark .fu-campo { background: transparent; border-color: rgba(255, 255, 255, .15); }
+    html.dark .fu-opcao input:checked + span { background: rgba(249, 115, 22, .12); }
+    html.dark .fu-opcao i.fu-ico { background: rgba(255, 255, 255, .08); color: #d1d5db; }
+    @media (prefers-reduced-motion: reduce) {
+        .fu-drop, .fu-opcao > span, .fu-nova, .fu-enviar, .fu-num { transition: none; }
+        .fu-arquivo, .fu-drop.fu-arrastando .fu-nuvem { animation: none; }
+    }
+</style>
+
+{% url 'files:files_list' as lista_url %}
+<div class="max-w-4xl mx-auto px-1 sm:px-4 lg:px-6">
+    <!-- Topo no visual da home -->
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-6">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-3" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7">
+            <div class="flex items-center gap-4">
+                <a href="{{ lista_url }}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" class="rc-vidro w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" title="Voltar" aria-label="Voltar para a pasta">
+                    <i class="fas fa-arrow-left"></i>
                 </a>
-                <button type="submit" class="bg-primary text-white px-6 py-2 rounded-lg hover:bg-primary-dark transition-colors">
-                    <i class="fas fa-upload mr-2"></i>Enviar Arquivo
-                </button>
+                <div class="min-w-0 flex-1">
+                    <p class="rc-hero-suave text-sm">Arquivos</p>
+                    <h1 class="text-2xl sm:text-3xl font-bold leading-tight">Enviar arquivos</h1>
+                    <p class="rc-hero-suave text-xs sm:text-sm">Arraste, dê um nome, escolha a categoria (ou nenhuma) e quem vê.</p>
+                </div>
+                <span class="rc-hero-saldo hidden sm:flex w-14 h-14 rounded-2xl items-center justify-center text-2xl flex-shrink-0" aria-hidden="true"><i class="fas fa-cloud-arrow-up"></i></span>
             </div>
-        </form>
-    </div>
+            <nav class="flex flex-wrap items-center gap-2 mt-4 text-xs sm:text-sm" aria-label="Destino">
+                <span class="rc-hero-suave"><i class="fas fa-location-dot mr-1"></i>Vai para</span>
+                <a href="{{ lista_url }}" class="rc-vidro rounded-full px-3 py-1 font-semibold"><i class="fas fa-house mr-1"></i>Arquivos</a>
+                {% for pasta in caminho %}
+                <i class="fas fa-chevron-right text-[10px] rc-hero-suave" aria-hidden="true"></i>
+                <a href="{{ lista_url }}?folder={{ pasta.id }}" class="rc-vidro rounded-full px-3 py-1 font-semibold"><i class="fas fa-folder mr-1"></i>{{ pasta.name }}</a>
+                {% endfor %}
+            </nav>
+        </div>
+    </section>
+
+    <form method="post" enctype="multipart/form-data" class="space-y-4" id="fuForm" novalidate>
+        {% csrf_token %}
+        {% if current_folder %}<input type="hidden" name="folder" value="{{ current_folder.id }}">{% endif %}
+
+        <!-- 1. Arquivos -->
+        <section class="fu-etapa rc-sobe bg-white rounded-2xl shadow-sm border border-gray-100 p-5" style="--i:1" data-etapa="arquivos">
+            <h2 class="flex items-center gap-3 font-bold text-gray-900 mb-4"><span class="fu-num">1</span>Arquivos</h2>
+            <input type="file" name="files" id="files" multiple class="sr-only" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.zip,.rar">
+            <label for="files" id="fuDrop" class="fu-drop rounded-2xl p-6 sm:p-8 flex flex-col items-center text-center gap-3 cursor-pointer">
+                <span class="fu-nuvem"><i class="fas fa-cloud-arrow-up"></i></span>
+                <span class="text-base sm:text-lg font-semibold text-gray-800">Clique ou arraste os arquivos aqui</span>
+                <span class="text-xs text-gray-500">Pode mandar vários de uma vez · PDF, Word, Excel, PowerPoint, imagens, ZIP e RAR · até 10 MB cada</span>
+            </label>
+            <ul id="fuLista" class="mt-3 space-y-2" aria-live="polite"></ul>
+        </section>
+
+        <!-- 2. Identificação -->
+        <section class="fu-etapa rc-sobe bg-white rounded-2xl shadow-sm border border-gray-100 p-5" style="--i:2" data-etapa="nome">
+            <h2 class="flex items-center gap-3 font-bold text-gray-900 mb-4"><span class="fu-num">2</span>Como vai aparecer</h2>
+            <label for="title" class="block text-sm font-medium text-gray-700 mb-1">Título <span class="text-red-500">*</span></label>
+            <input type="text" name="title" id="title" required maxlength="200" class="fu-campo" value="{{ request.POST.title|default:'' }}"
+                   placeholder="Nome para identificar o arquivo">
+            <p class="text-xs text-gray-500 mt-1">Com vários arquivos, cada um recebe o título com um número: "Título (1)", "Título (2)"…</p>
+            <label for="description" class="block text-sm font-medium text-gray-700 mb-1 mt-4">Descrição</label>
+            <textarea name="description" id="description" rows="2" class="fu-campo" placeholder="Opcional">{{ request.POST.description|default:'' }}</textarea>
+        </section>
+
+        <!-- 3. Categoria (opcional) -->
+        {% firstof request.POST.category '' as cat_escolhida %}
+        <section class="fu-etapa fu-ok rc-sobe bg-white rounded-2xl shadow-sm border border-gray-100 p-5" style="--i:3" data-etapa="categoria">
+            <h2 class="flex items-center gap-3 font-bold text-gray-900 mb-1"><span class="fu-num">3</span>Categoria <span class="text-xs font-medium text-gray-400">opcional</span></h2>
+            <p class="text-xs text-gray-500 mb-4 ml-11">Sem categoria, o arquivo fica direto em {% if current_folder %}"{{ current_folder.name }}"{% else %}Arquivos{% endif %}, junto com os outros sem categoria.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                <label class="fu-opcao relative"><input type="radio" name="category" value="" {% if not cat_escolhida %}checked{% endif %}>
+                    <span><i class="fu-ico fas fa-inbox"></i><span class="min-w-0"><b class="block text-sm text-gray-800">Sem categoria</b><small class="text-xs text-gray-500">Direto na pasta</small></span></span></label>
+                {% for category in categories %}
+                <label class="fu-opcao relative"><input type="radio" name="category" value="{{ category.id }}" {% if cat_escolhida == category.id|stringformat:'s' %}checked{% endif %}>
+                    <span><i class="fu-ico {{ category.icon|default:'fas fa-tag' }}"></i><span class="min-w-0"><b class="block text-sm text-gray-800 truncate">{{ category.name }}</b>{% if category.description %}<small class="text-xs text-gray-500 line-clamp-1">{{ category.description }}</small>{% endif %}</span></span></label>
+                {% endfor %}
+                <label class="fu-opcao relative"><input type="radio" name="category" value="nova" data-nova {% if cat_escolhida == 'nova' %}checked{% endif %}>
+                    <span class="border-dashed"><i class="fu-ico fas fa-plus"></i><span class="min-w-0"><b class="block text-sm text-gray-800"><i class="fas fa-plus"></i> Nova categoria</b><small class="text-xs text-gray-500">Cria aqui mesmo, nesta pasta</small></span></span></label>
+            </div>
+            <div class="fu-nova {% if cat_escolhida == 'nova' %}fu-aberta{% endif %}" id="fuNova">
+                <label for="nova_categoria" class="block text-sm font-medium text-gray-700 mb-1">Nome da nova categoria</label>
+                <input type="text" name="nova_categoria" id="nova_categoria" maxlength="100" class="fu-campo" value="{{ request.POST.nova_categoria|default:'' }}" placeholder="Ex.: Contratos, Notas fiscais, Treinamentos">
+            </div>
+        </section>
+
+        <!-- 4. Quem vê -->
+        {% firstof request.POST.visibility 'ALL' as vis %}
+        <section class="fu-etapa fu-ok rc-sobe bg-white rounded-2xl shadow-sm border border-gray-100 p-5" style="--i:4" data-etapa="visibilidade">
+            <h2 class="flex items-center gap-3 font-bold text-gray-900 mb-4"><span class="fu-num">4</span>Quem vê</h2>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <label class="fu-opcao relative"><input type="radio" name="visibility" value="ALL" {% if vis == 'ALL' %}checked{% endif %}><span><i class="fu-ico fas fa-globe"></i><b class="text-sm text-gray-800">Todos</b></span></label>
+                <label class="fu-opcao relative"><input type="radio" name="visibility" value="SECTOR" {% if vis == 'SECTOR' %}checked{% endif %}><span><i class="fu-ico fas fa-building"></i><b class="text-sm text-gray-800">Um setor</b></span></label>
+                <label class="fu-opcao relative"><input type="radio" name="visibility" value="GROUP" {% if vis == 'GROUP' %}checked{% endif %}><span><i class="fu-ico fas fa-users"></i><b class="text-sm text-gray-800">Um grupo</b></span></label>
+                <label class="fu-opcao relative"><input type="radio" name="visibility" value="USER" {% if vis == 'USER' %}checked{% endif %}><span><i class="fu-ico fas fa-user"></i><b class="text-sm text-gray-800">Uma pessoa</b></span></label>
+            </div>
+            <div id="target-sector-field" class="mt-3 hidden">
+                <label for="target_sector" class="block text-sm font-medium text-gray-700 mb-1">Setor</label>
+                <select name="target_sector" id="target_sector" class="fu-campo"><option value="">Carregando setores…</option></select>
+            </div>
+            <div id="target-group-field" class="mt-3 hidden">
+                <label for="target_group" class="block text-sm font-medium text-gray-700 mb-1">Grupo</label>
+                <select name="target_group" id="target_group" class="fu-campo"><option value="">Carregando grupos…</option></select>
+            </div>
+            <div id="target-user-field" class="mt-3 hidden">
+                <label for="target_user" class="block text-sm font-medium text-gray-700 mb-1">Pessoa</label>
+                <select name="target_user" id="target_user" class="fu-campo">
+                    <option value="">Escolha a pessoa</option>
+                    {% for user_option in users %}<option value="{{ user_option.id }}">{{ user_option.full_name }} - {{ user_option.email }}</option>{% endfor %}
+                </select>
+            </div>
+        </section>
+
+        <div class="rc-sobe flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-1 pb-6" style="--i:5">
+            <a href="{{ lista_url }}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" class="text-center px-5 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50">Cancelar</a>
+            <button type="submit" id="fuEnviar" class="fu-enviar text-white font-semibold px-6 py-2.5 rounded-xl inline-flex items-center justify-center gap-2">
+                <i class="fas fa-paper-plane"></i><span id="fuEnviarTexto">Enviar</span>
+            </button>
+        </div>
+    </form>
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const fileInput = document.getElementById('files');
-    const fileUploadArea = document.getElementById('file-upload-area');
-    const fileInfo = document.getElementById('file-info');
-    const filesList = document.getElementById('files-list');
-    const removeFileBtn = document.getElementById('remove-file');
-    
-    // File upload handling
-    fileUploadArea.addEventListener('click', () => fileInput.click());
-    
-    fileInput.addEventListener('change', function() {
-        const files = this.files;
-        if (files.length > 0) {
-            showFilesInfo(files);
+(function () {
+    'use strict';
+    var form = document.getElementById('fuForm'), input = document.getElementById('files'), drop = document.getElementById('fuDrop'),
+        lista = document.getElementById('fuLista'), titulo = document.getElementById('title'), enviarTexto = document.getElementById('fuEnviarTexto');
+    var arquivos = [];
+    var ICONES = {pdf: 'fa-file-pdf text-red-500', doc: 'fa-file-word text-blue-600', docx: 'fa-file-word text-blue-600',
+        xls: 'fa-file-excel text-emerald-600', xlsx: 'fa-file-excel text-emerald-600', ppt: 'fa-file-powerpoint text-orange-600',
+        pptx: 'fa-file-powerpoint text-orange-600', jpg: 'fa-file-image text-purple-500', jpeg: 'fa-file-image text-purple-500',
+        png: 'fa-file-image text-purple-500', gif: 'fa-file-image text-purple-500', zip: 'fa-file-zipper text-amber-600', rar: 'fa-file-zipper text-amber-600'};
+    function tamanho(b) { if (!b) return '0 B'; var u = ['B', 'KB', 'MB', 'GB'], i = Math.floor(Math.log(b) / Math.log(1024)); return (b / Math.pow(1024, i)).toFixed(i ? 1 : 0).replace('.', ',') + ' ' + u[i]; }
+    function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+    function etapa(nome, ok) { var e = document.querySelector('[data-etapa="' + nome + '"]'); if (e) e.classList.toggle('fu-ok', !!ok); }
+    function sincronizar() {
+        try { var dt = new DataTransfer(); arquivos.forEach(function (f) { dt.items.add(f); }); input.files = dt.files; } catch (e) { /* navegador antigo: fica o que foi escolhido */ }
+        lista.innerHTML = arquivos.map(function (f, i) {
+            var ext = (f.name.split('.').pop() || '').toLowerCase(), grande = f.size > 10 * 1024 * 1024;
+            return '<li class="fu-arquivo flex items-center gap-3 rounded-xl border ' + (grande ? 'border-red-200 bg-red-50' : 'border-gray-100 bg-gray-50') + ' px-3 py-2">'
+                + '<i class="fas ' + (ICONES[ext] || 'fa-file text-gray-500') + ' text-xl w-6 text-center"></i>'
+                + '<div class="min-w-0 flex-1"><p class="text-sm font-medium text-gray-800 truncate">' + esc(f.name) + '</p>'
+                + '<p class="text-xs ' + (grande ? 'text-red-600 font-semibold' : 'text-gray-500') + '">' + tamanho(f.size) + (grande ? ' · passa de 10 MB' : '') + '</p></div>'
+                + '<button type="button" data-tirar="' + i + '" class="w-8 h-8 rounded-full text-gray-400 hover:text-red-600 hover:bg-white" aria-label="Tirar ' + esc(f.name) + '"><i class="fas fa-xmark"></i></button></li>';
+        }).join('');
+        etapa('arquivos', arquivos.length);
+        enviarTexto.textContent = arquivos.length > 1 ? 'Enviar ' + arquivos.length + ' arquivos' : 'Enviar';
+        if (arquivos.length && !titulo.value.trim()) {
+            titulo.value = arquivos[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+            etapa('nome', true);
         }
-    });
-    
-    removeFileBtn.addEventListener('click', function() {
-        fileInput.value = '';
-        hideFileInfo();
-    });
-    
-    // Drag and drop
-    fileUploadArea.addEventListener('dragover', function(e) {
-        e.preventDefault();
-        this.classList.add('border-primary');
-    });
-    
-    fileUploadArea.addEventListener('dragleave', function(e) {
-        e.preventDefault();
-        this.classList.remove('border-primary');
-    });
-    
-    fileUploadArea.addEventListener('drop', function(e) {
-        e.preventDefault();
-        this.classList.remove('border-primary');
-        const files = e.dataTransfer.files;
-        if (files.length > 0) {
-            fileInput.files = files;
-            showFilesInfo(files);
-        }
-    });
-    
-    function showFilesInfo(files) {
-        filesList.innerHTML = '';
-        
-        for (let i = 0; i < files.length; i++) {
-            const file = files[i];
-            const fileItem = document.createElement('div');
-            fileItem.className = 'flex items-center justify-between p-2 bg-gray-50 rounded mb-2';
-            fileItem.innerHTML = `
-                <div class="flex items-center">
-                    <i class="fas fa-file text-green-500 mr-2"></i>
-                    <div>
-                        <p class="text-sm font-medium text-gray-700">${file.name}</p>
-                        <p class="text-xs text-gray-500">${formatFileSize(file.size)}</p>
-                    </div>
-                </div>
-                <i class="fas fa-check text-green-500"></i>
-            `;
-            filesList.appendChild(fileItem);
-        }
-        
-        fileUploadArea.classList.add('hidden');
-        fileInfo.classList.remove('hidden');
     }
-    
-    function hideFileInfo() {
-        fileUploadArea.classList.remove('hidden');
-        fileInfo.classList.add('hidden');
-        filesList.innerHTML = '';
+    function juntar(novos) {
+        Array.prototype.forEach.call(novos, function (f) {
+            if (!arquivos.some(function (a) { return a.name === f.name && a.size === f.size; })) arquivos.push(f);
+        });
+        sincronizar();
     }
-    
-    function formatFileSize(bytes) {
-        if (bytes === 0) return '0 Bytes';
-        const k = 1024;
-        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-    }
-});
+    input.addEventListener('change', function () { juntar(input.files); });
+    lista.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-tirar]');
+        if (!b) return;
+        arquivos.splice(+b.dataset.tirar, 1);
+        sincronizar();
+    });
+    ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('fu-arrastando'); }); });
+    ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('fu-arrastando'); }); });
+    drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) juntar(e.dataTransfer.files); });
+    titulo.addEventListener('input', function () { etapa('nome', titulo.value.trim()); });
+    etapa('nome', titulo.value.trim());
 
-function toggleTargetFields() {
-    const visibility = document.querySelector('input[name="visibility"]:checked').value;
-    const sectorField = document.getElementById('target-sector-field');
-    const groupField = document.getElementById('target-group-field');
-    const userField = document.getElementById('target-user-field');
-    
-    sectorField.classList.add('hidden');
-    groupField.classList.add('hidden');
-    userField.classList.add('hidden');
-    
-    if (visibility === 'SECTOR') {
-        sectorField.classList.remove('hidden');
-        loadSectorsForUpload();
-    } else if (visibility === 'GROUP') {
-        groupField.classList.remove('hidden');
-        loadGroupsForUpload();
-    } else if (visibility === 'USER') {
-        userField.classList.remove('hidden');
+    // Categoria: "Nova categoria" abre o campo do nome.
+    var nova = document.getElementById('fuNova'), nomeNova = document.getElementById('nova_categoria');
+    form.addEventListener('change', function (e) {
+        if (e.target.name === 'category') {
+            var abrir = e.target.value === 'nova';
+            nova.classList.toggle('fu-aberta', abrir);
+            if (abrir) setTimeout(function () { nomeNova.focus(); }, 150);
+        }
+        if (e.target.name === 'visibility') alvo();
+    });
+
+    // Quem vê: setor, grupo ou pessoa.
+    var carregado = null;
+    function carregar(sel, chave, rotulo, fmt) {
+        sel.innerHTML = '<option value="">Carregando…</option>';
+        sel.disabled = true;
+        (carregado = carregado || fetch('{% url "files:get_sectors" %}', {headers: {'X-Requested-With': 'XMLHttpRequest'}}).then(function (r) { return r.json(); }))
+            .then(function (d) {
+                var itens = d[chave] || [];
+                sel.innerHTML = '<option value="">' + (itens.length ? rotulo : 'Nenhum disponível') + '</option>'
+                    + itens.map(function (x) { return '<option value="' + x.id + '">' + esc(fmt(x)) + '</option>'; }).join('');
+            })
+            .catch(function () { sel.innerHTML = '<option value="">Não deu para carregar — recarregue a página</option>'; carregado = null; })
+            .then(function () { sel.disabled = false; });
     }
-}
+    function alvo() {
+        var v = (form.querySelector('input[name="visibility"]:checked') || {}).value;
+        ['sector', 'group', 'user'].forEach(function (k) { document.getElementById('target-' + k + '-field').classList.add('hidden'); });
+        if (v === 'SECTOR') { document.getElementById('target-sector-field').classList.remove('hidden'); carregar(document.getElementById('target_sector'), 'sectors', 'Escolha o setor', function (x) { return x.name; }); }
+        if (v === 'GROUP') { document.getElementById('target-group-field').classList.remove('hidden'); carregar(document.getElementById('target_group'), 'groups', 'Escolha o grupo', function (x) { return x.name + ' (' + x.members_count + ' membros)'; }); }
+        if (v === 'USER') document.getElementById('target-user-field').classList.remove('hidden');
+    }
+    alvo();
 
-function loadSectorsForUpload() {
-    const sectorSelect = document.getElementById('target_sector');
-    
-    // Mostrar loading
-    sectorSelect.innerHTML = '<option value="">Carregando setores...</option>';
-    sectorSelect.disabled = true;
-    
-    
-    fetch('{% url "files:get_sectors" %}', {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-        }
-    })
-    .then(response => {
-        if (!response.ok) {
-            throw new Error('Network response was not ok');
-        }
-        return response.json();
-    })
-    .then(data => {
-        sectorSelect.innerHTML = '<option value="">Selecione um setor</option>';
-        
-        if (data.sectors && data.sectors.length > 0) {
-            data.sectors.forEach(sector => {
-                const option = document.createElement('option');
-                option.value = sector.id;
-                option.textContent = sector.name;
-                sectorSelect.appendChild(option);
-            });
-        } else {
-            sectorSelect.innerHTML = '<option value="">Nenhum setor disponível</option>';
-        }
-        
-        sectorSelect.disabled = false;
-    })
-    .catch(error => {
-        console.error('Erro ao carregar setores:', error);
-        sectorSelect.innerHTML = '<option value="">Erro ao carregar setores</option>';
-        sectorSelect.disabled = false;
+    form.addEventListener('submit', function (e) {
+        var erro = '';
+        if (!arquivos.length && !(input.files && input.files.length)) erro = 'Escolha pelo menos um arquivo.';
+        else if (!titulo.value.trim()) erro = 'Escreva o título.';
+        else if ((form.querySelector('input[name="category"]:checked') || {}).value === 'nova' && !nomeNova.value.trim()) erro = 'Escreva o nome da nova categoria.';
+        else if (arquivos.some(function (f) { return f.size > 10 * 1024 * 1024; })) erro = 'Tire os arquivos com mais de 10 MB.';
+        if (erro) { e.preventDefault(); alert(erro); return; }
+        var b = document.getElementById('fuEnviar');
+        b.disabled = true;
+        enviarTexto.textContent = 'Enviando…';
     });
-}
-
-function loadGroupsForUpload() {
-    const groupSelect = document.getElementById('target_group');
-    
-    // Mostrar loading
-    groupSelect.innerHTML = '<option value="">Carregando grupos...</option>';
-    groupSelect.disabled = true;
-    
-    
-    fetch('{% url "files:get_sectors" %}', {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-        }
-    })
-    .then(response => {
-        if (!response.ok) {
-            throw new Error('Network response was not ok');
-        }
-        return response.json();
-    })
-    .then(data => {
-        groupSelect.innerHTML = '<option value="">Selecione um grupo</option>';
-        
-        if (data.groups && data.groups.length > 0) {
-            data.groups.forEach(group => {
-                const option = document.createElement('option');
-                option.value = group.id;
-                option.textContent = `${group.name} (${group.members_count} membros)`;
-                groupSelect.appendChild(option);
-            });
-        } else {
-            groupSelect.innerHTML = '<option value="">Nenhum grupo disponível</option>';
-        }
-        
-        groupSelect.disabled = false;
-    })
-    .catch(error => {
-        console.error('Erro ao carregar grupos:', error);
-        groupSelect.innerHTML = '<option value="">Erro ao carregar grupos</option>';
-        groupSelect.disabled = false;
-    });
-}
+})();
 </script>
 {% endblock %}

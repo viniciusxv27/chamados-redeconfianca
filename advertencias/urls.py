@@ -7,6 +7,7 @@ app_name = 'advertencias'
 urlpatterns = [
     path('', views.lista, name='lista'),
     path('nova/', views.nova, name='nova'),
+    path('importar/', views.importar, name='importar'),
     path('<int:pk>/', views.detalhe, name='detalhe'),
     path('<int:pk>/editar/', views.editar, name='editar'),
     path('<int:pk>/anexar/', views.anexar, name='anexar'),

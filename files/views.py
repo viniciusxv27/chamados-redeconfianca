@@ -117,17 +117,22 @@ def file_upload_view(request):
     folder_id = request.GET.get('folder') or request.POST.get('folder')
     
     if request.method == 'POST':
-        title = request.POST.get('title')
+        title = (request.POST.get('title') or '').strip()
         description = request.POST.get('description', '')
-        category_id = request.POST.get('category')
-        visibility = request.POST.get('visibility')
+        category_id = (request.POST.get('category') or '').strip()
+        nova_categoria = ' '.join((request.POST.get('nova_categoria') or '').split())[:100]
+        # 10/12/2026: sem escolher, todos veem (antes a tela não marcava nada e o envio voltava com erro).
+        visibility = request.POST.get('visibility') or 'ALL'
         target_sector_id = request.POST.get('target_sector')
         target_group_id = request.POST.get('target_group')
         target_user_id = request.POST.get('target_user')
         uploaded_files = request.FILES.getlist('files')  # Mudança: getlist para múltiplos arquivos
         
-        if not all([title, category_id, visibility]):
-            messages.error(request, 'Título, categoria e visibilidade são obrigatórios.')
+        if not title or visibility not in dict(SharedFile.VISIBILITY_CHOICES):
+            messages.error(request, 'Escreva o título do arquivo.')
+            return render(request, 'files/upload.html', get_upload_context(folder_id))
+        if category_id == 'nova' and not nova_categoria:
+            messages.error(request, 'Escreva o nome da nova categoria (ou escolha "Sem categoria").')
             return render(request, 'files/upload.html', get_upload_context(folder_id))
         
         if not uploaded_files:
@@ -135,7 +140,7 @@ def file_upload_view(request):
             return render(request, 'files/upload.html', get_upload_context(folder_id))
         
         try:
-            category = acesso.categorias().get(id=category_id, is_active=True)
+            category = _categoria_do_envio(request, folder_id, category_id, nova_categoria)
             
             # Validações de visibilidade
             target_sector = None
@@ -201,7 +206,7 @@ def file_upload_view(request):
             else:
                 return redirect('files:files_list')
             
-        except (FileCategory.DoesNotExist, Sector.DoesNotExist, User.DoesNotExist) as e:
+        except (FileCategory.DoesNotExist, Folder.DoesNotExist, Sector.DoesNotExist, User.DoesNotExist) as e:
             messages.error(request, 'Erro nos dados fornecidos. Tente novamente.')
             return render(request, 'files/upload.html', get_upload_context(folder_id))
         except Exception as e:
@@ -209,6 +214,31 @@ def file_upload_view(request):
             return render(request, 'files/upload.html', get_upload_context(folder_id))
     
     return render(request, 'files/upload.html', get_upload_context(folder_id))
+
+
+SEM_CATEGORIA = 'Sem categoria'
+
+
+def _categoria_do_envio(request, folder_id, category_id, nova_categoria):
+    """A categoria do envio (10/12/2026): a escolhida, uma nova criada na hora ou a "Sem categoria" da pasta.
+
+    Pedido: "permita subir sem categoria ou criar nessa propria tela". O arquivo continua preso a uma
+    categoria (é ela que diz em que pasta ele está); "sem categoria" é a categoria padrão da pasta.
+    """
+    if category_id and category_id != 'nova':
+        return acesso.categorias().get(id=category_id, is_active=True)
+    pasta = acesso.pastas().get(id=folder_id) if folder_id else None
+    nome = nova_categoria if category_id == 'nova' else SEM_CATEGORIA
+    existente = (acesso.categorias().filter(folder=pasta, name__iexact=nome, is_active=True)
+                 .order_by('id').first())
+    if existente:
+        return existente
+    categoria = FileCategory.objects.create(
+        name=nome, folder=pasta, icon='fas fa-tag' if category_id == 'nova' else 'fas fa-inbox',
+        description='' if category_id == 'nova' else 'Arquivos enviados sem categoria.')
+    acesso.registrar(Acao.CRIAR_CATEGORIA, categoria, request=request,
+                     detalhe=(f'Na pasta "{pasta.get_full_path()}"' if pasta else 'Na raiz') + ' · criada no envio')
+    return categoria
 
 
 def get_upload_context(folder_id=None):
@@ -228,11 +258,16 @@ def get_upload_context(folder_id=None):
     # Grupos disponíveis
     groups = CommunicationGroup.objects.filter(is_active=True).order_by('name')
     
+    caminho, pasta = [], current_folder
+    while pasta is not None and len(caminho) < 20:
+        caminho.insert(0, pasta)
+        pasta = pasta.parent
     return {
         'categories': categories,
         'users': User.objects.filter(is_active=True).order_by('first_name', 'last_name'),
         'groups': groups,
-        'current_folder': current_folder
+        'current_folder': current_folder,
+        'caminho': caminho,
     }
 
 

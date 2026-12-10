@@ -7,6 +7,9 @@
     <p class="text-gray-600 mt-1 text-sm">Pedido do gestor, documento assinado e histórico de cada colaborador, ligados ao chamado do DP.</p>
   </div>
   <div class="flex flex-wrap gap-2">
+    <a href="{% url 'advertencias:importar' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold">
+      <i class="fas fa-file-import"></i> Importar planilha
+    </a>
     <a href="{% url 'advertencias:nova' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold">
       <i class="fas fa-plus"></i> Nova advertência
     </a>

@@ -399,8 +399,9 @@ def api_config_pasta(request, conta):
     if contador not in dict(ConfigPasta.CONTADORES):
         return JsonResponse({'ok': False, 'erro': 'Contador inválido.'}, status=400)
     escondida = request.POST.get('escondida') == '1'
-    if escondida and cliente.pasta_do_sistema(p):
-        return JsonResponse({'ok': False, 'erro': 'As pastas do sistema não podem ser escondidas.'}, status=400)
+    # 10/12/2026: Spam, Lixeira, Enviados… também se escondem do menu; só a Caixa de entrada fica sempre.
+    if escondida and ((p.get('id') or '').upper() == 'INBOX' or p.get('papel') == 'entrada'):
+        return JsonResponse({'ok': False, 'erro': 'A Caixa de entrada não pode ser escondida.'}, status=400)
     c, _ = ConfigPasta.objects.get_or_create(conta=conta, pasta=pasta)
     c.cor, c.contador, c.escondida = cor, contador, escondida
     c.save()

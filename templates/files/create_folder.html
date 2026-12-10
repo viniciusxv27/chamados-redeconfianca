@@ -1,145 +1,109 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Criar Pasta - Arquivos - Rede Confiança{% endblock %}
+{% block title %}Nova pasta - Arquivos - Rede Confiança{% endblock %}
 
 {% block content %}
-<div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
-    <!-- Header -->
-    <div class="mb-8">
-        <div class="flex items-center space-x-4">
-            <a href="{% url 'files:files_list' %}{% if parent_folder %}?folder={{ parent_folder.id }}{% endif %}" class="text-gray-600 hover:text-primary">
-                <i class="fas fa-arrow-left text-lg"></i>
-            </a>
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Criar Nova Pasta</h1>
-                <p class="text-gray-600 mt-2">
-                    {% if parent_folder %}
-                        Criar pasta dentro de: <strong>{{ parent_folder.name }}</strong>
-                    {% else %}
-                        Criar pasta na raiz
-                    {% endif %}
-                </p>
+{% comment %}10/12/2026: visual da home (topo em degradê, cartões que sobem) — "Melhore o visual igual fizemos na home (/)".{% endcomment %}
+{% include '_rc_animacoes.html' %}
+<style>
+    .fp-campo { width: 100%; border: 1.5px solid #e5e7eb; border-radius: .75rem; padding: .6rem .8rem; font-size: .9rem; transition: border-color .2s, box-shadow .2s; }
+    .fp-campo:focus { outline: none; border-color: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
+    .fp-opcao { cursor: pointer; display: block; position: relative; }
+    .fp-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+    .fp-opcao > span { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; border: 1.5px solid #e5e7eb; border-radius: .9rem;
+                       padding: .75rem .85rem; background: #fff; height: 100%; transition: border-color .2s, box-shadow .2s, transform .2s, background .2s; }
+    .fp-opcao:hover > span { border-color: #fdba74; transform: translateY(-1px); }
+    .fp-opcao input:checked + span { border-color: #f97316; background: #fff7ed; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
+    .fp-opcao input:focus-visible + span { outline: 2px solid #f97316; outline-offset: 2px; }
+    .fp-opcao i.fp-ico { width: 2rem; height: 2rem; border-radius: .6rem; display: flex; align-items: center; justify-content: center; background: #f3f4f6; color: #6b7280; transition: background .2s, color .2s; }
+    .fp-opcao input:checked + span i.fp-ico { background: #f97316; color: #fff; }
+    .fp-previa { transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+    .fp-previa:hover { transform: translateY(-2px) rotate(-1deg); }
+    .fp-criar { background: linear-gradient(120deg, #ff6b35, #f59e0b); box-shadow: 0 12px 24px -14px rgba(234, 88, 12, .9); transition: transform .2s, box-shadow .2s; }
+    .fp-criar:hover { transform: translateY(-2px); }
+    html.dark .fp-opcao > span, html.dark .fp-campo { background: transparent; border-color: rgba(255, 255, 255, .15); }
+    html.dark .fp-opcao input:checked + span { background: rgba(249, 115, 22, .12); }
+    @media (prefers-reduced-motion: reduce) { .fp-opcao > span, .fp-previa, .fp-criar { transition: none; } }
+</style>
+
+{% url 'files:files_list' as lista_url %}
+<div class="max-w-3xl mx-auto px-1 sm:px-4 lg:px-6">
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-6">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-3" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7 flex items-center gap-4">
+            <a href="{{ lista_url }}{% if parent_folder %}?folder={{ parent_folder.id }}{% endif %}" class="rc-vidro w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" title="Voltar" aria-label="Voltar"><i class="fas fa-arrow-left"></i></a>
+            <div class="min-w-0 flex-1">
+                <p class="rc-hero-suave text-sm">Arquivos</p>
+                <h1 class="text-2xl sm:text-3xl font-bold leading-tight">Nova pasta</h1>
+                <p class="rc-hero-suave text-xs sm:text-sm truncate">{% if parent_folder %}Dentro de <b>{{ parent_folder.get_full_path|default:parent_folder.name }}</b>{% else %}No primeiro nível de Arquivos{% endif %}</p>
             </div>
+            <span class="rc-hero-saldo hidden sm:flex w-14 h-14 rounded-2xl items-center justify-center text-2xl flex-shrink-0" aria-hidden="true"><i class="fas fa-folder-plus"></i></span>
         </div>
-    </div>
-    
-    <!-- Form -->
-    <div class="bg-white rounded-lg shadow-sm p-6">
-        <form method="post" class="space-y-6">
-            {% csrf_token %}
-            
-            {% if parent_folder %}
-                <input type="hidden" name="parent" value="{{ parent_folder.id }}">
-            {% endif %}
-            
-            <!-- Nome da pasta -->
-            <div>
-                <label for="name" class="block text-sm font-medium text-gray-700 mb-2">Nome da Pasta *</label>
-                <input type="text" name="name" id="name" required
-                       class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                       placeholder="Ex: Documentos Administrativos">
+    </section>
+
+    <form method="post" class="space-y-4">
+        {% csrf_token %}
+        {% if parent_folder %}<input type="hidden" name="parent" value="{{ parent_folder.id }}">{% endif %}
+
+        <section class="rc-sobe bg-white rounded-2xl shadow-sm border border-gray-100 p-5" style="--i:1">
+            <div class="flex items-start gap-4">
+                <div class="fp-previa w-16 h-16 rounded-2xl bg-amber-50 flex items-center justify-center flex-shrink-0" aria-hidden="true">
+                    <i class="fas fa-folder text-4xl text-yellow-500"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <label for="name" class="block text-sm font-medium text-gray-700 mb-1">Nome da pasta <span class="text-red-500">*</span></label>
+                    <input type="text" name="name" id="name" required maxlength="100" autofocus class="fp-campo" placeholder="Ex.: Documentos Administrativos">
+                    <label for="description" class="block text-sm font-medium text-gray-700 mb-1 mt-4">Descrição</label>
+                    <textarea name="description" id="description" rows="2" class="fp-campo" placeholder="Opcional"></textarea>
+                </div>
             </div>
-            
-            <!-- Descrição -->
-            <div>
-                <label for="description" class="block text-sm font-medium text-gray-700 mb-2">Descrição</label>
-                <textarea name="description" id="description" rows="3"
-                          class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                          placeholder="Descrição opcional da pasta..."></textarea>
+        </section>
+
+        <section class="rc-sobe bg-white rounded-2xl shadow-sm border border-gray-100 p-5" style="--i:2">
+            <h2 class="font-bold text-gray-900 mb-3"><i class="fas fa-eye text-orange-500 mr-2"></i>Quem vê a pasta</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label class="fp-opcao"><input type="radio" name="visibility" value="ALL" checked><span><i class="fp-ico fas fa-globe"></i><b class="text-sm text-gray-800">Todos</b><small class="text-xs text-gray-500">Toda a rede</small></span></label>
+                <label class="fp-opcao"><input type="radio" name="visibility" value="SECTOR"><span><i class="fp-ico fas fa-building"></i><b class="text-sm text-gray-800">Um setor</b><small class="text-xs text-gray-500">Só quem é do setor</small></span></label>
+                <label class="fp-opcao"><input type="radio" name="visibility" value="ADMIN"><span><i class="fp-ico fas fa-user-shield"></i><b class="text-sm text-gray-800">Administradores</b><small class="text-xs text-gray-500">Só a administração</small></span></label>
             </div>
-            
-            <!-- Visibilidade -->
-            <div>
-                <label for="visibility" class="block text-sm font-medium text-gray-700 mb-2">Visibilidade</label>
-                <select name="visibility" id="visibility" 
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
-                    <option value="ALL">Todos os usuários</option>
-                    <option value="SECTOR">Usuários do setor específico</option>
-                    <option value="ADMIN">Apenas administradores</option>
-                </select>
+            <div id="sector-field" class="mt-3 hidden">
+                <label for="target_sector" class="block text-sm font-medium text-gray-700 mb-1">Setor</label>
+                <select name="target_sector" id="target_sector" class="fp-campo"><option value="">Carregando setores…</option></select>
             </div>
-            
-            <!-- Setor (condicional) -->
-            <div id="sector-field" style="display: none;">
-                <label for="target_sector" class="block text-sm font-medium text-gray-700 mb-2">Setor</label>
-                <select name="target_sector" id="target_sector"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
-                    <option value="">Carregando setores...</option>
-                </select>
-            </div>
-            
-            <!-- Botões -->
-            <div class="flex justify-between items-center pt-6">
-                <a href="{% url 'files:files_list' %}{% if parent_folder %}?folder={{ parent_folder.id }}{% endif %}" 
-                   class="bg-gray-300 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-400 transition-colors">
-                    <i class="fas fa-times mr-2"></i>Cancelar
-                </a>
-                
-                <button type="submit" class="bg-primary text-white px-6 py-2 rounded-lg hover:bg-orange-600 transition-colors">
-                    <i class="fas fa-folder-plus mr-2"></i>Criar Pasta
-                </button>
-            </div>
-        </form>
-    </div>
+        </section>
+
+        <div class="rc-sobe flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1 pb-6" style="--i:3">
+            <a href="{{ lista_url }}{% if parent_folder %}?folder={{ parent_folder.id }}{% endif %}" class="text-center px-5 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50">Cancelar</a>
+            <button type="submit" class="fp-criar text-white font-semibold px-6 py-2.5 rounded-xl inline-flex items-center justify-center gap-2"><i class="fas fa-folder-plus"></i>Criar pasta</button>
+        </div>
+    </form>
 </div>
 
 <script>
-document.getElementById('visibility').addEventListener('change', function() {
-    const sectorField = document.getElementById('sector-field');
-    const sectorSelect = document.getElementById('target_sector');
-    
-    if (this.value === 'SECTOR') {
-        sectorField.style.display = 'block';
-        loadSectors();
-    } else {
-        sectorField.style.display = 'none';
-        sectorSelect.innerHTML = '<option value="">Carregando setores...</option>';
-    }
-});
-
-function loadSectors() {
-    const sectorSelect = document.getElementById('target_sector');
-    
-    // Mostrar loading
-    sectorSelect.innerHTML = '<option value="">Carregando setores...</option>';
-    sectorSelect.disabled = true;
-    
-    
-    fetch('{% url "files:get_sectors" %}', {
-        method: 'GET',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-        }
-    })
-    .then(response => {
-        if (!response.ok) {
-            throw new Error('Network response was not ok');
-        }
-        return response.json();
-    })
-    .then(data => {
-        sectorSelect.innerHTML = '<option value="">Selecione um setor</option>';
-        
-        if (data.sectors && data.sectors.length > 0) {
-            data.sectors.forEach(sector => {
-                const option = document.createElement('option');
-                option.value = sector.id;
-                option.textContent = sector.name;
-                sectorSelect.appendChild(option);
-            });
-        } else {
-            sectorSelect.innerHTML = '<option value="">Nenhum setor disponível</option>';
-        }
-        
-        sectorSelect.disabled = false;
-    })
-    .catch(error => {
-        console.error('Erro ao carregar setores:', error);
-        sectorSelect.innerHTML = '<option value="">Erro ao carregar setores</option>';
-        sectorSelect.disabled = false;
+(function () {
+    'use strict';
+    var campo = document.getElementById('sector-field'), sel = document.getElementById('target_sector'), carregado = false;
+    document.querySelectorAll('input[name="visibility"]').forEach(function (r) {
+        r.addEventListener('change', function () {
+            var setor = r.checked && r.value === 'SECTOR';
+            if (r.checked) campo.classList.toggle('hidden', !setor);
+            if (!setor || carregado) return;
+            sel.disabled = true;
+            fetch('{% url "files:get_sectors" %}', {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                .then(function (resp) { return resp.json(); })
+                .then(function (d) {
+                    var itens = d.sectors || [];
+                    sel.innerHTML = '<option value="">' + (itens.length ? 'Escolha o setor' : 'Nenhum setor disponível') + '</option>';
+                    itens.forEach(function (s) { var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
+                    carregado = true;
+                })
+                .catch(function () { sel.innerHTML = '<option value="">Não deu para carregar — recarregue a página</option>'; })
+                .then(function () { sel.disabled = false; });
+        });
     });
-}
+})();
 </script>
 {% endblock %}

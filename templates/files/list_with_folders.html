@@ -6,81 +6,75 @@
 {% block content %}
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     {% csrf_token %}
-    <!-- Page Header -->
-    <div class="mb-8">
-        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-            <div>
-                <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Arquivos</h1>
-                
-                <!-- Breadcrumb -->
-                {% if breadcrumb or current_folder %}
-                <nav class="flex mt-3" aria-label="Breadcrumb">
-                    <ol class="inline-flex items-center space-x-1 md:space-x-3">
-                        <li class="inline-flex items-center">
-                            <a href="{% url 'files:files_list' %}" class="inline-flex items-center text-sm font-medium text-gray-700 hover:text-primary">
-                                <i class="fas fa-home mr-2"></i>
-                                Início
-                            </a>
-                        </li>
-                        {% for folder in breadcrumb %}
-                        <li>
-                            <div class="flex items-center">
-                                <i class="fas fa-chevron-right text-gray-400 mx-2"></i>
-                                <a href="{% url 'files:files_list' %}?folder={{ folder.id }}" class="ml-1 text-sm font-medium text-gray-700 hover:text-primary md:ml-2">
-                                    {{ folder.name }}
-                                </a>
-                            </div>
-                        </li>
-                        {% endfor %}
-                    </ol>
-                </nav>
+    {% comment %}10/12/2026: "Melhore o visual igual fizemos na home (/)" — topo em degradê, atalhos e cartões que sobem.{% endcomment %}
+    {% include '_rc_animacoes.html' %}
+    <style>
+        .fl-cartao { transition: box-shadow .25s ease, transform .25s cubic-bezier(.2, .8, .2, 1), border-color .2s; }
+        .fl-cartao:hover { transform: translateY(-3px); box-shadow: 0 16px 32px -22px rgba(15, 23, 42, .45); }
+        .fl-cartao:hover .fl-ico { transform: rotate(-8deg) scale(1.1); }
+        .fl-ico { transition: transform .3s cubic-bezier(.2, .8, .2, 1); display: inline-block; }
+        @media (prefers-reduced-motion: reduce) { .fl-cartao, .fl-ico { transition: none; } .fl-cartao:hover, .fl-cartao:hover .fl-ico { transform: none; } }
+    </style>
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-6">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-3" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7">
+            <div class="flex items-center gap-4">
+                {% if current_folder %}
+                <a href="{% url 'files:files_list' %}{% if current_folder.parent_id %}?folder={{ current_folder.parent_id }}{% endif %}" class="rc-vidro w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" title="Voltar" aria-label="Voltar uma pasta"><i class="fas fa-arrow-left"></i></a>
                 {% endif %}
-            </div>
-            
-            {% if e_superadmin %}
-            <div class="flex flex-wrap gap-2 sm:order-last w-full sm:w-auto" data-ferramentas-superadmin>
-                <a href="{% url 'files:por_usuario' %}" class="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-50 inline-flex items-center text-sm"><i class="fas fa-user-gear mr-2"></i>Por usuário</a>
-                <a href="{% url 'files:movimentacoes' %}" class="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-50 inline-flex items-center text-sm"><i class="fas fa-clock-rotate-left mr-2"></i>Movimentações</a>
-                <a href="{% url 'files:lixeira' %}" class="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-50 inline-flex items-center text-sm"><i class="fas fa-trash-arrow-up mr-2"></i>Lixeira</a>
-            </div>
-            {% endif %}
-            {% if user.can_upload_files or pode_gerir %}
-            <div class="flex flex-wrap gap-3">
-                <!-- Admin actions for folders/categories -->
-                {% if pode_gerir %}
-                <div class="flex flex-wrap gap-2">
-                    <a href="{% url 'files:create_folder' %}{% if current_folder %}?parent={{ current_folder.id }}{% endif %}" 
-                       class="bg-yellow-500 text-white px-4 py-2 rounded-lg hover:bg-yellow-600 transition-colors inline-flex items-center">
-                        <i class="fas fa-folder-plus mr-2"></i>
-                        Nova Pasta
-                    </a>
-                    
-                    <a href="{% url 'files:create_category' %}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" 
-                       class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors inline-flex items-center">
-                        <i class="fas fa-tag mr-2"></i>
-                        Nova Categoria
-                    </a>
+                <div class="min-w-0 flex-1">
+                    <p class="rc-hero-suave text-sm">{% if current_folder %}Pasta{% else %}Documentos da rede{% endif %}</p>
+                    <h1 class="text-2xl sm:text-3xl font-bold leading-tight truncate">{% if current_folder %}{{ current_folder.name }}{% else %}Arquivos{% endif %}</h1>
+                    <p class="rc-hero-suave text-xs sm:text-sm">{{ folders|length }} pasta{{ folders|length|pluralize }} · {{ categories|length }} categoria{{ categories|length|pluralize }} · {{ files|length }} arquivo{{ files|length|pluralize }}</p>
                 </div>
-                {% endif %}
-                
-                <a href="{% url 'files:file_upload' %}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors inline-flex items-center">
-                    <i class="fas fa-upload mr-2"></i>
-                    Enviar Arquivo
-                </a>
+                <span class="rc-hero-saldo hidden sm:flex w-14 h-14 rounded-2xl items-center justify-center text-2xl flex-shrink-0" aria-hidden="true"><i class="fas {% if current_folder %}fa-folder-open{% else %}fa-folder-tree{% endif %}"></i></span>
             </div>
+            {% if breadcrumb %}
+            <nav class="flex flex-wrap items-center gap-2 mt-4 text-xs sm:text-sm" aria-label="Breadcrumb">
+                <a href="{% url 'files:files_list' %}" class="rc-vidro rounded-full px-3 py-1 font-semibold"><i class="fas fa-house mr-1"></i>Início</a>
+                {% for folder in breadcrumb %}
+                <i class="fas fa-chevron-right text-[10px] rc-hero-suave" aria-hidden="true"></i>
+                <a href="{% url 'files:files_list' %}?folder={{ folder.id }}" class="rc-vidro rounded-full px-3 py-1 font-semibold">{{ folder.name }}</a>
+                {% endfor %}
+            </nav>
+            {% endif %}
+            {% if user.can_upload_files or pode_gerir or e_superadmin %}
+            <nav class="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 sm:gap-3 mt-5" aria-label="Atalhos">
+                {% if user.can_upload_files or pode_gerir %}
+                <a href="{% url 'files:file_upload' %}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" style="--i:1" class="rc-hero-acao rc-sobe rounded-2xl px-3 sm:px-5 py-3 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 text-center">
+                    <i class="fas fa-cloud-arrow-up text-lg"></i><span class="text-xs sm:text-sm font-semibold leading-tight">Enviar arquivo</span>
+                </a>
+                {% endif %}
+                {% if pode_gerir %}
+                <a href="{% url 'files:create_folder' %}{% if current_folder %}?parent={{ current_folder.id }}{% endif %}" style="--i:2" class="rc-hero-acao rc-sobe rounded-2xl px-3 sm:px-5 py-3 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 text-center">
+                    <i class="fas fa-folder-plus text-lg"></i><span class="text-xs sm:text-sm font-semibold leading-tight">Nova pasta</span>
+                </a>
+                <a href="{% url 'files:create_category' %}{% if current_folder %}?folder={{ current_folder.id }}{% endif %}" style="--i:3" class="rc-hero-acao rc-sobe rounded-2xl px-3 sm:px-5 py-3 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 text-center">
+                    <i class="fas fa-tag text-lg"></i><span class="text-xs sm:text-sm font-semibold leading-tight">Nova categoria</span>
+                </a>
+                {% endif %}
+                {% if e_superadmin %}
+                <span class="hidden sm:block flex-1"></span>
+                <a href="{% url 'files:por_usuario' %}" style="--i:4" data-ferramentas-superadmin class="rc-hero-acao rc-sobe rounded-2xl px-3 py-3 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 text-center"><i class="fas fa-user-gear"></i><span class="text-xs sm:text-sm font-semibold">Por usuário</span></a>
+                <a href="{% url 'files:movimentacoes' %}" style="--i:5" class="rc-hero-acao rc-sobe rounded-2xl px-3 py-3 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 text-center"><i class="fas fa-clock-rotate-left"></i><span class="text-xs sm:text-sm font-semibold">Movimentações</span></a>
+                <a href="{% url 'files:lixeira' %}" style="--i:6" class="rc-hero-acao rc-sobe rounded-2xl px-3 py-3 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 text-center"><i class="fas fa-trash-arrow-up"></i><span class="text-xs sm:text-sm font-semibold">Lixeira</span></a>
+                {% endif %}
+            </nav>
             {% endif %}
         </div>
-    </div>
-    
+    </section>
+
     <!-- Filters -->
-    <div class="bg-white rounded-lg shadow-sm p-6 mb-6">
-        <form method="GET" class="flex flex-wrap gap-4">
+    <div class="rc-sobe bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-5 mb-6" style="--i:2">
+        <form method="GET" class="flex flex-wrap gap-3">
             {% if current_folder %}
                 <input type="hidden" name="folder" value="{{ current_folder.id }}">
             {% endif %}
             
             <div class="flex-1 min-w-64">
-                <input type="text" name="search" placeholder="Buscar arquivos..." value="{{ search }}" 
+                <input type="text" name="search" placeholder="Buscar arquivos..." value="{{ search|default:'' }}" 
                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
             </div>
             
@@ -115,7 +109,7 @@
         </h3>
         <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
             {% for folder in folders %}
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md hover:border-primary transition-all p-4 text-center group relative">
+            <div class="fl-cartao rc-sobe bg-white rounded-2xl shadow-sm border border-gray-200 hover:border-primary p-4 text-center group relative" style="--i:{% if forloop.counter < 12 %}{{ forloop.counter|add:2 }}{% else %}14{% endif %}">
                 <!-- Admin actions -->
                 {% if pode_gerir %}
                 <div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -137,7 +131,7 @@
                 {% endif %}
                 
                 <a href="{% url 'files:files_list' %}?folder={{ folder.id }}" class="flex flex-col items-center">
-                    <i class="fas fa-folder text-3xl text-yellow-500 group-hover:text-yellow-600 mb-2"></i>
+                    <i class="fl-ico fas fa-folder text-3xl text-yellow-500 group-hover:text-yellow-600 mb-2"></i>
                     <span class="text-sm font-medium text-gray-900 group-hover:text-primary truncate w-full" title="{{ folder.name }}">
                         {{ folder.name }}
                     </span>
@@ -159,7 +153,7 @@
         </h3>
         <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
             {% for category in categories %}
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md hover:border-primary transition-all p-4 text-center group relative">
+            <div class="fl-cartao rc-sobe bg-white rounded-2xl shadow-sm border border-gray-200 hover:border-primary p-4 text-center group relative" style="--i:{% if forloop.counter < 12 %}{{ forloop.counter|add:2 }}{% else %}14{% endif %}">
                 <!-- Admin actions -->
                 {% if pode_gerir %}
                 <div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -201,7 +195,7 @@
         
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {% for file in files %}
-            <div class="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow">
+            <div class="fl-cartao rc-sobe bg-white rounded-2xl shadow-sm border border-gray-200" style="--i:{% if forloop.counter < 12 %}{{ forloop.counter|add:3 }}{% else %}15{% endif %}">
                 <div class="p-6">
                     <!-- File Icon -->
                     <div class="flex justify-center mb-4">

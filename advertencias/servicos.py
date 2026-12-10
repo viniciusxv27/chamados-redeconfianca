@@ -596,3 +596,171 @@ def anexar(adv, arquivo, tipo, usuario):
     registrar(adv, usuario, E.ANEXO, f'{rotulo} anexado pelo módulo: {getattr(arquivo, "name", "")}'
               + (f' (vai também para o chamado #{adv.ticket_id})' if adv.ticket_id else ''), alteracoes)
     return adv
+
+
+# ---------------------------------------------------------------------------
+# Importar a planilha modelo (10/12/2026)
+# ---------------------------------------------------------------------------
+# Pedido: "Permita importar as advertencias da planilha modelo". A planilha é a que o DP mantinha antes do módulo
+# (aba "Advertências"): GESTOR QUE APLICOU, EM QUEM, LOJA / FILIAL, QUANDO, MOTIVO, TIPO, SITUAÇÃO, REINCIDENTE?,
+# OBSERVAÇÕES. A reincidência não é lida: o portal calcula pelo histórico.
+COLUNAS = {
+    'gestor': ('gestor que aplicou', 'quem aplicou', 'gestor'),
+    'colaborador': ('em quem', 'colaborador', 'nome'),
+    'loja': ('loja / filial', 'loja', 'filial'),
+    'quando': ('quando', 'data'),
+    'motivo': ('motivo',),
+    'tipo': ('tipo',),
+    'situacao': ('situacao', 'status'),
+    'observacoes': ('observacoes', 'observacao', 'relato'),
+}
+SITUACOES = {'assinada': A.ASSINADA, 'emitida': A.DOCUMENTO_ENVIADO, 'enviada': A.DOCUMENTO_ENVIADO,
+             'documento enviado': A.DOCUMENTO_ENVIADO, 'cancelada': A.CANCELADA, 'solicitada': A.SOLICITADA}
+
+
+class PlanilhaInvalida(Exception):
+    pass
+
+
+def _cabecalho(valor):
+    return ' '.join(sem_acento(str(valor or '')).lower().replace('?', ' ').split())
+
+
+def _data_planilha(valor):
+    from datetime import datetime
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    texto = str(valor or '').strip()
+    m = re.fullmatch(r'(\d{1,2})/(\d{1,2})/(\d{2,4})', texto)
+    if m:
+        return _data(texto)
+    m = re.fullmatch(r'(\d{4})-(\d{2})-(\d{2})(?:[ T].*)?', texto)
+    if m:
+        try:
+            return date(*map(int, m.groups()))
+        except ValueError:
+            return None
+    return None
+
+
+def _tipo_planilha(valor):
+    t = sem_acento(str(valor or '')).lower()
+    if 'susp' in t:
+        return A.SUSPENSAO
+    if 'verbal' in t:
+        return A.VERBAL
+    return A.ESCRITA
+
+
+def _motivo_planilha(motivo, observacoes):
+    texto = ' '.join(str(motivo or '').split())
+    if sem_acento(texto).lower() in ('outros', 'outro', ''):
+        return A.OUTRO, (' '.join(str(observacoes or '').split()) or 'Outro')[:255]
+    codigo, outro = motivo_do_texto(texto)
+    return codigo, (outro if codigo == A.OUTRO else '')
+
+
+def _chave_repetida(colaborador_id, nome, data, motivo, motivo_outro):
+    pessoa = ('u', colaborador_id) if colaborador_id else ('n', normalizar_nome(nome))
+    return (pessoa, data.isoformat() if data else '', motivo, sem_acento(motivo_outro or '').lower())
+
+
+def ler_planilha(arquivo):
+    """Linhas da planilha prontas para a prévia: [{linha, colaborador_id, colaborador_nome, gestor_id, gestor_nome,
+    loja, quando (iso), motivo, motivo_outro, tipo, status, observacoes, erro, repetida, marcada}]."""
+    import openpyxl
+    try:
+        wb = openpyxl.load_workbook(arquivo, data_only=True, read_only=True)
+    except Exception as exc:  # noqa: BLE001 — qualquer arquivo que não abre é "não é a planilha"
+        raise PlanilhaInvalida('Não consegui abrir o arquivo como planilha do Excel (.xlsx).') from exc
+    aba = next((ws for ws in wb.worksheets if 'advert' in sem_acento(ws.title).lower()), wb.worksheets[0])
+    linhas_brutas = aba.iter_rows(values_only=True)
+    cab = [_cabecalho(c) for c in (next(linhas_brutas, None) or [])]
+    indice = {}
+    for chave, nomes in COLUNAS.items():
+        for i, c in enumerate(cab):
+            if c in nomes and chave not in indice:
+                indice[chave] = i
+    if 'colaborador' not in indice or 'quando' not in indice:
+        raise PlanilhaInvalida('A planilha precisa das colunas "EM QUEM" e "QUANDO" (use a planilha modelo).')
+
+    def campo(r, chave):
+        i = indice.get(chave)
+        return r[i] if i is not None and i < len(r) else None
+
+    existentes = set()
+    for a in A.objects.exclude(status=A.CANCELADA).only('colaborador_id', 'colaborador_nome', 'data_prevista',
+                                                        'motivo', 'motivo_outro'):
+        existentes.add(_chave_repetida(a.colaborador_id, a.colaborador_nome, a.data_prevista, a.motivo,
+                                       a.motivo_outro))
+    saida, vistas = [], set()
+    for n, r in enumerate(linhas_brutas, start=2):
+        nome = ' '.join(str(campo(r, 'colaborador') or '').split())
+        if not nome and not campo(r, 'quando') and not campo(r, 'motivo'):
+            continue
+        quando = _data_planilha(campo(r, 'quando'))
+        colaborador = achar_colaborador(nome) if nome else None
+        gestor_nome = ' '.join(str(campo(r, 'gestor') or '').split())
+        gestor = achar_colaborador(gestor_nome) if gestor_nome else None
+        motivo, motivo_outro = _motivo_planilha(campo(r, 'motivo'), campo(r, 'observacoes'))
+        erro = ''
+        if not nome:
+            erro = 'Sem o nome de quem recebeu.'
+        elif not quando:
+            erro = 'Data (QUANDO) inválida.'
+        chave = _chave_repetida(colaborador.pk if colaborador else None, nome, quando, motivo, motivo_outro)
+        repetida = chave in existentes or chave in vistas
+        vistas.add(chave)
+        saida.append({
+            'linha': n, 'colaborador_id': colaborador.pk if colaborador else None,
+            'colaborador_nome': nome[:200], 'cadastro_nome': colaborador.get_full_name() if colaborador else '',
+            'gestor_id': gestor.pk if gestor else None, 'gestor_nome': gestor_nome[:200],
+            'loja': ' '.join(str(campo(r, 'loja') or '').split())[:200],
+            'quando': quando.isoformat() if quando else '', 'quando_br': f'{quando:%d/%m/%Y}' if quando else '',
+            'motivo': motivo, 'motivo_outro': motivo_outro,
+            'motivo_texto': motivo_outro if motivo == A.OUTRO else dict(A.MOTIVOS)[motivo],
+            'tipo': _tipo_planilha(campo(r, 'tipo')),
+            'status': SITUACOES.get(sem_acento(str(campo(r, 'situacao') or '')).lower().strip(), A.SOLICITADA),
+            'observacoes': ' '.join(str(campo(r, 'observacoes') or '').split())[:5000],
+            'erro': erro, 'repetida': repetida, 'marcada': not erro and not repetida,
+        })
+    wb.close()
+    return saida
+
+
+@transaction.atomic
+def importar_linhas(linhas, usuario):
+    """Cria as advertências das ``linhas`` (já lidas por ``ler_planilha``). Repetida ou com erro não entra."""
+    from datetime import datetime, time as _time
+
+    from users.models import User
+    existentes = {_chave_repetida(a.colaborador_id, a.colaborador_nome, a.data_prevista, a.motivo, a.motivo_outro)
+                  for a in A.objects.exclude(status=A.CANCELADA).only(
+                      'colaborador_id', 'colaborador_nome', 'data_prevista', 'motivo', 'motivo_outro')}
+    criadas = 0
+    for l in linhas:
+        if l.get('erro') or not l.get('quando'):
+            continue
+        quando = date.fromisoformat(l['quando'])
+        chave = _chave_repetida(l.get('colaborador_id'), l['colaborador_nome'], quando, l['motivo'],
+                                l['motivo_outro'])
+        if chave in existentes:
+            continue
+        existentes.add(chave)
+        colaborador = User.objects.select_related('sector').filter(pk=l.get('colaborador_id')).first() \
+            if l.get('colaborador_id') else None
+        adv = A(origem='PLANILHA', colaborador=colaborador,
+                colaborador_nome=((colaborador.get_full_name() if colaborador else '') or l['colaborador_nome'])[:200],
+                loja_informada=l.get('loja', '')[:200], motivo=l['motivo'], motivo_outro=l['motivo_outro'],
+                relato=l.get('observacoes', ''), data_prevista=quando, data_ocorrencia=None, tipo=l['tipo'],
+                status=l['status'], solicitante_id=l.get('gestor_id'), solicitante_nome=l.get('gestor_nome', ''),
+                solicitada_em=timezone.make_aware(datetime.combine(quando, _time(12))), criado_por=usuario)
+        if adv.status == A.CANCELADA:
+            adv.cancelada_por, adv.cancelada_em = usuario, timezone.now()
+            adv.motivo_cancelamento = 'Cancelada na planilha importada.'
+        adv.save()
+        registrar(adv, usuario, E.CRIADA, f'Importada da planilha (linha {l["linha"]}).')
+        criadas += 1
+    return criadas
