@@ -34,6 +34,9 @@ from .models import Ticket
 from .permissions import pode_ver_chamado
 
 CATEGORIA = 'contas a pagar'
+# 10/12/2026: "Inserir despesa através deste chamado" também nas Compras no Cartão de Crédito (categoria 99).
+CATEGORIA_CARTAO = 'compras no cartao de credito'
+CATEGORIAS = {CATEGORIA, CATEGORIA_CARTAO}
 
 
 # ── Quem e qual chamado ─────────────────────────────────────────────────────
@@ -43,8 +46,12 @@ def _chave(texto):
 
 
 def e_conta_pagar(ticket):
-    """Só a categoria "Contas a Pagar" (do Financeiro) tem o botão."""
-    return bool(ticket.category_id) and _chave(ticket.category.name) == CATEGORIA
+    """Só as categorias "Contas a Pagar" e "Compras no Cartão de Crédito" (do Financeiro) têm o botão."""
+    return bool(ticket.category_id) and _chave(ticket.category.name) in CATEGORIAS
+
+
+def e_cartao(ticket):
+    return bool(ticket.category_id) and _chave(ticket.category.name) == CATEGORIA_CARTAO
 
 
 def pode_importar(user):
@@ -75,17 +82,24 @@ def texto_puro(conteudo):
 
 # (campo, rótulo no modelo da categoria, vale mais de uma linha)
 _ROTULOS = [
-    ('descricao', r'DESCRI[ÇC][ÃA]O\s+DETALHADA(?:\s+DO\s+PAGAMENTO)?', True),
-    ('vencimento', r'(?:DATA\s+DE\s+)?VENCIMENTO(?:\s+DO\s+PAGAMENTO)?', False),
+    ('descricao', r'DESCRI[ÇC][ÃA]O(?:\s+DETALHADA)?(?:\s+D[OA]\s+(?:PAGAMENTO|COMPRA))?', True),
+    ('vencimento', r'(?:DATA\s+DE\s+)?VENCIMENTO(?:\s+DO\s+PAGAMENTO)?|DATA\s+DE\s+PAGAMENTO', False),
+    # Compras no cartão (10/12/2026): modelo da categoria 99 e o texto do Robô de Cartões.
+    ('data_compra', r'DATA(?:\s+DA\s+COMPRA)?', False),
     ('forma', r'FORMA\s+DE\s+PAGAMENTO', False),
     ('pix', r'CHAVE\s+PIX', False),
-    ('valor', r'VALOR(?:\s+TOTAL)?', False),
-    ('nf', r'DANFE\s+OU\s+NF[\s-]*SERVI[ÇC]O', False),
-    ('recebedor', r'QUEM\s+VAI\s+RECEBER(?:\s+O\s+PAGAMENTO)?', True),
-    ('documento', r'CNPJ\s*/\s*CPF', False),
+    ('valor', r'VALOR(?:\s+TOTAL|\s+DA\s+COMPRA)?', False),
+    ('nf', r'DANFE\s+OU\s+NF[\s-]*SERVI[ÇC]O|NOTA\s+FISCAL', False),
+    ('recebedor', r'QUEM\s+VAI\s+RECEBER(?:\s+O\s+PAGAMENTO)?|FORNECEDOR(?:\s*\([^)\n]*\))?|ESTABELECIMENTO', True),
+    ('documento', r'CNPJ(?:\s*/\s*CPF)?(?:\s+DO\s+ESTABELECIMENTO)?', False),
     ('empresa', r'EMPRESA', False),
-    ('filial', r'FILIAL', False),
-    ('rateio', r'RATEIO', False),
+    ('filial', r'(?:LOJA\s*/\s*)?FILIAL|LOJA\s*\(\s*S\s*\)|LOJAS?', False),
+    ('rateio', r'RATEIO(?:\s*/\s*CNPJ\s+LOJA)?', False),
+    ('parcelas', r'QTD\.?\s+(?:DE\s+)?PARCELAS|PARCELAS', False),
+    ('cartao_final', r'CART[ÃA]O\s+4\s+ULT\.?\s+D[IÍ]GITOS', False),
+    ('cartao', r'CART[ÃA]O(?:\s+BANCO)?', False),
+    ('responsavel', r'RESPONS[ÁA]VEL', False),
+    ('categoria', r'CATEGORIA', False),
     ('codigo_barras', r'(?:LINHA\s+DIGIT[ÁA]VEL|C[ÓO]DIGO\s+DE\s+BARRAS)', False),
 ]
 _MULTILINHA = {c for c, _r, m in _ROTULOS if m}
@@ -227,11 +241,17 @@ def extrair(ticket, lojas=()):
     'achados': {campo: True}} — 'achados' marca o que veio do chamado.
     """
     texto = texto_puro(ticket.description)
+    texto = re.sub(r'(?im)^\s*-\s*Aberto por .*$', '', texto)   # rodapé do Robô de Cartões
     lido = ler_campos(texto)
     aberto_em = ticket.created_at.date() if ticket.created_at else date.today()
+    cartao = e_cartao(ticket)
+    data_compra = data_do_texto(lido.get('data_compra'), aberto_em) if lido.get('data_compra') else None
+    m = re.search(r'\d+', lido.get('parcelas') or '')
+    parcelas = min(max(int(m.group(0)), 1), 120) if m else 1
 
     valor = valor_em_reais(lido.get('valor')) if not _vazio(lido.get('valor')) else None
     vencimento = data_do_texto(lido.get('vencimento'), aberto_em) if lido.get('vencimento') else None
+    vencimento = vencimento or data_compra       # compra no cartão: o 1º vencimento nasce na data da compra
     documento = _documento(lido.get('documento'))
     recebedor = '' if _vazio(lido.get('recebedor')) else lido.get('recebedor', '')
     pix = _chave_pix(lido.get('pix'))
@@ -239,6 +259,8 @@ def extrair(ticket, lojas=()):
     if len(barras) not in (44, 47, 48):
         barras = ''
     forma = forma_do_texto(lido.get('forma'))
+    if cartao and forma in ('', 'OUTRO'):
+        forma = 'CARTAO'
     if not forma:
         forma = 'BOLETO' if barras else ('PIX' if pix else '')
 
@@ -275,7 +297,9 @@ def extrair(ticket, lojas=()):
     if pix and len(pix) > 120:                                 # PIX copia e cola: não cabe no campo
         obs.append(f'PIX copia e cola: {pix}')
         pix = ''
-    for campo, rotulo in (('filial', 'Filial'), ('rateio', 'Rateio')):
+    for campo, rotulo in (('filial', 'Filial'), ('rateio', 'Rateio'), ('cartao', 'Cartão'),
+                          ('cartao_final', 'Cartão (4 últimos dígitos)'), ('responsavel', 'Responsável pelo cartão'),
+                          ('categoria', 'Categoria do gasto')):
         if lido.get(campo) and not _vazio(lido[campo]):
             obs.append(f'{rotulo}: {lido[campo]}')
     if lido.get('documento') and not documento and not _vazio(lido['documento']):
@@ -290,7 +314,7 @@ def extrair(ticket, lojas=()):
         'pessoa_nome': recebedor[:200],
         'pessoa_documento': documento,
         'numero_documento': marca(ticket),
-        'emissao': aberto_em.isoformat(),
+        'emissao': (data_compra or aberto_em).isoformat(),
         'vencimento': vencimento.isoformat() if vencimento else '',
         'competencia': '',
         'valor': f'{valor:.2f}'.replace('.', ',') if valor else '',
@@ -299,6 +323,7 @@ def extrair(ticket, lojas=()):
         'pix_favorecido': pix[:120],
         'loja': str(loja.pk) if loja else '',
         'observacao': '\n'.join(obs),
+        'parcelas': str(parcelas),
     }
     achados = {c: bool(v) for c, v in campos.items()}
     faltando = [rotulo for c, rotulo in (('descricao', 'Descrição'), ('vencimento', 'Vencimento'),
@@ -408,8 +433,13 @@ def importar_conta_pagar_view(request, ticket_id):
             anexo = arquivo_ok(request.FILES.get('anexo'))
             if anexo is None and (request.POST.get('anexo_chamado') or '').isdigit():
                 anexo = _anexo_do_chamado(ticket, request.POST['anexo_chamado'])
+            bruto = (request.POST.get('parcelas') or '1').strip()
+            if not bruto.isdigit() or not 1 <= int(bruto) <= 120:
+                raise Invalido('Parcelas: informe de 1 a 120.')
+            # O valor do formulário é o total; as parcelas vencem mês a mês a partir do 1º vencimento.
             criados = servicos.criar_titulos(dict(campos, tipo='PAGAR', origem='IMPORTACAO'),
-                                             usuario=request.user, request=request, anexo=anexo)
+                                             usuario=request.user, request=request, anexo=anexo,
+                                             parcelas=int(bruto), intervalo='MENSAL')
     except (Invalido, servicos.RegraFinanceira, ValueError) as exc:
         return _resposta(request, False, str(exc), ticket, status=400)
     titulo = criados[0]

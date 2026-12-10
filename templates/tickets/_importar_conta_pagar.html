@@ -1,5 +1,6 @@
 {% comment %}
-Chamado da categoria "Contas a Pagar" → título a pagar no Financeiro (tickets/conta_pagar.py).
+Chamado de "Contas a Pagar" ou "Compras no Cartão de Crédito" → despesa (título a pagar) no Financeiro
+(tickets/conta_pagar.py). Botão "Inserir despesa através deste chamado" (10/12/2026).
 parte='botao': o botão do cabeçalho (ou "Já importado" com o link do título).
 parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
 {% endcomment %}
@@ -16,7 +17,7 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
         <button type="button" id="cp-abrir" onclick="cpAbrir()"
                 class="bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors text-sm sm:text-base flex items-center">
             <i class="fas fa-file-invoice-dollar mr-2"></i>
-            Importar Conta a Pagar
+            Inserir despesa através deste chamado
         </button>
     {% endif %}
 {% elif parte == 'popup' %}
@@ -27,7 +28,7 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
         <div class="flex items-start justify-between px-5 py-4 border-b">
             <div>
                 <h2 id="cp-titulo" class="text-lg font-semibold text-gray-900">
-                    <i class="fas fa-file-invoice-dollar text-emerald-600 mr-1"></i> Importar Conta a Pagar
+                    <i class="fas fa-file-invoice-dollar text-emerald-600 mr-1"></i> Inserir despesa através deste chamado
                 </h2>
                 <p class="text-xs text-gray-500 mt-1">Lança o chamado #{{ ticket.id }} como título em Financeiro › A pagar. Confira os dados antes de lançar.</p>
             </div>
@@ -54,14 +55,20 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
                 <input id="cp-descricao" name="descricao" maxlength="200" required value="{{ c.descricao }}"
                        class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.descricao %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-valor">Valor (R$) *</label>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-valor">Valor total (R$) *</label>
                     <input id="cp-valor" name="valor" inputmode="decimal" required value="{{ c.valor }}" placeholder="0,00"
                            class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.valor %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
                 </div>
                 <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-vencimento">Vencimento *</label>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-parcelas">Parcelas</label>
+                    <input id="cp-parcelas" name="parcelas" type="number" min="1" max="120" value="{{ c.parcelas|default:'1' }}"
+                           title="O valor total é dividido nas parcelas, uma por mês a partir do 1º vencimento."
+                           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-vencimento">{% if c.parcelas and c.parcelas != '1' %}1º vencimento{% else %}Vencimento{% endif %} *</label>
                     <input id="cp-vencimento" name="vencimento" type="date" required value="{{ c.vencimento }}"
                            class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.vencimento %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
                 </div>

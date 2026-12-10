@@ -194,17 +194,17 @@ with mock.patch.object(requests.Session, 'request', _sem_rede), mock.patch('requ
         cc = Client()
         cc.force_login(chefe)
         h = cc.get(f'/tickets/{chamado.pk}/').content.decode()
-        t('botão aparece', 'Importar Conta a Pagar' in h and 'id="cp-abrir"' in h)
+        t('botão aparece', 'Inserir despesa através deste chamado' in h and 'id="cp-abrir"' in h)
         t('pop-up preenchido', 'value="1234,56"' in h and 'value="08179496000114"' in h
           and f'value="{loja.pk}" selected' in h and 'ZZ CLIMATIZACAO LTDA' in h)
         t('anexo do chamado já escolhido', f'value="{anexo.pk}" checked' in h)
         t('comentário Django não vaza', '{#' not in h and '{% comment' not in h)
         h = cc.get(f'/tickets/{comum.pk}/').content.decode()
-        t('outra categoria: sem botão', 'Importar Conta a Pagar' not in h and 'cp-popup' not in h)
+        t('outra categoria: sem botão', 'Inserir despesa através deste chamado' not in h and 'cp-popup' not in h)
         cv = Client()
         cv.force_login(so_ve)
         h = cv.get(f'/tickets/{chamado.pk}/').content.decode()
-        t('quem só vê contas a pagar: sem botão', 'Importar Conta a Pagar' not in h)
+        t('quem só vê contas a pagar: sem botão', 'Inserir despesa através deste chamado' not in h)
 
         # ── Importar ────────────────────────────────────────────────────────
         print('Importar')
