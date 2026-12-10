@@ -1,7 +1,7 @@
 /** Hooks do módulo Rotina ADM (TanStack Query sobre src/services/modulos/rotina_adm.ts). */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type Categoria, type ContagemLVUT, rotinaAdm } from '@/services/modulos/rotina_adm';
+import { type Categoria, type ContagemLVUT, type FiltroChips, type Mensagem, rotinaAdm } from '@/services/modulos/rotina_adm';
 
 export const chavesRotinaAdm = {
   tudo: ['m', 'rotina_adm'] as const,
@@ -124,6 +124,15 @@ export function useRegularizar() {
     mutationFn: ({ id, ...campos }: { id: number; pessoa?: number; mes?: string; regularizacao: string }) => rotinaAdm.regularizar(id, campos),
     onSuccess: atualizar,
   });
+}
+
+export function useChips(f: FiltroChips) {
+  return useQuery({ queryKey: ['m', 'rotina_adm', 'chips', f], queryFn: () => rotinaAdm.chips(f), placeholderData: keepPreviousData });
+}
+
+export function useAcaoChips<A>(fazer: (a: A) => Promise<Mensagem>) {
+  const atualizar = useAtualizarTudo();
+  return useMutation({ mutationFn: fazer, onSuccess: atualizar });
 }
 
 export function useMissaoAgenda() {

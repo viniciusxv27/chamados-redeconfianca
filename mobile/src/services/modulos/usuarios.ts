@@ -36,6 +36,8 @@ export type UsuarioDetalhe = UsuarioResumo & {
   ferias_inicio: string | null;
   ferias_fim: string | null;
   superadmin: boolean;
+  /** Empresa (razão social) do vínculo do colaborador (09/12/2026). */
+  empresa_contratacao?: string | null;
   url_web: string;
 };
 
@@ -103,11 +105,13 @@ export type EdicaoUsuario = {
     retorno_afastamento: string | null;
     ferias_inicio: string | null;
     ferias_fim: string | null;
+    empresa_contratacao?: string;
   };
   opcoes: {
     hierarquias: { valor: Hierarquia; rotulo: string }[];
     setores: { id: number; nome: string }[];
     cargos: string[];
+    empresas_contratacao?: string[];
     situacoes: { valor: SituacaoUsuario; rotulo: string }[];
   };
   grupos: { id: number; nome: string; pelo_cargo: boolean }[];
@@ -137,7 +141,7 @@ export type PreCadastros = {
   aprovados: number;
   pode_revisar: boolean;
   documentos_extras: { id: number; nome: string }[];
-  opcoes: { hierarquias: { valor: Hierarquia; rotulo: string }[]; setores: { id: number; nome: string }[] };
+  opcoes: { hierarquias: { valor: Hierarquia; rotulo: string }[]; setores: { id: number; nome: string }[]; empresas_contratacao?: string[] };
 };
 
 export type LinkPreCadastro = { id: number; nome?: string; telefone?: string | null; link: string | null };

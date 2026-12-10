@@ -268,6 +268,10 @@ def competencia(request, codigo):
         'grupos': [_linha(g, fixa) for g in p['grupos']],
         'rede': _linha(p['rede'], fixa),
         'excel': link(request, 'gestao_metas_excel', comp.codigo),
+        # "Exportar meta" (08/12/2026): as metas no modelo METAS-CN (consultor, PDV, % meta, por indicador META /
+        # M_DU / M_ACUM e a aba PREMISSAS). Como na web: competência fechada e quem edita as metas.
+        'excel_metas_cn': (link(request, 'gestao_metas_cn', comp.codigo)
+                           if comp.fechada and pode_editar(request.user) else None),
         'url_web': f'/gestao-metas/{comp.codigo}/#{pilar}',
     })
 
@@ -406,6 +410,22 @@ def _excel(user, codigo):
     nome = 'METAS {:02d}.{} {}.xlsx'.format(comp.mes.month, comp.mes.year,
                                              servicos.MESES_LONGOS[comp.mes.month - 1].capitalize())
     return (io.BytesIO(exportar.gerar(comp)), nome,
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+@registrar('gestao_metas_cn')
+def _excel_metas_cn(user, codigo):
+    """O "Exportar meta" da prévia do Power BI (gestao_metas/views.py ``exportar_metas_cn``): modelo METAS-CN."""
+    from gestao_metas import exportar_metas_cn as modelo, power_bi_sync, servicos
+    from gestao_metas.permissoes import pode_editar
+    if not pode_entrar(user) or not pode_editar(user):
+        raise PermissionError
+    comp = _competencia(codigo)
+    if not comp.fechada:
+        raise PermissionError
+    nome = 'METAS-CN {:02d}.{} {}.xlsx'.format(comp.mes.month, comp.mes.year,
+                                                servicos.MESES_LONGOS[comp.mes.month - 1].capitalize())
+    return (io.BytesIO(modelo.gerar(comp, power_bi_sync.previa(comp, user))), nome,
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 

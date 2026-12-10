@@ -119,6 +119,9 @@ export default function CompetenciaMetas() {
           {/* Ações */}
           <View className="flex-row flex-wrap gap-2">
             <Chip rotulo="Planilha .xlsx" ativo={false} onPress={() => void abrirArquivo(data.excel)} />
+            {data.excel_metas_cn ? (
+              <Chip rotulo="Exportar meta (METAS-CN)" ativo={false} onPress={() => void abrirArquivo(data.excel_metas_cn ?? '', 'METAS-CN.xlsx')} />
+            ) : null}
             <Chip rotulo="Histórico" ativo={false} onPress={() => router.push({ pathname: '/modulo/gestao_metas/historico', params: { codigo: data.codigo, pilar } } as unknown as Href)} />
             {data.pode_editar ? <Chip rotulo="Preenchimento rápido" ativo={false} onPress={() => setPreenchendo(true)} /> : null}
             {data.pode_fechar ? <Chip rotulo="Fechar competência" ativo={false} onPress={() => confirmarFechar('fechar')} /> : null}

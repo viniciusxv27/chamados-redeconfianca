@@ -1,9 +1,10 @@
 /**
- * Escala da loja (/ponto/escala/ do portal, para quem monta): a grade da semana de quem a pessoa
- * escala, o editor da semana de cada colaborador (a view escala_salvar) e "Replicar semana passada"
- * (a view escala_replicar). Quem pode é a regra da web (escala.pode_gerenciar).
- * Pessoas sem cadastro (só o nome) aparecem à parte e podem ser atreladas a um usuário PADRÃO do setor
- * delas (a view escala_avulsa_atrelar); os dias delas se editam na web.
+ * Escala da semana (/ponto/escala/ do portal): a grade das lojas que a pessoa vê, pela regra única da web
+ * (09/12/2026). Quem só tem "ver" enxerga sem editar; cada linha diz se edita. Editor da semana (a view
+ * escala_salvar), "Replicar semana passada" (escala_replicar), grupo de cada pessoa (cor, meta pela carga do
+ * grupo), GG/GO, alertas automáticos (loja descoberta, uma pessoa só, mais de 8h24, 7 dias sem folga, carga),
+ * gerência de folga hoje ("não acionar"), sinalizações do DP com "Já corrigi" e os pedidos ao DP da semana.
+ * Pessoas sem cadastro (só o nome) aparecem à parte: os dias se editam aqui e dá para atrelar a um usuário PADRÃO.
  */
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
@@ -17,12 +18,16 @@ import { Botao, Cartao, Entrada, EstadoVazio, Selo, Texto } from '@/components/u
 import { estado, fontes } from '@/constants/theme';
 import { Seletor } from '@/components/ui/seletor';
 import { useAtrelarSemCadastro, useEscalaEquipe, useReplicarEscala, useSalvarEscala } from '@/hooks/modulos/ponto';
+import { useSinalizacaoCorrigida } from '@/hooks/modulos/ponto-escala';
 import { mensagemDoErro } from '@/services/api';
-import type { DiaParaSalvar, EscalaEquipe as Dados, TipoDiaEscala } from '@/services/modulos/ponto';
+import type { DiaParaSalvar, EscalaEquipe as Dados, LinhaEscalaBase, TipoDiaEscala } from '@/services/modulos/ponto';
 import { useCores } from '@/providers/tema';
 
 type Linha = Dados['linhas'][number];
 type SemCadastro = NonNullable<Dados['sem_cadastro']>[number];
+type Editavel = { titulo: string; colaborador?: number; avulsa?: number; celulas: Linha['celulas'] };
+
+const COR_NIVEL: Record<string, string> = { alto: estado.perigo, medio: estado.alerta, baixo: estado.info };
 type DiaEditado = { data: string; nome: string; tipo: TipoDiaEscala | ''; entrada: string; saida_almoco: string; volta_almoco: string; saida: string };
 
 const TIPOS = [
@@ -40,13 +45,13 @@ function resumoCelula(c: Linha['celulas'][number]) {
 }
 
 export default function EscalaDaEquipe() {
-  const cores = useCores();
   const [inicio, setInicio] = useState('');
   const [setor, setSetor] = useState('');
   const { data, isPending, isError, error, refetch, isRefetching } = useEscalaEquipe(inicio, setor);
   const salvar = useSalvarEscala();
   const replicar = useReplicarEscala();
-  const [editando, setEditando] = useState<{ linha: Linha; dias: DiaEditado[] } | null>(null);
+  const [editando, setEditando] = useState<{ linha: Editavel; dias: DiaEditado[] } | null>(null);
+  const corrigida = useSinalizacaoCorrigida();
   const [erro, setErro] = useState<string | null>(null);
   const atrelar = useAtrelarSemCadastro();
   const [atrelando, setAtrelando] = useState<SemCadastro | null>(null);
@@ -75,7 +80,7 @@ export default function EscalaDaEquipe() {
     ]);
   }
 
-  function abrir(l: Linha) {
+  function abrir(l: Editavel) {
     if (!data) return;
     setErro(null);
     setEditando({
@@ -115,7 +120,7 @@ export default function EscalaDaEquipe() {
       d.tipo === 'TRABALHO' ? { data: d.data, tipo: 'TRABALHO', entrada: d.entrada, saida_almoco: d.saida_almoco, volta_almoco: d.volta_almoco, saida: d.saida } : { data: d.data, tipo: d.tipo },
     );
     salvar.mutate(
-      { inicio: data.semana_inicio, colaborador: editando.linha.colaborador.id, setor, dias },
+      { inicio: data.semana_inicio, colaborador: editando.linha.colaborador, avulsa: editando.linha.avulsa, setor, dias },
       {
         onSuccess: (r) => {
           setEditando(null);
@@ -146,7 +151,7 @@ export default function EscalaDaEquipe() {
   }
 
   return (
-    <TelaModulo titulo="Escala da loja" subtitulo="Monte a semana de quem você escala" carregando={isPending} erro={isError ? error : undefined} aoAtualizar={() => void refetch()} atualizando={isRefetching}>
+    <TelaModulo titulo="Escala da semana" subtitulo={data && !data.pode_editar ? 'Você vê a escala das lojas liberadas' : 'Monte a semana de quem você escala'} carregando={isPending} erro={isError ? error : undefined} aoAtualizar={() => void refetch()} atualizando={isRefetching}>
       {data ? (
         <>
           <NavegaPeriodo
@@ -158,40 +163,28 @@ export default function EscalaDaEquipe() {
           {data.setores.length > 1 ? (
             <SeletorTexto rotulo="Setor" opcoes={data.setores.map((s) => ({ valor: String(s.id), nome: s.nome }))} valor={setor} aoEscolher={setSetor} todos="Todos os meus setores" />
           ) : null}
-          {data.abaixo_da_meta ? <Faixa icone="alert-circle-outline" texto={`${data.abaixo_da_meta} colaborador(es) abaixo de ${data.horas_meta}h na semana.`} cor={estado.alerta} /> : null}
-          <Botao titulo="Replicar semana passada" icone="copy-outline" variante="secundario" carregando={replicar.isPending} onPress={replicarSemana} />
+          <Topo
+            dados={data}
+            corrigindo={corrigida.isPending}
+            aoCorrigir={(id) =>
+              corrigida.mutate(id, { onSuccess: (r) => Alert.alert('Escala', r.mensagem), onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) })
+            }
+          />
+          {data.pode_editar ? <Botao titulo="Replicar semana passada" icone="copy-outline" variante="secundario" carregando={replicar.isPending} onPress={replicarSemana} /> : null}
           {data.linhas.length ? (
             data.linhas.map((l, i) => (
               <Entrada key={l.colaborador.id} indice={i < 8 ? i : 0}>
-                <Cartao onPress={() => abrir(l)} acessibilidade={`Editar a escala de ${l.colaborador.nome}`} style={{ padding: 14, gap: 8 }}>
-                  <View className="flex-row items-center gap-2">
-                    <View className="flex-1">
-                      <Texto variante="corpoForte" numberOfLines={1}>
-                        {l.colaborador.nome}
-                      </Texto>
-                      {l.colaborador.setor ? (
-                        <Texto variante="legenda" tom="fraco" numberOfLines={1}>
-                          {l.colaborador.setor}
-                        </Texto>
-                      ) : null}
-                    </View>
-                    <Selo texto={`${l.horas.toFixed(1).replace('.', ',')}h`} cor={l.abaixo ? estado.alerta : estado.sucesso} />
-                  </View>
-                  <View className="flex-row flex-wrap gap-x-3 gap-y-1">
-                    {l.celulas.map((c, j) => (
-                      <Texto key={c.data} variante="legenda" tom={c.tipo === 'FOLGA' || c.tipo === 'FERIADO' ? 'fraco' : 'suave'}>
-                        <Texto variante="legenda" style={{ fontFamily: fontes.seminegrito, color: cores.texto }}>
-                          {data.dias[j]?.nome}
-                        </Texto>{' '}
-                        {resumoCelula(c)}
-                      </Texto>
-                    ))}
-                  </View>
-                </Cartao>
+                <CartaoLinha
+                  linha={l}
+                  nome={l.colaborador.nome}
+                  detalhe={l.colaborador.setor}
+                  dias={data.dias}
+                  aoEditar={l.editavel ? () => abrir({ titulo: l.colaborador.nome, colaborador: l.colaborador.id, celulas: l.celulas }) : undefined}
+                />
               </Entrada>
             ))
           ) : (
-            <EstadoVazio icone="people-outline" titulo="Ninguém para escalar" texto="Os colaboradores PADRÃO do seu setor aparecem aqui." />
+            <EstadoVazio icone="people-outline" titulo="Ninguém na escala" texto="Os colaboradores das lojas que você vê aparecem aqui." />
           )}
           {data.sem_cadastro?.length ? (
             <View className="gap-3">
@@ -199,28 +192,14 @@ export default function EscalaDaEquipe() {
                 SEM CADASTRO NO PORTAL
               </Texto>
               {data.sem_cadastro.map((p) => (
-                <Cartao key={p.id} style={{ padding: 14, gap: 8 }}>
-                  <View className="flex-row items-center gap-2">
-                    <View className="flex-1">
-                      <Texto variante="corpoForte" numberOfLines={1}>
-                        {p.nome}
-                      </Texto>
-                      <Texto variante="legenda" tom="fraco" numberOfLines={1}>
-                        {[p.setor, 'sem cadastro'].filter(Boolean).join(' · ')}
-                      </Texto>
-                    </View>
-                    <Selo texto={`${p.horas.toFixed(1).replace('.', ',')}h`} cor={p.abaixo ? estado.alerta : estado.sucesso} />
-                  </View>
-                  <View className="flex-row flex-wrap gap-x-3 gap-y-1">
-                    {p.celulas.map((c, j) => (
-                      <Texto key={c.data} variante="legenda" tom={c.tipo === 'FOLGA' || c.tipo === 'FERIADO' ? 'fraco' : 'suave'}>
-                        <Texto variante="legenda" style={{ fontFamily: fontes.seminegrito, color: cores.texto }}>
-                          {data.dias[j]?.nome}
-                        </Texto>{' '}
-                        {resumoCelula(c)}
-                      </Texto>
-                    ))}
-                  </View>
+                <View key={p.id} className="gap-2">
+                  <CartaoLinha
+                    linha={p}
+                    nome={p.nome}
+                    detalhe={[p.setor, 'sem cadastro'].filter(Boolean).join(' · ')}
+                    dias={data.dias}
+                    aoEditar={p.editavel ? () => abrir({ titulo: p.nome, avulsa: p.id, celulas: p.celulas }) : undefined}
+                  />
                   {p.atrelar.length ? (
                     <Botao
                       titulo="Atrelar a um usuário"
@@ -232,12 +211,12 @@ export default function EscalaDaEquipe() {
                         setAtrelando(p);
                       }}
                     />
-                  ) : (
+                  ) : p.editavel ? (
                     <Texto variante="legenda" tom="fraco">
                       Nenhum usuário PADRÃO no setor dela para atrelar.
                     </Texto>
-                  )}
-                </Cartao>
+                  ) : null}
+                </View>
               ))}
             </View>
           ) : null}
@@ -256,7 +235,7 @@ export default function EscalaDaEquipe() {
         ) : null}
       </Folha>
 
-      <Folha aberta={!!editando} titulo={editando ? `Escala · ${editando.linha.colaborador.nome}` : 'Escala'} aoFechar={() => setEditando(null)}>
+      <Folha aberta={!!editando} titulo={editando ? `Escala · ${editando.linha.titulo}` : 'Escala'} aoFechar={() => setEditando(null)}>
         {editando ? (
           <>
             <Botao titulo="Copiar a segunda para terça a sexta" variante="fantasma" tamanho="sm" icone="copy-outline" onPress={copiarSegunda} />
@@ -301,3 +280,94 @@ function EditorDias({ dias, mudar }: { dias: DiaEditado[]; mudar: (i: number, ca
   );
 }
 
+
+function horasTxt(h: number) {
+  return `${h.toFixed(1).replace('.', ',').replace(',0', '')}h`;
+}
+
+/** Placar, alertas da semana, gerência de folga hoje, sinalizações do DP e pedidos ao DP. */
+function Topo({ dados, corrigindo, aoCorrigir }: { dados: Dados; corrigindo: boolean; aoCorrigir: (id: number) => void }) {
+  const total = dados.alertas_resumo.total ?? 0;
+  return (
+    <View className="gap-3">
+      <View className="flex-row flex-wrap gap-2">
+        <Selo texto={`${dados.na_meta} na meta (${dados.pct_na_meta}%)`} cor={dados.abaixo_da_meta ? estado.alerta : estado.sucesso} />
+        {dados.vindas_do_grupo ? <Selo texto={`${dados.vindas_do_grupo} vindas do grupo`} cor={estado.info} /> : null}
+        {dados.pedidos_dp_semana ? <Selo texto={`${dados.pedidos_dp_semana} pedido(s) ao DP`} cor="#8B5CF6" /> : null}
+        {total ? <Selo texto={`${total} alerta(s)`} cor={estado.perigo} /> : <Selo texto="Sem alertas" cor={estado.sucesso} />}
+      </View>
+      {total ? (
+        <View className="flex-row flex-wrap gap-2">
+          {Object.entries(dados.alertas_tipos)
+            .filter(([k]) => dados.alertas_resumo[k])
+            .map(([k, rotulo]) => (
+              <Selo key={k} texto={`${rotulo}: ${dados.alertas_resumo[k]}`} cor={k === 'carga' ? estado.alerta : estado.perigo} ponto={false} />
+            ))}
+        </View>
+      ) : null}
+      {!dados.alertas_tem_horario && dados.linhas.length ? (
+        <Texto variante="legenda" tom="fraco">
+          Sem o horário da loja cadastrado, os alertas de loja descoberta e de uma pessoa só não aparecem.
+        </Texto>
+      ) : null}
+      {dados.gerencia_de_folga.length ? (
+        <Faixa icone="moon-outline" texto={`De folga hoje (não acionar): ${dados.gerencia_de_folga.map((g) => `${g.nome} (${g.papel})`).join(', ')}`} cor="#8B5CF6" />
+      ) : null}
+      {dados.so_ver_algumas ? (
+        <Texto variante="legenda" tom="fraco">
+          Algumas linhas são só para ver: você edita apenas as lojas liberadas para você.
+        </Texto>
+      ) : null}
+      {dados.sinalizacoes.map((s) => (
+        <Cartao key={s.id} style={{ padding: 14, gap: 8, borderLeftWidth: 4, borderLeftColor: estado.perigo }}>
+          <Texto variante="corpoForte">{`O DP pediu correção${s.setor ? ` · ${s.setor}` : ''}`}</Texto>
+          <Texto variante="corpo">{s.texto}</Texto>
+          {s.por ? (
+            <Texto variante="legenda" tom="fraco">
+              {s.por}
+            </Texto>
+          ) : null}
+          {s.pode_corrigir ? <Botao titulo="Já corrigi" icone="checkmark-done-outline" variante="secundario" tamanho="sm" carregando={corrigindo} onPress={() => aoCorrigir(s.id)} /> : null}
+        </Cartao>
+      ))}
+    </View>
+  );
+}
+
+/** Uma linha da grade: pessoa, papel, grupo (cor), horas x meta, os 7 dias e os alertas. */
+function CartaoLinha({ linha, nome, detalhe, dias, aoEditar }: { linha: LinhaEscalaBase; nome: string; detalhe?: string | null; dias: Dados['dias']; aoEditar?: () => void }) {
+  const cores = useCores();
+  return (
+    <Cartao onPress={aoEditar} acessibilidade={aoEditar ? `Editar a escala de ${nome}` : `Escala de ${nome}`} style={{ padding: 14, gap: 8, borderLeftWidth: linha.cor ? 4 : 0, borderLeftColor: linha.cor ?? 'transparent' }}>
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1">
+          <View className="flex-row items-center gap-2">
+            <Texto variante="corpoForte" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {nome}
+            </Texto>
+            {linha.papel ? <Selo texto={linha.papel} cor="#8B5CF6" ponto={false} /> : null}
+          </View>
+          <Texto variante="legenda" tom="fraco" numberOfLines={1}>
+            {[detalhe, linha.grupo ? `grupo ${linha.grupo}${linha.do_grupo ? ' (do grupo)' : ''}` : null, aoEditar ? null : 'só ver'].filter(Boolean).join(' · ')}
+          </Texto>
+        </View>
+        <Selo texto={`${horasTxt(linha.horas)} / ${horasTxt(linha.horas_meta)}`} cor={linha.abaixo ? estado.alerta : estado.sucesso} />
+      </View>
+      <View className="flex-row flex-wrap gap-x-3 gap-y-1">
+        {linha.celulas.map((c, j) => (
+          <Texto key={c.data} variante="legenda" tom={c.tipo === 'FOLGA' || c.tipo === 'FERIADO' ? 'fraco' : 'suave'} style={c.alerta ? { color: estado.perigo } : undefined}>
+            <Texto variante="legenda" style={{ fontFamily: fontes.seminegrito, color: c.alerta ? estado.perigo : cores.texto }}>
+              {dias[j]?.nome}
+            </Texto>{' '}
+            {resumoCelula(c)}
+          </Texto>
+        ))}
+      </View>
+      {linha.alertas.slice(0, 3).map((a, i) => (
+        <Texto key={`${a.tipo}-${i}`} variante="legenda" style={{ color: COR_NIVEL[a.nivel] ?? estado.alerta }}>
+          {`• ${a.texto}`}
+        </Texto>
+      ))}
+    </Cartao>
+  );
+}

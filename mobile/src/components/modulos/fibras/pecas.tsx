@@ -2,13 +2,14 @@
  * Peças do módulo Fibras: cores das categorias (as da lista da web), cartão da venda, seção, linhas de
  * detalhe, datas DD/MM/AAAA ↔ ISO e o "baixar e compartilhar" das exportações (sem navegador).
  */
+import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
 import { type Href, router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 
-import { Campo, Cartao, Chip, Icone, type NomeIcone, Selo, Texto } from '@/components/ui';
+import { Botao, Campo, Cartao, Chip, Icone, type NomeIcone, Pressionavel, Selo, Texto } from '@/components/ui';
 import { estado, marca } from '@/constants/theme';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
@@ -128,8 +129,106 @@ export function SeloCategoria({ venda }: { venda: Pick<VendaFibra, 'categoria' |
   return venda.nao_localizado ? <Selo texto="Não localizado" cor={corDaCategoria('nao_localizado')} /> : <Selo texto={venda.status_rotulo} cor={corDaCategoria(venda.status)} />;
 }
 
+/**
+ * Data de agendamento na própria linha (/fibras/ desde 08/12/2026: coluna logo depois do Status, editável —
+ * o cliente troca a data). Quem não pode mudar o status só vê a data. Grava pela mesma view da ficha.
+ */
+function AgendaNaLinha({ venda, podeMudar, aoGravar }: { venda: VendaFibra; podeMudar: boolean; aoGravar?: () => void }) {
+  const cores = useCores();
+  const [aberto, setAberto] = useState(false);
+  const [valor, setValor] = useState(dataBr(venda.agendamento));
+  const [gravando, setGravando] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const iso = isoDeBr(valor);
+  const invalida = Boolean(valor) && (!iso || Number(iso.slice(0, 4)) < 2000 || Number(iso.slice(0, 4)) > 2100);
+  const texto = `Data de agendamento: ${dataBr(venda.agendamento) || '—'}${venda.agendamento_manual ? ' (à mão)' : ''}`;
+
+  async function gravar() {
+    if (invalida) return;
+    setGravando(true);
+    try {
+      await fibras.mudarAgendamento(venda.id, iso);
+      setAviso({ ok: true, texto: 'Salvo' });
+      setAberto(false);
+      aoGravar?.();
+    } catch (e) {
+      setAviso({ ok: false, texto: `Não salvou: ${mensagemDoErro(e)}` });
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  if (!podeMudar) {
+    return (
+      <Texto variante="legenda" tom="fraco">
+        {texto}
+      </Texto>
+    );
+  }
+  return (
+    <View className="gap-2">
+      <Pressionavel
+        onPress={() => {
+          setValor(dataBr(venda.agendamento));
+          setAviso(null);
+          setAberto(!aberto);
+        }}
+        accessibilityLabel={`Mudar a data de agendamento da venda ${venda.venda}`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}
+      >
+        <Icone nome="calendar-outline" tamanho={14} cor={estado.info} />
+        <Texto variante="legenda" style={{ color: estado.info }}>
+          {texto}
+        </Texto>
+        <Icone nome={aberto ? 'chevron-up' : 'create-outline'} tamanho={14} cor={cores.texto3} />
+      </Pressionavel>
+      {aberto ? (
+        <View className="gap-2">
+          <CampoDataBr rotulo="Data de agendamento" valor={valor} aoMudar={setValor} erro={invalida ? 'Data inválida ou incompleta (entre 2000 e 2100).' : null} ajuda="O cliente trocou a data? Mude aqui. Vazio limpa." />
+          <View className="flex-row gap-2">
+            <Botao titulo="Salvar" icone="checkmark-outline" tamanho="sm" carregando={gravando} desativado={invalida || (iso || null) === (venda.agendamento || null)} onPress={() => void gravar()} />
+            <Botao titulo="Cancelar" variante="secundario" tamanho="sm" desativado={gravando} onPress={() => setAberto(false)} />
+          </View>
+        </View>
+      ) : null}
+      {aviso ? (
+        <Texto variante="legenda" style={{ color: aviso.ok ? estado.sucesso : estado.perigo }}>
+          {aviso.texto}
+        </Texto>
+      ) : null}
+    </View>
+  );
+}
+
+/** CPF só com os números e o botão de copiar (/fibras/ desde 08/12/2026). */
+function CpfCopiar({ cpf }: { cpf: string }) {
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <Pressionavel
+      onPress={() => {
+        void Clipboard.setStringAsync(cpf).then(() => {
+          setCopiado(true);
+          setTimeout(() => setCopiado(false), 2000);
+        });
+      }}
+      accessibilityLabel={`Copiar CPF ${cpf}`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}
+    >
+      <Texto variante="legenda" tom="fraco">
+        {`CPF ${cpf}`}
+      </Texto>
+      <Icone nome={copiado ? 'checkmark-outline' : 'copy-outline'} tamanho={14} cor={copiado ? estado.sucesso : marca[500]} />
+      {copiado ? (
+        <Texto variante="legenda" style={{ color: estado.sucesso }}>
+          Copiado
+        </Texto>
+      ) : null}
+    </Pressionavel>
+  );
+}
+
 /** Uma linha da lista do /fibras/ em cartão: cliente, venda/ORDEM, valor, categoria, marcas e o "Por quê". */
-export function CartaoVendaFibra({ venda }: { venda: VendaFibra }) {
+export function CartaoVendaFibra({ venda, podeMudarAgenda = false, aoGravar }: { venda: VendaFibra; podeMudarAgenda?: boolean; aoGravar?: () => void }) {
   const cores = useCores();
   return (
     <Cartao onPress={() => irParaVenda(venda.id)} acessibilidade={`Venda ${venda.venda} de ${venda.cliente || 'cliente'}`} style={{ padding: 14, gap: 8 }}>
@@ -147,13 +246,14 @@ export function CartaoVendaFibra({ venda }: { venda: VendaFibra }) {
       <View className="flex-row flex-wrap items-center gap-2">
         <SeloCategoria venda={venda} />
         {venda.status_manual ? <Selo texto="Status à mão" cor={COR_FIBRAS} /> : null}
-        {venda.agendamento ? <Selo texto={`Agenda ${dataBr(venda.agendamento)}${venda.agendamento_manual ? ' (à mão)' : ''}`} cor={estado.info} ponto={false} /> : null}
         {venda.assertividade && venda.ordem ? <Selo texto={venda.assertividade} cor={venda.assertividade === 'Alta' ? estado.sucesso : venda.assertividade === 'Manual' ? COR_FIBRAS : estado.alerta} ponto={false} /> : null}
         {venda.b2b ? <Selo texto="B2B" cor="#9333EA" ponto={false} /> : null}
         {venda.endereco_divergente ? <Selo texto="Endereço" cor={estado.perigo} ponto={false} /> : null}
         {venda.pendente_antigo ? <Selo texto="Reclassificar" cor="#B45309" /> : null}
         {venda.nova_resposta ? <Selo texto="Nova resposta" cor="#4F46E5" /> : null}
       </View>
+      <AgendaNaLinha venda={venda} podeMudar={podeMudarAgenda} aoGravar={aoGravar} />
+      {venda.cpf ? <CpfCopiar cpf={venda.cpf} /> : null}
       <Texto variante="legenda" tom="suave" numberOfLines={1}>
         {[venda.vendedor, venda.pdv, dataBr(venda.data)].filter(Boolean).join(' · ')}
       </Texto>

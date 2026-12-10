@@ -1,0 +1,105 @@
+"""Cartões no app — lançar gasto (views.gasto_create) e a IA do comprovante (views.gasto_analyze).
+
+- ``<pk>/gasto/analisar/`` (multipart): ``foto`` (até 6, foto ou PDF, da câmera, da galeria ou de arquivo),
+  ``manual_text`` e ``mercadinho``. Roda a view da web, que chama ``cartoes.ai.analyze_expense`` — a IA
+  insiste em rodadas até sair valor, categoria e descrição, e PDF vai como texto + página em imagem. Nada é
+  gravado: a resposta é a mesma do fetch da tela web (valor, estabelecimento, documento, data, categoria,
+  descricao, parcelas, itens, tentativas, faltou…; ``error`` quando a IA não respondeu).
+- ``<pk>/gasto/`` (multipart): os campos do formulário da web (valor, parcelas, data_gasto, estabelecimento,
+  documento_estabelecimento, categoria_gasto, descricao, mercadinho, itens_json, ia_dados) e os
+  comprovantes em ``foto``. Mesma validação, mesmo ``GastoComprovante`` e o mesmo chamado na categoria 99.
+"""
+import json
+
+from django.shortcuts import get_object_or_404
+from django.urls import path
+from django.utils.datastructures import MultiValueDict
+from rest_framework import status
+from rest_framework.response import Response
+
+from cartoes import views as web
+from cartoes.models import Cartao, Gasto
+from cartoes.permissions import can_manage_cartao
+
+from .. import dados
+from ..arquivos import link
+from .cartoes_comum import api, chamar_web, corpo_da_web, dia, erro, nome, num, resposta_da_web
+
+MAX_COMPROVANTES = web.MAX_COMPROVANTES
+
+
+def gasto_completo(request, g):
+    """Um gasto do extrato, com os comprovantes por link assinado (o app abre dentro dele)."""
+    comprovantes = [{'id': c.pk, 'nome': c.nome_original or 'comprovante', 'pdf': c.e_pdf,
+                     'url': link(request, 'cartoes_comprovante', c.pk)} for c in g.comprovantes.all()]
+    ia = g.ia_dados if isinstance(g.ia_dados, dict) else {}
+    return {
+        'id': g.pk, 'data': dia(g.data_gasto), 'valor': num(g.valor), 'parcelas': g.parcelas or 1,
+        'parcelas_texto': g.parcelas_texto, 'estabelecimento': g.estabelecimento,
+        'documento': g.documento_estabelecimento, 'categoria': g.categoria_gasto, 'descricao': g.descricao,
+        'mercadinho': g.mercadinho, 'origem': g.origem, 'lancado_por': nome(g.criado_por),
+        'criado_em': dados.iso(g.created_at),
+        'chamado': ({'id': g.ticket_id, 'status': g.ticket.status, 'status_nome': g.ticket.get_status_display()}
+                    if g.ticket_id else None),
+        'comprovantes': comprovantes,
+        'foto': link(request, 'cartoes_foto', g.pk) if (g.foto and not comprovantes) else None,
+        'itens': g.itens or [],
+        'comprovante_perdido': ia.get('comprovante_perdido') or None,
+    }
+
+
+def _cartao(request, pk):
+    cartao = get_object_or_404(Cartao, pk=pk)
+    if not can_manage_cartao(request.user, cartao):
+        return None, erro('Você não tem acesso a este cartão.', status.HTTP_403_FORBIDDEN)
+    return cartao, None
+
+
+def _comprovantes(request):
+    # A view da web lê ``request.FILES.getlist('foto')``: precisa ser MultiValueDict.
+    return MultiValueDict({'foto': list(request.FILES.getlist('foto'))[:MAX_COMPROVANTES]})
+
+
+@api(('POST',))
+def analisar(request, pk):
+    """POST multipart — a IA lê os comprovantes e/ou o texto e devolve os campos (nada é gravado)."""
+    cartao, negado = _cartao(request, pk)
+    if negado:
+        return negado
+    resposta, _mensagens = chamar_web(request, web.gasto_analyze, cartao.pk, arquivos=_comprovantes(request))
+    try:
+        conteudo = json.loads(resposta.content or b'{}')
+    except ValueError:
+        conteudo = {}
+    if resposta.status_code != 200:
+        return erro(conteudo.get('error') or 'Não foi possível analisar agora.', resposta.status_code)
+    return Response(conteudo)
+
+
+@api(('POST',))
+def lancar(request, pk):
+    """POST multipart — lança o gasto e abre o chamado (views.gasto_create)."""
+    cartao, negado = _cartao(request, pk)
+    if negado:
+        return negado
+    corpo = corpo_da_web(request)
+    # A caixa do Mercadinho na web manda "on"; o app manda true/1.
+    corpo['mercadinho'] = 'on' if str(corpo.get('mercadinho') or '').lower() in ('1', 'true', 'on', 'sim') else ''
+    if isinstance(request.data, dict):
+        for campo in ('itens_json', 'ia_dados'):
+            valor = request.data.get(campo)
+            if isinstance(valor, (list, dict)):
+                corpo[campo] = json.dumps(valor)
+    antes = Gasto.objects.filter(cartao=cartao).order_by('-pk').values_list('pk', flat=True).first() or 0
+    resposta, mensagens = chamar_web(request, web.gasto_create, cartao.pk, post=corpo, arquivos=_comprovantes(request))
+    gasto = (Gasto.objects.filter(cartao=cartao, pk__gt=antes, criado_por=request.user)
+             .select_related('ticket', 'criado_por').prefetch_related('comprovantes').order_by('-pk').first())
+    if resposta.status_code != 302 or gasto is None:
+        return resposta_da_web(mensagens or [('error', 'Não foi possível lançar o gasto.')])
+    return resposta_da_web(mensagens, codigo_ok=status.HTTP_201_CREATED, gasto=gasto_completo(request, gasto))
+
+
+urlpatterns = [
+    path('<int:pk>/gasto/', lancar, name='m_cartoes_gasto'),
+    path('<int:pk>/gasto/analisar/', analisar, name='m_cartoes_gasto_analisar'),
+]

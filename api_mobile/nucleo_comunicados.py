@@ -75,7 +75,8 @@ def opcoes(request):
     return Response({
         'grupos': [{'id': g.pk, 'nome': g.name, 'membros': g.members.count()} for g in grupos],
         'maximo_anexos': 20,          # communications.views.MAXIMO_DE_ANEXOS
-        'limites_mb': {'imagem': 20, 'video': 100, 'pdf': 30},   # communications.views.LIMITE_DO_ANEXO
+        # communications.views.LIMITE_DO_ANEXO (Word/Excel desde 09/12/2026)
+        'limites_mb': {'imagem': 20, 'video': 100, 'pdf': 30, 'documento': 20},
     })
 
 
@@ -144,6 +145,8 @@ def editar(request, pk):
             'pessoas': [dados.pessoa(request, u) for u in c.recipients.select_related('sector').order_by('first_name')[:300]],
             'total_destinatarios': c.recipients.count(),
             'imagem': dados.url_absoluta(request, c.image),
+            # Anexos atuais (a edição da web aceita tirar e pôr: imagem, vídeo, PDF, Word e Excel).
+            'anexos': [a for a in (dados.anexo_do_comunicado(request, i) for i in c.images.all().order_by('order')) if a],
         })
     d = request.data
     texto = d.get('texto')
@@ -177,9 +180,17 @@ def editar(request, pk):
         post['recipients'] = _lista(d.getlist('pessoas') if hasattr(d, 'getlist') else d.get('pessoas'))
     if _sim(d.get('remover_imagem')):
         post['remove_photo'] = '1'
+    remover = _lista(d.getlist('remover_anexo') if hasattr(d, 'getlist') else d.get('remover_anexo'))
+    if remover:
+        post['remover_anexo'] = [str(i) for i in remover]
     foto = request.FILES.get('imagem')
-    _, avisos = chamar_view(request, edit_communication_view, pk, post=post,
-                            arquivos={'photo': foto} if foto else None)
+    arquivos = {}
+    if foto:
+        arquivos['photo'] = foto
+    novos = request.FILES.getlist('anexos')
+    if novos:
+        arquivos['photos'] = novos
+    _, avisos = chamar_view(request, edit_communication_view, pk, post=post, arquivos=arquivos or None)
     erro = erro_dos_avisos(avisos)
     if erro:
         return _erro(erro)

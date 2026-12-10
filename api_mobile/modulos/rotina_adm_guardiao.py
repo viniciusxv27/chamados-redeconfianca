@@ -8,6 +8,8 @@
 - GET ``guardiao/destaque/``: Guardiões em Destaque (``guardiao.ranking_do_mes``, guardado 5 min).
 - POST ``guardiao/lancar/`` (CheckLojas, Estoque Total), ``guardiao/contagem/<id>/regularizar/`` e
   ``guardiao/missao/`` (incluir, mover, excluir): as próprias views web.
+- ``guardiao/chips/`` (GET) e ``entregar/``, ``acao/``, ``conferir/`` (POST): a aba "Chips e Películas"
+  (rotina_adm/views_chips.py, 09/12/2026) — as próprias views web.
 """
 from django.urls import path
 from rest_framework.response import Response
@@ -203,7 +205,113 @@ def missao(request):
     return _repassar(request, vg.guardiao_missao, campos)
 
 
+# ── Chips e Películas com os consultores (rotina_adm/views_chips.py, 09/12/2026) ──────────────────────
+LIMITE_ITENS_APP = 150
+
+
+def _item_chip(i):
+    return {
+        'id': i.id, 'tipo': i.tipo, 'tipo_nome': i.get_tipo_display(), 'codigo': i.codigo, 'descricao': i.descricao,
+        'quantidade': i.quantidade, 'consultor': {'id': i.consultor_id, 'nome': c.nome(i.consultor)} if i.consultor_id else None,
+        'situacao': i.situacao, 'situacao_nome': i.get_situacao_display(),
+        'motivo': i.motivo, 'motivo_nome': i.get_motivo_display() if i.motivo else '', 'detalhe': i.detalhe,
+        'entregue_em': dados.iso(i.entregue_em), 'entregue_por': c.nome(i.entregue_por),
+        'observacao': i.observacao, 'venda_id': i.venda_id, 'venda_data': dados.iso(i.venda_data),
+        'venda_vendedor': i.venda_vendedor, 'venda_nf': i.venda_nf, 'conferido_em': dados.iso(i.conferido_em),
+    }
+
+
+@c.api()
+def chips(request):
+    """A aba "Chips e Películas" da Visão Guardião (views_chips.py ``chips_tela``): entrega por consultor
+    (ICCID/serial ou película por quantidade), situação de cada item e as divergências com a conciliação
+    SAP × Vivo GO. ?loja= (gestor) &consultor= &tipo= &situacao= &motivo= &de= &ate= &busca=."""
+    from rotina_adm import chips as ch
+    from rotina_adm import servicos
+    from rotina_adm import views_chips as vc
+    from rotina_adm.models import ItemConsultor
+    from rotina_adm.permissoes import pode_gerir
+    bruto = c.dj(request)
+    loja = vc._loja(bruto)
+    gestor = pode_gerir(request.user)
+    f = vc._filtros(bruto)
+    base = {
+        'loja': c.loja(loja), 'gestor': gestor,
+        'lojas': [c.loja(x) for x in servicos.lojas()] if gestor else [],
+        'tipos': [{'valor': v, 'nome': n} for v, n in ItemConsultor.TIPOS],
+        'situacoes': [{'valor': v, 'nome': n} for v, n in ItemConsultor.SITUACOES],
+        'motivos': [{'valor': v, 'nome': n} for v, n in ItemConsultor.MOTIVOS],
+        'resolucoes': [{'valor': v, 'nome': n} for v, n in ch.RESOLUCOES],
+        'filtros': f,
+    }
+    if loja is None:
+        return Response({**base, 'pode_registrar': False, 'consultores': [], 'totais': None, 'resumo': [],
+                         'itens': [], 'itens_total': 0, 'divergentes': []})
+    # Como a web: cruza com o espelho da Visão SAP a cada abertura (sem ir ao SAP) e, se faz tempo, confere
+    # em segundo plano.
+    try:
+        ch.conferir([loja], com_sap=False)
+    except Exception:  # noqa: BLE001 — a tela abre mesmo se o espelho falhar
+        pass
+    disparou = ch.conferir_em_segundo_plano(loja) if ch.precisa_conferir(loja) else False
+    todos = list(vc._itens(loja, f, sem_situacao=True))
+    filtrados = [i for i in todos if (not f['situacao'] or i.situacao == f['situacao'])
+                 and (not f['motivo'] or i.motivo == f['motivo'])]
+    da_loja = list(ItemConsultor.objects.filter(loja=loja).only('situacao', 'quantidade', 'conferido_em', 'chave'))
+    divergentes = list(ItemConsultor.objects.filter(loja=loja, situacao=ItemConsultor.DIVERGENTE)
+                       .select_related('consultor', 'entregue_por').order_by('consultor__first_name', 'motivo', 'entregue_em'))
+    ultima = max((i.conferido_em for i in da_loja if i.conferido_em), default=None)
+    return Response({
+        **base,
+        'pode_registrar': vc._pode_registrar(request.user, loja),
+        'consultores': [{'id': u.id, 'nome': c.nome(u)} for u in vc._consultores(loja)],
+        'totais': ch.totais(da_loja), 'totais_filtro': ch.totais(todos),
+        'resumo': [{'consultor': {'id': l['consultor'].id, 'nome': c.nome(l['consultor'])} if l['consultor'] else None,
+                    **{k: l[k] for k in ('recebidos', 'vendidos', 'em_maos', 'divergentes', 'devolvidos', 'chips', 'peliculas')}}
+                   for l in ch.resumo_por_consultor(todos)],
+        'itens': [_item_chip(i) for i in filtrados[:LIMITE_ITENS_APP]], 'itens_total': len(filtrados),
+        'limite': LIMITE_ITENS_APP,
+        'divergentes': [_item_chip(i) for i in divergentes[:LIMITE_ITENS_APP]],
+        'ultima_conferencia': dados.iso(ultima), 'conferindo': bool(disparou or ch.conferindo(loja)),
+        'url_web': '/rotina-adm/guardiao/chips/' + (f'?loja={loja.id}' if gestor else ''),
+    })
+
+
+@c.api(['POST'])
+def chips_entregar(request):
+    """Entrega a um consultor (views_chips.py ``chips_entregar``): {loja?, consultor, data, observacao, tipo +
+    codigos (um ICCID/serial por linha)} ou {modo: quantidade, descricao, quantidade} (película sem serial)."""
+    from rotina_adm import views_chips as vc
+    campos = {k: request.data.get(k) for k in ('loja', 'consultor', 'data', 'observacao', 'tipo', 'codigos', 'modo',
+                                                'descricao', 'quantidade')}
+    return _repassar(request, vc.chips_entregar, campos)
+
+
+@c.api(['POST'])
+def chips_acao(request):
+    """Transferir, devolver, dar baixa (película por quantidade) ou tratar divergência (views_chips.py
+    ``chips_acao``): {loja?, acao, itens: [ids], para?, quantidade?, resolucao?, observacao}."""
+    from rotina_adm import views_chips as vc
+    itens = request.data.get('itens') or []
+    if not isinstance(itens, (list, tuple)):
+        itens = [itens]
+    campos = {k: request.data.get(k) for k in ('loja', 'acao', 'para', 'quantidade', 'resolucao', 'observacao')}
+    campos['itens'] = [str(i) for i in itens]
+    return _repassar(request, vc.chips_acao, campos)
+
+
+@c.api(['POST'])
+def chips_conferir(request):
+    """Conferência completa agora (vendas do Vivo GO × SAP, espelho da Visão SAP e estoque)."""
+    from rotina_adm import views_chips as vc
+    return _repassar(request, vc.chips_conferir, {'loja': request.data.get('loja')})
+
+
 urlpatterns = [
+    path('guardiao/chips/', chips),
+    path('guardiao/chips/entregar/', chips_entregar),
+    path('guardiao/chips/acao/', chips_acao),
+    path('guardiao/chips/conferir/', chips_conferir),
     path('guardiao/', guardiao),
     path('guardiao/destaque/', destaque),
     path('guardiao/lancar/', lancar),

@@ -1,0 +1,263 @@
+"""API do app — a escala no Ponto (09–10/12/2026): regra única de acesso, quem só vê, GG/GO e alertas, grupos por
+loja (carga e revezamento), pedidos ao DP, irregularidades/sinalizações, horário das lojas e acessos.
+
+Endpoints em /api/mobile/v1/m/ponto/: escala/equipe/ (grade), escala/salvar/, escala/grupos/ (+ copiar),
+escala/pedidos/, escala/irregularidades/, escala/sinalizacoes/<id>/corrigida/, escala/lojas/ (+ salvar) e
+escala/acessos/. Gravações passam pelas views da web.
+
+A Sólides é SEMPRE bloqueada (tangerino.client._request levanta erro): nada daqui fala com ela.
+Cache LocMem; usuários "ZZ"; tudo numa transação desfeita.
+"""
+import os
+import sys
+from datetime import time, timedelta
+from unittest import mock
+
+import django
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'redeconfianca.settings')
+os.environ.setdefault('RC_VARREDURA_ROTINA', '0')
+import redeconfianca.settings as _cfg  # noqa: E402
+
+_cfg.CACHES = {n: {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': f'teste-pt-esc-{n}'}
+               for n in _cfg.CACHES}
+django.setup()
+
+from django.conf import settings  # noqa: E402
+from django.core.cache import caches  # noqa: E402
+
+if 'testserver' not in settings.ALLOWED_HOSTS:
+    settings.ALLOWED_HOSTS.append('testserver')
+
+from django.db import transaction  # noqa: E402
+from django.test import Client  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from communications.models import CommunicationGroup  # noqa: E402
+from tangerino import escala as esc  # noqa: E402
+from tangerino.models import (AcessoEscala, ConfiguracaoTangerino, EscalaConfig, Escala, HorarioLoja,  # noqa: E402
+                              ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa, PedidoEscalaDP, SinalizacaoEscala)
+from users.models import Sector, User  # noqa: E402
+
+BASE = '/api/mobile/v1'
+M = f'{BASE}/m/ponto'
+ok = fail = 0
+
+
+def t(nome, cond, extra=''):
+    global ok, fail
+    if cond:
+        ok += 1
+        print(f'  OK   {nome}')
+    else:
+        fail += 1
+        print(f'  FALHA {nome} {extra}')
+
+
+for nome in settings.CACHES:
+    assert 'locmem' in settings.CACHES[nome]['BACKEND'].lower()
+    caches[nome].clear()
+
+SEMANA = esc.monday_of(timezone.localdate()) + timedelta(days=14)  # semana futura: nada real nela
+
+marcador = transaction.atomic()
+marcador.__enter__()
+try:
+    with mock.patch('tangerino.client._request', side_effect=AssertionError('nada vai à Sólides de verdade')) as sol, \
+            mock.patch('tangerino.middleware.decisao_da_jornada', return_value=None), \
+            mock.patch('api_mobile.modulos.bloqueio_do_usuario', return_value=None), \
+            mock.patch('api_mobile.modulos.ponto_comum.bloqueio_do_usuario', return_value=None), \
+            mock.patch('api_mobile.push._enfileirar'):
+        A = Sector.objects.create(name='Loja ZZ Escala App A')
+        B = Sector.objects.create(name='Loja ZZ Escala App B')
+        setor_dp = Sector.objects.create(name='ZZ Escala App DP')
+        cfg = ConfiguracaoTangerino.get()
+        cfg.ajustes_setor = setor_dp
+        cfg.escala_solides_ativo = False
+        cfg.save()
+        gerentes, _ = CommunicationGroup.objects.get_or_create(name='GERENTES')
+
+        def novo(apelido, hierarquia='PADRAO', setor=A, cargo=''):
+            return User.objects.create_user(
+                username=f'zzpesc.{apelido}', email=f'zzpesc.{apelido}@exemplo-teste.local', password='S3nha!teste',
+                first_name=f'ZZPEsc{apelido.title()}', last_name='Teste', hierarchy=hierarquia, sector=setor,
+                job_title=cargo)
+
+        sa = novo('sa', 'SUPERADMIN', setor_dp)
+        gerente = novo('gerente', cargo='GERENTE DE LOJA')
+        gerente.communication_groups.add(gerentes)
+        go = novo('go', cargo='GERENTE OPERACIONAL')
+        ana, beto = novo('ana', cargo='CONSULTOR'), novo('beto', cargo='CONSULTOR')
+        so_ve = novo('sove', setor=B)
+        dp = novo('dp', setor=setor_dp)
+        fora = novo('fora', setor=B)
+        acesso = AcessoEscala.objects.create(user=so_ve, permissoes=['semana.ver'], alcance=AcessoEscala.LOJAS)
+        acesso.lojas.set([A])
+
+        # Grupo de 42h da loja A com a Ana (seg–sex 08–12/13–17, sáb 08–10, dom folga).
+        g = ModeloEscala.objects.create(nome='ZZ Abertura', setor=A, cor='#123456')
+        for d in range(5):
+            ModeloEscalaDia.objects.create(modelo=g, dia_semana=d, entrada1=time(8), saida1=time(12),
+                                           entrada2=time(13), saida2=time(17))
+        ModeloEscalaDia.objects.create(modelo=g, dia_semana=5, entrada1=time(8), saida1=time(10))
+        ModeloEscalaDia.objects.create(modelo=g, dia_semana=6, folga=True)
+        ModeloEscalaPessoa.objects.create(colaborador=ana, modelo=g)
+
+        def entrar(u):
+            r = Client().post(f'{BASE}/auth/login/', {'email': u.email, 'senha': 'S3nha!teste', 'dispositivo': 'ZZ'},
+                              content_type='application/json')
+            return Client(HTTP_AUTHORIZATION=f"Bearer {r.json()['token']}")
+
+        c_sa, c_ge, c_sv, c_dp, c_fo = (entrar(u) for u in (sa, gerente, so_ve, dp, fora))
+
+        def post(c, url, corpo=None):
+            return c.post(url, corpo or {}, content_type='application/json')
+
+        print('== PAPÉIS (regra única) ==')
+        p = c_ge.get(f'{M}/gestao/').json()
+        t('gerente: vê e edita a semana; sem grupos/pedidos/acessos', p['escala_equipe'] and p['escala_edita']
+          and not p['escala_grupos'] and not p['escala_pedidos'] and not p['escala_acessos'], p)
+        p = c_sv.get(f'{M}/gestao/').json()
+        t('liberação "ver": vê a grade, não edita', p['escala_equipe'] and not p['escala_edita'], p)
+        p = c_dp.get(f'{M}/gestao/').json()
+        t('DP: grupos, pedidos, irregularidades e lojas', p['escala_grupos'] and p['escala_pedidos']
+          and p['escala_irregularidades'] and p['escala_lojas'] and not p['escala_acessos'], p)
+        t('SUPERADMIN: acessos', c_sa.get(f'{M}/gestao/').json()['escala_acessos'])
+        t('quem não tem nada: sem escala', not c_fo.get(f'{M}/gestao/').json()['escala_equipe'])
+
+        print('\n== GRADE DA SEMANA ==')
+        r = c_ge.get(f'{M}/escala/equipe/', {'inicio': SEMANA.isoformat(), 'setor': A.pk})
+        j = r.json()
+        linhas = {l['colaborador']['id']: l for l in j.get('linhas', [])}
+        t('gerente vê a loja e edita', r.status_code == 200 and j['pode_editar'] and ana.pk in linhas
+          and linhas[ana.pk]['editavel'], r.content[:300])
+        la = linhas.get(ana.pk, {})
+        t('a Ana vem do grupo (cor, nome, meta 42h)', la.get('do_grupo') and la.get('grupo') == 'ZZ Abertura'
+          and la.get('cor') == '#123456' and la.get('horas_meta') == 42.0, la)
+        t('GG e GO entram na grade com o papel', linhas.get(gerente.pk, {}).get('papel') == 'GG'
+          and linhas.get(go.pk, {}).get('papel') == 'GO', {k: v.get('papel') for k, v in linhas.items()})
+        t('alertas da semana com resumo e tipos', isinstance(j['alertas'], list) and 'total' in j['alertas_resumo']
+          and 'carga' in j['alertas_tipos'])
+        t('Beto sem escala: semana vazia não alerta carga', not any(a['tipo'] == 'carga' for a in linhas.get(beto.pk, {}).get('alertas', [])))
+        r = c_sv.get(f'{M}/escala/equipe/', {'inicio': SEMANA.isoformat()})
+        j = r.json()
+        t('quem só vê: grade da loja liberada, sem editar', r.status_code == 200 and not j['pode_editar']
+          and j['linhas'] and not any(l['editavel'] for l in j['linhas']), r.content[:300])
+        t('fora da escala: 403', c_fo.get(f'{M}/escala/equipe/').status_code == 403)
+
+        dias = [{'data': (SEMANA + timedelta(days=i)).isoformat(), 'tipo': 'TRABALHO', 'entrada': '09:00',
+                 'saida_almoco': '12:00', 'volta_almoco': '13:00', 'saida': '18:00'} for i in range(5)]
+        dias += [{'data': (SEMANA + timedelta(days=5)).isoformat(), 'tipo': 'FOLGA'},
+                 {'data': (SEMANA + timedelta(days=6)).isoformat(), 'tipo': 'FOLGA'}]
+        r = post(c_sv, f'{M}/escala/salvar/', {'inicio': SEMANA.isoformat(), 'colaborador': ana.pk, 'dias': dias})
+        t('quem só vê não salva (403)', r.status_code == 403)
+        r = post(c_ge, f'{M}/escala/salvar/', {'inicio': SEMANA.isoformat(), 'colaborador': ana.pk, 'dias': dias})
+        esc_ana = Escala.objects.filter(colaborador=ana, semana_inicio=SEMANA).first()
+        t('gerente salva pela view da web', r.status_code == 200 and esc_ana and esc_ana.dias.count() == 7, r.content[:300])
+        ped = PedidoEscalaDP.objects.filter(colaborador=ana, semana_inicio=SEMANA).first()
+        t('diferente do grupo: vira pedido ao DP (avisado na resposta)', ped and ped.status == PedidoEscalaDP.PENDENTE
+          and 'Departamento Pessoal' in r.json()['mensagem'], r.json())
+        j = c_ge.get(f'{M}/escala/equipe/', {'inicio': SEMANA.isoformat(), 'setor': A.pk}).json()
+        t('a grade conta o pedido da semana', j['pedidos_dp_semana'] == 1)
+        la = next(l for l in j['linhas'] if l['colaborador']['id'] == ana.pk)
+        t('40h salvas contra a meta de 42h: alerta de carga na linha', not la['do_grupo'] and la['horas'] == 40.0
+          and any(a['tipo'] == 'carga' and 'abaixo' in a['texto'] for a in la['alertas']), la['alertas'])
+
+        av = Escala.objects.create(nome_avulso='ZZ Sem Cadastro', setor=A, semana_inicio=SEMANA, criado_por=gerente)
+        r = post(c_ge, f'{M}/escala/salvar/', {'inicio': SEMANA.isoformat(), 'avulsa': av.pk, 'dias': dias[:1]})
+        t('pessoa sem cadastro: os dias se editam no app', r.status_code == 200 and av.dias.count() == 1, r.content[:300])
+
+        print('\n== GRUPOS DE ESCALA POR LOJA ==')
+        t('gerente sem liberação não vê grupos (403)', c_ge.get(f'{M}/escala/grupos/').status_code == 403)
+        j = c_dp.get(f'{M}/escala/grupos/', {'loja': A.pk}).json()
+        cart = next((x for x in j['grupos'] if x['id'] == g.pk), None)
+        t('DP vê o cartão do grupo: carga, 7 dias, pessoas e checklist', cart and cart['horas_semana'] == 42.0
+          and len(cart['dias']) == 7 and cart['dias'][6]['folga'] and cart['pessoas'][0]['id'] == ana.pk
+          and cart['pronto'] == 2 and cart['pode_editar'], cart)
+        t('placar e equipe da loja (quem falta no grupo)', j['placar']['grupos'] >= 1 and j['equipe']['total'] >= 3
+          and j['equipe']['em_grupo'] == 1, j.get('equipe'))
+        ModeloEscala.objects.filter(pk=g.pk).update(semanas=2)
+        j = c_dp.get(f'{M}/escala/grupos/', {'loja': A.pk}).json()
+        cart = next(x for x in j['grupos'] if x['id'] == g.pk)
+        t('revezamento: uma linha por semana com a carga', len(cart['semanas']) == 2 and cart['semanas'][0]['horas'] == 42.0)
+        ModeloEscala.objects.filter(pk=g.pk).update(semanas=1)
+        r = post(c_dp, f'{M}/escala/grupos/{g.pk}/copiar/', {'lojas': [B.pk]})
+        copia = ModeloEscala.objects.filter(setor=B, nome='ZZ Abertura').first()
+        t('copiar para lojas (sem as pessoas)', r.status_code == 200 and copia and not copia.pessoas.exists()
+          and copia.dias.count() == 7, r.content[:300])
+        r = post(c_dp, f'{M}/escala/grupos/{g.pk}/copiar/', {'lojas': [B.pk]})
+        t('loja que já tem o nome é pulada', r.status_code == 200 and ModeloEscala.objects.filter(setor=B, nome='ZZ Abertura').count() == 1)
+
+        print('\n== PEDIDOS AO DP ==')
+        t('gerente não vê os pedidos (403)', c_ge.get(f'{M}/escala/pedidos/').status_code == 403)
+        j = c_dp.get(f'{M}/escala/pedidos/').json()
+        item = next((x for x in j['pedidos'] if x['id'] == ped.pk), None)
+        t('DP vê o pedido com as diferenças', item and item['diferencas'] and item['pode_tratar'] and j['pode_tratar'], item)
+        r = post(c_dp, f'{M}/escala/pedidos/', {'pedido': ped.pk, 'acao': 'feito', 'observacao': 'ZZ ok'})
+        ped.refresh_from_db()
+        t('marca "Ajustado na Sólides" (sem chamar a Sólides)', r.status_code == 200 and ped.status == PedidoEscalaDP.FEITO
+          and ped.atendido_por == dp and sol.call_count == 0, r.content[:200])
+        r = post(c_dp, f'{M}/escala/pedidos/', {'pedido': ped.pk, 'acao': 'reabrir'})
+        ped.refresh_from_db()
+        t('reabre', ped.status == PedidoEscalaDP.PENDENTE)
+
+        print('\n== IRREGULARIDADES E SINALIZAÇÃO ==')
+        t('gerente não abre o painel do DP (403)', c_ge.get(f'{M}/escala/irregularidades/').status_code == 403)
+        j = c_dp.get(f'{M}/escala/irregularidades/', {'inicio': SEMANA.isoformat()}).json()
+        la = next((x for x in j['lojas'] if x['id'] == A.pk), None)
+        t('DP vê a loja A com alertas e a sugestão', la and la['total'] >= 1 and la['pode_sinalizar'] and la['sugestao'], la)
+        r = post(c_dp, f'{M}/escala/irregularidades/', {'inicio': SEMANA.isoformat(), 'setor': A.pk, 'texto': 'ZZ corrigir o Beto'})
+        s = SinalizacaoEscala.objects.filter(setor=A, semana_inicio=SEMANA).first()
+        t('sinaliza a loja', r.status_code == 200 and s and s.texto == 'ZZ corrigir o Beto', r.content[:200])
+        r = post(c_dp, f'{M}/escala/irregularidades/', {'inicio': SEMANA.isoformat(), 'setor': A.pk, 'texto': ''})
+        t('sem texto: 400', r.status_code == 400)
+        j = c_ge.get(f'{M}/escala/equipe/', {'inicio': SEMANA.isoformat(), 'setor': A.pk}).json()
+        sx = next((x for x in j['sinalizacoes'] if x['id'] == s.pk), None)
+        t('a loja vê a sinalização no topo da grade', sx and sx['pode_corrigir'])
+        t('quem só vê não marca "Já corrigi"', post(c_sv, f'{M}/escala/sinalizacoes/{s.pk}/corrigida/').status_code == 400)
+        r = post(c_ge, f'{M}/escala/sinalizacoes/{s.pk}/corrigida/')
+        s.refresh_from_db()
+        t('gerente marca "Já corrigi"', r.status_code == 200 and s.corrigida_por == gerente, r.content[:200])
+
+        print('\n== HORÁRIO DAS LOJAS ==')
+        dias_loja = [{'i': i, 'abre': '10:00', 'fecha': '22:00'} for i in range(6)] + [{'i': 6, 'fechada': True}]
+        t('gerente sem grupos não edita horário', post(c_ge, f'{M}/escala/lojas/{A.pk}/', {'tipo': 'SHOPPING', 'dias': dias_loja}).status_code in (400, 403))
+        r = post(c_dp, f'{M}/escala/lojas/{A.pk}/', {'tipo': 'SHOPPING', 'dias': dias_loja})
+        hl = HorarioLoja.objects.filter(setor=A).first()
+        t('DP salva o horário (shopping, domingo fechado)', r.status_code == 200 and hl and hl.tipo == 'SHOPPING'
+          and hl.dias.get(dia_semana=6).fechada, r.content[:200])
+        r = post(c_dp, f'{M}/escala/lojas/{A.pk}/', {'tipo': 'RUA', 'dias': [{'i': 0, 'abre': '18:00', 'fecha': '08:00'}]})
+        t('fechar antes de abrir: 400 com a mensagem da web', r.status_code == 400 and 'abrir antes' in r.json()['erro'])
+        j = c_dp.get(f'{M}/escala/lojas/').json()
+        x = next((l for l in j['lojas'] if l['id'] == A.pk), None)
+        t('lista mostra o horário da loja', x and x['tipo'] == 'SHOPPING' and x['dias'][0]['abre'] == '10:00'
+          and x['dias'][6]['fechada'] and x['pode_editar'])
+
+        print('\n== ACESSOS (só o SUPERADMIN) ==')
+        t('DP não abre os acessos (403)', c_dp.get(f'{M}/escala/acessos/').status_code == 403)
+        j = c_sa.get(f'{M}/escala/acessos/').json()
+        t('SUPERADMIN vê liberações e automáticos', any(l['user']['id'] == so_ve.pk for l in j['liberacoes'])
+          and any(g['nome'] == gerente.get_full_name() for g in j['automaticos']['gerentes'])
+          and j['automaticos']['setor_dp'] == setor_dp.name and len(j['areas']) == 4, j.get('automaticos'))
+        r = post(c_sa, f'{M}/escala/acessos/', {'acao': 'salvar', 'user': fora.pk, 'permissoes': ['grupos.ver', 'xx.yy'],
+                                               'alcance': 'LOJAS', 'lojas': [B.pk], 'observacao': 'ZZ'})
+        ac = AcessoEscala.objects.filter(user=fora).first()
+        t('salva liberação (só as chaves válidas)', r.status_code == 200 and ac and ac.permissoes == ['grupos.ver']
+          and list(ac.lojas.values_list('pk', flat=True)) == [B.pk], r.content[:200])
+        t('liberado passa a ver os grupos da loja B', entrar(fora).get(f'{M}/escala/grupos/').status_code == 200)
+        r = post(c_sa, f'{M}/escala/acessos/', {'acao': 'salvar', 'user': fora.pk, 'permissoes': ['grupos.ver'], 'alcance': 'LOJAS'})
+        t('lojas sem loja marcada: 400', r.status_code == 400)
+        r = post(c_sa, f'{M}/escala/acessos/', {'acao': 'padrao', 'horas_padrao': 40})
+        t('carga padrão', r.status_code == 200 and EscalaConfig.get().horas_padrao == 40)
+        r = post(c_sa, f'{M}/escala/acessos/', {'acao': 'remover', 'user': fora.pk})
+        t('remove a liberação', r.status_code == 200 and not AcessoEscala.objects.filter(user=fora).exists())
+
+        print('\n== NADA FOI PARA A SÓLIDES ==')
+        t('nenhuma chamada à Sólides', sol.call_count == 0, sol.call_args_list)
+finally:
+    transaction.set_rollback(True)
+    marcador.__exit__(None, None, None)
+
+print(f'\n{ok} ok, {fail} falha(s)')
+sys.exit(1 if fail else 0)

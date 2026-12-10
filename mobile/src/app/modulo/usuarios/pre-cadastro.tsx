@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Alert, Share, View } from 'react-native';
 
 import { AvisoErro, AvisoOk, Folha } from '@/components/chamados/folha';
+import { CampoEmpresa } from '@/components/modulos/usuarios/empresa';
 import { TelaModulo } from '@/components/modulos/comum';
 import { dataCurta, dataIso, mascaraData } from '@/components/modulos/usuarios/pecas';
 import { Botao, BotaoIcone, Campo, Cartao, Chip, Segmentado, Texto } from '@/components/ui';
@@ -107,7 +108,7 @@ export default function PreCadastro() {
 
 function FolhaNovo({ aberta, dados, aoFechar, aoCriar }: { aberta: boolean; dados: PreCadastros; aoFechar: () => void; aoCriar: (m: string) => void }) {
   const criar = useCriarPreCadastro();
-  const [v, setV] = useState({ nome: '', email: '', setor: null as number | null, hierarquia: 'PADRAO', cargo: '', telefone: '', admissao: '' });
+  const [v, setV] = useState({ nome: '', email: '', setor: null as number | null, hierarquia: 'PADRAO', cargo: '', telefone: '', admissao: '', empresa: '' });
   const hierarquias = dados.opcoes.hierarquias.map((h, i) => ({ id: i + 1, nome: h.rotulo, valor: h.valor }));
   return (
     <Folha
@@ -123,7 +124,7 @@ function FolhaNovo({ aberta, dados, aoFechar, aoCriar }: { aberta: boolean; dado
           const admissao = dataIso(v.admissao);
           if (admissao === null) return Alert.alert('Data inválida', 'Use DD/MM/AAAA.');
           criar.mutate(
-            { nome: v.nome.trim(), email: v.email.trim(), setor: v.setor ?? '', hierarquia: v.hierarquia, cargo: v.cargo.trim(), telefone: v.telefone.trim(), admissao },
+            { nome: v.nome.trim(), email: v.email.trim(), setor: v.setor ?? '', hierarquia: v.hierarquia, cargo: v.cargo.trim(), telefone: v.telefone.trim(), admissao, empresa_contratacao: v.empresa.trim() },
             {
               onSuccess: (r) => {
                 aoFechar();
@@ -141,6 +142,7 @@ function FolhaNovo({ aberta, dados, aoFechar, aoCriar }: { aberta: boolean; dado
       <Campo rotulo="Cargo" value={v.cargo} onChangeText={(cargo) => setV((a) => ({ ...a, cargo }))} autoCapitalize="characters" />
       <Campo rotulo="Telefone" value={v.telefone} onChangeText={(telefone) => setV((a) => ({ ...a, telefone }))} keyboardType="phone-pad" />
       <Campo rotulo="Admissão (DD/MM/AAAA)" value={v.admissao} onChangeText={(t) => setV((a) => ({ ...a, admissao: mascaraData(t) }))} keyboardType="number-pad" />
+      <CampoEmpresa valor={v.empresa} aoMudar={(empresa) => setV((a) => ({ ...a, empresa }))} sugestoes={dados.opcoes.empresas_contratacao ?? []} />
       <Texto variante="legenda" tom="fraco">
         Salário, CNPJ da filial e XML do GEFAC: pela página do portal.
       </Texto>

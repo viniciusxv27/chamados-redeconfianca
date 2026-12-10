@@ -231,7 +231,16 @@ def painel(request):
     pessoas.sort(key=lambda p: (-(p['cumpridos'] or 0), (p['nome'] or '').upper()))
     pedidos = PedidoPromocao.objects.filter(situacao=PedidoPromocao.ANALISE).select_related('user', 'user__sector')
     decididos = PedidoPromocao.objects.exclude(situacao=PedidoPromocao.ANALISE).select_related('user', 'decidido_por')[:15]
+    # 08/12/2026 ("Calcule todos os usuários"): como a web, o painel dispara sozinho o cálculo de quem está sem
+    # retrato ou com retrato de outro dia (numa thread; nunca em script de teste) e mostra o andamento.
+    from carreira import retratos
+    from core.utils import processo_de_teste
+    if not processo_de_teste() and retratos.precisa_calcular(usuarios):
+        retratos.calcular_em_segundo_plano()
+    datas = [getattr(getattr(p, 'perfil_carreira', None), 'retrato_em', None) for p in usuarios]
     return Response({
+        'calculo': retratos.andamento(),
+        'calculado_em': iso(min(datas)) if datas and all(datas) else None,
         'liberado': config.liberado,
         'trilhas': [{'id': t.pk, 'nome': t.title, 'escolhida': t.pk in escolhidas} for t in KnowledgeTrail.objects.order_by('title')],
         'pedidos': [{**_pedido(p), 'pessoa_id': p.user_id, 'pessoa': _nome(p.user),
@@ -249,6 +258,26 @@ def painel(request):
         },
         'resultado_em': iso(PerfilCarreira.objects.aggregate(m=Max('resultado_auto_em'))['m']),
     })
+
+
+@_api(('POST',))
+def calcular_todos(request):
+    """"Calcular todos" do painel (carreira/views.py ``calcular_todos``): refaz a jornada de todos numa thread."""
+    if (barra := _so_superadmin(request)) is not None:
+        return barra
+    from carreira import retratos
+    disparou = retratos.calcular_em_segundo_plano()
+    return Response({'mensagem': 'Calculando a jornada de todos os consultores.' if disparou
+                     else 'O cálculo de todos já está rodando.', 'calculo': retratos.andamento()})
+
+
+@_api()
+def calculo_andamento(request):
+    """{'rodando', 'feitos', 'total'} para o painel acompanhar o cálculo de todos."""
+    if (barra := _so_superadmin(request)) is not None:
+        return barra
+    from carreira import retratos
+    return Response(retratos.andamento())
 
 
 @_api(('POST',))
@@ -377,6 +406,8 @@ urlpatterns = [
     path('painel/liberar/', liberar, name='progresso_liberar'),
     path('painel/trilhas/', trilhas, name='progresso_trilhas'),
     path('painel/resultado/', atualizar_resultado, name='progresso_resultado'),
+    path('painel/calcular/', calcular_todos, name='progresso_calcular_todos'),
+    path('painel/calcular/andamento/', calculo_andamento, name='progresso_calculo_andamento'),
     path('pessoa/<int:user_id>/', pessoa, name='progresso_pessoa'),
     path('pessoa/<int:user_id>/salvar/', pessoa_salvar, name='progresso_pessoa_salvar'),
     path('pessoa/<int:user_id>/advertencia/', advertencia, name='progresso_advertencia'),

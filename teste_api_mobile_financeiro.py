@@ -236,6 +236,24 @@ try:
         parcelas = list(Titulo.objects.filter(pk__in=j.get('ids', [])).order_by('parcela'))
         t('valor dividido e mensal', [p.valor for p in parcelas] == [Decimal('100.00')] * 3
           and parcelas[1].vencimento.month != parcelas[0].vencimento.month)
+        # 08/12/2026: "Outro intervalo (dias)" e "Escolher a data de cada parcela".
+        t('opções trazem os intervalos novos', {'DIAS', 'DATAS'} <= {i['valor'] for i in jr['intervalos']}, jr['intervalos'])
+        r = post(ca, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Dias app', 'pessoa_nome': 'ZZ Parcelas Ltda', 'parcelas': 2, 'intervalo': 'DIAS', 'intervalo_dias': '45'})
+        dd = list(Titulo.objects.filter(pk__in=r.json().get('ids', [])).order_by('parcela'))
+        t('outro intervalo: 45 dias entre as parcelas', r.status_code == 201 and len(dd) == 2
+          and (dd[1].vencimento - dd[0].vencimento).days == 45, (r.status_code, r.content[:200]))
+        r = post(ca, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Dias app', 'pessoa_nome': 'ZZ Parcelas Ltda', 'parcelas': 2, 'intervalo': 'DIAS', 'intervalo_dias': '0'})
+        t('intervalo de 0 dias: recusado pela web', r.status_code == 400, r.status_code)
+        d1, d2 = hoje + timedelta(days=3), hoje + timedelta(days=50)
+        r = post(ca, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Datas app', 'pessoa_nome': 'ZZ Parcelas Ltda', 'parcelas': 2, 'intervalo': 'DATAS',
+                                            'parcela_data': [d1.isoformat(), d2.isoformat()]})
+        dd = list(Titulo.objects.filter(pk__in=r.json().get('ids', [])).order_by('parcela'))
+        t('data de cada parcela', r.status_code == 201 and [x.vencimento for x in dd] == [d1, d2], (r.status_code, r.content[:200]))
+        r = post(ca, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Datas app', 'pessoa_nome': 'ZZ Parcelas Ltda', 'parcelas': 2, 'intervalo': 'DATAS',
+                                            'parcela_data': [d2.isoformat(), d1.isoformat()]})
+        t('datas fora de ordem: recusado', r.status_code == 400 and 'ordem' in str(r.content), r.content[:200])
+        r = post(ca, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Sem plano app', 'pessoa_nome': 'ZZ Parcelas Ltda', 'plano': ''})
+        t('conta a pagar sem plano de contas: recusada (08/12/2026)', r.status_code == 400 and 'plano' in str(r.content).lower(), r.content[:200])
         reg = LogFinanceiro.objects.filter(objeto_tipo='titulo', objeto_id=str(parcelas[0].pk), acao='CRIAR').first()
         t('LogFinanceiro registra quem, de onde (rota da API) e o aparelho', reg and reg.usuario_id == ana.pk
           and reg.rota.startswith('/api/mobile/v1/m/financeiro/') and reg.usuario_setor == loja_a.name,
@@ -378,8 +396,11 @@ try:
         t('comprovante abre dentro do app', r.status_code == 200 and r['Content-Type'].startswith('image/'), r.status_code)
         r = ca.post(f'{M}/titulos/{p1.pk}/baixar/', {'data': hoje.isoformat(), 'conta': conta.pk, 'forma': 'PIX', 'valor': '1'})
         t('baixar título quitado: 400 da regra', r.status_code == 400, r.content)
-        r = post(ca, f'{M}/titulos/{parcelas[1].pk}/baixar/', {'data': hoje.isoformat(), 'conta': conta.pk, 'valor': '10'})
-        t('sem forma: 400', r.status_code == 400 and 'forma' in r.json()['erro'])
+        # 07/12/2026 (web): título com forma indicada baixa nela; só o título sem forma pede a forma.
+        r = post(cchefe, f'{M}/titulos/novo/', {**base, 'descricao': 'ZZ Sem forma app', 'pessoa_nome': 'ZZ Sem Forma', 'forma': ''})
+        sem_forma = Titulo.objects.get(pk=r.json()['ids'][0])
+        r = post(ca, f'{M}/titulos/{sem_forma.pk}/baixar/', {'data': hoje.isoformat(), 'conta': conta.pk, 'valor': '10'})
+        t('título sem forma indicada, baixa sem forma: 400', r.status_code == 400 and 'forma' in r.json()['erro'], r.content[:200])
         r = post(ca, f'{M}/baixas/{baixa.pk}/estornar/', {'motivo': 'errado'})
         t('estornar sem liberação: 403', r.status_code == 403)
         r = post(cchefe, f'{M}/baixas/{baixa.pk}/estornar/', {'motivo': ''})
@@ -390,6 +411,14 @@ try:
           and baixa.valor == Decimal('100.00') and baixa.conta_id == conta.pk, r.content)
         j = ca.get(f'{M}/baixas/', {'tipo': 'PAGAR'}).json()
         t('pagas do mês com a baixa', any(b['id'] == baixa.pk for b in j['resultados']) and j['total'] >= 100, j.get('total'))
+        # 08/12/2026: "Exportar" de /financeiro/pagas/ (link assinado do Excel com os filtros).
+        jx = ca.get(f'{M}/baixas/exportar/', {'tipo': 'PAGAR', 'q': 'ZZ'}).json()
+        r = ca.get(caminho(jx['url']))
+        corpo_xlsx = b''.join(r.streaming_content) if r.status_code == 200 else b''
+        linhas_x = list(load_workbook(io.BytesIO(corpo_xlsx)).active.iter_rows(values_only=True)) if corpo_xlsx else []
+        t('exportar pagas: .xlsx com a baixa', jx['nome'].startswith('contas-pagas') and r.status_code == 200
+          and linhas_x and linhas_x[0][0] == 'Data do pagamento' and len(linhas_x) >= 2, (r.status_code, linhas_x[:2]))
+        t('exportar recebidas sem liberação: 403', ca.get(f'{M}/baixas/exportar/', {'tipo': 'RECEBER'}).status_code == 403)
         r = post(cchefe, f'{M}/baixas/{baixa.pk}/estornar/', {'motivo': 'ZZ pagamento duplicado'})
         p1.refresh_from_db()
         t('estornou: título volta a ficar em aberto', r.status_code == 200 and p1.status == 'ABERTO', r.content)

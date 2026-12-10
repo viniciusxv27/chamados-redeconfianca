@@ -4,6 +4,7 @@
  * último retrato, o resultado do comissionamento ("Atualizar agora") e as trilhas da Formação.
  * Tudo pelas views do portal.
  */
+import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
@@ -16,11 +17,58 @@ import { estado, marca } from '@/constants/theme';
 import { useAtualizarResultado, useDecidirPedido, useLiberarProgresso, usePainelProgresso, useTrilhasProgresso } from '@/hooks/modulos/progresso';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
-import type { Painel } from '@/services/modulos/progresso';
+import { type Painel, progresso } from '@/services/modulos/progresso';
 import { dataHora } from '@/utils/formatar';
 
 function vibrar() {
   if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+}
+
+/** "Calcular todos" (08/12/2026): a jornada de todos os consultores numa thread do servidor, com o andamento. */
+function CalculoTodos({ painel, aoTerminar }: { painel: Painel; aoTerminar: () => void }) {
+  const [disparado, setDisparado] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const rodandoNoPainel = Boolean(painel.calculo?.rodando);
+  const andamento = useQuery({
+    queryKey: ['m', 'progresso', 'calculo'],
+    queryFn: progresso.andamentoCalculo,
+    enabled: rodandoNoPainel || disparado,
+    refetchInterval: (q) => (q.state.data && !q.state.data.rodando ? false : 3000),
+  });
+  const atual = andamento.data ?? painel.calculo;
+  const rodando = Boolean(atual?.rodando);
+  const [viuRodando, setViuRodando] = useState(false);
+  if (rodando && !viuRodando) setViuRodando(true);
+  if (!rodando && viuRodando) {
+    setViuRodando(false);
+    setDisparado(false);
+    aoTerminar();
+  }
+  async function calcular() {
+    setEnviando(true);
+    try {
+      await progresso.calcularTodos();
+      setDisparado(true);
+      vibrar();
+    } catch (e) {
+      Alert.alert('Não deu certo', mensagemDoErro(e));
+    } finally {
+      setEnviando(false);
+    }
+  }
+  return (
+    <Cartao style={{ padding: 16, gap: 8 }}>
+      <Texto variante="corpoForte">Jornada de todos</Texto>
+      <Texto variante="legenda" tom="fraco">
+        {rodando
+          ? `Calculando… ${atual?.feitos ?? 0} de ${atual?.total || '?'} consultores.`
+          : painel.calculado_em
+            ? `Todos calculados (o mais antigo em ${dataHora(painel.calculado_em)}).`
+            : 'Há consultor sem cálculo ou com cálculo de outro dia.'}
+      </Texto>
+      <Botao titulo="Calcular todos" variante="secundario" icone="calculator-outline" carregando={enviando || rodando} onPress={() => void calcular()} />
+    </Cartao>
+  );
 }
 
 function Trilhas({ painel }: { painel: Painel }) {
@@ -192,6 +240,8 @@ export default function PainelCarreira() {
               onPress={() => resultado.mutate(undefined, { onSuccess: (r) => Alert.alert('Pronto', r.mensagem), onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) })}
             />
           </Cartao>
+
+          <CalculoTodos painel={data} aoTerminar={() => void refetch()} />
 
           <Texto variante="titulo3">Consultores</Texto>
           <Campo icone="search" placeholder="Filtrar por nome ou loja…" value={busca} onChangeText={setBusca} autoCorrect={false} />

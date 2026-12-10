@@ -34,9 +34,11 @@ from .financeiro_apoio import (ZERO, api, chamar_web, corpo_da_web, dia, erro, e
 AREA_DO_TIPO = {'PAGAR': 'pagar', 'RECEBER': 'receber'}
 FORMAS = dict(Titulo.FORMAS)
 STATUS = dict(Titulo.STATUS)
-# Os intervalos que a web aceita entre parcelas (views.py:474).
+# Os intervalos que a web aceita entre parcelas (financeiro/views.py ``_ler_intervalo``). Desde 08/12/2026 também
+# "Outro intervalo (dias)" (DIAS + intervalo_dias, 1 a 366) e "Escolher a data de cada parcela" (DATAS + parcela_data[]).
 INTERVALOS = [('MENSAL', 'Mensal'), ('7', 'A cada 7 dias'), ('14', 'A cada 14 dias'), ('15', 'A cada 15 dias'),
-              ('21', 'A cada 21 dias'), ('28', 'A cada 28 dias'), ('30', 'A cada 30 dias')]
+              ('21', 'A cada 21 dias'), ('28', 'A cada 28 dias'), ('30', 'A cada 30 dias'),
+              ('DIAS', 'Outro intervalo (dias)'), ('DATAS', 'Escolher a data de cada parcela')]
 
 
 class _Get:
@@ -353,6 +355,46 @@ def titulos_exportar(request):
 
 
 # ── Pagas / recebidas ────────────────────────────────────────────────────────
+FILTROS_BAIXAS = ('de', 'ate', 'loja', 'conta', 'q', 'estornadas')
+
+
+@registrar('financeiro_baixas_xlsx')
+def _planilha_baixas(user, filtros):
+    """O Excel do "Exportar" de /financeiro/pagas/ e /recebidas/ (financeiro/views.py ``_exportar_baixas``, 08/12/2026),
+    com os filtros guardados no link assinado; a permissão é conferida de novo com o dono do link."""
+    from django.test import RequestFactory
+
+    from financeiro.permissoes import pode_entrar
+    q = QueryDict(filtros or '', mutable=True)
+    tipo = q.pop('tipo', [''])[0]
+    if tipo not in AREA_DO_TIPO or not pode_entrar(user) or not pode(user, f'{AREA_DO_TIPO[tipo]}.ver'):
+        raise Http404
+    q['exportar'] = 'xlsx'
+    pedido = RequestFactory().get('/financeiro/pagas/' if tipo == 'PAGAR' else '/financeiro/recebidas/', data=q)
+    pedido.user = user
+    resposta = web._lista_baixas(pedido, tipo, 'pagas' if tipo == 'PAGAR' else 'recebidas')
+    nome = resposta.get('Content-Disposition', '').split('filename="')[-1].rstrip('"') or 'contas-pagas.xlsx'
+    return io.BytesIO(resposta.content), nome, resposta['Content-Type']
+
+
+@api()
+def baixas_exportar(request):
+    """Botão Exportar de /financeiro/pagas/ e /recebidas/: ?tipo=PAGAR|RECEBER + os filtros da lista (todas as
+    linhas, total sem as estornadas). Devolve o link assinado do .xlsx; o app baixa e compartilha."""
+    tipo = request.query_params.get('tipo')
+    if tipo not in AREA_DO_TIPO:
+        return erro('Escolha pagas ou recebidas.')
+    exigir(request.user, f'{AREA_DO_TIPO[tipo]}.ver')
+    q = QueryDict(mutable=True)
+    q['tipo'] = tipo
+    for chave in FILTROS_BAIXAS:
+        valor = str(request.query_params.get(chave) or '').strip()
+        if valor:
+            q[chave] = valor
+    return Response({'url': link(request, 'financeiro_baixas_xlsx', q.urlencode()),
+                     'nome': f'contas-{"pagas" if tipo == "PAGAR" else "recebidas"}-{timezone.localdate():%Y-%m-%d}.xlsx'})
+
+
 @api()
 def baixas(request):
     """Contas pagas/recebidas (``_lista_baixas``, views.py:675). ?tipo=PAGAR|RECEBER &de &ate &loja &conta &q
@@ -502,6 +544,7 @@ urlpatterns = [
     path('titulos/<int:pk>/baixar/', titulo_baixar, name='m_fin_titulo_baixar'),
     path('titulos/baixar-lote/', baixar_lote, name='m_fin_baixar_lote'),
     path('baixas/', baixas, name='m_fin_baixas'),
+    path('baixas/exportar/', baixas_exportar, name='m_fin_baixas_exportar'),
     path('baixas/<int:pk>/editar/', baixa_editar, name='m_fin_baixa_editar'),
     path('baixas/<int:pk>/estornar/', baixa_estornar, name='m_fin_baixa_estornar'),
     path('caixa/', caixa, name='m_fin_caixa'),

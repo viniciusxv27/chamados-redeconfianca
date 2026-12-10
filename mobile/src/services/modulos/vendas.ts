@@ -97,8 +97,41 @@ export type Venda = VendaResumo & {
   }[];
   pagamentos: { forma: string; valor: number; parcelas: number | null }[];
   historico: { quando: string; por: string; motivo: string; linhas: { campo: string; item: string; antes: string; depois: string }[] }[] | null;
+  /** Cada campo que já mudou: o valor do lançamento e cada troca (09/12/2026). */
+  historico_por_campo?: HistoricoCampo[] | null;
+  /** O lançamento como evento do histórico (quem lançou e quando). */
+  lancamento?: { quando: string; por: string; data_venda: string | null; pdv: string | null; vendedor: string | null } | null;
   url_web: string;
 };
+
+export type HistoricoCampo = {
+  campo: string;
+  item: string;
+  tipo: string;
+  original: string;
+  atual: string;
+  vezes: number;
+  mudancas: { antes: string; depois: string; por: string; quando: string; motivo: string }[];
+};
+
+/** Um evento do histórico geral (/vendas/historico/, só SUPERADMIN). */
+export type EventoHistorico = {
+  tipo: 'lancamento' | 'edicao' | 'exclusao';
+  quando: string;
+  por: string;
+  motivo: string;
+  venda_id: number | null;
+  pdv: string | null;
+  vendedor?: string | null;
+  cliente?: string | null;
+  total?: number;
+  produtos?: number;
+  servicos?: number;
+  resumo?: string | null;
+  linhas?: { campo: string; item: string; antes: string; depois: string }[];
+};
+
+export type FiltroHistorico = { acao?: '' | 'lancamento' | 'edicao' | 'exclusao'; venda?: string; usuario?: string; pdv?: string };
 
 export type ProdutoResumo = {
   id: number;
@@ -198,6 +231,11 @@ export const vendas = {
   },
   async detalhe(id: number) {
     const { data } = await api.get<Venda>(`${BASE}/vendas/${id}/`);
+    return data;
+  },
+  async historico(f: FiltroHistorico, pagina: number) {
+    const params = Object.fromEntries(Object.entries({ ...f, pagina }).filter(([, v]) => v !== '' && v !== undefined));
+    const { data } = await api.get<{ resultados: EventoHistorico[]; pagina: number; total: number; tem_mais: boolean }>(`${BASE}/historico/`, { params });
     return data;
   },
   async precos(f: { busca?: string; categoria?: string }, pagina: number) {

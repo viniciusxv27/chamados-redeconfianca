@@ -82,6 +82,11 @@ def _evento(e):
     return {'tipo': e['tipo'], 'hora': _hhmm(e['quando']), 'iso': dados.iso(e['quando']), 'editado': bool(e.get('editado'))}
 
 
+def _e_superadmin_escala(user):
+    from tangerino import modelos_escala
+    return modelos_escala.e_superadmin(user)
+
+
 def _papeis(user):
     """Quais telas de gestão a pessoa abre (o app mostra só esses atalhos)."""
     from tangerino import ajustes as ajustes_svc
@@ -99,7 +104,14 @@ def _papeis(user):
         'configura_faltas': ponto and pode_ver_relatorio(user) and pode_configurar_analise(user),
         'assiduidade': ponto and pode_ver_relatorio(user),
         'ferias_equipe': config.libera_ferias(user) and gestor,
-        'escala_equipe': escala_svc.pode_gerenciar(user),
+        # Escala (regra única, 09/12/2026): ver a grade da semana; editar; e as partes da escala.
+        'escala_equipe': escala_svc.pode_ver_semana(user),
+        'escala_edita': escala_svc.pode_gerenciar(user),
+        'escala_grupos': escala_svc.pode(user, 'grupos', 'ver'),
+        'escala_pedidos': escala_svc.pode(user, 'pedidos', 'ver'),
+        'escala_irregularidades': escala_svc.pode(user, 'pedidos', 'ver'),
+        'escala_lojas': escala_svc.pode(user, 'grupos', 'ver'),
+        'escala_acessos': _e_superadmin_escala(user),
         'ajustes_responsavel': ajustes_svc.e_responsavel(user, config),
         # Administração (liga/desliga, vínculos, sincronização, análise no WhatsApp): só no portal.
         'administracao': ponto and gestor,
@@ -471,15 +483,39 @@ def _exigir_escala(user):
         raise PermissionDenied('Você não tem acesso para editar escalas.')
 
 
+def _exigir_ver_escala(user):
+    from tangerino import escala as escala_svc
+    if not escala_svc.pode_ver_semana(user):
+        raise PermissionDenied('Você não tem acesso à escala da equipe.')
+
+
+def _celula(c, dias_alerta=()):
+    return {'data': c['data'].isoformat(), 'tipo': c['tipo'] or None,
+            'entrada': _hhmm_t(c['entrada']), 'saida_almoco': _hhmm_t(c['saida_almoco']),
+            'volta_almoco': _hhmm_t(c['volta_almoco']), 'saida': _hhmm_t(c['saida']),
+            'horas': round(c['horas'], 2), 'alerta': c['data'] in dias_alerta}
+
+
+def _alerta_app(a):
+    return {'tipo': a['tipo'], 'nivel': a['nivel'], 'texto': a['texto'], 'chave': a['chave'],
+            'data': a['data'].isoformat() if a['data'] else None, 'loja_id': a['loja_id']}
+
+
 @api_view(['GET'])
 @authentication_classes([TokenMobileAuthentication])
 @permission_classes(PERM)
 def escala_equipe(request):
-    """A grade da semana de quem a pessoa escala (views.escala, ramo pode_gerenciar)."""
+    """A grade da semana (views.escala, 09–10/12/2026): quem só tem "ver" enxerga a grade das lojas liberadas sem
+    editar; cada linha diz se a pessoa edita. Vêm junto o grupo (cor, "do grupo"), o papel GG/GO, os alertas
+    automáticos (loja descoberta, uma pessoa só, mais de 8h24, 7 dias sem folga, carga), a folga da gerência de
+    hoje ("não acionar"), as sinalizações do DP e os pedidos ao DP da semana."""
+    from tangerino import alertas_escala as al
     from tangerino import escala as escala_svc
     from tangerino import modelos_escala
-    from tangerino.views import _mapa_escala_dias, _montar_grade
-    _exigir_escala(request.user)
+    from tangerino.models import PedidoEscalaDP
+    from tangerino.views import _alertas_da_grade, _grade_da_semana, _sinalizacoes_abertas
+    _exigir_ver_escala(request.user)
+    user = request.user
     hoje = timezone.localdate()
     try:
         base = date.fromisoformat(request.query_params['inicio']) if request.query_params.get('inicio') else hoje
@@ -488,22 +524,45 @@ def escala_equipe(request):
     semana = escala_svc.monday_of(base)
     dias = [semana + timedelta(days=i) for i in range(7)]
     setor_id = (request.query_params.get('setor') or '').strip()
-    colaboradores = list(escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None))
-    ids = [c.id for c in colaboradores]
-    # Meta de cada pessoa pela carga do grupo de escala dela (09/12/2026), como na web.
-    grade = _montar_grade(colaboradores, dias, _mapa_escala_dias(ids, semana),
-                          modelos=modelos_escala.modelos_das_pessoas(ids))
-    # Pessoas sem cadastro (só o nome) da semana, como na web (views.escala): o app mostra e deixa atrelar a um
-    # usuário PADRÃO do setor dela (escala.usuarios_para_atrelar, 03/12/2026). A edição dos dias delas fica na web.
-    avulsas = list(escala_svc.avulsas_da_semana(request.user, semana, setor_id or None)
-                   .select_related('setor').prefetch_related('dias'))
-    grade_avulsas = _montar_grade([], dias, {}, avulsas)
+    grade, colaboradores, avulsas, modelos = _grade_da_semana(user, semana, setor_id, 'ver')
+    alertas = _alertas_da_grade(grade, dias, semana, modelos)
+    pode_editar = escala_svc.pode_gerenciar(user)
+    if pode_editar:
+        ed_colabs = set(escala_svc.colaboradores_geridos(user, setor_id=setor_id or None, acao='editar')
+                        .values_list('id', flat=True))
+        ed_avulsas = set(escala_svc.avulsas_da_semana(user, semana, setor_id or None, acao='editar')
+                         .values_list('id', flat=True))
+    else:
+        ed_colabs, ed_avulsas = set(), set()
     candidatos = {}
-    for linha in grade_avulsas:
-        sid = linha['avulsa'].setor_id
-        if sid not in candidatos:
-            candidatos[sid] = [{'id': u.pk, 'nome': u.get_full_name() or u.username}
-                               for u in escala_svc.usuarios_para_atrelar(request.user, sid)]
+    linhas, sem_cadastro = [], []
+    i_hoje = dias.index(hoje) if hoje in dias else None
+    gerencia_de_folga = []
+    for l in grade:
+        editavel = (l['avulsa'].id in ed_avulsas) if l['avulsa'] else (l['colaborador'].id in ed_colabs)
+        comum = {
+            'horas': round(l['horas'], 2), 'abaixo': l['abaixo'], 'horas_meta': round(l['meta_horas'], 2),
+            'pct': min(100, round(100 * l['minutos'] / l['meta_minutos'])) if l['meta_minutos'] else 100,
+            'editavel': editavel, 'papel': l.get('papel') or None,
+            'grupo': l['modelo'].nome if l.get('modelo') is not None else None, 'cor': l.get('cor') or None,
+            'do_grupo': bool(l.get('do_modelo')),
+            'alertas': [_alerta_app(a) for a in l.get('alertas', [])],
+            'celulas': [_celula(c, l.get('dias_alerta', set())) for c in l['celulas']],
+        }
+        if i_hoje is not None and l.get('papel') and l['celulas'][i_hoje]['tipo'] in ('FOLGA', 'FERIADO'):
+            gerencia_de_folga.append({'nome': l['nome'], 'papel': l['papel'], 'setor': l['setor_nome'] or None})
+        if l['avulsa']:
+            sid = l['avulsa'].setor_id
+            if editavel and sid not in candidatos:
+                candidatos[sid] = [{'id': u.pk, 'nome': u.get_full_name() or u.username}
+                                   for u in escala_svc.usuarios_para_atrelar(user, sid)]
+            sem_cadastro.append({'id': l['avulsa'].pk, 'nome': l['nome'], 'setor': l['setor_nome'] or None, **comum,
+                                 'atrelar': candidatos.get(sid, []) if editavel else []})
+        else:
+            linhas.append({'colaborador': dados.pessoa(request, l['colaborador']), **comum})
+    sinalizacoes = _sinalizacoes_abertas(user, semana, setor_id)
+    n = len(grade)
+    abaixo = sum(1 for l in grade if l['abaixo'])
     return Response({
         'semana_inicio': semana.isoformat(), 'semana_fim': (semana + timedelta(days=6)).isoformat(),
         'anterior': (semana - timedelta(days=7)).isoformat(), 'proxima': (semana + timedelta(days=7)).isoformat(),
@@ -511,25 +570,24 @@ def escala_equipe(request):
         'dias': [{'data': d.isoformat(), 'nome': DIAS_PT[i]} for i, d in enumerate(dias)],
         'horas_meta': modelos_escala.minutos_padrao() / 60,
         'setor': setor_id,
-        'setores': [{'id': s.pk, 'nome': s.name} for s in escala_svc.setores_para_filtro(request.user)],
-        'e_global': escala_svc.e_gestor_global(request.user),
-        'abaixo_da_meta': sum(1 for l in grade if l['abaixo']),
-        'linhas': [{'colaborador': dados.pessoa(request, l['colaborador']), 'horas': round(l['horas'], 2),
-                    'abaixo': l['abaixo'], 'horas_meta': round(l['meta_horas'], 2),
-                    'celulas': [{'data': c['data'].isoformat(), 'tipo': c['tipo'] or None,
-                                 'entrada': _hhmm_t(c['entrada']), 'saida_almoco': _hhmm_t(c['saida_almoco']),
-                                 'volta_almoco': _hhmm_t(c['volta_almoco']), 'saida': _hhmm_t(c['saida']),
-                                 'horas': round(c['horas'], 2)} for c in l['celulas']]}
-                   for l in grade],
-        'sem_cadastro': [{
-            'id': l['avulsa'].pk, 'nome': l['nome'], 'setor': l['setor_nome'] or None,
-            'horas': round(l['horas'], 2), 'abaixo': l['abaixo'],
-            'celulas': [{'data': c['data'].isoformat(), 'tipo': c['tipo'] or None,
-                         'entrada': _hhmm_t(c['entrada']), 'saida_almoco': _hhmm_t(c['saida_almoco']),
-                         'volta_almoco': _hhmm_t(c['volta_almoco']), 'saida': _hhmm_t(c['saida']),
-                         'horas': round(c['horas'], 2)} for c in l['celulas']],
-            'atrelar': candidatos.get(l['avulsa'].setor_id, []),
-        } for l in grade_avulsas],
+        'setores': [{'id': s.pk, 'nome': s.name} for s in escala_svc.setores_para_filtro(user, acao='ver')],
+        'e_global': escala_svc.lojas_permitidas(user, 'semana', 'ver') == escala_svc.TODAS,
+        'pode_editar': pode_editar,
+        'so_ver_algumas': pode_editar and any(not x['editavel'] for x in linhas + sem_cadastro),
+        'abaixo_da_meta': abaixo, 'na_meta': n - abaixo, 'pct_na_meta': round(100 * (n - abaixo) / n) if n else 0,
+        'vindas_do_grupo': sum(1 for l in grade if l.get('do_modelo')),
+        'alertas': [_alerta_app(a) for a in alertas],
+        'alertas_resumo': al.resumo(alertas), 'alertas_tipos': al.TIPOS,
+        'alertas_tem_horario': bool(al.horarios_das_lojas({l['loja_id'] for l in grade})),
+        'gerencia_de_folga': gerencia_de_folga,
+        'sinalizacoes': [{'id': x.pk, 'setor': x.setor.name if x.setor_id else None, 'texto': x.texto,
+                          'por': (x.criado_por.get_full_name() if x.criado_por_id else None),
+                          'em': dados.iso(x.criado_em), 'pode_corrigir': x.pode_corrigir} for x in sinalizacoes],
+        'pedidos_dp_semana': PedidoEscalaDP.objects.filter(
+            semana_inicio=semana, status=PedidoEscalaDP.PENDENTE,
+            colaborador_id__in=[c.id for c in colaboradores]).count(),
+        'linhas': linhas,
+        'sem_cadastro': sem_cadastro,
     })
 
 
@@ -539,16 +597,23 @@ def escala_equipe(request):
 def escala_salvar(request):
     """Grava a semana de UMA pessoa pela view ``escala_salvar`` (mesma trava de quem pode ser escalado).
 
-    Corpo: {inicio, colaborador, setor?, dias: [{data, tipo: TRABALHO|FOLGA|FERIADO|'', entrada,
+    Corpo: {inicio, colaborador | avulsa, setor?, dias: [{data, tipo: TRABALHO|FOLGA|FERIADO|'', entrada,
     saida_almoco, volta_almoco, saida}]} — vira os campos ``tipo_<id>_<data>``… do formulário da web.
     """
     from tangerino import views as web
     _exigir_escala(request.user)
     corpo = request.data
     uid = str(corpo.get('colaborador') or '')
-    if not uid.isdigit():
+    avulsa = str(corpo.get('avulsa') or '')
+    post = {'inicio': corpo.get('inicio') or '', 'setor': corpo.get('setor') or ''}
+    if avulsa.isdigit():
+        # Pessoa sem cadastro (só o nome): a chave dos campos na web é "a<id da escala>" (views.escala_salvar).
+        post['avulsa'] = avulsa
+        uid = f'a{avulsa}'
+    elif uid.isdigit():
+        post['colaborador'] = uid
+    else:
         return erro('Escolha o colaborador.')
-    post = {'inicio': corpo.get('inicio') or '', 'colaborador': uid, 'setor': corpo.get('setor') or ''}
     for d in corpo.get('dias') or []:
         iso = str(d.get('data') or '')[:10]
         if not iso:

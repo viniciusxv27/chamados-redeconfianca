@@ -278,8 +278,8 @@ def escala(request):
         'horas': round(minutos / 60, 2),
         'horas_meta': round(meta / 60, 2),
         'abaixo_da_meta': minutos < meta,
-        # Quem monta escala (gerente/gestor) vê a grade da equipe no portal; aqui é só a própria.
-        'monta_escala': escala_svc.pode_gerenciar(request.user),
+        # Quem vê a escala da equipe (regra única, 09/12/2026) tem a grade no app; aqui é só a própria.
+        'monta_escala': escala_svc.pode_ver_semana(request.user),
     })
 
 

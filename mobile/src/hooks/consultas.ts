@@ -431,7 +431,7 @@ export function useEdicaoComunicado(id: number) {
 export function useEditarComunicado(id: number) {
   const cliente = useQueryClient();
   return useMutation({
-    mutationFn: (corpo: Record<string, unknown>) => comunicados.editar(id, corpo),
+    mutationFn: ({ corpo, anexos, remover }: { corpo: Record<string, unknown>; anexos?: ArquivoLocal[]; remover?: number[] }) => comunicados.editar(id, corpo, anexos, remover),
     onSuccess: () => {
       void cliente.invalidateQueries({ queryKey: chaves.comunicado(id) });
       recarregarComunicados(cliente);

@@ -134,6 +134,28 @@ try:
     t('detalhe traz produto com SKU, cor e pagamento', j['produtos'][0]['sku'] == 'ZZSKU1'
       and j['produtos'][0]['cor'] == 'Preto' and j['pagamentos'][0]['forma'] == 'Pix' and j['total'] == 1000.0, j)
     t('vendedora vê o histórico da própria venda', j['historico'] == [])
+    t('o lançamento vem como evento do histórico (09/12/2026)', j['lancamento']['por'] == vera.get_full_name()
+      and j['historico_por_campo'] == [], j.get('lancamento'))
+    from vendas.models import RegistroAlteracao
+    RegistroAlteracao.objects.create(tipo='VENDA', objeto_id=da_vera.pk, objeto_rotulo=f'Venda {da_vera.pk}',
+                                     campo='cliente_nome', rotulo='Cliente', antes='ZZ Cliente Vera', depois='ZZ Cliente V.',
+                                     usuario=chefe, usuario_nome='ZZ Chefe', venda_id=da_vera.pk, motivo='ZZ grafia',
+                                     lote='zzlote1', pdv=loja.name)
+    RegistroAlteracao.objects.create(tipo='VENDA', objeto_id=da_vera.pk, objeto_rotulo=f'Venda {da_vera.pk}',
+                                     campo='cliente_nome', rotulo='Cliente', antes='ZZ Cliente V.', depois='ZZ Cliente Vera S.',
+                                     usuario=chefe, usuario_nome='ZZ Chefe', venda_id=da_vera.pk, motivo='',
+                                     lote='zzlote2', pdv=loja.name)
+    pc = cv.get(f'{M}/vendas/{da_vera.pk}/').json()['historico_por_campo']
+    t('histórico de cada campo: o do lançamento e cada troca', len(pc) == 1 and pc[0]['original'] == 'ZZ Cliente Vera'
+      and pc[0]['atual'] == 'ZZ Cliente Vera S.' and pc[0]['vezes'] == 2 and pc[0]['mudancas'][0]['motivo'] == 'ZZ grafia', pc)
+    t('histórico geral: só o SUPERADMIN', cv.get(f'{M}/historico/').status_code == 403)
+    r = cs.get(f'{M}/historico/', {'venda': da_vera.pk})
+    hg = r.json().get('resultados', [])
+    t('histórico geral: edições e o lançamento da venda, do mais novo ao mais antigo', r.status_code == 200
+      and [e['tipo'] for e in hg] == ['edicao', 'edicao', 'lancamento'] and hg[-1]['total'] == 1000.0
+      and hg[0]['linhas'][0]['depois'] == 'ZZ Cliente Vera S.', hg)
+    r = cs.get(f'{M}/historico/', {'venda': da_vera.pk, 'acao': 'lancamento'})
+    t('filtro: só lançamentos', [e['tipo'] for e in r.json()['resultados']] == ['lancamento'])
 
     r = cg.get(f'{M}/vendas/', {'periodo': 'todos', 'busca': 'ZZ'})
     ids = {v['id'] for v in r.json()['resultados']}

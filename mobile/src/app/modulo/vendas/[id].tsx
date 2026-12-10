@@ -109,6 +109,33 @@ export default function DetalheVenda() {
               </Texto>
             </Secao>
           ) : null}
+          {data.historico_por_campo?.length ? (
+            <Secao titulo="Histórico de cada campo" icone="git-branch-outline">
+              {data.lancamento ? (
+                <Texto variante="legenda" tom="fraco" className="pt-2">
+                  {`Lançada ${dataHora(data.lancamento.quando)} por ${data.lancamento.por}`}
+                </Texto>
+              ) : null}
+              {data.historico_por_campo.map((c, i) => (
+                <View key={i} className="gap-1 py-3">
+                  <Texto variante="corpoForte">
+                    {`${c.item ? `${c.item} · ` : ''}${c.campo}`}
+                    <Texto variante="legenda" tom="fraco">{` · mudou ${c.vezes} ${c.vezes === 1 ? 'vez' : 'vezes'}`}</Texto>
+                  </Texto>
+                  <Texto variante="legenda" tom="suave">{`No lançamento: ${c.original || '—'}`}</Texto>
+                  {c.mudancas.map((m, j) => (
+                    <Texto key={j} variante="legenda" tom="suave">
+                      {`${dataHora(m.quando)} · ${m.por}: ${m.antes || '—'} → ${m.depois || '—'}${m.motivo ? ` (${m.motivo})` : ''}`}
+                    </Texto>
+                  ))}
+                </View>
+              ))}
+            </Secao>
+          ) : data.lancamento ? (
+            <Texto variante="legenda" tom="fraco">
+              {`Lançada ${dataHora(data.lancamento.quando)} por ${data.lancamento.por} · nenhum campo mudou desde então.`}
+            </Texto>
+          ) : null}
           {data.historico?.length ? (
             <Secao titulo="Alterações" icone="time-outline">
               {data.historico.map((h, i) => (

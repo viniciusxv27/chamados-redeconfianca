@@ -178,9 +178,11 @@ export type DetalheTranscricao = Omit<TranscricaoResumo, 'decisoes'> & {
   riscos: { texto: string; mitigacao: string | null; responsavel: string | null; severidade: Nivel }[];
   lista_tarefas: TarefaTranscricao[];
   pode_atribuir: boolean;
-  /** Só o dono compartilha. */
+  /** Quem criou ou o SUPERADMIN compartilha (pessoas ou link aberto, 09/12/2026). */
   pode_compartilhar?: boolean;
   compartilhada_com?: PessoaAgenda[];
+  /** Link aberto (/agenda/t/<token>/): quem tiver o endereço lê, sem login, até desligar. */
+  link_aberto?: { ativo: boolean; url: string | null; acessos: number; ligado_em: string | null } | null;
   impulso: { sou_gestor: boolean; gestores: { id: number; nome: string; sou_eu: boolean }[]; hoje: string } | null;
   /** Dono ou SUPERADMIN: retranscrever, reiniciar, encerrar a gravação aberta. */
   pode_reprocessar: boolean;
@@ -270,6 +272,10 @@ export const agenda = {
   },
   async cancelarSolicitacao(id: number) {
     const { data } = await api.post<{ ok: boolean; mensagem: string; solicitacao: SolicitacaoCompleta }>(`${BASE}/solicitacoes/${id}/cancelar/`);
+    return data;
+  },
+  async linkAberto(id: number, acao: 'ligar' | 'desligar' | 'novo') {
+    const { data } = await api.post<{ mensagem: string; transcricao: DetalheTranscricao }>(`${BASE}/transcricoes/${id}/link/`, { acao });
     return data;
   },
   async compartilhar(id: number, usuarios: number[]) {

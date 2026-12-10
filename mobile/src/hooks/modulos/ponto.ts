@@ -249,9 +249,12 @@ export function useEscalaEquipe(inicio: string, setor: string) {
 export function useSalvarEscala() {
   const cliente = useQueryClient();
   return useMutation({
-    mutationFn: ({ inicio, colaborador, setor, dias }: { inicio: string; colaborador: number; setor: string; dias: DiaParaSalvar[] }) =>
-      pontoGestao.salvarEscala(inicio, colaborador, setor, dias),
-    onSettled: () => void cliente.invalidateQueries({ queryKey: ['m', 'ponto', 'escala-equipe'] }),
+    mutationFn: ({ inicio, colaborador, avulsa, setor, dias }: { inicio: string; colaborador?: number; avulsa?: number; setor: string; dias: DiaParaSalvar[] }) =>
+      pontoGestao.salvarEscala(inicio, avulsa ? { avulsa } : (colaborador ?? 0), setor, dias),
+    onSettled: () => {
+      void cliente.invalidateQueries({ queryKey: ['m', 'ponto', 'escala-equipe'] });
+      void cliente.invalidateQueries({ queryKey: ['m', 'ponto', 'escala-partes'] });
+    },
   });
 }
 

@@ -4,15 +4,15 @@
  * qualidade/assiduidade), as advertências e os pedidos. Tudo pelas views do portal.
  */
 import * as Haptics from 'expo-haptics';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
 import { DecidirPedido, TrilhaJornada } from '@/components/modulos/progresso/jornada';
-import { Botao, BotaoIcone, Campo, Cartao, Texto } from '@/components/ui';
+import { Botao, Campo, Cartao, Icone, Pressionavel, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { useAdvertencia, useDecidirPedido, useJornadaPessoa, useSalvarLancamentos } from '@/hooks/modulos/progresso';
+import { useDecidirPedido, useJornadaPessoa, useSalvarLancamentos } from '@/hooks/modulos/progresso';
 import { mensagemDoErro } from '@/services/api';
 import type { JornadaPessoa } from '@/services/modulos/progresso';
 import { dataHora } from '@/utils/formatar';
@@ -86,52 +86,43 @@ function Lancamentos({ dados }: { dados: JornadaPessoa }) {
   );
 }
 
+/**
+ * Advertências do módulo /advertencias/ (09/12/2026): é por elas que a Conduta é medida — conta a aplicada
+ * (documento enviado ou assinada) nos últimos 3 meses; a só solicitada aparece como aviso. Registrar e apagar
+ * saíram daqui: é no módulo Advertências.
+ */
 function Advertencias({ dados }: { dados: JornadaPessoa }) {
-  const mudar = useAdvertencia(dados.pessoa.id);
-  const [dia, setDia] = useState('');
-  const [motivo, setMotivo] = useState('');
-
-  function registrar() {
-    const data = paraIso(dia);
-    if (!data) {
-      Alert.alert('Data inválida', 'Informe a data da advertência (DD/MM/AAAA).');
-      return;
-    }
-    mudar.mutate({ data, motivo }, { onSuccess: (r) => (setDia(''), setMotivo(''), Alert.alert('Pronto', r.mensagem)), onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) });
-  }
-
-  function apagar(id: number) {
-    Alert.alert('Apagar esta advertência?', undefined, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Apagar', style: 'destructive', onPress: () => mudar.mutate({ apagar: id }, { onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) }) },
-    ]);
-  }
-
   return (
     <Cartao style={{ padding: 16, gap: 10 }}>
       <Texto variante="titulo3">Advertências</Texto>
+      <Texto variante="legenda" tom="fraco">
+        Vêm do módulo Advertências: é por elas que a Conduta é medida (aplicadas nos últimos 3 meses).
+      </Texto>
       {dados.advertencias.length ? (
         dados.advertencias.map((a) => (
-          <View key={a.id} className="flex-row items-center gap-2">
-            <View className="flex-1">
-              <Texto variante="corpoForte">{br(a.data)}</Texto>
-              {a.motivo ? (
-                <Texto variante="legenda" tom="suave">
-                  {a.motivo}
-                </Texto>
-              ) : null}
+          <Pressionavel key={a.id} onPress={() => router.push(`/modulo/advertencias/${a.id}` as Href)} accessibilityRole="button" accessibilityLabel={`Abrir a advertência de ${br(a.data)}`}>
+            <View className="flex-row items-center gap-2" style={{ paddingVertical: 4 }}>
+              <View className="flex-1 gap-1">
+                <View className="flex-row flex-wrap items-center gap-2">
+                  <Texto variante="corpoForte">{br(a.data)}</Texto>
+                  {a.status ? <Selo texto={a.status} cor={a.aplicada ? estado.perigo : estado.alerta} /> : null}
+                </View>
+                {a.motivo ? (
+                  <Texto variante="legenda" tom="suave">
+                    {a.motivo}
+                  </Texto>
+                ) : null}
+              </View>
+              <Icone nome="chevron-forward" tamanho={18} cor={estado.perigo} />
             </View>
-            <BotaoIcone icone="trash-outline" rotulo="Apagar advertência" cor={estado.perigo} onPress={() => apagar(a.id)} />
-          </View>
+          </Pressionavel>
         ))
       ) : (
         <Texto variante="legenda" tom="fraco">
-          Nenhuma advertência registrada.
+          Nenhuma advertência no módulo Advertências.
         </Texto>
       )}
-      <Campo rotulo="Data (DD/MM/AAAA)" icone="calendar-outline" value={dia} onChangeText={setDia} keyboardType="numbers-and-punctuation" />
-      <Campo rotulo="Motivo" value={motivo} onChangeText={setMotivo} />
-      <Botao titulo="Registrar advertência" variante="secundario" icone="alert-circle-outline" onPress={registrar} carregando={mudar.isPending} />
+      <Botao titulo="Abrir Advertências" variante="secundario" icone="open-outline" onPress={() => router.push('/modulo/advertencias' as Href)} />
     </Cartao>
   );
 }

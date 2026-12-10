@@ -1,9 +1,9 @@
-import { type Href, router } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EscolherPasta, ICONE_PAPEL, irParaEscrever, ItemMensagem, TelaConectar } from '@/components/modulos/email/pecas';
+import { caminhoBonito, corDaPasta, EscolherPasta, ICONE_PAPEL, irParaEscrever, ItemMensagem, numeroDaPasta, TelaConectar } from '@/components/modulos/email/pecas';
 import { useBuscaAdiada } from '@/components/modulos/vendas/tela-lista';
 import { BarraDetalhe, BotaoIcone, CabecalhoGrande, Campo, Chip, EsqueletoLista, EstadoErro, EstadoVazio, Icone, type NomeIcone, Pressionavel, Tela, Texto } from '@/components/ui';
 import { EsqueletoRodape } from '@/components/ui/esqueleto';
@@ -11,7 +11,7 @@ import { marca } from '@/constants/theme';
 import { useAcao, useEstadoEmail, useLista, usePastas, useVigiarReconexao } from '@/hooks/modulos/email';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
-import type { Acao, Desfazer, EstadoEmail, Filtro, Pasta } from '@/services/modulos/email';
+import { type Acao, type Desfazer, type EstadoEmail, type Filtro, type Pasta, TODAS_AS_PASTAS } from '@/services/modulos/email';
 
 const FILTROS: { valor: Filtro; rotulo: string }[] = [
   { valor: '', rotulo: 'Todas' },
@@ -57,16 +57,29 @@ export default function Email() {
 function Caixa({ estado }: { estado: EstadoEmail }) {
   const cores = useCores();
   const insets = useSafeAreaInsets();
-  const [pasta, setPasta] = useState('INBOX');
+  const params = useLocalSearchParams<{ pasta?: string }>();
+  const [pasta, setPasta] = useState(params.pasta || 'INBOX');
   const [filtro, setFiltro] = useState<Filtro>('');
   const { texto, setTexto, busca } = useBuscaAdiada();
+  // Busca em todas as pastas (webmail 09/12/2026); "Só em <pasta>" volta à busca de uma pasta (que lê o texto).
+  // Guarda a busca em que a pessoa escolheu "Só em <pasta>": buscou outra coisa, volta para todas.
+  const [soNaPastaPara, setSoNaPastaPara] = useState('');
+  const emTodas = soNaPastaPara !== busca;
+  const todas = emTodas && busca.length >= 2;
+  const pastaDaLista = todas ? TODAS_AS_PASTAS : pasta;
+  // A tela de pastas escolhe a pasta pela rota (/modulo/email?pasta=…).
+  const [pedida, setPedida] = useState(params.pasta);
+  if (params.pasta && params.pasta !== pedida) {
+    setPedida(params.pasta);
+    setPasta(params.pasta);
+  }
   const [marcadas, setMarcadas] = useState<Set<number>>(new Set());
   const [mover, setMover] = useState(false);
   const [desfazer, setDesfazer] = useState<{ texto: string; volta: Desfazer } | null>(null);
   const relogio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const pastas = usePastas(true);
-  const filtroLista = useMemo(() => ({ pasta, busca, filtro }), [pasta, busca, filtro]);
+  const filtroLista = useMemo(() => ({ pasta: pastaDaLista, busca, filtro }), [pastaDaLista, busca, filtro]);
   const consulta = useLista(filtroLista, true);
   const acao = useAcao();
   useVigiarReconexao(consulta.error ?? pastas.error ?? acao.error);
@@ -75,7 +88,7 @@ function Caixa({ estado }: { estado: EstadoEmail }) {
   const papel = atual?.papel ?? (pasta === 'INBOX' ? 'entrada' : '');
   const mensagens = useMemo(() => consulta.data?.pages.flatMap((p) => p.mensagens) ?? [], [consulta.data]);
   const total = consulta.data?.pages[0]?.total ?? 0;
-  const selecionando = marcadas.size > 0;
+  const selecionando = marcadas.size > 0 && !todas;
 
   // Chegou e-mail (a contagem da entrada mudou): a lista é lida de novo.
   const totalEntrada = pastas.data?.find((p) => p.id === 'INBOX')?.total;
@@ -96,6 +109,7 @@ function Caixa({ estado }: { estado: EstadoEmail }) {
 
   function trocarPasta(id: string) {
     setPasta(id);
+    setSoNaPastaPara(busca);
     setMarcadas(new Set());
   }
 
@@ -155,18 +169,53 @@ function Caixa({ estado }: { estado: EstadoEmail }) {
   const todasLidas = marcadasLista.length > 0 && marcadasLista.every((m) => m.lida);
   const todasImportantes = marcadasLista.length > 0 && marcadasLista.every((m) => m.sinalizada);
 
+  // No menu de chips: o primeiro nível (sem as escondidas) e a pasta aberta, mesmo que seja subpasta ou escondida.
+  // A árvore inteira (abrir subpastas, configurar, regras) fica na tela "Pastas".
+  const chips = (pastas.data ?? [{ id: 'INBOX', nome: 'Caixa de entrada', papel: 'entrada', nao_lidas: 0, total: 0, caminho: 'INBOX', nivel: 0 } as Pasta]).filter(
+    (p) => p.id === pasta || (!p.pai && !p.config?.escondida),
+  );
+  const contas = estado.contas ?? [];
+
   const cabecalho = (
     <View style={{ marginHorizontal: -20 }}>
-      <CabecalhoGrande titulo={atual?.nome ?? 'E-mail'} subtitulo={estado.conta?.email} />
+      <CabecalhoGrande titulo={todas ? 'Busca em todas as pastas' : atual ? caminhoBonito(atual) : 'E-mail'} />
       <View style={{ gap: 14, paddingBottom: 12 }}>
+        <Pressionavel
+          onPress={() => router.push('/modulo/email/contas' as Href)}
+          accessibilityLabel={`Conta ${estado.conta?.email ?? ''}. Trocar de e-mail ou adicionar outro`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginHorizontal: 20, marginTop: -8 }}>
+          <Icone nome="person-circle-outline" tamanho={18} cor={marca[500]} />
+          <Texto variante="legenda" tom="suave" numberOfLines={1}>
+            {estado.conta?.email ?? ''}
+          </Texto>
+          <Icone nome="chevron-down" tamanho={14} cor={cores.texto3} />
+          {contas.length > 1 ? (
+            <Texto variante="legenda" tom="marca">
+              {`${contas.length} e-mails`}
+            </Texto>
+          ) : null}
+        </Pressionavel>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-          {(pastas.data ?? [{ id: 'INBOX', nome: 'Caixa de entrada', papel: 'entrada', nao_lidas: 0, total: 0, caminho: 'INBOX', nivel: 0 } as Pasta]).map((p) => (
-            <ChipPasta key={p.id} pasta={p} ativo={p.id === pasta} onPress={() => trocarPasta(p.id)} />
+          <Pressionavel
+            onPress={() => router.push({ pathname: '/modulo/email/pastas' as Href as never, params: { atual: pasta } })}
+            accessibilityLabel="Todas as pastas, subpastas e regras"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: cores.superficie2, borderWidth: 1, borderColor: cores.borda }}>
+            <Icone nome="folder-open-outline" tamanho={16} cor={marca[500]} />
+            <Texto variante="legenda">Pastas</Texto>
+          </Pressionavel>
+          {chips.map((p) => (
+            <ChipPasta key={p.id} pasta={p} ativo={p.id === pasta && !todas} onPress={() => trocarPasta(p.id)} />
           ))}
         </ScrollView>
         <View style={{ paddingHorizontal: 20 }}>
-          <Campo icone="search" placeholder="Buscar por assunto, remetente ou texto" value={texto} onChangeText={setTexto} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" />
+          <Campo icone="search" placeholder="Buscar em todas as pastas" value={texto} onChangeText={setTexto} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" />
         </View>
+        {busca.length >= 2 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
+            <Chip rotulo="Todas as pastas" ativo={emTodas} onPress={() => setSoNaPastaPara('')} />
+            <Chip rotulo={`Só em ${atual ? caminhoBonito(atual) : 'Caixa de entrada'} (lê o texto)`} ativo={!emTodas} onPress={() => setSoNaPastaPara(busca)} />
+          </ScrollView>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
           {FILTROS.map((f) => (
             <Chip key={f.valor || 'todas'} rotulo={f.rotulo} ativo={filtro === f.valor} onPress={() => setFiltro(f.valor)} />
@@ -174,7 +223,7 @@ function Caixa({ estado }: { estado: EstadoEmail }) {
         </ScrollView>
         <View style={{ paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Texto variante="legenda" tom="fraco" className="flex-1">
-            {consulta.isPending ? 'Carregando…' : `${total} ${total === 1 ? 'mensagem' : 'mensagens'}${busca ? ' encontradas' : ''}`}
+            {consulta.isPending ? 'Carregando…' : `${total} ${total === 1 ? 'mensagem' : 'mensagens'}${busca ? (todas ? ' encontradas em todas as pastas' : ' encontradas') : ''}`}
           </Texto>
           {consulta.buscandoNoTexto ? (
             <Texto variante="legenda" tom="marca">
@@ -217,21 +266,28 @@ function Caixa({ estado }: { estado: EstadoEmail }) {
       ) : (
         <FlatList
           data={mensagens}
-          keyExtractor={(m) => String(m.uid)}
-          renderItem={({ item }) => (
-            <ItemMensagem
-              m={item}
-              papel={papel}
-              selecionada={marcadas.has(item.uid)}
-              selecionando={selecionando}
-              onLongPress={() => alternar(item.uid)}
-              onPress={() => {
-                if (selecionando) alternar(item.uid);
-                else if (papel === 'rascunhos' || item.rascunho) irParaEscrever({ rascunho_pasta: pasta, rascunho_uid: item.uid });
-                else router.push({ pathname: '/modulo/email/[uid]' as Href as never, params: { uid: String(item.uid), pasta } });
-              }}
-            />
-          )}
+          keyExtractor={(m) => `${m.pasta ?? pasta}:${m.uid}`}
+          renderItem={({ item }) => {
+            // Na busca em todas as pastas cada mensagem diz de que pasta é (e abre dentro dela).
+            const daPasta = item.pasta ?? pasta;
+            const papelItem = item.papel ?? papel;
+            return (
+              <ItemMensagem
+                m={item}
+                papel={papelItem}
+                selecionada={marcadas.has(item.uid)}
+                selecionando={selecionando}
+                onLongPress={() => {
+                  if (!todas) alternar(item.uid);
+                }}
+                onPress={() => {
+                  if (selecionando) alternar(item.uid);
+                  else if (papelItem === 'rascunhos' || item.rascunho) irParaEscrever({ rascunho_pasta: daPasta, rascunho_uid: item.uid });
+                  else router.push({ pathname: '/modulo/email/[uid]' as Href as never, params: { uid: String(item.uid), pasta: daPasta } });
+                }}
+              />
+            );
+          }}
           ListHeaderComponent={cabecalho}
           ListFooterComponent={consulta.isFetchingNextPage ? <EsqueletoRodape /> : undefined}
           ListEmptyComponent={
@@ -360,10 +416,11 @@ function Caixa({ estado }: { estado: EstadoEmail }) {
 
 function ChipPasta({ pasta, ativo, onPress }: { pasta: Pasta; ativo: boolean; onPress: () => void }) {
   const cores = useCores();
+  const numero = numeroDaPasta(pasta);
   return (
     <Pressionavel
       onPress={onPress}
-      accessibilityLabel={`${pasta.nome}${pasta.nao_lidas ? `, ${pasta.nao_lidas} não lidas` : ''}`}
+      accessibilityLabel={`${pasta.nome}${numero ? `, ${numero}` : ''}`}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -375,14 +432,14 @@ function ChipPasta({ pasta, ativo, onPress }: { pasta: Pasta; ativo: boolean; on
         borderWidth: 1,
         borderColor: ativo ? marca[500] : cores.borda,
       }}>
-      <Icone nome={ICONE_PAPEL[pasta.papel] ?? 'folder-outline'} tamanho={16} cor={ativo ? '#FFFFFF' : marca[500]} />
+      <Icone nome={ICONE_PAPEL[pasta.papel] ?? 'folder-outline'} tamanho={16} cor={ativo ? '#FFFFFF' : corDaPasta(pasta)} />
       <Texto variante="legenda" style={{ color: ativo ? '#FFFFFF' : cores.texto }}>
-        {pasta.nome}
+        {pasta.pai ? caminhoBonito(pasta) : pasta.nome}
       </Texto>
-      {pasta.nao_lidas && pasta.papel !== 'enviados' && pasta.papel !== 'lixeira' ? (
-        <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: ativo ? '#FFFFFF' : marca[500], alignItems: 'center', justifyContent: 'center' }}>
+      {numero ? (
+        <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: ativo ? '#FFFFFF' : corDaPasta(pasta), alignItems: 'center', justifyContent: 'center' }}>
           <Texto variante="legenda" style={{ fontSize: 11, lineHeight: 14, color: ativo ? marca[600] : '#FFFFFF' }}>
-            {pasta.nao_lidas > 99 ? '99+' : String(pasta.nao_lidas)}
+            {numero > 99 ? '99+' : String(numero)}
           </Texto>
         </View>
       ) : null}

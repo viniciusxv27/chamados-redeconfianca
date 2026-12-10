@@ -1,7 +1,7 @@
 /** Hooks do módulo Vendas (TanStack Query sobre src/services/modulos/vendas.ts). */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type FiltroVendas, lancar, type NovoOrcamento, type PodeVendas, type ResumoVendas, type SituacaoCliente, vendas } from '@/services/modulos/vendas';
+import { type FiltroHistorico, type FiltroVendas, lancar, type NovoOrcamento, type PodeVendas, type ResumoVendas, type SituacaoCliente, vendas } from '@/services/modulos/vendas';
 
 const proxima = (ultima: { tem_mais: boolean; pagina: number }) => (ultima.tem_mais ? ultima.pagina + 1 : undefined);
 
@@ -20,6 +20,17 @@ export function useVendas(f: FiltroVendas) {
   return useInfiniteQuery({
     queryKey: ['m', 'vendas', 'lista', f],
     queryFn: ({ pageParam }) => vendas.listar(f, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: proxima,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Histórico geral das vendas (só SUPERADMIN). */
+export function useHistoricoVendas(f: FiltroHistorico) {
+  return useInfiniteQuery({
+    queryKey: ['m', 'vendas', 'historico', f],
+    queryFn: ({ pageParam }) => vendas.historico(f, pageParam),
     initialPageParam: 1,
     getNextPageParam: proxima,
     placeholderData: keepPreviousData,

@@ -5,13 +5,11 @@ import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvisoErro, escolherArquivos } from '@/components/chamados/folha';
-import { FormularioComunicado, VALORES_VAZIOS, type ValoresComunicado } from '@/components/comunicados/formulario';
+import { dentroDoLimite, FormularioComunicado, VALORES_VAZIOS, type ValoresComunicado } from '@/components/comunicados/formulario';
 import { Botao, BotaoIcone, EstadoErro, EsqueletoLista, Tela, Texto } from '@/components/ui';
 import { useCriarComunicado, useOpcoesComunicado } from '@/hooks/consultas';
 import { mensagemDoErro } from '@/services/api';
 import { useCores } from '@/providers/tema';
-
-const LIMITE_MB = { imagem: 20, video: 100, pdf: 30 };
 
 /** Novo comunicado — o /communications/create/ da web (quem pode criar: can_create_communications). */
 export default function NovoComunicado() {
@@ -29,13 +27,9 @@ export default function NovoComunicado() {
 
   async function anexar(origem: 'camera' | 'fotos' | 'arquivo') {
     const novos = await escolherArquivos(origem, { videos: true });
-    const recusados = novos.filter((a) => {
-      const tipo = a.tipo.startsWith('video/') ? 'video' : a.tipo.includes('pdf') ? 'pdf' : 'imagem';
-      return (a.tamanho ?? 0) > LIMITE_MB[tipo] * 1024 * 1024;
-    });
-    if (recusados.length) Alert.alert('Arquivo grande demais', 'Imagem até 20 MB, vídeo até 100 MB e PDF até 30 MB.');
+    const aceitos = dentroDoLimite(novos);
     const maximo = opcoes.data?.maximo_anexos ?? 20;
-    setV((atual) => ({ ...atual, anexos: [...atual.anexos, ...novos.filter((a) => !recusados.includes(a))].slice(0, maximo) }));
+    setV((atual) => ({ ...atual, anexos: [...atual.anexos, ...aceitos].slice(0, maximo) }));
   }
 
   function enviar() {

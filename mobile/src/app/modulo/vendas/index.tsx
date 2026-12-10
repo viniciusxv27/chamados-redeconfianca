@@ -131,7 +131,6 @@ export default function InicioVendas() {
           <MaisNoPortal
             itens={[
               { rotulo: 'Dashboard completo', caminho: '/vendas/', icone: 'grid-outline' },
-              { rotulo: 'Histórico de vendas (editar/excluir)', caminho: '/vendas/historico/', icone: 'time-outline' },
               d.pode.exportar && { rotulo: 'Exportar vendas', caminho: '/vendas/exportar/', icone: 'download-outline' },
               d.pode.produtos_criar && { rotulo: 'Cadastrar produto', caminho: '/vendas/precos/novo/', icone: 'add-circle-outline' },
               d.pode.produtos_importar && { rotulo: 'Importar tabela de preços', caminho: '/vendas/precos/importar/', icone: 'cloud-upload-outline' },
@@ -147,7 +146,7 @@ export default function InicioVendas() {
   );
 }
 
-function Atalhos({ pode, tabela }: { pode: { clientes: boolean; lancar: boolean; orcamentos: boolean }; tabela: string | null }) {
+function Atalhos({ pode, tabela }: { pode: { clientes: boolean; lancar: boolean; orcamentos: boolean; superadmin?: boolean }; tabela: string | null }) {
   const itens: { chave: string; rotulo: string; detalhe: string; icone: NomeIcone; cor: string; abrir: () => void }[] = [
     {
       chave: 'precos',
@@ -184,6 +183,15 @@ function Atalhos({ pode, tabela }: { pode: { clientes: boolean; lancar: boolean;
       icone: 'add-circle-outline',
       cor: COR_VENDAS,
       abrir: () => router.push('/modulo/vendas/nova' as Href),
+    });
+  if (pode.superadmin)
+    itens.push({
+      chave: 'historico',
+      rotulo: 'Histórico geral',
+      detalhe: 'Lançamentos, edições e exclusões',
+      icone: 'time-outline',
+      cor: estado.alerta,
+      abrir: () => router.push('/modulo/vendas/historico' as Href),
     });
   return (
     <View className="flex-row flex-wrap gap-3">

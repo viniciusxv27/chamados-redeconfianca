@@ -92,6 +92,9 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
   const [anexo, setAnexo] = useState<Arquivo | null>(null);
   const [parcelas, setParcelas] = useState('1');
   const [intervalo, setIntervalo] = useState('MENSAL');
+  // 08/12/2026: "Outro intervalo (dias)" e "Escolher a data de cada parcela" (financeiro/views.py _ler_intervalo).
+  const [intervaloDias, setIntervaloDias] = useState('');
+  const [datasEscolhidas, setDatasEscolhidas] = useState<Record<number, string>>({});
   const [modo, setModo] = useState<'total' | 'parcela'>('total');
   const [duplicatas, setDuplicatas] = useState<Parcela[]>(() =>
     (previa?.parcelas ?? []).map((d) => ({ vencimento: dataBR(d.vencimento), valor: textoDoNumero(d.valor) })),
@@ -105,6 +108,20 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
   const [erros, setErros] = useState<Record<string, string>>({});
 
   const nParcelas = Math.max(parseInt(parcelas, 10) || 1, 1);
+  // A data de cada parcela: a escolhida ou, sem ela, mês a mês a partir do 1º vencimento (a 1ª acompanha o vencimento).
+  const datasParcelas = useMemo(() => {
+    const iso = isoDaData(vencimento);
+    return Array.from({ length: nParcelas }, (_, i) => {
+      if (i === 0) return vencimento;
+      if (datasEscolhidas[i] !== undefined) return datasEscolhidas[i];
+      if (!iso) return '';
+      const [a, m, d] = iso.split('-').map(Number);
+      const alvo = new Date(a!, m! - 1 + i, 1);
+      const ultimo = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+      alvo.setDate(Math.min(d!, ultimo));
+      return dataBR(`${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, '0')}-${String(alvo.getDate()).padStart(2, '0')}`);
+    });
+  }, [nParcelas, vencimento, datasEscolhidas]);
   const usaDuplicatas = idNota > 0 && duplicatas.length > 0;
   // O total que o rateio tem de fechar: o mesmo que a web usa (views.py:476-479 e views_nfe.py:536-541).
   const totalRateio = useMemo(() => {
@@ -128,6 +145,17 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
       e.duplicatas = 'Cada parcela precisa de vencimento e valor.';
     }
     if (emissao && !isoDaData(emissao)) e.emissao = 'Data inválida.';
+    if (!idTitulo && !usaDuplicatas && nParcelas > 1 && intervalo === 'DIAS') {
+      const n = parseInt(intervaloDias, 10);
+      if (!(n >= 1 && n <= 366)) e.intervalo = 'Informe de 1 a 366 dias entre as parcelas.';
+    }
+    if (!idTitulo && !usaDuplicatas && nParcelas > 1 && intervalo === 'DATAS') {
+      const isos = datasParcelas.map(isoDaData);
+      if (isos.some((x) => !x)) e.intervalo = `Informe a data de cada uma das ${nParcelas} parcelas (DD/MM/AAAA).`;
+      else if (isos.some((x, i) => i > 0 && x < isos[i - 1]!)) e.intervalo = 'As datas das parcelas precisam estar em ordem (da primeira para a última).';
+    }
+    // 08/12/2026 (web): conta a pagar não entra sem plano de contas (é ele que classifica a despesa).
+    if (tipo === 'PAGAR' && !plano) e.plano = 'Escolha o plano de contas: é ele que classifica a despesa.';
     if (competencia && !/^\d{2}\/\d{4}$/.test(competencia)) e.competencia = 'Use MM/AAAA.';
     if (!ratear && opcoes.loja_obrigatoria && !loja && !(existente?.rateios.length ?? 0)) e.loja = 'Escolha a loja do título.';
     if (ratear && !rateioOk(rateio, totalRateio)) e.rateio = 'Acerte o rateio: lojas diferentes (digite o nome da outra loja) e a soma igual ao valor.';
@@ -161,6 +189,8 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
     };
     if (!idTitulo) {
       Object.assign(corpo, { parcelas: nParcelas, intervalo, valor_modo: modo });
+      if (nParcelas > 1 && intervalo === 'DIAS') corpo.intervalo_dias = intervaloDias;
+      if (nParcelas > 1 && intervalo === 'DATAS') corpo.parcela_data = datasParcelas.map(isoDaData);
       if (ratear) Object.assign(corpo, { ratear: '1', ...corpoDoRateio(rateio) });
       if (recorrente && podeRecorrente) corpo.recorrente = '1';
     }
@@ -230,6 +260,30 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
                     aoMudar={setModo}
                   />
                   <SeletorOpcao rotulo="Intervalo" placeholder="Mensal" opcoes={opcoes.intervalos} valor={intervalo} aoEscolher={setIntervalo} />
+                  {intervalo === 'DIAS' ? (
+                    <Campo
+                      rotulo="A cada quantos dias"
+                      value={intervaloDias}
+                      onChangeText={(v) => setIntervaloDias(v.replace(/\D/g, '').slice(0, 3))}
+                      keyboardType="number-pad"
+                      placeholder="Ex.: 45"
+                      ajuda="De 1 a 366 dias entre uma parcela e a próxima."
+                    />
+                  ) : null}
+                  {intervalo === 'DATAS'
+                    ? datasParcelas.map((d, i) =>
+                        i === 0 ? (
+                          <Texto key={i} variante="legenda" tom="fraco">{`Parcela 1: ${vencimento || '—'} (o 1º vencimento)`}</Texto>
+                        ) : (
+                          <CampoData key={i} rotulo={`Parcela ${i + 1}`} valor={d} atalhos={false} aoMudar={(v) => setDatasEscolhidas((atual) => ({ ...atual, [i]: v }))} />
+                        ),
+                      )
+                    : null}
+                  {erros.intervalo ? (
+                    <Texto variante="legenda" tom="perigo">
+                      {erros.intervalo}
+                    </Texto>
+                  ) : null}
                 </>
               ) : null}
               {podeRecorrente ? (
@@ -269,7 +323,7 @@ function Formulario({ titulo, tipo, idTitulo, idNota }: { titulo: string; tipo: 
             ) : (
               <Seletor rotulo="Loja" placeholder={opcoes.loja_obrigatoria ? 'Escolha a loja' : 'Sem loja'} itens={opcoes.lojas} valor={loja} aoEscolher={setLoja} erro={erros.loja} />
             )}
-            <Seletor rotulo="Plano de contas" placeholder="Escolha a conta" itens={opcoes.planos} valor={plano} aoEscolher={setPlano} />
+            <Seletor rotulo={tipo === 'PAGAR' ? 'Plano de contas (obrigatório)' : 'Plano de contas'} placeholder="Escolha a conta" itens={opcoes.planos} valor={plano} aoEscolher={setPlano} erro={erros.plano} />
             <Seletor
               rotulo="Conta prevista"
               placeholder="Escolha a conta bancária"

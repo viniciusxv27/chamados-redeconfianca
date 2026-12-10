@@ -96,6 +96,8 @@ export type AcoesChamado = {
   responder: boolean;
   editar: boolean;
   excluir: boolean;
+  /** "Inserir despesa através deste chamado" (Contas a Pagar e Compras no Cartão; quem lança contas a pagar). */
+  despesa?: { pode: boolean; ja: { id: number; rotulo: string; url_web: string } | null } | null;
 };
 
 export type Etiqueta = { id: number; nome: string; cor: string | null };
@@ -160,7 +162,18 @@ export type ComunicadoResumo = {
   situacao: SituacaoComunicado;
 };
 
-export type AnexoComunicado = { id: number; tipo: 'video' | 'pdf'; nome: string; url: string };
+/** Anexo do comunicado: vídeo, PDF ou documento (Word/Excel, desde 09/12/2026); imagens vão no carrossel. */
+export type AnexoComunicado = {
+  id: number;
+  tipo: 'video' | 'pdf' | 'documento' | 'imagem';
+  nome: string;
+  url: string;
+  /** "Word", "Excel", "CSV", "PDF", "Vídeo" ou "Imagem". */
+  rotulo?: string;
+  /** Nome do arquivo como foi enviado (vazio nos antigos). */
+  arquivo?: string;
+  tamanho?: number | null;
+};
 
 export type Comunicado = ComunicadoResumo & {
   texto: string;
@@ -316,6 +329,8 @@ export type EdicaoComunicado = {
   pessoas: Pessoa[];
   total_destinatarios: number;
   imagem: string | null;
+  /** Anexos atuais (dá para tirar e pôr na edição, como na web). */
+  anexos?: AnexoComunicado[];
 };
 
 /** Perfil e conta (/n/perfil/). */

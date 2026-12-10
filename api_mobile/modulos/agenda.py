@@ -21,7 +21,8 @@ As regras são as do portal (agenda/views.py), chamadas daqui — nada reescrito
 - Disponibilidade e pedir reunião: ``_get_available_slots`` (user_availability, :1186) e a própria view
   ``request_meeting`` (:1221, avisa a pessoa). Solicitações enviadas e recebidas (meeting_requests_list,
   :1285) e cancelar a enviada (meeting_request_cancel, :1342).
-- Compartilhar transcrição (só o dono): ``api_transcription_share`` (:2674, avisa quem entrou).
+- Compartilhar transcrição (quem criou ou o SUPERADMIN, 09/12/2026): ``api_transcription_share`` (avisa quem
+  entrou) e o link aberto ``api_transcription_link`` (ligar/desligar/trocar; /agenda/t/<token>/ sem login).
 
 Gravar a reunião no celular, enviar arquivo de áudio, pendências, andamento, reprocessar (inclusive com o
 texto bruto), descartar, agendar evento sugerido, texto completo e áudio original: em ``agenda_gravacao.py``,
@@ -652,6 +653,7 @@ def _detalhe_transcricao(request, t):
     tasks = list(t.tasks_created.select_related('assigned_to', 'assigned_to__sector').order_by('pk'))
     impulso = web._contexto_impulso(user, tasks)      # marca meta_impulso* nas tarefas, como no portal
     disponivel = bool(impulso.get('impulso_disponivel'))
+    pode = bool(web._pode_compartilhar(user, t))
     return {
         **fmt.transcricao_resumo(t, user),
         'resumo': (t.summary or '').strip() or None,
@@ -668,10 +670,11 @@ def _detalhe_transcricao(request, t):
         'lista_tarefas': [fmt.tarefa(task, disponivel) for task in tasks],
         # transcription_detail: 'pode_atribuir_tarefas' = True para quem enxerga a transcrição.
         'pode_atribuir': True,
-        # Compartilhar é só do dono (api_transcription_share: owner=request.user).
-        'pode_compartilhar': t.owner_id == user.pk,
+        # Compartilhar (pessoas ou link aberto): quem criou ou o SUPERADMIN (agenda/views.py _pode_compartilhar, 09/12/2026).
+        'pode_compartilhar': pode,
         'compartilhada_com': ([fmt.pessoa_curta(u) for u in t.shared_with.select_related('sector')
-                               .order_by('first_name', 'last_name')] if t.owner_id == user.pk else []),
+                               .order_by('first_name', 'last_name')] if pode else []),
+        'link_aberto': _link_aberto(request, t) if pode else None,
         # Ações da ata (agenda/views.py transcription_detail :2603 e o template da ata):
         # reprocessar/encerrar = dono ou SUPERADMIN (_can_reprocess_transcription, :158);
         # descartar = o mesmo + gravação/erro sem texto (api_transcription_discard, :1939);
@@ -757,7 +760,7 @@ def transcricao_compartilhar(request, pk):
     (só o dono; avisa quem entrou na lista)."""
     web = _web()
     t = _transcricao_visivel(request.user, pk)
-    if t.owner_id != request.user.pk:
+    if not web._pode_compartilhar(request.user, t):
         raise Http404
     d = request.data if isinstance(request.data, dict) else {}
     ids = d.get('user_ids')
@@ -772,7 +775,37 @@ def transcricao_compartilhar(request, pk):
                      'transcricao': _detalhe_transcricao(request, t)})
 
 
+def _link_aberto(request, t):
+    """O link aberto da transcrição (/agenda/t/<token>/, sem login, só leitura)."""
+    from django.urls import reverse
+    from api_mobile import dados
+    ativo = bool(t.link_ativo and t.link_token)
+    return {
+        'ativo': ativo,
+        'url': dados.absoluta(request, reverse('agenda:transcricao_publica', args=[t.link_token])) if ativo else None,
+        'acessos': t.link_acessos or 0,
+        'ligado_em': fmt.hora_local(t.link_criado_em) if ativo else None,
+    }
+
+
+@_api(('POST',))
+def transcricao_link(request, pk):
+    """POST {acao: ligar|desligar|novo} — o link aberto pelo ``api_transcription_link`` do portal (quem criou
+    ou o SUPERADMIN; "novo" troca o endereço e o antigo deixa de abrir)."""
+    web = _web()
+    t = _transcricao_visivel(request.user, pk)
+    if not web._pode_compartilhar(request.user, t):
+        raise Http404
+    d = request.data if isinstance(request.data, dict) else {}
+    codigo, conteudo = _chamar_view_json(request, web.api_transcription_link, t.pk, corpo={'acao': d.get('acao')})
+    if codigo != 200 or not conteudo.get('ok'):
+        return _erro(conteudo.get('error') or 'Não foi possível mudar o link.', codigo if codigo >= 400 else 400)
+    t.refresh_from_db()
+    return Response({'mensagem': conteudo.get('message') or 'Pronto.', 'transcricao': _detalhe_transcricao(request, t)})
+
+
 urlpatterns = [
+    path('transcricoes/<int:pk>/link/', transcricao_link, name='agenda_transcricao_link'),
     path('eventos/', eventos, name='agenda_eventos'),
     path('eventos/novo/', evento_criar, name='agenda_evento_criar'),
     path('eventos/conflitos/', conflitos, name='agenda_conflitos'),

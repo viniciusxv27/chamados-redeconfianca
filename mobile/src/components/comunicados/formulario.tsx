@@ -3,7 +3,7 @@
  * título (e cor), mensagem, para quem (todos, pessoas, grupos de comunicação), fixado, popup,
  * leitura obrigatória e anexos (imagem, vídeo e PDF; só na criação, como na web).
  */
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { EscolherPessoas } from '@/components/chamados/escolher-pessoas';
 import { Alternar, BotoesAnexo, ListaArquivos, type ArquivoEscolhido } from '@/components/chamados/folha';
@@ -11,6 +11,26 @@ import { Campo, Chip, Pressionavel, Segmentado, Texto } from '@/components/ui';
 import { raios } from '@/constants/theme';
 import { useCores } from '@/providers/tema';
 import type { Pessoa } from '@/services/tipos';
+
+/** Limites da web (communications.views.LIMITE_DO_ANEXO): Word/Excel desde 09/12/2026. */
+export const LIMITE_MB = { imagem: 20, video: 100, pdf: 30, documento: 20 } as const;
+export const TEXTO_LIMITES = 'Anexos: imagem até 20 MB, vídeo até 100 MB, PDF até 30 MB, Word e Excel até 20 MB';
+
+/** imagem | video | pdf | documento (Word/Excel/CSV), pelo tipo e pela extensão do arquivo. */
+export function tipoDoAnexo(a: { tipo: string; nome: string }): keyof typeof LIMITE_MB {
+  const ext = (a.nome.split('.').pop() ?? '').toLowerCase();
+  if (a.tipo.startsWith('video/')) return 'video';
+  if (a.tipo.includes('pdf') || ext === 'pdf') return 'pdf';
+  if (['doc', 'docx', 'xls', 'xlsx', 'csv'].includes(ext) || /word|excel|spreadsheet|csv/.test(a.tipo)) return 'documento';
+  return 'imagem';
+}
+
+/** Recusa o que passa do limite (avisa) e devolve o que pode ir. */
+export function dentroDoLimite<T extends ArquivoEscolhido>(novos: T[]) {
+  const recusados = novos.filter((a) => (a.tamanho ?? 0) > LIMITE_MB[tipoDoAnexo(a)] * 1024 * 1024);
+  if (recusados.length) Alert.alert('Arquivo grande demais', `${TEXTO_LIMITES}.`);
+  return novos.filter((a) => !recusados.includes(a));
+}
 
 export type ValoresComunicado = {
   titulo: string;
@@ -140,7 +160,7 @@ export function FormularioComunicado({
       {!edicao && aoEscolherAnexo ? (
         <View style={{ gap: 8 }}>
           <Texto variante="legenda" tom="suave">
-            Anexos (imagem até 20 MB, vídeo até 100 MB, PDF até 30 MB)
+            {TEXTO_LIMITES}
           </Texto>
           <ListaArquivos arquivos={valores.anexos} aoRemover={(i) => aoMudar({ anexos: valores.anexos.filter((_, j) => j !== i) })} />
           <BotoesAnexo aoEscolher={aoEscolherAnexo} videos />

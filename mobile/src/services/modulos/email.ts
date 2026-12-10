@@ -10,6 +10,7 @@ const B = '/m/email';
 export type Endereco = { nome: string; email: string };
 
 export type ContaEmail = {
+  id: number;
   email: string;
   nome_exibicao: string;
   /** HTML da assinatura da pessoa ('' = usa a padrão). */
@@ -22,11 +23,52 @@ export type ContaEmail = {
   cargo: string;
 };
 
-export type EstadoEmail = { conectado: boolean; dominio: string; dominios: string[]; conta: ContaEmail | null };
+/** Os e-mails ligados ao usuário (mais de um desde 08/12/2026); `em_uso` = a caixa que abre. */
+export type ContaLigada = { id: number; email: string; em_uso: boolean; senha_recusada: boolean };
+
+export type EstadoEmail = { conectado: boolean; dominio: string; dominios: string[]; conta: ContaEmail | null; contas: ContaLigada[] };
 
 export type Papel = '' | 'entrada' | 'enviados' | 'rascunhos' | 'lixeira' | 'spam' | 'arquivo';
 
-export type Pasta = { id: string; nome: string; caminho: string; nivel: number; papel: Papel; total: number; nao_lidas: number };
+export type Contador = 'nao_lidas' | 'total' | 'nenhum';
+
+/** Como a pasta aparece no menu (webmail ConfigPasta, 09/12/2026). */
+export type ConfigPasta = { cor: string; contador: Contador; escondida: boolean; ordem: number };
+
+export type Pasta = {
+  id: string;
+  nome: string;
+  caminho: string;
+  nivel: number;
+  papel: Papel;
+  total: number;
+  nao_lidas: number;
+  /** Id da pasta-mãe ('' = primeiro nível). */
+  pai?: string;
+  /** Quantas subpastas tem. */
+  filhas?: number;
+  config?: ConfigPasta;
+};
+
+/** Regra "e-mails deste endereço ou domínio (e assunto) vão sempre para a pasta X". */
+export type Regra = {
+  id: number;
+  remetente: string;
+  assunto: string;
+  pasta: string;
+  pasta_nome: string;
+  ativa: boolean;
+  dominio: boolean;
+  movidas: number;
+  ultima_aplicacao: string | null;
+  criada_em: string | null;
+};
+
+/** A busca em todas as pastas (pasta = '*'). */
+export const TODAS_AS_PASTAS = '*';
+
+/** As cores da configuração da pasta (webmail/views.py CORES_PASTA). */
+export const CORES_PASTA = ['', '#f97316', '#ef4444', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#64748b'];
 
 export type ResumoMensagem = {
   uid: number;
@@ -41,6 +83,10 @@ export type ResumoMensagem = {
   tamanho: number;
   anexo: boolean;
   previa: string;
+  /** Só na busca em todas as pastas: de que pasta é. */
+  pasta?: string;
+  pasta_nome?: string;
+  papel?: Papel;
 };
 
 export type Filtro = '' | 'nao_lidas' | 'importantes' | 'anexos';
@@ -157,8 +203,13 @@ export const email = {
     const { data } = await api.post<EstadoEmail & { mensagem: string }>(`${B}/conectar/`, { email: emailDigitado, senha });
     return data;
   },
-  async desconectar() {
-    const { data } = await api.post<EstadoEmail & { mensagem: string }>(`${B}/desconectar/`);
+  /** Sem `conta`, desconecta a aberta (a caixa passa para a outra ligada). */
+  async desconectar(conta?: number) {
+    const { data } = await api.post<EstadoEmail & { mensagem: string }>(`${B}/desconectar/`, conta ? { conta } : {});
+    return data;
+  },
+  async trocar(conta: number) {
+    const { data } = await api.post<EstadoEmail>(`${B}/trocar/`, { conta });
     return data;
   },
   async preferencias(d: { nome_exibicao?: string; assinatura?: string; avisar_novos?: boolean }) {
@@ -173,9 +224,44 @@ export const email = {
     const { data } = await api.get<{ pastas: Pasta[] }>(`${B}/pastas/`);
     return data.pastas;
   },
-  async criarPasta(nome: string) {
-    const { data } = await api.post<{ id: string }>(`${B}/pastas/criar/`, { nome });
+  async criarPasta(nome: string, pai = '') {
+    const { data } = await api.post<{ id: string }>(`${B}/pastas/criar/`, { nome, pai });
     return data.id;
+  },
+  async renomearPasta(pasta: string, nome: string) {
+    const { data } = await api.post<{ id: string }>(`${B}/pastas/renomear/`, { pasta, nome });
+    return data.id;
+  },
+  async apagarPasta(pasta: string) {
+    const { data } = await api.post<{ regras_apagadas: number }>(`${B}/pastas/apagar/`, { pasta });
+    return data;
+  },
+  /** `pai` vazio = primeiro nível. */
+  async moverPasta(pasta: string, pai: string) {
+    const { data } = await api.post<{ id: string }>(`${B}/pastas/mover/`, { pasta, pai });
+    return data.id;
+  },
+  async configurarPasta(pasta: string, c: { cor: string; contador: Contador; escondida: boolean }) {
+    const { data } = await api.post<{ config: ConfigPasta }>(`${B}/pastas/configurar/`, { pasta, ...c });
+    return data.config;
+  },
+  async ordenarPasta(pasta: string, direcao: 'subir' | 'descer') {
+    await api.post(`${B}/pastas/ordenar/`, { pasta, direcao });
+  },
+  async regras() {
+    const { data } = await api.get<{ regras: Regra[] }>(`${B}/regras/`);
+    return data.regras;
+  },
+  async salvarRegra(r: { id?: number; remetente?: string; assunto?: string; pasta?: string; ativa?: boolean; aplicar?: boolean }) {
+    const { data } = await api.post<{ regra: Regra; movidas: number }>(`${B}/regras/salvar/`, r);
+    return data;
+  },
+  async apagarRegra(id: number) {
+    await api.post(`${B}/regras/apagar/`, { id });
+  },
+  async aplicarRegras(id?: number) {
+    const { data } = await api.post<{ movidas: number; regras: Regra[] }>(`${B}/regras/aplicar/`, id ? { id } : {});
+    return data;
   },
   async lista(f: { pasta: string; busca?: string; filtro?: Filtro; texto?: boolean }, pagina: number) {
     const { data } = await api.get<PaginaLista>(`${B}/lista/`, {

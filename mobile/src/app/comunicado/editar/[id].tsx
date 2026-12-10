@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AvisoErro } from '@/components/chamados/folha';
-import { FormularioComunicado, VALORES_VAZIOS, type ValoresComunicado } from '@/components/comunicados/formulario';
-import { BarraDetalhe, Botao, EstadoErro, EsqueletoLista, Tela, Texto } from '@/components/ui';
+import { type ArquivoEscolhido, AvisoErro, BotoesAnexo, escolherArquivos, ListaArquivos } from '@/components/chamados/folha';
+import { dentroDoLimite, FormularioComunicado, TEXTO_LIMITES, VALORES_VAZIOS, type ValoresComunicado } from '@/components/comunicados/formulario';
+import { BarraDetalhe, Botao, EstadoErro, EsqueletoLista, Icone, Pressionavel, Tela, Texto } from '@/components/ui';
+import { estado, marca } from '@/constants/theme';
 import { useEdicaoComunicado, useEditarComunicado } from '@/hooks/consultas';
 import { mensagemDoErro } from '@/services/api';
 import type { EdicaoComunicado } from '@/services/tipos';
@@ -53,6 +54,11 @@ function Formulario({ id, inicial }: { id: number; inicial: EdicaoComunicado }) 
   const editar = useEditarComunicado(id);
   const [v, setV] = useState<ValoresComunicado>(() => valoresDa(inicial));
   const [erros, setErros] = useState<Record<string, string>>({});
+  // Anexos (como a edição da web desde 07/12 e Word/Excel desde 09/12/2026): tirar os atuais e pôr novos.
+  const [remover, setRemover] = useState<number[]>([]);
+  const [novos, setNovos] = useState<ArquivoEscolhido[]>([]);
+  const atuais = inicial.anexos ?? [];
+  const ficam = atuais.length - remover.length;
   // A tela de edição da web mostra no máximo os destinatários carregados; muitos (300+) ficam como estão.
   const muitos = inicial.total_destinatarios > inicial.pessoas.length;
 
@@ -73,7 +79,7 @@ function Formulario({ id, inicial }: { id: number; inicial: EdicaoComunicado }) 
       obrigatorio: v.obrigatorio,
     };
     if (v.publico === 'pessoas' && !muitos) corpo.pessoas = v.pessoas.map((p) => p.id);
-    editar.mutate(corpo, {
+    editar.mutate({ corpo, anexos: novos, remover }, {
       onSuccess: () => {
         if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.back();
@@ -90,6 +96,39 @@ function Formulario({ id, inicial }: { id: number; inicial: EdicaoComunicado }) 
           </Texto>
         ) : null}
         <FormularioComunicado valores={v} aoMudar={(p) => (setV((a) => ({ ...a, ...p })), setErros({}))} grupos={[]} edicao erros={erros} />
+        <View style={{ gap: 8 }}>
+          <Texto variante="legenda" tom="suave">
+            {TEXTO_LIMITES}
+          </Texto>
+          {atuais.map((a) => {
+            const sai = remover.includes(a.id);
+            return (
+              <View key={a.id} className="flex-row items-center gap-3 rounded-md px-3 py-2.5" style={{ backgroundColor: cores.superficie, opacity: sai ? 0.5 : 1 }}>
+                <Icone nome={a.tipo === 'imagem' ? 'image-outline' : a.tipo === 'video' ? 'videocam-outline' : 'document-outline'} tamanho={20} cor={marca[500]} />
+                <Texto variante="legenda" numberOfLines={1} className="flex-1" style={sai ? { textDecorationLine: 'line-through' } : undefined}>
+                  {`${a.nome}${a.rotulo ? ` · ${a.rotulo}` : ''}`}
+                </Texto>
+                <Pressionavel
+                  onPress={() => setRemover((r) => (sai ? r.filter((x) => x !== a.id) : [...r, a.id]))}
+                  hitSlop={8}
+                  accessibilityLabel={sai ? `Manter ${a.nome}` : `Tirar ${a.nome}`}>
+                  <Texto variante="legenda" style={{ color: sai ? marca[500] : estado.perigo }}>
+                    {sai ? 'Manter' : 'Tirar'}
+                  </Texto>
+                </Pressionavel>
+              </View>
+            );
+          })}
+          <ListaArquivos arquivos={novos} aoRemover={(i) => setNovos((n) => n.filter((_, j) => j !== i))} />
+          {ficam + novos.length < 20 ? (
+            <BotoesAnexo
+              aoEscolher={(origem) =>
+                void escolherArquivos(origem, { videos: true }).then((escolhidos) => setNovos((n) => [...n, ...dentroDoLimite(escolhidos)].slice(0, Math.max(0, 20 - ficam))))
+              }
+              videos
+            />
+          ) : null}
+        </View>
         <AvisoErro mensagem={editar.isError ? mensagemDoErro(editar.error) : null} />
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), borderTopWidth: 1, borderTopColor: cores.borda, backgroundColor: cores.superficie }}>

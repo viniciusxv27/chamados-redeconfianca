@@ -23,6 +23,7 @@ Tudo do /fibras/ da web, com o MESMO acesso: só SUPERADMIN + AcessoFibras por f
   acessos (só SUPERADMIN) em ``fibras_acessos.py``.
 """
 import io
+import re
 import unicodedata
 from decimal import Decimal
 from urllib.parse import parse_qsl, urlencode
@@ -157,6 +158,10 @@ def venda_resumo(f):
     }
 
 
+def _casa_busca(linha, termos):
+    return all(t in linha or (dig and dig in linha) for t, dig in termos)
+
+
 def _busca_da_linha(f):
     """Os campos do data-busca da linha (templates/fibras/lista.html:331)."""
     partes = [f.numero_da_venda, f.cliente, f.cpf, f.cpf_digitos, f.numero_acesso, f.plano, f.vendedor, f.pdv,
@@ -171,9 +176,18 @@ def _passa_validacao(f, filtro):
     if not filtro or '|' not in filtro:
         return True
     tipo, valor = filtro.split('|', 1)
-    campo = {'assert': f.assertividade or '', 'cruz': f.status_cruzamento or '',
+    campo = {'assert': f.assertividade or '', 'cruz': _cruz_da_linha(f),
              'end': 'div' if _end_div(f) else ''}.get(tipo)
     return (campo or '') == valor
+
+
+def _cruz_da_linha(f):
+    """O data-cruz da linha (lista.html, 10/12/2026): "Não localizada" decidida à mão (status ou ORDEM) fica
+    de fora do cartão "Não localizadas" da faixa (fibras/views.py ``_validacao_do_quadro``)."""
+    cruz = f.status_cruzamento or ''
+    if cruz == 'Não localizada' and (f.status_manual or f.ordem_manual):
+        return 'Não localizada (resolvida à mão)'
+    return cruz
 
 
 def status_escolha():
@@ -207,7 +221,9 @@ def lista(request):
     colunas = quadro.colunas(quadro.carregar(qs, user), Fibra.STATUS_CHOICES)
 
     val = (request.query_params.get('val') or '').strip()
-    termos = [t for t in _normalizar(request.query_params.get('busca') or '').split() if t]
+    # CPF colado com pontos (090.260.267-57) acha o CPF só com os números, e vice-versa (lista.html, 08/12/2026).
+    termos = [(t, re.sub(r'\D', '', t) if re.fullmatch(r'[\d./-]+', t) and re.search(r'[./-]', t) else '')
+              for t in _normalizar(request.query_params.get('busca') or '').split() if t]
     situacao = filtros['status']
     if situacao and situacao not in {c['key'] for c in colunas}:
         situacao = ''
@@ -216,7 +232,7 @@ def lista(request):
     situacoes, linhas = [], []
     for c in colunas:
         itens = [f for f in c['items'] if _passa_validacao(f, val)
-                 and (not termos or all(t in _busca_da_linha(f) for t in termos))]
+                 and (not termos or _casa_busca(_busca_da_linha(f), termos))]
         situacoes.append({'chave': c['key'], 'rotulo': c['label'], 'n': len(itens),
                           'total': _num(sum((f.valor or Decimal('0') for f in itens), Decimal('0')))})
         if not situacao or c['key'] == situacao:

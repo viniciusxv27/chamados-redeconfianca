@@ -578,6 +578,18 @@ function FolhaMais({ chamado, aberta, aoFechar, aoAbrir }: { chamado: Chamado; a
       {a?.anexar ? <ItemMenu icone="attach" rotulo="Anexar arquivos" onPress={() => aoAbrir('anexar')} /> : null}
       {a?.etiquetar ? <ItemMenu icone="pricetags-outline" rotulo="Etiquetas" onPress={() => aoAbrir('etiquetas')} /> : null}
       {a?.editar ? <ItemMenu icone="create-outline" rotulo="Editar / transferir (SUPERADMIN)" onPress={() => aoAbrir('editar')} /> : null}
+      {a?.despesa?.pode ? (
+        <ItemMenu
+          icone="cash-outline"
+          rotulo={a.despesa.ja ? `Despesa já lançada · ${a.despesa.ja.rotulo}` : 'Inserir despesa através deste chamado'}
+          onPress={() => {
+            aoFechar();
+            // O pop-up da despesa (campos lidos do chamado, plano de contas, parcelas) é o da tela do chamado na web.
+            const ja = a.despesa?.ja;
+            void abrirNoPortal(ja ? ja.url_web : chamado.url_web, ja ? `Despesa ${ja.rotulo}` : `Despesa do chamado #${chamado.id}`);
+          }}
+        />
+      ) : null}
       <ItemMenu
         icone="globe-outline"
         rotulo="Abrir no portal"

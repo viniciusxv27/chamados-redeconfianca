@@ -1,3 +1,4 @@
+import { type Href, router } from 'expo-router';
 import { View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
@@ -125,6 +126,13 @@ export default function GuardiaoVisao() {
             <Atalho icone="shield-outline" titulo="Proteção LVUT" detalhe="Contagens por janela e Protocolo de Recuperação" cor={COR_TEAL} onPress={() => irGuardiao('lvut', g)} />
             <Atalho icone="calendar-outline" titulo="Agenda de Missões" detalhe={`${g.abertas} em aberto · ${g.concluidas} cumprida(s)`} cor={estado.info} onPress={() => irGuardiao('agenda', g)} />
             <Atalho icone="trophy-outline" titulo="Guardiões em Destaque" detalhe="O ranking do ciclo" cor="#F59E0B" onPress={() => irGuardiao('destaque', g)} />
+            <Atalho
+              icone="cellular-outline"
+              titulo="Chips e Películas"
+              detalhe="Entrega por consultor e divergências com o SAP × Vivo GO"
+              cor={estado.perigo}
+              onPress={() => router.push({ pathname: '/modulo/rotina_adm/guardiao/chips', params: g.gestor && g.loja ? { loja: String(g.loja.id) } : {} } as unknown as Href)}
+            />
           </View>
           <View className="flex-row items-center justify-center gap-2">
             <IconeRedondo icone="shield-checkmark-outline" cor={COR_ROTINA} tamanho={28} />

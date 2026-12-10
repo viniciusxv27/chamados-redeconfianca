@@ -112,6 +112,13 @@ export default function LerEmail() {
               <BotaoAcao icone="git-commit-outline" rotulo="Conversa" onPress={() => router.push({ pathname: '/modulo/email/conversa' as Href as never, params: { pasta, uid: String(uid) } })} />
               <BotaoAcao icone="mail-unread-outline" rotulo="Não lida" onPress={() => executar('nao_lida')} />
               <BotaoAcao icone="folder-open-outline" rotulo="Mover" onPress={() => setMover(true)} />
+              {m.de?.email ? (
+                <BotaoAcao
+                  icone="funnel-outline"
+                  rotulo="Sempre mover deste remetente"
+                  onPress={() => router.push({ pathname: '/modulo/email/regras' as Href as never, params: { remetente: m.de.email } })}
+                />
+              ) : null}
               {papel === 'lixeira' || papel === 'spam' ? (
                 <BotaoAcao icone="arrow-undo-outline" rotulo="Restaurar" onPress={() => executar('restaurar')} />
               ) : (

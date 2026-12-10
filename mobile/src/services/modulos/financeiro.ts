@@ -417,6 +417,11 @@ export const financeiro = {
   excluir: (id: number) => enviar(`${BASE}/titulos/${id}/excluir/`),
   baixar: (id: number, corpo: CorpoForm, comprovante?: Arquivo | null) => enviar(`${BASE}/titulos/${id}/baixar/`, corpo, { comprovante }),
   baixarLote: (corpo: CorpoForm) => enviar(`${BASE}/titulos/baixar-lote/`, corpo),
+  /** Link (assinado) do Excel de /financeiro/pagas/ ou /recebidas/ com os filtros da tela (08/12/2026). */
+  async linkExportacaoBaixas(tipo: TipoTitulo, f: Record<string, string | undefined>) {
+    const { data } = await api.get<{ url: string; nome: string }>(`${BASE}/baixas/exportar/`, { params: { ...f, tipo } });
+    return data;
+  },
   async baixas(tipo: TipoTitulo, f: Record<string, string | undefined>) {
     const { data } = await api.get<PaginaBaixas>(`${BASE}/baixas/`, { params: { tipo, ...f } });
     return data;

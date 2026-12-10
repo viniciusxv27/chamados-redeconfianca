@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { abrirArquivo, EsqueletoBloco } from '@/components/modulos/comum';
 import { Alternar, Folha } from '@/components/modulos/ponto/folha';
 import { CartaoSolicitacao, COR_SOLICITACAO, dataCurta, Faixa, ICONE_TIPO, SeloSolicitacao } from '@/components/modulos/ponto/pecas';
-import { Avatar, BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Entrada, EstadoErro, Icone, type NomeIcone, Pressionavel, Tela, Texto } from '@/components/ui';
+import { Avatar, BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Entrada, EstadoErro, Icone, type NomeIcone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { estado, fontes, marca } from '@/constants/theme';
 import { useAcaoSolicitacao, useSolicitacao } from '@/hooks/modulos/ponto';
 import { useCores } from '@/providers/tema';
@@ -29,9 +29,11 @@ export default function DetalheSolicitacao() {
 
   function executar(a: AcaoSolicitacao, aoTerminar?: () => void) {
     acao.mutate(a, {
-      onSuccess: () => {
+      onSuccess: (r) => {
         if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         aoTerminar?.();
+        // Aprovar ajuste / "Gravar na Sólides agora": mostra o que a Sólides respondeu (como a mensagem da web).
+        if (r?.solides) Alert.alert(r.solides.ok ? 'Gravado na Sólides' : 'Não foi para a Sólides', r.solides.mensagem);
       },
       onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)),
     });
@@ -64,6 +66,7 @@ export default function DetalheSolicitacao() {
               </Secao>
             ) : null}
             {data.anexos_lista.length || data.anexos_removidos.length ? <Anexos sol={data} /> : null}
+            {data.ajustes_solides?.length ? <TentativasSolides sol={data} /> : null}
             <Historico eventos={data.eventos} />
             {data.dp && data.outras.length ? (
               <View className="gap-3">
@@ -264,6 +267,30 @@ const ICONE_EVENTO: Record<EventoSolicitacao['acao'], NomeIcone> = {
   AJUSTADA: 'checkmark-done-outline',
 };
 
+/** O que já foi tentado na Sólides por esta solicitação (as operações de /ponto/ajustes/). Só para o DP. */
+function TentativasSolides({ sol }: { sol: Solicitacao }) {
+  const cor = (st: string) => (st === 'APLICADA' ? estado.sucesso : st === 'ERRO' ? estado.perigo : estado.alerta);
+  return (
+    <Secao icone="cloud-upload-outline" titulo="Na Sólides">
+      {(sol.ajustes_solides ?? []).map((a) => (
+        <View key={a.id} className="gap-1">
+          <View className="flex-row items-center gap-2">
+            <Texto variante="corpoForte" className="flex-1">
+              {`${a.tipo}: ${a.resumo}`}
+            </Texto>
+            <Selo texto={a.status_nome} cor={cor(a.status)} />
+          </View>
+          {a.retorno && a.status !== 'APLICADA' ? (
+            <Texto variante="legenda" tom="fraco">
+              {a.retorno}
+            </Texto>
+          ) : null}
+        </View>
+      ))}
+    </Secao>
+  );
+}
+
 function Historico({ eventos }: { eventos: EventoSolicitacao[] }) {
   const cores = useCores();
   return (
@@ -339,8 +366,23 @@ function Acoes({ sol, ocupado, aoAbrir, aoExecutar }: { sol: Solicitacao; ocupad
   if (sol.pode_lancar) {
     botoes.push(
       <Botao
+        key="solides"
+        titulo="Gravar na Sólides agora"
+        icone="cloud-upload-outline"
+        tamanho="md"
+        carregando={ocupado}
+        onPress={() =>
+          Alert.alert('Gravar na Sólides?', 'Os horários da solicitação vão para o ponto na Sólides (incluir a batida que falta ou corrigir a errada). Nada é removido sozinho.', [
+            { text: 'Voltar', style: 'cancel' },
+            { text: 'Gravar', onPress: () => aoExecutar({ acao: 'solides' }) },
+          ])
+        }
+      />,
+    );
+    botoes.push(
+      <Botao
         key="lancar"
-        titulo="Marcar ajuste lançado no ponto"
+        titulo="Já lancei à mão: marcar como lançado"
         icone="checkmark-done"
         variante="secundario"
         tamanho="md"
@@ -397,7 +439,14 @@ function FolhaAprovar({ sol, aberta, ocupado, aoFechar, aoEnviar }: { sol: Solic
     <Folha aberta={aberta} titulo="Aprovar a solicitação" aoFechar={aoFechar}>
       <Campo rotulo="Mensagem ao colaborador (opcional)" value={texto} onChangeText={setTexto} multiline maxLength={2000} placeholder="Ex.: Ajuste aprovado." />
       {sol.tipo === 'AJUSTE' ? (
-        <Alternar rotulo="Já lancei o ajuste no ponto" valor={ajustado} aoMudar={setAjustado} />
+        <>
+          {!ajustado ? (
+            <Texto variante="legenda" tom="suave">
+              Ao aprovar, os horários vão direto para a Sólides (incluir a batida que falta ou corrigir a errada) e aparecem em Ajustes de ponto. Nada é removido sozinho.
+            </Texto>
+          ) : null}
+          <Alternar rotulo="Já lancei o ajuste no ponto à mão (não gravar na Sólides)" valor={ajustado} aoMudar={setAjustado} />
+        </>
       ) : (
         <Alternar rotulo={`Guardar nos documentos do colaborador (${sol.tipo === 'ATESTADO' ? 'Atestados' : 'Declarações'})`} valor={arquivar} aoMudar={setArquivar} />
       )}

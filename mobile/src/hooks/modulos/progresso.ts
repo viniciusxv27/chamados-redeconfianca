@@ -31,6 +31,5 @@ export const useLiberarProgresso = () => useMudar((liberado: boolean) => progres
 export const useTrilhasProgresso = () => useMudar((ids: number[]) => progresso.trilhas(ids));
 export const useAtualizarResultado = () => useMudar((_: void) => progresso.atualizarResultado());
 export const useSalvarLancamentos = (id: number) => useMudar((corpo: CorpoLancamentos) => progresso.salvar(id, corpo));
-export const useAdvertencia = (id: number) => useMudar((corpo: { data: string; motivo: string } | { apagar: number }) => progresso.advertencia(id, corpo));
 export const useDecidirPedido = () =>
   useMudar((v: { pedido: number; decisao: 'PROMOVIDO' | 'NAO_AGORA'; parecer: string }) => progresso.decidir(v.pedido, v.decisao, v.parecer));

@@ -2,7 +2,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
-import { type Acao, email, type Filtro, pedeConectar } from '@/services/modulos/email';
+import { type Acao, email, type Filtro, pedeConectar, TODAS_AS_PASTAS } from '@/services/modulos/email';
 
 export const chavesEmail = {
   tudo: ['m', 'email'] as const,
@@ -12,6 +12,7 @@ export const chavesEmail = {
   mensagem: (pasta: string, uid: number, imagens: boolean) => ['m', 'email', 'mensagem', pasta, uid, imagens] as const,
   conversa: (pasta: string, uid: number) => ['m', 'email', 'conversa', pasta, uid] as const,
   resumo: ['m', 'email', 'resumo'] as const,
+  regras: ['m', 'email', 'regras'] as const,
 };
 
 /** Recarrega o estado quando o servidor pede para conectar de novo (409). */
@@ -40,7 +41,8 @@ export function useLista(f: { pasta: string; busca: string; filtro: Filtro }, at
   // em segundo plano termina, é pedida de novo com `texto` (o mesmo vaivém da web).
   const chave = `${f.pasta}|${f.busca}|${f.filtro}`;
   const [achado, setAchado] = useState({ chave: '', texto: false, feito: true });
-  const procurar = ativo && f.busca.length >= 2;
+  // Em todas as pastas a busca é só no cabeçalho (assunto, remetente, destinatários), como na web.
+  const procurar = ativo && f.busca.length >= 2 && f.pasta !== TODAS_AS_PASTAS;
   const daqui = achado.chave === chave;
   const texto = procurar && daqui && achado.texto;
   const buscando = procurar && !(daqui && achado.feito);
@@ -130,7 +132,39 @@ export function useConectar() {
 
 export function useDesconectar() {
   const recarregar = useRecarregar();
-  return useMutation({ mutationFn: email.desconectar, onSuccess: () => void recarregar() });
+  return useMutation({ mutationFn: (conta?: number) => email.desconectar(conta), onSuccess: () => void recarregar() });
+}
+
+/** Troca a caixa para outro e-mail ligado: tudo do e-mail é lido de novo (outra caixa). */
+export function useTrocarConta() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: email.trocar,
+    onSuccess: (estado) => {
+      cliente.removeQueries({ queryKey: ['m', 'email', 'lista'] });
+      cliente.removeQueries({ queryKey: ['m', 'email', 'mensagem'] });
+      cliente.removeQueries({ queryKey: ['m', 'email', 'conversa'] });
+      cliente.setQueryData(chavesEmail.estado, estado);
+      void cliente.invalidateQueries({ queryKey: chavesEmail.tudo });
+    },
+  });
+}
+
+export function useRegras(ativo = true) {
+  return useQuery({ queryKey: chavesEmail.regras, queryFn: email.regras, enabled: ativo, retry: tentar });
+}
+
+/** Qualquer mudança nas pastas ou regras: pastas, regras e listas são lidas de novo. */
+export function useOrganizar<A, R>(fazer: (a: A) => Promise<R>) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: fazer,
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: chavesEmail.pastas });
+      void cliente.invalidateQueries({ queryKey: chavesEmail.regras });
+      void cliente.invalidateQueries({ queryKey: ['m', 'email', 'lista'] });
+    },
+  });
 }
 
 export function usePreferencias() {
@@ -143,7 +177,7 @@ export function usePreferencias() {
 
 export function useCriarPasta() {
   const cliente = useQueryClient();
-  return useMutation({ mutationFn: email.criarPasta, onSuccess: () => void cliente.invalidateQueries({ queryKey: chavesEmail.pastas }) });
+  return useMutation({ mutationFn: (nome: string) => email.criarPasta(nome), onSuccess: () => void cliente.invalidateQueries({ queryKey: chavesEmail.pastas }) });
 }
 
 /** Ação nas mensagens: lista, pastas, conversa e a mensagem aberta são lidas de novo. */

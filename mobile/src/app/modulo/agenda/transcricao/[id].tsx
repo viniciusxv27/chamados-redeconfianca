@@ -1,7 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, ScrollView, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Alert, Platform, ScrollView, Share, View } from 'react-native';
 
 import { AudioOriginal } from '@/components/modulos/agenda/audio';
 import { dataDoIso, duracao, horaValida, isoDaData } from '@/components/modulos/agenda/datas';
@@ -15,6 +16,7 @@ import {
   useAndamento,
   useAtribuirTarefa,
   useCompartilharTranscricao,
+  useLinkAbertoTranscricao,
   useDescartarTranscricao,
   useImportarImpulso,
   useOpcoesAgenda,
@@ -705,10 +707,14 @@ function FormularioImpulso({
   );
 }
 
-/** Com quem a transcrição é compartilhada (só o dono muda; quem entra na lista recebe aviso). */
+/** Com quem a transcrição é compartilhada (quem criou ou o SUPERADMIN muda; quem entra na lista recebe aviso). */
 function Compartilhar({ t }: { t: DetalheTranscricao }) {
   const opcoes = useOpcoesAgenda();
   const compartilhar = useCompartilharTranscricao(t.id);
+  const link = useLinkAbertoTranscricao(t.id);
+  const aberto = t.link_aberto;
+  const mudarLink = (acao: 'ligar' | 'desligar' | 'novo') =>
+    link.mutate(acao, { onSuccess: (r) => (sucesso(), Alert.alert('Link aberto', r.mensagem)), onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) });
   const atuais = (t.compartilhada_com ?? []).map((p) => p.id);
   const [escolhidos, setEscolhidos] = useState<number[]>(atuais);
   const mudou = escolhidos.length !== atuais.length || escolhidos.some((id) => !atuais.includes(id));
@@ -732,6 +738,49 @@ function Compartilhar({ t }: { t: DetalheTranscricao }) {
             })
           }
         />
+      ) : null}
+      {aberto ? (
+        <View style={{ gap: 8, marginTop: 6 }}>
+          <Texto variante="corpoForte">Link aberto</Texto>
+          <Texto variante="legenda" tom="suave">
+            {aberto.ativo
+              ? `Ligado: quem tiver o endereço lê a transcrição, sem login (sem áudio nem tarefas). Aberto ${aberto.acessos} ${aberto.acessos === 1 ? 'vez' : 'vezes'}.`
+              : 'Desligado. Ligue para mandar a transcrição a quem não tem acesso ao portal (só leitura).'}
+          </Texto>
+          {aberto.ativo && aberto.url ? (
+            <>
+              <Texto variante="legenda" selectable numberOfLines={2}>
+                {aberto.url}
+              </Texto>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <Botao
+                  titulo="Copiar"
+                  icone="copy-outline"
+                  variante="secundario"
+                  tamanho="sm"
+                  onPress={() => void Clipboard.setStringAsync(aberto.url ?? '').then(() => Alert.alert('Copiado', 'O link está na área de transferência.'))}
+                />
+                <Botao titulo="Enviar" icone="share-social-outline" variante="secundario" tamanho="sm" onPress={() => void Share.share({ message: `${t.titulo}: ${aberto.url}` })} />
+                <Botao
+                  titulo="Trocar endereço"
+                  icone="refresh-outline"
+                  variante="secundario"
+                  tamanho="sm"
+                  carregando={link.isPending}
+                  onPress={() =>
+                    Alert.alert('Trocar o endereço?', 'O link antigo deixa de abrir.', [
+                      { text: 'Cancelar', style: 'cancel' },
+                      { text: 'Trocar', onPress: () => mudarLink('novo') },
+                    ])
+                  }
+                />
+                <Botao titulo="Desligar" icone="close-circle-outline" variante="perigo" tamanho="sm" carregando={link.isPending} onPress={() => mudarLink('desligar')} />
+              </View>
+            </>
+          ) : (
+            <Botao titulo="Ligar link aberto" icone="link-outline" variante="secundario" carregando={link.isPending} onPress={() => mudarLink('ligar')} />
+          )}
+        </View>
       ) : null}
     </Secao>
   );

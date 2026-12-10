@@ -224,6 +224,125 @@ def _historico(venda):
             for l in lotes if not l['excluida']]
 
 
+def _por_campo(venda):
+    """Cada campo que já mudou na venda, com a linha do tempo (vendas/views.py ``_historico_por_campo``, 09/12/2026)."""
+    from vendas.models import RegistroAlteracao
+    from vendas.views import _historico_por_campo
+    from vendas import edicao
+    campos = _historico_por_campo(RegistroAlteracao.objects.filter(venda_id=venda.pk, tipo__in=edicao.TIPOS_VENDA))
+    return [{'campo': c['rotulo'], 'item': c['item'], 'tipo': c['tipo'], 'original': c['original'], 'atual': c['atual'],
+             'vezes': c['vezes'],
+             'mudancas': [{'antes': m['antes'], 'depois': m['depois'], 'por': m['quem'], 'quando': dados.iso(m['quando']),
+                           'motivo': m['motivo']} for m in c['mudancas']]}
+            for c in campos]
+
+
+def _lancamento_json(venda):
+    from vendas.views import _lancamento
+    lc = _lancamento(venda)
+    return {'quando': dados.iso(lc['quando']), 'por': lc['quem'], 'data_venda': dados.iso(lc['data_venda']),
+            'pdv': lc['pdv'] or None, 'vendedor': lc['vendedor'] or None}
+
+
+POR_PAGINA_HISTORICO = 20
+
+
+@api_view(['GET'])
+@authentication_classes(AUTH)
+@permission_classes(PERM)
+def historico_geral(request):
+    """GET ?venda=&acao=(lancamento|edicao|exclusao)&usuario=&pdv=&de=&ate=&pagina= — o /vendas/historico/ da web
+    (só SUPERADMIN, 09/12/2026): lançamentos, edições e exclusões juntos, do mais novo para o mais antigo.
+    Mesma conta de vendas/views.py ``historico`` (duas fontes ordenadas pela data, página de 20)."""
+    from django.db.models import Max
+    from django.utils.dateparse import parse_date
+
+    from vendas import edicao
+    from vendas.models import RegistroAlteracao, Venda
+    from vendas.views import _lancamento, _lotes_do_historico
+
+    if not is_superadmin(request.user):
+        return Response({'erro': 'Só o SUPERADMIN vê o histórico geral.'}, status=status.HTTP_403_FORBIDDEN)
+    g = request.query_params
+    f = {k: (g.get(k) or '').strip() for k in ('venda', 'acao', 'usuario', 'pdv', 'de', 'ate')}
+    de, ate = parse_date(f['de']) if f['de'] else None, parse_date(f['ate']) if f['ate'] else None
+
+    qs = RegistroAlteracao.objects.filter(tipo__in=edicao.TIPOS_VENDA)
+    if f['venda'].isdigit():
+        qs = qs.filter(venda_id=int(f['venda']))
+    if f['acao'] == 'exclusao':
+        qs = qs.filter(lote__in=RegistroAlteracao.objects.filter(tipo='VENDA_EXCLUIDA').values('lote'))
+    elif f['acao'] == 'edicao':
+        qs = qs.exclude(tipo='VENDA_EXCLUIDA')
+    if f['usuario']:
+        qs = qs.filter(usuario_nome__icontains=f['usuario'])
+    if f['pdv']:
+        qs = qs.filter(pdv__icontains=f['pdv'])
+    if de:
+        qs = qs.filter(quando__date__gte=de)
+    if ate:
+        qs = qs.filter(quando__date__lte=ate)
+    lotes_qs = qs.values('lote').annotate(ultimo=Max('quando')).order_by('-ultimo')
+    if f['acao'] == 'lancamento':
+        lotes_qs = lotes_qs.none()
+
+    vendas_qs = Venda.objects.select_related('loja', 'vendedor', 'created_by')
+    if f['venda'].isdigit():
+        vendas_qs = vendas_qs.filter(pk=int(f['venda']))
+    if f['usuario']:
+        termo = f['usuario']
+        vendas_qs = vendas_qs.filter(Q(created_by__first_name__icontains=termo) | Q(created_by__last_name__icontains=termo)
+                                     | Q(created_by__email__icontains=termo))
+    if f['pdv']:
+        vendas_qs = vendas_qs.filter(Q(pdv_nome__icontains=f['pdv']) | Q(loja__name__icontains=f['pdv']))
+    if de:
+        vendas_qs = vendas_qs.filter(created_at__date__gte=de)
+    if ate:
+        vendas_qs = vendas_qs.filter(created_at__date__lte=ate)
+    if f['acao'] in ('edicao', 'exclusao'):
+        vendas_qs = vendas_qs.none()
+    vendas_qs = vendas_qs.order_by('-created_at', '-id')
+
+    try:
+        numero = max(1, int(g.get('pagina') or 1))
+    except ValueError:
+        numero = 1
+    total = lotes_qs.count() + vendas_qs.count()
+    paginas = max(1, -(-total // POR_PAGINA_HISTORICO))
+    if numero > paginas:
+        return Response({'resultados': [], 'pagina': numero, 'total': total, 'tem_mais': False})
+    ate_aqui = numero * POR_PAGINA_HISTORICO
+    eventos = ([('edicao', x['ultimo'], x['lote']) for x in lotes_qs[:ate_aqui]]
+               + [('lancamento', v.created_at, v) for v in vendas_qs[:ate_aqui]])
+    eventos.sort(key=lambda e: e[1], reverse=True)
+    eventos = eventos[ate_aqui - POR_PAGINA_HISTORICO:ate_aqui]
+    lotes = {l['lote']: l for l in _lotes_do_historico(qs.filter(lote__in=[e[2] for e in eventos if e[0] == 'edicao']))}
+    ids = [e[2].pk for e in eventos if e[0] == 'lancamento']
+    totais = {v.pk: v for v in Venda.objects.filter(pk__in=ids).prefetch_related('produtos', 'servicos')}
+    itens = []
+    for tipo, _quando, alvo in eventos:
+        if tipo == 'edicao':
+            lote = lotes.get(alvo)
+            if lote:
+                itens.append({
+                    'tipo': 'exclusao' if lote['excluida'] else 'edicao',
+                    'quando': dados.iso(lote['quando']), 'por': lote['usuario_nome'], 'motivo': lote['motivo'],
+                    'venda_id': lote['venda_id'], 'pdv': lote['pdv'] or None, 'resumo': lote.get('resumo') or None,
+                    'linhas': [{'campo': h.rotulo, 'item': getattr(h, 'item', ''), 'antes': h.antes, 'depois': h.depois}
+                               for h in lote['linhas']],
+                })
+            continue
+        v = totais.get(alvo.pk, alvo)
+        lc = _lancamento(alvo)
+        itens.append({
+            'tipo': 'lancamento', 'quando': dados.iso(lc['quando']), 'por': lc['quem'], 'motivo': '',
+            'venda_id': v.pk, 'pdv': lc['pdv'] or None, 'vendedor': lc['vendedor'] or None,
+            'cliente': v.cliente_nome or None, 'total': _num(v.total),
+            'produtos': len(v.produtos.all()), 'servicos': len(v.servicos.all()),
+        })
+    return Response({'resultados': itens, 'pagina': numero, 'total': total, 'tem_mais': numero < paginas})
+
+
 @api_view(['GET'])
 @authentication_classes(AUTH)
 @permission_classes(PERM)
@@ -267,6 +386,9 @@ def venda(request, pk):
         'pagamentos': [{'forma': pg.get_forma_display(), 'valor': _num(pg.valor), 'parcelas': pg.parcelas}
                        for pg in v.pagamentos.all()],
         'historico': _historico(v) if ve_historico else None,
+        # 09/12/2026: o histórico de cada campo (o valor do lançamento e cada troca) e o próprio lançamento.
+        'historico_por_campo': _por_campo(v) if ve_historico else None,
+        'lancamento': _lancamento_json(v) if ve_historico else None,
         'url_web': f'/vendas/{v.pk}/',
     })
 
@@ -517,6 +639,7 @@ urlpatterns = [
     path('lancar/planos-fora/', vendas_lancar.planos_fora, name='vendas_lancar_planos_fora'),
     path('vendas/', vendas, name='vendas_lista'),
     path('vendas/<int:pk>/', venda, name='vendas_detalhe'),
+    path('historico/', historico_geral, name='vendas_historico'),
     path('precos/', precos, name='vendas_precos'),
     path('precos/<int:pk>/', preco, name='vendas_preco'),
     path('clientes/', clientes, name='vendas_clientes'),

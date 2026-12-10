@@ -87,7 +87,13 @@ export type Painel = {
   pessoas: PessoaPainel[];
   visao?: VisaoEquipe;
   resultado_em: string | null;
+  /** Cálculo de todos os consultores (08/12/2026): o painel dispara sozinho e mostra o andamento. */
+  calculo?: AndamentoCalculo;
+  /** O retrato mais antigo, quando todos já têm retrato. */
+  calculado_em?: string | null;
 };
+
+export type AndamentoCalculo = { rodando: boolean; feitos: number; total: number };
 
 export type Lancamentos = {
   ultima_promocao: string | null;
@@ -101,7 +107,8 @@ export type Lancamentos = {
 
 export type JornadaPessoa = Jornada & {
   lancamentos: Lancamentos;
-  advertencias: { id: number; data: string; motivo: string | null; registrado_por: string | null }[];
+  /** Do módulo /advertencias/ (09/12/2026): ``aplicada`` = documento enviado ou assinada (conta na Conduta). */
+  advertencias: { id: number; data: string; motivo: string | null; status?: string; aplicada?: boolean; registrado_por: string | null }[];
   pedidos: PedidoPromocao[];
 };
 
@@ -124,8 +131,9 @@ export const progresso = {
   liberar: (liberado: boolean) => api.post<Ok>(`${BASE}/painel/liberar/`, { liberado }).then((r) => r.data),
   trilhas: (ids: number[]) => api.post<Ok>(`${BASE}/painel/trilhas/`, { trilhas: ids }).then((r) => r.data),
   atualizarResultado: () => api.post<Ok>(`${BASE}/painel/resultado/`).then((r) => r.data),
+  calcularTodos: () => api.post<{ mensagem: string; calculo: AndamentoCalculo }>(`${BASE}/painel/calcular/`).then((r) => r.data),
+  andamentoCalculo: () => api.get<AndamentoCalculo>(`${BASE}/painel/calcular/andamento/`).then((r) => r.data),
   pessoa: (id: number) => api.get<JornadaPessoa>(`${BASE}/pessoa/${id}/`, { timeout: 90_000 }).then((r) => r.data),
   salvar: (id: number, corpo: CorpoLancamentos) => api.post<Ok>(`${BASE}/pessoa/${id}/salvar/`, corpo).then((r) => r.data),
-  advertencia: (id: number, corpo: { data: string; motivo: string } | { apagar: number }) => api.post<Ok>(`${BASE}/pessoa/${id}/advertencia/`, corpo).then((r) => r.data),
   decidir: (pedido: number, decisao: 'PROMOVIDO' | 'NAO_AGORA', parecer: string) => api.post<Ok>(`${BASE}/pedido/${pedido}/decidir/`, { decisao, parecer }).then((r) => r.data),
 };

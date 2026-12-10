@@ -104,16 +104,19 @@ def chamado_resumo(request, t):
     }
 
 
+def anexo_do_comunicado(request, i):
+    """Um anexo do comunicado: tipo (imagem, video, pdf ou documento — Word/Excel desde 09/12/2026), o nome,
+    o rótulo ("Word", "Excel", "PDF"…), o nome do arquivo enviado e o tamanho (vazios nos antigos)."""
+    url = url_absoluta(request, i.image)
+    if not url:
+        return None
+    return {'id': i.pk, 'tipo': i.tipo, 'nome': i.nome, 'url': url, 'rotulo': i.rotulo,
+            'arquivo': i.nome_arquivo or '', 'tamanho': i.tamanho}
+
+
 def anexos_do_comunicado(request, c):
-    """Vídeo e PDF do comunicado (as imagens vão no carrossel): o app abre pelo navegador."""
-    anexos = []
-    for i in c.images.all():
-        if i.e_imagem:
-            continue
-        url = url_absoluta(request, i.image)
-        if url:
-            anexos.append({'id': i.pk, 'tipo': i.tipo, 'nome': i.nome, 'url': url})
-    return anexos
+    """Vídeo, PDF, Word e Excel do comunicado (as imagens vão no carrossel): o app abre dentro dele."""
+    return [a for a in (anexo_do_comunicado(request, i) for i in c.images.all() if not i.e_imagem) if a]
 
 
 def comunicado_resumo(request, c, lidos=None, curtidos=None):

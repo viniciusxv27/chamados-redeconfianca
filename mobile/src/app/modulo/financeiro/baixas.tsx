@@ -1,13 +1,15 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { abrirArquivo, TelaModulo } from '@/components/modulos/comum';
+import { compartilharPlanilha } from '@/components/modulos/mercadinho/formulario';
 import { COR_PAGAR, COR_RECEBER, dataBR, fimDoMes, mesDe, rotuloMes } from '@/components/modulos/financeiro/pecas';
 import { BotaoIcone, Campo, Cartao, Chip, EstadoVazio, Icone, Selo, Texto } from '@/components/ui';
 import { useBaixas, useOpcoesFinanceiro } from '@/hooks/modulos/financeiro';
 import { useCores } from '@/providers/tema';
-import type { TipoTitulo } from '@/services/modulos/financeiro';
+import { mensagemDoErro } from '@/services/api';
+import { financeiro, type TipoTitulo } from '@/services/modulos/financeiro';
 import { reais } from '@/utils/dinheiro';
 
 /** Contas pagas / recebidas (as baixas do mês, como /financeiro/pagas/ e /recebidas/). */
@@ -32,6 +34,20 @@ export default function ListaBaixas() {
   const consulta = useBaixas(tipo, filtro);
   const d = consulta.data;
   const cor = tipo === 'PAGAR' ? COR_PAGAR : COR_RECEBER;
+  const [exportando, setExportando] = useState(false);
+
+  // "Exportar" (08/12/2026): Excel com os filtros da tela e todas as linhas, total sem as estornadas.
+  async function exportar() {
+    setExportando(true);
+    try {
+      const { url, nome } = await financeiro.linkExportacaoBaixas(tipo, filtro);
+      await compartilharPlanilha(url, nome);
+    } catch (e) {
+      Alert.alert('Não deu para exportar', mensagemDoErro(e));
+    } finally {
+      setExportando(false);
+    }
+  }
 
   return (
     <TelaModulo
@@ -40,7 +56,8 @@ export default function ListaBaixas() {
       carregando={consulta.isPending || !mes}
       erro={consulta.error}
       aoAtualizar={() => void consulta.refetch()}
-      atualizando={consulta.isRefetching}>
+      atualizando={consulta.isRefetching}
+      direita={<BotaoIcone icone={exportando ? 'hourglass-outline' : 'download-outline'} rotulo="Exportar em Excel" onPress={() => (exportando || !mes ? undefined : void exportar())} />}>
       {mes ? (
         <View className="flex-row items-center justify-between">
           <BotaoIcone icone="chevron-back" rotulo="Mês anterior" onPress={() => setMes(mesDe(`${mes}-01`, -1))} />

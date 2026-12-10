@@ -152,6 +152,11 @@ export type Solicitacao = SolicitacaoResumo & {
   pode_lancar: boolean;
   pode_comentar: boolean;
   url_web: string;
+  /** 09/12/2026: aprovar um ajuste já grava os horários na Sólides (o DP vê as tentativas). */
+  aprovar_grava_solides?: boolean;
+  ajustes_solides?: { id: number; tipo: string; resumo: string; status: string; status_nome: string; retorno: string | null }[];
+  /** Só na resposta de uma ação: o que a Sólides respondeu (aprovar ajuste / "Gravar na Sólides agora"). */
+  solides?: { ok: boolean; mensagem: string } | null;
 };
 
 export type Formulario = {
@@ -262,7 +267,7 @@ export type CamposSolicitacao = {
 
 export type AcaoSolicitacao =
   | { acao: 'cancelar' | 'comentar' | 'devolver'; texto?: string }
-  | { acao: 'assumir' | 'lancar' }
+  | { acao: 'assumir' | 'lancar' | 'solides' }
   | { acao: 'aprovar'; texto?: string; arquivar?: boolean; ajustado?: boolean };
 
 function formulario(campos: CamposSolicitacao) {
@@ -465,7 +470,14 @@ export type PapeisPonto = {
   configura_faltas: boolean;
   assiduidade: boolean;
   ferias_equipe: boolean;
+  /** Ver a grade da semana (regra única da escala, 09/12/2026); ``escala_edita`` = também edita. */
   escala_equipe: boolean;
+  escala_edita?: boolean;
+  escala_grupos?: boolean;
+  escala_pedidos?: boolean;
+  escala_irregularidades?: boolean;
+  escala_lojas?: boolean;
+  escala_acessos?: boolean;
   ajustes_responsavel: boolean;
   administracao: boolean;
 };
@@ -644,6 +656,28 @@ export type CelulaEscala = {
   volta_almoco: string | null;
   saida: string | null;
   horas: number;
+  /** Dia com alerta de jornada (mais de 8h24). */
+  alerta?: boolean;
+};
+
+export type AlertaEscala = { tipo: string; nivel: string; texto: string; chave: string | null; data: string | null; loja_id: number | null };
+
+/** O que toda linha da grade tem (pessoa com cadastro ou só o nome). */
+export type LinhaEscalaBase = {
+  horas: number;
+  abaixo: boolean;
+  horas_meta: number;
+  pct: number;
+  /** A pessoa pode editar esta linha (as outras só vê). */
+  editavel: boolean;
+  /** GG (gerente da loja) ou GO (gerente operacional). */
+  papel: 'GG' | 'GO' | null;
+  grupo: string | null;
+  cor: string | null;
+  /** A semana veio do grupo de escala (nada salvo ainda). */
+  do_grupo: boolean;
+  alertas: AlertaEscala[];
+  celulas: CelulaEscala[];
 };
 
 export type EscalaEquipe = {
@@ -657,10 +691,23 @@ export type EscalaEquipe = {
   setor: string;
   setores: { id: number; nome: string }[];
   e_global: boolean;
+  pode_editar: boolean;
+  so_ver_algumas: boolean;
   abaixo_da_meta: number;
-  linhas: { colaborador: Pessoa; horas: number; abaixo: boolean; celulas: CelulaEscala[] }[];
+  na_meta: number;
+  pct_na_meta: number;
+  vindas_do_grupo: number;
+  alertas: AlertaEscala[];
+  alertas_resumo: Record<string, number>;
+  alertas_tipos: Record<string, string>;
+  alertas_tem_horario: boolean;
+  /** GG/GO de folga hoje: "não acionar". */
+  gerencia_de_folga: { nome: string; papel: string; setor: string | null }[];
+  sinalizacoes: { id: number; setor: string | null; texto: string; por: string | null; em: string; pode_corrigir: boolean }[];
+  pedidos_dp_semana: number;
+  linhas: (LinhaEscalaBase & { colaborador: Pessoa })[];
   /** Pessoas sem cadastro (só o nome) na semana; ``atrelar`` = usuários PADRÃO do setor dela a que dá para atrelar. */
-  sem_cadastro?: { id: number; nome: string; setor: string | null; horas: number; abaixo: boolean; celulas: CelulaEscala[]; atrelar: { id: number; nome: string }[] }[];
+  sem_cadastro?: (LinhaEscalaBase & { id: number; nome: string; setor: string | null; atrelar: { id: number; nome: string }[] })[];
 };
 
 export type DiaParaSalvar = { data: string; tipo: TipoDiaEscala | ''; entrada?: string; saida_almoco?: string; volta_almoco?: string; saida?: string };
@@ -743,8 +790,10 @@ export const pontoGestao = {
     const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/escala/sem-cadastro/${id}/atrelar/`, { usuario, setor });
     return data;
   },
-  async salvarEscala(inicio: string, colaborador: number, setor: string, dias: DiaParaSalvar[]) {
-    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/escala/salvar/`, { inicio, colaborador, setor, dias });
+  /** ``quem``: o id do colaborador, ou {avulsa: id} para a pessoa sem cadastro (só o nome). */
+  async salvarEscala(inicio: string, quem: number | { avulsa: number }, setor: string, dias: DiaParaSalvar[]) {
+    const alvo = typeof quem === 'number' ? { colaborador: quem } : { avulsa: quem.avulsa };
+    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/escala/salvar/`, { inicio, ...alvo, setor, dias });
     return data;
   },
   async replicarEscala(inicio: string, setor: string) {

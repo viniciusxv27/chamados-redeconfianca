@@ -161,6 +161,13 @@ function Formulario({ conta }: { conta: ContaEmail }) {
             </View>
 
             <View style={{ gap: 10 }}>
+              <Texto variante="titulo3">Organizar</Texto>
+              <Botao titulo="Pastas e subpastas" variante="secundario" icone="folder-open-outline" onPress={() => router.push('/modulo/email/pastas' as never)} />
+              <Botao titulo="Regras de pasta" variante="secundario" icone="funnel-outline" onPress={() => router.push('/modulo/email/regras' as never)} />
+              <Botao titulo="Seus e-mails (trocar ou adicionar)" variante="secundario" icone="people-outline" onPress={() => router.push('/modulo/email/contas' as never)} />
+            </View>
+
+            <View style={{ gap: 10 }}>
               <Texto variante="titulo3">Nova pasta</Texto>
               <Campo icone="folder-outline" placeholder="Nome da pasta" value={novaPasta} onChangeText={setNovaPasta} maxLength={80} />
               <Botao
@@ -188,7 +195,7 @@ function Formulario({ conta }: { conta: ContaEmail }) {
               icone="log-out-outline"
               carregando={desconectar.isPending}
               onPress={() =>
-                Alert.alert('Desconectar o e-mail?', 'A senha é apagada do portal (no app e na web). Para ler de novo, é só conectar com a senha.', [
+                Alert.alert(`Desconectar ${conta.email}?`, 'A senha deste e-mail é apagada do portal (no app e na web); se houver outro e-mail ligado, a caixa passa para ele. Para ler de novo, é só conectar com a senha.', [
                   { text: 'Cancelar', style: 'cancel' },
                   {
                     text: 'Desconectar',

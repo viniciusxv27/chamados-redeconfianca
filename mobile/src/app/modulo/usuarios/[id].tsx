@@ -139,6 +139,7 @@ function Dados({ u }: { u: UsuarioDetalhe }) {
         <Linha icone="mail-outline" rotulo="E-mail" valor={u.email} />
         <Linha icone="call-outline" rotulo="Telefone" valor={u.telefone ?? 'Não informado'} fraco={!u.telefone} />
         <Linha icone="business-outline" rotulo="Setor principal" valor={u.setor_principal ?? 'Sem setor'} fraco={!u.setor_principal} />
+        <Linha icone="briefcase-outline" rotulo="Empresa de contratação" valor={u.empresa_contratacao || 'Não informada'} fraco={!u.empresa_contratacao} />
         {setores.length ? <Linha icone="git-branch-outline" rotulo="Outros setores" valor={setores.join(', ')} /> : null}
         <Linha icone="shield-outline" rotulo="Hierarquia" valor={u.hierarquia_nome} />
         {u.admissao ? <Linha icone="calendar-outline" rotulo="Admissão" valor={dataCurta(u.admissao) ?? '—'} /> : null}

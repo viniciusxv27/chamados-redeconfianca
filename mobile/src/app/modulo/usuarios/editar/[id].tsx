@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 
 import { AvisoErro, AvisoOk, escolherArquivos, Folha } from '@/components/chamados/folha';
+import { CampoEmpresa } from '@/components/modulos/usuarios/empresa';
 import { EsqueletoBloco } from '@/components/modulos/comum';
 import { dataCurta, dataIso, mascaraData } from '@/components/modulos/usuarios/pecas';
 import { BarraDetalhe, Botao, Campo, Cartao, Chip, EstadoErro, Icone, Pressionavel, Tela, Texto } from '@/components/ui';
@@ -52,6 +53,7 @@ function Formulario({ id, e }: { id: number; e: EdicaoUsuario }) {
     retorno: dataCurta(e.valores.retorno_afastamento) ?? '',
     feriasDe: dataCurta(e.valores.ferias_inicio) ?? '',
     feriasAte: dataCurta(e.valores.ferias_fim) ?? '',
+    empresa: e.valores.empresa_contratacao ?? '',
   }));
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -87,6 +89,7 @@ function Formulario({ id, e }: { id: number; e: EdicaoUsuario }) {
         retorno_afastamento: retorno,
         ferias_inicio: de,
         ferias_fim: ate,
+        ...(e.valores.empresa_contratacao !== undefined ? { empresa_contratacao: v.empresa.trim() } : {}),
       },
       {
         onSuccess: (r) => {
@@ -122,6 +125,7 @@ function Formulario({ id, e }: { id: number; e: EdicaoUsuario }) {
           </Texto>
           <Campo rotulo="E-mail (login)" value={v.email} onChangeText={(email) => mudar({ email })} keyboardType="email-address" autoCapitalize="none" editable={!travado} />
           <Campo rotulo="Telefone" value={v.telefone} onChangeText={(telefone) => mudar({ telefone })} keyboardType="phone-pad" editable={!travado} />
+          <CampoEmpresa valor={v.empresa} aoMudar={(empresa) => mudar({ empresa })} sugestoes={e.opcoes.empresas_contratacao ?? []} editavel={!travado} />
         </Cartao>
 
         <Cartao style={{ padding: 16, gap: 14 }}>

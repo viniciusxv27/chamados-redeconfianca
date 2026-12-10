@@ -242,7 +242,12 @@ function Gestao({ papeis }: { papeis: ResumoPonto['gestao'] }) {
     { chave: 'faltas', icone: 'alert-circle-outline', titulo: 'Faltas da semana', detalhe: 'Por loja, e o alerta no WhatsApp', rota: '/modulo/ponto/faltas', cor: estado.perigo },
     { chave: 'assiduidade', icone: 'stats-chart-outline', titulo: 'Assiduidade', detalhe: 'Absenteísmo e marcação correta mês a mês', rota: '/modulo/ponto/assiduidade', cor: '#14B8A6' },
     { chave: 'ferias_equipe', icone: 'sunny-outline', titulo: 'Férias da equipe', detalhe: 'Quem está de férias, vencidas e programadas', rota: '/modulo/ponto/ferias-equipe', cor: '#14B8A6' },
-    { chave: 'escala_equipe', icone: 'grid-outline', titulo: 'Escala da loja', detalhe: 'Montar a semana e replicar a anterior', rota: '/modulo/ponto/escala-equipe', cor: '#8B5CF6' },
+    { chave: 'escala_equipe', icone: 'grid-outline', titulo: papeis.escala_edita ? 'Escala da semana' : 'Escala da semana (ver)', detalhe: papeis.escala_edita ? 'Montar a semana, alertas e o que o DP pediu' : 'A escala das lojas liberadas para você', rota: '/modulo/ponto/escala-equipe', cor: '#8B5CF6' },
+    { chave: 'escala_grupos', icone: 'albums-outline', titulo: 'Grupos de escala', detalhe: 'Horários de cada loja, carga e revezamento', rota: '/modulo/ponto/escala-grupos', cor: '#8B5CF6' },
+    { chave: 'escala_pedidos', icone: 'git-pull-request-outline', titulo: 'Pedidos ao DP', detalhe: 'Escalas diferentes do grupo, para ajustar na Sólides', rota: '/modulo/ponto/escala-pedidos', cor: '#8B5CF6' },
+    { chave: 'escala_irregularidades', icone: 'warning-outline', titulo: 'Irregularidades da escala', detalhe: 'Alertas por loja e sinalizar a loja', rota: '/modulo/ponto/escala-irregularidades', cor: estado.perigo },
+    { chave: 'escala_lojas', icone: 'storefront-outline', titulo: 'Horário das lojas', detalhe: 'Rua ou shopping, abrir e fechar de cada dia', rota: '/modulo/ponto/escala-lojas', cor: '#8B5CF6' },
+    { chave: 'escala_acessos', icone: 'key-outline', titulo: 'Acessos da escala', detalhe: 'Quem vê e quem edita cada parte', rota: '/modulo/ponto/escala-acessos', cor: '#6B7280' },
   ];
   const visiveis = itens.filter((i) => papeis[i.chave]);
   return (

@@ -162,6 +162,8 @@ def detalhe(request, pk):
         'ferias_inicio': dados.iso(u.vacation_start_date) if u.status == 'FERIAS' else None,
         'ferias_fim': dados.iso(u.vacation_end_date) if u.status == 'FERIAS' else None,
         'superadmin': bool(u.is_superuser or u.hierarchy == 'SUPERADMIN'),
+        # 09/12/2026: "Empresa de contratação" em destaque no perfil, perto da loja/filial.
+        'empresa_contratacao': getattr(u, 'empresa_contratacao', '') or None,
         'url_web': f'/users/manage/users/{u.pk}/profile/',
     })
     return Response(item)

@@ -20,7 +20,7 @@ import {
 } from '@/hooks/consultas';
 import { mensagemDoErro } from '@/services/api';
 import { useCores } from '@/providers/tema';
-import { dataHora, tempoRelativo } from '@/utils/formatar';
+import { dataHora, tamanhoArquivo, tempoRelativo } from '@/utils/formatar';
 
 export default function DetalheComunicado() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -132,10 +132,15 @@ export default function DetalheComunicado() {
                   {data.anexos.map((anexo) => (
                     <Botao
                       key={anexo.id}
-                      titulo={anexo.tipo === 'pdf' ? `Abrir PDF: ${anexo.nome}` : `Assistir: ${anexo.nome}`}
+                      titulo={
+                        anexo.tipo === 'video'
+                          ? `Assistir: ${anexo.nome}`
+                          : `Abrir ${anexo.rotulo ?? (anexo.tipo === 'pdf' ? 'PDF' : 'arquivo')}: ${anexo.nome}${anexo.tamanho ? ` (${tamanhoArquivo(anexo.tamanho)})` : ''}`
+                      }
                       variante="secundario"
-                      icone={anexo.tipo === 'pdf' ? 'document-text-outline' : 'play-circle-outline'}
-                      onPress={() => void abrirArquivo(anexo.url, anexo.nome)}
+                      icone={anexo.tipo === 'video' ? 'play-circle-outline' : anexo.tipo === 'documento' ? (anexo.rotulo === 'Word' ? 'document-outline' : 'grid-outline') : 'document-text-outline'}
+                      // O nome do arquivo enviado (com a extensão) faz o visualizador saber o tipo (Word/Excel).
+                      onPress={() => void abrirArquivo(anexo.url, anexo.arquivo || anexo.nome)}
                     />
                   ))}
                 </View>

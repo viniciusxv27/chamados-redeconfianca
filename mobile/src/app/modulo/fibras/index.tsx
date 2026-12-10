@@ -276,7 +276,7 @@ export default function ListaFibras() {
             {vendas.length ? (
               vendas.map((v, i) => (
                 <Entrada key={v.id} indice={i % 10}>
-                  <CartaoVendaFibra venda={v} />
+                  <CartaoVendaFibra venda={v} podeMudarAgenda={Boolean(pode?.status)} aoGravar={recarregar} />
                 </Entrada>
               ))
             ) : (

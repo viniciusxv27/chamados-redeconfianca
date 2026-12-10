@@ -42,7 +42,7 @@ from rest_framework.response import Response
 from .. import dados
 from ..arquivos import link, registrar
 from ..autenticacao import TokenMobileAuthentication
-from . import ponto_ajustes, ponto_bater, ponto_gestao
+from . import ponto_ajustes, ponto_bater, ponto_escala, ponto_gestao
 from . import ponto_relogio as relogio
 from .ponto_comum import PERM, PERM_NA_JORNADA
 
@@ -158,6 +158,11 @@ def _detalhe(request, sol):
         'pode_analisar': dp and sol.status in (S.ENVIADA, S.EM_ANALISE),
         'pode_assumir': dp and sol.status == S.ENVIADA,
         'pode_lancar': dp and sol.tipo == S.AJUSTE and sol.status == S.APROVADA and not sol.ajustado_no_ponto,
+        # 09/12/2026: aprovar ajuste já grava na Sólides; o que foi tentado aparece em /ponto/ajustes/.
+        'aprovar_grava_solides': sol.tipo == S.AJUSTE,
+        'ajustes_solides': ([{'id': a.pk, 'tipo': a.get_tipo_display(), 'resumo': a.resumo, 'status': a.status,
+                              'status_nome': a.get_status_display(), 'retorno': (a.retorno_solides or '')[:300] or None}
+                             for a in sol.ajustes_solides.all().order_by('-id')[:10]] if dp and sol.tipo == S.AJUSTE else []),
         'pode_comentar': dono or dp,
         'url_web': f'/ponto/solicitacoes/{sol.pk}/',
     }
@@ -337,14 +342,23 @@ def acao(request, pk):
     sol = _solicitacao_visivel(request, pk)
     qual = request.data.get('acao')
     texto = request.data.get('texto', '') or ''
+    solides = None  # {ok, mensagem}: o que a Sólides respondeu (aprovar ajuste / "Gravar na Sólides agora")
     try:
         if qual == 'cancelar':
             servicos.cancelar(sol, request.user, texto)
         elif qual == 'assumir':
             servicos.assumir(sol, request.user)
         elif qual == 'aprovar':
-            servicos.aprovar(sol, request.user, texto, arquivar=_sim(request.data.get('arquivar')),
-                             ajustado=_sim(request.data.get('ajustado')))
+            sol = servicos.aprovar(sol, request.user, texto, arquivar=_sim(request.data.get('arquivar')),
+                                   ajustado=_sim(request.data.get('ajustado')))
+            if sol.tipo == _S().AJUSTE and not sol.ajustado_no_ponto:
+                # 09/12/2026 (como solicitacoes_dp/views.py:acao): aprovar já grava os horários na Sólides.
+                ok, msg = servicos.lancar_na_solides(sol, request.user)
+                solides = {'ok': ok, 'mensagem': msg}
+        elif qual == 'solides':
+            # "Gravar na Sólides agora": a Sólides recusou/estava fora na aprovação (só o DP; regra no serviço).
+            ok, msg = servicos.lancar_na_solides(sol, request.user)
+            solides = {'ok': ok, 'mensagem': msg}
         elif qual == 'devolver':
             servicos.devolver(sol, request.user, texto)
         elif qual == 'lancar':
@@ -355,7 +369,7 @@ def acao(request, pk):
             return Response({'erro': 'Ação desconhecida.', 'erros': ['Ação desconhecida.']}, status=400)
     except servicos.Regra as erro:
         return _erro_regra(erro)
-    return Response(_detalhe(request, _solicitacao_visivel(request, pk)))
+    return Response({**_detalhe(request, _solicitacao_visivel(request, pk)), 'solides': solides})
 
 
 CAIXA_FILTROS = ('pendentes', 'devolvidas', 'lancar', 'aprovadas', 'todas')
@@ -431,4 +445,4 @@ urlpatterns = [
     path('caixa/', caixa, name='ponto_caixa'),
 ]
 
-urlpatterns += ponto_ajustes.urlpatterns + ponto_gestao.urlpatterns
+urlpatterns += ponto_ajustes.urlpatterns + ponto_gestao.urlpatterns + ponto_escala.urlpatterns

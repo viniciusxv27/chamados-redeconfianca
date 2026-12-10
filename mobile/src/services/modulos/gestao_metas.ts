@@ -170,6 +170,8 @@ export type Competencia = CompetenciaResumo & {
   rede: LinhaMeta;
   /** Planilha .xlsx (link assinado, vale 5 min). */
   excel: string;
+  /** "Exportar meta" no modelo METAS-CN (competência fechada e quem edita); null = sem o botão. */
+  excel_metas_cn?: string | null;
   url_web: string;
 };
 

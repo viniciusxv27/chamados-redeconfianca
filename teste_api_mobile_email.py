@@ -275,6 +275,81 @@ try:
         r = jpost(ca, f'{M}/conectar/', {'email': ANA, 'senha': 'outra-senha'})
         t('entrar com a senha nova pelo app volta a ler', r.status_code == 200 and ca.get(f'{M}/lista/').status_code == 200, r.content[:200])  # noqa: F821
 
+        print('\n== PASTAS EM ÁRVORE, CONFIGURAÇÃO E REGRAS (webmail 05 e 09/12/2026) ==')
+        r = jpost(ca, f'{M}/pastas/criar/', {'nome': 'ZZ Fornecedores'})
+        t('criar pasta', r.status_code == 200 and r.json()['id'] == 'ZZ Fornecedores', r.content[:200])  # noqa: F821
+        r = jpost(ca, f'{M}/pastas/criar/', {'nome': 'Boletos', 'pai': 'ZZ Fornecedores'})
+        t('criar subpasta dentro de outra', r.status_code == 200 and r.json()['id'] == 'ZZ Fornecedores/Boletos', r.content[:200])  # noqa: F821
+        d = {p['id']: p for p in ca.get(f'{M}/pastas/').json()['pastas']}
+        t('pastas com a mãe, as filhas e a configuração', d['ZZ Fornecedores/Boletos']['pai'] == 'ZZ Fornecedores'  # noqa: F821
+          and d['ZZ Fornecedores']['filhas'] == 1 and d['ZZ Fornecedores']['config']['contador'] == 'nao_lidas', d.get('ZZ Fornecedores'))
+        r = jpost(ca, f'{M}/pastas/configurar/', {'pasta': 'ZZ Fornecedores', 'cor': '#22c55e', 'contador': 'total', 'escondida': True})
+        t('configurar: cor, número e esconder', r.status_code == 200 and r.json()['config'] == {  # noqa: F821
+            'cor': '#22c55e', 'contador': 'total', 'escondida': True, 'ordem': 0}, r.content[:200])
+        r = jpost(ca, f'{M}/pastas/configurar/', {'pasta': 'INBOX', 'escondida': True})
+        t('a entrada não se esconde (regra da web)', r.status_code == 400)  # noqa: F821
+        r = jpost(ca, f'{M}/pastas/renomear/', {'pasta': 'ZZ Fornecedores', 'nome': 'ZZ Parceiros'})
+        t('renomear leva as subpastas', r.status_code == 200 and r.json()['id'] == 'ZZ Parceiros'  # noqa: F821
+          and 'ZZ Parceiros/Boletos' in SERVIDOR.pastas, r.content[:200])  # noqa: F821
+        r = jpost(ca, f'{M}/pastas/mover/', {'pasta': 'ZZ Parceiros/Boletos', 'pai': ''})
+        t('mover para o primeiro nível', r.status_code == 200 and r.json()['id'] == 'Boletos', r.content[:200])  # noqa: F821
+        r = jpost(ca, f'{M}/pastas/ordenar/', {'pasta': 'Boletos', 'direcao': 'subir'})
+        t('subir entre as irmãs', r.status_code == 200, r.content[:200])  # noqa: F821
+        r = jpost(ca, f'{M}/regras/salvar/', {'remetente': 'Carlos <carlos@fornecedor.com>', 'pasta': 'Boletos', 'aplicar': False})
+        regra = r.json().get('regra') or {}
+        t('regra criada com o remetente limpo', r.status_code == 200 and regra.get('remetente') == 'carlos@fornecedor.com'  # noqa: F821
+          and regra.get('pasta') == 'Boletos' and regra.get('ativa') is True, r.content[:300])
+        r = jpost(ca, f'{M}/regras/salvar/', {'remetente': 'x@y.com', 'pasta': 'INBOX'})
+        t('regra para a própria entrada é recusada', r.status_code == 400)  # noqa: F821
+        r = jpost(ca, f'{M}/regras/salvar/', {'id': regra.get('id'), 'ativa': False})
+        t('pausar a regra', r.status_code == 200 and r.json()['regra']['ativa'] is False)  # noqa: F821
+        j = ca.get(f'{M}/regras/').json()
+        t('lista as regras da conta', [x['id'] for x in j['regras']] == [regra.get('id')], j)  # noqa: F821
+        r = jpost(ca, f'{M}/regras/aplicar/', {})
+        t('aplicar agora sem regra ativa: nada movido', r.status_code == 200 and r.json()['movidas'] == 0, r.content[:200])  # noqa: F821
+        r = jpost(ca, f'{M}/regras/apagar/', {'id': regra.get('id')})
+        t('apagar a regra', r.status_code == 200 and not ca.get(f'{M}/regras/').json()['regras'])  # noqa: F821
+        r = jpost(ca, f'{M}/pastas/apagar/', {'pasta': 'Boletos'})
+        t('apagar pasta vazia', r.status_code == 200 and 'Boletos' not in SERVIDOR.pastas, r.content[:200])  # noqa: F821
+
+        print('\n== BUSCA EM TODAS AS PASTAS ==')
+        SERVIDOR.guardar('Sent', mensagem_texto('ZZ Orçamento Kappa enviado'))  # noqa: F821
+        SERVIDOR.guardar('ZZ Parceiros', mensagem_texto('Kappa: cronograma'))  # noqa: F821
+        cliente.esquecer(ContaEmail.objects.get(usuario=ana).pk)  # noqa: F821
+        j = ca.get(f'{M}/lista/', {'pasta': '*', 'busca': 'kappa'}).json()
+        t('busca em todas as pastas: cada resultado com a pasta', j.get('total') == 2  # noqa: F821
+          and {m['pasta'] for m in j['mensagens']} == {'Sent', 'ZZ Parceiros'}
+          and {m['pasta_nome'] for m in j['mensagens']} == {'Enviados', 'ZZ Parceiros'} and j['tem_mais'] is False, j)
+        j = ca.get(f'{M}/busca-texto/', {'pasta': '*', 'busca': 'kappa'}).json()
+        t('em todas as pastas não procura no texto (só em uma pasta)', j.get('estado') == 'pronto', j)  # noqa: F821
+
+        print('\n== MAIS DE UM E-MAIL ==')
+        SERVIDOR.usuarios['ana.compras@redeconfianca.com.br'] = 'S3nh@-Compras'  # noqa: F821
+        r = jpost(ca, f'{M}/conectar/', {'email': 'ana.compras@redeconfianca.com.br', 'senha': 'S3nh@-Compras'})
+        j = r.json()
+        t('adicionar outro e-mail: a caixa passa para ele e os dois aparecem', r.status_code == 200  # noqa: F821
+          and j['conta']['email'] == 'ana.compras@redeconfianca.com.br' and len(j['contas']) == 2
+          and [c['email'] for c in j['contas'] if c['em_uso']] == ['ana.compras@redeconfianca.com.br'], j.get('contas'))
+        primeira = next(c for c in j['contas'] if c['email'] == ANA)
+        r = jpost(ca, f'{M}/trocar/', {'conta': primeira['id']})
+        t('trocar de e-mail', r.status_code == 200 and r.json()['conta']['email'] == ANA, r.content[:200])  # noqa: F821
+        r = jpost(ca, f'{M}/trocar/', {'conta': 999999999})
+        t('trocar para conta de outra pessoa/inexistente: 400', r.status_code == 400)  # noqa: F821
+        u_doc = SERVIDOR.guardar('INBOX', mensagem_html())  # noqa: F821
+        m = ca.get(f'{M}/mensagem/', {'pasta': 'INBOX', 'uid': u_doc}).json()['mensagem']
+        from api_mobile.arquivos import RESOLVEDORES as _res
+        conta_ana = ContaEmail.objects.get(usuario=ana, email=ANA)  # noqa: F821
+        try:
+            _res['email_anexo'](ana, json.dumps(['INBOX', u_doc, m['anexos'][0]['secao'], conta_ana.pk]))
+            t('anexo pelo link com a conta de onde saiu', True)  # noqa: F821
+        except Exception as exc:  # noqa: BLE001
+            t('anexo pelo link com a conta de onde saiu', False, exc)  # noqa: F821
+        segunda = next(c for c in j['contas'] if c['email'] != ANA)
+        r = jpost(ca, f'{M}/desconectar/', {'conta': segunda['id']})
+        j = r.json()
+        t('desconectar só a outra deixa a aberta', r.status_code == 200 and j['conectado']  # noqa: F821
+          and [c['email'] for c in j['contas']] == [ANA], j.get('contas'))
+
         print('\n== OUTRA PESSOA E DESCONECTAR ==')
         r = cb.get(f'{M}/lista/', {'pasta': 'INBOX'})
         t('quem não conectou não lê caixa nenhuma', r.status_code == 409)  # noqa: F821

@@ -122,6 +122,7 @@ try:
     t('editor edita; links da planilha e do portal', j['pode_editar'] is True and j['pode_fechar'] is True
       and j['pode_reabrir'] is False and '/api/mobile/v1/arquivo/' in j['excel'] and j['url_web'].startswith('/gestao-metas/2099-01/'))
     t('visualizador: sem edição', c_vi.get(f'{M}/2099-01/').json()['pode_editar'] is False)
+    t('aberta: sem "Exportar meta" (METAS-CN só com a competência fechada)', j.get('excel_metas_cn', 'falta') is None)
     t('pilar inválido: 400', c_ed.get(f'{M}/2099-01/', {'pilar': 'xyz'}).status_code == 400)
     t('competência que não existe: 404', c_ed.get(f'{M}/2098-01/').status_code == 404
       and c_ed.get(f'{M}/abc/').status_code == 404)
@@ -169,8 +170,9 @@ try:
         r = post(c_ed, url, {'loja': loja_a.pk, 'pilar': 'movel', 'campos': {'meta': '10001'}})
     j = r.json()
     partes = {mc.colaborador_id: mc.meta for mc in MetaConsultor.objects.filter(competencia=comp, loja=loja_a, pilar='movel')}
-    t('divide entre os CNs (100% e 80%) e a soma bate', r.status_code == 200 and sum(partes.values()) == Decimal('10001')
-      and partes.get(cn2.pk) == Decimal('4000.40') and j['divisao']['consultores'] == 2 and len(j['linha']['divisao']) == 2, r.content[:300])
+    # Desde 07/12/2026 (66510478) a divisão é pelo PESO (% CN): total ÷ soma dos pesos × peso (80% = 0,8 de 1,8).
+    t('divide entre os CNs (100% e 80%) pelo peso e a soma bate', r.status_code == 200 and sum(partes.values()) == Decimal('10001')
+      and abs(partes.get(cn2.pk, 0) - Decimal('10001') * Decimal('0.8') / Decimal('1.8')) <= Decimal('0.01') and j['divisao']['consultores'] == 2 and len(j['linha']['divisao']) == 2, r.content[:300])
     t('visualizador não divide: 403', post(c_vi, url, {'loja': loja_a.pk, 'pilar': 'movel', 'campos': {}}).status_code == 403)
 
     print('\n== PREENCHIMENTO RÁPIDO (view preencher) ==')
@@ -194,6 +196,8 @@ try:
     t('fechada não muda: 409', r.status_code == 409, r.status_code)
     j = c_ed.get(f'{M}/2099-01/').json()
     t('fechada: sem edição e sem reabrir para o editor', j['pode_editar'] is False and j['pode_reabrir'] is False)
+    t('fechada: o editor tem o "Exportar meta" (METAS-CN, 08/12/2026)', '/api/mobile/v1/arquivo/' in (j.get('excel_metas_cn') or ''))
+    t('visualizador não tem o "Exportar meta"', c_vi.get(f'{M}/2099-01/').json().get('excel_metas_cn') is None)
     r = post(c_ed, f'{M}/2099-01/fechar/', {'acao': 'reabrir'})
     comp.refresh_from_db()
     t('editor não reabre (só SUPERADMIN)', r.status_code == 400 and comp.fechada and 'SUPERADMIN' in r.json().get('erro', ''))

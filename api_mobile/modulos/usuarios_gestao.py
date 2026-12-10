@@ -123,8 +123,11 @@ def edicao(request, pk):
             'situacao': alvo.status, 'motivo_inativacao': alvo.inactivation_reason or '',
             'motivo_afastamento': alvo.leave_reason or '', 'retorno_afastamento': _data(alvo.leave_return_date),
             'ferias_inicio': _data(alvo.vacation_start_date), 'ferias_fim': _data(alvo.vacation_end_date),
+            'empresa_contratacao': getattr(alvo, 'empresa_contratacao', '') or '',
         },
         'opcoes': {
+            # Sugestões da "Empresa de contratação" (users/empresas_contratacao.py: as já digitadas, emitentes…).
+            'empresas_contratacao': _empresas(),
             'hierarquias': [{'valor': v, 'rotulo': r} for v, r in request.user.assignable_hierarchy_choices()],
             'setores': [{'id': s.pk, 'nome': s.name} for s in Sector.objects.all().order_by('name')],
             'cargos': list(_job_title_choices(alvo.job_title)),
@@ -202,6 +205,9 @@ def editar(request, pk):
     else:
         alvo.vacation_start_date = None
         alvo.vacation_end_date = None
+    if 'empresa_contratacao' in d:
+        from users.empresas_contratacao import empresa_digitada
+        alvo.empresa_contratacao = empresa_digitada(d.get('empresa_contratacao'))
     alvo.save()   # o sinal do cargo põe/tira dos grupos (communications/cargos.py), como na web
     if 'setores' in d:
         ids = [int(x) for x in (d.get('setores') or []) if str(x).isdigit()]
@@ -261,6 +267,11 @@ def foto(request, pk):
 
 # ── Pré-cadastro ─────────────────────────────────────────────────────────────
 
+def _empresas():
+    from users.empresas_contratacao import contexto_empresas_contratacao
+    return contexto_empresas_contratacao()['empresas_contratacao']
+
+
 def _pre(request, u):
     return {
         'id': u.pk, 'nome': u.full_name or u.email, 'email': u.email, 'setor': u.sector.name if u.sector_id else None,
@@ -284,7 +295,8 @@ def pre_cadastro(request):
             'full_name': d.get('nome') or '', 'email': d.get('email') or '', 'sector': d.get('setor') or '',
             'hierarchy': d.get('hierarquia') or 'PADRAO', 'job_title': d.get('cargo') or '',
             'phone': d.get('telefone') or '', 'admission_date': d.get('admissao') or '',
-            'salary': d.get('salario') or '', 'branch_cnpj': d.get('cnpj_filial') or ''})
+            'salary': d.get('salario') or '', 'branch_cnpj': d.get('cnpj_filial') or '',
+            'empresa_contratacao': d.get('empresa_contratacao') or ''})
         erro = erro_dos_avisos(avisos)
         if erro:
             return _erro(erro)
@@ -305,7 +317,8 @@ def pre_cadastro(request):
         'pode_revisar': bool(quem.can_review_pre_registrations()),
         'documentos_extras': [{'id': x.pk, 'nome': x.name} for x in RequiredDocument.objects.filter(is_active=True)],
         'opcoes': {'hierarquias': [{'valor': v, 'rotulo': r} for v, r in quem.assignable_hierarchy_choices()],
-                   'setores': [{'id': s.pk, 'nome': s.name} for s in Sector.objects.all().order_by('name')]},
+                   'setores': [{'id': s.pk, 'nome': s.name} for s in Sector.objects.all().order_by('name')],
+                   'empresas_contratacao': _empresas()},
     })
 
 

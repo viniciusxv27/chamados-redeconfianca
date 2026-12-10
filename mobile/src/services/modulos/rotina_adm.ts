@@ -281,6 +281,79 @@ export type Destaque = {
 
 export type Mensagem = { mensagem: string };
 
+// ── Chips e Películas com os consultores (Visão Guardião, 09/12/2026) ──────
+export type ItemChip = {
+  id: number;
+  tipo: 'CHIP' | 'PELICULA';
+  tipo_nome: string;
+  codigo: string;
+  descricao: string;
+  quantidade: number;
+  consultor: { id: number; nome: string } | null;
+  situacao: 'COM_CONSULTOR' | 'VENDIDO' | 'DEVOLVIDO' | 'DIVERGENTE';
+  situacao_nome: string;
+  motivo: string;
+  motivo_nome: string;
+  detalhe: string;
+  entregue_em: string | null;
+  entregue_por: string;
+  observacao: string;
+  venda_id: string;
+  venda_data: string | null;
+  venda_vendedor: string;
+  venda_nf: string;
+  conferido_em: string | null;
+};
+
+export type TotaisChips = { total: number; em_maos: number; vendidos: number; divergentes: number; devolvidos: number };
+
+export type FiltroChips = { loja?: number | null; consultor?: number | null; tipo?: string; situacao?: string; motivo?: string; busca?: string };
+
+export type Chips = {
+  loja: Loja | null;
+  gestor: boolean;
+  lojas: Loja[];
+  tipos: Opcao[];
+  situacoes: Opcao[];
+  motivos: Opcao[];
+  resolucoes: Opcao[];
+  pode_registrar: boolean;
+  consultores: { id: number; nome: string }[];
+  totais: TotaisChips | null;
+  totais_filtro?: TotaisChips;
+  resumo: ({ consultor: { id: number; nome: string } | null } & { recebidos: number; vendidos: number; em_maos: number; divergentes: number; devolvidos: number; chips: number; peliculas: number })[];
+  itens: ItemChip[];
+  itens_total: number;
+  limite?: number;
+  divergentes: ItemChip[];
+  ultima_conferencia?: string | null;
+  conferindo?: boolean;
+  url_web?: string;
+};
+
+export type EntregaChips = {
+  loja?: number | null;
+  consultor: number;
+  data?: string;
+  observacao?: string;
+  /** CHIP | PELICULA com `codigos` (um por linha), ou modo "quantidade" (película sem serial). */
+  tipo?: string;
+  codigos?: string;
+  modo?: 'quantidade';
+  descricao?: string;
+  quantidade?: number;
+};
+
+export type AcaoChips = {
+  loja?: number | null;
+  acao: 'transferir' | 'devolver' | 'baixar' | 'tratar';
+  itens: number[];
+  para?: number;
+  quantidade?: number;
+  resolucao?: string;
+  observacao?: string;
+};
+
 /** Só os parâmetros com valor (loja/pessoa/mes/semana vazios não vão). */
 function params(p: Record<string, string | number | null | undefined>) {
   return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== ''));
@@ -367,6 +440,22 @@ export const rotinaAdm = {
   },
   async regularizar(contagemId: number, campos: { pessoa?: number; mes?: string; regularizacao: string }) {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/contagem/${contagemId}/regularizar/`, campos);
+    return data;
+  },
+  async chips(f: FiltroChips) {
+    const { data } = await api.get<Chips>(`${BASE}/guardiao/chips/`, { params: params({ ...f }), timeout: 45000 });
+    return data;
+  },
+  async chipsEntregar(campos: EntregaChips) {
+    const { data } = await api.post<Mensagem>(`${BASE}/guardiao/chips/entregar/`, campos);
+    return data;
+  },
+  async chipsAcao(campos: AcaoChips) {
+    const { data } = await api.post<Mensagem>(`${BASE}/guardiao/chips/acao/`, campos);
+    return data;
+  },
+  async chipsConferir(loja?: number | null) {
+    const { data } = await api.post<Mensagem>(`${BASE}/guardiao/chips/conferir/`, params({ loja }), { timeout: 120000 });
     return data;
   },
   async missao(campos: { acao: 'nova' | 'mover' | 'excluir'; pessoa?: number; mes?: string; titulo?: string; prazo?: string; origem?: string; missao?: number; status?: string }) {

@@ -207,6 +207,18 @@ try:
         t('filtro do cartão da faixa (assertividade Alta)', ids(r) == ['ZZAPPFIB-2'], ids(r))
         r = ci.get(f'{M}/lista/', {**Q, 'busca': 'empresa tres'})
         t('busca livre sem acento/caixa', ids(r) == ['ZZAPPFIB-3'], ids(r))
+        r = ci.get(f'{M}/lista/', {**Q, 'busca': '111.222.333-44'})
+        t('CPF colado com pontos acha o CPF só com números (08/12/2026)', ids(r) == ['ZZAPPFIB-1'], ids(r))
+        r = ci.get(f'{M}/lista/', {**Q, 'busca': '11122233344'})
+        t('e o CPF só com números também', ids(r) == ['ZZAPPFIB-1'], ids(r))
+        Fibra.objects.filter(pk__in=[f1.pk, f3.pk]).update(status_cruzamento='Não localizada')
+        Fibra.objects.filter(pk=f3.pk).update(status_manual=True)
+        from fibras import quadro as _quadro
+        _quadro.invalidar()   # .update() não passa pelo sinal que sobe a versão do cache do quadro
+        r = ci.get(f'{M}/lista/', {**Q, 'val': 'cruz|Não localizada', 'busca': 'zz'})
+        t('cartão "Não localizadas" deixa de fora a resolvida à mão (10/12/2026)', ids(r) == ['ZZAPPFIB-1'], ids(r))
+        Fibra.objects.filter(pk__in=[f1.pk, f3.pk]).update(status_cruzamento='', status_manual=False)
+        _quadro.invalidar()
         r = ci.get(f'{M}/lista/', {**Q, 'b2b': '1'})
         t('filtro B2B', ids(r) == ['ZZAPPFIB-3'], ids(r))
         r = ci.get(f'{M}/lista/', {'venda': 'ZZAPPFIB', 'de': hoje.isoformat(), 'ate': hoje.isoformat()})

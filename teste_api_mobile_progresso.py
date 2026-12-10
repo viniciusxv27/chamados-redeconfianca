@@ -146,6 +146,14 @@ try:
     print('\n== PAINEL DO SUPERADMIN ==')
     j = c_sa.get(f'{M}/painel/').json()
     pc = next((p for p in j['pessoas'] if p['id'] == cn.pk), None)
+    t('painel traz o andamento do "Calcular todos" (08/12/2026)', set(j.get('calculo') or {}) == {'rodando', 'feitos', 'total'}
+      and 'calculado_em' in j, j.get('calculo'))
+    with mock.patch('carreira.retratos.calcular_em_segundo_plano', return_value=True) as calc:
+        r = c_sa.post(f'{M}/painel/calcular/')
+    t('"Calcular todos" dispara o cálculo (thread simulada)', r.status_code == 200 and calc.called and 'Calculando' in r.json()['mensagem'],
+      r.content[:200])
+    t('andamento do cálculo: só o SUPERADMIN', c_sa.get(f'{M}/painel/calcular/andamento/').status_code == 200
+      and c_cn.get(f'{M}/painel/calcular/andamento/').status_code == 403 and c_cn.post(f'{M}/painel/calcular/').status_code == 403)
     t('painel: consultores do quadro com o último retrato', j['liberado'] is True and pc and pc['cumpridos'] == 4
       and pc['total'] == 7 and len(pc['requisitos']) == 7 and not any(p['id'] == fora.pk for p in j['pessoas']), j.get('pessoas'))
     t('painel: ordenado por cumpridos', [p['id'] for p in j['pessoas']][:1] == [cn.pk])

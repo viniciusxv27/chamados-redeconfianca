@@ -67,6 +67,159 @@ export function irParaEscrever(params: Record<string, string | number | undefine
   router.push({ pathname: '/modulo/email/escrever' as Href as never, params: limpo });
 }
 
+// ── Pastas em árvore (webmail 09/12/2026) ─────────────────────────────────
+
+/** O número ao lado da pasta pela configuração dela (não lidas, total ou nenhum). */
+export function numeroDaPasta(p: Pasta) {
+  const qual = p.config?.contador ?? 'nao_lidas';
+  if (qual === 'nenhum') return 0;
+  if (qual === 'total') return p.total;
+  return p.papel === 'enviados' || p.papel === 'lixeira' ? 0 : p.nao_lidas;
+}
+
+/** Cor da pasta (configurada) ou a cor da marca. */
+export function corDaPasta(p: Pasta | undefined) {
+  return p?.config?.cor || marca[500];
+}
+
+/** "Fornecedores › Boletos" — o caminho com o separador do servidor trocado. */
+export function caminhoBonito(p: Pasta) {
+  if (p.papel) return p.nome;
+  return p.caminho.split(/[/.]/).filter(Boolean).join(' › ') || p.nome;
+}
+
+/** Ancestrais de uma pasta (da raiz até a mãe). */
+export function maesDe(pastas: Pasta[], id: string) {
+  const porId = new Map(pastas.map((p) => [p.id, p]));
+  const saida: Pasta[] = [];
+  let atual = porId.get(id);
+  const visto = new Set<string>();
+  while (atual?.pai && !visto.has(atual.pai)) {
+    visto.add(atual.pai);
+    const mae = porId.get(atual.pai);
+    if (!mae) break;
+    saida.unshift(mae);
+    atual = mae;
+  }
+  return saida;
+}
+
+/**
+ * As pastas do menu: subpastas recolhidas até abrir a mãe (`abertas`), escondidas fora (a não ser
+ * `mostrarEscondidas`). A ordem é a do servidor (árvore, irmãs pela ordem configurada).
+ */
+export function pastasDoMenu(pastas: Pasta[], abertas: Set<string>, mostrarEscondidas = false) {
+  const porId = new Map(pastas.map((p) => [p.id, p]));
+  return pastas.filter((p) => {
+    if (!mostrarEscondidas && p.config?.escondida) return false;
+    let mae = p.pai ? porId.get(p.pai) : undefined;
+    const visto = new Set<string>();
+    while (mae && !visto.has(mae.id)) {
+      visto.add(mae.id);
+      if (!abertas.has(mae.id)) return false;
+      if (!mostrarEscondidas && mae.config?.escondida) return false;
+      mae = mae.pai ? porId.get(mae.pai) : undefined;
+    }
+    return true;
+  });
+}
+
+/** Folha de opções (o menu ⋯ da pasta / da regra): Android só aceita 3 botões no Alert. */
+export function FolhaOpcoes({
+  visivel,
+  titulo,
+  opcoes,
+  aoFechar,
+}: {
+  visivel: boolean;
+  titulo: string;
+  opcoes: { rotulo: string; icone: NomeIcone; perigo?: boolean; desativado?: boolean; aoTocar: () => void }[];
+  aoFechar: () => void;
+}) {
+  const cores = useCores();
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visivel} transparent animationType="slide" onRequestClose={aoFechar}>
+      <Pressionavel onPress={aoFechar} escala={1} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} accessibilityLabel="Fechar">
+        <View />
+      </Pressionavel>
+      <View style={{ maxHeight: '75%', backgroundColor: cores.superficie, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 18, paddingBottom: Math.max(insets.bottom, 16) }}>
+        <Texto variante="titulo3" numberOfLines={1} style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
+          {titulo}
+        </Texto>
+        <ScrollView>
+          {opcoes.map((o) => (
+            <Pressionavel
+              key={o.rotulo}
+              disabled={o.desativado}
+              onPress={() => {
+                aoFechar();
+                o.aoTocar();
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 20, opacity: o.desativado ? 0.4 : 1 }}>
+              <Icone nome={o.icone} tamanho={20} cor={o.perigo ? corEstado.perigo : marca[500]} />
+              <Texto variante="corpo" style={{ color: o.perigo ? corEstado.perigo : cores.texto }}>
+                {o.rotulo}
+              </Texto>
+            </Pressionavel>
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+/** Pede um texto (nome da pasta, novo nome): o Alert.prompt só existe no iOS. */
+export function PedirTexto({
+  visivel,
+  titulo,
+  rotulo,
+  inicial,
+  botao,
+  carregando,
+  aoConfirmar,
+  aoFechar,
+}: {
+  visivel: boolean;
+  titulo: string;
+  rotulo: string;
+  inicial?: string;
+  botao: string;
+  carregando?: boolean;
+  aoConfirmar: (texto: string) => void;
+  aoFechar: () => void;
+}) {
+  const cores = useCores();
+  const insets = useSafeAreaInsets();
+  const [texto, setTexto] = useState(inicial ?? '');
+  const [aberto, setAberto] = useState(false);
+  if (visivel !== aberto) {
+    setAberto(visivel);
+    if (visivel) setTexto(inicial ?? '');
+  }
+  return (
+    <Modal visible={visivel} transparent animationType="fade" onRequestClose={aoFechar}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Pressionavel onPress={aoFechar} escala={1} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} accessibilityLabel="Fechar">
+          <View />
+        </Pressionavel>
+        <View style={{ backgroundColor: cores.superficie, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 14, paddingBottom: Math.max(insets.bottom, 20) }}>
+          <Texto variante="titulo3">{titulo}</Texto>
+          <Campo rotulo={rotulo} value={texto} onChangeText={setTexto} maxLength={80} autoFocus onSubmitEditing={() => texto.trim() && aoConfirmar(texto.trim())} returnKeyType="done" />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Botao titulo="Cancelar" variante="secundario" onPress={aoFechar} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Botao titulo={botao} carregando={carregando} desativado={!texto.trim()} onPress={() => aoConfirmar(texto.trim())} />
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 // ── Item da lista ───────────────────────────────────────────────────────────
 
 export function ItemMensagem({
@@ -134,6 +287,14 @@ export function ItemMensagem({
           <Texto variante="legenda" tom="fraco" numberOfLines={1}>
             {m.previa}
           </Texto>
+        ) : null}
+        {m.pasta_nome ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: comAlfa(marca[500], 0.1) }}>
+            <Icone nome={ICONE_PAPEL[m.papel ?? ''] ?? 'folder-outline'} tamanho={12} cor={marca[500]} />
+            <Texto variante="legenda" tom="marca" style={{ fontSize: 11 }} numberOfLines={1}>
+              {m.pasta_nome}
+            </Texto>
+          </View>
         ) : null}
       </View>
     </Pressionavel>

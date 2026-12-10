@@ -365,6 +365,32 @@ try:
     t('o Caio agora vê a transcrição', cc.get(f'{M}/transcricoes/{t1.pk}/').status_code == 200)
     t('só o dono tem "compartilhar"', ca.get(f'{M}/transcricoes/{t1.pk}/').json()['pode_compartilhar'] is True
       and cc.get(f'{M}/transcricoes/{t1.pk}/').json()['pode_compartilhar'] is False)
+    j = cchefe.get(f'{M}/transcricoes/{t1.pk}/').json()
+    t('SUPERADMIN também compartilha a de outra pessoa (09/12/2026)', j['pode_compartilhar'] is True
+      and [p['id'] for p in j['compartilhada_com']] == [caio.pk], j.get('compartilhada_com'))
+    r = post(cchefe, url, {'user_ids': [caio.pk, bia.pk, ana.pk]})
+    t('SUPERADMIN muda a lista (a dona continua fora dela)', r.status_code == 200
+      and set(t1.shared_with.values_list('pk', flat=True)) == {caio.pk, bia.pk}, r.content[:300])
+
+    print('\n== LINK ABERTO DA TRANSCRIÇÃO ==')
+    link = f'{M}/transcricoes/{t1.pk}/link/'
+    t('link começa desligado', ca.get(f'{M}/transcricoes/{t1.pk}/').json()['link_aberto'] == {
+        'ativo': False, 'url': None, 'acessos': 0, 'ligado_em': None})
+    t('quem só recebeu não mexe no link: 404', post(cb, link, {'acao': 'ligar'}).status_code == 404)
+    t('ação inválida: 400', post(ca, link, {'acao': 'x'}).status_code == 400)
+    r = post(ca, link, {'acao': 'ligar'})
+    la = r.json()['transcricao']['link_aberto'] if r.status_code == 200 else {}
+    t('ligar: devolve o endereço /agenda/t/<token>/', r.status_code == 200 and la.get('ativo')
+      and '/agenda/t/' in (la.get('url') or ''), r.content[:300])
+    caminho = '/' + la.get('url', '').split('/', 3)[-1]
+    t('o link abre sem login', Client().get(caminho).status_code == 200, caminho)
+    r = post(cchefe, link, {'acao': 'novo'})
+    nova = r.json()['transcricao']['link_aberto']['url']
+    t('SUPERADMIN troca o endereço: o antigo não abre mais', r.status_code == 200 and nova != la.get('url')
+      and Client().get(caminho).status_code == 404)
+    r = post(ca, link, {'acao': 'desligar'})
+    t('desligar: o endereço não abre', r.status_code == 200 and r.json()['transcricao']['link_aberto']['ativo'] is False
+      and Client().get('/' + nova.split('/', 3)[-1]).status_code == 404)
 
     print('\n== NADA SAIU ==')
     t('webpush de verdade nunca foi chamado', m_webpush.call_count == 0)

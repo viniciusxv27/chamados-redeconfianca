@@ -158,9 +158,13 @@ def _estado(request):
         'dominio': (dominios or [''])[0],
         'dominios': dominios,
         'conta': None,
+        # Mais de um e-mail por pessoa (webmail 08/12/2026): a lista para trocar no topo da caixa.
+        'contas': [{'id': c.pk, 'email': c.email, 'em_uso': bool(conta and c.pk == conta.pk),
+                    'senha_recusada': c.senha_recusada} for c in web._contas(request)],
     }
     if conta is not None:
         saida['conta'] = {
+            'id': conta.pk,
             'email': conta.email,
             'nome_exibicao': conta.nome_exibicao,
             'assinatura': conta.assinatura,
@@ -194,8 +198,21 @@ def conectar(request):
 
 @api(['POST'])
 def desconectar(request):
-    _resposta, avisos = _rodar(request, web.desconectar, 'POST')
+    """POST {conta?} — sem ``conta``, a aberta (webmail/views.py ``desconectar``: apaga só essa e a caixa
+    passa para a outra ligada)."""
+    conta = request.data.get('conta')
+    _resposta, avisos = _rodar(request, web.desconectar, 'POST', post={'conta': conta} if conta else None)
     return Response({**_estado(request), 'mensagem': next((t for n, t in avisos if n == 'success'), '')})
+
+
+@api(['POST'])
+def trocar(request):
+    """POST {conta} — troca a caixa para outro e-mail já ligado (o nome no topo da caixa na web)."""
+    _resposta, avisos = _rodar(request, web.trocar, 'POST', post={'conta': request.data.get('conta') or ''})
+    erro = next((texto for nivel, texto in avisos if nivel == 'error'), None)
+    if erro:
+        return _erro(erro)
+    return Response(_estado(request))
 
 
 @api(['POST'])
@@ -232,8 +249,83 @@ def pastas(request):
 
 @api(['POST'])
 def criar_pasta(request):
-    nome = str(request.data.get('nome') or '')
-    return _responder(_rodar(request, web.api_criar_pasta, 'POST', post={'nome': nome})[0])
+    """POST {nome, pai?} — ``pai`` = id da pasta-mãe (subpasta, webmail 09/12/2026)."""
+    post = {'nome': str(request.data.get('nome') or ''), 'pai': str(request.data.get('pai') or '')}
+    return _responder(_rodar(request, web.api_criar_pasta, 'POST', post=post)[0])
+
+
+def _pasta_post(request, view, *campos):
+    post = {c: str(request.data.get(c) if request.data.get(c) is not None else '') for c in ('pasta',) + campos}
+    return _responder(_rodar(request, view, 'POST', post=post)[0])
+
+
+@api(['POST'])
+def renomear_pasta(request):
+    """POST {pasta, nome} — regras e configuração seguem a pasta (e as subpastas)."""
+    return _pasta_post(request, web.api_renomear_pasta, 'nome')
+
+
+@api(['POST'])
+def apagar_pasta(request):
+    """POST {pasta} — só vazia; as do sistema ficam protegidas."""
+    return _pasta_post(request, web.api_apagar_pasta)
+
+
+@api(['POST'])
+def mover_pasta(request):
+    """POST {pasta, pai} — ``pai`` vazio = primeiro nível."""
+    return _pasta_post(request, web.api_mover_pasta, 'pai')
+
+
+@api(['POST'])
+def configurar_pasta(request):
+    """POST {pasta, cor, contador (nao_lidas|total|nenhum), escondida} — o "Configurar" da pasta."""
+    d = request.data
+    post = {'pasta': str(d.get('pasta') or ''), 'cor': str(d.get('cor') or ''),
+            'contador': str(d.get('contador') or 'nao_lidas'), 'escondida': '1' if _sim(d.get('escondida')) else '0'}
+    return _responder(_rodar(request, web.api_config_pasta, 'POST', post=post)[0])
+
+
+@api(['POST'])
+def ordenar_pasta(request):
+    """POST {pasta, direcao: subir|descer} — entre as irmãs (as do sistema ficam onde estão)."""
+    return _pasta_post(request, web.api_ordenar_pasta, 'direcao')
+
+
+# ── Regras (e-mails deste endereço ou domínio vão sempre para a pasta X) ──
+
+@api(['GET'])
+def regras(request):
+    return _responder(_rodar(request, web.api_regras)[0])
+
+
+@api(['POST'])
+def regra_salvar(request):
+    """POST {id?, remetente, assunto?, pasta, ativa?, aplicar?}; só {id, ativa} liga/desliga."""
+    d = request.data
+    post = {}
+    if d.get('id'):
+        post['id'] = str(d.get('id'))
+    for campo in ('remetente', 'assunto', 'pasta'):
+        if campo in d:
+            post[campo] = str(d.get(campo) or '')
+    if 'ativa' in d:
+        post['ativa'] = '1' if _sim(d.get('ativa')) else '0'
+    if _sim(d.get('aplicar')):
+        post['aplicar'] = '1'
+    return _responder(_rodar(request, web.api_regra_salvar, 'POST', post=post)[0])
+
+
+@api(['POST'])
+def regra_apagar(request):
+    return _responder(_rodar(request, web.api_regra_apagar, 'POST', post={'id': str(request.data.get('id') or '')})[0])
+
+
+@api(['POST'])
+def regras_aplicar(request):
+    """POST {id?} — "Aplicar agora" ao que já está na caixa de entrada (todas as ativas ou só uma)."""
+    post = {'id': str(request.data.get('id'))} if request.data.get('id') else {}
+    return _responder(_rodar(request, web.api_regras_aplicar, 'POST', post=post)[0])
 
 
 @api(['GET'])
@@ -246,6 +338,10 @@ def lista(request):
 @api(['GET'])
 def busca_texto(request):
     g = request.query_params
+    if g.get('pasta') == cliente.TODAS:
+        # A busca em todas as pastas (webmail 09/12/2026) olha assunto, remetente e destinatários;
+        # o texto só na busca de uma pasta ("Só em <pasta>").
+        return Response({'estado': 'pronto', 'total': 0})
     resposta, _ = _rodar(request, web.api_busca_texto, get={k: g.get(k) for k in ('pasta', 'busca', 'filtro')})
     return _responder(resposta)
 
@@ -278,8 +374,9 @@ def _respostas(m, eu):
     }
 
 
-def _id_anexo(pasta, uid, secao):
-    return json.dumps([pasta, int(uid), secao or ''])
+def _id_anexo(pasta, uid, secao, conta=None):
+    # A conta vai junto: com mais de um e-mail ligado, o link segue valendo para a caixa de onde saiu.
+    return json.dumps([pasta, int(uid), secao or ''] + ([conta.pk] if conta is not None else []))
 
 
 @api(['GET'])
@@ -291,10 +388,10 @@ def mensagem(request):
     def completar(d):
         m = d.get('mensagem') or {}
         m.pop('citacao', None)          # só a web usa (o app cita no servidor, em ``enviar``)
-        for a in m.get('anexos') or []:
-            a['link'] = link(request, 'email_anexo', _id_anexo(pasta, m.get('uid'), a.get('secao')))
-        m['original'] = link(request, 'email_anexo', _id_anexo(pasta, m.get('uid'), ''))
         conta = web._conta(request)
+        for a in m.get('anexos') or []:
+            a['link'] = link(request, 'email_anexo', _id_anexo(pasta, m.get('uid'), a.get('secao'), conta))
+        m['original'] = link(request, 'email_anexo', _id_anexo(pasta, m.get('uid'), '', conta))
         m['respostas'] = _respostas(m, conta.email if conta else '')
         return {'mensagem': m}
     return _responder(resposta, extra=completar)
@@ -486,10 +583,13 @@ def _tipo_seguro(mime):
 
 @registrar('email_anexo')
 def _arquivo(user, obj_id):
-    pasta, uid, secao = json.loads(obj_id)
+    pasta, uid, secao, *resto = json.loads(obj_id)
     if not pode_entrar(user):
         raise PermissionError
-    conta = ContaEmail.objects.filter(usuario=user, senha_recusada=False).select_related('usuario').first()
+    contas = ContaEmail.objects.filter(usuario=user, senha_recusada=False).select_related('usuario')
+    if resto:
+        contas = contas.filter(pk=resto[0])
+    conta = contas.first()
     if conta is None:
         raise PermissionError
     try:
@@ -511,7 +611,17 @@ urlpatterns = [
     path('preferencias/', preferencias, name='m_email_preferencias'),
     path('assinatura/', assinatura, name='m_email_assinatura'),
     path('pastas/', pastas, name='m_email_pastas'),
+    path('trocar/', trocar, name='m_email_trocar'),
     path('pastas/criar/', criar_pasta, name='m_email_criar_pasta'),
+    path('pastas/renomear/', renomear_pasta, name='m_email_renomear_pasta'),
+    path('pastas/apagar/', apagar_pasta, name='m_email_apagar_pasta'),
+    path('pastas/mover/', mover_pasta, name='m_email_mover_pasta'),
+    path('pastas/configurar/', configurar_pasta, name='m_email_configurar_pasta'),
+    path('pastas/ordenar/', ordenar_pasta, name='m_email_ordenar_pasta'),
+    path('regras/', regras, name='m_email_regras'),
+    path('regras/salvar/', regra_salvar, name='m_email_regra_salvar'),
+    path('regras/apagar/', regra_apagar, name='m_email_regra_apagar'),
+    path('regras/aplicar/', regras_aplicar, name='m_email_regras_aplicar'),
     path('lista/', lista, name='m_email_lista'),
     path('busca-texto/', busca_texto, name='m_email_busca_texto'),
     path('mensagem/', mensagem, name='m_email_mensagem'),

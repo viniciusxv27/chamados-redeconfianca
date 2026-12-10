@@ -154,6 +154,15 @@ try:
     from users.models import UserChangeLog
     t('histórico de alterações gravado (auditoria da web)', r.json()['alteracoes'] >= 3
       and UserChangeLog.objects.filter(target=alvo, field='job_title').exists())
+    t('edição traz a empresa de contratação e as sugestões (09/12/2026)', 'empresa_contratacao' in e['valores']
+      and isinstance(e['opcoes'].get('empresas_contratacao'), list))
+    r = post(cadm, f'{M}/{alvo.pk}/editar/', {'empresa_contratacao': '  ZZ EMPRESA   TESTE LTDA '})
+    alvo.refresh_from_db()
+    t('grava a empresa de contratação (espaços limpos)', r.status_code == 200 and alvo.empresa_contratacao == 'ZZ EMPRESA TESTE LTDA')
+    t('perfil mostra a empresa de contratação', cadm.get(f'{M}/{alvo.pk}/').json().get('empresa_contratacao') == 'ZZ EMPRESA TESTE LTDA')
+    r = post(cadm, f'{M}/{alvo.pk}/editar/', {'cargo': alvo.job_title})
+    alvo.refresh_from_db()
+    t('editar sem mandar a empresa não apaga', alvo.empresa_contratacao == 'ZZ EMPRESA TESTE LTDA')
     r = post(cadm, f'{M}/{alvo.pk}/editar/', {'situacao': 'INATIVO', 'motivo_inativacao': 'ZZ saiu'})
     alvo.refresh_from_db()
     t('desativar: inativo e sem login', r.status_code == 200 and alvo.status == 'INATIVO' and alvo.is_active is False
@@ -188,12 +197,14 @@ try:
 
     print('\n== PRÉ-CADASTRO ==')
     r = post(csup, f'{M}/pre-cadastro/', {'nome': 'ZZUg Novo Colaborador', 'email': 'zzug.novo@exemplo-teste.local',
-                                          'setor': s1.pk, 'cargo': 'CONSULTOR', 'telefone': '27900001111'})
+                                          'setor': s1.pk, 'cargo': 'CONSULTOR', 'telefone': '27900001111',
+                                          'empresa_contratacao': 'ZZ EMPRESA PRE LTDA'})
     t('cria o pré-cadastro com o link', r.status_code == 201 and '/users/pre-cadastro/' in (r.json().get('link') or ''),
       (r.status_code, r.content[:300]))
     novo_id = r.json().get('id')
     n = User.objects.get(pk=novo_id)
     t('pendente, sem login', n.pre_registration_status == 'PENDING' and n.is_active is False)
+    t('pré-cadastro grava a empresa de contratação', n.empresa_contratacao == 'ZZ EMPRESA PRE LTDA', n.empresa_contratacao)
     r = post(csup, f'{M}/pre-cadastro/', {'nome': 'Outro', 'email': 'zzug.novo@exemplo-teste.local'})
     t('e-mail repetido: 400 com a mensagem da web', r.status_code == 400 and 'e-mail' in r.json()['erro'], r.content[:300])
     r = post(cadm, f'{M}/pre-cadastro/', {'nome': 'X', 'email': 'zzug.x@exemplo-teste.local', 'hierarquia': 'SUPERADMIN'})

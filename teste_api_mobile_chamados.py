@@ -151,6 +151,13 @@ try:
     ja = ca.get(f'{BASE}/chamados/{tk.pk}/').json()['acoes']
     # PADRÃO também "vê pelo setor" (can_view_sector_tickets), então a web mostra as Ações Rápidas a ele.
     t('quem abriu não assume; responde', not ja['assumir'] and ja['responder'], ja)
+    t('chamado comum: sem "Inserir despesa"', ja.get('despesa', 'falta') is None, ja.get('despesa', 'falta'))
+    from unittest import mock as _mock
+    with _mock.patch('tickets.conta_pagar.e_conta_pagar', return_value=True), \
+            _mock.patch('tickets.conta_pagar.pode_importar', return_value=True):
+        jd = ca.get(f'{BASE}/chamados/{tk.pk}/').json()['acoes']
+    t('Contas a Pagar/Cartão + pagar.editar: "Inserir despesa através deste chamado" (10/12/2026)',
+      jd.get('despesa') == {'pode': True, 'ja': None}, jd.get('despesa'))
     t('dani (fora) não vê o chamado: 404 no detalhe e nas ações', cd.get(f'{BASE}/chamados/{tk.pk}/').status_code == 404
       and post(cd, f'{N}/{tk.pk}/assumir/').status_code == 404)
 

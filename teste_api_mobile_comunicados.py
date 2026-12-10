@@ -175,6 +175,22 @@ try:
     t('texto novo vira HTML e os destinatários trocam', c.message == '<p>Novo texto</p>' and list(c.recipients.all()) == [ana])
     r = post(cchefe, f'{N}/comunicados/{c.pk}/editar/', {'titulo': 'ZZCOM pelo chefe'})
     t('SUPERADMIN edita o de outro', r.status_code == 200)
+    e = cg.get(f'{N}/comunicados/{c.pk}/editar/').json()
+    foto_id = c.images.get().pk
+    t('edição traz os anexos atuais', [a['id'] for a in e.get('anexos', [])] == [foto_id]
+      and e['anexos'][0]['tipo'] == 'imagem', e.get('anexos'))
+    docx = SimpleUploadedFile('ZZ planilha.xlsx', b'PK\x03\x04' + b'0' * 64,
+                              content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    r = cg.post(f'{N}/comunicados/{c.pk}/editar/', {'remover_anexo': str(foto_id), 'anexos': [docx]})
+    tipos = [(a.tipo, a.nome_arquivo) for a in c.images.all()]
+    t('editar: tira a imagem e põe um Excel (09/12/2026)', r.status_code == 200 and tipos == [('documento', 'ZZ planilha.xlsx')],
+      (r.status_code, r.content[:200], tipos))
+    ana_ve = ca.get(f'{BASE}/comunicados/{c.pk}/').json()
+    ax = ana_ve.get('anexos') or [{}]
+    t('detalhe mostra o Excel com rótulo, nome do arquivo e tamanho', ax[0].get('tipo') == 'documento'
+      and ax[0].get('rotulo') == 'Excel' and ax[0].get('arquivo') == 'ZZ planilha.xlsx' and ax[0].get('tamanho'), ax)
+    r = cg.post(f'{N}/comunicados/{c.pk}/editar/', {'anexos': [SimpleUploadedFile('falso.docx', b'nao sou word')]})
+    t('Word falso na edição: 400 com a mensagem da web', r.status_code == 400 and 'Word' in r.json().get('erro', ''), r.content[:200])
 
     print('\n== COMENTÁRIOS ==')
     r = post(ca, f'{N}/comunicados/{c.pk}/comentarios/', {'texto': ''})

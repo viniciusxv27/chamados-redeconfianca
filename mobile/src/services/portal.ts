@@ -237,8 +237,25 @@ export const comunicados = {
     const { data } = await api.get<EdicaoComunicado>(`/n/comunicados/${id}/editar/`);
     return data;
   },
-  async editar(id: number, corpo: Record<string, unknown>) {
-    const { data } = await api.post<{ ok: true; mensagem: string }>(`/n/comunicados/${id}/editar/`, corpo);
+  /** Com `anexos` (novos) ou `remover_anexo` vai em multipart, como a edição da web. */
+  async editar(id: number, corpo: Record<string, unknown>, anexos: ArquivoLocal[] = [], remover: number[] = []) {
+    if (!anexos.length && !remover.length) {
+      const { data } = await api.post<{ ok: true; mensagem: string }>(`/n/comunicados/${id}/editar/`, corpo);
+      return data;
+    }
+    const form = new FormData();
+    for (const [chave, valor] of Object.entries(corpo)) {
+      if (valor === undefined || valor === null) continue;
+      if (Array.isArray(valor)) form.append(chave, valor.join(','));
+      else if (typeof valor === 'boolean') form.append(chave, valor ? '1' : '0');
+      else form.append(chave, String(valor));
+    }
+    for (const r of remover) form.append('remover_anexo', String(r));
+    for (const a of anexos) anexar(form, 'anexos', a);
+    const { data } = await api.post<{ ok: true; mensagem: string }>(`/n/comunicados/${id}/editar/`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 10 * 60_000,
+    });
     return data;
   },
   async excluir(id: number) {

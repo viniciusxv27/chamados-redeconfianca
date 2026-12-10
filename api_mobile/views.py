@@ -448,7 +448,24 @@ def acoes_do_chamado(user, ticket):
                           and ticket.status not in ('FECHADO', 'AGUARDANDO_APROVACAO', 'RESOLVIDO')),
         'editar': user.hierarchy == 'SUPERADMIN',     # tickets.views.ticket_edit_view
         'excluir': user.hierarchy == 'SUPERADMIN',    # tickets.views.ticket_delete_view
+        'despesa': _despesa_do_chamado(user, ticket),
     }
+
+
+def _despesa_do_chamado(user, ticket):
+    """"Inserir despesa através deste chamado" (tickets/conta_pagar.py, 10/12/2026): Contas a Pagar e Compras no
+    Cartão, só para quem lança contas a pagar no Financeiro (pagar.editar). O pop-up (plano de contas, parcelas,
+    rateio) é o da web: o app abre o chamado no portal. ``ja`` = o título que já saiu do chamado."""
+    try:
+        from tickets import conta_pagar as cp
+        if not cp.e_conta_pagar(ticket) or not cp.pode_importar(user):
+            return None
+        ja = cp.titulo_importado(ticket)
+    except Exception:  # noqa: BLE001 — o detalhe do chamado nunca cai por causa do botão
+        return None
+    from django.urls import reverse
+    return {'pode': True, 'ja': ({'id': ja.pk, 'rotulo': cp._numero_do_titulo(ja),
+                                  'url_web': reverse('financeiro:titulo', args=[ja.pk])} if ja else None)}
 
 
 def detalhe_do_chamado(request, ticket):

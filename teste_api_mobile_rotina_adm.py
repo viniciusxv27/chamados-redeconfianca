@@ -335,6 +335,40 @@ try:
         t('Guardiões em Destaque com a pessoa marcada', r.status_code == 200 and j['minha'] and j['minha']['id'] == ana.id
           and any(l['id'] == bia.id for l in j['linhas']) and len(j['pilares']) == 3, (r.status_code, str(j)[:300]))
 
+        print('\n== CHIPS E PELÍCULAS (Visão Guardião, 09/12/2026) ==')
+        from rotina_adm.models import ItemConsultor
+        r = ca.get(f'{M}/guardiao/chips/')
+        j = r.json()
+        t('aba Chips e Películas: a loja da pessoa e os consultores dela', r.status_code == 200
+          and j['loja']['id'] == loja_a.id and j['pode_registrar'] is True
+          and {ana.id, zeca.id} <= {x['id'] for x in j['consultores']} and j['totais']['total'] == 0, str(j)[:300])
+        iccid = '8955' + '101234567890123'
+        r = ca.post(f'{M}/guardiao/chips/entregar/', {'consultor': zeca.id, 'tipo': 'CHIP', 'codigos': iccid,
+                                                       'data': timezone.localdate().isoformat()}, content_type=J)
+        item = ItemConsultor.objects.filter(loja=loja_a, consultor=zeca).first()
+        t('entregar chip pelo ICCID (view da web)', r.status_code == 200 and item is not None
+          and item.situacao == 'COM_CONSULTOR', r.content[:200])
+        r = ca.post(f'{M}/guardiao/chips/entregar/', {'consultor': zeca.id, 'tipo': 'CHIP', 'codigos': '123'}, content_type=J)
+        t('código que não é ICCID: recusado com o motivo', r.status_code == 400 and 'não entraram' in r.json().get('erro', ''), r.content[:200])
+        r = ca.post(f'{M}/guardiao/chips/entregar/', {'consultor': zeca.id, 'modo': 'quantidade', 'descricao': 'ZZ Película 3D',
+                                                       'quantidade': 5}, content_type=J)
+        t('película por quantidade', r.status_code == 200
+          and ItemConsultor.objects.filter(loja=loja_a, descricao='ZZ Película 3D', quantidade=5).exists(), r.content[:200])
+        j = ca.get(f'{M}/guardiao/chips/').json()
+        t('totais e resumo por consultor', j['totais']['em_maos'] == 6 and j['resumo'][0]['consultor']['id'] == zeca.id
+          and j['resumo'][0]['chips'] == 1 and j['resumo'][0]['peliculas'] == 5, (j.get('totais'), j.get('resumo')))
+        r = ca.post(f'{M}/guardiao/chips/acao/', {'acao': 'transferir', 'itens': [item.id], 'para': ana.id}, content_type=J)
+        item.refresh_from_db()
+        t('transferir para outro consultor', r.status_code == 200 and item.consultor_id == ana.id, r.content[:200])
+        r = ca.post(f'{M}/guardiao/chips/acao/', {'acao': 'devolver', 'itens': [item.id]}, content_type=J)
+        item.refresh_from_db()
+        t('devolver à loja', r.status_code == 200 and item.situacao == 'DEVOLVIDO', r.content[:200])
+        r = ca.post(f'{M}/guardiao/chips/acao/', {'acao': 'tratar', 'itens': [item.id], 'resolucao': 'VENDIDO', 'observacao': 'x'},
+                    content_type=J)
+        t('tratar item que não está divergente: 400 da regra', r.status_code == 400, r.content[:200])
+        j = cb.get(f'{M}/guardiao/chips/').json()
+        t('outra loja não vê os itens da loja A', j['loja']['id'] == loja_b.id and j['totais']['total'] == 0, str(j)[:200])
+
         print('\n== ACESSOS ==')
         t('Visualizador não abre acessos', ca.get(f'{M}/acessos/').status_code == 403)
         t('Gestor não abre acessos', cg.get(f'{M}/acessos/').status_code == 403)

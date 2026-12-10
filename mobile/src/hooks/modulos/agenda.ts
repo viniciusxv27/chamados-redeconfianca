@@ -175,6 +175,15 @@ export function useCompartilharTranscricao(transcricao: number) {
   });
 }
 
+/** Link aberto da transcrição: ligar, desligar ou trocar o endereço. */
+export function useLinkAbertoTranscricao(transcricao: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (acao: 'ligar' | 'desligar' | 'novo') => agenda.linkAberto(transcricao, acao),
+    onSuccess: (r) => trocarTranscricao(cliente, transcricao, r.transcricao),
+  });
+}
+
 /** Papéis dos participantes e o evento ligado à ata (só se a pessoa pode ligar). */
 export function useOpcoesGravacao(evento?: number | null) {
   return useQuery({ queryKey: chavesAgenda.opcoesGravacao(evento ?? 0), queryFn: () => agenda.opcoesGravacao(evento), staleTime: 10 * 60_000 });
