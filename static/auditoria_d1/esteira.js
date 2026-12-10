@@ -549,7 +549,12 @@
     const div = st === "DIVERGENTE" ? v : null;
 
     const vPlano = div?.plano_correto ? `<s>${esc(it.plano)}</s><em>${esc(div.plano_correto)}</em>` : esc(it.plano || "—");
-    const vRec = div && div.receita_validada !== it.receita ? `<s>${brl(it.receita)}</s><em>${brl(div.receita_validada)}</em>` : brl(it.receita);
+    // receita de antes da auditoria (vendas_valores_originais): depois da importação o VivoGo já vem alterado
+    const antes = it.receita_antes, mudou = antes != null && Math.abs(Number(antes) - Number(it.receita)) > 0.005;
+    const vRec = mudou ? `<s>${brl(antes)}</s><em>${brl(div ? div.receita_validada : it.receita)}</em>`
+      : div && div.receita_validada !== it.receita ? `<s>${brl(it.receita)}</s><em>${brl(div.receita_validada)}</em>` : brl(it.receita);
+    const subRec = mudou ? `antes da auditoria ${brl(antes)} · VivoGo hoje ${brl(it.receita)}`
+      : it.valor_plano != null && Number(it.valor_plano) !== Number(it.receita) ? "difere do valor do plano" : "igual ao valor do plano";
     const vAcesso = div?.linha_correta ? `<s>${fone(it.acesso)}</s><em>${fone(div.linha_correta)}</em>` : fone(it.acesso);
     const vDoc = div?.documento_correto ? `<s>${doc(it.cpf)}</s><em>${doc(div.documento_correto)}</em>` : doc(it.cpf);
 
@@ -581,7 +586,7 @@
         <div class="destaques">
           ${destaque("Pilar", `<span class="pilar-val ${PILAR_COR[it.pilar] || ""}">${esc(it.pilar || "—")}</span>`, `${esc(it.servico_grupo || "—")} · ${esc(it.servico || "")}`)}
           ${destaque("Plano / serviço", vPlano, `Valor do plano ${brl(it.valor_plano)}`, { copiar: it.plano, corrigido: !!div?.plano_correto })}
-          ${destaque("Receita", vRec, it.valor_plano != null && Number(it.valor_plano) !== Number(it.receita) ? "difere do valor do plano" : "igual ao valor do plano", { corrigido: div && div.receita_validada !== it.receita })}
+          ${destaque("Receita", vRec, subRec, { corrigido: mudou || (div && div.receita_validada !== it.receita) })}
           ${destaque("Nº de acesso", vAcesso, it.portabilidade ? `Portab. ${fone(it.portabilidade)}` : "", { copiar: dig(it.acesso), alerta: temAlerta("Número"),corrigido: !!div?.linha_correta })}
           ${destaque("CPF / CNPJ", vDoc, dig(it.cpf) !== dig(it.documento) && it.documento ? `Documento: ${doc(it.documento)}` : "", { copiar: dig(it.cpf), alerta: temAlerta("CPF") || temAlerta("Documento"),corrigido: !!div?.documento_correto })}
         </div>

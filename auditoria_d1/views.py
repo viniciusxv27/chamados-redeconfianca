@@ -309,7 +309,7 @@ def api_exportar(request):
     """CSV no layout de modelo_importacao_ged.csv com as vendas alteradas na auditoria do mês. O resumo (vendas
     no arquivo e as que precisam de ajuste manual no VivoGo) vai no cabeçalho X-Resumo."""
     inicio, fim = regras.mes(request.GET.get("mes"))
-    dados, resumo = importacao_vivogo.gerar(db.vendas_divergentes(inicio, fim))
+    dados, resumo = importacao_vivogo.gerar(db.vendas_divergentes(inicio, fim, capturar=True))
     resp = _arquivo(dados, f"Importacao VivoGo {inicio:%Y-%m}.csv", "text/csv; charset=windows-1252")
     resp["X-Resumo"] = quote(json.dumps(resumo_cabecalho(resumo), ensure_ascii=False, default=str))
     resp["Access-Control-Expose-Headers"] = "X-Resumo"

@@ -212,6 +212,8 @@ def serializar(r, idx):
             except ValueError:
                 pass
     base = {k: (_num(val) if isinstance(val, Decimal) else _iso(val)) for k, val in r.items() if not k.startswith("v_")}
+    if base.get("receita_antes") is None and r.get("v_receita_original") is not None:
+        base["receita_antes"] = _num(r["v_receita_original"])  # verificada antes da captura existir
     base["alertas"] = montar_alertas(r, idx)
     base["verificacao"] = v
     return base
@@ -532,7 +534,7 @@ SEGMENTO = {"Móvel": "MOVEL", "SVA": "SVA", "Fixa": "FIXA", "Seguros": "SEGURO"
 CABECALHO_PLANILHA = [
     "FAROL", "Filial", "Serviço", "Nº da Venda", "Data", "Data Última Ativação", "Vendedor", "Nome Cliente",
     "CPF/CNPJ", "DOCUMENTO", "Endereço", "Cidade", "UF", "Plano", "Acesso", "Status do Serviço", "Valor Plano",
-    "Receita", "Segmentação", "Status", "CORREÇÃO VIVO GO", "TIPO PENALIDADE", "AÇÃO NECESSÁRIA",
+    "Receita", "RECEITA ANTES DA AUDITORIA", "Segmentação", "Status", "CORREÇÃO VIVO GO", "TIPO PENALIDADE", "AÇÃO NECESSÁRIA",
     "RECEITA CORRETA", "PLANO CORRETO", "LINHA CORRETA", "DOCUMENTO CORRETO", "RECEITA VALIDADA",
     "ALTERAR VIVO GO", "VENDA DUPLICADA", "Alerta Número Fake", "OBSERVAÇÃO", "VERIFICADO POR", "VERIFICADO EM",
     "CONTESTAÇÃO", "CONTESTADO POR", "MOTIVO CONTESTAÇÃO", "CONTESTAÇÃO ANALISADA POR", "CONTESTAÇÃO EM"]
@@ -562,11 +564,13 @@ def planilha_auditoria(inicio, fim):
         st = r["v_status"]
         farol = 2 if st == "CONFORME" else 1 if st == "DIVERGENTE" else 0
         receita = _num(r["receita"])
+        antes = _num(r.get("receita_antes")) if r.get("receita_antes") is not None else (
+            _num(r["v_receita_original"]) if st and r.get("v_receita_original") is not None else None)
         ws.append([
             farol, r["pdv"], r["servico"], _int(r["id_venda"]), r["data_venda"], r["ultima_ativacao"], r["vendedor"],
             r["cliente"], formato.doc_vivogo(r["cpf"]) or None, formato.doc_vivogo(r["documento"]) or None, r["endereco"],
             r["cidade_cliente"], r["uf_cliente"], r["plano"], formato.linha_vivogo(r["acesso"]) or None, r["status_servico"],
-            _num(r["valor_plano"]), receita,
+            _num(r["valor_plano"]), receita, antes,
             SEGMENTO.get(r["pilar"], (r["pilar"] or "").upper()),
             {"CONFORME": "Em Conformidade", "DIVERGENTE": "Divergente", "CONTESTADA": "Contestada (venda volta)"}.get(st, "Pendente"),
             r["v_correcao"], r["v_penalidade"], r["v_acao"] or "", _num(r["v_receita_correta"]), r["v_plano_correto"],
@@ -590,11 +594,14 @@ def planilha_auditoria(inicio, fim):
     # Acesso, CPF/CNPJ, linha e documento corretos vão como texto no formato do VivoGo ("27 99999-9999",
     # "999.999.999-99"): como número o Excel comia o zero da frente do CPF. Valores continuam número (somam no
     # Excel), com duas casas — no Excel em português aparecem como no VivoGo ("100,75").
-    moeda = [cab.index(c) for c in ("Valor Plano", "Receita", "RECEITA CORRETA", "RECEITA VALIDADA")]
+    moeda = [cab.index(c) for c in ("Valor Plano", "Receita", "RECEITA ANTES DA AUDITORIA", "RECEITA CORRETA",
+                                    "RECEITA VALIDADA")]
+    datas = [cab.index(c) for c in ("Data", "Data Última Ativação")]
+    horas = [cab.index(c) for c in ("VERIFICADO EM", "CONTESTAÇÃO EM")]
     for row in ws.iter_rows(min_row=2):
-        for idx in (4, 5, 33, 38):
+        for idx in datas + horas:
             if row[idx].value:
-                row[idx].number_format = "dd/mm/yyyy" if idx not in (33, 38) else "dd/mm/yyyy hh:mm"
+                row[idx].number_format = "dd/mm/yyyy" if idx in datas else "dd/mm/yyyy hh:mm"
         for idx in moeda:
             if row[idx].value is not None:
                 row[idx].number_format = "#,##0.00"

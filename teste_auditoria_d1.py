@@ -152,11 +152,13 @@ CREATE TABLE cruzamento_importacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, orige
 CREATE TABLE cruzamento_sugestoes (id INTEGER PRIMARY KEY AUTOINCREMENT, origem TEXT NOT NULL, anomes TEXT NOT NULL,
   importacao_id INTEGER NOT NULL, id_venda TEXT NOT NULL, id_servico TEXT, data_venda DATE, servico_base TEXT,
   confianca TEXT, motivo TEXT, correcao TEXT, penalidade TEXT);
+CREATE TABLE vendas_valores_originais (id_servico TEXT PRIMARY KEY, receita REAL, valor_plano REAL, valor_plano_antigo REAL,
+  status_bko TEXT, zerar_remuneracao TEXT, status_servico TEXT, fonte TEXT NOT NULL, capturado_em TIMESTAMP NOT NULL);
 """)
 
 
 def traduzir(sql):
-    sql = sql.replace('%s', '?').replace(' FOR UPDATE', '')
+    sql = sql.replace('%s', '?').replace(' FOR UPDATE', '').replace('INSERT IGNORE', 'INSERT OR IGNORE')
     sql = sql.replace('ON DUPLICATE KEY UPDATE', 'ON CONFLICT(id_servico) DO UPDATE SET')
     sql = re.sub(r'VALUES\((\w+)\)', r'excluded.\1', sql)
     sql = sql.replace('IN ((?, ?)', 'IN (VALUES (?, ?)')
@@ -386,6 +388,25 @@ t('origem MANUAL (default da tabela)', linhas['S1']['origem'] == 'MANUAL')
 log = q("SELECT * FROM verificacao_vendas_log WHERE evento = 'SALVAR'")
 t('log SALVAR por serviço, com usuário do portal e JSON', len(log) == 4 and all(x['usuario'] == NOME_AUDITOR for x in log)
   and json.loads(log[0]['dados'])['status'] in ('CONFORME', 'DIVERGENTE'))
+orig = {x['id_servico']: x for x in q('SELECT * FROM vendas_valores_originais')}
+t('salvar captura os valores de antes (fonte VERIFICACAO)', set(orig) >= {'S1', 'S2', 'S3', 'S9'}
+  and orig['S2']['receita'] == 59.9 and orig['S2']['valor_plano'] == 59.9 and orig['S2']['status_bko'] == 'Não avaliado'
+  and orig['S2']['status_servico'] == 'Ativo' and orig['S2']['fonte'] == 'VERIFICACAO' and orig['S2']['capturado_em'], orig.get('S2'))
+# importação no VivoGo muda a origem; salvar de novo não troca a captura nem a receita_original
+BANCO_FALSO.execute("UPDATE vendas_servicos SET Receita = 30, Valor_do_plano_novo = 30, Status_BKO = 'Improcedente' WHERE `ID_do_serviço` = 'S2'")
+BANCO_FALSO.execute("UPDATE verificacao_vendas SET receita_original = 30 WHERE id_servico = 'S2'")
+BANCO_FALSO.commit()
+r = jpost(ca, '/auditoria-d1/api/verificacoes', {'itens': [
+    {'id_servico': 'S2', 'data_venda': '2026-10-05', 'status': 'DIVERGENTE', 'correcao': 'VALORES INCORRETOS', 'receita_correta': '30,00'}]})
+o2 = q("SELECT * FROM vendas_valores_originais WHERE id_servico='S2'")[0]
+v2 = q("SELECT * FROM verificacao_vendas WHERE id_servico='S2'")[0]
+t('salvar depois da importação: captura não é sobrescrita (59,90, Não avaliado)', r.status_code == 200
+  and (o2['receita'], o2['valor_plano'], o2['status_bko']) == (59.9, 59.9, 'Não avaliado'), o2)
+t('salvar depois da importação: receita_original volta a ser a de antes (59,90)', v2['receita_original'] == 59.9, v2)
+it2 = {i['id_servico']: i for i in ca.get('/auditoria-d1/api/vendas?data=2026-10-05').json()['itens']}['S2']
+t('tela da venda recebe a receita de antes e a de hoje', it2.get('receita_antes') == 59.9 and it2['receita'] == 30, it2)
+BANCO_FALSO.execute("UPDATE vendas_servicos SET Receita = 59.9, Valor_do_plano_novo = 59.9, Status_BKO = 'Não avaliado' WHERE `ID_do_serviço` = 'S2'")
+BANCO_FALSO.commit()
 r = jpost(ca, '/auditoria-d1/api/verificacoes', {'itens': [{'id_servico': 'S4', 'data_venda': '2026-10-05', 'status': 'DIVERGENTE', 'correcao': 'MOVIMENTO INELEGÍVEL'}]})
 t('validação do servidor (sem penalidade) → 400 com mensagem', r.status_code == 400 and 'penalidade' in r.json()['erro'])
 r = jpost(ca, '/auditoria-d1/api/verificacoes', {'itens': [{'id_servico': 'S8', 'data_venda': '2026-10-05', 'status': 'CONFORME'}]})
@@ -416,18 +437,33 @@ cab = rows[0]
 por_venda = {x[cab.index('ID Venda')]: dict(zip(cab, x)) for x in rows[1:]}
 t('contestada procedente sai como Procedente sem motivo', por_venda.get('108', {}).get('Status BKO(*)(**)') == 'Procedente'
   and por_venda['108']['Motivo Reprovação(**)'] == '')
-t('contestada procedente desfaz: Zerar Não, sem Motivo Cancelamento, receita original e observação',
-  por_venda['108']['Zerar Remuneração'] == 'Não' and por_venda['108']['Motivo Cancelamento(**)'] == ''
-  and por_venda['108']['Receita'] == '0,00'
-  and por_venda['108']['Observação'] == 'Auditoria D-1: contestação procedente, venda volta (VENDA INEXISTENTE)', por_venda.get('108'))
-t('valores incorretos: Receita = receita correta e observação com quem verificou', por_venda['101']['Receita'] == '30,00'
-  and por_venda['101']['Observação'].startswith('Auditoria D-1: VALORES INCORRETOS')
-  and por_venda['101']['Observação'].endswith(f'verificado por {NOME_AUDITOR}'), por_venda['101'].get('Observação'))
-t('valores incorretos: Valor Plano ajustado para 30,00', por_venda.get('101', {}).get('Valor Plano(**)') == '30,00')
+t('contestada procedente desfaz: Zerar Não, sem Motivo Cancelamento, receita de antes e observação',
+  por_venda['108']['Zerar Remuneração(**)'] == 'Não' and por_venda['108']['Motivo Cancelamento(**)'] == ''
+  and por_venda['108']['Receita'] == '0,00' and por_venda['108']['Valor Receita(**)'] == '0,00'
+  and por_venda['108']['Observação(**)'] == 'Auditoria D-1: contestação procedente, venda volta (VENDA INEXISTENTE)', por_venda.get('108'))
+t('procedente: Situação do serviço = a de antes da auditoria, nunca Cancelado',
+  por_venda['108']['Situação do serviço(**)'] != 'Cancelado', por_venda['108'].get('Situação do serviço(**)'))
+t('valores incorretos: Receita e Valor Receita = receita correta e observação com quem verificou', por_venda['101']['Receita'] == '30,00'
+  and por_venda['101']['Valor Receita(**)'] == '30,00'
+  and por_venda['101']['Observação(**)'].startswith('Auditoria D-1: VALORES INCORRETOS')
+  and por_venda['101']['Observação(**)'].endswith(f'verificado por {NOME_AUDITOR}'), por_venda['101'].get('Observação(**)'))
+t('valores incorretos: Valor Plano não muda mais (o de antes, 59,90)', por_venda.get('101', {}).get('Valor Plano(**)') == '59,90')
+t('valores incorretos: Status BKO Improcedente, Zerar Não, situação da venda',
+  (por_venda['101']['Status BKO(*)(**)'], por_venda['101']['Zerar Remuneração(**)'], por_venda['101']['Situação do serviço(**)'])
+  == ('Improcedente', 'Não', 'Não avaliado'), por_venda['101'])
+t('layout novo: Valor Receita(**) é a última coluna; Zerar e Observação com (**)', cab[-1] == 'Valor Receita(**)'
+  and 'Zerar Remuneração(**)' in cab and 'Observação(**)' in cab)
 t('Serviço(*) sai como o Serviço_Técnico da venda', por_venda['101']['Serviço(*)'] == 'Alta Controle')
 t('ID Serviço fica logo depois de ID Venda e traz o ID do serviço', cab.index('ID Serviço') == cab.index('ID Venda') + 1
   and por_venda['101']['ID Serviço'] == 'S2')
 resumo = json.loads(unquote(r['X-Resumo']))
+BANCO_FALSO.execute("DELETE FROM vendas_valores_originais WHERE id_servico = 'S3'")
+BANCO_FALSO.commit()
+ca.get('/auditoria-d1/api/exportar?mes=2026-10')
+o3 = q("SELECT * FROM vendas_valores_originais WHERE id_servico='S3'")
+t('Exportar captura antes de gerar o arquivo (fonte EXPORTAR)', len(o3) == 1 and o3[0]['fonte'] == 'EXPORTAR' and o3[0]['receita'] == 59.9, o3)
+t('captura filtra por (PDV, data) junto com os IDs', any('INSERT IGNORE INTO vendas_valores_originais' in x
+  and '(s.`PDV`, s.`data_da_venda`) IN' in x and 's.`ID_do_serviço` IN' in x for x in SQL_EXECUTADO))
 t('linha incorreta fica fora do arquivo e vai para os manuais', '102' not in por_venda and any(m['id_venda'] == '102' for m in resumo['manuais']))
 t('resumo conta a contestada', resumo['contestadas'] >= 1 and resumo['total'] == len(rows) - 1, resumo)
 from auditoria_d1.views import resumo_cabecalho  # noqa: E402
@@ -449,10 +485,10 @@ rows = list(csv.reader(io.StringIO(r.content.decode('cp1252')), delimiter=';'))
 por_venda = {x[rows[0].index('ID Venda')]: dict(zip(rows[0], x)) for x in rows[1:]}
 t('venda inexistente sai Improcedente + motivo', por_venda['108']['Status BKO(*)(**)'] == 'Improcedente'
   and por_venda['108']['Motivo Reprovação(**)'] == 'Lançamento incorreto no Vivo GO')
-t('venda inexistente: Zerar Remuneração = Sim, Motivo Cancelamento, Receita 0,00 e observação',
-  por_venda['108']['Zerar Remuneração'] == 'Sim' and por_venda['108']['Motivo Cancelamento(**)'] == 'VENDA INEXISTENTE'
-  and por_venda['108']['Receita'] == '0,00'
-  and por_venda['108']['Observação'] == f'Auditoria D-1: VENDA INEXISTENTE · verificado por {NOME_AUDITOR}', por_venda['108'])
+t('venda inexistente: Zerar Remuneração = Não, Motivo Cancelamento, Situação Cancelado e observação',
+  por_venda['108']['Zerar Remuneração(**)'] == 'Não' and por_venda['108']['Motivo Cancelamento(**)'] == 'VENDA INEXISTENTE'
+  and por_venda['108']['Situação do serviço(**)'] == 'Cancelado'
+  and por_venda['108']['Observação(**)'] == f'Auditoria D-1: VENDA INEXISTENTE · verificado por {NOME_AUDITOR}', por_venda['108'])
 r = jpost(ca, '/auditoria-d1/api/contestacoes', {'id_servico': 'S2', 'decisao': 'IMPROCEDENTE', 'solicitante': 'Vendedor', 'motivo': 'alegou'})
 v = q("SELECT * FROM verificacao_vendas WHERE id_servico='S2'")[0]
 t('improcedente: continua DIVERGENTE com a contestação registrada', (v['status'], v['contestacao_decisao'], v['receita_validada']) == ('DIVERGENTE', 'IMPROCEDENTE', 30))
@@ -477,28 +513,51 @@ def _gerar(**k):
 
 
 L = _gerar(v_correcao='MOVIMENTO INELEGÍVEL', v_penalidade='FIBRA CANCELADA')
-t('inelegível: Improcedente, motivo de reprovação mantido, Zerar Remuneração = Sim',
-  (L['Status BKO(*)(**)'], L['Motivo Reprovação(**)'], L['Zerar Remuneração']) == ('Improcedente', 'Outros erros', 'Sim'), L)
-t('inelegível: Motivo Cancelamento = correção - penalidade e Receita 0,00',
-  L['Motivo Cancelamento(**)'] == 'MOVIMENTO INELEGÍVEL - FIBRA CANCELADA' and L['Receita'] == '0,00', L)
+t('inelegível: Improcedente, motivo de reprovação mantido, Zerar Remuneração = Não',
+  (L['Status BKO(*)(**)'], L['Motivo Reprovação(**)'], L['Zerar Remuneração(**)']) == ('Improcedente', 'Outros erros', 'Não'), L)
+t('inelegível: Motivo Cancelamento = correção - penalidade; Receita e Valor Receita = a de antes (não zera)',
+  L['Motivo Cancelamento(**)'] == 'MOVIMENTO INELEGÍVEL - FIBRA CANCELADA' and L['Receita'] == '99,90'
+  and L['Valor Receita(**)'] == '99,90' and L['Situação do serviço(**)'] == 'Cancelado', L)
 t('inelegível: observação no formato pedido',
-  L['Observação'] == 'Auditoria D-1: MOVIMENTO INELEGÍVEL · FIBRA CANCELADA · verificado por DEBORA ROCHA DOS SANTOS NASCIMENTO', L['Observação'])
+  L['Observação(**)'] == 'Auditoria D-1: MOVIMENTO INELEGÍVEL · FIBRA CANCELADA · verificado por DEBORA ROCHA DOS SANTOS NASCIMENTO', L['Observação(**)'])
 L = _gerar(v_correcao='MOVIMENTO INELEGÍVEL', v_penalidade='FIBRA CANCELADA', v_observacao='  cliente   cancelou no 3º dia ')
-t('observação do auditor entra entre a penalidade e quem verificou', L['Observação'] ==
+t('observação do auditor entra entre a penalidade e quem verificou', L['Observação(**)'] ==
   'Auditoria D-1: MOVIMENTO INELEGÍVEL · FIBRA CANCELADA · cliente cancelou no 3º dia · verificado por DEBORA ROCHA DOS SANTOS NASCIMENTO')
 L = _gerar(v_correcao='PLANO INCORRETO', v_receita_correta=49.9, v_plano_correto='Outro')
-t('plano incorreto com receita: Valor Plano e Receita = 49,90', L['Valor Plano(**)'] == '49,90' and L['Receita'] == '49,90'
-  and L['Zerar Remuneração'] == 'Não', L)
+t('plano incorreto com receita: Receita e Valor Receita = 49,90, Valor Plano o de antes (99,90)',
+  L['Valor Plano(**)'] == '99,90' and L['Receita'] == '49,90' and L['Valor Receita(**)'] == '49,90'
+  and L['Zerar Remuneração(**)'] == 'Não' and L['Status BKO(*)(**)'] == 'Improcedente', L)
 t('plano incorreto sem receita continua fora do arquivo', _gerar(v_correcao='PLANO INCORRETO', v_plano_correto='Outro') is None)
 L = _gerar(v_status='CONTESTADA', v_correcao='MOVIMENTO INELEGÍVEL', v_penalidade='FIBRA CANCELADA', receita=0,
            zerar_remuneracao='1', motivo_cancelamento='MOVIMENTO INELEGÍVEL - FIBRA CANCELADA')
 t('procedente desfaz tudo mesmo com o VivoGo já zerado (receita volta à original 99,90)',
-  (L['Status BKO(*)(**)'], L['Motivo Reprovação(**)'], L['Zerar Remuneração'], L['Motivo Cancelamento(**)'], L['Receita'])
-  == ('Procedente', '', 'Não', '', '99,90'), L)
-t('procedente: observação de volta', L['Observação'] == 'Auditoria D-1: contestação procedente, venda volta (MOVIMENTO INELEGÍVEL)')
+  (L['Status BKO(*)(**)'], L['Motivo Reprovação(**)'], L['Zerar Remuneração(**)'], L['Motivo Cancelamento(**)'], L['Receita'],
+   L['Valor Receita(**)']) == ('Procedente', '', 'Não', '', '99,90', '99,90'), L)
+t('procedente: observação de volta', L['Observação(**)'] == 'Auditoria D-1: contestação procedente, venda volta (MOVIMENTO INELEGÍVEL)')
 L = _gerar(v_status='CONTESTADA', v_correcao='VALORES INCORRETOS', v_receita_correta=30, receita=30, valor_plano=30)
 t('valores incorretos contestado: Valor Plano e Receita voltam a 99,90', L['Valor Plano(**)'] == '99,90' and L['Receita'] == '99,90'
-  and L['Observação'] == 'Auditoria D-1: contestação procedente, venda volta (VALORES INCORRETOS)', L)
+  and L['Valor Receita(**)'] == '99,90' and L['Status BKO(*)(**)'] == 'Procedente'
+  and L['Observação(**)'] == 'Auditoria D-1: contestação procedente, venda volta (VALORES INCORRETOS)', L)
+
+print('== EXPORTAR: VALORES DE ANTES DA AUDITORIA (vendas_valores_originais, 10/12/2026) ==')
+_antes = dict(receita_antes=120, valor_plano_antes=150, valor_plano_antigo_antes=30, status_bko_antes='Procedente',
+              zerar_antes='0', status_servico_antes='Ativo')
+L = _gerar(v_correcao='MOVIMENTO INELEGÍVEL', v_penalidade='FIBRA CANCELADA', receita=0, valor_plano=0, **_antes)
+t('exclusão: Valor Receita e Receita = receita de antes (120,00); Valor Plano = o de antes (150,00)',
+  (L['Valor Receita(**)'], L['Receita'], L['Valor Plano(**)'], L['Valor Plano Antigo(**)']) == ('120,00', '120,00', '150,00', '30,00'), L)
+L = _gerar(v_correcao='VALORES INCORRETOS', v_receita_correta=45, receita=45, valor_plano=45, **_antes)
+t('valores incorretos já importado: Valor Receita 45,00 e Valor Plano o de antes (150,00)',
+  (L['Valor Receita(**)'], L['Valor Plano(**)']) == ('45,00', '150,00'), L)
+L = _gerar(v_status='CONTESTADA', v_correcao='VENDA INEXISTENTE', receita=0, status_servico='Cancelado', status_bko='Improcedente',
+           zerar_remuneracao='1', **_antes)
+t('procedente: Situação, Valor Receita e Valor Plano = os de antes; sem motivos',
+  (L['Status BKO(*)(**)'], L['Situação do serviço(**)'], L['Zerar Remuneração(**)'], L['Valor Receita(**)'], L['Valor Plano(**)'],
+   L['Motivo Reprovação(**)'], L['Motivo Cancelamento(**)']) == ('Procedente', 'Confirmado', 'Não', '120,00', '150,00', '', ''), L)
+L = _gerar(v_status='CONTESTADA', v_correcao='VENDA INEXISTENTE', receita=0, status_servico='Cancelado',
+           **{**_antes, 'status_servico_antes': 'Cancelado', 'status_bko_antes': 'Não avaliado'})
+t('procedente: venda que já era Cancelado antes não volta como Cancelado', L['Situação do serviço(**)'] != 'Cancelado', L)
+L = _gerar(v_correcao='VENDA INEXISTENTE', receita=0, v_receita_original=80)
+t('sem captura: receita de antes cai na receita_original da verificação (80,00)', L['Valor Receita(**)'] == '80,00', L)
 
 print('== PLANILHA .XLSX ==')
 r = cc.get('/auditoria-d1/api/exportar-planilha?mes=2026-10')
@@ -511,6 +570,12 @@ lin = {str(row[cab.index('Nº da Venda')]): row for row in ws.iter_rows(min_row=
 t('VENDA DUPLICADA: cópia DUPLICADO, original UNICO', lin['105'][cab.index('VENDA DUPLICADA')] == 'DUPLICADO'
   and lin['104'][cab.index('VENDA DUPLICADA')] == 'UNICO')
 t('Status e receita validada', lin['101'][cab.index('Status')] == 'Divergente' and lin['101'][cab.index('RECEITA VALIDADA')] == 30)
+t('planilha: RECEITA ANTES DA AUDITORIA logo depois de Receita', cab.index('RECEITA ANTES DA AUDITORIA') == cab.index('Receita') + 1
+  and lin['101'][cab.index('RECEITA ANTES DA AUDITORIA')] == 59.9)
+_ws_fmt = {c.value: i for i, c in enumerate(ws[1])}
+_l2 = next(ws.iter_rows(min_row=2, max_row=2))
+t('planilha: datas e verificado em continuam formatadas', _l2[_ws_fmt['Data']].number_format == 'dd/mm/yyyy'
+  and (_l2[_ws_fmt['VERIFICADO EM']].value is None or _l2[_ws_fmt['VERIFICADO EM']].number_format == 'dd/mm/yyyy hh:mm'))
 
 
 def _vendas_planilha(hoje_):
@@ -577,6 +642,10 @@ imp = q("SELECT * FROM cruzamento_importacoes")[0]
 t('cruzamento_importacoes com usuário do portal e resultado', imp['usuario'] == 'Gestor Teste' and imp['aplicadas'] == 2
   and imp['meses'] == '202610' and len(json.loads(imp['resultado'])) >= 3)
 t('log CRUZAMENTO_SVA', len(q("SELECT 1 FROM verificacao_vendas_log WHERE evento='CRUZAMENTO_SVA'")) == 2)
+osv = {x['id_servico']: x for x in q("SELECT * FROM vendas_valores_originais WHERE id_servico IN ('SV1', 'SV2')")}
+t('cruzamento captura os valores de antes da venda marcada', 'SV1' in osv and osv['SV1']['fonte'] == 'CRUZAMENTO_SVA'
+  and osv['SV1']['receita'] is not None, osv)
+t('cruzamento: receita_original da verificação = a capturada', sv['SV1']['receita_original'] == osv['SV1']['receita'], (sv['SV1']['receita_original'], osv.get('SV1')))
 r = jpost(cg, '/auditoria-d1/api/sva/aplicar', {'token': j['token']})
 t('token usado não aplica de novo', r.status_code == 404)
 r = cg.get(f"/auditoria-d1/api/sva/importacoes/{imp['id']}/planilha")
@@ -897,7 +966,7 @@ from vendas.models import Plano  # noqa: E402
 # 1. botão "Exportar"
 pa = ca.get('/auditoria-d1/').content.decode()
 t('botão de exportar se chama "Exportar" (não "Exportar mês")', '<span>Exportar</span>' in pa and 'Exportar mês' not in pa)
-t('estáticos com ?v= novo', "esteira.js?v=7" in pa and "auditoria_d1.css?v=4" in pa)
+t('estáticos com ?v= novo', "esteira.js?v=8" in pa and "auditoria_d1.css?v=4" in pa)
 t('busca geral no topo, com o atalho / indicado', 'id="buscaGeral"' in pa and '( / )' in pa and 'id="bgPainel"' in pa)
 t('CONSULTA também tem a busca geral', 'id="buscaGeral"' in cc.get('/auditoria-d1/').content.decode())
 
@@ -950,7 +1019,7 @@ rows = list(csv.reader(io.StringIO(r.content.decode('cp1252')), delimiter=';'))
 pv = {x[rows[0].index('ID Venda')]: dict(zip(rows[0], x)) for x in rows[1:]}
 t('CSV: Nº Acesso no formato do VivoGo', pv['101']['Nº Acesso(*)'] == '27 99876-1234', pv.get('101', {}).get('Nº Acesso(*)'))
 t('CSV: CPF/CNPJ no formato do VivoGo', pv['101']['CPF/CNPJ'] == '111.444.777-35')
-t('CSV: valores com vírgula decimal', pv['101']['Valor Plano(**)'] == '30,00' and pv['101']['Receita'] == '30,00')
+t('CSV: valores com vírgula decimal', pv['101']['Valor Plano(**)'] == '59,90' and pv['101']['Valor Receita(**)'] == '30,00')
 res = json.loads(unquote(r['X-Resumo']))
 man = {m['id_venda']: m for m in res['manuais']}
 t('ajuste manual: linha correta já formatada para digitar no VivoGo', man['102']['valor'] == '27 98888-7777')
@@ -1237,7 +1306,9 @@ _js = (pathlib.Path(__file__).resolve().parent / 'static' / 'auditoria_d1' / 'es
 t('card "Documento sem pontuação" com os dígitos do documento', '["Documento sem pontuação", dig(it.documento) || "—", dig(it.documento)]' in _js)
 t('cada card dos dados da venda tem o botão de copiar (menos os vazios)', 'class="copiar" data-copiar="${esc(alvo)}"' in _js
   and 'txt === "—" ? "" : txt' in _js)
-t('esteira.js e o CSS com versão nova', "esteira.js' %}?v=7" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / 'esteira.html').read_text()
+t('tela: receita de antes riscada com "antes da auditoria · VivoGo hoje"', 'antes da auditoria ${brl(antes)} · VivoGo hoje ${brl(it.receita)}' in _js
+  and '<s>${brl(antes)}</s>' in _js)
+t('esteira.js e o CSS com versão nova', "esteira.js' %}?v=8" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / 'esteira.html').read_text()
   and "auditoria_d1.css' %}?v=4" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / '_base.html').read_text())
 
 print(f'\n{ok} ok, {fail} falha(s)')

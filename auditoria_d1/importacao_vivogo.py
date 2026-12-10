@@ -2,17 +2,24 @@
 """Arquivo de importação do VivoGo (layout de modelo_importacao_ged.csv) montado direto do banco.
 
 Cada venda alterada na auditoria vira uma linha do modelo, preenchida com os dados da vendas_servicos e com as
-correções aplicadas nos campos que o VivoGo permite alterar (marcados com (**) no modelo):
-  VENDA INEXISTENTE / MOVIMENTO INELEGÍVEL → Status BKO = Improcedente + Motivo Reprovação + Zerar Remuneração = Sim
-    + Motivo Cancelamento "CORREÇÃO - PENALIDADE" + Receita 0,00 (18/11/2026: sem o Zerar, o VivoGo não zerava a receita)
-    + Situação do serviço(**) = Cancelado (27/11/2026)
-  VALORES INCORRETOS (e PLANO INCORRETO com receita correta) → Valor Plano ajustado e Receita = receita correta
+correções aplicadas nos campos que o VivoGo permite alterar (marcados com (**) no modelo). Layout novo do VivoGo
+(10/12/2026): "Zerar Remuneração(**)", "Observação(**)" e, no fim, "Valor Receita(**)" — o ajuste de receita vai
+nessa coluna, não mais pela "Receita" (que sai com o mesmo valor, só para conferência).
+  Toda linha DIVERGENTE → Status BKO = Improcedente; Zerar Remuneração = Não (a situação Cancelado já tira a venda
+    da remuneração); Valor Plano / Valor Plano Antigo = os de antes da auditoria (não força mais a receita).
+  VENDA INEXISTENTE / MOVIMENTO INELEGÍVEL → + Motivo Reprovação + Motivo Cancelamento "CORREÇÃO - PENALIDADE"
+    + Situação do serviço = Cancelado + Valor Receita = a receita de antes da auditoria (não zera).
+  VALORES INCORRETOS (e PLANO INCORRETO com receita correta) → Valor Receita = receita correta; a situação do
+    serviço é a que já está na venda.
   LINHA INCORRETA, DIVERGÊNCIA CADASTRAL, nome do PLANO → não são campos alteráveis: ficam de fora e são
   avisados como ajuste manual. VENDA EM DUPLICIDADE não altera nada no VivoGo.
-  CONTESTADA (contestação procedente) → a linha DESFAZ a alteração: exclusão volta com Status BKO = Procedente,
-  sem motivo de reprovação nem de cancelamento, Zerar Remuneração = Não e a receita original; valor corrigido volta
-  ao Valor Plano e à Receita originais.
+  CONTESTADA (contestação procedente) → a linha DESFAZ tudo: Status BKO = Procedente, Situação do serviço = a de
+  antes da auditoria (nunca Cancelado), Zerar = Não, sem motivo de reprovação nem de cancelamento, Valor Receita e
+  Valor Plano = os de antes; Observação "Auditoria D-1: contestação procedente, venda volta (correção)".
   Toda linha exportada leva na Observação "Auditoria D-1: correção · penalidade · observação · verificado por (nome)".
+
+"Antes da auditoria" = vendas_valores_originais (primeira captura, ver mysql.capturar_originais); sem captura, a
+receita_original da verificação e, por fim, o valor atual da venda.
 
 Nº Acesso / Nº Portado ("11 99999-9999"), CPF/CNPJ ("999.999.999-99") e valores ("100,75") saem sempre no formato
 do VivoGo (formato.py), mesmo que a origem venha só com dígitos.
@@ -35,12 +42,13 @@ COLUNAS_PADRAO = [
     "Plano", "Valor Plano(**)", "Plano Antigo", "Valor Plano Antigo(**)", "Vencimento Fatura(**)", "Vendedor", "Cliente",
     "CPF/CNPJ", "Nº Acesso(*)", "Nº Portado", "Servico Instalado", "Data Agendada de Instalação", "Armário",
     "Data de Instalação", "Situação do serviço(**)", "Receita", "Status GED", "Sim Card", "COD", "Fidelização",
-    "Zerar Remuneração", "Gerar Price", "Nº Solicitação NEXT / RPON", "Nº Protocolo GED(**)",
+    "Zerar Remuneração(**)", "Gerar Price", "Nº Solicitação NEXT / RPON", "Nº Protocolo GED(**)",
     "Nº Protocolo GED Portabilidade", "Motivo Reprovação(**)", "Data Digitalização", "Usuário Inserção",
-    "Usuário Alteração", "Observação", "Motivo Cancelamento(**)", "Comissão de Serviço do Vendedor",
+    "Usuário Alteração", "Observação(**)", "Motivo Cancelamento(**)", "Comissão de Serviço do Vendedor",
     "Comissão de Aparelho do Vendedor(**)", "Data Última Ativação(**)", "Data de alteração", "Usuário Cancelamento",
     "Data Cancelamento", "Líder de Equipe", "Status Primeira Fatura(**)", "Data Primeira Fatura(**)",
     "Status Segunda Fatura(**)", "Data Segunda Fatura(**)", "Status Terceira Fatura(**)", "Data Terceira Fatura(**)",
+    "Valor Receita(**)",
 ]
 
 # Motivo de reprovação quando a venda é excluída (valores existentes no VivoGo)
@@ -50,6 +58,7 @@ MOTIVO_REPROVACAO = {
 }
 # Excluir Venda (Venda Inexistente / Movimento Inelegível) sai com a Situação do serviço(**) = Cancelado (27/11/2026)
 SITUACAO_EXCLUIDA = "Cancelado"
+CORRIGE_VALOR = ("VALORES INCORRETOS", "PLANO INCORRETO")
 MOTIVO_MANUAL = {
     "LINHA INCORRETA": "Nº de acesso não é alterável pela importação",
     "DIVERGÊNCIA CADASTRAL": "CPF/CNPJ não é alterável pela importação",
@@ -120,14 +129,6 @@ def _aspas(v):
 def _sim_nao(v):
     s = str(v or "").strip().lower()
     return "Sim" if s in ("1", "sim", "s", "true") else "Não" if s in ("0", "não", "nao", "n", "false") else (v or "")
-
-
-def _novo_valor_plano(v, receita_correta):
-    """O VivoGo calcula a receita a partir do valor do plano (trocas/migrações: novo − antigo)."""
-    vp, va, rec = v["valor_plano"], v["valor_plano_antigo"], v["receita"]
-    if va and vp is not None and rec is not None and abs(float(vp) - float(va) - float(rec)) < 0.01:
-        return float(va) + float(receita_correta)
-    return float(receita_correta)
 
 
 def _situacao(v):
@@ -201,21 +202,57 @@ def observacao(v, corr):
     return "Auditoria D-1: " + " · ".join(p for p in partes if p)
 
 
-def _receita_original(v):
-    original = v.get("v_receita_original")
-    return v["receita"] if original is None else original
+def _primeiro(*valores):
+    return next((x for x in valores if x is not None), None)
+
+
+def receita_antes(v):
+    """Receita de antes da auditoria: a capturada em vendas_valores_originais; sem captura, a receita_original da
+    verificação; por fim, a atual."""
+    return _primeiro(v.get("receita_antes"), v.get("v_receita_original"), v["receita"])
+
+
+def _antes(v):
+    """Valores de antes da auditoria comuns a toda linha: Valor Plano e Valor Plano Antigo não mudam mais."""
+    return {"Valor Plano": _num(_primeiro(v.get("valor_plano_antes"), v["valor_plano"])),
+            "Valor Plano Antigo": _num(_primeiro(v.get("valor_plano_antigo_antes"), v["valor_plano_antigo"])),
+            "Zerar Remuneração": "Não"}
+
+
+def _receita(valor):
+    """O ajuste vai no Valor Receita(**); a Receita sai igual, só para conferência."""
+    return {"Valor Receita": _num(valor), "Receita": _num(valor)}
+
+
+def situacao_antes(v):
+    """Situação do serviço de antes da auditoria, para a venda que volta: nunca Cancelado (a exclusão é que
+    cancelou). Sem captura dos status, Confirmado."""
+    if v.get("status_servico_antes") is None and v.get("status_bko_antes") is None:
+        return "Confirmado"
+    s = _situacao({**v, "status_servico": v.get("status_servico_antes"), "status_bko": v.get("status_bko_antes")})
+    return "Confirmado" if s == "Cancelado" else s
+
+
+def _plano_reconstruido(v, receita):
+    """Sem captura do Valor Plano, uma venda de valor corrigido pode ter vindo do Exportar antigo, que mexia no Valor
+    Plano para forçar a receita (troca/migração: novo − antigo; senão o próprio valor). Desfaz essa conta."""
+    vp, va, rec = v["valor_plano"], v["valor_plano_antigo"], v["receita"]
+    if vp is None or rec is None:
+        return vp
+    if va and abs(float(vp) - float(va) - float(rec)) < 0.01:
+        return float(va) + float(receita)
+    return float(receita) if abs(float(vp) - float(rec)) < 0.01 else vp
 
 
 def desfazer(v, corr, ident, manuais):
     """Campos que voltam a venda contestada ao que era antes da auditoria."""
-    volta = {"Observação": f"Auditoria D-1: contestação procedente, venda volta ({_txt(corr)})"}
-    if corr in MOTIVO_REPROVACAO:
-        # a exclusão mandou Situação = Cancelado: a venda que volta (BKO Procedente) sai Confirmado
-        return {**volta, "Status BKO": "Procedente", "Motivo Reprovação": "", "Zerar Remuneração": "Não",
-                "Motivo Cancelamento": "", "Receita": _num(_receita_original(v)), "Situação do serviço": "Confirmado"}
-    if corr in ("VALORES INCORRETOS", "PLANO INCORRETO") and v["v_receita_correta"] is not None:
-        original = _receita_original(v)
-        return {**volta, "Valor Plano": _num(_novo_valor_plano(v, original)), "Receita": _num(original)}
+    if corr in MOTIVO_REPROVACAO or (corr in CORRIGE_VALOR and v["v_receita_correta"] is not None):
+        volta = {**_antes(v), **_receita(receita_antes(v))}
+        if corr in CORRIGE_VALOR and v.get("valor_plano_antes") is None:
+            volta["Valor Plano"] = _num(_plano_reconstruido(v, receita_antes(v)))
+        return {**volta, "Status BKO": "Procedente",
+                "Situação do serviço": situacao_antes(v), "Motivo Reprovação": "", "Motivo Cancelamento": "",
+                "Observação": f"Auditoria D-1: contestação procedente, venda volta ({_txt(corr)})"}
     if corr in MOTIVO_MANUAL:
         manuais.append({**ident, "motivo": "Contestação procedente: desfazer o ajuste manual feito no VivoGo",
                         "valor": "", "contestada": True})
@@ -238,12 +275,11 @@ def gerar(vendas):
             continue
         alt = {}
         if corr in MOTIVO_REPROVACAO:
-            alt = {"Status BKO": "Improcedente", "Motivo Reprovação": MOTIVO_REPROVACAO[corr],
-                   "Zerar Remuneração": "Sim", "Motivo Cancelamento": motivo_cancelamento(v, corr), "Receita": _num(0),
+            alt = {**_antes(v), **_receita(receita_antes(v)), "Status BKO": "Improcedente",
+                   "Motivo Reprovação": MOTIVO_REPROVACAO[corr], "Motivo Cancelamento": motivo_cancelamento(v, corr),
                    "Situação do serviço": SITUACAO_EXCLUIDA}
-        elif v["v_receita_correta"] is not None and corr in ("VALORES INCORRETOS", "PLANO INCORRETO"):
-            alt = {"Valor Plano": _num(_novo_valor_plano(v, v["v_receita_correta"])),
-                   "Receita": _num(v["v_receita_correta"])}
+        elif v["v_receita_correta"] is not None and corr in CORRIGE_VALOR:
+            alt = {**_antes(v), **_receita(v["v_receita_correta"]), "Status BKO": "Improcedente"}
         if corr in MOTIVO_MANUAL:
             manuais.append({**ident, "motivo": MOTIVO_MANUAL[corr], "valor": valor_manual(v)})
         if not alt:

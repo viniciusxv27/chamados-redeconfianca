@@ -5,7 +5,8 @@ A tabela de origem vivogo.vendas_servicos é só lida (é recarregada pela integ
 colunas de auditoria). O resultado da verificação fica em vivogo.verificacao_vendas, uma linha por serviço
 (ID_do_serviço é único na origem), e cada gravação vai para o histórico verificacao_vendas_log.
 
-As tabelas (verificacao_vendas, verificacao_vendas_log, cruzamento_importacoes, cruzamento_sugestoes) e a visão
+As tabelas (verificacao_vendas, verificacao_vendas_log, cruzamento_importacoes, cruzamento_sugestoes,
+vendas_valores_originais) e a visão
 vw_vendas_auditoria JÁ existem no servidor e alimentam o Power BI; o sistema antigo continua gravando nelas em
 paralelo. Por isso o portal NUNCA roda DDL aqui (o antigo criava tudo "na primeira execução"): só lê e grava
 com as mesmas colunas, os mesmos valores e os mesmos eventos no log.
@@ -186,6 +187,13 @@ COLUNAS_VENDA = """
     s.`Status_da_Instalação`    AS status_instalacao,
     s.`Data_de_cancelamento_do_protocolo` AS data_cancelamento,
     s.`usuário_cancelamento_do_protocolo` AS usuario_cancelamento,
+    o.receita            AS receita_antes,
+    o.valor_plano        AS valor_plano_antes,
+    o.valor_plano_antigo AS valor_plano_antigo_antes,
+    o.status_bko         AS status_bko_antes,
+    o.zerar_remuneracao  AS zerar_antes,
+    o.status_servico     AS status_servico_antes,
+    o.capturado_em       AS antes_capturado_em,
     v.status            AS v_status,
     v.correcao_vivogo   AS v_correcao,
     v.tipo_penalidade   AS v_penalidade,
@@ -217,24 +225,30 @@ def vendas_periodo(inicio, fim):
     sql = f"""SELECT {COLUNAS_VENDA}
               FROM vendas_servicos s
               LEFT JOIN verificacao_vendas v ON v.id_servico = s.`ID_do_serviço`
+              LEFT JOIN vendas_valores_originais o ON o.id_servico = s.`ID_do_serviço`
               WHERE s.`data_da_venda` BETWEEN %s AND %s AND {esc}
               ORDER BY s.`PDV`, s.`ID_da_venda`, s.`ID_do_serviço`"""
     return consultar(sql, [inicio, fim] + params)
 
 
-def vendas_divergentes(inicio, fim):
+def vendas_divergentes(inicio, fim, capturar=False):
     """Serviços DIVERGENTES (e CONTESTADOS, que voltam a venda) do período com os dados de origem. Parte das
     verificações (tabela pequena) e busca a origem pelos pares (PDV, data) — que usam o índice — em vez de varrer
-    o mês inteiro."""
+    o mês inteiro. capturar=True (o Exportar): antes guarda em vendas_valores_originais os valores de quem ainda
+    não tem captura."""
     alvos = consultar("""SELECT id_servico, pdv, data_venda FROM verificacao_vendas
                          WHERE status IN ('DIVERGENTE', 'CONTESTADA') AND data_venda BETWEEN %s AND %s""", [inicio, fim])
     if not alvos:
         return []
+    if capturar:
+        with cursor() as cur:
+            capturar_originais(cur, alvos, "EXPORTAR", agora_local())
     pares = sorted({(a["pdv"], a["data_venda"]) for a in alvos})
     ids = [a["id_servico"] for a in alvos]
     sql = f"""SELECT {COLUNAS_VENDA}
               FROM vendas_servicos s
               JOIN verificacao_vendas v ON v.id_servico = s.`ID_do_serviço`
+              LEFT JOIN vendas_valores_originais o ON o.id_servico = s.`ID_do_serviço`
               WHERE (s.`PDV`, s.`data_da_venda`) IN ({', '.join(['(%s, %s)'] * len(pares))})
                 AND s.`ID_do_serviço` IN ({', '.join(['%s'] * len(ids))})
               ORDER BY s.`data_da_venda`, s.`PDV`, s.`ID_da_venda`"""
@@ -360,8 +374,48 @@ def agora_local():
     return timezone.localtime().replace(tzinfo=None, microsecond=0)
 
 
+# ---------------------------------------------------------------- valores de antes da auditoria
+# Depois que o arquivo do Exportar é importado no VivoGo, a vendas_servicos (e a vw_vendas_auditoria) já vêm com o
+# valor alterado e o de antes se perde. vendas_valores_originais guarda a PRIMEIRA captura de cada serviço
+# (INSERT IGNORE: nunca é sobrescrita). Captura ao salvar a verificação, no cruzamento SVA/Fixa e no Exportar.
+CAPTURA_LOTE = 500
+
+
+def capturar_originais(cur, itens, fonte, agora):
+    """itens: [{id_servico, pdv, data_venda}]. Filtra sempre por (PDV, data_da_venda) junto com os IDs: ID_do_serviço
+    não tem índice na vendas_servicos."""
+    itens = [i for i in itens if i.get("id_servico") and i.get("pdv") and i.get("data_venda")]
+    for n in range(0, len(itens), CAPTURA_LOTE):
+        lote = itens[n:n + CAPTURA_LOTE]
+        pares = sorted({(i["pdv"], i["data_venda"]) for i in lote})
+        ids = sorted({str(i["id_servico"]) for i in lote})
+        cur.execute(f"""INSERT IGNORE INTO vendas_valores_originais (id_servico, receita, valor_plano, valor_plano_antigo,
+                            status_bko, zerar_remuneracao, status_servico, fonte, capturado_em)
+                        SELECT s.`ID_do_serviço`, s.`Receita`, s.`Valor_do_plano_novo`, s.`Valor_do_plano_antigo`,
+                               SUBSTR(s.`Status_BKO`, 1, 60), SUBSTR(s.`Zerar_remuneração`, 1, 10),
+                               SUBSTR(s.`Status_do_Serviço`, 1, 60), %s, %s
+                        FROM vendas_servicos s
+                        WHERE (s.`PDV`, s.`data_da_venda`) IN ({', '.join(['(%s, %s)'] * len(pares))})
+                          AND s.`ID_do_serviço` IN ({', '.join(['%s'] * len(ids))})""",
+                    [fonte[:30], agora] + [x for p in pares for x in p] + ids)
+
+
+def receita_original_da_captura(cur, ids):
+    """verificacao_vendas.receita_original = receita capturada antes da auditoria (salvar de novo depois da
+    importação gravava o valor já alterado)."""
+    ids = sorted({str(i) for i in ids})
+    for n in range(0, len(ids), CAPTURA_LOTE):
+        lote = ids[n:n + CAPTURA_LOTE]
+        cur.execute(f"""UPDATE verificacao_vendas SET receita_original =
+                            (SELECT o.receita FROM vendas_valores_originais o WHERE o.id_servico = verificacao_vendas.id_servico)
+                        WHERE id_servico IN ({', '.join(['%s'] * len(lote))})
+                          AND EXISTS (SELECT 1 FROM vendas_valores_originais o
+                                      WHERE o.id_servico = verificacao_vendas.id_servico AND o.receita IS NOT NULL)""", lote)
+
+
 def gravar_verificacoes(registros, usuario):
-    """Upsert das verificações + histórico. Mantém verificado_em da primeira verificação."""
+    """Upsert das verificações + histórico. Mantém verificado_em da primeira verificação. Antes de gravar captura os
+    valores de antes da auditoria; depois a receita_original passa a ser a capturada."""
     if not registros:
         return 0
     cols = ", ".join(CAMPOS_VERIF)
@@ -375,7 +429,9 @@ def gravar_verificacoes(registros, usuario):
                  contestacao_por = NULL, contestacao_em = NULL, divergencia_contestada = NULL"""
     agora = agora_local()
     with cursor() as cur:
+        capturar_originais(cur, registros, "VERIFICACAO", agora)
         cur.executemany(sql, [[r.get(c) for c in CAMPOS_VERIF] + [agora, agora] for r in registros])
+        receita_original_da_captura(cur, [r["id_servico"] for r in registros])
         cur.executemany(
             "INSERT INTO verificacao_vendas_log (id_servico, evento, dados, usuario, em) VALUES (%s, 'SALVAR', %s, %s, %s)",
             [[r["id_servico"], json.dumps(r, default=str, ensure_ascii=False), usuario, agora] for r in registros])
@@ -500,6 +556,7 @@ def aplicar_cruzamento(origem, anomes, meta, marcacoes, sugestoes, resultado, us
         cont["contestadas_mantidas"] = len(preservar)
         marcacoes = [m for m in marcacoes if m["id_servico"] not in preservar]
         novos = {m["id_servico"] for m in marcacoes}
+        capturar_originais(cur, marcacoes, origem, agora)
         cur.execute("""INSERT INTO cruzamento_importacoes (origem, anomes, meses, arquivo, base_de, base_ate, linhas, aplicadas,
                        sugestoes, nao_existe, resultado, usuario, em) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     [origem, meses[-1], ",".join(meses), meta.get("arquivo"), meta.get("base_de"), meta.get("base_ate"),
@@ -547,6 +604,7 @@ def aplicar_cruzamento(origem, anomes, meta, marcacoes, sugestoes, resultado, us
         cur.executemany("INSERT INTO verificacao_vendas_log (id_servico, evento, dados, usuario, em) VALUES (%s, %s, %s, %s, %s)",
                         [[m["id_servico"], origem[:20], json.dumps(m, default=str, ensure_ascii=False), usuario, agora]
                          for m in marcacoes])
+        receita_original_da_captura(cur, novos)
 
         # 3. sugestões dos AnoMes: substitui as anteriores
         cur.execute(f"DELETE FROM cruzamento_sugestoes WHERE origem = %s AND anomes IN ({', '.join(['%s'] * len(meses))})",
