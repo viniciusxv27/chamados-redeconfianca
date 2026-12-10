@@ -100,26 +100,28 @@ def rodar():
     t('fmt 20.0 → 20', guardiao.fmt(20.0) == '20')
     t('nível 0 = Evolução (Desenvolvimento saiu)', guardiao.nivel(0)['nome'] == 'Missão em Evolução'
       and all(n[1] != 'Missão em Desenvolvimento' for n in guardiao.NIVEIS))
-    t('nível 69,99 = Evolução', guardiao.nivel(69.99)['nome'] == 'Missão em Evolução')
-    t('nível 73,17 = Avançada', guardiao.nivel(73.17)['nome'] == 'Missão Avançada')
-    t('nível 90 = Cumprida', guardiao.nivel(90)['nome'] == 'Missão Cumprida')
+    # Placar de 10/12/2026 (projeto ADM): Evolução 0 a 84, Cumprida 85 a 99, Excelência 100; "Avançada" saiu.
+    t('nível 84,99 = Evolução', guardiao.nivel(84.99)['nome'] == 'Missão em Evolução')
+    t('Avançada saiu', all(n[1] != 'Missão Avançada' for n in guardiao.NIVEIS) and len(guardiao.NIVEIS) == 3)
+    t('nível 85 = Cumprida', guardiao.nivel(85)['nome'] == 'Missão Cumprida')
+    t('nível 99,99 = Cumprida', guardiao.nivel(99.99)['nome'] == 'Missão Cumprida')
     t('nível 100 = Excelência', guardiao.nivel(100)['nome'] == 'Missão de Excelência')
     # Faixas do card do Destaque (27/11/2026): a mesma régua de NIVEIS.
     fx = guardiao.faixas(73.17)
-    t('faixas: 4 faixas, a atual é Avançada (nível 2)', len(fx['lista']) == 4
-      and fx['atual']['nome'] == 'Missão Avançada' and fx['atual']['numero'] == 2 and [f['estado'] for f in fx['lista']]
-      == ['alcancada', 'atual', 'futura', 'futura'], fx['atual'])
-    t('faixas numeradas 1 a 4: Evolução, Avançada, Cumprida, Excelência',
-      [(f['numero'], f['nome']) for f in fx['lista']] == [(1, 'Missão em Evolução'), (2, 'Missão Avançada'),
-                                                         (3, 'Missão Cumprida'), (4, 'Missão de Excelência')])
-    t('faixas: faltam 16,83 para Cumprida', fx['proxima']['nome'] == 'Missão Cumprida' and fx['falta_txt'] == '16,83',
+    t('faixas: 3 faixas, a atual é Evolução (nível 1)', len(fx['lista']) == 3
+      and fx['atual']['nome'] == 'Missão em Evolução' and fx['atual']['numero'] == 1 and [f['estado'] for f in fx['lista']]
+      == ['atual', 'futura', 'futura'], fx['atual'])
+    t('faixas numeradas 1 a 3: Evolução, Cumprida, Excelência',
+      [(f['numero'], f['nome']) for f in fx['lista']] == [(1, 'Missão em Evolução'), (2, 'Missão Cumprida'),
+                                                         (3, 'Missão de Excelência')])
+    t('faixas: faltam 11,83 para Cumprida', fx['proxima']['nome'] == 'Missão Cumprida' and fx['falta_txt'] == '11,83',
       fx['falta_txt'])
-    t('faixas: avanço dentro da faixa (70→90)', fx['pct_na_faixa'] in (15.8, 15.9), fx['pct_na_faixa'])
-    t('faixas: intervalos 0–69, 70–89, 90–99, 100', [(f['minimo'], f['ate']) for f in fx['lista']]
-      == [(0, 69), (70, 89), (90, 99), (100, 100)])
+    t('faixas: avanço dentro da faixa (0→85)', fx['pct_na_faixa'] == 86.1, fx['pct_na_faixa'])
+    t('faixas: intervalos 0–84, 85–99, 100', [(f['minimo'], f['ate']) for f in fx['lista']]
+      == [(0, 84), (85, 99), (100, 100)])
     fx = guardiao.faixas(100)
     t('faixas: 100 pontos = última faixa, sem próxima', fx['proxima'] is None and fx['atual']['ultima'] and fx['falta'] == 0)
-    t('faixas: 0 pontos = primeira, faltam 70', guardiao.faixas(0)['falta'] == 70)
+    t('faixas: 0 pontos = primeira, faltam 85', guardiao.faixas(0)['falta'] == 85)
     js = guardiao.janelas(date(2026, 10, 1), date(2026, 10, 31))
     t('4 janelas LVUT em outubro (a última vai até 31)', [(a.day, b.day) for _n, a, b in js] == [(1, 7), (8, 14), (15, 21), (22, 31)])
     js = guardiao.janelas(date(2027, 2, 1), date(2027, 2, 28))
@@ -445,8 +447,9 @@ def rodar():
         t('Guardiões em Destaque lista a ana', 'Ana Zz' in resp.content.decode())
         # Destaque visual (27/11/2026): Faixas ao lado do pódio e a classificação em barras com a pessoa em foco.
         html = resp.content.decode()
-        t('destaque tem o card Faixas com as 4 faixas', 'data-faixas' in html and html.count('data-faixa="') == 4
-          and 'Missão de Excelência' in html and 'Missão em Desenvolvimento' not in html)
+        t('destaque tem o card Faixas com as 3 faixas do placar novo', 'data-faixas' in html and html.count('data-faixa="') == 3
+          and 'Missão de Excelência' in html and 'Missão em Desenvolvimento' not in html and 'Missão Avançada' not in html
+          and 'até 84 pts' in html and '85–99 pts' in html)
         t('faixas marcam uma faixa atual', html.count('data-faixa="atual"') == 1)
         resp = c_ana.get('/rotina-adm/guardiao/destaque/?mes=2026-10')
         html = resp.content.decode()

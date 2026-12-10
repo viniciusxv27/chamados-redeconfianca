@@ -32,8 +32,8 @@ GARANTIR (40)
   9. Segurança e Confiabilidade do Estoque Total (20): quem gere lança o % de conformidade do inventário
      mensal da loja; 80% ou mais = 20; abaixo ou sem lançamento = 0.
 
-Proporcional é linear (90% de 10 = 9), com duas casas. Níveis pelo total: 0 Evolução (1),
-70 Avançada, 90 Cumprida, 100 Excelência. Os pontos não acumulam entre meses; o mês passado se consulta
+Proporcional é linear (90% de 10 = 9), com duas casas. Níveis pelo total (placar de 10/12/2026): 0 a 84
+Evolução, 85 a 99 Cumprida, 100 Excelência (100% no ciclo). Os pontos não acumulam entre meses; o mês passado se consulta
 recalculando (``?mes=AAAA-MM``).
 
 O Guardião é a pessoa com a Rotina ADM liberada e setor principal de loja (a loja é ``user.sector``).
@@ -68,10 +68,10 @@ MISSOES = (
     ('estoque_total', 9, 'GARANTIR', 'Segurança e Confiabilidade do Estoque Total', 'Conformidade do inventário mensal', 20, 'fa-warehouse'),
 )
 NIVEIS = (
-    # 28/11/2026: saiu "Missão em Desenvolvimento" (0–59); a Evolução vira o nível 1 e vai de 0 a 69.
+    # 28/11/2026: saiu "Missão em Desenvolvimento" (0–59). 10/12/2026 (placar novo do projeto ADM): saiu a
+    # "Missão Avançada"; Evolução de 0 a menos de 85, Cumprida de 85 a menos de 100, Excelência só com 100.
     (0, 'Missão em Evolução', 'evolucao', 'fa-chart-line'),
-    (70, 'Missão Avançada', 'avancada', 'fa-bullseye'),
-    (90, 'Missão Cumprida', 'cumprida', 'fa-check-circle'),
+    (85, 'Missão Cumprida', 'cumprida', 'fa-check-circle'),
     (100, 'Missão de Excelência', 'excelencia', 'fa-star'),
 )
 LVUT_POR_CONTAGEM = 1.25
