@@ -263,6 +263,8 @@ try:
                                            entrada2=time(14), saida2=time(18))
         ModeloEscalaDia.objects.create(modelo=gD, dia_semana=5, entrada1=time(9), saida1=time(11))
         ModeloEscalaDia.objects.create(modelo=gD, dia_semana=6, folga=True)
+        gD.aprovacao = ModeloEscala.APROVADA  # 10/12/2026: só grupo aprovado pela Diretoria vai para a Sólides
+        gD.save(update_fields=['aprovacao'])
         with mock.patch('tangerino.client.criar_escala') as criar, \
                 mock.patch('tangerino.modelos_escala.escalas_da_solides', return_value=[]):
             ok_, msg = modelos_escala.criar_na_solides(gD, sa)

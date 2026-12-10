@@ -1138,6 +1138,19 @@ class ModeloEscala(models.Model):
                                        related_name='+')
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)
+    # Aprovação da Diretoria (10/12/2026): todo grupo nasce pendente (os que já existiam também, pela migração);
+    # mudar os horários ou a loja de um grupo aprovado, ou salvar de novo um recusado, volta para pendente.
+    # Pendente continua valendo na escala; só não vai para a Sólides (tangerino/aprovacao_escala.py).
+    PENDENTE, APROVADA, RECUSADA = 'PENDENTE', 'APROVADA', 'RECUSADA'
+    APROVACOES = [(PENDENTE, 'Aguardando a Diretoria'), (APROVADA, 'Aprovado pela Diretoria'),
+                  (RECUSADA, 'Recusado pela Diretoria')]
+    aprovacao = models.CharField(max_length=10, choices=APROVACOES, default=PENDENTE, db_default=PENDENTE,
+                                 db_index=True, verbose_name='Aprovação da Diretoria')
+    aprovacao_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+')
+    aprovacao_em = models.DateTimeField(null=True, blank=True)
+    aprovacao_motivo = models.CharField(max_length=300, blank=True, default='', db_default='',
+                                        verbose_name='Motivo da recusa')
 
     MAX_SEMANAS = 4
     REFERENCIA_CICLO = date(2026, 1, 5)  # uma segunda-feira qualquer

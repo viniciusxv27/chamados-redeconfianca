@@ -164,6 +164,8 @@ try:
         t('cópia leva as semanas e o ciclo', copia.semanas == 2 and copia.ciclo_inicio == base
           and copia.dias.count() == 14 and copia.minutos_da_semana(2) == 40 * 60)
         t('assinatura muda com a 2ª semana', modelos_escala.assinatura(g) != modelos_escala.assinatura(um))
+        g.aprovacao = ModeloEscala.APROVADA  # 10/12/2026: só grupo aprovado pela Diretoria vai para a Sólides
+        g.save(update_fields=['aprovacao'])
         with mock.patch.object(modelos_escala, 'pode_gravar', return_value=True):
             okk, msg = modelos_escala.criar_na_solides(g, sa)
         t('revezamento não vai pela API da Sólides (só escala semanal)', not okk and 'semanas' in msg, msg)

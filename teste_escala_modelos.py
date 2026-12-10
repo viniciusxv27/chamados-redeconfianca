@@ -221,6 +221,8 @@ try:
     print('== GRAVAR NA SÓLIDES (simulada) ==')
     from tangerino.models import EnvioEscalaSolides
     falso_post = mock.MagicMock(side_effect=AssertionError('chamada real à Sólides'))
+    # 10/12/2026: só grupo aprovado pela Diretoria vai para a Sólides (teste_escala_aprovacao_diretoria).
+    ModeloEscala.objects.filter(pk=tarde.pk).update(aprovacao=ModeloEscala.APROVADA)
     with mock.patch('tangerino.client._request', falso_post):
         cfg.escala_solides_ativo = False
         cfg.save()

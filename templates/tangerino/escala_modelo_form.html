@@ -110,6 +110,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                 <span class="ev-carga" id="evCarga">0h</span>
                 <span class="text-xs text-gray-500 pb-1">por semana<br><span id="evCargaDica" class="font-semibold"></span></span>
             </div>
+            <span id="evExigida" hidden class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800 text-xs font-semibold" title="Lojas do ES: 40h por semana; do RJ e de SP: 42h"><i class="fas fa-scale-balanced"></i>Carga exigida da loja: <b></b></span>
             <div class="flex flex-wrap items-center gap-1.5">
                 <span class="ev-rotulo-rapido text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Montar rápido:</span>
                 <button type="button" class="ev-preset" data-preset="40" title="seg–sex 08–12 · 13–17, sáb e dom folga">40h</button>
@@ -316,8 +317,18 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         if (ultimaCarga !== horas) {
             window.EV.conta(document.getElementById('evCarga'), horas, 'h');
             var dica = document.getElementById('evCargaDica');
-            dica.textContent = !total ? 'monte os dias' : (horas > 44 ? 'acima de 44h' : '');
-            dica.className = 'font-semibold ' + (horas > 44 ? 'text-red-600' : 'text-gray-400');
+            // Carga exigida da loja (10/12/2026): ES 40h, RJ e SP 42h — compara a média das semanas.
+            var ex = exigida(), media = (ns > 1 ? soma / ns : total) / 60;
+            if (total && ex && Math.round(media * 10) / 10 !== ex.horas) {
+                dica.textContent = 'exigida: ' + ex.horas + 'h (' + ex.uf + ')';
+                dica.className = 'font-semibold text-amber-600';
+            } else if (total && ex) {
+                dica.textContent = '✓ carga exigida (' + ex.uf + ')';
+                dica.className = 'font-semibold text-emerald-600';
+            } else {
+                dica.textContent = !total ? 'monte os dias' : (horas > 44 ? 'acima de 44h' : '');
+                dica.className = 'font-semibold ' + (horas > 44 ? 'text-red-600' : 'text-gray-400');
+            }
             ultimaCarga = horas;
         }
         passos(total);
@@ -368,6 +379,13 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     });
     // Encaixar no horário da loja (rua: turno único; shopping: abertura e fechamento) — 10/12/2026.
     var HORARIOS = {{ horarios_json|safe }};
+    var CARGAS = {{ cargas_json|safe }};
+    function exigida() { return (typeof CARGAS !== 'undefined' && CARGAS[(form.elements.setor || {}).value || '']) || null; }
+    function mostrarExigida() {
+        var ex = exigida(), pill = document.getElementById('evExigida');
+        pill.hidden = !ex;
+        if (ex) pill.querySelector('b').textContent = ex.horas + 'h (' + ex.uf + ')';
+    }
     function hm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
     function mostrarEncaixe() {
         var hl = HORARIOS[(form.elements.setor || {}).value || ''], caixa = document.getElementById('evEncaixe');
@@ -405,6 +423,14 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         });
     });
     mostrarEncaixe();
+    mostrarExigida();
+    if (form.elements.setor) form.elements.setor.addEventListener('change', function () { mostrarExigida(); ultimaCarga = null; recalcular(); });
+    // Grupo novo com a loja escolhida e a semana vazia: já vem montado na carga exigida da loja.
+    (function () {
+        var ex = exigida(), botao = ex && document.querySelector('[data-preset="' + ex.horas + '"]');
+        var vazio = ![].some.call(form.querySelectorAll('.me-semana[data-semana="1"] .me-turnos input[type=time]'), function (i) { return i.value; });
+        if (!form.dataset.pk && botao && vazio) botao.click();
+    })();
     form.addEventListener('input', recalcular);
     form.addEventListener('change', recalcular);
     var CAMPOS = ['folga', 'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim', 'pre_1_2', 'pre_2_3'];

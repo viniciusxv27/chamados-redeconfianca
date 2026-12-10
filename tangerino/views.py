@@ -1459,8 +1459,13 @@ def escala_modelos(request):
     from . import modelos_escala
     from .models import ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa
 
+    from . import aprovacao_escala
+
     ver = escala_svc.lojas_permitidas(request.user, 'grupos', 'ver')
     editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
+    # Grupos é a tela principal da escala (10/12/2026): o menu abre aqui; quem não vê grupos vai para a semana.
+    if not ver and not editar and not aprovacao_escala.e_diretoria(request.user):
+        return redirect('tangerino:escala')
     lojas = list(_lojas_qs(ver).filter(grupos_escala__isnull=False).distinct()) if ver == escala_svc.TODAS \
         else list(_lojas_qs(ver))
     loja = (request.GET.get('loja') or '').strip()
@@ -1492,6 +1497,8 @@ def escala_modelos(request):
         # Checklist do cartão: horários, pessoas e Sólides (09/12/2026).
         m.passos = [('Horários', m.minutos_semana > 0), ('Pessoas', m.n_pessoas > 0), ('Sólides', bool(m.tangerino_id))]
         m.pronto = sum(1 for _, ok in m.passos if ok)
+        m.exigida, m.uf = modelos_escala.carga_exigida(m.setor)
+        m.fora_da_carga = bool(m.exigida and m.minutos_semana and round(m.horas_semana, 1) != m.exigida)
     # Placar do topo e, com uma loja escolhida, quanto da equipe dela já está em grupo.
     ativos = [m for m in modelos if not m.inativo]
     placar = {'grupos': len(ativos), 'pessoas': sum(m.n_pessoas for m in ativos),
@@ -1514,7 +1521,9 @@ def escala_modelos(request):
                 'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
                 'integracao_ativa': integracao_ativa(), 'setor_dp': modelos_escala.setor_dp(),
                 'gravacao_ligada': modelos_escala.gravacao_ligada(), 'pode_gravar': modelos_escala.pode_gravar(request.user),
-                'e_superadmin': modelos_escala.e_superadmin(request.user)}
+                'e_superadmin': modelos_escala.e_superadmin(request.user),
+                'e_diretoria': aprovacao_escala.e_diretoria(request.user),
+                'n_para_aprovar': aprovacao_escala.pendentes().count() if aprovacao_escala.e_diretoria(request.user) else 0}
     if request.GET.get('importar'):
         try:
             ja = set(ModeloEscala.objects.exclude(tangerino_id=None).values_list('tangerino_id', flat=True))
@@ -1525,6 +1534,59 @@ def escala_modelos(request):
         except TangerinoError as exc:
             messages.error(request, f'Não consegui ler as escalas da Sólides: {exc}')
     return render(request, 'tangerino/escala_modelos.html', contexto)
+
+
+@login_required
+def escala_grupos_aprovacao(request):
+    """Aprovação da escala dos grupos pela Diretoria (10/12/2026). Para quem não é da Diretoria, a tela não existe."""
+    from django.http import Http404
+
+    from . import aprovacao_escala as apr
+    from . import modelos_escala
+    from .models import ModeloEscala
+
+    if not apr.e_diretoria(request.user):
+        raise Http404
+    if request.method == 'POST':
+        p = request.POST
+        acao = p.get('acao')
+        if acao == 'aprovar_marcados':
+            ids = [int(v) for v in p.getlist('marcados') if v.isdigit()]
+            n = 0
+            for m in apr.pendentes().filter(pk__in=ids).select_related('setor'):
+                apr.decidir(m, request.user, True)
+                n += 1
+            (messages.success if n else messages.error)(
+                request, f'{n} grupo(s) aprovado(s).' if n else 'Marque ao menos um grupo para aprovar.')
+        elif acao in ('aprovar', 'recusar'):
+            m = get_object_or_404(ModeloEscala.objects.select_related('setor'), pk=p.get('grupo') or 0)
+            try:
+                apr.decidir(m, request.user, acao == 'aprovar', p.get('motivo') or '')
+            except apr.AprovacaoInvalida as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f'Escala do grupo "{m.nome}" ' + ('aprovada.' if acao == 'aprovar'
+                                                                              else 'recusada; quem montou foi avisado.'))
+        return redirect('tangerino:escala_grupos_aprovacao')
+
+    def preparar(qs, limite=None):
+        qs = (qs.select_related('setor', 'criado_por', 'atualizado_por', 'aprovacao_por')
+              .prefetch_related('dias').annotate(n_pessoas=Count('pessoas')))
+        itens = list(qs[:limite] if limite else qs)
+        for m in itens:
+            m.semanas_rev = [{'n': n, 'horas': m.minutos_da_semana(n) / 60,
+                              'dias': [modelos_escala.celula_curta(m, d, n) for d in range(7)]}
+                             for n in range(1, m.n_semanas + 1)]
+            m.exigida, m.uf = modelos_escala.carga_exigida(m.setor)
+            m.fora_da_carga = bool(m.exigida and round(m.horas_semana, 1) != m.exigida)
+        return itens
+
+    pendentes = preparar(apr.pendentes().order_by('setor__name', 'nome'))
+    decididos = preparar(ModeloEscala.objects.exclude(aprovacao=ModeloEscala.PENDENTE).exclude(aprovacao_em=None)
+                         .order_by('-aprovacao_em'), 20)
+    return render(request, 'tangerino/escala_grupos_aprovacao.html', {
+        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'pendentes': pendentes, 'decididos': decididos,
+        'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user)})
 
 
 @_so_gestor_global
@@ -1594,6 +1656,7 @@ def escala_modelo_form(request, pk=None):
         p = request.POST
         antes_assinatura = modelos_escala.assinatura(modelo) if modelo.pk else None
         tangerino_antes = modelo.tangerino_id
+        setor_antes = modelo.setor_id
         modelo.setor_id = setor_id
         modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
         modelo.descricao = (p.get('descricao') or '').strip()[:300]
@@ -1634,9 +1697,15 @@ def escala_modelo_form(request, pk=None):
                 erros = modelos_escala.salvar_dias(modelo, p)
                 if erros:
                     transaction.set_rollback(True)
-                elif modelos_escala.desligar_se_mudou(modelo, antes_assinatura, tangerino_antes, request.user):
-                    messages.warning(request, 'Os horários mudaram: este grupo deixou de estar ligado à escala '
-                                              f'#{tangerino_antes} da Sólides. Crie ou religue a escala dele lá.')
+                else:
+                    if modelos_escala.desligar_se_mudou(modelo, antes_assinatura, tangerino_antes, request.user):
+                        messages.warning(request, 'Os horários mudaram: este grupo deixou de estar ligado à escala '
+                                                  f'#{tangerino_antes} da Sólides. Crie ou religue a escala dele lá.')
+                    from . import aprovacao_escala
+                    reaberto = (not novo and aprovacao_escala.reabrir_se_preciso(modelo, antes_assinatura, setor_antes))
+                    if novo or reaberto:
+                        messages.info(request, f'A escala do grupo "{modelo.nome}" foi para a aprovação da Diretoria. '
+                                               'Enquanto isso ela já vale na escala da semana, mas não vai para a Sólides.')
             if not erros:
                 permitidos = {u.id for u in pessoas_disponiveis}
                 escolhidos = {int(v) for v in p.getlist('pessoas') if v.isdigit()} & permitidos
@@ -1647,6 +1716,11 @@ def escala_modelo_form(request, pk=None):
                     ModeloEscalaPessoa.objects.update_or_create(colaborador_id=uid, defaults={
                         'modelo': modelo, 'definido_por': request.user})
                 messages.success(request, f'Grupo "{modelo.nome}" salvo com {len(escolhidos)} pessoa(s).')
+                exigida, uf = modelos_escala.carga_exigida(modelo.setor)
+                horas = round(ModeloEscala.objects.prefetch_related('dias').get(pk=modelo.pk).horas_semana, 1)
+                if exigida and horas and horas != exigida:
+                    messages.warning(request, f'A carga deste grupo ({horas:g}h por semana) é diferente da exigida '
+                                              f'para as lojas do {uf} ({exigida}h).')
                 destino = reverse('tangerino:escala_grupos')
                 return redirect(f'{destino}?loja={modelo.setor_id}' if modelo.setor_id else destino)
             if novo:
@@ -1699,8 +1773,14 @@ def escala_modelo_form(request, pk=None):
     horarios_json = json.dumps({str(k): {'tipo': v['tipo'], 'dias': {
         str(i): ([f.strftime('%H:%M') for f in faixa] if faixa else None) for i, faixa in v['dias'].items()}}
         for k, v in horarios.items()})
+    # Carga exigida de cada loja (10/12/2026): ES 40h, RJ e SP 42h — o formulário monta a semana sozinho.
+    cargas = {}
+    for loja_ in lojas_editaveis:
+        h_, uf_ = modelos_escala.carga_exigida(loja_)
+        if h_:
+            cargas[str(loja_.pk)] = {'horas': h_, 'uf': uf_}
     return render(request, 'tangerino/escala_modelo_form.html', {
-        'paleta': modelos_escala.PALETA, 'horarios_json': horarios_json,
+        'paleta': modelos_escala.PALETA, 'horarios_json': horarios_json, 'cargas_json': json.dumps(cargas),
         'cor_atual': (request.POST.get('cor') if request.method == 'POST' and request.POST.get('cor')
                       in modelos_escala.PALETA else (modelo.cor or modelos_escala.cor_livre(setor_id, modelo.pk))),
         'lojas_editaveis': lojas_editaveis, 'setor_id': setor_id, 'na_rede': na_rede,

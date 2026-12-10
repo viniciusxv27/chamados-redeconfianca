@@ -1,0 +1,65 @@
+{% comment %}Popup da home: escalas de grupo aguardando a Diretoria (tangerino/aprovacao_escala.py, 10/12/2026). Aparece
+a cada vez que a home recarrega, para quem é da Diretoria (SUPERADMIN ou não), enquanto houver grupo pendente; sempre
+pulável. Espera os outros popups da home (inclusive o de C$) fecharem.{% endcomment %}
+<div id="escala-aprovar-modal" data-escala-aprovar
+     class="rc-modal hidden fixed inset-0 z-[10000] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+     role="dialog" aria-modal="true" aria-labelledby="escalaAprovarTitulo">
+  <div class="rc-modal-card bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col max-h-[92vh]">
+    <div class="bg-gradient-to-r from-cyan-600 to-sky-700 px-5 sm:px-6 py-4 sm:py-5 text-white flex-shrink-0">
+      <div class="flex items-center gap-3">
+        <i class="fas fa-calendar-check text-2xl"></i>
+        <h3 class="text-lg font-bold leading-tight min-w-0 break-words" id="escalaAprovarTitulo">Escalas para aprovar</h3>
+      </div>
+    </div>
+    <div class="px-5 sm:px-6 py-5 overflow-y-auto min-h-0">
+      <p class="text-sm text-gray-700">
+        {% if ap.quantidade == 1 %}Tem <strong>1 grupo de escala</strong>{% else %}Tem <strong>{{ ap.quantidade }} grupos de escala</strong>{% endif %}
+        esperando a aprovação da Diretoria.
+      </p>
+      <p class="mt-3 text-xs text-gray-500 break-words"><i class="fas fa-store mr-1"></i>{{ ap.lojas|join:", "|truncatechars:220 }}</p>
+    </div>
+    <div class="px-5 sm:px-6 py-4 bg-gray-50 flex flex-wrap items-center justify-end gap-2 sm:gap-3 flex-shrink-0">
+      <button type="button" data-escala-fechar class="px-4 py-2 text-gray-500 hover:text-gray-700 text-sm">Agora não</button>
+      <a href="{% url 'tangerino:escala_grupos_aprovacao' %}" class="px-5 py-2.5 bg-cyan-600 text-white rounded-lg hover:bg-cyan-700 transition-colors text-sm font-semibold inline-flex items-center gap-2">
+        <i class="fas fa-stamp"></i>Ver e aprovar
+      </a>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  if (window.__escalaAprovarPopupInit) return;
+  window.__escalaAprovarPopupInit = true;
+  var modal = document.getElementById('escala-aprovar-modal');
+  if (!modal) return;
+  function abrir() {
+    modal.classList.remove('hidden');
+    requestAnimationFrame(function () { modal.classList.add('rc-anima'); });
+  }
+  function fechar() {
+    modal.classList.add('esta-fechando');
+    setTimeout(function () { modal.classList.add('hidden'); modal.classList.remove('esta-fechando', 'rc-anima'); }, 240);
+  }
+  modal.addEventListener('click', function (e) { if (e.target === modal || e.target.closest('[data-escala-fechar]')) fechar(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.classList.contains('hidden')) fechar(); });
+  // Um popup por vez: espera os outros da home fecharem (a mesma lista do popup de C$, mais ele).
+  var OUTROS = ['#portal-popup-modal', '#experience-window-modal', '#mandatory-trails-modal',
+                '#feedback-reminder-modal', '#pickupAlertModal', '#acess-login-modal',
+                '#photo-request-modal', '#transfer-pending-modal', '#tgFeriasModal', '#cs-aprovar-modal'];
+  function outroAberto() {
+    return OUTROS.some(function (sel) { var el = document.querySelector(sel); return el && !el.classList.contains('hidden'); });
+  }
+  function comecar() {
+    // O de C$ abre no DOMContentLoaded também: um instante de folga para ele aparecer primeiro.
+    setTimeout(function () {
+      if (!outroAberto()) { abrir(); return; }
+      var n = 0;
+      var t = setInterval(function () {
+        n++;
+        if (!outroAberto()) { clearInterval(t); abrir(); } else if (n > 240) { clearInterval(t); }
+      }, 500);
+    }, 300);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', comecar); else comecar();
+})();
+</script>

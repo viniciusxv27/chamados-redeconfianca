@@ -31,6 +31,7 @@ urlpatterns = [
     # Grupos de escala por loja (09/12/2026): os "modelos" viraram grupos; as URLs antigas continuam valendo.
     path('ponto/escala/grupos/', views.escala_modelos, name='escala_modelos'),
     path('ponto/escala/grupos/', views.escala_modelos, name='escala_grupos'),
+    path('ponto/escala/grupos/aprovacao/', views.escala_grupos_aprovacao, name='escala_grupos_aprovacao'),
     path('ponto/escala/grupos/novo/', views.escala_modelo_form, name='escala_modelo_novo'),
     path('ponto/escala/grupos/novo/', views.escala_modelo_form, name='escala_grupo_novo'),
     path('ponto/escala/grupos/<int:pk>/', views.escala_modelo_form, name='escala_modelo_editar'),

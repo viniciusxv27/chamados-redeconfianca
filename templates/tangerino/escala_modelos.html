@@ -158,6 +158,13 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
 </form>
 {% endif %}
 
+{% if e_diretoria %}
+<a href="{% url 'tangerino:escala_grupos_aprovacao' %}" class="tg-card mb-4 p-4 flex flex-wrap items-center gap-3 hover:shadow-md transition-shadow" data-diretoria-aprovar>
+    <span class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 grid place-items-center shrink-0"><i class="fas fa-stamp"></i></span>
+    <span class="flex-1 min-w-0 text-sm text-gray-700">{% if n_para_aprovar %}<strong>{{ n_para_aprovar }}</strong> grupo{{ n_para_aprovar|pluralize }} aguardando a aprovação da Diretoria.{% else %}Nenhum grupo aguardando a aprovação da Diretoria.{% endif %}</span>
+    <span class="text-sm font-semibold text-cyan-700">Abrir a aprovação <i class="fas fa-arrow-right ml-1"></i></span>
+</a>
+{% endif %}
 {% if lojas|length > 1 or na_rede %}
 <nav class="flex gap-2 overflow-x-auto pb-2 mb-3" aria-label="Lojas">
     <a href="?" class="gr-loja {% if not loja %}ativa{% endif %}">Todas</a>
@@ -177,10 +184,16 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
                     {% if m.inativo %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 align-middle">inativo</span>{% endif %}
                 </h3>
                 {% if m.descricao %}<p class="text-xs text-gray-500 mt-0.5 break-words">{{ m.descricao }}</p>{% endif %}
+                {% if m.setor and not m.inativo %}
+                {% if m.aprovacao == 'APROVADA' %}<p class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold" data-aprovacao="aprovada"><i class="fas fa-circle-check"></i>Aprovado pela Diretoria</p>
+                {% elif m.aprovacao == 'RECUSADA' %}<p class="mt-1 px-2 py-1 rounded-lg bg-red-50 text-red-700 text-[11px] break-words" data-aprovacao="recusada"><i class="fas fa-circle-xmark mr-1"></i><strong>Recusado pela Diretoria</strong>{% if m.aprovacao_motivo %}: {{ m.aprovacao_motivo }}{% endif %} — ajuste e salve para mandar de novo.</p>
+                {% else %}<p class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold" data-aprovacao="pendente"><i class="fas fa-hourglass-half"></i>Aguardando a Diretoria</p>{% endif %}
+                {% endif %}
             </div>
             <div class="text-right shrink-0">
                 <p class="gr-carga">{{ m.horas_semana|floatformat:"-1" }}h</p>
                 <p class="text-[11px] text-gray-400">{% if m.semanas_rev %}média por semana{% else %}por semana{% endif %}</p>
+                {% if m.exigida %}<p class="text-[11px] {% if m.fora_da_carga %}text-amber-700 font-semibold{% else %}text-gray-400{% endif %}">exigida {{ m.exigida }}h ({{ m.uf }})</p>{% endif %}
             </div>
         </header>
         <div class="flex items-center gap-2">

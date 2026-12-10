@@ -472,6 +472,9 @@ def criar_na_solides(modelo, autor):
     from . import client
     from .models import EnvioEscalaSolides
 
+    from .aprovacao_escala import trava_da_solides
+    if trava_da_solides(modelo):
+        return False, trava_da_solides(modelo)
     if not pode_gravar(autor, modelo.setor_id):
         return False, 'A gravação de escala na Sólides está desligada ou você não é do DP.'
     if modelo.tangerino_id:
@@ -531,6 +534,9 @@ def trocar_na_solides(modelo, inicio, autor):
     from . import client
     from .models import EnvioEscalaSolides
 
+    from .aprovacao_escala import trava_da_solides
+    if trava_da_solides(modelo):
+        return 0, 0, [trava_da_solides(modelo)]
     if not pode_gravar(autor, modelo.setor_id):
         return 0, 0, ['A gravação de escala na Sólides está desligada ou você não é do DP.']
     if not modelo.tangerino_id:
@@ -633,6 +639,18 @@ def _clonar(modelo, setor_id, autor, tangerino_id=None, dias=None):
         pre_assinalado_1_2=d.pre_assinalado_1_2, pre_assinalado_2_3=d.pre_assinalado_2_3)
         for d in (dias if dias is not None else modelo.dias.all())])
     return novo
+
+
+# Carga exigida das lojas (10/12/2026): "Lojas do ES 40 horas, lojas do RJ e SP 42 horas". O estado vem do
+# ADABAS da loja (acess.servicos.uf_da_loja); loja sem ADABAS fica sem carga exigida.
+CARGA_POR_UF = {'ES': 40, 'RJ': 42, 'SP': 42}
+
+
+def carga_exigida(setor):
+    """(horas, UF) que a loja exige por semana, ou (None, '') quando o estado da loja não é conhecido."""
+    from acess.servicos import uf_da_loja
+    uf = uf_da_loja(setor) if setor else ''
+    return CARGA_POR_UF.get(uf), uf
 
 
 def assinatura(modelo):

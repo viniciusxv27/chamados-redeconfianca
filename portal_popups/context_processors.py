@@ -149,6 +149,15 @@ def portal_popup_gate(request):
     resolver = getattr(request, 'resolver_match', None)
     if not (resolver and resolver.url_name == 'home' and not resolver.namespace):
         return ctx
+    # Escala dos grupos para a Diretoria aprovar (tangerino/aprovacao_escala.py, 10/12/2026): entra mesmo com outro
+    # popup na fila — o script dele espera os outros fecharem (um popup por vez na tela).
+    try:
+        from tangerino.aprovacao_escala import popup_para
+        escala = popup_para(getattr(request, 'user', None))
+    except Exception:
+        escala = None
+    if escala:
+        ctx = dict(ctx, escala_aprovar_popup=escala)
     if ctx.get('portal_popup') or ctx.get('acess_popup_login'):
         return ctx                      # um popup por vez
     try:

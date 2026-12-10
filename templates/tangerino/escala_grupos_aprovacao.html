@@ -1,0 +1,96 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}Aprovação das escalas{% endblock %}
+{% block tg_cabecalho %}Aprovação das escalas{% endblock %}
+{% block tg_subtitulo %}A Diretoria aprova a escala de cada grupo das lojas{% endblock %}
+
+{% block extra_css %}{{ block.super }}
+<style>
+    .ap-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
+    .ap-dia { border-radius: .5rem; padding: .3rem .25rem; text-align: center; background: #ECFEFF; color: #155E75; }
+    .ap-dia.folga { background: #F3F4F6; color: #9CA3AF; }
+    .ap-dia b { display: block; font-size: .65rem; text-transform: uppercase; opacity: .75; }
+    .ap-dia span { display: block; font-size: .72rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .ap-carga { font-size: 1.35rem; line-height: 1; font-weight: 800; color: #0E7490; font-variant-numeric: tabular-nums; }
+    .ap-carga.fora { color: #B45309; }
+    @media (max-width: 480px) { .ap-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    html.dark .ap-dia { background: rgba(8, 145, 178, .18); color: #A5F3FC; }
+    html.dark .ap-dia.folga { background: rgba(255, 255, 255, .06); color: #9CA3AF; }
+    html.dark .ap-carga { color: #67E8F9; }
+    html.dark .ap-carga.fora { color: #FCD34D; }
+</style>
+{% endblock %}
+
+{% block tg_conteudo %}
+{% comment %}
+Aprovação da escala dos grupos (10/12/2026, tangerino/aprovacao_escala.py). Só a Diretoria (setor 4) abre esta tela.
+Pendente já vale na escala da semana; só a ida para a Sólides espera a aprovação.
+{% endcomment %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <p class="text-sm text-gray-600">{% if pendentes %}<strong>{{ pendentes|length }}</strong> grupo{{ pendentes|pluralize }} aguardando a sua aprovação.{% else %}Nenhum grupo aguardando aprovação.{% endif %}
+        Carga exigida: lojas do ES 40h, do RJ e de SP 42h.</p>
+    <a href="{% url 'tangerino:escala_grupos' %}" class="text-sm text-cyan-700 hover:underline"><i class="fas fa-arrow-left mr-1"></i>Voltar para os grupos</a>
+</div>
+
+{% if pendentes %}
+<form method="post" id="apLote" class="mb-3 flex flex-wrap items-center gap-2">{% csrf_token %}
+    <input type="hidden" name="acao" value="aprovar_marcados">
+    <label class="inline-flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" id="apTodos" class="rounded"> Marcar todos</label>
+    <button class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><i class="fas fa-check-double mr-1"></i>Aprovar os marcados</button>
+</form>
+<div class="grid gap-4 md:grid-cols-2 mb-8">
+    {% for m in pendentes %}
+    <article class="tg-card p-4 flex flex-col gap-3" data-aprovar="{{ m.pk }}">
+        <header class="flex items-start gap-3">
+            <input type="checkbox" name="marcados" value="{{ m.pk }}" form="apLote" class="mt-1 rounded" aria-label="Marcar {{ m.nome }}">
+            <div class="min-w-0 flex-1">
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400"><i class="fas fa-store mr-1"></i>{{ m.setor.name }}{% if m.uf %} · {{ m.uf }}{% endif %}</p>
+                <h3 class="font-bold text-gray-900 break-words">{{ m.nome }}</h3>
+                <p class="text-xs text-gray-500">{{ m.n_pessoas }} pessoa{{ m.n_pessoas|pluralize }} · {% firstof m.atualizado_por.get_full_name m.criado_por.get_full_name "—" %} · {{ m.atualizado_em|date:"d/m/Y H:i" }}</p>
+            </div>
+            <div class="text-right shrink-0">
+                <p class="ap-carga {% if m.fora_da_carga %}fora{% endif %}">{{ m.horas_semana|floatformat:"-1" }}h</p>
+                <p class="text-[11px] {% if m.fora_da_carga %}text-amber-700 font-semibold{% else %}text-gray-400{% endif %}">{% if m.exigida %}exigida {{ m.exigida }}h{% else %}sem carga exigida{% endif %}</p>
+            </div>
+        </header>
+        {% for s in m.semanas_rev %}
+        <div>
+            {% if m.semanas_rev|length > 1 %}<p class="text-[10px] text-gray-500 font-semibold">Semana {{ s.n }} · {{ s.horas|floatformat:"-1" }}h</p>{% endif %}
+            <div class="ap-grade">
+                {% for d in s.dias %}<div class="ap-dia {% if d.folga %}folga{% endif %}" title="{{ d.dia }}: {{ d.texto }}"><b>{{ d.dia }}</b>{% if d.folga %}<span>folga</span><span>&nbsp;</span>{% else %}<span>{{ d.inicio }}</span><span>{{ d.fim }}</span>{% endif %}</div>{% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+        <div class="flex flex-col sm:flex-row gap-2">
+            <form method="post" class="shrink-0">{% csrf_token %}<input type="hidden" name="acao" value="aprovar"><input type="hidden" name="grupo" value="{{ m.pk }}">
+                <button class="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"><i class="fas fa-check mr-1"></i>Aprovar</button></form>
+            <form method="post" class="flex-1 flex gap-2">{% csrf_token %}<input type="hidden" name="acao" value="recusar"><input type="hidden" name="grupo" value="{{ m.pk }}">
+                <input name="motivo" required maxlength="300" placeholder="Motivo da recusa" class="min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                <button class="px-3 py-2 rounded-lg border border-red-200 text-red-700 text-sm font-semibold hover:bg-red-50 shrink-0"><i class="fas fa-xmark mr-1"></i>Recusar</button></form>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if decididos %}
+<h2 class="text-sm font-bold text-gray-700 mb-2">Decididos por último</h2>
+<div class="tg-card divide-y divide-gray-100">
+    {% for m in decididos %}
+    <div class="px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0"><p class="font-medium text-gray-900 break-words">{{ m.nome }} <span class="text-xs text-gray-500">· {% firstof m.setor.name "sem loja" %} · {{ m.horas_semana|floatformat:"-1" }}h</span></p>
+            <p class="text-xs text-gray-500">{% firstof m.aprovacao_por.get_full_name "—" %} em {{ m.aprovacao_em|date:"d/m/Y H:i" }}{% if m.aprovacao_motivo %} · {{ m.aprovacao_motivo }}{% endif %}</p></div>
+        <span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if m.aprovacao == 'APROVADA' %}bg-emerald-100 text-emerald-700{% else %}bg-red-100 text-red-700{% endif %}">{{ m.get_aprovacao_display }}</span>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+<script>
+(function () {
+    var todos = document.getElementById('apTodos');
+    if (todos) todos.addEventListener('change', function () {
+        document.querySelectorAll('input[name="marcados"]').forEach(function (c) { c.checked = todos.checked; });
+    });
+})();
+</script>
+{% endblock %}
