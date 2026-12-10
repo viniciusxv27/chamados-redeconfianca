@@ -326,7 +326,7 @@ html.dark .fb-novo { color: #A5B4FC; }
         {% with inc=f.inc %}
         <tr class="{% if f.nova_resposta %}nova-resposta{% endif %}"
             data-url="{% url 'fibras:detail' f.pk %}" data-st="{{ f.status }}" data-col="{{ f.coluna }}"
-            data-assert="{{ f.assertividade }}" data-cruz="{{ f.status_cruzamento }}" data-end="{% if f.conferencia_endereco == 'Divergente' or f.conferencia_endereco == 'Parcialmente divergente' %}div{% endif %}"
+            data-assert="{{ f.assertividade }}" data-cruz="{% if f.status_cruzamento == 'Não localizada' %}{% if f.status_manual or f.ordem_manual %}Não localizada (resolvida à mão){% else %}Não localizada{% endif %}{% else %}{{ f.status_cruzamento }}{% endif %}" data-end="{% if f.conferencia_endereco == 'Divergente' or f.conferencia_endereco == 'Parcialmente divergente' %}div{% endif %}"
             data-venda="{{ f.numero_da_venda }}" data-cliente="{{ f.cliente }}" data-valor="{{ f.valor|unlocalize }}"
             data-vendedor="{{ f.vendedor }}" data-data="{{ f.data_da_venda|date:'Y-m-d' }}" data-agenda="{{ f.data_agendamento|date:'Y-m-d' }}" data-status="{{ f.get_status_display }}"
             data-ordem="{{ f.ordem_vinculada|default:f.numero_protocolo }}" data-pk="{{ f.pk }}"

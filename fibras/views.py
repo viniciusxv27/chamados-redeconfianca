@@ -130,20 +130,26 @@ def _ctx_periodo(request, de, ate):
 
 
 def _validacao_do_quadro(qs, de, ate, is_ilha):
-    """Os indicadores da /fibras/validacao contados nas vendas do quadro (mesmo período e recorte)."""
+    """Os indicadores da /fibras/validacao contados nas vendas do quadro (mesmo período e recorte).
+
+    "Não localizadas" deixa de fora o que já foi decidido à mão (status ou ORDEM): a Ilha resolvia a venda e ela
+    continuava no cartão como se ninguém tivesse mexido (10/12/2026). ``nl_mao`` diz quantas foram resolvidas.
+    """
     from django.db.models import Q
 
     from . import cruzamento as cz
     from .models import EsteiraVenda
     from .validacao import ultima_importacao, ultimo_cruzamento
 
+    a_mao = Q(status_manual=True) | ~Q(ordem_manual='')
     k = qs.aggregate(
         pedidos=Count('id'),
         alta=Count('id', filter=Q(assertividade=cz.ALTA)),
         media=Count('id', filter=Q(assertividade=cz.MEDIA)),
         muito_baixa=Count('id', filter=Q(assertividade=cz.MUITO_BAIXA)),
         manual=Count('id', filter=Q(assertividade=cz.MANUAL)),
-        nao_localizada=Count('id', filter=Q(status_cruzamento=cz.NAO_LOCALIZADA)),
+        nao_localizada=Count('id', filter=Q(status_cruzamento=cz.NAO_LOCALIZADA) & ~a_mao),
+        nl_mao=Count('id', filter=Q(status_cruzamento=cz.NAO_LOCALIZADA) & a_mao),
         b2b=Count('id', filter=Q(status_cruzamento=cz.B2B)),
         end_diverge=Count('id', filter=Q(conferencia_endereco__in=[cz.END_DIVERGE, cz.END_PARCIAL])),
         sem_cruzamento=Count('id', filter=Q(status_cruzamento='')),
@@ -170,6 +176,10 @@ def _validacao_do_quadro(qs, de, ate, is_ilha):
          'endereço da venda × Esteira'),
         ('sem_cruzamento', 'Sem cruzamento', 'fa-hourglass', '', 'cruz', '', 'ainda não validadas'),
     ]
+    nl_det = 'sem par na Esteira Vivo'
+    if k['nl_mao']:
+        nl_det += f" · {k['nl_mao']} já resolvida{'s' if k['nl_mao'] > 1 else ''} à mão"
+    cards = [(*c[:6], nl_det) if c[0] == 'nao_localizada' else c for c in cards]
     return {
         'k': k,
         'nao_lancada': nao_lancada,
