@@ -221,3 +221,41 @@ class AcessoCartoes(models.Model):
             return cls.objects.filter(user=user).exists()
         except DatabaseError:
             return False
+
+
+class CartaoHistorico(models.Model):
+    """O que aconteceu com o cartão: quem era o responsável e quando ele foi inativado (10/12/2026).
+
+    Trocar o responsável não mexe nos gastos: eles continuam no cartão, e esta tabela diz quem respondia por ele
+    em cada época. Cartão inativo não aparece mais na escolha do WhatsApp (api_lancar_gasto só lista os ativos).
+    """
+
+    CRIADO, RESPONSAVEL, INATIVADO, REATIVADO = 'CRIADO', 'RESPONSAVEL', 'INATIVADO', 'REATIVADO'
+    EVENTOS = [
+        (CRIADO, 'Cartão criado'),
+        (RESPONSAVEL, 'Responsável trocado'),
+        (INATIVADO, 'Cartão inativado'),
+        (REATIVADO, 'Cartão reativado'),
+    ]
+
+    cartao = models.ForeignKey(Cartao, on_delete=models.CASCADE, related_name='historico', verbose_name='Cartão')
+    evento = models.CharField(max_length=12, choices=EVENTOS, verbose_name='Evento')
+    responsavel_anterior = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='Responsável anterior')
+    responsavel_novo = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='Responsável novo')
+    motivo = models.CharField(max_length=300, blank=True, verbose_name='Motivo')
+    por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='Feito por')
+    em = models.DateTimeField(auto_now_add=True, verbose_name='Quando')
+
+    class Meta:
+        verbose_name = 'Histórico do cartão'
+        verbose_name_plural = 'Históricos dos cartões'
+        ordering = ['-em', '-id']
+
+    def __str__(self):
+        return f'{self.cartao} — {self.get_evento_display()}'

@@ -29,7 +29,7 @@ from .ai import (analyze_expense, documento_do_vendedor, documento_valido, e_da_
                  paginas_do_pdf)
 from .exportacao import conciliacao_excel, conciliacao_geral_excel, extrato_excel
 from .fatura import TOLERANCIA_DIAS, compra_antiga, conciliar, janela_do_portal, ler_fatura
-from .models import PARCELAS_MAX, AcessoCartoes, Cartao, Gasto, GastoComprovante
+from .models import PARCELAS_MAX, AcessoCartoes, Cartao, CartaoHistorico, Gasto, GastoComprovante
 from .permissions import (
     can_access_cartoes,
     can_manage_cartao,
@@ -292,10 +292,12 @@ def cartao_create(request):
             for e in errors:
                 messages.error(request, e)
         else:
-            Cartao.objects.create(
+            cartao = Cartao.objects.create(
                 apelido=apelido, first4=first4, last4=last4, responsavel=responsavel,
                 bandeira=bandeira, validade_mes=vm, validade_ano=va, created_by=request.user,
             )
+            CartaoHistorico.objects.create(cartao=cartao, evento=CartaoHistorico.CRIADO,
+                                           responsavel_novo=responsavel, por=request.user)
             messages.success(request, 'Cartão criado com sucesso.')
             return redirect('cartoes:dashboard')
 
@@ -368,8 +370,70 @@ def cartao_extrato(request, pk):
         'ultima_conciliacao': bool(_fatura_da_sessao(request, cartao)),
         'pode_gerir': pode_gerir_cartoes(request.user),
         'is_superadmin': is_superadmin(request.user),
+        'historico': list(cartao.historico.select_related('responsavel_anterior', 'responsavel_novo', 'por')),
+        'usuarios': (User.objects.filter(is_active=True).exclude(pk=cartao.responsavel_id)
+                     .order_by('first_name', 'last_name').only('id', 'first_name', 'last_name', 'email')
+                     if pode_gerir_cartoes(request.user) else []),
     }
     return render(request, 'cartoes/extrato.html', context)
+
+
+def _so_quem_gere(request, cartao_pk):
+    """(cartão, None) ou (None, redirect) — inativar e trocar o responsável são de quem gere o módulo."""
+    cartao = get_object_or_404(Cartao, pk=cartao_pk)
+    if not pode_gerir_cartoes(request.user):
+        messages.error(request, 'Só quem cuida dos cartões pode fazer isso.')
+        return None, redirect('cartoes:extrato', pk=cartao.pk)
+    return cartao, None
+
+
+@login_required
+@require_POST
+def cartao_ativo(request, pk):
+    """Inativa ou reativa o cartão (10/12/2026). Inativo some da escolha do WhatsApp; os gastos ficam."""
+    cartao, volta = _so_quem_gere(request, pk)
+    if volta:
+        return volta
+    ativar = request.POST.get('ativo') == '1'
+    if cartao.ativo == ativar:
+        return redirect('cartoes:extrato', pk=cartao.pk)
+    cartao.ativo = ativar
+    cartao.save(update_fields=['ativo', 'updated_at'])
+    CartaoHistorico.objects.create(
+        cartao=cartao, evento=CartaoHistorico.REATIVADO if ativar else CartaoHistorico.INATIVADO,
+        responsavel_anterior=cartao.responsavel, motivo=(request.POST.get('motivo') or '').strip()[:300],
+        por=request.user)
+    if ativar:
+        messages.success(request, 'Cartão reativado: volta a aparecer para o responsável escolher no WhatsApp.')
+    else:
+        messages.success(request, 'Cartão inativado: não aparece mais na escolha do WhatsApp. Os gastos continuam no extrato.')
+    return redirect('cartoes:extrato', pk=cartao.pk)
+
+
+@login_required
+@require_POST
+def cartao_responsavel(request, pk):
+    """Troca o responsável pelo cartão (10/12/2026). Os gastos continuam no cartão; o histórico guarda quem
+    respondia por ele antes e quando mudou."""
+    cartao, volta = _so_quem_gere(request, pk)
+    if volta:
+        return volta
+    novo = User.objects.filter(pk=request.POST.get('responsavel') or 0, is_active=True).first()
+    if not novo:
+        messages.error(request, 'Escolha o novo responsável.')
+        return redirect('cartoes:extrato', pk=cartao.pk)
+    if novo.pk == cartao.responsavel_id:
+        messages.info(request, 'Essa pessoa já é a responsável pelo cartão.')
+        return redirect('cartoes:extrato', pk=cartao.pk)
+    anterior = cartao.responsavel
+    cartao.responsavel = novo
+    cartao.save(update_fields=['responsavel', 'updated_at'])
+    CartaoHistorico.objects.create(
+        cartao=cartao, evento=CartaoHistorico.RESPONSAVEL, responsavel_anterior=anterior, responsavel_novo=novo,
+        motivo=(request.POST.get('motivo') or '').strip()[:300], por=request.user)
+    messages.success(request, f'Responsável trocado: agora é {novo.get_full_name() or novo.email}. '
+                              'Os gastos lançados antes continuam no cartão.')
+    return redirect('cartoes:extrato', pk=cartao.pk)
 
 
 @login_required
