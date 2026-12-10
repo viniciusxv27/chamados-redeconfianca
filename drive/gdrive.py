@@ -785,15 +785,22 @@ def revisoes(file_id):
     return resp.get('revisions', [])
 
 
-def buscar(nome='', mime='', page_token=None, page_size=50):
+def buscar(nome='', mime='', page_token=None, page_size=50, so_pastas=None):
     """Busca por nome (contains) opcionalmente filtrada por tipo. O recorte por
-    setor/pasta é feito no back (por descendência), nunca só aqui."""
+    setor/pasta é feito no back (por descendência), nunca só aqui.
+
+    ``so_pastas`` (10/12/2026): True = só pastas; False = só arquivos; None = os dois.
+    """
     partes = ['trashed=false']
     if nome:
         seguro = nome.replace("'", "\\'")
         partes.append(f"name contains '{seguro}'")
     if mime:
         partes.append(f"mimeType='{mime}'")
+    if so_pastas is True:
+        partes.append(f"mimeType='{FOLDER_MIME}'")
+    elif so_pastas is False:
+        partes.append(f"mimeType!='{FOLDER_MIME}'")
     resp = _executar(service().files().list(
         q=' and '.join(partes), pageSize=page_size, pageToken=page_token,
         orderBy='modifiedTime desc', fields=f'nextPageToken, files({FIELDS})', **_params_lista()))

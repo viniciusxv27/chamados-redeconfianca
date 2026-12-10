@@ -1050,9 +1050,12 @@ def busca(request):
             'pdf': 'application/pdf', 'img': 'image/', 'planilha': 'spreadsheet',
             'doc': 'document', 'zip': 'application/zip',
         }.get(tipo, '')
+        # Pasta ou Arquivo (10/12/2026): o Google já devolve só o tipo pedido, para os 80 resultados não
+        # virem tomados pelos arquivos (ASO, ficha, TRCT…) de quem se busca pelo nome.
+        so_pastas = True if tipo == 'pasta' else (False if tipo == 'arquivo' else None)
         try:
             achados, _ = gdrive.buscar(nome=termo, mime=(mime if mime.startswith('application/') else ''),
-                                       page_size=80)
+                                       page_size=80, so_pastas=so_pastas)
         except gdrive.DriveNaoConfigurado as e:
             return _drive_off(request, e)
         except gdrive.DriveError as e:
@@ -1072,6 +1075,8 @@ def busca(request):
             if not m or nivel < ORDEM['VIEW']:
                 continue
             if tipo in ('img', 'planilha', 'doc') and mime not in (f.get('mimeType') or ''):
+                continue
+            if so_pastas is not None and (f.get('mimeType') == FOLDER_MIME) != so_pastas:
                 continue
             f = _enriquecer(f)
             f['setor_nome'] = m.rotulo

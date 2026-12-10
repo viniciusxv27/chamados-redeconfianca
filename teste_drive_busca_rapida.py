@@ -122,11 +122,14 @@ class DriveFalso:
                   and (not apenas_pastas or i['mimeType'] == FOLDER)]
         return filhos, None
 
-    def buscar(self, nome='', mime='', page_token=None, page_size=50):
+    def buscar(self, nome='', mime='', page_token=None, page_size=50, so_pastas=None):
         self.buscas += 1
+        self.ultimo_so_pastas = so_pastas
+        pasta = 'application/vnd.google-apps.folder'
         achados = [dict(i) for i in self.itens.values()
                    if nome.lower() in i['name'].lower() and not i['trashed']
-                   and (not mime or i['mimeType'] == mime)]
+                   and (not mime or i['mimeType'] == mime)
+                   and (so_pastas is None or (i['mimeType'] == pasta) == so_pastas)]
         return achados[:page_size], None
 
     def pai_de(self, file_id):
@@ -295,10 +298,49 @@ try:
         t('o filtro por tipo continua valendo',
           all(f['mimeType'] == 'application/pdf' for f in r.context['resultados']))
 
+        # Tipo "Pasta" ou "Arquivo" (10/12/2026): a pasta do colaborador sem os arquivos misturados, e vice-versa.
+        html = r.content.decode()
+        t('o filtro Tipo oferece Pasta e Arquivo', '<option value="pasta"' in html and '<option value="arquivo"' in html)
+        r = c.get('/drive/busca/?q=zzbusca&tipo=pasta')
+        res = r.context['resultados']
+        t('Tipo Pasta: só pastas', res and all(f['is_folder'] for f in res)
+          and 'zzbusca pasta de contratos' in {f['name'] for f in res}, [f['name'] for f in res][:5])
+        t('Tipo Pasta: o Google já é consultado só por pastas', falso.ultimo_so_pastas is True)
+        t('Tipo Pasta fica marcado no filtro', '<option value="pasta" selected' in r.content.decode())
+        r = c.get('/drive/busca/?q=zzbusca&tipo=arquivo')
+        res = r.context['resultados']
+        t('Tipo Arquivo: só arquivos', res and not any(f['is_folder'] for f in res), len(res))
+        t('Tipo Arquivo: o Google já é consultado sem pastas', falso.ultimo_so_pastas is False)
+
         cs = Client(); cs.force_login(chefe)
         r = cs.get('/drive/busca/?q=zzbusca')
         nomes = {f['name'] for f in r.context['resultados']}
         t('o SUPERADMIN vê inclusive o de fora', 'zzbusca contrato de fora.pdf' in nomes)
+
+    print('\n== A CONSULTA AO GOOGLE (PASTA / ARQUIVO) ==')
+
+    class _Lista:
+        def __init__(self):
+            self.q = None
+
+        def files(self):
+            return self
+
+        def list(self, q='', **kw):
+            self.q = q
+            return self
+
+        def execute(self, **kw):
+            return {'files': []}
+
+    lista = _Lista()
+    with mock.patch.object(gdrive, 'service', return_value=lista):
+        gdrive.buscar(nome='zz', so_pastas=True)
+        t('só pastas: mimeType = pasta', "mimeType='application/vnd.google-apps.folder'" in (lista.q or ''), lista.q)
+        gdrive.buscar(nome='zz', so_pastas=False)
+        t('só arquivos: mimeType != pasta', "mimeType!='application/vnd.google-apps.folder'" in (lista.q or ''), lista.q)
+        gdrive.buscar(nome='zz')
+        t('sem escolha: nada de mimeType', 'mimeType' not in (lista.q or ''), lista.q)
 
     print('\n== A DECISÃO NÃO MUDOU ==')
     with mock.patch.multiple(gdrive, **FALSOS):
