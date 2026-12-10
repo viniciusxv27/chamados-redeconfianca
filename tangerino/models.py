@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, time, timedelta
 
 from django.conf import settings
 from django.db import models
@@ -1128,12 +1128,19 @@ class ModeloEscala(models.Model):
     inativo = models.BooleanField(default=False, db_default=False, verbose_name='Inativo')
     # Cor que identifica o grupo na escala (10/12/2026); vazio = cor automática pela paleta.
     cor = models.CharField(max_length=7, blank=True, default='', db_default='', verbose_name='Cor')
+    # Revezamento (10/12/2026): até 4 semanas diferentes, uma depois da outra, para intercalar as folgas.
+    # ``ciclo_inicio`` é a segunda-feira em que vale a semana 1; vazio = REFERENCIA_CICLO.
+    semanas = models.PositiveSmallIntegerField(default=1, db_default=1, verbose_name='Semanas do revezamento')
+    ciclo_inicio = models.DateField(null=True, blank=True, verbose_name='Segunda-feira da semana 1')
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+')
     atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='+')
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)
+
+    MAX_SEMANAS = 4
+    REFERENCIA_CICLO = date(2026, 1, 5)  # uma segunda-feira qualquer
 
     class Meta:
         verbose_name = 'Grupo de escala'
@@ -1148,13 +1155,39 @@ class ModeloEscala(models.Model):
         from .modelos_escala import PALETA
         return self.cor or PALETA[(self.pk or 0) % len(PALETA)]
 
-    def dias_por_semana(self):
-        """{0..6 (segunda..domingo): ModeloEscalaDia} — dia sem linha é folga."""
-        return {d.dia_semana: d for d in self.dias.all()}
+    @property
+    def n_semanas(self):
+        return max(1, min(self.semanas or 1, self.MAX_SEMANAS))
+
+    def semana_do_ciclo(self, data):
+        """Em qual semana do revezamento (1..n) cai ``data``; grupo de uma semana = sempre 1."""
+        n = self.n_semanas
+        if n == 1:
+            return 1
+        base = self.ciclo_inicio or self.REFERENCIA_CICLO
+        base = base - timedelta(days=base.weekday())
+        segunda = data - timedelta(days=data.weekday())
+        return ((segunda - base).days // 7) % n + 1
+
+    def dias_por_semana(self, semana=1):
+        """{0..6 (segunda..domingo): ModeloEscalaDia} da semana ``semana`` do revezamento — dia sem linha é folga."""
+        return {d.dia_semana: d for d in self.dias.all() if (d.semana or 1) == semana}
+
+    def dias_da_data(self, data):
+        return self.dias_por_semana(self.semana_do_ciclo(data))
+
+    def minutos_da_semana(self, semana=1):
+        return sum(d.minutos for d in self.dias.all() if (d.semana or 1) == semana)
+
+    def minutos_na_data(self, data):
+        """Carga da semana do revezamento em que ``data`` cai (é a meta daquela semana)."""
+        return self.minutos_da_semana(self.semana_do_ciclo(data))
 
     @property
     def minutos_semana(self):
-        return sum(d.minutos for d in self.dias.all())
+        """Carga do grupo: a da semana, ou a média das semanas do revezamento."""
+        n = self.n_semanas
+        return round(sum(self.minutos_da_semana(s) for s in range(1, n + 1)) / n)
 
     @property
     def horas_semana(self):
@@ -1167,6 +1200,7 @@ class ModeloEscalaDia(models.Model):
     DIAS = [(0, 'Segunda'), (1, 'Terça'), (2, 'Quarta'), (3, 'Quinta'), (4, 'Sexta'), (5, 'Sábado'), (6, 'Domingo')]
 
     modelo = models.ForeignKey(ModeloEscala, on_delete=models.CASCADE, related_name='dias')
+    semana = models.PositiveSmallIntegerField(default=1, db_default=1)  # 1..4 do revezamento (10/12/2026)
     dia_semana = models.PositiveSmallIntegerField(choices=DIAS)
     folga = models.BooleanField(default=False, db_default=False)
     entrada1 = models.TimeField(null=True, blank=True, verbose_name='Entrada (1º turno)')
@@ -1185,8 +1219,9 @@ class ModeloEscalaDia(models.Model):
     class Meta:
         verbose_name = 'Dia do modelo de escala'
         verbose_name_plural = 'Dias do modelo de escala'
-        ordering = ['dia_semana']
-        constraints = [models.UniqueConstraint(fields=['modelo', 'dia_semana'], name='modelo_escala_dia_unico')]
+        ordering = ['semana', 'dia_semana']
+        constraints = [models.UniqueConstraint(fields=['modelo', 'semana', 'dia_semana'],
+                                               name='modelo_escala_semana_dia_unico')]
 
     def turnos(self):
         return [(a, b) for a, b in ((self.entrada1, self.saida1), (self.entrada2, self.saida2),

@@ -27,6 +27,12 @@
 .ev-mini a b { display: block; text-transform: uppercase; font-size: .58rem; opacity: .7; }
 html.dark .ev-montador { background: rgba(17,24,39,.88); }
 html.dark .ev-carga { color: #67E8F9; }
+.me-aba-semana { font-size: .75rem; font-weight: 600; padding: .35rem .7rem; border-radius: 9999px; border: 1px solid #CBD5E1; color: #475569; background: #fff; transition: all .15s; }
+.me-aba-semana small { font-weight: 500; color: #94A3B8; margin-left: .15rem; }
+.me-aba-semana.ativa { background: #0E7490; border-color: #0E7490; color: #fff; }
+.me-aba-semana.ativa small { color: #CFFAFE; }
+html.dark .me-aba-semana { background: transparent; color: #CBD5E1; border-color: #475569; }
+html.dark .me-aba-semana.ativa { background: #0E7490; color: #fff; }
 html.dark .ev-preset { background: rgba(8,145,178,.18); border-color: rgba(103,232,249,.3); color: #A5F3FC; }
 html.dark .ev-mini a { background: rgba(8,145,178,.18); color: #A5F3FC; }
 html.dark .ev-mini a.folga { background: rgba(255,255,255,.06); color: #9CA3AF; }
@@ -117,7 +123,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                 <button type="button" class="ev-preset" data-encaixe="fechamento" title="Entra 9h antes de fechar e fecha a loja (1h de almoço)">Fechamento</button>
             </div>
             <div class="ev-mini flex-1" id="evMini" aria-label="Prévia da semana">
-                {% for d in dias_form %}<a href="#meDia{{ d.dia }}" data-mini="{{ d.dia }}"><b>{{ d.nome|slice:":3" }}</b><span>—</span></a>{% endfor %}
+                {% for d in dias_form %}<a href="#meDia1_{{ d.dia }}" data-mini="{{ d.dia }}"><b>{{ d.nome|slice:":3" }}</b><span>—</span></a>{% endfor %}
             </div>
         </div>
         <div class="flex flex-wrap items-center gap-2 mt-3">
@@ -166,32 +172,49 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     <section class="tg-card p-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
             <h2 class="text-sm font-bold text-gray-900"><i class="far fa-calendar text-cyan-600 mr-1.5"></i>Horários da semana</h2>
-            <button type="button" class="text-xs text-cyan-700 hover:underline" id="meCopiarSegunda" title="Copia os horários de segunda para terça a sexta">Copiar segunda para terça–sexta</button>
+            <span class="flex items-center gap-3">
+                <button type="button" class="text-xs text-cyan-700 hover:underline" id="meCopiarSemana1" hidden title="Traz os horários da semana 1 para esta semana">Copiar a semana 1 para esta</button>
+                <button type="button" class="text-xs text-cyan-700 hover:underline" id="meCopiarSegunda" title="Copia os horários de segunda para terça a sexta">Copiar segunda para terça–sexta</button>
+            </span>
         </div>
+        <div class="me-revezamento mt-2 flex flex-wrap items-end gap-3" data-revezamento>
+            <label class="text-sm"><span class="block text-xs font-semibold text-gray-600">Semanas do revezamento</span>
+                <select name="semanas" id="meSemanas" class="mt-1 border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white">
+                    {% for n in opcoes_semanas %}<option value="{{ n }}"{% if n == modelo.n_semanas %} selected{% endif %}>{% if n == 1 %}1 (toda semana igual){% else %}{{ n }} semanas{% endif %}</option>{% endfor %}
+                </select></label>
+            <label class="text-sm" id="meCicloBox"{% if modelo.n_semanas == 1 %} hidden{% endif %}><span class="block text-xs font-semibold text-gray-600">A semana 1 começa em</span>
+                <input type="date" name="ciclo_inicio" value="{{ ciclo_inicio|date:'Y-m-d' }}" class="mt-1 border border-gray-300 rounded-lg px-2 py-1.5 text-sm"></label>
+            <div class="me-abas-semana flex flex-wrap gap-1.5" id="meAbasSemana"{% if modelo.n_semanas == 1 %} hidden{% endif %}>
+                {% for s in semanas_form %}<button type="button" class="me-aba-semana{% if s.n == 1 %} ativa{% endif %}" data-aba-semana="{{ s.n }}"{% if s.n > modelo.n_semanas %} hidden{% endif %}>Semana {{ s.n }} <small data-carga-semana="{{ s.n }}"></small></button>{% endfor %}
+            </div>
+        </div>
+        <p class="me-dica mt-1" id="meDicaRevezamento"{% if modelo.n_semanas == 1 %} hidden{% endif %}>As semanas se revezam em ordem (1, 2, … e volta à 1) a partir da segunda-feira escolhida. Use para intercalar as folgas: cada semana tem os seus dias de folga.</p>
         <p class="me-dica mt-1">Como na Sólides: cada dia tem até <strong>3 turnos</strong> (entrada e saída). O espaço entre um turno e o outro é o intervalo (almoço). Marque <strong>Folga</strong> no dia sem trabalho. O <strong>intervalo principal</strong> é opcional: use quando o almoço tem horário fixo dentro de um turno só.</p>
-        <div class="mt-3 space-y-3">
-            {% for d in dias_form %}
-            <div class="me-dia {% if d.folga %}me-folga{% endif %} border-t border-gray-100 pt-3 rounded-lg" data-dia="{{ d.dia }}" id="meDia{{ d.dia }}" style="scroll-margin-top: 12rem">
+        {% for s in semanas_form %}
+        <div class="me-semana mt-3 space-y-3" data-semana="{{ s.n }}"{% if s.n > 1 %} hidden{% endif %}>
+            {% for d in s.dias %}
+            <div class="me-dia {% if d.folga %}me-folga{% endif %} border-t border-gray-100 pt-3 rounded-lg" data-dia="{{ d.dia }}" data-pre="{{ s.pre }}{{ d.dia }}_" id="meDia{{ s.n }}_{{ d.dia }}" style="scroll-margin-top: 12rem">
                 <div>
                     <p class="font-semibold text-gray-800 text-sm">{{ d.nome }}</p>
-                    <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-1"><input type="checkbox" name="d{{ d.dia }}_folga" {% if d.folga %}checked{% endif %} class="me-folga-cb ev-chave"> Folga</label>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-1"><input type="checkbox" name="{{ s.pre }}{{ d.dia }}_folga" {% if d.folga %}checked{% endif %} class="me-folga-cb ev-chave"> Folga</label>
                     <p class="me-total text-[11px] text-gray-500 mt-1"></p>
                 </div>
                 <div class="me-turnos">
-                    <div class="me-turno"><label>1º turno · entrada</label><input type="time" name="d{{ d.dia }}_entrada1" value="{{ d.entrada1|time:'H:i' }}">
-                        <label class="mt-1">saída</label><input type="time" name="d{{ d.dia }}_saida1" value="{{ d.saida1|time:'H:i' }}"></div>
-                    <div class="me-turno"><label>2º turno · entrada</label><input type="time" name="d{{ d.dia }}_entrada2" value="{{ d.entrada2|time:'H:i' }}">
-                        <label class="mt-1">saída</label><input type="time" name="d{{ d.dia }}_saida2" value="{{ d.saida2|time:'H:i' }}">
-                        <label class="mt-1 normal-case font-normal text-[11px] text-gray-500 flex items-center gap-1"><input type="checkbox" name="d{{ d.dia }}_pre_1_2" {% if d.pre_1_2 %}checked{% endif %}> intervalo antes deste turno é pré-assinalado</label></div>
-                    <div class="me-turno"><label>3º turno · entrada</label><input type="time" name="d{{ d.dia }}_entrada3" value="{{ d.entrada3|time:'H:i' }}">
-                        <label class="mt-1">saída</label><input type="time" name="d{{ d.dia }}_saida3" value="{{ d.saida3|time:'H:i' }}">
-                        <label class="mt-1 normal-case font-normal text-[11px] text-gray-500 flex items-center gap-1"><input type="checkbox" name="d{{ d.dia }}_pre_2_3" {% if d.pre_2_3 %}checked{% endif %}> intervalo antes deste turno é pré-assinalado</label></div>
-                    <div class="me-turno"><label>Intervalo principal · início</label><input type="time" name="d{{ d.dia }}_intervalo_inicio" value="{{ d.intervalo_inicio|time:'H:i' }}">
-                        <label class="mt-1">fim</label><input type="time" name="d{{ d.dia }}_intervalo_fim" value="{{ d.intervalo_fim|time:'H:i' }}"></div>
+                    <div class="me-turno"><label>1º turno · entrada</label><input type="time" name="{{ s.pre }}{{ d.dia }}_entrada1" value="{{ d.entrada1|time:'H:i' }}">
+                        <label class="mt-1">saída</label><input type="time" name="{{ s.pre }}{{ d.dia }}_saida1" value="{{ d.saida1|time:'H:i' }}"></div>
+                    <div class="me-turno"><label>2º turno · entrada</label><input type="time" name="{{ s.pre }}{{ d.dia }}_entrada2" value="{{ d.entrada2|time:'H:i' }}">
+                        <label class="mt-1">saída</label><input type="time" name="{{ s.pre }}{{ d.dia }}_saida2" value="{{ d.saida2|time:'H:i' }}">
+                        <label class="mt-1 normal-case font-normal text-[11px] text-gray-500 flex items-center gap-1"><input type="checkbox" name="{{ s.pre }}{{ d.dia }}_pre_1_2" {% if d.pre_1_2 %}checked{% endif %}> intervalo antes deste turno é pré-assinalado</label></div>
+                    <div class="me-turno"><label>3º turno · entrada</label><input type="time" name="{{ s.pre }}{{ d.dia }}_entrada3" value="{{ d.entrada3|time:'H:i' }}">
+                        <label class="mt-1">saída</label><input type="time" name="{{ s.pre }}{{ d.dia }}_saida3" value="{{ d.saida3|time:'H:i' }}">
+                        <label class="mt-1 normal-case font-normal text-[11px] text-gray-500 flex items-center gap-1"><input type="checkbox" name="{{ s.pre }}{{ d.dia }}_pre_2_3" {% if d.pre_2_3 %}checked{% endif %}> intervalo antes deste turno é pré-assinalado</label></div>
+                    <div class="me-turno"><label>Intervalo principal · início</label><input type="time" name="{{ s.pre }}{{ d.dia }}_intervalo_inicio" value="{{ d.intervalo_inicio|time:'H:i' }}">
+                        <label class="mt-1">fim</label><input type="time" name="{{ s.pre }}{{ d.dia }}_intervalo_fim" value="{{ d.intervalo_fim|time:'H:i' }}"></div>
                 </div>
             </div>
             {% endfor %}
         </div>
+        {% endfor %}
         <p class="mt-3 text-sm font-semibold text-gray-800">Total da semana: <span id="meTotalSemana">—</span></p>
     </section>
 
@@ -240,22 +263,27 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     function duracao(a, b) { var i = minutos(a), f = minutos(b); if (i === null || f === null) return 0; return f < i ? f + 1440 - i : f - i; }
     function hhmm(m) { var h = Math.floor(m / 60), r = m % 60; return h + 'h' + (r ? String(r).padStart(2, '0') : ''); }
     function curto(v) { return v ? (v.slice(3) === '00' ? v.slice(0, 2) : v) : ''; }
-    var ultimaCarga = null;
+    var ultimaCarga = null, ativa = 1, selSemanas = document.getElementById('meSemanas');
+    // Revezamento (10/12/2026): a semana 1 usa d<dia>_; as outras s<n>d<dia>_. Os atalhos agem na semana aberta.
+    function nSemanas() { return +selSemanas.value || 1; }
+    function campo(n, c) { return form.elements[(ativa === 1 ? 'd' : 's' + ativa + 'd') + n + '_' + c]; }
+    function diaEl(n) { return document.getElementById('meDia' + ativa + '_' + n); }
     function recalcular() {
-        var total = 0;
+        var total = 0, totais = {};
         form.querySelectorAll('.me-dia').forEach(function (dia) {
-            var n = dia.dataset.dia, folga = dia.querySelector('.me-folga-cb').checked, m = 0, ini = '', fim = '';
+            var n = dia.dataset.dia, P = dia.dataset.pre, folga = dia.querySelector('.me-folga-cb').checked, m = 0, ini = '', fim = '';
+            var sem = +dia.closest('.me-semana').dataset.semana;
             dia.classList.toggle('me-folga', folga);
             if (!folga) [1, 2, 3].forEach(function (t) {
-                var a = form.elements['d' + n + '_entrada' + t].value, b = form.elements['d' + n + '_saida' + t].value;
+                var a = form.elements[P + 'entrada' + t].value, b = form.elements[P + 'saida' + t].value;
                 var d = duracao(a, b);
                 if (d) { m += d; if (!ini) ini = a; fim = b; }
             });
             // O intervalo principal dentro de um turno não conta como trabalhado (igual ao servidor).
-            var ii = minutos(form.elements['d' + n + '_intervalo_inicio'].value), fi = minutos(form.elements['d' + n + '_intervalo_fim'].value);
+            var ii = minutos(form.elements[P + 'intervalo_inicio'].value), fi = minutos(form.elements[P + 'intervalo_fim'].value);
             if (!folga && ii !== null && fi !== null && fi > ii) {
                 var dentro = [1, 2, 3].some(function (t) {
-                    var a = minutos(form.elements['d' + n + '_entrada' + t].value), b = minutos(form.elements['d' + n + '_saida' + t].value);
+                    var a = minutos(form.elements[P + 'entrada' + t].value), b = minutos(form.elements[P + 'saida' + t].value);
                     return a !== null && b !== null && b > a && a <= ii && fi <= b;
                 });
                 if (dentro) m -= (fi - ii);
@@ -264,15 +292,26 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
             dia.querySelector('.me-total').textContent = folga ? 'folga' : (m ? hhmm(m) + (passou ? ' · passa de 8h24' : '') : 'sem horário (vira folga)');
             dia.querySelector('.me-total').classList.toggle('me-passou', passou);
             dia.classList.toggle('me-alerta', passou);
+            totais[sem] = (totais[sem] || 0) + m;
+            if (sem !== ativa) return;
             var mini = document.querySelector('[data-mini="' + n + '"]');
             if (mini) {
                 var vazio = folga || !m;
                 mini.classList.toggle('folga', vazio);
+                mini.href = '#meDia' + ativa + '_' + n;
                 mini.querySelector('span').innerHTML = vazio ? 'folga' : curto(ini) + '<br>' + curto(fim);
             }
             total += m;
         });
-        document.getElementById('meTotalSemana').textContent = hhmm(total);
+        var ns = nSemanas(), soma = 0, partes = [];
+        for (var k = 1; k <= ns; k++) {
+            soma += totais[k] || 0;
+            partes.push('Semana ' + k + ': ' + hhmm(totais[k] || 0));
+            var et = document.querySelector('[data-carga-semana="' + k + '"]');
+            if (et) et.textContent = hhmm(totais[k] || 0);
+        }
+        document.getElementById('meTotalSemana').textContent = ns > 1
+            ? partes.join(' · ') + ' · média ' + hhmm(Math.round(soma / ns)) : hhmm(total);
         var horas = total / 60;
         if (ultimaCarga !== horas) {
             window.EV.conta(document.getElementById('evCarga'), horas, 'h');
@@ -307,17 +346,17 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     document.querySelectorAll('[data-preset]').forEach(function (b) {
         b.addEventListener('click', function () {
             var carga = +b.dataset.preset, sab = PRESETS[carga];
-            var temAlgo = [].some.call(form.querySelectorAll('.me-turnos input[type=time]'), function (i) { return i.value; });
+            var temAlgo = [].some.call(form.querySelectorAll('.me-semana[data-semana="' + ativa + '"] .me-turnos input[type=time]'), function (i) { return i.value; });
             if (temAlgo && !confirm('Trocar os horários da semana por ' + carga + 'h (seg–sex 08–12 · 13–17' + (sab ? ', sáb ' + sab.join('–') : '') + ')?')) return;
             var util = ['08:00', '12:00', '13:00', '17:00'];
             var dias = [[0, util], [1, util], [2, util], [3, util], [4, util], [5, sab ? [sab[0], sab[1], '', ''] : null], [6, null]];
             dias.forEach(function (par, ordem) {
                 setTimeout(function () {
                     var n = par[0], h = par[1];
-                    form.elements['d' + n + '_folga'].checked = !h;
-                    ['entrada1', 'saida1', 'entrada2', 'saida2'].forEach(function (c, i) { form.elements['d' + n + '_' + c].value = h ? h[i] : ''; });
-                    ['entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim'].forEach(function (c) { form.elements['d' + n + '_' + c].value = ''; });
-                    window.EV.flash(document.getElementById('meDia' + n));
+                    campo(n, 'folga').checked = !h;
+                    ['entrada1', 'saida1', 'entrada2', 'saida2'].forEach(function (c, i) { campo(n, c).value = h ? h[i] : ''; });
+                    ['entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim'].forEach(function (c) { campo(n, c).value = ''; });
+                    window.EV.flash(diaEl(n));
                     recalcular();
                     if (ordem === dias.length - 1) {
                         window.EV.conquista('Semana de ' + carga + 'h montada! Ajuste o que precisar.', 'fa-wand-magic-sparkles');
@@ -343,7 +382,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         b.addEventListener('click', function () {
             var hl = HORARIOS[form.elements.setor.value], modo = b.dataset.encaixe;
             if (!hl) return;
-            var temAlgo = [].some.call(form.querySelectorAll('.me-turnos input[type=time]'), function (i) { return i.value; });
+            var temAlgo = [].some.call(form.querySelectorAll('.me-semana[data-semana="' + ativa + '"] .me-turnos input[type=time]'), function (i) { return i.value; });
             if (temAlgo && !confirm('Trocar os horários da semana pelo turno "' + b.textContent.trim() + '" da loja?')) return;
             [0, 1, 2, 3, 4, 5, 6].forEach(function (n, ordem) {
                 setTimeout(function () {
@@ -355,10 +394,10 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                         else if (modo === 'fechamento') { var ini = Math.max(f - 540, a); t = [ini, ini + 240, ini + 300, f]; }
                         else t = [a, a + 240, a + 300, f];
                     }
-                    form.elements['d' + n + '_folga'].checked = !t;
-                    ['entrada1', 'saida1', 'entrada2', 'saida2'].forEach(function (c, i) { form.elements['d' + n + '_' + c].value = t && t[i] !== null ? hm(t[i]) : ''; });
-                    ['entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim'].forEach(function (c) { form.elements['d' + n + '_' + c].value = ''; });
-                    window.EV.flash(document.getElementById('meDia' + n));
+                    campo(n, 'folga').checked = !t;
+                    ['entrada1', 'saida1', 'entrada2', 'saida2'].forEach(function (c, i) { campo(n, c).value = t && t[i] !== null ? hm(t[i]) : ''; });
+                    ['entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim'].forEach(function (c) { campo(n, c).value = ''; });
+                    window.EV.flash(diaEl(n));
                     recalcular();
                     if (ordem === 6) window.EV.conquista('Semana encaixada no horário da loja. Agora marque a folga do grupo.', 'fa-store');
                 }, window.EV.calmo ? 0 : ordem * 70);
@@ -368,16 +407,40 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     mostrarEncaixe();
     form.addEventListener('input', recalcular);
     form.addEventListener('change', recalcular);
+    var CAMPOS = ['folga', 'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim', 'pre_1_2', 'pre_2_3'];
+    function copiar(de, para) {
+        if (!de || !para) return;
+        if (de.type === 'checkbox') para.checked = de.checked; else para.value = de.value;
+    }
     document.getElementById('meCopiarSegunda').addEventListener('click', function () {
-        var campos = ['folga', 'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim', 'pre_1_2', 'pre_2_3'];
-        [1, 2, 3, 4].forEach(function (d) {
-            campos.forEach(function (c) {
-                var de = form.elements['d0_' + c], para = form.elements['d' + d + '_' + c];
-                if (!de || !para) return;
-                if (de.type === 'checkbox') para.checked = de.checked; else para.value = de.value;
-            });
+        [1, 2, 3, 4].forEach(function (d) { CAMPOS.forEach(function (c) { copiar(campo(0, c), campo(d, c)); }); });
+        recalcular();
+    });
+    document.getElementById('meCopiarSemana1').addEventListener('click', function () {
+        if (ativa === 1) return;
+        [0, 1, 2, 3, 4, 5, 6].forEach(function (d) {
+            CAMPOS.forEach(function (c) { copiar(form.elements['d' + d + '_' + c], campo(d, c)); });
+            window.EV.flash(diaEl(d));
         });
         recalcular();
+    });
+    function abrirSemana(n) {
+        ativa = n;
+        form.querySelectorAll('.me-semana').forEach(function (s) { s.hidden = +s.dataset.semana !== n; });
+        form.querySelectorAll('[data-aba-semana]').forEach(function (b) { b.classList.toggle('ativa', +b.dataset.abaSemana === n); });
+        document.getElementById('meCopiarSemana1').hidden = n === 1;
+        ultimaCarga = null;
+        recalcular();
+    }
+    form.querySelectorAll('[data-aba-semana]').forEach(function (b) {
+        b.addEventListener('click', function () { abrirSemana(+b.dataset.abaSemana); });
+    });
+    selSemanas.addEventListener('change', function () {
+        var ns = nSemanas();
+        ['meAbasSemana', 'meCicloBox', 'meDicaRevezamento'].forEach(function (id) { document.getElementById(id).hidden = ns === 1; });
+        form.querySelectorAll('[data-aba-semana]').forEach(function (b) { b.hidden = +b.dataset.abaSemana > ns; });
+        if (ns > 1 && window.EV) window.EV.conquista('Revezamento de ' + ns + ' semanas: abra cada semana e marque as folgas dela.', 'fa-arrows-rotate');
+        abrirSemana(ativa > ns ? 1 : ativa);
     });
     var busca = document.getElementById('meBuscaPessoa'), conta = document.getElementById('mePessoasConta');
     function contar() { conta.textContent = '(' + form.querySelectorAll('#mePessoas input:checked').length + ' marcada(s))'; }

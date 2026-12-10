@@ -527,7 +527,7 @@ def _ler_escala(user, args):
     if not any(por_data.get(d) and por_data[d].preenchido for d in dias):
         return cabecalho + ' — a sua ainda não foi montada pelo gerente.'
     minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
-    meta = modelos_escala.meta_da_escala(obj, modelos_escala.metas_por_pessoa([user.pk]))
+    meta = modelos_escala.meta_da_escala(obj, modelos_escala.metas_por_pessoa([user.pk], dias[0] if dias else None))
     linhas = [cabecalho + f' — a sua: {minutos / 60:.1f}h de {meta / 60:.0f}h'
               + (' (abaixo da meta)' if minutos < meta else '')]
     for i, d in enumerate(dias):

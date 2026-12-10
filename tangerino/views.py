@@ -687,7 +687,7 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
         if salva is not None and salva.meta_minutos is not None:
             meta = salva.meta_minutos
         else:
-            meta = modelo.minutos_semana if modelo is not None else padrao
+            meta = modelo.minutos_na_data(dias[0]) if modelo is not None and dias else padrao
         for d in dias:
             ed = mapa_linha.get((c.id, d))
             if do_modelo:
@@ -876,8 +876,8 @@ def escala(request):
         contexto['tem_escala'] = any(por_data.get(d) and por_data[d].preenchido for d in dias)
         minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
         contexto['minhas_horas'] = minutos / 60
-        minha_meta = _metas.meta_da_escala(obj, _metas.metas_por_pessoa([request.user.pk])) if obj else \
-            _metas.metas_por_pessoa([request.user.pk]).get(request.user.pk, _metas.minutos_padrao())
+        _minhas = _metas.metas_por_pessoa([request.user.pk], semana_inicio)
+        minha_meta = _metas.meta_da_escala(obj, _minhas) if obj else _minhas.get(request.user.pk, _metas.minutos_padrao())
         contexto['horas_meta'] = minha_meta / 60
         contexto['minhas_horas_abaixo'] = minutos < minha_meta
 
@@ -946,7 +946,7 @@ def escala_salvar(request):
         algo = any(p[4] for p in planos)
         if not obj and not algo:
             continue
-        meta = (modelos[uid].minutos_semana if isinstance(uid, int) and uid in modelos
+        meta = (modelos[uid].minutos_na_data(semana_inicio) if isinstance(uid, int) and uid in modelos
                 else modelos_escala.minutos_padrao())
         if not obj:
             obj = Escala.objects.create(
@@ -1357,7 +1357,7 @@ def escala_replicar(request):
             dias = [d for d in origem.dias.all() if d.preenchido]
             if not dias:
                 continue
-            meta = (modelos[origem.colaborador_id].minutos_semana if origem.colaborador_id in modelos
+            meta = (modelos[origem.colaborador_id].minutos_na_data(semana_inicio) if origem.colaborador_id in modelos
                     else modelos_escala.minutos_padrao())
             destino, criada = Escala.objects.get_or_create(
                 colaborador_id=origem.colaborador_id, semana_inicio=semana_inicio,
@@ -1477,6 +1477,10 @@ def escala_modelos(request):
     for m in modelos:
         m.resumo = modelos_escala.resumo_semana(m)
         m.semana = [modelos_escala.celula_curta(m, d) for d in range(7)]
+        # Revezamento (10/12/2026): uma linha por semana, com a carga de cada uma.
+        m.semanas_rev = ([{'n': n, 'horas': m.minutos_da_semana(n) / 60,
+                           'dias': [modelos_escala.celula_curta(m, d, n) for d in range(7)]}
+                          for n in range(1, m.n_semanas + 1)] if m.n_semanas > 1 else [])
         mudou = modelos_escala.mudou_de_loja(m) if m.setor_id else set()
         m.membros = [{'nome': x.colaborador.get_full_name() or x.colaborador.username,
                       'mudou': x.colaborador_id in mudou} for x in m.pessoas.all()]
@@ -1602,6 +1606,16 @@ def escala_modelo_form(request, pk=None):
         for campo in ('padrao_empresa', 'ignorar_feriado', 'intervalo_pre_assinalado', 'intrajornada_na_folha',
                       'inativo'):
             setattr(modelo, campo, p.get(campo) == 'on')
+        # Revezamento (10/12/2026): até 4 semanas; a semana 1 começa na segunda-feira da data escolhida.
+        bruto_semanas = (p.get('semanas') or '1').strip()
+        modelo.semanas = max(1, min(int(bruto_semanas) if bruto_semanas.isdigit() else 1, ModeloEscala.MAX_SEMANAS))
+        try:
+            ciclo = date.fromisoformat((p.get('ciclo_inicio') or '').strip())
+        except ValueError:
+            ciclo = None
+        if modelo.semanas > 1 and ciclo is None:
+            ciclo = modelo.ciclo_inicio or timezone.localdate()
+        modelo.ciclo_inicio = (ciclo - timedelta(days=ciclo.weekday())) if ciclo else None
         cor = (p.get('cor') or '').strip().upper()
         if cor in modelos_escala.PALETA:
             modelo.cor = cor
@@ -1639,18 +1653,27 @@ def escala_modelo_form(request, pk=None):
                 modelo.pk = None
         for e in erros:
             messages.error(request, e)
-        dias_form = _dias_do_post(p)
+        semanas_form = [{'n': n, 'pre': modelos_escala.prefixo_da_semana(n),
+                         'dias': _dias_do_post(p, modelos_escala.prefixo_da_semana(n))}
+                        for n in range(1, ModeloEscala.MAX_SEMANAS + 1)]
         escolhidos = {int(v) for v in p.getlist('pessoas') if v.isdigit()}
     else:
-        por_dia = modelo.dias_por_semana() if modelo.pk else {}
-        dias_form = []
-        for dia, nome in ModeloEscalaDia.DIAS:
-            x = por_dia.get(dia)
-            dias_form.append({'dia': dia, 'nome': nome, 'folga': (x.folga or not x.turnos()) if x else bool(modelo.pk),
-                              **{c: (getattr(x, c) if x else None) for c in (
-                                  'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3',
-                                  'intervalo_inicio', 'intervalo_fim')},
-                              'pre_1_2': bool(x and x.pre_assinalado_1_2), 'pre_2_3': bool(x and x.pre_assinalado_2_3)})
+        semanas_form = []
+        for n in range(1, ModeloEscala.MAX_SEMANAS + 1):
+            # Semana do revezamento ainda não usada nasce igual à semana 1 (é só marcar as folgas diferentes).
+            fonte = n if (modelo.pk and n <= modelo.n_semanas) else 1
+            por_dia = modelo.dias_por_semana(fonte) if modelo.pk else {}
+            dias_form = []
+            for dia, nome in ModeloEscalaDia.DIAS:
+                x = por_dia.get(dia)
+                dias_form.append({'dia': dia, 'nome': nome,
+                                  'folga': (x.folga or not x.turnos()) if x else bool(modelo.pk),
+                                  **{c: (getattr(x, c) if x else None) for c in (
+                                      'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3',
+                                      'intervalo_inicio', 'intervalo_fim')},
+                                  'pre_1_2': bool(x and x.pre_assinalado_1_2),
+                                  'pre_2_3': bool(x and x.pre_assinalado_2_3)})
+            semanas_form.append({'n': n, 'pre': modelos_escala.prefixo_da_semana(n), 'dias': dias_form})
         escolhidos = set(modelo.pessoas.values_list('colaborador_id', flat=True)) if modelo.pk else set()
     outros = dict(ModeloEscalaPessoa.objects.exclude(modelo_id=modelo.pk).values_list('colaborador_id', 'modelo__nome'))
     pessoas = [{'u': u, 'marcado': u.id in escolhidos, 'outro': outros.get(u.id, ''),
@@ -1685,7 +1708,10 @@ def escala_modelo_form(request, pk=None):
         'pode_gravar': modelos_escala.pode_gravar(request.user, modelo.setor_id), 'pode_ligar': pode_ligar,
         'envios': envios, 'com_solides': com_solides, 'hoje': hoje,
         'proxima_segunda': hoje + _td(days=7 - hoje.weekday()),
-        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelo': modelo, 'dias_form': dias_form,
+        'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelo': modelo,
+        'semanas_form': semanas_form, 'dias_form': semanas_form[0]['dias'],
+        'opcoes_semanas': range(1, ModeloEscala.MAX_SEMANAS + 1),
+        'ciclo_inicio': modelo.ciclo_inicio or (hoje - _td(days=hoje.weekday())),
         'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
         'pessoas': pessoas, 'escalas_solides': escalas_solides, 'setor_dp': modelos_escala.setor_dp(),
     })
@@ -1768,14 +1794,14 @@ def escala_grupo_copiar(request, pk):
     return redirect(f'{destino}?loja={modelo.setor_id}' if modelo.setor_id else destino)
 
 
-def _dias_do_post(p):
+def _dias_do_post(p, prefixo='d'):
     """Os 7 dias como vieram no POST (para devolver o formulário com o que a pessoa digitou)."""
     from django.utils.dateparse import parse_time
 
     from .models import ModeloEscalaDia
     saida = []
     for dia, nome in ModeloEscalaDia.DIAS:
-        pre = f'd{dia}_'
+        pre = f'{prefixo}{dia}_'
         saida.append({'dia': dia, 'nome': nome, 'folga': p.get(pre + 'folga') == 'on',
                       **{c: parse_time(p.get(pre + c) or '') for c in (
                           'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3',

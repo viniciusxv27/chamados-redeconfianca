@@ -265,7 +265,7 @@ def escala(request):
             'horas': round(ed.minutos / 60, 2) if ed else 0,
         })
     minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
-    metas = modelos_escala.metas_por_pessoa([request.user.pk])
+    metas = modelos_escala.metas_por_pessoa([request.user.pk], dias[0] if dias else None)
     meta = (modelos_escala.meta_da_escala(obj, metas) if obj
             else metas.get(request.user.pk, modelos_escala.minutos_padrao()))
     return Response({

@@ -180,16 +180,30 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
             </div>
             <div class="text-right shrink-0">
                 <p class="gr-carga">{{ m.horas_semana|floatformat:"-1" }}h</p>
-                <p class="text-[11px] text-gray-400">por semana</p>
+                <p class="text-[11px] text-gray-400">{% if m.semanas_rev %}média por semana{% else %}por semana{% endif %}</p>
             </div>
         </header>
         <div class="flex items-center gap-2">
             <div class="gr-pronto" aria-label="Pronto: {{ m.pronto }} de 3">{% for nome, ok in m.passos %}<span class="{% if ok %}ok{% endif %}"><i class="fas {% if ok %}fa-check{% else %}fa-minus{% endif %} mr-0.5"></i>{{ nome }}</span>{% endfor %}</div>
             <div class="ev-barra flex-1 {% if m.pronto == 3 %}ok{% endif %}"><i style="width: {% widthratio m.pronto 3 100 %}%"></i></div>
         </div>
+        {% if m.semanas_rev %}
+        <div class="space-y-1.5" title="{{ m.resumo }}">
+            <p class="text-[11px] font-semibold text-cyan-700"><i class="fas fa-arrows-rotate mr-1"></i>Revezamento de {{ m.semanas_rev|length }} semanas{% if m.ciclo_inicio %} · semana 1 a partir de {{ m.ciclo_inicio|date:"d/m/Y" }}{% endif %}</p>
+            {% for s in m.semanas_rev %}
+            <div data-semana-rev="{{ s.n }}">
+                <p class="text-[10px] text-gray-500 font-semibold">Semana {{ s.n }} · {{ s.horas|floatformat:"-1" }}h</p>
+                <div class="gr-grade">
+                    {% for d in s.dias %}<div class="gr-dia {% if d.folga %}folga{% endif %}" title="{{ d.dia }}: {{ d.texto }}"><b>{{ d.dia }}</b>{% if d.folga %}<span>folga</span><span>&nbsp;</span>{% else %}<span>{{ d.inicio }}</span><span>{{ d.fim }}</span>{% endif %}</div>{% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
         <div class="gr-grade" title="{{ m.resumo }}">
             {% for d in m.semana %}<div class="gr-dia {% if d.folga %}folga{% endif %}" title="{{ d.dia }}: {{ d.texto }}"><b>{{ d.dia }}</b>{% if d.folga %}<span>folga</span><span>&nbsp;</span>{% else %}<span>{{ d.inicio }}</span><span>{{ d.fim }}</span>{% endif %}</div>{% endfor %}
         </div>
+        {% endif %}
         <div class="flex flex-wrap items-center gap-1.5">
             {% if m.membros %}
             <div class="ev-avatares" aria-label="Pessoas do grupo">

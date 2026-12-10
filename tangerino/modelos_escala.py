@@ -111,9 +111,13 @@ def minutos_padrao():
     return (EscalaConfig.get().horas_padrao or 44) * 60
 
 
-def metas_por_pessoa(ids):
-    """{colaborador_id: minutos da semana do grupo ativo} — quem não tem grupo fica de fora (usa o padrão)."""
-    return {uid: m.minutos_semana for uid, m in modelos_das_pessoas(ids).items()}
+def metas_por_pessoa(ids, data=None):
+    """{colaborador_id: minutos da semana do grupo ativo} — quem não tem grupo fica de fora (usa o padrão).
+
+    Com ``data``, a carga da semana do revezamento em que ela cai; sem, a média das semanas do grupo.
+    """
+    return {uid: (m.minutos_na_data(data) if data is not None else m.minutos_semana)
+            for uid, m in modelos_das_pessoas(ids).items()}
 
 
 def meta_da_escala(escala, metas, padrao=None):
@@ -126,7 +130,7 @@ def meta_da_escala(escala, metas, padrao=None):
 
 def celula_do_modelo(modelo, data):
     """O dia ``data`` como o modelo manda, no formato das células da /ponto/escala/."""
-    dia = modelo.dias_por_semana().get(data.weekday())
+    dia = modelo.dias_da_data(data).get(data.weekday())
     if dia is None:
         return {'folga': True, 'entrada': None, 'saida_almoco': None, 'volta_almoco': None, 'saida': None}
     return dia.para_escala()
@@ -257,6 +261,7 @@ def _aplicar_escala(modelo, escala, autor, nome=True, ativo_da_loja=False):
     modelo.intrajornada_na_folha = bool(escala.get('showIntradayInTimeSheet'))
     modelo.inativo = (modelo.inativo or bool(escala.get('inactive'))) if ativo_da_loja else bool(escala.get('inactive'))
     modelo.atualizado_por = autor
+    modelo.semanas = 1  # a escala da Sólides é de uma semana só
     modelo.save()
     modelo.dias.all().delete()
     novos = []
@@ -313,34 +318,48 @@ def pessoas_pela_solides(autor=None, so_sem_modelo=True):
 
 # ─── Gravação do modelo pela tela ────────────────────────────────────────────
 
+def prefixo_da_semana(n):
+    """Campos do formulário: a semana 1 mantém ``d<dia>_``; as do revezamento usam ``s<n>d<dia>_``."""
+    return 'd' if n == 1 else f's{n}d'
+
+
 def salvar_dias(modelo, post):
-    """Lê os 7 dias do formulário (``d<0..6>_*``) e grava. Devolve a lista de erros (vazia = gravou)."""
+    """Lê os dias do formulário (``d<0..6>_*`` e, no revezamento, ``s<n>d<0..6>_*``) e grava.
+
+    Grava as ``modelo.n_semanas`` semanas (as que sobrarem de antes são apagadas). Devolve a lista de erros
+    (vazia = gravou).
+    """
     from django.utils.dateparse import parse_time
 
     erros, novos = [], []
-    for dia, nome in ModeloEscalaDia.DIAS:
-        p = f'd{dia}_'
-        if post.get(p + 'folga') == 'on':
-            novos.append(ModeloEscalaDia(modelo=modelo, dia_semana=dia, folga=True))
-            continue
-        campos = {c: parse_time(post.get(p + c) or '') for c in ('entrada1', 'saida1', 'entrada2', 'saida2',
-                                                                    'entrada3', 'saida3', 'intervalo_inicio',
-                                                                    'intervalo_fim')}
-        for n in ('1', '2', '3'):
-            if bool(campos['entrada' + n]) != bool(campos['saida' + n]):
-                erros.append(f'{nome}: o {n}º turno precisa de entrada e saída.')
-        if campos['entrada2'] and not campos['entrada1']:
-            erros.append(f'{nome}: preencha o 1º turno antes do 2º.')
-        if campos['entrada3'] and not campos['entrada2']:
-            erros.append(f'{nome}: preencha o 2º turno antes do 3º.')
-        if bool(campos['intervalo_inicio']) != bool(campos['intervalo_fim']):
-            erros.append(f'{nome}: o intervalo principal precisa de início e fim.')
-        if not campos['entrada1']:
-            novos.append(ModeloEscalaDia(modelo=modelo, dia_semana=dia, folga=True))
-            continue
-        novos.append(ModeloEscalaDia(modelo=modelo, dia_semana=dia, folga=False,
-                                     pre_assinalado_1_2=post.get(p + 'pre_1_2') == 'on',
-                                     pre_assinalado_2_3=post.get(p + 'pre_2_3') == 'on', **campos))
+    n_semanas = modelo.n_semanas
+    for semana in range(1, n_semanas + 1):
+        pre_semana = prefixo_da_semana(semana)
+        rotulo = f'Semana {semana} · ' if n_semanas > 1 else ''
+        for dia, nome_dia in ModeloEscalaDia.DIAS:
+            nome = rotulo + nome_dia
+            p = f'{pre_semana}{dia}_'
+            if post.get(p + 'folga') == 'on':
+                novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=True))
+                continue
+            campos = {c: parse_time(post.get(p + c) or '') for c in ('entrada1', 'saida1', 'entrada2', 'saida2',
+                                                                        'entrada3', 'saida3', 'intervalo_inicio',
+                                                                        'intervalo_fim')}
+            for n in ('1', '2', '3'):
+                if bool(campos['entrada' + n]) != bool(campos['saida' + n]):
+                    erros.append(f'{nome}: o {n}º turno precisa de entrada e saída.')
+            if campos['entrada2'] and not campos['entrada1']:
+                erros.append(f'{nome}: preencha o 1º turno antes do 2º.')
+            if campos['entrada3'] and not campos['entrada2']:
+                erros.append(f'{nome}: preencha o 2º turno antes do 3º.')
+            if bool(campos['intervalo_inicio']) != bool(campos['intervalo_fim']):
+                erros.append(f'{nome}: o intervalo principal precisa de início e fim.')
+            if not campos['entrada1']:
+                novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=True))
+                continue
+            novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=False,
+                                         pre_assinalado_1_2=post.get(p + 'pre_1_2') == 'on',
+                                         pre_assinalado_2_3=post.get(p + 'pre_2_3') == 'on', **campos))
     if erros:
         return erros
     with transaction.atomic():
@@ -349,9 +368,9 @@ def salvar_dias(modelo, post):
     return []
 
 
-def celula_curta(modelo, dia):
+def celula_curta(modelo, dia, semana=1):
     """Um dia do grupo para o cartão: {'dia': 'seg', 'folga': bool, 'texto': '08–17'} (horas cheias sem :00)."""
-    x = modelo.dias_por_semana().get(dia)
+    x = modelo.dias_por_semana(semana).get(dia)
     if x is None or x.folga or not x.turnos():
         return {'dia': DIAS_CURTOS[dia], 'folga': True, 'texto': 'folga'}
     turnos = x.turnos()
@@ -360,9 +379,16 @@ def celula_curta(modelo, dia):
             'inicio': curto(turnos[0][0]), 'fim': curto(turnos[-1][1]), 'horas': x.minutos / 60}
 
 
-def resumo_semana(modelo):
-    """'seg–sex 08:00–17:00 · sáb 08:00–12:00 · dom folga' (dias iguais seguidos juntos)."""
-    por_dia = modelo.dias_por_semana()
+def resumo_semana(modelo, semana=None):
+    """'seg–sex 08:00–17:00 · sáb 08:00–12:00 · dom folga' (dias iguais seguidos juntos).
+
+    Revezamento sem ``semana`` escolhida: 'Semana 1: … | Semana 2: …'.
+    """
+    if semana is None:
+        if modelo.n_semanas == 1:
+            return resumo_semana(modelo, 1)
+        return ' | '.join(f'Semana {n}: {resumo_semana(modelo, n)}' for n in range(1, modelo.n_semanas + 1))
+    por_dia = modelo.dias_por_semana(semana)
     textos = []
     for d in range(7):
         x = por_dia.get(d)
@@ -410,9 +436,12 @@ def _millis(t):
 
 
 def corpo_da_escala(modelo):
-    """O modelo no formato do POST /work-schedule/register. Dia de folga não vai (é assim na Sólides)."""
+    """O modelo no formato do POST /work-schedule/register. Dia de folga não vai (é assim na Sólides).
+
+    Só a semana 1: a Sólides recebe escala de uma semana (o revezamento não vai pela API).
+    """
     dias = []
-    for d in modelo.dias.order_by('dia_semana'):
+    for d in modelo.dias.filter(semana=1).order_by('dia_semana'):
         if d.folga or not d.turnos():
             continue
         linha = {'day': DIA_PARA_SOLIDES[d.dia_semana]}
@@ -447,6 +476,9 @@ def criar_na_solides(modelo, autor):
         return False, 'A gravação de escala na Sólides está desligada ou você não é do DP.'
     if modelo.tangerino_id:
         return False, 'Este modelo já está ligado a uma escala da Sólides (a API não altera escala existente).'
+    if modelo.n_semanas > 1:
+        return False, (f'Este grupo reveza {modelo.n_semanas} semanas e a API da Sólides só cria escala de uma '
+                       'semana. Crie o revezamento direto na Sólides e ligue o grupo a ele.')
     dias = [d for d in modelo.dias.all() if not d.folga and d.turnos()]
     if not dias:
         return False, 'O modelo não tem nenhum dia de trabalho.'
@@ -592,9 +624,10 @@ def _clonar(modelo, setor_id, autor, tangerino_id=None, dias=None):
         origem='solides' if tangerino_id else 'portal',
         padrao_empresa=modelo.padrao_empresa, ignorar_feriado=modelo.ignorar_feriado,
         intervalo_pre_assinalado=modelo.intervalo_pre_assinalado,
-        intrajornada_na_folha=modelo.intrajornada_na_folha, criado_por=autor, atualizado_por=autor)
+        intrajornada_na_folha=modelo.intrajornada_na_folha, semanas=modelo.n_semanas,
+        ciclo_inicio=modelo.ciclo_inicio, criado_por=autor, atualizado_por=autor)
     ModeloEscalaDia.objects.bulk_create([ModeloEscalaDia(
-        modelo=novo, dia_semana=d.dia_semana, folga=d.folga, entrada1=d.entrada1, saida1=d.saida1,
+        modelo=novo, semana=d.semana or 1, dia_semana=d.dia_semana, folga=d.folga, entrada1=d.entrada1, saida1=d.saida1,
         entrada2=d.entrada2, saida2=d.saida2, entrada3=d.entrada3, saida3=d.saida3,
         intervalo_inicio=d.intervalo_inicio, intervalo_fim=d.intervalo_fim,
         pre_assinalado_1_2=d.pre_assinalado_1_2, pre_assinalado_2_3=d.pre_assinalado_2_3)
@@ -607,6 +640,12 @@ def assinatura(modelo):
     import json
     corpo = corpo_da_escala(modelo)
     corpo.pop('name', None)
+    if modelo.n_semanas > 1:  # revezamento: as outras semanas e o início do ciclo também contam
+        corpo['semanas'] = modelo.n_semanas
+        corpo['ciclo_inicio'] = modelo.ciclo_inicio.isoformat() if modelo.ciclo_inicio else ''
+        corpo['outras'] = [[d.dia_semana, d.semana, d.folga, *[str(getattr(d, c) or '') for c in (
+            'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim')]]
+            for d in modelo.dias.filter(semana__gt=1).order_by('semana', 'dia_semana')]
     return json.dumps(corpo, sort_keys=True)
 
 
