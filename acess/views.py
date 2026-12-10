@@ -948,6 +948,23 @@ def pedir_desligamento(request):
         messages.error(request, 'Esta tela é do RH, do DP e do Financeiro.')
         return redirect('home')
     hoje = timezone.localdate()
+    if request.method == 'POST' and request.POST.get('acao') == 'transferencia':
+        # 10/12/2026: a transferência entra neste mesmo atalho (sem aba nova). É o pedido do Quadro de HC do
+        # Acess: Solicitação "Transferência de loja", popup no dia e aviso a quem gerencia o Quadro de HC.
+        if not (request.POST.get('novo_setor') or '').strip():
+            messages.error(request, 'Escolha a loja para onde a pessoa vai.')
+            return redirect('acess:pedir_desligamento')
+        dados = {k: request.POST.get(k) or '' for k in ('colaborador', 'novo_setor', 'data', 'observacao')}
+        try:
+            sol = sv.pedir_movimentacao(request.user, dados, request)
+        except sv.RegraAcess as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f'Pedido {sol.numero} de transferência enviado ao time de Acessos. A loja no '
+                                      'Quadro de HC muda quando quem gerencia o quadro lançar a movimentação.')
+            for aviso in sol.avisos_do_quadro:
+                messages.warning(request, aviso)
+        return redirect('acess:pedir_desligamento')
     if request.method == 'POST':
         c = get_object_or_404(Colaborador, pk=request.POST.get('colaborador') or 0)
         try:
@@ -972,7 +989,19 @@ def pedir_desligamento(request):
         'hoje': hoje, 'sugestao': sv.primeiro_dia_do_mes_seguinte(hoje), 'tipos': PedidoDesligamento.TIPOS,
         'colaboradores': Colaborador.objects.filter(status=Colaborador.ATIVO).select_related('local').order_by('nome'),
         'meus': PedidoDesligamento.objects.filter(solicitante=request.user).select_related('colaborador')[:30],
+        'pessoas_quadro': _pessoas_do_quadro(), 'lojas': Sector.objects.order_by('name'),
+        'minhas_transferencias': (Solicitacao.objects.filter(solicitante=request.user, motivo=MOTIVO_TRANSFERENCIA)
+                                  .select_related('pessoa', 'transferir_de', 'transferir_para').order_by('-criado_em')[:30]),
     })
+
+
+def _pessoas_do_quadro():
+    """Quem pode ser transferido: as pessoas do Quadro de HC (as mesmas que o pedido aceita)."""
+    from quadro_hc import servicos as hc
+    try:
+        return hc.pessoas_do_quadro()[0]
+    except Exception:  # noqa: BLE001 — sem o quadro (tabela não migrada), a transferência some da tela
+        return []
 
 
 @login_required

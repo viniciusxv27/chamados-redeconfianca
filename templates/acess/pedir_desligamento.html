@@ -1,11 +1,31 @@
 {% extends 'base.html' %}
-{% block title %}Pedir desligamento{% endblock %}
+{% block title %}Pedir desligamento ou transferência{% endblock %}
 {% block content %}
 <div class="container mx-auto px-4 py-6 max-w-3xl">
-    <h1 class="text-2xl font-bold text-gray-900"><i class="fas fa-user-minus text-amber-500 mr-2"></i>Pedir desligamento</h1>
-    <p class="text-sm text-gray-500 mb-5">O pedido vai direto para o time de Acessos, que agenda a execução e responde aqui.</p>
+    <h1 class="text-2xl font-bold text-gray-900"><i class="fas fa-user-minus text-amber-500 mr-2"></i>Pedir desligamento ou transferência</h1>
+    <p class="text-sm text-gray-500 mb-4">O pedido vai direto para o time de Acessos, que agenda a execução e responde aqui.</p>
+    <div class="inline-flex rounded-lg border border-gray-200 bg-white p-1 mb-4 text-sm" role="tablist">
+        <button type="button" class="px-3 py-1.5 rounded-md font-semibold bg-amber-500 text-white" data-aba-pedido="deslig" role="tab"><i class="fas fa-user-minus mr-1"></i>Desligamento / inativação</button>
+        <button type="button" class="px-3 py-1.5 rounded-md font-semibold text-gray-600" data-aba-pedido="transf" role="tab"><i class="fas fa-right-left mr-1"></i>Transferência de loja</button>
+    </div>
     {% for m in messages %}<div class="mb-3 px-4 py-2 rounded-lg text-sm {% if m.tags == 'error' %}bg-red-50 text-red-700{% elif m.tags == 'warning' or m.tags == 'info' %}bg-amber-50 text-amber-800{% else %}bg-green-50 text-green-700{% endif %}" data-msg="{{ m.tags }}">{% if 'inativado' in m.message %}<i class="fas fa-user-slash mr-1"></i>{% endif %}{{ m }}</div>{% endfor %}
-    <form method="post" class="bg-white rounded-xl border border-gray-200 p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">{% csrf_token %}
+    <form method="post" data-form-pedido="transf" hidden class="bg-white rounded-xl border border-gray-200 p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">{% csrf_token %}
+        <input type="hidden" name="acao" value="transferencia">
+        <label class="text-sm sm:col-span-2"><span class="font-medium text-gray-700">Pessoa *</span>
+            <select name="colaborador" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">Escolha…</option>
+                {% for u in pessoas_quadro %}<option value="{{ u.id }}">{{ u.get_full_name|default:u.username }}{% if u.sector %} · {{ u.sector.name }}{% endif %}</option>{% endfor %}</select></label>
+        <label class="text-sm"><span class="font-medium text-gray-700">Nova loja *</span>
+            <select name="novo_setor" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">Escolha…</option>
+                {% for l in lojas %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></label>
+        <label class="text-sm"><span class="font-medium text-gray-700">Dia da transferência *</span>
+            <input type="date" name="data" required min="{{ hoje|date:'Y-m-d' }}" value="{{ hoje|date:'Y-m-d' }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+        <label class="text-sm sm:col-span-2"><span class="font-medium text-gray-700">Observação</span>
+            <textarea name="observacao" rows="2" maxlength="500" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></textarea></label>
+        <div class="sm:col-span-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p class="text-xs text-sky-800 bg-sky-50 rounded-lg px-3 py-2"><i class="fas fa-circle-info mr-1"></i>Vira o pedido "Transferência de loja" do Acess (o time é cobrado no dia) e quem gerencia o Quadro de HC é avisado para lançar a mudança lá. Ninguém é inativado.</p>
+            <button class="px-5 py-2 rounded-lg bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 shrink-0">Pedir transferência</button></div>
+    </form>
+    <form method="post" data-form-pedido="deslig" class="bg-white rounded-xl border border-gray-200 p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">{% csrf_token %}
         <label class="text-sm sm:col-span-2"><span class="font-medium text-gray-700">Colaborador *</span>
             <select name="colaborador" required class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">Escolha…</option>
                 {% for c in colaboradores %}<option value="{{ c.id }}">{{ c.nome }}{% if c.local %} · {{ c.local.name }}{% endif %}</option>{% endfor %}</select></label>
@@ -27,7 +47,29 @@
         {% for p in meus %}
         <div class="px-4 py-3 text-sm flex items-center justify-between gap-3 flex-wrap"><div><p class="font-medium text-gray-900">{{ p.colaborador.nome }}</p><p class="text-xs text-gray-500">{{ p.get_tipo_display }} · execução sugerida {{ p.execucao_sugerida|date:"d/m/Y" }}{% if p.resposta %} · {{ p.resposta }}{% endif %}</p></div>
             <span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if p.status == 'AGENDADO' %}bg-emerald-100 text-emerald-700{% elif p.status == 'RECUSADO' %}bg-red-100 text-red-700{% else %}bg-amber-100 text-amber-700{% endif %}">{{ p.get_status_display }}</span></div>
-        {% empty %}<p class="px-4 py-6 text-center text-sm text-gray-400">Nenhum pedido ainda.</p>{% endfor %}
+        {% endfor %}
+        {% for s in minhas_transferencias %}
+        <div class="px-4 py-3 text-sm flex items-center justify-between gap-3 flex-wrap" data-meu-transf><div><p class="font-medium text-gray-900">{% firstof s.pessoa.get_full_name s.pessoa.username "—" %}</p><p class="text-xs text-gray-500">Transferência {{ s.numero }}: {% firstof s.transferir_de.name "—" %} → {% firstof s.transferir_para.name "—" %} · dia {{ s.executar_em|date:"d/m/Y" }}{% if s.resposta %} · {{ s.resposta }}{% endif %}</p></div>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if s.status == 'RESOLVIDA' %}bg-emerald-100 text-emerald-700{% elif s.status == 'RECUSADA' %}bg-red-100 text-red-700{% else %}bg-amber-100 text-amber-700{% endif %}">{{ s.get_status_display }}</span></div>
+        {% endfor %}
+        {% if not meus and not minhas_transferencias %}<p class="px-4 py-6 text-center text-sm text-gray-400">Nenhum pedido ainda.</p>{% endif %}
     </div>
+<script>
+(function () {
+    var abas = document.querySelectorAll('[data-aba-pedido]');
+    function abrir(qual) {
+        abas.forEach(function (b) {
+            var on = b.dataset.abaPedido === qual;
+            b.classList.toggle('bg-amber-500', on && qual === 'deslig'); b.classList.toggle('bg-sky-600', on && qual === 'transf');
+            b.classList.toggle('text-white', on); b.classList.toggle('text-gray-600', !on);
+        });
+        document.querySelectorAll('[data-form-pedido]').forEach(function (f) { f.hidden = f.dataset.formPedido !== qual; });
+        try { sessionStorage.setItem('acessAbaPedido', qual); } catch (e) {}
+    }
+    abas.forEach(function (b) { b.addEventListener('click', function () { abrir(b.dataset.abaPedido); }); });
+    var salva = null; try { salva = sessionStorage.getItem('acessAbaPedido'); } catch (e) {}
+    if (location.hash === '#transferencia' || salva === 'transf') abrir('transf');
+})();
+</script>
 </div>
 {% endblock %}
