@@ -31,6 +31,8 @@ FUNCOES = [
     ('produtos.importar', 'Importar tabela de preços', 'Substituir a tabela de produtos pela planilha.', ['modulo.ver']),
     ('parametros.gerenciar', 'Parametrização', 'Planos, seguros/SVA, desconto Vivo+ e serial obrigatório.',
      ['modulo.ver']),
+    ('d1.gerir', 'Gestor de D-1', 'Auditoria D-1 das vendas: conferir as vendas da rede, corrigir a venda e decidir '
+     'a contestação do vendedor.', ['modulo.ver']),
 ]
 CHAVES = {f[0] for f in FUNCOES}
 EXIGE = {f[0]: f[3] for f in FUNCOES}

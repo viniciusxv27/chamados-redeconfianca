@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_acessos, views_clientes, views_orcamentos
+from . import views, views_acessos, views_clientes, views_d1, views_orcamentos, views_painel
 
 app_name = 'vendas'
 
@@ -38,4 +38,23 @@ urlpatterns = [
     path('parametros/adicional/', views.parametros_adicional, name='parametros_adicional'),
     path('parametros/fora-do-portfolio/', views.parametros_fora, name='parametros_fora'),
     path('api/planos-fora/', views.api_planos_fora, name='api_planos_fora'),
+
+    # Painel Diário (D0, espelho do Power BI) e Parciais (D0, espelho do parciais.redeconfianca.com.br).
+    path('painel/', views_painel.painel, name='painel'),
+    path('painel/<slug:pagina>/', views_painel.painel, name='painel_pagina'),
+    path('parciais/', views_painel.parciais, name='parciais'),
+    path('parciais/<slug:pagina>/', views_painel.parciais, name='parciais_pagina'),
+
+    # Auditoria D-1 das vendas do portal (gestor de D-1 / SUPERADMIN) e o que o vendedor vê dela.
+    path('d1/', views_d1.esteira, name='d1'),
+    path('d1/minhas/', views_d1.minhas, name='d1_minhas'),
+    path('d1/api/opcoes/', views_d1.api_opcoes, name='d1_api_opcoes'),
+    path('d1/api/dias/', views_d1.api_dias, name='d1_api_dias'),
+    path('d1/api/vendas/', views_d1.api_vendas, name='d1_api_vendas'),
+    path('d1/api/contestacoes/', views_d1.api_contestacoes, name='d1_api_contestacoes'),
+    path('d1/api/busca/', views_d1.api_busca, name='d1_api_busca'),
+    path('d1/api/venda/<int:pk>/', views_d1.api_venda, name='d1_api_venda'),
+    path('d1/api/venda/<int:pk>/verificar/', views_d1.api_verificar, name='d1_api_verificar'),
+    path('d1/api/venda/<int:pk>/reabrir/', views_d1.api_reabrir, name='d1_api_reabrir'),
+    path('d1/api/contestacao/<int:pk>/decidir/', views_d1.api_decidir, name='d1_api_decidir'),
 ]

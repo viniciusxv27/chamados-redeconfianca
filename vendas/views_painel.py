@@ -1,0 +1,166 @@
+"""Painel Diário (/vendas/painel/) e Parciais (/vendas/parciais/): D0, a rede inteira, para quem tem /vendas.
+
+Não mostram dado de cliente (nome, CPF, telefone) — só loja, vendedor, item e valor. A tela se atualiza
+sozinha: o JS pede o mesmo endereço com o cabeçalho ``X-Painel-Parcial`` e troca só o miolo.
+"""
+from datetime import date
+from urllib.parse import urlencode
+
+from django.contrib.auth.decorators import login_required
+from django.http import Http404
+from django.shortcuts import render
+from django.utils import timezone
+
+from . import indicadores as ind
+from . import painel as pn
+from . import parciais as pc
+from .indicadores import PILARES, Recorte, lojas
+from .permissions import exige
+
+
+def _ref(request):
+    hoje = timezone.localdate()
+    try:
+        ref = date.fromisoformat(request.GET.get('data') or '')
+    except ValueError:
+        ref = hoje
+    return min(ref, hoje), hoje
+
+
+def _int(txt):
+    return int(txt) if str(txt or '').isdigit() else 0
+
+
+def _hrefs(blocos, base_q):
+    """Troca os ``q`` (dicts de filtros) por ``href`` prontos, em linhas de tabela, chips e "voltar"."""
+    for b in blocos:
+        t = b.get('tipo')
+        if t == 'grade':
+            _hrefs(b['blocos'], base_q)
+        elif t == 'tabela':
+            for l in b['linhas']:
+                if l.get('q') is not None:
+                    l['href'] = '?' + urlencode({k: v for k, v in l['q'].items() if v not in ('', None)})
+        elif t == 'chips':
+            for c in b['itens']:
+                c['href'] = '?' + urlencode({k: v for k, v in c['q'].items() if v not in ('', None)})
+        elif t == 'voltar':
+            b['href'] = '?' + urlencode({k: v for k, v in b['q'].items() if v not in ('', None)})
+
+
+def _separar_extras(blocos):
+    extras = [c for b in blocos if b.get('tipo') == 'filtros_extra' for c in b['campos']]
+    return [b for b in blocos if b.get('tipo') != 'filtros_extra'], extras
+
+
+def _responder(request, template, parcial, contexto):
+    contexto['agora'] = timezone.localtime()
+    if request.headers.get('X-Painel-Parcial'):
+        return render(request, parcial, contexto)
+    return render(request, template, contexto)
+
+
+@login_required
+@exige('modulo.ver')
+def painel(request, pagina='home'):
+    if pagina not in pn.PAGINA_FN:
+        raise Http404
+    ref, hoje = _ref(request)
+    L = lojas()
+    coord = request.GET.get('coord', '')
+    coord = coord if coord in ind.coordenacoes() else ''
+    loja = request.GET.get('loja', '')
+    loja = loja if loja in L and (not coord or L[loja]['coord'] == coord) else ''
+    cn = _int(request.GET.get('cn'))
+    rec = Recorte(coord=coord, loja=loja, cn=cn)
+    pilar = request.GET.get('pilar', '')
+    pilar = pilar if pilar in dict(PILARES) else ''
+    visoes = pn.VISOES.get(pagina, [])
+    visao = request.GET.get('visao', '')
+    visao = visao if visao in dict(visoes) else (visoes[0][0] if visoes else '')
+    vers = pn.VER.get(visao if pagina == 'resultados' else pagina, [])
+    ver = request.GET.get('ver', '')
+    ver = ver if ver in dict(vers) else (vers[0][0] if vers else '')
+    params = request.GET.dict()
+    ctx = pn.Ctx(ref, rec, pilar=pilar, ver=ver, params=params, hoje=hoje)
+    blocos, extras = _separar_extras(pn.PAGINA_FN[pagina](ctx, visao))
+    _hrefs(blocos, params)
+    for c in extras:
+        c.setdefault('valor', params.get(c['nome'], ''))
+    # opções dos filtros (CN dentro da loja/coordenação escolhida)
+    ctx_op = pn.Ctx(ref, Recorte(coord=coord, loja=loja), params={}, hoje=hoje)
+    cns = sorted(((u, ctx_op.cn_info[u]['nome']) for u in ctx_op.cn_ids), key=lambda x: x[1])
+
+    def link(**muda):
+        q = {k: v for k, v in params.items() if k not in muda}
+        q.update({k: v for k, v in muda.items() if v})
+        return '?' + urlencode(q)
+    return _responder(request, 'vendas/painel.html', 'vendas/painel/_conteudo.html', {
+        'aba': 'painel', 'pagina': pagina, 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
+        'secoes': pn.SECOES, 'blocos': blocos, 'extras': extras, 'ref': ref, 'hoje': hoje,
+        'visoes': [{'k': k, 'rot': r, 'ativo': k == visao, 'href': link(visao=k, ver='')} for k, r in visoes],
+        'vers': [{'k': k, 'rot': r, 'ativo': k == ver, 'href': link(ver=k)} for k, r in vers],
+        'filtros': pn.FILTROS.get(pagina, []), 'f': {'coord': coord, 'loja': loja, 'cn': cn, 'pilar': pilar,
+                                                    'periodo': params.get('periodo', '6'), 'classe': params.get('classe', ''),
+                                                    'visao': visao, 'ver': ver},
+        'op_coord': ind.coordenacoes(),
+        'op_loja': sorted(((k, x['nome']) for k, x in L.items() if not coord or x['coord'] == coord), key=lambda x: x[1]),
+        'op_cn': cns, 'op_pilar': PILARES, 'mes_nome': ref.strftime('%m/%Y'), 'recorte': rec.rotulo(),
+        'tem_meta': ctx.mt['existe'],
+        'query_base': ('?' + urlencode({k: v for k, v in (('data', params.get('data', '')), ('coord', coord), ('loja', loja),
+                                                         ('cn', cn or '')) if v})) if (params.get('data') or coord or loja or cn) else '',
+    })
+
+
+def _recorte_escopo(escopo):
+    L = lojas()
+    if escopo.startswith('c:') and escopo[2:] in ind.coordenacoes():
+        return Recorte(coord=escopo[2:])
+    if escopo.startswith('l:') and escopo[2:] in L:
+        return Recorte(loja=escopo[2:])
+    if escopo.startswith('g:') and _int(escopo[2:]) in ind.gerentes():
+        return Recorte(gerente=_int(escopo[2:]))
+    return Recorte()
+
+
+@login_required
+@exige('modulo.ver')
+def parciais(request, pagina='indicadores'):
+    if pagina != 'indicadores' and pagina not in pc.PAGINA_FN:
+        raise Http404
+    ref, hoje = _ref(request)
+    escopo = request.GET.get('escopo', 'rede')
+    rec = _recorte_escopo(escopo)
+    if rec.vazio:
+        escopo = 'rede'
+    pilar = request.GET.get('pilar', '')
+    pilar = pilar if pilar in dict(PILARES) else ''
+    params = request.GET.dict()
+    aba = params.get('aba', 'resultados')
+    aba = aba if aba in pc.ABA_FN else 'resultados'
+    ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje)
+    if pagina == 'indicadores':
+        blocos = pc.ABA_FN[aba](ctx)
+    else:
+        blocos = pc.PAGINA_FN[pagina](ctx)
+    blocos, extras = _separar_extras(blocos)
+    _hrefs(blocos, params)
+    for c in extras:
+        c.setdefault('valor', params.get(c['nome'], ''))
+    L = lojas()
+    G = ind.gerentes()
+
+    def link(**muda):
+        q = {k: v for k, v in params.items() if k not in muda}
+        q.update({k: v for k, v in muda.items() if v})
+        return '?' + urlencode(q)
+    return _responder(request, 'vendas/parciais.html', 'vendas/painel/_conteudo_parciais.html', {
+        'aba': 'parciais', 'pagina': pagina, 'paginas': pc.PAGINAS, 'blocos': blocos, 'extras': extras, 'ref': ref,
+        'hoje': hoje, 'escopo': escopo, 'recorte': rec.rotulo(), 'pilar': pilar, 'op_pilar': PILARES,
+        'abas': [{'k': k, 'rot': r, 'ativo': k == aba, 'href': link(aba=k)} for k, r in pc.ABAS] if pagina == 'indicadores' else [],
+        'aba_atual': aba,
+        'op_coord': [(f'c:{c}', c) for c in ind.coordenacoes()],
+        'op_ger': sorted(((f'g:{u}', g['nome']) for u, g in G.items()), key=lambda x: x[1]),
+        'op_loja': sorted(((f'l:{k}', x['nome']) for k, x in L.items()), key=lambda x: x[1]),
+        'mostra_pilar': pagina == 'indicadores' and aba == 'ranking',
+    })

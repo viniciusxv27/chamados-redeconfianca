@@ -27,7 +27,8 @@ from users.models import Sector, User
 
 from . import cnpj, edicao, slv
 from .models import (FORMAS_PAGAMENTO, SEGMENTACOES, Cliente, ConfiguracaoVendas, ImportacaoPrecos, ItemPreco, Plano,
-                     PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico)
+                     PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico,
+                     VerificacaoD1)
 from .permissions import exige, is_superadmin, pode, ve_rede, vendas_do_usuario
 from .clientes import buscar_historico
 from .importacao import registrar_importacao
@@ -151,8 +152,9 @@ def _indicadores(qs, user):
     """
     ids = list(qs.values_list('id', flat=True))
 
-    produtos = VendaProduto.objects.filter(venda_id__in=ids)
-    servicos = VendaServico.objects.filter(venda_id__in=ids)
+    # O que a auditoria D-1 excluiu (venda inexistente, duplicada, inelegível) sai da conta.
+    produtos = VendaProduto.objects.filter(venda_id__in=ids, d1_excluido=False)
+    servicos = VendaServico.objects.filter(venda_id__in=ids, d1_excluido=False)
 
     receita_produtos = produtos.aggregate(
         t=Sum(F('valor_venda') * F('qtde'), output_field=DecimalField()))['t'] or Decimal('0')
@@ -241,9 +243,13 @@ def venda_detail(request, pk):
         historico = _lotes_do_historico(linhas)
         por_campo = _historico_por_campo(linhas)
         lancamento = _lancamento(venda)
+    verificacao_d1 = VerificacaoD1.objects.filter(venda=venda).select_related('verificado_por').first()
     return render(request, 'vendas/venda_detail.html', {
         'venda': venda,
         'aba': 'vendas',
+        'verificacao_d1': verificacao_d1,
+        'ver_d1': pode(request.user, 'd1.gerir'),
+        'contestar_d1': da_pessoa,
         'pode_editar': superadmin,
         'versao': edicao.versao(venda) if superadmin else '',
         'bloqueios_exclusao': edicao.ligacoes_que_impedem(venda) if superadmin else [],

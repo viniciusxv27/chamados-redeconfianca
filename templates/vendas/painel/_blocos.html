@@ -1,0 +1,88 @@
+{% for b in blocos %}
+{% if b.tipo == 'kpis' %}
+<section class="pn-bloco pn-kpis">{% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}
+  <div class="pn-kpis-grade">{% for k in b.itens %}
+    <div class="pn-kpi {{ k.cor }}"><span>{{ k.rot }}</span><b>{{ k.val }}</b>{% if k.sub %}<small>{{ k.sub }}</small>{% endif %}</div>
+  {% endfor %}</div>
+</section>
+{% elif b.tipo == 'pilares' %}
+<section class="pn-bloco pn-pilares">
+  {% if b.titulo %}<div class="pn-faixa">{{ b.titulo }}</div>{% endif %}
+  <div class="pn-pilares-grade">{% for c in b.cards %}
+    <article class="pn-card" data-pilar="{{ c.p }}">
+      <header class="pn-card-cab"><span><i class="fas {{ c.icone }}"></i>{{ c.rot }}</span>{% if c.sem_meta %}<em class="pn-sem-meta">sem meta</em>{% endif %}</header>
+      <div class="pn-card-corpo">
+        <div class="pn-donut {{ c.proj_cor }}" style="--g: {{ c.graus }}deg" title="Projeção ÷ meta do mês"><div><b>{{ c.proj_txt }}</b><small>projeção</small></div></div>
+        <div class="pn-col"><h6>Mês</h6>{% for r, v in c.mes %}<div class="pn-lin"><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div>
+        <div class="pn-col"><h6>Dia</h6>{% for r, v in c.dia %}<div class="pn-lin"><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div>
+      </div>
+      <div class="pn-ating">{% for r, v, cr in c.ating %}<div class="pn-chip-at {{ cr }}"><b>{{ v }}</b><small>{{ r }}</small></div>{% endfor %}</div>
+      <div class="pn-qual">{% for r, v in c.qual %}<div><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div>
+      <div class="pn-falta"><div class="pn-falta-txt"><span>Falta para a meta</span><b>{{ c.falta }}</b></div><div class="pn-barra"><i style="width: {{ c.falta_pct }}%"></i></div></div>
+      <footer class="pn-badges"><span title="{{ c.mxm_sub }}">Mês × Mês <b class="{{ c.mxm_cls }}">{{ c.mxm }}</b></span><span title="{{ c.axa_sub }}">Ano × Ano <b>{{ c.axa }}</b></span></footer>
+    </article>
+  {% endfor %}</div>
+</section>
+{% elif b.tipo == 'minis' %}
+<section class="pn-bloco pn-minis">{% for m in b.cards %}
+  <div class="pn-mini"><div class="pn-mini-tit">{{ m.rot }}</div><div class="pn-mini-grade">{% for r, v in m.linhas %}<div><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div></div>
+{% endfor %}</section>
+{% elif b.tipo == 'tabela' %}
+<section class="pn-bloco pn-tabela{% if b.larga %} larga{% endif %}"{% if b.id %} id="{{ b.id }}"{% endif %}>
+  {% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
+  <div class="pn-scroll overflow-x-auto"><table>
+    <thead><tr>{% for c in b.cols %}<th class="{{ c.cls }}">{{ c.rot }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for l in b.linhas %}<tr class="{{ l.cls }}">{% for c in l.cels %}<td class="{{ c.cls }}"{% if c.tit %} title="{{ c.tit }}"{% endif %}>{% if forloop.first and l.href %}<a href="{{ l.href }}">{{ c.v }}</a>{% else %}{% if c.ic %}<i class="fas {{ c.ic }}"></i> {% endif %}{{ c.v }}{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ b.cols|length }}" class="vazio">{{ b.vazio }}</td></tr>{% endfor %}</tbody>
+    {% if b.total %}<tfoot><tr class="total {{ b.total.cls }}">{% for c in b.total.cels %}<td class="{{ c.cls }}">{% if c.ic %}<i class="fas {{ c.ic }}"></i> {% endif %}{{ c.v }}</td>{% endfor %}</tr></tfoot>{% endif %}
+  </table></div>
+</section>
+{% elif b.tipo == 'podio' %}
+<section class="pn-bloco pn-podio">{% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}
+  <div class="pn-podio-grade">{% for p in b.itens %}
+    <div class="pn-degrau p{{ p.pos }}">
+      {% if p.foto %}<img src="{{ p.foto }}" alt="" loading="lazy">{% else %}<span class="pn-ini">{{ p.ini }}</span>{% endif %}
+      <b>{{ p.nome }}</b><small>{{ p.sub }}</small><em>{{ p.val }}</em><div class="pn-base">{{ p.pos }}º</div>
+    </div>
+  {% endfor %}</div>
+</section>
+{% elif b.tipo == 'svg' %}
+<section class="pn-bloco pn-grafico"><div class="pn-tit">{{ b.titulo }}</div>{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
+  <div class="pn-legenda">{% for l in b.legenda %}<span><i style="background: {{ l.cor }}"></i>{{ l.nome }}</span>{% endfor %}</div>
+  {{ b.svg }}
+</section>
+{% elif b.tipo == 'barras' %}
+<section class="pn-bloco pn-barras"><div class="pn-tit">{{ b.titulo }}</div>{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
+  {% for i in b.itens %}<div class="pn-barra-lin"><span title="{{ i.rot }}">{{ i.rot }}</span><div class="pn-barra-trilho"><i class="{% if i.neg %}neg{% endif %}" style="width: {{ i.pct }}%"></i></div><b>{{ i.val }}</b></div>
+  {% empty %}<div class="vazio">Nada para mostrar.</div>{% endfor %}
+</section>
+{% elif b.tipo == 'donuts' %}
+<section class="pn-bloco pn-donuts"><div class="pn-tit">{{ b.titulo }}</div>{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
+  <div class="pn-donuts-grade">{% for d in b.itens %}
+    <div class="pn-donut-it"><div class="pn-donut pequeno {{ d.cor }}" style="--g: {{ d.graus }}deg"><div><b>{{ d.txt }}</b></div></div><span>{{ d.rot }}</span><small>{{ d.sub }}</small></div>
+  {% endfor %}</div>
+</section>
+{% elif b.tipo == 'aviso' %}
+<section class="pn-bloco pn-aviso"><i class="fas {{ b.icone }}"></i><div><b>{{ b.titulo }}</b><p>{{ b.txt }}</p></div></section>
+{% elif b.tipo == 'texto' %}
+<section class="pn-bloco pn-texto"><div class="pn-tit">{{ b.titulo }}</div>
+  <div class="pn-texto-grade">{% for g in b.grupos %}<div class="pn-texto-g {{ g.cor }}"><h6>{{ g.tit }}</h6><ul>{% for i in g.itens %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}</div>
+</section>
+{% elif b.tipo == 'pesos' %}
+<section class="pn-bloco pn-pesos"><div class="pn-tit">Pesos do BSC</div>
+  <div class="pn-pesos-grade">{% for l in b.linhas %}<div><span>{{ l.rot }}</span><b title="com fibra">{{ l.com }}%</b><small title="sem fibra">{{ l.sem }}%</small></div>{% endfor %}</div>
+  <div class="pn-sub">Em negrito: loja com fibra (tem meta de Fixa). Embaixo: sem fibra.</div>
+</section>
+{% elif b.tipo == 'chips' %}
+<nav class="pn-chips">{% for c in b.itens %}<a href="{{ c.href }}" class="{% if c.ativo %}ativo{% endif %}">{{ c.rot }}</a>{% endfor %}</nav>
+{% elif b.tipo == 'voltar' %}
+<a class="pn-voltar" href="{{ b.href }}"><i class="fas fa-arrow-left"></i> {{ b.rot }}</a>
+{% elif b.tipo == 'home' %}
+<section class="pn-home">{% for s in b.secoes %}
+  <div class="pn-home-secao"><h3>{{ s.titulo }}</h3><div class="pn-home-grade">{% for p in s.paginas %}
+    <a class="pn-home-card" href="{% url 'vendas:painel_pagina' p.slug %}{{ query_base }}"><i class="fas {{ p.ic }}"></i><b>{{ p.rot }}</b><small>{{ p.desc }}</small></a>
+  {% endfor %}</div></div>
+{% endfor %}</section>
+{% elif b.tipo == 'grade' %}
+<div class="pn-grade c{{ b.cols }}">{% include 'vendas/painel/_blocos.html' with blocos=b.blocos %}</div>
+{% endif %}
+{% endfor %}

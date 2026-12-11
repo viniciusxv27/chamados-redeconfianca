@@ -1,0 +1,4 @@
+<div id="pnConteudo" data-atualizado="{{ agora|date:'H:i:s' }}">
+{% if abas %}<nav class="pc-abas">{% for a in abas %}<a href="{{ a.href }}" class="{% if a.ativo %}ativo{% endif %}">{{ a.rot }}</a>{% endfor %}</nav>{% endif %}
+{% include 'vendas/painel/_blocos.html' %}
+</div>

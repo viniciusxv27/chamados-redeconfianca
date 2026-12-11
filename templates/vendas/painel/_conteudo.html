@@ -1,0 +1,6 @@
+<div id="pnConteudo" data-atualizado="{{ agora|date:'H:i:s' }}">
+{% if visoes %}<nav class="pn-visoes">{% for v in visoes %}<a href="{{ v.href }}" class="{% if v.ativo %}ativo{% endif %}">{{ v.rot }}</a>{% endfor %}</nav>{% endif %}
+{% if vers %}<nav class="pn-chips"><span class="pn-chips-rot">Ver por</span>{% for v in vers %}<a href="{{ v.href }}" class="{% if v.ativo %}ativo{% endif %}">{{ v.rot }}</a>{% endfor %}</nav>{% endif %}
+{% if not tem_meta %}<section class="pn-bloco pn-aviso"><i class="fas fa-triangle-exclamation"></i><div><b>Sem metas para {{ mes_nome }}</b><p>A competência do mês ainda não existe na Gestão de Metas: real e projeção aparecem, os percentuais ficam em branco.</p></div></section>{% endif %}
+{% include 'vendas/painel/_blocos.html' %}
+</div>

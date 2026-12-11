@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class ItemPreco(models.Model):
@@ -215,6 +216,9 @@ class VendaProduto(models.Model):
     valor_editado = models.BooleanField(default=False, db_default=False, verbose_name='Valor final editado à mão')
     editado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='+', verbose_name='Valor editado por')
+    # Auditoria D-1 (10/12/2026): item que o gestor tirou da conta (inexistente, inelegível, duplicado).
+    # Não apaga o item: a contestação procedente devolve.
+    d1_excluido = models.BooleanField(default=False, db_default=False, verbose_name='Excluído no D-1')
 
     class Meta:
         verbose_name = 'Produto da Venda'
@@ -283,6 +287,7 @@ class VendaServico(models.Model):
                                     verbose_name='Número da ordem (fibra)')
     operadora_origem = models.CharField(max_length=10, blank=True, default='', db_default='', choices=OPERADORAS,
                                         verbose_name='Operadora de origem')
+    d1_excluido = models.BooleanField(default=False, db_default=False, verbose_name='Excluído no D-1')
 
     class Meta:
         verbose_name = 'Serviço da Venda'
@@ -682,3 +687,82 @@ class Orcamento(models.Model):
         from .slv import formatar_telefone
         d = self.numero[2:] if self.numero.startswith('55') and len(self.numero) > 11 else self.numero
         return formatar_telefone(d)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Auditoria D-1 das vendas do portal (/vendas/d1/ — 10/12/2026)
+# ═══════════════════════════════════════════════════════════════════════════
+class VerificacaoD1(models.Model):
+    """A conferência de uma venda no D-1: conforme ou divergente, e o que o gestor corrigiu.
+
+    ``correcoes`` guarda cada mudança com o valor de antes, para a contestação procedente
+    devolver a venda ao que era. Venda sem verificação = pendente.
+    """
+    CONFORME = 'CONFORME'
+    DIVERGENTE = 'DIVERGENTE'
+    STATUS = [(CONFORME, 'Conforme'), (DIVERGENTE, 'Divergente')]
+
+    venda = models.OneToOneField(Venda, on_delete=models.CASCADE, related_name='verificacao_d1')
+    status = models.CharField(max_length=10, choices=STATUS, db_index=True)
+    correcoes = models.JSONField(default=list, blank=True)
+    observacao = models.TextField(blank=True, default='')
+    receita_antes = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    receita_depois = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    revertida = models.BooleanField(default=False, help_text='Contestação procedente: as correções foram desfeitas.')
+    verificado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    verificado_em = models.DateTimeField(default=timezone.now)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Verificação D-1'
+        verbose_name_plural = 'Verificações D-1'
+
+    def __str__(self):
+        return f'D-1 da venda #{self.venda_id}: {self.get_status_display()}'
+
+
+class ContestacaoD1(models.Model):
+    """O vendedor discorda do que o D-1 mudou na venda dele; o gestor decide."""
+    ABERTA = 'ABERTA'
+    PROCEDENTE = 'PROCEDENTE'
+    IMPROCEDENTE = 'IMPROCEDENTE'
+    STATUS = [(ABERTA, 'Aguardando o gestor'), (PROCEDENTE, 'Procedente (venda voltou)'),
+              (IMPROCEDENTE, 'Improcedente (correção mantida)')]
+
+    verificacao = models.ForeignKey(VerificacaoD1, on_delete=models.CASCADE, related_name='contestacoes')
+    venda = models.ForeignKey(Venda, on_delete=models.CASCADE, related_name='contestacoes_d1')
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    texto = models.TextField()
+    status = models.CharField(max_length=12, choices=STATUS, default=ABERTA, db_index=True)
+    resposta = models.TextField(blank=True, default='')
+    decidido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    decidido_em = models.DateTimeField(null=True, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Contestação D-1'
+        verbose_name_plural = 'Contestações D-1'
+        ordering = ['-criado_em', '-id']
+
+
+class LogD1(models.Model):
+    """Rastro de tudo que se fez numa venda no D-1 (quem, quando, o quê). Fica mesmo se a venda sumir."""
+    ACOES = [('CONFORME', 'Marcou conforme'), ('DIVERGENTE', 'Marcou divergente e corrigiu'),
+             ('REABRIU', 'Reabriu (voltou a pendente)'), ('CONTESTOU', 'Contestou'),
+             ('PROCEDENTE', 'Contestação procedente'), ('IMPROCEDENTE', 'Contestação improcedente'),
+             ('AVISOU', 'Avisou o vendedor')]
+    venda_id = models.PositiveIntegerField(db_index=True)
+    acao = models.CharField(max_length=12, choices=ACOES)
+    texto = models.TextField(blank=True, default='')
+    detalhe = models.JSONField(default=dict, blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    usuario_nome = models.CharField(max_length=200, blank=True)
+    quando = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = 'Registro do D-1'
+        verbose_name_plural = 'Registros do D-1'
+        ordering = ['-quando', '-id']

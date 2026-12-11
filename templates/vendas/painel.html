@@ -1,0 +1,43 @@
+{% extends 'vendas/_base_vendas.html' %}
+{% load static %}
+{% block title %}{{ titulo }} · Painel Diário · Vendas{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=1">{% endblock %}
+{% block vd_largura %}max-w-none{% endblock %}
+{% block vd_icone %}fa-gauge-high{% endblock %}
+{% block vd_cabecalho %}Painel Diário · Acompanhamento Gerencial{% endblock %}
+{% block vd_subtitulo %}D0 em tempo real: as vendas lançadas no portal × as metas do mês. A rede inteira, para quem tem /vendas.{% endblock %}
+{% block vd_conteudo %}
+<div class="pn" id="pnApp" data-intervalo="60">
+  <aside class="pn-nav" aria-label="Páginas do painel">
+    <a href="{% url 'vendas:painel' %}{{ query_base }}" class="pn-nav-home {% if pagina == 'home' %}ativo{% endif %}"><i class="fas fa-house"></i>Início</a>
+    {% for s, ps in secoes %}
+    <div class="pn-nav-secao">{{ s }}</div>
+    {% for slug, rot, ic in ps %}<a href="{% url 'vendas:painel_pagina' slug %}{{ query_base }}" class="{% if pagina == slug %}ativo{% endif %}"><i class="fas {{ ic }}"></i>{{ rot }}</a>{% endfor %}
+    {% endfor %}
+  </aside>
+  <div class="pn-corpo">
+    <header class="pn-topo">
+      <div>
+        <h2>{{ titulo }}</h2>
+        <p><span class="pn-mes">{{ ref|date:"F"|upper }}</span> · {{ recorte }} · atualizado às <b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>ao vivo</span></p>
+      </div>
+      <button type="button" class="pn-btn" onclick="window.print()"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+    </header>
+    <form class="pn-filtros" method="get" id="pnFiltros">
+      {% if f.visao %}<input type="hidden" name="visao" value="{{ f.visao }}">{% endif %}
+      {% if f.ver %}<input type="hidden" name="ver" value="{{ f.ver }}">{% endif %}
+      <label><span>Data</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
+      {% if 'coord' in filtros %}<label><span>Coordenação</span><select name="coord"><option value="">Todas</option>{% for c in op_coord %}<option value="{{ c }}" {% if c == f.coord %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>{% endif %}
+      {% if 'loja' in filtros %}<label><span>Loja</span><select name="loja"><option value="">Todas</option>{% for k, n in op_loja %}<option value="{{ k }}" {% if k == f.loja %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+      {% if 'cn' in filtros %}<label><span>CN</span><select name="cn"><option value="">Todos</option>{% for u, n in op_cn %}<option value="{{ u }}" {% if u == f.cn %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+      {% if 'pilar' in filtros %}<label><span>Pilar</span><select name="pilar"><option value="">Todos</option>{% for k, n in op_pilar %}<option value="{{ k }}" {% if k == f.pilar %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+      {% if 'periodo' in filtros %}<label><span>Período</span><select name="periodo"><option value="3" {% if f.periodo == '3' %}selected{% endif %}>3 meses</option><option value="6" {% if f.periodo == '6' %}selected{% endif %}>6 meses</option><option value="12" {% if f.periodo == '12' %}selected{% endif %}>12 meses</option></select></label>{% endif %}
+      {% if 'classe' in filtros %}<label><span>Classificação</span><select name="classe"><option value="">Todos</option><option value="elegiveis" {% if f.classe == 'elegiveis' %}selected{% endif %}>Elegíveis</option><option value="nao" {% if f.classe == 'nao' %}selected{% endif %}>Não elegíveis</option></select></label>{% endif %}
+      {% for c in extras %}{% if c.tipo == 'oculto' %}<input type="hidden" name="{{ c.nome }}" value="{{ c.valor }}">{% elif c.tipo == 'select' %}<label><span>{{ c.rot }}</span><select name="{{ c.nome }}">{% for k, n in c.opcoes %}<option value="{{ k }}" {% if k == c.valor %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% else %}<label><span>{{ c.rot }}</span><input type="{% if c.tipo == 'data' %}date{% else %}search{% endif %}" name="{{ c.nome }}" value="{{ c.valor }}"></label>{% endif %}{% endfor %}
+      <div class="pn-filtros-acoes"><button type="submit" class="pn-btn pri">Aplicar</button><a class="pn-btn" href="{{ request.path }}{% if f.visao %}?visao={{ f.visao }}{% endif %}">Limpar filtros</a></div>
+    </form>
+    {% include 'vendas/painel/_conteudo.html' %}
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=1"></script>{% endblock %}

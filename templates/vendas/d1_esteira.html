@@ -1,0 +1,110 @@
+{% extends 'vendas/_base_vendas.html' %}
+{% load static %}
+{% block title %}Auditoria D-1 · Vendas · Rede Confiança{% endblock %}
+{% block vd_css %}
+<link rel="stylesheet" href="{% static 'auditoria_d1/auditoria_d1.css' %}?v=4">
+<style>
+  .d1 .tab-itens { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .d1 .tab-itens th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--cinza-5); padding: 6px 8px; border-bottom: 1px solid var(--cinza-3); }
+  .d1 .tab-itens td { padding: 7px 8px; border-bottom: 1px solid var(--cinza-2); vertical-align: top; }
+  .d1 .tab-itens tr.excluido td { opacity: .55; text-decoration: line-through; }
+  .d1 .tab-itens td.num { text-align: right; white-space: nowrap; }
+  .d1 .rastro { display: grid; gap: 4px; }
+  .d1 .rastro div { display: grid; grid-template-columns: 118px 1fr; gap: 10px; font-size: 12px; padding: 6px 8px; border-radius: 8px; background: var(--cinza-1); }
+  .d1 .rastro div.d1 { background: var(--roxo-cl); }
+  .d1 .rastro small { color: var(--cinza-5); display: block; }
+  .d1 .pend-corr { display: grid; gap: 6px; margin-top: 8px; }
+  .d1 .pend-corr div { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; font-size: 12px; padding: 7px 9px; border: 1px solid var(--div-borda); background: var(--div-cl); border-radius: 8px; }
+  .d1 .pend-corr button { border: 0; background: none; color: var(--div-txt); font-weight: 800; cursor: pointer; }
+  .d1 .campo select, .d1 .campo input, .d1 .campo textarea { width: 100%; border: 1px solid var(--cinza-3); border-radius: 8px; padding: 7px 9px; background: var(--card); }
+  .d1 .campo { margin-bottom: 10px; }
+  .d1 .verif-feita { font-size: 12px; display: grid; gap: 6px; }
+  .d1 .verif-feita .linha { padding: 8px 10px; border-radius: 8px; background: var(--cinza-1); }
+  .d1 .contest-box { border: 1px solid var(--laranja-borda); background: var(--laranja-cl); border-radius: 10px; padding: 10px; display: grid; gap: 8px; font-size: 12px; }
+  .d1 .contest-box textarea { width: 100%; border: 1px solid var(--cinza-3); border-radius: 8px; padding: 7px; }
+  .d1 .contest-box .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+  @media print { .vd-hero, .d1 .verif, .d1 .fila, .d1 .dias, .d1 .d1-topo-wrap { display: none !important; } }
+</style>
+{% endblock %}
+{% block vd_largura %}max-w-none{% endblock %}
+{% block vd_icone %}fa-list-check{% endblock %}
+{% block vd_cabecalho %}Vendas · Auditoria D-1{% endblock %}
+{% block vd_subtitulo %}Esteira de verificação das vendas lançadas no portal: conferir, corrigir, avisar o vendedor e decidir a contestação.{% endblock %}
+{% block vd_conteudo %}
+<div class="d1" id="d1App" data-hoje="{{ hoje }}" data-ontem="{{ ontem }}">
+{% csrf_token %}
+<div class="d1-topo-wrap">
+<header class="d1-topo">
+  <div class="d1-topo-marca">
+    <span class="d1-escudo"><i class="fas fa-list-check"></i></span>
+    <div>
+      <div class="d1-topo-titulo">Auditoria D-1</div>
+      <div class="d1-topo-sub">Vendas do portal · rastreabilidade completa</div>
+    </div>
+  </div>
+  <div class="d1-topo-acoes">
+    <form class="bg-campo" id="bgForm" role="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="buscaGeral" type="search" inputmode="numeric" placeholder="Nº da venda, CPF/CNPJ ou linha  ( / )" aria-label="Buscar venda em qualquer dia">
+      <button type="submit" class="bg-ir" title="Buscar em qualquer dia" aria-label="Buscar"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+    </form>
+    <div class="mes-nav">
+      <button type="button" class="icone-btn" id="mesAnt" title="Mês anterior" aria-label="Mês anterior">‹</button>
+      <label class="mes-label" title="Escolher mês"><span id="mesTexto">—</span><input type="month" id="mesInput" aria-label="Mês"></label>
+      <button type="button" class="icone-btn" id="mesProx" title="Próximo mês" aria-label="Próximo mês">›</button>
+    </div>
+    <button type="button" class="btn-topo" id="btnContestacoes" title="Contestações dos vendedores aguardando decisão">
+      <i class="fas fa-scale-balanced" aria-hidden="true"></i><span>Contestações <b id="nContest">0</b></span>
+    </button>
+    <span class="auditor" title="Quem fica registrado nas gravações"><span class="avatar" id="auditorIni">?</span><span id="auditorNome">{{ usuario_nome }}</span></span>
+  </div>
+</header>
+<section class="bg-painel" id="bgPainel" hidden aria-label="Resultados da busca"></section>
+</div>
+
+<nav class="dias" id="dias" aria-label="Dias do mês"></nav>
+
+<main class="esteira">
+  <section class="fila">
+    <div class="fila-resumo">
+      <div class="resumo-topo">
+        <div><div class="resumo-dia" id="resumoDia">—</div><div class="resumo-txt" id="resumoTxt">carregando…</div></div>
+        <div class="anel" id="anel"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5" class="anel-fundo"/><circle cx="18" cy="18" r="15.5" class="anel-valor" id="anelValor"/></svg><span id="anelPct">0%</span></div>
+      </div>
+      <div class="contadores">
+        <button type="button" class="cont" data-filtro="pendentes"><b id="cPend">0</b><span>Pendentes</span></button>
+        <button type="button" class="cont ok" data-filtro="conformes"><b id="cConf">0</b><span>Conformes</span></button>
+        <button type="button" class="cont div" data-filtro="divergentes"><b id="cDiv">0</b><span>Divergentes</span></button>
+        <button type="button" class="cont alerta" data-filtro="alertas"><b id="cAlert">0</b><span>Com alerta</span></button>
+      </div>
+    </div>
+    <div class="fila-filtros">
+      <div class="busca">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="busca" type="search" placeholder="Filtrar o dia: cliente, CPF, nº venda, vendedor…" autocomplete="off" aria-label="Filtrar as vendas do dia">
+      </div>
+      <div class="filtros-linha">
+        <select id="fPdv" aria-label="Filial"><option value="">Todas as filiais</option></select>
+        <select id="fPilar" aria-label="Pilar"><option value="">Todos os pilares</option></select>
+        <button type="button" class="chip-filtro" data-filtro="todas">Todas</button>
+        <button type="button" class="chip-filtro" data-filtro="contestadas" title="Com contestação do vendedor">Contestadas</button>
+      </div>
+    </div>
+    <div class="fila-lista" id="lista" tabindex="-1"></div>
+  </section>
+
+  <section class="detalhe" id="detalhe">
+    <div class="vazio"><div class="vazio-ico">✓</div><div class="vazio-tit">Selecione uma venda</div><div class="vazio-txt">Use <kbd>J</kbd> / <kbd>K</kbd> para percorrer a esteira.</div></div>
+  </section>
+
+  <aside class="verif desativado" id="verif">
+    <div class="verif-cab"><div class="verif-tit">Verificação</div><div class="verif-sub" id="verifSub">—</div></div>
+    <div id="verifCorpo"></div>
+  </aside>
+</main>
+
+<div class="atalhos"><kbd>J</kbd><kbd>K</kbd> navegar · <kbd>C</kbd> conforme e avança · <kbd>D</kbd> divergente · <kbd>/</kbd> buscar venda, CPF ou linha</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</div>
+{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/d1.js' %}?v=1"></script>{% endblock %}

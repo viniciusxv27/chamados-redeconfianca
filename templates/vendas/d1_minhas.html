@@ -1,0 +1,73 @@
+{% extends 'vendas/_base_vendas.html' %}
+{% block title %}Minhas vendas no D-1 · Vendas · Rede Confiança{% endblock %}
+{% block vd_icone %}fa-scale-balanced{% endblock %}
+{% block vd_cabecalho %}Minhas vendas no D-1{% endblock %}
+{% block vd_subtitulo %}As suas vendas que a auditoria D-1 conferiu. Se ela mudou algo com que você não concorda, conteste aqui.{% endblock %}
+{% block vd_conteudo %}
+<div class="space-y-3 px-2 sm:px-0">
+  {% if not linhas %}
+  <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center text-gray-500">
+    <i class="fas fa-circle-check text-3xl text-green-500 mb-2"></i>
+    <p class="font-semibold">Nenhuma venda sua passou pela auditoria D-1 ainda.</p>
+  </div>
+  {% else %}
+  <p class="text-sm text-gray-500">{{ linhas|length }} venda{{ linhas|length|pluralize }} conferida{{ linhas|length|pluralize }} · {{ divergentes }} com alteração.</p>
+  {% endif %}
+
+  {% for l in linhas %}
+  <div id="v{{ l.venda.pk }}" class="bg-white dark:bg-gray-800 rounded-xl border {% if l.destaque %}border-purple-400 ring-2 ring-purple-200{% else %}border-gray-200 dark:border-gray-700{% endif %} p-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0">
+        <a href="{% url 'vendas:venda_detail' l.venda.pk %}" class="font-bold text-purple-700 dark:text-purple-300 hover:underline">Venda #{{ l.venda.pk }}</a>
+        <span class="text-sm text-gray-600 dark:text-gray-300">· {{ l.venda.cliente_nome|default:"sem cliente" }} · {{ l.venda.data_venda|date:"d/m/Y" }} · {{ l.venda.pdv_nome|default:l.venda.loja.name }}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        {% if l.status == 'CONFORME' %}
+        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-800">✓ Conforme</span>
+        {% elif l.revertida %}
+        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">↺ Desfeita (contestação procedente)</span>
+        {% else %}
+        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800">! Alterada no D-1</span>
+        {% endif %}
+      </div>
+    </div>
+    <p class="text-xs text-gray-500 mt-1">Conferida por {{ l.por|default:"—" }} em {{ l.em }}</p>
+
+    {% if l.correcoes %}
+    <ul class="mt-2 space-y-1 text-sm">
+      {% for c in l.correcoes %}<li class="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 {% if l.revertida %}line-through opacity-70{% endif %}">{{ c.resumo }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if l.observacao %}<p class="mt-2 text-sm text-gray-700 dark:text-gray-200"><b>Observação do D-1:</b> {{ l.observacao }}</p>{% endif %}
+    {% if l.receita_antes is not None and l.receita_antes != l.receita_depois %}
+    <p class="mt-2 text-sm">Receita da venda: <s class="text-gray-500">R$ {{ l.receita_antes|floatformat:2 }}</s> → <b>R$ {{ l.receita_depois|floatformat:2 }}</b></p>
+    {% endif %}
+
+    {% for c in l.contestacoes %}
+    <div class="mt-3 p-3 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 text-sm">
+      <p><b>Sua contestação</b> ({{ c.em }}): {{ c.texto }}</p>
+      {% if c.status == 'ABERTA' %}
+      <p class="mt-1 text-amber-800 dark:text-amber-200"><i class="fas fa-hourglass-half mr-1"></i>Aguardando o gestor de D-1.</p>
+      {% else %}
+      <p class="mt-1"><b>{{ c.rotulo }}</b> por {{ c.decidido_por|default:"—" }} em {{ c.decidido_em }}{% if c.resposta %}: {{ c.resposta }}{% endif %}</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    {% if l.pode_contestar %}
+    <details class="mt-3" {% if l.destaque %}open{% endif %}>
+      <summary class="cursor-pointer text-sm font-semibold text-purple-700 dark:text-purple-300">Contestar esta alteração</summary>
+      <form method="post" class="mt-2 space-y-2">
+        {% csrf_token %}
+        <input type="hidden" name="verificacao" value="{{ l.id }}">
+        <input type="hidden" name="venda" value="{{ l.venda.pk }}">
+        <textarea name="texto" rows="3" required minlength="10" maxlength="4000" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900 p-2 text-sm" placeholder="Explique por que a venda estava certa (o que foi vendido, o comprovante, o protocolo…)"></textarea>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-purple-700 text-white text-sm font-semibold hover:bg-purple-800">Enviar contestação</button>
+        <p class="text-xs text-gray-500">Uma contestação por alteração. Você recebe a resposta no sino.</p>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

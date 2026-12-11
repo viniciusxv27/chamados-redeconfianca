@@ -37,6 +37,16 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
 <div class="lg:col-span-2 space-y-4">
 
+    {% if verificacao_d1 %}
+    <div class="rounded-xl border p-3 text-sm {% if verificacao_d1.status == 'CONFORME' or verificacao_d1.revertida %}bg-green-50 border-green-200 text-green-800{% else %}bg-red-50 border-red-200 text-red-800{% endif %}" data-venda-d1>
+        <i class="fas fa-list-check mr-1.5"></i><strong>Auditoria D-1:</strong>
+        {% if verificacao_d1.status == 'CONFORME' %}conforme{% elif verificacao_d1.revertida %}alterada e desfeita (contestação procedente){% else %}alterada{% endif %}
+        por {{ verificacao_d1.verificado_por.get_full_name|default:verificacao_d1.verificado_por.username|default:"—" }} em {{ verificacao_d1.verificado_em|date:"d/m/Y H:i" }}.
+        {% if ver_d1 %}<a class="underline font-semibold ml-1" href="{% url 'vendas:d1' %}#{{ venda.data_venda|date:'Y-m-d' }}">Abrir na esteira</a>{% endif %}
+        {% if contestar_d1 and verificacao_d1.status == 'DIVERGENTE' %}<a class="underline font-semibold ml-1" href="{% url 'vendas:d1_minhas' %}?venda={{ venda.pk }}#v{{ venda.pk }}">Ver o que mudou / contestar</a>{% endif %}
+    </div>
+    {% endif %}
+
     {% if venda.numero_fake %}
     <div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800"><i class="fas fa-phone-slash mr-1.5"></i>Venda com <strong>número fictício</strong> na linha do cliente — separada para conferência.</div>
     {% endif %}
@@ -85,7 +95,7 @@
             <div class="px-5 py-4 {% if p.valor_editado %}bg-amber-50/60{% endif %}">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
-                        <p class="font-semibold text-gray-900">{% if p.qtde > 1 %}{{ p.qtde }}× {% endif %}{{ p.nome_produto }}</p>
+                        <p class="font-semibold text-gray-900 {% if p.d1_excluido %}line-through opacity-60{% endif %}">{% if p.qtde > 1 %}{{ p.qtde }}× {% endif %}{{ p.nome_produto }}{% if p.d1_excluido %} <span class="no-underline text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-bold">excluído no D-1</span>{% endif %}</p>
                         <p class="text-[11px] text-gray-500 mt-0.5">
                             {% if p.categoria_slv %}<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-semibold">{{ p.categoria_slv }}</span>{% endif %}
                             {% if p.sku %}SKU {{ p.sku }}{% endif %}{% if p.serial %} · {% if p.categoria_slv == 'aparelho' %}IMEI{% else %}serial{% endif %} <span class="tabular">{{ p.serial }}</span>{% endif %}
@@ -120,7 +130,7 @@
             <div class="px-5 py-4">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
-                        <p class="font-semibold text-gray-900">{{ s.get_tipo_servico_display|default:s.servico }}</p>
+                        <p class="font-semibold text-gray-900 {% if s.d1_excluido %}line-through opacity-60{% endif %}">{{ s.get_tipo_servico_display|default:s.servico }}{% if s.d1_excluido %} <span class="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-bold">excluído no D-1</span>{% endif %}</p>
                         <p class="text-[12px] text-gray-500 mt-0.5">
                             {% if s.plano %}{{ s.plano.get_segmentacao_display }} · {{ s.plano.nome }}{% elif s.servico_adicional %}{{ s.servico_adicional.nome }}{% else %}{{ s.plano_novo }}{% endif %}
                         </p>

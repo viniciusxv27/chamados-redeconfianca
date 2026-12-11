@@ -1,0 +1,33 @@
+{% extends 'vendas/_base_vendas.html' %}
+{% load static %}
+{% block title %}Parciais · Vendas · Rede Confiança{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=1">{% endblock %}
+{% block vd_largura %}max-w-6xl{% endblock %}
+{% block vd_icone %}fa-stopwatch{% endblock %}
+{% block vd_cabecalho %}Parciais{% endblock %}
+{% block vd_subtitulo %}Resultados e indicadores do dia (D0), em tempo real, para toda a rede.{% endblock %}
+{% block vd_conteudo %}
+<div class="pn pc" id="pnApp" data-intervalo="60">
+  <nav class="pc-paginas">{% for slug, rot, ic in paginas %}<a href="{% if slug == 'indicadores' %}{% url 'vendas:parciais' %}{% else %}{% url 'vendas:parciais_pagina' slug %}{% endif %}?data={{ ref|date:'Y-m-d' }}&escopo={{ escopo }}" class="{% if pagina == slug %}ativo{% endif %}"><i class="fas {{ ic }}"></i><span>{{ rot }}</span></a>{% endfor %}</nav>
+  <div class="pc-cab">
+    <div><span class="pc-rot">Escopo atual</span><b>{{ recorte }}</b></div>
+    <div><span class="pc-rot">Atualizado às</span><b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo"><i></i>ao vivo</span></div>
+    <button type="button" class="pn-btn" onclick="window.print()"><i class="fas fa-file-pdf"></i> {% if pagina == 'gerentes' %}Salvar print{% else %}Exportar PDF{% endif %}</button>
+  </div>
+  <form class="pn-filtros pc-filtros" method="get" id="pnFiltros">
+    {% if pagina == 'indicadores' %}<input type="hidden" name="aba" value="{{ aba_atual }}">{% endif %}
+    <label><span>Data</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
+    <label class="largo"><span>Escopo</span><select name="escopo">
+      <option value="rede" {% if escopo == 'rede' %}selected{% endif %}>Rede</option>
+      <optgroup label="Coordenações">{% for k, n in op_coord %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
+      {% if op_ger %}<optgroup label="Gerentes">{% for k, n in op_ger %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      <optgroup label="Lojas">{% for k, n in op_loja %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
+    </select></label>
+    {% if mostra_pilar %}<label><span>Pilar</span><select name="pilar"><option value="">Todos</option>{% for k, n in op_pilar %}<option value="{{ k }}" {% if k == pilar %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    {% for c in extras %}{% if c.tipo == 'oculto' %}<input type="hidden" name="{{ c.nome }}" value="{{ c.valor }}">{% else %}<label><span>{{ c.rot }}</span><input type="{% if c.tipo == 'data' %}date{% else %}search{% endif %}" name="{{ c.nome }}" value="{{ c.valor }}"></label>{% endif %}{% endfor %}
+    <div class="pn-filtros-acoes"><button type="submit" class="pn-btn pri">Aplicar</button><a class="pn-btn" href="{{ request.path }}">Limpar</a></div>
+  </form>
+  {% include 'vendas/painel/_conteudo_parciais.html' %}
+</div>
+{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=1"></script>{% endblock %}
