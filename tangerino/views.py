@@ -1514,7 +1514,15 @@ def escala_modelos(request):
         equipe = {'total': len(elegiveis), 'em_grupo': len(em_grupo), 'faltam': faltam[:12], 'n_faltam': len(faltam),
                   'pct': round(100 * len(em_grupo) / len(elegiveis)) if elegiveis else 0,
                   'loja': next((l for l in lojas if str(l.pk) == loja), None)}
+    # Lojas sem escala e a escala unida dos grupos de cada loja (11/12/2026).
+    sem_escala = modelos_escala.lojas_sem_escala(ver) if loja != 'moldes' else None
+    if sem_escala:
+        for x in sem_escala['sem']:
+            x['pode_criar'] = editar == escala_svc.TODAS or x['loja'].pk in (editar or ())
+    unida = modelos_escala.dados_visao_unida(modelos)
     contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos,
+                'sem_escala': sem_escala, 'visao_unida': unida, 'loja_unida': loja if loja.isdigit() else '',
+                'hoje_iso': timezone.localdate().isoformat(),
                 'lojas': lojas, 'loja': loja, 'na_rede': editar == escala_svc.TODAS,
                 'placar': placar, 'equipe': equipe,
                 'pode_criar': bool(editar), 'lojas_copiar': list(_lojas_qs(editar)) if editar else [],

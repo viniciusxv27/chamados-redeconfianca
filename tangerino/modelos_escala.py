@@ -25,6 +25,7 @@ o mesmo setor que edita o ponto na Sólides). Sem setor escolhido, os avisos vã
 O portal não grava escala na Sólides: só lê. Criar ou mudar a escala lá continua com o DP.
 """
 import logging
+import re
 from datetime import time
 
 from django.db import transaction
@@ -680,3 +681,89 @@ def desligar_se_mudou(modelo, antes, tangerino_antes, autor=None):
     ModeloEscala.objects.filter(pk=modelo.pk).update(tangerino_id=None, atualizado_por=autor)
     modelo.tangerino_id = None
     return True
+
+
+# Lojas sem escala e a escala unida da loja em /ponto/escala/grupos/ (11/12/2026). Pedido: "Mostre a quantidade e
+# quais lojas ainda Não tem escalas, e monte uma visão para ver as escalas unidas dos grupos da mesma loja de forma
+# dinamica interativa e moderna".
+def e_loja(setor):
+    """Loja = setor com ADABAS ou com nome começando por "Loja" (a mesma regra do Quadro de HC)."""
+    from quadro_hc.servicos import e_loja as _e_loja
+    return bool(setor) and _e_loja(setor)
+
+
+def lojas_sem_escala(ver):
+    """As lojas que ``ver`` alcança e que ainda não têm escala: nenhum grupo ativo com horário.
+
+    Devolve {'total', 'com', 'sem': [{'loja', 'situacao', 'grupos', 'equipe'}], 'pct'} — ``situacao`` é
+    'sem_grupo' (nenhum grupo ativo) ou 'sem_horario' (tem grupo, mas nenhum dia com horário); ``equipe`` é
+    quem pode entrar num grupo da loja (as mesmas pessoas de ``pessoas_elegiveis``).
+    """
+    from django.contrib.auth import get_user_model
+    from django.db.models import Count
+
+    from users.models import Sector
+
+    from .escala import TODAS
+
+    setores = Sector.objects.order_by('name')
+    if ver != TODAS:
+        setores = setores.filter(pk__in=ver or [])
+    lojas = [s for s in setores if e_loja(s)]
+    ids = [s.pk for s in lojas]
+    grupos = dict(ModeloEscala.objects.filter(inativo=False, setor_id__in=ids).values('setor_id')
+                  .annotate(n=Count('id')).values_list('setor_id', 'n'))
+    com_horario = set(ModeloEscalaDia.objects.filter(modelo__inativo=False, modelo__setor_id__in=ids, folga=False,
+                                                     entrada1__isnull=False, saida1__isnull=False)
+                      .values_list('modelo__setor_id', flat=True).distinct())
+    equipe = dict(get_user_model().objects.filter(hierarchy='PADRAO', is_active=True, sector_id__in=ids)
+                  .values('sector_id').annotate(n=Count('id')).values_list('sector_id', 'n'))
+    sem = [{'loja': s, 'nome': re.sub(r'^\s*loja\s+', '', s.name, flags=re.I) or s.name,
+            'situacao': 'sem_horario' if grupos.get(s.pk) else 'sem_grupo', 'grupos': grupos.get(s.pk, 0),
+            'equipe': equipe.get(s.pk, 0)} for s in lojas if s.pk not in com_horario]
+    total = len(lojas)
+    return {'total': total, 'com': total - len(sem), 'sem': sem,
+            'n_sem_grupo': sum(1 for x in sem if x['situacao'] == 'sem_grupo'),
+            'n_sem_horario': sum(1 for x in sem if x['situacao'] == 'sem_horario'),
+            'pct': round(100 * (total - len(sem)) / total) if total else 0}
+
+
+def _minutos(t):
+    return t.hour * 60 + t.minute
+
+
+def dados_visao_unida(modelos):
+    """Os grupos ativos com loja e algum horário, prontos para a escala unida (JSON): horários em minutos do dia
+    por semana do revezamento. Dia que não vem é folga. ``ciclo`` é a segunda-feira em que vale a semana 1.
+
+    Usa o que já veio com os grupos (``dias`` e ``pessoas`` com colaborador): nenhuma consulta a mais.
+    """
+    from datetime import timedelta
+
+    saida = []
+    for m in modelos:
+        if m.inativo or not m.setor_id:
+            continue
+        semanas = {}
+        for d in m.dias.all():
+            n = d.semana or 1
+            if n > m.n_semanas or d.folga or not d.turnos():
+                continue
+            turnos = []
+            for a, b in d.turnos():
+                i, f = _minutos(a), _minutos(b)
+                turnos.append([i, f + 1440 if f < i else f])  # virada da meia-noite segue no mesmo dia
+            ii, fi = d.intervalo_inicio, d.intervalo_fim
+            intervalo = None
+            if ii and fi and fi > ii and any(a <= ii and fi <= b for a, b in d.turnos() if b > a):
+                intervalo = [_minutos(ii), _minutos(fi)]
+            semanas.setdefault(str(n), {})[str(d.dia_semana)] = {'t': turnos, 'i': intervalo}
+        if not semanas:  # grupo sem horário nenhum: só ocuparia uma linha de "folga" a semana toda
+            continue
+        base = m.ciclo_inicio or ModeloEscala.REFERENCIA_CICLO
+        base = base - timedelta(days=base.weekday())
+        membros = sorted((p.colaborador.get_full_name() or p.colaborador.username).strip() for p in m.pessoas.all())
+        saida.append({'id': m.pk, 'nome': m.nome, 'cor': m.cor_exibida, 'loja': m.setor_id, 'loja_nome': m.setor.name,
+                      'pessoas': len(membros), 'membros': membros, 'semanas': m.n_semanas, 'ciclo': base.isoformat(),
+                      'horas': round(m.horas_semana, 1), 'dias': semanas})
+    return saida
