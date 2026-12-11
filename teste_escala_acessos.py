@@ -95,7 +95,9 @@ try:
     t('SUPERADMIN: tudo, em todas as lojas', esc.lojas_permitidas(sa, 'grupos', 'editar') == esc.TODAS)
     t('gerente: escala da semana da loja dele', esc.lojas_permitidas(gerente, 'semana', 'editar') == {A.pk},
       esc.lojas_permitidas(gerente, 'semana', 'editar'))
-    t('gerente não mexe em grupos sem liberação', not esc.pode(gerente, 'grupos'))
+    # Desde 11/12/2026 o gerente vê os grupos da loja dele; editar continua sem liberação.
+    t('gerente vê os grupos da loja dele, mas não edita', esc.lojas_permitidas(gerente, 'grupos', 'ver') == {A.pk}
+      and not esc.pode(gerente, 'grupos', 'editar'), esc.lojas_permitidas(gerente, 'grupos', 'ver'))
     t('coordenador: lojas da carteira', esc.lojas_permitidas(coord, 'semana', 'editar') == {B.pk, C.pk},
       esc.lojas_permitidas(coord, 'semana', 'editar'))
     geridos = set(esc.colaboradores_geridos(coord).values_list('pk', flat=True))

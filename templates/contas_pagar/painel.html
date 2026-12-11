@@ -35,10 +35,10 @@
             <div class="sub"><span id="cpContagem">{{ titulos|length }} título(s) · <b>{{ valor_filtrado|brl }}</b></span>
                 {% if filtros.banco %} · <span class="cp-selo"><i class="fas fa-building-columns"></i>{{ banco_filtro_nome }}</span>{% endif %}
                 {% if filtros.categoria %} · <span class="cp-selo"><i class="fas fa-tag"></i>{{ filtros.categoria }}</span>{% endif %}
-                {% if filtros.filial %} · <span class="cp-selo"><i class="fas fa-store"></i>{{ filtros.filial }}</span>{% endif %}
+                {% if filtros.filial %} · <span class="cp-selo" title="Centro de Custos"><i class="fas fa-store"></i>{{ filtros.filial }}</span>{% endif %}
                 {% if algum_filtro %} <a href="{{ limpar }}">limpar filtro</a>{% endif %}</div></div>
         <div class="cp-seg" data-origens aria-label="Origem dos títulos">{% for o in origens %}<a href="{{ o.url }}" class="{% if o.ativo %}on{% endif %}" title="{{ o.valor|brl }}">{{ o.rotulo }} · {{ o.qtd }}</a>{% endfor %}</div>
-        <input class="cp-campo busca" id="cpBusca" type="search" placeholder="Buscar fornecedor, filial, observação…" style="width:300px" aria-label="Buscar nos títulos">
+        <input class="cp-campo busca" id="cpBusca" type="search" placeholder="Buscar fornecedor, centro de custos, observação…" style="width:300px" aria-label="Buscar nos títulos">
     </div>
     {% if fin.qtd %}<div class="cp-fin-resumo" data-resumo-financeiro>
         <span class="cp-fin-icone" aria-hidden="true"><i class="fas fa-building-columns"></i></span>
@@ -57,7 +57,7 @@
         <thead><tr>
             {% if multi %}<th class="ordena" data-tipo="texto">Pagamento</th>{% endif %}
             <th class="ordena" data-tipo="texto">Vencimento</th><th class="ordena" data-tipo="texto">Fornecedor</th><th>Observações</th>
-            <th class="ordena" data-tipo="texto">Filial</th><th class="ordena" data-tipo="texto">Categoria</th><th class="ordena" data-tipo="texto">Plano de contas</th>
+            <th class="ordena" data-tipo="texto">Centro de Custos</th><th class="ordena" data-tipo="texto">Plano de contas</th>
             <th class="ordena num" data-tipo="num">Valor líquido ▲</th><th class="ordena" data-tipo="texto">Banco pagador</th></tr></thead>
         <tbody>
         {% for t in titulos %}
@@ -66,14 +66,13 @@
             <td class="nw" data-v="{{ t.vencimento }}">{% if t.vencimento %}{{ t.vencimento|slice:'8:10' }}/{{ t.vencimento|slice:'5:7' }}/{{ t.vencimento|slice:'0:4' }}{% endif %}</td>
             <td>{{ t.fornecedor }}{% if t.origem == 'Financeiro' %} <span class="cp-selo {% if t.situacao_financeiro == 'Pago' %}ok{% else %}aviso{% endif %}" data-origem-financeiro title="Lançada em Financeiro › Contas a pagar">Financeiro · {{ t.situacao_financeiro }}</span>{% endif %}</td>
             <td class="obs">{% for txt, url in t.obs_partes %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener" class="cp-chamado" title="Abrir o chamado">{{ txt }} <i class="fas fa-arrow-up-right-from-square" style="font-size:10px"></i></a>{% else %}{{ txt }}{% endif %}{% endfor %}</td>
-            <td><a class="filtro" href="{{ t.url_fil }}" title="Filtrar por esta filial">{{ t.filial }}</a></td>
-            <td><a class="filtro" href="{{ t.url_cat }}" title="Filtrar por esta categoria">{{ t.tipo_macro }}</a></td>
+            <td><a class="filtro" href="{{ t.url_fil }}" title="Filtrar por este centro de custos">{{ t.filial }}</a></td>
             <td class="plano" data-v="{{ t.plano_conta }}">{% if t.plano_conta %}{{ t.plano_conta }}{% if t.plano_grupo %}<div class="mudo" style="font-size:11px">{{ t.plano_grupo }}</div>{% endif %}{% else %}<span class="mudo">—</span>{% endif %}</td>
             <td class="num" data-v="{{ t.valor|stringformat:'s' }}"><b>{{ t.valor|brl }}</b></td>
             <td><a class="filtro" href="{{ t.url_banco }}" title="{{ t.banco }}">{{ t.banco_nome }}</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="9" class="mudo" style="text-align:center;padding:24px">Nenhum título encontrado.</td></tr>
+        <tr><td colspan="8" class="mudo" style="text-align:center;padding:24px">Nenhum título encontrado.</td></tr>
         {% endfor %}
         </tbody>
     </table>
@@ -124,7 +123,7 @@
         </div>
     </section>
     <section class="cp-card">
-        <div class="cp-card-cab"><div><h2>Por filial</h2><div class="sub">Clique para filtrar</div></div></div>
+        <div class="cp-card-cab"><div><h2>Por centro de custos</h2><div class="sub">Clique para filtrar</div></div></div>
         <div class="cp-lista-barras" style="padding:6px 0">
             {% for g in por_fil %}<a href="{{ g.url }}" class="{% if g.ativo %}ativo{% endif %}"><span class="nome">{{ g.rotulo }} <span class="mudo">· {{ g.qtd }}</span></span><b class="num">{{ g.valor|brl }}</b>
                 <span class="barra"><span style="width:{% widthratio g.valor por_fil.0.valor 100 %}%"></span></span></a>

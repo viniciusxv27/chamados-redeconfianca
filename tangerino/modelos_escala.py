@@ -340,8 +340,10 @@ def salvar_dias(modelo, post):
         for dia, nome_dia in ModeloEscalaDia.DIAS:
             nome = rotulo + nome_dia
             p = f'{pre_semana}{dia}_'
+            feriado = post.get(p + 'feriado') == 'on'  # só identifica o dia (11/12/2026)
             if post.get(p + 'folga') == 'on':
-                novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=True))
+                novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=True,
+                                             feriado=feriado))
                 continue
             campos = {c: parse_time(post.get(p + c) or '') for c in ('entrada1', 'saida1', 'entrada2', 'saida2',
                                                                         'entrada3', 'saida3', 'intervalo_inicio',
@@ -356,9 +358,10 @@ def salvar_dias(modelo, post):
             if bool(campos['intervalo_inicio']) != bool(campos['intervalo_fim']):
                 erros.append(f'{nome}: o intervalo principal precisa de início e fim.')
             if not campos['entrada1']:
-                novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=True))
+                novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=True,
+                                             feriado=feriado))
                 continue
-            novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=False,
+            novos.append(ModeloEscalaDia(modelo=modelo, semana=semana, dia_semana=dia, folga=False, feriado=feriado,
                                          pre_assinalado_1_2=post.get(p + 'pre_1_2') == 'on',
                                          pre_assinalado_2_3=post.get(p + 'pre_2_3') == 'on', **campos))
     if erros:
@@ -634,7 +637,8 @@ def _clonar(modelo, setor_id, autor, tangerino_id=None, dias=None):
         intrajornada_na_folha=modelo.intrajornada_na_folha, semanas=modelo.n_semanas,
         ciclo_inicio=modelo.ciclo_inicio, criado_por=autor, atualizado_por=autor)
     ModeloEscalaDia.objects.bulk_create([ModeloEscalaDia(
-        modelo=novo, semana=d.semana or 1, dia_semana=d.dia_semana, folga=d.folga, entrada1=d.entrada1, saida1=d.saida1,
+        modelo=novo, semana=d.semana or 1, dia_semana=d.dia_semana, folga=d.folga, feriado=d.feriado,
+        entrada1=d.entrada1, saida1=d.saida1,
         entrada2=d.entrada2, saida2=d.saida2, entrada3=d.entrada3, saida3=d.saida3,
         intervalo_inicio=d.intervalo_inicio, intervalo_fim=d.intervalo_fim,
         pre_assinalado_1_2=d.pre_assinalado_1_2, pre_assinalado_2_3=d.pre_assinalado_2_3)
@@ -758,6 +762,8 @@ def dados_visao_unida(modelos):
             if ii and fi and fi > ii and any(a <= ii and fi <= b for a, b in d.turnos() if b > a):
                 intervalo = [_minutos(ii), _minutos(fi)]
             semanas.setdefault(str(n), {})[str(d.dia_semana)] = {'t': turnos, 'i': intervalo}
+            if d.feriado:
+                semanas[str(n)][str(d.dia_semana)]['f'] = True
         if not semanas:  # grupo sem horário nenhum: só ocuparia uma linha de "folga" a semana toda
             continue
         base = m.ciclo_inicio or ModeloEscala.REFERENCIA_CICLO

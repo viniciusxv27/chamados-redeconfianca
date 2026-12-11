@@ -1132,6 +1132,12 @@ class ModeloEscala(models.Model):
     # ``ciclo_inicio`` é a segunda-feira em que vale a semana 1; vazio = REFERENCIA_CICLO.
     semanas = models.PositiveSmallIntegerField(default=1, db_default=1, verbose_name='Semanas do revezamento')
     ciclo_inicio = models.DateField(null=True, blank=True, verbose_name='Segunda-feira da semana 1')
+    # O que o gerente da loja pode mexer neste grupo (11/12/2026). Pedido: "Liberar para gerentes verem a escala
+    # e poder editar o que o coordenador colocar como livre para edição do Gerente". Quem edita o grupo inteiro
+    # (coordenador, DP, SUPERADMIN) marca; o gerente da loja do grupo edita só a parte liberada.
+    gerente_horarios = models.BooleanField(default=False, db_default=False,
+                                           verbose_name='Gerente edita horários e folgas')
+    gerente_pessoas = models.BooleanField(default=False, db_default=False, verbose_name='Gerente edita as pessoas')
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='+')
     atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -1216,6 +1222,9 @@ class ModeloEscalaDia(models.Model):
     semana = models.PositiveSmallIntegerField(default=1, db_default=1)  # 1..4 do revezamento (10/12/2026)
     dia_semana = models.PositiveSmallIntegerField(choices=DIAS)
     folga = models.BooleanField(default=False, db_default=False)
+    # Marca de feriado no dia (11/12/2026), "igual o da folga, mas para feriado, afim de identificar": só
+    # identifica; o dia segue com o horário (ou a folga) que tiver.
+    feriado = models.BooleanField(default=False, db_default=False)
     entrada1 = models.TimeField(null=True, blank=True, verbose_name='Entrada (1º turno)')
     saida1 = models.TimeField(null=True, blank=True, verbose_name='Saída (1º turno)')
     entrada2 = models.TimeField(null=True, blank=True, verbose_name='Entrada (2º turno)')

@@ -10,6 +10,7 @@ avisar ao remetente que o e-mail foi aberto (pixel de rastreio). As imagens que
 vêm dentro do próprio e-mail (``cid:``) entram como ``data:``, sem ida à rede.
 """
 import base64
+import codecs
 import html
 import quopri
 import re
@@ -34,7 +35,39 @@ def decodificar_parte(bruto, encoding):
     return bruto
 
 
+# Charsets de um byte por letra: quem declara um destes e manda UTF-8 produz o "Ã©" (11/12/2026).
+_UM_BYTE = re.compile(r'^(us-?ascii|ascii|ansi_x3\.4-1968|iso-?8859-\d+|latin-?\d|l\d|(windows|cp)-?125\d)$')
+
+
+def _nome_charset(charset):
+    charset = (str(charset or '')).strip().strip('"\'').strip().lower()
+    if not charset or charset in ('unknown-8bit', 'x-unknown', 'unknown', 'default'):
+        return ''
+    try:
+        codecs.lookup(charset)
+    except LookupError:
+        return ''
+    return charset
+
+
+def _e_utf8_com_acento(bruto):
+    if bruto.isascii():
+        return False
+    try:
+        bruto.decode('utf-8')
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def texto_da_parte(bruto, charset):
+    """Bytes → texto. Remetente que foge da regra é comum (11/12/2026, "uns email que tão vindo bichado"):
+    charset ausente ou desconhecido, ou declarado de um byte (Latin-1, ASCII, Windows-125x) com o texto em
+    UTF-8. UTF-8 válido com acento ganha do charset de um byte; o resto tenta UTF-8 e depois Windows-1252."""
+    bruto = bruto or b''
+    charset = _nome_charset(charset)
+    if charset and _UM_BYTE.match(charset) and _e_utf8_com_acento(bruto):
+        charset = 'utf-8'
     for tentativa in (charset, 'utf-8', 'windows-1252', 'latin-1'):
         if not tentativa:
             continue
@@ -45,14 +78,45 @@ def texto_da_parte(bruto, charset):
     return bruto.decode('utf-8', 'replace')
 
 
+def _sem_escapes(texto):
+    """Cabeçalho lido com acento cru vem com "surrogates" no lugar dos bytes: volta para texto."""
+    if not any('\udc80' <= c <= '\udcff' for c in texto):
+        return texto
+    return texto_da_parte(texto.encode('utf-8', 'surrogateescape'), '')
+
+
 def cabecalho(valor):
-    """'=?UTF-8?B?...?=' → texto."""
+    """'=?UTF-8?B?...?=' → texto. Também o acento cru (sem codificar) e o charset desconhecido."""
     if not valor:
         return ''
     try:
-        return str(make_header(decode_header(valor))).strip()
-    except (ValueError, LookupError, UnicodeDecodeError):
-        return str(valor).strip()
+        partes = []
+        for dado, charset in decode_header(valor):
+            if isinstance(dado, str):
+                partes.append((_sem_escapes(dado), None))
+                continue
+            nome = _nome_charset(charset)
+            if dado.isascii() and charset is None:
+                partes.append((dado, None))
+            elif nome and not (_UM_BYTE.match(nome) and _e_utf8_com_acento(dado)):
+                try:
+                    partes.append((dado.decode(nome).encode('utf-8'), 'utf-8'))
+                except UnicodeDecodeError:
+                    partes.append((texto_da_parte(dado, '').encode('utf-8'), 'utf-8'))
+            else:
+                partes.append((texto_da_parte(dado, '').encode('utf-8'), 'utf-8'))
+        juntas = []  # palavras codificadas vizinhas se juntam (o espaço entre elas não conta, RFC 2047)
+        for dado, charset in partes:
+            if juntas and charset and juntas[-1][1] == charset:
+                juntas[-1] = (juntas[-1][0] + dado, charset)
+            else:
+                juntas.append((dado, charset))
+        return _sem_escapes(str(make_header(juntas))).strip()
+    except (ValueError, LookupError, UnicodeError, TypeError):
+        return _sem_escapes(str(valor)).strip()
+
+
+_DECLARACAO_XML = re.compile(r'^\s*(\ufeff)?\s*<\?xml[^>]*\?>', re.I)
 
 
 def enderecos(valor):
@@ -84,6 +148,9 @@ def limpar_html(fonte, cids=None, imagens=False):
     cids = cids or {}
     if not (fonte or '').strip():
         return '', False
+    # "<?xml ... encoding=...?>" no começo faz o lxml recusar o texto já decodificado — o e-mail
+    # aparecia como código (11/12/2026).
+    fonte = _DECLARACAO_XML.sub('', fonte)
     try:
         doc = lhtml.document_fromstring(fonte)
     except (etree.ParserError, ValueError):
@@ -178,6 +245,7 @@ def html_para_texto(fonte):
     """Versão em texto do que foi escrito (a parte text/plain do envio)."""
     if not (fonte or '').strip():
         return ''
+    fonte = _DECLARACAO_XML.sub('', fonte)
     try:
         doc = lhtml.fragment_fromstring(fonte, create_parent='div')
     except (etree.ParserError, ValueError):

@@ -145,7 +145,9 @@ try:
     print('== GERENTE NÃO MEXE NOS MODELOS ==')
     cg = Client()
     cg.force_login(gerente)
-    t('modelos só para gestor global', cg.get('/ponto/escala/grupos/').status_code == 302)
+    # Desde 11/12/2026 o gerente vê os grupos da loja; criar e editar o que não foi liberado, não.
+    t('gerente vê, mas não cria grupo', cg.get('/ponto/escala/grupos/').status_code == 200
+      and cg.get('/ponto/escala/grupos/novo/').status_code == 302)
 
     print('== ESCALA JÁ VEM DO MODELO ==')
     url = f'/ponto/escala/?inicio={segunda.isoformat()}'

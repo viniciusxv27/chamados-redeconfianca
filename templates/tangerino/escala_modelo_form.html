@@ -51,11 +51,24 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     .me-total.me-passou { color: #B91C1C; font-weight: 700; }
     .me-dia.me-alerta { box-shadow: inset 4px 0 0 #F87171; }
     #evEncaixe:not(.hidden) { display: flex; }
+    .me-feriado { box-shadow: inset 4px 0 0 #F59E0B; }
+    .me-feriado .me-selo-feriado { display: inline-flex; }
+    .me-selo-feriado { display: none; align-items: center; gap: .25rem; margin-top: .25rem; padding: .05rem .45rem; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A; }
+    .me-aba-semana small[data-datas-semana] { display: block; font-size: 10px; font-weight: 500; opacity: .75; }
+    fieldset[disabled] .me-turnos, fieldset[disabled] #mePessoas { opacity: .6; }
+    .me-so-leitura { position: relative; }
+    html.dark .me-selo-feriado { background: rgba(245,158,11,.15); border-color: rgba(245,158,11,.35); color: #FCD34D; }
 </style>
 {% endblock %}
 
 {% block tg_conteudo %}
-{% if modelo.pk %}
+{% if not tudo %}
+<section class="tg-card p-4 mb-4 border-amber-200 bg-amber-50/60" data-edicao-gerente>
+    <p class="text-sm font-semibold text-amber-900"><i class="fas fa-user-tie mr-1.5"></i>Você está editando como gerente da loja</p>
+    <p class="text-xs text-amber-800 mt-1">O coordenador liberou para você: {% if edita_horarios %}<strong>horários e folgas</strong>{% endif %}{% if edita_horarios and edita_pessoas %} e {% endif %}{% if edita_pessoas %}<strong>as pessoas do grupo</strong>{% endif %}. O resto fica como ele deixou. Mudança nos horários volta para a aprovação da Diretoria.</p>
+</section>
+{% endif %}
+{% if modelo.pk and tudo %}
 <section class="tg-card p-4 mb-4 {% if pode_gravar %}border-emerald-200{% endif %}" data-solides-acoes>
     <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-cloud-arrow-up text-cyan-600 mr-1.5"></i>Na Sólides</h2>
     {% if modelo.tangerino_id %}
@@ -111,7 +124,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                 <span class="text-xs text-gray-500 pb-1">por semana<br><span id="evCargaDica" class="font-semibold"></span></span>
             </div>
             <span id="evExigida" hidden class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800 text-xs font-semibold" title="Lojas do ES: 40h por semana; do RJ e de SP: 42h"><i class="fas fa-scale-balanced"></i>Carga exigida da loja: <b></b></span>
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5"{% if not edita_horarios %} hidden{% endif %}>
                 <span class="ev-rotulo-rapido text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Montar rápido:</span>
                 <button type="button" class="ev-preset" data-preset="40" title="seg–sex 08–12 · 13–17, sáb e dom folga">40h</button>
                 <button type="button" class="ev-preset" data-preset="42" title="seg–sex 08–12 · 13–17, sáb 08–10, dom folga">42h</button>
@@ -139,7 +152,8 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         </div>
     </div>
     <section class="tg-card p-4 space-y-3">
-        <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-tag text-cyan-600 mr-1.5"></i>Identificação</h2>
+        <fieldset class="contents space-y-3"{% if not tudo %} disabled{% endif %}>
+        <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-tag text-cyan-600 mr-1.5"></i>Identificação{% if not tudo %} <span class="text-xs font-normal text-gray-400">— só o coordenador muda</span>{% endif %}</h2>
         <label class="block text-sm"><span class="text-xs font-semibold text-gray-600">Loja *</span>
             <select name="setor" {% if not na_rede or not modelo.pk or modelo.setor_id %}required{% endif %}
                     onchange="if (!document.getElementById('meForm').dataset.pk) { location.search = '?loja=' + this.value; }"
@@ -168,36 +182,43 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                 {% for e in escalas_solides %}<option value="{{ e.id }}" {% if e.id == modelo.tangerino_id %}selected{% endif %}>{{ e.nome }} (#{{ e.id }})</option>{% endfor %}
             </select>
             <span class="me-dica block mt-1">É a escala da Sólides que tem estes mesmos horários. Ligada, o botão “Ligar pessoas pela Sólides” sabe quem está nela.</span></label>
+        </fieldset>
     </section>
 
     <section class="tg-card p-4">
+        <fieldset class="contents"{% if not edita_horarios %} disabled{% endif %}>
         <div class="flex items-center justify-between gap-2 flex-wrap">
-            <h2 class="text-sm font-bold text-gray-900"><i class="far fa-calendar text-cyan-600 mr-1.5"></i>Horários da semana</h2>
+            <h2 class="text-sm font-bold text-gray-900"><i class="far fa-calendar text-cyan-600 mr-1.5"></i>Horários da semana{% if not edita_horarios %} <span class="text-xs font-normal text-gray-400">— não liberados para você</span>{% endif %}</h2>
             <span class="flex items-center gap-3">
                 <button type="button" class="text-xs text-cyan-700 hover:underline" id="meCopiarSemana1" hidden title="Traz os horários da semana 1 para esta semana">Copiar a semana 1 para esta</button>
                 <button type="button" class="text-xs text-cyan-700 hover:underline" id="meCopiarSegunda" title="Copia os horários de segunda para terça a sexta">Copiar segunda para terça–sexta</button>
             </span>
         </div>
         <div class="me-revezamento mt-2 flex flex-wrap items-end gap-3" data-revezamento>
+            <label class="text-sm" id="meMesBox"><span class="block text-xs font-semibold text-gray-600">Mês</span>
+                <input type="hidden" name="mes_antes" value="{{ mes_atual }}">
+                <select name="mes" id="meMes"{% if modelo.pk and modelo.ciclo_inicio and modelo.n_semanas > 1 %} data-ciclo="{{ modelo.ciclo_inicio|date:'Y-m-d' }}"{% endif %} class="mt-1 border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white">
+                    {% for o in opcoes_mes %}<option value="{{ o.valor }}" data-segunda="{{ o.segunda|date:'Y-m-d' }}"{% if o.valor == mes_atual %} selected{% endif %}>{{ o.rotulo|capfirst }}</option>{% endfor %}
+                </select></label>
             <label class="text-sm"><span class="block text-xs font-semibold text-gray-600">Semanas do revezamento</span>
                 <select name="semanas" id="meSemanas" class="mt-1 border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white">
                     {% for n in opcoes_semanas %}<option value="{{ n }}"{% if n == modelo.n_semanas %} selected{% endif %}>{% if n == 1 %}1 (toda semana igual){% else %}{{ n }} semanas{% endif %}</option>{% endfor %}
                 </select></label>
-            <label class="text-sm" id="meCicloBox"{% if modelo.n_semanas == 1 %} hidden{% endif %}><span class="block text-xs font-semibold text-gray-600">A semana 1 começa em</span>
-                <input type="date" name="ciclo_inicio" value="{{ ciclo_inicio|date:'Y-m-d' }}" class="mt-1 border border-gray-300 rounded-lg px-2 py-1.5 text-sm"></label>
             <div class="me-abas-semana flex flex-wrap gap-1.5" id="meAbasSemana"{% if modelo.n_semanas == 1 %} hidden{% endif %}>
-                {% for s in semanas_form %}<button type="button" class="me-aba-semana{% if s.n == 1 %} ativa{% endif %}" data-aba-semana="{{ s.n }}"{% if s.n > modelo.n_semanas %} hidden{% endif %}>Semana {{ s.n }} <small data-carga-semana="{{ s.n }}"></small></button>{% endfor %}
+                {% for s in semanas_form %}<button type="button" class="me-aba-semana{% if s.n == 1 %} ativa{% endif %}" data-aba-semana="{{ s.n }}"{% if s.n > modelo.n_semanas %} hidden{% endif %}>Semana {{ s.n }} <small data-carga-semana="{{ s.n }}"></small><small data-datas-semana="{{ s.n }}"></small></button>{% endfor %}
             </div>
         </div>
-        <p class="me-dica mt-1" id="meDicaRevezamento"{% if modelo.n_semanas == 1 %} hidden{% endif %}>As semanas se revezam em ordem (1, 2, … e volta à 1) a partir da segunda-feira escolhida. Use para intercalar as folgas: cada semana tem os seus dias de folga.</p>
-        <p class="me-dica mt-1">Como na Sólides: cada dia tem até <strong>3 turnos</strong> (entrada e saída). O espaço entre um turno e o outro é o intervalo (almoço). Marque <strong>Folga</strong> no dia sem trabalho. O <strong>intervalo principal</strong> é opcional: use quando o almoço tem horário fixo dentro de um turno só.</p>
+        <p class="me-dica mt-1" id="meDicaRevezamento"{% if modelo.n_semanas == 1 %} hidden{% endif %}>A semana 1 é a primeira semana do mês escolhido (a que tem o dia 1) e as semanas se revezam em ordem (1, 2, … e volta à 1)<span id="meDicaQuinta"></span>. Use para intercalar as folgas: cada semana tem os seus dias de folga.</p>
+        <p class="me-dica mt-1">Como na Sólides: cada dia tem até <strong>3 turnos</strong> (entrada e saída). O espaço entre um turno e o outro é o intervalo (almoço). Marque <strong>Folga</strong> no dia sem trabalho e <strong>Feriado</strong> para identificar o dia de feriado (o horário do dia continua valendo). O <strong>intervalo principal</strong> é opcional: use quando o almoço tem horário fixo dentro de um turno só.</p>
         {% for s in semanas_form %}
         <div class="me-semana mt-3 space-y-3" data-semana="{{ s.n }}"{% if s.n > 1 %} hidden{% endif %}>
             {% for d in s.dias %}
-            <div class="me-dia {% if d.folga %}me-folga{% endif %} border-t border-gray-100 pt-3 rounded-lg" data-dia="{{ d.dia }}" data-pre="{{ s.pre }}{{ d.dia }}_" id="meDia{{ s.n }}_{{ d.dia }}" style="scroll-margin-top: 12rem">
+            <div class="me-dia {% if d.folga %}me-folga{% endif %}{% if d.feriado %} me-feriado{% endif %} border-t border-gray-100 pt-3 rounded-lg" data-dia="{{ d.dia }}" data-pre="{{ s.pre }}{{ d.dia }}_" id="meDia{{ s.n }}_{{ d.dia }}" style="scroll-margin-top: 12rem">
                 <div>
                     <p class="font-semibold text-gray-800 text-sm">{{ d.nome }}</p>
                     <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-1"><input type="checkbox" name="{{ s.pre }}{{ d.dia }}_folga" {% if d.folga %}checked{% endif %} class="me-folga-cb ev-chave"> Folga</label>
+                    <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 mt-1"><input type="checkbox" name="{{ s.pre }}{{ d.dia }}_feriado" {% if d.feriado %}checked{% endif %} class="me-feriado-cb ev-chave"> Feriado</label>
+                    <span class="me-selo-feriado"><i class="fas fa-star"></i>feriado</span>
                     <p class="me-total text-[11px] text-gray-500 mt-1"></p>
                 </div>
                 <div class="me-turnos">
@@ -217,9 +238,22 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         </div>
         {% endfor %}
         <p class="mt-3 text-sm font-semibold text-gray-800">Total da semana: <span id="meTotalSemana">—</span></p>
+        </fieldset>
     </section>
 
+    {% if tudo %}
+    <section class="tg-card p-4 space-y-2" data-liberar-gerente>
+        <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-user-tie text-cyan-600 mr-1.5"></i>Livre para o gerente da loja editar</h2>
+        <p class="me-dica">O gerente da loja sempre vê este grupo. Marque o que ele também pode mudar; o resto continua só com você.</p>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="gerente_horarios" {% if modelo.gerente_horarios %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
+            <span><strong>Horários e folgas</strong><span class="me-dica block">Os dias, turnos, folgas, feriados, o mês e as semanas do revezamento. Mudou, volta para a aprovação da Diretoria.</span></span></label>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="gerente_pessoas" {% if modelo.gerente_pessoas %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
+            <span><strong>Pessoas do grupo</strong><span class="me-dica block">Pôr e tirar pessoas da loja dele neste grupo.</span></span></label>
+    </section>
+    {% endif %}
+
     <section class="tg-card p-4 space-y-2">
+        <fieldset class="contents space-y-2"{% if not tudo %} disabled{% endif %}>
         <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-sliders text-cyan-600 mr-1.5"></i>Opções da escala (as mesmas da Sólides)</h2>
         <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="intervalo_pre_assinalado" {% if modelo.intervalo_pre_assinalado %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
             <span><strong>Intervalo pré-assinalado</strong><span class="me-dica block">A pessoa não precisa bater o ponto na saída e na volta do almoço: o intervalo já conta como feito.</span></span></label>
@@ -231,9 +265,11 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
             <span><strong>Escala padrão da empresa</strong><span class="me-dica block">A escala usada quando o funcionário entra sem outra escolhida.</span></span></label>
         <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="inativo" {% if modelo.inativo %}checked{% endif %} class="mt-0.5 rounded border-gray-300 text-cyan-600">
             <span><strong>Inativo</strong><span class="me-dica block">Some da escala semanal (as pessoas ficam sem grupo e voltam à carga padrão) sem apagar nada.</span></span></label>
+        </fieldset>
     </section>
 
     <section class="tg-card p-4">
+        <fieldset class="contents"{% if not edita_pessoas %} disabled{% endif %}>
         <div class="flex items-center justify-between gap-2 flex-wrap">
             <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-users text-cyan-600 mr-1.5"></i>Pessoas do grupo <span class="text-gray-400 font-normal" id="mePessoasConta"></span></h2>
             <input type="search" id="meBuscaPessoa" placeholder="Buscar pessoa ou loja…" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-full sm:w-64">
@@ -249,6 +285,8 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
             </label>
             {% empty %}<p class="text-sm text-gray-400">Ninguém para escolher.</p>{% endfor %}
         </div>
+        {% if not edita_pessoas %}<p class="text-xs text-gray-400 mt-2"><i class="fas fa-lock mr-1"></i>As pessoas deste grupo não foram liberadas para você mudar.</p>{% endif %}
+        </fieldset>
     </section>
 
     <div class="flex flex-wrap items-center gap-2">
@@ -275,6 +313,8 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
             var n = dia.dataset.dia, P = dia.dataset.pre, folga = dia.querySelector('.me-folga-cb').checked, m = 0, ini = '', fim = '';
             var sem = +dia.closest('.me-semana').dataset.semana;
             dia.classList.toggle('me-folga', folga);
+            var fer = dia.querySelector('.me-feriado-cb');
+            dia.classList.toggle('me-feriado', !!(fer && fer.checked));
             if (!folga) [1, 2, 3].forEach(function (t) {
                 var a = form.elements[P + 'entrada' + t].value, b = form.elements[P + 'saida' + t].value;
                 var d = duracao(a, b);
@@ -370,6 +410,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                     window.EV.flash(diaEl(n));
                     recalcular();
                     if (ordem === dias.length - 1) {
+                        espelharNasVazias();
                         window.EV.conquista('Semana de ' + carga + 'h montada! Ajuste o que precisar.', 'fa-wand-magic-sparkles');
                         var r = b.getBoundingClientRect(); window.EV.confete(r.left + r.width / 2, r.top + r.height / 2, 24);
                     }
@@ -387,8 +428,9 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         if (ex) pill.querySelector('b').textContent = ex.horas + 'h (' + ex.uf + ')';
     }
     function hm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+    var PODE_HORARIOS = {{ edita_horarios|yesno:'true,false' }};
     function mostrarEncaixe() {
-        var hl = HORARIOS[(form.elements.setor || {}).value || ''], caixa = document.getElementById('evEncaixe');
+        var hl = PODE_HORARIOS && HORARIOS[(form.elements.setor || {}).value || ''], caixa = document.getElementById('evEncaixe');
         caixa.classList.toggle('hidden', !hl);
         if (!hl) return;
         document.getElementById('evEncaixeTipo').textContent = hl.tipo === 'SHOPPING' ? '(shopping)' : '(rua)';
@@ -417,6 +459,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
                     ['entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim'].forEach(function (c) { campo(n, c).value = ''; });
                     window.EV.flash(diaEl(n));
                     recalcular();
+                    if (ordem === 6) espelharNasVazias();
                     if (ordem === 6) window.EV.conquista('Semana encaixada no horário da loja. Agora marque a folga do grupo.', 'fa-store');
                 }, window.EV.calmo ? 0 : ordem * 70);
             });
@@ -433,7 +476,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     })();
     form.addEventListener('input', recalcular);
     form.addEventListener('change', recalcular);
-    var CAMPOS = ['folga', 'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim', 'pre_1_2', 'pre_2_3'];
+    var CAMPOS = ['folga', 'feriado', 'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim', 'pre_1_2', 'pre_2_3'];
     function copiar(de, para) {
         if (!de || !para) return;
         if (de.type === 'checkbox') para.checked = de.checked; else para.value = de.value;
@@ -461,9 +504,46 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     form.querySelectorAll('[data-aba-semana]').forEach(function (b) {
         b.addEventListener('click', function () { abrirSemana(+b.dataset.abaSemana); });
     });
+    // Mês (11/12/2026): a semana 1 é a que tem o dia 1; cada aba mostra as datas dela naquele mês.
+    var selMes = document.getElementById('meMes');
+    function data(iso) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+    var mesAntes = (form.elements.mes_antes || {}).value;
+    function datasDasSemanas() {
+        var op = selMes && selMes.selectedOptions[0];
+        if (!op || !op.dataset.segunda) return;
+        // Mês que não mudou mantém o início que o grupo já tem (o servidor faz igual); trocou, vale a semana do dia 1.
+        var inicioMes = data(op.dataset.segunda), mes = +selMes.value.slice(5) - 1;
+        var seg = (selMes.value === mesAntes && selMes.dataset.ciclo) ? data(selMes.dataset.ciclo) : inicioMes;
+        var dm = function (d) { return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
+        for (var k = 1; k <= 4; k++) {
+            var ini = new Date(seg); ini.setDate(seg.getDate() + 7 * (k - 1));
+            var fim = new Date(ini); fim.setDate(ini.getDate() + 6);
+            var el = document.querySelector('[data-datas-semana="' + k + '"]');
+            if (el) el.textContent = dm(ini) + '–' + dm(fim);
+        }
+        var quinta = new Date(inicioMes); quinta.setDate(inicioMes.getDate() + 28);
+        var ns = nSemanas(), dif = Math.round((quinta - seg) / 864e5 / 7);
+        var aviso = seg.getTime() !== inicioMes.getTime() ? '; neste grupo a semana 1 começou em ' + dm(seg) : '';
+        if (quinta.getMonth() === mes && ns > 1) aviso += '; a semana de ' + dm(quinta) + ' é a semana ' + (((dif % ns) + ns) % ns + 1);
+        document.getElementById('meDicaQuinta').textContent = aviso;
+    }
+    if (selMes) selMes.addEventListener('change', datasDasSemanas);
+    // Atalho aplicado na semana 1 copia para as outras semanas ainda vazias do revezamento.
+    function espelharNasVazias() {
+        if (ativa !== 1) return;
+        for (var k = 2; k <= nSemanas(); k++) {
+            var vazia = ![].some.call(form.querySelectorAll('.me-semana[data-semana="' + k + '"] .me-turnos input[type=time]'), function (i) { return i.value; });
+            if (!vazia) continue;
+            [0, 1, 2, 3, 4, 5, 6].forEach(function (d) {
+                CAMPOS.forEach(function (c) { copiar(form.elements['d' + d + '_' + c], form.elements['s' + k + 'd' + d + '_' + c]); });
+            });
+        }
+        recalcular();
+    }
     selSemanas.addEventListener('change', function () {
         var ns = nSemanas();
-        ['meAbasSemana', 'meCicloBox', 'meDicaRevezamento'].forEach(function (id) { document.getElementById(id).hidden = ns === 1; });
+        datasDasSemanas();
+        ['meAbasSemana', 'meDicaRevezamento'].forEach(function (id) { document.getElementById(id).hidden = ns === 1; });
         form.querySelectorAll('[data-aba-semana]').forEach(function (b) { b.hidden = +b.dataset.abaSemana > ns; });
         if (ns > 1 && window.EV) window.EV.conquista('Revezamento de ' + ns + ' semanas: abra cada semana e marque as folgas dela.', 'fa-arrows-rotate');
         abrirSemana(ativa > ns ? 1 : ativa);
@@ -475,7 +555,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         form.querySelectorAll('#mePessoas [data-busca]').forEach(function (l) { l.style.display = !q || l.dataset.busca.indexOf(q) >= 0 ? '' : 'none'; });
     });
     document.getElementById('mePessoas').addEventListener('change', function () { contar(); recalcular(); });
-    recalcular(); contar();
+    recalcular(); contar(); datasDasSemanas();
 })();
 </script>
 {% endblock %}

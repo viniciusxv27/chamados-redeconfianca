@@ -215,7 +215,8 @@
         barras += `<div class="eu-bloco${p.pausa ? " pausa" : ""}" style="--cor:${l.g.cor};--i:${k};left:${pos(p.a)}%;width:${larg}%"
           title="${esc(l.rot)} · ${p.pausa ? "intervalo" : "trabalhando"} ${hhmm(p.a)}–${hhmm(p.b)}">${txt}</div>`;
       });
-      html += `<div class="eu-linha"><div class="eu-rotulo" style="--cor:${l.g.cor}"><i></i><span title="${esc(l.rot)}">${esc(l.rot)}</span><small>${esc(est.por === "grupos" ? l.sub : "")}</small></div><div class="eu-trilho">${barras}</div></div>`;
+      const fer = dia && dia.f ? ' <em class="eu-fer">feriado</em>' : "";
+      html += `<div class="eu-linha"><div class="eu-rotulo" style="--cor:${l.g.cor}"><i></i><span title="${esc(l.rot)}">${esc(l.rot)}</span><small>${esc(est.por === "grupos" ? l.sub : "")}${fer}</small></div><div class="eu-trilho">${barras}</div></div>`;
     });
     html += `<div class="eu-linha eu-grafico"><div class="eu-rotulo"><b>Na loja</b><small>pessoas a cada 5 min</small><small>escala até ${maxDaSemana(grupos, ini, fim)}</small></div><div class="eu-trilho">${grafico(grupos, r.c, ini, fim, pos)}</div></div>`;
     if (diaHoje === est.dia) {
@@ -294,7 +295,7 @@
         const a = dia.t[0][0], b = dia.t[dia.t.length - 1][1];
         const mini = pedacos(dia).filter(p => !p.pausa).map(p => `<i style="left:${pos(p.a)}%;width:${pos(p.b) - pos(p.a)}%"></i>`).join("");
         html += `<div class="eu-sem-cel" style="--cor:${l.g.cor};--i:${k * 7 + d}" title="${esc(l.rot)}: ${pedacos(dia).map(p => `${p.pausa ? "intervalo " : ""}${hhmm(p.a)}–${hhmm(p.b)}`).join(" · ")}">
-          <b>${hhmm(a)}–${hhmm(b)}</b><small>${horas(minutosDoDia(dia))}</small><div class="eu-mini">${mini}</div></div>`;
+          <b>${hhmm(a)}–${hhmm(b)}</b><small>${horas(minutosDoDia(dia))}${dia.f ? ' · <em class="eu-fer">feriado</em>' : ""}</small><div class="eu-mini">${mini}</div></div>`;
       });
     });
     return html + `</div></div><p class="text-[11px] text-gray-400 mt-2">Toque num dia para abrir a linha do tempo dele.</p>`;

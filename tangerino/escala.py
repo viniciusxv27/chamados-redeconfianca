@@ -76,6 +76,9 @@ def _calcular_lojas(user, area, acao):
         if e_gerente(user):
             lojas |= setores_do_gerente(user)
         lojas |= lojas_do_coordenador(user)
+    if (area, acao) == ('grupos', 'ver') and e_gerente(user):
+        # O gerente vê os grupos da loja dele (11/12/2026); editar, só o que o grupo liberar (partes_do_gerente).
+        lojas |= setores_do_gerente(user)
     acesso = AcessoEscala.objects.filter(user=user, ativo=True).first()
     if acesso:
         chaves = set(acesso.permissoes or [])
@@ -101,6 +104,23 @@ def lojas_permitidas(user, area, acao='ver'):
     if chave not in memo:
         memo[chave] = _calcular_lojas(user, area, acao)
     return memo[chave]
+
+
+PARTES_DO_GRUPO = ('horarios', 'pessoas')
+
+
+def partes_editaveis(user, modelo):
+    """O que ``user`` pode mexer no grupo ``modelo`` (11/12/2026).
+
+    ``set(PARTES_DO_GRUPO) | {'tudo'}`` para quem edita os grupos da loja (coordenador, DP, SUPERADMIN, liberação);
+    para o gerente da loja, só o que o grupo liberou (``gerente_horarios``/``gerente_pessoas``); senão, vazio.
+    """
+    editar = lojas_permitidas(user, 'grupos', 'editar')
+    if editar == TODAS or (modelo.setor_id and modelo.setor_id in editar):
+        return {'tudo', *PARTES_DO_GRUPO}
+    if not modelo.pk or not modelo.setor_id or not e_gerente(user) or modelo.setor_id not in setores_do_gerente(user):
+        return set()
+    return ({'horarios'} if modelo.gerente_horarios else set()) | ({'pessoas'} if modelo.gerente_pessoas else set())
 
 
 def pode(user, area, acao='ver', setor_id=None):

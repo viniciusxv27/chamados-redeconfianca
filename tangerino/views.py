@@ -1,6 +1,7 @@
 """Telas da integração com o Tangerino: ponto, férias e folhas sincronizadas."""
 import calendar
 import json
+import re
 import logging
 from datetime import date, timedelta
 
@@ -1451,9 +1452,13 @@ def _lojas_qs(lojas):
     return qs if lojas == escala_svc.TODAS else qs.filter(pk__in=lojas)
 
 
-@_exige('grupos', 'ver')
+@login_required
 def escala_modelos(request):
-    """Grupos de escala por loja (antes "modelos"), importação da Sólides e ligação automática das pessoas."""
+    """Grupos de escala por loja (antes "modelos"), importação da Sólides e ligação automática das pessoas.
+
+    Desde 11/12/2026: o gerente vê os grupos da loja dele (edita o que cada grupo liberar) e o consultor vê só
+    o grupo em que está, sem editar.
+    """
     from django.db.models import Count, Prefetch
 
     from . import modelos_escala
@@ -1464,15 +1469,21 @@ def escala_modelos(request):
     ver = escala_svc.lojas_permitidas(request.user, 'grupos', 'ver')
     editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
     # Grupos é a tela principal da escala (10/12/2026): o menu abre aqui; quem não vê grupos vai para a semana.
+    meus = []
     if not ver and not editar and not aprovacao_escala.e_diretoria(request.user):
-        return redirect('tangerino:escala')
+        meus = list(ModeloEscalaPessoa.objects.filter(colaborador=request.user, modelo__inativo=False)
+                    .values_list('modelo_id', flat=True))
+        if not meus:
+            return redirect('tangerino:escala')
     lojas = list(_lojas_qs(ver).filter(grupos_escala__isnull=False).distinct()) if ver == escala_svc.TODAS \
         else list(_lojas_qs(ver))
     loja = (request.GET.get('loja') or '').strip()
     qs = ModeloEscala.objects.select_related('setor').annotate(n_pessoas=Count('pessoas')).prefetch_related(
         Prefetch('dias', queryset=ModeloEscalaDia.objects.order_by('dia_semana')),
         Prefetch('pessoas', queryset=ModeloEscalaPessoa.objects.select_related('colaborador')))
-    if ver != escala_svc.TODAS:
+    if meus:  # consultor: só o grupo dele
+        qs = qs.filter(pk__in=meus)
+    elif ver != escala_svc.TODAS:
         qs = qs.filter(setor_id__in=ver)
     if loja == 'moldes' and ver == escala_svc.TODAS:
         qs = qs.filter(setor__isnull=True)
@@ -1491,6 +1502,8 @@ def escala_modelos(request):
                       'mudou': x.colaborador_id in mudou} for x in m.pessoas.all()]
         m.n_mudou = len(mudou)
         m.pode_editar = editar == escala_svc.TODAS or (m.setor_id in editar if m.setor_id else False)
+        # Gerente da loja: entra no grupo para mexer só no que foi liberado (11/12/2026).
+        m.partes_gerente = set() if (m.pode_editar or meus) else escala_svc.partes_editaveis(request.user, m)
         for p in m.membros:
             partes = p['nome'].split()
             p['ini'] = ((partes[0][:1] + (partes[-1][:1] if len(partes) > 1 else '')) if partes else '?').upper()
@@ -1505,7 +1518,7 @@ def escala_modelos(request):
               'cargas': sorted({round(m.horas_semana, 1) for m in ativos if m.minutos_semana}),
               'mudou': sum(m.n_mudou for m in ativos)}
     equipe = None
-    if loja.isdigit():
+    if loja.isdigit() and not meus:
         elegiveis = list(modelos_escala.pessoas_elegiveis(int(loja)))
         em_grupo = set(ModeloEscalaPessoa.objects.filter(
             colaborador_id__in=[u.pk for u in elegiveis], modelo__setor_id=int(loja), modelo__inativo=False)
@@ -1520,7 +1533,7 @@ def escala_modelos(request):
         for x in sem_escala['sem']:
             x['pode_criar'] = editar == escala_svc.TODAS or x['loja'].pk in (editar or ())
     unida = modelos_escala.dados_visao_unida(modelos)
-    contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos,
+    contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos, 'so_meu': bool(meus),
                 'sem_escala': sem_escala, 'visao_unida': unida, 'loja_unida': loja if loja.isdigit() else '',
                 'hoje_iso': timezone.localdate().isoformat(),
                 'lojas': lojas, 'loja': loja, 'na_rede': editar == escala_svc.TODAS,
@@ -1635,18 +1648,68 @@ def escala_modelos_pessoas_solides(request):
     return redirect('tangerino:escala_modelos')
 
 
-@_exige('grupos', 'editar')
+def _mes_do_ciclo(ciclo):
+    """'AAAA-MM' do mês cuja 1ª semana começa na segunda ``ciclo`` (a semana que tem o dia 1)."""
+    from datetime import timedelta as _td
+    fim = ciclo + _td(days=6)
+    return f'{fim.year:04d}-{fim.month:02d}'
+
+
+def _segunda_do_mes(valor):
+    """'AAAA-MM' → a segunda-feira da semana que tem o dia 1 (a semana 1 do revezamento). None se inválido."""
+    from datetime import timedelta as _td
+    m = re.fullmatch(r'(\d{4})-(\d{2})', (valor or '').strip())
+    if not m or not 1 <= int(m.group(2)) <= 12:
+        return None
+    primeiro = date(int(m.group(1)), int(m.group(2)), 1)
+    return primeiro - _td(days=primeiro.weekday())
+
+
+def _opcoes_de_mes(atual):
+    """Do mês passado até 12 meses à frente (e o mês do grupo, se estiver fora): [{'valor', 'rotulo', 'segunda'}]."""
+    meses_pt = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro',
+                'outubro', 'novembro', 'dezembro']
+    hoje = timezone.localdate()
+    a, m = hoje.year, hoje.month - 1
+    if m == 0:
+        a, m = a - 1, 12
+    valores = []
+    for _ in range(14):
+        valores.append(f'{a:04d}-{m:02d}')
+        a, m = (a + 1, 1) if m == 12 else (a, m + 1)
+    if atual and atual not in valores:
+        valores = sorted(valores + [atual])
+    return [{'valor': v, 'rotulo': f'{meses_pt[int(v[5:]) - 1]}/{v[:4]}', 'segunda': _segunda_do_mes(v)}
+            for v in valores]
+
+
+@login_required
 def escala_modelo_form(request, pk=None):
-    """Criar ou editar um grupo da loja: os 7 dias (até 3 turnos e o intervalo, como na Sólides), as opções e as pessoas."""
+    """Criar ou editar um grupo da loja: os 7 dias (até 3 turnos e o intervalo, como na Sólides), as opções e as pessoas.
+
+    Desde 11/12/2026 o gerente da loja também entra, para mexer só no que o grupo liberou para ele
+    (``escala.partes_editaveis``); criar grupo continua de quem edita os grupos da loja.
+    """
     from . import modelos_escala
     from .models import ModeloEscala, ModeloEscalaDia, ModeloEscalaPessoa
 
     editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
     na_rede = editar == escala_svc.TODAS
     modelo = get_object_or_404(ModeloEscala, pk=pk) if pk else ModeloEscala()
-    if modelo.pk and not (na_rede or modelo.setor_id in editar):
-        messages.error(request, 'Este grupo é de uma loja que você não pode editar.')
-        return redirect('tangerino:escala_grupos')
+    partes = (escala_svc.partes_editaveis(request.user, modelo) if modelo.pk
+              else ({'tudo', *escala_svc.PARTES_DO_GRUPO} if editar else set()))
+    if not partes:
+        if modelo.pk and escala_svc.pode(request.user, 'grupos', 'ver', modelo.setor_id):
+            messages.error(request, 'Este grupo não tem nada liberado para você editar. Fale com o coordenador.')
+            return redirect(f"{reverse('tangerino:escala_grupos')}?loja={modelo.setor_id}")
+        if modelo.pk and editar:
+            messages.error(request, 'Este grupo é de uma loja que você não pode editar.')
+            return redirect('tangerino:escala_grupos')
+        messages.error(request, 'Você não tem acesso a esta parte da escala. Peça ao SUPERADMIN.')
+        return redirect('tangerino:escala')
+    tudo = 'tudo' in partes
+    if not modelo.pk:
+        modelo.semanas = 4  # grupo novo nasce com 4 semanas (11/12/2026); dá para trocar
     # A loja do grupo: a do POST, a da URL (?loja=) ou a que ele já tem. Molde sem loja só para quem edita a rede.
     bruto = (request.POST.get('setor') if request.method == 'POST' else request.GET.get('loja', '')) or ''
     if request.method != 'POST' and modelo.pk:
@@ -1654,7 +1717,9 @@ def escala_modelo_form(request, pk=None):
     setor_id = int(bruto) if str(bruto).isdigit() else None
     if setor_id is not None and not (na_rede or setor_id in editar):
         setor_id = None
-    lojas_editaveis = list(_lojas_qs(editar))
+    if not tudo:  # o gerente não troca a loja do grupo
+        setor_id = modelo.setor_id
+    lojas_editaveis = list(_lojas_qs(editar)) if tudo else [modelo.setor]
     pessoas_disponiveis = list(modelos_escala.pessoas_elegiveis(setor_id))
     if modelo.pk:  # quem já está no grupo continua na lista (para poder tirar), mesmo que tenha mudado de loja
         ja = [x.colaborador for x in modelo.pessoas.select_related('colaborador__sector')]
@@ -1666,32 +1731,41 @@ def escala_modelo_form(request, pk=None):
         tangerino_antes = modelo.tangerino_id
         setor_antes = modelo.setor_id
         modelo.setor_id = setor_id
-        modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
-        modelo.descricao = (p.get('descricao') or '').strip()[:300]
-        tid = (p.get('tangerino_id') or '').strip()
-        # Trocar a ligação com a Sólides é do envio (DP/liberação "Envio para a Sólides"); quem só edita o grupo
-        # da loja mantém a que está (09/12/2026).
-        lojas_solides = escala_svc.lojas_permitidas(request.user, 'solides', 'editar')
-        if lojas_solides == escala_svc.TODAS or (setor_id is not None and setor_id in lojas_solides):
-            modelo.tangerino_id = int(tid) if tid.isdigit() else None
-        for campo in ('padrao_empresa', 'ignorar_feriado', 'intervalo_pre_assinalado', 'intrajornada_na_folha',
-                      'inativo'):
-            setattr(modelo, campo, p.get(campo) == 'on')
-        # Revezamento (10/12/2026): até 4 semanas; a semana 1 começa na segunda-feira da data escolhida.
-        bruto_semanas = (p.get('semanas') or '1').strip()
-        modelo.semanas = max(1, min(int(bruto_semanas) if bruto_semanas.isdigit() else 1, ModeloEscala.MAX_SEMANAS))
-        try:
-            ciclo = date.fromisoformat((p.get('ciclo_inicio') or '').strip())
-        except ValueError:
-            ciclo = None
-        if modelo.semanas > 1 and ciclo is None:
-            ciclo = modelo.ciclo_inicio or timezone.localdate()
-        modelo.ciclo_inicio = (ciclo - timedelta(days=ciclo.weekday())) if ciclo else None
-        cor = (p.get('cor') or '').strip().upper()
-        if cor in modelos_escala.PALETA:
-            modelo.cor = cor
-        elif not modelo.cor:
-            modelo.cor = modelos_escala.cor_livre(setor_id, modelo.pk)
+        if tudo:
+            modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
+            modelo.descricao = (p.get('descricao') or '').strip()[:300]
+            tid = (p.get('tangerino_id') or '').strip()
+            # Trocar a ligação com a Sólides é do envio (DP/liberação "Envio para a Sólides"); quem só edita o grupo
+            # da loja mantém a que está (09/12/2026).
+            lojas_solides = escala_svc.lojas_permitidas(request.user, 'solides', 'editar')
+            if lojas_solides == escala_svc.TODAS or (setor_id is not None and setor_id in lojas_solides):
+                modelo.tangerino_id = int(tid) if tid.isdigit() else None
+            for campo in ('padrao_empresa', 'ignorar_feriado', 'intervalo_pre_assinalado', 'intrajornada_na_folha',
+                          'inativo', 'gerente_horarios', 'gerente_pessoas'):
+                setattr(modelo, campo, p.get(campo) == 'on')
+            cor = (p.get('cor') or '').strip().upper()
+            if cor in modelos_escala.PALETA:
+                modelo.cor = cor
+            elif not modelo.cor:
+                modelo.cor = modelos_escala.cor_livre(setor_id, modelo.pk)
+        if 'horarios' in partes:
+            # Revezamento (10/12/2026): até 4 semanas. Desde 11/12/2026 escolhe-se o mês: a semana 1 é a que tem
+            # o dia 1. Mês que não mudou mantém o início que o grupo já tinha (não desloca o revezamento).
+            bruto_semanas = (p.get('semanas') or '1').strip()
+            modelo.semanas = max(1, min(int(bruto_semanas) if bruto_semanas.isdigit() else 1,
+                                        ModeloEscala.MAX_SEMANAS))
+            ciclo = modelo.ciclo_inicio
+            mes = _segunda_do_mes(p.get('mes'))
+            if mes and ((p.get('mes') or '').strip() != (p.get('mes_antes') or '').strip() or ciclo is None):
+                ciclo = mes
+            elif not mes and (p.get('ciclo_inicio') or '').strip():
+                try:
+                    ciclo = date.fromisoformat(p.get('ciclo_inicio').strip())
+                except ValueError:
+                    pass
+            if modelo.semanas > 1 and ciclo is None:
+                ciclo = _segunda_do_mes(timezone.localdate().strftime('%Y-%m'))
+            modelo.ciclo_inicio = (ciclo - timedelta(days=ciclo.weekday())) if ciclo else None
         modelo.atualizado_por = request.user
         erros = [] if modelo.nome else ['Dê um nome ao grupo.']
         if setor_id is None and not (na_rede and modelo.pk and modelo.origem == 'solides'):
@@ -1702,7 +1776,7 @@ def escala_modelo_form(request, pk=None):
                 modelo.criado_por = request.user
             with transaction.atomic():
                 modelo.save()
-                erros = modelos_escala.salvar_dias(modelo, p)
+                erros = modelos_escala.salvar_dias(modelo, p) if 'horarios' in partes else []
                 if erros:
                     transaction.set_rollback(True)
                 else:
@@ -1715,7 +1789,7 @@ def escala_modelo_form(request, pk=None):
                         messages.info(request, f'A escala do grupo "{modelo.nome}" foi para a aprovação da Diretoria. '
                                                'Enquanto isso ela já vale na escala da semana, mas não vai para a Sólides.')
             if not erros:
-                permitidos = {u.id for u in pessoas_disponiveis}
+                permitidos = {u.id for u in pessoas_disponiveis} if 'pessoas' in partes else set()
                 escolhidos = {int(v) for v in p.getlist('pessoas') if v.isdigit()} & permitidos
                 # Só tira quem aparecia na lista: gente ligada por fora dela (pela Sólides) fica.
                 (ModeloEscalaPessoa.objects.filter(modelo=modelo, colaborador_id__in=permitidos)
@@ -1723,7 +1797,8 @@ def escala_modelo_form(request, pk=None):
                 for uid in escolhidos:
                     ModeloEscalaPessoa.objects.update_or_create(colaborador_id=uid, defaults={
                         'modelo': modelo, 'definido_por': request.user})
-                messages.success(request, f'Grupo "{modelo.nome}" salvo com {len(escolhidos)} pessoa(s).')
+                n_pessoas = len(escolhidos) if 'pessoas' in partes else modelo.pessoas.count()
+                messages.success(request, f'Grupo "{modelo.nome}" salvo com {n_pessoas} pessoa(s).')
                 exigida, uf = modelos_escala.carga_exigida(modelo.setor)
                 horas = round(ModeloEscala.objects.prefetch_related('dias').get(pk=modelo.pk).horas_semana, 1)
                 if exigida and horas and horas != exigida:
@@ -1750,6 +1825,7 @@ def escala_modelo_form(request, pk=None):
                 x = por_dia.get(dia)
                 dias_form.append({'dia': dia, 'nome': nome,
                                   'folga': (x.folga or not x.turnos()) if x else bool(modelo.pk),
+                                  'feriado': bool(x and x.feriado),
                                   **{c: (getattr(x, c) if x else None) for c in (
                                       'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3',
                                       'intervalo_inicio', 'intervalo_fim')},
@@ -1771,6 +1847,12 @@ def escala_modelo_form(request, pk=None):
     pode_ligar = lojas_solides == escala_svc.TODAS or (setor_id is not None and setor_id in lojas_solides)
     from datetime import timedelta as _td
     hoje = timezone.localdate()
+    if request.method == 'POST' and _segunda_do_mes(request.POST.get('mes')):
+        mes_atual = request.POST.get('mes').strip()
+    elif modelo.ciclo_inicio and modelo.n_semanas > 1:
+        mes_atual = _mes_do_ciclo(modelo.ciclo_inicio)
+    else:
+        mes_atual = hoje.strftime('%Y-%m')
     envios = list(modelo.envios_solides.select_related('colaborador', 'autor')[:30]) if modelo.pk else []
     com_solides = (modelo.pessoas.exclude(colaborador__tangerino_employee_id=None).count() if modelo.pk else 0)
     mudou = modelos_escala.mudou_de_loja(modelo) if modelo.pk else set()
@@ -1800,6 +1882,8 @@ def escala_modelo_form(request, pk=None):
         'semanas_form': semanas_form, 'dias_form': semanas_form[0]['dias'],
         'opcoes_semanas': range(1, ModeloEscala.MAX_SEMANAS + 1),
         'ciclo_inicio': modelo.ciclo_inicio or (hoje - _td(days=hoje.weekday())),
+        'mes_atual': mes_atual, 'opcoes_mes': _opcoes_de_mes(mes_atual),
+        'partes': partes, 'tudo': tudo, 'edita_horarios': 'horarios' in partes, 'edita_pessoas': 'pessoas' in partes,
         'esconder_abas_ponto': not ConfiguracaoTangerino.get().libera(request.user),
         'pessoas': pessoas, 'escalas_solides': escalas_solides, 'setor_dp': modelos_escala.setor_dp(),
     })
@@ -1891,6 +1975,7 @@ def _dias_do_post(p, prefixo='d'):
     for dia, nome in ModeloEscalaDia.DIAS:
         pre = f'{prefixo}{dia}_'
         saida.append({'dia': dia, 'nome': nome, 'folga': p.get(pre + 'folga') == 'on',
+                      'feriado': p.get(pre + 'feriado') == 'on',
                       **{c: parse_time(p.get(pre + c) or '') for c in (
                           'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3',
                           'intervalo_inicio', 'intervalo_fim')},

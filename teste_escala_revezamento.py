@@ -126,7 +126,9 @@ try:
         html = r.content.decode()
         t('tela nova: escolhe de 1 a 4 semanas', 'name="semanas"' in html and all(
             f'<option value="{n}"' in html for n in (1, 2, 3, 4)))
-        t('tela nova: campos das semanas 2 a 4 e a data da semana 1', 's4d6_entrada1' in html and 'name="ciclo_inicio"' in html)
+        # Desde 11/12/2026 escolhe-se o mês (a semana 1 é a que tem o dia 1) no lugar da data da semana 1.
+        t('tela nova: campos das semanas 2 a 4 e o mês', 's4d6_entrada1' in html and 'name="mes"' in html
+          and 'name="ciclo_inicio"' not in html)
         dados = {'setor': A.pk, 'nome': 'ZZ Rev 4 semanas', 'semanas': '4', 'ciclo_inicio': '2026-12-09',
                  **post_dias([{6}, {0, 6}, {1, 6}, {6}])}
         r = c.post(f'/ponto/escala/grupos/novo/?loja={A.pk}', dados)

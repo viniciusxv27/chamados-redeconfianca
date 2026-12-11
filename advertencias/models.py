@@ -217,3 +217,29 @@ class EventoAdvertencia(models.Model):
 
     def __str__(self):
         return f'{self.get_acao_display()} · advertência {self.advertencia_id}'
+
+
+class AdvertenciaExcluida(models.Model):
+    """Advertência excluída de vez (11/12/2026).
+
+    Pedido: "Permita excluir uma advertencia totalmente". A advertência, o histórico e os arquivos
+    próprios somem; fica só este registro de quem excluiu, quando, por quê e uma cópia dos dados —
+    e, pelo ``ticket_id``, o chamado de origem não traz a advertência de volta na sincronização.
+    """
+
+    advertencia_id = models.IntegerField(verbose_name='Nº da advertência')
+    ticket_id = models.IntegerField(null=True, blank=True, db_index=True, verbose_name='Chamado de origem')
+    colaborador_nome = models.CharField(max_length=200, blank=True, default='')
+    dados = models.JSONField(default=dict, blank=True)
+    motivo = models.TextField(blank=True, default='')
+    excluida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+', verbose_name='Excluída por')
+    excluida_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = 'Advertência excluída'
+        verbose_name_plural = 'Advertências excluídas'
+        ordering = ['-excluida_em', '-id']
+
+    def __str__(self):
+        return f'Advertência {self.advertencia_id} excluída — {self.colaborador_nome}'

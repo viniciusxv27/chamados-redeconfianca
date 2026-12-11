@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.html import escape
 
-from .models import Advertencia, EventoAdvertencia
+from .models import Advertencia, AdvertenciaExcluida, EventoAdvertencia
 
 logger = logging.getLogger(__name__)
 A = Advertencia
@@ -87,6 +87,43 @@ def cancelar(adv, usuario, motivo):
     registrar(adv, usuario, E.CANCELADA, motivo,
               [{'campo': 'Status', 'antes': dict(A.STATUS).get(antes, antes), 'depois': 'Cancelada'}])
     return adv
+
+
+def excluir(adv, usuario, motivo):
+    """Exclui de vez (11/12/2026): a advertência, o histórico e os arquivos enviados pelo módulo somem.
+
+    Fica só o registro ``AdvertenciaExcluida`` (quem, quando, por quê e uma cópia dos dados), que também
+    impede o chamado de origem de trazê-la de volta. O chamado e os anexos dele não são tocados.
+    Levanta Invalido.
+    """
+    motivo = ' '.join((motivo or '').split())
+    if len(motivo) < 5:
+        raise Invalido('Diga o motivo da exclusão.')
+    dados = {campo: (valor.isoformat() if hasattr(valor, 'isoformat') else valor)
+             for campo, valor in foto(adv).items()}
+    dados.update({'status': adv.status, 'origem': adv.origem, 'nome': adv.nome, 'loja': adv.loja,
+                  'colaborador_id': adv.colaborador_id,
+                  'solicitada_em': adv.solicitada_em.isoformat() if adv.solicitada_em else None,
+                  'historico': [{'acao': e.get_acao_display(), 'em': e.em.isoformat(), 'texto': e.texto,
+                                 'autor': (e.autor.get_full_name() or e.autor.email) if e.autor_id else ''}
+                                for e in adv.eventos.select_related('autor').order_by('em', 'id')]})
+    arquivos = [f for f in (adv.documento_arquivo, adv.assinado_arquivo) if f]
+    nomes = [(f.storage, f.name) for f in arquivos]
+    AdvertenciaExcluida.objects.create(advertencia_id=adv.pk, ticket_id=adv.ticket_id,
+                                       colaborador_nome=adv.nome[:200], dados=dados, motivo=motivo[:2000],
+                                       excluida_por=usuario if getattr(usuario, 'pk', None) else None)
+    numero = adv.pk
+    adv.delete()
+
+    def _apagar_arquivos():
+        for storage, nome in nomes:
+            try:
+                storage.delete(nome)
+            except Exception:  # noqa: BLE001
+                logger.exception('Advertências: arquivo %s da advertência %s não apagado', nome, numero)
+    transaction.on_commit(_apagar_arquivos)
+    logger.info('Advertências: advertência %s excluída por %s', numero, getattr(usuario, 'pk', None))
+    return numero
 
 
 def reativar(adv, usuario, motivo=''):
@@ -272,8 +309,9 @@ def importar_chamado(ticket, forcar=False):
     existente = A.objects.filter(ticket=ticket).first()
     if existente:
         return existente
-    if not forcar and not e_chamado_de_advertencia(ticket):
-        return None
+    if not forcar and (not e_chamado_de_advertencia(ticket)
+                       or AdvertenciaExcluida.objects.filter(ticket_id=ticket.pk).exists()):
+        return None  # excluída de vez: o chamado não a traz de volta
     campos = ler_descricao(texto_puro(ticket.description))
     nome = campos.get('nome') or nome_pelo_titulo(ticket.title)
     nome = re.sub(r'\d', '', nome).strip()
@@ -298,7 +336,8 @@ def sincronizar():
     if not ids:
         return 0
     novos = 0
-    for ticket in (Ticket.objects.filter(category_id__in=ids, advertencia__isnull=True)
+    excluidos = AdvertenciaExcluida.objects.filter(ticket_id__isnull=False).values('ticket_id')
+    for ticket in (Ticket.objects.filter(category_id__in=ids, advertencia__isnull=True).exclude(pk__in=excluidos)
                    .only('id', 'title', 'description', 'category_id', 'store_location', 'created_by_id',
                          'created_at')):
         if e_chamado_de_advertencia(ticket):

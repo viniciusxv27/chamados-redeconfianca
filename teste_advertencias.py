@@ -323,5 +323,50 @@ A.objects.filter(pk=seg.pk).update(data_prevista=hoje - timedelta(days=200))
 t('antiga (fora dos 3 meses) não conta', _conduta(gysella, None, hoje)['situacao'] == 'ok',
   _conduta(gysella, None, hoje))
 
+print('Excluir de vez (11/12/2026)')
+from advertencias.models import AdvertenciaExcluida  # noqa: E402
+from advertencias.models import EventoAdvertencia  # noqa: E402
+
+A.objects.filter(pk=seg.pk).update(data_prevista=hoje - timedelta(days=5))
+t('antes: a assinada derruba a Conduta', _conduta(gysella, None, hoje)['situacao'] != 'ok')
+seg.refresh_from_db()
+html_super = c_super.get(f'/advertencias/{seg.pk}/').content.decode()
+t('SUPERADMIN vê o "Excluir de vez"', 'data-excluir-advertencia' in html_super)
+t('gestor não vê o botão', 'data-excluir-advertencia' not in c_com.get(f'/advertencias/{seg.pk}/').content.decode())
+t('gestor não exclui (404)', c_com.post(f'/advertencias/{seg.pk}/excluir/', {'motivo': 'Lançada errado'}).status_code == 404
+  and A.objects.filter(pk=seg.pk).exists())
+c_super.post(f'/advertencias/{seg.pk}/excluir/', {'motivo': ' '})
+t('sem motivo não exclui', A.objects.filter(pk=seg.pk).exists())
+n_eventos = seg.eventos.count()
+r = c_super.post(f'/advertencias/{seg.pk}/excluir/', {'motivo': 'Lançada no colaborador errado'})
+t('SUPERADMIN exclui e volta para a lista', r.status_code == 302 and r['Location'].endswith('/advertencias/')
+  and not A.objects.filter(pk=seg.pk).exists())
+t('o histórico vai junto', n_eventos and not EventoAdvertencia.objects.filter(advertencia_id=seg.pk).exists())
+ex = AdvertenciaExcluida.objects.filter(advertencia_id=seg.pk).first()
+t('fica o registro: quem, por quê e a cópia com o histórico', ex and ex.excluida_por_id == superadmin.pk
+  and ex.motivo == 'Lançada no colaborador errado' and len(ex.dados.get('historico', [])) == n_eventos
+  and ex.colaborador_nome.startswith('Gysella'), ex and ex.dados)
+t('a página dela some (404)', c_super.get(f'/advertencias/{seg.pk}/').status_code == 404)
+t('deixa de contar na Conduta', _conduta(gysella, None, hoje)['situacao'] == 'ok', _conduta(gysella, None, hoje))
+
+adv_antigo.refresh_from_db()
+c_super.post(f'/advertencias/{adv_antigo.pk}/excluir/', {'motivo': 'Duplicada do chamado'})
+t('a que veio do chamado também sai, e o chamado fica', not A.objects.filter(ticket=antigo).exists()
+  and Ticket.objects.filter(pk=antigo.pk).exists()
+  and AdvertenciaExcluida.objects.filter(ticket_id=antigo.pk).exists())
+t('o anexo do chamado fica', TicketAttachment.objects.filter(pk=assinado.pk).exists())
+servicos.sincronizar()
+antigo.refresh_from_db()
+antigo.save()
+t('nem a sincronização nem salvar o chamado trazem de volta', not A.objects.filter(ticket=antigo).exists())
+t('a lista abre sem ela', c_super.get('/advertencias/').status_code == 200)
+
+hist.refresh_from_db()
+arquivo, armazenamento = hist.assinado_arquivo.name, hist.assinado_arquivo.storage
+t('a da planilha tem o PDF guardado no módulo', bool(arquivo) and armazenamento.exists(arquivo))
+c_super.post(f'/advertencias/{hist.pk}/excluir/', {'motivo': 'PDF de outra pessoa'})
+t('excluída, o PDF próprio sai do armazenamento', not A.objects.filter(pk=hist.pk).exists()
+  and not armazenamento.exists(arquivo))
+
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

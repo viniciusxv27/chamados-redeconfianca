@@ -111,7 +111,7 @@
     var todosMarcados = sel.every(function (t) { return !O.excl.has(t.id); });
     $('#oTit').innerHTML = '<table class="cp-tabela" data-rc-wrapped="1"><thead><tr>' +
       '<th style="width:34px"><input type="checkbox" class="cp-chk" id="chkAll" aria-label="Marcar todos" ' + (todosMarcados ? 'checked' : '') + '></th>' +
-      '<th>Vencimento</th><th>Fornecedor</th><th>Observações</th><th>Filial</th><th>Categoria</th><th class="num">Valor líquido</th><th>Banco pagador</th></tr></thead><tbody>' +
+      '<th>Vencimento</th><th>Fornecedor</th><th>Observações</th><th>Centro de Custos</th><th>Categoria</th><th class="num">Valor líquido</th><th>Banco pagador</th></tr></thead><tbody>' +
       (lista.map(function (t) {
         var dentro = sel.indexOf(t) >= 0;
         return '<tr class="' + (!dentro || O.excl.has(t.id) ? 'dim' : '') + '">' +

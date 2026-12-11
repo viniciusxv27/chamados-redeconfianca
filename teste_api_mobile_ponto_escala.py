@@ -116,8 +116,9 @@ try:
 
         print('== PAPÉIS (regra única) ==')
         p = c_ge.get(f'{M}/gestao/').json()
-        t('gerente: vê e edita a semana; sem grupos/pedidos/acessos', p['escala_equipe'] and p['escala_edita']
-          and not p['escala_grupos'] and not p['escala_pedidos'] and not p['escala_acessos'], p)
+        # Desde 11/12/2026 o gerente vê os grupos da loja dele (editar, só o que o grupo liberar).
+        t('gerente: vê e edita a semana, vê os grupos; sem pedidos/acessos', p['escala_equipe'] and p['escala_edita']
+          and p['escala_grupos'] and not p['escala_pedidos'] and not p['escala_acessos'], p)
         p = c_sv.get(f'{M}/gestao/').json()
         t('liberação "ver": vê a grade, não edita', p['escala_equipe'] and not p['escala_edita'], p)
         p = c_dp.get(f'{M}/gestao/').json()
@@ -169,7 +170,7 @@ try:
         t('pessoa sem cadastro: os dias se editam no app', r.status_code == 200 and av.dias.count() == 1, r.content[:300])
 
         print('\n== GRUPOS DE ESCALA POR LOJA ==')
-        t('gerente sem liberação não vê grupos (403)', c_ge.get(f'{M}/escala/grupos/').status_code == 403)
+        t('gerente vê os grupos da loja dele no app', c_ge.get(f'{M}/escala/grupos/').status_code == 200)
         j = c_dp.get(f'{M}/escala/grupos/', {'loja': A.pk}).json()
         cart = next((x for x in j['grupos'] if x['id'] == g.pk), None)
         t('DP vê o cartão do grupo: carga, 7 dias, pessoas e checklist', cart and cart['horas_semana'] == 42.0

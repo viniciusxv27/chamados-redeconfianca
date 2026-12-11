@@ -6,7 +6,7 @@
 {% block tg_subtitulo %}Cada loja com os seus grupos: horários, folgas e a carga da semana{% endblock %}
 
 {% block extra_css %}{{ block.super }}
-<link rel="stylesheet" href="{% static 'tangerino/escala_unida.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'tangerino/escala_unida.css' %}?v=2">
 <style>
     .gr-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
     .gr-dia { border-radius: .5rem; padding: .3rem .25rem; text-align: center; background: #ECFEFF; color: #155E75; }
@@ -55,8 +55,8 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
     <span class="rc-forma rc-forma-1"></span><span class="rc-forma rc-forma-2"></span><span class="rc-forma rc-forma-3"></span>
     <div class="relative flex flex-wrap items-center gap-5">
         <div class="ev-hero-texto">
-            <p class="ev-rot">{% if equipe and equipe.loja %}{{ equipe.loja.name }}{% elif loja == 'moldes' %}Moldes da Sólides{% else %}Todas as lojas que você vê{% endif %}</p>
-            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">Monte a escala da loja em grupos</h2>
+            <p class="ev-rot">{% if equipe and equipe.loja %}{{ equipe.loja.name }}{% elif loja == 'moldes' %}Moldes da Sólides{% elif so_meu %}Sua escala{% else %}Todas as lojas que você vê{% endif %}</p>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-0.5">{% if so_meu %}O seu grupo de escala{% else %}Monte a escala da loja em grupos{% endif %}</h2>
             <p class="text-sm rc-hero-suave mt-1 max-w-xl">Cada grupo tem os horários e as folgas da semana. Quem entra no grupo já vem com a semana pronta na Escala, e a carga do grupo vira a meta dele.</p>
             <div class="flex flex-wrap gap-2 mt-4">
                 <div class="ev-stat rc-sobe" style="--i:0"><p class="ev-num" data-rc-conta="{{ placar.grupos }}">{{ placar.grupos }}</p><p class="ev-rot mt-1">grupo{{ placar.grupos|pluralize }}</p></div>
@@ -85,7 +85,7 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
             <button class="rc-hero-acao rc-vidro inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-xl text-white" title="Usa a escala atual de cada funcionário na Sólides (só as escalas já importadas)"><i class="fas fa-user-check"></i>Ligar pessoas pela Sólides</button>
         </form>
         {% endif %}
-        <a href="{% url 'tangerino:escala_pedidos' %}" class="rc-hero-acao rc-vidro inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-xl text-white"><i class="fas fa-inbox"></i>Pedidos ao DP</a>
+        {% if not so_meu %}<a href="{% url 'tangerino:escala_pedidos' %}" class="rc-hero-acao rc-vidro inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-xl text-white"><i class="fas fa-inbox"></i>Pedidos ao DP</a>{% endif %}
         <a href="{% url 'tangerino:escala' %}" class="rc-hero-acao rc-vidro inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-xl text-white"><i class="fas fa-calendar-week"></i>Escala da semana</a>
     </div>
 </section>
@@ -239,7 +239,7 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{% if m.setor %}<i class="fas fa-store mr-1"></i>{{ m.setor.name }}{% else %}<i class="fas fa-cloud mr-1"></i>Molde da Sólides (sem loja){% endif %}</p>
                 <h3 class="font-bold text-gray-900 break-words"><span class="gr-cor-ponto" aria-hidden="true"></span>
-                    {% if m.pode_editar %}<a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="hover:underline">{{ m.nome }}</a>{% else %}{{ m.nome }}{% endif %}
+                    {% if m.pode_editar or m.partes_gerente %}<a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="hover:underline">{{ m.nome }}</a>{% else %}{{ m.nome }}{% endif %}
                     {% if m.inativo %}<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 align-middle">inativo</span>{% endif %}
                 </h3>
                 {% if m.descricao %}<p class="text-xs text-gray-500 mt-0.5 break-words">{{ m.descricao }}</p>{% endif %}
@@ -289,7 +289,11 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
         <footer class="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-xs">
             {% if m.tangerino_id %}<span class="text-gray-500"><i class="fas fa-link mr-1"></i>Sólides #{{ m.tangerino_id }}</span>{% else %}<span class="text-amber-600" title="Peça ao DP para criar ou ligar esta escala na Sólides">sem escala na Sólides</span>{% endif %}
             {% if m.n_mudou %}<span class="text-amber-700 font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i>{{ m.n_mudou }} mudou de loja</span>{% endif %}
+            {% if m.partes_gerente %}
+            <a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100" data-editar-gerente title="O coordenador liberou para o gerente: {% if 'horarios' in m.partes_gerente %}horários{% endif %}{% if 'horarios' in m.partes_gerente and 'pessoas' in m.partes_gerente %} e {% endif %}{% if 'pessoas' in m.partes_gerente %}pessoas{% endif %}"><i class="fas fa-pen"></i>Editar o liberado</a>
+            {% endif %}
             {% if m.pode_editar %}
+            {% if m.gerente_horarios or m.gerente_pessoas %}<span class="text-amber-700" title="O gerente da loja pode mudar: {% if m.gerente_horarios %}horários{% endif %}{% if m.gerente_horarios and m.gerente_pessoas %} e {% endif %}{% if m.gerente_pessoas %}pessoas{% endif %}"><i class="fas fa-user-tie mr-1"></i>gerente edita</span>{% endif %}
             <a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"><i class="fas fa-pen"></i>Editar</a>
             {% if lojas_copiar %}
             <details class="relative">
@@ -312,5 +316,5 @@ Grupos de escala por loja (09/12/2026; antes "modelos"). Quem está num grupo j�
     {% endfor %}
 </div>
 {% include '_rc_animacoes_script.html' %}
-<script src="{% static 'tangerino/escala_unida.js' %}?v=1" defer></script>
+<script src="{% static 'tangerino/escala_unida.js' %}?v=2" defer></script>
 {% endblock %}

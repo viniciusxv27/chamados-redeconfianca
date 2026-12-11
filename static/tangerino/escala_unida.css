@@ -163,3 +163,7 @@ html.dark .eu-sem-cel { background: color-mix(in srgb, var(--cor) 22%, #111827);
 html.dark .eu-resumo { background: linear-gradient(90deg, rgba(8, 145, 178, .15), rgba(124, 58, 237, .15)); color: #CBD5E1; }
 html.dark .eu-mira { background: #F8FAFC; }
 @media print { .eu-semana, .eu-seg, .eu-hoje { display: none !important; } .eu-rolagem { overflow: visible; } }
+
+/* Dia marcado como feriado no grupo (11/12/2026). */
+.eu-fer { font-style: normal; font-weight: 700; color: #B45309; }
+html.dark .eu-fer { color: #FCD34D; }

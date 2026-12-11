@@ -325,6 +325,23 @@ def cancelar(request, pk):
 
 @gestor_required
 @require_POST
+def excluir(request, pk):
+    """SUPERADMIN exclui de vez (11/12/2026): some do módulo, com histórico e arquivos."""
+    if not e_superadmin(request.user):
+        raise Http404('Página não encontrada')
+    adv = get_object_or_404(A, pk=pk)
+    try:
+        with transaction.atomic():
+            numero = servicos.excluir(adv, request.user, request.POST.get('motivo'))
+    except servicos.Invalido as erro:
+        messages.error(request, str(erro))
+        return redirect('advertencias:detalhe', pk=pk)
+    messages.success(request, f'Advertência nº {numero} excluída de vez. Ela não volta pelo chamado de origem.')
+    return redirect('advertencias:lista')
+
+
+@gestor_required
+@require_POST
 def reativar(request, pk):
     adv = get_object_or_404(A, pk=pk)
     try:

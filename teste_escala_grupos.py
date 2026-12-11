@@ -193,7 +193,9 @@ try:
         t('e o cartão mostra "mudou de loja"', 'mudou de loja' in html)
         t('a URL antiga leva para a nova', cg.get('/ponto/escala/modelos/').status_code in (301, 302)
           and cx.get('/ponto/escala/modelos/')['Location'].startswith('/ponto/escala/grupos/'))
-        t('gerente sem liberação não entra nos grupos', cg.get('/ponto/escala/grupos/').status_code in (302, 404))
+        # Desde 11/12/2026 o gerente vê os grupos da loja dele; editar, só o que o grupo liberar.
+        t('gerente vê os grupos da loja, sem editar', cg.get('/ponto/escala/grupos/').status_code == 200
+          and cg.get(f'/ponto/escala/grupos/{g42.pk}/').status_code == 302)
         csa = Client()
         csa.force_login(sa)
         t('SUPERADMIN vê "Importar da Sólides"', 'Importar da Sólides' in csa.get('/ponto/escala/grupos/').content.decode())
