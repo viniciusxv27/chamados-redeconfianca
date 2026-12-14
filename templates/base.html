@@ -837,6 +837,17 @@
                             </a>
                         </li>
                         {% endif %}
+                        {% if orcamentos_compras_liberado %}
+                        <li>
+                            <a href="{% url 'orcamentos_compras:lista' %}" data-rota="{% url 'orcamentos_compras:lista' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-cart-shopping text-indigo-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Orçamentos de Compras</span>
+                                <div class="tooltip-collapsed">Orçamentos de Compras · cotações e resposta da Diretoria</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-indigo-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
                         {% if acess_pede_desligamento %}
                         <li>
                             <a href="{% url 'acess:pedir_desligamento' %}" data-rota="{% url 'acess:pedir_desligamento' %}"

@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+
+{% block title %}Novo orçamento de compra{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-1 sm:px-2">
+  {% include 'orcamentos_compras/_nav.html' %}
+
+  <form method="post" enctype="multipart/form-data" class="space-y-5" id="oc-form">
+    {% csrf_token %}
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-5 space-y-4">
+      <h2 class="font-semibold text-gray-900 text-lg">O que vai ser comprado</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="md:col-span-2">
+          <label class="block text-sm font-medium text-gray-700 mb-1">Serviço ou produto <span class="text-red-500">*</span></label>
+          <input type="text" name="titulo" required maxlength="200" value="{{ dados.titulo|default:'' }}"
+                 placeholder="Ex.: Ar-condicionado 12.000 BTUs para a Loja Glória" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Prioridade</label>
+          <select name="prioridade" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            {% for v, r in prioridades %}<option value="{{ v }}" {% if dados.prioridade == v or not dados and v == 'MEDIA' %}selected{% endif %}>{{ r }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Detalhes (opcional)</label>
+        <textarea name="descricao" rows="2" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                  placeholder="Para que é, quantidade, onde vai ser usado…">{{ dados.descricao|default:'' }}</textarea>
+      </div>
+    </div>
+
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-5">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <h2 class="font-semibold text-gray-900 text-lg">Orçamentos</h2>
+        <button type="button" id="oc-mais" class="text-sm text-indigo-700 hover:underline"><i class="fas fa-plus mr-1"></i>Mais um orçamento</button>
+      </div>
+      <p class="text-xs text-gray-500 mb-4">Preencha 3 ou 4. Se o preço parcelado for igual ao à vista, pode deixar só um deles.</p>
+      <div class="space-y-3">
+        {% for l in linhas %}
+        <div class="oc-linha rounded-lg border border-gray-200 p-4 {% if l.escondida %}hidden{% endif %}" data-indice="{{ l.i }}">
+          <p class="text-xs font-semibold text-indigo-700 mb-2">Orçamento {{ forloop.counter }}</p>
+          <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+            <div class="col-span-2 md:col-span-2">
+              <label class="block text-xs font-medium text-gray-600 mb-1">Fornecedor</label>
+              <input type="text" name="opcao-{{ l.i }}-fornecedor" value="{{ l.fornecedor }}" maxlength="200" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Nome da empresa">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1">À vista (R$)</label>
+              <input type="text" inputmode="decimal" name="opcao-{{ l.i }}-avista" value="{{ l.avista }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="0,00">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1">Parcelado (total R$)</label>
+              <input type="text" inputmode="decimal" name="opcao-{{ l.i }}-parcelado" value="{{ l.parcelado }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="0,00">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1">Parcelas</label>
+              <input type="number" min="1" max="120" name="opcao-{{ l.i }}-parcelas" value="{{ l.parcelas }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex.: 10">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-600 mb-1">Prazo de entrega</label>
+              <input type="text" name="opcao-{{ l.i }}-prazo" value="{{ l.prazo }}" maxlength="120" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Ex.: 7 dias">
+            </div>
+            <div class="col-span-2 md:col-span-4">
+              <label class="block text-xs font-medium text-gray-600 mb-1">Observação</label>
+              <input type="text" name="opcao-{{ l.i }}-obs" value="{{ l.obs }}" maxlength="500" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Garantia, frete incluso, marca…">
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-medium text-gray-600 mb-1">Arquivo do orçamento (opcional)</label>
+              <input type="file" name="opcao-{{ l.i }}-arquivo" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" class="text-xs w-full">
+            </div>
+          </div>
+          <p class="oc-parcela text-xs text-gray-500 mt-2 hidden"></p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <label class="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+        <input type="checkbox" name="enviar_whatsapp" value="1" checked class="rounded text-indigo-600">
+        <i class="fab fa-whatsapp text-green-600"></i> Mandar agora para o grupo de compras
+      </label>
+      <div class="flex gap-2 justify-end">
+        <a href="{% url 'orcamentos_compras:lista' %}" class="px-4 py-2.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">Cancelar</a>
+        <button class="px-6 py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"><i class="fas fa-paper-plane mr-1.5"></i>Lançar orçamento</button>
+      </div>
+    </div>
+    <input type="hidden" name="enviar_whatsapp" value="0" id="oc-sem-envio" disabled>
+  </form>
+</div>
+<script>
+(function () {
+  'use strict';
+  var form = document.getElementById('oc-form');
+  var mais = document.getElementById('oc-mais');
+  mais.addEventListener('click', function () {
+    var escondida = form.querySelector('.oc-linha.hidden');
+    if (escondida) escondida.classList.remove('hidden');
+    if (!form.querySelector('.oc-linha.hidden')) mais.classList.add('hidden');
+  });
+  function valor(texto) {
+    texto = (texto || '').replace(/[^\d,.]/g, '');
+    if (texto.indexOf(',') >= 0) texto = texto.replace(/\./g, '').replace(',', '.');
+    var n = parseFloat(texto);
+    return isNaN(n) ? null : n;
+  }
+  form.querySelectorAll('.oc-linha').forEach(function (linha) {
+    var i = linha.dataset.indice;
+    var total = linha.querySelector('[name="opcao-' + i + '-parcelado"]');
+    var parcelas = linha.querySelector('[name="opcao-' + i + '-parcelas"]');
+    var info = linha.querySelector('.oc-parcela');
+    function atualizar() {
+      var t = valor(total.value), n = parseInt(parcelas.value, 10);
+      if (t && n > 1) {
+        info.textContent = n + 'x de ' + (t / n).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+        info.classList.remove('hidden');
+      } else { info.classList.add('hidden'); }
+    }
+    total.addEventListener('input', atualizar);
+    parcelas.addEventListener('input', atualizar);
+  });
+  // Caixa desmarcada: manda 0 (sem a caixa o servidor entende "enviar").
+  var caixa = form.querySelector('input[type=checkbox][name=enviar_whatsapp]');
+  var zero = document.getElementById('oc-sem-envio');
+  form.addEventListener('submit', function () { zero.disabled = caixa.checked; });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+{# Sininho: reenvia o pedido pendente para o grupo de compras (`p`, `voltar`). #}
+{% if pode_lancar and p.status == 'PENDENTE' %}
+<form method="post" action="{% url 'orcamentos_compras:acao' p.pk %}" class="inline" onsubmit="return confirm('Reenviar o orçamento #{{ p.pk }} para o grupo de compras?');">
+  {% csrf_token %}<input type="hidden" name="acao" value="reenviar">
+  {% if voltar %}<input type="hidden" name="next" value="lista"><input type="hidden" name="aba" value="{{ aba }}">{% endif %}
+  <button class="relative inline-flex items-center justify-center w-9 h-9 rounded-full border border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100 hover:text-amber-700" title="Ninguém respondeu? Reenviar para o grupo">
+    <i class="fas fa-bell"></i>
+    {% if p.envios > 1 %}<span class="absolute -top-1 -right-1 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">{{ p.envios }}</span>{% endif %}
+  </button>
+</form>
+{% endif %}

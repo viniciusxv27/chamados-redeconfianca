@@ -1,0 +1,4 @@
+{% if p.prioridade == 'URGENTE' %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white"><i class="fas fa-fire"></i>Urgente</span>
+{% elif p.prioridade == 'ALTA' %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-orange-700 border border-orange-200"><i class="fas fa-angles-up"></i>Alta</span>
+{% elif p.prioridade == 'BAIXA' %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fas fa-angle-down"></i>Baixa</span>
+{% else %}<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"><i class="fas fa-minus"></i>Média</span>{% endif %}

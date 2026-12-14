@@ -1,0 +1,226 @@
+"""Telas dos Orçamentos de Compras (/orcamentos-compras/)."""
+import logging
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from . import servicos
+from .models import AcessoCompras, ConfigCompras, PedidoCompra
+from .permissoes import e_superadmin, papel, pode_configurar, pode_lancar, pode_responder, pode_ver
+
+logger = logging.getLogger(__name__)
+User = get_user_model()
+P = PedidoCompra
+
+ABAS = [
+    ('pendentes', 'Aguardando resposta', 'fa-hourglass-half', Q(status=P.PENDENTE)),
+    ('paralisados', 'Paralisados', 'fa-circle-pause', Q(status=P.PARALISADO)),
+    ('aprovados', 'Aprovados', 'fa-circle-check', Q(status=P.APROVADO)),
+    ('negados', 'Negados', 'fa-circle-xmark', Q(status=P.NEGADO)),
+    ('todos', 'Histórico completo', 'fa-clock-rotate-left', Q()),
+]
+
+
+def acesso(view):
+    @login_required
+    @wraps(view)
+    def _view(request, *args, **kwargs):
+        if not pode_ver(request.user):
+            raise Http404('Página não encontrada')
+        return view(request, *args, **kwargs)
+    return _view
+
+
+def _ctx(request, **extra):
+    u = request.user
+    ctx = {'papel': papel(u), 'is_superadmin': e_superadmin(u), 'pode_lancar': pode_lancar(u),
+           'pode_responder': pode_responder(u), 'prioridades': P.PRIORIDADES, 'respostas': P.RESPOSTAS}
+    ctx.update(extra)
+    return ctx
+
+
+@acesso
+def lista(request):
+    aba = request.GET.get('aba') or 'pendentes'
+    filtros = {a[0]: a[3] for a in ABAS}
+    if aba not in filtros:
+        aba = 'pendentes'
+    base = P.objects.all()
+    contagem = {chave: base.filter(q).count() for chave, _, _, q in ABAS}
+    qs = (base.filter(filtros[aba]).select_related('criado_por', 'opcao_aprovada', 'decidido_por')
+          .prefetch_related('opcoes').annotate(n_votos=Count('votos', distinct=True),
+                                               n_obs=Count('observacoes', filter=Q(observacoes__sistema=False),
+                                                           distinct=True)))
+    prioridade = request.GET.get('prioridade') or ''
+    if prioridade in dict(P.PRIORIDADES):
+        qs = qs.filter(prioridade=prioridade)
+    busca = (request.GET.get('q') or '').strip()
+    if busca:
+        qs = qs.filter(Q(titulo__icontains=busca) | Q(descricao__icontains=busca)
+                       | Q(opcoes__fornecedor__icontains=busca)).distinct()
+    pedidos = list(qs)
+    if aba in ('pendentes', 'paralisados'):
+        # Como no Impulso: o mais urgente primeiro, e dentro da prioridade o mais antigo.
+        pedidos.sort(key=lambda p: (P.PESO_PRIORIDADE.get(p.prioridade, 9), p.criado_em))
+    return render(request, 'orcamentos_compras/lista.html', _ctx(
+        request, pedidos=pedidos, aba=aba, abas=ABAS, contagem=contagem, f=request.GET,
+        grupo=ConfigCompras.atual()))
+
+
+@acesso
+def novo(request):
+    if not pode_lancar(request.user):
+        messages.error(request, 'Só o gestor do módulo lança orçamentos.')
+        return redirect('orcamentos_compras:lista')
+    if request.method == 'POST':
+        try:
+            pedido = servicos.criar_pedido(request.POST, request.FILES, request.user)
+        except servicos.Invalido as erro:
+            messages.error(request, str(erro))
+            return render(request, 'orcamentos_compras/novo.html', _ctx(
+                request, dados=request.POST, linhas=_linhas(request.POST)))
+        enviar = request.POST.get('enviar_whatsapp', '1') == '1'
+        if enviar:
+            servicos.enviar_para_o_grupo(pedido)
+            messages.success(request, f'Orçamento #{pedido.pk} lançado e enviado para o grupo de compras.')
+        else:
+            messages.success(request, f'Orçamento #{pedido.pk} lançado (sem enviar para o WhatsApp).')
+        return redirect('orcamentos_compras:detalhe', pk=pedido.pk)
+    return render(request, 'orcamentos_compras/novo.html', _ctx(request, dados=None, linhas=_linhas(None)))
+
+
+def _linhas(dados):
+    """As linhas do formulário (o que voltou do POST fica preenchido); 4 aparecem, o resto no "Mais um"."""
+    linhas = []
+    for i in range(servicos.MAX_OPCOES):
+        l = {'i': i}
+        for campo in ('fornecedor', 'avista', 'parcelado', 'parcelas', 'prazo', 'obs'):
+            l[campo] = (dados.get(f'opcao-{i}-{campo}') or '') if dados else ''
+        l['escondida'] = i >= 4 and not any(l[c] for c in ('fornecedor', 'avista', 'parcelado'))
+        linhas.append(l)
+    return linhas
+
+
+@acesso
+def detalhe(request, pk):
+    pedido = get_object_or_404(P.objects.select_related('criado_por', 'opcao_aprovada', 'decidido_por'), pk=pk)
+    opcoes = list(pedido.opcoes.all())
+    menores = [o.menor_valor for o in opcoes if o.menor_valor is not None]
+    menor = min(menores) if menores else None
+    votos = list(pedido.votos.select_related('user', 'opcao'))
+    meu_voto = next((v for v in votos if v.user_id == request.user.id), None)
+    return render(request, 'orcamentos_compras/detalhe.html', _ctx(
+        request, pedido=pedido, opcoes=opcoes, menor=menor, votos=votos, meu_voto=meu_voto,
+        placar=servicos.placar(pedido), observacoes=pedido.observacoes.select_related('user'),
+        grupo=ConfigCompras.atual()))
+
+
+@acesso
+@require_POST
+def acao(request, pk):
+    pedido = get_object_or_404(P, pk=pk)
+    qual = request.POST.get('acao')
+    u = request.user
+    try:
+        if qual == 'observar':
+            servicos.observar(pedido, u, request.POST.get('texto'))
+            messages.success(request, 'Observação adicionada.')
+        elif qual == 'votar':
+            if not pode_responder(u):
+                raise servicos.Invalido('Só a Diretoria vota.')
+            servicos.votar(pedido, u, request.POST.get('resposta'), request.POST.get('opcao'),
+                           request.POST.get('comentario'))
+            messages.success(request, 'Voto registrado.')
+        elif qual == 'decidir':
+            if not pode_responder(u):
+                raise servicos.Invalido('Só a Diretoria dá a resposta definitiva.')
+            servicos.decidir(pedido, u, request.POST.get('resposta'), request.POST.get('opcao'),
+                             request.POST.get('comentario'))
+            messages.success(request, f'Resposta definitiva: {pedido.get_status_display()}.')
+        elif qual == 'reabrir':
+            if not pode_responder(u):
+                raise servicos.Invalido('Só a Diretoria reabre um orçamento.')
+            servicos.reabrir(pedido, u)
+            messages.success(request, 'O orçamento voltou para "Aguardando resposta".')
+        elif qual == 'reenviar':
+            if not pode_lancar(u):
+                raise servicos.Invalido('Só o gestor do módulo reenvia.')
+            servicos.enviar_para_o_grupo(pedido, lembrete=True)
+            messages.success(request, '🔔 Reenviado para o grupo de compras.')
+        elif qual == 'prioridade':
+            if not (pode_lancar(u) or pode_responder(u)):
+                raise servicos.Invalido('Sem permissão.')
+            nova = request.POST.get('prioridade')
+            if nova not in dict(P.PRIORIDADES):
+                raise servicos.Invalido('Prioridade inválida.')
+            if nova != pedido.prioridade:
+                antiga = pedido.get_prioridade_display()
+                pedido.prioridade = nova
+                pedido.save(update_fields=['prioridade'])
+                servicos.Observacao.objects.create(
+                    pedido=pedido, user=u, sistema=True,
+                    texto=f'Prioridade: {antiga} → {pedido.get_prioridade_display()}.')
+            messages.success(request, 'Prioridade atualizada.')
+        else:
+            raise servicos.Invalido('Ação desconhecida.')
+    except servicos.Invalido as erro:
+        messages.error(request, str(erro))
+    voltar = request.POST.get('next') or ''
+    if voltar == 'lista':
+        aba = request.POST.get('aba') if request.POST.get('aba') in {a[0] for a in ABAS} else 'pendentes'
+        return redirect(f"{reverse('orcamentos_compras:lista')}?aba={aba}")
+    return redirect('orcamentos_compras:detalhe', pk=pk)
+
+
+@acesso
+def configuracoes(request):
+    if not pode_configurar(request.user):
+        messages.error(request, 'Só o SUPERADMIN mexe nas configurações.')
+        return redirect('orcamentos_compras:lista')
+    config = ConfigCompras.atual()
+    if request.method == 'POST':
+        qual = request.POST.get('acao')
+        if qual == 'grupo':
+            jid = (request.POST.get('grupo_digitado') or request.POST.get('grupo_lista') or '').strip()
+            nome_grupo = (request.POST.get('grupo_nome') or '').strip()[:200]
+            if jid and not jid.endswith('@g.us'):
+                messages.error(request, 'O remoteJid de grupo termina em @g.us (ex.: 120363000000000000@g.us).')
+            else:
+                if jid and not nome_grupo:
+                    from .views_grupos import nome_do_grupo
+                    nome_grupo = nome_do_grupo(jid)
+                config.grupo_jid, config.grupo_nome, config.atualizado_por = jid, nome_grupo, request.user
+                config.save()
+                messages.success(request, f'Grupo de compras: {nome_grupo or jid}.' if jid
+                                 else 'Grupo removido: os orçamentos não vão mais para o WhatsApp.')
+        elif qual == 'acesso':
+            valor = request.POST.get('user') or ''
+            pessoa = User.objects.filter(pk=int(valor), is_active=True).first() if valor.isdigit() else None
+            novo_papel = request.POST.get('papel')
+            if not pessoa or novo_papel not in dict(AcessoCompras.PAPEIS):
+                messages.error(request, 'Escolha a pessoa e o papel.')
+            elif e_superadmin(pessoa):
+                messages.info(request, f'{servicos.nome(pessoa)} já é SUPERADMIN e faz tudo no módulo.')
+            else:
+                AcessoCompras.objects.update_or_create(user=pessoa, defaults={'papel': novo_papel,
+                                                                             'liberado_por': request.user})
+                messages.success(request, f'{servicos.nome(pessoa)}: {dict(AcessoCompras.PAPEIS)[novo_papel]}.')
+        elif qual == 'remover':
+            AcessoCompras.objects.filter(pk=request.POST.get('acesso') or 0).delete()
+            messages.success(request, 'Acesso removido.')
+        return redirect('orcamentos_compras:configuracoes')
+    from .views_grupos import grupos_do_whatsapp
+    grupos, erro_grupos = grupos_do_whatsapp(atualizar=request.GET.get('atualizar') == '1')
+    acessos = list(AcessoCompras.objects.select_related('user', 'user__sector'))
+    candidatos = (User.objects.filter(is_active=True).exclude(pk__in=[a.user_id for a in acessos])
+                  .select_related('sector').order_by('first_name', 'last_name'))
+    return render(request, 'orcamentos_compras/configuracoes.html', _ctx(
+        request, config=config, grupos=grupos, erro_grupos=erro_grupos, acessos=acessos, candidatos=candidatos,
+        papeis=AcessoCompras.PAPEIS))

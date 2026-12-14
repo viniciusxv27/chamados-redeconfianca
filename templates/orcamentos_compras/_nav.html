@@ -1,0 +1,17 @@
+{# Cabeçalho do módulo Orçamentos de Compras. #}
+<div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-5">
+  <div class="min-w-0">
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 flex items-center gap-3">
+      <i class="fas fa-cart-shopping text-indigo-600"></i> Orçamentos de Compras
+    </h1>
+    <p class="text-gray-600 mt-1 text-sm">Compare os orçamentos, mande para o grupo de compras e acompanhe a resposta da Diretoria.</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    {% if is_superadmin %}
+    <a href="{% url 'orcamentos_compras:configuracoes' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-gray-200 text-gray-700 text-sm font-medium hover:bg-gray-50"><i class="fas fa-gear"></i> Configurações</a>
+    {% endif %}
+    {% if pode_lancar %}
+    <a href="{% url 'orcamentos_compras:novo' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold"><i class="fas fa-plus"></i> Novo orçamento</a>
+    {% endif %}
+  </div>
+</div>

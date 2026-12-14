@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+
+{% block title %}Configurações — Orçamentos de Compras{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-1 sm:px-2">
+  {% include 'orcamentos_compras/_nav.html' %}
+  <a href="{% url 'orcamentos_compras:lista' %}" class="text-sm text-gray-600 hover:text-gray-900"><i class="fas fa-arrow-left mr-1"></i>Voltar</a>
+
+  <!-- Grupo do WhatsApp -->
+  <form method="post" class="bg-white border border-gray-200 rounded-xl shadow-sm p-5 mt-3 mb-5 space-y-4">
+    {% csrf_token %}<input type="hidden" name="acao" value="grupo">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="font-semibold text-gray-900"><i class="fab fa-whatsapp text-green-600 mr-1.5"></i>Grupo de compras no WhatsApp</h2>
+      <a href="?atualizar=1" class="text-xs text-indigo-700 hover:underline"><i class="fas fa-rotate mr-1"></i>Atualizar lista</a>
+    </div>
+    <p class="text-sm text-gray-600">Cada orçamento lançado vai para este grupo, pelo número do portal (Evolution). O número precisa estar no grupo.</p>
+    {% if config.grupo_jid %}<p class="text-sm">Hoje: <b>{{ config.grupo_nome|default:config.grupo_jid }}</b> <span class="text-xs text-gray-400 font-mono">{{ config.grupo_jid }}</span></p>{% endif %}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Escolher da lista</label>
+        <select name="grupo_lista" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          <option value="">—</option>
+          {% for g in grupos %}<option value="{{ g.id }}" {% if g.id == config.grupo_jid %}selected{% endif %}>{{ g.nome }}{% if g.membros %} ({{ g.membros }}){% endif %}</option>{% endfor %}
+        </select>
+        {% if erro_grupos %}<p class="text-xs text-amber-700 mt-1">Não deu para listar os grupos: {{ erro_grupos }}. Digite o remoteJid ao lado.</p>{% endif %}
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">…ou digitar o remoteJid do grupo</label>
+        <input type="text" name="grupo_digitado" placeholder="120363000000000000@g.us" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono">
+        <input type="text" name="grupo_nome" placeholder="Nome para mostrar (opcional)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-2">
+      </div>
+    </div>
+    <div class="flex justify-end"><button class="px-5 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Salvar grupo</button></div>
+  </form>
+
+  <!-- Pessoas -->
+  <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+    <div class="px-5 py-3 border-b border-gray-100"><h2 class="font-semibold text-gray-900"><i class="fas fa-users text-gray-400 mr-1.5"></i>Quem usa o módulo</h2>
+      <p class="text-xs text-gray-500 mt-0.5"><b>Gestor</b> lança os orçamentos, reenvia pelo sininho e comenta. <b>Diretoria</b> vota, dá a resposta definitiva e comenta. O SUPERADMIN faz tudo.</p></div>
+    <ul class="divide-y divide-gray-100">
+      {% for a in acessos %}
+      <li class="px-5 py-3 flex items-center justify-between gap-3">
+        <div><p class="text-sm font-medium text-gray-800">{{ a.user.get_full_name|default:a.user.email }}</p>
+          <p class="text-[11px] text-gray-400">{{ a.get_papel_display }}{% if a.user.sector %} · {{ a.user.sector.name }}{% endif %}</p></div>
+        <form method="post" onsubmit="return confirm('Tirar o acesso de {{ a.user.get_full_name|default:a.user.email|escapejs }}?');">
+          {% csrf_token %}<input type="hidden" name="acao" value="remover"><input type="hidden" name="acesso" value="{{ a.pk }}">
+          <button class="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 text-xs font-medium hover:bg-red-50"><i class="fas fa-user-minus mr-1"></i>Tirar</button>
+        </form>
+      </li>
+      {% empty %}<li class="px-5 py-5 text-sm text-gray-400 text-center">Ninguém além do SUPERADMIN.</li>{% endfor %}
+    </ul>
+    <form method="post" class="border-t border-gray-100 p-5 grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+      {% csrf_token %}<input type="hidden" name="acao" value="acesso">
+      <div class="md:col-span-2">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Pessoa</label>
+        <select name="user" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          <option value="">Escolha</option>
+          {% for u in candidatos %}<option value="{{ u.pk }}">{{ u.get_full_name|default:u.email }}{% if u.sector %} — {{ u.sector.name }}{% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Papel</label>
+        <select name="papel" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          {% for v, r in papeis %}<option value="{{ v }}">{{ r }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="px-5 py-2 rounded-lg bg-gray-900 text-white text-sm font-semibold hover:bg-gray-800"><i class="fas fa-plus mr-1"></i>Adicionar</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

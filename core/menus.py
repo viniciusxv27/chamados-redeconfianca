@@ -27,6 +27,7 @@ quadro_hc__quadro_hc_menu = menu_por_usuario('quadro_hc.context_processors.quadr
 carreira__carreira_menu = menu_por_usuario('carreira.context_processors.carreira_menu')
 uniformes__uniformes_menu = menu_por_usuario('uniformes.context_processors.uniformes_menu')
 advertencias__advertencias_menu = menu_por_usuario('advertencias.context_processors.advertencias_menu')
+orcamentos_compras__compras_menu = menu_por_usuario('orcamentos_compras.context_processors.compras_menu')
 gestao_metas__gestao_metas_menu = menu_por_usuario('gestao_metas.context_processors.gestao_metas_menu')
 users__comissionamento_menu = menu_por_usuario('users.context_processors_commission.comissionamento_menu')
 

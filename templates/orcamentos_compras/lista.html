@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+
+{% block title %}Orçamentos de Compras{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-1 sm:px-2">
+  {% include 'orcamentos_compras/_nav.html' %}
+
+  {% if not grupo.grupo_jid %}
+  <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+    <i class="fas fa-triangle-exclamation mr-1"></i>Nenhum grupo do WhatsApp escolhido: os orçamentos ficam só no portal.
+    {% if is_superadmin %}<a href="{% url 'orcamentos_compras:configuracoes' %}" class="underline font-medium">Escolher o grupo de compras</a>{% else %}Peça ao SUPERADMIN para escolher o grupo.{% endif %}
+  </div>
+  {% endif %}
+
+  <!-- Abas -->
+  <nav class="flex gap-1 overflow-x-auto border-b border-gray-200 mb-4 -mx-1 px-1" aria-label="Situação">
+    {% for chave, rotulo, icone, q in abas %}
+    <a href="?aba={{ chave }}" class="whitespace-nowrap inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border-b-2 {% if aba == chave %}border-indigo-600 text-indigo-700{% else %}border-transparent text-gray-500 hover:text-gray-700{% endif %}">
+      <i class="fas {{ icone }}"></i>{{ rotulo }}
+      {% for k, n in contagem.items %}{% if k == chave %}<span class="min-w-[1.4rem] px-1.5 py-0.5 rounded-full text-[11px] font-bold {% if chave == 'pendentes' and n %}bg-sky-600 text-white{% else %}bg-gray-100 text-gray-600{% endif %}">{{ n }}</span>{% endif %}{% endfor %}
+    </a>
+    {% endfor %}
+  </nav>
+
+  <form method="get" class="flex flex-wrap gap-2 items-center mb-4">
+    <input type="hidden" name="aba" value="{{ aba }}">
+    <div class="relative flex-1 min-w-[14rem]">
+      <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+      <input type="text" name="q" value="{{ f.q|default:'' }}" placeholder="Buscar por serviço, produto ou fornecedor…"
+             class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg">
+    </div>
+    <select name="prioridade" onchange="this.form.submit()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+      <option value="">Toda prioridade</option>
+      {% for v, r in prioridades %}<option value="{{ v }}" {% if f.prioridade == v %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+    <button class="px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-semibold">Buscar</button>
+  </form>
+
+  <div class="space-y-3">
+    {% for p in pedidos %}
+    <div class="bg-white border rounded-xl shadow-sm p-4 flex flex-col md:flex-row md:items-center gap-3 {% if p.prioridade == 'URGENTE' and p.status == 'PENDENTE' %}border-red-300 ring-1 ring-red-100{% else %}border-gray-200{% endif %}">
+      <a href="{% url 'orcamentos_compras:detalhe' p.pk %}" class="flex-1 min-w-0 group">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-gray-400 font-mono">#{{ p.pk }}</span>
+          {% include 'orcamentos_compras/_prioridade.html' %}
+          {% include 'orcamentos_compras/_status.html' %}
+          {% if p.envio_erro %}<span class="text-[11px] text-red-600" title="{{ p.envio_erro }}"><i class="fab fa-whatsapp"></i> não foi para o grupo</span>{% endif %}
+        </div>
+        <p class="font-semibold text-gray-900 mt-1 group-hover:text-indigo-700 truncate">{{ p.titulo }}</p>
+        <p class="text-xs text-gray-500 mt-0.5">
+          {{ p.opcoes.all|length }} orçamento(s)
+          {% with o=p.opcao_aprovada %}{% if o %} · escolhido: <b class="text-emerald-700">{{ o.fornecedor }}</b>{% endif %}{% endwith %}
+          · por {{ p.criado_por.get_full_name|default:'—' }} · {{ p.criado_em|date:'d/m/Y H:i' }}
+          {% if p.status == 'PENDENTE' %}<span class="text-gray-400">({{ p.criado_em|timesince }})</span>{% endif %}
+        </p>
+      </a>
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="text-xs text-gray-500" title="Votos da Diretoria"><i class="fas fa-check-to-slot mr-1"></i>{{ p.n_votos }}</span>
+        <span class="text-xs text-gray-500" title="Observações"><i class="far fa-comment mr-1"></i>{{ p.n_obs }}</span>
+        {% include 'orcamentos_compras/_sino.html' with voltar=True %}
+        <a href="{% url 'orcamentos_compras:detalhe' p.pk %}" class="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700 hover:bg-gray-50">{% if pode_responder and p.status == 'PENDENTE' %}Responder{% else %}Abrir{% endif %}</a>
+      </div>
+    </div>
+    {% empty %}
+    <div class="bg-white border border-dashed border-gray-300 rounded-xl p-10 text-center text-gray-400">
+      <i class="fas fa-inbox text-3xl mb-2"></i>
+      <p>Nada aqui{% if f.q or f.prioridade %} com esses filtros{% endif %}.</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
