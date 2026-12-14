@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_notas, views_piscofins, views_sangrias
+from . import views, views_notas, views_piscofins, views_piscofins_lote, views_sangrias
 
 app_name = 'contagem_caixa'
 
@@ -27,6 +27,8 @@ urlpatterns = [
     path('pis-cofins/cnpj/', views_piscofins.piscofins_cnpj, name='piscofins_cnpj'),
     path('pis-cofins/ler/', views_piscofins.piscofins_ler, name='piscofins_ler'),
     path('pis-cofins/lancar/', views_piscofins.piscofins_registrar, name='piscofins_registrar'),
+    path('pis-cofins/lancar-varias/', views_piscofins_lote.lancar_varias, name='piscofins_lancar_varias'),
+    path('pis-cofins/fora-varias/', views_piscofins_lote.fora_varias, name='piscofins_fora_varias'),
     path('pis-cofins/<int:pk>/editar/', views_piscofins.piscofins_editar, name='piscofins_editar'),
     path('pis-cofins/<int:pk>/apagar/', views_piscofins.piscofins_apagar, name='piscofins_apagar'),
     path('pis-cofins/sefaz/buscar/', views_piscofins.piscofins_sefaz_buscar, name='piscofins_sefaz_buscar'),

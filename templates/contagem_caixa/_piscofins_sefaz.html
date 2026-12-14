@@ -56,10 +56,10 @@
             </ul>
             </details>
         </div>
-        <div class="flex flex-col items-stretch gap-2">
-        <form method="post" action="{% url 'contagem_caixa:piscofins_importar_chave' %}" class="flex items-center gap-1.5" id="pcImportarChave">
+        <div class="flex flex-col items-stretch gap-2 min-w-0 max-w-full">
+        <form method="post" action="{% url 'contagem_caixa:piscofins_importar_chave' %}" class="flex flex-wrap items-center gap-1.5" id="pcImportarChave">
             {% csrf_token %}
-            <input name="chave" required inputmode="numeric" placeholder="Importar pela chave (44 números)" class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-72 tabular">
+            <input name="chave" required inputmode="numeric" placeholder="Importar pela chave (44 números)" class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-72 max-w-full tabular">
             {% if sefaz_cnpjs_lista|length > 1 %}<select name="cnpj" class="border border-gray-300 rounded-lg px-2 py-2 text-sm max-w-[11rem]" title="CNPJ destinatário da nota">{% for c, f in sefaz_cnpjs_lista %}<option value="{{ c }}">{{ f }}</option>{% endfor %}</select>{% endif %}
             <button class="px-3 py-2 bg-white border border-sky-300 text-sky-700 text-sm font-semibold rounded-lg hover:bg-sky-50 whitespace-nowrap"><i class="fas fa-key mr-1"></i>Importar</button>
         </form>
@@ -133,10 +133,21 @@
         <input type="search" name="q" value="{{ filtro.q }}" placeholder="Emitente, CNPJ, número, chave…"
                class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm sm:w-60">
     </form>
+    {% if notas and sefaz_a_lancar %}
+    <div class="px-4 sm:px-5 py-2 border-b border-gray-100 bg-gray-50 flex items-center gap-3 flex-wrap text-sm" id="plTopo" hidden>
+        <label class="inline-flex items-center gap-2 font-medium text-gray-700 cursor-pointer select-none">
+            <input type="checkbox" id="plTodas" class="w-4 h-4 rounded border-gray-300"> Selecionar todas a lançar desta lista (<span id="plQuantas">0</span>)
+        </label>
+        <span class="text-[12px] text-gray-500">Marque as notas e lance todas de uma vez. Segure Shift para marcar um intervalo.</span>
+    </div>
+    {% endif %}
     {% if notas %}
     <ul class="divide-y divide-gray-100">
         {% for n in notas %}
         <li class="px-4 sm:px-5 py-3 flex items-start gap-3 hover:bg-gray-50 {% if n.situacao == 'CANCELADA' or n.ignorada %}opacity-70{% endif %}">
+            {% if sefaz_a_lancar %}{% if not n.documento_id and not n.ignorada and n.situacao == 'AUTORIZADA' %}<input type="checkbox" class="pl-nota mt-2.5 w-4 h-4 shrink-0 rounded border-gray-300 cursor-pointer" value="{{ n.id }}"
+                   data-valor="{{ n.valor|unlocalize }}" data-numero="{{ n.numero }}" data-nome="{{ n.emitente_nome }}" aria-label="Selecionar NF {{ n.numero }} de {{ n.emitente_nome }}">
+            {% else %}<span class="w-4 shrink-0" aria-hidden="true"></span>{% endif %}{% endif %}
             <span class="mt-0.5 w-9 h-9 shrink-0 rounded-lg flex items-center justify-center {% if n.documento_id %}bg-emerald-50 text-emerald-700{% elif n.situacao == 'CANCELADA' %}bg-red-50 text-red-600{% elif n.ignorada %}bg-gray-100 text-gray-500{% else %}bg-amber-50 text-amber-600{% endif %}">
                 <i class="fas {% if n.documento_id %}fa-check{% elif n.situacao == 'CANCELADA' %}fa-ban{% elif n.ignorada %}fa-eye-slash{% else %}fa-file-invoice{% endif %}"></i>
             </span>
@@ -192,6 +203,8 @@
     </div>
     {% endif %}
 </div>
+
+{% if notas and sefaz_a_lancar %}{% include 'contagem_caixa/_piscofins_lote.html' %}{% endif %}
 
 {% for n in notas %}{% if not n.documento_id and n.situacao != 'CANCELADA' %}
 <form method="post" action="{% url 'contagem_caixa:piscofins_nota_fora' n.id %}" id="pcFora{{ n.id }}" class="hidden">

@@ -37,7 +37,7 @@ ROTULO = dict(PILARES) | {'simcard': 'SIM Card', 'outros': 'Outros'}
 SERVICOS = ['movel', 'fixa', 'seguros', 'sva']
 PRODUTOS = ['smartphone', 'eletronicos', 'essenciais']
 EM_QTD = {'fixa'}
-ICONE = {'movel': 'fa-mobile-screen-button', 'fixa': 'fa-wifi', 'seguros': 'fa-shield-halved', 'sva': 'fa-play',
+ICONE = {'movel': 'fa-mobile-screen-button', 'fixa': 'fa-wifi', 'seguros': 'fa-shield-alt', 'sva': 'fa-play',
          'smartphone': 'fa-mobile', 'eletronicos': 'fa-headphones', 'essenciais': 'fa-plug', 'simcard': 'fa-sim-card'}
 
 MICROS = [('bl_b2c', 'Banda Larga B2C'), ('bl_b2b', 'Banda Larga B2B'), ('movel_b2b', 'Móvel B2B'),
@@ -434,6 +434,9 @@ class Recorte:
     loja: str = ''
     cn: int = 0
     gerente: int = 0
+    # Lista fechada de lojas (a carteira de um coordenador) e o nome que aparece para ela.
+    grupo: tuple = ()
+    nome: str = ''
 
     def lojas(self):
         todas = lojas()
@@ -444,21 +447,24 @@ class Recorte:
             return [self.loja] if self.loja in todas else []
         if self.gerente:
             return list(gerentes().get(self.gerente, {}).get('lojas', []))
+        if self.grupo:
+            return [k for k in self.grupo if k in todas]
         if self.coord:
             return [k for k, x in todas.items() if x['coord'] == self.coord]
         return list(todas)
 
     def filtrar(self, fs):
         if self.cn:
-            return [f for f in fs if f['vend'] == self.cn]
-        if not (self.coord or self.loja or self.gerente):
+            so = set(self.grupo)
+            return [f for f in fs if f['vend'] == self.cn and (not so or f['loja'] in so)]
+        if not (self.coord or self.loja or self.gerente or self.grupo):
             return fs
         ls = set(self.lojas())
         return [f for f in fs if f['loja'] in ls]
 
     @property
     def vazio(self):
-        return not (self.coord or self.loja or self.cn or self.gerente)
+        return not (self.coord or self.loja or self.cn or self.gerente or self.grupo)
 
     def meta(self, mt, pilar):
         if self.cn:
@@ -474,6 +480,8 @@ class Recorte:
             return lojas().get(self.loja, {}).get('nome', self.loja)
         if self.gerente:
             return 'GERENTE ' + gerentes().get(self.gerente, {}).get('nome', '')
+        if self.grupo:
+            return self.nome or f'{len(self.grupo)} LOJAS'
         if self.coord:
             return self.coord
         return 'REDE'

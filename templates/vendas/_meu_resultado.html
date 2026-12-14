@@ -1,0 +1,30 @@
+{% comment %}
+Resumo do resultado na abertura de /vendas/ (vendas/meu_resultado.py): os mesmos cartões de Resultados do Painel
+Diário, no recorte de quem olha — CN o dele, gerente a loja, coordenador a carteira, SUPERADMIN a rede.
+{% endcomment %}
+{% with r=meu_resultado %}
+<details class="pn pc mr" id="meuResultado" data-papel="{{ r.papel }}" open>
+  <summary class="mr-cab">
+    <span class="mr-icone"><i class="fas fa-bullseye"></i></span>
+    <span class="mr-titulo"><b>{{ r.titulo }}</b>
+      <small>{{ r.recorte }}{% if r.lojas %} · {{ r.lojas }} loja{{ r.lojas|pluralize }}{% endif %} · {{ r.mes }} · vendas lançadas no portal até agora</small></span>
+    <a class="pn-btn pri" href="{% url 'vendas:resultado' %}"><i class="fas fa-table"></i> {% if r.papel == 'cn' %}Ver detalhado{% else %}Detalhado por CN{% endif %}</a>
+    <span class="mr-seta" title="Mostrar ou esconder"><i class="fas fa-chevron-down"></i></span>
+  </summary>
+  <div class="mr-corpo">
+    {% if not r.tem_meta %}<p class="pn-ajuda"><i class="fas fa-circle-info"></i>As metas de {{ r.mes }} ainda não foram cadastradas: o vendido e a projeção aparecem, a comparação com a meta não.</p>{% endif %}
+    {% include 'vendas/painel/_blocos.html' with blocos=r.blocos %}
+  </div>
+</details>
+<script>
+(function () {
+    // Quem prefere a tela sem o resumo recolhe uma vez e ele continua recolhido neste aparelho.
+    var d = document.getElementById('meuResultado'), chave = 'vendas-resumo-recolhido';
+    try { if (localStorage.getItem(chave) === '1') d.open = false; } catch (e) {}
+    d.addEventListener('toggle', function (e) {
+        if (e.target !== d) return;
+        try { localStorage.setItem(chave, d.open ? '0' : '1'); } catch (er) {}
+    });
+})();
+</script>
+{% endwith %}

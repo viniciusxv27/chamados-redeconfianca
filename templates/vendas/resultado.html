@@ -1,0 +1,28 @@
+{% extends 'vendas/_base_vendas.html' %}
+{% load static %}
+{% block title %}{{ titulo }} · Vendas{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=3">{% endblock %}
+{% block vd_largura %}max-w-none{% endblock %}
+{% block vd_icone %}fa-bullseye{% endblock %}
+{% block vd_cabecalho %}{{ titulo }}{% endblock %}
+{% block vd_subtitulo %}{% if papel == 'cn' %}O que você vendeu no portal × a sua meta do mês, pilar por pilar.{% else %}Cada CN, pilar por pilar: vendas lançadas no portal × metas do mês.{% endif %}{% endblock %}
+{% block vd_conteudo %}
+<div class="pn pc res" id="pnApp" data-intervalo="60">
+  <div class="pc-cab">
+    <div><span class="pc-rot">Você está vendo</span><b>{{ recorte }}</b></div>
+    <div><span class="pc-rot">Dia</span><b>{{ ref|date:'d/m/Y' }}</b></div>
+    <div><span class="pc-rot">Atualizado às</span><b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>ao vivo</span></div>
+    {% include 'vendas/painel/_legenda.html' %}
+    <button type="button" class="pn-btn" onclick="window.print()"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+  </div>
+  <form class="pn-filtros pc-filtros" method="get" id="pnFiltros">
+    <label class="pn-f-data"><span><i class="fas fa-calendar-day"></i> Dia que quer ver</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
+    {% if op_loja %}<label><span>Loja</span><select name="loja"><option value="">Todas</option>{% for k, n in op_loja %}<option value="{{ k }}" {% if k == f.loja %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    {% if op_cn %}<label><span>CN</span><select name="cn"><option value="">Todos</option>{% for u, n in op_cn %}<option value="{{ u }}" {% if u == f.cn %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    {% if papel != 'cn' and not f.cn %}<label><span>Pilar</span><select name="pilar"><option value="">Todos</option>{% for k, n in op_pilar %}<option value="{{ k }}" {% if k == f.pilar %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    <div class="pn-filtros-acoes"><button type="submit" class="pn-btn pri">Aplicar</button><a class="pn-btn" href="{{ request.path }}">Limpar</a></div>
+  </form>
+  {% include 'vendas/painel/_conteudo.html' %}
+</div>
+{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=2"></script>{% endblock %}

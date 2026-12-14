@@ -39,6 +39,8 @@ urlpatterns = [
     path('parametros/fora-do-portfolio/', views.parametros_fora, name='parametros_fora'),
     path('api/planos-fora/', views.api_planos_fora, name='api_planos_fora'),
 
+    # O resultado de quem olha (CN, loja, carteira ou rede) com o detalhado por CN.
+    path('resultado/', views_painel.resultado, name='resultado'),
     # Painel Diário (D0, espelho do Power BI) e Parciais (D0, espelho do parciais.redeconfianca.com.br).
     path('painel/', views_painel.painel, name='painel'),
     path('painel/<slug:pagina>/', views_painel.painel, name='painel_pagina'),

@@ -1,5 +1,8 @@
 """Painel Diário (/vendas/painel/) e Parciais (/vendas/parciais/): D0, a rede inteira — por enquanto só o SUPERADMIN.
 
+``resultado`` (/vendas/resultado/) é de todo mundo que tem Vendas, mas cada um só vê o que é seu: o CN o dele,
+o gerente a loja, o coordenador a carteira (ver ``meu_resultado``).
+
 Não mostram dado de cliente (nome, CPF, telefone) — só loja, vendedor, item e valor. A tela se atualiza
 sozinha: o JS pede o mesmo endereço com o cabeçalho ``X-Painel-Parcial`` e troca só o miolo.
 """
@@ -12,10 +15,11 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from . import indicadores as ind
+from . import meu_resultado as mr
 from . import painel as pn
 from . import parciais as pc
 from .indicadores import PILARES, Recorte, lojas
-from .permissions import so_superadmin
+from .permissions import exige, so_superadmin
 
 
 # Uma linha em português simples para quem abre a tela (13/12/2026).
@@ -129,6 +133,40 @@ def painel(request, pagina='home'):
         'tem_meta': ctx.mt['existe'],
         'query_base': ('?' + urlencode({k: v for k, v in (('data', params.get('data', '')), ('coord', coord), ('loja', loja),
                                                          ('cn', cn or '')) if v})) if (params.get('data') or coord or loja or cn) else '',
+    })
+
+
+@login_required
+@exige('modulo.ver')
+def resultado(request):
+    """O resultado de quem olha, em detalhe: cartões dos pilares e o detalhado por CN (14/12/2026)."""
+    ref, hoje = _ref(request)
+    pilar = request.GET.get('pilar', '')
+    pilar = pilar if pilar in dict(PILARES) else ''
+    papel, rec = mr.dentro(request.user, ref, hoje, loja=request.GET.get('loja', ''), cn=_int(request.GET.get('cn')))
+    _papel, base = mr.escopo(request.user)
+    loja = rec.loja if papel not in (mr.CN, mr.GERENTE) else ''
+    if not loja and rec.cn and papel not in (mr.CN, mr.GERENTE) and request.GET.get('loja') in base.lojas():
+        loja = request.GET['loja']
+    cn = rec.cn if papel != mr.CN else 0
+    params = {k: v for k, v in (('data', request.GET.get('data', '') and ref.isoformat()), ('loja', loja), ('cn', cn),
+                                ('pilar', pilar)) if v}
+    ctx = pn.Ctx(ref, rec, pilar=pilar, params=params, hoje=hoje)
+    blocos = mr.detalhado(ctx, papel)
+    if cn:
+        blocos.insert(0, {'tipo': 'voltar', 'rot': 'Voltar para todos os CNs', 'q': {**params, 'cn': ''}})
+    _hrefs(blocos, params)
+    L = lojas()
+    op_cn = []
+    if papel != mr.CN:
+        todos = pn.Ctx(ref, Recorte(loja=loja) if loja else base, hoje=hoje)
+        op_cn = [(u, nome) for u, nome, _sub in todos.membros('cn')]
+    return _responder(request, 'vendas/resultado.html', 'vendas/painel/_conteudo.html', {
+        'aba': 'resultado', 'titulo': mr.TITULO[papel], 'papel': papel, 'recorte': rec.rotulo(), 'blocos': blocos,
+        'ref': ref, 'hoje': hoje, 'tem_meta': ctx.mt['existe'], 'mes_nome': ref.strftime('%m/%Y'),
+        'f': {'loja': loja, 'cn': cn, 'pilar': pilar}, 'op_pilar': PILARES, 'op_cn': op_cn,
+        'op_loja': (sorted(((k, L[k]['nome']) for k in base.lojas()), key=lambda x: x[1])
+                    if papel in (mr.COORDENADOR, mr.REDE) else []),
     })
 
 

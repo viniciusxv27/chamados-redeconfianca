@@ -342,3 +342,45 @@ html.dark .pn {
   .pn-kpi { padding: 10px 11px; }
   .pn-kpi b { font-size: 19px; }
 }
+
+/* Resumo do resultado na abertura de /vendas/ (vendas/_meu_resultado.html) */
+.pn.mr { display: block; margin: 0 0 16px; padding: 0; max-width: none; }
+.pn.res { max-width: 1500px; }
+.mr-cab { display: flex; align-items: center; gap: 12px; list-style: none; cursor: pointer; background: var(--card); border-radius: 14px;
+  box-shadow: var(--sombra); padding: 10px 14px; }
+.mr-cab::-webkit-details-marker { display: none; }
+.mr-cab:focus-visible { outline: 2px solid var(--roxo-2); outline-offset: 2px; }
+.mr-icone { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: var(--roxo-cl); color: var(--roxo); font-size: 16px; }
+.mr-titulo { display: grid; min-width: 0; flex: 1; }
+.mr-titulo b { font-size: 15px; font-weight: 800; }
+.mr-titulo small { color: var(--mut); font-size: 12px; }
+.mr-seta { flex: none; color: var(--mut); transition: transform .18s; padding: 6px; }
+.mr[open] .mr-seta { transform: rotate(180deg); }
+.mr-corpo { display: grid; gap: 12px; margin-top: 12px; }
+@media (max-width: 560px) {
+  .mr-cab { flex-wrap: wrap; }
+  .mr-cab .pn-btn { order: 3; flex: 1 1 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .mr-seta { transition: none; } }
+/* resumo e detalhado: 4 cartões por linha (Serviços inteiro numa linha) e o nome do CN sempre à vista na tabela larga */
+.mr .pn-pilares-grade, .res .pn-pilares-grade { grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr)); }
+@media (min-width: 761px) {
+  .mr .pn-card-resumo, .res .pn-card-resumo { grid-template-columns: 70px minmax(0, 1fr); gap: 10px; }
+  .mr .pn-card-resumo .pn-donut, .res .pn-card-resumo .pn-donut { width: 68px; height: 68px; }
+  .mr .pn-card-resumo .pn-donut > div, .res .pn-card-resumo .pn-donut > div { width: 54px; height: 54px; }
+  .mr .pn-card-resumo .pn-donut b, .res .pn-card-resumo .pn-donut b { font-size: 13px; }
+  .mr .pn-card-resumo .pn-donut small, .res .pn-card-resumo .pn-donut small { font-size: 9px; }
+}
+.mr .pn-card-num b, .res .pn-card-num b { white-space: nowrap; }
+.mr .pn-card-num > div, .res .pn-card-num > div { gap: 6px; }
+.mr .pn-card-num span, .res .pn-card-num span { font-size: 11.5px; line-height: 1.2; }
+.mr .pn-card-num .forte b, .res .pn-card-num .forte b { font-size: 18px; }
+.res .pn-tabela td:first-child, .res .pn-tabela th:first-child { position: sticky; left: 0; z-index: 1; min-width: 200px; background-color: var(--card); }
+.res .pn-tabela tr.grupo td:first-child, .res .pn-tabela tbody tr:hover td:first-child { background-image: linear-gradient(var(--roxo-cl), var(--roxo-cl)); }
+.res .pn-tabela tr.total td:first-child { background-color: var(--fundo); }
+.pc-cab > .pn-legenda-cor { display: flex; }
+@media (max-width: 760px) { .res .pn-tabela td:first-child, .res .pn-tabela th:first-child { min-width: 132px; max-width: 150px; white-space: normal; } }
+.res .pn-tabela tbody tr.grupo td { background-image: linear-gradient(var(--roxo-cl), var(--roxo-cl)); }
+.res .pn-tabela td:not(:first-child) { white-space: nowrap; }
+.pn-filtros label { grid-template-columns: minmax(0, 1fr); }
+.pn-filtros label select { width: 100%; min-width: 0; }

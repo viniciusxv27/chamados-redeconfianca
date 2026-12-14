@@ -123,6 +123,7 @@ resto é Tailwind padrão, que o tema escuro do portal já converte.
           <div class="mm-trilho">
             <div class="mm-grupo"><span class="mm-rotulo">Vendas</span><div class="mm-itens">
                 <a href="{% url 'vendas:dashboard' %}" class="vd-tab mm-item{% if aba == 'vendas' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-chart-line"></i><span>Vendas</span></a>
+                <a href="{% url 'vendas:resultado' %}" class="vd-tab mm-item{% if aba == 'resultado' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-bullseye"></i><span>Resultado</span></a>
                 {% if vd_pode.vendas_lancar %}
                 <a href="{% url 'vendas:venda_create' %}" class="vd-tab mm-item{% if aba == 'nova' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-plus"></i><span>Nova venda</span></a>
                 {% endif %}

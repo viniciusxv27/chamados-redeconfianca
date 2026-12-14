@@ -141,6 +141,8 @@ def dashboard(request):
         'aba': 'vendas',
     }
     context.update(_indicadores(qs, request.user))
+    from .meu_resultado import resumo
+    context['meu_resultado'] = resumo(request.user, timezone.localdate())
     return render(request, 'vendas/dashboard.html', context)
 
 

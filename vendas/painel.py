@@ -43,7 +43,7 @@ DESCRICAO = {
     'consultar': 'Consulta venda a venda de serviços e produtos.',
     'oportunidade': 'Base de oportunidades de venda.',
     'attach': 'Acessórios e eletrônicos junto do smartphone.',
-    'detalhado': 'Dia, até a data e mês por loja e por serviço.',
+    'detalhado': 'Dia, até a data e mês por loja, por CN e por serviço.',
     'detalhado-fixas': 'Altas de fibra por tipo, B2B, receita e ticket.',
     'novatos': 'Quem tem até 90 dias de casa: meta, real e evolução.',
     'operacoes': 'CRM, VI (parceiros) e RFM dos clientes.',
@@ -60,7 +60,7 @@ VISOES = {
                     ('consultar-servicos', 'Consultar serviços'), ('consultar-produtos', 'Consultar produtos')],
     'consultar': [('servicos', 'Serviços'), ('produtos', 'Produtos')],
     'attach': [('loja', 'Loja'), ('cn', 'CN'), ('geral', 'Geral'), ('aparelho', 'Aparelho')],
-    'detalhado': [('loja', 'Por loja'), ('servico', 'Por serviço')],
+    'detalhado': [('loja', 'Por loja'), ('cn', 'Por CN'), ('servico', 'Por serviço')],
     'detalhado-fixas': [('loja', 'Por loja'), ('cn', 'Por CN')],
     'operacoes': [('crm', 'CRM'), ('vi', 'VI'), ('rfm', 'RFM')],
 }
@@ -912,6 +912,8 @@ def p_detalhado(ctx, visao):
     visao = visao or 'loja'
     if visao == 'servico':
         return _detalhado_servico(ctx)
+    if visao == 'cn':
+        return [_cab_du(ctx)] + detalhado_por_cn(ctx)
     pilares = [ctx.pilar] if ctx.pilar in TODOS else TODOS
     L = lojas()
     res = {r['chave']: r for r in ctx.resumo('loja', pilares)}
@@ -930,6 +932,63 @@ def p_detalhado(ctx, visao):
         tb = tabela(f'{ROTULO[p]} por loja', cols, [], larga=True)
         tb['linhas'] = linhas
         tb['total'] = _linha_det('Total', p, t, 'total')
+        blocos.append(tb)
+    return blocos
+
+
+def detalhado_por_cn(ctx):
+    """Cada CN do recorte: o % de todos os pilares numa tabela e, pilar a pilar, dia, até a data, projeção e mês.
+
+    Usado no Painel Diário (Detalhado · Por CN) e em /vendas/resultado/ (14/12/2026). Clicar no CN abre só ele.
+    """
+    pilares = [ctx.pilar] if ctx.pilar in TODOS else TODOS
+    L, no_recorte = lojas(), set(ctx.lojas_rec)
+    cns = [r for r in ctx.resumo('cn', pilares)
+           if any(r['s'][p]['n'] or r['c'][p]['meta'] is not None for p in pilares)]
+    por_loja = defaultdict(list)
+    for r in cns:
+        loja = ctx.cn_info[r['chave']]['loja']
+        por_loja[loja if loja in no_recorte else ''].append(r)
+    ordem = sorted((k for k in por_loja if k), key=lambda k: L[k]['nome']) + ([''] if '' in por_loja else [])
+    das_lojas = {r['chave']: r for r in ctx.resumo('loja', pilares)} if not ctx.rec.cn else {}
+    total = ctx.total(pilares)
+
+    def abre(r):
+        return {**{k: v for k, v in ctx.p.items() if k != 'cn'}, 'cn': r['chave']}
+
+    blocos = []
+    if len(pilares) > 1:
+        linhas = []
+        for k in ordem:
+            if len(ordem) > 1:
+                cels = [P(das_lojas[k]['c'][p]['ating_ate']) if k in das_lojas else C('') for p in pilares]
+                linhas.append({'cels': [C(L[k]['nome'] if k else 'DE OUTRA LOJA', 'nome')] + cels, 'cls': 'grupo'})
+            for r in por_loja[k]:
+                linhas.append({'cels': [C(r['nome'], 'nome')] + [P(r['c'][p]['ating_ate']) for p in pilares],
+                               'cls': 'filho' if len(ordem) > 1 else '', 'q': abre(r)})
+        tb = tabela('Todos os pilares por CN', [('Loja / CN' if len(ordem) > 1 else 'CN', 'txt')]
+                    + [(ROTULO[p], 'num') for p in pilares], [], id='quadro-cn',
+                    total=[C('Total', 'nome')] + [P(total[p]['ating_ate']) for p in pilares],
+                    sub='Quanto cada CN já fez da meta até a data (meta do mês ÷ dias úteis × dias que já passaram). '
+                        'Clique no nome para abrir só ele.')
+        tb['linhas'] = linhas
+        blocos.append(tb)
+    for p in pilares:
+        linhas = []
+        for k in ordem:
+            deste = [r for r in por_loja[k] if r['s'][p]['n'] or r['c'][p]['meta'] is not None]
+            if not deste:
+                continue
+            if len(ordem) > 1:
+                linhas.append(_linha_det(L[k]['nome'], p, das_lojas[k]['c'][p], 'grupo') if k in das_lojas
+                              else {'cels': [C('DE OUTRA LOJA', 'nome')] + [C('')] * (len(COLS_DET) - 1), 'cls': 'grupo'})
+            for r in sorted(deste, key=lambda r: -(r['c'][p]['ating_ate'] if r['c'][p]['ating_ate'] is not None else -1)):
+                linhas.append({**_linha_det(r['nome'], p, r['c'][p], 'filho' if len(ordem) > 1 else ''), 'q': abre(r)})
+        tb = tabela(f'{ROTULO[p]} por CN', [('Loja / CN' if len(ordem) > 1 else 'CN', 'txt')] + COLS_DET[1:], [], larga=True,
+                    vazio='Ninguém com meta ou venda deste pilar no mês.')
+        tb['linhas'] = linhas
+        if linhas:
+            tb['total'] = _linha_det('Total', p, total[p], 'total')
         blocos.append(tb)
     return blocos
 
@@ -960,7 +1019,7 @@ def _detalhado_servico(ctx):
             nome = f'   {sub}' + (f' · {serv}' if serv else '')
             linhas.append({'cels': [C(nome, 'nome'), C(brl(sd['valor']), 'num'), C(num(sd['n']), 'num'), '', '',
                                     C(brl(sm['valor']), 'num'), C(num(sm['n']), 'num'), '', '', ''], 'cls': 'filho'})
-    return [_cab_du(ctx), tabela('Receita da rede por serviço',
+    return [_cab_du(ctx), tabela('Receita por serviço',
                                  [('Pilar · subpilar · serviço', 'txt'), ('Real do dia', 'num'), ('Volume dia', 'num'),
                                   ('Meta do dia', 'num'), ('Ating. dia', 'num'), ('Real até a data', 'num'),
                                   ('Volume', 'num'), ('Meta até a data', 'num'), ('Ating.', 'num'), ('Faltam', 'num')],
@@ -1107,6 +1166,6 @@ FILTROS = {
     'historico': ['coord', 'loja', 'cn'], 'produtividade': ['coord', 'loja'], 'bsc': ['coord', 'loja', 'classe'],
     'desafios': ['coord', 'loja'], 'matinal': ['coord'], 'zerados': ['coord', 'loja'], 'conferencia': ['coord', 'loja', 'cn', 'pilar'],
     'consultar': ['coord', 'loja', 'cn', 'pilar'], 'oportunidade': [], 'attach': ['coord', 'loja', 'cn'],
-    'detalhado': ['coord', 'loja', 'pilar'], 'detalhado-fixas': ['coord', 'loja'], 'novatos': ['coord', 'loja', 'pilar'],
+    'detalhado': ['coord', 'loja', 'cn', 'pilar'], 'detalhado-fixas': ['coord', 'loja'], 'novatos': ['coord', 'loja', 'pilar'],
     'operacoes': ['coord', 'loja'],
 }

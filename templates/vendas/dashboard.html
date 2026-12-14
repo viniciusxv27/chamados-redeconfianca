@@ -31,7 +31,11 @@
 {% endif %}
 {% endblock %}
 
+{% block vd_css %}{% if meu_resultado %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=3">{% endif %}{% endblock %}
+
 {% block vd_conteudo %}
+
+{% if meu_resultado %}{% include 'vendas/_meu_resultado.html' %}{% endif %}
 
 {# ── Indicadores ── #}
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">

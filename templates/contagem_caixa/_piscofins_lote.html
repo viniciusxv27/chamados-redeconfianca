@@ -1,0 +1,244 @@
+{% comment %}
+Lançar várias notas da SEFAZ de uma vez (contagem_caixa/views_piscofins_lote.py): a barra que aparece ao marcar
+notas e a janela com as opções, o andamento e o resultado nota a nota. Manda em pedaços de 10.
+{% endcomment %}
+<style>
+    #plTopo[hidden], #plJanela [hidden] { display:none !important; }
+    .pl-barra { position:fixed; left:50%; bottom:18px; transform:translate(-50%, 140%); z-index:40; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+        max-width:calc(100vw - 24px); background:#111827; color:#fff; border-radius:16px; padding:10px 14px; box-shadow:0 14px 34px rgba(0,0,0,.28);
+        visibility:hidden; transition:transform .2s ease, visibility .2s; }
+    .pl-barra.aberta { transform:translate(-50%, 0); visibility:visible; }
+    .pl-barra b { font-variant-numeric:tabular-nums; }
+    .pl-barra button { border-radius:10px; padding:8px 14px; font-size:13px; font-weight:600; white-space:nowrap; }
+    .pl-ok { background:#059669; color:#fff; } .pl-ok:hover { background:#047857; }
+    .pl-sec { background:rgba(255,255,255,.12); color:#fff; } .pl-sec:hover { background:rgba(255,255,255,.2); }
+    #plJanela { width:min(620px, calc(100vw - 24px)); max-height:calc(100vh - 40px); border:0; border-radius:18px; padding:0; box-shadow:0 24px 60px rgba(0,0,0,.35); }
+    #plJanela::backdrop { background:rgba(17,24,39,.5); }
+    html.dark #plJanela { background:var(--tema-superficie); color:var(--tema-texto); }
+    .pl-trilho { height:8px; border-radius:99px; background:#E5E7EB; overflow:hidden; } html.dark .pl-trilho { background:var(--tema-superficie-3); }
+    .pl-trilho i { display:block; height:100%; width:0; background:#059669; transition:width .25s ease; }
+    @media (max-width:640px) { .pl-barra { left:12px; right:12px; transform:translateY(140%); justify-content:center; } .pl-barra.aberta { transform:none; } }
+    @media (prefers-reduced-motion:reduce) { .pl-barra, .pl-trilho i { transition:none; } }
+</style>
+
+<div class="pl-barra" id="plBarra" role="region" aria-label="Notas selecionadas" aria-live="polite">
+    <span class="text-sm"><b id="plN">0</b> <span id="plNRot">notas</span> · <b id="plSoma">R$ 0,00</b></span>
+    <button type="button" class="pl-ok" id="plAbrir"><i class="fas fa-check-double mr-1"></i>Lançar selecionadas</button>
+    <button type="button" class="pl-sec" id="plFora">Fora do PIS/Cofins</button>
+    <button type="button" class="pl-sec" id="plLimpar" title="Desmarcar todas" aria-label="Desmarcar todas"><i class="fas fa-xmark"></i></button>
+</div>
+
+<dialog id="plJanela" aria-labelledby="plTitulo">
+    <form method="dialog" id="plForm" class="p-5 text-sm text-gray-700">
+        {% csrf_token %}
+        <div class="flex items-start justify-between gap-3 mb-4">
+            <div>
+                <h2 class="text-base font-bold text-gray-900" id="plTitulo">Lançar notas</h2>
+                <p class="text-[12px] text-gray-500 mt-0.5" id="plResumo"></p>
+            </div>
+            <button type="button" id="plFechar" class="text-gray-400 hover:text-gray-600" aria-label="Fechar"><i class="fas fa-xmark"></i></button>
+        </div>
+
+        <div id="plOpcoes">
+            <p class="text-[12px] text-gray-600 mb-3">Cada nota entra com o próprio fornecedor, número, emissão e valor, e o XML dela vai como arquivo.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="block">
+                    <span class="block text-[11px] font-semibold text-gray-500 mb-1">Mês de competência</span>
+                    <select id="plCompModo" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="">O de cada nota</option><option value="um">Um mês só para todas</option>
+                    </select>
+                    <input type="month" name="competencia" id="plComp" value="{{ competencia|date:'Y-m' }}" max="{{ competencia_atual|date:'Y-m' }}" disabled hidden
+                           aria-label="Mês de competência de todas" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-2">
+                </label>
+                <label class="block">
+                    <span class="block text-[11px] font-semibold text-gray-500 mb-1">Loja / unidade</span>
+                    <select name="loja" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="">— (geral)</option>
+                        {% for l in lojas_todas %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}
+                    </select>
+                </label>
+            </div>
+            {% if pode_titulos %}
+            <div class="mt-4 rounded-xl border border-gray-200 p-3">
+                <label class="flex items-center gap-2 font-semibold text-gray-800 cursor-pointer">
+                    <input type="checkbox" name="gerar_titulos" value="1" id="plPagar" class="rounded border-gray-300">
+                    <i class="fas fa-file-invoice-dollar text-emerald-600"></i>Gerar também as contas a pagar
+                </label>
+                <div id="plPagarCampos" hidden class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="block sm:col-span-2">
+                        <span class="block text-[11px] font-semibold text-gray-500 mb-1">Plano de contas *</span>
+                        <select name="plano" data-obrigatorio class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="">Escolha…</option>{% for p in planos %}<option value="{{ p.id }}">{{ p.codigo }} {{ p.nome }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="block text-[11px] font-semibold text-gray-500 mb-1">Forma de pagamento *</span>
+                        <select name="forma" data-obrigatorio class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="">Escolha…</option>{% for v, r in formas_titulo %}<option value="{{ v }}">{{ r }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="block text-[11px] font-semibold text-gray-500 mb-1">Vencimento de quem não traz parcelas *</span>
+                        <input type="date" name="vencimento" data-obrigatorio class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                    </label>
+                    <p class="sm:col-span-2 text-[11px] text-gray-500">A NF-e com parcelas usa os vencimentos e valores dela: uma conta por parcela.</p>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <div id="plAndamento" hidden class="mt-1">
+            <div class="flex justify-between text-[12px] mb-1"><span id="plFase" role="status">Lançando…</span><b id="plConta" class="tabular-nums"></b></div>
+            <div class="pl-trilho"><i id="plTrilho"></i></div>
+            <div id="plFalhas" hidden class="mt-4">
+                <p class="font-semibold text-amber-700 mb-1"><i class="fas fa-triangle-exclamation mr-1"></i>Não entraram</p>
+                <ul id="plListaFalhas" class="max-h-56 overflow-y-auto divide-y divide-gray-100 text-[12px] pr-1"></ul>
+            </div>
+        </div>
+        <p id="plErro" class="text-red-600 text-[13px] mt-3" role="alert"></p>
+        <div class="flex justify-end gap-2 mt-4">
+            <button type="button" id="plCancelar" class="px-4 py-2 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 font-medium">Cancelar</button>
+            <button type="submit" id="plEnviar" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-60">Lançar</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+(function () {
+    const PEDACO = 10;
+    const $ = function (id) { return document.getElementById(id); };
+    const caixas = Array.from(document.querySelectorAll('.pl-nota'));
+    const topo = $('plTopo'), todas = $('plTodas'), barra = $('plBarra'), janela = $('plJanela'), form = $('plForm');
+    if (!caixas.length) return;
+    topo.hidden = false;
+    $('plQuantas').textContent = caixas.length;
+    const csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
+    let ocupado = false, terminou = false, ultima = null;
+
+    function marcadas() { return caixas.filter(function (c) { return c.checked; }); }
+    function reais(v) { return v.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}); }
+    function soma(l) { return l.reduce(function (s, c) { return s + Math.round(Number(c.dataset.valor) * 100); }, 0) / 100; }
+    function plural(n) { return n + (n === 1 ? ' nota' : ' notas'); }
+    function atualizar() {
+        const m = marcadas();
+        $('plN').textContent = m.length;
+        $('plNRot').textContent = m.length === 1 ? 'nota' : 'notas';
+        $('plSoma').textContent = reais(soma(m));
+        barra.classList.toggle('aberta', m.length > 0);
+        todas.checked = m.length === caixas.length;
+        todas.indeterminate = m.length > 0 && m.length < caixas.length;
+        caixas.forEach(function (c) { c.closest('li').classList.toggle('bg-emerald-50', c.checked); });
+    }
+    todas.addEventListener('change', function () { caixas.forEach(function (c) { c.checked = todas.checked; }); atualizar(); });
+    caixas.forEach(function (c, i) {
+        c.addEventListener('click', function (e) {
+            if (e.shiftKey && ultima !== null) {
+                for (let j = Math.min(i, ultima); j <= Math.max(i, ultima); j++) caixas[j].checked = c.checked;
+            }
+            ultima = i;
+            atualizar();
+        });
+    });
+    $('plLimpar').addEventListener('click', function () { caixas.forEach(function (c) { c.checked = false; }); atualizar(); });
+
+    async function mandar(url, dados) {
+        const r = await fetch(url, {method: 'POST', body: dados, credentials: 'same-origin',
+                                    headers: {'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}});
+        let j = null;
+        try { j = await r.json(); } catch (e) { /* página de erro no lugar do JSON */ }
+        if (!j) throw new Error('O servidor não respondeu como esperado. Atualize a página e confira o que já entrou.');
+        if (!j.ok) throw new Error(j.erro || 'Não deu para concluir.');
+        return j;
+    }
+
+    $('plFora').addEventListener('click', async function () {
+        const m = marcadas();
+        if (ocupado || !m.length || !confirm('Marcar ' + plural(m.length) + ' como fora do PIS/Cofins? Elas saem da lista "a lançar" e podem voltar depois.')) return;
+        ocupado = true;
+        const d = new FormData();
+        m.forEach(function (c) { d.append('notas', c.value); });
+        try { await mandar('{% url "contagem_caixa:piscofins_fora_varias" %}', d); location.reload(); }
+        catch (e) { ocupado = false; alert(e.message); }
+    });
+
+    // ── Janela ──
+    const modo = $('plCompModo'), comp = $('plComp'), pagar = $('plPagar');
+    modo.addEventListener('change', function () { comp.hidden = comp.disabled = !modo.value; comp.required = !!modo.value; });
+    if (pagar) pagar.addEventListener('change', function () {
+        $('plPagarCampos').hidden = !pagar.checked;
+        $('plPagarCampos').querySelectorAll('[data-obrigatorio]').forEach(function (el) { el.required = pagar.checked; });
+    });
+    $('plAbrir').addEventListener('click', function () {
+        const m = marcadas();
+        $('plTitulo').textContent = 'Lançar ' + plural(m.length);
+        $('plResumo').textContent = 'Total de ' + reais(soma(m));
+        $('plEnviar').textContent = 'Lançar ' + plural(m.length);
+        $('plErro').textContent = '';
+        janela.showModal();
+    });
+    function fechar() {
+        if (ocupado) return;
+        if (terminou) { location.reload(); return; }
+        janela.close();
+    }
+    $('plFechar').addEventListener('click', fechar);
+    $('plCancelar').addEventListener('click', fechar);
+    janela.addEventListener('cancel', function (e) { e.preventDefault(); fechar(); });
+    window.addEventListener('beforeunload', function (e) { if (ocupado) { e.preventDefault(); e.returnValue = ''; } });
+
+    form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (ocupado || terminou) return;
+        const m = marcadas(), base = new FormData(form);
+        if (!m.length) return;
+        ocupado = true;
+        $('plErro').textContent = '';
+        $('plOpcoes').hidden = true;
+        $('plAndamento').hidden = false;
+        $('plEnviar').disabled = $('plCancelar').disabled = true;
+        let feitas = 0, entraram = 0, contas = 0, falhas = 0, erro = '';
+        const total = m.length;
+        function andar() {
+            $('plConta').textContent = feitas + ' de ' + total;
+            $('plTrilho').style.width = Math.round(feitas / total * 100) + '%';
+        }
+        andar();
+        for (let i = 0; i < total && !erro; i += PEDACO) {
+            const parte = m.slice(i, i + PEDACO), dados = new FormData();
+            base.forEach(function (v, k) { if (k !== 'csrfmiddlewaretoken') dados.append(k, v); });
+            parte.forEach(function (c) { dados.append('notas', c.value); });
+            try {
+                const j = await mandar('{% url "contagem_caixa:piscofins_lancar_varias" %}', dados);
+                j.resultados.forEach(function (r) {
+                    feitas++;
+                    const c = parte.find(function (x) { return x.value === String(r.id); });
+                    if (r.ok) { entraram++; contas += r.titulos; c.checked = false; return; }
+                    falhas++;
+                    const li = document.createElement('li'), b = document.createElement('b');
+                    li.className = 'py-1.5';
+                    b.textContent = 'NF ' + c.dataset.numero + ' · ' + c.dataset.nome;
+                    li.append(b, ': ' + r.motivo);
+                    $('plListaFalhas').append(li);
+                    $('plFalhas').hidden = false;
+                });
+                andar();
+            } catch (ex) { erro = ex.message; }
+        }
+        ocupado = false;
+        $('plCancelar').disabled = false;
+        if (erro && !feitas) {                                  // nada entrou: volta às opções para corrigir
+            $('plErro').textContent = erro;
+            $('plOpcoes').hidden = false;
+            $('plAndamento').hidden = true;
+            $('plEnviar').disabled = false;
+            return;
+        }
+        terminou = true;
+        $('plFase').textContent = (entraram === 1 ? '1 nota lançada' : entraram + ' notas lançadas') + (contas ? ' e ' + contas + (contas === 1 ? ' conta a pagar criada' : ' contas a pagar criadas') : '') + '.';
+        if (erro) $('plErro').textContent = erro + ' Faltaram ' + (total - feitas) + '.';
+        $('plEnviar').hidden = true;
+        $('plCancelar').textContent = 'Fechar e atualizar a lista';
+    });
+    atualizar();
+})();
+</script>

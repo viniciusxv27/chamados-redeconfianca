@@ -366,6 +366,10 @@ def _contexto_sefaz(request, competencia):
     if visao != 'sefaz':
         return contexto
     sincronizacoes = {s.cnpj: s for s in SincronizacaoDFe.objects.all()}
+    from financeiro.permissoes import pode
+    if pode(request.user, 'pagar.editar'):
+        from financeiro.models import PlanoConta
+        contexto['planos'] = PlanoConta.objects.filter(ativa=True, analitica=True, tipo='DESPESA')
     contexto.update({
         'nf_situacao': situacao,
         'nf_doc': tipo_doc,
