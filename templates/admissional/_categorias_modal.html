@@ -1,0 +1,219 @@
+{% comment %}
+Modal "Editar ou excluir" das categorias do cadastro (Empresa de contratação e Cargo), usado
+nas telas de criação e pré-cadastro de usuário. Abre com abrirCategoriasCadastro('EMPRESA'|'CARGO').
+Renomear troca o nome em todos os cadastros que o usam; excluir pede para mover esses cadastros
+para outra opção ou deixar o campo vazio (admissional/categorias.py). Tudo confirmado aqui dentro.
+{% endcomment %}
+<div id="catCadModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="catCadTitulo">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-xl max-h-[90dvh] flex flex-col">
+        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <h3 id="catCadTitulo" class="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                    <i class="fas fa-tags text-primary"></i><span data-cat-rotulo>Categorias</span>
+                </h3>
+                <p class="text-xs text-gray-500 mt-0.5">Renomear muda o nome em todos os cadastros que usam a opção. Excluir pede o que fazer com eles.</p>
+            </div>
+            <button type="button" data-cat-fechar class="text-gray-400 hover:text-gray-600 p-1" aria-label="Fechar"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="px-5 pt-3">
+            <div class="relative">
+                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                <input type="search" data-cat-busca placeholder="Procurar..." autocomplete="off"
+                       class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent">
+            </div>
+            <div data-cat-aviso class="hidden mt-3 text-sm rounded-lg px-3 py-2"></div>
+        </div>
+        <div data-cat-lista class="flex-1 overflow-y-auto px-5 py-3 divide-y divide-gray-100 min-h-[8rem]">
+            <p class="text-sm text-gray-500 py-6 text-center"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando...</p>
+        </div>
+        <!-- Confirmação (renomear / excluir): substitui a lista enquanto aberta -->
+        <div data-cat-confirma class="hidden flex-1 overflow-y-auto px-5 py-4"></div>
+    </div>
+</div>
+<datalist id="catCadOpcoes"></datalist>
+<script>
+(function () {
+    var URL_BASE = '{% url "admissional_categorias" "TIPO" %}';
+    var modal = document.getElementById('catCadModal');
+    var lista = modal.querySelector('[data-cat-lista]');
+    var confirma = modal.querySelector('[data-cat-confirma]');
+    var busca = modal.querySelector('[data-cat-busca]');
+    var aviso = modal.querySelector('[data-cat-aviso]');
+    var estado = {tipo: '', itens: [], pode: false};
+
+    function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
+    function url(sufixo) { return URL_BASE.replace('TIPO', estado.tipo) + (sufixo || ''); }
+    function csrf() {
+        var i = document.querySelector('[name=csrfmiddlewaretoken]');
+        if (i) return i.value;
+        var m = document.cookie.match(/csrftoken=([^;]+)/); return m ? m[1] : '';
+    }
+    function mostrarAviso(texto, tipo) {
+        aviso.className = 'mt-3 text-sm rounded-lg px-3 py-2 ' + (tipo === 'erro'
+            ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200');
+        aviso.innerHTML = '<i class="fas ' + (tipo === 'erro' ? 'fa-exclamation-circle' : 'fa-check-circle') + ' mr-1"></i>' + esc(texto);
+    }
+    function usos(n) { return n === 1 ? '1 cadastro' : n + ' cadastros'; }
+
+    function desenhar() {
+        confirma.classList.add('hidden'); lista.classList.remove('hidden'); busca.parentNode.classList.remove('hidden');
+        var termo = busca.value.trim().toLowerCase();
+        var itens = estado.itens.filter(function (i) { return !termo || i.nome.toLowerCase().indexOf(termo) >= 0; });
+        if (!itens.length) {
+            lista.innerHTML = '<p class="text-sm text-gray-500 py-6 text-center">' + (termo ? 'Nada encontrado.' : 'Nenhuma opção criada ainda.') + '</p>';
+            return;
+        }
+        lista.innerHTML = itens.map(function (i) {
+            var selo = i.so_sugestao
+                ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500" title="Vem das notas fiscais/PIS-Cofins; nenhum cadastro usa">só sugestão</span>'
+                : '<span class="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">' + usos(i.usos) + '</span>';
+            var botoes = !estado.pode ? '' :
+                (i.so_sugestao ? '' : '<button type="button" data-cat-editar="' + esc(i.chave) + '" class="p-2 text-gray-500 hover:text-primary" title="Editar nome"><i class="fas fa-pen"></i></button>') +
+                '<button type="button" data-cat-excluir="' + esc(i.chave) + '" class="p-2 text-gray-500 hover:text-red-600" title="Excluir"><i class="fas fa-trash-alt"></i></button>';
+            return '<div class="py-2 flex items-center gap-2" data-cat-linha="' + esc(i.chave) + '">' +
+                '<span class="flex-1 min-w-0 text-sm text-gray-900 truncate" title="' + esc(i.nome) + '">' + esc(i.nome) + '</span>' +
+                selo + '<span class="flex items-center">' + botoes + '</span></div>';
+        }).join('');
+    }
+
+    function achar(chave) { return estado.itens.filter(function (i) { return i.chave === chave; })[0]; }
+
+    function carregar() {
+        lista.innerHTML = '<p class="text-sm text-gray-500 py-6 text-center"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando...</p>';
+        return fetch(url(), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+            if (!d.ok) { lista.innerHTML = '<p class="text-sm text-red-600 py-6 text-center">' + esc(d.erro || 'Não deu para carregar.') + '</p>'; return; }
+            estado.itens = d.itens; estado.pode = d.pode_editar;
+            modal.querySelector('[data-cat-rotulo]').textContent = 'Editar ou excluir: ' + d.rotulo;
+            desenhar();
+        }).catch(function () { lista.innerHTML = '<p class="text-sm text-red-600 py-6 text-center">Sem conexão. Tente de novo.</p>'; });
+    }
+
+    // Depois de mudar: a tela de cadastro passa a sugerir os nomes novos.
+    function atualizarTela(antigo, novo) {
+        var nomes = estado.itens.map(function (i) { return i.nome; });
+        if (estado.tipo === 'EMPRESA') {
+            var dl = document.getElementById('empresasContratacao');
+            var campo = document.getElementById('empresa_contratacao');
+            if (!dl && campo) { dl = document.createElement('datalist'); dl.id = 'empresasContratacao'; campo.parentNode.appendChild(dl); campo.setAttribute('list', dl.id); }
+            if (dl) dl.innerHTML = nomes.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
+            if (campo && antigo && campo.value.trim().toLowerCase() === antigo.toLowerCase()) campo.value = novo || '';
+        } else {
+            var sel = document.getElementById('job_title_select');
+            var input = document.getElementById('job_title');
+            if (sel) {
+                var atual = sel.value === antigo ? (novo || '') : sel.value;
+                var html = '<option value="">Selecione o cargo...</option>' + nomes.filter(function (n) { return estado.itens.filter(function (i) { return i.nome === n && !i.so_sugestao; }).length; })
+                    .map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') +
+                    '<option value="__novo__">+ Outro (digitar novo cargo)</option>';
+                sel.innerHTML = html;
+                if (atual && atual !== '__novo__') { sel.value = atual; }
+                else if (atual === '__novo__') { sel.value = '__novo__'; }
+                if (sel.value !== '__novo__' && input) input.value = sel.value;
+            } else if (input && antigo && input.value.trim().toLowerCase() === antigo.toLowerCase()) {
+                input.value = novo || '';
+            }
+        }
+    }
+
+    function enviar(caminho, campos, antigo, novo, okMsg) {
+        var corpo = new FormData();
+        Object.keys(campos).forEach(function (k) { corpo.append(k, campos[k]); });
+        corpo.append('csrfmiddlewaretoken', csrf());
+        var botao = confirma.querySelector('[data-cat-ok]');
+        if (botao) { botao.disabled = true; botao.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Salvando...'; }
+        return fetch(url(caminho), {method: 'POST', body: corpo, credentials: 'same-origin'})
+            .then(function (r) { return r.json(); }).then(function (d) {
+                if (!d.ok) { mostrarAviso(d.erro || 'Não deu certo.', 'erro'); if (botao) { botao.disabled = false; botao.textContent = 'Tentar de novo'; } return; }
+                estado.itens = d.itens;
+                atualizarTela(antigo, typeof novo === 'function' ? novo(d) : novo);
+                mostrarAviso(okMsg(d), 'ok');
+                desenhar();
+            }).catch(function () { mostrarAviso('Sem conexão. Nada foi alterado.', 'erro'); if (botao) botao.disabled = false; });
+    }
+
+    function abrirConfirmacao(html) {
+        lista.classList.add('hidden'); busca.parentNode.classList.add('hidden');
+        confirma.innerHTML = html; confirma.classList.remove('hidden');
+        var f = confirma.querySelector('input[type=text]'); if (f) { f.focus(); f.select(); }
+    }
+
+    function editar(i) {
+        aviso.classList.add('hidden');
+        abrirConfirmacao(
+            '<p class="text-sm text-gray-700 mb-3">Novo nome para <b>' + esc(i.nome) + '</b> <span class="text-gray-500">(' + usos(i.usos) + ')</span>:</p>' +
+            '<input type="text" data-cat-novo maxlength="' + (estado.tipo === 'EMPRESA' ? 150 : 100) + '" value="' + esc(i.nome) + '" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">' +
+            '<p data-cat-junta class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-2"></p>' +
+            '<p class="text-xs text-gray-500 mt-2"><i class="fas fa-info-circle mr-1"></i>O nome muda nos ' + usos(i.usos) + ' e fica no histórico de cada colaborador.' +
+            (estado.tipo === 'CARGO' ? ' Telas que separam pessoas pelo cargo (comissão, quadro HC) passam a ver o nome novo.' : '') + '</p>' +
+            '<div class="flex justify-end gap-2 mt-4"><button type="button" data-cat-voltar class="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Cancelar</button>' +
+            '<button type="button" data-cat-ok class="px-4 py-2 rounded-lg bg-primary text-white hover:bg-orange-600 text-sm inline-flex items-center"><i class="fas fa-check mr-2"></i>Renomear</button></div>');
+        var campo = confirma.querySelector('[data-cat-novo]'), junta = confirma.querySelector('[data-cat-junta]');
+        campo.addEventListener('input', function () {
+            var outro = estado.itens.filter(function (o) { return o.chave !== i.chave && !o.so_sugestao && o.nome.toLowerCase() === campo.value.trim().toLowerCase(); })[0];
+            junta.classList.toggle('hidden', !outro);
+            if (outro) junta.textContent = 'Já existe "' + outro.nome + '" (' + usos(outro.usos) + '): as duas viram uma só.';
+        });
+        confirma.querySelector('[data-cat-ok]').addEventListener('click', function () {
+            var novo = campo.value.trim();
+            if (novo.length < 2) { mostrarAviso('Digite o novo nome.', 'erro'); return; }
+            enviar('renomear/', {chave: i.chave, nome: novo}, i.nome, function (d) { return d.nome; },
+                function (d) { return '"' + i.nome + '" agora é "' + d.nome + '" (' + usos(d.alterados) + ' atualizado' + (d.alterados === 1 ? '' : 's') + ').'; });
+        });
+    }
+
+    function excluir(i) {
+        aviso.classList.add('hidden');
+        var outras = estado.itens.filter(function (o) { return o.chave !== i.chave; });
+        document.getElementById('catCadOpcoes').innerHTML = outras.map(function (o) { return '<option value="' + esc(o.nome) + '"></option>'; }).join('');
+        var corpo;
+        if (!i.usos) {
+            corpo = '<p class="text-sm text-gray-700">Nenhum cadastro usa <b>' + esc(i.nome) + '</b>. ' +
+                (i.so_sugestao ? 'Ela só aparece como sugestão (notas fiscais/PIS-Cofins).' : '') + '</p>' +
+                '<p class="text-sm text-gray-700 mt-2">Excluir faz com que ela deixe de ser sugerida nas telas de cadastro.</p>';
+        } else {
+            corpo = '<p class="text-sm text-gray-700"><b>' + esc(i.nome) + '</b> está em <b>' + usos(i.usos) + '</b>. O que fazer com eles?</p>' +
+                '<label class="flex items-start gap-2 mt-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer">' +
+                '<input type="radio" name="catAcao" value="mover" checked class="mt-1 text-primary focus:ring-primary">' +
+                '<span class="flex-1 min-w-0"><span class="block text-sm font-medium text-gray-900">Mover para outra</span>' +
+                '<input type="text" data-cat-destino list="catCadOpcoes" placeholder="Escolha ou digite" autocomplete="off" class="w-full mt-2 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"></span></label>' +
+                '<label class="flex items-start gap-2 mt-2 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer">' +
+                '<input type="radio" name="catAcao" value="limpar" class="mt-1 text-primary focus:ring-primary">' +
+                '<span><span class="block text-sm font-medium text-gray-900">Deixar o campo vazio</span>' +
+                '<span class="block text-xs text-gray-500">Os ' + usos(i.usos) + ' ficam sem ' + (estado.tipo === 'EMPRESA' ? 'empresa de contratação' : 'cargo') + ' até alguém preencher.</span></span></label>' +
+                '<p class="text-xs text-gray-500 mt-2"><i class="fas fa-history mr-1"></i>A troca fica no histórico de cada colaborador.</p>';
+        }
+        abrirConfirmacao('<div class="flex items-start gap-3"><div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0"><i class="fas fa-trash-alt"></i></div>' +
+            '<div class="flex-1 min-w-0"><h4 class="text-base font-semibold text-gray-900 mb-1">Excluir "' + esc(i.nome) + '"?</h4>' + corpo + '</div></div>' +
+            '<div class="flex justify-end gap-2 mt-4"><button type="button" data-cat-voltar class="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 text-sm">Cancelar</button>' +
+            '<button type="button" data-cat-ok class="px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 text-sm inline-flex items-center"><i class="fas fa-trash-alt mr-2"></i>Excluir</button></div>');
+        var destino = confirma.querySelector('[data-cat-destino]');
+        if (destino) destino.addEventListener('focus', function () { confirma.querySelector('input[value=mover]').checked = true; });
+        confirma.querySelector('[data-cat-ok]').addEventListener('click', function () {
+            var marcado = confirma.querySelector('input[name=catAcao]:checked');
+            var acao = i.usos ? (marcado ? marcado.value : '') : 'ocultar';
+            var para = destino ? destino.value.trim() : '';
+            if (acao === 'mover' && para.length < 2) { mostrarAviso('Escolha para onde mover os ' + usos(i.usos) + '.', 'erro'); destino.focus(); return; }
+            enviar('excluir/', {chave: i.chave, acao: acao, destino: para}, i.nome, acao === 'mover' ? para : '',
+                function (d) { return '"' + i.nome + '" excluída' + (d.alterados ? ' (' + usos(d.alterados) + (acao === 'mover' ? ' movido' + (d.alterados === 1 ? '' : 's') + ' para "' + para + '")' : ' com o campo vazio)') : '.') ; });
+        });
+    }
+
+    modal.addEventListener('click', function (e) {
+        var alvo = e.target.closest('button');
+        if (e.target === modal || (alvo && alvo.hasAttribute('data-cat-fechar'))) { fechar(); return; }
+        if (!alvo) return;
+        if (alvo.hasAttribute('data-cat-voltar')) { desenhar(); return; }
+        if (alvo.getAttribute('data-cat-editar')) { editar(achar(alvo.getAttribute('data-cat-editar'))); return; }
+        if (alvo.getAttribute('data-cat-excluir')) { excluir(achar(alvo.getAttribute('data-cat-excluir'))); }
+    });
+    busca.addEventListener('input', desenhar);
+    function fechar() { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.classList.contains('hidden')) fechar(); });
+
+    window.abrirCategoriasCadastro = function (tipo) {
+        estado.tipo = tipo; busca.value = ''; aviso.classList.add('hidden');
+        modal.classList.remove('hidden'); modal.classList.add('flex');
+        carregar().then(function () { busca.focus(); });
+    };
+})();
+</script>

@@ -108,6 +108,20 @@ def contexto_empresas_contratacao():
         empresas, raizes = _empresas_e_raizes()
     except Exception:  # noqa: BLE001
         empresas, raizes = [], {}
+    # Empresas "excluídas" pela tela (admissional/categorias.py) deixam de ser sugeridas,
+    # a não ser que algum cadastro volte a usá-las.
+    try:
+        from admissional.categorias import chaves_ocultas
+        from .models import User
+        ocultas = chaves_ocultas('EMPRESA')
+        if ocultas:
+            em_uso = {_chave(n) for n in User.objects.exclude(empresa_contratacao='')
+                      .values_list('empresa_contratacao', flat=True).distinct()}
+            ocultas -= em_uso
+            empresas = [e for e in empresas if _chave(e) not in ocultas]
+            raizes = {r: e for r, e in raizes.items() if _chave(e) not in ocultas}
+    except Exception:  # noqa: BLE001
+        pass
     return {'empresas_contratacao': empresas, 'empresas_por_raiz_cnpj': raizes}
 
 

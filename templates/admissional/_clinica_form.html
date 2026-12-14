@@ -1,0 +1,61 @@
+<div class="border-t border-gray-100 p-5">
+    <form method="post" class="space-y-4">
+        {% csrf_token %}
+        {% if c %}<input type="hidden" name="id" value="{{ c.pk }}">{% endif %}
+        <input type="hidden" name="next" value="{{ voltar }}">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="md:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Nome *</label>
+                <input type="text" name="nome" required maxlength="150" value="{{ c.nome|default:'' }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">Cidade *</label>
+                <input type="text" name="cidade" required maxlength="80" value="{{ c.cidade|default:'' }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+            </div>
+            <div class="md:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Endereço</label>
+                <input type="text" name="endereco" maxlength="255" value="{{ c.endereco|default:'' }}" placeholder="Rua, número, bairro" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">Telefone</label>
+                <input type="text" name="telefone" maxlength="40" value="{{ c.telefone|default:'' }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+            </div>
+            <div class="md:col-span-2">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Horário de atendimento</label>
+                <input type="text" name="horario" maxlength="150" value="{{ c.horario|default:'' }}" placeholder="Ex.: seg a sex, 7h às 11h (ordem de chegada)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-600 mb-1">Ordem na lista</label>
+                <input type="number" name="ordem" min="0" value="{{ c.ordem|default:0 }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+            </div>
+            <div class="md:col-span-3">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Bairros / cidades atendidos <span class="text-gray-400">(um por linha ou separados por vírgula — usados para sugerir esta clínica)</span></label>
+                <textarea name="bairros_atendidos" rows="2" placeholder="Ex.: Laranjeiras, Jacaraípe, Fundão" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">{{ c.bairros_atendidos|default:'' }}</textarea>
+            </div>
+            <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-medium text-gray-600 mb-1">Exames solicitados (padrão) <span class="text-gray-400">— um por linha</span></label>
+                    <textarea name="exames" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">{% if c %}{{ c.exames }}{% else %}Exame clínico ocupacional (ASO){% endif %}</textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-600 mb-1">Observações / texto do modelo <span class="text-gray-400">— sai na guia</span></label>
+                    <textarea name="observacoes" rows="3" placeholder="Ex.: jejum de 4 horas; levar carteira de vacinação." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">{{ c.observacoes|default:'' }}</textarea>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+            <p class="text-xs text-gray-400">{% if c.atualizada_por %}Atualizada por {{ c.atualizada_por.full_name }} em {{ c.atualizada_em|date:"d/m/Y H:i" }}{% endif %}</p>
+            <div class="flex items-center gap-2">
+                {% if c %}
+                <button type="submit" name="acao" value="alternar" formnovalidate
+                        class="px-3 py-2 rounded-lg text-sm {% if c.ativa %}bg-gray-100 text-gray-700 hover:bg-gray-200{% else %}bg-emerald-50 text-emerald-700 hover:bg-emerald-100{% endif %}">
+                    {% if c.ativa %}<i class="fas fa-eye-slash mr-1"></i>Desativar{% else %}<i class="fas fa-eye mr-1"></i>Reativar{% endif %}
+                </button>
+                {% endif %}
+                <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-sm inline-flex items-center">
+                    <i class="fas fa-save mr-2"></i>{% if c %}Salvar{% else %}Adicionar clínica{% endif %}
+                </button>
+            </div>
+        </div>
+    </form>
+</div>

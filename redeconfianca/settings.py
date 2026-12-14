@@ -105,6 +105,7 @@ INSTALLED_APPS = [
     'facilitador',  # Facilitador: arquivos e links úteis (todos veem; SUPERADMIN gerencia)
     'uniformes',  # Uniformes: estoque, retiradas e devoluções (SUPERADMIN + liberados)
     'advertencias',  # Advertências: pedido do gestor (chamado), documento assinado e reincidência
+    'admissional',  # Guia de exame admissional (clínicas conveniadas) e categorias do cadastro de usuário
     'orcamentos_compras',  # Orçamentos de Compras: 3-4 orçamentos, grupo de compras no WhatsApp e resposta da Diretoria
     'rescisoes',  # Rescisões: DP lança, gestores aprovam, Contas a Pagar paga; prazos legais e documentos
     'gestao_metas',  # Gerenciamento de metas: meta do mês por loja e pilar (SUPERADMIN + liberados)

@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 from django.views.generic import RedirectView
 from . import views
 from . import commission_views
@@ -59,6 +59,8 @@ urlpatterns = [
     path('manage/users/', views.manage_users_view, name='manage_users'),
     path('manage/users/create/', views.create_user_view, name='create_user'),
     path('manage/users/pre-register/', views.pre_register_user_view, name='pre_register_user'),
+    # Guia de exame admissional, clínicas conveniadas e editar/excluir Empresa/Cargo (app admissional).
+    path('manage/admissional/', include('admissional.urls')),
     path('manage/users/<int:user_id>/edit/', views.edit_user_view, name='edit_user'),
     path('manage/users/<int:user_id>/grupos/', views.edit_user_group_view, name='edit_user_group'),
     path('manage/users/<int:user_id>/delete/', views.delete_user_view, name='delete_user'),

@@ -1,8 +1,10 @@
 {% extends 'base.html' %}
+{% load admissional_tags %}
 
 {% block title %}Pré-cadastro de Colaborador{% endblock %}
 
 {% block content %}
+{% pode_gerir_categorias_cadastro request.user as pode_cat_cadastro %}
 <div class="min-h-screen bg-gray-50">
     <!-- Header -->
     <div class="bg-white shadow-sm border-b border-gray-200 mb-6">
@@ -58,7 +60,7 @@
                     </div>
                 </div>
 
-                {% include 'admin/_user_empresa_contratacao.html' with empresa_valor=form_data.empresa_contratacao %}
+                {% include 'admin/_user_empresa_contratacao.html' with empresa_valor=form_data.empresa_contratacao gerenciar_categorias=True %}
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
@@ -81,7 +83,16 @@
                         </select>
                     </div>
                     <div>
-                        <label for="job_title" class="block text-sm font-medium text-gray-700 mb-2">Cargo <span class="text-xs text-gray-400">(opcional)</span></label>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <label for="job_title" class="block text-sm font-medium text-gray-700">Cargo <span class="text-xs text-gray-400">(opcional)</span></label>
+                            {% if pode_cat_cadastro %}
+                            <button type="button" onclick="abrirCategoriasCadastro('CARGO')"
+                                    class="inline-flex items-center gap-1 text-xs text-primary hover:text-orange-700 font-medium"
+                                    title="Editar o nome ou excluir um cargo já criado">
+                                <i class="fas fa-pen"></i> Editar/excluir
+                            </button>
+                            {% endif %}
+                        </div>
                         <input type="text" id="job_title" name="job_title"
                                value="{{ form_data.job_title|default:'' }}"
                                placeholder="Ex: Vendedor"
@@ -229,6 +240,9 @@
             </div>
             {% endif %}
         </div>
+
+        <!-- Aprovados: guia de encaminhamento do exame admissional -->
+        {% aprovados_para_guia %}
 
         <!-- Reprovados: aguardando ajuste do colaborador -->
         {% if pre_reg_rejected %}
@@ -418,4 +432,5 @@
         if (event.key === 'Escape') { closeRejectModal(); }
     });
 </script>
+{% if pode_cat_cadastro %}{% include 'admissional/_categorias_modal.html' %}{% endif %}
 {% endblock %}
