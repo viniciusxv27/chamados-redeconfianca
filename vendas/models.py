@@ -634,6 +634,27 @@ class AcessoVendas(models.Model):
         verbose_name_plural = 'Acessos a Vendas'
 
 
+class LiberacaoLojas(models.Model):
+    """Vendas liberado de uma vez para todas as lojas (14/12/2026). Linha única, pk=1.
+
+    Vale para quem tem uma loja como setor principal, inclusive quem entrar depois. Soma com o ``AcessoVendas`` da
+    pessoa; ``AcessoVendas`` suspenso barra essa pessoa.
+    """
+
+    ativo = models.BooleanField(default=False)
+    permissoes = models.JSONField(default=list, blank=True)
+    concedido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Liberação de Vendas para as lojas'
+        verbose_name_plural = 'Liberação de Vendas para as lojas'
+
+    def __str__(self):
+        return 'Todas as lojas'
+
+
 class Orcamento(models.Model):
     """Orçamento mandado ao cliente pelo WhatsApp (03/11/2026).
 

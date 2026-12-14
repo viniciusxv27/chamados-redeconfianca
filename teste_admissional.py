@@ -257,5 +257,88 @@ t('PADRAO não abre a guia', cc.get(f'/users/manage/admissional/guia/{novo.pk}/'
 pdf_vazio = gerar_pdf({'nome': 'X'}, numero='2026-00001')
 t('PDF com campos vazios não quebra', pdf_vazio[:4] == b'%PDF')
 
+print('\n— Guia nos modelos Word do convênio (14/12/2026)')
+import zipfile  # noqa: E402
+from importlib import import_module  # noqa: E402
+from django.apps import apps as _aplic  # noqa: E402
+from lxml import etree  # noqa: E402
+from admissional import guia_word  # noqa: E402
+W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+ClinicaConveniada.objects.all().delete()
+import_module('admissional.migrations.0002_clinicas_iniciais').semear(_aplic, None)
+ClinicaConveniada.objects.filter(cidade='Vitória').update(nome='Clínica do RH', telefone='1')
+import_module('admissional.migrations.0004_dados_dos_modelos').preencher(_aplic, None)
+por = {cl.cidade: cl for cl in ClinicaConveniada.objects.all()}
+t('cada clínica ganha o seu modelo', {k: v.modelo for k, v in por.items()} == {
+    'Serra': 'serra', 'Vitória': 'vitoria', 'Cariacica': 'cariacica', 'Vila Velha': 'vila_velha'})
+t('a migração não troca o que o RH preencheu', por['Vitória'].nome == 'Clínica do RH' and por['Vitória'].telefone == '1'
+  and 'Neves Armond' in por['Vitória'].endereco)
+
+
+def documento(conteudo):
+    with zipfile.ZipFile(_io.BytesIO(conteudo)) as z:
+        return etree.fromstring(z.read('word/document.xml')), {i.filename: z.read(i.filename) for i in z.infolist()}
+
+
+def textos(raiz):
+    return [''.join(x.text or '' for x in p.iter(W + 't')) for p in raiz.iter(W + 'p')]
+
+
+cheio = {'nome': 'Ana <Zz> & Filha', 'cargo': 'Consultora de vendas', 'rg': 'RG-77', 'cpf': '111.222.333-44', 'setor_guia': 'Comercial',
+         'nascimento': '01/02/1990', 'responsavel': 'Beto Resp', 'resp_telefone': '27 1111-2222', 'resp_celular': '27 3333-4444',
+         'emissao': '14/12/2026', 'data_br': '16/12/2026'}
+for modelo, rotulo in guia_word.MODELOS:
+    raiz, partes = documento(guia_word.gerar({**cheio, 'modelo': modelo}))
+    orig, partes_orig = documento((guia_word.PASTA / f'{modelo}.docx').read_bytes())
+    tudo = ' '.join(textos(raiz))
+    quer = ['ANA <ZZ> & FILHA', 'CONSULTORA DE VENDAS', 'RG-77', '111.222.333-44', 'COMERCIAL', '01/02/1990', 'BETO RESP',
+            '27 3333-4444', '14/12/2026', '16/12/2026'] + ([] if modelo == 'vitoria' else ['27 1111-2222'])
+    t(f'{rotulo}: todos os campos preenchidos', all(q in tudo for q in quer) and '{{' not in tudo, [q for q in quer if q not in tudo])
+    t(f'{rotulo}: só mudam os trechos em vermelho', len(list(raiz.iter())) == len(list(orig.iter())) and all(
+        a.text == b.text or '{{' in (b.text or '') for a, b in zip(raiz.iter(), orig.iter()))
+      and all(partes[n] == partes_orig[n] for n in partes_orig if n != 'word/document.xml'))
+    cores = {x.getparent().find(f'{W}rPr/{W}color').get(W + 'val') for x in orig.iter(W + 't') if '{{' in (x.text or '')}
+    t(f'{rotulo}: as marcas estão todas nos trechos vermelhos', cores <= {'EE0000', 'ED0000', 'FF0000'}, cores)
+    dobro = [x for x in raiz.iter(W + 't') if 'ANA <ZZ>' in (x.text or '')]
+    t(f'{rotulo}: as duas versões da caixa de texto têm o nome', len(dobro) == 2, len(dobro))
+    raiz, _ = documento(guia_word.gerar({**cheio, 'modelo': modelo, 'nome': 'Maria Aparecida dos Santos Oliveira Cavalcanti'}))
+    run = next(x.getparent() for x in raiz.iter(W + 't') if 'CAVALCANTI' in (x.text or ''))
+    filhos = [etree.QName(x).localname for x in run.find(W + 'rPr')]
+    t(f'{rotulo}: nome comprido diminui a fonte', 10 <= int(run.find(f'{W}rPr/{W}sz').get(W + 'val')) < 22
+      and filhos.index('sz') > filhos.index('color'), filhos)
+raiz, _ = documento(guia_word.gerar({'modelo': 'serra', 'nome': None, 'rg': 'a\x0bb'}))
+t('campo vazio sai em branco e caractere estranho não quebra', '{{' not in ' '.join(textos(raiz)) and 'a b' in ' '.join(textos(raiz)))
+
+novo.job_title, novo.phone = 'Consultor de Vendas', '27 90000-0000'
+novo.save()
+lj = Sector.objects.create(name='Loja ZZ Guia')
+User.objects.filter(pk=novo.pk).update(sector=lj)
+r = c.get(f'/users/manage/admissional/guia/{novo.pk}/')
+html = r.content.decode()
+t('tela: campos do modelo preenchidos pelo perfil', 'name="setor_guia" value="COMERCIAL"' in html and 'value="Chefe ZZ"' in html
+  and f'value="{guia_word.CONTATO_DP}"' in html and 'data-so-word' in html)
+t('tela: sem aviso de empresa quando é a Mastercel', 'modelo do convênio traz fixa' not in html)
+User.objects.filter(pk=novo.pk).update(branch_cnpj='59.027.986/0001-36')
+t('tela: avisa quando o cadastro é de outra empresa', 'modelo do convênio traz fixa' in
+  c.get(f'/users/manage/admissional/guia/{novo.pk}/').content.decode())
+envio = {'clinica': por['Serra'].pk, 'data': '2026-12-18', 'nome': 'Maria da Silva Teste', 'cargo': 'Consultor de Vendas',
+         'rg': '1234567', 'cpf': '123.456.789-01', 'setor_guia': 'COMERCIAL', 'nascimento': '04/05/1999',
+         'responsavel': 'Chefe ZZ', 'resp_telefone': '27 1', 'resp_celular': '27 2', 'emissao': '14/12/2026'}
+r = c.post(f'/users/manage/admissional/guia/{novo.pk}/', envio)
+g = GuiaExameAdmissional.objects.filter(colaborador=novo).first()
+t('emitir pelo modelo registra a guia sem pedir os dados da clínica', r.status_code == 302 and g.dados['modelo'] == 'serra'
+  and g.clinica_nome == por['Serra'].nome, r.status_code)
+r = c.get(r['Location'])
+t('baixa o Word com o nome dos modelos', r['Content-Type'] == guia_word.CONTENT_TYPE and
+  'CONVENIO SERRA - GUIA DE ENCAMINHAMENTO - MARIA DA SILVA TESTE - REDE CONFIANCA.docx' in r['Content-Disposition'], r['Content-Disposition'])
+raiz, _ = documento(r.content)
+t('com a data de comparecimento e os dados da pessoa', '18/12/2026' in ' '.join(textos(raiz)) and 'MARIA DA SILVA TESTE' in ' '.join(textos(raiz)))
+antiga = GuiaExameAdmissional.objects.filter(colaborador=novo).last()
+t('guia antiga continua em PDF', c.get(f'/users/manage/admissional/guia/pdf/{antiga.pk}/')['Content-Type'] == 'application/pdf')
+r = c.post(f'/users/manage/admissional/guia/{novo.pk}/', {**envio, 'clinica': '', 'clinica_nome': 'Outra Clínica'})
+t('clínica digitada à mão continua saindo em PDF', c.get(r['Location'])['Content-Type'] == 'application/pdf')
+c.post('/users/manage/admissional/clinicas/', {'id': por['Serra'].pk, 'nome': 'X', 'cidade': 'Serra', 'modelo': '../../x'})
+t('modelo desconhecido não é aceito', ClinicaConveniada.objects.get(pk=por['Serra'].pk).modelo == '')
+
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

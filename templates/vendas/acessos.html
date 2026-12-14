@@ -3,7 +3,7 @@
 {% block title %}Acessos — Vendas{% endblock %}
 {% block vd_icone %}fa-user-shield{% endblock %}
 {% block vd_cabecalho %}Quem entra em Vendas{% endblock %}
-{% block vd_subtitulo %}O SUPERADMIN tem tudo. Aqui ele escolhe qualquer usuário e libera, parte por parte, o módulo.{% endblock %}
+{% block vd_subtitulo %}O SUPERADMIN tem tudo. Aqui ele escolhe qualquer usuário e libera, parte por parte, o módulo; ou libera de uma vez para todas as lojas.{% endblock %}
 
 {% block vd_css %}
 <style>
@@ -14,6 +14,21 @@
 {% endblock %}
 
 {% block vd_conteudo %}
+<div class="vd-card p-4 mb-3 flex flex-wrap items-center gap-3" data-liberacao-lojas="{% if liberacao %}ligada{% else %}desligada{% endif %}">
+    <span class="w-10 h-10 rounded-full shrink-0 grid place-items-center {% if liberacao %}bg-purple-100 text-purple-700{% else %}bg-gray-100 text-gray-500{% endif %}"><i class="fas fa-store"></i></span>
+    <div class="flex-1 min-w-[14rem]">
+        {% if liberacao %}
+        <p class="font-semibold text-gray-900">Liberado para todas as lojas</p>
+        <p class="text-[11px] text-gray-500">{{ n_pessoas_lojas }} pessoa{{ n_pessoas_lojas|pluralize }} em {{ n_lojas }} loja{{ n_lojas|pluralize }}, e quem entrar depois · por {{ liberacao.concedido_por.get_full_name|default:"—"|colab:liberacao.concedido_por }} em {{ liberacao.atualizado_em|date:"d/m/Y H:i" }}</p>
+        <p class="mt-1 flex flex-wrap gap-1">{% for chave, rotulo, _d, _e in funcoes %}{% if chave in chaves_lojas %}<span class="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px]">{{ rotulo }}</span>{% endif %}{% endfor %}</p>
+        {% else %}
+        <p class="font-semibold text-gray-900">Todas as lojas de uma vez</p>
+        <p class="text-[11px] text-gray-500">Libera Vendas para as {{ n_pessoas_lojas }} pessoas das {{ n_lojas }} lojas, e para quem entrar depois. Quem já tem liberação própria continua com ela.</p>
+        {% endif %}
+    </div>
+    <button type="button" id="vdAbrirLojas" class="shrink-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg {% if liberacao %}vd-card text-purple-700 hover:bg-purple-50{% else %}bg-purple-600 hover:bg-purple-700 text-white{% endif %}"><i class="fas {% if liberacao %}fa-pen{% else %}fa-store{% endif %}"></i>{% if liberacao %}Editar{% else %}Liberar para todas as lojas{% endif %}</button>
+</div>
+
 <div class="vd-card p-4 mb-3 space-y-3">
     <div class="relative">
         <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
@@ -32,23 +47,24 @@
         {% for p in pessoas %}{% with u=p.u a=p.acesso %}
         <li class="px-4 py-3 flex items-center gap-3" data-grupo="{{ p.grupo }}"
             data-p="{{ u.get_full_name|lower }} {{ u.username|lower }} {{ u.email|lower }} {{ u.sector.name|default:''|lower }} {{ u.get_hierarchy_display|lower }}">
-            <span class="w-9 h-9 rounded-full shrink-0 grid place-items-center text-sm font-bold {% if p.grupo == 'super' %}bg-amber-100 text-amber-700{% elif a and a.ativo %}bg-purple-100 text-purple-700{% else %}bg-gray-100 text-gray-500{% endif %}">{{ u.first_name|default:u.username|first|upper }}</span>
+            <span class="w-9 h-9 rounded-full shrink-0 grid place-items-center text-sm font-bold {% if p.grupo == 'super' %}bg-amber-100 text-amber-700{% elif p.grupo == 'com' and p.chaves and not a or a and a.ativo %}bg-purple-100 text-purple-700{% else %}bg-gray-100 text-gray-500{% endif %}">{{ u.first_name|default:u.username|first|upper }}</span>
             <div class="flex-1 min-w-0">
                 <p class="font-semibold text-gray-900 truncate">{{ u.get_full_name|default:u.username|colab:u }}
                     {% if not u.is_active %}<span class="ml-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px]">inativo</span>{% endif %}
-                    {% if a and not a.ativo %}<span class="ml-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px]">suspenso</span>{% endif %}</p>
+                    {% if a and not a.ativo %}<span class="ml-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px]">suspenso</span>
+                    {% elif p.pela_loja %}<span class="ml-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px]">pela loja</span>{% endif %}</p>
                 <p class="text-[11px] text-gray-500 truncate">{{ u.sector.name|default:"Sem loja" }} · {{ u.get_hierarchy_display }}{% if a %} · liberado por {{ a.concedido_por.get_full_name|default:"—"|colab:a.concedido_por }} em {{ a.atualizado_em|date:"d/m/Y" }}{% endif %}{% if a.observacao %} · {{ a.observacao }}{% endif %}</p>
                 {% if p.grupo == 'super' %}
                 <p class="mt-1"><span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px]">Tem o módulo inteiro</span></p>
-                {% elif a %}
+                {% elif p.chaves %}
                 <p class="mt-1 flex flex-wrap gap-1">{% for chave, rotulo, _d, _e in funcoes %}{% if chave in p.chaves %}<span class="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px]">{{ rotulo }}</span>{% endif %}{% endfor %}</p>
                 {% endif %}
             </div>
             {% if p.grupo != 'super' and u.is_active %}
-            <button type="button" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg {% if a %}vd-card text-purple-700 hover:bg-purple-50{% else %}bg-purple-600 hover:bg-purple-700 text-white{% endif %}"
+            <button type="button" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg {% if a or p.pela_loja %}vd-card text-purple-700 hover:bg-purple-50{% else %}bg-purple-600 hover:bg-purple-700 text-white{% endif %}"
                     data-editar="{{ u.id }}" data-nome="{{ u.get_full_name|default:u.username }}" data-loja="{{ u.sector.name|default:'Sem loja' }}"
-                    data-chaves="{{ a.permissoes|join:',' }}" data-tem="{% if a %}1{% endif %}" data-ativo="{% if not a or a.ativo %}1{% endif %}"
-                    data-obs="{{ a.observacao|default:'' }}"><i class="fas {% if a %}fa-pen{% else %}fa-user-plus{% endif %}"></i>{% if a %}Editar{% else %}Liberar{% endif %}</button>
+                    data-chaves="{{ a.permissoes|join:',' }}" data-tem="{% if a or p.pela_loja %}1{% endif %}" data-pela-loja="{% if p.pela_loja %}1{% endif %}" data-ativo="{% if not a or a.ativo %}1{% endif %}"
+                    data-obs="{{ a.observacao|default:'' }}"><i class="fas {% if a or p.pela_loja %}fa-pen{% else %}fa-user-plus{% endif %}"></i>{% if a or p.pela_loja %}Editar{% else %}Liberar{% endif %}</button>
             {% endif %}
         </li>
         {% endwith %}{% endfor %}
@@ -73,12 +89,32 @@
             <div><h3 class="font-bold text-gray-900" id="vdEditorNome"></h3><p class="text-[11px] text-gray-500" id="vdEditorLoja"></p></div>
             <button type="button" data-fechar class="text-gray-400 hover:text-gray-700 px-2" aria-label="Fechar"><i class="fas fa-xmark"></i></button>
         </div>
+        <p id="vdEditorPelaLoja" class="mx-5 mt-4 px-3 py-2 rounded-lg bg-blue-50 text-blue-800 text-xs" hidden><i class="fas fa-store mr-1"></i>Já entra pela liberação de todas as lojas. O que você marcar aqui soma, só para esta pessoa.</p>
         {% include 'vendas/_matriz_acesso.html' with chaves=None acesso=None %}
         <div class="px-5 py-3 bg-gray-50 border-t border-gray-100 flex justify-between items-center gap-2 sticky bottom-0">
-            <button type="submit" name="remover" value="1" formnovalidate id="vdEditorTirar" class="text-sm text-red-600 hover:underline" onclick="return confirm('Tirar o acesso a Vendas?')">Tirar acesso</button>
+            <button type="submit" name="remover" value="1" formnovalidate id="vdEditorTirar" class="text-sm text-red-600 hover:underline" onclick="return confirm(this.dataset.pergunta)">Tirar acesso</button>
             <div class="flex gap-2 ml-auto">
                 <button type="button" data-fechar class="px-4 py-2 vd-card text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancelar</button>
                 <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold rounded-lg"><i class="fas fa-check"></i>Salvar</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div id="vdLojas" class="hidden fixed inset-0 z-50 vd-modal flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="vdLojasTitulo">
+    <form method="post" class="vd-card w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto !rounded-b-none sm:!rounded-2xl">
+        {% csrf_token %}<input type="hidden" name="acao" value="lojas">
+        <div class="px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-3">
+            <div><h3 class="font-bold text-gray-900" id="vdLojasTitulo">Liberar Vendas para todas as lojas</h3>
+                <p class="text-[11px] text-gray-500">{{ n_pessoas_lojas }} pessoas em {{ n_lojas }} lojas. Vale também para quem entrar depois e cai para quem sair da loja.</p></div>
+            <button type="button" data-fechar class="text-gray-400 hover:text-gray-700 px-2" aria-label="Fechar"><i class="fas fa-xmark"></i></button>
+        </div>
+        {% include 'vendas/_matriz_acesso.html' with chaves=chaves_lojas acesso=None so_funcoes=True %}
+        <div class="px-5 py-3 bg-gray-50 border-t border-gray-100 flex justify-between items-center gap-2 sticky bottom-0">
+            {% if liberacao %}<button type="submit" name="remover" value="1" class="text-sm text-red-600 hover:underline" onclick="return confirm('Tirar Vendas de todas as lojas? Quem tem liberação própria continua entrando.')">Tirar das lojas</button>{% endif %}
+            <div class="flex gap-2 ml-auto">
+                <button type="button" data-fechar class="px-4 py-2 vd-card text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancelar</button>
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold rounded-lg"><i class="fas fa-check"></i>{% if liberacao %}Salvar{% else %}Liberar para todas as lojas{% endif %}</button>
             </div>
         </div>
     </form>
@@ -118,12 +154,25 @@
         form.querySelectorAll('input[name="permissoes"]').forEach(function (c) { c.checked = chaves.indexOf(c.value) >= 0; });
         form.querySelector('input[type="checkbox"][name="ativo"]').checked = !!b.dataset.ativo;
         form.querySelector('input[name="observacao"]').value = b.dataset.obs || '';
-        document.getElementById('vdEditorTirar').hidden = !b.dataset.tem;
+        var tirar = document.getElementById('vdEditorTirar'), volta = b.dataset.pelaLoja && !b.dataset.ativo;
+        tirar.hidden = !b.dataset.tem;
+        tirar.textContent = volta ? 'Voltar ao acesso das lojas' : 'Tirar acesso';
+        tirar.dataset.pergunta = volta ? 'Voltar a liberar Vendas para esta pessoa, como nas outras lojas?' : 'Tirar o acesso a Vendas?';
+        document.getElementById('vdEditorPelaLoja').hidden = !b.dataset.pelaLoja || !b.dataset.ativo;
         modal.classList.remove('hidden'); document.body.style.overflow = 'hidden';
         form.querySelector('input[name="permissoes"]').focus();
     });
     modal.addEventListener('click', function (e) { if (e.target === modal || e.target.closest('[data-fechar]')) fechar(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.classList.contains('hidden')) fechar(); });
+
+    var lojas = document.getElementById('vdLojas'), abrir = document.getElementById('vdAbrirLojas');
+    function fecharLojas() { lojas.classList.add('hidden'); document.body.style.overflow = ''; abrir.focus(); }
+    abrir.addEventListener('click', function () {
+        lojas.classList.remove('hidden'); document.body.style.overflow = 'hidden';
+        lojas.querySelector('input[name="permissoes"]').focus();
+    });
+    lojas.addEventListener('click', function (e) { if (e.target === lojas || e.target.closest('[data-fechar]')) fecharLojas(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !lojas.classList.contains('hidden')) fecharLojas(); });
 })();
 </script>
 {% endblock %}

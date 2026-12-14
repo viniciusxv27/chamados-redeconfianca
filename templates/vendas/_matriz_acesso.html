@@ -7,8 +7,8 @@
         {% endfor %}
     </div>
     <p class="text-[11px] text-gray-500 mt-3">Toda função leva junto "Ver módulo"; "Lançar por outra loja/vendedor" leva "Lançar venda" e "Atualizar base do Vivo GO" leva "Consultar clientes".</p>
-    <div class="grid sm:grid-cols-2 gap-3 mt-3 items-center">
+    {% if not so_funcoes %}<div class="grid sm:grid-cols-2 gap-3 mt-3 items-center">
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="ativo" value="off"><input type="checkbox" name="ativo" value="on" {% if not acesso or acesso.ativo %}checked{% endif %} class="accent-purple-600">Acesso ativo</label>
         <input name="observacao" maxlength="200" value="{{ acesso.observacao|default:'' }}" placeholder="Observação (opcional)" class="vd-campo">
-    </div>
+    </div>{% endif %}
 </div>

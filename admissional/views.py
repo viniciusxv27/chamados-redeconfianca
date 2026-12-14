@@ -12,10 +12,11 @@ from core.middleware import log_action
 from users.models import User
 
 from . import categorias as cat
+from . import guia_word
 from .models import EXAMES_PADRAO, ClinicaConveniada, GuiaExameAdmissional
 from .permissoes import pode_editar_clinicas, pode_emitir_guia, pode_gerir_categorias
 from .servicos import (CAMPOS_COLABORADOR, CAMPOS_EMPRESA, CAMPOS_PROFISSIONAIS, TODOS_OS_CAMPOS,
-                       dados_da_clinica, dados_do_colaborador, gerar_pdf, sugerir_clinica)
+                       dados_da_clinica, dados_da_emissao, dados_do_colaborador, gerar_pdf, sugerir_clinica)
 
 
 def _ip(request):
@@ -83,6 +84,12 @@ def _clinicas_json(clinicas):
     return {str(c.pk): {**dados_da_clinica(c), 'cidade': c.cidade} for c in clinicas}
 
 
+def _outra_empresa(colaborador):
+    """O cadastro aponta outra empresa que não a Mastercel, que está fixa nos modelos do convênio."""
+    digitos = ''.join(x for x in colaborador.branch_cnpj or '' if x.isdigit())
+    return bool(digitos and digitos[:8] != '39410478')
+
+
 @login_required
 def guia_view(request, user_id):
     if not pode_emitir_guia(request.user):
@@ -98,7 +105,8 @@ def guia_view(request, user_id):
     erros = []
 
     if request.method == 'POST':
-        valores = {k: (request.POST.get(k) or '').strip() for k, _ in TODOS_OS_CAMPOS}
+        valores = {k: (request.POST.get(k) or '').strip()
+                   for k in dict.fromkeys([k for k, _ in TODOS_OS_CAMPOS] + [k for k, _r, _m in guia_word.CAMPOS])}
         clinica = next((c for c in clinicas if str(c.pk) == request.POST.get('clinica')), None)
         data_txt, hora_txt = request.POST.get('data', ''), request.POST.get('hora', '')
         data = hora = None
@@ -106,6 +114,10 @@ def guia_view(request, user_id):
             data = datetime.date.fromisoformat(data_txt)
         except ValueError:
             erros.append('Informe a data de comparecimento.')
+        modelo = clinica.modelo if clinica else ''
+        if modelo:   # o modelo já traz a clínica, o tipo de exame e o horário (ordem de chegada)
+            valores.update(dados_da_clinica(clinica), tipo_exame='Admissional')
+            hora_txt = ''
         if hora_txt:
             try:
                 hora = datetime.time.fromisoformat(hora_txt)
@@ -118,7 +130,7 @@ def guia_view(request, user_id):
         if not erros:
             valores.update({'data': data.isoformat(), 'data_br': data.strftime('%d/%m/%Y'),
                             'hora': hora.strftime('%H:%M') if hora else '',
-                            'tipo_exame': valores['tipo_exame'] or 'Admissional'})
+                            'tipo_exame': valores['tipo_exame'] or 'Admissional', 'modelo': modelo})
             guia = GuiaExameAdmissional.objects.create(
                 colaborador=colaborador, clinica=clinica, clinica_nome=valores['clinica_nome'][:150],
                 data_comparecimento=data, hora_comparecimento=hora, tipo_exame=valores['tipo_exame'][:40],
@@ -129,7 +141,8 @@ def guia_view(request, user_id):
             return redirect('admissional_guia_pdf', guia_id=guia.pk)
         form = {**valores, 'data': data_txt, 'hora': hora_txt, 'clinica': request.POST.get('clinica', '')}
     else:
-        form = {**dados_do_colaborador(colaborador), **dados_da_clinica(sugerida), 'tipo_exame': 'Admissional',
+        form = {**dados_do_colaborador(colaborador), **dados_da_clinica(sugerida),
+                **dados_da_emissao(request.user, colaborador), 'tipo_exame': 'Admissional',
                 'clinica': str(sugerida.pk) if sugerida else '', 'data': '', 'hora': ''}
         if not form['exames']:
             form['exames'] = EXAMES_PADRAO
@@ -138,6 +151,8 @@ def guia_view(request, user_id):
     return render(request, 'admissional/guia.html', {
         'colaborador': colaborador, 'clinicas': clinicas, 'sugerida': sugerida, 'motivo': motivo,
         'form': form, 'erros': erros,
+        'campos_word': [(k, r, form.get(k, '')) for k, r, _m in guia_word.CAMPOS],
+        'empresa_diferente': _outra_empresa(colaborador), 'cnpj_modelo': guia_word.CNPJ_DO_MODELO,
         'grupos': [('Empresa', 'fa-building', [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_EMPRESA]),
                    ('Dados pessoais', 'fa-id-card', [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_COLABORADOR]),
                    ('Dados profissionais', 'fa-briefcase',
@@ -154,6 +169,10 @@ def guia_pdf_view(request, guia_id):
         messages.error(request, 'Você não tem permissão para ver a guia de exame admissional.')
         return redirect('dashboard')
     guia = get_object_or_404(GuiaExameAdmissional.objects.select_related('emitida_por'), pk=guia_id)
+    if guia.dados.get('modelo'):
+        resposta = HttpResponse(guia_word.gerar(guia.dados), content_type=guia_word.CONTENT_TYPE)
+        resposta['Content-Disposition'] = f'attachment; filename="{guia_word.nome_do_arquivo(guia.dados)}"'
+        return resposta
     pdf = gerar_pdf(guia.dados, numero=guia.numero, emitida_em=guia.emitida_em,
                     emitida_por=guia.emitida_por.get_full_name() if guia.emitida_por else '')
     nome = cat.chave(guia.dados.get('nome', 'colaborador')).replace(' ', '_') or 'colaborador'
@@ -165,7 +184,7 @@ def guia_pdf_view(request, guia_id):
 # ---------------------------------------------------------------- clínicas conveniadas
 
 CAMPOS_CLINICA_FORM = ['nome', 'cidade', 'bairros_atendidos', 'endereco', 'telefone', 'horario', 'exames',
-                       'observacoes', 'ordem']
+                       'observacoes', 'modelo', 'ordem']
 
 
 @login_required
@@ -187,6 +206,8 @@ def clinicas_view(request):
             valor = (request.POST.get(campo) or '').strip()
             if campo == 'ordem':
                 valor = int(valor) if valor.isdigit() else 0
+            elif campo == 'modelo' and valor not in guia_word.ROTULOS:
+                valor = ''
             setattr(clinica, campo, valor)
         if not clinica.nome or not clinica.cidade:
             messages.error(request, 'A clínica precisa de nome e cidade.')
@@ -198,7 +219,7 @@ def clinicas_view(request):
         destino = _local(request.POST.get('next'))
         return redirect(f"{reverse('admissional_clinicas')}?next={quote(destino)}" if destino else 'admissional_clinicas')
     return render(request, 'admissional/clinicas.html', {
-        'clinicas': ClinicaConveniada.objects.all(),
+        'clinicas': ClinicaConveniada.objects.all(), 'modelos_guia': guia_word.MODELOS,
         'voltar': _local(request.GET.get('next')) or reverse('pre_register_user'),
     })
 

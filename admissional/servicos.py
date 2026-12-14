@@ -111,12 +111,21 @@ def dados_do_colaborador(u):
     }
 
 
+def dados_da_emissao(quem, colaborador):
+    """Os campos que só os modelos Word do convênio têm: setor, responsável pela emissão e data."""
+    from .guia_word import CONTATO_DP, setor_da_guia
+    telefone = (quem.phone or '').strip() or CONTATO_DP
+    return {'setor_guia': setor_da_guia(colaborador), 'responsavel': quem.get_full_name() or quem.username,
+            'resp_telefone': telefone, 'resp_celular': telefone, 'emissao': _data(timezone.localdate())}
+
+
 def dados_da_clinica(c):
     if not c:
         return {'clinica_nome': '', 'clinica_endereco': '', 'clinica_telefone': '', 'clinica_horario': '',
-                'exames': '', 'orientacoes': ''}
+                'exames': '', 'orientacoes': '', 'modelo': ''}
     return {'clinica_nome': c.nome, 'clinica_endereco': c.endereco, 'clinica_telefone': c.telefone,
-            'clinica_horario': c.horario, 'exames': c.exames, 'orientacoes': c.observacoes}
+            'clinica_horario': c.horario, 'exames': c.exames, 'orientacoes': c.observacoes,
+            'modelo': c.modelo}
 
 
 ORIENTACAO_FIXA = ('Apresentar-se na data e hora indicadas com documento oficial com foto e esta guia. '

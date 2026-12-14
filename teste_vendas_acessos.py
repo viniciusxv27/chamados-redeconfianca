@@ -198,9 +198,10 @@ try:
         t('lista todos os usuários ativos (com e sem acesso)',
           all(f'data-editar="{x.pk}"' in h for x in (vend, nada)) and 'ZZ Chefe' in h)
         t('SUPERADMIN aparece sem botão (já tem tudo)', f'data-editar="{chefe.pk}"' not in h and 'Tem o módulo inteiro' in h)
+        from django.db.models import Q as _Q
         from users.models import User as _U
-        t('quantidade = ativos + liberados', h.count('data-grupo=') == _U.objects.filter(is_active=True).count(),
-          (h.count('data-grupo='), _U.objects.filter(is_active=True).count()))
+        _esperado = _U.objects.filter(_Q(is_active=True) | _Q(acesso_vendas__isnull=False)).count()
+        t('quantidade = ativos + liberados', h.count('data-grupo=') == _esperado, (h.count('data-grupo='), _esperado))
         cc.post('/vendas/acessos/', {'user': nada.pk, 'permissoes': ['modulo.ver'], 'ativo': 'on', 'observacao': 'teste <b>'})
         h = html(cc.get('/vendas/acessos/'))
         t('qualquer um da lista pode ser liberado', AcessoVendas.objects.filter(user=nada).exists()
@@ -208,6 +209,52 @@ try:
         AcessoVendas.objects.filter(user=nada).delete()
         h = html(cc.get('/vendas/parametros/'))
         t('histórico da parametrização não mistura acessos', 'Funções' not in h or 'ZZ Vendedora' not in h)
+        cn2 = Client()
+        cn2.force_login(nada)
+        print('— Todas as lojas de uma vez (14/12/2026)')
+        from vendas.models import LiberacaoLojas
+        LiberacaoLojas.objects.all().delete()
+        AcessoVendas.objects.filter(user=vend).delete()
+        escritorio = Sector.objects.create(name='ZZ Escritório')
+        fora = User.objects.create_user(username='zzz.vdfora', email='zzz.vdfora@exemplo-teste.local',
+                                        password='S3nha!teste', first_name='ZZ', last_name='Escritorio',
+                                        hierarchy='PADRAO', sector=escritorio)
+        fora.sectors.add(loja)
+
+        def entra(u, url='/vendas/'):
+            k = Client()
+            k.force_login(u)
+            return k.get(url).status_code == 200
+        h = html(cc.get('/vendas/acessos/'))
+        t('o botão aparece', 'id="vdAbrirLojas"' in h and 'Liberar para todas as lojas' in h
+          and 'data-liberacao-lojas="desligada"' in h)
+        cn2 = Client()
+        cn2.force_login(nada)
+        cn2.post('/vendas/acessos/', {'acao': 'lojas', 'permissoes': ['modulo.ver']})
+        t('só o SUPERADMIN libera as lojas', not LiberacaoLojas.objects.filter(ativo=True).exists())
+        cc.post('/vendas/acessos/', {'acao': 'lojas'})
+        t('sem função marcada não libera as lojas', not LiberacaoLojas.objects.filter(ativo=True).exists())
+        cc.post('/vendas/acessos/', {'acao': 'lojas', 'permissoes': ['vendas.lancar']})
+        t('quem é de loja entra e lança', entra(vend) and entra(vend, '/vendas/nova/') and entra(nada))
+        t('só com as funções marcadas', not entra(vend, '/vendas/clientes/') and not entra(vend, '/vendas/parametros/'))
+        novata = User.objects.create_user(username='zzz.vdnova', email='zzz.vdnova@exemplo-teste.local',
+                                          password='S3nha!teste', hierarchy='PADRAO', sector=outra)
+        t('quem chega depois também entra', entra(novata))
+        t('escritório não entra, nem com loja nos setores extras', not entra(fora))
+        h = html(cc.get('/vendas/acessos/'))
+        t('a tela mostra ligada e marca a pessoa', 'data-liberacao-lojas="ligada"' in h and 'pela loja' in h
+          and 'Tirar das lojas' in h)
+        AcessoVendas.objects.create(user=vend, permissoes=['modulo.ver', 'clientes.ver'])
+        t('a liberação da pessoa soma com a das lojas', entra(vend, '/vendas/clientes/') and entra(vend, '/vendas/nova/'))
+        cc.post('/vendas/acessos/', {'user': vend.pk, 'remover': '1'})
+        t('tirar de uma pessoa barra só ela', not entra(vend) and entra(nada))
+        cc.post('/vendas/acessos/', {'user': vend.pk, 'remover': '1'})
+        t('e dá para voltar ao acesso das lojas', entra(vend) and not AcessoVendas.objects.filter(user=vend).exists())
+        AcessoVendas.objects.create(user=nada, permissoes=['modulo.ver'])
+        cc.post('/vendas/acessos/', {'acao': 'lojas', 'remover': '1'})
+        t('tirar das lojas: fica só quem tem liberação própria', not entra(vend) and not entra(novata) and entra(nada))
+        t('histórico das lojas', RegistroAlteracao.objects.filter(tipo='ACESSO', objeto_rotulo='Todas as lojas').count() == 2)
+        AcessoVendas.objects.filter(user=nada).delete()
         cn2 = Client()
         cn2.force_login(nada)
         t('só SUPERADMIN abre /vendas/acessos/', cn2.get('/vendas/acessos/').status_code == 302)

@@ -20,6 +20,14 @@
                 <label class="block text-xs font-medium text-gray-600 mb-1">Telefone</label>
                 <input type="text" name="telefone" maxlength="40" value="{{ c.telefone|default:'' }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
             </div>
+            <div class="md:col-span-3">
+                <label class="block text-xs font-medium text-gray-600 mb-1">Modelo da guia</label>
+                <select name="modelo" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+                    <option value="">PDF do portal (usa os dados abaixo)</option>
+                    {% for k, rot in modelos_guia %}<option value="{{ k }}" {% if c.modelo == k %}selected{% endif %}>Word do {{ rot }}</option>{% endfor %}
+                </select>
+                <p class="text-[11px] text-gray-500 mt-1">No Word do convênio, nome, endereço, telefone e horário da clínica já estão escritos no modelo.</p>
+            </div>
             <div class="md:col-span-2">
                 <label class="block text-xs font-medium text-gray-600 mb-1">Horário de atendimento</label>
                 <input type="text" name="horario" maxlength="150" value="{{ c.horario|default:'' }}" placeholder="Ex.: seg a sex, 7h às 11h (ordem de chegada)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">

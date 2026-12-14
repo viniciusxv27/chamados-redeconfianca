@@ -1,7 +1,8 @@
 """Acesso ao módulo de Vendas.
 
 Só o SUPERADMIN entra de saída; ele libera, pessoa por pessoa, cada parte do
-módulo (``FUNCOES``) em /vendas/acessos/. Quem entra sem "Ver a rede inteira"
+módulo (``FUNCOES``) em /vendas/acessos/, ou de uma vez para todas as lojas
+(``LiberacaoLojas``). Quem entra sem "Ver a rede inteira"
 continua com o recorte de antes: vê o que vendeu ou lançou e os clientes da
 loja dele.
 """
@@ -60,17 +61,41 @@ def _acesso(user):
     if not hasattr(user, '_vendas_acesso'):
         from .models import AcessoVendas
         try:
-            user._vendas_acesso = AcessoVendas.objects.filter(user=user, ativo=True).first()
+            user._vendas_acesso = AcessoVendas.objects.filter(user=user).first()
         except Exception:  # noqa: BLE001 — tabela não migrada noutro servidor
             user._vendas_acesso = None
     return user._vendas_acesso
 
 
+def chaves_das_lojas():
+    """As funções liberadas de uma vez para todas as lojas (``LiberacaoLojas``); vazio = não há."""
+    from .models import LiberacaoLojas
+    try:
+        lib = LiberacaoLojas.objects.filter(pk=1, ativo=True).first()
+    except Exception:  # noqa: BLE001 — tabela não migrada noutro servidor
+        return set()
+    return set(completar(lib.permissoes or [])) if lib else set()
+
+
+def e_de_loja(user):
+    """A pessoa é de loja: o setor principal dela é uma loja (mesma regra do Quadro de HC)."""
+    from quadro_hc.servicos import e_loja
+    return bool(user.sector_id and e_loja(user.sector))
+
+
 def chaves_de(user):
     if is_superadmin(user):
         return set(CHAVES)
-    a = _acesso(user)
-    return set(completar(a.permissoes or [])) if a else set()
+    if not (user and getattr(user, 'is_authenticated', False)):
+        return set()
+    if not hasattr(user, '_vendas_chaves'):
+        a = _acesso(user)
+        if a and not a.ativo:          # suspenso: nem pela liberação das lojas
+            user._vendas_chaves = set()
+        else:
+            user._vendas_chaves = ((set(completar(a.permissoes or [])) if a else set())
+                                   | (chaves_das_lojas() if e_de_loja(user) else set()))
+    return set(user._vendas_chaves)
 
 
 def pode(user, chave):

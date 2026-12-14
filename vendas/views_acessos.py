@@ -1,4 +1,4 @@
-"""/vendas/acessos/ — o SUPERADMIN libera, pessoa por pessoa, cada parte de Vendas."""
+"""/vendas/acessos/ — o SUPERADMIN libera cada parte de Vendas, pessoa por pessoa ou para todas as lojas."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
@@ -7,12 +7,37 @@ from django.shortcuts import redirect, render
 from users.models import User
 
 from . import slv
-from .models import AcessoVendas, RegistroAlteracao
-from .permissions import FUNCOES, ROTULOS, completar, is_superadmin
+from .models import AcessoVendas, LiberacaoLojas, RegistroAlteracao
+from .permissions import FUNCOES, ROTULOS, chaves_das_lojas, completar, e_de_loja, is_superadmin
+
+# O que a janela "Liberar para todas as lojas" já traz marcado.
+PADRAO_LOJAS = {'modulo.ver', 'vendas.lancar'}
 
 
 def _rotulos(chaves):
     return ', '.join(ROTULOS.get(c, c) for c in chaves) or '(nenhuma)'
+
+
+def _salvar_lojas(request):
+    """Liga, muda ou tira a liberação de Vendas para todas as lojas."""
+    p = request.POST
+    lib, _ = LiberacaoLojas.objects.get_or_create(pk=1)
+    antes = _rotulos(lib.permissoes) if lib.ativo else '(sem acesso)'
+    if p.get('remover'):
+        lib.ativo, depois = False, '(sem acesso)'
+        aviso = 'A liberação para todas as lojas foi tirada. Quem tem liberação própria continua entrando.'
+    else:
+        chaves = completar(p.getlist('permissoes'))
+        if not chaves:
+            messages.error(request, 'Marque ao menos uma função para liberar às lojas.')
+            return
+        lib.ativo, lib.permissoes, depois = True, chaves, _rotulos(chaves)
+        aviso = f'Vendas liberado para todas as lojas: {depois}.'
+    lib.concedido_por = request.user
+    lib.save()
+    slv.registrar_alteracoes('ACESSO', lib, [('permissoes', 'Funções', antes, depois)], request.user,
+                             rotulo='Todas as lojas')
+    messages.success(request, aviso)
 
 
 @login_required
@@ -22,14 +47,31 @@ def acessos(request):
         return redirect('vendas:dashboard')
     if request.method == 'POST':
         p = request.POST
-        pessoa = User.objects.filter(pk=p.get('user') if (p.get('user') or '').isdigit() else None,
-                                     is_active=True).first()
+        if p.get('acao') == 'lojas':
+            _salvar_lojas(request)
+            return redirect('vendas:acessos')
+        pessoa = User.objects.select_related('sector').filter(
+            pk=p.get('user') if (p.get('user') or '').isdigit() else None, is_active=True).first()
         if pessoa is None:
             messages.error(request, 'Escolha a pessoa.')
         elif is_superadmin(pessoa):
             messages.info(request, 'SUPERADMIN já tem Vendas inteiro.')
         elif p.get('remover'):
             a = AcessoVendas.objects.filter(user=pessoa).first()
+            if chaves_das_lojas() and e_de_loja(pessoa):
+                # Apagar a linha deixaria a pessoa com o acesso das lojas: para tirar, ela fica barrada.
+                antes = 'barrado' if a and not a.ativo else (_rotulos(a.permissoes) if a else 'acesso das lojas')
+                if a and not a.ativo:
+                    a.delete()
+                    depois, aviso = 'acesso das lojas', 'volta a ter o acesso liberado para todas as lojas.'
+                else:
+                    AcessoVendas.objects.update_or_create(
+                        user=pessoa, defaults={'ativo': False, 'permissoes': [], 'concedido_por': request.user})
+                    depois, aviso = 'barrado', 'não entra mais em Vendas, mesmo com as lojas liberadas.'
+                slv.registrar_alteracoes('ACESSO', pessoa, [('permissoes', 'Funções', antes, depois)], request.user,
+                                         rotulo=pessoa.get_full_name())
+                messages.success(request, f'{pessoa.get_full_name()} {aviso}')
+                return redirect('vendas:acessos')
             if a:
                 slv.registrar_alteracoes('ACESSO', pessoa, [('permissoes', 'Funções', _rotulos(a.permissoes), '(sem acesso)')],
                                          request.user, rotulo=pessoa.get_full_name())
@@ -56,22 +98,38 @@ def acessos(request):
     acessos_ = {a.user_id: a for a in AcessoVendas.objects.select_related('concedido_por')}
     usuarios = (User.objects.filter(Q(is_active=True) | Q(id__in=list(acessos_))).select_related('sector')
                 .order_by('first_name', 'last_name', 'username'))
+    from quadro_hc.servicos import e_loja
+    from users.models import Sector
+    lib = LiberacaoLojas.objects.select_related('concedido_por').filter(pk=1).first()
+    das_lojas = chaves_das_lojas()
+    lojas = {s.pk for s in Sector.objects.all() if e_loja(s)}
     pessoas, contagem = [], {'todos': 0, 'com': 0, 'sem': 0, 'super': 0}
+    n_lojas, lojas_com_gente = 0, set()
     for u in usuarios:
         a = acessos_.get(u.id)
+        de_loja = u.sector_id in lojas and u.is_active and not is_superadmin(u)
+        if de_loja:
+            n_lojas += 1
+            lojas_com_gente.add(u.sector_id)
+        pela_loja = bool(das_lojas and de_loja)
         if is_superadmin(u):
             grupo = 'super'
-        elif a:
+        elif a or pela_loja:
             grupo = 'com'
         else:
             grupo = 'sem'
         contagem['todos'] += 1
         contagem[grupo] += 1
-        pessoas.append({'u': u, 'acesso': a, 'grupo': grupo, 'chaves': set(a.permissoes or []) if a else set()})
+        pessoas.append({'u': u, 'acesso': a, 'grupo': grupo, 'pela_loja': pela_loja,
+                        'chaves': (set(a.permissoes or []) if a else set())
+                        | (das_lojas if pela_loja and not (a and not a.ativo) else set())})
     return render(request, 'vendas/acessos.html', {
         'aba': 'acessos',
         'pessoas': pessoas,
         'contagem': contagem,
         'funcoes': FUNCOES,
+        'liberacao': lib if lib and lib.ativo else None,
+        'chaves_lojas': das_lojas or PADRAO_LOJAS,
+        'n_pessoas_lojas': n_lojas, 'n_lojas': len(lojas_com_gente),
         'historico': RegistroAlteracao.objects.filter(tipo='ACESSO').select_related('usuario')[:40],
     })

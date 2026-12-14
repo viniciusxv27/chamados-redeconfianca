@@ -12,6 +12,7 @@
 from django.conf import settings
 from django.db import models
 
+from .guia_word import MODELOS
 
 class OpcaoCadastroOculta(models.Model):
     CAMPO_EMPRESA = 'EMPRESA'
@@ -50,6 +51,8 @@ class ClinicaConveniada(models.Model):
                               help_text='Um exame por linha. Vem preenchido na guia e pode ser mudado na hora.')
     observacoes = models.TextField('Observações / texto do modelo', blank=True, default='',
                                    help_text='Orientações que saem na guia (ex.: jejum, documentos a levar).')
+    # 14/12/2026: com modelo, a guia sai no Word do convênio; sem modelo, no PDF do portal.
+    modelo = models.CharField('Modelo da guia', max_length=20, choices=MODELOS, blank=True, default='', db_default='')
     ativa = models.BooleanField(default=True)
     ordem = models.PositiveSmallIntegerField(default=0)
     atualizada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -78,7 +81,7 @@ class GuiaExameAdmissional(models.Model):
     data_comparecimento = models.DateField()
     hora_comparecimento = models.TimeField(null=True, blank=True)
     tipo_exame = models.CharField(max_length=40, default='Admissional')
-    # Tudo o que saiu no PDF (colaborador, empresa, clínica, exames, orientações).
+    # Tudo o que saiu na guia (colaborador, empresa, clínica, exames, orientações).
     dados = models.JSONField(default=dict)
     emitida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='+')
