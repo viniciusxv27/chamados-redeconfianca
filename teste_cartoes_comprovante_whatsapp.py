@@ -14,6 +14,7 @@ import base64
 import json
 import os
 import sys
+from decimal import Decimal
 from unittest import mock
 from urllib.error import URLError
 
@@ -38,7 +39,7 @@ from django.test import Client
 from django.test.utils import override_settings
 
 from cartoes import views as cartoes_views
-from cartoes.models import Cartao, Gasto
+from cartoes.models import Cartao, Gasto, RascunhoGasto
 
 User = get_user_model()
 ok = fail = 0
@@ -82,6 +83,13 @@ class Resposta:
 marcador = transaction.atomic()
 marcador.__enter__()
 try:
+    # O rascunho do WhatsApp é tabela nova: a migração entra aqui e sai no rollback.
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+    _executor = MigrationExecutor(connection)
+    _ultima = _executor.loader.graph.leaf_nodes('cartoes')
+    if _executor.migration_plan(_ultima):
+        _executor.migrate(_ultima)
     assert not [1 for f in User.objects.filter(is_active=True).exclude(phone='').values_list('phone', flat=True)
                 if cartoes_views._norm_br_phone(f) == '00900000202'], 'telefone do teste já usado no banco'
     dono = User.objects.create_user(username='zzcomp.dono', email='zzcomp.dono@exemplo-teste.local',
@@ -97,8 +105,16 @@ try:
         return c.post('/cartoes/api/gasto/', data=json.dumps(corpo), content_type='application/json',
                       HTTP_AUTHORIZATION=f'Bearer {TOKEN}')
 
+    enviados = []
+
+    def envio_falso(numero, texto, **kw):
+        enviados.append(texto)
+        return True, '{}'
+
     with override_settings(CARTOES_API_TOKEN=TOKEN), \
             mock.patch.object(cartoes_views, 'abrir_chamado_do_gasto', return_value=None), \
+            mock.patch.object(cartoes_views, 'enviar_texto', side_effect=envio_falso), \
+            mock.patch.object(RascunhoGasto._meta.get_field('comprovante'), 'storage', memoria), \
             mock.patch.object(Gasto._meta.get_field('foto'), 'storage', memoria):
 
         print('== FOTO MANDADA, DOWNLOAD FALHOU ==')
@@ -106,13 +122,18 @@ try:
                 mock.patch.object(cartoes_views, 'analyze_expense', return_value=IA_SO_TEXTO):
             r = lancar(foto_url='https://mmg.exemplo/comprovante.jpg')
         j = r.json()
-        g = Gasto.objects.get(pk=j['gasto_id'])
         t('tenta baixar de novo (2 tentativas)', rede.call_count == 2, rede.call_count)
         t('a resposta avisa que o comprovante não chegou', 'não foi recebido' in (j.get('aviso_comprovante') or ''), j)
+        t('sem valor e CNPJ, não abre: o robô pede a foto de novo ou os dados',
+          j.get('aguardando_informacao') and j.get('pendente') == ['valor', 'documento']
+          and 'Não consegui abrir o comprovante' in (enviados[-1] if enviados else ''), (j, enviados[-1:]))
+        j = lancar(descricao='R$ 947,63 CNPJ 02.804.127/0001-99').json()
+        g = Gasto.objects.get(pk=j['gasto_id'])
+        t('com a resposta, o gasto sai com o valor informado (nada de "a confirmar")', g.valor == Decimal('947.63')
+          and g.parcelas == 3 and '[Valor a confirmar]' not in g.descricao, (g.valor, g.parcelas, g.descricao))
         t('o motivo fica guardado no gasto', 'timed out' in (g.ia_dados or {}).get('comprovante_perdido', ''), g.ia_dados)
         t('o chamado/descrição avisa para mandar de novo', 'Comprovante enviado, mas não recebido' in g.descricao, g.descricao)
         t('"Pádua" (palpite do texto) não vira estabelecimento', g.estabelecimento == '', g.estabelecimento)
-        t('continua com valor a confirmar', g.valor == 0 and '[Valor a confirmar]' in g.descricao)
 
         print('\n== O LINK DEVOLVE UMA PÁGINA (NÃO A FOTO) ==')
         with mock.patch.object(cartoes_views, 'urlopen', return_value=Resposta(b'<html>erro</html>', 'text/html')), \
@@ -145,8 +166,13 @@ try:
         t('base64 quebrado vira aviso, não silêncio', j.get('aviso_comprovante') is not None, j)
 
         print('\n== SÓ TEXTO (NINGUÉM MANDOU FOTO) ==')
+        lancar(descricao='cancelar')         # o do base64 quebrado ficou pendente
         with mock.patch.object(cartoes_views, 'analyze_expense', return_value=IA_SO_TEXTO):
             j = lancar().json()
+        t('só texto sem valor: pergunta, sem falar de comprovante perdido',
+          j.get('aguardando_informacao') and j.get('aviso_comprovante') is None
+          and 'Recebi a mensagem' in (enviados[-1] if enviados else ''), (j, enviados[-1:]))
+        j = lancar(descricao='120,00 e o cnpj é 02804127000199').json()
         g = Gasto.objects.get(pk=j['gasto_id'])
         t('sem foto mandada não há aviso de comprovante perdido', j.get('aviso_comprovante') is None
           and 'Comprovante enviado' not in g.descricao and g.origem == 'MANUAL')

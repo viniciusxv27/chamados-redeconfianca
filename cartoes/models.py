@@ -259,3 +259,48 @@ class CartaoHistorico(models.Model):
 
     def __str__(self):
         return f'{self.cartao} — {self.get_evento_display()}'
+
+
+def upload_cartao_rascunho(instance, filename):
+    ext = os.path.splitext(filename)[1].lower() or '.jpg'
+    return f"cartoes/rascunhos/rascunho_{uuid.uuid4().hex}{ext}"
+
+
+class RascunhoGasto(models.Model):
+    """Gasto mandado pelo WhatsApp que ainda não virou chamado.
+
+    Sem VALOR, PARCELAS ou CNPJ do fornecedor o robô não abre o chamado: guarda
+    aqui o que já leu (e o comprovante), pergunta o que falta e só lança quando
+    a pessoa completa. Vale por ``VALIDADE``; "cancelar" descarta.
+    """
+
+    VALIDADE_HORAS = 24
+    STATUS_CHOICES = [
+        ('ABERTO', 'Aguardando informação'),
+        ('CONCLUIDO', 'Chamado aberto'),
+        ('CANCELADO', 'Cancelado'),
+        ('EXPIRADO', 'Expirado'),
+    ]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name='rascunhos_cartao', verbose_name='Quem mandou')
+    cartao = models.ForeignKey(Cartao, on_delete=models.CASCADE, related_name='rascunhos', verbose_name='Cartão')
+    telefone = models.CharField(max_length=80, blank=True, verbose_name='Responder para')
+    dados = models.JSONField(default=dict, blank=True, verbose_name='O que já foi lido')
+    comprovante = models.FileField(upload_to=upload_cartao_rascunho, storage=get_media_storage(),
+                                   blank=True, null=True, verbose_name='Comprovante')
+    comprovante_tipo = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='ABERTO', verbose_name='Situação')
+    gasto = models.ForeignKey(Gasto, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='+', verbose_name='Gasto lançado')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Rascunho de gasto (WhatsApp)'
+        verbose_name_plural = 'Rascunhos de gasto (WhatsApp)'
+        ordering = ['-criado_em', '-id']
+        indexes = [models.Index(fields=['user', 'status'], name='cartoes_rasc_user_status_idx')]
+
+    def __str__(self):
+        return f'Rascunho {self.pk} — {self.user} ({self.get_status_display()})'

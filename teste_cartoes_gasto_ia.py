@@ -301,11 +301,11 @@ try:
         _executor.migrate(_ultima)
     # Nada vai para o S3: os arquivos do teste ficam em memória.
     from django.core.files.storage import InMemoryStorage
-    from cartoes.models import GastoComprovante
+    from cartoes.models import GastoComprovante, RascunhoGasto
     from tickets.models import TicketAttachment
     _memoria = InMemoryStorage()
     for _campo in (GastoComprovante._meta.get_field('arquivo'), Gasto._meta.get_field('foto'),
-                   TicketAttachment._meta.get_field('file')):
+                   RascunhoGasto._meta.get_field('comprovante'), TicketAttachment._meta.get_field('file')):
         _campo.storage = _memoria
     loja = Sector.objects.create(name='ZZ Loja dos Cartões')
     dono = User.objects.create_user(
@@ -317,6 +317,9 @@ try:
     token = 'zz-token-do-teste'
     c = Client()
 
+    # Pelo robô o chamado só abre com valor, parcelas e CNPJ do fornecedor.
+    NOTA_COMPLETA = dict(COMPLETO, documento='11.222.333/0001-81', parcelas=1)
+
     def chamar(payload, roteiro, comprovante=None, mime='application/pdf'):
         cliente = ClienteFalso(roteiro)
         with mock.patch('openai.OpenAI', return_value=cliente), \
@@ -325,6 +328,7 @@ try:
              mock.patch.object(settings, 'CARTOES_API_TOKEN', token, create=True), \
              mock.patch.object(cviews, '_baixar_comprovante',
                                return_value=(comprovante, mime) if comprovante else (None, None)), \
+             mock.patch.object(cviews, 'enviar_texto', return_value=(True, '{}')), \
              mock.patch.object(cviews, 'abrir_chamado_do_gasto', return_value=None):
             r = c.post('/cartoes/api/gasto/', json.dumps(payload),
                        content_type='application/json',
@@ -336,7 +340,7 @@ try:
 
     status, resposta, cliente = chamar(
         {'telefone': '27999991234', 'foto_url': 'https://exemplo.local/nota.pdf'},
-        [SEM_VALOR, COMPLETO], comprovante=pdf)
+        [SEM_VALOR, NOTA_COMPLETA], comprovante=pdf)
     if status == 401:
         print('  (a API exige outro token neste ambiente: o resto do bloco não roda)')
     else:
@@ -360,16 +364,11 @@ try:
         status, resposta, _ = chamar(
             {'telefone': '27999991234', 'foto_url': 'https://exemplo.local/nota.pdf'},
             [SEM_VALOR, SEM_VALOR, SEM_VALOR, SEM_VALOR], comprovante=pdf)
-        t('sem identificar o valor, o chamado ainda é aberto',
-          status == 200 and resposta.get('success') and float(resposta.get('valor') or -1) == 0,
-          (status, resposta.get('valor')))
-        t('avisando que o valor ficou a confirmar', 'confirmar' in (resposta.get('aviso') or ''),
-          resposta.get('aviso'))
-        t('e dizendo o que a IA não conseguiu', resposta.get('ia_faltou') == ['valor'],
-          resposta.get('ia_faltou'))
-        gasto = Gasto.objects.filter(id=resposta.get('gasto_id')).first()
-        if gasto and gasto.foto:
-            gasto.foto.delete(save=False)
+        t('sem identificar o valor, o chamado NÃO é aberto: o robô pergunta',
+          status == 200 and resposta.get('aguardando_informacao') and 'valor' in (resposta.get('pendente') or [])
+          and not resposta.get('gasto_id') and resposta.get('ticket_id') is None,
+          (status, resposta))
+        t('a pergunta diz o que falta', 'Valor total' in (resposta.get('texto') or ''), resposta.get('texto'))
     print('\n== PELA TELA (o mesmo motor) ==')
     from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -482,7 +481,7 @@ try:
       'documento' in ai._USER_INSTRUCTION and 'CPF do consumidor' in ai._USER_INSTRUCTION)
 
     status, resposta, _ = chamar({'telefone': '27999991234', 'foto_url': 'https://exemplo.local/nota.pdf'},
-                                 [dict(COMPLETO, documento='11.222.333/0001-81')], comprovante=pdf)
+                                 [NOTA_COMPLETA], comprovante=pdf)
     if status != 401:
         g = Gasto.objects.filter(id=resposta.get('gasto_id')).first()
         t('pela API o gasto guarda o CNPJ lido', g and g.documento_estabelecimento == '11.222.333/0001-81',

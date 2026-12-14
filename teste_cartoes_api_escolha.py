@@ -52,8 +52,10 @@ CONFIG = dict(CARTOES_API_TOKEN=TOKEN, EVOLUTION_API_URL='https://evolution.exem
               EVOLUTION_API_KEY='chave-falsa', EVOLUTION_INSTANCE='alex')
 TELEFONE = '(00) 90000-0101'
 JID = '5500900000101@s.whatsapp.net'
+# Nota completa (valor, parcelas e CNPJ): o gasto sai direto, sem o robô perguntar nada.
 IA = {'valor': '42,50', 'estabelecimento': 'ZZ Posto', 'categoria': 'Combustível', 'data': '',
-      'descricao': 'ZZ abastecimento'}
+      'descricao': 'ZZ abastecimento', 'documento': '11.222.333/0001-81', 'parcelas': 1,
+      'parcelas_identificadas': True}
 
 enviados = []
 resposta_do_envio = [(True, '{"key": {"id": "falso"}}')]
@@ -67,6 +69,13 @@ def envio_falso(numero, texto, **kw):
 marcador = transaction.atomic()
 marcador.__enter__()
 try:
+    # O rascunho do WhatsApp é tabela nova: a migração entra aqui e sai no rollback.
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+    _executor = MigrationExecutor(connection)
+    _ultima = _executor.loader.graph.leaf_nodes('cartoes')
+    if _executor.migration_plan(_ultima):
+        _executor.migrate(_ultima)
     ja_usam = [uid for uid, fone in User.objects.filter(is_active=True).exclude(phone='').values_list('id', 'phone')
                if cartoes_views._norm_br_phone(fone) == '00900000101']
     assert not ja_usam, 'um usuário do banco já usa o telefone do teste'

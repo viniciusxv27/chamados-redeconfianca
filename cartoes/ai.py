@@ -68,7 +68,8 @@ _USER_INSTRUCTION = (
     '"valor" (número em reais, ex.: 123.45, use ponto decimal), '
     '"data" (data do gasto no formato YYYY-MM-DD, ou "" se não identificar), '
     '"parcelas" (em quantas vezes a compra foi parcelada no cartão, número inteiro: procure "PARCELADO", '
-    '"3X", "PARC 3", "EM 3 VEZES"; use 1 se for à vista, crédito à vista, débito ou se não aparecer), '
+    '"3X", "PARC 3", "EM 3 VEZES"; use 1 se o comprovante disser à vista, crédito à vista ou débito; '
+    'use "" se não aparecer — não chute), '
     '"categoria" (string curta, ex.: "Alimentação", "Combustível", "Hospedagem"), '
     '"descricao" (texto em português, 1 a 3 frases, pronto para o chamado), '
     '"confianca" ("alta", "media" ou "baixa"), '
@@ -452,6 +453,19 @@ def _numero(bruto):
         return None
 
 
+def parcelas_identificadas(valor, maximo=24):
+    """As parcelas que de fato aparecem ("3", 3, "3X", "à vista" → 1); None quando não dá para saber."""
+    texto = str(valor if valor is not None else '').strip().lower()
+    if isinstance(valor, bool) or not texto:
+        return None
+    if 'vista' in texto:
+        return 1
+    import re as _re
+    achado = _re.search(r'\d+', texto)
+    n = int(achado.group()) if achado else 0
+    return n if 1 <= n <= maximo else None
+
+
 def parcelas_lidas(valor, maximo=24) -> int:
     """Número de parcelas que a IA leu ("3", 3, "3X"); fora de 1..maximo, ou ilegível, vale 1 (à vista)."""
     import re as _re
@@ -570,6 +584,9 @@ def analyze_expense(image_bytes: bytes | None = None, manual_text: str = '',
     melhor['anexo'] = anexo.get('tipo')
     melhor['comprovantes'] = anexo.get('quantidade') or 0
     melhor['itens'] = limpar_itens(melhor.get('itens'))
+    # O robô do WhatsApp só abre o chamado com as parcelas: guarda se elas
+    # apareceram mesmo (o número abaixo vale 1 também quando não aparecem).
+    melhor['parcelas_identificadas'] = parcelas_identificadas(melhor.get('parcelas')) is not None
     melhor['parcelas'] = parcelas_lidas(melhor.get('parcelas'))
     if falta:
         melhor['faltou'] = falta

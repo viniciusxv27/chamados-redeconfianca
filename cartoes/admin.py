@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Cartao, Gasto
+from .models import Cartao, Gasto, RascunhoGasto
 
 
 @admin.register(Cartao)
@@ -21,3 +21,11 @@ class GastoAdmin(admin.ModelAdmin):
     search_fields = ['estabelecimento', 'descricao', 'cartao__last4']
     raw_id_fields = ['cartao', 'criado_por', 'ticket']
     readonly_fields = ['created_at', 'ia_dados']
+
+
+@admin.register(RascunhoGasto)
+class RascunhoGastoAdmin(admin.ModelAdmin):
+    list_display = ['__str__', 'cartao', 'status', 'criado_em', 'atualizado_em', 'gasto']
+    list_filter = ['status']
+    raw_id_fields = ['user', 'cartao', 'gasto']
+    readonly_fields = ['criado_em', 'atualizado_em', 'dados']

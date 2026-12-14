@@ -26,10 +26,12 @@ from tickets.models import Category, Ticket, TicketAttachment, TicketLog
 from users.models import User
 
 from .ai import (analyze_expense, documento_do_vendedor, documento_valido, e_da_empresa, e_pdf, limpar_itens, parcelas_lidas,
-                 paginas_do_pdf)
+                 paginas_do_pdf, parcelas_identificadas)
 from .exportacao import conciliacao_excel, conciliacao_geral_excel, extrato_excel
 from .fatura import TOLERANCIA_DIAS, compra_antiga, conciliar, janela_do_portal, ler_fatura
-from .models import PARCELAS_MAX, AcessoCartoes, Cartao, CartaoHistorico, Gasto, GastoComprovante
+from .models import PARCELAS_MAX, AcessoCartoes, Cartao, CartaoHistorico, Gasto, GastoComprovante, RascunhoGasto
+from .rascunho import (TEXTO_CANCELADO, TEXTO_EXPIRADO, TEXTO_NADA_PARA_CANCELAR, e_cancelamento, ler_texto,
+                       pendentes_de, rascunho_da_pessoa, texto_continua, texto_pedido)
 from .permissions import (
     can_access_cartoes,
     can_manage_cartao,
@@ -1273,7 +1275,7 @@ def api_lancar_gasto(request):
         payload = request.POST
 
     telefone = (payload.get('telefone') or payload.get('numero') or '').strip()
-    descricao = (payload.get('descricao') or '').strip()
+    descricao = str(payload.get('descricao') or payload.get('texto') or payload.get('mensagem') or '').strip()
     foto_url = (payload.get('foto_url') or payload.get('foto') or '').strip()
     foto_base64 = payload.get('foto_base64') or payload.get('base64') or ''
     cartao_last4 = (payload.get('cartao_last4') or '').strip()
@@ -1297,6 +1299,17 @@ def api_lancar_gasto(request):
     user = User.objects.filter(id=match_id).first() if match_id else None
     if not user:
         return JsonResponse({'error': 'Usuário não encontrado para este telefone.'}, status=404)
+
+    # Lançamento pendente (faltava valor, parcelas ou CNPJ): mensagem só de texto
+    # é a resposta ao que o robô perguntou. Comprovante novo é compra nova.
+    rascunho, expirou = rascunho_da_pessoa(user)
+    if not (foto_url or foto_base64 or cartao_opcao or cartao_last4):
+        if rascunho:
+            return _responder_rascunho(rascunho, descricao, payload, telefone)
+        if expirou:
+            return _avisar_cliente(telefone, TEXTO_EXPIRADO, rascunho_expirado=True)
+        if e_cancelamento(descricao):
+            return _avisar_cliente(telefone, TEXTO_NADA_PARA_CANCELAR)
 
     # Cartão do usuário (responsável). A ordem é a mesma da lista mandada ao
     # cliente: o "01" que ele responde é o primeiro desta lista.
@@ -1336,15 +1349,25 @@ def api_lancar_gasto(request):
     # sozinha enquanto faltar valor, categoria ou descrição.
     ia = analyze_expense(image_bytes=image_bytes, manual_text=descricao, mime=mime)
     ia_ok = not ia.get('error')
+    # O que a pessoa escreveu junto também vale ("Parcelado em 3x", "R$ 150,90", o CNPJ).
+    do_texto = ler_texto(descricao, resposta=False)
 
-    # Valor: IA -> payload -> 0 (a confirmar).
+    # Valor: IA -> payload -> texto. Sem valor não há chamado (o robô pergunta).
     valor = _parse_valor(ia.get('valor')) if ia_ok else None
-    aviso = None
     if valor is None or valor <= 0:
         valor = valor_payload
     if valor is None or valor <= 0:
-        valor = Decimal('0')
-        aviso = 'Valor não identificado — chamado aberto com "valor a confirmar".'
+        valor = do_texto['valor']
+    # Parcelas: payload -> o que a IA viu no comprovante -> texto. "Não aparece" não é à vista.
+    parcelas = (parcelas_identificadas(parcelas_payload, PARCELAS_MAX)
+                if parcelas_payload not in (None, '') else None)
+    if parcelas is None and ia_ok:
+        parcelas = _parcelas_da_ia(ia)
+    if parcelas is None:
+        parcelas = do_texto['parcelas']
+    documento = ((documento_do_vendedor(ia.get('documento')) if ia_ok else '')
+                 or documento_do_vendedor(payload.get('documento') or payload.get('cnpj'))
+                 or do_texto['documento'] or '')
 
     estabelecimento = (ia.get('estabelecimento') if ia_ok else '') or ''
     categoria_gasto = padronizar_categoria((ia.get('categoria') if ia_ok else '') or '')
@@ -1354,8 +1377,6 @@ def api_lancar_gasto(request):
         data_gasto = timezone.localdate()
 
     descricao_final = descricao or ((ia.get('descricao') if ia_ok else '') or '')
-    if aviso:
-        descricao_final = (descricao_final + '\n[Valor a confirmar]').strip()
     if comprovante_perdido:
         descricao_final = (descricao_final + '\n[Comprovante enviado, mas não recebido pelo portal: '
                            + motivo_comprovante + '. Mande a foto de novo ou anexe no chamado.]').strip()
@@ -1363,6 +1384,133 @@ def api_lancar_gasto(request):
         # a cidade da loja): fica em branco para ninguém tomar como dado do comprovante.
         estabelecimento = ''
 
+    dados = {
+        'valor': str(valor) if valor is not None and valor > 0 else '',
+        'parcelas': parcelas,
+        'documento': documento,
+        'estabelecimento': estabelecimento,
+        'categoria': categoria_gasto,
+        'data': data_gasto.isoformat(),
+        'descricao': descricao_final,
+        'origem': 'FOTO' if image_bytes else 'MANUAL',
+        'itens': limpar_itens(ia.get('itens')) if ia_ok else [],
+        'ia': dict(ia if isinstance(ia, dict) else {},
+                   **({'comprovante_perdido': motivo_comprovante} if comprovante_perdido else {})),
+        'comprovante_perdido': motivo_comprovante,
+    }
+
+    # Comprovante novo é compra nova: o pendente anterior (incompleto) sai.
+    descartado = None
+    if rascunho:
+        rascunho.status = 'CANCELADO'
+        rascunho.dados = dict(rascunho.dados or {}, descartado='novo comprovante')
+        rascunho.save(update_fields=['status', 'dados', 'atualizado_em'])
+        descartado = rascunho.pk
+
+    falta = pendentes_de(dados)
+    if falta:
+        return _guardar_rascunho(user, cartao, telefone, dados, image_bytes, mime, falta,
+                                 erros=do_texto['erros'], tinha_comprovante=bool(foto_url or foto_base64),
+                                 descartado=descartado)
+
+    resposta, _gasto = _lancar_gasto(cartao, user, dados, image_bytes, mime)
+    return resposta
+
+
+def _parcelas_da_ia(ia):
+    """As parcelas que a IA viu no comprovante; None quando não apareceram."""
+    if 'parcelas_identificadas' in ia:
+        return parcelas_lidas(ia.get('parcelas'), PARCELAS_MAX) if ia.get('parcelas_identificadas') else None
+    return parcelas_identificadas(ia.get('parcelas'), PARCELAS_MAX)
+
+
+def _avisar_cliente(numero, texto, status_erro=502, **extra):
+    """Manda ``texto`` no WhatsApp e responde ao n8n como na escolha do cartão."""
+    ok, detalhe = enviar_texto(numero, texto)
+    if not ok:
+        logger.warning('Mensagem do robô dos cartões não enviada: %s', detalhe)
+        return JsonResponse(dict(extra, error='A mensagem para o cliente não pôde ser enviada.',
+                                 detalhe=(detalhe or '')[:200], texto=texto, ticket_id=None), status=status_erro)
+    return JsonResponse(dict(extra, success=True, status=200, mensagem=MENSAGEM_ESCOLHA_ENVIADA,
+                             texto=texto, ticket_id=None))
+
+
+def _guardar_rascunho(user, cartao, telefone, dados, image_bytes, mime, falta, erros=None,
+                      tinha_comprovante=False, descartado=None):
+    """Falta valor, parcelas ou CNPJ: guarda o que já veio e pergunta o resto."""
+    comprovante = None
+    if image_bytes:
+        ext = '.pdf' if e_pdf(image_bytes, mime) else (
+            '.png' if mime == 'image/png' else ('.webp' if mime == 'image/webp' else '.jpg'))
+        comprovante = ContentFile(image_bytes, name=f'comprovante{ext}')
+    rascunho = RascunhoGasto.objects.create(
+        user=user, cartao=cartao, telefone=telefone[:80], dados=dados,
+        comprovante=comprovante, comprovante_tipo=(mime or '')[:100] if image_bytes else '')
+    texto = texto_pedido(falta, com_comprovante=tinha_comprovante,
+                         comprovante_perdido=bool(dados.get('comprovante_perdido')),
+                         descartou_anterior=bool(descartado))
+    problemas = [m for c, m in (erros or {}).items() if c in falta]
+    if problemas:
+        texto = '\n'.join(problemas) + '\n' + texto
+    aviso = dados.get('comprovante_perdido')
+    return _avisar_cliente(
+        telefone, texto, aguardando_informacao=True, pendente=falta, rascunho_id=rascunho.pk,
+        rascunho_descartado=descartado, cartao=f'••••{cartao.last4}',
+        aviso_comprovante=('O comprovante não foi recebido: ' + aviso + '.') if aviso else None)
+
+
+def _responder_rascunho(rascunho, texto, payload, telefone):
+    """A pessoa respondeu ao que faltava: completa o rascunho e, se fechou, lança."""
+    if e_cancelamento(texto):
+        rascunho.status = 'CANCELADO'
+        rascunho.save(update_fields=['status', 'atualizado_em'])
+        return _avisar_cliente(telefone, TEXTO_CANCELADO, cancelado=True, rascunho_id=rascunho.pk)
+
+    dados = dict(rascunho.dados or {})
+    falta = pendentes_de(dados)
+    achou = ler_texto(texto, falta, resposta=True)
+    # Se o n8n mandar os campos separados, também valem.
+    if achou['valor'] is None:
+        valor = _parse_valor(payload.get('valor'))
+        achou['valor'] = valor if valor is not None and valor > 0 else None
+    if achou['parcelas'] is None and payload.get('parcelas') not in (None, ''):
+        achou['parcelas'] = parcelas_identificadas(payload.get('parcelas'), PARCELAS_MAX)
+    if achou['documento'] is None:
+        achou['documento'] = documento_do_vendedor(payload.get('documento') or payload.get('cnpj')) or None
+
+    novos = {}
+    for campo in falta:
+        if achou[campo] is not None:
+            dados[campo] = str(achou[campo]) if campo == 'valor' else achou[campo]
+            novos[campo] = achou[campo]
+    erros = {c: m for c, m in achou['erros'].items() if c in falta and c not in novos}
+    dados['respostas'] = (dados.get('respostas') or []) + [(texto or '')[:500]]
+    rascunho.dados = dados
+
+    falta = pendentes_de(dados)
+    if falta:
+        rascunho.save(update_fields=['dados', 'atualizado_em'])
+        return _avisar_cliente(telefone, texto_continua(falta, novos, erros), aguardando_informacao=True,
+                               pendente=falta, rascunho_id=rascunho.pk, cartao=f'••••{rascunho.cartao.last4}')
+
+    image_bytes, mime = None, rascunho.comprovante_tipo or 'image/jpeg'
+    if rascunho.comprovante:
+        try:
+            rascunho.comprovante.open('rb')
+            image_bytes = rascunho.comprovante.read()
+            rascunho.comprovante.close()
+        except Exception:                                       # noqa: BLE001
+            logger.warning('Comprovante do rascunho %s não abriu', rascunho.pk)
+    resposta, gasto = _lancar_gasto(rascunho.cartao, rascunho.user, dados, image_bytes, mime,
+                                    rascunho_id=rascunho.pk)
+    rascunho.status = 'CONCLUIDO'
+    rascunho.gasto = gasto
+    rascunho.save(update_fields=['status', 'gasto', 'dados', 'atualizado_em'])
+    return resposta
+
+
+def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
+    """Com valor, parcelas e CNPJ: lança o gasto e abre o chamado. (JsonResponse, Gasto)."""
     foto_file = None
     if image_bytes:
         if e_pdf(image_bytes, mime):
@@ -1376,18 +1524,19 @@ def api_lancar_gasto(request):
             ext = '.png' if mime == 'image/png' else ('.webp' if mime == 'image/webp' else '.jpg')
             foto_file = ContentFile(image_bytes, name=f'comprovante{ext}')
 
+    ia = dados.get('ia') or {}
+    ia_ok = not ia.get('error')
+    valor = Decimal(str(dados['valor']))
+    motivo_comprovante = dados.get('comprovante_perdido') or ''
     gasto = Gasto.objects.create(
         cartao=cartao, criado_por=user, valor=valor,
-        estabelecimento=estabelecimento, data_gasto=data_gasto,
-        documento_estabelecimento=documento_do_vendedor(ia.get('documento')) if ia_ok else '',
-        categoria_gasto=categoria_gasto, descricao=descricao_final,
-        foto=foto_file, origem=('FOTO' if image_bytes else 'MANUAL'),
-        ia_dados=dict(ia if isinstance(ia, dict) else {},
-                      **({'comprovante_perdido': motivo_comprovante} if comprovante_perdido else {})),
-        itens=limpar_itens(ia.get('itens')) if ia_ok else [],
-        # Quem manda pela API pode dizer as parcelas; senão vale o que a IA leu (à vista quando não aparece).
-        parcelas=parcelas_lidas(parcelas_payload if parcelas_payload not in (None, '') else (ia.get('parcelas') if ia_ok else 1),
-                                PARCELAS_MAX),
+        estabelecimento=dados.get('estabelecimento') or '',
+        data_gasto=parse_date(dados.get('data') or '') or timezone.localdate(),
+        documento_estabelecimento=dados.get('documento') or '',
+        categoria_gasto=dados.get('categoria') or '', descricao=dados.get('descricao') or '',
+        foto=foto_file, origem=('FOTO' if image_bytes else dados.get('origem') or 'MANUAL'),
+        ia_dados=ia, itens=dados.get('itens') or [],
+        parcelas=parcelas_lidas(dados.get('parcelas'), PARCELAS_MAX),
     )
 
     ticket = abrir_chamado_do_gasto(cartao, gasto, user)
@@ -1403,7 +1552,8 @@ def api_lancar_gasto(request):
         'ia_tentativas': ia.get('tentativas'),
         'ia_faltou': ia.get('faltou') or [],
         'comprovante': ia.get('anexo') or ('imagem' if image_bytes else ''),
-        'categoria': categoria_gasto,
-        'aviso': aviso,
-        'aviso_comprovante': ('O comprovante não foi recebido: ' + motivo_comprovante + '.') if comprovante_perdido else None,
-    })
+        'categoria': gasto.categoria_gasto,
+        'aviso': None,
+        'aviso_comprovante': ('O comprovante não foi recebido: ' + motivo_comprovante + '.') if motivo_comprovante else None,
+        'rascunho_id': rascunho_id,
+    }), gasto
