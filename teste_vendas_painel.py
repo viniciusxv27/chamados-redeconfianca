@@ -5,7 +5,9 @@ ser D0, sempre atualizado em tempo real conforme as vendas, onde qualquer pessoa
 para ver" e "Parciais -> Uma visão praticamente identica (parciais.redeconfianca.com.br/parciais/indicadores) (Todas
 as Abas, Paginas e Filtros) que deve ser D0 … para ver todos os seus resultados".
 
-Cobre: acesso (sem /vendas não abre; quem tem só "ver o módulo" abre tudo); todas as páginas, visões e abas abrem
+Cobre: acesso (13/12/2026: por enquanto só o SUPERADMIN — sem /vendas não abre; quem tem "ver o módulo" volta para
+/vendas/ com aviso e o pedaço automático responde 403); a tela simples (semáforo dos pilares no Início, legenda das
+cores, "Ver detalhes" nos cartões, tabela longa recolhida); todas as páginas, visões e abas abrem
 (também filtradas por coordenação, loja, CN e gerente, e no pedaço que a tela pede sozinha a cada minuto); as contas
 do D0 (dias úteis de dez/2026 sem 24 e 31/12, meta do dia = falta ÷ dias úteis que sobram com hoje, projeção,
 Campeonato com meta DU travada e GOLL); venda nova aparece na hora (versão do cache trocada pelo sinal); item
@@ -142,11 +144,18 @@ t('sobram 14 dias úteis contando o dia', cal.restantes_com_hoje == 14, cal.rest
 print('Acesso')
 t('sem /vendas não abre o Painel', cf.get('/vendas/painel/').status_code in (302, 403))
 t('sem /vendas não abre as Parciais', cf.get('/vendas/parciais/').status_code in (302, 403))
-t('quem só vê o módulo abre o Painel', cv.get('/vendas/painel/').status_code == 200)
-t('quem só vê o módulo abre as Parciais', cv.get('/vendas/parciais/').status_code == 200)
-r = cv.get('/vendas/')
+for u in ('/vendas/painel/', '/vendas/painel/resultados/', '/vendas/parciais/', '/vendas/parciais/vendedor/'):
+    r = cv.get(u)
+    t(f'quem só vê o módulo não abre {u} (volta para /vendas/)', r.status_code == 302 and r['Location'] == '/vendas/', r.status_code)
+r = cv.get('/vendas/painel/', follow=True)
+t('e vê o aviso de que é só do SUPERADMIN', 'só o SUPERADMIN' in r.content.decode())
+r = cv.get('/vendas/parciais/', HTTP_X_PAINEL_PARCIAL='1')
+t('atualização automática sem SUPERADMIN dá 403 em JSON', r.status_code == 403 and r.json()['ok'] is False)
+t('SUPERADMIN abre o Painel', ca.get('/vendas/painel/').status_code == 200)
+t('SUPERADMIN abre as Parciais', ca.get('/vendas/parciais/').status_code == 200)
+r = ca.get('/vendas/')
 t('abas Painel Diário e Parciais no módulo', 'Painel Diário' in r.content.decode() and '/vendas/parciais/' in r.content.decode())
-t('página inexistente dá 404', cv.get('/vendas/painel/nao-existe/').status_code == 404)
+t('página inexistente dá 404', ca.get('/vendas/painel/nao-existe/').status_code == 404)
 
 print('Todas as páginas, visões e abas abrem')
 erros = []
@@ -168,7 +177,7 @@ urls += [f'/vendas/parciais/vendedor/?data={REF}&id={vend.pk}', f'/vendas/parcia
          '/vendas/parciais/?aba=meta-dia&ver=cn', '/vendas/painel/resultados/?data=2030-01-01', '/vendas/painel/?data=lixo']
 vazou = []
 for u in urls:
-    r = cv.get(u)
+    r = ca.get(u)
     if r.status_code != 200:
         erros.append((u, r.status_code))
         continue
@@ -179,10 +188,10 @@ for u in urls:
         erros.append((u, 'tag do template na tela'))
 t(f'{len(urls)} endereços abrem sem erro', not erros, erros[:5])
 t('nome e CPF do cliente não aparecem em nenhuma tela', not vazou, vazou[:5])
-r = cv.get(f'/vendas/painel/resultados/?data={REF}', HTTP_X_PAINEL_PARCIAL='1')
+r = ca.get(f'/vendas/painel/resultados/?data={REF}', HTTP_X_PAINEL_PARCIAL='1')
 html = r.content.decode()
 t('atualização automática devolve só o miolo', html.lstrip().startswith('<div id="pnConteudo"') and '<html' not in html)
-r = cv.get(f'/vendas/parciais/?data={REF}', HTTP_X_PAINEL_PARCIAL='1')
+r = ca.get(f'/vendas/parciais/?data={REF}', HTTP_X_PAINEL_PARCIAL='1')
 t('miolo das Parciais também', r.content.decode().lstrip().startswith('<div id="pnConteudo"'))
 
 print('Contas do D0')
@@ -215,10 +224,10 @@ t('BSC D0: a loja que vendeu vem primeiro', rk and rk[0]['chave'] == L1, [r['cha
 
 print('Tempo real')
 url = f'/vendas/parciais/?aba=meta-dia&data={REF}&escopo=l:{L1}'
-antes = cv.get(url).content.decode()
+antes = ca.get(url).content.decode()
 t('antes: móvel do dia R$ 100', 'R$ 100' in antes)
 servico(v, '50.00')
-depois = cv.get(url).content.decode()
+depois = ca.get(url).content.decode()
 t('venda nova aparece na hora (R$ 150)', 'R$ 150' in depois)
 s_movel.d1_excluido = True
 s_movel.save()
@@ -230,6 +239,23 @@ c = pn.Ctx(REF, Recorte(loja=L1), hoje=HOJE).total()
 t('meta nova vale na hora', c['movel']['meta'] == 2000, c['movel']['meta'])
 r = ca.get(f'/vendas/painel/?data={REF}')
 t('SUPERADMIN abre sem liberação', r.status_code == 200)
+
+print('Tela simples')
+html = r.content.decode()
+t('Início mostra o semáforo dos 7 pilares', html.count('class="pn-sem-lin') == 7, html.count('class="pn-sem-lin'))
+t('legenda das cores no topo', 'na meta' in html and 'perto (70% ou mais)' in html)
+t('explicação de uma linha no topo', 'O resumo do mês num olhar só' in html)
+html = ca.get(f'/vendas/painel/resultados/?data={REF}').content.decode()
+t('cartões de pilar com "Ver detalhes"', '<summary>Ver detalhes</summary>' in html)
+t('cartões dizem se vai bater a meta', 'da meta</em>' in html or 'sem meta</em>' in html)
+from vendas.painel_ui import tabela as _tab  # noqa: E402
+from django.template.loader import render_to_string  # noqa: E402
+longa = render_to_string('vendas/painel/_blocos.html', {'blocos': [_tab('T', [('A', 'txt')], [[str(i)] for i in range(20)])]})
+t('tabela longa mostra 15 linhas e o botão "Ver todas"', longa.count('pn-mais') == 5 and 'Ver todas as 20 linhas' in longa)
+curta = render_to_string('vendas/painel/_blocos.html', {'blocos': [_tab('T', [('A', 'txt')], [['1'], ['2']])]})
+t('tabela curta sem botão', 'data-ver-todas' not in curta)
+html = ca.get(f'/vendas/parciais/?data={REF}').content.decode()
+t('Parciais com explicação e legenda', 'Quanto a rede vendeu hoje' in html and 'na meta' in html)
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

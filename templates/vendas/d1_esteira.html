@@ -23,13 +23,28 @@
   .d1 .contest-box { border: 1px solid var(--laranja-borda); background: var(--laranja-cl); border-radius: 10px; padding: 10px; display: grid; gap: 8px; font-size: 12px; }
   .d1 .contest-box textarea { width: 100%; border: 1px solid var(--cinza-3); border-radius: 8px; padding: 7px; }
   .d1 .contest-box .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* 13/12/2026: guia curto para quem nunca usou a esteira */
+  .d1-guia { margin: 0 0 12px; background: var(--card); border: 1px solid var(--cinza-3); border-radius: 14px; padding: 10px 14px; }
+  .d1-guia > summary { cursor: pointer; list-style: none; font-weight: 800; font-size: 13px; color: var(--roxo); display: flex; gap: 8px; align-items: center; }
+  .d1-guia > summary::-webkit-details-marker { display: none; }
+  .d1-guia > summary::after { content: "\25BE"; margin-left: auto; color: var(--cinza-5); }
+  .d1-guia[open] > summary::after { content: "\25B4"; }
+  .d1-passos { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 10px; }
+  .d1-passo { display: flex; gap: 10px; align-items: flex-start; background: var(--cinza-1); border-radius: 11px; padding: 10px 12px; font-size: 12.5px; }
+  .d1-passo b.n { flex: 0 0 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--roxo-cl); color: var(--roxo); font-size: 13px; }
+  .d1-passo strong { display: block; font-size: 13px; margin-bottom: 2px; }
+  .d1-passo span { color: var(--cinza-5); }
+  .d1-cores { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin-top: 10px; color: var(--cinza-5); }
+  .d1-cores i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .d1 .contadores .cont b { font-size: 22px; }
+  .d1 .contadores .cont span { font-size: 11.5px; }
   @media print { .vd-hero, .d1 .verif, .d1 .fila, .d1 .dias, .d1 .d1-topo-wrap { display: none !important; } }
 </style>
 {% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_icone %}fa-list-check{% endblock %}
 {% block vd_cabecalho %}Vendas · Auditoria D-1{% endblock %}
-{% block vd_subtitulo %}Esteira de verificação das vendas lançadas no portal: conferir, corrigir, avisar o vendedor e decidir a contestação.{% endblock %}
+{% block vd_subtitulo %}Confira as vendas de ontem uma a uma: marque se está certa ou se tem erro. Quem errou é avisado e pode contestar.{% endblock %}
 {% block vd_conteudo %}
 <div class="d1" id="d1App" data-hoje="{{ hoje }}" data-ontem="{{ ontem }}">
 {% csrf_token %}
@@ -62,6 +77,16 @@
 <section class="bg-painel" id="bgPainel" hidden aria-label="Resultados da busca"></section>
 </div>
 
+<details class="d1-guia" id="d1Guia" open>
+  <summary><i class="fas fa-circle-question"></i> Como usar esta tela (3 passos)</summary>
+  <div class="d1-passos">
+    <div class="d1-passo"><b class="n">1</b><div><strong>Escolha o dia</strong><span>Na faixa de dias logo abaixo. O número é quantas vendas o dia tem; a barrinha mostra quanto já foi conferido.</span></div></div>
+    <div class="d1-passo"><b class="n">2</b><div><strong>Abra uma venda da lista</strong><span>No meio aparece tudo o que foi lançado: cliente, itens e o histórico.</span></div></div>
+    <div class="d1-passo"><b class="n">3</b><div><strong>Diga se está certa</strong><span>À direita: <b>Conforme</b> se está tudo certo, <b>Divergente</b> se precisa corrigir (o vendedor é avisado).</span></div></div>
+  </div>
+  <div class="d1-cores"><span><i style="background: var(--ok)"></i>Conforme = venda certa</span><span><i style="background: var(--div)"></i>Divergente = tinha erro</span><span><i style="background: var(--laranja)"></i>Com alerta = o sistema achou algo para olhar</span><span><i class="fas fa-scale-balanced" style="width:auto;height:auto;background:none"></i>Contestações = o vendedor discordou e espera a sua decisão</span></div>
+</details>
+
 <nav class="dias" id="dias" aria-label="Dias do mês"></nav>
 
 <main class="esteira">
@@ -72,10 +97,10 @@
         <div class="anel" id="anel"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5" class="anel-fundo"/><circle cx="18" cy="18" r="15.5" class="anel-valor" id="anelValor"/></svg><span id="anelPct">0%</span></div>
       </div>
       <div class="contadores">
-        <button type="button" class="cont" data-filtro="pendentes"><b id="cPend">0</b><span>Pendentes</span></button>
-        <button type="button" class="cont ok" data-filtro="conformes"><b id="cConf">0</b><span>Conformes</span></button>
-        <button type="button" class="cont div" data-filtro="divergentes"><b id="cDiv">0</b><span>Divergentes</span></button>
-        <button type="button" class="cont alerta" data-filtro="alertas"><b id="cAlert">0</b><span>Com alerta</span></button>
+        <button type="button" class="cont" data-filtro="pendentes" title="Vendas que ainda ninguém conferiu"><b id="cPend">0</b><span>Falta conferir</span></button>
+        <button type="button" class="cont ok" data-filtro="conformes" title="Conferidas e certas"><b id="cConf">0</b><span>Certas</span></button>
+        <button type="button" class="cont div" data-filtro="divergentes" title="Conferidas com erro (o vendedor foi avisado)"><b id="cDiv">0</b><span>Com erro</span></button>
+        <button type="button" class="cont alerta" data-filtro="alertas" title="O sistema achou algo para olhar com atenção"><b id="cAlert">0</b><span>Com alerta</span></button>
       </div>
     </div>
     <div class="fila-filtros">
@@ -107,4 +132,10 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/d1.js' %}?v=1"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/d1.js' %}?v=1"></script>
+<script>
+  // o guia fica fechado depois que a pessoa fecha uma vez
+  (() => { const g = document.getElementById("d1Guia"); if (!g) return;
+    try { if (localStorage.getItem("vd1-guia") === "0") g.open = false; } catch (e) {}
+    g.addEventListener("toggle", () => { try { localStorage.setItem("vd1-guia", g.open ? "1" : "0"); } catch (e) {} }); })();
+</script>{% endblock %}

@@ -248,7 +248,7 @@ def venda_detail(request, pk):
         'venda': venda,
         'aba': 'vendas',
         'verificacao_d1': verificacao_d1,
-        'ver_d1': pode(request.user, 'd1.gerir'),
+        'ver_d1': is_superadmin(request.user),  # a esteira é só do SUPERADMIN por enquanto
         'contestar_d1': da_pessoa,
         'pode_editar': superadmin,
         'versao': edicao.versao(venda) if superadmin else '',

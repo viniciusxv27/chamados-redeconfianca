@@ -234,7 +234,7 @@ try:
     r = cv.post('/vendas/clientes/sincronizar/')
     t('vendedor não força a sincronização (sem a função)', r.status_code == 302 and r.url == '/vendas/', r.status_code)
     r = ca.get('/vendas/')
-    t('aba Clientes na navegação', 'fa-users mr-1.5"></i>Clientes' in r.content.decode())
+    t('aba Clientes na navegação', 'fa-users"></i><span>Clientes</span>' in r.content.decode())
 finally:
     marcador.__exit__(Exception, Exception('rollback'), None)
 

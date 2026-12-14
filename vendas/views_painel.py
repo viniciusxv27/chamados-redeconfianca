@@ -1,4 +1,4 @@
-"""Painel Diário (/vendas/painel/) e Parciais (/vendas/parciais/): D0, a rede inteira, para quem tem /vendas.
+"""Painel Diário (/vendas/painel/) e Parciais (/vendas/parciais/): D0, a rede inteira — por enquanto só o SUPERADMIN.
 
 Não mostram dado de cliente (nome, CPF, telefone) — só loja, vendedor, item e valor. A tela se atualiza
 sozinha: o JS pede o mesmo endereço com o cabeçalho ``X-Painel-Parcial`` e troca só o miolo.
@@ -15,7 +15,25 @@ from . import indicadores as ind
 from . import painel as pn
 from . import parciais as pc
 from .indicadores import PILARES, Recorte, lojas
-from .permissions import exige
+from .permissions import so_superadmin
+
+
+# Uma linha em português simples para quem abre a tela (13/12/2026).
+AJUDA_PARCIAIS = {
+    'resultados': 'Quanto a rede vendeu hoje e no mês, pilar por pilar, comparado com a meta.',
+    'banda-larga': 'As altas de internet (fibra) do dia e do mês.',
+    'micro': 'Quantas vezes cada loja vendeu cada microindicador (no dia ou no mês).',
+    'bsc': 'A nota do dia de cada loja, somando os pilares com o peso de cada um.',
+    'meta-dia': 'Quanto cada loja precisa vender hoje para chegar na meta do mês.',
+    'zerados': 'Quem ainda não vendeu: no dia e há quantos dias seguidos.',
+    'ranking': 'Quem está vendendo mais — escolha o pilar para trocar o ranking.',
+    'ppl': 'Acompanhamento do PPL (aparece quando a planilha for carregada).',
+    'campeonato': 'Cada pilar que a loja bateu a meta do dia vira um gol ⚽.',
+    'metas': 'As metas do mês de cada loja (e as lojas foco).',
+    'vendedor': 'O resultado de cada vendedor, com o detalhe ao clicar.',
+    'coordenador': 'O resultado de cada coordenação.',
+    'gerentes': 'O resultado das lojas de cada gerente.',
+}
 
 
 def _ref(request):
@@ -61,7 +79,7 @@ def _responder(request, template, parcial, contexto):
 
 
 @login_required
-@exige('modulo.ver')
+@so_superadmin
 def painel(request, pagina='home'):
     if pagina not in pn.PAGINA_FN:
         raise Http404
@@ -96,6 +114,8 @@ def painel(request, pagina='home'):
         q.update({k: v for k, v in muda.items() if v})
         return '?' + urlencode(q)
     return _responder(request, 'vendas/painel.html', 'vendas/painel/_conteudo.html', {
+        'descricao': (pn.DESCRICAO.get(pagina) if pagina != 'home'
+                      else 'O resumo do mês num olhar só. Clique numa página abaixo para ver o detalhe.'),
         'aba': 'painel', 'pagina': pagina, 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
         'secoes': pn.SECOES, 'blocos': blocos, 'extras': extras, 'ref': ref, 'hoje': hoje,
         'visoes': [{'k': k, 'rot': r, 'ativo': k == visao, 'href': link(visao=k, ver='')} for k, r in visoes],
@@ -124,7 +144,7 @@ def _recorte_escopo(escopo):
 
 
 @login_required
-@exige('modulo.ver')
+@so_superadmin
 def parciais(request, pagina='indicadores'):
     if pagina != 'indicadores' and pagina not in pc.PAGINA_FN:
         raise Http404
@@ -155,6 +175,7 @@ def parciais(request, pagina='indicadores'):
         q.update({k: v for k, v in muda.items() if v})
         return '?' + urlencode(q)
     return _responder(request, 'vendas/parciais.html', 'vendas/painel/_conteudo_parciais.html', {
+        'descricao': AJUDA_PARCIAIS.get(aba if pagina == 'indicadores' else pagina, ''),
         'aba': 'parciais', 'pagina': pagina, 'paginas': pc.PAGINAS, 'blocos': blocos, 'extras': extras, 'ref': ref,
         'hoje': hoje, 'escopo': escopo, 'recorte': rec.rotulo(), 'pilar': pilar, 'op_pilar': PILARES,
         'abas': [{'k': k, 'rot': r, 'ativo': k == aba, 'href': link(aba=k)} for k, r in pc.ABAS] if pagina == 'indicadores' else [],

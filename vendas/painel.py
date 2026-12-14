@@ -199,6 +199,13 @@ def p_home(ctx, _visao):
                     ('Receita no mês', brlc(mes['valor']), f'{len(mes["vendas"])} venda(s) até a data'),
                     ('Pilares projetando a meta', f'{na_meta}/7', ctx.rec.rotulo(), cor(na_meta / 7)),
                     ('Dias úteis', f'{ctx.cal.decorridos}/{ctx.cal.total}', f'{ctx.cal.restantes} restantes')])]
+    # 13/12/2026: o mês de cada pilar num olhar só (as mesmas contas dos cartões de Resultados).
+    blocos.append({'tipo': 'semaforo', 'titulo': 'Como está cada pilar no mês', 'itens': [
+        {'p': p, 'rot': ROTULO[p], 'icone': ICONE.get(p, 'fa-circle'), 'cor': cor(c[p]['proj_pct']),
+         'pct': pct(c[p]['proj_pct']), 'largura': round(min(1, c[p]['proj_pct'] or 0) * 100),
+         'real': val(p, c[p]['real'], True), 'meta': val(p, c[p]['meta'], True), 'proj': val(p, c[p]['proj'], True),
+         'falta': val(p, c[p]['falta'], True), 'sem_meta': c[p]['meta'] is None}
+        for p in TODOS]})
     blocos.append({'tipo': 'home', 'secoes': [{'titulo': s, 'paginas': [{'slug': slug, 'rot': rot, 'ic': ic,
                                                                          'desc': DESCRICAO.get(slug, '')} for slug, rot, ic in ps]}
                                                for s, ps in SECOES]})

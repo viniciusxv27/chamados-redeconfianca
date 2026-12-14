@@ -19,8 +19,13 @@
       const atual = document.getElementById("pnConteudo");
       if (!novo || !atual) return;
       const rolagem = [...atual.querySelectorAll(".pn-scroll")].map(el => el.scrollLeft);
+      // o que a pessoa abriu ("Ver detalhes", "Ver todas as linhas") continua aberto depois de atualizar
+      const abertos = new Set([...atual.querySelectorAll("details[data-det][open]")].map(el => el.dataset.det));
+      const tabelas = new Set([...atual.querySelectorAll(".pn-tabela.aberta[data-tab]")].map(el => el.dataset.tab));
       atual.replaceWith(novo);
       [...novo.querySelectorAll(".pn-scroll")].forEach((el, i) => { el.scrollLeft = rolagem[i] || 0; });
+      novo.querySelectorAll("details[data-det]").forEach(el => { if (abertos.has(el.dataset.det)) el.open = true; });
+      novo.querySelectorAll(".pn-tabela[data-tab]").forEach(el => { if (tabelas.has(el.dataset.tab)) el.classList.add("aberta"); });
       const hora = document.getElementById("pnHora");
       if (hora && novo.dataset.atualizado) hora.textContent = novo.dataset.atualizado;
     } catch (e) {
@@ -30,6 +35,14 @@
     }
   }
   setInterval(atualizar, intervalo);
+
+  // tabela longa: mostra as 15 primeiras linhas; o botão abre/fecha o resto
+  app.addEventListener("click", e => {
+    const btn = e.target.closest("[data-ver-todas]");
+    if (!btn) return;
+    const tab = btn.closest(".pn-tabela");
+    if (tab) tab.classList.toggle("aberta");
+  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) atualizar(); });
 
   // trocar um filtro de lista já aplica (data e campos de texto esperam o "Aplicar")

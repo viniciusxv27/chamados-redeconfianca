@@ -1,7 +1,7 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}Parciais · Vendas · Rede Confiança{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=1">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=2">{% endblock %}
 {% block vd_largura %}max-w-6xl{% endblock %}
 {% block vd_icone %}fa-stopwatch{% endblock %}
 {% block vd_cabecalho %}Parciais{% endblock %}
@@ -10,15 +10,18 @@
 <div class="pn pc" id="pnApp" data-intervalo="60">
   <nav class="pc-paginas">{% for slug, rot, ic in paginas %}<a href="{% if slug == 'indicadores' %}{% url 'vendas:parciais' %}{% else %}{% url 'vendas:parciais_pagina' slug %}{% endif %}?data={{ ref|date:'Y-m-d' }}&escopo={{ escopo }}" class="{% if pagina == slug %}ativo{% endif %}"><i class="fas {{ ic }}"></i><span>{{ rot }}</span></a>{% endfor %}</nav>
   <div class="pc-cab">
-    <div><span class="pc-rot">Escopo atual</span><b>{{ recorte }}</b></div>
-    <div><span class="pc-rot">Atualizado às</span><b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo"><i></i>ao vivo</span></div>
+    <div><span class="pc-rot">Você está vendo</span><b>{{ recorte }}</b></div>
+    <div><span class="pc-rot">Dia</span><b>{{ ref|date:'d/m/Y' }}</b></div>
+    <div><span class="pc-rot">Atualizado às</span><b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>ao vivo</span></div>
+    {% include 'vendas/painel/_legenda.html' %}
     <button type="button" class="pn-btn" onclick="window.print()"><i class="fas fa-file-pdf"></i> {% if pagina == 'gerentes' %}Salvar print{% else %}Exportar PDF{% endif %}</button>
   </div>
+  {% if descricao %}<p class="pn-ajuda pc-ajuda"><i class="fas fa-circle-info"></i>{{ descricao }}</p>{% endif %}
   <form class="pn-filtros pc-filtros" method="get" id="pnFiltros">
     {% if pagina == 'indicadores' %}<input type="hidden" name="aba" value="{{ aba_atual }}">{% endif %}
-    <label><span>Data</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
-    <label class="largo"><span>Escopo</span><select name="escopo">
-      <option value="rede" {% if escopo == 'rede' %}selected{% endif %}>Rede</option>
+    <label class="pn-f-data"><span><i class="fas fa-calendar-day"></i> Dia que quer ver</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
+    <label class="largo"><span><i class="fas fa-store"></i> Rede, coordenação, gerente ou loja</span><select name="escopo">
+      <option value="rede" {% if escopo == 'rede' %}selected{% endif %}>Rede inteira</option>
       <optgroup label="Coordenações">{% for k, n in op_coord %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
       {% if op_ger %}<optgroup label="Gerentes">{% for k, n in op_ger %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
       <optgroup label="Lojas">{% for k, n in op_loja %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
@@ -30,4 +33,4 @@
   {% include 'vendas/painel/_conteudo_parciais.html' %}
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=1"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=2"></script>{% endblock %}

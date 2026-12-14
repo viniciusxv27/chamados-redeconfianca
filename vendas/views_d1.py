@@ -1,6 +1,7 @@
 """Telas e API da Auditoria D-1 das vendas do portal (/vendas/d1/).
 
-A esteira é só do gestor de D-1 (função ``d1.gerir`` em /vendas/acessos/) e do SUPERADMIN. O vendedor
+A esteira (e a API dela) é, por enquanto, só do SUPERADMIN (13/12/2026); a função ``d1.gerir`` continua em
+/vendas/acessos/ para quando abrir de novo. O vendedor
 vê as vendas dele que o D-1 mudou em /vendas/d1/minhas/ e contesta por lá.
 """
 import json
@@ -20,7 +21,7 @@ from users.models import Sector
 
 from . import d1, slv
 from .models import (ContestacaoD1, LogD1, Plano, RegistroAlteracao, Venda, VerificacaoD1)
-from .permissions import exige
+from .permissions import exige, so_superadmin
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ def _vendas_com_d1(qs):
 
 # ---------------------------------------------------------------- páginas
 @login_required
-@exige('d1.gerir')
+@so_superadmin
 def esteira(request):
     return render(request, 'vendas/d1_esteira.html', {
         'aba': 'd1', 'usuario_nome': _pessoa(request.user), 'hoje': timezone.localdate().isoformat(),
@@ -171,7 +172,7 @@ def minhas(request):
 # ---------------------------------------------------------------- API
 def _api(view):
     @login_required
-    @exige('d1.gerir')
+    @so_superadmin
     def _v(request, *args, **kwargs):
         try:
             return view(request, *args, **kwargs)

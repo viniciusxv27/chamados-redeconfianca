@@ -32,7 +32,7 @@ FUNCOES = [
     ('parametros.gerenciar', 'Parametrização', 'Planos, seguros/SVA, desconto Vivo+ e serial obrigatório.',
      ['modulo.ver']),
     ('d1.gerir', 'Gestor de D-1', 'Auditoria D-1 das vendas: conferir as vendas da rede, corrigir a venda e decidir '
-     'a contestação do vendedor.', ['modulo.ver']),
+     'a contestação do vendedor. Por enquanto a esteira abre só para o SUPERADMIN.', ['modulo.ver']),
 ]
 CHAVES = {f[0] for f in FUNCOES}
 EXIGE = {f[0]: f[3] for f in FUNCOES}
@@ -113,6 +113,27 @@ def exige(*chaves):
             return view(request, *args, **kwargs)
         return _view
     return decorador
+
+
+def so_superadmin(view):
+    """Só o SUPERADMIN, por enquanto: Painel Diário, Parciais e a esteira da Auditoria D-1 (13/12/2026).
+
+    Quem não é volta para /vendas/ com o aviso (ou recebe 403 em JSON, se chamou por fetch).
+    """
+    @wraps(view)
+    def _view(request, *args, **kwargs):
+        u = request.user
+        if not is_superadmin(u):
+            aviso = 'Por enquanto, só o SUPERADMIN abre esta parte de Vendas.'
+            if (request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+                    or request.headers.get('X-Painel-Parcial')
+                    or 'application/json' in request.headers.get('Accept', '')
+                    or request.content_type == 'application/json'):
+                return JsonResponse({'ok': False, 'erro': aviso, 'erros': [aviso]}, status=403)
+            messages.error(request, aviso)
+            return redirect('vendas:dashboard' if can_access_vendas(u) else 'home')
+        return view(request, *args, **kwargs)
+    return _view
 
 
 def vendas_do_usuario(user, qs):

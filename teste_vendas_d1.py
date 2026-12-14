@@ -5,7 +5,8 @@ rastreabilidade da venda, e tudo que o SUPERADMIN ou a pessoa que o SUPERADMIN c
 fazendo em cima daquela venda. A Pessoa que fez a venda deve ser informada caso uma venda tenha sido alterada no D-1
 Podendo contestar ela".
 
-Cobre: acesso (só SUPERADMIN e quem tem "Gestor de D-1"; aba some para os outros); dias/fila/detalhe com alertas
+Cobre: acesso (13/12/2026: por enquanto só o SUPERADMIN — o "Gestor de D-1" e os outros voltam para /vendas/ e a
+API responde 403); dias/fila/detalhe com alertas
 (documento fake, serial repetido, duplicidade); conforme e reabrir; divergente corrige a venda (valor e delta,
 exclusão do item, loja, vendedor, data, documento, plano) com antes/depois no histórico da venda e no log do D-1;
 aviso no sino só para o vendedor; item excluído sai da conta do dashboard; o vendedor contesta uma vez (outro não
@@ -136,30 +137,33 @@ v3, p3, s3 = nova_venda(cpf=CPF2, nome='Lia', serial='SER-003')
 print('Acesso')
 t('vendedor sem D-1 não abre a esteira', cv.get('/vendas/d1/').status_code in (302, 403))
 t('vendedor sem D-1 não chama a API', cv.get('/vendas/d1/api/dias/').status_code in (302, 403))
-t('gestor de D-1 abre a esteira', cg.get('/vendas/d1/').status_code == 200)
+r = cg.get('/vendas/d1/')
+t('gestor de D-1 não abre a esteira (só SUPERADMIN por enquanto)', r.status_code == 302 and r['Location'] == '/vendas/', r.status_code)
+t('gestor de D-1 não chama a API (403 em JSON)', cg.get('/vendas/d1/api/dias/', HTTP_ACCEPT='application/json').status_code == 403)
+t('gestor de D-1 não grava pela API', cg.post('/vendas/d1/api/venda/1/verificar/', data='{}', content_type='application/json').status_code == 403)
 t('SUPERADMIN abre a esteira', ca.get('/vendas/d1/').status_code == 200)
-t('aba D-1 aparece para o gestor', 'Auditoria D-1' in cg.get('/vendas/d1/minhas/').content.decode())
+t('aba D-1 aparece para o SUPERADMIN', 'Auditoria D-1' in ca.get('/vendas/d1/minhas/').content.decode())
 t('aba D-1 some para o vendedor', 'href="/vendas/d1/"' not in cv.get('/vendas/d1/minhas/').content.decode())
 t('"Gestor de D-1" na lista de funções', any(f[0] == 'd1.gerir' for f in __import__('vendas.permissions', fromlist=['x']).FUNCOES))
 
 print('Fila e alertas')
-j = cg.get('/vendas/d1/api/opcoes/').json()
+j = ca.get('/vendas/d1/api/opcoes/').json()
 t('opções trazem correções, penalidades, planos e lojas', len(j['correcoes']) == len(d1.CORRECOES) and j['penalidades']
   and any(p['id'] == plano_b.pk for p in j['planos']) and any(l['id'] == loja2.pk for l in j['lojas']))
-j = cg.get(f'/vendas/d1/api/dias/?mes={ontem:%Y-%m}').json()
+j = ca.get(f'/vendas/d1/api/dias/?mes={ontem:%Y-%m}').json()
 dia = next((d for d in j['dias'] if d['dia'] == ontem.isoformat()), None)
 t('dia de ontem com 3 vendas pendentes', dia and dia['total'] == 3 and dia['verificadas'] == 0, dia)
-j = cg.get(f'/vendas/d1/api/vendas/?dia={ontem}').json()
+j = ca.get(f'/vendas/d1/api/vendas/?dia={ontem}').json()
 porid = {v['id']: v for v in j['vendas']}
 t('fila do dia com as 3 vendas', set(porid) == {v1.pk, v2.pk, v3.pk})
 t('documento fake vira alerta alto', any(a['nivel'] == 'alto' and 'fake' in a['txt'] for a in porid[v2.pk]['alertas']))
 t('serial repetido em outra venda vira alerta', any('serial também' in a['txt'] for a in porid[v2.pk]['alertas']))
 t('receita da venda = produto + serviço', porid[v1.pk]['receita'] == 1055.0, porid[v1.pk]['receita'])
-j = cg.get(f'/vendas/d1/api/venda/{v1.pk}/').json()
+j = ca.get(f'/vendas/d1/api/venda/{v1.pk}/').json()
 t('detalhe com produtos, serviços e rastro do lançamento', len(j['produtos']) == 1 and len(j['servicos']) == 1
   and j['rastro'] and 'Lançou a venda' in j['rastro'][0]['txt'])
-t('busca por nº da venda acha', any(x['id'] == v3.pk for x in cg.get(f'/vendas/d1/api/busca/?q={v3.pk}').json()['vendas']))
-t('busca por CPF acha', any(x['id'] == v3.pk for x in cg.get(f'/vendas/d1/api/busca/?q={CPF2}').json()['vendas']))
+t('busca por nº da venda acha', any(x['id'] == v3.pk for x in ca.get(f'/vendas/d1/api/busca/?q={v3.pk}').json()['vendas']))
+t('busca por CPF acha', any(x['id'] == v3.pk for x in ca.get(f'/vendas/d1/api/busca/?q={CPF2}').json()['vendas']))
 
 
 def post(cli, url, corpo):
@@ -167,21 +171,21 @@ def post(cli, url, corpo):
 
 
 print('Conforme e reabrir')
-r = post(cg, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'CONFORME'})
+r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'CONFORME'})
 t('conforme grava', r.status_code == 200 and VerificacaoD1.objects.get(venda=v3).status == 'CONFORME', r.content[:200])
-r = post(cg, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'CONFORME'})
+r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'CONFORME'})
 t('verificar de novo sem reabrir é recusado', r.status_code == 400 and 'Reabra' in r.json()['erro'])
 t('conforme não avisa ninguém', not Notification.objects.filter(related_object_id=v3.pk).exists())
-r = post(cg, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'motivo': 'olhar de novo'})
+r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'motivo': 'olhar de novo'})
 t('reabrir volta para pendente', r.status_code == 200 and not VerificacaoD1.objects.filter(venda=v3).exists())
 t('log guarda conforme e reabertura', list(LogD1.objects.filter(venda_id=v3.pk).order_by('id').values_list('acao', flat=True))
   == ['CONFORME', 'REABRIU'])
-r = post(cg, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'DIVERGENTE'})
+r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'DIVERGENTE'})
 t('divergente sem correção nem observação é recusado', r.status_code == 400)
 
 print('Divergente corrige a venda e avisa')
 antes_ind = views._indicadores(Venda.objects.filter(pk=v1.pk), admin)
-r = post(cg, f'/vendas/d1/api/venda/{v1.pk}/verificar/', {
+r = post(ca, f'/vendas/d1/api/venda/{v1.pk}/verificar/', {
     'status': 'DIVERGENTE', 'observacao': 'conferido no VivoGo',
     'correcoes': [{'tipo': 'VALOR_INCORRETO', 'item': f'S{s1.pk}', 'valor': '45,90'},
                   {'tipo': 'DUPLICIDADE', 'item': f'P{p1.pk}'}]})
@@ -205,7 +209,7 @@ t('ninguém mais avisado', avisos.count() == 1)
 t('log com DIVERGENTE e AVISOU', set(LogD1.objects.filter(venda_id=v1.pk).values_list('acao', flat=True)) == {'DIVERGENTE', 'AVISOU'})
 depois_ind = views._indicadores(Venda.objects.filter(pk=v1.pk), admin)
 t('item excluído sai da conta do dashboard', str(antes_ind) != str(depois_ind))
-j = cg.get(f'/vendas/d1/api/venda/{v1.pk}/').json()
+j = ca.get(f'/vendas/d1/api/venda/{v1.pk}/').json()
 t('rastro mostra a alteração e a ação do D-1', any(x['tipo'] == 'alteracao' for x in j['rastro'])
   and any(x['tipo'] == 'd1' for x in j['rastro']))
 t('detalhe marca o item excluído', j['produtos'][0]['excluido'] is True)
@@ -225,19 +229,19 @@ c = ContestacaoD1.objects.filter(verificacao=ver).first()
 t('vendedor contesta', c is not None and c.status == 'ABERTA' and c.autor == vend)
 cv.post('/vendas/d1/minhas/', {'verificacao': ver.pk, 'venda': v1.pk, 'texto': 'Contestando de novo a mesma coisa'})
 t('só uma contestação por verificação', ContestacaoD1.objects.filter(verificacao=ver).count() == 1)
-j = cg.get(f'/vendas/d1/api/dias/?mes={ontem:%Y-%m}').json()
+j = ca.get(f'/vendas/d1/api/dias/?mes={ontem:%Y-%m}').json()
 t('contador de contestações abertas', j['contestacoes_abertas'] == 1)
-t('fila de contestações traz a venda', [x['id'] for x in cg.get('/vendas/d1/api/contestacoes/').json()['vendas']] == [v1.pk])
-r = post(cg, f'/vendas/d1/api/venda/{v1.pk}/reabrir/', {})
+t('fila de contestações traz a venda', [x['id'] for x in ca.get('/vendas/d1/api/contestacoes/').json()['vendas']] == [v1.pk])
+r = post(ca, f'/vendas/d1/api/venda/{v1.pk}/reabrir/', {})
 t('reabrir travado com contestação aberta', r.status_code == 400)
-r = post(cg, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': False, 'resposta': ''})
+r = post(ca, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': False, 'resposta': ''})
 t('improcedente sem resposta recusado', r.status_code == 400)
-r = post(cg, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': False, 'resposta': 'A nota é de outra venda.'})
+r = post(ca, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': False, 'resposta': 'A nota é de outra venda.'})
 c.refresh_from_db()
 s1.refresh_from_db()
 t('improcedente mantém a correção', r.status_code == 200 and c.status == 'IMPROCEDENTE' and s1.valor_plano == D('45.90'))
 t('vendedor avisado da decisão', Notification.objects.filter(user=vend, title__contains='improcedente').exists())
-r = post(cg, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': True})
+r = post(ca, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': True})
 t('decidir de novo recusado', r.status_code == 400)
 
 print('Procedente desfaz')
@@ -276,13 +280,13 @@ t('venda desfeita aparece como CONTESTADA na fila', any(x['id'] == v2.pk and x['
 t('não dá para contestar de novo o que foi desfeito', 'Contestar esta alteração' not in cv2.get('/vendas/d1/minhas/').content.decode())
 
 print('Reabrir desfaz a correção')
-r = post(cg, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'DIVERGENTE', 'correcoes': [
+r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'DIVERGENTE', 'correcoes': [
     {'tipo': 'SERIAL_INCORRETO', 'item': f'P{p3.pk}', 'serial': 'NOVO-999'},
     {'tipo': 'LINHA_INCORRETA', 'item': f'S{s3.pk}', 'linha': '(27) 98888-7777'}]})
 p3.refresh_from_db()
 s3.refresh_from_db()
 t('serial e linha corrigidos', r.status_code == 200 and p3.serial == 'NOVO-999' and s3.numero_acesso == '27988887777')
-post(cg, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'motivo': 'errei'})
+post(ca, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'motivo': 'errei'})
 p3.refresh_from_db()
 s3.refresh_from_db()
 t('reabrir volta serial e linha', p3.serial == 'SER-003' and s3.numero_acesso == '27999887766')
@@ -296,7 +300,7 @@ for nome in ('d1_esteira.html', 'd1_minhas.html', '_base_vendas.html', 'venda_de
         if '\n' in m.group(1):
             multilinha.append(nome)
 t('nenhum {# #} em várias linhas', not multilinha, multilinha)
-paginas = [cg.get('/vendas/d1/').content.decode(), cv.get('/vendas/d1/minhas/').content.decode()]
+paginas = [ca.get('/vendas/d1/').content.decode(), cv.get('/vendas/d1/minhas/').content.decode()]
 t('nenhum comentário vazando na tela', all('{#' not in p and '#}' not in p and '{% comment' not in p for p in paginas))
 
 print(f'\n{ok} ok, {fail} falha(s)')
