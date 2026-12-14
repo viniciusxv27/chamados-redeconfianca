@@ -3,6 +3,7 @@ import { FlatList, RefreshControl, View } from 'react-native';
 
 import { BarraProgresso } from '@/components/modulos/impulso/barra';
 import { pontos } from '@/components/modulos/impulso/comum';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Avatar, BarraDetalhe, BotaoIcone, CabecalhoGrande, Campo, Cartao, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Icone, Tela, Texto } from '@/components/ui';
 import { fontes, marca } from '@/constants/theme';
 import { useRanking } from '@/hooks/modulos/impulso';
@@ -110,9 +111,7 @@ function LinhaDoRanking({ linha }: { linha: LinhaRanking }) {
         </View>
         <Avatar nome={linha.nome} foto={linha.foto} tamanho={36} />
         <View className="flex-1 gap-0.5">
-          <Texto variante="corpoForte" numberOfLines={1}>
-            {linha.sou_eu ? `${linha.nome} (você)` : linha.nome}
-          </Texto>
+          <NomeColaborador id={linha.id} nome={linha.sou_eu ? `${linha.nome} (você)` : linha.nome} variante="corpoForte" numberOfLines={1} />
           <Texto variante="legenda" style={{ color: linha.faixa.cor, fontFamily: fontes.seminegrito }}>
             {`${linha.faixa.rotulo}${linha.empatou ? ' · empate decidido no desempate' : ''}`}
           </Texto>

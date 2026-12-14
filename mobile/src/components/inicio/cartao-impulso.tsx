@@ -5,9 +5,8 @@
  */
 import { LinearGradient } from 'expo-linear-gradient';
 import { type Href, router } from 'expo-router';
-import { useEffect } from 'react';
-import { View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { Animated, View } from 'react-native';
 
 import { Cartao, Esqueleto, GrupoEsqueleto, Icone, type NomeIcone, Pressionavel, Texto } from '@/components/ui';
 import { estado, fontes, raios } from '@/constants/theme';
@@ -31,14 +30,16 @@ function numero(v: number) {
 
 function Barra({ pct, cor, altura = 5, atraso = 150 }: { pct: number; cor: string; altura?: number; atraso?: number }) {
   const { cores } = useTema();
-  const largura = useSharedValue(0);
+  // Animated do React Native: o Reanimated perde o estilo fixo no Android ao animar `width`.
+  const [largura] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    largura.set(withDelay(atraso, withTiming(Math.max(0, Math.min(100, pct)), { duration: 900 })));
+    const enche = Animated.timing(largura, { toValue: Math.max(0, Math.min(100, pct)), delay: atraso, duration: 900, useNativeDriver: false });
+    enche.start();
+    return () => enche.stop();
   }, [pct, atraso, largura]);
-  const estilo = useAnimatedStyle(() => ({ width: `${largura.get()}%` }));
   return (
     <View style={{ height: altura, borderRadius: 99, backgroundColor: cores.superficie3, overflow: 'hidden' }}>
-      <Animated.View style={[{ height: '100%', borderRadius: 99, backgroundColor: cor }, estilo]} />
+      <Animated.View style={[{ height: '100%', borderRadius: 99, backgroundColor: cor }, { width: largura.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }) }]} />
     </View>
   );
 }

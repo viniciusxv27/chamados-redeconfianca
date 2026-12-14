@@ -32,6 +32,18 @@ export type Liberacao = {
   gerentes: { total: number; com_loja: number; sem_loja: number };
 };
 
+export type AgendaDoDia = {
+  dia: string;
+  /** "hoje", "amanhã", "ontem" ou "". */
+  quando: string;
+  semana: string;
+  total: number;
+  a_instalar: number;
+  instaladas: number;
+  canceladas: number;
+  lojas: { nome: string; itens: CartaoFibra[] }[];
+};
+
 export type Kanban = {
   superadmin: boolean;
   periodo: string;
@@ -44,12 +56,16 @@ export type Kanban = {
   limite_coluna: number;
   minha_loja: string | null;
   colunas: ColunaKanban[];
+  /** O número do botão "Agendadas para hoje" (com a loja e a busca da tela, sem o período). */
+  agendadas_hoje?: number;
+  /** Com ?agenda=: tudo o que está agendado para o dia, por loja, no lugar das colunas. */
+  agenda?: AgendaDoDia | null;
   /** Só para o SUPERADMIN. */
   liberacao: Liberacao | null;
   url_web: string;
 };
 
-export type FiltroKanban = { periodo?: string; loja?: string; q?: string; ver?: string };
+export type FiltroKanban = { periodo?: string; loja?: string; q?: string; ver?: string; agenda?: string };
 
 export type FichaFibra = {
   fibra: {

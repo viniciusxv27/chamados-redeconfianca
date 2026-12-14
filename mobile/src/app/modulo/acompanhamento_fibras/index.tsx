@@ -3,10 +3,12 @@
  * busca, uma coluna de status por vez (com a contagem de cada uma e o "Ver mais") e o cartão de cada venda,
  * que abre a ficha com o "Tratar Fibra". O SUPERADMIN libera/bloqueia o módulo para os gerentes aqui mesmo.
  */
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
+import { AgendaFibras, BotaoAgenda } from '@/components/modulos/acompanhamento_fibras/agenda';
 import { CartaoVenda, COR_ACOMP_FIBRAS, corDoStatus, Faixa } from '@/components/modulos/acompanhamento_fibras/pecas';
 import { Botao, BotaoIcone, Campo, Cartao, Chip, Entrada, EstadoVazio, Pressionavel, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
@@ -20,6 +22,9 @@ import { comAlfa, dataHora } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
 export default function KanbanFibras() {
+  // ?agenda=hoje (ou AAAA-MM-DD), como o link do botão da web.
+  const p = useLocalSearchParams<{ agenda?: string }>();
+  const [agenda, setAgenda] = useState(p.agenda ?? '');
   const [periodo, setPeriodo] = useState('60');
   const [loja, setLoja] = useState('');
   const [busca, setBusca] = useState('');
@@ -27,7 +32,7 @@ export default function KanbanFibras() {
   const [ver, setVer] = useState('');
   const [coluna, setColuna] = useState('');
 
-  const filtro = useMemo<FiltroKanban>(() => ({ periodo, loja, q: buscaAplicada, ver }), [periodo, loja, buscaAplicada, ver]);
+  const filtro = useMemo<FiltroKanban>(() => ({ periodo, loja, q: buscaAplicada, ver, agenda }), [periodo, loja, buscaAplicada, ver, agenda]);
   const kanban = useKanbanFibras(filtro);
   const d = kanban.data;
   const atual = d?.colunas.find((c) => c.chave === coluna) ?? d?.colunas.find((c) => c.total > 0) ?? d?.colunas[0];
@@ -51,12 +56,16 @@ export default function KanbanFibras() {
         <>
           {d.superadmin && d.liberacao ? <CartaoLiberacao kanban={d} /> : null}
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
-            {d.periodos.map((p) => (
-              <Chip key={p.valor} rotulo={p.rotulo} ativo={periodo === p.valor} onPress={() => mudarFiltro(() => setPeriodo(p.valor))} />
-            ))}
-          </ScrollView>
-          {d.superadmin ? (
+          {!d.agenda ? <BotaoAgenda total={d.agendadas_hoje ?? 0} aoTocar={() => setAgenda('hoje')} /> : null}
+
+          {!d.agenda ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+              {d.periodos.map((p) => (
+                <Chip key={p.valor} rotulo={p.rotulo} ativo={periodo === p.valor} onPress={() => mudarFiltro(() => setPeriodo(p.valor))} />
+              ))}
+            </ScrollView>
+          ) : null}
+          {d.lojas.length ? (
             <Seletor
               rotulo="Loja"
               placeholder="Todas as lojas"
@@ -75,11 +84,14 @@ export default function KanbanFibras() {
             onSubmitEditing={() => mudarFiltro(() => setBuscaAplicada(busca.trim()))}
             onBlur={() => mudarFiltro(() => setBuscaAplicada(busca.trim()))}
           />
-          <Texto variante="legenda" tom="fraco">
-            {`${numero(d.total)} venda${d.total === 1 ? '' : 's'} no período`}
-          </Texto>
+          {d.agenda ? <AgendaFibras agenda={d.agenda} aoMudarDia={setAgenda} aoVoltar={() => setAgenda('')} /> : null}
+          {d.agenda ? null : (
+            <Texto variante="legenda" tom="fraco">
+              {`${numero(d.total)} venda${d.total === 1 ? '' : 's'} no período`}
+            </Texto>
+          )}
 
-          {!d.superadmin && !d.total && !d.busca ? (
+          {d.agenda ? null : !d.superadmin && !d.total && !d.busca ? (
             <EstadoVazio icone="file-tray-outline" titulo="Nenhuma fibra da sua loja" texto="Nada neste período. Troque o período para ver mais." />
           ) : (
             <>
@@ -93,7 +105,7 @@ export default function KanbanFibras() {
                   <View className="gap-3">
                     {atual.itens.map((f, i) => (
                       <Entrada key={f.id} indice={i < 6 ? i : 0}>
-                        <CartaoVenda f={f} mostrarLoja={d.superadmin} />
+                        <CartaoVenda f={f} mostrarLoja={d.lojas.length > 0} />
                       </Entrada>
                     ))}
                     {atual.faltam ? (

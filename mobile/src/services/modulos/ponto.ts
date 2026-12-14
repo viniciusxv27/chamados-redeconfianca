@@ -474,6 +474,9 @@ export type PapeisPonto = {
   escala_equipe: boolean;
   escala_edita?: boolean;
   escala_grupos?: boolean;
+  /** Diretoria: aprova os grupos (e quantos esperam). */
+  escala_aprovacao?: boolean;
+  escala_para_aprovar?: number;
   escala_pedidos?: boolean;
   escala_irregularidades?: boolean;
   escala_lojas?: boolean;
@@ -658,6 +661,8 @@ export type CelulaEscala = {
   horas: number;
   /** Dia com alerta de jornada (mais de 8h24). */
   alerta?: boolean;
+  /** Dia em branco: vale o horário do grupo da pessoa. */
+  do_grupo?: boolean;
 };
 
 export type AlertaEscala = { tipo: string; nivel: string; texto: string; chave: string | null; data: string | null; loja_id: number | null };
@@ -666,6 +671,10 @@ export type AlertaEscala = { tipo: string; nivel: string; texto: string; chave: 
 export type LinhaEscalaBase = {
   horas: number;
   abaixo: boolean;
+  /** Fora da carga (a menos ou, com a carga da loja, a mais). */
+  fora?: boolean;
+  /** A carga exata da loja na semana, em minutos (feriado desconta um dia); null = loja sem exigência. */
+  carga?: { horas: number; uf: string; base: number; credito: number; feriados: string[]; total: number; meta: number; vazios: number } | null;
   horas_meta: number;
   pct: number;
   /** A pessoa pode editar esta linha (as outras só vê). */

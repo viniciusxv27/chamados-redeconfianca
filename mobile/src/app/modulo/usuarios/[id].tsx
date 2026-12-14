@@ -57,6 +57,7 @@ export default function DetalheUsuario() {
             </Animated.View>
           ) : null}
           <Botao titulo="Editar" icone="create-outline" onPress={() => router.push({ pathname: '/modulo/usuarios/editar/[id]', params: { id: String(data.id) } } as unknown as Href)} />
+          {data.url_guia ? <Botao titulo="Guia do exame admissional" variante="secundario" icone="medkit-outline" onPress={() => abrirNoPortal(data.url_guia!, 'Guia admissional')} /> : null}
           <Botao titulo="Perfil completo no portal" variante="secundario" icone="document-text-outline" onPress={() => abrirNoPortal(data.url_web, data.primeiro_nome)} />
         </ScrollView>
       )}

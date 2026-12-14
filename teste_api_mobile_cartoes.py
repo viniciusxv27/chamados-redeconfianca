@@ -11,6 +11,7 @@ Rotas montadas por urlconf de teste (o módulo ainda não está no api_mobile/ur
 cache LocMem, push/IA/chamado/aviso dublados; tudo numa transação desfeita.
 """
 import io
+import json
 import os
 import sys
 import types
@@ -332,6 +333,34 @@ try:
         t('tira da lista', r.status_code == 200 and not AcessoCartoes.objects.filter(user=dono).exists(), r.content[:200])
         t('remover: quem não é SUPERADMIN leva 403',
           cg.post(f'{M}/acessos/{AcessoCartoes.objects.get(user=gestora).pk}/remover/').status_code == 403)
+        print('\n== GASTO DO MERCADINHO (compras, conversão e taxas) ==')
+        from cartoes.models import ConfigMercadinho
+        from prizes.models import Prize, Redemption
+        ConfigMercadinho.objects.all().delete()
+        premio = Prize.objects.create(**{'name': 'ZZCart Tênis raro', 'description': 'x', 'value_cs': 550, 'stock': 5,
+                                         'created_by': chefe})
+        compra = Redemption.objects.create(user=dono, prize=premio, status='PENDENTE', original_value=550, final_value=550)
+        r = cc.get(f'{M}/mercadinho/resgates/', {'q': str(compra.pk)})
+        j = r.json()
+        t('busca pelo ID, com as taxas padrão', r.status_code == 200 and [x['id'] for x in j['resgates']] == [compra.pk]
+          and j['taxas'] == {'fora': 5.5, 'rede': 5.0} and j['pode_mudar_taxas'], r.content[:300])
+        t('busca sem acento pelo prêmio', any(x['id'] == compra.pk for x in cc.get(
+            f'{M}/mercadinho/resgates/', {'q': 'zzcart tenis'}).json()['resgates']))
+        r = cc.post(f'{M}/{outro.pk}/gasto/', {'valor': '100', 'parcelas': '1', 'descricao': 'ZZ tênis', 'mercadinho': '1',
+                                               'resgates_json': json.dumps([{'id': compra.pk, 'rede': False}])})
+        g = r.json().get('gasto') or {}
+        t('o gasto guarda a compra, o comprador e a conversão', r.status_code == 201 and len(g.get('resgates', [])) == 1
+          and g['resgates'][0]['confiancas'] == 550 and g['resgates'][0]['valor_reais'] == 100.0, r.content[:400])
+        j = cc.get(f'{M}/mercadinho/resgates/', {'q': str(compra.pk)}).json()
+        t('avisa que a compra já está em outro gasto', j['resgates'][0]['outro_gasto'] == g.get('id'), j)
+        r = cc.post(f'{M}/{outro.pk}/gasto/', {'valor': '10', 'parcelas': '1', 'descricao': 'ZZ', 'mercadinho': '1',
+                                               'resgates_json': json.dumps([{'id': 999999999, 'rede': False}])})
+        t('compra inexistente: 400', r.status_code == 400 and 'não encontrada' in r.json()['erro'], r.content[:200])
+        t('taxa: só o SUPERADMIN', cg.post(f'{M}/mercadinho/taxas/', {'fora': '6', 'rede': '5'}).status_code == 403
+          and not cg.get(f'{M}/mercadinho/resgates/').json()['pode_mudar_taxas'])
+        t('taxa inválida: 400', cc.post(f'{M}/mercadinho/taxas/', {'fora': '0', 'rede': '5'}).status_code == 400)
+        r = cc.post(f'{M}/mercadinho/taxas/', {'fora': '6,00', 'rede': '5,25'})
+        t('SUPERADMIN muda a conversão', r.status_code == 200 and r.json()['taxas'] == {'fora': 6.0, 'rede': 5.25}, r.content)
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

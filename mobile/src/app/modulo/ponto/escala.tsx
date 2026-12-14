@@ -34,7 +34,7 @@ export default function MinhaEscala() {
             </View>
             <BotaoIcone icone="chevron-forward" rotulo="Próxima semana" onPress={() => setInicio(data.proxima)} />
           </View>
-          {data.monta_escala ? <Faixa icone="people-outline" texto="A escala da equipe se monta no portal. Aqui aparece só a sua." cor={ROXO} /> : null}
+          {data.monta_escala ? <Faixa icone="people-outline" texto="Aqui aparece só a sua. A da equipe fica em Escala da semana, na gestão do ponto." cor={ROXO} /> : null}
           {data.tem_escala ? (
             data.dias.map((d, i) => (
               <Entrada key={d.data} indice={i}>

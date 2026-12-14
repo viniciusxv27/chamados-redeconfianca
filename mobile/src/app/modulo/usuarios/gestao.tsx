@@ -18,6 +18,7 @@ export default function GestaoUsuarios() {
           <Cartao style={{ overflow: 'hidden' }}>
             {data.pre_cadastro ? <Item icone="person-add-outline" rotulo="Pré-cadastro" sub="Criar, mandar o link, aprovar ou reprovar" onPress={() => router.push('/modulo/usuarios/pre-cadastro' as Href)} /> : null}
             {data.grupos ? <Item icone="people-circle-outline" rotulo="Grupos de comunicação" sub="Criar, membros e excluir" onPress={() => router.push('/modulo/usuarios/grupos' as Href)} /> : null}
+            {data.categorias ? <Item icone="pricetags-outline" rotulo="Empresa e cargo" sub="Renomear ou excluir as opções do cadastro" onPress={() => router.push('/modulo/usuarios/categorias' as Href)} /> : null}
           </Cartao>
           <View style={{ gap: 8 }}>
             <Texto variante="rotulo" tom="fraco" className="px-1">

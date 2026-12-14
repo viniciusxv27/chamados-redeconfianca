@@ -9,6 +9,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { TelaModulo } from '@/components/modulos/comum';
 import { Folha } from '@/components/modulos/ponto/folha';
 import { dataCurta } from '@/components/modulos/ponto/pecas';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Botao, Campo, Cartao, Chip, Entrada, EstadoVazio, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
 import { usePedidosDP, useTratarPedido } from '@/hooks/modulos/ponto-escala';
@@ -47,9 +48,7 @@ export default function PedidosAoDP() {
                 <Cartao style={{ padding: 14, gap: 8 }}>
                   <View className="flex-row items-start gap-2">
                     <View className="flex-1">
-                      <Texto variante="corpoForte" numberOfLines={1}>
-                        {p.colaborador.nome}
-                      </Texto>
+                      <NomeColaborador id={p.colaborador.id} nome={p.colaborador.nome} variante="corpoForte" numberOfLines={1} />
                       <Texto variante="legenda" tom="fraco">
                         {[p.colaborador.setor, `semana de ${dataCurta(p.semana_inicio, true)}`, p.grupo ? `grupo ${p.grupo}` : null].filter(Boolean).join(' · ')}
                       </Texto>

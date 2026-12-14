@@ -60,7 +60,7 @@ export default function Chamados() {
     recolhido.set(withSpring(y > 80 && y > ultimoY.get() ? 1 : 0, movimento.mola));
     ultimoY.set(y);
   });
-  const botao = useAnimatedStyle(() => ({ width: 56 + (1 - recolhido.get()) * 128 }));
+  const botao = useAnimatedStyle(() => ({ height: 56, width: 56 + (1 - recolhido.get()) * 128 }));
   const rotulo = useAnimatedStyle(() => ({ opacity: 1 - recolhido.get() * 1.6 }));
 
   return (
@@ -136,7 +136,8 @@ export default function Chamados() {
         />
       )}
 
-      <Animated.View style={[{ position: 'absolute', right: 20, bottom: insets.bottom > 0 ? 16 : 20, height: 56, borderRadius: raios.pilula, overflow: 'hidden', boxShadow: '0px 10px 24px rgba(255,107,53,0.45)' }, botao]}>
+      <View style={{ position: 'absolute', right: 20, bottom: insets.bottom > 0 ? 16 : 20, height: 56, borderRadius: raios.pilula, overflow: 'hidden', boxShadow: '0px 10px 24px rgba(255,107,53,0.45)' }}>
+        <Animated.View style={botao}>
         <Pressionavel
           onPress={() => router.push('/chamado/novo')}
           vibrar
@@ -150,7 +151,8 @@ export default function Chamados() {
             </Texto>
           </Animated.View>
         </Pressionavel>
-      </Animated.View>
+        </Animated.View>
+      </View>
       <FiltrosChamados aberta={filtrosAbertos} aoFechar={() => setFiltrosAbertos(false)} valor={extras} aoAplicar={setExtras} />
     </Tela>
   );

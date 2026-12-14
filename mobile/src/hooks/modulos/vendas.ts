@@ -1,7 +1,7 @@
 /** Hooks do módulo Vendas (TanStack Query sobre src/services/modulos/vendas.ts). */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type FiltroHistorico, type FiltroVendas, lancar, type NovoOrcamento, type PodeVendas, type ResumoVendas, type SituacaoCliente, vendas } from '@/services/modulos/vendas';
+import { type FiltroClientes, type FiltroHistorico, type FiltroPrecos, type FiltroVendas, lancar, type NovoOrcamento, type PodeVendas, type ResumoVendas, vendas } from '@/services/modulos/vendas';
 
 const proxima = (ultima: { tem_mais: boolean; pagina: number }) => (ultima.tem_mais ? ultima.pagina + 1 : undefined);
 
@@ -41,7 +41,7 @@ export function useVenda(id: number) {
   return useQuery({ queryKey: ['m', 'vendas', 'venda', id], queryFn: () => vendas.detalhe(id), enabled: id > 0 });
 }
 
-export function usePrecos(f: { busca?: string; categoria?: string }) {
+export function usePrecos(f: FiltroPrecos) {
   return useInfiniteQuery({
     queryKey: ['m', 'vendas', 'precos', f],
     queryFn: ({ pageParam }) => vendas.precos(f, pageParam),
@@ -56,7 +56,7 @@ export function useProduto(id: number) {
   return useQuery({ queryKey: ['m', 'vendas', 'produto', id], queryFn: () => vendas.produto(id), enabled: id > 0, staleTime: 5 * 60_000 });
 }
 
-export function useClientes(f: { busca?: string; situacao?: SituacaoCliente }) {
+export function useClientes(f: FiltroClientes) {
   return useInfiniteQuery({
     queryKey: ['m', 'vendas', 'clientes', f],
     queryFn: ({ pageParam }) => vendas.clientes(f, pageParam),

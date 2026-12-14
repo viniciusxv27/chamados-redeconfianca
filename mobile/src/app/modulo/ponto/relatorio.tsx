@@ -10,6 +10,7 @@ import { Alternar } from '@/components/modulos/ponto/folha';
 import { Numero, SeletorTexto } from '@/components/modulos/ponto/gestao';
 import { diaPorExtenso, Faixa, isoDoDia } from '@/components/modulos/ponto/pecas';
 import { abrirArquivo, TelaModulo } from '@/components/modulos/comum';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Botao, Cartao, Entrada, EstadoVazio, Selo, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado } from '@/constants/theme';
@@ -106,9 +107,7 @@ function Linha({ linha }: { linha: LinhaRelatorio }) {
     <Cartao style={{ padding: 14, gap: 6 }}>
       <View className="flex-row items-center gap-2">
         <View className="flex-1">
-          <Texto variante="corpoForte" numberOfLines={1}>
-            {linha.nome}
-          </Texto>
+          <NomeColaborador id={linha.usuario_id} nome={linha.nome} variante="corpoForte" numberOfLines={1} />
           <Texto variante="legenda" tom="fraco" numberOfLines={1} style={{ textTransform: 'capitalize' }}>
             {diaPorExtenso(linha.data)} · {linha.loja}
           </Texto>

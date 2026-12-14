@@ -190,6 +190,88 @@ try:
         r = post(c_dp, f'{M}/escala/grupos/{g.pk}/copiar/', {'lojas': [B.pk]})
         t('loja que já tem o nome é pulada', r.status_code == 200 and ModeloEscala.objects.filter(setor=B, nome='ZZ Abertura').count() == 1)
 
+        print('\n== CALENDÁRIO, CARGA, MONTAR, APROVAÇÃO E LOJA QUE SAI (14/12/2026) ==')
+        from tangerino import aprovacao_escala, modelos_escala
+        cargas = {A.pk: (42, 'RJ'), B.pk: (40, 'ES')}
+        with mock.patch.object(modelos_escala, 'carga_exigida', side_effect=lambda s: cargas.get(getattr(s, 'pk', None), (None, ''))):
+            j = c_dp.get(f'{M}/escala/grupos/', {'loja': A.pk}).json()
+            cal = next(x for x in j['calendario'] if x['id'] == g.pk)
+            gente = {p['n']: p['s'] for p in cal['gente']}
+            semana_ana = next(iter(gente.values()), {}).get(SEMANA.isoformat())
+            t('calendário: a semana salva da Ana vence o horário do grupo', semana_ana and semana_ana[0]['t'][0][0] == 540
+              and semana_ana[5] == 0 and cal['dias']['1']['0']['t'][0][0] == 480, semana_ana)
+            t('traz os feriados do estado, o limite e as lojas', any(f['d'].endswith('-12-25') for f in j['feriados'])
+              and j['desde'] < j['hoje'] and not j['so_meu'] and j['sem_escala'] is None)
+            cart = next(x for x in j['grupos'] if x['id'] == g.pk)
+            t('carga exigida certa (42h RJ) e aguardando a Diretoria', cart['exigida'] == 42 and cart['uf'] == 'RJ'
+              and cart['erros_carga'] == [] and cart['aprovacao'] == 'PENDENTE', cart)
+            jb = c_dp.get(f'{M}/escala/grupos/', {'loja': B.pk}).json()
+            t('o mesmo grupo na loja de 40h: diz o que sobra', any(x['erros_carga'] for x in jb['grupos']), jb['grupos'])
+            j = c_dp.get(f'{M}/escala/grupos/').json()
+            t('rede: as lojas sem escala', j['sem_escala'] and j['sem_escala']['total'] >= 2 and 'sem' in j['sem_escala'])
+
+            c_ana = entrar(ana)
+            j = c_ana.get(f'{M}/escala/grupos/', {'loja': B.pk}).json()
+            t('consultora vê só o grupo dela, sem editar', j['so_meu'] and [x['id'] for x in j['grupos']] == [g.pk]
+              and not j['pode_criar'] and not j['grupos'][0]['pode_editar'] and j['equipe'] is None, j.get('so_meu'))
+            t('e o atalho aparece para ela', c_ana.get(f'{M}/gestao/').json()['escala_grupos'])
+            t('quem não tem grupo nem acesso: 403', c_fo.get(f'{M}/escala/grupos/').status_code == 403)
+
+            # Carga exata ao salvar: 40h na loja de 42h não entra; sem nada salvo, é erro com o motivo.
+            r = post(c_ge, f'{M}/escala/salvar/', {'inicio': SEMANA.isoformat(), 'colaborador': beto.pk, 'dias': dias})
+            t('fora da carga da loja não salva e diz quanto', r.status_code == 400 and 'carga' in r.json()['erro']
+              and not Escala.objects.filter(colaborador=beto).exists(), r.content[:300])
+            certos = [dict(d) for d in dias]
+            certos[5] = {'data': dias[5]['data'], 'tipo': 'TRABALHO', 'entrada': '09:00', 'saida': '11:00'}
+            r = post(c_ge, f'{M}/escala/salvar/', {'inicio': SEMANA.isoformat(), 'colaborador': beto.pk, 'dias': certos})
+            t('com 42h salva', r.status_code == 200 and Escala.objects.filter(colaborador=beto).exists(), r.content[:300])
+            j = c_ge.get(f'{M}/escala/equipe/', {'inicio': SEMANA.isoformat(), 'setor': A.pk}).json()
+            lb = next(l for l in j['linhas'] if l['colaborador']['id'] == beto.pk)
+            lg = next(l for l in j['linhas'] if l['colaborador']['id'] == ana.pk)
+            t('a grade traz a carga da loja', lb['carga']['horas'] == 42 and not lb['fora'] and lg['fora'], (lb['carga'], lg['fora']))
+
+            t('gerente não monta os grupos', post(c_ge, f'{M}/escala/grupos/montar/', {'loja': A.pk}).status_code == 400)
+            j = c_dp.get(f'{M}/escala/grupos/', {'loja': A.pk}).json()
+            t('o Beto aparece em "Sem grupo" e o DP pode montar', j['equipe']['pode_montar']
+              and any(x.get('sem_grupo') for x in j['calendario']), j['equipe'])
+            r = post(c_dp, f'{M}/escala/grupos/montar/', {'loja': A.pk})
+            do_beto = ModeloEscalaPessoa.objects.filter(colaborador=beto).select_related('modelo').first()
+            t('montar pela escala da semana põe o Beto em grupo', r.status_code == 200 and do_beto
+              and do_beto.modelo.setor_id == A.pk and do_beto.modelo.aprovacao == 'PENDENTE', r.content[:300])
+            r = post(c_dp, f'{M}/escala/grupos/{g.pk}/copiar/', {'lojas': [B.pk, setor_dp.pk]})
+            t('copiar: quem já tem o nome fica, e a resposta diz', r.status_code == 200 and r.json()['mensagem'], r.content[:300])
+
+            t('aprovação não existe para quem não é da Diretoria', c_sa.get(f'{M}/escala/grupos/aprovacao/').status_code == 404)
+            with mock.patch.object(aprovacao_escala, 'SETOR_DIRETORIA_ID', setor_dp.pk):
+                j = c_dp.get(f'{M}/gestao/').json()
+                t('Diretoria: atalho com o número', j['escala_aprovacao'] and j['escala_para_aprovar'] >= 2, j)
+                j = c_dp.get(f'{M}/escala/grupos/aprovacao/').json()
+                x = next(i for i in j['pendentes'] if i['id'] == g.pk)
+                t('lista o pendente com as semanas e a carga', x['semanas'][0]['horas'] == 42.0 and x['exigida'] == 42
+                  and x['n_pessoas'] == 1, x)
+                r = post(c_dp, f'{M}/escala/grupos/aprovacao/', {'acao': 'recusar', 'grupo': g.pk, 'motivo': ''})
+                t('recusar sem motivo: 400', r.status_code == 400 and 'motivo' in r.json()['erro'])
+                r = post(c_dp, f'{M}/escala/grupos/aprovacao/', {'acao': 'recusar', 'grupo': g.pk, 'motivo': 'ZZ sábado curto'})
+                g.refresh_from_db()
+                t('recusa com o motivo', r.status_code == 200 and g.aprovacao == 'RECUSADA' and g.aprovacao_motivo == 'ZZ sábado curto')
+                t('a recusa aparece nos decididos', any(i['id'] == g.pk and i['motivo'] for i in
+                  c_dp.get(f'{M}/escala/grupos/aprovacao/').json()['decididos']))
+                r = post(c_dp, f'{M}/escala/grupos/aprovacao/', {'acao': 'aprovar_marcados', 'marcados': [do_beto.modelo_id]})
+                do_beto.modelo.refresh_from_db()
+                t('aprovar marcados', r.status_code == 200 and do_beto.modelo.aprovacao == 'APROVADA', r.content[:200])
+
+        t('só o SUPERADMIN tira a loja da escala', post(c_dp, f'{M}/escala/lojas/{B.pk}/fechada/', {'fechar': True}).status_code == 404)
+        r = post(c_sa, f'{M}/escala/lojas/{B.pk}/fechada/', {'fechar': True})
+        t('loja com grupo ativo não sai', r.status_code == 400 and 'ativo' in r.json()['erro'], r.content[:200])
+        ModeloEscala.objects.filter(setor=B).update(inativo=True)
+        r = post(c_sa, f'{M}/escala/lojas/{B.pk}/fechada/', {'fechar': True})
+        j = c_sa.get(f'{M}/escala/grupos/').json()
+        t('sem grupo ativo, sai da escala', r.status_code == 200 and any(x['id'] == B.pk for x in j['fechadas'])
+          and not any(x['id'] == B.pk for x in j['lojas_copiar'])
+          and not any(l['id'] == B.pk for l in c_dp.get(f'{M}/escala/lojas/').json()['lojas']))
+        r = post(c_sa, f'{M}/escala/lojas/{B.pk}/fechada/', {'fechar': False})
+        t('e volta', r.status_code == 200 and not any(x['id'] == B.pk for x in c_sa.get(f'{M}/escala/grupos/').json()['fechadas']))
+
         print('\n== PEDIDOS AO DP ==')
         t('gerente não vê os pedidos (403)', c_ge.get(f'{M}/escala/pedidos/').status_code == 403)
         j = c_dp.get(f'{M}/escala/pedidos/').json()

@@ -17,6 +17,8 @@ cada tela da web:
 - Foto de outra pessoa: ``admin_upload_user_photo`` (só SUPERADMIN).
 - Pré-cadastro: lista (``pre_register_user_view``, GET), criar (a mesma view, POST), link para o
   colaborador (``pre_register_link_view``), aprovar/reprovar (``approve_/reject_pre_registration_view``).
+- "Categorias" do cadastro (14/12/2026): Empresa de contratação e Cargo — listar, renomear em todos os cadastros e
+  excluir (mover para outra ou limpar o campo), pelas views de ``admissional`` (SUPERADMIN e ADMINISTRAÇÃO).
 - Grupos de comunicação (CommunicationGroup, /users/manage/groups/): listar, criar, editar nome,
   descrição e membros (os do cargo ficam), excluir — ``create_/edit_/delete_group_view``.
 """
@@ -71,12 +73,14 @@ def _data(valor):
 
 @_api()
 def capacidades(request):
+    from admissional.permissoes import pode_editar_clinicas, pode_gerir_categorias
     u = request.user
     return Response({
         'editar': bool(u.can_edit_users()),
         'pre_cadastro': bool(u.can_manage_users()),
         'revisar_pre_cadastro': bool(u.can_review_pre_registrations()),
         'grupos': bool(u.can_manage_users()),
+        'categorias': pode_gerir_categorias(u),
         'foto_de_outros': bool(u.can_manage_user_photos()),
         # O resto de /users/manage/ (setores, categorias, C$, sessões, importação, HC, configurações)
         # abre a página do portal dentro do app.
@@ -95,7 +99,8 @@ def capacidades(request):
             {'rotulo': 'HC por setor', 'caminho': '/users/manage/hc/'},
             {'rotulo': 'Configurações do sistema', 'caminho': '/users/manage/system-config/'},
             {'rotulo': 'Tutoriais', 'caminho': '/users/manage/tutorials/'},
-        ],
+        ] + ([{'rotulo': 'Clínicas do exame admissional', 'caminho': '/users/manage/admissional/clinicas/'}]
+             if pode_editar_clinicas(u) else []),
     })
 
 
@@ -460,7 +465,54 @@ def pessoas(request):
     return Response([dados.pessoa(request, u) for u in qs.order_by('first_name', 'last_name')[:50]])
 
 
+# ── Empresa de contratação e Cargo (admissional/categorias.py) ───────────────
+
+def _categoria(request, view, tipo, post=None):
+    """As respostas JSON da web, com ``erro`` no mesmo código; gravou → a lista nova junto."""
+    resposta, _ = chamar_view(request, view, tipo.upper(), post=post, metodo='POST' if post is not None else 'GET')
+    corpo = json_da_view(resposta)
+    if resposta.status_code >= 400 or not corpo.get('ok'):
+        return _erro(corpo.get('erro') or 'Não foi possível concluir.',
+                     resposta.status_code if resposta.status_code >= 400 else 400)
+    return corpo
+
+
+def _plural(n):
+    return f'{n} cadastro{"s" if n != 1 else ""}'
+
+
+@_api()
+def categorias(request, tipo):
+    from admissional.views import categorias_lista_view
+    corpo = _categoria(request, categorias_lista_view, tipo)
+    return corpo if isinstance(corpo, Response) else Response(corpo)
+
+
+@_api(['POST'])
+def categoria_renomear(request, tipo):
+    from admissional.views import categoria_renomear_view
+    corpo = _categoria(request, categoria_renomear_view, tipo, {
+        'chave': str(request.data.get('chave') or ''), 'nome': str(request.data.get('nome') or '')})
+    if isinstance(corpo, Response):
+        return corpo
+    return Response({**corpo, 'mensagem': f'Agora é "{corpo["nome"]}" em {_plural(corpo["alterados"])}.'})
+
+
+@_api(['POST'])
+def categoria_excluir(request, tipo):
+    from admissional.views import categoria_excluir_view
+    corpo = _categoria(request, categoria_excluir_view, tipo, {
+        c: str(request.data.get(c) or '') for c in ('chave', 'acao', 'destino')})
+    if isinstance(corpo, Response):
+        return corpo
+    return Response({**corpo, 'mensagem': f'Excluída. {_plural(corpo["alterados"])} mudaram.'
+                     if corpo['alterados'] else 'Excluída.'})
+
+
 urlpatterns = [
+    path('categorias/<str:tipo>/', categorias, name='usuarios_categorias'),
+    path('categorias/<str:tipo>/renomear/', categoria_renomear, name='usuarios_categoria_renomear'),
+    path('categorias/<str:tipo>/excluir/', categoria_excluir, name='usuarios_categoria_excluir'),
     path('gestao/', capacidades, name='usuarios_gestao'),
     path('gestao/pessoas/', pessoas, name='usuarios_gestao_pessoas'),
     path('pre-cadastro/', pre_cadastro, name='usuarios_pre_cadastro'),

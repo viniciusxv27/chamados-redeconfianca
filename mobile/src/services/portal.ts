@@ -158,6 +158,8 @@ export const chamados = {
     responsavelLocal?: string;
     telefone?: string;
     anexos: { uri: string; nome: string; tipo: string }[];
+    /** Formulário padronizado da categoria: {chave: valor} e os arquivos dos campos do tipo arquivo. */
+    formulario?: { valores: Record<string, string>; arquivos: Record<string, { uri: string; nome: string; tipo: string } | undefined> } | null;
   }) {
     const corpo = new FormData();
     corpo.append('titulo', campos.titulo);
@@ -170,6 +172,12 @@ export const chamados = {
     if (campos.copia) corpo.append('copia', String(campos.copia));
     if (campos.responsavelLocal) corpo.append('responsavel_local', campos.responsavelLocal);
     if (campos.telefone) corpo.append('telefone', campos.telefone);
+    if (campos.formulario) {
+      corpo.append('campos', JSON.stringify(campos.formulario.valores));
+      for (const [chave, a] of Object.entries(campos.formulario.arquivos)) {
+        if (a) corpo.append(`campo_${chave}`, { uri: a.uri, name: a.nome, type: a.tipo } as unknown as Blob);
+      }
+    }
     for (const a of campos.anexos) {
       // React Native aceita {uri, name, type} no FormData.
       corpo.append('anexos', { uri: a.uri, name: a.nome, type: a.tipo } as unknown as Blob);

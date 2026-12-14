@@ -6,6 +6,7 @@
  * gerência de folga hoje ("não acionar"), sinalizações do DP com "Já corrigi" e os pedidos ao DP da semana.
  * Pessoas sem cadastro (só o nome) aparecem à parte: os dias se editam aqui e dá para atrelar a um usuário PADRÃO.
  */
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
@@ -22,10 +23,11 @@ import { useSinalizacaoCorrigida } from '@/hooks/modulos/ponto-escala';
 import { mensagemDoErro } from '@/services/api';
 import type { DiaParaSalvar, EscalaEquipe as Dados, LinhaEscalaBase, TipoDiaEscala } from '@/services/modulos/ponto';
 import { useCores } from '@/providers/tema';
+import { horasTexto } from '@/utils/calendario-escala';
 
 type Linha = Dados['linhas'][number];
 type SemCadastro = NonNullable<Dados['sem_cadastro']>[number];
-type Editavel = { titulo: string; colaborador?: number; avulsa?: number; celulas: Linha['celulas'] };
+type Editavel = { titulo: string; carga?: Linha['carga']; colaborador?: number; avulsa?: number; celulas: Linha['celulas'] };
 
 const COR_NIVEL: Record<string, string> = { alto: estado.perigo, medio: estado.alerta, baixo: estado.info };
 type DiaEditado = { data: string; nome: string; tipo: TipoDiaEscala | ''; entrada: string; saida_almoco: string; volta_almoco: string; saida: string };
@@ -45,8 +47,10 @@ function resumoCelula(c: Linha['celulas'][number]) {
 }
 
 export default function EscalaDaEquipe() {
-  const [inicio, setInicio] = useState('');
-  const [setor, setSetor] = useState('');
+  // O calendário dos grupos abre a semana e a loja que estavam na tela.
+  const p = useLocalSearchParams<{ inicio?: string; setor?: string }>();
+  const [inicio, setInicio] = useState(p.inicio ?? '');
+  const [setor, setSetor] = useState(p.setor ?? '');
   const { data, isPending, isError, error, refetch, isRefetching } = useEscalaEquipe(inicio, setor);
   const salvar = useSalvarEscala();
   const replicar = useReplicarEscala();
@@ -179,7 +183,7 @@ export default function EscalaDaEquipe() {
                   nome={l.colaborador.nome}
                   detalhe={l.colaborador.setor}
                   dias={data.dias}
-                  aoEditar={l.editavel ? () => abrir({ titulo: l.colaborador.nome, colaborador: l.colaborador.id, celulas: l.celulas }) : undefined}
+                  aoEditar={l.editavel ? () => abrir({ titulo: l.colaborador.nome, colaborador: l.colaborador.id, carga: l.carga, celulas: l.celulas }) : undefined}
                 />
               </Entrada>
             ))
@@ -198,7 +202,7 @@ export default function EscalaDaEquipe() {
                     nome={p.nome}
                     detalhe={[p.setor, 'sem cadastro'].filter(Boolean).join(' · ')}
                     dias={data.dias}
-                    aoEditar={p.editavel ? () => abrir({ titulo: p.nome, avulsa: p.id, celulas: p.celulas }) : undefined}
+                    aoEditar={p.editavel ? () => abrir({ titulo: p.nome, avulsa: p.id, carga: p.carga, celulas: p.celulas }) : undefined}
                   />
                   {p.atrelar.length ? (
                     <Botao
@@ -242,6 +246,7 @@ export default function EscalaDaEquipe() {
             <View style={{ maxHeight: 420 }}>
               <EditorDias dias={editando.dias} mudar={mudar} />
             </View>
+            <ContaDaSemana dias={editando.dias} carga={editando.linha.carga} />
             {erro ? (
               <Texto variante="legenda" tom="perigo">
                 {erro}
@@ -252,6 +257,29 @@ export default function EscalaDaEquipe() {
         ) : null}
       </Folha>
     </TelaModulo>
+  );
+}
+
+const minutosDeHora = (h: string) => (/^\d{2}:\d{2}$/.test(h) ? Number(h.slice(0, 2)) * 60 + Number(h.slice(3)) : null);
+
+/** O total digitado contra a carga exata da loja (a conta que vale é a do servidor, que recusa quem fica fora). */
+function ContaDaSemana({ dias, carga }: { dias: DiaEditado[]; carga?: Linha['carga'] }) {
+  const total = dias.reduce((s, d) => {
+    const [e, sa, va, sd] = [d.entrada, d.saida_almoco, d.volta_almoco, d.saida].map(minutosDeHora);
+    if (d.tipo !== 'TRABALHO' || e == null || sd == null) return s;
+    return s + (sd < e ? sd + 1440 : sd) - e - (sa != null && va != null && va > sa ? va - sa : 0);
+  }, 0);
+  if (!carga) return <Texto variante="legenda" tom="suave">{`Total da semana: ${horasTxt(total / 60)}`}</Texto>;
+  const uteis = dias.slice(0, 6);
+  const marcados = uteis.filter((d) => d.tipo === 'FERIADO').length;
+  const folgas = uteis.filter((d) => d.tipo === 'FOLGA' && carga.feriados.includes(d.data)).length;
+  const aceitas = Array.from({ length: marcados + folgas + 1 }, (_, k) => carga.base - k * carga.credito);
+  const meta = aceitas.includes(total) ? total : carga.base - marcados * carga.credito;
+  const dif = total - meta;
+  return (
+    <Texto variante="legenda" tom={dif ? 'perigo' : 'sucesso'}>
+      {`${horasTexto(total)} de ${horasTexto(meta)} da loja (${carga.uf})${dif ? `: ${dif > 0 ? 'sobram' : 'faltam'} ${horasTexto(Math.abs(dif))}` : ': certo'}`}
+    </Texto>
   );
 }
 
@@ -351,7 +379,7 @@ function CartaoLinha({ linha, nome, detalhe, dias, aoEditar }: { linha: LinhaEsc
             {[detalhe, linha.grupo ? `grupo ${linha.grupo}${linha.do_grupo ? ' (do grupo)' : ''}` : null, aoEditar ? null : 'só ver'].filter(Boolean).join(' · ')}
           </Texto>
         </View>
-        <Selo texto={`${horasTxt(linha.horas)} / ${horasTxt(linha.horas_meta)}`} cor={linha.abaixo ? estado.alerta : estado.sucesso} />
+        <Selo texto={`${horasTxt(linha.horas)} / ${horasTxt(linha.horas_meta)}`} cor={(linha.fora ?? linha.abaixo) ? estado.alerta : estado.sucesso} />
       </View>
       <View className="flex-row flex-wrap gap-x-3 gap-y-1">
         {linha.celulas.map((c, j) => (

@@ -63,6 +63,8 @@ export type Gasto = {
   categoria: string;
   descricao: string;
   mercadinho: boolean;
+  /** As compras do Mercadinho que este gasto atende (foto do dia: C$ e a conversão). */
+  resgates?: { id: number; comprador: string; premio: string; confiancas: number; valor_reais: number }[];
   origem: string;
   lancado_por: string | null;
   criado_em: string | null;
@@ -115,6 +117,11 @@ export type LeituraIA = {
   [chave: string]: unknown;
 };
 
+/** Uma compra do Mercadinho (resgate) na escolha do gasto. `rede` = "a rede vende" (muda a taxa). */
+export type Resgate = { id: number; comprador: string; premio: string; confiancas: number; data: string; status: string; rede: boolean; outro_gasto: number | null };
+export type TaxasMercadinho = { fora: number; rede: number };
+export type BuscaResgates = { resgates: Resgate[]; taxas: TaxasMercadinho; pode_mudar_taxas: boolean; maximo: number };
+
 export type NovoGasto = {
   valor: string;
   parcelas: number;
@@ -124,6 +131,7 @@ export type NovoGasto = {
   categoria_gasto: string;
   descricao: string;
   mercadinho: boolean;
+  resgates: Resgate[];
   itens: ItemCompra[];
   ia_dados: LeituraIA | null;
   comprovantes: ArquivoLocal[];
@@ -274,6 +282,14 @@ export const cartoes = {
     const { data } = await api.post<LeituraIA>(`${BASE}/${id}/gasto/analisar/`, corpo, MULTIPART);
     return data;
   },
+  async resgates(q: string) {
+    const { data } = await api.get<BuscaResgates>(`${BASE}/mercadinho/resgates/`, { params: q ? { q } : {} });
+    return data;
+  },
+  async mudarTaxas(t: { fora: string; rede: string }) {
+    const { data } = await api.post<{ mensagem: string; taxas: TaxasMercadinho }>(`${BASE}/mercadinho/taxas/`, t);
+    return data;
+  },
   async lancar(id: number, g: NovoGasto) {
     const corpo = new FormData();
     corpo.append('valor', g.valor);
@@ -284,6 +300,7 @@ export const cartoes = {
     corpo.append('categoria_gasto', g.categoria_gasto);
     corpo.append('descricao', g.descricao);
     corpo.append('mercadinho', g.mercadinho ? '1' : '');
+    corpo.append('resgates_json', JSON.stringify(g.mercadinho ? g.resgates.map((r) => ({ id: r.id, rede: r.rede })) : []));
     corpo.append('itens_json', JSON.stringify(g.itens));
     corpo.append('ia_dados', g.ia_dados ? JSON.stringify(g.ia_dados) : '');
     g.comprovantes.forEach((a) => anexar(corpo, 'foto', a));

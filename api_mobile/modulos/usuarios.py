@@ -17,6 +17,8 @@ Regras (todas do portal, nenhuma nova):
 Gestão (editar lotação/situação, ativar/desativar, grupos, senha, foto, pré-cadastro, grupos de
 comunicação): ``usuarios_gestao.py``. Ficha completa, liberar módulo, apagar, C$ e documentos abrem
 a página do portal dentro do app.
+``colaborador/<id>/`` é a ficha que o nome clicável abre (users/colaborador.py): qualquer logado, com o recorte do
+nível de quem vê (básico, equipe, gestão) — não passa pela porta do módulo.
 Nunca sai senha, hash, código de login (login_code), token de pré-cadastro, CPF
 nem dado bancário.
 """
@@ -34,6 +36,7 @@ from users.models import Sector
 
 from .. import dados
 from ..autenticacao import TokenMobileAuthentication
+from ..permissoes import SemBloqueio
 from ..views import _pagina
 from . import permissao
 
@@ -144,6 +147,7 @@ def filtros(request):
 @_protecao()
 def detalhe(request, pk):
     """O perfil (users/views.py:2821) sem os dados pessoais/documentos: identificação, lotação e contato."""
+    from admissional.permissoes import pode_emitir_guia
     u = User.objects.select_related('sector').prefetch_related('sectors').filter(pk=pk).first()
     if u is None:
         raise Http404
@@ -165,11 +169,70 @@ def detalhe(request, pk):
         # 09/12/2026: "Empresa de contratação" em destaque no perfil, perto da loja/filial.
         'empresa_contratacao': getattr(u, 'empresa_contratacao', '') or None,
         'url_web': f'/users/manage/users/{u.pk}/profile/',
+        # Guia do exame admissional (modelos do convênio): a tela do portal, para quem aprova o pré-cadastro.
+        'url_guia': f'/users/manage/admissional/guia/{u.pk}/' if (
+            pode_emitir_guia(request.user) and u.pre_registration_status == User.PRE_REG_APPROVED) else None,
     })
     return Response(item)
 
 
+@api_view(['GET'])
+@authentication_classes([TokenMobileAuthentication])
+@permission_classes([SemBloqueio])
+def colaborador(request, pk):
+    """A ficha de /users/colaborador/<id>/ (users/colaborador.py ``ficha``), campo a campo conforme o nível."""
+    from django.utils import timezone
+
+    from users import colaborador as regra
+
+    alvo = User.objects.select_related('sector').prefetch_related('sectors').filter(pk=pk).first()
+    if alvo is None:
+        raise Http404
+    quem = request.user
+    nivel = regra.nivel(quem, alvo)
+    gestao = nivel == 'gestao'
+    inativo = not alvo.is_active or alvo.status == getattr(User, 'STATUS_INATIVO', 'INATIVO')
+    nome = alvo.get_full_name() or alvo.username
+    ficha = {
+        'id': alvo.pk, 'nome': nome, 'primeiro_nome': alvo.first_name or nome.split(' ')[0],
+        'foto': dados.url_absoluta(request, getattr(alvo, 'profile_picture', None) or getattr(alvo, 'avatar', None)),
+        'nivel': nivel, 'sou_eu': quem.pk == alvo.pk, 'inativo': inativo,
+        'desligado_em': dados.iso(alvo.demission_date) if inativo and gestao else None,
+        'cargo': None, 'setores': [], 'email': None, 'equipe': None, 'gestao': None,
+    }
+    # Desligado: quem não gere vê só o nome e "Não faz mais parte da equipe".
+    if inativo and not gestao:
+        return Response(ficha)
+    email = alvo.email or ''
+    ficha['cargo'] = alvo.job_title or None
+    ficha['setores'] = ([alvo.sector.name] if alvo.sector_id else []) + [
+        s.name for s in alvo.sectors.all() if s.pk != alvo.sector_id]
+    if email.lower().endswith('@' + regra.DOMINIO_CORPORATIVO):
+        ficha['email'] = email
+    if nivel in ('equipe', 'gestao'):
+        ficha['email'] = email or None
+        ficha['equipe'] = {
+            'telefone': alvo.phone or None, 'whatsapp': _whatsapp(alvo.phone),
+            'admissao': dados.iso(alvo.admission_date),
+            'tempo_de_casa': regra._tempo_de_casa(alvo.admission_date, timezone.localdate()) or None,
+            'aniversario': alvo.birth_date.strftime('%d/%m') if alvo.birth_date else None,
+            'contrato': alvo.get_contract_type_display() or None,
+            'empresa': getattr(alvo, 'empresa_contratacao', '') or None,
+            'situacao': alvo.status, 'situacao_nome': alvo.get_status_display(),
+            # Sem o motivo do afastamento (a web também não mostra).
+            'ferias_ate': dados.iso(alvo.vacation_end_date) if alvo.status == 'FERIAS' else None,
+            'volta_em': dados.iso(alvo.leave_return_date) if alvo.status == 'AFASTADO' else None,
+            'pdv': alvo.pdv or None,
+        }
+    if gestao:
+        ficha['gestao'] = {'hierarquia_nome': alvo.get_hierarchy_display(),
+                           'abre_cadastro': pode_entrar(quem),
+                           'pode_editar': bool(quem.pode_editar_usuario(alvo))}
+    return Response(ficha)
+
+
 urlpatterns = [
+    path('colaborador/<int:pk>/', colaborador, name='usuarios_colaborador'),
     path('', lista, name='usuarios_lista'),
     path('filtros/', filtros, name='usuarios_filtros'),
     path('<int:pk>/', detalhe, name='usuarios_detalhe'),

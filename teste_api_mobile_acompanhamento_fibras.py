@@ -191,6 +191,24 @@ try:
             col = next(c for c in j['colunas'] if c['chave'] == 'agendado')
             t('"Ver mais" traz a coluna inteira', len(col['itens']) == 2 and col['faltam'] == 0 and j['ver'] == 'agendado')
 
+        print('\n== AGENDADAS PARA O DIA ==')
+        ag1 = fibra('3001', 'ZZACF ALFA', 'agendado', dias=200, data_agendamento=hoje)
+        ag2 = fibra('3002', 'ZZACF ALFA', 'instalado', data_agendamento=hoje)
+        ag3 = fibra('3003', 'ZZACF BETA', 'agendado', data_agendamento=hoje)
+        j = cger.get(f'{M}/').json()
+        t('o botão conta as de hoje, de qualquer mês de venda', j['agendadas_hoje'] == 2 and j['agenda'] is None, j['agendadas_hoje'])
+        j = cger.get(f'{M}/', {'agenda': 'hoje'}).json()
+        a = j['agenda']
+        ids = [c['id'] for l in a['lojas'] for c in l['itens']]
+        t('agenda de hoje do gerente: só a loja dele, o que falta instalar primeiro', ids == [ag1.id, ag2.id]
+          and a['quando'] == 'hoje' and a['a_instalar'] == 1 and a['instaladas'] == 1 and j['colunas'] == [], a)
+        j = cchefe.get(f'{M}/', {'agenda': hoje.isoformat(), 'q': 'ZZACF'}).json()
+        t('SUPERADMIN: por loja', [l['nome'] for l in j['agenda']['lojas']] == ['ZZACF ALFA', 'ZZACF BETA']
+          and j['agenda']['lojas'][1]['itens'][0]['id'] == ag3.id)
+        j = cchefe.get(f'{M}/', {'agenda': (hoje + timedelta(days=2)).isoformat(), 'q': 'ZZACF'}).json()
+        t('outro dia', [c['id'] for l in j['agenda']['lojas'] for c in l['itens']] == [f1.id], j['agenda'])
+        t('dia inválido: o quadro normal', cchefe.get(f'{M}/', {'agenda': 'xx', 'loja': 'ZZACF ALFA'}).json()['colunas'])
+
         print('\n== FICHA ==')
         r = cger.get(f'{M}/{f1.id}/')
         j = r.json()

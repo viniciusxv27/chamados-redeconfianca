@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { NavegaPeriodo, Numero, SeletorTexto } from '@/components/modulos/ponto/gestao';
 import { AZUL_PONTO, Batidas, diaPorExtenso, Faixa, isoDoDia, somarDias } from '@/components/modulos/ponto/pecas';
 import { TelaModulo } from '@/components/modulos/comum';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Cartao, Entrada, EstadoVazio, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
 import { useEquipe } from '@/hooks/modulos/ponto';
@@ -65,9 +66,7 @@ function Pessoa({ linha }: { linha: PessoaEquipe }) {
     <Cartao style={{ padding: 14, gap: 8 }}>
       <View className="flex-row items-center gap-2">
         <View className="flex-1">
-          <Texto variante="corpoForte" numberOfLines={1}>
-            {linha.nome}
-          </Texto>
+          <NomeColaborador id={linha.usuario_id} nome={linha.nome} variante="corpoForte" numberOfLines={1} />
           {linha.setor ? (
             <Texto variante="legenda" tom="fraco" numberOfLines={1}>
               {linha.setor}

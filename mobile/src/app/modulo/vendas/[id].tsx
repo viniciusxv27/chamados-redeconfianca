@@ -1,10 +1,10 @@
-import { useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { EsqueletoBloco, LinhaValor } from '@/components/modulos/comum';
-import { COR_VENDAS, Secao } from '@/components/modulos/vendas/pecas';
-import { BarraDetalhe, BotaoIcone, Cartao, EstadoErro, Selo, Tela, Texto } from '@/components/ui';
+import { COR_VENDAS, dataCurta, Secao } from '@/components/modulos/vendas/pecas';
+import { BarraDetalhe, Botao, BotaoIcone, Cartao, EstadoErro, Selo, Tela, Texto } from '@/components/ui';
 import { estado, fontes } from '@/constants/theme';
 import { useVenda } from '@/hooks/modulos/vendas';
 import { useCores } from '@/providers/tema';
@@ -36,6 +36,10 @@ export default function DetalheVenda() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 18, paddingBottom: 40 }}>
           <Cabecalho venda={data} />
+          {data.d1 ? <QuadroD1 venda={data} d1={data.d1} /> : null}
+          {data.pode_editar ? (
+            <Botao titulo="Editar ou excluir" variante="secundario" icone="create-outline" onPress={() => router.push({ pathname: '/modulo/vendas/editar/[id]', params: { id: String(data.id) } } as unknown as Href)} />
+          ) : null}
           {data.produtos.length ? (
             <Secao titulo={`Produtos (${data.produtos.length})`} icone="phone-portrait-outline">
               {data.produtos.map((p, i) => (
@@ -58,6 +62,7 @@ export default function DetalheVenda() {
                     </Texto>
                   ) : null}
                   <View className="flex-row flex-wrap gap-2">
+                    {p.d1_excluido ? <Selo texto="Tirado pela auditoria" cor={estado.perigo} /> : null}
                     {p.valor_editado ? <Selo texto="Valor editado" cor={estado.alerta} /> : null}
                     {p.renova.map((r) => (
                       <Selo key={r} texto={r} cor={estado.sucesso} ponto={false} />
@@ -81,9 +86,11 @@ export default function DetalheVenda() {
                     </Texto>
                   </View>
                   <Texto variante="legenda" tom="suave">
-                    {[s.linha ? `Linha ${s.linha}` : null, s.plano_anterior ? `antes: ${s.plano_anterior}` : null, s.status].filter(Boolean).join(' · ')}
+                    {[s.linha ? `Linha ${s.linha}` : null, s.plano_anterior ? `antes: ${s.plano_anterior}` : null, s.ordem ? `Ordem ${s.ordem}` : null, s.status].filter(Boolean).join(' · ')}
                   </Texto>
                   <View className="flex-row flex-wrap gap-2">
+                    {s.d1_excluido ? <Selo texto="Tirado pela auditoria" cor={estado.perigo} /> : null}
+                    {s.data_instalacao ? <Selo texto={`Instalação ${dataCurta(s.data_instalacao)}`} cor={estado.info} ponto={false} /> : null}
                     {s.delta != null ? <Selo texto={`Delta ${reais(s.delta)}`} cor={s.delta >= 0 ? estado.sucesso : estado.perigo} ponto={false} /> : null}
                     {s.portabilidade ? <Selo texto="Portabilidade" cor={estado.info} ponto={false} /> : null}
                     {s.numero_fake ? <Selo texto="Número fictício" cor={estado.perigo} /> : null}
@@ -157,6 +164,28 @@ export default function DetalheVenda() {
         </ScrollView>
       )}
     </Tela>
+  );
+}
+
+/** A conferência da D-1 nesta venda, com o caminho para contestar (quem vendeu) ou rever (SUPERADMIN). */
+function QuadroD1({ venda, d1 }: { venda: Venda; d1: NonNullable<Venda['d1']> }) {
+  const certa = d1.status === 'CONFORME' || d1.revertida;
+  return (
+    <Cartao style={{ padding: 16, gap: 8 }}>
+      <View className="flex-row items-center gap-2">
+        <Texto variante="corpoForte" className="flex-1">
+          Auditoria D-1
+        </Texto>
+        <Selo texto={d1.status === 'CONFORME' ? 'Conforme' : d1.revertida ? 'Correção desfeita' : 'Divergente'} cor={certa ? estado.sucesso : estado.perigo} />
+      </View>
+      <Texto variante="legenda" tom="fraco">
+        {[d1.por, d1.em ? dataHora(d1.em) : null].filter(Boolean).join(' · ')}
+      </Texto>
+      {d1.contestar ? (
+        <Botao titulo="Ver o que mudou e contestar" variante="secundario" tamanho="sm" onPress={() => router.push({ pathname: '/modulo/vendas/d1/minhas', params: { venda: String(venda.id) } } as unknown as Href)} />
+      ) : null}
+      {d1.esteira ? <Botao titulo="Abrir na auditoria" variante="fantasma" tamanho="sm" onPress={() => router.push({ pathname: '/modulo/vendas/d1/[id]', params: { id: String(venda.id) } } as unknown as Href)} /> : null}
+    </Cartao>
   );
 }
 

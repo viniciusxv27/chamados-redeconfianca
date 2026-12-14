@@ -5,10 +5,12 @@
  */
 import { api } from '../api';
 import type { Pessoa } from '../tipos';
+import type { GrupoCalendario } from '@/utils/calendario-escala';
 
 const BASE = '/m/ponto/escala';
 
-export type Resposta = { ok: boolean; mensagem: string };
+/** `parcial`: uma parte foi feita e outra recusada (a mensagem diz as duas). */
+export type Resposta = { ok: boolean; mensagem: string; parcial?: boolean };
 
 export type DiaCurto = { dia: string; folga: boolean; texto: string; inicio?: string; fim?: string; horas?: number };
 
@@ -31,13 +33,65 @@ export type GrupoEscala = {
   passos: { rotulo: string; ok: boolean }[];
   pronto: number;
   pode_editar: boolean;
+  /** O que o gerente da loja muda neste grupo, liberado por grupo: 'horarios' e 'pessoas'. */
+  partes?: string[];
+  /** Carga que a loja exige por semana (ES 40h, RJ e SP 42h) e o que sobra ou falta. */
+  exigida?: number | null;
+  uf?: string | null;
+  erros_carga?: string[];
+  aprovacao?: 'PENDENTE' | 'APROVADA' | 'RECUSADA' | null;
+  aprovacao_nome?: string;
+  aprovacao_motivo?: string | null;
   url_web: string;
 };
+
+export type LojasSemEscala = {
+  total: number;
+  com: number;
+  pct: number;
+  n_sem_grupo: number;
+  n_sem_horario: number;
+  sem: { id: number; nome: string; situacao: 'sem_grupo' | 'sem_horario'; grupos: number; equipe: number; pode_criar: boolean }[];
+};
+
+export type GrupoParaAprovar = {
+  id: number;
+  nome: string;
+  cor: string;
+  loja: string | null;
+  loja_id: number | null;
+  n_pessoas: number;
+  exigida: number | null;
+  uf: string | null;
+  erros_carga: string[];
+  semanas: { n: number; horas: number; dias: DiaCurto[] }[];
+  montado_por: string | null;
+  aprovacao: 'PENDENTE' | 'APROVADA' | 'RECUSADA';
+  aprovacao_nome: string;
+  motivo: string | null;
+  decidido_por: string | null;
+  decidido_em: string | null;
+  url_web: string;
+};
+export type DecisaoEscala = { acao: 'aprovar'; grupo: number } | { acao: 'recusar'; grupo: number; motivo: string } | { acao: 'aprovar_marcados'; marcados: number[] };
 
 export type GruposEscala = {
   grupos: GrupoEscala[];
   placar: { grupos: number; pessoas: number; cargas: number[]; mudou: number };
-  equipe: { total: number; em_grupo: number; n_faltam: number; faltam: string[]; pct: number } | null;
+  equipe: { total: number; em_grupo: number; n_faltam: number; faltam: string[]; pct: number; pode_montar?: boolean } | null;
+  /** O consultor vê só o grupo em que está. */
+  so_meu?: boolean;
+  sem_escala?: LojasSemEscala | null;
+  calendario?: GrupoCalendario[];
+  desde?: string;
+  hoje?: string;
+  feriados?: { d: string; n: string; uf: string }[];
+  /** Lojas que saíram da escala (só o SUPERADMIN vê e muda). */
+  fechadas?: { id: number; nome: string }[];
+  pode_fechar_loja?: boolean;
+  pode_ver_semana?: boolean;
+  e_diretoria?: boolean;
+  n_para_aprovar?: number;
   loja: string;
   lojas: { id: number; nome: string }[];
   na_rede: boolean;
@@ -134,7 +188,23 @@ export type SalvarAcesso =
 
 export const pontoEscala = {
   async grupos(loja: string) {
-    const { data } = await api.get<GruposEscala>(`${BASE}/grupos/`, { params: loja ? { loja } : undefined });
+    const { data } = await api.get<GruposEscala>(`${BASE}/grupos/`, { params: loja ? { loja } : undefined, timeout: 60000 });
+    return data;
+  },
+  async montarGrupos(loja: string) {
+    const { data } = await api.post<Resposta>(`${BASE}/grupos/montar/`, { loja }, { timeout: 60000 });
+    return data;
+  },
+  async lojaFechada(id: number, fechar: boolean) {
+    const { data } = await api.post<Resposta>(`${BASE}/lojas/${id}/fechada/`, { fechar });
+    return data;
+  },
+  async aprovacao() {
+    const { data } = await api.get<{ pendentes: GrupoParaAprovar[]; decididos: GrupoParaAprovar[] }>(`${BASE}/grupos/aprovacao/`);
+    return data;
+  },
+  async decidir(corpo: DecisaoEscala) {
+    const { data } = await api.post<Resposta>(`${BASE}/grupos/aprovacao/`, corpo);
     return data;
   },
   async copiarGrupo(id: number, lojas: number[]) {

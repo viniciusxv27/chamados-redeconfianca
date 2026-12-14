@@ -10,7 +10,7 @@ import { estado } from '@/constants/theme';
 import { useAcaoCartoes, useExtratoCartao, useOpcoesCartoes } from '@/hooks/modulos/cartoes';
 import { useCores } from '@/providers/tema';
 import { cartoes, type Gasto } from '@/services/modulos/cartoes';
-import { reais } from '@/utils/dinheiro';
+import { numero, reais } from '@/utils/dinheiro';
 import { dataHora } from '@/utils/formatar';
 import { abrirNoPortal } from '@/utils/links';
 
@@ -159,6 +159,16 @@ function LinhaGasto({ g }: { g: Gasto }) {
             Lançado por {g.lancado_por ?? '—'} em {dataHora(g.criado_em)}
           </Texto>
           {g.comprovante_perdido ? <Aviso texto={`O comprovante não chegou ao portal: ${g.comprovante_perdido}.`} cor={estado.perigo} /> : null}
+          {g.resgates?.length ? (
+            <View className="gap-1">
+              <Texto variante="rotulo" tom="suave">
+                COMPRAS DO MERCADINHO ({g.resgates.length})
+              </Texto>
+              {g.resgates.map((r) => (
+                <Texto key={r.id} variante="legenda">{`#${r.id} ${r.comprador}: ${r.premio} — C$ ${numero(r.confiancas, r.confiancas % 1 ? 2 : 0)} = ${reais(r.valor_reais)}`}</Texto>
+              ))}
+            </View>
+          ) : null}
           {g.itens.length ? (
             <View className="gap-1">
               <Texto variante="rotulo" tom="suave">

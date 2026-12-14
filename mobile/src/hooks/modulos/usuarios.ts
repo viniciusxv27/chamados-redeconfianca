@@ -1,12 +1,14 @@
 /** Hooks do módulo Usuários (TanStack Query sobre src/services/modulos/usuarios.ts). */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type FiltrosUsuarios, gestaoUsuarios, usuarios } from '@/services/modulos/usuarios';
+import { type FiltrosUsuarios, gestaoUsuarios, type TipoCategoria, usuarios } from '@/services/modulos/usuarios';
 
 export const chavesUsuarios = {
   lista: (f: FiltrosUsuarios) => ['m', 'usuarios', 'lista', f] as const,
   opcoes: ['m', 'usuarios', 'opcoes'] as const,
   detalhe: (id: number) => ['m', 'usuarios', 'detalhe', id] as const,
+  ficha: (id: number) => ['m', 'usuarios', 'ficha', id] as const,
+  categorias: (tipo: TipoCategoria) => ['m', 'usuarios', 'categorias', tipo] as const,
   gestao: ['m', 'usuarios', 'gestao'] as const,
   edicao: (id: number) => ['m', 'usuarios', 'edicao', id] as const,
   preCadastros: ['m', 'usuarios', 'pre-cadastro'] as const,
@@ -31,6 +33,11 @@ export function useUsuario(id: number) {
   return useQuery({ queryKey: chavesUsuarios.detalhe(id), queryFn: () => usuarios.detalhe(id), enabled: id > 0 });
 }
 
+/** A ficha do nome clicável (qualquer logado; a API recorta pelo nível). */
+export function useFichaColaborador(id: number) {
+  return useQuery({ queryKey: chavesUsuarios.ficha(id), queryFn: () => usuarios.ficha(id), enabled: id > 0 });
+}
+
 // ── Gestão ──
 
 export function useCapacidadesGestao() {
@@ -45,6 +52,7 @@ export function useEdicaoUsuario(id: number) {
 function recarregarPessoa(cliente: ReturnType<typeof useQueryClient>, id: number) {
   void cliente.invalidateQueries({ queryKey: chavesUsuarios.edicao(id) });
   void cliente.invalidateQueries({ queryKey: chavesUsuarios.detalhe(id) });
+  void cliente.invalidateQueries({ queryKey: chavesUsuarios.ficha(id) });
   void cliente.invalidateQueries({ queryKey: ['m', 'usuarios', 'lista'] });
 }
 
@@ -128,5 +136,23 @@ export function useExcluirGrupo(id: number) {
       cliente.removeQueries({ queryKey: chavesUsuarios.grupo(id) });
       void cliente.invalidateQueries({ queryKey: chavesUsuarios.grupos });
     },
+  });
+}
+
+export function useCategoriasCadastro(tipo: TipoCategoria) {
+  return useQuery({ queryKey: chavesUsuarios.categorias(tipo), queryFn: () => gestaoUsuarios.categorias(tipo) });
+}
+
+/** Mudou o nome em vários cadastros: tudo o que é de usuários recarrega. */
+export function useRenomearCategoria(tipo: TipoCategoria) {
+  const cliente = useQueryClient();
+  return useMutation({ mutationFn: (v: { chave: string; nome: string }) => gestaoUsuarios.renomearCategoria(tipo, v), onSuccess: () => void cliente.invalidateQueries({ queryKey: ['m', 'usuarios'] }) });
+}
+
+export function useExcluirCategoria(tipo: TipoCategoria) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { chave: string; acao: 'mover' | 'limpar' | ''; destino: string }) => gestaoUsuarios.excluirCategoria(tipo, v),
+    onSuccess: () => void cliente.invalidateQueries({ queryKey: ['m', 'usuarios'] }),
   });
 }

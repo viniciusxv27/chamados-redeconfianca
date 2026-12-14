@@ -2,14 +2,15 @@ import { type Href, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { MaisNoPortal } from '@/components/chamados/folha';
 import { EsqueletoBloco, Indicador, LinhaValor, TelaModulo } from '@/components/modulos/comum';
+import { Blocos } from '@/components/modulos/vendas/blocos';
 import { Bolinha, Barras, CartaoVenda, COR_VENDAS, Secao, VERDE_WHATSAPP } from '@/components/modulos/vendas/pecas';
-import { Cartao, Chip, Entrada, EstadoVazio, Icone, type NomeIcone, Pressionavel, Segmentado, Texto } from '@/components/ui';
+import { Botao, Cartao, Chip, Entrada, EstadoVazio, Icone, type NomeIcone, Pressionavel, Segmentado, Texto } from '@/components/ui';
 import { estado, marca } from '@/constants/theme';
 import { useResumoVendas, useVendas } from '@/hooks/modulos/vendas';
+import { useMeuResultado } from '@/hooks/modulos/vendas_gestao';
 import { useCores } from '@/providers/tema';
-import type { Escopo, Periodo } from '@/services/modulos/vendas';
+import type { Escopo, Periodo, PodeVendas } from '@/services/modulos/vendas';
 import { numero, reais } from '@/utils/dinheiro';
 import { tempoRelativo } from '@/utils/formatar';
 
@@ -32,6 +33,7 @@ export default function InicioVendas() {
   const filtro = useMemo(() => ({ periodo, escopo }), [periodo, escopo]);
   const resumo = useResumoVendas(filtro);
   const lista = useVendas(filtro);
+  const meu = useMeuResultado();
   const d = resumo.data;
   const ultimas = lista.data?.pages[0]?.resultados.slice(0, 5) ?? [];
 
@@ -45,11 +47,13 @@ export default function InicioVendas() {
       aoAtualizar={() => {
         void resumo.refetch();
         void lista.refetch();
+        void meu.refetch();
       }}
       atualizando={resumo.isRefetching}>
       {d ? (
         <>
           <Atalhos pode={d.pode} tabela={d.tabela_atualizada_em} />
+          <MeuResumo />
 
           <View className="gap-3">
             <Segmentado opcoes={PERIODOS} valor={periodo} aoMudar={setPeriodo} />
@@ -128,21 +132,73 @@ export default function InicioVendas() {
             )}
           </View>
 
-          <MaisNoPortal
-            itens={[
-              { rotulo: 'Dashboard completo', caminho: '/vendas/', icone: 'grid-outline' },
-              d.pode.exportar && { rotulo: 'Exportar vendas', caminho: '/vendas/exportar/', icone: 'download-outline' },
-              d.pode.produtos_criar && { rotulo: 'Cadastrar produto', caminho: '/vendas/precos/novo/', icone: 'add-circle-outline' },
-              d.pode.produtos_importar && { rotulo: 'Importar tabela de preços', caminho: '/vendas/precos/importar/', icone: 'cloud-upload-outline' },
-              d.pode.produtos_importar && { rotulo: 'Tabela pelo e-mail', caminho: '/vendas/precos/importar/email/', icone: 'mail-outline' },
-              d.pode.clientes_sincronizar && { rotulo: 'Atualizar base do Vivo GO', caminho: '/vendas/clientes/', icone: 'sync-outline' },
-              d.pode.parametros && { rotulo: 'Parametrização', caminho: '/vendas/parametros/', icone: 'options-outline' },
-              d.pode.superadmin && { rotulo: 'Acessos de Vendas', caminho: '/vendas/acessos/', icone: 'key-outline' },
-            ]}
-          />
+          <Gestao pode={d.pode} />
         </>
       ) : null}
     </TelaModulo>
+  );
+}
+
+/**
+ * O resumo do resultado que abre a tela, como em /vendas/: CN vê o dele, gerente a loja, coordenador a carteira e
+ * SUPERADMIN a rede (o recorte é do servidor). Dá para recolher; se não montar agora, o resto da tela segue.
+ */
+function MeuResumo() {
+  const q = useMeuResultado();
+  const [aberto, setAberto] = useState(true);
+  if (q.isPending) return <EsqueletoBloco linhas={4} />;
+  const r = q.data;
+  if (!r) return null;
+  return (
+    <View className="gap-3">
+      <Pressionavel onPress={() => setAberto(!aberto)} accessibilityLabel={aberto ? 'Recolher o resultado' : 'Mostrar o resultado'} escala={0.99} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View className="flex-1">
+          <Texto variante="titulo3">{r.titulo}</Texto>
+          <Texto variante="legenda" tom="fraco">
+            {[r.recorte, r.mes].filter(Boolean).join(' · ')}
+          </Texto>
+        </View>
+        <Icone nome={aberto ? 'chevron-up' : 'chevron-down'} tamanho={20} cor={marca[500]} />
+      </Pressionavel>
+      {aberto ? <Blocos blocos={r.blocos} /> : null}
+      <Botao titulo="Resultado detalhado por CN" variante="secundario" icone="stats-chart-outline" onPress={() => router.push('/modulo/vendas/resultado' as Href)} />
+    </View>
+  );
+}
+
+/** Gestão: só o que a pessoa pode (o servidor confere de novo em cada tela). */
+function Gestao({ pode }: { pode: PodeVendas }) {
+  const cores = useCores();
+  const itens = (
+    [
+      [true, 'Conferência das minhas vendas', 'checkmark-done-outline', '/modulo/vendas/d1/minhas'],
+      [pode.painel, 'Painel Diário', 'pie-chart-outline', '/modulo/vendas/painel'],
+      [pode.painel, 'Parciais', 'speedometer-outline', '/modulo/vendas/parciais'],
+      [pode.d1, 'Auditoria D-1', 'shield-checkmark-outline', '/modulo/vendas/d1'],
+      [pode.exportar, 'Exportar vendas', 'download-outline', '/modulo/vendas/lista?exportar=1'],
+      [pode.produtos_criar, 'Cadastrar produto', 'add-circle-outline', '/modulo/vendas/produto-novo'],
+      [pode.produtos_importar, 'Importar tabela de preços', 'cloud-upload-outline', '/modulo/vendas/importar'],
+      [pode.parametros, 'Parametrização', 'options-outline', '/modulo/vendas/parametros'],
+      [pode.acessos, 'Acessos de Vendas', 'key-outline', '/modulo/vendas/acessos'],
+    ] as [boolean | undefined, string, NomeIcone, string][]
+  ).filter(([ok]) => ok);
+  return (
+    <Secao titulo="Mais de Vendas" icone="apps-outline">
+      {itens.map(([, rotulo, icone, destino], i) => (
+        <Pressionavel
+          key={rotulo}
+          onPress={() => router.push(destino as Href)}
+          escala={0.985}
+          accessibilityLabel={rotulo}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderTopWidth: i ? 1 : 0, borderTopColor: cores.bordaSuave }}>
+          <Icone nome={icone} tamanho={20} cor={marca[500]} />
+          <Texto variante="corpoForte" className="flex-1">
+            {rotulo}
+          </Texto>
+          <Icone nome="chevron-forward" tamanho={16} cor={cores.texto3} />
+        </Pressionavel>
+      ))}
+    </Secao>
   );
 }
 

@@ -1,5 +1,5 @@
 /** Etapa 1: PDV/vendedor, cliente pelo CPF/CNPJ (com pré-análise) e o plano que ele já tem. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { LinhaValor } from '@/components/modulos/comum';
@@ -8,6 +8,8 @@ import { Seletor } from '@/components/ui/seletor';
 import { marca } from '@/constants/theme';
 import { useBuscarClienteVenda } from '@/hooks/modulos/vendas';
 import { lancar, type FormularioVenda } from '@/services/modulos/vendas';
+import { mensagemDoErro } from '@/services/api';
+import { gestao } from '@/services/modulos/vendas_gestao';
 import { reais } from '@/utils/dinheiro';
 
 import { Bloco, CampoDinheiro, Escolha } from './pecas';
@@ -25,6 +27,55 @@ import {
   type Rascunho,
   so,
 } from './rascunho';
+
+/** CNPJ novo: traz razão social, telefone e endereço da consulta pública, como na web (a pessoa confere antes). */
+function BuscarEmpresa({ cnpj }: { cnpj: string }) {
+  const [buscando, setBuscando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  async function buscar() {
+    setBuscando(true);
+    setAviso(null);
+    try {
+      const r = await gestao.cnpj(cnpj);
+      const e = r.empresa;
+      if (!r.ok || !e) return setAviso(r.erro ?? 'Não encontramos essa empresa.');
+      mudarRascunho((x) =>
+        so(x.cpf) !== cnpj
+          ? x
+          : {
+              ...x,
+              cliente: {
+                ...x.cliente,
+                nome: e.razao_social || e.nome_fantasia || x.cliente.nome,
+                telefone: e.telefone ? mascaraTel(e.telefone) : x.cliente.telefone,
+                cep: e.cep || x.cliente.cep,
+                logradouro: e.logradouro || x.cliente.logradouro,
+                numero: e.numero || x.cliente.numero,
+                complemento: e.complemento || x.cliente.complemento,
+                bairro: e.bairro || x.cliente.bairro,
+                cidade: e.cidade || x.cliente.cidade,
+                uf: e.uf || x.cliente.uf,
+              },
+            },
+      );
+      setAviso(e.situacao ? `Situação na Receita: ${e.situacao}. Confira os dados.` : 'Dados preenchidos. Confira antes de seguir.');
+    } catch (erro) {
+      setAviso(mensagemDoErro(erro));
+    } finally {
+      setBuscando(false);
+    }
+  }
+  return (
+    <View className="gap-2">
+      <Botao titulo="Buscar dados da empresa" variante="secundario" tamanho="sm" icone="business-outline" carregando={buscando} onPress={() => void buscar()} />
+      {aviso ? (
+        <Texto variante="legenda" tom="suave">
+          {aviso}
+        </Texto>
+      ) : null}
+    </View>
+  );
+}
 
 export function EtapaCliente({ r, f }: { r: Rascunho; f: FormularioVenda }) {
   const busca = useBuscarClienteVenda();
@@ -133,6 +184,7 @@ export function EtapaCliente({ r, f }: { r: Rascunho; f: FormularioVenda }) {
 
         {r.confirmado ? (
           <View className="gap-3">
+            {r.encontrado === false && d.length === 14 ? <BuscarEmpresa key={d} cnpj={d} /> : null}
             {r.encontrado === false ? (
               <View className="flex-row items-center gap-2">
                 <Icone nome="person-add-outline" tamanho={18} cor={marca[600]} />

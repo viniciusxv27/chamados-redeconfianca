@@ -87,14 +87,21 @@ def _e_superadmin_escala(user):
     return modelos_escala.e_superadmin(user)
 
 
+def _tem_grupo(user):
+    from tangerino.models import ModeloEscalaPessoa
+    return ModeloEscalaPessoa.objects.filter(colaborador=user, modelo__inativo=False).exists()
+
+
 def _papeis(user):
     """Quais telas de gestão a pessoa abre (o app mostra só esses atalhos)."""
     from tangerino import ajustes as ajustes_svc
+    from tangerino import aprovacao_escala
     from tangerino import escala as escala_svc
     from tangerino.views import e_gestor, pode_configurar_analise, pode_ver_relatorio
     config = _config()
     ponto = config.libera_ponto(user)
     gestor = e_gestor(user)
+    diretoria = aprovacao_escala.e_diretoria(user)
     return {
         'equipe': ponto and gestor,
         'folha_mes': ponto,
@@ -107,7 +114,10 @@ def _papeis(user):
         # Escala (regra única, 09/12/2026): ver a grade da semana; editar; e as partes da escala.
         'escala_equipe': escala_svc.pode_ver_semana(user),
         'escala_edita': escala_svc.pode_gerenciar(user),
-        'escala_grupos': escala_svc.pode(user, 'grupos', 'ver'),
+        # Consultor com grupo vê só o grupo dele; a Diretoria (que aprova) também abre (14/12/2026).
+        'escala_grupos': escala_svc.pode(user, 'grupos', 'ver') or diretoria or _tem_grupo(user),
+        'escala_aprovacao': diretoria,
+        'escala_para_aprovar': aprovacao_escala.pendentes().count() if diretoria else 0,
         'escala_pedidos': escala_svc.pode(user, 'pedidos', 'ver'),
         'escala_irregularidades': escala_svc.pode(user, 'pedidos', 'ver'),
         'escala_lojas': escala_svc.pode(user, 'grupos', 'ver'),
@@ -493,7 +503,9 @@ def _celula(c, dias_alerta=()):
     return {'data': c['data'].isoformat(), 'tipo': c['tipo'] or None,
             'entrada': _hhmm_t(c['entrada']), 'saida_almoco': _hhmm_t(c['saida_almoco']),
             'volta_almoco': _hhmm_t(c['volta_almoco']), 'saida': _hhmm_t(c['saida']),
-            'horas': round(c['horas'], 2), 'alerta': c['data'] in dias_alerta}
+            'horas': round(c['horas'], 2), 'alerta': c['data'] in dias_alerta,
+            # dia em branco que vale o horário do grupo (14/12/2026)
+            'do_grupo': bool(c.get('do_grupo'))}
 
 
 def _alerta_app(a):
@@ -541,7 +553,9 @@ def escala_equipe(request):
     for l in grade:
         editavel = (l['avulsa'].id in ed_avulsas) if l['avulsa'] else (l['colaborador'].id in ed_colabs)
         comum = {
-            'horas': round(l['horas'], 2), 'abaixo': l['abaixo'], 'horas_meta': round(l['meta_horas'], 2),
+            'horas': round(l['horas'], 2), 'abaixo': l['abaixo'], 'fora': l['fora'],
+            'carga': ({k: l['carga'][k] for k in ('horas', 'uf', 'base', 'credito', 'feriados', 'total', 'meta', 'vazios')}
+                      if l['carga'] else None), 'horas_meta': round(l['meta_horas'], 2),
             'pct': min(100, round(100 * l['minutos'] / l['meta_minutos'])) if l['meta_minutos'] else 100,
             'editavel': editavel, 'papel': l.get('papel') or None,
             'grupo': l['modelo'].nome if l.get('modelo') is not None else None, 'cor': l.get('cor') or None,
@@ -562,7 +576,7 @@ def escala_equipe(request):
             linhas.append({'colaborador': dados.pessoa(request, l['colaborador']), **comum})
     sinalizacoes = _sinalizacoes_abertas(user, semana, setor_id)
     n = len(grade)
-    abaixo = sum(1 for l in grade if l['abaixo'])
+    abaixo = sum(1 for l in grade if l['fora'])
     return Response({
         'semana_inicio': semana.isoformat(), 'semana_fim': (semana + timedelta(days=6)).isoformat(),
         'anterior': (semana - timedelta(days=7)).isoformat(), 'proxima': (semana + timedelta(days=7)).isoformat(),
@@ -589,6 +603,12 @@ def escala_equipe(request):
         'linhas': linhas,
         'sem_cadastro': sem_cadastro,
     })
+
+
+def _resposta_da_escala(avisos, padrao):
+    """Parte salva e parte recusada pela carga da loja: 200 com ``parcial`` e as duas mensagens."""
+    from .ponto_escala import _resposta_da_view
+    return _resposta_da_view(avisos, padrao)
 
 
 @api_view(['POST'])
@@ -622,10 +642,7 @@ def escala_salvar(request):
         for campo in ('entrada', 'saida_almoco', 'volta_almoco', 'saida'):
             post[f'{campo}_{uid}_{iso}'] = d.get(campo) or ''
     _resposta, avisos = chamar_view(request, web.escala_salvar, post=post)
-    erros = [t for n, t in avisos if n == 'error']
-    if erros:
-        return erro(erros[0])
-    return Response({'ok': True, 'mensagem': ' '.join(t for _n, t in avisos) or 'Escala salva.'})
+    return _resposta_da_escala(avisos, 'Escala salva.')
 
 
 @api_view(['POST'])
@@ -638,10 +655,7 @@ def escala_replicar(request):
     corpo = dados_do_corpo(request)
     _resposta, avisos = chamar_view(request, web.escala_replicar,
                                     post={'inicio': corpo.get('inicio') or '', 'setor': corpo.get('setor') or ''})
-    erros = [t for n, t in avisos if n == 'error']
-    if erros:
-        return erro(erros[0])
-    return Response({'ok': True, 'mensagem': ' '.join(t for _n, t in avisos) or 'Feito.'})
+    return _resposta_da_escala(avisos, 'Feito.')
 
 
 @api_view(['POST'])

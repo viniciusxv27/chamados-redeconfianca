@@ -263,7 +263,21 @@ export type PaginaReconhecimentos = Pagina<Elogio> & {
 };
 
 export type Opcao = { id: number; nome: string };
-export type Categoria = Opcao & { descricao_padrao: string; horas_solucao: number | null };
+
+/** Campo do formulário padronizado de abertura (tickets/formularios.py). */
+export type CampoFormulario = {
+  chave: string;
+  rotulo: string;
+  tipo: 'texto' | 'texto_longo' | 'numero' | 'data' | 'cpf_cnpj' | 'moeda' | 'selecao' | 'arquivo' | 'email' | 'telefone';
+  obrigatorio: boolean;
+  /** "chave=V1|V2": obrigatório só com uma dessas respostas no outro campo. */
+  obrigatorio_quando: string;
+  ajuda: string;
+  opcoes: string[];
+};
+export type FormularioCategoria = { campos: CampoFormulario[]; orientacoes: string; permitir_modelo_antigo: boolean };
+/** `formulario` null = a categoria abre no texto livre. */
+export type Categoria = Opcao & { descricao_padrao: string; horas_solucao: number | null; formulario?: FormularioCategoria | null };
 
 /** Um módulo do portal que a pessoa pode abrir (a API já filtrou pela regra de acesso). */
 export type Modulo = { chave: string; rotulo: string; descricao: string; icone: string; cor: string; rota: string };

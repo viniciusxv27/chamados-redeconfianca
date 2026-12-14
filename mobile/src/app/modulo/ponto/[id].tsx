@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { abrirArquivo, EsqueletoBloco } from '@/components/modulos/comum';
 import { Alternar, Folha } from '@/components/modulos/ponto/folha';
 import { CartaoSolicitacao, COR_SOLICITACAO, dataCurta, Faixa, ICONE_TIPO, SeloSolicitacao } from '@/components/modulos/ponto/pecas';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Avatar, BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Entrada, EstadoErro, Icone, type NomeIcone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { estado, fontes, marca } from '@/constants/theme';
 import { useAcaoSolicitacao, useSolicitacao } from '@/hooks/modulos/ponto';
@@ -133,7 +134,7 @@ function Resumo({ sol }: { sol: Solicitacao }) {
             <View className="flex-row items-center gap-3">
               <Avatar nome={sol.colaborador.nome} foto={sol.colaborador.foto} tamanho={28} />
               <View className="flex-1">
-                <Texto variante="corpoForte">{sol.colaborador.nome}</Texto>
+                <NomeColaborador id={sol.colaborador.id} nome={sol.colaborador.nome} variante="corpoForte" />
                 {sol.colaborador.setor ? (
                   <Texto variante="legenda" tom="fraco">
                     {sol.colaborador.setor}

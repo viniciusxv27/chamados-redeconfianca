@@ -276,6 +276,36 @@ try:
     p = ca.get(f'{N}/pessoas/', {'busca': 'ZZChmDani'}).json()
     t('busca de pessoas', [x['id'] for x in p] == [dani.pk], p)
 
+    print('\n== FORMULÁRIO PADRONIZADO NA ABERTURA ==')
+    import json as _json
+
+    from tickets.models import CampoFormulario
+    cat_f = Category.objects.create(sector=s2, name='ZZ Chm Formulário', usar_formulario=True,
+                                    permitir_modelo_antigo=True, default_description='Modelo: ', orientacoes_formulario='ZZ leia')
+    for i, (chave, tipo, extra) in enumerate([
+            ('doc', 'cpf_cnpj', {'obrigatorio': True}), ('valor', 'moeda', {'obrigatorio': True}),
+            ('forma', 'selecao', {'obrigatorio': True, 'opcoes': 'PIX\nBoleto'}),
+            ('chave_pix', 'texto', {'obrigatorio_quando': 'forma=PIX'}), ('nota', 'arquivo', {'obrigatorio': False})], start=1):
+        CampoFormulario.objects.create(categoria=cat_f, chave=chave, rotulo=f'ZZ {chave}', tipo=tipo, ordem=i, **extra)
+    c = next(x for x in ca.get(f'{BASE}/chamados/categorias/', {'setor': s2.pk}).json() if x['id'] == cat_f.pk)
+    t('a categoria traz os campos, as orientações e o modelo antigo', c['formulario']['permitir_modelo_antigo']
+      and c['formulario']['orientacoes'] == 'ZZ leia' and [x['tipo'] for x in c['formulario']['campos']]
+      == ['cpf_cnpj', 'moeda', 'selecao', 'texto', 'arquivo']
+      and c['formulario']['campos'][3]['obrigatorio_quando'] == 'forma=PIX', c)
+    base = {'titulo': 'ZZCHM form', 'setor': s2.pk, 'categoria': cat_f.pk, 'prioridade': 'MEDIA', 'descricao': ''}
+    r = ca.post(f'{BASE}/chamados/', {**base, 'campos': _json.dumps({'doc': '111.111.111-11', 'forma': 'PIX'})})
+    e = r.json().get('campos', {})
+    t('erros por campo (documento, valor e o obrigatório só quando PIX)', r.status_code == 400
+      and set(e) == {'campo_doc', 'campo_valor', 'campo_chave_pix'}, e)
+    r = ca.post(f'{BASE}/chamados/', {**base, 'campos': _json.dumps({'doc': '529.982.247-25', 'valor': '1.234,56',
+                                                                  'forma': 'Boleto'}),
+                                     'campo_nota': SimpleUploadedFile('nota.pdf', b'%PDF-1.4 zz', 'application/pdf')})
+    novo_tk = Ticket.objects.filter(pk=r.json().get('id')).first()
+    t('abre com os campos e o arquivo do campo', r.status_code == 201 and novo_tk and 'R$ 1.234,56' in novo_tk.description
+      and novo_tk.attachments.count() == 1, r.content[:300])
+    r = ca.post(f'{BASE}/chamados/', {**base, 'descricao': 'ZZ texto livre'})
+    t('modelo antigo: sem campos, texto livre', r.status_code == 201, r.content[:200])
+
     r = post(cb, f'{N}/{tk.pk}/excluir/')
     t('excluir: só SUPERADMIN (403 para os outros)', r.status_code in (403, 404) and Ticket.objects.filter(pk=tk.pk).exists(), r.status_code)
     r = post(cchefe, f'{N}/{tk.pk}/excluir/')

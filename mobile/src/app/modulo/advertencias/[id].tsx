@@ -10,14 +10,17 @@ import { Alert, View } from 'react-native';
 
 import { CartaoAdvertencia, dataBR, irPara, SeloAdv, SeloReincidencia, VERMELHO_ADV } from '@/components/modulos/advertencias/pecas';
 import { abrirArquivo, LinhaValor, TelaModulo } from '@/components/modulos/comum';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Folha } from '@/components/modulos/ponto/folha';
 import { Botao, Campo, Cartao, Icone, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { useAdvertencia, useAnexarAdvertencia, useCancelarAdvertencia, useReativarAdvertencia } from '@/hooks/modulos/advertencias';
+import { useAdvertencia, useAnexarAdvertencia, useCancelarAdvertencia, useExcluirAdvertencia, useReativarAdvertencia } from '@/hooks/modulos/advertencias';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { AdvertenciaDetalhe, ArquivoAdv } from '@/services/modulos/advertencias';
 import { dataHora } from '@/utils/formatar';
+
+const TITULO_FOLHA = { cancelar: 'Cancelar advertência', reativar: 'Reativar advertência', excluir: 'Excluir de vez' };
 
 export default function DetalheAdvertencia() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,7 +29,8 @@ export default function DetalheAdvertencia() {
   const anexar = useAnexarAdvertencia(pk);
   const cancelar = useCancelarAdvertencia(pk);
   const reativar = useReativarAdvertencia(pk);
-  const [folha, setFolha] = useState<'' | 'cancelar' | 'reativar'>('');
+  const excluir = useExcluirAdvertencia(pk);
+  const [folha, setFolha] = useState<'' | 'cancelar' | 'reativar' | 'excluir'>('');
   const [motivo, setMotivo] = useState('');
 
   async function escolherEAnexar(tipo: 'documento' | 'assinado') {
@@ -53,6 +57,26 @@ export default function DetalheAdvertencia() {
         onSuccess: (r) => (setFolha(''), setMotivo(''), Alert.alert('Advertência cancelada', r.mensagem)),
         onError: (e) => Alert.alert('Não deu para cancelar', mensagemDoErro(e)),
       });
+    } else if (folha === 'excluir') {
+      if (texto.length < 5) {
+        Alert.alert('Diga o motivo', 'A exclusão precisa de um motivo (fica no registro de exclusões).');
+        return;
+      }
+      Alert.alert(`Excluir de vez a advertência nº ${pk}?`, 'Ela some do módulo, com o histórico e os arquivos enviados aqui. Não dá para desfazer.', [
+        { text: 'Voltar', style: 'cancel' },
+        {
+          text: 'Excluir de vez',
+          style: 'destructive',
+          onPress: () =>
+            excluir.mutate(texto, {
+              onSuccess: (r) => {
+                setFolha('');
+                Alert.alert('Advertência excluída', r.mensagem, [{ text: 'OK', onPress: () => (router.canGoBack() ? router.back() : router.replace('/modulo/advertencias' as Href)) }]);
+              },
+              onError: (e) => Alert.alert('Não deu para excluir', mensagemDoErro(e)),
+            }),
+        },
+      ]);
     } else if (folha === 'reativar') {
       reativar.mutate(texto, {
         onSuccess: (r) => (setFolha(''), setMotivo(''), Alert.alert('Advertências', r.mensagem)),
@@ -93,6 +117,7 @@ export default function DetalheAdvertencia() {
               <Botao titulo="Cancelar advertência" icone="close-circle-outline" variante="fantasma" onPress={() => (setMotivo(''), setFolha('cancelar'))} />
             ) : null}
             {data.pode_reativar ? <Botao titulo="Reativar advertência" icone="refresh-outline" variante="secundario" onPress={() => (setMotivo(''), setFolha('reativar'))} /> : null}
+            {data.pode_excluir ? <Botao titulo="Excluir de vez" icone="trash-outline" variante="perigo" onPress={() => (setMotivo(''), setFolha('excluir'))} /> : null}
           </View>
 
           <View className="gap-3">
@@ -114,17 +139,19 @@ export default function DetalheAdvertencia() {
         </>
       ) : null}
 
-      <Folha aberta={!!folha} titulo={folha === 'cancelar' ? 'Cancelar advertência' : 'Reativar advertência'} aoFechar={() => setFolha('')}>
+      <Folha aberta={!!folha} titulo={TITULO_FOLHA[folha || 'reativar']} aoFechar={() => setFolha('')}>
         <Texto variante="legenda" tom="suave">
           {folha === 'cancelar'
             ? 'Ela continua no módulo, como cancelada, com quem cancelou, quando e por quê. Não conta na reincidência nem na Conduta.'
-            : 'O status volta pelo que ela já tem (documento enviado ou assinado).'}
+            : folha === 'excluir'
+              ? `Apaga a advertência, o histórico e os arquivos enviados pelo módulo. Deixa de contar em tudo e não volta pelo chamado${data?.chamado ? ` #${data.chamado} (que continua como está)` : ''}.`
+              : 'O status volta pelo que ela já tem (documento enviado ou assinado).'}
         </Texto>
-        <Campo rotulo={folha === 'cancelar' ? 'Motivo do cancelamento' : 'Motivo (opcional)'} value={motivo} onChangeText={setMotivo} multiline />
+        <Campo rotulo={folha === 'cancelar' ? 'Motivo do cancelamento' : folha === 'excluir' ? 'Motivo da exclusão' : 'Motivo (opcional)'} value={motivo} onChangeText={setMotivo} multiline />
         <Botao
-          titulo={folha === 'cancelar' ? 'Cancelar advertência' : 'Reativar'}
-          variante={folha === 'cancelar' ? 'perigo' : 'primario'}
-          carregando={cancelar.isPending || reativar.isPending}
+          titulo={folha === 'cancelar' ? 'Cancelar advertência' : folha === 'excluir' ? 'Excluir de vez' : 'Reativar'}
+          variante={folha === 'reativar' ? 'primario' : 'perigo'}
+          carregando={cancelar.isPending || reativar.isPending || excluir.isPending}
           onPress={confirmar}
         />
       </Folha>
@@ -136,6 +163,14 @@ function Dados({ d }: { d: AdvertenciaDetalhe }) {
   const verbal = d.verbal_anterior ? `Sim${d.verbal_data ? ` (${dataBR(d.verbal_data)})` : ''}${d.verbal_obs ? ` — ${d.verbal_obs}` : ''}` : 'Não';
   return (
     <Cartao style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
+      {d.colaborador ? (
+        <View className="flex-row items-center justify-between gap-3" style={{ paddingVertical: 10 }}>
+          <Texto variante="legenda" tom="suave" className="flex-1">
+            Colaborador
+          </Texto>
+          <NomeColaborador id={d.colaborador.id} nome={d.colaborador.nome} variante="corpoForte" tom="marca" />
+        </View>
+      ) : null}
       <LinhaValor rotulo="Loja" valor={d.loja ?? '—'} />
       {d.filial ? <LinhaValor rotulo="Filial (CNPJ)" valor={d.filial} /> : null}
       <LinhaValor rotulo="Motivo" valor={d.motivo_texto} destaque />

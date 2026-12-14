@@ -13,8 +13,7 @@
 - As consultas da tela (cliente + pré-análise, busca de produto com preço sugerido, Renova, planos
   fora do portfólio) chamam as próprias views JSON da web com o pedido da pessoa.
 
-Nada sai para fora: a consulta de CNPJ na Receita (``/vendas/api/cnpj/``, API pública externa) não
-está aqui — no app o nome da empresa é digitado.
+A consulta de CNPJ na Receita (``/vendas/api/cnpj/``) fica em ``vendas_gestao.cnpj`` (``lancar/cnpj/``).
 """
 import json
 

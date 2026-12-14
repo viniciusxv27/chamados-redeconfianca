@@ -240,6 +240,35 @@ try:
     r = post(csup, f'{M}/grupos/{gid}/excluir/')
     t('exclui o grupo', r.status_code == 200 and not CommunicationGroup.objects.filter(pk=gid).exists())
     _ = outro_chefe
+    print('\n== EMPRESA DE CONTRATAÇÃO E CARGO ==')
+    from users.models import UserChangeLog
+    K = f'{M}/categorias'
+    c1, c2 = novo('cat1', job_title='ZZCARGO ERRADO', empresa_contratacao='ZZ Empresa Um'), \
+        novo('cat2', job_title='zzcargo errado', empresa_contratacao='ZZ Empresa Dois')
+    t('capacidade: SUPERADMIN edita, SUPERVISOR não', cchefe.get(f'{M}/gestao/').json()['categorias']
+      and not csup.get(f'{M}/gestao/').json()['categorias'])
+    j = cchefe.get(f'{K}/cargo/').json()
+    item = next((i for i in j['itens'] if i['chave'] == 'zzcargo errado'), None)
+    t('lista junta as grafias e conta os cadastros', item and item['usos'] == 2 and j['pode_editar'], item)
+    t('SUPERVISOR vê a lista, sem editar', csup.get(f'{K}/cargo/').json()['pode_editar'] is False)
+    r = csup.post(f'{K}/cargo/renomear/', {'chave': 'zzcargo errado', 'nome': 'X Y'}, content_type='application/json')
+    t('SUPERVISOR não renomeia: 403', r.status_code == 403, r.content[:200])
+    r = cchefe.post(f'{K}/cargo/renomear/', {'chave': 'zzcargo errado', 'nome': 'ZZCARGO CERTO'},
+                    content_type='application/json')
+    c1.refresh_from_db(), c2.refresh_from_db()
+    t('renomeia nos dois cadastros, com histórico', r.status_code == 200 and c1.job_title == c2.job_title == 'ZZCARGO CERTO'
+      and UserChangeLog.objects.filter(target_id=c1.pk, field='job_title').exists(), r.content[:200])
+    r = cchefe.post(f'{K}/empresa/excluir/', {'chave': 'zz empresa um'}, content_type='application/json')
+    t('em uso, sem dizer o que fazer: 400', r.status_code == 400 and 'mover ou limpar' in r.json()['erro'])
+    r = cchefe.post(f'{K}/empresa/excluir/', {'chave': 'zz empresa um', 'acao': 'mover', 'destino': 'ZZ Empresa Dois'},
+                    content_type='application/json')
+    c1.refresh_from_db()
+    t('move os cadastros e some da lista', r.status_code == 200 and c1.empresa_contratacao == 'ZZ Empresa Dois'
+      and not any(i['chave'] == 'zz empresa um' for i in r.json()['itens']), r.content[:200])
+    r = cchefe.post(f'{K}/cargo/excluir/', {'chave': 'zzcargo certo', 'acao': 'limpar'}, content_type='application/json')
+    c2.refresh_from_db()
+    t('limpar deixa o campo vazio', r.status_code == 200 and c2.job_title == '')
+    t('tipo desconhecido: 400', cchefe.get(f'{K}/xyz/').status_code == 400)
 finally:
     for s in saidas:
         try:

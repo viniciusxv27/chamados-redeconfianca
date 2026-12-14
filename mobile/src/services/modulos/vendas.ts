@@ -16,6 +16,9 @@ export type PodeVendas = {
   produtos_importar?: boolean;
   parametros?: boolean;
   clientes_sincronizar?: boolean;
+  painel?: boolean;
+  d1?: boolean;
+  acessos?: boolean;
 };
 
 export type ResumoVendas = {
@@ -81,6 +84,7 @@ export type Venda = VendaResumo & {
     valor_editado: boolean;
     prateleira_infinita: boolean;
     renova: string[];
+    d1_excluido?: boolean;
   }[];
   servicos: {
     id: number;
@@ -94,6 +98,9 @@ export type Venda = VendaResumo & {
     status: string | null;
     portabilidade: boolean;
     numero_fake: boolean;
+    data_instalacao?: string | null;
+    ordem?: string | null;
+    d1_excluido?: boolean;
   }[];
   pagamentos: { forma: string; valor: number; parcelas: number | null }[];
   historico: { quando: string; por: string; motivo: string; linhas: { campo: string; item: string; antes: string; depois: string }[] }[] | null;
@@ -101,6 +108,9 @@ export type Venda = VendaResumo & {
   historico_por_campo?: HistoricoCampo[] | null;
   /** O lançamento como evento do histórico (quem lançou e quando). */
   lancamento?: { quando: string; por: string; data_venda: string | null; pdv: string | null; vendedor: string | null } | null;
+  /** O que a auditoria D-1 decidiu; `contestar` = é venda da pessoa e está divergente. */
+  d1?: { status: 'CONFORME' | 'DIVERGENTE'; revertida: boolean; em: string | null; por: string | null; contestar: boolean; esteira: boolean } | null;
+  pode_editar?: boolean;
   url_web: string;
 };
 
@@ -161,7 +171,10 @@ export type Produto = ProdutoResumo & {
   atualizado_em: string | null;
 };
 
-export type PaginaPrecos = Pagina<ProdutoResumo> & { abas: { valor: string; rotulo: string; n: number }[] };
+export type PaginaPrecos = Pagina<ProdutoResumo> & {
+  abas: { valor: string; rotulo: string; n: number }[];
+  filtros?: { sub: Opcao[]; marca: Opcao[]; ordem: Opcao[] };
+};
 
 export type ClienteResumo = {
   cpf: string;
@@ -180,6 +193,7 @@ export type Cliente = ClienteResumo & {
   plano: string | null;
   endereco: string | null;
   primeira_compra: string | null;
+  historico?: { quando: string; por: string; campo: string; antes: string; depois: string }[];
   vendas_portal: (VendaResumo & { pode_abrir: boolean })[];
   compras_vivogo: {
     id: string | null;
@@ -188,6 +202,11 @@ export type Cliente = ClienteResumo & {
     vendedor: string | null;
     itens: { item: string; tipo: string; qtde: number; valor: number | null }[];
   }[];
+};
+
+export type PaginaClientes = Pagina<ClienteResumo> & {
+  /** Só na primeira página. */
+  topo?: { total: number; novos: number; ativos: number; recorrentes: number; pdvs: string[]; vivogo_em: string | null; vivogo_falhou_em: string | null; pode_sincronizar: boolean };
 };
 
 export type SituacaoCliente = '' | 'ativos' | 'novos' | 'recorrentes' | 'sumidos' | 'portal';
@@ -216,7 +235,21 @@ export type PaginaOrcamentos = Pagina<Orcamento> & {
 
 export type NovoOrcamento = { cliente_nome: string; pilar: string; numero: string; texto: string };
 
-export type FiltroVendas = { periodo: Periodo; escopo?: Escopo; busca?: string };
+export type FiltroVendas = {
+  periodo: Periodo;
+  escopo?: Escopo;
+  busca?: string;
+  /** Datas (AAAA-MM-DD): quando vêm, valem no lugar do período. */
+  de?: string;
+  ate?: string;
+  loja?: string;
+  vendedor?: string;
+  servico?: string;
+  comprovante?: string;
+  fake?: '1';
+};
+export type FiltroPrecos = { busca?: string; categoria?: string; sub?: string; marca?: string; ordem?: '' | 'nome' | 'menor' | 'maior' };
+export type FiltroClientes = { busca?: string; situacao?: SituacaoCliente; pdv?: string; ordem?: '' | 'recentes' | 'receita' | 'nome' | 'vendas' };
 
 const BASE = '/m/vendas';
 
@@ -238,7 +271,7 @@ export const vendas = {
     const { data } = await api.get<{ resultados: EventoHistorico[]; pagina: number; total: number; tem_mais: boolean }>(`${BASE}/historico/`, { params });
     return data;
   },
-  async precos(f: { busca?: string; categoria?: string }, pagina: number) {
+  async precos(f: FiltroPrecos, pagina: number) {
     const { data } = await api.get<PaginaPrecos>(`${BASE}/precos/`, { params: { ...f, pagina } });
     return data;
   },
@@ -246,8 +279,8 @@ export const vendas = {
     const { data } = await api.get<Produto>(`${BASE}/precos/${id}/`);
     return data;
   },
-  async clientes(f: { busca?: string; situacao?: SituacaoCliente }, pagina: number) {
-    const { data } = await api.get<Pagina<ClienteResumo>>(`${BASE}/clientes/`, { params: { ...f, pagina } });
+  async clientes(f: FiltroClientes, pagina: number) {
+    const { data } = await api.get<PaginaClientes>(`${BASE}/clientes/`, { params: { ...f, pagina } });
     return data;
   },
   async cliente(cpf: string) {

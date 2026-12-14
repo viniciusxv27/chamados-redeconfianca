@@ -24,6 +24,7 @@ import {
 import { CartaoConvite } from '@/components/modulos/impulso/cartao-convite';
 import { TextoFormatado } from '@/components/ui/texto-formatado';
 import { COR_PRIORIDADE_META, COR_STATUS_META, ROTULO_STATUS, dataCurta, textoDoPrazo } from '@/components/modulos/impulso/comum';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Avatar, BarraDetalhe, Botao, BotaoIcone, Campo, Cartao, Esqueleto, EstadoErro, Icone, type NomeIcone, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { estado, fontes, marca, raios } from '@/constants/theme';
 import { useAvaliarMeta, useComentarMeta, useMarcarItem, useMeta, useMoverMeta } from '@/hooks/modulos/impulso';
@@ -142,15 +143,16 @@ function Conteudo({ data }: { data: DetalheMeta }) {
           <Secao icone="people-outline" titulo="Pessoas da meta">
             {data.participantes.length ? (
               <Texto variante="legenda" tom="suave">
-                {`Também responsáveis: ${data.participantes.map((p) => p.nome).join(', ')}`}
+                {'Também responsáveis: '}
+                {data.participantes.map((p, i) => (
+                  <NomeColaborador key={p.id} id={p.id} nome={`${i ? ', ' : ''}${p.nome}`} variante="legenda" tom="suave" />
+                ))}
               </Texto>
             ) : null}
             {data.parcerias.map((p) => (
               <View key={p.id} className="flex-row items-center gap-3">
                 <Avatar nome={p.convidado?.nome ?? '?'} foto={p.convidado?.foto} tamanho={28} />
-                <Texto variante="legenda" className="flex-1" numberOfLines={1}>
-                  {p.convidado?.nome ?? '—'}
-                </Texto>
+                <NomeColaborador id={p.convidado?.id} nome={p.convidado?.nome ?? '—'} variante="legenda" className="flex-1" numberOfLines={1} />
                 <Selo texto={p.status_nome} cor={p.status === 'ACEITA' ? estado.sucesso : p.status === 'RECUSADA' ? estado.perigo : estado.alerta} ponto={false} />
               </View>
             ))}
@@ -520,9 +522,7 @@ function LinhaPessoa({ rotulo, pessoa }: { rotulo: string; pessoa: PessoaImpulso
       </Texto>
       <View className="flex-1 flex-row items-center gap-2">
         {pessoa ? <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={22} /> : null}
-        <Texto variante="legenda" style={{ fontFamily: fontes.seminegrito, color: cores.texto }} numberOfLines={1} className="flex-1">
-          {pessoa?.nome ?? '—'}
-        </Texto>
+        <NomeColaborador id={pessoa?.id} nome={pessoa?.nome ?? '—'} variante="legenda" style={{ fontFamily: fontes.seminegrito, color: cores.texto }} numberOfLines={1} className="flex-1" />
       </View>
     </View>
   );
@@ -567,9 +567,7 @@ function Mensagem({ comentario, indice, aoExcluir }: { comentario: ComentarioMet
             borderColor: cores.bordaSuave,
           }}>
           {!meu ? (
-            <Texto variante="legenda" tom="marca" style={{ fontFamily: fontes.negrito, marginBottom: 2 }}>
-              {comentario.autor?.nome ?? 'Alguém'}
-            </Texto>
+            <NomeColaborador id={comentario.autor?.id} nome={comentario.autor?.nome ?? 'Alguém'} variante="legenda" tom="marca" style={{ fontFamily: fontes.negrito, marginBottom: 2 }} />
           ) : null}
           <TextoFormatado texto={comentario.texto} cor={meu ? '#fff' : undefined} selectable />
         </View>

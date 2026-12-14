@@ -6,8 +6,10 @@
   gravado: a resposta é a mesma do fetch da tela web (valor, estabelecimento, documento, data, categoria,
   descricao, parcelas, itens, tentativas, faltou…; ``error`` quando a IA não respondeu).
 - ``<pk>/gasto/`` (multipart): os campos do formulário da web (valor, parcelas, data_gasto, estabelecimento,
-  documento_estabelecimento, categoria_gasto, descricao, mercadinho, itens_json, ia_dados) e os
+  documento_estabelecimento, categoria_gasto, descricao, mercadinho, itens_json, resgates_json, ia_dados) e os
   comprovantes em ``foto``. Mesma validação, mesmo ``GastoComprovante`` e o mesmo chamado na categoria 99.
+- ``mercadinho/resgates/?q=`` (14/12/2026): as compras do Mercadinho para ligar ao gasto (por ID, comprador ou
+  prêmio) e as duas taxas de conversão; ``mercadinho/taxas/`` (POST fora, rede): só o SUPERADMIN muda.
 """
 import json
 
@@ -18,8 +20,9 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from cartoes import views as web
-from cartoes.models import Cartao, Gasto
-from cartoes.permissions import can_manage_cartao
+from cartoes import mercadinho as regras_mercadinho
+from cartoes.models import Cartao, ConfigMercadinho, Gasto
+from cartoes.permissions import can_manage_cartao, is_superadmin
 
 from .. import dados
 from ..arquivos import link
@@ -89,7 +92,7 @@ def lancar(request, pk):
     # A caixa do Mercadinho na web manda "on"; o app manda true/1.
     corpo['mercadinho'] = 'on' if str(corpo.get('mercadinho') or '').lower() in ('1', 'true', 'on', 'sim') else ''
     if isinstance(request.data, dict):
-        for campo in ('itens_json', 'ia_dados'):
+        for campo in ('itens_json', 'resgates_json', 'ia_dados'):
             valor = request.data.get(campo)
             if isinstance(valor, (list, dict)):
                 corpo[campo] = json.dumps(valor)
@@ -102,7 +105,32 @@ def lancar(request, pk):
     return resposta_da_web(mensagens, codigo_ok=status.HTTP_201_CREATED, gasto=gasto_completo(request, gasto))
 
 
+def _taxas():
+    config = ConfigMercadinho.atual()
+    return {'fora': num(config.taxa_fora), 'rede': num(config.taxa_rede)}
+
+
+@api()
+def mercadinho_resgates(request):
+    """views.mercadinho_resgates + as taxas, para o app fazer a mesma conta da tela (o servidor refaz ao gravar)."""
+    achados = regras_mercadinho.buscar_resgates(request.query_params.get('q'))
+    return Response({'resgates': regras_mercadinho.para_a_tela(achados), 'taxas': _taxas(),
+                     'pode_mudar_taxas': is_superadmin(request.user), 'maximo': regras_mercadinho.MAX_RESGATES})
+
+
+@api(('POST',))
+def mercadinho_taxas(request):
+    """views.mercadinho_taxas: quantas Confianças valem R$ 1,00. Vale para os próximos gastos."""
+    resposta, _mensagens = chamar_web(request, web.mercadinho_taxas)
+    conteudo = json.loads(resposta.content or b'{}')
+    if resposta.status_code != 200:
+        return erro(conteudo.get('error') or 'Não foi possível salvar.', resposta.status_code)
+    return Response({'ok': True, 'mensagem': 'Salvo: vale para os próximos gastos.', 'taxas': _taxas()})
+
+
 urlpatterns = [
+    path('mercadinho/resgates/', mercadinho_resgates, name='m_cartoes_mercadinho_resgates'),
+    path('mercadinho/taxas/', mercadinho_taxas, name='m_cartoes_mercadinho_taxas'),
     path('<int:pk>/gasto/', lancar, name='m_cartoes_gasto'),
     path('<int:pk>/gasto/analisar/', analisar, name='m_cartoes_gasto_analisar'),
 ]

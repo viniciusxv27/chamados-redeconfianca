@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { raios, sombras } from '@/constants/theme';
 import { useTema } from '@/providers/tema';
@@ -16,12 +16,14 @@ export function Cartao({ children, onPress, style, acessibilidade }: { children:
     borderColor: escuro ? cores.borda : cores.bordaSuave,
     boxShadow: escuro ? undefined : sombras.cartao,
   };
+  // `borderColor: undefined` vindo da tela apagaria a cor do cartão, e o Android desenha a borda preta.
+  const proprio = Object.fromEntries(Object.entries(StyleSheet.flatten(style) ?? {}).filter(([, v]) => v !== undefined)) as ViewStyle;
   if (onPress) {
     return (
-      <Pressionavel onPress={onPress} escala={0.985} style={[base, style]} accessibilityLabel={acessibilidade}>
+      <Pressionavel onPress={onPress} escala={0.985} style={[base, proprio]} accessibilityLabel={acessibilidade}>
         {children}
       </Pressionavel>
     );
   }
-  return <View style={[base, style]}>{children}</View>;
+  return <View style={[base, proprio]}>{children}</View>;
 }

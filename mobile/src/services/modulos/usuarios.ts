@@ -39,7 +39,43 @@ export type UsuarioDetalhe = UsuarioResumo & {
   /** Empresa (razão social) do vínculo do colaborador (09/12/2026). */
   empresa_contratacao?: string | null;
   url_web: string;
+  /** Guia do exame admissional no portal (pré-cadastro aprovado e quem pode emitir). */
+  url_guia?: string | null;
 };
+
+/** A ficha do nome clicável (/users/colaborador/<id>/): `equipe` e `gestao` só vêm conforme o nível de quem vê. */
+export type FichaColaborador = {
+  id: number;
+  nome: string;
+  primeiro_nome: string;
+  foto: string | null;
+  nivel: 'basico' | 'equipe' | 'gestao';
+  sou_eu: boolean;
+  inativo: boolean;
+  desligado_em: string | null;
+  cargo: string | null;
+  setores: string[];
+  email: string | null;
+  equipe: {
+    telefone: string | null;
+    whatsapp: string | null;
+    admissao: string | null;
+    tempo_de_casa: string | null;
+    aniversario: string | null;
+    contrato: string | null;
+    empresa: string | null;
+    situacao: SituacaoUsuario;
+    situacao_nome: string;
+    ferias_ate: string | null;
+    volta_em: string | null;
+    pdv: string | null;
+  } | null;
+  gestao: { hierarquia_nome: string; abre_cadastro: boolean; pode_editar: boolean } | null;
+};
+
+export type TipoCategoria = 'empresa' | 'cargo';
+export type ItemCategoria = { chave: string; nome: string; usos: number; so_sugestao: boolean };
+export type Categorias = { itens: ItemCategoria[]; pode_editar: boolean; rotulo: string };
 
 export type FiltrosUsuarios = {
   busca?: string;
@@ -69,6 +105,10 @@ export const usuarios = {
     const { data } = await api.get<OpcoesUsuarios>('/m/usuarios/filtros/');
     return data;
   },
+  async ficha(id: number) {
+    const { data } = await api.get<FichaColaborador>(`/m/usuarios/colaborador/${id}/`);
+    return data;
+  },
   async detalhe(id: number) {
     const { data } = await api.get<UsuarioDetalhe>(`/m/usuarios/${id}/`);
     return data;
@@ -83,6 +123,8 @@ export type CapacidadesGestao = {
   pre_cadastro: boolean;
   revisar_pre_cadastro: boolean;
   grupos: boolean;
+  /** Renomear/excluir Empresa de contratação e Cargo (SUPERADMIN e ADMINISTRAÇÃO). */
+  categorias?: boolean;
   foto_de_outros: boolean;
   no_portal: { rotulo: string; caminho: string }[];
 };
@@ -204,6 +246,18 @@ export const gestaoUsuarios = {
   },
   async reprovar(id: number, motivo: string, documentos: number[]) {
     const { data } = await api.post<Ok>(`/m/usuarios/${id}/pre-cadastro/reprovar/`, { motivo, documentos });
+    return data;
+  },
+  async categorias(tipo: TipoCategoria) {
+    const { data } = await api.get<Categorias>(`/m/usuarios/categorias/${tipo}/`);
+    return data;
+  },
+  async renomearCategoria(tipo: TipoCategoria, corpo: { chave: string; nome: string }) {
+    const { data } = await api.post<{ mensagem: string }>(`/m/usuarios/categorias/${tipo}/renomear/`, corpo);
+    return data;
+  },
+  async excluirCategoria(tipo: TipoCategoria, corpo: { chave: string; acao: 'mover' | 'limpar' | ''; destino: string }) {
+    const { data } = await api.post<{ mensagem: string }>(`/m/usuarios/categorias/${tipo}/excluir/`, corpo);
     return data;
   },
   async grupos() {

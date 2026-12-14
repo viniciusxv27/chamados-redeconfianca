@@ -8,7 +8,8 @@ import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EscolherPessoas } from '@/components/chamados/escolher-pessoas';
-import { Alternar } from '@/components/chamados/folha';
+import { Alternar, type ArquivoEscolhido } from '@/components/chamados/folha';
+import { CamposDaCategoria } from '@/components/chamados/formulario-categoria';
 import { Seletor } from '@/components/ui/seletor';
 import { Botao, BotaoIcone, Campo, Icone, Pressionavel, Segmentado, Tela, Texto } from '@/components/ui';
 import { estado, marca, raios } from '@/constants/theme';
@@ -17,12 +18,16 @@ import { ErroApi, mensagemDoErro } from '@/services/api';
 import type { Pessoa, Prioridade } from '@/services/tipos';
 import { useCores } from '@/providers/tema';
 import { tamanhoArquivo } from '@/utils/formatar';
+import { validarCampos } from '@/utils/formulario-chamado';
 
 type ArquivoLocal = { uri: string; nome: string; tipo: string; tamanho?: number };
 
 const MAX_ANEXOS = 5;
 
-/** Abrir chamado: as mesmas regras do portal (setor, categoria, Manutenção pede a loja). */
+/**
+ * Abrir chamado: as mesmas regras do portal (setor, categoria, Manutenção pede a loja). Categoria com formulário
+ * padronizado mostra os campos no lugar do texto livre; o modelo antigo fica num botão enquanto ela permitir.
+ */
 export default function NovoChamado() {
   const cores = useCores();
   const insets = useSafeAreaInsets();
@@ -43,12 +48,40 @@ export default function NovoChamado() {
   const [telefone, setTelefone] = useState('');
   const [erros, setErros] = useState<Record<string, string>>({});
   const abrir = useAbrirChamado();
+  // Formulário padronizado (13/12/2026): as respostas valem só para a categoria escolhida.
+  const [valores, setValores] = useState<Record<string, string>>({});
+  const [arquivosCampo, setArquivosCampo] = useState<Record<string, ArquivoEscolhido | undefined>>({});
+  const [modeloAntigo, setModeloAntigo] = useState(false);
+  const escolhida = categorias.data?.find((c) => c.id === categoria);
+  const formulario = escolhida?.formulario?.campos.length ? escolhida.formulario : null;
+  const usaFormulario = !!formulario && !(modeloAntigo && formulario.permitir_modelo_antigo);
 
   const nomeSetor = setores.data?.find((s) => s.id === setor)?.nome ?? '';
   const ehManutencao = /manuten[cç][aã]o/i.test(nomeSetor);
 
   function limparErro(campo: string) {
     if (erros[campo]) setErros(({ [campo]: _, ...resto }) => resto);
+  }
+
+  function trocarCategoria(id: number | null) {
+    // A descrição que veio do modelo da categoria anterior não passa para a nova.
+    const texto = descricao.trim() === (escolhida?.descricao_padrao ?? '').trim() ? '' : descricao;
+    const nova = categorias.data?.find((c) => c.id === id);
+    setCategoria(id);
+    setValores({});
+    setArquivosCampo({});
+    setModeloAntigo(false);
+    setErros(({ setor: s, titulo: t, local: l }) => ({ ...(s ? { setor: s } : {}), ...(t ? { titulo: t } : {}), ...(l ? { local: l } : {}) }));
+    // Traz a descrição-modelo da categoria (só no texto livre), se a pessoa ainda não escreveu nada.
+    setDescricao(texto.trim() || nova?.formulario?.campos.length ? texto : (nova?.descricao_padrao ?? ''));
+  }
+
+  function trocarModelo(antigo: boolean) {
+    setModeloAntigo(antigo);
+    const modelo = escolhida?.descricao_padrao ?? '';
+    if (antigo && !descricao.trim()) setDescricao(modelo);
+    if (!antigo && descricao.trim() === modelo.trim()) setDescricao('');
+    limparErro('descricao');
   }
 
   async function adicionarFoto(camera: boolean) {
@@ -82,7 +115,8 @@ export default function NovoChamado() {
     if (paraPessoa && !pessoa.length) e.para_pessoa = 'Escolha a pessoa.';
     if (setor && !categoria && !paraPessoa) e.categoria = 'Escolha a categoria.';
     if (!titulo.trim()) e.titulo = 'Dê um título ao chamado.';
-    if (!descricao.trim()) e.descricao = 'Descreva o que precisa.';
+    if (usaFormulario && formulario) Object.assign(e, validarCampos(formulario.campos, valores, arquivosCampo));
+    else if (!descricao.trim()) e.descricao = 'Descreva o que precisa.';
     if (ehManutencao && !local.trim()) e.local = 'Informe a loja/local para a Manutenção.';
     setErros(e);
     return Object.keys(e).length === 0;
@@ -106,6 +140,7 @@ export default function NovoChamado() {
         responsavelLocal: contato.trim() || undefined,
         telefone: telefone.trim() || undefined,
         anexos,
+        formulario: usaFormulario ? { valores, arquivos: arquivosCampo } : null,
       },
       {
         onSuccess: (chamado) => {
@@ -144,7 +179,7 @@ export default function NovoChamado() {
               erro={erros.setor ?? (setores.isError ? mensagemDoErro(setores.error) : null)}
               aoEscolher={(id) => {
                 setSetor(id);
-                setCategoria(null);
+                trocarCategoria(null);
                 limparErro('setor');
               }}
             />
@@ -157,16 +192,7 @@ export default function NovoChamado() {
                   valor={categoria}
                   carregando={categorias.isPending}
                   erro={erros.categoria}
-                  aoEscolher={(id) => {
-                    setCategoria(id);
-                    limparErro('categoria');
-                    // Traz a descrição-modelo da categoria, se a pessoa ainda não escreveu nada.
-                    const modelo = categorias.data?.find((c) => c.id === id)?.descricao_padrao;
-                    if (modelo && !descricao.trim()) {
-                      setDescricao(modelo);
-                      limparErro('descricao');
-                    }
-                  }}
+                  aoEscolher={trocarCategoria}
                 />
               </Animated.View>
             ) : null}
@@ -190,7 +216,27 @@ export default function NovoChamado() {
 
           <Animated.View entering={FadeInDown.delay(120)} layout={LinearTransition} className="gap-4">
             <Campo rotulo="Título" placeholder="Resumo em poucas palavras" value={titulo} onChangeText={(v) => (setTitulo(v), limparErro('titulo'))} erro={erros.titulo} maxLength={200} returnKeyType="next" />
-            <Campo rotulo="Descrição" placeholder="Conte o que aconteceu, onde e desde quando." value={descricao} onChangeText={(v) => (setDescricao(v), limparErro('descricao'))} erro={erros.descricao} multiline />
+            {usaFormulario && formulario ? (
+              <CamposDaCategoria
+                key={categoria}
+                formulario={formulario}
+                valores={valores}
+                arquivos={arquivosCampo}
+                erros={erros}
+                aoMudar={(chave, v) => {
+                  setValores((a) => ({ ...a, [chave]: v }));
+                  limparErro(`campo_${chave}`);
+                }}
+                aoAnexar={(chave, a) => {
+                  setArquivosCampo((x) => ({ ...x, [chave]: a }));
+                  limparErro(`campo_${chave}`);
+                }}
+              />
+            ) : null}
+            {formulario?.permitir_modelo_antigo ? (
+              <Botao titulo={usaFormulario ? 'Prefiro escrever no modelo antigo (texto livre)' : 'Voltar ao formulário'} variante="fantasma" tamanho="sm" onPress={() => trocarModelo(usaFormulario)} />
+            ) : null}
+            <Campo rotulo={usaFormulario ? 'Informações adicionais (opcional)' : 'Descrição'} placeholder={usaFormulario ? 'O que mais ajuda quem vai atender.' : 'Conte o que aconteceu, onde e desde quando.'} value={descricao} onChangeText={(v) => (setDescricao(v), limparErro('descricao'))} erro={erros.descricao} multiline />
             <View className="gap-1.5">
               <Texto variante="legenda" tom="suave">
                 Prioridade
@@ -261,6 +307,11 @@ export default function NovoChamado() {
         </ScrollView>
 
         <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16), borderTopWidth: 1, borderTopColor: cores.borda, backgroundColor: cores.superficie }}>
+          {Object.keys(erros).length ? (
+            <Texto variante="legenda" tom="perigo" className="pb-2 text-center">
+              Confira os campos destacados.
+            </Texto>
+          ) : null}
           <Botao titulo={abrir.isPending ? 'Enviando…' : 'Abrir chamado'} icone="paper-plane" tamanho="lg" onPress={enviar} carregando={abrir.isPending} />
         </View>
       </KeyboardAvoidingView>

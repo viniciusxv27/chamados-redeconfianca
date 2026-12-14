@@ -39,6 +39,17 @@ export const useEditarAdvertencia = (id: number) => useMudar((campos: CamposAdv)
 export const useAnexarAdvertencia = (id: number) => useMudar((v: { tipo: 'documento' | 'assinado'; arquivo: ArquivoEscolhido }) => advertencias.anexar(id, v.tipo, v.arquivo));
 export const useCancelarAdvertencia = (id: number) => useMudar((motivo: string) => advertencias.cancelar(id, motivo));
 export const useReativarAdvertencia = (id: number) => useMudar((motivo: string) => advertencias.reativar(id, motivo));
+/** Excluir de vez: a lista recarrega; o detalhe dela não (deixou de existir). */
+export function useExcluirAdvertencia(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (motivo: string) => advertencias.excluir(id, motivo),
+    onSuccess: () => {
+      cliente.removeQueries({ queryKey: chavesAdv.detalhe(id) });
+      void cliente.invalidateQueries({ queryKey: ['m', 'advertencias', 'lista'] });
+    },
+  });
+}
 export const useLiberarGestorAdv = () => useMudar((v: { user: number; observacao: string }) => advertencias.liberarGestor(v.user, v.observacao));
 export const useRemoverGestorAdv = () => useMudar((id: number) => advertencias.removerGestor(id));
 export const useAplicarPlanilhaAdv = () => useMudar((v: { token: string; linhas: number[] }) => advertencias.aplicarPlanilha(v.token, v.linhas));

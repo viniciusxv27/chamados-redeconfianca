@@ -12,6 +12,9 @@ O /acompanhamento-fibras/ da web (app ``acompanhamento_fibras``, commit 745246fc
   o protocolo do suporte aberto (``_tratativas_abertas``) e, para o SUPERADMIN, a liberação e o resumo dos
   gerentes (``_resumo_gerentes``). Só leitura: a view web renderiza HTML, então a leitura é remontada aqui
   com as MESMAS funções dela.
+- **Agendadas para o dia** (14/12/2026; ``?agenda=hoje|AAAA-MM-DD``): ``_dia_da_agenda`` e ``_agenda_do_dia`` da
+  view: tudo o que está agendado para aquele dia, de qualquer mês de venda (o período não corta), por loja, com a
+  mesma loja e busca. ``agendadas_hoje`` é o número do botão.
 - **Liberar/Bloquear para os gerentes** (``POST liberacao/``): a própria view ``liberacao`` (só SUPERADMIN).
 - **Ficha** (``GET <id>/``): a própria view ``ficha`` (JSON da venda, histórico e suportes).
 - **Tratar Fibra** (``POST <id>/tratar/``): a própria view ``tratar`` (abre o suporte "SUPORTE FIXA" para a
@@ -93,7 +96,9 @@ def _cartao(f, suporte):
 def kanban(request):
     """A tela /acompanhamento-fibras/ (views.py:68 ``kanban``), em JSON."""
     from acompanhamento_fibras.models import ConfiguracaoAcompanhamento
-    from acompanhamento_fibras.permissoes import fibras_do_usuario, is_superadmin
+    from django.utils import timezone
+
+    from acompanhamento_fibras.permissoes import fibras_do_usuario, is_superadmin, pdvs_do_usuario
     from fibras.models import Fibra
 
     web = _web()
@@ -105,14 +110,19 @@ def kanban(request):
     periodo = p.get('periodo') or '60'
     if periodo not in dict(web.PERIODOS):
         periodo = '60'
-    loja = (p.get('loja') or '').strip() if superadmin else ''
     busca = (p.get('q') or '').strip()
     ver_tudo = p.get('ver') or ''
 
     lojas = []
     if superadmin:
         lojas = sorted({x for x in Fibra.objects.order_by().values_list('pdv', flat=True).distinct() if x})
-    qs = web._filtrar_periodo(base, periodo)
+    else:  # quem tem carteira (coordenador) filtra entre as lojas dele; gerente de uma loja só não tem o que escolher
+        meus = sorted(pdvs_do_usuario(user))
+        lojas = meus if len(meus) > 1 else []
+    loja = (p.get('loja') or '').strip()
+    if loja not in lojas:
+        loja = ''
+    qs = base
     if loja:
         qs = qs.filter(pdv=loja)
     if busca:  # views.py:89-96
@@ -123,13 +133,17 @@ def kanban(request):
         if len(digitos) >= 5:
             cond |= Q(cpf__icontains=digitos)
         qs = qs.filter(cond)
+    agendadas_hoje = qs.filter(data_agendamento=timezone.localdate()).count()
+    agenda_dia = web._dia_da_agenda(p.get('agenda'))
+    qs = qs.filter(data_agendamento=agenda_dia) if agenda_dia else web._filtrar_periodo(qs, periodo)
 
     contagem = dict(qs.order_by().values_list('status').annotate(n=Count('id')))
     colunas_def = web._colunas_do_kanban(bool(contagem.get(Fibra.STATUS_PENDENTE)))
     campos = ('id', 'numero_da_venda', 'cliente', 'plano', 'valor', 'pdv', 'vendedor', 'data_da_venda',
               'data_agendamento', 'status', 'status_manual')
+    agenda = web._agenda_do_dia(qs, agenda_dia, '', campos) if agenda_dia else None
     colunas, ids = [], []
-    for chave, rotulo in colunas_def:
+    for chave, rotulo in ([] if agenda else colunas_def):
         limite = None if ver_tudo == chave else web.LIMITE_COLUNA
         itens = qs.filter(status=chave).order_by('-data_da_venda', '-id').only(*campos)
         itens = list(itens[:limite] if limite else itens)
@@ -146,6 +160,10 @@ def kanban(request):
         'colunas': [{'chave': chave, 'rotulo': rotulo, 'total': total, 'faltam': max(total - len(itens), 0),
                      'itens': [_cartao(f, abertas.get(f.id)) for f in itens]}
                     for chave, rotulo, itens, total in colunas],
+        'agendadas_hoje': agendadas_hoje,
+        'agenda': {**agenda, 'dia': agenda_dia.isoformat(),
+                   'lojas': [{'nome': l['nome'], 'itens': [_cartao(f, f.suporte_aberto) for f in l['itens']]}
+                             for l in agenda['lojas']]} if agenda else None,
         'liberacao': None,
         'url_web': '/acompanhamento-fibras/',
     }

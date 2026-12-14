@@ -11,6 +11,7 @@ import { Alternar } from '@/components/modulos/ponto/folha';
 import { Numero, SeletorTexto } from '@/components/modulos/ponto/gestao';
 import { dataCurta, Faixa } from '@/components/modulos/ponto/pecas';
 import { TelaModulo } from '@/components/modulos/comum';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Botao, Campo, Cartao, Chip, Entrada, EstadoVazio, Selo, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { estado } from '@/constants/theme';
@@ -56,9 +57,7 @@ export default function FaltasDaSemana() {
                     Aviso: {l.destino}
                   </Texto>
                   {l.pessoas.map((p) => (
-                    <Texto key={p.id} variante="legenda" tom="suave">
-                      {p.nome}: {p.dias.map((d) => dataCurta(d)).join(', ')}
-                    </Texto>
+                    <NomeColaborador key={p.id} id={p.id} nome={`${p.nome}: ${p.dias.map((d) => dataCurta(d)).join(', ')}`} variante="legenda" tom="suave" />
                   ))}
                   {aberta === i && l.texto ? (
                     <Texto variante="legenda" tom="fraco" selectable>

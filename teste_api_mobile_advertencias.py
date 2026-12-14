@@ -222,6 +222,19 @@ try:
         t('reativa: o status volta pelo que ela tem (assinada)', r.status_code == 200 and a1.status == A.ASSINADA
           and a1.eventos.filter(acao=EventoAdvertencia.REATIVADA).exists())
 
+        print('\n== EXCLUIR DE VEZ (só o SUPERADMIN) ==')
+        from advertencias.models import AdvertenciaExcluida
+        exc = A.objects.create(colaborador=colab, motivo='ATRASO', origem='MODULO', criado_por=gestor)
+        t('o detalhe só oferece a quem pode', c_sa.get(f'{M}/{exc.pk}/').json()['pode_excluir']
+          and not c_ge.get(f'{M}/{exc.pk}/').json()['pode_excluir'])
+        r = post(c_ge, f'{M}/{exc.pk}/excluir/', {'motivo': 'ZZ teste de exclusão'})
+        t('gestor não exclui: 404', r.status_code == 404 and A.objects.filter(pk=exc.pk).exists(), r.status_code)
+        r = post(c_sa, f'{M}/{exc.pk}/excluir/', {'motivo': 'x'})
+        t('sem motivo: 400', r.status_code == 400 and A.objects.filter(pk=exc.pk).exists())
+        r = post(c_sa, f'{M}/{exc.pk}/excluir/', {'motivo': 'ZZ lançada em duplicidade'})
+        t('exclui e guarda o registro', r.status_code == 200 and not A.objects.filter(pk=exc.pk).exists()
+          and AdvertenciaExcluida.objects.filter(advertencia_id=exc.pk, excluida_por=sa).exists(), r.content[:200])
+
         print('\n== GESTORES (só o SUPERADMIN) ==')
         t('gestor não mexe na lista: 403', c_ge.get(f'{M}/gestores/').status_code == 403)
         j = c_sa.get(f'{M}/gestores/').json()

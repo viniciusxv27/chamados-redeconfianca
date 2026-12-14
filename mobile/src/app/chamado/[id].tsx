@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvisoErro, Alternar, BotoesAnexo, escolherArquivos, Folha, ListaArquivos, type ArquivoEscolhido } from '@/components/chamados/folha';
 import { EscolherPessoas } from '@/components/chamados/escolher-pessoas';
+import { abrirColaborador, NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { abrirArquivo } from '@/components/modulos/comum';
 import {
   Avatar,
@@ -200,8 +201,8 @@ function Resumo({ chamado, aoEtiquetar, aoPrioridade }: { chamado: Chamado; aoEt
           {chamado.local ? <Linha icone="location-outline" rotulo="Loja/local" valor={chamado.local} /> : null}
           {chamado.responsavel_local ? <Linha icone="person-circle-outline" rotulo="Contato no local" valor={chamado.responsavel_local} /> : null}
           {chamado.telefone ? <Linha icone="call-outline" rotulo="Telefone" valor={chamado.telefone} /> : null}
-          <LinhaPessoa rotulo="Aberto por" nome={chamado.solicitante?.nome} foto={chamado.solicitante?.foto} />
-          <LinhaPessoa rotulo="Responsável" nome={chamado.responsavel?.nome ?? 'Ainda sem responsável'} foto={chamado.responsavel?.foto} vazio={!chamado.responsavel} />
+          <LinhaPessoa rotulo="Aberto por" id={chamado.solicitante?.id} nome={chamado.solicitante?.nome} foto={chamado.solicitante?.foto} />
+          <LinhaPessoa rotulo="Responsável" id={chamado.responsavel?.id} nome={chamado.responsavel?.nome ?? 'Ainda sem responsável'} foto={chamado.responsavel?.foto} vazio={!chamado.responsavel} />
           {chamado.auxiliares.length ? <Linha icone="people-outline" rotulo="Também atendem" valor={chamado.auxiliares.map((p) => p.primeiro_nome).join(', ')} /> : null}
           <Linha icone="calendar-outline" rotulo="Aberto em" valor={dataHora(chamado.criado_em)} />
           {textoPrazo ? <Linha icone={chamado.atrasado ? 'alarm' : 'time-outline'} rotulo="Prazo" valor={`${dataHora(chamado.prazo)} (${textoPrazo})`} cor={chamado.atrasado ? estado.perigo : undefined} /> : null}
@@ -275,7 +276,7 @@ function Linha({ icone, rotulo, valor, cor }: { icone: NomeIcone; rotulo: string
   );
 }
 
-function LinhaPessoa({ rotulo, nome, foto, vazio }: { rotulo: string; nome?: string; foto?: string | null; vazio?: boolean }) {
+function LinhaPessoa({ id, rotulo, nome, foto, vazio }: { id?: number; rotulo: string; nome?: string; foto?: string | null; vazio?: boolean }) {
   const cores = useCores();
   return (
     <View className="flex-row items-center gap-3">
@@ -285,9 +286,7 @@ function LinhaPessoa({ rotulo, nome, foto, vazio }: { rotulo: string; nome?: str
       </Texto>
       <View className="flex-1 flex-row items-center gap-2">
         {!vazio && nome ? <Avatar nome={nome} foto={foto} tamanho={22} /> : null}
-        <Texto variante="legenda" tom={vazio ? 'fraco' : 'padrao'} style={{ fontFamily: fontes.seminegrito }} numberOfLines={1} className="flex-1">
-          {nome ?? '—'}
-        </Texto>
+        <NomeColaborador id={vazio ? null : id} nome={nome ?? '—'} variante="legenda" tom={vazio ? 'fraco' : 'padrao'} style={{ fontFamily: fontes.seminegrito }} numberOfLines={1} className="flex-1" />
       </View>
     </View>
   );
@@ -423,7 +422,11 @@ function Mensagem({ comentario, indice, chamadoId, aoFeito }: { comentario: Come
   const apagado = !!comentario.excluido;
   return (
     <Animated.View entering={FadeInDown.delay(atraso).springify().damping(20)} layout={LinearTransition} className={`flex-row items-end gap-2 ${meu ? 'flex-row-reverse' : ''}`}>
-      {!meu ? <Avatar nome={comentario.autor?.nome ?? '?'} foto={comentario.autor?.foto} tamanho={28} /> : null}
+      {!meu ? (
+        <Pressionavel onPress={comentario.autor ? () => abrirColaborador(comentario.autor!.id) : undefined} accessibilityLabel={`Ficha de ${comentario.autor?.nome ?? 'quem escreveu'}`}>
+          <Avatar nome={comentario.autor?.nome ?? '?'} foto={comentario.autor?.foto} tamanho={28} />
+        </Pressionavel>
+      ) : null}
       <View style={{ maxWidth: '80%', gap: 4 }}>
         <Pressionavel
           onLongPress={comentario.pode_excluir && !apagado ? confirmarExclusao : undefined}
@@ -440,10 +443,9 @@ function Mensagem({ comentario, indice, chamadoId, aoFeito }: { comentario: Come
             borderColor: cores.bordaSuave,
           }}>
           {!meu ? (
-            <Texto variante="legenda" tom="marca" style={{ fontFamily: fontes.negrito, marginBottom: 2 }}>
-              {comentario.autor?.nome ?? 'Alguém'}
+            <NomeColaborador id={comentario.autor?.id} nome={comentario.autor?.nome ?? 'Alguém'} variante="legenda" tom="marca" style={{ fontFamily: fontes.negrito, marginBottom: 2 }}>
               {comentario.tipo === 'FOLLOW_UP' ? ' · Acompanhamento' : ''}
-            </Texto>
+            </NomeColaborador>
           ) : comentario.tipo === 'FOLLOW_UP' && !apagado ? (
             <Texto variante="legenda" style={{ color: '#fff', fontFamily: fontes.negrito, marginBottom: 2, opacity: 0.85 }}>
               Acompanhamento

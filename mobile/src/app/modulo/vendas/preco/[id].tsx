@@ -8,11 +8,12 @@ import { Bolinha, BotaoWhatsApp, iconeDaCategoria, Secao } from '@/components/mo
 import { BarraDetalhe, BotaoIcone, Botao, Cartao, Chip, EstadoErro, Pressionavel, Selo, Tela, Texto } from '@/components/ui';
 import { estado, fontes, marca } from '@/constants/theme';
 import { usePodeVendas, useProduto } from '@/hooks/modulos/vendas';
+import { useAtualizacoesPreco } from '@/hooks/modulos/vendas_gestao';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import type { Produto } from '@/services/modulos/vendas';
 import { reais } from '@/utils/dinheiro';
-import { comAlfa, tempoRelativo } from '@/utils/formatar';
+import { comAlfa, dataHora, tempoRelativo } from '@/utils/formatar';
 
 const CATEGORIA: Record<Produto['categoria_slv'], { rotulo: string; pilar: string }> = {
   aparelho: { rotulo: 'Aparelho', pilar: 'SMARTPHONES' },
@@ -188,6 +189,7 @@ function Conteudo({ produto }: { produto: Produto }) {
         {pode?.orcamentos ? <BotaoWhatsApp titulo="Fazer orçamento deste produto" aoTocar={orcar} /> : null}
         <Botao titulo="Compartilhar preço" variante="secundario" icone="share-outline" onPress={() => void Share.share({ message: textoDoProduto(produto, linha ? grupo : null, cor) })} />
       </View>
+      <Atualizacoes id={produto.id} />
     </ScrollView>
   );
 }
@@ -207,4 +209,70 @@ function textoDoProduto(p: Produto, grupo: number | null, cor: { sku: string; co
     linhas.push(`A partir de ${reais(p.a_partir)}${p.pix != null ? ` (Pix ${reais(p.pix)})` : ''}`);
   }
   return linhas.join('\n');
+}
+
+const preco = (v: number | null) => (v == null ? '—' : reais(v));
+
+/** "Ver atualizações": cada vez que a tabela mudou este produto, com o antes e o depois. Carrega só quando abre. */
+function Atualizacoes({ id }: { id: number }) {
+  const [aberto, setAberto] = useState(false);
+  const q = useAtualizacoesPreco(id, aberto);
+  const d = q.data;
+  return (
+    <View className="gap-3">
+      <Botao titulo={aberto ? 'Esconder atualizações' : 'Ver atualizações'} variante="secundario" icone="time-outline" onPress={() => setAberto(!aberto)} />
+      {!aberto ? null : q.isPending ? (
+        <EsqueletoBloco linhas={3} />
+      ) : q.isError || !d ? (
+        <EstadoErro mensagem={mensagemDoErro(q.error)} aoTentar={() => void q.refetch()} />
+      ) : (
+        <>
+          {d.atualizacoes.map((a, i) => (
+            <Cartao key={i} style={{ padding: 14, gap: 6 }}>
+              <View className="flex-row items-center gap-2">
+                <Texto variante="corpoForte" className="flex-1">
+                  {dataHora(a.quando)}
+                </Texto>
+                <Selo texto={a.tipo_rotulo} cor={marca[500]} ponto={false} />
+              </View>
+              <Texto variante="legenda" tom="fraco">
+                {[a.origem, a.arquivo].filter(Boolean).join(' · ')}
+              </Texto>
+              {([['A partir de', a.preco], ['No Pix', a.pix]] as const).map(([rotulo, v]) =>
+                v?.mudou ? (
+                  <LinhaValor key={rotulo} rotulo={rotulo} valor={`${preco(v.de)} → ${preco(v.para)}${v.pct != null ? ` (${v.pct > 0 ? '+' : ''}${v.pct.toLocaleString('pt-BR')}%)` : ''}`} cor={v.sobe ? estado.perigo : estado.sucesso} />
+                ) : null,
+              )}
+              {a.matriz.linhas
+                .filter((l) => l.mudou || l.entrou || l.saiu)
+                .map((l) => (
+                  <View key={l.grupo}>
+                    <Texto variante="legenda" style={{ fontFamily: fontes.seminegrito }}>
+                      {`${l.grupo}${l.entrou ? ' (entrou)' : l.saiu ? ' (saiu)' : ''}`}
+                    </Texto>
+                    {l.celulas.map((c, j) => (c.mudou ? <Texto key={j} variante="legenda" tom="suave">{`${a.matriz.colunas[j]?.rotulo ?? ''}: ${preco(c.de)} → ${preco(c.para)}`}</Texto> : null))}
+                  </View>
+                ))}
+            </Cartao>
+          ))}
+          {d.antigas.map((a, i) => (
+            <Cartao key={`antiga-${i}`} style={{ padding: 14, gap: 4 }}>
+              <Texto variante="corpoForte">{dataHora(a.quando)}</Texto>
+              <Texto variante="legenda" tom="fraco">
+                {[a.lista, a.tipo, a.preco].filter(Boolean).join(' · ')}
+              </Texto>
+              {a.mudancas.map((m, j) => (
+                <Texto key={j} variante="legenda" tom="suave">{`${m.coluna ?? ''}: ${m.de ?? '—'} → ${m.para ?? '—'}${m.pct ? ` (${m.pct})` : ''}`}</Texto>
+              ))}
+            </Cartao>
+          ))}
+          {d.atualizacoes.length || d.antigas.length ? null : (
+            <Texto variante="legenda" tom="fraco">
+              Nenhuma mudança registrada para este produto.
+            </Texto>
+          )}
+        </>
+      )}
+    </View>
+  );
 }

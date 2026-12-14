@@ -90,6 +90,8 @@ export type AdvertenciaDetalhe = AdvertenciaResumo & {
   pode_cancelar: boolean;
   pode_reativar: boolean;
   e_superadmin: boolean;
+  /** "Excluir de vez" (só o SUPERADMIN, com motivo): some com o histórico e os arquivos. */
+  pode_excluir?: boolean;
   url_web: string;
 };
 
@@ -208,6 +210,10 @@ export const advertencias = {
   },
   async reativar(id: number, motivo: string) {
     const { data } = await api.post<RespostaAdv>(`${BASE}/${id}/reativar/`, { motivo });
+    return data;
+  },
+  async excluir(id: number, motivo: string) {
+    const { data } = await api.post<{ ok: boolean; mensagem: string }>(`${BASE}/${id}/excluir/`, { motivo });
     return data;
   },
   async gestores() {

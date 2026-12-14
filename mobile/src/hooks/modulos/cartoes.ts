@@ -10,6 +10,7 @@ export const chavesCartoes = {
   extrato: (id: number, p: object) => ['m', 'cartoes', 'extrato', id, p] as const,
   faturaGeral: ['m', 'cartoes', 'fatura'] as const,
   faturaCartao: (id: number, geral: boolean) => ['m', 'cartoes', 'fatura', id, geral] as const,
+  resgates: (q: string) => ['m', 'cartoes', 'resgates', q] as const,
   acessos: ['m', 'cartoes', 'acessos'] as const,
 };
 
@@ -35,6 +36,11 @@ export function useFaturaCartao(id: number, geral: boolean) {
 
 export function useAcessosCartoes() {
   return useQuery({ queryKey: chavesCartoes.acessos, queryFn: cartoes.acessos });
+}
+
+/** Compras do Mercadinho para ligar ao gasto (só busca com a caixa marcada). */
+export function useResgatesMercadinho(q: string, ligado: boolean) {
+  return useQuery({ queryKey: chavesCartoes.resgates(q), queryFn: () => cartoes.resgates(q), enabled: ligado, placeholderData: keepPreviousData });
 }
 
 /** Qualquer gravação do módulo: no fim, tudo dos Cartões é lido de novo. */

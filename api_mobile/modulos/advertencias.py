@@ -10,6 +10,7 @@ Tudo pelo mesmo serviço da web (``advertencias.servicos``), com as travas das v
 - nova / editar → ``views.nova`` / ``views.editar`` (``servicos.preencher``; cancelar só pelo botão, com motivo);
 - anexar → ``views.anexar`` (documento para assinatura ou assinado; com chamado vira anexo dele);
 - cancelar / reativar → ``views.cancelar`` / ``views.reativar`` (motivo obrigatório para cancelar);
+- excluir de vez → ``views.excluir`` (só o SUPERADMIN, com motivo; não volta pelo chamado);
 - gestores → ``views.gestores`` / ``gestor_remover`` (só o SUPERADMIN mexe na lista);
 - importar → ``views.importar`` (planilha modelo: prévia primeiro, depois só as linhas marcadas).
 """
@@ -21,6 +22,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import path
 from django.utils import timezone
@@ -146,7 +148,7 @@ def _detalhe(request, adv):
                     for e in adv.eventos.select_related('autor')],
         # Ações, com as travas das views: cancelar só pelo botão (com motivo); cancelada não recebe anexo.
         'pode_editar': True, 'pode_anexar': not cancelada, 'pode_cancelar': not cancelada, 'pode_reativar': cancelada,
-        'e_superadmin': e_superadmin(request.user),
+        'e_superadmin': e_superadmin(request.user), 'pode_excluir': e_superadmin(request.user),
         'url_web': f'/advertencias/{adv.pk}/',
     }
 
@@ -392,6 +394,23 @@ def reativar(request, pk):
     return Response({'ok': True, 'mensagem': 'Advertência reativada.', 'advertencia': _detalhe(request, _carregar(pk))})
 
 
+@api('POST')
+def excluir(request, pk):
+    """views.excluir (11/12/2026): só o SUPERADMIN apaga de vez, com motivo; some com histórico e arquivos."""
+    from advertencias import servicos
+    from advertencias.permissoes import e_superadmin
+    if not e_superadmin(request.user):
+        raise Http404
+    adv = _carregar(pk)
+    try:
+        with transaction.atomic():
+            numero = servicos.excluir(adv, request.user, _corpo(request).get('motivo'))
+    except servicos.Invalido as exc:
+        return erro(str(exc))
+    return Response({'ok': True, 'mensagem': f'Advertência nº {numero} excluída de vez. Ela não volta pelo chamado '
+                     'de origem.'})
+
+
 # ── Gestores (lista do SUPERADMIN) ───────────────────────────────────────────
 
 SO_SUPERADMIN = 'Só o SUPERADMIN escolhe os gestores de advertências.'
@@ -508,4 +527,5 @@ urlpatterns = [
     path('<int:pk>/anexar/', anexar, name='advertencias_anexar'),
     path('<int:pk>/cancelar/', cancelar, name='advertencias_cancelar'),
     path('<int:pk>/reativar/', reativar, name='advertencias_reativar'),
+    path('<int:pk>/excluir/', excluir, name='advertencias_excluir'),
 ]

@@ -4,10 +4,11 @@ import { Alert, View } from 'react-native';
 
 import { mensagemDoErro, TelaModulo } from '@/components/modulos/comum';
 import { Alternar, Aviso, CampoData, dataBR, EscolherComprovantes, isoDaData, ROXO_CARTOES, Secao, SeletorOpcao } from '@/components/modulos/cartoes/pecas';
+import { MercadinhoNoGasto } from '@/components/modulos/cartoes/mercadinho';
 import { Botao, Campo, Cartao, Chip, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
 import { useAcaoCartoes, useExtratoCartao, useOpcoesCartoes } from '@/hooks/modulos/cartoes';
-import { type ArquivoLocal, cartoes, type ItemCompra, type LeituraIA } from '@/services/modulos/cartoes';
+import { type ArquivoLocal, cartoes, type ItemCompra, type LeituraIA, type Resgate } from '@/services/modulos/cartoes';
 import { reais } from '@/utils/dinheiro';
 
 /** "128.9" / 128.9 → "128,90" para o campo de valor. */
@@ -32,6 +33,7 @@ export default function LancarGasto() {
   const [comprovantes, setComprovantes] = useState<ArquivoLocal[]>([]);
   const [texto, setTexto] = useState('');
   const [mercadinho, setMercadinho] = useState(false);
+  const [resgates, setResgates] = useState<Resgate[]>([]);
   const [valor, setValor] = useState('');
   const [parcelas, setParcelas] = useState('');
   const [data, setData] = useState('');
@@ -55,6 +57,7 @@ export default function LancarGasto() {
       categoria_gasto: categoria.trim(),
       descricao: descricao.trim(),
       mercadinho,
+      resgates,
       itens,
       ia_dados: ia,
       comprovantes,
@@ -147,6 +150,8 @@ export default function LancarGasto() {
           {statusIa ? <Aviso texto={statusIa.texto} cor={statusIa.cor} /> : null}
         </Cartao>
       </Secao>
+
+      {mercadinho ? <MercadinhoNoGasto escolhidas={resgates} aoMudar={setResgates} valorDoGasto={valorNumero} /> : null}
 
       <Secao titulo="2. Confira os dados">
         <Cartao style={{ padding: 16, gap: 14 }}>

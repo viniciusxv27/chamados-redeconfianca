@@ -143,6 +143,42 @@ try:
     t('PADRÃO com liberação não vê saldo', 'saldo_cs' not in cl.get(f'{M}/{alvo.pk}/').json())
     t('SUPERADMIN vê saldo', 'saldo_cs' in cc.get(f'{M}/{alvo.pk}/').json())
 
+    print('\n== NOME CLICÁVEL (ficha por nível) ==')
+    F = f'{M}/colaborador'
+    User = type(alvo)
+    User.objects.filter(pk=alvo.pk).update(status='AFASTADO', leave_reason='ZZ motivo sigiloso') \
+        if hasattr(alvo, 'leave_reason') else User.objects.filter(pk=alvo.pk).update(status='AFASTADO')
+    fb = cp.get(f'{F}/{alvo.pk}/')
+    j = fb.json()
+    t('PADRÃO do mesmo setor, sem ser gestor: nível básico', fb.status_code == 200 and j['nivel'] == 'basico'
+      and j['cargo'] == 'Vendedor ZZ' and j['equipe'] is None and j['gestao'] is None, j)
+    t('básico: e-mail pessoal e telefone não saem', j['email'] is None and '98765' not in fb.content.decode())
+    User.objects.filter(pk=alvo.pk).update(email='zzusr.alvo@redeconfianca.com')
+    t('básico: e-mail corporativo aparece', cp.get(f'{F}/{alvo.pk}/').json()['email'] == 'zzusr.alvo@redeconfianca.com')
+    gerente = novo('gerenteficha', setor_=setor, job_title='GERENTE DE LOJA')
+    j = entrar(gerente).get(f'{F}/{alvo.pk}/').json()
+    t('gerente do mesmo setor: contato e situação, sem gestão', j['nivel'] == 'equipe' and j['equipe']['telefone']
+      and j['equipe']['situacao'] == 'AFASTADO' and j['gestao'] is None, j)
+    t('sem o motivo do afastamento', 'sigiloso' not in str(j))
+    j = cp.get(f'{F}/{padrao.pk}/').json()
+    t('a própria pessoa vê o nível equipe', j['sou_eu'] and j['nivel'] == 'equipe')
+    j = cc.get(f'{F}/{alvo.pk}/').json()
+    t('SUPERADMIN: hierarquia, cadastro e editar', j['nivel'] == 'gestao' and j['gestao']['pode_editar']
+      and j['gestao']['abre_cadastro'])
+    j = cp.get(f'{F}/{desligado.pk}/').json()
+    t('desligado: só o nome para quem não gere', j['inativo'] and j['cargo'] is None and not j['setores']
+      and j['email'] is None and j['desligado_em'] is None, j)
+    t('desligado: a gestão vê o cadastro', cc.get(f'{F}/{desligado.pk}/').json()['gestao'] is not None)
+    for proibido in ('cpf', 'rg', 'salario', 'salary', 'pix', 'endereco'):
+        t(f'ficha sem {proibido}', proibido not in cc.get(f'{F}/{alvo.pk}/').json())
+    t('inexistente 404 e sem token negado', cp.get(f'{F}/999999999/').status_code == 404
+      and Client().get(f'{F}/{alvo.pk}/').status_code in (401, 403))
+    t('guia admissional só depois de aprovado o pré-cadastro',
+      cc.get(f'{M}/{alvo.pk}/').json()['url_guia'] is None)
+    User.objects.filter(pk=alvo.pk).update(pre_registration_status=User.PRE_REG_APPROVED)
+    t('guia: aprovado abre a tela do portal', cc.get(f'{M}/{alvo.pk}/').json()['url_guia'].endswith(f'/guia/{alvo.pk}/'))
+    User.objects.filter(pk=alvo.pk).update(status='FERIAS')
+
     print('\n== SÓ LEITURA ==')
     t('POST na lista não é aceito', cc.post(f'{M}/', {}, content_type='application/json').status_code == 405)
     t('DELETE no detalhe não é aceito', cc.delete(f'{M}/{alvo.pk}/').status_code == 405)

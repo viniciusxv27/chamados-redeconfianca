@@ -10,6 +10,7 @@ import { useCliente } from '@/hooks/modulos/vendas';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import { reais } from '@/utils/dinheiro';
+import { dataHora } from '@/utils/formatar';
 
 /** A ficha do cliente: cadastro, plano, compras no Vivo GO e vendas lançadas no portal. */
 export default function FichaCliente() {
@@ -88,6 +89,16 @@ export default function FichaCliente() {
                 </Secao>
               ))}
             </View>
+          ) : null}
+          {data.historico?.length ? (
+            <Secao titulo="Alterações do cadastro" icone="time-outline">
+              {data.historico.map((h, i) => (
+                <View key={i} className="gap-0.5 py-2">
+                  <Texto variante="legenda">{`${h.campo}: ${h.antes || '—'} → ${h.depois || '—'}`}</Texto>
+                  <Texto variante="legenda" tom="fraco">{`${h.por} · ${dataHora(h.quando)}`}</Texto>
+                </View>
+              ))}
+            </Secao>
           ) : null}
         </ScrollView>
       )}

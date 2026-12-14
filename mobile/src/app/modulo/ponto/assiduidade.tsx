@@ -7,6 +7,7 @@ import { View } from 'react-native';
 
 import { SeletorTexto } from '@/components/modulos/ponto/gestao';
 import { TelaModulo } from '@/components/modulos/comum';
+import { NomeColaborador } from '@/components/modulos/usuarios/nome-colaborador';
 import { Cartao, Entrada, EstadoVazio, Segmentado, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
 import { useAssiduidade } from '@/hooks/modulos/ponto';
@@ -105,9 +106,7 @@ export default function Assiduidade() {
             ? data.pessoas.slice(0, 300).map((p) => (
                 <Cartao key={p.id} style={{ padding: 12, gap: 2 }}>
                   <View className="flex-row items-center gap-2">
-                    <Texto variante="corpoForte" className="flex-1" numberOfLines={1}>
-                      {p.nome}
-                    </Texto>
+                    <NomeColaborador id={p.id} nome={p.nome} variante="corpoForte" className="flex-1" numberOfLines={1} />
                     {p.ref ? <Selo texto={p.ref.faixa} cor={COR_FAIXA[p.ref.faixa_classe] ?? '#6B7280'} /> : null}
                   </View>
                   <Texto variante="legenda" tom="fraco" numberOfLines={1}>
@@ -124,9 +123,7 @@ export default function Assiduidade() {
                   Regularidade exemplar em {data.ref_rotulo}: veio, bateu tudo certo e não pediu ajuste.
                 </Texto>
                 {data.destaques.map((p) => (
-                  <Texto key={p.id} variante="corpo">
-                    {p.nome} · {p.loja}
-                  </Texto>
+                  <NomeColaborador key={p.id} id={p.id} nome={`${p.nome} · ${p.loja}`} variante="corpo" />
                 ))}
               </Cartao>
             ) : (
