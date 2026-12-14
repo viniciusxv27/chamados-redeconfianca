@@ -668,8 +668,8 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
     ``modelos`` ({colaborador_id: ModeloEscala}, 09/12/2026): quem segue um modelo e ainda não tem nada
     salvo na semana já vem com a semana do modelo preenchida (``do_modelo``); o coordenador só muda se quiser.
     """
+    from . import escala_unificada as eu
     from . import modelos_escala
-    from .models import minutos_do_dia
 
     modelos = modelos or {}
     padrao = modelos_escala.minutos_padrao()
@@ -680,39 +680,20 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
         linhas.append((e, f'a{e.id}', {(e.id, d): por_data.get(d) for d in dias}))
     for c, chave, mapa_linha in linhas:
         avulsa = chave.startswith('a')
-        celulas, minutos = [], 0
         modelo = None if avulsa else modelos.get(c.id)
-        do_modelo = modelo is not None and not any(mapa_linha.values())
+        # O que vale em cada dia é a mesma conta do calendário dos grupos (14/12/2026).
+        celulas, do_modelo = eu.celulas_da_semana({d: mapa_linha.get((c.id, d)) for d in dias}, modelo, dias)
+        minutos = sum(x['minutos'] for x in celulas)
         # Meta da semana (09/12/2026): a gravada quando foi salva; senão a carga do grupo; senão o padrão.
         salva = c if avulsa else next((x.escala for x in mapa_linha.values() if x is not None), None)
         if salva is not None and salva.meta_minutos is not None:
             meta = salva.meta_minutos
         else:
             meta = modelo.minutos_na_data(dias[0]) if modelo is not None and dias else padrao
-        for d in dias:
-            ed = mapa_linha.get((c.id, d))
-            if do_modelo:
-                m = modelos_escala.celula_do_modelo(modelo, d)
-                minutos_dia = minutos_do_dia(m['entrada'], m['saida_almoco'], m['volta_almoco'], m['saida'],
-                                             m['folga'])
-                celulas.append({'data': d, 'entrada': m['entrada'], 'saida_almoco': m['saida_almoco'],
-                                'volta_almoco': m['volta_almoco'], 'saida': m['saida'], 'folga': m['folga'],
-                                'feriado': False, 'tipo': 'FOLGA' if m['folga'] else 'TRABALHO',
-                                'horas': minutos_dia / 60})
-                minutos += minutos_dia
-                continue
-            celulas.append({
-                'data': d,
-                'entrada': ed.entrada if ed else None,
-                'saida_almoco': ed.saida_almoco if ed else None,
-                'volta_almoco': ed.volta_almoco if ed else None,
-                'saida': ed.saida if ed else None,
-                'folga': ed.folga if ed else False,
-                'feriado': ed.feriado if ed else False,
-                'tipo': ed.tipo if ed else '',
-                'horas': (ed.minutos / 60) if ed else 0,
-            })
-            minutos += ed.minutos if ed else 0
+        # Desde 14/12/2026 vale a carga da loja: ES 40h, RJ e SP 42h, com o feriado descontado.
+        carga = eu.carga(c.setor if avulsa else c.sector, dias[0], celulas)
+        if carga:
+            meta = carga['meta']
         grade.append({
             'colaborador': None if avulsa else c,
             'chave': chave,
@@ -728,7 +709,9 @@ def _montar_grade(colaboradores, dias, mapa, avulsas=(), modelos=None):
             'horas': minutos / 60,
             'meta_minutos': meta,
             'meta_horas': meta / 60,
+            'carga': carga,
             'abaixo': minutos < meta,
+            'fora': minutos < meta or (carga is not None and minutos > meta),
         })
     return grade
 
@@ -813,6 +796,8 @@ def escala(request):
     from . import modelos_escala as _metas
     contexto['horas_padrao'] = _metas.minutos_padrao() / 60
     contexto['horas_meta'] = contexto['horas_padrao']
+    from . import escala_unificada as eu
+    contexto['regra_da_carga'] = eu.vale_a_regra(semana_inicio)
     contexto['pode_modelos'] = escala_svc.pode(request.user, 'grupos', 'ver')
     contexto['pode_pedidos'] = escala_svc.pode(request.user, 'pedidos', 'ver')
     contexto['pode_acessos'] = _metas.e_superadmin(request.user)
@@ -856,8 +841,13 @@ def escala(request):
                 linha['atrelar'] = candidatos[sid]
         contexto['total_colaboradores'] = len(colaboradores)
         contexto['total_avulsas'] = len(avulsas)
-        contexto['abaixo_da_meta'] = sum(1 for l in contexto['grade'] if l['abaixo'])
+        contexto['abaixo_da_meta'] = sum(1 for l in contexto['grade'] if l['fora'])
         for l in contexto['grade']:
+            if l['carga']:  # a tela refaz a conta enquanto a pessoa digita
+                l['carga_json'] = json.dumps({'base': l['carga']['base'], 'credito': l['carga']['credito'],
+                                              'feriados': l['carga']['feriados']})
+            if l['modelo'] is not None and contexto['regra_da_carga']:
+                l['grupo_json'] = json.dumps(eu.grupo_para_a_grade(l['modelo'], dias))
             l['pct'] = min(100, round(100 * l['minutos'] / l['meta_minutos'])) if l['meta_minutos'] else 100
         n_linhas = len(contexto['grade'])
         contexto['na_meta'] = n_linhas - contexto['abaixo_da_meta']
@@ -869,18 +859,13 @@ def escala(request):
             semana_inicio=semana_inicio, status=PedidoEscalaDP.PENDENTE,
             colaborador_id__in=[c.id for c in colaboradores]).count()
     else:
-        obj = (Escala.objects.filter(colaborador=request.user, semana_inicio=semana_inicio)
-               .prefetch_related('dias').first())
-        por_data = {d.data: d for d in obj.dias.all()} if obj else {}
-        contexto['minha_escala'] = [{'data': d, 'nome': DIAS_PT[i], 'dia': por_data.get(d)}
-                                    for i, d in enumerate(dias)]
-        contexto['tem_escala'] = any(por_data.get(d) and por_data[d].preenchido for d in dias)
-        minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
-        contexto['minhas_horas'] = minutos / 60
-        _minhas = _metas.metas_por_pessoa([request.user.pk], semana_inicio)
-        minha_meta = _metas.meta_da_escala(obj, _minhas) if obj else _minhas.get(request.user.pk, _metas.minutos_padrao())
-        contexto['horas_meta'] = minha_meta / 60
-        contexto['minhas_horas_abaixo'] = minutos < minha_meta
+        minha = eu.semana_da_pessoa(request.user, semana_inicio)
+        contexto['minha_escala'] = [{'data': c['data'], 'nome': DIAS_PT[i], 'dia': c}
+                                    for i, c in enumerate(minha['celulas'])]
+        contexto['tem_escala'] = minha['tem_escala']
+        contexto['minhas_horas'] = minha['minutos'] / 60
+        contexto['horas_meta'] = minha['meta'] / 60
+        contexto['minhas_horas_abaixo'] = minha['minutos'] < minha['meta']
 
     from . import modelos_escala as _me
     contexto['e_dp'] = _me.e_dp(request.user)
@@ -896,6 +881,11 @@ def escala(request):
                                             .order_by('first_name', 'last_name'))
 
     return render(request, 'tangerino/escala.html', contexto)
+
+
+def _lista_curta(textos, limite=8):
+    resto = len(textos) - limite
+    return '; '.join(textos[:limite]) + (f'; e mais {resto}' if resto > 0 else '')
 
 
 @login_required
@@ -915,7 +905,8 @@ def escala_salvar(request):
     dias = [semana_inicio + timedelta(days=i) for i in range(7)]
     # Trava de segurança: só grava quem o gestor de fato pode escalar, mesmo que
     # o POST traga outros ids.
-    permitidos = {c.id for c in escala_svc.colaboradores_geridos(request.user)}
+    geridos = {c.id: c for c in escala_svc.colaboradores_geridos(request.user)}
+    permitidos = set(geridos)
     alvos = {int(v) for v in request.POST.getlist('colaborador') if v.isdigit()} & permitidos
     # Pessoas sem cadastro (só o nome): a chave dos campos é "a<id da escala>".
     ids_avulsas = {int(v) for v in request.POST.getlist('avulsa') if v.isdigit()}
@@ -924,7 +915,8 @@ def escala_salvar(request):
 
     from . import modelos_escala
     modelos = modelos_escala.modelos_das_pessoas(alvos)
-    salvos, pedidos_dp, cancelados_dp = 0, 0, 0
+    from . import escala_unificada as eu
+    salvos, pedidos_dp, cancelados_dp, recusados = 0, 0, 0, []
     for uid in list(alvos) + [f'a{i}' for i in avulsas]:
         planos = []
         for d in dias:
@@ -947,8 +939,18 @@ def escala_salvar(request):
         algo = any(p[4] for p in planos)
         if not obj and not algo:
             continue
-        meta = (modelos[uid].minutos_na_data(semana_inicio) if isinstance(uid, int) and uid in modelos
-                else modelos_escala.minutos_padrao())
+        modelo = modelos.get(uid) if isinstance(uid, int) else None
+        meta = modelo.minutos_na_data(semana_inicio) if modelo else modelos_escala.minutos_padrao()
+        # A carga da loja é exata, nem mais e nem menos (14/12/2026): fora dela a pessoa não é salva.
+        celulas = eu.celulas_do_post(planos, modelo, semana_inicio)
+        carga = eu.carga(geridos[uid].sector if isinstance(uid, int) else obj.setor, semana_inicio, celulas)
+        erro = eu.erro_da_semana(carga)
+        if erro:
+            antes, _ = eu.celulas_da_semana({x.data: x for x in obj.dias.all()} if obj else {}, modelo, dias)
+            if not eu.mesma_semana(antes, celulas):  # o que já estava fora, e ninguém mexeu, só aparece nos alertas
+                recusados.append(f'{geridos[uid].full_name if isinstance(uid, int) else obj.nome}: {erro}')
+            continue
+        meta = carga['meta'] if carga else meta
         if not obj:
             obj = Escala.objects.create(
                 colaborador_id=uid, semana_inicio=semana_inicio, meta_minutos=meta,
@@ -973,14 +975,17 @@ def escala_salvar(request):
                 EscalaDia.objects.filter(escala=obj, data=d).delete()
         salvos += 1
         # Saiu do modelo? O DP é quem ajusta a escala na Sólides (09/12/2026).
-        modelo = modelos.get(uid) if isinstance(uid, int) else None
         if modelo is not None:
             difs = modelos_escala.diferencas(modelo, [(d, folga, feriado, h) for d, folga, feriado, h, _ in planos])
             feito = modelos_escala.registrar_pedido(obj.colaborador, semana_inicio, modelo, difs, request.user)
             pedidos_dp += feito in ('novo', 'atualizado')
             cancelados_dp += feito == 'cancelado'
 
-    messages.success(request, f'Escala salva para {salvos} colaborador(es).')
+    if salvos or not recusados:
+        messages.success(request, f'Escala salva para {salvos} colaborador(es).')
+    if recusados:
+        messages.error(request, 'Não salvei quem ficou fora da carga da loja (ES 40h, RJ e SP 42h, nem mais e nem '
+                                f'menos): {_lista_curta(recusados)}.')
     if pedidos_dp:
         messages.info(request, f'{pedidos_dp} escala(s) ficaram diferentes do modelo: o Departamento Pessoal foi '
                                'avisado para ajustar na Sólides.')
@@ -1040,6 +1045,7 @@ def escala_alertas(request):
         semana_inicio = escala_svc.monday_of(date.fromisoformat(request.POST['inicio']))
     except (KeyError, ValueError):
         return JsonResponse({'erro': 'semana inválida'}, status=400)
+    from . import escala_unificada as eu
     from .models import minutos_do_dia
     dias = [semana_inicio + timedelta(days=i) for i in range(7)]
     setor_id = (request.POST.get('setor') or '').strip()
@@ -1060,9 +1066,13 @@ def escala_alertas(request):
             elif any(campos.values()):
                 tipo = 'TRABALHO'
             c.update(campos, tipo=tipo)
-            total += minutos_do_dia(campos['entrada'], campos['saida_almoco'], campos['volta_almoco'],
-                                    campos['saida'], tipo in ('FOLGA', 'FERIADO'))
+            c['minutos'] = minutos_do_dia(campos['entrada'], campos['saida_almoco'], campos['volta_almoco'],
+                                          campos['saida'], tipo in ('FOLGA', 'FERIADO'))
+            total += c['minutos']
         linha['minutos'] = total
+        pessoa = linha['avulsa'] or linha['colaborador']
+        linha['meta_minutos'] = eu.meta(pessoa.setor if linha['avulsa'] else pessoa.sector, semana_inicio,
+                                        linha['celulas'], linha['meta_minutos'])
     from . import alertas_escala as al
     alertas = _alertas_da_grade(grade, dias, semana_inicio, modelos)
     return JsonResponse({'alertas': [dict(a, data=a['data'].isoformat() if a['data'] else None) for a in alertas],
@@ -1384,8 +1394,10 @@ def escala_replicar(request):
         return redirect('tangerino:escala')
     setor_id = (request.POST.get('setor') or '').strip()
     anterior = semana_inicio - timedelta(days=7)
-    ids = [c.id for c in escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None)]
-    copiadas = 0
+    geridos = {c.id: c for c in escala_svc.colaboradores_geridos(request.user, setor_id=setor_id or None)}
+    ids = list(geridos)
+    copiadas, recusados = 0, []
+    from . import escala_unificada as eu
     from . import modelos_escala
     modelos = modelos_escala.modelos_das_pessoas(ids)
     copiadas_de_modelo = []
@@ -1395,7 +1407,12 @@ def escala_replicar(request):
             dias = [d for d in origem.dias.all() if d.preenchido]
             if not dias:
                 continue
-            meta = (modelos[origem.colaborador_id].minutos_na_data(semana_inicio) if origem.colaborador_id in modelos
+            pessoa, modelo = geridos[origem.colaborador_id], modelos.get(origem.colaborador_id)
+            dias, carga = eu.dias_para_copiar(dias, pessoa.sector, modelo, semana_inicio)
+            if erro := eu.erro_da_semana(carga):
+                recusados.append(f'{pessoa.full_name}: {erro}')
+                continue
+            meta = (carga['meta'] if carga else modelo.minutos_na_data(semana_inicio) if modelo
                     else modelos_escala.minutos_padrao())
             destino, criada = Escala.objects.get_or_create(
                 colaborador_id=origem.colaborador_id, semana_inicio=semana_inicio,
@@ -1414,19 +1431,24 @@ def escala_replicar(request):
                 copiadas_de_modelo.append(destino)
         # Pessoas sem cadastro da semana anterior vêm junto (mesmo nome e setor).
         for origem in escala_svc.avulsas_da_semana(request.user, anterior, setor_id or None).prefetch_related('dias'):
-            dias = [d for d in origem.dias.all() if d.preenchido]
+            dias, carga = eu.dias_para_copiar([d for d in origem.dias.all() if d.preenchido], origem.setor, None,
+                                              semana_inicio)
+            if erro := eu.erro_da_semana(carga):
+                recusados.append(f'{origem.nome}: {erro}')
+                continue
+            meta = carga['meta'] if carga else modelos_escala.minutos_padrao()
             destino = (Escala.objects.filter(colaborador__isnull=True, semana_inicio=semana_inicio,
                                              setor_id=origem.setor_id, nome_avulso__iexact=origem.nome_avulso)
                        .first())
             if destino:
                 destino.atualizado_por = request.user
-                destino.meta_minutos = modelos_escala.minutos_padrao()
+                destino.meta_minutos = meta
                 destino.save(update_fields=['atualizado_por', 'atualizado_em', 'meta_minutos'])
             else:
                 destino = Escala.objects.create(nome_avulso=origem.nome_avulso, setor_id=origem.setor_id,
                                                 semana_inicio=semana_inicio, criado_por=request.user,
                                                 atualizado_por=request.user,
-                                                meta_minutos=modelos_escala.minutos_padrao())
+                                                meta_minutos=meta)
             destino.dias.all().delete()
             EscalaDia.objects.bulk_create([EscalaDia(
                 escala=destino, data=d.data + timedelta(days=7), entrada=d.entrada, saida_almoco=d.saida_almoco,
@@ -1443,9 +1465,12 @@ def escala_replicar(request):
     if avisados:
         messages.info(request, f'{avisados} escala(s) copiadas ficaram diferentes do modelo: o Departamento Pessoal '
                                'foi avisado para ajustar na Sólides.')
+    if recusados:
+        messages.error(request, 'Não copiei quem ficaria fora da carga da loja (ES 40h, RJ e SP 42h): '
+                                f'{_lista_curta(recusados)}.')
     if copiadas:
         messages.success(request, f'Escala da semana de {anterior:%d/%m} replicada para {copiadas} colaborador(es).')
-    else:
+    elif not recusados:
         messages.info(request, f'Ninguém desta lista tinha escala na semana de {anterior:%d/%m}: nada foi copiado.')
     destino_url = f"{reverse('tangerino:escala')}?inicio={semana_inicio.isoformat()}"
     if setor_id:
@@ -1513,9 +1538,18 @@ def escala_modelos(request):
                     .values_list('modelo_id', flat=True))
         if not meus:
             return redirect('tangerino:escala')
-    lojas = list(_lojas_qs(ver).filter(grupos_escala__isnull=False).distinct()) if ver == escala_svc.TODAS \
-        else list(_lojas_qs(ver))
+    # O calendário mostra a semana de verdade de cada um, a mesma da /ponto/escala/ (14/12/2026).
+    from django.db.models import Q
+
+    from . import escala_unificada as eu
     loja = (request.GET.get('loja') or '').strip()
+    desde = escala_svc.monday_of(timezone.localdate() - timedelta(days=190 if loja.isdigit() else 62))
+    if ver == escala_svc.TODAS:
+        com_semana = Escala.objects.filter(semana_inicio__gte=desde).values_list('colaborador__sector_id', 'setor_id')
+        lojas = list(_lojas_qs(ver).filter(Q(grupos_escala__isnull=False) | Q(pk__in={x for par in com_semana for x in par if x}))
+                     .distinct())
+    else:
+        lojas = list(_lojas_qs(ver))
     qs = ModeloEscala.objects.select_related('setor').annotate(n_pessoas=Count('pessoas')).prefetch_related(
         Prefetch('dias', queryset=ModeloEscalaDia.objects.order_by('dia_semana')),
         Prefetch('pessoas', queryset=ModeloEscalaPessoa.objects.select_related('colaborador')))
@@ -1586,9 +1620,19 @@ def escala_modelos(request):
     if sem_escala:
         for x in sem_escala['sem']:
             x['pode_criar'] = editar == escala_svc.TODAS or x['loja'].pk in (editar or ())
-    unida = modelos_escala.dados_visao_unida(modelos)
+    if meus or loja == 'moldes':
+        lojas_sem_grupo = None
+    elif loja.isdigit():
+        lojas_sem_grupo = [int(loja)] if ver == escala_svc.TODAS or int(loja) in ver else []
+    else:
+        lojas_sem_grupo = 'TODAS' if ver == escala_svc.TODAS else list(ver)
+    unida = eu.com_a_semana(modelos_escala.dados_visao_unida(modelos), modelos, lojas_sem_grupo, desde)
+    if equipe and equipe['n_faltam'] and equipe['loja']:
+        equipe['pode_montar'] = ((editar == escala_svc.TODAS or int(loja) in (editar or ()))
+                                 and bool(modelos_escala.carga_exigida(equipe['loja'])[0]))
     contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos, 'so_meu': bool(meus),
-                'sem_escala': sem_escala, 'visao_unida': unida,
+                'sem_escala': sem_escala, 'visao_unida': unida, 'calendario_desde': desde.isoformat(),
+                'pode_ver_semana': escala_svc.pode_ver_semana(request.user),
                 'loja_unida': loja if loja.isdigit() else (str(modelos[0].setor_id) if meus and modelos else ''),
                 'por_loja': por_loja, 'fora_da_carga': [m for m in ativos if m.erros_carga],
                 'feriados': lista_feriados,
@@ -1613,6 +1657,29 @@ def escala_modelos(request):
         except TangerinoError as exc:
             messages.error(request, f'Não consegui ler as escalas da Sólides: {exc}')
     return render(request, 'tangerino/escala_modelos.html', contexto)
+
+
+@login_required
+@require_POST
+def escala_grupos_montar(request):
+    """Põe em grupo quem já tem a semana montada na /ponto/escala/ e está sem grupo na loja (14/12/2026)."""
+    from . import escala_unificada as eu
+    loja = (request.POST.get('loja') or '').strip()
+    if not loja.isdigit() or not escala_svc.pode(request.user, 'grupos', 'editar', int(loja)):
+        messages.error(request, 'Você não edita os grupos desta loja.')
+        return redirect('tangerino:escala_grupos')
+    feito = eu.montar_grupos([int(loja)], autor=request.user, aplicar=True)
+    grupos = [g for l in feito for g in l['grupos']]
+    ficaram = [f'{nome} ({motivo})' for l in feito for nome, motivo in l['ficaram']]
+    if grupos:
+        novos = sum(1 for g in grupos if not g['ja_existe'])
+        messages.success(request, f'{sum(len(g["pessoas"]) for g in grupos)} pessoa(s) entraram em grupo pela escala '
+                                  f'da semana; {novos} grupo(s) novo(s) aguardam a aprovação da Diretoria.')
+    if ficaram:
+        messages.warning(request, f'Ficaram sem grupo: {_lista_curta(ficaram)}. Corrija a escala da semana delas.')
+    if not grupos and not ficaram:
+        messages.info(request, 'Ninguém sem grupo nesta loja tem a semana montada na escala.')
+    return redirect(f"{reverse('tangerino:escala_grupos')}?loja={loja}")
 
 
 @login_required

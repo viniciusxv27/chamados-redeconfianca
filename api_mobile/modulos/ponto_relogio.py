@@ -239,8 +239,7 @@ def ferias(request):
 def escala(request):
     """A escala da semana da própria pessoa (Escala/EscalaDia do portal; nada vai ao Tangerino)."""
     from tangerino import escala as escala_svc
-    from tangerino import modelos_escala
-    from tangerino.models import Escala
+    from tangerino import escala_unificada
     hoje = timezone.localdate()
     try:
         base = date.fromisoformat(request.query_params.get('inicio') or '') if request.query_params.get('inicio') else hoje
@@ -248,33 +247,27 @@ def escala(request):
         base = hoje
     semana_inicio = escala_svc.monday_of(base)
     dias = [semana_inicio + timedelta(days=i) for i in range(7)]
-    obj = (Escala.objects.filter(colaborador=request.user, semana_inicio=semana_inicio)
-           .prefetch_related('dias').first())
-    por_data = {d.data: d for d in obj.dias.all()} if obj else {}
+    semana = escala_unificada.semana_da_pessoa(request.user, semana_inicio)  # a mesma conta do portal e dos grupos
     lista = []
-    for i, d in enumerate(dias):
-        ed = por_data.get(d)
+    for i, (d, ed) in enumerate(zip(dias, semana['celulas'])):
         lista.append({
             'data': d.isoformat(), 'nome': DIAS_PT[i], 'hoje': d == hoje,
-            'tipo': ed.tipo if ed and ed.preenchido else None,
-            'entrada': _hhmm_t(ed.entrada) if ed else None,
-            'saida_almoco': _hhmm_t(ed.saida_almoco) if ed else None,
-            'volta_almoco': _hhmm_t(ed.volta_almoco) if ed else None,
-            'saida': _hhmm_t(ed.saida) if ed else None,
-            'observacao': (ed.observacao or None) if ed else None,
-            'horas': round(ed.minutos / 60, 2) if ed else 0,
+            'tipo': ed['tipo'] or None,
+            'entrada': _hhmm_t(ed['entrada']),
+            'saida_almoco': _hhmm_t(ed['saida_almoco']),
+            'volta_almoco': _hhmm_t(ed['volta_almoco']),
+            'saida': _hhmm_t(ed['saida']),
+            'observacao': ed['observacao'] or None,
+            'horas': round(ed['horas'], 2),
         })
-    minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
-    metas = modelos_escala.metas_por_pessoa([request.user.pk], dias[0] if dias else None)
-    meta = (modelos_escala.meta_da_escala(obj, metas) if obj
-            else metas.get(request.user.pk, modelos_escala.minutos_padrao()))
+    minutos, meta = semana['minutos'], semana['meta']
     return Response({
         'semana_inicio': semana_inicio.isoformat(),
         'semana_fim': (semana_inicio + timedelta(days=6)).isoformat(),
         'anterior': (semana_inicio - timedelta(days=7)).isoformat(),
         'proxima': (semana_inicio + timedelta(days=7)).isoformat(),
         'dias': lista,
-        'tem_escala': any(por_data.get(d) and por_data[d].preenchido for d in dias),
+        'tem_escala': semana['tem_escala'],
         'horas': round(minutos / 60, 2),
         'horas_meta': round(meta / 60, 2),
         'abaixo_da_meta': minutos < meta,

@@ -485,8 +485,7 @@ def _ler_relatorio(user, args):
 
 def _ler_escala(user, args):
     from tangerino import escala as escala_svc
-    from tangerino import modelos_escala
-    from tangerino.models import Escala
+    from tangerino import escala_unificada, modelos_escala
     from tangerino.views import _mapa_escala_dias, _montar_grade
 
     base = _data(args['dia'], 'dia') if args.get('dia') else timezone.localdate()
@@ -503,7 +502,9 @@ def _ler_escala(user, args):
         return '—'
 
     padrao = modelos_escala.minutos_padrao()
-    cabecalho = (f'Escala da semana {semana:%d/%m} a {dias[-1]:%d/%m/%Y} (meta = carga do grupo de escala '
+    regra = ('meta = carga exata da loja: ES 40h, RJ e SP 42h, com o feriado descontado; nos demais setores, '
+             if escala_unificada.vale_a_regra(semana) else 'meta = ')
+    cabecalho = (f'Escala da semana {semana:%d/%m} a {dias[-1]:%d/%m/%Y} ({regra}carga do grupo de escala '
                  f'de cada pessoa; sem grupo, {padrao // 60}h/semana)')
     if escala_svc.pode_gerenciar(user) and not _sim(args.get('so_minha')):
         colaboradores = list(escala_svc.colaboradores_geridos(user, setor_id=args.get('setor_id')))
@@ -522,25 +523,22 @@ def _ler_escala(user, args):
         if len(grade) > limite:
             linhas.append(f'… e mais {len(grade) - limite}.')
         return '\n'.join(linhas)
-    obj = Escala.objects.filter(colaborador=user, semana_inicio=semana).prefetch_related('dias').first()
-    por_data = {d.data: d for d in obj.dias.all()} if obj else {}
-    if not any(por_data.get(d) and por_data[d].preenchido for d in dias):
+    minha = escala_unificada.semana_da_pessoa(user, semana)
+    if not minha['tem_escala']:
         return cabecalho + ' — a sua ainda não foi montada pelo gerente.'
-    minutos = sum(por_data[d].minutos for d in dias if por_data.get(d))
-    meta = modelos_escala.meta_da_escala(obj, modelos_escala.metas_por_pessoa([user.pk], dias[0] if dias else None))
+    minutos, meta = minha['minutos'], minha['meta']
     linhas = [cabecalho + f' — a sua: {minutos / 60:.1f}h de {meta / 60:.0f}h'
               + (' (abaixo da meta)' if minutos < meta else '')]
-    for i, d in enumerate(dias):
-        ed = por_data.get(d)
-        if ed is None or not ed.preenchido:
+    for i, c in enumerate(minha['celulas']):
+        if not c['tipo']:
             texto = '—'
-        elif ed.feriado or ed.folga:
-            texto = 'feriado' if ed.feriado else 'folga'
+        elif c['tipo'] != 'TRABALHO':
+            texto = 'feriado' if c['feriado'] else 'folga'
         else:
-            partes = [('entrada', ed.entrada), ('intervalo', ed.saida_almoco), ('volta', ed.volta_almoco),
-                      ('saída', ed.saida)]
-            texto = ', '.join(f'{r} {h:%H:%M}' for r, h in partes if h) + f' ({ed.minutos / 60:.1f}h)'
-        linhas.append(f'  {DIAS[i]} {d:%d/%m}: {texto}' + (f' · {ed.observacao}' if ed and ed.observacao else ''))
+            partes = [('entrada', c['entrada']), ('intervalo', c['saida_almoco']), ('volta', c['volta_almoco']),
+                      ('saída', c['saida'])]
+            texto = ', '.join(f'{r} {h:%H:%M}' for r, h in partes if h) + f' ({c["horas"]:.1f}h)'
+        linhas.append(f'  {DIAS[i]} {c["data"]:%d/%m}: {texto}' + (f' · {c["observacao"]}' if c['observacao'] else ''))
     return '\n'.join(linhas)
 
 

@@ -62,6 +62,7 @@
     html.dark .esc-grupo-chip { background: color-mix(in srgb, var(--cor) 30%, #111827); color: #fff; }
     html.dark .esc-al-item { color: #E5E7EB; }
     html.dark .esc-al-item:hover { background: rgba(255,255,255,.04); }
+    tr.esc-errada .esc-nome { box-shadow: inset 4px 0 0 #E11D48; }
     html.dark .esc-cel.esc-alerta .esc-resumo { background: rgba(239,68,68,.12); border-color: rgba(248,113,113,.6); }
     @media (prefers-reduced-motion: reduce) { .esc-al-item { animation: none; } }
 </style>
@@ -116,8 +117,8 @@
 {% if pode_modelos or pode_pedidos or e_dp or pode_acessos %}
 <div class="tg-card p-3 mb-4 flex flex-wrap items-center gap-2 text-sm" data-esc-modelos>
     <i class="fas fa-layer-group text-cyan-600"></i>
-    <span class="text-gray-700">Grupos de escala de cada loja (horários, folgas e carga):</span>
-    {% if pode_modelos %}<a href="{% url 'tangerino:escala_grupos' %}" class="px-2.5 py-1 rounded-lg border border-cyan-200 bg-cyan-50 text-cyan-800 font-semibold hover:bg-cyan-100">Grupos</a>{% endif %}
+    <span class="text-gray-700">{% if regra_da_carga %}O que você salva aqui aparece no calendário dos grupos, e o grupo preenche a semana de quem ainda não foi mexido:{% else %}Grupos de escala de cada loja (horários, folgas e carga):{% endif %}</span>
+    {% if pode_modelos %}<a href="{% url 'tangerino:escala_grupos' %}{% if setor_escolhido %}?loja={{ setor_escolhido }}{% endif %}" class="px-2.5 py-1 rounded-lg border border-cyan-200 bg-cyan-50 text-cyan-800 font-semibold hover:bg-cyan-100"><i class="fas fa-calendar-days mr-1"></i>Grupos e calendário</a>{% endif %}
     <a href="{% url 'tangerino:escala_pedidos' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">Pedidos ao DP{% if pedidos_dp_pendentes %} <span class="ml-1 px-1.5 rounded-full bg-amber-500 text-white text-[11px]">{{ pedidos_dp_pendentes }}</span>{% endif %}</a>
     {% if pode_modelos %}<a href="{% url 'tangerino:escala_lojas' %}" class="px-2.5 py-1 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50" title="Rua (horário único) ou shopping (2 turnos), e o horário de abrir e fechar"><i class="fas fa-store mr-1"></i>Horário das lojas</a>{% endif %}
     {% if pode_pedidos %}<a href="{% url 'tangerino:escala_irregularidades' %}?inicio={{ semana_inicio|date:'Y-m-d' }}" class="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100" title="Painel do DP: alertas de todas as lojas na semana"><i class="fas fa-clipboard-check mr-1"></i>Irregularidades</a>{% endif %}
@@ -135,11 +136,11 @@
         <div class="ev-anel" id="evAnelSemana" data-pct="{{ pct_na_meta }}" data-ev-sem-texto><svg viewBox="0 0 110 110"><circle class="ev-trilho" cx="55" cy="55" r="46"/><circle class="ev-arco" cx="55" cy="55" r="46"/></svg><b><span><span id="evNaMeta">{{ na_meta }}</span>/{{ grade|length }}</span></b></div>
         <div class="ev-hero-texto">
             <p class="ev-rot">Semana de {{ semana_inicio|date:"d/m" }} a {{ semana_fim|date:"d/m" }}</p>
-            <h2 class="text-xl font-extrabold mt-0.5" id="evPlacarTitulo">{% if not abaixo_da_meta %}Semana completa: todo mundo na meta!{% else %}{{ na_meta }} de {{ grade|length }} na meta da semana{% endif %}</h2>
-            <p class="text-sm rc-hero-suave mt-1">Cada pessoa tem a meta da carga do grupo dela (sem grupo, {{ horas_padrao|floatformat:"-1" }}h). Preencha os dias e veja a barra de cada um encher.</p>
+            <h2 class="text-xl font-extrabold mt-0.5" id="evPlacarTitulo">{% if not abaixo_da_meta %}Semana completa: todo mundo na carga!{% else %}{{ na_meta }} de {{ grade|length }} na carga da semana{% endif %}</h2>
+            <p class="text-sm rc-hero-suave mt-1">{% if regra_da_carga %}A carga é exata, nem mais e nem menos: 40h nas lojas do ES, 42h nas do RJ e de SP. Feriado parado vale um dia (8h no ES, 8h24 no RJ e em SP).{% else %}Cada pessoa tem a meta da carga do grupo dela (sem grupo, {{ horas_padrao|floatformat:"-1" }}h). Preencha os dias e veja a barra de cada um encher.{% endif %}</p>
         </div>
         <div class="flex gap-2">
-            <div class="ev-stat"><p class="ev-num" id="evFaltam">{{ abaixo_da_meta }}</p><p class="ev-rot mt-1">abaixo da meta</p></div>
+            <div class="ev-stat"><p class="ev-num" id="evFaltam">{{ abaixo_da_meta }}</p><p class="ev-rot mt-1">fora da carga</p></div>
             {% if vindas_do_modelo %}<div class="ev-stat"><p class="ev-num">{{ vindas_do_modelo }}</p><p class="ev-rot mt-1">vindas do grupo</p></div>{% endif %}
         </div>
     </div>
@@ -218,12 +219,12 @@
                 <span id="esc-resumo-abaixo" class="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full
                              bg-amber-100 text-amber-700 text-[11px] font-semibold">
                     <i class="fas fa-triangle-exclamation text-[10px]"></i>
-                    {{ abaixo_da_meta }} abaixo da carga
+                    {{ abaixo_da_meta }} fora da carga
                 </span>
                 {% endif %}
             </h3>
             <div class="flex items-center gap-2 flex-wrap">
-                {% if pode_editar %}<p class="text-xs text-gray-400">Clique num dia para editar: trabalho (4 horários), folga ou feriado. Meta: a carga do grupo de cada pessoa (sem grupo, {{ horas_padrao|floatformat:"-1" }}h).</p>
+                {% if pode_editar %}<p class="text-xs text-gray-400">Clique num dia para editar: trabalho (4 horários), folga ou feriado.{% if regra_da_carga %} Só salva com a carga certa: ES 40h, RJ e SP 42h.{% else %} Meta: a carga do grupo de cada pessoa (sem grupo, {{ horas_padrao|floatformat:"-1" }}h).{% endif %}</p>
                 {% else %}<p class="text-xs font-semibold text-gray-500"><i class="fas fa-eye mr-1"></i>Somente leitura: você pode ver a escala destas lojas, sem editar.</p>{% endif %}
                 {% if so_ver_algumas %}<p class="text-xs font-semibold text-gray-500"><i class="fas fa-eye mr-1"></i>As linhas apagadas são de lojas que você só vê.</p>{% endif %}
                 {% if grade and pode_editar %}
@@ -251,7 +252,7 @@
                 </thead>
                 <tbody>
                     {% for linha in grade %}
-                    <tr data-linha="{{ linha.chave }}" data-nome="{{ linha.nome }}"{% if linha.cor %} data-cor="{{ linha.cor }}"{% endif %} style="--i:{% if forloop.counter0 < 15 %}{{ forloop.counter0 }}{% else %}15{% endif %}{% if linha.cor %}; --cor: {{ linha.cor }}{% endif %}" class="esc-entra {% if linha.avulsa %}esc-avulsa{% endif %}{% if not linha.editavel %} esc-so-ver{% endif %}">
+                    <tr data-linha="{{ linha.chave }}" data-nome="{{ linha.nome }}"{% if linha.carga_json %} data-carga="{{ linha.carga_json }}"{% endif %}{% if linha.grupo_json %} data-grupo="{{ linha.grupo_json }}"{% endif %}{% if linha.cor %} data-cor="{{ linha.cor }}"{% endif %} style="--i:{% if forloop.counter0 < 15 %}{{ forloop.counter0 }}{% else %}15{% endif %}{% if linha.cor %}; --cor: {{ linha.cor }}{% endif %}" class="esc-entra {% if linha.avulsa %}esc-avulsa{% endif %}{% if not linha.editavel %} esc-so-ver{% endif %}">
                         <td class="esc-nome px-3 py-2 align-top">
                             {% if linha.editavel %}{% if linha.avulsa %}<input type="hidden" name="avulsa" value="{{ linha.avulsa.id }}">
                             {% else %}<input type="hidden" name="colaborador" value="{{ linha.colaborador.id }}">{% endif %}{% endif %}
@@ -260,14 +261,14 @@
                             {% if linha.avulsa %}<span class="inline-block mt-0.5 px-1.5 rounded bg-violet-100 text-violet-700 text-[11px] font-semibold" title="Ainda não está no portal: entrou só pelo nome">sem cadastro</span>{% endif %}
                             {% if linha.modelo %}<span class="esc-grupo-chip inline-block mt-0.5 max-w-full truncate px-1.5 rounded text-[11px] font-semibold" title="Grupo de escala: {{ linha.modelo.nome }}{% if linha.do_modelo %} — a semana veio preenchida pelo grupo; ainda não foi salva{% endif %}">{% if linha.do_modelo %}do grupo · {% endif %}{{ linha.modelo.nome }}</span>{% endif %}
                             <span class="esc-total inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold
-                                         {% if linha.abaixo %}bg-amber-100 text-amber-700{% else %}bg-emerald-100 text-emerald-700{% endif %}"
-                                  data-meta-min="{{ linha.meta_minutos }}" title="Horas da semana somando o que está preenchido / carga {% if linha.modelo %}do grupo {{ linha.modelo.nome }}{% else %}padrão{% endif %}">
-                                <i class="fas {% if linha.abaixo %}fa-triangle-exclamation{% else %}fa-check{% endif %} text-[10px]"></i>
-                                <span class="esc-total-txt">{{ linha.horas|floatformat:1 }}h</span><span class="font-normal opacity-80">/ {{ linha.meta_horas|floatformat:"-1" }}h</span>
+                                         {% if linha.fora %}bg-amber-100 text-amber-700{% else %}bg-emerald-100 text-emerald-700{% endif %}"
+                                  data-meta-min="{{ linha.meta_minutos }}" title="Horas da semana somando o que está preenchido / carga {% if linha.carga %}da loja ({{ linha.carga.uf }}){% elif linha.modelo %}do grupo {{ linha.modelo.nome }}{% else %}padrão{% endif %}">
+                                <i class="fas {% if linha.fora %}fa-triangle-exclamation{% else %}fa-check{% endif %} text-[10px]"></i>
+                                <span class="esc-total-txt">{{ linha.horas|floatformat:1 }}h</span><span class="esc-total-meta font-normal opacity-80">/ {{ linha.meta_horas|floatformat:"-1" }}h</span>
                             </span>
-                            <div class="ev-barra mt-1 w-28 max-w-full {% if not linha.abaixo %}ok{% endif %}" title="{{ linha.pct }}% da meta"><i style="width: {{ linha.pct }}%"></i></div>
-                            <span class="esc-aviso block text-[11px] text-amber-600 mt-0.5 {% if not linha.abaixo %}hidden{% endif %}">
-                                abaixo das {{ linha.meta_horas|floatformat:"-1" }}h
+                            <div class="ev-barra mt-1 w-28 max-w-full {% if not linha.fora %}ok{% endif %}" title="{{ linha.pct }}% da meta"><i style="width: {{ linha.pct }}%"></i></div>
+                            <span class="esc-aviso block text-[11px] text-amber-600 mt-0.5 {% if not linha.fora %}hidden{% endif %}">
+                                {% if linha.abaixo %}abaixo{% else %}acima{% endif %} das {{ linha.meta_horas|floatformat:"-1" }}h
                             </span>
                             {% if linha.editavel %}<button type="button" onclick="escAbrirSemana(this)"
                                     class="esc-repetir mt-1 text-[11px] text-cyan-700 hover:underline">
@@ -325,6 +326,11 @@
     </div>
 
     {% if grade and pode_editar %}
+    <div id="escBloqueio" class="hidden mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-900" role="alert">
+        <p class="font-bold"><i class="fas fa-scale-unbalanced mr-1"></i>Ainda não salvei: acerte a carga destas pessoas</p>
+        <p class="mt-0.5">A semana precisa fechar a carga da loja, nem mais e nem menos: ES 40h, RJ e SP 42h.</p>
+        <ul class="mt-1 list-disc list-inside"></ul>
+    </div>
     <div class="mt-3 flex items-center justify-end gap-3 sticky bottom-2 z-10">
         <span id="escSujo" class="hidden text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">Alterações não salvas</span>
         <span class="text-xs text-gray-400">A escala fica visível para cada colaborador.</span>
@@ -559,6 +565,29 @@ function escContaDia(v) {
     return (sa !== null && va !== null) ? escIntervalo(e, sa) + escIntervalo(va, s) : escIntervalo(e, s);
 }
 function escHoras(min) { return (min / 60).toFixed(1).replace('.', ',') + 'h'; }
+function escHm(min) { const h = Math.floor(min / 60), m = min % 60; return m ? (h ? h + 'h' : '') + (h ? String(m).padStart(2, '0') : m + 'min') : h + 'h'; }
+// A carga da loja (a mesma conta de tangerino/escala_unificada.py): feriado marcado desconta um dia; folga em cima
+// de um feriado aceita os dois jeitos. Sem carga da loja (setor sem estado), vale a meta que veio na linha.
+function escConferir(linha) {
+    let minutos = 0, marcados = 0, folgas = 0, vazios = 0;
+    const regra = linha.dataset.carga ? JSON.parse(linha.dataset.carga) : null;
+    linha.querySelectorAll('.esc-cel').forEach(function (c, i) {
+        const v = escLer(c);
+        if (v.tipo === 'TRABALHO') minutos += escContaDia(v);
+        if (i === 6) return;
+        if (!v.tipo) vazios++;
+        if (v.tipo === 'FERIADO') marcados++;
+        if (v.tipo === 'FOLGA' && regra && regra.feriados.includes(c.dataset.iso)) folgas++;
+    });
+    let meta = parseInt(linha.querySelector('.esc-total').dataset.metaMin || '2640', 10);
+    if (regra) {
+        meta = regra.base - marcados * regra.credito;
+        for (let k = 0; k <= marcados + folgas; k++) if (minutos === regra.base - k * regra.credito) meta = minutos;
+    }
+    const acima = !!regra && minutos > meta, abaixo = minutos < meta;
+    return {minutos: minutos, meta: meta, abaixo: abaixo, acima: acima, fora: abaixo || acima,
+            erro: !!regra && minutos > 0 && (acima || (abaixo && !vazios))};
+}
 function escLer(celula) {
     const v = {tipo: celula.querySelector('.esc-tipo').value};
     celula.querySelectorAll('.esc-h').forEach(function (i) { v[i.dataset.papel] = i.value; });
@@ -593,16 +622,18 @@ function escRecalcular(linha) {
     if (!linha) return;
     const marcador = linha.querySelector('.esc-total');
     if (!marcador) return;
-    let minutos = 0;
-    linha.querySelectorAll('.esc-cel').forEach(function (c) { const v = escLer(c); if (v.tipo === 'TRABALHO') minutos += escContaDia(v); });
-    const meta = parseInt(marcador.dataset.metaMin || '2640', 10), abaixo = minutos < meta;
+    const r = escConferir(linha), minutos = r.minutos, meta = r.meta, abaixo = r.fora;
     marcador.querySelector('.esc-total-txt').textContent = escHoras(minutos);
+    marcador.querySelector('.esc-total-meta').textContent = '/ ' + escHm(meta);
     marcador.classList.toggle('bg-amber-100', abaixo); marcador.classList.toggle('text-amber-700', abaixo);
     marcador.classList.toggle('bg-emerald-100', !abaixo); marcador.classList.toggle('text-emerald-700', !abaixo);
     const icone = marcador.querySelector('i');
     if (icone) { icone.classList.toggle('fa-triangle-exclamation', abaixo); icone.classList.toggle('fa-check', !abaixo); }
     const aviso = linha.querySelector('.esc-aviso');
-    if (aviso) aviso.classList.toggle('hidden', !abaixo);
+    if (aviso) {
+        aviso.classList.toggle('hidden', !abaixo);
+        aviso.textContent = escHm(Math.abs(meta - minutos)) + (r.acima ? ' a mais que as ' : ' abaixo das ') + escHm(meta);
+    }
     linha.dispatchEvent(new CustomEvent('esc:total', {bubbles: true, detail: {minutos: minutos, meta: meta, abaixo: abaixo}}));
 }
 // Barra até a meta, comemoração de quem bate a meta e placar da semana (09/12/2026).
@@ -624,13 +655,13 @@ function escRecalcular(linha) {
         EV.conta(document.getElementById('evFaltam'), total - ok);
         const titulo = document.getElementById('evPlacarTitulo');
         const tudo = total && ok === total;
-        titulo.textContent = tudo ? 'Semana completa: todo mundo na meta!' : ok + ' de ' + total + ' na meta da semana';
+        titulo.textContent = tudo ? 'Semana completa: todo mundo na carga!' : ok + ' de ' + total + ' na carga da semana';
         const selo = document.getElementById('esc-resumo-abaixo');
         if (selo) {
             selo.classList.toggle('hidden', tudo);
-            selo.innerHTML = '<i class="fas fa-triangle-exclamation text-[10px]"></i> ' + (total - ok) + ' abaixo da carga';
+            selo.innerHTML = '<i class="fas fa-triangle-exclamation text-[10px]"></i> ' + (total - ok) + ' fora da carga';
         }
-        if (tudo && comemora) { EV.confete(null, null, 90); EV.conquista('Semana completa! Todo mundo na meta. Agora é só salvar.', 'fa-trophy'); }
+        if (tudo && comemora) { EV.confete(null, null, 90); EV.conquista('Semana completa! Todo mundo na carga. Agora é só salvar.', 'fa-trophy'); }
     }
     tbody.addEventListener('esc:total', function (e) {
         const tr = e.target.closest('tr[data-linha]'), d = e.detail;
@@ -647,7 +678,7 @@ function escRecalcular(linha) {
             badge.classList.remove('rc-pop'); void badge.offsetWidth; badge.classList.add('rc-pop');
             const r = badge.getBoundingClientRect();
             EV.confete(r.left + r.width / 2, r.top + r.height / 2, 22);
-            EV.conquista((tr.dataset.nome || 'A pessoa') + ' bateu a meta de ' + EV.num(d.meta / 60) + 'h!', 'fa-medal');
+            EV.conquista((tr.dataset.nome || 'A pessoa') + ' fechou as ' + escHm(d.meta) + '!', 'fa-medal');
         } else {
             EV.sacode(badge);
         }
@@ -660,7 +691,26 @@ let escSujo = false;
 function escMarcarSujo() { escSujo = true; const s = document.getElementById('escSujo'); if (s) s.classList.remove('hidden'); }
 window.addEventListener('beforeunload', function (e) { if (escSujo) { e.preventDefault(); e.returnValue = ''; } });
 const escForm = document.getElementById('escForm');
-if (escForm) escForm.addEventListener('submit', function () { escSujo = false; });
+// Quem foi mexido e está fora da carga da loja não é salvo: avisa aqui, antes de perder o que foi digitado.
+function escFoto(linha) { return [...linha.querySelectorAll('.esc-tipo, .esc-h')].map(function (i) { return i.value; }).join('|'); }
+if (escForm) escForm.querySelectorAll('tr[data-linha]').forEach(function (tr) { tr.escAntes = escFoto(tr); });
+if (escForm) escForm.addEventListener('submit', function (e) {
+    const erradas = [...escForm.querySelectorAll('tr[data-linha]')].filter(function (tr) {
+        tr.classList.remove('esc-errada');
+        return tr.escAntes !== escFoto(tr) && escConferir(tr).erro;
+    });
+    const aviso = document.getElementById('escBloqueio');
+    aviso.classList.toggle('hidden', !erradas.length);
+    if (!erradas.length) { escSujo = false; return; }
+    e.preventDefault();
+    aviso.querySelector('ul').replaceChildren(...erradas.map(function (tr) {
+        const r = escConferir(tr), li = document.createElement('li');
+        tr.classList.add('esc-errada');
+        li.textContent = tr.dataset.nome + ': ' + escHm(r.minutos) + ', ' + escHm(Math.abs(r.meta - r.minutos)) + (r.acima ? ' a mais' : ' a menos') + ' que as ' + escHm(r.meta);
+        return li;
+    }));
+    erradas[0].scrollIntoView({block: 'center', behavior: 'smooth'});
+});
 // Adicionar/tirar pessoa sem cadastro recarrega a tela: avisa se a grade tem algo não salvo.
 document.querySelectorAll('#escAvulsaForm, form[id^="escRemover"], form[id^="escAtrelar"]').forEach(function (f) {
     f.addEventListener('submit', function (e) {
@@ -694,6 +744,7 @@ function escAbrirDia(celula) {
     document.getElementById('escEdSaidaAlmoco').value = v.saida_almoco || '';
     document.getElementById('escEdVoltaAlmoco').value = v.volta_almoco || '';
     document.getElementById('escEdSaida').value = v.saida || '';
+    document.getElementById('escEdLimpar').textContent = linha.dataset.grupo ? 'Voltar ao dia do grupo' : 'Limpar o dia';
     escEdAtualizar();
     escEd.classList.remove('hidden'); escEd.classList.add('flex');
     (v.tipo === 'TRABALHO' || !v.tipo ? document.getElementById('escEdEntrada') : document.querySelector('input[name="escEdTipo"]:checked')).focus();
@@ -707,7 +758,11 @@ if (escEd) {
         if (v.tipo === 'TRABALHO' && !v.entrada && !v.saida) v.tipo = '';
         escGravar(escCelulaAlvo, v); escFecharDia();
     });
-    document.getElementById('escEdLimpar').addEventListener('click', function () { escGravar(escCelulaAlvo, {tipo: ''}); escFecharDia(); });
+    document.getElementById('escEdLimpar').addEventListener('click', function () {
+        // Quem está em grupo volta ao dia do grupo: dia em branco, na semana dele, é o do grupo.
+        const grupo = escCelulaAlvo.closest('tr').dataset.grupo;
+        escGravar(escCelulaAlvo, (grupo && JSON.parse(grupo)[escCelulaAlvo.dataset.iso]) || {tipo: ''}); escFecharDia();
+    });
     document.getElementById('escEdCancelar').addEventListener('click', escFecharDia);
     escEd.addEventListener('click', function (e) { if (e.target === escEd) escFecharDia(); });
 }

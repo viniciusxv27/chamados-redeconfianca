@@ -6,7 +6,7 @@
 {% block tg_subtitulo %}{% if so_meu %}Os seus dias de trabalho, as folgas e os feriados do mês{% else %}O calendário de cada loja, com os grupos, as folgas e os feriados{% endif %}{% endblock %}
 
 {% block extra_css %}{{ block.super }}
-<link rel="stylesheet" href="{% static 'tangerino/escala_unida.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'tangerino/escala_unida.css' %}?v=5">
 <style>
     .gr-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
     .gr-dia { border-radius: .5rem; padding: .3rem .25rem; text-align: center; background: #ECFEFF; color: #155E75; }
@@ -173,13 +173,20 @@ alertas são linhas que abrem; o calendário do mês é a peça principal; e os 
         {% for u in equipe.faltam %}<span class="gr-chip">{{ u.get_full_name|default:u.username }}</span>{% endfor %}
         {% if equipe.n_faltam > 12 %}<span class="gr-chip">+{{ equipe.n_faltam|add:"-12" }}</span>{% endif %}
     </div>
+    {% if equipe.pode_montar %}
+    <form method="post" action="{% url 'tangerino:escala_grupos_montar' %}" class="mt-2 flex flex-wrap items-center gap-2">
+        {% csrf_token %}<input type="hidden" name="loja" value="{{ loja }}">
+        <button class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg bg-cyan-700 text-white hover:bg-cyan-800"><i class="fas fa-people-arrows"></i>Montar pela escala da semana</button>
+        <span class="text-xs text-gray-600">Quem já tem a semana pronta na Escala da semana entra num grupo com os mesmos horários e folgas.</span>
+    </form>
+    {% endif %}
 </details>
 {% endif %}
 
 {% if visao_unida %}
 {{ visao_unida|json_script:"euDados" }}
 {{ feriados|json_script:"euFeriados" }}
-<section class="tg-card eu mb-4" id="euApp" data-hoje="{{ hoje_iso }}" data-loja="{{ loja_unida }}" aria-label="Calendário da escala">
+<section class="tg-card eu mb-4" id="euApp" data-hoje="{{ hoje_iso }}" data-loja="{{ loja_unida }}" data-desde="{{ calendario_desde }}"{% if pode_ver_semana %} data-escala="{% url 'tangerino:escala' %}"{% endif %} aria-label="Calendário da escala">
     <div data-eu-corpo><p class="eu-vazio">Carregando o calendário…</p></div>
     <noscript><p class="eu-vazio">O calendário precisa de JavaScript ligado.</p></noscript>
 </section>
@@ -282,5 +289,5 @@ alertas são linhas que abrem; o calendário do mês é a peça principal; e os 
 </details>
 {% endif %}
 {% include '_rc_animacoes_script.html' %}
-<script src="{% static 'tangerino/escala_unida.js' %}?v=4" defer></script>
+<script src="{% static 'tangerino/escala_unida.js' %}?v=5" defer></script>
 {% endblock %}
