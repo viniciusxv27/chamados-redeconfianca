@@ -29,7 +29,8 @@ from .ai import (analyze_expense, documento_do_vendedor, documento_valido, e_da_
                  paginas_do_pdf, parcelas_identificadas)
 from .exportacao import conciliacao_excel, conciliacao_geral_excel, extrato_excel
 from .fatura import TOLERANCIA_DIAS, compra_antiga, conciliar, janela_do_portal, ler_fatura
-from .models import PARCELAS_MAX, AcessoCartoes, Cartao, CartaoHistorico, Gasto, GastoComprovante, RascunhoGasto
+from . import mercadinho as regras_mercadinho
+from .models import PARCELAS_MAX, AcessoCartoes, Cartao, ConfigMercadinho, CartaoHistorico, Gasto, GastoComprovante, RascunhoGasto
 from .rascunho import (TEXTO_CANCELADO, TEXTO_EXPIRADO, TEXTO_NADA_PARA_CANCELAR, e_cancelamento, ler_texto,
                        pendentes_de, rascunho_da_pessoa, texto_continua, texto_pedido)
 from .permissions import (
@@ -321,7 +322,7 @@ def cartao_extrato(request, pk):
 
     # Sem período na URL o extrato mostra tudo, como sempre mostrou; os atalhos
     # e o filtro recortam.
-    todos = cartao.gastos.select_related('ticket', 'criado_por').prefetch_related('comprovantes')
+    todos = cartao.gastos.select_related('ticket', 'criado_por').prefetch_related('comprovantes', 'resgates')
     inicio = parse_date(request.GET.get('de') or '')
     fim = parse_date(request.GET.get('ate') or '')
     if inicio and fim and inicio > fim:
@@ -898,6 +899,14 @@ def gasto_create(request, pk):
             errors.append(f'O CNPJ {documento} é da própria Rede Confiança (quem comprou). '
                           'Informe o CNPJ/CPF da loja onde a compra foi feita, ou deixe em branco.')
 
+        # Mercadinho (14/12/2026): as compras (resgates) que este gasto atende — compradores, IDs e Confianças.
+        resgates = []
+        if mercadinho:
+            try:
+                resgates = regras_mercadinho.ler_resgates(request.POST.get('resgates_json'))
+            except regras_mercadinho.ResgateInvalido as exc:
+                errors.append(str(exc))
+
         data_gasto = parse_date(data_raw) if data_raw else None
         if not data_gasto:
             data_gasto = timezone.localdate()
@@ -911,6 +920,7 @@ def gasto_create(request, pk):
                 'form': request.POST,
                 'parcelas_opcoes': range(1, PARCELAS_MAX + 1),
                 'categorias': _lista_de_categorias(),
+                **_contexto_mercadinho(request, resgates),
             }
             return render(request, 'cartoes/gasto_form.html', context)
 
@@ -933,6 +943,7 @@ def gasto_create(request, pk):
             mercadinho=mercadinho, itens=itens, parcelas=parcelas,
         )
         _guardar_comprovantes(gasto, arquivos)
+        regras_mercadinho.guardar(gasto, resgates)
 
         ticket = abrir_chamado_do_gasto(cartao, gasto, request.user)
         if ticket:
@@ -947,8 +958,43 @@ def gasto_create(request, pk):
         'form': {},
         'parcelas_opcoes': range(1, PARCELAS_MAX + 1),
         'categorias': _lista_de_categorias(),
+        **_contexto_mercadinho(request),
     }
     return render(request, 'cartoes/gasto_form.html', context)
+
+
+def _contexto_mercadinho(request, resgates=None):
+    config = ConfigMercadinho.atual()
+    return {
+        'taxas_mercadinho': {'fora': float(config.taxa_fora), 'rede': float(config.taxa_rede)},
+        'resgates_escolhidos': regras_mercadinho.para_a_tela(
+            [r for r, _ in resgates], {r.pk: rede for r, rede in resgates}) if resgates else [],
+        'pode_mudar_taxas': is_superadmin(request.user),
+    }
+
+
+@login_required
+def mercadinho_resgates(request):
+    """JSON: as compras do Mercadinho para ligar ao gasto (por ID, comprador ou prêmio)."""
+    if not can_access_cartoes(request.user):
+        return JsonResponse({'error': 'Acesso negado.'}, status=403)
+    achados = regras_mercadinho.buscar_resgates(request.GET.get('q'))
+    return JsonResponse({'resgates': regras_mercadinho.para_a_tela(achados)})
+
+
+@login_required
+@require_POST
+def mercadinho_taxas(request):
+    """O SUPERADMIN muda quantas Confianças valem R$ 1,00. Vale para os próximos gastos."""
+    if not is_superadmin(request.user):
+        return JsonResponse({'error': 'Só o SUPERADMIN muda a conversão.'}, status=403)
+    fora, rede = _parse_valor(request.POST.get('fora')), _parse_valor(request.POST.get('rede'))
+    if not all(t is not None and Decimal('0.01') <= t <= Decimal('999') for t in (fora, rede)):
+        return JsonResponse({'error': 'Informe as duas taxas com números maiores que zero.'}, status=400)
+    config = ConfigMercadinho.atual()
+    config.taxa_fora, config.taxa_rede, config.alterado_por = fora, rede, request.user
+    config.save()
+    return JsonResponse({'ok': True, 'fora': float(fora), 'rede': float(rede)})
 
 
 def _itens_no_chamado(gasto, maximo=40):
@@ -991,7 +1037,7 @@ def abrir_chamado_do_gasto(cartao, gasto, ator_user):
         f'CNPJ/CPF do estabelecimento: {gasto.documento_estabelecimento or "não identificado no comprovante"}\n'
         f'Data: {gasto.data_gasto.strftime("%d/%m/%Y")}\n'
         f'Categoria: {gasto.categoria_gasto or "—"}\n'
-        + ('Destino: Mercadinho de C$\n' if gasto.mercadinho else '')
+        + ('Destino: Mercadinho de C$\n' + regras_mercadinho.texto_do_chamado(gasto) if gasto.mercadinho else '')
         + f'Descrição: {gasto.descricao or "—"}'
         + _itens_no_chamado(gasto)
         + f'- Aberto por Robo de Cartões'

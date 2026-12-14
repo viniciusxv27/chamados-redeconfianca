@@ -85,7 +85,7 @@ def novo(request):
         except servicos.Invalido as erro:
             messages.error(request, str(erro))
             return render(request, 'orcamentos_compras/novo.html', _ctx(
-                request, dados=request.POST, linhas=_linhas(request.POST)))
+                request, dados=request.POST, linhas=_linhas(request.POST), max_anexos=servicos.MAX_ANEXOS))
         enviar = request.POST.get('enviar_whatsapp', '1') == '1'
         if enviar:
             servicos.enviar_para_o_grupo(pedido)
@@ -93,7 +93,7 @@ def novo(request):
         else:
             messages.success(request, f'Orçamento #{pedido.pk} lançado (sem enviar para o WhatsApp).')
         return redirect('orcamentos_compras:detalhe', pk=pedido.pk)
-    return render(request, 'orcamentos_compras/novo.html', _ctx(request, dados=None, linhas=_linhas(None)))
+    return render(request, 'orcamentos_compras/novo.html', _ctx(request, dados=None, linhas=_linhas(None), max_anexos=servicos.MAX_ANEXOS))
 
 
 def _linhas(dados):
@@ -111,7 +111,7 @@ def _linhas(dados):
 @acesso
 def detalhe(request, pk):
     pedido = get_object_or_404(P.objects.select_related('criado_por', 'opcao_aprovada', 'decidido_por'), pk=pk)
-    opcoes = list(pedido.opcoes.all())
+    opcoes = list(pedido.opcoes.prefetch_related('anexos'))
     menores = [o.menor_valor for o in opcoes if o.menor_valor is not None]
     menor = min(menores) if menores else None
     votos = list(pedido.votos.select_related('user', 'opcao'))

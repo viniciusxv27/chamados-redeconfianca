@@ -1,5 +1,6 @@
 """Regras dos Orçamentos de Compras: lançar, mandar para o grupo, votar, responder e comentar."""
 import logging
+import os
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -8,11 +9,15 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import ConfigCompras, Observacao, OpcaoOrcamento, PedidoCompra, Voto
+from .models import AnexoOrcamento, ConfigCompras, Observacao, OpcaoOrcamento, PedidoCompra, Voto
 
 logger = logging.getLogger(__name__)
 P = PedidoCompra
 MAX_OPCOES = 6
+# Anexos de cada orçamento (14/12/2026).
+MAX_ANEXOS = 10
+MAX_MB_ANEXO = 25
+EXTENSOES_ANEXO = ('.pdf', '.jpg', '.jpeg', '.png', '.webp', '.heic', '.doc', '.docx', '.xls', '.xlsx')
 
 EMOJI_PRIORIDADE = {P.URGENTE: '🔴', P.ALTA: '🟠', P.MEDIA: '🟡', P.BAIXA: '🟢'}
 EMOJI_RESPOSTA = {P.APROVADO: '✅', P.NEGADO: '❌', P.PARALISADO: '⏸️'}
@@ -54,6 +59,20 @@ def ler_valor(texto):
 # ---------------------------------------------------------------------------
 # Lançar
 # ---------------------------------------------------------------------------
+def ler_anexos(arquivos, campo, fornecedor):
+    """Os anexos de um orçamento, conferidos (quantidade, tamanho e tipo). Levanta Invalido."""
+    lista = arquivos.getlist(campo) if hasattr(arquivos, 'getlist') else [a for a in [arquivos.get(campo)] if a]
+    lista = [a for a in lista if a]
+    if len(lista) > MAX_ANEXOS:
+        raise Invalido(f'Orçamento de {fornecedor}: no máximo {MAX_ANEXOS} anexos.')
+    for a in lista:
+        if os.path.splitext(a.name)[1].lower() not in EXTENSOES_ANEXO:
+            raise Invalido(f'Orçamento de {fornecedor}: "{a.name}" não é PDF, imagem, Word nem Excel.')
+        if a.size > MAX_MB_ANEXO * 1024 * 1024:
+            raise Invalido(f'Orçamento de {fornecedor}: "{a.name}" passa de {MAX_MB_ANEXO} MB.')
+    return lista
+
+
 def ler_opcoes(dados, arquivos):
     """As linhas de orçamento do formulário (opcao-N-*). Linha sem fornecedor e sem preço é ignorada."""
     opcoes = []
@@ -73,7 +92,7 @@ def ler_opcoes(dados, arquivos):
             n = 1
         opcoes.append({'fornecedor': fornecedor, 'valor_avista': avista, 'valor_parcelado': parcelado,
                        'parcelas': n if parcelado is not None else None, 'prazo_entrega': g('prazo')[:120],
-                       'observacao': g('obs')[:500], 'arquivo': arquivos.get(f'opcao-{i}-arquivo')})
+                       'observacao': g('obs')[:500], 'anexos': ler_anexos(arquivos, f'opcao-{i}-arquivo', fornecedor)})
     if not opcoes:
         raise Invalido('Coloque pelo menos um orçamento (fornecedor e preço).')
     return opcoes
@@ -89,11 +108,13 @@ def criar_pedido(dados, arquivos, usuario):
     pedido = P.objects.create(titulo=titulo, descricao=(dados.get('descricao') or '').strip()[:5000],
                               prioridade=prioridade, criado_por=usuario)
     for ordem, o in enumerate(opcoes, start=1):
-        arquivo = o.pop('arquivo')
+        anexos = o.pop('anexos')
         opcao = OpcaoOrcamento(pedido=pedido, ordem=ordem, **o)
-        if arquivo:
-            opcao.arquivo = arquivo
+        if anexos:
+            opcao.arquivo = anexos[0]
         opcao.save()
+        for a in anexos[1:]:
+            AnexoOrcamento.objects.create(opcao=opcao, arquivo=a, nome=os.path.basename(a.name)[:255])
     return pedido
 
 

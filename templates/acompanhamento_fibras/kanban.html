@@ -41,8 +41,8 @@
 
 /* Resumo: total e grupos de status */
 .af-resumo { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
-.af-kpi { display: flex; align-items: center; gap: 10px; background: var(--fb-card); border-radius: var(--fb-raio); padding: 12px 14px; box-shadow: var(--fb-sombra); min-width: 0; }
-.af-kpi-ico { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; display: grid; place-items: center; font-size: 15px;
+.af-kpi { display: flex; align-items: center; gap: 10px; background: var(--fb-card); border-radius: var(--fb-raio); padding: 8px 12px; box-shadow: var(--fb-sombra); min-width: 0; }
+.af-kpi-ico { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 10px; display: grid; place-items: center; font-size: 15px;
   background: color-mix(in srgb, var(--k) 14%, transparent); color: var(--k); }
 .af-kpi b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .af-kpi span { font-size: 12px; color: var(--fb-suave-2); }
@@ -51,7 +51,7 @@
 .af-kpi[data-grupo="instalado"] { --k: var(--st-instalado, #16A34A); }
 .af-kpi[data-grupo="problema"] { --k: var(--st-problema, #DC2626); }
 .af-kpi[data-grupo="cancelado"] { --k: var(--st-cancelado, #6B7280); }
-.af-barra-st { display: flex; gap: 2px; height: 8px; border-radius: 980px; overflow: hidden; margin-bottom: 16px; background: var(--fb-linha); }
+.af-barra-st { display: flex; gap: 2px; height: 8px; border-radius: 980px; overflow: hidden; margin-bottom: 10px; background: var(--fb-linha); }
 .af-barra-st a { background: var(--st); min-width: 4px; transition: filter .15s; }
 .af-barra-st a:hover { filter: brightness(1.15); }
 .af-vazio { text-align: center; color: var(--fb-suave-2); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 30px 16px; }
@@ -69,29 +69,79 @@
 .af-lib .af-lib-txt b { display: block; font-size: 14.5px; }
 .af-lib .af-lib-txt span { font-size: 12.5px; color: var(--fb-suave-2); }
 
-/* Kanban: colunas com rolagem própria; a faixa rola para o lado */
-.af-quadro { display: flex; gap: 12px; overflow-x: auto; padding: 2px 2px 14px; scroll-snap-type: x proximity; align-items: flex-start; }
-.af-col { flex: 0 0 280px; max-width: 280px; background: var(--fb-card-2); border-radius: var(--fb-raio-lg); box-shadow: inset 0 0 0 1px var(--fb-linha);
-  display: flex; flex-direction: column; max-height: calc(100vh - 250px); min-height: 160px; scroll-snap-align: start; }
-.af-col-cab { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--fb-linha); position: sticky; top: 0; }
-.af-col-cab h3 { margin: 0; font-size: 13.5px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-col-cab .af-n { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 980px; background: color-mix(in srgb, var(--st) 14%, transparent); color: var(--st);
+/* Kanban: as colunas dividem a largura da tela e cada uma rola por dentro. As que não cabem (primeiro as
+   vazias e as encerradas) viram uma faixa estreita que abre com um clique: nada fica fora da tela. */
+.af-quadro { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; align-items: stretch; height: var(--af-alt, calc(100vh - 250px)); min-height: 420px; }
+.af-col { flex: 1 1 0; min-width: 168px; background: var(--fb-card-2); border-radius: var(--fb-raio-lg); box-shadow: inset 0 0 0 1px var(--fb-linha);
+  display: flex; flex-direction: column; min-height: 0; scroll-snap-align: start; overflow: hidden; }
+.af-col-cab { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px; width: 100%; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid var(--fb-linha); }
+.af-col-cab h3 { margin: 0; font-size: 12.5px; font-weight: 700; flex: 1; min-width: 0; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.af-col-cab { position: relative; }
+.af-col-cab .af-seta { position: absolute; right: 8px; bottom: 11px; font-size: 10px; color: var(--fb-suave); opacity: 0; transition: opacity .15s; }
+.af-col-cab:hover .af-seta, .af-col-cab:focus-visible .af-seta { opacity: 1; }
+.af-col.fina { flex: 0 0 44px; min-width: 44px; }
+.af-col.fina .af-col-corpo, .af-col.fina .af-col-pct, .af-col.fina .af-seta { display: none; }
+.af-col.fina .af-col-cab { flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 10px; height: 100%; padding: 12px 4px; border: 0; }
+.af-col.fina .af-col-cab h3 { writing-mode: vertical-rl; flex: 0 1 auto; display: block; white-space: nowrap; font-size: 13px; }
+.af-col.fina .af-col-cab:hover { background: color-mix(in srgb, var(--st) 10%, transparent); }
+.af-col.fina .af-n { order: -1; padding: 2px 7px; }
+.af-col-cab .af-n { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 980px; background: color-mix(in srgb, var(--st) 14%, transparent); color: var(--st);
   font-variant-numeric: tabular-nums; }
-.af-col-corpo { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.af-col-corpo { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
 .af-col-vazia { font-size: 12.5px; color: var(--fb-suave); text-align: center; padding: 18px 6px; }
 .af-mais { display: block; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--fb-pri) !important; padding: 8px; border-radius: 10px; }
 .af-mais:hover { background: var(--fb-pri-suave); }
 
-.af-card { text-align: left; width: 100%; border: 0; cursor: pointer; background: var(--fb-card); border-radius: 12px; padding: 10px 12px 10px 14px;
+.af-card { text-align: left; width: 100%; border: 0; cursor: pointer; background: var(--fb-card); border-radius: 12px; padding: 9px 10px 9px 12px; flex: 0 0 auto;
   box-shadow: var(--fb-sombra); position: relative; transition: transform .15s var(--fb-ease), box-shadow .15s var(--fb-ease); }
 .af-card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--st); }
 .af-card:hover { transform: translateY(-1px); box-shadow: var(--fb-sombra-lg); }
 .af-card .af-cli { display: block; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.af-card .af-linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 3px; font-size: 11.5px; color: var(--fb-suave-2); }
+.af-card .af-linha > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-card .af-linha i { margin-right: 3px; }
+.af-col .af-card .af-linha { font-size: 11px; gap: 2px 6px; }
+.af-col .af-card .af-linha .fa-hashtag { width: auto; margin-right: 1px; }
+.af-card .af-linha { display: flex; gap: 2px 8px; align-items: center; flex-wrap: wrap; margin-top: 3px; font-size: 11.5px; color: var(--fb-suave-2); }
 .af-card .af-linha i { width: 12px; text-align: center; color: var(--fb-suave); }
 .af-card .af-plano { display: block; font-size: 12px; color: var(--fb-suave-2); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-card .af-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .af-card .af-sup { background: color-mix(in srgb, var(--fb-azul) 14%, transparent); color: var(--fb-azul); }
+
+/* Botão "Agendadas para hoje" e a agenda do dia */
+.af-hoje { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 14px; font-size: 14.5px; font-weight: 700;
+  color: #fff !important; text-decoration: none !important; background: linear-gradient(135deg, #FF6B35, #E0352B); box-shadow: 0 6px 18px rgba(224,53,43,.32); transition: transform .15s, box-shadow .15s; }
+.af-hoje:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(224,53,43,.4); }
+.af-hoje b { min-width: 34px; text-align: center; font-size: 17px; font-weight: 800; line-height: 1; padding: 7px 9px; border-radius: 10px; background: #fff; color: #C4301C; font-variant-numeric: tabular-nums; }
+.af-hoje.tem::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 0 rgba(224,53,43,.5); animation: af-pulso 2.2s ease-out 3; pointer-events: none; }
+@keyframes af-pulso { to { box-shadow: 0 0 0 14px rgba(224,53,43,0); } }
+@media (prefers-reduced-motion: reduce) { .af-hoje.tem::after { animation: none; } }
+.af-agenda-cab { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; margin-bottom: 14px; }
+.af-agenda-cab h2 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+.af-agenda-cab p { margin: 2px 0 0; font-size: 13px; color: var(--fb-suave-2); }
+.af-agenda-nav { display: flex; gap: 6px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+.af-agenda-nav .fb-campo { width: auto; }
+.af-loja { margin-bottom: 16px; }
+.af-loja h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--fb-suave-2); display: flex; align-items: center; gap: 8px; }
+.af-loja h3 b { font-size: 12px; padding: 1px 8px; border-radius: 980px; background: var(--fb-campo-2); color: var(--fb-texto); }
+.af-loja-itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+
+/* Topo enxuto: os filtros ficam atrás do botão também no computador, para o quadro começar mais cedo */
+#af { padding: 16px 18px 18px; }
+#af .af-ferramentas, #af .af-ativos { margin-bottom: 10px; }
+#af .af-kpi > div span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#af .af-kpi > div { min-width: 0; }
+#af .fb-cab { margin-bottom: 8px; align-items: center; }
+#af .fb-filtro-toggle { display: inline-flex; }
+#af .fb-filtros-painel:not(.aberto) { display: none; }
+.af-barra-carteiras { flex-direction: row; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; gap: 6px 12px; }
+.af-barra-carteiras .af-chip { padding: 5px 6px 5px 10px; font-size: 12px; }
+.af-barra-carteiras .af-chip b { font-size: 11px; padding: 1px 7px; }
+.af-barra-carteiras .af-chips { gap: 6px; }
+.af-lib-det { margin-bottom: 10px; }
+.af-lib-det > summary { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--fb-suave-2); cursor: pointer; list-style: none; }
+.af-lib-det > summary::-webkit-details-marker { display: none; }
+.af-lib-det.on > summary i:first-child { color: var(--fb-verde); }
+.af-lib-det[open] > summary { margin-bottom: 8px; }
 
 /* Painel da ficha */
 .af-fundo { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 9990; opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -126,7 +176,11 @@
 .af-carregando i { animation: fb-girar 1s linear infinite; font-size: 20px; }
 @media (max-width: 640px) {
   .fb { padding: 16px 12px 30px; }
-  .af-col { flex-basis: 84vw; max-width: 84vw; max-height: none; }
+  .af-quadro { scroll-snap-type: x mandatory; height: calc(100vh - 120px); }
+  .af-col, .af-col.fina { flex: 0 0 84vw; min-width: 84vw; }
+  .af-hoje { flex: 1 1 100%; justify-content: space-between; }
+  .af-agenda-nav { margin-left: 0; }
+  .af-loja-itens { grid-template-columns: 1fr; }
   .af-dados { grid-template-columns: 1fr; }
   .af-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .af-kpi-total { grid-column: 1 / -1; }
@@ -152,9 +206,14 @@
         {% else %}As fibras da {{ minha_loja|default:"sua loja" }}. Clique numa venda para ver os detalhes ou tratar.{% endif %}
       </p>
     </div>
+    <a class="af-hoje {% if agendadas_hoje %}tem{% endif %}" href="{{ url_agenda_hoje }}" data-agenda-hoje>
+      <span><i class="fas fa-calendar-day"></i> Agendadas para hoje</span><b>{{ agendadas_hoje }}</b>
+    </a>
   </div>
 
   {% if superadmin %}
+  <details class="af-lib-det {% if liberado_gerentes %}on{% endif %}">
+  <summary><i class="fas {% if liberado_gerentes %}fa-lock-open{% else %}fa-lock{% endif %}"></i> {% if liberado_gerentes %}Liberado para os gerentes{% else %}Bloqueado para os gerentes{% endif %} · gerenciar <i class="fas fa-chevron-down"></i></summary>
   <div class="fb-card af-lib {% if liberado_gerentes %}on{% endif %}">
     <span class="af-lib-ico"><i class="fas {% if liberado_gerentes %}fa-lock-open{% else %}fa-lock{% endif %}"></i></span>
     <div class="af-lib-txt">
@@ -179,6 +238,7 @@
       {% endif %}
     </form>
   </div>
+  </details>
   {% endif %}
 
   {% if mostra_carteiras %}
@@ -190,7 +250,7 @@
       {% for c in carteiras %}
       <a class="af-chip {% if c.ativo %}on{% endif %}" href="{{ c.url }}" data-carteira="{{ c.id }}"
          title="{% if c.coordenacao %}Coordenação: {{ c.coordenacao }} · {% endif %}{{ c.pdvs|length }} loja{{ c.pdvs|length|pluralize }}">
-        <span class="af-chip-txt"><span>{{ c.nome }}</span>{% if c.coordenacao and superadmin %}<small>{{ c.coordenacao|title|truncatechars:26 }}</small>{% endif %}</span><b>{{ c.total }}</b></a>
+        <span class="af-chip-txt"><span>{{ c.nome }}</span></span><b>{{ c.total }}</b></a>
       {% endfor %}
       {% if tem_sem_carteira %}
       <a class="af-chip leve {% if carteira == 'sem' %}on{% endif %}" href="{{ url_sem_carteira }}" title="Lojas de Fibras que não estão em nenhuma carteira do Quadro de HC">
@@ -212,6 +272,7 @@
   </div>
 
   <form method="get" class="fb-card fb-filtros-painel af-filtros" id="afFiltros" aria-label="Filtros">
+    {% if agenda %}<input type="hidden" name="agenda" value="{{ agenda.dia|date:'Y-m-d' }}">{% endif %}
     {% if carteira %}<input type="hidden" name="carteira" value="{{ carteira }}">{% endif %}
     {% if busca %}<input type="hidden" name="q" value="{{ busca }}">{% endif %}
     <div class="fb-filtros">
@@ -249,10 +310,39 @@
   </div>
   {% endif %}
 
+  {% if agenda %}
+  <section id="af-agenda" data-dia="{{ agenda.dia|date:'Y-m-d' }}">
+    <div class="fb-card af-agenda-cab">
+      <div>
+        <h2><i class="fas fa-calendar-day" style="color:var(--fb-pri)"></i> Agenda de {% if agenda.quando %}{{ agenda.quando }}, {% endif %}{{ agenda.dia|date:"d/m/Y" }}</h2>
+        <p>{{ agenda.semana|capfirst }} · <b>{{ agenda.total }}</b> agendada{{ agenda.total|pluralize }}{% if agenda.total %} · {{ agenda.a_instalar }} a instalar{% if agenda.instaladas %} · {{ agenda.instaladas }} já instalada{{ agenda.instaladas|pluralize }}{% endif %}{% if agenda.canceladas %} · {{ agenda.canceladas }} cancelada{{ agenda.canceladas|pluralize }}{% endif %}{% endif %} · vendas de qualquer mês</p>
+      </div>
+      <div class="af-agenda-nav">
+        <a class="fb-btn leve pequeno" href="{{ agenda.url_ontem }}" aria-label="Dia anterior"><i class="fas fa-chevron-left"></i></a>
+        <form method="get" id="af-form-dia">
+          {% for k, v in request.GET.items %}{% if k != 'agenda' and k != 'ver' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+          <input type="date" name="agenda" class="fb-campo" value="{{ agenda.dia|date:'Y-m-d' }}" aria-label="Dia da agenda" required>
+        </form>
+        <a class="fb-btn leve pequeno" href="{{ agenda.url_amanha }}" aria-label="Próximo dia"><i class="fas fa-chevron-right"></i></a>
+        <a class="fb-btn primario pequeno" href="{{ agenda.url_quadro }}"><i class="fas fa-table-columns"></i> Voltar ao quadro</a>
+      </div>
+    </div>
+    {% for l in agenda.lojas %}
+    <div class="af-loja">
+      <h3><i class="fas fa-store"></i>{{ l.nome }} <b>{{ l.itens|length }}</b></h3>
+      <div class="af-loja-itens">
+        {% for f in l.itens %}{% include 'acompanhamento_fibras/_cartao.html' with com_status=True com_loja=False %}{% endfor %}
+      </div>
+    </div>
+    {% empty %}
+    <div class="fb-card af-vazio"><i class="fas fa-calendar-xmark"></i><b>Nenhuma instalação agendada para {{ agenda.dia|date:"d/m/Y" }}{% if filtros_ativos %} com estes filtros{% endif %}.</b></div>
+    {% endfor %}
+  </section>
+  {% else %}
   <div class="af-resumo" aria-label="Resumo das vendas filtradas">
     <div class="af-kpi af-kpi-total">
       <span class="af-kpi-ico"><i class="fas fa-network-wired"></i></span>
-      <div><b>{{ total }}</b><span>venda{{ total|pluralize }} · {% if periodo_ativo %}{{ periodo_rotulo }}{% else %}todo o período{% endif %}</span></div>
+      <div><b>{{ total }}</b><span title="{% if periodo_ativo %}{{ periodo_rotulo }}{% endif %}">venda{{ total|pluralize }} · {% if periodo_ativo %}{{ periodo_rotulo }}{% else %}todo o período{% endif %}</span></div>
     </div>
     {% for r in resumo %}
     <div class="af-kpi" data-grupo="{{ r.chave }}">
@@ -278,27 +368,13 @@
   <div class="af-quadro" id="af-quadro" {% if not total %}hidden{% endif %}>
     {% for col in colunas %}
     <section class="af-col" data-st="{{ col.chave }}" id="af-col-{{ col.chave }}" aria-label="{{ col.rotulo }}">
-      <header class="af-col-cab">
-        <span class="st-ponto"></span><h3 title="{{ col.rotulo }}">{{ col.rotulo }}</h3><span class="af-n">{{ col.total }}</span>
+      <button type="button" class="af-col-cab" aria-expanded="true" title="{{ col.rotulo }} · {{ col.total }} — clique para recolher ou abrir">
+        <span class="st-ponto"></span><h3>{{ col.rotulo }}</h3><i class="fas fa-left-right af-seta" aria-hidden="true"></i><span class="af-n">{{ col.total }}</span>
         <span class="af-col-pct" aria-hidden="true"><span style="width: {{ col.pct }}%"></span></span>
-      </header>
+      </button>
       <div class="af-col-corpo">
         {% for f in col.itens %}
-        <button type="button" class="af-card" data-st="{{ f.status }}" data-id="{{ f.id }}">
-          <span class="af-cli">{{ f.cliente|default:"Cliente sem nome" }}</span>
-          <span class="af-linha"><span><i class="fas fa-hashtag"></i>{{ f.numero_da_venda }}</span>{% if f.data_da_venda %}<span><i class="fas fa-calendar"></i>{{ f.data_da_venda|date:"d/m/y" }}</span>{% endif %}</span>
-          {% if f.plano %}<span class="af-plano">{{ f.plano }}</span>{% endif %}
-          <span class="af-linha">
-            {% if superadmin %}<span><i class="fas fa-store"></i>{{ f.pdv|default:"—" }}</span>{% endif %}
-            {% if f.vendedor %}<span><i class="fas fa-user"></i>{{ f.vendedor|truncatechars:22 }}</span>{% endif %}
-          </span>
-          {% if f.data_agendamento or f.suporte_aberto %}
-          <span class="af-tags">
-            {% if f.data_agendamento %}<span class="fb-tag manual"><i class="fas fa-calendar-check"></i>{{ f.data_agendamento|date:"d/m" }}</span>{% endif %}
-            {% if f.suporte_aberto %}<span class="fb-tag af-sup" title="Suporte aberto"><i class="fas fa-headset"></i>{{ f.suporte_aberto }}</span>{% endif %}
-          </span>
-          {% endif %}
-        </button>
+        {% include 'acompanhamento_fibras/_cartao.html' with com_loja=superadmin %}
         {% empty %}
         <div class="af-col-vazia"><i class="fas fa-check"></i> Nenhuma venda aqui</div>
         {% endfor %}
@@ -309,6 +385,7 @@
     </section>
     {% endfor %}
   </div>
+  {% endif %}
 </div>
 
 <div class="af-fundo" id="af-fundo"></div>
@@ -458,9 +535,63 @@
       });
   }
 
-  document.getElementById('af-quadro').addEventListener('click', function (e) {
+  document.getElementById('af').addEventListener('click', function (e) {
     var c = e.target.closest('.af-card'); if (c) abrir(c.dataset.id);
   });
+  var dia = document.querySelector('#af-form-dia input[name=agenda]');
+  if (dia) dia.addEventListener('change', function () { if (dia.value) dia.form.submit(); });
+
+  // Encaixe do quadro: ocupa o resto da tela e recolhe as colunas que não cabem lado a lado.
+  var quadro = document.getElementById('af-quadro');
+  if (quadro) {
+    var LARG = 168, FINA = 44, VAO = 8, CHAVE = 'af-colunas';
+    var colunas = [].slice.call(quadro.querySelectorAll('.af-col'));
+    var escolhas = {};
+    try { escolhas = JSON.parse(localStorage.getItem(CHAVE) || '{}') || {}; } catch (e) { /* sem armazenamento */ }
+    var total = function (c) { return parseInt(c.querySelector('.af-n').textContent, 10) || 0; };
+    var encerrada = function (c) { return c.dataset.st === 'cancelado' ? 2 : c.dataset.st === 'instalado' ? 1 : 0; };
+    var alvoUrl = function () { return (location.hash || '').replace('#af-col-', ''); };
+    var ajustar = function () {
+      var celular = window.innerWidth <= 640;
+      var topo = quadro.getBoundingClientRect().top + window.scrollY;
+      if (celular) quadro.style.removeProperty('--af-alt');
+      else quadro.style.setProperty('--af-alt', Math.max(420, window.innerHeight - topo - 20) + 'px');
+      var finas = {};
+      if (!celular) {
+        colunas.forEach(function (c) { if (escolhas[c.dataset.st] === 'fina' && c.dataset.st !== alvoUrl()) finas[c.dataset.st] = 1; });
+        // Ordem para recolher: vazias, canceladas, instaladas e depois as com menos vendas. A que a pessoa abriu fica.
+        var fila = colunas.filter(function (c) { return !finas[c.dataset.st] && escolhas[c.dataset.st] !== 'aberta' && c.dataset.st !== alvoUrl(); })
+          .sort(function (a, b) { return (total(a) ? 1 : 0) - (total(b) ? 1 : 0) || encerrada(b) - encerrada(a) || total(a) - total(b); });
+        var largura = function () {
+          var n = Object.keys(finas).length;
+          return (colunas.length - n) * LARG + n * FINA + (colunas.length - 1) * VAO + 4;
+        };
+        while (largura() > quadro.clientWidth && fila.length) finas[fila.shift().dataset.st] = 1;
+        if (Object.keys(finas).length === colunas.length) delete finas[colunas[0].dataset.st];
+      }
+      colunas.forEach(function (c) {
+        var fina = !!finas[c.dataset.st];
+        c.classList.toggle('fina', fina);
+        c.querySelector('.af-col-cab').setAttribute('aria-expanded', fina ? 'false' : 'true');
+      });
+    };
+    quadro.addEventListener('click', function (e) {
+      var cab = e.target.closest('.af-col-cab'); if (!cab || window.innerWidth <= 640) return;
+      var col = cab.parentNode, abrirCol = col.classList.contains('fina');
+      escolhas[col.dataset.st] = abrirCol ? 'aberta' : 'fina';
+      try { localStorage.setItem(CHAVE, JSON.stringify(escolhas)); } catch (err) { /* sem armazenamento */ }
+      ajustar();
+      if (abrirCol) col.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    });
+    ajustar();
+    window.addEventListener('resize', ajustar);
+    window.addEventListener('hashchange', ajustar);
+    window.addEventListener('load', ajustar);
+    if (window.ResizeObserver) {  // o menu lateral abre/fecha e o painel de filtros empurra o quadro
+      var ultima = 0;
+      new ResizeObserver(function () { var h = document.getElementById('af').clientWidth + ':' + quadro.offsetTop; if (h !== ultima) { ultima = h; ajustar(); } }).observe(document.getElementById('af'));
+    }
+  }
   painel.addEventListener('click', function (e) {
     var chat = e.target.closest('[data-chat]'); if (chat) { abrirChat(chat.dataset.chat); return; }
     if (e.target.closest('#af-enviar')) { enviar(); return; }

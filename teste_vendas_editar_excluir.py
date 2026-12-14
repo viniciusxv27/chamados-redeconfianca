@@ -352,11 +352,21 @@ r = editar(venda, motivo='plano era controle', **{f's{alta.pk}_plano': str(ctrl.
 alta.refresh_from_db()
 t('plano trocado: valor segue o plano e delta recalculado', r.status_code == 302 and alta.plano == ctrl
   and alta.valor_plano == D('79.90') and alta.delta == D('79.90') and alta.segmentacao == 'CONTROLE', (alta.valor_plano, alta.delta))
+from django.utils import timezone as _tz  # noqa: E402
+_dia = _tz.localdate() + __import__('datetime').timedelta(days=3)
+r = editar(venda, motivo='fibra sem o dia', **{f's{alta.pk}_plano': str(fibra.pk), f's{alta.pk}_ordem': 'ORD-12345'})
+t('virou alta de fibra: pede o dia da instalação', r.status_code == 200 and 'dia da instalação' in r.content.decode())
 r = editar(venda, motivo='fibra na mesma venda', **{f's{alta.pk}_plano': str(fibra.pk), f's{alta.pk}_ordem': 'ORD-12345',
+                                                    f's{alta.pk}_instalacao': _dia.isoformat(),
                                                     f's{alta.pk}_valor_anterior': '50'})
 alta.refresh_from_db()
 t('fibra com ordem e valor anterior: delta = plano − anterior', r.status_code == 302 and alta.numero_ordem == 'ORD-12345'
   and alta.delta == D('69.90'), (alta.numero_ordem, alta.delta))
+t('dia da instalação gravado e no histórico', alta.data_instalacao == _dia and RegistroAlteracao.objects.filter(
+    venda_id=venda.pk, campo='data_instalacao', depois=f'{_dia:%d/%m/%Y}').exists(), alta.data_instalacao)
+type(alta).objects.filter(pk=alta.pk).update(data_instalacao=None)
+r = editar(venda, motivo='venda antiga, sem o dia', cliente_nome='Zz Antiga Fibra', **{f's{alta.pk}_instalacao': ''})
+t('fibra lançada antes do campo continua editável', r.status_code == 302, r.status_code)
 r = editar(venda, motivo='era portabilidade da Tim', **{f's{alta.pk}_plano': str(pos.pk), f's{alta.pk}_portabilidade': '1',
                                                         f's{alta.pk}_operadora': 'TIM'})
 alta.refresh_from_db()

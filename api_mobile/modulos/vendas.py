@@ -382,6 +382,7 @@ def venda(request, pk):
             'plano_anterior': s.plano_anterior_nome or None, 'valor_anterior': _num(s.valor_anterior),
             'delta': _num(s.delta), 'linha': s.numero_acesso or None, 'status': s.status_servico or None,
             'portabilidade': s.portabilidade, 'numero_fake': s.numero_fake,
+            'data_instalacao': s.data_instalacao.isoformat() if s.data_instalacao else None,
         } for s in v.servicos.all()],
         'pagamentos': [{'forma': pg.get_forma_display(), 'valor': _num(pg.valor), 'parcelas': pg.parcelas}
                        for pg in v.pagamentos.all()],

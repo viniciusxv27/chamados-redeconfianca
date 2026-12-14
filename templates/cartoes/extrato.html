@@ -247,6 +247,9 @@
                 {% if g.mercadinho %}<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold align-middle" title="Compra para o Mercadinho de C$"><i class="fas fa-store mr-0.5"></i>Mercadinho</span>{% endif %}
               </p>
               {% if g.descricao %}<p class="text-[11px] text-gray-500 truncate max-w-sm" title="{{ g.descricao }}">{{ g.descricao }}</p>{% endif %}
+              {% if g.mercadinho %}{% with m=g.resumo_resgates %}{% if m %}
+              <p class="text-[11px] text-amber-800 mt-0.5 max-w-sm" data-resgates="{{ m.numeros|join:',' }}"><i class="fas fa-user-tag mr-0.5"></i>{{ m.compradores|join:", " }} · compra{{ m.numeros|length|pluralize }} {% for n in m.numeros %}#{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %} · C$ {{ m.confiancas|floatformat:"-2g" }} = <span class="font-semibold text-emerald-700">R$ {{ m.reais|floatformat:"2g" }}</span></p>
+              {% endif %}{% endwith %}{% endif %}
               {% if g.itens %}
               <details class="mt-1 group">
                 <summary class="cursor-pointer select-none text-[11px] font-semibold text-purple-700 hover:text-purple-900 list-none">

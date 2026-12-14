@@ -79,6 +79,8 @@ export type ServicoRascunho = {
   novo_titular_nome: string;
   numero_novo: string;
   numero_ordem: string;
+  /** Alta de fibra: dia da instalação (AAAA-MM-DD); '' nos demais. */
+  data_instalacao: string;
   portabilidade: boolean;
   operadora_origem: string;
 };

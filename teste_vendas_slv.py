@@ -347,24 +347,41 @@ try:
                 'servicos': [{'tipo': 'REATIVACAO', 'plano_id': pos.id, 'portabilidade': True, 'operadora_origem': 'OI'}]})
     t('portabilidade só vale para Alta', not j.get('ok') or not VendaServico.objects.get(venda_id=j['id']).portabilidade, j)
     print('== FIBRA: NÚMERO DA ORDEM (10/11) ==')
+    from datetime import timedelta as _td
+    from django.utils import timezone as _tz
+    AMANHA = (_tz.localdate() + _td(days=1)).isoformat()
     fibra_plano = Plano.objects.create(nome='ZZ Fibra 500MB', segmentacao='FIBRA', valor=D('99.90'))
     j = vender({'cliente': {'cpf': CPF, 'nome': 'Zz Cliente Teste'}, 'linhas': ['27998765432'],
                 'servicos': [{'tipo': 'ALTA', 'plano_id': fibra_plano.id}]})
     t('fibra sem número da ordem é recusada', not j['ok'] and 'número da ordem' in ' '.join(j['erros']), j)
     j = vender({'cliente': {'cpf': CPF, 'nome': 'Zz Cliente Teste'}, 'linhas': ['27998765432'],
-                'servicos': [{'tipo': 'ALTA', 'plano_id': fibra_plano.id, 'numero_ordem': 'ordem<script>'}]})
+                'servicos': [{'tipo': 'ALTA', 'plano_id': fibra_plano.id, 'numero_ordem': 'ordem<script>', 'data_instalacao': AMANHA}]})
     t('número da ordem com caractere estranho é recusado', not j['ok'])
     j = vender({'cliente': {'cpf': CPF, 'nome': 'Zz Cliente Teste'}, 'linhas': ['27998765432'],
-                'servicos': [{'tipo': 'ALTA', 'plano_id': fibra_plano.id, 'numero_ordem': ' 8037 382808 '}]})
+                'servicos': [{'tipo': 'ALTA', 'plano_id': fibra_plano.id, 'numero_ordem': ' 8037 382808 ', 'data_instalacao': AMANHA}]})
     sf = VendaServico.objects.get(venda_id=j['id']) if j.get('ok') else None
     t('fibra com ordem grava o número (sem espaços)', sf and sf.numero_ordem == '8037382808', j)
     if sf:
+        t('e o dia da instalação', sf.data_instalacao and sf.data_instalacao.isoformat() == AMANHA, sf.data_instalacao)
+        t('detalhe mostra o dia da instalação', f'instalação {sf.data_instalacao:%d/%m/%Y}' in cv.get(f'/vendas/{j["id"]}/').content.decode())
+        for valor, o_que in (('', 'sem o dia'), ((_tz.localdate() - _td(days=1)).isoformat(), 'com dia que já passou'),
+                             ('31/02/2027', 'com data inválida'), ('2099-01-01', 'com ano absurdo')):
+            jx = vender({'cliente': {'cpf': CPF, 'nome': 'Zz Cliente Teste'}, 'linhas': ['27998765432'],
+                         'servicos': [{'tipo': 'ALTA', 'plano_id': fibra_plano.id, 'numero_ordem': '8037382809', 'data_instalacao': valor}]})
+            t(f'alta de fibra {o_que} é recusada', not jx['ok'] and 'dia da instalação' in ' '.join(jx['erros']), jx)
+        jx = vender({'cliente': {'cpf': CPF, 'nome': 'Zz Cliente Teste'}, 'linhas': ['27998765432'],
+                     'servicos': [{'tipo': 'TROCA_PLANO', 'plano_id': fibra_plano.id, 'numero_ordem': '8037382810', 'sem_plano': True}]})
+        t('troca de plano para fibra não pede o dia', jx.get('ok') or 'dia da instalação' not in ' '.join(jx.get('erros', [])), jx)
+        if jx.get('ok'):
+            Venda.objects.filter(pk=jx['id']).delete()  # os filtros adiante contam as vendas
         t('detalhe da venda mostra a ordem', 'ordem 8037382808' in cv.get(f'/vendas/{j["id"]}/').content.decode())
     j = vender({'cliente': {'cpf': CPF, 'nome': 'Zz Cliente Teste'}, 'linhas': ['27998765432'],
-                'servicos': [{'tipo': 'ALTA', 'plano_id': pos.id, 'numero_ordem': '999999'}]})
+                'servicos': [{'tipo': 'ALTA', 'plano_id': pos.id, 'numero_ordem': '999999', 'data_instalacao': AMANHA}]})
+    t('fora da fibra o dia não é gravado', j.get('ok') and VendaServico.objects.get(venda_id=j['id']).data_instalacao is None, j)
     t('fora da fibra a ordem não é exigida nem gravada', j.get('ok') and VendaServico.objects.get(venda_id=j['id']).numero_ordem == '', j)
     h = cv.get('/vendas/nova/').content.decode()
-    t('formulário tem o campo da ordem de fibra', 'campoOrdemFibra' in h and 'data-f="numero_ordem"' in h)
+    t('formulário tem o campo da ordem de fibra', 'campoOrdemFibra' in h and 'data-f="numero_ordem"' in h
+      and 'data-f="data_instalacao"' in h)
     h = cv.get('/vendas/nova/').content.decode()
     t('formulário tem o campo de portabilidade', 'campoPortabilidade' in h and "['OUTROS', 'Outros']" in h)
 

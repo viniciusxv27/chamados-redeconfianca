@@ -11,6 +11,7 @@ Referências entre colchetes apontam para os requisitos do documento.
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import transaction
@@ -644,11 +645,39 @@ def criar_produto(venda, i, usuario, plano_anterior_nome=''):
         valor_venda=i['final'], valor_editado=i['editado'], editado_por=usuario if i['editado'] else None)
 
 
-def registrar_venda(dados, usuario, loja, vendedor=None):
+def ler_data_instalacao(valor, rotulo, erros, obrigatoria=True, desde=None):
+    """O dia da instalação da fibra (AAAA-MM-DD) ou None, com o erro em ``erros``.
+
+    ``desde``: a partir de que dia vale (hoje no lançamento; o dia da venda na edição).
+    """
+    texto = str(valor or '').strip()
+    if not texto:
+        if obrigatoria:
+            erros.append(f'{rotulo}: alta de fibra — informe o dia da instalação.')
+        return None
+    try:
+        dia = date.fromisoformat(texto[:10])
+    except ValueError:
+        erros.append(f'{rotulo}: dia da instalação inválido.')
+        return None
+    desde = desde or timezone.localdate()
+    if hasattr(desde, 'hour'):
+        desde = timezone.localdate(desde) if timezone.is_aware(desde) else desde.date()
+    if dia < desde:
+        erros.append(f'{rotulo}: o dia da instalação não pode ser antes de {desde:%d/%m/%Y}.')
+        return None
+    if dia > timezone.localdate() + timedelta(days=366):
+        erros.append(f'{rotulo}: confira o ano do dia da instalação ({dia:%d/%m/%Y}).')
+        return None
+    return dia
+
+
+def registrar_venda(dados, usuario, loja, vendedor=None, exige_instalacao=True):
     """Valida e grava a venda inteira (cliente, produtos, serviços). Tudo ou nada.
 
     ``dados`` é o JSON da tela. Erros vão juntos em ``VendaInvalida`` — o
     vendedor vê tudo que falta de uma vez, não um erro por envio.
+    ``exige_instalacao=False``: o app já publicado, que ainda não tem o campo do dia da instalação.
     """
     from .models import (ConfiguracaoVendas, ItemPreco, PagamentoVenda, Plano, PlanoForaPortfolio, ServicoAdicional, Venda,
                          VendaProduto, VendaServico)
@@ -721,7 +750,7 @@ def registrar_venda(dados, usuario, loja, vendedor=None):
         reg = dict(tipo=tipo, rotulo=rotulo, plano=None, plano_anterior=None, segmentacao='', valor_anterior=None,
                    adicional=None, serial='', novo_titular_cpf='', novo_titular_nome='', numero_novo='',
                    ativacao=False, valor=ZERO, fora=None, sem_plano=False, portabilidade=False, operadora='',
-                   numero_ordem='')
+                   numero_ordem='', data_instalacao=None)
         if tipo in ('ALTA', 'REATIVACAO', 'TROCA_PLANO', 'MIGRACAO', 'TROCA_SIMCARD', 'TROCA_TITULARIDADE'):
             plano = Plano.objects.filter(pk=s.get('plano_id')).first() if str(s.get('plano_id') or '').isdigit() else None
             if plano is None:
@@ -739,6 +768,9 @@ def registrar_venda(dados, usuario, loja, vendedor=None):
                 elif not re.fullmatch(r'[0-9A-Za-z./-]{4,40}', ordem):
                     erros.append(f'{rotulo}: número da ordem inválido (use só letras e números).')
                 reg['numero_ordem'] = ordem
+                if tipo == 'ALTA':
+                    reg['data_instalacao'] = ler_data_instalacao(
+                        s.get('data_instalacao'), rotulo, erros, obrigatoria=exige_instalacao)
         # Plano que o cliente tem e a Vivo não vende mais: vale como plano anterior (27/10/2026).
         fora = (PlanoForaPortfolio.objects.filter(pk=s.get('plano_fora_id')).first()
                 if tipo in TIPOS_COM_PLANO_FORA and str(s.get('plano_fora_id') or '').isdigit() else None)
@@ -838,7 +870,8 @@ def registrar_venda(dados, usuario, loja, vendedor=None):
                 novo_titular_nome=s['novo_titular_nome'],
                 numero_anterior=(linhas_cliente[0] if s['tipo'] == 'TROCA_NUMERO' and linhas_cliente else ''),
                 numero_novo=s['numero_novo'], portabilidade=s['portabilidade'],
-                operadora_origem=s['operadora'], numero_ordem=s['numero_ordem'])
+                operadora_origem=s['operadora'], numero_ordem=s['numero_ordem'],
+                data_instalacao=s['data_instalacao'])
             if s['plano'] and s['tipo'] != 'TROCA_TITULARIDADE':
                 ultimo_plano = s['plano']
             if s['tipo'] == 'TROCA_NUMERO':

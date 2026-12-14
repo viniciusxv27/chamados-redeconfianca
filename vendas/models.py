@@ -285,6 +285,8 @@ class VendaServico(models.Model):
     # Venda de fibra (plano da segmentação "Fibra e TV"): o número da ordem é obrigatório (10/11/2026).
     numero_ordem = models.CharField(max_length=40, blank=True, default='', db_default='',
                                     verbose_name='Número da ordem (fibra)')
+    # Alta de "Fibra e TV": o dia marcado para a instalação é obrigatório (14/12/2026).
+    data_instalacao = models.DateField(null=True, blank=True, verbose_name='Dia da instalação (fibra)')
     operadora_origem = models.CharField(max_length=10, blank=True, default='', db_default='', choices=OPERADORAS,
                                         verbose_name='Operadora de origem')
     d1_excluido = models.BooleanField(default=False, db_default=False, verbose_name='Excluído no D-1')

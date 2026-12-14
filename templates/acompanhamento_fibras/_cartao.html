@@ -1,0 +1,15 @@
+<button type="button" class="af-card" data-st="{{ f.status }}" data-id="{{ f.id }}">
+  <span class="af-cli" title="{{ f.cliente|default:'' }}">{{ f.cliente|default:"Cliente sem nome" }}</span>
+  <span class="af-linha"><span><i class="fas fa-hashtag"></i>{{ f.numero_da_venda }}</span>{% if f.data_da_venda %}<span><i class="fas fa-calendar"></i>{{ f.data_da_venda|date:"d/m/y" }}</span>{% endif %}</span>
+  {% if f.plano %}<span class="af-plano">{{ f.plano }}</span>{% endif %}
+  <span class="af-linha">
+    {% if com_loja %}<span><i class="fas fa-store"></i>{{ f.pdv|default:"—" }}</span>{% endif %}
+    {% if f.vendedor %}<span><i class="fas fa-user"></i>{{ f.vendedor|truncatechars:22 }}</span>{% endif %}
+  </span>
+  {% if com_status or f.data_agendamento or f.suporte_aberto %}
+  <span class="af-tags">
+    {% if com_status %}<span class="st-pill" data-st="{{ f.status }}">{{ f.get_status_display }}</span>{% elif f.data_agendamento %}<span class="fb-tag manual"><i class="fas fa-calendar-check"></i>{{ f.data_agendamento|date:"d/m" }}</span>{% endif %}
+    {% if f.suporte_aberto %}<span class="fb-tag af-sup" title="Suporte aberto"><i class="fas fa-headset"></i>{{ f.suporte_aberto }}</span>{% endif %}
+  </span>
+  {% endif %}
+</button>

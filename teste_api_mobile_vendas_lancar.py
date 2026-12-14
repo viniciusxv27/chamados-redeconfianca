@@ -19,6 +19,10 @@ import redeconfianca.settings as _cfg  # noqa: E402
 _cfg.CACHES = {n: {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': f'teste-{n}'} for n in _cfg.CACHES}
 django.setup()
 
+# A liberação "todas as lojas" do portal real (14/12/2026) não pode mudar o resultado do teste.
+import vendas.permissions as _vp  # noqa: E402
+_vp.chaves_das_lojas = lambda *a, **k: set()
+
 from django.conf import settings
 from django.core.cache import caches
 
@@ -204,6 +208,23 @@ try:
     r = cl.post(f'{L}/', payload(imei_app), content_type='application/json')
     t('venda gravada: 201 com o id', r.status_code == 201 and r.json().get('id'), r.content[:500])
     v_app = Venda.objects.filter(pk=r.json().get('id')).first()
+
+    print('\n== DIA DA INSTALAÇÃO (14/12/2026) ==')
+    from datetime import timedelta as _td
+    from django.utils import timezone as _tz
+    pf = type(plano).objects.create(nome='ZZ Fibra App', segmentacao='FIBRA', valor='99.90')
+    def alta_fibra(**extra):
+        return dict(payload(imei_novo()), produtos=[], desconto_pix='', pagamentos=[{'forma': 'PIX', 'valor': '99,90', 'nsu': '', 'parcelas': ''}],
+                    servicos=[{'tipo': 'ALTA', 'plano_id': pf.pk, 'numero_ordem': '8037382811', **extra}])
+    r = cl.post(f'{L}/', alta_fibra(), content_type='application/json')
+    t('app já publicado (sem o campo) continua vendendo fibra', r.status_code == 201, r.content[:300])
+    r = cl.post(f'{L}/', alta_fibra(data_instalacao=''), content_type='application/json')
+    t('app novo sem o dia: 400 na etapa de serviços', r.status_code == 400
+      and any('dia da instalação' in x for x in r.json()['etapas'].get('servicos', [])), r.content[:300])
+    dia = (_tz.localdate() + _td(days=2)).isoformat()
+    r = cl.post(f'{L}/', alta_fibra(data_instalacao=dia), content_type='application/json')
+    gravado = Venda.objects.get(pk=r.json()['id']).servicos.first() if r.status_code == 201 else None
+    t('app novo com o dia grava', gravado and gravado.data_instalacao.isoformat() == dia, r.content[:300])
 
     web = Client()
     web.force_login(lia)

@@ -149,7 +149,11 @@ def _gravar(request):
         return Response({'erro': '\n'.join(erros), 'erros': erros, 'etapas': {'cliente': erros}},
                         status=status.HTTP_400_BAD_REQUEST)
     try:
-        venda = slv.registrar_venda(dados, request.user, loja, vendedor)
+        # A versão publicada do app não tem o campo "dia da instalação": sem a chave, a venda passa sem ele
+        # (a loja completa na edição). A versão nova manda a chave sempre, e aí é obrigatório como na web.
+        servicos = [s for s in (dados.get('servicos') or []) if isinstance(s, dict)]
+        conhece = any('data_instalacao' in s for s in servicos)
+        venda = slv.registrar_venda(dados, request.user, loja, vendedor, exige_instalacao=conhece)
     except slv.VendaInvalida as exc:
         return _invalido(exc.erros)
     return Response({'ok': True, 'id': venda.pk, 'url_web': f'/vendas/{venda.pk}/'}, status=status.HTTP_201_CREATED)

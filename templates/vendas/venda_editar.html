@@ -168,6 +168,7 @@ recalcula o que é derivado; cada campo que mudar vai para o histórico com o mo
                 <div><label class="vd-rotulo">Valor do plano (R$)</label><input name="s{{ s.id }}_valor" value="{{ s.valor }}" inputmode="decimal" class="vd-campo tabular"></div>
                 <div><label class="vd-rotulo">Valor anterior (R$)</label><input name="s{{ s.id }}_valor_anterior" value="{{ s.valor_anterior }}" inputmode="decimal" class="vd-campo tabular"></div>
                 <div><label class="vd-rotulo">Nº da ordem (fibra)</label><input name="s{{ s.id }}_ordem" value="{{ s.ordem }}" maxlength="40" class="vd-campo"></div>
+                <div><label class="vd-rotulo">Dia da instalação (alta de fibra)</label><input type="date" name="s{{ s.id }}_instalacao" value="{{ s.instalacao }}" class="vd-campo tabular"></div>
                 <div><label class="vd-rotulo">Serial do SimCard (troca)</label><input name="s{{ s.id }}_simcard" value="{{ s.simcard }}" inputmode="numeric" class="vd-campo tabular"></div>
                 <div class="flex items-end pb-2"><label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" name="s{{ s.id }}_portabilidade" value="1" {% if s.portabilidade %}checked{% endif %}> Portabilidade (alta)</label></div>
                 <div><label class="vd-rotulo">Operadora de origem</label>

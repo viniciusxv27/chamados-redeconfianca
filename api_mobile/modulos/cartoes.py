@@ -201,7 +201,7 @@ def extrato(request, pk):
     fim = parse_date(request.query_params.get('ate') or '')
     if inicio and fim and inicio > fim:
         inicio, fim = fim, inicio
-    qs = cartao.gastos.select_related('ticket', 'criado_por').prefetch_related('comprovantes')
+    qs = cartao.gastos.select_related('ticket', 'criado_por').prefetch_related('comprovantes', 'resgates')
     if inicio:
         qs = qs.filter(data_gasto__gte=inicio)
     if fim:

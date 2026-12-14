@@ -37,7 +37,10 @@ def gasto_completo(request, g):
         'id': g.pk, 'data': dia(g.data_gasto), 'valor': num(g.valor), 'parcelas': g.parcelas or 1,
         'parcelas_texto': g.parcelas_texto, 'estabelecimento': g.estabelecimento,
         'documento': g.documento_estabelecimento, 'categoria': g.categoria_gasto, 'descricao': g.descricao,
-        'mercadinho': g.mercadinho, 'origem': g.origem, 'lancado_por': nome(g.criado_por),
+        'mercadinho': g.mercadinho,
+        'resgates': [{'id': r.numero, 'comprador': r.comprador, 'premio': r.premio, 'confiancas': num(r.confiancas),
+                      'valor_reais': num(r.valor_reais)} for r in g.resgates.all()],
+        'origem': g.origem, 'lancado_por': nome(g.criado_por),
         'criado_em': dados.iso(g.created_at),
         'chamado': ({'id': g.ticket_id, 'status': g.ticket.status, 'status_nome': g.ticket.get_status_display()}
                     if g.ticket_id else None),
@@ -93,7 +96,7 @@ def lancar(request, pk):
     antes = Gasto.objects.filter(cartao=cartao).order_by('-pk').values_list('pk', flat=True).first() or 0
     resposta, mensagens = chamar_web(request, web.gasto_create, cartao.pk, post=corpo, arquivos=_comprovantes(request))
     gasto = (Gasto.objects.filter(cartao=cartao, pk__gt=antes, criado_por=request.user)
-             .select_related('ticket', 'criado_por').prefetch_related('comprovantes').order_by('-pk').first())
+             .select_related('ticket', 'criado_por').prefetch_related('comprovantes', 'resgates').order_by('-pk').first())
     if resposta.status_code != 302 or gasto is None:
         return resposta_da_web(mensagens or [('error', 'Não foi possível lançar o gasto.')])
     return resposta_da_web(mensagens, codigo_ok=status.HTTP_201_CREATED, gasto=gasto_completo(request, gasto))

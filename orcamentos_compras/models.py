@@ -140,6 +140,30 @@ class OpcaoOrcamento(models.Model):
     def nome_arquivo(self):
         return os.path.basename(self.arquivo.name) if self.arquivo else ''
 
+    @property
+    def lista_anexos(self):
+        """Todos os anexos deste orçamento: [{'url', 'nome'}] — o primeiro (``arquivo``) e os demais."""
+        todos = [{'url': self.arquivo.url, 'nome': self.nome_arquivo}] if self.arquivo else []
+        return todos + [{'url': a.arquivo.url, 'nome': a.nome or os.path.basename(a.arquivo.name)}
+                        for a in self.anexos.all()]
+
+
+class AnexoOrcamento(models.Model):
+    """Do segundo anexo em diante (14/12/2026: "Possibilidade de colocar + de 1 anexo").
+
+    O primeiro continua em ``OpcaoOrcamento.arquivo``: os orçamentos antigos ficam como estão.
+    """
+
+    opcao = models.ForeignKey(OpcaoOrcamento, on_delete=models.CASCADE, related_name='anexos')
+    arquivo = models.FileField(upload_to='orcamentos_compras/%Y/%m/', storage=get_media_storage(),
+                               verbose_name='Anexo')
+    nome = models.CharField(max_length=255, blank=True, verbose_name='Nome do arquivo')
+
+    class Meta:
+        verbose_name = 'Anexo do orçamento'
+        verbose_name_plural = 'Anexos dos orçamentos'
+        ordering = ['id']
+
 
 class Voto(models.Model):
     """O voto de cada pessoa da Diretoria (um por pessoa; votar de novo troca o voto)."""

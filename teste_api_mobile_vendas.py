@@ -17,6 +17,10 @@ import redeconfianca.settings as _cfg  # noqa: E402
 _cfg.CACHES = {n: {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': f'teste-{n}'} for n in _cfg.CACHES}
 django.setup()
 
+# A liberação "todas as lojas" do portal real (14/12/2026) não pode mudar o resultado do teste.
+import vendas.permissions as _vp  # noqa: E402
+_vp.chaves_das_lojas = lambda *a, **k: set()
+
 from django.conf import settings
 from django.core.cache import caches
 

@@ -208,6 +208,7 @@ def formulario(venda, post=None):
             'tipo': valor(k + 'tipo', s.tipo_servico), 'plano': valor(k + 'plano', str(s.plano_id or '')),
             'acesso': valor(k + 'acesso', slv.formatar_telefone(s.numero_acesso)),
             'ordem': valor(k + 'ordem', s.numero_ordem),
+            'instalacao': valor(k + 'instalacao', s.data_instalacao.isoformat() if s.data_instalacao else ''),
             'portabilidade': marcado(k + 'portabilidade', s.portabilidade),
             'operadora': valor(k + 'operadora', s.operadora_origem),
             'simcard': valor(k + 'simcard', s.serial_simcard),
@@ -484,9 +485,24 @@ def editar_venda(pk, post, usuario):
             fibra = plano is not None and plano.segmentacao == 'FIBRA'
             if not fibra:
                 ordem = ''
-            novo = (tipo, plano.pk if plano else None, acesso, ordem, portabilidade, operadora, simcard, valor, valor_anterior)
+            alta_fibra = fibra and tipo == 'ALTA'
+            era_alta_fibra = s.segmentacao == 'FIBRA' and s.tipo_servico == 'ALTA'
+            txt_instalacao = str(post.get(k + 'instalacao') or '').strip()
+            instalacao = None
+            if alta_fibra:
+                # Venda lançada antes do campo existir continua editável sem o dia.
+                if f'{k}instalacao' not in post:
+                    instalacao = s.data_instalacao
+                elif txt_instalacao != (s.data_instalacao.isoformat() if s.data_instalacao else ''):
+                    instalacao = slv.ler_data_instalacao(txt_instalacao, rot, erros, desde=venda.data_venda)
+                else:
+                    instalacao = s.data_instalacao
+                    if instalacao is None and not era_alta_fibra:
+                        slv.ler_data_instalacao('', rot, erros)
+            novo = (tipo, plano.pk if plano else None, acesso, ordem, portabilidade, operadora, simcard, valor, valor_anterior,
+                    instalacao)
             antigo = (s.tipo_servico, s.plano_id, s.numero_acesso, s.numero_ordem, s.portabilidade, s.operadora_origem,
-                      s.serial_simcard, s.valor_plano, s.valor_anterior)
+                      s.serial_simcard, s.valor_plano, s.valor_anterior, s.data_instalacao)
             mudou = novo != antigo
             if mudou:
                 if tipo not in tipos:
@@ -513,7 +529,7 @@ def editar_venda(pk, post, usuario):
                     erros.append(f'{rot}: valor do plano inválido.')
                 if txt_anterior and (valor_anterior is None or valor_anterior < 0):
                     erros.append(f'{rot}: valor anterior inválido.')
-            novos_s.append(dict(obj=s, tipo=tipo, rot=rot, plano=plano, acesso=acesso, ordem=ordem,
+            novos_s.append(dict(obj=s, tipo=tipo, rot=rot, plano=plano, acesso=acesso, ordem=ordem, instalacao=instalacao,
                                 portabilidade=portabilidade, operadora=operadora if operadora in operadoras else '',
                                 simcard=simcard, valor=valor, valor_anterior=valor_anterior, mudou=mudou))
 
@@ -628,6 +644,8 @@ def editar_venda(pk, post, usuario):
                 ('numero_acesso', 'Número de acesso', slv.formatar_telefone(s.numero_acesso),
                  slv.formatar_telefone(d['acesso'])),
                 ('numero_ordem', 'Número da ordem (fibra)', s.numero_ordem, d['ordem']),
+                ('data_instalacao', 'Dia da instalação', f'{s.data_instalacao:%d/%m/%Y}' if s.data_instalacao else '',
+                 f'{d["instalacao"]:%d/%m/%Y}' if d['instalacao'] else ''),
                 ('portabilidade', 'Portabilidade', _sim(s.portabilidade), _sim(d['portabilidade'])),
                 ('operadora_origem', 'Operadora de origem', dict(VendaServico.OPERADORAS).get(s.operadora_origem, ''),
                  dict(VendaServico.OPERADORAS).get(d['operadora'], '')),
@@ -650,6 +668,7 @@ def editar_venda(pk, post, usuario):
                     s.plano_novo = (s.servico_adicional.nome if s.servico_adicional else '')[:200]
                 s.numero_acesso, s.linhas, s.numero_fake = d['acesso'], linhas, fake
                 s.numero_ordem, s.portabilidade, s.operadora_origem = d['ordem'], d['portabilidade'], d['operadora']
+                s.data_instalacao = d['instalacao']
                 s.serial_simcard, s.valor_plano, s.valor_anterior, s.delta = d['simcard'], d['valor'], d['valor_anterior'], delta_novo
                 s.save()
 

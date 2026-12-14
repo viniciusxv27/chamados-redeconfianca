@@ -59,6 +59,52 @@
           <i class="fas fa-robot"></i> Analisar com IA
         </button>
         <div id="ia-status" class="hidden text-sm mt-2"></div>
+
+        {% comment %}Mercadinho (14/12/2026): uma compra no cartão pode atender vários resgates, de várias pessoas. Quem lança
+        escolhe os resgates; compradores, IDs, total de C$ e o valor em dinheiro saem daí.{% endcomment %}
+        <section id="merc" class="hidden rounded-xl border border-amber-200 bg-amber-50/60 p-4 space-y-3" aria-label="Compras do Mercadinho">
+          <div>
+            <label for="merc-busca" class="block text-sm font-semibold text-amber-900">Para qual compra do Mercadinho foi?</label>
+            <p class="text-xs text-amber-800">Busque pelo ID, comprador ou prêmio e escolha quantas precisar. Se for só para o estoque, deixe vazio.</p>
+            <div class="relative mt-2">
+              <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm pointer-events-none"></i>
+              <input type="text" id="merc-busca" autocomplete="off" placeholder="Ex.: 473, Maria ou tênis" role="combobox" aria-expanded="false" aria-controls="merc-achados"
+                     class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg bg-white text-sm focus:ring-2 focus:ring-amber-500">
+              <div id="merc-achados" class="hidden absolute z-20 left-0 right-0 mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg divide-y divide-gray-100"></div>
+            </div>
+          </div>
+          <ul id="merc-lista" class="hidden space-y-2"></ul>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="rounded-lg border border-gray-200 bg-white px-3 py-2">
+              <p class="text-[11px] font-semibold text-gray-500">Compradores</p>
+              <p id="merc-compradores" class="text-sm font-semibold text-gray-900 break-words">—</p>
+            </div>
+            <div class="rounded-lg border border-gray-200 bg-white px-3 py-2">
+              <p class="text-[11px] font-semibold text-gray-500">ID da(s) compra(s)</p>
+              <p id="merc-ids" class="text-sm font-semibold text-gray-900 tabular-nums break-words">—</p>
+            </div>
+            <div class="rounded-lg border border-gray-200 bg-white px-3 py-2">
+              <p class="text-[11px] font-semibold text-gray-500">Total de Confianças gastas</p>
+              <p id="merc-total" class="text-sm font-bold text-gray-900 tabular-nums">C$ 0</p>
+              <p class="mt-1.5 text-[11px] font-semibold text-emerald-700">Confianças convertidas em dinheiro</p>
+              <p id="merc-reais" class="text-base font-bold text-emerald-700 tabular-nums">R$ 0,00</p>
+            </div>
+          </div>
+          <p id="merc-compara" class="hidden text-xs text-gray-700"></p>
+          <p class="text-[11px] text-gray-600"><i class="fas fa-circle-info mr-1"></i>R$ 1,00 = <b id="merc-t-rede"></b> C$ em item que a rede vende e <b id="merc-t-fora"></b> C$ nos demais.
+            {% if pode_mudar_taxas %}<button type="button" id="merc-mudar" class="font-semibold text-purple-700 hover:underline">Mudar</button>{% endif %}</p>
+          {% if pode_mudar_taxas %}
+          <div id="merc-taxas" class="hidden flex-wrap items-end gap-2">
+            <label class="text-xs text-gray-700">A rede vende<input type="text" inputmode="decimal" id="merc-in-rede" class="block w-24 mt-1 px-2 py-1.5 border border-gray-300 rounded-lg bg-white text-sm"></label>
+            <label class="text-xs text-gray-700">Demais itens<input type="text" inputmode="decimal" id="merc-in-fora" class="block w-24 mt-1 px-2 py-1.5 border border-gray-300 rounded-lg bg-white text-sm"></label>
+            <button type="button" id="merc-salvar" class="px-3 py-2 rounded-lg bg-gray-900 text-white text-xs font-semibold">Salvar conversão</button>
+            <span id="merc-taxas-aviso" class="text-xs text-gray-600" role="status"></span>
+          </div>
+          {% endif %}
+          <input type="hidden" name="resgates_json" id="merc-json" value="[]">
+        </section>
+        {{ resgates_escolhidos|json_script:"merc-escolhidos" }}
+        {{ taxas_mercadinho|json_script:"merc-taxas-dados" }}
       </div>
 
       <hr class="border-gray-200">
@@ -273,6 +319,114 @@
   });
   document.getElementById('f-valor').addEventListener('input', atualizarSoma);
   desenharItens();
+
+  // ── Mercadinho: as compras (resgates) que este gasto atende ───────────
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var caixa = $('f-mercadinho'), bloco = $('merc'), busca = $('merc-busca'), achados = $('merc-achados');
+    var escolhidas = JSON.parse($('merc-escolhidos').textContent || '[]');
+    var taxas = JSON.parse($('merc-taxas-dados').textContent);
+    var URL_BUSCA = "{% url 'cartoes:mercadinho_resgates' %}", pedido = 0, espera = null;
+    function br(n, casas) { return Number(n).toLocaleString('pt-BR', {minimumFractionDigits: casas || 0, maximumFractionDigits: 2}); }
+    function no(tag, classe, texto) { var e = document.createElement(tag); e.className = classe || ''; if (texto != null) e.textContent = texto; return e; }
+    function reais(r) { return Math.round(r.confiancas / (r.rede ? taxas.rede : taxas.fora) * 100) / 100; }
+
+    function desenhar() {
+      var lista = $('merc-lista'); lista.innerHTML = '';
+      escolhidas.forEach(function (r, i) {
+        var li = no('li', 'flex items-center gap-x-3 gap-y-1.5 flex-wrap rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm');
+        var txt = no('div', 'min-w-0 flex-1 basis-48');
+        var l1 = no('p', 'font-semibold text-gray-900 truncate', '#' + r.id + ' · ' + r.comprador);
+        txt.appendChild(l1);
+        txt.appendChild(no('p', 'text-xs text-gray-500 truncate', r.premio));
+        if (r.outro_gasto) txt.appendChild(no('p', 'text-xs text-amber-700', 'Já está em outro gasto do cartão: confira se não é repetido.'));
+        li.appendChild(txt);
+        var rot = no('label', 'inline-flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer');
+        var ck = no('input', 'rounded text-emerald-600 focus:ring-emerald-500'); ck.type = 'checkbox'; ck.checked = !!r.rede;
+        ck.addEventListener('change', function () { r.rede = ck.checked; desenhar(); });
+        rot.appendChild(ck); rot.appendChild(document.createTextNode('A rede vende')); li.appendChild(rot);
+        var v = no('div', 'text-right tabular-nums');
+        v.appendChild(no('p', 'text-xs font-semibold text-gray-900', 'C$ ' + br(r.confiancas)));
+        v.appendChild(no('p', 'text-xs font-semibold text-emerald-700', 'R$ ' + br(reais(r), 2)));
+        li.appendChild(v);
+        var x = no('button', 'w-7 h-7 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50'); x.type = 'button';
+        x.setAttribute('aria-label', 'Tirar a compra ' + r.id); x.innerHTML = '<i class="fas fa-xmark"></i>';
+        x.addEventListener('click', function () { escolhidas.splice(i, 1); desenhar(); });
+        li.appendChild(x); lista.appendChild(li);
+      });
+      lista.classList.toggle('hidden', !escolhidas.length);
+      var nomes = escolhidas.map(function (r) { return r.comprador; }).filter(function (n, i, t) { return t.indexOf(n) === i; });
+      var totalC = escolhidas.reduce(function (a, r) { return a + r.confiancas; }, 0);
+      var totalR = escolhidas.reduce(function (a, r) { return a + reais(r); }, 0);
+      $('merc-compradores').textContent = nomes.join(', ') || '—';
+      $('merc-ids').textContent = escolhidas.map(function (r) { return '#' + r.id; }).join(', ') || '—';
+      $('merc-total').textContent = 'C$ ' + br(totalC);
+      $('merc-reais').textContent = 'R$ ' + br(totalR, 2);
+      $('merc-t-rede').textContent = br(taxas.rede); $('merc-t-fora').textContent = br(taxas.fora);
+      var valor = valorDoCampo(), comp = $('merc-compara'), dif = Math.round((totalR - valor) * 100) / 100;
+      comp.classList.toggle('hidden', !(escolhidas.length && valor));
+      comp.textContent = !dif ? 'O gasto (R$ ' + br(valor, 2) + ') é igual às Confianças convertidas.'
+        : 'O gasto (R$ ' + br(valor, 2) + ') ficou R$ ' + br(Math.abs(dif), 2) + (dif > 0 ? ' abaixo' : ' acima') + ' das Confianças convertidas.';
+      $('merc-json').value = JSON.stringify(escolhidas.map(function (r) { return {id: r.id, rede: !!r.rede}; }));
+    }
+
+    function fecharAchados() { achados.classList.add('hidden'); busca.setAttribute('aria-expanded', 'false'); }
+    function mostrar(lista) {
+      achados.innerHTML = '';
+      lista.forEach(function (r) {
+        var ja = escolhidas.some(function (e) { return e.id === r.id; });
+        var b = no('button', 'w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-amber-50 focus:bg-amber-50 focus:outline-none' + (ja ? ' opacity-50' : '')); b.type = 'button';
+        var t = no('span', 'min-w-0 flex-1');
+        t.appendChild(no('span', 'block text-sm font-semibold text-gray-900 truncate', '#' + r.id + ' · ' + r.comprador));
+        t.appendChild(no('span', 'block text-xs text-gray-500 truncate', r.premio + ' · ' + r.data + ' · ' + r.status + (r.outro_gasto ? ' · já em outro gasto' : '')));
+        b.appendChild(t);
+        b.appendChild(no('span', 'text-xs font-semibold text-gray-700 whitespace-nowrap tabular-nums', ja ? 'Escolhida' : 'C$ ' + br(r.confiancas)));
+        b.addEventListener('click', function () {
+          if (!ja) escolhidas.push(r);
+          busca.value = ''; fecharAchados(); desenhar(); busca.focus();
+        });
+        achados.appendChild(b);
+      });
+      if (!lista.length) achados.appendChild(no('p', 'px-3 py-3 text-sm text-gray-500', 'Nenhuma compra do Mercadinho encontrada.'));
+      achados.classList.remove('hidden'); busca.setAttribute('aria-expanded', 'true');
+    }
+    function procurar() {
+      var meu = ++pedido;
+      fetch(URL_BUSCA + '?q=' + encodeURIComponent(busca.value.trim()), {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(function (j) { if (meu === pedido) mostrar(j.resgates); })
+        .catch(function () { if (meu === pedido) { mostrar([]); achados.firstChild.textContent = 'Não consegui buscar agora. Tente de novo.'; } });
+    }
+    busca.addEventListener('input', function () { clearTimeout(espera); espera = setTimeout(procurar, 250); });
+    busca.addEventListener('click', procurar);
+    busca.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); var um = achados.querySelector('button'); if (um && !achados.classList.contains('hidden')) um.click(); else procurar(); }
+      if (e.key === 'Escape') fecharAchados();
+      if (e.key === 'ArrowDown') { var p = achados.querySelector('button'); if (p) { e.preventDefault(); p.focus(); } }
+    });
+    document.addEventListener('click', function (e) { if (!bloco.contains(e.target) || (!achados.contains(e.target) && e.target !== busca)) fecharAchados(); });
+
+    function alternar() { bloco.classList.toggle('hidden', !caixa.checked); }
+    caixa.addEventListener('change', alternar);
+    campoValor.addEventListener('input', desenhar);
+    if ($('merc-mudar')) {
+      $('merc-mudar').addEventListener('click', function () {
+        $('merc-taxas').classList.toggle('hidden'); $('merc-taxas').classList.toggle('flex');
+        $('merc-in-rede').value = br(taxas.rede); $('merc-in-fora').value = br(taxas.fora);
+      });
+      $('merc-salvar').addEventListener('click', function () {
+        var fd = new FormData(), aviso = $('merc-taxas-aviso');
+        fd.append('rede', $('merc-in-rede').value); fd.append('fora', $('merc-in-fora').value);
+        fd.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+        fetch("{% url 'cartoes:mercadinho_taxas' %}", {method: 'POST', body: fd}).then(function (r) { return r.json(); }).then(function (j) {
+          if (j.error) { aviso.textContent = j.error; return; }
+          taxas = {rede: j.rede, fora: j.fora}; aviso.textContent = 'Salvo: vale para os próximos gastos.'; desenhar();
+        }).catch(function () { aviso.textContent = 'Não consegui salvar. Tente de novo.'; });
+      });
+    }
+    alternar(); desenhar();
+  })();
+
   // Os arquivos escolhidos ficam aqui: escolher de novo soma, não substitui.
   var escolhidos = [];
   var status = document.getElementById('ia-status');

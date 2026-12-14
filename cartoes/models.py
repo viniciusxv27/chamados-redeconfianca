@@ -141,6 +141,61 @@ class Gasto(models.Model):
         return sum((Decimal(str(i.get('valor_total') or 0)) for i in self.itens or []), Decimal('0'))
 
 
+    @property
+    def resumo_resgates(self):
+        """As compras do Mercadinho deste gasto somadas, ou None: compradores, números, C$ e R$."""
+        from decimal import Decimal
+        linhas = list(self.resgates.all())
+        if not linhas:
+            return None
+        return {'compradores': list(dict.fromkeys(l.comprador for l in linhas)), 'numeros': [l.numero for l in linhas],
+                'confiancas': sum((l.confiancas for l in linhas), Decimal('0')),
+                'reais': sum((l.valor_reais for l in linhas), Decimal('0')), 'linhas': linhas}
+
+
+class GastoResgate(models.Model):
+    """Uma compra do Mercadinho de C$ (resgate) que este gasto atende. Guarda a foto do dia: o nome, o prêmio,
+    as Confianças e a taxa não mudam se o resgate ou a regra mudarem depois."""
+
+    gasto = models.ForeignKey(Gasto, on_delete=models.CASCADE, related_name='resgates', verbose_name='Gasto')
+    resgate = models.ForeignKey('prizes.Redemption', on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='gastos_cartao', verbose_name='Compra do Mercadinho')
+    numero = models.PositiveIntegerField(verbose_name='ID da compra')
+    comprador = models.CharField(max_length=200, verbose_name='Comprador')
+    premio = models.CharField(max_length=255, blank=True, verbose_name='Prêmio')
+    confiancas = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Confianças gastas')
+    vendido_pela_rede = models.BooleanField(default=False, verbose_name='A rede vende este item')
+    taxa = models.DecimalField(max_digits=6, decimal_places=2, verbose_name='Confianças por R$ 1,00')
+    valor_reais = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Convertido (R$)')
+
+    class Meta:
+        verbose_name = 'Compra do Mercadinho no gasto'
+        verbose_name_plural = 'Compras do Mercadinho nos gastos'
+        ordering = ['id']
+        constraints = [models.UniqueConstraint(fields=['gasto', 'numero'], name='cartoes_resgate_uma_vez_no_gasto')]
+
+
+class ConfigMercadinho(models.Model):
+    """Quantas Confianças valem R$ 1,00 (uma linha só). Muda se o item é ou não um que a rede vende."""
+
+    taxa_fora = models.DecimalField(max_digits=6, decimal_places=2, default='5.50',
+                                    verbose_name='Item que a rede não vende (C$ por R$ 1,00)')
+    taxa_rede = models.DecimalField(max_digits=6, decimal_places=2, default='5.00',
+                                    verbose_name='Item que a rede vende (C$ por R$ 1,00)')
+    alterado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    alterado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Conversão do Mercadinho'
+        verbose_name_plural = 'Conversão do Mercadinho'
+
+    @classmethod
+    def atual(cls):
+        from decimal import Decimal
+        return cls.objects.order_by('id').first() or cls(taxa_fora=Decimal('5.50'), taxa_rede=Decimal('5.00'))
+
+
 def upload_cartao_gasto_comprovante(instance, filename):
     ext = os.path.splitext(filename)[1].lower() or '.jpg'
     return f"cartoes/gastos/comprovantes/gasto_{uuid.uuid4().hex}{ext}"

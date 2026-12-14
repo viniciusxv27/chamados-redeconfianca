@@ -159,6 +159,29 @@ t('pedido anota o envio', pedido.envios == 1 and pedido.enviado_em and not pedid
 html = c_dir.get(f'/orcamentos-compras/{pedido.pk}/').content.decode()
 t('detalhe destaca o menor preço', 'Menor preço' in html and 'Clima Já' in html)
 
+print('Vários anexos (14/12/2026)')
+DOIS = [SimpleUploadedFile('proposta.pdf', b'%PDF a'), SimpleUploadedFile('tabela.xlsx', b'PK b'), SimpleUploadedFile('foto.jpg', b'c')]
+antes_env = len(ENVIADAS)
+r = c_gestor.post('/orcamentos-compras/novo/', {
+    'titulo': 'Cadeiras ZZ', 'prioridade': 'MEDIA', 'opcao-0-fornecedor': 'Senta Bem', 'opcao-0-avista': '900',
+    'opcao-0-arquivo': DOIS, 'opcao-1-fornecedor': 'Outra', 'opcao-1-avista': '950'})
+pa = P.objects.filter(titulo='Cadeiras ZZ').first()
+op = pa.opcoes.first() if pa else None
+t('um orçamento guarda os três anexos', op and op.arquivo and op.anexos.count() == 2 and len(op.lista_anexos) == 3, r.status_code)
+html = c_dir.get(f'/orcamentos-compras/{pa.pk}/').content.decode()
+t('o detalhe mostra todos', 'data-anexos="3"' in html and 'tabela.xlsx' in html and 'foto.jpg' in html)
+n = P.objects.count()
+r = c_gestor.post('/orcamentos-compras/novo/', {'titulo': 'Ruim ZZ', 'prioridade': 'MEDIA', 'opcao-0-fornecedor': 'X',
+    'opcao-0-avista': '9', 'opcao-0-arquivo': [SimpleUploadedFile('ok.pdf', b'a'), SimpleUploadedFile('virus.exe', b'b')]})
+t('tipo de arquivo fora da lista é recusado, sem gravar nada', P.objects.count() == n and 'virus.exe' in r.content.decode())
+r = c_gestor.post('/orcamentos-compras/novo/', {'titulo': 'Ruim ZZ', 'prioridade': 'MEDIA', 'opcao-0-fornecedor': 'X',
+    'opcao-0-avista': '9', 'opcao-0-arquivo': [SimpleUploadedFile(f'a{i}.pdf', b'a') for i in range(servicos.MAX_ANEXOS + 1)]})
+t('acima do limite é recusado', P.objects.count() == n and 'no máximo 10 anexos' in r.content.decode())
+h = c_gestor.get('/orcamentos-compras/novo/').content.decode()
+t('o campo aceita vários arquivos', 'name="opcao-0-arquivo" multiple' in h)
+pa.delete()
+del ENVIADAS[antes_env:]
+
 print('Sininho')
 c_gestor.post(f'/orcamentos-compras/{pedido.pk}/acao/', {'acao': 'reenviar'})
 pedido.refresh_from_db()

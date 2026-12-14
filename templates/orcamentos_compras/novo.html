@@ -74,9 +74,13 @@
               <input type="text" name="opcao-{{ l.i }}-obs" value="{{ l.obs }}" maxlength="500" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Garantia, frete incluso, marca…">
             </div>
             <div class="col-span-2">
-              <label class="block text-xs font-medium text-gray-600 mb-1">Arquivo do orçamento (opcional)</label>
-              <input type="file" name="opcao-{{ l.i }}-arquivo" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" class="text-xs w-full">
+              <label class="block text-xs font-medium text-gray-600 mb-1" for="oc-arq-{{ l.i }}">Anexos (opcional)</label>
+              <label class="flex items-center gap-2 border border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 rounded-lg px-3 py-2 text-sm text-indigo-700 font-medium cursor-pointer" for="oc-arq-{{ l.i }}">
+                <i class="fas fa-paperclip"></i><span data-anexo-rotulo>Escolher arquivos</span>
+              </label>
+              <input type="file" id="oc-arq-{{ l.i }}" name="opcao-{{ l.i }}-arquivo" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx" class="sr-only" data-anexos>
             </div>
+            <ul class="col-span-2 md:col-span-6 hidden flex-wrap gap-2" data-anexos-lista></ul>
           </div>
           <p class="oc-parcela text-xs text-gray-500 mt-2 hidden"></p>
         </div>
@@ -127,6 +131,46 @@
     }
     total.addEventListener('input', atualizar);
     parcelas.addEventListener('input', atualizar);
+  });
+  // Vários anexos por orçamento: escolher de novo soma (não troca) e cada um pode ser tirado.
+  var MAX_ANEXOS = {{ max_anexos }};
+  form.querySelectorAll('[data-anexos]').forEach(function (campo) {
+    var linha = campo.closest('.oc-linha'), lista = linha.querySelector('[data-anexos-lista]');
+    var rotulo = linha.querySelector('[data-anexo-rotulo]'), escolhidos = [];
+    function desenhar(aviso) {
+      var dt = new DataTransfer();
+      escolhidos.forEach(function (f) { dt.items.add(f); });
+      campo.files = dt.files;
+      lista.innerHTML = '';
+      escolhidos.forEach(function (f, i) {
+        var li = document.createElement('li');
+        li.className = 'inline-flex items-center gap-2 max-w-full rounded-lg border border-gray-200 bg-gray-50 pl-2.5 pr-1 py-1 text-xs text-gray-700';
+        var nome = document.createElement('span');
+        nome.className = 'truncate max-w-[14rem]';
+        nome.textContent = f.name; nome.title = f.name;
+        var tirar = document.createElement('button');
+        tirar.type = 'button'; tirar.className = 'w-6 h-6 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50';
+        tirar.setAttribute('aria-label', 'Tirar ' + f.name);
+        tirar.innerHTML = '<i class="fas fa-xmark"></i>';
+        tirar.addEventListener('click', function () { escolhidos.splice(i, 1); desenhar(); });
+        li.appendChild(nome); li.appendChild(tirar); lista.appendChild(li);
+      });
+      if (aviso) {
+        var li = document.createElement('li');
+        li.className = 'text-xs text-amber-700 py-1'; li.textContent = aviso; lista.appendChild(li);
+      }
+      lista.classList.toggle('hidden', !lista.children.length);
+      lista.classList.toggle('flex', !!lista.children.length);
+      rotulo.textContent = escolhidos.length ? escolhidos.length + (escolhidos.length > 1 ? ' anexos' : ' anexo') + ' · adicionar mais' : 'Escolher arquivos';
+    }
+    campo.addEventListener('change', function () {
+      var sobrou = false;
+      Array.prototype.forEach.call(campo.files, function (f) {
+        if (escolhidos.some(function (e) { return e.name === f.name && e.size === f.size; })) return;
+        if (escolhidos.length < MAX_ANEXOS) escolhidos.push(f); else sobrou = true;
+      });
+      desenhar(sobrou ? 'Até ' + MAX_ANEXOS + ' anexos por orçamento.' : '');
+    });
   });
   // "Estimar preço": pré-análise da IA sem sair da tela (não salva o orçamento).
   var estimar = document.getElementById('oc-estimar');

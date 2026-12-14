@@ -61,7 +61,9 @@
         <div class="flex justify-between gap-2"><dt class="text-gray-500"><i class="fas fa-truck text-amber-500 mr-1"></i>Entrega</dt><dd class="text-gray-900">{{ o.prazo_entrega|default:'—' }}</dd></div>
       </dl>
       {% if o.observacao %}<p class="text-xs text-gray-600 mt-3 bg-gray-50 rounded-lg p-2">{{ o.observacao }}</p>{% endif %}
-      {% if o.arquivo %}<a href="{{ o.arquivo.url }}" target="_blank" rel="noopener" class="inline-block mt-3 text-xs text-indigo-700 hover:underline break-all"><i class="fas fa-paperclip mr-1"></i>{{ o.nome_arquivo }}</a>{% endif %}
+      {% with anexos=o.lista_anexos %}{% if anexos %}<ul class="mt-3 space-y-1" data-anexos="{{ anexos|length }}">
+        {% for a in anexos %}<li><a href="{{ a.url }}" target="_blank" rel="noopener" class="text-xs text-indigo-700 hover:underline break-all"><i class="fas fa-paperclip mr-1"></i>{{ a.nome }}</a></li>{% endfor %}
+      </ul>{% endif %}{% endwith %}
     </div>
     {% endfor %}
   </div>

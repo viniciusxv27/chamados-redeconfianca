@@ -896,10 +896,15 @@
             }).join('') + '</div></div></div>';
     }
     // Fibra (segmentação "Fibra e TV"): o número da ordem é obrigatório (10/11/2026).
+    const HOJE_ISO = '{% now "Y-m-d" %}';
     function campoOrdemFibra() {
-        return '<div class="hidden max-w-xs" data-ordem-fibra><label class="vd-rotulo" for="vdOrdemFibra"><i class="fas fa-hashtag text-sky-600 mr-1"></i>Número da ordem (fibra) *</label>' +
+        return '<div class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3" data-ordem-fibra><div><label class="vd-rotulo" for="vdOrdemFibra"><i class="fas fa-hashtag text-sky-600 mr-1"></i>Número da ordem (fibra) *</label>' +
             '<input id="vdOrdemFibra" class="vd-campo tabular" data-f="numero_ordem" maxlength="40" autocomplete="off" placeholder="Ex.: 8037382808">' +
-            '<p class="vd-ajuda">O número da ordem da instalação na Vivo.</p></div>';
+            '<p class="vd-ajuda">O número da ordem da instalação na Vivo.</p></div>' +
+            // Alta de fibra: o dia marcado para instalar também é obrigatório (14/12/2026).
+            ($('vdTipoServico').value !== 'ALTA' ? '' : '<div><label class="vd-rotulo" for="vdDataInstalacao"><i class="fas fa-calendar-check text-sky-600 mr-1"></i>Dia da instalação *</label>' +
+            '<input id="vdDataInstalacao" type="date" class="vd-campo tabular" data-f="data_instalacao" min="' + HOJE_ISO + '">' +
+            '<p class="vd-ajuda">O dia agendado com o cliente.</p></div>') + '</div>';
     }
     function mostrarOrdemFibra() {
         const c = $('vdCamposServico'), bloco = c.querySelector('[data-ordem-fibra]');
@@ -907,7 +912,7 @@
         const seg = c.querySelector('[name=novoSeg]:checked');
         const fibra = !!(seg && seg.value === 'FIBRA');
         bloco.classList.toggle('hidden', !fibra);
-        if (!fibra) { const i = bloco.querySelector('input'); if (i) i.value = ''; }
+        if (!fibra) bloco.querySelectorAll('input').forEach(function (i) { i.value = ''; });
     }
     function desenharCamposServico() {
         const t = $('vdTipoServico').value, c = $('vdCamposServico');
@@ -976,6 +981,7 @@
                    plano_fora_id: v('[data-f=fora]')};
         const segNovo = c.querySelector('[name=novoSeg]:checked');
         s.numero_ordem = segNovo && segNovo.value === 'FIBRA' ? v('[data-f=numero_ordem]').replace(/\s+/g, '') : '';
+        s.data_instalacao = t === 'ALTA' && segNovo && segNovo.value === 'FIBRA' ? v('[data-f=data_instalacao]') : '';
         const porta = c.querySelector('[data-f=portabilidade]'), operadora = c.querySelector('[data-f=operadora]:checked');
         s.portabilidade = !!(porta && porta.checked);
         s.operadora_origem = s.portabilidade && operadora ? operadora.value : '';
@@ -987,6 +993,10 @@
         if (['ALTA', 'REATIVACAO', 'TROCA_PLANO', 'MIGRACAO', 'TROCA_SIMCARD', 'TROCA_TITULARIDADE'].indexOf(t) >= 0 && !s.plano_id) erro.push('Escolha a segmentação e o plano.');
         if (t === 'ALTA' && s.portabilidade && !s.operadora_origem) erro.push('É portabilidade: escolha a operadora de origem.');
         if (segNovo && segNovo.value === 'FIBRA' && !s.numero_ordem) erro.push('Venda de fibra: informe o número da ordem.');
+        if (t === 'ALTA' && segNovo && segNovo.value === 'FIBRA') {
+            if (!s.data_instalacao) erro.push('Alta de fibra: informe o dia da instalação.');
+            else if (s.data_instalacao < HOJE_ISO) erro.push('Alta de fibra: o dia da instalação já passou.');
+        }
         if (t === 'TROCA_SIMCARD' && !/^89\d{17,18}$/.test(s.serial)) erro.push('Serial do SimCard: 19 ou 20 números começando por 89.');
         if ((t === 'SEGURO' || t === 'SVA') && !s.servico_adicional_id) erro.push('Escolha o serviço contratado.');
         if (t === 'TROCA_TITULARIDADE' && !cpfValido(s.novo_titular_cpf)) erro.push('CPF do novo titular inválido.');
@@ -1015,6 +1025,7 @@
         s.descricao = plano ? (SEG[plano.segmentacao] + ' · ' + plano.nome) : (adic ? adic.nome : (s.numero_novo ? 'Novo número ' + mascaraTel(s.numero_novo) : ''));
         s.valor_anterior = s.sem_plano ? 0 : (s.plano_fora ? Number(s.plano_fora.valor) : (ant ? Number(ant.valor) : num($('vdPaValor').value)));
         if (s.numero_ordem) s.descricao += ' · ordem ' + s.numero_ordem;
+        if (s.data_instalacao) s.descricao += ' · instalação ' + s.data_instalacao.split('-').reverse().join('/');
         if (s.portabilidade) s.descricao += ' · portabilidade (' + ((OPERADORAS.find(function (o) { return o[0] === s.operadora_origem; }) || [0, ''])[1]) + ')';
         if (s.sem_plano) s.descricao += ' · antes: cliente sem plano';
         if (s.plano_fora) s.descricao += ' · antes: ' + s.plano_fora.nome + ' (fora do portfólio)';

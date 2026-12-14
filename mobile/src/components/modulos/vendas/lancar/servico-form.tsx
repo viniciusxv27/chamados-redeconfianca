@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CampoDataBr, isoDeBr, isoHoje } from '@/components/modulos/fibras/pecas';
 import { BotaoGradiente, BotaoIcone, Campo, Cartao, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { usePlanosFora } from '@/hooks/modulos/vendas';
@@ -29,6 +30,8 @@ type Campos = {
   novo_titular_nome: string;
   numero_novo: string;
   numero_ordem: string;
+  /** Como digitado: DD/MM/AAAA. */
+  data_instalacao: string;
 };
 
 export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: boolean; r: Rascunho; f: FormularioVenda; aoFechar: () => void; aoAdicionar: (s: ServicoRascunho) => void }) {
@@ -50,6 +53,7 @@ export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: b
     novo_titular_nome: '',
     numero_novo: '',
     numero_ordem: '',
+    data_instalacao: '',
   };
   const [c, setC] = useState<Campos>(vazio);
   const [erros, setErros] = useState<string[]>([]);
@@ -75,6 +79,11 @@ export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: b
     if (campos.plano && !c.plano_id) e.push('Escolha a segmentação e o plano.');
     if (t === 'ALTA' && c.portabilidade && !c.operadora_origem) e.push('É portabilidade: escolha a operadora de origem.');
     if (c.segNovo === 'FIBRA' && !c.numero_ordem.replace(/\s+/g, '')) e.push('Venda de fibra: informe o número da ordem.');
+    if (t === 'ALTA' && c.segNovo === 'FIBRA') {
+      const dia = isoDeBr(c.data_instalacao);
+      if (!dia) e.push('Alta de fibra: informe o dia da instalação.');
+      else if (dia < isoHoje()) e.push('Alta de fibra: o dia da instalação já passou.');
+    }
     if (t === 'TROCA_SIMCARD' && !/^89\d{17,18}$/.test(so(c.serial))) e.push('Serial do SimCard: 19 ou 20 números começando por 89.');
     if (campos.adicional && !c.servico_adicional_id) e.push('Escolha o serviço contratado.');
     if (t === 'TROCA_TITULARIDADE' && !cpfValido(c.novo_titular_cpf)) e.push('CPF do novo titular inválido.');
@@ -122,6 +131,7 @@ export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: b
       novo_titular_nome: c.novo_titular_nome.trim(),
       numero_novo: so(c.numero_novo),
       numero_ordem: c.segNovo === 'FIBRA' ? c.numero_ordem.replace(/\s+/g, '') : '',
+      data_instalacao: c.tipo === 'ALTA' && c.segNovo === 'FIBRA' ? isoDeBr(c.data_instalacao) : '',
       portabilidade: c.portabilidade,
       operadora_origem: c.portabilidade ? c.operadora_origem : '',
     };
@@ -188,11 +198,14 @@ export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: b
                 rotulo={c.tipo === 'TROCA_TITULARIDADE' ? 'Segmentação e plano do novo titular' : campos.plano_anterior ? 'Novo plano' : 'Segmentação e plano'}
                 opcoes={segsDe(campos.plano)}
                 valor={c.segNovo || null}
-                aoMudar={(v) => mudar({ segNovo: v, plano_id: null, numero_ordem: '' })}
+                aoMudar={(v) => mudar({ segNovo: v, plano_id: null, numero_ordem: '', data_instalacao: '' })}
               />
               {c.segNovo ? <Seletor rotulo="Plano" placeholder="Escolha o plano…" itens={planosDe(c.segNovo)} valor={c.plano_id} aoEscolher={(id) => mudar({ plano_id: id })} /> : null}
               {c.segNovo === 'FIBRA' ? (
                 <Campo rotulo="Número da ordem (fibra) *" value={c.numero_ordem} onChangeText={(v) => mudar({ numero_ordem: v })} maxLength={40} autoCapitalize="characters" placeholder="Ex.: 8037382808" />
+              ) : null}
+              {c.segNovo === 'FIBRA' && c.tipo === 'ALTA' ? (
+                <CampoDataBr rotulo="Dia da instalação *" valor={c.data_instalacao} aoMudar={(v) => mudar({ data_instalacao: v })} ajuda="O dia agendado com o cliente." />
               ) : null}
             </Cartao>
           ) : null}

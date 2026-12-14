@@ -1,6 +1,6 @@
 """Telas do Acompanhamento de Fibras: Kanban (só leitura), ficha e "Tratar Fibra"."""
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -104,11 +104,52 @@ GRUPOS_RESUMO = [
 ]
 
 
+DIAS_SEMANA = ('segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado', 'domingo')
+
+
+def _dia_da_agenda(valor):
+    """``?agenda=hoje`` ou ``?agenda=AAAA-MM-DD`` → o dia; qualquer outra coisa → None (o quadro normal)."""
+    valor = (valor or '').strip()
+    if not valor:
+        return None
+    if valor == 'hoje':
+        return timezone.localdate()
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        return None
+
+
+def _agenda_do_dia(qs, dia, situacao, campos):
+    """Tudo o que está agendado para o dia, por loja: o que falta instalar primeiro, o cancelado no fim."""
+    hoje = timezone.localdate()
+    peso = {'instalado': 1, 'cancelado': 2}
+    if situacao:
+        qs = qs.filter(status=situacao)
+    itens = sorted(qs.only(*campos), key=lambda f: (peso.get(f.status, 0), (f.cliente or '').lower(), f.id))
+    abertas = _tratativas_abertas([f.id for f in itens])
+    lojas = {}
+    for f in itens:
+        f.suporte_aberto = abertas.get(f.id)
+        lojas.setdefault(f.pdv or 'Sem loja', []).append(f)
+    quando = {0: 'hoje', 1: 'amanhã', -1: 'ontem'}.get((dia - hoje).days, '')
+    return {
+        'dia': dia, 'quando': quando, 'semana': DIAS_SEMANA[dia.weekday()], 'total': len(itens),
+        'a_instalar': sum(1 for f in itens if f.status not in peso),
+        'instaladas': sum(1 for f in itens if f.status == 'instalado'),
+        'canceladas': sum(1 for f in itens if f.status == 'cancelado'),
+        'lojas': [{'nome': nome, 'itens': lojas[nome]} for nome in sorted(lojas)],
+    }
+
+
 @_exige_acesso
 def kanban(request):
     """O Kanban. Filtros (07/12/2026: "Coloca os mesmos filtros que tem no modulo de fibras"): os do /fibras —
     situação, vendedor, nº da venda, ordem/protocolo, só B2B e período De/Até (abre no mês, como lá) — mais a
-    busca livre, a carteira e a loja. O coordenador vê as carteiras dele; o gerente, a loja dele."""
+    busca livre, a carteira e a loja. O coordenador vê as carteiras dele; o gerente, a loja dele.
+
+    ``?agenda=hoje|AAAA-MM-DD`` (14/12/2026: "um botão chamativo para mostrar tudo que está agendado para o dia"):
+    o que está agendado para aquele dia, de qualquer mês de venda (o período não corta), com os outros filtros."""
     from fibras import quadro
     from fibras import views as fv
 
@@ -145,7 +186,8 @@ def kanban(request):
     if loja not in lojas:
         loja = ''
 
-    qs = fv._filtrar_periodo(quadro.aplicar_filtros(base, filtros), de, ate)
+    agenda_dia = _dia_da_agenda(g.get('agenda'))
+    qs = quadro.aplicar_filtros(base, filtros)
     if busca:
         digitos = ''.join(c for c in busca if c.isdigit())
         cond = (Q(cliente__icontains=busca) | Q(numero_da_venda__icontains=busca)
@@ -154,6 +196,11 @@ def kanban(request):
         if len(digitos) >= 5:
             cond |= Q(cpf__icontains=digitos)
         qs = qs.filter(cond)
+    sem_periodo = qs
+    if agenda_dia:
+        qs = sem_periodo.filter(data_agendamento=agenda_dia)
+    else:
+        qs = fv._filtrar_periodo(sem_periodo, de, ate)
     total_rede = total_sem_carteira = 0
     if carteiras:
         # Quantas vendas cada carteira tem com os outros filtros, para os botões de carteira.
@@ -164,8 +211,10 @@ def kanban(request):
         total_rede = sum(por_pdv.values())
     if carteira_atual:
         qs = qs.filter(pdv__in=carteira_atual['pdvs'])
+        sem_periodo = sem_periodo.filter(pdv__in=carteira_atual['pdvs'])
     if loja:
         qs = qs.filter(pdv=loja)
+        sem_periodo = sem_periodo.filter(pdv=loja)
 
     contagem = dict(qs.order_by().values_list('status').annotate(n=Count('id')))
     colunas_def = _colunas_do_kanban(bool(contagem.get(Fibra.STATUS_PENDENTE)))
@@ -177,8 +226,15 @@ def kanban(request):
     campos = ('id', 'numero_da_venda', 'cliente', 'plano', 'valor', 'pdv', 'vendedor', 'data_da_venda',
               'data_agendamento', 'status', 'status_manual')
 
+    # O número do botão "Agendadas para hoje": com os mesmos filtros da tela, menos o período.
+    do_dia = sem_periodo.filter(data_agendamento=timezone.localdate())
+    if situacao:
+        do_dia = do_dia.filter(status=situacao)
+    agendadas_hoje = do_dia.count()
+    agenda = _agenda_do_dia(qs, agenda_dia, situacao, campos) if agenda_dia else None
+
     colunas, ids = [], []
-    for chave, rotulo in colunas_def:
+    for chave, rotulo in ([] if agenda else colunas_def):
         limite = None if ver_tudo == chave else LIMITE_COLUNA
         itens = qs.filter(status=chave).order_by('-data_da_venda', '-id').only(*campos)
         itens = list(itens[:limite] if limite else itens)
@@ -212,6 +268,11 @@ def kanban(request):
                 q.pop(k, None)
         return '?' + q.urlencode() if q else request.path
 
+    if agenda:
+        agenda['url_ontem'] = link(agenda=(agenda_dia - timedelta(days=1)).isoformat())
+        agenda['url_amanha'] = link(agenda=(agenda_dia + timedelta(days=1)).isoformat())
+        agenda['url_quadro'] = link(agenda='')
+
     rotulos = dict(Fibra.STATUS_CHOICES)
     filtros_ativos = []
     if carteira_atual:
@@ -236,6 +297,8 @@ def kanban(request):
     if ctx_periodo['periodo_ativo']:
         # O "x" do período mostra tudo (sem ele, a tela voltaria para o mês), como no /fibras.
         ctx_periodo['sem_periodo_url'] = link(de='', ate='', periodo='todos')
+    if agenda:
+        ctx_periodo['periodo_ativo'] = False  # a agenda é do dia: o período da venda não vale aqui
 
     minha_loja = None
     if not superadmin:
@@ -243,6 +306,9 @@ def kanban(request):
 
     return render(request, 'acompanhamento_fibras/kanban.html', {
         'colunas': colunas,
+        'agenda': agenda,
+        'agendadas_hoje': agendadas_hoje,
+        'url_agenda_hoje': link(agenda='hoje'),
         'total': total,
         'resumo': resumo,
         'situacoes': situacoes,
@@ -266,7 +332,7 @@ def kanban(request):
         'qtd_filtros': len(filtros_ativos) + (1 if ctx_periodo['periodo_ativo'] else 0),
         'url_todas_carteiras': link(carteira='', loja=''),
         'url_sem_carteira': link(carteira='sem', loja=''),
-        'url_limpar': request.path,
+        'url_limpar': request.path + ('?agenda=' + agenda_dia.isoformat() if agenda else ''),
         'superadmin': superadmin,
         'config': config,
         'liberado_gerentes': bool(config and config.liberado_gerentes),

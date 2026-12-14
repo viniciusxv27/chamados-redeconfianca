@@ -287,6 +287,34 @@ t('os filtros ativos aparecem em etiquetas', 'Vendedor “maria”' in h and 'Si
 Fibra.objects.filter(pk=f2.pk).update(vendedor='', cpf='', numero_protocolo='')
 f7.delete()
 
+print('\n== AGENDADAS PARA O DIA (14/12/2026) ==')
+from django.utils import timezone  # noqa: E402
+hj = timezone.localdate()
+antiga = fibra('5001', 'CARAPICUIBA', 'agendado', dias=70, data_agendamento=hj)   # vendida há mais de um mês
+outra = fibra('5002', 'GLORIA', 'instalado', data_agendamento=hj)
+amanha = fibra('5003', 'CARAPICUIBA', 'agendado', data_agendamento=hj + timedelta(days=1))
+def n_botao(h):
+    return int(_re.search(r'data-agenda-hoje>.*?<b>(\d+)</b>', h, _re.S).group(1))
+h = cs.get('/acompanhamento-fibras/').content.decode()
+t('o botão conta as de hoje, de qualquer mês de venda', n_botao(h) == 2 and 'agenda=hoje' in h, n_botao(h))
+t('o quadro do mês continua sem a venda antiga', f'data-id="{antiga.id}"' not in h and 'id="af-quadro"' in h)
+h = cs.get('/acompanhamento-fibras/?agenda=hoje').content.decode()
+t('a agenda mostra tudo do dia e nada de outro dia', f'data-id="{antiga.id}"' in h and f'data-id="{outra.id}"' in h
+  and f'data-id="{amanha.id}"' not in h and f'data-id="{f1.id}"' not in h)
+t('separa por loja e diz quantas faltam', h.count('class="af-loja"') == 2 and '1 a instalar' in h and '1 já instalada' in h)
+h = cs.get('/acompanhamento-fibras/?agenda=' + (hj + timedelta(days=1)).isoformat()).content.decode()
+t('dá para ver outro dia', f'data-id="{amanha.id}"' in h and f'data-id="{antiga.id}"' not in h and 'Agenda de amanhã' in h)
+h = cs.get('/acompanhamento-fibras/?agenda=hoje&loja=GLORIA').content.decode()
+t('os filtros valem na agenda e no número do botão', f'data-id="{outra.id}"' in h and f'data-id="{antiga.id}"' not in h and n_botao(h) == 1)
+h = cs.get('/acompanhamento-fibras/?agenda=banana').content.decode()
+t('dia inválido abre o quadro normal', 'id="af-quadro"' in h and 'id="af-agenda"' not in h)
+h = c.get('/acompanhamento-fibras/?agenda=hoje').content.decode()
+t('o gerente vê só a agenda da loja dele', f'data-id="{antiga.id}"' in h and f'data-id="{outra.id}"' not in h and n_botao(h) == 1)
+h = cs.get('/acompanhamento-fibras/?agenda=' + (hj + timedelta(days=300)).isoformat()).content.decode()
+t('dia sem agendamento avisa', 'Nenhuma instalação agendada' in h)
+for _f in (antiga, outra, amanha):
+    _f.delete()
+
 print('\n== FICHA ==')
 j = c.get(f'/acompanhamento-fibras/{f1.id}/').json()
 t('ficha em JSON', j['ok'] and j['fibra']['venda'] == '1001' and j['fibra']['status_rotulo'] == 'Agendado', j)

@@ -24,6 +24,10 @@ from django.conf import settings
 settings.CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-vd'},
                    'local': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-vd2'}}
 django.setup()
+
+# Até a parte que testa a liberação das lojas, a que estiver ligada no portal real não conta.
+import vendas.permissions as _vp  # noqa: E402
+_chaves_das_lojas, _vp.chaves_das_lojas = _vp.chaves_das_lojas, (lambda: set())
 from django.test.utils import setup_test_environment
 
 setup_test_environment()
@@ -214,6 +218,10 @@ try:
         print('— Todas as lojas de uma vez (14/12/2026)')
         from vendas.models import LiberacaoLojas
         LiberacaoLojas.objects.all().delete()
+        import vendas.views_acessos as _va
+        _vp.chaves_das_lojas = _va.chaves_das_lojas = _chaves_das_lojas
+        hist_lojas = RegistroAlteracao.objects.filter(tipo='ACESSO', objeto_rotulo='Todas as lojas')
+        hist_antes = hist_lojas.count()
         AcessoVendas.objects.filter(user=vend).delete()
         escritorio = Sector.objects.create(name='ZZ Escritório')
         fora = User.objects.create_user(username='zzz.vdfora', email='zzz.vdfora@exemplo-teste.local',
@@ -253,7 +261,7 @@ try:
         AcessoVendas.objects.create(user=nada, permissoes=['modulo.ver'])
         cc.post('/vendas/acessos/', {'acao': 'lojas', 'remover': '1'})
         t('tirar das lojas: fica só quem tem liberação própria', not entra(vend) and not entra(novata) and entra(nada))
-        t('histórico das lojas', RegistroAlteracao.objects.filter(tipo='ACESSO', objeto_rotulo='Todas as lojas').count() == 2)
+        t('histórico das lojas', hist_lojas.count() == hist_antes + 2)
         AcessoVendas.objects.filter(user=nada).delete()
         cn2 = Client()
         cn2.force_login(nada)
