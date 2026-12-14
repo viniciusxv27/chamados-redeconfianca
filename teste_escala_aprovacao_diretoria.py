@@ -97,7 +97,7 @@ try:
         h = cg.get('/ponto/escala/grupos/').content.decode()
         t('menu lateral "Escala" abre os grupos', 'href="/ponto/escala/grupos/" data-rota="/ponto/escala/"' in h)
         t('aba "Escala" do ponto abre os grupos', 'href="/ponto/escala/grupos/"\n           class="tg-tab' in h)
-        t('o botão "Escala da semana" continua levando à grade', 'href="/ponto/escala/" class="rc-hero-acao' in h)
+        t('o menu "Mais" leva à escala da semana', 'href="/ponto/escala/" class="gr-item"' in h)
         r = cq.get('/ponto/escala/grupos/')
         t('quem não vê grupos cai na escala da semana', r.status_code == 302 and r.url == '/ponto/escala/',
           (r.status_code, getattr(r, 'url', '')))
@@ -121,11 +121,12 @@ try:
         t('aviso de que foi para aprovação', 'aprovação da Diretoria' in r.content.decode())
         r = cg.post('/ponto/escala/grupos/novo/', {'setor': rj.pk, 'nome': 'ZZ Apr Grupo RJ 40', 'semanas': '1',
                                                     **dias()}, follow=True)
-        t('carga diferente da exigida: avisa ao salvar', 'exigida para as lojas do RJ (42h)' in r.content.decode())
+        t('carga diferente da exigida: não cria (14/12/2026)', 'loja do RJ trabalha 42h por semana' in r.content.decode()
+          and not ModeloEscala.objects.filter(nome='ZZ Apr Grupo RJ 40').exists())
         t('grupo novo direto no banco também nasce pendente',
           ModeloEscala.objects.create(nome='ZZ Apr Direto', setor=sp).aprovacao == ModeloEscala.PENDENTE)
         h = cg.get(f'/ponto/escala/grupos/?loja={es.pk}').content.decode()
-        t('o cartão do grupo mostra "Aguardando a Diretoria"', 'Aguardando a Diretoria' in h)
+        t('a lista mostra que aguarda a Diretoria', 'Aguarda Diretoria' in h and 'data-aprovacao="pendente"' in h)
 
         print('== QUEM APROVA ==')
         t('Diretoria (SUPERADMIN) aprova', apr.e_diretoria(dir_super))
@@ -164,7 +165,7 @@ try:
         g.refresh_from_db()
         t('mudar só o nome não pede nova aprovação', g.aprovacao == ModeloEscala.APROVADA)
         cg.post(f'/ponto/escala/grupos/{g.pk}/', {'setor': es.pk, 'nome': g.nome, 'semanas': '1',
-                                                   **dias(sab=('08:00', '10:00'))})
+                                                   **dias(), 'd0_entrada1': '07:00', 'd0_saida1': '11:00'})
         g.refresh_from_db()
         t('mudar os horários volta para aprovação', g.aprovacao == ModeloEscala.PENDENTE)
         outros = list(ModeloEscala.objects.filter(nome__startswith='ZZ Apr').exclude(pk=g.pk).values_list('pk', flat=True))

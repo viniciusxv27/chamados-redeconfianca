@@ -51,6 +51,7 @@ Pendente já vale na escala da semana; só a ida para a Sólides espera a aprova
             <div class="text-right shrink-0">
                 <p class="ap-carga {% if m.fora_da_carga %}fora{% endif %}">{{ m.horas_semana|floatformat:"-1" }}h</p>
                 <p class="text-[11px] {% if m.fora_da_carga %}text-amber-700 font-semibold{% else %}text-gray-400{% endif %}">{% if m.exigida %}exigida {{ m.exigida }}h{% else %}sem carga exigida{% endif %}</p>
+                {% if m.erros_carga %}<p class="text-[11px] text-red-700">{{ m.erros_carga|join:"; " }}</p>{% endif %}
             </div>
         </header>
         {% for s in m.semanas_rev %}

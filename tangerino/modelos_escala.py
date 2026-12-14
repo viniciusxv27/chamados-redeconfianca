@@ -282,11 +282,13 @@ def _aplicar_escala(modelo, escala, autor, nome=True, ativo_da_loja=False):
     return modelo
 
 
-def pessoas_pela_solides(autor=None, so_sem_modelo=True):
+def pessoas_pela_solides(autor=None, so_sem_modelo=True, sem_carga=None):
     """Liga cada pessoa ao modelo da escala que ela tem hoje na Sólides (``currentWorkSchedule``).
 
     Só entra quem tem o cadastro ligado ao funcionário da Sólides e cuja escala de lá já foi importada.
     Com ``so_sem_modelo``, quem já tem modelo escolhido no portal fica como está. Devolve quantos ligou.
+    Escala da Sólides fora da carga exigida da loja não vira grupo (14/12/2026): o nome da pessoa vai para a
+    lista ``sem_carga``, se vier uma.
     """
     from django.contrib.auth import get_user_model
 
@@ -309,6 +311,10 @@ def pessoas_pela_solides(autor=None, so_sem_modelo=True):
         if modelo is None:
             molde = moldes.get(escala)
             if molde is None:
+                continue
+            if erros_da_carga(molde, u.sector):
+                if sem_carga is not None:
+                    sem_carga.append(u.get_full_name() or u.username)
                 continue
             modelo = _clonar(molde, u.sector_id, autor, tangerino_id=escala)
             grupos[(u.sector_id, escala)] = modelo
@@ -611,10 +617,12 @@ def mudou_de_loja(modelo):
 
 
 @transaction.atomic
-def copiar_para_lojas(modelo, setor_ids, autor):
+def copiar_para_lojas(modelo, setor_ids, autor, sem_carga=None):
     """Cria um grupo igual (dias e opções, sem pessoas e sem escala da Sólides) em cada loja.
 
     Pula a loja que já tem um grupo com o mesmo nome. Devolve (grupos criados, nomes das lojas puladas).
+    A loja cuja carga exigida não é a deste grupo também fica sem a cópia (14/12/2026); o nome dela vai para a
+    lista ``sem_carga``, se vier uma.
     """
     from users.models import Sector
     criados, pulados = [], []
@@ -622,6 +630,10 @@ def copiar_para_lojas(modelo, setor_ids, autor):
     for setor in Sector.objects.filter(pk__in=list(setor_ids)).order_by('name'):
         if setor.pk == modelo.setor_id or ModeloEscala.objects.filter(setor=setor, nome__iexact=modelo.nome).exists():
             pulados.append(setor.name)
+            continue
+        if erros_da_carga(modelo, setor):
+            if sem_carga is not None:
+                sem_carga.append(setor.name)
             continue
         criados.append(_clonar(modelo, setor.pk, autor, dias=dias))
     return criados, pulados
@@ -649,13 +661,52 @@ def _clonar(modelo, setor_id, autor, tangerino_id=None, dias=None):
 # Carga exigida das lojas (10/12/2026): "Lojas do ES 40 horas, lojas do RJ e SP 42 horas". O estado vem do
 # ADABAS da loja (acess.servicos.uf_da_loja); loja sem ADABAS fica sem carga exigida.
 CARGA_POR_UF = {'ES': 40, 'RJ': 42, 'SP': 42}
+# Lojas novas de SP ainda sem ADABAS no cadastro (14/12/2026); com o ADABAS preenchido, é ele que vale.
+UF_SEM_ADABAS = {'LOJA GRAJAU': 'SP', 'LOJA LARGO DO JAPONES': 'SP'}
 
 
 def carga_exigida(setor):
     """(horas, UF) que a loja exige por semana, ou (None, '') quando o estado da loja não é conhecido."""
-    from acess.servicos import uf_da_loja
-    uf = uf_da_loja(setor) if setor else ''
+    from acess.servicos import norm, uf_da_loja
+    uf = (uf_da_loja(setor) or UF_SEM_ADABAS.get(norm(setor.name), '')) if setor else ''
     return CARGA_POR_UF.get(uf), uf
+
+
+def _hmin(minutos):
+    h, m = divmod(abs(minutos), 60)
+    return f'{h}h{m:02d}' if h and m else (f'{h}h' if h or not m else f'{m}min')
+
+
+def erros_da_carga(modelo, setor=None):
+    """O que falta para o grupo ter a carga exigida da loja, "nem mais e nem menos" (14/12/2026).
+
+    Cada semana do revezamento precisa fechar a carga, no minuto: a média esconderia uma semana de 50h. Devolve
+    uma frase por semana errada; vazio = certo, ou loja sem estado conhecido. ``setor``: compara com outra loja.
+    """
+    exigida, uf = carga_exigida(setor or modelo.setor)
+    if not exigida:
+        return []
+    erros = []
+    for n in range(1, modelo.n_semanas + 1):
+        tem = modelo.minutos_da_semana(n)
+        dif = tem - exigida * 60
+        if dif:
+            rotulo = f'Semana {n}: ' if modelo.n_semanas > 1 else ''
+            erros.append(f'{rotulo}{_hmin(tem)}, {_hmin(dif)} a {"mais" if dif > 0 else "menos"} que as {exigida}h ({uf})')
+    return erros
+
+
+def horarios_do_grupo(modelo):
+    """Os horários do grupo, semana a semana (sem a marca de feriado), para saber se a edição mexeu neles."""
+    return modelo.n_semanas, sorted(
+        (d.semana or 1, d.dia_semana, tuple(d.turnos()), d.intervalo_inicio, d.intervalo_fim)
+        for d in modelo.dias.all() if (d.semana or 1) <= modelo.n_semanas and not d.folga and d.turnos())
+
+
+def lojas_fechadas():
+    """Ids das lojas que não existem mais: fora da escala (``EscalaConfig.lojas_fechadas``)."""
+    from .models import EscalaConfig
+    return set(EscalaConfig.lojas_fechadas.through.objects.values_list('sector_id', flat=True))
 
 
 def assinatura(modelo):
@@ -710,7 +761,7 @@ def lojas_sem_escala(ver):
 
     from .escala import TODAS
 
-    setores = Sector.objects.order_by('name')
+    setores = Sector.objects.exclude(pk__in=lojas_fechadas()).order_by('name')
     if ver != TODAS:
         setores = setores.filter(pk__in=ver or [])
     lojas = [s for s in setores if e_loja(s)]
@@ -748,10 +799,14 @@ def dados_visao_unida(modelos):
     for m in modelos:
         if m.inativo or not m.setor_id:
             continue
-        semanas = {}
+        semanas, folga_de_feriado = {}, {}
         for d in m.dias.all():
             n = d.semana or 1
-            if n > m.n_semanas or d.folga or not d.turnos():
+            if n > m.n_semanas:
+                continue
+            if d.folga or not d.turnos():
+                if d.feriado:  # folga por ser feriado: o calendário diz "feriado", não "folga"
+                    folga_de_feriado.setdefault(str(n), []).append(d.dia_semana)
                 continue
             turnos = []
             for a, b in d.turnos():
@@ -771,5 +826,5 @@ def dados_visao_unida(modelos):
         membros = sorted((p.colaborador.get_full_name() or p.colaborador.username).strip() for p in m.pessoas.all())
         saida.append({'id': m.pk, 'nome': m.nome, 'cor': m.cor_exibida, 'loja': m.setor_id, 'loja_nome': m.setor.name,
                       'pessoas': len(membros), 'membros': membros, 'semanas': m.n_semanas, 'ciclo': base.isoformat(),
-                      'horas': round(m.horas_semana, 1), 'dias': semanas})
+                      'horas': round(m.horas_semana, 1), 'dias': semanas, 'feriados': folga_de_feriado})
     return saida

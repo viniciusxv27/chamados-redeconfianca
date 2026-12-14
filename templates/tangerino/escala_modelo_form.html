@@ -56,7 +56,11 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     .me-selo-feriado { display: none; align-items: center; gap: .25rem; margin-top: .25rem; padding: .05rem .45rem; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A; }
     .me-aba-semana small[data-datas-semana] { display: block; font-size: 10px; font-weight: 500; opacity: .75; }
     fieldset[disabled] .me-turnos, fieldset[disabled] #mePessoas { opacity: .6; }
-    .me-so-leitura { position: relative; }
+    .me-carga-errada { margin-top: .6rem; padding: .6rem .8rem; border-radius: .6rem; font-size: .85rem; color: #991B1B; background: #FEF2F2; border: 1px solid #FCA5A5; }
+    .me-carga-errada[hidden] { display: none; }
+    .me-aba-errada { border-color: #DC2626 !important; box-shadow: inset 0 0 0 1px #DC2626; }
+    .ev-preset[hidden] { display: none; }
+    html.dark .me-carga-errada { color: #FCA5A5; background: rgba(220, 38, 38, .12); border-color: rgba(248, 113, 113, .4); }
     html.dark .me-selo-feriado { background: rgba(245,158,11,.15); border-color: rgba(245,158,11,.35); color: #FCD34D; }
 </style>
 {% endblock %}
@@ -238,6 +242,7 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         </div>
         {% endfor %}
         <p class="mt-3 text-sm font-semibold text-gray-800">Total da semana: <span id="meTotalSemana">—</span></p>
+        <p id="meCargaErrada" class="me-carga-errada" role="alert" hidden><i class="fas fa-triangle-exclamation mr-1.5"></i><span></span></p>
         </fieldset>
     </section>
 
@@ -357,9 +362,9 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         if (ultimaCarga !== horas) {
             window.EV.conta(document.getElementById('evCarga'), horas, 'h');
             var dica = document.getElementById('evCargaDica');
-            // Carga exigida da loja (10/12/2026): ES 40h, RJ e SP 42h — compara a média das semanas.
-            var ex = exigida(), media = (ns > 1 ? soma / ns : total) / 60;
-            if (total && ex && Math.round(media * 10) / 10 !== ex.horas) {
+            // Carga exigida da loja: ES 40h, RJ e SP 42h, em cada semana (14/12/2026: nem mais, nem menos).
+            var ex = exigida();
+            if (total && ex && total !== ex.horas * 60) {
                 dica.textContent = 'exigida: ' + ex.horas + 'h (' + ex.uf + ')';
                 dica.className = 'font-semibold text-amber-600';
             } else if (total && ex) {
@@ -371,14 +376,29 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
             }
             ultimaCarga = horas;
         }
+        conferirCarga(totais, ns);
         passos(total);
+    }
+    // Semanas fora da carga exigida: pinta a aba, diz quanto falta ou sobra e trava o salvar (o servidor confere igual).
+    var semanasErradas = [];
+    function conferirCarga(totais, ns) {
+        var ex = exigida(), aviso = document.getElementById('meCargaErrada');
+        semanasErradas = [];
+        for (var k = 1; k <= 4; k++) {
+            var dif = (totais[k] || 0) - (ex ? ex.horas * 60 : 0), errada = !!ex && k <= ns && dif !== 0;
+            if (errada) semanasErradas.push((ns > 1 ? 'Semana ' + k + ': ' : '') + hhmm(totais[k] || 0) + ', ' + hhmm(Math.abs(dif)) + (dif > 0 ? ' a mais' : ' a menos'));
+            var aba = form.querySelector('[data-aba-semana="' + k + '"]');
+            if (aba) aba.classList.toggle('me-aba-errada', errada);
+        }
+        aviso.hidden = !semanasErradas.length;
+        if (semanasErradas.length) aviso.querySelector('span').textContent = 'Loja do ' + ex.uf + ' trabalha ' + ex.horas + 'h em cada semana, nem mais e nem menos. ' + semanasErradas.join('; ') + '.';
     }
     function passos(total) {
         var setor = form.elements.setor;
         var feitos = {
             loja: !!(setor && setor.value) || !!(setor && !setor.required),
             nome: (form.elements.nome.value || '').trim().length > 1,
-            horas: total > 0,
+            horas: total > 0 && !semanasErradas.length,
             pessoas: form.querySelectorAll('#mePessoas input:checked').length > 0
         };
         var n = 0;
@@ -425,6 +445,8 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     function mostrarExigida() {
         var ex = exigida(), pill = document.getElementById('evExigida');
         pill.hidden = !ex;
+        // Só o atalho da carga que a loja aceita.
+        document.querySelectorAll('[data-preset]').forEach(function (b) { b.hidden = !!ex && +b.dataset.preset !== ex.horas; });
         if (ex) pill.querySelector('b').textContent = ex.horas + 'h (' + ex.uf + ')';
     }
     function hm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
@@ -476,6 +498,23 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
     })();
     form.addEventListener('input', recalcular);
     form.addEventListener('change', recalcular);
+    // Grupo que já estava fora da carga deixa mudar o resto (pessoas, nome) sem mexer nos horários; inativar também.
+    function retratoHorarios() {
+        var v = [nSemanas(), (form.elements.setor || {}).value || ''];
+        form.querySelectorAll('.me-semana').forEach(function (s) {
+            if (+s.dataset.semana <= nSemanas()) s.querySelectorAll('.me-turnos input[type=time], .me-folga-cb').forEach(function (i) { v.push(i.type === 'checkbox' ? i.checked : i.value); });
+        });
+        return JSON.stringify(v);
+    }
+    var retratoInicial = form.dataset.pk ? retratoHorarios() : '';
+    form.addEventListener('submit', function (e) {
+        var inativo = form.elements.inativo && form.elements.inativo.checked;
+        if (!PODE_HORARIOS || inativo || !semanasErradas.length || retratoHorarios() === retratoInicial) return;
+        e.preventDefault();
+        var aviso = document.getElementById('meCargaErrada');
+        aviso.scrollIntoView({block: 'center', behavior: window.EV.calmo ? 'auto' : 'smooth'});
+        window.EV.flash(aviso);
+    });
     var CAMPOS = ['folga', 'feriado', 'entrada1', 'saida1', 'entrada2', 'saida2', 'entrada3', 'saida3', 'intervalo_inicio', 'intervalo_fim', 'pre_1_2', 'pre_2_3'];
     function copiar(de, para) {
         if (!de || !para) return;

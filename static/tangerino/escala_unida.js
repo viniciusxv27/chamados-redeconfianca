@@ -1,22 +1,23 @@
-/* /ponto/escala/grupos/: escala unida dos grupos da loja (11/12/2026).
+/* /ponto/escala/grupos/: calendário do mês (14/12/2026) e escala unida dos grupos da loja (11/12/2026).
+ *
+ * Três vistas dos mesmos dados: Mês (calendário com feriados; abre nele), Semana e Dia. Sem loja escolhida só há o
+ * Mês, com quantas pessoas trabalham e folgam na rede; tocar num dia mostra loja por loja.
  *
  * Os dados vêm do servidor em <script id="euDados"> (tangerino.modelos_escala.dados_visao_unida): horários em
  * minutos do dia, por semana do revezamento. Aqui só se desenha: linha do tempo do dia, cobertura (quantas
  * pessoas na loja a cada 5 min, empilhada por grupo), semana inteira e a mira com quem está na loja.
- * Também filtra os cartões de "Lojas sem escala".
  */
 (() => {
   "use strict";
 
-  // ── filtro das lojas sem escala ────────────────────────────────────────────────────────────────────
-  document.querySelectorAll("[data-se-filtro]").forEach(botao => {
-    botao.addEventListener("click", () => {
-      const qual = botao.dataset.seFiltro;
-      document.querySelectorAll("[data-se-filtro]").forEach(b => b.classList.toggle("ativo", b === botao));
-      document.querySelectorAll("[data-lojas-sem-escala] .se-loja").forEach(c => {
-        c.hidden = qual !== "todas" && c.dataset.situacao !== qual;
-      });
-    });
+  // ── filtro de loja da página (o mês à vista vai junto) ─────────────────────────────────────────────
+  let mesNaTela = "";
+  const filtro = document.querySelector("[data-gr-loja]");
+  if (filtro) filtro.addEventListener("change", () => {
+    const q = new URLSearchParams();
+    if (filtro.value) q.set("loja", filtro.value);
+    if (mesNaTela) q.set("mes", mesNaTela);
+    window.location.search = q.toString();
   });
 
   const raiz = document.getElementById("euApp");
@@ -43,8 +44,19 @@
 
   const hoje = dataDe(raiz.dataset.hoje || new Date().toISOString().slice(0, 10));
   const lojas = [...new Map(GRUPOS.map(g => [String(g.loja), g.loja_nome])).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
-  const inicial = lojas.some(([id]) => id === raiz.dataset.loja) ? raiz.dataset.loja : lojas[0][0];
-  const est = { loja: inicial, segunda: segundaDe(hoje), dia: (hoje.getDay() + 6) % 7, modo: "dia", por: "grupos", ocultos: new Set() };
+  const inicial = lojas.some(([id]) => id === raiz.dataset.loja) ? raiz.dataset.loja : (lojas.length === 1 ? lojas[0][0] : "");
+  const est = { loja: inicial, segunda: segundaDe(hoje), dia: (hoje.getDay() + 6) % 7, modo: "mes", por: "grupos", ocultos: new Set(),
+    mes: new Date(hoje.getFullYear(), hoje.getMonth(), 1), detalhe: "" };
+  const pedido = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(new URLSearchParams(window.location.search).get("mes") || "");
+  if (pedido) est.mes = new Date(+pedido[1], +pedido[2] - 1, 1);
+  const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const isoDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const fonteFer = document.getElementById("euFeriados");
+  const FERIADOS = new Map();
+  JSON.parse((fonteFer && fonteFer.textContent) || "[]").forEach(f => FERIADOS.set(f.d, [...(FERIADOS.get(f.d) || []), f]));
+  const feriadosDe = d => FERIADOS.get(isoDe(d)) || [];
+  // na loja, o feriado do estado dela dispensa a sigla; na rede, "São Jorge (RJ)"
+  const nomeFeriado = f => esc(f.n) + (f.uf && !est.loja ? ` (${f.uf})` : "");
 
   // ── regras ─────────────────────────────────────────────────────────────────────────────────────────
   function semanaDoCiclo(g, segunda) {
@@ -53,6 +65,8 @@
     return ((semanas % g.semanas) + g.semanas) % g.semanas + 1;
   }
   const diaDoGrupo = (g, d) => ((g.dias[String(semanaDoCiclo(g, est.segunda))] || {})[String(d)]) || null;  // null = folga
+  const naData = (g, data) => ((g.dias[String(semanaDoCiclo(g, segundaDe(data)))] || {})[String((data.getDay() + 6) % 7)]) || null;
+  const folgaDeFeriado = (g, data) => (((g.feriados || {})[String(semanaDoCiclo(g, segundaDe(data)))]) || []).includes((data.getDay() + 6) % 7);
   const presente = (dia, m) => !!dia && !(dia.i && m >= dia.i[0] && m < dia.i[1]) && dia.t.some(([a, b]) => m >= a && m < b);
   const minutosDoDia = dia => {
     if (!dia) return 0;
@@ -71,7 +85,7 @@
     return saida.filter(p => p.b > p.a);
   }
 
-  const gruposDaLoja = () => GRUPOS.filter(g => String(g.loja) === est.loja);
+  const gruposDaLoja = () => GRUPOS.filter(g => !est.loja || String(g.loja) === est.loja);
   const visiveis = () => gruposDaLoja().filter(g => !est.ocultos.has(g.id));
 
   function eixo(grupos) {
@@ -132,49 +146,103 @@
     const pos = m => ((m - ini) / span) * 100;
     const estaSemana = +est.segunda === +segundaDe(hoje);
     const diaHoje = estaSemana ? (hoje.getDay() + 6) % 7 : -1;
-    const temRevezamento = todos.some(g => g.semanas > 1);
+    const noMes = est.modo === "mes";
+    const esteMes = est.mes.getFullYear() === hoje.getFullYear() && est.mes.getMonth() === hoje.getMonth();
+    mesNaTela = isoDe(est.mes).slice(0, 7);
 
-    let html = "";
-    if (lojas.length > 1) {
-      html += `<div class="eu-lojas" role="group" aria-label="Loja">${lojas.map(([id, nome]) => {
-        const n = GRUPOS.filter(g => String(g.loja) === id).length;
-        return `<button type="button" data-loja="${id}" aria-pressed="${id === est.loja}">${esc(curto(nome))}<small>${n}</small></button>`;
-      }).join("")}</div>`;
-    }
-    const fimSemana = somaDias(est.segunda, 6);
-    html += `<div class="eu-barra">
-      <div class="eu-semana"><button type="button" data-semana="-1" aria-label="Semana anterior"><i class="fas fa-chevron-left"></i></button>
-        <b>${ddmm(est.segunda)} – ${ddmm(fimSemana)}</b>
-        <button type="button" data-semana="1" aria-label="Próxima semana"><i class="fas fa-chevron-right"></i></button></div>
-      <button type="button" class="eu-hoje" data-semana="0" ${estaSemana ? "disabled" : ""}>Esta semana</button>
-      <div class="eu-seg ml-auto" role="group" aria-label="Período">
-        <button type="button" data-modo="dia" aria-pressed="${est.modo === "dia"}"><i class="fas fa-clock mr-1"></i>Dia</button>
-        <button type="button" data-modo="semana" aria-pressed="${est.modo === "semana"}"><i class="fas fa-calendar-week mr-1"></i>Semana</button></div>
+    const titulo = noMes ? `${MESES[est.mes.getMonth()][0].toUpperCase()}${MESES[est.mes.getMonth()].slice(1)} de ${est.mes.getFullYear()}` : `${ddmm(est.segunda)} – ${ddmm(somaDias(est.segunda, 6))}`;
+    const passo = noMes ? "mês" : "semana";
+    let html = `<div class="eu-barra">
+      <div class="eu-semana"><button type="button" data-passo="-1" aria-label="${passo} anterior"><i class="fas fa-chevron-left"></i></button>
+        <b class="${noMes ? "eu-mes-nome" : ""}" aria-live="polite">${titulo}</b>
+        <button type="button" data-passo="1" aria-label="próximo ${passo}"><i class="fas fa-chevron-right"></i></button></div>
+      <button type="button" class="eu-hoje" data-passo="0" ${(noMes ? esteMes : estaSemana) ? "disabled" : ""}>Hoje</button>`;
+    if (est.loja) {
+      const vista = (modo, rotulo) => `<button type="button" data-modo="${modo}" aria-pressed="${est.modo === modo}">${rotulo}</button>`;
+      html += `<div class="eu-seg ml-auto" role="group" aria-label="Período">${vista("mes", "Mês")}${vista("semana", "Semana")}${vista("dia", "Dia")}</div>
       <div class="eu-seg" role="group" aria-label="Linhas">
         <button type="button" data-por="grupos" aria-pressed="${est.por === "grupos"}">Grupos</button>
-        <button type="button" data-por="pessoas" aria-pressed="${est.por === "pessoas"}">Pessoas</button></div>
-    </div>`;
-    html += `<div class="eu-legenda">${todos.map(g => {
-      const sem = g.semanas > 1 ? `<em title="Revezamento de ${g.semanas} semanas">sem. ${semanaDoCiclo(g, est.segunda)}/${g.semanas}</em>` : "";
+        <button type="button" data-por="pessoas" aria-pressed="${est.por === "pessoas"}">Pessoas</button></div>`;
+    }
+    html += `</div>`;
+    if (est.loja) html += `<div class="eu-legenda">${todos.map(g => {
+      const sem = g.semanas > 1 && !noMes ? `<em title="Revezamento de ${g.semanas} semanas">sem. ${semanaDoCiclo(g, est.segunda)}/${g.semanas}</em>` : "";
       return `<button type="button" class="eu-leg" data-grupo="${g.id}" style="--cor:${g.cor}" aria-pressed="${!est.ocultos.has(g.id)}"
-        title="${esc(g.membros.join(", ") || "Ninguém no grupo ainda")}"><i></i>${esc(g.nome)}<small>${plural(g.pessoas, "pessoa", "pessoas")} · ${horas(g.horas * 60)}</small>${sem}</button>`;
+        title="${esc(g.membros.join(", ") || "Ninguém no grupo ainda")}"><i></i>${esc(g.nome)}<small>${plural(g.pessoas, "pessoa", "pessoas")}</small>${sem}</button>`;
     }).join("")}</div>`;
-    if (temRevezamento) html += `<p class="text-[11px] text-violet-700 mt-1"><i class="fas fa-arrows-rotate mr-1"></i>Tem grupo em revezamento: troque de semana para ver as outras.</p>`;
 
     if (!grupos.length) {
       corpo.innerHTML = html + `<div class="eu-vazio"><i class="fas fa-eye-slash text-2xl mb-2 block"></i>Todos os grupos estão escondidos. Toque num grupo acima para mostrar.</div>`;
       return;
     }
-    html += est.modo === "dia" ? desenharDia(grupos, ini, fim, pos, diaHoje) : desenharSemana(grupos, ini, fim, pos, diaHoje);
+    html += noMes ? desenharMes(grupos) : est.modo === "dia" ? desenharDia(grupos, ini, fim, pos, diaHoje) : desenharSemana(grupos, ini, fim, pos, diaHoje);
     corpo.innerHTML = html;
     if (est.modo === "dia") ligarMira(grupos, ini, fim);
   }
+
+  const marcaFeriado = d => {
+    const fer = feriadosDe(somaDias(est.segunda, d));
+    return fer.length ? `<em class="eu-fer" title="${fer.map(nomeFeriado).join(", ")}">${fer.map(nomeFeriado).join(", ")}</em>` : "";
+  };
 
   function linhas(grupos) {
     if (est.por === "grupos") return grupos.map(g => ({ g, rot: g.nome, sub: plural(g.pessoas, "pessoa", "pessoas") }));
     const saida = [];
     grupos.forEach(g => g.membros.forEach(nome => saida.push({ g, rot: nome, sub: g.nome })));
     return saida;
+  }
+
+  // ── mês: o calendário ──────────────────────────────────────────────────────────────────────────────
+  const hCurta = m => { const t = hhmm(m); return t.endsWith(":00") ? t.slice(0, 2) : t; };
+  function fichas(grupos, data) {
+    const todas = [];  // sempre na mesma ordem: a linha de cada grupo não muda de lugar de um dia para o outro
+    linhas(grupos).forEach(l => {
+      const dia = naData(l.g, data);
+      const rot = est.por === "pessoas" ? l.rot.split(/\s+/).slice(0, 2).join(" ") : (l.rot.replace(/^grupo\s+(?=\D)/i, "") || l.rot);
+      if (dia) {
+        const faixa = `${hCurta(dia.t[0][0])}–${hCurta(dia.t[dia.t.length - 1][1])}`;
+        todas.push(`<span class="eu-ficha" style="--cor:${l.g.cor}" title="${esc(l.rot)}: ${faixa}${dia.f ? " · feriado" : ""}"><b>${esc(rot)}</b><i>${faixa}</i></span>`);
+      } else {
+        const motivo = folgaDeFeriado(l.g, data) ? "feriado" : "folga";
+        todas.push(`<span class="eu-ficha folga" style="--cor:${l.g.cor}" title="${esc(l.rot)}: ${motivo}"><b>${esc(rot)}</b><i>${motivo}</i></span>`);
+      }
+    });
+    const max = est.por === "pessoas" ? 8 : todas.length;
+    return todas.slice(0, max).join("") + (todas.length > max ? `<span class="eu-mais">+${todas.length - max}</span>` : "");
+  }
+  function contagem(grupos, data) {
+    let trabalham = 0, folgam = 0;
+    grupos.forEach(g => { if (naData(g, data)) trabalham += g.pessoas; else folgam += g.pessoas; });
+    return { trabalham, folgam };
+  }
+  function desenharMes(grupos) {
+    const ano = est.mes.getFullYear(), mes = est.mes.getMonth();
+    const ultimo = new Date(ano, mes + 1, 0);
+    let html = `<div class="eu-cal${est.loja ? "" : " rede"}"><div class="eu-cal-cab" aria-hidden="true">${DIAS.map(d => `<span>${d}</span>`).join("")}</div><div class="eu-cal-grade">`;
+    const doMes = [];
+    for (let d = segundaDe(est.mes); d <= ultimo || (d.getDay() + 6) % 7; d = somaDias(d, 1)) {
+      if (d.getMonth() !== mes) { html += `<div class="eu-cel fora" aria-hidden="true"><span class="eu-num">${d.getDate()}</span></div>`; continue; }
+      const iso = isoDe(d), fer = feriadosDe(d), c = contagem(grupos, d);
+      fer.forEach(f => doMes.push([d, f]));
+      const nomes = fer.map(nomeFeriado).join(", ");
+      const miolo = est.loja ? fichas(grupos, d)
+        : `<span class="eu-conta"><b>${c.trabalham}</b><span> trabalham</span></span><span class="eu-conta folga"><b>${c.folgam}</b><span> folgam</span></span>`;
+      html += `<button type="button" class="eu-cel${fer.length ? " feriado" : ""}${+d === +hoje ? " hoje" : ""}${iso === est.detalhe ? " aberto" : ""}" data-data="${iso}"
+        aria-label="${DIAS_LONGOS[(d.getDay() + 6) % 7]}, ${ddmm(d)}${nomes ? `, feriado: ${nomes}` : ""}: ${c.trabalham} trabalham, ${c.folgam} folgam">
+        <span class="eu-num">${d.getDate()}</span>${fer.length ? `<span class="eu-cal-fer" title="${nomes}">${nomes}</span>` : ""}${miolo}</button>`;
+    }
+    html += `</div></div>`;
+    const lista = doMes.map(([d, f]) => `<span><b>${ddmm(d)}</b> ${nomeFeriado(f)}</span>`).join("");
+    html += `<p class="eu-cal-pe"><i class="fas fa-star" aria-hidden="true"></i>${lista ? `Feriados do mês: ${lista}` : "Nenhum feriado nacional ou estadual neste mês."}</p>`;
+    if (!est.loja && est.detalhe) html += detalheDaRede(grupos, dataDe(est.detalhe));
+    return html;
+  }
+  function detalheDaRede(grupos, data) {
+    const itens = lojas.map(([id, nome]) => {
+      const c = contagem(grupos.filter(g => String(g.loja) === id), data);
+      return `<a href="?loja=${id}&mes=${isoDe(data).slice(0, 7)}" class="${c.trabalham ? "" : "vazia"}"><b>${esc(curto(nome))}</b><span>${c.trabalham} ${c.trabalham === 1 ? "trabalha" : "trabalham"} · ${c.folgam} ${c.folgam === 1 ? "folga" : "folgam"}</span></a>`;
+    }).join("");
+    return `<div class="eu-rede" data-eu-rede><p><strong>${DIAS_LONGOS[(data.getDay() + 6) % 7]}, ${ddmm(data)}</strong> loja por loja. Toque numa loja para abrir o calendário dela.</p><div>${itens}</div></div>`;
   }
 
   function desenharDia(grupos, ini, fim, pos, diaHoje) {
@@ -184,7 +252,7 @@
     let html = `<div class="eu-dias" role="tablist" aria-label="Dia da semana">${DIAS.map((nome, d) => {
       const n = grupos.reduce((s, g) => s + (diaDoGrupo(g, d) ? g.pessoas : 0), 0);
       return `<button type="button" role="tab" data-dia="${d}" aria-pressed="${d === est.dia}" class="${d === diaHoje ? "hoje" : ""}">
-        <b>${nome} ${ddmm(somaDias(est.segunda, d))}</b><small>${n ? `${n}<span class="eu-palavra"> ${n === 1 ? "pessoa" : "pessoas"}</span>` : "—"}</small></button>`;
+        <b>${nome} ${ddmm(somaDias(est.segunda, d))}</b>${marcaFeriado(d)}<small>${n ? `${n}<span class="eu-palavra"> ${n === 1 ? "pessoa" : "pessoas"}</span>` : "—"}</small></button>`;
     }).join("")}</div>`;
 
     const aberto = isFinite(r.c.abertura);
@@ -284,7 +352,7 @@
       let linha = "";
       c.slots.forEach((s, i) => { linha += `${i ? "L" : "M"}${pos(s.m)},${30 - (s.total / max) * 26}L${pos(s.m + PASSO)},${30 - (s.total / max) * 26}`; });
       html += `<button type="button" class="eu-sem-cab ${d === diaHoje ? "hoje" : ""}" data-abrir-dia="${d}" title="Abrir o dia">
-        <b>${nome} ${ddmm(somaDias(est.segunda, d))}</b><small>${n ? plural(n, "pessoa", "pessoas") : "ninguém"}</small>
+        <b>${nome} ${ddmm(somaDias(est.segunda, d))}</b>${marcaFeriado(d)}<small>${n ? plural(n, "pessoa", "pessoas") : "ninguém"}</small>
         <svg viewBox="0 0 100 32" preserveAspectRatio="none"><path d="${linha}L100,32L0,32Z" fill="#0891B2" fill-opacity=".15"/><path d="${linha}" fill="none" stroke="#0891B2" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></button>`;
     });
     linhas(grupos).forEach((l, k) => {
@@ -351,12 +419,31 @@
   corpo.addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b || !corpo.contains(b)) return;
-    if (b.dataset.loja) { est.loja = b.dataset.loja; est.ocultos.clear(); }
-    else if (b.dataset.semana !== undefined) {
-      const passo = +b.dataset.semana;
-      est.segunda = passo ? somaDias(est.segunda, 7 * passo) : segundaDe(hoje);
-      if (!passo) est.dia = (hoje.getDay() + 6) % 7;
-    } else if (b.dataset.modo) est.modo = b.dataset.modo;
+    if (b.dataset.passo !== undefined) {
+      const passo = +b.dataset.passo;
+      if (est.modo === "mes") {
+        est.mes = passo ? new Date(est.mes.getFullYear(), est.mes.getMonth() + passo, 1) : new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+        est.detalhe = "";
+      } else {
+        est.segunda = passo ? somaDias(est.segunda, 7 * passo) : segundaDe(hoje);
+        if (!passo) est.dia = (hoje.getDay() + 6) % 7;
+      }
+    } else if (b.dataset.data) {
+      if (est.loja) { const d = dataDe(b.dataset.data); est.segunda = segundaDe(d); est.dia = (d.getDay() + 6) % 7; est.modo = "dia"; }
+      else est.detalhe = est.detalhe === b.dataset.data ? "" : b.dataset.data;
+    } else if (b.dataset.modo) {
+      const antes = est.modo;
+      est.modo = b.dataset.modo;
+      // a data acompanha a troca de vista: do mês para a 1ª semana dele, e da semana de volta ao mês dela
+      if (antes === "mes" && est.modo !== "mes") {
+        const mesmo = est.mes.getFullYear() === hoje.getFullYear() && est.mes.getMonth() === hoje.getMonth();
+        const base = mesmo ? hoje : est.mes;
+        est.segunda = segundaDe(base); est.dia = (base.getDay() + 6) % 7;
+      } else if (antes !== "mes" && est.modo === "mes") {
+        const d = somaDias(est.segunda, est.dia);
+        est.mes = new Date(d.getFullYear(), d.getMonth(), 1);
+      }
+    }
     else if (b.dataset.por) est.por = b.dataset.por;
     else if (b.dataset.grupo) {
       const id = +b.dataset.grupo;

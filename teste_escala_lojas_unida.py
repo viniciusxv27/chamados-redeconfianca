@@ -152,10 +152,14 @@ try:
     resp = cs.get(f'/ponto/escala/grupos/?loja={com.pk}')
     html = resp.content.decode()
     t('abre', resp.status_code == 200, resp.status_code)
+    geral = cs.get('/ponto/escala/grupos/').content.decode()   # com uma loja filtrada, o aviso da rede não aparece
+    t('com loja filtrada: sem o aviso das lojas sem escala', 'data-lojas-sem-escala' not in html)
+    html, html_loja = geral, html
     t('cartão das lojas sem escala', 'data-lojas-sem-escala' in html and 'ZZ Unida Sem Grupo' in html
       and f'data-loja-sem-escala="{escritorio.pk}"' not in html)
     t('SUPERADMIN cria grupo na loja sem grupo', f'/ponto/escala/grupos/novo/?loja={sem_grupo.pk}' in html)
     t('loja com grupo sem horário leva para os grupos dela', f'href="?loja={vazia.pk}" class="se-ver"' in html)
+    html = html_loja
     m = re.search(r'<script id="euDados" type="application/json">(.*?)</script>', html, re.S)
     unida = json.loads(m.group(1)) if m else []
     t('JSON da escala unida só com a loja filtrada', m and {d['id'] for d in unida} == {g1.pk, g2.pk}, [d['id'] for d in unida])

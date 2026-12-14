@@ -1112,6 +1112,43 @@ def escala_lojas(request):
     })
 
 
+def _lojas_fechadas_qs():
+    from users.models import Sector
+
+    from . import modelos_escala
+    return Sector.objects.filter(pk__in=modelos_escala.lojas_fechadas()).order_by('name')
+
+
+@login_required
+@require_POST
+def escala_loja_fechada(request, setor_id):
+    """SUPERADMIN tira da escala a loja que não existe mais, ou a traz de volta (14/12/2026).
+
+    Mexe só na escala: o setor, as pessoas e o histórico da loja no resto do portal ficam como estão.
+    """
+    from django.http import Http404
+
+    from users.models import Sector
+
+    from . import modelos_escala
+    from .models import EscalaConfig, ModeloEscala
+    if not modelos_escala.e_superadmin(request.user):
+        raise Http404
+    setor = get_object_or_404(Sector, pk=setor_id)
+    cfg = EscalaConfig.get()
+    if request.POST.get('fechar') == '1':
+        n = ModeloEscala.objects.filter(setor=setor, inativo=False).count()
+        if n:
+            messages.error(request, f'{setor.name} ainda tem {n} grupo(s) ativo(s). Inative os grupos antes.')
+        else:
+            cfg.lojas_fechadas.add(setor)
+            messages.success(request, f'{setor.name} saiu da escala.')
+    else:
+        cfg.lojas_fechadas.remove(setor)
+        messages.success(request, f'{setor.name} voltou para a escala.')
+    return redirect('tangerino:escala_grupos')
+
+
 @_exige('grupos', 'editar')
 def escala_loja_form(request, setor_id):
     """Tipo da loja e o horário de abrir e fechar de cada dia."""
@@ -1448,7 +1485,8 @@ def escala_modelos_antigo(request):
 
 def _lojas_qs(lojas):
     from users.models import Sector
-    qs = Sector.objects.order_by('name')
+    from . import modelos_escala
+    qs = Sector.objects.exclude(pk__in=modelos_escala.lojas_fechadas()).order_by('name')
     return qs if lojas == escala_svc.TODAS else qs.filter(pk__in=lojas)
 
 
@@ -1485,6 +1523,10 @@ def escala_modelos(request):
         qs = qs.filter(pk__in=meus)
     elif ver != escala_svc.TODAS:
         qs = qs.filter(setor_id__in=ver)
+    fechadas = modelos_escala.lojas_fechadas()
+    qs = qs.exclude(setor_id__in=fechadas)
+    if not loja and not meus and len(lojas) == 1:  # quem só tem uma loja já abre nela
+        loja = str(lojas[0].pk)
     if loja == 'moldes' and ver == escala_svc.TODAS:
         qs = qs.filter(setor__isnull=True)
     elif loja.isdigit():
@@ -1507,16 +1549,28 @@ def escala_modelos(request):
         for p in m.membros:
             partes = p['nome'].split()
             p['ini'] = ((partes[0][:1] + (partes[-1][:1] if len(partes) > 1 else '')) if partes else '?').upper()
-        # Checklist do cartão: horários, pessoas e Sólides (09/12/2026).
-        m.passos = [('Horários', m.minutos_semana > 0), ('Pessoas', m.n_pessoas > 0), ('Sólides', bool(m.tangerino_id))]
-        m.pronto = sum(1 for _, ok in m.passos if ok)
         m.exigida, m.uf = modelos_escala.carga_exigida(m.setor)
-        m.fora_da_carga = bool(m.exigida and m.minutos_semana and round(m.horas_semana, 1) != m.exigida)
+        m.erros_carga = modelos_escala.erros_da_carga(m)  # nem mais, nem menos, semana a semana (14/12/2026)
     # Placar do topo e, com uma loja escolhida, quanto da equipe dela já está em grupo.
     ativos = [m for m in modelos if not m.inativo]
     placar = {'grupos': len(ativos), 'pessoas': sum(m.n_pessoas for m in ativos),
-              'cargas': sorted({round(m.horas_semana, 1) for m in ativos if m.minutos_semana}),
               'mudou': sum(m.n_mudou for m in ativos)}
+    # A lista por loja: cada loja é uma linha que abre nos grupos dela (14/12/2026, "simplifique mais essa visão").
+    por_loja = []
+    for m in modelos:
+        if not por_loja or por_loja[-1]['setor_id'] != m.setor_id or por_loja[-1]['inativos'] != m.inativo:
+            por_loja.append({'setor_id': m.setor_id, 'setor': m.setor, 'inativos': m.inativo, 'grupos': [],
+                             'pessoas': 0, 'fora': 0, 'pendentes': 0})
+        b = por_loja[-1]
+        b['grupos'].append(m)
+        b['pessoas'] += m.n_pessoas
+        b['fora'] += bool(m.erros_carga and not m.inativo)
+        b['pendentes'] += bool(m.setor_id and not m.inativo and m.aprovacao == ModeloEscala.PENDENTE)
+    from . import feriados as _feriados
+    ano = timezone.localdate().year
+    uf_loja = next((m.uf for m in modelos if m.uf), '') if (loja.isdigit() or meus) else ''
+    lista_feriados = [f for a in (ano - 1, ano, ano + 1, ano + 2)
+                      for f in _feriados.com_nome(a, (uf_loja,) if uf_loja else ('ES', 'RJ', 'SP'))]
     equipe = None
     if loja.isdigit() and not meus:
         elegiveis = list(modelos_escala.pessoas_elegiveis(int(loja)))
@@ -1528,13 +1582,17 @@ def escala_modelos(request):
                   'pct': round(100 * len(em_grupo) / len(elegiveis)) if elegiveis else 0,
                   'loja': next((l for l in lojas if str(l.pk) == loja), None)}
     # Lojas sem escala e a escala unida dos grupos de cada loja (11/12/2026).
-    sem_escala = modelos_escala.lojas_sem_escala(ver) if loja != 'moldes' else None
+    sem_escala = modelos_escala.lojas_sem_escala(ver) if not loja else None
     if sem_escala:
         for x in sem_escala['sem']:
             x['pode_criar'] = editar == escala_svc.TODAS or x['loja'].pk in (editar or ())
     unida = modelos_escala.dados_visao_unida(modelos)
     contexto = {'aba': 'escala', 'e_gestor': e_gestor(request.user), 'modelos': modelos, 'so_meu': bool(meus),
-                'sem_escala': sem_escala, 'visao_unida': unida, 'loja_unida': loja if loja.isdigit() else '',
+                'sem_escala': sem_escala, 'visao_unida': unida,
+                'loja_unida': loja if loja.isdigit() else (str(modelos[0].setor_id) if meus and modelos else ''),
+                'por_loja': por_loja, 'fora_da_carga': [m for m in ativos if m.erros_carga],
+                'feriados': lista_feriados,
+                'fechadas': list(_lojas_fechadas_qs()) if modelos_escala.e_superadmin(request.user) else [],
                 'hoje_iso': timezone.localdate().isoformat(),
                 'lojas': lojas, 'loja': loja, 'na_rede': editar == escala_svc.TODAS,
                 'placar': placar, 'equipe': equipe,
@@ -1599,7 +1657,8 @@ def escala_grupos_aprovacao(request):
                               'dias': [modelos_escala.celula_curta(m, d, n) for d in range(7)]}
                              for n in range(1, m.n_semanas + 1)]
             m.exigida, m.uf = modelos_escala.carga_exigida(m.setor)
-            m.fora_da_carga = bool(m.exigida and round(m.horas_semana, 1) != m.exigida)
+            m.erros_carga = modelos_escala.erros_da_carga(m)
+            m.fora_da_carga = bool(m.erros_carga)
         return itens
 
     pendentes = preparar(apr.pendentes().order_by('setor__name', 'nome'))
@@ -1639,12 +1698,17 @@ def escala_modelos_pessoas_solides(request):
     """Põe cada pessoa no modelo da escala que ela tem hoje na Sólides."""
     from . import modelos_escala
     try:
-        ligados = modelos_escala.pessoas_pela_solides(request.user,
-                                                      so_sem_modelo=request.POST.get('todos') != '1')
+        sem_carga = []
+        ligados = modelos_escala.pessoas_pela_solides(request.user, so_sem_modelo=request.POST.get('todos') != '1',
+                                                      sem_carga=sem_carga)
     except TangerinoError as exc:
         messages.error(request, f'Não consegui ler os funcionários da Sólides: {exc}')
         return redirect('tangerino:escala_modelos')
     messages.success(request, f'{ligados} pessoa(s) ligada(s) ao modelo da escala que têm na Sólides.')
+    if sem_carga:
+        messages.warning(request, f'{len(sem_carga)} pessoa(s) ficaram sem grupo porque a escala delas na Sólides não '
+                                  f'tem a carga exigida da loja: {", ".join(sem_carga[:15])}'
+                                  f'{"…" if len(sem_carga) > 15 else "."}')
     return redirect('tangerino:escala_modelos')
 
 
@@ -1717,6 +1781,8 @@ def escala_modelo_form(request, pk=None):
     setor_id = int(bruto) if str(bruto).isdigit() else None
     if setor_id is not None and not (na_rede or setor_id in editar):
         setor_id = None
+    if setor_id in modelos_escala.lojas_fechadas():  # loja que não existe mais
+        setor_id = None
     if not tudo:  # o gerente não troca a loja do grupo
         setor_id = modelo.setor_id
     lojas_editaveis = list(_lojas_qs(editar)) if tudo else [modelo.setor]
@@ -1730,6 +1796,8 @@ def escala_modelo_form(request, pk=None):
         antes_assinatura = modelos_escala.assinatura(modelo) if modelo.pk else None
         tangerino_antes = modelo.tangerino_id
         setor_antes = modelo.setor_id
+        # Para a carga exigida: só o que já estava assim, e não foi mexido, passa fora dela.
+        horarios_antes = (modelos_escala.horarios_do_grupo(modelo), modelo.inativo) if modelo.pk else None
         modelo.setor_id = setor_id
         if tudo:
             modelo.nome = ' '.join((p.get('nome') or '').split())[:120]
@@ -1777,6 +1845,14 @@ def escala_modelo_form(request, pk=None):
             with transaction.atomic():
                 modelo.save()
                 erros = modelos_escala.salvar_dias(modelo, p) if 'horarios' in partes else []
+                gravado = ModeloEscala.objects.select_related('setor').prefetch_related('dias').get(pk=modelo.pk)
+                fora = [] if modelo.inativo else modelos_escala.erros_da_carga(gravado)
+                intocado = (not novo and setor_antes == modelo.setor_id and not horarios_antes[1]
+                            and modelos_escala.horarios_do_grupo(gravado) == horarios_antes[0])
+                if not erros and fora and not intocado:
+                    exigida, uf = modelos_escala.carga_exigida(gravado.setor)
+                    erros = [f'Não salvei: loja do {uf} trabalha {exigida}h por semana, nem mais e nem menos. '
+                             + '; '.join(fora) + '.']
                 if erros:
                     transaction.set_rollback(True)
                 else:
@@ -1799,11 +1875,9 @@ def escala_modelo_form(request, pk=None):
                         'modelo': modelo, 'definido_por': request.user})
                 n_pessoas = len(escolhidos) if 'pessoas' in partes else modelo.pessoas.count()
                 messages.success(request, f'Grupo "{modelo.nome}" salvo com {n_pessoas} pessoa(s).')
-                exigida, uf = modelos_escala.carga_exigida(modelo.setor)
-                horas = round(ModeloEscala.objects.prefetch_related('dias').get(pk=modelo.pk).horas_semana, 1)
-                if exigida and horas and horas != exigida:
-                    messages.warning(request, f'A carga deste grupo ({horas:g}h por semana) é diferente da exigida '
-                                              f'para as lojas do {uf} ({exigida}h).')
+                if fora:
+                    messages.warning(request, 'Este grupo continua fora da carga exigida: ' + '; '.join(fora)
+                                              + '. Corrija os horários.')
                 destino = reverse('tangerino:escala_grupos')
                 return redirect(f'{destino}?loja={modelo.setor_id}' if modelo.setor_id else destino)
             if novo:
@@ -1956,12 +2030,17 @@ def escala_grupo_copiar(request, pk):
     if not ids:
         messages.error(request, 'Escolha ao menos uma loja.')
         return redirect('tangerino:escala_grupos')
-    criados, pulados = modelos_escala.copiar_para_lojas(modelo, ids, request.user)
+    sem_carga = []
+    criados, pulados = modelos_escala.copiar_para_lojas(modelo, ids - modelos_escala.lojas_fechadas(), request.user,
+                                                        sem_carga=sem_carga)
     if criados:
         messages.success(request, f'Grupo "{modelo.nome}" copiado para {len(criados)} loja(s). '
                                   'Agora ponha as pessoas de cada loja.')
     if pulados:
         messages.info(request, 'Já tinham um grupo com este nome (ficaram como estavam): ' + ', '.join(pulados) + '.')
+    if sem_carga:
+        messages.error(request, 'Não copiei para ' + ', '.join(sem_carga) + ': a carga deste grupo não é a exigida lá '
+                                '(ES 40h; RJ e SP 42h).')
     destino = reverse('tangerino:escala_grupos')
     return redirect(f'{destino}?loja={modelo.setor_id}' if modelo.setor_id else destino)
 

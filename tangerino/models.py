@@ -690,6 +690,10 @@ class EscalaConfig(models.Model):
     # Meta de quem não está em grupo de escala (09/12/2026: a carga vai deixar de ser 44h para todos).
     horas_padrao = models.PositiveSmallIntegerField(
         default=44, db_default=44, verbose_name='Carga padrão (h/semana) de quem não está em grupo')
+    # Loja que não existe mais (14/12/2026, Jardim Camburi): o setor continua no portal, com o histórico dele, mas
+    # some da escala — grupos, contagem de lojas sem escala, horário das lojas e as listas para criar e copiar.
+    lojas_fechadas = models.ManyToManyField('users.Sector', blank=True, related_name='+',
+                                            verbose_name='Lojas fechadas (fora da escala)')
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:

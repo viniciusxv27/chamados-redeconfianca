@@ -1,18 +1,8 @@
-/* /ponto/escala/grupos/: lojas sem escala e a escala unida dos grupos da loja (11/12/2026). */
-.se-anel { --p: 0; position: relative; width: 4.6rem; height: 4.6rem; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
-  background: conic-gradient(#0891B2 calc(var(--p) * 1%), #FEE2E2 0); transition: --p 1s; }
-.se-anel > div { width: 3.6rem; height: 3.6rem; border-radius: 50%; background: #fff; display: grid; place-content: center; text-align: center; }
-.se-anel b { font-size: 1.35rem; line-height: 1; font-weight: 800; color: #B91C1C; font-variant-numeric: tabular-nums; }
-.se-anel small { font-size: .58rem; color: #6B7280; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
-.se-barra { height: .45rem; border-radius: 99px; background: #FEE2E2; overflow: hidden; margin-top: .5rem; }
-.se-barra i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #0891B2, #22D3EE); transition: width 1s cubic-bezier(.2, .8, .2, 1); }
-.se-filtro { padding: .3rem .7rem; border-radius: 99px; border: 1px solid #E5E7EB; font-size: .75rem; font-weight: 600; color: #374151; background: #fff; }
-.se-filtro.ativo { background: #0F172A; border-color: #0F172A; color: #fff; }
+/* /ponto/escala/grupos/: calendário do mês (14/12/2026), escala unida e lojas sem escala (11/12/2026). */
 .se-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); gap: .5rem; }
 .se-loja { display: flex; align-items: center; gap: .6rem; padding: .55rem .65rem; border-radius: .9rem; border: 1px solid #F3F4F6; background: #FAFAFA;
   transition: transform .25s cubic-bezier(.2, .8, .2, 1), border-color .2s, box-shadow .25s; animation: seEntra .45s both; animation-delay: calc(var(--i, 0) * 25ms); }
 .se-loja:hover { transform: translateY(-2px); border-color: #FECACA; box-shadow: 0 10px 22px -18px rgba(15, 23, 42, .5); }
-.se-loja[hidden] { display: none; }
 .se-ic { width: 2.1rem; height: 2.1rem; border-radius: .7rem; display: grid; place-items: center; flex-shrink: 0; background: #FEE2E2; color: #DC2626; }
 .se-loja[data-situacao="sem_horario"] .se-ic { background: #FEF3C7; color: #B45309; }
 .se-nome { font-size: .82rem; font-weight: 700; color: #111827; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -34,12 +24,6 @@
 .eu-seg { display: inline-flex; padding: .2rem; border-radius: .8rem; background: #F3F4F6; gap: .15rem; }
 .eu-seg button { padding: .3rem .7rem; border-radius: .6rem; font-size: .75rem; font-weight: 700; color: #4B5563; transition: background .2s, color .2s, box-shadow .2s; }
 .eu-seg button[aria-pressed="true"] { background: #fff; color: #0E7490; box-shadow: 0 1px 3px rgba(15, 23, 42, .15); }
-.eu-lojas { display: flex; gap: .4rem; overflow-x: auto; padding: .1rem 0 .3rem; margin-top: .8rem; }
-.eu-lojas button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .75rem; border-radius: 99px; border: 1px solid #E5E7EB;
-  font-size: .78rem; font-weight: 600; color: #374151; background: #fff; transition: all .2s; }
-.eu-lojas button small { font-size: .65rem; padding: 0 .35rem; border-radius: 99px; background: #F3F4F6; color: #6B7280; }
-.eu-lojas button[aria-pressed="true"] { background: #0891B2; border-color: #0891B2; color: #fff; }
-.eu-lojas button[aria-pressed="true"] small { background: rgba(255, 255, 255, .25); color: #fff; }
 .eu-barra { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .6rem; }
 .eu-semana { display: inline-flex; align-items: center; gap: .25rem; }
 .eu-semana button { width: 2rem; height: 2rem; border-radius: .6rem; border: 1px solid #E5E7EB; color: #374151; background: #fff; }
@@ -146,9 +130,7 @@
 @media (prefers-reduced-motion: reduce) {
   .eu-bloco, .eu-area, .eu-sem-cel, .se-loja { animation: none !important; }
 }
-html.dark .se-anel > div { background: #1F2937; }
-html.dark .se-filtro, html.dark .eu-lojas button, html.dark .eu-leg, html.dark .eu-dias button, html.dark .eu-semana button { background: transparent; border-color: rgba(255, 255, 255, .14); color: #E5E7EB; }
-html.dark .se-filtro.ativo { background: #E5E7EB; color: #111827; }
+html.dark .eu-leg, html.dark .eu-dias button, html.dark .eu-semana button { background: transparent; border-color: rgba(255, 255, 255, .14); color: #E5E7EB; }
 html.dark .se-loja { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .08); }
 html.dark .se-nome, html.dark .eu-titulo h2, html.dark .eu-rotulo, html.dark .eu-sem-rot, html.dark .eu-dias button b, html.dark .eu-leg { color: #F3F4F6; }
 html.dark .eu-seg { background: rgba(255, 255, 255, .08); }
@@ -167,3 +149,61 @@ html.dark .eu-mira { background: #F8FAFC; }
 /* Dia marcado como feriado no grupo (11/12/2026). */
 .eu-fer { font-style: normal; font-weight: 700; color: #B45309; }
 html.dark .eu-fer { color: #FCD34D; }
+
+/* Calendário do mês (14/12/2026). */
+.eu-mes-nome { min-width: 10.5rem; text-align: center; font-size: 1rem !important; }
+.eu-cal { margin-top: .8rem; }
+.eu-cal-cab, .eu-cal-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; }
+.eu-cal-cab span { text-align: center; font-size: .72rem; font-weight: 700; color: #64748B; padding-bottom: .3rem; }
+.eu-cel { display: flex; flex-direction: column; gap: .18rem; min-height: 6rem; padding: .35rem; border-radius: .7rem; border: 1px solid #E5E7EB; background: #fff; text-align: left; min-width: 0; }
+button.eu-cel:hover { border-color: #0891B2; }
+button.eu-cel:focus-visible { outline: 2px solid #0891B2; outline-offset: 1px; }
+.eu-cel.fora { background: transparent; border-color: transparent; }
+.eu-cel.fora .eu-num { color: #CBD5E1; }
+.eu-cel.feriado { background: #FFFBEB; border-color: #FCD34D; }
+.eu-cel.aberto { border-color: #0891B2; box-shadow: 0 0 0 1px #0891B2; }
+.eu-num { font-size: .82rem; font-weight: 700; color: #334155; font-variant-numeric: tabular-nums; line-height: 1.5rem; }
+.eu-cel.hoje .eu-num { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #0891B2; color: #fff; text-align: center; }
+.eu-cal-fer { font-size: .68rem; font-weight: 700; color: #92400E; line-height: 1.2; overflow-wrap: anywhere; }
+.eu-ficha { display: flex; align-items: center; gap: .3rem; min-width: 0; padding: .1rem .35rem; border-radius: .4rem; font-size: .68rem; line-height: 1.25; color: #0F172A;
+  background: color-mix(in srgb, var(--cor) 14%, #fff); border-left: 3px solid var(--cor); }
+.eu-ficha b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.eu-ficha i { font-style: normal; margin-left: auto; flex-shrink: 0; color: #475569; font-variant-numeric: tabular-nums; }
+.eu-ficha.folga { background: transparent; border-left-style: dotted; }
+.eu-ficha.folga b, .eu-ficha.folga i { color: #64748B; }
+.eu-mais { font-size: .68rem; color: #64748B; padding-left: .35rem; }
+.eu-conta { font-size: .74rem; color: #334155; }
+.eu-conta b { font-size: .95rem; color: #0E7490; font-variant-numeric: tabular-nums; }
+.eu-conta.folga, .eu-conta.folga b { color: #64748B; }
+.eu-cal-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-top: .6rem; font-size: .76rem; color: #475569; }
+.eu-cal-pe i { color: #D97706; }
+.eu-cal-pe b { color: #92400E; }
+.eu-rede { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid #E5E7EB; font-size: .8rem; color: #334155; }
+.eu-rede > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .4rem; margin-top: .5rem; }
+.eu-rede a { display: block; padding: .45rem .65rem; border-radius: .6rem; border: 1px solid #E5E7EB; }
+.eu-rede a:hover { border-color: #0891B2; }
+.eu-rede a b { display: block; color: #111827; } .eu-rede a span { font-size: .74rem; color: #64748B; }
+.eu-rede a.vazia span { color: #B45309; }
+.eu-dias .eu-fer, .eu-sem-cab .eu-fer { display: block; font-size: .62rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eu-dias button[aria-pressed="true"] .eu-fer { color: #FEF3C7; }
+@media (max-width: 760px) {
+  .eu-cal-cab, .eu-cal-grade { gap: .15rem; }
+  .eu-cel { min-height: 4.4rem; padding: .2rem; border-radius: .5rem; flex-flow: row wrap; align-content: flex-start; gap: .15rem; }
+  .eu-num { flex-basis: 100%; } .eu-cel.hoje .eu-num { flex-basis: 1.5rem; margin-right: 50%; }
+  .eu-cal-fer { font-size: .58rem; flex-basis: 100%; }
+  .eu-cal:not(.rede) .eu-ficha { width: .7rem; height: .7rem; padding: 0; border: 0; border-radius: 50%; background: var(--cor); }
+  .eu-cal:not(.rede) .eu-ficha.folga { background: transparent; border: 2px solid var(--cor); opacity: .5; }
+  .eu-ficha b, .eu-ficha i, .eu-conta > span { display: none; }
+  .eu-conta { flex-basis: 100%; }
+}
+html.dark .eu-cel { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); }
+html.dark .eu-cel.fora { background: transparent; border-color: transparent; }
+html.dark .eu-cel.feriado { background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .45); }
+html.dark .eu-num, html.dark .eu-conta, html.dark .eu-rede, html.dark .eu-cal-pe { color: #E5E7EB; }
+html.dark .eu-cel.fora .eu-num { color: #4B5563; }
+html.dark .eu-cal-fer, html.dark .eu-cal-pe b { color: #FCD34D; }
+html.dark .eu-ficha { background: color-mix(in srgb, var(--cor) 30%, #111827); color: #F3F4F6; }
+html.dark .eu-ficha i, html.dark .eu-ficha.folga b, html.dark .eu-ficha.folga i, html.dark .eu-conta.folga, html.dark .eu-conta.folga b { color: #9CA3AF; }
+html.dark .eu-ficha.folga { background: transparent; }
+html.dark .eu-conta b { color: #67E8F9; }
+html.dark .eu-rede, html.dark .eu-rede a { border-color: rgba(255, 255, 255, .12); } html.dark .eu-rede a b { color: #F3F4F6; }

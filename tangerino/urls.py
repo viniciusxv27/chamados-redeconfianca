@@ -49,6 +49,7 @@ urlpatterns = [
     path('ponto/escala/alertas/', views.escala_alertas, name='escala_alertas'),
     path('ponto/escala/lojas/', views.escala_lojas, name='escala_lojas'),
     path('ponto/escala/lojas/<int:setor_id>/', views.escala_loja_form, name='escala_loja_form'),
+    path('ponto/escala/lojas/<int:setor_id>/fechada/', views.escala_loja_fechada, name='escala_loja_fechada'),
     path('ponto/escala/irregularidades/', views.escala_irregularidades, name='escala_irregularidades'),
     path('ponto/escala/sinalizacoes/<int:pk>/corrigida/', views.escala_sinalizacao_corrigida,
          name='escala_sinalizacao_corrigida'),

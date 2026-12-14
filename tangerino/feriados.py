@@ -61,6 +61,26 @@ def do_ano(ano):
     return {date(ano, mes, dia) for dia, mes in FIXOS} | moveis
 
 
+# Feriados estaduais das lojas (14/12/2026), só para o calendário de /ponto/escala/grupos/. Não entram em
+# ``do_ano``/``e_feriado``, que decidem falta no relatório de ponto. Municipal continua vindo da Sólides.
+NOMES_FIXOS = {(1, 1): 'Confraternização Universal', (21, 4): 'Tiradentes', (1, 5): 'Dia do Trabalho',
+               (7, 9): 'Independência', (12, 10): 'Nossa Senhora Aparecida', (2, 11): 'Finados',
+               (15, 11): 'Proclamação da República', (20, 11): 'Consciência Negra', (25, 12): 'Natal'}
+
+
+def com_nome(ano, ufs=('ES', 'RJ', 'SP')):
+    """Os feriados do ano para o calendário: [{'d': 'AAAA-MM-DD', 'n': nome, 'uf': '' (nacional) | 'ES'…}]."""
+    domingo = pascoa(ano)
+    lista = [(date(ano, m, d), nome, '') for (d, m), nome in NOMES_FIXOS.items()]
+    lista += [(domingo - timedelta(days=48), 'Carnaval', ''), (domingo - timedelta(days=47), 'Carnaval', ''),
+              (domingo - timedelta(days=2), 'Sexta-feira Santa', ''), (domingo + timedelta(days=60), 'Corpus Christi', '')]
+    estaduais = {'ES': (domingo + timedelta(days=8), 'Nossa Senhora da Penha'),   # Lei ES 11.010/2019
+                 'RJ': (date(ano, 4, 23), 'São Jorge'),                           # Lei RJ 5.198/2008
+                 'SP': (date(ano, 7, 9), 'Revolução Constitucionalista')}         # Lei SP 9.497/1997
+    lista += [(*estaduais[uf], uf) for uf in ufs if uf in estaduais]
+    return [{'d': d.isoformat(), 'n': n, 'uf': uf} for d, n, uf in sorted(lista)]
+
+
 def e_feriado(dia):
     """O dia é feriado nacional?"""
     return dia in do_ano(dia.year)
