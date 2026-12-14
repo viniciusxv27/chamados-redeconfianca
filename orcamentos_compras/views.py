@@ -116,8 +116,13 @@ def detalhe(request, pk):
     menor = min(menores) if menores else None
     votos = list(pedido.votos.select_related('user', 'opcao'))
     meu_voto = next((v for v in votos if v.user_id == request.user.id), None)
+    from . import analise_precos as ap
+    analises = pedido.analises.select_related('criado_por')
+    analise_ia = analises.first()
     return render(request, 'orcamentos_compras/detalhe.html', _ctx(
         request, pedido=pedido, opcoes=opcoes, menor=menor, votos=votos, meu_voto=meu_voto,
+        analise_ia=analise_ia, analise_ex=ap.exibir(analise_ia) if analise_ia else None,
+        n_analises=analises.count() if analise_ia else 0,
         placar=servicos.placar(pedido), observacoes=pedido.observacoes.select_related('user'),
         grupo=ConfigCompras.atual()))
 
@@ -224,3 +229,82 @@ def configuracoes(request):
     return render(request, 'orcamentos_compras/configuracoes.html', _ctx(
         request, config=config, grupos=grupos, erro_grupos=erro_grupos, acessos=acessos, candidatos=candidatos,
         papeis=AcessoCompras.PAPEIS))
+
+
+# ---------------------------------------------------------------------------
+# Análise de Preços com IA
+# ---------------------------------------------------------------------------
+
+def _analise_ctx(analise):
+    from . import analise_precos
+    return {'a': analise, 'ex': analise_precos.exibir(analise)}
+
+
+@acesso
+def analise_precos(request):
+    """Página própria: análise avulsa (pré ou pós, se vierem cotações) e o histórico."""
+    from . import analise_precos as ap
+    from .models import AnalisePreco
+    if request.method == 'POST':
+        cotacoes = ap.cotacoes_do_form(request.POST)
+        try:
+            analise = ap.analisar(request.POST.get('item'), request.POST.get('detalhes'), cotacoes,
+                                  usuario=request.user)
+        except ap.IAIndisponivel as erro:
+            messages.error(request, str(erro))
+        else:
+            messages.success(request, 'Análise pronta.')
+            return redirect('orcamentos_compras:analise', pk=analise.pk)
+    historico = AnalisePreco.objects.select_related('criado_por', 'pedido')
+    modo = request.GET.get('modo') or ''
+    if modo in dict(AnalisePreco.MODOS):
+        historico = historico.filter(modo=modo)
+    busca = (request.GET.get('q') or '').strip()
+    if busca:
+        historico = historico.filter(Q(item__icontains=busca) | Q(detalhes__icontains=busca))
+    dados = request.POST if request.method == 'POST' else None
+    linhas = [{'i': i, **{k: (dados.get(f'cot-{i}-{k}') or '') if dados else ''
+                          for k in ('fornecedor', 'avista', 'parcelado', 'parcelas', 'prazo', 'obs')}}
+              for i in range(4)]
+    return render(request, 'orcamentos_compras/analise_precos.html', _ctx(
+        request, aba_nav='analise', historico=historico[:60], indicadores=ap.indicadores(), dados=dados,
+        linhas=linhas, abrir_cotacoes=any(l['fornecedor'] or l['avista'] or l['parcelado'] for l in linhas), f=request.GET, modos=AnalisePreco.MODOS, ia_configurada=bool(ap.chave_configurada())))
+
+
+@acesso
+def analise(request, pk):
+    from .models import AnalisePreco
+    a = get_object_or_404(AnalisePreco.objects.select_related('criado_por', 'pedido'), pk=pk)
+    return render(request, 'orcamentos_compras/analise.html', _ctx(request, aba_nav='analise', **_analise_ctx(a)))
+
+
+@acesso
+@require_POST
+def estimar_preco(request):
+    """Botão "Estimar preço" da tela de novo orçamento (pré-análise, responde JSON com o HTML pronto)."""
+    from django.http import JsonResponse
+    from django.template.loader import render_to_string
+    from . import analise_precos as ap
+    try:
+        a = ap.analisar(request.POST.get('titulo'), request.POST.get('descricao'), [], usuario=request.user)
+    except ap.IAIndisponivel as erro:
+        return JsonResponse({'ok': False, 'erro': str(erro)})
+    html = render_to_string('orcamentos_compras/_analise_resultado.html', {**_analise_ctx(a), 'compacto': True},
+                            request=request)
+    return JsonResponse({'ok': True, 'html': html, 'url': reverse('orcamentos_compras:analise', args=[a.pk])})
+
+
+@acesso
+@require_POST
+def analisar_pedido(request, pk):
+    """Botão "Analisar com IA" do detalhe: pós-análise com as opções do pedido."""
+    from . import analise_precos as ap
+    pedido = get_object_or_404(P, pk=pk)
+    try:
+        ap.analisar(pedido.titulo, pedido.descricao, ap.cotacoes_do_pedido(pedido), usuario=request.user,
+                    pedido=pedido)
+    except ap.IAIndisponivel as erro:
+        messages.error(request, str(erro))
+    else:
+        messages.success(request, 'Análise de preço pronta — veja abaixo das opções.')
+    return redirect(f"{reverse('orcamentos_compras:detalhe', args=[pk])}#analise-ia")

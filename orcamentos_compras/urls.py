@@ -10,4 +10,8 @@ urlpatterns = [
     path('<int:pk>/', views.detalhe, name='detalhe'),
     path('<int:pk>/acao/', views.acao, name='acao'),
     path('configuracoes/', views.configuracoes, name='configuracoes'),
+    path('analise-precos/', views.analise_precos, name='analise_precos'),
+    path('analise-precos/estimar/', views.estimar_preco, name='estimar_preco'),
+    path('analise-precos/<int:pk>/', views.analise, name='analise'),
+    path('<int:pk>/analisar/', views.analisar_pedido, name='analisar_pedido'),
 ]

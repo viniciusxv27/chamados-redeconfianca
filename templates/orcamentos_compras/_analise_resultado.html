@@ -1,0 +1,102 @@
+{# Resultado de uma AnalisePreco: `a` (modelo) e `ex` (analise_precos.exibir). `compacto` = dentro de outra tela. #}
+{% with r=a.resultado %}
+<div class="bg-white border border-violet-200 rounded-xl shadow-sm overflow-hidden">
+  <div class="px-5 py-3 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-violet-100 flex flex-wrap items-center justify-between gap-2">
+    <div class="min-w-0">
+      <p class="text-xs font-semibold uppercase tracking-wide text-violet-700"><i class="fas fa-wand-magic-sparkles mr-1"></i>{% if a.modo == 'POS' %}Pós-análise das cotações{% else %}Pré-análise (estimativa){% endif %}</p>
+      <p class="font-semibold text-gray-900 truncate">{{ a.item }}</p>
+    </div>
+    <div class="text-right text-xs text-gray-500">
+      {% if a.criado_por %}{{ a.criado_por.get_full_name|default:a.criado_por.username }} · {% endif %}{{ a.criado_em|date:'d/m/Y H:i' }}
+      {% if ex.confianca %}<span class="block mt-0.5">Confiança da IA: <b class="{% if r.confianca == 'alta' %}text-emerald-700{% elif r.confianca == 'media' %}text-amber-700{% else %}text-red-700{% endif %}">{{ ex.confianca }}</b></span>{% endif %}
+    </div>
+  </div>
+
+  {% if ex %}
+  <div class="p-5 space-y-5">
+    {% if r.resumo %}<p class="text-sm text-gray-700">{{ r.resumo }}</p>{% endif %}
+
+    <!-- Faixa de preço -->
+    <div>
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="rounded-lg bg-gray-50 border border-gray-100 py-2"><p class="text-[11px] text-gray-500">Mínimo</p><p class="font-bold text-gray-800">{{ ex.faixa_min }}</p></div>
+        <div class="rounded-lg bg-violet-600 text-white py-2 shadow"><p class="text-[11px] text-violet-100">Preço justo</p><p class="font-bold text-lg leading-tight">{{ ex.preco_justo }}</p></div>
+        <div class="rounded-lg bg-gray-50 border border-gray-100 py-2"><p class="text-[11px] text-gray-500">Máximo</p><p class="font-bold text-gray-800">{{ ex.faixa_max }}</p></div>
+      </div>
+      <p class="text-[11px] text-gray-500 text-center mt-1">Valores em {{ r.unidade }}</p>
+      <div class="relative h-10 mt-3 mx-2" aria-hidden="true">
+        <div class="absolute top-4 left-0 right-0 h-2 rounded-full bg-gradient-to-r from-emerald-100 via-amber-100 to-red-100"></div>
+        <div class="absolute top-4 h-2 rounded-full bg-gradient-to-r from-emerald-400 via-amber-300 to-red-400" style="left: {{ ex.pos_min }}%; right: calc(100% - {{ ex.pos_max }}%);"></div>
+        <div class="absolute top-2 w-0.5 h-6 bg-violet-700" style="left: {{ ex.pos_justo }}%;" title="Preço justo"></div>
+        {% for c in ex.cotacoes %}{% if c.pos is not None %}
+        <span class="absolute top-0 -translate-x-1/2 w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center ring-2 ring-white shadow
+          {% if c.cor == 'verde' %}bg-emerald-500{% elif c.cor == 'vermelho' %}bg-red-500{% else %}bg-amber-500{% endif %}" style="left: {{ c.pos }}%;" title="{{ c.fornecedor }}: {{ c.valor_txt }}">{{ c.letra }}</span>
+        {% endif %}{% endfor %}
+      </div>
+    </div>
+
+    {% if ex.cotacoes %}
+    <!-- Semáforo por cotação -->
+    <div class="space-y-2">
+      <h3 class="text-sm font-semibold text-gray-800">Cada cotação</h3>
+      {% for c in ex.cotacoes %}
+      <div class="flex gap-3 rounded-lg border {% if c.melhor %}border-violet-300 bg-violet-50/50{% else %}border-gray-100{% endif %} p-3">
+        <div class="flex flex-col items-center gap-1 pt-0.5" title="{{ c.rotulo }}">
+          <span class="w-3 h-3 rounded-full {% if c.cor == 'vermelho' %}bg-red-500 ring-2 ring-red-200{% else %}bg-red-100{% endif %}"></span>
+          <span class="w-3 h-3 rounded-full {% if c.cor == 'amarelo' %}bg-amber-400 ring-2 ring-amber-200{% else %}bg-amber-100{% endif %}"></span>
+          <span class="w-3 h-3 rounded-full {% if c.cor == 'verde' %}bg-emerald-500 ring-2 ring-emerald-200{% else %}bg-emerald-100{% endif %}"></span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-gray-800 text-white text-[10px] font-bold flex items-center justify-center">{{ c.letra }}</span>
+            <span class="font-semibold text-gray-900">{{ c.fornecedor }}</span>
+            <span class="text-sm text-gray-700">{{ c.valor_txt }}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {% if c.cor == 'verde' %}bg-emerald-100 text-emerald-800{% elif c.cor == 'vermelho' %}bg-red-100 text-red-800{% else %}bg-amber-100 text-amber-800{% endif %}">{{ c.rotulo }}{% if c.dif_txt %} · {{ c.dif_txt }} do justo{% endif %}</span>
+            {% if c.melhor %}<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-600 text-white"><i class="fas fa-trophy mr-1"></i>Melhor custo-benefício</span>{% endif %}
+            {% if c.nota is not None %}<span class="text-[11px] text-gray-500">nota {{ c.nota }}/10</span>{% endif %}
+          </div>
+          {% if c.acrescimo_parcelado_pct is not None %}<p class="text-xs text-gray-500 mt-1"><i class="fas fa-credit-card mr-1"></i>Parcelado custa {{ c.acrescimo_parcelado_pct|floatformat:1 }}% a mais que à vista</p>{% endif %}
+          {% if c.custo_beneficio %}<p class="text-sm text-gray-700 mt-1">{{ c.custo_beneficio }}</p>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      <p class="text-[11px] text-gray-500"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span> barato (abaixo da faixa — confira as condições) · <span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span> preço justo (dentro da faixa) · <span class="inline-block w-2 h-2 rounded-full bg-red-500"></span> caro (acima da faixa)</p>
+    </div>
+    {% endif %}
+
+    {% if r.recomendacao %}
+    <div class="rounded-lg bg-indigo-50 border border-indigo-100 p-3 text-sm text-indigo-900"><i class="fas fa-lightbulb mr-1 text-indigo-500"></i><b>Recomendação:</b> {{ r.recomendacao }}</div>
+    {% endif %}
+
+    <div class="grid gap-4 {% if not compacto %}md:grid-cols-2{% endif %}">
+      {% if r.premissas %}
+      <div>
+        <h3 class="text-sm font-semibold text-gray-800 mb-1">O que a IA considerou</h3>
+        <ul class="text-sm text-gray-700 space-y-1">{% for p in r.premissas %}<li class="flex gap-2"><i class="fas fa-check text-violet-500 mt-1 text-xs"></i><span>{{ p }}</span></li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+      {% if r.fatores %}
+      <div>
+        <h3 class="text-sm font-semibold text-gray-800 mb-1">Fatores de hoje</h3>
+        <ul class="text-sm text-gray-700 space-y-1">{% for f in r.fatores %}
+          <li class="flex gap-2"><i class="fas {% if f.efeito == 'sobe' %}fa-arrow-trend-up text-red-500{% elif f.efeito == 'desce' %}fa-arrow-trend-down text-emerald-600{% else %}fa-minus text-gray-400{% endif %} mt-1 text-xs"></i><span><b>{{ f.fator }}</b>{% if f.comentario %}: {{ f.comentario }}{% endif %}</span></li>
+        {% endfor %}</ul>
+      </div>
+      {% endif %}
+    </div>
+
+    <div>
+      <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Indicadores usados</h3>
+      {% include 'orcamentos_compras/_indicadores.html' with indicadores=a.indicadores %}
+    </div>
+
+    <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+      <p class="font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i>{{ ex.aviso }}</p>
+      {% if r.ressalvas %}<ul class="mt-1 list-disc pl-5 space-y-0.5">{% for x in r.ressalvas %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  <p class="p-5 text-sm text-gray-500">Esta análise não tem resultado.</p>
+  {% endif %}
+</div>
+{% endwith %}

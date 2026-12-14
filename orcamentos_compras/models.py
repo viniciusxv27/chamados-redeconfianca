@@ -166,3 +166,33 @@ class Observacao(models.Model):
 
     class Meta:
         ordering = ['em', 'id']
+
+
+class AnalisePreco(models.Model):
+    """Análise de preço feita pela IA (pré: sem cotação; pós: compara as cotações) — fica no histórico."""
+
+    PRE = 'PRE'
+    POS = 'POS'
+    MODOS = [(PRE, 'Pré-análise (estimativa)'), (POS, 'Pós-análise (cotações)')]
+
+    modo = models.CharField(max_length=3, choices=MODOS, default=PRE, db_index=True)
+    item = models.CharField(max_length=200, verbose_name='Serviço ou produto')
+    detalhes = models.TextField(blank=True, verbose_name='Detalhes')
+    # Pós-análise: as cotações que entraram (fornecedor, à vista, parcelado, parcelas, prazo, observação).
+    cotacoes = models.JSONField(default=list, blank=True)
+    indicadores = models.JSONField(default=list, blank=True)
+    resultado = models.JSONField(default=dict, blank=True)
+    modelo = models.CharField(max_length=60, blank=True)
+    pedido = models.ForeignKey(PedidoCompra, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='analises', verbose_name='Pedido de compra')
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    criado_em = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name = 'Análise de preço'
+        verbose_name_plural = 'Análises de preço'
+        ordering = ['-criado_em', '-id']
+
+    def __str__(self):
+        return f'Análise #{self.pk} — {self.item}'

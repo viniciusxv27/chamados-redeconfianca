@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+
+{% block title %}Análise de Preços — Orçamentos de Compras{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-1 sm:px-2">
+  {% include 'orcamentos_compras/_nav.html' %}
+
+  <div class="grid gap-5 lg:grid-cols-5">
+    <!-- Nova análise -->
+    <form method="post" class="lg:col-span-3 bg-white border border-gray-200 rounded-xl shadow-sm p-5 space-y-4" id="ap-form">
+      {% csrf_token %}
+      <div>
+        <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2"><i class="fas fa-wand-magic-sparkles text-violet-600"></i> Estamos pagando caro?</h2>
+        <p class="text-sm text-gray-600">Descreva o que vai comprar. Sem cotação, a IA estima a faixa de preço (pré-análise). Com cotações, ela diz se cada uma está barata, justa ou cara e qual tem o melhor custo-benefício (pós-análise).</p>
+      </div>
+      {% if not ia_configurada %}
+      <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"><i class="fas fa-robot mr-1"></i>IA indisponível: a chave da OpenAI não está configurada no portal.</div>
+      {% endif %}
+      <div>
+        <label for="ap-item" class="block text-sm font-medium text-gray-700 mb-1">Serviço ou produto <span class="text-red-500">*</span></label>
+        <input id="ap-item" name="item" required maxlength="200" value="{{ dados.item|default:'' }}" placeholder="Ex.: Ar-condicionado split 12.000 BTUs inverter com instalação"
+               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-violet-500 focus:border-violet-500">
+      </div>
+      <div>
+        <label for="ap-detalhes" class="block text-sm font-medium text-gray-700 mb-1">Detalhes (quantidade, marca, local, garantia…)</label>
+        <textarea id="ap-detalhes" name="detalhes" rows="2" placeholder="Ex.: 3 unidades, loja em Serra/ES, garantia de 1 ano"
+                  class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-violet-500 focus:border-violet-500">{{ dados.detalhes|default:'' }}</textarea>
+      </div>
+
+      <details class="rounded-lg border border-gray-200" {% if abrir_cotacoes %}open{% endif %} id="ap-cotacoes">
+        <summary class="cursor-pointer select-none px-3 py-2 text-sm font-medium text-gray-700"><i class="fas fa-scale-balanced mr-1 text-indigo-600"></i>Já tenho cotações (opcional — para a pós-análise)</summary>
+        <div class="p-3 space-y-3 border-t border-gray-100">
+          {% for l in linhas %}
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
+            <div class="col-span-2"><label class="block text-[11px] text-gray-500">Fornecedor {{ forloop.counter }}</label><input name="cot-{{ l.i }}-fornecedor" value="{{ l.fornecedor }}" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"></div>
+            <div><label class="block text-[11px] text-gray-500">À vista (R$)</label><input name="cot-{{ l.i }}-avista" value="{{ l.avista }}" inputmode="decimal" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"></div>
+            <div><label class="block text-[11px] text-gray-500">Parcelado total</label><input name="cot-{{ l.i }}-parcelado" value="{{ l.parcelado }}" inputmode="decimal" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"></div>
+            <div><label class="block text-[11px] text-gray-500">Parcelas</label><input name="cot-{{ l.i }}-parcelas" value="{{ l.parcelas }}" inputmode="numeric" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"></div>
+            <div><label class="block text-[11px] text-gray-500">Prazo</label><input name="cot-{{ l.i }}-prazo" value="{{ l.prazo }}" class="w-full rounded border border-gray-300 px-2 py-1.5 text-sm"></div>
+            <div class="col-span-2 sm:col-span-6"><input name="cot-{{ l.i }}-obs" value="{{ l.obs }}" placeholder="Garantia, frete, instalação…" class="w-full rounded border border-gray-200 px-2 py-1.5 text-xs"></div>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+
+      <div class="flex items-center justify-between gap-3">
+        <p class="text-[11px] text-gray-500">Estimativa da IA — não substitui cotação.</p>
+        <button type="submit" id="ap-enviar" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-60">
+          <i class="fas fa-wand-magic-sparkles"></i><span>Analisar com IA</span>
+        </button>
+      </div>
+    </form>
+
+    <!-- Indicadores de hoje -->
+    <div class="lg:col-span-2 bg-white border border-gray-200 rounded-xl shadow-sm p-5">
+      <h2 class="text-sm font-semibold text-gray-800 mb-1"><i class="fas fa-chart-simple mr-1 text-indigo-600"></i>Indicadores de hoje</h2>
+      <p class="text-xs text-gray-500 mb-3">Entram na análise. Fontes públicas oficiais (Banco Central e IBGE). Combustíveis: variação no IPCA — a ANP não tem fonte automática estável.</p>
+      {% include 'orcamentos_compras/_indicadores.html' %}
+    </div>
+  </div>
+
+  <!-- Histórico -->
+  <div class="mt-6 bg-white border border-gray-200 rounded-xl shadow-sm">
+    <div class="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="font-semibold text-gray-900"><i class="fas fa-clock-rotate-left mr-1 text-gray-500"></i>Histórico de análises</h2>
+      <form method="get" class="flex flex-wrap gap-2">
+        <input type="text" name="q" value="{{ f.q|default:'' }}" placeholder="Buscar item…" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
+        <select name="modo" class="rounded-lg border border-gray-300 px-2 py-1.5 text-sm" onchange="this.form.submit()">
+          <option value="">Todas</option>
+          {% for v, rot in modos %}<option value="{{ v }}" {% if f.modo == v %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+        </select>
+      </form>
+    </div>
+    <div class="divide-y divide-gray-100">
+      {% for h in historico %}
+      <a href="{% url 'orcamentos_compras:analise' h.pk %}" class="flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-gray-50">
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {% if h.modo == 'POS' %}bg-indigo-100 text-indigo-800{% else %}bg-violet-100 text-violet-800{% endif %}">{% if h.modo == 'POS' %}Pós · {{ h.cotacoes|length }} cotaç{{ h.cotacoes|length|pluralize:"ão,ões" }}{% else %}Pré{% endif %}</span>
+        <span class="font-medium text-gray-900 flex-1 min-w-[12rem] truncate">{{ h.item }}{% if h.pedido %} <span class="text-xs text-gray-500">· orçamento #{{ h.pedido_id }}</span>{% endif %}</span>
+        {% if h.resultado.preco_justo %}<span class="text-sm text-gray-700">justo ≈ <b>R$ {{ h.resultado.preco_justo|floatformat:'2g' }}</b></span>{% endif %}
+        <span class="text-xs text-gray-500 w-full sm:w-auto">{% if h.criado_por %}{{ h.criado_por.get_full_name|default:h.criado_por.username }} · {% endif %}{{ h.criado_em|date:'d/m/Y H:i' }}</span>
+      </a>
+      {% empty %}
+      <p class="px-5 py-8 text-center text-sm text-gray-500">Nenhuma análise ainda.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<script>
+document.getElementById('ap-form').addEventListener('submit', function () {
+  var b = document.getElementById('ap-enviar');
+  b.disabled = true;
+  b.querySelector('span').textContent = 'Analisando… (até 1 minuto)';
+});
+</script>
+{% endblock %}

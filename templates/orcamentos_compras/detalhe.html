@@ -66,6 +66,25 @@
     {% endfor %}
   </div>
 
+  <!-- Análise de preço com IA -->
+  <div id="analise-ia" class="mb-6 scroll-mt-20">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <h3 class="font-semibold text-gray-800"><i class="fas fa-wand-magic-sparkles text-violet-600 mr-1.5"></i>Estamos pagando caro?</h3>
+      <form method="post" action="{% url 'orcamentos_compras:analisar_pedido' pedido.pk %}" onsubmit="var b=this.querySelector('button');b.disabled=true;b.lastElementChild.textContent='Analisando… (até 1 minuto)';">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-60">
+          <i class="fas fa-wand-magic-sparkles"></i><span>{% if analise_ia %}Analisar de novo{% else %}Analisar com IA{% endif %}</span>
+        </button>
+      </form>
+    </div>
+    {% if analise_ia %}
+      {% include 'orcamentos_compras/_analise_resultado.html' with a=analise_ia ex=analise_ex %}
+      {% if n_analises > 1 %}<p class="text-xs text-gray-500 mt-1">Esta é a mais recente de {{ n_analises }} análises deste orçamento — <a href="{% url 'orcamentos_compras:analise_precos' %}" class="text-indigo-700 hover:underline">ver histórico</a>.</p>{% endif %}
+    {% else %}
+      <p class="text-sm text-gray-500 bg-white border border-dashed border-gray-300 rounded-xl px-4 py-3">A IA compara estas cotações com a faixa de preço de mercado (considerando dólar, combustíveis e inflação de hoje) e aponta barato, justo ou caro e o melhor custo-benefício.</p>
+    {% endif %}
+  </div>
+
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
     <!-- Resposta da Diretoria -->
     <div class="lg:col-span-2 space-y-5">

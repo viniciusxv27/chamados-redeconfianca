@@ -28,6 +28,14 @@
         <textarea name="descricao" rows="2" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
                   placeholder="Para que é, quantidade, onde vai ser usado…">{{ dados.descricao|default:'' }}</textarea>
       </div>
+      <div class="flex flex-wrap items-center gap-3 rounded-lg bg-violet-50 border border-violet-100 px-3 py-2">
+        <button type="button" id="oc-estimar" data-url="{% url 'orcamentos_compras:estimar_preco' %}"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-60">
+          <i class="fas fa-wand-magic-sparkles"></i><span>Estimar preço</span>
+        </button>
+        <p class="text-xs text-violet-900 flex-1 min-w-[12rem]">Antes de cotar: a IA estima quanto deve custar (com dólar, combustíveis e inflação de hoje). Fica salvo em "Análise de Preços".</p>
+      </div>
+      <div id="oc-estimativa" class="hidden"></div>
     </div>
 
     <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-5">
@@ -119,6 +127,39 @@
     }
     total.addEventListener('input', atualizar);
     parcelas.addEventListener('input', atualizar);
+  });
+  // "Estimar preço": pré-análise da IA sem sair da tela (não salva o orçamento).
+  var estimar = document.getElementById('oc-estimar');
+  var caixaEst = document.getElementById('oc-estimativa');
+  estimar.addEventListener('click', function () {
+    var titulo = form.querySelector('[name=titulo]').value.trim();
+    caixaEst.classList.remove('hidden');
+    if (!titulo) {
+      caixaEst.innerHTML = '<p class="text-sm text-red-700"><i class="fas fa-circle-exclamation mr-1"></i>Escreva o serviço ou produto primeiro.</p>';
+      return;
+    }
+    var dados = new FormData();
+    dados.append('csrfmiddlewaretoken', form.querySelector('[name=csrfmiddlewaretoken]').value);
+    dados.append('titulo', titulo);
+    dados.append('descricao', form.querySelector('[name=descricao]').value);
+    estimar.disabled = true;
+    estimar.querySelector('span').textContent = 'Estimando… (até 1 minuto)';
+    caixaEst.innerHTML = '<p class="text-sm text-violet-800"><i class="fas fa-spinner fa-spin mr-1"></i>A IA está pesquisando a faixa de preço…</p>';
+    fetch(estimar.dataset.url, {method: 'POST', body: dados, credentials: 'same-origin'})
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.ok) {
+          caixaEst.innerHTML = j.html + '<p class="text-xs mt-1"><a class="text-indigo-700 hover:underline" target="_blank" href="' + j.url + '">Abrir esta análise</a></p>';
+        } else {
+          caixaEst.innerHTML = '';
+          var p = document.createElement('p');
+          p.className = 'text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2';
+          p.textContent = j.erro || 'IA indisponível.';
+          caixaEst.appendChild(p);
+        }
+      })
+      .catch(function () { caixaEst.innerHTML = '<p class="text-sm text-red-700">IA indisponível: falha de conexão. Tente de novo.</p>'; })
+      .finally(function () { estimar.disabled = false; estimar.querySelector('span').textContent = 'Estimar de novo'; });
   });
   // Caixa desmarcada: manda 0 (sem a caixa o servidor entende "enviar").
   var caixa = form.querySelector('input[type=checkbox][name=enviar_whatsapp]');

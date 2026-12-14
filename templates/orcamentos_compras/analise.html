@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+
+{% block title %}Análise de preço #{{ a.pk }} — {{ a.item }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-1 sm:px-2">
+  {% include 'orcamentos_compras/_nav.html' %}
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <a href="{% url 'orcamentos_compras:analise_precos' %}" class="text-sm text-indigo-700 hover:underline"><i class="fas fa-arrow-left mr-1"></i>Histórico de análises</a>
+    {% if a.pedido %}<a href="{% url 'orcamentos_compras:detalhe' a.pedido_id %}" class="text-sm text-indigo-700 hover:underline"><i class="fas fa-cart-shopping mr-1"></i>Orçamento #{{ a.pedido_id }} — {{ a.pedido.titulo }}</a>{% endif %}
+  </div>
+  {% if a.detalhes %}<p class="text-sm text-gray-600 mb-3"><b>Detalhes informados:</b> {{ a.detalhes|linebreaksbr }}</p>{% endif %}
+  {% include 'orcamentos_compras/_analise_resultado.html' %}
+</div>
+{% endblock %}

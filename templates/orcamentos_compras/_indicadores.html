@@ -1,0 +1,20 @@
+{# Indicadores que entraram na análise (lista de dicts de analise_precos.indicadores). #}
+<div class="flex flex-wrap gap-2">
+  {% for i in indicadores %}
+  {% if i.indisponivel %}
+  <span class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-500" title="{{ i.texto }}">
+    <i class="fas fa-plug-circle-xmark"></i>{{ i.nome }}: fora do ar — não entrou
+  </span>
+  {% else %}
+  <span class="inline-flex flex-col rounded-lg border {% if i.antigo %}border-amber-200 bg-amber-50{% else %}border-gray-200 bg-white{% endif %} px-2.5 py-1.5 text-xs" title="Fonte: {{ i.fonte }}">
+    <span class="font-semibold text-gray-800">
+      {% if i.chave == 'dolar' %}<i class="fas fa-dollar-sign text-emerald-600 mr-1"></i>{% elif i.chave == 'ipca' %}<i class="fas fa-chart-line text-indigo-600 mr-1"></i>{% elif i.chave == 'selic' %}<i class="fas fa-percent text-sky-600 mr-1"></i>{% else %}<i class="fas fa-gas-pump text-orange-600 mr-1"></i>{% endif %}{{ i.nome }}
+    </span>
+    <span class="text-gray-700">{{ i.texto }}</span>
+    <span class="text-[10px] text-gray-500">{{ i.fonte }} · ref. {{ i.referencia }}{% if i.antigo %} · <b class="text-amber-700">último valor salvo (fonte fora do ar)</b>{% endif %}</span>
+  </span>
+  {% endif %}
+  {% empty %}
+  <span class="text-xs text-gray-500">Nenhum indicador disponível agora.</span>
+  {% endfor %}
+</div>
