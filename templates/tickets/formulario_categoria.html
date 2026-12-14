@@ -1,0 +1,293 @@
+{% extends 'base.html' %}
+
+{% block title %}Formulário da categoria - {{ categoria.name }}{% endblock %}
+
+{% block content %}
+{{ estado|json_script:"form-estado" }}
+{{ sugestao|json_script:"form-sugestao" }}
+{{ tipos|json_script:"form-tipos" }}
+<div class="min-h-screen bg-gray-50">
+    <div class="bg-white shadow-sm border-b border-gray-200 mb-6">
+        <div class="px-6 py-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between flex-wrap gap-3">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-900 flex items-center">
+                        <i class="fas fa-clipboard-list text-primary mr-3"></i>
+                        Formulário de abertura
+                    </h1>
+                    <p class="text-gray-600 mt-1">{{ categoria.sector.name }} &middot; <strong>{{ categoria.name }}</strong> — os campos que aparecem em <em>Novo Chamado</em> para esta categoria.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <a href="{% url 'edit_category' categoria.id %}" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors flex items-center text-sm">
+                        <i class="fas fa-edit mr-2"></i>Dados da categoria
+                    </a>
+                    <a href="{% url 'manage_categories' %}" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors flex items-center text-sm">
+                        <i class="fas fa-arrow-left mr-2"></i>Categorias
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 pb-10">
+        {% if disciplinar %}
+        <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <i class="fas fa-triangle-exclamation mr-1"></i>Esta é a categoria de <strong>Medidas Disciplinares</strong>: ela usa o bloco próprio do módulo de Advertências e o formulário daqui não aparece na abertura.
+        </div>
+        {% endif %}
+
+        <form method="post" id="form-editor">
+            {% csrf_token %}
+            <input type="hidden" name="dados" id="dados">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 space-y-6">
+                    <div class="bg-white rounded-xl shadow-sm p-5 space-y-4">
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox" name="usar_formulario" id="usar_formulario" class="mt-1 h-4 w-4 text-primary rounded border-gray-300">
+                            <span>
+                                <span class="block text-sm font-semibold text-gray-900">Abrir pelo formulário</span>
+                                <span class="block text-xs text-gray-500">Quem abre o chamado preenche os campos abaixo no lugar do texto livre da Descrição Padrão.</span>
+                            </span>
+                        </label>
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox" name="permitir_modelo_antigo" id="permitir_modelo_antigo" class="mt-1 h-4 w-4 text-primary rounded border-gray-300">
+                            <span>
+                                <span class="block text-sm font-semibold text-gray-900">Permitir o modelo antigo (texto livre) por enquanto</span>
+                                <span class="block text-xs text-gray-500">Mostra o link "Prefiro escrever no modelo antigo". Desmarque para exigir o formulário.</span>
+                            </span>
+                        </label>
+                        <div>
+                            <label for="orientacoes_formulario" class="block text-sm font-medium text-gray-700 mb-1">Orientações (aparecem acima dos campos)</label>
+                            <textarea name="orientacoes_formulario" id="orientacoes_formulario" rows="4" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary" placeholder="Regras, prazos, documentos exigidos..."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <h2 class="text-base font-semibold text-gray-900">Campos <span id="qtd-campos" class="text-sm font-normal text-gray-500"></span></h2>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" id="btn-sugerir" class="text-sm px-3 py-1.5 rounded-lg border border-orange-300 text-orange-700 hover:bg-orange-50">
+                                    <i class="fas fa-wand-magic-sparkles mr-1"></i><span id="btn-sugerir-texto">Trazer campos do modelo de texto</span>
+                                </button>
+                                <button type="button" id="btn-adicionar" class="text-sm px-3 py-1.5 rounded-lg bg-primary text-white hover:bg-orange-600">
+                                    <i class="fas fa-plus mr-1"></i>Adicionar campo
+                                </button>
+                            </div>
+                        </div>
+                        {% if respostas %}
+                        <p class="mb-3 text-xs text-gray-500"><i class="fas fa-circle-info mr-1"></i>Campos que já têm resposta em chamados não são apagados: ao remover, eles só saem do formulário.</p>
+                        {% endif %}
+                        <div id="lista-campos" class="space-y-3"></div>
+                        <p id="sem-campos" class="hidden text-sm text-gray-500 text-center py-8 border-2 border-dashed border-gray-200 rounded-lg">
+                            Nenhum campo ainda. Use <strong>Adicionar campo</strong> ou traga os campos do modelo de texto da categoria.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="bg-white rounded-xl shadow-sm p-5 lg:sticky lg:top-4">
+                        <h2 class="text-sm font-semibold text-gray-900 mb-3"><i class="fas fa-eye text-gray-400 mr-1"></i>Como fica na abertura</h2>
+                        <div id="previa" class="space-y-2 text-sm"></div>
+                        <button type="submit" class="mt-5 w-full bg-primary text-white px-6 py-2.5 rounded-lg hover:bg-orange-600 transition-colors flex items-center justify-center font-medium">
+                            <i class="fas fa-save mr-2"></i>Salvar formulário
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    const estado = JSON.parse(document.getElementById('form-estado').textContent);
+    const sugestao = JSON.parse(document.getElementById('form-sugestao').textContent);
+    const tipos = JSON.parse(document.getElementById('form-tipos').textContent);
+    const nomeTipo = Object.fromEntries(tipos.map(t => [t.valor, t.nome]));
+    let novos = 0;
+    estado.campos.forEach(c => { c.ref = c.ref || (c.id ? String(c.id) : 'novo-' + (++novos)); });
+
+    document.getElementById('usar_formulario').checked = !!estado.usar;
+    document.getElementById('permitir_modelo_antigo').checked = !!estado.permitir_antigo;
+    document.getElementById('orientacoes_formulario').value = estado.orientacoes || '';
+    if (!sugestao.campos.length) document.getElementById('btn-sugerir').classList.add('hidden');
+    if (sugestao.origem === 'descricao') document.getElementById('btn-sugerir-texto').textContent = 'Sugerir campos pela Descrição Padrão';
+
+    const CLASSE = 'w-full px-2.5 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary';
+
+    function el(tag, classe, texto) {
+        const e = document.createElement(tag);
+        if (classe) e.className = classe;
+        if (texto !== undefined) e.textContent = texto;
+        return e;
+    }
+
+    function rotulado(texto, filho, classe) {
+        const caixa = el('label', 'block ' + (classe || ''));
+        caixa.appendChild(el('span', 'block text-xs font-medium text-gray-600 mb-1', texto));
+        caixa.appendChild(filho);
+        return caixa;
+    }
+
+    function linhaDoCampo(campo, i) {
+        const card = el('div', 'rounded-lg border border-gray-200 p-3 bg-gray-50/60');
+        const topo = el('div', 'flex items-center justify-between mb-2');
+        topo.appendChild(el('span', 'text-xs font-semibold text-gray-500', '#' + (i + 1) + (campo.chave ? ' · ' + campo.chave : '')));
+        const acoes = el('div', 'flex gap-1');
+        [['fa-arrow-up', 'Subir', () => mover(i, -1), i === 0],
+         ['fa-arrow-down', 'Descer', () => mover(i, 1), i === estado.campos.length - 1],
+         ['fa-trash', 'Remover', () => remover(i), false]].forEach(function ([icone, titulo, acao, desligado]) {
+            const b = el('button', 'w-7 h-7 rounded-md text-gray-500 hover:bg-gray-200 disabled:opacity-30' + (icone === 'fa-trash' ? ' hover:text-red-600' : ''));
+            b.type = 'button';
+            b.title = titulo;
+            b.disabled = desligado;
+            b.innerHTML = '<i class="fas ' + icone + ' text-xs"></i>';
+            b.addEventListener('click', acao);
+            acoes.appendChild(b);
+        });
+        topo.appendChild(acoes);
+        card.appendChild(topo);
+
+        const grade = el('div', 'grid grid-cols-1 sm:grid-cols-6 gap-2');
+        const rotulo = el('input', CLASSE);
+        rotulo.value = campo.rotulo || '';
+        rotulo.required = true;
+        rotulo.maxLength = 200;
+        rotulo.placeholder = 'Ex.: CNPJ / CPF do fornecedor';
+        rotulo.addEventListener('input', () => { campo.rotulo = rotulo.value; previa(); });
+        grade.appendChild(rotulado('Rótulo', rotulo, 'sm:col-span-3'));
+
+        const tipo = el('select', CLASSE);
+        tipos.forEach(t => tipo.appendChild(new Option(t.nome, t.valor, false, t.valor === campo.tipo)));
+        tipo.addEventListener('change', () => { campo.tipo = tipo.value; desenhar(); });
+        grade.appendChild(rotulado('Tipo', tipo, 'sm:col-span-2'));
+
+        const obrig = el('input', 'h-4 w-4 text-primary rounded border-gray-300');
+        obrig.type = 'checkbox';
+        obrig.checked = !!campo.obrigatorio;
+        obrig.disabled = !!campo.quando_ref;
+        obrig.addEventListener('change', () => { campo.obrigatorio = obrig.checked; previa(); });
+        const caixaObrig = el('label', 'flex items-center gap-2 text-sm text-gray-700 sm:pt-6 cursor-pointer');
+        caixaObrig.appendChild(obrig);
+        caixaObrig.appendChild(el('span', '', 'Obrigatório'));
+        grade.appendChild(caixaObrig);
+
+        const ajuda = el('input', CLASSE);
+        ajuda.value = campo.ajuda || '';
+        ajuda.maxLength = 300;
+        ajuda.placeholder = 'Texto de ajuda (opcional)';
+        ajuda.addEventListener('input', () => { campo.ajuda = ajuda.value; });
+        grade.appendChild(rotulado('Ajuda', ajuda, 'sm:col-span-6'));
+
+        if (campo.tipo === 'selecao') {
+            const opcoes = el('textarea', CLASSE);
+            opcoes.rows = 3;
+            opcoes.value = (campo.opcoes || []).join('\n');
+            opcoes.placeholder = 'Uma opção por linha';
+            opcoes.addEventListener('input', () => { campo.opcoes = opcoes.value.split('\n').map(s => s.trim()).filter(Boolean); previa(); });
+            grade.appendChild(rotulado('Opções (uma por linha)', opcoes, 'sm:col-span-4'));
+            const marcar = el('input', 'h-4 w-4 text-primary rounded border-gray-300');
+            marcar.type = 'checkbox';
+            marcar.checked = !!campo.marcar_opcoes;
+            marcar.addEventListener('change', () => { campo.marcar_opcoes = marcar.checked; });
+            const caixaMarcar = el('label', 'flex items-start gap-2 text-xs text-gray-600 sm:col-span-2 sm:pt-6 cursor-pointer');
+            caixaMarcar.appendChild(marcar);
+            caixaMarcar.appendChild(el('span', '', 'Na descrição, listar as opções e marcar a escolhida: "( X ) SIM   (   ) NÃO"'));
+            grade.appendChild(caixaMarcar);
+        }
+
+        // Obrigatório só quando outro campo tiver certa resposta (ex.: CHAVE PIX quando a forma é PIX)
+        const condicao = el('details', 'sm:col-span-6 text-xs text-gray-600');
+        if (campo.quando_ref) condicao.open = true;
+        condicao.appendChild(el('summary', 'cursor-pointer select-none', 'Obrigatório só quando outro campo tiver uma resposta…'));
+        const linha = el('div', 'mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2');
+        const outro = el('select', CLASSE);
+        outro.appendChild(new Option('— sempre segue o "Obrigatório" —', ''));
+        estado.campos.forEach(function (c, j) {
+            if (j !== i) outro.appendChild(new Option('#' + (j + 1) + ' ' + (c.rotulo || '(sem rótulo)'), c.ref, false, c.ref === campo.quando_ref));
+        });
+        const valores = el('input', CLASSE);
+        valores.value = campo.quando_valores || '';
+        valores.placeholder = 'Resposta (várias separadas por | )';
+        outro.addEventListener('change', () => { campo.quando_ref = outro.value; desenhar(); });
+        valores.addEventListener('input', () => { campo.quando_valores = valores.value; previa(); });
+        linha.appendChild(outro);
+        linha.appendChild(valores);
+        condicao.appendChild(linha);
+        grade.appendChild(condicao);
+
+        card.appendChild(grade);
+        return card;
+    }
+
+    function previa() {
+        const caixa = document.getElementById('previa');
+        caixa.innerHTML = '';
+        if (!estado.campos.length) {
+            caixa.appendChild(el('p', 'text-xs text-gray-500', 'Sem campos: a categoria abre no texto livre.'));
+            return;
+        }
+        estado.campos.forEach(function (c) {
+            const item = el('div', 'flex items-start justify-between gap-2 rounded-md border border-gray-100 px-2.5 py-1.5');
+            const nome = el('span', 'text-gray-800', c.rotulo || '(sem rótulo)');
+            if (c.obrigatorio && !c.quando_ref) nome.appendChild(el('span', 'text-red-500', ' *'));
+            if (c.quando_ref) {
+                const alvo = estado.campos.find(o => o.ref === c.quando_ref);
+                nome.appendChild(el('span', 'block text-[11px] text-orange-600', 'obrigatório se "' + (alvo ? alvo.rotulo : '?') + '" = ' + (c.quando_valores || '?')));
+            }
+            item.appendChild(nome);
+            item.appendChild(el('span', 'shrink-0 text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600', nomeTipo[c.tipo] || c.tipo));
+            caixa.appendChild(item);
+        });
+    }
+
+    function desenhar() {
+        const lista = document.getElementById('lista-campos');
+        lista.innerHTML = '';
+        estado.campos.forEach((c, i) => lista.appendChild(linhaDoCampo(c, i)));
+        document.getElementById('sem-campos').classList.toggle('hidden', estado.campos.length > 0);
+        document.getElementById('qtd-campos').textContent = estado.campos.length ? '(' + estado.campos.length + ')' : '';
+        previa();
+    }
+
+    function mover(i, passo) {
+        const j = i + passo;
+        if (j < 0 || j >= estado.campos.length) return;
+        [estado.campos[i], estado.campos[j]] = [estado.campos[j], estado.campos[i]];
+        desenhar();
+    }
+
+    function remover(i) {
+        const ref = estado.campos[i].ref;
+        estado.campos.splice(i, 1);
+        estado.campos.forEach(c => { if (c.quando_ref === ref) { c.quando_ref = ''; c.quando_valores = ''; } });
+        desenhar();
+    }
+
+    document.getElementById('btn-adicionar').addEventListener('click', function () {
+        estado.campos.push({ id: null, ref: 'novo-' + (++novos), rotulo: '', tipo: 'texto', obrigatorio: true,
+                             quando_ref: '', quando_valores: '', ajuda: '', opcoes: [], marcar_opcoes: false });
+        desenhar();
+        const ultimo = document.querySelector('#lista-campos > div:last-child input');
+        if (ultimo) ultimo.focus();
+    });
+
+    document.getElementById('btn-sugerir').addEventListener('click', function () {
+        if (estado.campos.length && !confirm('Trocar os campos atuais pelos do modelo de texto da categoria?')) return;
+        estado.campos = sugestao.campos.map(c => Object.assign({}, c));
+        const orienta = document.getElementById('orientacoes_formulario');
+        if (!orienta.value.trim() && sugestao.orientacoes) orienta.value = sugestao.orientacoes;
+        document.getElementById('usar_formulario').checked = true;
+        desenhar();
+    });
+
+    document.getElementById('form-editor').addEventListener('submit', function () {
+        estado.campos.forEach(c => { if (c.quando_ref) c.obrigatorio = false; });
+        document.getElementById('dados').value = JSON.stringify({ campos: estado.campos });
+    });
+
+    desenhar();
+})();
+</script>
+{% endblock %}

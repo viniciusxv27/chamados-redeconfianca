@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from . import purchase_views
 from . import conta_pagar
+from . import formulario_views
 
 urlpatterns = [
     path('', views.tickets_list_view, name='tickets_list'),
@@ -26,6 +27,8 @@ urlpatterns = [
     path('api/users-by-sector/', views.get_users_by_sector, name='users_by_sector'),
     
     # Admin URLs
+    path('admin/categorias/<int:category_id>/formulario/', formulario_views.editar_formulario_view,
+         name='formulario_categoria'),
     path('admin/webhooks/', views.manage_webhooks_view, name='manage_webhooks'),
     path('admin/webhooks/create/', views.create_webhook_view, name='create_webhook'),
     path('admin/webhooks/<int:webhook_id>/edit/', views.edit_webhook_view, name='edit_webhook'),

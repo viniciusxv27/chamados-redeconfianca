@@ -1,8 +1,16 @@
 from django.contrib import admin
 from .models import (
     Category, Ticket, TicketComment, TicketLog, TicketView, 
-    TicketAssignment, Webhook, PurchaseOrderApprover, PurchaseOrderApproval
+    TicketAssignment, Webhook, PurchaseOrderApprover, PurchaseOrderApproval,
+    CampoFormulario, RespostaFormulario,
 )
+
+
+class CampoFormularioInline(admin.TabularInline):
+    model = CampoFormulario
+    extra = 0
+    fields = ('ordem', 'rotulo', 'chave', 'tipo', 'obrigatorio', 'obrigatorio_quando', 'ajuda', 'opcoes',
+              'marcar_opcoes', 'ativo')
 
 
 @admin.register(Category)
@@ -11,6 +19,15 @@ class CategoryAdmin(admin.ModelAdmin):
     list_filter = ('sector', 'is_active', 'requires_approval')
     search_fields = ('name', 'sector__name')
     ordering = ('sector', 'name')
+    inlines = [CampoFormularioInline]
+
+
+@admin.register(RespostaFormulario)
+class RespostaFormularioAdmin(admin.ModelAdmin):
+    list_display = ('ticket', 'rotulo', 'valor', 'tipo')
+    list_filter = ('tipo',)
+    search_fields = ('ticket__id', 'rotulo', 'valor', 'valor_normalizado')
+    raw_id_fields = ('ticket', 'campo', 'anexo')
 
 
 @admin.register(Ticket)

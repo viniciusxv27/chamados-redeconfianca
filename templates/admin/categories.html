@@ -108,6 +108,9 @@
                     <a href="{% url 'edit_category' category.id %}" class="bg-blue-100 text-blue-600 p-2 rounded-lg hover:bg-blue-200 transition-colors" title="Editar">
                         <i class="fas fa-edit"></i>
                     </a>
+                    <a href="{% url 'formulario_categoria' category.id %}" class="{% if category.usar_formulario %}bg-orange-100 text-orange-600 hover:bg-orange-200{% else %}bg-gray-100 text-gray-500 hover:bg-gray-200{% endif %} p-2 rounded-lg transition-colors" title="Formulário de abertura{% if category.usar_formulario %} (ligado){% endif %}">
+                        <i class="fas fa-clipboard-list"></i>
+                    </a>
                     <a href="{% url 'delete_category' category.id %}" class="bg-red-100 text-red-600 p-2 rounded-lg hover:bg-red-200 transition-colors" title="Excluir">
                         <i class="fas fa-trash"></i>
                     </a>

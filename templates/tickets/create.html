@@ -17,6 +17,17 @@
 }
 
 /* Prevenir que o conteúdo protegido seja editável visualmente */
+/* Formulário da categoria */
+#formulario-campos .campo-erro input, #formulario-campos .campo-erro select, #formulario-campos .campo-erro textarea {
+    border-color: #EF4444;
+}
+#formulario-campos .opcao-pill input:checked + span {
+    background-color: #FFF7ED;
+    border-color: #F97316;
+    color: #9A3412;
+    font-weight: 600;
+}
+
 #description-editor .protected-content {
     background-color: #F3F4F6;
     padding: 2px 4px;
@@ -58,7 +69,7 @@
         </nav>
     </div>
     
-    {% if prefill.ativo %}
+    {% if prefill.ativo and not prefill.retorno %}
     <div class="mb-4 mx-4 sm:mx-0 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800">
         <i class="fas fa-robot mr-1.5"></i>O assistente deixou o chamado preenchido. Revise tudo e, se estiver certo, clique em <strong>Abrir Chamado</strong>: nada foi enviado ainda.
     </div>
@@ -277,9 +288,35 @@
             
             {% if adv_categorias %}{% include 'advertencias/_bloco_chamado.html' %}{% endif %}
 
+            <!-- Formulário padronizado da categoria (tickets/formularios.py): montado pelo JS com os campos da categoria -->
+            <input type="hidden" name="modo_formulario" id="modo_formulario" value="">
+            <div id="formulario-categoria" class="hidden rounded-lg border border-orange-200 bg-orange-50/40 p-4 sm:p-5">
+                <div class="flex flex-wrap items-start justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-semibold text-gray-900">
+                            <i class="fas fa-clipboard-list text-primary mr-1.5"></i>Formulário da categoria
+                        </h3>
+                        <p class="text-xs text-gray-600 mt-0.5">Preencha os campos abaixo. Os marcados com <span class="text-red-500 font-semibold">*</span> são obrigatórios.</p>
+                    </div>
+                    <button type="button" id="usar-modelo-antigo" class="hidden text-xs text-gray-500 underline hover:text-gray-800">
+                        Prefiro escrever no modelo antigo (texto livre)
+                    </button>
+                </div>
+                <details id="formulario-orientacoes" class="hidden mb-4 rounded-md bg-white border border-gray-200 px-3 py-2 text-xs text-gray-700">
+                    <summary class="cursor-pointer font-medium text-gray-800"><i class="fas fa-circle-info text-blue-500 mr-1"></i>Orientações da categoria</summary>
+                    <div id="formulario-orientacoes-texto" class="mt-2 leading-relaxed" style="white-space: pre-line;"></div>
+                </details>
+                <div id="formulario-campos" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+            <div id="aviso-modelo-antigo" class="hidden rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                <i class="fas fa-pen mr-1"></i>Você está escrevendo no modelo antigo (texto livre).
+                <button type="button" id="voltar-formulario" class="ml-1 font-medium text-primary underline">Voltar para o formulário</button>
+            </div>
+
             <div>
                 <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
-                    Mensagem <span class="text-red-500">*</span>
+                    <span id="mensagem-rotulo">Mensagem</span> <span id="mensagem-obrigatoria" class="text-red-500">*</span>
+                    <span id="mensagem-opcional" class="hidden text-xs text-gray-400">(opcional: o que não coube nos campos)</span>
                 </label>
                 <div class="border border-gray-300 rounded-md">
                     <!-- Toolbar -->
@@ -413,6 +450,7 @@ function loadCategories() {
                     option.textContent = category.name;
                     option.dataset.defaultDescription = category.default_description;
                     option.dataset.defaultSolutionTime = category.default_solution_time_hours;
+                    if (category.formulario) option.dataset.formulario = JSON.stringify(category.formulario);
                     categorySelect.appendChild(option);
                 });
             })
@@ -507,12 +545,61 @@ let categoryDefaultDescriptionLength = 0;
 
 function updateCategoryDefaults() {
     if (window.advAtualizar) window.advAtualizar();
+    usandoModeloAntigo = false;          // categoria nova: começa pelo formulário (se ela tiver)
+    aplicarModoDaCategoria();
     const categorySelect = document.getElementById('category');
-    const descriptionEditor = document.getElementById('description-editor');
     const solutionTimeInput = document.getElementById('solution_time_hours');
     const selectedOption = categorySelect.options[categorySelect.selectedIndex];
-    
-    if (selectedOption && selectedOption.dataset.defaultDescription) {
+    if (selectedOption && selectedOption.dataset.defaultSolutionTime) {
+        solutionTimeInput.value = selectedOption.dataset.defaultSolutionTime;
+    } else {
+        solutionTimeInput.value = "24";
+    }
+}
+
+// ── Formulário padronizado da categoria ─────────────────────────────────────
+let usandoModeloAntigo = false;
+
+function formularioDaCategoria() {
+    const categorySelect = document.getElementById('category');
+    const opcao = categorySelect.options[categorySelect.selectedIndex];
+    if (!opcao || !opcao.dataset.formulario) return null;
+    try { return JSON.parse(opcao.dataset.formulario); } catch (e) { return null; }
+}
+
+// Formulário (se a categoria tiver e a pessoa não pediu o modelo antigo) ou o texto livre de sempre.
+function aplicarModoDaCategoria(valores, erros) {
+    const formulario = formularioDaCategoria();
+    const caixa = document.getElementById('formulario-categoria');
+    const aviso = document.getElementById('aviso-modelo-antigo');
+    const modo = document.getElementById('modo_formulario');
+    const usarForm = !!(formulario && !(usandoModeloAntigo && formulario.permitir_modelo_antigo));
+    document.getElementById('usar-modelo-antigo').classList.toggle('hidden', !(formulario && formulario.permitir_modelo_antigo));
+    aviso.classList.toggle('hidden', !(formulario && !usarForm));
+    document.getElementById('mensagem-rotulo').textContent = usarForm ? 'Informações adicionais' : 'Mensagem';
+    document.getElementById('mensagem-obrigatoria').classList.toggle('hidden', usarForm);
+    document.getElementById('mensagem-opcional').classList.toggle('hidden', !usarForm);
+    document.getElementById('description-editor').dataset.placeholder = usarForm
+        ? 'Algo a mais que não coube nos campos (opcional)...'
+        : 'Descreva detalhadamente o problema ou solicitação...';
+    if (usarForm) {
+        modo.value = '1';
+        caixa.classList.remove('hidden');
+        montarFormulario(formulario, valores || {}, erros || {});
+        textoLivreDaCategoria(null);
+    } else {
+        modo.value = '';
+        caixa.classList.add('hidden');
+        document.getElementById('formulario-campos').innerHTML = '';   // nada escondido vai no POST
+        textoLivreDaCategoria(true);
+    }
+}
+
+function textoLivreDaCategoria(ligar) {
+    const categorySelect = document.getElementById('category');
+    const descriptionEditor = document.getElementById('description-editor');
+    const selectedOption = categorySelect.options[categorySelect.selectedIndex];
+    if (ligar && selectedOption && selectedOption.dataset.defaultDescription) {
         categoryDefaultDescription = selectedOption.dataset.defaultDescription;
         
         // Inserir o conteúdo HTML no editor
@@ -529,12 +616,231 @@ function updateCategoryDefaults() {
         descriptionEditor.innerHTML = '';
         document.getElementById('description').value = '';
     }
-    
-    if (selectedOption && selectedOption.dataset.defaultSolutionTime) {
-        solutionTimeInput.value = selectedOption.dataset.defaultSolutionTime;
-    } else {
-        solutionTimeInput.value = "24";
+}
+
+const CLASSE_CAMPO = 'w-full px-3 py-2 border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm';
+const ACEITA_ARQUIVO = '.pdf,.doc,.docx,.xls,.xlsx,.csv,.jpg,.jpeg,.png,.gif,.webp,.mp4,.mov,video/*';
+
+function soDigitos(v) { return String(v || '').replace(/\D/g, ''); }
+
+function cpfValido(cpf) {
+    const d = soDigitos(cpf);
+    if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+    for (const t of [9, 10]) {
+        let soma = 0;
+        for (let i = 0; i < t; i++) soma += parseInt(d[i], 10) * (t + 1 - i);
+        let resto = (soma * 10) % 11;
+        if (resto === 10) resto = 0;
+        if (resto !== parseInt(d[t], 10)) return false;
     }
+    return true;
+}
+
+// CNPJ numérico ou alfanumérico (Receita, 07/2026): valor do caractere = código ASCII - 48.
+function cnpjValido(cnpj) {
+    const c = String(cnpj || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+    if (!/^[0-9A-Z]{12}[0-9]{2}$/.test(c) || /^(.)\1{13}$/.test(c)) return false;
+    const v = Array.from(c).map(ch => ch.charCodeAt(0) - 48);
+    const pesos = { 12: [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], 13: [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] };
+    for (const t of [12, 13]) {
+        let soma = 0;
+        for (let i = 0; i < t; i++) soma += v[i] * pesos[t][i];
+        const dv = soma % 11 < 2 ? 0 : 11 - (soma % 11);
+        if (dv !== v[t]) return false;
+    }
+    return true;
+}
+
+function documentoValido(valor) {
+    const limpo = String(valor || '').replace(/[^0-9A-Za-z]/g, '');
+    if (limpo.length === 11 && /^\d+$/.test(limpo)) return cpfValido(limpo);
+    if (limpo.length === 14) return cnpjValido(limpo);
+    return false;
+}
+
+function mascaraDocumento(valor) {
+    const c = String(valor || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 14);
+    if (c.length <= 11 && /^\d*$/.test(c)) {
+        return c.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+                .replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
+    }
+    return c.replace(/^(\w{2})(\w)/, '$1.$2').replace(/^(\w{2})\.(\w{3})(\w)/, '$1.$2.$3')
+            .replace(/\.(\w{3})(\w)/, '.$1/$2').replace(/(\w{4})(\d{1,2})$/, '$1-$2');
+}
+
+function valorEmReais(texto) {
+    let bruto = String(texto || '').replace(/[^\d.,]/g, '');
+    if (!/\d/.test(bruto)) return null;
+    if (bruto.includes(',')) bruto = bruto.replace(/\./g, '').replace(',', '.');
+    else if (!(bruto.split('.').length === 2 && bruto.split('.')[1].length <= 2)) bruto = bruto.replace(/\./g, '');
+    const n = Number(bruto);
+    return isNaN(n) ? null : n;
+}
+
+function normalizado(texto) {
+    return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+function valorDoCampo(chave) {
+    const caixa = document.getElementById('formulario-campos');
+    const marcado = caixa.querySelector(`input[type="radio"][name="campo_${chave}"]:checked`);
+    if (marcado) return marcado.value;
+    const el = caixa.querySelector(`[name="campo_${chave}"]:not([type="radio"])`);
+    return el ? el.value : '';
+}
+
+// "Obrigatório só quando" (ex.: CHAVE PIX quando a forma é PIX): liga/desliga o required.
+function atualizarCondicionais() {
+    document.querySelectorAll('#formulario-campos [data-quando]').forEach(function (bloco) {
+        const [outro, valores] = bloco.dataset.quando.split('=');
+        const exigido = (valores || '').split('|').map(normalizado).includes(normalizado(valorDoCampo(outro.trim())));
+        bloco.querySelectorAll('input, select, textarea').forEach(el => { el.required = exigido; });
+        bloco.querySelector('.marca-obrigatorio').classList.toggle('hidden', !exigido);
+    });
+}
+
+function criar(tag, classe, texto) {
+    const el = document.createElement(tag);
+    if (classe) el.className = classe;
+    if (texto !== undefined) el.textContent = texto;
+    return el;
+}
+
+function montarCampo(campo, valor, erro) {
+    const largo = ['texto_longo', 'arquivo'].includes(campo.tipo)
+        || (campo.tipo === 'selecao' && campo.opcoes.length > 4);
+    const bloco = criar('div', 'campo-formulario' + (largo ? ' md:col-span-2' : '') + (erro ? ' campo-erro' : ''));
+    bloco.dataset.chave = campo.chave;
+    const nome = 'campo_' + campo.chave;
+    const rotulo = criar('label', 'block text-sm font-medium text-gray-700 mb-1');
+    rotulo.htmlFor = nome;
+    rotulo.appendChild(document.createTextNode(campo.rotulo + ' '));
+    const marca = criar('span', 'marca-obrigatorio text-red-500', '*');
+    const exigido = campo.obrigatorio && !campo.obrigatorio_quando;
+    if (!exigido) marca.classList.add('hidden');
+    rotulo.appendChild(marca);
+    if (campo.obrigatorio_quando) bloco.dataset.quando = campo.obrigatorio_quando;
+    else if (!campo.obrigatorio) rotulo.appendChild(criar('span', 'text-xs text-gray-400', ' (opcional)'));
+    bloco.appendChild(rotulo);
+
+    let entrada;
+    if (campo.tipo === 'texto_longo') {
+        entrada = criar('textarea', CLASSE_CAMPO);
+        entrada.rows = 3;
+        entrada.maxLength = 10000;
+    } else if (campo.tipo === 'selecao' && campo.opcoes.length <= 4 && campo.opcoes.every(o => o.length <= 32)) {
+        entrada = null;
+        const grupo = criar('div', 'flex flex-wrap gap-2');
+        campo.opcoes.forEach(function (opcao, i) {
+            const pill = criar('label', 'opcao-pill cursor-pointer');
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = nome;
+            radio.value = opcao;
+            radio.className = 'sr-only';
+            if (i === 0) radio.id = nome;
+            radio.required = exigido;
+            if (normalizado(valor) === normalizado(opcao)) radio.checked = true;
+            radio.addEventListener('change', atualizarCondicionais);
+            pill.appendChild(radio);
+            pill.appendChild(criar('span', 'inline-block px-3 py-1.5 rounded-full border border-gray-300 bg-white text-sm text-gray-700 hover:border-primary', opcao));
+            grupo.appendChild(pill);
+        });
+        bloco.appendChild(grupo);
+    } else if (campo.tipo === 'selecao') {
+        entrada = criar('select', CLASSE_CAMPO);
+        entrada.appendChild(new Option('Selecione...', ''));
+        campo.opcoes.forEach(o => entrada.appendChild(new Option(o, o, false, normalizado(valor) === normalizado(o))));
+        entrada.addEventListener('change', atualizarCondicionais);
+    } else {
+        entrada = criar('input', CLASSE_CAMPO);
+        entrada.type = 'text';
+        entrada.maxLength = 1000;
+        if (campo.tipo === 'data') entrada.type = 'date';
+        if (campo.tipo === 'email') entrada.type = 'email';
+        if (campo.tipo === 'arquivo') {
+            entrada.type = 'file';
+            entrada.accept = ACEITA_ARQUIVO;
+            entrada.className = 'block w-full text-sm text-gray-700 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-orange-100 file:text-orange-800 hover:file:bg-orange-200';
+        }
+        if (campo.tipo === 'numero') {
+            entrada.inputMode = 'decimal';
+            entrada.pattern = '-?[0-9]+([.,][0-9]+)?';
+            entrada.title = 'Somente números';
+        }
+        if (campo.tipo === 'telefone') {
+            entrada.type = 'tel';
+            entrada.placeholder = '(00) 00000-0000';
+            entrada.addEventListener('input', function () {
+                let v = soDigitos(this.value).slice(0, 11);
+                v = v.length <= 10 ? v.replace(/^(\d{2})(\d{4})(\d{0,4}).*/, '($1) $2-$3')
+                                   : v.replace(/^(\d{2})(\d{5})(\d{0,4}).*/, '($1) $2-$3');
+                this.value = v;
+            });
+        }
+        if (campo.tipo === 'cpf_cnpj') {
+            entrada.placeholder = 'CPF ou CNPJ';
+            entrada.maxLength = 18;
+            entrada.addEventListener('input', function () {
+                this.value = mascaraDocumento(this.value);
+                const ok = !this.value || documentoValido(this.value);
+                this.setCustomValidity(ok ? '' : 'CPF ou CNPJ inválido: confira os números.');
+                bloco.querySelector('.msg-doc').textContent = this.value && !ok && soDigitos(this.value).length >= 11 ? 'CPF ou CNPJ inválido: confira os números.' : '';
+            });
+        }
+        if (campo.tipo === 'moeda') {
+            entrada.inputMode = 'decimal';
+            entrada.placeholder = '0,00';
+            entrada.addEventListener('input', function () {
+                const n = valorEmReais(this.value);
+                this.setCustomValidity(!this.value || (n !== null && n >= 0) ? '' : 'Informe um valor em reais (ex.: 1.234,56).');
+            });
+        }
+    }
+    if (entrada) {
+        entrada.name = nome;
+        entrada.id = nome;
+        entrada.required = exigido;
+        if (valor && campo.tipo !== 'arquivo' && entrada.tagName !== 'SELECT') entrada.value = valor;
+        if (campo.tipo === 'moeda') {
+            const linha = criar('div', 'flex items-center gap-2');
+            linha.appendChild(criar('span', 'text-sm text-gray-500', 'R$'));
+            linha.appendChild(entrada);
+            bloco.appendChild(linha);
+        } else {
+            bloco.appendChild(entrada);
+        }
+        if (campo.tipo === 'cpf_cnpj') bloco.appendChild(criar('p', 'msg-doc text-xs text-red-600 mt-1'));
+        if (campo.tipo === 'cpf_cnpj' && valor) entrada.dispatchEvent(new Event('input'));
+        entrada.addEventListener('input', atualizarCondicionais);
+    }
+    if (campo.ajuda) bloco.appendChild(criar('p', 'text-xs text-gray-500 mt-1', campo.ajuda));
+    if (erro) bloco.appendChild(criar('p', 'msg-erro text-xs text-red-600 mt-1 font-medium', erro));
+    return bloco;
+}
+
+function montarFormulario(formulario, valores, erros) {
+    const caixa = document.getElementById('formulario-campos');
+    caixa.innerHTML = '';
+    formulario.campos.forEach(c => caixa.appendChild(montarCampo(c, valores[c.chave] || '', erros[c.chave] || '')));
+    const orienta = document.getElementById('formulario-orientacoes');
+    document.getElementById('formulario-orientacoes-texto').textContent = formulario.orientacoes || '';
+    orienta.classList.toggle('hidden', !formulario.orientacoes);
+    atualizarCondicionais();
+}
+
+function mostrarErrosDoFormulario(erros) {
+    document.querySelectorAll('#formulario-campos .msg-erro').forEach(el => el.remove());
+    document.querySelectorAll('#formulario-campos .campo-erro').forEach(el => el.classList.remove('campo-erro'));
+    let primeiro = null;
+    Object.keys(erros || {}).forEach(function (chave) {
+        const bloco = document.querySelector(`#formulario-campos [data-chave="${CSS.escape(chave)}"]`);
+        if (!bloco) return;
+        bloco.classList.add('campo-erro');
+        bloco.appendChild(criar('p', 'msg-erro text-xs text-red-600 mt-1 font-medium', erros[chave]));
+        primeiro = primeiro || bloco;
+    });
+    if (primeiro) primeiro.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 // Função para validar arquivo
@@ -730,11 +1036,23 @@ function aplicarPreenchimento(preenchido) {
     }
     loadSectorUsers();
     toggleStoreLocationRequirement();
+    if (preenchido.priority) document.getElementById('priority').value = preenchido.priority;
     const categorias = loadCategories();
     (categorias || Promise.resolve()).then(function () {
         if (preenchido.category) {
             document.getElementById('category').value = String(preenchido.category);
             updateCategoryDefaults();
+            if (preenchido.retorno) {
+                // Voltou do servidor com erro: o mesmo modo, as respostas e o que estava errado.
+                usandoModeloAntigo = !!preenchido.modelo_antigo;
+                aplicarModoDaCategoria(preenchido.campos || {}, preenchido.erros || {});
+                mostrarErrosDoFormulario(preenchido.erros || {});
+            }
+        }
+        if (preenchido.retorno && preenchido.description) {
+            editor.textContent = preenchido.description;
+            document.getElementById('description').value = editor.innerHTML;
+            return;
         }
         poeMensagem();
     });
@@ -807,6 +1125,16 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
     
+    // Formulário x modelo antigo (texto livre), enquanto a categoria permitir
+    document.getElementById('usar-modelo-antigo').addEventListener('click', function () {
+        usandoModeloAntigo = true;
+        aplicarModoDaCategoria();
+    });
+    document.getElementById('voltar-formulario').addEventListener('click', function () {
+        usandoModeloAntigo = false;
+        aplicarModoDaCategoria();
+    });
+
     // Event listeners para aprovação
     const approvalRadios = document.querySelectorAll('input[name="requires_approval"]');
     const approvalSection = document.getElementById('approval-user-section');
@@ -864,7 +1192,9 @@ document.addEventListener('DOMContentLoaded', function() {
         
         // Validar que o campo descrição não está vazio
         const descriptionContent = descriptionEditor.textContent.trim();
-        if (!descriptionContent || descriptionContent === '') {
+        descriptionInput.value = descriptionEditor.innerHTML;
+        const noFormulario = document.getElementById('modo_formulario').value === '1';
+        if (!noFormulario && (!descriptionContent || descriptionContent === '')) {
             e.preventDefault();
             alert('O campo Mensagem é obrigatório. Por favor, descreva o problema ou solicitação.');
             descriptionEditor.focus();
@@ -918,10 +1248,24 @@ async function submitFormWithFiles(form) {
             method: 'POST',
             body: formData,
             headers: {
-                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                'X-Abertura-Chamado': 'fetch'
             }
         });
         
+        if (response.status === 400 && (response.headers.get('Content-Type') || '').includes('json')) {
+            // Não passou na validação do servidor: mostra o erro sem perder o que foi preenchido.
+            const dados = await response.json();
+            (dados.mensagens || []).forEach(m => showMessage(m, 'error'));
+            mostrarErrosDoFormulario(dados.erros || {});
+            progressContainer.classList.add('hidden');
+            isUploading = false;
+            submitButton.disabled = false;
+            submitButtonText.classList.remove('hidden');
+            submitButtonLoading.classList.add('hidden');
+            return;
+        }
+
         if (response.ok) {
             // Simular progresso completo e redirecionar
             progressBar.style.width = '100%';

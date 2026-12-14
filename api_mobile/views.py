@@ -341,8 +341,18 @@ def chamados(request):
 def _abrir_chamado(request):
     """As regras de tickets.views.ticket_create_fixed_view: setor + categoria (ou "para uma pessoa",
     que dispensa a categoria), cópia para alguém, loja/local obrigatório na Manutenção,
-    responsável no local e telefone."""
+    responsável no local e telefone.
+
+    Formulário padronizado (13/12/2026, tickets/formularios.py): se a categoria tem formulário e o app
+    manda ``campos`` ({chave: valor}, objeto ou JSON; arquivos em ``campo_<chave>``), valida igual à
+    web e monta a descrição pelos campos (``descricao`` vira "Informações adicionais"). Sem ``campos``
+    segue o texto livre de sempre, enquanto a categoria permitir o modelo antigo."""
+    import json
+
     from django.contrib.auth import get_user_model
+    from django.utils.html import escape, linebreaks
+
+    from tickets import formularios
 
     from tickets.models import Category, Ticket, TicketAssignment, TicketAttachment, TicketLog
     from users.models import Sector
@@ -357,8 +367,6 @@ def _abrir_chamado(request):
         erros['titulo'] = 'Dê um título ao chamado.'
     elif len(titulo) > 200:
         erros['titulo'] = 'Use no máximo 200 caracteres.'
-    if not descricao:
-        erros['descricao'] = 'Descreva o que precisa.'
     setor = Sector.objects.filter(pk=request.data.get('setor') or 0).first()
     if setor is None:
         erros['setor'] = 'Escolha o setor.'
@@ -372,6 +380,23 @@ def _abrir_chamado(request):
     # Categoria só é obrigatória quando o chamado é para o setor inteiro (ticket_create_fixed_view).
     if setor and categoria is None and para_pessoa is None:
         erros['categoria'] = 'Escolha a categoria.'
+    campos_form = formularios.campos_da_categoria(categoria)
+    enviados = request.data.get('campos')
+    if isinstance(enviados, str):
+        try:
+            enviados = json.loads(enviados or '{}')
+        except ValueError:
+            enviados = None
+            erros['campos'] = 'Envio dos campos inválido.'
+    usar_form = bool(campos_form) and (isinstance(enviados, dict) or not categoria.permitir_modelo_antigo)
+    respostas = []
+    if usar_form:
+        dados_form = {f'campo_{k}': v for k, v in (enviados if isinstance(enviados, dict) else {}).items()
+                      if isinstance(v, (str, int, float))}
+        respostas, erros_form = formularios.ler_respostas(campos_form, dados_form, request.FILES)
+        erros.update({f'campo_{k}': v for k, v in erros_form.items()})
+    elif not descricao:
+        erros['descricao'] = 'Descreva o que precisa.'
     if setor and setor.name.strip().lower() in ('manutenção', 'manutencao') and not local:
         erros['local'] = 'Informe a loja/local para a Manutenção.'
     if prioridade not in dict(Ticket.PRIORITY_CHOICES):
@@ -384,6 +409,8 @@ def _abrir_chamado(request):
     if erros:
         return _erro('Confira os campos destacados.', campos=erros)
 
+    if usar_form:
+        descricao = formularios.descricao_html(respostas, linebreaks(escape(descricao)) if descricao else '')
     with transaction.atomic():
         ticket = Ticket.objects.create(
             title=titulo, description=descricao, sector=setor, category=categoria, created_by=user,
@@ -399,6 +426,8 @@ def _abrir_chamado(request):
             TicketAttachment.objects.create(
                 ticket=ticket, file=arquivo, original_filename=arquivo.name, file_size=arquivo.size,
                 content_type=getattr(arquivo, 'content_type', '') or '', uploaded_by=user)
+        if respostas:
+            formularios.gravar_respostas(ticket, respostas, user)
         TicketLog.objects.create(ticket=ticket, user=user, new_status='ABERTO', observation='Chamado criado')
     log_action(user, 'TICKET_CREATE', f'Chamado criado pelo app: #{ticket.id} - {ticket.title}', request)
     ticket = Ticket.objects.select_related('sector', 'category', 'created_by', 'assigned_to').get(pk=ticket.pk)
@@ -591,11 +620,14 @@ def setores(request):
 @authentication_classes([TokenMobileAuthentication])
 @permission_classes([SemBloqueio])
 def categorias(request):
-    """O mesmo de /tickets/api/categories-by-sector/."""
+    """O mesmo de /tickets/api/categories-by-sector/. ``formulario`` (13/12/2026): os campos do
+    formulário padronizado da categoria (None = texto livre), no formato de tickets.formularios."""
+    from tickets.formularios import formulario_json
     from tickets.models import Category
     lista = Category.objects.filter(sector_id=request.query_params.get('setor') or 0, is_active=True).order_by('name')
     return Response([{'id': c.pk, 'nome': c.name, 'descricao_padrao': c.default_description or '',
-                      'horas_solucao': c.default_solution_time_hours} for c in lista])
+                      'horas_solucao': c.default_solution_time_hours, 'formulario': formulario_json(c)}
+                     for c in lista])
 
 
 # ── Comunicados ───────────────────────────────────────────────────────────────

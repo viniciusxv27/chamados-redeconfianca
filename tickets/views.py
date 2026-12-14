@@ -18,6 +18,7 @@ from .permissions import (ForaDoPadraoRestrito, chamados_restritos, filtro_do_pa
 from .serializers import TicketSerializer, CategorySerializer, TicketLogSerializer, TicketCommentSerializer, WebhookSerializer
 from users.models import Sector, User
 from core.middleware import log_action
+from . import formularios
 import csv
 import io
 from openpyxl import Workbook
@@ -1553,7 +1554,9 @@ def get_categories_by_sector(request):
     sector_id = request.GET.get('sector_id')
     if sector_id:
         categories = Category.objects.filter(sector_id=sector_id, is_active=True)
-        data = [{'id': cat.id, 'name': cat.name, 'default_description': cat.default_description, 'default_solution_time_hours': cat.default_solution_time_hours} for cat in categories]
+        data = [{'id': cat.id, 'name': cat.name, 'default_description': cat.default_description,
+                 'default_solution_time_hours': cat.default_solution_time_hours,
+                 'formulario': formularios.formulario_json(cat)} for cat in categories]
         return JsonResponse({'categories': data})
     return JsonResponse({'categories': []})
 
@@ -2000,34 +2003,33 @@ def ticket_create_fixed_view(request):
         approval_user_id = request.POST.get('approval_user', '').strip() or None
         copy_user_id = request.POST.get('copy', '').strip() or None
         
-        # Validar que a descrição não está vazia
-        if not description or description.strip() == '':
-            messages.error(request, 'O campo Mensagem é obrigatório.')
-            sectors = Sector.objects.all()
-            users = User.objects.filter(is_active=True).exclude(id=request.user.id).order_by('sector__name', 'first_name')
-            return render(request, 'tickets/create.html', {
-                'sectors': sectors,
-                'users': users,
-                'title': title,
-                'sector_id': sector_id,
-                'category_id': category_id,
-            })
-        
         # Validar categoria: obrigatória apenas se não houver usuário específico
         if not specific_user_id and not category_id:
             messages.error(request, 'Categoria é obrigatória quando o chamado é para o setor inteiro.')
-            sectors = Sector.objects.all()
-            users = User.objects.filter(is_active=True).exclude(id=request.user.id).order_by('sector__name', 'first_name')
-            return render(request, 'tickets/create.html', {
-                'sectors': sectors,
-                'users': users,
-                'title': title,
-                'sector_id': sector_id,
-                'category_id': category_id,
-            })
+            return _tela_de_abertura(request)
         
         sector = get_object_or_404(Sector, id=sector_id)
         category = get_object_or_404(Category, id=category_id) if category_id else None
+
+        # Formulário padronizado da categoria (tickets/formularios.py). Sem formulário, ou com a
+        # pessoa no "modelo antigo" (enquanto a categoria permitir), segue o texto livre de sempre.
+        campos_formulario = formularios.campos_da_categoria(category)
+        modo_formulario = bool(campos_formulario) and (
+            request.POST.get('modo_formulario') == '1' or not category.permitir_modelo_antigo)
+        respostas_formulario = []
+        if modo_formulario:
+            respostas_formulario, erros_formulario = formularios.ler_respostas(
+                campos_formulario, request.POST, request.FILES)
+            if erros_formulario:
+                rotulos = {c.chave: c.rotulo for c in campos_formulario}
+                lista = '; '.join(f'{rotulos.get(k, k)}: {v}' for k, v in list(erros_formulario.items())[:4])
+                messages.error(request, f'Confira o formulário do chamado. {lista}')
+                return _tela_de_abertura(request, erros_formulario)
+            description = formularios.descricao_html(respostas_formulario, description or '')
+        elif not description or description.strip() == '':
+            # Validar que a descrição não está vazia
+            messages.error(request, 'O campo Mensagem é obrigatório.')
+            return _tela_de_abertura(request)
         
         # Novos campos opcionais
         store_location = request.POST.get('store_location', '').strip() or None
@@ -2037,15 +2039,7 @@ def ticket_create_fixed_view(request):
         # Validar Loja/Local obrigatório para setor Manutenção
         if sector.name.lower() in ['manutenção', 'manutencao'] and not store_location:
             messages.error(request, 'O campo Loja/Local é obrigatório para o setor de Manutenção.')
-            sectors = Sector.objects.all()
-            users = User.objects.filter(is_active=True).exclude(id=request.user.id).order_by('sector__name', 'first_name')
-            return render(request, 'tickets/create.html', {
-                'sectors': sectors,
-                'users': users,
-                'title': title,
-                'sector_id': sector_id,
-                'category_id': category_id,
-            })
+            return _tela_de_abertura(request)
         
         # Criar ticket
         ticket = Ticket.objects.create(
@@ -2077,6 +2071,11 @@ def ticket_create_fixed_view(request):
                 uploaded_by=request.user
             )
         
+        # Respostas do formulário (os arquivos dos campos viram anexos do chamado também)
+        if respostas_formulario:
+            formularios.gravar_respostas(ticket, respostas_formulario, request.user)
+            attachments = list(attachments) + [r['arquivo'] for r in respostas_formulario if r['arquivo'] is not None]
+
         # Criar atribuição em cópia se um usuário foi selecionado
         if copy_user_id:
             try:
@@ -2122,6 +2121,16 @@ def ticket_create_fixed_view(request):
             messages.success(request, f'Chamado #{ticket.id} criado com sucesso!')
         return redirect('ticket_detail', ticket_id=ticket.id)
     
+    return _tela_de_abertura(request)
+
+
+def _tela_de_abertura(request, erros_formulario=None):
+    """A tela /tickets/create/. Depois de um POST com erro, volta com o que foi enviado (título,
+    setor, categoria, respostas do formulário e a mensagem em texto) e os erros de cada campo.
+    O envio com anexos (fetch da tela, cabeçalho X-Abertura-Chamado) recebe o erro em JSON."""
+    if request.method == 'POST' and request.headers.get('X-Abertura-Chamado') == 'fetch':
+        return JsonResponse({'ok': False, 'erros': erros_formulario or {},
+                             'mensagens': [str(m) for m in messages.get_messages(request)]}, status=400)
     sectors = Sector.objects.all()
     # Buscar todos os usuários ativos para cópia, exceto o usuário atual
     users = User.objects.filter(is_active=True).exclude(id=request.user.id).order_by('sector__name', 'first_name')
@@ -2130,6 +2139,23 @@ def ticket_create_fixed_view(request):
         'users': users,
         'prefill': _preenchimento_do_chamado(request.GET),
     }
+    if request.method == 'POST':
+        post = request.POST
+        prefill = _preenchimento_do_chamado({
+            'title': post.get('title') or '', 'sector': post.get('sector') or '',
+            'category': post.get('category') or '',
+            'description': formularios.texto_puro(post.get('description') or '').strip(),
+        })
+        prefill.update({
+            'ativo': True, 'retorno': True,
+            'modelo_antigo': post.get('modo_formulario') != '1',
+            'priority': post.get('priority') or '',
+            'campos': {nome[6:]: valor[:10000] for nome, valor in post.items()
+                       if nome.startswith('campo_') and isinstance(valor, str)},
+            'erros': erros_formulario or {},
+        })
+        context['prefill'] = prefill
+        context['store_location'] = post.get('store_location') or ''
     context.update(_contexto_advertencia())
     return render(request, 'tickets/create.html', context)
 

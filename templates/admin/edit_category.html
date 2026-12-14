@@ -54,6 +54,16 @@
                     </div>
                 </div>
 
+                <div class="mt-6 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm text-orange-900">
+                        <i class="fas fa-clipboard-list mr-1"></i>
+                        {% if category.usar_formulario %}Esta categoria abre pelo <strong>formulário padronizado</strong> (campos obrigatórios). A Descrição Padrão abaixo vale para o modelo antigo.{% else %}Esta categoria abre no texto livre da Descrição Padrão. Dá para transformar o modelo em formulário com campos obrigatórios.{% endif %}
+                    </p>
+                    <a href="{% url 'formulario_categoria' category.id %}" class="shrink-0 bg-white border border-orange-300 text-orange-700 px-3 py-1.5 rounded-lg text-sm hover:bg-orange-100">
+                        <i class="fas fa-pen-to-square mr-1"></i>Editar formulário
+                    </a>
+                </div>
+
                 <div class="mt-6 space-y-2">
                     <label for="default_description" class="block text-sm font-medium text-gray-700">Descrição Padrão</label>
                     <div class="border border-gray-300 rounded-lg overflow-hidden">

@@ -17,6 +17,17 @@ class Category(models.Model):
     default_solution_time_hours = models.IntegerField(default=24, verbose_name="Tempo Padrão para Solução (horas)")
     is_active = models.BooleanField(default=True, verbose_name="Ativo")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Formulário padronizado da abertura (13/12/2026, tickets/formularios.py): com ele ligado e campos
+    # cadastrados, /tickets/create/ mostra os campos no lugar do texto livre da Descrição Padrão.
+    usar_formulario = models.BooleanField(
+        default=False, verbose_name="Abrir pelo formulário",
+        help_text="Mostra os campos do formulário na abertura do chamado no lugar do texto livre.")
+    permitir_modelo_antigo = models.BooleanField(
+        default=True, verbose_name="Permitir o modelo antigo (texto livre)",
+        help_text="Por enquanto, quem abre pode trocar o formulário pelo texto livre da Descrição Padrão.")
+    orientacoes_formulario = models.TextField(
+        blank=True, verbose_name="Orientações do formulário",
+        help_text="Texto que aparece acima dos campos (regras, prazos, documentos).")
     
     class Meta:
         verbose_name = "Categoria"
@@ -1246,3 +1257,81 @@ class TicketAttachment(models.Model):
             return f"{self.file_size / 1024:.1f} KB"
         else:
             return f"{self.file_size / (1024 * 1024):.1f} MB"
+
+
+class CampoFormulario(models.Model):
+    """Um campo do formulário de abertura de uma categoria (o "modelo" da categoria virou campos).
+
+    Regras e validação em tickets/formularios.py. ``obrigatorio_quando`` = "chave=Valor" (ou
+    "chave=Valor1|Valor2"): o campo só é exigido quando o outro campo tem um desses valores.
+    """
+    TIPOS = [
+        ('texto', 'Texto curto'),
+        ('texto_longo', 'Texto longo'),
+        ('numero', 'Número'),
+        ('data', 'Data'),
+        ('cpf_cnpj', 'CPF / CNPJ'),
+        ('moeda', 'Valor (R$)'),
+        ('selecao', 'Seleção (lista de opções)'),
+        ('arquivo', 'Arquivo'),
+        ('email', 'E-mail'),
+        ('telefone', 'Telefone'),
+    ]
+
+    categoria = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='campos_formulario',
+                                  verbose_name="Categoria")
+    rotulo = models.CharField(max_length=200, verbose_name="Rótulo")
+    chave = models.SlugField(max_length=60, verbose_name="Chave",
+                             help_text="Identificador do campo (nome no envio e na API).")
+    tipo = models.CharField(max_length=20, choices=TIPOS, default='texto', verbose_name="Tipo")
+    obrigatorio = models.BooleanField(default=True, verbose_name="Obrigatório")
+    obrigatorio_quando = models.CharField(
+        max_length=200, blank=True, verbose_name="Obrigatório só quando",
+        help_text='Ex.: forma_de_pagamento=PIX. Vazio = segue o "Obrigatório".')
+    ordem = models.PositiveIntegerField(default=0, verbose_name="Ordem")
+    ajuda = models.CharField(max_length=300, blank=True, verbose_name="Texto de ajuda")
+    opcoes = models.TextField(blank=True, verbose_name="Opções", help_text="Uma por linha (tipo Seleção).")
+    marcar_opcoes = models.BooleanField(
+        default=False, verbose_name='Descrição no estilo "( X ) opção"',
+        help_text="Na descrição do chamado, lista todas as opções e marca a escolhida com X.")
+    ativo = models.BooleanField(default=True, verbose_name="Ativo")
+
+    class Meta:
+        verbose_name = "Campo do formulário de abertura"
+        verbose_name_plural = "Campos do formulário de abertura"
+        ordering = ['categoria', 'ordem', 'id']
+        unique_together = ['categoria', 'chave']
+
+    def __str__(self):
+        return f"{self.categoria.name} - {self.rotulo}"
+
+    @property
+    def lista_opcoes(self):
+        return [o.strip() for o in (self.opcoes or '').splitlines() if o.strip()]
+
+
+class RespostaFormulario(models.Model):
+    """A resposta de um campo do formulário no chamado aberto. Guarda o rótulo e o tipo da época:
+    o campo pode mudar ou sair do formulário depois sem perder o que foi respondido."""
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='respostas_formulario',
+                               verbose_name="Chamado")
+    campo = models.ForeignKey(CampoFormulario, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='respostas', verbose_name="Campo")
+    chave = models.CharField(max_length=60, verbose_name="Chave")
+    rotulo = models.CharField(max_length=200, verbose_name="Rótulo")
+    tipo = models.CharField(max_length=20, verbose_name="Tipo")
+    ordem = models.PositiveIntegerField(default=0)
+    valor = models.TextField(blank=True, verbose_name="Resposta")
+    valor_normalizado = models.CharField(
+        max_length=255, blank=True, verbose_name="Valor normalizado",
+        help_text="Só dígitos no CPF/CNPJ, 1234.56 no valor, AAAA-MM-DD na data.")
+    anexo = models.ForeignKey(TicketAttachment, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='respostas_formulario', verbose_name="Arquivo")
+
+    class Meta:
+        verbose_name = "Resposta do formulário de abertura"
+        verbose_name_plural = "Respostas do formulário de abertura"
+        ordering = ['ticket', 'ordem', 'id']
+
+    def __str__(self):
+        return f"#{self.ticket_id} {self.rotulo}: {self.valor[:40]}"
