@@ -55,7 +55,7 @@
             <i class="fas fa-user-circle text-blue-500 text-xl mt-0.5 mr-3"></i>
             <div>
                 <p class="text-sm font-medium text-blue-900">
-                    Solicitante: {{ item_request.requested_by.get_full_name|default:item_request.requested_by.email }}
+                    Solicitante: {{ item_request.requested_by.get_full_name|default:item_request.requested_by.email|colab:item_request.requested_by }}
                 </p>
                 <p class="text-sm text-blue-700 mt-1">
                     <strong>Motivo:</strong> {{ item_request.reason }}

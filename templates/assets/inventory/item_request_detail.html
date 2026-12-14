@@ -107,7 +107,7 @@
             <div class="ml-4 flex-1">
                 <h3 class="text-lg font-bold text-amber-900">Contraproposta Recebida</h3>
                 <p class="mt-1 text-sm text-amber-800">
-                    O gestor <strong>{{ item_request.counterproposal_by.get_full_name|default:item_request.counterproposal_by.email }}</strong> 
+                    O gestor <strong>{{ item_request.counterproposal_by.get_full_name|default:item_request.counterproposal_by.email|colab:item_request.counterproposal_by }}</strong> 
                     fez uma contraproposta nas quantidades da sua solicitação.
                 </p>
                 {% if item_request.counterproposal_notes %}
@@ -282,7 +282,7 @@
                     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <dt class="text-sm font-medium text-gray-500">Enviada por</dt>
-                            <dd class="mt-1 text-sm text-gray-900">{{ item_request.counterproposal_by.get_full_name|default:item_request.counterproposal_by.email }}</dd>
+                            <dd class="mt-1 text-sm text-gray-900">{{ item_request.counterproposal_by.get_full_name|default:item_request.counterproposal_by.email|colab:item_request.counterproposal_by }}</dd>
                         </div>
                         <div>
                             <dt class="text-sm font-medium text-gray-500">Data</dt>
@@ -347,7 +347,7 @@
                     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <dt class="text-sm font-medium text-gray-500">Revisado por</dt>
-                            <dd class="mt-1 text-sm text-gray-900">{{ item_request.reviewed_by.get_full_name|default:item_request.reviewed_by.email }}</dd>
+                            <dd class="mt-1 text-sm text-gray-900">{{ item_request.reviewed_by.get_full_name|default:item_request.reviewed_by.email|colab:item_request.reviewed_by }}</dd>
                         </div>
                         <div>
                             <dt class="text-sm font-medium text-gray-500">Data da Revisão</dt>
@@ -377,7 +377,7 @@
                     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <dt class="text-sm font-medium text-gray-500">Entregue por</dt>
-                            <dd class="mt-1 text-sm text-gray-900">{{ item_request.delivered_by.get_full_name|default:item_request.delivered_by.email }}</dd>
+                            <dd class="mt-1 text-sm text-gray-900">{{ item_request.delivered_by.get_full_name|default:item_request.delivered_by.email|colab:item_request.delivered_by }}</dd>
                         </div>
                         <div>
                             <dt class="text-sm font-medium text-gray-500">Data da Entrega</dt>
@@ -407,7 +407,7 @@
                 </div>
                 <div class="px-4 py-4 sm:px-6 space-y-2">
                     <p class="text-sm font-medium text-gray-900">
-                        {{ item_request.requested_by.get_full_name|default:item_request.requested_by.username }}
+                        {{ item_request.requested_by.get_full_name|default:item_request.requested_by.username|colab:item_request.requested_by }}
                     </p>
                     {% if item_request.requested_by.email %}
                     <p class="text-sm text-gray-600">

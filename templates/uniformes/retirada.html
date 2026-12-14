@@ -57,7 +57,7 @@ gravados sozinhos; a data de entrega pode ficar vazia e ser preenchida depois.
       </div>
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Retirado por</label>
-        <div class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm text-gray-700">{{ user.get_full_name|default:user.email }} · agora</div>
+        <div class="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm text-gray-700">{{ user.get_full_name|default:user.email|colab:user }} · agora</div>
       </div>
       <div class="sm:col-span-2">
         <label class="block text-sm font-medium text-gray-700 mb-1">Observação</label>

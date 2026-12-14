@@ -240,6 +240,10 @@
         @media (prefers-reduced-motion: reduce) {
             #sidebar.rc-menu-anima, #sidebar.rc-menu-saindo, #sidebar.rc-menu-anima * { animation: none !important; }
         }
+        /* Nome clicável do colaborador (filtro |colab): parece texto, sublinha ao passar o mouse. */
+        a.colab-link { color: inherit; text-decoration: none; cursor: pointer; }
+        a.colab-link:hover, a.colab-link:focus-visible { text-decoration: underline; text-underline-offset: 2px; color: #4f46e5; }
+        html.dark a.colab-link:hover, html.dark a.colab-link:focus-visible { color: #a5b4fc; }
     </style>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/custom.css' %}">

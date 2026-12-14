@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ alvo.get_full_name|default:alvo.username }} — Colaborador{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-1 sm:px-2 py-2">
+  <a href="javascript:history.back()" class="text-sm text-gray-600 hover:text-gray-900"><i class="fas fa-arrow-left mr-1"></i>Voltar</a>
+
+  <div class="bg-white border border-gray-200 rounded-2xl shadow-sm mt-3 overflow-hidden">
+    <div class="h-16 bg-gradient-to-r from-indigo-600 to-sky-500"></div>
+    <div class="px-5 sm:px-6 pb-5 -mt-10">
+      <div class="flex flex-col sm:flex-row sm:items-end gap-4">
+        {% if alvo.profile_picture %}
+          <img src="{{ alvo.profile_picture.url }}" alt="" class="w-20 h-20 rounded-full object-cover ring-4 ring-white bg-white">
+        {% elif alvo.avatar %}
+          <img src="{{ alvo.avatar.url }}" alt="" class="w-20 h-20 rounded-full object-cover ring-4 ring-white bg-white">
+        {% else %}
+          <div class="w-20 h-20 rounded-full ring-4 ring-white bg-indigo-100 text-indigo-700 flex items-center justify-center text-2xl font-bold">{{ alvo.first_name|default:alvo.username|first|upper }}</div>
+        {% endif %}
+        <div class="flex-1 min-w-0">
+          <h1 class="text-xl font-bold text-gray-900 truncate">{{ alvo.get_full_name|default:alvo.username }}</h1>
+          {% if not inativo or ve_gestao %}<p class="text-sm text-gray-600">{{ alvo.job_title|default:'Cargo não informado' }}</p>{% endif %}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          {% if e_eu %}<a href="{% url 'profile' %}" class="px-3 py-2 rounded-lg bg-gray-900 text-white text-sm font-semibold hover:bg-gray-800"><i class="fas fa-user-pen mr-1"></i>Meu perfil</a>{% endif %}
+          {% if ve_gestao %}
+            <a href="{% url 'view_user_profile' alvo.id %}" class="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"><i class="fas fa-id-card mr-1"></i>Cadastro completo</a>
+            {% if pode_editar %}<a href="{% url 'edit_user' alvo.id %}" class="px-3 py-2 rounded-lg border border-gray-200 text-gray-700 text-sm hover:bg-gray-50"><i class="fas fa-pen mr-1"></i>Editar</a>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+
+      {% if inativo %}
+      <div class="mt-4 rounded-lg bg-gray-100 border border-gray-200 px-4 py-2 text-sm text-gray-700">
+        <i class="fas fa-user-slash mr-1"></i>{% if ve_gestao %}Cadastro inativo{% if alvo.demission_date %} · desligado em {{ alvo.demission_date|date:'d/m/Y' }}{% endif %}.{% else %}Não faz mais parte da equipe.{% endif %}
+      </div>
+      {% endif %}
+
+      {% if not inativo or ve_gestao %}
+      <dl class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-sm">
+        <div class="sm:col-span-2">
+          <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Setor / loja</dt>
+          <dd class="mt-1 flex flex-wrap gap-1.5">
+            {% for s in setores %}<span class="px-2 py-0.5 rounded-full text-xs font-medium {% if forloop.first %}bg-indigo-50 text-indigo-700{% else %}bg-gray-100 text-gray-700{% endif %}">{{ s.name }}</span>{% empty %}<span class="text-gray-400">—</span>{% endfor %}
+          </dd>
+        </div>
+        {% if email_corporativo and not ve_equipe %}
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">E-mail</dt><dd class="mt-1 text-gray-900 break-all"><a href="mailto:{{ email_corporativo }}" class="hover:underline">{{ email_corporativo }}</a></dd></div>
+        {% endif %}
+
+        {% if ve_equipe %}
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">E-mail</dt><dd class="mt-1 text-gray-900 break-all">{% if alvo.email %}<a href="mailto:{{ alvo.email }}" class="hover:underline">{{ alvo.email }}</a>{% else %}—{% endif %}</dd></div>
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Telefone</dt><dd class="mt-1 text-gray-900">{{ alvo.phone|default:'—' }}</dd></div>
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Admissão</dt><dd class="mt-1 text-gray-900">{% if alvo.admission_date %}{{ alvo.admission_date|date:'d/m/Y' }}{% if tempo_de_casa %} <span class="text-gray-500">· {{ tempo_de_casa }} de casa</span>{% endif %}{% else %}—{% endif %}</dd></div>
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Aniversário</dt><dd class="mt-1 text-gray-900">{{ alvo.birth_date|date:'d/m'|default:'—' }}</dd></div>
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Contrato</dt><dd class="mt-1 text-gray-900">{{ alvo.get_contract_type_display|default:'—' }}</dd></div>
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Empresa</dt><dd class="mt-1 text-gray-900">{{ alvo.empresa_contratacao|default:'—' }}</dd></div>
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Situação</dt>
+          <dd class="mt-1 text-gray-900">{{ alvo.get_status_display }}{% if alvo.status == 'FERIAS' and alvo.vacation_end_date %} <span class="text-gray-500">até {{ alvo.vacation_end_date|date:'d/m/Y' }}</span>{% endif %}{% if alvo.status == 'AFASTADO' and alvo.leave_return_date %} <span class="text-gray-500">· volta {{ alvo.leave_return_date|date:'d/m/Y' }}</span>{% endif %}</dd></div>
+        {% if alvo.pdv %}<div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">PDV</dt><dd class="mt-1 text-gray-900">{{ alvo.pdv }}</dd></div>{% endif %}
+        {% endif %}
+
+        {% if ve_gestao %}
+        <div><dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Hierarquia no portal</dt><dd class="mt-1 text-gray-900">{{ alvo.get_hierarchy_display }}</dd></div>
+        {% endif %}
+      </dl>
+      {% endif %}
+
+      {% if not ve_gestao %}
+      <p class="mt-5 text-[11px] text-gray-400"><i class="fas fa-lock mr-1"></i>Você vê só os dados liberados para o seu nível de acesso.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

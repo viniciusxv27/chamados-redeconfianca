@@ -43,7 +43,7 @@
                 <span class="rc-hero-avatar w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 font-bold">{{ communication.sender.first_name|slice:":1"|upper }}{{ communication.sender.last_name|slice:":1"|upper }}</span>
                 {% endif %}
                 <div class="min-w-0">
-                    <p class="font-semibold truncate">{{ communication.sender.full_name }}</p>
+                    <p class="font-semibold truncate">{{ communication.sender.full_name|colab:communication.sender }}</p>
                     <p class="rc-hero-suave text-sm">
                         <time datetime="{{ communication.created_at|date:'c' }}" title="{{ communication.created_at|date:'d/m/Y H:i' }}" data-rc-quando>{{ communication.created_at|date:"d/m/Y H:i" }}</time>
                         · {% if communication.send_to_all %}<i class="fas fa-globe-americas text-xs"></i> Para todos{% else %}<i class="fas fa-user-group text-xs"></i> Para grupos e pessoas{% endif %}
@@ -321,7 +321,7 @@
                         <div class="flex-1 bg-gray-50 rounded-lg px-4 py-3">
                             <div class="flex items-center justify-between mb-1">
                                 <div class="flex items-center space-x-2">
-                                    <span class="font-medium text-gray-900">{{ comment.user.full_name }}</span>
+                                    <span class="font-medium text-gray-900">{{ comment.user.full_name|colab:comment.user }}</span>
                                     <span class="text-xs text-gray-500">{{ comment.created_at|date:"d/m/Y H:i" }}</span>
                                 </div>
                                 {% if comment.user == user %}
@@ -456,7 +456,7 @@
                             <span class="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-semibold" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)">{{ status.user.first_name|first|upper }}{{ status.user.last_name|first|upper }}</span>
                             {% endif %}
                             <div class="min-w-0">
-                                <p class="font-medium text-gray-900 truncate">{{ status.user.get_full_name|default:status.user.email }}</p>
+                                <p class="font-medium text-gray-900 truncate">{{ status.user.get_full_name|default:status.user.email|colab:status.user }}</p>
                                 <p class="text-xs text-gray-500 truncate">
                                     {% if status.user.job_title %}{{ status.user.job_title }} · {% endif %}{{ status.user.sector.name|default:"Sem setor" }}
                                 </p>

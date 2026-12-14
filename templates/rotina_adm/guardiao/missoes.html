@@ -50,7 +50,7 @@
                 </form>
                 {% endif %}
             {% elif m.chave == 'estoque_total' and loja %}
-                {% if m.lancamento %}<div class="mg-resumo">Lançado por {{ m.lancamento.lancado_por.get_full_name|default:'—' }} em {{ m.lancamento.data|date:'d/m/Y' }}{% if m.lancamento.observacao %} · “{{ m.lancamento.observacao }}”{% endif %}</div>{% endif %}
+                {% if m.lancamento %}<div class="mg-resumo">Lançado por {{ m.lancamento.lancado_por.get_full_name|default:'—'|colab:m.lancamento.lancado_por }} em {{ m.lancamento.data|date:'d/m/Y' }}{% if m.lancamento.observacao %} · “{{ m.lancamento.observacao }}”{% endif %}</div>{% endif %}
                 {% if gestor %}
                 <form method="post" action="{% url 'rotina_adm:guardiao_lancar' %}" class="mg-form">{% csrf_token %}
                     <input type="hidden" name="acao" value="estoque_total"><input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="estoque_total">

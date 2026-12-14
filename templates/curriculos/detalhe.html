@@ -21,7 +21,7 @@
             <h1 class="text-xl font-bold text-gray-800">{{ c.nome|default:"(sem nome lido)" }}</h1>
             <p class="text-xs text-gray-400 mt-0.5">
                 importado em {{ c.enviado_em|date:"d/m/Y H:i" }}
-                {% if c.enviado_por %} por {{ c.enviado_por.get_full_name|default:c.enviado_por.username }}{% endif %}
+                {% if c.enviado_por %} por {{ c.enviado_por.get_full_name|default:c.enviado_por.username|colab:c.enviado_por }}{% endif %}
             </p>
         </div>
         <div class="flex items-center gap-2">

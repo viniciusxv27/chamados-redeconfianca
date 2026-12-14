@@ -226,7 +226,7 @@
             <div class="flex items-center gap-3 p-3 sm:p-4 flex-wrap sm:flex-nowrap">
                 <span class="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-semibold flex-shrink-0" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)">{{ redemption.user.first_name.0 }}{{ redemption.user.last_name.0 }}</span>
                 <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-gray-900 truncate">{{ redemption.user.full_name }}</p>
+                    <p class="text-sm font-semibold text-gray-900 truncate">{{ redemption.user.full_name|colab:redemption.user }}</p>
                     {% if redemption.respostas_preenchidas %}<div>{% for r in redemption.respostas_preenchidas %}<span class="inline-block mt-1 mr-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 text-[11px] break-words"><strong>{{ r.nome }}:</strong> {{ r.valor }}</span>{% endfor %}</div>{% endif %}
                     <p class="text-xs text-gray-500 truncate">{{ redemption.redeemed_at|date:"d/m/Y H:i" }} · {% if redemption.final_value is not None %}{{ redemption.final_value|floatformat:'0g' }}{% else %}{{ prize.value_cs|floatformat:'0g' }}{% endif %} C$</p>
                 </div>

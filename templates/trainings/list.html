@@ -185,7 +185,7 @@
                         <div class="flex items-center justify-between text-sm text-gray-500 mb-4">
                             <div class="flex items-center">
                                 <i class="fas fa-user mr-1"></i>
-                                {{ training.uploaded_by.full_name }}
+                                {{ training.uploaded_by.full_name|colab:training.uploaded_by }}
                             </div>
                             <div class="flex items-center">
                                 <i class="fas fa-eye mr-1"></i>

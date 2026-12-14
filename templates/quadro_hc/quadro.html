@@ -434,7 +434,7 @@
                   {% for v in b.vagas %}
                   <tr class="item" data-item data-vaga data-cargo="{{ v.cargo }}" data-busca="vaga em aberto {{ v.cargo|lower }}" data-alerta>
                     <td data-label="Nome"><div class="flex items-center gap-2.5"><span class="avatar p" style="--g:#F59E0B" aria-hidden="true"><i class="fas fa-user-clock"></i></span>
-                      <div><span class="tag tag-alerta">VAGA EM ABERTO</span><div class="text-[11px] t3">aberta em {{ v.criado_em|date:"d/m/Y" }}{% if v.criado_por %} por {{ v.criado_por.get_full_name }}{% endif %}</div></div></div></td>
+                      <div><span class="tag tag-alerta">VAGA EM ABERTO</span><div class="text-[11px] t3">aberta em {{ v.criado_em|date:"d/m/Y" }}{% if v.criado_por %} por {{ v.criado_por.get_full_name|colab:v.criado_por }}{% endif %}</div></div></div></td>
                     <td data-label="Cargo"><span class="chip-g g-outros">{{ v.cargo }}</span></td>
                     <td data-label="Obs." colspan="8" class="text-xs t2">{{ v.observacao|default:"—" }}</td>
                     <td class="text-right"><button type="button" class="bt bt-claro !py-1 !px-2.5 !text-xs" data-fechar-vaga="{{ v.id }}" aria-label="Fechar vaga de {{ v.cargo }}"><i class="fas fa-check"></i>Fechar</button></td>
@@ -557,7 +557,7 @@
           <div class="flex-1 min-w-0">
             <p class="font-bold">{{ m.resumo }}</p>
             {% if m.observacao %}<p class="text-sm t2 mt-0.5"><i class="far fa-comment t3"></i> {{ m.observacao }}</p>{% endif %}
-            <p class="text-[11px] t3 mt-1">Agendada por {{ m.criado_por.get_full_name|default:"—" }} em {{ m.criado_em|date:"d/m/Y H:i" }}
+            <p class="text-[11px] t3 mt-1">Agendada por {{ m.criado_por.get_full_name|default:"—"|colab:m.criado_por }} em {{ m.criado_em|date:"d/m/Y H:i" }}
               {% if m.lembrete_2d_em %} · <i class="fas fa-bell"></i> lembrete enviado {{ m.lembrete_2d_em|date:"d/m H:i" }}{% endif %}</p>
           </div>
           <div class="flex gap-2 shrink-0">
@@ -594,8 +594,8 @@
         <div class="card px-4 py-3">
           <p class="text-sm font-bold">{{ m.resumo }}</p>
           <p class="text-[11px] t3 mt-0.5">
-            {% if m.situacao == 'APLICADA' %}Aplicada em {{ m.aplicado_em|date:"d/m/Y H:i" }} por {{ m.aplicado_por.get_full_name|default:"—" }}
-            {% else %}Cancelada em {{ m.cancelado_em|date:"d/m/Y H:i" }} por {{ m.cancelado_por.get_full_name|default:"—" }}{% endif %}
+            {% if m.situacao == 'APLICADA' %}Aplicada em {{ m.aplicado_em|date:"d/m/Y H:i" }} por {{ m.aplicado_por.get_full_name|default:"—"|colab:m.aplicado_por }}
+            {% else %}Cancelada em {{ m.cancelado_em|date:"d/m/Y H:i" }} por {{ m.cancelado_por.get_full_name|default:"—"|colab:m.cancelado_por }}{% endif %}
             · data da movimentação {{ m.data|date:"d/m/Y" }}{% if m.observacao %} · {{ m.observacao }}{% endif %}
           </p>
         </div>

@@ -99,7 +99,7 @@
                         {% if not l.movimento_id and not l.ignorada and pode_comparar %}{% if l.situacao_par == 'bate' %}<span class="fin-chip st-QUITADO"><i class="fas fa-check text-[9px]"></i>bate com conta</span>{% elif l.situacao_par == 'valor' %}<span class="fin-chip st-ABERTO">só o valor bate</span>{% elif l.situacao_par == 'descricao' %}<span class="fin-chip st-PARCIAL">só a descrição bate</span>{% else %}<span class="fin-chip st-CANCELADO">sem par</span>{% endif %}{% endif %}</p>
                     {% if l.movimento_id %}
                     <p class="text-[12px] text-emerald-800 mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 break-words"><i class="fas fa-link mr-1"></i>{{ l.movimento.descricao }} · {{ l.movimento.data|date:"d/m" }} · {{ l.movimento.valor|brl_zero }}
-                        <span class="text-gray-400">— {{ l.conciliada_por.get_full_name|default:"automático" }} {{ l.conciliada_em|date:"d/m H:i" }}</span></p>
+                        <span class="text-gray-400">— {{ l.conciliada_por.get_full_name|default:"automático"|colab:l.conciliada_por }} {{ l.conciliada_em|date:"d/m H:i" }}</span></p>
                     {% endif %}
                     {% if pode.conciliacao_conciliar %}
                     <div class="flex flex-wrap items-center gap-2 mt-2 text-xs">

@@ -44,7 +44,7 @@
             </div>
         </div>
         <div class="flex items-center justify-between gap-2">
-            <p class="text-xs text-gray-400">{% if c.atualizada_por %}Atualizada por {{ c.atualizada_por.full_name }} em {{ c.atualizada_em|date:"d/m/Y H:i" }}{% endif %}</p>
+            <p class="text-xs text-gray-400">{% if c.atualizada_por %}Atualizada por {{ c.atualizada_por.full_name|colab:c.atualizada_por }} em {{ c.atualizada_em|date:"d/m/Y H:i" }}{% endif %}</p>
             <div class="flex items-center gap-2">
                 {% if c %}
                 <button type="submit" name="acao" value="alternar" formnovalidate

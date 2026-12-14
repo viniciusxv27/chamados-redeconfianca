@@ -177,6 +177,8 @@ TEMPLATES = [
         'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
+            # Nome clicável do colaborador ({{ u.get_full_name|colab:u }}) em qualquer template, sem {% load %}.
+            'builtins': ['users.templatetags.colaborador'],
             'context_processors': [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',

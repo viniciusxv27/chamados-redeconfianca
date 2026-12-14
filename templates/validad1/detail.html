@@ -159,7 +159,7 @@
     <div class="border-t py-2 text-sm flex justify-between items-center">
       <div>
         <p>{{ c.motivo|truncatechars:120 }}</p>
-        <p class="text-xs text-gray-500">por {{ c.aberto_por.get_full_name|default:c.aberto_por.username }} em {{ c.aberto_em|date:"d/m/Y H:i" }} · {{ c.get_status_display }}</p>
+        <p class="text-xs text-gray-500">por {{ c.aberto_por.get_full_name|default:c.aberto_por.username|colab:c.aberto_por }} em {{ c.aberto_em|date:"d/m/Y H:i" }} · {{ c.get_status_display }}</p>
       </div>
       <a href="{% url 'validad1:contestacao_detail' c.pk %}" class="text-primary text-xs hover:underline">Abrir tratativa</a>
     </div>

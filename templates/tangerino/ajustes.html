@@ -28,10 +28,10 @@
             {% for a in pendentes %}
             <li class="px-5 py-3 grid md:grid-cols-3 gap-3">
                 <div class="md:col-span-2 min-w-0">
-                    <p><strong>{{ a.usuario.get_full_name }}</strong> · {{ a.dia|date:"d/m/Y" }} · {{ a.get_tipo_display }} <span class="text-gray-600">({{ a.resumo }})</span>
+                    <p><strong>{{ a.usuario.get_full_name|colab:a.usuario }}</strong> · {{ a.dia|date:"d/m/Y" }} · {{ a.get_tipo_display }} <span class="text-gray-600">({{ a.resumo }})</span>
                         {% if a.status == 'ERRO' %}<span class="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-red-50 text-red-700">a Sólides recusou</span>{% endif %}</p>
                     <p class="text-xs text-gray-600 mt-0.5">Motivo: {{ a.motivo }}{% if a.justificativa_texto %} · justificativa: {{ a.justificativa_texto }}{% endif %}</p>
-                    <p class="text-[11px] text-gray-400">Pedido em {{ a.criado_em|date:"d/m/Y H:i" }}{% if a.solicitante and a.solicitante_id != a.usuario_id %} por {{ a.solicitante.get_full_name }}{% endif %}</p>
+                    <p class="text-[11px] text-gray-400">Pedido em {{ a.criado_em|date:"d/m/Y H:i" }}{% if a.solicitante and a.solicitante_id != a.usuario_id %} por {{ a.solicitante.get_full_name|colab:a.solicitante }}{% endif %}</p>
                     {% if a.status == 'ERRO' %}<p class="text-[11px] text-red-700 mt-1 break-words">{{ a.retorno_solides|truncatechars:300 }}</p>{% endif %}
                 </div>
                 <div class="space-y-1.5">
@@ -51,10 +51,10 @@
         <ul class="divide-y divide-gray-50 text-sm border-t border-gray-100">
             {% for a in historico %}
             <li class="px-5 py-2.5 flex flex-wrap items-center gap-2">
-                <span>{{ a.usuario.get_full_name }} · {{ a.dia|date:"d/m/Y" }} · {{ a.get_tipo_display }} <span class="text-gray-500">({{ a.resumo }})</span></span>
+                <span>{{ a.usuario.get_full_name|colab:a.usuario }} · {{ a.dia|date:"d/m/Y" }} · {{ a.get_tipo_display }} <span class="text-gray-500">({{ a.resumo }})</span></span>
                 <span class="px-2 py-0.5 rounded-full text-[11px] {% if a.status == 'APLICADA' %}bg-emerald-50 text-emerald-700{% elif a.status == 'CANCELADA' %}bg-gray-100 text-gray-600{% else %}bg-red-50 text-red-700{% endif %}">{{ a.get_status_display }}{% if a.origem_dp_id %} · aprovado no DP{% elif a.direto %} · edição direta{% endif %}</span>
                 {% if a.origem_dp_id %}<a href="{% url 'solicitacoes_dp:detalhe' a.origem_dp_id %}" class="text-[11px] text-cyan-700 underline">solicitação #{{ a.origem_dp_id }}</a>{% endif %}
-                <span class="text-[11px] text-gray-400 ml-auto">{% if a.decidido_por %}{{ a.decidido_por.get_full_name }} · {{ a.decidido_em|date:"d/m/Y H:i" }}{% endif %}</span>
+                <span class="text-[11px] text-gray-400 ml-auto">{% if a.decidido_por %}{{ a.decidido_por.get_full_name|colab:a.decidido_por }} · {{ a.decidido_em|date:"d/m/Y H:i" }}{% endif %}</span>
             </li>
             {% empty %}<li class="px-5 py-4 text-gray-400">Nada ainda.</li>{% endfor %}
         </ul>

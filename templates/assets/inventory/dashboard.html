@@ -268,7 +268,7 @@
                         </div>
                         <div class="text-right">
                             <p class="text-xs text-gray-500">{{ movement.created_at|date:"d/m/Y H:i" }}</p>
-                            <p class="text-xs text-gray-400">{{ movement.created_by.get_full_name|default:movement.created_by.email }}</p>
+                            <p class="text-xs text-gray-400">{{ movement.created_by.get_full_name|default:movement.created_by.email|colab:movement.created_by }}</p>
                         </div>
                     </div>
                 </li>

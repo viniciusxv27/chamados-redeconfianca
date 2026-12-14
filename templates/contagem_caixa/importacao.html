@@ -171,7 +171,7 @@
         <div class="px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap text-sm">
             <span class="text-gray-600">
                 {{ h.executada_em|date:"d/m/Y H:i" }}
-                {% if h.executada_por %}<span class="text-gray-400">por {{ h.executada_por.full_name }}</span>{% endif %}
+                {% if h.executada_por %}<span class="text-gray-400">por {{ h.executada_por.full_name|colab:h.executada_por }}</span>{% endif %}
                 <span class="text-gray-400">· {{ h.arquivo|truncatechars:40 }}</span>
             </span>
             <span class="text-xs text-gray-500 tabular">

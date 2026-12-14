@@ -12,7 +12,7 @@
                         <i class="fas fa-link text-amber-500 mr-3"></i>
                         Link de Pré-cadastro
                     </h1>
-                    <p class="text-gray-600 mt-1">Envie este link para <strong>{{ target.full_name }}</strong> concluir o cadastro.</p>
+                    <p class="text-gray-600 mt-1">Envie este link para <strong>{{ target.full_name|colab:target }}</strong> concluir o cadastro.</p>
                 </div>
                 <a href="{% url 'manage_users' %}" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors inline-flex items-center w-fit">
                     <i class="fas fa-arrow-left mr-2"></i>

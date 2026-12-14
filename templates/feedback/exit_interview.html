@@ -51,9 +51,9 @@
             <tbody class="divide-y divide-gray-100">
               {% for p in pending_dismissal %}
               <tr class="hover:bg-gray-50">
-                <td class="px-4 py-2 font-medium text-gray-900">{{ p.user.get_full_name|default:p.user.username }}</td>
+                <td class="px-4 py-2 font-medium text-gray-900">{{ p.user.get_full_name|default:p.user.username|colab:p.user }}</td>
                 <td class="px-4 py-2 text-gray-600">{{ p.sector.name|default:'—' }}</td>
-                <td class="px-4 py-2 text-gray-600">{% if p.interviewer %}{{ p.interviewer.get_full_name|default:p.interviewer.username }}{% else %}—{% endif %}</td>
+                <td class="px-4 py-2 text-gray-600">{% if p.interviewer %}{{ p.interviewer.get_full_name|default:p.interviewer.username|colab:p.interviewer }}{% else %}—{% endif %}</td>
                 <td class="px-4 py-2">
                   {% if p.status == 'REFUSED' %}
                     <span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800" title="{{ p.refusal_notes }}"><i class="fas fa-user-xmark"></i>Recusou</span>
@@ -108,7 +108,7 @@
             <tbody class="divide-y divide-gray-100">
               {% for p in desligados %}
               <tr class="hover:bg-gray-50">
-                <td class="px-4 py-2 font-medium text-gray-900">{{ p.user.get_full_name|default:p.user.username }}</td>
+                <td class="px-4 py-2 font-medium text-gray-900">{{ p.user.get_full_name|default:p.user.username|colab:p.user }}</td>
                 <td class="px-4 py-2 text-gray-600">{{ p.sector.name|default:'—' }}</td>
                 <td class="px-4 py-2 text-gray-600">{{ p.dismissal_date|date:'d/m/Y'|default:'—' }}</td>
                 <td class="px-4 py-2">
@@ -307,7 +307,7 @@
             <div class="flex items-start justify-between gap-3 flex-wrap">
               <div class="min-w-0">
                 <p class="font-medium text-gray-900">
-                  {{ g.response.user.get_full_name|default:"Sem identificação" }}
+                  {{ g.response.user.get_full_name|default:"Sem identificação"|colab:g.response.user }}
                   <span class="text-xs font-normal text-gray-400">· {{ g.created_at|date:"d/m/Y H:i" }}</span>
                 </p>
                 <p class="text-xs text-gray-500 truncate">{{ g.original_name|default:"vídeo" }}</p>

@@ -20,7 +20,7 @@ Um cartão por pessoa, loja e dia, com os itens que aquela pessoa marcou.
                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 flex-shrink-0" title="Entregue na Rotina ADM, aguardando avaliação" data-espelho-aguardando><i class="fas fa-hourglass-half"></i></span>
             </div>
             <p class="text-xs text-gray-500 mt-1">
-                {% if not c.proprio %}<i class="fas fa-user mr-1"></i>{{ c.pessoa.get_full_name|default:c.pessoa.username }} · {% endif %}
+                {% if not c.proprio %}<i class="fas fa-user mr-1"></i>{{ c.pessoa.get_full_name|default:c.pessoa.username|colab:c.pessoa }} · {% endif %}
                 {{ c.n }} ite{{ c.n|pluralize:"m,ns" }} marcado{{ c.n|pluralize }}
                 · loja {{ c.loja_feitos }}/{{ c.loja_previstos }} no dia{% if c.loja_completa %} <i class="fas fa-circle-check text-emerald-600" title="Check-list da loja completo no dia"></i>{% endif %}
             </p>

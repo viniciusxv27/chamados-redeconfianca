@@ -201,7 +201,7 @@
                 {% for u in pre_reg_completed %}
                 <div class="px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div class="min-w-0">
-                        <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name }}</p>
+                        <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name|colab:u }}</p>
                         <div class="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
                             <span class="truncate">{{ u.email }}</span>
                             {% if u.sector %}<span>•</span><span>{{ u.sector.name }}</span>{% endif %}
@@ -258,12 +258,12 @@
                 {% for u in pre_reg_rejected %}
                 <div class="px-6 py-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                     <div class="min-w-0">
-                        <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name }}</p>
+                        <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name|colab:u }}</p>
                         <div class="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
                             <span class="truncate">{{ u.email }}</span>
                             <span>•</span>
                             <span>Reprovado em {{ u.pre_registration_reviewed_at|date:"d/m/Y H:i" }}</span>
-                            {% if u.pre_registration_reviewed_by %}<span>•</span><span>por {{ u.pre_registration_reviewed_by.full_name }}</span>{% endif %}
+                            {% if u.pre_registration_reviewed_by %}<span>•</span><span>por {{ u.pre_registration_reviewed_by.full_name|colab:u.pre_registration_reviewed_by }}</span>{% endif %}
                         </div>
                         <p class="text-xs text-red-700 bg-red-50 border border-red-100 rounded px-2 py-1 mt-2">
                             <i class="fas fa-comment-dots mr-1"></i>{{ u.pre_registration_rejection_reason }}
@@ -307,7 +307,7 @@
                 {% for u in pre_reg_pending %}
                 <div class="px-6 py-3 flex items-center justify-between gap-3">
                     <div class="min-w-0">
-                        <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name }}</p>
+                        <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name|colab:u }}</p>
                         <div class="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
                             <span class="truncate">{{ u.email }}</span>
                             {% if u.sector %}<span>•</span><span>{{ u.sector.name }}</span>{% endif %}

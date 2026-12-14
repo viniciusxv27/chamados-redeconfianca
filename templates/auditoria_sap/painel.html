@@ -106,7 +106,7 @@ O ciclo: alguém marca "resolvido". Até a próxima leitura do SAP a linha fica
                         <span class="sap-chip bg-sky-50 text-sky-700 border border-sky-200"><i class="fas fa-hourglass-half"></i>Aguardando leitura</span>
                         {% endif %}
                     </td>
-                    <td class="px-3 py-2.5 text-gray-800">{% if linha.resolvida_por %}{{ linha.resolvida_por.full_name }}{% else %}—{% endif %}</td>
+                    <td class="px-3 py-2.5 text-gray-800">{% if linha.resolvida_por %}{{ linha.resolvida_por.full_name|colab:linha.resolvida_por }}{% else %}—{% endif %}</td>
                     <td class="px-3 py-2.5 text-gray-700 whitespace-nowrap">{{ linha.pdv|loja|title|default:"—" }}</td>
                     <td class="px-3 py-2.5">
                         <a href="{% url 'auditoria_sap:lista' %}?situacao=todas&presenca=todas&q={{ linha.id_venda|default:linha.num_fat_sap|urlencode }}" class="text-gray-800 hover:text-sky-700">{{ linha.tipo_principal|default:linha.tipo_erro|default:"—" }}</a>
@@ -138,7 +138,7 @@ O ciclo: alguém marca "resolvido". Até a próxima leitura do SAP a linha fica
             <p class="text-xs text-gray-500">{{ linha.data_venda|date:"d/m/Y" }} · #{{ linha.id_venda|default:"—" }}</p>
             <p class="text-xs text-gray-600 truncate md:col-span-2" title="{{ linha.tipo_erro }}">{{ linha.tipo_principal|default:linha.tipo_erro|default:"—" }}</p>
             <p class="text-xs text-gray-500 md:col-span-2">
-                <i class="fas fa-user-check text-gray-400 mr-1"></i>{% if linha.resolvida_por %}{{ linha.resolvida_por.full_name }}{% else %}—{% endif %}
+                <i class="fas fa-user-check text-gray-400 mr-1"></i>{% if linha.resolvida_por %}{{ linha.resolvida_por.full_name|colab:linha.resolvida_por }}{% else %}—{% endif %}
                 em {{ linha.resolvida_em|date:"d/m H:i" }}
             </p>
         </div>
@@ -317,7 +317,7 @@ O ciclo: alguém marca "resolvido". Até a próxima leitura do SAP a linha fica
 <p class="text-xs text-gray-400 mt-3">
     <i class="fas fa-circle-info mr-1"></i>
     Última leitura do SAP em {{ ultima.quando|date:"d/m/Y H:i" }}
-    {% if ultima.por %}por {{ ultima.por.full_name }}{% endif %} ·
+    {% if ultima.por %}por {{ ultima.por.full_name|colab:ultima.por }}{% endif %} ·
     {{ ultima.total }} linhas ({{ ultima.novas }} novas, {{ ultima.atualizadas }} alteradas,
     {{ ultima.sumiram }} que saíram) em {{ ultima.segundos|floatformat:0 }} s.
     {% if ultima.erro %}<span class="text-red-600">Erro: {{ ultima.erro }}</span>{% endif %}

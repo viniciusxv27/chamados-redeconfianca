@@ -37,7 +37,7 @@
         <tbody>
         {% for a in acessos %}
         <tr>
-            <td><strong>{{ a.user.get_full_name|default:a.user.username }}</strong>{% if a.user.sector %}<div class="text-xs text-gray-500">{{ a.user.sector.name }}</div>{% endif %}</td>
+            <td><strong>{{ a.user.get_full_name|default:a.user.username|colab:a.user }}</strong>{% if a.user.sector %}<div class="text-xs text-gray-500">{{ a.user.sector.name }}</div>{% endif %}</td>
             <td>
                 <form method="post" class="flex gap-2 flex-wrap items-center">{% csrf_token %}
                     <input type="hidden" name="acao" value="salvar"><input type="hidden" name="user" value="{{ a.user_id }}">

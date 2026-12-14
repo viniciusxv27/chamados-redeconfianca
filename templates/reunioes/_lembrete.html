@@ -9,7 +9,7 @@
             <p class="text-sm font-semibold text-gray-800 truncate">{{ r.titulo }}</p>
             <p class="text-xs text-gray-500">
                 começou {{ r.inicio|date:'H:i' }} ·
-                {{ r.organizador.get_full_name|default:r.organizador.email }}
+                {{ r.organizador.get_full_name|default:r.organizador.email|colab:r.organizador }}
             </p>
         </div>
         <a href="{% url 'reunioes:sala' r.id %}"
@@ -27,7 +27,7 @@
             </p>
             <p class="text-sm font-semibold text-gray-800 truncate">{{ r.titulo }}</p>
             <p class="text-xs text-gray-500">
-                {{ r.inicio|date:'d/m' }} · {{ r.organizador.get_full_name|default:r.organizador.email }}
+                {{ r.inicio|date:'d/m' }} · {{ r.organizador.get_full_name|default:r.organizador.email|colab:r.organizador }}
             </p>
         </div>
         <a href="{% url 'reunioes:detalhe' r.id %}"

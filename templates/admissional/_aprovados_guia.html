@@ -18,7 +18,7 @@
         {% for u in aprovados %}
         <div class="px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div class="min-w-0">
-                <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name }}</p>
+                <p class="text-sm font-medium text-gray-900 truncate">{{ u.full_name|colab:u }}</p>
                 <div class="flex items-center gap-2 text-xs text-gray-500 flex-wrap">
                     {% if u.job_title %}<span>{{ u.job_title }}</span><span>•</span>{% endif %}
                     {% if u.sector %}<span>{{ u.sector.name }}</span><span>•</span>{% endif %}

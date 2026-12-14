@@ -258,7 +258,7 @@
                     {% for ticket in metrics.recent_tickets %}
                     <tr>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">#{{ ticket.id }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ ticket.user.get_full_name }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ ticket.user.get_full_name|colab:ticket.user }}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ ticket.title }}</td>
                         <td class="px-6 py-4 whitespace-nowrap">
                             <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
@@ -267,7 +267,7 @@
                             </span>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {{ ticket.assigned_to.get_full_name|default:"Não atribuído" }}
+                            {{ ticket.assigned_to.get_full_name|default:"Não atribuído"|colab:ticket.assigned_to }}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                             {{ ticket.created_at|date:"d/m/Y H:i" }}

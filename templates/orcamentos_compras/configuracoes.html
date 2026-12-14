@@ -41,7 +41,7 @@
     <ul class="divide-y divide-gray-100">
       {% for a in acessos %}
       <li class="px-5 py-3 flex items-center justify-between gap-3">
-        <div><p class="text-sm font-medium text-gray-800">{{ a.user.get_full_name|default:a.user.email }}</p>
+        <div><p class="text-sm font-medium text-gray-800">{{ a.user.get_full_name|default:a.user.email|colab:a.user }}</p>
           <p class="text-[11px] text-gray-400">{{ a.get_papel_display }}{% if a.user.sector %} · {{ a.user.sector.name }}{% endif %}</p></div>
         <form method="post" onsubmit="return confirm('Tirar o acesso de {{ a.user.get_full_name|default:a.user.email|escapejs }}?');">
           {% csrf_token %}<input type="hidden" name="acao" value="remover"><input type="hidden" name="acesso" value="{{ a.pk }}">

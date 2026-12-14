@@ -227,7 +227,7 @@
 
     <div class="flex items-center justify-between gap-3 flex-wrap">
         <p class="text-xs text-gray-400">
-            {% if config.atualizado_por %}Última alteração por {{ config.atualizado_por.full_name }}{% endif %}
+            {% if config.atualizado_por %}Última alteração por {{ config.atualizado_por.full_name|colab:config.atualizado_por }}{% endif %}
             {% if config.atualizado_em %}em {{ config.atualizado_em|date:"d/m/Y H:i" }}{% endif %}
         </p>
         <button class="px-5 py-2.5 bg-cyan-600 text-white rounded-xl text-sm font-semibold hover:bg-cyan-700">
@@ -332,7 +332,7 @@
                 <option value="">Escolha o setor…</option>
                 {% for s in setores %}<option value="{{ s.id }}" {% if config.ajustes_setor_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
             </select>
-            {% if config.ajustes_setor %}<p class="text-[11px] text-gray-500 mt-1">{{ ajustes_responsaveis|length }} pessoa(s) com este setor principal{% if ajustes_responsaveis %}: {% for u in ajustes_responsaveis|slice:":6" %}{{ u.get_full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if ajustes_responsaveis|length > 6 %}…{% endif %}{% endif %}.</p>{% endif %}
+            {% if config.ajustes_setor %}<p class="text-[11px] text-gray-500 mt-1">{{ ajustes_responsaveis|length }} pessoa(s) com este setor principal{% if ajustes_responsaveis %}: {% for u in ajustes_responsaveis|slice:":6" %}{{ u.get_full_name|colab:u }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if ajustes_responsaveis|length > 6 %}…{% endif %}{% endif %}.</p>{% endif %}
         </div>
         <label class="flex items-start gap-3 cursor-pointer">
             <input type="checkbox" name="ajustes_ativo" class="mt-0.5 rounded" {% if config.ajustes_ativo %}checked{% endif %}>
@@ -557,7 +557,7 @@
             <p class="text-xs text-gray-600">
                 <span class="{% if e.enviado %}text-emerald-600{% else %}text-red-600{% endif %}">
                     <i class="fas fa-circle text-[7px] align-middle mr-1"></i></span>
-                {{ e.get_tipo_display }} · {{ e.user.full_name|default:e.user.username }} ·
+                {{ e.get_tipo_display }} · {{ e.user.full_name|default:e.user.username|colab:e.user }} ·
                 {{ e.periodo_inicio|date:"d/m" }}–{{ e.periodo_fim|date:"d/m" }} ·
                 {{ e.dias }} dia{{ e.dias|pluralize }} de {{ e.pessoas }} pessoa{{ e.pessoas|pluralize }}
                 {% if not e.enviado %}<span class="text-red-600">— {{ e.detalhe|truncatechars:80 }}</span>{% endif %}
@@ -582,7 +582,7 @@
         {% for t in tentativas_ponto %}
         <div class="px-5 py-2.5 flex items-start justify-between gap-3 flex-wrap text-sm">
             <div class="min-w-0">
-                <span class="text-gray-800">{{ t.usuario.full_name|default:"—" }}</span>
+                <span class="text-gray-800">{{ t.usuario.full_name|default:"—"|colab:t.usuario }}</span>
                 <span class="text-xs text-gray-400 ml-1">{{ t.criado_em|date:"d/m/Y H:i" }}</span>
                 {% if t.com_foto %}<span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 ml-1">com foto</span>{% endif %}
                 {% if t.atrasado %}<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 ml-1">retroativa</span>{% endif %}

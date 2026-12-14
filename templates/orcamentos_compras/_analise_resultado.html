@@ -7,7 +7,7 @@
       <p class="font-semibold text-gray-900 truncate">{{ a.item }}</p>
     </div>
     <div class="text-right text-xs text-gray-500">
-      {% if a.criado_por %}{{ a.criado_por.get_full_name|default:a.criado_por.username }} · {% endif %}{{ a.criado_em|date:'d/m/Y H:i' }}
+      {% if a.criado_por %}{{ a.criado_por.get_full_name|default:a.criado_por.username|colab:a.criado_por }} · {% endif %}{{ a.criado_em|date:'d/m/Y H:i' }}
       {% if ex.confianca %}<span class="block mt-0.5">Confiança da IA: <b class="{% if r.confianca == 'alta' %}text-emerald-700{% elif r.confianca == 'media' %}text-amber-700{% else %}text-red-700{% endif %}">{{ ex.confianca }}</b></span>{% endif %}
     </div>
   </div>

@@ -72,7 +72,7 @@
                     <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-sm text-emerald-800">
                         <p class="font-medium"><i class="fas fa-check-circle mr-1"></i> Pré-cadastro aprovado</p>
                         <p class="text-xs text-emerald-700 mt-1">
-                            Em {{ target.pre_registration_reviewed_at|date:"d/m/Y à\s H:i" }}{% if target.pre_registration_reviewed_by %} por {{ target.pre_registration_reviewed_by.full_name }}{% endif %}.
+                            Em {{ target.pre_registration_reviewed_at|date:"d/m/Y à\s H:i" }}{% if target.pre_registration_reviewed_by %} por {{ target.pre_registration_reviewed_by.full_name|colab:target.pre_registration_reviewed_by }}{% endif %}.
                         </p>
                     </div>
                 {% else %}
@@ -86,7 +86,7 @@
                         </p>
                         {% endif %}
                         <p class="text-xs text-red-600 mt-2">
-                            Em {{ target.pre_registration_reviewed_at|date:"d/m/Y à\s H:i" }}{% if target.pre_registration_reviewed_by %} por {{ target.pre_registration_reviewed_by.full_name }}{% endif %}.
+                            Em {{ target.pre_registration_reviewed_at|date:"d/m/Y à\s H:i" }}{% if target.pre_registration_reviewed_by %} por {{ target.pre_registration_reviewed_by.full_name|colab:target.pre_registration_reviewed_by }}{% endif %}.
                         </p>
                     </div>
                 {% endif %}
@@ -128,7 +128,7 @@
                     {% endif %}
                 </div>
                 <div class="flex-1 min-w-0">
-                    <h2 class="text-xl font-bold text-gray-900">{{ target.full_name }}</h2>
+                    <h2 class="text-xl font-bold text-gray-900">{{ target.full_name|colab:target }}</h2>
                     <p class="text-gray-600 break-all">{{ target.email }}</p>
                     <div class="flex flex-wrap gap-2 mt-2">
                         <span class="px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700">{{ target.get_hierarchy_display }}</span>
@@ -383,7 +383,7 @@
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <div class="p-6 space-y-4">
                 <p class="text-sm text-gray-600">
-                    Colaborador: <span class="font-semibold text-gray-900">{{ target.full_name }}</span>
+                    Colaborador: <span class="font-semibold text-gray-900">{{ target.full_name|colab:target }}</span>
                 </p>
 
                 <div>

@@ -75,7 +75,7 @@
         </div>
         <div>
             <p class="text-sm text-gray-500">Visualizando dados de</p>
-            <p class="font-semibold text-gray-800">{{ target_user.get_full_name }}</p>
+            <p class="font-semibold text-gray-800">{{ target_user.get_full_name|colab:target_user }}</p>
         </div>
         {% if target_is_gerente %}
         <span class="ml-auto px-3 py-1 text-xs font-medium bg-primary text-white rounded-full">Gerente</span>

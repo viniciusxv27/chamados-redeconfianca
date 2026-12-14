@@ -19,7 +19,7 @@
             </span>
             <div class="flex-1 min-w-[200px]">
                 <p class="text-xs text-gray-500">Limpeza feita por</p>
-                <p class="text-lg font-bold text-gray-900">{{ registro.realizada_por.full_name|default:"—" }}</p>
+                <p class="text-lg font-bold text-gray-900">{{ registro.realizada_por.full_name|default:"—"|colab:registro.realizada_por }}</p>
                 {% if registro.realizada_por.job_title %}
                 <p class="text-xs text-gray-500">{{ registro.realizada_por.job_title }}</p>
                 {% endif %}
@@ -36,7 +36,7 @@
             {# Quando alguém lança por outra pessoa, os dois nomes ficam visíveis. #}
             {% if registro.submitted_by and registro.submitted_by_id != registro.realizada_por_id %}
             <span class="text-gray-400 text-xs">
-                <i class="fas fa-pen-to-square mr-1"></i>Registrado por {{ registro.submitted_by.full_name }}
+                <i class="fas fa-pen-to-square mr-1"></i>Registrado por {{ registro.submitted_by.full_name|colab:registro.submitted_by }}
             </span>
             {% endif %}
         </div>

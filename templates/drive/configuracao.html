@@ -38,7 +38,7 @@
                 </p>
                 {% if cfg.oauth_conectado_em %}
                 <p class="text-emerald-700 text-xs mt-0.5">
-                    desde {{ cfg.oauth_conectado_em|date:"d/m/Y H:i" }}{% if cfg.oauth_conectado_por %} · por {{ cfg.oauth_conectado_por.full_name|default:cfg.oauth_conectado_por.email }}{% endif %}
+                    desde {{ cfg.oauth_conectado_em|date:"d/m/Y H:i" }}{% if cfg.oauth_conectado_por %} · por {{ cfg.oauth_conectado_por.full_name|default:cfg.oauth_conectado_por.email|colab:cfg.oauth_conectado_por }}{% endif %}
                 </p>
                 {% endif %}
             </div>

@@ -18,7 +18,7 @@
         </div>
         <h2 class="text-xl font-bold text-gray-900 mt-1">{{ pedido.titulo }}</h2>
         {% if pedido.descricao %}<p class="text-sm text-gray-700 mt-1 whitespace-pre-line">{{ pedido.descricao }}</p>{% endif %}
-        <p class="text-xs text-gray-500 mt-2">Lançado por {{ pedido.criado_por.get_full_name|default:'—' }} em {{ pedido.criado_em|date:'d/m/Y H:i' }}
+        <p class="text-xs text-gray-500 mt-2">Lançado por {{ pedido.criado_por.get_full_name|default:'—'|colab:pedido.criado_por }} em {{ pedido.criado_em|date:'d/m/Y H:i' }}
           · <i class="fab fa-whatsapp text-green-600"></i>
           {% if pedido.envios %}enviado {{ pedido.envios }}x ao grupo{% if pedido.enviado_em %} (último: {{ pedido.enviado_em|date:'d/m H:i' }}){% endif %}{% else %}ainda não foi para o grupo{% endif %}
           {% if pedido.envio_erro %}<span class="text-red-600">· {{ pedido.envio_erro }}</span>{% endif %}
@@ -40,7 +40,7 @@
     {% if pedido.status != 'PENDENTE' %}
     <div class="mt-4 rounded-lg px-4 py-3 text-sm {% if pedido.status == 'APROVADO' %}bg-emerald-50 border border-emerald-200 text-emerald-800{% elif pedido.status == 'NEGADO' %}bg-red-50 border border-red-200 text-red-800{% else %}bg-gray-50 border border-gray-200 text-gray-700{% endif %}">
       <b>Resposta definitiva: {{ pedido.get_status_display }}</b>{% if pedido.opcao_aprovada %} — {{ pedido.opcao_aprovada.fornecedor }}{% endif %}
-      <span class="text-xs opacity-80">· {{ pedido.decidido_por.get_full_name|default:'—' }}, {{ pedido.decidido_em|date:'d/m/Y H:i' }}</span>
+      <span class="text-xs opacity-80">· {{ pedido.decidido_por.get_full_name|default:'—'|colab:pedido.decidido_por }}, {{ pedido.decidido_em|date:'d/m/Y H:i' }}</span>
       {% if pedido.decisao_obs %}<p class="mt-1">{{ pedido.decisao_obs }}</p>{% endif %}
     </div>
     {% endif %}
@@ -97,7 +97,7 @@
         </div>
         <ul class="space-y-1.5 text-sm">
           {% for v in votos %}
-          <li class="flex justify-between gap-2"><span class="text-gray-700">{{ v.user.get_full_name|default:v.user.email }}</span>
+          <li class="flex justify-between gap-2"><span class="text-gray-700">{{ v.user.get_full_name|default:v.user.email|colab:v.user }}</span>
             <span class="text-xs font-semibold {% if v.resposta == 'APROVADO' %}text-emerald-700{% elif v.resposta == 'NEGADO' %}text-red-700{% else %}text-gray-600{% endif %}">{{ v.get_resposta_display }}{% if v.opcao %} · {{ v.opcao.fornecedor }}{% endif %}</span></li>
           {% empty %}<li class="text-xs text-gray-400">Ninguém votou ainda.</li>{% endfor %}
         </ul>
@@ -149,10 +149,10 @@
       <ul class="flex-1 divide-y divide-gray-50 max-h-[32rem] overflow-y-auto">
         {% for ob in observacoes %}
         {% if ob.sistema %}
-        <li class="px-5 py-2 text-xs text-gray-500"><i class="fas fa-circle-info mr-1 text-gray-300"></i>{{ ob.texto }}{% if ob.user %} — {{ ob.user.get_full_name|default:ob.user.email }}{% endif %} <span class="text-gray-400">· {{ ob.em|date:'d/m/Y H:i' }}</span></li>
+        <li class="px-5 py-2 text-xs text-gray-500"><i class="fas fa-circle-info mr-1 text-gray-300"></i>{{ ob.texto }}{% if ob.user %} — {{ ob.user.get_full_name|default:ob.user.email|colab:ob.user }}{% endif %} <span class="text-gray-400">· {{ ob.em|date:'d/m/Y H:i' }}</span></li>
         {% else %}
         <li class="px-5 py-3 {% if ob.user_id == request.user.id %}bg-indigo-50/40{% endif %}">
-          <p class="text-xs text-gray-500"><b class="text-gray-800">{{ ob.user.get_full_name|default:'—' }}</b> · {{ ob.em|date:'d/m/Y H:i' }}</p>
+          <p class="text-xs text-gray-500"><b class="text-gray-800">{{ ob.user.get_full_name|default:'—'|colab:ob.user }}</b> · {{ ob.em|date:'d/m/Y H:i' }}</p>
           <p class="text-sm text-gray-800 mt-0.5 whitespace-pre-line">{{ ob.texto }}</p>
         </li>
         {% endif %}

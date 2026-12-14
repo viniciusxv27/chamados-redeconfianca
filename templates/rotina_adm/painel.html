@@ -245,7 +245,7 @@ da Missão Guardião (missão 6) devolve os pontos. Contagem antiga (números di
             <li class="{% if l.marcacao %}feito{% endif %}" data-item="{{ l.item.id }}">
                 <button type="button" class="ra-caixa" aria-label="Marcar {{ l.item.titulo }}" {% if not pode_marcar %}disabled{% endif %}><i class="fas fa-check"></i></button>
                 <span class="texto">{{ l.item.titulo }}
-                    <span class="quem">{% if l.marcacao %}feito às {{ l.marcacao.feito_em|time:"H:i" }}{% if l.marcacao.feito_por %} por {{ l.marcacao.feito_por.full_name }}{% endif %}{% endif %}</span></span>
+                    <span class="quem">{% if l.marcacao %}feito às {{ l.marcacao.feito_em|time:"H:i" }}{% if l.marcacao.feito_por %} por {{ l.marcacao.feito_por.full_name|colab:l.marcacao.feito_por }}{% endif %}{% endif %}</span></span>
                 {% if l.marcacao %}<span class="ra-selo verde estado">Feito</span>
                 {% elif l.atrasado %}<span class="ra-selo vermelho estado">Atrasado</span>
                 {% else %}<span class="ra-selo amarelo estado">Pendente</span>{% endif %}
@@ -263,7 +263,7 @@ da Missão Guardião (missão 6) devolve os pontos. Contagem antiga (números di
     <article class="ra-card ra-secao">
         <div class="ra-secao-cabeca">
             <div class="ra-secao-titulo"><span class="ic" style="background:var(--ra-vermelho-claro);color:var(--ra-vermelho)"><i class="far fa-calendar-days"></i></span>
-                <div><h2>Agenda semanal</h2><p>Da Rotina ADM{% if pessoa != request.user %} de {{ pessoa.full_name }}{% endif %}{% if agenda %} · {{ agenda.feitas }} de {{ agenda.total }} concluída{{ agenda.total|pluralize }}{% endif %}</p></div></div>
+                <div><h2>Agenda semanal</h2><p>Da Rotina ADM{% if pessoa != request.user %} de {{ pessoa.full_name|colab:pessoa }}{% endif %}{% if agenda %} · {{ agenda.feitas }} de {{ agenda.total }} concluída{{ agenda.total|pluralize }}{% endif %}</p></div></div>
             <div class="ra-semana">
                 <a href="?{% if gestor %}loja={{ loja.id }}&{% endif %}{% if request.GET.pessoa %}pessoa={{ request.GET.pessoa }}&{% endif %}semana={{ semana_anterior }}" aria-label="Semana anterior"><i class="fas fa-chevron-left"></i></a>
                 <span>{{ segunda|date:"d/m" }} a {% if agenda %}{{ agenda.fim|date:"d/m/Y" }}{% else %}{{ segunda|date:"Y" }}{% endif %}</span>
@@ -280,7 +280,7 @@ da Missão Guardião (missão 6) devolve os pontos. Contagem antiga (números di
         </form>
         {% endif %}
         {% if agenda is None %}
-        <div class="ra-vazio"><i class="far fa-calendar-xmark"></i>{% if pessoa == request.user %}Você ainda não tem Rotina ADM.{% else %}{{ pessoa.full_name }} não tem Rotina ADM ativa.{% endif %}</div>
+        <div class="ra-vazio"><i class="far fa-calendar-xmark"></i>{% if pessoa == request.user %}Você ainda não tem Rotina ADM.{% else %}{{ pessoa.full_name|colab:pessoa }} não tem Rotina ADM ativa.{% endif %}</div>
         {% else %}
         {% comment %}Começa no dia (hoje, ou o 1º dia de outra semana) e expande para a semana — 11/11/2026.{% endcomment %}
         <div class="ra-agenda-barra">

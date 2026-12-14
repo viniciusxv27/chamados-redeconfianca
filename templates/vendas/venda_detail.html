@@ -41,7 +41,7 @@
     <div class="rounded-xl border p-3 text-sm {% if verificacao_d1.status == 'CONFORME' or verificacao_d1.revertida %}bg-green-50 border-green-200 text-green-800{% else %}bg-red-50 border-red-200 text-red-800{% endif %}" data-venda-d1>
         <i class="fas fa-list-check mr-1.5"></i><strong>Auditoria D-1:</strong>
         {% if verificacao_d1.status == 'CONFORME' %}conforme{% elif verificacao_d1.revertida %}alterada e desfeita (contestação procedente){% else %}alterada{% endif %}
-        por {{ verificacao_d1.verificado_por.get_full_name|default:verificacao_d1.verificado_por.username|default:"—" }} em {{ verificacao_d1.verificado_em|date:"d/m/Y H:i" }}.
+        por {{ verificacao_d1.verificado_por.get_full_name|default:verificacao_d1.verificado_por.username|default:"—"|colab:verificacao_d1.verificado_por }} em {{ verificacao_d1.verificado_em|date:"d/m/Y H:i" }}.
         {% if ver_d1 %}<a class="underline font-semibold ml-1" href="{% url 'vendas:d1' %}#{{ venda.data_venda|date:'Y-m-d' }}">Abrir na esteira</a>{% endif %}
         {% if contestar_d1 and verificacao_d1.status == 'DIVERGENTE' %}<a class="underline font-semibold ml-1" href="{% url 'vendas:d1_minhas' %}?venda={{ venda.pk }}#v{{ venda.pk }}">Ver o que mudou / contestar</a>{% endif %}
     </div>
@@ -60,8 +60,8 @@
         </div>
         <div>
             <p class="vd-rotulo">Vendedor / PDV</p>
-            <p class="font-semibold text-gray-900">{{ venda.vendedor.get_full_name|default:"—" }}</p>
-            <p class="text-gray-500">{{ venda.loja.name|default:venda.pdv_nome }}{% if venda.created_by and venda.created_by != venda.vendedor %} · lançado por {{ venda.created_by.get_full_name }}{% endif %}</p>
+            <p class="font-semibold text-gray-900">{{ venda.vendedor.get_full_name|default:"—"|colab:venda.vendedor }}</p>
+            <p class="text-gray-500">{{ venda.loja.name|default:venda.pdv_nome }}{% if venda.created_by and venda.created_by != venda.vendedor %} · lançado por {{ venda.created_by.get_full_name|colab:venda.created_by }}{% endif %}</p>
         </div>
         <div>
             <p class="vd-rotulo">Plano que o cliente tinha</p>
@@ -114,7 +114,7 @@
                     <div><dt class="text-gray-500">Valor final (un.)</dt><dd class="tabular font-semibold {% if p.valor_editado %}text-amber-700{% else %}text-gray-900{% endif %}">{{ p.valor_venda|brl }}</dd></div>
                 </dl>
                 {% if p.valor_editado %}
-                <p class="mt-2 text-[12px] text-amber-800"><i class="fas fa-pen-to-square mr-1"></i>Editado à mão por <strong>{{ p.editado_por.get_full_name|default:"—" }}</strong> — o sistema tinha calculado {{ p.valor_calculado|brl }}.</p>
+                <p class="mt-2 text-[12px] text-amber-800"><i class="fas fa-pen-to-square mr-1"></i>Editado à mão por <strong>{{ p.editado_por.get_full_name|default:"—"|colab:p.editado_por }}</strong> — o sistema tinha calculado {{ p.valor_calculado|brl }}.</p>
                 {% endif %}
             </div>
             {% endfor %}

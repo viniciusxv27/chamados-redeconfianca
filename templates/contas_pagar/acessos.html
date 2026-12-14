@@ -29,7 +29,7 @@
     <table class="cp-tabela">
         <thead><tr><th>Pessoa</th><th style="width:200px">Papel</th><th style="width:60px"></th></tr></thead>
         <tbody>{% for a in acessos %}<tr>
-            <td><strong>{{ a.user.full_name|default:a.user.username }}</strong>{% if a.user.sector %} <span class="mudo">· {{ a.user.sector.name }}</span>{% endif %}{% if not a.user.is_active %} <span class="cp-selo neg">inativo</span>{% endif %}</td>
+            <td><strong>{{ a.user.full_name|default:a.user.username|colab:a.user }}</strong>{% if a.user.sector %} <span class="mudo">· {{ a.user.sector.name }}</span>{% endif %}{% if not a.user.is_active %} <span class="cp-selo neg">inativo</span>{% endif %}</td>
             <td><form method="post">{% csrf_token %}<input type="hidden" name="acesso" value="{{ a.id }}"><input type="hidden" name="acao" value="papel">
                 <select class="cp-campo" name="papel" onchange="this.form.submit()" aria-label="Papel">{% for v, r in papeis %}<option value="{{ v }}" {% if a.papel == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></form></td>
             <td><form method="post" onsubmit="return confirm('Tirar o acesso?')">{% csrf_token %}<input type="hidden" name="acesso" value="{{ a.id }}">

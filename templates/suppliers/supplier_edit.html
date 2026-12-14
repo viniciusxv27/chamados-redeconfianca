@@ -83,7 +83,7 @@
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-orange-600">Criado por:</span>
-                                    <span class="font-medium text-orange-800">{{ supplier.created_by.full_name|default:supplier.created_by.username }}</span>
+                                    <span class="font-medium text-orange-800">{{ supplier.created_by.full_name|default:supplier.created_by.username|colab:supplier.created_by }}</span>
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-orange-600">Total de compras:</span>

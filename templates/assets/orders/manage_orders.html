@@ -56,7 +56,7 @@
                 {% for order in orders %}
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 font-medium">#{{ order.pk }}</td>
-                    <td class="px-4 py-3">{{ order.requested_by.get_full_name }}</td>
+                    <td class="px-4 py-3">{{ order.requested_by.get_full_name|colab:order.requested_by }}</td>
                     <td class="px-4 py-3 text-gray-600">{{ order.total_quantity }} item(ns)</td>
                     <td class="px-4 py-3 text-gray-500">{{ order.created_at|date:'d/m/Y H:i' }}</td>
                     <td class="px-4 py-3">{% include 'assets/orders/_status_badge.html' with status=order.status label=order.get_status_display %}</td>

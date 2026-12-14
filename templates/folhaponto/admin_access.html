@@ -58,9 +58,9 @@
             <tbody class="divide-y divide-gray-200">
                 {% for perm in permissions %}
                 <tr class="hover:bg-gray-50">
-                    <td class="px-4 py-3 text-sm text-gray-900">{{ perm.user.full_name }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-900">{{ perm.user.full_name|colab:perm.user }}</td>
                     <td class="px-4 py-3 text-sm text-gray-500">{{ perm.user.sector.name|default:"—" }}</td>
-                    <td class="px-4 py-3 text-sm text-gray-500">{{ perm.granted_by.full_name|default:"—" }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-500">{{ perm.granted_by.full_name|default:"—"|colab:perm.granted_by }}</td>
                     <td class="px-4 py-3 text-right">
                         <form method="post" onsubmit="return confirm('Remover o acesso de {{ perm.user.full_name|escapejs }}?');">
                             {% csrf_token %}

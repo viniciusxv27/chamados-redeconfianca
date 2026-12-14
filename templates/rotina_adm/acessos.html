@@ -46,7 +46,7 @@
         {% for a in acessos %}
         <tr>
             <td>{% if a.grupo %}<i class="fas fa-users" style="color:var(--ra-texto-3);margin-right:6px"></i><strong>{{ a.grupo.name }}</strong> <span class="ra-sub">· grupo · {{ a.membros }} pessoa{{ a.membros|pluralize }}</span>
-                {% else %}<i class="fas fa-user" style="color:var(--ra-texto-3);margin-right:6px"></i><strong>{{ a.user.full_name|default:a.user.username }}</strong>{% if a.user.sector %} <span class="ra-sub">· {{ a.user.sector.name }}</span>{% endif %}{% endif %}</td>
+                {% else %}<i class="fas fa-user" style="color:var(--ra-texto-3);margin-right:6px"></i><strong>{{ a.user.full_name|default:a.user.username|colab:a.user }}</strong>{% if a.user.sector %} <span class="ra-sub">· {{ a.user.sector.name }}</span>{% endif %}{% endif %}</td>
             <td><form method="post">{% csrf_token %}<input type="hidden" name="acesso" value="{{ a.id }}"><input type="hidden" name="acao" value="papel">
                 <select class="ra-campo" name="papel" onchange="this.form.submit()" aria-label="Papel">{% for v, r in papeis %}<option value="{{ v }}" {% if a.papel == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></form></td>
             <td><form method="post" onsubmit="return confirm('Tirar o acesso?')">{% csrf_token %}<input type="hidden" name="acesso" value="{{ a.id }}">

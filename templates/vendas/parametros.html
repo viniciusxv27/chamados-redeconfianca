@@ -130,7 +130,7 @@
                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">%</span></div></div>
             <button class="px-4 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold">Salvar</button>
         </form>
-        <p class="text-[11px] text-gray-400 mt-2">Última alteração: {{ config.atualizado_em|date:"d/m/Y H:i" }}{% if config.atualizado_por %} por {{ config.atualizado_por.get_full_name }}{% endif %}</p>
+        <p class="text-[11px] text-gray-400 mt-2">Última alteração: {{ config.atualizado_em|date:"d/m/Y H:i" }}{% if config.atualizado_por %} por {{ config.atualizado_por.get_full_name|colab:config.atualizado_por }}{% endif %}</p>
     </section>
 
     {# ── Serial obrigatório por categoria ── #}

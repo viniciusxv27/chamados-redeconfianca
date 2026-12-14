@@ -30,7 +30,7 @@
     {% else %}
       <div class="bg-white rounded-xl shadow overflow-hidden">
         <div class="bg-gradient-to-r from-indigo-500 to-purple-600 p-5 text-white">
-          <h2 class="text-xl font-semibold">Avaliando: {{ evaluatee.get_full_name|default:evaluatee.username }}</h2>
+          <h2 class="text-xl font-semibold">Avaliando: {{ evaluatee.get_full_name|default:evaluatee.username|colab:evaluatee }}</h2>
           <p class="text-indigo-100 text-sm">{{ evaluatee.email }}</p>
         </div>
         {% if hidden_client_report %}

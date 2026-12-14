@@ -78,7 +78,7 @@
                             </span>
                         </div>
                         <div>
-                            <div class="font-medium text-sm text-gray-900">{{ activity.responsible_user.get_full_name }}</div>
+                            <div class="font-medium text-sm text-gray-900">{{ activity.responsible_user.get_full_name|colab:activity.responsible_user }}</div>
                             <div class="text-xs text-gray-500">{{ activity.responsible_user.sector.name|default:"Sem setor" }}</div>
                         </div>
                     </div>

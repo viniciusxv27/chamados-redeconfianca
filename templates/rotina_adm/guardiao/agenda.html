@@ -55,7 +55,7 @@
                 <span class="hora">{% if l.marcacao %}{{ l.marcacao.feito_em|time:'H:i' }}{% elif l.item.horario %}até {{ l.item.horario|time:'H:i' }}{% endif %}</span>
             </li>{% endfor %}
         </ul>
-        {% if not pode_marcar %}<div class="mg-vazio" style="border-top:1px solid var(--mg-borda)">Só a loja de {{ pessoa.get_full_name|default:pessoa.username }} marca este check-list.</div>{% endif %}
+        {% if not pode_marcar %}<div class="mg-vazio" style="border-top:1px solid var(--mg-borda)">Só a loja de {{ pessoa.get_full_name|default:pessoa.username|colab:pessoa }} marca este check-list.</div>{% endif %}
         {% else %}<div class="mg-vazio">A loja ainda não tem check-list montado.{% if gestor and loja %} <a class="mg-link" href="{% url 'rotina_adm:checklist_editar' %}?loja={{ loja.id }}">Montar o check-list</a>{% endif %}</div>{% endif %}
     </section>
     <section class="mg-card" data-rc-revela>

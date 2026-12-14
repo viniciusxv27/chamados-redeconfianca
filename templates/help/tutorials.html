@@ -203,7 +203,7 @@
                                 </div>
                                 <div class="flex items-center">
                                     <i class="fas fa-user mr-1"></i>
-                                    {{ tutorial.created_by.get_full_name|default:tutorial.created_by.username }}
+                                    {{ tutorial.created_by.get_full_name|default:tutorial.created_by.username|colab:tutorial.created_by }}
                                 </div>
                             </div>
                         </div>

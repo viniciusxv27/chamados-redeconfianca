@@ -22,7 +22,7 @@ n_participantes anotado).
         <p class="text-xs text-gray-500">
             {{ r.inicio|date:'d/m/Y' }} às {{ r.inicio|date:'H:i' }}
             <span class="text-gray-300">·</span>
-            <i class="fas fa-user-tie text-gray-400 mr-0.5"></i>{{ r.organizador.get_full_name|default:r.organizador.email }}
+            <i class="fas fa-user-tie text-gray-400 mr-0.5"></i>{{ r.organizador.get_full_name|default:r.organizador.email|colab:r.organizador }}
             <span class="text-gray-300">·</span>
             {{ r.n_participantes }} participante{{ r.n_participantes|pluralize }}
         </p>

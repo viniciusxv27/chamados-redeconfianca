@@ -104,11 +104,11 @@
             {% for perm in permissions %}
               <tr class="hover:bg-gray-50">
                 <td class="p-3">
-                  <p class="font-medium text-gray-900">{{ perm.user.get_full_name|default:perm.user.username }}</p>
+                  <p class="font-medium text-gray-900">{{ perm.user.get_full_name|default:perm.user.username|colab:perm.user }}</p>
                   <p class="text-xs text-gray-500">{{ perm.user.email }}</p>
                 </td>
                 <td class="p-3 text-gray-600">{{ perm.user.sector.name|default:"-" }}</td>
-                <td class="p-3 text-gray-600">{{ perm.granted_by.get_full_name|default:"-" }}</td>
+                <td class="p-3 text-gray-600">{{ perm.granted_by.get_full_name|default:"-"|colab:perm.granted_by }}</td>
                 <td class="p-3 text-gray-600">{{ perm.created_at|date:"d/m/Y" }}</td>
                 <td class="p-3 text-right">
                   <form method="post" onsubmit="return confirm('Remover o acesso deste usuário?');">
@@ -161,12 +161,12 @@
             {% for ex in exemptions %}
               <tr class="hover:bg-gray-50">
                 <td class="p-3">
-                  <p class="font-medium text-gray-900">{{ ex.user.get_full_name|default:ex.user.username }}</p>
+                  <p class="font-medium text-gray-900">{{ ex.user.get_full_name|default:ex.user.username|colab:ex.user }}</p>
                   <p class="text-xs text-gray-500">{{ ex.user.email }}</p>
                 </td>
                 <td class="p-3 text-gray-600">{{ ex.user.sector.name|default:"-" }}</td>
                 <td class="p-3 text-gray-600">{{ ex.reason|default:"-" }}</td>
-                <td class="p-3 text-gray-600">{{ ex.granted_by.get_full_name|default:"-" }}</td>
+                <td class="p-3 text-gray-600">{{ ex.granted_by.get_full_name|default:"-"|colab:ex.granted_by }}</td>
                 <td class="p-3 text-right">
                   <form method="post" onsubmit="return confirm('Remover a isenção deste usuário?');">
                     {% csrf_token %}
@@ -219,14 +219,14 @@
             {% for rep in hidden_reports %}
               <tr class="hover:bg-gray-50">
                 <td class="p-3">
-                  <p class="font-medium text-gray-900">{{ rep.user.get_full_name|default:rep.user.username }}</p>
+                  <p class="font-medium text-gray-900">{{ rep.user.get_full_name|default:rep.user.username|colab:rep.user }}</p>
                   <p class="text-xs text-gray-500">{{ rep.user.sector.name|default:"-" }}</p>
                 </td>
                 <td class="p-3 text-gray-600 max-w-md">
                   <p class="line-clamp-2">{{ rep.content }}</p>
                 </td>
                 <td class="p-3 text-gray-600">
-                  {{ rep.updated_by.get_full_name|default:"-" }}
+                  {{ rep.updated_by.get_full_name|default:"-"|colab:rep.updated_by }}
                   <span class="block text-xs text-gray-400">{{ rep.updated_at|date:"d/m/Y" }}</span>
                 </td>
                 <td class="p-3 text-right whitespace-nowrap">

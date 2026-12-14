@@ -6,7 +6,7 @@
     <div class="flex items-center justify-between mb-6">
       <div>
         <h1 class="text-2xl font-bold text-gray-800"><i class="fas fa-history mr-2 text-indigo-500"></i>Histórico de Feedbacks</h1>
-        <p class="text-gray-500">Colaborador: <strong>{{ target.get_full_name|default:target.username }}</strong></p>
+        <p class="text-gray-500">Colaborador: <strong>{{ target.get_full_name|default:target.username|colab:target }}</strong></p>
       </div>
       <a href="{% url 'feedback:dashboard' %}" class="px-3 py-2 bg-white border rounded-lg text-sm hover:bg-gray-50">Voltar</a>
     </div>
@@ -40,7 +40,7 @@
             {% for f in feedbacks %}
               <tr>
                 <td class="p-3">{{ f.data }}</td>
-                <td class="p-3">{{ f.evaluator.get_full_name|default:f.evaluator.username }}</td>
+                <td class="p-3">{{ f.evaluator.get_full_name|default:f.evaluator.username|colab:f.evaluator }}</td>
                 <td class="p-3 font-semibold">{{ f.average_score|default:"—" }}</td>
                 <td class="p-3">{% with d=f.evolution_delta %}{% if d is not None %}<span class="{% if d >= 0 %}text-emerald-600{% else %}text-red-600{% endif %}">{% if d >= 0 %}+{% endif %}{{ d }}</span>{% else %}—{% endif %}{% endwith %}</td>
                 <td class="p-3"><a href="{% url 'feedback:detail' f.id %}" class="text-indigo-600 hover:underline">Ver</a></td>

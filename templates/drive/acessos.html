@@ -20,7 +20,7 @@
                 {% for l in linhas %}
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-2.5">
-                        <p class="font-medium text-gray-800">{{ l.user.full_name }}</p>
+                        <p class="font-medium text-gray-800">{{ l.user.full_name|colab:l.user }}</p>
                         <p class="text-xs text-gray-400">{{ l.user.email }}</p>
                     </td>
                     <td class="px-4 py-2.5">

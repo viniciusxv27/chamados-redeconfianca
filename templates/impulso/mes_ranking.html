@@ -133,7 +133,7 @@ movimento recebe a mesma tela, parada.
                 {{ l.user.get_full_name|default:l.user.email|slice:":1"|upper }}
             </span>
             <div class="min-w-0 flex-1">
-                <div class="text-sm text-gray-800 truncate">{{ l.user.get_full_name|default:l.user.email }}</div>
+                <div class="text-sm text-gray-800 truncate">{{ l.user.get_full_name|default:l.user.email|colab:l.user }}</div>
                 <div class="text-[11px] text-gray-400">{{ l.p.setor.name|default:"Sem setor" }}</div>
             </div>
             <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold {{ l.faixa.bg }} {{ l.faixa.text }}">

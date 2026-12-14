@@ -228,7 +228,7 @@
                         </div>
                         
                         <div class="text-xs text-gray-400 mb-4">
-                            Por {{ file.uploaded_by.full_name }}<br>
+                            Por {{ file.uploaded_by.full_name|colab:file.uploaded_by }}<br>
                             {{ file.created_at|date:"d/m/Y H:i" }}
                         </div>
                     </div>

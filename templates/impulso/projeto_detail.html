@@ -36,8 +36,8 @@
                     {% if projeto.descricao %}<p class="text-sm text-gray-700 mt-2 whitespace-pre-wrap">{{ projeto.descricao }}</p>{% endif %}
                     <p class="text-xs text-gray-400 mt-2">
                         <i class="fas fa-list-check mr-1"></i>{{ tarefas_feitas }} de {{ tarefas_total }} tarefa(s) concluída(s)
-                        {% if projeto.concluido %} · encerrado em {{ projeto.concluido_em|date:"d/m/Y" }}{% if projeto.concluido_por %} por {{ projeto.concluido_por.get_full_name|default:projeto.concluido_por.email }}{% endif %}{% endif %}
-                        {% if projeto.entregue and projeto.decidida_em %} · aprovado em {{ projeto.decidida_em|date:"d/m/Y" }}{% if projeto.decidida_por %} por {{ projeto.decidida_por.get_full_name|default:projeto.decidida_por.email }}{% endif %}{% endif %}
+                        {% if projeto.concluido %} · encerrado em {{ projeto.concluido_em|date:"d/m/Y" }}{% if projeto.concluido_por %} por {{ projeto.concluido_por.get_full_name|default:projeto.concluido_por.email|colab:projeto.concluido_por }}{% endif %}{% endif %}
+                        {% if projeto.entregue and projeto.decidida_em %} · aprovado em {{ projeto.decidida_em|date:"d/m/Y" }}{% if projeto.decidida_por %} por {{ projeto.decidida_por.get_full_name|default:projeto.decidida_por.email|colab:projeto.decidida_por }}{% endif %}{% endif %}
                     </p>
                 </div>
                 {% if is_gestor %}
@@ -87,7 +87,7 @@
             {% elif projeto.aprovada_parcialmente %}
             <div class="border-t border-gray-100 mt-4 pt-4">
                 <div class="rounded-lg p-3 text-sm bg-sky-50 border border-sky-200 text-sky-900">
-                    <p class="font-medium"><i class="fas fa-circle-half-stroke mr-1"></i>Conclusão aprovada parcialmente{% if projeto.decidida_por %} por {{ projeto.decidida_por.get_full_name|default:projeto.decidida_por.email }}{% endif %}{% if projeto.decidida_em %} em {{ projeto.decidida_em|date:"d/m/Y" }}{% endif %}.</p>
+                    <p class="font-medium"><i class="fas fa-circle-half-stroke mr-1"></i>Conclusão aprovada parcialmente{% if projeto.decidida_por %} por {{ projeto.decidida_por.get_full_name|default:projeto.decidida_por.email|colab:projeto.decidida_por }}{% endif %}{% if projeto.decidida_em %} em {{ projeto.decidida_em|date:"d/m/Y" }}{% endif %}.</p>
                     {% if projeto.observacao %}<p class="text-xs mt-1 whitespace-pre-wrap">{{ projeto.observacao }}</p>{% endif %}
                     <p class="text-xs mt-1">Conta só metade dos pontos da conclusão. Para valer tudo, reabra o projeto, corrija e conclua de novo.</p>
                 </div>
@@ -95,7 +95,7 @@
             {% elif projeto.conclusao_reprovada %}
             <div class="border-t border-gray-100 mt-4 pt-4">
                 <div class="rounded-lg p-3 text-sm bg-red-50 border border-red-200 text-red-700">
-                    <p class="font-medium"><i class="fas fa-circle-xmark mr-1"></i>Conclusão reprovada{% if projeto.decidida_por %} por {{ projeto.decidida_por.get_full_name|default:projeto.decidida_por.email }}{% endif %}{% if projeto.decidida_em %} em {{ projeto.decidida_em|date:"d/m/Y" }}{% endif %}.</p>
+                    <p class="font-medium"><i class="fas fa-circle-xmark mr-1"></i>Conclusão reprovada{% if projeto.decidida_por %} por {{ projeto.decidida_por.get_full_name|default:projeto.decidida_por.email|colab:projeto.decidida_por }}{% endif %}{% if projeto.decidida_em %} em {{ projeto.decidida_em|date:"d/m/Y" }}{% endif %}.</p>
                     {% if projeto.observacao %}<p class="text-xs mt-1 whitespace-pre-wrap">{{ projeto.observacao }}</p>{% endif %}
                     <p class="text-xs mt-1">Corrija o que falta e conclua de novo — a aprovação é refeita.</p>
                 </div>
@@ -152,7 +152,7 @@
                             <p class="text-sm font-medium text-gray-800">{{ t.titulo }}</p>
                             {% if t.descricao %}<p class="text-xs text-gray-500 mt-0.5">{{ t.descricao }}</p>{% endif %}
                             <p class="text-xs text-gray-400 mt-1">
-                                {% if t.responsavel %}<i class="fas fa-user mr-1"></i>{{ t.responsavel.get_full_name|default:t.responsavel.email }}{% endif %}
+                                {% if t.responsavel %}<i class="fas fa-user mr-1"></i>{{ t.responsavel.get_full_name|default:t.responsavel.email|colab:t.responsavel }}{% endif %}
                                 {% if t.prazo %} · <i class="fas fa-clock mr-1"></i>{{ t.prazo|date:"d/m/Y" }}{% endif %}
                                 {% if t.concluida_em %} · <span class="text-emerald-600" title="A entrega pontua no mês em que foi concluída"><i class="fas fa-circle-check mr-1"></i>concluída em {{ t.concluida_em|date:"d/m/Y" }}</span>{% endif %}
                             </p>
@@ -261,7 +261,7 @@
             {% for m in membros %}
             <li class="flex items-center gap-2 text-sm text-gray-700">
                 <div class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs font-semibold">{{ m.get_full_name|default:m.email|slice:":1"|upper }}</div>
-                {{ m.get_full_name|default:m.email }}
+                {{ m.get_full_name|default:m.email|colab:m }}
             </li>
             {% empty %}
             <li class="text-sm text-gray-400">Sem membros.</li>

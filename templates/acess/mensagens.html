@@ -13,7 +13,7 @@
         <h2 class="font-bold text-sm">{{ m.titulo }}</h2>
         <textarea name="texto" rows="6" maxlength="4000" class="ac-input" {% if not p.mensagens_gerenciar %}readonly{% endif %}>{{ m.texto }}</textarea>
         <div class="flex items-center justify-between text-[11px] text-gray-500">
-            <span>{% if m.atualizado_por %}Editado por {{ m.atualizado_por.get_full_name }} em {{ m.atualizado_em|date:"d/m/Y H:i" }}{% else %}Texto padrão{% endif %}</span>
+            <span>{% if m.atualizado_por %}Editado por {{ m.atualizado_por.get_full_name|colab:m.atualizado_por }} em {{ m.atualizado_em|date:"d/m/Y H:i" }}{% else %}Texto padrão{% endif %}</span>
             {% if p.mensagens_gerenciar %}<button class="ac-btn ac-btn-pri ac-btn-mini">Salvar</button>{% endif %}
         </div>
     </form>

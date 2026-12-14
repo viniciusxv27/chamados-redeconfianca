@@ -30,7 +30,7 @@
             </div>
         </div>
         {% if m.apresentacao %}
-        <p class="text-xs" style="color: var(--ap-suave)"><i class="fas fa-clock-rotate-left mr-1"></i>{{ m.apresentacao.titulo }} · {{ m.apresentacao.atualizado_em|date:"d/m/Y" }}{% if ap_superadmin %} · {{ m.apresentacao.dono.get_full_name|default:m.apresentacao.dono.username }}{% endif %}</p>
+        <p class="text-xs" style="color: var(--ap-suave)"><i class="fas fa-clock-rotate-left mr-1"></i>{{ m.apresentacao.titulo }} · {{ m.apresentacao.atualizado_em|date:"d/m/Y" }}{% if ap_superadmin %} · {{ m.apresentacao.dono.get_full_name|default:m.apresentacao.dono.username|colab:m.apresentacao.dono }}{% endif %}</p>
         {% endif %}
         <div class="mt-auto flex flex-wrap gap-2">
             <button type="button" class="ap-botao ap-botao-principal !py-1.5 !px-3 !text-xs" data-gerar="{{ m.label }}" data-nome="{{ m.nome }}" data-url="{% url 'apresentacoes:modulo_gerar' m.label %}">

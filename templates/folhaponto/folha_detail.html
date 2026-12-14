@@ -25,7 +25,7 @@
                     </span>
                 </div>
                 {% if folha.period_start %}<p class="text-sm text-gray-500">Período: {{ folha.period_start }} a {{ folha.period_end }}</p>{% endif %}
-                {% if folha.user != request.user %}<p class="text-sm text-gray-500">{{ folha.user.full_name }}</p>{% endif %}
+                {% if folha.user != request.user %}<p class="text-sm text-gray-500">{{ folha.user.full_name|colab:folha.user }}</p>{% endif %}
             </div>
             <div class="flex items-center gap-2 flex-wrap">
                 {% if folha.is_signed %}

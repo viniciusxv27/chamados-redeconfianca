@@ -86,9 +86,9 @@
             <div class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 text-sm">
-                  <span class="font-medium text-gray-800 truncate">{{ a.evaluator.get_full_name|default:a.evaluator.username }}</span>
+                  <span class="font-medium text-gray-800 truncate">{{ a.evaluator.get_full_name|default:a.evaluator.username|colab:a.evaluator }}</span>
                   <i class="fas fa-arrow-right text-gray-300 text-xs"></i>
-                  <span class="text-gray-700 truncate">{{ a.evaluatee.get_full_name|default:a.evaluatee.username }}</span>
+                  <span class="text-gray-700 truncate">{{ a.evaluatee.get_full_name|default:a.evaluatee.username|colab:a.evaluatee }}</span>
                 </div>
                 <div class="flex items-center gap-1.5 mt-1">
                   {% if a.monthly %}<span class="px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full text-[11px] font-medium"><i class="fas fa-calendar-alt mr-1"></i>Mensal</span>
@@ -124,7 +124,7 @@
                 </div>
                 <div class="min-w-0">
                   <a href="{% url 'feedback:user_history' f.evaluatee.id %}" class="text-sm font-medium text-gray-800 hover:text-indigo-600 truncate block">{{ f.evaluatee.get_full_name|default:f.evaluatee.username }}</a>
-                  <div class="text-xs text-gray-500 truncate">por {{ f.evaluator.get_full_name|default:f.evaluator.username }} · {{ f.data|date:"d/m/Y" }}</div>
+                  <div class="text-xs text-gray-500 truncate">por {{ f.evaluator.get_full_name|default:f.evaluator.username|colab:f.evaluator }} · {{ f.data|date:"d/m/Y" }}</div>
                 </div>
               </div>
               <div class="flex items-center gap-3 flex-shrink-0">

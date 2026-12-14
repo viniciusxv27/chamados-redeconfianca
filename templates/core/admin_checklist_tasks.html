@@ -127,7 +127,7 @@
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
                             {% if task.assigned_to %}
-                                <div class="text-sm text-gray-900">{{ task.assigned_to.get_full_name }}</div>
+                                <div class="text-sm text-gray-900">{{ task.assigned_to.get_full_name|colab:task.assigned_to }}</div>
                                 <div class="text-xs text-gray-500">{{ task.assigned_to.get_hierarchy_display }}</div>
                             {% else %}
                                 <span class="text-sm text-gray-400">Não atribuído</span>

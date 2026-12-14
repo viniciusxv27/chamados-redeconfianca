@@ -19,7 +19,7 @@
                     <h3 class="font-medium text-red-800 mb-2">Treinamento a ser excluído:</h3>
                     <p class="text-sm text-red-700 font-medium">{{ training.title }}</p>
                     <div class="text-xs text-red-600 mt-2 space-y-1">
-                        <div>Instrutor: {{ training.uploaded_by.full_name }}</div>
+                        <div>Instrutor: {{ training.uploaded_by.full_name|colab:training.uploaded_by }}</div>
                         <div>Visualizações: {{ training.views_count }}</div>
                         <div>Criado em: {{ training.created_at|date:"d/m/Y H:i" }}</div>
                     </div>

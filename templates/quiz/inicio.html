@@ -78,7 +78,7 @@
                 <p class="font-semibold text-gray-800">{{ s.titulo }}</p>
                 <p class="text-xs text-gray-500 mt-0.5">{% if s.livre %}Modo livre · abre {% endif %}{{ s.agendada_para|date:"d/m/Y" }} às {{ s.agendada_para|time:"H:i" }}
                     · <span class="qz-codigo">{{ s.codigo }}</span> · {{ s.convidados }} participante{{ s.convidados|pluralize }}
-                    {% if s.responsavel_id != request.user.pk and s.responsavel %}· conduz: {{ s.responsavel.get_full_name|default:s.responsavel.username }}{% endif %}</p>
+                    {% if s.responsavel_id != request.user.pk and s.responsavel %}· conduz: {{ s.responsavel.get_full_name|default:s.responsavel.username|colab:s.responsavel }}{% endif %}</p>
             </div>
             <a href="{% url 'quiz:painel' s.codigo %}" class="qz-btn qz-btn-laranja"><i class="fas fa-play"></i>Abrir painel</a>
         </li>

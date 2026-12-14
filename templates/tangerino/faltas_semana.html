@@ -181,7 +181,7 @@
         {% else %}
         <div class="tg-card p-4 text-sm text-gray-600">
             <p><strong>Envio automático:</strong> {% if config.ativo %}toda {{ config.get_dia_semana_display|lower }} às {{ config.hora_envio|time:"H:i" }}{% else %}desligado{% endif %}.</p>
-            <p class="mt-1">Recebem o geral: {% for u in dp_com_telefone %}{{ u.full_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% empty %}ninguém ainda{% endfor %}.</p>
+            <p class="mt-1">Recebem o geral: {% for u in dp_com_telefone %}{{ u.full_name|default:u.username|colab:u }}{% if not forloop.last %}, {% endif %}{% empty %}ninguém ainda{% endfor %}.</p>
             <p class="mt-1 text-xs text-gray-500">Só o SUPERADMIN muda a configuração.</p>
         </div>
         {% endif %}
@@ -192,7 +192,7 @@
                 {% for e in envios %}
                 <li class="flex gap-2">
                     <i class="fas {% if e.enviado %}fa-check text-emerald-600{% else %}fa-xmark text-red-500{% endif %} mt-0.5"></i>
-                    <span><strong>{{ e.get_destino_display }}</strong> · {{ e.loja.name|default:"" }}{% if e.user %} {{ e.user.full_name|default:e.user.username }}{% endif %}
+                    <span><strong>{{ e.get_destino_display }}</strong> · {{ e.loja.name|default:"" }}{% if e.user %} {{ e.user.full_name|default:e.user.username|colab:e.user }}{% endif %}
                         <span class="text-gray-500">· semana {{ e.periodo_inicio|date:"d/m" }}–{{ e.periodo_fim|date:"d/m" }} · {{ e.faltas }} falta(s){% if e.manual %} · manual{% endif %} · {{ e.criado_em|date:"d/m H:i" }}</span>
                         {% if not e.enviado and e.detalhe %}<br><span class="text-red-600">{{ e.detalhe }}</span>{% endif %}</span>
                 </li>

@@ -183,7 +183,7 @@
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
                             {% if item.assigned_to %}
-                            <div class="text-sm text-gray-900">{{ item.assigned_to.get_full_name }}</div>
+                            <div class="text-sm text-gray-900">{{ item.assigned_to.get_full_name|colab:item.assigned_to }}</div>
                             {% elif item.assigned_sector %}
                             <div class="text-sm text-gray-500">{{ item.assigned_sector.name }}</div>
                             {% else %}

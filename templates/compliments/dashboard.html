@@ -127,7 +127,7 @@
                                 <span class="text-white font-bold text-sm">{{ compliment.from_user.first_name.0 }}{{ compliment.from_user.last_name.0 }}</span>
                             </div>
                             <div>
-                                <p class="font-medium text-gray-900">{{ compliment.from_user.get_full_name }}</p>
+                                <p class="font-medium text-gray-900">{{ compliment.from_user.get_full_name|colab:compliment.from_user }}</p>
                                 <p class="text-sm text-gray-600">{{ compliment.created_at|date:"d/m/Y H:i" }}</p>
                             </div>
                         </div>
@@ -180,7 +180,7 @@
                                 <span class="text-white font-bold text-sm">{{ compliment.from_user.first_name.0 }}{{ compliment.from_user.last_name.0 }}</span>
                             </div>
                             <div>
-                                <p class="font-medium text-gray-900">{{ compliment.from_user.get_full_name }}</p>
+                                <p class="font-medium text-gray-900">{{ compliment.from_user.get_full_name|colab:compliment.from_user }}</p>
                                 <p class="text-sm text-gray-600">{{ compliment.created_at|date:"d/m/Y H:i" }}</p>
                             </div>
                         </div>

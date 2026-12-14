@@ -62,7 +62,7 @@
         {% for a in acessos %}
         <li class="flex items-center justify-between gap-2 px-3 py-2">
           <div class="min-w-0">
-            <div class="text-sm font-medium text-gray-900">{{ a.user.get_full_name|default:a.user.username }}</div>
+            <div class="text-sm font-medium text-gray-900">{{ a.user.get_full_name|default:a.user.username|colab:a.user }}</div>
             <div class="text-[11px] text-gray-500">{{ a.get_papel_display }}{% if a.papel == 'GESTOR' %} · {% for s in a.lojas.all %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% empty %}todas as lojas{% endfor %}{% endif %}</div>
           </div>
           <form method="post" onsubmit="return confirm('Tirar o acesso?')">{% csrf_token %}

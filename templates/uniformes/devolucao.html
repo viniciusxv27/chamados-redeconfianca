@@ -64,7 +64,7 @@ devolver mais do que a pessoa tem.
         </div>
       </form>
       {% else %}
-      <p class="text-sm text-gray-500">{{ escolhido.get_full_name|default:escolhido.email }} não está com nenhuma peça do estoque.</p>
+      <p class="text-sm text-gray-500">{{ escolhido.get_full_name|default:escolhido.email|colab:escolhido }} não está com nenhuma peça do estoque.</p>
       {% endif %}
     {% endif %}
   </div>

@@ -156,7 +156,7 @@
                                     </div>
                                 </td>
                                 <td class="py-4 px-6">
-                                    <div class="font-medium text-gray-900">{{ training.uploaded_by.full_name }}</div>
+                                    <div class="font-medium text-gray-900">{{ training.uploaded_by.full_name|colab:training.uploaded_by }}</div>
                                     <div class="text-sm text-gray-500">{{ training.uploaded_by.sector.name|default:"Administrador" }}</div>
                                 </td>
                                 <td class="py-4 px-6">

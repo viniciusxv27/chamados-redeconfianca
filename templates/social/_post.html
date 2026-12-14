@@ -6,7 +6,7 @@ O espaço da mídia é reservado pela proporção (nada pula ao carregar); víde
     <header class="sf-cabeca">
         {% include 'social/_avatar.html' with u=p.autor tam='w-10 h-10' %}
         <div class="min-w-0 flex-1">
-            <p class="sf-nome">{{ p.autor.get_full_name|default:p.autor.username }}</p>
+            <p class="sf-nome">{{ p.autor.get_full_name|default:p.autor.username|colab:p.autor }}</p>
             <p class="sf-sub">{% if p.autor.sector %}{{ p.autor.sector.name }} · {% endif %}<time datetime="{{ p.criado_em|date:'c' }}" title="{{ p.criado_em|date:'d/m/Y H:i' }}" data-sf-quando>{{ p.criado_em|date:"d/m H:i" }}</time></p>
         </div>
         {% if p.autor_id == user.id or user.is_superuser or user.hierarchy == 'SUPERADMIN' %}

@@ -224,7 +224,7 @@
             {% for cc in conclusoes %}
             <li class="py-2.5 text-sm">
                 <div class="flex items-center justify-between gap-3 flex-wrap">
-                    <span class="text-gray-700 font-medium">{{ cc.user.get_full_name|default:cc.user.email }}</span>
+                    <span class="text-gray-700 font-medium">{{ cc.user.get_full_name|default:cc.user.email|colab:cc.user }}</span>
                     <span class="flex items-center gap-2">
                         {% if cc.concluido %}
                         <span class="text-gray-400 text-xs">{{ cc.concluido_em|date:"d/m/Y" }}</span>

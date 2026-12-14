@@ -282,7 +282,7 @@
             {% for row in detailed %}
               <tr class="hover:bg-gray-50">
                 <td class="p-3">
-                  <p class="font-medium text-gray-900">{{ row.user.get_full_name|default:row.user.username }}</p>
+                  <p class="font-medium text-gray-900">{{ row.user.get_full_name|default:row.user.username|colab:row.user }}</p>
                   <p class="text-xs text-gray-500 truncate max-w-[180px]">{{ row.user.email }}</p>
                 </td>
                 <td class="p-3">{{ row.sector.name|default:"Sem setor" }}</td>

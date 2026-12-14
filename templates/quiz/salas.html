@@ -32,7 +32,7 @@
                     {% if s.nome %}· quiz "{{ s.quiz.titulo }}"{% endif %}
                     · {{ s.presentes }} de {{ s.convidados }} entraram
                     {% if s.livre and s.fecha_em %}· fecha {{ s.fecha_em|date:"d/m/Y H:i" }}{% endif %}
-                    {% if s.responsavel %}· conduz: {{ s.responsavel.get_full_name|default:s.responsavel.username }}{% endif %}
+                    {% if s.responsavel %}· conduz: {{ s.responsavel.get_full_name|default:s.responsavel.username|colab:s.responsavel }}{% endif %}
                 </p>
             </div>
             <div class="flex flex-wrap gap-2">

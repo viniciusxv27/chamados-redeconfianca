@@ -16,12 +16,12 @@
             </h3>
             <p class="text-sm text-amber-800/90 mt-1">
                 {% if meta.solicitada_por and meta.solicitada_por_id != meta.colaborador_id %}
-                Pedida por {{ meta.solicitada_por.get_full_name|default:meta.solicitada_por.email }}
-                para {{ meta.colaborador.get_full_name|default:meta.colaborador.email }} — aguardando a aprovação de
-                {{ meta.gestor.get_full_name|default:meta.gestor.email }}.
+                Pedida por {{ meta.solicitada_por.get_full_name|default:meta.solicitada_por.email|colab:meta.solicitada_por }}
+                para {{ meta.colaborador.get_full_name|default:meta.colaborador.email|colab:meta.colaborador }} — aguardando a aprovação de
+                {{ meta.gestor.get_full_name|default:meta.gestor.email|colab:meta.gestor }}.
                 {% else %}
-                {% if meta.solicitada_por %}Pedida por {{ meta.solicitada_por.get_full_name|default:meta.solicitada_por.email }}{% endif %}
-                para {{ meta.gestor.get_full_name|default:meta.gestor.email }}.
+                {% if meta.solicitada_por %}Pedida por {{ meta.solicitada_por.get_full_name|default:meta.solicitada_por.email|colab:meta.solicitada_por }}{% endif %}
+                para {{ meta.gestor.get_full_name|default:meta.gestor.email|colab:meta.gestor }}.
                 {% endif %}
                 {% if meta.duplicada_de %}
                 É um pedido de <strong>duplicação</strong> de
@@ -65,7 +65,7 @@
 <div class="imp-card p-5 mb-4 border-red-200 bg-red-50/50">
     <h3 class="text-sm font-bold text-red-900"><i class="fas fa-xmark mr-1.5"></i>Solicitação recusada</h3>
     <p class="text-sm text-red-800/90 mt-1">
-        {% if meta.decidida_por %}Por {{ meta.decidida_por.get_full_name|default:meta.decidida_por.email }}{% endif %}
+        {% if meta.decidida_por %}Por {{ meta.decidida_por.get_full_name|default:meta.decidida_por.email|colab:meta.decidida_por }}{% endif %}
         {% if meta.decidida_em %}em {{ meta.decidida_em|date:"d/m/Y H:i" }}{% endif %}.
         {% if meta.motivo_recusa %}<br>Motivo: {{ meta.motivo_recusa }}{% endif %}
     </p>
@@ -125,11 +125,11 @@
                     <span class="ml-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700" title="Fim de semana passa para a segunda-feira">somente dias úteis</span>
                     {% endif %}
                 </span>
-                <span data-criada-em><i class="fas fa-calendar-plus mr-1"></i>Criada em: {{ meta.created_at|date:"d/m/Y" }}{% if meta.created_by %} por {{ meta.created_by.get_full_name|default:meta.created_by.email }}{% endif %}</span>
+                <span data-criada-em><i class="fas fa-calendar-plus mr-1"></i>Criada em: {{ meta.created_at|date:"d/m/Y" }}{% if meta.created_by %} por {{ meta.created_by.get_full_name|default:meta.created_by.email|colab:meta.created_by }}{% endif %}</span>
                 <span class="{% if meta.is_overdue %}text-red-600 font-semibold{% endif %}"><i class="fas fa-clock mr-1"></i>Prazo: {{ meta.prazo|date:"d/m/Y" }}</span>
                 <span data-prioridade><i class="fas fa-flag mr-1"></i>Prioridade: {% include 'impulso/_selo_prioridade.html' with p=meta %}</span>
-                <span><i class="fas fa-user-tie mr-1"></i>Gestor: {{ meta.gestor.get_full_name|default:meta.gestor.email }}</span>
-                <span><i class="fas fa-user mr-1"></i>Colaborador: {{ meta.colaborador.get_full_name|default:meta.colaborador.email }}</span>
+                <span><i class="fas fa-user-tie mr-1"></i>Gestor: {{ meta.gestor.get_full_name|default:meta.gestor.email|colab:meta.gestor }}</span>
+                <span><i class="fas fa-user mr-1"></i>Colaborador: {{ meta.colaborador.get_full_name|default:meta.colaborador.email|colab:meta.colaborador }}</span>
             </div>
             {% if ideia_de_origem %}
             {% comment %}
@@ -143,7 +143,7 @@
                 Você é o <strong>ponto focal</strong>: ajuste o texto no lápis acima e
                 monte o passo a passo no to-do abaixo.
                 {% else %}
-                Ponto focal: <strong>{{ meta.colaborador.get_full_name|default:meta.colaborador.email }}</strong>.
+                Ponto focal: <strong>{{ meta.colaborador.get_full_name|default:meta.colaborador.email|colab:meta.colaborador }}</strong>.
                 {% endif %}
             </div>
             {% endif %}
@@ -188,7 +188,7 @@
             </div>
             {% if meta.avaliacao_comentario %}<p class="text-sm text-gray-700 mt-3 whitespace-pre-wrap">{{ meta.avaliacao_comentario }}</p>{% endif %}
             <p class="text-xs text-gray-400 mt-2">
-                {% if meta.avaliado_por %}Avaliado por {{ meta.avaliado_por.get_full_name|default:meta.avaliado_por.email }}{% else %}Avaliada{% endif %}
+                {% if meta.avaliado_por %}Avaliado por {{ meta.avaliado_por.get_full_name|default:meta.avaliado_por.email|colab:meta.avaliado_por }}{% else %}Avaliada{% endif %}
                 {% if meta.avaliado_em %}em {{ meta.avaliado_em|date:"d/m/Y H:i" }}{% endif %}
             </p>
             {% endif %}
@@ -233,7 +233,7 @@
                 <i class="fas fa-handshake-angle mr-2"></i>Chamaram você para esta meta
             </h3>
             <p class="text-sm text-amber-800 mt-1">
-                {{ meu_convite.convidado_por.get_full_name|default:"Alguém" }} convidou você para
+                {{ meu_convite.convidado_por.get_full_name|default:"Alguém"|colab:meu_convite.convidado_por }} convidou você para
                 tocar <strong>{{ meta.titulo }}</strong> em conjunto.
                 {% if meu_convite.mensagem %}&ldquo;{{ meu_convite.mensagem }}&rdquo;{% endif %}
             </p>
@@ -268,7 +268,7 @@
                     <span class="w-7 h-7 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center text-xs font-semibold">
                         {{ p.convidado.get_full_name|default:p.convidado.email|slice:":1"|upper }}
                     </span>
-                    <span class="text-gray-800 flex-1 truncate">{{ p.convidado.get_full_name|default:p.convidado.email }}</span>
+                    <span class="text-gray-800 flex-1 truncate">{{ p.convidado.get_full_name|default:p.convidado.email|colab:p.convidado }}</span>
                     <span class="px-2 py-0.5 rounded-full text-xs font-semibold
                         {% if p.status == 'ACEITA' %}bg-emerald-100 text-emerald-700
                         {% elif p.status == 'RECUSADA' %}bg-gray-100 text-gray-500
@@ -321,7 +321,7 @@
                 <div class="flex gap-2 group">
                     <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-semibold flex-shrink-0">{{ c.autor.get_full_name|default:c.autor.email|slice:":1"|upper }}</div>
                     <div class="flex-1">
-                        <p class="text-xs text-gray-500"><span class="font-medium text-gray-700">{{ c.autor.get_full_name|default:c.autor.email }}</span> · {{ c.criado_em|date:"d/m H:i" }}</p>
+                        <p class="text-xs text-gray-500"><span class="font-medium text-gray-700">{{ c.autor.get_full_name|default:c.autor.email|colab:c.autor }}</span> · {{ c.criado_em|date:"d/m H:i" }}</p>
                         <div class="fmt text-sm text-gray-800">{{ c.mensagem|formatado }}</div>
                     </div>
                     {% if is_gestor_da_meta or c.autor_id == request.user.id %}
@@ -505,7 +505,7 @@
     <div class="flex flex-wrap gap-2" id="impListaResponsaveis">
         {% for p in participantes %}
         <span class="px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 text-xs">
-            {{ p.get_full_name|default:p.email }}
+            {{ p.get_full_name|default:p.email|colab:p }}
         </span>
         {% empty %}
         <span class="text-sm text-gray-400">Só o colaborador principal responde por esta meta.</span>
@@ -566,7 +566,7 @@
                     </div>
 
                     <p class="text-[11px] text-gray-400 ml-6">
-                        {{ a.enviado_por.get_full_name|default:"—" }} · {{ a.enviado_em|date:"d/m/Y H:i" }}
+                        {{ a.enviado_por.get_full_name|default:"—"|colab:a.enviado_por }} · {{ a.enviado_em|date:"d/m/Y H:i" }}
                     </p>
 
                     {% if a.pode_mexer %}

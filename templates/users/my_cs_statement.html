@@ -12,14 +12,14 @@
                     <h1 class="text-2xl font-bold text-gray-900 flex items-center">
                         <i class="fas fa-coins text-primary mr-3"></i>
                         {% if is_admin_view %}
-                            Extrato C$ - {{ statement_user.full_name }}
+                            Extrato C$ - {{ statement_user.full_name|colab:statement_user }}
                         {% else %}
                             Meu Extrato C$
                         {% endif %}
                     </h1>
                     <p class="text-gray-600 mt-1">
                         {% if is_admin_view %}
-                            Acompanhe as transações de Confianças C$ de {{ statement_user.full_name }}
+                            Acompanhe as transações de Confianças C$ de {{ statement_user.full_name|colab:statement_user }}
                         {% else %}
                             Acompanhe suas transações de Confianças C$
                         {% endif %}
@@ -184,7 +184,7 @@
                         <td class="px-6 py-4">
                             <div class="text-sm text-gray-900">{{ transaction.description }}</div>
                             {% if transaction.created_by and transaction.created_by != statement_user %}
-                                <div class="text-xs text-gray-500">Por: {{ transaction.created_by.full_name }}</div>
+                                <div class="text-xs text-gray-500">Por: {{ transaction.created_by.full_name|colab:transaction.created_by }}</div>
                             {% endif %}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">

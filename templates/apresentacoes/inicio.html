@@ -58,7 +58,7 @@
                     {% if ap.origem == 'MODULO' %}<i class="fas fa-cubes mr-1"></i>Módulo{% else %}<i class="fas fa-wand-magic-sparkles mr-1"></i>Pedido{% endif %}
                     · {{ ap.total_slides }} slide{{ ap.total_slides|pluralize }}
                     · {{ ap.atualizado_em|date:"d/m H:i" }}
-                    {% if ap_superadmin and ap.dono_id != request.user.pk %}· {{ ap.dono.get_full_name|default:ap.dono.username }}{% endif %}
+                    {% if ap_superadmin and ap.dono_id != request.user.pk %}· {{ ap.dono.get_full_name|default:ap.dono.username|colab:ap.dono }}{% endif %}
                 </p>
             </div>
             <span class="ap-selo ap-selo-{{ ap.status }} flex-shrink-0">{{ ap.get_status_display }}</span>

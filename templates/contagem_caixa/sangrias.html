@@ -286,7 +286,7 @@
                         <span class="px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 text-[11px] font-medium">{{ s.categoria.nome }}</span>
                         <p class="text-gray-900 mt-1 break-words">{{ s.descricao }}</p>
                         <p class="text-[11px] text-gray-500">
-                            {% if s.favorecido %}pago a {{ s.favorecido }} · {% endif %}por {{ s.registrada_por.full_name|default:"—" }}
+                            {% if s.favorecido %}pago a {{ s.favorecido }} · {% endif %}por {{ s.registrada_por.full_name|default:"—"|colab:s.registrada_por }}
                             · {% if s.comprovante %}<a href="{{ s.comprovante.url }}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline"><i class="fas fa-paperclip"></i> comprovante</a>{% else %}<span class="text-amber-700">sem comprovante</span>{% endif %}
                         </p>
                     </td>
@@ -294,7 +294,7 @@
                     <td class="px-3 py-2.5 whitespace-nowrap">
                         {% if s.conferida %}
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700"><i class="fas fa-check"></i>Conferida</span>
-                        <span class="block text-[10px] text-gray-500 mt-0.5">{{ s.conferida_por.full_name|default:"" }} · {{ s.conferida_em|date:"d/m H:i" }}</span>
+                        <span class="block text-[10px] text-gray-500 mt-0.5">{{ s.conferida_por.full_name|default:""|colab:s.conferida_por }} · {{ s.conferida_em|date:"d/m H:i" }}</span>
                         {% else %}
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700"><i class="fas fa-hourglass-half"></i>A conferir</span>
                         {% endif %}

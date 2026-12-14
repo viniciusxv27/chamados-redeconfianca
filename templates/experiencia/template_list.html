@@ -37,7 +37,7 @@
                     <div class="flex flex-wrap gap-3 mt-2 text-xs text-gray-400">
                         <span><i class="fas fa-question-circle mr-1"></i>{{ template.questions.count }} perguntas</span>
                         <span><i class="fas fa-star mr-1"></i>{{ template.total_points }} pontos</span>
-                        <span><i class="fas fa-user mr-1"></i>{{ template.created_by.get_full_name }}</span>
+                        <span><i class="fas fa-user mr-1"></i>{{ template.created_by.get_full_name|colab:template.created_by }}</span>
                         <span><i class="fas fa-clock mr-1"></i>{{ template.created_at|date:"d/m/Y" }}</span>
                     </div>
                 </div>

@@ -179,7 +179,7 @@
         <ul class="mt-4 space-y-2 text-xs">
             {% for m in manifestacoes %}
             <li class="rounded-lg p-2 {% if m.sucesso %}bg-emerald-50 text-emerald-900{% else %}bg-red-50 text-red-800{% endif %}">
-                <strong>{{ m.get_tipo_display }}</strong> · {{ m.enviado_em|date:"d/m/Y H:i" }} · {{ m.enviado_por.get_full_name|default:"—" }}
+                <strong>{{ m.get_tipo_display }}</strong> · {{ m.enviado_em|date:"d/m/Y H:i" }} · {{ m.enviado_por.get_full_name|default:"—"|colab:m.enviado_por }}
                 <span class="block">{{ m.cstat }} — {{ m.motivo }}{% if m.protocolo %} · protocolo {{ m.protocolo }}{% endif %}</span>
                 {% if m.justificativa %}<span class="block text-gray-600">"{{ m.justificativa }}"</span>{% endif %}
             </li>

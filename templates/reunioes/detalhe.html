@@ -26,7 +26,7 @@
                         {% if reuniao.fim %}<span class="text-gray-300">·</span> previsão até {{ reuniao.fim|date:'H:i' }}{% endif %}
                     </p>
                     <p class="text-xs text-gray-400 mt-0.5">
-                        Organizada por {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email }}
+                        Organizada por {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email|colab:reuniao.organizador }}
                     </p>
                 </div>
                 <span class="px-2.5 py-1 rounded-full text-xs font-semibold
@@ -175,7 +175,7 @@
             <div class="max-h-80 overflow-y-auto divide-y divide-gray-50">
                 <div class="px-5 py-2.5 flex items-center justify-between gap-2">
                     <span class="text-sm text-gray-800">
-                        {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email }}
+                        {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email|colab:reuniao.organizador }}
                     </span>
                     <span class="text-[11px] text-gray-400">organizador</span>
                 </div>
@@ -183,7 +183,7 @@
                 <div class="px-5 py-2.5 flex items-center justify-between gap-2">
                     <div class="min-w-0">
                         <p class="text-sm text-gray-800 truncate">
-                            {{ p.user.get_full_name|default:p.user.email }}
+                            {{ p.user.get_full_name|default:p.user.email|colab:p.user }}
                         </p>
                         {% if p.rotulo_origem %}
                         <p class="text-[11px] text-gray-400">{{ p.get_origem_display|lower }}: {{ p.rotulo_origem }}</p>

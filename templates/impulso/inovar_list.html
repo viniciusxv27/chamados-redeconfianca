@@ -149,7 +149,7 @@ Decidir em lote: a lista inteira é um formulário só. Cada ideia diz se segue
                 {% elif ideia.autor_visivel %}
                 {% comment %}Autoria liberada em /impulso/inovar/adm/.{% endcomment %}
                 <span title="Você foi liberado para ver quem enviou cada ideia">
-                    <i class="fas fa-user mr-1"></i>{{ ideia.autor_visivel.full_name }}
+                    <i class="fas fa-user mr-1"></i>{{ ideia.autor_visivel.full_name|colab:ideia.autor_visivel }}
                 </span>
                 {% if ideia.equipe_visivel %}
                 <span title="Estas pessoas também pontuam com esta ideia">
@@ -196,7 +196,7 @@ Decidir em lote: a lista inteira é um formulário só. Cada ideia diz se segue
             <i class="fas fa-list-check mr-1"></i>
             Virou atividade
             {% if is_gestor or ve_autoria or ideia.executor_id == user.id or ideia.autor_id == user.id %}
-            de <strong>{{ ideia.executor.get_full_name|default:ideia.executor.email }}</strong>
+            de <strong>{{ ideia.executor.get_full_name|default:ideia.executor.email|colab:ideia.executor }}</strong>
             {% endif %}
             {% if ideia.prazo %}· prazo {{ ideia.prazo|date:"d/m/Y" }}{% endif %}
             {% if is_gestor or ideia.executor_id == user.id %}

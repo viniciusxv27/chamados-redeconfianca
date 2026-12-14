@@ -18,7 +18,7 @@ a explicação e, para o SUPERADMIN, diagnóstico, diff, testes e Aprovar (commi
                 <span class="bg-chip" style="background:rgba(255,255,255,.22);color:#fff" id="bg-status">
                     {% if r.em_andamento %}<i class="fas fa-spinner bg-gira"></i>{% endif %}{{ r.get_status_display }}
                 </span>
-                <span class="text-xs rc-hero-suave">Bug #{{ r.pk }} · {{ r.criado_em|date:"d/m/Y H:i" }}{% if superadmin %} · {{ r.autor.get_full_name|default:r.autor.email }}{% endif %}</span>
+                <span class="text-xs rc-hero-suave">Bug #{{ r.pk }} · {{ r.criado_em|date:"d/m/Y H:i" }}{% if superadmin %} · {{ r.autor.get_full_name|default:r.autor.email|colab:r.autor }}{% endif %}</span>
             </div>
             <h1 class="text-xl sm:text-2xl font-extrabold leading-tight" style="overflow-wrap:anywhere">{{ r.titulo|default:"Relato de bug" }}</h1>
             <p class="rc-hero-suave text-sm mt-1" style="overflow-wrap:anywhere"><i class="fas fa-link mr-1"></i>{{ r.url }}</p>
@@ -31,12 +31,12 @@ a explicação e, para o SUPERADMIN, diagnóstico, diff, testes e Aprovar (commi
             {% if r.status == 'publicado' %}
             <div class="bg-card p-4 flex flex-wrap items-center gap-3" style="border-color:#86EFAC">
                 <i class="fas fa-circle-check text-2xl text-green-600"></i>
-                <div class="flex-1 min-w-[12rem] text-sm">Correção publicada em {{ r.publicado_em|date:"d/m/Y H:i" }}{% if r.decidido_por %}, aprovada por {{ r.decidido_por.get_full_name }}{% endif %}. Entra no ar na próxima atualização do portal.</div>
+                <div class="flex-1 min-w-[12rem] text-sm">Correção publicada em {{ r.publicado_em|date:"d/m/Y H:i" }}{% if r.decidido_por %}, aprovada por {{ r.decidido_por.get_full_name|colab:r.decidido_por }}{% endif %}. Entra no ar na próxima atualização do portal.</div>
                 {% if superadmin and r.commit_url %}<a class="bg-botao-sec" href="{{ r.commit_url }}" target="_blank" rel="noopener"><i class="fab fa-github"></i>{{ r.commit_sha|slice:":7" }}</a>{% endif %}
             </div>
             {% endif %}
             {% if r.status == 'rejeitado' %}
-            <div class="bg-card p-4 text-sm" style="border-color:#FCA5A5"><strong class="text-red-700">Correção recusada</strong>{% if r.decidido_por %} por {{ r.decidido_por.get_full_name }}{% endif %}{% if r.motivo_recusa %}: {{ r.motivo_recusa }}{% endif %}</div>
+            <div class="bg-card p-4 text-sm" style="border-color:#FCA5A5"><strong class="text-red-700">Correção recusada</strong>{% if r.decidido_por %} por {{ r.decidido_por.get_full_name|colab:r.decidido_por }}{% endif %}{% if r.motivo_recusa %}: {{ r.motivo_recusa }}{% endif %}</div>
             {% endif %}
             {% if r.erro and r.status in 'erro falha_publicacao' %}
             <div class="bg-card p-4 text-sm" style="border-color:#FCA5A5"><strong class="text-red-700"><i class="fas fa-triangle-exclamation mr-1"></i>{{ r.get_status_display }}:</strong> {{ r.erro }}</div>

@@ -104,7 +104,7 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
                 <li class="px-4 py-3 flex flex-wrap items-start gap-3 rc-sobe" style="--i:{% if forloop.counter0 < 10 %}{{ forloop.counter0 }}{% else %}10{% endif %}" data-acesso="{{ a.user_id }}">
                     <span class="ev-av" data-nome="{{ a.user.get_full_name|default:a.user.username }}">{{ a.user.first_name|slice:":1"|upper }}{{ a.user.last_name|slice:":1"|upper }}</span>
                     <div class="min-w-0 flex-1">
-                        <p class="font-semibold text-gray-900">{{ a.user.get_full_name|default:a.user.username }}{% if a.user.sector %} <span class="text-xs font-normal text-gray-400">· {{ a.user.sector.name }}</span>{% endif %}</p>
+                        <p class="font-semibold text-gray-900">{{ a.user.get_full_name|default:a.user.username|colab:a.user }}{% if a.user.sector %} <span class="text-xs font-normal text-gray-400">· {{ a.user.sector.name }}</span>{% endif %}</p>
                         <div class="flex flex-wrap gap-1 mt-1">{% for r in a.rotulos %}<span class="ac-chip">{{ r }}</span>{% endfor %}</div>
                         <p class="text-xs text-gray-500 mt-1">{% if a.alcance == 'REDE' %}<strong>Toda a rede</strong>{% else %}{% for l in a.lojas.all %}{{ l.name }}{% if not forloop.last %}, {% endif %}{% empty %}sem lojas{% endfor %}{% endif %}{% if a.observacao %} · {{ a.observacao }}{% endif %}</p>
                     </div>
@@ -145,23 +145,23 @@ Tela do SUPERADMIN (09/12/2026). A regra é tangerino/escala.py lojas_permitidas
             <div>
                 <h3>Gerentes — editam a semana da loja</h3>
                 <ul class="mt-1 space-y-0.5 text-[13px] text-gray-700 max-h-48 overflow-y-auto">
-                    {% for g in gerentes %}<li>{{ g.get_full_name|default:g.username }} <span class="text-gray-400">· {{ g.lojas_txt|default:"sem loja" }}</span></li>{% empty %}<li class="text-gray-400">Ninguém no grupo GERENTES.</li>{% endfor %}
+                    {% for g in gerentes %}<li>{{ g.get_full_name|default:g.username|colab:g }} <span class="text-gray-400">· {{ g.lojas_txt|default:"sem loja" }}</span></li>{% empty %}<li class="text-gray-400">Ninguém no grupo GERENTES.</li>{% endfor %}
                 </ul>
             </div>
             <div>
                 <h3>Coordenadores — editam a semana das lojas da carteira</h3>
                 <ul class="mt-1 space-y-1 text-[13px] text-gray-700">
-                    {% for c in carteiras %}<li><strong>{{ c.coordenador.get_full_name|default:c.coordenador_nome|default:"sem coordenador" }}</strong> <span class="text-gray-400">· {{ c.nome }}: {% for l in c.lojas.all %}{{ l.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% if not c.coordenador %} <span class="text-amber-600">(sem usuário ligado: não recebe acesso)</span>{% endif %}</li>{% empty %}<li class="text-gray-400">Nenhuma carteira no Quadro de HC.</li>{% endfor %}
+                    {% for c in carteiras %}<li><strong>{{ c.coordenador.get_full_name|default:c.coordenador_nome|default:"sem coordenador"|colab:c.coordenador }}</strong> <span class="text-gray-400">· {{ c.nome }}: {% for l in c.lojas.all %}{{ l.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% if not c.coordenador %} <span class="text-amber-600">(sem usuário ligado: não recebe acesso)</span>{% endif %}</li>{% empty %}<li class="text-gray-400">Nenhuma carteira no Quadro de HC.</li>{% endfor %}
                 </ul>
             </div>
             <div>
                 <h3>Gestores globais — semana e grupos de todas as lojas</h3>
-                <p class="mt-1 text-[13px] text-gray-700">Administração e: {% for g in gestores_globais %}{{ g.get_full_name|default:g.username }}{% if not forloop.last %}, {% endif %}{% empty %}ninguém mais{% endfor %}.</p>
+                <p class="mt-1 text-[13px] text-gray-700">Administração e: {% for g in gestores_globais %}{{ g.get_full_name|default:g.username|colab:g }}{% if not forloop.last %}, {% endif %}{% empty %}ninguém mais{% endfor %}.</p>
                 <a href="{% url 'tangerino:escala' %}#esc-gestores" class="text-xs text-cyan-700 hover:underline">Mudar os gestores globais</a>
             </div>
             <div>
                 <h3>Departamento Pessoal — grupos, pedidos e Sólides</h3>
-                <p class="mt-1 text-[13px] text-gray-700">{% if setor_dp %}{{ setor_dp.name }}: {% else %}Sem setor definido (cai no SUPERADMIN): {% endif %}{% for u in pessoas_dp %}{{ u.get_full_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+                <p class="mt-1 text-[13px] text-gray-700">{% if setor_dp %}{{ setor_dp.name }}: {% else %}Sem setor definido (cai no SUPERADMIN): {% endif %}{% for u in pessoas_dp %}{{ u.get_full_name|default:u.username|colab:u }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
             </div>
             <div>
                 <h3>SUPERADMIN — tudo</h3>

@@ -47,7 +47,7 @@
     </dl>
     {% endif %}
     {% if c.status != 'NOVO' %}
-    <p class="mt-2 text-[11px] text-gray-500">{% if c.status == 'TRABALHADO' %}Orçado{% else %}Descartado{% endif %} por {{ c.trabalhado_por.get_full_name|default:"—" }} em {{ c.trabalhado_em|date:"d/m/Y H:i" }}{% if c.observacao %} · {{ c.observacao }}{% endif %}</p>
+    <p class="mt-2 text-[11px] text-gray-500">{% if c.status == 'TRABALHADO' %}Orçado{% else %}Descartado{% endif %} por {{ c.trabalhado_por.get_full_name|default:"—"|colab:c.trabalhado_por }} em {{ c.trabalhado_em|date:"d/m/Y H:i" }}{% if c.observacao %} · {{ c.observacao }}{% endif %}</p>
     {% endif %}
     <div class="mt-auto pt-3 flex gap-2 flex-wrap">
       {% if c.status == 'NOVO' %}

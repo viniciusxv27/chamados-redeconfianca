@@ -105,7 +105,7 @@ marcar nada para o desligado aparecer sinalizado.
                     </span>
                     <div class="min-w-0 flex-1">
                         <div class="text-sm text-gray-900 truncate">
-                            {{ linha.pessoa.get_full_name|default:linha.pessoa.email }}
+                            {{ linha.pessoa.get_full_name|default:linha.pessoa.email|colab:linha.pessoa }}
                         </div>
                         <div class="text-xs text-gray-500 truncate">
                             {{ linha.pessoa.job_title|default:"Sem cargo" }}
@@ -136,7 +136,7 @@ marcar nada para o desligado aparecer sinalizado.
                     {% if no.validacao %}
                     <span class="text-xs text-gray-500 flex-1">
                         Conferido em {{ no.validacao.validado_em|date:"d/m/Y H:i" }}
-                        {% if no.validacao.validado_por %}por {{ no.validacao.validado_por.get_full_name }}{% endif %}
+                        {% if no.validacao.validado_por %}por {{ no.validacao.validado_por.get_full_name|colab:no.validacao.validado_por }}{% endif %}
                         &middot; quadro de {{ no.validacao.quantidade }}
                         {% if no.mudou %}<strong class="text-amber-700">(hoje são {{ no.quadro }})</strong>{% endif %}
                         {% if no.validacao.observacao %}<br>“{{ no.validacao.observacao }}”{% endif %}

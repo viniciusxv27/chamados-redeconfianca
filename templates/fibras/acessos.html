@@ -72,10 +72,10 @@
           data-p="{{ u.get_full_name|lower }} {{ u.username|lower }} {{ u.email|lower }} {{ u.sector.name|default:''|lower }} {{ u.get_hierarchy_display|lower }}">
         <span class="av {% if p.grupo == 'super' %}super{% elif a and a.ativo %}com{% endif %}" aria-hidden="true">{{ u.first_name|default:u.username|first|upper }}</span>
         <div class="info">
-          <p class="nome">{{ u.get_full_name|default:u.username }}
+          <p class="nome">{{ u.get_full_name|default:u.username|colab:u }}
             {% if not u.is_active %}<span class="fb-tag">inativo</span>{% endif %}
             {% if a and not a.ativo %}<span class="fb-tag aviso">suspenso</span>{% endif %}</p>
-          <p class="meta">{{ u.sector.name|default:"Sem loja" }} · {{ u.get_hierarchy_display }}{% if a %} · liberado por {{ a.concedido_por.get_full_name|default:"—" }} em {{ a.atualizado_em|date:"d/m/Y" }}{% endif %}{% if a.observacao %} · {{ a.observacao }}{% endif %}</p>
+          <p class="meta">{{ u.sector.name|default:"Sem loja" }} · {{ u.get_hierarchy_display }}{% if a %} · liberado por {{ a.concedido_por.get_full_name|default:"—"|colab:a.concedido_por }} em {{ a.atualizado_em|date:"d/m/Y" }}{% endif %}{% if a.observacao %} · {{ a.observacao }}{% endif %}</p>
           {% if p.grupo == 'super' %}
           <div class="tags"><span class="fb-tag media">Tem o módulo inteiro</span></div>
           {% elif a %}

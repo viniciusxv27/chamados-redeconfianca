@@ -19,11 +19,11 @@
         {% for p in pedidos %}
         <li class="px-4 py-3" data-pedido="{{ p.pk }}">
             <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <strong class="text-gray-900">{{ p.colaborador.get_full_name|default:p.colaborador.username }}</strong>
+                <strong class="text-gray-900">{{ p.colaborador.get_full_name|default:p.colaborador.username|colab:p.colaborador }}</strong>
                 <span class="text-xs text-gray-500">{{ p.colaborador.sector.name|default:"" }} · semana de {{ p.semana_inicio|date:"d/m/Y" }} · modelo “{{ p.modelo_nome|default:"—" }}”</span>
                 <span class="text-[11px] px-1.5 py-0.5 rounded {% if p.status == 'PENDENTE' %}bg-amber-100 text-amber-800{% elif p.status == 'FEITO' %}bg-emerald-100 text-emerald-700{% else %}bg-gray-100 text-gray-500{% endif %}">{{ p.get_status_display }}</span>
             </div>
-            <p class="text-xs text-gray-500 mt-0.5">Pedido por {{ p.solicitante.get_full_name|default:"—" }} em {{ p.atualizado_em|date:"d/m/Y H:i" }}{% if p.atendido_por %} · ajustado por {{ p.atendido_por.get_full_name }} em {{ p.atendido_em|date:"d/m/Y H:i" }}{% endif %}</p>
+            <p class="text-xs text-gray-500 mt-0.5">Pedido por {{ p.solicitante.get_full_name|default:"—"|colab:p.solicitante }} em {{ p.atualizado_em|date:"d/m/Y H:i" }}{% if p.atendido_por %} · ajustado por {{ p.atendido_por.get_full_name|colab:p.atendido_por }} em {{ p.atendido_em|date:"d/m/Y H:i" }}{% endif %}</p>
             <div class="mt-2 overflow-x-auto">
                 <table class="text-[12.5px]" data-rc-wrapped="1">
                     <thead><tr class="text-left text-gray-500"><th class="pr-4 font-semibold">Dia</th><th class="pr-4 font-semibold">No modelo</th><th class="font-semibold">Na escala da semana</th></tr></thead>

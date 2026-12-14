@@ -8,7 +8,7 @@
 
     <h2 class="text-xl font-bold text-gray-900 mt-3 mb-1">Editar atividade</h2>
     <p class="text-sm text-gray-500 mb-4">
-        De {{ meta.colaborador.get_full_name|default:meta.colaborador.email }}.
+        De {{ meta.colaborador.get_full_name|default:meta.colaborador.email|colab:meta.colaborador }}.
         Mudança de título, descrição ou prazo vira comentário na atividade e avisa quem responde por ela e o gestor.
     </p>
 

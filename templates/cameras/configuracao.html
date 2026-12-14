@@ -80,7 +80,7 @@
 <section class="ca-card ca-tabela-caixa">
     <h2><i class="fas fa-clipboard-list"></i>Últimos acessos</h2>
     <table class="ca-tabela"><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Loja</th></tr></thead><tbody>
-        {% for a in acessos %}<tr><td>{{ a.em|date:"d/m H:i" }}</td><td>{{ a.user.get_full_name|default:"—" }}</td><td>{{ a.acao }}{% if a.detalhe %} · {{ a.detalhe }}{% endif %}</td><td>{{ a.gravador.loja|default:"—" }}</td></tr>
+        {% for a in acessos %}<tr><td>{{ a.em|date:"d/m H:i" }}</td><td>{{ a.user.get_full_name|default:"—"|colab:a.user }}</td><td>{{ a.acao }}{% if a.detalhe %} · {{ a.detalhe }}{% endif %}</td><td>{{ a.gravador.loja|default:"—" }}</td></tr>
         {% empty %}<tr><td colspan="4" class="ca-vazio-texto">Nenhum acesso ainda.</td></tr>{% endfor %}
     </tbody></table>
 </section>

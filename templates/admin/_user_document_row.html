@@ -19,7 +19,7 @@
                 <span>•</span>
                 <span>{{ doc.uploaded_at|date:"d/m/Y H:i" }}</span>
                 {% if doc.do_pre_cadastro %}<span>•</span><span class="px-1.5 rounded bg-emerald-50 text-emerald-700">pré-cadastro</span>{% endif %}
-                {% if not doc.do_pre_cadastro and doc.uploaded_by %}<span>•</span><span>por {{ doc.uploaded_by.full_name|default:doc.uploaded_by.email }}</span>{% endif %}
+                {% if not doc.do_pre_cadastro and doc.uploaded_by %}<span>•</span><span>por {{ doc.uploaded_by.full_name|default:doc.uploaded_by.email|colab:doc.uploaded_by }}</span>{% endif %}
             </div>
         </div>
     </div>

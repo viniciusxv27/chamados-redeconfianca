@@ -44,7 +44,7 @@ que depende dele — o resto é catálogo.
                 <div class="min-w-0">
                     <p class="text-sm font-medium text-gray-800">{{ c.conteudo.titulo }}</p>
                     <p class="text-[11px] text-gray-400 mt-0.5">
-                        {{ c.user.get_full_name|default:c.user.email }} ·
+                        {{ c.user.get_full_name|default:c.user.email|colab:c.user }} ·
                         marcou em {{ c.concluido_em|date:"d/m/Y H:i" }} ·
                         {{ c.conteudo.rotulo }}
                     </p>

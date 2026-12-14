@@ -242,7 +242,7 @@
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-indigo-600">Criado por:</span>
-                                    <span class="font-medium text-indigo-800">{{ project.created_by.full_name|default:project.created_by.username }}</span>
+                                    <span class="font-medium text-indigo-800">{{ project.created_by.full_name|default:project.created_by.username|colab:project.created_by }}</span>
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-indigo-600">Progresso:</span>

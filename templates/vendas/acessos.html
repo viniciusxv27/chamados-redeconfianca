@@ -34,10 +34,10 @@
             data-p="{{ u.get_full_name|lower }} {{ u.username|lower }} {{ u.email|lower }} {{ u.sector.name|default:''|lower }} {{ u.get_hierarchy_display|lower }}">
             <span class="w-9 h-9 rounded-full shrink-0 grid place-items-center text-sm font-bold {% if p.grupo == 'super' %}bg-amber-100 text-amber-700{% elif a and a.ativo %}bg-purple-100 text-purple-700{% else %}bg-gray-100 text-gray-500{% endif %}">{{ u.first_name|default:u.username|first|upper }}</span>
             <div class="flex-1 min-w-0">
-                <p class="font-semibold text-gray-900 truncate">{{ u.get_full_name|default:u.username }}
+                <p class="font-semibold text-gray-900 truncate">{{ u.get_full_name|default:u.username|colab:u }}
                     {% if not u.is_active %}<span class="ml-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px]">inativo</span>{% endif %}
                     {% if a and not a.ativo %}<span class="ml-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px]">suspenso</span>{% endif %}</p>
-                <p class="text-[11px] text-gray-500 truncate">{{ u.sector.name|default:"Sem loja" }} · {{ u.get_hierarchy_display }}{% if a %} · liberado por {{ a.concedido_por.get_full_name|default:"—" }} em {{ a.atualizado_em|date:"d/m/Y" }}{% endif %}{% if a.observacao %} · {{ a.observacao }}{% endif %}</p>
+                <p class="text-[11px] text-gray-500 truncate">{{ u.sector.name|default:"Sem loja" }} · {{ u.get_hierarchy_display }}{% if a %} · liberado por {{ a.concedido_por.get_full_name|default:"—"|colab:a.concedido_por }} em {{ a.atualizado_em|date:"d/m/Y" }}{% endif %}{% if a.observacao %} · {{ a.observacao }}{% endif %}</p>
                 {% if p.grupo == 'super' %}
                 <p class="mt-1"><span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px]">Tem o módulo inteiro</span></p>
                 {% elif a %}

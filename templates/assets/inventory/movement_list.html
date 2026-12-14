@@ -182,7 +182,7 @@
                                     {% if movement.to_user %}
                                     <span class="text-gray-900">
                                         <i class="fas fa-user text-xs mr-1"></i>
-                                        {{ movement.to_user.get_full_name }}
+                                        {{ movement.to_user.get_full_name|colab:movement.to_user }}
                                     </span><br>
                                     {% endif %}
                                     {% if movement.to_sector %}
@@ -198,15 +198,15 @@
                                     </span>
                                     {% endif %}
                                 {% else %}
-                                    {% if movement.from_user %}<span class="text-gray-500">De: {{ movement.from_user.get_full_name }}</span><br>{% endif %}
-                                    {% if movement.to_user %}<span class="text-gray-900">Para: {{ movement.to_user.get_full_name }}</span>{% endif %}
+                                    {% if movement.from_user %}<span class="text-gray-500">De: {{ movement.from_user.get_full_name|colab:movement.from_user }}</span><br>{% endif %}
+                                    {% if movement.to_user %}<span class="text-gray-900">Para: {{ movement.to_user.get_full_name|colab:movement.to_user }}</span>{% endif %}
                                     {% if movement.from_sector %}<span class="text-gray-500">De: {{ movement.from_sector.name }}</span><br>{% endif %}
                                     {% if movement.to_sector %}<span class="text-gray-900">Para: {{ movement.to_sector.name }}</span>{% endif %}
                                 {% endif %}
                             </div>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="text-sm text-gray-900">{{ movement.created_by.get_full_name|default:movement.created_by.email }}</div>
+                            <div class="text-sm text-gray-900">{{ movement.created_by.get_full_name|default:movement.created_by.email|colab:movement.created_by }}</div>
                         </td>
                     </tr>
                     {% empty %}

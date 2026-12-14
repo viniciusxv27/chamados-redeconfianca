@@ -1,8 +1,8 @@
 {% extends 'rotina/base_rotina.html' %}
 {% load static %}
 
-{% block rt_titulo %}{% if modo == 'modelo' %}Modelo · {{ modelo.nome }}{% else %}Rotina de {{ pessoa.full_name|default:pessoa.username }}{% endif %}{% endblock %}
-{% block rt_cabecalho %}{% if modo == 'modelo' %}{{ modelo.nome }}{% else %}{{ pessoa.full_name|default:pessoa.username }}{% endif %}{% endblock %}
+{% block rt_titulo %}{% if modo == 'modelo' %}Modelo · {{ modelo.nome }}{% else %}Rotina de {{ pessoa.full_name|default:pessoa.username|colab:pessoa }}{% endif %}{% endblock %}
+{% block rt_cabecalho %}{% if modo == 'modelo' %}{{ modelo.nome }}{% else %}{{ pessoa.full_name|default:pessoa.username|colab:pessoa }}{% endif %}{% endblock %}
 {% block rt_subtitulo %}{% if modo == 'modelo' %}Modelo de rotina{% else %}Rotina gerencial{% endif %} · {{ dados.atividades|length }} atividade{{ dados.atividades|length|pluralize }} na semana{% endblock %}
 
 {% block rt_acoes %}
@@ -22,12 +22,12 @@
     <div class="flex items-start gap-4 flex-wrap">
         <span class="rt-avatar rt-avatar-grande" aria-hidden="true">{{ pessoa.first_name|slice:':1' }}{{ pessoa.last_name|slice:':1' }}</span>
         <div class="min-w-0 flex-1">
-            <p class="rt-pessoa-nome" style="font-size: 1rem">{{ pessoa.full_name|default:pessoa.username }}</p>
+            <p class="rt-pessoa-nome" style="font-size: 1rem">{{ pessoa.full_name|default:pessoa.username|colab:pessoa }}</p>
             <p class="rt-pessoa-meta">{{ pessoa.sector.name|default:'Sem setor' }}{% if pessoa.job_title %} · {{ pessoa.job_title }}{% endif %} · {{ pessoa.email }}</p>
             <p class="rt-pessoa-meta" style="margin-top: .2rem">
                 <i class="fas fa-layer-group" style="opacity: .5"></i>
                 {% if rotina.modelo_origem %}Modelo: {{ rotina.modelo_origem.nome }}{% else %}Sem modelo aplicado{% endif %}
-                {% if rotina.atualizado_em %} · Atualizada em {{ rotina.atualizado_em|date:'d/m/Y H:i' }}{% if rotina.atualizado_por %} por {{ rotina.atualizado_por.full_name|default:rotina.atualizado_por.username }}{% endif %}{% endif %}
+                {% if rotina.atualizado_em %} · Atualizada em {{ rotina.atualizado_em|date:'d/m/Y H:i' }}{% if rotina.atualizado_por %} por {{ rotina.atualizado_por.full_name|default:rotina.atualizado_por.username|colab:rotina.atualizado_por }}{% endif %}{% endif %}
             </p>
         </div>
         <div class="flex items-center gap-4 flex-wrap">

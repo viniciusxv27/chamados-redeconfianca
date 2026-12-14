@@ -82,7 +82,7 @@
                 <strong>Visibilidade:</strong> {{ folder.get_visibility_display }}
             </div>
             <div>
-                <strong>Criado por:</strong> {{ folder.created_by.full_name }}
+                <strong>Criado por:</strong> {{ folder.created_by.full_name|colab:folder.created_by }}
             </div>
             {% if folder.target_sector %}
             <div>

@@ -129,7 +129,7 @@
               </p>
               <p class="text-[11px] text-gray-500">{{ l.leitura.nome|default:"—" }}</p>
               {% if l.cartao %}
-              <p class="text-xs text-purple-700 mt-0.5"><i class="fas fa-link mr-1"></i>{{ l.cartao.titulo }} · {{ l.cartao.responsavel.full_name|default:l.cartao.responsavel.email }}</p>
+              <p class="text-xs text-purple-700 mt-0.5"><i class="fas fa-link mr-1"></i>{{ l.cartao.titulo }} · {{ l.cartao.responsavel.full_name|default:l.cartao.responsavel.email|colab:l.cartao.responsavel }}</p>
               {% if l.ambiguo %}<p class="text-[11px] text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>{{ l.candidatos|length }} cartões com este final — usado o ativo</p>{% endif %}
               {% else %}
               <p class="text-xs text-amber-700 mt-0.5"><i class="fas fa-circle-exclamation mr-1"></i>Não cadastrado no portal</p>

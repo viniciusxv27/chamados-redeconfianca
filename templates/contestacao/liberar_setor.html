@@ -65,7 +65,7 @@
                 <p class="text-[11px] text-gray-400">
                     até {{ l.prazo|date:"d/m/Y H:i" }}
                     {% if l.motivo %} · {{ l.motivo }}{% endif %}
-                    {% if l.criado_por %} · por {{ l.criado_por.get_full_name|default:l.criado_por.email }}{% endif %}
+                    {% if l.criado_por %} · por {{ l.criado_por.get_full_name|default:l.criado_por.email|colab:l.criado_por }}{% endif %}
                 </p>
             </div>
             <form method="post" onsubmit="return confirm('Revogar a liberação de {{ l.setor.name }}?');">

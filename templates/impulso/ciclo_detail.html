@@ -16,7 +16,7 @@
             </div>
             <p class="text-sm text-gray-500 mt-1"><i class="far fa-calendar mr-1"></i>{{ ciclo.inicio|date:"d/m/Y" }} — {{ ciclo.fim|date:"d/m/Y" }}</p>
             {% if ciclo.encerrado_em %}
-            <p class="text-xs text-gray-400 mt-1">Encerrado em {{ ciclo.encerrado_em|date:"d/m/Y H:i" }}{% if ciclo.encerrado_por %} por {{ ciclo.encerrado_por.get_full_name|default:ciclo.encerrado_por.email }}{% endif %}</p>
+            <p class="text-xs text-gray-400 mt-1">Encerrado em {{ ciclo.encerrado_em|date:"d/m/Y H:i" }}{% if ciclo.encerrado_por %} por {{ ciclo.encerrado_por.get_full_name|default:ciclo.encerrado_por.email|colab:ciclo.encerrado_por }}{% endif %}</p>
             {% endif %}
         </div>
 

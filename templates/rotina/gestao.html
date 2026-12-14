@@ -42,7 +42,7 @@
     <ul style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0">
         {% for g in gestores %}
         <li style="display:flex;align-items:center;gap:8px;border:1px solid #e5e7eb;border-radius:999px;padding:4px 6px 4px 12px;font-size:13px">
-            <span>{{ g.user.get_full_name|default:g.user.username }}{% if g.user.sector %} <span style="color:#9ca3af">· {{ g.user.sector.name }}</span>{% endif %}</span>
+            <span>{{ g.user.get_full_name|default:g.user.username|colab:g.user }}{% if g.user.sector %} <span style="color:#9ca3af">· {{ g.user.sector.name }}</span>{% endif %}</span>
             <form method="post" action="{% url 'rotina:gestao_gestores' %}" onsubmit="return confirm('Tirar a gestão da rotina desta pessoa?')">
                 {% csrf_token %}<input type="hidden" name="acao" value="remover"><input type="hidden" name="gestor" value="{{ g.id }}">
                 <button class="rt-btn rt-btn-claro" style="padding:2px 8px;font-size:12px" title="Remover" aria-label="Remover {{ g.user.get_full_name }}"><i class="fas fa-xmark"></i></button>
@@ -93,7 +93,7 @@
         <summary>Falhas de hoje (cada uma é tentada até {{ d.max_tentativas }} vezes)</summary>
         <ul>
             {% for a in d.falhas %}
-            <li><strong>{{ a.user.full_name|default:a.user.username }}</strong> · {{ a.titulo }}{% if a.inicio %} às {{ a.inicio|time:"H:i" }}{% endif %}
+            <li><strong>{{ a.user.full_name|default:a.user.username|colab:a.user }}</strong> · {{ a.titulo }}{% if a.inicio %} às {{ a.inicio|time:"H:i" }}{% endif %}
                 · {{ a.tentativas }} tentativa{{ a.tentativas|pluralize }} — <span class="rt-whats-motivo">{{ a.detalhe }}</span></li>
             {% endfor %}
         </ul>
@@ -104,7 +104,7 @@
         <summary>{{ d.telefones_ruins|length }} pessoa{{ d.telefones_ruins|length|pluralize }} com o WhatsApp ligado e um telefone que não dá para usar</summary>
         <ul>
             {% for p in d.telefones_ruins %}
-            <li><strong>{{ p.user.full_name|default:p.user.username }}</strong>{% if p.telefone %} · "{{ p.telefone }}"{% endif %}
+            <li><strong>{{ p.user.full_name|default:p.user.username|colab:p.user }}</strong>{% if p.telefone %} · "{{ p.telefone }}"{% endif %}
                 — <span class="rt-whats-motivo">{{ p.motivo }}</span>
                 · <a href="{% url 'edit_user' p.user.id %}">corrigir o cadastro</a></li>
             {% endfor %}

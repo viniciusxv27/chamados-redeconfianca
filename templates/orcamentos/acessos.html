@@ -28,7 +28,7 @@
     <ul class="divide-y divide-gray-100">
       {% for g in gestores %}
       <li class="px-4 py-3 flex items-start gap-3">
-        <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900">{{ g.user.get_full_name|default:g.user.username }}</span>
+        <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900">{{ g.user.get_full_name|default:g.user.username|colab:g.user }}</span>
           <span class="block text-[11px] text-gray-500">{% for l in g.lojas.all %}{{ l.name }}{% if not forloop.last %}, {% endif %}{% empty %}Todas as lojas{% endfor %}</span></span>
         <form method="post" onsubmit="return confirm('Tirar {{ g.user.get_full_name|escapejs }} de gestor?');">{% csrf_token %}
           <input type="hidden" name="acao" value="tirar_gestor"><input type="hidden" name="id" value="{{ g.pk }}">
@@ -52,7 +52,7 @@
     <ul class="divide-y divide-gray-100">
       {% for l in liberacoes %}
       <li class="px-4 py-3 flex items-center gap-3">
-        <span class="min-w-0 flex-1 text-sm font-medium text-gray-900">{{ l.user.get_full_name|default:l.user.username }}
+        <span class="min-w-0 flex-1 text-sm font-medium text-gray-900">{{ l.user.get_full_name|default:l.user.username|colab:l.user }}
           <span class="block text-[11px] font-normal text-gray-500">desde {{ l.criado_em|date:"d/m/Y" }}</span></span>
         <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="tirar_liberacao"><input type="hidden" name="id" value="{{ l.pk }}">
           <button class="text-xs text-red-600 hover:underline">Remover</button></form>

@@ -24,7 +24,7 @@
                 {% for p in com_acesso %}
                 <div class="px-4 py-2.5 flex items-center justify-between gap-2" data-com-acesso="{{ p.id }}">
                     <div>
-                        <p class="text-sm text-gray-900">{{ p.full_name }}</p>
+                        <p class="text-sm text-gray-900">{{ p.full_name|colab:p }}</p>
                         <p class="text-xs text-gray-400">{{ p.sector.name|default:"" }}</p>
                     </div>
                     <form method="post">
@@ -68,7 +68,7 @@
             <div class="px-4 py-2 flex flex-wrap gap-x-3 text-gray-700">
                 <span class="text-xs text-gray-400 tabular-nums">{{ m.quando|date:"d/m/Y H:i" }}</span>
                 <span class="font-medium">{{ m.get_acao_display }}</span>
-                <span>{{ m.usuario.full_name|default:"—" }}</span>
+                <span>{{ m.usuario.full_name|default:"—"|colab:m.usuario }}</span>
                 {% if m.detalhe %}<span class="text-xs text-gray-500">{{ m.detalhe }}</span>{% endif %}
             </div>
             {% empty %}

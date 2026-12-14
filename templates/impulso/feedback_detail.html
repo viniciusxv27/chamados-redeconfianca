@@ -9,9 +9,9 @@
     <div class="imp-card p-5 mb-4">
         <div class="flex items-center justify-between flex-wrap gap-2">
             <h2 class="text-lg font-semibold text-gray-800">Feedback · {{ fb.referencia_mes|date:"m/Y" }}</h2>
-            <span class="text-sm text-gray-500">{{ fb.colaborador.get_full_name|default:fb.colaborador.email }}</span>
+            <span class="text-sm text-gray-500">{{ fb.colaborador.get_full_name|default:fb.colaborador.email|colab:fb.colaborador }}</span>
         </div>
-        <p class="text-xs text-gray-400 mt-1">Gestor: {{ fb.gestor.get_full_name|default:fb.gestor.email }}</p>
+        <p class="text-xs text-gray-400 mt-1">Gestor: {{ fb.gestor.get_full_name|default:fb.gestor.email|colab:fb.gestor }}</p>
 
         <div class="mt-4 space-y-3">
             <div>

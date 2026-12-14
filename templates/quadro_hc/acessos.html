@@ -51,7 +51,7 @@
         {% for a in acessos %}
         <div class="px-5 py-3 border-b border-gray-100 last:border-0 flex items-center gap-3 flex-wrap">
             <div class="flex-1 min-w-[200px]">
-                <p class="font-medium text-gray-900 text-sm">{{ a.user.get_full_name|default:a.user.username }}</p>
+                <p class="font-medium text-gray-900 text-sm">{{ a.user.get_full_name|default:a.user.username|colab:a.user }}</p>
                 <p class="text-xs text-gray-500">{{ a.user.sector.name|default:"Sem setor" }}{% if a.liberado_por %} · liberado por {{ a.liberado_por.first_name|title }}{% endif %}</p>
             </div>
             <form method="post" class="flex items-center gap-2">{% csrf_token %}

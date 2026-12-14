@@ -103,8 +103,8 @@ html.dark .me-turno input[type=time] { background: transparent; border-color: rg
         <ul class="mt-2 space-y-1 text-[12px]">
             {% for e in envios %}
             <li class="flex flex-wrap gap-x-2"><span class="{% if e.ok %}text-emerald-700{% else %}text-red-600{% endif %} font-semibold">{% if e.ok %}ok{% else %}erro{% endif %}</span>
-                <span class="text-gray-700">{{ e.get_tipo_display }}{% if e.colaborador %} · {{ e.colaborador.get_full_name }}{% endif %}{% if e.inicio %} · a partir de {{ e.inicio|date:"d/m/Y" }}{% endif %}</span>
-                <span class="text-gray-400">{{ e.criado_em|date:"d/m/Y H:i" }} · {{ e.autor.get_full_name|default:"—" }}</span>
+                <span class="text-gray-700">{{ e.get_tipo_display }}{% if e.colaborador %} · {{ e.colaborador.get_full_name|colab:e.colaborador }}{% endif %}{% if e.inicio %} · a partir de {{ e.inicio|date:"d/m/Y" }}{% endif %}</span>
+                <span class="text-gray-400">{{ e.criado_em|date:"d/m/Y H:i" }} · {{ e.autor.get_full_name|default:"—"|colab:e.autor }}</span>
                 {% if not e.ok %}<span class="w-full text-red-600 break-words">{{ e.resposta|truncatechars:200 }}</span>{% endif %}</li>
             {% endfor %}
         </ul>

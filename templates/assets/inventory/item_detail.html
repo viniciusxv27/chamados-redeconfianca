@@ -189,7 +189,7 @@
                             {% endif %}
                         </div>
                         <div class="ml-4">
-                            <p class="text-lg font-medium text-gray-900">{{ item.assigned_to.get_full_name }}</p>
+                            <p class="text-lg font-medium text-gray-900">{{ item.assigned_to.get_full_name|colab:item.assigned_to }}</p>
                             <p class="text-sm text-gray-500">{{ item.assigned_to.email }}</p>
                             {% if item.assigned_to.sector %}
                             <p class="text-sm text-gray-500">
@@ -257,10 +257,10 @@
                                     </p>
                                     <div class="text-xs text-gray-500 mt-1">
                                         {% if movement.from_user %}
-                                        <span class="mr-3">De: {{ movement.from_user.get_full_name }}</span>
+                                        <span class="mr-3">De: {{ movement.from_user.get_full_name|colab:movement.from_user }}</span>
                                         {% endif %}
                                         {% if movement.to_user %}
-                                        <span class="mr-3">Para: {{ movement.to_user.get_full_name }}</span>
+                                        <span class="mr-3">Para: {{ movement.to_user.get_full_name|colab:movement.to_user }}</span>
                                         {% endif %}
                                         {% if movement.from_sector %}
                                         <span class="mr-3">De: {{ movement.from_sector.name }}</span>
@@ -280,7 +280,7 @@
                             <div class="text-right">
                                 <p class="text-sm text-gray-900">{{ movement.created_at|date:"d/m/Y" }}</p>
                                 <p class="text-xs text-gray-500">{{ movement.created_at|date:"H:i" }}</p>
-                                <p class="text-xs text-gray-400">{{ movement.created_by.get_full_name|default:movement.created_by.email }}</p>
+                                <p class="text-xs text-gray-400">{{ movement.created_by.get_full_name|default:movement.created_by.email|colab:movement.created_by }}</p>
                             </div>
                         </div>
                     </div>
@@ -377,7 +377,7 @@
                     <div class="mb-3">
                         <p class="text-gray-500">Cadastrado por</p>
                         <p class="text-gray-900 font-medium">
-                            {{ item.created_by.get_full_name|default:item.created_by.email }}
+                            {{ item.created_by.get_full_name|default:item.created_by.email|colab:item.created_by }}
                         </p>
                         <p class="text-gray-500 text-xs">{{ item.created_at|date:"d/m/Y H:i" }}</p>
                     </div>

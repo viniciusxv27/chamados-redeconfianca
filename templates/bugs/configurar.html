@@ -32,7 +32,7 @@
             <button class="bg-botao-sec" name="acao" value="testar"><i class="fas fa-plug"></i>Salvar e testar</button>
             {% if cfg.token_hint %}<button class="bg-botao-sec bg-botao-perigo ml-auto" name="acao" value="remover_token" onclick="return confirm('Remover o token guardado?')"><i class="fas fa-trash"></i>Remover token</button>{% endif %}
         </div>
-        {% if cfg.atualizado_em %}<p class="bg-sub">Alterado por {{ cfg.atualizado_por.get_full_name }} em {{ cfg.atualizado_em|date:"d/m/Y H:i" }}.</p>{% endif %}
+        {% if cfg.atualizado_em %}<p class="bg-sub">Alterado por {{ cfg.atualizado_por.get_full_name|colab:cfg.atualizado_por }} em {{ cfg.atualizado_em|date:"d/m/Y H:i" }}.</p>{% endif %}
     </form>
 </div>
 {% endblock %}

@@ -187,7 +187,7 @@
                         {% for log in access_latest %}
                             <tr class="border-t border-gray-100">
                                 <td class="px-4 py-2 text-gray-700">{{ log.accessed_at|date:'d/m/Y H:i' }}</td>
-                                <td class="px-4 py-2 text-gray-800">{{ log.user.get_full_name|default:log.user.username }}</td>
+                                <td class="px-4 py-2 text-gray-800">{{ log.user.get_full_name|default:log.user.username|colab:log.user }}</td>
                                 <td class="px-4 py-2 text-gray-800">{{ log.report.name }}</td>
                             </tr>
                         {% empty %}

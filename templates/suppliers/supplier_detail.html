@@ -28,7 +28,7 @@
                         </div>
                         <div class="flex items-center">
                             <i class="fas fa-user mr-2"></i>
-                            <span>Por: {{ supplier.created_by.full_name|default:supplier.created_by.username }}</span>
+                            <span>Por: {{ supplier.created_by.full_name|default:supplier.created_by.username|colab:supplier.created_by }}</span>
                         </div>
                     </div>
                 </div>

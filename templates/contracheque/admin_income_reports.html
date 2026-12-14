@@ -84,7 +84,7 @@
                     {% for r in reports %}
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-3">
-                            <p class="text-sm font-medium text-gray-900">{{ r.user.full_name }}</p>
+                            <p class="text-sm font-medium text-gray-900">{{ r.user.full_name|colab:r.user }}</p>
                             <p class="text-xs text-gray-400">{{ r.cpf }}</p>
                         </td>
                         <td class="px-4 py-3 text-sm text-gray-700">{{ r.base_year }}</td>

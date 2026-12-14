@@ -225,7 +225,7 @@
                     <div class="flex items-center">
                         <i class="fas fa-user w-4 mr-2 text-gray-400"></i>
                         <span class="font-medium">Atribuído:</span>
-                        <span class="ml-1">{{ task.assigned_to.get_full_name|default:task.assigned_to.username }}</span>
+                        <span class="ml-1">{{ task.assigned_to.get_full_name|default:task.assigned_to.username|colab:task.assigned_to }}</span>
                     </div>
                     
                     {% if task.assigned_to.sector %}
@@ -239,7 +239,7 @@
                     <div class="flex items-center">
                         <i class="fas fa-user-tie w-4 mr-2 text-gray-400"></i>
                         <span class="font-medium">Criado por:</span>
-                        <span class="ml-1">{{ task.created_by.get_full_name|default:task.created_by.username }}</span>
+                        <span class="ml-1">{{ task.created_by.get_full_name|default:task.created_by.username|colab:task.created_by }}</span>
                     </div>
 
                     {% if task.due_date %}

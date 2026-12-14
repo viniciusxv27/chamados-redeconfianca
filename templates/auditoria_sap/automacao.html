@@ -148,7 +148,7 @@
                             <span class="text-[11px] font-medium text-gray-500 ml-1">{% if v.formato == 'exe' %}instalador .exe{% else %}.zip{% endif %}</span>
                         </p>
                         <p class="text-[11px] text-gray-500">
-                            {{ v.enviada_em|date:"d/m/Y H:i" }}{% if v.enviada_por %} · {{ v.enviada_por.get_full_name|default:v.enviada_por.email }}{% endif %}
+                            {{ v.enviada_em|date:"d/m/Y H:i" }}{% if v.enviada_por %} · {{ v.enviada_por.get_full_name|default:v.enviada_por.email|colab:v.enviada_por }}{% endif %}
                             · {{ v.tamanho|filesizeformat }}{% if pode_enviar %} · {{ v.downloads }} download(s) · {{ v.atualizacoes }} atualização(ões) automática(s){% endif %}
                         </p>
                         {% if v.notas and not atual or v.notas and v.id != atual.id %}<p class="text-xs text-gray-600 mt-1 whitespace-pre-line break-words">{{ v.notas|truncatechars:300 }}</p>{% endif %}

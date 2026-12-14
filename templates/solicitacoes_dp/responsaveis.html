@@ -16,7 +16,7 @@
     <ul class="divide-y divide-gray-100">
       {% for r in lista %}
       <li class="px-4 py-3 flex items-center gap-3">
-        <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900">{{ r.user.get_full_name|default:r.user.username }}</span>
+        <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900">{{ r.user.get_full_name|default:r.user.username|colab:r.user }}</span>
           <span class="block text-[11px] text-gray-500">{{ r.user.sector.name|default:"" }}</span></span>
         <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="avisos"><input type="hidden" name="id" value="{{ r.pk }}">
           <button class="text-xs px-2 py-1 rounded-lg border {% if r.recebe_avisos %}border-emerald-300 text-emerald-700{% else %}border-gray-300 text-gray-500{% endif %}">{% if r.recebe_avisos %}<i class="fas fa-bell mr-1"></i>Recebe avisos{% else %}<i class="fas fa-bell-slash mr-1"></i>Sem avisos{% endif %}</button></form>
@@ -28,7 +28,7 @@
   </section>
   <section class="tg-card p-4 text-sm text-gray-700 space-y-2">
     <h2 class="font-bold text-gray-900">Quem recebe o aviso agora</h2>
-    <ul class="list-disc pl-5">{% for u in destinatarios %}<li>{{ u.get_full_name|default:u.username }}</li>{% empty %}<li class="text-gray-400">Ninguém.</li>{% endfor %}</ul>
+    <ul class="list-disc pl-5">{% for u in destinatarios %}<li>{{ u.get_full_name|default:u.username|colab:u }}</li>{% empty %}<li class="text-gray-400">Ninguém.</li>{% endfor %}</ul>
     <p class="text-xs text-gray-500">Analisam as solicitações: o SUPERADMIN, quem está nesta lista e quem é do RH/DP (setor ou grupo) — as mesmas pessoas que podem ver atestados. Os avisos vão para quem está na lista com "Recebe avisos"; sem ninguém na lista, vão para o RH/DP.</p>
   </section>
 </div>

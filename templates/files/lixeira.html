@@ -22,8 +22,8 @@
                     {% if lote.tipo == 'pasta' %}{{ lote.principal.get_full_path }}{% elif lote.tipo == 'categoria' %}Categoria "{{ lote.principal.name }}"{% else %}{{ lote.principal.title }}{% endif %}
                 </p>
                 <p class="text-xs text-gray-500 mt-0.5">
-                    {% if lote.tipo == 'arquivo' %}em "{{ lote.principal.category.name }}" · enviado por {{ lote.principal.uploaded_by.full_name }} · {% endif %}
-                    excluído {% if lote.por %}por <strong>{{ lote.por.full_name }}</strong>{% endif %} em {{ lote.quando|date:"d/m/Y H:i" }}
+                    {% if lote.tipo == 'arquivo' %}em "{{ lote.principal.category.name }}" · enviado por {{ lote.principal.uploaded_by.full_name|colab:lote.principal.uploaded_by }} · {% endif %}
+                    excluído {% if lote.por %}por <strong>{{ lote.por.full_name|colab:lote.por }}</strong>{% endif %} em {{ lote.quando|date:"d/m/Y H:i" }}
                 </p>
                 {% if lote.tipo != 'arquivo' %}
                 <p class="text-xs text-gray-400 mt-0.5">

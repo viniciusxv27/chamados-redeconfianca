@@ -7,7 +7,7 @@
 
   <div class="bg-white rounded-lg border p-4 mt-2">
     <h2 class="font-bold">Contestação · venda {{ contestacao.venda.numero_da_venda }}</h2>
-    <p class="text-xs text-gray-500">Aberta por {{ contestacao.aberto_por.get_full_name|default:contestacao.aberto_por.username }} · {{ contestacao.aberto_em|date:"d/m/Y H:i" }}</p>
+    <p class="text-xs text-gray-500">Aberta por {{ contestacao.aberto_por.get_full_name|default:contestacao.aberto_por.username|colab:contestacao.aberto_por }} · {{ contestacao.aberto_em|date:"d/m/Y H:i" }}</p>
     <div class="mt-2 p-3 bg-gray-50 border rounded text-sm">{{ contestacao.motivo|linebreaks }}</div>
     <p class="mt-2 text-xs">Status: <strong>{{ contestacao.get_status_display }}</strong></p>
     {% if contestacao.resposta %}
@@ -23,7 +23,7 @@
       {% for msg in mensagens_chat %}
       <div class="{% if msg.autor == request.user %}text-right{% endif %}">
         <div class="inline-block px-3 py-2 rounded-lg text-sm max-w-[85%] text-left {% if msg.autor == request.user %}bg-primary text-white{% else %}bg-gray-100{% endif %}">
-          <div class="text-[10px] opacity-70">{{ msg.autor.get_full_name|default:msg.autor.username }} · {{ msg.criado_em|date:"d/m H:i" }}</div>
+          <div class="text-[10px] opacity-70">{{ msg.autor.get_full_name|default:msg.autor.username|colab:msg.autor }} · {{ msg.criado_em|date:"d/m H:i" }}</div>
           {% if msg.texto %}<div>{{ msg.texto|linebreaksbr }}</div>{% endif %}
           {% for a in msg.anexos.all %}
             {% if a.is_image %}

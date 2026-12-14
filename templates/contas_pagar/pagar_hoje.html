@@ -29,7 +29,7 @@
         <thead><tr><th>Importado em</th><th>Arquivo</th><th>Data de pagamento</th>{% if cp_superadmin %}<th>Quem importou</th>{% endif %}<th></th></tr></thead>
         <tbody>{% for r in rascunhos %}<tr>
             <td class="nw">{{ r.criado_em|date:'d/m/Y H:i' }}</td><td>{{ r.arquivo }}</td><td class="nw">{{ r.data_pagamento|date:'d/m/Y' }}</td>
-            {% if cp_superadmin %}<td>{{ r.user.full_name|default:r.user.username }}</td>{% endif %}
+            {% if cp_superadmin %}<td>{{ r.user.full_name|default:r.user.username|colab:r.user }}</td>{% endif %}
             <td class="num"><a class="cp-botao peq" href="{% url 'contas_pagar:pagar_hoje_montar' r.id %}"><i class="fas fa-pen"></i>Continuar</a></td></tr>{% endfor %}</tbody>
     </table>
 </section>

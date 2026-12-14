@@ -104,7 +104,7 @@
                                 </div>
                                 <div class="flex-1">
                                     <div class="flex items-center space-x-2">
-                                        <h4 class="text-sm font-medium text-gray-900">{{ comment.user.full_name }}</h4>
+                                        <h4 class="text-sm font-medium text-gray-900">{{ comment.user.full_name|colab:comment.user }}</h4>
                                         <span class="text-sm text-gray-500">{{ comment.created_at|date:"d/m/Y H:i" }}</span>
                                         {% if comment.is_internal %}
                                             <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
@@ -242,7 +242,7 @@
                             <span class="text-sm text-gray-500">Atribuído para:</span>
                             <span class="text-sm text-gray-900" id="currentAssignee">
                                 {% if report.assigned_to %}
-                                    {{ report.assigned_to.full_name }}
+                                    {{ report.assigned_to.full_name|colab:report.assigned_to }}
                                 {% else %}
                                     Não atribuído
                                 {% endif %}

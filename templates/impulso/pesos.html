@@ -50,11 +50,11 @@ Seletor de pessoa: a régua geral é o padrão, e cada colaborador pode ter a su
     <p class="text-xs mt-2 {% if propria %}text-orange-700{% else %}text-gray-400{% endif %}">
         {% if propria %}
         <i class="fas fa-user-pen mr-1"></i>
-        {{ alvo.get_full_name|default:alvo.email }} tem régua própria. Salvando aqui, só a
+        {{ alvo.get_full_name|default:alvo.email|colab:alvo }} tem régua própria. Salvando aqui, só a
         dela muda.
         {% else %}
         <i class="fas fa-circle-info mr-1"></i>
-        {{ alvo.get_full_name|default:alvo.email }} segue a régua geral. Salvando aqui, ela
+        {{ alvo.get_full_name|default:alvo.email|colab:alvo }} segue a régua geral. Salvando aqui, ela
         passa a ter a própria e para de acompanhar mudanças na geral.
         {% endif %}
     </p>

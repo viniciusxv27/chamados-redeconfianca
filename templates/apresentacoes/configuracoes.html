@@ -113,7 +113,7 @@
             {% for t in tarefas_recentes %}
             <tr class="border-t" style="border-color: var(--ap-borda)">
                 <td class="py-1.5 pr-3 whitespace-nowrap">{{ t.criado_em|date:"d/m H:i" }}</td>
-                <td class="pr-3 whitespace-nowrap">{{ t.usuario.get_full_name|default:t.usuario.username }}</td>
+                <td class="pr-3 whitespace-nowrap">{{ t.usuario.get_full_name|default:t.usuario.username|colab:t.usuario }}</td>
                 <td class="pr-3 whitespace-nowrap">{{ t.get_tipo_display }}</td>
                 <td class="pr-3 whitespace-nowrap">{{ t.get_status_display }}</td>
                 <td class="text-xs" style="color: var(--ap-suave)">{{ t.erro|default:t.progresso.etapa|default:""|truncatechars:90 }}</td>

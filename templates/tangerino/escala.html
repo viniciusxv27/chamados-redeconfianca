@@ -152,7 +152,7 @@
         <div class="flex-1 min-w-0">
             <p class="font-bold">O Departamento Pessoal sinalizou a escala de {{ s.setor.name }} nesta semana</p>
             <p class="mt-1 whitespace-pre-line">{{ s.texto }}</p>
-            <p class="mt-1 text-[11px] text-rose-700/80">{{ s.criado_por.get_full_name|default:"DP" }} · {{ s.criado_em|date:"d/m H:i" }}</p>
+            <p class="mt-1 text-[11px] text-rose-700/80">{{ s.criado_por.get_full_name|default:"DP"|colab:s.criado_por }} · {{ s.criado_em|date:"d/m H:i" }}</p>
         </div>
         {% if s.pode_corrigir %}
         <form method="post" action="{% url 'tangerino:escala_sinalizacao_corrigida' s.pk %}">{% csrf_token %}
@@ -467,7 +467,7 @@
         <p class="text-xs text-gray-500 my-3">
             Além de você (SUPERADMIN), estas pessoas podem montar a escala de qualquer setor.
             {% if gestores_atuais %}
-            Atuais: {% for g in gestores_atuais %}<strong>{{ g.full_name }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}.
+            Atuais: {% for g in gestores_atuais %}<strong>{{ g.full_name|colab:g }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}.
             {% else %}Nenhum designado ainda.{% endif %}
         </p>
         <form method="post" action="{% url 'tangerino:escala_gestores' %}">

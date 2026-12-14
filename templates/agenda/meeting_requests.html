@@ -55,7 +55,7 @@
                             {% endif %}
                         </div>
                         <p class="text-sm text-gray-500">
-                            <i class="fas fa-user mr-1"></i> {{ req.requester.full_name }}
+                            <i class="fas fa-user mr-1"></i> {{ req.requester.full_name|colab:req.requester }}
                             &middot;
                             <i class="fas fa-tag mr-1"></i>
                             {% if req.meeting_type == 'meeting' %}Reunião{% elif req.meeting_type == 'call' %}Chamada{% else %}Horário{% endif %}
@@ -127,7 +127,7 @@
                             {% endif %}
                         </div>
                         <p class="text-sm text-gray-500">
-                            <i class="fas fa-user mr-1"></i> Para: {{ req.target.full_name }}
+                            <i class="fas fa-user mr-1"></i> Para: {{ req.target.full_name|colab:req.target }}
                         </p>
                         <p class="text-sm text-gray-600 mt-1">
                             <i class="far fa-clock mr-1"></i>

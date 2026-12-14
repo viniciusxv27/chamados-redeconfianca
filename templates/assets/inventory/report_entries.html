@@ -186,7 +186,7 @@
                             <span class="text-sm text-gray-500">{{ entry.to_location|default:"-" }}</span>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="text-sm text-gray-900">{{ entry.created_by.get_full_name|default:entry.created_by.email }}</div>
+                            <div class="text-sm text-gray-900">{{ entry.created_by.get_full_name|default:entry.created_by.email|colab:entry.created_by }}</div>
                         </td>
                         <td class="px-6 py-4">
                             <span class="text-sm text-gray-500">{{ entry.notes|truncatewords:10|default:"-" }}</span>

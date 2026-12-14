@@ -137,7 +137,7 @@
                         </td>
                         {% if view_mode == 'all' %}
                         <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
-                            {{ req.requested_by.get_full_name|default:req.requested_by.email }}
+                            {{ req.requested_by.get_full_name|default:req.requested_by.email|colab:req.requested_by }}
                         </td>
                         {% endif %}
                         <td class="px-4 py-3 whitespace-nowrap">

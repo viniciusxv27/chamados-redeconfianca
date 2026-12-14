@@ -18,7 +18,7 @@
                     {% if t.padrao_da_rede %}<span class="ap-selo ap-selo-PRONTA"><i class="fas fa-users"></i>Para todos</span>{% endif %}
                     {% if t.status == 'ANALISANDO' %}<span class="ap-selo ap-selo-GERANDO"><i class="fas fa-circle-notch fa-spin"></i>Analisando</span>{% elif t.status == 'ERRO' %}<span class="ap-selo ap-selo-ERRO">Erro</span>{% endif %}
                 </h2>
-                <p class="text-xs mt-0.5" style="color: var(--ap-suave)">{{ t.get_origem_display }} · {{ t.layouts|length }} layout{{ t.layouts|length|pluralize }} · {{ t.fonte_titulo }}{% if t.criado_por %} · {{ t.criado_por.get_full_name|default:t.criado_por.username }}{% endif %}</p>
+                <p class="text-xs mt-0.5" style="color: var(--ap-suave)">{{ t.get_origem_display }} · {{ t.layouts|length }} layout{{ t.layouts|length|pluralize }} · {{ t.fonte_titulo }}{% if t.criado_por %} · {{ t.criado_por.get_full_name|default:t.criado_por.username|colab:t.criado_por }}{% endif %}</p>
             </div>
             <span class="flex -space-x-1 flex-shrink-0">{% for cor in t.cores %}<span class="w-4 h-4 rounded-full ring-2 ring-white" style="background: {{ cor }}"></span>{% endfor %}</span>
         </div>

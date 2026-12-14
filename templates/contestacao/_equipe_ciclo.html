@@ -78,7 +78,7 @@ A regra mora em contestacao/equipe.py.
             {% for d in equipe.discordancias %}
             <li class="rounded-md border border-red-200 bg-white px-3 py-2 text-xs text-gray-800">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
-                    <span><strong>{{ d.cn.full_name|default:d.exclusion.vendedor }}</strong> discorda do Não em <strong>{{ d.exclusion.nome_cliente|default:"venda" }}</strong> ({{ d.exclusion.filial }}, R$ {{ d.exclusion.receita|floatformat:2 }})</span>
+                    <span><strong>{{ d.cn.full_name|default:d.exclusion.vendedor|colab:d.cn }}</strong> discorda do Não em <strong>{{ d.exclusion.nome_cliente|default:"venda" }}</strong> ({{ d.exclusion.filial }}, R$ {{ d.exclusion.receita|floatformat:2 }})</span>
                     <a href="?venda={{ d.exclusion_id }}" class="font-semibold text-orange-700 hover:underline">Abrir a venda para decidir</a>
                 </div>
                 <div class="mt-1 text-gray-600">Seu Não: {{ d.justificativa }}</div>

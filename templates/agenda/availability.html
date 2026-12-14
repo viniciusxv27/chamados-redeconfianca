@@ -17,7 +17,7 @@
                 {{ target_user.first_name|first }}{{ target_user.last_name|first }}
             </div>
             <div>
-                <h2 class="text-xl font-bold text-gray-900">{{ target_user.full_name }}</h2>
+                <h2 class="text-xl font-bold text-gray-900">{{ target_user.full_name|colab:target_user }}</h2>
                 <p class="text-sm text-gray-500">{{ target_user.primary_sector.name|default:"Sem setor" }} &middot; {{ target_user.get_hierarchy_display }}</p>
             </div>
         </div>

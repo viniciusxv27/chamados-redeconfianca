@@ -43,7 +43,7 @@
                         
                         <div>
                             <h3 class="font-medium text-gray-900">
-                                {{ approver.user.full_name }}
+                                {{ approver.user.full_name|colab:approver.user }}
                                 {% if not approver.is_active %}
                                     <span class="text-sm text-red-500 ml-2">(Inativo)</span>
                                 {% endif %}

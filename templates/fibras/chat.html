@@ -46,7 +46,7 @@ html.dark .fb-chat-lig { color: #A5B4FC; }
         {% for msg in mensagens_support %}
         {% ifchanged msg.created_at.date %}<span class="fb-dia">{{ msg.created_at|date:"d/m/Y" }}</span>{% endifchanged %}
         <div class="fb-msg{% if msg.user_id == request.user.id %} minha{% endif %}">
-          <div class="meta">{{ msg.user.get_full_name|default:msg.user.username }} · {{ msg.created_at|date:"d/m H:i" }}</div>
+          <div class="meta">{{ msg.user.get_full_name|default:msg.user.username|colab:msg.user }} · {{ msg.created_at|date:"d/m H:i" }}</div>
           <div class="bolha">{{ msg.message|linebreaksbr }}</div>
         </div>
         {% empty %}
@@ -56,7 +56,7 @@ html.dark .fb-chat-lig { color: #A5B4FC; }
         {% for msg in mensagens %}
         {% ifchanged msg.criado_em.date %}<span class="fb-dia">{{ msg.criado_em|date:"d/m/Y" }}</span>{% endifchanged %}
         <div class="fb-msg{% if msg.autor == request.user %} minha{% endif %}">
-          <div class="meta">{{ msg.autor.get_full_name|default:msg.autor.username }} · {{ msg.criado_em|date:"d/m H:i" }}</div>
+          <div class="meta">{{ msg.autor.get_full_name|default:msg.autor.username|colab:msg.autor }} · {{ msg.criado_em|date:"d/m H:i" }}</div>
           <div class="bolha">{{ msg.texto|linebreaksbr }}</div>
         </div>
         {% empty %}

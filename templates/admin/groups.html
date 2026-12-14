@@ -121,7 +121,7 @@
                             {% endif %}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {{ group.created_by.full_name }}
+                            {{ group.created_by.full_name|colab:group.created_by }}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                             {{ group.created_at|date:"d/m/Y H:i" }}

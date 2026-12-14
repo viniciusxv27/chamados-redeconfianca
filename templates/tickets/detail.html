@@ -253,7 +253,7 @@ select[multiple] option:hover {
                                                 <div class="flex items-center space-x-2 text-xs text-gray-500 flex-wrap">
                                                     <span>{{ attachment.file_size_formatted }}</span>
                                                     <span class="hidden sm:inline">•</span>
-                                                    <span class="hidden sm:inline">{{ attachment.uploaded_by.full_name }}</span>
+                                                    <span class="hidden sm:inline">{{ attachment.uploaded_by.full_name|colab:attachment.uploaded_by }}</span>
                                                     <span class="hidden sm:inline">•</span>
                                                     <span>{{ attachment.uploaded_at|date:"d/m/Y H:i" }}</span>
                                                 </div>
@@ -413,7 +413,7 @@ select[multiple] option:hover {
                                         <p class="text-sm text-gray-400 italic">
                                             <i class="fas fa-ban mr-1"></i>
                                             Comentário excluído por
-                                            {{ comment.excluido_por.full_name|default:"—" }}
+                                            {{ comment.excluido_por.full_name|default:"—"|colab:comment.excluido_por }}
                                             em {{ comment.excluido_em|date:"d/m/Y H:i" }}{% if comment.motivo_exclusao %} · {{ comment.motivo_exclusao }}{% endif %}
                                         </p>
                                         {% if comment|pode_ver_original:user %}
@@ -431,7 +431,7 @@ select[multiple] option:hover {
                                         <div class="mt-2 pt-2 border-t border-gray-200">
                                             <p class="text-sm text-purple-700">
                                                 <i class="fas fa-user-plus mr-1"></i>
-                                                Atribuído para: <strong>{{ comment.assigned_to.full_name }}</strong>
+                                                Atribuído para: <strong>{{ comment.assigned_to.full_name|colab:comment.assigned_to }}</strong>
                                             </p>
                                         </div>
                                     {% endif %}
@@ -536,7 +536,7 @@ select[multiple] option:hover {
                         </div>
                         <div class="flex justify-between">
                             <span class="text-gray-600">Criado por:</span>
-                            <span class="text-gray-900">{{ ticket.created_by.full_name }}</span>
+                            <span class="text-gray-900">{{ ticket.created_by.full_name|colab:ticket.created_by }}</span>
                         </div>
 
                         {% comment %}
@@ -611,7 +611,7 @@ select[multiple] option:hover {
                         {% if ticket.assigned_to %}
                         <div class="flex justify-between">
                             <span class="text-gray-600">Responsável:</span>
-                            <span class="text-gray-900">{{ ticket.assigned_to.full_name }}</span>
+                            <span class="text-gray-900">{{ ticket.assigned_to.full_name|colab:ticket.assigned_to }}</span>
                         </div>
                         {% endif %}
                         {% if additional_assignments %}
@@ -619,8 +619,8 @@ select[multiple] option:hover {
                             <span class="text-gray-600 block mb-1">Auxiliares:</span>
                             {% for assignment in additional_assignments %}
                                 <div class="text-sm text-gray-900">
-                                    {{ assignment.user.full_name }}
-                                    <span class="text-xs text-gray-500">(por {{ assignment.assigned_by.full_name }})</span>
+                                    {{ assignment.user.full_name|colab:assignment.user }}
+                                    <span class="text-xs text-gray-500">(por {{ assignment.assigned_by.full_name|colab:assignment.assigned_by }})</span>
                                 </div>
                             {% endfor %}
                         </div>
@@ -763,7 +763,7 @@ select[multiple] option:hover {
                 <div class="flex-1">
                     <div class="flex items-center justify-between">
                         <div>
-                            <span class="text-sm font-medium text-gray-900">{{ log.user.full_name }}</span>
+                            <span class="text-sm font-medium text-gray-900">{{ log.user.full_name|colab:log.user }}</span>
                             <span class="text-sm text-gray-600">
                                 {% if log.old_status %}
                                     alterou status de "{{ log.old_status }}" para "{{ log.new_status }}"
@@ -790,7 +790,7 @@ select[multiple] option:hover {
             <h3 class="font-medium text-gray-900 mb-4">
                 Chamado fechado
                 {% if ticket.approved_by %}
-                    por: {{ ticket.approved_by.full_name }} - {{ ticket.closed_at|date:"d/m/Y H:i" }}
+                    por: {{ ticket.approved_by.full_name|colab:ticket.approved_by }} - {{ ticket.closed_at|date:"d/m/Y H:i" }}
                 {% endif %}
             </h3>
         </div>

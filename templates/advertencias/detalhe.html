@@ -15,7 +15,7 @@
   <div class="mb-4 rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 flex flex-wrap items-center gap-3">
     <i class="fas fa-ban text-gray-500"></i>
     <div class="flex-1 min-w-[14rem] text-sm text-gray-700">
-      <strong>Advertência cancelada</strong>{% if adv.cancelada_por %} por {{ adv.cancelada_por.get_full_name|default:adv.cancelada_por.email }}{% endif %}{% if adv.cancelada_em %} em {{ adv.cancelada_em|date:'d/m/Y H:i' }}{% endif %}.
+      <strong>Advertência cancelada</strong>{% if adv.cancelada_por %} por {{ adv.cancelada_por.get_full_name|default:adv.cancelada_por.email|colab:adv.cancelada_por }}{% endif %}{% if adv.cancelada_em %} em {{ adv.cancelada_em|date:'d/m/Y H:i' }}{% endif %}.
       Continua registrada aqui, mas não conta na reincidência nem no plano de carreira.
       {% if adv.motivo_cancelamento %}<span class="block text-gray-600 mt-0.5">Motivo: {{ adv.motivo_cancelamento }}</span>{% endif %}
     </div>
@@ -52,7 +52,7 @@
           <div><dt class="text-xs text-gray-500">Motivo</dt><dd class="font-medium text-gray-900">{{ adv.motivo_texto }}{% if adv.tipo != 'ESCRITA' %} <span class="ml-1 px-2 py-0.5 rounded-full text-xs font-semibold {% if adv.tipo == 'SUSPENSAO' %}bg-red-100 text-red-700{% else %}bg-gray-100 text-gray-700{% endif %}">{{ adv.get_tipo_display }}</span>{% endif %}</dd></div>
           <div><dt class="text-xs text-gray-500">Data prevista de aplicação</dt><dd class="font-medium text-gray-900">{{ adv.data_prevista|date:'d/m/Y'|default:'—' }}</dd></div>
           <div><dt class="text-xs text-gray-500">Data da ocorrência</dt><dd class="text-gray-900">{{ adv.data_ocorrencia|date:'d/m/Y'|default:'—' }}</dd></div>
-          <div><dt class="text-xs text-gray-500">Solicitada por</dt><dd class="text-gray-900">{% if adv.solicitante %}{{ adv.solicitante.get_full_name }}{% else %}{{ adv.solicitante_nome|default:'—' }}{% endif %}{% if adv.origem == 'PLANILHA' %} <span class="text-xs text-emerald-700">(planilha)</span>{% endif %} <span class="text-gray-400">em {{ adv.solicitada_em|date:'d/m/Y H:i' }}</span></dd></div>
+          <div><dt class="text-xs text-gray-500">Solicitada por</dt><dd class="text-gray-900">{% if adv.solicitante %}{{ adv.solicitante.get_full_name|colab:adv.solicitante }}{% else %}{{ adv.solicitante_nome|default:'—' }}{% endif %}{% if adv.origem == 'PLANILHA' %} <span class="text-xs text-emerald-700">(planilha)</span>{% endif %} <span class="text-gray-400">em {{ adv.solicitada_em|date:'d/m/Y H:i' }}</span></dd></div>
           <div class="sm:col-span-2"><dt class="text-xs text-gray-500">Advertência verbal anterior</dt>
             <dd class="text-gray-900">{% if adv.verbal_anterior %}Sim{% if adv.verbal_data %}, em {{ adv.verbal_data|date:'d/m/Y' }}{% endif %}{% if adv.verbal_obs %} — {{ adv.verbal_obs }}{% endif %}{% else %}Não{% endif %}</dd></div>
           {% if adv.relato %}<div class="sm:col-span-2"><dt class="text-xs text-gray-500">Relato</dt><dd class="text-gray-800 whitespace-pre-line bg-gray-50 rounded-lg p-3 mt-1">{{ adv.relato }}</dd></div>{% endif %}
@@ -107,7 +107,7 @@
           <li class="px-5 py-3 text-sm">
             <div class="flex flex-wrap items-baseline gap-x-2">
               <span class="font-semibold {% if e.acao == 'CANCELADA' %}text-red-700{% elif e.acao == 'REATIVADA' %}text-emerald-700{% else %}text-gray-800{% endif %}">{{ e.get_acao_display }}</span>
-              <span class="text-gray-600">{% if e.autor %}{{ e.autor.get_full_name|default:e.autor.email }}{% else %}sistema{% endif %}</span>
+              <span class="text-gray-600">{% if e.autor %}{{ e.autor.get_full_name|default:e.autor.email|colab:e.autor }}{% else %}sistema{% endif %}</span>
               <span class="text-xs text-gray-400 ml-auto">{{ e.em|date:'d/m/Y H:i' }}</span>
             </div>
             {% if e.texto %}<p class="text-gray-700 mt-0.5 whitespace-pre-line">{{ e.texto }}</p>{% endif %}

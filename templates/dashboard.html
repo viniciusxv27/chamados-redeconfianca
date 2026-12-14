@@ -33,7 +33,7 @@
                 </a>
                 <div class="min-w-0">
                     <p class="rc-hero-suave text-sm">Dashboard</p>
-                    <h1 class="text-2xl sm:text-3xl font-bold leading-tight truncate">{{ user.full_name }}</h1>
+                    <h1 class="text-2xl sm:text-3xl font-bold leading-tight truncate">{{ user.full_name|colab:user }}</h1>
                     <p class="rc-hero-suave text-sm truncate">{{ user.get_hierarchy_display }}{% if user.sector %} · {{ user.sector.name }}{% endif %}</p>
                 </div>
             </div>

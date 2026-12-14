@@ -45,7 +45,7 @@
                 </label>
                 {% if l.sugerido %}
                 <p class="text-xs text-gray-500">
-                    <i class="fas fa-lightbulb text-amber-500 mr-1"></i>A carteira dessas lojas é de <strong class="text-gray-700">{{ l.sugerido.get_full_name }}</strong>.
+                    <i class="fas fa-lightbulb text-amber-500 mr-1"></i>A carteira dessas lojas é de <strong class="text-gray-700">{{ l.sugerido.get_full_name|colab:l.sugerido }}</strong>.
                     <button type="button" class="text-primary font-semibold hover:underline" data-usar="coord_{{ l.c.id }}" data-valor="{{ l.sugerido.id }}">Usar</button>
                 </p>
                 {% endif %}

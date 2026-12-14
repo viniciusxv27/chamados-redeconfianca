@@ -101,11 +101,11 @@
     {% for i in divergentes %}
     <div class="cp-div">
         <div class="cp-div-cab">
-            <b><span class="cp-cod">{{ i.codigo|default:i.descricao }}</span> · {{ i.get_tipo_display }} · {{ i.consultor.get_full_name|default:i.consultor.username|default:'sem consultor' }}</b>
+            <b><span class="cp-cod">{{ i.codigo|default:i.descricao }}</span> · {{ i.get_tipo_display }} · {{ i.consultor.get_full_name|default:i.consultor.username|default:'sem consultor'|colab:i.consultor }}</b>
             <span class="mg-selo cp-sit DIVERGENTE"><i class="fas fa-triangle-exclamation"></i>{{ i.get_motivo_display }}</span>
         </div>
         <div class="mg-resumo" style="margin-top:4px">{{ i.detalhe }}</div>
-        <div class="cp-cab-txt" style="margin-top:2px">Entregue em {{ i.entregue_em|date:'d/m/Y' }}{% if i.entregue_por %} por {{ i.entregue_por.get_full_name }}{% endif %}</div>
+        <div class="cp-cab-txt" style="margin-top:2px">Entregue em {{ i.entregue_em|date:'d/m/Y' }}{% if i.entregue_por %} por {{ i.entregue_por.get_full_name|colab:i.entregue_por }}{% endif %}</div>
         {% if pode_registrar %}
         <details>
             <summary>Tratar divergência</summary>
@@ -153,7 +153,7 @@
                 <label style="flex:3 1 220px">Observação<input type="text" name="observacao" class="mg-input" maxlength="2000" placeholder="Opcional"></label>
                 <button class="mg-botao primario"><i class="fas fa-hand-holding"></i>Registrar entrega</button>
             </div>
-            <p class="cp-cab-txt" style="margin:8px 0 0">Registrado por {{ request.user.get_full_name|default:request.user.username }}. Item que já está com outro consultor não entra de novo: use Transferir na lista. Película sem serial é controlada por quantidade.</p>
+            <p class="cp-cab-txt" style="margin:8px 0 0">Registrado por {{ request.user.get_full_name|default:request.user.username|colab:request.user }}. Item que já está com outro consultor não entra de novo: use Transferir na lista. Película sem serial é controlada por quantidade.</p>
         </form>
     </section>
     {% endif %}
@@ -218,9 +218,9 @@
             <tr>
                 {% if pode_registrar %}<td class="cp-marca" data-rotulo="">{% if i.situacao == 'COM_CONSULTOR' or i.situacao == 'DIVERGENTE' %}<label style="display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--mg-texto-3)"><input type="checkbox" name="itens" value="{{ i.id }}" class="cp-item"><span class="cp-so-celular">marcar</span></label>{% endif %}</td>{% endif %}
                 <td class="cp-principal" data-rotulo="Item"><span class="cod">{{ i.codigo|default:'' }}</span>{% if not i.codigo %}{{ i.quantidade }} × {{ i.descricao }}{% endif %}<span class="sub">{{ i.get_tipo_display }}{% if i.codigo and i.descricao %} · {{ i.descricao }}{% endif %}{% if not i.codigo %} · sem serial{% endif %}</span></td>
-                <td data-rotulo="Consultor">{{ i.consultor.get_full_name|default:i.consultor.username|default:'—' }}</td>
+                <td data-rotulo="Consultor">{{ i.consultor.get_full_name|default:i.consultor.username|default:'—'|colab:i.consultor }}</td>
                 <td data-rotulo="Situação"><span><span class="mg-selo cp-sit {{ i.situacao }}">{{ i.get_situacao_display }}</span>{% if i.motivo %}<span class="sub">{{ i.get_motivo_display }}</span>{% endif %}</span></td>
-                <td data-rotulo="Entregue"><span>{{ i.entregue_em|date:'d/m/Y' }}<span class="sub">{{ i.entregue_por.get_full_name|default:'' }}</span></span></td>
+                <td data-rotulo="Entregue"><span>{{ i.entregue_em|date:'d/m/Y' }}<span class="sub">{{ i.entregue_por.get_full_name|default:''|colab:i.entregue_por }}</span></span></td>
                 <td data-rotulo="Venda"><span>{% if i.venda_id or i.venda_nf %}{% if i.venda_id %}{{ i.venda_id }}{% endif %}{% if i.venda_data %} · {{ i.venda_data|date:'d/m' }}{% endif %}<span class="sub">{% if i.venda_vendedor %}{{ i.venda_vendedor|title }}{% endif %}{% if i.venda_nf %} · NF {{ i.venda_nf }}{% endif %}</span>{% else %}—{% endif %}</span></td>
             </tr>
             {% endfor %}
@@ -238,7 +238,7 @@
     {% if movimentos %}
     <ul class="cp-mov">
         {% for m in movimentos %}
-        <li><time>{{ m.quando|date:'d/m H:i' }}</time><b>{{ m.get_acao_display }}</b> · <span class="cod">{{ m.item.codigo|default:m.item.descricao }}</span>{% if m.quantidade > 1 %} ({{ m.quantidade }}){% endif %}{% if m.de %} · de {{ m.de.get_full_name }}{% endif %}{% if m.para %} · para {{ m.para.get_full_name }}{% endif %} · {% if m.por %}{{ m.por.get_full_name|default:m.por.username }}{% else %}conferência automática{% endif %}{% if m.observacao %}<br><span class="cp-cab-txt">{{ m.observacao }}</span>{% endif %}</li>
+        <li><time>{{ m.quando|date:'d/m H:i' }}</time><b>{{ m.get_acao_display }}</b> · <span class="cod">{{ m.item.codigo|default:m.item.descricao }}</span>{% if m.quantidade > 1 %} ({{ m.quantidade }}){% endif %}{% if m.de %} · de {{ m.de.get_full_name|colab:m.de }}{% endif %}{% if m.para %} · para {{ m.para.get_full_name|colab:m.para }}{% endif %} · {% if m.por %}{{ m.por.get_full_name|default:m.por.username|colab:m.por }}{% else %}conferência automática{% endif %}{% if m.observacao %}<br><span class="cp-cab-txt">{{ m.observacao }}</span>{% endif %}</li>
         {% endfor %}
     </ul>
     {% else %}

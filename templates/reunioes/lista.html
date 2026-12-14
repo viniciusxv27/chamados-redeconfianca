@@ -52,7 +52,7 @@
                     <span class="text-gray-300">·</span>
                     {{ r.participantes.count }} participante{{ r.participantes.count|pluralize }}
                     <span class="text-gray-300">·</span>
-                    {{ r.organizador.get_full_name|default:r.organizador.email }}
+                    {{ r.organizador.get_full_name|default:r.organizador.email|colab:r.organizador }}
                 </p>
             </div>
             <div class="flex items-center gap-2">

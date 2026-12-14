@@ -25,7 +25,7 @@
             <div>
                 <h1 class="text-lg font-bold text-gray-900">Contracheque – {{ payslip.period_display }}</h1>
                 {% if payslip.user != request.user %}
-                <p class="text-sm text-gray-500">{{ payslip.user.full_name }}</p>
+                <p class="text-sm text-gray-500">{{ payslip.user.full_name|colab:payslip.user }}</p>
                 {% endif %}
             </div>
             <div class="flex items-center gap-2">

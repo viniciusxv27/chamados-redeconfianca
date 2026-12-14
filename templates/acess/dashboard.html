@@ -69,7 +69,7 @@
             <span class="flex-1 min-w-0 truncate">{{ ch.colaborador.nome }} · {{ ch.get_motivo_display }}</span>
             <span class="text-[11px] tabular {% if ch.verificacao_vencida %}text-red-600 font-semibold{% else %}text-gray-500{% endif %}">verificar {{ ch.proxima_verificacao|date:"d/m H:i" }}</span></summary>
             <div class="text-xs text-gray-600 mt-2 pl-1 space-y-0.5">
-                <p>Prazo original: {{ ch.sla_original|date:"d/m/Y H:i" }}{% if ch.sla_vencido %} <span class="text-red-600 font-semibold">(SLA vencido)</span>{% endif %} · responsável: {{ ch.responsavel.get_full_name|default:"sem responsável" }}</p>
+                <p>Prazo original: {{ ch.sla_original|date:"d/m/Y H:i" }}{% if ch.sla_vencido %} <span class="text-red-600 font-semibold">(SLA vencido)</span>{% endif %} · responsável: {{ ch.responsavel.get_full_name|default:"sem responsável"|colab:ch.responsavel }}</p>
                 {% if ch.sistemas %}<p>Sistemas: {{ ch.sistemas|join:", " }}</p>{% endif %}
                 <a href="{% url 'acess:chamados' %}?q={{ ch.codigo|urlencode }}" class="text-amber-700 hover:underline">abrir o chamado</a>
             </div></details></li>

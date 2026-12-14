@@ -8,7 +8,7 @@ Não tem "cancelar": a contagem só sai daqui finalizando, e o popup do portal p
     <div class="ra-titulo">
         <span class="ra-escudo"><i class="fas fa-barcode"></i></span>
         <div><h1>Contagem LVUT · {{ c.get_categoria_display }}</h1>
-            <p>{{ c.loja.name }} · centro {{ c.centro }} · carga do SAP de {{ c.carga_em|date:"d/m H:i"|default:"—" }} · começada{% if c.iniciada_por %} por {{ c.iniciada_por.get_full_name|default:c.iniciada_por.username }}{% endif %} em {{ c.iniciada_em|date:"d/m H:i" }}</p></div>
+            <p>{{ c.loja.name }} · centro {{ c.centro }} · carga do SAP de {{ c.carga_em|date:"d/m H:i"|default:"—" }} · começada{% if c.iniciada_por %} por {{ c.iniciada_por.get_full_name|default:c.iniciada_por.username|colab:c.iniciada_por }}{% endif %} em {{ c.iniciada_em|date:"d/m H:i" }}</p></div>
     </div>
     <div class="ra-acoes">
         {% if aberta %}<span class="ra-selo amarelo ra-lv-selo"><i class="fas fa-lock"></i>Em andamento · só sai finalizando</span>

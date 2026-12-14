@@ -51,7 +51,7 @@
         <thead><tr><th>Pessoa</th><th>Setor</th><th>Hierarquia</th></tr></thead>
         <tbody>
         {% for u in linhas %}
-        <tr><td><span class="font-medium text-gray-900">{{ u.get_full_name|default:u.email }}</span><br><span class="text-[11px] text-gray-500">{{ u.email }}</span></td>
+        <tr><td><span class="font-medium text-gray-900">{{ u.get_full_name|default:u.email|colab:u }}</span><br><span class="text-[11px] text-gray-500">{{ u.email }}</span></td>
             <td>{{ u.sector.name|default:"—" }}</td><td>{{ u.get_hierarchy_display }}</td></tr>
         {% empty %}<tr><td colspan="3" class="text-center text-gray-500 py-6">Todo o público já respondeu.</td></tr>{% endfor %}
         </tbody>
@@ -62,7 +62,7 @@
     {% for r in linhas %}
     <div class="ac-card p-3 sm:p-4">
         <div class="flex items-center gap-2 flex-wrap">
-            <span class="font-semibold text-gray-900">{{ r.usuario.get_full_name|default:r.usuario.email }}</span>
+            <span class="font-semibold text-gray-900">{{ r.usuario.get_full_name|default:r.usuario.email|colab:r.usuario }}</span>
             <span class="ac-chip {% if r.situacao == 'COM_ERRO' %}bg-amber-100 text-amber-800{% elif r.situacao == 'SEM_ERRO' %}s-OK{% else %}bg-gray-100 text-gray-600{% endif %}">{{ r.get_situacao_display }}</span>
             {% if r.solicitacao %}<a href="{% url 'acess:solicitacoes' %}?status=todas#sol{{ r.solicitacao_id }}" class="ac-chip bg-indigo-50 text-indigo-700 hover:bg-indigo-100">{{ r.solicitacao.numero }} · {{ r.solicitacao.get_status_display }}</a>{% endif %}
             <span class="ml-auto text-[11px] text-gray-500 tabular">{{ r.respondido_em|date:"d/m/Y H:i" }}{% if r.situacao == 'ADIADO' and r.adiado_ate %} · volta em {{ r.adiado_ate|date:"d/m" }}{% endif %}</span>

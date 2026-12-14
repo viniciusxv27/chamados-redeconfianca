@@ -56,7 +56,7 @@
             {% csrf_token %}
             <input type="hidden" name="user_id" value="{{ u.id }}">
             <div class="flex-1 min-w-[200px]">
-                <p class="text-sm text-gray-800">{{ u.full_name }}</p>
+                <p class="text-sm text-gray-800">{{ u.full_name|colab:u }}</p>
                 <p class="text-xs text-gray-400">
                     {{ u.email }}{% if u.cpf %} · CPF {{ u.cpf }}{% else %} · <span class="text-amber-600">sem CPF</span>{% endif %}
                 </p>
@@ -89,7 +89,7 @@
         <div class="px-5 py-2.5 flex items-center justify-between gap-3 flex-wrap text-sm">
             <span class="text-gray-600">
                 {{ s.executada_em|date:"d/m/Y H:i" }}
-                {% if s.executada_por %}<span class="text-gray-400">por {{ s.executada_por.full_name }}</span>{% endif %}
+                {% if s.executada_por %}<span class="text-gray-400">por {{ s.executada_por.full_name|colab:s.executada_por }}</span>{% endif %}
             </span>
             {% if s.sucesso %}
             <span class="text-xs text-gray-500 tabular">

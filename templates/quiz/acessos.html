@@ -55,10 +55,10 @@ usando a mesma chave (`quiz.gestao`), não uma segunda lista parecida.
                     {{ a.user.get_full_name|default:a.user.email|slice:":1"|upper }}
                 </span>
                 <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-gray-900 truncate">{{ a.user.get_full_name|default:a.user.email }}</div>
+                    <div class="text-sm font-medium text-gray-900 truncate">{{ a.user.get_full_name|default:a.user.email|colab:a.user }}</div>
                     <div class="text-xs text-gray-500">
                         {{ a.user.sector.name|default:"Sem setor" }}
-                        {% if a.granted_by %} &middot; liberado por {{ a.granted_by.get_full_name|default:a.granted_by.email }}{% endif %}
+                        {% if a.granted_by %} &middot; liberado por {{ a.granted_by.get_full_name|default:a.granted_by.email|colab:a.granted_by }}{% endif %}
                         &middot; {{ a.created_at|date:"d/m/Y" }}
                     </div>
                 </div>
@@ -85,7 +85,7 @@ usando a mesma chave (`quiz.gestao`), não uma segunda lista parecida.
         <div class="flex flex-wrap gap-2">
             {% for s in superadmins %}
             <span class="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-xs text-gray-700">
-                {{ s.get_full_name|default:s.email }}
+                {{ s.get_full_name|default:s.email|colab:s }}
             </span>
             {% endfor %}
         </div>

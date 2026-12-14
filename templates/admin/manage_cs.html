@@ -134,7 +134,7 @@
                                     <span class="text-white font-medium text-sm">{{ u.first_name.0 }}{{ u.last_name.0 }}</span>
                                 </div>
                                 <div>
-                                    <div class="text-sm font-medium text-gray-900">{{ u.full_name }}</div>
+                                    <div class="text-sm font-medium text-gray-900">{{ u.full_name|colab:u }}</div>
                                     <div class="text-sm text-gray-500">{{ u.email }}</div>
                                 </div>
                             </div>

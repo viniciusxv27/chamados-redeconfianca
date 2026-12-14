@@ -127,7 +127,7 @@
                                 </div>
                                 <div class="ml-4">
                                     <div class="text-sm font-medium text-gray-900">
-                                        {{ approval.approver.user.full_name }}
+                                        {{ approval.approver.user.full_name|colab:approval.approver.user }}
                                     </div>
                                     <div class="text-sm text-gray-500">
                                         Ordem {{ approval.approver.approval_order }}

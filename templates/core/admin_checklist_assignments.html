@@ -159,7 +159,7 @@
                                             </div>
                                         {% endif %}
                                         <div>
-                                            <div class="text-sm font-medium text-gray-900">{{ assignment.user.get_full_name }}</div>
+                                            <div class="text-sm font-medium text-gray-900">{{ assignment.user.get_full_name|colab:assignment.user }}</div>
                                             <div class="text-sm text-gray-500">{{ assignment.user.email }}</div>
                                         </div>
                                     </div>
@@ -182,7 +182,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-6 py-4">
-                                    <div class="text-sm text-gray-900">{{ assignment.assigned_by.get_full_name }}</div>
+                                    <div class="text-sm text-gray-900">{{ assignment.assigned_by.get_full_name|colab:assignment.assigned_by }}</div>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-gray-500">
                                     {{ assignment.assigned_at|date:"d/m/Y H:i" }}

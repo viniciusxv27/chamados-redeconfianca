@@ -203,7 +203,7 @@
                                     {% endif %}
                                 </{% if can_change_photos %}button{% else %}span{% endif %}>
                                 <div>
-                                    <div class="font-semibold text-gray-900">{{ user_item.full_name }}</div>
+                                    <div class="font-semibold text-gray-900">{{ user_item.full_name|colab:user_item }}</div>
                                     <div class="text-sm text-gray-500">{{ user_item.phone|default:"Sem telefone" }}</div>
                                 </div>
                             </div>

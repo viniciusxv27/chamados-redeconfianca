@@ -189,7 +189,7 @@
 
             {% if answer.answered_by %}
             <div class="text-xs text-gray-400">
-                Respondido por {{ answer.answered_by.get_full_name }} em {{ answer.answered_at|date:"d/m/Y H:i" }}
+                Respondido por {{ answer.answered_by.get_full_name|colab:answer.answered_by }} em {{ answer.answered_at|date:"d/m/Y H:i" }}
             </div>
             {% endif %}
         </div>

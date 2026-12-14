@@ -142,7 +142,7 @@
                         <td class="px-4 py-3">
                             <span class="text-sm font-bold {% if todo.score_percentage < 0 %}text-red-600{% elif todo.score_percentage < 50 %}text-yellow-600{% else %}text-purple-600{% endif %}">{{ todo.score_percentage }}</span>
                         </td>
-                        <td class="px-4 py-3 text-sm text-gray-600">{{ todo.launched_by.get_full_name }}</td>
+                        <td class="px-4 py-3 text-sm text-gray-600">{{ todo.launched_by.get_full_name|colab:todo.launched_by }}</td>
                         <td class="px-4 py-3">
                             <a href="{% url 'limpeza:registro_detalhe' todo.id %}" class="text-blue-600 hover:text-blue-800 text-sm">
                                 <i class="fas fa-eye mr-1"></i>Ver

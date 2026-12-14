@@ -191,7 +191,7 @@
             </span></p>
             {% if renova.aguardando_aprovacao %}
                 {% if gerentes %}
-                <p class="text-xs text-gray-500 mt-2">Quem aprova: {% for g in gerentes %}<b>{{ g.full_name|default:g.username }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+                <p class="text-xs text-gray-500 mt-2">Quem aprova: {% for g in gerentes %}<b>{{ g.full_name|default:g.username|colab:g }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
                 {% else %}
                 <p class="text-xs text-red-700 mt-2"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Nenhum gerente do grupo GERENTES tem {{ renova.loja.name|default:"esta loja" }} como loja — o SUPERADMIN pode aprovar.</p>
                 {% endif %}
@@ -206,7 +206,7 @@
                 </form>
                 {% endif %}
             {% else %}
-                {% if renova.aprovacao_por %}<p class="text-xs text-gray-500 mt-2">por <b>{{ renova.aprovacao_por.full_name|default:renova.aprovacao_por.username }}</b> em {{ renova.aprovacao_em|date:"d/m/Y H:i" }}</p>{% endif %}
+                {% if renova.aprovacao_por %}<p class="text-xs text-gray-500 mt-2">por <b>{{ renova.aprovacao_por.full_name|default:renova.aprovacao_por.username|colab:renova.aprovacao_por }}</b> em {{ renova.aprovacao_em|date:"d/m/Y H:i" }}</p>{% endif %}
                 {% if renova.aprovacao_obs %}<p class="text-xs text-gray-700 mt-2 bg-gray-50 rounded-lg p-2 whitespace-pre-line">{{ renova.aprovacao_obs }}</p>{% endif %}
             {% endif %}
         </section>
@@ -293,7 +293,7 @@
                 {% endif %}
             </div>
             {% if renova.recebido_em %}
-            <p class="text-xs text-gray-500 mt-2">por {{ renova.recebido_por.full_name|default:"—" }} em {{ renova.recebido_em|date:"d/m/Y H:i" }}</p>
+            <p class="text-xs text-gray-500 mt-2">por {{ renova.recebido_por.full_name|default:"—"|colab:renova.recebido_por }} em {{ renova.recebido_em|date:"d/m/Y H:i" }}</p>
             {% endif %}
             {% if renova.recebimento_obs %}
             <p class="text-xs text-gray-700 mt-2 bg-gray-50 rounded-lg p-2 whitespace-pre-line">{{ renova.recebimento_obs }}</p>
@@ -318,11 +318,11 @@
             <ol class="rn-tempo text-xs text-gray-600">
                 <li class="feito">
                     <b class="text-gray-900">Avaliação feita</b><br>
-                    {{ renova.criado_em|date:"d/m/Y H:i" }} · {{ renova.criado_por.full_name|default:renova.vendedor_nome }}
+                    {{ renova.criado_em|date:"d/m/Y H:i" }} · {{ renova.criado_por.full_name|default:renova.vendedor_nome|colab:renova.criado_por }}
                 </li>
                 <li class="{% if not renova.aguardando_aprovacao %}feito{% endif %}">
                     <b class="text-gray-900">{% if renova.aguardando_aprovacao %}Aguardando aprovação do gerente{% else %}{{ renova.get_aprovacao_display }}{% endif %}</b>
-                    {% if renova.aprovacao_em %}<br>{{ renova.aprovacao_em|date:"d/m/Y H:i" }}{% if renova.aprovacao_por %} · {{ renova.aprovacao_por.full_name|default:renova.aprovacao_por.username }}{% endif %}{% endif %}
+                    {% if renova.aprovacao_em %}<br>{{ renova.aprovacao_em|date:"d/m/Y H:i" }}{% if renova.aprovacao_por %} · {{ renova.aprovacao_por.full_name|default:renova.aprovacao_por.username|colab:renova.aprovacao_por }}{% endif %}{% endif %}
                 </li>
                 <li class="{% if renova.chamado_id %}feito{% endif %}">
                     <b class="text-gray-900">{% if renova.chamado_id %}Chamado #{{ renova.chamado_id }} aberto{% else %}Chamado pendente{% endif %}</b>

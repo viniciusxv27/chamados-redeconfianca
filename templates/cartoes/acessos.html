@@ -56,11 +56,11 @@ tela, só no módulo.
       <li class="px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
         <div class="min-w-0">
           <p class="text-sm font-medium text-gray-800">
-            {{ acesso.user.get_full_name|default:acesso.user.email }}
+            {{ acesso.user.get_full_name|default:acesso.user.email|colab:acesso.user }}
           </p>
           <p class="text-[11px] text-gray-400 mt-0.5">
             {% if acesso.user.sector %}{{ acesso.user.sector.name }} · {% endif %}
-            liberado{% if acesso.liberado_por %} por {{ acesso.liberado_por.get_full_name|default:acesso.liberado_por.email }}{% endif %}
+            liberado{% if acesso.liberado_por %} por {{ acesso.liberado_por.get_full_name|default:acesso.liberado_por.email|colab:acesso.liberado_por }}{% endif %}
             em {{ acesso.criado_em|date:"d/m/Y" }}
             {% if acesso.observacao %} · {{ acesso.observacao }}{% endif %}
           </p>

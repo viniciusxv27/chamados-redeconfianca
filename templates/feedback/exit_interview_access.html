@@ -61,11 +61,11 @@
             {% for perm in permissions %}
               <tr class="hover:bg-gray-50">
                 <td class="p-3">
-                  <p class="font-medium text-gray-900">{{ perm.user.get_full_name|default:perm.user.username }}</p>
+                  <p class="font-medium text-gray-900">{{ perm.user.get_full_name|default:perm.user.username|colab:perm.user }}</p>
                   <p class="text-xs text-gray-500">{{ perm.user.email }}</p>
                 </td>
                 <td class="p-3 text-gray-600">{{ perm.user.sector.name|default:"-" }}</td>
-                <td class="p-3 text-gray-600">{{ perm.granted_by.get_full_name|default:"-" }}</td>
+                <td class="p-3 text-gray-600">{{ perm.granted_by.get_full_name|default:"-"|colab:perm.granted_by }}</td>
                 <td class="p-3 text-gray-600">{{ perm.created_at|date:"d/m/Y" }}</td>
                 <td class="p-3 text-right">
                   <form method="post" onsubmit="return confirm('Remover o botão de Entrevista de Desligamento deste usuário?');">

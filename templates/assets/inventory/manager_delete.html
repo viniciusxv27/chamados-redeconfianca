@@ -62,7 +62,7 @@
                         {% endif %}
                     </div>
                     <div class="ml-4 text-left">
-                        <p class="text-lg font-semibold text-gray-900">{{ manager.user.get_full_name|default:manager.user.email }}</p>
+                        <p class="text-lg font-semibold text-gray-900">{{ manager.user.get_full_name|default:manager.user.email|colab:manager.user }}</p>
                         <p class="text-sm text-gray-500">{{ manager.user.email }}</p>
                     </div>
                 </div>

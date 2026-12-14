@@ -34,7 +34,7 @@
                     
                     <div class="flex items-center">
                         <i class="fas fa-user mr-2 text-gray-400"></i>
-                        <span>{{ file.uploaded_by.full_name }}</span>
+                        <span>{{ file.uploaded_by.full_name|colab:file.uploaded_by }}</span>
                     </div>
                     
                     <div class="flex items-center">
@@ -198,7 +198,7 @@
                 <dl class="space-y-2 text-sm">
                     <div class="flex justify-between">
                         <dt class="text-gray-500">Enviado por:</dt>
-                        <dd class="text-gray-900">{{ file.uploaded_by.full_name }}</dd>
+                        <dd class="text-gray-900">{{ file.uploaded_by.full_name|colab:file.uploaded_by }}</dd>
                     </div>
                     <div class="flex justify-between">
                         <dt class="text-gray-500">Data de envio:</dt>

@@ -54,8 +54,8 @@
                     {% if m.detalhe %}<p class="text-xs text-gray-500">{{ m.detalhe }}</p>{% endif %}
                 </div>
                 <div class="md:col-span-3 text-gray-700">
-                    {% if m.usuario %}{{ m.usuario.full_name }}{% else %}<span class="text-gray-400">—</span>{% endif %}
-                    {% if m.pessoa %}<span class="text-xs text-gray-400"> → {{ m.pessoa.full_name }}</span>{% endif %}
+                    {% if m.usuario %}{{ m.usuario.full_name|colab:m.usuario }}{% else %}<span class="text-gray-400">—</span>{% endif %}
+                    {% if m.pessoa %}<span class="text-xs text-gray-400"> → {{ m.pessoa.full_name|colab:m.pessoa }}</span>{% endif %}
                 </div>
                 <div class="md:col-span-1 text-xs text-gray-400 md:text-right">{{ m.ip|default:"" }}</div>
             </div>

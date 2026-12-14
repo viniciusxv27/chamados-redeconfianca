@@ -211,7 +211,7 @@
                                     </span>
                                 </div>
                             {% endif %}
-                            <span>{{ asset.created_by.get_full_name|default:asset.created_by.username }}</span>
+                            <span>{{ asset.created_by.get_full_name|default:asset.created_by.username|colab:asset.created_by }}</span>
                         </div>
                     </dd>
                 </div>

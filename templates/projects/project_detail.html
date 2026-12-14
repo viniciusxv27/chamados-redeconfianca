@@ -562,13 +562,13 @@
                         {% if project.assigned_to %}
                         <div>
                             <label class="text-sm font-semibold text-gray-600 uppercase tracking-wide">Responsável</label>
-                            <p class="text-gray-900 font-medium mt-1">{{ project.assigned_to.get_full_name|default:project.assigned_to.username }}</p>
+                            <p class="text-gray-900 font-medium mt-1">{{ project.assigned_to.get_full_name|default:project.assigned_to.username|colab:project.assigned_to }}</p>
                         </div>
                         {% endif %}
                         {% if project.responsible_user %}
                         <div>
                             <label class="text-sm font-semibold text-gray-600 uppercase tracking-wide">Responsável</label>
-                            <p class="text-gray-900 font-medium mt-1">{{ project.responsible_user.get_full_name|default:project.responsible_user.username }}</p>
+                            <p class="text-gray-900 font-medium mt-1">{{ project.responsible_user.get_full_name|default:project.responsible_user.username|colab:project.responsible_user }}</p>
                         </div>
                         {% endif %}
                     </div>
@@ -576,7 +576,7 @@
                     <div class="space-y-4">
                         <div>
                             <label class="text-sm font-semibold text-gray-600 uppercase tracking-wide">Criado por</label>
-                            <p class="text-gray-900 font-medium mt-1">{{ project.created_by.get_full_name|default:project.created_by.username }}</p>
+                            <p class="text-gray-900 font-medium mt-1">{{ project.created_by.get_full_name|default:project.created_by.username|colab:project.created_by }}</p>
                         </div>
                         <div>
                             <label class="text-sm font-semibold text-gray-600 uppercase tracking-wide">Última atualização</label>

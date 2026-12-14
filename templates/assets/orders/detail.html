@@ -19,7 +19,7 @@
         <div class="px-6 py-4 border-b flex items-center justify-between">
             <div>
                 <h2 class="text-xl font-bold text-gray-900">Pedido #{{ order.pk }}</h2>
-                <p class="text-sm text-gray-500">Solicitado por {{ order.requested_by.get_full_name }} em {{ order.created_at|date:'d/m/Y H:i' }}</p>
+                <p class="text-sm text-gray-500">Solicitado por {{ order.requested_by.get_full_name|colab:order.requested_by }} em {{ order.created_at|date:'d/m/Y H:i' }}</p>
             </div>
             {% include 'assets/orders/_status_badge.html' with status=order.status label=order.get_status_display %}
         </div>
@@ -46,14 +46,14 @@
 
             {% if order.reviewed_by %}
             <div class="mb-4 p-3 rounded-lg bg-gray-50 text-sm">
-                <p class="font-medium text-gray-700">{% if order.status == 'REPROVADO' %}Reprovado{% else %}Aprovado{% endif %} por {{ order.reviewed_by.get_full_name }} em {{ order.reviewed_at|date:'d/m/Y H:i' }}</p>
+                <p class="font-medium text-gray-700">{% if order.status == 'REPROVADO' %}Reprovado{% else %}Aprovado{% endif %} por {{ order.reviewed_by.get_full_name|colab:order.reviewed_by }} em {{ order.reviewed_at|date:'d/m/Y H:i' }}</p>
                 {% if order.review_notes %}<p class="text-gray-600 mt-1">{{ order.review_notes }}</p>{% endif %}
             </div>
             {% endif %}
 
             {% if order.delivered_by %}
             <div class="mb-4 p-3 rounded-lg bg-blue-50 text-sm">
-                <p class="font-medium text-blue-800">Entregue por {{ order.delivered_by.get_full_name }} em {{ order.delivered_at|date:'d/m/Y H:i' }}</p>
+                <p class="font-medium text-blue-800">Entregue por {{ order.delivered_by.get_full_name|colab:order.delivered_by }} em {{ order.delivered_at|date:'d/m/Y H:i' }}</p>
                 {% if order.delivery_notes %}<p class="text-blue-700 mt-1">{{ order.delivery_notes }}</p>{% endif %}
             </div>
             {% endif %}

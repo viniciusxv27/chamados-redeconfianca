@@ -156,7 +156,7 @@
                  data-busca="{{ l.pessoa.get_full_name|default:l.pessoa.username|lower }} {{ l.loja|lower }}">
                 <div class="sm:col-span-4 min-w-0 flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                        <p class="font-medium text-gray-800 truncate">{{ l.pessoa.get_full_name|default:l.pessoa.username }}{% if not l.pessoa.is_active %} <span class="text-[10px] text-gray-400 font-normal">(desligado)</span>{% endif %}</p>
+                        <p class="font-medium text-gray-800 truncate">{{ l.pessoa.get_full_name|default:l.pessoa.username|colab:l.pessoa }}{% if not l.pessoa.is_active %} <span class="text-[10px] text-gray-400 font-normal">(desligado)</span>{% endif %}</p>
                         <p class="text-[11px] text-gray-400 truncate">{{ l.loja }}</p>
                     </div>
                     {# No celular a situação fica ao lado do nome; no computador ganha coluna própria. #}
@@ -173,7 +173,7 @@
                 </div>
                 <div class="sm:col-span-3 text-xs text-gray-500 min-w-0">
                     {% if l.envio and l.envio.revisado_em %}
-                        <span>{{ l.envio.revisado_em|date:'d/m/Y' }}{% if l.envio.revisado_por %} · {{ l.envio.revisado_por.get_full_name|default:l.envio.revisado_por.username }}{% endif %}</span>
+                        <span>{{ l.envio.revisado_em|date:'d/m/Y' }}{% if l.envio.revisado_por %} · {{ l.envio.revisado_por.get_full_name|default:l.envio.revisado_por.username|colab:l.envio.revisado_por }}{% endif %}</span>
                         {% if l.envio.observacao %}<p class="text-[11px] text-gray-400 break-words">{{ l.envio.observacao }}</p>{% endif %}
                     {% elif l.envio %}<span class="text-sky-600">aguardando</span>
                     {% else %}<span class="text-gray-300 hidden sm:inline">—</span>{% endif %}

@@ -245,7 +245,7 @@ tela: quem fez, o que anexou (com prévia) e a decisão na hora.
                 <div class="flex flex-wrap gap-1.5">
                     {% for u in c.faltam %}
                     <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px]">
-                        {{ u.get_full_name|default:u.email }}
+                        {{ u.get_full_name|default:u.email|colab:u }}
                     </span>
                     {% endfor %}
                 </div>

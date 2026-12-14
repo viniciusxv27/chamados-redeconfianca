@@ -11,7 +11,7 @@
                     <i class="fas fa-file-medical text-emerald-500 mr-3"></i>
                     Guia de exame admissional
                 </h1>
-                <p class="text-gray-600 mt-1 truncate">{{ colaborador.full_name }}{% if colaborador.job_title %} · {{ colaborador.job_title }}{% endif %}{% if colaborador.sector %} · {{ colaborador.sector.name }}{% endif %}</p>
+                <p class="text-gray-600 mt-1 truncate">{{ colaborador.full_name|colab:colaborador }}{% if colaborador.job_title %} · {{ colaborador.job_title }}{% endif %}{% if colaborador.sector %} · {{ colaborador.sector.name }}{% endif %}</p>
             </div>
             <div class="flex items-center gap-2">
                 <a href="{% url 'view_user_profile' colaborador.id %}" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors inline-flex items-center text-sm">
@@ -122,7 +122,7 @@
                         <li class="px-5 py-2.5 flex items-center justify-between gap-2 text-sm">
                             <div class="min-w-0">
                                 <p class="text-gray-900 truncate">{{ g.clinica_nome }} · {{ g.data_comparecimento|date:"d/m/Y" }}{% if g.hora_comparecimento %} {{ g.hora_comparecimento|time:"H:i" }}{% endif %}</p>
-                                <p class="text-xs text-gray-500">Nº {{ g.numero }} · {{ g.emitida_em|date:"d/m/Y H:i" }}{% if g.emitida_por %} por {{ g.emitida_por.full_name }}{% endif %}</p>
+                                <p class="text-xs text-gray-500">Nº {{ g.numero }} · {{ g.emitida_em|date:"d/m/Y H:i" }}{% if g.emitida_por %} por {{ g.emitida_por.full_name|colab:g.emitida_por }}{% endif %}</p>
                             </div>
                             <a href="{% url 'admissional_guia_pdf' g.pk %}" target="_blank" class="text-primary hover:text-orange-700 text-xs flex-shrink-0"><i class="fas fa-file-pdf mr-1"></i>Abrir</a>
                         </li>

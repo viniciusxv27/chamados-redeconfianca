@@ -19,7 +19,7 @@
                     <span class="mx-1 text-gray-300">·</span><i class="fas fa-sitemap mr-1 text-gray-400"></i>{{ c.rotulos_hierarquia|join:", "|default:"Todas as hierarquias" }}
                 </p>
                 <p class="text-[11px] text-gray-400 mt-0.5">
-                    {% if c.inicio or c.fim %}{% if c.inicio %}De {{ c.inicio|date:"d/m/Y H:i" }}{% endif %}{% if c.fim %} até {{ c.fim|date:"d/m/Y H:i" }}{% endif %} · {% endif %}Criado por {{ c.criado_por.get_full_name|default:"—" }} em {{ c.criado_em|date:"d/m/Y" }}
+                    {% if c.inicio or c.fim %}{% if c.inicio %}De {{ c.inicio|date:"d/m/Y H:i" }}{% endif %}{% if c.fim %} até {{ c.fim|date:"d/m/Y H:i" }}{% endif %} · {% endif %}Criado por {{ c.criado_por.get_full_name|default:"—"|colab:c.criado_por }} em {{ c.criado_em|date:"d/m/Y" }}
                 </p>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">

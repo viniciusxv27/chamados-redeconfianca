@@ -13,7 +13,7 @@
             {% for p in pedidos %}
             <li class="p-4 space-y-2 text-sm" data-pedido="{{ p.id }}">
                 <div><a href="{% url 'acess:ficha' p.colaborador_id %}" class="font-semibold hover:text-sky-700">{{ p.colaborador.nome }}</a>
-                    <span class="text-[11px] text-gray-500">· {{ p.colaborador.local.name|default:"sem local" }} · {{ p.get_tipo_display }} · pedido por {{ p.solicitante.get_full_name|default:"—" }} em {{ p.criado_em|date:"d/m/Y" }}</span></div>
+                    <span class="text-[11px] text-gray-500">· {{ p.colaborador.local.name|default:"sem local" }} · {{ p.get_tipo_display }} · pedido por {{ p.solicitante.get_full_name|default:"—"|colab:p.solicitante }} em {{ p.criado_em|date:"d/m/Y" }}</span></div>
                 <p class="text-xs text-gray-600">Saída: {{ p.saida_empresa|date:"d/m/Y" }}{% if p.observacao %} · {{ p.observacao }}{% endif %}</p>
                 <div class="grid sm:grid-cols-2 gap-2">
                     <form method="post" action="{% url 'acess:pedido_desligamento_decidir' p.id %}" class="flex items-end gap-2 flex-wrap">{% csrf_token %}<input type="hidden" name="decisao" value="agendar">

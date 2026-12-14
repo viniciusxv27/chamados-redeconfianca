@@ -186,13 +186,13 @@
                             <div class="space-y-3">
                                 <div class="flex items-center text-gray-600">
                                     <i class="fas fa-user w-4 h-4 mr-3" style="color: #FF6B35;"></i>
-                                    <span>{{ project.created_by.full_name|default:project.created_by.username }}</span>
+                                    <span>{{ project.created_by.full_name|default:project.created_by.username|colab:project.created_by }}</span>
                                 </div>
                                 
                                 {% if project.responsible_user %}
                                 <div class="flex items-center text-gray-600">
                                     <i class="fas fa-user-tie w-4 h-4 mr-3" style="color: #FF6B35;"></i>
-                                    <span>{{ project.responsible_user.full_name|default:project.responsible_user.username }}</span>
+                                    <span>{{ project.responsible_user.full_name|default:project.responsible_user.username|colab:project.responsible_user }}</span>
                                 </div>
                                 {% endif %}
                             </div>

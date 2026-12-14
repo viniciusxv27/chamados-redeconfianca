@@ -75,7 +75,7 @@
                             
                             <div class="flex-1">
                                 <div class="font-semibold text-gray-900">
-                                    {{ user.get_full_name|default:user.username }}
+                                    {{ user.get_full_name|default:user.username|colab:user }}
                                 </div>
                                 <div class="text-sm text-gray-500">{{ user.email }}</div>
                             </div>

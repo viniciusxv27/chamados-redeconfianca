@@ -1,6 +1,7 @@
 from django.urls import include, path
 from django.views.generic import RedirectView
 from . import views
+from . import colaborador
 from . import commission_views
 from .commission_somente import mascarar
 from . import commission_projection_views
@@ -24,6 +25,7 @@ urlpatterns = [
     
     # Profile URLs
     path('profile/', views.profile_view, name='profile'),
+    path('colaborador/<int:user_id>/', colaborador.ficha, name='colaborador'),  # ficha por nível de acesso (nome clicável)
     path('profile/update/', views.update_profile_view, name='update_profile'),
     path('profile/photo/', views.upload_profile_photo_ajax, name='upload_profile_photo'),
     path('profile/favoritos/', views.salvar_menu_favoritos, name='salvar_menu_favoritos'),

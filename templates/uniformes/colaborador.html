@@ -8,7 +8,7 @@
 
   <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-4 sm:p-5 mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
     <div class="min-w-0">
-      <h2 class="text-xl font-bold text-gray-900 break-words">{{ pessoa.get_full_name|default:pessoa.email }}</h2>
+      <h2 class="text-xl font-bold text-gray-900 break-words">{{ pessoa.get_full_name|default:pessoa.email|colab:pessoa }}</h2>
       <p class="text-sm text-gray-500">{% if pessoa.sector %}{{ pessoa.sector.name }} · {% endif %}ficha: camisa {{ pessoa.uniform_size_shirt|default:'—' }} · calça {{ pessoa.uniform_size_pants|default:'—' }}{% if not pessoa.is_active %} · <span class="text-red-600">inativo</span>{% endif %}</p>
     </div>
     <div class="flex flex-wrap gap-2">
@@ -49,7 +49,7 @@
               {% for l in e.linhas %}{{ l.quantidade }} × {{ l.item.nome }} <span class="text-[11px] font-semibold {% if l.usado %}text-amber-700{% else %}text-sky-700{% endif %}" data-condicao="{{ l.condicao }}">({{ l.rotulo_condicao }}{{ l.quantidade|pluralize }})</span>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
             <p class="text-xs text-gray-500">
               {% if e.tipo == 'RETIRADA' %}retirada em {{ e.registrado_em|date:'d/m/Y H:i' }}{% else %}devolvido em {% if e.data %}{{ e.data|date:'d/m/Y' }}{% else %}{{ e.registrado_em|date:'d/m/Y' }}{% endif %}{% endif %}
-              por {{ e.registrado_por.get_full_name|default:e.registrado_por.email|default:'—' }}
+              por {{ e.registrado_por.get_full_name|default:e.registrado_por.email|default:'—'|colab:e.registrado_por }}
             </p>
             {% with obs=e.linhas.0.observacao %}{% if obs %}<p class="text-xs text-gray-600 mt-0.5 break-words">{{ obs }}</p>{% endif %}{% endwith %}
           </div>
@@ -62,7 +62,7 @@
           <input type="date" name="data_entrega" value="{{ e.data|date:'Y-m-d' }}" class="border border-gray-300 rounded-lg px-2 py-1 text-xs">
           <button class="px-2.5 py-1 rounded-lg border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">Salvar</button>
           {% if not e.data %}<span class="text-[11px] text-amber-600">a confirmar</span>{% endif %}
-          {% with l=e.linhas.0 %}{% if l.data_alterada_em %}<span class="text-[11px] text-gray-400">alterada por {{ l.data_alterada_por.get_full_name|default:l.data_alterada_por.email|default:'—' }} em {{ l.data_alterada_em|date:'d/m/Y H:i' }}</span>{% endif %}{% endwith %}
+          {% with l=e.linhas.0 %}{% if l.data_alterada_em %}<span class="text-[11px] text-gray-400">alterada por {{ l.data_alterada_por.get_full_name|default:l.data_alterada_por.email|default:'—'|colab:l.data_alterada_por }} em {{ l.data_alterada_em|date:'d/m/Y H:i' }}</span>{% endif %}{% endwith %}
         </form>
         {% endif %}
       </li>

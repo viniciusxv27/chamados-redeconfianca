@@ -145,7 +145,7 @@
                     {% if prize.n_pendentes %}<span class="text-amber-700 font-semibold">{{ prize.n_pendentes }} pendente{{ prize.n_pendentes|pluralize }}</span> · {% endif %}{{ prize.n_aprovados }} aprovado{{ prize.n_aprovados|pluralize }} · {{ prize.n_entregues }} entregue{{ prize.n_entregues|pluralize }}{% if prize.n_cancelados %} · {{ prize.n_cancelados }} cancelado{{ prize.n_cancelados|pluralize }} (não contam){% endif %}
                 </p>
                 {% if ver_excluidos %}
-                <p class="text-[11px] text-red-600 mt-1"><i class="fas fa-trash-can mr-0.5"></i>Excluído em {{ prize.excluido_em|date:"d/m/Y H:i" }}{% if prize.excluido_por %} por {{ prize.excluido_por.full_name }}{% endif %}</p>
+                <p class="text-[11px] text-red-600 mt-1"><i class="fas fa-trash-can mr-0.5"></i>Excluído em {{ prize.excluido_em|date:"d/m/Y H:i" }}{% if prize.excluido_por %} por {{ prize.excluido_por.full_name|colab:prize.excluido_por }}{% endif %}</p>
                 {% endif %}
 
                 <div class="mt-auto pt-3 flex flex-wrap gap-1.5">
@@ -201,7 +201,7 @@
                 <span class="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-semibold flex-shrink-0" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)">{{ redemption.user.first_name.0 }}{{ redemption.user.last_name.0 }}</span>
                 {% endif %}
                 <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-gray-900 truncate">{{ redemption.user.full_name }}</p>
+                    <p class="text-sm font-semibold text-gray-900 truncate">{{ redemption.user.full_name|colab:redemption.user }}</p>
                     <p class="text-xs text-gray-500 truncate">{{ redemption.prize.name }} · {% if redemption.final_value is not None %}{{ redemption.final_value|floatformat:'0g' }}{% else %}{{ redemption.prize.value_cs|floatformat:'0g' }}{% endif %} C$ · {{ redemption.redeemed_at|date:"d/m/Y H:i" }}</p>
                 </div>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold flex-shrink-0 {% if redemption.status == 'PENDENTE' %}bg-yellow-100 text-yellow-800{% elif redemption.status == 'APROVADO' %}bg-blue-100 text-blue-800{% elif redemption.status == 'ENTREGUE' %}bg-green-100 text-green-800{% else %}bg-red-100 text-red-700{% endif %}">{{ redemption.get_status_display }}</span>

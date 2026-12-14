@@ -19,7 +19,7 @@
       <div class="mt-4">
         <p class="text-base font-bold text-gray-900 truncate">{{ cartao.titulo }}</p>
         <p class="text-xs text-gray-500">
-          <i class="fas fa-user mr-1"></i>{{ cartao.responsavel.get_full_name|default:cartao.responsavel.email }}
+          <i class="fas fa-user mr-1"></i>{{ cartao.responsavel.get_full_name|default:cartao.responsavel.email|colab:cartao.responsavel }}
           · validade {{ cartao.validade_display }}
           {% if not cartao.ativo %}· <span class="text-gray-600 font-semibold">inativo</span>{% endif %}
         </p>
@@ -88,10 +88,10 @@
           {% for h in historico %}
           <li class="text-[11px] text-gray-600 leading-snug">
             <span class="font-semibold text-gray-800">{{ h.get_evento_display }}</span> · {{ h.em|date:"d/m/Y H:i" }}
-            {% if h.evento == 'RESPONSAVEL' %}<br>{{ h.responsavel_anterior.get_full_name|default:"—" }} → <b>{{ h.responsavel_novo.get_full_name|default:"—" }}</b>
-            {% elif h.evento == 'CRIADO' %}<br>responsável: {{ h.responsavel_novo.get_full_name|default:"—" }}{% endif %}
+            {% if h.evento == 'RESPONSAVEL' %}<br>{{ h.responsavel_anterior.get_full_name|default:"—"|colab:h.responsavel_anterior }} → <b>{{ h.responsavel_novo.get_full_name|default:"—"|colab:h.responsavel_novo }}</b>
+            {% elif h.evento == 'CRIADO' %}<br>responsável: {{ h.responsavel_novo.get_full_name|default:"—"|colab:h.responsavel_novo }}{% endif %}
             {% if h.motivo %}<br><span class="text-gray-500">“{{ h.motivo }}”</span>{% endif %}
-            {% if h.por %}<span class="text-gray-400"> · por {{ h.por.get_full_name|default:h.por.email }}</span>{% endif %}
+            {% if h.por %}<span class="text-gray-400"> · por {{ h.por.get_full_name|default:h.por.email|colab:h.por }}</span>{% endif %}
           </li>
           {% endfor %}
         </ol>
@@ -277,7 +277,7 @@
               {% if g.categoria_gasto %}<span class="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px] font-medium">{{ g.categoria_gasto }}</span>{% else %}<span class="text-gray-300">—</span>{% endif %}
             </td>
             <td class="px-4 py-2.5 text-xs text-gray-600 max-w-[9rem]">
-              {{ g.criado_por.full_name|default:"—" }}
+              {{ g.criado_por.full_name|default:"—"|colab:g.criado_por }}
               <span class="block text-[10px] text-gray-400 tabular-nums" title="Quando o gasto foi lançado no portal">lançado {{ g.created_at|date:"d/m H:i" }}</span>
               {% if g.origem == 'FOTO' %}<span class="block text-[10px] text-gray-400"><i class="fas fa-camera mr-0.5"></i>pela foto</span>{% endif %}
             </td>

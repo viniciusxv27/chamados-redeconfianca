@@ -15,7 +15,7 @@
     <div class="flex flex-col sm:flex-row items-center gap-6">
         {% include 'impulso/_anel.html' with pct=atual.percentual cor=atual_faixa.cor sub="do mês" %}
         <div class="flex-1 w-full text-center sm:text-left">
-            <h2 class="text-xl font-bold text-gray-900">{{ alvo.get_full_name|default:alvo.email }}</h2>
+            <h2 class="text-xl font-bold text-gray-900">{{ alvo.get_full_name|default:alvo.email|colab:alvo }}</h2>
             <p class="text-sm text-gray-500">{{ alvo.job_title|default:"—" }}{% if alvo.sector %} · {{ alvo.sector.name }}{% endif %}</p>
             <p class="text-sm font-semibold text-gray-700 mt-1" data-mes-da-tela><i class="far fa-calendar text-orange-500 mr-1"></i>{{ atual.inicio|date:"F/Y"|capfirst }}{% if snapshot %} · finalizado{% elif mes_escolhido and mes_escolhido.is_fechado %} · finalizado, sem pontuação salva desta pessoa: conta ao vivo{% else %} · em conferência (ao vivo){% endif %}</p>
             <div class="flex items-center justify-center sm:justify-start gap-2 mt-3 flex-wrap">

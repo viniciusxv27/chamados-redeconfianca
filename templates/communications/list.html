@@ -103,7 +103,7 @@
                             {% else %}
                             <span class="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-semibold flex-shrink-0" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)">{{ communication.sender.first_name.0 }}{{ communication.sender.last_name.0 }}</span>
                             {% endif %}
-                            <span class="font-medium text-gray-700 truncate">{{ communication.sender.full_name }}</span>
+                            <span class="font-medium text-gray-700 truncate">{{ communication.sender.full_name|colab:communication.sender }}</span>
                         </span>
                         <time datetime="{{ communication.created_at|date:'c' }}" title="{{ communication.created_at|date:'d/m/Y H:i' }}" data-rc-quando>{{ communication.created_at|date:"d/m/Y H:i" }}</time>
                         <span title="Visualizações"><i class="fas fa-eye mr-0.5"></i>{{ communication.viewed_by.count }}</span>

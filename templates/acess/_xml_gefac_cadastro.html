@@ -13,7 +13,7 @@ Opcional: sem arquivo, o cadastro segue normal. O XML vai para a Etapa 1 do Aces
             </p>
             {% if xml_contexto == 'edicao' %}
             {% if xml_gefac_ultimo %}
-            <p class="text-xs text-emerald-700 mt-2" data-xml-situacao="ficha"><i class="fas fa-circle-check mr-1"></i>Na ficha do Acess: <strong class="break-all">{{ xml_gefac_ultimo.nome_original }}</strong> · {{ xml_gefac_ultimo.enviado_em|date:"d/m/Y H:i" }}{% if xml_gefac_ultimo.enviado_por %} · {{ xml_gefac_ultimo.enviado_por.get_full_name|default:xml_gefac_ultimo.enviado_por.email }}{% endif %}</p>
+            <p class="text-xs text-emerald-700 mt-2" data-xml-situacao="ficha"><i class="fas fa-circle-check mr-1"></i>Na ficha do Acess: <strong class="break-all">{{ xml_gefac_ultimo.nome_original }}</strong> · {{ xml_gefac_ultimo.enviado_em|date:"d/m/Y H:i" }}{% if xml_gefac_ultimo.enviado_por %} · {{ xml_gefac_ultimo.enviado_por.get_full_name|default:xml_gefac_ultimo.enviado_por.email|colab:xml_gefac_ultimo.enviado_por }}{% endif %}</p>
             {% endif %}
             {% for x in xml_gefac_pendentes %}
             <p class="text-xs text-amber-700 mt-2" data-xml-situacao="pendente"><i class="fas fa-hourglass-half mr-1"></i>Aguardando a ficha do Acess: <strong class="break-all">{{ x.nome_original }}</strong> · {{ x.enviado_em|date:"d/m/Y H:i" }} — entra na Etapa 1 {{ xml_gefac_quando|default:"quando a ficha do Acess for criada" }}.</p>

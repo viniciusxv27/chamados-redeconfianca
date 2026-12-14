@@ -62,7 +62,7 @@
                 {% for evaluator in evaluators %}
                 <div class="flex items-center justify-between bg-gray-50 rounded-lg p-4">
                     <div>
-                        <div class="font-medium text-gray-900">{{ evaluator.user.get_full_name }}</div>
+                        <div class="font-medium text-gray-900">{{ evaluator.user.get_full_name|colab:evaluator.user }}</div>
                         <div class="text-sm text-gray-500">{{ evaluator.user.email }}</div>
                         <div class="flex flex-wrap gap-1 mt-1">
                             {% for sector in evaluator.sectors.all %}

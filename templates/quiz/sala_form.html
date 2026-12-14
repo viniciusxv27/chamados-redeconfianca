@@ -106,7 +106,7 @@
                 </select>
             </div>
             {% if sala and sala.criada_por and sala.criada_por_id != sala.responsavel_id %}
-            <p class="text-[11px] text-gray-500 mt-1">Criada por {{ sala.criada_por.get_full_name|default:sala.criada_por.username }}, que também pode conduzir.</p>
+            <p class="text-[11px] text-gray-500 mt-1">Criada por {{ sala.criada_por.get_full_name|default:sala.criada_por.username|colab:sala.criada_por }}, que também pode conduzir.</p>
             {% endif %}
         </div>
         {% if sala %}

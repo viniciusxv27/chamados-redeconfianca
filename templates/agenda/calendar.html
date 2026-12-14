@@ -64,7 +64,7 @@
             <h2 class="text-2xl font-bold text-gray-900">
                 <i class="fas fa-calendar-alt text-primary mr-2"></i>
                 {% if viewing_other %}
-                    Agenda de {{ target_user.full_name }}
+                    Agenda de {{ target_user.full_name|colab:target_user }}
                 {% else %}
                     Minha Agenda
                 {% endif %}

@@ -143,7 +143,7 @@
             {% for r in detailed %}
               <tr class="hover:bg-gray-50">
                 <td class="p-3">
-                  <p class="font-medium text-gray-800">{{ r.user.get_full_name|default:r.user.username }}</p>
+                  <p class="font-medium text-gray-800">{{ r.user.get_full_name|default:r.user.username|colab:r.user }}</p>
                   <p class="text-xs text-gray-500 truncate max-w-[180px]">{{ r.user.email }}</p>
                 </td>
                 <td class="p-3">{{ r.sector.name|default:'—' }}</td>

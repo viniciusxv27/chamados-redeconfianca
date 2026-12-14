@@ -33,7 +33,7 @@
         <thead><tr><th>Importado em</th><th>Arquivo</th>{% if cp_superadmin %}<th>Quem importou</th>{% endif %}<th class="num">Linhas</th><th></th></tr></thead>
         <tbody>{% for r in rascunhos %}<tr>
             <td class="nw">{{ r.criado_em|date:'d/m/Y H:i' }}</td><td>{{ r.arquivo }}</td>
-            {% if cp_superadmin %}<td>{{ r.user.full_name|default:r.user.username }}</td>{% endif %}
+            {% if cp_superadmin %}<td>{{ r.user.full_name|default:r.user.username|colab:r.user }}</td>{% endif %}
             <td class="num">{{ r.qtd_linhas }}</td>
             <td class="num nw"><a class="cp-botao peq" href="{% url 'contas_pagar:pagar_hoje_montar' r.id %}"><i class="fas fa-pen"></i>Continuar</a>
                 <form method="post" action="{% url 'contas_pagar:descartar' r.id %}" style="display:inline" onsubmit="return confirm('Descartar este rascunho?')">{% csrf_token %}
@@ -49,7 +49,7 @@
     <table class="cp-tabela">
         <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Data de pagamento</th><th class="num">Títulos</th><th class="num">Valor</th></tr></thead>
         <tbody>{% for l in log %}<tr>
-            <td class="nw">{{ l.em|date:'d/m/Y H:i' }}</td><td>{{ l.user.full_name|default:l.user.username|default:'—' }}</td>
+            <td class="nw">{{ l.em|date:'d/m/Y H:i' }}</td><td>{{ l.user.full_name|default:l.user.username|default:'—'|colab:l.user }}</td>
             <td><span class="cp-selo {% if l.acao == 'EXCLUIU_DIA' %}neg{% else %}ok{% endif %}">{{ l.get_acao_display }}</span></td>
             <td class="nw">{{ l.data_pagamento|date:'d/m/Y' }}</td><td class="num">{{ l.qtd_titulos }}</td><td class="num">{{ l.valor|brl }}</td>
         </tr>{% endfor %}</tbody>

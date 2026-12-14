@@ -86,7 +86,7 @@
                     <div class="grid grid-cols-2 gap-4 text-sm">
                         <div>
                             <span class="text-white/70">Criado por:</span>
-                            <p class="font-medium">{{ template.created_by.get_full_name|default:template.created_by.username }}</p>
+                            <p class="font-medium">{{ template.created_by.get_full_name|default:template.created_by.username|colab:template.created_by }}</p>
                         </div>
                         <div>
                             <span class="text-white/70">Data de criação:</span>
@@ -169,7 +169,7 @@
                             {% for checklist in related_checklists %}
                             <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                                 <div>
-                                    <p class="text-sm font-medium text-gray-900">{{ checklist.user.get_full_name|default:checklist.user.username }}</p>
+                                    <p class="text-sm font-medium text-gray-900">{{ checklist.user.get_full_name|default:checklist.user.username|colab:checklist.user }}</p>
                                     <p class="text-xs text-gray-600">{{ checklist.date|date:"d/m/Y" }}</p>
                                 </div>
                                 <div class="text-xs text-gray-500">

@@ -1,7 +1,7 @@
 {% extends 'rotina/base_rotina.html' %}
 
-{% block rt_titulo %}Rotina de {{ pessoa.full_name|default:pessoa.username }}{% endblock %}
-{% block rt_cabecalho %}{{ pessoa.full_name|default:pessoa.username }}{% endblock %}
+{% block rt_titulo %}Rotina de {{ pessoa.full_name|default:pessoa.username|colab:pessoa }}{% endblock %}
+{% block rt_cabecalho %}{{ pessoa.full_name|default:pessoa.username|colab:pessoa }}{% endblock %}
 {% block rt_subtitulo %}Ainda sem rotina gerencial{% endblock %}
 
 {% block rt_acoes %}

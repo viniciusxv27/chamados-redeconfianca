@@ -69,7 +69,7 @@ url_branding, url_fundo, aplicar_fundo, url_portal, url_sair, e_visitante.
             </div>
             <p class="text-[11px] text-gray-500 truncate">
                 {{ reuniao.inicio|date:'d/m/Y H:i' }} ·
-                {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email }}
+                {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email|colab:reuniao.organizador }}
                 <span class="text-gray-300">·</span> sem limite de tempo
             </p>
         </div>

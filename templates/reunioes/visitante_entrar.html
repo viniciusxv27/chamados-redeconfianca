@@ -15,7 +15,7 @@
                 {{ reuniao.inicio|date:'d/m/Y \à\s H:i' }}
             </p>
             <p class="text-xs text-gray-400 mt-0.5">
-                Organizada por {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email }}
+                Organizada por {{ reuniao.organizador.get_full_name|default:reuniao.organizador.email|colab:reuniao.organizador }}
             </p>
         </div>
 

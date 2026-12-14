@@ -92,7 +92,7 @@
                     {% for p in equipe %}<span><i class="fas fa-id-badge"></i>{{ p.nome }} <small>{{ p.como }} · {{ p.horarios|join:", " }}</small></span>{% endfor %}
                     {% if equipe and alerta.tipo == 'FORA_HORARIO' %}<small class="ca-nota">Com gente da equipe de ponto batido, é muito provável que seja ela.</small>{% endif %}</dd>{% endif %}
                 {% if medidas %}<dt>O que o detector mediu</dt><dd><ul class="ca-medidas">{% for rotulo, v in medidas %}<li><span>{{ rotulo }}</span><b>{% if v is True %}sim{% elif v is False %}não{% else %}{{ v }}{% endif %}</b></li>{% endfor %}</ul></dd>{% endif %}
-                {% if alerta.tratado_por %}<dt>Tratado por</dt><dd>{{ alerta.tratado_por.get_full_name }} em {{ alerta.tratado_em|date:"d/m/Y H:i" }}{% if alerta.motivo_falso %} · {{ alerta.get_motivo_falso_display }}{% endif %}</dd>{% endif %}
+                {% if alerta.tratado_por %}<dt>Tratado por</dt><dd>{{ alerta.tratado_por.get_full_name|colab:alerta.tratado_por }} em {{ alerta.tratado_em|date:"d/m/Y H:i" }}{% if alerta.motivo_falso %} · {{ alerta.get_motivo_falso_display }}{% endif %}</dd>{% endif %}
             </dl>
             <p class="ca-aviso-humano"><i class="fas fa-user-check"></i>A análise aponta movimento suspeito, não culpados. Confira o vídeo antes de falar com alguém.</p>
             <form method="post" id="caDecisao">{% csrf_token %}

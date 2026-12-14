@@ -72,7 +72,7 @@
                                 {% endif %}
                             </div>
                             <div class="ml-4">
-                                <h3 class="text-lg font-medium text-gray-900">{{ manager.user.get_full_name|default:manager.user.email }}</h3>
+                                <h3 class="text-lg font-medium text-gray-900">{{ manager.user.get_full_name|default:manager.user.email|colab:manager.user }}</h3>
                                 <p class="text-sm text-gray-500">{{ manager.user.email }}</p>
                                 {% if manager.user.sector %}
                                 <p class="text-xs text-gray-400">

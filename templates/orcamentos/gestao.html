@@ -29,7 +29,7 @@
             {% if b.status == 'ATIVA' %}<span class="orc-chip bg-emerald-100 text-emerald-700">Ativa</span>
             {% elif b.status == 'RASCUNHO' %}<span class="orc-chip bg-amber-100 text-amber-700">Aguardando conferência</span>
             {% else %}<span class="orc-chip bg-gray-100 text-gray-600">Encerrada</span>{% endif %}</p>
-          <p class="text-xs text-gray-500">{{ b.loja.name|default:"loja a escolher" }} · {{ b.arquivo_nome }} · {{ b.criado_em|date:"d/m/Y H:i" }}{% if b.importado_por %} · {{ b.importado_por.get_full_name }}{% endif %}</p>
+          <p class="text-xs text-gray-500">{{ b.loja.name|default:"loja a escolher" }} · {{ b.arquivo_nome }} · {{ b.criado_em|date:"d/m/Y H:i" }}{% if b.importado_por %} · {{ b.importado_por.get_full_name|colab:b.importado_por }}{% endif %}</p>
           {% if b.status != 'RASCUNHO' %}
           <p class="text-xs text-gray-500 mt-0.5">{{ b.importados }} contatos · {{ b.duplicados }} repetidos e {{ b.invalidos }} sem número válido ficaram de fora</p>
           {% with total=b.novos|add:b.trabalhados|add:b.descartados %}{% if total %}

@@ -171,7 +171,7 @@
                             <td class="px-4 py-2.5"><span class="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 mr-1">{{ l.get_alvo_display }}</span><span class="text-gray-700">{{ l.alvo_label }}</span></td>
                             <td class="px-4 py-2.5"><span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">{{ l.get_nivel_display }}</span></td>
                             <td class="px-4 py-2.5 text-gray-400 text-xs">
-                                {{ l.criado_em|date:"d/m/Y" }}{% if l.criado_por %}<br>por {{ l.criado_por.full_name }}{% endif %}
+                                {{ l.criado_em|date:"d/m/Y" }}{% if l.criado_por %}<br>por {{ l.criado_por.full_name|colab:l.criado_por }}{% endif %}
                             </td>
                             <td class="px-4 py-2.5 text-right">
                                 <form method="post" action="{% url 'drive:pasta_liberada_excluir' l.id %}"

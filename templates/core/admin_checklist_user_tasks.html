@@ -183,7 +183,7 @@
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
                             {% if task.reviewed_by %}
-                                <div class="text-sm text-gray-900">{{ task.reviewed_by.get_full_name }}</div>
+                                <div class="text-sm text-gray-900">{{ task.reviewed_by.get_full_name|colab:task.reviewed_by }}</div>
                                 {% if task.reviewed_at %}
                                 <div class="text-xs text-gray-500">{{ task.reviewed_at|date:"d/m H:i" }}</div>
                                 {% endif %}

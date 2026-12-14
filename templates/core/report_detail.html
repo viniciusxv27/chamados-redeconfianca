@@ -81,7 +81,7 @@
                                     <span class="font-medium text-gray-500">Responsável:</span>
                                     <p class="text-gray-900">
                                         {% if report.assigned_to %}
-                                            {{ report.assigned_to.full_name }}
+                                            {{ report.assigned_to.full_name|colab:report.assigned_to }}
                                         {% else %}
                                             <span class="text-gray-500 italic">Não atribuída</span>
                                         {% endif %}
@@ -109,7 +109,7 @@
                                             <span class="text-xs font-medium text-gray-600">{{ comment.user.first_name.0 }}{{ comment.user.last_name.0 }}</span>
                                         </div>
                                         <div>
-                                            <p class="font-medium text-gray-900">{{ comment.user.full_name }}</p>
+                                            <p class="font-medium text-gray-900">{{ comment.user.full_name|colab:comment.user }}</p>
                                             <p class="text-xs text-gray-500">{{ comment.created_at|date:"d/m/Y às H:i" }}</p>
                                         </div>
                                     </div>

@@ -5,7 +5,7 @@ expirado". Discordância volta para o gerente: contesta (Sim) ou mantém o Não.
 {% endcomment %}
 <div class="rounded-md border border-gray-300 bg-gray-50 px-2 py-1 text-gray-700">
     <span class="font-semibold"><i class="fas fa-hand mr-1"></i>Não do gerente:</span> {{ resp.justificativa }}
-    <span class="block text-gray-500">por {{ resp.preenchido_por.full_name|default:"—" }} em {{ resp.atualizado_em|date:"d/m H:i" }}{% if papel != 'cn' and not contestation_blocked %} · <button type="button" class="underline hover:text-gray-800" onclick="desfazerNao({{ resp.exclusion_id }})">desfazer</button>{% endif %}</span>
+    <span class="block text-gray-500">por {{ resp.preenchido_por.full_name|default:"—"|colab:resp.preenchido_por }} em {{ resp.atualizado_em|date:"d/m H:i" }}{% if papel != 'cn' and not contestation_blocked %} · <button type="button" class="underline hover:text-gray-800" onclick="desfazerNao({{ resp.exclusion_id }})">desfazer</button>{% endif %}</span>
 
     {% if resp.situacao_cn == 'aguardando' %}
     <div class="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-900" data-acordo="aguardando">
@@ -40,7 +40,7 @@ expirado". Discordância volta para o gerente: contesta (Sim) ou mantém o Não.
         {% endif %}
     </div>
     {% elif resp.situacao_cn == 'de_acordo' %}
-    <div class="mt-1 text-emerald-800" data-acordo="de_acordo"><i class="fas fa-circle-check mr-1"></i>CN de acordo em {{ resp.cn_respondido_em|date:"d/m H:i" }}{% if resp.cn_respondido_por_id and resp.cn_respondido_por_id != resp.cn_id %} <span class="text-gray-500">(dado por {{ resp.cn_respondido_por.full_name|default:resp.cn_respondido_por.username }}, pelo CN)</span>{% endif %}</div>
+    <div class="mt-1 text-emerald-800" data-acordo="de_acordo"><i class="fas fa-circle-check mr-1"></i>CN de acordo em {{ resp.cn_respondido_em|date:"d/m H:i" }}{% if resp.cn_respondido_por_id and resp.cn_respondido_por_id != resp.cn_id %} <span class="text-gray-500">(dado por {{ resp.cn_respondido_por.full_name|default:resp.cn_respondido_por.username|colab:resp.cn_respondido_por }}, pelo CN)</span>{% endif %}</div>
     {% elif resp.situacao_cn == 'automatico' %}
     <div class="mt-1" data-acordo="automatico">
         <span class="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{% if resp.prazo_cn %}<i class="fas fa-clock-rotate-left"></i>De acordo automático por prazo expirado{% else %}<i class="fas fa-user-slash"></i>De acordo automático: CN não está ativo{% endif %}</span>
@@ -71,7 +71,7 @@ expirado". Discordância volta para o gerente: contesta (Sim) ou mantém o Não.
     {% elif resp.situacao_cn == 'mantido' %}
     <div class="mt-1 text-gray-700" data-acordo="mantido">
         <i class="fas fa-comment-slash mr-1"></i>CN discordou: {{ resp.cn_motivo }}<br>
-        <i class="fas fa-reply mr-1"></i><strong>Gerente manteve o Não</strong>{% if resp.mantido_por %} ({{ resp.mantido_por.full_name }}, {{ resp.mantido_em|date:"d/m H:i" }}){% endif %}: {{ resp.gerente_resposta }}
+        <i class="fas fa-reply mr-1"></i><strong>Gerente manteve o Não</strong>{% if resp.mantido_por %} ({{ resp.mantido_por.full_name|colab:resp.mantido_por }}, {{ resp.mantido_em|date:"d/m H:i" }}){% endif %}: {{ resp.gerente_resposta }}
     </div>
     {% endif %}
 </div>

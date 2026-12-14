@@ -49,7 +49,7 @@
             {% for a in my_targets|slice:":5" %}
               <li class="py-3 flex items-center justify-between">
                 <div>
-                  <p class="font-medium text-gray-800">{{ a.evaluatee.get_full_name|default:a.evaluatee.username }}</p>
+                  <p class="font-medium text-gray-800">{{ a.evaluatee.get_full_name|default:a.evaluatee.username|colab:a.evaluatee }}</p>
                   <p class="text-sm text-gray-500">Você pode aplicar feedbacks a qualquer momento</p>
                 </div>
                 <a href="{% url 'feedback:create_from_assignment' a.id %}" class="px-3 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">Aplicar</a>
@@ -58,7 +58,7 @@
             {% for u in sector_targets|slice:":5" %}
               <li class="py-3 flex items-center justify-between">
                 <div>
-                  <p class="font-medium text-gray-800">{{ u.get_full_name|default:u.username }}</p>
+                  <p class="font-medium text-gray-800">{{ u.get_full_name|default:u.username|colab:u }}</p>
                   <p class="text-sm text-gray-500">Colaborador do seu setor</p>
                 </div>
                 <a href="{% url 'feedback:create' %}?evaluatee={{ u.id }}" class="px-3 py-1.5 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700">Aplicar</a>
@@ -77,7 +77,7 @@
             {% for f in given %}
               <li class="py-3 flex items-center justify-between">
                 <div>
-                  <p class="font-medium text-gray-800">{{ f.evaluatee.get_full_name|default:f.evaluatee.username }}</p>
+                  <p class="font-medium text-gray-800">{{ f.evaluatee.get_full_name|default:f.evaluatee.username|colab:f.evaluatee }}</p>
                   <p class="text-sm text-gray-500">{{ f.data }} · Média {{ f.average_score|default:"—" }}</p>
                 </div>
                 <a href="{% url 'feedback:detail' f.id %}" class="text-sm text-indigo-600 hover:underline">Ver</a>
@@ -99,7 +99,7 @@
             {% for f in received %}
               <li class="py-3 flex items-center justify-between">
                 <div>
-                  <p class="font-medium text-gray-800">por {{ f.evaluator.get_full_name|default:f.evaluator.username }}</p>
+                  <p class="font-medium text-gray-800">por {{ f.evaluator.get_full_name|default:f.evaluator.username|colab:f.evaluator }}</p>
                   <p class="text-sm text-gray-500">{{ f.data }} · Média {{ f.average_score|default:"—" }}</p>
                 </div>
                 <a href="{% url 'feedback:detail' f.id %}" class="text-sm text-indigo-600 hover:underline">Ver</a>

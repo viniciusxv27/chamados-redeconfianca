@@ -16,7 +16,7 @@
                 </span>
                 <h2 class="text-xl font-bold text-gray-900 mt-1">{{ document.title }}</h2>
                 <p class="text-xs text-gray-400 mt-1">
-                    Criado por {{ document.created_by.full_name|default:"—" }} em {{ document.created_at|date:"d/m/Y H:i" }}
+                    Criado por {{ document.created_by.full_name|default:"—"|colab:document.created_by }} em {{ document.created_at|date:"d/m/Y H:i" }}
                 </p>
             </div>
             <div class="flex gap-2">
@@ -92,7 +92,7 @@
                 Quem ainda não assinou não recebe o popup de pendência — o documento continua
                 disponível para assinatura.
                 {% if document.obrigatoriedade_alterada_por %}
-                <span class="text-amber-700/80">Alterado por {{ document.obrigatoriedade_alterada_por.full_name }}
+                <span class="text-amber-700/80">Alterado por {{ document.obrigatoriedade_alterada_por.full_name|colab:document.obrigatoriedade_alterada_por }}
                 em {{ document.obrigatoriedade_alterada_em|date:"d/m/Y H:i" }}.</span>
                 {% endif %}
             </p>
@@ -146,7 +146,7 @@
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-medium text-gray-800 truncate">
-                        {{ sig.user.full_name }}
+                        {{ sig.user.full_name|colab:sig.user }}
                         {% if not sig.user.is_active %}
                           <span class="ml-1 text-[10px] uppercase px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 align-middle">inativo</span>
                         {% endif %}

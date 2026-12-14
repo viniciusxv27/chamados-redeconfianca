@@ -109,7 +109,7 @@
                             {% endif %}
                         </td>
                         <td class="px-4 py-2.5 text-sm text-gray-900 font-medium">
-                            {{ h.user.full_name|default:"Sistema" }}
+                            {{ h.user.full_name|default:"Sistema"|colab:h.user }}
                             {% if h.extra_data.em_nome_do_cn %}<span class="block text-xs font-normal text-gray-500">por {{ h.extra_data.para_cn_nome|default:h.extra_data.vendedor }}</span>{% endif %}
                         </td>
                         <td class="px-4 py-2.5 text-sm">

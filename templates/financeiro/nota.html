@@ -197,7 +197,7 @@
                 <p class="font-semibold">{{ e.get_tipo_display }}{% if e.tipo == '110110' %} nº {{ e.sequencia }}{% endif %}
                     {% if e.sucesso %}<span class="nfe-st nfe-AUTORIZADA ml-1">registrado</span>{% else %}<span class="nfe-st nfe-REJEITADA ml-1">recusado</span>{% endif %}</p>
                 <p class="text-xs text-gray-600 mt-0.5">{{ e.texto|truncatechars:160 }}</p>
-                <p class="text-[11px] text-gray-400 mt-0.5">{{ e.enviado_em|date:'d/m/Y H:i' }} · {{ e.enviado_por.get_full_name|default:e.enviado_por.username|default:'—' }} · {{ e.cstat }} {{ e.motivo|truncatechars:80 }}</p>
+                <p class="text-[11px] text-gray-400 mt-0.5">{{ e.enviado_em|date:'d/m/Y H:i' }} · {{ e.enviado_por.get_full_name|default:e.enviado_por.username|default:'—'|colab:e.enviado_por }} · {{ e.cstat }} {{ e.motivo|truncatechars:80 }}</p>
                 <a href="{% url 'financeiro:nota_evento_xml' e.pk %}" class="fin-link mt-1"><i class="fas fa-file-code"></i>XML do evento</a>
             </li>
             {% endfor %}

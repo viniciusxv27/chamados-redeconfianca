@@ -58,7 +58,7 @@
         {% for c in r.abertas %}
         <div class="mg-divergencia">
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px">
-                <b>{{ c.get_categoria_display }} · contada em {{ c.data|date:'d/m' }}{% if c.itens_contados %} · {{ c.itens_contados }} ite{{ c.itens_contados|pluralize:"m,ns" }}{% endif %}{% if c.feito_por %} por {{ c.feito_por.get_full_name }}{% endif %}</b>
+                <b>{{ c.get_categoria_display }} · contada em {{ c.data|date:'d/m' }}{% if c.itens_contados %} · {{ c.itens_contados }} ite{{ c.itens_contados|pluralize:"m,ns" }}{% endif %}{% if c.feito_por %} por {{ c.feito_por.get_full_name|colab:c.feito_por }}{% endif %}</b>
                 <span class="mg-selo bloqueada"><i class="fas fa-lock"></i>{{ c.divergencias }} divergência{{ c.divergencias|pluralize }}</span>
             </div>
             {% if c.observacao %}<div class="mg-resumo" style="margin-top:4px">“{{ c.observacao }}”</div>{% endif %}

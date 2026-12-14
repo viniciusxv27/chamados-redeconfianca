@@ -156,13 +156,13 @@
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-indigo-600">Criado por:</span>
-                                    <span class="font-medium text-indigo-800">{{ activity.created_by.get_full_name|default:activity.created_by.username }}</span>
+                                    <span class="font-medium text-indigo-800">{{ activity.created_by.get_full_name|default:activity.created_by.username|colab:activity.created_by }}</span>
                                 </div>
                                 <div class="flex justify-between">
                                     <span class="text-indigo-600">Responsável atual:</span>
                                     <span class="font-medium text-indigo-800">
                                         {% if activity.responsible_user %}
-                                            {{ activity.responsible_user.get_full_name|default:activity.responsible_user.username }}
+                                            {{ activity.responsible_user.get_full_name|default:activity.responsible_user.username|colab:activity.responsible_user }}
                                         {% else %}
                                             Não atribuído
                                         {% endif %}

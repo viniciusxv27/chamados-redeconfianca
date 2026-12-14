@@ -60,7 +60,7 @@
             <td class="text-xs text-gray-600 whitespace-nowrap">{{ b.titulo.loja.name|default:"—" }}</td>
             <td class="text-xs whitespace-nowrap">{{ b.conta.nome }}<span class="block text-gray-500">{{ b.get_forma_display }}</span></td>
             <td class="text-right tabular font-bold whitespace-nowrap" data-v="{{ b.total|unlocalize }}">{{ b.total|brl_zero }}{% if b.juros or b.multa %}<span class="block text-[11px] text-rose-600 font-normal">+{{ b.juros|add:b.multa|brl_zero }}</span>{% endif %}</td>
-            <td class="text-xs text-gray-500 whitespace-nowrap">{{ b.criado_por.get_full_name|default:"—" }}<span class="block">{{ b.criado_em|date:"d/m H:i" }}</span></td>
+            <td class="text-xs text-gray-500 whitespace-nowrap">{{ b.criado_por.get_full_name|default:"—"|colab:b.criado_por }}<span class="block">{{ b.criado_em|date:"d/m H:i" }}</span></td>
             <td class="text-right whitespace-nowrap text-xs fin-td-acoes">
                 <div class="fin-acoes-linha">
                 {% if b.comprovante %}<a href="{% url 'financeiro:anexo' 'baixa' b.id %}" target="_blank" rel="noopener" class="fin-acao" title="Comprovante"><i class="fas fa-paperclip"></i><span class="sm:hidden">comprovante</span></a>{% endif %}

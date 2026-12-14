@@ -153,12 +153,12 @@
                 </div>
                 <p class="text-xs text-orange-100/90 mt-2 flex items-center gap-1.5"><i class="fas fa-info-circle"></i> Prioriza a transcrição bruta/completa salva; se não existir, tenta o áudio.</p>
                 {% if not is_owner %}
-                <p class="text-xs text-orange-100/90 mt-1 flex items-center gap-1.5"><i class="fas fa-user-shield"></i> Acesso SUPERADMIN para reprocessamento da transcrição de {{ transcription.owner.get_full_name|default:transcription.owner.username }}.</p>
+                <p class="text-xs text-orange-100/90 mt-1 flex items-center gap-1.5"><i class="fas fa-user-shield"></i> Acesso SUPERADMIN para reprocessamento da transcrição de {{ transcription.owner.get_full_name|default:transcription.owner.username|colab:transcription.owner }}.</p>
                 {% endif %}
                 {% else %}
                 <div class="inline-flex items-center gap-2 px-3 py-2 bg-white/15 text-white text-sm rounded-lg border border-white/25 backdrop-blur-sm">
                     <i class="fas fa-eye"></i>
-                    <span>Compartilhada por <strong>{{ transcription.owner.get_full_name|default:transcription.owner.username }}</strong> · somente leitura</span>
+                    <span>Compartilhada por <strong>{{ transcription.owner.get_full_name|default:transcription.owner.username|colab:transcription.owner }}</strong> · somente leitura</span>
                 </div>
                 {% endif %}
             </div>
@@ -429,7 +429,7 @@
                                 <div class="mt-2 relative" data-atribuir="{{ task.pk }}">
                                     <p class="text-xs text-gray-500 min-w-0 break-words">
                                         <i class="fas fa-user mr-1 text-emerald-500"></i>Responsável:
-                                        <span class="font-medium text-gray-700" data-responsavel>{% if task.assigned_to %}{{ task.assigned_to.get_full_name|default:task.assigned_to.username }}{% else %}—{% endif %}</span>
+                                        <span class="font-medium text-gray-700" data-responsavel>{% if task.assigned_to %}{{ task.assigned_to.get_full_name|default:task.assigned_to.username|colab:task.assigned_to }}{% else %}—{% endif %}</span>
                                     </p>
                                     {% if pode_atribuir_tarefas %}
                                     <input type="search" autocomplete="off" data-busca-pessoa

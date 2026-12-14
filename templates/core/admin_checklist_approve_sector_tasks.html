@@ -118,7 +118,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm text-gray-900">{{ task.created_by.get_full_name }}</div>
+                                    <div class="text-sm text-gray-900">{{ task.created_by.get_full_name|colab:task.created_by }}</div>
                                     <div class="text-xs text-gray-500">{{ task.created_at|date:"d/m/Y H:i" }}</div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">

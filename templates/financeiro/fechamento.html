@@ -157,7 +157,7 @@
     </div>
     {% if l.f.observacao %}<p class="px-4 pb-3 text-sm text-gray-600"><i class="far fa-comment mr-1"></i>{{ l.f.observacao }}</p>{% endif %}
     {% endif %}
-    {% if l.f %}<p class="fch-quem px-4 pb-3">Atualizado {{ l.f.atualizado_em|date:"d/m H:i" }}{% if l.f.atualizado_por %} por {{ l.f.atualizado_por.get_full_name }}{% endif %}</p>{% endif %}
+    {% if l.f %}<p class="fch-quem px-4 pb-3">Atualizado {{ l.f.atualizado_em|date:"d/m H:i" }}{% if l.f.atualizado_por %} por {{ l.f.atualizado_por.get_full_name|colab:l.f.atualizado_por }}{% endif %}</p>{% endif %}
 </section>
 {% endfor %}
 </div>

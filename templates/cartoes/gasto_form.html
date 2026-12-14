@@ -15,7 +15,7 @@
       <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2">
         <i class="fas fa-plus-circle text-purple-600"></i> Lançar gasto
       </h1>
-      <p class="text-sm text-gray-600 mt-1">{{ cartao.get_bandeira_display }} ••••{{ cartao.last4 }} — {{ cartao.responsavel.get_full_name|default:cartao.responsavel.email }}</p>
+      <p class="text-sm text-gray-600 mt-1">{{ cartao.get_bandeira_display }} ••••{{ cartao.last4 }} — {{ cartao.responsavel.get_full_name|default:cartao.responsavel.email|colab:cartao.responsavel }}</p>
     </div>
 
     <form id="gasto-form" method="post" action="{% url 'cartoes:gasto_create' cartao.pk %}" enctype="multipart/form-data" class="p-6 space-y-6">

@@ -266,7 +266,7 @@
                                         <div class="flex-1 min-w-0">
                                             <div class="flex justify-between items-center">
                                                 <div>
-                                                    <p class="font-medium text-gray-900">{{ user.get_full_name|default:user.username }}</p>
+                                                    <p class="font-medium text-gray-900">{{ user.get_full_name|default:user.username|colab:user }}</p>
                                                     {% if user.email %}
                                                     <p class="text-sm text-gray-500">{{ user.email }}</p>
                                                     {% endif %}

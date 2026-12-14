@@ -110,10 +110,10 @@
                     <td>{% if r.padrao %}<span class="rn-letra rn-letra-sm rn-letra-{{ r.padrao }}">{{ r.padrao }}</span>{% else %}—{% endif %}</td>
                     <td class="num font-bold">{% if r.valor_estimado is not None %}R$ {{ r.valor_estimado|floatformat:"2g" }}{% else %}—{% endif %}</td>
                     <td><span class="rn-sit rn-sit-{{ r.situacao.0 }}">{{ r.situacao.1 }}</span></td>
-                    <td>{% if r.aprovacao_por %}{{ r.aprovacao_por.full_name|default:r.aprovacao_por.username }}<span class="fraco">{{ r.aprovacao_em|date:"d/m/Y H:i" }}</span>{% else %}—{% endif %}</td>
+                    <td>{% if r.aprovacao_por %}{{ r.aprovacao_por.full_name|default:r.aprovacao_por.username|colab:r.aprovacao_por }}<span class="fraco">{{ r.aprovacao_em|date:"d/m/Y H:i" }}</span>{% else %}—{% endif %}</td>
                     <td>{% if r.chamado_id %}<a href="/tickets/{{ r.chamado_id }}/" class="hover:underline" style="color:#6B21A8">#{{ r.chamado_id }}</a>{% else %}—{% endif %}</td>
                     <td class="font-mono">{{ r.numero_venda|default:"—" }}</td>
-                    <td>{% if r.recebido_em %}{{ r.recebido_por.full_name|default:"—" }}<span class="fraco">{{ r.recebido_em|date:"d/m/Y H:i" }}</span>{% if r.recebimento_obs %}<span class="fraco">{{ r.recebimento_obs|truncatechars:60 }}</span>{% endif %}{% else %}—{% endif %}</td>
+                    <td>{% if r.recebido_em %}{{ r.recebido_por.full_name|default:"—"|colab:r.recebido_por }}<span class="fraco">{{ r.recebido_em|date:"d/m/Y H:i" }}</span>{% if r.recebimento_obs %}<span class="fraco">{{ r.recebimento_obs|truncatechars:60 }}</span>{% endif %}{% else %}—{% endif %}</td>
                 </tr>
                 {% endfor %}
             </tbody>

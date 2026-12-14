@@ -91,12 +91,12 @@ Não tem link em menu nenhum de propósito — quem não é SUPERADMIN recebe 40
                     {% for a in acessos %}
                     <tr class="hover:bg-gray-50">
                         <td class="px-4 py-2.5">
-                            <p class="font-medium text-gray-800">{{ a.user.full_name }}</p>
+                            <p class="font-medium text-gray-800">{{ a.user.full_name|colab:a.user }}</p>
                             <p class="text-xs text-gray-400">{{ a.user.sector.name|default:'—' }}</p>
                         </td>
                         <td class="px-4 py-2.5 text-gray-600 text-xs">{{ a.motivo|default:'—' }}</td>
                         <td class="px-4 py-2.5 text-gray-400 text-xs">
-                            {{ a.criado_em|date:"d/m/Y" }}{% if a.liberado_por %}<br>por {{ a.liberado_por.full_name }}{% endif %}
+                            {{ a.criado_em|date:"d/m/Y" }}{% if a.liberado_por %}<br>por {{ a.liberado_por.full_name|colab:a.liberado_por }}{% endif %}
                         </td>
                         <td class="px-4 py-2.5 text-right">
                             <form method="post" onsubmit="return confirm('Tirar o acesso à autoria de {{ a.user.full_name|escapejs }}?');">

@@ -108,7 +108,7 @@
                         <td class="px-4 py-2.5 text-sm text-gray-700">{{ c.exclusion.pilar|default:'-' }}</td>
                         <td class="px-4 py-2.5 text-sm text-right text-gray-900">R$ {{ c.exclusion.receita|floatformat:2 }}</td>
                         <td class="px-4 py-2.5 text-sm text-gray-700">{{ c.get_status_display }}</td>
-                        <td class="px-4 py-2.5 text-sm text-gray-700">{{ c.reviewed_by.full_name|default:'-' }}</td>
+                        <td class="px-4 py-2.5 text-sm text-gray-700">{{ c.reviewed_by.full_name|default:'-'|colab:c.reviewed_by }}</td>
                         <td class="px-4 py-2.5 text-sm text-gray-700">{{ c.reviewed_at|date:"d/m/Y H:i"|default:'-' }}</td>
                     </tr>
                     {% endfor %}

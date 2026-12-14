@@ -83,7 +83,7 @@
                 <strong>Tamanho:</strong> {{ file.file_size_formatted }}
             </div>
             <div>
-                <strong>Enviado por:</strong> {{ file.uploaded_by.full_name }}
+                <strong>Enviado por:</strong> {{ file.uploaded_by.full_name|colab:file.uploaded_by }}
             </div>
             <div>
                 <strong>Data:</strong> {{ file.created_at|date:"d/m/Y H:i" }}

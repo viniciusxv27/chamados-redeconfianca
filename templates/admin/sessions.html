@@ -91,7 +91,7 @@
                                 </div>
                                 <div class="ml-3">
                                     <div class="text-sm font-medium text-gray-900">
-                                        {{ session.user.get_full_name|default:session.user.email }}
+                                        {{ session.user.get_full_name|default:session.user.email|colab:session.user }}
                                         {% if session.is_current %}
                                         <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700">Você</span>
                                         {% endif %}

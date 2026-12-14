@@ -102,7 +102,7 @@
                             <span class="text-gray-400 text-xs">{{ r.realizada_em|date:"H:i" }}</span>
                         </td>
                         <td class="px-3 py-2.5">
-                            <span class="text-gray-800">{{ r.realizada_por.full_name|default:"—" }}</span>
+                            <span class="text-gray-800">{{ r.realizada_por.full_name|default:"—"|colab:r.realizada_por }}</span>
                             {% if r.realizada_por.job_title %}
                             <span class="block text-xs text-gray-400">{{ r.realizada_por.job_title }}</span>
                             {% endif %}

@@ -12,7 +12,7 @@
     </p>
     <p class="text-xs text-gray-500 break-words">
       {% if m.colaborador %}{% if m.tipo == 'DEVOLUCAO' %}de{% else %}para{% endif %} <a href="{% url 'uniformes:colaborador' m.colaborador_id %}" class="text-sky-700 hover:underline">{{ m.colaborador.get_full_name|default:m.colaborador.email }}</a>{% if m.colaborador.sector %} ({{ m.colaborador.sector.name }}){% endif %} · {% endif %}
-      lançado por {{ m.registrado_por.get_full_name|default:m.registrado_por.email|default:'—' }} em {{ m.registrado_em|date:'d/m/Y H:i' }}
+      lançado por {{ m.registrado_por.get_full_name|default:m.registrado_por.email|default:'—'|colab:m.registrado_por }} em {{ m.registrado_em|date:'d/m/Y H:i' }}
       {% if m.tipo == 'RETIRADA' %} · entrega: {% if m.data %}{{ m.data|date:'d/m/Y' }}{% else %}<span class="text-amber-600">sem data</span>{% endif %}{% elif m.data and m.tipo != 'AJUSTE' %} · data: {{ m.data|date:'d/m/Y' }}{% endif %}
       {% if m.nota_fiscal %} · NF {{ m.nota_fiscal }}{% endif %}
     </p>

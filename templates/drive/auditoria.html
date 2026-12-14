@@ -28,7 +28,7 @@
                 {% for l in pagina %}
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-2 text-gray-500 whitespace-nowrap">{{ l.criado_em|date:'d/m/Y H:i:s' }}</td>
-                    <td class="px-4 py-2 text-gray-700 whitespace-nowrap">{{ l.user.full_name|default:'—' }}</td>
+                    <td class="px-4 py-2 text-gray-700 whitespace-nowrap">{{ l.user.full_name|default:'—'|colab:l.user }}</td>
                     <td class="px-4 py-2"><span class="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{{ l.get_acao_display }}</span></td>
                     <td class="px-4 py-2 text-gray-700 max-w-[220px] truncate" title="{{ l.file_name }}">{{ l.file_name|default:'—' }}{% if l.detalhe %} <span class="text-gray-400">· {{ l.detalhe }}</span>{% endif %}</td>
                     <td class="px-4 py-2 text-gray-500 whitespace-nowrap">{{ l.sector.name|default:'—' }}</td>

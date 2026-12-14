@@ -20,7 +20,7 @@
         </div>
         <div><button class="d1-botao primario"><i class="fas fa-check"></i>Salvar</button></div>
     </form>
-    {% if cfg.atualizado_por %}<p class="sub" style="margin:10px 0 0">Última alteração por {{ cfg.atualizado_por.full_name|default:cfg.atualizado_por.username }} em {{ cfg.atualizado_em|date:"d/m/Y H:i" }}.</p>{% endif %}
+    {% if cfg.atualizado_por %}<p class="sub" style="margin:10px 0 0">Última alteração por {{ cfg.atualizado_por.full_name|default:cfg.atualizado_por.username|colab:cfg.atualizado_por }} em {{ cfg.atualizado_em|date:"d/m/Y H:i" }}.</p>{% endif %}
 </section>
 
 <section class="d1-cartao">

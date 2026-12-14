@@ -109,7 +109,7 @@
                         </div>
                     {% endif %}
                     <div>
-                        <p class="font-medium text-gray-900">{{ user.full_name }}</p>
+                        <p class="font-medium text-gray-900">{{ user.full_name|colab:user }}</p>
                         <p class="text-sm text-gray-600">{{ user.get_hierarchy_display }}</p>
                     </div>
                 </div>

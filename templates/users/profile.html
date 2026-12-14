@@ -42,7 +42,7 @@
                         </button>
                     </div>
                     <div class="min-w-0">
-                        <h1 class="text-2xl sm:text-3xl font-bold leading-tight truncate">{{ user.full_name }}</h1>
+                        <h1 class="text-2xl sm:text-3xl font-bold leading-tight truncate">{{ user.full_name|colab:user }}</h1>
                         <p class="rc-hero-suave text-sm sm:text-base truncate">{{ user.get_hierarchy_display }}{% if user.sector %} · {{ user.sector.name }}{% endif %}</p>
                         {% if user.email %}<p class="rc-hero-suave text-xs truncate mt-0.5"><i class="fas fa-envelope mr-1"></i>{{ user.email }}</p>{% endif %}
                     </div>

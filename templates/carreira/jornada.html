@@ -231,7 +231,7 @@
     {% if modo_superadmin %}
     <div class="mb-3 flex flex-wrap items-center gap-2 text-sm pg-entra">
         <a href="{% url 'carreira:painel' %}" class="pg-botao inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"><i class="fas fa-arrow-left text-xs"></i>Painel do Plano de Carreira</a>
-        <span class="text-gray-500">Você está vendo a jornada de <strong>{{ pessoa.full_name }}</strong> como SUPERADMIN (com os números do comitê).</span>
+        <span class="text-gray-500">Você está vendo a jornada de <strong>{{ pessoa.full_name|colab:pessoa }}</strong> como SUPERADMIN (com os números do comitê).</span>
     </div>
     {% endif %}
 
@@ -245,7 +245,7 @@
                         <span class="pg-avatar-nivel"><i class="fas {% if pleno %}fa-crown{% else %}fa-seedling{% endif %}"></i></span></div>
                     <div class="min-w-0">
                         <p class="text-xs uppercase tracking-widest opacity-80 font-semibold">Plano de Carreira</p>
-                        <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight truncate">{% if eu_mesmo %}Olá, {{ pessoa.first_name|title }}!{% else %}{{ pessoa.full_name }}{% endif %}</h1>
+                        <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight truncate">{% if eu_mesmo %}Olá, {{ pessoa.first_name|title }}!{% else %}{{ pessoa.full_name|colab:pessoa }}{% endif %}</h1>
                         <p class="text-sm opacity-90 truncate">{% if pessoa.sector %}{{ pessoa.sector.name }} · {% endif %}{{ pessoa.job_title|default:"Consultor"|title }}</p>
                     </div>
                 </div>
