@@ -34,6 +34,12 @@ ABAS = [('dashboard', 'Dashboard', 'fa-gauge-high', None), ('lojas', 'Lojas & Se
         ('desligamentos', 'Desligamentos', 'fa-user-xmark', 'desligamentos.gerenciar'),
         ('mensagens', 'Mensagens', 'fa-comment-dots', None),
         ('popups', 'Popups', 'fa-bullhorn', 'popups.gerenciar')]
+# Grupos do menu superior (13/12/2026: a fila de 12 abas iguais confundia). Só agrupa; quem vê o quê
+# continua sendo ABAS + permissão.
+GRUPOS_ABAS = [('Visão geral', ('dashboard',)),
+               ('Pessoas e logins', ('lojas', 'colaboradores', 'pendentes', 'liberados', 'quadro')),
+               ('Atendimento', ('chamados', 'solicitacoes', 'mensagens', 'popups')),
+               ('Controle', ('historico', 'desligamentos'))]
 ETAPAS = [(1, 'Criação do GEFAC'), (2, 'Login inicial'), (3, 'Academia V'), (4, 'Liberação e envio')]
 CHAVES_TELA = [f[0] for f in FUNCOES]
 
@@ -60,7 +66,11 @@ def _ctx(request, aba, **extra):
             status=Colaborador.ATIVO, desligamento_em__lte=timezone.localdate()).count() + contadores['inativados']
     sv.garantir_modelos()
     extra.setdefault('modelos', ModeloMensagem.objects.all())
-    return dict(aba=aba, abas=abas, p=perms, e_superadmin=e_superadmin(u), contadores=contadores, **extra)
+    por_chave = {a[0]: a for a in abas}
+    grupos_abas = [(rotulo, [por_chave[c] for c in chaves if c in por_chave]) for rotulo, chaves in GRUPOS_ABAS]
+    grupos_abas = [g for g in grupos_abas if g[1]]
+    return dict(aba=aba, abas=abas, grupos_abas=grupos_abas, p=perms, e_superadmin=e_superadmin(u),
+                contadores=contadores, **extra)
 
 
 def lojas_do_acess():

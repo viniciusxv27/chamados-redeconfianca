@@ -1,0 +1,107 @@
+{% comment %}
+Menu superior dos módulos (Ponto, Vendas, Acess, Visão SAP) — 13/12/2026.
+
+Pedido: "esse menu superior horizontal ficou péssimo, melhore visualmente para não ser confuso".
+Em vez de uma fila longa de abas iguais, os itens vêm em grupos com rótulo (ex.: "Para mim",
+"Equipe"), separados por um traço; o item aberto fica numa pílula cheia na cor do módulo.
+No computador os grupos quebram linha quando não cabem; no celular a fila rola de lado, com
+o item aberto já centralizado e uma sombra na borda avisando que tem mais.
+
+Uso (uma vez por página, logo antes do <nav class="mm-nav">):
+    {% include 'core/_menu_modulo.html' %}
+    <nav class="mm-nav" style="--mm-cor:#0891B2;--mm-suave:#ECFEFF" aria-label="…">
+      <div class="mm-trilho">
+        <div class="mm-grupo"><span class="mm-rotulo">Para mim</span><div class="mm-itens">
+          <a class="mm-item mm-ativo" aria-current="page" href="…"><i class="fas fa-…"></i><span>…</span></a>
+        </div></div>
+      </div>
+    </nav>
+Um grupo só (quem vê pouca coisa) não mostra rótulo. Contadores: <span class="mm-n">3</span>.
+{% endcomment %}
+<style>
+    .mm-nav { --mm-cor:#4F46E5; --mm-suave:#EEF2FF; position:relative; margin-top:1rem; padding-bottom:.85rem; }
+    .mm-trilho { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.6rem 0; }
+    .mm-grupo { display:flex; flex-direction:column; gap:.3rem; padding:0 .9rem; border-left:1px solid #E5E7EB; min-width:0; }
+    .mm-grupo:first-child { padding-left:0; border-left:0; }
+    /* Computador: o grupo que desce para a linha de baixo não começa com o traço — o traço de quem
+       abre a linha fica fora da área visível (margem negativa + overflow escondido). */
+    @media (min-width: 768px) {
+        .mm-nav { overflow:hidden; }
+        .mm-trilho { margin-left:-.9rem; }
+        .mm-grupo, .mm-grupo:first-child { padding-left:.9rem; padding-right:0; margin-right:.9rem; border-left:1px solid #E5E7EB; }
+    }
+    .mm-rotulo { font-size:10px; line-height:1; font-weight:700; text-transform:uppercase; letter-spacing:.09em;
+                 color:#9CA3AF; padding-left:.2rem; white-space:nowrap; }
+    /* Um grupo só: o rótulo não acrescenta nada. */
+    .mm-nav:not(:has(.mm-grupo + .mm-grupo)) .mm-rotulo { display:none; }
+    .mm-itens { display:flex; flex-wrap:wrap; gap:.25rem; }
+    .mm-nav .mm-item { position:relative; display:inline-flex; align-items:center; gap:.45rem; padding:.42rem .75rem;
+                       border-radius:.6rem; font-size:.8125rem; font-weight:500; line-height:1.25rem; color:#4B5563;
+                       white-space:nowrap; background:transparent; border:1px solid transparent;
+                       transition:background-color .15s, color .15s, box-shadow .15s; }
+    .mm-nav .mm-item i { width:1rem; text-align:center; font-size:.8rem; color:#9CA3AF; transition:color .15s; }
+    .mm-nav .mm-item:hover { background:var(--mm-suave); color:#111827; }
+    .mm-nav .mm-item:hover i { color:var(--mm-cor); }
+    .mm-nav .mm-item:focus-visible { outline:2px solid var(--mm-cor); outline-offset:2px; }
+    .mm-nav .mm-item.mm-ativo { background:var(--mm-cor); color:#fff; font-weight:600;
+                                box-shadow:0 4px 12px -4px var(--mm-cor); }
+    .mm-nav .mm-item.mm-ativo i { color:#fff; }
+    .mm-nav .mm-item::after { content:none !important; }
+    .mm-n { display:inline-flex; align-items:center; justify-content:center; min-width:1.15rem; height:1.15rem;
+            padding:0 .3rem; border-radius:999px; font-size:10px; font-weight:700; background:#EF4444; color:#fff; }
+    .mm-nav .mm-ativo .mm-n { background:#fff; color:var(--mm-cor); }
+
+    /* Celular: uma fila só, rolando de lado (o item aberto já vem centralizado). */
+    @media (max-width: 767px) {
+        .mm-nav { margin-left:-.5rem; margin-right:-.5rem; }
+        .mm-trilho { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none;
+                     padding:0 .5rem; scroll-padding:0 1.5rem; }
+        .mm-trilho::-webkit-scrollbar { display:none; }
+        .mm-itens { flex-wrap:nowrap; }
+        .mm-grupo { flex:none; }
+        .mm-nav::before, .mm-nav::after { content:''; position:absolute; top:0; bottom:.85rem; width:1.5rem;
+                                          pointer-events:none; opacity:0; transition:opacity .2s; z-index:1; }
+        .mm-nav::before { left:0; background:linear-gradient(90deg, #fff, rgba(255,255,255,0)); }
+        .mm-nav::after { right:0; background:linear-gradient(270deg, #fff, rgba(255,255,255,0)); }
+        .mm-nav.mm-tem-esq::before, .mm-nav.mm-tem-dir::after { opacity:1; }
+    }
+
+    /* Tema escuro do portal. */
+    html.dark .mm-grupo { border-color:var(--tema-borda, #313a4f); }
+    html.dark .mm-rotulo { color:var(--tema-texto-3, #8b93a5); }
+    html.dark .mm-nav .mm-item { color:var(--tema-texto-2, #b6bdcc); }
+    html.dark .mm-nav .mm-item i { color:var(--tema-texto-3, #8b93a5); }
+    html.dark .mm-nav .mm-item:hover { background:var(--tema-superficie-2, #232a3b); color:var(--tema-texto, #e7eaf0); }
+    html.dark .mm-nav .mm-item.mm-ativo, html.dark .mm-nav .mm-item.mm-ativo i { color:#fff; }
+    @media (max-width: 767px) {
+        html.dark .mm-nav::before { background:linear-gradient(90deg, var(--tema-fundo, #12161f), transparent); }
+        html.dark .mm-nav::after { background:linear-gradient(270deg, var(--tema-fundo, #12161f), transparent); }
+    }
+    @media (prefers-reduced-motion: reduce) { .mm-nav .mm-item, .mm-nav::before, .mm-nav::after { transition:none; } }
+</style>
+<script>
+(function () {
+    if (window.__mmMenu) return;
+    window.__mmMenu = true;
+    function preparar() {
+        document.querySelectorAll('.mm-nav').forEach(function (nav) {
+            var trilho = nav.querySelector('.mm-trilho');
+            if (!trilho) return;
+            function bordas() {
+                nav.classList.toggle('mm-tem-esq', trilho.scrollLeft > 4);
+                nav.classList.toggle('mm-tem-dir', trilho.scrollLeft + trilho.clientWidth < trilho.scrollWidth - 4);
+            }
+            var ativo = trilho.querySelector('.mm-ativo');
+            if (ativo && trilho.scrollWidth > trilho.clientWidth) {
+                var a = ativo.getBoundingClientRect(), t = trilho.getBoundingClientRect();
+                trilho.scrollLeft += (a.left - t.left) - (t.width - a.width) / 2;
+            }
+            trilho.addEventListener('scroll', bordas, {passive: true});
+            window.addEventListener('resize', bordas);
+            bordas();
+        });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', preparar);
+    else preparar();
+})();
+</script>

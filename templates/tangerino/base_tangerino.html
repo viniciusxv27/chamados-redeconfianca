@@ -62,82 +62,66 @@
         {% block tg_acoes %}{% endblock %}
     </div>
 
-    <nav class="flex gap-1 mt-4 tg-scroll-x -mb-px">
-        {% if not esconder_abas_ponto %}
-        {% if tangerino_liberado %}
-        <a href="{% url 'tangerino:meu_ponto' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'ponto' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-fingerprint mr-1.5"></i>Meu ponto
-        </a>
-        {% endif %}
-        {% if tangerino_ferias_liberado %}
-        <a href="{% url 'tangerino:minhas_ferias' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'ferias' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-umbrella-beach mr-1.5"></i>Minhas férias
-        </a>
-        {% endif %}
-        {% if tangerino_liberado %}
-        <a href="{% url 'tangerino:folhas_sincronizadas' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'folhas' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-file-lines mr-1.5"></i>Folha sincronizada
-        </a>
-        {% endif %}
-        {% endif %}
-        <a href="{% url 'tangerino:escala_grupos' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'escala' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-calendar-week mr-1.5"></i>Escala
-        </a>
-        <a href="{% url 'solicitacoes_dp:minhas' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'solicitacoes' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-file-medical mr-1.5"></i>Solicitações ao DP
-        </a>
-        {% if dp_analista %}
-        <a href="{% url 'solicitacoes_dp:caixa' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'caixa_dp' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-inbox mr-1.5"></i>Caixa do DP{% if dp_pendentes %} <span class="ml-1 bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5">{{ dp_pendentes }}</span>{% endif %}
-        </a>
-        {% endif %}
-        {% if tangerino_ajustes_responsavel %}
-        <a href="{% url 'tangerino:ajustes' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'ajustes' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-user-clock mr-1.5"></i>Ajustes de ponto
-        </a>
+    {% include 'core/_menu_modulo.html' %}
+    <nav class="mm-nav" style="--mm-cor:#0891B2;--mm-suave:#ECFEFF" aria-label="Partes do Ponto e Férias">
+      <div class="mm-trilho">
+        <div class="mm-grupo"><span class="mm-rotulo">Para mim</span><div class="mm-itens">
+            {% if not esconder_abas_ponto %}
+            {% if tangerino_liberado %}
+            <a href="{% url 'tangerino:meu_ponto' %}"
+           class="tg-tab mm-item{% if aba == 'ponto' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-fingerprint"></i><span>Meu ponto</span></a>
+            {% endif %}
+            {% if tangerino_ferias_liberado %}
+            <a href="{% url 'tangerino:minhas_ferias' %}"
+           class="tg-tab mm-item{% if aba == 'ferias' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-umbrella-beach"></i><span>Minhas férias</span></a>
+            {% endif %}
+            {% if tangerino_liberado %}
+            <a href="{% url 'tangerino:folhas_sincronizadas' %}"
+           class="tg-tab mm-item{% if aba == 'folhas' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-file-lines"></i><span>Folha sincronizada</span></a>
+            {% endif %}
+            {% endif %}
+            <a href="{% url 'tangerino:escala_grupos' %}"
+           class="tg-tab mm-item{% if aba == 'escala' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-calendar-week"></i><span>Escala</span></a>
+            <a href="{% url 'solicitacoes_dp:minhas' %}"
+           class="tg-tab mm-item{% if aba == 'solicitacoes' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-file-medical"></i><span>Solicitações ao DP</span></a>
+        </div></div>
+        {% if dp_analista or tangerino_ajustes_responsavel %}
+        <div class="mm-grupo"><span class="mm-rotulo">Departamento Pessoal</span><div class="mm-itens">
+            {% if dp_analista %}
+            <a href="{% url 'solicitacoes_dp:caixa' %}"
+           class="tg-tab mm-item{% if aba == 'caixa_dp' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-inbox"></i><span>Caixa do DP</span>{% if dp_pendentes %}<span class="mm-n">{{ dp_pendentes }}</span>{% endif %}</a>
+            {% endif %}
+            {% if tangerino_ajustes_responsavel %}
+            <a href="{% url 'tangerino:ajustes' %}"
+           class="tg-tab mm-item{% if aba == 'ajustes' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-user-pen"></i><span>Ajustes de ponto</span></a>
+            {% endif %}
+        </div></div>
         {% endif %}
         {% if e_gestor %}
-        <span class="w-px bg-gray-200 mx-1 my-2"></span>
-        <a href="{% url 'tangerino:ponto_equipe' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'ponto_equipe' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-users mr-1.5"></i>Ponto da equipe
-        </a>
-        <a href="{% url 'tangerino:relatorio' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'relatorio' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-file-excel mr-1.5"></i>Relatório
-        </a>
-        <a href="{% url 'tangerino:faltas_semana' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'faltas_semana' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-user-clock mr-1.5"></i>Faltas da semana
-        </a>
-        <a href="{% url 'tangerino:assiduidade' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'assiduidade' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-chart-line mr-1.5"></i>Assiduidade
-        </a>
-        {% if tangerino_ferias_liberado %}
-        <a href="{% url 'tangerino:ferias_equipe' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'ferias_equipe' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-calendar-check mr-1.5"></i>Férias da equipe
-        </a>
-        {% endif %}
-        <a href="{% url 'tangerino:vinculos' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'vinculos' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-link mr-1.5"></i>Vínculos
-        </a>
+        <div class="mm-grupo"><span class="mm-rotulo">Minha equipe</span><div class="mm-itens">
+            <a href="{% url 'tangerino:ponto_equipe' %}"
+           class="tg-tab mm-item{% if aba == 'ponto_equipe' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-users"></i><span>Ponto da equipe</span></a>
+            <a href="{% url 'tangerino:faltas_semana' %}"
+           class="tg-tab mm-item{% if aba == 'faltas_semana' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-user-clock"></i><span>Faltas da semana</span></a>
+            <a href="{% url 'tangerino:assiduidade' %}"
+           class="tg-tab mm-item{% if aba == 'assiduidade' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-chart-line"></i><span>Assiduidade</span></a>
+            {% if tangerino_ferias_liberado %}
+            <a href="{% url 'tangerino:ferias_equipe' %}"
+           class="tg-tab mm-item{% if aba == 'ferias_equipe' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-calendar-check"></i><span>Férias da equipe</span></a>
+            {% endif %}
+            <a href="{% url 'tangerino:relatorio' %}"
+           class="tg-tab mm-item{% if aba == 'relatorio' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-file-excel"></i><span>Relatório</span></a>
+            <a href="{% url 'tangerino:vinculos' %}"
+           class="tg-tab mm-item{% if aba == 'vinculos' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-link"></i><span>Vínculos</span></a>
+        </div></div>
         {% endif %}
         {% if user.is_superuser %}
-        <a href="{% url 'tangerino:configuracao' %}"
-           class="tg-tab px-3 py-2 text-sm font-medium rounded-t-lg {% if aba == 'configuracao' %}tg-tab-active{% else %}text-gray-500 hover:text-gray-800 hover:bg-gray-50{% endif %}">
-            <i class="fas fa-sliders mr-1.5"></i>Configuração
-        </a>
+        <div class="mm-grupo"><span class="mm-rotulo">Sistema</span><div class="mm-itens">
+            <a href="{% url 'tangerino:configuracao' %}"
+           class="tg-tab mm-item{% if aba == 'configuracao' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-sliders"></i><span>Configuração</span></a>
+        </div></div>
         {% endif %}
+      </div>
     </nav>
 </div>
 
