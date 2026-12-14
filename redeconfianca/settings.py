@@ -106,6 +106,7 @@ INSTALLED_APPS = [
     'uniformes',  # Uniformes: estoque, retiradas e devoluções (SUPERADMIN + liberados)
     'advertencias',  # Advertências: pedido do gestor (chamado), documento assinado e reincidência
     'orcamentos_compras',  # Orçamentos de Compras: 3-4 orçamentos, grupo de compras no WhatsApp e resposta da Diretoria
+    'rescisoes',  # Rescisões: DP lança, gestores aprovam, Contas a Pagar paga; prazos legais e documentos
     'gestao_metas',  # Gerenciamento de metas: meta do mês por loja e pilar (SUPERADMIN + liberados)
     'bugs',  # Bugs: colaborador relata, o Claude corrige e testa, SUPERADMIN aprova e publica (commit + push)
     # 'webpush',  # Django WebPush (temporariamente removido)
@@ -214,6 +215,7 @@ TEMPLATES = [
                 'core.menus.uniformes__uniformes_menu',
                 'core.menus.advertencias__advertencias_menu',
                 'core.menus.orcamentos_compras__compras_menu',
+                'core.menus.rescisoes__rescisoes_menu',
                 'core.menus.gestao_metas__gestao_metas_menu',
                 'apresentacoes.context_processors.apresentacoes_menu',  # guarda só o "liberado" (o atalho é da página)
                 'core.menus.users__comissionamento_menu',

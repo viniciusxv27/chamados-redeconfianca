@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+
+{% block title %}Rescisões — prazos e acessos{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-1 sm:px-2">
+  {% include 'rescisoes/_nav.html' %}
+
+  <div class="grid lg:grid-cols-2 gap-4">
+    <section class="rounded-xl border border-gray-200 bg-white p-4">
+      <h2 class="text-sm font-semibold text-gray-800 mb-1"><i class="fas fa-calendar-days mr-1 text-rose-500"></i>Prazos e documentos</h2>
+      <p class="text-xs text-gray-500 mb-3">Legais (fixos): pagamento em {{ prazo_pagamento }} dias corridos do fim do contrato (CLT art. 477 §6º) e eSocial S-2299 até o {{ prazo_esocial }}º dia; aviso prévio de 30 dias + 3 por ano completo, até 90 (Lei 12.506/2011).</p>
+      <form method="post" class="space-y-3">
+        {% csrf_token %}<input type="hidden" name="o_que" value="prazos">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block text-xs text-gray-600">DP envia para aprovação em até (dias após o desligamento)
+            <input type="number" min="0" max="30" name="dias_envio_dp" value="{{ cfg.dias_envio_dp }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+          <label class="block text-xs text-gray-600">Contas a Pagar recebe com (dias de antecedência do prazo de pagamento)
+            <input type="number" min="0" max="9" name="antecedencia_contas_pagar" value="{{ cfg.antecedencia_contas_pagar }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+          <label class="block text-xs text-gray-600">Alerta de "vencendo" quando faltam (dias)
+            <input type="number" min="0" max="15" name="dias_alerta" value="{{ cfg.dias_alerta }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+          <label class="block text-xs text-gray-600">Aprovações de gestores necessárias
+            <input type="number" min="1" max="5" name="aprovacoes_necessarias" value="{{ cfg.aprovacoes_necessarias }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" name="antecipar_dia_util" value="1" {% if cfg.antecipar_dia_util %}checked{% endif %}> Prazo legal em fim de semana ou feriado nacional antecipa para o dia útil anterior</label>
+        <div class="grid sm:grid-cols-2 gap-3 text-sm">
+          <fieldset>
+            <legend class="text-xs font-semibold text-gray-600 mb-1">Exigidos para enviar à aprovação</legend>
+            {% for cod, rot in tipos_doc %}<label class="flex items-center gap-2"><input type="checkbox" name="docs_envio" value="{{ cod }}" {% if cod in cfg.docs_envio %}checked{% endif %}>{{ rot }}</label>{% endfor %}
+            <p class="text-[11px] text-gray-500 mt-1">O aviso/pedido de demissão assinado é exigido sempre que houver aviso.</p>
+          </fieldset>
+          <fieldset>
+            <legend class="text-xs font-semibold text-gray-600 mb-1">Exigidos para encerrar</legend>
+            {% for cod, rot in tipos_doc %}<label class="flex items-center gap-2"><input type="checkbox" name="docs_encerramento" value="{{ cod }}" {% if cod in cfg.docs_encerramento %}checked{% endif %}>{{ rot }}</label>{% endfor %}
+            <p class="text-[11px] text-gray-500 mt-1">O comprovante de pagamento é sempre exigido; a guia do FGTS, quando há multa (sem justa causa, acordo, antecipação da experiência pela empresa).</p>
+          </fieldset>
+        </div>
+        <button class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Salvar</button>
+      </form>
+    </section>
+
+    <section class="rounded-xl border border-gray-200 bg-white p-4">
+      <h2 class="text-sm font-semibold text-gray-800 mb-3"><i class="fas fa-users-gear mr-1 text-rose-500"></i>Quem acessa</h2>
+      <form method="post" class="space-y-2 mb-4">
+        {% csrf_token %}<input type="hidden" name="o_que" value="acesso">
+        <select name="user" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          <option value="">Pessoa…</option>
+          {% for p in pessoas %}<option value="{{ p.pk }}">{{ p.get_full_name|default:p.username }}</option>{% endfor %}
+        </select>
+        <select name="papel" id="papel" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          {% for v, rot in papeis %}<option value="{{ v }}">{{ rot }}</option>{% endfor %}
+        </select>
+        <div id="lojas-box" class="hidden">
+          <label class="block text-xs text-gray-600 mb-1">Lojas da alçada do gestor (nenhuma = todas)</label>
+          <select name="lojas" multiple size="6" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            {% for s in filiais %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-semibold">Liberar</button>
+      </form>
+      <ul class="divide-y divide-gray-100 border border-gray-100 rounded-lg">
+        {% for a in acessos %}
+        <li class="flex items-center justify-between gap-2 px-3 py-2">
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-gray-900">{{ a.user.get_full_name|default:a.user.username }}</div>
+            <div class="text-[11px] text-gray-500">{{ a.get_papel_display }}{% if a.papel == 'GESTOR' %} · {% for s in a.lojas.all %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% empty %}todas as lojas{% endfor %}{% endif %}</div>
+          </div>
+          <form method="post" onsubmit="return confirm('Tirar o acesso?')">{% csrf_token %}
+            <input type="hidden" name="o_que" value="remover"><input type="hidden" name="acesso" value="{{ a.pk }}">
+            <button class="text-gray-400 hover:text-red-600" title="Tirar"><i class="fas fa-xmark"></i></button>
+          </form>
+        </li>
+        {% empty %}
+        <li class="px-3 py-4 text-sm text-gray-400 text-center">Ninguém liberado ainda (só o SUPERADMIN entra).</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+<script>
+(function () {
+  const papel = document.getElementById('papel'), box = document.getElementById('lojas-box');
+  const ver = () => box.classList.toggle('hidden', papel.value !== 'GESTOR');
+  papel.addEventListener('change', ver); ver();
+})();
+</script>
+{% endblock %}

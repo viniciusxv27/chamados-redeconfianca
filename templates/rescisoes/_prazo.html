@@ -1,0 +1,7 @@
+{# Um prazo: p = prazos.Prazo #}
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border
+  {% if p.cumprido %}bg-gray-50 border-gray-200 text-gray-500{% elif p.situacao == 'vencido' %}bg-red-50 border-red-200 text-red-700{% elif p.situacao == 'vencendo' %}bg-amber-50 border-amber-200 text-amber-800{% else %}bg-emerald-50 border-emerald-200 text-emerald-700{% endif %}"
+  title="{{ p.rotulo }}{% if p.base_legal %} — {{ p.base_legal }}{% endif %}">
+  <i class="fas {% if p.cumprido %}fa-check{% elif p.situacao == 'vencido' %}fa-triangle-exclamation{% elif p.situacao == 'vencendo' %}fa-hourglass-half{% else %}fa-calendar-day{% endif %}"></i>
+  {{ rotulo|default:p.rotulo }} {{ p.data|date:"d/m" }}{% if not p.cumprido %} · {{ p.texto_falta }}{% endif %}
+</span>

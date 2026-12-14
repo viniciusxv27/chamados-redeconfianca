@@ -1,0 +1,210 @@
+{% extends 'base.html' %}
+
+{% block title %}Rescisão — {{ r.nome }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-1 sm:px-2">
+  {% include 'rescisoes/_nav.html' %}
+
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4">
+    <div class="min-w-0">
+      <a href="{% url 'rescisoes:painel' %}" class="text-xs text-gray-500 hover:underline"><i class="fas fa-arrow-left mr-1"></i>Painel</a>
+      <h2 class="text-xl font-bold text-gray-900 flex flex-wrap items-center gap-2">#{{ r.pk }} · {{ r.nome }} {% include 'rescisoes/_status.html' %}</h2>
+      <p class="text-sm text-gray-600">{{ r.filial.name }} · {{ r.get_motivo_display }} · {{ r.get_tipo_aviso_display }}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {% if pode.editar %}<a href="{% url 'rescisoes:editar' r.pk %}" class="px-4 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-700 hover:bg-gray-50"><i class="fas fa-pen mr-1"></i>Editar</a>{% endif %}
+      {% if pode.enviar %}
+      <form method="post" action="{% url 'rescisoes:acao' r.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="enviar">
+        <button class="px-4 py-2 rounded-lg text-sm font-semibold {% if pend %}bg-gray-200 text-gray-500 cursor-not-allowed{% else %}bg-indigo-600 hover:bg-indigo-700 text-white{% endif %}" {% if pend %}disabled title="Resolva as pendências primeiro"{% endif %}><i class="fas fa-paper-plane mr-1"></i>{% if r.status == 'DEVOLVIDA' %}Reenviar{% else %}Enviar{% endif %} para aprovação</button>
+      </form>
+      {% endif %}
+      {% if pode.aprovar %}
+      <form method="post" action="{% url 'rescisoes:acao' r.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="aprovar">
+        <button class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"><i class="fas fa-check mr-1"></i>Aprovar</button>
+      </form>
+      {% endif %}
+      {% if pode.encerrar %}
+      <form method="post" action="{% url 'rescisoes:acao' r.pk %}">{% csrf_token %}<input type="hidden" name="acao" value="encerrar">
+        <button class="px-4 py-2 rounded-lg text-sm font-semibold {% if pend %}bg-gray-200 text-gray-500 cursor-not-allowed{% else %}bg-emerald-600 hover:bg-emerald-700 text-white{% endif %}" {% if pend %}disabled{% endif %}><i class="fas fa-flag-checkered mr-1"></i>Encerrar</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if r.status == 'DEVOLVIDA' and r.ultima_devolucao %}
+  <div class="mb-4 rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900"><i class="fas fa-rotate-left mr-1"></i><strong>Devolvida para correção:</strong> {{ r.ultima_devolucao|linebreaksbr }}</div>
+  {% endif %}
+  {% if calc.multa_477 %}
+  <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><i class="fas fa-scale-balanced mr-1"></i>Pago depois do prazo legal ({{ calc.pagamento|date:"d/m/Y" }}): cabe a multa do art. 477 §8º da CLT (um salário).</div>
+  {% endif %}
+
+  <div class="grid lg:grid-cols-3 gap-4">
+    <div class="lg:col-span-2 space-y-4">
+      <!-- O que está travando -->
+      {% if pend %}
+      <section class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <h3 class="text-sm font-semibold text-amber-900 mb-2"><i class="fas fa-lock mr-1"></i>O que está travando{% if pend_com %} — com {{ pend_com }}{% endif %}</h3>
+        <ul class="text-sm text-amber-900 space-y-1">{% for p in pend %}<li class="flex gap-2"><i class="far fa-square mt-1 text-xs"></i>{{ p }}</li>{% endfor %}</ul>
+      </section>
+      {% elif r.aberta %}
+      <section class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><i class="fas fa-circle-check mr-1"></i>Tudo pronto para o próximo passo{% if pend_com %} ({{ pend_com }}){% endif %}.</section>
+      {% endif %}
+
+      <!-- Prazos -->
+      <section class="rounded-xl border border-gray-200 bg-white p-4">
+        <h3 class="text-sm font-semibold text-gray-800 mb-3"><i class="fas fa-calendar-days mr-1 text-rose-500"></i>Prazos</h3>
+        <div class="grid sm:grid-cols-2 gap-2">
+          {% for p in calc.lista %}
+          <div class="rounded-lg border px-3 py-2 {% if p.cumprido %}border-gray-200 bg-gray-50{% elif p.situacao == 'vencido' %}border-red-200 bg-red-50{% elif p.situacao == 'vencendo' %}border-amber-200 bg-amber-50{% else %}border-emerald-200 bg-emerald-50{% endif %} {% if calc.etapa and calc.etapa.chave == p.chave %}ring-2 ring-offset-1 ring-rose-300{% endif %}">
+            <div class="text-xs text-gray-600">{{ p.rotulo }} <span class="text-gray-400">· {{ p.base_legal }}</span></div>
+            <div class="text-sm font-semibold text-gray-900">{{ p.data|date:"d/m/Y (D)" }}</div>
+            <div class="text-[11px] {% if p.cumprido %}text-gray-500{% elif p.situacao == 'vencido' %}text-red-700 font-semibold{% elif p.situacao == 'vencendo' %}text-amber-800 font-semibold{% else %}text-emerald-700{% endif %}">{% if p.cumprido %}<i class="fas fa-check mr-1"></i>cumprido{% elif r.aberta %}{{ p.texto_falta }}{% endif %}</div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="mt-3 text-xs text-gray-600 space-y-1">
+          {% if calc.dias_aviso %}
+          <p><i class="fas fa-hourglass-start mr-1"></i>Aviso prévio: <strong>{{ calc.dias_aviso }} dias</strong> ({{ calc.anos_casa }} ano{{ calc.anos_casa|pluralize }} completo{{ calc.anos_casa|pluralize }} de casa — Lei 12.506/2011){% if calc.projecao_aviso %}; projeção até <strong>{{ calc.projecao_aviso|date:"d/m/Y" }}</strong>{% endif %}.{% if r.motivo == 'ACORDO' %} No acordo (art. 484-A), o aviso indenizado é pago pela metade.{% endif %}</p>
+          {% else %}
+          <p><i class="fas fa-hourglass-start mr-1"></i>Sem aviso prévio devido neste motivo/tipo de aviso.</p>
+          {% endif %}
+          <p class="text-gray-400">Prazo legal em fim de semana ou feriado nacional {% if cfg.antecipar_dia_util %}é antecipado para o dia útil anterior{% else %}não é ajustado{% endif %}. Prazos internos: DP envia em até {{ cfg.dias_envio_dp }} dia{{ cfg.dias_envio_dp|pluralize }}; o Contas a Pagar recebe {{ cfg.antecedencia_contas_pagar }} dia{{ cfg.antecedencia_contas_pagar|pluralize }} antes do prazo de pagamento.</p>
+        </div>
+      </section>
+
+      <!-- Dados -->
+      <section class="rounded-xl border border-gray-200 bg-white p-4">
+        <h3 class="text-sm font-semibold text-gray-800 mb-3"><i class="fas fa-id-card mr-1 text-rose-500"></i>Dados</h3>
+        <dl class="grid sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
+          <div><dt class="text-xs text-gray-500">CPF</dt><dd class="text-gray-900">{{ r.cpf|default:"—" }}</dd></div>
+          <div><dt class="text-xs text-gray-500">Cargo</dt><dd class="text-gray-900">{{ r.cargo|default:"—" }}</dd></div>
+          <div><dt class="text-xs text-gray-500">Admissão</dt><dd class="text-gray-900">{{ r.admissao|date:"d/m/Y"|default:"—" }}</dd></div>
+          {% if ve_salario %}<div><dt class="text-xs text-gray-500">Salário</dt><dd class="text-gray-900">{% if r.salario is not None %}R$ {{ r.salario|floatformat:2 }}{% else %}—{% endif %}</dd></div>{% endif %}
+          <div><dt class="text-xs text-gray-500">CNPJ da filial</dt><dd class="text-gray-900">{{ r.cnpj_filial|default:"—" }}</dd></div>
+          <div><dt class="text-xs text-gray-500">Empresa</dt><dd class="text-gray-900">{{ r.empresa|default:"—" }}</dd></div>
+          <div><dt class="text-xs text-gray-500">Data do aviso</dt><dd class="text-gray-900">{{ r.data_aviso|date:"d/m/Y"|default:"—" }}</dd></div>
+          <div><dt class="text-xs text-gray-500">Desligamento</dt><dd class="text-gray-900 font-semibold">{{ r.data_desligamento|date:"d/m/Y" }}</dd></div>
+          <div><dt class="text-xs text-gray-500">Valor líquido</dt><dd class="text-gray-900 font-semibold">{% if r.valor_liquido is not None %}R$ {{ r.valor_liquido|floatformat:2 }}{% else %}—{% endif %}</dd></div>
+          <div><dt class="text-xs text-gray-500">Forma</dt><dd class="text-gray-900">{{ r.get_forma_pagamento_display }}</dd></div>
+          <div class="sm:col-span-2"><dt class="text-xs text-gray-500">Dados para o pagamento</dt><dd class="text-gray-900 break-words">{{ r.dados_pagamento|default:"—" }}</dd></div>
+          {% if r.pago_em %}<div><dt class="text-xs text-gray-500">Pago em</dt><dd class="text-gray-900">{{ r.pago_em|date:"d/m/Y" }}{% if r.valor_pago is not None %} · R$ {{ r.valor_pago|floatformat:2 }}{% endif %}</dd></div>{% endif %}
+          {% if r.pedido_acess %}<div><dt class="text-xs text-gray-500">Origem</dt><dd class="text-gray-900">Pedido de desligamento do Acess #{{ r.pedido_acess_id }}</dd></div>{% endif %}
+        </dl>
+        {% if r.observacao %}<div class="mt-3 text-sm text-gray-700 bg-gray-50 rounded-lg px-3 py-2">{{ r.observacao|linebreaksbr }}</div>{% endif %}
+      </section>
+
+      <!-- Documentos -->
+      <section class="rounded-xl border border-gray-200 bg-white p-4">
+        <h3 class="text-sm font-semibold text-gray-800 mb-3"><i class="fas fa-paperclip mr-1 text-rose-500"></i>Documentos</h3>
+        <div class="grid sm:grid-cols-2 gap-3 mb-3 text-xs">
+          <div>
+            <div class="font-semibold text-gray-600 mb-1">Exigidos para enviar à aprovação</div>
+            {% for cod, rot, ok in exig_envio %}<div class="{% if ok %}text-emerald-700{% else %}text-gray-500{% endif %}"><i class="fas {% if ok %}fa-square-check{% else %}fa-square{% endif %} mr-1"></i>{{ rot }}</div>{% empty %}<div class="text-gray-400">Nenhum.</div>{% endfor %}
+          </div>
+          <div>
+            <div class="font-semibold text-gray-600 mb-1">Exigidos para encerrar</div>
+            {% for cod, rot, ok in exig_fim %}<div class="{% if ok %}text-emerald-700{% else %}text-gray-500{% endif %}"><i class="fas {% if ok %}fa-square-check{% else %}fa-square{% endif %} mr-1"></i>{{ rot }}</div>{% endfor %}
+          </div>
+        </div>
+        <ul class="divide-y divide-gray-100 border border-gray-100 rounded-lg">
+          {% for d in docs %}
+          <li class="flex items-center justify-between gap-2 px-3 py-2">
+            <div class="min-w-0">
+              <a href="{% url 'rescisoes:documento' r.pk d.pk %}" target="_blank" class="text-sm font-medium text-indigo-700 hover:underline truncate block">{{ d.nome_original|default:"documento" }}</a>
+              <div class="text-[11px] text-gray-500">{{ d.get_tipo_display }} · {{ d.enviado_por.get_full_name|default:d.enviado_por.username }} · {{ d.enviado_em|date:"d/m/Y H:i" }}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <a href="{% url 'rescisoes:documento' r.pk d.pk %}?baixar=1" class="text-gray-500 hover:text-gray-800" title="Baixar"><i class="fas fa-download"></i></a>
+              {% if pode.remover_doc and d.tipo != 'COMPROVANTE' %}
+              <form method="post" action="{% url 'rescisoes:acao' r.pk %}" onsubmit="return confirm('Tirar este documento? Ele continua no histórico.')">{% csrf_token %}
+                <input type="hidden" name="acao" value="remover_doc"><input type="hidden" name="documento" value="{{ d.pk }}">
+                <button class="text-gray-400 hover:text-red-600" title="Tirar"><i class="fas fa-xmark"></i></button>
+              </form>
+              {% endif %}
+            </div>
+          </li>
+          {% empty %}
+          <li class="px-3 py-4 text-sm text-gray-400 text-center">Nenhum documento ainda.</li>
+          {% endfor %}
+        </ul>
+        {% if pode.anexar %}
+        <form method="post" action="{% url 'rescisoes:acao' r.pk %}" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-2">
+          {% csrf_token %}<input type="hidden" name="acao" value="anexar">
+          <select name="tipo" required class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <option value="">Tipo do documento…</option>
+            {% for cod, rot in tipos_doc %}<option value="{{ cod }}">{{ rot }}</option>{% endfor %}
+          </select>
+          <input type="file" name="arquivo" required class="text-xs text-gray-600 file:mr-2 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-1.5">
+          <button class="px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-semibold"><i class="fas fa-upload mr-1"></i>Anexar</button>
+        </form>
+        {% endif %}
+      </section>
+    </div>
+
+    <div class="space-y-4">
+      {% if r.status == 'APROVACAO' %}
+      <section class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
+        <h3 class="font-semibold mb-1"><i class="fas fa-user-check mr-1"></i>Aprovações ({{ aprovacoes|length }}/{{ cfg.aprovacoes_necessarias }})</h3>
+        {% for e in aprovacoes %}<div class="text-xs">{{ e.autor.get_full_name|default:e.autor.username }} · {{ e.em|date:"d/m H:i" }}</div>{% empty %}<div class="text-xs text-indigo-700">Nenhuma ainda.</div>{% endfor %}
+      </section>
+      {% endif %}
+
+      {% if pode.pagar %}
+      <section class="rounded-xl border border-amber-200 bg-white p-4">
+        <h3 class="text-sm font-semibold text-gray-800 mb-2"><i class="fas fa-money-check-dollar mr-1 text-amber-500"></i>Registrar o pagamento</h3>
+        <form method="post" action="{% url 'rescisoes:acao' r.pk %}" enctype="multipart/form-data" class="space-y-2">
+          {% csrf_token %}<input type="hidden" name="acao" value="pagar">
+          <label class="block text-xs text-gray-600">Pago em<input type="date" name="pago_em" required value="{{ hoje|date:'Y-m-d' }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+          <label class="block text-xs text-gray-600">Valor pago<input type="text" inputmode="decimal" name="valor_pago" value="{{ r.valor_liquido|default_if_none:''|stringformat:'s' }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></label>
+          <label class="block text-xs text-gray-600">Comprovante de pagamento<input type="file" name="comprovante" required class="mt-1 block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-1.5"></label>
+          <button class="w-full px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold">Registrar pagamento</button>
+        </form>
+      </section>
+      {% endif %}
+
+      {% if pode.devolver %}
+      <section class="rounded-xl border border-orange-200 bg-white p-4">
+        <h3 class="text-sm font-semibold text-gray-800 mb-2"><i class="fas fa-rotate-left mr-1 text-orange-500"></i>Devolver para correção</h3>
+        <form method="post" action="{% url 'rescisoes:acao' r.pk %}" class="space-y-2">
+          {% csrf_token %}<input type="hidden" name="acao" value="devolver">
+          <textarea name="motivo" rows="3" required minlength="5" placeholder="O que precisa ser corrigido?" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          <button class="w-full px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold">Devolver ao DP</button>
+        </form>
+      </section>
+      {% endif %}
+
+      <!-- Linha do tempo -->
+      <section class="rounded-xl border border-gray-200 bg-white p-4">
+        <h3 class="text-sm font-semibold text-gray-800 mb-3"><i class="fas fa-timeline mr-1 text-rose-500"></i>Linha do tempo</h3>
+        <form method="post" action="{% url 'rescisoes:acao' r.pk %}" class="mb-3 space-y-2">
+          {% csrf_token %}<input type="hidden" name="acao" value="comentar">
+          <textarea name="texto" rows="2" required placeholder="Escreva uma observação…" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          <button class="px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold">Comentar</button>
+        </form>
+        <ol class="relative border-l border-gray-200 ml-2 space-y-3">
+          {% for e in eventos %}
+          <li class="ml-4">
+            <span class="absolute -left-1.5 mt-1.5 w-3 h-3 rounded-full border-2 border-white {% if e.acao == 'DEVOLVEU' or e.acao == 'CANCELOU' %}bg-orange-500{% elif e.acao == 'APROVOU' or e.acao == 'ENCERROU' or e.acao == 'PAGOU' %}bg-emerald-500{% elif e.acao == 'ENVIOU' %}bg-indigo-500{% elif e.acao == 'COMENTOU' %}bg-sky-400{% else %}bg-gray-300{% endif %}"></span>
+            <div class="text-xs text-gray-500">{{ e.em|date:"d/m/Y H:i" }} · {{ e.autor.get_full_name|default:e.autor.username|default:"sistema" }}</div>
+            <div class="text-sm text-gray-900 font-medium">{{ e.get_acao_display }}{% if e.para_rotulo and e.para_status != e.de_status %} <span class="text-xs font-normal text-gray-500">→ {{ e.para_rotulo }}</span>{% endif %}</div>
+            {% if e.texto %}<div class="text-xs text-gray-700 whitespace-pre-line mt-0.5">{{ e.texto }}</div>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      {% if pode.cancelar or pode.reabrir %}
+      <details class="rounded-xl border border-gray-200 bg-white p-4">
+        <summary class="cursor-pointer text-sm font-semibold text-gray-700">{% if pode.reabrir %}Reabrir{% else %}Cancelar a rescisão{% endif %}</summary>
+        <form method="post" action="{% url 'rescisoes:acao' r.pk %}" class="mt-2 space-y-2">
+          {% csrf_token %}<input type="hidden" name="acao" value="{% if pode.reabrir %}reabrir{% else %}cancelar{% endif %}">
+          <textarea name="motivo" rows="2" {% if pode.cancelar %}required minlength="5"{% endif %} placeholder="Motivo" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></textarea>
+          <button class="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-700">{% if pode.reabrir %}Reabrir{% else %}Cancelar rescisão{% endif %}</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

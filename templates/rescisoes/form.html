@@ -1,0 +1,221 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if r %}Editar rescisão{% else %}Nova rescisão{% endif %}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-1 sm:px-2">
+  {% include 'rescisoes/_nav.html' %}
+
+  <form method="post" enctype="multipart/form-data" class="space-y-4" id="form-rescisao">
+    {% csrf_token %}
+    <input type="hidden" name="pedido_acess" value="{{ inicial.pedido_acess|default:'' }}">
+
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-semibold text-gray-900">{% if r %}Editar a rescisão de {{ r.nome }}{% else %}Nova rescisão{% endif %}</h2>
+      {% if r %}<a href="{% url 'rescisoes:detalhe' r.pk %}" class="text-sm text-gray-600 hover:underline">Voltar</a>{% endif %}
+    </div>
+
+    {% if r.status == 'DEVOLVIDA' and r.ultima_devolucao %}
+    <div class="rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900"><i class="fas fa-rotate-left mr-1"></i><strong>Devolvida:</strong> {{ r.ultima_devolucao|linebreaksbr }}</div>
+    {% endif %}
+    {% if inicial.pedido_acess and not r %}
+    <div class="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-900"><i class="fas fa-link mr-1"></i>Aberta a partir do pedido de desligamento do Acess — confira os dados.</div>
+    {% endif %}
+    {% if erros %}
+    <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+      <ul class="list-disc pl-5 space-y-0.5">{% for e in erros %}<li>{{ e }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    <!-- Colaborador -->
+    <section class="rounded-xl border border-gray-200 bg-white p-4 space-y-3">
+      <h3 class="text-sm font-semibold text-gray-800"><i class="fas fa-user mr-1 text-rose-500"></i>Colaborador</h3>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div class="relative sm:col-span-2">
+          <label class="block text-xs font-medium text-gray-600 mb-1">Colaborador <span class="text-red-500">*</span></label>
+          <input type="hidden" name="colaborador" id="colaborador" value="{{ inicial.colaborador|default:'' }}">
+          <input type="text" id="busca-colaborador" autocomplete="off" value="{{ inicial.colaborador_nome|default:'' }}" placeholder="Digite o nome ou o CPF…"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+          <div id="resultados" class="hidden absolute z-20 left-0 right-0 mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg"></div>
+          <p class="text-[11px] text-gray-500 mt-1">Os dados abaixo vêm do cadastro do portal — confira e ajuste se precisar.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Filial <span class="text-red-500">*</span></label>
+          <select name="filial" id="filial" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <option value="">Escolha…</option>
+            {% for s in filiais %}<option value="{{ s.pk }}" {% if inicial.filial == s.pk %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">CNPJ da filial</label>
+          <input type="text" name="cnpj_filial" id="cnpj_filial" value="{{ inicial.cnpj_filial|default:'' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">CPF</label>
+          <input type="text" name="cpf" id="cpf" value="{{ inicial.cpf|default:'' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Cargo</label>
+          <input type="text" name="cargo" id="cargo" value="{{ inicial.cargo|default:'' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Data de admissão</label>
+          <input type="date" name="admissao" id="admissao" value="{{ inicial.admissao|default:'' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Salário</label>
+          <input type="text" inputmode="decimal" name="salario" id="salario" value="{{ inicial.salario|default:'' }}" placeholder="0,00" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-gray-600 mb-1">Empresa de contratação</label>
+          <input type="text" name="empresa" id="empresa" value="{{ inicial.empresa|default:'' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+      </div>
+    </section>
+
+    <!-- Desligamento -->
+    <section class="rounded-xl border border-gray-200 bg-white p-4 space-y-3">
+      <h3 class="text-sm font-semibold text-gray-800"><i class="fas fa-door-open mr-1 text-rose-500"></i>Desligamento</h3>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Motivo do desligamento <span class="text-red-500">*</span></label>
+          <select name="motivo" id="motivo" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <option value="">Escolha…</option>
+            {% for v, rot in motivos %}<option value="{{ v }}" {% if inicial.motivo == v %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Tipo de aviso <span class="text-red-500">*</span></label>
+          <select name="tipo_aviso" id="tipo_aviso" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <option value="">Escolha…</option>
+            {% for v, rot in avisos %}<option value="{{ v }}" {% if inicial.tipo_aviso == v %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Data do aviso</label>
+          <input type="date" name="data_aviso" id="data_aviso" value="{{ inicial.data_aviso|default:'' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Data do desligamento (fim do contrato) <span class="text-red-500">*</span></label>
+          <input type="date" name="data_desligamento" id="data_desligamento" required value="{{ inicial.data_desligamento|default:'' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+      </div>
+      <div id="previa-prazos" class="hidden rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-xs text-gray-700"></div>
+    </section>
+
+    <!-- Pagamento -->
+    <section class="rounded-xl border border-gray-200 bg-white p-4 space-y-3">
+      <h3 class="text-sm font-semibold text-gray-800"><i class="fas fa-money-bill-wave mr-1 text-rose-500"></i>Pagamento</h3>
+      <div class="grid sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Valor líquido a pagar</label>
+          <input type="text" inputmode="decimal" name="valor_liquido" value="{{ inicial.valor_liquido|default:'' }}" placeholder="0,00" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Forma de pagamento</label>
+          <select name="forma_pagamento" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            {% for v, rot in formas %}<option value="{{ v }}" {% if inicial.forma_pagamento == v %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">Dados para o pagamento</label>
+          <input type="text" name="dados_pagamento" id="dados_pagamento" value="{{ inicial.dados_pagamento|default:'' }}" placeholder="Chave PIX ou banco/agência/conta" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Observações do DP</label>
+        <textarea name="observacao" rows="3" maxlength="3000" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">{{ inicial.observacao|default:'' }}</textarea>
+      </div>
+    </section>
+
+    {% if not r %}
+    <section class="rounded-xl border border-gray-200 bg-white p-4 space-y-3">
+      <h3 class="text-sm font-semibold text-gray-800"><i class="fas fa-paperclip mr-1 text-rose-500"></i>Documentos (pode anexar depois)</h3>
+      <div class="grid sm:grid-cols-2 gap-3">
+        {% for cod, rot in tipos_doc %}
+        <label class="block">
+          <span class="block text-xs font-medium text-gray-600 mb-1">{{ rot }}{% if cod in exigidos_envio %} <span class="text-rose-600">· exigido para enviar</span>{% endif %}</span>
+          <input type="file" name="doc_{{ cod }}" class="block w-full text-xs text-gray-600 file:mr-2 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-1.5">
+        </label>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <div class="flex justify-end gap-2">
+      <a href="{% if r %}{% url 'rescisoes:detalhe' r.pk %}{% else %}{% url 'rescisoes:painel' %}{% endif %}" class="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-700 bg-white">Cancelar</a>
+      <button class="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">{% if r %}Salvar{% else %}Lançar rescisão{% endif %}</button>
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  const url = "{% url 'rescisoes:colaboradores' %}";
+  const busca = document.getElementById('busca-colaborador');
+  const caixa = document.getElementById('resultados');
+  const id = document.getElementById('colaborador');
+  let tempo = null;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  function preencher(d) {
+    id.value = d.id; busca.value = d.nome; caixa.classList.add('hidden');
+    const campos = {cpf: d.cpf, cargo: d.cargo, admissao: d.admissao, salario: d.salario, cnpj_filial: d.cnpj_filial, empresa: d.empresa};
+    Object.entries(campos).forEach(([k, v]) => { const el = document.getElementById(k); if (el && v) el.value = v; });
+    if (d.filial) document.getElementById('filial').value = d.filial;
+    const pg = document.getElementById('dados_pagamento');
+    if (pg && !pg.value && d.pix) pg.value = 'PIX: ' + d.pix;
+    previa();
+  }
+  busca.addEventListener('input', () => {
+    id.value = '';
+    clearTimeout(tempo);
+    const q = busca.value.trim();
+    if (q.length < 2) { caixa.classList.add('hidden'); return; }
+    tempo = setTimeout(async () => {
+      const r = await fetch(url + '?q=' + encodeURIComponent(q), {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+      if (!r.ok) return;
+      const dados = (await r.json()).resultados || [];
+      caixa.innerHTML = dados.length ? '' : '<div class="px-3 py-2 text-sm text-gray-500">Ninguém encontrado.</div>';
+      dados.forEach(d => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'w-full text-left px-3 py-2 hover:bg-rose-50 border-b border-gray-100';
+        b.innerHTML = '<div class="text-sm font-medium text-gray-900">' + esc(d.nome) + (d.ativo ? '' : ' <span class="text-[10px] text-gray-500">(inativo)</span>') +
+          '</div><div class="text-[11px] text-gray-500">' + esc([d.cargo, d.filial_nome, d.cpf].filter(Boolean).join(' · ')) + '</div>';
+        b.addEventListener('click', () => preencher(d));
+        caixa.appendChild(b);
+      });
+      caixa.classList.remove('hidden');
+    }, 250);
+  });
+  document.addEventListener('click', e => { if (!caixa.contains(e.target) && e.target !== busca) caixa.classList.add('hidden'); });
+
+  // Prévia dos prazos (a conta oficial, com feriados nacionais, é a do servidor).
+  function data(v) { if (!v) return null; const [a, m, d] = v.split('-').map(Number); return new Date(a, m - 1, d); }
+  function mais(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+  function util(d) { const x = new Date(d); while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate() - 1); return x; }
+  function br(d) { return d.toLocaleDateString('pt-BR'); }
+  function anos(a, b) { let n = b.getFullYear() - a.getFullYear(); if (b.getMonth() < a.getMonth() || (b.getMonth() === a.getMonth() && b.getDate() < a.getDate())) n--; return Math.max(n, 0); }
+  function previa() {
+    const fim = data(document.getElementById('data_desligamento').value);
+    const caixaP = document.getElementById('previa-prazos');
+    if (!fim) { caixaP.classList.add('hidden'); return; }
+    const antecipa = {{ cfg.antecipar_dia_util|yesno:"true,false" }};
+    const pag = antecipa ? util(mais(fim, 10)) : mais(fim, 10);
+    const motivo = document.getElementById('motivo').value, aviso = document.getElementById('tipo_aviso').value;
+    const adm = data(document.getElementById('admissao').value), dAviso = data(document.getElementById('data_aviso').value);
+    let dias = 0;
+    const semAviso = ['JUSTA_CAUSA', 'FIM_EXPERIENCIA', 'FALECIMENTO', 'ANTECIPA_EXP_EMPREGADOR', 'ANTECIPA_EXP_EMPREGADO'];
+    if (aviso && aviso !== 'NAO_SE_APLICA' && !semAviso.includes(motivo)) {
+      if (motivo === 'PEDIDO_DEMISSAO') dias = aviso === 'DISPENSADO' ? 0 : 30;
+      else dias = Math.min(30 + 3 * (adm ? anos(adm, dAviso || fim) : 0), 90);
+    }
+    caixaP.innerHTML = '<i class="fas fa-calendar-check mr-1"></i>Prévia: pagamento até <strong>' + br(pag) + '</strong> (CLT art. 477 §6º) · eSocial S-2299 até <strong>' + br(pag) + '</strong>' +
+      (dias ? ' · aviso prévio de <strong>' + dias + ' dias</strong>' : '') + ' · DP envia para aprovação até <strong>' + br(mais(fim, {{ cfg.dias_envio_dp }})) + '</strong>';
+    caixaP.classList.remove('hidden');
+  }
+  ['data_desligamento', 'motivo', 'tipo_aviso', 'admissao', 'data_aviso'].forEach(k => document.getElementById(k).addEventListener('change', previa));
+  previa();
+})();
+</script>
+{% endblock %}

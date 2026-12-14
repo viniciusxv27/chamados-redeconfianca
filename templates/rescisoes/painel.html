@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+
+{% block title %}Rescisões{% endblock %}
+
+{% block content %}
+<div class="max-w-[1500px] mx-auto px-1 sm:px-2">
+  {% include 'rescisoes/_nav.html' %}
+
+  <!-- Resumo -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+    <a href="?modo={{ modo }}" class="rounded-xl border border-gray-200 bg-white px-4 py-3 hover:shadow-sm">
+      <div class="text-xs text-gray-500">Em andamento</div>
+      <div class="text-2xl font-bold text-gray-900">{{ resumo.abertas }}</div>
+    </a>
+    <a href="?modo={{ modo }}&situacao=vencido" class="rounded-xl border px-4 py-3 hover:shadow-sm {% if resumo.vencidas %}border-red-200 bg-red-50{% else %}border-gray-200 bg-white{% endif %}">
+      <div class="text-xs {% if resumo.vencidas %}text-red-700{% else %}text-gray-500{% endif %}"><i class="fas fa-triangle-exclamation mr-1"></i>Com prazo vencido</div>
+      <div class="text-2xl font-bold {% if resumo.vencidas %}text-red-700{% else %}text-gray-900{% endif %}">{{ resumo.vencidas }}</div>
+    </a>
+    <a href="?modo={{ modo }}&situacao=vencendo" class="rounded-xl border px-4 py-3 hover:shadow-sm {% if resumo.vencendo %}border-amber-200 bg-amber-50{% else %}border-gray-200 bg-white{% endif %}">
+      <div class="text-xs {% if resumo.vencendo %}text-amber-800{% else %}text-gray-500{% endif %}"><i class="fas fa-hourglass-half mr-1"></i>Vencendo (até {{ cfg.dias_alerta }} dia{{ cfg.dias_alerta|pluralize }})</div>
+      <div class="text-2xl font-bold {% if resumo.vencendo %}text-amber-800{% else %}text-gray-900{% endif %}">{{ resumo.vencendo }}</div>
+    </a>
+    <div class="rounded-xl border border-gray-200 bg-white px-4 py-3">
+      <div class="text-xs text-gray-500">No Contas a Pagar</div>
+      <div class="text-2xl font-bold text-gray-900">R$ {{ resumo.a_pagar|floatformat:2 }}</div>
+    </div>
+  </div>
+
+  {% if a_caminho and a_caminho.n %}
+  <div class="mb-4 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+    <i class="fas fa-truck-fast mr-1"></i>A caminho: <strong>{{ a_caminho.n }}</strong> rescis{{ a_caminho.n|pluralize:"ão,ões" }} na conferência dos gestores,
+    total de <strong>R$ {{ a_caminho.total|floatformat:2 }}</strong>{% if a_caminho.proximo %}; o prazo de pagamento mais próximo é <strong>{{ a_caminho.proximo|date:"d/m/Y" }}</strong>{% endif %}.
+  </div>
+  {% endif %}
+
+  {% if desligamentos_acess %}
+  <details class="mb-4 rounded-lg border border-violet-200 bg-violet-50" open>
+    <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-violet-900"><i class="fas fa-user-slash mr-1"></i>{{ desligamentos_acess|length }} desligamento{{ desligamentos_acess|length|pluralize }} agendado{{ desligamentos_acess|length|pluralize }} no Acess sem rescisão</summary>
+    <div class="px-4 pb-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+      {% for pd in desligamentos_acess %}
+      <div class="flex items-center justify-between gap-2 rounded-lg bg-white border border-violet-100 px-3 py-2">
+        <div class="min-w-0">
+          <div class="text-sm font-medium text-gray-900 truncate">{{ pd.colaborador.nome }}</div>
+          <div class="text-xs text-gray-500">Saída {{ pd.saida_empresa|date:"d/m/Y" }}{% if pd.colaborador.loja_vinculo %} · {{ pd.colaborador.loja_vinculo.name }}{% endif %}</div>
+        </div>
+        <a href="{% url 'rescisoes:nova' %}?pedido={{ pd.pk }}" class="shrink-0 px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold hover:bg-violet-700">Abrir rescisão</a>
+      </div>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+
+  <!-- Filtros -->
+  <form method="get" class="flex flex-wrap gap-2 items-center mb-4">
+    <div class="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+      <a href="?modo=kanban" class="px-3 py-1.5 rounded-md text-sm {% if modo == 'kanban' %}bg-gray-900 text-white{% else %}text-gray-600{% endif %}"><i class="fas fa-table-columns mr-1"></i>Etapas</a>
+      <a href="?modo=lista" class="px-3 py-1.5 rounded-md text-sm {% if modo == 'lista' %}bg-gray-900 text-white{% else %}text-gray-600{% endif %}"><i class="fas fa-list mr-1"></i>Histórico</a>
+    </div>
+    <input type="hidden" name="modo" value="{{ modo }}">
+    <div class="relative flex-1 min-w-[12rem]">
+      <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+      <input type="text" name="q" value="{{ f.q }}" placeholder="Nome ou CPF…" class="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg">
+    </div>
+    <select name="filial" onchange="this.form.submit()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm max-w-[14rem]">
+      <option value="">Todas as filiais</option>
+      {% for s in filiais %}<option value="{{ s.pk }}" {% if f.filial == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+    </select>
+    <select name="situacao" onchange="this.form.submit()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+      <option value="">Todo prazo</option>
+      <option value="vencido" {% if f.situacao == 'vencido' %}selected{% endif %}>Vencido</option>
+      <option value="vencendo" {% if f.situacao == 'vencendo' %}selected{% endif %}>Vencendo</option>
+    </select>
+    {% if modo == 'lista' %}
+    <select name="status" onchange="this.form.submit()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+      <option value="">Toda etapa</option>
+      {% for v, rot in status_choices %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ rot }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button class="px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-semibold">Buscar</button>
+  </form>
+
+  {% if modo == 'kanban' %}
+  <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+    {% for col in colunas %}
+    <section class="rounded-xl bg-gray-50 border border-gray-200 flex flex-col min-h-[8rem]">
+      <header class="px-3 py-2 border-b border-gray-200 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-gray-800"><i class="fas {{ col.icone }} text-{{ col.cor }}-500 mr-1"></i>{{ col.rotulo }}</h2>
+        <span class="min-w-[1.4rem] px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-white border border-gray-200 text-gray-600 text-center">{{ col.itens|length }}</span>
+      </header>
+      <div class="p-2 space-y-2 flex-1">
+        {% for r in col.itens %}{% include 'rescisoes/_cartao.html' %}{% empty %}
+        <p class="text-xs text-gray-400 text-center py-6">Nada aqui.</p>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="rounded-xl border border-gray-200 bg-white overflow-x-auto">
+    <table class="min-w-full text-sm">
+      <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+        <tr>
+          <th class="text-left px-3 py-2">Colaborador</th><th class="text-left px-3 py-2">Filial</th>
+          <th class="text-left px-3 py-2">Desligamento</th><th class="text-left px-3 py-2">Etapa</th>
+          <th class="text-left px-3 py-2">Prazos</th><th class="text-right px-3 py-2">Valor</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for r in rescisoes %}
+        <tr class="hover:bg-gray-50">
+          <td class="px-3 py-2"><a href="{% url 'rescisoes:detalhe' r.pk %}" class="font-medium text-gray-900 hover:underline">{{ r.nome }}</a><div class="text-xs text-gray-500">{{ r.get_motivo_display }}</div></td>
+          <td class="px-3 py-2 text-gray-700">{{ r.filial.name }}</td>
+          <td class="px-3 py-2 text-gray-700">{{ r.data_desligamento|date:"d/m/Y" }}</td>
+          <td class="px-3 py-2">{% include 'rescisoes/_status.html' %}</td>
+          <td class="px-3 py-2"><div class="flex flex-wrap gap-1">{% with p=r.calc.por_chave.pagamento rotulo='Pagto' %}{% include 'rescisoes/_prazo.html' %}{% endwith %}{% with p=r.calc.por_chave.esocial rotulo='eSocial' %}{% include 'rescisoes/_prazo.html' %}{% endwith %}</div></td>
+          <td class="px-3 py-2 text-right text-gray-700 whitespace-nowrap">{% if r.valor_liquido is not None %}R$ {{ r.valor_liquido|floatformat:2 }}{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="px-3 py-8 text-center text-gray-400">Nenhuma rescisão encontrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{# Cartão do painel: r anotado com calc / pend_com / pend_lista #}
+<a href="{% url 'rescisoes:detalhe' r.pk %}" class="block rounded-lg bg-white border-l-4 border border-gray-200 px-3 py-2 hover:shadow-md transition-shadow
+  {% if r.calc.pior == 'vencido' %}border-l-red-500{% elif r.calc.pior == 'vencendo' %}border-l-amber-400{% elif r.status == 'ENCERRADA' %}border-l-emerald-400{% else %}border-l-gray-300{% endif %}">
+  <div class="flex items-start justify-between gap-2">
+    <div class="min-w-0">
+      <div class="text-sm font-semibold text-gray-900 truncate">{{ r.nome }}</div>
+      <div class="text-[11px] text-gray-500 truncate">{{ r.filial.name }} · saída {{ r.data_desligamento|date:"d/m/Y" }}</div>
+    </div>
+    {% if r.status == 'DEVOLVIDA' %}<span class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800">DEVOLVIDA</span>{% endif %}
+  </div>
+  <div class="text-[11px] text-gray-600 mt-1 truncate">{{ r.get_motivo_display }}{% if r.valor_liquido is not None %} · R$ {{ r.valor_liquido|floatformat:2 }}{% endif %}</div>
+  {% if r.aberta %}
+  <div class="flex flex-wrap gap-1 mt-2">
+    {% if r.calc.etapa %}{% with p=r.calc.etapa rotulo='Etapa' %}{% include 'rescisoes/_prazo.html' %}{% endwith %}{% endif %}
+    {% if not r.calc.por_chave.pagamento.cumprido and r.calc.etapa.chave != 'pagamento' %}{% with p=r.calc.por_chave.pagamento rotulo='Pagto' %}{% include 'rescisoes/_prazo.html' %}{% endwith %}{% endif %}
+    {% if not r.calc.por_chave.esocial.cumprido and r.calc.etapa.chave != 'esocial' %}{% with p=r.calc.por_chave.esocial rotulo='eSocial' %}{% include 'rescisoes/_prazo.html' %}{% endwith %}{% endif %}
+  </div>
+  {% endif %}
+  {% if r.pend_lista %}
+  <div class="mt-2 text-[11px] text-gray-600 border-t border-dashed border-gray-200 pt-1">
+    <span class="font-semibold text-gray-700">Travando ({{ r.pend_com }}):</span>
+    {{ r.pend_lista|first }}{% if r.pend_lista|length > 1 %} <span class="text-gray-400">+{{ r.pend_lista|length|add:"-1" }}</span>{% endif %}
+  </div>
+  {% endif %}
+</a>

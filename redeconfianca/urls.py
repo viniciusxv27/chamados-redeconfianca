@@ -158,6 +158,7 @@ urlpatterns = [
     path('uniformes/', include('uniformes.urls')),  # Uniformes (SUPERADMIN + liberados)
     path('advertencias/', include('advertencias.urls')),  # Advertências (SUPERADMIN + gestores)
     path('orcamentos-compras/', include('orcamentos_compras.urls')),  # Orçamentos de Compras
+    path('rescisoes/', include('rescisoes.urls')),  # Rescisões (DP, gestores aprovadores e Contas a Pagar)
     path('gestao-metas/', include('gestao_metas.urls')),  # Gerenciamento de metas (SUPERADMIN + liberados)
     path('facilitador/', include('facilitador.urls')),  # Facilitador: arquivos e links úteis
     path('bugs/', include('bugs.urls')),  # Bugs: relato → correção do Claude → aprovação do SUPERADMIN → GitHub
