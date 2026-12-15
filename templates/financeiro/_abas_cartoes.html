@@ -1,0 +1,5 @@
+{% comment %}Abas de Cartões no Financeiro (14/12/2026): vendas no cartão (adquirente) × cartões de crédito da empresa (/cartoes/).{% endcomment %}
+<nav class="flex flex-wrap gap-1.5 mb-3" aria-label="Cartões">
+    <a href="{% url 'financeiro:cartoes' %}" class="fin-btn {% if aba == 'cartoes' %}fin-btn-verde{% else %}fin-btn-claro{% endif %}"{% if aba == 'cartoes' %} aria-current="page"{% endif %}><i class="fas fa-credit-card"></i>Vendas no cartão (adquirente)</a>
+    <a href="{% url 'financeiro:cartoes_credito' %}" class="fin-btn {% if aba == 'cartoes_credito' %}fin-btn-verde{% else %}fin-btn-claro{% endif %}"{% if aba == 'cartoes_credito' %} aria-current="page"{% endif %}><i class="fas fa-wallet"></i>Cartões de crédito da empresa</a>
+</nav>

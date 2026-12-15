@@ -3,7 +3,7 @@ from django.urls import path
 from contagem_caixa import views_piscofins
 
 from . import (views, views_admin, views_banco, views_fechamento, views_importacao, views_nfe,  # noqa: I001
-               views_recorrentes)
+               views_cartoes_credito, views_recorrentes)
 
 app_name = 'financeiro'
 
@@ -96,6 +96,13 @@ urlpatterns = [
 
     # Conciliação de cartões
     path('cartoes/', views_admin.cartoes, name='cartoes'),
+    # Cartões de crédito da empresa (os de /cartoes/): gastos e conciliação da fatura (14/12/2026).
+    path('cartoes/credito/', views_cartoes_credito.cartoes_credito, name='cartoes_credito'),
+    path('cartoes/credito/fatura/', views_cartoes_credito.cartoes_credito_fatura, name='cartoes_credito_fatura'),
+    path('cartoes/credito/fatura/limpar/', views_cartoes_credito.cartoes_credito_fatura_limpar,
+         name='cartoes_credito_fatura_limpar'),
+    path('cartoes/credito/fatura/exportar/', views_cartoes_credito.cartoes_credito_fatura_exportar,
+         name='cartoes_credito_fatura_exportar'),
     path('cartoes/importar/', views_admin.cartoes_importar, name='cartoes_importar'),
     path('cartoes/reconciliar/', views_admin.cartoes_reconciliar, name='cartoes_reconciliar'),
     path('cartoes/estabelecimento/', views_admin.cartoes_estabelecimento, name='cartoes_estabelecimento'),

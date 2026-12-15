@@ -1,0 +1,203 @@
+{% comment %}
+Chamado de "Compras no Cartão de Crédito" (categoria 99) → gasto no cartão de /cartoes/ (tickets/gasto_cartao.py, 14/12/2026).
+parte='botao': o botão do cabeçalho (ou "Gasto no cartão final …" com o link).
+parte='popup': o pop-up com o cartão a escolher e os campos lidos do chamado.
+{% endcomment %}
+{% if parte == 'botao' %}
+    {% if gasto_cartao.ja %}
+        <a href="{{ gasto_cartao.url }}" id="gc-ja-importado"
+           class="bg-indigo-50 text-indigo-800 border border-indigo-300 px-4 py-2 rounded-lg hover:bg-indigo-100 transition-colors text-sm sm:text-base flex items-center"
+           title="Ver o gasto em Financeiro › Cartões de crédito">
+            <i class="fas fa-credit-card mr-2"></i>
+            Gasto no cartão final {{ gasto_cartao.ja.cartao.last4 }}
+        </a>
+    {% else %}
+        <button type="button" id="gc-abrir" onclick="gcAbrir()"
+                class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base flex items-center">
+            <i class="fas fa-credit-card mr-2"></i>
+            Importar gasto no cartão
+        </button>
+    {% endif %}
+{% elif parte == 'popup' %}
+{% with c=gasto_cartao.campos %}
+<div id="gc-popup" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="gc-titulo">
+    <div class="absolute inset-0 bg-black/50" onclick="gcFechar()"></div>
+    <div class="relative mx-auto my-4 sm:my-10 w-[calc(100%-2rem)] max-w-2xl bg-white rounded-xl shadow-xl flex flex-col max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-5rem)]">
+        <div class="flex items-start justify-between px-5 py-4 border-b">
+            <div>
+                <h2 id="gc-titulo" class="text-lg font-semibold text-gray-900">
+                    <i class="fas fa-credit-card text-indigo-600 mr-1"></i> Importar gasto no cartão
+                </h2>
+                <p class="text-xs text-gray-500 mt-1">Lança o chamado #{{ ticket.id }} como gasto no cartão escolhido: entra no extrato do cartão, na conciliação da fatura e em Financeiro › Cartões de crédito.</p>
+            </div>
+            <button type="button" onclick="gcFechar()" class="text-gray-400 hover:text-gray-600 text-xl leading-none" aria-label="Fechar">&times;</button>
+        </div>
+
+        <form id="gc-form" method="post" action="{{ gasto_cartao.url }}" class="overflow-y-auto px-5 py-4 space-y-3" novalidate>
+            {% csrf_token %}
+            <div id="gc-erro" class="hidden rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm px-3 py-2"></div>
+            {% if gasto_cartao.final_sem_cartao %}
+                <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-sm px-3 py-2">
+                    <i class="fas fa-circle-exclamation mr-1"></i>
+                    O chamado cita o final <strong>{{ c.final }}</strong>, mas nenhum cartão ativo de /cartoes/ tem esse final. Escolha o cartão.
+                </div>
+            {% endif %}
+
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-cartao">Cartão de crédito *</label>
+                {% if gasto_cartao.cartoes %}
+                <select id="gc-cartao" name="cartao" required class="w-full rounded-lg border px-3 py-2 text-sm {% if not gasto_cartao.cartao_sugerido %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                    <option value="">Escolha o cartão…</option>
+                    {% for ct in gasto_cartao.cartoes %}<option value="{{ ct.id }}"{% if ct.id == gasto_cartao.cartao_sugerido %} selected{% endif %}>{{ ct.rotulo }}</option>{% endfor %}
+                </select>
+                {% else %}
+                <div class="rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm px-3 py-2">Não há cartão ativo em /cartoes/. Cadastre o cartão antes de importar.</div>
+                {% endif %}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-valor">Valor da compra (R$) *</label>
+                    <input id="gc-valor" name="valor" inputmode="decimal" required value="{{ c.valor }}" placeholder="0,00"
+                           class="w-full rounded-lg border px-3 py-2 text-sm {% if not c.valor %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-data">Data da compra *</label>
+                    <input id="gc-data" name="data_gasto" type="date" required value="{{ c.data_gasto }}"
+                           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-parcelas">Parcelas *</label>
+                    <select id="gc-parcelas" name="parcelas" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                        {% for n in gasto_cartao.parcelas_opcoes %}<option value="{{ n }}"{% if n == c.parcelas %} selected{% endif %}>{% if n == 1 %}À vista (1x){% else %}{{ n }}x{% endif %}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-estab">Estabelecimento</label>
+                    <input id="gc-estab" name="estabelecimento" maxlength="200" value="{{ c.estabelecimento }}"
+                           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-doc">CNPJ / CPF do estabelecimento</label>
+                    <input id="gc-doc" name="documento" inputmode="numeric" value="{{ c.documento }}"
+                           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-categoria">Categoria do gasto</label>
+                <input id="gc-categoria" name="categoria" maxlength="120" value="{{ c.categoria }}" list="gc-categorias"
+                       class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                <datalist id="gc-categorias">{% for cat in gasto_cartao.categorias %}<option value="{{ cat }}">{% endfor %}</datalist>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-gray-700 mb-1" for="gc-descricao">Descrição</label>
+                <textarea id="gc-descricao" name="descricao" rows="3" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">{{ c.descricao }}</textarea>
+            </div>
+            <label class="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" name="mercadinho" value="1" class="rounded text-indigo-600"> Compra para o Mercadinho de C$
+            </label>
+            {% if gasto_cartao.anexos %}
+            <div>
+                <p class="block text-xs font-medium text-gray-700 mb-1">Comprovantes (anexos do chamado)</p>
+                <div class="space-y-1 text-sm">
+                    {% for an in gasto_cartao.anexos %}
+                    <label class="flex items-center gap-2"><input type="checkbox" name="anexos" value="{{ an.pk }}" checked class="rounded text-indigo-600">
+                        <span class="truncate">{{ an.original_filename }}</span></label>
+                    {% endfor %}
+                </div>
+                <p class="text-xs text-gray-400 mt-1">Os marcados vão para o gasto como comprovantes.</p>
+            </div>
+            {% endif %}
+        </form>
+
+        <div id="gc-sucesso" class="hidden px-5 py-6 text-center">
+            <i class="fas fa-circle-check text-4xl text-indigo-600"></i>
+            <p id="gc-sucesso-msg" class="mt-3 text-gray-800 font-medium"></p>
+            <a id="gc-sucesso-link" href="#" class="inline-flex items-center mt-3 text-indigo-700 hover:underline"><i class="fas fa-arrow-up-right-from-square mr-1"></i> Ver em Financeiro › Cartões de crédito</a>
+        </div>
+
+        <div id="gc-rodape" class="flex justify-end gap-2 px-5 py-3 border-t bg-gray-50 rounded-b-xl">
+            <button type="button" onclick="gcFechar()" class="px-4 py-2 rounded-lg text-sm bg-white border border-gray-300 hover:bg-gray-100">Cancelar</button>
+            <button type="submit" form="gc-form" id="gc-enviar" class="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white hover:bg-indigo-700"{% if not gasto_cartao.cartoes %} disabled{% endif %}>
+                <i class="fas fa-check mr-1"></i> Lançar no cartão
+            </button>
+        </div>
+    </div>
+</div>
+{% endwith %}
+<script>
+(function () {
+    var popup = document.getElementById('gc-popup');
+    var form = document.getElementById('gc-form');
+    var erro = document.getElementById('gc-erro');
+    var enviar = document.getElementById('gc-enviar');
+    window.gcAbrir = function () {
+        popup.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        var cartao = document.getElementById('gc-cartao');
+        (cartao && !cartao.value ? cartao : document.getElementById('gc-valor')).focus();
+    };
+    window.gcFechar = function () {
+        popup.classList.add('hidden');
+        document.body.style.overflow = '';
+    };
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !popup.classList.contains('hidden')) gcFechar();
+    });
+    function mostrarErro(msg) {
+        erro.textContent = msg;
+        erro.classList.remove('hidden');
+        form.scrollTop = 0;
+    }
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        erro.classList.add('hidden');
+        var faltam = [];
+        [['gc-cartao', 'Cartão'], ['gc-valor', 'Valor'], ['gc-data', 'Data da compra']].forEach(function (par) {
+            var el = document.getElementById(par[0]);
+            if (el && !el.value.trim()) { faltam.push(par[1]); el.classList.add('border-red-400'); }
+        });
+        if (!document.getElementById('gc-estab').value.trim() && !document.getElementById('gc-descricao').value.trim())
+            faltam.push('Estabelecimento ou descrição');
+        if (faltam.length) { mostrarErro('Preencha: ' + faltam.join(', ') + '.'); return; }
+        enviar.disabled = true;
+        enviar.classList.add('opacity-60');
+        fetch(form.action, {method: 'POST', body: new FormData(form), credentials: 'same-origin',
+                            headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}})
+            .then(function (r) { return r.json().catch(function () { return {ok: false, mensagem: 'Resposta inesperada do servidor (' + r.status + ').'}; }); })
+            .then(function (d) {
+                if (!d.ok) {
+                    mostrarErro(d.mensagem || 'Não deu para lançar.');
+                    if (d.url) {
+                        var a = document.createElement('a');
+                        a.href = d.url; a.className = 'ml-1 underline'; a.textContent = 'Ver o gasto';
+                        erro.appendChild(a);
+                    }
+                    enviar.disabled = false; enviar.classList.remove('opacity-60');
+                    return;
+                }
+                form.classList.add('hidden');
+                document.getElementById('gc-rodape').classList.add('hidden');
+                document.getElementById('gc-sucesso-msg').textContent = d.mensagem;
+                document.getElementById('gc-sucesso-link').href = d.url;
+                document.getElementById('gc-sucesso').classList.remove('hidden');
+                var botao = document.getElementById('gc-abrir');
+                if (botao) {
+                    var link = document.createElement('a');
+                    link.href = d.url;
+                    link.id = 'gc-ja-importado';
+                    link.className = 'bg-indigo-50 text-indigo-800 border border-indigo-300 px-4 py-2 rounded-lg hover:bg-indigo-100 transition-colors text-sm sm:text-base flex items-center';
+                    link.innerHTML = '<i class="fas fa-credit-card mr-2"></i>';
+                    link.appendChild(document.createTextNode('Gasto lançado no cartão'));
+                    botao.replaceWith(link);
+                }
+            })
+            .catch(function () {
+                mostrarErro('Sem conexão com o portal. Tente de novo.');
+                enviar.disabled = false; enviar.classList.remove('opacity-60');
+            });
+    });
+})();
+</script>
+{% endif %}

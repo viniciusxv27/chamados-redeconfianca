@@ -1001,6 +1001,8 @@ def ticket_detail_view(request, ticket_id):
     # Categoria "Contas a Pagar": botão "Importar Conta a Pagar" (vira título em /financeiro/pagar/).
     from .conta_pagar import contexto_do_chamado
     context['conta_pagar'] = contexto_do_chamado(ticket, user)
+    from .gasto_cartao import contexto_do_chamado as contexto_gasto_cartao
+    context['gasto_cartao'] = contexto_gasto_cartao(ticket, user)
     context.update(_advertencia_do_chamado(ticket, user))
     return render(request, 'tickets/detail.html', context)
 

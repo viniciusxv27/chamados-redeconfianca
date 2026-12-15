@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 from . import purchase_views
-from . import conta_pagar
+from . import conta_pagar, gasto_cartao
 from . import formulario_views
 
 urlpatterns = [
@@ -23,6 +23,8 @@ urlpatterns = [
     path('<int:ticket_id>/etiquetas/', views.ticket_tags_view, name='ticket_tags'),
     path('<int:ticket_id>/importar-conta-pagar/', conta_pagar.importar_conta_pagar_view,
          name='ticket_importar_conta_pagar'),
+    path('<int:ticket_id>/importar-gasto-cartao/', gasto_cartao.importar_gasto_view,
+         name='ticket_importar_gasto_cartao'),
     path('api/categories-by-sector/', views.get_categories_by_sector, name='categories_by_sector'),
     path('api/users-by-sector/', views.get_users_by_sector, name='users_by_sector'),
     

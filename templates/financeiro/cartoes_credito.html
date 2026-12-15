@@ -1,0 +1,197 @@
+{% extends 'financeiro/base_financeiro.html' %}
+{% load caixa_tags l10n %}
+{% block fin_titulo %}Cartões de crédito{% endblock %}
+{% block fin_cabecalho %}Cartões de crédito da empresa{% endblock %}
+{% block fin_subtitulo %}Os cartões de /cartoes/: todos os gastos, com detalhes, e a conciliação da fatura de qualquer cartão{% endblock %}
+{% block fin_acoes %}
+{% if fatura %}<a href="{% url 'financeiro:cartoes_credito_fatura_exportar' %}" class="fin-btn fin-btn-claro"><i class="fas fa-file-excel"></i>Exportar conciliação</a>{% endif %}
+{% if pode.cartoes_conciliar %}
+<button type="button" data-abrir="#finFatura" class="fin-btn fin-btn-verde"><i class="fas fa-file-invoice"></i>Conciliar fatura</button>
+{% endif %}
+{% endblock %}
+
+{% block fin_conteudo %}
+{% include 'financeiro/_abas_cartoes.html' %}
+<form method="get" id="finFiltro"></form>
+
+<div class="fin-ferramentas mb-3">
+    <div class="fin-card p-2.5 sm:p-3 flex items-center gap-2">
+        <label class="fin-busca flex-1 min-w-0">
+            <i class="fas fa-magnifying-glass"></i>
+            <input type="search" class="fin-input" placeholder="Filtrar nesta página (estabelecimento, descrição, chamado…)" aria-label="Filtrar os gastos desta página" data-fin-filtrar="#finGastos" data-fin-atalho-busca autocomplete="off">
+            <span class="fin-kbd" aria-hidden="true">/</span>
+        </label>
+        <span class="fin-contagem hidden sm:inline" data-fin-contagem="#finGastos" aria-live="polite"></span>
+        <button type="button" class="fin-btn fin-btn-claro shrink-0" data-fin-filtros-botao="#finPainelFiltros" aria-controls="finPainelFiltros">
+            <i class="fas fa-sliders"></i><span class="hidden sm:inline">Filtros</span><span class="fin-selo" hidden></span><i class="fas fa-chevron-down text-[10px] transition-transform"></i>
+        </button>
+    </div>
+</div>
+<div id="finPainelFiltros" class="fin-painel-filtros mb-4">
+    <div>
+        <div class="fin-card p-3 grid grid-cols-2 md:grid-cols-7 gap-2 items-end">
+            <div><label class="fin-label" for="ccDe">Compra de</label><input type="date" id="ccDe" form="finFiltro" name="de" value="{{ filtro.de }}" class="fin-input" data-fin-nao-conta></div>
+            <div><label class="fin-label" for="ccAte">até</label><input type="date" id="ccAte" form="finFiltro" name="ate" value="{{ filtro.ate }}" class="fin-input" data-fin-nao-conta></div>
+            <div><label class="fin-label" for="ccCartao">Cartão</label><select id="ccCartao" form="finFiltro" name="cartao" class="fin-input"><option value="">Todos</option>{% for c in cartoes %}<option value="{{ c.pk }}" {% if filtro.cartao == c.pk|stringformat:'s' %}selected{% endif %}>•••• {{ c.last4 }}{% if c.apelido %} · {{ c.apelido }}{% endif %}{% if not c.ativo %} (inativo){% endif %}</option>{% endfor %}</select></div>
+            <div><label class="fin-label" for="ccChamado">Chamado</label><select id="ccChamado" form="finFiltro" name="chamado" class="fin-input"><option value="">Todos</option><option value="com" {% if filtro.chamado == 'com' %}selected{% endif %}>Com chamado</option><option value="sem" {% if filtro.chamado == 'sem' %}selected{% endif %}>Sem chamado</option></select></div>
+            <div><label class="fin-label" for="ccMerc">Mercadinho</label><select id="ccMerc" form="finFiltro" name="mercadinho" class="fin-input"><option value="">Todos</option><option value="sim" {% if filtro.mercadinho == 'sim' %}selected{% endif %}>Só do Mercadinho</option><option value="nao" {% if filtro.mercadinho == 'nao' %}selected{% endif %}>Fora do Mercadinho</option></select></div>
+            <div><label class="fin-label" for="ccQ">Busca</label><input id="ccQ" form="finFiltro" name="q" value="{{ filtro.q }}" class="fin-input" placeholder="Estab., CNPJ, nº"></div>
+            <button form="finFiltro" class="fin-btn fin-btn-verde justify-center" data-livre><i class="fas fa-filter"></i>Filtrar</button>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3 mb-4 fin-entra">
+    <div class="fin-card fin-kpi" style="--fin-kpi-cor:#4F46E5"><p class="fin-kpi-rotulo">Gasto no período</p><p class="fin-kpi-valor" data-fin-num="{{ totais.total|default:0|unlocalize }}">{{ totais.total|brl_zero }}</p><p class="fin-kpi-nota">{{ totais.n }} gasto(s)</p></div>
+    <div class="fin-card fin-kpi" style="--fin-kpi-cor:#64748B"><p class="fin-kpi-rotulo">Cartões</p><p class="fin-kpi-valor" data-fin-num="{{ cartoes|length }}" data-fin-formato="int">{{ cartoes|length }}</p><p class="fin-kpi-nota">cadastrados em /cartoes/</p></div>
+    <div class="fin-card fin-kpi" style="--fin-kpi-cor:{% if totais.sem_chamado %}#F59E0B{% else %}#94A3B8{% endif %}"><p class="fin-kpi-rotulo">Sem chamado</p><p class="fin-kpi-valor {% if totais.sem_chamado %}text-amber-700{% endif %}">{{ totais.sem_chamado|default:0 }}</p></div>
+    <div class="fin-card fin-kpi" style="--fin-kpi-cor:#DB2777"><p class="fin-kpi-rotulo">Mercadinho de C$</p><p class="fin-kpi-valor">{{ totais.no_mercadinho|brl_zero }}</p></div>
+</div>
+
+<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3 mb-5">
+    {% for c in cartoes %}
+    <a href="?de={{ filtro.de }}&ate={{ filtro.ate }}&cartao={{ c.pk }}" class="fin-card p-3 block hover:ring-2 hover:ring-indigo-200 transition {% if filtro.cartao == c.pk|stringformat:'s' %}ring-2 ring-indigo-400{% endif %} {% if not c.ativo %}opacity-60{% endif %}">
+        <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-gray-900 tabular"><i class="fas fa-credit-card text-indigo-500 mr-1"></i>{{ c.get_bandeira_display }} •••• {{ c.last4 }}</span>
+            {% if not c.ativo %}<span class="fin-chip st-CANCELADO">inativo</span>{% endif %}
+        </div>
+        <p class="text-xs text-gray-500 mt-0.5 truncate">{% if c.apelido %}{{ c.apelido }} · {% endif %}{{ c.responsavel.get_full_name|default:c.responsavel.username }}</p>
+        <p class="mt-2 flex items-baseline justify-between"><span class="text-lg font-bold tabular text-gray-900">{{ c.no_periodo|brl_zero }}</span><span class="text-[11px] text-gray-400">{{ c.n_periodo }} gasto(s)</span></p>
+    </a>
+    {% empty %}
+    <div class="fin-card fin-vazio sm:col-span-2 xl:col-span-4">Nenhum cartão cadastrado em /cartoes/.</div>
+    {% endfor %}
+</div>
+
+<div class="fin-card overflow-hidden mb-5" id="fatura">
+    <div class="fin-cab flex-wrap gap-2"><div class="min-w-0"><h2><i class="fas fa-file-invoice text-gray-400 mr-1.5"></i>Conciliação da fatura</h2>
+        <p class="text-[11px] text-gray-500">O PDF da fatura (um ou vários cartões): cada final é casado com o cartão cadastrado e cada lançamento com o gasto lançado no portal. A mesma leitura aparece em /cartoes/fatura/.</p></div>
+        {% if fatura and pode.cartoes_conciliar %}<form method="post" action="{% url 'financeiro:cartoes_credito_fatura_limpar' %}" data-fin-confirmar="A leitura desta fatura sai da tela (aqui e em /cartoes/fatura/). Os gastos não mudam." data-fin-titulo="Limpar a conciliação?" data-fin-botao="Limpar">{% csrf_token %}<button class="fin-acao fin-acao-perigo"><i class="fas fa-eraser text-[10px]"></i>limpar</button></form>{% endif %}
+    </div>
+    {% if fatura %}
+    {% with g=fatura.geral %}
+    <div class="px-4 py-3 border-b border-gray-100 flex flex-wrap gap-2 text-xs items-center">
+        <span class="fin-chip {% if g.total_declarado is not None and g.total_declarado == g.total_lido %}st-QUITADO{% else %}st-PARCIAL{% endif %}">{% if g.total_declarado is not None and g.total_declarado == g.total_lido %}Fatura inteira conferida{% else %}Confira: a leitura somou {{ g.total_lido|brl_zero }}{% if g.total_declarado is not None %} e a fatura declara {{ g.total_declarado|brl_zero }}{% endif %}{% endif %}</span>
+        <span class="text-gray-600">Fatura {{ g.referencia|date:"m/Y" }}{% if g.vencimento %} · vence {{ g.vencimento|date:"d/m/Y" }}{% endif %}{% if g.arquivo %} · {{ g.arquivo }}{% endif %}</span>
+        <span class="text-gray-600">Total {{ g.total_lido|brl_zero }} · no portal {{ fatura.total_portal|brl_zero }} · conciliado <strong>{{ fatura.percentual_conciliado }}%</strong></span>
+    </div>
+    {% endwith %}
+    <div class="overflow-x-auto">
+    <table class="fin-tabela fin-empilha">
+        <thead><tr><th>Final</th><th>Cartão no portal</th><th class="text-right">Na fatura</th><th class="text-right">No portal</th><th>Conciliação</th><th data-rotulo=""></th></tr></thead>
+        <tbody>
+        {% for l in fatura.linhas_geral %}
+        <tr {% if fatura_linha and fatura_linha.final == l.final %}class="bg-indigo-50/60"{% endif %}>
+            <td class="tabular fin-td-principal"><span class="font-semibold text-gray-900">•••• {{ l.final }}</span>{% if l.leitura.nome %}<span class="block text-[11px] text-gray-400">{{ l.leitura.nome }}</span>{% endif %}{% if not l.leitura.confere %}<span class="block text-[10px] font-bold text-amber-700">NÃO FECHOU</span>{% endif %}</td>
+            <td class="text-xs">{% if l.cartao %}{{ l.cartao.get_bandeira_display }}{% if l.cartao.apelido %} · {{ l.cartao.apelido }}{% endif %}<span class="block text-gray-400">{{ l.cartao.responsavel.get_full_name|default:l.cartao.responsavel.username }}</span>{% if l.ambiguo %}<span class="block text-amber-700">mais de um cartão com este final</span>{% endif %}{% else %}<span class="text-amber-700"><i class="fas fa-triangle-exclamation mr-0.5"></i>não cadastrado em /cartoes/</span>{% endif %}</td>
+            <td class="text-right tabular whitespace-nowrap font-semibold">{{ l.leitura.lido|brl_zero }}</td>
+            <td class="text-right tabular whitespace-nowrap">{% if l.relatorio %}{{ l.relatorio.total_extrato|brl_zero }}<span class="block text-[11px] {% if l.relatorio.diferenca_total %}text-red-600{% else %}text-emerald-600{% endif %}">dif. {{ l.relatorio.diferenca_total|brl_zero }}</span>{% else %}—{% endif %}</td>
+            <td class="text-xs">{% if l.relatorio %}<div class="flex items-center gap-2"><div class="w-24 h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full bg-emerald-500" style="width: {{ l.relatorio.percentual_conciliado|unlocalize }}%"></div></div><span class="font-semibold tabular">{{ l.relatorio.percentual_conciliado }}%</span></div>
+                <span class="text-emerald-700">{{ l.relatorio.conferidos|length }} conferidos</span>{% if l.relatorio.divergentes %} · <span class="text-red-700">{{ l.relatorio.divergentes|length }} divergentes</span>{% endif %}{% if l.relatorio.so_na_fatura %} · <span class="text-amber-700">{{ l.relatorio.so_na_fatura|length }} não lançados</span>{% endif %}{% if l.relatorio.so_no_extrato %} · <span class="text-blue-700">{{ l.relatorio.so_no_extrato|length }} sem cobrança</span>{% endif %}{% else %}<span class="text-gray-400">cadastre o cartão para conciliar</span>{% endif %}</td>
+            <td class="whitespace-nowrap text-right text-xs fin-td-acoes"><div class="fin-acoes-linha">{% if l.cartao %}<a href="?{{ query }}&final={{ l.final }}#detalhe-fatura" class="fin-acao fin-acao-verde"><i class="fas fa-list-check text-[10px]"></i>detalhar</a>{% endif %}</div></td>
+        </tr>
+        {% endfor %}
+        {% if fatura.fora_da_fatura %}
+        <tr data-fin-nao-filtra><td colspan="6" class="text-xs text-gray-400">Fora desta fatura (outro banco ou outra conta): {% for c in fatura.fora_da_fatura %}<span class="tabular whitespace-nowrap" title="{{ c.get_bandeira_display }}{% if c.apelido %} · {{ c.apelido }}{% endif %}">•••• {{ c.last4 }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+    </div>
+    {% if relatorio %}
+    <div id="detalhe-fatura" class="p-3 sm:p-4 border-t border-gray-100 bg-gray-50/50">
+        <p class="text-sm font-semibold text-gray-800 mb-2"><i class="fas fa-credit-card text-indigo-500 mr-1"></i>Final {{ fatura_linha.final }} — {{ fatura_linha.cartao.get_bandeira_display }}{% if fatura_linha.cartao.apelido %} · {{ fatura_linha.cartao.apelido }}{% endif %}: linha a linha</p>
+        {% include "cartoes/_conciliacao_tabela.html" %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="fin-vazio py-6"><div class="fin-vazio-icone"><i class="fas fa-file-invoice"></i></div>Nenhuma fatura lida ainda.{% if pode.cartoes_conciliar %} <button type="button" data-abrir="#finFatura" class="text-emerald-700 font-semibold hover:underline">Enviar a fatura (PDF)</button>{% endif %}</div>
+    {% endif %}
+</div>
+
+<div class="fin-card overflow-hidden">
+    <div class="fin-cab"><h2><i class="fas fa-receipt text-gray-400 mr-1.5"></i>Gastos nos cartões</h2></div>
+    <div class="overflow-x-auto">
+    <table class="fin-tabela fin-empilha" id="finGastos">
+        <thead><tr><th>Compra</th><th>Cartão</th><th>Estabelecimento</th><th>Descrição</th><th>Parcelas</th><th class="text-right">Valor</th><th>Chamado</th><th data-rotulo=""></th></tr></thead>
+        <tbody>
+        {% for g in gastos %}
+        <tr id="gasto-{{ g.pk }}" {% if gasto_destacado == g.pk %}class="bg-indigo-50"{% endif %}>
+            <td class="tabular whitespace-nowrap" data-v="{{ g.data_gasto|date:'Y-m-d' }}">{{ g.data_gasto|date:"d/m/Y" }}<span class="block text-[11px] text-gray-400">#{{ g.pk }}</span></td>
+            <td class="text-xs whitespace-nowrap">•••• {{ g.cartao.last4 }}{% if g.cartao.apelido %}<span class="block text-gray-400">{{ g.cartao.apelido }}</span>{% endif %}</td>
+            <td class="fin-td-principal"><span class="font-semibold text-gray-900 break-words">{{ g.estabelecimento|default:"—" }}</span>{% if g.documento_estabelecimento %}<span class="block text-[11px] text-gray-400 tabular">{{ g.documento_estabelecimento }}</span>{% endif %}</td>
+            <td class="text-xs"><span class="break-words">{{ g.descricao|default:"—"|truncatechars:80 }}</span>{% if g.categoria_gasto %}<span class="block text-gray-400">{{ g.categoria_gasto }}</span>{% endif %}{% if g.mercadinho %}<span class="fin-chip st-PARCIAL mt-0.5">Mercadinho</span>{% endif %}</td>
+            <td class="text-xs whitespace-nowrap">{{ g.parcelas_texto }}</td>
+            <td class="text-right tabular whitespace-nowrap font-semibold" data-v="{{ g.valor|unlocalize }}">{{ g.valor|brl_zero }}</td>
+            <td class="text-xs whitespace-nowrap">{% if g.ticket_id %}<a href="{% url 'ticket_detail' g.ticket_id %}" class="text-indigo-700 hover:underline">#{{ g.ticket_id }}</a>{% if g.ia_dados.importado_do_chamado %}<span class="block text-[11px] text-gray-400">importado do chamado</span>{% endif %}{% else %}<span class="text-amber-700">sem chamado</span>{% endif %}</td>
+            <td class="whitespace-nowrap text-right text-xs fin-td-acoes"><div class="fin-acoes-linha"><button type="button" data-cc-detalhe="{{ g.pk }}" class="fin-acao fin-acao-verde" aria-expanded="false"><i class="fas fa-eye text-[10px]"></i>detalhes</button></div></td>
+        </tr>
+        <tr data-cc-linha="{{ g.pk }}" data-fin-nao-filtra class="{% if gasto_destacado != g.pk %}hidden{% endif %} bg-gray-50/70">
+            <td colspan="8" class="text-xs text-gray-700">
+                <div class="grid sm:grid-cols-3 gap-3 py-1">
+                    <div class="space-y-0.5">
+                        <p><strong>Cartão:</strong> {{ g.cartao.get_bandeira_display }} •••• {{ g.cartao.last4 }} · {{ g.cartao.responsavel.get_full_name|default:g.cartao.responsavel.username }}</p>
+                        <p><strong>Lançado por:</strong> {% if g.criado_por %}{{ g.criado_por.get_full_name|default:g.criado_por.username }}{% else %}—{% endif %} em {{ g.created_at|date:"d/m/Y H:i" }}</p>
+                        <p><strong>Origem:</strong> {% if g.ia_dados.importado_do_chamado %}chamado #{{ g.ia_dados.importado_do_chamado }}{% else %}{{ g.get_origem_display }}{% endif %}</p>
+                        {% if g.descricao %}<p class="whitespace-pre-line break-words"><strong>Descrição:</strong> {{ g.descricao }}</p>{% endif %}
+                    </div>
+                    <div>
+                        <p class="font-semibold mb-0.5">Itens da compra</p>
+                        {% for it in g.itens %}<p>{{ it.quantidade|default:1 }} × {{ it.produto }} — {{ it.valor_total|brl_zero }}</p>{% empty %}<p class="text-gray-400">Sem itens.</p>{% endfor %}
+                        {% with r=g.resumo_resgates %}{% if r %}<p class="mt-1"><strong>Mercadinho:</strong> {{ r.compradores|join:", " }} · compras {{ r.numeros|join:", " }} · {{ r.confiancas }} C$ → {{ r.reais|brl_zero }}</p>{% endif %}{% endwith %}
+                    </div>
+                    <div>
+                        <p class="font-semibold mb-0.5">Comprovantes</p>
+                        {% for c in g.comprovantes.all %}<a href="{{ c.arquivo.url }}" target="_blank" rel="noopener" class="block text-emerald-700 hover:underline truncate"><i class="fas {% if c.e_pdf %}fa-file-pdf{% else %}fa-image{% endif %} mr-1"></i>{{ c.nome_original|default:"comprovante" }}</a>
+                        {% empty %}{% if g.foto %}<a href="{{ g.foto.url }}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline"><i class="fas fa-image mr-1"></i>comprovante</a>{% else %}<p class="text-amber-700">Sem comprovante.</p>{% endif %}{% endfor %}
+                    </div>
+                </div>
+            </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="fin-vazio"><div class="fin-vazio-icone"><i class="fas fa-receipt"></i></div>Nenhum gasto no período.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% if pagina.has_other_pages %}
+    <div class="px-4 py-3 border-t border-gray-100 flex items-center justify-between gap-2 text-sm flex-wrap"><span class="text-gray-500">Página <strong class="text-gray-800">{{ pagina.number }}</strong> de {{ pagina.paginator.num_pages }}</span>
+        <div class="flex gap-2">{% if pagina.has_previous %}<a href="?{{ query }}&p={{ pagina.previous_page_number }}" class="fin-btn fin-btn-claro"><i class="fas fa-chevron-left text-xs"></i>Anterior</a>{% endif %}{% if pagina.has_next %}<a href="?{{ query }}&p={{ pagina.next_page_number }}" class="fin-btn fin-btn-claro">Próxima<i class="fas fa-chevron-right text-xs"></i></a>{% endif %}</div></div>
+    {% endif %}
+</div>
+
+{% if pode.cartoes_conciliar %}
+<div class="fin-modal" id="finFatura" role="dialog" aria-modal="true">
+    <div class="sm:max-w-md">
+        <form method="post" action="{% url 'financeiro:cartoes_credito_fatura' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="px-5 py-4 border-b border-gray-100"><h3 class="font-bold text-gray-900">Conciliar fatura do cartão</h3></div>
+            <div class="p-5 space-y-3 text-sm text-gray-600">
+                <p>O PDF da fatura do Itaú — com um cartão ou vários. Cada final é casado com o cartão cadastrado em /cartoes/ e cada lançamento com o gasto lançado no portal.</p>
+                <div><label class="fin-label">Mês da fatura (opcional)</label><input type="month" name="referencia_mes" class="fin-input" data-cc-mes><input type="hidden" name="referencia"><p class="text-[11px] text-gray-400 mt-0.5">Em branco: vale o vencimento impresso na fatura.</p></div>
+                <label class="block rounded-xl border-2 border-dashed border-gray-200 p-4 text-center hover:border-emerald-300 hover:bg-emerald-50/40 transition cursor-pointer"><i class="fas fa-cloud-arrow-up text-2xl text-emerald-500 block mb-1"></i><span class="text-xs text-gray-500">PDF da fatura</span><input type="file" name="fatura" accept=".pdf,application/pdf" required class="block w-full text-sm mt-2 text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-emerald-700 file:font-semibold"></label>
+            </div>
+            <div class="px-5 py-3 border-t border-gray-100 bg-gray-50 flex justify-end gap-2"><button type="button" data-fechar class="fin-btn fin-btn-claro">Cancelar</button><button type="submit" class="fin-btn fin-btn-verde"><i class="fas fa-file-import"></i>Ler e conciliar</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+<script>
+(function () {
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-cc-detalhe]');
+        if (!b) return;
+        var linha = document.querySelector('[data-cc-linha="' + b.dataset.ccDetalhe + '"]');
+        if (!linha) return;
+        var abrir = linha.classList.contains('hidden');
+        linha.classList.toggle('hidden', !abrir);
+        b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    });
+    var mes = document.querySelector('[data-cc-mes]');
+    if (mes) mes.addEventListener('change', function () {
+        mes.form.querySelector('[name=referencia]').value = mes.value ? mes.value + '-01' : '';
+    });
+    var destaque = document.getElementById('gasto-{{ gasto_destacado|default:0 }}');
+    if (destaque) destaque.scrollIntoView({block: 'center'});
+})();
+</script>
+{% endblock %}

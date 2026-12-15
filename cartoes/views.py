@@ -588,10 +588,11 @@ def _ler_pdf_enviado(request, destino_erro):
     return leitura, None
 
 
-def _cartoes_por_final(user, finais):
-    """{final: [cartões visíveis com esse final]} — ativos primeiro."""
+def _cartoes_por_final(user, finais, todos=False):
+    """{final: [cartões visíveis com esse final]} — ativos primeiro. ``todos``: todos os cartões (Financeiro)."""
     mapa = {}
-    for cartao in (cartoes_do_usuario(user).filter(last4__in=finais)
+    base = Cartao.objects.select_related('responsavel') if todos else cartoes_do_usuario(user)
+    for cartao in (base.filter(last4__in=finais)
                    .order_by('-ativo', 'apelido')):
         mapa.setdefault(cartao.last4, []).append(cartao)
     return mapa
@@ -701,10 +702,12 @@ def fatura_geral(request):
     return render(request, 'cartoes/fatura_geral.html', contexto)
 
 
-def _conciliacao_geral(user, geral):
-    """Concilia cada final da fatura com o cartão do portal que tem esse final."""
+def _conciliacao_geral(user, geral, todos=False):
+    """Concilia cada final da fatura com o cartão do portal que tem esse final.
+
+    ``todos`` (14/12/2026): /financeiro/cartoes/credito/ concilia qualquer cartão, não só os de quem gere /cartoes/."""
     finais = sorted(geral['cartoes'])
-    mapa = _cartoes_por_final(user, finais)
+    mapa = _cartoes_por_final(user, finais, todos=todos)
     linhas, total_portal, total_conferido = [], Decimal('0'), Decimal('0')
     for final in finais:
         leitura = geral['cartoes'][final]
@@ -721,7 +724,8 @@ def _conciliacao_geral(user, geral):
             'relatorio': relatorio, 'lancamentos': lancamentos,
         })
     # Cartões do portal ativos que não aparecem nesta fatura (outro banco, outra conta).
-    fora = list(cartoes_do_usuario(user).filter(ativo=True).exclude(last4__in=finais)
+    base = Cartao.objects.select_related('responsavel') if todos else cartoes_do_usuario(user)
+    fora = list(base.filter(ativo=True).exclude(last4__in=finais)
                 .order_by('apelido', 'last4'))
     total = geral['total_lido']
     return {
