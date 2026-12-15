@@ -399,8 +399,9 @@ def editar_venda(pk, post, usuario):
                                                             'valor_calculado': p.valor_calculado},
                                   novo=antigo, mudou=False, recalc=False, final_mexido=False))
                 continue
-            conta = slv.calcular_item(sugerido or ZERO, rv_valor or ZERO, ra_valor or ZERO, percentual,
-                                      renova_assurant=ras_valor or ZERO)
+            # Bundle (vendas/bundles.py): o preço da campanha é fechado — o Vivo+ não entra nele.
+            conta = slv.calcular_item(sugerido or ZERO, rv_valor or ZERO, ra_valor or ZERO,
+                                      None if p.bundle_id else percentual, renova_assurant=ras_valor or ZERO)
             if final_mexido or p.valor_editado:
                 final = slv.dinheiro(txt_final) if final_mexido else bruto_antes
                 if final is None:

@@ -142,8 +142,11 @@ resto é Tailwind padrão, que o tema escuro do portal já converte.
                 {% endif %}
             </div></div>
             {% endif %}
-            {% if vd_pode.parametros_gerenciar or vd_pode.acessos %}
+            {% if vd_pode.parametros_gerenciar or vd_pode.acessos or user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
             <div class="mm-grupo"><span class="mm-rotulo">Gestão</span><div class="mm-itens">
+                {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
+                <a href="{% url 'vendas:bundles' %}" class="vd-tab mm-item{% if aba == 'bundles' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-gift"></i><span>Bundle</span></a>
+                {% endif %}
                 {% if vd_pode.parametros_gerenciar %}
                 <a href="{% url 'vendas:parametros' %}" class="vd-tab mm-item{% if aba == 'parametros' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-sliders"></i><span>Parametrização</span></a>
                 {% endif %}

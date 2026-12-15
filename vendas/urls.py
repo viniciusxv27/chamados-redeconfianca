@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_acessos, views_clientes, views_d1, views_orcamentos, views_painel
+from . import views, views_acessos, views_bundles, views_clientes, views_d1, views_orcamentos, views_painel
 
 app_name = 'vendas'
 
@@ -38,6 +38,16 @@ urlpatterns = [
     path('parametros/adicional/', views.parametros_adicional, name='parametros_adicional'),
     path('parametros/fora-do-portfolio/', views.parametros_fora, name='parametros_fora'),
     path('api/planos-fora/', views.api_planos_fora, name='api_planos_fora'),
+
+    # Bundles (14/12/2026): a campanha do fabricante, conferida pelo SUPERADMIN, vira sugestão na venda.
+    path('bundles/', views_bundles.lista, name='bundles'),
+    path('bundles/importar/', views_bundles.importar, name='bundle_importar'),
+    path('bundles/produtos/', views_bundles.produtos, name='bundle_produtos'),
+    path('bundles/<int:pk>/', views_bundles.conferir, name='bundle_conferir'),
+    path('bundles/<int:pk>/salvar/', views_bundles.salvar, name='bundle_salvar'),
+    path('bundles/<int:pk>/religar/', views_bundles.religar, name='bundle_religar'),
+    path('bundles/<int:pk>/excluir/', views_bundles.excluir, name='bundle_excluir'),
+    path('api/bundles/', views_bundles.sugestoes, name='api_bundles'),
 
     # O resultado de quem olha (CN, loja, carteira ou rede) com o detalhado por CN.
     path('resultado/', views_painel.resultado, name='resultado'),

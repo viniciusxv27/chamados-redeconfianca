@@ -539,11 +539,14 @@ class VendaInvalida(Exception):
         self.erros = erros
 
 
-def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_venda, erros, ignorar_produtos=None):
+def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_venda, erros, ignorar_produtos=None,
+                bundles=None):
     """Valida e calcula UM produto da tela (o dict do JSON). Devolve o item pronto ou None (erro em ``erros``).
 
     É a regra do lançamento — e a da inclusão de produto pela edição (vendas/edicao.py, 11/11/2026).
     ``ignorar_produtos``: ids de VendaProduto que a edição está removendo (o IMEI deles pode voltar).
+    ``bundles``: ``bundles.ContextoBundle`` da venda — o item que pede bundle sai pelo preço da campanha
+    (fechado: sem Vivo+), conferido contra os aparelhos da mesma venda.
     """
     from .models import ItemPreco, VendaProduto
 
@@ -580,6 +583,16 @@ def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_v
         sugerido, regra = preco_sugerido(item, segmentacao_cliente, p.get('grupamento') or '', p.get('condicao') or '')
     else:
         sugerido, regra = None, 'produto fora da tabela'
+    campanha = None
+    if isinstance(p.get('bundle'), dict) and bundles is not None:
+        if item is None:
+            erros.append(f'{nome}: o bundle vale só para produto da tabela.')
+            return None
+        valor_bundle, motivo, campanha = bundles.preco(item, p['bundle'])
+        if valor_bundle is None:
+            erros.append(f'{nome}: {motivo}.')
+            return None
+        sugerido, regra = valor_bundle, motivo
     rv = bool(p.get('renova_vini'))
     ra = bool(p.get('renova_alied'))
     ras = bool(p.get('renova_assurant'))
@@ -607,7 +620,7 @@ def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_v
             erros.append(f'{nome}: sem valor na tabela para este plano — informe o valor.')
             return None
         sugerido, regra = informado, f'{regra} (valor informado)'
-    conta = calcular_item(sugerido, rv_valor, ra_valor, percentual, renova_assurant=ras_valor)
+    conta = calcular_item(sugerido, rv_valor, ra_valor, None if campanha else percentual, renova_assurant=ras_valor)
     final = conta['valor_calculado']
     editado = False
     if p.get('valor_final') not in (None, ''):
@@ -624,7 +637,7 @@ def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_v
         rv=rv, rv_valor=rv_valor, ra=ra, ra_valor=ra_valor, ra_pedido=ra_pedido,
         ras=ras, ras_valor=ras_valor, ras_pedido=ras_pedido, codigo=codigo, conta=conta,
         prateleira=prateleira, serial=serial, categoria=categoria, desconto_pix=ZERO,
-        sku_cor=sku_e_cor(item, p.get('sku')))
+        sku_cor=sku_e_cor(item, p.get('sku')), bundle=campanha)
 
 
 def criar_produto(venda, i, usuario, plano_anterior_nome=''):
@@ -642,7 +655,8 @@ def criar_produto(venda, i, usuario, plano_anterior_nome=''):
         renova_assurant=i['ras'], renova_assurant_valor=i['ras_valor'], renova_assurant_pedido=i['ras_pedido'],
         desconto_vivo_mais=i['conta']['desconto_vivo_mais'], desconto_pix=i['desconto_pix'],
         valor_calculado=i['conta']['valor_calculado'],
-        valor_venda=i['final'], valor_editado=i['editado'], editado_por=usuario if i['editado'] else None)
+        valor_venda=i['final'], valor_editado=i['editado'], editado_por=usuario if i['editado'] else None,
+        bundle=i.get('bundle'))
 
 
 def ler_data_instalacao(valor, rotulo, erros, obrigatoria=True, desde=None):
@@ -716,9 +730,17 @@ def registrar_venda(dados, usuario, loja, vendedor=None, exige_instalacao=True):
     itens_produto = []
     imeis_da_venda = {}
     com_serial = categorias_com_serial()
+    contexto_bundle = None
+    if any(isinstance(p.get('bundle'), dict) for p in produtos):
+        from .bundles import ContextoBundle
+        ids = [int(p['preco_id']) for p in produtos if not isinstance(p.get('bundle'), dict)
+               and str(p.get('preco_id') or '').isdigit()]
+        por_id = ItemPreco.objects.in_bulk(ids)
+        # Um aparelho por linha da tela (cada um libera um acessório de cada oferta).
+        contexto_bundle = ContextoBundle([por_id.get(i) for i in ids])
     for n, p in enumerate(produtos, start=1):
         i = ler_produto(p, n, segmentacao_cliente=segmentacao_cliente, percentual=percentual, com_serial=com_serial,
-                        imeis_da_venda=imeis_da_venda, erros=erros)
+                        imeis_da_venda=imeis_da_venda, erros=erros, bundles=contexto_bundle)
         if i is not None:
             itens_produto.append(i)
 

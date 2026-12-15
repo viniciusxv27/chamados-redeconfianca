@@ -52,6 +52,13 @@
                             <option value="CANCELADO" {% if request.GET.status == 'CANCELADO' %}selected{% endif %}>Cancelado</option>
                         </select>
                     </div>
+                    <div>
+                        <select name="comprado" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
+                            <option value="">Comprados e não comprados</option>
+                            <option value="nao" {% if current_comprado == 'nao' %}selected{% endif %}>Falta comprar ({{ stats.a_comprar }})</option>
+                            <option value="sim" {% if current_comprado == 'sim' %}selected{% endif %}>Já comprados</option>
+                        </select>
+                    </div>
                     <button type="submit" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors">
                         <i class="fas fa-search mr-2"></i>Filtrar
                     </button>
@@ -136,6 +143,9 @@
                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                                 Status
                             </th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" title="Marque quando o item já tiver sido comprado">
+                                Comprado
+                            </th>
                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                                 Ações
                             </th>
@@ -207,6 +217,19 @@
                                         Cancelado
                                     </span>
                                 {% endif %}
+                            </td>
+                            <td class="px-4 py-4 text-sm">
+                                {% comment %}14/12/2026: o "já comprado" é só um controle de quem compra os itens; não mexe no status.{% endcomment %}
+                                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                                    <input type="checkbox" class="h-5 w-5 rounded border-gray-300 text-green-600 focus:ring-green-500 cursor-pointer"
+                                           data-comprado="{{ redemption.id }}" {% if redemption.comprado %}checked{% endif %}
+                                           aria-label="Já comprado: {{ redemption.prize.name }} de {{ redemption.user.full_name }}">
+                                    <span class="text-xs font-semibold {% if redemption.comprado %}text-green-700{% else %}text-gray-400{% endif %}" data-comprado-rotulo="{{ redemption.id }}">{% if redemption.comprado %}Comprado{% else %}Comprar{% endif %}</span>
+                                </label>
+                                <div class="text-[11px] text-gray-500 mt-1 whitespace-nowrap" data-comprado-quem="{{ redemption.id }}">{% if redemption.comprado %}{{ redemption.comprado_em|date:"d/m H:i" }}{% if redemption.comprado_por %} · {{ redemption.comprado_por.get_full_name|default:redemption.comprado_por.username }}{% endif %}{% endif %}</div>
+                                {% for gr in redemption.gastos_cartao.all %}
+                                <div class="text-[11px] text-indigo-600 mt-0.5 whitespace-nowrap" title="Gasto ligado a esta compra em /cartoes/"><i class="fas fa-credit-card mr-1"></i>Gasto #{{ gr.gasto_id }}{% if gr.gasto.cartao %} · final {{ gr.gasto.cartao.last4 }}{% endif %}</div>
+                                {% endfor %}
                             </td>
                             <td class="px-4 py-4 text-sm font-medium">
                                 <div class="flex flex-wrap gap-1.5">
@@ -306,6 +329,25 @@
 </div>
 
 <script>
+document.addEventListener('change', function (e) {
+    var caixa = e.target.closest('[data-comprado]');
+    if (!caixa) return;
+    var id = caixa.dataset.comprado, marcado = caixa.checked, corpo = new FormData();
+    corpo.append('comprado', marcado ? '1' : '0');
+    caixa.disabled = true;
+    fetch('/prizes/redemptions/' + id + '/comprado/', {method: 'POST', credentials: 'same-origin', body: corpo,
+        headers: {'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value}})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            caixa.disabled = false;
+            if (!j.success) { caixa.checked = !marcado; alert(j.error || 'Não deu para marcar.'); return; }
+            var rotulo = document.querySelector('[data-comprado-rotulo="' + id + '"]');
+            rotulo.textContent = j.comprado ? 'Comprado' : 'Comprar';
+            rotulo.className = 'text-xs font-semibold ' + (j.comprado ? 'text-green-700' : 'text-gray-400');
+            document.querySelector('[data-comprado-quem="' + id + '"]').textContent = j.texto || '';
+        })
+        .catch(function () { caixa.disabled = false; caixa.checked = !marcado; alert('Sem conexão: tente de novo.'); });
+});
 let pickupRedemptionId = null;
 
 function openPickupModal(redemptionId, userName, currentDeadline) {

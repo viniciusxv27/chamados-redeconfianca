@@ -445,11 +445,16 @@ def manage_redemptions(request):
     
     if status_filter:
         redemptions = redemptions.filter(status=status_filter)
-    
-    redemptions = redemptions.order_by('-redeemed_at')
+    comprado_filter = request.GET.get('comprado', '')
+    if comprado_filter in ('sim', 'nao'):
+        redemptions = redemptions.filter(comprado=comprado_filter == 'sim')
+
+    redemptions = redemptions.select_related('comprado_por').prefetch_related('gastos_cartao__gasto__cartao') \
+        .order_by('-redeemed_at')
     
     # Estatísticas
     stats = {
+        'a_comprar': Redemption.objects.filter(comprado=False).exclude(status='CANCELADO').count(),
         'pending': Redemption.objects.filter(status='PENDENTE').count(),
         'approved': Redemption.objects.filter(status='APROVADO').count(),
         'delivered': Redemption.objects.filter(status='ENTREGUE').count(),
@@ -464,6 +469,7 @@ def manage_redemptions(request):
     context = {
         'redemptions': redemptions_page,
         'current_status': status_filter,
+        'current_comprado': comprado_filter,
         'status_choices': Redemption.STATUS_CHOICES,
         'stats': stats,
     }
@@ -560,6 +566,24 @@ def export_redemptions_excel(request):
     response['Content-Disposition'] = f'attachment; filename="resgates_{timezone.now().strftime("%Y%m%d_%H%M%S")}.xlsx"'
     wb.save(response)
     return response
+
+
+@login_required
+@require_POST
+def marcar_comprado(request, redemption_id):
+    """Liga/desliga o "já comprado" do resgate (14/12/2026). Não mexe no status nem no estoque."""
+    if not request.user.can_manage_prizes():
+        return JsonResponse({'success': False, 'error': 'Acesso negado'}, status=403)
+    redemption = get_object_or_404(Redemption, id=redemption_id)
+    valor = (request.POST.get('comprado') or '').lower() in ('1', 'true', 'sim', 'on')
+    redemption.comprado = valor
+    redemption.comprado_em = timezone.now() if valor else None
+    redemption.comprado_por = request.user if valor else None
+    redemption.save(update_fields=['comprado', 'comprado_em', 'comprado_por'])
+    quem = request.user.get_full_name() or request.user.username
+    return JsonResponse({'success': True, 'comprado': valor,
+                         'texto': (f'{timezone.localtime(redemption.comprado_em):%d/%m %H:%M} · {quem}' if valor else ''),
+                         'a_comprar': Redemption.objects.filter(comprado=False).exclude(status='CANCELADO').count()})
 
 
 @login_required

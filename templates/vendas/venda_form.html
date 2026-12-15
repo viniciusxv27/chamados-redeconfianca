@@ -136,6 +136,8 @@
                 </div>
                 <p class="text-[11px] text-gray-500"><a href="{% url 'vendas:precos' %}" target="_blank" rel="noopener" class="float-right ml-2 font-semibold text-purple-700 hover:underline"><i class="fas fa-tags mr-1"></i>Tabela de preços</a><i class="fas fa-circle-info mr-1"></i>Busque por palavras, em qualquer ordem (ex.: galaxy a15 128). O catálogo inteiro aparece na busca. Cada peça é um item, com o seu IMEI — dois aparelhos iguais são dois itens. Produto que não está no estoque físico: marque <strong>Prateleira infinita</strong> no item.</p>
                 <div id="vdProdutos" class="space-y-3"></div>
+                {% comment %}Bundles (14/12/2026): o acessório da campanha sai pelo preço do bundle com o aparelho da venda.{% endcomment %}
+                <div id="vdBundles" class="hidden vd-entra rounded-xl border border-purple-200 bg-gradient-to-br from-purple-50 to-pink-50 p-4"></div>
                 <button type="button" id="vdMaisProduto" class="hidden w-full py-2.5 rounded-xl border-2 border-dashed border-purple-200 text-sm font-semibold text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-colors">
                     <i class="fas fa-plus mr-1.5"></i>Adicionar outro produto
                 </button>
@@ -249,7 +251,7 @@
     const SLV = JSON.parse(document.getElementById('slvDados').textContent);
     const URL = {
         cliente: '{% url "vendas:api_cliente" %}', salvarCliente: '{% url "vendas:api_cliente_salvar" %}',
-        historico: '{% url "vendas:cliente_historico" %}', buscar: '{% url "vendas:precos_buscar" %}',
+        historico: '{% url "vendas:cliente_historico" %}', buscar: '{% url "vendas:precos_buscar" %}', bundles: '{% url "vendas:api_bundles" %}',
         renova: '{% url "vendas:api_renova" %}', planosFora: '{% url "vendas:api_planos_fora" %}', confirmar: '{% url "vendas:venda_create" %}',
         ficha: '{% url "vendas:cliente_detalhe" "00000000000" %}', cnpj: '{% url "vendas:api_cnpj" %}',
     };
@@ -533,7 +535,7 @@
         p.regra = !p.grupo ? 'escolha o grupo do plano' : (v ? p.grupo + ' · ' + rotuloCond(p.condicao) : 'sem valor nessa condição');
         p.valor_final = null;
     }
-    function adicionarProduto(r) {
+    function adicionarProduto(r, bundle) {
         const p = {preco_id: r.id, nome: r.nome, sku: r.sku || '', skus: r.skus || [], categoria: r.categoria, categoria_slv: r.categoria_slv, regra: r.regra,
             tipo: r.tipo, portfolio: r.portfolio,
             valor_sugerido: r.valor_sugerido ? Number(r.valor_sugerido) : null, sem_valor: !r.valor_sugerido, imei: '', prateleira_infinita: false,
@@ -544,19 +546,88 @@
             tabela: r.grupos && r.grupos.length ? r.tabela : null, grupos: r.grupos || [], condicoes: r.condicoes || {},
             grupo: r.grupo_padrao || '', condicao: condPadrao()};
         aplicarTabela(p);
+        if (bundle) {
+            // Preço fechado da campanha: não depende do plano, da condição nem do Vivo+.
+            p.bundle = bundle; p.tabela = null; p.valor_tabela = p.valor_sugerido;
+            p.valor_sugerido = Number(bundle.valor); p.sem_valor = false;
+            p.regra = 'Bundle ' + bundle.campanha + ' (até ' + bundle.ate + ')';
+        }
         estado.produtos.push(p);
         busca.value = ''; lista.classList.add('hidden'); desenharProdutos(); recalcular();
     }
+    // ── Bundles: sugestões para os aparelhos do carrinho ──────────────
+    const bundles = {chave: null, porAparelho: {}, aberto: false};
+    function aparelhosDoCarrinho() {
+        return estado.produtos.filter(function (p) { return p.categoria_slv === 'aparelho' && p.preco_id && !p.bundle; });
+    }
+    async function atualizarBundles() {
+        const ids = aparelhosDoCarrinho().map(function (p) { return p.preco_id; });
+        const chave = ids.slice().sort().join(',');
+        if (chave === bundles.chave) { desenharBundles(); return; }
+        bundles.chave = chave;
+        if (!ids.length) { bundles.porAparelho = {}; desenharBundles(); return; }
+        let j;
+        try { j = await pedir(URL.bundles + '?ids=' + Array.from(new Set(ids)).join(',') + '&segmentacao=' + segCliente()); }
+        catch (err) { return; }
+        if (chave !== bundles.chave) return;     // o carrinho mudou enquanto buscava
+        bundles.porAparelho = j.results || {};
+        desenharBundles();
+    }
+    function sugestoesDisponiveis() {
+        // Cada aparelho libera UM acessório de cada oferta: some a sugestão quando todos já foram usados.
+        const vistas = {}, saida = [];
+        aparelhosDoCarrinho().forEach(function (a) {
+            (bundles.porAparelho[a.preco_id] || []).forEach(function (s) {
+                const oferta = s.campanha_id + ':' + s.oferta_id, k = oferta + ':' + s.preco_id;
+                if (!vistas[k]) { vistas[k] = {s: s, aparelhos: 0, oferta: oferta}; saida.push(vistas[k]); }
+                vistas[k].aparelhos += 1;
+                if (Number(s.valor) < Number(vistas[k].s.valor)) vistas[k].s = s;
+            });
+        });
+        const usados = {};
+        estado.produtos.forEach(function (p) { if (p.bundle) { const o = p.bundle.campanha_id + ':' + p.bundle.oferta_id; usados[o] = (usados[o] || 0) + 1; } });
+        return saida.filter(function (x) { return (usados[x.oferta] || 0) < x.aparelhos; })
+            .map(function (x) { return x.s; })
+            .sort(function (a, b) { return Number(a.valor) - Number(b.valor); });
+    }
+    function desenharBundles() {
+        const caixa = $('vdBundles'), lista = sugestoesDisponiveis();
+        caixa.classList.toggle('hidden', !lista.length);
+        if (!lista.length) { caixa.innerHTML = ''; return; }
+        const LIMITE = 6, mostrar = bundles.aberto ? lista : lista.slice(0, LIMITE);
+        caixa.innerHTML = '<div class="flex items-center gap-2 mb-3"><span class="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><i class="fas fa-gift"></i></span>' +
+            '<div class="min-w-0"><p class="text-sm font-semibold text-gray-900">Bundle disponível para este aparelho</p>' +
+            '<p class="text-[11px] text-gray-600">Ofereça ao cliente: o acessório sai por este preço comprando junto (um por aparelho).</p></div></div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' + mostrar.map(function (s, i) {
+                const de = Number(s.de) || Number(s.tabela) || 0;
+                return '<div class="rounded-lg bg-white border border-purple-100 p-3 flex items-center gap-3">' +
+                    '<div class="min-w-0 flex-1"><p class="text-sm font-medium text-gray-900 truncate" title="' + esc(s.nome) + '">' + esc(s.nome) + '</p>' +
+                    '<p class="text-[11px] text-gray-500 truncate">' + esc(s.campanha) + ' · até ' + esc(s.ate) + '</p>' +
+                    '<p class="mt-0.5"><span class="text-base font-bold text-purple-700 tabular">' + brl(s.valor) + '</span>' +
+                    (de > Number(s.valor) ? ' <span class="text-[11px] text-gray-400 line-through tabular">' + brl(de) + '</span>' : '') + '</p></div>' +
+                    '<button type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold" data-bundle="' + i + '"><i class="fas fa-plus mr-1"></i>Adicionar</button></div>';
+            }).join('') + '</div>' +
+            (lista.length > LIMITE ? '<button type="button" class="mt-2 text-xs font-semibold text-purple-700 hover:underline" data-bundle-mais="1">' +
+                (bundles.aberto ? 'Mostrar menos' : 'Ver todos os ' + lista.length + ' acessórios') + '</button>' : '');
+        caixa._lista = mostrar;
+    }
+    $('vdBundles').addEventListener('click', function (e) {
+        if (e.target.closest('[data-bundle-mais]')) { bundles.aberto = !bundles.aberto; desenharBundles(); return; }
+        const b = e.target.closest('[data-bundle]'); if (!b) return;
+        const s = this._lista[Number(b.dataset.bundle)]; if (!s || !s.produto) return;
+        adicionarProduto(s.produto, {campanha_id: s.campanha_id, oferta_id: s.oferta_id, campanha: s.campanha, ate: s.ate,
+                                     valor: s.valor, de: s.de});
+    });
     async function reprecificar() {
         // Mudou o plano do cliente: o preço sugerido dos aparelhos muda junto.
         estado.produtos.forEach(function (p) { if (p.tabela) aplicarTabela(p); });
-        const ids = estado.produtos.filter(function (p) { return p.preco_id && !p.tabela; }).map(function (p) { return p.preco_id; });
+        const ids = estado.produtos.filter(function (p) { return p.preco_id && !p.tabela && !p.bundle; }).map(function (p) { return p.preco_id; });
         if (!ids.length) { desenharProdutos(); recalcular(); return; }
         let j;
         try { j = await pedir(URL.buscar + '?ids=' + ids.join(',') + '&segmentacao=' + segCliente() + '&grupamento=' + ''); }
         catch (err) { return; }
         (j.results || []).forEach(function (r) { estado.produtos.forEach(function (p) {
-            if (p.preco_id === r.id) { p.valor_sugerido = r.valor_sugerido ? Number(r.valor_sugerido) : (p.sem_valor ? p.valor_sugerido : null); p.regra = r.regra; p.sem_valor = !r.valor_sugerido; }
+            if (p.preco_id === r.id && !p.bundle) { p.valor_sugerido = r.valor_sugerido ? Number(r.valor_sugerido) : (p.sem_valor ? p.valor_sugerido : null); p.regra = r.regra; p.sem_valor = !r.valor_sugerido; }
         }); });
         desenharProdutos(); recalcular();
     }
@@ -584,7 +655,7 @@
         const ra = p.renova && p.renova_alied ? (Number(p.renova_alied_valor) || 0) : 0;
         const ras = p.renova && p.renova_assurant ? (Number(p.renova_assurant_valor) || 0) : 0;
         const base = sug - rv - ra - ras;
-        const desc = estado.vivoMais ? Math.round(Math.max(base, 0) * PCT) / 100 : 0;
+        const desc = estado.vivoMais && !p.bundle ? Math.round(Math.max(base, 0) * PCT) / 100 : 0;
         const calc = Math.round((base - desc) * 100) / 100;
         const final = p.valor_final !== null ? p.valor_final : calc;
         return {rv: rv, ra: ra, ras: ras, desc: desc, calc: calc, final: final, editado: p.valor_final !== null && p.valor_final !== calc};
@@ -598,7 +669,8 @@
             return '<div class="vd-entra rounded-xl border border-gray-200 p-4 space-y-3" data-p="' + i + '">' +
               '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="font-semibold text-gray-900">' + esc(p.nome) + '</p>' +
               '<p class="text-[11px] text-gray-500"><span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-semibold mr-1">' + esc(p.categoria_slv) + '</span>' + esc(p.tipo || p.categoria) + (p.sku ? ' · SKU ' + esc(p.sku) : '') +
-              (p.portfolio && p.portfolio !== 'In' ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">' + esc(p.portfolio) + '</span>' : '') + '</p></div>' +
+              (p.portfolio && p.portfolio !== 'In' ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">' + esc(p.portfolio) + '</span>' : '') +
+              (p.bundle ? ' <span class="px-1.5 py-0.5 rounded bg-pink-100 text-pink-700 font-semibold"><i class="fas fa-gift mr-0.5"></i>Bundle</span>' : '') + '</p></div>' +
               '<button type="button" class="text-gray-400 hover:text-red-600" data-remover="' + i + '" title="Remover"><i class="fas fa-trash"></i></button></div>' +
               (p.skus && p.skus.length > 1 ? '<div><label class="vd-rotulo">Cor / SKU</label><select class="vd-campo" data-campo="sku">' +
                 '<option value="">Escolha a cor…</option>' + p.skus.map(function (v) { return '<option value="' + esc(v.sku) + '"' + (v.sku === p.sku ? ' selected' : '') + '>' + esc((v.cor ? v.cor + ' — ' : '') + v.sku) + '</option>'; }).join('') + '</select></div>' : '') +
@@ -611,8 +683,9 @@
                       return '<option value="' + esc(c) + '"' + (c === p.condicao ? ' selected' : '') + '>' + esc(rotuloCond(c)) + (v ? ' — ' + brl(v) : '') + '</option>';
                   }).join('')) + '</select></div></div>' : '') +
               '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">' +
-                '<div class="col-span-2"><label class="vd-rotulo">Valor de Produto (R$)' + (p.sem_valor ? ' *' : '') + '</label><input class="vd-campo tabular text-right' + (p.sem_valor && !p.valor_sugerido ? ' vd-erro' : '') + '" data-campo="valor_sugerido" inputmode="decimal" value="' + moeda(p.valor_sugerido) + '"' + (p.tabela && p.valor_sugerido ? ' readonly title="Valor da tabela — ajuste o valor final no resumo"' : '') + '>' +
-                  '<p class="vd-ajuda">' + esc(p.regra || '') + (p.sem_valor ? ' — informe o valor' : '') + '</p></div>' +
+                '<div class="col-span-2"><label class="vd-rotulo">Valor de Produto (R$)' + (p.sem_valor ? ' *' : '') + '</label><input class="vd-campo tabular text-right' + (p.sem_valor && !p.valor_sugerido ? ' vd-erro' : '') + '" data-campo="valor_sugerido" inputmode="decimal" value="' + moeda(p.valor_sugerido) + '"' + ((p.tabela && p.valor_sugerido) || p.bundle ? ' readonly title="' + (p.bundle ? 'Preço do bundle' : 'Valor da tabela') + ' — ajuste o valor final no resumo"' : '') + '>' +
+                  '<p class="vd-ajuda">' + esc(p.regra || '') + (p.sem_valor ? ' — informe o valor' : '') +
+                  (p.bundle ? ' · <button type="button" class="text-purple-700 hover:underline" data-sem-bundle="' + i + '">vender sem o bundle</button>' : '') + '</p></div>' +
                 '<div class="col-span-2"><label class="vd-rotulo">' + (aparelho ? (p.prateleira_infinita ? 'IMEI (opcional)' : 'IMEI *') : (p.exige_serial && !p.prateleira_infinita ? 'Serial *' : (p.exige_serial ? 'Serial (opcional)' : 'Serial (se houver)'))) + '</label>' +
                   '<input class="vd-campo tabular' + ((aparelho && p.imei && imeiComErro(p)) || (p.exige_serial && !p.prateleira_infinita && p.serial_tocado && !p.imei) ? ' vd-erro' : '') + '" data-campo="imei" value="' + esc(p.imei) + '"' +
                   (aparelho ? ' inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 números"' : ' maxlength="60" autocomplete="off" placeholder="' + (p.exige_serial && !p.prateleira_infinita ? 'obrigatório para este produto' : 'opcional') + '"') + '>' +
@@ -636,6 +709,7 @@
                 '</div>' : '') + '</div>' : '') +
               '</div>';
         }).join('');
+        atualizarBundles();
     }
     // IMEI: o aviso acompanha a digitação (o change sozinho só viria ao sair do campo).
     $('vdProdutos').addEventListener('input', function (e) {
@@ -649,6 +723,11 @@
         const p = estado.produtos[Number(caixa.dataset.p)];
         const rem = e.target.closest('[data-remover]');
         if (rem) { estado.produtos.splice(Number(rem.dataset.remover), 1); desenharProdutos(); recalcular(); return; }
+        if (e.target.closest('[data-sem-bundle]')) {
+            p.bundle = null; p.valor_sugerido = p.valor_tabela != null ? p.valor_tabela : null; p.sem_valor = !p.valor_sugerido;
+            p.regra = p.sem_valor ? 'informe o valor' : 'tabela'; p.valor_final = null;
+            desenharProdutos(); reprecificar(); return;
+        }
         const r = e.target.closest('[data-renova]');
         if (r) { p.renova = r.dataset.renova === '1'; if (!p.renova) { p.renova_vini = p.renova_alied = p.renova_assurant = false; } desenharProdutos(); recalcular(); }
     });
@@ -1119,6 +1198,7 @@
                 renova_alied: p.renova && p.renova_alied, renova_alied_valor: p.renova_alied_valor, renova_alied_pedido: p.renova_alied_pedido,
                 renova_assurant: p.renova && p.renova_assurant, renova_assurant_valor: p.renova_assurant_valor,
                 renova_assurant_pedido: p.renova_assurant_pedido,
+                bundle: p.bundle ? {campanha_id: p.bundle.campanha_id, oferta_id: p.bundle.oferta_id} : null,
                 valor_final: c.editado ? p.valor_final : null}; }),
             servicos: estado.servicos,
             loja_id: $('vdLoja') ? $('vdLoja').value : null, vendedor_id: $('vdVendedor') ? $('vdVendedor').value : null,

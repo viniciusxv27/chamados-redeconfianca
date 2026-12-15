@@ -1,0 +1,327 @@
+{% extends "vendas/_base_vendas.html" %}
+{% block title %}{{ c.titulo }} - Bundles{% endblock %}
+{% block vd_icone %}fa-gift{% endblock %}
+{% block vd_cabecalho %}Conferir bundle{% endblock %}
+{% block vd_subtitulo %}Confira se cada nome da imagem bateu com o produto certo da tabela, ajuste os preços e diga até quando vale. Só a campanha publicada e dentro da vigência aparece na venda.{% endblock %}
+{% block vd_largura %}max-w-[1500px]{% endblock %}
+{% block vd_acoes %}
+<a href="{% url 'vendas:bundles' %}" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 text-sm text-gray-700 hover:border-purple-300"><i class="fas fa-arrow-left"></i>Campanhas</a>
+{% endblock %}
+
+{% block vd_css %}
+<style>
+    .bc-chip { display:inline-flex; align-items:center; gap:.35rem; max-width:100%; padding:.22rem .3rem .22rem .6rem; border-radius:.55rem;
+        background:#F5F3FF; border:1px solid #E9D5FF; color:#5B21B6; font-size:.75rem; line-height:1.2; }
+    .bc-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .bc-chip button { width:1.1rem; height:1.1rem; border-radius:.35rem; color:#7C3AED; flex-shrink:0; }
+    .bc-chip button:hover { background:#EDE9FE; color:#DC2626; }
+    .bc-vazio { font-size:.75rem; color:#DC2626; background:#FEF2F2; border:1px dashed #FCA5A5; border-radius:.55rem; padding:.25rem .55rem; }
+    .bc-busca { position:relative; }
+    .bc-lista { position:absolute; z-index:30; left:0; right:0; top:100%; margin-top:.25rem; background:#fff; border:1px solid #E5E7EB;
+        border-radius:.75rem; box-shadow:0 12px 28px rgba(16,24,40,.14); max-height:260px; overflow:auto; }
+    .bc-lista button { display:flex; width:100%; justify-content:space-between; gap:.5rem; text-align:left; padding:.5rem .7rem; font-size:.8rem; }
+    .bc-lista button:hover, .bc-lista button.bc-foco { background:#F5F3FF; }
+    .bc-tabela { border-collapse:separate; border-spacing:0; }
+    .bc-tabela th { position:sticky; top:0; background:#FAFAFC; z-index:2; font-size:.6875rem; font-weight:600; color:#6B7280;
+        text-align:left; padding:.5rem; border-bottom:1px solid #ECECF1; vertical-align:bottom; }
+    .bc-tabela td { padding:.5rem; border-bottom:1px solid #F1F1F5; vertical-align:top; }
+    .bc-tabela .bc-fixa { position:sticky; left:0; background:#fff; z-index:1; min-width:270px; max-width:320px; box-shadow:1px 0 0 #F1F1F5; }
+    .bc-tabela th.bc-fixa { z-index:3; background:#FAFAFC; }
+    .bc-preco { width:88px; text-align:right; padding:.4rem .5rem; font-size:.8125rem; border:1px solid #E5E7EB; border-radius:.55rem; }
+    .bc-preco:focus { outline:none; border-color:#9333EA; box-shadow:0 0 0 3px rgba(147,51,234,.15); }
+    .bc-preco.bc-cheio { background:#F5F3FF; border-color:#D8B4FE; font-weight:600; color:#5B21B6; }
+    .bc-cabeca-grupo { max-width:120px; white-space:normal; line-height:1.25; }
+    .bc-letra { display:inline-flex; width:1.35rem; height:1.35rem; border-radius:.4rem; align-items:center; justify-content:center;
+        background:#7C3AED; color:#fff; font-size:.6875rem; font-weight:700; flex-shrink:0; }
+    .bc-imagem { position:sticky; top:1rem; }
+    .bc-imagem img { width:100%; border-radius:.9rem; border:1px solid #ECECF1; cursor:zoom-in; }
+    .bc-pendencia { font-size:.8rem; color:#B45309; }
+    .bc-salvo { animation: bcsalvo 1.6s ease; }
+    @keyframes bcsalvo { 0% { box-shadow:0 0 0 0 rgba(34,197,94,.5); } 100% { box-shadow:0 0 0 14px rgba(34,197,94,0); } }
+    html.dark .bc-chip { background:rgba(168,85,247,.14); border-color:rgba(168,85,247,.35); color:#e9d5ff; }
+    html.dark .bc-chip button { color:#d8b4fe; }
+    html.dark .bc-chip button:hover { background:rgba(168,85,247,.25); color:#fca5a5; }
+    html.dark .bc-vazio { background:rgba(239,68,68,.1); border-color:rgba(239,68,68,.4); color:#fca5a5; }
+    html.dark .bc-lista { background:var(--tema-superficie); border-color:var(--tema-borda); }
+    html.dark .bc-lista button:hover, html.dark .bc-lista button.bc-foco { background:rgba(168,85,247,.15); }
+    html.dark .bc-tabela th, html.dark .bc-tabela th.bc-fixa { background:var(--tema-superficie-2); border-color:var(--tema-borda); color:var(--tema-texto-2); }
+    html.dark .bc-tabela td { border-color:var(--tema-borda-suave); }
+    html.dark .bc-tabela .bc-fixa { background:var(--tema-superficie); box-shadow:1px 0 0 var(--tema-borda-suave); }
+    html.dark .bc-preco { background:var(--tema-superficie-3); border-color:var(--tema-borda); color:var(--tema-texto); }
+    html.dark .bc-preco.bc-cheio { background:rgba(168,85,247,.16); border-color:rgba(168,85,247,.45); color:#e9d5ff; }
+    html.dark .bc-imagem img { border-color:var(--tema-borda); }
+    html.dark .bc-pendencia { color:#fbbf24; }
+</style>
+{% endblock %}
+
+{% block vd_conteudo %}
+{% csrf_token %}
+<div class="vd-card p-4 sm:p-5 mb-4" id="bcTopo">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-4">
+            <label class="vd-rotulo" for="bcTitulo">Título</label>
+            <input id="bcTitulo" class="vd-campo" value="{{ c.titulo }}" maxlength="120">
+        </div>
+        <div class="md:col-span-2">
+            <label class="vd-rotulo" for="bcMarca">Marca</label>
+            <input id="bcMarca" class="vd-campo" value="{{ c.marca }}" maxlength="60">
+        </div>
+        <div class="md:col-span-2">
+            <label class="vd-rotulo" for="bcInicio">Vale a partir de</label>
+            <input id="bcInicio" type="date" class="vd-campo" value="{{ c.inicio|date:'Y-m-d' }}">
+        </div>
+        <div class="md:col-span-2">
+            <label class="vd-rotulo" for="bcFim">Vale até <span class="text-red-500">*</span></label>
+            <input id="bcFim" type="date" class="vd-campo" value="{{ c.fim|date:'Y-m-d' }}">
+        </div>
+        <div class="md:col-span-2 flex items-center gap-2">
+            <span class="text-xs font-semibold px-2.5 py-1 rounded-full {% if c.vigente %}bg-green-100 text-green-700{% elif c.status == 'RASCUNHO' %}bg-amber-100 text-amber-700{% else %}bg-gray-100 text-gray-600{% endif %}" id="bcSituacao">{{ c.situacao }}</span>
+            {% if vendidos %}<span class="text-xs text-gray-500">{{ vendidos }} vendido{{ vendidos|pluralize }}</span>{% endif %}
+        </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 mt-4">
+        <button type="button" data-acao="salvar" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 text-sm font-medium text-gray-700 hover:border-purple-300"><i class="fas fa-floppy-disk"></i>Salvar</button>
+        {% if c.status != 'PUBLICADA' %}
+        <button type="button" data-acao="publicar" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"><i class="fas fa-circle-check"></i>Publicar</button>
+        {% else %}
+        <button type="button" data-acao="rascunho" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-amber-200 text-sm text-amber-700 hover:bg-amber-50"><i class="fas fa-pause"></i>Voltar para conferência</button>
+        <button type="button" data-acao="encerrar" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50"><i class="fas fa-flag-checkered"></i>Encerrar agora</button>
+        {% endif %}
+        <button type="button" id="bcReligar" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-purple-700 hover:bg-purple-50" title="Procura de novo na tabela de produtos os nomes que ficaram sem produto"><i class="fas fa-link"></i>Ligar os que ficaram sem produto</button>
+        <span class="text-xs text-gray-400 ml-auto" id="bcEstado"></span>
+        {% if not vendidos %}
+        <form method="post" action="{% url 'vendas:bundle_excluir' c.pk %}" onsubmit="return confirm('Excluir este bundle? A imagem também sai.');">
+            {% csrf_token %}<button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-red-600 hover:bg-red-50"><i class="fas fa-trash"></i>Excluir</button>
+        </form>
+        {% endif %}
+    </div>
+    <div id="bcPendencias" class="mt-3 {% if not pendencias %}hidden{% endif %}">
+        <div class="rounded-xl bg-amber-50 border border-amber-100 px-3 py-2">
+            <div class="text-xs font-semibold text-amber-700 mb-1">Antes de publicar</div>
+            <ul class="list-disc pl-5 space-y-0.5" id="bcPendenciasLista">{% for p in pendencias %}<li class="bc-pendencia">{{ p }}</li>{% endfor %}</ul>
+        </div>
+    </div>
+    {% if c.aviso_leitura %}<p class="text-xs text-amber-600 mt-3"><i class="fas fa-triangle-exclamation mr-1"></i>{{ c.aviso_leitura }}</p>{% endif %}
+</div>
+
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+    {% if c.imagem %}
+    <div class="xl:col-span-4">
+        <div class="bc-imagem">
+            <a href="{{ c.imagem.url }}" target="_blank" rel="noopener"><img src="{{ c.imagem.url }}" alt="Imagem da campanha"></a>
+            <p class="text-xs text-gray-400 mt-2 text-center">Clique para abrir a imagem inteira.</p>
+        </div>
+    </div>
+    {% endif %}
+    <div class="{% if c.imagem %}xl:col-span-8{% else %}xl:col-span-12{% endif %} space-y-4 min-w-0">
+        <section class="vd-secao">
+            <div class="vd-secao-cabeca">
+                <span class="vd-numero">1</span>
+                <div class="min-w-0 flex-1">
+                    <h2 class="font-semibold text-gray-900 text-sm">Aparelhos elegíveis</h2>
+                    <p class="text-xs text-gray-500">Cada grupo é uma coluna (ou bloco) da imagem: os aparelhos que liberam o preço do bundle.</p>
+                </div>
+                <button type="button" id="bcNovoGrupo" class="text-sm text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-lg"><i class="fas fa-plus mr-1"></i>Grupo</button>
+            </div>
+            <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-3" id="bcGrupos"></div>
+        </section>
+
+        <section class="vd-secao">
+            <div class="vd-secao-cabeca">
+                <span class="vd-numero">2</span>
+                <div class="min-w-0 flex-1">
+                    <h2 class="font-semibold text-gray-900 text-sm">Acessórios e preços do bundle</h2>
+                    <p class="text-xs text-gray-500">O preço em cada grupo é quanto o acessório sai comprando o aparelho. Vazio = não vale para aquele grupo.</p>
+                </div>
+                <button type="button" id="bcNovaOferta" class="text-sm text-purple-700 hover:bg-purple-50 px-3 py-1.5 rounded-lg"><i class="fas fa-plus mr-1"></i>Acessório</button>
+            </div>
+            <div class="overflow-auto max-h-[75vh]">
+                <table class="bc-tabela w-full text-sm" id="bcTabela"></table>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+(function () {
+    var dados = {{ dados_json|safe }};
+    dados.grupos = dados.grupos || []; dados.ofertas = dados.ofertas || [];
+    var URL_SALVAR = "{% url 'vendas:bundle_salvar' c.pk %}", URL_RELIGAR = "{% url 'vendas:bundle_religar' c.pk %}";
+    var URL_PRODUTOS = "{% url 'vendas:bundle_produtos' %}";
+    var csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    var alterado = false;
+
+    function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function letra(n) { var s = ''; n += 1; while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
+    function novoId(prefixo, lista) { var m = 0; lista.forEach(function (x) { var k = parseInt(String(x.id).slice(1), 10); if (k > m) m = k; }); return prefixo + (m + 1); }
+    function marcar() { alterado = true; document.getElementById('bcEstado').textContent = 'Alterações não salvas'; }
+    function brl(v) { var n = Number(v); return isNaN(n) ? '' : n.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+
+    function chips(itens, onde) {
+        if (!itens.length) return '<span class="bc-vazio"><i class="fas fa-circle-exclamation mr-1"></i>Sem produto da tabela</span>';
+        return itens.map(function (i, k) {
+            return '<span class="bc-chip" title="' + esc(i.nome) + '"><span>' + esc(i.nome) + '</span>' +
+                '<button type="button" data-tirar="' + onde + ':' + k + '" aria-label="Tirar ' + esc(i.nome) + '">×</button></span>';
+        }).join('');
+    }
+    function busca(onde, tipo) {
+        return '<div class="bc-busca mt-2"><input class="vd-campo !py-1.5 !text-xs" placeholder="Adicionar produto da tabela…" ' +
+            'data-buscar="' + onde + '" data-tipo="' + tipo + '" autocomplete="off"><div class="bc-lista hidden"></div></div>';
+    }
+
+    function desenharGrupos() {
+        var html = dados.grupos.map(function (g, n) {
+            return '<div class="rounded-xl border border-gray-100 p-3 dark:border-gray-700">' +
+                '<div class="flex items-start gap-2"><span class="bc-letra mt-1.5">' + letra(n) + '</span>' +
+                '<input class="vd-campo !py-1.5 !text-sm flex-1" data-grupo-rotulo="' + n + '" value="' + esc(g.rotulo) + '" placeholder="Ex.: Galaxy S26+ e S26">' +
+                '<button type="button" class="text-gray-400 hover:text-red-600 px-1.5 py-1.5" data-tirar-grupo="' + n + '" title="Tirar o grupo"><i class="fas fa-trash-can text-xs"></i></button></div>' +
+                '<div class="flex flex-wrap gap-1.5 mt-2">' + chips(g.itens || [], 'g' + n) + '</div>' +
+                '<div class="text-[11px] text-gray-400 mt-1">' + (g.itens || []).length + ' aparelho(s) da tabela</div>' +
+                busca('g' + n, 'aparelho') + '</div>';
+        }).join('');
+        document.getElementById('bcGrupos').innerHTML = html ||
+            '<p class="text-sm text-gray-500">Nenhum grupo. Adicione o primeiro com o botão Grupo.</p>';
+    }
+
+    function desenharTabela() {
+        var cab = '<thead><tr><th class="bc-fixa">Acessório</th><th>De (R$)</th>' + dados.grupos.map(function (g, n) {
+            return '<th title="' + esc(g.rotulo) + '"><div class="flex items-start gap-1.5"><span class="bc-letra">' + letra(n) + '</span>' +
+                '<span class="bc-cabeca-grupo">' + esc((g.rotulo || '').slice(0, 40)) + '</span></div></th>';
+        }).join('') + '<th></th></tr></thead>';
+        var corpo = dados.ofertas.map(function (o, n) {
+            o.precos = o.precos || {};
+            return '<tr><td class="bc-fixa"><input class="vd-campo !py-1.5 !text-sm" data-oferta-rotulo="' + n + '" value="' + esc(o.rotulo) + '" placeholder="Nome na imagem">' +
+                '<div class="flex flex-wrap gap-1.5 mt-2">' + chips(o.itens || [], 'o' + n) + '</div>' + busca('o' + n, 'acessorio') + '</td>' +
+                '<td><input class="bc-preco" inputmode="decimal" data-de="' + n + '" value="' + esc(o.de ? brl(o.de) : '') + '" placeholder="—"></td>' +
+                dados.grupos.map(function (g) {
+                    var v = o.precos[g.id];
+                    return '<td><input class="bc-preco' + (v ? ' bc-cheio' : '') + '" inputmode="decimal" data-preco="' + n + ':' + g.id + '" value="' + esc(v ? brl(v) : '') + '" placeholder="—"></td>';
+                }).join('') +
+                '<td><button type="button" class="text-gray-400 hover:text-red-600 px-1.5 py-1" data-tirar-oferta="' + n + '" title="Tirar o acessório"><i class="fas fa-trash-can text-xs"></i></button></td></tr>';
+        }).join('');
+        if (!dados.ofertas.length) corpo = '<tr><td colspan="' + (dados.grupos.length + 3) + '" class="text-sm text-gray-500 p-4">Nenhum acessório. Adicione com o botão Acessório.</td></tr>';
+        document.getElementById('bcTabela').innerHTML = cab + '<tbody>' + corpo + '</tbody>';
+    }
+    function desenhar() { desenharGrupos(); desenharTabela(); }
+
+    function numero(texto) {
+        var t = String(texto || '').replace(/[^\d,.]/g, '');
+        if (!t) return '';
+        if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+        else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+        var n = Number(t);
+        return isNaN(n) || n <= 0 ? '' : n.toFixed(2);
+    }
+    function alvo(onde) { return onde[0] === 'g' ? dados.grupos[+onde.slice(1)] : dados.ofertas[+onde.slice(1)]; }
+
+    document.addEventListener('input', function (e) {
+        var t = e.target, d = t.dataset;
+        if (d.grupoRotulo != null) { dados.grupos[+d.grupoRotulo].rotulo = t.value; dados.grupos[+d.grupoRotulo].modelos = []; marcar(); }
+        else if (d.ofertaRotulo != null) { dados.ofertas[+d.ofertaRotulo].rotulo = t.value; marcar(); }
+        else if (d.de != null || d.preco != null) { marcar(); }
+        else if (d.buscar != null) { procurar(t); }
+    });
+    document.addEventListener('change', function (e) {
+        var t = e.target, d = t.dataset;
+        if (d.de != null) { dados.ofertas[+d.de].de = numero(t.value); t.value = dados.ofertas[+d.de].de ? brl(dados.ofertas[+d.de].de) : ''; }
+        if (d.preco != null) {
+            var p = d.preco.split(':'), o = dados.ofertas[+p[0]], v = numero(t.value);
+            if (v) o.precos[p[1]] = v; else delete o.precos[p[1]];
+            t.value = v ? brl(v) : ''; t.classList.toggle('bc-cheio', !!v);
+        }
+        if (d.grupoRotulo != null) desenharTabela();
+    });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) { fecharListas(); return; }
+        var d = b.dataset;
+        if (d.tirar) { var p = d.tirar.split(':'); alvo(p[0]).itens.splice(+p[1], 1); marcar(); desenhar(); }
+        else if (d.tirarGrupo != null) {
+            var g = dados.grupos[+d.tirarGrupo];
+            if (!confirm('Tirar o grupo "' + (g.rotulo || '') + '" e os preços dele?')) return;
+            dados.grupos.splice(+d.tirarGrupo, 1);
+            dados.ofertas.forEach(function (o) { delete (o.precos || {})[g.id]; });
+            marcar(); desenhar();
+        } else if (d.tirarOferta != null) {
+            if (!confirm('Tirar "' + (dados.ofertas[+d.tirarOferta].rotulo || 'o acessório') + '"?')) return;
+            dados.ofertas.splice(+d.tirarOferta, 1); marcar(); desenhar();
+        } else if (d.escolher) {
+            var x = JSON.parse(d.escolher), destino = alvo(x.onde);
+            destino.itens = destino.itens || [];
+            if (!destino.itens.some(function (i) { return i.id === x.id; })) destino.itens.push({id: x.id, nome: x.nome});
+            marcar(); desenhar();
+            var campo = document.querySelector('[data-buscar="' + x.onde + '"]'); if (campo) campo.focus();
+        } else if (d.acao) { salvar(d.acao, b); }
+    });
+    document.getElementById('bcNovoGrupo').addEventListener('click', function () {
+        dados.grupos.push({id: novoId('g', dados.grupos), rotulo: '', modelos: [], familia: false, itens: []});
+        marcar(); desenhar();
+        var c = document.querySelectorAll('[data-grupo-rotulo]'); c[c.length - 1].focus();
+    });
+    document.getElementById('bcNovaOferta').addEventListener('click', function () {
+        dados.ofertas.push({id: novoId('o', dados.ofertas), rotulo: '', de: '', precos: {}, itens: []});
+        marcar(); desenharTabela();
+        var c = document.querySelectorAll('[data-oferta-rotulo]'); c[c.length - 1].focus();
+    });
+    ['bcTitulo', 'bcMarca', 'bcInicio', 'bcFim'].forEach(function (id) { document.getElementById(id).addEventListener('input', marcar); });
+
+    var espera = null;
+    function fecharListas() { document.querySelectorAll('.bc-lista').forEach(function (l) { l.classList.add('hidden'); }); }
+    function procurar(campo) {
+        clearTimeout(espera);
+        var lista = campo.nextElementSibling, q = campo.value.trim();
+        if (q.length < 2) { lista.classList.add('hidden'); return; }
+        espera = setTimeout(function () {
+            fetch(URL_PRODUTOS + '?tipo=' + campo.dataset.tipo + '&q=' + encodeURIComponent(q), {credentials: 'same-origin'})
+                .then(function (r) { return r.json(); }).then(function (j) {
+                    var r = j.results || [];
+                    lista.innerHTML = r.length ? r.map(function (p) {
+                        return '<button type="button" data-escolher="' + esc(JSON.stringify({onde: campo.dataset.buscar, id: p.id, nome: p.nome})) + '">' +
+                            '<span>' + esc(p.nome) + '</span><span class="text-gray-400 tabular shrink-0">' + (p.valor ? 'R$ ' + brl(p.valor) : '') + '</span></button>';
+                    }).join('') : '<div class="px-3 py-2 text-xs text-gray-500">Nada na tabela com esse nome.</div>';
+                    lista.classList.remove('hidden');
+                });
+        }, 220);
+    }
+
+    function pendencias(lista) {
+        var caixa = document.getElementById('bcPendencias');
+        caixa.classList.toggle('hidden', !lista.length);
+        document.getElementById('bcPendenciasLista').innerHTML = lista.map(function (p) { return '<li class="bc-pendencia">' + esc(p) + '</li>'; }).join('');
+        if (lista.length) caixa.scrollIntoView({behavior: 'smooth', block: 'center'});
+    }
+    function salvar(acao, botao) {
+        if (acao === 'encerrar' && !confirm('Encerrar agora? O bundle some da venda.')) return;
+        botao.disabled = true;
+        fetch(URL_SALVAR, {method: 'POST', credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+            body: JSON.stringify({acao: acao, titulo: document.getElementById('bcTitulo').value,
+                marca: document.getElementById('bcMarca').value, inicio: document.getElementById('bcInicio').value,
+                fim: document.getElementById('bcFim').value, dados: dados})})
+            .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+            .then(function (x) {
+                botao.disabled = false;
+                if (!x.ok) { pendencias(x.j.erros || ['Não deu para salvar.']); return; }
+                alterado = false;
+                if (acao !== 'salvar') { window.location.reload(); return; }
+                dados = x.j.dados; desenhar();
+                pendencias(x.j.pendencias || []);
+                document.getElementById('bcEstado').textContent = 'Salvo';
+                document.getElementById('bcTopo').classList.remove('bc-salvo'); void document.getElementById('bcTopo').offsetWidth;
+                document.getElementById('bcTopo').classList.add('bc-salvo');
+            }).catch(function () { botao.disabled = false; pendencias(['Sem conexão: tente salvar de novo.']); });
+    }
+    document.getElementById('bcReligar').addEventListener('click', function () {
+        var b = this; b.disabled = true;
+        fetch(URL_RELIGAR, {method: 'POST', credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+            body: JSON.stringify({dados: dados, so_vazios: true})})
+            .then(function (r) { return r.json(); }).then(function (j) {
+                b.disabled = false;
+                if (j.dados) { dados = j.dados; marcar(); desenhar(); }
+            }).catch(function () { b.disabled = false; });
+    });
+    window.addEventListener('beforeunload', function (e) { if (alterado) { e.preventDefault(); e.returnValue = ''; } });
+    desenhar();
+})();
+</script>
+{% endblock %}

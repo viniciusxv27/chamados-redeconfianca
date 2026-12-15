@@ -1085,7 +1085,7 @@ def cliente_historico(request):
 
 @login_required
 def precos_buscar(request):
-    from .busca import buscar, sku_digitado
+    from .busca import buscar
 
     """Autocomplete da tabela de preços (JSON) para o formulário de venda."""
     if not pode(request.user, 'modulo.ver'):
@@ -1104,34 +1104,37 @@ def precos_buscar(request):
         por_id = ItemPreco.objects.in_bulk(achados)
         qs = [por_id[i] for i in achados if i in por_id]
     com_serial = slv.categorias_com_serial()
-    segmentacao = request.GET.get('segmentacao', '')
-    grupamento = request.GET.get('grupamento', '')
-    results = []
-    for it in qs:
-        sugerido, regra = slv.preco_sugerido(it, segmentacao, grupamento, request.GET.get('condicao', ''))
-        extra = it.extra if isinstance(it.extra, dict) else {}
-        tabela = extra.get('tabela') or {}
-        # Quem digitou o SKU inteiro já leva a variante certa (e a cor dela) para a venda.
-        variantes = slv.skus_do_item(it)
-        digitado = sku_digitado(q, variantes) if q else None
-        sku, cor = slv.sku_e_cor(it, digitado['sku'] if digitado else '')
-        results.append({
-            'id': it.id, 'categoria': it.categoria, 'nome': it.nome, 'plano': it.plano,
-            'sistema': it.sistema, 'grupamento': it.grupamento, 'cod_sap': it.cod_sap,
-            'sku': sku, 'cor': cor, 'skus': variantes, 'sku_digitado': bool(digitado),
-            'valor': (str(it.valor) if it.valor is not None else ''),
-            'categoria_slv': slv.categoria_slv(it),
-            'valor_sugerido': str(sugerido) if sugerido is not None else '', 'regra': regra,
-            'fabricante': extra.get('FABRICANTE', '') or extra.get('MARCA', ''),
-            'portfolio': extra.get('PORTFÓLIO', ''), 'tipo': extra.get('CATEGORIA', ''),
-            'exige_serial': slv.exige_serial(it, com_serial),
-            # As opções da TABELA REGULAR: grupo do plano → condição → valor (a tela troca o preço na hora).
-            # A ordem dos grupos vem da lista salva na importação (o JSONB do Postgres reordena as chaves).
-            'tabela': tabela, 'grupos': [g for g in (extra.get('grupos') or tabela) if g in tabela],
-            'grupo_padrao': slv.grupo_padrao(it, segmentacao),
-            'condicoes': {g: slv.condicoes(it, g) for g in tabela},
-        })
+    results = [item_json(it, request.GET.get('segmentacao', ''), request.GET.get('grupamento', ''),
+                         request.GET.get('condicao', ''), com_serial, q) for it in qs]
     return JsonResponse({'results': results})
+
+
+def item_json(it, segmentacao, grupamento, condicao, com_serial, q=''):
+    """O produto como a tela da venda usa (busca da tabela e sugestão de bundle — vendas/views_bundles.py)."""
+    from .busca import sku_digitado
+    sugerido, regra = slv.preco_sugerido(it, segmentacao, grupamento, condicao)
+    extra = it.extra if isinstance(it.extra, dict) else {}
+    tabela = extra.get('tabela') or {}
+    # Quem digitou o SKU inteiro já leva a variante certa (e a cor dela) para a venda.
+    variantes = slv.skus_do_item(it)
+    digitado = sku_digitado(q, variantes) if q else None
+    sku, cor = slv.sku_e_cor(it, digitado['sku'] if digitado else '')
+    return {
+        'id': it.id, 'categoria': it.categoria, 'nome': it.nome, 'plano': it.plano,
+        'sistema': it.sistema, 'grupamento': it.grupamento, 'cod_sap': it.cod_sap,
+        'sku': sku, 'cor': cor, 'skus': variantes, 'sku_digitado': bool(digitado),
+        'valor': (str(it.valor) if it.valor is not None else ''),
+        'categoria_slv': slv.categoria_slv(it),
+        'valor_sugerido': str(sugerido) if sugerido is not None else '', 'regra': regra,
+        'fabricante': extra.get('FABRICANTE', '') or extra.get('MARCA', ''),
+        'portfolio': extra.get('PORTFÓLIO', ''), 'tipo': extra.get('CATEGORIA', ''),
+        'exige_serial': slv.exige_serial(it, com_serial),
+        # As opções da TABELA REGULAR: grupo do plano → condição → valor (a tela troca o preço na hora).
+        # A ordem dos grupos vem da lista salva na importação (o JSONB do Postgres reordena as chaves).
+        'tabela': tabela, 'grupos': [g for g in (extra.get('grupos') or tabela) if g in tabela],
+        'grupo_padrao': slv.grupo_padrao(it, segmentacao),
+        'condicoes': {g: slv.condicoes(it, g) for g in tabela},
+    }
 
 
 

@@ -219,6 +219,9 @@ class VendaProduto(models.Model):
     # Auditoria D-1 (10/12/2026): item que o gestor tirou da conta (inexistente, inelegível, duplicado).
     # Não apaga o item: a contestação procedente devolve.
     d1_excluido = models.BooleanField(default=False, db_default=False, verbose_name='Excluído no D-1')
+    # Bundle (14/12/2026 — vendas/bundles.py): o acessório saiu pelo preço da campanha junto com o aparelho.
+    bundle = models.ForeignKey('BundleCampanha', on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='itens_vendidos', verbose_name='Bundle')
 
     class Meta:
         verbose_name = 'Produto da Venda'
@@ -485,7 +488,8 @@ class RegistroAlteracao(models.Model):
              ('PLANO_FORA', 'Plano fora do portfólio'),
              # Edição e exclusão de venda pelo SUPERADMIN (11/11/2026 — vendas/edicao.py).
              ('VENDA', 'Venda (cabeçalho)'), ('VENDA_PRODUTO', 'Venda: produto'), ('VENDA_SERVICO', 'Venda: serviço'),
-             ('VENDA_PAGAMENTO', 'Venda: pagamento'), ('VENDA_EXCLUIDA', 'Venda excluída')]
+             ('VENDA_PAGAMENTO', 'Venda: pagamento'), ('VENDA_EXCLUIDA', 'Venda excluída'),
+             ('BUNDLE', 'Bundle')]
     tipo = models.CharField(max_length=20, choices=TIPOS, db_index=True, verbose_name='O que mudou')
     objeto_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     objeto_rotulo = models.CharField(max_length=200, blank=True, verbose_name='Registro')
@@ -789,3 +793,57 @@ class LogD1(models.Model):
         verbose_name = 'Registro do D-1'
         verbose_name_plural = 'Registros do D-1'
         ordering = ['-quando', '-id']
+
+
+class BundleCampanha(models.Model):
+    """Campanha de bundle: a imagem do fabricante, conferida (14/12/2026 — regras em vendas/bundles.py).
+
+    ``dados``: {"grupos": [{id, rotulo, modelos, familia, itens: [{id, nome}]}],
+                "ofertas": [{id, rotulo, de, precos: {id do grupo: "699.00"}, itens: [{id, nome}]}]}
+    Grupo = para que aparelhos vale (coluna da imagem); oferta = o acessório e o preço em cada grupo.
+    """
+
+    RASCUNHO, PUBLICADA, ENCERRADA = 'RASCUNHO', 'PUBLICADA', 'ENCERRADA'
+    STATUS = [(RASCUNHO, 'Em conferência'), (PUBLICADA, 'Publicada'), (ENCERRADA, 'Encerrada')]
+
+    titulo = models.CharField(max_length=120, verbose_name='Título')
+    marca = models.CharField(max_length=60, blank=True, default='', verbose_name='Marca')
+    imagem = models.FileField(upload_to='vendas/bundles/%Y/%m/', blank=True, verbose_name='Imagem da campanha')
+    inicio = models.DateField(default=timezone.localdate, verbose_name='Vale a partir de')
+    fim = models.DateField(null=True, blank=True, verbose_name='Vale até')
+    status = models.CharField(max_length=10, choices=STATUS, default=RASCUNHO, db_index=True, verbose_name='Situação')
+    dados = models.JSONField(default=dict, blank=True)
+    lido_por_ia = models.BooleanField(default=False, verbose_name='Lido pela IA')
+    aviso_leitura = models.CharField(max_length=300, blank=True, default='', verbose_name='Aviso da leitura')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+
+    class Meta:
+        verbose_name = 'Bundle'
+        verbose_name_plural = 'Bundles'
+        ordering = ['-criado_em', '-id']
+
+    def __str__(self):
+        return self.titulo
+
+    @property
+    def vigente(self):
+        hoje = timezone.localdate()
+        return self.status == self.PUBLICADA and self.inicio <= hoje and bool(self.fim) and self.fim >= hoje
+
+    @property
+    def situacao(self):
+        """O que a lista mostra: publicada fora do prazo aparece como agendada ou vencida."""
+        if self.status != self.PUBLICADA:
+            return self.get_status_display()
+        hoje = timezone.localdate()
+        if self.inicio > hoje:
+            return 'Agendada'
+        if self.fim and self.fim < hoje:
+            return 'Vencida'
+        return 'Valendo'
+

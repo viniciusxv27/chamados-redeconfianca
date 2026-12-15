@@ -315,6 +315,11 @@ class Redemption(models.Model):
     # O que quem resgatou preencheu nos campos do prêmio: [{"nome", "valor"}].
     respostas = models.JSONField(default=list, blank=True, db_default=[],
                                  verbose_name="Informações do resgate")
+    # 14/12/2026: "uma opção de check para cada item para eu saber que já foi comprado" (/prizes/redemptions/).
+    comprado = models.BooleanField(default=False, db_default=False, verbose_name="Já comprado")
+    comprado_em = models.DateTimeField(null=True, blank=True, verbose_name="Marcado como comprado em")
+    comprado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+', verbose_name="Marcado como comprado por")
     
     class Meta:
         verbose_name = "Resgate"
