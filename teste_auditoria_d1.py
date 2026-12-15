@@ -1311,5 +1311,64 @@ t('tela: receita de antes riscada com "antes da auditoria · VivoGo hoje"', 'ant
 t('esteira.js e o CSS com versão nova', "esteira.js' %}?v=8" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / 'esteira.html').read_text()
   and "auditoria_d1.css' %}?v=4" in (pathlib.Path(__file__).resolve().parent / 'templates' / 'auditoria_d1' / '_base.html').read_text())
 
+print('== PRODUTIVIDADE (14/12/2026) ==')
+URL_P = '/auditoria-d1/api/produtividade'
+
+
+def salvou(servico, quem, quando, evento='SALVAR', venda_=None, status='CONFORME', na_tabela=True):
+    BANCO_FALSO.execute('INSERT INTO verificacao_vendas_log (id_servico, evento, dados, usuario, em) VALUES (?,?,?,?,?)',
+                        (servico, evento, json.dumps({'id_venda': venda_ or servico}), quem, quando))
+    if na_tabela:
+        BANCO_FALSO.execute('INSERT OR IGNORE INTO verificacao_vendas (id_servico, id_venda, status) VALUES (?,?,?)',
+                            (servico, venda_ or servico, status))
+
+
+for i, (s_, v_, h_, st_) in enumerate([('P1', 'VP1', '09:00', 'CONFORME'), ('P2', 'VP1', '09:01', 'DIVERGENTE'), ('P3', 'VP3', '09:20', 'CONFORME'),
+                                       ('P1', 'VP1', '09:25', 'CONFORME'), ('P4', 'VP4', '14:00', 'CONFORME')]):
+    salvou(s_, 'ANA AUDITORA', f'2027-03-01 {h_}:00', venda_=v_, status=st_)
+salvou('P5', 'ANA AUDITORA', '2027-03-01 23:59:30', venda_='VP5', na_tabela=False)        # reaberta: venda só no histórico
+salvou('P6', 'ANA AUDITORA', '2027-03-02 00:00:10', venda_='VP5')
+salvou('P7', 'BIA AUDITORA', '2027-03-02 10:00:00')
+salvou('P7', 'BIA AUDITORA', '2027-03-02 10:05:00', 'REABRIR')
+salvou('P8', 'CAIO GESTOR', '2027-03-02 10:05:00', 'CRUZAMENTO_SVA')
+salvou('P9', 'Planilha 01–08/11', '2027-03-02 10:05:00')
+salvou('P9', 'Semear valores originais', '2027-03-02 10:05:00', 'ORIGINAL')
+salvou('P9', 'ANA AUDITORA', '2027-03-03 00:00:00')                                          # fora do período
+BANCO_FALSO.commit()
+j = cs.get(URL_P + '?de=2027-03-01&ate=2027-03-02').json()
+pp = {u['usuario']: u for u in j['usuarios']}
+t('só quem auditou aparece', sorted(pp) == ['ANA AUDITORA', 'BIA AUDITORA'] and j['nomes'] == sorted(pp), j['nomes'])
+an = pp['ANA AUDITORA']
+t('venda conta uma vez por dia, serviço a serviço à parte', an['vendas'] == 5 and an['servicos'] == 6 and an['dias'] == 2, an)
+t('divergência e reabertura', an['divergencias'] == 1 and pp['BIA AUDITORA']['reaberturas'] == 1)
+t('tempo auditando ignora a parada longa (25 min)', an['minutos'] == 25, an['minutos'])
+t('ritmo só com 10 minutos ou mais', an['ritmo'] == 12.0 and pp['BIA AUDITORA']['ritmo'] is None, an['ritmo'])
+t('melhor dia e média', an['melhor'] == {'data': '2027-03-01', 'vendas': 4} and an['media_dia'] == 2.5)
+t('horas: venda cai na hora da primeira gravação', j['horas'][9] == 2 and j['horas'][14] == 1 and j['horas'][23] == 1
+  and j['horas'][0] == 1 and j['horas'][10] == 1)
+t('tudo soma igual', sum(j['horas']) == sum(d['vendas'] for d in j['dias']) == sum(d['vendas'] for d in j['detalhe'])
+  == sum(u['vendas'] for u in j['usuarios']) == j['total']['vendas'] == 6)
+t('o dia traz primeira, última e hora mais forte', [(d['primeiro'], d['ultimo'], d['pico'], d['pico_vendas']) for d in j['detalhe']
+                                                    if d['usuario'] == 'ANA AUDITORA' and d['data'] == '2027-03-01'] == [('09:00', '23:59', 9, 2)])
+t('o cruzamento aparece à parte, fora da conta', j['automaticos'] == [{'nome': 'Cruzamento SVA', 'servicos': 1}], j['automaticos'])
+j = cs.get(URL_P, {'de': '2027-03-01', 'ate': '2027-03-02', 'usuario': 'BIA AUDITORA'}).json()
+t('filtro por pessoa, com a lista inteira no seletor', j['total']['vendas'] == 1 and len(j['usuarios']) == 1 and len(j['nomes']) == 2)
+j = cs.get(URL_P + '?de=2027-03-05&ate=2027-03-06').json()
+t('período sem auditoria: vazio, sem erro', j['total']['vendas'] == 0 and j['usuarios'] == [] and len(j['dias']) == 2)
+t('datas erradas: 400 com mensagem', all(cs.get(URL_P + x).status_code == 400 for x in (
+    '?de=abc', '?de=2027-03-05&ate=2027-03-01', '?de=2025-01-01&ate=2027-01-01')))
+for nome_, c_ in (('consulta', consulta), ('auditor', auditor), ('gestor', gestor), ('sem acesso', semacesso)):
+    cl_ = Client()
+    cl_.force_login(c_)
+    t(f'{nome_}: 403 na rota de dados e não entra na página', cl_.get(URL_P).status_code == 403
+      and cl_.get('/auditoria-d1/produtividade/').status_code in (302, 403)
+      and 'auditoria-d1/produtividade' not in cl_.get('/auditoria-d1/', follow=True).content.decode())
+t('sem login não responde', Client().get(URL_P).status_code in (302, 401, 403))
+h = cs.get('/auditoria-d1/produtividade/').content.decode()
+t('página do SUPERADMIN, com a aba', 'id="pdApp"' in h and 'Produtividade</a>' in h and URL_P in h and '{#' not in h)
+d1mysql.conectar = fora
+t('banco fora: 503 com mensagem', cs.get(URL_P).status_code == 503)
+d1mysql.conectar = salvo
+
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

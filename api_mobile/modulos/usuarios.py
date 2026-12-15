@@ -148,6 +148,7 @@ def filtros(request):
 def detalhe(request, pk):
     """O perfil (users/views.py:2821) sem os dados pessoais/documentos: identificação, lotação e contato."""
     from admissional.permissoes import pode_emitir_guia
+    from admissional.views import cadastro_permite_guia
     u = User.objects.select_related('sector').prefetch_related('sectors').filter(pk=pk).first()
     if u is None:
         raise Http404
@@ -171,7 +172,7 @@ def detalhe(request, pk):
         'url_web': f'/users/manage/users/{u.pk}/profile/',
         # Guia do exame admissional (modelos do convênio): a tela do portal, para quem aprova o pré-cadastro.
         'url_guia': f'/users/manage/admissional/guia/{u.pk}/' if (
-            pode_emitir_guia(request.user) and u.pre_registration_status == User.PRE_REG_APPROVED) else None,
+            pode_emitir_guia(request.user) and cadastro_permite_guia(u)) else None,
     })
     return Response(item)
 

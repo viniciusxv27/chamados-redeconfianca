@@ -21,7 +21,7 @@ from contagem_caixa.permissions import lojas as todas_as_lojas
 
 from . import servicos
 from .models import (RateioTitulo, Baixa, ContaBancaria, DespesaMesTitulo, ExtratoLinha, LogFinanceiro, PlanoConta,
-                     RecebivelCartao, Titulo)
+                     RecebivelCartao, Titulo, antes_do_fim_de_semana)
 from .permissoes import (AREAS, e_superadmin, exige, filtrar_por_loja, lojas_permitidas, pode, pode_fluxo_diario,
                          pode_piscofins, ve_loja)
 
@@ -685,6 +685,14 @@ def titulo_novo(request, area):
         recorrente = tipo == 'PAGAR' and request.POST.get('recorrente') == '1'
         if recorrente and parcelas > 1:
             raise Invalido('Conta recorrente é lançada uma por mês: deixe 1 parcela (ou desmarque "Recorrente").')
+        # "Antecipar caso caia no fim de semana" (14/12/2026): este título e os próximos vencem na sexta anterior.
+        antecipar = recorrente and request.POST.get('antecipar_fim_de_semana') == '1'
+        digitado = campos['vencimento']
+        if antecipar:
+            campos['vencimento'] = antes_do_fim_de_semana(digitado)
+            vencimentos = None
+            if campos['vencimento'].month != digitado.month and not campos['competencia']:
+                campos['competencia'] = digitado.replace(day=1)
         rateio = ler_rateio(request, campos['valor'])
         with transaction.atomic():
             if rateio:
@@ -695,8 +703,8 @@ def titulo_novo(request, area):
                 criados = servicos.criar_titulos(dict(campos, tipo=tipo), usuario=request.user, request=request,
                                                  parcelas=parcelas, intervalo=intervalo, vencimentos=vencimentos,
                                                  anexo=anexo)
-            despesa = servicos.tornar_recorrente(criados[0], usuario=request.user, request=request) \
-                if recorrente else None
+            despesa = servicos.tornar_recorrente(criados[0], usuario=request.user, request=request,
+                                                 vencimento=digitado, antecipar=antecipar) if recorrente else None
     except (Invalido, servicos.RegraFinanceira, ValueError) as exc:
         messages.error(request, str(exc))
         return _voltar(request, f'financeiro:{area}')
@@ -709,6 +717,8 @@ def titulo_novo(request, area):
         seguintes = DespesaMesTitulo.objects.filter(mes__despesa=despesa).exclude(titulo=criados[0]).count()
         messages.success(request, f'Conta recorrente lançada: {rotulo}{criados[0].descricao}. Ela volta todo mês no dia '
                                   f'{despesa.dia_vencimento}'
+                                  + (', antecipando para a sexta-feira quando cair no fim de semana'
+                                     if despesa.antecipar_fim_de_semana else '')
                                   + (f' ({seguintes} mês(es) seguinte(s) já lançado(s))' if seguintes else '')
                                   + '. Para parar, desative em Despesas recorrentes.')
         return _voltar(request, f'financeiro:{area}')

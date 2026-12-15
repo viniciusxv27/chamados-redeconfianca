@@ -4,7 +4,7 @@ notas e a janela com as opções, o andamento e o resultado nota a nota. Manda e
 {% endcomment %}
 <style>
     #plTopo[hidden], #plJanela [hidden] { display:none !important; }
-    .pl-barra { position:fixed; left:50%; bottom:18px; transform:translate(-50%, 140%); z-index:40; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    .pl-barra { position:fixed; left:50%; bottom:18px; width:max-content; transform:translate(-50%, 140%); z-index:40; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
         max-width:calc(100vw - 24px); background:#111827; color:#fff; border-radius:16px; padding:10px 14px; box-shadow:0 14px 34px rgba(0,0,0,.28);
         visibility:hidden; transition:transform .2s ease, visibility .2s; }
     .pl-barra.aberta { transform:translate(-50%, 0); visibility:visible; }
@@ -17,16 +17,19 @@ notas e a janela com as opções, o andamento e o resultado nota a nota. Manda e
     html.dark #plJanela { background:var(--tema-superficie); color:var(--tema-texto); }
     .pl-trilho { height:8px; border-radius:99px; background:#E5E7EB; overflow:hidden; } html.dark .pl-trilho { background:var(--tema-superficie-3); }
     .pl-trilho i { display:block; height:100%; width:0; background:#059669; transition:width .25s ease; }
-    @media (max-width:640px) { .pl-barra { left:12px; right:12px; transform:translateY(140%); justify-content:center; } .pl-barra.aberta { transform:none; } }
+    @media (max-width:640px) { .pl-barra { left:12px; right:12px; width:auto; transform:translateY(140%); justify-content:center; } .pl-barra.aberta { transform:none; } }
     @media (prefers-reduced-motion:reduce) { .pl-barra, .pl-trilho i { transition:none; } }
 </style>
 
 <div class="pl-barra" id="plBarra" role="region" aria-label="Notas selecionadas" aria-live="polite">
     <span class="text-sm"><b id="plN">0</b> <span id="plNRot">notas</span> · <b id="plSoma">R$ 0,00</b></span>
     <button type="button" class="pl-ok" id="plAbrir"><i class="fas fa-check-double mr-1"></i>Lançar selecionadas</button>
+    <button type="button" class="pl-sec" id="plPdf"><i class="fas fa-file-pdf mr-1"></i>Baixar PDF</button>
     <button type="button" class="pl-sec" id="plFora">Fora do PIS/Cofins</button>
     <button type="button" class="pl-sec" id="plLimpar" title="Desmarcar todas" aria-label="Desmarcar todas"><i class="fas fa-xmark"></i></button>
 </div>
+
+<form method="post" action="{% url 'contagem_caixa:piscofins_pdfs' %}" id="plPdfForm" class="hidden">{% csrf_token %}<input type="hidden" name="competencia" value="{{ competencia|date:'Y-m' }}"><span id="plPdfNotas"></span></form>
 
 <dialog id="plJanela" aria-labelledby="plTitulo">
     <form method="dialog" id="plForm" class="p-5 text-sm text-gray-700">
@@ -150,6 +153,17 @@ notas e a janela com as opções, o andamento e o resultado nota a nota. Manda e
         if (!j.ok) throw new Error(j.erro || 'Não deu para concluir.');
         return j;
     }
+
+    $('plPdf').addEventListener('click', function () {
+        const caixa = $('plPdfNotas');
+        caixa.replaceChildren();
+        marcadas().forEach(function (c) {
+            const i = document.createElement('input');
+            i.type = 'hidden'; i.name = 'notas'; i.value = c.value;
+            caixa.appendChild(i);
+        });
+        if (caixa.childElementCount) $('plPdfForm').submit();
+    });
 
     $('plFora').addEventListener('click', async function () {
         const m = marcadas();

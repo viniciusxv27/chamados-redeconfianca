@@ -16,7 +16,7 @@ LIMITE = 6
 
 def _chamados(user, termo):
     from tickets.models import Ticket
-    from tickets.permissions import setores_pelo_setor
+    from tickets.permissions import recortar_para, setores_pelo_setor
 
     qs = Ticket.objects.all()
     if not user.can_view_all_tickets():
@@ -24,7 +24,7 @@ def _chamados(user, termo):
                  | Q(additional_assignments__user=user, additional_assignments__is_active=True))
         if user.can_view_sector_tickets():
             regra |= Q(sector_id__in=list(setores_pelo_setor(user)))
-        qs = qs.filter(regra)
+        qs = recortar_para(user, qs.filter(regra))
     filtro = Q(title__icontains=termo)
     numero = termo.lstrip('#')
     if numero.isdigit():

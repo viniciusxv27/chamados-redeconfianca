@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_notas, views_piscofins, views_piscofins_lote, views_sangrias
+from . import views, views_notas, views_piscofins, views_piscofins_lote, views_piscofins_pdf, views_sangrias
 
 app_name = 'contagem_caixa'
 
@@ -43,4 +43,8 @@ urlpatterns = [
     path('pis-cofins/planilha/', views_piscofins.piscofins_planilha, name='piscofins_planilha'),
     path('pis-cofins/pacote/', views_piscofins.piscofins_pacote, name='piscofins_pacote'),
     path('pis-cofins/xmls/', views_piscofins.piscofins_xmls, name='piscofins_xmls'),
+    # As notas em PDF: uma, as marcadas ou todas da lista.
+    path('pis-cofins/pdfs/', views_piscofins_pdf.pdfs, name='piscofins_pdfs'),
+    path('pis-cofins/<int:pk>/pdf/', views_piscofins_pdf.documento_pdf, name='piscofins_documento_pdf'),
+    path('pis-cofins/nota/<int:pk>/pdf/', views_piscofins_pdf.nota_pdf, name='piscofins_nota_pdf'),
 ]

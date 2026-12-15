@@ -1,0 +1,71 @@
+{% extends 'auditoria_d1/_base.html' %}
+{% load static %}
+{% block d1_titulo %}Produtividade · Auditoria D-1{% endblock %}
+{% block d1_css %}<link rel="stylesheet" href="{% static 'auditoria_d1/produtividade.css' %}?v=1">{% endblock %}
+{% block d1_conteudo %}
+<div id="pdApp" class="pd" data-api="{% url 'auditoria_d1:api_produtividade' %}" data-hoje="{{ hoje }}">
+    <header class="pd-topo">
+        <div>
+            <h1>Produtividade</h1>
+            <p>Quanto cada pessoa audita por dia e por hora. Só SUPERADMIN vê esta aba.</p>
+        </div>
+        <form class="pd-filtros" id="pdFiltros">
+            <div class="pd-atalhos" role="group" aria-label="Período">
+                <button type="button" data-periodo="hoje">Hoje</button><button type="button" data-periodo="7">7 dias</button><button type="button" data-periodo="mes">Este mês</button><button type="button" data-periodo="passado">Mês passado</button>
+            </div>
+            <label>De <input type="date" name="de" max="{{ hoje }}"></label>
+            <label>até <input type="date" name="ate" max="{{ hoje }}"></label>
+            <label class="pd-quem">Pessoa <select name="usuario"><option value="">Todas</option></select></label>
+            <button type="button" class="pd-atualizar" id="pdAtualizar"><i class="fas fa-rotate"></i> Atualizar</button>
+        </form>
+    </header>
+
+    <p class="pd-estado" id="pdEstado" role="status" aria-live="polite">{% if mysql_configurado %}Carregando…{% else %}A conexão com o banco da auditoria não está configurada neste servidor.{% endif %}</p>
+
+    <div id="pdCorpo" hidden>
+        <section class="pd-numeros" id="pdNumeros" aria-label="Resumo do período"></section>
+
+        <div class="pd-linha">
+            <section class="pd-cartao">
+                <h2 id="pdTituloDias">Vendas auditadas por dia</h2>
+                <div class="pd-barras" id="pdDias"></div>
+            </section>
+            <section class="pd-cartao">
+                <h2>Vendas auditadas por hora do dia</h2>
+                <div class="pd-barras" id="pdHoras"></div>
+            </section>
+        </div>
+
+        <section class="pd-cartao">
+            <h2>Por pessoa</h2>
+            <div class="pd-rolagem"><table class="pd-tabela" id="pdPessoas"></table></div>
+        </section>
+
+        <section class="pd-cartao">
+            <h2>Hora a hora em cada dia</h2>
+            <p class="pd-nota">Vendas auditadas em cada hora. Quanto mais forte a cor, mais vendas.</p>
+            <div class="pd-rolagem"><table class="pd-calor" id="pdCalor"></table></div>
+            <button type="button" class="pd-mais" id="pdCalorMais" hidden></button>
+        </section>
+
+        <section class="pd-cartao">
+            <h2>Dia a dia de cada pessoa</h2>
+            <div class="pd-rolagem"><table class="pd-tabela" id="pdDetalhe"></table></div>
+            <button type="button" class="pd-mais" id="pdDetalheMais" hidden></button>
+        </section>
+
+        <section class="pd-como">
+            <h2>Como é contado</h2>
+            <ul>
+                <li><b>Venda</b> conta uma vez por pessoa e por dia, na hora em que foi salva pela primeira vez. Salvar de novo no mesmo dia não conta outra.</li>
+                <li><b>Serviço</b> é cada item da venda: uma venda com plano e SVA tem dois.</li>
+                <li><b>Tempo auditando</b> soma os intervalos entre uma gravação e a seguinte. Parada de mais de 30 minutos fica de fora. O ritmo por hora usa esse tempo.</li>
+                <li>O dia vira à meia-noite: quem audita de 23h a 1h aparece nos dois dias.</li>
+                <li id="pdAutomaticos" hidden></li>
+            </ul>
+        </section>
+    </div>
+    <div class="pd-dica" id="pdDica" role="tooltip" hidden></div>
+</div>
+{% if mysql_configurado %}<script src="{% static 'auditoria_d1/produtividade.js' %}?v=1"></script>{% endif %}
+{% endblock %}

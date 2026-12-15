@@ -12,7 +12,9 @@
     <a href="{% url 'contagem_caixa:piscofins_nota_danfe' nota.id %}" id="nfBaixarDanfe" class="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg" title="PDF A4 no leiaute oficial, gerado do XML da nota"><i class="fas fa-file-pdf"></i>Baixar DANFE (PDF)</a>
     {% else %}
     <span id="nfDanfeSemXml" class="inline-flex items-center gap-2 px-4 py-2 bg-gray-50 border border-dashed border-gray-300 text-gray-500 text-sm rounded-lg cursor-help" title="A DANFE sai do XML completo. Esta nota só tem o resumo da SEFAZ: manifeste a ciência ou use &quot;Baixar XML completo&quot;."><i class="fas fa-file-pdf"></i>DANFE indisponível · falta o XML completo</span>
-    {% endif %}{% endif %}
+    {% endif %}{% else %}
+    <a href="{% url 'contagem_caixa:piscofins_nota_pdf' nota.id %}" id="nfBaixarNfse" class="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg" title="PDF A4 com os dados do XML da NFS-e"><i class="fas fa-file-pdf"></i>Baixar NFS-e (PDF)</a>
+    {% endif %}
     <a href="{% url 'contagem_caixa:piscofins_nota_xml' nota.id %}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50"><i class="fas fa-file-code text-sky-600"></i>XML</a>
     {% if dados %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50"><i class="fas fa-print"></i>Imprimir</button>{% endif %}
 </div>

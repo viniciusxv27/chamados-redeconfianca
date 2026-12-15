@@ -735,18 +735,24 @@ def _rateio_do_modelo(titulo):
 
 
 @transaction.atomic
-def tornar_recorrente(titulo, usuario=None, request=None):
-    """O título lançado com "Recorrente": vira a despesa recorrente que lança a conta todo mês."""
+def tornar_recorrente(titulo, usuario=None, request=None, vencimento=None, antecipar=False):
+    """O título lançado com "Recorrente": vira a despesa recorrente que lança a conta todo mês.
+
+    ``vencimento`` é a data que a pessoa digitou: com ``antecipar`` o título pode já ter saído na sexta anterior, e
+    é o dia digitado que se repete nos outros meses.
+    """
     if titulo.tipo != 'PAGAR':
         raise RegraFinanceira('Só conta a pagar pode ser recorrente.')
     if titulo.parcelas > 1:
         raise RegraFinanceira('Conta recorrente é lançada uma por mês: deixe 1 parcela.')
-    mes = titulo.vencimento.replace(day=1)
+    vencimento = vencimento or titulo.vencimento
+    mes = vencimento.replace(day=1)
     despesa = criar_despesa({
         'nome': titulo.descricao[:120], 'tipo': titulo.plano.nome[:60] if titulo.plano else 'Contas a pagar',
         'fornecedor': titulo.pessoa_nome[:200], 'fornecedor_documento': titulo.pessoa_documento,
         'loja': titulo.loja, 'plano': titulo.plano, 'valor_esperado': titulo.valor,
-        'dia_vencimento': titulo.vencimento.day, 'inicio': mes, 'ativa': True,
+        'dia_vencimento': vencimento.day, 'inicio': mes, 'ativa': True,
+        'antecipar_fim_de_semana': antecipar,
         'observacao': f'Lançada como recorrente em Contas a pagar (título nº {titulo.numero or titulo.pk}).',
         'lanca_titulo': True, 'titulo_modelo': titulo, 'lancado_ate': mes,
     }, usuario=usuario, request=request)

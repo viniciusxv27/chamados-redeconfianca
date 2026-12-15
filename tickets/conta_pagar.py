@@ -348,7 +348,7 @@ def contexto_do_chamado(ticket, user):
         return {'ja': ja, 'url_titulo': reverse('financeiro:titulo', args=[ja.pk])}
     from financeiro.models import ContaBancaria, PlanoConta, Titulo
     from financeiro.permissoes import lojas_permitidas
-    from financeiro.views import lojas_do
+    from financeiro.views import lojas_do, setores_do_filtro
     lojas = list(lojas_do(user))
     lido = extrair(ticket, lojas)
     anexos = anexos_aproveitaveis(ticket)
@@ -358,6 +358,7 @@ def contexto_do_chamado(ticket, user):
         'achados': lido['achados'],
         'faltando': lido['faltando'],
         'lojas': lojas,
+        'setores': setores_do_filtro(user),       # centro de custos: lojas e, para quem vê todas, os setores
         'loja_obrigatoria': lojas_permitidas(user) is not None,
         'planos': PlanoConta.objects.filter(ativa=True, analitica=True, tipo='DESPESA').order_by('codigo'),
         'contas': ContaBancaria.objects.filter(ativa=True).order_by('nome'),

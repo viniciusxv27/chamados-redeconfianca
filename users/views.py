@@ -162,6 +162,9 @@ def dashboard_view(request):
             models.Q(assigned_to=user) |
             models.Q(additional_assignments__user=user, additional_assignments__is_active=True)
         ).exclude(status='FECHADO').distinct()
+    from tickets.permissions import recortar_para
+    user_tickets = recortar_para(user, user_tickets)
+    sector_recent_tickets = recortar_para(user, sector_recent_tickets)
     ticket_stats = {
         'total': user_tickets.count(),
         'abertos': user_tickets.filter(status='ABERTO').count(),
@@ -2924,6 +2927,12 @@ def view_user_profile_view(request, user_id):
         'pre_registration_link': pre_registration_link,
         **_contexto_documentos(request, target),
     }
+    # A guia admissional sai daqui também (14/12/2026), para quem já podia emitir na tela dela.
+    from admissional.permissoes import pode_emitir_guia
+    if pode_emitir_guia(request.user):
+        from admissional.views import cadastro_permite_guia, contexto_da_guia
+        if cadastro_permite_guia(target):
+            context.update(contexto_da_guia(request, target), guia_admissional=True)
     return render(request, 'admin/user_profile.html', context)
 
 

@@ -173,6 +173,7 @@ try:
         t(f'ficha sem {proibido}', proibido not in cc.get(f'{F}/{alvo.pk}/').json())
     t('inexistente 404 e sem token negado', cp.get(f'{F}/999999999/').status_code == 404
       and Client().get(f'{F}/{alvo.pk}/').status_code in (401, 403))
+    User.objects.filter(pk=alvo.pk).update(pre_registration_status=User.PRE_REG_COMPLETED)
     t('guia admissional só depois de aprovado o pré-cadastro',
       cc.get(f'{M}/{alvo.pk}/').json()['url_guia'] is None)
     User.objects.filter(pk=alvo.pk).update(pre_registration_status=User.PRE_REG_APPROVED)

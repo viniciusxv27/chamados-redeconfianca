@@ -120,8 +120,12 @@ class NotificationService:
         
         Regras implementadas:
         - Usuário ID 3: Notificações de chamados apenas do setor "Compras"
+        - Auxiliar Administrativo: só dos chamados que ele enxerga (tickets.permissions)
         """
         filtered = []
+        if ticket is not None:
+            from tickets.permissions import quem_pode_ser_avisado
+            recipients = quem_pode_ser_avisado(ticket, recipients)
         
         for user in recipients:
             # Regra especial para usuário ID 3

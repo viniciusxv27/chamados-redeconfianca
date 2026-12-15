@@ -160,6 +160,18 @@ def rodar():
     GastoResgate.objects.filter(pk=linhas[r1.pk].pk).update(vendido_pela_rede=True)
     t('a última marca do mesmo prêmio vira a sugestão', cs.get(url, {'q': str(r1.pk)}).json()['resgates'][0]['rede'] is True)
 
+    print('== RECONHECE PELA DESCRIÇÃO ==')
+    from cartoes.models import fala_em_mercadinho as fala
+    t('lê a palavra de qualquer jeito', all(map(fala, ('Compra MERCADINHO', 'item do mercadinho.', 'Mercadinhos', 'mercadínho C$'))))
+    t('não confunde com outras', not any(map(fala, ('mercado', 'supermercado', 'mercadinhos2', '', None))))
+    r = lancar('ZZ cesta para o Mercadinho de C$', resgates_json=escolha)
+    g = Gasto.objects.filter(descricao='ZZ cesta para o Mercadinho de C$').first()
+    t('tela: sem marcar a caixa, entra como Mercadinho e leva as compras', g and g.mercadinho and g.resgates.count() == 2)
+    g.mercadinho = False
+    g.save()
+    g.refresh_from_db()
+    t('correção depois do lançamento é respeitada', g.mercadinho is False)
+
 
 with transaction.atomic():
     try:

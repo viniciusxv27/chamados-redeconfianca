@@ -6,7 +6,6 @@ vem da Receita. No fechamento, a planilha de PIS/Cofins da competência sai
 pronta — e o pacote .zip leva junto todos os arquivos, para a contabilidade.
 """
 import logging
-import re
 from datetime import date
 from decimal import Decimal
 from functools import wraps
@@ -709,9 +708,6 @@ def piscofins_xmls(request):
     aba mostra, com os mesmos filtros: na aba SEFAZ, as notas (situação, NF-e/NFS-e, busca); na aba
     dos lançados, os documentos que têm XML (o da nota ligada ou o arquivo .xml anexado).
     """
-    import zipfile
-    from io import BytesIO
-
     competencia = _competencia(request.GET.get('competencia'))
     if competencia is None:
         messages.error(request, 'Escolha a competência.')
@@ -736,17 +732,8 @@ def piscofins_xmls(request):
     if not arquivos:
         messages.error(request, 'Nenhuma nota desta aba tem XML para baixar.')
         return redirect(voltar)
-    saida, usados = BytesIO(), set()
-    with zipfile.ZipFile(saida, 'w', zipfile.ZIP_DEFLATED) as z:
-        for nome, conteudo in arquivos:
-            nome = re.sub(r'[\\/:*?"<>|]+', '_', nome) or 'nota.xml'
-            base, n = nome, 2
-            while nome.lower() in usados:          # mesmo nome duas vezes não sobrescreve
-                nome = base[:-4] + f' ({n}).xml' if base.lower().endswith('.xml') else f'{base} ({n})'
-                n += 1
-            usados.add(nome.lower())
-            z.writestr(nome, conteudo)
-    resposta = HttpResponse(saida.getvalue(), content_type='application/zip')
+    from .pdf_notas import zipar
+    resposta = HttpResponse(zipar(arquivos), content_type='application/zip')
     resposta['Content-Disposition'] = f'attachment; filename="xmls_{aba}_{competencia:%Y-%m}.zip"'
     return resposta
 

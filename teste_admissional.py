@@ -254,6 +254,18 @@ t('sem data não emite', r.status_code == 200 and 'Informe a data' in r.content.
   and GuiaExameAdmissional.objects.filter(colaborador=novo).count() == 1)
 t('PADRAO não abre a guia', cc.get(f'/users/manage/admissional/guia/{novo.pk}/').status_code == 302
   and cc.get(f'/users/manage/admissional/guia/pdf/{g.pk}/').status_code == 302)
+perfil = f'/users/manage/users/{novo.pk}/profile/'
+html = c.get(perfil).content.decode()
+t('perfil: a guia é gerada ali mesmo (14/12/2026)', 'id="guiaAdmissional"' in html and 'id="guiaForm"' in html
+  and f'action="/users/manage/admissional/guia/{novo.pk}/"' in html and '123.456.789-01' in html and '{#' not in html)
+t('perfil: lista as guias emitidas', '1 emitida)' in html and f'/users/manage/admissional/guia/pdf/{g.pk}/' in html)
+User.objects.filter(pk=novo.pk).update(pre_registration_status=User.PRE_REG_COMPLETED)
+t('perfil: pré-cadastro sem aprovação não mostra a guia', 'id="guiaForm"' not in c.get(perfil).content.decode())
+User.objects.filter(pk=novo.pk).update(pre_registration_status=User.PRE_REG_NONE)
+t('cadastro feito direto na gestão também gera', 'id="guiaForm"' in c.get(perfil).content.decode()
+  and c.get(f'/users/manage/admissional/guia/{novo.pk}/').status_code == 200)
+User.objects.filter(pk=novo.pk).update(pre_registration_status=User.PRE_REG_APPROVED)
+t('PADRAO não abre o perfil', cc.get(perfil).status_code == 302)
 pdf_vazio = gerar_pdf({'nome': 'X'}, numero='2026-00001')
 t('PDF com campos vazios não quebra', pdf_vazio[:4] == b'%PDF')
 

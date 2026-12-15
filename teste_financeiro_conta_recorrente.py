@@ -198,6 +198,39 @@ with mock.patch.object(requests, 'post', sem_rede), mock.patch.object(requests, 
     html = c.get(f'/financeiro/recorrentes/{d31.pk}/editar/').content.decode()
     t('o cadastro da despesa tem a opção de lançar sozinha', 'name="lanca_titulo"' in html)
 
+    print('Antecipar no fim de semana (14/12/2026)')
+    t('a opção aparece junto do "Recorrente"', 'name="antecipar_fim_de_semana"' in c.get('/financeiro/pagar/').content.decode())
+    # 14/02/2027 é domingo; 14/03 também; 14/04 é quarta.
+    r = c.post('/financeiro/pagar/novo/', dict(base, descricao='Seguro ZZ', vencimento='2027-02-14',
+                                               antecipar_fim_de_semana='1'), follow=True)
+    da = DespesaRecorrente.objects.get(nome='Seguro ZZ')
+    t('a primeira já sai na sexta anterior', Titulo.objects.get(descricao='Seguro ZZ').vencimento == date(2027, 2, 12))
+    t('… e o dia que se repete é o digitado', da.antecipar_fim_de_semana and da.dia_vencimento == 14)
+    t('… a mensagem diz isso', 'antecipando para a sexta-feira' in r.content.decode())
+    novos = servicos.lancar_recorrentes(hoje=date(2027, 3, 2), despesas=[da.pk])
+    t('domingo antecipa, dia de semana não', [x.vencimento for x in novos] == [date(2027, 3, 12), date(2027, 4, 14)],
+      [x.vencimento for x in novos])
+    # 01/05/2027 é sábado: a sexta é 30/04, do mês de trás, e a competência continua maio.
+    r = c.post('/financeiro/pagar/novo/', dict(base, descricao='Dia 1 ZZ', vencimento='2027-05-01', antecipar_fim_de_semana='1'))
+    d1 = Titulo.objects.get(descricao='Dia 1 ZZ')
+    dd = DespesaRecorrente.objects.get(nome='Dia 1 ZZ')
+    t('dia 1º no sábado: vence no mês anterior, competência não muda', d1.vencimento == date(2027, 4, 30)
+      and d1.competencia == date(2027, 5, 1) and dd.inicio == date(2027, 5, 1) and dd.dia_vencimento == 1,
+      (d1.vencimento, d1.competencia, dd.inicio))
+    t('… ligado ao mês certo', DespesaMesTitulo.objects.filter(titulo=d1, mes__competencia=date(2027, 5, 1)).exists())
+    c.post('/financeiro/pagar/novo/', dict(base, descricao='Sem antecipar ZZ', vencimento='2027-02-14'))
+    t('sem marcar, o domingo fica', Titulo.objects.get(descricao='Sem antecipar ZZ').vencimento == date(2027, 2, 14)
+      and not DespesaRecorrente.objects.get(nome='Sem antecipar ZZ').antecipar_fim_de_semana)
+    c.post('/financeiro/pagar/novo/', {k: v for k, v in base.items() if k != 'recorrente'}
+           | {'descricao': 'Só antecipar ZZ', 'vencimento': '2027-02-14', 'antecipar_fim_de_semana': '1'})
+    t('só vale com "Recorrente"', Titulo.objects.get(descricao='Só antecipar ZZ').vencimento == date(2027, 2, 14))
+    c.post(f'/financeiro/recorrentes/{da.pk}/editar/', {
+        'nome': da.nome, 'tipo': da.tipo, 'loja': str(loja_a.id), 'valor_esperado': '99,90', 'dia_vencimento': '14',
+        'inicio': '2027-02', 'ativa': 'on', 'lanca_titulo': 'on', 'antecipar_fim_de_semana': 'off', 'plano': str(plano_zz.pk)})
+    da.refresh_from_db()
+    t('dá para desligar no cadastro da despesa', not da.antecipar_fim_de_semana and da.lanca_titulo)
+    t('… e ligar por lá', 'name="antecipar_fim_de_semana"' in c.get(f'/financeiro/recorrentes/{da.pk}/editar/').content.decode())
+
     print('Recusas e rateio')
     antes = Titulo.objects.count()
     r = c.post('/financeiro/pagar/novo/', dict(base, descricao='Parcelado ZZ', parcelas='3'))

@@ -270,6 +270,27 @@
             </div>
         </div>
 
+        {% if guia_admissional %}
+        <!-- Guia de exame admissional (14/12/2026): o mesmo formulário de /users/manage/admissional/guia/ -->
+        <div class="bg-white rounded-xl shadow-sm overflow-hidden" id="guiaAdmissional">
+            <div class="px-6 py-4 border-gray-200" data-recolher-cabeca>
+                <h3 class="text-lg font-semibold text-gray-900">
+                    <button type="button" class="flex items-center text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                            data-recolher="guiaAdmissionalCorpo" aria-expanded="false" aria-controls="guiaAdmissionalCorpo" title="Mostrar / ocultar a guia admissional">
+                        <i class="fas fa-file-medical text-emerald-500 mr-2"></i>
+                        Guia admissional
+                        <span class="ml-2 text-sm font-normal text-gray-500">({% if guias %}{{ guias|length }} emitida{{ guias|length|pluralize }}{% else %}nenhuma emitida{% endif %})</span>
+                        <i class="fas fa-chevron-down ml-2 text-sm text-gray-400 transition-transform" data-recolher-seta aria-hidden="true"></i>
+                    </button>
+                </h3>
+                <p class="text-sm text-gray-500 mt-1">Gere a guia do exame com os dados deste cadastro: confira, escolha a clínica e a data.</p>
+            </div>
+            <div class="p-4 sm:p-6 bg-gray-50" id="guiaAdmissionalCorpo" hidden>
+                {% include 'admissional/_guia_form.html' %}
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Documentos -->
         {% include 'admin/_documentos_colaborador.html' with alvo=target recolhivel=True %}
 
@@ -498,7 +519,7 @@
     function pelaAncora() {
         var h = location.hash || '';
         botoes.forEach(function (b) {
-            var secao = b.closest('#documentos, #documentosAssinatura');
+            var secao = b.closest('#documentos, #documentosAssinatura, #guiaAdmissional');
             var alvo = h ? document.getElementById(decodeURIComponent(h.slice(1))) : null;
             if (secao && alvo && secao.contains(alvo)) {
                 abrir(b, true);

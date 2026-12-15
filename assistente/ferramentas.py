@@ -96,7 +96,9 @@ def _meu_perfil(user, args):
 
 def _meus_chamados(user, args):
     from tickets.models import Ticket
-    qs = Ticket.objects.filter(Q(created_by=user) | Q(assigned_to=user)).select_related('category', 'sector')
+    from tickets.permissions import recortar_para
+    meus = Q(created_by=user) | Q(assigned_to=user)
+    qs = recortar_para(user, Ticket.objects.filter(meus)).filter(meus).select_related('category', 'sector')
     status = (args.get('status') or '').strip()
     if status:
         qs = qs.filter(status__iexact=status)

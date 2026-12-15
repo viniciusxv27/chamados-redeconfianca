@@ -254,7 +254,9 @@ def inicio(request):
 
 def _pode_comentar(user, ticket):
     """A mesma pergunta de tickets.views.add_comment_view."""
-    from tickets.permissions import setores_pelo_setor
+    from tickets.permissions import e_auxiliar_administrativo, pode_ver_chamado, setores_pelo_setor
+    if e_auxiliar_administrativo(user):
+        return pode_ver_chamado(user, ticket)
     return bool(
         user.can_view_all_tickets()
         or (user.can_view_sector_tickets() and ticket.sector_id == user.sector_id
@@ -279,7 +281,8 @@ def chamados(request):
     base = chamados_visiveis(user)
     # O SUPERVISOR que filtra por setor/categoria/responsável enxerga o resultado mesmo fora dos
     # setores dele (tickets.views.tickets_list_view: supervisor_cross_sector_active).
-    if user.hierarchy == 'SUPERVISOR' and (setor or categoria or responsavel):
+    from tickets.permissions import e_auxiliar_administrativo
+    if user.hierarchy == 'SUPERVISOR' and (setor or categoria or responsavel) and not e_auxiliar_administrativo(user):
         from tickets.models import Ticket
         base = Ticket.objects.all()
     qs = base.select_related('sector', 'category', 'created_by', 'assigned_to',
@@ -438,7 +441,7 @@ def acoes_do_chamado(user, ticket):
     """O que a pessoa pode fazer no chamado — as mesmas condições da tela de detalhe da web
     (tickets.views.ticket_detail_view e templates/tickets/detail.html:444-690). Quem decide de
     verdade continua sendo a view web de cada ação, chamada pelo app (api_mobile/nucleo_chamados.py)."""
-    from tickets.permissions import setores_pelo_setor
+    from tickets.permissions import e_auxiliar_administrativo, setores_pelo_setor
 
     atendentes = ticket.get_all_assigned_users()
     sou_responsavel = ticket.assigned_to_id == user.id
@@ -447,7 +450,8 @@ def acoes_do_chamado(user, ticket):
     setores = setores_pelo_setor(user)
     pode_anexar = bool(user.can_view_all_tickets()
                        or (user.can_view_sector_tickets() and ticket.sector_id in setores)
-                       or ticket.created_by_id == user.id or sou_responsavel or sou_atendente)
+                       or ticket.created_by_id == user.id or sou_responsavel or sou_atendente
+                       or e_auxiliar_administrativo(user))     # só chega aqui o chamado que ele enxerga
     # "Ações Rápidas" (detail.html:653): setor/atendente, com o chamado ainda não fechado.
     painel = bool((user.can_view_sector_tickets() or sou_responsavel or sou_atendente) and ticket.status != 'FECHADO')
     pode_resolver = painel and ((ticket.status == 'EM_ANDAMENTO' and sou_responsavel) or setor_ou_todos)

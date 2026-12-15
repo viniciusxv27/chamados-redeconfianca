@@ -551,10 +551,10 @@ try:
     else:
         print('  (categoria 99 de chamados não existe neste banco: texto do chamado não conferido)')
     with mock.patch.object(cviews, 'abrir_chamado_do_gasto', return_value=None):
-        ct.post(f'/cartoes/{cartao.pk}/gasto/', {'parcelas': '1', 'valor': '10,00', 'descricao': 'ZZ sem mercadinho',
+        ct.post(f'/cartoes/{cartao.pk}/gasto/', {'parcelas': '1', 'valor': '10,00', 'descricao': 'ZZ pães da reunião',
                                                 'estabelecimento': 'ZZ Padaria', 'data_gasto': '2026-10-15',
                                                 'itens_json': 'isto não é json'})
-    comum = Gasto.objects.filter(descricao='ZZ sem mercadinho').first()
+    comum = Gasto.objects.filter(descricao='ZZ pães da reunião').first()
     t('sem marcar fica fora do Mercadinho; JSON quebrado não derruba o lançamento',
       comum and not comum.mercadinho and comum.itens == [], comum and comum.itens)
 

@@ -254,6 +254,21 @@ try:
         g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
         t('"2" quando só faltam as parcelas: 2x', j.get('success') and g and g.parcelas == 2, j)
 
+        print('\n== MERCADINHO PELA DESCRIÇÃO (14/12/2026) ==')
+        ia_da_vez[0] = NOTA_COMPLETA
+        st, j = mandar('Cesta para o MERCADINHO', foto=True)
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('lançado pela API com "mercadinho" na descrição: entra marcado', g and g.mercadinho and j.get('mercadinho') is True, j)
+        ia_da_vez[0] = dict(SEM_VALOR)
+        mandar(foto=True)
+        st, j = mandar('R$ 150,90, é do mercadinho')
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('dito na resposta ao robô também vale', g and g.mercadinho, j)
+        ia_da_vez[0] = NOTA_COMPLETA
+        st, j = mandar('Compras no supermercado', foto=True)
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('"supermercado" não marca', g and g.mercadinho is False and j.get('mercadinho') is False, j)
+
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

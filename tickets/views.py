@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from .models import (Ticket, Category, TicketLog, TicketComment, Webhook, TicketView,
                      TicketAssignment, TicketTag)
-from .permissions import (ForaDoPadraoRestrito, chamados_restritos, filtro_do_padrao_restrito,
+from .permissions import (ForaDoPadraoRestrito, chamados_restritos, e_auxiliar_administrativo, filtro_do_padrao_restrito,
                           pode_ver_chamado, setores_pelo_setor)
 from .serializers import TicketSerializer, CategorySerializer, TicketLogSerializer, TicketCommentSerializer, WebhookSerializer
 from users.models import Sector, User
@@ -870,12 +870,7 @@ def ticket_detail_view(request, ticket_id):
     # por outra pessoa não abre nem digitando a URL.
     setores_visiveis = setores_pelo_setor(user)
 
-    can_view = (
-        user.can_view_all_tickets() or
-        (user.can_view_sector_tickets() and ticket.sector_id in setores_visiveis) or
-        ticket.created_by == user or
-        user in ticket.get_all_assigned_users()
-    )
+    can_view = pode_ver_chamado(user, ticket)
     
     if not can_view:
         messages.error(request, 'Você não tem permissão para visualizar este chamado.')
@@ -889,7 +884,8 @@ def ticket_detail_view(request, ticket_id):
             (user.can_view_sector_tickets() and ticket.sector_id in setores_visiveis) or
             ticket.created_by == user or
             ticket.assigned_to == user or
-            user in ticket.get_all_assigned_users()
+            user in ticket.get_all_assigned_users() or
+            e_auxiliar_administrativo(user)              # já passou pelo can_view
         )
         
         if not can_upload:
@@ -1239,6 +1235,9 @@ def add_comment_view(request, ticket_id):
     """Adicionar comentário ao chamado"""
     if request.method == 'POST':
         ticket = get_object_or_404(Ticket, id=ticket_id)
+        if e_auxiliar_administrativo(request.user) and not pode_ver_chamado(request.user, ticket):
+            messages.error(request, 'Você não tem permissão para visualizar este chamado.')
+            return redirect('tickets_list')
         comment_text = request.POST.get('comment')
         comment_type = request.POST.get('comment_type', 'COMMENT')
         # Suporte para múltiplos usuários (select multiple)
@@ -1251,7 +1250,8 @@ def add_comment_view(request, ticket_id):
             (request.user.can_view_sector_tickets() and ticket.sector == request.user.sector
              and ticket.sector_id in setores_pelo_setor(request.user)) or
             ticket.created_by == request.user or
-            request.user in ticket.get_all_assigned_users()
+            request.user in ticket.get_all_assigned_users() or
+            e_auxiliar_administrativo(request.user)      # já passou pelo pode_ver_chamado acima
         )
         
         if not can_comment:
@@ -1319,6 +1319,10 @@ def update_ticket_status_view(request, ticket_id):
         observation = request.POST.get('observation', '')
         solution = request.POST.get('solution', '')
         
+        if e_auxiliar_administrativo(request.user) and not pode_ver_chamado(request.user, ticket):
+            messages.error(request, 'Você não tem permissão para visualizar este chamado.')
+            return redirect('tickets_list')
+
         # Verificar permissão para atualizar. "Pelo setor" exclui a loja do
         # PADRÃO restrito (setores_pelo_setor), como na tela de detalhe.
         can_update = (

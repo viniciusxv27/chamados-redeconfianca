@@ -90,19 +90,50 @@ def _outra_empresa(colaborador):
     return bool(digitos and digitos[:8] != '39410478')
 
 
+def cadastro_permite_guia(colaborador):
+    """Com pré-cadastro, só depois de aprovado; quem foi cadastrado direto na gestão não tem o que esperar."""
+    return colaborador.pre_registration_status in (User.PRE_REG_APPROVED, User.PRE_REG_NONE)
+
+
+def contexto_da_guia(request, colaborador, clinicas=None, form=None, erros=()):
+    """O que ``admissional/_guia_form.html`` precisa: a tela da guia e o perfil do colaborador usam o mesmo."""
+    if clinicas is None:
+        clinicas = list(ClinicaConveniada.objects.filter(ativa=True))
+    sugerida, motivo = sugerir_clinica(colaborador, clinicas)
+    if form is None:
+        form = {**dados_do_colaborador(colaborador), **dados_da_clinica(sugerida),
+                **dados_da_emissao(request.user, colaborador), 'tipo_exame': 'Admissional',
+                'clinica': str(sugerida.pk) if sugerida else '', 'data': '', 'hora': ''}
+        if not form['exames']:
+            form['exames'] = EXAMES_PADRAO
+    rot = dict(TODOS_OS_CAMPOS)
+    return {
+        'colaborador': colaborador, 'clinicas': clinicas, 'sugerida': sugerida, 'motivo': motivo,
+        'form': form, 'erros': erros,
+        'campos_word': [(k, r, form.get(k, '')) for k, r, _m in guia_word.CAMPOS],
+        'empresa_diferente': _outra_empresa(colaborador), 'cnpj_modelo': guia_word.CNPJ_DO_MODELO,
+        'grupos': [('Empresa', 'fa-building', [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_EMPRESA]),
+                   ('Dados pessoais', 'fa-id-card', [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_COLABORADOR]),
+                   ('Dados profissionais', 'fa-briefcase',
+                    [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_PROFISSIONAIS])],
+        'clinicas_dados': _clinicas_json(clinicas),
+        'guias': list(colaborador.guias_exame_admissional.select_related('emitida_por')[:10]),
+        'pode_editar_clinicas': pode_editar_clinicas(request.user),
+    }
+
+
 @login_required
 def guia_view(request, user_id):
     if not pode_emitir_guia(request.user):
         messages.error(request, 'Você não tem permissão para emitir a guia de exame admissional.')
         return redirect('dashboard')
     colaborador = get_object_or_404(User.objects.select_related('sector'), pk=user_id)
-    if colaborador.pre_registration_status != User.PRE_REG_APPROVED:
+    if not cadastro_permite_guia(colaborador):
         messages.error(request, f'A guia sai depois que o pré-cadastro de {colaborador.get_full_name()} é aprovado.')
         return redirect('pre_register_user')
 
     clinicas = list(ClinicaConveniada.objects.filter(ativa=True))
-    sugerida, motivo = sugerir_clinica(colaborador, clinicas)
-    erros = []
+    erros, form = [], None
 
     if request.method == 'POST':
         valores = {k: (request.POST.get(k) or '').strip()
@@ -140,27 +171,8 @@ def guia_view(request, user_id):
                        f'{guia.clinica_nome}, {valores["data_br"]} {valores["hora"]}'.strip(), request)
             return redirect('admissional_guia_pdf', guia_id=guia.pk)
         form = {**valores, 'data': data_txt, 'hora': hora_txt, 'clinica': request.POST.get('clinica', '')}
-    else:
-        form = {**dados_do_colaborador(colaborador), **dados_da_clinica(sugerida),
-                **dados_da_emissao(request.user, colaborador), 'tipo_exame': 'Admissional',
-                'clinica': str(sugerida.pk) if sugerida else '', 'data': '', 'hora': ''}
-        if not form['exames']:
-            form['exames'] = EXAMES_PADRAO
 
-    rot = dict(TODOS_OS_CAMPOS)
-    return render(request, 'admissional/guia.html', {
-        'colaborador': colaborador, 'clinicas': clinicas, 'sugerida': sugerida, 'motivo': motivo,
-        'form': form, 'erros': erros,
-        'campos_word': [(k, r, form.get(k, '')) for k, r, _m in guia_word.CAMPOS],
-        'empresa_diferente': _outra_empresa(colaborador), 'cnpj_modelo': guia_word.CNPJ_DO_MODELO,
-        'grupos': [('Empresa', 'fa-building', [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_EMPRESA]),
-                   ('Dados pessoais', 'fa-id-card', [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_COLABORADOR]),
-                   ('Dados profissionais', 'fa-briefcase',
-                    [(k, rot[k], form.get(k, '')) for k, _ in CAMPOS_PROFISSIONAIS])],
-        'clinicas_dados': _clinicas_json(clinicas),
-        'guias': colaborador.guias_exame_admissional.select_related('emitida_por')[:10],
-        'pode_editar_clinicas': pode_editar_clinicas(request.user),
-    })
+    return render(request, 'admissional/guia.html', contexto_da_guia(request, colaborador, clinicas, form, erros))
 
 
 @login_required

@@ -22,6 +22,7 @@ from django.views.decorators.http import require_http_methods
 
 from . import categorias, cruzamento_fixa, cruzamento_sva, importacao_vivogo
 from . import mysql as db
+from . import produtividade as produtividade_mod
 from . import regras, whatsapp_lojas
 from .models import AcessoAuditoriaD1, ConfiguracaoAuditoriaD1, DisparoWhatsappD1
 from .permissoes import AUDITOR, CONSULTA, GESTOR, SUPERADMIN, capacidades, exige
@@ -137,6 +138,24 @@ def configuracao(request):
 
 
 # ---------------------------------------------------------------- API: esteira
+@exige(SUPERADMIN)
+def produtividade(request):
+    """Quanto cada pessoa audita por dia e por hora; os números vêm de ``api_produtividade``."""
+    return render(request, "auditoria_d1/produtividade.html", {
+        "pode": capacidades(request.user), "aba": "produtividade", "hoje": regras.hoje().isoformat(),
+        "mysql_configurado": db.configurado(),
+    })
+
+
+@api(SUPERADMIN)
+def api_produtividade(request):
+    try:
+        de, ate = produtividade_mod.periodo(request.GET.get("de"), request.GET.get("ate"))
+    except ValueError as e:
+        return _json({"erro": str(e)}, 400)
+    return _json(produtividade_mod.montar(de, ate, (request.GET.get("usuario") or "").strip()))
+
+
 @api(CONSULTA)
 def api_meta(request):
     c = categorias.CATEGORIAS

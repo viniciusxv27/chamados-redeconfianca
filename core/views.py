@@ -72,6 +72,9 @@ def dashboard(request):
             models.Q(additional_assignments__user=user, additional_assignments__is_active=True)
         ).exclude(status='FECHADO').distinct()
     
+    from tickets.permissions import recortar_para
+    user_tickets = recortar_para(user, user_tickets)
+
     # Estatísticas de tickets (baseadas nos tickets filtrados)
     total_tickets = user_tickets.count()
     open_tickets = user_tickets.filter(status='ABERTO').count()

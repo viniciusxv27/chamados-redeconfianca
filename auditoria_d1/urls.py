@@ -6,9 +6,11 @@ app_name = 'auditoria_d1'
 
 urlpatterns = [
     path('', views.esteira, name='esteira'),
+    path('produtividade/', views.produtividade, name='produtividade'),
     path('acessos/', views.acessos, name='acessos'),
     path('configuracao/', views.configuracao, name='configuracao'),
 
+    path('api/produtividade', views.api_produtividade, name='api_produtividade'),
     path('api/meta', views.api_meta, name='api_meta'),
     path('api/dias', views.api_dias, name='api_dias'),
     path('api/vendas', views.api_vendas, name='api_vendas'),

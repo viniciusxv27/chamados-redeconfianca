@@ -1,0 +1,88 @@
+/* Auditoria D-1 · Produtividade. Usa os tokens do .d1 (auditoria_d1.css), inclusive os do modo escuro. */
+.pd { display: grid; gap: 14px; font-size: 13.5px; }
+.pd-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; }
+.d1 .pd h1 { font-size: 22px; font-weight: 800; line-height: 1.2; margin: 0; }
+.pd-topo p, .pd-nota { color: var(--cinza-6); margin: 3px 0 0; }
+.d1 .pd h2 { font-size: 14px; font-weight: 700; margin: 0; }
+.pd-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.pd-filtros label { display: inline-flex; align-items: center; gap: 6px; color: var(--cinza-6); }
+.pd-filtros input, .pd-filtros select, .pd-atualizar { height: 36px; border: 1px solid var(--cinza-4); border-radius: 9px; background: var(--card);
+  color: var(--texto) !important; padding: 0 10px; }
+.pd-filtros select { max-width: 240px; }
+.pd-atalhos { display: inline-flex; border: 1px solid var(--cinza-4); border-radius: 9px; overflow: hidden; background: var(--card); }
+.pd-atalhos button { height: 34px; border: 0; background: none; padding: 0 12px; font-weight: 600; color: var(--cinza-6); white-space: nowrap; }
+.pd-atalhos button + button { border-left: 1px solid var(--cinza-3); }
+.pd-atalhos button:hover { background: var(--roxo-cl); }
+.pd-atalhos button[aria-pressed="true"] { background: var(--roxo); color: #fff; }
+html.dark .pd-atalhos button[aria-pressed="true"] { color: #1a1030; }
+.pd-atualizar { font-weight: 600; }
+.pd-atualizar:hover { background: var(--roxo-cl); }
+.pd :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--roxo); outline-offset: 1px; }
+.pd-estado { padding: 12px 14px; border-radius: 10px; background: var(--card); border: 1px solid var(--cinza-3); margin: 0; }
+.pd-estado.erro { background: var(--div-cl); color: var(--div-txt); border-color: var(--div-borda); font-weight: 600; }
+#pdCorpo { display: grid; gap: 14px; min-width: 0; transition: opacity .15s; }
+#pdCorpo.carregando { opacity: .5; }
+
+.pd-numeros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--card); border: 1px solid var(--cinza-3); border-radius: var(--raio); }
+.pd-numero { padding: 14px 16px; min-width: 0; }
+.pd-numero + .pd-numero { border-left: 1px solid var(--cinza-3); }
+.pd-numero span { color: var(--cinza-6); display: block; }
+.pd-numero b { display: block; font-size: 26px; font-weight: 800; line-height: 1.25; }
+.pd-numero small { color: var(--cinza-6); font-size: 12px; }
+
+.pd-linha { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+.pd-cartao { background: var(--card); border: 1px solid var(--cinza-3); border-radius: var(--raio); padding: 14px 16px; min-width: 0; }
+.pd-barras { margin-top: 12px; }
+.pd-barras svg { display: block; width: 100%; height: 200px; overflow: visible; }
+.pd-barras text { fill: var(--cinza-6); font-size: 11px; font-family: inherit; font-variant-numeric: tabular-nums; }
+.pd-barras .rotulo { fill: var(--texto); font-weight: 700; }
+.pd-barras .grade { stroke: var(--cinza-3); stroke-width: 1; }
+.pd-barras .barra { fill: var(--roxo); }
+.pd-barras .alvo { fill: transparent; outline: none; }
+.pd-barras .alvo:hover, .pd-barras .alvo:focus-visible { fill: var(--roxo-cl); }
+
+.pd-rolagem { overflow-x: auto; margin-top: 10px; scrollbar-width: thin; }
+.pd-tabela { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pd-tabela th, .pd-tabela td { padding: 9px 10px; text-align: right; white-space: nowrap; }
+.pd-tabela th:first-child, .pd-tabela td:first-child, .pd-tabela .esq-txt { text-align: left; }
+.pd-tabela th { color: var(--cinza-6); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--cinza-4); }
+.pd-tabela td { border-bottom: 1px solid var(--cinza-3); }
+.pd-tabela tbody tr:last-child td { border-bottom: 0; }
+.pd-tabela tbody tr:hover td { background: var(--cinza-1); }
+.pd-tabela strong { font-weight: 800; }
+.pd-nome { border: 0; background: none; padding: 0; font-weight: 700; color: var(--roxo) !important; text-align: left; white-space: normal; }
+.pd-nome:hover { text-decoration: underline; }
+.pd-parte { display: block; height: 4px; border-radius: 2px; background: var(--cinza-3); margin-top: 5px; min-width: 120px; overflow: hidden; }
+.pd-parte i { display: block; height: 100%; background: var(--roxo); border-radius: 2px; }
+
+.pd-calor { border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; width: 100%; }
+.pd-calor th { font-weight: 600; font-size: 11.5px; color: var(--cinza-6); padding: 2px 4px; text-align: center; white-space: nowrap; }
+.pd-calor tbody th { text-align: left; padding-right: 10px; position: sticky; left: 0; background: var(--card); }
+.pd-calor td { height: 28px; min-width: 34px; text-align: center; border-radius: 5px; background: var(--cinza-2); color: var(--texto); font-size: 12px; }
+.pd-calor td.total { background: none; font-weight: 800; padding-left: 8px; }
+.pd-mais { margin-top: 10px; height: 34px; padding: 0 14px; border: 1px solid var(--cinza-4); border-radius: 9px; background: var(--card); font-weight: 600; }
+.pd-mais:hover { background: var(--roxo-cl); }
+
+.pd-como { color: var(--cinza-6); padding: 2px 4px; max-width: 860px; }
+.pd-como ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; display: grid; gap: 4px; line-height: 1.45; }
+.pd-como b { color: var(--texto); }
+.pd-dica { position: fixed; z-index: 60; pointer-events: none; background: var(--texto); color: var(--card); padding: 7px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; max-width: 240px; }
+.pd-dica b { display: block; }
+
+@media (max-width: 1000px) {
+  .pd-linha { grid-template-columns: minmax(0, 1fr); }
+  .pd-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pd-numero + .pd-numero { border-left: 0; }
+  .pd-numero { border-top: 1px solid var(--cinza-3); }
+  .pd-numero:first-child { grid-column: 1 / -1; border-top: 0; }
+  .pd-numero:nth-child(odd):not(:first-child) { border-left: 1px solid var(--cinza-3); }
+}
+@media (max-width: 640px) {
+  .pd-atalhos { width: 100%; }
+  .pd-atalhos button { flex: 1; height: 40px; padding: 0 4px; }
+  .pd-filtros label { flex: 1 1 45%; }
+  .pd-filtros input, .pd-filtros select { flex: 1; min-width: 0; width: 100%; height: 40px; max-width: none; }
+  .pd-filtros .pd-quem { flex-basis: 100%; }
+  .pd-atualizar { width: 100%; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { #pdCorpo { transition: none; } }

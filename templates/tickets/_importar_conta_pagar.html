@@ -111,10 +111,11 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-loja">Loja{% if conta_pagar.loja_obrigatoria %} *{% endif %}</label>
+                    <label class="block text-xs font-medium text-gray-700 mb-1" for="cp-loja">Centro de Custos{% if conta_pagar.loja_obrigatoria %} *{% endif %}</label>
                     <select id="cp-loja" name="loja" class="w-full rounded-lg border px-3 py-2 text-sm {% if not a.loja %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}">
-                        <option value="">{% if conta_pagar.loja_obrigatoria %}Escolha a loja{% else %}Sem loja{% endif %}</option>
-                        {% for l in conta_pagar.lojas %}<option value="{{ l.pk }}"{% if c.loja == l.pk|stringformat:"s" %} selected{% endif %}>{{ l.name }}</option>{% endfor %}
+                        <option value="">{% if conta_pagar.loja_obrigatoria %}Escolha o centro de custos{% else %}Sem centro de custos{% endif %}</option>
+                        {% if conta_pagar.setores %}<optgroup label="Lojas">{% endif %}{% for l in conta_pagar.lojas %}<option value="{{ l.pk }}"{% if c.loja == l.pk|stringformat:"s" %} selected{% endif %}>{{ l.name }}</option>{% endfor %}{% if conta_pagar.setores %}</optgroup>
+                        <optgroup label="Setores">{% for l in conta_pagar.setores %}<option value="{{ l.pk }}">{{ l.name }}</option>{% endfor %}</optgroup>{% endif %}
                     </select>
                 </div>
                 <div>
@@ -211,7 +212,7 @@ parte='popup': o pop-up com os campos já preenchidos com o que veio do chamado.
             if (!el.value.trim()) { faltam.push(par[1]); el.classList.add('border-red-400'); }
         });
         {% if conta_pagar.loja_obrigatoria %}
-        if (!document.getElementById('cp-loja').value) faltam.push('Loja');
+        if (!document.getElementById('cp-loja').value) faltam.push('Centro de Custos');
         {% endif %}
         if (faltam.length) { mostrarErro('Preencha: ' + faltam.join(', ') + '.'); return; }
         enviar.disabled = true;

@@ -1,0 +1,202 @@
+{% comment %}O formulário da guia de exame admissional. Entra na tela própria (admissional/guia.html) e dentro do perfil
+do colaborador (admin/user_profile.html), com o contexto de admissional.views.contexto_da_guia.{% endcomment %}
+<style>[data-so-word][hidden], [data-so-pdf][hidden] { display: none !important; }</style>
+<form method="post" id="guiaForm" target="_blank" action="{% url 'admissional_guia' colaborador.pk %}">
+    {% csrf_token %}
+    {% if erros %}
+    <div class="mb-4 bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm">
+        {% for e in erros %}<p><i class="fas fa-exclamation-circle mr-1"></i>{{ e }}</p>{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <!-- Só falta isto: clínica e data -->
+        <div class="lg:col-span-2 lg:order-2 space-y-6">
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden border-2 border-emerald-200">
+                <div class="px-5 py-3 bg-emerald-50 border-b border-emerald-100">
+                    <h3 class="text-sm font-semibold text-emerald-900 flex items-center"><i class="fas fa-clinic-medical mr-2"></i>Clínica e agendamento</h3>
+                    <p class="text-xs text-emerald-800 mt-0.5">Confirme a clínica e informe quando o colaborador deve comparecer.</p>
+                </div>
+                <div class="p-5 space-y-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="clinica" class="block text-sm font-medium text-gray-700">Clínica *</label>
+                            {% if pode_editar_clinicas %}
+                            <a href="{% url 'admissional_clinicas' %}?next={{ request.path|urlencode }}" class="text-xs text-primary hover:text-orange-700"><i class="fas fa-pen mr-1"></i>Editar clínicas</a>
+                            {% endif %}
+                        </div>
+                        <select id="clinica" name="clinica" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+                            {% for c in clinicas %}
+                            <option value="{{ c.pk }}" {% if form.clinica == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.nome }} — {{ c.cidade }}{% if sugerida and c.pk == sugerida.pk %} (sugerida){% endif %}</option>
+                            {% endfor %}
+                            <option value="" {% if not form.clinica %}selected{% endif %}>Outra (digitar abaixo)</option>
+                        </select>
+                        <p class="text-xs mt-1 {% if sugerida %}text-emerald-700{% else %}text-amber-700{% endif %}">
+                            <i class="fas {% if sugerida %}fa-magic{% else %}fa-info-circle{% endif %} mr-1"></i>
+                            {% if sugerida %}Sugerida: {{ sugerida.nome }} — {{ motivo }}.{% else %}{{ motivo|capfirst }}.{% endif %}
+                        </p>
+                        <p id="clinicaIncompleta" class="hidden text-xs mt-1 text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                            <i class="fas fa-exclamation-triangle mr-1"></i>Endereço/telefone desta clínica ainda não cadastrados: preencha abaixo ou em "Editar clínicas".
+                        </p>
+                    </div>
+                    <p class="text-xs text-emerald-800 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2" data-so-word>
+                        <i class="fas fa-file-word mr-1"></i>A guia sai no modelo Word do convênio. Muda só o que está nesta tela; o resto fica como no modelo.
+                    </p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="data" class="block text-sm font-medium text-gray-700 mb-1">Data *</label>
+                            <input type="date" id="data" name="data" required value="{{ form.data }}"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+                        </div>
+                        <div data-so-pdf>
+                            <label for="hora" class="block text-sm font-medium text-gray-700 mb-1">Hora</label>
+                            <input type="time" id="hora" name="hora" value="{{ form.hora }}"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+                        </div>
+                    </div>
+                    <div data-so-pdf>
+                        <label for="tipo_exame" class="block text-sm font-medium text-gray-700 mb-1">Tipo de exame</label>
+                        <input type="text" id="tipo_exame" name="tipo_exame" maxlength="40" value="{{ form.tipo_exame|default:'Admissional' }}"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent">
+                    </div>
+                    <details data-so-pdf class="group rounded-lg border border-gray-200" {% if not sugerida %}open{% endif %}>
+                        <summary class="px-3 py-2 text-sm text-gray-700 cursor-pointer select-none flex items-center justify-between">
+                            <span><i class="fas fa-hospital mr-2 text-gray-400"></i>Dados da clínica na guia</span>
+                            <i class="fas fa-chevron-down text-xs text-gray-400 group-open:rotate-180 transition-transform"></i>
+                        </summary>
+                        <div class="px-3 pb-3 space-y-3">
+                            <div><label for="clinica_nome" class="block text-xs font-medium text-gray-600 mb-1">Nome *</label>
+                                <input type="text" id="clinica_nome" name="clinica_nome" required maxlength="150" value="{{ form.clinica_nome }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                            <div><label for="clinica_endereco" class="block text-xs font-medium text-gray-600 mb-1">Endereço</label>
+                                <input type="text" id="clinica_endereco" name="clinica_endereco" value="{{ form.clinica_endereco }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div><label for="clinica_telefone" class="block text-xs font-medium text-gray-600 mb-1">Telefone</label>
+                                    <input type="text" id="clinica_telefone" name="clinica_telefone" value="{{ form.clinica_telefone }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                                <div><label for="clinica_horario" class="block text-xs font-medium text-gray-600 mb-1">Horário</label>
+                                    <input type="text" id="clinica_horario" name="clinica_horario" value="{{ form.clinica_horario }}" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></div>
+                            </div>
+                        </div>
+                    </details>
+                    <div data-so-pdf>
+                        <label for="exames" class="block text-sm font-medium text-gray-700 mb-1">Exames solicitados <span class="text-xs text-gray-400">(um por linha)</span></label>
+                        <textarea id="exames" name="exames" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">{{ form.exames }}</textarea>
+                    </div>
+                    <div data-so-pdf>
+                        <label for="orientacoes" class="block text-sm font-medium text-gray-700 mb-1">Orientações ao colaborador</label>
+                        <textarea id="orientacoes" name="orientacoes" rows="3" placeholder="Ex.: jejum de 4 horas; levar carteira de vacinação." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent">{{ form.orientacoes }}</textarea>
+                    </div>
+                    <button type="submit" class="w-full bg-emerald-600 text-white px-5 py-3 rounded-lg hover:bg-emerald-700 transition-colors font-medium inline-flex items-center justify-center">
+                        <span data-so-word><i class="fas fa-file-word mr-2"></i>Gerar guia em Word</span>
+                        <span data-so-pdf><i class="fas fa-file-pdf mr-2"></i>Gerar guia em PDF</span>
+                    </button>
+                    <p class="text-xs text-gray-500 text-center"><span data-so-word>O arquivo é baixado</span><span data-so-pdf>O PDF abre em outra aba</span> e a guia fica registrada abaixo.</p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+                <div class="px-5 py-3 border-b border-gray-200">
+                    <h3 class="text-sm font-semibold text-gray-900 flex items-center"><i class="fas fa-history mr-2 text-gray-400"></i>Guias emitidas</h3>
+                </div>
+                {% if guias %}
+                <ul class="divide-y divide-gray-100">
+                    {% for g in guias %}
+                    <li class="px-5 py-2.5 flex items-center justify-between gap-2 text-sm">
+                        <div class="min-w-0">
+                            <p class="text-gray-900 truncate">{{ g.clinica_nome }} · {{ g.data_comparecimento|date:"d/m/Y" }}{% if g.hora_comparecimento %} {{ g.hora_comparecimento|time:"H:i" }}{% endif %}</p>
+                            <p class="text-xs text-gray-500">Nº {{ g.numero }} · {{ g.emitida_em|date:"d/m/Y H:i" }}{% if g.emitida_por %} por {{ g.emitida_por.full_name|colab:g.emitida_por }}{% endif %}</p>
+                        </div>
+                        <a href="{% url 'admissional_guia_pdf' g.pk %}" target="_blank" class="text-primary hover:text-orange-700 text-xs flex-shrink-0"><i class="fas {% if g.dados.modelo %}fa-file-word{% else %}fa-file-pdf{% endif %} mr-1"></i>{% if g.dados.modelo %}Baixar{% else %}Abrir{% endif %}</a>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="px-5 py-4 text-sm text-gray-500">Nenhuma guia emitida ainda.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Dados do cadastro (já preenchidos, editáveis só nesta guia) -->
+        <div class="lg:col-span-3 lg:order-1 space-y-6">
+            <div class="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm text-blue-800 flex items-start">
+                <i class="fas fa-info-circle mt-0.5 mr-2"></i>
+                <span>Os dados abaixo vêm do cadastro aprovado. Se algo estiver errado, corrija aqui: a mudança vale só para esta guia (o cadastro continua como está).</span>
+            </div>
+            {% if empresa_diferente %}
+            <div class="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-900" data-so-word>
+                <i class="fas fa-exclamation-triangle mr-1"></i>O cadastro está na empresa {{ colaborador.empresa_contratacao|default:"de CNPJ" }} {{ colaborador.branch_cnpj }}, mas o modelo do convênio traz fixa a Mastercel ({{ cnpj_modelo }}). Confira antes de enviar.
+            </div>
+            {% endif %}
+            <fieldset class="bg-white rounded-xl shadow-sm overflow-hidden" data-so-word>
+                <div class="px-5 py-3 border-b border-gray-200">
+                    <h3 class="text-sm font-semibold text-gray-900 flex items-center"><i class="fas fa-file-word mr-2 text-gray-400"></i>O que vai na guia</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">São os campos em vermelho do modelo, junto com a data de comparecimento.</p>
+                </div>
+                <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {% for k, rot, val in campos_word %}
+                    <div class="{% if k == 'nome' %}sm:col-span-2{% endif %}">
+                        <label for="w_{{ k }}" class="block text-xs font-medium text-gray-600 mb-1">{{ rot }}{% if k == 'nome' %} *{% endif %}</label>
+                        <input type="text" id="w_{{ k }}" name="{{ k }}" value="{{ val }}" {% if k == 'nome' %}required{% endif %}
+                               class="w-full px-3 py-2 border {% if val %}border-gray-300{% else %}border-amber-300 bg-amber-50/40{% endif %} rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+                               {% if not val %}placeholder="Não informado no cadastro"{% endif %}>
+                    </div>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% for titulo, icone, campos in grupos %}
+            <fieldset class="bg-white rounded-xl shadow-sm overflow-hidden" data-so-pdf>
+                <div class="px-5 py-3 border-b border-gray-200">
+                    <h3 class="text-sm font-semibold text-gray-900 flex items-center"><i class="fas {{ icone }} mr-2 text-gray-400"></i>{{ titulo }}</h3>
+                </div>
+                <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {% for k, rot, val in campos %}
+                    <div class="{% if k == 'nome' or k == 'endereco' or k == 'empresa' %}sm:col-span-2{% endif %}">
+                        <label for="f_{{ k }}" class="block text-xs font-medium text-gray-600 mb-1">{{ rot }}{% if k == 'nome' %} *{% endif %}</label>
+                        <input type="text" id="f_{{ k }}" name="{{ k }}" value="{{ val }}" {% if k == 'nome' %}required{% endif %}
+                               class="w-full px-3 py-2 border {% if val %}border-gray-300{% else %}border-amber-300 bg-amber-50/40{% endif %} rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+                               {% if not val %}placeholder="Não informado no cadastro"{% endif %}>
+                    </div>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endfor %}
+        </div>
+    </div>
+</form>
+{{ clinicas_dados|json_script:"clinicasDados" }}
+<script>
+(function () {
+    var dados = JSON.parse(document.getElementById('clinicasDados').textContent || '{}');
+    var sel = document.getElementById('clinica');
+    var aviso = document.getElementById('clinicaIncompleta');
+    var campos = ['clinica_nome', 'clinica_endereco', 'clinica_telefone', 'clinica_horario', 'exames', 'orientacoes'];
+    function avisar() {
+        var c = dados[sel.value], word = !!(c && c.modelo);
+        // Modelo Word do convênio: só os campos dele. O que fica escondido não vai no envio (há campos com o mesmo nome).
+        document.querySelectorAll('[data-so-word], [data-so-pdf]').forEach(function (el) {
+            var some = word !== el.hasAttribute('data-so-word');
+            el.hidden = some;
+            if (el.tagName === 'FIELDSET') el.disabled = some;
+            el.querySelectorAll('[required]').forEach(function (i) { i.disabled = some; });
+        });
+        aviso.classList.toggle('hidden', !c || (c.clinica_endereco && c.clinica_telefone));
+    }
+    sel.addEventListener('change', function () {
+        var c = dados[sel.value];
+        campos.forEach(function (k) {
+            var el = document.getElementById(k);
+            if (!el) return;
+            if (c) { if (k !== 'exames' || c[k]) el.value = c[k] || ''; }
+            else if (k.indexOf('clinica_') === 0) { el.value = ''; }
+        });
+        if (!c) { var d = document.getElementById('clinica_nome'); d.closest('details').open = true; d.focus(); }
+        avisar();
+    });
+    avisar();
+    // O PDF abre em outra aba; esta recarrega para mostrar a guia no histórico.
+    document.getElementById('guiaForm').addEventListener('submit', function () {
+        // No perfil a seção começa recolhida: a âncora faz ela voltar aberta.
+        if (document.getElementById('guiaAdmissional')) history.replaceState(null, '', '#guiaAdmissional');
+        setTimeout(function () { window.location.reload(); }, 2500);
+    });
+})();
+</script>

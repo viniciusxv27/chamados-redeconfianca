@@ -197,6 +197,8 @@ with mock.patch.object(requests.Session, 'request', _sem_rede), mock.patch('requ
         t('botão aparece', 'Inserir despesa através deste chamado' in h and 'id="cp-abrir"' in h)
         t('pop-up preenchido', 'value="1234,56"' in h and 'value="08179496000114"' in h
           and f'value="{loja.pk}" selected' in h and 'ZZ CLIMATIZACAO LTDA' in h)
+        t('o campo é Centro de Custos, com lojas e setores', '>Centro de Custos<' in h and '>Loja<' not in h
+          and '<optgroup label="Setores">' in h)
         t('anexo do chamado já escolhido', f'value="{anexo.pk}" checked' in h)
         t('comentário Django não vaza', '{#' not in h and '{% comment' not in h)
         h = cc.get(f'/tickets/{comum.pk}/').content.decode()
@@ -265,7 +267,7 @@ with mock.patch.object(requests.Session, 'request', _sem_rede), mock.patch('requ
         cl = Client()
         cl.force_login(lojista)
         h = cl.get(f'/tickets/{chamado.pk}/').content.decode()
-        t('lojista vê o botão e a loja obrigatória', 'id="cp-abrir"' in h and 'Escolha a loja' in h)
+        t('lojista vê o botão e a loja obrigatória', 'id="cp-abrir"' in h and 'Escolha o centro de custos' in h and '>Centro de Custos *<' in h and '<optgroup label="Setores">' not in h)
         r = cl.post(url, dict(base, loja=''), **aj)
         # 07/12/2026 (24ba91f): o Financeiro passou a chamar a loja de "centro de custo".
         t('sem loja: recusa', r.status_code == 400 and any(p in r.json()['mensagem'].lower() for p in ('loja', 'centro de custo')))

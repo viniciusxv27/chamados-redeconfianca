@@ -30,7 +30,7 @@ from .ai import (analyze_expense, documento_do_vendedor, documento_valido, e_da_
 from .exportacao import conciliacao_excel, conciliacao_geral_excel, extrato_excel
 from .fatura import TOLERANCIA_DIAS, compra_antiga, conciliar, janela_do_portal, ler_fatura
 from . import mercadinho as regras_mercadinho
-from .models import PARCELAS_MAX, AcessoCartoes, Cartao, ConfigMercadinho, CartaoHistorico, Gasto, GastoComprovante, RascunhoGasto
+from .models import PARCELAS_MAX, AcessoCartoes, Cartao, ConfigMercadinho, CartaoHistorico, Gasto, GastoComprovante, RascunhoGasto, fala_em_mercadinho
 from .rascunho import (TEXTO_CANCELADO, TEXTO_EXPIRADO, TEXTO_NADA_PARA_CANCELAR, e_cancelamento, ler_texto,
                        pendentes_de, rascunho_da_pessoa, texto_continua, texto_pedido)
 from .permissions import (
@@ -815,7 +815,7 @@ def gasto_analyze(request, pk):
             mime = 'application/pdf'
         anexos.append((conteudo, mime))
 
-    mercadinho = request.POST.get('mercadinho') in ('on', '1', 'true')
+    mercadinho = request.POST.get('mercadinho') in ('on', '1', 'true') or fala_em_mercadinho(manual_text)
     data = analyze_expense(manual_text=manual_text, anexos=anexos, mercadinho=mercadinho)
     return JsonResponse(data)
 
@@ -878,7 +878,7 @@ def gasto_create(request, pk):
         arquivos = request.FILES.getlist('foto')[:MAX_COMPROVANTES]
         foto = arquivos[0] if arquivos else None
         ia_dados_raw = request.POST.get('ia_dados', '')
-        mercadinho = request.POST.get('mercadinho') == 'on'
+        mercadinho = request.POST.get('mercadinho') == 'on' or fala_em_mercadinho(descricao)
         parcelas_raw = request.POST.get('parcelas', '').strip()
         parcelas = int(parcelas_raw) if parcelas_raw.isdigit() else 0
         try:
@@ -1393,7 +1393,8 @@ def api_lancar_gasto(request):
 
     # IA (degrada graciosamente; a chave pode estar indisponível). Ela insiste
     # sozinha enquanto faltar valor, categoria ou descrição.
-    ia = analyze_expense(image_bytes=image_bytes, manual_text=descricao, mime=mime)
+    ia = analyze_expense(image_bytes=image_bytes, manual_text=descricao, mime=mime,
+                         mercadinho=fala_em_mercadinho(descricao))
     ia_ok = not ia.get('error')
     # O que a pessoa escreveu junto também vale ("Parcelado em 3x", "R$ 150,90", o CNPJ).
     do_texto = ler_texto(descricao, resposta=False)
@@ -1583,6 +1584,8 @@ def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
         foto=foto_file, origem=('FOTO' if image_bytes else dados.get('origem') or 'MANUAL'),
         ia_dados=ia, itens=dados.get('itens') or [],
         parcelas=parcelas_lidas(dados.get('parcelas'), PARCELAS_MAX),
+        # A palavra pode vir na descrição ou numa resposta ao robô ("3x, é do mercadinho").
+        mercadinho=fala_em_mercadinho(dados.get('descricao'), *(dados.get('respostas') or [])),
     )
 
     ticket = abrir_chamado_do_gasto(cartao, gasto, user)
@@ -1599,6 +1602,7 @@ def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
         'ia_faltou': ia.get('faltou') or [],
         'comprovante': ia.get('anexo') or ('imagem' if image_bytes else ''),
         'categoria': gasto.categoria_gasto,
+        'mercadinho': gasto.mercadinho,
         'aviso': None,
         'aviso_comprovante': ('O comprovante não foi recebido: ' + motivo_comprovante + '.') if motivo_comprovante else None,
         'rascunho_id': rascunho_id,

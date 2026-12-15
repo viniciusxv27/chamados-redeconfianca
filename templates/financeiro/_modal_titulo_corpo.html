@@ -58,17 +58,38 @@
                 <p class="col-span-2 sm:col-span-4 text-xs rounded-lg bg-emerald-50 text-emerald-800 px-3 py-2" id="finPreviaParcelas" hidden aria-live="polite"></p>
                 {% if tipo == 'PAGAR' %}
                 {% comment %}Recorrente (03/12/2026): a conta volta todo mês, no dia do vencimento (financeiro.servicos.tornar_recorrente).{% endcomment %}
-                <label class="col-span-2 sm:col-span-4 flex items-start gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 cursor-pointer">
+                <div class="col-span-2 sm:col-span-4 rounded-lg border border-violet-200 bg-violet-50 text-sm text-violet-900">
+                <label class="flex items-start gap-2 px-3 py-2 cursor-pointer">
                     <input type="checkbox" name="recorrente" value="1" class="accent-violet-600 w-4 h-4 mt-0.5" id="finRecorrente">
                     <span><strong><i class="fas fa-rotate mr-1"></i>Recorrente</strong> — esta conta volta todo mês, no mesmo dia do vencimento: o portal lança sozinho o título de cada mês em Contas a pagar. Para parar, desative em Despesas recorrentes.</span>
                 </label>
+                <label class="flex items-start gap-2 px-3 pt-2 pb-2 ml-6 border-t border-violet-200 cursor-pointer" id="finAnteciparCaixa" hidden style="display:none">
+                    <input type="checkbox" name="antecipar_fim_de_semana" value="1" class="accent-violet-600 w-4 h-4 mt-0.5" id="finAntecipar" disabled>
+                    <span><strong>Antecipar caso caia no fim de semana</strong> — vencimento no sábado ou no domingo passa para a sexta-feira anterior, neste e nos próximos meses.
+                        <span id="finAnteciparAviso" class="block font-semibold" aria-live="polite"></span></span>
+                </label>
+                </div>
                 <script>(function () {
                     var r = document.getElementById('finRecorrente'), p = document.getElementById('finParcelas');
                     if (!r || !p) return;
                     r.addEventListener('change', function () {
                         if (r.checked) { p.value = 1; p.dispatchEvent(new Event('input', {bubbles: true})); }
                         p.disabled = r.checked;
+                        mostrar();
                     });
+                    // Antecipar (14/12/2026): só aparece na conta recorrente e já mostra como fica esta primeira.
+                    var caixa = document.getElementById('finAnteciparCaixa'), a = document.getElementById('finAntecipar');
+                    var aviso = document.getElementById('finAnteciparAviso'), v = r.form && r.form.elements.vencimento;
+                    function mostrar() {
+                        caixa.hidden = a.disabled = !r.checked;
+                        caixa.style.display = r.checked ? '' : 'none';
+                        var d = a.checked && !a.disabled && v && v.value ? new Date(v.value + 'T12:00:00') : null;
+                        var volta = d ? {6: 1, 0: 2}[d.getDay()] : 0;
+                        if (volta) d.setDate(d.getDate() - volta);
+                        aviso.textContent = volta ? 'Esta conta vai vencer na sexta-feira, ' + d.toLocaleDateString('pt-BR') + '.' : '';
+                    }
+                    a.addEventListener('change', mostrar);
+                    if (v) v.addEventListener('input', mostrar);
                 })();</script>
                 {% endif %}
                 {% endif %}

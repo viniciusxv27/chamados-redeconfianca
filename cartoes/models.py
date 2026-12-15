@@ -1,4 +1,6 @@
 import os
+import re
+import unicodedata
 import uuid
 
 from django.conf import settings
@@ -79,6 +81,13 @@ class Cartao(models.Model):
 PARCELAS_MAX = 24
 
 
+def fala_em_mercadinho(*textos):
+    """"mercadinho" escrito na descrição (com ou sem acento, maiúscula ou plural): a compra é do Mercadinho de C$."""
+    texto = unicodedata.normalize('NFKD', ' '.join(str(x or '') for x in textos))
+    texto = ''.join(c for c in texto if not unicodedata.combining(c)).lower()
+    return re.search(r'\bmercadinhos?\b', texto) is not None
+
+
 class Gasto(models.Model):
     """Um gasto lançado num cartão. Ao ser confirmado, abre um chamado (cat. 99)."""
 
@@ -125,6 +134,13 @@ class Gasto(models.Model):
 
     def __str__(self):
         return f"{self.estabelecimento or 'Gasto'} — R$ {self.valor}"
+
+    def save(self, *args, **kwargs):
+        # 14/12/2026: "Quando tiver 'mercadinho' na descrição, mesmo que lançado pela API, deve marcar como true".
+        # Só no lançamento: se alguém corrigir depois, vale a correção.
+        if self._state.adding and not self.mercadinho and fala_em_mercadinho(self.descricao):
+            self.mercadinho = True
+        super().save(*args, **kwargs)
 
     @property
     def valor_parcela(self):

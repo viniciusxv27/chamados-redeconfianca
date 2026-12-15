@@ -18,7 +18,7 @@ Como o dinheiro anda aqui:
 """
 import calendar
 import uuid
-from datetime import time
+from datetime import time, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -585,6 +585,11 @@ class FechamentoCaixa(models.Model):
 
 
 # ── Despesas recorrentes (04/11/2026) ───────────────────────────────────────
+def antes_do_fim_de_semana(dia):
+    """Sábado ou domingo → a sexta-feira anterior; dia de semana fica como está."""
+    return dia - timedelta(days=max(0, dia.weekday() - 4))
+
+
 class DespesaRecorrente(models.Model):
     """Uma conta que volta todo mês: a água da loja, o aluguel, a internet da sala 101.
 
@@ -612,6 +617,9 @@ class DespesaRecorrente(models.Model):
     # mês já lançado: cancelar ou excluir o título de um mês não faz ele voltar.
     lanca_titulo = models.BooleanField(default=False, db_default=False,
                                        verbose_name='Lança a conta a pagar sozinha todo mês')
+    # 14/12/2026: "antecipar caso caia no fim de semana" — vence na sexta-feira anterior.
+    antecipar_fim_de_semana = models.BooleanField(default=False, db_default=False,
+                                                  verbose_name='Antecipa o vencimento que cai no fim de semana')
     titulo_modelo = models.ForeignKey('financeiro.Titulo', on_delete=models.SET_NULL, null=True, blank=True,
                                       related_name='+', verbose_name='Título que originou')
     lancado_ate = models.DateField(null=True, blank=True, verbose_name='Contas a pagar lançadas até (mês)')
@@ -629,9 +637,13 @@ class DespesaRecorrente(models.Model):
         return self.nome
 
     def vencimento_em(self, competencia):
-        """O dia do vencimento naquele mês (dia 31 em fevereiro cai no último dia)."""
+        """O dia do vencimento naquele mês (dia 31 em fevereiro cai no último dia).
+
+        Com ``antecipar_fim_de_semana``, sábado e domingo viram a sexta anterior (que pode ser do mês de trás).
+        """
         ultimo = calendar.monthrange(competencia.year, competencia.month)[1]
-        return competencia.replace(day=min(self.dia_vencimento, ultimo))
+        dia = competencia.replace(day=min(self.dia_vencimento, ultimo))
+        return antes_do_fim_de_semana(dia) if self.antecipar_fim_de_semana else dia
 
 
 class DespesaMes(models.Model):
