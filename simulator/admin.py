@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import CoordinatorStoreAccess, ProjecaoSimulador, SimulatorFactorSet, SniperAssignment
+from .models import CalendarioDiasUteis, CoordinatorStoreAccess, ProjecaoSimulador, SimulatorFactorSet, SniperAssignment
 
 
 @admin.register(SimulatorFactorSet)
@@ -37,3 +37,8 @@ class ProjecaoSimuladorAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(CalendarioDiasUteis)
+class CalendarioDiasUteisAdmin(admin.ModelAdmin):
+    list_display = ('ano', 'mes', 'dias_uteis', 'updated_at', 'updated_by')

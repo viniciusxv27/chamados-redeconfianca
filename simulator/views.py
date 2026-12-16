@@ -1,13 +1,19 @@
 import logging
+import re
+from calendar import monthrange
+from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils import timezone
 
 from users.models import Sector, User
-from .models import CoordinatorStoreAccess, SniperAssignment
+from .dias_uteis import contar, dias_padrao, feriados_nacionais
+from .models import CalendarioDiasUteis, CoordinatorStoreAccess, SniperAssignment
 from .services import (
     ACELERADOR_MICROINDICADORES_RATE,
     FACTOR_RANGE_SPECS,
@@ -519,6 +525,86 @@ def simulator_admin_snipers(request):
         'coordinators': coordinators,
     }
     return render(request, 'simulator/admin_snipers.html', context)
+
+
+MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro',
+         'Outubro', 'Novembro', 'Dezembro']
+
+
+def _ler_mes(texto):
+    """'2026-12' → (2026, 12); None se não for um mês."""
+    achado = re.fullmatch(r'(20\d{2})-(0[1-9]|1[0-2])', (texto or '').strip())
+    return (int(achado[1]), int(achado[2])) if achado else None
+
+
+@login_required
+def simulator_admin_dias_uteis(request):
+    """Calendário do mês: quais dias contam na projeção. Só SUPERADMIN.
+
+    Dia marcado conta; dia de semana desmarcado é feriado, com nome opcional.
+    """
+    if not is_superadmin(request.user):
+        messages.error(request, 'Acesso negado.')
+        return redirect('simulator:dashboard')
+
+    hoje = timezone.localdate()
+    escolhido = _ler_mes(request.POST.get('mes') if request.method == 'POST' else request.GET.get('mes'))
+    if request.method == 'POST' and not escolhido:
+        messages.error(request, 'Mês inválido.')
+        return redirect('simulator:admin_dias_uteis')
+    ano, mes = escolhido or (hoje.year, hoje.month)
+    ultimo = monthrange(ano, mes)[1]
+    rotulo = f'{MESES[mes - 1]} de {ano}'
+
+    if request.method == 'POST':
+        volta = redirect(f"{reverse('simulator:admin_dias_uteis')}?mes={ano}-{mes:02d}")
+        if request.POST.get('acao') == 'padrao':
+            CalendarioDiasUteis.objects.filter(ano=ano, mes=mes).delete()
+            messages.success(request, f'{rotulo} voltou ao padrão: segunda a sexta, menos os feriados nacionais.')
+            return volta
+        marcados = {int(d) for d in request.POST.getlist('util') if re.fullmatch(r'[0-9]{1,2}', d)}
+        dias = sorted(d for d in marcados if 1 <= d <= ultimo)
+        if not dias:
+            messages.error(request, 'Deixe pelo menos um dia útil no mês.')
+            return volta
+        nomes = {}
+        for d in range(1, ultimo + 1):
+            nome = ' '.join(request.POST.get(f'nome_{d}', '').split())[:60]
+            if nome and d not in dias and date(ano, mes, d).weekday() < 5:
+                nomes[str(d)] = nome
+        CalendarioDiasUteis.objects.update_or_create(
+            ano=ano, mes=mes, defaults={'dias_uteis': dias, 'nomes': nomes, 'updated_by': request.user})
+        messages.success(request, f'{rotulo} agora tem {len(dias)} dias úteis. A projeção já usa esse calendário; '
+                                  'a Tabela da rede e as médias são recalculadas na próxima abertura.')
+        return volta
+
+    calendario = CalendarioDiasUteis.objects.select_related('updated_by').filter(ano=ano, mes=mes).first()
+    uteis = calendario.dias_uteis if calendario else dias_padrao(ano, mes)
+    nacionais = {d.day: nome for d, nome in feriados_nacionais(ano).items() if d.month == mes}
+    nomes = {int(d): nome for d, nome in calendario.nomes.items()} if calendario else nacionais
+    dias = []
+    for numero in range(1, ultimo + 1):
+        dia = date(ano, mes, numero)
+        dias.append({
+            'numero': numero, 'data': dia, 'util': numero in uteis, 'fim_de_semana': dia.weekday() >= 5,
+            'sabado': dia.weekday() == 5, 'nome': nomes.get(numero) or nacionais.get(numero, ''),
+            'nacional': numero in nacionais, 'passou': dia < hoje, 'hoje': dia == hoje,
+        })
+    # Passados até ontem: mês encerrado conta inteiro; mês futuro, nada.
+    if (ano, mes) == (hoje.year, hoje.month):
+        passados = contar(uteis, hoje)[0]
+    else:
+        passados = len(uteis) if date(ano, mes, ultimo) < hoje else 0
+    anterior = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
+    seguinte = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    return render(request, 'simulator/admin_dias_uteis.html', {
+        'mes': f'{ano}-{mes:02d}', 'rotulo': rotulo, 'dias': dias, 'calendario': calendario,
+        'vazios': range(date(ano, mes, 1).weekday()),
+        'total': len(uteis), 'passados': passados, 'faltam': len(uteis) - passados,
+        'mes_atual': (ano, mes) == (hoje.year, hoje.month),
+        'anterior': '%d-%02d' % anterior if anterior[0] >= 2000 else '',
+        'seguinte': '%d-%02d' % seguinte if seguinte[0] <= 2099 else '',
+    })
 
 
 @login_required

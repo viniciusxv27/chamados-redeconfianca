@@ -129,3 +129,26 @@ class ProjecaoSimulador(models.Model):
 
     def __str__(self):
         return f'{self.referencia:%d/%m/%Y} · {self.nome}: R$ {self.projecao}'
+
+
+class CalendarioDiasUteis(models.Model):
+    """Os dias úteis de um mês, marcados pelo SUPERADMIN em /simulator/admin/dias-uteis/.
+
+    Mês sem linha aqui segue o padrão (``simulator/dias_uteis.py``). Vale para a projeção do simulador.
+    """
+    ano = models.PositiveSmallIntegerField('Ano')
+    mes = models.PositiveSmallIntegerField('Mês')
+    dias_uteis = models.JSONField('Dias que contam', default=list, help_text='Números dos dias, ex.: [1, 2, 3].')
+    nomes = models.JSONField('Nomes dos feriados', default=dict, blank=True, help_text='{"24": "Véspera de Natal"}')
+    updated_at = models.DateTimeField('Atualizado em', auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+', verbose_name='Atualizado por')
+
+    class Meta:
+        ordering = ['-ano', '-mes']
+        constraints = [models.UniqueConstraint(fields=['ano', 'mes'], name='simulador_dias_uteis_mes')]
+        verbose_name = 'Dias úteis do mês'
+        verbose_name_plural = 'Dias úteis dos meses'
+
+    def __str__(self):
+        return f'{self.mes:02d}/{self.ano}: {len(self.dias_uteis)} dias úteis'

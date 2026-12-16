@@ -31,7 +31,7 @@
           <span class="hidden sm:inline">Fatores</span>
           <span class="sm:hidden text-xs">Fac.</span>
         </a>
-        <a href="{% url 'simulator:admin_stores' %}" class="px-3 sm:px-4 py-2 text-sm sm:text-base bg-info hover:bg-blue-700 text-white rounded-lg transition-colors duration-200 flex items-center gap-1 sm:gap-2">
+        <a href="{% url 'simulator:admin_stores' %}" class="px-3 sm:px-4 py-2 text-sm sm:text-base bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors duration-200 flex items-center gap-1 sm:gap-2">
           <i class="fas fa-store"></i>
           <span class="hidden sm:inline">Lojas</span>
           <span class="sm:hidden text-xs">Loj.</span>
@@ -40,6 +40,11 @@
           <i class="fas fa-crosshairs"></i>
           <span class="hidden sm:inline">Snipers</span>
           <span class="sm:hidden text-xs">Snip.</span>
+        </a>
+        <a href="{% url 'simulator:admin_dias_uteis' %}" class="px-3 sm:px-4 py-2 text-sm sm:text-base bg-gray-700 hover:bg-gray-800 text-white rounded-lg transition-colors duration-200 flex items-center gap-1 sm:gap-2">
+          <i class="fas fa-calendar-days"></i>
+          <span class="hidden sm:inline">Dias úteis</span>
+          <span class="sm:hidden text-xs">DU</span>
         </a>
         {% endif %}
       </div>

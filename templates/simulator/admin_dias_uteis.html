@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}Dias úteis - Simulador{% endblock %}
+
+{% block content %}
+<style>
+  .du-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .du-semana { text-align: center; font-size: 12px; font-weight: 600; color: #6b7280; padding: 4px 0; }
+  .du-dia { position: relative; display: flex; flex-direction: column; min-height: 78px; padding: 8px; border-radius: 10px;
+            border: 1px solid #e5e7eb; background: #f3f4f6; color: #6b7280; cursor: pointer; user-select: none; }
+  .du-dia input { position: absolute; opacity: 0; pointer-events: none; }
+  .du-dia:hover { border-color: #9ca3af; }
+  .du-dia:focus-within { outline: 2px solid #f97316; outline-offset: 2px; }
+  .du-dia .num { font-weight: 700; font-size: 16px; line-height: 1.2; }
+  .du-dia .est { margin-top: auto; font-size: 11px; line-height: 1.25; overflow-wrap: break-word; hyphens: auto;
+                 overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .du-dia.util { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+  .du-dia.feriado { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .du-dia.hoje { box-shadow: 0 0 0 2px #f97316; }
+  .du-dia.passou .num { opacity: .6; }
+  @media (max-width: 640px) {
+    .du-grade { gap: 4px; }
+    .du-dia { min-height: 54px; padding: 5px; }
+    .du-dia .est { font-size: 9px; -webkit-line-clamp: 2; }
+  }
+</style>
+<div class="min-h-screen bg-gray-50 p-2 sm:p-4 md:p-8">
+  <div class="max-w-6xl mx-auto">
+    <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 flex items-center gap-2">
+          <i class="fas fa-calendar-days text-primary"></i> Dias úteis
+        </h1>
+        <p class="text-gray-600 mt-1 text-sm sm:text-base">Clique nos dias para marcar os feriados. A projeção do simulador usa este calendário.</p>
+      </div>
+      <a href="{% url 'simulator:dashboard' %}" class="px-4 py-2 text-sm bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 rounded-lg flex items-center gap-2">
+        <i class="fas fa-arrow-left"></i> Simulador
+      </a>
+    </div>
+
+    <form method="post" id="du-form">
+      {% csrf_token %}
+      <input type="hidden" name="mes" value="{{ mes }}">
+      <div class="grid lg:grid-cols-3 gap-4 items-start">
+        <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm p-3 sm:p-5">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            {% if anterior %}<a data-mes href="?mes={{ anterior }}" aria-label="Mês anterior" class="w-10 h-10 grid place-items-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100"><i class="fas fa-chevron-left"></i></a>{% else %}<span class="w-10"></span>{% endif %}
+            <h2 class="text-lg font-bold text-gray-900">{{ rotulo }}</h2>
+            {% if seguinte %}<a data-mes href="?mes={{ seguinte }}" aria-label="Próximo mês" class="w-10 h-10 grid place-items-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100"><i class="fas fa-chevron-right"></i></a>{% else %}<span class="w-10"></span>{% endif %}
+          </div>
+
+          <div class="du-grade">
+            <div class="du-semana">Seg</div><div class="du-semana">Ter</div><div class="du-semana">Qua</div><div class="du-semana">Qui</div><div class="du-semana">Sex</div><div class="du-semana">Sáb</div><div class="du-semana">Dom</div>
+            {% for v in vazios %}<span></span>{% endfor %}
+            {% for d in dias %}
+            <label class="du-dia{% if d.hoje %} hoje{% endif %}{% if d.passou %} passou{% endif %}" data-dia="{{ d.numero }}" data-passou="{{ d.passou|yesno:'1,0' }}" data-fds="{{ d.fim_de_semana|yesno:'1,0' }}" data-sabado="{{ d.sabado|yesno:'1,0' }}" data-nacional="{{ d.nacional|yesno:'1,0' }}" title="{{ d.data|date:'d/m/Y' }}{% if d.hoje %} (hoje){% endif %}">
+              <input type="checkbox" name="util" value="{{ d.numero }}" {% if d.util %}checked{% endif %} aria-label="Dia {{ d.numero }} conta como útil">
+              <span class="num">{{ d.numero }}</span>
+              <span class="est">{% if d.util %}Útil{% elif d.fim_de_semana %}Não conta{% else %}{{ d.nome|default:'Feriado' }}{% endif %}</span>
+            </label>
+            {% endfor %}
+          </div>
+
+          <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-600">
+            <span class="flex items-center gap-1.5"><i class="fas fa-square text-green-600"></i> Conta</span>
+            <span class="flex items-center gap-1.5"><i class="fas fa-square text-red-600"></i> Feriado</span>
+            <span class="flex items-center gap-1.5"><i class="fas fa-square text-gray-400"></i> Fim de semana, não conta</span>
+            <button type="button" id="du-sabados" class="sm:ml-auto px-3 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100 font-semibold">Contar os sábados</button>
+          </div>
+        </div>
+
+        <div class="space-y-4">
+          <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5" aria-live="polite">
+            <div class="text-sm text-gray-600">Dias úteis do mês</div>
+            <div class="text-4xl font-bold text-gray-900" id="du-total">{{ total }}</div>
+            <dl class="mt-3 text-sm space-y-1">
+              <div class="flex justify-between"><dt class="text-gray-600">Já passaram (até ontem)</dt><dd class="font-semibold text-gray-900" id="du-passados">{{ passados }}</dd></div>
+              <div class="flex justify-between"><dt class="text-gray-600">Faltam{% if mes_atual %} (com hoje){% endif %}</dt><dd class="font-semibold text-gray-900" id="du-faltam">{{ faltam }}</dd></div>
+            </dl>
+            {% if mes_atual %}<p class="mt-3 pt-3 border-t border-gray-100 text-sm text-gray-700" id="du-conta"></p>{% endif %}
+          </div>
+
+          <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+            <h3 class="font-bold text-gray-900">Feriados</h3>
+            <p class="text-sm text-gray-600" id="du-sem-feriado" hidden>Nenhum dia de semana marcado como feriado.</p>
+            <div class="mt-2 space-y-2">
+              {% for d in dias %}{% if not d.fim_de_semana %}
+              <div class="flex items-center gap-2" data-feriado="{{ d.numero }}" {% if d.util %}hidden style="display:none"{% endif %}>
+                <label for="nome_{{ d.numero }}" class="text-sm font-semibold text-gray-700 w-12 shrink-0">{{ d.data|date:'d/m' }}</label>
+                <input type="text" id="nome_{{ d.numero }}" name="nome_{{ d.numero }}" value="{{ d.nome }}" maxlength="60" placeholder="Nome (opcional)" class="flex-1 min-w-0 px-3 py-2 text-sm border border-gray-300 rounded-lg">
+              </div>
+              {% endif %}{% endfor %}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+            <button type="submit" id="du-salvar" class="w-full px-4 py-3 bg-primary hover:bg-orange-600 text-white font-semibold rounded-lg disabled:opacity-50">Salvar dias úteis</button>
+            <p class="mt-2 text-xs text-gray-600">
+              {% if calendario %}Editado por {{ calendario.updated_by.get_full_name|default:"alguém" }} em {{ calendario.updated_at|date:"d/m/Y H:i" }}.{% else %}Este mês está no padrão: segunda a sexta, menos os feriados nacionais.{% endif %}
+            </p>
+            {% if calendario %}<button type="submit" name="acao" value="padrao" id="du-padrao" class="mt-2 text-sm text-gray-700 underline hover:text-gray-900">Voltar ao padrão</button>{% endif %}
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('du-form');
+  var dias = Array.prototype.slice.call(form.querySelectorAll('.du-dia'));
+  var sabados = dias.filter(function (d) { return d.dataset.sabado === '1' && d.dataset.nacional !== '1'; });
+  var botaoSab = document.getElementById('du-sabados');
+  var conta = document.getElementById('du-conta');
+  var mudou = false;
+
+  function caixa(d) { return d.querySelector('input'); }
+  function texto(id, v) { document.getElementById(id).textContent = v; }
+
+  function atualizar() {
+    var total = 0, passados = 0, feriados = 0;
+    dias.forEach(function (d) {
+      var util = caixa(d).checked, fds = d.dataset.fds === '1';
+      d.classList.toggle('util', util);
+      d.classList.toggle('feriado', !util && !fds);
+      if (util) { total++; if (d.dataset.passou === '1') passados++; }
+      var linha = form.querySelector('[data-feriado="' + d.dataset.dia + '"]');
+      var nome = '';
+      if (linha) {
+        linha.hidden = util; linha.style.display = util ? 'none' : '';
+        nome = linha.querySelector('input').value.trim();
+        if (!util) feriados++;
+      }
+      d.querySelector('.est').textContent = util ? 'Útil' : (fds ? 'Não conta' : (nome || 'Feriado'));
+    });
+    texto('du-total', total); texto('du-passados', passados); texto('du-faltam', total - passados);
+    document.getElementById('du-sem-feriado').hidden = feriados > 0;
+    document.getElementById('du-salvar').disabled = total === 0;
+    if (conta) conta.textContent = passados
+      ? 'Projeção = realizado até ontem ÷ ' + passados + ' × ' + total + '.'
+      : 'Nenhum dia útil passou ainda: a projeção é igual ao realizado.';
+    var todos = sabados.length && sabados.every(function (d) { return caixa(d).checked; });
+    botaoSab.textContent = todos ? 'Não contar os sábados' : 'Contar os sábados';
+  }
+
+  form.addEventListener('input', function () { mudou = true; atualizar(); });
+  botaoSab.addEventListener('click', function () {
+    var ligar = !sabados.every(function (d) { return caixa(d).checked; });
+    sabados.forEach(function (d) { caixa(d).checked = ligar; });
+    mudou = true; atualizar();
+  });
+  form.querySelectorAll('[data-mes]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      if (mudou && !confirm('Sair deste mês sem salvar o que você mudou?')) e.preventDefault();
+    });
+  });
+  var padrao = document.getElementById('du-padrao');
+  if (padrao) padrao.addEventListener('click', function (e) {
+    if (!confirm('Apagar o calendário salvo deste mês e voltar ao padrão?')) e.preventDefault();
+  });
+  atualizar();
+})();
+</script>
+{% endblock %}

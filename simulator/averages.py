@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from users.models import User
 
+from .dias_uteis import dataset_com_outros_dias
 from .services import (
     ROLE_APART,
     ROLE_CONSULTOR,
@@ -43,6 +44,7 @@ from .services import (
     get_all_coordinators,
     get_all_gerentes,
     get_all_snipers,
+    get_business_days_info,
     get_factor_set,
     get_store_name_from_user,
 )
@@ -237,9 +239,10 @@ _building = False
 
 
 def _build_dataset(force_refresh: bool = False) -> Dict[str, Any]:
+    du = get_business_days_info()   # antes da conta: se o calendário mudar no meio, o cache já nasce vencido
     rows = build_projection_rows(build_roster(), force_refresh=force_refresh)
     now = timezone.now()
-    dataset = {'rows': rows, 'generated_at': now, 'built_on': timezone.localdate()}
+    dataset = {'rows': rows, 'generated_at': now, 'built_on': timezone.localdate(), 'du': du}
     cache.set(DATASET_KEY, dataset, DATASET_TTL)
     cache.delete(ERROR_KEY)
     return dataset
@@ -278,10 +281,12 @@ def get_projection_dataset(force_refresh: bool = False) -> Dict[str, Any]:
     - Cache vazio: devolve ``status='building'`` (a tela mostra "calculando").
     - Cache de um dia anterior: devolve os dados de ontem imediatamente e
       recalcula em segundo plano — ninguém espera pelo cálculo.
+    - Dias úteis do mês editados: idem, para a projeção sair com o calendário novo.
     - Mesmo dia: devolve do cache, sem recalcular.
     """
     dataset = cache.get(DATASET_KEY)
-    is_stale = dataset is not None and dataset.get('built_on') != timezone.localdate()
+    is_stale = dataset is not None and (dataset.get('built_on') != timezone.localdate()
+                                        or dataset_com_outros_dias(dataset, get_business_days_info()))
     backing_off = cache.get(ERROR_KEY) is not None
 
     if force_refresh or ((dataset is None or is_stale) and not backing_off):

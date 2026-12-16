@@ -12,6 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import ProjecaoSimulador
+from .services import get_business_days_info
 from .tabela import DATASET_KEY, DATASET_TTL, ERROR_KEY, construir_linhas
 
 
@@ -44,9 +45,10 @@ def gravar(linhas, referencia=None):
 
 def gerar_projecao_diaria():
     """Calcula todo mundo, grava no banco e aquece a tabela da tela."""
+    du = get_business_days_info()
     linhas = construir_linhas(force_refresh=True)
     total = gravar(linhas)
-    cache.set(DATASET_KEY, {'rows': linhas, 'generated_at': timezone.now(), 'built_on': timezone.localdate()},
+    cache.set(DATASET_KEY, {'rows': linhas, 'generated_at': timezone.now(), 'built_on': timezone.localdate(), 'du': du},
               DATASET_TTL)
     cache.delete(ERROR_KEY)
     com_dados = sum(1 for l in linhas if l.get('has_data'))

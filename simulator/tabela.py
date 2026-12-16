@@ -31,6 +31,7 @@ from .averages import (
     _fill_missing_coordinators,
     build_roster,
 )
+from .dias_uteis import dataset_com_outros_dias
 from .services import (
     ROLE_APART,
     ROLE_CONSULTOR,
@@ -42,6 +43,7 @@ from .services import (
     compute_consultor_simulation,
     compute_coordenador_simulation,
     compute_gerente_simulation,
+    get_business_days_info,
     get_store_name_from_user,
 )
 from .sql_realizado import realized_prefetch
@@ -270,8 +272,9 @@ _montando = False
 
 
 def _montar_dataset(force_refresh: bool = False) -> Dict[str, Any]:
+    du = get_business_days_info()   # antes da conta: se o calendário mudar no meio, o cache já nasce vencido
     linhas = construir_linhas(force_refresh=force_refresh)
-    dataset = {'rows': linhas, 'generated_at': timezone.now(), 'built_on': timezone.localdate()}
+    dataset = {'rows': linhas, 'generated_at': timezone.now(), 'built_on': timezone.localdate(), 'du': du}
     cache.set(DATASET_KEY, dataset, DATASET_TTL)
     cache.delete(ERROR_KEY)
     return dataset
@@ -304,7 +307,8 @@ def _recalcular_em_segundo_plano(force_refresh: bool = False) -> bool:
 def get_tabela_dataset(force_refresh: bool = False) -> Dict[str, Any]:
     """A tabela da rede: do cache, recalculando em segundo plano quando envelhece."""
     dataset = cache.get(DATASET_KEY)
-    vencido = dataset is not None and dataset.get('built_on') != timezone.localdate()
+    vencido = dataset is not None and (dataset.get('built_on') != timezone.localdate()
+                                       or dataset_com_outros_dias(dataset, get_business_days_info()))
     esperando_erro = cache.get(ERROR_KEY) is not None
 
     if force_refresh or ((dataset is None or vencido) and not esperando_erro):
