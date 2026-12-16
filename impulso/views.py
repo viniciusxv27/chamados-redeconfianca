@@ -1593,7 +1593,9 @@ def meta_update_status(request, meta_id):
     meta.save(update_fields=['status', 'entregue_em', 'updated_at'] + reaberta)
     _avisar_criador_superadmin(meta, request.user, antes, avisados)
     proxima = meta.criar_proxima_ocorrencia() if novo == Meta.Status.ENTREGUE else None
+    momento = meta.momento_da_conclusao or {}
     return JsonResponse({'ok': True, 'status': meta.status,
+                         'hora': momento.get('texto', ''), 'hora_dica': momento.get('dica', ''),
                          'proxima': proxima.prazo.strftime('%d/%m/%Y') if proxima else ''})
 
 

@@ -357,9 +357,66 @@ t('consultor não trata venda de outro vendedor', (lambda cc: (cc.force_login(co
 r = cs.post(f'/acompanhamento-fibras/{f4.id}/tratar/', {'descricao': 'x'})
 t('SUPERADMIN também trata (usa a mesma categoria)', r.json().get('ok') and SupportCategory.objects.filter(name='SUPORTE FIXA').count() == 1)
 
+print('\n== EXPORTAR (16/12/2026) ==')
+from io import BytesIO
+
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from openpyxl import load_workbook
+
+
+def planilha(cliente, qs=''):
+    r = cliente.get('/acompanhamento-fibras/exportar/' + qs)
+    if r.status_code != 200:
+        return r, None, []
+    wb = load_workbook(BytesIO(r.content))
+    linhas = list(wb['Vendas'].iter_rows(values_only=True))
+    return r, wb, [dict(zip(linhas[0], l)) for l in linhas[1:]]
+
+
+Fibra.objects.filter(pk=f1.pk).update(endereco='Rua A, 10', numero_acesso='11999990000', numero_protocolo='8123', valor=Decimal('99.90'),
+                                      vendedor='ANA', ordem_vinculada='ORD-1', etapa_instalacao='3.2 AGENDADO', sla_agenda='No prazo',
+                                      motivo_planilha='=1+1')
+r, wb, linhas = planilha(cs)
+t('baixa um .xlsx', r.status_code == 200 and 'spreadsheetml' in r['Content-Type'] and '.xlsx' in r.get('Content-Disposition', ''), r.status_code)
+por = {l['Nº da venda']: l for l in linhas}
+t('traz o mês, como a tela', {'1001', '1002', '2001', '2002'} <= set(por) and '1003' not in por, set(por))
+l = por.get('1001') or {}
+t('com todos os dados da ficha', (l.get('Cliente'), l.get('CPF / CNPJ'), l.get('Endereço'), l.get('Número de acesso'), l.get('Protocolo'),
+  l.get('ORDEM vinculada'), l.get('Plano'), l.get('Valor (R$)'), l.get('Loja'), l.get('Vendedor'), l.get('Status'), l.get('Etapa da instalação'),
+  l.get('SLA da agenda'), l.get('Retorno da Ilha')) == ('Cliente 1001', '12345678909', 'Rua A, 10', '11999990000', '8123', 'ORD-1', 'Vivo Fibra 500',
+  99.9, 'CARAPICUIBA', 'ANA', 'Agendado', '3.2 AGENDADO', 'No prazo', 'Técnico confirmado'), l)
+t('as datas são datas de verdade', l and l['Data da venda'].date() == f1.data_da_venda and l['Agendamento'].date() == f1.data_agendamento)
+t('a carteira da loja vai junto', l.get('Carteira') == 'SPC', l.get('Carteira'))
+t('texto que começa com "=" não vira fórmula', l.get('Motivo') == '=1+1' and all(c.data_type != 'f' for lin in wb['Vendas'].iter_rows() for c in lin))
+t('os suportes da venda', l.get('Suporte aberto') == f1.tratativas_suporte.first().chat.protocol and l.get('Suportes (total)') == 2 and l.get('Último suporte') == f1.tratativas_suporte.first().chat.protocol
+  and l.get('O que foi pedido') == 'voltou o problema', (l.get('Suporte aberto'), l.get('Suportes (total)'), l.get('Último suporte'), l.get('O que foi pedido')))
+resumo = [x for x in wb['Resumo'].iter_rows(values_only=True)]
+t('a aba Resumo fecha com as vendas', any(x[0] == 'Total' and x[1] == len(linhas) for x in resumo), resumo)
+t('respeita situação, loja e busca', [x['Nº da venda'] for x in planilha(cs, '?status=agendado&loja=CARAPICUIBA')[2]] == ['1001']
+  and [x['Nº da venda'] for x in planilha(cs, '?q=Cliente 1002')[2]] == ['1002'])
+t('respeita a carteira', {x['Nº da venda'] for x in planilha(cs, f'?carteira={cart_sp.id}')[2]} == {'1001', '1002'})
+t('respeita o período', '1003' in {x['Nº da venda'] for x in planilha(cs, '?periodo=todos')[2]})
+dia = f1.data_agendamento.isoformat()
+t('na agenda, exporta só o dia', [x['Nº da venda'] for x in planilha(cs, f'?agenda={dia}')[2]] == ['1001'])
+t('sem venda nenhuma, o arquivo sai só com o cabeçalho', planilha(cs, '?q=nada-disso-existe')[2] == [])
+t('o gerente exporta só a loja dele, mesmo pedindo outra', {x['Loja'] for x in planilha(c, '?periodo=todos&loja=GLORIA')[2]} == {'CARAPICUIBA'})
+html = cs.get('/acompanhamento-fibras/?status=agendado&ver=agendado').content.decode()
+t('o botão leva os filtros da tela', 'href="/acompanhamento-fibras/exportar/?status=agendado"' in html)
+with CaptureQueriesContext(connection) as antes_:
+    planilha(cs)
+extras = [fibra(f'77{i:03d}', 'CARAPICUIBA', 'agendado') for i in range(80)]
+with CaptureQueriesContext(connection) as depois_:
+    total_80 = len(planilha(cs)[2])
+t('passa do limite da coluna (60) e não faz consulta por venda', total_80 == len(linhas) + 80 and len(depois_) <= len(antes_) + 1,
+  (total_80, len(antes_), len(depois_)))
+for f in extras:
+    f.delete()
+
 print('\n== BLOQUEAR ==')
 cs.post('/acompanhamento-fibras/liberacao/', {'liberar': '0'})
 t('bloqueado, gerente sai na hora', not pode_ver(gerente) and c.get('/acompanhamento-fibras/').status_code == 302)
+t('e não exporta mais', c.get('/acompanhamento-fibras/exportar/').status_code == 302)
 
 print(f'\n{ok} OK / {fail} falhas')
 sys.exit(1 if fail else 0)

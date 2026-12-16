@@ -130,4 +130,7 @@ diferentes do cartão na primeira alteração.
         </span>
         {% endif %}
     </div>
+    {% with hora=m.momento_da_conclusao %}{% if hora %}
+    <div class="mt-1.5 text-xs tabular-nums text-emerald-700 font-medium" data-card-hora title="{{ hora.dica }}"><i class="fas fa-circle-check mr-1"></i>{{ hora.texto }}</div>
+    {% endif %}{% endwith %}
 </div>

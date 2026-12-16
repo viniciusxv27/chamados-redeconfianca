@@ -258,5 +258,43 @@ t('escolhendo o mês passado, a do mês que vem não aparece', 'ZZK prazo no mê
 t('"Todos os meses" mostra as duas', all(x in cs.get('/impulso/metas/', {'mes': ''}).content.decode()
                                          for x in ('ZZK prazo no mês que vem', 'ZZK de dois meses atrás')))
 
+print('Hora da conclusão no card (16/12/2026)')
+import re
+
+fuso = timezone.get_current_timezone()
+feita = datetime.datetime(2026, 12, 14, 14, 32, tzinfo=fuso)
+avaliada = datetime.datetime(2026, 12, 15, 9, 5, tzinfo=fuso)
+Meta.objects.filter(titulo__startswith='ZZK concluída').delete()
+com_hora = meta('ZZK hora concluída', status=Meta.Status.CONCLUIDA, entregue_em=feita, avaliado_em=avaliada, nota_qualidade=5, nota_prazo=5)
+sem_entrega = meta('ZZK hora só avaliada', status=Meta.Status.CONCLUIDA, avaliado_em=avaliada, nota_qualidade=5, nota_prazo=5)
+sem_nada = meta('ZZK hora sem registro', status=Meta.Status.CONCLUIDA)
+entregue = meta('ZZK hora entregue', status=Meta.Status.ENTREGUE, entregue_em=feita)
+voltou = meta('ZZK hora voltou', status=Meta.Status.EM_ANDAMENTO, entregue_em=feita)
+
+
+def hora_do_card(html, m):
+    pedaco = html.split(f'data-meta-id="{m.id}"', 1)
+    if len(pedaco) < 2:
+        return 'card fora da tela'
+    achado = re.search(r'data-card-hora[^>]*>(.*?)</div>', pedaco[1].split('data-meta-id="', 1)[0], re.S)
+    return ' '.join(re.sub(r'<[^>]+>', ' ', achado.group(1)).split()) if achado else None
+
+
+h = cs.get('/impulso/metas/').content.decode()
+t('a concluída mostra quando a pessoa concluiu, não a avaliação', hora_do_card(h, com_hora) == 'Concluída em 14/12 às 14:32', hora_do_card(h, com_hora))
+t('e a dica traz a avaliação também', 'Entregue em 14/12/2026 às 14:32' in h and 'Avaliada em 15/12/2026 às 09:05' in h)
+t('concluída sem entrega usa a hora da avaliação', hora_do_card(h, sem_entrega) == 'Concluída em 15/12 às 09:05', hora_do_card(h, sem_entrega))
+t('sem registro nenhum, o card não inventa hora', hora_do_card(h, sem_nada) is None, hora_do_card(h, sem_nada))
+t('a entregue mostra a hora da entrega', hora_do_card(h, entregue) == 'Entregue em 14/12 às 14:32', hora_do_card(h, entregue))
+t('a que voltou para Em Andamento não mostra', hora_do_card(h, voltou) is None, hora_do_card(h, voltou))
+j = cs.get('/impulso/metas/concluidas/').json()
+t('o "Mostrar mais" traz a hora', hora_do_card(j['html'], com_hora) == 'Concluída em 14/12 às 14:32')
+arrastada = meta('ZZK hora arrastada')
+j = ca.post(f'/impulso/metas/{arrastada.id}/status/', {'status': 'ENTREGUE'}).json()
+agora = timezone.localtime(Meta.objects.get(pk=arrastada.pk).entregue_em)
+t('arrastar devolve a hora para o card, sem recarregar', j.get('hora') == f'Entregue em {agora:%d/%m} às {agora:%H:%M}', j)
+j = ca.post(f'/impulso/metas/{arrastada.id}/status/', {'status': 'A_FAZER'}).json()
+t('e some quando volta', j.get('hora') == '', j)
+
 print(f'\n{ok} OK, {fail} falha(s)')
 sys.exit(1 if fail else 0)

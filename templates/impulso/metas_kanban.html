@@ -214,6 +214,20 @@ Ficam fora do filtro de mês — são pedidos esperando resposta, não tarefas d
     const csrftoken = '{{ csrf_token }}';
     let dragged = null;
 
+    // A hora da entrega/conclusão entra (ou sai) do card assim que ele muda de coluna.
+    function mostrarHora(card, data) {
+        const antiga = card.querySelector('[data-card-hora]');
+        if (antiga) antiga.remove();
+        if (!data.hora) return;
+        const linha = document.createElement('div');
+        linha.className = 'mt-1.5 text-xs tabular-nums text-emerald-700 font-medium';
+        linha.dataset.cardHora = '';
+        linha.title = data.hora_dica || '';
+        linha.innerHTML = '<i class="fas fa-circle-check mr-1"></i>';
+        linha.append(data.hora);
+        card.appendChild(linha);
+    }
+
     document.querySelectorAll('.kanban-card[draggable="true"]').forEach(card => {
         card.addEventListener('dragstart', e => {
             dragged = card;
@@ -260,6 +274,8 @@ Ficam fora do filtro de mês — são pedidos esperando resposta, não tarefas d
                 } else if (data.proxima) {
                     // A próxima ocorrência acabou de nascer: recarrega para ela aparecer no "A Fazer".
                     window.location.reload();
+                } else {
+                    mostrarHora(card, data);
                 }
             })
             .catch(() => {

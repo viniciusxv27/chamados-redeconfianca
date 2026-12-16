@@ -274,6 +274,25 @@ class Meta(models.Model):
             return False
         return self.prazo < timezone.localdate()
 
+    @property
+    def momento_da_conclusao(self):
+        """Quando a atividade ficou pronta, para o card do Kanban: {'texto', 'dica'} ou None.
+
+        Na concluída vale a hora em que a pessoa entregou (a avaliação do gestor pode sair dias depois); sem
+        entrega registrada, a da avaliação. Só usa campos da própria meta: não consulta o banco por card.
+        """
+        if self.status == self.Status.CONCLUIDA:
+            rotulo, quando = 'Concluída', self.entregue_em or self.avaliado_em
+        elif self.status == self.Status.ENTREGUE:
+            rotulo, quando = 'Entregue', self.entregue_em
+        else:
+            return None
+        if not quando:
+            return None
+        dica = [f'{nome} em {timezone.localtime(dia):%d/%m/%Y às %H:%M}'
+                for nome, dia in (('Entregue', self.entregue_em), ('Avaliada', self.avaliado_em)) if dia]
+        return {'texto': f'{rotulo} em {timezone.localtime(quando):%d/%m às %H:%M}', 'dica': ' · '.join(dica)}
+
     # ── Aprovação ──────────────────────────────────────────────────────────
     @property
     def pendente_aprovacao(self):

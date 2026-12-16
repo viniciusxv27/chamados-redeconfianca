@@ -1,6 +1,7 @@
 """Telas do Acompanhamento de Fibras: Kanban (só leitura), ficha e "Tratar Fibra"."""
 import json
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -142,14 +143,11 @@ def _agenda_do_dia(qs, dia, situacao, campos):
     }
 
 
-@_exige_acesso
-def kanban(request):
-    """O Kanban. Filtros (07/12/2026: "Coloca os mesmos filtros que tem no modulo de fibras"): os do /fibras —
-    situação, vendedor, nº da venda, ordem/protocolo, só B2B e período De/Até (abre no mês, como lá) — mais a
-    busca livre, a carteira e a loja. O coordenador vê as carteiras dele; o gerente, a loja dele.
+def _selecao(request):
+    """As vendas que a tela mostra, com o recorte da pessoa e todos os filtros do endereço — uma regra só, usada
+    pelo quadro e pela exportação, para o arquivo nunca trazer mais (nem menos) do que se vê.
 
-    ``?agenda=hoje|AAAA-MM-DD`` (14/12/2026: "um botão chamativo para mostrar tudo que está agendado para o dia"):
-    o que está agendado para aquele dia, de qualquer mês de venda (o período não corta), com os outros filtros."""
+    ``qs`` ainda está com todas as situações (o quadro conta cada uma); a escolhida vem em ``situacao``."""
     from fibras import quadro
     from fibras import views as fv
 
@@ -162,7 +160,6 @@ def kanban(request):
     filtros['pdv'] = ''  # a loja é escolhida na lista (exata), não por texto
     de, ate = fv._periodo_ou_mes(request)
     busca = (g.get('q') or '').strip()
-    ver_tudo = g.get('ver') or ''
 
     todos_pdvs = sorted({p for p in Fibra.objects.order_by().values_list('pdv', flat=True).distinct() if p})
     meus_pdvs = todos_pdvs if superadmin else pdvs_do_usuario(user)
@@ -218,8 +215,34 @@ def kanban(request):
 
     contagem = dict(qs.order_by().values_list('status').annotate(n=Count('id')))
     colunas_def = _colunas_do_kanban(bool(contagem.get(Fibra.STATUS_PENDENTE)))
-    situacoes = [(k, r, contagem.get(k, 0)) for k, r in colunas_def]
     situacao = filtros['status'] if filtros['status'] in dict(colunas_def) else ''
+    return SimpleNamespace(
+        superadmin=superadmin, filtros=filtros, de=de, ate=ate, busca=busca, coord_ids=coord_ids,
+        carteira=carteira, carteiras=carteiras, sem_carteira=sem_carteira, carteira_atual=carteira_atual,
+        lojas=lojas, loja=loja, agenda_dia=agenda_dia, qs=qs, sem_periodo=sem_periodo, total_rede=total_rede,
+        total_sem_carteira=total_sem_carteira, contagem=contagem, colunas_def=colunas_def, situacao=situacao)
+
+
+@_exige_acesso
+def kanban(request):
+    """O Kanban. Filtros (07/12/2026: "Coloca os mesmos filtros que tem no modulo de fibras"): os do /fibras —
+    situação, vendedor, nº da venda, ordem/protocolo, só B2B e período De/Até (abre no mês, como lá) — mais a
+    busca livre, a carteira e a loja. O coordenador vê as carteiras dele; o gerente, a loja dele.
+
+    ``?agenda=hoje|AAAA-MM-DD`` (14/12/2026: "um botão chamativo para mostrar tudo que está agendado para o dia"):
+    o que está agendado para aquele dia, de qualquer mês de venda (o período não corta), com os outros filtros."""
+    from fibras import views as fv
+
+    user = request.user
+    s = _selecao(request)
+    superadmin, filtros, de, ate, busca, coord_ids = s.superadmin, s.filtros, s.de, s.ate, s.busca, s.coord_ids
+    carteira, carteiras, sem_carteira, carteira_atual = s.carteira, s.carteiras, s.sem_carteira, s.carteira_atual
+    lojas, loja, agenda_dia, qs, sem_periodo = s.lojas, s.loja, s.agenda_dia, s.qs, s.sem_periodo
+    total_rede, total_sem_carteira = s.total_rede, s.total_sem_carteira
+    contagem, colunas_def, situacao = s.contagem, s.colunas_def, s.situacao
+    ver_tudo = request.GET.get('ver') or ''
+
+    situacoes = [(k, r, contagem.get(k, 0)) for k, r in colunas_def]
     if situacao:
         colunas_def = [c for c in colunas_def if c[0] == situacao]
         contagem = {situacao: contagem.get(situacao, 0)}
@@ -309,6 +332,8 @@ def kanban(request):
         'agenda': agenda,
         'agendadas_hoje': agendadas_hoje,
         'url_agenda_hoje': link(agenda='hoje'),
+        'url_exportar': reverse('acompanhamento_fibras:exportar') + link().removeprefix(request.path),
+        'total_exportar': agenda['total'] if agenda else total,
         'total': total,
         'resumo': resumo,
         'situacoes': situacoes,
@@ -341,6 +366,28 @@ def kanban(request):
         'limite_coluna': LIMITE_COLUNA,
         **ctx_periodo,
     })
+
+
+@_exige_acesso
+def exportar(request):
+    """O Excel do que está na tela: mesmo acesso, mesmos filtros (ou a agenda do dia), sem o limite por coluna."""
+    from fibras import views as fv
+
+    from .exportacao import planilha
+
+    s = _selecao(request)
+    qs = s.qs.filter(status=s.situacao) if s.situacao else s.qs
+    qs = qs.order_by('pdv', 'cliente', 'id') if s.agenda_dia else qs.order_by('-data_da_venda', '-id')
+
+    f = s.filtros
+    periodo = fv._ctx_periodo(request, s.de, s.ate)['periodo_rotulo'] or 'Todo o período'
+    recorte = [
+        ('Agenda do dia' if s.agenda_dia else 'Período da venda', _data(s.agenda_dia) if s.agenda_dia else periodo),
+        ('Carteira', s.carteira_atual['nome'] if s.carteira_atual else ''), ('Loja', s.loja),
+        ('Situação', dict(Fibra.STATUS_CHOICES).get(s.situacao, '')), ('Vendedor', f['vendedor']),
+        ('Nº da venda', f['venda']), ('Ordem / Protocolo', f['ordem']), ('Só B2B (CNPJ)', 'Sim' if f['b2b'] else ''),
+        ('Busca', s.busca)]
+    return planilha(qs, [(r, v) for r, v in recorte if v])
 
 
 def _resumo_gerentes():

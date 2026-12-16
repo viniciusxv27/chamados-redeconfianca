@@ -269,6 +269,11 @@
     <button type="button" class="fb-btn leve pequeno fb-filtro-toggle" data-fb-toggle="afFiltros" aria-expanded="false" aria-controls="afFiltros">
       <i class="fas fa-sliders" aria-hidden="true"></i> Filtros{% if qtd_filtros %} <span class="fb-badge">{{ qtd_filtros }}</span>{% endif %}
     </button>
+    {% if total_exportar %}
+    <a class="fb-btn leve pequeno" href="{{ url_exportar }}" data-exportar title="Baixar em Excel {{ total_exportar }} venda{{ total_exportar|pluralize }}, com os filtros da tela">
+      <i class="fas fa-file-excel" aria-hidden="true"></i> Exportar
+    </a>
+    {% endif %}
   </div>
 
   <form method="get" class="fb-card fb-filtros-painel af-filtros" id="afFiltros" aria-label="Filtros">
