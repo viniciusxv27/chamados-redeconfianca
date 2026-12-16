@@ -45,6 +45,11 @@ MICROS = [('bl_b2c', 'Banda Larga B2C'), ('bl_b2b', 'Banda Larga B2B'), ('movel_
           ('auto_monitoramento', 'Auto Monitoramento'), ('casa_5g', 'Casa 5G'), ('easy_21', 'Easy 21')]
 ROTULO_MICRO = dict(MICROS)
 
+# Os microindicadores que dão a estrela do BSC e o "Elegível" da Matinal: os 6 do Power BI (15/12/2026).
+MICROS_ELEGIVEL = [('Fixa B2B', {'bl_b2b'}), ('Móvel B2B', {'movel_b2b'}), ('Vale Saúde', {'vale_saude'}),
+                   ('Seguro Residencial', {'seguro_residencial'}), ('Vivo Easy', {'easy_anual', 'easy_21'}),
+                   ('Auto Monitoramento', {'auto_monitoramento'})]
+
 # BSC: peso de cada pilar na pontuação, para loja com Fixa (com fibra) e sem Fixa (sem fibra).
 PESOS_COM_FIBRA = {'movel': 30, 'fixa': 32, 'smartphone': 10, 'eletronicos': 6, 'essenciais': 9, 'seguros': 8, 'sva': 5}
 PESOS_SEM_FIBRA = {'movel': 50, 'fixa': 0, 'smartphone': 15, 'eletronicos': 10, 'essenciais': 11, 'seguros': 10, 'sva': 4}
@@ -241,6 +246,52 @@ def pessoas(ids):
     return _guardado(chave, fazer)
 
 
+def coordenadores():
+    """{coordenação: {nome, foto}} — a ligação de /users/commission/coordenacoes/; sem ela, a carteira do Quadro de HC
+    que tem mais lojas daquela coordenação."""
+    return _guardado('coordenadores', _coordenadores)
+
+
+def _coordenadores():
+    from quadro_hc.models import Carteira
+    from users.coordenacoes import ligacoes, normalizar
+    L, do_setor = lojas(), loja_do_setor()
+    dono = {}
+    try:
+        ligados = {l['chave']: l['user_id'] for l in ligacoes() if l['user_id']}
+        votos = defaultdict(lambda: defaultdict(int))
+        for uid, setor in Carteira.objects.exclude(coordenador=None).values_list('coordenador_id', 'lojas'):
+            if setor in do_setor:
+                votos[L[do_setor[setor]]['coord']][uid] += 1
+        for coord in {x['coord'] for x in L.values()}:
+            uid = ligados.get(normalizar(coord)) or (max(votos[coord], key=votos[coord].get) if votos.get(coord) else None)
+            if uid:
+                dono[coord] = uid
+    except Exception as exc:  # noqa: BLE001 — sem a ligação o pódio sai sem foto
+        logger.warning('Painel de vendas: coordenadores indisponíveis: %s', exc)
+    quem = pessoas(list(dono.values()))
+    return {c: {'nome': quem[u]['nome'], 'foto': quem[u]['foto']} for c, u in dono.items() if u in quem}
+
+
+def snipers():
+    """[{nome, foto, coord}] do grupo SNIPER, com quem coordena cada um (os vínculos são os do Simulador)."""
+    return _guardado('snipers', _snipers)
+
+
+def _snipers():
+    try:
+        from simulator.models import SniperAssignment
+        from simulator.services import get_all_snipers
+        ids = [u.pk for u in get_all_snipers()]
+        chefe = dict(SniperAssignment.objects.filter(sniper_id__in=ids).values_list('sniper_id', 'coordinator_id'))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('Painel de vendas: snipers indisponíveis: %s', exc)
+        return []
+    quem = pessoas(ids + list(chefe.values()))
+    return [{'nome': quem[i]['nome'], 'foto': quem[i]['foto'], 'coord': quem.get(chefe.get(i), {}).get('nome', '')}
+            for i in ids if i in quem]
+
+
 # ---------------------------------------------------------------------------
 # fatos (itens de venda traduzidos para pilar)
 # ---------------------------------------------------------------------------
@@ -372,6 +423,40 @@ def _fatos(inicio, fim):
     return saida
 
 
+def fibras_canceladas(inicio, fim):
+    """Itens de fibra do período (``'S<id>'``) que o módulo Fibras (Esteira Vivo) diz que foram cancelados.
+
+    Casa pelo número da ordem digitado na venda. Ordem achada em mais de uma venda do Fibras só conta como cancelada
+    se todas estiverem canceladas.
+    """
+    return _guardado(f'canceladas:{inicio}:{fim}', lambda: _fibras_canceladas(inicio, fim))
+
+
+def _digitos(txt):
+    return ''.join(c for c in str(txt or '') if c.isdigit())
+
+
+def _fibras_canceladas(inicio, fim):
+    from .models import VendaServico
+    itens = {f['item'] for f in fatos(inicio, fim) if f['pilar'] == 'fixa' and f['qtd']}
+    if not itens:
+        return frozenset()
+    try:
+        from fibras.models import Fibra
+        status = defaultdict(set)
+        for st, *ordens in (Fibra.objects.filter(data_da_venda__gte=inicio - timedelta(days=15),
+                                                 data_da_venda__lte=fim + timedelta(days=15))
+                            .values_list('status', 'ordem_manual', 'ordem_vinculada', 'numero_protocolo')):
+            for o in {_digitos(o) for o in ordens}:
+                if o:
+                    status[o].add(st)
+    except Exception as exc:  # noqa: BLE001 — sem o Fibras a coluna fica zerada, o resto da tela segue
+        logger.warning('Painel de vendas: status das fibras indisponível: %s', exc)
+        return frozenset()
+    ordem = VendaServico.objects.filter(pk__in=[int(i[1:]) for i in itens]).values_list('pk', 'numero_ordem')
+    return frozenset(f'S{pk}' for pk, o in ordem if status.get(_digitos(o)) == {Fibra.STATUS_CANCELADO})
+
+
 def real_de(soma, pilar):
     """O número que se compara com a meta: quantidade na Fixa, R$ nos outros."""
     return soma['qtd'] if pilar in EM_QTD else soma['valor']
@@ -400,14 +485,14 @@ VAZIO = {'valor': 0.0, 'qtd': 0.0, 'n': 0, 'vendas': frozenset()}
 # ---------------------------------------------------------------------------
 def metas(mes):
     """{'loja': {(chave, pilar): meta}, 'cn': {(uid, pilar): meta}, 'cn_loja': {uid: chave}, 'hc': {chave: n},
-        'existe': bool} da competência do mês."""
+        'cn_pct': {(uid, pilar): % da meta cheia}, 'existe': bool} da competência do mês."""
     return _guardado(f'metas:{mes:%Y-%m}', lambda: _metas(mes))
 
 
 def _metas(mes):
     from gestao_metas.models import Competencia, MetaConsultor, MetaLoja
     comp = Competencia.objects.filter(mes=mes.replace(day=1)).first()
-    saida = {'loja': {}, 'cn': {}, 'cn_loja': {}, 'hc': {}, 'existe': comp is not None, 'cn_nome': {}}
+    saida = {'loja': {}, 'cn': {}, 'cn_loja': {}, 'hc': {}, 'existe': comp is not None, 'cn_nome': {}, 'cn_pct': {}}
     if comp is None:
         return saida
     for m in MetaLoja.objects.filter(competencia=comp):
@@ -418,6 +503,7 @@ def _metas(mes):
     for m in MetaConsultor.objects.filter(competencia=comp).exclude(colaborador=None):
         k = (m.colaborador_id, m.pilar)
         saida['cn'][k] = saida['cn'].get(k, 0.0) + float(m.meta)
+        saida['cn_pct'][k] = m.percentual
         saida['cn_loja'][m.colaborador_id] = f'L{m.loja_id}'
         saida['cn_nome'][m.colaborador_id] = (m.colaborador_nome or '').upper()
         cns[f'L{m.loja_id}'].add(m.colaborador_id)

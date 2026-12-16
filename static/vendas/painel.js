@@ -22,7 +22,10 @@
       // o que a pessoa abriu ("Ver detalhes", "Ver todas as linhas") continua aberto depois de atualizar
       const abertos = new Set([...atual.querySelectorAll("details[data-det][open]")].map(el => el.dataset.det));
       const tabelas = new Set([...atual.querySelectorAll(".pn-tabela.aberta[data-tab]")].map(el => el.dataset.tab));
+      const lojas = new Map([...atual.querySelectorAll("[data-abre]")].map(el => [el.dataset.abre, el.getAttribute("aria-expanded") === "true"]));
       atual.replaceWith(novo);
+      novo.querySelectorAll("[data-abre]").forEach(el => { if (lojas.has(el.dataset.abre)) abrirLoja(el, lojas.get(el.dataset.abre)); });
+      novo.querySelectorAll("[data-abre-todas]").forEach(contarAbertas);
       [...novo.querySelectorAll(".pn-scroll")].forEach((el, i) => { el.scrollLeft = rolagem[i] || 0; });
       novo.querySelectorAll("details[data-det]").forEach(el => { if (abertos.has(el.dataset.det)) el.open = true; });
       novo.querySelectorAll(".pn-tabela[data-tab]").forEach(el => { if (tabelas.has(el.dataset.tab)) el.classList.add("aberta"); });
@@ -36,8 +39,62 @@
   }
   setInterval(atualizar, intervalo);
 
+  // Detalhado: o + da loja mostra os CNs dela (e o botão do título, os de todas)
+  function abrirLoja(botao, aberta) {
+    botao.setAttribute("aria-expanded", aberta);
+    botao.closest("tbody").querySelectorAll("tr[data-pai]").forEach(tr => {
+      if (tr.dataset.pai === botao.dataset.abre) tr.hidden = !aberta;
+    });
+  }
+  function contarAbertas(todas) {
+    const bs = [...todas.closest(".pn-tabela").querySelectorAll("[data-abre]")];
+    todas.setAttribute("aria-expanded", bs.length > 0 && bs.every(b => b.getAttribute("aria-expanded") === "true"));
+  }
+
+  // Exportar PDF: o servidor monta o arquivo; o botão avisa que está fazendo e não deixa pedir duas vezes
+  async function exportar(a) {
+    if (a.classList.contains("ocupado")) return;
+    const rot = a.querySelector("span"), antes = rot.textContent;
+    a.classList.add("ocupado");
+    rot.textContent = "Gerando o PDF…";
+    try {
+      const r = await fetch(a.href, { credentials: "same-origin" });
+      if (!r.ok || !(r.headers.get("Content-Type") || "").includes("pdf")) throw new Error("sem pdf");
+      const nome = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "");
+      const url = URL.createObjectURL(await r.blob());
+      const baixar = document.createElement("a");
+      baixar.href = url;
+      baixar.download = nome ? nome[1] : "painel.pdf";
+      document.body.appendChild(baixar);
+      baixar.click();
+      baixar.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      rot.textContent = antes;
+    } catch (e) {
+      rot.textContent = "Não saiu. Tentar de novo";
+    } finally {
+      a.classList.remove("ocupado");
+    }
+  }
+
   // tabela longa: mostra as 15 primeiras linhas; o botão abre/fecha o resto
   app.addEventListener("click", e => {
+    const pdf = e.target.closest("[data-pdf]");
+    if (pdf && !e.ctrlKey && !e.metaKey) { e.preventDefault(); exportar(pdf); return; }
+    const loja = e.target.closest("[data-abre]");
+    if (loja) {
+      abrirLoja(loja, loja.getAttribute("aria-expanded") !== "true");
+      const t = loja.closest(".pn-tabela").querySelector("[data-abre-todas]");
+      if (t) contarAbertas(t);
+      return;
+    }
+    const todas = e.target.closest("[data-abre-todas]");
+    if (todas) {
+      const abrir = todas.getAttribute("aria-expanded") !== "true";
+      todas.closest(".pn-tabela").querySelectorAll("[data-abre]").forEach(b => abrirLoja(b, abrir));
+      todas.setAttribute("aria-expanded", abrir);
+      return;
+    }
     const btn = e.target.closest("[data-ver-todas]");
     if (!btn) return;
     const tab = btn.closest(".pn-tabela");

@@ -1,7 +1,7 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}Parciais · Vendas · Rede Confiança{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=3">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=4">{% endblock %}
 {% block vd_largura %}max-w-6xl{% endblock %}
 {% block vd_icone %}fa-stopwatch{% endblock %}
 {% block vd_cabecalho %}Parciais{% endblock %}
@@ -14,7 +14,7 @@
     <div><span class="pc-rot">Dia</span><b>{{ ref|date:'d/m/Y' }}</b></div>
     <div><span class="pc-rot">Atualizado às</span><b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>ao vivo</span></div>
     {% include 'vendas/painel/_legenda.html' %}
-    <button type="button" class="pn-btn" onclick="window.print()"><i class="fas fa-file-pdf"></i> {% if pagina == 'gerentes' %}Salvar print{% else %}Exportar PDF{% endif %}</button>
+    <a class="pn-btn" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
   </div>
   {% if descricao %}<p class="pn-ajuda pc-ajuda"><i class="fas fa-circle-info"></i>{{ descricao }}</p>{% endif %}
   <form class="pn-filtros pc-filtros" method="get" id="pnFiltros">
@@ -33,4 +33,4 @@
   {% include 'vendas/painel/_conteudo_parciais.html' %}
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=2"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=3"></script>{% endblock %}

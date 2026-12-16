@@ -208,9 +208,9 @@ t('nenhuma tag do template na tela', not any('{%' in h or '{#' in h for h in vis
 r = cli(ger).get('/vendas/resultado/', HTTP_X_PAINEL_PARCIAL='1')
 t('atualização sozinha devolve só o miolo', r.content.decode().lstrip().startswith('<div id="pnConteudo"'))
 
-print('Painel Diário · Detalhado · Por CN')
+print('Painel Diário · Detalhado (os CNs dentro da loja)')
 h = cli(adm).get('/vendas/painel/detalhado/?visao=cn').content.decode()
-t('agrupa por loja e lista os CNs', all(x in h for x in ('ZZ ALFA', 'ZZ GAMA', 'ANA ALFA', 'DORA GAMA', 'Todos os pilares por CN')))
+t('agrupa por loja e lista os CNs', all(x in h for x in ('ZZ ALFA', 'ZZ GAMA', 'ANA ALFA', 'DORA GAMA', 'data-abre=', 'data-pai=')))
 
 Competencia.objects.all().delete()
 ind.tocar()

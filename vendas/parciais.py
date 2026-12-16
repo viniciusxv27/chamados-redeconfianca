@@ -11,7 +11,7 @@ from functools import cached_property
 from . import indicadores as ind
 from .indicadores import EM_QTD, MICROS, PRODUTOS, ROTULO, SERVICOS, VAZIO, lojas, pessoas, real_de, somar
 from .painel import TODOS, Ctx, sequencia_zerada
-from .painel_ui import C, P, V, aviso, brl, brlc, donuts, grade, kpis, num, tabela, val
+from .painel_ui import C, P, V, aviso, brl, donuts, grade, kpis, num, tabela, val
 
 PAGINAS = [('indicadores', 'Resultados e Indicadores', 'fa-chart-simple'), ('metas', 'Metas', 'fa-bullseye'),
            ('vendedor', 'Parcial por Vendedor', 'fa-user'), ('coordenador', 'Parcial por Coordenador', 'fa-sitemap'),
@@ -98,7 +98,7 @@ def a_resultados(ctx):
         at = (r / md) if md else (1.0 if md == 0 else None)
         if at is not None and at >= 1:
             na_meta += 1
-        rosas.append((ROTULO[p], at, f'{val(p, r, True)} de {val(p, md, True)}'))
+        rosas.append((ROTULO[p], at, f'{val(p, r)} de {val(p, md)}'))
     blocos = [donuts(f'Visão geral do dia · {na_meta}/7 na meta', rosas, sub=f'{ctx.rec.rotulo()} · {ctx.ref:%d/%m/%Y}')]
     for p in TODOS:
         linhas = []
@@ -280,7 +280,7 @@ def a_meta_dia(ctx):
             r = real_de(dia.get((ch, p), VAZIO), p)
             tem = tem or md is not None or r
             falta = max(0.0, (md or 0) - r)
-            cels.append(C(f'{val(p, r, True)} / {val(p, md, True)}', 'num ' + ('at-ok' if md is not None and r >= md else
+            cels.append(C(f'{val(p, r)} / {val(p, md)}', 'num ' + ('at-ok' if md is not None and r >= md else
                                                                               ('at-ruim' if md else 'mut')),
                           titulo=f'Faltando {val(p, falta)}'))
         if tem:
@@ -351,7 +351,7 @@ def a_ranking(ctx):
                                         for k, r in (('dia', 'Dia'), ('7', 'Últimos 7 dias'), ('mes', 'Mês até a data'))]}
     extra = {'tipo': 'filtros_extra', 'campos': [{'nome': 'de', 'rot': 'Dia inicial', 'tipo': 'data', 'valor': de.isoformat()},
                                                  {'nome': 'ate', 'rot': 'Dia final', 'tipo': 'data', 'valor': ate.isoformat()}]}
-    return [extra, chips, kpis([('Produtos', brlc(tot_p), f'{de:%d/%m} a {ate:%d/%m}'), ('Serviços', brlc(tot_s)),
+    return [extra, chips, kpis([('Produtos', brl(tot_p), f'{de:%d/%m} a {ate:%d/%m}'), ('Serviços', brl(tot_s)),
                                 ('Fixa', num(tot_f), 'altas')]),
             tabela(f'Ranking de vendedores · {ROTULO.get(p, "todos os pilares")}', [('#', 'txt'), ('Vendedor', 'txt'),
                                                                                    ('Loja', 'txt'),
@@ -375,7 +375,7 @@ def a_campeonato(ctx):
             r = real_de(ctx.dia_loja.get((l, p), VAZIO), p)
             gol = mdu is not None and r >= mdu and mdu > 0
             gols += gol
-            cels.append(C('⚽ GOLL!!' if gol else f'{val(p, r, True)} / {val(p, mdu, True)}',
+            cels.append(C('⚽ GOLL!!' if gol else f'{val(p, r)} / {val(p, mdu)}',
                           'at-ok forte' if gol else ('mut' if mdu is None else ''), titulo=f'Faltando {val(p, max(0.0, (mdu or 0) - r))}'))
             if len(ctx.lojas_rec) == 1:
                 detalhe.append([C(ROTULO[p], 'nome'), C(val(p, mdu), 'num'), C(val(p, r), 'num'),

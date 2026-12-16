@@ -1,7 +1,7 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=3">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=4">{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_icone %}fa-bullseye{% endblock %}
 {% block vd_cabecalho %}{{ titulo }}{% endblock %}
@@ -13,7 +13,7 @@
     <div><span class="pc-rot">Dia</span><b>{{ ref|date:'d/m/Y' }}</b></div>
     <div><span class="pc-rot">Atualizado às</span><b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>ao vivo</span></div>
     {% include 'vendas/painel/_legenda.html' %}
-    <button type="button" class="pn-btn" onclick="window.print()"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+    <a class="pn-btn" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
   </div>
   <form class="pn-filtros pc-filtros" method="get" id="pnFiltros">
     <label class="pn-f-data"><span><i class="fas fa-calendar-day"></i> Dia que quer ver</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
@@ -25,4 +25,4 @@
   {% include 'vendas/painel/_conteudo.html' %}
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=2"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=3"></script>{% endblock %}

@@ -126,11 +126,16 @@ def blocos_json(request, blocos):
             saida.append({'tipo': 'linhas', 'titulo': b.get('titulo', ''), 'sub': b.get('sub', ''),
                           'series': _linhas_do_svg(b)})
             continue
+        if 'app' in b:   # bloco que o app ainda não desenha: vai o equivalente em blocos que ele já conhece
+            saida += blocos_json(request, b['app'])
+            continue
         novo = {k: v for k, v in b.items() if k not in ('href',)}
         if tipo == 'tabela':
             linhas = []
             for l in b['linhas']:
                 x = {'cels': l['cels'], 'cls': l.get('cls', '')}
+                if l.get('pai'):   # CN dentro da loja (Detalhado): no app a lista vem aberta, com o travessão na frente
+                    x['cels'] = [{**l['cels'][0], 'v': f'– {l["cels"][0]["v"]}'}] + l['cels'][1:]
                 if l.get('q') is not None:
                     x['q'] = _q(l['q'])
                 elif str(l.get('href') or '').startswith('/'):

@@ -1,9 +1,10 @@
 {% comment %}
 Desenha os blocos do Painel Diário e das Parciais (vendas/painel_ui.py). 13/12/2026: mais simples de ler —
 o número que importa em destaque, cor de semáforo (verde na meta, amarelo perto, vermelho longe), o detalhe
-recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linhas.
+recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linhas. 15/12/2026: colunas alinhadas
+(número no centro, nome à esquerda), CN dentro da loja (+), pódio com troféus, pesos em duas linhas e a Matinal inteira.
 {% endcomment %}
-{% for b in blocos %}
+{% load l10n %}{% for b in blocos %}
 {% if b.tipo == 'kpis' %}
 <section class="pn-bloco pn-kpis">{% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}
   <div class="pn-kpis-grade">{% for k in b.itens %}
@@ -23,7 +24,7 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
       <span class="pn-sem-trilho"><i style="width: {{ i.largura }}%"></i></span>
       <b class="pn-sem-pct">{% if i.sem_meta %}—{% else %}{{ i.pct }}{% endif %}</b>
       <span class="pn-sem-selo">{% if i.sem_meta %}sem meta{% elif i.cor == 'ok' %}vai bater a meta{% elif i.cor == 'atencao' %}perto da meta{% else %}longe da meta{% endif %}</span>
-      <small class="pn-sem-det">{% if i.sem_meta %}vendido {{ i.real }}{% else %}vendido {{ i.real }} de {{ i.meta }} · falta {{ i.falta }}{% endif %}</small>
+      <small class="pn-sem-det">{% if i.sem_meta %}vendido {{ i.real }}{% else %}vendido {{ i.real }} de {{ i.meta }} · falta {{ i.falta }} · deve fechar em {{ i.proj }}{% endif %}</small>
     </a>
   {% endfor %}</div>
 </section>
@@ -44,16 +45,23 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
         </div>
       </div>
       <div class="pn-barra" title="Quanto já foi vendido da meta do mês"><i style="width: {{ c.falta_pct }}%"></i></div>
-      <p class="pn-card-frase">{% if c.sem_meta %}Este pilar não tem meta cadastrada no mês.{% else %}{% for r, v in c.mes %}{% if forloop.last %}No ritmo de hoje, fecha o mês com <b>{{ v }}</b>.{% endif %}{% endfor %}{% endif %}</p>
+      <p class="pn-card-frase">{% if c.sem_meta %}Este pilar não tem meta cadastrada no mês.{% else %}{% for r, v in c.mes %}{% if forloop.last %}No ritmo de hoje, fecha o mês com <b>{{ v }}</b>{% if c.proj_receita %} (<b>{{ c.proj_receita }}</b> de receita){% endif %}, <b>{{ c.proj_txt }}</b> da meta.{% endif %}{% endfor %}{% endif %}</p>
       <details class="pn-det" data-det="pilar-{{ c.p }}">
         <summary>Ver detalhes</summary>
-        <div class="pn-card-corpo">
-          <div class="pn-col"><h6>Mês</h6>{% for r, v in c.mes %}<div class="pn-lin"><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div>
-          <div class="pn-col"><h6>Dia</h6>{% for r, v in c.dia %}<div class="pn-lin"><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div>
+        <div class="pn-det-g"><h6><i class="fas fa-calendar"></i>No mês</h6>
+          {% for r, v in c.mes %}<div class="pn-lin"><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}
+          {% for r, v, cr in c.ating %}{% if forloop.first %}<div class="pn-lin"><span>Quanto já fez {{ r }}</span><b class="{% if cr %}at-{{ cr }}{% endif %}">{{ v }}</b></div>{% endif %}{% endfor %}
+          <div class="pn-det-barra {{ c.ating.0.2 }}"><i style="width: {{ c.ating_larg.0 }}%"></i></div>
         </div>
-        <div class="pn-ating">{% for r, v, cr in c.ating %}<div class="pn-chip-at {{ cr }}"><b>{{ v }}</b><small>{{ r }}</small></div>{% endfor %}</div>
-        <div class="pn-qual">{% for r, v in c.qual %}<div><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div>
-        <footer class="pn-badges"><span title="{{ c.mxm_sub }}">Mês × Mês <b class="{{ c.mxm_cls }}">{{ c.mxm }}</b></span><span title="{{ c.axa_sub }}">Ano × Ano <b>{{ c.axa }}</b></span></footer>
+        <div class="pn-det-g"><h6><i class="fas fa-calendar-day"></i>No dia</h6>
+          {% for r, v in c.dia %}<div class="pn-lin"><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}
+          {% for r, v, cr in c.ating %}{% if forloop.last %}<div class="pn-lin"><span>Quanto fez {{ r }}</span><b class="{% if cr %}at-{{ cr }}{% endif %}">{{ v }}</b></div>{% endif %}{% endfor %}
+          <div class="pn-det-barra {{ c.ating.1.2 }}"><i style="width: {{ c.ating_larg.1 }}%"></i></div>
+        </div>
+        <div class="pn-det-g"><h6><i class="fas fa-receipt"></i>Qualidade da venda</h6>{% for r, v in c.qual %}<div class="pn-lin"><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div>
+        <div class="pn-det-g"><h6><i class="fas fa-arrow-trend-up"></i>Comparação</h6>
+          <div class="pn-lin"><span>Mês × mês <small>{{ c.mxm_sub }}</small></span><b class="{{ c.mxm_cls }}">{{ c.mxm }}</b></div>
+          <div class="pn-lin"><span>Ano × ano <small>{{ c.axa_sub }}</small></span><b>{{ c.axa }}</b></div></div>
       </details>
     </article>
   {% endfor %}</div>
@@ -63,23 +71,57 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
   <div class="pn-mini"><div class="pn-mini-tit">{{ m.rot }}</div><div class="pn-mini-grade">{% for r, v in m.linhas %}<div><span>{{ r }}</span><b>{{ v }}</b></div>{% endfor %}</div></div>
 {% endfor %}</section>
 {% elif b.tipo == 'tabela' %}
-<section class="pn-bloco pn-tabela{% if b.larga %} larga{% endif %}{% if b.linhas|length > 15 %} recolhida{% endif %}"{% if b.id %} id="{{ b.id }}"{% endif %} data-tab="{{ b.titulo|slugify }}-{{ b.linhas|length }}">
-  {% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
-  <div class="pn-scroll overflow-x-auto"><table>
-    <thead><tr>{% for c in b.cols %}<th class="{{ c.cls }}">{{ c.rot }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for l in b.linhas %}<tr class="{{ l.cls }}{% if forloop.counter > 15 %} pn-mais{% endif %}">{% for c in l.cels %}<td class="{{ c.cls }}"{% if c.tit %} title="{{ c.tit }}"{% endif %}>{% if forloop.first and l.href %}<a href="{{ l.href }}">{{ c.v }}</a>{% else %}{% if c.ic %}<i class="fas {{ c.ic }}"></i> {% endif %}{{ c.v }}{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ b.cols|length }}" class="vazio">{{ b.vazio }}</td></tr>{% endfor %}</tbody>
-    {% if b.total %}<tfoot><tr class="total {{ b.total.cls }}">{% for c in b.total.cels %}<td class="{{ c.cls }}">{% if c.ic %}<i class="fas {{ c.ic }}"></i> {% endif %}{{ c.v }}</td>{% endfor %}</tr></tfoot>{% endif %}
+<section class="pn-bloco pn-tabela{% if b.larga %} larga{% endif %}{% if b.larg %} alinhada{% endif %}{% if b.arvore %} arvore{% endif %}{% if b.linhas|length > 15 and not b.arvore %} recolhida{% endif %}"{% if b.id %} id="{{ b.id }}"{% endif %} data-tab="{{ b.titulo|slugify }}-{{ b.linhas|length }}">
+  {% if b.titulo or b.arvore %}<div class="pn-tit-lin">{% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}{% if b.arvore %}<button type="button" class="pn-abre-todas" data-abre-todas aria-expanded="{% if b.aberta %}true{% else %}false{% endif %}"><i class="fas fa-users"></i><span class="mais">Abrir os CNs de todas as lojas</span><span class="menos">Fechar todas as lojas</span></button>{% endif %}</div>{% endif %}{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
+  <div class="pn-scroll overflow-x-auto"><table{% if b.larg %} style="--cols: {{ b.cols|length }}"{% endif %}>
+    {% if b.larg %}<colgroup>{% for l in b.larg %}<col style="width: {{ l|unlocalize }}%">{% endfor %}</colgroup>{% endif %}
+    <thead><tr>{% for c in b.cols %}<th class="{{ c.cls }}">{{ c.rot }}{% if c.sub %}<small>{{ c.sub|linebreaksbr }}</small>{% endif %}</th>{% endfor %}</tr></thead>
+    <tbody>{% for l in b.linhas %}<tr class="{{ l.cls }}{% if forloop.counter > 15 and not b.arvore %} pn-mais{% endif %}"{% if l.pai %} data-pai="{{ l.pai }}"{% if not b.aberta %} hidden{% endif %}{% endif %}>{% for c in l.cels %}<td class="{{ c.cls }}{% if c.al %} {{ c.al }}{% endif %}"{% if c.tit %} title="{{ c.tit }}"{% endif %}>{% if forloop.first and l.abre %}<button type="button" class="pn-abre" data-abre="{{ l.abre }}" aria-expanded="{% if b.aberta %}true{% else %}false{% endif %}" title="Ver os CNs desta loja">{{ c.v }}</button>{% elif forloop.first and l.href %}<a href="{{ l.href }}">{{ c.v }}</a>{% elif c.estrela %}{{ c.estrela }} <i class="fas fa-star pn-estrela" aria-label="vendeu todos os microindicadores"></i>{% elif c.l1 %}<span class="pn-l1">{{ c.l1 }}</span><small class="pn-l2">{{ c.l2 }}</small>{% else %}{% if c.ic %}<i class="fas {{ c.ic }}"></i> {% endif %}{{ c.v }}{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ b.cols|length }}" class="vazio">{{ b.vazio }}</td></tr>{% endfor %}</tbody>
+    {% if b.total %}<tfoot><tr class="total {{ b.total.cls }}">{% for c in b.total.cels %}<td class="{{ c.cls }}{% if c.al %} {{ c.al }}{% endif %}"{% if c.tit %} title="{{ c.tit }}"{% endif %}>{% if c.l1 %}<span class="pn-l1">{{ c.l1 }}</span><small class="pn-l2">{{ c.l2 }}</small>{% else %}{% if c.ic %}<i class="fas {{ c.ic }}"></i> {% endif %}{{ c.v }}{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}
   </table></div>
-  {% if b.linhas|length > 15 %}<button type="button" class="pn-ver-todas" data-ver-todas><span class="mais">Ver todas as {{ b.linhas|length }} linhas <i class="fas fa-chevron-down"></i></span><span class="menos">Mostrar menos <i class="fas fa-chevron-up"></i></span></button>{% endif %}
+  {% if b.linhas|length > 15 and not b.arvore %}<button type="button" class="pn-ver-todas" data-ver-todas><span class="mais">Ver todas as {{ b.linhas|length }} linhas <i class="fas fa-chevron-down"></i></span><span class="menos">Mostrar menos <i class="fas fa-chevron-up"></i></span></button>{% endif %}
 </section>
 {% elif b.tipo == 'podio' %}
 <section class="pn-bloco pn-podio">{% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}
   <div class="pn-podio-grade">{% for p in b.itens %}
     <div class="pn-degrau p{{ p.pos }}">
-      {% if p.foto %}<img src="{{ p.foto }}" alt="" loading="lazy">{% else %}<span class="pn-ini">{{ p.ini }}</span>{% endif %}
+      <i class="fas fa-trophy pn-trofeu" aria-hidden="true"></i>
+      {% if p.foto %}<img src="{{ p.foto }}" alt="Foto de {{ p.nome }}">{% elif p.icone %}<span class="pn-ini"><i class="fas {{ p.icone }}"></i></span>{% else %}<span class="pn-ini">{{ p.ini }}</span>{% endif %}
       <b>{{ p.nome }}</b><small>{{ p.sub }}</small><em>{{ p.val }}</em><div class="pn-base">{{ p.pos }}º</div>
     </div>
   {% endfor %}</div>
+</section>
+{% elif b.tipo == 'equipe' %}
+<section class="pn-bloco pn-equipe"><div class="pn-tit">{{ b.titulo }}</div>
+  <div class="pn-equipe-grade">{% for p in b.itens %}
+    <div class="pn-pessoa">{% if p.foto %}<img src="{{ p.foto }}" alt="Foto de {{ p.nome }}">{% else %}<span class="pn-ini">{{ p.ini }}</span>{% endif %}<b>{{ p.nome }}</b>{% if p.sub %}<small>{{ p.sub }}</small>{% endif %}</div>
+  {% empty %}<div class="vazio">Nenhum Sniper cadastrado no portal.</div>{% endfor %}</div>
+</section>
+{% elif b.tipo == 'secao' %}
+<div class="pn-secao"><h3>{{ b.titulo }}</h3>{% if b.sub %}<span>{{ b.sub }}</span>{% endif %}</div>
+{% elif b.tipo == 'estrategico' %}
+<section class="pn-estrategico">{% for g in b.grupos %}
+  <div class="pn-bloco pn-est-g {{ g.cor }}">
+    <header><i class="fas {% if g.cor == 'ok' %}fa-circle-check{% elif g.cor == 'atencao' %}fa-gauge-high{% else %}fa-triangle-exclamation{% endif %}"></i><b>{{ g.tit }}</b><span>{{ g.sub }}</span></header>
+    {% for l in g.linhas %}<article class="pn-est-lin">
+      <div class="pn-est-pilar"><span><i class="fas {{ l.icone }}"></i>{{ l.rot }}</span><b>{{ l.proj }}</b><small>da meta é a projeção</small><small>falta <strong>{{ l.falta }}</strong> no mês</small></div>
+      <div class="pn-est-quem"><h6>Puxam para cima</h6><p>{% for n in l.bons|slice:':6' %}<span class="pn-tag ok">{{ n }}</span>{% empty %}<span class="pn-est-nada">ninguém projeta a meta ainda</span>{% endfor %}</p>{% if l.bons|length > 6 %}<details data-det="bons-{{ l.p }}"><summary>ver mais {{ l.bons|length|add:'-6' }}</summary><p>{% for n in l.bons|slice:'6:' %}<span class="pn-tag ok">{{ n }}</span>{% endfor %}</p></details>{% endif %}</div>
+      <div class="pn-est-quem"><h6>Precisam de apoio <small>(quanto vender por dia)</small></h6><p>{% for n in l.fracos|slice:':6' %}<span class="pn-tag ruim">{{ n }}</span>{% empty %}<span class="pn-est-nada">{{ b.quem }} no ritmo</span>{% endfor %}</p>{% if l.fracos|length > 6 %}<details data-det="fracos-{{ l.p }}"><summary>ver mais {{ l.fracos|length|add:'-6' }}</summary><p>{% for n in l.fracos|slice:'6:' %}<span class="pn-tag ruim">{{ n }}</span>{% endfor %}</p></details>{% endif %}</div>
+      <div class="pn-est-d1"><h6>D-1 ({{ b.d1 }})</h6><b class="{% if l.cor_d1 %}at-{{ l.cor_d1 }}{% endif %}">{{ l.pct_d1 }}</b><small>{{ l.real_d1 }} de {{ l.meta_d1 }}</small></div>
+      <p class="pn-est-rec"><i class="fas fa-lightbulb"></i>{{ l.rec }}</p>
+    </article>{% endfor %}
+  </div>
+{% endfor %}</section>
+{% elif b.tipo == 'bsc_loja' %}
+<section class="pn-bloco pn-bscl">
+  <div class="pn-bscl-nota {% if b.eleg %}ok{% else %}ruim{% endif %}">
+    <small>Pontuação do BSC</small><b>{{ b.nota }}</b><em><i class="fas fa-trophy"></i> {{ b.lugar }}</em>
+    <span>{{ b.titulo }}</span><span>{{ b.coord }} · pesos de loja {{ b.fibra }}</span><span class="pn-selo {% if b.eleg %}ok{% else %}ruim{% endif %}">Elegível: {{ b.eleg_txt }}</span>
+  </div>
+  <div class="pn-bscl-lista">{% for l in b.linhas %}
+    <div class="pn-bscl-lin {{ l.cor }}"><span><i class="fas {{ l.icone }}"></i>{{ l.rot }}</span><small>peso {{ l.peso }}</small>
+      <div class="pn-bscl-trilho"><i style="width: {{ l.larg }}%"></i><u style="left: {{ b.marca|unlocalize }}%" title="100% da meta"></u></div><b>{{ l.pct }}</b><em>{{ l.status }}</em></div>
+  {% endfor %}<p class="pn-sub">% da meta até a data. O risco na barra é a meta (100%); a nota conta até 150% por indicador.</p></div>
 </section>
 {% elif b.tipo == 'svg' %}
 <section class="pn-bloco pn-grafico"><div class="pn-tit">{{ b.titulo }}</div>{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
@@ -104,9 +146,12 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
   <div class="pn-texto-grade">{% for g in b.grupos %}<div class="pn-texto-g {{ g.cor }}"><h6>{{ g.tit }}</h6><ul>{% for i in g.itens %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}</div>
 </section>
 {% elif b.tipo == 'pesos' %}
-<section class="pn-bloco pn-pesos"><div class="pn-tit">Pesos do BSC</div>
-  <div class="pn-pesos-grade">{% for l in b.linhas %}<div><span>{{ l.rot }}</span><b title="com fibra">{{ l.com }}%</b><small title="sem fibra">{{ l.sem }}%</small></div>{% endfor %}</div>
-  <div class="pn-sub">Em negrito: loja com fibra (tem meta de Fixa). Embaixo: sem fibra.</div>
+<section class="pn-bloco pn-pesos"><div class="pn-tit">Quanto cada pilar vale na nota</div>
+  <div class="pn-sub">A loja que tem meta de Fixa usa a linha de cima; a que não tem Fixa usa a de baixo, e o peso da Fixa vai para os outros pilares.</div>
+  <div class="pn-scroll"><table><thead><tr><th class="txt">Tipo de loja</th>{% for l in b.linhas %}<th>{{ l.rot }}</th>{% endfor %}<th>Total</th></tr></thead><tbody>
+    <tr class="com"><th class="txt"><i class="fas fa-wifi"></i> Loja COM fibra</th>{% for l in b.linhas %}<td style="--peso: {{ l.com }}">{{ l.com }}%</td>{% endfor %}<td class="tot">100%</td></tr>
+    <tr class="sem"><th class="txt"><i class="fas fa-ban"></i> Loja SEM fibra</th>{% for l in b.linhas %}<td style="--peso: {{ l.sem }}"{% if not l.sem %} class="zero"{% endif %}>{% if l.sem %}{{ l.sem }}%{% else %}-{% endif %}</td>{% endfor %}<td class="tot">100%</td></tr>
+  </tbody></table></div>
 </section>
 {% elif b.tipo == 'chips' %}
 <nav class="pn-chips">{% for c in b.itens %}<a href="{{ c.href }}" class="{% if c.ativo %}ativo{% endif %}">{{ c.rot }}</a>{% endfor %}</nav>

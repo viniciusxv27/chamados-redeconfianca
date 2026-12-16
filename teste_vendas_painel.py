@@ -182,12 +182,14 @@ for u in urls:
         erros.append((u, r.status_code))
         continue
     html = r.content.decode()
-    if 'Cliente Secreto' in html or '529.982.247-25' in html or '52998224725' in html:
+    # 15/12/2026: o CPF/CNPJ entrou só nas consultas venda a venda do Painel; o nome, em lugar nenhum.
+    com_cpf = u.startswith(('/vendas/painel/consultar/', '/vendas/painel/conferencia/'))
+    if 'Cliente Secreto' in html or (not com_cpf and ('529.982.247-25' in html or '52998224725' in html)):
         vazou.append(u)
     if '{#' in html or '{%' in html:
         erros.append((u, 'tag do template na tela'))
 t(f'{len(urls)} endereços abrem sem erro', not erros, erros[:5])
-t('nome e CPF do cliente não aparecem em nenhuma tela', not vazou, vazou[:5])
+t('nome do cliente em nenhuma tela; CPF só em Consultar Vendas e na Conferência D-1', not vazou, vazou[:5])
 r = ca.get(f'/vendas/painel/resultados/?data={REF}', HTTP_X_PAINEL_PARCIAL='1')
 html = r.content.decode()
 t('atualização automática devolve só o miolo', html.lstrip().startswith('<div id="pnConteudo"') and '<html' not in html)
@@ -256,6 +258,169 @@ curta = render_to_string('vendas/painel/_blocos.html', {'blocos': [_tab('T', [('
 t('tabela curta sem botão', 'data-ver-todas' not in curta)
 html = ca.get(f'/vendas/parciais/?data={REF}').content.decode()
 t('Parciais com explicação e legenda', 'Quanto a rede vendeu hoje' in html and 'na meta' in html)
+
+print('Lista do Painel Diário (15/12/2026)')
+import io  # noqa: E402
+import re  # noqa: E402
+from fibras.models import Fibra  # noqa: E402
+from quadro_hc.models import MetaProporcional  # noqa: E402
+from vendas import painel_ui as ui  # noqa: E402
+
+
+def blocos_de(slug, visao='', rec=None, **k):
+    return pn.PAGINA_FN[slug](pn.Ctx(REF, rec or Recorte(), hoje=HOJE, **k), visao)
+
+
+def tab(blocos, inicio):
+    return next(b for b in blocos if b['tipo'] == 'tabela' and b['titulo'].startswith(inicio))
+
+
+def cel(tb, nome, coluna):
+    i = next(i for i, c in enumerate(tb['cols']) if c['rot'] == coluna)
+    return next(l['cels'][i] for l in tb['linhas'] if any(c['v'].startswith(nome) for c in l['cels'][:2]))
+
+
+resumidos = [u for u in urls if re.search(r'R\$ [\d.,]+ (mil|mi)\b', ca.get(u).content.decode())]
+t('valor por extenso em todas as telas (nunca "R$ 20 mil")', not resumidos and ui.brl(20000) == 'R$ 20.000', resumidos[:3])
+html = ca.get(f'/vendas/painel/resultados/?data={REF}').content.decode()
+t('filtros sempre à vista, sem "Mais filtros"', 'Mais filtros' not in html and 'pn-mais-filtros' not in html
+  and all(f'name="{n}"' in html for n in ('data', 'coord', 'loja', 'cn')))
+t('o card "Metas carregadas" saiu', 'carregadas' not in html)
+t('Resultados: projeção em R$ e em % da meta', 'Projeção da receita de serviços' in html and 'Projeção × meta de produtos' in html)
+html = ca.get(f'/vendas/painel/resultados/?data={REF}&visao=cn&ver=proj').content.decode()
+t('Resultados: a tabela do consultor também em projeção (R$ em cima, % embaixo)', 'class="pn-l1">R$ ' in html)
+inicio = [b.get('titulo') for b in blocos_de('home')]
+t('Início: serviços e produtos separados', 'Serviços' in inicio and 'Produtos' in inicio and inicio.index('Serviços') < inicio.index('Produtos'))
+k = {i['rot']: i['val'] for b in blocos_de('home') if b['tipo'] == 'kpis' for i in b['itens']}
+num_de = lambda s: int(re.sub(r'\D', '', s))  # noqa: E731
+t('Início: serviços + produtos = receita total do mês',
+  abs(num_de(k['Receita de serviços no mês']) + num_de(k['Receita de produtos no mês']) - num_de(k['Receita no mês'])) <= 1, k)
+
+# alinhamento: mesma largura por pilar em qualquer tabela; sem meta de fixa = "-"
+tb = tab(blocos_de('resultados', 'cn'), 'Detalhado')
+t('loja sem meta no pilar mostra "-" e a coluna continua lá', cel(tb, 'VERA', 'Fixa')['v'] == '-' and len(tb['larg']) == len(tb['cols'])
+  and all(len(l['cels']) == len(tb['cols']) for l in tb['linhas']))
+t('nome do CN à esquerda e o número no centro', tb['linhas'][0]['cels'][0].get('al') == 'esq' and not tb['linhas'][0]['cels'][-1].get('al'))
+
+# BSC
+bsc = blocos_de('bsc', 'cn')
+t('todo BSC tem pódio', all(any(b['tipo'] == 'podio' for b in blocos_de('bsc', v)) for v in ('cn', 'loja', 'coordenacao')))
+tb = tab(bsc, 'BSC Consultor')
+t('BSC do CN tem a loja do vendedor', cel(tb, 'VERA', 'Loja')['v'] == 'ZZ PAINEL', cel(tb, 'VERA', 'Loja'))
+t('cada pilar mostra o peso com e sem fibra', next(c for c in tb['cols'] if c['rot'] == 'Fixa')['sub'] == 'c/ fibra 32%\ns/ fibra 0%')
+t('sem todos os microindicadores, sem estrela', 'estrela' not in cel(tb, 'VERA', 'Consultor'))
+so_todos = [{'micros': list(q)[:1], 'vend': vend.pk} for _r, q in ind.MICROS_ELEGIVEL]
+
+
+class CtxFalso:
+    fs_mes = so_todos
+
+    @staticmethod
+    def chave(_n):
+        return lambda f: f['vend']
+
+
+t('quem vendeu os 6 microindicadores ganha a estrela', len(pn.micros_do_mes(CtxFalso, 'cn')[vend.pk]) == len(ind.MICROS_ELEGIVEL) == 6)
+est = pn._tabela_bsc('x', pn.ranking_bsc(pn.Ctx(REF, Recorte(), hoje=HOJE), 'cn'), lojas_de={}, estrelas={vend.pk})
+t('a estrela vem depois do nome', 'VERA VENDEDORA <i class="fas fa-star' in render_to_string('vendas/painel/_blocos.html', {'blocos': [est]}))
+
+# Matinal
+rede_m, loja_m = blocos_de('matinal'), blocos_de('matinal', rec=Recorte(loja=L1))
+partes = [b['titulo'] for b in loja_m if b['tipo'] == 'secao']
+t('Matinal com todas as visões', partes == ['BSC', 'Resumo estratégico', 'Atingimento por pilar', 'Desempenho por CN', 'Zerados',
+                                            'Produtividade', 'Desafio'], partes)
+t('Matinal da rede compara lojas; com a loja escolhida, os CNs dela',
+  any('ZZ PAINEL DOIS' in str(b) for b in rede_m) and any(b['tipo'] == 'bsc_loja' and b['lugar'] == '1º de 2 lojas' for b in loja_m)
+  and 'VERA VENDEDORA' in str(tab(loja_m, '1 ·')['linhas']))
+html = ca.get(f'/vendas/painel/matinal/?data={REF}').content.decode()
+t('Matinal tem o filtro de loja', 'name="loja"' in html)
+t('Matinal: o D-1 é o dia anterior (140 vendidos em 08/12)', cel(tab(loja_m, 'Como está'), 'Móvel', 'Vendido no D-1')['v'] == 'R$ 140',
+  cel(tab(loja_m, 'Como está'), 'Móvel', 'Vendido no D-1'))
+
+# Zerados D-1
+t('Zerados: "D-1" no lugar de "Dia"', dict(pn.VISOES['zerados'])['dia'] == 'D-1')
+t('e mostra o dia anterior: vendeu móvel em 08/12, smartphone não',
+  cel(tab(blocos_de('zerados', 'dia'), 'Pilares'), 'VERA', 'Móvel')['cls'] == 'at-ok'
+  and cel(tab(blocos_de('zerados', 'dia'), 'Pilares'), 'VERA', 'Smartphones')['v'] == 'Sem vendas')
+t('D-1 de segunda-feira é o sábado', pn.Ctx(date(2026, 12, 14), Recorte(), hoje=HOJE).d1 == date(2026, 12, 12))
+
+# Conferência D-1 e Consultar Vendas
+for slug, visao in (('consultar', 'servicos'), ('consultar', 'produtos'), ('conferencia', 'consultar-servicos')):
+    tb = next(b for b in blocos_de(slug, visao) if b['tipo'] == 'tabela')
+    rots = [c['rot'] for c in tb['cols']]
+    t(f'{slug}/{visao}: nº da venda primeiro, CPF/CNPJ e sem "Status D-1"', rots[0] == 'Nº venda' and 'CPF/CNPJ' in rots
+      and 'Status D-1' not in rots and '529.982.247-25' in str(tb['linhas']), rots)
+t('CNPJ com pontuação', ui.documento('12345678000195') == '12.345.678/0001-95' and ui.documento('') == '-')
+
+# Oportunidade
+t('o botão Oportunidade saiu do menu e o endereço antigo mostra o Attach',
+  not any(s == 'oportunidade' for _t, ps in pn.SECOES for s, _r, _i in ps)
+  and 'Attach · Painel Diário' in ca.get('/vendas/painel/oportunidade/').content.decode())
+
+# Detalhado
+tb = tab(blocos_de('detalhado', 'loja'), 'Móvel')
+pai = next(l for l in tb['linhas'] if l['cels'][0]['v'] == 'ZZ PAINEL')
+filho = next(l for l in tb['linhas'] if l.get('pai') and l['cels'][0]['v'] == 'VERA VENDEDORA')
+t('Detalhado: o CN fica dentro da loja dele', pai['abre'] == filho['pai'] and tb['linhas'].index(filho) == tb['linhas'].index(pai) + 1)
+html = ca.get(f'/vendas/painel/detalhado/?data={REF}').content.decode()
+t('CN fechado até clicar no + da loja', f'data-abre="{pai["abre"]}" aria-expanded="false"' in html
+  and f'data-pai="{pai["abre"]}" hidden' in html)
+t('com a loja no filtro, os CNs já vêm abertos', f'data-pai="{pai["abre"]}">' in ca.get(f'/vendas/painel/detalhado/?data={REF}&loja={L1}').content.decode())
+t('link antigo "Por CN" continua abrindo', ca.get(f'/vendas/painel/detalhado/?data={REF}&visao=cn').status_code == 200)
+
+# Detalhado Fixas: canceladas pelo número da ordem
+s_fibra.numero_ordem = '8112345678B'
+s_fibra.save()
+fib = Fibra.objects.create(data_da_venda=REF, ordem_vinculada='8112345678', status='pendente_retencao', cpf='52998224725',
+                           cliente='Cliente Secreto ZZ')
+ind.tocar()
+tb = tab(blocos_de('detalhado-fixas', 'loja'), 'Detalhado Fixas')
+t('fibra ativa não conta como cancelada', cel(tb, 'ZZ PAINEL', 'Canceladas')['v'] == '0', cel(tb, 'ZZ PAINEL', 'Canceladas'))
+Fibra.objects.filter(pk=fib.pk).update(status='cancelado')
+ind.tocar()
+tb = tab(blocos_de('detalhado-fixas', 'loja'), 'Detalhado Fixas')
+t('cancelada no Fibras: quantidade e receita aparecem', cel(tb, 'ZZ PAINEL', 'Canceladas')['v'] == '1'
+  and cel(tb, 'ZZ PAINEL', 'Receita cancelada')['v'] == 'R$ 100')
+t('e o total de altas e a receita não mudam', cel(tb, 'ZZ PAINEL', 'Total altas')['v'] == '1' and cel(tb, 'ZZ PAINEL', 'Receita')['v'] == 'R$ 100')
+
+# Novatos: a meta é o percentual do vendedor
+User.objects.filter(pk=vend.pk).update(admission_date=date(2026, 11, 20))
+
+
+def meta_novato():
+    ind.tocar()
+    return cel(tab(blocos_de('novatos'), 'Novatos'), 'VERA', 'Meta')['v']
+
+
+metas = []
+for p_ in (100, 80, 60, 0, 45):
+    MetaConsultor.objects.filter(colaborador=vend).update(percentual=p_)
+    metas.append(meta_novato())
+t('Novatos: 100%, 80%, 60%, sem meta e P (proporcional)', metas == ['100%', '80%', '60%', 'Sem meta', 'P'], metas)
+MetaConsultor.objects.filter(colaborador=vend).update(percentual=100)
+MetaProporcional.objects.create(colaborador=vend, modo='PROPORCIONAL', dias_uteis=20, dias_uteis_mes=20)
+t('Proporcional no Quadro de HC também é P', meta_novato() == 'P')
+
+# PDF
+import pdfplumber  # noqa: E402
+falhas_pdf = []
+for u in urls:
+    r = ca.get(u + '&formato=pdf')
+    if r.status_code != 200 or not r.content.startswith(b'%PDF') or r['Content-Type'] != 'application/pdf':
+        falhas_pdf.append((u, r.status_code))
+t(f'Exportar PDF funciona nos {len(urls)} endereços', not falhas_pdf, falhas_pdf[:3])
+r = ca.get(f'/vendas/painel/detalhado/?data={REF}&formato=pdf')
+with pdfplumber.open(io.BytesIO(r.content)) as pdf:
+    txt = '\n'.join(p.extract_text() for p in pdf.pages)
+    cortado = [c for p in pdf.pages for c in p.chars if c['x1'] > p.width - 8 or c['x0'] < 8 or c['bottom'] > p.height]
+    t('PDF em A4 deitado e nada cortado', pdf.pages[0].width > pdf.pages[0].height and not cortado)
+t('PDF do Detalhado traz os CNs mesmo fechados na tela', 'VERA VENDEDORA' in txt and 'Faltam' in txt)
+longa = ui.tabela('T', [('Nome', 'txt'), ('N', 'num')], [[f'LINHA {i:03d}', str(i)] for i in range(300)])
+from vendas.painel_pdf import montar  # noqa: E402
+with pdfplumber.open(io.BytesIO(montar({'blocos': [longa], 'ref': REF, 'titulo': 'T'}))) as pdf:
+    txt = '\n'.join(p.extract_text() for p in pdf.pages)
+t('PDF com todas as linhas da tabela longa (300)', all(f'LINHA {i:03d}' in txt for i in range(300)))
+t('o PDF segue o acesso da tela', cv.get('/vendas/painel/detalhado/?formato=pdf').status_code == 302)
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

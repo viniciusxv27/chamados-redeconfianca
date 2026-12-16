@@ -11,7 +11,7 @@ import logging
 from . import indicadores as ind
 from . import painel as pn
 from .indicadores import PILARES, PRODUTOS, ROTULO, SERVICOS, VAZIO, Recorte, cor, lojas, mes_rotulo, somar
-from .painel_ui import brlc, kpis, num
+from .painel_ui import brl, kpis, num
 from .permissions import is_superadmin, ve_rede
 
 logger = logging.getLogger(__name__)
@@ -89,9 +89,9 @@ def _kpis(ctx, c):
     com_meta = [p for p, _ in PILARES if c[p]['meta']]
     batendo = sum(1 for p in com_meta if (c[p]['proj_pct'] or 0) >= 1)
     return kpis([
-        ('Vendido hoje' if ctx.ref == ctx.hoje else f'Vendido em {ctx.ref:%d/%m}', brlc(dia['valor']),
+        ('Vendido hoje' if ctx.ref == ctx.hoje else f'Vendido em {ctx.ref:%d/%m}', brl(dia['valor']),
          f'{num(len(dia["vendas"]))} venda(s)'),
-        ('Vendido no mês', brlc(mes['valor']), f'{num(len(mes["vendas"]))} venda(s)'),
+        ('Vendido no mês', brl(mes['valor']), f'{num(len(mes["vendas"]))} venda(s)'),
         ('Pilares no ritmo da meta', f'{batendo} de {len(com_meta)}' if com_meta else '—',
          'no ritmo de hoje, fecham o mês na meta' if com_meta else 'sem meta cadastrada no mês',
          cor(batendo / len(com_meta)) if com_meta else ''),

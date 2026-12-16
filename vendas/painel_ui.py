@@ -1,7 +1,10 @@
 """Peças de tela do Painel Diário e das Parciais: formatação e os "blocos" que o template desenha.
 
 Cada página monta uma lista de blocos (dicts) e o template ``vendas/painel/_blocos.html`` desenha cada um
-pelo ``tipo``: kpis, pilares, minis, tabela, podio, svg, barras, donuts, aviso, texto, grade.
+pelo ``tipo``: kpis, pilares, minis, tabela, podio, svg, barras, donuts, aviso, texto, grade, secao…
+Bloco que o app ainda não conhece leva em ``app`` os blocos equivalentes (``api_mobile/modulos/vendas_resultado``).
+
+15/12/2026: valor sempre por extenso (R$ 20.000, nunca "R$ 20 mil") e célula sem conta possível mostra "-".
 """
 from html import escape
 
@@ -24,18 +27,6 @@ def brl(v, casas=0):
     return ('-' if v < 0 else '') + 'R$ ' + _milhar(abs(v), casas)
 
 
-def brlc(v):
-    """Compacto para os cartões: R$ 12,3 mil · R$ 1,2 mi."""
-    if v is None:
-        return '—'
-    a = abs(v)
-    if a >= 1_000_000:
-        return ('-' if v < 0 else '') + f'R$ {_milhar(a / 1_000_000, 1)} mi'
-    if a >= 10_000:
-        return ('-' if v < 0 else '') + f'R$ {_milhar(a / 1000, 1)} mil'
-    return brl(v)
-
-
 def num(v, casas=0):
     if v is None:
         return '—'
@@ -55,19 +46,36 @@ def var(v):
     return ('+' if v > 0 else '') + _milhar(v * 100, 0) + '%'
 
 
-def val(pilar, v, compacto=False):
+def val(pilar, v):
     if pilar in EM_QTD:
         return num(v, 0 if v is None or float(v).is_integer() else 1)
-    return brlc(v) if compacto else brl(v)
+    return brl(v)
+
+
+def documento(digitos):
+    """CPF ou CNPJ com a pontuação; outro tamanho sai como está."""
+    d = digitos or ''
+    if len(d) == 11:
+        return f'{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}'
+    if len(d) == 14:
+        return f'{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}'
+    return d or '-'
 
 
 def C(v, cls='', ic='', titulo=''):
     return {'v': v, 'cls': cls, 'ic': ic, 'tit': titulo}
 
 
+def C2(em_cima, embaixo, cls='', titulo=''):
+    """Célula de duas linhas (valor em cima, % embaixo). O app, que só lê ``v``, mostra "valor · %"."""
+    return {**C(f'{em_cima} · {embaixo}', cls, titulo=titulo), 'l1': em_cima, 'l2': embaixo}
+
+
 def P(p, mostrar=True):
-    """Célula de atingimento: % com o ícone (✓ na meta, ! perto, ✕ longe)."""
+    """Célula de atingimento: % com o ícone (✓ na meta, ! perto, ✕ longe); sem meta, "-"."""
     c = cor(p)
+    if p is None:
+        return C('-', 'mut')
     return C(pct(p) if mostrar else '', 'at-' + c if c else 'mut', ICONE_COR.get(c, ''))
 
 
@@ -78,15 +86,42 @@ def V(v):
     return C(var(v), 'sobe' if v > 0 else ('desce' if v < 0 else ''))
 
 
-def tabela(titulo, cols, linhas, total=None, sub='', vazio='Nada para mostrar com estes filtros.', larga=False, id=''):
-    """cols: [(rótulo, 'txt'|'num')]; linhas: [[célula|str]] ou {'cels': [...], 'cls': ''}."""
+def _larguras(cols):
+    """% de cada coluna: as de número iguais entre si (o mesmo pilar cai no mesmo lugar em qualquer tabela)."""
+    n_num = sum(1 for c in cols if c[1] != 'txt')
+    n_txt = len(cols) - n_num - 1
+    num_l = min(11.0, (82.0 if n_num > 9 and not n_txt else 74.0) / n_num) if n_num else 0
+    txt_l = min(16.0, (100 - num_l * n_num) / (n_txt + 1)) if n_txt > 0 else 0
+    return [round(100 - num_l * n_num - txt_l * n_txt, 2) if i == 0 else round(num_l if c[1] != 'txt' else txt_l, 2)
+            for i, c in enumerate(cols)]
+
+
+def tabela(titulo, cols, linhas, total=None, sub='', vazio='Nada para mostrar com estes filtros.', larga=False, id='',
+           alinha=False):
+    """cols: [(rótulo, 'txt'|'num', linha de baixo?)]; linhas: [[célula|str]] ou {'cels': [...], 'cls': ''}.
+
+    ``alinha``: largura fixa por coluna — os pilares ficam um embaixo do outro em todas as linhas e tabelas.
+    """
+    texto_na_col = {i for i, c in enumerate(cols) if c[1] == 'txt'}
+
     def lin(x):
+        resto = {}
         if isinstance(x, dict) and 'cels' in x:
-            return {'cels': [c if isinstance(c, dict) else C(c) for c in x['cels']], 'cls': x.get('cls', '')}
-        return {'cels': [c if isinstance(c, dict) else C(c) for c in x], 'cls': ''}
+            resto, x = {k: v for k, v in x.items() if k != 'cels'}, x['cels']
+        cels = [dict(c) if isinstance(c, dict) else C(c) for c in x]
+        for i, c in enumerate(cels):
+            if i in texto_na_col:
+                c['al'] = 'esq'
+        return {'cls': '', **resto, 'cels': cels}
     return {'tipo': 'tabela', 'titulo': titulo, 'sub': sub, 'larga': larga, 'id': id,
-            'cols': [{'rot': r, 'cls': k} for r, k in cols], 'linhas': [lin(x) for x in linhas],
+            'cols': [{'rot': c[0], 'cls': c[1], 'sub': c[2] if len(c) > 2 else ''} for c in cols],
+            'larg': _larguras(cols) if alinha else [], 'linhas': [lin(x) for x in linhas],
             'total': lin(total) if total else None, 'vazio': vazio}
+
+
+def secao(titulo, sub=''):
+    """Título que separa as partes de uma página comprida (Matinal)."""
+    return {'tipo': 'secao', 'titulo': titulo, 'sub': sub, 'app': []}
 
 
 def kpis(itens, titulo=''):
@@ -125,7 +160,7 @@ def texto(titulo, grupos):
 
 def svg_linhas(titulo, rotulos, series, fmt=brl, tendencia=True, sub=''):
     """Gráfico de linhas (mês a mês). series: [(nome, [valores])]."""
-    w, h, pe, pd, pt, pb = 760, 260, 70, 20, 20, 40
+    w, h, pe, pd, pt, pb = 760, 260, 92, 20, 20, 40   # 92: cabe "R$ 2.200.906" no eixo
     todos = [v for _n, vs in series for v in vs if v is not None]
     if not rotulos or not todos:
         return aviso(titulo, 'Sem vendas no período escolhido.')
@@ -166,15 +201,19 @@ def svg_linhas(titulo, rotulos, series, fmt=brl, tendencia=True, sub=''):
                           'class="tend"><title>Tendência</title></line>')
     partes.append('</svg>')
     legenda = [{'nome': nome, 'cor': CORES[i % len(CORES)]} for i, (nome, _v) in enumerate(series)]
-    return {'tipo': 'svg', 'titulo': titulo, 'sub': sub, 'svg': mark_safe(''.join(partes)), 'legenda': legenda}
+    return {'tipo': 'svg', 'titulo': titulo, 'sub': sub, 'svg': mark_safe(''.join(partes)), 'legenda': legenda,
+            'rotulos': rotulos, 'valores': [list(vs) for _n, vs in series], 'fmt': fmt}   # os três: para o PDF
 
 
-def podio(titulo, itens):
-    """itens: [(nome, sub, valor, foto)] — os 3 primeiros."""
+def iniciais(nome):
+    return ''.join(p[0] for p in nome.split()[:2]) if nome else '?'
+
+
+def podio(titulo, itens, icone=''):
+    """itens: [(nome, sub, valor, foto)] — os 3 primeiros. ``icone`` no lugar da foto (loja não tem foto)."""
     saida = []
     for i, (nome, sub, v, foto) in enumerate(itens[:3]):
-        ini = ''.join(p[0] for p in nome.split()[:2]) if nome else '?'
-        saida.append({'pos': i + 1, 'nome': nome, 'sub': sub, 'val': v, 'foto': foto, 'ini': ini})
+        saida.append({'pos': i + 1, 'nome': nome, 'sub': sub, 'val': v, 'foto': foto, 'ini': iniciais(nome), 'icone': icone})
     # ordem visual 2 · 1 · 3
     ordem = [x for x in (saida[1:2] + saida[:1] + saida[2:3])]
     return {'tipo': 'podio', 'titulo': titulo, 'itens': ordem}

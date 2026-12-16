@@ -3,8 +3,10 @@
 ``resultado`` (/vendas/resultado/) é de todo mundo que tem Vendas, mas cada um só vê o que é seu: o CN o dele,
 o gerente a loja, o coordenador a carteira (ver ``meu_resultado``).
 
-Não mostram dado de cliente (nome, CPF, telefone) — só loja, vendedor, item e valor. A tela se atualiza
-sozinha: o JS pede o mesmo endereço com o cabeçalho ``X-Painel-Parcial`` e troca só o miolo.
+Não mostram nome nem telefone de cliente — só loja, vendedor, item e valor. A exceção (15/12/2026) é o CPF/CNPJ nas
+consultas venda a venda do Painel (Conferência D-1 e Consultar Vendas), que só o SUPERADMIN abre. A tela se atualiza
+sozinha: o JS pede o mesmo endereço com o cabeçalho ``X-Painel-Parcial`` e troca só o miolo. Com ``?formato=pdf`` o
+mesmo endereço devolve o PDF da página (``painel_pdf``).
 """
 from datetime import date
 from urllib.parse import urlencode
@@ -77,6 +79,10 @@ def _separar_extras(blocos):
 
 def _responder(request, template, parcial, contexto):
     contexto['agora'] = timezone.localtime()
+    if request.GET.get('formato') == 'pdf':
+        from .painel_pdf import resposta
+        return resposta(contexto)
+    contexto['pdf_href'] = '?' + urlencode({**request.GET.dict(), 'formato': 'pdf'})
     if request.headers.get('X-Painel-Parcial'):
         return render(request, parcial, contexto)
     return render(request, template, contexto)
@@ -85,6 +91,8 @@ def _responder(request, template, parcial, contexto):
 @login_required
 @so_superadmin
 def painel(request, pagina='home'):
+    if pagina == 'oportunidade':   # no Power BI o botão "Oportunidade" sempre abriu o Attach; a página vazia saiu
+        pagina = 'attach'
     if pagina not in pn.PAGINA_FN:
         raise Http404
     ref, hoje = _ref(request)
@@ -130,7 +138,7 @@ def painel(request, pagina='home'):
         'op_coord': ind.coordenacoes(),
         'op_loja': sorted(((k, x['nome']) for k, x in L.items() if not coord or x['coord'] == coord), key=lambda x: x[1]),
         'op_cn': cns, 'op_pilar': PILARES, 'mes_nome': ref.strftime('%m/%Y'), 'recorte': rec.rotulo(),
-        'tem_meta': ctx.mt['existe'],
+        'tem_meta': ctx.mt['existe'], 'ver_rot': 'A tabela mostra' if vers == pn.O_QUE else 'Ver por',
         'query_base': ('?' + urlencode({k: v for k, v in (('data', params.get('data', '')), ('coord', coord), ('loja', loja),
                                                          ('cn', cn or '')) if v})) if (params.get('data') or coord or loja or cn) else '',
     })
