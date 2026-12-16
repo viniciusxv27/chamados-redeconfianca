@@ -342,7 +342,7 @@ class RascunhoGasto(models.Model):
 
     Sem VALOR, PARCELAS ou CNPJ do fornecedor o robô não abre o chamado: guarda
     aqui o que já leu (e o comprovante), pergunta o que falta e só lança quando
-    a pessoa completa. Vale por ``VALIDADE``; "cancelar" descarta.
+    a pessoa completa (ou avisa "sem CNPJ"). Vale por ``VALIDADE``; "cancelar" descarta.
     """
 
     VALIDADE_HORAS = 24

@@ -37,6 +37,7 @@ from django.utils import timezone
 
 from cartoes import views as cartoes_views
 from cartoes.models import Cartao, Gasto, RascunhoGasto
+from cartoes.rascunho import ler_texto
 
 User = get_user_model()
 ok = fail = 0
@@ -192,6 +193,61 @@ try:
         g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
         t('CNPJ certo (sem pontuação): abre, em 3x e com o CNPJ formatado', j.get('success') and g
           and g.parcelas == 3 and g.documento_estabelecimento == CNPJ, g and (g.parcelas, g.documento_estabelecimento))
+
+        print('\n== SEM CNPJ: QUEM VENDEU NÃO INFORMOU (16/12/2026) ==')
+        ia_da_vez[0] = dict(NOTA_COMPLETA, documento='')
+        st, j = mandar(foto=True)
+        t('a pergunta ensina a responder "sem CNPJ"', j.get('pendente') == ['documento'] and 'sem CNPJ' in ultima(), ultima())
+        st, j = mandar('03.100.751/0001-75')
+        t('CNPJ errado continua recusado, e lembra da saída', j.get('pendente') == ['documento']
+          and 'não confere' in ultima() and 'sem CNPJ' in ultima(), ultima())
+        antes = Gasto.objects.count()
+        st, j = mandar('ainda não tenho o CNPJ, mando depois')
+        t('"mando depois" não abre', j.get('pendente') == ['documento'] and Gasto.objects.count() == antes, j)
+        st, j = mandar('sem cnpj 03.100.751/0001-75')
+        t('"sem cnpj" junto de número errado não abre', j.get('pendente') == ['documento'] and Gasto.objects.count() == antes, j)
+        st, j = mandar('Sem CNPJ')
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('"Sem CNPJ" abre o chamado, com o comprovante', j.get('success') and j.get('ticket_id') and g
+          and g.documento_estabelecimento == '' and g.foto and str(g.valor) == '128.90', j)
+        t('a resposta da API e o gasto registram que foi sem documento', j.get('sem_documento') is True
+          and g and g.ia_dados.get('sem_documento') is True, j)
+        t('o chamado diz que quem lançou informou não ter', g and 'não informado por quem vendeu' in
+          cartoes_views.linha_do_documento(g), g and cartoes_views.linha_do_documento(g))
+        ia_da_vez[0] = dict(SEM_VALOR, documento='', parcelas_identificadas=False)
+        mandar(foto=True)
+        st, j = mandar('sem cnpj')
+        t('com mais coisa faltando: anota e pede só o resto', j.get('pendente') == ['valor', 'parcelas']
+          and 'Anotei: sem CNPJ' in ultima(), ultima())
+        st, j = mandar('R$ 35,00 à vista, CNPJ 11.222.333/0001-81')
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('se o CNPJ aparecer depois, vale ele', g and g.documento_estabelecimento == CNPJ
+          and not j.get('sem_documento') and not g.ia_dados.get('sem_documento'), j)
+        ia_da_vez[0] = SEM_VALOR
+        mandar(foto=True)
+        antes = Gasto.objects.count()
+        st, j = mandar('sem cnpj')
+        t('"sem CNPJ" não dispensa o valor', j.get('pendente') == ['valor'] and Gasto.objects.count() == antes, j)
+        mandar('cancelar')
+        ia_da_vez[0] = dict(NOTA_COMPLETA, documento='')
+        st, j = mandar('Adesivos, vendedor não tem CNPJ', foto=True)
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('dito já junto da foto: abre direto', j.get('success') and g and g.documento_estabelecimento == '', j)
+        ia_da_vez[0] = NOTA_COMPLETA
+        st, j = mandar('sem cnpj', foto=True)
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('se o comprovante mostra o CNPJ, ele fica', g and g.documento_estabelecimento == CNPJ and not j.get('sem_documento'), j)
+        ia_da_vez[0] = SEM_VALOR
+        mandar(foto=True)
+        st, j = mandar('R$ 20,00 CPF 529.982.247-25')
+        g = Gasto.objects.filter(pk=j.get('gasto_id')).first()
+        t('CNPJ lido do comprovante não é trocado pela resposta', g and g.documento_estabelecimento == CNPJ,
+          g and g.documento_estabelecimento)
+        for frase, espera in (('sem cnpj', True), ('SEM O CPF', True), ('não tem cnpj', True), ('nao tenho o CNPJ', True),
+                              ('CNPJ não informado', True), ('o vendedor não informou o cnpj', True), ('sem documento', True),
+                              ('não tem', False), ('tem cnpj', False), ('não tenho agora o cnpj', False), ('cnpj amanhã', False),
+                              ('material sem defeito', False), ('não sei se tem cnpj', False)):
+            t(f'lê "{frase}" → {espera}', ler_texto(frase)['sem_documento'] is espera)
 
         print('\n== TUDO NUMA RESPOSTA SÓ ==')
         ia_da_vez[0] = dict(SEM_VALOR, documento='', parcelas_identificadas=False)

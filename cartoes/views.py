@@ -1017,6 +1017,15 @@ def _itens_no_chamado(gasto, maximo=40):
     return '\n'.join(linhas) + '\n'
 
 
+def linha_do_documento(gasto):
+    """O CNPJ/CPF no chamado; sem ele, diz se faltou no comprovante ou se a pessoa avisou que não há."""
+    if gasto.documento_estabelecimento:
+        return gasto.documento_estabelecimento
+    if (gasto.ia_dados or {}).get('sem_documento'):
+        return 'não informado por quem vendeu (avisado por quem lançou)'
+    return 'não identificado no comprovante'
+
+
 def abrir_chamado_do_gasto(cartao, gasto, ator_user):
     """Abre um chamado na categoria 99 (Compras no Cartão de Crédito → Financeiro)
     com a descrição padronizada e anexa a foto do comprovante. Vincula ao Gasto.
@@ -1038,7 +1047,7 @@ def abrir_chamado_do_gasto(cartao, gasto, ator_user):
         f'Valor: R$ {gasto.valor}\n'
         f'Parcelas: {gasto.parcelas_texto}\n'
         f'Estabelecimento: {gasto.estabelecimento or "—"}\n'
-        f'CNPJ/CPF do estabelecimento: {gasto.documento_estabelecimento or "não identificado no comprovante"}\n'
+        f'CNPJ/CPF do estabelecimento: {linha_do_documento(gasto)}\n'
         f'Data: {gasto.data_gasto.strftime("%d/%m/%Y")}\n'
         f'Categoria: {gasto.categoria_gasto or "—"}\n'
         + ('Destino: Mercadinho de C$\n' + regras_mercadinho.texto_do_chamado(gasto) if gasto.mercadinho else '')
@@ -1306,6 +1315,11 @@ def api_lancar_gasto(request):
       - cartao_last4: desempate quando o usuário tem mais de um cartão
       - cartao_opcao: o número escolhido na lista mandada ao cliente (ex.: "01")
 
+    Faltando valor, parcelas ou CNPJ/CPF de quem vendeu, o robô pergunta no WhatsApp
+    e a resposta é 200 com ``aguardando_informacao`` e ``pendente``. O que falta volta
+    nesta mesma API: só o texto em ``descricao``, sem a foto. "sem CNPJ" abre o
+    chamado sem o documento (``sem_documento: true`` na resposta).
+
     Com mais de um cartão ativo e sem desempate, o gasto não é lançado: o cliente
     recebe no WhatsApp (Evolution API) a lista para escolher e a resposta é
     200 "Mensagem enviada ao cliente". A escolha volta nesta mesma API, com
@@ -1439,6 +1453,7 @@ def api_lancar_gasto(request):
         'valor': str(valor) if valor is not None and valor > 0 else '',
         'parcelas': parcelas,
         'documento': documento,
+        'sem_documento': bool(not documento and do_texto['sem_documento']),
         'estabelecimento': estabelecimento,
         'categoria': categoria_gasto,
         'data': data_gasto.isoformat(),
@@ -1534,6 +1549,12 @@ def _responder_rascunho(rascunho, texto, payload, telefone):
         if achou[campo] is not None:
             dados[campo] = str(achou[campo]) if campo == 'valor' else achou[campo]
             novos[campo] = achou[campo]
+    if achou['documento'] and dados.get('sem_documento'):
+        # O documento apareceu depois do "sem CNPJ": vale ele.
+        dados['documento'] = novos['documento'] = achou['documento']
+        dados['sem_documento'] = False
+    elif 'documento' in falta and not achou['documento'] and achou['sem_documento']:
+        dados['sem_documento'] = novos['sem_documento'] = True
     erros = {c: m for c, m in achou['erros'].items() if c in falta and c not in novos}
     dados['respostas'] = (dados.get('respostas') or []) + [(texto or '')[:500]]
     rascunho.dados = dados
@@ -1561,7 +1582,7 @@ def _responder_rascunho(rascunho, texto, payload, telefone):
 
 
 def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
-    """Com valor, parcelas e CNPJ: lança o gasto e abre o chamado. (JsonResponse, Gasto)."""
+    """Com valor, parcelas e CNPJ (ou o "sem CNPJ"): lança o gasto e abre o chamado. (JsonResponse, Gasto)."""
     foto_file = None
     if image_bytes:
         if e_pdf(image_bytes, mime):
@@ -1577,6 +1598,9 @@ def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
 
     ia = dados.get('ia') or {}
     ia_ok = not ia.get('error')
+    sem_documento = bool(dados.get('sem_documento') and not dados.get('documento'))
+    if sem_documento:
+        ia = dict(ia, sem_documento=True)
     valor = Decimal(str(dados['valor']))
     motivo_comprovante = dados.get('comprovante_perdido') or ''
     gasto = Gasto.objects.create(
@@ -1607,6 +1631,7 @@ def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
         'comprovante': ia.get('anexo') or ('imagem' if image_bytes else ''),
         'categoria': gasto.categoria_gasto,
         'mercadinho': gasto.mercadinho,
+        'sem_documento': sem_documento,
         'aviso': None,
         'aviso_comprovante': ('O comprovante não foi recebido: ' + motivo_comprovante + '.') if motivo_comprovante else None,
         'rascunho_id': rascunho_id,

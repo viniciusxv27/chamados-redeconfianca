@@ -3,8 +3,9 @@
 O que chega pelo WhatsApp (via n8n → ``/cartoes/api/gasto/``) e não traz os
 três dados vira um ``RascunhoGasto``: o robô diz o que falta, a pessoa
 responde em texto livre ("R$ 150,90", "3x", "à vista", o CNPJ com ou sem
-pontuação) e o chamado só é aberto quando tudo estiver lá. "cancelar"
-descarta; sem resposta em 24 h, o rascunho expira.
+pontuação) e o chamado só é aberto quando tudo estiver lá. Se quem vendeu não
+informa o documento, "sem CNPJ" dispensa só ele, e o chamado diz isso.
+"cancelar" descarta; sem resposta em 24 h, o rascunho expira.
 
 Aqui ficam a leitura da resposta e as mensagens; a view decide o fluxo.
 """
@@ -23,7 +24,7 @@ OBRIGATORIOS = ('valor', 'parcelas', 'documento')
 ROTULOS = {
     'valor': 'Valor total (ex.: R$ 150,90)',
     'parcelas': 'Parcelas (ex.: 3x ou à vista)',
-    'documento': 'CNPJ do fornecedor (com ou sem pontuação)',
+    'documento': 'CNPJ do fornecedor ou CPF (com ou sem pontuação; se não tiver, responda *sem CNPJ*)',
 }
 
 _CANCELAR = re.compile(r'^\s*\*?(cancelar|cancela|cancele|cancelado|cancelada|desisto|desistir)\b', re.I)
@@ -35,6 +36,14 @@ _PARCELAS = (
     re.compile(r'parcelad[oa]s?\s*(?:em\s*)?(\d{1,3})(?![\d.,])', re.I),
 )
 _A_VISTA = re.compile(r'\b(?:a\s*vista|avista|sem\s*parcelamento|nao\s*(?:foi\s*)?parcelad[oa])\b', re.I)
+# "sem CNPJ", "não tem CNPJ", "o vendedor não informou o CNPJ", "CNPJ não informado".
+_SEM_DOCUMENTO = re.compile(
+    r'\bsem\s+(?:o\s+|nenhum\s+)?(?:cnpj|cpf|documento)\b'
+    r'|\bnao\s+(?:tem|tenho|temos|possui|informou|informaram|informa|passou|consta|aparece)\s+'
+    r'(?:o\s+|um\s+|nenhum\s+)?(?:cnpj|cpf|documento)\b'
+    r'|\b(?:cnpj|cpf|documento)\s+nao\s+(?:foi\s+)?(?:informado|tem|consta|aparece)\b')
+# "Ainda não tenho o CNPJ, mando depois" é pedido de prazo, não dispensa.
+_MANDA_DEPOIS = re.compile(r'\b(?:ainda|agora|depois|logo|amanha|mais\s+tarde|por\s+enquanto|mando|vou|aguard\w*|espera\w*)\b')
 _VALOR_RS = re.compile(r'r\$\s*(\d[\d.]*(?:,\d{1,2})?)', re.I)
 _NUMERO = re.compile(r'(?<![\w.,])\d[\d.,]*')
 
@@ -76,12 +85,13 @@ def ler_texto(texto, pendentes=OBRIGATORIOS, resposta=True):
     solto ("150,90", "3") para o que estiver faltando. Na primeira mensagem
     (a descrição do gasto) só vale o que vier marcado ("R$ 150", "3x").
 
-    Devolve ``{'valor', 'parcelas', 'documento', 'erros'}`` (o que não achou fica
-    None); ``erros`` explica o que veio errado (CNPJ que não confere etc.).
+    Devolve ``{'valor', 'parcelas', 'documento', 'sem_documento', 'erros'}`` (o que
+    não achou fica None); ``erros`` explica o que veio errado (CNPJ que não confere
+    etc.) e ``sem_documento`` diz se a pessoa avisou que quem vendeu não o informou.
     """
     t = sem_acento(texto)
     t = _DATA_HORA.sub(' ', t)
-    achou = {'valor': None, 'parcelas': None, 'documento': None, 'erros': {}}
+    achou = {'valor': None, 'parcelas': None, 'documento': None, 'sem_documento': False, 'erros': {}}
 
     # 1) CNPJ/CPF — antes de tudo, para os dígitos não virarem valor.
     for m in list(_DOC.finditer(t)):
@@ -102,6 +112,10 @@ def ler_texto(texto, pendentes=OBRIGATORIOS, resposta=True):
             mostra = formatar_documento(digitos) if len(digitos) in (11, 14) else m.group()
             achou['erros']['documento'] = (f'O CNPJ {mostra} não confere (dígitos inválidos ou faltando). '
                                            'Confira e mande de novo.')
+
+    # Junto de um número (certo ou errado) quem manda é o número.
+    achou['sem_documento'] = bool(not achou['documento'] and 'documento' not in achou['erros']
+                                  and _SEM_DOCUMENTO.search(t) and not _MANDA_DEPOIS.search(t))
 
     # 2) Parcelas: "3x de R$ 50" (traz o valor da parcela), "3x", "em 3 vezes", "à vista".
     valor_da_parcela = None
@@ -159,7 +173,7 @@ def pendentes_de(dados):
         falta.append('valor')
     if dados.get('parcelas') in (None, ''):
         falta.append('parcelas')
-    if not dados.get('documento'):
+    if not dados.get('documento') and not dados.get('sem_documento'):
         falta.append('documento')
     return falta
 
@@ -197,6 +211,8 @@ def resumo_do_que_veio(novos):
         partes.append('à vista' if n == 1 else f'{n}x')
     if 'documento' in novos:
         partes.append(f'CNPJ {novos["documento"]}')
+    elif 'sem_documento' in novos:
+        partes.append('sem CNPJ')
     return ', '.join(partes)
 
 
