@@ -17,7 +17,7 @@ from .nucleo_portal import chamar_view, json_da_view
 from .permissoes import SemBloqueio
 
 ICONES = {'Chamados': 'ticket-outline', 'Comunicados': 'megaphone-outline', 'Facilitador': 'link-outline',
-          'Pessoas': 'person-outline'}
+          'Pessoas': 'person-outline', 'Contatos do ADM': 'call-outline'}
 ROTAS = [
     (re.compile(r'^/facilitador/(\d+)/?$'), '/modulo/facilitador/{}'),
     (re.compile(r'^/users/manage/users/(\d+)/edit/?$'), '/modulo/usuarios/{}'),

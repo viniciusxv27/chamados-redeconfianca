@@ -103,6 +103,7 @@ INSTALLED_APPS = [
     'quadro_hc',  # Quadro de HC loja a loja (SUPERADMIN e quem ele liberar)
     'carreira',  # Progresso: o caminho do consultor até Pleno (25/11/2026)
     'facilitador',  # Facilitador: arquivos e links úteis (todos veem; SUPERADMIN gerencia)
+    'contatos_adm',  # Contatos do ADM: quem resolve o quê (todos veem; SUPERADMIN e gestores editam)
     'uniformes',  # Uniformes: estoque, retiradas e devoluções (SUPERADMIN + liberados)
     'advertencias',  # Advertências: pedido do gestor (chamado), documento assinado e reincidência
     'admissional',  # Guia de exame admissional (clínicas conveniadas) e categorias do cadastro de usuário

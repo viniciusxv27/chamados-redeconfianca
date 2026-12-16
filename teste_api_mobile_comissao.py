@@ -206,6 +206,7 @@ try:
 
     print('\n== MÉDIAS (PROJEÇÃO) ==')
     from simulator.averages import DATASET_KEY
+    from simulator.services import get_business_days_info
     from django.utils import timezone
 
     def linha_proj(u, ganho):
@@ -214,7 +215,8 @@ try:
                 'coordinator': '', 'gain': ganho, 'has_data': True}
 
     cache.set(DATASET_KEY, {'rows': [linha_proj(cn, 1000), linha_proj(colega, 3000), linha_proj(fora, 5000)],
-                            'generated_at': timezone.now(), 'built_on': timezone.localdate()}, 600)
+                            'generated_at': timezone.now(), 'built_on': timezone.localdate(),
+                            'du': get_business_days_info()}, 600)
     with mock.patch('simulator.averages._refresh_in_background') as recalc:
         r = c_cn.get(f'{M}/projecao/')
         t('consultor sem liberação: 403 nas médias', r.status_code == 403)

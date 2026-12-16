@@ -1,0 +1,40 @@
+<nav class="ca-chips" aria-label="Filtrar por setor">
+    <button type="button" class="ca-chip" data-setor="" aria-pressed="true">Todos <span>{{ total }}</span></button>
+    {% for s in setores %}
+    <button type="button" class="ca-chip" style="--c: {{ s.rgb }}" data-setor="{{ s.id }}" aria-pressed="false"><i class="fas {{ s.icone }} ca-cor" aria-hidden="true"></i>{{ s.nome }}</button>
+    {% endfor %}
+</nav>
+
+{% if supervisao %}
+<section id="supervisao" class="ca-secao ca-supervisao" aria-labelledby="ca-t-supervisao">
+    <header class="flex items-center gap-3 mb-4">
+        <span class="ca-icone" style="--c: 194 65 12"><i class="fas fa-star" aria-hidden="true"></i></span>
+        <div>
+            <h2 class="text-xl font-bold text-gray-900" id="ca-t-supervisao">Supervisão</h2>
+            <p class="text-sm text-gray-600">Quem responde por cada área.</p>
+        </div>
+    </header>
+    <div class="ca-grade ca-grade-sup" data-lista="">
+        {% for c in supervisao %}{% include 'contatos_adm/_cartao.html' with destaque=True %}{% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% for s in setores %}
+<section class="ca-secao" style="--c: {{ s.rgb }}" data-setor-secao="{{ s.id }}" aria-labelledby="ca-t-{{ s.id }}">
+    <header class="flex items-center gap-3 mb-3">
+        <span class="ca-icone"><i class="fas {{ s.icone }}" aria-hidden="true"></i></span>
+        <div class="min-w-0">
+            <h2 class="text-lg font-bold text-gray-900" id="ca-t-{{ s.id }}">{{ s.nome }}</h2>
+            {% if s.chefia %}<p class="text-sm text-gray-600">{{ s.chefia|length|pluralize:'Responsável,Responsáveis' }}: {% for c in s.chefia %}<button type="button" class="ca-chefe" data-ir="{{ c.id }}">{{ c.nome }}</button>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+        </div>
+    </header>
+    <div class="ca-grade" data-lista="{{ s.id }}">
+        {% for c in s.pessoas %}{% include 'contatos_adm/_cartao.html' with destaque=False %}{% endfor %}
+    </div>
+    {% if editor and not s.pessoas %}<p class="ca-vazio text-sm text-gray-600">Ninguém aqui ainda. <button type="button" class="ca-mais" data-novo="{{ s.id }}">Adicionar contato</button></p>{% endif %}
+</section>
+{% empty %}
+<p class="text-center text-gray-600 py-12">Nenhum contato cadastrado ainda.</p>
+{% endfor %}
+{% if editor %}{{ dados|json_script:"ca-dados" }}{% endif %}

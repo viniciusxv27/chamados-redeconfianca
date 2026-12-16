@@ -161,6 +161,7 @@ urlpatterns = [
     path('rescisoes/', include('rescisoes.urls')),  # Rescisões (DP, gestores aprovadores e Contas a Pagar)
     path('gestao-metas/', include('gestao_metas.urls')),  # Gerenciamento de metas (SUPERADMIN + liberados)
     path('facilitador/', include('facilitador.urls')),  # Facilitador: arquivos e links úteis
+    path('contatos/', include('contatos_adm.urls')),  # Contatos do ADM: quem resolve o quê
     path('bugs/', include('bugs.urls')),  # Bugs: relato → correção do Claude → aprovação do SUPERADMIN → GitHub
     path('ponto/', include('solicitacoes_dp.urls')),  # Solicitações ao DP: ajuste de ponto, atestados, declarações
     path('', include('tangerino.urls')),  # Ponto e Férias (integração Tangerino)

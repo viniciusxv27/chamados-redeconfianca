@@ -5,6 +5,8 @@ já sai filtrado pelas permissões). Aqui ficam só os registros: chamados,
 comunicados, itens do Facilitador e — para quem gerencia usuários — pessoas.
 Cada grupo respeita a mesma regra de visibilidade da tela de origem.
 """
+from urllib.parse import urlencode
+
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import JsonResponse
@@ -76,7 +78,21 @@ def _pessoas(user, termo):
             for u in User.objects.filter(filtro | nome).select_related('sector').order_by('-is_active', 'first_name')[:LIMITE]]
 
 
-GRUPOS = [('Chamados', _chamados), ('Comunicados', _comunicados), ('Facilitador', _facilitador), ('Pessoas', _pessoas)]
+def _contatos(user, termo):
+    """Quem resolve o assunto no ADM ("férias", "fibra"): pelo que a pessoa faz, não só pelo nome."""
+    from contatos_adm.carga import norm
+    from contatos_adm.views import montar
+
+    contexto = montar(user)
+    pessoas = contexto['supervisao'] + [c for s in contexto['setores'] for c in s.pessoas]
+    palavras = norm(termo).split()
+    return [{'titulo': c.nome, 'sub': ' · '.join(x for x in (c.cargo, c.setor.nome) if x),
+             'url': f"{reverse('contatos_adm:inicio')}?{urlencode({'q': c.nome})}", 'icone': 'fas fa-address-book'}
+            for c in pessoas if palavras and all(p in c.busca for p in palavras)][:LIMITE]
+
+
+GRUPOS = [('Chamados', _chamados), ('Comunicados', _comunicados), ('Contatos do ADM', _contatos),
+          ('Facilitador', _facilitador), ('Pessoas', _pessoas)]
 
 
 @login_required

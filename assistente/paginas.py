@@ -127,6 +127,8 @@ PAGINAS = (
            'simulador simular simulacao comissao meta'),
     Pagina('power_bi:list', 'Power BI', 'Painéis de resultados.', 'power painel indicador resultado dashboard relatorio'),
     Pagina('power_bi:goals_list', 'Metas comerciais', 'Metas de venda por pilar.', 'meta comercial venda pilar objetivo'),
+    Pagina('contatos_adm:inicio', 'Contatos do ADM', 'Quem resolve cada assunto no administrativo.',
+           'contato contatos adm responsavel quem cuida falar setor supervisor dp rh financeiro marketing compras'),
     Pagina('facilitador:inicio', 'Facilitador', 'Links e atalhos úteis do dia a dia.', 'facilitador link atalho ferramenta sistema'),
     Pagina('tasks_dashboard', 'Tarefas', 'Tarefas atribuídas a você.', 'tarefa pendencia atividade fazer'),
     Pagina('help_tutorials', 'Ajuda e tutoriais', 'Tutoriais de uso do portal.', 'ajuda tutorial duvida usar manual portal'),
