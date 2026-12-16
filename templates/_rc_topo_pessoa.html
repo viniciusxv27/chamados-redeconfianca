@@ -1,0 +1,6 @@
+{% comment %}Foto (ou iniciais) de quem está logado, no topo das telas com o visual da home.{% endcomment %}
+<span class="rc-hero-avatar w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden">
+    {% if user.profile_picture %}<img src="{{ user.profile_picture.url }}" alt="" class="w-full h-full object-cover">
+    {% elif user.avatar %}<img src="{{ user.avatar.url }}" alt="" class="w-full h-full object-cover">
+    {% else %}<span class="font-bold text-xl" aria-hidden="true">{{ user.first_name.0 }}{{ user.last_name.0 }}</span>{% endif %}
+</span>

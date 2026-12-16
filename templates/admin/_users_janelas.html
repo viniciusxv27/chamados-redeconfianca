@@ -1,0 +1,153 @@
+{% comment %}Janelas de /users/manage/users/: importar, senha, foto e apagar. Só aparecem para quem pode usar.{% endcomment %}
+{% if can_edit_users %}
+<div id="importModal" class="rt-janela hidden" role="dialog" aria-modal="true" aria-labelledby="importTitulo">
+    <form method="post" action="{% url 'import_users_excel' %}" enctype="multipart/form-data" class="rt-janela-cartao p-5 sm:p-6">
+        {% csrf_token %}
+        <div class="flex items-center gap-3 mb-4">
+            <span class="rc-secao-icone bg-blue-600"><i class="fas fa-file-import" aria-hidden="true"></i></span>
+            <h2 id="importTitulo" class="text-lg font-bold text-gray-900 flex-1">Importar Usuários</h2>
+            <button type="button" onclick="toggleImportModal()" class="rt-fechar" aria-label="Fechar"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </div>
+        <label for="excel_file" class="rt-rotulo">Arquivo Excel</label>
+        <input type="file" id="excel_file" name="excel_file" accept=".xlsx,.xls" required class="rt-campo">
+        <p class="rt-ajuda">Formatos aceitos: .xlsx, .xls</p>
+        <div class="my-4 p-4 bg-blue-50 rounded-2xl">
+            <p class="text-sm font-semibold text-blue-900 mb-1.5">Instruções</p>
+            <ul class="text-sm text-blue-800 space-y-1 list-disc pl-4">
+                <li>Use a planilha exportada como modelo</li>
+                <li>Usuários existentes serão atualizados</li>
+                <li>Novos usuários receberão senha padrão: 123456</li>
+                <li>Email é obrigatório para cada usuário</li>
+            </ul>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" onclick="toggleImportModal()" class="rt-botao rt-leve">Cancelar</button>
+            <button type="submit" class="rt-botao rt-forte"><i class="fas fa-upload" aria-hidden="true"></i>Importar</button>
+        </div>
+    </form>
+</div>
+
+<div id="importColaboradoresModal" class="rt-janela hidden" role="dialog" aria-modal="true" aria-labelledby="importColabTitulo">
+    <form method="post" action="{% url 'import_colaboradores_csv' %}" enctype="multipart/form-data" class="rt-janela-cartao p-5 sm:p-6">
+        {% csrf_token %}
+        <div class="flex items-center gap-3 mb-4">
+            <span class="rc-secao-icone bg-purple-600"><i class="fas fa-users" aria-hidden="true"></i></span>
+            <h2 id="importColabTitulo" class="text-lg font-bold text-gray-900 flex-1">Importar Colaboradores</h2>
+            <button type="button" onclick="toggleImportColaboradoresModal()" class="rt-fechar" aria-label="Fechar"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </div>
+        <label for="csv_file" class="rt-rotulo">Arquivo CSV</label>
+        <input type="file" id="csv_file" name="csv_file" accept=".csv" required class="rt-campo">
+        <p class="rt-ajuda">Formato aceito: .csv (separado por ponto e vírgula)</p>
+        <div class="my-4 p-4 bg-purple-50 rounded-2xl">
+            <p class="text-sm font-semibold text-purple-900 mb-1.5">Instruções</p>
+            <ul class="text-sm text-purple-800 space-y-1 list-disc pl-4">
+                <li>O nome do colaborador é usado como chave</li>
+                <li>Apenas usuários existentes serão atualizados</li>
+                <li>Campos: Colaborador, Cargo, Data Nasc., CPF, PIS, Admissão, etc.</li>
+                <li>Campos não preenchidos serão ignorados</li>
+            </ul>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" onclick="toggleImportColaboradoresModal()" class="rt-botao rt-leve">Cancelar</button>
+            <button type="submit" class="rt-botao rt-forte"><i class="fas fa-upload" aria-hidden="true"></i>Importar</button>
+        </div>
+    </form>
+</div>
+
+<div id="changePasswordModal" class="rt-janela hidden" role="dialog" aria-modal="true" aria-labelledby="senhaTitulo">
+    <form id="changePasswordForm" method="post" class="rt-janela-cartao p-5 sm:p-6">
+        {% csrf_token %}
+        <div class="flex items-center gap-3 mb-4">
+            <span class="rc-secao-icone bg-yellow-600"><i class="fas fa-key" aria-hidden="true"></i></span>
+            <div class="flex-1 min-w-0">
+                <h2 id="senhaTitulo" class="text-lg font-bold text-gray-900">Alterar Senha</h2>
+                <p class="text-sm text-gray-600 truncate">de <strong id="userNameDisplay"></strong></p>
+            </div>
+            <button type="button" onclick="closeChangePasswordModal()" class="rt-fechar" aria-label="Fechar"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </div>
+        <div class="space-y-3">
+            <div><label for="new_password" class="rt-rotulo">Nova Senha</label>
+                <input type="password" id="new_password" name="new_password" required minlength="6" autocomplete="new-password" aria-describedby="senhaErro" class="rt-campo"></div>
+            <div><label for="confirm_password" class="rt-rotulo">Confirmar Nova Senha</label>
+                <input type="password" id="confirm_password" name="confirm_password" required minlength="6" autocomplete="new-password" aria-describedby="senhaErro" class="rt-campo"></div>
+        </div>
+        <p id="senhaErro" role="alert" class="hidden mt-3 text-sm text-red-700 font-medium"></p>
+        <div class="my-4 p-4 bg-yellow-50 rounded-2xl">
+            <ul class="text-sm text-yellow-800 space-y-1 list-disc pl-4">
+                <li>A senha deve ter no mínimo 6 caracteres</li>
+                <li>O portal não envia a senha nova: avise a pessoa</li>
+            </ul>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" onclick="closeChangePasswordModal()" class="rt-botao rt-leve">Cancelar</button>
+            <button type="submit" class="rt-botao rt-forte"><i class="fas fa-key" aria-hidden="true"></i>Alterar Senha</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+{% if can_change_photos %}
+<div id="photoModal" class="rt-janela hidden" role="dialog" aria-modal="true" aria-labelledby="fotoTitulo">
+    <div class="rt-janela-cartao p-5 sm:p-6">
+        <div class="flex items-center gap-3 mb-4">
+            <span class="rc-secao-icone bg-purple-600"><i class="fas fa-camera" aria-hidden="true"></i></span>
+            <div class="flex-1 min-w-0">
+                <h2 id="fotoTitulo" class="text-lg font-bold text-gray-900">Foto de Perfil</h2>
+                <p class="text-sm text-gray-600 truncate">de <strong id="photoUserNameDisplay"></strong></p>
+            </div>
+            <button type="button" onclick="closePhotoModal()" class="rt-fechar" aria-label="Fechar"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </div>
+        <div class="flex flex-col items-center mb-4">
+            <div id="photoPreviewWrapper" class="w-32 h-32 rounded-full bg-gray-100 border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden mb-3">
+                <i id="photoPreviewPlaceholder" class="fas fa-user text-4xl text-gray-400" aria-hidden="true"></i>
+                <img id="photoPreview" src="" alt="Pré-visualização" class="w-32 h-32 object-cover hidden">
+            </div>
+            <input type="file" id="photoInput" accept="image/*" class="sr-only">
+            <label for="photoInput" class="rt-botao rt-leve cursor-pointer"><i class="fas fa-image" aria-hidden="true"></i>Escolher imagem</label>
+            <p class="rt-ajuda">JPG, PNG ou WEBP · até 8 MB</p>
+        </div>
+        <div id="photoError" role="alert" class="hidden mb-4 rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"></div>
+        <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" onclick="closePhotoModal()" class="rt-botao rt-leve">Cancelar</button>
+            <button type="button" id="photoSubmitBtn" onclick="submitUserPhoto()" disabled class="rt-botao rt-forte"><i class="fas fa-upload" aria-hidden="true"></i>Salvar Foto</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if can_delete_users %}
+{% comment %}Apagar usuário: mostra o que vai junto antes de confirmar.{% endcomment %}
+<div id="deleteUserModal" class="rt-janela hidden" role="dialog" aria-modal="true" aria-labelledby="deleteUserTitle">
+    <form id="deleteUserForm" method="post" class="rt-janela-cartao p-5 sm:p-6">
+        {% csrf_token %}
+        <div class="flex items-center gap-3 mb-4">
+            <span class="rc-secao-icone bg-red-600"><i class="fas fa-trash-alt" aria-hidden="true"></i></span>
+            <h2 id="deleteUserTitle" class="text-lg font-bold text-gray-900 flex-1">Apagar usuário</h2>
+            <button type="button" onclick="closeDeleteUserModal()" class="rt-fechar" aria-label="Fechar"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </div>
+        <div class="space-y-4">
+            <p class="text-sm text-gray-700">Você vai apagar <strong id="deleteUserName"></strong> do portal. <strong>Não dá para desfazer.</strong></p>
+            <p id="deleteUserLoading" role="status" class="text-sm text-gray-600"><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>Conferindo o que vai junto…</p>
+            <div id="deleteUserBlocked" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
+                <p class="font-semibold mb-1"><i class="fas fa-lock mr-1" aria-hidden="true"></i>Este usuário não pode ser apagado</p>
+                <p class="mb-1">Há registros que dependem dele:</p>
+                <ul id="deleteUserBlockedList" class="list-disc ml-5 space-y-0.5"></ul>
+                <p class="mt-2">Desative o usuário na edição do cadastro: o acesso some e o histórico continua.</p>
+            </div>
+            <div id="deleteUserImpact" class="hidden">
+                <p class="text-sm text-gray-600 mb-1">Também serão apagados:</p>
+                <ul id="deleteUserImpactList" class="text-sm text-gray-700 list-disc ml-5 space-y-0.5 max-h-40 overflow-y-auto"></ul>
+            </div>
+            <div id="deleteUserConfirmBox" class="hidden">
+                <label for="deleteUserConfirm" class="rt-rotulo">Para confirmar, digite o usuário <strong id="deleteUserUsername" class="font-mono"></strong>:</label>
+                <input type="text" id="deleteUserConfirm" name="confirmacao" autocomplete="off" class="rt-campo font-mono">
+            </div>
+            <p class="text-xs text-gray-600">Prefere manter o histórico? <a id="deleteUserEditLink" href="#" class="underline font-semibold">Desative o usuário</a> em vez de apagar.</p>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2 mt-5">
+            <button type="button" onclick="closeDeleteUserModal()" class="rt-botao rt-leve">Cancelar</button>
+            <button type="submit" id="deleteUserSubmit" disabled class="rt-botao bg-red-600 text-white hover:bg-red-700"><i class="fas fa-trash-alt" aria-hidden="true"></i>Apagar definitivamente</button>
+        </div>
+    </form>
+</div>
+{% endif %}

@@ -1,0 +1,64 @@
+{% comment %}
+Peças das telas no visual da home (15/12/2026): usuários, ajuda e configurações. Só CSS, por cima de _rc_animacoes.html.
+Tema escuro pelas variáveis de tema-escuro.css; sem movimento com prefers-reduced-motion.
+{% endcomment %}
+{% include '_rc_animacoes.html' %}
+<style>
+    .rt-campo { width: 100%; min-height: 2.75rem; padding: .55rem .8rem; border-radius: .85rem; border: 1px solid #d1d5db; background-color: #fff; font-size: .875rem; color: #111827; }
+    .rt-campo:focus { outline: none; border-color: #ea580c; box-shadow: 0 0 0 3px rgba(251, 146, 60, .35); }
+    html.dark .rt-campo { background-color: var(--tema-superficie-3); border-color: var(--tema-borda); color: var(--tema-texto); }
+    .rt-campo-busca { padding-left: 2.6rem; }
+    .rt-rotulo { display: block; font-size: .78rem; font-weight: 600; color: #374151; margin-bottom: .3rem; }
+    html.dark .rt-rotulo { color: var(--tema-texto-2); }
+    .rt-ajuda { font-size: .75rem; color: #6b7280; margin-top: .3rem; }
+    html.dark .rt-ajuda { color: var(--tema-texto-2); }
+
+    .rt-botao { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; padding: .5rem 1.1rem; border-radius: .85rem; font-size: .875rem; font-weight: 600; transition: background-color .15s ease, box-shadow .15s ease; }
+    .rt-botao[disabled] { opacity: .5; cursor: not-allowed; }
+    .rt-forte { background: #c2410c; color: #fff; }
+    .rt-forte:not([disabled]):hover { background: #9a3412; }
+    .rt-leve { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+    .rt-leve:hover { background: #f3f4f6; }
+    .rt-perigo { background: #fff; color: #b91c1c; border: 1px solid #fecaca; }
+    .rt-perigo:hover { background: #fef2f2; }
+    html.dark .rt-leve, html.dark .rt-perigo { background: var(--tema-superficie-3); border-color: var(--tema-borda); color: var(--tema-texto); }
+    html.dark .rt-perigo { color: #fca5a5; }
+    html.dark .rt-leve:hover, html.dark .rt-perigo:hover { background: var(--tema-superficie-2); }
+    .rt-selo { display: inline-flex; align-items: center; gap: .35rem; padding: .18rem .6rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+    .rt-selo i { font-size: .62rem; }
+
+    /* Números do topo: o ligado fica mais claro e com contorno. */
+    .rt-numero { text-align: left; }
+    .rt-numero[aria-pressed="true"] { background: rgba(255, 255, 255, .34); box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+
+    /* Ferramentas em fila: rola de lado no celular em vez de empilhar. */
+    .rt-ferramenta { display: inline-flex; align-items: center; gap: .55rem; min-height: 2.75rem; padding: .45rem .95rem .45rem .5rem; border-radius: .9rem; border: 1px solid #e5e7eb; background: #fff; font-size: .84rem; font-weight: 600; color: #374151; white-space: nowrap; transition: border-color .15s ease, background-color .15s ease; }
+    .rt-ferramenta:hover { border-color: #fdba74; background: #fff7ed; }
+    .rt-ferramenta > span { width: 1.9rem; height: 1.9rem; border-radius: .65rem; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; }
+    html.dark .rt-ferramenta { background: var(--tema-superficie); border-color: var(--tema-borda); color: var(--tema-texto); }
+    html.dark .rt-ferramenta:hover { background: var(--tema-superficie-2); border-color: rgba(249, 115, 22, .5); }
+
+    /* Janelas */
+    .rt-janela { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(15, 23, 42, .55); }
+    .rt-janela.hidden { display: none; }
+    .rt-janela-cartao { width: 100%; max-width: 30rem; max-height: calc(100vh - 2rem); overflow-y: auto; border-radius: 1.4rem; background: #fff; box-shadow: 0 30px 60px -25px rgba(15, 23, 42, .6); animation: rc-surge .3s cubic-bezier(.2, .8, .2, 1); }
+    html.dark .rt-janela-cartao { background: var(--tema-superficie); }
+    .rt-fechar { width: 2.5rem; height: 2.5rem; border-radius: .8rem; display: inline-flex; align-items: center; justify-content: center; color: #6b7280; flex-shrink: 0; }
+    .rt-fechar:hover { background: #f3f4f6; color: #111827; }
+    html.dark .rt-fechar { color: var(--tema-texto-2); }
+    html.dark .rt-fechar:hover { background: var(--tema-superficie-2); color: var(--tema-texto); }
+
+    /* Perguntas que abrem: <details> de verdade, funciona sem JS. */
+    .rt-dobra > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .75rem; min-height: 3rem; padding: .75rem 1rem; border-radius: .9rem; font-weight: 600; font-size: .9rem; color: #111827; }
+    .rt-dobra > summary::-webkit-details-marker { display: none; }
+    .rt-dobra > summary:hover { background: #fff7ed; }
+    .rt-dobra > summary .rt-seta { margin-left: auto; color: #9ca3af; transition: transform .2s ease; }
+    .rt-dobra[open] > summary .rt-seta { transform: rotate(180deg); }
+    html.dark .rt-dobra > summary { color: var(--tema-texto); }
+    html.dark .rt-dobra > summary:hover { background: var(--tema-superficie-2); }
+
+    .rt-tela :is(a, button, select, summary):focus-visible, .rt-janela :is(a, button, select):focus-visible { outline: 3px solid #fb923c; outline-offset: 2px; }
+    .rt-tela .rc-hero :is(a, button):focus-visible { outline-color: #fff; }
+    .rt-tela [id] { scroll-margin-top: 6rem; }
+    @media (prefers-reduced-motion: reduce) { .rt-botao, .rt-ferramenta, .rt-seta { transition: none !important; } .rt-janela-cartao { animation: none; } }
+</style>

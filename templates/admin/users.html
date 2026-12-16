@@ -2,932 +2,199 @@
 
 {% block title %}Gerenciar Usuários{% endblock %}
 
+{% block extra_css %}
+{% include '_rc_telas.html' %}
+{% include 'admin/_users_estilo.html' %}
+{% endblock %}
+
 {% block content %}
-<div class="min-h-screen bg-gray-50">
-    <!-- Header -->
-    <div class="bg-white shadow-sm border-b border-gray-200 mb-6">
-        <div class="px-6 py-4">
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-                    <h1 class="text-2xl font-bold text-gray-900">Gerenciar Usuários</h1>
-                    <p class="text-gray-600 mt-1">Gerencie todos os usuários do sistema</p>
+{% comment %}
+Visual da home (15/12/2026): topo com números que filtram, ferramentas numa fila, filtros e a lista. A mesma marcação
+vira cartão no celular e linha no computador. Permissões, botões e janelas são os de antes.
+{% endcomment %}
+<div class="max-w-7xl mx-auto rt-tela" id="usuariosTela">
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-4">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7">
+            <div class="flex flex-col lg:flex-row lg:items-center gap-4">
+                <div class="flex items-center gap-4 min-w-0 flex-1">
+                    {% include '_rc_topo_pessoa.html' %}
+                    <div class="min-w-0">
+                        <h1 class="text-2xl sm:text-3xl font-bold leading-tight">Gerenciar Usuários</h1>
+                        <p class="text-sm font-medium">{{ total_users_count }} pessoa{{ total_users_count|pluralize }} em {{ sectors|length }} setor{{ sectors|length|pluralize:"es" }}</p>
+                    </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-3">
-                    {% if user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
-                    <a href="{% url 'power_bi:manage' %}" class="bg-gray-800 text-white px-4 py-2 rounded-lg hover:bg-gray-900 transition-colors flex items-center">
-                        <i class="fas fa-chart-line mr-2"></i>
-                        Power BI
-                    </a>
-                    <a href="{% url 'power_bi:manage_goals' %}" class="bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors flex items-center">
-                        <i class="fas fa-bullseye mr-2"></i>
-                        Metas
-                    </a>
-                    {% endif %}
-                    {% if can_edit_users %}
-                    <button onclick="toggleImportColaboradoresModal()" class="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors flex items-center">
-                        <i class="fas fa-users mr-2"></i>
-                        Importar Colaboradores
-                    </button>
-                    <button onclick="toggleImportModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center">
-                        <i class="fas fa-file-import mr-2"></i>
-                        Importar Excel
-                    </button>
-                    {% endif %}
-                    <a href="{% url 'export_users_excel' %}" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center">
-                        <i class="fas fa-file-excel mr-2"></i>
-                        Exportar Excel
-                    </a>
-                    {% if user.hierarchy == 'ADMIN' or user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
-                    <a href="{% url 'manage_sessions' %}" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
-                        <i class="fas fa-desktop mr-2"></i>
-                        Sessões Ativas
-                    </a>
-                    {% endif %}
-                    {% if user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
-                    <a href="{% url 'manage_required_documents' %}" class="bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700 transition-colors flex items-center">
-                        <i class="fas fa-file-signature mr-2"></i>
-                        Documentos
-                    </a>
-                    {% endif %}
-                    {% if pode_ver_hc %}
-                    <a href="{% url 'hc' %}" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
-                       title="Conferir o quadro de cada loja no mês">
-                        <i class="fas fa-sitemap mr-2"></i>
-                        Quadro do mês (HC)
-                    </a>
-                    {% endif %}
-                    <a href="{% url 'pre_register_user' %}" class="bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 transition-colors flex items-center">
-                        <i class="fas fa-user-clock mr-2"></i>
-                        Pré-cadastro
-                    </a>
-                    <a href="{% url 'create_user' %}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors flex items-center">
-                        <i class="fas fa-plus mr-2"></i>
-                        Novo Usuário
-                    </a>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{% url 'export_users_excel' %}" class="rc-hero-acao rounded-xl px-4 min-h-[2.75rem] inline-flex items-center gap-2 font-semibold text-sm"><i class="fas fa-file-excel" aria-hidden="true"></i>Exportar Excel</a>
+                    <a href="{% url 'pre_register_user' %}" class="rc-hero-acao rounded-xl px-4 min-h-[2.75rem] inline-flex items-center gap-2 font-semibold text-sm"><i class="fas fa-user-clock" aria-hidden="true"></i>Pré-cadastro</a>
+                    <a href="{% url 'create_user' %}" class="inline-flex items-center gap-2 px-5 min-h-[2.75rem] rounded-xl bg-white text-orange-700 font-semibold text-sm shadow hover:shadow-md transition-shadow"><i class="fas fa-plus" aria-hidden="true"></i>Novo Usuário</a>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <!-- Stats Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center">
-                <div class="p-3 bg-blue-100 rounded-lg">
-                    <i class="fas fa-users text-blue-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <h3 class="text-lg font-semibold text-gray-900">{{ total_users_count }}</h3>
-                    <p class="text-gray-600 text-sm">Total de Usuários</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center">
-                <div class="p-3 bg-green-100 rounded-lg">
-                    <i class="fas fa-user-check text-green-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <h3 class="text-lg font-semibold text-gray-900">{{ active_users_count }}</h3>
-                    <p class="text-gray-600 text-sm">Usuários Ativos</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center">
-                <div class="p-3 bg-yellow-100 rounded-lg">
-                    <i class="fas fa-user-tie text-yellow-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <h3 class="text-lg font-semibold text-gray-900">{{ sectors.count }}</h3>
-                    <p class="text-gray-600 text-sm">Setores</p>
-                </div>
-            </div>
-        </div>
-        
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center">
-                <div class="p-3 bg-purple-100 rounded-lg">
-                    <i class="fas fa-crown text-purple-600 text-xl"></i>
-                </div>
-                <div class="ml-4">
-                    <h3 class="text-lg font-semibold text-gray-900">
-                        {{ superadmin_count }}
-                    </h3>
-                    <p class="text-gray-600 text-sm">Administradores</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Filters -->
-    <div class="bg-white rounded-xl shadow-sm p-6 mb-6">
-        <div class="flex flex-wrap items-center gap-4">
-            <div class="flex-1 min-w-64">
-                <input type="text" id="searchUsers" placeholder="Buscar por nome, login, email ou setor..." class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-            </div>
-            <select id="filterSector" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-                <option value="">Todos os Setores</option>
-                {% for sector in sectors %}
-                    <option value="{{ sector.id }}">{{ sector.name }}</option>
+            <div class="grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 mt-5" role="group" aria-label="Filtros rápidos">
+                {% for c in cartoes %}
+                <button type="button" data-us-cartao data-campo="{{ c.campo }}" data-valor="{{ c.valor }}" aria-pressed="false" style="--i: {{ forloop.counter }}"
+                        class="rt-numero rc-hero-acao rc-sobe rounded-2xl px-3 sm:px-4 py-2 sm:py-3 block">
+                    <span class="block text-2xl font-bold leading-tight">{{ c.n }}</span>
+                    <span class="text-xs sm:text-sm font-medium"><i class="fas {{ c.icone }} mr-1 hidden sm:inline-block" aria-hidden="true"></i>{{ c.rotulo }}</span>
+                </button>
                 {% endfor %}
-            </select>
-            <select id="filterHierarchy" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-                <option value="">Todas as Hierarquias</option>
-                <option value="PADRAO">Padrão</option>
-                <option value="SUPERVISOR">Supervisor</option>
-                <option value="ADMINISTRATIVO">Administrativo</option>
-                <option value="ADMIN">Administração</option>
-                <option value="SUPERADMIN">Superadmin</option>
-            </select>
-            <select id="filterStatus" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-                <option value="">Todos os Status</option>
-                <option value="ativo">Ativos</option>
-                <option value="inativo">Inativos</option>
-                <option value="afastado">Afastados</option>
-                <option value="ferias">Férias</option>
-            </select>
+            </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Users Table -->
-    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead class="bg-gray-50 border-b border-gray-200">
-                    <tr>
-                        <th class="text-left py-3 px-6 font-semibold text-gray-900">Usuário</th>
-                        <th class="text-left py-3 px-6 font-semibold text-gray-900">Email</th>
-                        <th class="text-left py-3 px-6 font-semibold text-gray-900">Setor</th>
-                        <th class="text-left py-3 px-6 font-semibold text-gray-900">Hierarquia</th>
-                        <th class="text-left py-3 px-6 font-semibold text-gray-900">Saldo C$</th>
-                        <th class="text-left py-3 px-6 font-semibold text-gray-900">Status</th>
-                        <th class="text-center py-3 px-6 font-semibold text-gray-900">Ações</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200" id="usersTableBody">
-                    {% for user_item in users %}
-                    <tr class="hover:bg-gray-50 transition-colors user-row" 
-                        data-sector="{{ user_item.sector.id|default:'' }}" 
-                        data-hierarchy="{{ user_item.hierarchy }}"
-                        data-status="{{ user_item.status|lower|default:'ativo' }}"
-                        data-search="{{ user_item.full_name|lower }} {{ user_item.username|lower }} {{ user_item.email|lower }} {{ user_item.sector.name|default:''|lower }}">
-                        <td class="py-4 px-6">
-                            <div class="flex items-center">
-                                {% comment %}
-                                Sem permissão o avatar é só um avatar: um botão que sempre
-                                responde "não pode" seria um convite frustrante.
-                                {% endcomment %}
-                                <{% if can_change_photos %}button type="button"
-                                        onclick="openPhotoModal({{ user_item.id }}, '{{ user_item.full_name|escapejs }}')"
-                                        title="Alterar foto de {{ user_item.full_name }}"
-                                        class="group relative w-10 h-10 rounded-full mr-3 flex-shrink-0 focus:outline-none focus:ring-2 focus:ring-primary"{% else %}span
-                                        class="relative w-10 h-10 rounded-full mr-3 flex-shrink-0 inline-block"{% endif %}>
-                                    {% if user_item.profile_picture %}
-                                        <img src="{{ user_item.profile_picture.url }}"
-                                             alt="{{ user_item.full_name }}"
-                                             id="userPhoto{{ user_item.id }}"
-                                             class="w-10 h-10 rounded-full object-cover">
-                                    {% else %}
-                                        <span id="userPhoto{{ user_item.id }}"
-                                              class="w-10 h-10 bg-gray-500 rounded-full flex items-center justify-center">
-                                            <i class="fas fa-user text-white"></i>
-                                        </span>
-                                    {% endif %}
-                                    {% if can_change_photos %}
-                                    <span class="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                        <i class="fas fa-camera text-white text-xs"></i>
-                                    </span>
-                                    {% endif %}
-                                </{% if can_change_photos %}button{% else %}span{% endif %}>
-                                <div>
-                                    <div class="font-semibold text-gray-900">{{ user_item.full_name|colab:user_item }}</div>
-                                    <div class="text-sm text-gray-500">{{ user_item.phone|default:"Sem telefone" }}</div>
-                                </div>
-                            </div>
-                        </td>
-                        <td class="py-4 px-6 text-gray-900">{{ user_item.email }}</td>
-                        <td class="py-4 px-6">
-                            {% if user_item.sector %}
-                                <span class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">
-                                    {{ user_item.sector.name }}
-                                </span>
-                            {% else %}
-                                <span class="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-sm">
-                                    Sem setor
-                                </span>
+    {% if pode_ver_hc or can_edit_users or user.hierarchy == 'ADMIN' or user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
+    <nav class="us-ferramentas flex lg:flex-wrap gap-2 mb-4 overflow-x-auto lg:overflow-visible" aria-label="Ferramentas de usuários">
+        {% if pode_ver_hc %}
+        <a href="{% url 'hc' %}" class="rt-ferramenta" title="Conferir o quadro de cada loja no mês"><span class="bg-indigo-100 text-indigo-700"><i class="fas fa-sitemap" aria-hidden="true"></i></span>Quadro do mês (HC)</a>
+        {% endif %}
+        {% if user.hierarchy == 'ADMIN' or user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
+        <a href="{% url 'manage_sessions' %}" class="rt-ferramenta"><span class="bg-sky-100 text-sky-700"><i class="fas fa-desktop" aria-hidden="true"></i></span>Sessões Ativas</a>
+        {% endif %}
+        {% if user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
+        <a href="{% url 'manage_required_documents' %}" class="rt-ferramenta"><span class="bg-teal-100 text-teal-700"><i class="fas fa-file-signature" aria-hidden="true"></i></span>Documentos</a>
+        {% endif %}
+        {% if can_edit_users %}
+        <button type="button" onclick="toggleImportModal()" class="rt-ferramenta"><span class="bg-blue-100 text-blue-700"><i class="fas fa-file-import" aria-hidden="true"></i></span>Importar Excel</button>
+        <button type="button" onclick="toggleImportColaboradoresModal()" class="rt-ferramenta"><span class="bg-purple-100 text-purple-700"><i class="fas fa-users" aria-hidden="true"></i></span>Importar Colaboradores</button>
+        {% endif %}
+        {% if user.hierarchy == 'SUPERADMIN' or user.is_superuser %}
+        <a href="{% url 'power_bi:manage_goals' %}" class="rt-ferramenta"><span class="bg-emerald-100 text-emerald-700"><i class="fas fa-bullseye" aria-hidden="true"></i></span>Metas</a>
+        <a href="{% url 'power_bi:manage' %}" class="rt-ferramenta"><span class="bg-amber-100 text-amber-700"><i class="fas fa-chart-line" aria-hidden="true"></i></span>Power BI</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+
+    <section class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 mb-4" aria-label="Buscar e filtrar">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[2fr_1fr_1fr_1fr] gap-3">
+            <div class="col-span-2 sm:col-span-3 lg:col-span-1">
+                <label class="rt-rotulo" for="searchUsers">Buscar</label>
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true"></i>
+                    <input type="search" id="searchUsers" placeholder="Nome, login, e-mail, telefone ou setor" autocomplete="off" class="rt-campo rt-campo-busca">
+                </div>
+            </div>
+            <div class="col-span-2 sm:col-span-1"><label class="rt-rotulo" for="filterSector">Setor</label>
+                <select id="filterSector" class="rt-campo">
+                    <option value="">Todos os Setores</option>
+                    {% for sector in sectors %}<option value="{{ sector.id }}">{{ sector.name }}</option>{% endfor %}
+                </select></div>
+            <div><label class="rt-rotulo" for="filterHierarchy">Hierarquia</label>
+                <select id="filterHierarchy" class="rt-campo">
+                    <option value="">Todas as Hierarquias</option>
+                    {% for valor, rotulo in hierarquias %}<option value="{{ valor }}">{{ rotulo }}</option>{% endfor %}
+                </select></div>
+            <div><label class="rt-rotulo" for="filterStatus">Situação</label>
+                <select id="filterStatus" class="rt-campo">
+                    <option value="">Todos os Status</option>
+                    <option value="ativo">Ativos</option>
+                    <option value="inativo">Inativos</option>
+                    <option value="afastado">Afastados</option>
+                    <option value="ferias">Férias</option>
+                </select></div>
+        </div>
+    </section>
+
+    <section class="bg-white rounded-2xl border border-gray-100 shadow-sm" aria-label="Lista de usuários">
+        <div class="px-4 sm:px-5 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600">
+            <p aria-live="polite"><strong class="text-gray-900" id="usQuantos">{{ total_users_count }}</strong> <span id="usRotulo">usuário{{ total_users_count|pluralize }}</span></p>
+            <button type="button" id="usLimpar" class="hidden font-semibold text-orange-700 hover:underline min-h-[2rem]"><i class="fas fa-times mr-1" aria-hidden="true"></i>Limpar filtros</button>
+        </div>
+        <div class="us-cabecalho" aria-hidden="true"><span>Usuário</span><span>Setor</span><span>Hierarquia</span><span class="text-right">Saldo C$</span><span>Situação</span><span class="text-right">Ações</span></div>
+        <ul id="usersTableBody" class="divide-y divide-gray-100">
+            {% for user_item in users %}
+            <li class="us-linha user-row"
+                data-sector="{{ user_item.sector.id|default:'' }}"
+                data-hierarchy="{{ user_item.hierarchy }}"
+                data-status="{{ user_item.status|lower|default:'ativo' }}"
+                data-search="{{ user_item.full_name|lower }} {{ user_item.username|lower }} {{ user_item.email|lower }} {{ user_item.phone|default:'' }} {{ user_item.sector.name|default:''|lower }}">
+                <div class="us-quem">
+                    {% comment %}
+                    Sem permissão o avatar é só um avatar: um botão que sempre
+                    responde "não pode" seria um convite frustrante.
+                    {% endcomment %}
+                    <{% if can_change_photos %}button type="button"
+                            onclick="openPhotoModal({{ user_item.id }}, '{{ user_item.full_name|escapejs }}')"
+                            title="Alterar foto de {{ user_item.full_name }}" aria-label="Alterar foto de {{ user_item.full_name }}"
+                            class="group relative us-foto"{% else %}span class="relative us-foto"{% endif %}>
+                        {% if user_item.profile_picture %}
+                        <img src="{{ user_item.profile_picture.url }}" alt="" loading="lazy" id="userPhoto{{ user_item.id }}" class="us-foto-img">
+                        {% else %}
+                        <span id="userPhoto{{ user_item.id }}" class="us-foto-img us-iniciais" aria-hidden="true">{{ user_item.first_name.0|default:"?" }}{{ user_item.last_name.0 }}</span>
+                        {% endif %}
+                        {% if can_change_photos %}<span class="us-foto-troca" aria-hidden="true"><i class="fas fa-camera"></i></span>{% endif %}
+                    </{% if can_change_photos %}button{% else %}span{% endif %}>
+                    <div class="min-w-0">
+                        <p class="font-semibold text-gray-900 truncate">{{ user_item.full_name|colab:user_item }}</p>
+                        <p class="text-xs text-gray-600 truncate" title="{{ user_item.email }}">{{ user_item.email }}</p>
+                        <p class="text-xs text-gray-500 truncate">{{ user_item.phone|default:"Sem telefone" }}</p>
+                    </div>
+                </div>
+                <div class="us-setor">
+                    {% if user_item.sector %}<span class="text-sm text-gray-700 leading-snug line-clamp-2" title="{{ user_item.sector.name }}">{{ user_item.sector.name }}</span>
+                    {% else %}<span class="text-sm text-gray-500">Sem setor</span>{% endif %}
+                </div>
+                <div class="us-hierarquia">
+                    {% if user_item.hierarchy == 'SUPERADMIN' %}<span class="rt-selo bg-purple-100 text-purple-800"><i class="fas fa-crown" aria-hidden="true"></i>Superadmin</span>
+                    {% elif user_item.hierarchy == 'ADMIN' %}<span class="rt-selo bg-yellow-100 text-yellow-800"><i class="fas fa-user-shield" aria-hidden="true"></i>Administração</span>
+                    {% elif user_item.hierarchy == 'SUPERVISOR' %}<span class="rt-selo bg-blue-100 text-blue-800"><i class="fas fa-user-tie" aria-hidden="true"></i>Supervisor</span>
+                    {% elif user_item.hierarchy == 'ADMINISTRATIVO' %}<span class="rt-selo bg-red-100 text-red-800"><i class="fas fa-user-tie" aria-hidden="true"></i>Administrativo</span>
+                    {% else %}<span class="rt-selo bg-gray-100 text-gray-800"><i class="fas fa-user" aria-hidden="true"></i>Padrão</span>{% endif %}
+                </div>
+                <div class="us-saldo">
+                    {% if user.hierarchy != 'PADRAO' and user.hierarchy != 'ADMINISTRATIVO' and user.hierarchy != 'SUPERVISOR' %}
+                    <span class="font-semibold text-green-700 text-sm whitespace-nowrap">C$ {{ user_item.balance_cs }}</span>
+                    {% else %}<span class="text-gray-500 text-sm us-so-linha">-</span>{% endif %}
+                </div>
+                <div class="us-situacao">
+                    {% if user_item.status == 'AFASTADO' %}
+                    <span class="rt-selo bg-amber-100 text-amber-800" title="{{ user_item.leave_reason }}"><i class="fas fa-user-clock" aria-hidden="true"></i>Afastado</span>
+                    {% if user_item.leave_return_date %}<p class="text-xs text-amber-700 mt-1">Retorno: {{ user_item.leave_return_date|date:"d/m/Y" }}</p>{% endif %}
+                    {% elif user_item.status == 'FERIAS' %}
+                    <span class="rt-selo bg-blue-100 text-blue-800"><i class="fas fa-umbrella-beach" aria-hidden="true"></i>Férias</span>
+                    {% if user_item.vacation_start_date or user_item.vacation_end_date %}<p class="text-xs text-blue-700 mt-1">{{ user_item.vacation_start_date|date:"d/m/Y"|default:"?" }} a {{ user_item.vacation_end_date|date:"d/m/Y"|default:"?" }}</p>{% endif %}
+                    {% elif user_item.status == 'INATIVO' %}
+                    <span class="rt-selo bg-red-100 text-red-800" title="{{ user_item.inactivation_reason }}"><i class="fas fa-times-circle" aria-hidden="true"></i>Inativo</span>
+                    {% else %}
+                    <span class="rt-selo bg-green-100 text-green-800"><i class="fas fa-check-circle" aria-hidden="true"></i>Ativo</span>
+                    {% endif %}
+                </div>
+                <div class="us-acoes">
+                    <a href="{% url 'view_user_profile' user_item.id %}" class="us-acao" title="Visualizar perfil completo" aria-label="Ver o perfil de {{ user_item.full_name }}"><i class="fas fa-eye" aria-hidden="true"></i><span class="us-so-celular">Perfil</span></a>
+                    {% if user_item.pode_editar %}
+                    <a href="{% url 'edit_user' user_item.id %}" class="us-acao us-acao-forte" title="Editar" aria-label="Editar {{ user_item.full_name }}"><i class="fas fa-edit" aria-hidden="true"></i><span class="us-so-celular">Editar</span></a>
+                    {% elif can_edit_users %}
+                    {# Hierarquia acima da sua: o botão não aparece, e o servidor recusa igual. #}
+                    <span class="us-acao us-trancado" role="img" aria-label="Hierarquia acima da sua: só o SUPERADMIN altera" title="Hierarquia acima da sua — só o SUPERADMIN altera"><i class="fas fa-lock" aria-hidden="true"></i></span>
+                    {% endif %}
+                    <details class="us-mais">
+                        <summary class="us-acao" title="Mais ações" aria-label="Mais ações para {{ user_item.full_name }}"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></summary>
+                        <div class="us-menu">
+                            <a href="{% url 'add_cs' user_item.id %}"><i class="fas fa-coins text-green-600" aria-hidden="true"></i>Adicionar C$</a>
+                            {% if can_change_photos %}
+                            <button type="button" onclick="openPhotoModal({{ user_item.id }}, '{{ user_item.full_name|escapejs }}')"><i class="fas fa-camera text-purple-600" aria-hidden="true"></i>Alterar foto</button>
                             {% endif %}
-                        </td>
-                        <td class="py-4 px-6">
-                            {% if user_item.hierarchy == 'SUPERADMIN' %}
-                                <span class="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm font-medium">
-                                    <i class="fas fa-crown mr-1"></i>Superadmin
-                                </span>
-                            {% elif user_item.hierarchy == 'ADMINISTRATIVO' %}
-                                <span class="px-3 py-1 bg-red-100 text-red-800 rounded-full text-sm font-medium">
-                                    <i class="fas fa-user-tie mr-1"></i>Administrativo
-                                </span>
-                            {% elif user_item.hierarchy == 'SUPERVISOR' %}
-                                <span class="px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-sm font-medium">
-                                    <i class="fas fa-user-tie mr-1"></i>Supervisor
-                                </span>
-                            {% elif user_item.hierarchy == 'ADMIN' %}
-                                <span class="px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-sm font-medium">
-                                    <i class="fas fa-user-shield mr-1"></i>Administração
-                                </span>
-                            {% else %}
-                                <span class="px-3 py-1 bg-gray-100 text-gray-800 rounded-full text-sm font-medium">
-                                    <i class="fas fa-user mr-1"></i>Padrão
-                                </span>
+                            {% if user_item.pode_editar %}
+                            <button type="button" onclick="openChangePasswordModal({{ user_item.id }}, '{{ user_item.full_name|escapejs }}')"><i class="fas fa-key text-yellow-600" aria-hidden="true"></i>Alterar senha</button>
                             {% endif %}
-                        </td>
-                        <td class="py-4 px-6">
-                            {% if user.hierarchy != 'PADRAO' and user.hierarchy != 'ADMINISTRATIVO' and user.hierarchy != 'SUPERVISOR' %}
-                                <span class="font-semibold text-green-600">C$ {{ user_item.balance_cs }}</span>
-                            {% else %}
-                                <span class="text-gray-400 text-sm">-</span>
+                            {% if user_item.pode_apagar %}
+                            <button type="button" onclick="openDeleteUserModal({{ user_item.id }})" class="us-menu-apagar"><i class="fas fa-trash-alt" aria-hidden="true"></i>Apagar usuário</button>
                             {% endif %}
-                        </td>
-                        <td class="py-4 px-6">
-                            {% if user_item.status == 'AFASTADO' %}
-                                <span class="px-3 py-1 bg-amber-100 text-amber-800 rounded-full text-sm font-medium" title="{{ user_item.leave_reason }}">
-                                    <i class="fas fa-user-clock mr-1"></i>Afastado
-                                </span>
-                                {% if user_item.leave_return_date %}
-                                    <div class="text-xs text-amber-700 mt-1">
-                                        <i class="fas fa-calendar-day mr-1"></i>Retorno: {{ user_item.leave_return_date|date:"d/m/Y" }}
-                                    </div>
-                                {% endif %}
-                            {% elif user_item.status == 'FERIAS' %}
-                                <span class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-medium">
-                                    <i class="fas fa-umbrella-beach mr-1"></i>Férias
-                                </span>
-                                {% if user_item.vacation_start_date or user_item.vacation_end_date %}
-                                    <div class="text-xs text-blue-700 mt-1">
-                                        <i class="fas fa-calendar-day mr-1"></i>{{ user_item.vacation_start_date|date:"d/m/Y"|default:"?" }} a {{ user_item.vacation_end_date|date:"d/m/Y"|default:"?" }}
-                                    </div>
-                                {% endif %}
-                            {% elif user_item.status == 'INATIVO' %}
-                                <span class="px-3 py-1 bg-red-100 text-red-800 rounded-full text-sm font-medium" title="{{ user_item.inactivation_reason }}">
-                                    <i class="fas fa-times-circle mr-1"></i>Inativo
-                                </span>
-                            {% else %}
-                                <span class="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
-                                    <i class="fas fa-check-circle mr-1"></i>Ativo
-                                </span>
-                            {% endif %}
-                        </td>
-                        <td class="py-4 px-6 text-center">
-                            <div class="flex items-center justify-center space-x-2">
-                                <a href="{% url 'view_user_profile' user_item.id %}"
-                                   class="bg-gray-100 text-gray-700 p-2 rounded-lg hover:bg-gray-200 transition-colors"
-                                   title="Visualizar perfil completo">
-                                    <i class="fas fa-eye"></i>
-                                </a>
-                                {% if user_item.pode_editar %}
-                                <a href="{% url 'edit_user' user_item.id %}"
-                                   class="bg-blue-100 text-blue-600 p-2 rounded-lg hover:bg-blue-200 transition-colors"
-                                   title="Editar">
-                                    <i class="fas fa-edit"></i>
-                                </a>
-                                {% elif can_edit_users %}
-                                {# Hierarquia acima da sua: o botão não aparece, e o servidor recusa igual. #}
-                                <span class="bg-gray-50 text-gray-300 p-2 rounded-lg cursor-not-allowed"
-                                      title="Hierarquia acima da sua — só o SUPERADMIN altera">
-                                    <i class="fas fa-lock"></i>
-                                </span>
-                                {% endif %}
-                                {% if can_change_photos %}
-                                <button onclick="openPhotoModal({{ user_item.id }}, '{{ user_item.full_name|escapejs }}')"
-                                   class="bg-purple-100 text-purple-600 p-2 rounded-lg hover:bg-purple-200 transition-colors"
-                                   title="Alterar Foto de Perfil">
-                                    <i class="fas fa-camera"></i>
-                                </button>
-                                {% endif %}
-                                {% if user_item.pode_editar %}
-                                <button onclick="openChangePasswordModal({{ user_item.id }}, '{{ user_item.full_name|escapejs }}')"
-                                   class="bg-yellow-100 text-yellow-600 p-2 rounded-lg hover:bg-yellow-200 transition-colors"
-                                   title="Alterar Senha">
-                                    <i class="fas fa-key"></i>
-                                </button>
-                                {% endif %}
-                                {% if user_item.pode_apagar %}
-                                <button type="button" onclick="openDeleteUserModal({{ user_item.id }})"
-                                   class="bg-red-100 text-red-600 p-2 rounded-lg hover:bg-red-200 transition-colors"
-                                   title="Apagar usuário">
-                                    <i class="fas fa-trash-alt"></i>
-                                </button>
-                                {% endif %}
-                                <a href="{% url 'add_cs' user_item.id %}"
-                                   class="bg-green-100 text-green-600 p-2 rounded-lg hover:bg-green-200 transition-colors"
-                                   title="Adicionar C$">
-                                    <i class="fas fa-coins"></i>
-                                </a>
-                            </div>
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="7" class="py-8 px-6 text-center text-gray-500">
-                            <i class="fas fa-users text-4xl mb-4 text-gray-300"></i>
-                            <p>Nenhum usuário encontrado</p>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                        </div>
+                    </details>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        <div id="usVazio" class="{% if users %}hidden {% endif %}px-6 py-14 text-center">
+            <span class="inline-flex w-14 h-14 rounded-2xl bg-orange-100 text-orange-600 items-center justify-center text-xl mb-3"><i class="fas fa-users" aria-hidden="true"></i></span>
+            <p class="font-semibold text-gray-900">Nenhum usuário encontrado</p>
+            <p class="text-sm text-gray-600 mt-1">Confira a busca ou tire algum filtro.</p>
         </div>
-    </div>
+        <div id="usMaisLinhas" class="hidden p-4 text-center border-t border-gray-100"><button type="button" class="rt-botao rt-leve"><i class="fas fa-chevron-down" aria-hidden="true"></i><span></span></button></div>
+    </section>
 </div>
 
-{% if can_edit_users %}
-<!-- Modal de Importação -->
-<div id="importModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
-    <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-semibold text-gray-900">Importar Usuários</h3>
-            <button onclick="toggleImportModal()" class="text-gray-400 hover:text-gray-600">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        
-        <form method="post" action="{% url 'import_users_excel' %}" enctype="multipart/form-data">
-            {% csrf_token %}
-            
-            <div class="mb-4">
-                <label for="excel_file" class="block text-sm font-medium text-gray-700 mb-2">
-                    Arquivo Excel
-                </label>
-                <input type="file" 
-                       id="excel_file" 
-                       name="excel_file" 
-                       accept=".xlsx,.xls" 
-                       required
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-                <p class="text-xs text-gray-500 mt-1">
-                    Formatos aceitos: .xlsx, .xls
-                </p>
-            </div>
-            
-            <div class="mb-4 p-4 bg-blue-50 rounded-lg">
-                <h4 class="text-sm font-medium text-blue-900 mb-2">Instruções:</h4>
-                <ul class="text-xs text-blue-800 space-y-1">
-                    <li>• Use a planilha exportada como modelo</li>
-                    <li>• Usuários existentes serão atualizados</li>
-                    <li>• Novos usuários receberão senha padrão: 123456</li>
-                    <li>• Email é obrigatório para cada usuário</li>
-                </ul>
-            </div>
-            
-            <div class="flex items-center justify-end space-x-3">
-                <button type="button" 
-                        onclick="toggleImportModal()" 
-                        class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                    Cancelar
-                </button>
-                <button type="submit" 
-                        class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
-                    <i class="fas fa-upload mr-2"></i>
-                    Importar
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Modal de Alteração de Senha -->
-<div id="changePasswordModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
-    <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-semibold text-gray-900">Alterar Senha</h3>
-            <button onclick="closeChangePasswordModal()" class="text-gray-400 hover:text-gray-600">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        
-        <form id="changePasswordForm" method="post">
-            {% csrf_token %}
-            
-            <div class="mb-4">
-                <p class="text-sm text-gray-600 mb-4">
-                    Alterando senha do usuário: <strong id="userNameDisplay"></strong>
-                </p>
-            </div>
-            
-            <div class="mb-4">
-                <label for="new_password" class="block text-sm font-medium text-gray-700 mb-2">
-                    Nova Senha
-                </label>
-                <input type="password" 
-                       id="new_password" 
-                       name="new_password" 
-                       required
-                       minlength="6"
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-            </div>
-            
-            <div class="mb-4">
-                <label for="confirm_password" class="block text-sm font-medium text-gray-700 mb-2">
-                    Confirmar Nova Senha
-                </label>
-                <input type="password" 
-                       id="confirm_password" 
-                       name="confirm_password" 
-                       required
-                       minlength="6"
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-            </div>
-            
-            <div class="mb-4 p-4 bg-yellow-50 rounded-lg">
-                <h4 class="text-sm font-medium text-yellow-900 mb-2">Atenção:</h4>
-                <ul class="text-xs text-yellow-800 space-y-1">
-                    <li>• A senha deve ter no mínimo 6 caracteres</li>
-                    <li>• O usuário será notificado sobre a alteração</li>
-                </ul>
-            </div>
-            
-            <div class="flex items-center justify-end space-x-3">
-                <button type="button" 
-                        onclick="closeChangePasswordModal()" 
-                        class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                    Cancelar
-                </button>
-                <button type="submit"
-                        class="bg-yellow-600 text-white px-4 py-2 rounded-lg hover:bg-yellow-700 transition-colors">
-                    <i class="fas fa-key mr-2"></i>
-                    Alterar Senha
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Modal de Foto de Perfil -->
-{% if can_change_photos %}
-<div id="photoModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
-    <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-semibold text-gray-900">Foto de Perfil</h3>
-            <button onclick="closePhotoModal()" class="text-gray-400 hover:text-gray-600">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-
-        <p class="text-sm text-gray-600 mb-4">
-            Alterando a foto de: <strong id="photoUserNameDisplay"></strong>
-        </p>
-
-        <div class="flex flex-col items-center mb-4">
-            <div id="photoPreviewWrapper" class="w-32 h-32 rounded-full bg-gray-100 border-2 border-dashed border-gray-300 flex items-center justify-center overflow-hidden mb-3">
-                <i id="photoPreviewPlaceholder" class="fas fa-user text-4xl text-gray-400"></i>
-                <img id="photoPreview" src="" alt="Pré-visualização" class="w-32 h-32 object-cover hidden">
-            </div>
-            <label for="photoInput"
-                   class="cursor-pointer px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-sm">
-                <i class="fas fa-image mr-2"></i>Escolher imagem
-            </label>
-            <input type="file" id="photoInput" accept="image/*" class="hidden">
-            <p class="text-xs text-gray-400 mt-2">JPG, PNG ou WEBP · até 8 MB</p>
-        </div>
-
-        <div id="photoError" class="hidden mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"></div>
-
-        <div class="flex items-center justify-end space-x-3">
-            <button type="button"
-                    onclick="closePhotoModal()"
-                    class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                Cancelar
-            </button>
-            <button type="button"
-                    id="photoSubmitBtn"
-                    onclick="submitUserPhoto()"
-                    disabled
-                    class="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                <i class="fas fa-upload mr-2"></i>
-                Salvar Foto
-            </button>
-        </div>
-    </div>
-</div>
-{% endif %}
-
-<!-- Modal de Importação de Colaboradores -->
-<div id="importColaboradoresModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
-    <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-semibold text-gray-900">Importar Colaboradores</h3>
-            <button onclick="toggleImportColaboradoresModal()" class="text-gray-400 hover:text-gray-600">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        
-        <form method="post" action="{% url 'import_colaboradores_csv' %}" enctype="multipart/form-data">
-            {% csrf_token %}
-            
-            <div class="mb-4">
-                <label for="csv_file" class="block text-sm font-medium text-gray-700 mb-2">
-                    Arquivo CSV
-                </label>
-                <input type="file" 
-                       id="csv_file" 
-                       name="csv_file" 
-                       accept=".csv" 
-                       required
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-                <p class="text-xs text-gray-500 mt-1">
-                    Formato aceito: .csv (separado por ponto e vírgula)
-                </p>
-            </div>
-            
-            <div class="mb-4 p-4 bg-purple-50 rounded-lg">
-                <h4 class="text-sm font-medium text-purple-900 mb-2">Instruções:</h4>
-                <ul class="text-xs text-purple-800 space-y-1">
-                    <li>• O nome do colaborador é usado como chave</li>
-                    <li>• Apenas usuários existentes serão atualizados</li>
-                    <li>• Campos: Colaborador, Cargo, Data Nasc., CPF, PIS, Admissão, etc.</li>
-                    <li>• Campos não preenchidos serão ignorados</li>
-                </ul>
-            </div>
-            
-            <div class="flex items-center justify-end space-x-3">
-                <button type="button" 
-                        onclick="toggleImportColaboradoresModal()" 
-                        class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">
-                    Cancelar
-                </button>
-                <button type="submit" 
-                        class="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors">
-                    <i class="fas fa-upload mr-2"></i>
-                    Importar
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-{% endif %}
-
-<script>
-function toggleImportModal() {
-    const modal = document.getElementById('importModal');
-    modal.classList.toggle('hidden');
-}
-
-function toggleImportColaboradoresModal() {
-    const modal = document.getElementById('importColaboradoresModal');
-    modal.classList.toggle('hidden');
-}
-
-// --- Foto de perfil (upload pelo gestor) ---
-let photoTargetUserId = null;
-
-function openPhotoModal(userId, userName) {
-    if (!document.getElementById('photoModal')) { return; }
-    photoTargetUserId = userId;
-    document.getElementById('photoUserNameDisplay').textContent = userName;
-
-    // Reseta o estado do modal a cada abertura.
-    const input = document.getElementById('photoInput');
-    input.value = '';
-    document.getElementById('photoPreview').classList.add('hidden');
-    document.getElementById('photoPreviewPlaceholder').classList.remove('hidden');
-    document.getElementById('photoSubmitBtn').disabled = true;
-    hidePhotoError();
-
-    document.getElementById('photoModal').classList.remove('hidden');
-}
-
-function closePhotoModal() {
-    document.getElementById('photoModal').classList.add('hidden');
-    photoTargetUserId = null;
-}
-
-function showPhotoError(message) {
-    const box = document.getElementById('photoError');
-    box.textContent = message;
-    box.classList.remove('hidden');
-}
-
-function hidePhotoError() {
-    document.getElementById('photoError').classList.add('hidden');
-}
-
-// Sem permissão o modal não é renderizado. Este listener roda no carregamento
-// da página: sem a guarda, ele estouraria e derrubaria todo o JS da tela
-// (filtros, busca, os outros modais) para quem não é SUPERADMIN.
-const photoInputEl = document.getElementById('photoInput');
-if (photoInputEl) photoInputEl.addEventListener('change', function () {
-    const file = this.files[0];
-    const submitBtn = document.getElementById('photoSubmitBtn');
-    hidePhotoError();
-
-    if (!file) {
-        submitBtn.disabled = true;
-        return;
-    }
-
-    // Mesmas regras validadas no servidor.
-    if (!file.type.startsWith('image/')) {
-        showPhotoError('O arquivo enviado não é uma imagem válida.');
-        this.value = '';
-        submitBtn.disabled = true;
-        return;
-    }
-    if (file.size > 8 * 1024 * 1024) {
-        showPhotoError('A imagem deve ter no máximo 8 MB.');
-        this.value = '';
-        submitBtn.disabled = true;
-        return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = function (e) {
-        const preview = document.getElementById('photoPreview');
-        preview.src = e.target.result;
-        preview.classList.remove('hidden');
-        document.getElementById('photoPreviewPlaceholder').classList.add('hidden');
-    };
-    reader.readAsDataURL(file);
-    submitBtn.disabled = false;
-});
-
-function submitUserPhoto() {
-    if (!document.getElementById('photoInput')) { return; }
-    const file = document.getElementById('photoInput').files[0];
-    if (!file || !photoTargetUserId) return;
-
-    const userId = photoTargetUserId;
-    const submitBtn = document.getElementById('photoSubmitBtn');
-    const originalHtml = submitBtn.innerHTML;
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Enviando...';
-    hidePhotoError();
-
-    const formData = new FormData();
-    formData.append('profile_picture', file);
-
-    fetch(`/users/manage/users/${userId}/photo/`, {
-        method: 'POST',
-        headers: {
-            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
-        },
-        body: formData,
-    })
-        .then(response => response.json().then(data => ({ ok: response.ok, data })))
-        .then(({ ok, data }) => {
-            if (!ok || !data.success) {
-                throw new Error(data.error || 'Não foi possível enviar a foto.');
-            }
-            updateUserPhotoCell(userId, data.photo_url);
-            closePhotoModal();
-        })
-        .catch(error => {
-            showPhotoError(error.message);
-        })
-        .finally(() => {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalHtml;
-        });
-}
-
-// Troca a foto na tabela sem recarregar a página. A célula pode ser um <img>
-// (usuário já tinha foto) ou um <span> com ícone (usuário sem foto).
-function updateUserPhotoCell(userId, photoUrl) {
-    const cell = document.getElementById(`userPhoto${userId}`);
-    if (!cell) return;
-
-    if (cell.tagName === 'IMG') {
-        cell.src = photoUrl;
-        return;
-    }
-
-    const img = document.createElement('img');
-    img.id = cell.id;
-    img.src = photoUrl;
-    img.alt = '';
-    img.className = 'w-10 h-10 rounded-full object-cover';
-    cell.replaceWith(img);
-}
-
-function openChangePasswordModal(userId, userName) {
-    const modal = document.getElementById('changePasswordModal');
-    const form = document.getElementById('changePasswordForm');
-    const userNameDisplay = document.getElementById('userNameDisplay');
-    
-    form.action = `/users/manage/users/${userId}/change-password/`;
-    userNameDisplay.textContent = userName;
-    
-    // Limpar campos
-    document.getElementById('new_password').value = '';
-    document.getElementById('confirm_password').value = '';
-    
-    modal.classList.remove('hidden');
-}
-
-function closeChangePasswordModal() {
-    const modal = document.getElementById('changePasswordModal');
-    modal.classList.add('hidden');
-}
-
-// Validação do formulário de senha.
-// A guarda não é decoração: o formulário só é renderizado para quem pode
-// editar cadastro, e sem ela esta linha estourava um TypeError no topo do
-// script — matando tudo o que vem depois, inclusive a busca e os filtros da
-// lista. Era esse o motivo de a busca não funcionar para quem não é SUPERADMIN.
-const changePasswordFormEl = document.getElementById('changePasswordForm');
-if (changePasswordFormEl) changePasswordFormEl.addEventListener('submit', function(e) {
-    const newPassword = document.getElementById('new_password').value;
-    const confirmPassword = document.getElementById('confirm_password').value;
-    
-    if (newPassword !== confirmPassword) {
-        e.preventDefault();
-        alert('As senhas não coincidem!');
-        return false;
-    }
-    
-    if (newPassword.length < 6) {
-        e.preventDefault();
-        alert('A senha deve ter no mínimo 6 caracteres!');
-        return false;
-    }
-});
-
-document.addEventListener('DOMContentLoaded', function() {
-    const searchInput = document.getElementById('searchUsers');
-    const sectorFilter = document.getElementById('filterSector');
-    const hierarchyFilter = document.getElementById('filterHierarchy');
-    const statusFilter = document.getElementById('filterStatus');
-    const userRows = document.querySelectorAll('.user-row');
-
-    function filterUsers() {
-        const searchTerm = searchInput.value.trim().toLowerCase();
-        const selectedSector = sectorFilter.value;
-        const selectedHierarchy = hierarchyFilter.value;
-        const selectedStatus = statusFilter.value;
-
-        userRows.forEach(row => {
-            const searchData = row.getAttribute('data-search');
-            const sectorData = row.getAttribute('data-sector');
-            const hierarchyData = row.getAttribute('data-hierarchy');
-            const statusData = row.getAttribute('data-status');
-
-            const matchesSearch = searchData.includes(searchTerm);
-            const matchesSector = !selectedSector || sectorData === selectedSector;
-            const matchesHierarchy = !selectedHierarchy || hierarchyData === selectedHierarchy;
-            const matchesStatus = !selectedStatus || statusData === selectedStatus;
-
-            if (matchesSearch && matchesSector && matchesHierarchy && matchesStatus) {
-                row.style.display = '';
-            } else {
-                row.style.display = 'none';
-            }
-        });
-    }
-
-    searchInput.addEventListener('input', filterUsers);
-    sectorFilter.addEventListener('change', filterUsers);
-    hierarchyFilter.addEventListener('change', filterUsers);
-    statusFilter.addEventListener('change', filterUsers);
-});
-</script>
-
-{% if can_delete_users %}
-<!-- Modal: apagar usuário (mostra o que vai junto antes de confirmar) -->
-<div id="deleteUserModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50 p-4"
-     role="dialog" aria-modal="true" aria-labelledby="deleteUserTitle">
-    <form id="deleteUserForm" method="post" class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
-        {% csrf_token %}
-        <div class="px-6 py-4 bg-red-600 text-white flex items-center justify-between">
-            <h3 id="deleteUserTitle" class="font-bold"><i class="fas fa-trash-alt mr-2"></i>Apagar usuário</h3>
-            <button type="button" onclick="closeDeleteUserModal()" class="text-white/80 hover:text-white" aria-label="Fechar">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        <div class="px-6 py-5 space-y-4">
-            <p class="text-sm text-gray-700">
-                Você vai apagar <strong id="deleteUserName"></strong> do portal. <strong>Não dá para desfazer.</strong>
-            </p>
-            <p id="deleteUserLoading" class="text-sm text-gray-500"><i class="fas fa-circle-notch fa-spin mr-1"></i>Conferindo o que vai junto…</p>
-            <div id="deleteUserBlocked" class="hidden p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
-                <p class="font-semibold mb-1"><i class="fas fa-lock mr-1"></i>Este usuário não pode ser apagado</p>
-                <p class="mb-1">Há registros que dependem dele:</p>
-                <ul id="deleteUserBlockedList" class="list-disc ml-5 space-y-0.5"></ul>
-                <p class="mt-2">Desative o usuário na edição do cadastro: o acesso some e o histórico continua.</p>
-            </div>
-            <div id="deleteUserImpact" class="hidden">
-                <p class="text-sm text-gray-600 mb-1">Também serão apagados:</p>
-                <ul id="deleteUserImpactList" class="text-sm text-gray-700 list-disc ml-5 space-y-0.5 max-h-40 overflow-y-auto"></ul>
-            </div>
-            <div id="deleteUserConfirmBox" class="hidden">
-                <label for="deleteUserConfirm" class="block text-sm text-gray-700 mb-1">
-                    Para confirmar, digite o usuário <strong id="deleteUserUsername" class="font-mono"></strong>:
-                </label>
-                <input type="text" id="deleteUserConfirm" name="confirmacao" autocomplete="off"
-                       class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono">
-            </div>
-            <p class="text-xs text-gray-500">
-                Prefere manter o histórico? <a id="deleteUserEditLink" href="#" class="underline">Desative o usuário</a> em vez de apagar.
-            </p>
-        </div>
-        <div class="px-6 py-4 bg-gray-50 flex justify-end gap-3">
-            <button type="button" onclick="closeDeleteUserModal()" class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">Cancelar</button>
-            <button type="submit" id="deleteUserSubmit" disabled
-                    class="px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
-                <i class="fas fa-trash-alt mr-1"></i>Apagar definitivamente
-            </button>
-        </div>
-    </form>
-</div>
-
-<script>
-(function () {
-    const modal = document.getElementById('deleteUserModal');
-    if (!modal) return;
-    const form = document.getElementById('deleteUserForm');
-    const campo = document.getElementById('deleteUserConfirm');
-    const botao = document.getElementById('deleteUserSubmit');
-    let usernameAlvo = '';
-    let bloqueado = true;
-
-    // Nomes vêm do banco: entram como texto, nunca como HTML.
-    function listar(lista, linhas) {
-        lista.replaceChildren();
-        linhas.forEach(function (linha) {
-            const item = document.createElement('li');
-            item.textContent = linha.quantidade + ' × ' + linha.tipo;
-            lista.appendChild(item);
-        });
-    }
-
-    function mostrar(id, sim) {
-        document.getElementById(id).classList.toggle('hidden', !sim);
-    }
-
-    function atualizarBotao() {
-        botao.disabled = bloqueado || !usernameAlvo || campo.value.trim() !== usernameAlvo;
-    }
-
-    window.openDeleteUserModal = async function (userId) {
-        form.action = '/users/manage/users/' + userId + '/delete/';
-        document.getElementById('deleteUserEditLink').href = '/users/manage/users/' + userId + '/edit/';
-        document.getElementById('deleteUserName').textContent = '…';
-        mostrar('deleteUserLoading', true);
-        mostrar('deleteUserBlocked', false);
-        mostrar('deleteUserImpact', false);
-        mostrar('deleteUserConfirmBox', false);
-        campo.value = '';
-        usernameAlvo = '';
-        bloqueado = true;
-        atualizarBotao();
-        modal.classList.remove('hidden');
-        try {
-            const resposta = await fetch(form.action, {
-                credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            const tipo = resposta.headers.get('content-type') || '';
-            const dados = tipo.includes('application/json') ? await resposta.json() : {};
-            if (!resposta.ok || !dados.ok) throw new Error(dados.erro || 'Não foi possível conferir este usuário agora.');
-            document.getElementById('deleteUserName').textContent = dados.nome;
-            document.getElementById('deleteUserUsername').textContent = dados.username;
-            usernameAlvo = dados.username;
-            if (dados.bloqueios.length) {
-                listar(document.getElementById('deleteUserBlockedList'), dados.bloqueios);
-                mostrar('deleteUserBlocked', true);
-            } else {
-                bloqueado = false;
-                if (dados.apagados.length) {
-                    listar(document.getElementById('deleteUserImpactList'), dados.apagados);
-                    mostrar('deleteUserImpact', true);
-                }
-                mostrar('deleteUserConfirmBox', true);
-                campo.focus();
-            }
-        } catch (erro) {
-            modal.classList.add('hidden');
-            alert(erro.message || 'Não foi possível conferir este usuário agora.');
-        } finally {
-            mostrar('deleteUserLoading', false);
-            atualizarBotao();
-        }
-    };
-
-    window.closeDeleteUserModal = function () {
-        modal.classList.add('hidden');
-    };
-
-    campo.addEventListener('input', atualizarBotao);
-    form.addEventListener('submit', function (e) {
-        if (botao.disabled) {
-            e.preventDefault();
-            return;
-        }
-        // Clique duplo não manda dois pedidos.
-        setTimeout(function () { botao.disabled = true; }, 0);
-    });
-    modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.add('hidden'); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') modal.classList.add('hidden'); });
-})();
-</script>
-{% endif %}
+{% include 'admin/_users_janelas.html' %}
+{% include 'admin/_users_script.html' %}
 {% endblock %}

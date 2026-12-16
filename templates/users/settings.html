@@ -2,240 +2,158 @@
 
 {% block title %}Configurações{% endblock %}
 
-{% block content %}
-<div class="min-h-screen bg-gray-50">
-    <!-- Header -->
-    <div class="bg-white shadow-sm border-b border-gray-200 mb-6">
-        <div class="px-6 py-4">
-            <div class="flex items-center justify-between">
-                <div>
-                    <h1 class="text-2xl font-bold text-gray-900 flex items-center">
-                        <i class="fas fa-cog text-primary mr-3"></i>
-                        Configurações
-                    </h1>
-                    <p class="text-gray-600 mt-1">Personalize sua experiência no sistema</p>
-                </div>
-                <a href="{% url 'dashboard' %}" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors flex items-center">
-                    <i class="fas fa-arrow-left mr-2"></i>
-                    Voltar
-                </a>
-            </div>
-        </div>
-    </div>
+{% block extra_css %}{% include '_rc_telas.html' %}{% endblock %}
 
-        <div class="max-w-4xl mx-auto space-y-6">
-        <!-- Assistente Claude -->
-        <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-200 flex items-start justify-between gap-3 flex-wrap">
-                <div>
-                    <h3 class="text-lg font-semibold text-gray-900 flex items-center"><i class="fas fa-robot text-primary mr-2"></i>Assistente Claude</h3>
-                    <p class="text-sm text-gray-600 mt-1">Conecte a sua conta do Claude e converse com um assistente que enxerga os <strong>seus</strong> dados no portal (chamados, folhas, cursos, documentos, contracheques).</p>
+{% block content %}
+{% comment %}
+Visual da home (15/12/2026). Saíram dois controles que não faziam nada (itens por página e exportar dados) e a Segurança
+que aparecia duas vezes; "Ver Sessões", que também não abria nada, virou a lista dos aparelhos conectados.
+{% endcomment %}
+<div class="max-w-5xl mx-auto rt-tela" id="configTela">
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-5">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div class="flex items-center gap-4 min-w-0 flex-1">
+                    {% include '_rc_topo_pessoa.html' %}
+                    <div class="min-w-0">
+                        <h1 class="text-2xl sm:text-3xl font-bold leading-tight">Configurações</h1>
+                        <p class="text-sm font-medium">Personalize sua experiência no sistema</p>
+                    </div>
                 </div>
-                {% if assistente_conexao.conectado or chave_empresa %}
-                <a href="{% url 'assistente:chat' %}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors text-sm whitespace-nowrap"><i class="fas fa-comments mr-2"></i>Abrir assistente</a>
-                {% endif %}
+                <a href="{% url 'profile' %}" class="inline-flex self-start sm:self-auto items-center gap-2 px-5 min-h-[2.75rem] rounded-xl bg-white text-orange-700 font-semibold text-sm shadow hover:shadow-md transition-shadow"><i class="fas fa-user" aria-hidden="true"></i>Meu perfil</a>
             </div>
-            {% comment %}Chave da empresa (assistente.ChaveClaudeEmpresa): o SUPERADMIN configura; configurada, vale para todos no lugar da chave pessoal.{% endcomment %}
-            {% if e_superadmin %}
-            <div class="px-6 pt-5 pb-5 border-b border-gray-100 bg-violet-50/40">
-                <h4 class="text-sm font-semibold text-gray-900 flex items-center gap-2"><i class="fas fa-building text-violet-600"></i>Chave da empresa <span class="text-xs font-normal text-gray-500">(só o SUPERADMIN vê)</span></h4>
-                <p class="text-xs text-gray-600 mt-1">Configurada, <strong>todos os usuários</strong> usam esta chave no Assistente Claude, com o modelo escolhido aqui — ninguém precisa conectar a própria. O uso é cobrado nesta conta Anthropic. Cada pessoa continua vendo só o que já pode ver no portal.</p>
-                {% if chave_empresa %}
-                <div class="flex items-center gap-2 mt-3 text-sm bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 text-emerald-800">
-                    <i class="fas fa-circle-check"></i>
-                    <span>Em uso por todos · chave <code class="bg-white/70 px-1 rounded">{{ chave_empresa.key_hint }}</code> · {{ chave_empresa.get_modelo_display }}{% if chave_empresa.definida_por %} · por {{ chave_empresa.definida_por.first_name }}{% endif %}{% if chave_empresa.ultimo_ok_em %} · último teste {{ chave_empresa.ultimo_ok_em|date:'d/m/Y H:i' }}{% endif %}</span>
+            <nav class="grid grid-cols-3 gap-2 sm:gap-3 mt-5" aria-label="Seções das configurações">
+                <a href="#exibicao" class="rc-hero-acao rc-sobe rounded-2xl px-3 py-3 text-center text-sm font-semibold" style="--i: 1"><i class="fas fa-moon block text-lg mb-1" aria-hidden="true"></i>Exibição</a>
+                <a href="#seguranca" class="rc-hero-acao rc-sobe rounded-2xl px-3 py-3 text-center text-sm font-semibold" style="--i: 2"><i class="fas fa-lock block text-lg mb-1" aria-hidden="true"></i>Segurança</a>
+                <a href="#assistente" class="rc-hero-acao rc-sobe rounded-2xl px-3 py-3 text-center text-sm font-semibold" style="--i: 3"><i class="fas fa-robot block text-lg mb-1" aria-hidden="true"></i>Assistente</a>
+            </nav>
+        </div>
+    </section>
+
+    <section id="exibicao" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-5">
+        <h2 class="rc-secao-titulo text-lg font-bold text-gray-900"><span class="rc-secao-icone bg-indigo-600"><i class="fas fa-moon" aria-hidden="true"></i></span>Exibição</h2>
+        <label for="temaEscuro" class="flex items-center justify-between gap-4 mt-3 cursor-pointer">
+            <span class="min-w-0">
+                <span class="block font-semibold text-gray-900">Tema Escuro</span>
+                <span class="block text-sm text-gray-600" id="temaAjuda">Vale em todo o portal e fica guardado no seu cadastro: acompanha você no celular e no computador.</span>
+            </span>
+            <span class="relative inline-flex items-center flex-shrink-0 min-h-[2.75rem]">
+                <input type="checkbox" role="switch" id="temaEscuro" aria-describedby="temaAjuda" class="sr-only peer" {% if user.theme == 'dark' %}checked{% endif %}>
+                <span class="w-12 h-7 bg-gray-300 rounded-full peer peer-checked:bg-orange-600 peer-focus-visible:ring-4 peer-focus-visible:ring-orange-300 peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-1/2 after:-mt-2.5 after:left-1 after:bg-white after:rounded-full after:h-5 after:w-5 after:shadow after:transition-transform"></span>
+            </span>
+        </label>
+        <p id="temaAviso" role="status" class="text-xs text-emerald-600 mt-1 hidden"></p>
+    </section>
+
+    <section id="seguranca" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-5">
+        <h2 class="rc-secao-titulo text-lg font-bold text-gray-900"><span class="rc-secao-icone bg-blue-600"><i class="fas fa-lock" aria-hidden="true"></i></span>Segurança</h2>
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-3 pb-4 border-b border-gray-100">
+            <div>
+                <h3 class="font-semibold text-gray-900">Senha</h3>
+                <p class="text-sm text-gray-600">Último acesso ao portal: {{ user.last_login|date:"d/m/Y H:i"|default:"Nunca" }}</p>
+            </div>
+            <a href="{% url 'change_password' %}" class="rt-botao rt-forte"><i class="fas fa-key" aria-hidden="true"></i>Alterar Senha</a>
+        </div>
+        <h3 class="font-semibold text-gray-900 mt-4">Sessões Ativas</h3>
+        <p class="text-sm text-gray-600">Aparelhos conectados à sua conta agora. Não reconhece algum? Altere a senha: os outros aparelhos saem na hora.</p>
+        {% if minhas_sessoes %}
+        <ul class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {% for s in minhas_sessoes %}
+            <li class="flex items-center gap-3 p-3 rounded-2xl border {% if s.atual %}border-emerald-200 bg-emerald-50{% else %}border-gray-200{% endif %}">
+                <span class="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center flex-shrink-0"><i class="fas {% if s.is_mobile %}fa-mobile-screen{% else %}fa-desktop{% endif %}" aria-hidden="true"></i></span>
+                <div class="min-w-0">
+                    <p class="text-sm font-semibold text-gray-900">{{ s.device_summary }}{% if s.atual %} <span class="rt-selo bg-emerald-100 text-emerald-800">Este aparelho</span>{% endif %}</p>
+                    <p class="text-xs text-gray-600 truncate">{{ s.location_display }} · ativo em {{ s.last_activity|date:"d/m/Y H:i" }}</p>
                 </div>
-                {% endif %}
-                <form method="post" action="{% url 'assistente:empresa_salvar' %}" class="mt-3 flex flex-wrap items-end gap-2">
-                    {% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                    <div class="flex-1 min-w-[14rem]">
-                        <label class="block text-xs font-medium text-gray-500 mb-1">{% if chave_empresa %}Trocar a chave (em branco mantém){% else %}Chave da API Anthropic{% endif %}</label>
-                        <input type="password" name="api_key" placeholder="sk-ant-..." autocomplete="off" {% if not chave_empresa %}required{% endif %}
-                               class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary focus:border-transparent">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-gray-500 mb-1">Modelo para todos</label>
-                        <select name="modelo" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-                            {% for v, r in assistente_modelos %}<option value="{{ v }}" {% if chave_empresa and chave_empresa.modelo == v %}selected{% endif %}>{{ r }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <button class="bg-violet-700 text-white px-4 py-2 rounded-lg text-sm hover:bg-violet-800"><i class="fas fa-floppy-disk mr-1.5"></i>{% if chave_empresa %}Salvar{% else %}Testar e salvar para todos{% endif %}</button>
-                </form>
-                {% if chave_empresa %}
-                <div class="flex flex-wrap gap-2 mt-2">
-                    <form method="post" action="{% url 'assistente:empresa_testar' %}">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                        <button class="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 text-xs hover:bg-gray-50"><i class="fas fa-plug mr-1.5"></i>Testar</button></form>
-                    <form method="post" action="{% url 'assistente:empresa_remover' %}" onsubmit="return confirm('Remover a chave da empresa? Cada pessoa volta a precisar da própria chave.');">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                        <button class="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 text-xs hover:bg-red-50"><i class="fas fa-trash mr-1.5"></i>Remover</button></form>
-                </div>
-                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="mt-3 text-sm text-gray-600">Nenhuma sessão registrada ainda.</p>
+        {% endif %}
+    </section>
+
+    <section id="assistente" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+            <div class="min-w-0 flex-1">
+                <h2 class="rc-secao-titulo text-lg font-bold text-gray-900"><span class="rc-secao-icone bg-orange-600"><i class="fas fa-robot" aria-hidden="true"></i></span>Assistente Claude</h2>
+                <p class="text-sm text-gray-600 mt-2">{% if chave_empresa %}Converse{% else %}Conecte a sua conta do Claude e converse{% endif %} com um assistente que enxerga os <strong>seus</strong> dados no portal (chamados, folhas, cursos, documentos, contracheques).</p>
+            </div>
+            {% if assistente_conexao.conectado or chave_empresa %}
+            <a href="{% url 'assistente:chat' %}" class="rt-botao rt-forte"><i class="fas fa-comments" aria-hidden="true"></i>Abrir assistente</a>
+            {% endif %}
+        </div>
+
+        <div class="mt-4">
+            {% if chave_empresa %}
+            <p class="flex items-center gap-2.5 text-sm bg-emerald-50 border border-emerald-100 rounded-2xl px-4 py-3 text-emerald-800"><i class="fas fa-building" aria-hidden="true"></i><span>O portal usa a <strong>chave da empresa</strong> — você não precisa conectar a sua. É só abrir o assistente.</span></p>
+            {% if assistente_conexao.conectado %}
+            <div class="flex flex-wrap items-center gap-2 mt-3 text-xs text-gray-600">
+                <span>A sua chave pessoal ({{ assistente_conexao.key_hint }}) fica guardada, mas não é usada enquanto a da empresa estiver ativa.</span>
+                <form method="post" action="{% url 'assistente:desconectar' %}" onsubmit="return confirm('Remover a sua chave pessoal?');">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
+                    <button class="text-red-700 underline min-h-[2rem]">remover a minha</button></form>
             </div>
             {% endif %}
-            <div class="p-6">
-                {% if chave_empresa %}
-                <div class="flex items-center gap-2 text-sm bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 text-emerald-800">
-                    <i class="fas fa-building"></i>
-                    <span>O portal usa a <strong>chave da empresa</strong> — você não precisa conectar a sua. É só abrir o assistente.</span>
-                </div>
-                {% if assistente_conexao.conectado %}
-                <div class="flex flex-wrap items-center gap-2 mt-3 text-xs text-gray-500">
-                    <span>A sua chave pessoal ({{ assistente_conexao.key_hint }}) fica guardada, mas não é usada enquanto a da empresa estiver ativa.</span>
-                    <form method="post" action="{% url 'assistente:desconectar' %}" onsubmit="return confirm('Remover a sua chave pessoal?');">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                        <button class="text-red-600 underline">remover a minha</button></form>
-                </div>
-                {% endif %}
-                {% elif assistente_conexao.conectado %}
-                <div class="flex items-center gap-2 mb-4 text-sm bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 text-emerald-800">
-                    <i class="fas fa-circle-check"></i>
-                    <span>Conectado · chave <code class="bg-white/70 px-1 rounded">{{ assistente_conexao.key_hint }}</code>{% if assistente_conexao.ultimo_ok_em %} · último teste {{ assistente_conexao.ultimo_ok_em|date:'d/m/Y H:i' }}{% endif %}</span>
-                </div>
-                <div class="flex flex-wrap items-end gap-2">
-                    <form method="post" action="{% url 'assistente:conectar' %}" class="flex items-end gap-2">
-                        {% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                        <div>
-                            <label class="block text-xs font-medium text-gray-500 mb-1">Modelo</label>
-                            <select name="modelo" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-                                {% for v, r in assistente_modelos %}<option value="{{ v }}" {% if assistente_conexao.modelo == v %}selected{% endif %}>{{ r }}</option>{% endfor %}
-                            </select>
-                        </div>
-                        <button class="bg-gray-800 text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-900">Salvar modelo</button>
-                    </form>
-                    <form method="post" action="{% url 'assistente:testar' %}">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                        <button class="px-4 py-2 rounded-lg border border-gray-200 text-gray-700 text-sm hover:bg-gray-50"><i class="fas fa-plug mr-1.5"></i>Testar</button>
-                    </form>
-                    <form method="post" action="{% url 'assistente:desconectar' %}" onsubmit="return confirm('Desconectar e remover a chave?');">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                        <button class="px-4 py-2 rounded-lg border border-red-200 text-red-600 text-sm hover:bg-red-50"><i class="fas fa-link-slash mr-1.5"></i>Desconectar</button>
-                    </form>
-                </div>
-                {% else %}
-                <form method="post" action="{% url 'assistente:conectar' %}" class="space-y-3">
+            {% elif assistente_conexao.conectado %}
+            <p class="flex items-center gap-2.5 mb-4 text-sm bg-emerald-50 border border-emerald-100 rounded-2xl px-4 py-3 text-emerald-800"><i class="fas fa-circle-check" aria-hidden="true"></i><span>Conectado · chave <code class="bg-white/70 px-1 rounded">{{ assistente_conexao.key_hint }}</code>{% if assistente_conexao.ultimo_ok_em %} · último teste {{ assistente_conexao.ultimo_ok_em|date:'d/m/Y H:i' }}{% endif %}</span></p>
+            <div class="flex flex-wrap items-end gap-2">
+                <form method="post" action="{% url 'assistente:conectar' %}" class="flex flex-wrap items-end gap-2">
                     {% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Chave da API Anthropic</label>
-                        <input type="password" name="api_key" placeholder="sk-ant-..." required autocomplete="off"
-                               class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary focus:border-transparent">
-                        <p class="text-xs text-gray-500 mt-1">
-                            Pegue em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" class="text-primary hover:underline">console.anthropic.com/settings/keys</a>.
-                            Guardamos <strong>cifrada</strong> e nunca mostramos de volta; o uso é cobrado na sua conta Anthropic.
-                        </p>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Modelo</label>
-                        <select name="modelo" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-                            {% for v, r in assistente_modelos %}<option value="{{ v }}">{{ r }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <button class="bg-primary text-white px-5 py-2.5 rounded-lg hover:bg-orange-600 transition-colors text-sm font-medium"><i class="fas fa-plug mr-1.5"></i>Conectar Claude</button>
+                    <div><label class="rt-rotulo" for="cfModelo">Modelo</label>
+                        <select id="cfModelo" name="modelo" class="rt-campo">{% for v, r in assistente_modelos %}<option value="{{ v }}" {% if assistente_conexao.modelo == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
+                    <button class="rt-botao rt-forte">Salvar modelo</button>
                 </form>
-                {% endif %}
+                <form method="post" action="{% url 'assistente:testar' %}">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
+                    <button class="rt-botao rt-leve"><i class="fas fa-plug" aria-hidden="true"></i>Testar</button></form>
+                <form method="post" action="{% url 'assistente:desconectar' %}" onsubmit="return confirm('Desconectar e remover a chave?');">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
+                    <button class="rt-botao rt-perigo"><i class="fas fa-link-slash" aria-hidden="true"></i>Desconectar</button></form>
             </div>
-        </div>
-
-        <!-- Security Settings -->
-        <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900">Segurança</h3>
-                <p class="text-sm text-gray-600 mt-1">Configurações de segurança da conta</p>
-            </div>
-
-        <!-- Display Settings -->
-        <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900">Exibição</h3>
-                <p class="text-sm text-gray-600 mt-1">Personalize a aparência do sistema</p>
-            </div>
-            
-            <div class="p-6">
-                <div class="space-y-6">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h4 class="text-sm font-medium text-gray-900">Tema Escuro</h4>
-                            <p class="text-sm text-gray-600">
-                                Vale em todo o portal e fica guardado no seu cadastro —
-                                acompanha você no celular e no computador.
-                            </p>
-                            <p id="temaAviso" class="text-xs text-emerald-600 mt-1 hidden"></p>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" id="temaEscuro" class="sr-only peer"
-                                   {% if user.theme == 'dark' %}checked{% endif %}>
-                            <div class="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:bg-primary peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
-                        </label>
-                    </div>
-                    
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h4 class="text-sm font-medium text-gray-900">Items por Página</h4>
-                            <p class="text-sm text-gray-600">Quantidade de itens exibidos por página nas listas</p>
-                        </div>
-                        <select class="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
-                            <option value="10">10 itens</option>
-                            <option value="25" selected>25 itens</option>
-                            <option value="50">50 itens</option>
-                            <option value="100">100 itens</option>
-                        </select>
-                    </div>
+            {% else %}
+            <form method="post" action="{% url 'assistente:conectar' %}">
+                {% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
+                <div class="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-3">
+                    <div><label class="rt-rotulo" for="cfChave">Chave da API Anthropic</label>
+                        <input type="password" id="cfChave" name="api_key" placeholder="sk-ant-..." required autocomplete="off" aria-describedby="cfChaveAjuda" class="rt-campo"></div>
+                    <div><label class="rt-rotulo" for="cfModelo">Modelo</label>
+                        <select id="cfModelo" name="modelo" class="rt-campo">{% for v, r in assistente_modelos %}<option value="{{ v }}">{{ r }}</option>{% endfor %}</select></div>
                 </div>
-            </div>
+                <p class="rt-ajuda" id="cfChaveAjuda">Pegue em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" class="text-orange-700 underline">console.anthropic.com/settings/keys</a>. Guardamos <strong>cifrada</strong> e nunca mostramos de volta; o uso é cobrado na sua conta Anthropic.</p>
+                <button class="rt-botao rt-forte mt-3"><i class="fas fa-plug" aria-hidden="true"></i>Conectar Claude</button>
+            </form>
+            {% endif %}
         </div>
 
-        <!-- Security Settings -->
-        <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900">Segurança</h3>
-                <p class="text-sm text-gray-600 mt-1">Configurações de segurança da conta</p>
-            </div>
-            
-            <div class="p-6">
-                <div class="space-y-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h4 class="text-sm font-medium text-gray-900">Última vez que alterou a senha</h4>
-                            <p class="text-sm text-gray-600">{{ user.last_login|date:"d/m/Y H:i"|default:"Nunca" }}</p>
-                        </div>
-                        <a href="{% url 'change_password' %}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors text-sm">
-                            Alterar Senha
-                        </a>
-                    </div>
-                    
-                    <hr class="border-gray-200">
-                    
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h4 class="text-sm font-medium text-gray-900">Sessões Ativas</h4>
-                            <p class="text-sm text-gray-600">Gerencie dispositivos conectados à sua conta</p>
-                        </div>
-                        <button class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors text-sm">
-                            Ver Sessões
-                        </button>
-                    </div>
+        {% comment %}Chave da empresa (assistente.ChaveClaudeEmpresa): o SUPERADMIN configura; configurada, vale para todos no lugar da chave pessoal.{% endcomment %}
+        {% if e_superadmin %}
+        <div class="mt-5 p-4 sm:p-5 rounded-2xl border border-violet-200 bg-violet-50">
+            <h3 class="font-semibold text-gray-900"><i class="fas fa-building text-violet-600 mr-1.5" aria-hidden="true"></i>Chave da empresa <span class="text-xs font-normal text-gray-600">(só o SUPERADMIN vê)</span></h3>
+            <p class="text-sm text-gray-700 mt-1">Configurada, <strong>todos os usuários</strong> usam esta chave no Assistente Claude, com o modelo escolhido aqui — ninguém precisa conectar a própria. O uso é cobrado nesta conta Anthropic. Cada pessoa continua vendo só o que já pode ver no portal.</p>
+            {% if chave_empresa %}
+            <p class="flex items-center gap-2.5 mt-3 text-sm bg-emerald-50 border border-emerald-100 rounded-2xl px-4 py-3 text-emerald-800"><i class="fas fa-circle-check" aria-hidden="true"></i><span>Em uso por todos · chave <code class="bg-white/70 px-1 rounded">{{ chave_empresa.key_hint }}</code> · {{ chave_empresa.get_modelo_display }}{% if chave_empresa.definida_por %} · por {{ chave_empresa.definida_por.first_name }}{% endif %}{% if chave_empresa.ultimo_ok_em %} · último teste {{ chave_empresa.ultimo_ok_em|date:'d/m/Y H:i' }}{% endif %}</span></p>
+            {% endif %}
+            <form method="post" action="{% url 'assistente:empresa_salvar' %}" class="mt-3">
+                {% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
+                <div class="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-3">
+                    <div><label class="rt-rotulo" for="cfChaveEmpresa">{% if chave_empresa %}Trocar a chave (em branco mantém){% else %}Chave da API Anthropic{% endif %}</label>
+                        <input type="password" id="cfChaveEmpresa" name="api_key" placeholder="sk-ant-..." autocomplete="off" {% if not chave_empresa %}required{% endif %} class="rt-campo"></div>
+                    <div><label class="rt-rotulo" for="cfModeloEmpresa">Modelo para todos</label>
+                        <select id="cfModeloEmpresa" name="modelo" class="rt-campo">{% for v, r in assistente_modelos %}<option value="{{ v }}" {% if chave_empresa and chave_empresa.modelo == v %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></div>
                 </div>
+                <button class="rt-botao bg-violet-700 text-white hover:bg-violet-800 mt-3"><i class="fas fa-floppy-disk" aria-hidden="true"></i>{% if chave_empresa %}Salvar{% else %}Testar e salvar para todos{% endif %}</button>
+            </form>
+            {% if chave_empresa %}
+            <div class="flex flex-wrap gap-2 mt-3">
+                <form method="post" action="{% url 'assistente:empresa_testar' %}">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
+                    <button class="rt-botao rt-leve"><i class="fas fa-plug" aria-hidden="true"></i>Testar</button></form>
+                <form method="post" action="{% url 'assistente:empresa_remover' %}" onsubmit="return confirm('Remover a chave da empresa? Cada pessoa volta a precisar da própria chave.');">{% csrf_token %}<input type="hidden" name="voltar" value="{% url 'settings' %}">
+                    <button class="rt-botao rt-perigo"><i class="fas fa-trash" aria-hidden="true"></i>Remover</button></form>
             </div>
+            {% endif %}
         </div>
-
-        <!-- Data Export -->
-        <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-900">Dados</h3>
-                <p class="text-sm text-gray-600 mt-1">Gerencie seus dados pessoais</p>
-            </div>
-            
-            <div class="p-6">
-                <div class="space-y-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h4 class="text-sm font-medium text-gray-900">Exportar Dados</h4>
-                            <p class="text-sm text-gray-600">Baixar uma cópia dos seus dados</p>
-                        </div>
-                        <button class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors text-sm">
-                            <i class="fas fa-download mr-2"></i>
-                            Exportar
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+        {% endif %}
+    </section>
 </div>
 
 <script>
@@ -293,5 +211,4 @@
     });
 })();
 </script>
-
 {% endblock %}

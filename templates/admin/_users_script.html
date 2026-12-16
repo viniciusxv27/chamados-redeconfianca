@@ -1,0 +1,369 @@
+{% comment %}Comportamento de /users/manage/users/: janelas, foto, senha, filtros e apagar.{% endcomment %}
+<script>
+// Abre e fecha qualquer janela da tela: foca dentro ao abrir, volta para onde estava ao fechar.
+let usVoltarPara = null;
+function usJanela(id, abrir) {
+    const janela = document.getElementById(id);
+    if (!janela) return;
+    janela.classList.toggle('hidden', !abrir);
+    if (abrir) {
+        usVoltarPara = document.activeElement;
+        document.querySelectorAll('.us-mais[open]').forEach(function (d) {
+            if (d.contains(usVoltarPara)) usVoltarPara = d.querySelector('summary');
+            d.open = false;
+        });
+        const alvo = janela.querySelector('input:not([type=hidden]):not([disabled])') || janela.querySelector('button');
+        if (alvo) alvo.focus();
+    } else if (usVoltarPara && document.contains(usVoltarPara)) {
+        usVoltarPara.focus(); usVoltarPara = null;
+    }
+}
+function usAlternar(id) { usJanela(id, document.getElementById(id).classList.contains('hidden')); }
+function toggleImportModal() { usAlternar('importModal'); }
+function toggleImportColaboradoresModal() { usAlternar('importColaboradoresModal'); }
+document.querySelectorAll('.rt-janela').forEach(function (janela) {
+    janela.addEventListener('mousedown', function (e) { if (e.target === janela) usJanela(janela.id, false); });
+    janela.addEventListener('keydown', function (e) {       // o Tab não sai da janela aberta
+        if (e.key !== 'Tab') return;
+        const itens = Array.from(janela.querySelectorAll('a[href], button:not([disabled]), input:not([type=hidden]):not([disabled])')).filter(function (x) { return x.offsetParent; });
+        if (!itens.length) return;
+        const primeiro = itens[0], ultimo = itens[itens.length - 1];
+        if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+    });
+});
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    const aberta = document.querySelector('.rt-janela:not(.hidden)');
+    if (aberta) { usJanela(aberta.id, false); return; }
+    const menu = document.querySelector('.us-mais[open]');
+    if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
+});
+
+// --- Foto de perfil (upload pelo gestor) ---
+let photoTargetUserId = null;
+
+function openPhotoModal(userId, userName) {
+    if (!document.getElementById('photoModal')) { return; }
+    photoTargetUserId = userId;
+    document.getElementById('photoUserNameDisplay').textContent = userName;
+
+    // Reseta o estado do modal a cada abertura.
+    const input = document.getElementById('photoInput');
+    input.value = '';
+    document.getElementById('photoPreview').classList.add('hidden');
+    document.getElementById('photoPreviewPlaceholder').classList.remove('hidden');
+    document.getElementById('photoSubmitBtn').disabled = true;
+    hidePhotoError();
+
+    usJanela('photoModal', true);
+}
+
+function closePhotoModal() {
+    usJanela('photoModal', false);
+    photoTargetUserId = null;
+}
+
+function showPhotoError(message) {
+    const box = document.getElementById('photoError');
+    box.textContent = message;
+    box.classList.remove('hidden');
+}
+
+function hidePhotoError() {
+    document.getElementById('photoError').classList.add('hidden');
+}
+
+// Sem permissão o modal não é renderizado. Este listener roda no carregamento
+// da página: sem a guarda, ele estouraria e derrubaria todo o JS da tela
+// (filtros, busca, os outros modais) para quem não é SUPERADMIN.
+const photoInputEl = document.getElementById('photoInput');
+if (photoInputEl) photoInputEl.addEventListener('change', function () {
+    const file = this.files[0];
+    const submitBtn = document.getElementById('photoSubmitBtn');
+    hidePhotoError();
+
+    if (!file) {
+        submitBtn.disabled = true;
+        return;
+    }
+
+    // Mesmas regras validadas no servidor.
+    if (!file.type.startsWith('image/')) {
+        showPhotoError('O arquivo enviado não é uma imagem válida.');
+        this.value = '';
+        submitBtn.disabled = true;
+        return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+        showPhotoError('A imagem deve ter no máximo 8 MB.');
+        this.value = '';
+        submitBtn.disabled = true;
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        const preview = document.getElementById('photoPreview');
+        preview.src = e.target.result;
+        preview.classList.remove('hidden');
+        document.getElementById('photoPreviewPlaceholder').classList.add('hidden');
+    };
+    reader.readAsDataURL(file);
+    submitBtn.disabled = false;
+});
+
+function submitUserPhoto() {
+    if (!document.getElementById('photoInput')) { return; }
+    const file = document.getElementById('photoInput').files[0];
+    if (!file || !photoTargetUserId) return;
+
+    const userId = photoTargetUserId;
+    const submitBtn = document.getElementById('photoSubmitBtn');
+    const originalHtml = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Enviando...';
+    hidePhotoError();
+
+    const formData = new FormData();
+    formData.append('profile_picture', file);
+
+    fetch(`/users/manage/users/${userId}/photo/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': (document.querySelector('[name=csrfmiddlewaretoken]') || {value: '{{ csrf_token }}'}).value,
+        },
+        body: formData,
+    })
+        .then(response => response.json().then(data => ({ ok: response.ok, data })))
+        .then(({ ok, data }) => {
+            if (!ok || !data.success) {
+                throw new Error(data.error || 'Não foi possível enviar a foto.');
+            }
+            updateUserPhotoCell(userId, data.photo_url);
+            closePhotoModal();
+        })
+        .catch(error => {
+            showPhotoError(error.message);
+        })
+        .finally(() => {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalHtml;
+        });
+}
+
+// Troca a foto na tabela sem recarregar a página. A célula pode ser um <img>
+// (usuário já tinha foto) ou um <span> com ícone (usuário sem foto).
+function updateUserPhotoCell(userId, photoUrl) {
+    const cell = document.getElementById(`userPhoto${userId}`);
+    if (!cell) return;
+
+    if (cell.tagName === 'IMG') {
+        cell.src = photoUrl;
+        return;
+    }
+
+    const img = document.createElement('img');
+    img.id = cell.id;
+    img.src = photoUrl;
+    img.alt = '';
+    img.className = 'us-foto-img';
+    cell.replaceWith(img);
+}
+
+function openChangePasswordModal(userId, userName) {
+    const form = document.getElementById('changePasswordForm');
+    if (!form) return;
+    form.action = `/users/manage/users/${userId}/change-password/`;
+    document.getElementById('userNameDisplay').textContent = userName;
+    document.getElementById('new_password').value = '';
+    document.getElementById('confirm_password').value = '';
+    document.getElementById('senhaErro').classList.add('hidden');
+    usJanela('changePasswordModal', true);
+}
+function closeChangePasswordModal() { usJanela('changePasswordModal', false); }
+
+// A guarda não é decoração: o formulário só existe para quem pode editar cadastro, e sem ela um TypeError
+// aqui matava o resto do script — a busca e os filtros da lista junto.
+const changePasswordFormEl = document.getElementById('changePasswordForm');
+if (changePasswordFormEl) changePasswordFormEl.addEventListener('submit', function (e) {
+    const nova = document.getElementById('new_password').value;
+    const erro = nova.length < 6 ? 'A senha deve ter no mínimo 6 caracteres.'
+        : (nova !== document.getElementById('confirm_password').value ? 'As senhas não coincidem.' : '');
+    const caixa = document.getElementById('senhaErro');
+    caixa.textContent = erro;
+    caixa.classList.toggle('hidden', !erro);
+    if (erro) e.preventDefault();
+});
+
+// ── Busca, filtros, números do topo e "mostrar mais" ────────────────
+(function () {
+    const LOTE = 60;        // a lista toda já está na página; mostrar aos poucos deixa a rolagem leve
+    const busca = document.getElementById('searchUsers'), setor = document.getElementById('filterSector'),
+          hierarquia = document.getElementById('filterHierarchy'), situacao = document.getElementById('filterStatus'),
+          limpar = document.getElementById('usLimpar'), mais = document.getElementById('usMaisLinhas');
+    const semAcento = function (s) { return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+    const linhas = Array.from(document.querySelectorAll('.user-row')).map(function (el) {
+        const texto = semAcento(el.dataset.search);
+        return {el: el, texto: texto, numeros: texto.replace(/\D/g, '')};
+    });
+    const campos = {busca: busca, setor: setor, hierarquia: hierarquia, status: situacao};
+    let limite = LOTE;
+
+    function filtrar(manterLimite) {
+        if (!manterLimite) limite = LOTE;
+        const termos = semAcento(busca.value.trim()).split(/\s+/).filter(Boolean);
+        const numero = /^[\d\s().+-]{4,}$/.test(busca.value.trim()) ? busca.value.replace(/\D/g, '') : '';
+        let achados = 0;
+        linhas.forEach(function (l) {
+            const d = l.el.dataset;
+            const bate = (termos.every(function (t) { return l.texto.includes(t); }) || (numero && l.numeros.includes(numero)))
+                && (!setor.value || d.sector === setor.value) && (!hierarquia.value || d.hierarchy === hierarquia.value)
+                && (!situacao.value || d.status === situacao.value);
+            if (bate) achados++;
+            l.el.hidden = !bate || achados > limite;
+        });
+        const filtrado = !!(busca.value.trim() || setor.value || hierarquia.value || situacao.value);
+        document.getElementById('usQuantos').textContent = achados;
+        document.getElementById('usRotulo').textContent = (achados === 1 ? 'usuário' : 'usuários') + (filtrado ? ' de ' + linhas.length : '');
+        document.getElementById('usVazio').classList.toggle('hidden', achados > 0);
+        limpar.classList.toggle('hidden', !filtrado);
+        const faltam = achados - limite;
+        mais.classList.toggle('hidden', faltam <= 0);
+        mais.querySelector('span').textContent = 'Mostrar mais ' + Math.min(faltam, LOTE) + (faltam > LOTE ? ' de ' + faltam : '');
+        document.querySelectorAll('[data-us-cartao]').forEach(function (c) {
+            const ligado = c.dataset.campo
+                ? campos[c.dataset.campo].value === c.dataset.valor && !(c.dataset.campo === 'status' ? hierarquia : situacao).value
+                : !situacao.value && !hierarquia.value;
+            c.setAttribute('aria-pressed', ligado ? 'true' : 'false');
+        });
+        // O filtro fica no endereço: quem abre um cadastro e volta encontra a lista como deixou.
+        const q = new URLSearchParams();
+        Object.keys(campos).forEach(function (k) { if (campos[k].value.trim()) q.set(k, campos[k].value.trim()); });
+        history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+    }
+
+    const inicial = new URLSearchParams(location.search);
+    Object.keys(campos).forEach(function (k) { if (inicial.has(k)) campos[k].value = inicial.get(k); });
+    busca.addEventListener('input', function () { filtrar(); });
+    [setor, hierarquia, situacao].forEach(function (s) { s.addEventListener('change', function () { filtrar(); }); });
+    limpar.addEventListener('click', function () { Object.keys(campos).forEach(function (k) { campos[k].value = ''; }); filtrar(); busca.focus(); });
+    mais.querySelector('button').addEventListener('click', function () { limite += LOTE; filtrar(true); });
+    document.querySelectorAll('[data-us-cartao]').forEach(function (c) {
+        c.addEventListener('click', function () {
+            const desligar = c.dataset.campo && c.getAttribute('aria-pressed') === 'true';
+            situacao.value = ''; hierarquia.value = '';
+            if (c.dataset.campo && !desligar) campos[c.dataset.campo].value = c.dataset.valor;
+            filtrar();
+        });
+    });
+
+    // Menu "mais ações": um aberto por vez, para cima quando não cabe embaixo.
+    document.querySelectorAll('.us-mais').forEach(function (d) {
+        d.addEventListener('toggle', function () {
+            if (!d.open) { d.classList.remove('us-sobe-menu'); return; }
+            document.querySelectorAll('.us-mais[open]').forEach(function (o) { if (o !== d) o.open = false; });
+            const r = d.querySelector('.us-menu').getBoundingClientRect();
+            d.classList.toggle('us-sobe-menu', r.bottom > window.innerHeight - 12 && r.height < d.getBoundingClientRect().top - 80);
+        });
+    });
+    document.addEventListener('click', function (e) {
+        document.querySelectorAll('.us-mais[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+    });
+    // O cabeçalho da lista gruda logo abaixo do topo do portal.
+    const topo = document.getElementById('rc-topo');
+    function medirTopo() { if (topo) document.getElementById('usuariosTela').style.setProperty('--us-topo', topo.offsetHeight + 'px'); }
+    medirTopo();
+    if (topo && window.ResizeObserver) new ResizeObserver(medirTopo).observe(topo);
+    filtrar();
+})();
+</script>
+{% if can_delete_users %}
+<script>
+(function () {
+    const modal = document.getElementById('deleteUserModal');
+    if (!modal) return;
+    const form = document.getElementById('deleteUserForm');
+    const campo = document.getElementById('deleteUserConfirm');
+    const botao = document.getElementById('deleteUserSubmit');
+    let usernameAlvo = '';
+    let bloqueado = true;
+
+    // Nomes vêm do banco: entram como texto, nunca como HTML.
+    function listar(lista, linhas) {
+        lista.replaceChildren();
+        linhas.forEach(function (linha) {
+            const item = document.createElement('li');
+            item.textContent = linha.quantidade + ' × ' + linha.tipo;
+            lista.appendChild(item);
+        });
+    }
+
+    function mostrar(id, sim) {
+        document.getElementById(id).classList.toggle('hidden', !sim);
+    }
+
+    function atualizarBotao() {
+        botao.disabled = bloqueado || !usernameAlvo || campo.value.trim() !== usernameAlvo;
+    }
+
+    window.openDeleteUserModal = async function (userId) {
+        form.action = '/users/manage/users/' + userId + '/delete/';
+        document.getElementById('deleteUserEditLink').href = '/users/manage/users/' + userId + '/edit/';
+        document.getElementById('deleteUserName').textContent = '…';
+        mostrar('deleteUserLoading', true);
+        mostrar('deleteUserBlocked', false);
+        mostrar('deleteUserImpact', false);
+        mostrar('deleteUserConfirmBox', false);
+        campo.value = '';
+        usernameAlvo = '';
+        bloqueado = true;
+        atualizarBotao();
+        usJanela('deleteUserModal', true);
+        try {
+            const resposta = await fetch(form.action, {
+                credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const tipo = resposta.headers.get('content-type') || '';
+            const dados = tipo.includes('application/json') ? await resposta.json() : {};
+            if (!resposta.ok || !dados.ok) throw new Error(dados.erro || 'Não foi possível conferir este usuário agora.');
+            document.getElementById('deleteUserName').textContent = dados.nome;
+            document.getElementById('deleteUserUsername').textContent = dados.username;
+            usernameAlvo = dados.username;
+            if (dados.bloqueios.length) {
+                listar(document.getElementById('deleteUserBlockedList'), dados.bloqueios);
+                mostrar('deleteUserBlocked', true);
+            } else {
+                bloqueado = false;
+                if (dados.apagados.length) {
+                    listar(document.getElementById('deleteUserImpactList'), dados.apagados);
+                    mostrar('deleteUserImpact', true);
+                }
+                mostrar('deleteUserConfirmBox', true);
+                campo.focus();
+            }
+        } catch (erro) {
+            usJanela('deleteUserModal', false);
+            alert(erro.message || 'Não foi possível conferir este usuário agora.');
+        } finally {
+            mostrar('deleteUserLoading', false);
+            atualizarBotao();
+        }
+    };
+
+    window.closeDeleteUserModal = function () {
+        usJanela('deleteUserModal', false);
+    };
+
+    campo.addEventListener('input', atualizarBotao);
+    form.addEventListener('submit', function (e) {
+        if (botao.disabled) {
+            e.preventDefault();
+            return;
+        }
+        // Clique duplo não manda dois pedidos.
+        setTimeout(function () { botao.disabled = true; }, 0);
+    });
+})();
+</script>
+{% endif %}

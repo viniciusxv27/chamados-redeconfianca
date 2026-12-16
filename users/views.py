@@ -277,8 +277,21 @@ def manage_users_view(request):
         u.pode_editar = request.user.pode_editar_usuario(u)
         u.pode_apagar = request.user.pode_apagar_usuario(u)
 
+    # Os números do topo filtram a lista com um clique: contam pela mesma situação que cada linha mostra.
+    por_status = {}
+    for u in users:
+        chave = (u.status or 'ATIVO').lower()
+        por_status[chave] = por_status.get(chave, 0) + 1
+    cartoes = [{'rotulo': 'Total', 'icone': 'fa-users', 'n': total_users_count, 'campo': '', 'valor': ''}]
+    cartoes += [{'rotulo': rotulo, 'icone': icone, 'n': por_status.get(valor, 0), 'campo': 'status', 'valor': valor}
+                for rotulo, icone, valor in (('Ativos', 'fa-user-check', 'ativo'), ('Afastados', 'fa-user-clock', 'afastado'),
+                                             ('Férias', 'fa-umbrella-beach', 'ferias'), ('Inativos', 'fa-user-slash', 'inativo'))]
+    cartoes.append({'rotulo': 'Superadmin', 'icone': 'fa-crown', 'n': superadmin_count, 'campo': 'hierarquia', 'valor': 'SUPERADMIN'})
+
     context = {
         'users': users,
+        'cartoes': cartoes,
+        'hierarquias': User.HIERARCHY_CHOICES,
         'sectors': Sector.objects.all(),
         'user': request.user,
         'can_change_photos': request.user.can_manage_user_photos(),
@@ -5286,9 +5299,19 @@ def admin_upload_user_photo(request, user_id):
 def settings_view(request):
     """Visualizar configurações do usuário"""
     from assistente.models import MODELOS, AssistenteConexao, ChaveClaudeEmpresa
+    from django.contrib.sessions.models import Session
     empresa = ChaveClaudeEmpresa.objects.filter(pk=1).first()
+    # Os aparelhos em que a própria pessoa está conectada agora (só os dela, só leitura).
+    sessoes = list(UserSession.objects.filter(user=request.user).order_by('-last_activity')[:30])
+    validas = set(Session.objects.filter(session_key__in=[s.session_key for s in sessoes], expire_date__gt=timezone.now())
+                  .values_list('session_key', flat=True))
+    sessoes = [s for s in sessoes if s.session_key in validas]
+    for s in sessoes:
+        s.atual = s.session_key == request.session.session_key
+    sessoes.sort(key=lambda s: not s.atual)
     context = {
         'user': request.user,
+        'minhas_sessoes': sessoes,
         'assistente_conexao': AssistenteConexao.objects.filter(user=request.user).first(),
         'assistente_modelos': MODELOS,
         # Chave da empresa: configurada, vale para todos no Assistente Claude (assistente/claude_client.py).
