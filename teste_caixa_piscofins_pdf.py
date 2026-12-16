@@ -2,7 +2,9 @@
 
 Pedido: "em /financeiro/pis-cofins/ — Permita baixar as Notas (em PDF)".
 
-Cobre: a DANFE da NF-e e a NFS-e montada do XML; nota só com o resumo não tem PDF e diz por quê; o documento lançado
+E (15/12/2026): "que essa geração de PDF gere o PDF das notas como NFSE normal mesmo" — o DANFSe v2.1 nacional.
+
+Cobre: a DANFE da NF-e e o DANFSe da NFS-e (todos os campos, traço no que falta, uma folha só, leiautes 1.01 e 1.02); nota só com o resumo não tem PDF e diz por quê; o documento lançado
 (nota ligada, XML anexado, PDF anexado, imagem); o pacote da aba com os filtros e o "NOTAS SEM PDF.txt"; as marcadas
 (uma sai direto em PDF, várias em .zip); os botões na tela; e quem não tem acesso. Banco descartável; nada sai.
 """
@@ -201,7 +203,7 @@ try:
     import pdfplumber
     with pdfplumber.open(io.BytesIO(r.content)) as pdf:
         texto = ''.join(p.extract_text() or '' for p in pdf.pages)
-        t('… com número, prestador, tomador e valor, em mais de uma folha', len(pdf.pages) > 1 and all(
+        t('… com número, prestador, tomador e valor, numa folha só, com reticências', len(pdf.pages) == 1 and '...' in texto and all(
             x in texto for x in ('77', 'ZZ SERVIÇOS & CIA <LTDA>', receita.formatar(B), receita.formatar(NOSSO), 'R$ 300,00')), texto[:400])
 except ImportError:
     print('  (pdfplumber não instalado: texto do PDF não conferido)')
@@ -209,6 +211,87 @@ r = c.get(f'{P}nota/{resumo.pk}/pdf/', follow=True)
 t('só com o resumo: avisa o que falta', 'só há o resumo da SEFAZ' in r.content.decode())
 t('XML quebrado: avisa, sem erro 500', c.get(f'{P}nota/{quebrada.pk}/pdf/').status_code == 302)
 t('cancelada também sai', c.get(f'{P}nota/{cancelada.pk}/pdf/').status_code == 200)
+
+print('DANFSe v2.1')
+
+
+def completa(versao='1.01', **troca):
+    """Uma NFS-e com todos os grupos. O 1.02 mudou finNFSe e indDest de lugar e o nome dos ajustes calculados."""
+    novo = versao == '1.02'
+    soltos = '<finNFSe>0</finNFSe><indDest>0</indDest>'
+    x = (f'<NFSe versao="{versao}" xmlns="{NS_NFSE}"><infNFSe Id="NFS{"32053092" + "7" * 42}"><xLocEmi>Vitória</xLocEmi><xLocPrestacao>Vitória</xLocPrestacao>'
+         f'<nNFSe>4321</nNFSe><cLocIncid>3205309</cLocIncid><xLocIncid>Vitória</xLocIncid><xTribNac>Assessoria ZZ nacional</xTribNac><ambGer>2</ambGer><cStat>100</cStat>'
+         f'<dhProc>2026-11-10T15:38:17-03:00</dhProc><xOutInf>Recado da prefeitura</xOutInf><emit><CNPJ>{B}</CNPJ><IM>998877</IM><xNome>ZZ PRESTADOR LTDA</xNome>'
+         '<enderNac><xLgr>Rua Um</xLgr><nro>10</nro><xCpl>Sala 2</xCpl><xBairro>Centro</xBairro><cMun>3205309</cMun><UF>ES</UF><CEP>29010000</CEP></enderNac>'
+         '<fone>2733334444</fone><email>zz@exemplo-teste.local</email></emit>'
+         '<valores><vBC>1000.00</vBC><pAliqAplic>5.00</pAliqAplic><vISSQN>50.00</vISSQN><vTotalRet>61.50</vTotalRet><vLiq>938.50</vLiq></valores>'
+         '<IBSCBS><cLocalidadeIncid>3205200</cLocalidadeIncid><xLocalidadeIncid>Vila Velha</xLocalidadeIncid><valores><vBC>913.50</vBC>'
+         '<uf><pIBSUF>0.10</pIBSUF><pAliqEfetUF>0.10</pAliqEfetUF></uf><mun><pIBSMun>0.00</pIBSMun><pAliqEfetMun>0.00</pAliqEfetMun></mun>'
+         '<fed><pCBS>0.90</pCBS><pAliqEfetCBS>0.90</pAliqEfetCBS></fed></valores><totCIBS><vTotNF>1009.13</vTotNF>'
+         '<gIBS><vIBSTot>0.91</vIBSTot><gIBSUFTot><vIBSUF>0.91</vIBSUF></gIBSUFTot><gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot></gIBS>'
+         '<gCBS><vCBS>8.22</vCBS></gCBS></totCIBS></IBSCBS>'
+         f'<DPS versao="{versao}"><infDPS Id="DPS1"><tpAmb>1</tpAmb><dhEmi>2026-11-10T15:37:46-03:00</dhEmi><serie>70000</serie><nDPS>97</nDPS>'
+         f'<dCompet>2026-11-09</dCompet><tpEmit>1</tpEmit>{soltos if novo else ""}<prest><CNPJ>{B}</CNPJ><regTrib><opSimpNac>1</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest>'
+         f'<toma><CNPJ>{NOSSO}</CNPJ><xNome>ZZ TOMADOR SA</xNome><end><endNac><cMun>2105302</cMun><CEP>65900000</CEP></endNac><xLgr>Av Dois</xLgr><nro>20</nro><xBairro>Praia</xBairro></end></toma>'
+         '<serv><locPrest><cLocPrestacao>3205309</cLocPrestacao></locPrest><cServ><cTribNac>170101</cTribNac><cTribMun>123</cTribMun>'
+         '<xDescServ>Serviço ZZ\nsegunda linha</xDescServ><cNBS>114021300</cNBS></cServ><infoCompl><xPed>PED-9</xPed><xInfComp>Texto livre ZZ</xInfComp></infoCompl></serv>'
+         '<valores><vServPrest><vServ>1000.00</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>2</tpRetISSQN></tribMun>'
+         '<tribFed><piscofins><CST>01</CST><vPis>6.50</vPis><vCofins>30.00</vCofins><tpRetPisCofins>1</tpRetPisCofins></piscofins><vRetIRRF>15.00</vRetIRRF><vRetCSLL>10.00</vRetCSLL></tribFed>'
+         '<totTrib><pTotTrib><pTotTribFed>13.45</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>5.00</pTotTribMun></pTotTrib></totTrib></trib></valores>'
+         f'<IBSCBS>{"" if novo else soltos}<cIndOp>100301</cIndOp><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS>'
+         '</infDPS></DPS></infNFSe></NFSe>')
+    for de, para in troca.get('trocas', ()):
+        assert de in x, de
+        x = x.replace(de, para)
+    return x
+
+
+try:
+    import pdfplumber
+
+    def ler(xml, **kw):
+        with pdfplumber.open(io.BytesIO(pdf_notas.danfse.gerar(xml, **kw))) as pdf:
+            return len(pdf.pages), ' '.join((pdf.pages[0].extract_text() or '').split())
+
+    paginas, x = ler(completa())
+    esperados = ('DANFSe v2.1', 'Documento Auxiliar da NFS-e', 'Município: Vitória / ES', 'Ambiente Gerador: Sefin Nacional NFS-e', 'Tipo de Ambiente: Produção',
+                 '32053092' + '7' * 42, '4321', '09/11/2026', '10/11/2026 15:38:17', '97', '70000', '10/11/2026 15:37:46', 'NFS-e Gerada', 'NFS-e regular',
+                 receita.formatar(B), '998877', '(27) 3333-4444', 'ZZ PRESTADOR LTDA', '3205309 / 29.010-000', 'Rua Um, 10, Sala 2, Centro', 'zz@exemplo-teste.local',
+                 'Não Optante', receita.formatar(NOSSO), 'ZZ TOMADOR SA', 'Imperatriz / MA', 'Av Dois, 20, Praia',
+                 'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO', 'INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e',
+                 '17.01.01 / 123', '1.1402.13.00', 'Vitória / ES / BR', 'Assessoria ZZ nacional', 'Serviço ZZ', 'segunda linha', 'Operação tributável', 'Retido pelo tomador',
+                 'R$ 1.000,00', '5,00%', 'R$ 50,00', 'R$ 15,00', '000 / 000001', '100301 / 3205200 / Vila Velha / ES', 'R$ 86,50', 'R$ 913,50', '0,10% / 0,00%',
+                 'R$ 0,91', 'R$ 8,22', 'R$ 61,50', 'R$ 938,50', 'R$ 9,13', 'R$ 1.009,13', 'Inf. Cont.: Texto livre ZZ | Núm. Ped.: PED-9 | Inf. A. T. Mun.: Recado da prefeitura',
+                 'Federais: 13,45%; Estaduais: 0,00%; Municipais: 5,00%')
+    t('todos os campos do XML no modelo nacional, numa folha', paginas == 1 and all(e in x for e in esperados), [e for e in esperados if e not in x])
+    t('PIS/COFINS retido soma nas retidas e zera na apuração própria', 'R$ 46,50' in x and 'R$ 6,50' not in x and 'R$ 30,00' not in x and 'PIS/COFINS Retido' in x)
+    t('leiaute 1.02 sai igual ao 1.01', ler(completa('1.02'))[1] == x)
+    t('não optante não mostra o bloco do Simples', 'SIMPLES NACIONAL' not in x)
+    t('produção não leva tarja', 'SEM VALIDADE' not in x and 'CANCELADA' not in x)
+    t('homologação avisa que não vale', 'NFS-e SEM VALIDADE JURÍDICA' in ler(completa(trocas=[('<tpAmb>1', '<tpAmb>2')]))[1])
+    _p, sn = ler(completa(trocas=[('<opSimpNac>1</opSimpNac>', '<opSimpNac>2</opSimpNac><regApTribSN>1</regApTribSN>'), ('<cStat>100', '<cStat>107'),
+                                  ('</gCBS></totCIBS>', '</gCBS><gTribSN><pIBSSN>1.10</pIBSSN><vIBSSN>11.00</vIBSSN><pCBSSN>2.20</pCBSSN><vCBSSN>22.00</vCBSSN></gTribSN></totCIBS>')]))
+    t('optante: bloco do Simples com os valores', all(e in sn for e in ('SIMPLES NACIONAL', '1,10%', 'R$ 11,00', '2,20%', 'R$ 22,00', 'NFS-e MEI', 'pelo SN')))
+    t('não incidência: aviso no lugar do ISSQN', 'OPERAÇÃO NÃO SUJEITA AO ISSQN' in ler(completa(trocas=[('<tribISSQN>1', '<tribISSQN>4')]))[1])
+    t('de 2027 em diante some a linha de PIS e COFINS', 'PIS - Débito' in x and 'PIS - Débito' not in ler(completa(trocas=[('<dCompet>2026', '<dCompet>2027')]))[1])
+    paginas, longo = ler(completa(trocas=[('Serviço ZZ', 'Item comprido ' * 200), ('Texto livre ZZ', 'Recado ' * 600), ('PED-9', 'PEDIDO-INTEIRO-9')]))
+    t('texto longo: uma folha, reticências e o resto inteiro', paginas == 1 and longo.count('...') >= 2 and 'PEDIDO-INTEIRO-9' in longo and 'Municipais: 5,00%' in longo)
+    _p, magra = ler(servico.xml_completo)
+    t('o que não vem no XML sai com traço', all(e in magra for e in ('Alíquota - CBS', 'IRRF', 'FINALIDADE')) and 'Brasil' not in magra
+      and 'DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO' in magra and 'None' not in magra and 'Não Optante' not in magra)
+    with pdfplumber.open(io.BytesIO(pdf_notas.danfse.gerar(completa(), cancelada=True))) as pdf:
+        t('cancelada leva a tarja', sorted(ch['text'] for ch in pdf.pages[0].chars if ch['size'] > 50 or not ch['upright']) == sorted('CANCELADA'))
+    letras = ler(completa(trocas=[('ZZ PRESTADOR', 'ZZ 株 ŁÓDŹ \u2028“aspas”')]))[1]
+    t('letra fora do alfabeto não quebra', 'ÓDZ' in letras and '“aspas”' in letras, letras[:300])
+except ImportError:
+    print('  (pdfplumber não instalado: campos do DANFSe não conferidos)')
+servico_c = nota(B, '78', '1.00', tipo_documento='NFSE', emissao=date(2026, 1, 5), situacao='CANCELADA', xml_completo=completa())
+t('NFS-e cancelada baixa pela tela', c.get(f'{P}nota/{servico_c.pk}/pdf/').content[:5] == b'%PDF-')
+try:
+    pdf_notas.pdf_do_xml('<CompNfse><Nfse><InfNfse><Numero>1</Numero></InfNfse></Nfse></CompNfse>')
+    t('XML próprio da prefeitura diz por que não sai', False)
+except pdf_notas.SemPdf as exc:
+    t('XML próprio da prefeitura diz por que não sai', 'prefeitura' in str(exc))
 
 print('Várias')
 r = c.get(f'{P}pdfs/{DEZ}')
