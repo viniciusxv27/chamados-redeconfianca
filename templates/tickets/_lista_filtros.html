@@ -1,0 +1,226 @@
+{% comment %}
+Filtros de /tickets/ (GET). Os nomes dos campos são o contrato com tickets_list_view e com a exportação:
+não renomear. `data-chip` é o nome que aparece na etiqueta "filtro ligado" acima da lista.
+{% endcomment %}
+<form method="GET" id="filtrosChamados" action="{% url 'tickets_list' %}" role="search" aria-label="Filtrar chamados"
+      class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5 mb-4">
+    <div class="flex flex-col sm:flex-row gap-2">
+        <div class="relative flex-1 min-w-0">
+            <label for="search" class="sr-only">Pesquisar chamado</label>
+            <i class="fas fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm" aria-hidden="true"></i>
+            <input type="search" id="search" name="search" value="{{ search }}" data-chip="Busca"
+                   placeholder="Busque por título, descrição ou número do chamado…" class="tk-campo tk-campo-busca">
+        </div>
+        <div class="flex gap-2">
+            <button type="submit" class="tk-botao bg-primary text-white hover:bg-orange-600 flex-1 sm:flex-none"><i class="fas fa-search" aria-hidden="true"></i>Filtrar</button>
+            <a href="{% url 'tickets_list' %}" class="tk-botao bg-gray-100 text-gray-700 hover:bg-gray-200 flex-1 sm:flex-none"><i class="fas fa-times" aria-hidden="true"></i>Limpar</a>
+        </div>
+    </div>
+    <button type="button" id="tkMostrarFiltros" aria-expanded="false" aria-controls="tkFiltros"
+            class="tk-so-celular mt-3 w-full tk-botao border border-gray-200 text-gray-700">
+        <i class="fas fa-sliders" aria-hidden="true"></i><span>Mais filtros</span><i class="fas fa-chevron-down text-xs ml-auto" aria-hidden="true"></i>
+    </button>
+
+    <div id="tkFiltros" class="hidden sm:block">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3 mt-4">
+            <div>
+                <span class="tk-rotulo" id="rotuloStatus">Status</span>
+                <div class="relative">
+                    <button type="button" id="statusDropdownBtn" aria-haspopup="true" aria-expanded="false" aria-controls="statusDropdownMenu"
+                            aria-labelledby="rotuloStatus statusSelectedText" class="tk-campo text-left flex justify-between items-center gap-2">
+                        <span id="statusSelectedText" class="truncate">{% if status %}{{ status|length }} selecionado(s){% else %}Todos{% endif %}</span>
+                        <i class="fas fa-chevron-down text-gray-400 text-xs" aria-hidden="true"></i>
+                    </button>
+                    <div id="statusDropdownMenu" role="group" aria-labelledby="rotuloStatus" class="tk-menu hidden">
+                        <label class="tk-item"><input type="checkbox" name="status" value="ABERTO" data-chip="Status" class="status-checkbox" {% if 'ABERTO' in status or 'abertos' in status or 'nao_resolvidos' in status %}checked{% endif %}><span>Aberto</span></label>
+                        <label class="tk-item"><input type="checkbox" name="status" value="EM_ANDAMENTO" data-chip="Status" class="status-checkbox" {% if 'EM_ANDAMENTO' in status or 'nao_resolvidos' in status %}checked{% endif %}><span>Em Andamento</span></label>
+                        <label class="tk-item"><input type="checkbox" name="status" value="RESOLVIDO" data-chip="Status" class="status-checkbox" {% if 'RESOLVIDO' in status %}checked{% endif %}><span>Resolvido</span></label>
+                        <label class="tk-item"><input type="checkbox" name="status" value="FECHADO" data-chip="Status" class="status-checkbox" {% if 'FECHADO' in status %}checked{% endif %}><span>Fechado</span></label>
+                        <label class="tk-item"><input type="checkbox" name="status" value="ENCERRADO_SEM_SOLUCAO" data-chip="Status" class="status-checkbox" {% if 'ENCERRADO_SEM_SOLUCAO' in status %}checked{% endif %}><span>Encerrado sem solução</span></label>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <label for="prioridade" class="tk-rotulo">Prioridade</label>
+                <select id="prioridade" name="prioridade" data-chip="Prioridade" class="tk-campo">
+                    <option value="">Todas as Prioridades</option>
+                    <option value="BAIXA" {% if prioridade == 'BAIXA' %}selected{% endif %}>Baixa</option>
+                    <option value="MEDIA" {% if prioridade == 'MEDIA' %}selected{% endif %}>Média</option>
+                    <option value="ALTA" {% if prioridade == 'ALTA' %}selected{% endif %}>Alta</option>
+                    <option value="URGENTE" {% if prioridade == 'URGENTE' %}selected{% endif %}>Urgente</option>
+                    <option value="CRITICA" {% if prioridade == 'CRITICA' %}selected{% endif %}>Crítica</option>
+                </select>
+            </div>
+            <div>
+                <label for="setor" class="tk-rotulo">Setor</label>
+                <select id="setor" name="setor" data-chip="Setor" class="tk-campo">
+                    <option value="">Todos os Setores</option>
+                    {% if can_filter_all_sectors %}
+                        {% for sector in all_sectors %}<option value="{{ sector.id }}" {% if setor == sector.id|stringformat:"s" %}selected{% endif %}>{{ sector.name }}</option>{% endfor %}
+                    {% else %}
+                        {% for sector in user_sectors %}<option value="{{ sector.id }}" {% if setor == sector.id|stringformat:"s" %}selected{% endif %}>{{ sector.name }}</option>{% endfor %}
+                    {% endif %}
+                </select>
+            </div>
+            <div>
+                <label for="categoria" class="tk-rotulo">Categoria</label>
+                <select id="categoria" name="categoria" data-chip="Categoria" class="tk-campo">
+                    <option value="">Todas as Categorias</option>
+                    {% if can_filter_all_sectors %}
+                        {% for category in all_categories %}<option value="{{ category.id }}" data-setor="{{ category.sector_id }}" {% if categoria == category.id|stringformat:"s" %}selected{% endif %}>{{ category.name }} ({{ category.sector.name }})</option>{% endfor %}
+                    {% else %}
+                        {% for category in user_categories %}<option value="{{ category.id }}" data-setor="{{ category.sector_id }}" {% if categoria == category.id|stringformat:"s" %}selected{% endif %}>{{ category.name }} ({{ category.sector.name }})</option>{% endfor %}
+                    {% endif %}
+                </select>
+            </div>
+            <div>
+                <label for="origem" class="tk-rotulo">Origem</label>
+                <select id="origem" name="origem" data-chip="Origem" class="tk-campo">
+                    <option value="">Todos</option>
+                    <option value="meus" {% if origem == 'meus' %}selected{% endif %}>Meus</option>
+                    <option value="setor" {% if origem == 'setor' %}selected{% endif %}>Setor</option>
+                </select>
+            </div>
+            <div>
+                <label for="atribuidos" class="tk-rotulo">Atribuição</label>
+                <select id="atribuidos" name="atribuidos" data-chip="Atribuição" class="tk-campo">
+                    <option value="">Todos</option>
+                    <option value="sim" {% if atribuidos == 'sim' %}selected{% endif %}>Atribuídos a Mim</option>
+                </select>
+            </div>
+            {% comment %}Setor solicitante: SUPERVISOR e acima.{% endcomment %}
+            {% if user.hierarchy == 'SUPERVISOR' or user.hierarchy == 'ADMIN' or user.hierarchy == 'SUPERADMIN' %}
+            <div>
+                <label for="created_by_sector" class="tk-rotulo">Setor Solicitante</label>
+                <select id="created_by_sector" name="created_by_sector" data-chip="Setor solicitante" class="tk-campo">
+                    <option value="">Todos os Setores</option>
+                    {% for sector in all_sectors_for_filter %}<option value="{{ sector.id }}" {% if created_by_sector == sector.id|stringformat:"s" %}selected{% endif %}>{{ sector.name }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            {% comment %}Loja (várias de uma vez): SUPERVISOR e acima.{% endcomment %}
+            {% if can_use_advanced_filters and loja_sectors %}
+            <div>
+                <span class="tk-rotulo" id="rotuloLoja">Loja</span>
+                <div class="relative">
+                    <button type="button" id="lojaDropdownBtn" aria-haspopup="true" aria-expanded="false" aria-controls="lojaDropdownMenu"
+                            aria-labelledby="rotuloLoja lojaSelectedText" class="tk-campo text-left flex justify-between items-center gap-2">
+                        <span id="lojaSelectedText" class="truncate">{% if loja %}{{ loja|length }} selecionada(s){% else %}Todas as Lojas{% endif %}</span>
+                        <i class="fas fa-chevron-down text-gray-400 text-xs" aria-hidden="true"></i>
+                    </button>
+                    <div id="lojaDropdownMenu" role="group" aria-labelledby="rotuloLoja" class="tk-menu hidden">
+                        {% for sector in loja_sectors %}
+                        <label class="tk-item"><input type="checkbox" name="loja" value="{{ sector.id }}" data-chip="Loja" class="loja-checkbox" {% if sector.id|stringformat:"s" in loja %}checked{% endif %}><span>{{ sector.name }}</span></label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            {% if carteira_groups.count > 0 %}
+            <div>
+                <label for="carteira" class="tk-rotulo">Carteira</label>
+                <select id="carteira" name="carteira" data-chip="Carteira" class="tk-campo">
+                    <option value="">Todas as Carteiras</option>
+                    {% for grupo in carteira_groups %}<option value="{{ grupo.id }}" {% if carteira == grupo.id|stringformat:"s" %}selected{% endif %}>{{ grupo.name }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            {% comment %}Uma data só para todos: antes o bloco avançado repetia date_from/date_to e o vazio de lá apagava o daqui.{% endcomment %}
+            <div>
+                <label for="date_from" class="tk-rotulo">Data Inicial</label>
+                <input type="date" id="date_from" name="date_from" value="{{ date_from }}" data-chip="De" class="tk-campo">
+            </div>
+            <div>
+                <label for="date_to" class="tk-rotulo">Data Final</label>
+                <input type="date" id="date_to" name="date_to" value="{{ date_to }}" data-chip="Até" class="tk-campo">
+            </div>
+        </div>
+
+        {% if tags_disponiveis %}
+        {% comment %}Marcar duas etiquetas pede os chamados que têm as duas (nota fiscal E reembolso).{% endcomment %}
+        <fieldset class="mt-4">
+            <legend class="tk-rotulo">Etiquetas <span class="font-normal text-gray-500">— marque para agrupar</span></legend>
+            <div class="flex flex-wrap gap-1.5">
+                {% for tag in tags_disponiveis %}
+                <label class="tk-etiqueta {% if tag.id in tags_marcadas %}border-transparent text-white{% else %}border-gray-300 text-gray-700 hover:bg-gray-50{% endif %}"
+                       {% if tag.id in tags_marcadas %}style="background: {{ tag.cor }}"{% endif %}>
+                    <input type="checkbox" name="tag" value="{{ tag.id }}" class="sr-only" data-chip="Etiqueta" {% if tag.id in tags_marcadas %}checked{% endif %} onchange="this.form.submit()">
+                    <i class="fas fa-tag text-[10px]" aria-hidden="true"></i><span>{{ tag.nome }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        {% endif %}
+
+        {% if can_use_advanced_filters %}
+        <div class="mt-4 rounded-2xl border border-gray-200 bg-gray-50">
+            <button type="button" id="toggleAdvancedFilters" aria-expanded="false" aria-controls="advancedFilters"
+                    class="w-full flex items-center gap-2 px-4 py-3 text-sm font-semibold text-gray-800 rounded-2xl">
+                <i class="fas fa-sliders text-orange-600" aria-hidden="true"></i>Filtros Avançados
+                <span class="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-orange-700"><span data-tk-rotulo>Mostrar</span><i class="fas fa-chevron-down" aria-hidden="true"></i></span>
+            </button>
+            <div id="advancedFilters" class="hidden px-4 pb-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                        <label for="created_by" class="tk-rotulo">Solicitante</label>
+                        <select id="created_by" name="created_by" data-chip="Solicitante" data-busca class="tk-campo">
+                            <option value="">Todos os Usuários</option>
+                            {% for user_option in all_users %}<option value="{{ user_option.id }}" {% if created_by == user_option.id|stringformat:"s" %}selected{% endif %}>{{ user_option.get_full_name }} ({{ user_option.email }})</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="assigned_to" class="tk-rotulo">Responsável</label>
+                        <select id="assigned_to" name="assigned_to" data-chip="Responsável" data-busca class="tk-campo">
+                            <option value="">Todos os Responsáveis</option>
+                            <option value="unassigned" {% if assigned_to == 'unassigned' %}selected{% endif %}>Não Atribuído</option>
+                            {% for user_option in all_users %}<option value="{{ user_option.id }}" {% if assigned_to == user_option.id|stringformat:"s" %}selected{% endif %}>{{ user_option.get_full_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="user_hierarchy" class="tk-rotulo">Hierarquia do Solicitante</label>
+                        <select id="user_hierarchy" name="user_hierarchy" data-chip="Hierarquia" class="tk-campo">
+                            <option value="">Todas as Hierarquias</option>
+                            <option value="PADRAO" {% if user_hierarchy == 'PADRAO' %}selected{% endif %}>Padrão</option>
+                            <option value="SUPERVISOR" {% if user_hierarchy == 'SUPERVISOR' %}selected{% endif %}>Supervisor</option>
+                            <option value="ADMINISTRATIVO" {% if user_hierarchy == 'ADMINISTRATIVO' %}selected{% endif %}>Administrativo</option>
+                            <option value="ADMIN" {% if user_hierarchy == 'ADMIN' %}selected{% endif %}>Admin</option>
+                            <option value="SUPERADMIN" {% if user_hierarchy == 'SUPERADMIN' %}selected{% endif %}>Superadmin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="overdue" class="tk-rotulo">Prazo</label>
+                        <select id="overdue" name="overdue" data-chip="Prazo" class="tk-campo">
+                            <option value="">Todos</option>
+                            <option value="yes" {% if overdue == 'yes' %}selected{% endif %}>Em Atraso</option>
+                            <option value="no" {% if overdue == 'no' %}selected{% endif %}>No Prazo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="has_attachments" class="tk-rotulo">Anexos</label>
+                        <select id="has_attachments" name="has_attachments" data-chip="Anexos" class="tk-campo">
+                            <option value="">Todos</option>
+                            <option value="yes" {% if has_attachments == 'yes' %}selected{% endif %}>Com Anexos</option>
+                            <option value="no" {% if has_attachments == 'no' %}selected{% endif %}>Sem Anexos</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="has_comments" class="tk-rotulo">Comentários</label>
+                        <select id="has_comments" name="has_comments" data-chip="Comentários" class="tk-campo">
+                            <option value="">Todos</option>
+                            <option value="yes" {% if has_comments == 'yes' %}selected{% endif %}>Com Comentários</option>
+                            <option value="no" {% if has_comments == 'no' %}selected{% endif %}>Sem Comentários</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="duplicates" class="tk-rotulo">Duplicados</label>
+                        <select id="duplicates" name="duplicates" data-chip="Duplicados" class="tk-campo">
+                            <option value="">Todos</option>
+                            <option value="yes" {% if duplicates == 'yes' %}selected{% endif %}>Apenas Títulos Duplicados</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</form>

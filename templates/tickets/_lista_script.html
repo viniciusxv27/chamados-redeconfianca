@@ -1,0 +1,269 @@
+<script>
+// "Todos / Meus / Do meu setor": troca só a origem, o resto dos filtros continua.
+function showTab(aba) {
+    const url = new URL(window.location);
+    if (aba === 'todos') url.searchParams.delete('origem');
+    else url.searchParams.set('origem', aba);
+    url.searchParams.delete('page');
+    window.location.href = url.toString();
+}
+
+(function () {
+    'use strict';
+    const form = document.getElementById('filtrosChamados');
+
+    // O cabeçalho da tabela gruda logo abaixo do topo do portal.
+    const topo = document.getElementById('rc-topo');
+    function medirTopo() {
+        if (topo) document.getElementById('chamadosTela').style.setProperty('--tk-topo', topo.offsetHeight + 'px');
+    }
+    medirTopo();
+    if (topo && window.ResizeObserver) new ResizeObserver(medirTopo).observe(topo);
+
+    // A linha inteira abre o chamado; nomes (ficha do colaborador), botões e caixas de marcar seguem com o clique deles.
+    document.querySelectorAll('.ticket-row[data-href]').forEach(function (linha) {
+        function ignora(e) {
+            return e.target.closest('a, button, input, label, select') || String(window.getSelection() || '');
+        }
+        linha.addEventListener('click', function (e) {
+            if (ignora(e)) return;
+            if (e.ctrlKey || e.metaKey) window.open(linha.dataset.href, '_blank');
+            else window.location.href = linha.dataset.href;
+        });
+        linha.addEventListener('auxclick', function (e) {
+            if (e.button === 1 && !ignora(e)) window.open(linha.dataset.href, '_blank');
+        });
+    });
+
+    // Mostrar/ocultar (filtros no celular e filtros avançados).
+    function sanfona(botao, painel, rotulo, textos) {
+        if (!botao || !painel) return function () {};
+        function abrir(sim) {
+            painel.classList.toggle('hidden', !sim);
+            botao.setAttribute('aria-expanded', sim ? 'true' : 'false');
+            const seta = botao.querySelector('.fa-chevron-down, .fa-chevron-up');
+            seta.classList.toggle('fa-chevron-down', !sim);
+            seta.classList.toggle('fa-chevron-up', sim);
+            rotulo.textContent = textos[sim ? 1 : 0];
+        }
+        botao.addEventListener('click', function () { abrir(painel.classList.contains('hidden')); });
+        return abrir;
+    }
+    const avancados = document.getElementById('advancedFilters');
+    const botaoAvancados = document.getElementById('toggleAdvancedFilters');
+    if (avancados && botaoAvancados) {
+        const abrir = sanfona(botaoAvancados, avancados, botaoAvancados.querySelector('[data-tk-rotulo]'), ['Mostrar', 'Ocultar']);
+        if (Array.from(avancados.querySelectorAll('select')).some(function (s) { return s.value; })) abrir(true);
+    }
+
+    // Setor escolhido → só as categorias dele.
+    const setor = document.getElementById('setor');
+    const categoria = document.getElementById('categoria');
+    const todas = Array.from(categoria.options);
+    function ajustarCategorias() {
+        const escolhida = categoria.value;
+        categoria.replaceChildren.apply(categoria, todas.filter(function (op) {
+            return !op.value || !setor.value || op.dataset.setor === setor.value;
+        }));
+        categoria.value = escolhida;
+        if (categoria.selectedIndex < 0) categoria.value = '';
+    }
+    setor.addEventListener('change', ajustarCategorias);
+    // Categoria de outro setor vinda pela URL continua escolhida ao abrir a página.
+    const atual = categoria.selectedOptions[0];
+    if (!atual || !atual.value || atual.dataset.setor === setor.value) ajustarCategorias();
+
+    // Datas: a final não pode ser antes da inicial.
+    const de = document.getElementById('date_from'), ate = document.getElementById('date_to');
+    function limitarDatas() { ate.min = de.value; de.max = ate.value; }
+    de.addEventListener('change', limitarDatas);
+    ate.addEventListener('change', limitarDatas);
+    limitarDatas();
+
+    // Status e Loja: botão que abre uma lista de marcar várias.
+    function multipla(prefixo, vazio, sufixo) {
+        const botao = document.getElementById(prefixo + 'DropdownBtn');
+        const menu = document.getElementById(prefixo + 'DropdownMenu');
+        const texto = document.getElementById(prefixo + 'SelectedText');
+        if (!botao || !menu) return;
+        const caixa = menu.parentElement;
+        const opcoes = Array.from(menu.querySelectorAll('input[type=checkbox]'));
+        function abrir(sim) { menu.classList.toggle('hidden', !sim); botao.setAttribute('aria-expanded', sim ? 'true' : 'false'); }
+        function escrever() {
+            const marcadas = opcoes.filter(function (c) { return c.checked; });
+            texto.textContent = !marcadas.length ? vazio
+                : marcadas.length === 1 ? marcadas[0].nextElementSibling.textContent : marcadas.length + ' ' + sufixo;
+        }
+        botao.addEventListener('click', function () { abrir(menu.classList.contains('hidden')); });
+        document.addEventListener('click', function (e) { if (!caixa.contains(e.target)) abrir(false); });
+        caixa.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && !menu.classList.contains('hidden')) { abrir(false); botao.focus(); }
+        });
+        caixa.addEventListener('focusout', function (e) { if (e.relatedTarget && !caixa.contains(e.relatedTarget)) abrir(false); });
+        opcoes.forEach(function (c) { c.addEventListener('change', escrever); });
+        escrever();
+    }
+    multipla('status', 'Todos', 'selecionado(s)');
+    multipla('loja', 'Todas as Lojas', 'selecionada(s)');
+
+    // Etiquetas do que está filtrado, cada uma com o × que tira só aquele filtro.
+    const chips = document.getElementById('tkChips');
+    const ligados = Array.from(form.querySelectorAll('[data-chip]')).filter(function (campo) {
+        return campo.type === 'checkbox' ? campo.checked : campo.value;
+    });
+    ligados.forEach(function (campo) {
+        let valor = campo.value;
+        if (campo.type === 'checkbox') valor = campo.parentElement.querySelector('span').textContent;
+        else if (campo.type === 'date') valor = campo.value.split('-').reverse().join('/');
+        else if (campo.options) valor = campo.selectedOptions[0].textContent;
+        const escrito = campo.dataset.chip + ': ' + valor.trim();
+        const chip = document.createElement('span');
+        chip.className = 'tk-chip';
+        const nome = document.createElement('span');
+        nome.className = 'truncate';
+        nome.textContent = escrito;
+        const tirar = document.createElement('button');
+        tirar.type = 'button';
+        tirar.setAttribute('aria-label', 'Tirar o filtro ' + escrito);
+        tirar.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
+        tirar.addEventListener('click', function () {
+            if (campo.type === 'checkbox') campo.checked = false; else campo.value = '';
+            form.submit();
+        });
+        chip.append(nome, tirar);
+        chips.appendChild(chip);
+    });
+    if (ligados.length) { chips.classList.remove('hidden'); chips.classList.add('flex'); }
+
+    // Celular: a busca fica à vista e o resto abre no botão, que diz quantos estão ligados.
+    const botaoFiltros = document.getElementById('tkMostrarFiltros');
+    const quantos = ligados.filter(function (c) { return c.id !== 'search'; }).length;
+    const nomeBotao = 'Mais filtros' + (quantos ? ' (' + quantos + (quantos > 1 ? ' ligados)' : ' ligado)') : '');
+    botaoFiltros.querySelector('span').textContent = nomeBotao;
+    sanfona(botaoFiltros, document.getElementById('tkFiltros'), botaoFiltros.querySelector('span'), [nomeBotao, 'Esconder filtros']);
+
+    // Exportar: mesmos filtros da página aberta.
+    window.tkBaixando = function (botao) {
+        const antes = botao.innerHTML;
+        botao.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5" aria-hidden="true"></i>Exportando...';
+        botao.disabled = true;
+        setTimeout(function () { botao.innerHTML = antes; botao.disabled = false; }, 2000);
+    };
+    document.getElementById('exportExcelBtn').addEventListener('click', function () {
+        const filtros = new URLSearchParams(window.location.search);
+        filtros.set('export', 'excel');
+        window.tkBaixando(this);
+        window.location.href = '{% url "tickets_export" %}?' + filtros.toString();
+    });
+})();
+
+{% if user.hierarchy == 'SUPERADMIN' %}
+// CSV/Excel da lista com o que está escolhido nos filtros (SUPERADMIN).
+function exportTickets(formato, botao) {
+    const filtros = new URLSearchParams();
+    for (const [nome, valor] of new FormData(document.getElementById('filtrosChamados')).entries()) {
+        if (valor) filtros.append(nome, valor);
+    }
+    filtros.append('export', formato);
+    window.tkBaixando(botao);
+    window.location.href = '{% url "tickets_list" %}?' + filtros.toString();
+}
+
+// Seleção múltipla: a tabela (computador) e os cartões (celular) marcam juntos.
+const selectedTickets = new Set();
+const CAIXAS = '.ticket-checkbox, .ticket-checkbox-mobile', TODAS = '#selectAllTickets, #selectAllTicketsMobile';
+
+function atualizarSelecao() {
+    const ids = new Set();
+    document.querySelectorAll(CAIXAS).forEach(function (c) {
+        const id = parseInt(c.value, 10);
+        ids.add(id);
+        c.checked = selectedTickets.has(id);
+        c.closest('.ticket-row').classList.toggle('tk-marcada', c.checked);
+    });
+    document.querySelectorAll(TODAS).forEach(function (c) {
+        c.checked = ids.size > 0 && selectedTickets.size === ids.size;
+        c.indeterminate = selectedTickets.size > 0 && !c.checked;
+    });
+    document.getElementById('selectedCount').textContent = selectedTickets.size;
+    document.getElementById('bulkActionsBar').classList.toggle('hidden', !selectedTickets.size);
+}
+function clearSelection() { selectedTickets.clear(); atualizarSelecao(); }
+
+document.querySelectorAll(CAIXAS).forEach(function (c) {
+    c.addEventListener('change', function () {
+        selectedTickets[c.checked ? 'add' : 'delete'](parseInt(c.value, 10));
+        atualizarSelecao();
+    });
+});
+document.querySelectorAll(TODAS).forEach(function (todas) {
+    todas.addEventListener('change', function () {
+        const marcar = todas.checked;
+        document.querySelectorAll(CAIXAS).forEach(function (c) { selectedTickets[marcar ? 'add' : 'delete'](parseInt(c.value, 10)); });
+        atualizarSelecao();
+    });
+});
+atualizarSelecao();
+
+// Confirmação de exclusão (um chamado ou os selecionados).
+let voltarFoco = null;
+function abrirExclusao(titulo, texto, emLote) {
+    voltarFoco = document.activeElement;
+    document.getElementById('excluirTitulo').textContent = titulo;
+    document.getElementById('excluirTexto').textContent = texto;
+    document.getElementById('excluirUmForm').classList.toggle('hidden', emLote);
+    document.getElementById('confirmBulkDeleteBtn').classList.toggle('hidden', !emLote);
+    document.getElementById('deleteTicketModal').classList.remove('hidden');
+    document.getElementById('excluirCancelar').focus();
+}
+function closeDeleteModal() {
+    const modal = document.getElementById('deleteTicketModal');
+    if (modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    if (voltarFoco) voltarFoco.focus();
+}
+function confirmDeleteTicket(id, titulo) {
+    document.getElementById('excluirUmForm').action = '/tickets/' + id + '/delete/';
+    abrirExclusao('Excluir Chamado #' + String(id).padStart(4, '0'), 'Tem certeza que deseja excluir o chamado "' + titulo + '"?', false);
+}
+function rotuloLote() { return '<i class="fas fa-trash" aria-hidden="true"></i>Excluir ' + selectedTickets.size + ' Chamado(s)'; }
+function confirmBulkDelete() {
+    if (!selectedTickets.size) return;
+    const botao = document.getElementById('confirmBulkDeleteBtn');
+    botao.disabled = false;
+    botao.innerHTML = rotuloLote();
+    abrirExclusao('Excluir ' + selectedTickets.size + ' Chamado(s)', 'Tem certeza que deseja excluir ' + selectedTickets.size + ' chamado(s)?', true);
+}
+async function executeBulkDelete() {
+    const botao = document.getElementById('confirmBulkDeleteBtn');
+    botao.disabled = true;
+    botao.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Excluindo...';
+    try {
+        const resposta = await fetch('{% url "tickets_bulk_delete" %}', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+            body: JSON.stringify({ticket_ids: Array.from(selectedTickets)})
+        });
+        const dados = await resposta.json();
+        if (dados.success) { closeDeleteModal(); window.location.reload(); return; }
+        alert('Erro: ' + dados.error);
+    } catch (erro) {
+        alert('Erro ao excluir chamados: ' + erro.message);
+    }
+    botao.disabled = false;
+    botao.innerHTML = rotuloLote();
+}
+document.querySelectorAll('[data-excluir]').forEach(function (b) {
+    b.addEventListener('click', function () { confirmDeleteTicket(b.dataset.excluir, b.dataset.title); });
+});
+document.querySelectorAll('[data-fechar-exclusao]').forEach(function (b) { b.addEventListener('click', closeDeleteModal); });
+document.getElementById('deleteTicketModal').addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab') return;
+    const focaveis = Array.from(this.querySelectorAll('button')).filter(function (b) { return b.offsetParent; });
+    const primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+    if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDeleteModal(); });
+{% endif %}
+</script>

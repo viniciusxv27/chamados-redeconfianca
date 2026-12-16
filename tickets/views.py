@@ -64,6 +64,41 @@ def _retorno_seguro(url, padrao='/tickets/'):
     return url
 
 
+def _cartoes_da_lista(escopo, origem, search, per_page, status, prioridade, overdue, com_atrasados):
+    """Os cartões do topo de /tickets/ (Total, Pendentes, Abertos...): quantos são e o link que filtra.
+
+    Contam o que a pessoa enxerga na aba aberta (``origem``) e com a busca digitada; os outros filtros
+    ficam de fora, porque clicar no cartão troca esses filtros. Uma consulta só para todos os números.
+    """
+    from urllib.parse import urlencode
+
+    conta = lambda q=None: models.Count('pk', filter=q) if q is not None else models.Count('pk')  # noqa: E731
+    encerrados = ['RESOLVIDO', 'FECHADO', 'ENCERRADO_SEM_SOLUCAO']
+    n = Ticket.objects.filter(pk__in=escopo.order_by().values('pk')).aggregate(
+        total=conta(),
+        abertos=conta(models.Q(status='ABERTO')),
+        andamento=conta(models.Q(status='EM_ANDAMENTO')),
+        urgentes=conta(models.Q(priority='URGENTE')),
+        atrasados=conta(models.Q(due_date__lt=timezone.now()) & ~models.Q(status__in=encerrados)),
+    )
+    cartoes = [
+        ('Total', 'fa-ticket-alt', n['total'], {}, 'Todos os chamados que você enxerga'),
+        ('Pendentes', 'fa-hourglass-half', n['abertos'] + n['andamento'], {'status': ['ABERTO', 'EM_ANDAMENTO']},
+         'Abertos e em andamento'),
+        ('Abertos', 'fa-folder-open', n['abertos'], {'status': ['ABERTO']}, 'Ainda ninguém começou'),
+        ('Em andamento', 'fa-cogs', n['andamento'], {'status': ['EM_ANDAMENTO']}, 'Alguém já está cuidando'),
+        ('Urgentes', 'fa-triangle-exclamation', n['urgentes'], {'prioridade': 'URGENTE'}, 'Com prioridade urgente'),
+    ]
+    if com_atrasados:   # o filtro de prazo só vale para SUPERVISOR e acima
+        cartoes.append(('Atrasados', 'fa-clock', n['atrasados'], {'overdue': 'yes'}, 'Passaram do prazo'))
+    fixos = {k: v for k, v in (('origem', origem), ('search', search), ('per_page', per_page if per_page != 25 else ''))
+             if v}
+    atual = {k: v for k, v in (('status', sorted(status)), ('prioridade', prioridade), ('overdue', overdue)) if v}
+    return [{'rotulo': rotulo, 'icone': icone, 'n': quantos, 'ajuda': ajuda, 'ativo': atual == filtro,
+             'url': '?' + urlencode({**fixos, **filtro}, doseq=True)}
+            for rotulo, icone, quantos, filtro, ajuda in cartoes]
+
+
 @login_required
 def tickets_list_view(request):
     user = request.user
@@ -138,17 +173,12 @@ def tickets_list_view(request):
         if user.sector:
             user_sectors.append(user.sector)
 
-        if supervisor_cross_sector_active:
-            # Supervisor filtrando por setor/loja/solicitante/responsável: liberar todos os
-            # chamados para que o resultado do filtro apareça mesmo em setores sem acesso direto.
-            tickets = Ticket.objects.all()
-        else:
-            tickets = Ticket.objects.filter(
-                base_filter |  # Sempre inclui próprios tickets
-                models.Q(sector__in=user_sectors) |  # TODOS os tickets dos setores
-                models.Q(assigned_to=user) |  # Tickets atribuídos diretamente a mim
-                models.Q(additional_assignments__user=user, additional_assignments__is_active=True)  # Atribuições adicionais
-            ).distinct()
+        tickets = Ticket.objects.filter(
+            base_filter |  # Sempre inclui próprios tickets
+            models.Q(sector__in=user_sectors) |  # TODOS os tickets dos setores
+            models.Q(assigned_to=user) |  # Tickets atribuídos diretamente a mim
+            models.Q(additional_assignments__user=user, additional_assignments__is_active=True)  # Atribuições adicionais
+        ).distinct()
     else:
         # Usuários comuns veem: seus próprios tickets + tickets do setor (sem atribuição específica) + tickets atribuídos
         # Excluindo tickets fechados
@@ -158,18 +188,29 @@ def tickets_list_view(request):
             models.Q(assigned_to=user) |  # Tickets atribuídos diretamente a mim
             models.Q(additional_assignments__user=user, additional_assignments__is_active=True)  # Atribuições adicionais
         ).exclude(status='FECHADO').distinct()
+
+    # O que a pessoa enxerga sem filtro nenhum: base dos números do topo.
+    visiveis = tickets
+    if supervisor_cross_sector_active and not chamados_restritos(user) and not user.can_view_all_tickets():
+        # Supervisor filtrando por setor/loja/solicitante/responsável: liberar todos os
+        # chamados para que o resultado do filtro apareça mesmo em setores sem acesso direto.
+        tickets = Ticket.objects.all()
     
     # Aplicar filtros adicionais
     
     # Filtro por origem
-    if origem_filter == 'meus':
-        tickets = tickets.filter(created_by=user)
-    elif origem_filter == 'setor':
-        # Tickets dos setores do usuário (excluindo os próprios)
-        user_sectors = list(user.sectors.all())
-        if user.sector:
-            user_sectors.append(user.sector)
-        tickets = tickets.filter(sector__in=user_sectors).exclude(created_by=user)
+    def filtrar_origem(qs):
+        if origem_filter == 'meus':
+            return qs.filter(created_by=user)
+        if origem_filter == 'setor':
+            # Tickets dos setores do usuário (excluindo os próprios)
+            meus_setores = list(user.sectors.all())
+            if user.sector:
+                meus_setores.append(user.sector)
+            return qs.filter(sector__in=meus_setores).exclude(created_by=user)
+        return qs
+
+    tickets = filtrar_origem(tickets)
     
     # Filtro por chamados atribuídos (atribuído a mim)
     if atribuidos_filter == 'sim':
@@ -282,12 +323,16 @@ def tickets_list_view(request):
             tickets = tickets.filter(created_at__date__lte=date_to)
     
     # Filtro por pesquisa
-    if search:
-        tickets = tickets.filter(
+    def filtrar_busca(qs):
+        if not search:
+            return qs
+        return qs.filter(
             models.Q(title__icontains=search) |
             models.Q(description__icontains=search) |
             models.Q(id__icontains=search)
         )
+
+    tickets = filtrar_busca(tickets)
     
     # Aplicar filtros avançados para SUPERVISOR/ADMIN/SUPERADMIN (antes da paginação)
     if can_use_advanced_filters:
@@ -384,6 +429,8 @@ def tickets_list_view(request):
         filter_params['origem'] = origem_filter
     if categoria_filter:
         filter_params['categoria'] = categoria_filter
+    if tag_filter:
+        filter_params['tag'] = tag_filter
     if setor_filter:
         filter_params['setor'] = setor_filter
     if prioridade_filter:
@@ -584,6 +631,9 @@ def tickets_list_view(request):
         'filter_params': filter_params,
         # Data atual para verificar tickets atrasados no template
         'now': timezone.now(),
+        # Números do topo, que também são filtros de um clique
+        'cartoes': _cartoes_da_lista(filtrar_busca(filtrar_origem(visiveis)), origem_filter, search, per_page,
+                                     status_filter, prioridade_filter, overdue_filter, can_use_advanced_filters),
     }
     return render(request, 'tickets/list.html', context)
 

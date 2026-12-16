@@ -1,0 +1,58 @@
+{% comment %}Estilo da lista de chamados, por cima do visual da home (_rc_animacoes.html). Só CSS.{% endcomment %}
+{% include '_rc_animacoes.html' %}
+<style>
+    .tk-campo { width: 100%; min-height: 2.6rem; padding: .55rem .8rem; border-radius: .85rem; border: 1px solid #d1d5db; background-color: #fff; font-size: .875rem; color: #111827; }
+    .tk-campo-busca { padding-left: 2.6rem; min-height: 2.9rem; }
+    .tk-campo:focus { outline: none; border-color: #ea580c; box-shadow: 0 0 0 3px rgba(251, 146, 60, .35); }
+    html.dark .tk-campo { background-color: var(--tema-superficie-3); border-color: var(--tema-borda); color: var(--tema-texto); }
+    .tk-rotulo { display: block; font-size: .78rem; font-weight: 600; color: #374151; margin-bottom: .3rem; }
+    html.dark .tk-rotulo { color: var(--tema-texto-2); }
+    .tk-botao { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem; padding: .5rem 1.1rem; border-radius: .85rem; font-size: .875rem; font-weight: 600; transition: background-color .15s ease; }
+    .tk-botao.hidden { display: none; }
+    @media (min-width: 640px) { .tk-so-celular { display: none; } }
+
+    .tk-menu { position: absolute; z-index: 25; left: 0; right: 0; margin-top: .3rem; max-height: 16rem; overflow-y: auto; padding: .3rem; background: #fff; border: 1px solid #e5e7eb; border-radius: .85rem; box-shadow: 0 18px 40px -18px rgba(15, 23, 42, .4); }
+    .tk-item { display: flex; align-items: center; gap: .55rem; padding: .5rem .6rem; border-radius: .6rem; font-size: .875rem; cursor: pointer; }
+    .tk-item:hover, .tk-item:focus-within { background: #fff7ed; }
+    html.dark .tk-menu { background: var(--tema-superficie-2); border-color: var(--tema-borda); }
+    html.dark .tk-item:hover, html.dark .tk-item:focus-within { background: var(--tema-superficie-3); }
+    .tk-item input, .ticket-checkbox, .ticket-checkbox-mobile, #selectAllTickets, #selectAllTicketsMobile { width: 1.1rem; height: 1.1rem; accent-color: #ea580c; cursor: pointer; flex-shrink: 0; }
+    .tk-etiqueta { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .7rem; border-radius: 9999px; border-width: 1px; font-size: .75rem; font-weight: 500; cursor: pointer; }
+
+    /* Selos, números do topo, abas e etiquetas de filtro ligado */
+    .tk-selo { display: inline-flex; align-items: center; gap: .35rem; padding: .18rem .6rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+    .tk-selo i { font-size: .62rem; }
+    .tk-cartao[aria-current] { background: rgba(255, 255, 255, .34); box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); }
+    .tk-aba { padding: .5rem 1rem; border-radius: .75rem; font-size: .875rem; font-weight: 600; color: #4b5563; white-space: nowrap; }
+    @media (max-width: 639px) { .tk-aba { padding: .5rem .65rem; font-size: .8rem; } }
+    .tk-aba:hover { background: #f3f4f6; }
+    .tk-aba[aria-current] { background: #ffedd5; color: #9a3412; }
+    html.dark .tk-aba { color: var(--tema-texto-2); }
+    html.dark .tk-aba:hover { background: var(--tema-superficie-2); }
+    html.dark .tk-aba[aria-current] { background: rgba(249, 115, 22, .2); color: #fdba74; }
+    .tk-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .4rem .25rem .7rem; border-radius: 9999px; font-size: .75rem; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; max-width: 100%; }
+    .tk-chip button { width: 1.35rem; height: 1.35rem; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .tk-chip button:hover { background: #fed7aa; }
+    html.dark .tk-chip { background: rgba(249, 115, 22, .14); border-color: rgba(249, 115, 22, .4); color: #fdba74; }
+    html.dark .tk-chip button:hover { background: rgba(249, 115, 22, .3); }
+
+    /* Lista. `clip` arredonda os cantos sem virar área de rolagem: o cabeçalho gruda no topo da página. */
+    .tk-lista { overflow: hidden; overflow: clip; }
+    .tk-tabela { table-layout: fixed; width: 100%; }
+    .tk-tabela thead th { position: sticky; top: var(--tk-topo, 4.5rem); z-index: 5; padding: .7rem .6rem; text-align: left; font-size: .75rem; font-weight: 600; color: #4b5563; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
+    html.dark .tk-tabela thead th { background: var(--tema-superficie-2); color: var(--tema-texto-2); border-color: var(--tema-borda); }
+    .tk-tabela td { padding: .8rem .6rem; vertical-align: top; }
+    .tk-tabela th:first-child, .tk-tabela td:first-child { padding-left: 1.1rem; }
+    .ticket-row { cursor: pointer; transition: background-color .15s ease; }
+    .ticket-row:hover, .ticket-row:focus-within { background: #fff7ed; }
+    .ticket-row.tk-marcada { background: #ffedd5; }
+    html.dark .ticket-row:hover, html.dark .ticket-row:focus-within { background: var(--tema-superficie-2); }
+    html.dark .ticket-row.tk-marcada { background: rgba(249, 115, 22, .16); }
+    .tk-acao { display: inline-flex; align-items: center; justify-content: center; min-width: 2.1rem; height: 2.1rem; padding: 0 .55rem; border-radius: .65rem; font-size: .78rem; font-weight: 600; }
+    @media (max-width: 1023px) { .tk-acao { min-width: 2.75rem; height: 2.75rem; padding: 0 .9rem; } }
+
+    /* Quem navega pelo teclado sempre vê onde está. */
+    #chamadosTela :is(a, button, select, input[type="checkbox"]):focus-visible, .tk-etiqueta:focus-within { outline: 3px solid #fb923c; outline-offset: 2px; }
+    #chamadosTela .rc-hero :is(a, button):focus-visible { outline-color: #fff; }
+    @media (prefers-reduced-motion: reduce) { .ticket-row, .tk-botao { transition: none; } }
+</style>

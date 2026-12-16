@@ -1,0 +1,6 @@
+{% comment %}Selo de prioridade do chamado (lista). Espera `ticket`.{% endcomment %}
+{% if ticket.priority == 'CRITICA' %}<span class="tk-selo bg-red-600 text-white"><i class="fas fa-fire" aria-hidden="true"></i>Crítica</span>
+{% elif ticket.priority == 'URGENTE' %}<span class="tk-selo bg-red-100 text-red-800"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i>Urgente</span>
+{% elif ticket.priority == 'ALTA' %}<span class="tk-selo bg-orange-100 text-orange-800"><i class="fas fa-arrow-up" aria-hidden="true"></i>Alta</span>
+{% elif ticket.priority == 'MEDIA' %}<span class="tk-selo bg-yellow-100 text-yellow-800"><i class="fas fa-minus" aria-hidden="true"></i>Média</span>
+{% else %}<span class="tk-selo bg-green-100 text-green-800"><i class="fas fa-arrow-down" aria-hidden="true"></i>Baixa</span>{% endif %}
