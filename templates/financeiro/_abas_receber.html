@@ -1,0 +1,5 @@
+{% comment %}Abas de Contas a receber (16/12/2026): os títulos × as vendas de /vendas/ com Agora Cred ou Renova.{% endcomment %}
+<nav class="flex flex-wrap gap-1.5 mb-3" aria-label="Contas a receber">
+    <a href="{% url 'financeiro:receber' %}" class="fin-btn {% if sub != 'vendas' %}fin-btn-verde{% else %}fin-btn-claro{% endif %}"{% if sub != 'vendas' %} aria-current="page"{% endif %}><i class="fas fa-hand-holding-dollar"></i>Títulos</a>
+    <a href="{% url 'financeiro:receber_vendas' %}" class="fin-btn {% if sub == 'vendas' %}fin-btn-verde{% else %}fin-btn-claro{% endif %}"{% if sub == 'vendas' %} aria-current="page"{% endif %}><i class="fas fa-cart-shopping"></i>Vendas: Agora Cred e Renova</a>
+</nav>

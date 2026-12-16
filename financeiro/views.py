@@ -436,6 +436,14 @@ def _lista_titulos(request, tipo, aba, modo='titulos'):
                                                                   if tipo else {})),
         'pode_editar': pode(user, f'{"pagar" if tipo == "PAGAR" else "receber"}.editar') if tipo else False,
     })
+    if aba == 'receber' and contexto['pode_editar'] and request.GET.get('lancar_venda'):
+        # Vindo de "Vendas: Agora Cred e Renova": a conta a receber abre preenchida; ao salvar, volta para lá.
+        from .receber_vendas import previa
+        contexto['pre'] = previa(user, request.GET['lancar_venda'])
+        if contexto['pre'] is None:
+            messages.info(request, 'Esta venda já tem título ou não está mais na lista.')
+            return _voltar(request, 'financeiro:receber_vendas')
+        contexto['voltar_para'] = request.GET.get('voltar') or ''
     return render(request, 'financeiro/titulos.html', contexto)
 
 

@@ -2,7 +2,7 @@ from django.urls import path
 
 from contagem_caixa import views_piscofins
 
-from . import (views, views_admin, views_banco, views_fechamento, views_importacao, views_nfe,  # noqa: I001
+from . import (receber_vendas, views, views_admin, views_banco, views_fechamento, views_importacao, views_nfe,  # noqa: I001
                views_cartoes_credito, views_recorrentes)
 
 app_name = 'financeiro'
@@ -56,6 +56,7 @@ urlpatterns = [
     path('pagar/importar/', views_importacao.importar, name='pagar_importar'),
     path('pagar/importar/modelo.csv', views_importacao.importar_modelo, name='pagar_importar_modelo'),
     path('receber/', views.receber, name='receber'),
+    path('receber/vendas/', receber_vendas.receber_vendas, name='receber_vendas'),
     path('<str:area>/novo/', views.titulo_novo, name='titulo_novo'),
     path('titulo/<int:pk>/', views.titulo, name='titulo'),
     path('titulo/<int:pk>/ratear/', views.titulo_ratear, name='titulo_ratear'),

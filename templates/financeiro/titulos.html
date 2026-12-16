@@ -14,6 +14,7 @@
 {% endblock %}
 
 {% block fin_conteudo %}
+{% if aba == 'receber' %}{% include 'financeiro/_abas_receber.html' %}{% endif %}
 {# ── Filtro (os campos ficam espalhados na tela e apontam para este form) ── #}
 <form method="get" id="finFiltro"><input type="hidden" name="situacao" value="{{ filtro.situacao }}" disabled id="finSituacaoAtual"></form>
 
@@ -261,7 +262,8 @@
     atualizar();
     if (new URLSearchParams(location.search).get('novo') === '1') {
         var botao = document.querySelector('[data-abrir="#finNovo"]');
-        if (botao) botao.click();
+        // O código dos modais (base_financeiro) vem depois deste na página: espera ele existir.
+        if (botao) document.addEventListener('DOMContentLoaded', function () { botao.click(); });
     }
 })();
 </script>

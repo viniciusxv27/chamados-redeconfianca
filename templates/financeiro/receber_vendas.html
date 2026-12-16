@@ -1,0 +1,57 @@
+{% extends 'financeiro/base_financeiro.html' %}
+{% load caixa_tags l10n %}
+{% block fin_titulo %}Vendas a receber{% endblock %}
+{% block fin_cabecalho %}Contas a receber{% endblock %}
+{% block fin_subtitulo %}As vendas lançadas em Vendas com Agora Cred, Renova Vini ou Renova Alied{% endblock %}
+{% block fin_acoes %}<a href="?{% if query %}{{ query }}&{% endif %}exportar=xlsx" class="fin-btn fin-btn-claro" title="Baixa em Excel a lista com os filtros da tela (todas as páginas)"><i class="fas fa-file-excel"></i>Exportar</a>{% endblock %}
+
+{% block fin_conteudo %}
+{% include 'financeiro/_abas_receber.html' %}
+<form method="get" id="finFiltro"></form>
+
+<div class="fin-card p-3 mb-4">
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-2 items-end">
+    <div class="col-span-2 md:col-span-3 xl:col-span-2"><label class="fin-label" for="rvQ">Busca</label><input type="search" id="rvQ" form="finFiltro" name="q" value="{{ filtro.q }}" class="fin-input" placeholder="Cliente, CPF, vendedor, contrato, pedido ou nº da venda" data-fin-atalho-busca></div>
+    <div><label class="fin-label" for="rvTipo">Tipo</label><select id="rvTipo" form="finFiltro" name="tipo" class="fin-input"><option value="">Todos</option>{% for valor, rotulo, n in tipos %}<option value="{{ valor }}" {% if filtro.tipo == valor %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select></div>
+    <div><label class="fin-label" for="rvLoja">Loja</label><select id="rvLoja" form="finFiltro" name="loja" class="fin-input"><option value="">Todas</option>{% for l in lojas %}<option value="{{ l.id }}" {% if filtro.loja == l.id|stringformat:'s' %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></div>
+    <div><label class="fin-label" for="rvTitulo">Título</label><select id="rvTitulo" form="finFiltro" name="titulo" class="fin-input"><option value="">Com e sem</option><option value="sem" {% if filtro.titulo == 'sem' %}selected{% endif %}>Sem título</option><option value="com" {% if filtro.titulo == 'com' %}selected{% endif %}>Com título</option></select></div>
+    <div><label class="fin-label" for="rvDe">Venda de</label><input type="date" id="rvDe" form="finFiltro" name="de" value="{{ filtro.de|date:'Y-m-d' }}" class="fin-input"></div>
+    <div><label class="fin-label" for="rvAte">até</label><input type="date" id="rvAte" form="finFiltro" name="ate" value="{{ filtro.ate|date:'Y-m-d' }}" class="fin-input"></div>
+    </div>
+    <div class="flex justify-end gap-2 mt-3"><a href="?" class="fin-btn fin-btn-claro"><i class="fas fa-eraser"></i>Limpar</a><button form="finFiltro" class="fin-btn fin-btn-verde" data-livre><i class="fas fa-filter"></i>Filtrar</button></div>
+</div>
+
+<div class="grid grid-cols-2 md:grid-cols-5 gap-2 sm:gap-3 mb-4 fin-entra">
+    <div class="fin-card fin-kpi col-span-2 md:col-span-1" style="--fin-kpi-cor:#059669"><p class="fin-kpi-rotulo">Total das vendas</p><p class="fin-kpi-valor" data-fin-num="{{ totais.valor|unlocalize }}">{{ totais.valor|brl_zero }}</p><p class="fin-kpi-nota">{{ totais.n }} lançamento{{ totais.n|pluralize }}</p></div>
+    {% for t in totais.tipos %}<div class="fin-card fin-kpi" style="--fin-kpi-cor:#64748B"><p class="fin-kpi-rotulo">{{ t.rotulo }}</p><p class="fin-kpi-valor" data-fin-num="{{ t.valor|unlocalize }}">{{ t.valor|brl_zero }}</p><p class="fin-kpi-nota">{{ t.n }} lançamento{{ t.n|pluralize }}</p></div>{% endfor %}
+    <div class="fin-card fin-kpi" style="--fin-kpi-cor:{% if totais.n_sem_titulo %}#F59E0B{% else %}#94A3B8{% endif %}"><p class="fin-kpi-rotulo">Sem título</p><p class="fin-kpi-valor" data-fin-num="{{ totais.sem_titulo|unlocalize }}">{{ totais.sem_titulo|brl_zero }}</p><p class="fin-kpi-nota">{{ totais.n_sem_titulo }} a lançar</p></div>
+</div>
+
+<div class="fin-card overflow-hidden">
+    <div class="overflow-x-auto">
+    <table class="fin-tabela fin-empilha" id="finVendas" data-fin-ordenar>
+        <thead><tr><th>Venda</th><th>Tipo</th><th>Cliente</th><th>Loja / vendedor</th><th>Contrato / pedido</th><th class="text-right">Valor</th><th>Título</th></tr></thead>
+        <tbody>
+        {% for l in linhas %}{% with v=l.venda %}
+        <tr>
+            <td class="tabular whitespace-nowrap" data-v="{{ v.data_venda|date:'Y-m-d H:i' }}">{{ v.data_venda|date:"d/m/Y" }}<span class="block text-[11px] text-gray-500">{% if l.abre_venda %}<a href="{% url 'vendas:venda_detail' v.pk %}" class="text-emerald-700 hover:underline">venda #{{ v.pk }}</a>{% else %}venda #{{ v.pk }}{% endif %}</span></td>
+            <td class="whitespace-nowrap text-xs" data-v="{{ l.rotulo }}"><i class="fas {{ l.icone }} text-gray-400 mr-1"></i>{{ l.rotulo }}</td>
+            <td class="fin-td-principal" data-v="{{ v.cliente_nome }}"><span class="font-semibold text-gray-900 break-words">{{ v.cliente_nome|default:"—" }}</span>{% if v.cliente_cpf %}<span class="block text-[11px] text-gray-500 tabular">{{ v.cliente_cpf }}</span>{% endif %}</td>
+            <td class="text-xs" data-v="{{ v.loja.name }}">{{ v.loja.name|default:"—" }}<span class="block text-gray-500">{{ v.vendedor.get_full_name|default:v.vendedor.username }}</span></td>
+            <td class="text-xs" data-v="{{ l.numero }}"><span class="tabular font-semibold">{% if l.numero %}{{ l.numero }}{% else %}<span class="text-amber-700 font-normal">sem {{ l.numero_rotulo }}</span>{% endif %}</span>{% if l.aparelho %}<span class="block text-gray-500 break-words">{{ l.aparelho }}</span>{% endif %}</td>
+            <td class="text-right tabular whitespace-nowrap {% if l.excluida %}text-gray-500{% else %}font-semibold{% endif %}" data-v="{{ l.valor|unlocalize }}">{% if l.excluida %}<s>{{ l.valor|brl_zero }}</s>{% else %}{{ l.valor|brl_zero }}{% endif %}</td>
+            <td class="text-xs" data-v="{% if l.titulo %}{{ l.titulo.status }}{% endif %}">{% if l.titulo %}<span class="fin-chip st-{{ l.titulo.status }}">{{ l.titulo.get_status_display }}</span><span class="block mt-0.5">{% if l.titulo_aberto %}<a href="{% url 'financeiro:titulo' l.titulo.pk %}" class="text-emerald-700 hover:underline">{{ l.titulo.descricao }}</a>{% else %}{{ l.titulo.descricao }}{% endif %}</span><span class="block text-gray-500">vence {{ l.titulo.vencimento|date:"d/m/Y" }}</span>{% elif l.excluida %}<span class="text-gray-500" title="A auditoria D-1 tirou este item da venda: não soma nos totais">Excluída no D-1</span>{% elif pode_lancar and l.lancar %}<a href="{{ l.lancar }}" class="fin-acao fin-acao-verde" title="Sem título. Abre a conta a receber já preenchida"><i class="fas fa-plus text-[10px]"></i>lançar título</a>{% else %}<span class="text-gray-500">sem título</span>{% endif %}</td>
+        </tr>
+        {% endwith %}{% empty %}
+        <tr><td colspan="7" class="fin-vazio"><div class="fin-vazio-icone"><i class="fas fa-cart-shopping"></i></div>Nenhuma venda com Agora Cred ou Renova nesse filtro.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% if pagina.has_other_pages %}
+    <div class="px-4 py-3 border-t border-gray-100 flex items-center justify-between gap-2 text-sm flex-wrap"><span class="text-gray-500">Página <strong class="text-gray-800">{{ pagina.number }}</strong> de {{ pagina.paginator.num_pages }}</span>
+        <div class="flex gap-2">{% if pagina.has_previous %}<a href="?{{ query }}&p={{ pagina.previous_page_number }}" class="fin-btn fin-btn-claro"><i class="fas fa-chevron-left text-xs"></i>Anterior</a>{% endif %}{% if pagina.has_next %}<a href="?{{ query }}&p={{ pagina.next_page_number }}" class="fin-btn fin-btn-claro">Próxima<i class="fas fa-chevron-right text-xs"></i></a>{% endif %}</div></div>
+    {% endif %}
+</div>
+<p class="text-xs text-gray-500 mt-2">O título aparece aqui quando a conta a receber tem o mesmo contrato, pedido ou código, no Nº do documento ou na descrição.</p>
+{% endblock %}
