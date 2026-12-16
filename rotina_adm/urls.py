@@ -34,6 +34,9 @@ urlpatterns = [
     path('guardiao/contagem/', vg.guardiao_contagem, name='guardiao_contagem'),
     path('guardiao/contagem/<int:contagem_id>/regularizar/', vg.guardiao_regularizar, name='guardiao_regularizar'),
     path('guardiao/missao/', vg.guardiao_missao, name='guardiao_missao'),
+    # Ciclo 1 (16/12/2026): fotos da Organização de Loja e fechamento do mês
+    path('guardiao/foto/', vg.guardiao_foto, name='guardiao_foto'),
+    path('guardiao/fechamento/', vg.guardiao_fechamento, name='guardiao_fechamento'),
     # Chips e Películas com os consultores (09/12/2026)
     path('guardiao/chips/', vc.chips_tela, name='guardiao_chips'),
     path('guardiao/chips/entregar/', vc.chips_entregar, name='guardiao_chips_entregar'),

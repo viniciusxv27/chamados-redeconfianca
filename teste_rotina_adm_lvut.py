@@ -376,7 +376,8 @@ print('Centro de Recuperação LVUT')
 h = ca.get('/rotina-adm/').content.decode()
 centro = h[h.index('id="raRecuperacao"'):h.index('id="raChecklist"')]
 t('mostra os 4 itens em aberto', '4 de 4 em aberto' in centro and 'JBL1' in centro and 'ACESS01' in centro, centro[:400])
-t('Protocolo de Recuperação com o desconto (10 × 3/7 = 4,29)', '4,29<span>/10</span>' in centro)
+# Ciclo 1 (16/12/2026): 10 × divergências regularizadas ÷ encontradas no mês.
+t('Recuperação com as 4 divergências em aberto = 0', '<b>0<span>/10</span>' in centro, centro[:600])
 t('campo para localizar por bip', 'name="codigo"' in centro and 'acao" value="localizar"' in centro)
 r = ca.post('/rotina-adm/recuperacao/', {'acao': 'localizar', 'codigo': 'jbl1'})
 t('localizar por bip resolve o item', DivergenciaLVUT.objects.get(contagem=res, codigo='JBL1').resolucao == 'LOCALIZADO')

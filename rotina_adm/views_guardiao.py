@@ -1,7 +1,8 @@
 """Telas da Missão Guardião (26/11/2026) dentro da Rotina ADM. Regras em ``guardiao.py``.
 
 Acesso igual ao resto da Rotina ADM: o Visualizador vê a própria missão (a loja é o setor principal) e
-registra o que é da loja dele; Gestor e SUPERADMIN escolhem o Guardião (?pessoa=) e lançam o Estoque Total.
+registra o que é da loja dele; Gestor e SUPERADMIN escolhem o Guardião (?pessoa=), lançam a Segurança de Estoque,
+avaliam as fotos da Organização de Loja e fecham o mês (validação do DP e homologação).
 """
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -16,8 +17,8 @@ from django.views.decorators.http import require_POST
 
 from users.models import User
 
-from . import guardiao, ranking, servicos
-from .models import ContagemEstoque, LancamentoGuardiao, MissaoAgenda
+from . import guardiao, guardiao_fotos, ranking, servicos
+from .models import ContagemEstoque, EvidenciaGuardiao, LancamentoGuardiao, MissaoAgenda
 from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir
 
 ABAS = (
@@ -89,7 +90,16 @@ def guardiao_tela(request, aba='visao'):
         'categorias': ContagemEstoque.CATEGORIAS, 'origens': MissaoAgenda.ORIGENS,
         'por_contagem': guardiao.fmt(guardiao.LVUT_POR_CONTAGEM),
         'pilares_def': guardiao.PILARES,
+        'homologado': False,
     }
+    fech = guardiao.fechamento(dados['inicio'])
+    if fech is not None and fech.homologado_em:
+        # Mês homologado: vale o que foi guardado. A tela continua mostrando a conta de hoje, missão a missão.
+        meu = next((l for l in fech.linhas if l['id'] == pessoa.id), None)
+        contexto['homologado'] = True
+        contexto['homologado_em'] = fech.homologado_em
+        contexto['homologado_total'] = guardiao.fmt(meu['total']) if meu else ''
+        contexto['homologado_difere'] = bool(meu and abs(meu['total'] - dados['total']) >= 0.01)
     sufixo = f'?{contexto["q"]}' if contexto['q'] else ''
     for c in dados.get('cartoes', []):
         if c['manual']:
@@ -107,11 +117,22 @@ def guardiao_tela(request, aba='visao'):
     if aba == 'destaque':
         rk = guardiao.ranking_do_mes(mes)
         contexto['ranking'] = rk['linhas']
-        contexto['podio'] = [l for l in rk['linhas'][:3] if l['total'] > 0]
+        contexto['podio'] = guardiao.podio(rk['linhas'], rk['inicio'])
+        contexto['fechamento'] = rk['fechamento']
+        contexto['destaque_minimo'] = guardiao.DESTAQUE_MINIMO
+        contexto['premios'] = guardiao.PREMIOS
+        contexto['jornada'] = guardiao.jornada_do_ciclo(pessoa, rk['inicio'])
+        contexto['bonificacao'] = [{'nome': n[1], 'classe': n[2], 'icone': n[3], 'texto': guardiao.BONIFICACAO[n[2]]}
+                                   for n in guardiao.NIVEIS]
+        if gestor and dados['regras_novas']:
+            contexto['pode_fechar'] = not guardiao.erro_para_fechar(rk['inicio'])
+            contexto['fotos_sem_avaliacao'] = guardiao.fotos_sem_avaliacao(rk['inicio'])
         contexto['minha_linha'] = next((l for l in rk['linhas'] if l['pessoa'].id == pessoa.id), None)
         # Embaixo do pódio, as barras dos demais (com a pessoa em destaque); ao lado, as faixas (NIVEIS).
-        contexto['demais'] = rk['linhas'][len(contexto['podio']):]
-        contexto['faixas'] = guardiao.faixas(dados['total'])
+        no_podio = {l['pessoa'].id for l in contexto['podio']}
+        contexto['demais'] = [l for l in rk['linhas'] if l['pessoa'].id not in no_podio]
+        # Faixa do card: a do ranking (que é a homologada, quando o mês já fechou).
+        contexto['faixas'] = guardiao.faixas(contexto['minha_linha']['total'] if contexto['minha_linha'] else dados['total'])
         contexto['marcos'] = [n[0] for n in guardiao.NIVEIS[1:] if n[0] < 100]  # 100 é a borda da barra
         lider = rk['linhas'][0]['total'] if rk['linhas'] else 0
         for l in rk['linhas']:
@@ -152,6 +173,9 @@ def guardiao_lancar(request):
     if loja is None:
         messages.error(request, 'Este Guardião não tem loja no setor principal.')
         return _volta(request, pessoa, 'missoes')
+    if guardiao.homologado(inicio):
+        messages.error(request, MES_HOMOLOGADO)
+        return _volta(request, pessoa, 'missoes')
 
     if acao == 'checklojas':
         if not _pode_marcar(request.user, loja):
@@ -169,19 +193,21 @@ def guardiao_lancar(request):
         if not gestor:
             messages.error(request, 'Só quem gere lança o resultado do inventário.')
         else:
-            try:
-                valor = Decimal((request.POST.get('valor') or '').replace(',', '.').strip())
-            except InvalidOperation:
-                valor = None
-            if valor is None or not (0 <= valor <= 100):
+            novo = guardiao.ciclo_novo(inicio)
+            valor = _pct(request.POST.get('valor'))
+            chips = _pct(request.POST.get('valor_chips')) if novo else None
+            if novo and (valor is None or chips is None):
+                messages.error(request, 'Informe os dois índices em % (de 0 a 100): o dos chips e o das demais categorias.')
+            elif valor is None:
                 messages.error(request, 'Informe a conformidade em % (de 0 a 100).')
             else:
                 LancamentoGuardiao.objects.update_or_create(
                     loja=loja, competencia=inicio, missao=LancamentoGuardiao.ESTOQUE_TOTAL,
-                    defaults={'data': _data(request.POST.get('data'), min(hoje, fim)), 'valor': valor.quantize(Decimal('0.01')),
+                    defaults={'data': _data(request.POST.get('data'), min(hoje, fim)), 'valor': valor, 'valor_chips': chips,
                               'observacao': (request.POST.get('observacao') or '').strip()[:2000],
                               'lancado_por': request.user})
-                messages.success(request, f'Inventário de {loja.name} em {inicio:%m/%Y}: {guardiao.fmt(valor)}% lançado.')
+                texto = f'chips {guardiao.fmt(chips)}% e demais {guardiao.fmt(valor)}%' if novo else f'{guardiao.fmt(valor)}%'
+                messages.success(request, f'Contagem do estoque de {loja.name} em {inicio:%m/%Y}: {texto}.')
     elif acao in ('remover_checklojas', 'remover_estoque_total'):
         if not gestor:
             messages.error(request, 'Só quem gere remove um lançamento.')
@@ -192,6 +218,18 @@ def guardiao_lancar(request):
     else:
         messages.error(request, 'Ação inválida.')
     return _volta(request, pessoa, 'missoes')
+
+
+MES_HOMOLOGADO = 'Este mês já foi homologado e não muda mais. Se precisar corrigir, um SUPERADMIN reabre em Guardiões em Destaque.'
+
+
+def _pct(texto):
+    """'92,5' → Decimal('92.50'); vazio, texto ou fora de 0 a 100 → None."""
+    try:
+        valor = Decimal((texto or '').replace(',', '.').strip())
+    except InvalidOperation:
+        return None
+    return valor.quantize(Decimal('0.01')) if valor.is_finite() and 0 <= valor <= 100 else None
 
 
 def _data(texto, padrao):
@@ -223,7 +261,7 @@ def guardiao_contagem(request):
                                            observacao=(request.POST.get('observacao') or '').strip()[:2000])
         if c.divergencias:
             messages.success(request, f'Contagem de {c.get_categoria_display()} registrada com {c.divergencias} '
-                                      'divergência(s): a conquista fica bloqueada e o Protocolo de Recuperação perde pontos até a '
+                                      'divergência(s): a conquista fica bloqueada e a Recuperação LVUT perde pontos até a '
                                       'regularização.')
         else:
             messages.success(request, f'Contagem de {c.get_categoria_display()} registrada sem divergência: '
@@ -291,3 +329,88 @@ def guardiao_missao(request):
         obj.delete()
         messages.success(request, 'Missão excluída.')
     return _volta(request, obj.pessoa, 'agenda')
+
+
+@login_required
+@exige_acesso()
+@require_POST
+def guardiao_foto(request):
+    """Organização de Loja: a loja envia e exclui fotos; quem gere aprova ou reprova."""
+    pessoa = _pessoa(request)
+    acao = request.POST.get('acao') or ''
+    gestor = pode_gerir(request.user)
+    hoje = timezone.localdate()
+
+    if acao == 'enviar':
+        loja = pessoa.sector if servicos.e_loja(pessoa.sector) else None
+        inicio, _fim, _hoje = guardiao.periodo(_mes(request))
+        if loja is None or not _pode_marcar(request.user, loja):
+            messages.error(request, 'Você só envia as fotos da sua loja.')
+        elif not guardiao.ciclo_novo(inicio):
+            messages.error(request, 'A Organização de Loja vale a partir de dezembro/2026.')
+        elif inicio != hoje.replace(day=1):
+            messages.error(request, 'O prazo das fotos é o último dia do mês: este mês já fechou.')
+        else:
+            n, erros = guardiao_fotos.enviar(loja, inicio, request.POST.get('ambiente') or '',
+                                             request.FILES.getlist('fotos'), request.user)
+            if n:
+                messages.success(request, f'{n} foto{"s" if n > 1 else ""} enviada{"s" if n > 1 else ""}: '
+                                          'agora é com a aprovação de Operações.')
+            for erro in erros:
+                messages.error(request, erro)
+        return _volta(request, pessoa, 'missoes')
+
+    ev = get_object_or_404(EvidenciaGuardiao.objects.select_related('loja'),
+                           pk=int(request.POST['foto']) if (request.POST.get('foto') or '').isdigit() else 0)
+    if guardiao.homologado(ev.competencia):
+        messages.error(request, MES_HOMOLOGADO)
+    elif acao == 'excluir':
+        if not _pode_marcar(request.user, ev.loja):
+            messages.error(request, 'Esta foto é de outra loja.')
+        elif ev.competencia != hoje.replace(day=1):
+            messages.error(request, 'O mês desta foto já fechou: ela fica guardada.')
+        elif ev.status != EvidenciaGuardiao.PENDENTE:
+            messages.error(request, 'Foto já avaliada fica guardada. Envie outra se precisar trocar.')
+        else:
+            guardiao_fotos.excluir(ev)
+            messages.success(request, 'Foto excluída.')
+    elif acao in ('aprovar', 'reprovar'):
+        if not gestor:
+            messages.error(request, 'Só Operações avalia as fotos.')
+        else:
+            erro = guardiao_fotos.avaliar(ev, acao == 'aprovar', request.POST.get('motivo'), request.user)
+            if erro:
+                messages.error(request, erro)
+            else:
+                messages.success(request, f'Foto de {ev.loja.name} {"aprovada" if acao == "aprovar" else "reprovada"}.')
+    else:
+        messages.error(request, 'Ação inválida.')
+    return _volta(request, pessoa, 'missoes')
+
+
+@login_required
+@exige_acesso(gerir=True)
+@require_POST
+def guardiao_fechamento(request):
+    """Fechamento do mês: validação do DP, homologação por Operações e reabertura (só SUPERADMIN)."""
+    pessoa = _pessoa(request)
+    acao = request.POST.get('acao') or ''
+    inicio, _fim, _hoje = guardiao.periodo(_mes(request))
+    if acao == 'validar_dp':
+        erro = guardiao.validar_dp(inicio, request.user)
+        ok = 'Assiduidade do mês registrada como validada pelo DP.'
+    elif acao == 'homologar':
+        erro = guardiao.homologar(inicio, request.user)
+        ok = f'Missão Guardião de {inicio:%m/%Y} homologada: o ranking do mês está guardado.'
+    elif acao == 'reabrir':
+        erro = '' if e_superadmin(request.user) else 'Só o SUPERADMIN reabre um mês homologado.'
+        ok = 'Mês reaberto: os pontos voltam a ser calculados na hora.'
+        if not erro and not guardiao.reabrir(inicio):
+            erro = 'Este mês não tem fechamento para reabrir.'
+    else:
+        erro, ok = 'Ação inválida.', ''
+    if erro:
+        messages.error(request, erro)
+    else:
+        messages.success(request, ok)
+    return _volta(request, pessoa, 'destaque')

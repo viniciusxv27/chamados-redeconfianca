@@ -12,7 +12,7 @@ import { abrirNoPortal } from '@/utils/links';
 
 const COR_CURSO: Record<string, string> = { no_prazo: estado.sucesso, pendente: '#6B7280', recusado: estado.info };
 
-/** Missão Guardião · Minhas missões: as 9 missões, com o registro do CheckLojas e o lançamento do Estoque Total. */
+/** Missão Guardião · Minhas missões: as missões do mês, com o registro do CheckLojas e o lançamento da Segurança de Estoque. */
 export default function GuardiaoMissoes() {
   const f = useFiltroGuardiao();
   const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes);
@@ -20,13 +20,14 @@ export default function GuardiaoMissoes() {
   const [folha, setFolha] = useState<'checklojas' | 'estoque_total' | null>(null);
   const [obs, setObs] = useState('');
   const [valor, setValor] = useState('');
+  const [chips, setChips] = useState('');
   const [data, setData] = useState('');
 
   function base() {
     return { pessoa: g?.gestor ? g.pessoa.id : undefined, mes: g?.mes };
   }
 
-  function enviar(campos: { acao: string; data?: string; valor?: string; observacao?: string }) {
+  function enviar(campos: { acao: string; data?: string; valor?: string; valor_chips?: string; observacao?: string }) {
     lancar.mutate(
       { ...base(), ...campos },
       {
@@ -50,6 +51,7 @@ export default function GuardiaoMissoes() {
     setFolha(qual);
     setObs(m.lancamento?.observacao ?? '');
     setValor(m.lancamento?.valor !== null && m.lancamento?.valor !== undefined ? String(m.lancamento.valor).replace('.', ',') : '');
+    setChips(m.lancamento?.valor_chips !== null && m.lancamento?.valor_chips !== undefined ? String(m.lancamento.valor_chips).replace('.', ',') : '');
     setData(qual === 'estoque_total' ? (m.lancamento?.data ?? gg.hoje) : gg.fim);
   }
 
@@ -124,14 +126,15 @@ export default function GuardiaoMissoes() {
         />
       </Folha>
 
-      <Folha aberta={folha === 'estoque_total'} titulo="Estoque Total · inventário do mês" aoFechar={() => setFolha(null)}>
-        <Campo value={valor} onChangeText={setValor} rotulo="Conformidade (%)" placeholder="Ex.: 92,5" keyboardType="decimal-pad" maxLength={6} />
-        <Campo value={data} onChangeText={setData} rotulo="Data do inventário (AAAA-MM-DD)" maxLength={10} keyboardType="numbers-and-punctuation" />
+      <Folha aberta={folha === 'estoque_total'} titulo="Segurança de Estoque · contagem do mês" aoFechar={() => setFolha(null)}>
+        {g?.minimo_estoque_chips ? <Campo value={chips} onChangeText={setChips} rotulo="Chips (%)" placeholder="Ex.: 97" keyboardType="decimal-pad" maxLength={6} /> : null}
+        <Campo value={valor} onChangeText={setValor} rotulo={g?.minimo_estoque_chips ? 'Demais categorias (%)' : 'Conformidade (%)'} placeholder="Ex.: 92,5" keyboardType="decimal-pad" maxLength={6} />
+        <Campo value={data} onChangeText={setData} rotulo="Data da contagem (AAAA-MM-DD)" maxLength={10} keyboardType="numbers-and-punctuation" />
         <Campo value={obs} onChangeText={setObs} rotulo="Observação" maxLength={2000} multiline />
         <Texto variante="legenda" tom="fraco">
-          {g ? `${g.minimo_estoque_total}% ou mais vale os 20 pontos.` : ''}
+          {!g ? '' : g.minimo_estoque_chips ? `Chips a partir de ${g.minimo_estoque_chips}% e demais categorias a partir de ${g.minimo_estoque_total}%, os dois juntos, valem os 10 pontos.` : `${g.minimo_estoque_total}% ou mais vale os 20 pontos.`}
         </Texto>
-        <Botao titulo="Salvar" icone="save-outline" desativado={!valor.trim()} carregando={lancar.isPending} onPress={() => enviar({ acao: 'estoque_total', valor, data, observacao: obs })} />
+        <Botao titulo="Salvar" icone="save-outline" desativado={!valor.trim() || (!!g?.minimo_estoque_chips && !chips.trim())} carregando={lancar.isPending} onPress={() => enviar({ acao: 'estoque_total', valor, valor_chips: g?.minimo_estoque_chips ? chips : undefined, data, observacao: obs })} />
       </Folha>
     </TelaModulo>
   );
@@ -176,10 +179,42 @@ function Extra({
           <View className="flex-row gap-2">
             <Botao titulo={m.lancamento ? 'Atualizar' : 'Lançar'} icone="save-outline" tamanho="sm" onPress={() => aoAbrir('estoque_total')} />
             {m.lancamento ? (
-              <Botao titulo="Remover" icone="trash-outline" variante="fantasma" tamanho="sm" onPress={() => aoRemover('remover_estoque_total', 'Remover o resultado do inventário deste mês?')} />
+              <Botao titulo="Remover" icone="trash-outline" variante="fantasma" tamanho="sm" onPress={() => aoRemover('remover_estoque_total', 'Remover o resultado da contagem deste mês?')} />
             ) : null}
           </View>
         ) : null}
+      </View>
+    );
+  }
+  if (m.chave === 'organizacao' && m.ambientes?.length) {
+    return (
+      <View className="gap-2">
+        {m.ambientes.map((a) => (
+          <View key={a.chave} className="flex-row items-center gap-2">
+            <Texto variante="legenda" className="flex-1">
+              {a.nome} · {a.fotos.length} {a.fotos.length === 1 ? 'foto' : 'fotos'}
+            </Texto>
+            <Selo
+              texto={a.aprovado ? 'Aprovado' : a.ok ? 'Aguardando aprovação' : a.reprovado ? 'Reprovado' : 'Sem foto'}
+              cor={a.aprovado ? estado.sucesso : a.ok ? estado.info : a.reprovado ? estado.perigo : '#6B7280'}
+            />
+          </View>
+        ))}
+        {g.url_missoes ? (
+          <Botao titulo={g.gestor ? 'Ver e avaliar as fotos no portal' : 'Enviar fotos no portal'} icone="camera-outline" tamanho="sm" onPress={() => void abrirNoPortal(`${g.url_missoes}#organizacao`, 'Organização de Loja')} />
+        ) : null}
+      </View>
+    );
+  }
+  if (m.chave === 'assiduidade' && m.ponto?.elegiveis) {
+    return (
+      <View className="gap-1">
+        <Texto variante="legenda" tom="suave">
+          Assiduidade: {m.ponto.presenca_txt}/5 · {m.ponto.cumpridos} de {m.ponto.elegiveis} dias
+        </Texto>
+        <Texto variante="legenda" tom="suave">
+          Pontualidade: {m.ponto.pontual_txt}/5 · {m.ponto.conformes} de {m.ponto.trabalhados} dias
+        </Texto>
       </View>
     );
   }

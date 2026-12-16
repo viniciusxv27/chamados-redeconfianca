@@ -190,8 +190,18 @@ export type Missao = {
   status_nome: string;
   pct?: number | null;
   link?: string | null;
-  lancamento?: { data: string | null; valor: number | null; observacao: string; lancado_por: string } | null;
+  lancamento?: { data: string | null; valor: number | null; valor_chips?: number | null; observacao: string; lancado_por: string } | null;
   cursos?: { id: number; titulo: string; prazo: string | null; situacao: string; rotulo: string }[];
+  indices?: { nome: string; valor: number; valor_txt: string; minimo: number; ok: boolean }[];
+  ambientes?: {
+    chave: string;
+    nome: string;
+    ok: boolean;
+    aprovado: boolean;
+    reprovado: boolean;
+    fotos: { id: number; url: string; status: 'PENDENTE' | 'APROVADA' | 'REPROVADA'; status_nome: string; motivo: string; enviada_em: string | null; enviada_por: string }[];
+  }[];
+  ponto?: { elegiveis: number; cumpridos: number; trabalhados: number; conformes: number; presenca_txt?: string | null; pontual_txt?: string | null } | null;
   abertas?: ContagemEstoque[];
   detalhe?: { check_prev: number; check_ok: number; rot_prev: number; rot_ok: number; tem_rotina: boolean };
   conquistadas?: number;
@@ -248,6 +258,8 @@ export type Guardiao = {
   origens: Opcao[];
   por_contagem: string;
   minimo_estoque_total: number;
+  minimo_estoque_chips?: number | null;
+  url_missoes?: string;
   guardioes?: ItemEscolha[];
   estoque_semana: CategoriaEstoque[];
   checklist_hoje: LinhaChecklist[];
@@ -266,6 +278,8 @@ export type LinhaDestaque = {
   pct_total: number;
   pilares: { chave: string; pontos_txt: string; maximo: number; pct: number; w: number }[];
   eu: boolean;
+  elegivel?: boolean;
+  premio?: { confiancas: number; extra: string } | null;
 };
 export type Destaque = {
   mes: string;
@@ -274,6 +288,8 @@ export type Destaque = {
   pessoa: { id: number; nome: string };
   linhas: LinhaDestaque[];
   podio: LinhaDestaque[];
+  homologado?: boolean;
+  destaque_minimo?: number | null;
   minha: LinhaDestaque | null;
   faixas: Faixas;
   pilares: { chave: string; nome: string; maximo: number }[];
@@ -434,7 +450,7 @@ export const rotinaAdm = {
     const { data } = await api.get<Destaque>(`${BASE}/guardiao/destaque/`, { params: params({ pessoa, mes }), timeout: 90000 });
     return data;
   },
-  async lancar(campos: { acao: string; pessoa?: number; mes?: string; data?: string; valor?: string; observacao?: string }) {
+  async lancar(campos: { acao: string; pessoa?: number; mes?: string; data?: string; valor?: string; valor_chips?: string; observacao?: string }) {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/lancar/`, campos);
     return data;
   },

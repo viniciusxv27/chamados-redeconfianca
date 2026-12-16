@@ -146,7 +146,7 @@ export default function GuardiaoAgenda() {
 
           <Faixa
             icone="information-circle-outline"
-            texto={`A nota da Gestão da Agenda Semanal (${agendaPts?.pontos_txt ?? '0'}/20) vem do check-list diário da loja e da Rotina ADM. As missões incluídas à mão organizam o dia, mas não somam pontos enquanto a validação delas não for definida.`}
+            texto={`A nota da Gestão da Agenda Semanal (${agendaPts?.pontos_txt ?? '0'}/${agendaPts?.maximo ?? 10}) vem do check-list diário da loja, da Rotina ADM e das demandas que outra pessoa atribuiu ao Guardião, cumpridas até o prazo. A missão que o próprio Guardião inclui organiza o dia, mas não soma pontos.`}
           />
 
           <View className="gap-2">

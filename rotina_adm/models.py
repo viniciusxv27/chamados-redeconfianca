@@ -146,12 +146,13 @@ class LancamentoGuardiao(models.Model):
     """O que a Missão Guardião não acha sozinha no portal (26/11/2026), um por loja, mês e missão.
 
     - CheckLojas Mensal: a loja registra que fez (data e observação);
-    - Estoque Total: quem gere lança o % de conformidade do inventário mensal.
+    - Segurança de Estoque: quem gere lança o resultado da contagem mensal do estoque total. Desde o Ciclo 1
+      (dez/2026) são dois índices: chips (``valor_chips``) e o consolidado das demais categorias (``valor``).
     """
 
     CHECKLOJAS = 'CHECKLOJAS'
     ESTOQUE_TOTAL = 'ESTOQUE_TOTAL'
-    MISSOES = [(CHECKLOJAS, 'CheckLojas Mensal'), (ESTOQUE_TOTAL, 'Estoque Total')]
+    MISSOES = [(CHECKLOJAS, 'CheckLojas Mensal'), (ESTOQUE_TOTAL, 'Segurança de Estoque')]
 
     loja = models.ForeignKey('users.Sector', on_delete=models.CASCADE, related_name='lancamentos_guardiao',
                              verbose_name='Loja')
@@ -160,6 +161,8 @@ class LancamentoGuardiao(models.Model):
     data = models.DateField(verbose_name='Feito em')
     valor = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
                                 verbose_name='Conformidade (%)')
+    valor_chips = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
+                                      verbose_name='Conformidade dos chips (%)')
     observacao = models.TextField(blank=True, default='', db_default='', verbose_name='Observação')
     lancado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='+')
@@ -178,8 +181,9 @@ class LancamentoGuardiao(models.Model):
 class MissaoAgenda(models.Model):
     """Missão que o Guardião inclui na Agenda de Missões (demanda do gerente ou da liderança).
 
-    Fica no quadro (Atribuída → Em Ação → Cumprida) e nos números da visão geral, mas não
-    entra na nota da Gestão da Agenda enquanto a validação das missões manuais não for definida.
+    Fica no quadro (Atribuída → Em Ação → Cumprida) e nos números da visão geral. Desde o Ciclo 1 (dez/2026)
+    a demanda que OUTRA pessoa atribuiu ao Guardião entra na nota da Gestão da Agenda (cumprida até o prazo);
+    a que ele mesmo inclui só organiza o dia.
     """
 
     ATRIBUIDA = 'ATRIBUIDA'
@@ -210,6 +214,84 @@ class MissaoAgenda(models.Model):
 
     def __str__(self):
         return f'{self.pessoa} — {self.titulo}'
+
+
+def upload_evidencia(instancia, nome_do_arquivo):
+    """rotina_adm/guardiao/2026/12/<loja>-<ambiente>-<aleatório>.jpg"""
+    from uuid import uuid4
+    return (f'rotina_adm/guardiao/{instancia.competencia:%Y/%m}/'
+            f'{instancia.loja_id}-{instancia.ambiente.lower()}-{uuid4().hex[:10]}.jpg')
+
+
+class EvidenciaGuardiao(models.Model):
+    """Foto da missão 10, Organização de Loja (Ciclo 1, dez/2026): a loja e o estoque organizados.
+
+    A loja envia dentro do mês; Operações (quem gere a Rotina ADM) aprova ou reprova. O percentual de aprovação
+    das fotos do estoque é o desempate do ranking.
+    """
+
+    LOJA = 'LOJA'
+    ESTOQUE = 'ESTOQUE'
+    AMBIENTES = [(LOJA, 'Loja'), (ESTOQUE, 'Estoque')]
+    PENDENTE = 'PENDENTE'
+    APROVADA = 'APROVADA'
+    REPROVADA = 'REPROVADA'
+    STATUS = [(PENDENTE, 'Aguardando aprovação'), (APROVADA, 'Aprovada'), (REPROVADA, 'Reprovada')]
+
+    loja = models.ForeignKey('users.Sector', on_delete=models.CASCADE, related_name='evidencias_guardiao',
+                             verbose_name='Loja')
+    competencia = models.DateField(verbose_name='Mês (dia 1º)')
+    ambiente = models.CharField(max_length=8, choices=AMBIENTES, verbose_name='Ambiente')
+    foto = models.FileField(upload_to=upload_evidencia, verbose_name='Foto')
+    status = models.CharField(max_length=10, choices=STATUS, default=PENDENTE, verbose_name='Situação')
+    motivo = models.CharField(max_length=500, blank=True, default='', verbose_name='Motivo da reprovação')
+    enviada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    enviada_em = models.DateTimeField(auto_now_add=True)
+    avaliada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    avaliada_em = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Foto da Organização de Loja'
+        verbose_name_plural = 'Fotos da Organização de Loja'
+        ordering = ['ambiente', 'enviada_em', 'id']
+        indexes = [models.Index(fields=['competencia', 'loja'])]
+
+    def __str__(self):
+        return f'{self.loja} — {self.get_ambiente_display()} {self.competencia:%m/%Y}'
+
+    @property
+    def url(self):
+        try:
+            return self.foto.url if self.foto else ''
+        except Exception:  # noqa: BLE001 — armazenamento fora do ar não derruba a tela
+            return ''
+
+
+class FechamentoGuardiao(models.Model):
+    """Fechamento do mês da Missão Guardião: o DP valida a assiduidade e Operações homologa a pontuação.
+
+    Na homologação o ranking fica guardado em ``linhas``: o que mudar depois no ponto, no SAP ou nas contagens
+    não mexe no mês homologado.
+    """
+
+    competencia = models.DateField(unique=True, verbose_name='Mês (dia 1º)')
+    dp_validado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name='+')
+    dp_validado_em = models.DateTimeField(null=True, blank=True, verbose_name='Assiduidade validada em')
+    homologado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    homologado_em = models.DateTimeField(null=True, blank=True, verbose_name='Homologado em')
+    linhas = models.JSONField(default=list, blank=True, verbose_name='Ranking homologado')
+
+    class Meta:
+        verbose_name = 'Fechamento da Missão Guardião'
+        verbose_name_plural = 'Fechamentos da Missão Guardião'
+        ordering = ['-competencia']
+
+    def __str__(self):
+        return f'Missão Guardião {self.competencia:%m/%Y}'
 
 
 class ContagemLVUT(models.Model):

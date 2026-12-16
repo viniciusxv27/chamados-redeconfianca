@@ -1,7 +1,7 @@
 {% extends 'rotina_adm/_base.html' %}
 {% load static %}
 {% block ra_titulo %}Missão Guardião{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'rotina_adm/guardiao.css' %}?v=8">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'rotina_adm/guardiao.css' %}?v=9">{% endblock %}
 {% block ra_conteudo %}
 {% include '_rc_animacoes.html' %}
 <div class="mg">
@@ -24,7 +24,7 @@
                 <select name="mes" class="mg-select" onchange="this.form.submit()" aria-label="Ciclo">
                     {% for valor, nome in meses %}<option value="{{ valor }}"{% if valor == mes %} selected{% endif %}>{{ nome|capfirst }}</option>{% endfor %}
                 </select>
-                <span class="mg-ciclo{% if not aberto %} fechado{% endif %}">Ciclo {{ ciclo }}{% if not aberto %} · encerrado{% endif %}</span>
+                <span class="mg-ciclo{% if not aberto %} fechado{% endif %}">Ciclo {{ ciclo }}{% if homologado %} · homologado{% elif not aberto %} · encerrado{% endif %}</span>
             </form>
             {% endblock %}
         </div>
@@ -36,6 +36,9 @@
     </header>
     {% if sem_loja %}
     <div class="mg-aviso" style="margin-bottom:14px"><i class="fas fa-info-circle"></i><div>{% if proprio %}Seu setor principal não é uma loja{% else %}O setor principal desta pessoa não é uma loja{% endif %}: as missões da loja (Renova, CheckLojas, LVUT, fiscal e estoque) não se aplicam. {% if gestor %}Escolha um Guardião de loja no seletor acima.{% endif %}</div></div>
+    {% endif %}
+    {% if homologado_difere %}
+    <div class="mg-aviso info" style="margin-bottom:14px"><i class="fas fa-lock"></i><div>Este mês foi homologado em {{ homologado_em|date:'d/m/Y' }} com <b>{{ homologado_total }} pontos</b>: é o que vale para o ranking. Abaixo, a conta com os dados de hoje.</div></div>
     {% endif %}
     {% block mg_conteudo %}{% endblock %}
 </div>

@@ -84,7 +84,7 @@ html.dark .mg {
 .mg-nivel.avancada, .mg-nivel-cor.avancada { --nv: #b4530a; --nv-claro: #ffeedd; }
 .mg-nivel.cumprida, .mg-nivel-cor.cumprida { --nv: var(--mg-verde); --nv-claro: var(--mg-verde-claro); }
 .mg-nivel.excelencia, .mg-nivel-cor.excelencia { --nv: var(--mg-roxo); --nv-claro: var(--mg-roxo-claro); }
-html.dark .mg-nivel.avancada, .mg-nivel-cor.avancada { --nv: #fdba74; --nv-claro: rgba(253, 186, 116, .14); }
+html.dark .mg-nivel.avancada, html.dark .mg-nivel-cor.avancada { --nv: #fdba74; --nv-claro: rgba(253, 186, 116, .14); }
 
 .mg-barras { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 .mg-barra-cab { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
@@ -359,3 +359,51 @@ textarea.mg-input { height: auto; min-height: 60px; padding: 8px 10px; resize: v
   .mg-card-cab, .mg-card-pad, .mg-missao, .mg-cat, .mg-central { padding-left: 14px; padding-right: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .mg-trilho > i { animation: none; width: var(--w); } .mg-barra-pilares > i { animation: none; } }
+
+/* Ciclo 1 (16/12/2026): índices do estoque e da assiduidade, fotos, jornada, prêmios e fechamento */
+.mg-indices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mg-indices > div { border: 1px solid var(--mg-borda); border-radius: 12px; padding: 8px 12px; background: var(--mg-card-2); }
+.mg-indices span { display: block; font-size: 11.5px; font-weight: 600; color: var(--mg-texto-2); }
+.mg-indices b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mg-indices b em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--mg-texto-3); }
+.mg-indices small { display: block; font-size: 11px; color: var(--mg-texto-3); }
+.mg-indices .ok b { color: var(--mg-verde); } .mg-indices .nao b { color: var(--mg-vermelho); }
+
+.mg-fotos-grupo { border-top: 1px dashed var(--mg-borda); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.mg-fotos-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.mg-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.mg-foto { margin: 0; border: 1px solid var(--mg-borda); border-radius: 12px; overflow: hidden; background: var(--mg-card-2); display: flex; flex-direction: column; }
+.mg-foto img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--mg-trilho); }
+.mg-foto figcaption { padding: 7px 9px; font-size: 11px; color: var(--mg-texto-3); display: flex; flex-direction: column; gap: 2px; }
+.mg-foto figcaption b { color: var(--mg-ambar); font-size: 11.5px; }
+.mg-foto.APROVADA figcaption b { color: var(--mg-verde); } .mg-foto.REPROVADA figcaption b { color: var(--mg-vermelho); }
+.mg-foto .motivo { color: var(--mg-texto-2); overflow-wrap: anywhere; }
+.mg-foto-acoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 9px 9px; }
+.mg-foto-acoes .mg-botao { flex: 1 1 auto; }
+.mg-fotos-enviar input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.mg-fotos-enviar label { position: relative; }
+.mg-fotos-enviar label:focus-within { outline: 2px solid var(--mg-laranja); outline-offset: 2px; }
+.mg-botao:disabled { opacity: .5; cursor: not-allowed; }
+
+.mg-premios { list-style: none; margin: 0; padding: 12px 20px 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px;
+  border-top: 1px solid var(--mg-borda); font-size: 12.5px; color: var(--mg-texto-2); }
+.mg-premios b { color: var(--mg-texto); margin-right: 5px; }
+.mg-ciclo-linha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; align-items: start; }
+.mg-ciclo-linha.so { grid-template-columns: minmax(0, 1fr); }
+.mg-ciclo-linha > section { display: flex; flex-direction: column; gap: 12px; }
+.mg-meses { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mg-meses li { border: 1px solid var(--mg-borda); border-radius: 12px; padding: 8px 10px; background: var(--mg-card-2); }
+.mg-meses li.foco { border-color: var(--mg-roxo); }
+.mg-meses li.futuro { opacity: .65; }
+.mg-meses small, .mg-meses span { display: block; font-size: 11px; color: var(--mg-texto-3); }
+.mg-meses b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mg-bonus { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mg-bonus li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--mg-borda); font-size: 12.5px; }
+.mg-bonus li i { color: var(--nv); width: 16px; text-align: center; } .mg-bonus li span { flex: 1; }
+.mg-bonus li.atual { background: var(--nv-claro); border-color: var(--nv); }
+.mg-passos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.mg-passos li { display: flex; gap: 10px; font-size: 13px; }
+.mg-passos li > i { color: var(--mg-texto-3); margin-top: 3px; } .mg-passos li.feito > i { color: var(--mg-verde); }
+.mg-passos small { display: block; font-size: 12px; color: var(--mg-texto-3); margin-top: 1px; }
+@media (max-width: 900px) { .mg-ciclo-linha { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .mg-meses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

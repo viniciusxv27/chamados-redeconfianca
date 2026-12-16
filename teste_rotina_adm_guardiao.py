@@ -1,7 +1,7 @@
 """Missão Guardião em /rotina-adm/guardiao/ (26/11/2026).
 
 Cobre:
-- regras das 9 missões (guardiao.py): Renova proporcional e "sem venda = 5"; CheckLojas registrado pela loja;
+- regras das 9 missões de até novembro/2026 (guardiao.py; o Ciclo 1 está em teste_rotina_adm_guardiao_ciclo1.py): Renova proporcional e "sem venda = 5"; CheckLojas registrado pela loja;
   Melhoria Contínua com 3 ideias aprovadas; Evolução com curso no prazo, fora do prazo e sem curso;
   Contagem LVUT em 4 janelas com bloqueio por divergência e recuperação; Protocolo de Recuperação
   proporcional; Proteção Fiscal pelas "Sem NF" do mês; Agenda (check-list até o horário + Rotina
@@ -98,21 +98,22 @@ def rodar():
     t('fmt 12.5 → 12,5', guardiao.fmt(12.5) == '12,5')
     t('fmt 6.6666 → 6,67', guardiao.fmt(6.6666) == '6,67')
     t('fmt 20.0 → 20', guardiao.fmt(20.0) == '20')
-    t('nível 0 = Evolução (Desenvolvimento saiu)', guardiao.nivel(0)['nome'] == 'Missão em Evolução'
+    t('nível 0 = Avançada (Desenvolvimento saiu)', guardiao.nivel(0)['nome'] == 'Missão Avançada'
       and all(n[1] != 'Missão em Desenvolvimento' for n in guardiao.NIVEIS))
-    # Placar de 10/12/2026 (projeto ADM): Evolução 0 a 84, Cumprida 85 a 99, Excelência 100; "Avançada" saiu.
-    t('nível 84,99 = Evolução', guardiao.nivel(84.99)['nome'] == 'Missão em Evolução')
-    t('Avançada saiu', all(n[1] != 'Missão Avançada' for n in guardiao.NIVEIS) and len(guardiao.NIVEIS) == 3)
+    # Projeto final (16/12/2026): Avançada 0 a 84, Cumprida 85 a 99, Excelência 100.
+    t('nível 84,99 = Avançada', guardiao.nivel(84.99)['nome'] == 'Missão Avançada')
+    t('três níveis; "Evolução" deu lugar à Avançada (projeto final, 16/12/2026)',
+      all(n[1] != 'Missão em Evol' 'ução' for n in guardiao.NIVEIS) and len(guardiao.NIVEIS) == 3)
     t('nível 85 = Cumprida', guardiao.nivel(85)['nome'] == 'Missão Cumprida')
     t('nível 99,99 = Cumprida', guardiao.nivel(99.99)['nome'] == 'Missão Cumprida')
     t('nível 100 = Excelência', guardiao.nivel(100)['nome'] == 'Missão de Excelência')
     # Faixas do card do Destaque (27/11/2026): a mesma régua de NIVEIS.
     fx = guardiao.faixas(73.17)
-    t('faixas: 3 faixas, a atual é Evolução (nível 1)', len(fx['lista']) == 3
-      and fx['atual']['nome'] == 'Missão em Evolução' and fx['atual']['numero'] == 1 and [f['estado'] for f in fx['lista']]
+    t('faixas: 3 faixas, a atual é Avançada (nível 1)', len(fx['lista']) == 3
+      and fx['atual']['nome'] == 'Missão Avançada' and fx['atual']['numero'] == 1 and [f['estado'] for f in fx['lista']]
       == ['atual', 'futura', 'futura'], fx['atual'])
-    t('faixas numeradas 1 a 3: Evolução, Cumprida, Excelência',
-      [(f['numero'], f['nome']) for f in fx['lista']] == [(1, 'Missão em Evolução'), (2, 'Missão Cumprida'),
+    t('faixas numeradas 1 a 3: Avançada, Cumprida, Excelência',
+      [(f['numero'], f['nome']) for f in fx['lista']] == [(1, 'Missão Avançada'), (2, 'Missão Cumprida'),
                                                          (3, 'Missão de Excelência')])
     t('faixas: faltam 11,83 para Cumprida', fx['proxima']['nome'] == 'Missão Cumprida' and fx['falta_txt'] == '11,83',
       fx['falta_txt'])
@@ -382,8 +383,9 @@ def rodar():
           and cont.itens_contados == 40)
         r_b = guardiao.calcular(bia)
         t('contagem com divergência fica bloqueada no mês aberto', r_b['por_chave']['lvut']['bloqueadas'] == 1)
-        t('divergência em aberto tira pontos da recuperação (10 × 38/40 = 9,5)',
-          r_b['por_chave']['recuperacao']['pontos'] == 9.5, r_b['por_chave']['recuperacao']['pontos'])
+        # Ciclo 1 (dez/2026): vale o % das divergências regularizadas no mês; nenhuma das 2 ainda = 0.
+        t('divergência em aberto tira pontos da recuperação (0 de 2 = 0)',
+          r_b['por_chave']['recuperacao']['pontos'] == 0, r_b['por_chave']['recuperacao']['pontos'])
         resp = c_ana.post(f'/rotina-adm/guardiao/contagem/{cont.id}/regularizar/', {'regularizacao': 'x'})
         cont.refresh_from_db()
         t('outra loja não regulariza', cont.regularizada_em is None)
@@ -448,7 +450,7 @@ def rodar():
         # Destaque visual (27/11/2026): Faixas ao lado do pódio e a classificação em barras com a pessoa em foco.
         html = resp.content.decode()
         t('destaque tem o card Faixas com as 3 faixas do placar novo', 'data-faixas' in html and html.count('data-faixa="') == 3
-          and 'Missão de Excelência' in html and 'Missão em Desenvolvimento' not in html and 'Missão Avançada' not in html
+          and 'Missão de Excelência' in html and 'Missão em Desenvolvimento' not in html and 'Missão Avançada' in html
           and 'até 84 pts' in html and '85–99 pts' in html)
         t('faixas marcam uma faixa atual', html.count('data-faixa="atual"') == 1)
         resp = c_ana.get('/rotina-adm/guardiao/destaque/?mes=2026-10')

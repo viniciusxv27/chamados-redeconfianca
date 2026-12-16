@@ -123,7 +123,7 @@ export default function GuardiaoVisao() {
           <View className="gap-3">
             <TituloSecao titulo="Abas" />
             <Atalho icone="checkmark-done-outline" titulo="Minhas missões" detalhe="As 9 missões com o detalhe e os registros" onPress={() => irGuardiao('missoes', g)} />
-            <Atalho icone="shield-outline" titulo="Proteção LVUT" detalhe="Contagens por janela e Protocolo de Recuperação" cor={COR_TEAL} onPress={() => irGuardiao('lvut', g)} />
+            <Atalho icone="shield-outline" titulo="Proteção LVUT" detalhe="Contagens por janela e Recuperação" cor={COR_TEAL} onPress={() => irGuardiao('lvut', g)} />
             <Atalho icone="calendar-outline" titulo="Agenda de Missões" detalhe={`${g.abertas} em aberto · ${g.concluidas} cumprida(s)`} cor={estado.info} onPress={() => irGuardiao('agenda', g)} />
             <Atalho icone="trophy-outline" titulo="Guardiões em Destaque" detalhe="O ranking do ciclo" cor="#F59E0B" onPress={() => irGuardiao('destaque', g)} />
             <Atalho

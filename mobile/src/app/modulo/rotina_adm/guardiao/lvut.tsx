@@ -129,7 +129,7 @@ export default function GuardiaoLvut() {
               {r ? (
                 <View className="gap-3">
                   <TituloSecao
-                    titulo="Protocolo de Recuperação LVUT"
+                    titulo={r.nome}
                     direita={
                       <Texto variante="corpoForte" style={{ color: COR_TEAL }}>
                         {r.pontos_txt}/10
@@ -137,7 +137,7 @@ export default function GuardiaoLvut() {
                     }
                   />
                   <Texto variante="legenda" tom="suave">
-                    {r.resumo} A missão começa com os 10 pontos e desconta as divergências em aberto na proporção do que foi contado no mês; regularizar devolve os pontos.
+                    {r.resumo} Os 10 pontos são proporcionais às divergências regularizadas até o fim do mês; sem divergência, a pontuação é integral.
                   </Texto>
                   {(r.abertas ?? []).map((c) => (
                     <Cartao key={c.id} style={{ padding: 14, gap: 8 }}>

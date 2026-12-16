@@ -279,7 +279,7 @@ try:
         r = ca.get(f'{M}/guardiao/')
         j = r.json()
         missoes = [m for p in j.get('pilares', []) for m in p['missoes']]
-        t('9 missões em 3 pilares, da própria pessoa', r.status_code == 200 and len(j['pilares']) == 3 and len(missoes) == 9
+        t('11 missões em 3 pilares, da própria pessoa (Ciclo 1)', r.status_code == 200 and len(j['pilares']) == 3 and len(missoes) == 11
           and j['pessoa']['id'] == ana.id and j['proprio'] and j['loja']['id'] == loja_a.id, (r.status_code, str(j)[:300]))
         lvutm = next(m for m in missoes if m['chave'] == 'lvut')
         t('grade da Proteção LVUT: 4 categorias × 4 janelas', len(lvutm['grade']) == 4
@@ -301,8 +301,17 @@ try:
         r = cg.post(f'{M}/guardiao/lancar/', {'acao': 'estoque_total', 'pessoa': ana.id, 'valor': '150'}, content_type=J)
         t('Gestor: % fora de 0–100 é recusado', r.status_code == 400)
         r = cg.post(f'{M}/guardiao/lancar/', {'acao': 'estoque_total', 'pessoa': ana.id, 'valor': '85,5'}, content_type=J)
-        t('Gestor lança Estoque Total da loja do Guardião', r.status_code == 200
-          and LancamentoGuardiao.objects.get(loja=loja_a, missao='ESTOQUE_TOTAL').valor == 85.5, r.content[:200])
+        t('Ciclo 1: sem o índice dos chips é recusado', r.status_code == 400 and 'dois índices' in r.json()['erro'], r.content[:200])
+        r = cg.post(f'{M}/guardiao/lancar/', {'acao': 'estoque_total', 'pessoa': ana.id, 'valor': '85,5', 'valor_chips': '97'},
+                    content_type=J)
+        l = LancamentoGuardiao.objects.filter(loja=loja_a, missao='ESTOQUE_TOTAL').first()
+        t('Gestor lança os dois índices da loja do Guardião', r.status_code == 200 and l
+          and (l.valor, l.valor_chips) == (85.5, 97), r.content[:200])
+        j = ca.get(f'{M}/guardiao/').json()
+        por = {m['chave']: m for p in j['pilares'] for m in p['missoes']}
+        t('app recebe índices, fotos e o mínimo dos chips', len(por['estoque_total']['indices']) == 2 and j['minimo_estoque_chips'] == 95
+          and [a['chave'] for a in por['organizacao']['ambientes']] == ['LOJA', 'ESTOQUE'] and 'ponto' in por['assiduidade'],
+          str(por['organizacao'])[:300])
         r = cg.post(f'{M}/guardiao/lancar/', {'acao': 'remover_checklojas', 'pessoa': ana.id}, content_type=J)
         t('Gestor desfaz o CheckLojas', r.status_code == 200 and not LancamentoGuardiao.objects.filter(
             loja=loja_a, missao='CHECKLOJAS').exists())

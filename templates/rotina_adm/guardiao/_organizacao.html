@@ -1,0 +1,65 @@
+{% comment %}Missão 10, Organização de Loja: fotos da loja e do estoque. A loja envia no mês; Operações avalia.{% endcomment %}
+{% for a in m.ambientes %}
+<div class="mg-fotos-grupo">
+    <div class="mg-fotos-cab"><b>{{ a.nome }}</b><span class="mg-selo {% if a.aprovado %}cumprida{% elif a.ok %}parcial{% elif a.reprovado %}perdida{% endif %}">{% if a.aprovado %}Aprovado{% elif a.ok %}Aguardando aprovação{% elif a.reprovado %}Reprovado{% else %}Sem foto{% endif %}</span></div>
+    {% if a.fotos %}
+    <div class="mg-fotos">
+        {% for e in a.fotos %}
+        <figure class="mg-foto {{ e.status }}">
+            <a href="{{ e.url }}" target="_blank" rel="noopener"><img src="{{ e.url }}" alt="Foto {{ forloop.counter }} de {{ a.nome|lower }}" loading="lazy"></a>
+            <figcaption>
+                <span>{{ e.enviada_em|date:'d/m H:i' }}{% if e.enviada_por %} · {{ e.enviada_por.first_name|default:e.enviada_por.username }}{% endif %}</span>
+                <b>{{ e.get_status_display }}</b>
+                {% if e.motivo %}<span class="motivo">{{ e.motivo }}</span>{% endif %}
+            </figcaption>
+            {% if not homologado %}
+            {% if gestor %}
+            <form method="post" action="{% url 'rotina_adm:guardiao_foto' %}" class="mg-foto-acoes" data-avaliar>{% csrf_token %}
+                <input type="hidden" name="foto" value="{{ e.id }}"><input type="hidden" name="motivo" value="">
+                <input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="organizacao">
+                {% if e.status != 'APROVADA' %}<button name="acao" value="aprovar" class="mg-botao pequeno"><i class="fas fa-check"></i>Aprovar</button>{% endif %}
+                {% if e.status != 'REPROVADA' %}<button name="acao" value="reprovar" class="mg-botao pequeno" data-reprovar><i class="fas fa-times"></i>Reprovar</button>{% endif %}
+            </form>
+            {% endif %}
+            {% if pode_marcar and mes_atual and e.status == 'PENDENTE' %}
+            <form method="post" action="{% url 'rotina_adm:guardiao_foto' %}" class="mg-foto-acoes">{% csrf_token %}
+                <input type="hidden" name="acao" value="excluir"><input type="hidden" name="foto" value="{{ e.id }}">
+                <input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="organizacao">
+                <button class="mg-botao pequeno" onclick="return confirm('Excluir esta foto?')"><i class="fas fa-trash-alt"></i>Excluir</button>
+            </form>
+            {% endif %}
+            {% endif %}
+        </figure>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if pode_marcar and mes_atual and not homologado %}
+    <form method="post" action="{% url 'rotina_adm:guardiao_foto' %}" enctype="multipart/form-data" class="mg-fotos-enviar" data-fotos>{% csrf_token %}
+        <input type="hidden" name="acao" value="enviar"><input type="hidden" name="ambiente" value="{{ a.chave }}">
+        <input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="organizacao">
+        <label class="mg-botao{% if not a.ok %} primario{% endif %}"><i class="fas fa-camera"></i><span>{% if a.chave == 'LOJA' %}Enviar fotos da loja{% else %}Enviar fotos do estoque{% endif %}</span><input type="file" name="fotos" accept="image/jpeg,image/png,image/webp" multiple required></label>
+        <noscript><button class="mg-botao">Enviar</button></noscript>
+    </form>
+    {% endif %}
+</div>
+{% endfor %}
+<div class="mg-resumo">Os 10 pontos valem com ao menos uma foto da loja e uma do estoque enviadas no mês. Se todas de um ambiente forem reprovadas, envie outras até o fim do mês.</div>
+<script>
+(function () {
+    'use strict';
+    document.querySelectorAll('[data-fotos]').forEach(function (f) {
+        f.querySelector('input[type=file]').addEventListener('change', function () {
+            if (!this.files.length) { return; }
+            f.querySelector('label span').textContent = 'Enviando…';
+            f.submit();
+        });
+    });
+    document.querySelectorAll('[data-reprovar]').forEach(function (b) {
+        b.addEventListener('click', function (e) {
+            var motivo = (window.prompt('O que a loja precisa corrigir?') || '').trim();
+            if (!motivo) { e.preventDefault(); return; }
+            b.form.elements.motivo.value = motivo;
+        });
+    });
+})();
+</script>

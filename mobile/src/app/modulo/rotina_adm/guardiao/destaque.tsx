@@ -46,7 +46,12 @@ export default function GuardiaoDestaque() {
 
           {d.linhas.length ? (
             <View className="gap-3">
-              <TituloSecao titulo={`Ranking (${d.linhas.length})`} />
+              <TituloSecao titulo={`Ranking (${d.linhas.length})${d.homologado ? ' · homologado' : ''}`} />
+              {d.destaque_minimo ? (
+                <Texto variante="legenda" tom="suave">
+                  Top 3 do mês: a partir de {d.destaque_minimo} pontos. 1º 300 Confianças + Broche de Destaque, 2º 200, 3º 100.
+                </Texto>
+              ) : null}
               {d.linhas.map((l) => (
                 <LinhaRanking key={l.id} l={l} />
               ))}
@@ -72,7 +77,7 @@ export default function GuardiaoDestaque() {
 
 function LinhaRanking({ l }: { l: LinhaDestaque }) {
   const cores = useCores();
-  const medalha = l.total > 0 && l.posicao <= 3 ? MEDALHA[l.posicao - 1] : null;
+  const medalha = l.elegivel !== false && l.total > 0 && l.posicao <= 3 ? MEDALHA[l.posicao - 1] : null;
   return (
     <Cartao style={{ padding: 14, gap: 8, borderWidth: l.eu ? 2 : 0, borderColor: COR_ROTINA }}>
       <View className="flex-row items-center gap-3">

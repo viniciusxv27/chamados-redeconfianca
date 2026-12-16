@@ -29,7 +29,9 @@ export const ICONE_MISSAO: Record<string, NomeIcone> = {
   recuperacao: 'sync-outline',
   fiscal: 'receipt-outline',
   agenda: 'calendar-outline',
-  estoque_total: 'business-outline',
+  estoque_total: 'lock-closed-outline',
+  organizacao: 'storefront-outline',
+  assiduidade: 'time-outline',
 };
 export const COR_STATUS_MISSAO: Record<StatusMissao, string> = { cumprida: estado.sucesso, parcial: estado.info, perdida: estado.perigo, pendente: '#6B7280' };
 export const COR_COLUNA: Record<CartaoMissao['status'], string> = { ATRIBUIDA: '#6B7280', EM_ACAO: estado.info, CUMPRIDA: estado.sucesso };

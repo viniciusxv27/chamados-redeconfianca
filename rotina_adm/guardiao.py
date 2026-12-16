@@ -1,40 +1,45 @@
 """Missão Guardião (26/11/2026): a gamificação do ADM de loja (o "Guardião") dentro da Rotina ADM.
 
-Especificação: "Projeto Guardião Gamificação.pdf". Ciclo mensal, 9 missões em 3 pilares, até 100 pontos:
+Regras do **Ciclo 1** (dez/2026 a mar/2027), do "Missao Guardiao.pptx": ciclo mensal, 11 missões em 3 pilares, até
+100 pontos. Os meses anteriores a dezembro/2026 seguem com as 9 missões e os pesos de então
+(``MISSOES_ATE_NOV_2026``), para o histórico não mudar.
 
 PREVENIR (20)
-  1. Renova — Conformidade SAP (5): vendas com Renova no SAP (/sap/renova/, ``VendaRenova``) da loja no mês
-     que têm chamado (ou foram dispensadas). Proporcional; sem venda no mês = 5.
+  1. Vini Renova e Renova SAP (5): vendas com Renova no SAP (/sap/renova/, ``VendaRenova``) da loja no mês que têm
+     chamado (ou foram dispensadas). Proporcional; sem operação no mês = 5.
   2. CheckLojas Mensal (5): a loja registra aqui que fez o CheckLojas do mês (``LancamentoGuardiao``).
-     Prazo: o último dia do ciclo. Feito = 5; senão 0.
-  3. Melhoria Contínua e Boas Práticas (5): ideias do Inovar (Impulso) que a pessoa assinou (autora ou
+     Prazo: o último dia do mês. Feito = 5; senão 0.
+  3. Ideias de Melhoria e Boas Práticas (5): ideias do Inovar (Impulso) que a pessoa assinou (autora ou
      participante), criadas no mês e APROVADAS. 3 ou mais = 5; menos = 0.
-  4. Evolução do Guardião (5): cursos (/cursos/) que alcançam a pessoa com prazo no mês — Curso Foco do mês
+  4. Desenvolvimento e Capacitação (5): cursos (/cursos/) que alcançam a pessoa com prazo no mês — Curso Foco do mês
      (se ela está no escopo dos cursos) e capacitação atribuída a ela. Todos com comprovante enviado até o
      prazo (e não recusado) = 5. Sem curso no ciclo = 5 (nada a cumprir).
 
 PROTEGER (40)
-  5. Contagem LVUT (20): 4 categorias × 4 contagens no mês (``ContagemEstoque``). O mês vira 4 janelas
+  5. Contagem LVUT e EXPO (20): 4 categorias × 4 contagens no mês (``ContagemEstoque``). O mês vira 4 janelas
      (1–7, 8–14, 15–21, 22–fim); cada categoria contada dentro da janela vale 1,25. Com divergência fica
      bloqueada até a loja regularizar (até o fim do ciclo); fora da janela ou sem contagem = 0.
-  6. Protocolo de Recuperação LVUT (10): começa com 10 e desconta as divergências em aberto na proporção
-     do que foi contado no mês: 10 × (1 − divergências em aberto ÷ itens contados). Regularizar (até o fim
-     do ciclo) devolve os pontos. Sem contagem = 10.
+  6. Recuperação LVUT e EXPO (10): 10 × divergências regularizadas até o fim do mês ÷ divergências encontradas.
+     Sem divergência = 10. (Até nov/2026: 10 × (1 − divergências em aberto ÷ itens contados).)
   7. Proteção Fiscal (10): vendas "Sem NF" da Visão SAP da loja com venda no mês que saíram do SAP ou foram
      dadas como resolvidas até o fim do ciclo (a marcada como resolvida que o SAP releu e continua lá não
      vale). Proporcional; sem pendência no mês = 10.
 
 GARANTIR (40)
-  8. Gestão da Agenda Semanal (20): itens do check-list diário da loja feitos até o horário + atividades da
-     Rotina Gerencial da pessoa concluídas no próprio dia ÷ previstos. Dia de hoje só entra o que já foi
-     feito (não perde ponto pelo que ainda dá tempo). Missões incluídas à mão na Agenda de Missões ficam
-     fora da nota até a validação delas ser definida (pendência do próprio PDF).
-  9. Segurança e Confiabilidade do Estoque Total (20): quem gere lança o % de conformidade do inventário
-     mensal da loja; 80% ou mais = 20; abaixo ou sem lançamento = 0.
+  8. Gestão da Agenda Semanal (10): itens do check-list diário da loja feitos até o horário + atividades da
+     Rotina Gerencial da pessoa concluídas no próprio dia + demandas que outra pessoa atribuiu a ela na Agenda de
+     Missões cumpridas até o prazo ÷ previstos. O dia de hoje só entra no que já foi feito (não perde ponto pelo que
+     ainda dá tempo). A missão que o próprio Guardião inclui não soma.
+  9. Segurança de Estoque (10): quem gere lança o resultado da contagem mensal do estoque total. Chips ≥ 95% **e**
+     demais categorias (consolidado) ≥ 80% = 10; faltou um dos dois, ou a contagem = 0.
+ 10. Organização de Loja (10): fotos da loja e do estoque enviadas dentro do mês (``EvidenciaGuardiao``). Com as duas
+     e nenhuma delas só com fotos reprovadas = 10; incompleto, fora do prazo ou não enviado = 0.
+ 11. Assiduidade do Guardião (10): 5 × dias elegíveis cumpridos ÷ dias elegíveis + 5 × dias sem atraso nem saída
+     antecipada ÷ dias trabalhados (``guardiao_ponto``). Proposta ainda sujeita a RH, DP e Jurídico.
 
-Proporcional é linear (90% de 10 = 9), com duas casas. Níveis pelo total (placar de 10/12/2026): 0 a 84
-Evolução, 85 a 99 Cumprida, 100 Excelência (100% no ciclo). Os pontos não acumulam entre meses; o mês passado se consulta
-recalculando (``?mes=AAAA-MM``).
+Proporcional é linear (90% de 10 = 9), com duas casas. Níveis pelo total: 0 a menos de 85 Avançada, 85 a menos de
+100 Cumprida, 100 Excelência. Os pontos não acumulam entre meses; o mês passado se consulta recalculando
+(``?mes=AAAA-MM``) até ser homologado — aí vale o que ficou guardado em ``FechamentoGuardiao``.
 
 O Guardião é a pessoa com a Rotina ADM liberada e setor principal de loja (a loja é ``user.sector``).
 """
@@ -43,7 +48,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from django.core.cache import cache
-from django.db.models import Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 from . import ranking, servicos
@@ -51,12 +56,26 @@ from . import ranking, servicos
 logger = logging.getLogger(__name__)
 
 PILARES = (
-    ('PREVENIR', 'Prevenir', 20, 'Antecipar para proteger.'),
-    ('PROTEGER', 'Proteger', 40, 'Cuidar do que construímos.'),
+    ('PREVENIR', 'Prevenir', 20, 'Agir antes que o problema aconteça.'),
+    ('PROTEGER', 'Proteger', 40, 'Cuidar daquilo que construímos.'),
     ('GARANTIR', 'Garantir', 40, 'Transformar atitude em excelência.'),
 )
 # (chave, número, pilar, nome, descrição curta, máximo, ícone)
 MISSOES = (
+    ('renova', 1, 'PREVENIR', 'Vini Renova e Renova SAP', 'Operações Renova com os registros correspondentes', 5, 'fa-recycle'),
+    ('checklojas', 2, 'PREVENIR', 'CheckLojas Mensal', 'Uma avaliação preventiva por mês', 5, 'fa-clipboard-check'),
+    ('melhoria', 3, 'PREVENIR', 'Ideias de Melhoria e Boas Práticas', 'Três contribuições validadas no mês', 5, 'fa-lightbulb'),
+    ('evolucao', 4, 'PREVENIR', 'Desenvolvimento e Capacitação', 'Cursos obrigatórios do mês concluídos no prazo', 5, 'fa-graduation-cap'),
+    ('lvut', 5, 'PROTEGER', 'Contagem LVUT e EXPO', 'Quatro categorias, quatro contagens no mês', 20, 'fa-boxes'),
+    ('recuperacao', 6, 'PROTEGER', 'Recuperação LVUT e EXPO', 'Divergências regularizadas no prazo', 10, 'fa-sync-alt'),
+    ('fiscal', 7, 'PROTEGER', 'Proteção Fiscal', 'Pendências fiscais regularizadas no prazo', 10, 'fa-file-invoice'),
+    ('agenda', 8, 'GARANTIR', 'Gestão da Agenda Semanal', 'Atividades realizadas e registradas no prazo', 10, 'fa-calendar-check'),
+    ('estoque_total', 9, 'GARANTIR', 'Segurança de Estoque', 'Chips 95% e demais categorias 80% na contagem mensal', 10, 'fa-lock'),
+    ('organizacao', 10, 'GARANTIR', 'Organização de Loja', 'Fotos da loja e do estoque organizados', 10, 'fa-store'),
+    ('assiduidade', 11, 'GARANTIR', 'Assiduidade do Guardião', 'Presença e pontualidade no mês', 10, 'fa-user-clock'),
+)
+# As missões e os pesos que valeram até novembro/2026 (antes do Ciclo 1).
+MISSOES_ATE_NOV_2026 = (
     ('renova', 1, 'PREVENIR', 'Renova — Conformidade SAP', 'Operações Renova com chamado no SAP', 5, 'fa-recycle'),
     ('checklojas', 2, 'PREVENIR', 'CheckLojas Mensal', 'Checklist mensal concluído no prazo', 5, 'fa-clipboard-check'),
     ('melhoria', 3, 'PREVENIR', 'Melhoria Contínua e Boas Práticas', 'Contribuições validadas no ciclo', 5, 'fa-lightbulb'),
@@ -68,15 +87,24 @@ MISSOES = (
     ('estoque_total', 9, 'GARANTIR', 'Segurança e Confiabilidade do Estoque Total', 'Conformidade do inventário mensal', 20, 'fa-warehouse'),
 )
 NIVEIS = (
-    # 28/11/2026: saiu "Missão em Desenvolvimento" (0–59). 10/12/2026 (placar novo do projeto ADM): saiu a
-    # "Missão Avançada"; Evolução de 0 a menos de 85, Cumprida de 85 a menos de 100, Excelência só com 100.
-    (0, 'Missão em Evolução', 'evolucao', 'fa-chart-line'),
+    # 16/12/2026 (projeto final): Avançada de 0 a menos de 85, Cumprida de 85 a menos de 100, Excelência só com 100.
+    (0, 'Missão Avançada', 'avancada', 'fa-chart-line'),
     (85, 'Missão Cumprida', 'cumprida', 'fa-check-circle'),
     (100, 'Missão de Excelência', 'excelencia', 'fa-star'),
 )
 LVUT_POR_CONTAGEM = 1.25
-ESTOQUE_TOTAL_MINIMO = 80
+ESTOQUE_TOTAL_MINIMO = 80        # consolidado das demais categorias
+ESTOQUE_CHIPS_MINIMO = 95        # chips (Ciclo 1 em diante)
 MELHORIA_MINIMO = 3
+# Primeiro mês das regras novas e os ciclos de bonificação: (número, primeiro mês, último mês).
+CICLO_1 = date(2026, 12, 1)
+CICLOS = ((1, CICLO_1, date(2027, 3, 1)),)
+# Bonificação do ciclo sobre o salário, por nível. O portal só mostra: não calcula nem paga.
+BONIFICACAO = {'avancada': 'Sem bonificação', 'cumprida': '25% do salário', 'excelencia': '50% do salário'}
+# Top 3 do mês (Conexão ADM): precisa de 85 pontos. As Confianças não são creditadas sozinhas.
+DESTAQUE_MINIMO = 85
+PREMIOS = ({'confiancas': 300, 'extra': 'Broche de Destaque'}, {'confiancas': 200, 'extra': ''},
+           {'confiancas': 100, 'extra': ''})
 JANELAS = ((1, 7), (8, 14), (15, 21), (22, 31))
 MESES = ranking.MESES
 
@@ -87,6 +115,15 @@ def fmt(n):
         return '—'
     texto = f'{round(float(n), 2):.2f}'.rstrip('0').rstrip('.')
     return texto.replace('.', ',')
+
+
+def ciclo_novo(inicio):
+    """O mês segue as regras do Ciclo 1 (dez/2026 em diante)?"""
+    return inicio >= CICLO_1
+
+
+def missoes_do_mes(inicio):
+    return MISSOES if ciclo_novo(inicio) else MISSOES_ATE_NOV_2026
 
 
 def proporcional(maximo, feitos, total):
@@ -157,7 +194,19 @@ class Base:
         self._cfg_cursos = None
         self._lancamentos = None
         self._focos = None
+        self._evidencias = None
         self._lote = None
+
+    @property
+    def novo(self):
+        return ciclo_novo(self.inicio)
+
+    @property
+    def ate_ontem(self):
+        return min(self.fim, self.hoje - timedelta(days=1))
+
+    def maximo(self, chave):
+        return next(m[5] for m in missoes_do_mes(self.inicio) if m[0] == chave)
 
     @property
     def aberto(self):
@@ -218,12 +267,48 @@ class Base:
                                  LancamentoGuardiao.objects.filter(competencia=self.inicio).select_related('lancado_por')}
         return self._lancamentos.get((loja.id, missao))
 
-    def contagens(self, loja):
+    def _q_contagens(self):
+        """Contagens do mês, com quantas divergências de cada uma já foram resolvidas (item a item) até o fim dele."""
         from .models import ContagemEstoque
+        return (ContagemEstoque.objects.filter(data__range=(self.inicio, self.fim))
+                .annotate(itens_ok=Count('itens_divergentes',
+                                         filter=Q(itens_divergentes__resolvida_em__date__lte=self.fim)))
+                .select_related('feito_por', 'regularizada_por').order_by('data', 'feito_em'))
+
+    def contagens(self, loja):
         if self._lote is not None:
             return self._lote['contagens'].get(loja.id, [])
-        return list(ContagemEstoque.objects.filter(loja=loja, data__range=(self.inicio, self.fim))
-                    .select_related('feito_por', 'regularizada_por').order_by('data', 'feito_em'))
+        return list(self._q_contagens().filter(loja=loja))
+
+    def evidencias(self, loja):
+        """Fotos da Organização de Loja enviadas no mês."""
+        from .models import EvidenciaGuardiao
+        if self._evidencias is None:
+            self._evidencias = defaultdict(list)
+            for e in (EvidenciaGuardiao.objects.filter(competencia=self.inicio)
+                      .select_related('enviada_por', 'avaliada_por')):
+                self._evidencias[e.loja_id].append(e)
+        return self._evidencias.get(loja.id, [])
+
+    def demandas(self, pessoa):
+        """[(prazo, dia em que cumpriu ou None)] das missões que OUTRA pessoa atribuiu, com prazo no mês."""
+        if self._lote is not None:
+            return self._lote['demandas'].get(pessoa.id, [])
+        return [d[1:] for d in self._q_demandas([pessoa.id])]
+
+    def _q_demandas(self, pids):
+        from .models import MissaoAgenda
+        return [(quem, prazo, _dia(feita)) for quem, prazo, feita in
+                MissaoAgenda.objects.filter(pessoa_id__in=pids, prazo__range=(self.inicio, self.fim),
+                                            criado_por__isnull=False).exclude(criado_por=F('pessoa'))
+                .values_list('pessoa_id', 'prazo', 'cumprida_em')]
+
+    def ponto(self, pessoa):
+        """A conta dos dias de ponto da pessoa no mês, até ontem (``guardiao_ponto.contar``)."""
+        from . import guardiao_ponto
+        if self._lote is not None and 'ponto' in self._lote:
+            return self._lote['ponto'][pessoa.id]
+        return guardiao_ponto.contar([pessoa], self.inicio, self.ate_ontem)[pessoa.id]
 
     def checklist(self, loja):
         """(Previstos, [(item, horário, dia, feito_em)]) do check-list da loja no ciclo, até hoje."""
@@ -286,13 +371,21 @@ class Base:
         from cursos.models import AtribuicaoCurso, Comprovante, Curso
         from rotina.models import AtividadeRotina, ConclusaoAtividade, RotinaGerencial
 
-        from .models import ContagemEstoque, MarcacaoChecklist
+        from .models import MarcacaoChecklist
         pids = [p.id for p in pessoas]
         lojas = {p.sector_id for p in pessoas if servicos.e_loja(p.sector)}
-        lote = {'contagens': defaultdict(list), 'marcacoes': defaultdict(list), 'rotinas': {}}
-        for c in (ContagemEstoque.objects.filter(loja_id__in=lojas, data__range=(self.inicio, self.fim))
-                  .select_related('feito_por', 'regularizada_por').order_by('data', 'feito_em')):
+        lote = {'contagens': defaultdict(list), 'marcacoes': defaultdict(list), 'rotinas': {},
+                'demandas': defaultdict(list)}
+        for c in self._q_contagens().filter(loja_id__in=lojas):
             lote['contagens'][c.loja_id].append(c)
+        if self.novo:
+            for quem, prazo, feita in self._q_demandas(pids):
+                lote['demandas'][quem].append((prazo, feita))
+            try:
+                from . import guardiao_ponto
+                lote['ponto'] = guardiao_ponto.contar(pessoas, self.inicio, self.ate_ontem)
+            except Exception:  # noqa: BLE001 — cada um busca o seu e mostra o aviso
+                logger.warning('Missão Guardião: ponto fora do ranking', exc_info=True)
         lote['previstos'] = ranking.Previstos(lojas)
         for loja_id, *resto in (MarcacaoChecklist.objects.filter(item__loja_id__in=lojas, data__range=(self.inicio, self.ate))
                                 .values_list('item__loja_id', 'item_id', 'item__horario', 'data', 'feito_em')):
@@ -363,8 +456,8 @@ class Base:
         return self
 
 
-def _resultado(chave, pontos, **extra):
-    _c, numero, pilar, nome, descricao, maximo, icone = next(m for m in MISSOES if m[0] == chave)
+def _resultado(base, chave, pontos, **extra):
+    _c, numero, pilar, nome, descricao, maximo, icone = next(m for m in missoes_do_mes(base.inicio) if m[0] == chave)
     pontos = round(max(0.0, min(float(pontos), maximo)), 2)
     saida = {'chave': chave, 'numero': numero, 'pilar': pilar, 'nome': nome, 'descricao': descricao,
              'maximo': maximo, 'icone': icone, 'pontos': pontos, 'pontos_txt': fmt(pontos),
@@ -380,14 +473,14 @@ def m_renova(base, loja):
     try:
         vendas = base.renova(loja)
     except Exception:  # noqa: BLE001
-        return _resultado('renova', 0, aviso='A Visão Renova do SAP está fora do ar agora.', status='pendente')
+        return _resultado(base, 'renova', 0, aviso='A Visão Renova do SAP está fora do ar agora.', status='pendente')
     total = len(vendas)
     ok = sum(1 for chamado, dispensada in vendas if chamado or dispensada)
     if not total:
-        return _resultado('renova', 5, resumo='Nenhuma operação Renova no ciclo: validada pelo sistema.',
+        return _resultado(base, 'renova', 5, resumo='Nenhuma operação Renova no ciclo: validada pelo sistema.',
                           pct=None, link='/sap/renova/')
     pct = round(ok * 100 / total, 1)
-    return _resultado('renova', proporcional(5, ok, total), pct=pct, link='/sap/renova/',
+    return _resultado(base, 'renova', proporcional(5, ok, total), pct=pct, link='/sap/renova/',
                       resumo=f'{ok} de {total} operações com chamado ({fmt(pct)}% de conformidade).')
 
 
@@ -396,9 +489,9 @@ def m_checklojas(base, loja):
     lanc = base.lancamento(loja, LancamentoGuardiao.CHECKLOJAS)
     if lanc and lanc.data <= base.fim:
         quem = lanc.lancado_por.get_full_name() if lanc.lancado_por else ''
-        return _resultado('checklojas', 5, fonte='registro', lancamento=lanc,
+        return _resultado(base, 'checklojas', 5, fonte='registro', lancamento=lanc,
                           resumo=f'Registrado em {lanc.data:%d/%m}' + (f' por {quem}.' if quem else '.'))
-    return _resultado('checklojas', 0, fonte='registro', lancamento=None,
+    return _resultado(base, 'checklojas', 0, fonte='registro', lancamento=None,
                       status='pendente' if base.aberto else 'perdida',
                       aviso='Sem fonte automática: a loja registra aqui que fez o CheckLojas do mês.',
                       resumo=f'Prazo: {base.fim:%d/%m}.' if base.aberto else 'Não registrado no ciclo.')
@@ -408,14 +501,14 @@ def m_melhoria(base, pessoa):
     try:
         ideias = base.ideias(pessoa)
     except Exception:  # noqa: BLE001
-        return _resultado('melhoria', 0, aviso='O Inovar está fora do ar agora.', status='pendente')
+        return _resultado(base, 'melhoria', 0, aviso='O Inovar está fora do ar agora.', status='pendente')
     aprovadas = sum(1 for s in ideias if s == 'APROVADA')
     analise = sum(1 for s in ideias if s in ('NOVA', 'EM_ANALISE'))
     pontos = 5 if aprovadas >= MELHORIA_MINIMO else 0
     resumo = f'{min(aprovadas, MELHORIA_MINIMO)} de {MELHORIA_MINIMO} contribuições validadas'
     if analise:
         resumo += f' · {analise} aguardando avaliação'
-    return _resultado('melhoria', pontos, resumo=resumo + '.', link='/impulso/inovar/',
+    return _resultado(base, 'melhoria', pontos, resumo=resumo + '.', link='/impulso/inovar/',
                       aprovadas=aprovadas, em_analise=analise,
                       status='cumprida' if pontos else ('parcial' if aprovadas or analise else 'pendente'))
 
@@ -455,9 +548,9 @@ def m_evolucao(base, pessoa):
         cursos = cursos_do_ciclo(base, pessoa)
     except Exception:  # noqa: BLE001
         logger.warning('Missão Guardião: cursos fora', exc_info=True)
-        return _resultado('evolucao', 0, aviso='Os cursos estão fora do ar agora.', status='pendente', cursos=[])
+        return _resultado(base, 'evolucao', 0, aviso='Os cursos estão fora do ar agora.', status='pendente', cursos=[])
     if not cursos:
-        return _resultado('evolucao', 5, cursos=[], link='/cursos/',
+        return _resultado(base, 'evolucao', 5, cursos=[], link='/cursos/',
                           resumo='Nenhum curso atribuído neste ciclo: missão sem pendência.')
     feitos = sum(1 for _c, s in cursos if s == 'no_prazo')
     pontos = 5 if feitos == len(cursos) else 0
@@ -465,7 +558,7 @@ def m_evolucao(base, pessoa):
              'comprovante recusado', 'pendente': 'aguardando conclusão', 'perdido': 'não realizado'}
     lista = [{'curso': c, 'situacao': s, 'rotulo': nomes[s]} for c, s in cursos]
     em_aberto = any(s in ('pendente', 'recusado') for _c, s in cursos)
-    return _resultado('evolucao', pontos, cursos=lista, link='/cursos/',
+    return _resultado(base, 'evolucao', pontos, cursos=lista, link='/cursos/',
                       status='cumprida' if pontos else ('pendente' if em_aberto else 'perdida'),
                       resumo=f'{feitos} de {len(cursos)} curso(s) concluído(s) no prazo.')
 
@@ -509,7 +602,7 @@ def m_lvut(base, loja, contagens):
                       'pontos': fmt(LVUT_POR_CONTAGEM * sum(1 for c in celulas
                                                             if c['situacao'] in ('conquistada', 'recuperada')))})
     pontos = conquistadas * LVUT_POR_CONTAGEM
-    return _resultado('lvut', pontos, grade=grade, janelas=js, conquistadas=conquistadas, bloqueadas=bloqueadas,
+    return _resultado(base, 'lvut', pontos, grade=grade, janelas=js, conquistadas=conquistadas, bloqueadas=bloqueadas,
                       pendentes=pendentes, perdidas=perdidas, total_contagens=len(js) * 4,
                       resumo=f'{conquistadas} de {len(js) * 4} contagens conquistadas'
                              + (f' · {bloqueadas} bloqueada(s) por divergência' if bloqueadas else '') + '.')
@@ -521,20 +614,23 @@ def itens_da_contagem(c):
 
 
 def m_recuperacao(base, contagens):
-    """Começa com os 10 pontos e desconta as divergências em aberto na proporção do contado no mês.
+    """Ciclo 1: 10 × regularizadas no prazo ÷ encontradas. Antes dele: começa com os 10 pontos e desconta as
+    divergências em aberto na proporção do contado no mês.
 
-    pontos = 10 × (1 − divergências em aberto ÷ itens contados). Regularizar devolve os pontos; com o
+    Até nov/2026: pontos = 10 × (1 − divergências em aberto ÷ itens contados). Regularizar devolve os pontos; com o
     ciclo fechado, o que foi regularizado depois do fechamento continua descontando.
     """
     contado = sum(itens_da_contagem(c) for c in contagens if c.data <= base.hoje)
     com_div = [c for c in contagens if c.divergencias and c.data <= base.hoje]
+    if base.novo:
+        return _recuperacao_ciclo_1(base, com_div, contado)
     em_aberto = [c for c in com_div if not _regularizada_no_prazo(base, c)]
     div_aberto = sum(c.divergencias for c in em_aberto)
     div_resolvidas = sum(c.divergencias for c in com_div if _regularizada_no_prazo(base, c))
     abertas = [c for c in com_div if not c.regularizada_em]       # as que ainda dá para regularizar na tela
     extra = {'abertas': abertas, 'contado': contado, 'div_aberto': div_aberto, 'div_resolvidas': div_resolvidas}
     if not contado:
-        return _resultado('recuperacao', 10, pct=None, **extra,
+        return _resultado(base, 'recuperacao', 10, pct=None, **extra,
                           resumo='Nenhuma contagem no ciclo ainda: a missão começa com os 10 pontos.')
     conforme = max(contado - div_aberto, 0)
     pct = round(conforme * 100 / contado, 2)
@@ -547,17 +643,39 @@ def m_recuperacao(base, contagens):
                   f'(−{fmt(round(10 - pontos, 2))} pts).')
     if div_resolvidas:
         resumo += f' {div_resolvidas} regularizada(s).'
-    return _resultado('recuperacao', pontos, pct=pct, status=status, resumo=resumo, **extra)
+    return _resultado(base, 'recuperacao', pontos, pct=pct, status=status, resumo=resumo, **extra)
+
+
+def _recuperacao_ciclo_1(base, com_div, contado):
+    """10 × divergências regularizadas até o fim do mês ÷ divergências do mês; sem divergência = 10.
+
+    A contagem por bipagem é resolvida item a item: cada item tratado já conta, sem esperar o último.
+    """
+    maximo = base.maximo('recuperacao')
+    total = sum(c.divergencias for c in com_div)
+    feitas = sum(c.divergencias if _regularizada_no_prazo(base, c)
+                 else min(getattr(c, 'itens_ok', 0), c.divergencias) for c in com_div)
+    extra = {'abertas': [c for c in com_div if not c.regularizada_em], 'contado': contado,
+             'div_aberto': total - feitas, 'div_resolvidas': feitas, 'div_total': total}
+    if not total:
+        return _resultado(base, 'recuperacao', maximo, pct=None, **extra,
+                          resumo='Nenhuma divergência no mês: pontuação integral.')
+    pontos = proporcional(maximo, feitas, total)
+    pct = round(feitas * 100 / total, 1)
+    return _resultado(base, 'recuperacao', pontos, pct=pct, **extra,
+                      status='cumprida' if feitas == total else (('parcial' if feitas else 'pendente') if base.aberto
+                                                                 else 'perdida'),
+                      resumo=f'{feitas} de {total} divergência(s) regularizada(s) no prazo ({fmt(pct)}%).')
 
 
 def m_fiscal(base, loja):
     pdvs = base.pdvs(loja)
     if pdvs is None:
-        return _resultado('fiscal', 0, aviso='A Visão SAP está fora do ar agora.', status='pendente')
+        return _resultado(base, 'fiscal', 0, aviso='A Visão SAP está fora do ar agora.', status='pendente')
     try:
         linhas = base.linhas_fiscais(loja, pdvs)
     except Exception:  # noqa: BLE001
-        return _resultado('fiscal', 0, aviso='A Visão SAP está fora do ar agora.', status='pendente')
+        return _resultado(base, 'fiscal', 0, aviso='A Visão SAP está fora do ar agora.', status='pendente')
     corte = base.corte()
 
     def regularizada(ativa, sumiu_em, resolvida, resolvida_em):
@@ -570,10 +688,10 @@ def m_fiscal(base, loja):
     total = len(linhas)
     ok = sum(1 for l in linhas if regularizada(*l))
     if not total:
-        return _resultado('fiscal', 10, pct=None, link='/sap/?grupo=sem_nf',
+        return _resultado(base, 'fiscal', 10, pct=None, link='/sap/?grupo=sem_nf',
                           resumo='Nenhuma pendência fiscal no ciclo: validada pelo sistema.')
     pct = round(ok * 100 / total, 1)
-    return _resultado('fiscal', proporcional(10, ok, total), pct=pct, link='/sap/?grupo=sem_nf', abertas=total - ok,
+    return _resultado(base, 'fiscal', proporcional(10, ok, total), pct=pct, link='/sap/?grupo=sem_nf', abertas=total - ok,
                       resumo=f'{ok} de {total} pendência(s) "Sem NF" regularizada(s) ({fmt(pct)}%).')
 
 
@@ -623,12 +741,19 @@ def m_agenda(base, pessoa, loja):
                 rot_prev += 1
                 rot_prazo += 1 if (feita and feita <= d) else 0
                 rot_fora += 1 if (feita and feita > d) else 0
-    total = previstos + rot_prev
-    ok = check_prazo + rot_prazo
+    dem_prev = dem_prazo = 0
+    if base.novo:
+        for prazo, feita in base.demandas(pessoa):
+            if prazo < base.hoje or feita:                # com prazo por vencer e não feita, ainda dá tempo
+                dem_prev += 1
+                dem_prazo += 1 if (feita and feita <= prazo) else 0
+    total = previstos + rot_prev + dem_prev
+    ok = check_prazo + rot_prazo + dem_prazo
     if not total:
-        return _resultado('agenda', 0, pct=None, status='pendente',
+        return _resultado(base, 'agenda', 0, pct=None, status='pendente',
                           aviso='Nenhuma atividade prevista: monte o check-list da loja e a Rotina Gerencial.',
-                          detalhe={'check_prev': 0, 'check_ok': 0, 'rot_prev': 0, 'rot_ok': 0, 'tem_rotina': bool(rotina)})
+                          detalhe={'check_prev': 0, 'check_ok': 0, 'rot_prev': 0, 'rot_ok': 0, 'dem_prev': 0, 'dem_ok': 0,
+                                   'tem_rotina': bool(rotina)})
     pct = round(ok * 100 / total, 2)
     # 10/12/2026: "os pontos não estão contando corretamente" — o resumo diz o que ficou de fora e por quê.
     partes = []
@@ -648,26 +773,114 @@ def m_agenda(base, pessoa, loja):
         partes.append(p)
     elif rotina is None:
         partes.append('sem Rotina Gerencial ativa')
-    return _resultado('agenda', proporcional(20, ok, total), pct=pct,
+    if dem_prev:
+        partes.append(f'demandas {dem_prazo} de {dem_prev} no prazo')
+    return _resultado(base, 'agenda', proporcional(base.maximo('agenda'), ok, total), pct=pct,
                       detalhe={'check_prev': previstos, 'check_ok': check_prazo, 'check_atrasado': check_atrasado,
                                'rot_prev': rot_prev, 'rot_ok': rot_prazo, 'rot_fora': rot_fora,
+                               'dem_prev': dem_prev, 'dem_ok': dem_prazo,
                                'tem_rotina': bool(rotina)},
                       resumo=f'{ok} de {total} atividades no prazo ({fmt(pct)}%): ' + '; '.join(partes) + '.')
 
 
 def m_estoque_total(base, loja):
+    """Contagem mensal do estoque total, lançada por quem gere. Ciclo 1: chips e demais categorias, os dois juntos."""
     from .models import LancamentoGuardiao
+    maximo = base.maximo('estoque_total')
     lanc = base.lancamento(loja, LancamentoGuardiao.ESTOQUE_TOTAL)
-    aviso = 'Sem fonte automática: quem gere lança o resultado do inventário mensal da loja.'
-    if lanc is None or lanc.valor is None:
-        return _resultado('estoque_total', 0, fonte='manual', aviso=aviso, lancamento=None, pct=None,
-                          status='pendente' if base.aberto else 'perdida',
-                          resumo=f'Alvo mínimo: {ESTOQUE_TOTAL_MINIMO}% · aguardando o resultado do inventário.')
-    pct = float(lanc.valor)
-    pontos = 20 if pct >= ESTOQUE_TOTAL_MINIMO else 0
-    return _resultado('estoque_total', pontos, fonte='manual', aviso=aviso, lancamento=lanc, pct=pct,
-                      status='cumprida' if pontos else 'perdida',
-                      resumo=f'Alvo mínimo: {ESTOQUE_TOTAL_MINIMO}% · {fmt(pct)}% de conformidade.')
+    aviso = 'Sem fonte automática: quem gere lança o resultado da contagem mensal do estoque.'
+    alvo = (f'Alvo: chips {ESTOQUE_CHIPS_MINIMO}% e demais categorias {ESTOQUE_TOTAL_MINIMO}%' if base.novo
+            else f'Alvo mínimo: {ESTOQUE_TOTAL_MINIMO}%')
+    if lanc is None or lanc.valor is None or (base.novo and lanc.valor_chips is None):
+        falta = 'falta o índice dos chips' if lanc is not None and lanc.valor is not None else 'aguardando o resultado da contagem'
+        return _resultado(base, 'estoque_total', 0, fonte='manual', aviso=aviso, lancamento=lanc, pct=None,
+                          indices=[], status='pendente' if base.aberto else 'perdida', resumo=f'{alvo} · {falta}.')
+    demais = float(lanc.valor)
+    if not base.novo:
+        pontos = maximo if demais >= ESTOQUE_TOTAL_MINIMO else 0
+        return _resultado(base, 'estoque_total', pontos, fonte='manual', aviso=aviso, lancamento=lanc, pct=demais,
+                          indices=[], status='cumprida' if pontos else 'perdida',
+                          resumo=f'{alvo} · {fmt(demais)}% de conformidade.')
+    chips = float(lanc.valor_chips)
+    indices = [{'nome': 'Chips', 'valor': chips, 'valor_txt': fmt(chips), 'minimo': ESTOQUE_CHIPS_MINIMO,
+                'ok': chips >= ESTOQUE_CHIPS_MINIMO},
+               {'nome': 'Demais categorias', 'valor': demais, 'valor_txt': fmt(demais), 'minimo': ESTOQUE_TOTAL_MINIMO,
+                'ok': demais >= ESTOQUE_TOTAL_MINIMO}]
+    pontos = maximo if all(i['ok'] for i in indices) else 0
+    abaixo = ' e '.join(i['nome'].lower() for i in indices if not i['ok'])
+    return _resultado(base, 'estoque_total', pontos, fonte='manual', aviso=aviso, lancamento=lanc, pct=None,
+                      indices=indices, status='cumprida' if pontos else 'perdida',
+                      resumo=f'{alvo} · chips {fmt(chips)}% e demais {fmt(demais)}%'
+                             + (f': {abaixo} abaixo do mínimo.' if abaixo else '.'))
+
+
+def aprovacao_das_fotos(evidencias):
+    """% de aprovação das fotos do estoque já avaliadas (o desempate do ranking); None sem foto avaliada."""
+    avaliadas = [e for e in evidencias if e.ambiente == e.ESTOQUE and e.status != e.PENDENTE]
+    if not avaliadas:
+        return None
+    return round(sum(1 for e in avaliadas if e.status == e.APROVADA) * 100 / len(avaliadas), 2)
+
+
+def m_organizacao(base, loja):
+    """Fotos da loja e do estoque no mês. A pontuação vale desde o envio completo e cai se Operações reprovar."""
+    from .models import EvidenciaGuardiao as E
+    fotos = [e for e in base.evidencias(loja) if _dia(e.enviada_em) <= base.fim]
+    ambientes = []
+    for chave, nome in E.AMBIENTES:
+        daqui = [e for e in fotos if e.ambiente == chave]
+        validas = [e for e in daqui if e.status != E.REPROVADA]
+        ambientes.append({'chave': chave, 'nome': nome, 'fotos': daqui, 'ok': bool(validas),
+                          'aprovado': any(e.status == E.APROVADA for e in daqui), 'reprovado': bool(daqui) and not validas})
+    pendentes = sum(1 for e in fotos if e.status == E.PENDENTE)
+    completo = all(a['ok'] for a in ambientes)
+    extra = {'ambientes': ambientes, 'fotos': len(fotos), 'fotos_pendentes': pendentes,
+             'aprovacao': aprovacao_das_fotos(fotos), 'fonte': 'registro'}
+    if completo:
+        resumo = ('Fotos enviadas no prazo, aguardando a aprovação de Operações.' if pendentes
+                  else 'Fotos enviadas no prazo e aprovadas por Operações.')
+        return _resultado(base, 'organizacao', base.maximo('organizacao'), resumo=resumo, **extra)
+    partes = [f'{a["nome"].lower()} {"com as fotos reprovadas" if a["reprovado"] else "sem foto"}'
+              for a in ambientes if not a['ok']]
+    return _resultado(base, 'organizacao', 0, **extra,
+                      status=('parcial' if fotos else 'pendente') if base.aberto else 'perdida',
+                      resumo=(f'Prazo: {base.fim:%d/%m} · ' if base.aberto else 'Envio incompleto no mês: ')
+                             + ' e '.join(partes) + '.')
+
+
+AVISO_ASSIDUIDADE = 'A validar: a forma de apuração ainda depende de RH, DP e Jurídico.'
+
+
+def m_assiduidade(base, pessoa):
+    """5 pontos pela presença + 5 pela pontualidade, proporcionais aos dias do ponto (``guardiao_ponto``)."""
+    from . import guardiao_ponto as gp
+    maximo = base.maximo('assiduidade')
+    try:
+        c = base.ponto(pessoa)
+    except Exception:  # noqa: BLE001
+        logger.warning('Missão Guardião: ponto fora', exc_info=True)
+        return _resultado(base, 'assiduidade', 0, aviso='O ponto está fora do ar agora.', status='pendente', ponto=None)
+    sem = {gp.SEM_PONTO: 'Sem cadastro de ponto ligado a esta pessoa: não dá para apurar.',
+           gp.DISPENSADO: 'Pessoa dispensada de bater ponto: RH e DP ainda vão definir como apurar.',
+           gp.SEM_DADOS: 'O ponto deste período ainda não foi sincronizado.'}.get(c['motivo'])
+    if sem:
+        return _resultado(base, 'assiduidade', 0, aviso=sem, status='pendente', ponto=None,
+                          resumo='Aguardando os dados do ponto.')
+    if not c['elegiveis']:
+        return _resultado(base, 'assiduidade', maximo, aviso=AVISO_ASSIDUIDADE, pct=None, ponto=c,
+                          resumo='Nenhum dia de trabalho fechado no mês até agora: nada a descontar.' if base.aberto
+                          else 'Nenhum dia de trabalho no mês (férias ou afastamento): nada a descontar.')
+    presenca = proporcional(maximo / 2, c['cumpridos'], c['elegiveis'])
+    pontual = proporcional(maximo / 2, c['conformes'], c['trabalhados'])
+    c = {**c, 'presenca_txt': fmt(presenca), 'pontual_txt': fmt(pontual)}
+    partes = [f'{c["cumpridos"]} de {c["elegiveis"]} dias presentes', f'{c["conformes"]} de {c["trabalhados"]} no horário']
+    if c['esquecidos']:
+        n = len(c['esquecidos'])
+        partes.append(f'{n} dia{"s" if n > 1 else ""} com batida esquecida fora da pontualidade')
+    pontos = round(presenca + pontual, 2)
+    return _resultado(base, 'assiduidade', pontos, aviso=AVISO_ASSIDUIDADE, ponto=c,
+                      pct=round(pontos * 100 / maximo, 1), resumo=' · '.join(partes) + '.',
+                      status='cumprida' if pontos >= maximo else ('parcial' if base.aberto or pontos else 'perdida'))
 
 
 # ── Agenda de Missões (quadro) ───────────────────────────────────────────────
@@ -685,9 +898,16 @@ def cartoes_da_agenda(base, pessoa, loja, missoes, contagens):
     if loja is not None:
         cartao('CheckLojas Mensal', 'Mensal', base.fim,
                'CUMPRIDA' if m['checklojas']['pontos'] else 'ATRIBUIDA', 'missoes#checklojas')
+        if base.novo:
+            org = m['organizacao']
+            cartao('Organização de Loja — fotos da loja e do estoque', 'Mensal', base.fim,
+                   'CUMPRIDA' if org['pontos'] else ('EM_ACAO' if org.get('fotos') else 'ATRIBUIDA'), 'missoes#organizacao')
+            est = m['estoque_total']
+            cartao('Segurança de Estoque — contagem mensal', 'Mensal', base.fim,
+                   'CUMPRIDA' if est.get('indices') else 'ATRIBUIDA', 'missoes#estoque_total')
     for linha in m['evolucao'].get('cursos', []):
         status = {'no_prazo': 'CUMPRIDA', 'fora_prazo': 'CUMPRIDA', 'recusado': 'EM_ACAO'}.get(linha['situacao'], 'ATRIBUIDA')
-        cartao(f'Evolução do Guardião — {linha["curso"].titulo}', 'Curso do mês', linha['curso'].prazo, status, '/cursos/')
+        cartao(f'{m["evolucao"]["nome"]} — {linha["curso"].titulo}', 'Curso do mês', linha['curso'].prazo, status, '/cursos/')
     if loja is not None:
         nomes = dict(ContagemEstoque.CATEGORIAS)
         for n, de, ate in janelas(base.inicio, base.fim):
@@ -710,36 +930,40 @@ def cartoes_da_agenda(base, pessoa, loja, missoes, contagens):
 
 # ── Junta tudo ──────────────────────────────────────────────────────────────
 def calcular(pessoa, mes_texto=None, hoje=None, base=None, com_cartoes=True):
-    """A Missão Guardião da pessoa no mês: as 9 missões, pilares, total, nível e o quadro da agenda."""
+    """A Missão Guardião da pessoa no mês: as missões, pilares, total, nível e o quadro da agenda."""
     if base is None:
         base = Base(*periodo(mes_texto, hoje))
     loja = pessoa.sector if servicos.e_loja(pessoa.sector) else None
     contagens = base.contagens(loja) if loja is not None else []
     sem_loja = 'Sem loja no setor principal: a missão da loja não se aplica.'
     missoes = []
-    for chave in [m[0] for m in MISSOES]:
+    for chave in [m[0] for m in missoes_do_mes(base.inicio)]:
         try:
             if chave == 'renova':
-                r = m_renova(base, loja) if loja else _resultado('renova', 0, aviso=sem_loja, status='pendente')
+                r = m_renova(base, loja) if loja else _resultado(base, 'renova', 0, aviso=sem_loja, status='pendente')
             elif chave == 'checklojas':
-                r = m_checklojas(base, loja) if loja else _resultado('checklojas', 0, aviso=sem_loja, status='pendente')
+                r = m_checklojas(base, loja) if loja else _resultado(base, 'checklojas', 0, aviso=sem_loja, status='pendente')
             elif chave == 'melhoria':
                 r = m_melhoria(base, pessoa)
             elif chave == 'evolucao':
                 r = m_evolucao(base, pessoa)
             elif chave == 'lvut':
-                r = m_lvut(base, loja, contagens) if loja else _resultado('lvut', 0, aviso=sem_loja, status='pendente')
+                r = m_lvut(base, loja, contagens) if loja else _resultado(base, 'lvut', 0, aviso=sem_loja, status='pendente')
             elif chave == 'recuperacao':
-                r = m_recuperacao(base, contagens) if loja else _resultado('recuperacao', 0, aviso=sem_loja, status='pendente')
+                r = m_recuperacao(base, contagens) if loja else _resultado(base, 'recuperacao', 0, aviso=sem_loja, status='pendente')
             elif chave == 'fiscal':
-                r = m_fiscal(base, loja) if loja else _resultado('fiscal', 0, aviso=sem_loja, status='pendente')
+                r = m_fiscal(base, loja) if loja else _resultado(base, 'fiscal', 0, aviso=sem_loja, status='pendente')
             elif chave == 'agenda':
                 r = m_agenda(base, pessoa, loja)
+            elif chave == 'assiduidade':
+                r = m_assiduidade(base, pessoa)
+            elif chave == 'organizacao':
+                r = m_organizacao(base, loja) if loja else _resultado(base, 'organizacao', 0, aviso=sem_loja, status='pendente')
             else:
-                r = m_estoque_total(base, loja) if loja else _resultado('estoque_total', 0, aviso=sem_loja, status='pendente')
+                r = m_estoque_total(base, loja) if loja else _resultado(base, 'estoque_total', 0, aviso=sem_loja, status='pendente')
         except Exception:  # noqa: BLE001 — uma missão com erro não derruba a central
             logger.exception('Missão Guardião: erro na missão %s', chave)
-            r = _resultado(chave, 0, aviso='Não deu para calcular esta missão agora.', status='pendente')
+            r = _resultado(base, chave, 0, aviso='Não deu para calcular esta missão agora.', status='pendente')
         missoes.append(r)
 
     pilares = []
@@ -753,7 +977,7 @@ def calcular(pessoa, mes_texto=None, hoje=None, base=None, com_cartoes=True):
         'pessoa': pessoa, 'loja': loja, 'inicio': base.inicio, 'fim': base.fim, 'hoje': base.hoje,
         'aberto': base.aberto, 'missoes': missoes, 'por_chave': {m['chave']: m for m in missoes},
         'pilares': pilares, 'total': total, 'total_txt': fmt(total), 'nivel': nivel(total),
-        'faltam_txt': fmt(round(100 - total, 2)),
+        'faltam_txt': fmt(round(100 - total, 2)), 'regras_novas': base.novo,
         'ciclo': f'{base.inicio.month:02d}/{base.inicio.year}',
         'mes_extenso': f'{MESES[base.inicio.month - 1]} de {base.inicio.year}',
     }
@@ -778,30 +1002,178 @@ def guardioes():
 
 
 def ranking_do_mes(mes_texto=None, hoje=None):
-    """Guardiões em Destaque: todos os Guardiões do mês, do maior total para o menor (guardado 5 min)."""
+    """Guardiões em Destaque: todos os Guardiões do mês, do maior total para o menor (guardado 5 min).
+
+    Desempate: maior % de aprovação nas fotos do estoque; persistindo, ordem alfabética. Mês homologado sai do
+    que foi guardado na homologação, inclusive quem já saiu da loja.
+    """
     inicio, fim, hoje = periodo(mes_texto, hoje)
+    fech = fechamento(inicio)
+    if fech is not None and fech.homologado_em:
+        linhas = _linhas(fech.linhas, _pessoas_por_id([g['id'] for g in fech.linhas]))
+    else:
+        linhas = _linhas(*_calculado(inicio, fim, hoje))
+    return {'inicio': inicio, 'fim': fim, 'linhas': linhas, 'fechamento': fech}
+
+
+def _pessoas_por_id(ids):
+    from users.models import User
+    return {p.id: p for p in User.objects.filter(id__in=ids).select_related('sector')}
+
+
+def _calculado(inicio, fim, hoje, usar_cache=True):
+    """([{id, nome, loja, total, pilares, aprovacao}], {id: pessoa}) de todos os Guardiões, calculado agora."""
     pessoas = list(guardioes().order_by('id'))
-    chave = f'rotina_adm:guardiao:ranking:v1:{inicio:%Y%m}:{hoje:%Y%m%d}:' + ','.join(str(p.id) for p in pessoas)[:180]
-    guardado = cache.get(chave)
+    chave = f'rotina_adm:guardiao:ranking:v2:{inicio:%Y%m}:{hoje:%Y%m%d}:' + ','.join(str(p.id) for p in pessoas)[:180]
+    guardado = cache.get(chave) if usar_cache else None
     if guardado is None:
         base = Base(inicio, fim, hoje).preparar(pessoas)
         guardado = []
         for p in pessoas:
             r = calcular(p, base=base, com_cartoes=False)
-            guardado.append({'id': p.id, 'total': r['total'],
+            guardado.append({'id': p.id, 'nome': p.get_full_name() or p.username,
+                             'loja': p.sector.name if p.sector else '', 'total': r['total'],
+                             'aprovacao': r['por_chave'].get('organizacao', {}).get('aprovacao'),
                              'pilares': {pl['chave']: pl['pontos'] for pl in r['pilares']}})
         cache.set(chave, guardado, 300)
-    por_id = {p.id: p for p in pessoas}
+    return guardado, {p.id: p for p in pessoas}
+
+
+def _linhas(guardado, por_id):
     linhas = []
     for g in guardado:
         p = por_id.get(g['id'])
         if p is None:
             continue
-        linhas.append({'pessoa': p, 'nome': p.get_full_name() or p.username, 'loja': p.sector.name if p.sector else '',
+        aprovacao = g.get('aprovacao')
+        linhas.append({'pessoa': p, 'nome': g['nome'], 'loja': g['loja'],
                        'total': g['total'], 'total_txt': fmt(g['total']), 'nivel': nivel(g['total']),
-                       'pilares': [{'chave': c, 'pontos_txt': fmt(g['pilares'].get(c, 0)), 'maximo': m,
-                                    'pct': round(g['pilares'].get(c, 0) * 100 / m, 1)} for c, _n, m, _l in PILARES]})
-    linhas.sort(key=lambda l: (-l['total'], l['nome'].lower()))
+                       'aprovacao': aprovacao, 'aprovacao_txt': fmt(aprovacao) if aprovacao is not None else '',
+                       'elegivel': g['total'] >= DESTAQUE_MINIMO,
+                       'pilares': [{'chave': c, 'pontos': g['pilares'].get(c, 0), 'pontos_txt': fmt(g['pilares'].get(c, 0)),
+                                    'maximo': m, 'pct': round(g['pilares'].get(c, 0) * 100 / m, 1)}
+                                   for c, _n, m, _l in PILARES]})
+    linhas.sort(key=lambda l: (-l['total'], -(l['aprovacao'] if l['aprovacao'] is not None else -1), l['nome'].lower()))
     for n, l in enumerate(linhas, start=1):
         l['posicao'] = n
-    return {'inicio': inicio, 'fim': fim, 'linhas': linhas}
+    return linhas
+
+
+def podio(linhas, inicio):
+    """O Top 3 do mês: no Ciclo 1 só quem tem 85 pontos ou mais, com o prêmio de cada lugar; antes, os 3 primeiros."""
+    if not ciclo_novo(inicio):
+        return [l for l in linhas[:3] if l['total'] > 0]
+    return [{**l, 'premio': PREMIOS[n]} for n, l in enumerate([l for l in linhas if l['elegivel']][:3])]
+
+
+# ── Ciclo de bonificação (quatro meses) ──────────────────────────────────────
+def ciclo_de(inicio):
+    """(número, [meses do ciclo]) do ciclo de bonificação a que o mês pertence, ou None."""
+    for numero, de, ate in CICLOS:
+        if de <= inicio <= ate:
+            meses, m = [], de
+            while m <= ate:
+                meses.append(m)
+                m = (m.replace(day=28) + timedelta(days=4)).replace(day=1)
+            return numero, meses
+    return None
+
+
+def jornada_do_ciclo(pessoa, inicio, hoje=None):
+    """Os meses do ciclo com os pontos da pessoa, a média dos que já começaram, o nível e a bonificação.
+
+    A média é 100 só quando todos os meses têm 100: é o "100% durante todo o ciclo" da Missão de Excelência.
+    """
+    hoje = hoje or timezone.localdate()
+    ciclo = ciclo_de(inicio)
+    if ciclo is None:
+        return None
+    numero, meses = ciclo
+    lista, pontos = [], []
+    for m in meses:
+        item = {'inicio': m, 'nome': MESES[m.month - 1].capitalize(), 'ano': m.year, 'total': None, 'total_txt': '',
+                'homologado': False, 'futuro': m > hoje, 'atual': m == hoje.replace(day=1), 'foco': m == inicio}
+        if not item['futuro']:
+            rk = ranking_do_mes(f'{m:%Y-%m}', hoje)
+            linha = next((l for l in rk['linhas'] if l['pessoa'].id == pessoa.id), None)
+            item['homologado'] = bool(rk['fechamento'] and rk['fechamento'].homologado_em)
+            if linha:
+                item.update(total=linha['total'], total_txt=linha['total_txt'], nivel=linha['nivel'])
+                pontos.append(linha['total'])
+        lista.append(item)
+    media = round(sum(pontos) / len(pontos), 2) if pontos else None
+    nv = nivel(media) if media is not None else None
+    return {'numero': numero, 'meses': lista, 'media': media, 'media_txt': fmt(media), 'nivel': nv,
+            'bonificacao': BONIFICACAO[nv['classe']] if nv else '',
+            'parcial': not all(i['homologado'] for i in lista), 'contados': len(pontos)}
+
+
+# ── Fechamento do mês ────────────────────────────────────────────────────────
+def fechamento(inicio):
+    from .models import FechamentoGuardiao
+    return (FechamentoGuardiao.objects.filter(competencia=inicio)
+            .select_related('dp_validado_por', 'homologado_por').first())
+
+
+def homologado(inicio):
+    from .models import FechamentoGuardiao
+    return FechamentoGuardiao.objects.filter(competencia=inicio, homologado_em__isnull=False).exists()
+
+
+def fotos_sem_avaliacao(inicio):
+    """Quantas fotos do mês, das lojas que têm Guardião, ainda esperam a avaliação de Operações."""
+    from .models import EvidenciaGuardiao
+    lojas = guardioes().values_list('sector_id', flat=True)
+    return EvidenciaGuardiao.objects.filter(competencia=inicio, status=EvidenciaGuardiao.PENDENTE,
+                                            loja_id__in=list(lojas)).count()
+
+
+def validar_dp(inicio, user, hoje=None):
+    """Registra que o DP validou a assiduidade do mês. Devolve o erro, ou ''."""
+    from .models import FechamentoGuardiao
+    erro = erro_para_fechar(inicio, hoje)
+    if erro:
+        return erro
+    fech, _ = FechamentoGuardiao.objects.get_or_create(competencia=inicio)
+    if fech.dp_validado_em:
+        return 'A assiduidade deste mês já foi validada.'
+    fech.dp_validado_por, fech.dp_validado_em = user, timezone.now()
+    fech.save(update_fields=['dp_validado_por', 'dp_validado_em'])
+    return ''
+
+
+def homologar(inicio, user, hoje=None):
+    """Homologa o mês e guarda o ranking como está. Devolve o erro, ou ''."""
+    from .models import FechamentoGuardiao
+    hoje = hoje or timezone.localdate()
+    erro = erro_para_fechar(inicio, hoje)
+    if erro:
+        return erro
+    fech = fechamento(inicio)
+    if fech is not None and fech.homologado_em:
+        return 'Este mês já foi homologado.'
+    if fech is None or not fech.dp_validado_em:
+        return 'Antes de homologar, registre a validação da assiduidade pelo DP.'
+    faltam = fotos_sem_avaliacao(inicio)
+    if faltam:
+        return f'Ainda há {faltam} foto(s) da Organização de Loja sem avaliação neste mês.'
+    inicio, fim, hoje = periodo(f'{inicio:%Y-%m}', hoje)
+    linhas, _pessoas = _calculado(inicio, fim, hoje, usar_cache=False)
+    n = FechamentoGuardiao.objects.filter(pk=fech.pk, homologado_em__isnull=True).update(
+        homologado_por=user, homologado_em=timezone.now(), linhas=linhas)
+    return '' if n else 'Este mês já foi homologado.'
+
+
+def reabrir(inicio):
+    """Desfaz a homologação e a validação do DP: o mês volta a ser calculado na hora."""
+    from .models import FechamentoGuardiao
+    return FechamentoGuardiao.objects.filter(competencia=inicio).delete()[0] > 0
+
+
+def erro_para_fechar(inicio, hoje=None):
+    hoje = hoje or timezone.localdate()
+    if not ciclo_novo(inicio):
+        return 'O fechamento com homologação vale a partir de dezembro/2026.'
+    if hoje.replace(day=1) <= inicio:
+        return 'O mês ainda não terminou: o fechamento abre no dia 1º do mês seguinte.'
+    return ''

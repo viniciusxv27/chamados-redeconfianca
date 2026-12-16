@@ -1,6 +1,6 @@
 """Rotina ADM no app — Missão Guardião (rotina_adm/views_guardiao.py, regras em rotina_adm/guardiao.py).
 
-- GET ``guardiao/?pessoa=&mes=``: a missão da pessoa no ciclo — as 9 missões em 3 pilares, total, nível,
+- GET ``guardiao/?pessoa=&mes=``: a missão da pessoa no ciclo — as missões em 3 pilares (11 desde dez/2026), total, nível,
   faixas, o quadro da Agenda de Missões, a grade da Proteção LVUT, o Protocolo de Recuperação e o
   check-list/Rotina de hoje. É o ``guardiao.calcular`` que as 4 abas da web usam
   (views_guardiao.py:72 ``guardiao_tela``), com a mesma escolha de pessoa (``_pessoa``: Visualizador vê
@@ -26,6 +26,7 @@ def _lancamento(l):
     if l is None:
         return None
     return {'data': dados.iso(l.data), 'valor': float(l.valor) if l.valor is not None else None,
+            'valor_chips': float(l.valor_chips) if l.valor_chips is not None else None,
             'observacao': l.observacao or '', 'lancado_por': c.nome(l.lancado_por)}
 
 
@@ -45,6 +46,21 @@ def _missao(m):
             saida[k] = m.get(k)
     if m['chave'] == 'agenda':
         saida['detalhe'] = m.get('detalhe')
+    if m['chave'] == 'estoque_total':
+        saida['indices'] = m.get('indices', [])
+    if m['chave'] == 'organizacao':
+        saida['ambientes'] = [{
+            'chave': a['chave'], 'nome': a['nome'], 'ok': a['ok'], 'aprovado': a['aprovado'], 'reprovado': a['reprovado'],
+            'fotos': [{'id': e.id, 'url': e.url, 'status': e.status, 'status_nome': e.get_status_display(),
+                       'motivo': e.motivo, 'enviada_em': dados.iso(e.enviada_em), 'enviada_por': c.nome(e.enviada_por)}
+                      for e in a['fotos']],
+        } for a in m.get('ambientes', [])]
+    if m['chave'] == 'assiduidade':
+        p = m.get('ponto')
+        saida['ponto'] = None if not p else {
+            **{k: p.get(k) for k in ('elegiveis', 'cumpridos', 'trabalhados', 'conformes', 'presenca_txt', 'pontual_txt')},
+            'faltas': [dados.iso(d) for d in p['faltas']], 'esquecidos': [dados.iso(d) for d in p['esquecidos']],
+            'atrasos': [{'data': dados.iso(d), 'minutos': n} for d, n in p['atrasos']]}
     if m['chave'] == 'melhoria':
         saida['aprovadas'], saida['em_analise'] = m.get('aprovadas'), m.get('em_analise')
     if m['chave'] == 'lvut':
@@ -122,6 +138,8 @@ def guardiao(request):
         'origens': [{'valor': v, 'nome': n} for v, n in MissaoAgenda.ORIGENS],
         'por_contagem': g.fmt(g.LVUT_POR_CONTAGEM),
         'minimo_estoque_total': g.ESTOQUE_TOTAL_MINIMO,
+        'minimo_estoque_chips': g.ESTOQUE_CHIPS_MINIMO if d['regras_novas'] else None,
+        'url_missoes': f'/rotina-adm/guardiao/missoes/?mes={d["inicio"]:%Y-%m}' + (f'&pessoa={pessoa.id}' if gestor else ''),
     }
     if gestor:
         guardioes = list(g.guardioes().order_by('first_name', 'last_name'))
@@ -155,19 +173,22 @@ def destaque(request):
     mes = vg._mes(bruto)
     rk = g.ranking_do_mes(mes)
     lider = rk['linhas'][0]['total'] if rk['linhas'] else 0
+    premios = {l['pessoa'].id: l.get('premio') for l in g.podio(rk['linhas'], rk['inicio'])}
     linhas = [{
         'posicao': l['posicao'], 'id': l['pessoa'].id, 'nome': l['nome'], 'loja': l['loja'], 'total': l['total'],
         'total_txt': l['total_txt'], 'nivel': l['nivel'], 'atras_do_lider': g.fmt(max(lider - l['total'], 0)),
         'pct_total': round(min(max(l['total'], 0), 100), 1),
         'pilares': [{**pl, 'w': round(pl['pct'] * pl['maximo'] / 100, 2)} for pl in l['pilares']],
-        'eu': l['pessoa'].id == pessoa.id,
+        'eu': l['pessoa'].id == pessoa.id, 'elegivel': l['pessoa'].id in premios, 'premio': premios.get(l['pessoa'].id),
     } for l in rk['linhas']]
     minha = next((l for l in linhas if l['eu']), None)
     total = minha['total'] if minha else g.calcular(pessoa, mes, com_cartoes=False)['total']
     return Response({
         'mes': f"{rk['inicio'].year:04d}-{rk['inicio'].month:02d}", 'inicio': dados.iso(rk['inicio']),
         'fim': dados.iso(rk['fim']), 'pessoa': {'id': pessoa.id, 'nome': c.nome(pessoa)},
-        'linhas': linhas, 'podio': [l for l in linhas[:3] if l['total'] > 0], 'minha': minha,
+        'linhas': linhas, 'podio': [l for l in linhas if l['id'] in premios],
+        'homologado': bool(rk['fechamento'] and rk['fechamento'].homologado_em),
+        'destaque_minimo': g.DESTAQUE_MINIMO if g.ciclo_novo(rk['inicio']) else None, 'minha': minha,
         'faixas': _faixas(g.faixas(total)),
         'pilares': [{'chave': ch, 'nome': n, 'maximo': mx} for ch, n, mx, _l in g.PILARES],
     })
@@ -183,9 +204,9 @@ def _repassar(request, view, campos, *args):
 
 @c.api(['POST'])
 def lancar(request):
-    """CheckLojas (a loja registra) e Estoque Total (quem gere lança o %): views_guardiao.py:151."""
+    """CheckLojas (a loja registra) e Segurança de Estoque (quem gere lança; desde dez/2026, ``valor`` e ``valor_chips``): views_guardiao.py:151."""
     from rotina_adm import views_guardiao as vg
-    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'data', 'valor', 'observacao')}
+    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'data', 'valor', 'valor_chips', 'observacao')}
     return _repassar(request, vg.guardiao_lancar, campos)
 
 

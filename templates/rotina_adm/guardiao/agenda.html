@@ -40,7 +40,7 @@
     </div>
 </section>
 
-<div class="mg-aviso info" style="margin-bottom:14px"><i class="fas fa-info-circle"></i><div>A nota da <b>Gestão da Agenda Semanal</b> ({{ por_chave.agenda.pontos_txt }}/20) vem do check-list diário da loja e da Rotina ADM. As missões incluídas à mão organizam o dia e entram nos números da visão geral, mas não somam pontos enquanto a validação delas não for definida.</div></div>
+<div class="mg-aviso info" style="margin-bottom:14px"><i class="fas fa-info-circle"></i><div>A nota da <b>Gestão da Agenda Semanal</b> ({{ por_chave.agenda.pontos_txt }}/{{ por_chave.agenda.maximo }}) vem do check-list diário da loja{% if regras_novas %}, da Rotina ADM e das demandas que outra pessoa atribuiu ao Guardião, cumpridas até o prazo. A missão que o próprio Guardião inclui organiza o dia, mas não soma pontos{% else %} e da Rotina ADM. As missões incluídas à mão organizam o dia, mas não somavam pontos neste mês{% endif %}.</div></div>
 
 <div class="mg-hoje">
     <section class="mg-card" data-rc-revela>

@@ -4,7 +4,7 @@
 {% if loja %}
 <section class="mg-card mg-central rc-sobe">
     <div class="mg-central-cab">
-        <h2 class="mg-h2"><i class="fas fa-shield-alt" style="color:var(--mg-teal)"></i>Central de Proteção <span style="font-weight:500;color:var(--mg-texto-3);font-size:12.5px">· Missão 05 — Contagem LVUT</span></h2>
+        <h2 class="mg-h2"><i class="fas fa-shield-alt" style="color:var(--mg-teal)"></i>Central de Proteção <span style="font-weight:500;color:var(--mg-texto-3);font-size:12.5px">· Missão 05 — {{ m.nome }}</span></h2>
         <strong class="grande">{{ m.pontos_txt }}/20</strong>
     </div>
     <div class="mg-trilho" style="--tom:var(--mg-teal);margin-top:12px;height:8px"><i style="--w:{{ m.pct_barra|stringformat:'.1f' }}%"></i></div>
@@ -14,7 +14,7 @@
         <div>Pendentes<b>{{ m.pendentes }}</b></div>
         <div class="r">Perdidas<b>{{ m.perdidas }}</b></div>
     </div>
-    <p style="margin:12px 0 0;font-size:12px;color:var(--mg-texto-3)">Cada categoria é contada uma vez em cada janela do mês ({% for n, de, ate in m.janelas %}{{ de|date:'d' }}–{{ ate|date:'d/m' }}{% if not forloop.last %}, {% endif %}{% endfor %}) e vale {{ por_contagem }} ponto. Contagem com divergência fica bloqueada até a regularização.</p>
+    <p style="margin:12px 0 0;font-size:12px;color:var(--mg-texto-3)">Cada categoria é contada uma vez em cada janela do mês ({% for n, de, ate in m.janelas %}{{ de|date:'d' }}–{{ ate|date:'d/m' }}{% if not forloop.last %}, {% endif %}{% endfor %}) e vale {{ por_contagem }} ponto. Contagem com divergência fica bloqueada até a regularização.{% if regras_novas %} <b>A validar:</b> a abrangência da EXPO ainda será definida por Operações; por enquanto a contagem cobre o depósito LVUT.{% endif %}</p>
 </section>
 
 {% if pode_marcar and mes_atual %}
@@ -50,10 +50,10 @@
 
 <section class="mg-card" id="divergencias" data-rc-revela style="scroll-margin-top:90px">
     <div class="mg-card-cab">
-        <h2><i class="fas fa-sync-alt"></i>Protocolo de Recuperação LVUT</h2>
+        <h2><i class="fas fa-sync-alt"></i>{% if regras_novas %}{{ r.nome }}{% else %}Protocolo de Recuperação LVUT{% endif %}</h2>
         <span style="font-weight:800;color:var(--mg-teal)">{{ r.pontos_txt }}/10</span>
     </div>
-    <div class="mg-vazio" style="border-bottom:1px solid var(--mg-borda)">{{ r.resumo }} A missão começa com os 10 pontos e desconta as divergências em aberto na proporção do que foi contado no mês; regularizar devolve os pontos.</div>
+    <div class="mg-vazio" style="border-bottom:1px solid var(--mg-borda)">{{ r.resumo }} {% if regras_novas %}Os 10 pontos são proporcionais às divergências regularizadas até o fim do mês; sem divergência, a pontuação é integral.{% else %}A missão começa com os 10 pontos e desconta as divergências em aberto na proporção do que foi contado no mês; regularizar devolve os pontos.{% endif %}</div>
     {% if r.abertas %}
         {% for c in r.abertas %}
         <div class="mg-divergencia">

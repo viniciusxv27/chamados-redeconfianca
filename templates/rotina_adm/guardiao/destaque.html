@@ -13,13 +13,18 @@ lado a lado; embaixo, a classificação em barras por pilar, com a pessoa escolh
             <div class="av">{% if l.pessoa.profile_picture %}<img src="{{ l.pessoa.profile_picture.url }}" alt="">{% else %}{{ l.nome|slice:':1'|upper }}{% endif %}</div>
             <div class="nome">{{ l.nome }}</div><div class="loja">{{ l.loja }}</div>
             {% if l.pessoa.id == pessoa.id %}<span class="mg-voce">{% if proprio %}Você{% else %}Em foco{% endif %}</span>{% endif %}
-            <div class="base"><b>{{ ordem }}º</b><span style="font-weight:700">{{ l.total_txt }} pts</span><small class="mg-degrau-nivel">{{ l.nivel.nome }}</small></div>
+            <div class="base"><b>{{ ordem }}º</b><span style="font-weight:700">{{ l.total_txt }} pts</span><small class="mg-degrau-nivel">{% if l.premio %}{{ l.premio.confiancas }} Confianças{% if l.premio.extra %} + {{ l.premio.extra }}{% endif %}{% else %}{{ l.nivel.nome }}{% endif %}</small></div>
         </div>
         {% endif %}{% endfor %}{% endfor %}
     </div>
-    <p style="text-align:center;font-size:12px;color:var(--mg-texto-3);margin:0 12px 16px">Guardião do Mês · reconhecimento de quem transforma responsabilidade em excelência.</p>
+    <p style="text-align:center;font-size:12px;color:var(--mg-texto-3);margin:0 12px 16px">{% if regras_novas %}{% if fechamento.homologado_em %}Top 3 homologado em {{ fechamento.homologado_em|date:'d/m/Y' }}: participam do Conexão ADM, no escritório.{% else %}Os três elegíveis mais bem classificados no fechamento participam do Conexão ADM, no escritório.{% endif %}{% else %}Guardião do Mês · reconhecimento de quem transforma responsabilidade em excelência.{% endif %}</p>
     {% else %}
-    <div class="mg-vazio">Ainda ninguém pontuou neste ciclo.</div>
+    <div class="mg-vazio">{% if regras_novas %}{% if aberto %}Ainda ninguém chegou aos {{ destaque_minimo }} pontos deste mês, o mínimo para o Top 3.{% else %}Ninguém chegou aos {{ destaque_minimo }} pontos: sem reconhecimento neste mês.{% endif %}{% else %}Ainda ninguém pontuou neste ciclo.{% endif %}</div>
+    {% endif %}
+    {% if regras_novas %}
+    <ul class="mg-premios">
+        {% for p in premios %}<li><b>{{ forloop.counter }}º</b><span>{{ p.confiancas }} Confianças{% if p.extra %} + {{ p.extra }}{% endif %}</span></li>{% endfor %}
+    </ul>
     {% endif %}
 </section>
 
@@ -50,6 +55,43 @@ lado a lado; embaixo, a classificação em barras por pilar, com a pessoa escolh
 </section>
 </div>
 
+{% if regras_novas %}
+<div class="mg-ciclo-linha{% if not gestor %} so{% endif %}">
+    {% if jornada %}
+    <section class="mg-card mg-card-pad" data-rc-revela data-jornada>
+        <h2 class="mg-h2"><i class="fas fa-route" style="color:var(--mg-roxo)"></i> Ciclo {{ jornada.numero }} {% if proprio %}· sua jornada{% else %}· jornada de {{ pessoa.first_name|default:pessoa.username }}{% endif %}</h2>
+        <ol class="mg-meses">
+            {% for m in jornada.meses %}
+            <li class="{% if m.futuro %}futuro{% elif m.atual %}atual{% endif %}{% if m.foco %} foco{% endif %}"><small>{{ m.nome }} {{ m.ano }}</small><b>{% if m.total_txt %}{{ m.total_txt }}{% else %}—{% endif %}</b><span>{% if m.homologado %}Homologado{% elif m.futuro %}A seguir{% elif m.atual %}Até hoje{% else %}A homologar{% endif %}</span></li>
+            {% endfor %}
+        </ol>
+        {% if jornada.nivel %}<p class="mg-resumo">Média {% if jornada.parcial %}até aqui{% else %}do ciclo{% endif %}: <b>{{ jornada.media_txt }} pts</b> · <span class="mg-nivel {{ jornada.nivel.classe }}">{{ jornada.nivel.nome }}</span></p>{% endif %}
+        <ul class="mg-bonus">
+            {% for b in bonificacao %}<li class="mg-nivel-cor {{ b.classe }}{% if jornada.nivel.classe == b.classe %} atual{% endif %}"><i class="fas {{ b.icone }}"></i><span>{{ b.nome }}</span><b>{{ b.texto }}</b></li>{% endfor %}
+        </ul>
+        <p class="mg-resumo">A bonificação é do ciclo inteiro. A Missão de Excelência exige 100 pontos em todos os meses.</p>
+    </section>
+    {% endif %}
+    {% if gestor %}
+    <section class="mg-card mg-card-pad" data-rc-revela data-fechamento>
+        <h2 class="mg-h2"><i class="fas fa-clipboard-check" style="color:var(--mg-teal)"></i> Fechamento de {{ mes_extenso }}</h2>
+        <ol class="mg-passos">
+            <li class="{% if fechamento.dp_validado_em %}feito{% endif %}"><i class="fas {% if fechamento.dp_validado_em %}fa-check-circle{% else %}fa-circle{% endif %}"></i><div><b>DP valida a assiduidade</b><small>{% if fechamento.dp_validado_em %}{{ fechamento.dp_validado_em|date:'d/m/Y H:i' }} · {{ fechamento.dp_validado_por.get_full_name|default:'—' }}{% else %}Registre depois que o DP conferir faltas, atrasos e abonos do mês.{% endif %}</small></div></li>
+            <li class="{% if not fotos_sem_avaliacao and not aberto %}feito{% endif %}"><i class="fas {% if not fotos_sem_avaliacao and not aberto %}fa-check-circle{% else %}fa-circle{% endif %}"></i><div><b>Operações avalia as fotos</b><small>{% if fotos_sem_avaliacao %}{{ fotos_sem_avaliacao }} foto{{ fotos_sem_avaliacao|pluralize }} aguardando avaliação, em Minhas missões.{% else %}Nenhuma foto aguardando avaliação.{% endif %}</small></div></li>
+            <li class="{% if fechamento.homologado_em %}feito{% endif %}"><i class="fas {% if fechamento.homologado_em %}fa-check-circle{% else %}fa-circle{% endif %}"></i><div><b>Operações homologa a pontuação e o ranking</b><small>{% if fechamento.homologado_em %}{{ fechamento.homologado_em|date:'d/m/Y H:i' }} · {{ fechamento.homologado_por.get_full_name|default:'—' }}{% else %}Guarda o ranking do mês: depois disso os pontos não mudam.{% endif %}</small></div></li>
+        </ol>
+        {% if pode_fechar %}
+        <form method="post" action="{% url 'rotina_adm:guardiao_fechamento' %}" class="mg-form">{% csrf_token %}<input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}">
+            {% if not fechamento.dp_validado_em %}<button name="acao" value="validar_dp" class="mg-botao primario"><i class="fas fa-user-check"></i>DP validou a assiduidade</button>
+            {% elif not fechamento.homologado_em %}<button name="acao" value="homologar" class="mg-botao primario"{% if fotos_sem_avaliacao %} disabled{% endif %} onclick="return confirm('Homologar {{ mes_extenso }}? O ranking fica guardado como está agora.')"><i class="fas fa-lock"></i>Homologar o mês</button>{% endif %}
+            {% if superadmin and fechamento %}<button name="acao" value="reabrir" class="mg-botao" onclick="return confirm('Reabrir {{ mes_extenso }}? O ranking guardado e a validação do DP são apagados.')"><i class="fas fa-undo"></i>Reabrir</button>{% endif %}
+        </form>
+        {% else %}<p class="mg-resumo">O fechamento abre no dia 1º do mês seguinte.</p>{% endif %}
+    </section>
+    {% endif %}
+</div>
+{% endif %}
+
 <section class="mg-card" data-rc-revela data-classificacao>
     <div class="mg-card-cab mg-rank-cab">
         <h2><i class="fas fa-chart-bar"></i>{% if podio %}Demais Guardiões{% else %}Todos os Guardiões{% endif %}</h2>
@@ -67,6 +109,7 @@ lado a lado; embaixo, a classificação em barras por pilar, com a pessoa escolh
                     {% if l.pessoa.id == pessoa.id %}<span class="mg-voce">{% if proprio %}Você{% else %}Em foco{% endif %}</span>{% endif %}
                     <span class="meta">{{ l.loja }}</span>
                     <span class="mg-nivel {{ l.nivel.classe }}">{{ l.nivel.nome }}</span>
+                    {% if l.aprovacao_txt %}<span class="meta">{{ l.aprovacao_txt }}% das fotos do estoque aprovadas</span>{% endif %}
                 </div>
                 <div class="mg-barra-pilares" role="img" aria-label="{{ l.total_txt }} de 100 pontos">
                     {% for p in l.pilares %}<i class="{{ p.chave }}" style="width:{{ p.w|stringformat:'.2f' }}%" title="{{ p.chave|capfirst }}: {{ p.pontos_txt }} de {{ p.maximo }}"></i>{% endfor %}
@@ -84,5 +127,5 @@ lado a lado; embaixo, a classificação em barras por pilar, com a pessoa escolh
     <div class="mg-vazio">Nenhum Guardião ainda: o ranking mostra quem tem a Rotina ADM liberada e é de loja.{% if superadmin %} Libere em <a class="mg-link" href="{% url 'rotina_adm:acessos' %}">Acessos</a>.{% endif %}</div>
     {% endif %}
 </section>
-<p style="font-size:12px;color:var(--mg-texto-3);margin:10px 4px 0">Os critérios de desempate e a premiação do Guardião do Mês ainda serão definidos pela liderança. Empate aqui sai em ordem alfabética.</p>
+<p style="font-size:12px;color:var(--mg-texto-3);margin:10px 4px 0">{% if regras_novas %}Desempate: maior percentual de aprovação nas fotos do estoque; se o empate continuar, ordem alfabética. O reconhecimento do mês não depende da bonificação do ciclo.{% else %}Neste mês o desempate era por ordem alfabética.{% endif %}</p>
 {% endblock %}
