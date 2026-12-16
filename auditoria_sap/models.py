@@ -114,6 +114,17 @@ class LinhaAuditoria(models.Model):
         return 'RESOLVIDA' if self.resolvida else 'ABERTA'
 
     @property
+    def imei_errado(self):
+        """O par desta venda com o serial digitado errado (os dois seriais e o motivo), ou None."""
+        ficha = (self.dados or {}).get(CHAVE_IMEI)
+        return ficha if isinstance(ficha, dict) else None
+
+    @property
+    def conferir_imei(self):
+        """O palpite que não deu certeza: a linha continua na lista dela, com este aviso."""
+        return (self.dados or {}).get(CHAVE_CONFERIR_IMEI) or ''
+
+    @property
     def voltou(self):
         """Foi marcada como resolvida mas continua aparecendo na auditoria."""
         return bool(self.resolvida and self.ativa)
@@ -187,9 +198,13 @@ TIPOS_SERIAL = ('SERIAL ERRADO NO VIVO GO', 'SERIAL AUSENTE NO VIVO GO')
 # O que a loja de fato precisa ajustar (28/10/2026). Os outros tipos da auditoria
 # (valor, produto, documento, data, loja, bônus fabricante) continuam no espelho,
 # mas saem da Visão SAP. Cada grupo é uma aba.
+# "IMEI ERRADO" (15/12/2026) não vem da view: é o que a tela mostra para a venda "não encontrada" de um lado
+# que é a do outro com o serial digitado errado (auditoria_sap/imei_errado.py). O ``tipo_erro`` gravado não muda.
+TIPO_IMEI_ERRADO = 'IMEI ERRADO'
+TIPO_NAO_ENCONTRADA_NO_VIVOGO = 'VENDA NÃO ENCONTRADA NO VIVO GO'
 GRUPOS_DA_TELA = (
-    ('serial', 'Serial não encontrado', TIPOS_SERIAL),
-    ('vivogo', 'Lançado no SAP e não no Vivo GO', ('VENDA NÃO ENCONTRADA NO VIVO GO',)),
+    ('serial', 'IMEI errado', (TIPO_IMEI_ERRADO,) + TIPOS_SERIAL),
+    ('vivogo', 'Lançado no SAP e não no Vivo GO', (TIPO_NAO_ENCONTRADA_NO_VIVOGO,)),
     ('nao_sap', 'Lançadas no Vivo GO e não no SAP', (TIPO_NAO_LANCADA_NO_SAP,)),
     ('sem_nf', 'Sem NF', (TIPO_SEM_NF,)),
 )
@@ -211,8 +226,9 @@ def q_sem_nf():
 
 
 def tipo_principal():
-    """O erro que a tela mostra para a linha: "SEM NF" se ela está sem nota, senão o tipo da view."""
+    """O erro que a tela mostra: "SEM NF" se está sem nota, "IMEI ERRADO" se tem par, senão o tipo da view."""
     return models.Case(models.When(q_sem_nf(), then=models.Value(TIPO_SEM_NF)),
+                       models.When(q_imei_errado(), then=models.Value(TIPO_IMEI_ERRADO)),
                        default=models.F('tipo_erro'), output_field=models.CharField())
 
 
@@ -225,34 +241,50 @@ def com_tipo_principal(qs):
 # venda do SAP que "não está no Vivo GO" são, muitas vezes, a mesma venda com o serial
 # digitado errado — mesmo cliente, mesmo dia, serial com um dígito trocado. A view só
 # casa isso quando o SKU também bate (CPF + SKU + DATA); com o SKU diferente
-# (TGSA609B2000 × TGSA609B4000) os dois lados ficavam nas listas. Quem concilia serial
-# é o D-1, então o par sai da Visão SAP. O espelho guarda a marca em ``dados`` com o
-# outro lado do par (auditoria_sap/espelho.py, ``marcar_possiveis_erros_de_serial``).
+# (TGSA609B2000 × TGSA609B4000) os dois lados ficavam nas listas. O espelho cruza os dois
+# lados (auditoria_sap/imei_errado.py) e guarda em ``dados``:
+#   MARCA_POSSIVEL_SERIAL  a linha tem par, com o outro lado por extenso (os dois lados levam);
+#   CHAVE_IMEI             a ficha do par — só na linha que a tela mostra, para o par contar uma vez;
+#   CHAVE_CONFERIR_IMEI    o palpite fraco: não casa, a linha continua na lista dela com o aviso.
+# Até 15/12/2026 o par sumia da tela ("o D-1 concilia"); agora aparece como IMEI errado.
 MARCA_POSSIVEL_SERIAL = 'POSSIVEL_ERRO_SERIAL'
+CHAVE_IMEI = 'IMEI_ERRADO'
+CHAVE_CONFERIR_IMEI = 'CONFERIR_IMEI'
 
 
 def q_possivel_erro_serial():
     return models.Q(dados__has_key=MARCA_POSSIVEL_SERIAL)
 
 
+def q_imei_errado():
+    """A linha que mostra o par (a outra ponta dele fica fora da tela)."""
+    return models.Q(dados__has_key=CHAVE_IMEI)
+
+
+def _q_outra_ponta():
+    return q_possivel_erro_serial() & ~q_imei_errado()
+
+
 def q_serial_tirado_da_tela():
-    """O que saiu da tela por ser possível erro de serial (sem NF continua: a nota é outro problema)."""
-    return models.Q(tipo_erro__in=TIPOS_DA_TELA) & q_possivel_erro_serial() & ~q_sem_nf()
+    """A outra ponta de um IMEI errado: já está na linha do par (sem NF continua: a nota é outro problema)."""
+    return models.Q(tipo_erro__in=TIPOS_DA_TELA) & _q_outra_ponta() & ~q_sem_nf()
 
 
 def q_da_tela(grupo=''):
     """Só os tipos que a Visão SAP mostra; com ``grupo``, só os daquela aba.
 
     A aba vai pelo erro principal: linha sem NF cai em "Sem NF" mesmo que a view
-    a mande como serial errado ou venda não encontrada — e sai da outra aba.
-    Possível erro de serial não aparece (é do D-1), a não ser que esteja sem NF.
+    a mande como serial errado ou venda não encontrada — e sai da outra aba. A venda
+    com par vai para "IMEI errado", uma linha por par.
     """
-    tela = models.Q(tipo_erro__in=TIPOS_DA_TELA) & ~(q_possivel_erro_serial() & ~q_sem_nf())
+    tela = models.Q(tipo_erro__in=TIPOS_DA_TELA) & ~(_q_outra_ponta() & ~q_sem_nf())
     tipos = dict((c, t) for c, _r, t in GRUPOS_DA_TELA).get(grupo)
     if tipos is None:
         return tela
     if grupo == 'sem_nf':
         return models.Q(tipo_erro__in=TIPOS_DA_TELA) & q_sem_nf()
+    if grupo == 'serial':
+        return models.Q(tipo_erro__in=TIPOS_DA_TELA) & (models.Q(tipo_erro__in=tipos) | q_imei_errado()) & ~q_sem_nf()
     return models.Q(tipo_erro__in=tipos) & ~q_sem_nf() & ~q_possivel_erro_serial()
 
 

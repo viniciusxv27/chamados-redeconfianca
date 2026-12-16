@@ -15,7 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from .espelho import sincronizar, ultima_sincronizacao
-from .models import (GRUPOS_DA_TELA, LIMITE_VALOR_DESPREZIVEL, TIPO_NAO_LANCADA_NO_SAP, LinhaAuditoria,
+from .models import (CHAVE_IMEI, GRUPOS_DA_TELA, LIMITE_VALOR_DESPREZIVEL, TIPO_NAO_LANCADA_NO_SAP, LinhaAuditoria,
                      SincronizacaoAuditoria, com_tipo_principal, filtro_aguardando_leitura,
                      filtro_resolvidas_pendentes, inicio_da_ultima_leitura, q_da_tela, q_serial_tirado_da_tela,
                      q_valor_desprezivel)
@@ -42,7 +42,9 @@ ORDENS = (
 )
 COLUNAS_DE_BUSCA = ('id_venda', 'nome_cliente', 'documento_vivogo', 'serial_vivogo',
                     'serial_sap', 'produto_vivogo', 'produto_sap', 'num_fat_sap',
-                    'sku_vivogo', 'ordem_sap', 'pdv')
+                    'sku_vivogo', 'ordem_sap', 'pdv',
+                    # IMEI errado: a linha é de um lado só, mas se acha também pelo outro.
+                    *(f'dados__{CHAVE_IMEI}__{c}' for c in ('venda', 'nota', 'serial_vivogo', 'serial_sap')))
 COMPARACOES = (('documento', 'status_documento'), ('produto', 'status_produto'),
                ('valor', 'status_valor'), ('loja', 'status_loja'), ('data', 'status_data'))
 
@@ -278,7 +280,7 @@ def _contexto_comum(request, filtros, pdvs=None):
     abertas_antes = 0
     if _mes_valido(filtros['mes']) and filtros['de']:
         abertas_antes = visiveis.filter(resolvida=False, data_venda__lt=filtros['de']).count()
-    # Possível erro de serial (o D-1 concilia): saiu das listas; a tela diz quantos, nos mesmos filtros.
+    # A outra ponta de cada IMEI errado (o par conta uma vez): a tela diz quantas, nos mesmos filtros.
     serial_tirados = filtrar({**filtros, 'grupo': 'todos', 'tipo': ''}, pdvs=pdvs,
                              base=q_serial_tirado_da_tela()).count()
     return {
@@ -516,7 +518,7 @@ def detalhe(request, linha_id):
     } for m in linha.marcacoes.select_related('usuario')[:20]]
     return JsonResponse({
         'ok': True,
-        'campos': [{'coluna': c, 'valor': v} for c, v in (linha.dados or {}).items()],
+        'campos': [{'coluna': c, 'valor': v} for c, v in (linha.dados or {}).items() if c != CHAVE_IMEI],
         'historico': historico,
         'resolvida': linha.resolvida,
         'observacao': linha.observacao,

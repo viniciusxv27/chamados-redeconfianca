@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from django.urls import reverse
 
+from .models import TIPO_IMEI_ERRADO
 from .permissions import gestores_escolhidos
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,8 @@ def avisar_resolvida(linha, quem):
         if notification_service.onesignal_enabled:
             canais.append(NotificationChannel.ONESIGNAL)
         notification_service.send_notification(
-            destinos, f'SAP: {linha.tipo_erro or "divergência"} resolvida', mensagem,
+            destinos, f'SAP: {(TIPO_IMEI_ERRADO if linha.imei_errado else linha.tipo_erro) or "divergência"} resolvida',
+            mensagem,
             notification_type=NotificationType.SYSTEM, channels=canais, action_url=link_da_linha(linha),
             icon='fas fa-file-invoice-dollar', extra_data={'linha_sap': linha.pk}, created_by=quem)
     except Exception as exc:                                    # noqa: BLE001 — a marcação já valeu

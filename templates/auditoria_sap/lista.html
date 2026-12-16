@@ -79,8 +79,11 @@
                 <span class="sap-chip {% if 'SEM NF' in linha.tipo_principal %}sap-erro-1{% elif 'NÃO ENCONTRADA' in linha.tipo_principal %}sap-erro-2{% else %}sap-erro-3{% endif %}">
                     {{ linha.tipo_principal }}
                 </span>
-                {% if linha.tipo_principal != linha.tipo_erro %}
-                <p class="text-[11px] text-gray-500 mt-1" title="Sem NF vem na frente: a venda também tem este erro">também: {{ linha.tipo_erro|lower|capfirst }}</p>
+                {% if 'SEM NF' in linha.tipo_principal and linha.tipo_principal != linha.tipo_erro %}
+                <p class="text-[11px] text-gray-500 mt-1" title="Sem NF vem na frente: a venda também tem este erro">também: {% if linha.imei_errado %}IMEI errado{% else %}{{ linha.tipo_erro|lower|capfirst }}{% endif %}</p>
+                {% endif %}
+                {% if linha.imei_errado.duvida or linha.conferir_imei %}
+                <p class="mt-1"><span class="sap-chip bg-amber-50 text-amber-800 border border-amber-200">Conferir</span></p>
                 {% endif %}
                 {% if linha.status_nf %}
                 <p class="text-[11px] text-gray-400 mt-1">NF {{ linha.status_nf|title }}</p>
@@ -89,8 +92,8 @@
 
             <div class="col-span-2 mt-2 lg:mt-0 min-w-0">
                 <p class="text-sm text-gray-800">
-                    {% if linha.id_venda %}<span class="font-medium">#{{ linha.id_venda }}</span>{% else %}<span class="text-gray-400">sem venda no Vivo go</span>{% endif %}
-                    {% if linha.num_fat_sap %}<span class="text-gray-400"> · NF {{ linha.num_fat_sap }}</span>{% endif %}
+                    {% if linha.id_venda or linha.imei_errado.venda %}<span class="font-medium">#{% firstof linha.id_venda linha.imei_errado.venda %}</span>{% else %}<span class="text-gray-400">sem venda no Vivo go</span>{% endif %}
+                    {% if linha.num_fat_sap or linha.imei_errado.nota %}<span class="text-gray-400"> · NF {% firstof linha.num_fat_sap linha.imei_errado.nota %}</span>{% endif %}
                 </p>
                 <p class="text-xs text-gray-500 truncate" title="{{ linha.nome_cliente }}">{{ linha.nome_cliente|default:"—" }}</p>
                 <p class="text-[11px] text-gray-400 truncate" title="{{ linha.produto_vivogo|default:linha.produto_sap }}">
@@ -100,7 +103,21 @@
 
             <div class="col-span-3 mt-2 lg:mt-0">
                 <p class="sap-rotulo lg:hidden">O que está diferente</p>
+                {% if linha.imei_errado %}{% with par=linha.imei_errado %}
+                <dl class="text-xs leading-snug space-y-1" data-sap-imei-errado>
+                    <div><dt class="text-gray-500">No Vivo GO, {{ par.data_vivogo }}</dt>
+                        <dd class="font-medium text-red-700 tabular break-all">{{ par.serial_vivogo|default:"sem serial" }}</dd>
+                        <dd class="text-gray-600">{{ par.produto_vivogo|default:"—" }}</dd></div>
+                    <div><dt class="text-gray-500">No SAP, {{ par.data_sap }}</dt>
+                        <dd class="font-medium text-gray-900 tabular break-all">{{ par.serial_sap|default:"sem serial" }}</dd>
+                        <dd class="text-gray-600">{{ par.produto_sap|default:"—" }}</dd></div>
+                </dl>
+                <p class="text-[11px] text-gray-500 leading-snug mt-1">Por que casou: {{ par.motivo }}.</p>
+                {% if par.duvida %}<p class="text-[11px] text-amber-800 leading-snug mt-1 break-words">Confira qual é: também pode ser {{ par.duvida }}.</p>{% endif %}
+                {% endwith %}{% else %}
                 <p class="text-xs text-gray-600 leading-snug">{{ linha.diferenca_explicita|default:linha.situacao_valor|default:"—" }}</p>
+                {% if linha.conferir_imei %}<p class="text-[11px] text-amber-800 leading-snug mt-1 break-words" data-sap-conferir>Pode ser IMEI errado: {{ linha.conferir_imei }}</p>{% endif %}
+                {% endif %}
             </div>
 
             <div class="col-span-1 mt-2 lg:mt-0">

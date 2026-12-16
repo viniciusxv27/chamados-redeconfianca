@@ -15,9 +15,9 @@ from decimal import Decimal, InvalidOperation
 
 from django.utils import timezone
 
-from . import mysql
-from .models import (MARCA_POSSIVEL_SERIAL, TIPO_NAO_LANCADA_NO_SAP, TIPOS_SERIAL, LinhaAuditoria,
-                     SincronizacaoAuditoria, chave_de)
+from . import imei_errado, mysql
+from .models import (CHAVE_CONFERIR_IMEI, CHAVE_IMEI, MARCA_POSSIVEL_SERIAL, TIPO_NAO_LANCADA_NO_SAP, TIPOS_SERIAL,
+                     LinhaAuditoria, SincronizacaoAuditoria, chave_de)
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +114,7 @@ def valores_da_linha(bruta):
     valores = {campo: conversor(bruta.get(coluna)) for campo, coluna, conversor in CAMPOS}
     # A linha inteira, como texto, para a ficha mostrar até o que não virou
     # coluna aqui — a view pode ganhar campo novo sem a tela ficar cega.
-    valores['dados'] = {coluna: _legivel(valor) for coluna, valor in bruta.items()}
+    valores['dados'] = {coluna: valor if coluna == CHAVE_IMEI else _legivel(valor) for coluna, valor in bruta.items()}
     return valores
 
 
@@ -235,221 +235,23 @@ def _baixados_no_estoque(itens):
     return baixados
 
 
-TIPO_NAO_ENCONTRADA_NO_VIVOGO = 'VENDA NÃO ENCONTRADA NO VIVO GO'
-# Até quantos dias entre a venda no Vivo GO e a do SAP o par ainda é a mesma venda
-# (medido em 18/11/2026: 259 pares no mesmo dia, 60 entre 1 e 3 dias).
-DIAS_DO_PAR = 3
-SERIAL_PARECIDO = 0.7
+def marcar_imei_errado(brutas):
+    """Cruza os dois lados e marca o IMEI errado (``imei_errado.py``). Devolve se leu tudo o que precisava.
 
-
-def _so_digitos(valor):
-    return re.sub(r'\D', '', _texto(valor))
-
-
-def _parecido(a, b):
-    from difflib import SequenceMatcher
-    return SequenceMatcher(None, a, b).ratio() if a and b else 0.0
-
-
-def _prova_do_par(vg, sap):
-    """Por que o item do Vivo GO e a venda do SAP parecem a mesma venda: (força, motivo) ou (0, '')."""
-    sku_vg, sku_sap = _so_letras_e_numeros(vg.get('SKU_VIVOGO')), _so_letras_e_numeros(sap.get('COD_MATERIAL_SAP'))
-    serial_vg, serial_sap = _so_letras_e_numeros(vg.get('SERIAL_VIVOGO')), _so_letras_e_numeros(sap.get('SERIAL_SAP'))
-    parecido = _parecido(serial_vg, serial_sap)
-    if sku_vg and sku_vg == sku_sap:
-        return 4 + parecido, 'mesmo SKU'
-    if parecido >= SERIAL_PARECIDO:
-        return 3 + parecido, f'serial parecido, {round(parecido * 100)}%'
-    # Todo chip começa com 8955: a semelhança do ICCID não diz nada, mas chip × chip do
-    # mesmo cliente no mesmo dia é o chip que saiu com o número de outro.
-    if serial_vg.startswith('8955') and serial_sap.startswith('8955'):
-        return 2 + parecido, 'chip × chip'
-    v1, v2 = _decimal(vg.get('VALOR_VIVO_GO')), _decimal(sap.get('VALOR_SAP'))
-    if v1 and v2 and abs(v1 - v2) <= max(Decimal('1'), Decimal('0.15') * max(v1, v2)):
-        return 1 + parecido, 'mesmo valor'
-    return 0, ''
-
-
-def marcar_possiveis_erros_de_serial(brutas):
-    """Marca os pares "não está no SAP" × "não está no Vivo GO" que são a mesma venda (18/11/2026).
-
-    Mesmo CPF dos dois lados, até ``DIAS_DO_PAR`` dias de distância e uma prova: o
-    mesmo SKU, o serial parecido (dígito trocado/faltando), chip × chip ou o mesmo
-    valor. Cada linha entra em um par só — a mais forte primeiro —, para uma venda
-    do SAP não esconder dois itens do Vivo GO. A marca vai na própria linha
-    (``MARCA_POSSIVEL_SERIAL``, com o outro lado do par) e a tela deixa de mostrar.
-    Devolve quantos pares.
+    Além das sobras, entram todos os itens do Vivo GO e todas as notas do SAP do período: o serial
+    digitado errado pode ser o de outra unidade. Sem essa leitura o cruzamento fica só entre as sobras.
     """
-    for bruta in brutas:
-        bruta.pop(MARCA_POSSIVEL_SERIAL, None)
-    sap_por_cpf = {}
-    for bruta in brutas:
-        if _texto(bruta.get('TIPO_ERRO')) == TIPO_NAO_ENCONTRADA_NO_VIVOGO:
-            cpf = _so_digitos(bruta.get('DOCUMENTO_SAP'))
-            if cpf:
-                sap_por_cpf.setdefault(cpf, []).append(bruta)
-    candidatos = []
-    for i, vg in enumerate(brutas):
-        if _texto(vg.get('TIPO_ERRO')) != TIPO_NAO_LANCADA_NO_SAP:
-            continue
-        dia_vg = _data(vg.get('DATA_VENDA'))
-        for j, sap in enumerate(sap_por_cpf.get(_so_digitos(vg.get('DOCUMENTO_VIVOGO')), ())):
-            dia_sap = _data(sap.get('DATA_VENDA')) or _data(sap.get('DATA_FATURA_SAP'))
-            if not (dia_vg and dia_sap) or abs((dia_vg - dia_sap).days) > DIAS_DO_PAR:
-                continue
-            forca, motivo = _prova_do_par(vg, sap)
-            if forca:
-                candidatos.append((forca, -abs((dia_vg - dia_sap).days), id(vg), id(sap), vg, sap, motivo))
-    candidatos.sort(key=lambda c: (c[0], c[1]), reverse=True)
-    usados, pares = set(), 0
-    for _forca, _dias, id_vg, id_sap, vg, sap, motivo in candidatos:
-        if id_vg in usados or id_sap in usados:
-            continue
-        usados.update((id_vg, id_sap))
-        pares += 1
-        _marcar_par(vg, sap, motivo)
-    pelos_indicios = _marcar_pelos_indicios_da_query(brutas, usados)
-    return pares + pelos_indicios + _marcar_seriais_quase_iguais(brutas, usados)
-
-
-def _marcar_par(vg, sap, motivo):
-    vg[MARCA_POSSIVEL_SERIAL] = (
-        f'POSSÍVEL ERRO DE SERIAL ({motivo}) | NO SAP: {_texto(sap.get("PRODUTO_SAP"))} | '
-        f'SERIAL SAP = {_texto(sap.get("SERIAL_SAP")) or "—"} | NF {_texto(sap.get("NUM_FAT_SAP")) or "—"} | '
-        f'CONCILIADO NO D-1')
-    sap[MARCA_POSSIVEL_SERIAL] = (
-        f'POSSÍVEL ERRO DE SERIAL ({motivo}) | NO VIVO GO: VENDA {_texto(vg.get("ID_VENDA")) or "—"} | '
-        f'{_texto(vg.get("PRODUTO_VIVOGO"))} | SERIAL VIVO GO = {_texto(vg.get("SERIAL_VIVOGO")) or "—"} | '
-        f'CONCILIADO NO D-1')
-
-
-# A própria query procura a venda no Vivo GO por CPF, SKU e data e só chama de serial
-# errado quando os três batem (PONTUACAO_INDICIOS = 3). Com dois — o mesmo aparelho em
-# outra cor no mesmo dia para o mesmo cliente, ou o mesmo SKU no mesmo dia com o CPF
-# digitado diferente — ela manda "VENDA NÃO ENCONTRADA NO VIVO GO" (19/11/2026). É a
-# mesma situação de serial errado: sai da lista também.
-INDICIOS_DE_SERIAL = 2
-
-
-def _pontuacao(bruta):
+    datas = [d for d in (_data(b.get('DATA_VENDA')) for b in brutas) if d]
+    desde = min(datas) if datas else timezone.localdate() - timedelta(days=90)
+    leu_tudo, itens, notas = True, (), ()
     try:
-        return int(_texto(bruta.get('PONTUACAO_INDICIOS')) or 0)
-    except ValueError:
-        return 0
-
-
-def _marcar_pelos_indicios_da_query(brutas, usados):
-    """Linhas do SAP com 2 de 3 indícios da query; o item do Vivo GO que sobrou na mesma
-    loja (até ``DIAS_DO_PAR`` dias, mesmo SKU ou serial parecido) sai junto. Devolve quantas."""
-    from .permissions import normalizar_loja
-
-    livres = {}
-    for vg in brutas:
-        if (_texto(vg.get('TIPO_ERRO')) == TIPO_NAO_LANCADA_NO_SAP and id(vg) not in usados
-                and MARCA_POSSIVEL_SERIAL not in vg):
-            livres.setdefault(normalizar_loja(vg.get('PDV')), []).append(vg)
-    marcadas = 0
-    for sap in brutas:
-        if (_texto(sap.get('TIPO_ERRO')) != TIPO_NAO_ENCONTRADA_NO_VIVOGO or id(sap) in usados
-                or MARCA_POSSIVEL_SERIAL in sap or _pontuacao(sap) < INDICIOS_DE_SERIAL):
-            continue
-        indicios = _texto(sap.get('INDICIOS_LOCALIZACAO')) or f'{_pontuacao(sap)} de 3 indícios'
-        motivo = f'a query achou a venda no Vivo GO por 2 de 3 indícios: {indicios}'
-        dia_sap = _data(sap.get('DATA_VENDA')) or _data(sap.get('DATA_FATURA_SAP'))
-        sku_sap = _so_letras_e_numeros(sap.get('COD_MATERIAL_SAP'))
-        serial_sap = _so_letras_e_numeros(sap.get('SERIAL_SAP'))
-        melhor, nota = None, 0.0
-        for vg in livres.get(normalizar_loja(sap.get('PDV')), ()):
-            if id(vg) in usados:
-                continue
-            dia_vg = _data(vg.get('DATA_VENDA'))
-            if not (dia_vg and dia_sap) or abs((dia_vg - dia_sap).days) > DIAS_DO_PAR:
-                continue
-            parecido = _parecido(_so_letras_e_numeros(vg.get('SERIAL_VIVOGO')), serial_sap)
-            mesmo_sku = bool(sku_sap) and _so_letras_e_numeros(vg.get('SKU_VIVOGO')) == sku_sap
-            if (mesmo_sku or parecido >= SERIAL_PARECIDO) and parecido + mesmo_sku > nota:
-                melhor, nota = vg, parecido + mesmo_sku
-        usados.add(id(sap))
-        marcadas += 1
-        if melhor is not None:
-            usados.add(id(melhor))
-            _marcar_par(melhor, sap, motivo)
-        else:
-            sap[MARCA_POSSIVEL_SERIAL] = f'POSSÍVEL ERRO DE SERIAL ({motivo}) | CONCILIADO NO D-1'
-    return marcadas
-
-
-# Serial incorreto (23/11/2026): "está interpretando como não lançado no Vivo GO, uma aba
-# sai e corrige a outra". A loja bipa no Vivo GO o chip vizinho da cartela (ou digita um
-# IMEI com um dígito trocado): o SAP fica com uma venda "não encontrada no Vivo GO" e o
-# Vivo GO com um item "não lançado no SAP" — a mesma unidade, duas linhas, e corrigir o
-# serial apaga as duas. O CPF não ajuda (no chip trocado é muitas vezes o de outra venda),
-# então a prova é o próprio serial: mesma loja, até ``DIAS_DO_PAR`` dias, até
-# ``DIGITOS_DO_SERIAL`` dígitos de diferença e o mesmo tipo de peça (chip × chip ou
-# aparelho/acessório × aparelho/acessório). Medido em 23/11/2026: ~615 linhas da aba
-# "Lançado no SAP e não no Vivo GO" com o par a 1–2 dígitos na mesma loja.
-DIGITOS_DO_SERIAL = 2
-SERIAL_MINIMO = 12          # serial curto demais (código interno, "1") não prova nada
-
-
-def _distancia_ate(a, b, limite):
-    """Distância de edição entre ``a`` e ``b``, ou ``limite + 1`` se passar do limite."""
-    if abs(len(a) - len(b)) > limite:
-        return limite + 1
-    anterior = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        atual = [i] + [0] * len(b)
-        menor = atual[0]
-        for j, cb in enumerate(b, 1):
-            atual[j] = min(anterior[j] + 1, atual[j - 1] + 1, anterior[j - 1] + (ca != cb))
-            menor = min(menor, atual[j])
-        if menor > limite:
-            return limite + 1
-        anterior = atual
-    return min(anterior[-1], limite + 1)
-
-
-def _marcar_seriais_quase_iguais(brutas, usados):
-    """Pares que sobraram com o serial a até ``DIGITOS_DO_SERIAL`` dígitos — um para um,
-    o mais parecido (e mais perto no tempo) primeiro. Devolve quantos."""
-    from .permissions import normalizar_loja
-
-    vg_por_loja = {}
-    for vg in brutas:
-        if (_texto(vg.get('TIPO_ERRO')) == TIPO_NAO_LANCADA_NO_SAP and id(vg) not in usados
-                and MARCA_POSSIVEL_SERIAL not in vg):
-            serial = _so_letras_e_numeros(vg.get('SERIAL_VIVOGO'))
-            if len(serial) >= SERIAL_MINIMO:
-                vg_por_loja.setdefault(normalizar_loja(vg.get('PDV')), []).append((serial, vg))
-    candidatos = []
-    for sap in brutas:
-        if (_texto(sap.get('TIPO_ERRO')) != TIPO_NAO_ENCONTRADA_NO_VIVOGO or id(sap) in usados
-                or MARCA_POSSIVEL_SERIAL in sap):
-            continue
-        serial_sap = _so_letras_e_numeros(sap.get('SERIAL_SAP'))
-        dia_sap = _data(sap.get('DATA_VENDA')) or _data(sap.get('DATA_FATURA_SAP'))
-        if len(serial_sap) < SERIAL_MINIMO or not dia_sap:
-            continue
-        chip_sap = serial_sap.startswith('8955')
-        for serial_vg, vg in vg_por_loja.get(normalizar_loja(sap.get('PDV')), ()):
-            dia_vg = _data(vg.get('DATA_VENDA'))
-            if not dia_vg or abs((dia_vg - dia_sap).days) > DIAS_DO_PAR:
-                continue
-            if serial_vg.startswith('8955') != chip_sap:
-                continue
-            distancia = _distancia_ate(serial_sap, serial_vg, DIGITOS_DO_SERIAL)
-            if 0 < distancia <= DIGITOS_DO_SERIAL:
-                candidatos.append((distancia, abs((dia_vg - dia_sap).days), id(vg), id(sap), vg, sap))
-    candidatos.sort(key=lambda c: (c[0], c[1]))
-    pares = 0
-    for distancia, _dias, id_vg, id_sap, vg, sap in candidatos:
-        if id_vg in usados or id_sap in usados:
-            continue
-        usados.update((id_vg, id_sap))
-        pares += 1
-        _marcar_par(vg, sap, f'serial incorreto: {distancia} dígito{"s" if distancia > 1 else ""} '
-                             f'de diferença na mesma loja')
-    return pares
+        itens, notas = mysql.ler_itens_vivogo(desde), mysql.ler_notas_sap(desde)
+    except Exception:                                 # noqa: BLE001 — cruza só as sobras
+        leu_tudo, itens, notas = False, (), ()
+        logger.warning('Auditoria SAP: vendas completas não lidas para achar o IMEI errado', exc_info=True)
+    conta = imei_errado.marcar(brutas, itens, notas)
+    logger.info('Auditoria SAP: IMEI errado em %(pares)s pares, %(conferir)s para conferir', conta)
+    return leu_tudo
 
 
 def _mudou(linha, valores):
@@ -479,9 +281,10 @@ def sincronizar(por=None):
         leu_nao_lancadas = False
         logger.warning('Auditoria SAP: vendas do Vivo GO sem SAP não lidas agora', exc_info=True)
     try:
-        marcar_possiveis_erros_de_serial(brutas)
-    except Exception:                                 # noqa: BLE001 — sem a marca, a linha só aparece na tela
-        logger.warning('Auditoria SAP: possíveis erros de serial não marcados agora', exc_info=True)
+        leu_os_pares = marcar_imei_errado(brutas) and leu_nao_lancadas
+    except Exception:                                 # noqa: BLE001 — fica a marca da leitura anterior
+        leu_os_pares = False
+        logger.warning('Auditoria SAP: IMEI errado não cruzado agora', exc_info=True)
 
     agora = timezone.now()
     existentes = {linha.chave: linha for linha in LinhaAuditoria.objects.all()}
@@ -497,10 +300,11 @@ def sincronizar(por=None):
         vistas.add(chave)
         valores = valores_da_linha(bruta)
         linha = existentes.get(chave)
-        if (not leu_nao_lancadas and linha is not None and MARCA_POSSIVEL_SERIAL in (linha.dados or {})
+        if (not leu_os_pares and linha is not None and MARCA_POSSIVEL_SERIAL in (linha.dados or {})
                 and MARCA_POSSIVEL_SERIAL not in valores['dados']):
-            # Sem o lado do Vivo GO nesta leitura não dá para refazer o par: fica o de antes.
-            valores['dados'][MARCA_POSSIVEL_SERIAL] = linha.dados[MARCA_POSSIVEL_SERIAL]
+            # Sem as vendas dos dois lados nesta leitura não dá para refazer o par: fica o de antes.
+            valores['dados'].pop(CHAVE_CONFERIR_IMEI, None)
+            valores['dados'].update({c: linha.dados[c] for c in (MARCA_POSSIVEL_SERIAL, CHAVE_IMEI) if c in linha.dados})
         if linha is None:
             novas.append(LinhaAuditoria(chave=chave, visto_em=agora, **valores))
             continue

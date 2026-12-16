@@ -1,10 +1,11 @@
-"""/sap/ (18/11/2026): possível erro de serial sai da Visão SAP — o D-1 concilia.
+"""/sap/ (18/11/2026 e 15/12/2026): a mesma venda com o serial digitado errado é "IMEI errado".
 
 O item do Vivo GO que "não está no SAP" e a venda do SAP que "não está no Vivo GO" são,
 muitas vezes, a mesma venda com o serial digitado errado. A view só casa quando o SKU
-também bate; com SKU diferente os dois lados ficavam nas listas. Agora o par (mesmo CPF,
-até 3 dias, e mesmo SKU / serial parecido / chip × chip / mesmo valor) sai das duas abas,
-um para um, e a tela diz quantos saíram. Sem NF continua aparecendo (a nota é outro problema).
+também bate; com SKU diferente os dois lados ficavam nas listas. O par sai das duas abas e
+aparece uma vez em "IMEI errado", com os dois seriais e por que casou (auditoria_sap/imei_errado.py):
+CPF, produto, valor, loja, vendedor, dia e o próprio serial, um para um. O palpite fraco não
+casa: a linha fica na lista dela, com "conferir". Sem NF continua na frente.
 
 Banco descartável (sqlite, syncdb) e MySQL do SAP dublê: nada sai daqui.
 """
@@ -99,6 +100,8 @@ for nome in ('get', 'post', 'request'):
 # Nenhuma conexão com o MySQL do SAP: o que não for dublê explode aqui.
 mock.patch.object(mysql, 'conexao', side_effect=AssertionError('teste tentou ler o MySQL do SAP')).start()
 mock.patch.object(mysql, 'ler_formas_de_pagamento', return_value={}).start()
+itens_de_la = mock.patch.object(mysql, 'ler_itens_vivogo', return_value=[]).start()
+notas_de_la = mock.patch.object(mysql, 'ler_notas_sap', return_value=[]).start()
 mock.patch.object(sap_renova, 'ler_do_sap', return_value={}).start()
 
 HOJE = timezone.localdate()
@@ -149,7 +152,7 @@ def tela(q):
 
 
 
-from auditoria_sap.models import MARCA_POSSIVEL_SERIAL
+from auditoria_sap.models import CHAVE_CONFERIR_IMEI, CHAVE_IMEI, MARCA_POSSIVEL_SERIAL, TIPO_IMEI_ERRADO
 
 ONTEM = DIA + timedelta(days=1) if DIA + timedelta(days=1) <= HOJE else DIA
 
@@ -176,7 +179,7 @@ auditoria = [
     # 4) outro cliente, mas o serial a um dígito do SAP na mesma loja: é serial
     #    incorreto (23/11/2026 — antes "não é par").
     sap('444.444.444-44', '22022764', '220227640000268', 'NF-OUTRO-CLIENTE', '44.11'),
-    # 5) mesmo cliente, 10 dias antes: não é par.
+    # 5) mesmo cliente, 10 dias antes, serial a um dígito: é par (15/12/2026; antes o limite era 3 dias).
     sap('555.555.555-55', 'TGMO61852000', '354332912808853', 'NF-LONGE', '1229.00', DATA_VENDA=DIA - timedelta(days=10)),
     # 6) mesmo cliente e dia, produto e valor diferentes: não é par.
     sap('666.666.666-66', '22022526', '22022526383968', 'NF-OUTRO-PRODUTO', '218.99'),
@@ -216,8 +219,9 @@ t('a marca diz o outro lado do par', 'NF-GALAXY' in marcada(id_venda='V-GALAXY')
   and 'V-GALAXY' in marcada(num_fat_sap='NF-GALAXY')[1].dados[MARCA_POSSIVEL_SERIAL])
 t('par: outro cliente, serial a um dígito na mesma loja (serial incorreto)',
   marcada(id_venda='V-OUTRO-CLIENTE')[0] and marcada(num_fat_sap='NF-OUTRO-CLIENTE')[0])
-for venda, nf, nome in (('V-LONGE', 'NF-LONGE', '10 dias de distância'),
-                        ('V-OUTRO-PRODUTO', 'NF-OUTRO-PRODUTO', 'outro produto e outro valor')):
+t('par: mesmo cliente e serial a um dígito, 10 dias depois',
+  marcada(id_venda='V-LONGE')[0] and marcada(num_fat_sap='NF-LONGE')[0])
+for venda, nf, nome in (('V-OUTRO-PRODUTO', 'NF-OUTRO-PRODUTO', 'outro produto e outro valor'),):
     t(f'não é par: {nome}', not marcada(id_venda=venda)[0] and not marcada(num_fat_sap=nf)[0])
 chips = [marcada(id_venda=v)[0] for v in ('V-CHIP-A', 'V-CHIP-B')]
 t('um chip no SAP explica só um dos dois chips do Vivo GO (o de serial mais parecido)',
@@ -231,21 +235,47 @@ def na_aba(grupo):
 
 r, nao_sap = na_aba('nao_sap')
 t('a aba "Lançadas no Vivo GO e não no SAP" não mostra os pares',
-  not {'V-GALAXY', 'V-CHIP', 'V-SKU', 'V-CHIP-A', 'V-OUTRO-CLIENTE'} & nao_sap, nao_sap)
-t('e continua mostrando o resto', {'V-LONGE', 'V-OUTRO-PRODUTO', 'V-CHIP-B'} <= nao_sap, nao_sap)
+  not {'V-GALAXY', 'V-CHIP', 'V-SKU', 'V-CHIP-A', 'V-OUTRO-CLIENTE', 'V-LONGE'} & nao_sap, nao_sap)
+t('e continua mostrando o resto', {'V-OUTRO-PRODUTO', 'V-CHIP-B'} <= nao_sap, nao_sap)
 r, vivogo = na_aba('vivogo')
 t('a aba "Lançado no SAP e não no Vivo GO" não mostra os pares',
-  not {'NF-GALAXY', 'NF-CHIP', 'NF-SKU', 'NF-UM-CHIP', 'NF-OUTRO-CLIENTE'} & vivogo, vivogo)
-t('e continua mostrando o resto', {'NF-LONGE', 'NF-OUTRO-PRODUTO'} <= vivogo, vivogo)
+  not {'NF-GALAXY', 'NF-CHIP', 'NF-SKU', 'NF-UM-CHIP', 'NF-OUTRO-CLIENTE', 'NF-LONGE'} & vivogo, vivogo)
+t('e continua mostrando o resto', {'NF-OUTRO-PRODUTO'} <= vivogo, vivogo)
 grupos = {g['chave']: g['n'] for g in r.context['grupos']}
-t('as contagens das abas já vêm sem os pares', grupos.get('nao_sap') == 3 and grupos.get('vivogo') == 2, grupos)
+t('as contagens das abas já vêm sem os pares', grupos.get('nao_sap') == 2 and grupos.get('vivogo') == 1, grupos)
+t('e cada par conta uma vez em "IMEI errado"', grupos.get('serial') == 6, grupos)
+r, serial = na_aba('serial')
+html = r.content.decode()
+t('a aba "IMEI errado" mostra a linha do SAP de cada par, e só ela',
+  {'NF-GALAXY', 'NF-CHIP', 'NF-SKU', 'NF-UM-CHIP', 'NF-OUTRO-CLIENTE', 'NF-LONGE'} <= serial
+  and not any(str(x).startswith('V-') for x in serial), serial)
+t('com o tipo IMEI ERRADO', {l.tipo_principal for l in r.context['pagina']} == {TIPO_IMEI_ERRADO})
+t('com os dois seriais, a venda do Vivo GO e por que casou', '3588523141590844' in html and '358852341590844' in html
+  and '#V-GALAXY' in html and 'Por que casou: mesmo CPF' in html and 'serial a 1 dígito de diferença' in html)
+t('o tipo gravado é o da auditoria', marcada(num_fat_sap='NF-GALAXY')[1].tipo_erro == 'VENDA NÃO ENCONTRADA NO VIVO GO')
+t('a busca acha o par pela venda e pelo serial do Vivo GO', all(
+    [l.num_fat_sap for l in cliente.get(f'/sap/?grupo=todos&mes=todos&q={q}').context['pagina']] == ['NF-GALAXY']
+    for q in ('V-GALAXY', '3588523141590844')))
+t('o filtro de tipo acha os IMEI errados', cliente.get('/sap/', {'grupo': 'serial', 'mes': 'todos', 'tipo': TIPO_IMEI_ERRADO})
+  .context['pagina'].paginator.count == 6)
+galaxy = marcada(num_fat_sap='NF-GALAXY')[1]
+from django.urls import reverse
+j = cliente.get(reverse('auditoria_sap:detalhe', args=[galaxy.pk])).json()
+t('a ficha da linha abre, só com texto', j['ok'] and all(isinstance(c['valor'], (str, type(None))) for c in j['campos'])
+  and any('IMEI ERRADO' in (c['valor'] or '') for c in j['campos']))
+from api_mobile.modulos.sap import linha_json
+jl = linha_json(com_tipo_principal(LinhaAuditoria.objects.filter(pk=galaxy.pk)).get(), None)
+t('o app recebe o mesmo: tipo, venda, os dois seriais e o motivo', jl['tipo'] == TIPO_IMEI_ERRADO and jl['tambem'] is None
+  and jl['venda'] == 'V-GALAXY' and '3588523141590844' in jl['diferente'] and 'Por que casou' in jl['diferente']
+  and jl['imei_errado']['nota'] == 'NF-GALAXY', jl)
 r, sem_nf = na_aba('sem_nf')
 t('par sem NF: o lado do SAP continua em "Sem NF" (a nota é outro problema)', 'NF-SEM-NF' in sem_nf, sem_nf)
 t('e o lado do Vivo GO sai como os outros', 'V-SEM-NF' not in sem_nf and 'V-SEM-NF' not in nao_sap)
 html = r.content.decode()
-# 5 pares inteiros + o lado Vivo GO do par sem NF.
-t('a tela diz quantas linhas saíram e por quê', r.context['serial_tirados'] == 11
-  and 'possível erro de serial' in html and 'o D-1 concilia' in html, r.context['serial_tirados'])
+t('e diz "também: IMEI errado"', 'também: IMEI errado' in html)
+# O lado do Vivo GO dos 7 pares (o do par sem NF junto).
+t('a tela diz quantas linhas são a outra ponta de um par', r.context['serial_tirados'] == 7
+  and 'conta uma vez por venda' in html and 'o D-1 concilia' not in html, r.context['serial_tirados'])
 r = cliente.get('/sap/painel/?mes=todos')
 t('o painel abre', r.status_code == 200, r.status_code)
 
@@ -262,6 +292,7 @@ with mock.patch.object(mysql, 'ler_visao_geral', return_value=sem_galaxy), \
     sincronizar()
 t('Vivo GO fora do ar: o lado SAP continua marcado', marcada(num_fat_sap='NF-CHIP')[0]
   and marcada(id_venda='V-CHIP')[0])
+t('e a ficha do par fica inteira', (marcada(num_fat_sap='NF-CHIP')[1].imei_errado or {}).get('venda') == 'V-CHIP')
 
 print('\n== 4) 2 DE 3 INDÍCIOS DA QUERY (19/11/2026) ==')
 # A query viu a venda no Vivo GO, mas sem os 3 indícios: chama de "não encontrada".
@@ -269,7 +300,7 @@ indicios = [
     # mesmo SKU e dia na loja, CPF diferente: o item do Vivo GO que sobrou sai junto.
     sap('121.212.121-21', '22023386', '220233860409970', 'NF-IND-PAR', '69.00', PDV='EMBU DAS ARTES',
         PONTUACAO_INDICIOS='2', INDICIOS_LOCALIZACAO='CPF=NÃO | SKU=OK | DATA=OK | VALOR=OK'),
-    # 2 indícios e nenhum item sobrando no Vivo GO: sai sozinha.
+    # 2 indícios e nenhum item do Vivo GO que confirme: fica na lista, avisada (15/12/2026).
     sap('131.313.131-31', 'TGSA61564000', '356599706085561', 'NF-IND-SO', '1564.04', PDV='ITACIBA',
         PONTUACAO_INDICIOS='2', INDICIOS_LOCALIZACAO='CPF=OK | SKU=NÃO | DATA=OK | VALOR=OK'),
     # 1 indício só: continua na lista.
@@ -281,12 +312,15 @@ with mock.patch.object(mysql, 'ler_visao_geral', return_value=[dict(b) for b in 
         mock.patch.object(mysql, 'ler_vendas_sem_sap', return_value=[dict(i) for i in itens + itens_ind]):
     sincronizar()
 a_, l = marcada(num_fat_sap='NF-IND-PAR')
-t('2 de 3 indícios: a linha do SAP sai', a_ and '2 de 3 indícios' in l.dados[MARCA_POSSIVEL_SERIAL], l and l.dados.get(MARCA_POSSIVEL_SERIAL))
+t('2 de 3 indícios e o item do Vivo GO: IMEI errado, com os algarismos invertidos contando um',
+  a_ and 'mesmo SKU, serial a 1 dígito' in l.dados[MARCA_POSSIVEL_SERIAL], l and l.dados.get(MARCA_POSSIVEL_SERIAL))
 t('e o item do Vivo GO da mesma loja/dia/SKU sai junto', marcada(id_venda='V-IND-PAR')[0])
-t('2 de 3 sem item do Vivo GO sobrando: sai sozinha', marcada(num_fat_sap='NF-IND-SO')[0])
+a_, l = marcada(num_fat_sap='NF-IND-SO')
+t('2 de 3 sem item do Vivo GO que confirme: não some, fica para conferir', not a_ and 'CPF=OK' in l.conferir_imei)
 t('1 indício só: continua na lista', not marcada(num_fat_sap='NF-IND-UM')[0])
 r, vivogo = na_aba('vivogo')
-t('a aba mostra a de 1 indício e não as de 2', 'NF-IND-UM' in vivogo and not {'NF-IND-PAR', 'NF-IND-SO'} & vivogo, vivogo)
+t('a aba mostra as que não têm par e não a que tem', {'NF-IND-UM', 'NF-IND-SO'} <= vivogo and 'NF-IND-PAR' not in vivogo, vivogo)
+t('com o aviso na linha', 'Pode ser IMEI errado' in r.content.decode())
 t('os pares de antes continuam marcados', marcada(num_fat_sap='NF-CHIP')[0] and marcada(id_venda='V-SKU')[0])
 
 print('\n== 5) SERIAL INCORRETO: O CHIP VIZINHO DA CARTELA (23/11/2026) ==')
@@ -320,7 +354,7 @@ with mock.patch.object(mysql, 'ler_visao_geral', return_value=[dict(b) for b in 
     sincronizar()
 a_, l = marcada(num_fat_sap='NF-VIZINHO')
 t('chip vizinho (outro CPF, 2 dígitos): os dois lados saem', a_ and marcada(id_venda='V-VIZINHO')[0])
-t('a marca diz que é serial incorreto', l and 'serial incorreto: 2 dígitos' in l.dados[MARCA_POSSIVEL_SERIAL],
+t('a marca diz por quê', l and 'chip × chip, serial a 2 dígitos de diferença, mesma loja' in l.dados[MARCA_POSSIVEL_SERIAL],
   l and l.dados.get(MARCA_POSSIVEL_SERIAL))
 t('IMEI com um dígito trocado, 2 dias depois: par', marcada(num_fat_sap='NF-IMEI-TROCADO')[0]
   and marcada(id_venda='V-IMEI-TROCADO')[0])
@@ -336,6 +370,136 @@ t('o serial incorreto não aparece mais como "não lançado" em aba nenhuma',
 t('os que não são par continuam nas abas', {'NF-TRES-DIGITOS', 'NF-CHIP-X-APARELHO', 'NF-OUTRA-LOJA'} <= vivogo
   and {'V-TRES-DIGITOS', 'V-CHIP-X-APARELHO', 'V-OUTRA-LOJA'} <= nao_sap, (vivogo, nao_sap))
 t('os pares de antes continuam marcados', marcada(num_fat_sap='NF-CHIP')[0] and marcada(num_fat_sap='NF-IND-PAR')[0])
+
+print('\n== 6) TODAS AS PROVAS (15/12/2026) ==')
+# "Ele não tá identificando certo o IMEI errado, precisa fazer todas as verificações de nome, SKU, faturamento":
+# o serial errado pode existir no SAP (é de outra unidade) e o item sai como "ENCONTRADO" com a nota de outro.
+def achado(venda, cpf, nome, sku, serial, cpf_sap, serial_sap, nf, material, valor, pdv='VIANA', **troca):
+    return {'STATUS_LOCALIZACAO': 'ENCONTRADO', 'PDV': pdv, 'DATA_VENDA': DIA, 'ID_VENDA': venda,
+            'CPF_VIVOGO_NORMALIZADO': cpf, 'CPF_SAP_NORMALIZADO': cpf_sap, 'NOME_COMERCIAL_PRODUTO': nome,
+            'TIPO_PRODUTO': '', 'SKU': sku, 'IMEI_ORIGINAL': serial, 'HEXADECIMAL_SAP': serial_sap, 'NUM_FAT_SAP': nf,
+            'COD_MATERIAL_SAP': material, 'RECEITA_VIVOGO': D(valor), 'VENDEDOR': 'VENDEDOR ZZ', **troca}
+
+
+def nota(cpf, nf, material, nome, serial, valor, vendedor=''):
+    return {'cnpj_cpf': cpf, 'num_fat': nf, 'dt_fatura': DIA, 'cod_mat': material, 'desc_material': nome,
+            'hexadecimal': serial, 'vl_faturado': D(valor), 'vendedor': vendedor}
+
+
+CHIP = 'SimCard/Micro/Nano 5G'
+achados = [
+    # o chip que o cliente 1 levou foi lançado com o serial do chip do cliente 2.
+    achado('V-DE-OUTRO', '40000000001', CHIP, '', '89551132269000000101', '40000000002', '89551132269000000101',
+           'NF-DO-DOIS', 'YBSC001J4000', '13.00'),
+    # este bateu com o próprio cliente: não explica mais nada.
+    achado('V-CERTO', '40000000003', CHIP, '', '89551132269000000303', '40000000003', '89551132269000000303',
+           'NF-CERTA', 'YBSC001J4000', '13.00'),
+    # a película lançada duas vezes: a primeira certa.
+    achado('V-RELANCADA', '40000000004', 'Película Fosca', '22023387', '220233870000444', '40000000004',
+           '220233870000444', 'NF-PELICULA', '22023387', '89.00'),
+    # de onde se aprende que o carregador 22019815 do Vivo GO é o 22022526 do SAP.
+    *[achado(f'V-APRENDE-{i}', f'4100000000{i}', 'Carregador USB-C de 20W', '22019815', f'C4H61721752Q{i}',
+             f'4100000000{i}', f'C4H61721752Q{i}', f'NF-APRENDE-{i}', '22022526', '219.00') for i in (1, 2)],
+]
+notas = [nota('40000000004', 'NF-PELICULA', '22023387', 'FILME FOSCA', '220233870000444', '89.00'),
+         nota('40000000014', 'NF-NA-TELA', '22023387', 'FILME FOSCA', '220233870005555', '89.00')]
+outros = dict(PDV='VIANA')
+de_la = [
+    sap('40000000001', 'YBSC001J4000', '89551132269000009909', 'NF-DO-UM', '13.00', **outros),
+    sap('40000000003', 'YBSC001J4000', '89551132269000008808', 'NF-SEGUNDO-CHIP', '13.00', **outros),
+    sap('40000000005', '22022526', '22022526385125', 'NF-CARREGADOR', '208.05', **outros),
+    # mesmo cliente, dia e valor, mas outro produto: não casa, avisa.
+    sap('40000000006', '22024927', '220249270001111', 'NF-CAPA', '99.00', **outros),
+    # duas vendas do SAP igualmente perto do mesmo chip, outros CPFs: uma casa (para conferir), a outra fica avisada.
+    sap('40000000007', 'YBSC001J4000', '89551132269000007010', 'NF-EMPATE-A', '13.00', **outros),
+    sap('40000000008', 'YBSC001J4000', '89551132269000007100', 'NF-EMPATE-B', '13.00', **outros),
+    # mesmo produto, valor, loja e dia, sem CPF nem serial: com um candidato casa, com dois só avisa.
+    sap('40000000010', '22023262', '220232620001010', 'NF-FILME-1', '89.00', PDV='PIUMA'),
+    sap('40000000011', '22023262', '220232620002020', 'NF-FILME-2', '89.00', PDV='PIUMA'),
+    sap('40000000012', '22023386', '220233860003030', 'NF-UNICA', '69.00', PDV='MIRACEMA'),
+    # já está na tela como serial errado, pela venda V-ERRADA.
+    linha_sap(ID_VENDA='V-ERRADA', DOCUMENTO_SAP='40000000014', SERIAL_SAP='220233870005555', NUM_FAT_SAP='NF-NA-TELA',
+              COD_MATERIAL_SAP='22023387', SKU_VIVOGO='22023387', SERIAL_VIVOGO='1', PDV='VIANA'),
+    # o mesmo cliente comprou em outra loja: cada loja vê a linha dela.
+    sap('40000000013', '22023388', '220233880007777', 'NF-LOJA-A', '89.00', PDV='ANCHIETA'),
+]
+de_ca = [
+    vg('V-REPETIDA', '40000000004', '22023387', '22023387000444', '89.00', **outros),
+    vg('V-CARREGADOR', '40000000005', '22019815', 'SEM-NADA-A-VER', '219.00',
+       NOME_COMERCIAL_PRODUTO='Carregador USB-C de 20W', **outros),
+    vg('V-CABO', '40000000006', '22019815', '990000000000', '99.00', NOME_COMERCIAL_PRODUTO='Carregador USB-C de 20W', **outros),
+    vg('V-EMPATE', '40000000009', '', '89551132269000007000', '13.00', NOME_COMERCIAL_PRODUTO=CHIP, **outros),
+    vg('V-FILME', '40000000020', '22023262', '777000000000001', '89.00', PDV='PIUMA'),
+    vg('V-UNICA', '40000000021', '22023386', '888000000000002', '69.00', PDV='MIRACEMA'),
+    vg('V-DE-NOVO', '40000000014', '22023387', '220233870005556', '89.00', **outros),
+    vg('V-OUTRA-PECA', '40000000014', '22023387', '333000000000003', '89.00', **outros),
+    vg('V-LOJA-B', '40000000013', '22023388', '220233880007778', '89.00', PDV='ICONHA'),
+]
+itens_de_la.return_value, notas_de_la.return_value = achados, notas
+with mock.patch.object(mysql, 'ler_visao_geral', return_value=[dict(b) for b in de_la]), \
+        mock.patch.object(mysql, 'ler_vendas_sem_sap', return_value=[dict(i) for i in de_ca]):
+    sincronizar()
+
+
+def ficha(**f):
+    return marcada(**f)[1].imei_errado or {}
+
+
+f = ficha(num_fat_sap='NF-DO-UM')
+t('serial de outra unidade: a venda do SAP vira IMEI errado', f.get('venda') == 'V-DE-OUTRO'
+  and 'nota de outro cliente' in f.get('motivo', ''), f)
+t('item que bateu com o próprio cliente não explica o segundo chip: continua não lançado',
+  not marcada(num_fat_sap='NF-SEGUNDO-CHIP')[0])
+f = ficha(id_venda='V-REPETIDA')
+t('relançamento com dígito a menos: aparece a linha do Vivo GO, com a venda certa', f.get('nota') == 'NF-PELICULA'
+  and 'já está na venda V-RELANCADA' in f.get('motivo', ''), f)
+f = ficha(id_venda='V-DE-NOVO')
+t('a venda do SAP já está na tela por outra venda: o item aparece, não some', f.get('nota') == 'NF-NA-TELA'
+  and 'V-ERRADA' in f.get('motivo', ''), f)
+t('e outra peça igual do mesmo cliente continua não lançada no SAP', not marcada(id_venda='V-OUTRA-PECA')[0])
+f = ficha(num_fat_sap='NF-CARREGADOR')
+t('SKU de outro cadastro: o produto casa pelo nome aprendido', 'mesmo produto (nome)' in f.get('motivo', ''), f)
+a_, l = marcada(num_fat_sap='NF-CAPA')
+t('mesmo cliente e valor com outro produto: não casa, fica para conferir', not a_ and 'o produto é outro' in l.conferir_imei)
+pares = [marcada(num_fat_sap=n) for n in ('NF-EMPATE-A', 'NF-EMPATE-B')]
+casou = [l for a, l in pares if a]
+sobrou = [l for a, l in pares if not a]
+t('empate: uma só casa, dizendo que pode ser a outra', len(casou) == 1 and len(sobrou) == 1
+  and sobrou[0].num_fat_sap in casou[0].imei_errado['duvida'], [(a, l.imei_errado) for a, l in pares])
+t('e a outra continua na lista, avisada', casou and sobrou and casou[0].num_fat_sap in sobrou[0].conferir_imei)
+t('mesmo produto e valor com dois candidatos: ninguém casa às cegas',
+  not any(marcada(num_fat_sap=n)[0] for n in ('NF-FILME-1', 'NF-FILME-2')) and not marcada(id_venda='V-FILME')[0]
+  and all(marcada(num_fat_sap=n)[1].conferir_imei for n in ('NF-FILME-1', 'NF-FILME-2')))
+t('com um candidato só, casa', 'único candidato' in ficha(num_fat_sap='NF-UNICA').get('motivo', ''), ficha(num_fat_sap='NF-UNICA'))
+t('lojas diferentes: as duas linhas aparecem, uma em cada loja', ficha(num_fat_sap='NF-LOJA-A').get('venda') == 'V-LOJA-B'
+  and ficha(id_venda='V-LOJA-B').get('nota') == 'NF-LOJA-A')
+r, serial = na_aba('serial')
+r, vivogo = na_aba('vivogo')
+r, nao_sap = na_aba('nao_sap')
+t('nenhum item do Vivo GO some: sem linha própria, só o que está na do par',
+  {i['ID_VENDA'] for i in de_ca} - serial - nao_sap <= {l.imei_errado['venda'] for l in LinhaAuditoria.objects.filter(ativa=True)
+                                                        if l.imei_errado})
+t('nenhuma venda some: cada uma está em IMEI errado ou na lista dela',
+  {b['NUM_FAT_SAP'] for b in de_la} <= serial | vivogo and not serial & (vivogo - {''}), (serial, vivogo))
+t('a tela mostra "Conferir" e a dúvida', 'Confira qual é' in cliente.get('/sap/?grupo=serial&mes=todos').content.decode())
+
+# As vendas completas não vieram: o par que dependia delas fica como estava; com elas de novo, refaz.
+itens_de_la.side_effect = mysql.SapIndisponivel('fora do ar')
+with mock.patch.object(mysql, 'ler_visao_geral', return_value=[dict(b) for b in de_la]), \
+        mock.patch.object(mysql, 'ler_vendas_sem_sap', return_value=[dict(i) for i in de_ca]):
+    sincronizar()
+t('sem as vendas completas, o par de antes não pisca na tela', ficha(num_fat_sap='NF-DO-UM').get('venda') == 'V-DE-OUTRO')
+itens_de_la.side_effect = None
+itens_de_la.return_value = achados[1:]
+with mock.patch.object(mysql, 'ler_visao_geral', return_value=[dict(b) for b in de_la]), \
+        mock.patch.object(mysql, 'ler_vendas_sem_sap', return_value=[dict(i) for i in de_ca]):
+    sincronizar()
+t('corrigido o item no Vivo GO, o par se desfaz', not marcada(num_fat_sap='NF-DO-UM')[0])
+
+from auditoria_sap.imei_errado import distancia_ate, serial_limpo
+t('distância: trocado, faltando, sobrando e invertido contam um', [distancia_ate('123456', b, 2) for b in
+  ('123956', '12356', '1234556', '124356', '999999')] == [1, 1, 1, 1, 3])
+t('o "S" do código de barras da Apple não é diferença', serial_limpo('SC4H619717TKQ8') == serial_limpo('C4H619717TKQ8'))
 
 print(f'\n{ok} OK / {fail} falhas')
 sys.exit(1 if fail else 0)

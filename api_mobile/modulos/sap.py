@@ -144,18 +144,30 @@ def _loja(pdv):
 def linha_json(l, corte):
     """Uma linha da auditoria como no cartão da web (templates/auditoria_sap/lista.html)."""
     tipo = getattr(l, 'tipo_principal', '') or l.tipo_erro
+    par = l.imei_errado or {}
+    diferente = l.diferenca_explicita or l.situacao_valor or None
+    if par:                                            # os dois seriais no texto que o app já mostra
+        diferente = (f'Serial no Vivo GO: {par.get("serial_vivogo") or "—"} · no SAP: {par.get("serial_sap") or "—"}. '
+                     f'Por que casou: {par.get("motivo")}.'
+                     + (f' Confira qual é: também pode ser {par["duvida"]}.' if par.get('duvida') else ''))
+    elif l.conferir_imei:
+        diferente = f'{diferente or ""} Pode ser IMEI errado: {l.conferir_imei}'.strip()
+    tambem = 'IMEI ERRADO' if par and tipo != 'IMEI ERRADO' else l.tipo_erro
     return {
         'id': l.pk,
         'data_venda': l.data_venda.isoformat() if l.data_venda else None,
         'loja': _loja(l.pdv),
         'tipo': tipo or None,
-        'tambem': l.tipo_erro if l.tipo_erro and l.tipo_erro != tipo else None,   # sem NF vem na frente
+        # Sem NF vem na frente; no IMEI errado o tipo da view é só de onde a linha saiu.
+        'tambem': tambem if tambem and tambem != tipo and tipo != 'IMEI ERRADO' else None,
         'status_nf': l.status_nf or None,
-        'venda': l.id_venda or None,
-        'nota': l.num_fat_sap or None,
+        'venda': l.id_venda or par.get('venda') or None,
+        'nota': l.num_fat_sap or par.get('nota') or None,
         'cliente': l.nome_cliente or None,
         'produto': l.produto_vivogo or l.produto_sap or None,
-        'diferente': l.diferenca_explicita or l.situacao_valor or None,
+        'diferente': diferente,
+        'imei_errado': par or None,
+        'conferir_imei': l.conferir_imei or par.get('duvida') or None,
         'forma_pagamento': l.forma_pagamento or None,
         'diferenca': num(l.diferenca_em_reais),
         'valor_sap': num(l.valor_sap),
@@ -188,7 +200,9 @@ def _filtros_json(ctx):
         'ordens': _opcoes(ctx['ordens']),
         'comparacoes': [{'valor': c, 'rotulo': c.title()} for c, _campo in ctx['comparacoes']],
         'abertas_antes': ctx['abertas_antes'],
-        'serial_tirados': ctx['serial_tirados'],
+        # O app diz "ficaram de fora: o D-1 concilia"; desde 15/12/2026 o par aparece na aba IMEI errado.
+        'serial_tirados': 0,
+        'imei_outra_ponta': ctx['serial_tirados'],
         'limite_desprezivel': num(ctx['limite_desprezivel']),
         'ultima': _leitura(ctx['ultima']),
         'tem_espelho': ctx['tem_espelho'],

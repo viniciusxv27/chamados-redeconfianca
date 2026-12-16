@@ -187,6 +187,26 @@ def ler_vendas_sem_sap(desde):
         "AND DATA_VENDA >= %s", (desde,))
 
 
+def ler_itens_vivogo(desde):
+    """Todos os itens vendidos no Vivo GO com serial, achados ou não no SAP, desde a data (15/12/2026).
+
+    Para o IMEI errado (``imei_errado.py``): o serial digitado errado pode ser o de outra
+    unidade, e aí o item sai como "ENCONTRADO" com a nota de outro cliente (CPF_SAP diferente).
+    """
+    return _consultar(
+        "SELECT STATUS_LOCALIZACAO, PDV, DATA_VENDA, ID_VENDA, CPF_VIVOGO_NORMALIZADO, CPF_SAP_NORMALIZADO, "
+        "NOME_COMERCIAL_PRODUTO, TIPO_PRODUTO, SKU, IMEI_ORIGINAL, HEXADECIMAL_SAP, NUM_FAT_SAP, "
+        "COD_MATERIAL_SAP, RECEITA_VIVOGO, VENDEDOR FROM vw_conferencia_vendas_produtos "
+        "WHERE ORIGEM_REGISTRO = 'VIVOGO' AND STATUS_LOCALIZACAO = 'ENCONTRADO' AND DATA_VENDA >= %s", (desde,))
+
+
+def ler_notas_sap(desde):
+    """Todas as vendas faturadas no SAP (zs103_final) com serial, desde a data, a carga mais nova por último."""
+    return _consultar(
+        "SELECT cnpj_cpf, num_fat, dt_fatura, cod_mat, desc_material, hexadecimal, vl_faturado, vendedor "
+        "FROM zs103_final WHERE dt_fatura >= %s AND COALESCE(hexadecimal, '') <> '' ORDER BY id", (desde,))
+
+
 def ler_presenca_no_estoque(seriais):
     """Onde cada serial esteve no estoque SAP (IQ09) e se ainda está (23/11/2026).
 
