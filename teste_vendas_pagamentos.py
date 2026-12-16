@@ -123,7 +123,7 @@ def erro_com(j, texto):
 
 
 print('formas de pagamento')
-for forma, rotulo in (('DINHEIRO', 'Dinheiro'), ('VIVO_PAY', 'Vivo Pay'), ('AGORACRED', 'Agora Cred'), ('PIX', 'Pix')):
+for forma, rotulo in (('DINHEIRO', 'Dinheiro'), ('VIVO_PAY', 'Vivo Pay'), ('AGORACRED', 'Agora Cred'), ('PIX', 'Pix/Vivo Pay')):
     j = vender([{'forma': forma, 'valor': '50'}])
     v = Venda.objects.filter(pk=j.get('id')).first()
     t(f'{rotulo} grava sem pedir comprovante', j.get('ok') and v.forma_pagamento == forma and v.get_forma_pagamento_display() == rotulo and not v.nsu, j)
@@ -148,7 +148,7 @@ t('venda antiga, com a forma só, continua aceita', vender([], forma_pagamento='
 h = cs.get(f'/vendas/{v.pk}/').content.decode()
 t('detalhe mostra as formas com ícone', 'Dinheiro' in h and 'Agora Cred' in h and 'fa-money-bill-wave' in h and 'fa-handshake' in h)
 h = cs.get('/vendas/nova/').content.decode()
-t('formulário oferece as seis formas', all(x in h for x in ("['CARTAO', 'Crédito'", "['DEBITO', 'Débito'", "['PIX', 'Pix'", "['DINHEIRO', 'Dinheiro'", "['VIVO_PAY', 'Vivo Pay'", "['AGORACRED', 'Agora Cred'")))
+t('formulário oferece as cinco formas (Pix e Vivo Pay numa só)', all(x in h for x in ("['CARTAO', 'Crédito'", "['DEBITO', 'Débito'", "['PIX', 'Pix/Vivo Pay'", "['DINHEIRO', 'Dinheiro'", "['AGORACRED', 'Agora Cred'")) and "['VIVO_PAY'" not in h)
 
 print('desconto no Pix')
 j = vender([{'forma': 'PIX', 'valor': '40'}], desconto_pix='10')
@@ -159,7 +159,7 @@ t('não conta como valor editado à mão', not p.valor_editado and p.valor_calcu
 t('o cliente paga o valor com desconto', v.pagamentos.get().valor == D('40.00'))
 t('pagar o valor cheio com desconto não fecha', erro_com(vender([{'forma': 'PIX', 'valor': '50'}], desconto_pix='10'), 'sobra'))
 t('sem Pix não tem desconto', erro_com(vender([{'forma': 'DINHEIRO', 'valor': '40'}], desconto_pix='10'), 'só vale quando parte da venda é paga no Pix'))
-t('Vivo Pay não é Pix, para o desconto', erro_com(vender([{'forma': 'VIVO_PAY', 'valor': '40'}], desconto_pix='10'), 'só vale'))
+t('código antigo VIVO_PAY (app ainda não atualizado) segue sem desconto no Pix', erro_com(vender([{'forma': 'VIVO_PAY', 'valor': '40'}], desconto_pix='10'), 'só vale'))
 t('desconto do tamanho da venda é recusado', erro_com(vender([{'forma': 'PIX', 'valor': '0.01'}], desconto_pix='50'), 'não pode chegar'))
 t('desconto maior que a venda é recusado', erro_com(vender([{'forma': 'PIX', 'valor': '1'}], desconto_pix='80'), 'não pode chegar'))
 t('desconto negativo é recusado', erro_com(vender([{'forma': 'PIX', 'valor': '50'}], desconto_pix='-5'), 'inválido'))

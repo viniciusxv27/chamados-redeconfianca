@@ -358,29 +358,51 @@ CAMPOS_CLIENTE = [('nome', 'Nome'), ('telefone', 'Telefone'), ('cep', 'CEP'), ('
                   ('cidade', 'Cidade'), ('uf', 'UF')]
 
 
+CAMPOS_ENDERECO = ('cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf')
+
+
+def _limpar_campo_cliente(campo, valor):
+    from .models import Cliente
+    valor = str(valor or '').strip()
+    if campo == 'telefone':
+        valor = so_digitos(valor)[:13]
+    elif campo == 'cep':
+        valor = so_digitos(valor)[:8]
+    elif campo == 'uf':
+        valor = valor.upper()[:2]
+    return valor[:Cliente._meta.get_field(campo).max_length]
+
+
+def _sem_endereco_velho(limpos, base):
+    """Vale sempre o último endereço cadastrado (15/12/2026): tira o endereço do envio quando ele não é novo.
+
+    ``base``: o endereço que a tela mostrou ao abrir. Igual ao enviado, o vendedor não mexeu — e o cadastro pode
+    ter mudado depois disso (outra aba, outra loja). Endereço todo em branco também não apaga o que existe.
+    """
+    enviado = {c: limpos[c] for c in CAMPOS_ENDERECO if c in limpos}
+    if not enviado:
+        return limpos
+    parado = isinstance(base, dict) and all(v == _limpar_campo_cliente(c, base.get(c)) for c, v in enviado.items())
+    if parado or not any(enviado.values()):
+        return {c: v for c, v in limpos.items() if c not in CAMPOS_ENDERECO}
+    return limpos
+
+
 def salvar_cliente(cpf, dados, usuario, pdv=''):
     """[Início da venda.RF002 (novo cliente) / RF003] Cria ou atualiza, guardando o anterior.
 
+    ``dados['endereco_base']`` (opcional): o endereço que a tela mostrou — ver ``_sem_endereco_velho``.
     Devolve ``(cliente, criado, quantos_campos_mudaram)``.
     """
     from .models import Cliente
     cpf = so_digitos(cpf)
-    limpos = {}
-    for campo, _ in CAMPOS_CLIENTE:
-        if campo in dados:
-            valor = str(dados.get(campo) or '').strip()
-            if campo == 'telefone':
-                valor = so_digitos(valor)[:13]
-            elif campo == 'cep':
-                valor = so_digitos(valor)[:8]
-            elif campo == 'uf':
-                valor = valor.upper()[:2]
-            limpos[campo] = valor[:Cliente._meta.get_field(campo).max_length]
+    limpos = {campo: _limpar_campo_cliente(campo, dados.get(campo)) for campo, _ in CAMPOS_CLIENTE if campo in dados}
     with transaction.atomic():
         cliente = Cliente.objects.select_for_update().filter(cpf=cpf).first()
         if cliente is None:
             cliente = Cliente.objects.create(cpf=cpf, criado_por=usuario, **limpos)
             return cliente, True, 0
+        limpos = _sem_endereco_velho(limpos, dados.get('endereco_base'))
         mudancas = [(campo, rotulo, getattr(cliente, campo), limpos[campo])
                     for campo, rotulo in CAMPOS_CLIENTE if campo in limpos and getattr(cliente, campo) != limpos[campo]]
         if not mudancas:
@@ -858,7 +880,7 @@ def registrar_venda(dados, usuario, loja, vendedor=None, exige_instalacao=True):
         raise VendaInvalida(erros)
 
     with transaction.atomic():
-        cliente, _criado, _ = salvar_cliente(cpf, {k: c.get(k) for k, _r in CAMPOS_CLIENTE if k in c},
+        cliente, _criado, _ = salvar_cliente(cpf, {k: c.get(k) for k in [*dict(CAMPOS_CLIENTE), 'endereco_base'] if k in c},
                                              usuario, pdv=loja.name if loja else '')
         venda = Venda.objects.create(
             loja=loja, pdv_nome=loja.name if loja else '', vendedor=vendedor, created_by=usuario,

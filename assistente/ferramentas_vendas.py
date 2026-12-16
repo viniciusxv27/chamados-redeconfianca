@@ -152,7 +152,7 @@ def _ler_venda(user, args):
         linhas.append('Pagamento: ' + '; '.join(
             f'{p.get_forma_display()} {_moeda(p.valor)}' + (f' em {p.parcelas}x' if p.parcelas else '') for p in pagamentos))
     elif v.forma_pagamento:
-        linhas.append(f'Pagamento: {v.forma_pagamento}' + (f' em {v.parcelas}x' if v.parcelas else ''))
+        linhas.append(f'Pagamento: {v.get_forma_pagamento_display()}' + (f' em {v.parcelas}x' if v.parcelas else ''))
     if v.vivo_mais:
         linhas.append(f'Pago pelo Vivo+ ({v.vivo_mais_percentual or 0}%).')
     for p in v.produtos.all():

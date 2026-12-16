@@ -144,6 +144,11 @@ e valem tanto `<input>` quanto `<select>` (a tela da gestão usa select na UF).
         if (digitos(campo.value).length === 8) consultar();
     });
     campo.addEventListener('blur', consultar);
+    // Tela que preenche o CEP por script (cadastro já salvo): este CEP é conhecido — sair do campo não pode
+    // trocar a rua salva pela da base dos Correios.
+    campo.addEventListener('cep:conhecido', function () {
+        ultimo = digitos(campo.value); pedido++; impedir(''); dizer('');
+    });
 
     // Quem reabre o formulário já tem endereço: fica como está até mexer no
     // CEP, que é o que manda no endereço agora.

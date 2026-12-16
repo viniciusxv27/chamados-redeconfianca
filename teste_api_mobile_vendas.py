@@ -136,7 +136,7 @@ try:
     r = cv.get(f'{M}/vendas/{da_vera.pk}/')
     j = r.json()
     t('detalhe traz produto com SKU, cor e pagamento', j['produtos'][0]['sku'] == 'ZZSKU1'
-      and j['produtos'][0]['cor'] == 'Preto' and j['pagamentos'][0]['forma'] == 'Pix' and j['total'] == 1000.0, j)
+      and j['produtos'][0]['cor'] == 'Preto' and j['pagamentos'][0]['forma'] == 'Pix/Vivo Pay' and j['total'] == 1000.0, j)
     t('vendedora vê o histórico da própria venda', j['historico'] == [])
     t('o lançamento vem como evento do histórico (09/12/2026)', j['lancamento']['por'] == vera.get_full_name()
       and j['historico_por_campo'] == [], j.get('lancamento'))

@@ -39,10 +39,15 @@ class ItemPreco(models.Model):
 
 
 # Formas de pagamento da venda. CARTAO é o crédito: o nome ficou porque já está gravado nas vendas antigas.
-FORMAS_PAGAMENTO = [('CARTAO', 'Cartão de crédito'), ('DEBITO', 'Cartão de débito'), ('PIX', 'Pix'), ('DINHEIRO', 'Dinheiro'),
+# PIX vale os dois desde 15/12/2026 ("Pix/Vivo Pay": a tabela de preços já trata os dois na mesma coluna). VIVO_PAY
+# fica só para as vendas gravadas antes e para o app ainda não atualizado — não é mais oferecido.
+FORMAS_PAGAMENTO = [('CARTAO', 'Cartão de crédito'), ('DEBITO', 'Cartão de débito'), ('PIX', 'Pix/Vivo Pay'), ('DINHEIRO', 'Dinheiro'),
                     ('VIVO_PAY', 'Vivo Pay'), ('AGORACRED', 'Agora Cred')]
-ICONES_PAGAMENTO = {'CARTAO': 'fa-credit-card', 'DEBITO': 'fa-credit-card', 'PIX': 'fa-qrcode', 'DINHEIRO': 'fa-money-bill-wave',
-                    'VIVO_PAY': 'fa-mobile-screen', 'AGORACRED': 'fa-handshake', 'MISTO': 'fa-wallet'}
+FORMAS_PARA_ESCOLHER = [f for f in FORMAS_PAGAMENTO if f[0] != 'VIVO_PAY']
+# Com o estilo junto: o Pix é da família de marcas (fab).
+ICONES_PAGAMENTO = {'CARTAO': 'fas fa-credit-card', 'DEBITO': 'fas fa-credit-card', 'PIX': 'fab fa-pix',
+                    'DINHEIRO': 'fas fa-money-bill-wave', 'VIVO_PAY': 'fas fa-mobile-screen',
+                    'AGORACRED': 'fas fa-handshake', 'MISTO': 'fas fa-wallet'}
 
 
 class Venda(models.Model):
@@ -121,7 +126,7 @@ class Venda(models.Model):
 
     @property
     def icone_pagamento(self):
-        return ICONES_PAGAMENTO.get(self.forma_pagamento, 'fa-credit-card')
+        return ICONES_PAGAMENTO.get(self.forma_pagamento, 'fas fa-credit-card')
 
     @property
     def total_produtos(self):
@@ -156,7 +161,7 @@ class PagamentoVenda(models.Model):
 
     @property
     def icone(self):
-        return ICONES_PAGAMENTO.get(self.forma, 'fa-credit-card')
+        return ICONES_PAGAMENTO.get(self.forma, 'fas fa-credit-card')
 
     def __str__(self):
         return f'{self.get_forma_display()} {self.valor}'

@@ -18,6 +18,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -25,9 +26,9 @@ from openpyxl.utils import get_column_letter
 
 from users.models import Sector, User
 
-from . import cnpj, edicao, slv
-from .models import (FORMAS_PAGAMENTO, SEGMENTACOES, Cliente, ConfiguracaoVendas, ImportacaoPrecos, ItemPreco, Plano,
-                     PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico,
+from . import bundles, cnpj, edicao, slv
+from .models import (FORMAS_PAGAMENTO, FORMAS_PARA_ESCOLHER, SEGMENTACOES, BundleCampanha, Cliente, ConfiguracaoVendas,
+                     ImportacaoPrecos, ItemPreco, Plano, PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico,
                      VerificacaoD1)
 from .permissions import exige, is_superadmin, pode, ve_rede, vendas_do_usuario
 from .clientes import buscar_historico
@@ -374,7 +375,10 @@ def venda_editar(request, pk):
         'lojas': Sector.objects.all().order_by('name'), 'vendedores': vendedores,
         'planos': Plano.objects.all().order_by('segmentacao', 'nome'),
         'tipos_servico': VendaServico.TIPOS, 'operadoras': VendaServico.OPERADORAS,
-        'formas': FORMAS_PAGAMENTO, 'comprovantes': Venda.COMPROVANTE_CHOICES,
+        # "Vivo Pay" separado só aparece na venda que já foi gravada com ele.
+        'formas': (FORMAS_PAGAMENTO if any(pg['forma'] == 'VIVO_PAY' for pg in edicao.pagamentos_atuais(venda))
+                   else FORMAS_PARA_ESCOLHER),
+        'comprovantes': Venda.COMPROVANTE_CHOICES,
         'bloqueios_exclusao': edicao.ligacoes_que_impedem(venda),
         'recebiveis': _recebiveis_da_venda(venda),
         # Inclusão de produto (11/11/2026): o preço sugerido segue a segmentação do cliente, como na venda nova.
@@ -596,6 +600,9 @@ def _venda_form_context(request):
         'lojas': _lojas_do_vendedor(request.user),
         'vendedores': (User.objects.filter(is_active=True).order_by('first_name', 'last_name')
                        if pode(request.user, 'vendas.lancar_outros') else []),
+        # Campanha em conferência não aparece na venda: o SUPERADMIN é lembrado de publicar.
+        'bundles_em_conferencia': (BundleCampanha.objects.filter(status=BundleCampanha.RASCUNHO).count()
+                                   if is_superadmin(request.user) else 0),
         'slv': {
             'planos': planos, 'adicionais': adicionais,
             'segmentacoes': SEGMENTACOES, 'tipos_servico': VendaServico.TIPOS,
@@ -1106,6 +1113,12 @@ def precos_buscar(request):
     com_serial = slv.categorias_com_serial()
     results = [item_json(it, request.GET.get('segmentacao', ''), request.GET.get('grupamento', ''),
                          request.GET.get('condicao', ''), com_serial, q) for it in qs]
+    # Na busca da venda, o aparelho que libera bundle já vem marcado (vendas/bundles.py).
+    campanhas = bundles.vigentes()
+    if campanhas:
+        por_item = {it.id: it for it in qs}
+        for r in results:
+            r['ofertas'] = sum(len(o.get('itens') or []) for _c, o, _g, _v in bundles.ofertas_para(por_item[r['id']], campanhas))
     return JsonResponse({'results': results})
 
 
@@ -1162,6 +1175,7 @@ def _plano_pelo_nome(nome):
 
 
 @login_required
+@never_cache
 def api_cliente(request):
     """[Início da venda.RF002/RF004] Busca pelo CPF (qualquer formato) + pré-análise.
 

@@ -137,7 +137,8 @@
                 <p class="text-[11px] text-gray-500"><a href="{% url 'vendas:precos' %}" target="_blank" rel="noopener" class="float-right ml-2 font-semibold text-purple-700 hover:underline"><i class="fas fa-tags mr-1"></i>Tabela de preços</a><i class="fas fa-circle-info mr-1"></i>Busque por palavras, em qualquer ordem (ex.: galaxy a15 128). O catálogo inteiro aparece na busca. Cada peça é um item, com o seu IMEI — dois aparelhos iguais são dois itens. Produto que não está no estoque físico: marque <strong>Prateleira infinita</strong> no item.</p>
                 <div id="vdProdutos" class="space-y-3"></div>
                 {% comment %}Bundles (14/12/2026): o acessório da campanha sai pelo preço do bundle com o aparelho da venda.{% endcomment %}
-                <div id="vdBundles" class="hidden vd-entra rounded-xl border border-purple-200 bg-gradient-to-br from-purple-50 to-pink-50 p-4"></div>
+                <section id="vdBundles" aria-label="Ofertas para o aparelho da venda" class="hidden vd-entra rounded-xl border-2 border-purple-300 bg-purple-50 p-4 scroll-mt-24"></section>
+                {% if bundles_em_conferencia %}<p class="text-[11px] text-amber-700"><i class="fas fa-gift mr-1"></i>{{ bundles_em_conferencia }} campanha{{ bundles_em_conferencia|pluralize }} de bundle em conferência: só vira{{ bundles_em_conferencia|pluralize:",m" }} oferta nesta tela depois de publicar. <a href="{% url 'vendas:bundles' %}" class="font-semibold underline">Abrir Bundle</a></p>{% endif %}
                 <button type="button" id="vdMaisProduto" class="hidden w-full py-2.5 rounded-xl border-2 border-dashed border-purple-200 text-sm font-semibold text-purple-700 hover:bg-purple-50 hover:border-purple-300 transition-colors">
                     <i class="fas fa-plus mr-1.5"></i>Adicionar outro produto
                 </button>
@@ -150,7 +151,7 @@
                     <div id="vdPagtos" class="space-y-3"></div>
                     <div id="vdDescontoPix" class="hidden mt-3 rounded-lg bg-emerald-50 border border-emerald-100 p-3">
                         <div class="flex flex-wrap items-center gap-3">
-                            <label class="vd-rotulo !mb-0" for="vdDescontoPixValor"><i class="fas fa-tag mr-1"></i>Desconto no Pix (R$)</label>
+                            <label class="vd-rotulo !mb-0" for="vdDescontoPixValor"><i class="fas fa-tag mr-1"></i>Desconto no Pix/Vivo Pay (R$)</label>
                             <input id="vdDescontoPixValor" class="vd-campo !py-1.5 w-32 text-right tabular font-semibold" inputmode="decimal" autocomplete="off" placeholder="0,00">
                             <span id="vdDescontoPixInfo" class="text-xs text-emerald-800 tabular"></span>
                         </div>
@@ -333,7 +334,7 @@
     async function buscarCliente(d) {
         avisar('<i class="fas fa-circle-notch fa-spin mr-1"></i>Buscando o cliente…');
         let j;
-        try { j = await pedir(URL.cliente + '?cpf=' + d); }
+        try { j = await pedir(URL.cliente + '?cpf=' + d, {cache: 'no-store'}); }
         catch (err) { ultimoCpf = ''; avisar('Não deu para buscar o cliente agora — apague um número e digite de novo.', 'text-amber-700'); return; }
         if (!j.ok) { avisar(esc(j.erro), 'text-red-600'); return; }
         if (j.encontrado) {
@@ -342,7 +343,8 @@
             const c = j.cliente;
             $('vdConfirmaOrigem').innerHTML = (c.origem === 'VIVOGO' ? '<i class="fas fa-database mr-1"></i>Base do Vivo GO' : '<i class="fas fa-user-check mr-1"></i>Cadastro do portal') +
                 (c.ultima_compra ? ' · última compra ' + esc(c.ultima_compra) + (c.pdv_ultimo ? ' em ' + esc(c.pdv_ultimo) : '') : '') +
-                (c.qtd_vendas ? ' · ' + c.qtd_vendas + ' venda(s)' : '');
+                (c.qtd_vendas ? ' · ' + c.qtd_vendas + ' venda(s)' : '') +
+                '<span class="block mt-0.5"><i class="fas fa-location-dot mr-1"></i>' + (enderecoTexto(c) ? 'Último endereço: ' + esc(enderecoTexto(c)) : 'Sem endereço no cadastro') + '</span>';
             avisar('<i class="fas fa-circle-check text-emerald-600 mr-1"></i>' + (d.length === 14 ? 'CNPJ ' : 'CPF ') + esc(j.cliente.cpf_formatado) + ' — confira o nome.', 'text-gray-600');
         } else {
             estado.cliente = {cpf: d, cpf_formatado: j.cpf_formatado}; estado.novo = true;
@@ -367,6 +369,7 @@
             if (k === 'telefone') v = mascaraTel(v); if (k === 'cep' && v.length === 8) v = v.slice(0, 5) + '-' + v.slice(5);
             el.value = v;
         });
+        $('vdCep').dispatchEvent(new Event('cep:conhecido'));
         const ativa = !e.situacao || e.situacao.toUpperCase() === 'ATIVA';
         avisar(ativa ? '<i class="fas fa-building text-purple-600 mr-1"></i>Empresa nova — dados preenchidos pela Receita (' + esc(j.fonte) + '). Confira e cadastre.'
                      : '<i class="fas fa-triangle-exclamation mr-1"></i>Atenção: na Receita este CNPJ está <strong>' + esc(e.situacao) + '</strong>. Confira antes de vender.',
@@ -384,20 +387,39 @@
 
     const CAMPOS = {nome: 'vdNome', telefone: 'vdTelefone', cep: 'vdCep', logradouro: 'vdLogradouro', numero: 'vdNumero',
                     complemento: 'vdComplemento', bairro: 'vdBairro', cidade: 'vdCidade', uf: 'vdUf'};
-    function abrirDados(novo) {
-        const c = estado.cliente || {};
+    const CAMPOS_ENDERECO = ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
+    function enderecoTexto(c) {
+        const cep = so(c.cep);
+        return [[c.logradouro, c.numero].filter(Boolean).join(', '), c.complemento, c.bairro, [c.cidade, c.uf].filter(Boolean).join('/'),
+                cep.length === 8 ? 'CEP ' + cep.slice(0, 5) + '-' + cep.slice(5) : ''].filter(Boolean).join(' · ');
+    }
+    // O cadastro guarda um endereço só, o último. A tela lembra o que mostrou (base): o servidor só grava o endereço
+    // se o vendedor mexeu nele, para uma tela aberta há tempo não voltar um endereço velho por cima do novo.
+    function preencherCliente(c) {
         Object.entries(CAMPOS).forEach(function ([k, id]) {
             let v = c[k] || ''; if (k === 'telefone') v = mascaraTel(v); if (k === 'cep' && v.length === 8) v = v.slice(0, 5) + '-' + v.slice(5);
             $(id).value = v;
         });
+        estado.endereco_base = {}; CAMPOS_ENDERECO.forEach(function (k) { estado.endereco_base[k] = c[k] || ''; });
+        if (!c.cep || c.logradouro) $('vdCep').dispatchEvent(new Event('cep:conhecido'));
+    }
+    // CEP novo = outro lugar: o número e o complemento do endereço antigo saem junto.
+    $('vdCep').addEventListener('input', function () {
+        const d = so(this.value), base = estado.endereco_base || {};
+        if (d.length !== 8 || !base.cep || d === so(base.cep)) return;
+        ['numero', 'complemento'].forEach(function (k) { const el = $(CAMPOS[k]); if (base[k] && el.value.trim() === base[k]) el.value = ''; });
+    });
+    function abrirDados(novo) {
+        preencherCliente(estado.cliente || {});
         $('vdNome').readOnly = !novo;
-        $('vdDadosTitulo').textContent = novo ? 'Cadastro do novo cliente' : 'Telefone e endereço (edite se mudou)';
+        $('vdDadosTitulo').textContent = novo ? 'Cadastro do novo cliente' : 'Telefone e último endereço cadastrado (edite se mudou)';
         $('vdSalvarCliente').innerHTML = novo ? '<i class="fas fa-user-plus mr-1"></i>Cadastrar cliente' : '<i class="fas fa-floppy-disk mr-1"></i>Salvar alterações';
-        $('vdClienteNota').textContent = novo ? 'Nome obrigatório. O CEP preenche o endereço.' : 'O dado anterior fica guardado no histórico, com data, vendedor e PDV.';
+        $('vdClienteNota').textContent = novo ? 'Nome obrigatório. O CEP preenche o endereço.' : 'O que você mudar vira o cadastro do cliente, também ao confirmar a venda. O anterior fica no histórico.';
         $('vdDadosCliente').classList.remove('hidden');
         if (novo) $('vdNome').focus();
     }
-    function dadosDoForm() { const d = {cpf: estado.cliente.cpf}; Object.entries(CAMPOS).forEach(function ([k, id]) { d[k] = $(id).value.trim(); }); return d; }
+    function dadosDoForm() { const d = {cpf: estado.cliente.cpf}; Object.entries(CAMPOS).forEach(function ([k, id]) { d[k] = $(id).value.trim(); });
+        d.endereco_base = estado.endereco_base || null; return d; }
     $('vdSalvarCliente').addEventListener('click', async function () {
         const d = dadosDoForm();
         if (!d.nome) { $('vdNome').classList.add('vd-erro'); return; }
@@ -409,6 +431,7 @@
         b.disabled = false;
         if (!j.ok) { $('vdClienteNota').innerHTML = '<span class="text-red-600">' + esc(j.erro) + '</span>'; return; }
         estado.cliente = Object.assign({}, estado.cliente, j.cliente);
+        preencherCliente(estado.cliente);
         $('vdClienteNota').innerHTML = '<span class="text-emerald-700"><i class="fas fa-check mr-1"></i>' +
             (j.criado ? 'Cliente cadastrado.' : (j.mudou ? j.mudou + ' dado(s) atualizado(s); o anterior foi para o histórico.' : 'Nada mudou.')) + '</span>';
         if (estado.novo) { estado.novo = false; estado.cliente.pre = {vazio: true, plano: null, compras: []}; confirmarCliente(); abrirDados(false); }
@@ -500,6 +523,7 @@
                     (r.sku_digitado ? '<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-semibold mr-1">SKU ' + esc(r.sku) + (r.cor ? ' · ' + esc(r.cor) : '') + '</span>' : '') +
                     esc(r.categoria_slv) + ' · ' + esc(r.tipo || r.categoria) + (r.fabricante ? ' · ' + esc(r.fabricante) : '') +
                     (r.portfolio && r.portfolio !== 'In' ? ' · <span class="text-amber-600">' + esc(r.portfolio) + '</span>' : '') +
+                    (r.ofertas ? ' · <span class="font-semibold text-emerald-700"><i class="fas fa-gift mr-0.5"></i>' + r.ofertas + (r.ofertas === 1 ? ' oferta' : ' ofertas') + ' de bundle</span>' : '') +
                     (r.grupos && r.grupos.length ? ' · <span class="text-purple-600">' + r.grupos.length + ' grupos de plano</span>' : '') + '</span></span>' +
                     '<span class="text-right whitespace-nowrap"><span class="block text-sm font-semibold text-gray-900 tabular">' + (r.valor_sugerido ? brl(r.valor_sugerido) : '—') + '</span>' +
                     '<span class="block text-[10px] text-gray-400">' + esc(r.regra) + '</span></span></button>';
@@ -568,7 +592,7 @@
         if (!ids.length) { bundles.porAparelho = {}; desenharBundles(); return; }
         let j;
         try { j = await pedir(URL.bundles + '?ids=' + Array.from(new Set(ids)).join(',') + '&segmentacao=' + segCliente()); }
-        catch (err) { return; }
+        catch (err) { bundles.chave = null; return; }     // tenta de novo na próxima mudança
         if (chave !== bundles.chave) return;     // o carrinho mudou enquanto buscava
         bundles.porAparelho = j.results || {};
         desenharBundles();
@@ -579,36 +603,46 @@
         aparelhosDoCarrinho().forEach(function (a) {
             (bundles.porAparelho[a.preco_id] || []).forEach(function (s) {
                 const oferta = s.campanha_id + ':' + s.oferta_id, k = oferta + ':' + s.preco_id;
-                if (!vistas[k]) { vistas[k] = {s: s, aparelhos: 0, oferta: oferta}; saida.push(vistas[k]); }
+                if (!vistas[k]) { vistas[k] = {s: s, aparelhos: 0, oferta: oferta, com: []}; saida.push(vistas[k]); }
                 vistas[k].aparelhos += 1;
+                if (vistas[k].com.indexOf(a.nome) < 0) vistas[k].com.push(a.nome);
                 if (Number(s.valor) < Number(vistas[k].s.valor)) vistas[k].s = s;
             });
         });
         const usados = {};
         estado.produtos.forEach(function (p) { if (p.bundle) { const o = p.bundle.campanha_id + ':' + p.bundle.oferta_id; usados[o] = (usados[o] || 0) + 1; } });
         return saida.filter(function (x) { return (usados[x.oferta] || 0) < x.aparelhos; })
-            .map(function (x) { return x.s; })
+            .map(function (x) { return Object.assign({com: x.com}, x.s); })
             .sort(function (a, b) { return Number(a.valor) - Number(b.valor); });
+    }
+    // "31/12/2026": falta 3 dias ou menos?
+    function terminaLogo(ate) {
+        const d = String(ate || '').split('/'); if (d.length !== 3) return false;
+        return (new Date(d[2], d[1] - 1, d[0], 23, 59) - new Date()) / 86400000 <= 4;
     }
     function desenharBundles() {
         const caixa = $('vdBundles'), lista = sugestoesDisponiveis();
         caixa.classList.toggle('hidden', !lista.length);
         if (!lista.length) { caixa.innerHTML = ''; return; }
         const LIMITE = 6, mostrar = bundles.aberto ? lista : lista.slice(0, LIMITE);
-        caixa.innerHTML = '<div class="flex items-center gap-2 mb-3"><span class="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><i class="fas fa-gift"></i></span>' +
-            '<div class="min-w-0"><p class="text-sm font-semibold text-gray-900">Bundle disponível para este aparelho</p>' +
-            '<p class="text-[11px] text-gray-600">Ofereça ao cliente: o acessório sai por este preço comprando junto (um por aparelho).</p></div></div>' +
+        const nomes = []; lista.forEach(function (s) { s.com.forEach(function (n) { if (nomes.indexOf(n) < 0) nomes.push(n); }); });
+        caixa.innerHTML = '<div class="flex items-start gap-3 mb-3"><span class="w-10 h-10 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><i class="fas fa-gift"></i></span>' +
+            '<div class="min-w-0 flex-1"><p class="text-base font-bold text-gray-900">' + (lista.length === 1 ? '1 oferta' : lista.length + ' ofertas') + ' para oferecer ao cliente</p>' +
+            '<p class="text-xs text-gray-600">Comprando junto com <strong>' + nomes.map(esc).join('</strong> ou <strong>') + '</strong>. Vale um de cada oferta por aparelho.</p></div></div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' + mostrar.map(function (s, i) {
-                const de = Number(s.de) || Number(s.tabela) || 0;
-                return '<div class="rounded-lg bg-white border border-purple-100 p-3 flex items-center gap-3">' +
-                    '<div class="min-w-0 flex-1"><p class="text-sm font-medium text-gray-900 truncate" title="' + esc(s.nome) + '">' + esc(s.nome) + '</p>' +
-                    '<p class="text-[11px] text-gray-500 truncate">' + esc(s.campanha) + ' · até ' + esc(s.ate) + '</p>' +
-                    '<p class="mt-0.5"><span class="text-base font-bold text-purple-700 tabular">' + brl(s.valor) + '</span>' +
-                    (de > Number(s.valor) ? ' <span class="text-[11px] text-gray-400 line-through tabular">' + brl(de) + '</span>' : '') + '</p></div>' +
-                    '<button type="button" class="shrink-0 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold" data-bundle="' + i + '"><i class="fas fa-plus mr-1"></i>Adicionar</button></div>';
+                const valor = Number(s.valor), de = Number(s.de) || Number(s.tabela) || 0, economia = de - valor;
+                return '<article class="rounded-lg bg-white border border-purple-200 p-3 flex flex-col gap-2">' +
+                    '<div class="flex items-start justify-between gap-2"><p class="text-sm font-semibold text-gray-900 min-w-0">' + esc(s.nome) + '</p>' +
+                    (economia > 0 ? '<span class="shrink-0 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">-' + Math.round(economia / de * 100) + '%</span>' : '') + '</div>' +
+                    '<div><p class="flex flex-wrap items-baseline gap-x-2"><span class="text-xl font-bold text-purple-700 tabular">' + brl(valor) + '</span>' +
+                    (economia > 0 ? '<span class="text-xs text-gray-500 line-through tabular">' + brl(de) + '</span>' : '') + '</p>' +
+                    (economia > 0 ? '<p class="text-xs font-semibold text-emerald-700 tabular">O cliente economiza ' + brl(economia) + '</p>' : '') + '</div>' +
+                    '<div class="mt-auto flex items-end justify-between gap-2"><p class="text-[11px] text-gray-500 min-w-0">' + esc(s.campanha) + (nomes.length > 1 ? ' · com ' + s.com.map(esc).join(' ou ') : '') +
+                    '<span class="block ' + (terminaLogo(s.ate) ? 'text-amber-700 font-semibold' : '') + '"><i class="far fa-calendar mr-1"></i>Válida até ' + esc(s.ate) + '</span></p>' +
+                    '<button type="button" class="shrink-0 px-3 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold" aria-label="Adicionar ' + esc(s.nome).replace(/"/g, '&quot;') + ' à venda" data-bundle="' + i + '"><i class="fas fa-plus mr-1"></i>Adicionar</button></div></article>';
             }).join('') + '</div>' +
-            (lista.length > LIMITE ? '<button type="button" class="mt-2 text-xs font-semibold text-purple-700 hover:underline" data-bundle-mais="1">' +
-                (bundles.aberto ? 'Mostrar menos' : 'Ver todos os ' + lista.length + ' acessórios') + '</button>' : '');
+            (lista.length > LIMITE ? '<button type="button" class="mt-3 text-xs font-semibold text-purple-700 hover:underline" data-bundle-mais="1">' +
+                (bundles.aberto ? 'Mostrar menos' : 'Ver todas as ' + lista.length + ' ofertas') + '</button>' : '');
         caixa._lista = mostrar;
     }
     $('vdBundles').addEventListener('click', function (e) {
@@ -765,8 +799,8 @@
     // ── Pagamento: uma ou mais partes (Pix + cartão, vários cartões). A última parte sem valor fica com o restante.
     const OPC_PARCELAS = '<option value="">Escolha…</option>' + Array.from({length: 21}, function (_, k) { const n = k + 1;
         return '<option value="' + n + '">' + (n === 1 ? 'À vista (1x)' : n + 'x') + '</option>'; }).join('');
-    const FORMAS = [['CARTAO', 'Crédito', 'fa-credit-card'], ['DEBITO', 'Débito', 'fa-credit-card'], ['PIX', 'Pix', 'fa-qrcode'],
-                    ['DINHEIRO', 'Dinheiro', 'fa-money-bill-wave'], ['VIVO_PAY', 'Vivo Pay', 'fa-mobile-screen'], ['AGORACRED', 'Agora Cred', 'fa-handshake']];
+    const FORMAS = [['CARTAO', 'Crédito', 'fas fa-credit-card'], ['DEBITO', 'Débito', 'fas fa-credit-card'], ['PIX', 'Pix/Vivo Pay', 'fab fa-pix'],
+                    ['DINHEIRO', 'Dinheiro', 'fas fa-money-bill-wave'], ['AGORACRED', 'Agora Cred', 'fas fa-handshake']];
     const NOME_FORMA = {}; FORMAS.forEach(function (f) { NOME_FORMA[f[0]] = f[1]; });
     const usaMaquininha = function (forma) { return forma === 'CARTAO' || forma === 'DEBITO'; };
     function centavos(v) { return Math.round((v || 0) * 100); }
@@ -785,7 +819,7 @@
                 '<div class="flex flex-wrap items-center gap-2">' +
                 (varios ? '<span class="text-xs font-semibold text-gray-500 w-16">' + esc(titulo) + '</span>' : '') +
                 FORMAS.map(function (f) {
-                    return '<label><input type="radio" name="vdForma' + i + '" value="' + f[0] + '" class="sr-only" data-pg-forma' + (pg.forma === f[0] ? ' checked' : '') + '><span class="vd-chip"><i class="fas ' + f[2] + '"></i>' + f[1] + '</span></label>';
+                    return '<label><input type="radio" name="vdForma' + i + '" value="' + f[0] + '" class="sr-only" data-pg-forma' + (pg.forma === f[0] ? ' checked' : '') + '><span class="vd-chip"><i class="' + f[2] + '"></i>' + f[1] + '</span></label>';
                 }).join('') +
                 (varios ? '<div class="ml-auto flex items-center gap-2"><label class="sr-only" for="vdPgValor' + i + '">Valor</label>' +
                     '<input id="vdPgValor' + i + '" class="vd-campo !py-1.5 w-32 text-right tabular font-semibold' + (auto ? ' text-gray-500' : '') + '" inputmode="decimal" data-pg-valor value="' + moeda(valorDe(pg, i)) + '"' +
@@ -833,9 +867,9 @@
     function sincronizarCondicao() {
         // O preço do aparelho segue o pagamento: tudo no Pix → coluna do Pix; com cartão → a coluna da maior parcela.
         const cartoes = estado.pagamentos.filter(function (pg) { return pg.forma === 'CARTAO'; });
-        // A coluna "PIX e Vivo Pay" vale quando tudo é Pix ou Vivo Pay; dinheiro, débito e Agora Cred ficam no preço.
+        // A coluna "PIX e Vivo Pay" vale quando tudo é Pix/Vivo Pay; dinheiro, débito e Agora Cred ficam no preço.
         const escolhidas = estado.pagamentos.map(function (pg) { return pg.forma; }).filter(Boolean);
-        const forma = cartoes.length ? 'CARTAO' : (!escolhidas.length ? '' : (escolhidas.every(function (f) { return f === 'PIX' || f === 'VIVO_PAY'; }) ? 'PIX' : 'OUTRA'));
+        const forma = cartoes.length ? 'CARTAO' : (!escolhidas.length ? '' : (escolhidas.every(function (f) { return f === 'PIX'; }) ? 'PIX' : 'OUTRA'));
         const parc = cartoes.reduce(function (m, pg) { return Math.max(m, Number(pg.parcelas) || 0); }, 0);
         const mudouForma = forma !== estado.forma, mudouParc = String(parc || '') !== String(estado.parcelas || '');
         estado.forma = forma; estado.parcelas = parc ? String(parc) : '';
