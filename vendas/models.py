@@ -153,6 +153,8 @@ class PagamentoVenda(models.Model):
     valor = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Valor')
     nsu = models.CharField(max_length=30, blank=True, default='', verbose_name='NSU do cartão')
     parcelas = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='Parcelas no cartão')
+    # Agora Cred e Vivo Pay são crédito contratado: o número do contrato é o que concilia (15/12/2026).
+    contrato = models.CharField(max_length=40, blank=True, default='', db_default='', verbose_name='Número do contrato')
 
     class Meta:
         ordering = ['venda', 'ordem']

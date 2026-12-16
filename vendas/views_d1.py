@@ -288,7 +288,8 @@ def api_venda(request, pk):
         'lancada_por': _pessoa(venda.created_by), 'vendedor_id': venda.vendedor_id,
         'telefone': venda.cliente_telefone, 'tipo_venda': venda.tipo_venda, 'observacao': venda.observacao,
         'comprovante': venda.get_comprovante_fiscal_display() if venda.comprovante_fiscal else '',
-        'pagamentos': [{'forma': p.get_forma_display(), 'valor': float(p.valor), 'nsu': p.nsu, 'parcelas': p.parcelas}
+        'pagamentos': [{'forma': p.get_forma_display(), 'valor': float(p.valor), 'nsu': p.nsu, 'parcelas': p.parcelas,
+                        'contrato': p.contrato}
                        for p in venda.pagamentos.all()],
         'produtos': [{'ref': f'P{p.pk}', 'nome': p.nome_produto, 'pilar': PILAR_PRODUTO.get(p.categoria_slv, 'Produto'),
                       'qtde': p.qtde, 'valor': float(p.valor_venda or 0), 'total': float(p.valor_total),

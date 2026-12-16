@@ -73,10 +73,12 @@ def versao(venda):
 
 def pagamentos_atuais(venda):
     """As partes do pagamento como dicionários. Venda antiga, de antes de PagamentoVenda, vira uma parte só."""
-    linhas = [{'forma': pg.forma, 'valor': pg.valor, 'nsu': pg.nsu or '', 'parcelas': pg.parcelas}
+    linhas = [{'forma': pg.forma, 'valor': pg.valor, 'nsu': pg.nsu or '', 'parcelas': pg.parcelas,
+               'contrato': pg.contrato or ''}
               for pg in venda.pagamentos.all().order_by('ordem', 'id')]
     if not linhas and venda.forma_pagamento in slv.FORMAS_VALIDAS and venda.pk:
-        linhas = [{'forma': venda.forma_pagamento, 'valor': venda.total, 'nsu': venda.nsu or '', 'parcelas': venda.parcelas}]
+        linhas = [{'forma': venda.forma_pagamento, 'valor': venda.total, 'nsu': venda.nsu or '', 'parcelas': venda.parcelas,
+                   'contrato': ''}]
     return linhas
 
 
@@ -88,7 +90,8 @@ def _normal(pg):
         parcelas = -1
     nsu = re.sub(r'[^0-9A-Za-z]', '', str(pg.get('nsu') or '')).upper()[:30]
     return (forma, slv.dinheiro(pg.get('valor')), nsu if forma in slv.FORMAS_COM_NSU else '',
-            parcelas if forma == 'CARTAO' else None)
+            parcelas if forma == 'CARTAO' else None,
+            slv.limpar_contrato(pg.get('contrato')) if forma in slv.FORMAS_COM_CONTRATO else '')
 
 
 def _campo_dinheiro(valor):
@@ -104,7 +107,10 @@ def _resumo_pagamentos(pagamentos):
         parcelas = pg['parcelas'] if isinstance(pg, dict) else pg.parcelas
         from .models import FORMAS_PAGAMENTO
         texto = f'{dict(FORMAS_PAGAMENTO).get(forma, forma)} {_brl(valor)}'
+        contrato = pg.get('contrato') if isinstance(pg, dict) else pg.contrato
         detalhes = [f'NSU {nsu}'] if nsu else []
+        if contrato:
+            detalhes.append(f'contrato {contrato}')
         if parcelas:
             detalhes.append('à vista' if parcelas == 1 else f'{parcelas}x')
         partes.append(texto + (f' ({", ".join(detalhes)})' if detalhes else ''))
@@ -226,6 +232,7 @@ def formulario(venda, post=None):
             'valor': valor(k + 'valor', _campo_dinheiro(pg['valor']) if pg else ''),
             'nsu': valor(k + 'nsu', pg['nsu'] if pg else ''),
             'parcelas': valor(k + 'parcelas', str(pg['parcelas'] or '') if pg else ''),
+            'contrato': valor(k + 'contrato', pg['contrato'] if pg else ''),
         })
     return {'cab': cab, 'produtos': produtos, 'servicos': servicos, 'pagamentos': pagamentos,
             'total_pagamentos': len(pagamentos)}
@@ -434,9 +441,14 @@ def editar_venda(pk, post, usuario):
             forma = str(post.get(f'pg{n}_forma') or '').strip().upper()
             if forma:
                 brutos.append({'forma': forma, 'valor': post.get(f'pg{n}_valor'), 'nsu': post.get(f'pg{n}_nsu'),
-                               'parcelas': post.get(f'pg{n}_parcelas')})
+                               'parcelas': post.get(f'pg{n}_parcelas'), 'contrato': post.get(f'pg{n}_contrato') or ''})
         desconto_pix, pagamentos = ZERO, []
         atuais = pagamentos_atuais(venda)
+        if any(a['forma'] == 'AGORACRED' and not a['contrato'] for a in atuais):
+            # Venda de antes do campo (15/12/2026): mudar o valor dela não obriga a achar o contrato.
+            for b in brutos:
+                if not slv.limpar_contrato(b['contrato']):
+                    del b['contrato']
         todos_itens = itens + novos_p
         if todos_itens:
             desconto_pix = slv.aplicar_desconto_pix({'desconto_pix': post.get('desconto_pix'), 'pagamentos': brutos},

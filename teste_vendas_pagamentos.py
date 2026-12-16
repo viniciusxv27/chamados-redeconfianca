@@ -199,4 +199,61 @@ j = vender([{'forma': 'PIX', 'valor': '300'}], [{'preco_id': fone.id, 'prateleir
 t('marcado, eletrônico passa sem serial', j.get('ok'), j)
 t('capa segue sem serial, sem marcar nada', vender([{'forma': 'PIX', 'valor': '50'}]).get('ok'))
 
+print('número do contrato (15/12/2026)')
+t('Agora Cred pela tela exige o contrato', erro_com(vender([{'forma': 'AGORACRED', 'valor': '50', 'contrato': ''}]), 'Agora Cred: informe o número do contrato'))
+j = vender([{'forma': 'AGORACRED', 'valor': '50', 'contrato': ' ac-123 456 '}])
+agora = Venda.objects.get(pk=j['id'])
+t('Agora Cred grava o contrato', agora.pagamentos.get().contrato == 'AC-123456', j)
+j = vender([{'forma': 'PIX', 'valor': '50', 'contrato': 'vp9988'}])
+vp = Venda.objects.get(pk=j['id'])
+t('Pix/Vivo Pay grava o contrato', vp.pagamentos.get().contrato == 'VP9988', j)
+t('Pix comum passa sem contrato', vender([{'forma': 'PIX', 'valor': '50', 'contrato': ''}]).get('ok'))
+j = vender([{'forma': 'DINHEIRO', 'valor': '50', 'contrato': 'X123'}])
+t('dinheiro não guarda contrato', Venda.objects.get(pk=j['id']).pagamentos.get().contrato == '')
+j = vender([{'forma': 'DINHEIRO', 'valor': '20'}, {'forma': 'AGORACRED', 'valor': '30', 'contrato': ''}])
+t('com mais de um pagamento, diz qual é', erro_com(j, 'Pagamento 2 (Agora Cred): informe o número do contrato'), j)
+j = vender([{'forma': 'PIX', 'valor': '20', 'contrato': 'VP1111'}, {'forma': 'AGORACRED', 'valor': '30', 'contrato': 'AC2222'}])
+misto = Venda.objects.get(pk=j['id'])
+for v, textos in ((agora, ['Contrato AC-123456']), (misto, ['contrato VP1111', 'contrato AC2222'])):
+    h = cs.get(f'/vendas/{v.pk}/').content.decode()
+    t(f'detalhe mostra {textos}', all(x in h for x in textos))
+linhas = [dict(zip(vv._PRODUTO_HEADERS, r)) for r in vv._produto_rows(Venda.objects.filter(pk=misto.pk))]
+t('relatório traz os contratos', linhas[0]['Contrato (Vivo Pay/Agora Cred)'] == 'VP1111 + AC2222', linhas)
+
+
+def editar(v, **muda):
+    f = edicao.formulario(v)
+    post = {'versao': edicao.versao(v), **f['cab'], 'motivo': 'teste', 'total_pagamentos': f['total_pagamentos']}
+    post = {k: ('1' if x is True else '' if x in (False, None) else x) for k, x in post.items()}
+    for pg in f['pagamentos']:
+        post.update({f'pg{pg["n"]}_{c}': pg[c] for c in ('forma', 'valor', 'nsu', 'parcelas', 'contrato')})
+    for p in f['produtos']:
+        post.update({f'p{p["id"]}_{c}': ('1' if x is True else '' if x in (False, None) else x)
+                     for c, x in p.items() if c not in ('obj', 'id')})
+    post.update(muda)
+    try:
+        return edicao.editar_venda(v.pk, post, chefe)
+    except slv.VendaInvalida as e:
+        return e.erros
+
+
+from vendas import edicao
+h = cs.get(f'/vendas/{agora.pk}/editar/').content.decode()
+t('edição mostra o contrato', 'name="pg0_contrato"' in h and 'AC-123456' in h)
+r = editar(agora, pg0_contrato='AC-777777')
+t('edição troca o contrato', isinstance(r, int) and r > 0 and agora.pagamentos.get().contrato == 'AC-777777', r)
+agora.refresh_from_db()
+r = editar(agora, pg0_contrato='')
+t('edição não deixa apagar o contrato do Agora Cred', isinstance(r, list) and any('contrato' in e for e in r), r)
+j = vender([{'forma': 'AGORACRED', 'valor': '50'}])
+antiga = Venda.objects.get(pk=j['id'])
+t('app ainda sem o campo continua vendendo', j.get('ok') and antiga.pagamentos.get().contrato == '', j)
+r = editar(antiga, pg0_forma='DINHEIRO')
+t('venda antiga sem contrato continua editável', isinstance(r, int) and antiga.pagamentos.get().forma == 'DINHEIRO', r)
+
+print('card do plano atual')
+h = cs.get('/vendas/nova/').content.decode()
+t('o card "Plano que o cliente tem hoje" saiu', 'Plano que o cliente tem hoje' not in h and 'vdPaPlano' not in h and 'vdPlanoAnterior' not in h)
+t('o plano do cadastro continua na conta', 'plano_anterior: {id: planoAtual.id' in h)
+
 print(f'\n{ok} OK, {fail} falha(s)')

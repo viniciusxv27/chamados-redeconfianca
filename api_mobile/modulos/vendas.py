@@ -443,7 +443,8 @@ def venda(request, pk):
             'data_instalacao': s.data_instalacao.isoformat() if s.data_instalacao else None,
             'ordem': s.numero_ordem or None, 'd1_excluido': s.d1_excluido,
         } for s in v.servicos.all()],
-        'pagamentos': [{'forma': pg.get_forma_display(), 'valor': _num(pg.valor), 'parcelas': pg.parcelas}
+        'pagamentos': [{'forma': pg.get_forma_display(), 'valor': _num(pg.valor), 'parcelas': pg.parcelas,
+                        'contrato': pg.contrato or None}
                        for pg in v.pagamentos.all()],
         'historico': _historico(v) if ve_historico else None,
         # 09/12/2026: o histórico de cada campo (o valor do lançamento e cada troca) e o próprio lançamento.

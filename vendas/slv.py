@@ -453,6 +453,13 @@ def _brl(valor):
 
 FORMAS_VALIDAS = ('CARTAO', 'DEBITO', 'PIX', 'DINHEIRO', 'VIVO_PAY', 'AGORACRED')
 FORMAS_COM_NSU = ('CARTAO', 'DEBITO')      # passam na maquininha: o comprovante concilia com o extrato
+# Crédito contratado (15/12/2026). No Agora Cred o contrato é obrigatório; em "Pix/Vivo Pay" é opcional, porque a
+# opção vale os dois e o Pix comum não tem contrato.
+FORMAS_COM_CONTRATO = ('AGORACRED', 'PIX', 'VIVO_PAY')
+
+
+def limpar_contrato(valor):
+    return re.sub(r'[^0-9A-Za-z./-]', '', str(valor or '')).upper()[:40]
 
 
 def _tem_pix(dados):
@@ -498,7 +505,7 @@ def aplicar_desconto_pix(dados, itens, erros):
 
 
 def ler_pagamentos(dados, total, erros):
-    """As partes do pagamento: [{forma, valor, nsu, parcelas}], somando o total dos produtos.
+    """As partes do pagamento: [{forma, valor, nsu, parcelas, contrato}], somando o total dos produtos.
 
     A tela manda ``pagamentos``; quem ainda manda a forma única (``forma_pagamento``/``nsu``/
     ``parcelas``) vira um pagamento só, do valor inteiro.
@@ -506,7 +513,8 @@ def ler_pagamentos(dados, total, erros):
     brutos = dados.get('pagamentos')
     if not isinstance(brutos, list) or not brutos:
         brutos = [{'forma': dados.get('forma_pagamento') or '', 'valor': total,
-                   'nsu': dados.get('nsu'), 'parcelas': dados.get('parcelas')}] if dados.get('forma_pagamento') else []
+                   'nsu': dados.get('nsu'), 'parcelas': dados.get('parcelas'),
+                   **({'contrato': dados['contrato']} if 'contrato' in dados else {})}] if dados.get('forma_pagamento') else []
     if not brutos:
         erros.append('Escolha a forma de pagamento.')
         return []
@@ -521,7 +529,12 @@ def ler_pagamentos(dados, total, erros):
         if valor is None or valor <= 0:
             erros.append(f'{rotulo}: informe o valor.')
             continue
-        pg = {'forma': forma, 'valor': valor, 'nsu': '', 'parcelas': None}
+        pg = {'forma': forma, 'valor': valor, 'nsu': '', 'parcelas': None, 'contrato': ''}
+        if forma in FORMAS_COM_CONTRATO:
+            pg['contrato'] = limpar_contrato(b.get('contrato'))
+            # Só cobra de quem tem o campo: o app ainda não atualizado não manda "contrato" e continua vendendo.
+            if forma == 'AGORACRED' and 'contrato' in b and len(pg['contrato']) < 4:
+                erros.append((f'{rotulo} (Agora Cred)' if len(brutos) > 1 else 'Agora Cred') + ': informe o número do contrato.')
         if forma in FORMAS_COM_NSU:
             nome_forma = 'Cartão' if forma == 'CARTAO' else 'Débito'
             rotulo = f'{nome_forma} {sum(1 for x in saida if x["forma"] == forma) + 1}' if len(brutos) > 1 else nome_forma

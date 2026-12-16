@@ -103,16 +103,6 @@
 
             {# Pré-análise ([Início da venda.RF004]) #}
             <div id="vdPreAnalise" class="hidden vd-entra grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-
-            {# Plano anterior ([Início da venda.RF005]) #}
-            <div id="vdPlanoAnterior" class="hidden vd-entra rounded-xl border border-gray-200 p-4">
-                <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3"><i class="fas fa-sim-card mr-1"></i>Plano que o cliente tem hoje <span class="font-normal normal-case">(base do delta e do preço do aparelho)</span></p>
-                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    <div><label class="vd-rotulo">Segmentação</label><select id="vdPaSeg" class="vd-campo"><option value="">Sem plano</option></select></div>
-                    <div class="sm:col-span-2"><label class="vd-rotulo">Plano</label><select id="vdPaPlano" class="vd-campo"><option value="">—</option></select></div>
-                    <div><label class="vd-rotulo">Valor pago (R$)</label><input id="vdPaValor" class="vd-campo tabular text-right" inputmode="decimal" placeholder="0,00"></div>
-                </div>
-            </div>
         </div>
     </section>
 
@@ -263,7 +253,7 @@
     const PCT = Number(SLV.vivo_mais) || 0;
 
     const estado = { cliente: null, confirmado: false, novo: false, produtos: [], servicos: [], linhas: [], forma: '', vivoMais: false, parcelas: '', total: 0,
-        pagamentos: [{forma: '', valor: null, nsu: '', parcelas: ''}], desconto_pix: null };
+        pagamentos: [{forma: '', valor: null, nsu: '', parcelas: '', contrato: ''}], desconto_pix: null };
 
     // ── utilidades ─────────────────────────────────────────────────────
     const so = function (v) { return String(v || '').replace(/\D/g, ''); };
@@ -378,7 +368,7 @@
     }
     function limparCliente() {
         estado.cliente = null; estado.confirmado = false; ultimoCpf = '';
-        ['vdConfirma', 'vdDadosCliente', 'vdPreAnalise', 'vdPlanoAnterior'].forEach(function (id) { $(id).classList.add('hidden'); });
+        ['vdConfirma', 'vdDadosCliente', 'vdPreAnalise'].forEach(function (id) { $(id).classList.add('hidden'); });
         $('passoItens').classList.add('vd-bloqueado'); $('numCliente').classList.remove('vd-feito'); $('numCliente').textContent = '1';
         $('vdResumoCliente').textContent = 'sem cliente'; recalcular();
     }
@@ -442,7 +432,7 @@
         $('numCliente').classList.add('vd-feito'); $('numCliente').innerHTML = '<i class="fas fa-check"></i>';
         $('passoItens').classList.remove('vd-bloqueado');
         $('vdResumoCliente').textContent = estado.cliente.nome || '';
-        mostrarPreAnalise(); prepararPlanoAnterior();
+        mostrarPreAnalise(); lerPlanoAtual();
         estado.linhas = estado.cliente.telefone ? [so(estado.cliente.telefone)] : [];
         desenharLinhas(); recalcular();
     }
@@ -475,21 +465,18 @@
         sel.innerHTML = '<option value="">' + (vazio || '—') + '</option>' + SLV.planos.filter(function (p) { return !seg || p.segmentacao === seg; })
             .map(function (p) { return '<option value="' + p.id + '"' + (String(p.id) === String(escolhido) ? ' selected' : '') + '>' + esc(p.nome) + ' · ' + brl(p.valor) + '</option>'; }).join('');
     }
-    function prepararPlanoAnterior() {
+    // O plano que o cliente tem hoje vem do cadastro (15/12/2026: o card saiu da tela, confundia). Continua sendo a
+    // base do delta e da coluna de preço; na troca de plano e na migração o vendedor confirma ou corrige no serviço.
+    let planoAtual = {id: '', segmentacao: '', valor: null, nome: ''};
+    function lerPlanoAtual() {
         const c = estado.cliente;
-        $('vdPaSeg').innerHTML = '<option value="">Sem plano</option>' + SLV.segmentacoes.map(function ([k, r]) { return '<option value="' + k + '"' + (c.segmentacao === k ? ' selected' : '') + '>' + r + '</option>'; }).join('');
-        opcoesPlanos($('vdPaPlano'), c.segmentacao, c.plano_id);
-        $('vdPaValor').value = c.valor_pago ? moeda(c.valor_pago) : '';
-        $('vdPlanoAnterior').classList.remove('hidden');
+        const seg = SLV.segmentacoes.some(function (s) { return s[0] === c.segmentacao; }) ? c.segmentacao : '';
+        const p = SLV.planos.find(function (x) { return String(x.id) === String(c.plano_id || ''); });
+        planoAtual = {id: p ? String(p.id) : '', segmentacao: seg || (p ? p.segmentacao : ''),
+                      valor: c.valor_pago === '' || c.valor_pago === null || c.valor_pago === undefined ? (p ? Number(p.valor) : null) : Number(c.valor_pago),
+                      nome: p ? p.nome : (c.plano_nome || '')};
     }
-    $('vdPaSeg').addEventListener('change', function () { opcoesPlanos($('vdPaPlano'), this.value, ''); $('vdPaValor').value = ''; reprecificar(); recalcular(); });
-    $('vdPaPlano').addEventListener('change', function () {
-        const p = SLV.planos.find(function (x) { return String(x.id) === this.value; }, this);
-        if (p) { $('vdPaValor').value = moeda(p.valor); $('vdPaSeg').value = p.segmentacao; }
-        reprecificar(); recalcular();
-    });
-    $('vdPaValor').addEventListener('input', recalcular);
-    function segCliente() { return $('vdPaSeg').value || ''; }
+    function segCliente() { return planoAtual.segmentacao; }
 
     // ── 2a. Produtos ───────────────────────────────────────────────────
     document.querySelectorAll('[data-aba]').forEach(function (b) {
@@ -803,6 +790,14 @@
                     ['DINHEIRO', 'Dinheiro', 'fas fa-money-bill-wave'], ['AGORACRED', 'Agora Cred', 'fas fa-handshake']];
     const NOME_FORMA = {}; FORMAS.forEach(function (f) { NOME_FORMA[f[0]] = f[1]; });
     const usaMaquininha = function (forma) { return forma === 'CARTAO' || forma === 'DEBITO'; };
+    // Crédito contratado: no Agora Cred o contrato é obrigatório; em Pix/Vivo Pay só o Vivo Pay tem.
+    const usaContrato = function (forma) { return forma === 'AGORACRED' || forma === 'PIX'; };
+    function campoContrato(pg, i) {
+        const obrigatorio = pg.forma === 'AGORACRED';
+        return '<div class="mt-3 max-w-md"><label class="vd-rotulo" for="vdContrato' + i + '">Número do contrato' + (obrigatorio ? ' *' : ' (Vivo Pay)') + '</label>' +
+            '<input id="vdContrato' + i + '" class="vd-campo tabular uppercase" maxlength="40" autocomplete="off" aria-describedby="vdContratoAjuda' + i + '" placeholder="Número do contrato ' + (obrigatorio ? 'do Agora Cred' : 'do Vivo Pay') + '" data-pg-contrato value="' + esc(pg.contrato || '') + '">' +
+            '<p class="vd-ajuda" id="vdContratoAjuda' + i + '">' + (obrigatorio ? 'Fica no contrato do Agora Cred.' : 'Preencha se foi no Vivo Pay. No Pix comum, deixe em branco.') + '</p></div>';
+    }
     function centavos(v) { return Math.round((v || 0) * 100); }
     function restante() {
         const fixos = estado.pagamentos.slice(0, -1).reduce(function (t, pg) { return t + centavos(pg.valor); }, 0);
@@ -832,6 +827,7 @@
                     '<p class="vd-ajuda">Fica no comprovante do cartão, como "NSU" ou "DOC".</p></div>' +
                     (pg.forma === 'CARTAO' ? '<div><label class="vd-rotulo" for="vdParcelas' + i + '">Parcelas *</label>' +
                     '<select id="vdParcelas' + i + '" class="vd-campo" data-pg-parcelas>' + OPC_PARCELAS.replace('value="' + pg.parcelas + '"', 'value="' + pg.parcelas + '" selected') + '</select></div>' : '') + '</div>' : '') +
+                (usaContrato(pg.forma) ? campoContrato(pg, i) : '') +
                 '</div>';
         }).join('');
         desenharSaldo();
@@ -892,7 +888,7 @@
     $('vdPagtos').addEventListener('change', function (e) {
         const caixa = e.target.closest('[data-pg]'); if (!caixa) return;
         const pg = estado.pagamentos[Number(caixa.dataset.pg)];
-        if (e.target.matches('[data-pg-forma]')) { pg.forma = e.target.value; if (pg.forma !== 'CARTAO') pg.parcelas = ''; if (!usaMaquininha(pg.forma)) pg.nsu = ''; desenharPagamentos(); sincronizarCondicao(); }
+        if (e.target.matches('[data-pg-forma]')) { if (pg.forma !== e.target.value) pg.contrato = ''; pg.forma = e.target.value; if (pg.forma !== 'CARTAO') pg.parcelas = ''; if (!usaMaquininha(pg.forma)) pg.nsu = ''; desenharPagamentos(); sincronizarCondicao(); }
         if (e.target.matches('[data-pg-parcelas]')) { pg.parcelas = e.target.value; e.target.classList.remove('vd-erro'); sincronizarCondicao(); }
         if (e.target.matches('[data-pg-valor]')) { const v = num(e.target.value); pg.valor = v; e.target.value = moeda(valorDe(pg, Number(caixa.dataset.pg))); desenharPagamentos(); }
     });
@@ -900,6 +896,7 @@
         const caixa = e.target.closest('[data-pg]'); if (!caixa) return;
         const pg = estado.pagamentos[Number(caixa.dataset.pg)];
         if (e.target.matches('[data-pg-nsu]')) { e.target.value = e.target.value.replace(/[^0-9A-Za-z]/g, '').toUpperCase(); pg.nsu = e.target.value; e.target.classList.remove('vd-erro'); }
+        if (e.target.matches('[data-pg-contrato]')) { e.target.value = e.target.value.replace(/[^0-9A-Za-z./-]/g, '').toUpperCase(); pg.contrato = e.target.value; }
         if (e.target.matches('[data-pg-valor]')) { pg.valor = num(e.target.value); e.target.classList.remove('text-gray-500'); desenharSaldo(); }
     });
     $('vdPagtos').addEventListener('click', function (e) {
@@ -912,7 +909,7 @@
         // A parte que ficava com o restante passa a ter o valor de agora (é só digitar por cima); a nova fica com o restante.
         const ultimo = estado.pagamentos.length - 1, ant = estado.pagamentos[ultimo];
         if (ant.valor === null) ant.valor = Math.max(restante(), 0);
-        estado.pagamentos.push({forma: estado.pagamentos.some(function (pg) { return pg.forma === 'CARTAO'; }) ? 'CARTAO' : '', valor: null, nsu: '', parcelas: ''});
+        estado.pagamentos.push({forma: estado.pagamentos.some(function (pg) { return pg.forma === 'CARTAO'; }) ? 'CARTAO' : '', valor: null, nsu: '', parcelas: '', contrato: ''});
         desenharPagamentos();
         const campo = $('vdPgValor' + ultimo); if (campo) { campo.focus(); campo.select(); }
     });
@@ -1036,11 +1033,11 @@
         if (t === 'REATIVACAO') html = seletorPlano('Segmentação e plano *', 'novo', ['POS', 'CONTROLE']) + campoSemPlano() + '<div data-plano-antigo class="space-y-3">' + campoPlanoFora() + '</div>';
         if (t === 'TROCA_PLANO' || t === 'MIGRACAO') {
             html = campoSemPlano() + '<div data-plano-antigo class="space-y-3"><div class="rounded-lg bg-gray-50 p-3 text-sm" id="vdAntPlanoInfo"></div>' +
-                seletorPlano('Plano anterior (confirme ou corrija)', 'ant', ['CONTROLE', 'POS', 'PRE'], segCliente(), $('vdPaPlano').value) +
+                seletorPlano('Plano anterior (confirme ou corrija)', 'ant', ['CONTROLE', 'POS', 'PRE'], segCliente(), planoAtual.id) +
                 campoPlanoFora() + '</div>' + seletorPlano('Novo plano *', 'novo', todos);
         }
         foraEscolhido = null;
-        if (t === 'TROCA_SIMCARD') html = seletorPlano('Segmentação e plano do cliente *', 'novo', todos, segCliente(), $('vdPaPlano').value) +
+        if (t === 'TROCA_SIMCARD') html = seletorPlano('Segmentação e plano do cliente *', 'novo', todos, segCliente(), planoAtual.id) +
             '<div><label class="vd-rotulo">Serial do SimCard (ICCID) *</label><input class="vd-campo tabular" data-f="serial" inputmode="numeric" maxlength="22" placeholder="8955…"><p class="vd-ajuda">19 ou 20 números, começando por 89.</p></div>';
         if (t === 'SEGURO' || t === 'SVA') {
             const ops = SLV.adicionais.filter(function (a) { return a.tipo === t; });
@@ -1061,9 +1058,9 @@
         c.querySelectorAll('[data-f=numero_novo]').forEach(function (el) { el.addEventListener('input', function () { el.value = mascaraTel(el.value); }); });
         ['novo', 'ant'].forEach(function (chave) {
             const marcado = c.querySelector('[name=' + chave + 'Seg]:checked');
-            if (marcado) opcoesPlanos(c.querySelector('[data-sel=' + chave + ']'), marcado.value, chave === 'ant' ? $('vdPaPlano').value : '', 'Escolha o plano…');
+            if (marcado) opcoesPlanos(c.querySelector('[data-sel=' + chave + ']'), marcado.value, chave === 'ant' ? planoAtual.id : '', 'Escolha o plano…');
         });
-        if ($('vdAntPlanoInfo')) $('vdAntPlanoInfo').innerHTML = 'Plano atual do cliente: <strong>' + esc($('vdPaPlano').selectedOptions[0] ? $('vdPaPlano').selectedOptions[0].text : '—') + '</strong>';
+        if ($('vdAntPlanoInfo')) $('vdAntPlanoInfo').innerHTML = planoAtual.nome ? 'Plano atual do cliente: <strong>' + esc(planoAtual.nome) + '</strong>' : 'Sem plano no cadastro: escolha abaixo o que o cliente tem hoje.';
     }
     $('vdTipoServico').addEventListener('change', desenharCamposServico);
     $('vdCamposServico').addEventListener('change', function (e) {
@@ -1104,6 +1101,8 @@
         else if (foraEscolhido && s.plano_fora_id) s.plano_fora = foraEscolhido;
         const erro = [];
         if (['ALTA', 'REATIVACAO', 'TROCA_PLANO', 'MIGRACAO', 'TROCA_SIMCARD', 'TROCA_TITULARIDADE'].indexOf(t) >= 0 && !s.plano_id) erro.push('Escolha a segmentação e o plano.');
+        if ((t === 'TROCA_PLANO' || t === 'MIGRACAO') && !s.sem_plano && !s.plano_fora_id && !s.plano_anterior_id && !planoAtual.id && planoAtual.valor === null)
+            erro.push('Escolha o plano que o cliente tem hoje, ou marque que ele não tem plano.');
         if (t === 'ALTA' && s.portabilidade && !s.operadora_origem) erro.push('É portabilidade: escolha a operadora de origem.');
         if (segNovo && segNovo.value === 'FIBRA' && !s.numero_ordem) erro.push('Venda de fibra: informe o número da ordem.');
         if (t === 'ALTA' && segNovo && segNovo.value === 'FIBRA') {
@@ -1136,7 +1135,9 @@
         const adic = SLV.adicionais.find(function (a) { return String(a.id) === String(s.servico_adicional_id); });
         s.rotulo = TIPOS[s.tipo]; s.plano_nome = plano ? plano.nome : ''; s.valor = plano ? Number(plano.valor) : (adic ? Number(adic.valor) : 0);
         s.descricao = plano ? (SEG[plano.segmentacao] + ' · ' + plano.nome) : (adic ? adic.nome : (s.numero_novo ? 'Novo número ' + mascaraTel(s.numero_novo) : ''));
-        s.valor_anterior = s.sem_plano ? 0 : (s.plano_fora ? Number(s.plano_fora.valor) : (ant ? Number(ant.valor) : num($('vdPaValor').value)));
+        // Confirmou o plano do cadastro: vale o que o cliente paga, como na gravação (slv.registrar_venda).
+        const doCadastro = !ant || (String(ant.id) === planoAtual.id && planoAtual.valor !== null);
+        s.valor_anterior = s.sem_plano ? 0 : (s.plano_fora ? Number(s.plano_fora.valor) : (doCadastro ? planoAtual.valor : Number(ant.valor)));
         if (s.numero_ordem) s.descricao += ' · ordem ' + s.numero_ordem;
         if (s.data_instalacao) s.descricao += ' · instalação ' + s.data_instalacao.split('-').reverse().join('/');
         if (s.portabilidade) s.descricao += ' · portabilidade (' + ((OPERADORAS.find(function (o) { return o[0] === s.operadora_origem; }) || [0, ''])[1]) + ')';
@@ -1222,9 +1223,10 @@
             vivo_mais: estado.vivoMais,
             desconto_pix: descontoPix() || '',
             pagamentos: estado.produtos.length ? estado.pagamentos.map(function (pg, i) {
-                return {forma: pg.forma, valor: valorDe(pg, i), nsu: usaMaquininha(pg.forma) ? pg.nsu : '', parcelas: pg.forma === 'CARTAO' ? pg.parcelas : ''}; }) : [],
-            plano_anterior: {id: $('vdPaPlano').value, segmentacao: $('vdPaSeg').value, valor: $('vdPaValor').value,
-                             nome: $('vdPaPlano').selectedOptions[0] ? $('vdPaPlano').selectedOptions[0].text : ''},
+                return {forma: pg.forma, valor: valorDe(pg, i), nsu: usaMaquininha(pg.forma) ? pg.nsu : '', parcelas: pg.forma === 'CARTAO' ? pg.parcelas : '',
+                        contrato: usaContrato(pg.forma) ? (pg.contrato || '') : ''}; }) : [],
+            plano_anterior: {id: planoAtual.id, segmentacao: planoAtual.segmentacao, nome: planoAtual.nome,
+                             valor: planoAtual.valor === null ? '' : moeda(planoAtual.valor)},
             produtos: estado.produtos.map(function (p) { const c = calcItem(p); return {
                 preco_id: p.preco_id, nome: p.nome, sku: p.sku || '', imei: p.imei, prateleira_infinita: p.prateleira_infinita,
                 grupamento: p.grupo || '', condicao: p.condicao || '', valor_sugerido: p.valor_sugerido,

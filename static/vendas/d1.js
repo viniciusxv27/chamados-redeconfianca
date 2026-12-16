@@ -198,7 +198,7 @@
     const dados = [["Nº da venda", `#${v.id}`], ["Data da venda", v.data], ["Lançada em", `${v.lancada_em} por ${titulo(v.lancada_por) || "—"}`],
       ["Filial (PDV)", v.pdv], ["Vendedor", titulo(v.vendedor) || "—"], ["Cliente", titulo(v.cliente) || "—"], ["CPF / CNPJ", doc(v.cpf)],
       ["Telefone", fone(v.telefone)], ["Tipo de venda", v.tipo_venda || "—"], ["Comprovante", v.comprovante || "—"],
-      ["Pagamento", v.pagamentos.map(p => `${p.forma} ${brl(p.valor)}${p.parcelas ? ` ${p.parcelas}x` : ""}${p.nsu ? ` NSU ${p.nsu}` : ""}`).join(" + ") || "—"]];
+      ["Pagamento", v.pagamentos.map(p => `${p.forma} ${brl(p.valor)}${p.parcelas ? ` ${p.parcelas}x` : ""}${p.nsu ? ` NSU ${p.nsu}` : ""}${p.contrato ? ` contrato ${p.contrato}` : ""}`).join(" + ") || "—"]];
     if (v.observacao) dados.push(["Observação", v.observacao]);
     $("#detalhe").innerHTML = `
       <div class="det-cab"><div class="det-topo">

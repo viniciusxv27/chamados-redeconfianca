@@ -127,7 +127,7 @@ recalcula o que é derivado; cada campo que mudar vai para o histórico com o mo
                 <p class="vd-ajuda">Repartido de novo entre os produtos, na proporção do valor.</p></div>
             <p class="vd-ajuda">Os pagamentos precisam somar o total dos produtos (depois do desconto no Pix). Para tirar um pagamento, deixe a forma em branco.</p>
             {% for pg in f.pagamentos %}
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 {% if not pg.existente and not pg.forma %}hidden{% endif %}" data-pagamento="{{ pg.n }}">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 {% if not pg.existente and not pg.forma %}hidden{% endif %}" data-pagamento="{{ pg.n }}">
                 <div><label class="vd-rotulo">Forma</label>
                     <select name="pg{{ pg.n }}_forma" class="vd-campo">
                         <option value="">— sem —</option>
@@ -136,6 +136,7 @@ recalcula o que é derivado; cada campo que mudar vai para o histórico com o mo
                 <div><label class="vd-rotulo">Valor (R$)</label><input name="pg{{ pg.n }}_valor" value="{{ pg.valor }}" inputmode="decimal" class="vd-campo tabular"></div>
                 <div><label class="vd-rotulo">NSU (cartão)</label><input name="pg{{ pg.n }}_nsu" value="{{ pg.nsu }}" maxlength="30" class="vd-campo"></div>
                 <div><label class="vd-rotulo">Parcelas (crédito)</label><input name="pg{{ pg.n }}_parcelas" value="{{ pg.parcelas }}" inputmode="numeric" class="vd-campo"></div>
+                <div><label class="vd-rotulo" for="ePgContrato{{ pg.n }}">Contrato (Vivo Pay/Agora Cred)</label><input id="ePgContrato{{ pg.n }}" name="pg{{ pg.n }}_contrato" value="{{ pg.contrato }}" maxlength="40" autocomplete="off" class="vd-campo tabular uppercase"></div>
             </div>
             {% endfor %}
             <button type="button" id="vdMaisPagamento" class="inline-flex items-center gap-2 px-3 py-2 vd-card text-sm text-purple-700 font-semibold"><i class="fas fa-plus"></i>Adicionar pagamento</button>

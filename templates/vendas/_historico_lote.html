@@ -30,7 +30,7 @@ Variáveis: lote (de views._lotes_do_historico) e mostrar_venda (link para a ven
                 <p><span class="text-gray-500">Pagamento:</span> {{ lote.fotografia_forma|default:"—" }}{% if foto.nsu %} · NSU {{ foto.nsu }}{% endif %} · <span class="text-gray-500">Total:</span> {{ foto.total|brl }}</p>
                 {% if foto.produtos %}<ul class="list-disc pl-4">{% for p in foto.produtos %}<li>{{ p.nome_produto }}{% if p.serial %} · {{ p.serial }}{% endif %} · {{ p.valor_venda|brl }}</li>{% endfor %}</ul>{% endif %}
                 {% if foto.servicos %}<ul class="list-disc pl-4">{% for sv in foto.servicos %}<li>{{ sv.servico }}{% if sv.plano_novo %} · {{ sv.plano_novo }}{% endif %}{% if sv.numero_acesso %} · {{ sv.numero_acesso }}{% endif %} · {{ sv.valor_plano|brl }}</li>{% endfor %}</ul>{% endif %}
-                {% if foto.pagamentos %}<ul class="list-disc pl-4">{% for pg in foto.pagamentos %}<li>{{ pg.forma_nome|default:pg.forma }} {{ pg.valor|brl }}{% if pg.nsu %} · NSU {{ pg.nsu }}{% endif %}{% if pg.parcelas %} · {{ pg.parcelas }}x{% endif %}</li>{% endfor %}</ul>{% endif %}
+                {% if foto.pagamentos %}<ul class="list-disc pl-4">{% for pg in foto.pagamentos %}<li>{{ pg.forma_nome|default:pg.forma }} {{ pg.valor|brl }}{% if pg.nsu %} · NSU {{ pg.nsu }}{% endif %}{% if pg.contrato %} · contrato {{ pg.contrato }}{% endif %}{% if pg.parcelas %} · {{ pg.parcelas }}x{% endif %}</li>{% endfor %}</ul>{% endif %}
                 <details><summary class="cursor-pointer text-gray-500">Dados completos (JSON)</summary>
                     <pre class="mt-1 text-[10px] whitespace-pre-wrap break-all max-h-64 overflow-auto">{{ lote.fotografia_json }}</pre></details>
             </div>

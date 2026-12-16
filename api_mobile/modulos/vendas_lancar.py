@@ -93,7 +93,8 @@ def _formulario(request):
         'segmentacoes': [{'valor': k, 'rotulo': r} for k, r in s['segmentacoes']],
         'tipos_servico': [{'valor': k, 'rotulo': r, 'campos': CAMPOS_SERVICO.get(k, {})} for k, r in s['tipos_servico']],
         'operadoras': [{'valor': k, 'rotulo': r} for k, r in VendaServico.OPERADORAS],
-        'formas': [{'valor': k, 'rotulo': r, 'nsu': k in slv.FORMAS_COM_NSU, 'parcelas': k == 'CARTAO'}
+        'formas': [{'valor': k, 'rotulo': r, 'nsu': k in slv.FORMAS_COM_NSU, 'parcelas': k == 'CARTAO',
+                    'contrato': k in slv.FORMAS_COM_CONTRATO, 'contrato_obrigatorio': k == 'AGORACRED'}
                    for k, r in FORMAS_PARA_ESCOLHER],
         'vivo_mais': float(s['vivo_mais']),
         'cond_base': slv.COND_BASE,
