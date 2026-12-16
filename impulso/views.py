@@ -3837,12 +3837,22 @@ def projeto_foco_detail(request, projeto_id):
     for a in anexos:
         a.pode_apagar = a.pode_mexer(request.user)
 
+    membros = list(projeto.membros.all())
+    ids_equipe = {m.id for m in membros}
+    tarefas = list(tarefas)
+    for tarefa in tarefas:
+        # Quem saiu da equipe continua dono da tarefa: o formulário precisa
+        # mostrá-lo, senão salvar outra coisa tiraria o responsável sem aviso.
+        tarefa.responsavel_fora_da_equipe = bool(
+            tarefa.responsavel_id and tarefa.responsavel_id not in ids_equipe)
+
     feitas, total_tarefas = projeto.progresso_tarefas
     context = {
         'projeto': projeto,
         'tarefas': tarefas,
         'is_gestor': gestor,
-        'membros': projeto.membros.all(),
+        'pode_editar_tarefas': ve_todas_tarefas,
+        'membros': membros,
         'anexos': anexos,
         'status_choices': TarefaProjeto.Status.choices,
         'tarefas_feitas': feitas,
@@ -4100,6 +4110,77 @@ def tarefa_create(request, projeto_id):
                 f'/impulso/conectar/projetos/{projeto.id}/')
     messages.success(request, 'Tarefa adicionada.')
     return redirect('impulso:projeto_foco_detail', projeto_id=projeto.id)
+
+
+@require_POST
+@impulso_member_or_superadmin_required
+def tarefa_edit(request, tarefa_id):
+    """Edita a tarefa inteira: título, descrição, quem faz, prazo e status (gestor e SUPERADMIN).
+
+    Trocar quem faz leva a tarefa — e os pontos dela — para a outra pessoa; as
+    duas são avisadas. A data da entrega só muda se o status mudar
+    (``TarefaProjeto.save``).
+    """
+    tarefa = get_object_or_404(
+        TarefaProjeto.objects.select_related('projeto', 'responsavel'), id=tarefa_id)
+    projeto = tarefa.projeto
+    destino = redirect('impulso:projeto_foco_detail', projeto_id=projeto.id)
+    if not (is_impulso_manager(request.user) or e_superadmin(request.user)):
+        messages.error(request, 'Sem permissão para editar esta tarefa.')
+        return destino
+
+    titulo = (request.POST.get('titulo') or '').strip()[:200]
+    if not titulo:
+        messages.error(request, 'Informe o título da tarefa. Nada foi alterado.')
+        return destino
+    status = request.POST.get('status') or tarefa.status
+    if status not in TarefaProjeto.Status.values:
+        messages.error(request, 'Status inválido. Nada foi alterado.')
+        return destino
+    prazo_bruto = (request.POST.get('prazo') or '').strip()
+    try:
+        prazo = parse_date(prazo_bruto) if prazo_bruto else None
+    except ValueError:
+        prazo = None
+    if prazo_bruto and prazo is None:
+        messages.error(request, 'Prazo inválido. Nada foi alterado.')
+        return destino
+
+    anterior = tarefa.responsavel
+    responsavel = None
+    responsavel_bruto = (request.POST.get('responsavel') or '').strip()
+    if responsavel_bruto:
+        if anterior and responsavel_bruto == str(anterior.id):
+            responsavel = anterior          # continua com quem está, mesmo que tenha saído da equipe
+        else:
+            responsavel = projeto.membros.filter(id=_int_or_none(responsavel_bruto)).first()
+            if responsavel is None:
+                messages.error(request, 'Escolha alguém da equipe do projeto. Nada foi alterado.')
+                return destino
+
+    novos = {'titulo': titulo, 'descricao': (request.POST.get('descricao') or '').strip(),
+             'responsavel': responsavel, 'prazo': prazo, 'status': status}
+    mudou = [c for c, v in novos.items() if getattr(tarefa, c) != v]
+    if not mudou:
+        messages.info(request, 'Nada mudou na tarefa.')
+        return destino
+    for campo in mudou:
+        setattr(tarefa, campo, novos[campo])
+    tarefa.save(update_fields=mudou)
+
+    link = f'/impulso/conectar/projetos/{projeto.id}/'
+    if 'responsavel' in mudou:
+        if responsavel and responsavel != request.user:
+            _notify([responsavel], 'Nova tarefa em projeto foco',
+                    f'"{tarefa.titulo}" foi atribuída a você em {projeto.nome}.', link)
+        if anterior and anterior != request.user:
+            _notify([anterior], 'Tarefa de projeto foco repassada',
+                    f'"{tarefa.titulo}", em {projeto.nome}, não está mais com você.', link)
+    elif responsavel and responsavel != request.user:
+        _notify([responsavel], 'Tarefa de projeto foco alterada',
+                f'"{tarefa.titulo}", em {projeto.nome}, foi alterada. Confira os detalhes e o prazo.', link)
+    messages.success(request, 'Tarefa atualizada.')
+    return destino
 
 
 @require_POST

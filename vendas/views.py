@@ -30,7 +30,8 @@ from . import bundles, cnpj, edicao, slv
 from .models import (FORMAS_PAGAMENTO, SEGMENTACOES, BundleCampanha, Cliente, ConfiguracaoVendas,
                      ImportacaoPrecos, ItemPreco, Plano, PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico,
                      VerificacaoD1)
-from .permissions import exige, is_superadmin, pode, ve_rede, vendas_do_usuario
+from .permissions import (e_de_loja, exige, is_superadmin, lojas_da_equipe, pode, ve_rede, vendas_do_usuario,
+                          vendedores_da_equipe)
 from .clientes import buscar_historico
 from .importacao import registrar_importacao
 from .services import importar_tabela_precos
@@ -553,8 +554,8 @@ def venda_create(request):
             dados = json.loads(request.body or b'{}')
         except (json.JSONDecodeError, UnicodeDecodeError):
             return JsonResponse({'ok': False, 'erros': ['Envio inválido.']}, status=400)
-        loja, vendedor = _pdv_e_vendedor(request, dados)
         try:
+            loja, vendedor = _pdv_e_vendedor(request, dados)
             venda = slv.registrar_venda(dados, request.user, loja, vendedor)
         except slv.VendaInvalida as exc:
             return JsonResponse({'ok': False, 'erros': exc.erros})
@@ -567,15 +568,32 @@ def venda_create(request):
 def _pdv_e_vendedor(request, dados):
     """[Segurança.NF001] Vendedor e PDV saem do cadastro — o POST não muda isso.
 
-    O PDV é o setor principal do usuário (é a loja dele no portal). Só o
-    superadmin lança em nome de outra loja ou de outro vendedor.
+    O PDV é o setor principal do usuário (é a loja dele no portal). Lança em nome de
+    outro: quem tem ``vendas.lancar_outros`` (qualquer loja e vendedor), o gerente
+    (vendedores da loja dele) e o coordenador (os da carteira dele). Nesses dois a
+    venda sai sempre na loja do vendedor, e vendedor de fora é erro — cair calado em
+    nome de quem digita poria a comissão na pessoa errada.
     """
     if pode(request.user, 'vendas.lancar_outros'):
         loja = Sector.objects.filter(pk=dados.get('loja_id')).first() if str(dados.get('loja_id') or '').isdigit() else None
         vendedor = (User.objects.filter(pk=dados.get('vendedor_id'), is_active=True).first()
                     if str(dados.get('vendedor_id') or '').isdigit() else None)
         return loja or request.user.sector, vendedor or request.user
+    equipe = vendedores_da_equipe(request.user)
+    pedido = str(dados.get('vendedor_id') or '')
+    if pedido and pedido != str(request.user.pk) and lojas_da_equipe(request.user):
+        vendedor = equipe.filter(pk=pedido).first() if pedido.isdigit() else None
+        if vendedor is None:
+            raise slv.VendaInvalida(['Este vendedor não é da sua loja nem da sua carteira: escolha outro na lista.'])
+        return vendedor.sector, vendedor
+    if _so_por_outro(request.user):
+        raise slv.VendaInvalida(['Escolha o vendedor da venda: ela sai na loja dele.'])
     return request.user.sector, request.user
+
+
+def _so_por_outro(user):
+    """Coordenador lotado no escritório: não tem PDV próprio, então só lança em nome de alguém da carteira."""
+    return not e_de_loja(user) and bool(lojas_da_equipe(user))
 
 
 def _lojas_do_vendedor(user):
@@ -587,6 +605,8 @@ def _lojas_do_vendedor(user):
     """
     if pode(user, 'vendas.lancar_outros'):
         return Sector.objects.all().order_by('name')
+    if equipe := lojas_da_equipe(user):
+        return Sector.objects.filter(id__in=equipe).order_by('name')
     ids = {s.id for s in user.sectors.all()}
     if user.sector_id:
         ids.add(user.sector_id)
@@ -598,13 +618,17 @@ def _venda_form_context(request):
               for p in Plano.objects.filter(ativo=True)]
     adicionais = [{'id': a.id, 'tipo': a.tipo, 'nome': a.nome, 'valor': str(a.valor)}
                   for a in ServicoAdicional.objects.filter(ativo=True)]
+    rede = pode(request.user, 'vendas.lancar_outros')
+    vendedores = (User.objects.filter(is_active=True).order_by('first_name', 'last_name') if rede
+                  else vendedores_da_equipe(request.user))
     return {
         'aba': 'nova',
         'agora': timezone.localtime(),
-        'loja': request.user.sector,
+        # 'rede': qualquer PDV e vendedor; 'equipe': os da loja (gerente) ou da carteira (coordenador).
+        'escolhe': 'rede' if rede else ('equipe' if lojas_da_equipe(request.user) else ''),
+        'loja': None if not rede and _so_por_outro(request.user) else request.user.sector,
         'lojas': _lojas_do_vendedor(request.user),
-        'vendedores': (User.objects.filter(is_active=True).order_by('first_name', 'last_name')
-                       if pode(request.user, 'vendas.lancar_outros') else []),
+        'vendedores': vendedores,
         # Campanha em conferência não aparece na venda: o SUPERADMIN é lembrado de publicar.
         'bundles_em_conferencia': (BundleCampanha.objects.filter(status=BundleCampanha.RASCUNHO).count()
                                    if is_superadmin(request.user) else 0),

@@ -20,7 +20,7 @@
 {% block vd_conteudo %}
 {{ slv|json_script:"slvDados" }}
 
-{% if not loja and not vd_pode.vendas_lancar_outros %}
+{% if not loja and not escolhe %}
 <div class="vd-card p-8 text-center max-w-xl mx-auto">
     <span class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 inline-flex items-center justify-center text-2xl mb-3"><i class="fas fa-store-slash"></i></span>
     <h2 class="text-lg font-bold text-gray-900">Seu usuário não tem PDV vinculado</h2>
@@ -35,15 +35,27 @@
     <div class="vd-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
         <div>
             <span class="vd-rotulo">PDV</span>
-            {% if vd_pode.vendas_lancar_outros %}
+            {% if escolhe == 'rede' %}
             <select id="vdLoja" class="vd-campo">{% for l in lojas %}<option value="{{ l.id }}" {% if loja and l.id == loja.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select>
             {% else %}
-            <p class="font-semibold text-gray-900 flex items-center gap-1.5"><i class="fas fa-store text-purple-500"></i>{{ loja.name }}</p>
+            <p class="font-semibold text-gray-900 flex items-center gap-1.5"><i class="fas fa-store text-purple-500"></i><span id="vdPdvNome">{{ loja.name|default:"A loja do vendedor" }}</span></p>
             {% endif %}
         </div>
         <div>
             <span class="vd-rotulo">Vendedor</span>
-            {% if vd_pode.vendas_lancar_outros %}
+            {% if escolhe == 'equipe' %}
+            <select id="vdVendedor" class="vd-campo">
+                <option value="" data-loja="{{ loja.name|default:'A loja do vendedor' }}">{% if loja %}{{ request.user.get_full_name|default:request.user.username }} (eu){% else %}Escolha o vendedor{% endif %}</option>
+                {% regroup vendedores by sector as por_loja %}{% for g in por_loja %}<optgroup label="{{ g.grouper.name }}">{% for v in g.list %}{% if v.id != request.user.id %}<option value="{{ v.id }}" data-loja="{{ g.grouper.name }}">{{ v.get_full_name|default:v.username }}</option>{% endif %}{% endfor %}</optgroup>{% endfor %}</select>
+            <script>
+                // A venda sai na loja do vendedor escolhido: o PDV ao lado acompanha.
+                (function () {
+                    const s = document.getElementById('vdVendedor');
+                    const mostrar = function () { document.getElementById('vdPdvNome').textContent = s.selectedOptions[0].dataset.loja; };
+                    s.addEventListener('change', mostrar); mostrar();
+                })();
+            </script>
+            {% elif escolhe == 'rede' %}
             <select id="vdVendedor" class="vd-campo"><option value="">{{ request.user.get_full_name|default:request.user.username }} (eu)</option>
                 {% for v in vendedores %}{% if v.id != request.user.id %}<option value="{{ v.id }}">{{ v.get_full_name|default:v.username }}</option>{% endif %}{% endfor %}</select>
             {% else %}

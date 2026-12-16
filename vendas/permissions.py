@@ -5,6 +5,10 @@ módulo (``FUNCOES``) em /vendas/acessos/, ou de uma vez para todas as lojas
 (``LiberacaoLojas``). Quem entra sem "Ver a rede inteira"
 continua com o recorte de antes: vê o que vendeu ou lançou e os clientes da
 loja dele.
+
+Gerente de loja e coordenador de carteira (Quadro de HC) lançam venda sem
+liberação à parte, em nome dos vendedores da loja ou da carteira
+(``lojas_da_equipe``, 16/12/2026). Quem está suspenso em Acessos não.
 """
 from functools import wraps
 
@@ -20,7 +24,7 @@ FUNCOES = [
      ['modulo.ver']),
     ('vendas.lancar', 'Lançar venda', 'Nova venda pela loja dele, com cadastro do cliente e conferência do Renova.',
      ['modulo.ver']),
-    ('vendas.lancar_outros', 'Lançar por outra loja/vendedor', 'Escolher o PDV e o vendedor ao lançar.',
+    ('vendas.lancar_outros', 'Lançar por outra loja/vendedor', 'Escolher qualquer PDV e vendedor da rede ao lançar (gerente e coordenador já escolhem os da loja e da carteira deles).',
      ['modulo.ver', 'vendas.lancar']),
     ('vendas.exportar', 'Exportar vendas', 'Baixar as vendas do filtro em Excel/CSV (só o que ela enxerga).',
      ['modulo.ver']),
@@ -83,6 +87,48 @@ def e_de_loja(user):
     return bool(user.sector_id and e_loja(user.sector))
 
 
+def e_gerente_de_loja(user):
+    """Gerente da loja em que está lotado: pelo cargo ou pelo grupo GERENTES, como no Quadro de HC."""
+    if not (user and getattr(user, 'is_authenticated', False)) or not e_de_loja(user):
+        return False
+    if 'gerente' in (user.job_title or '').lower():
+        return True
+    from quadro_hc.servicos import GRUPOS_DE_GERENTE
+    nomes = Q()
+    for n in GRUPOS_DE_GERENTE:
+        nomes |= Q(name__iexact=n)
+    return user.communication_groups.filter(nomes).exists()
+
+
+def lojas_da_equipe(user):
+    """Ids das lojas por cujos vendedores a pessoa lança: a dela, se gerente, e as da carteira, se coordena.
+
+    Lido do banco a cada lançamento: loja que sai da carteira deixa de valer na hora.
+    """
+    if not (user and getattr(user, 'is_authenticated', False)):
+        return set()
+    from users.models import Sector
+    ids = set(Sector.objects.filter(carteiras_hc__coordenador=user).values_list('id', flat=True))
+    if e_gerente_de_loja(user):
+        ids.add(user.sector_id)
+    return ids
+
+
+def vendedores_da_equipe(user):
+    """Quem está nessas lojas (setor principal), por loja e nome. Vazio para quem não é gerente nem coordenador."""
+    from users.models import User
+    return (User.objects.filter(is_active=True, sector_id__in=lojas_da_equipe(user)).select_related('sector')
+            .order_by('sector__name', 'sector_id', 'first_name', 'last_name'))
+
+
+def _chaves_da_equipe(user):
+    """O que gerente e coordenador ganham sozinhos. O menu pergunta em toda tela: a carteira vem do cache (10 min)."""
+    from acompanhamento_fibras.permissoes import carteiras_do_coordenador
+    if e_gerente_de_loja(user) or carteiras_do_coordenador(user):
+        return {'modulo.ver', 'vendas.lancar'}
+    return set()
+
+
 def chaves_de(user):
     if is_superadmin(user):
         return set(CHAVES)
@@ -95,6 +141,8 @@ def chaves_de(user):
         else:
             user._vendas_chaves = ((set(completar(a.permissoes or [])) if a else set())
                                    | (chaves_das_lojas() if e_de_loja(user) else set()))
+            if 'vendas.lancar' not in user._vendas_chaves:
+                user._vendas_chaves |= _chaves_da_equipe(user)
     return set(user._vendas_chaves)
 
 

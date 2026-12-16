@@ -3,7 +3,8 @@
 - Quem lança: ``vendas.lancar`` do Vendas (vendas/views.py:415, ``@exige('vendas.lancar')``), além da
   porta do módulo. Sem a função: 403 em tudo daqui.
 - PDV e vendedor: ``vendas.views._pdv_e_vendedor`` (vendas/views.py:438) — o setor principal do
-  cadastro e a própria pessoa; só quem tem ``vendas.lancar_outros`` escolhe outra loja/vendedor.
+  cadastro e a própria pessoa; ``vendas.lancar_outros`` escolhe qualquer loja/vendedor, o gerente os da
+  loja dele e o coordenador os da carteira dele (a venda sai na loja do vendedor).
   As opções da tela vêm de ``vendas.views._lojas_do_vendedor``/``_venda_form_context``
   (vendas/views.py:452/467). A web troca em silêncio um PDV pedido que a pessoa não pode usar
   pelo dela; o app recusa (400) para ninguém lançar achando que foi noutro PDV.
@@ -78,7 +79,7 @@ def _formulario(request):
 
     user = request.user
     ctx = _venda_form_context(_pedido_web(request))
-    outros = pode(user, 'vendas.lancar_outros')
+    outros = bool(ctx['escolhe'])
     loja = ctx['loja']
     s = ctx['slv']
     return Response({
@@ -137,11 +138,16 @@ def _gravar(request):
     dados = request.data
     if not isinstance(dados, dict):
         return _invalido(['Envio inválido.'])
-    loja, vendedor = _pdv_e_vendedor(request, dados)
+    try:
+        loja, vendedor = _pdv_e_vendedor(request, dados)
+    except slv.VendaInvalida as exc:
+        return Response({'erro': '\n'.join(exc.erros), 'erros': exc.erros, 'etapas': {'cliente': exc.erros}},
+                        status=status.HTTP_400_BAD_REQUEST)
     erros = []
     pedida = str(dados.get('loja_id') or '')
     if pedida and pedida != str(loja.pk if loja else ''):
-        erros.append(f'Seu usuário lança só no PDV {loja.name if loja else "do cadastro"}.')
+        erros.append(f'Seu usuário lança só no PDV {loja.name if loja else "do cadastro"}.' if vendedor == request.user or pode(request.user, 'vendas.lancar_outros')
+                     else f'{vendedor.get_full_name() or vendedor.username} é da {loja.name}: escolha esse PDV.')
     pedido = str(dados.get('vendedor_id') or '')
     if pedido and pedido != str(vendedor.pk):
         erros.append('Seu usuário lança só em nome de quem ele pode escolher.')

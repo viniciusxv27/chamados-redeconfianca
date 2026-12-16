@@ -174,6 +174,37 @@
                         <span class="text-xs text-gray-500 flex-shrink-0">{{ t.get_status_display }}</span>
                         {% endif %}
                     </div>
+                    {% if pode_editar_tarefas %}
+                    <details class="mt-2">
+                        <summary class="inline-flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-900 cursor-pointer select-none list-none"><i class="fas fa-pen text-[10px]"></i>Editar tarefa</summary>
+                        <form method="post" action="{% url 'impulso:tarefa_edit' t.id %}" class="mt-2 pt-3 border-t border-gray-100 space-y-2">
+                            {% csrf_token %}
+                            <label class="block text-xs text-gray-500">Título
+                                <input type="text" name="titulo" required maxlength="200" value="{{ t.titulo }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800"></label>
+                            <label class="block text-xs text-gray-500">Descrição
+                                <textarea name="descricao" rows="3" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800">{{ t.descricao }}</textarea></label>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <label class="block text-xs text-gray-500">Quem vai fazer
+                                    <select name="responsavel" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800">
+                                        <option value="">Sem responsável</option>
+                                        {% if t.responsavel_fora_da_equipe %}<option value="{{ t.responsavel_id }}" selected>{{ t.responsavel.get_full_name|default:t.responsavel.email }} (fora da equipe)</option>{% endif %}
+                                        {% for m in membros %}<option value="{{ m.id }}"{% if m.id == t.responsavel_id %} selected{% endif %}>{{ m.get_full_name|default:m.email }}</option>{% endfor %}
+                                    </select></label>
+                                <label class="block text-xs text-gray-500">Prazo
+                                    <input type="date" name="prazo" value="{{ t.prazo|date:'Y-m-d' }}" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800"></label>
+                                <label class="block text-xs text-gray-500">Status
+                                    <select name="status" class="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800">
+                                        {% for value, label in status_choices %}<option value="{{ value }}"{% if t.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                                    </select></label>
+                            </div>
+                            <p class="text-[11px] text-gray-400">{% if t.concluida_em %}Tarefa já entregue: se trocar quem faz, os pontos dela passam para a nova pessoa. {% endif %}Quem recebe a tarefa e quem deixa de fazer são avisados.{% if is_gestor %} Falta alguém na lista? <a href="{% url 'impulso:projeto_foco_edit' projeto.id %}" class="underline hover:text-gray-600">Inclua na equipe</a>.{% endif %}</p>
+                            <div class="flex justify-end gap-2">
+                                <button type="reset" onclick="this.closest('details').open = false" class="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 text-sm hover:bg-gray-50">Cancelar</button>
+                                <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-white text-sm hover:bg-emerald-600">Salvar</button>
+                            </div>
+                        </form>
+                    </details>
+                    {% endif %}
                 </div>
                 {% empty %}
                 <p class="text-sm text-gray-400">Nenhuma tarefa.</p>

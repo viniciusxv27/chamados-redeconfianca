@@ -97,6 +97,7 @@ urlpatterns = [
     path('conectar/projetos/<int:projeto_id>/decidir/', views.projeto_foco_decidir,
          name='projeto_foco_decidir'),
     path('conectar/projetos/<int:projeto_id>/tarefa/', views.tarefa_create, name='tarefa_create'),
+    path('conectar/tarefa/<int:tarefa_id>/editar/', views.tarefa_edit, name='tarefa_edit'),
     path('conectar/tarefa/<int:tarefa_id>/status/', views.tarefa_update_status, name='tarefa_update_status'),
     path('minhas-tarefas/', views.minhas_tarefas, name='minhas_tarefas'),
 
