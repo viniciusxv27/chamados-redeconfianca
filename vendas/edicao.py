@@ -444,7 +444,7 @@ def editar_venda(pk, post, usuario):
                                'parcelas': post.get(f'pg{n}_parcelas'), 'contrato': post.get(f'pg{n}_contrato') or ''})
         desconto_pix, pagamentos = ZERO, []
         atuais = pagamentos_atuais(venda)
-        if any(a['forma'] == 'AGORACRED' and not a['contrato'] for a in atuais):
+        if any(a['forma'] in slv.FORMAS_COM_CONTRATO and not a['contrato'] for a in atuais):
             # Venda de antes do campo (15/12/2026): mudar o valor dela não obriga a achar o contrato.
             for b in brutos:
                 if not slv.limpar_contrato(b['contrato']):

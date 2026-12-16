@@ -1,5 +1,6 @@
 """Vendas: formas de pagamento novas, desconto no Pix e prateleira infinita (05/11/2026). Banco descartável; nada sai para a rede."""
 import os
+import re
 import pathlib
 import sys
 import tempfile
@@ -123,7 +124,7 @@ def erro_com(j, texto):
 
 
 print('formas de pagamento')
-for forma, rotulo in (('DINHEIRO', 'Dinheiro'), ('VIVO_PAY', 'Vivo Pay'), ('AGORACRED', 'Agora Cred'), ('PIX', 'Pix/Vivo Pay')):
+for forma, rotulo in (('DINHEIRO', 'Dinheiro'), ('VIVO_PAY', 'Vivo Pay'), ('AGORACRED', 'Agora Cred'), ('PIX', 'Pix')):
     j = vender([{'forma': forma, 'valor': '50'}])
     v = Venda.objects.filter(pk=j.get('id')).first()
     t(f'{rotulo} grava sem pedir comprovante', j.get('ok') and v.forma_pagamento == forma and v.get_forma_pagamento_display() == rotulo and not v.nsu, j)
@@ -148,7 +149,7 @@ t('venda antiga, com a forma só, continua aceita', vender([], forma_pagamento='
 h = cs.get(f'/vendas/{v.pk}/').content.decode()
 t('detalhe mostra as formas com ícone', 'Dinheiro' in h and 'Agora Cred' in h and 'fa-money-bill-wave' in h and 'fa-handshake' in h)
 h = cs.get('/vendas/nova/').content.decode()
-t('formulário oferece as cinco formas (Pix e Vivo Pay numa só)', all(x in h for x in ("['CARTAO', 'Crédito'", "['DEBITO', 'Débito'", "['PIX', 'Pix/Vivo Pay'", "['DINHEIRO', 'Dinheiro'", "['AGORACRED', 'Agora Cred'")) and "['VIVO_PAY'" not in h)
+t('formulário oferece as seis formas (Pix e Vivo Pay separados)', all(x in h for x in ("['CARTAO', 'Crédito'", "['DEBITO', 'Débito'", "['PIX', 'Pix'", "['VIVO_PAY', 'Vivo Pay'", "['DINHEIRO', 'Dinheiro'", "['AGORACRED', 'Agora Cred'")))
 
 print('desconto no Pix')
 j = vender([{'forma': 'PIX', 'valor': '40'}], desconto_pix='10')
@@ -159,7 +160,7 @@ t('não conta como valor editado à mão', not p.valor_editado and p.valor_calcu
 t('o cliente paga o valor com desconto', v.pagamentos.get().valor == D('40.00'))
 t('pagar o valor cheio com desconto não fecha', erro_com(vender([{'forma': 'PIX', 'valor': '50'}], desconto_pix='10'), 'sobra'))
 t('sem Pix não tem desconto', erro_com(vender([{'forma': 'DINHEIRO', 'valor': '40'}], desconto_pix='10'), 'só vale quando parte da venda é paga no Pix'))
-t('código antigo VIVO_PAY (app ainda não atualizado) segue sem desconto no Pix', erro_com(vender([{'forma': 'VIVO_PAY', 'valor': '40'}], desconto_pix='10'), 'só vale'))
+t('Vivo Pay não tem desconto no Pix', erro_com(vender([{'forma': 'VIVO_PAY', 'valor': '40'}], desconto_pix='10'), 'só vale'))
 t('desconto do tamanho da venda é recusado', erro_com(vender([{'forma': 'PIX', 'valor': '0.01'}], desconto_pix='50'), 'não pode chegar'))
 t('desconto maior que a venda é recusado', erro_com(vender([{'forma': 'PIX', 'valor': '1'}], desconto_pix='80'), 'não pode chegar'))
 t('desconto negativo é recusado', erro_com(vender([{'forma': 'PIX', 'valor': '50'}], desconto_pix='-5'), 'inválido'))
@@ -204,15 +205,17 @@ t('Agora Cred pela tela exige o contrato', erro_com(vender([{'forma': 'AGORACRED
 j = vender([{'forma': 'AGORACRED', 'valor': '50', 'contrato': ' ac-123 456 '}])
 agora = Venda.objects.get(pk=j['id'])
 t('Agora Cred grava o contrato', agora.pagamentos.get().contrato == 'AC-123456', j)
-j = vender([{'forma': 'PIX', 'valor': '50', 'contrato': 'vp9988'}])
+t('Vivo Pay pela tela exige o contrato', erro_com(vender([{'forma': 'VIVO_PAY', 'valor': '50', 'contrato': ''}]), 'Vivo Pay: informe o número do contrato'))
+j = vender([{'forma': 'VIVO_PAY', 'valor': '50', 'contrato': 'vp9988'}])
 vp = Venda.objects.get(pk=j['id'])
-t('Pix/Vivo Pay grava o contrato', vp.pagamentos.get().contrato == 'VP9988', j)
-t('Pix comum passa sem contrato', vender([{'forma': 'PIX', 'valor': '50', 'contrato': ''}]).get('ok'))
+t('Vivo Pay grava o contrato', vp.pagamentos.get().contrato == 'VP9988', j)
+j = vender([{'forma': 'PIX', 'valor': '50', 'contrato': 'X1234'}])
+t('Pix passa sem contrato e não guarda um', j.get('ok') and Venda.objects.get(pk=j['id']).pagamentos.get().contrato == '')
 j = vender([{'forma': 'DINHEIRO', 'valor': '50', 'contrato': 'X123'}])
 t('dinheiro não guarda contrato', Venda.objects.get(pk=j['id']).pagamentos.get().contrato == '')
 j = vender([{'forma': 'DINHEIRO', 'valor': '20'}, {'forma': 'AGORACRED', 'valor': '30', 'contrato': ''}])
 t('com mais de um pagamento, diz qual é', erro_com(j, 'Pagamento 2 (Agora Cred): informe o número do contrato'), j)
-j = vender([{'forma': 'PIX', 'valor': '20', 'contrato': 'VP1111'}, {'forma': 'AGORACRED', 'valor': '30', 'contrato': 'AC2222'}])
+j = vender([{'forma': 'VIVO_PAY', 'valor': '20', 'contrato': 'VP1111'}, {'forma': 'AGORACRED', 'valor': '30', 'contrato': 'AC2222'}])
 misto = Venda.objects.get(pk=j['id'])
 for v, textos in ((agora, ['Contrato AC-123456']), (misto, ['contrato VP1111', 'contrato AC2222'])):
     h = cs.get(f'/vendas/{v.pk}/').content.decode()
@@ -255,5 +258,36 @@ print('card do plano atual')
 h = cs.get('/vendas/nova/').content.decode()
 t('o card "Plano que o cliente tem hoje" saiu', 'Plano que o cliente tem hoje' not in h and 'vdPaPlano' not in h and 'vdPlanoAnterior' not in h)
 t('o plano do cadastro continua na conta', 'plano_anterior: {id: planoAtual.id' in h)
+
+
+print('/vendas/: itens com valor final editado à mão')
+from vendas.models import VendaProduto  # noqa: E402
+VendaProduto.objects.update(valor_editado=False)
+sem = Venda.objects.get(pk=vender([{'forma': 'DINHEIRO', 'valor': '50'}])['id'])
+com = Venda.objects.get(pk=vender([{'forma': 'DINHEIRO', 'valor': '50'}])['id'])
+com.produtos.update(valor_editado=True, editado_por=chefe, valor_calculado=D('50'), valor_venda=D('38'), desconto_pix=D('2'))
+fora = Venda.objects.get(pk=vender([{'forma': 'DINHEIRO', 'valor': '50'}])['id'])
+fora.produtos.update(valor_editado=True, d1_excluido=True)
+r = cs.get('/vendas/?date_from=2020-01-01')
+h = r.content.decode()
+t('o aviso é um link que guarda os outros filtros', r.context['kpi_editados'] == 1 and 'href="?date_from=2020-01-01&amp;editado=1#vdLista"' in h and 'data-editado=' not in h)
+r = cs.get('/vendas/?date_from=2020-01-01&editado=1')
+h = r.content.decode()
+t('clicando, a lista traz só a venda do item editado', [v.pk for v in r.context['vendas']] == [com.pk] and r.context['kpi_editados'] == 1)
+linha = ' '.join(re.sub(r'<[^>]+>', ' ', h[h.index('data-editado='):].split('</p>')[0]).split())
+t('mostra calculado, como ficou, a diferença e quem editou', all(x in linha for x in ('calculado R$ 50,00', 'ficou R$ 40,00', 'R$ 10,00 abaixo', chefe.get_full_name())), linha)
+t('"ver todas" desliga só esse filtro', 'href="?date_from=2020-01-01#vdLista"' in h and 'ver todas' in h and re.search(r'name="editado" value="1" checked', h))
+t('a paginação e o exportar seguem o filtro', r.context['filter_query_string'] == 'date_from=2020-01-01&editado=1')
+
+print('migração 0029')
+import importlib  # noqa: E402
+from django.apps import apps as _apps  # noqa: E402
+junto = Venda.objects.get(pk=vender([{'forma': 'PIX', 'valor': '50'}])['id'])
+junto.pagamentos.update(contrato='VP777')
+puro = Venda.objects.get(pk=vender([{'forma': 'PIX', 'valor': '50'}])['id'])
+importlib.import_module('vendas.migrations.0029_pix_e_vivo_pay_separados').separar(_apps, None)
+junto.refresh_from_db(); puro.refresh_from_db()
+t('com contrato vira Vivo Pay; sem contrato continua Pix', junto.forma_pagamento == junto.pagamentos.get().forma == 'VIVO_PAY'
+  and puro.forma_pagamento == puro.pagamentos.get().forma == 'PIX')
 
 print(f'\n{ok} OK, {fail} falha(s)')

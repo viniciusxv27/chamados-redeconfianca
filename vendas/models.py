@@ -39,11 +39,9 @@ class ItemPreco(models.Model):
 
 
 # Formas de pagamento da venda. CARTAO é o crédito: o nome ficou porque já está gravado nas vendas antigas.
-# PIX vale os dois desde 15/12/2026 ("Pix/Vivo Pay": a tabela de preços já trata os dois na mesma coluna). VIVO_PAY
-# fica só para as vendas gravadas antes e para o app ainda não atualizado — não é mais oferecido.
-FORMAS_PAGAMENTO = [('CARTAO', 'Cartão de crédito'), ('DEBITO', 'Cartão de débito'), ('PIX', 'Pix/Vivo Pay'), ('DINHEIRO', 'Dinheiro'),
-                    ('VIVO_PAY', 'Vivo Pay'), ('AGORACRED', 'Agora Cred')]
-FORMAS_PARA_ESCOLHER = [f for f in FORMAS_PAGAMENTO if f[0] != 'VIVO_PAY']
+# Pix e Vivo Pay são formas separadas (16/12/2026); só a coluna da tabela de preços é a mesma para os dois.
+FORMAS_PAGAMENTO = [('CARTAO', 'Cartão de crédito'), ('DEBITO', 'Cartão de débito'), ('PIX', 'Pix'), ('VIVO_PAY', 'Vivo Pay'),
+                    ('DINHEIRO', 'Dinheiro'), ('AGORACRED', 'Agora Cred')]
 # Com o estilo junto: o Pix é da família de marcas (fab).
 ICONES_PAGAMENTO = {'CARTAO': 'fas fa-credit-card', 'DEBITO': 'fas fa-credit-card', 'PIX': 'fab fa-pix',
                     'DINHEIRO': 'fas fa-money-bill-wave', 'VIVO_PAY': 'fas fa-mobile-screen',
@@ -240,6 +238,13 @@ class VendaProduto(models.Model):
     @property
     def valor_total(self):
         return (self.valor_venda or Decimal('0')) * (self.qtde or 1)
+
+    @property
+    def edicao_do_valor(self):
+        """O que foi digitado × o que o sistema calculou, por unidade. O desconto no Pix vem depois e não conta como edição."""
+        ficou = (self.valor_venda or Decimal('0')) + (self.desconto_pix or Decimal('0'))
+        dif = None if self.valor_calculado is None else ficou - self.valor_calculado
+        return {'calculado': self.valor_calculado, 'ficou': ficou, 'dif': abs(dif or 0), 'abaixo': bool(dif and dif < 0)}
 
 
 class VendaServico(models.Model):

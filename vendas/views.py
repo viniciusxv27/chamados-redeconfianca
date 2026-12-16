@@ -27,7 +27,7 @@ from openpyxl.utils import get_column_letter
 from users.models import Sector, User
 
 from . import bundles, cnpj, edicao, slv
-from .models import (FORMAS_PAGAMENTO, FORMAS_PARA_ESCOLHER, SEGMENTACOES, BundleCampanha, Cliente, ConfiguracaoVendas,
+from .models import (FORMAS_PAGAMENTO, SEGMENTACOES, BundleCampanha, Cliente, ConfiguracaoVendas,
                      ImportacaoPrecos, ItemPreco, Plano, PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico,
                      VerificacaoD1)
 from .permissions import exige, is_superadmin, pode, ve_rede, vendas_do_usuario
@@ -68,6 +68,7 @@ def _filtrar_vendas(request):
     comprovante = request.GET.get('comprovante', '').strip()
     tipo_servico = request.GET.get('servico', '').strip()
     fake = request.GET.get('fake', '').strip()
+    editado = '1' if request.GET.get('editado', '').strip() == '1' else ''
 
     if search:
         qs = qs.filter(
@@ -91,11 +92,14 @@ def _filtrar_vendas(request):
     if fake == '1':
         # [Venda de serviços.RF001] conferência das vendas com número fictício.
         qs = qs.filter(numero_fake=True)
+    if editado:
+        # Os mesmos itens que o aviso conta (kpi_editados): o que o D-1 excluiu não entra.
+        qs = qs.filter(pk__in=VendaProduto.objects.filter(valor_editado=True, d1_excluido=False).values('venda_id'))
 
     filtros = {
         'search': search, 'date_from': date_from, 'date_to': date_to,
         'loja': loja_id, 'vendedor': vendedor_id, 'tipo_venda': tipo_venda,
-        'comprovante': comprovante, 'servico': tipo_servico, 'fake': fake,
+        'comprovante': comprovante, 'servico': tipo_servico, 'fake': fake, 'editado': editado,
     }
     filter_query_string = urlencode({k: v for k, v in filtros.items() if v})
     return qs, filtros, filter_query_string
@@ -111,7 +115,7 @@ def dashboard(request):
         return venda_export(request)  # o @exige do venda_export barra quem não exporta
 
     qs = qs.order_by('-data_venda', '-id')
-    lista = qs.prefetch_related('produtos', 'servicos')
+    lista = qs.prefetch_related('produtos__editado_por' if filtros['editado'] else 'produtos', 'servicos')
 
     try:
         per_page = int(request.GET.get('per_page', '25'))
@@ -134,6 +138,9 @@ def dashboard(request):
         'paginator': paginator,
         'filtros': filtros,
         'filter_query_string': filter_query_string,
+        # O aviso "valor final editado à mão" liga e desliga o filtro, sem mexer nos outros.
+        'query_editados': urlencode({**{k: v for k, v in filtros.items() if v and k != 'editado'},
+                                     **({} if filtros['editado'] else {'editado': '1'})}),
         'per_page': per_page,
         'lojas': Sector.objects.all().order_by('name'),
         'vendedores': User.objects.filter(is_active=True).order_by('first_name', 'last_name'),
@@ -375,9 +382,7 @@ def venda_editar(request, pk):
         'lojas': Sector.objects.all().order_by('name'), 'vendedores': vendedores,
         'planos': Plano.objects.all().order_by('segmentacao', 'nome'),
         'tipos_servico': VendaServico.TIPOS, 'operadoras': VendaServico.OPERADORAS,
-        # "Vivo Pay" separado só aparece na venda que já foi gravada com ele.
-        'formas': (FORMAS_PAGAMENTO if any(pg['forma'] == 'VIVO_PAY' for pg in edicao.pagamentos_atuais(venda))
-                   else FORMAS_PARA_ESCOLHER),
+        'formas': FORMAS_PAGAMENTO,
         'comprovantes': Venda.COMPROVANTE_CHOICES,
         'bloqueios_exclusao': edicao.ligacoes_que_impedem(venda),
         'recebiveis': _recebiveis_da_venda(venda),

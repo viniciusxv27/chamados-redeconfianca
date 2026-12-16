@@ -453,9 +453,8 @@ def _brl(valor):
 
 FORMAS_VALIDAS = ('CARTAO', 'DEBITO', 'PIX', 'DINHEIRO', 'VIVO_PAY', 'AGORACRED')
 FORMAS_COM_NSU = ('CARTAO', 'DEBITO')      # passam na maquininha: o comprovante concilia com o extrato
-# Crédito contratado (15/12/2026). No Agora Cred o contrato é obrigatório; em "Pix/Vivo Pay" é opcional, porque a
-# opção vale os dois e o Pix comum não tem contrato.
-FORMAS_COM_CONTRATO = ('AGORACRED', 'PIX', 'VIVO_PAY')
+# Crédito contratado: o número do contrato é obrigatório. O Pix não tem contrato (16/12/2026: separado do Vivo Pay).
+FORMAS_COM_CONTRATO = ('AGORACRED', 'VIVO_PAY')
 
 
 def limpar_contrato(valor):
@@ -533,8 +532,9 @@ def ler_pagamentos(dados, total, erros):
         if forma in FORMAS_COM_CONTRATO:
             pg['contrato'] = limpar_contrato(b.get('contrato'))
             # Só cobra de quem tem o campo: o app ainda não atualizado não manda "contrato" e continua vendendo.
-            if forma == 'AGORACRED' and 'contrato' in b and len(pg['contrato']) < 4:
-                erros.append((f'{rotulo} (Agora Cred)' if len(brutos) > 1 else 'Agora Cred') + ': informe o número do contrato.')
+            if 'contrato' in b and len(pg['contrato']) < 4:
+                nome_forma = 'Agora Cred' if forma == 'AGORACRED' else 'Vivo Pay'
+                erros.append((f'{rotulo} ({nome_forma})' if len(brutos) > 1 else nome_forma) + ': informe o número do contrato.')
         if forma in FORMAS_COM_NSU:
             nome_forma = 'Cartão' if forma == 'CARTAO' else 'Débito'
             rotulo = f'{nome_forma} {sum(1 for x in saida if x["forma"] == forma) + 1}' if len(brutos) > 1 else nome_forma

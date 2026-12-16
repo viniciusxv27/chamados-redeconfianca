@@ -1,4 +1,4 @@
-"""/vendas/nova/ (15/12/2026): último endereço do cliente, Pix/Vivo Pay numa opção só e bundles como ofertas.
+"""/vendas/nova/ (15/12/2026): último endereço do cliente, Pix e Vivo Pay separados (16/12/2026) e bundles como ofertas.
 
 - endereço: mora só no cadastro do cliente; a tela abre com o último, a venda com endereço novo atualiza o cadastro,
   e tela parada (ou campo em branco) não volta o endereço velho por cima do novo;
@@ -182,17 +182,17 @@ r = cv.post('/vendas/api/cliente/salvar/', json.dumps({'cpf': CPF, 'nome': 'Zz C
                                                        'endereco_base': NOVO}), content_type='application/json').json()
 t('mudar só o complemento também vale', do_cadastro()['complemento'] == 'Bloco B' and do_cadastro()['numero'] == '200')
 
-print('Pix/Vivo Pay')
+print('Pix e Vivo Pay separados')
 h = cv.get('/vendas/nova/').content.decode()
 formas = re.findall(r"\['([A-Z_]+)', '([^']+)', '(fa[a-z]+ fa-[a-z-]+)'\]", h)
-t('uma opção só, com o ícone do Pix', ('PIX', 'Pix/Vivo Pay', 'fab fa-pix') in formas and 'VIVO_PAY' not in [f[0] for f in formas]
-  and len(formas) == 5, formas)
+t('duas opções, cada uma com o seu ícone', ('PIX', 'Pix', 'fab fa-pix') in formas and ('VIVO_PAY', 'Vivo Pay', 'fas fa-mobile-screen') in formas
+  and len(formas) == 6 and 'Pix/Vivo Pay' not in h, formas)
 t('a página carrega o Font Awesome 6, que tem o ícone do Pix', 'font-awesome/6.' in h)
 j = vender({'cpf': CPF, 'nome': 'Zz Cliente'}, pagamentos=[{'forma': 'PIX', 'valor': '50'}])
 v = Venda.objects.get(pk=j['id'])
-t('o novo grava o código PIX', v.forma_pagamento == 'PIX' and v.pagamentos.get().forma == 'PIX' and v.get_forma_pagamento_display() == 'Pix/Vivo Pay')
+t('o novo grava o código PIX', v.forma_pagamento == 'PIX' and v.pagamentos.get().forma == 'PIX' and v.get_forma_pagamento_display() == 'Pix')
 h = cs.get(f'/vendas/{v.pk}/').content.decode()
-t('detalhe mostra Pix/Vivo Pay com o ícone da marca', 'Pix/Vivo Pay' in h and 'class="fab fa-pix' in h and 'fas fab' not in h)
+t('detalhe mostra Pix com o ícone da marca', 'Pix/Vivo Pay' not in h and 'class="fab fa-pix' in h and 'fas fab' not in h)
 t('detalhe do cartão segue com o ícone de sempre', 'class="fas fa-money-bill-wave' in cs.get(f'/vendas/{primeira.pk}/').content.decode())
 antiga = Venda.objects.create(loja=loja, pdv_nome=loja.name, vendedor=cn, created_by=cn, cliente_nome='Zz Antigo', cliente_cpf=CPF,
                               forma_pagamento='VIVO_PAY', data_venda=timezone.now())
@@ -203,13 +203,13 @@ t('venda antiga continua mostrando Vivo Pay', re.search(r'>\s*Vivo Pay', h) and 
 h = cs.get(f'/vendas/{antiga.pk}/editar/').content.decode()
 t('edição da antiga abre com Vivo Pay escolhido', re.search(r'<option value="VIVO_PAY"\s+selected', h), re.findall(r'<option value="(?:PIX|VIVO)[^>]*>', h))
 h = cs.get(f'/vendas/{v.pk}/editar/').content.decode()
-t('edição da nova oferece só Pix/Vivo Pay', re.search(r'<option value="PIX"\s+selected>Pix/Vivo Pay', h) and 'value="VIVO_PAY"' not in h)
+t('edição oferece Pix e Vivo Pay', re.search(r'<option value="PIX"\s+selected>Pix<', h) and re.search(r'<option value="VIVO_PAY"\s*>Vivo Pay<', h))
 j = vender({'cpf': CPF, 'nome': 'Zz Cliente'}, pagamentos=[{'forma': 'VIVO_PAY', 'valor': '50'}])
-t('app ainda não atualizado pode mandar VIVO_PAY', j.get('ok') and Venda.objects.get(pk=j['id']).forma_pagamento == 'VIVO_PAY', j)
+t('app sem o campo do contrato continua vendendo no Vivo Pay', j.get('ok') and Venda.objects.get(pk=j['id']).forma_pagamento == 'VIVO_PAY', j)
 from api_mobile.modulos import vendas_lancar as app_lancar
-from vendas.models import FORMAS_PARA_ESCOLHER
-t('o app recebe a opção única', app_lancar and dict(FORMAS_PARA_ESCOLHER).get('PIX') == 'Pix/Vivo Pay' and 'VIVO_PAY' not in dict(FORMAS_PARA_ESCOLHER)
-  and 'FORMAS_PARA_ESCOLHER]' in pathlib.Path(app_lancar.__file__).read_text(encoding='utf-8'))
+from vendas.models import FORMAS_PAGAMENTO
+t('o app recebe as duas', app_lancar and dict(FORMAS_PAGAMENTO).get('PIX') == 'Pix' and dict(FORMAS_PAGAMENTO).get('VIVO_PAY') == 'Vivo Pay'
+  and 'FORMAS_PAGAMENTO]' in pathlib.Path(app_lancar.__file__).read_text(encoding='utf-8'))
 t('nenhuma venda foi regravada', Venda.objects.get(pk=antiga.pk).forma_pagamento == 'VIVO_PAY')
 
 print('bundles como ofertas')

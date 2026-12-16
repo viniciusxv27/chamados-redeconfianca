@@ -75,17 +75,19 @@
     </div>
 </div>
 
-{% if kpi_fake or kpi_editados %}
+{% if kpi_fake or kpi_editados or filtros.editado %}
 <div class="flex flex-wrap gap-2 mb-4">
     {% if kpi_fake %}
     <a href="?{{ filter_query_string }}&fake=1" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm hover:border-amber-300">
         <i class="fas fa-phone-slash"></i><strong>{{ kpi_fake }}</strong> venda{{ kpi_fake|pluralize }} com número fictício — conferir
     </a>
     {% endif %}
-    {% if kpi_editados %}
-    <span class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-sm">
-        <i class="fas fa-pen-to-square"></i><strong>{{ kpi_editados }}</strong> ite{{ kpi_editados|pluralize:"m,ns" }} com valor final editado à mão
-    </span>
+    {% if kpi_editados or filtros.editado %}
+    <a href="?{{ query_editados }}#vdLista" {% if filtros.editado %}aria-current="true"{% endif %}
+       class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-sm {% if filtros.editado %}bg-sky-700 border-sky-700 text-white{% else %}bg-sky-50 border-sky-200 text-sky-800 hover:border-sky-400{% endif %}">
+        <i class="fas fa-pen-to-square" aria-hidden="true"></i><span><strong>{{ kpi_editados }}</strong> ite{{ kpi_editados|pluralize:"m,ns" }} com valor final editado à mão</span>
+        <span class="font-semibold underline">{% if filtros.editado %}ver todas{% else %}ver{% endif %}</span>
+    </a>
     {% endif %}
 </div>
 {% endif %}
@@ -193,6 +195,10 @@
             <input type="checkbox" name="fake" value="1" {% if filtros.fake == '1' %}checked{% endif %} class="rounded text-amber-500" onchange="this.form.submit()">
             <i class="fas fa-phone-slash text-amber-500"></i>Só número fictício
         </label>
+        <label class="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+            <input type="checkbox" name="editado" value="1" {% if filtros.editado %}checked{% endif %} class="rounded text-sky-600" onchange="this.form.submit()">
+            <i class="fas fa-pen-to-square text-sky-600"></i>Só valor editado
+        </label>
         <button type="button" class="vd-chip !py-1 !px-3 text-xs" id="vdMaisFiltros"><i class="fas fa-sliders"></i>Mais filtros</button>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3 {% if not filtros.loja and not filtros.vendedor and not filtros.servico and not filtros.comprovante %}hidden{% endif %}" id="vdFiltrosExtra">
@@ -229,9 +235,9 @@
 </form>
 
 {# ── Lista ── #}
-<div class="vd-card overflow-hidden">
+<div class="vd-card overflow-hidden scroll-mt-24" id="vdLista">
     <div class="px-4 sm:px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-2 flex-wrap">
-        <h2 class="text-sm font-bold text-gray-800"><i class="fas fa-list text-gray-400 mr-1.5"></i>Vendas</h2>
+        <h2 class="text-sm font-bold text-gray-800"><i class="fas fa-list text-gray-400 mr-1.5"></i>Vendas{% if filtros.editado %} com valor final editado à mão{% endif %}</h2>
         <span class="text-xs text-gray-400">{{ paginator.count }} registro{{ paginator.count|pluralize }}</span>
     </div>
     <div class="divide-y divide-gray-100">
@@ -253,6 +259,13 @@
                     {% if vd_pode.rede_ver %} · {{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} · {{ v.vendedor.full_name }}{% endif %}{% endif %}
                     · {% for s in v.servicos.all %}{{ s.servico }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if v.servicos.all and v.produtos.all %} + {% endif %}{% with n=v.produtos.all|length %}{% if n %}{{ n }} produto{{ n|pluralize }}{% endif %}{% endwith %}
                 </p>
+                {% if filtros.editado %}{% for p in v.produtos.all %}{% if p.valor_editado and not p.d1_excluido %}{% with e=p.edicao_do_valor %}
+                <p class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-sky-50 text-[12px] text-sky-900" data-editado="{{ p.pk }}">
+                    <span class="font-semibold">{{ p.nome_produto }}</span>{% if p.qtde > 1 %} ({{ p.qtde }}×, valor de cada){% endif %}:
+                    {% if e.calculado is not None %}calculado <span class="tabular">{{ e.calculado|brl }}</span> → {% endif %}ficou <strong class="tabular">{{ e.ficou|brl }}</strong>{% if e.dif %}
+                    <span class="font-semibold tabular {% if e.abaixo %}text-red-700{% else %}text-emerald-700{% endif %}">({{ e.dif|brl }} {% if e.abaixo %}abaixo{% else %}acima{% endif %})</span>{% endif %}{% if p.editado_por %} · por {{ p.editado_por.get_full_name|default:p.editado_por.username }}{% endif %}
+                </p>
+                {% endwith %}{% endif %}{% endfor %}{% endif %}
             </div>
             <span class="text-right">
                 <span class="block font-semibold text-gray-900 tabular whitespace-nowrap">{{ v.total|brl }}</span>

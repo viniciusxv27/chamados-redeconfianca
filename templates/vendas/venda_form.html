@@ -141,7 +141,7 @@
                     <div id="vdPagtos" class="space-y-3"></div>
                     <div id="vdDescontoPix" class="hidden mt-3 rounded-lg bg-emerald-50 border border-emerald-100 p-3">
                         <div class="flex flex-wrap items-center gap-3">
-                            <label class="vd-rotulo !mb-0" for="vdDescontoPixValor"><i class="fas fa-tag mr-1"></i>Desconto no Pix/Vivo Pay (R$)</label>
+                            <label class="vd-rotulo !mb-0" for="vdDescontoPixValor"><i class="fas fa-tag mr-1"></i>Desconto no Pix (R$)</label>
                             <input id="vdDescontoPixValor" class="vd-campo !py-1.5 w-32 text-right tabular font-semibold" inputmode="decimal" autocomplete="off" placeholder="0,00">
                             <span id="vdDescontoPixInfo" class="text-xs text-emerald-800 tabular"></span>
                         </div>
@@ -786,17 +786,17 @@
     // ── Pagamento: uma ou mais partes (Pix + cartão, vários cartões). A última parte sem valor fica com o restante.
     const OPC_PARCELAS = '<option value="">Escolha…</option>' + Array.from({length: 21}, function (_, k) { const n = k + 1;
         return '<option value="' + n + '">' + (n === 1 ? 'À vista (1x)' : n + 'x') + '</option>'; }).join('');
-    const FORMAS = [['CARTAO', 'Crédito', 'fas fa-credit-card'], ['DEBITO', 'Débito', 'fas fa-credit-card'], ['PIX', 'Pix/Vivo Pay', 'fab fa-pix'],
-                    ['DINHEIRO', 'Dinheiro', 'fas fa-money-bill-wave'], ['AGORACRED', 'Agora Cred', 'fas fa-handshake']];
+    const FORMAS = [['CARTAO', 'Crédito', 'fas fa-credit-card'], ['DEBITO', 'Débito', 'fas fa-credit-card'], ['PIX', 'Pix', 'fab fa-pix'],
+                    ['VIVO_PAY', 'Vivo Pay', 'fas fa-mobile-screen'], ['DINHEIRO', 'Dinheiro', 'fas fa-money-bill-wave'], ['AGORACRED', 'Agora Cred', 'fas fa-handshake']];
     const NOME_FORMA = {}; FORMAS.forEach(function (f) { NOME_FORMA[f[0]] = f[1]; });
     const usaMaquininha = function (forma) { return forma === 'CARTAO' || forma === 'DEBITO'; };
-    // Crédito contratado: no Agora Cred o contrato é obrigatório; em Pix/Vivo Pay só o Vivo Pay tem.
-    const usaContrato = function (forma) { return forma === 'AGORACRED' || forma === 'PIX'; };
+    // Crédito contratado: Agora Cred e Vivo Pay pedem o número do contrato; o Pix não tem.
+    const usaContrato = function (forma) { return forma === 'AGORACRED' || forma === 'VIVO_PAY'; };
     function campoContrato(pg, i) {
-        const obrigatorio = pg.forma === 'AGORACRED';
-        return '<div class="mt-3 max-w-md"><label class="vd-rotulo" for="vdContrato' + i + '">Número do contrato' + (obrigatorio ? ' *' : ' (Vivo Pay)') + '</label>' +
-            '<input id="vdContrato' + i + '" class="vd-campo tabular uppercase" maxlength="40" autocomplete="off" aria-describedby="vdContratoAjuda' + i + '" placeholder="Número do contrato ' + (obrigatorio ? 'do Agora Cred' : 'do Vivo Pay') + '" data-pg-contrato value="' + esc(pg.contrato || '') + '">' +
-            '<p class="vd-ajuda" id="vdContratoAjuda' + i + '">' + (obrigatorio ? 'Fica no contrato do Agora Cred.' : 'Preencha se foi no Vivo Pay. No Pix comum, deixe em branco.') + '</p></div>';
+        const nome = NOME_FORMA[pg.forma];
+        return '<div class="mt-3 max-w-md"><label class="vd-rotulo" for="vdContrato' + i + '">Número do contrato *</label>' +
+            '<input id="vdContrato' + i + '" class="vd-campo tabular uppercase" maxlength="40" autocomplete="off" aria-describedby="vdContratoAjuda' + i + '" placeholder="Número do contrato do ' + nome + '" data-pg-contrato value="' + esc(pg.contrato || '') + '">' +
+            '<p class="vd-ajuda" id="vdContratoAjuda' + i + '">Fica no contrato do ' + nome + '.</p></div>';
     }
     function centavos(v) { return Math.round((v || 0) * 100); }
     function restante() {
@@ -861,11 +861,11 @@
                        : '<span class="text-red-600">' + (restante() < 0 ? 'Os valores passam do total em ' + brl(-restante()) : 'Sobra ' + brl(-dif)) + '</span>');
     }
     function sincronizarCondicao() {
-        // O preço do aparelho segue o pagamento: tudo no Pix → coluna do Pix; com cartão → a coluna da maior parcela.
+        // O preço do aparelho segue o pagamento: tudo em Pix ou Vivo Pay → coluna do Pix; com cartão → a coluna da maior parcela.
         const cartoes = estado.pagamentos.filter(function (pg) { return pg.forma === 'CARTAO'; });
-        // A coluna "PIX e Vivo Pay" vale quando tudo é Pix/Vivo Pay; dinheiro, débito e Agora Cred ficam no preço.
+        // A coluna "PIX e Vivo Pay" vale quando tudo é Pix ou Vivo Pay; dinheiro, débito e Agora Cred ficam no preço.
         const escolhidas = estado.pagamentos.map(function (pg) { return pg.forma; }).filter(Boolean);
-        const forma = cartoes.length ? 'CARTAO' : (!escolhidas.length ? '' : (escolhidas.every(function (f) { return f === 'PIX'; }) ? 'PIX' : 'OUTRA'));
+        const forma = cartoes.length ? 'CARTAO' : (!escolhidas.length ? '' : (escolhidas.every(function (f) { return f === 'PIX' || f === 'VIVO_PAY'; }) ? 'PIX' : 'OUTRA'));
         const parc = cartoes.reduce(function (m, pg) { return Math.max(m, Number(pg.parcelas) || 0); }, 0);
         const mudouForma = forma !== estado.forma, mudouParc = String(parc || '') !== String(estado.parcelas || '');
         estado.forma = forma; estado.parcelas = parc ? String(parc) : '';

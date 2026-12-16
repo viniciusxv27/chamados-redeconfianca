@@ -73,7 +73,7 @@ def lancar(request):
 
 def _formulario(request):
     from vendas import slv
-    from vendas.models import FORMAS_PARA_ESCOLHER, VendaServico
+    from vendas.models import FORMAS_PAGAMENTO, VendaServico
     from vendas.views import _venda_form_context
 
     user = request.user
@@ -94,8 +94,8 @@ def _formulario(request):
         'tipos_servico': [{'valor': k, 'rotulo': r, 'campos': CAMPOS_SERVICO.get(k, {})} for k, r in s['tipos_servico']],
         'operadoras': [{'valor': k, 'rotulo': r} for k, r in VendaServico.OPERADORAS],
         'formas': [{'valor': k, 'rotulo': r, 'nsu': k in slv.FORMAS_COM_NSU, 'parcelas': k == 'CARTAO',
-                    'contrato': k in slv.FORMAS_COM_CONTRATO, 'contrato_obrigatorio': k == 'AGORACRED'}
-                   for k, r in FORMAS_PARA_ESCOLHER],
+                    'contrato': k in slv.FORMAS_COM_CONTRATO, 'contrato_obrigatorio': k in slv.FORMAS_COM_CONTRATO}
+                   for k, r in FORMAS_PAGAMENTO],
         'vivo_mais': float(s['vivo_mais']),
         'cond_base': slv.COND_BASE,
         'cond_pix': slv.COND_PIX,
