@@ -1,0 +1,20 @@
+{% comment %}Lista de marcar várias (hierarquias, grupos, setores). Espera `campo`, `icone` e, para listas compridas, `busca`.{% endcomment %}
+<fieldset class="bi-opcoes min-w-0" id="{{ campo.auto_id }}_lista" data-bi-regra="{{ campo.name }}">
+    <legend class="rc-rotulo w-full"><span class="flex items-center gap-2"><i class="fas {{ icone }} text-orange-600" aria-hidden="true"></i>{{ campo.label }}<span class="bi-conta ml-auto" data-bi-conta></span></span></legend>
+    <div class="rounded-2xl border border-gray-200 overflow-hidden">
+        {% if busca %}
+        <div class="p-2 border-b border-gray-100">
+            <input type="search" data-bi-busca class="rc-campo" style="padding: .5rem .8rem" placeholder="Procurar…" aria-label="Procurar em {{ campo.label }}" autocomplete="off">
+        </div>
+        {% endif %}
+        <div class="p-1.5 {% if busca %}rc-lista-pessoas{% else %}grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3{% endif %}" style="max-height: 13rem" data-bi-itens>
+            {% for opcao in campo %}
+            <label for="{{ opcao.id_for_label }}" class="rc-pessoa text-sm text-gray-800">{{ opcao.tag }}<span class="min-w-0 break-words">{{ opcao.choice_label }}</span></label>
+            {% empty %}
+            <p class="p-3 text-sm text-gray-600">Nada cadastrado ainda.</p>
+            {% endfor %}
+            {% if busca %}<p class="p-3 text-sm text-gray-600" data-bi-nada hidden>Nada encontrado com esse nome.</p>{% endif %}
+        </div>
+    </div>
+    {% for erro in campo.errors %}<p class="bi-erro"><i class="fas fa-circle-exclamation" aria-hidden="true"></i>{{ erro }}</p>{% endfor %}
+</fieldset>

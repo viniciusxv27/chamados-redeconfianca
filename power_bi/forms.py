@@ -7,9 +7,9 @@ from .models import GoalUpload, PowerBIReport
 
 
 ICON_CHOICES = [
-    ('fas fa-chart-line', 'Grafico em linha'),
-    ('fas fa-chart-bar', 'Grafico em barras'),
-    ('fas fa-chart-pie', 'Grafico de pizza'),
+    ('fas fa-chart-line', 'Gráfico em linha'),
+    ('fas fa-chart-bar', 'Gráfico em barras'),
+    ('fas fa-chart-pie', 'Gráfico de pizza'),
     ('fas fa-table', 'Tabela'),
     ('fas fa-database', 'Base de dados'),
     ('fas fa-signal', 'Indicadores'),
@@ -39,7 +39,8 @@ class PowerBIReportForm(forms.ModelForm):
         queryset=User.objects.filter(is_active=True).order_by('first_name', 'last_name'),
         required=False,
         widget=forms.SelectMultiple(attrs={'id': 'id_allowed_users'}),
-        label='Usuarios especificos'
+        label='Usuários específicos',
+        help_text='Pesquise por nome ou e-mail e selecione vários usuários.'
     )
     allowed_hierarchies = forms.MultipleChoiceField(
         choices=User.HIERARCHY_CHOICES,
@@ -65,12 +66,28 @@ class PowerBIReportForm(forms.ModelForm):
             'allowed_hierarchies',
             'allowed_users',
         ]
+        labels = {
+            'name': 'Nome',
+            'description': 'Descrição',
+            'icon_class': 'Ícone',
+            'predominant_color': 'Cor predominante (neon)',
+            'embed_url': 'Link embed do BI',
+            'card_background_image': 'Fundo do card (imagem)',
+            'sort_order': 'Ordem',
+        }
+        help_texts = {
+            'icon_class': 'Aparece no card, no menu e na listagem.',
+            'predominant_color': 'Usada no brilho do ícone e no link de abertura do dashboard.',
+            'embed_url': 'Cole o link de incorporação (embed) do Power BI, começando com https://',
+            'card_background_image': 'Imagem usada no card em /power-bi/. Recomendado: 1200x600.',
+            'sort_order': 'Menor aparece primeiro.',
+        }
         widgets = {
-            'name': forms.TextInput(attrs={'class': 'w-full border border-gray-300 rounded-lg p-2'}),
-            'description': forms.Textarea(attrs={'class': 'w-full border border-gray-300 rounded-lg p-2', 'rows': 3}),
+            'name': forms.TextInput(attrs={'class': 'rc-campo'}),
+            'description': forms.Textarea(attrs={'class': 'rc-campo', 'rows': 3}),
             'icon_class': forms.Select(
                 attrs={
-                    'class': 'w-full border border-gray-300 rounded-lg p-2',
+                    'class': 'rc-campo',
                     'id': 'id_icon_class',
                 },
                 choices=ICON_CHOICES,
@@ -78,19 +95,19 @@ class PowerBIReportForm(forms.ModelForm):
             'predominant_color': forms.TextInput(
                 attrs={
                     'type': 'color',
-                    'class': 'w-full h-11 border border-gray-300 rounded-lg p-1',
+                    'class': 'rc-campo',
                     'id': 'id_predominant_color',
                 }
             ),
-            'embed_url': forms.URLInput(attrs={'class': 'w-full border border-gray-300 rounded-lg p-2'}),
+            'embed_url': forms.URLInput(attrs={'class': 'rc-campo'}),
             'card_background_image': forms.ClearableFileInput(
                 attrs={
-                    'class': 'w-full border border-gray-300 rounded-lg p-2',
+                    'class': 'rc-campo',
                     'accept': 'image/*',
                 }
             ),
             'allow_open_in_new_tab': forms.CheckboxInput(attrs={'class': 'h-4 w-4 text-primary'}),
-            'sort_order': forms.NumberInput(attrs={'class': 'w-full border border-gray-300 rounded-lg p-2', 'min': 0}),
+            'sort_order': forms.NumberInput(attrs={'class': 'rc-campo', 'min': 0}),
             'is_active': forms.CheckboxInput(attrs={'class': 'h-4 w-4 text-primary'}),
         }
 

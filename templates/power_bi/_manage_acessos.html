@@ -1,0 +1,66 @@
+{% comment %}Dashboard de acessos aos BIs (registro automático): totais e as quatro tabelas.{% endcomment %}
+<section class="mb-6" aria-labelledby="acessosBi">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+        <h2 id="acessosBi" class="rc-secao-titulo text-lg font-bold text-gray-900"><span class="rc-secao-icone bg-green-100 text-green-600"><i class="fas fa-chart-line" aria-hidden="true"></i></span>Dashboard de acessos aos BIs</h2>
+        <span class="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">Auditoria automática</span>
+    </div>
+    <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <div class="bi-total"><dt>Total de acessos</dt><dd data-rc-conta="{{ access_total }}">{{ access_total }}</dd></div>
+        <div class="bi-total"><dt>Usuários únicos</dt><dd data-rc-conta="{{ access_unique_users }}">{{ access_unique_users }}</dd></div>
+        <div class="bi-total"><dt>BIs acessados</dt><dd data-rc-conta="{{ access_reports_used }}">{{ access_reports_used }}</dd></div>
+    </dl>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bi-quadro">
+            <h3>Quem acessou e quantas vezes</h3>
+            <div class="bi-rola" tabindex="0" role="region" aria-label="Quem acessou e quantas vezes">
+                <table data-rc-wrapped="1">
+                    <thead><tr><th scope="col">Usuário</th><th scope="col" class="n">Acessos</th><th scope="col" class="n">Dias</th></tr></thead>
+                    <tbody>
+                        {% for item in access_by_user %}
+                        <tr><td>{% if item.user__first_name or item.user__last_name %}{{ item.user__first_name }} {{ item.user__last_name }}{% else %}{{ item.user__username }}{% endif %}</td><td class="n"><strong>{{ item.total_accesses }}</strong></td><td class="n">{{ item.active_days }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="vazio">Sem acessos registrados ainda.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="bi-quadro">
+            <h3>Acessos por BI</h3>
+            <div class="bi-rola" tabindex="0" role="region" aria-label="Acessos por BI">
+                <table data-rc-wrapped="1">
+                    <thead><tr><th scope="col">BI</th><th scope="col" class="n">Acessos</th><th scope="col" class="n">Usuários</th></tr></thead>
+                    <tbody>
+                        {% for item in access_by_report %}
+                        <tr><td>{{ item.report__name }}</td><td class="n"><strong>{{ item.total_accesses }}</strong></td><td class="n">{{ item.users_count }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="vazio">Sem dados de BI ainda.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="bi-quadro">
+            <h3>Registro de dias</h3>
+            <div class="bi-rola" tabindex="0" role="region" aria-label="Registro de dias">
+                <table data-rc-wrapped="1">
+                    <thead><tr><th scope="col">Dia</th><th scope="col" class="n">Acessos</th><th scope="col" class="n">Usuários</th></tr></thead>
+                    <tbody>
+                        {% for item in access_by_day %}
+                        <tr><td>{{ item.day|date:'d/m/Y' }}</td><td class="n"><strong>{{ item.total_accesses }}</strong></td><td class="n">{{ item.users_count }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="vazio">Sem acessos por dia ainda.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="bi-quadro lg:col-span-3">
+            <h3>Últimos acessos</h3>
+            <div class="bi-rola" tabindex="0" role="region" aria-label="Últimos acessos">
+                <table data-rc-wrapped="1">
+                    <thead><tr><th scope="col">Data e hora</th><th scope="col">Usuário</th><th scope="col">BI</th></tr></thead>
+                    <tbody>
+                        {% for log in access_latest %}
+                        <tr><td class="whitespace-nowrap">{{ log.accessed_at|date:'d/m/Y H:i' }}</td><td>{{ log.user.get_full_name|default:log.user.username|colab:log.user }}</td><td>{{ log.report.name }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="vazio">Nenhum acesso registrado.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>

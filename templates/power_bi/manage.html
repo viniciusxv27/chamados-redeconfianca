@@ -1,398 +1,198 @@
 {% extends 'base.html' %}
 
+{% block title %}{% if editing_report %}Editar BI{% else %}Gerenciar Power BI{% endif %}{% endblock %}
+
 {% block extra_css %}
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+{% include 'communications/_form_estilo.html' %}
 <style>
-    .icon-preview {
-        width: 40px;
-        height: 40px;
-        border-radius: 0.5rem;
-        background: #f3f4f6;
-        color: #0f172a;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.1rem;
-        border: 1px solid #e5e7eb;
+    .bi-secao, .bi-cadastro, .bi-total, .bi-quadro { background: #fff; border: 1px solid #f3f4f6; border-radius: 1.25rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
+    .bi-secao { padding: 1.1rem; }
+    .bi-secao-titulo { display: flex; align-items: center; gap: .6rem; font-weight: 700; color: #111827; margin-bottom: .9rem; }
+    .bi-secao-titulo > span { width: 1.6rem; height: 1.6rem; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; background: #ffedd5; color: #9a3412; }
+    .bi-cadastro { padding: 1.1rem; display: flex; flex-direction: column; }
+    .bi-cadastro[aria-current] { border-color: #fb923c; box-shadow: 0 0 0 3px rgba(251, 146, 60, .2); }
+    .icon-preview { width: 2.75rem; height: 2.75rem; border-radius: .85rem; flex-shrink: 0; background: #f3f4f6; color: #0f172a; display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem; border: 1px solid #e5e7eb; }
+    .bi-botao { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; flex: 1; min-height: 2.75rem; padding: .5rem 1.1rem; border-radius: .85rem; font-size: .875rem; font-weight: 600; white-space: nowrap; }
+    .bi-botao-forte { background: #c2410c; color: #fff; }
+    .bi-botao-forte:hover { background: #9a3412; }
+    .bi-conta { font-size: .72rem; font-weight: 600; color: #9a3412; }
+    .bi-erro { display: flex; gap: .4rem; align-items: baseline; margin-top: .35rem; font-size: .8rem; font-weight: 600; color: #b91c1c; }
+    .rc-campo[aria-invalid="true"], html.dark .rc-campo[aria-invalid="true"] { border-color: #dc2626; }
+    #id_predominant_color { height: 2.9rem; padding: .3rem; cursor: pointer; }
+    .bi-arquivo a { color: #1d4ed8; text-decoration: underline; word-break: break-all; }
+    .bi-arquivo input[type="file"] { margin-top: .4rem; }
+
+    /* Salvar sempre à vista, com o resumo de quem vai ver. A folga da direita é dos botões flutuantes do portal. */
+    .bi-barra { position: sticky; bottom: .75rem; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; padding: .8rem 4.2rem .8rem 1rem; border-radius: 1.1rem; background: #fff; border: 1px solid #fed7aa; box-shadow: 0 18px 40px -18px rgba(15, 23, 42, .45); }
+    @media (max-width: 639px) {
+        .bi-barra p { flex-basis: 100%; }
+        .bi-barra .bi-botao { padding: .5rem .6rem; font-size: .8rem; gap: .35rem; }
     }
-    .select2-container .select2-selection--multiple {
-        min-height: 44px;
-        border: 1px solid #d1d5db;
-        border-radius: 0.5rem;
-        padding: 0.25rem;
-    }
-    .select2-container--bootstrap-5 .select2-selection {
-        box-shadow: none;
-    }
+
+    /* Prévia: o mesmo card de /power-bi/. */
+    .bi-icon-neon { box-shadow: 0 0 14px color-mix(in srgb, var(--bi-neon) 75%, transparent); }
+    .bi-bg-fallback { background: radial-gradient(circle at 20% 10%, rgba(255, 255, 255, .2), transparent 45%), linear-gradient(130deg, color-mix(in srgb, var(--bi-neon) 35%, #0f172a), #0b1220 70%); }
+
+    /* Acessos */
+    .bi-total { padding: 1rem 1.1rem; }
+    .bi-total dt { font-size: .8rem; color: #4b5563; }
+    .bi-total dd { font-size: 1.6rem; font-weight: 700; color: #111827; line-height: 1.2; }
+    .bi-quadro { overflow: hidden; }
+    .bi-quadro h3 { padding: .8rem 1rem; font-size: .9rem; font-weight: 600; color: #111827; border-bottom: 1px solid #f3f4f6; }
+    .bi-rola { max-height: 18rem; overflow: auto; }
+    .bi-quadro table { width: 100%; font-size: .85rem; }
+    .bi-quadro th { position: sticky; top: 0; text-align: left; padding: .5rem 1rem; font-size: .75rem; font-weight: 600; color: #4b5563; background: #f9fafb; }
+    .bi-quadro td { padding: .5rem 1rem; color: #374151; border-top: 1px solid #f3f4f6; }
+    .bi-quadro .n { text-align: right; font-variant-numeric: tabular-nums; }
+    .bi-quadro .vazio { text-align: center; padding: 1.5rem 1rem; color: #4b5563; }
+
+    /* Select2 no mesmo formato dos outros campos */
+    .select2-container--bootstrap-5 .select2-selection { min-height: 2.9rem; border: 1px solid #e5e7eb; border-radius: .85rem; box-shadow: none; padding: .4rem .6rem; }
+    .select2-container--bootstrap-5.select2-container--focus .select2-selection { border-color: #fb923c; box-shadow: 0 0 0 3px rgba(251, 146, 60, .2); }
+    .select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option.select2-results__option--highlighted { background-color: #c2410c; color: #fff; }
+
+    html.dark :is(.bi-secao, .bi-cadastro, .bi-total, .bi-quadro, .bi-barra) { background: var(--tema-superficie); border-color: var(--tema-borda); }
+    html.dark .bi-cadastro[aria-current] { border-color: #f97316; }
+    html.dark :is(.bi-secao-titulo, .bi-total dd, .bi-quadro h3) { color: var(--tema-texto); }
+    html.dark :is(.bi-total dt, .bi-quadro td, .bi-quadro th, .bi-quadro .vazio, .bi-secao .rc-dica) { color: var(--tema-texto-2); }
+    html.dark .bi-secao-titulo > span { background: rgba(249, 115, 22, .2); color: #fdba74; }
+    html.dark .bi-conta { color: #fdba74; }
+    html.dark .bi-erro { color: #fca5a5; }
+    html.dark .bi-arquivo a { color: #93c5fd; }
+    html.dark .bi-quadro th { background: var(--tema-superficie-2); }
+    html.dark :is(.bi-quadro h3, .bi-quadro td) { border-color: var(--tema-borda); }
+    html.dark .select2-container--bootstrap-5 .select2-selection,
+    html.dark .select2-container--bootstrap-5 .select2-dropdown { background-color: var(--tema-superficie); border-color: var(--tema-borda); color: var(--tema-texto); }
+    html.dark .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered .select2-selection__choice { color: var(--tema-texto); border-color: var(--tema-borda); background-color: var(--tema-superficie-2); }
+    html.dark .select2-container--bootstrap-5 .select2-search__field { color: var(--tema-texto); background: transparent; }
+    html.dark .select2-container--bootstrap-5 .select2-dropdown .select2-results__option { color: var(--tema-texto); }
+
+    #biTela :is(a, button, .bi-rola, input[type="checkbox"], input[type="file"]):focus-visible { outline: 3px solid #fb923c; outline-offset: 2px; }
+    #biTela .rc-hero :is(a, button):focus-visible { outline-color: #fff; }
 </style>
 {% endblock %}
 
-{% block title %}Gerenciar Power BI{% endblock %}
-
 {% block content %}
-<div class="max-w-7xl mx-auto">
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-                <h1 class="text-2xl font-bold text-gray-900">Gerenciar Power BI</h1>
-                <p class="text-gray-600 mt-1">Apenas SUPERADMIN pode cadastrar e controlar os acessos aos dashboards.</p>
-            </div>
-            <div class="flex items-center gap-2">
-                <a href="{% url 'power_bi:export_excel' %}" class="inline-flex items-center bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors">
-                    <i class="fas fa-file-excel mr-2"></i>
-                    Exportar Excel
-                </a>
-                <a href="{% url 'power_bi:list' %}" class="inline-flex items-center bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors">
-                    <i class="fas fa-chart-line mr-2"></i>
-                    Ver modulo Power BI
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-        <div class="flex items-center justify-between gap-3 mb-4">
-            <h2 class="text-lg font-semibold text-gray-900">Dashboard de acessos aos BI's</h2>
-            <span class="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-700">Auditoria automatica</span>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-            <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Total de acessos</p>
-                <p class="text-2xl font-bold text-gray-900 mt-1">{{ access_total }}</p>
-            </div>
-            <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Usuarios unicos</p>
-                <p class="text-2xl font-bold text-gray-900 mt-1">{{ access_unique_users }}</p>
-            </div>
-            <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                <p class="text-xs text-gray-500 uppercase tracking-wide">BI's acessados</p>
-                <p class="text-2xl font-bold text-gray-900 mt-1">{{ access_reports_used }}</p>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-            <div class="rounded-lg border border-gray-200 overflow-hidden">
-                <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
-                    <h3 class="font-semibold text-gray-900 text-sm">Quem acessou e quantas vezes</h3>
-                </div>
-                <div class="max-h-72 overflow-auto">
-                    <table class="min-w-full text-sm">
-                        <thead class="bg-white sticky top-0">
-                            <tr class="text-left text-gray-500">
-                                <th class="px-4 py-2">Usuario</th>
-                                <th class="px-4 py-2 text-right">Acessos</th>
-                                <th class="px-4 py-2 text-right">Dias</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in access_by_user %}
-                                <tr class="border-t border-gray-100">
-                                    <td class="px-4 py-2 text-gray-800">
-                                        {% if item.user__first_name or item.user__last_name %}
-                                            {{ item.user__first_name }} {{ item.user__last_name }}
-                                        {% else %}
-                                            {{ item.user__username }}
-                                        {% endif %}
-                                    </td>
-                                    <td class="px-4 py-2 text-right font-semibold text-gray-900">{{ item.total_accesses }}</td>
-                                    <td class="px-4 py-2 text-right text-gray-700">{{ item.active_days }}</td>
-                                </tr>
-                            {% empty %}
-                                <tr>
-                                    <td colspan="3" class="px-4 py-6 text-center text-gray-500">Sem acessos registrados ainda.</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="rounded-lg border border-gray-200 overflow-hidden">
-                <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
-                    <h3 class="font-semibold text-gray-900 text-sm">Acessos por BI</h3>
-                </div>
-                <div class="max-h-72 overflow-auto">
-                    <table class="min-w-full text-sm">
-                        <thead class="bg-white sticky top-0">
-                            <tr class="text-left text-gray-500">
-                                <th class="px-4 py-2">BI</th>
-                                <th class="px-4 py-2 text-right">Acessos</th>
-                                <th class="px-4 py-2 text-right">Usuarios</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in access_by_report %}
-                                <tr class="border-t border-gray-100">
-                                    <td class="px-4 py-2 text-gray-800">{{ item.report__name }}</td>
-                                    <td class="px-4 py-2 text-right font-semibold text-gray-900">{{ item.total_accesses }}</td>
-                                    <td class="px-4 py-2 text-right text-gray-700">{{ item.users_count }}</td>
-                                </tr>
-                            {% empty %}
-                                <tr>
-                                    <td colspan="3" class="px-4 py-6 text-center text-gray-500">Sem dados de BI ainda.</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="rounded-lg border border-gray-200 overflow-hidden">
-                <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
-                    <h3 class="font-semibold text-gray-900 text-sm">Registro de dias</h3>
-                </div>
-                <div class="max-h-72 overflow-auto">
-                    <table class="min-w-full text-sm">
-                        <thead class="bg-white sticky top-0">
-                            <tr class="text-left text-gray-500">
-                                <th class="px-4 py-2">Dia</th>
-                                <th class="px-4 py-2 text-right">Acessos</th>
-                                <th class="px-4 py-2 text-right">Usuarios</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for item in access_by_day %}
-                                <tr class="border-t border-gray-100">
-                                    <td class="px-4 py-2 text-gray-800">{{ item.day|date:'d/m/Y' }}</td>
-                                    <td class="px-4 py-2 text-right font-semibold text-gray-900">{{ item.total_accesses }}</td>
-                                    <td class="px-4 py-2 text-right text-gray-700">{{ item.users_count }}</td>
-                                </tr>
-                            {% empty %}
-                                <tr>
-                                    <td colspan="3" class="px-4 py-6 text-center text-gray-500">Sem acessos por dia ainda.</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <div class="mt-4 rounded-lg border border-gray-200 overflow-hidden">
-            <div class="px-4 py-3 bg-gray-50 border-b border-gray-200">
-                <h3 class="font-semibold text-gray-900 text-sm">Ultimos acessos</h3>
-            </div>
-            <div class="max-h-56 overflow-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="bg-white sticky top-0">
-                        <tr class="text-left text-gray-500">
-                            <th class="px-4 py-2">Data e hora</th>
-                            <th class="px-4 py-2">Usuario</th>
-                            <th class="px-4 py-2">BI</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for log in access_latest %}
-                            <tr class="border-t border-gray-100">
-                                <td class="px-4 py-2 text-gray-700">{{ log.accessed_at|date:'d/m/Y H:i' }}</td>
-                                <td class="px-4 py-2 text-gray-800">{{ log.user.get_full_name|default:log.user.username|colab:log.user }}</td>
-                                <td class="px-4 py-2 text-gray-800">{{ log.report.name }}</td>
-                            </tr>
-                        {% empty %}
-                            <tr>
-                                <td colspan="3" class="px-4 py-6 text-center text-gray-500">Nenhum acesso registrado.</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <div class="grid grid-cols-1 xl:grid-cols-5 gap-6">
-        <div class="xl:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 class="text-lg font-semibold text-gray-900 mb-4">
-                {% if editing_report %}Editar BI{% else %}Novo BI{% endif %}
-            </h2>
-
-            <form method="post" enctype="multipart/form-data" action="{% if editing_report %}{% url 'power_bi:edit' editing_report.id %}{% else %}{% url 'power_bi:create' %}{% endif %}" class="space-y-4">
-                {% csrf_token %}
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Nome</label>
-                    {{ form.name }}
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Descricao</label>
-                    {{ form.description }}
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Icone (Font Awesome)</label>
-                    <div class="flex items-center gap-3">
-                        <div id="iconPreview" class="icon-preview">
-                            <i class="{{ form.icon_class.value|default:'fas fa-chart-line' }}"></i>
-                        </div>
-                        <div class="flex-1">
-                            {{ form.icon_class }}
-                        </div>
-                    </div>
-                    <p class="text-xs text-gray-500 mt-1">Selecione um icone para o card no menu/listagem.</p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Cor predominante (neon)</label>
-                    {{ form.predominant_color }}
-                    <p class="text-xs text-gray-500 mt-1">Essa cor sera usada no brilho do icone e no link de abertura do dashboard.</p>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Link embed do BI</label>
-                    {{ form.embed_url }}
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Fundo do card (imagem)</label>
-                    {{ form.card_background_image }}
-                    <p class="text-xs text-gray-500 mt-1">Imagem usada no card em /power-bi/. Recomendado: 1200x600.</p>
-                    {% if editing_report and editing_report.card_background_image %}
-                        <img src="{{ editing_report.card_background_image.url }}" alt="Preview do fundo" class="mt-2 h-24 w-full object-cover rounded-lg border border-gray-200">
-                    {% endif %}
-                </div>
-
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Ordem</label>
-                        {{ form.sort_order }}
-                    </div>
-                    <div class="space-y-3 mt-7">
-                        <div class="flex items-center gap-2">
-                            {{ form.is_active }}
-                            <label class="text-sm text-gray-700">Ativo</label>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            {{ form.allow_open_in_new_tab }}
-                            <label class="text-sm text-gray-700">Nova guia permitida</label>
-                        </div>
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Hierarquias</label>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 bg-gray-50 p-3 rounded-lg border border-gray-200">
-                        {{ form.allowed_hierarchies }}
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Grupos</label>
-                    <div class="max-h-40 overflow-auto bg-gray-50 p-3 rounded-lg border border-gray-200">
-                        {{ form.allowed_groups }}
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Setores</label>
-                    <div class="max-h-40 overflow-auto bg-gray-50 p-3 rounded-lg border border-gray-200">
-                        {{ form.allowed_sectors }}
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Usuarios especificos</label>
-                    {{ form.allowed_users }}
-                    <p class="text-xs text-gray-500 mt-1">Pesquise por nome ou email e selecione varios usuarios.</p>
-                </div>
-
-                {% if form.errors %}
-                    <div class="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">
-                        {% for field, errors in form.errors.items %}
-                            {% for error in errors %}
-                                <div>{{ error }}</div>
-                            {% endfor %}
-                        {% endfor %}
-                    </div>
-                {% endif %}
-
-                <div class="flex items-center gap-3">
-                    <button type="submit" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors">
-                        {% if editing_report %}Salvar alteracoes{% else %}Criar BI{% endif %}
-                    </button>
+{% comment %}
+Visual da home (15/12/2026). A mesma página cadastra, edita e volta com erro: quem está editando (ou precisa
+corrigir) vê o formulário primeiro; quem só abriu a gestão vê primeiro os BIs que já existem.
+{% endcomment %}
+<div class="max-w-7xl mx-auto" id="biTela">
+    <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-6">
+        <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+        <span class="rc-forma rc-forma-2" aria-hidden="true"></span>
+        <div class="relative p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center gap-4">
+            <div class="flex items-center gap-4 min-w-0 flex-1">
+                <span class="rc-hero-avatar w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center flex-shrink-0 text-2xl" aria-hidden="true"><i class="{% if editing_report %}{{ form.initial.icon_class|default:'fas fa-chart-line' }}{% else %}fas fa-chart-pie{% endif %}"></i></span>
+                <div class="min-w-0">
                     {% if editing_report %}
-                        <a href="{% url 'power_bi:manage' %}" class="bg-gray-100 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors">
-                            Cancelar edicao
-                        </a>
+                    <p class="text-sm font-medium"><a href="{% url 'power_bi:manage' %}" class="underline underline-offset-2">Gerenciar Power BI</a> <span aria-hidden="true">/</span> Editar BI</p>
+                    <h1 class="text-2xl sm:text-3xl font-bold leading-tight break-words">{{ form.initial.name }}</h1>
+                    <p class="text-sm font-medium">{% if form.initial.is_active %}Ativo{% else %}Inativo: ninguém vê este painel{% endif %}</p>
+                    {% else %}
+                    <h1 class="text-2xl sm:text-3xl font-bold leading-tight">Gerenciar Power BI</h1>
+                    <p class="text-sm font-medium">{{ reports|length }} {{ reports|length|pluralize:'painel cadastrado,painéis cadastrados' }}. Só SUPERADMIN cadastra e controla quem acessa.</p>
                     {% endif %}
                 </div>
-            </form>
-        </div>
-
-        <div class="xl:col-span-3 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h2 class="text-lg font-semibold text-gray-900 mb-4">BIs cadastrados</h2>
-
-            <div class="space-y-3">
-                {% for report in reports %}
-                    <div class="border border-gray-200 rounded-lg p-4">
-                        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                            <div>
-                                <div class="flex items-center gap-2">
-                                    <i class="{{ report.icon_class|default:'fas fa-chart-line' }} text-primary"></i>
-                                    <h3 class="font-semibold text-gray-900">{{ report.name }}</h3>
-                                    {% if report.is_active %}
-                                        <span class="text-xs px-2 py-1 rounded-full bg-green-100 text-green-800">Ativo</span>
-                                    {% else %}
-                                        <span class="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-700">Inativo</span>
-                                    {% endif %}
-                                </div>
-                                <p class="text-sm text-gray-600 mt-1">{{ report.description|default:'Sem descricao' }}</p>
-                                <p class="text-xs text-gray-500 mt-2">Ordem: {{ report.sort_order }}</p>
-                            </div>
-
-                            <div class="flex items-center gap-2">
-                                <a href="{% url 'power_bi:edit' report.id %}" class="bg-blue-100 text-blue-700 px-3 py-2 rounded-lg hover:bg-blue-200 transition-colors text-sm">
-                                    <i class="fas fa-edit mr-1"></i>Editar
-                                </a>
-                                <form method="post" action="{% url 'power_bi:delete' report.id %}" onsubmit="return confirm('Deseja excluir este BI?');">
-                                    {% csrf_token %}
-                                    <button type="submit" class="bg-red-100 text-red-700 px-3 py-2 rounded-lg hover:bg-red-200 transition-colors text-sm">
-                                        <i class="fas fa-trash mr-1"></i>Excluir
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-                {% empty %}
-                    <div class="border border-dashed border-gray-300 rounded-lg p-8 text-center text-gray-500">
-                        Nenhum BI cadastrado ainda.
-                    </div>
-                {% endfor %}
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{% url 'power_bi:export_excel' %}" data-rc-pop class="rc-hero-acao rounded-xl px-4 min-h-[2.75rem] inline-flex items-center gap-2 font-semibold text-sm"><i class="fas fa-file-excel" aria-hidden="true"></i>Exportar Excel</a>
+                <a href="{% url 'power_bi:list' %}" data-rc-pop class="rc-hero-acao rounded-xl px-4 min-h-[2.75rem] inline-flex items-center gap-2 font-semibold text-sm"><i class="fas fa-chart-line" aria-hidden="true"></i>Ver módulo Power BI</a>
+                {% if not editing_report %}<a href="#formularioBi" data-rc-pop class="inline-flex items-center gap-2 px-5 min-h-[2.75rem] rounded-xl bg-white text-orange-700 font-semibold text-sm shadow hover:shadow-md transition-shadow"><i class="fas fa-plus" aria-hidden="true"></i>Novo BI</a>{% endif %}
             </div>
         </div>
-    </div>
+    </section>
+
+    {% if editing_report or form.errors %}
+        {% include 'power_bi/_manage_form.html' %}
+        {% include 'power_bi/_manage_lista.html' %}
+    {% else %}
+        {% include 'power_bi/_manage_lista.html' %}
+        {% include 'power_bi/_manage_form.html' %}
+    {% endif %}
+    {% include 'power_bi/_manage_acessos.html' %}
 </div>
+{% include '_rc_animacoes_script.html' %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const iconSelect = document.getElementById('id_icon_class');
-        const iconPreview = document.getElementById('iconPreview');
+document.addEventListener('DOMContentLoaded', function () {
+    'use strict';
+    const form = document.getElementById('biForm');
+    const el = function (id) { return document.getElementById(id); };
 
-        function updateIconPreview() {
-            if (!iconSelect || !iconPreview) return;
-            const selected = iconSelect.value || 'fas fa-chart-line';
-            iconPreview.innerHTML = `<i class="${selected}"></i>`;
-        }
+    // Prévia do card enquanto digita.
+    const iconSelect = el('id_icon_class');
+    function previa() {
+        const icone = iconSelect.value || 'fas fa-chart-line';
+        el('iconPreview').firstElementChild.className = icone;
+        el('biPreviaIcone').className = icone + ' text-lg';
+        el('biPreviaNome').textContent = el('id_name').value.trim() || 'Nome do BI';
+        el('biPreviaDescricao').textContent = el('id_description').value.trim() || 'Sem descrição.';
+        el('biPrevia').style.setProperty('--bi-neon', el('id_predominant_color').value);
+    }
+    const arquivo = el('id_card_background_image'), fundo = el('biPreviaFundo');
+    function previaFundo() {
+        const limpar = form.querySelector('input[name="card_background_image-clear"]');
+        const novo = arquivo.files[0] && URL.createObjectURL(arquivo.files[0]);
+        const mostrar = novo || (limpar && limpar.checked ? '' : fundo.dataset.atual || '');
+        fundo.hidden = !mostrar;
+        if (mostrar) fundo.src = mostrar;
+    }
 
-        updateIconPreview();
-        if (iconSelect) {
-            iconSelect.addEventListener('change', updateIconPreview);
-        }
-
-        if (window.jQuery && jQuery.fn.select2) {
-            jQuery('#id_allowed_users').select2({
-                theme: 'bootstrap-5',
-                width: '100%',
-                placeholder: 'Digite para buscar usuarios...',
-                closeOnSelect: false,
-                allowClear: true,
-            });
-        }
+    // Listas de marcar com busca: os já marcados vêm em cima.
+    document.querySelectorAll('.bi-opcoes').forEach(function (grupo) {
+        const busca = grupo.querySelector('[data-bi-busca]');
+        if (!busca) return;
+        const lista = grupo.querySelector('[data-bi-itens]');
+        const itens = Array.from(lista.querySelectorAll('label'));
+        itens.filter(function (i) { return i.querySelector('input').checked; }).reverse().forEach(function (i) { lista.prepend(i); });
+        const limpo = function (t) { return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
+        busca.addEventListener('input', function () {
+            const termo = limpo(busca.value.trim());
+            let achou = 0;
+            itens.forEach(function (i) { i.hidden = !limpo(i.textContent).includes(termo); achou += i.hidden ? 0 : 1; });
+            lista.querySelector('[data-bi-nada]').hidden = achou > 0 || !itens.length;
+        });
+        // Enter na busca não pode salvar o formulário.
+        busca.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     });
+
+    // Quem vê: a mesma regra de PowerBIReport.is_visible_to, escrita por extenso.
+    const NOMES = {allowed_hierarchies: ['hierarquia', 'hierarquias'], allowed_groups: ['grupo', 'grupos'],
+                   allowed_sectors: ['setor', 'setores'], allowed_users: ['pessoa', 'pessoas']};
+    function quemVe() {
+        const partes = [];
+        document.querySelectorAll('[data-bi-regra]').forEach(function (bloco) {
+            const n = bloco.querySelectorAll('input[type="checkbox"]:checked, option:checked').length;
+            const conta = bloco.querySelector('[data-bi-conta]');
+            if (conta) conta.textContent = n ? n + (n > 1 ? ' marcados' : ' marcado') : '';
+            if (n) partes.push(n + ' ' + NOMES[bloco.dataset.biRegra][n > 1 ? 1 : 0]);
+        });
+        el('biQuemVe').textContent = !el('id_is_active').checked ? 'Inativo: ninguém vê este painel.'
+            : !partes.length ? 'Todos veem este painel (nada marcado em "Quem pode ver").'
+            : 'Vê quem está em: ' + partes.join(', ') + '. SUPERADMIN sempre vê.';
+    }
+
+    form.addEventListener('input', previa);
+    form.addEventListener('change', function () { previa(); previaFundo(); quemVe(); });
+    previa();
+
+    if (window.jQuery && jQuery.fn.select2) {
+        jQuery('#id_allowed_users').select2({
+            theme: 'bootstrap-5',
+            width: '100%',
+            placeholder: 'Digite para buscar usuários...',
+            closeOnSelect: false,
+            allowClear: true,
+        }).on('change', quemVe);
+    }
+    quemVe();
+});
 </script>
 {% endblock %}

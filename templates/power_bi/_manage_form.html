@@ -1,0 +1,91 @@
+{% comment %}Formulário do BI (criar e editar). Nomes e ids dos campos são os do PowerBIReportForm.{% endcomment %}
+<section id="formularioBi" class="mb-6 scroll-mt-24" aria-labelledby="formularioBiTitulo">
+    <h2 id="formularioBiTitulo" class="rc-secao-titulo mb-3 text-lg font-bold text-gray-900"><span class="rc-secao-icone bg-orange-100 text-orange-600"><i class="fas {% if editing_report %}fa-pen{% else %}fa-plus{% endif %}" aria-hidden="true"></i></span>{% if editing_report %}Editar BI{% else %}Novo BI{% endif %}</h2>
+
+    {% if form.errors %}
+    <div role="alert" class="bg-red-50 border border-red-200 text-red-800 rounded-2xl p-4 text-sm mb-4">
+        <p class="font-semibold"><i class="fas fa-circle-exclamation mr-1.5" aria-hidden="true"></i>Nada foi salvo ainda. Confira:</p>
+        <ul class="mt-1.5 space-y-1 list-disc pl-5">
+            {% for erro in form.non_field_errors %}<li>{{ erro }}</li>{% endfor %}
+            {% for campo in form %}{% for erro in campo.errors %}<li><a href="#{% if campo.id_for_label %}{{ campo.id_for_label }}{% else %}{{ campo.auto_id }}_lista{% endif %}" class="underline font-medium">{{ campo.label }}</a>: {{ erro }}</li>{% endfor %}{% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" id="biForm" action="{% if editing_report %}{% url 'power_bi:edit' editing_report.id %}{% else %}{% url 'power_bi:create' %}{% endif %}">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+            <div class="lg:col-span-2 space-y-4 min-w-0">
+                <div class="bi-secao">
+                    <h3 class="bi-secao-titulo"><span aria-hidden="true">1</span>O painel</h3>
+                    <div class="space-y-4">
+                        {% include 'power_bi/_manage_campo.html' with campo=form.name %}
+                        {% include 'power_bi/_manage_campo.html' with campo=form.description %}
+                        {% include 'power_bi/_manage_campo.html' with campo=form.embed_url %}
+                    </div>
+                </div>
+
+                <div class="bi-secao">
+                    <h3 class="bi-secao-titulo"><span aria-hidden="true">2</span>Aparência do card</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <span id="iconPreview" class="icon-preview mt-5" aria-hidden="true"><i class="{{ form.icon_class.value|default:'fas fa-chart-line' }}"></i></span>
+                            <div class="flex-1 min-w-0">{% include 'power_bi/_manage_campo.html' with campo=form.icon_class %}</div>
+                        </div>
+                        {% include 'power_bi/_manage_campo.html' with campo=form.predominant_color %}
+                        <div class="sm:col-span-2 min-w-0 bi-arquivo text-sm text-gray-700">{% include 'power_bi/_manage_campo.html' with campo=form.card_background_image %}</div>
+                    </div>
+                </div>
+
+                <div class="bi-secao">
+                    <h3 class="bi-secao-titulo"><span aria-hidden="true">3</span>Publicação</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                        <label for="{{ form.is_active.id_for_label }}" class="rc-opcao">{{ form.is_active }}<span><span class="block text-sm font-semibold text-gray-900">Ativo</span><span class="rc-dica block" style="margin-top: 0">Desligado, some para todos.</span></span></label>
+                        <label for="{{ form.allow_open_in_new_tab.id_for_label }}" class="rc-opcao">{{ form.allow_open_in_new_tab }}<span><span class="block text-sm font-semibold text-gray-900">Nova guia permitida</span><span class="rc-dica block" style="margin-top: 0">Deixa abrir o painel em outra guia.</span></span></label>
+                        {% include 'power_bi/_manage_campo.html' with campo=form.sort_order %}
+                    </div>
+                </div>
+
+                <div class="bi-secao">
+                    <h3 class="bi-secao-titulo"><span aria-hidden="true">4</span>Quem pode ver</h3>
+                    <p class="text-sm text-gray-600 mb-4 -mt-1">Sem marcar nada, <strong>todos</strong> veem. Marcando, vê quem estiver em <strong>pelo menos uma</strong> das listas. SUPERADMIN sempre vê.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2 min-w-0">{% include 'power_bi/_manage_opcoes.html' with campo=form.allowed_hierarchies icone='fa-layer-group' busca=False %}</div>
+                        {% include 'power_bi/_manage_opcoes.html' with campo=form.allowed_groups icone='fa-users' busca=True %}
+                        {% include 'power_bi/_manage_opcoes.html' with campo=form.allowed_sectors icone='fa-store' busca=True %}
+                        <div class="sm:col-span-2 min-w-0" data-bi-regra="allowed_users">{% include 'power_bi/_manage_campo.html' with campo=form.allowed_users %}</div>
+                    </div>
+                </div>
+            </div>
+
+            <aside class="lg:sticky min-w-0" style="top: 5.5rem" aria-label="Como vai aparecer">
+                <div class="bi-secao">
+                    <p class="text-sm font-semibold text-gray-900 mb-3"><i class="fas fa-eye text-orange-600 mr-1.5" aria-hidden="true"></i>Como vai aparecer</p>
+                    <div class="rounded-2xl overflow-hidden border border-gray-200" id="biPrevia" style="--bi-neon: {{ form.predominant_color.value|default:'#f97316' }}">
+                        <div class="relative h-32 bi-bg-fallback">
+                            <img id="biPreviaFundo" alt="" class="absolute inset-0 h-full w-full object-cover" {% if form.initial.card_background_image %}src="{{ form.initial.card_background_image.url }}" data-atual="{{ form.initial.card_background_image.url }}"{% else %}hidden{% endif %}>
+                        </div>
+                        <div class="relative -mt-8 px-3 pb-3">
+                            <div class="bg-white rounded-xl border border-gray-100 shadow-lg p-4">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <span class="bi-icon-neon w-11 h-11 rounded-lg bg-orange-50 flex items-center justify-center border border-orange-200 flex-shrink-0" style="color: var(--bi-neon)"><i id="biPreviaIcone" class="{{ form.icon_class.value|default:'fas fa-chart-line' }} text-lg" aria-hidden="true"></i></span>
+                                    <p id="biPreviaNome" class="font-semibold text-gray-900 truncate">{{ form.name.value|default:'Nome do BI' }}</p>
+                                </div>
+                                <p id="biPreviaDescricao" class="text-sm text-gray-600 mt-2 line-clamp-3 break-words">{{ form.description.value|default:'Sem descrição.' }}</p>
+                                <p class="text-sm font-semibold mt-3" style="color: var(--bi-neon)" aria-hidden="true">Abrir dashboard <i class="fas fa-arrow-right ml-1"></i></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+
+        <div class="bi-barra mt-4">
+            <p class="text-sm text-gray-700 min-w-0 flex-1" aria-live="polite"><i class="fas fa-user-shield text-orange-600 mr-1.5" aria-hidden="true"></i><span id="biQuemVe">Confira quem pode ver antes de salvar.</span></p>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                {% if editing_report %}<a href="{% url 'power_bi:manage' %}" class="bi-botao bg-gray-100 text-gray-800 hover:bg-gray-200">Cancelar edição</a>{% endif %}
+                <button type="submit" class="bi-botao bi-botao-forte"><i class="fas fa-check" aria-hidden="true"></i>{% if editing_report %}Salvar alterações{% else %}Criar BI{% endif %}</button>
+            </div>
+        </div>
+    </form>
+</section>
