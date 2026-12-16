@@ -156,6 +156,36 @@ class Gasto(models.Model):
         from decimal import Decimal
         return sum((Decimal(str(i.get('valor_total') or 0)) for i in self.itens or []), Decimal('0'))
 
+    @property
+    def separacao(self):
+        """A compra do Mercadinho que veio com outras coisas no mesmo gasto (16/12/2026), ou None se não há mistura.
+
+        Item sem a marca é do Mercadinho (gasto antigo, app antigo, WhatsApp). Desconto ou frete (a soma dos itens
+        diferente do valor do gasto) entra na proporção: as duas partes sempre somam o valor do gasto.
+        """
+        from decimal import ROUND_HALF_UP, Decimal
+        if not self.mercadinho:
+            return None
+        outros = [i for i in self.itens or [] if i.get('mercadinho') is False]
+        if not outros:
+            return None
+        dele = [i for i in self.itens if i.get('mercadinho') is not False]
+        valor, soma = Decimal(self.valor), self.soma_dos_itens
+        parte = sum((Decimal(str(i.get('valor_total') or 0)) for i in dele), Decimal('0'))
+        if soma:
+            parte = (valor * parte / soma).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        else:                                            # itens sem preço: não dá para dividir
+            parte = valor if dele else Decimal('0.00')
+        return {'mercadinho': parte, 'outros': valor - parte, 'itens_mercadinho': dele, 'itens_outros': outros}
+
+    @property
+    def valor_mercadinho(self):
+        """Quanto deste gasto foi para o Mercadinho (0 se não é do Mercadinho)."""
+        from decimal import Decimal
+        if not self.mercadinho:
+            return Decimal('0')
+        separado = self.separacao
+        return separado['mercadinho'] if separado else Decimal(self.valor)
 
     @property
     def resumo_resgates(self):

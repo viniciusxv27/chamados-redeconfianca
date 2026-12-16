@@ -19,6 +19,7 @@ urlpatterns = [
     # Compras do Mercadinho de C$ que o gasto atende e a conversão para reais.
     path('mercadinho/resgates/', views.mercadinho_resgates, name='mercadinho_resgates'),
     path('mercadinho/taxas/', views.mercadinho_taxas, name='mercadinho_taxas'),
+    path('gasto/<int:gasto_id>/itens/', views.gasto_itens, name='gasto_itens'),
     path('<int:pk>/', views.cartao_extrato, name='extrato'),
     path('<int:pk>/exportar/', views.extrato_exportar, name='extrato_exportar'),
     path('<int:pk>/ativo/', views.cartao_ativo, name='cartao_ativo'),

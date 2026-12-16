@@ -72,8 +72,10 @@ def cartoes_credito(request):
     f, de, ate = _filtros(request)
     gastos = _gastos(f, de, ate)
     totais = gastos.aggregate(total=Sum('valor'), n=Count('id'),
-                              sem_chamado=Count('id', filter=Q(ticket__isnull=True)),
-                              no_mercadinho=Sum('valor', filter=Q(mercadinho=True)))
+                              sem_chamado=Count('id', filter=Q(ticket__isnull=True)))
+    # Compra misturada: conta só a parte dos itens do Mercadinho.
+    totais['no_mercadinho'] = sum((g.valor_mercadinho for g in gastos.filter(mercadinho=True)
+                                   .only('valor', 'itens', 'mercadinho')), 0)
 
     # Os cartões com o total do período (sem o filtro de cartão, para comparar entre eles).
     por_cartao = {r['cartao_id']: r for r in _gastos(f, de, ate, com_cartao=False)

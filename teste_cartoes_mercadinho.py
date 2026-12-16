@@ -173,6 +173,61 @@ def rodar():
     t('correção depois do lançamento é respeitada', g.mercadinho is False)
 
 
+    print('== ITENS MISTURADOS (16/12/2026) ==')
+    itens = [{'produto': 'ZZ Tênis', 'quantidade': 1, 'valor_unitario': 250, 'valor_total': 250, 'mercadinho': True},
+             {'produto': 'ZZ Papel A4', 'quantidade': 2, 'valor_unitario': 25, 'valor_total': 50, 'mercadinho': False}]
+    lancar('ZZ misto mercadinho', mercadinho='on', valor='300,00', itens_json=json.dumps(itens), resgates_json='[]')
+    g = Gasto.objects.filter(descricao='ZZ misto mercadinho').first()
+    t('a marca de cada item é guardada', [i['mercadinho'] for i in g.itens] == [True, False], g.itens)
+    sep = g.separacao
+    t('separa os valores', sep and sep['mercadinho'] == D('250.00') and sep['outros'] == D('50.00')
+      and g.valor_mercadinho == D('250.00'), sep)
+    if g.ticket:
+        d = g.ticket.description
+        t('o chamado lista separado', d.index('Itens do Mercadinho (1): R$ 250,00') < d.index('ZZ Tênis')
+          < d.index('Outros itens, fora do Mercadinho (1): R$ 50,00') < d.index('ZZ Papel A4'), d)
+    h = cd.get(f'/cartoes/{cartao.pk}/').content.decode()
+    t('o extrato mostra a divisão', 'data-separacao' in h and 'R$ 50,00' in h)
+    g.valor = D('270')                                    # desconto de 10%: dividido na proporção, sem sobrar centavo
+    t('desconto ou frete entra na proporção', g.separacao['mercadinho'] == D('225.00') and g.separacao['outros'] == D('45.00'))
+    lancar('ZZ app antigo mercadinho', mercadinho='on', itens_json=json.dumps([{'produto': 'ZZ X', 'valor_total': 10}]))
+    a = Gasto.objects.filter(descricao='ZZ app antigo mercadinho').first()
+    t('sem a marca (app antigo), tudo é do Mercadinho', a.separacao is None and a.valor_mercadinho == a.valor, a.itens)
+    lancar('ZZ comum', itens_json=json.dumps(itens))
+    c = Gasto.objects.filter(descricao='ZZ comum').first()
+    t('gasto comum não guarda a marca', c.separacao is None and all('mercadinho' not in i for i in c.itens)
+      and c.valor_mercadinho == 0, c.itens)
+    r = lancar('', mercadinho='on', valor='', itens_json=json.dumps(itens))
+    t('erro no formulário mantém a marca', '&quot;mercadinho&quot;: false' in r.content.decode())
+
+    print('== SEPARAR DEPOIS DE LANÇADO ==')
+    u = f'/cartoes/gasto/{a.pk}/itens/'
+    lancar('ZZ robô mercadinho', mercadinho='on', valor='300,00', itens_json=json.dumps(
+        [{k: v for k, v in i.items() if k != 'mercadinho'} for i in itens]))
+    b = Gasto.objects.filter(descricao='ZZ robô mercadinho').first()
+    u = f'/cartoes/gasto/{b.pk}/itens/'
+    r = cd.post(u, {'fora': '1'})
+    b.refresh_from_db()
+    t('o dono do cartão separa no extrato', r.status_code == 200 and r.json()['ok'] and b.separacao['outros'] == D('50.00'), r.content)
+    if b.ticket:
+        b.ticket.refresh_from_db()
+        t('o chamado acompanha', 'Outros itens, fora do Mercadinho (1)' in b.ticket.description)
+        b.ticket.description += ' editado à mão'
+        b.ticket.save()
+        cd.post(u, {'fora': ''})
+        b.refresh_from_db(); b.ticket.refresh_from_db()
+        t('chamado editado à mão não é mexido', b.separacao is None and b.ticket.description.endswith('editado à mão'))
+    t('quem não cuida do cartão não separa', cc.post(u, {'fora': '0'}).status_code == 403)
+    t('gasto comum não separa', cd.post(f'/cartoes/gasto/{c.pk}/itens/', {'fora': '0'}).status_code == 400)
+    t('só por POST', cd.get(u).status_code == 405)
+    from cartoes.ai import limpar_itens
+    t('a IA pode dizer o que não é do Mercadinho', [i.get('mercadinho') for i in limpar_itens(
+        [{'produto': 'A', 'mercadinho': 'false'}, {'produto': 'B', 'mercadinho': True}, {'produto': 'C'}])] == [False, True, None])
+    r = cs.get('/financeiro/cartoes/credito/', {'de': '2026-12-14', 'ate': '2026-12-14', 'cartao': cartao.pk, 'q': 'ZZ misto'})
+    t('Financeiro soma só a parte do Mercadinho', r.status_code == 200 and r.context['totais']['no_mercadinho'] == D('250.00'),
+      r.context and r.context['totais'])
+
+
 with transaction.atomic():
     try:
         rodar()

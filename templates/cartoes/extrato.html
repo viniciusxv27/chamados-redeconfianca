@@ -250,6 +250,7 @@
               {% if g.mercadinho %}{% with m=g.resumo_resgates %}{% if m %}
               <p class="text-[11px] text-amber-800 mt-0.5 max-w-sm" data-resgates="{{ m.numeros|join:',' }}"><i class="fas fa-user-tag mr-0.5"></i>{{ m.compradores|join:", " }} · compra{{ m.numeros|length|pluralize }} {% for n in m.numeros %}#{{ n }}{% if not forloop.last %}, {% endif %}{% endfor %} · C$ {{ m.confiancas|floatformat:"-2g" }} = <span class="font-semibold text-emerald-700">R$ {{ m.reais|floatformat:"2g" }}</span></p>
               {% endif %}{% endwith %}{% endif %}
+              {% with s=g.separacao %}{% if g.mercadinho and g.itens %}<p class="text-[11px] text-gray-600 mt-0.5 {% if not s %}hidden{% endif %}" data-separacao="{{ g.pk }}">{% if s %}Mercadinho {{ s.mercadinho|brl_zero }} · outros itens {{ s.outros|brl_zero }}{% endif %}</p>{% endif %}{% endwith %}
               {% if g.itens %}
               <details class="mt-1 group">
                 <summary class="cursor-pointer select-none text-[11px] font-semibold text-purple-700 hover:text-purple-900 list-none">
@@ -257,18 +258,18 @@
                 </summary>
                 <table class="mt-1.5 w-full max-w-md text-[11px] border border-gray-100 rounded">
                   <thead class="bg-gray-50 text-gray-500 uppercase text-[10px]">
-                    <tr><th class="text-left px-2 py-1">Produto</th><th class="text-right px-2 py-1">Qtd</th><th class="text-right px-2 py-1">Unit.</th><th class="text-right px-2 py-1">Total</th></tr>
+                    <tr>{% if g.mercadinho %}<th class="px-2 py-1">Mercadinho</th>{% endif %}<th class="text-left px-2 py-1">Produto</th><th class="text-right px-2 py-1">Qtd</th><th class="text-right px-2 py-1">Unit.</th><th class="text-right px-2 py-1">Total</th></tr>
                   </thead>
                   <tbody class="divide-y divide-gray-50">
                     {% for i in g.itens %}
-                    <tr><td class="px-2 py-1 text-gray-800">{{ i.produto }}</td>
+                    <tr>{% if g.mercadinho %}<td class="px-2 py-1 text-center"><input type="checkbox" data-item-merc="{{ g.pk }}" value="{{ forloop.counter0 }}" {% if i.mercadinho is not False %}checked{% endif %} class="w-4 h-4 rounded text-amber-600 cursor-pointer" aria-label="{{ i.produto }} é do Mercadinho"></td>{% endif %}<td class="px-2 py-1 text-gray-800">{{ i.produto }}</td>
                       <td class="px-2 py-1 text-right tabular-nums text-gray-600">{{ i.quantidade|floatformat:"-3" }}</td>
                       <td class="px-2 py-1 text-right tabular-nums text-gray-600 whitespace-nowrap">{{ i.valor_unitario|brl_zero }}</td>
                       <td class="px-2 py-1 text-right tabular-nums font-medium text-gray-900 whitespace-nowrap">{{ i.valor_total|brl_zero }}</td></tr>
                     {% endfor %}
                   </tbody>
                   <tfoot class="bg-gray-50">
-                    <tr><td colspan="3" class="px-2 py-1 text-gray-500">Soma dos itens</td>
+                    <tr><td colspan="{% if g.mercadinho %}4{% else %}3{% endif %}" class="px-2 py-1 text-gray-500">Soma dos itens</td>
                       <td class="px-2 py-1 text-right tabular-nums font-semibold whitespace-nowrap {% if g.soma_dos_itens != g.valor %}text-amber-700{% endif %}"
                           {% if g.soma_dos_itens != g.valor %}title="Diferente do valor do gasto ({{ g.valor|brl_zero }}) — desconto, frete ou item faltando"{% endif %}>{{ g.soma_dos_itens|brl_zero }}</td></tr>
                   </tfoot>
@@ -369,6 +370,28 @@
     });
   });
   [busca, categoria, semFoto, semChamado, soMercadinho].forEach(function (el) { el.addEventListener('input', aplicar); el.addEventListener('change', aplicar); });
+
+  /* Compra misturada: desmarcar o item que não é do Mercadinho grava na hora (o chamado acompanha). */
+  caixa.addEventListener('change', function (e) {
+    const ck = e.target.closest('[data-item-merc]');
+    if (!ck) return;
+    const id = ck.dataset.itemMerc, todos = [...caixa.querySelectorAll('[data-item-merc="' + id + '"]')];
+    const corpo = new FormData();
+    corpo.append('fora', todos.filter(x => !x.checked).map(x => x.value).join(','));
+    corpo.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+    todos.forEach(x => { x.disabled = true; });
+    const linha = caixa.querySelector('[data-separacao="' + id + '"]');
+    fetch("{% url 'cartoes:gasto_itens' 0 %}".replace('/0/', '/' + id + '/'), {method: 'POST', body: corpo})
+      .then(r => r.json()).then(function (j) {
+        if (!j.ok) throw new Error(j.error);
+        linha.textContent = 'Mercadinho ' + brl.format(j.mercadinho) + ' · outros itens ' + brl.format(j.outros);
+        linha.classList.toggle('hidden', !todos.some(x => !x.checked));
+      }).catch(function (erro) {
+        ck.checked = !ck.checked;
+        linha.textContent = (erro && erro.message && erro.message !== 'Failed to fetch') ? erro.message : 'Não consegui salvar. Tente de novo.';
+        linha.classList.remove('hidden');
+      }).finally(function () { todos.forEach(x => { x.disabled = false; }); });
+  });
 
   /* Ordenação pelo título da coluna: o 1º clique é crescente, o seguinte decrescente.
      Os textos usam a ordem do português (acento e caixa não atrapalham; "—" vazio vai para o fim). */

@@ -119,7 +119,7 @@
             <td class="tabular whitespace-nowrap" data-v="{{ g.data_gasto|date:'Y-m-d' }}">{{ g.data_gasto|date:"d/m/Y" }}<span class="block text-[11px] text-gray-400">#{{ g.pk }}</span></td>
             <td class="text-xs whitespace-nowrap">•••• {{ g.cartao.last4 }}{% if g.cartao.apelido %}<span class="block text-gray-400">{{ g.cartao.apelido }}</span>{% endif %}</td>
             <td class="fin-td-principal"><span class="font-semibold text-gray-900 break-words">{{ g.estabelecimento|default:"—" }}</span>{% if g.documento_estabelecimento %}<span class="block text-[11px] text-gray-400 tabular">{{ g.documento_estabelecimento }}</span>{% endif %}</td>
-            <td class="text-xs"><span class="break-words">{{ g.descricao|default:"—"|truncatechars:80 }}</span>{% if g.categoria_gasto %}<span class="block text-gray-400">{{ g.categoria_gasto }}</span>{% endif %}{% if g.mercadinho %}<span class="fin-chip st-PARCIAL mt-0.5">Mercadinho</span>{% endif %}</td>
+            <td class="text-xs"><span class="break-words">{{ g.descricao|default:"—"|truncatechars:80 }}</span>{% if g.categoria_gasto %}<span class="block text-gray-400">{{ g.categoria_gasto }}</span>{% endif %}{% if g.mercadinho %}<span class="fin-chip st-PARCIAL mt-0.5">Mercadinho{% if g.separacao %} {{ g.valor_mercadinho|brl_zero }}{% endif %}</span>{% endif %}</td>
             <td class="text-xs whitespace-nowrap">{{ g.parcelas_texto }}</td>
             <td class="text-right tabular whitespace-nowrap font-semibold" data-v="{{ g.valor|unlocalize }}">{{ g.valor|brl_zero }}</td>
             <td class="text-xs whitespace-nowrap">{% if g.ticket_id %}<a href="{% url 'ticket_detail' g.ticket_id %}" class="text-indigo-700 hover:underline">#{{ g.ticket_id }}</a>{% if g.ia_dados.importado_do_chamado %}<span class="block text-[11px] text-gray-400">importado do chamado</span>{% endif %}{% else %}<span class="text-amber-700">sem chamado</span>{% endif %}</td>
@@ -136,7 +136,8 @@
                     </div>
                     <div>
                         <p class="font-semibold mb-0.5">Itens da compra</p>
-                        {% for it in g.itens %}<p>{{ it.quantidade|default:1 }} × {{ it.produto }} — {{ it.valor_total|brl_zero }}</p>{% empty %}<p class="text-gray-400">Sem itens.</p>{% endfor %}
+                        {% for it in g.itens %}<p>{{ it.quantidade|default:1 }} × {{ it.produto }} — {{ it.valor_total|brl_zero }}{% if g.mercadinho and it.mercadinho is False %} <span class="text-gray-500">(fora do Mercadinho)</span>{% endif %}</p>{% empty %}<p class="text-gray-400">Sem itens.</p>{% endfor %}
+                        {% with s=g.separacao %}{% if s %}<p class="mt-1"><strong>Mercadinho:</strong> {{ s.mercadinho|brl_zero }} · <strong>Outros itens:</strong> {{ s.outros|brl_zero }}</p>{% endif %}{% endwith %}
                         {% with r=g.resumo_resgates %}{% if r %}<p class="mt-1"><strong>Mercadinho:</strong> {{ r.compradores|join:", " }} · compras {{ r.numeros|join:", " }} · {{ r.confiancas }} C$ → {{ r.reais|brl_zero }}</p>{% endif %}{% endwith %}
                     </div>
                     <div>

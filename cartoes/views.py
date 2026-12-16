@@ -12,7 +12,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.db.models import Count, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -889,6 +889,11 @@ def gasto_create(request, pk):
             itens = limpar_itens(json.loads(request.POST.get('itens_json') or '[]'))
         except (json.JSONDecodeError, TypeError):
             itens = []
+        for item in itens:
+            if mercadinho:
+                item.setdefault('mercadinho', True)
+            else:
+                item.pop('mercadinho', None)
 
         errors = []
         if valor_dec is None or valor_dec <= 0:
@@ -1001,12 +1006,8 @@ def mercadinho_taxas(request):
     return JsonResponse({'ok': True, 'fora': float(fora), 'rede': float(rede)})
 
 
-def _itens_no_chamado(gasto, maximo=40):
-    """Os itens da compra, um por linha, para o financeiro conferir no chamado."""
-    itens = gasto.itens or []
-    if not itens:
-        return '\n'
-    linhas = ['', '', f'Itens da compra ({len(itens)}):']
+def _linhas_de_itens(itens, maximo):
+    linhas = []
     for item in itens[:maximo]:
         qtd = item.get('quantidade') or 1
         qtd_txt = f'{qtd:g}' if isinstance(qtd, (int, float)) else str(qtd)
@@ -1014,7 +1015,26 @@ def _itens_no_chamado(gasto, maximo=40):
                       f'R$ {item.get("valor_total", 0):.2f}')
     if len(itens) > maximo:
         linhas.append(f'… e mais {len(itens) - maximo} itens (ver no portal).')
-    return '\n'.join(linhas) + '\n'
+    return linhas
+
+
+def _itens_no_chamado(gasto, maximo=40):
+    """Os itens da compra, um por linha, para o financeiro conferir no chamado. Compra misturada vai em duas listas:
+    a do Mercadinho e a das outras coisas, cada uma com o seu valor."""
+    itens = gasto.itens or []
+    if not itens:
+        return '\n'
+    separado = gasto.separacao
+    if not separado:
+        return '\n'.join(['', '', f'Itens da compra ({len(itens)}):', *_linhas_de_itens(itens, maximo)]) + '\n'
+
+    def reais(valor):
+        return f'{valor:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+    dele, outros = separado['itens_mercadinho'], separado['itens_outros']
+    return '\n'.join([
+        '', '', f'Itens do Mercadinho ({len(dele)}): R$ {reais(separado["mercadinho"])}', *_linhas_de_itens(dele, maximo),
+        '', f'Outros itens, fora do Mercadinho ({len(outros)}): R$ {reais(separado["outros"])}',
+        *_linhas_de_itens(outros, maximo)]) + '\n'
 
 
 def linha_do_documento(gasto):
@@ -1026,21 +1046,10 @@ def linha_do_documento(gasto):
     return 'não identificado no comprovante'
 
 
-def abrir_chamado_do_gasto(cartao, gasto, ator_user):
-    """Abre um chamado na categoria 99 (Compras no Cartão de Crédito → Financeiro)
-    com a descrição padronizada e anexa a foto do comprovante. Vincula ao Gasto.
-
-    Sem dependência de request/messages: serve tanto a tela quanto o endpoint.
-    ``ator_user`` é quem consta como autor do chamado. Devolve o Ticket criado
-    (ou None se a categoria 99 não existir)."""
-    try:
-        cat = Category.objects.get(id=CARTAO_CATEGORY_ID)
-    except Category.DoesNotExist:
-        return None
-
+def descricao_do_chamado(cartao, gasto):
     responsavel_nome = cartao.responsavel.get_full_name() or cartao.responsavel.email
     apelido_txt = f' ({cartao.apelido})' if cartao.apelido else ''
-    descricao = (
+    return (
         'Gasto no cartão de crédito\n'
         f'Cartão: {cartao.get_bandeira_display()} ••••{cartao.last4}{apelido_txt}\n'
         f'Responsável: {responsavel_nome}\n'
@@ -1055,6 +1064,45 @@ def abrir_chamado_do_gasto(cartao, gasto, ator_user):
         + _itens_no_chamado(gasto)
         + f'- Aberto por Robo de Cartões'
     )
+
+
+@login_required
+@require_POST
+def gasto_itens(request, gasto_id):
+    """Marca, num gasto já lançado, quais itens não são do Mercadinho (``fora`` = posições, "0,2"). O chamado
+    acompanha, a não ser que alguém já tenha editado o texto dele."""
+    with transaction.atomic():
+        gasto = get_object_or_404(Gasto.objects.select_for_update(of=('self',)).select_related('cartao', 'cartao__responsavel'),
+                                  pk=gasto_id)
+        if not can_manage_cartao(request.user, gasto.cartao):
+            return JsonResponse({'error': 'Acesso negado.'}, status=403)
+        if not (gasto.mercadinho and gasto.itens):
+            return JsonResponse({'error': 'Este gasto não tem itens do Mercadinho para separar.'}, status=400)
+        antes = descricao_do_chamado(gasto.cartao, gasto)
+        fora = {int(n) for n in re.findall(r'\d{1,4}', request.POST.get('fora') or '')}
+        gasto.itens = [{**item, 'mercadinho': i not in fora} for i, item in enumerate(gasto.itens)]
+        gasto.save(update_fields=['itens'])
+        if gasto.ticket_id and gasto.ticket.description.strip() == antes.strip():
+            gasto.ticket.description = descricao_do_chamado(gasto.cartao, gasto)
+            gasto.ticket.save(update_fields=['description'])
+    separado = gasto.separacao
+    return JsonResponse({'ok': True, 'mercadinho': float(gasto.valor_mercadinho),
+                         'outros': float(separado['outros']) if separado else 0})
+
+
+def abrir_chamado_do_gasto(cartao, gasto, ator_user):
+    """Abre um chamado na categoria 99 (Compras no Cartão de Crédito → Financeiro)
+    com a descrição padronizada e anexa a foto do comprovante. Vincula ao Gasto.
+
+    Sem dependência de request/messages: serve tanto a tela quanto o endpoint.
+    ``ator_user`` é quem consta como autor do chamado. Devolve o Ticket criado
+    (ou None se a categoria 99 não existir)."""
+    try:
+        cat = Category.objects.get(id=CARTAO_CATEGORY_ID)
+    except Category.DoesNotExist:
+        return None
+
+    descricao = descricao_do_chamado(cartao, gasto)
     title = (f'COMPRA{" (Mercadinho C$)" if gasto.mercadinho else ""}: {gasto.descricao} — R${gasto.valor}'
              + (f' em {gasto.parcelas}x' if (gasto.parcelas or 1) > 1 else ''))
 

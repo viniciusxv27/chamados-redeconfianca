@@ -83,7 +83,8 @@ _USER_INSTRUCTION = (
 _MERCADINHO = (
     'Esta compra é para o Mercadinho de C$ — a loja interna onde os colaboradores trocam a moeda interna '
     '(C$) por produtos. Liste TODOS os itens da nota em "itens", um por linha, com quantidade e valores, '
-    'e use a categoria "Mercadinho C$".'
+    'e use a categoria "Mercadinho C$". Em cada item, inclua "mercadinho": true; use false só quando o texto de quem '
+    'lançou disser que aquele item é para outra coisa (ex.: "o papel é para o escritório").'
 )
 
 _REFORCO = (
@@ -492,8 +493,12 @@ def limpar_itens(itens) -> list:
             total = unitario * quantidade
         if unitario is None and total is not None:
             unitario = total / quantidade
-        limpos.append({'produto': produto, 'quantidade': round(quantidade, 3),
-                       'valor_unitario': round(unitario or 0, 2), 'valor_total': round(total or 0, 2)})
+        limpo = {'produto': produto, 'quantidade': round(quantidade, 3),
+                 'valor_unitario': round(unitario or 0, 2), 'valor_total': round(total or 0, 2)}
+        if item.get('mercadinho') is not None:
+            # Compra misturada (16/12/2026): este item é ou não do Mercadinho de C$.
+            limpo['mercadinho'] = str(item['mercadinho']).strip().lower() not in ('false', 'nao', 'não', '0', '')
+        limpos.append(limpo)
     return limpos
 
 
