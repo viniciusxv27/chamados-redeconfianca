@@ -201,6 +201,7 @@ const ROTAS_DE_MODULO: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^\/vendas\/(\d+)\/?$/, (m) => `/modulo/vendas/${m[1]}`],
   [/^\/vendas\/?$/, () => '/modulo/vendas'],
   [/^\/sap\/renova\/?$/, () => '/modulo/renova/sap'],
+  [/^\/sap\/vendas\/?$/, () => '/modulo/sap/vendas'],
   [/^\/sap\/painel\/?$/, () => '/modulo/sap/painel'],
   [/^\/sap\/gestores\/?$/, () => '/modulo/sap/gestores'],
   [/^\/sap\/estoque\/renova-historico\/?$/, () => '/modulo/sap/vouchers'],

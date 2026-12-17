@@ -1,7 +1,7 @@
 /** Hooks do módulo Visão SAP (TanStack Query sobre src/services/modulos/sap.ts). */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { type FiltroAuditoria, type FiltroEstoque, type SalvarGestores, sap } from '@/services/modulos/sap';
+import { type FiltroAuditoria, type FiltroEstoque, type FiltroVendas, type SalvarGestores, sap } from '@/services/modulos/sap';
 
 const proxima = (ultima: { tem_mais: boolean; pagina: number }) => (ultima.tem_mais ? ultima.pagina + 1 : undefined);
 /** O estoque só muda a cada carga do SAP (2 a 3 por dia). */
@@ -95,5 +95,17 @@ export function useVouchers(f: { q?: string; data?: string }) {
     initialPageParam: 1,
     getNextPageParam: proxima,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Todas as vendas do SAP (a ZS103 ao vivo; a web guarda 2 min). */
+export function useVendasSap(f: FiltroVendas) {
+  return useInfiniteQuery({
+    queryKey: ['m', 'sap', 'vendas', f],
+    queryFn: ({ pageParam }) => sap.vendas(f, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: proxima,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
   });
 }

@@ -42,7 +42,7 @@ export default function FormularioContato() {
   const naoEdita = data && !data.editor;
   const sumiu = data && id && !atual;
   return (
-    <TelaModulo titulo={id ? 'Editar contato' : 'Novo contato'} subtitulo="Contatos do ADM" esqueleto="detalhe" carregando={isPending} erro={isError && !data ? error : undefined} aoAtualizar={() => void refetch()}>
+    <TelaModulo titulo={id ? 'Editar contato' : 'Novo contato'} subtitulo="Contatos ADM" esqueleto="detalhe" carregando={isPending} erro={isError && !data ? error : undefined} aoAtualizar={() => void refetch()}>
       {naoEdita ? (
         <Texto tom="suave">Só o SUPERADMIN e os gestores dos contatos editam esta lista.</Texto>
       ) : sumiu ? (

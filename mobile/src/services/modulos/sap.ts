@@ -305,6 +305,70 @@ export type VoucherGuardado = {
   situacao: 'futuro' | 'vigente' | 'encerrado';
 };
 
+// ── Todas as vendas (ZS103) ──────────────────────────────────────────────────
+
+/** Os mesmos nomes da URL da web (/sap/vendas/?tipo=&nf=…). `de`/`ate` vazios ('') = todo o período; sem eles, o mês. */
+export type FiltroVendas = { de?: string; ate?: string; q?: string; tipo?: string; loja?: string; nf?: '' | 'sem' | 'com'; pagamento?: string };
+export type CategoriaVenda = 'normal' | 'manual' | 'renova' | 'varejo';
+
+export type ItemVendaSap = {
+  id: number;
+  data: string | null;
+  ordem: string | null;
+  nota: string | null;
+  tipo: string | null;
+  categoria: CategoriaVenda;
+  categoria_rotulo: string;
+  sem_nf: boolean;
+  status_nf: string | null;
+  escritorio: string | null;
+  loja: string | null;
+  cliente: string | null;
+  cpf: string | null;
+  material: string | null;
+  cod_mat: string | null;
+  imei: string | null;
+  valor_bruto: number | null;
+  desconto: number | null;
+  valor: number | null;
+  pagamento: string | null;
+  vendedor: string | null;
+};
+
+export type JuntoVarejo = {
+  produtos: ItemVendaSap[];
+  servicos: { servico: string; venda: string; cancelado: boolean }[];
+  sem_vivogo: boolean;
+  n_produtos: number;
+  n_servicos: number;
+  valor_produtos: number;
+  nada: boolean;
+  cpf: string | null;
+  dia: string | null;
+};
+
+export type LinhaVendaSap = ItemVendaSap & { junto: JuntoVarejo | null; junto_fim: boolean };
+export type ContasVenda = { vendas: number; itens: number; valor: number };
+export type DashVendas = ContasVenda & { cartoes: (ContasVenda & { chave: CategoriaVenda; rotulo: string; codigos: string; sem_nf: number })[]; sem_nf: number; valor_sem_nf: number };
+
+export type PaginaVendasSap = Pagina<LinhaVendaSap> & {
+  paginas: number;
+  por_pagina: number;
+  dash: DashVendas | null;
+  filtros: { de: string | null; ate: string | null; q: string; tipo: string; loja: string; nf: string; pagamento: string };
+  categorias: Opcao[];
+  tipos: Opcao[];
+  pagamentos: Opcao[];
+  lojas: Opcao[];
+  ultima_carga: string | null;
+  ve_a_rede: boolean;
+  loja_do_usuario: string | null;
+  sem_loja: boolean;
+  varejo_aberto: boolean;
+  tem_filtro: boolean;
+  erro: string | null;
+};
+
 const base = (lp: boolean) => `${R}/${lp ? 'estoque-lp' : 'estoque'}`;
 
 export const sap = {
@@ -326,4 +390,5 @@ export const sap = {
   exportar: async (tipo: 'detalhado' | 'reposicao', f: Partial<FiltroEstoque>) =>
     (await api.get<{ url: string; nome: string }>(`${R}/estoque/exportar/`, { params: { ...f, aba: undefined, tipo }, ...ESTOQUE })).data,
   vouchers: async (f: { q?: string; data?: string }, pagina: number) => (await api.get<Pagina<VoucherGuardado>>(`${R}/estoque/renova-historico/`, { params: { ...f, pagina } })).data,
+  vendas: async (f: FiltroVendas, pagina: number) => (await api.get<PaginaVendasSap>(`${R}/vendas/`, { params: { ...f, pagina }, timeout: 60_000 })).data,
 };

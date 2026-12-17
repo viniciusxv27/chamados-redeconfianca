@@ -1,5 +1,5 @@
 /** O estoque do SAP (a /sap/estoque/ da web) e, com `lp`, o Estoque LP: loja, busca, abas, filtros e a lista. */
-import { useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, RefreshControl, ScrollView, View } from 'react-native';
 
@@ -201,7 +201,17 @@ export function TelaEstoque({ lp = false }: { lp?: boolean }) {
 
   return (
     <Tela>
-      <BarraDetalhe direita={lp ? undefined : <BotaoIcone icone="ticket-outline" rotulo="Histórico dos vouchers Renova" onPress={() => irParaVouchers()} />} />
+      <BarraDetalhe
+        direita={
+          lp ? undefined : (
+            <View className="flex-row gap-2">
+              {/* Quem só tem o Estoque cai direto aqui (não vê a entrada da Visão SAP): o atalho de Todas as vendas mora aqui também. */}
+              <BotaoIcone icone="receipt-outline" rotulo="Todas as vendas" onPress={() => router.push('/modulo/sap/vendas' as Href)} />
+              <BotaoIcone icone="ticket-outline" rotulo="Histórico dos vouchers Renova" onPress={() => irParaVouchers()} />
+            </View>
+          )
+        }
+      />
       <FlatList
         data={itens}
         keyExtractor={(i, n) => chaveDoItem(primeira?.aba ?? aba, i, n)}

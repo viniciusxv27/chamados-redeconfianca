@@ -23,6 +23,7 @@ export default function VisaoSap() {
       {d ? (
         <>
           <LinhaMenu icone="cube-outline" titulo="Estoque" texto="Saldo, seriais, preço, onde tem e reposição" cor={AZUL_SAP} onPress={ir('/modulo/sap/estoque')} />
+          <LinhaMenu icone="receipt-outline" titulo="Todas as vendas" texto="A ZS103 item a item: normal, manual, Renova, Projeto Varejo e sem NF" cor="#7C3AED" onPress={ir('/modulo/sap/vendas')} />
           <LinhaMenu icone="checkbox-outline" titulo="Auditoria" texto="Divergências entre o SAP e o Vivo GO" cor={AZUL_SAP} onPress={ir('/modulo/sap/auditoria')} />
           <LinhaMenu icone="pie-chart-outline" titulo="Painel" texto="O que está aberto, o que foi tratado e se pegou no SAP" cor={AZUL_SAP} onPress={ir('/modulo/sap/painel')} />
           {d.renova ? <LinhaMenu icone="sync-outline" titulo="Visão Renova" texto="Vendas com Renova no SAP × chamado" cor="#7E22CE" onPress={ir('/modulo/renova/sap')} /> : null}

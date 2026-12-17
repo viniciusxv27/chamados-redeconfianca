@@ -29,7 +29,7 @@ export default function Contatos() {
   const achados = supervisao.length + setores.reduce((n, s) => n + s.visiveis.length, 0);
 
   return (
-    <TelaModulo titulo="Contatos do ADM" subtitulo="Quem resolve o quê no administrativo" carregando={isPending} erro={isError && !data ? error : undefined} aoAtualizar={() => void refetch()} atualizando={isRefetching}>
+    <TelaModulo titulo="Contatos ADM" subtitulo="Quem resolve o quê no administrativo" carregando={isPending} erro={isError && !data ? error : undefined} aoAtualizar={() => void refetch()} atualizando={isRefetching}>
       {data ? (
         <>
           {data.editor ? (

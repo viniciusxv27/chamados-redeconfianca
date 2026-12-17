@@ -34,7 +34,7 @@ def pode_entrar(user):
     return bool(user and user.is_authenticated and user.is_active)
 
 
-MODULO = {'rotulo': 'Contatos do ADM', 'descricao': 'Quem resolve o quê no administrativo', 'icone': 'call-outline',
+MODULO = {'rotulo': 'Contatos ADM', 'descricao': 'Quem resolve o quê no administrativo', 'icone': 'call-outline',
           'cor': '#2563EB', 'pode_entrar': pode_entrar}
 
 # Font Awesome da web → Ionicons do app (SetorContato.ICONES).

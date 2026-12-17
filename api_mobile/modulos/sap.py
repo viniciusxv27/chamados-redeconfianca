@@ -406,4 +406,5 @@ urlpatterns = [
     path('linha/<int:linha_id>/marcar/', marcar, name='m_sap_marcar'),
     path('gestores/', gestores, name='m_sap_gestores'),
     path('', include('api_mobile.modulos.sap_estoque')),
+    path('', include('api_mobile.modulos.sap_vendas')),
 ]
