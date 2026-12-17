@@ -14,7 +14,7 @@ const ROTULO: Record<string, string> = { coord: 'Coordenação', loja: 'Loja', c
 /** Trocar a coordenação solta a loja e o CN; trocar a loja solta o CN. */
 const SOLTA: Record<string, Filtros> = { coord: { loja: '', cn: '' }, loja: { cn: '' } };
 
-/** Painel Diário (/vendas/painel/…): a abertura e as 15 páginas, numa tela só (?pagina=). Só o SUPERADMIN, como na web. */
+/** Painel Diário (/vendas/painel/…): a abertura e as 15 páginas, numa tela só (?pagina=). Quem o SUPERADMIN liberou, no recorte do cargo (o servidor decide), como na web. */
 export default function PainelDiario() {
   const { pagina = 'home', ...iniciais } = useLocalSearchParams<{ pagina?: string }>();
   const [f, setF] = useState<Filtros>(() => Object.fromEntries(Object.entries(iniciais).map(([k, v]) => [k, String(v ?? '')])));

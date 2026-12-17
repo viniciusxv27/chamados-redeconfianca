@@ -8,7 +8,9 @@ Quem entra é conferido aqui, com a regra da web:
 
 - ``meu-resultado/`` e ``resultado/``: ``@exige('modulo.ver')`` — e o recorte sai do servidor
   (``vendas.meu_resultado.escopo``): CN o dele, gerente a loja, coordenador a carteira, SUPERADMIN a rede.
-- ``painel/`` e ``parciais/``: ``@so_superadmin`` (desde 13/12/2026).
+- ``parciais/``: ``@so_superadmin`` (desde 13/12/2026).
+- ``painel/`` (17/12/2026): quem o SUPERADMIN liberou (``vendas.painel_acesso``), no recorte do cargo da pessoa;
+  Conferência D-1 e Consultar Vendas continuam só do SUPERADMIN (a view da web dá 404).
 - ``pdf/`` (15/12/2026): o "Exportar PDF" das três telas — o servidor monta o A4 deitado (``vendas.painel_pdf``) com
   os mesmos filtros e devolve um link assinado de 5 minutos; o mesmo gate de cada tela, conferido de novo ao baixar.
 """
@@ -34,16 +36,25 @@ from .vendas import AUTH, PERM, _pedido_web
 
 SEM_ACESSO = 'Esta parte de Vendas não está liberada para o seu usuário.'
 SO_SUPERADMIN = 'Por enquanto, só o SUPERADMIN abre esta parte de Vendas.'
+SEM_PAINEL = 'O Painel Diário ainda não está liberado para o seu usuário.'
 
 
-def rota(metodos, chave=None, superadmin=False, mensagem=None):
-    """Endpoint do módulo com o gate da web daquela tela: uma função de Vendas (``chave``) ou só o SUPERADMIN."""
+def pode_painel(user):
+    from vendas import painel_acesso as pa
+    return pa.pode_ver(user) and pa.escopo(user)[1] is not None
+
+
+def rota(metodos, chave=None, superadmin=False, mensagem=None, painel=False):
+    """Endpoint do módulo com o gate da web daquela tela: uma função de Vendas (``chave``), só o SUPERADMIN ou o
+    Painel Diário liberado (``painel``)."""
     def decorar(funcao):
         @wraps(funcao)
         def _view(request, *args, **kwargs):
             u = request.user
             if superadmin and not is_superadmin(u):
                 return Response({'erro': mensagem or SO_SUPERADMIN}, status=status.HTTP_403_FORBIDDEN)
+            if painel and not pode_painel(u):
+                return Response({'erro': SEM_PAINEL}, status=status.HTTP_403_FORBIDDEN)
             if chave and not pode(u, chave):
                 return Response({'erro': mensagem or SEM_ACESSO}, status=status.HTTP_403_FORBIDDEN)
             return funcao(request, *args, **kwargs)
@@ -197,7 +208,7 @@ def resultado(request):
     })
 
 
-@rota(['GET'], superadmin=True)
+@rota(['GET'], painel=True)
 def painel(request, pagina='home'):
     """/vendas/painel/[<pagina>/] — GET ?data=&coord=&loja=&cn=&pilar=&visao=&ver=&periodo=&classe= (e os extras)."""
     from vendas import painel as pn
@@ -259,6 +270,8 @@ TELAS_PDF = {'resultado': ('resultado', False), 'painel': ('painel', True), 'par
 
 def _pode_pdf(user, tela):
     _nome, so_super = TELAS_PDF[tela]
+    if tela == 'painel':
+        return pode_painel(user)
     return is_superadmin(user) if so_super else pode(user, 'modulo.ver')
 
 
@@ -270,7 +283,8 @@ def pdf(request):
     if tela not in TELAS_PDF:
         return Response({'erro': 'Tela inválida.'}, status=status.HTTP_400_BAD_REQUEST)
     if not _pode_pdf(request.user, tela):
-        return Response({'erro': SO_SUPERADMIN if TELAS_PDF[tela][1] else SEM_ACESSO}, status=status.HTTP_403_FORBIDDEN)
+        erro = SEM_PAINEL if tela == 'painel' else (SO_SUPERADMIN if TELAS_PDF[tela][1] else SEM_ACESSO)
+        return Response({'erro': erro}, status=status.HTTP_403_FORBIDDEN)
     pagina = re.sub(r'[^a-z0-9-]', '', request.query_params.get('pagina') or '')[:40]
     filtros = {k: v for k, v in request.query_params.items() if k not in ('tela', 'pagina', 'formato') and v}
     pedido = json.dumps({'t': tela, 'p': pagina, 'f': filtros}, sort_keys=True)

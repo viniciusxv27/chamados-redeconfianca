@@ -1,13 +1,15 @@
 """/vendas/acessos/ — o SUPERADMIN libera cada parte de Vendas, pessoa por pessoa ou para todas as lojas."""
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.db.models import Q
 from django.shortcuts import redirect, render
 
 from users.models import User
 
 from . import slv
-from .models import AcessoVendas, LiberacaoLojas, RegistroAlteracao
+from . import painel_acesso as pa
+from .models import AcessoVendas, LiberacaoLojas, LiberacaoPainel, RegistroAlteracao
 from .permissions import FUNCOES, ROTULOS, chaves_das_lojas, completar, e_de_loja, is_superadmin
 
 # O que a janela "Liberar para todas as lojas" já traz marcado.
@@ -40,6 +42,34 @@ def _salvar_lojas(request):
     messages.success(request, aviso)
 
 
+def _rotulos_cargo(cargos):
+    return ', '.join(pa.ROTULO_CARGO[c] for c in pa.CHAVES_CARGO if c in cargos) or '(só o SUPERADMIN)'
+
+
+def _salvar_painel(request):
+    """O Painel Diário por cargo: os marcados, todos de uma vez ou ninguém (17/12/2026)."""
+    p = request.POST
+    lib, _ = LiberacaoPainel.objects.get_or_create(pk=1)
+    antes = _rotulos_cargo(lib.cargos or [])
+    if p.get('todos'):
+        cargos = list(pa.CHAVES_CARGO)
+    elif p.get('ninguem'):
+        cargos = []
+    else:
+        cargos = [c for c in pa.CHAVES_CARGO if c in p.getlist('cargos')]
+    lib.cargos, lib.concedido_por = cargos, request.user
+    lib.save()
+    cache.delete(pa.CHAVE_LIBERADOS)
+    slv.registrar_alteracoes('ACESSO', lib, [('cargos', 'Painel Diário', antes, _rotulos_cargo(cargos))], request.user,
+                             rotulo='Painel Diário')
+    if not cargos:
+        messages.success(request, 'O Painel Diário voltou a ser só do SUPERADMIN (e de quem tem a liberação própria).')
+    elif len(cargos) == len(pa.CHAVES_CARGO):
+        messages.success(request, 'Painel Diário liberado para todos. Cada um vê o recorte do seu cargo.')
+    else:
+        messages.success(request, f'Painel Diário liberado para: {_rotulos_cargo(cargos)}.')
+
+
 @login_required
 def acessos(request):
     if not is_superadmin(request.user):
@@ -49,6 +79,9 @@ def acessos(request):
         p = request.POST
         if p.get('acao') == 'lojas':
             _salvar_lojas(request)
+            return redirect('vendas:acessos')
+        if p.get('acao') == 'painel':
+            _salvar_painel(request)
             return redirect('vendas:acessos')
         pessoa = User.objects.select_related('sector').filter(
             pk=p.get('user') if (p.get('user') or '').isdigit() else None, is_active=True).first()
@@ -101,6 +134,8 @@ def acessos(request):
     from quadro_hc.servicos import e_loja
     from users.models import Sector
     lib = LiberacaoLojas.objects.select_related('concedido_por').filter(pk=1).first()
+    lib_painel = LiberacaoPainel.objects.select_related('concedido_por').filter(pk=1).first()
+    cargos_painel = set(lib_painel.cargos or []) if lib_painel else set()
     das_lojas = chaves_das_lojas()
     lojas = {s.pk for s in Sector.objects.all() if e_loja(s)}
     pessoas, contagem = [], {'todos': 0, 'com': 0, 'sem': 0, 'super': 0}
@@ -129,6 +164,9 @@ def acessos(request):
         'contagem': contagem,
         'funcoes': FUNCOES,
         'liberacao': lib if lib and lib.ativo else None,
+        'painel_cargos': [{'k': k, 'rot': r, 'desc': d, 'on': k in cargos_painel} for k, r, d in pa.CARGOS],
+        'painel_lib': lib_painel if cargos_painel else None,
+        'painel_todos': cargos_painel >= set(pa.CHAVES_CARGO),
         'chaves_lojas': das_lojas or PADRAO_LOJAS,
         'n_pessoas_lojas': n_lojas, 'n_lojas': len(lojas_com_gente),
         'historico': RegistroAlteracao.objects.filter(tipo='ACESSO').select_related('usuario')[:40],

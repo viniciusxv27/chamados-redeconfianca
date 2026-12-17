@@ -29,6 +29,26 @@
     <button type="button" id="vdAbrirLojas" class="shrink-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg {% if liberacao %}vd-card text-purple-700 hover:bg-purple-50{% else %}bg-purple-600 hover:bg-purple-700 text-white{% endif %}"><i class="fas {% if liberacao %}fa-pen{% else %}fa-store{% endif %}"></i>{% if liberacao %}Editar{% else %}Liberar para todas as lojas{% endif %}</button>
 </div>
 
+<form method="post" class="vd-card p-4 mb-3" data-painel-cargos="{% if painel_todos %}todos{% elif painel_lib %}alguns{% else %}ninguem{% endif %}">
+    {% csrf_token %}<input type="hidden" name="acao" value="painel">
+    <div class="flex flex-wrap items-center gap-3">
+        <span class="w-10 h-10 rounded-full shrink-0 grid place-items-center {% if painel_lib %}bg-purple-100 text-purple-700{% else %}bg-gray-100 text-gray-500{% endif %}"><i class="fas fa-gauge-high"></i></span>
+        <div class="flex-1 min-w-[14rem]">
+            <p class="font-semibold text-gray-900">Painel Diário {% if painel_todos %}<span class="ml-1 px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-[11px]">liberado para todos</span>{% elif painel_lib %}<span class="ml-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px]">liberado por cargo</span>{% else %}<span class="ml-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px]">só o SUPERADMIN</span>{% endif %}</p>
+            <p class="text-[11px] text-gray-500">Cada um vê o recorte do seu cargo; a URL não alarga. Conferência D-1, Consultar Vendas e Parciais continuam só do SUPERADMIN.{% if painel_lib %} · por {{ painel_lib.concedido_por.get_full_name|default:"—"|colab:painel_lib.concedido_por }} em {{ painel_lib.atualizado_em|date:"d/m/Y H:i" }}{% endif %}</p>
+        </div>
+        {% if not painel_todos %}<button type="submit" name="todos" value="1" class="shrink-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg bg-purple-600 hover:bg-purple-700 text-white"><i class="fas fa-users"></i>Liberar para todos</button>{% endif %}
+        {% if painel_lib %}<button type="submit" name="ninguem" value="1" class="shrink-0 inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold rounded-lg vd-card text-red-600 hover:bg-red-50"><i class="fas fa-lock"></i>Tirar de todos</button>{% endif %}
+    </div>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 mt-3">
+        {% for c in painel_cargos %}<label class="flex gap-2 items-start rounded-lg border border-gray-200 p-2.5 cursor-pointer hover:bg-purple-50">
+            <input type="checkbox" name="cargos" value="{{ c.k }}" class="mt-0.5 accent-purple-600" {% if c.on %}checked{% endif %}>
+            <span><b class="text-sm text-gray-900">{{ c.rot }}</b><small class="block text-[11px] text-gray-500">{{ c.desc }}</small></span>
+        </label>{% endfor %}
+    </div>
+    <div class="mt-2 flex justify-end"><button type="submit" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg vd-card text-purple-700 hover:bg-purple-50"><i class="fas fa-check"></i>Salvar cargos marcados</button></div>
+</form>
+
 <div class="vd-card p-4 mb-3 space-y-3">
     <div class="relative">
         <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>

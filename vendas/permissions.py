@@ -36,6 +36,9 @@ FUNCOES = [
     ('produtos.importar', 'Importar tabela de preços', 'Substituir a tabela de produtos pela planilha.', ['modulo.ver']),
     ('parametros.gerenciar', 'Parametrização', 'Planos, seguros/SVA, desconto Vivo+ e serial obrigatório.',
      ['modulo.ver']),
+    ('painel.ver', 'Ver o Painel Diário', 'Painel Diário no recorte do cargo: consultor o dele, gerente a loja, '
+     'coordenador a carteira; com "Ver a rede inteira", a rede. Para liberar por cargo, use o quadro "Painel Diário".',
+     ['modulo.ver']),
     ('d1.gerir', 'Gestor de D-1', 'Auditoria D-1 das vendas: conferir as vendas da rede, corrigir a venda e decidir '
      'a contestação do vendedor. Por enquanto a esteira abre só para o SUPERADMIN.', ['modulo.ver']),
 ]
@@ -154,6 +157,11 @@ def pode_no_template(user):
     """As chaves com "_" no lugar do ponto, para ``{% if vd_pode.vendas_lancar %}``."""
     saida = {c.replace('.', '_'): True for c in chaves_de(user)}
     saida['acessos'] = is_superadmin(user)
+    try:
+        from .painel_acesso import pode_ver
+        saida['painel_ver'] = pode_ver(user)
+    except Exception:  # noqa: BLE001 — o menu nunca cai por causa do Painel
+        saida['painel_ver'] = is_superadmin(user)
     return saida
 
 

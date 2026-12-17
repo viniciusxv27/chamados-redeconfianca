@@ -400,7 +400,7 @@ try:
     print('\n== ACESSOS ==')
     r = c_adm.get(f'{M}/acessos/').json()
     eu = next(p for p in r['pessoas'] if p['id'] == cn.pk)
-    t('lista com funções, grupo e contagem', len(r['funcoes']) == 11 and eu['grupo'] == 'com' and eu['permissoes'] == ['modulo.ver']
+    t('lista com funções, grupo e contagem', len(r['funcoes']) == 12 and eu['grupo'] == 'com' and eu['permissoes'] == ['modulo.ver']
       and r['contagem']['todos'] == len(r['pessoas']) and r['lojas']['ativo'] is False)
     r = post(c_adm, 'acessos/', {'user': fora.pk, 'permissoes': ['vendas.lancar'], 'observacao': 'ZZ'})
     a = AcessoVendas.objects.filter(user=fora).first()

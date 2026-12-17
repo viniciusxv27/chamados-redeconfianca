@@ -1,11 +1,11 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Painel Diário · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=4">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=5">{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_icone %}fa-gauge-high{% endblock %}
 {% block vd_cabecalho %}Painel Diário · Acompanhamento Gerencial{% endblock %}
-{% block vd_subtitulo %}D0 em tempo real: as vendas lançadas no portal × as metas do mês. A rede inteira.{% endblock %}
+{% block vd_subtitulo %}D0 em tempo real: as vendas lançadas no portal × as metas do mês. {% if papel == 'rede' %}A rede inteira.{% else %}Você vê: <b>{{ base_rotulo }}</b>.{% endif %}{% endblock %}
 {% block vd_conteudo %}
 <div class="pn" id="pnApp" data-intervalo="60">
   <aside class="pn-nav" aria-label="Páginas do painel">
@@ -44,4 +44,4 @@
   </div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=3"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=4"></script>{% endblock %}

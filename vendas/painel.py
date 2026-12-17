@@ -14,7 +14,7 @@ from . import indicadores as ind
 from .indicadores import (EM_QTD, ICONE, MICROS, MICROS_ELEGIVEL, PILARES, PRODUTOS, ROTULO, ROTULO_MICRO, SERVICOS, VAZIO,
                           Calendario, conta, cor, lojas, mes_rotulo, pessoas, real_de, somar)
 from .painel_ui import (C, C2, P, V, aviso, barras, brl, documento, grade, iniciais, kpis, num, pct, podio, secao,
-                        svg_linhas, tabela, texto, val, var)
+                        svg_linhas, tabela, texto, trofeu, val, var)
 
 TODOS = [p for p, _ in PILARES]
 
@@ -205,7 +205,10 @@ def _semaforo(titulo, pilares, c):
         {'p': p, 'rot': ROTULO[p], 'icone': ICONE.get(p, 'fa-circle'), 'cor': cor(c[p]['proj_pct']),
          'pct': pct(c[p]['proj_pct']), 'largura': round(min(1, c[p]['proj_pct'] or 0) * 100),
          'real': val(p, c[p]['real']), 'meta': val(p, c[p]['meta']), 'proj': val(p, c[p]['proj']),
-         'falta': val(p, c[p]['falta']), 'sem_meta': c[p]['meta'] is None} for p in pilares]}
+         'falta': val(p, c[p]['falta']), 'sem_meta': c[p]['meta'] is None,
+         # 17/12/2026: a barra anda sobre a projeção; "meta batida" quando o vendido já passou a meta.
+         'batida': c[p]['meta'] is not None and (c[p]['falta'] or 0) <= 0,
+         'excede': max(0, round(((c[p]['proj_pct'] or 0) - 1) * 100)) if c[p]['meta'] else 0} for p in pilares]}
 
 
 def _receita(ctx, fs_dia, fs_mes):
@@ -564,7 +567,7 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
     def peso(p):
         com, sem = f'c/ fibra {ind.PESOS_COM_FIBRA[p]}%', f's/ fibra {ind.PESOS_SEM_FIBRA[p]}%'
         return {'com': f'peso {ind.PESOS_COM_FIBRA[p]}%', 'sem': f'peso {ind.PESOS_SEM_FIBRA[p]}%'}.get(pesos, f'{com}\n{sem}')
-    linhas = [{'cels': [C(f'{i}º', f'pos t{i}' if i <= 3 else 'pos', 'fa-trophy' if i <= 3 else ''), nome(r)]
+    linhas = [{'cels': [{**C(f'{i}º', f'pos t{i}' if i <= 3 else 'pos', 'fa-trophy' if i <= 3 else ''), 'trofeu': trofeu(i)}, nome(r)]
                + ([lojas_de.get(r['chave'], '-')] if lojas_de is not None else []) + [C(num(r['pont'], 1), 'num forte')]
                + [P(r['at'][p]) for p in TODOS]
                + [C(f"{'SIM' if r['eleg'] else 'NÃO'} · {r['na_meta']}/7", 'at-ok' if r['eleg'] else 'at-ruim')],
@@ -733,7 +736,7 @@ def _bsc_da_loja(ctx):
                'status': status[cor(r['at'][p])]} for p in TODOS]
     nota, lugar = num(r['pont'], 1) + '%', f'{pos}º de {len(rk)} lojas'
     eleg = f"{'SIM' if r['eleg'] else 'NÃO'} · {r['na_meta']}/7 pilares na meta"
-    return {'tipo': 'bsc_loja', 'titulo': f'BSC · {r["nome"]}', 'nota': nota, 'lugar': lugar, 'coord': r['sub'], 'fibra': fibra,
+    return {'tipo': 'bsc_loja', 'titulo': f'BSC · {r["nome"]}', 'nota': nota, 'lugar': lugar, 'trofeu': trofeu(pos), 'coord': r['sub'], 'fibra': fibra,
             'eleg': r['eleg'], 'eleg_txt': eleg, 'linhas': linhas, 'marca': round(100 / TETO_BARRA, 2),
             'app': [kpis([('Pontuação BSC', nota, lugar), ('Elegível 6/7', eleg, f'{r["sub"]} · pesos {fibra}',
                                                            'ok' if r['eleg'] else 'ruim')], f'BSC · {r["nome"]}'),

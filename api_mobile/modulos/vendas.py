@@ -139,6 +139,14 @@ def _vendas_filtradas(request):
     return qs, periodo, escopo
 
 
+def _pode_painel(user):
+    from vendas import painel_acesso as pa
+    try:
+        return pa.pode_ver(user) and pa.escopo(user)[1] is not None
+    except Exception:  # noqa: BLE001 — o resumo do módulo no app nunca cai por causa do Painel
+        return is_superadmin(user)
+
+
 def _pode(user):
     from orcamentos.permissoes import pode_usar
     return {
@@ -154,8 +162,10 @@ def _pode(user):
         'produtos_importar': pode(user, 'produtos.importar'),
         'parametros': pode(user, 'parametros.gerenciar'),
         'clientes_sincronizar': pode(user, 'clientes.sincronizar'),
-        # Só o SUPERADMIN (vendas/permissions.py so_superadmin e views_acessos).
-        'painel': is_superadmin(user),
+        # Painel Diário: quem o SUPERADMIN liberou, no recorte do cargo (vendas/painel_acesso.py, 17/12/2026).
+        # O resto, só o SUPERADMIN (vendas/permissions.py so_superadmin e views_acessos).
+        'painel': _pode_painel(user),
+        'parciais': is_superadmin(user),
         'd1': is_superadmin(user),
         'acessos': is_superadmin(user),
         # Bundle (14/12/2026): importar as imagens das campanhas e conferir — só o SUPERADMIN (vendas/views_bundles.py).

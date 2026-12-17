@@ -188,7 +188,7 @@ function Gestao({ pode }: { pode: PodeVendas }) {
     [
       [true, 'Conferência das minhas vendas', 'checkmark-done-outline', '/modulo/vendas/d1/minhas'],
       [pode.painel, 'Painel Diário', 'pie-chart-outline', '/modulo/vendas/painel'],
-      [pode.painel, 'Parciais', 'speedometer-outline', '/modulo/vendas/parciais'],
+      [pode.parciais ?? pode.superadmin, 'Parciais', 'speedometer-outline', '/modulo/vendas/parciais'],
       [pode.d1, 'Auditoria D-1', 'shield-checkmark-outline', '/modulo/vendas/d1'],
       [pode.exportar, 'Exportar vendas', 'download-outline', '/modulo/vendas/lista?exportar=1'],
       [pode.produtos_criar, 'Cadastrar produto', 'add-circle-outline', '/modulo/vendas/produto-novo'],

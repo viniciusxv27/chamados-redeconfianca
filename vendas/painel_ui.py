@@ -209,11 +209,21 @@ def iniciais(nome):
     return ''.join(p[0] for p in nome.split()[:2]) if nome else '?'
 
 
+TROFEUS = {1: 'ouro', 2: 'prata', 3: 'bronze'}
+
+
+def trofeu(pos):
+    """A imagem do troféu do 1º, 2º e 3º lugar (17/12/2026, as artes enviadas para o BSC); '' depois do 3º."""
+    from django.templatetags.static import static
+    return static(f'vendas/trofeus/trofeu-{TROFEUS[pos]}.webp') if pos in TROFEUS else ''
+
+
 def podio(titulo, itens, icone=''):
     """itens: [(nome, sub, valor, foto)] — os 3 primeiros. ``icone`` no lugar da foto (loja não tem foto)."""
     saida = []
     for i, (nome, sub, v, foto) in enumerate(itens[:3]):
-        saida.append({'pos': i + 1, 'nome': nome, 'sub': sub, 'val': v, 'foto': foto, 'ini': iniciais(nome), 'icone': icone})
+        saida.append({'pos': i + 1, 'nome': nome, 'sub': sub, 'val': v, 'foto': foto, 'ini': iniciais(nome), 'icone': icone,
+                      'trofeu': trofeu(i + 1)})
     # ordem visual 2 · 1 · 3
     ordem = [x for x in (saida[1:2] + saida[:1] + saida[2:3])]
     return {'tipo': 'podio', 'titulo': titulo, 'itens': ordem}

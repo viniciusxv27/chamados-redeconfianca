@@ -16,7 +16,10 @@ export type PodeVendas = {
   produtos_importar?: boolean;
   parametros?: boolean;
   clientes_sincronizar?: boolean;
+  /** Painel Diário: quem o SUPERADMIN liberou, no recorte do cargo (17/12/2026). */
   painel?: boolean;
+  /** Parciais: só o SUPERADMIN. */
+  parciais?: boolean;
   d1?: boolean;
   acessos?: boolean;
   /** Aba Bundle (importar e conferir as campanhas): só o SUPERADMIN, no portal. */

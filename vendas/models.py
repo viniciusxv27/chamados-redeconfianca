@@ -673,6 +673,26 @@ class LiberacaoLojas(models.Model):
         return 'Todas as lojas'
 
 
+class LiberacaoPainel(models.Model):
+    """O Painel Diário liberado por cargo (17/12/2026). Linha única, pk=1.
+
+    ``cargos``: chaves de ``painel_acesso.CARGOS`` (consultor, gerente, coordenador, outros); as quatro = todo mundo.
+    Cada um vê o seu recorte (``painel_acesso.escopo``). Soma com a função "Ver o Painel Diário" da pessoa.
+    """
+
+    cargos = models.JSONField(default=list, blank=True)
+    concedido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Liberação do Painel Diário'
+        verbose_name_plural = 'Liberação do Painel Diário'
+
+    def __str__(self):
+        return 'Painel Diário por cargo'
+
+
 class Orcamento(models.Model):
     """Orçamento mandado ao cliente pelo WhatsApp (03/11/2026).
 

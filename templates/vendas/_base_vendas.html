@@ -118,7 +118,7 @@ resto é Tailwind padrão, que o tema escuro do portal já converte.
         </div>
 
         {% include 'core/_menu_modulo.html' %}
-        {% comment %}D-1, Parciais e Painel Diário: por enquanto só o SUPERADMIN (13/12/2026).{% endcomment %}
+        {% comment %}D-1 e Parciais: só o SUPERADMIN (13/12/2026). Painel Diário: quem ele liberar, no recorte do cargo (17/12/2026).{% endcomment %}
         <nav class="mm-nav" style="--mm-cor:#7C3AED;--mm-suave:#F5F3FF" aria-label="Partes de Vendas">
           <div class="mm-trilho">
             <div class="mm-grupo"><span class="mm-rotulo">Vendas</span><div class="mm-itens">
@@ -133,12 +133,14 @@ resto é Tailwind padrão, que o tema escuro do portal já converte.
                 <a href="{% url 'vendas:d1_minhas' %}" class="vd-tab mm-item{% if aba == 'd1_minhas' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-scale-balanced"></i><span>Minhas no D-1</span></a>
                 <a href="{% url 'vendas:precos' %}" class="vd-tab mm-item{% if aba == 'precos' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-tags"></i><span>Tabela de produtos</span></a>
             </div></div>
-            {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
+            {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' or vd_pode.painel_ver %}
             <div class="mm-grupo"><span class="mm-rotulo">Acompanhamento</span><div class="mm-itens">
                 <a href="{% url 'vendas:painel' %}" class="vd-tab mm-item{% if aba == 'painel' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-gauge-high"></i><span>Painel Diário</span></a>
+                {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
                 <a href="{% url 'vendas:parciais' %}" class="vd-tab mm-item{% if aba == 'parciais' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-stopwatch"></i><span>Parciais</span></a>
                 {% if vd_pode.d1_gerir %}
                 <a href="{% url 'vendas:d1' %}" class="vd-tab mm-item{% if aba == 'd1' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-list-check"></i><span>Auditoria D-1</span></a>
+                {% endif %}
                 {% endif %}
             </div></div>
             {% endif %}

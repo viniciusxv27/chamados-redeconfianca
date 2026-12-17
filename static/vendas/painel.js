@@ -1,10 +1,97 @@
-/* Painel Diário e Parciais: atualização sozinha (D0 "ao vivo") e filtros que se aplicam ao trocar. */
+/* Painel Diário e Parciais: atualização sozinha (D0 "ao vivo") e filtros que se aplicam ao trocar.
+   17/12/2026: animações e efeitos — os blocos entram ao aparecer na tela, barras e donuts enchem, os números contam,
+   a luz segue o mouse nos cartões, o pódio sobe com confete (clique no troféu para repetir) e, na atualização sozinha,
+   o número que mudou pisca e conta do valor antigo para o novo. Quem pede menos movimento no sistema não vê nada disso. */
 (() => {
   "use strict";
   const app = document.getElementById("pnApp");
   if (!app) return;
   const intervalo = (Number(app.dataset.intervalo) || 60) * 1000;
   let ocupado = false;
+
+  const calmo = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const ALVOS = ".pn-bloco, .pn-secao, .pn-home-card";
+  const NUMEROS = ".pn-kpi b, [data-contar], .pn-donut b, .pn-card-num b, .pn-bscl-nota > b, .pn-degrau em, .pn-mini-grade b";
+  const NUM = /^([^\d-]*?)(-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?)([\s\S]*)$/;
+  app.classList.add("pn-js");
+
+  // "R$ 1.234,56" → {antes: "R$ ", n: 1234.56, casas: 2, depois: ""}; texto sem número → null
+  function partes(txt) {
+    const m = NUM.exec((txt || "").trim());
+    if (!m) return null;
+    const n = parseFloat(m[2].replace(/\./g, "").replace(",", "."));
+    return isFinite(n) ? { antes: m[1], n, casas: (m[2].split(",")[1] || "").length, depois: m[3] } : null;
+  }
+  function contar(el, de) {
+    if (calmo || el.dataset.contando) return;
+    const final = el.textContent, p = partes(final);
+    if (!p || (de === undefined && p.n === 0)) return;
+    const inicio = de === undefined ? 0 : de, dur = 1100, t0 = performance.now();
+    const fmt = v => p.antes + v.toLocaleString("pt-BR", { minimumFractionDigits: p.casas, maximumFractionDigits: p.casas }) + p.depois;
+    el.dataset.contando = "1";
+    const passo = agora => {
+      const k = Math.min(1, (agora - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      if (k < 1) { el.textContent = fmt(inicio + (p.n - inicio) * e); requestAnimationFrame(passo); }
+      else { el.textContent = final; delete el.dataset.contando; }
+    };
+    requestAnimationFrame(passo);
+  }
+  function confete(podio) {
+    if (calmo || !podio) return;
+    const cores = ["#fbbf24", "#f472b6", "#a78bfa", "#34d399", "#60a5fa", "#ffffff", "#fb923c"];
+    for (let i = 0; i < 48; i++) {
+      const c = document.createElement("i"), ang = Math.random() * Math.PI * 2, dist = 110 + Math.random() * 260;
+      c.className = "pn-confete";
+      c.style.setProperty("--dx", `${Math.cos(ang) * dist}px`);
+      c.style.setProperty("--dy", `${Math.sin(ang) * dist * .6 + 150}px`);
+      c.style.setProperty("--rot", `${Math.random() * 720 - 360}deg`);
+      c.style.background = cores[i % cores.length];
+      c.style.animationDelay = `${(podio.dataset.festa ? 0 : .75) + Math.random() * .25}s`;
+      podio.appendChild(c);
+      setTimeout(() => c.remove(), 3400);
+    }
+    podio.dataset.festa = "1";
+  }
+  // cada bloco entra quando aparece na tela; ``quieto`` (atualização sozinha) só mostra, sem repetir a entrada
+  function revelar(raiz, quieto) {
+    if (!raiz) return;
+    const itens = [...raiz.querySelectorAll(ALVOS)];
+    if (quieto || calmo || !("IntersectionObserver" in window)) { itens.forEach(el => el.classList.add("pn-visto")); return; }
+    let lote = 0, zera = null;
+    const io = new IntersectionObserver(entradas => {
+      entradas.forEach(e => {
+        if (!e.isIntersecting) return;
+        const el = e.target;
+        io.unobserve(el);
+        el.style.setProperty("--n", Math.min(lote++, 8));
+        clearTimeout(zera);
+        zera = setTimeout(() => { lote = 0; }, 150);
+        el.querySelectorAll("tbody tr").forEach((tr, i) => { if (i < 15) tr.style.setProperty("--r", i); });
+        el.classList.add("pn-visto");
+        el.querySelectorAll(NUMEROS).forEach(n => contar(n));
+        if (el.classList.contains("pn-podio")) confete(el);
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: .06 });
+    itens.forEach(el => io.observe(el));
+  }
+  revelar(document.getElementById("pnConteudo"));
+
+  // luz que segue o mouse nos cartões
+  const LUZ = ".pn-kpi, .pn-card, .pn-home-card, .pn-sem-lin, .pn-mini, .pn-bscl-nota";
+  if (!calmo) {
+    app.addEventListener("pointermove", e => {
+      const c = e.target.closest(LUZ);
+      if (!c) return;
+      const r = c.getBoundingClientRect();
+      c.classList.add("pn-luz");
+      c.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      c.style.setProperty("--my", `${e.clientY - r.top}px`);
+    });
+    app.addEventListener("pointerout", e => {
+      const c = e.target.closest(LUZ);
+      if (c && !c.contains(e.relatedTarget)) c.classList.remove("pn-luz");
+    });
+  }
 
   async function atualizar() {
     if (ocupado || document.hidden) return;
@@ -23,7 +110,20 @@
       const abertos = new Set([...atual.querySelectorAll("details[data-det][open]")].map(el => el.dataset.det));
       const tabelas = new Set([...atual.querySelectorAll(".pn-tabela.aberta[data-tab]")].map(el => el.dataset.tab));
       const lojas = new Map([...atual.querySelectorAll("[data-abre]")].map(el => [el.dataset.abre, el.getAttribute("aria-expanded") === "true"]));
+      const antes = [...atual.querySelectorAll(NUMEROS)].map(el => el.textContent.trim());
+      novo.classList.add("pn-quieto");
       atual.replaceWith(novo);
+      revelar(novo, true);
+      // o número que mudou desde o último minuto pisca e conta do valor antigo para o novo
+      [...novo.querySelectorAll(NUMEROS)].forEach((el, i) => {
+        const a = antes[i];
+        if (a === undefined || a === el.textContent.trim()) return;
+        el.classList.remove("pn-mudou");
+        void el.offsetWidth;
+        el.classList.add("pn-mudou");
+        const pa = partes(a);
+        if (pa) contar(el, pa.n);
+      });
       novo.querySelectorAll("[data-abre]").forEach(el => { if (lojas.has(el.dataset.abre)) abrirLoja(el, lojas.get(el.dataset.abre)); });
       novo.querySelectorAll("[data-abre-todas]").forEach(contarAbertas);
       [...novo.querySelectorAll(".pn-scroll")].forEach((el, i) => { el.scrollLeft = rolagem[i] || 0; });
@@ -79,6 +179,8 @@
 
   // tabela longa: mostra as 15 primeiras linhas; o botão abre/fecha o resto
   app.addEventListener("click", e => {
+    const trofeu = e.target.closest("img.pn-trofeu");
+    if (trofeu) { confete(trofeu.closest(".pn-podio")); return; }
     const pdf = e.target.closest("[data-pdf]");
     if (pdf && !e.ctrlKey && !e.metaKey) { e.preventDefault(); exportar(pdf); return; }
     const loja = e.target.closest("[data-abre]");

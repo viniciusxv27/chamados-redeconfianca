@@ -19,9 +19,10 @@ from django.utils import timezone
 from . import indicadores as ind
 from . import meu_resultado as mr
 from . import painel as pn
+from . import painel_acesso as pa
 from . import parciais as pc
 from .indicadores import PILARES, Recorte, lojas
-from .permissions import exige, so_superadmin
+from .permissions import exige, is_superadmin, so_superadmin
 
 
 # Uma linha em português simples para quem abre a tela (13/12/2026).
@@ -89,20 +90,23 @@ def _responder(request, template, parcial, contexto):
 
 
 @login_required
-@so_superadmin
+@pa.exige_painel
 def painel(request, pagina='home'):
     if pagina == 'oportunidade':   # no Power BI o botão "Oportunidade" sempre abriu o Attach; a página vazia saiu
         pagina = 'attach'
     if pagina not in pn.PAGINA_FN:
         raise Http404
+    u = request.user
+    super_ = is_superadmin(u)
+    if pagina in pa.SO_SUPERADMIN and not super_:   # CPF/CNPJ venda a venda
+        raise Http404
     ref, hoje = _ref(request)
     L = lojas()
-    coord = request.GET.get('coord', '')
-    coord = coord if coord in ind.coordenacoes() else ''
-    loja = request.GET.get('loja', '')
-    loja = loja if loja in L and (not coord or L[loja]['coord'] == coord) else ''
-    cn = _int(request.GET.get('cn'))
-    rec = Recorte(coord=coord, loja=loja, cn=cn)
+    # 17/12/2026: o recorte é o do cargo de quem olha (painel_acesso); coordenação, loja e CN da URL só dentro dele.
+    papel, _base = pa.escopo(u)
+    rec, fv = pa.recorte_pedido(u, ref, hoje, coord=request.GET.get('coord', ''), loja=request.GET.get('loja', ''),
+                                cn=_int(request.GET.get('cn')))
+    coord, loja, cn = fv['coord'], fv['loja'], fv['cn']
     pilar = request.GET.get('pilar', '')
     pilar = pilar if pilar in dict(PILARES) else ''
     visoes = pn.VISOES.get(pagina, [])
@@ -111,15 +115,24 @@ def painel(request, pagina='home'):
     vers = pn.VER.get(visao if pagina == 'resultados' else pagina, [])
     ver = request.GET.get('ver', '')
     ver = ver if ver in dict(vers) else (vers[0][0] if vers else '')
-    params = request.GET.dict()
+    params = {k: v for k, v in request.GET.dict().items() if k not in ('coord', 'loja', 'cn')}
+    params.update({k: v for k, v in (('coord', coord), ('loja', loja), ('cn', str(cn) if cn else '')) if v})
     ctx = pn.Ctx(ref, rec, pilar=pilar, ver=ver, params=params, hoje=hoje)
     blocos, extras = _separar_extras(pn.PAGINA_FN[pagina](ctx, visao))
+    if not super_:   # o atalho do Início também não leva às páginas com CPF
+        for b in blocos:
+            if b.get('tipo') == 'home':
+                b['secoes'] = [{**sc, 'paginas': [p for p in sc['paginas'] if p['slug'] not in pa.SO_SUPERADMIN]}
+                               for sc in b['secoes']]
     _hrefs(blocos, params)
     for c in extras:
         c.setdefault('valor', params.get(c['nome'], ''))
     # opções dos filtros (CN dentro da loja/coordenação escolhida)
-    ctx_op = pn.Ctx(ref, Recorte(coord=coord, loja=loja), params={}, hoje=hoje)
-    cns = sorted(((u, ctx_op.cn_info[u]['nome']) for u in ctx_op.cn_ids), key=lambda x: x[1])
+    rec_op = Recorte(coord=coord, loja=loja) if papel == pa.REDE else (Recorte(loja=loja) if loja else _base)
+    ctx_op = pn.Ctx(ref, rec_op, params={}, hoje=hoje)
+    cns = sorted(((x, ctx_op.cn_info[x]['nome']) for x in ctx_op.cn_ids), key=lambda x: x[1]) if papel != pa.CN else []
+    lojas_op = list(L) if papel == pa.REDE else _base.lojas()
+    secoes = pn.SECOES if super_ else [(s_, [p for p in ps if p[0] not in pa.SO_SUPERADMIN]) for s_, ps in pn.SECOES]
 
     def link(**muda):
         q = {k: v for k, v in params.items() if k not in muda}
@@ -129,14 +142,14 @@ def painel(request, pagina='home'):
         'descricao': (pn.DESCRICAO.get(pagina) if pagina != 'home'
                       else 'O resumo do mês num olhar só. Clique numa página abaixo para ver o detalhe.'),
         'aba': 'painel', 'pagina': pagina, 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
-        'secoes': pn.SECOES, 'blocos': blocos, 'extras': extras, 'ref': ref, 'hoje': hoje,
+        'secoes': secoes, 'blocos': blocos, 'papel': papel, 'base_rotulo': _base.rotulo(), 'extras': extras, 'ref': ref, 'hoje': hoje,
         'visoes': [{'k': k, 'rot': r, 'ativo': k == visao, 'href': link(visao=k, ver='')} for k, r in visoes],
         'vers': [{'k': k, 'rot': r, 'ativo': k == ver, 'href': link(ver=k)} for k, r in vers],
-        'filtros': pn.FILTROS.get(pagina, []), 'f': {'coord': coord, 'loja': loja, 'cn': cn, 'pilar': pilar,
+        'filtros': pa.filtros_da_pessoa(u, pn.FILTROS.get(pagina, [])), 'f': {'coord': coord, 'loja': loja, 'cn': cn, 'pilar': pilar,
                                                     'periodo': params.get('periodo', '6'), 'classe': params.get('classe', ''),
                                                     'visao': visao, 'ver': ver},
         'op_coord': ind.coordenacoes(),
-        'op_loja': sorted(((k, x['nome']) for k, x in L.items() if not coord or x['coord'] == coord), key=lambda x: x[1]),
+        'op_loja': sorted(((k, L[k]['nome']) for k in lojas_op if not coord or L[k]['coord'] == coord), key=lambda x: x[1]),
         'op_cn': cns, 'op_pilar': PILARES, 'mes_nome': ref.strftime('%m/%Y'), 'recorte': rec.rotulo(),
         'tem_meta': ctx.mt['existe'], 'ver_rot': 'A tabela mostra' if vers == pn.O_QUE else 'Ver por',
         'query_base': ('?' + urlencode({k: v for k, v in (('data', params.get('data', '')), ('coord', coord), ('loja', loja),

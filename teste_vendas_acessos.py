@@ -266,7 +266,7 @@ try:
         cn2 = Client()
         cn2.force_login(nada)
         t('só SUPERADMIN abre /vendas/acessos/', cn2.get('/vendas/acessos/').status_code == 302)
-        t('pode_no_template sem tabela não quebra o menu', pm.pode_no_template(None) == {'acessos': False})
+        t('pode_no_template sem tabela não quebra o menu', pm.pode_no_template(None) == {'acessos': False, 'painel_ver': False})
 finally:
     marcador.__exit__(Exception, Exception('desfaz'), None)
 
