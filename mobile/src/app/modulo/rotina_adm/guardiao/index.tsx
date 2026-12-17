@@ -128,8 +128,8 @@ export default function GuardiaoVisao() {
             <Atalho icone="calendar-outline" titulo="Agenda de Missões" detalhe={`${g.abertas} em aberto · ${g.concluidas} cumprida(s)`} cor={estado.info} onPress={() => irGuardiao('agenda', g)} />
             <Atalho icone="trophy-outline" titulo="Guardiões em Destaque" detalhe={g.regras_novas ? 'Ranking, Top 3, jornada do ciclo e fechamento do mês' : 'O ranking do ciclo'} cor="#F59E0B" onPress={() => irGuardiao('destaque', g)} />
             <Atalho
-              icone="cellular-outline"
-              titulo="Chips e Películas"
+              icone="cube-outline"
+              titulo="Gestão de Mercadorias"
               detalhe="Entrega por consultor e divergências com o SAP × Vivo GO"
               cor={estado.perigo}
               onPress={() => router.push({ pathname: '/modulo/rotina_adm/guardiao/chips', params: g.gestor && g.loja ? { loja: String(g.loja.id) } : {} } as unknown as Href)}

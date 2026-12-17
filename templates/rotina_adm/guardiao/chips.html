@@ -1,5 +1,5 @@
 {% extends 'rotina_adm/guardiao/_base.html' %}
-{% block ra_titulo %}Chips e Películas{% endblock %}
+{% block ra_titulo %}Gestão de Mercadorias{% endblock %}
 {% block mg_controles %}
 <div class="mg-controles">
     {% if gestor and lojas %}
@@ -77,7 +77,7 @@
 </style>
 
 {% if not loja %}
-<div class="mg-aviso info"><i class="fas fa-info-circle"></i><div>{% if gestor %}Nenhuma loja cadastrada no portal.{% else %}Seu setor principal não é uma loja: os chips e películas são controlados pela loja.{% endif %}</div></div>
+<div class="mg-aviso info"><i class="fas fa-info-circle"></i><div>{% if gestor %}Nenhuma loja cadastrada no portal.{% else %}Seu setor principal não é uma loja: as mercadorias são controladas pela loja.{% endif %}</div></div>
 {% else %}
 
 <div class="mg-numeros">
@@ -120,7 +120,7 @@
     </div>
     {% endfor %}
     {% else %}
-    <div class="mg-vazio">Nenhuma divergência em aberto. A tela cruza sozinha cada chip/película com as divergências da Visão SAP e, a cada 2 horas, com as vendas conciliadas do Vivo GO × SAP e o estoque.</div>
+    <div class="mg-vazio">Nenhuma divergência em aberto. A tela cruza sozinha cada mercadoria com as divergências da Visão SAP e, a cada 2 horas, com as vendas conciliadas do Vivo GO × SAP e o estoque.</div>
     {% endif %}
 </section>
 
@@ -177,7 +177,7 @@
             </tbody>
         </table>
         {% else %}
-        <div class="mg-vazio">Nenhum chip ou película entregue{% if filtrando %} com esses filtros{% endif %}.</div>
+        <div class="mg-vazio">Nenhuma mercadoria entregue{% if filtrando %} com esses filtros{% endif %}.</div>
         {% endif %}
     </section>
 </div>

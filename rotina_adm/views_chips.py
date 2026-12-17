@@ -1,4 +1,5 @@
-"""Visão Guardião › Chips e Películas (09/12/2026). Regras em ``chips.py``.
+"""Visão Guardião › Gestão de Mercadorias (antes "Chips e Películas", 09/12/2026; nome novo em 17/12/2026 porque
+vai controlar a entrada de qualquer mercadoria). Regras em ``chips.py``.
 
 Acesso igual às outras abas da Missão Guardião (``exige_acesso``): o Visualizador vê e registra só a loja
 do setor principal; Gestor e SUPERADMIN escolhem a loja (?loja=, ou a loja do ?pessoa= que vem das outras
@@ -272,7 +273,7 @@ def chips_conferir(request):
         messages.error(request, str(exc))
         return _volta(request, loja)
     if not r.get('conferidos'):
-        messages.success(request, 'Nenhum chip ou película com serial em aberto para conferir.')
+        messages.success(request, 'Nenhuma mercadoria com serial em aberto para conferir.')
     else:
         partes = [f'{r["conferidos"]} item(ns) conferido(s)']
         if r.get('vendidos'):
@@ -337,7 +338,7 @@ def chips_exportar(request):
             linha[12].number_format = 'DD/MM/YYYY'
     buf = BytesIO()
     wb.save(buf)
-    nome = f'chips-e-peliculas-{slugify(loja.name) or loja.pk}'
+    nome = f'gestao-de-mercadorias-{slugify(loja.name) or loja.pk}'
     resp = HttpResponse(buf.getvalue(),
                         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = f'attachment; filename="{nome}-{timezone.localdate():%Y%m%d}.xlsx"'

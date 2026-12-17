@@ -172,7 +172,7 @@ with transaction.atomic():
     h = cs.get(f'/rotina-adm/guardiao/chips/?pessoa={adm.id}&mes=2026-12').content.decode()
     t('SUPERADMIN vindo de outra aba (?pessoa=) cai na loja da pessoa', 'Zzch Ana' in h)
     h = ca.get('/rotina-adm/guardiao/').content.decode()
-    t('aba "Chips e Películas" no menu da Missão Guardião', '/rotina-adm/guardiao/chips/' in h and 'Chips e Películas' in h)
+    t('aba "Gestão de Mercadorias" no menu da Missão Guardião', '/rotina-adm/guardiao/chips/' in h and 'Gestão de Mercadorias' in h and 'Chips e Películas' not in h)
 
     print('Entrega')
     r = ca.post('/rotina-adm/guardiao/chips/entregar/', {
@@ -379,7 +379,7 @@ with transaction.atomic():
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
     ws = wb['Itens']
     cab = [c.value for c in ws[1]]
-    t('exporta .xlsx', r.status_code == 200 and 'spreadsheetml' in r['Content-Type'] and 'chips-e-peliculas-loja-gloria' in r['Content-Disposition'],
+    t('exporta .xlsx', r.status_code == 200 and 'spreadsheetml' in r['Content-Type'] and 'gestao-de-mercadorias-loja-gloria' in r['Content-Disposition'],
       r.get('Content-Disposition'))
     t('planilha com os chips filtrados e as colunas', ws.max_row == 1 + 7 and cab[:3] == ['Loja', 'Tipo', 'ICCID / serial']
       and 'Vendedor na venda' in cab, (ws.max_row, cab))

@@ -1,5 +1,5 @@
 /**
- * Visão Guardião · Chips e Películas (/rotina-adm/guardiao/chips/, 09/12/2026): entrega a cada consultor (ICCID ou
+ * Visão Guardião · Gestão de Mercadorias (antes Chips e Películas; /rotina-adm/guardiao/chips/, 09/12/2026): entrega a cada consultor (ICCID ou
  * serial, ou película por quantidade), a situação de cada item, o resumo por consultor e as divergências
  * automáticas com a conciliação SAP × Vivo GO. Entregar, transferir, devolver, dar baixa e tratar divergência
  * passam pelas próprias views da web.
@@ -52,13 +52,13 @@ export default function ChipsPeliculas() {
 
   return (
     <TelaModulo
-      titulo="Chips e Películas"
+      titulo="Gestão de Mercadorias"
       subtitulo={d?.loja?.nome ?? 'Visão Guardião'}
       carregando={consulta.isPending}
       erro={consulta.error}
       aoAtualizar={() => void consulta.refetch()}
       atualizando={consulta.isRefetching}
-      direita={d?.url_web ? <BotaoIcone icone="globe-outline" rotulo="Abrir no portal" onPress={() => void abrirNoPortal(d.url_web ?? '', 'Chips e Películas')} /> : undefined}>
+      direita={d?.url_web ? <BotaoIcone icone="globe-outline" rotulo="Abrir no portal" onPress={() => void abrirNoPortal(d.url_web ?? '', 'Gestão de Mercadorias')} /> : undefined}>
       {d ? (
         <>
           {d.gestor && d.lojas.length ? (

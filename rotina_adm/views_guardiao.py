@@ -27,7 +27,7 @@ ABAS = (
     ('lvut', 'Proteção LVUT', 'fa-shield-alt'),
     ('agenda', 'Agenda de Missões', 'fa-calendar-alt'),
     ('destaque', 'Guardiões em Destaque', 'fa-star'),
-    ('chips', 'Chips e Películas', 'fa-sim-card'),  # 09/12/2026: tela própria (views_chips.py)
+    ('chips', 'Gestão de Mercadorias', 'fa-boxes-stacked'),  # 09/12/2026: tela própria (views_chips.py); nome desde 17/12/2026
 )
 
 

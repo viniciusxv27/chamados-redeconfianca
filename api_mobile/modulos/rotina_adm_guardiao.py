@@ -12,7 +12,7 @@
   aprovar, reprovar com motivo — ``views_guardiao.guardiao_foto``) e ``guardiao/fechamento/`` (DP valida, Operações
   homologa, SUPERADMIN reabre — ``guardiao_fechamento``). O destaque traz o Top 3 com os prêmios, a jornada do ciclo
   com a bonificação e o passo a passo do fechamento.
-- ``guardiao/chips/`` (GET) e ``entregar/``, ``acao/``, ``conferir/`` (POST): a aba "Chips e Películas"
+- ``guardiao/chips/`` (GET) e ``entregar/``, ``acao/``, ``conferir/`` (POST): a aba "Gestão de Mercadorias" (antes "Chips e Películas")
   (rotina_adm/views_chips.py, 09/12/2026) — as próprias views web.
 """
 from django.urls import path
@@ -340,7 +340,7 @@ def _item_chip(i):
 
 @c.api()
 def chips(request):
-    """A aba "Chips e Películas" da Visão Guardião (views_chips.py ``chips_tela``): entrega por consultor
+    """A aba "Gestão de Mercadorias" da Visão Guardião (views_chips.py ``chips_tela``): entrega por consultor
     (ICCID/serial ou película por quantidade), situação de cada item e as divergências com a conciliação
     SAP × Vivo GO. ?loja= (gestor) &consultor= &tipo= &situacao= &motivo= &de= &ate= &busca=."""
     from rotina_adm import chips as ch
