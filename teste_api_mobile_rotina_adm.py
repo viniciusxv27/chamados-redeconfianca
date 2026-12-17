@@ -19,6 +19,7 @@ django.setup()
 
 from django.conf import settings  # noqa: E402
 from django.core.cache import caches  # noqa: E402
+from django.core.files.storage import InMemoryStorage  # noqa: E402
 
 if 'testserver' not in settings.ALLOWED_HOSTS:
     settings.ALLOWED_HOSTS.append('testserver')
@@ -68,6 +69,7 @@ for nome in settings.CACHES:
     assert 'locmem' in settings.CACHES[nome]['BACKEND'].lower()
     caches[nome].clear()
 
+memoria = InMemoryStorage(base_url='https://midia.exemplo-teste.local/')
 marcador = transaction.atomic()
 marcador.__enter__()
 try:
@@ -343,6 +345,95 @@ try:
         j = r.json()
         t('Guardiões em Destaque com a pessoa marcada', r.status_code == 200 and j['minha'] and j['minha']['id'] == ana.id
           and any(l['id'] == bia.id for l in j['linhas']) and len(j['pilares']) == 3, (r.status_code, str(j)[:300]))
+
+        print('\n== MISSÃO GUARDIÃO · CICLO 1 NO APP (fotos, ponto, destaque, fechamento) ==')
+        from io import BytesIO
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        from rotina_adm.models import EvidenciaGuardiao, FechamentoGuardiao
+
+        def png(nome):
+            buf = BytesIO()
+            Image.new('RGB', (40, 30), (200, 30, 30)).save(buf, 'PNG')
+            return SimpleUploadedFile(nome, buf.getvalue(), content_type='image/png')
+
+        j = ca.get(f'{M}/guardiao/').json()
+        t('guardião traz regras_novas, limite de fotos e o estado da homologação', j.get('regras_novas') is True
+          and j.get('fotos_por_ambiente') == 10 and j.get('homologado') is False and j.get('homologado_difere') is False, str(j)[:200])
+        por = {m['chave']: m for p in j['pilares'] for m in p['missoes']}
+        t('assiduidade com as listas de faltas, atrasos e esquecidos (ou sem ponto)', por['assiduidade'].get('ponto') is None
+          or all(k in por['assiduidade']['ponto'] for k in ('faltas', 'atrasos', 'esquecidos')), str(por['assiduidade'])[:200])
+        t('agenda com o detalhe das demandas atribuídas', 'dem_prev' in (por['agenda'].get('detalhe') or {}),
+          str(por['agenda'].get('detalhe')))
+        with mock.patch.object(EvidenciaGuardiao._meta.get_field('foto'), 'storage', memoria):
+            r = ca.post(f'{M}/guardiao/foto/', {'acao': 'enviar', 'ambiente': 'LOJA', 'fotos': [png('a.png'), png('b.png')]})
+            t('loja envia 2 fotos pelo app (multipart, view da web)', r.status_code == 200 and '2 fotos' in r.json()['mensagem']
+              and EvidenciaGuardiao.objects.filter(loja=loja_a, ambiente='LOJA').count() == 2, r.content[:200])
+            r = ca.post(f'{M}/guardiao/foto/', {'acao': 'enviar', 'ambiente': 'LOJA'})
+            t('enviar sem foto: 400 da web', r.status_code == 400 and 'ao menos uma foto' in r.json()['erro'], r.content[:200])
+            r = cb.post(f'{M}/guardiao/foto/', {'acao': 'enviar', 'ambiente': 'XX', 'fotos': [png('c.png')]})
+            t('ambiente inválido: 400', r.status_code == 400)
+            j = ca.get(f'{M}/guardiao/').json()
+            org = next(m for p in j['pilares'] for m in p['missoes'] if m['chave'] == 'organizacao')
+            loja_amb = next(a for a in org['ambientes'] if a['chave'] == 'LOJA')
+            t('app recebe as fotos com link absoluto e "Aguardando aprovação"', len(loja_amb['fotos']) == 2 and loja_amb['ok']
+              and all(f['url'].startswith('https://') and f['status'] == 'PENDENTE' for f in loja_amb['fotos']), str(loja_amb)[:300])
+            f1, f2 = [f['id'] for f in loja_amb['fotos']]
+            r = ca.post(f'{M}/guardiao/foto/', {'acao': 'aprovar', 'foto': f1}, content_type=J)
+            t('Visualizador não avalia foto', r.status_code == 400 and 'Operações' in r.json()['erro'])
+            r = cg.post(f'{M}/guardiao/foto/', {'acao': 'reprovar', 'foto': f1, 'pessoa': ana.id}, content_type=J)
+            t('reprovar sem motivo: 400', r.status_code == 400 and 'motivo' in r.json()['erro'])
+            r = cg.post(f'{M}/guardiao/foto/', {'acao': 'reprovar', 'foto': f1, 'pessoa': ana.id, 'motivo': 'ZZ vitrine bagunçada'},
+                        content_type=J)
+            t('Gestor reprova com motivo', r.status_code == 200 and EvidenciaGuardiao.objects.get(pk=f1).status == 'REPROVADA')
+            r = cg.post(f'{M}/guardiao/foto/', {'acao': 'aprovar', 'foto': f2, 'pessoa': ana.id}, content_type=J)
+            t('Gestor aprova', r.status_code == 200 and EvidenciaGuardiao.objects.get(pk=f2).status == 'APROVADA')
+            r = ca.post(f'{M}/guardiao/foto/', {'acao': 'excluir', 'foto': f1}, content_type=J)
+            t('foto já avaliada não se exclui', r.status_code == 400 and 'avaliada' in r.json()['erro'])
+            r = ca.post(f'{M}/guardiao/foto/', {'acao': 'enviar', 'ambiente': 'ESTOQUE', 'fotos': [png('d.png')]})
+            f3 = EvidenciaGuardiao.objects.filter(loja=loja_a, ambiente='ESTOQUE').values_list('id', flat=True).first()
+            r = cb.post(f'{M}/guardiao/foto/', {'acao': 'excluir', 'foto': f3}, content_type=J)
+            t('outra loja não exclui', r.status_code == 400 and 'outra loja' in r.json()['erro'])
+            r = ca.post(f'{M}/guardiao/foto/', {'acao': 'excluir', 'foto': f3}, content_type=J)
+            t('a loja exclui a foto pendente', r.status_code == 200 and not EvidenciaGuardiao.objects.filter(pk=f3).exists())
+
+            r = ca.get(f'{M}/guardiao/destaque/')
+            j = r.json()
+            t('destaque do Ciclo 1: prêmios, bonificação e jornada de 4 meses', r.status_code == 200 and j['regras_novas']
+              and [p['confiancas'] for p in j['premios']] == [300, 200, 100] and len(j['bonificacao']) == 3
+              and j['jornada'] and len(j['jornada']['meses']) == 4 and j['fechamento'] is None, str(j)[:300])
+            t('linhas com o % de aprovação do estoque (desempate)', all('aprovacao_txt' in l for l in j['linhas']))
+            j = cg.get(f'{M}/guardiao/destaque/', {'pessoa': ana.id}).json()
+            t('Gestor vê o fechamento, que só abre no mês seguinte', j['fechamento'] and j['fechamento']['pode_fechar'] is False
+              and j['fechamento']['aberto'] is True and j['fechamento']['existe'] is False, str(j.get('fechamento')))
+            r = cg.post(f'{M}/guardiao/fechamento/', {'acao': 'validar_dp', 'pessoa': ana.id}, content_type=J)
+            t('validar o mês em andamento: 400', r.status_code == 400 and 'não terminou' in r.json()['erro'], r.content[:200])
+            r = ca.post(f'{M}/guardiao/fechamento/', {'acao': 'validar_dp'}, content_type=J)
+            t('Visualizador não fecha o mês', r.status_code == 400 and 'não está liberada' in r.json()['erro'], r.content[:200])
+
+            # Mês homologado (gravado direto: o fechamento de verdade só abre no dia 1º do mês seguinte).
+            inicio = timezone.localdate().replace(day=1)
+            fech = FechamentoGuardiao.objects.create(competencia=inicio, dp_validado_por=gil, dp_validado_em=timezone.now(),
+                                                     homologado_por=gil, homologado_em=timezone.now(),
+                                                     linhas=[{'id': ana.id, 'nome': 'ZZ', 'loja': 'ZZ', 'total': 1.0,
+                                                              'pilares': {}, 'aprovacao': None}])
+            caches['default'].clear()
+            j = ca.get(f'{M}/guardiao/').json()
+            t('mês homologado: aviso com os pontos guardados', j['homologado'] and j['homologado_total']
+              and j['homologado_difere'] is True, str({k: j.get(k) for k in ('homologado', 'homologado_total', 'homologado_difere')}))
+            r = ca.post(f'{M}/guardiao/foto/', {'acao': 'enviar', 'ambiente': 'ESTOQUE', 'fotos': [png('e.png')]})
+            t('mês homologado não recebe foto', r.status_code == 400 and 'homologado' in r.json()['erro'], r.content[:200])
+            j = cg.get(f'{M}/guardiao/destaque/', {'pessoa': ana.id}).json()
+            t('destaque homologado com o passo a passo feito', j['homologado'] and j['fechamento']['existe']
+              and j['fechamento']['homologado_por'] and j['fechamento']['dp_validado_em'], str(j.get('fechamento')))
+            r = cg.post(f'{M}/guardiao/fechamento/', {'acao': 'reabrir', 'pessoa': ana.id}, content_type=J)
+            t('só o SUPERADMIN reabre', r.status_code == 400 and 'SUPERADMIN' in r.json()['erro'])
+            AcessoRotinaAdm.objects.get_or_create(user=chefe, defaults={'papel': AcessoRotinaAdm.GESTOR})
+            r = cchefe.post(f'{M}/guardiao/fechamento/', {'acao': 'reabrir', 'pessoa': ana.id}, content_type=J)
+            t('SUPERADMIN reabre o mês', r.status_code == 200 and 'reaberto' in r.json()['mensagem']
+              and not FechamentoGuardiao.objects.filter(pk=fech.pk).exists(), r.content[:200])
 
         print('\n== CHIPS E PELÍCULAS (Visão Guardião, 09/12/2026) ==')
         from rotina_adm.models import ItemConsultor

@@ -50,7 +50,11 @@ export type Painel = {
 export type Opcoes = { pessoas: Pessoa[]; bandeiras: Opcao[]; categorias: string[]; parcelas_max: number; ano_atual: number; hoje: string };
 
 export type Comprovante = { id: number; nome: string; pdf: boolean; url: string };
-export type ItemCompra = { produto: string; quantidade: number; valor_unitario: number; valor_total: number };
+/** `mercadinho`: compra misturada (16/12/2026) — false = não é do Mercadinho; sem a marca, é. */
+export type ItemCompra = { produto: string; quantidade: number; valor_unitario: number; valor_total: number; mercadinho?: boolean };
+
+/** As duas partes de um gasto do Mercadinho que veio com outras coisas (somam o valor do gasto). */
+export type Separacao = { mercadinho: number; outros: number; n_mercadinho: number; n_outros: number };
 
 export type Gasto = {
   id: number;
@@ -72,6 +76,9 @@ export type Gasto = {
   comprovantes: Comprovante[];
   foto: string | null;
   itens: ItemCompra[];
+  separacao?: Separacao | null;
+  /** Gasto do Mercadinho com itens: dá para marcar o que não é dele depois de lançado. */
+  pode_separar?: boolean;
   comprovante_perdido: string | null;
 };
 
@@ -333,6 +340,11 @@ export const cartoes = {
   },
   async linkFaturaCartao(id: number) {
     const { data } = await api.get<Link>(`${BASE}/${id}/fatura/exportar/`);
+    return data;
+  },
+  /** Quais itens do gasto já lançado NÃO são do Mercadinho (posições na lista); o chamado acompanha. */
+  async separarItens(gasto: number, fora: number[]) {
+    const { data } = await api.post<Feito & { gasto: Gasto }>(`${BASE}/gasto/${gasto}/itens/`, { fora });
     return data;
   },
   async acessos() {

@@ -77,6 +77,8 @@ export type CardMeta = {
   novidades: { comentarios: number; anexos: number; itens: number; entregue: boolean };
   tem_novidade: boolean;
   nota: number | null;
+  /** "Concluída em 14/12 às 14:32" (ou "Entregue em …"); a dica traz a entrega e a avaliação. */
+  hora_conclusao?: { texto: string; dica: string } | null;
   pode_mover: boolean;
 };
 

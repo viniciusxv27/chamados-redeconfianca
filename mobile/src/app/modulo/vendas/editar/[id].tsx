@@ -27,7 +27,8 @@ function camposDe(f: FormularioEdicao): Campos {
   for (const [k, v] of Object.entries(f.cab)) por(k, v);
   for (const p of f.produtos) for (const k of PROD) por(`p${p.id}_${k}`, p[k]);
   for (const s of f.servicos) for (const k of SERV) por(`s${s.id}_${k}`, s[k]);
-  for (const g of f.pagamentos) for (const k of ['forma', 'valor', 'nsu', 'parcelas'] as const) por(`pg${g.n}_${k}`, g[k]);
+  // O contrato vai sempre: campo que não chega é campo em branco, e a web apagaria o contrato gravado.
+  for (const g of f.pagamentos) for (const k of ['forma', 'valor', 'nsu', 'parcelas', 'contrato'] as const) por(`pg${g.n}_${k}`, g[k]);
   return c;
 }
 
@@ -185,6 +186,17 @@ function Formulario({ id, f, aoRecarregar }: { id: number; f: FormularioEdicao; 
                       <Campo rotulo="Parcelas" value={t(`${k}parcelas`)} onChangeText={por(`${k}parcelas`)} keyboardType="number-pad" maxLength={2} />
                     </View>
                   </View>
+                  {(f.formas_contrato ?? ['AGORACRED', 'VIVO_PAY']).includes(t(`${k}forma`)) ? (
+                    <Campo
+                      rotulo="Número do contrato"
+                      value={t(`${k}contrato`)}
+                      onChangeText={(v) => por(`${k}contrato`)(v.replace(/[^0-9A-Za-z./-]/g, '').toUpperCase())}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      maxLength={40}
+                      ajuda="Obrigatório no Agora Cred e no Vivo Pay (venda antiga sem contrato continua editável)."
+                    />
+                  ) : null}
                 </>
               ) : null}
             </View>

@@ -102,6 +102,9 @@ export default function ListaTitulos() {
           aoEscolher={setForma}
         />
       ) : null}
+      {tipo === 'RECEBER' && !lote ? (
+        <Botao titulo="Vendas: Agora Cred e Renova" icone="phone-portrait-outline" variante="secundario" tamanho="sm" onPress={() => router.push('/modulo/financeiro/receber-vendas' as Href)} />
+      ) : null}
       {primeira ? (
         <Cartao style={{ padding: 14, gap: 6 }}>
           <View className="flex-row justify-between">

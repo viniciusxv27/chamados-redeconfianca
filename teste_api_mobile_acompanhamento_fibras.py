@@ -209,6 +209,32 @@ try:
         t('outro dia', [c['id'] for l in j['agenda']['lojas'] for c in l['itens']] == [f1.id], j['agenda'])
         t('dia inválido: o quadro normal', cchefe.get(f'{M}/', {'agenda': 'xx', 'loja': 'ZZACF ALFA'}).json()['colunas'])
 
+        print('\n== EXPORTAR (Excel da web, fea58630) ==')
+        from io import BytesIO
+        from urllib.parse import urlparse
+
+        from openpyxl import load_workbook
+
+        def vendas_do_excel(url):
+            r = Client().get(urlparse(url).path)
+            corpo = b''.join(r.streaming_content) if getattr(r, 'streaming', False) else r.content
+            ws = load_workbook(BytesIO(corpo)).worksheets[0]
+            return r.status_code, {str(c.value) for row in ws.iter_rows() for c in row if str(c.value or '').startswith('ZZACF')}
+
+        j = cchefe.get(f'{M}/', {'loja': 'ZZACF ALFA', 'q': 'ZZACF'}).json()
+        t('kanban traz o link do Excel e o total exportado', j.get('excel', '').startswith('http') and j['total_exportar'] == j['total'],
+          (j.get('excel'), j.get('total_exportar')))
+        cod, vendas = vendas_do_excel(j['excel'])
+        t('Excel com as mesmas vendas da tela (loja + período de 60 dias)', cod == 200 and {'ZZACF1001', 'ZZACF1002'} <= vendas
+          and 'ZZACF3001' not in vendas and not any(v.startswith('ZZACF3003') for v in vendas), (cod, sorted(vendas)))
+        j = cger.get(f'{M}/', {'agenda': 'hoje'}).json()
+        cod, vendas = vendas_do_excel(j['excel'])
+        t('Excel da agenda do gerente: só a loja dele', cod == 200 and {'ZZACF3001', 'ZZACF3002'} <= vendas
+          and 'ZZACF3003' not in vendas, (cod, sorted(vendas)))
+        j = cchefe.get(f'{M}/', {'q': 'ZZACF-nada-disso'}).json()
+        t('sem venda na tela: sem Excel', j['excel'] is None and j['total_exportar'] == 0)
+        t('link adulterado: 404', Client().get('/api/mobile/v1/arquivo/xyz/').status_code == 404)
+
         print('\n== FICHA ==')
         r = cger.get(f'{M}/{f1.id}/')
         j = r.json()

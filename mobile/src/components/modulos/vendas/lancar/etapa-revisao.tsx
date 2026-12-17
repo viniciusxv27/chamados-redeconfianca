@@ -65,7 +65,7 @@ export function EtapaRevisao({ r, f }: { r: Rascunho; f: FormularioVenda }) {
           {r.pagamentos.map((pg, i) => (
             <LinhaValor
               key={i}
-              rotulo={[f.formas.find((x) => x.valor === pg.forma)?.rotulo ?? '—', pg.parcelas ? `${pg.parcelas}x` : null, pg.nsu ? `NSU ${pg.nsu}` : null].filter(Boolean).join(' · ')}
+              rotulo={[f.formas.find((x) => x.valor === pg.forma)?.rotulo ?? '—', pg.parcelas ? `${pg.parcelas}x` : null, pg.nsu ? `NSU ${pg.nsu}` : null, pg.contrato ? `contrato ${pg.contrato}` : null].filter(Boolean).join(' · ')}
               valor={reais(valorDoPagamento(r, i, t.total))}
             />
           ))}

@@ -182,6 +182,19 @@ try:
     m1.refresh_from_db()
     t('entregar vai para avaliação e avisa o gestor', r.status_code == 200 and m1.status == 'ENTREGUE'
       and m1.entregue_em and Notification.objects.filter(user=gil).count() == avisos_antes + 1, r.content[:200])
+    r = post(ca, f'{M}/metas/{m1.pk}/status/', {'status': 'EM_ANDAMENTO'})
+    card = next((m for c in ca.get(f'{M}/metas/', {'mes': ''}).json()['colunas'] for m in c['metas'] if m['id'] == m1.pk), {})
+    t('card fora de Entregue/Concluída não tem hora', card.get('hora_conclusao') is None, str(card.get('hora_conclusao')))
+    post(ca, f'{M}/metas/{m1.pk}/status/', {'status': 'ENTREGUE'})
+    m1.refresh_from_db()
+    card = next(m for c in ca.get(f'{M}/metas/', {'mes': ''}).json()['colunas'] for m in c['metas'] if m['id'] == m1.pk)
+    hora = card.get('hora_conclusao') or {}
+    t('card entregue mostra "Entregue em dd/mm às hh:mm" (fea58630)', hora.get('texto', '').startswith('Entregue em ')
+      and ' às ' in hora['texto'] and hora == m1.momento_da_conclusao, str(hora))
+    Meta.objects.filter(pk=m_conc.pk).update(entregue_em=timezone.now() - timedelta(days=1), avaliado_em=timezone.now())
+    card = next(m for c in ca.get(f'{M}/metas/', {'mes': ''}).json()['colunas'] for m in c['metas'] if m['id'] == m_conc.pk)
+    t('concluída: vale a hora da entrega, a dica traz entrega e avaliação', (card.get('hora_conclusao') or {}).get('texto', '')
+      .startswith('Concluída em ') and 'Avaliada em' in card['hora_conclusao']['dica'], str(card.get('hora_conclusao')))
     r = post(ca, f'{M}/metas/{m1.pk}/status/', {'status': 'CONCLUIDA'})
     t('concluir pelo arrastar: 400 (é a avaliação do gestor)', r.status_code == 400 and 'avaliação' in r.json()['erro'],
       r.content[:200])

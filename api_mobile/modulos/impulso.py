@@ -171,7 +171,8 @@ def _funcoes_no_portal(user, gestor):
     itens += [
         ('Conectar', 'Enviar conteúdo', 'Subir um POP, vídeo ou curso' + (' para a equipe.' if gestor else ' seu.'),
          'cloud-upload-outline', '/impulso/conectar/novo/'),
-        ('Conectar', 'Projetos foco', 'Projetos, tarefas e a aprovação da conclusão (inteira ou parcial).',
+        ('Conectar', 'Projetos foco', 'Projetos, tarefas e a aprovação da conclusão (inteira ou parcial).'
+         + (' Editar cada tarefa: título, quem faz, prazo e status.' if (gestor or sa) else ''),
          'flag-outline', '/impulso/conectar/projetos/'),
         ('Conectar', 'Minhas tarefas de projeto', 'As tarefas dos projetos foco que são suas.', 'checkbox-outline',
          '/impulso/minhas-tarefas/'),

@@ -25,8 +25,8 @@ nem dado bancário.
 import re
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q, Value
-from django.db.models.functions import Concat
+from django.db.models import Count, F, Q, Value
+from django.db.models.functions import Concat, Replace
 from django.http import Http404
 from django.urls import include, path
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
@@ -110,9 +110,18 @@ def lista(request):
     busca = (p.get('busca') or '').strip()
     if busca:
         # Mesmo alcance do data-search da tela: nome completo, login, e-mail e setor principal.
-        qs = qs.annotate(_nome=Concat('first_name', Value(' '), 'last_name')).filter(
-            Q(_nome__icontains=busca) | Q(username__icontains=busca) | Q(email__icontains=busca)
-            | Q(sector__name__icontains=busca))
+        filtro = Q(_nome__icontains=busca) | Q(username__icontains=busca) | Q(email__icontains=busca) | Q(
+            sector__name__icontains=busca)
+        qs = qs.annotate(_nome=Concat('first_name', Value(' '), 'last_name'))
+        digitos = re.sub(r'\D', '', busca)
+        if len(digitos) >= 4:
+            # Busca por telefone (e7df8647): só os dígitos contam, com ou sem máscara no cadastro.
+            fone = F('phone')
+            for sinal in (' ', '(', ')', '-', '.', '+', '/'):
+                fone = Replace(fone, Value(sinal), Value(''))
+            qs = qs.annotate(_fone=fone)
+            filtro |= Q(_fone__contains=digitos)
+        qs = qs.filter(filtro)
     setor = p.get('setor')
     if setor and str(setor).isdigit():
         qs = qs.filter(sector_id=int(setor))
@@ -132,14 +141,20 @@ def lista(request):
 def filtros(request):
     """Opções dos filtros e os números do topo da tela web (users/views.py:266-268)."""
     todos = User.objects.all()
+    por_status = {}
+    for valor, n in todos.order_by().values_list('status').annotate(n=Count('pk')):
+        chave = (valor or User.STATUS_ATIVO).upper()
+        por_status[chave] = por_status.get(chave, 0) + n
     return Response({
         'setores': [{'id': s.pk, 'nome': s.name} for s in Sector.objects.all().order_by('name')],
         'hierarquias': HIERARQUIAS,
         'situacoes': [{'valor': v, 'rotulo': r} for v, r in User.STATUS_CHOICES],
         'totais': {
             'usuarios': todos.count(),
-            'ativos': todos.filter(is_active=True).count(),
+            # "Ativos" pela situação do cadastro, como os números do topo da web desde e7df8647.
+            'ativos': por_status.get(User.STATUS_ATIVO, 0),
             'superadmins': todos.filter(hierarchy='SUPERADMIN').count(),
+            'por_status': por_status,
         },
     })
 

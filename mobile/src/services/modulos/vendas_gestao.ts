@@ -129,6 +129,11 @@ export const resultado = {
     const { data } = await api.get<TelaParciais>(`${BASE}/parciais/${encodeURIComponent(pagina)}/`, { params: limpo(f), ...DEMORADO });
     return data;
   },
+  /** "Exportar PDF": o servidor monta o A4 deitado da página com os filtros (link de 5 minutos). */
+  async pdf(tela: 'resultado' | 'painel' | 'parciais', pagina: string, f: Filtros) {
+    const { data } = await api.get<{ url: string; nome: string }>(`${BASE}/pdf/`, { params: { ...limpo(f), tela, pagina } });
+    return data;
+  },
 };
 
 // ── Auditoria D-1 ──
@@ -320,7 +325,7 @@ export type FormularioEdicao = {
   cab: Record<string, ValorCampo>;
   produtos: ({ id: number; titulo: string; categoria: string; calculado: number | null; editado: boolean } & Record<string, ValorCampo | number | null>)[];
   servicos: ({ id: number; titulo: string } & Record<string, ValorCampo | number>)[];
-  pagamentos: { n: number; existente: boolean; forma: string; valor: string; nsu: string; parcelas: string }[];
+  pagamentos: { n: number; existente: boolean; forma: string; valor: string; nsu: string; parcelas: string; contrato?: string }[];
   total_pagamentos: number;
   segmentacao_cliente: string;
   bloqueios_exclusao: string[];
@@ -332,6 +337,8 @@ export type FormularioEdicao = {
   operadoras: Opcao[];
   formas: Opcao[];
   comprovantes: Opcao[];
+  /** Agora Cred e Vivo Pay: o número do contrato (pg<n>_contrato). */
+  formas_contrato?: string[];
 };
 
 export type RespostaEdicao = (Ok & { existe: boolean }) | { ok: false; erros: string[]; desatualizada: boolean };

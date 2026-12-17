@@ -88,7 +88,7 @@ export type OpcoesUsuarios = {
   setores: { id: number; nome: string }[];
   hierarquias: { valor: Hierarquia; rotulo: string }[];
   situacoes: { valor: SituacaoUsuario; rotulo: string }[];
-  totais: { usuarios: number; ativos: number; superadmins: number };
+  totais: { usuarios: number; ativos: number; superadmins: number; por_status?: Partial<Record<SituacaoUsuario, number>> };
 };
 
 export const usuarios = {

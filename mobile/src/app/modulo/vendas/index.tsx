@@ -13,6 +13,7 @@ import { useCores } from '@/providers/tema';
 import type { Escopo, Periodo, PodeVendas } from '@/services/modulos/vendas';
 import { numero, reais } from '@/utils/dinheiro';
 import { tempoRelativo } from '@/utils/formatar';
+import { abrirNoPortal } from '@/utils/links';
 
 const PERIODOS: { valor: Periodo; rotulo: string }[] = [
   { valor: 'hoje', rotulo: 'Hoje' },
@@ -78,6 +79,20 @@ export default function InicioVendas() {
               cor="#DB2777"
             />
           </View>
+          {d.indicadores.editados ? (
+            <Cartao
+              onPress={() => router.push({ pathname: '/modulo/vendas/lista', params: { periodo, escopo, editado: '1' } } as unknown as Href)}
+              acessibilidade="Ver as vendas com valor final editado à mão"
+              style={{ padding: 14, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Icone nome="create-outline" tamanho={20} cor={estado.info} />
+              <Texto variante="legenda" className="flex-1">
+                {`${d.indicadores.editados} ${d.indicadores.editados === 1 ? 'item' : 'itens'} com valor final editado à mão no período.`}
+              </Texto>
+              <Texto variante="corpoForte" tom="marca">
+                Ver
+              </Texto>
+            </Cartao>
+          ) : null}
           {d.indicadores.fake ? (
             <Cartao style={{ padding: 14, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
               <Icone nome="warning-outline" tamanho={20} cor={estado.perigo} />
@@ -202,7 +217,7 @@ function Gestao({ pode }: { pode: PodeVendas }) {
   );
 }
 
-function Atalhos({ pode, tabela }: { pode: { clientes: boolean; lancar: boolean; orcamentos: boolean; superadmin?: boolean }; tabela: string | null }) {
+function Atalhos({ pode, tabela }: { pode: { clientes: boolean; lancar: boolean; orcamentos: boolean; superadmin?: boolean; bundles?: boolean }; tabela: string | null }) {
   const itens: { chave: string; rotulo: string; detalhe: string; icone: NomeIcone; cor: string; abrir: () => void }[] = [
     {
       chave: 'precos',
@@ -248,6 +263,16 @@ function Atalhos({ pode, tabela }: { pode: { clientes: boolean; lancar: boolean;
       icone: 'time-outline',
       cor: estado.alerta,
       abrir: () => router.push('/modulo/vendas/historico' as Href),
+    });
+  if (pode.bundles)
+    itens.push({
+      chave: 'bundles',
+      rotulo: 'Bundle',
+      detalhe: 'Campanhas e conferência',
+      icone: 'gift-outline',
+      cor: '#7C3AED',
+      // Importar as imagens (a IA lê) e conferir campanha por campanha é a tela do portal.
+      abrir: () => void abrirNoPortal('/vendas/bundles/', 'Bundle'),
     });
   return (
     <View className="flex-row flex-wrap gap-3">

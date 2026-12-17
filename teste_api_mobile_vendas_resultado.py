@@ -331,6 +331,16 @@ try:
     r = post(c_adm, f'vendas/{v_cn.pk}/editar/', {'campos': campos(f, cliente_nome='ZZ Outro', motivo='ZZ tela velha')})
     t('tela velha: 409 e não grava', r.status_code == 409 and r.json()['desatualizada'], (r.status_code, r.content))
     t('venda que não existe: 404', c_adm.get(f'{M}/vendas/999999999/editar/').status_code == 404)
+    # Contrato do Agora Cred (15/12/2026): o app manda pg<n>_contrato e a edição não apaga o número.
+    v_cn.pagamentos.update(forma='AGORACRED', contrato='ZZ-4455')
+    f2 = c_adm.get(f'{M}/vendas/{v_cn.pk}/editar/').json()
+    t('edição: formas com contrato e o contrato de agora', 'AGORACRED' in (f2.get('formas_contrato') or [])
+      and f2['pagamentos'][0].get('contrato') == 'ZZ-4455', (f2.get('formas_contrato'), f2['pagamentos']))
+    c2 = campos(f2, cliente_nome='ZZ Nome Novo', observacao='ZZ obs contrato', motivo='ZZ obs de novo')
+    c2.update({f'pg{pg["n"]}_contrato': pg.get('contrato') or '' for pg in f2['pagamentos']})
+    r = post(c_adm, f'vendas/{v_cn.pk}/editar/', {'campos': c2})
+    t('edição pelo app mantém o contrato', r.status_code == 200 and v_cn.pagamentos.get().contrato == 'ZZ-4455', r.content[:300])
+
     versao = c_adm.get(f'{M}/vendas/{v_apagar.pk}/editar/').json()['versao']
     r = post(c_adm, f'vendas/{v_apagar.pk}/excluir/', {'motivo': 'ZZ venda de teste', 'versao': versao})
     t('excluir sem confirmar: 400', r.status_code == 400 and Venda.objects.filter(pk=v_apagar.pk).exists(), r.content)
@@ -452,6 +462,33 @@ try:
     t('atualizar do Vivo GO (imitado)', r.status_code == 200 and m['vivogo'].called, r.content)
     r = c_op.get(f'{M}/lancar/cnpj/', {'cnpj': '1'})
     t('CNPJ pela consulta da web (imitada)', r.status_code == 200 and r.json()['empresa']['razao_social'] == 'ZZ LTDA')
+    print('\n== EXPORTAR PDF (15/12/2026) ==')
+    from urllib.parse import urlparse
+    t('PDF: tela inválida é 400', c_cn.get(f'{M}/pdf/', {'tela': 'zz'}).status_code == 400)
+    t('PDF do Painel/Parciais: só o SUPERADMIN', c_cn.get(f'{M}/pdf/', {'tela': 'painel'}).status_code == 403
+      and c_rede.get(f'{M}/pdf/', {'tela': 'parciais', 'pagina': 'indicadores'}).status_code == 403)
+    r = c_cn.get(f'{M}/pdf/', {'tela': 'resultado', 'periodo': 'mes'})
+    j = r.json() if r.status_code == 200 else {}
+    t('PDF do Meu resultado: link assinado pelo dados.absoluta, nome .pdf', r.status_code == 200
+      and '/arquivo/' in j.get('url', '') and j.get('nome') == 'resultado.pdf', r.content[:300])
+    if j.get('url'):
+        u = urlparse(j['url'])
+        b = Client().get(u.path + ('?' + u.query if u.query else ''))
+        corpo = b.getvalue() if getattr(b, 'streaming', False) else b.content
+        t('o link baixa um PDF de verdade', b.status_code == 200 and corpo[:4] == b'%PDF', (b.status_code, corpo[:80]))
+    for tela, pagina in (('painel', ''), ('parciais', 'indicadores')):
+        r = c_adm.get(f'{M}/pdf/', {'tela': tela, 'pagina': pagina})
+        j = r.json() if r.status_code == 200 else {}
+        ok_pdf = False
+        if j.get('url'):
+            u = urlparse(j['url'])
+            b = Client().get(u.path + ('?' + u.query if u.query else ''))
+            corpo = b.getvalue() if getattr(b, 'streaming', False) else b.content
+            ok_pdf = b.status_code == 200 and corpo[:4] == b'%PDF'
+        t(f'SUPERADMIN baixa o PDF do {tela}', ok_pdf, (r.status_code, r.content[:200]))
+    r = c_adm.get(f'{M}/pdf/', {'tela': 'painel', 'pagina': 'zz-nao-existe'})
+    u = urlparse(r.json().get('url', ''))
+    t('página que não existe no link: o arquivo é recusado', Client().get(u.path + ('?' + u.query if u.query else '')).status_code in (403, 404))
     t('nada saiu pelo WhatsApp', not m['texto'].called and not m['zapi'].called)
 finally:
     transaction.set_rollback(True)

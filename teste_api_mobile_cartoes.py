@@ -233,6 +233,38 @@ try:
         r = cg.post(f'{M}/{meu.pk}/gasto/', {'valor': '10', 'parcelas': '1', 'descricao': 'ZZ gestora lança'})
         t('quem está na lista lança em qualquer cartão', r.status_code == 201 and r.json()['gasto']['lancado_por'].startswith('ZZCartGestora'))
 
+        print('\n== COMPRA DO MERCADINHO MISTURADA (16/12/2026) ==')
+        itens = [{'produto': 'ZZ Fone', 'quantidade': 1, 'valor_unitario': 60, 'mercadinho': True},
+                 {'produto': 'ZZ Toner', 'quantidade': 1, 'valor_unitario': 40, 'mercadinho': False}]
+        r = cd.post(f'{M}/{meu.pk}/gasto/', {'valor': '90', 'parcelas': '1', 'descricao': 'ZZ fone e toner', 'mercadinho': '1',
+                                            'itens_json': json.dumps(itens)})
+        gj = r.json().get('gasto') or {}
+        sep = gj.get('separacao') or {}
+        t('lança com a marca: o valor sai dividido na proporção (desconto entra)', r.status_code == 201
+          and sep.get('mercadinho') == 54.0 and sep.get('outros') == 36.0 and sep.get('n_mercadinho') == 1
+          and sep.get('n_outros') == 1 and gj.get('pode_separar') is True, (r.status_code, r.content[:400]))
+        gm = Gasto.objects.get(pk=gj['id']) if gj.get('id') else None
+        t('a marca fica gravada em cada item', gm is not None and [i.get('mercadinho') for i in gm.itens] == [True, False], gm and gm.itens)
+        r = ce.post(f'{M}/gasto/{gj.get("id", 0)}/itens/', {'fora': []}, content_type='application/json')
+        t('separar no cartão de outra pessoa: 403', r.status_code == 403, r.status_code)
+        r = cd.post(f'{M}/gasto/{gj.get("id", 0)}/itens/', {'fora': [0]}, content_type='application/json')
+        sep = (r.json().get('gasto') or {}).get('separacao') or {}
+        gm.refresh_from_db()
+        t('depois de lançado: troca o que é do Mercadinho', r.status_code == 200 and [i['mercadinho'] for i in gm.itens] == [False, True]
+          and sep.get('mercadinho') == 36.0, (r.status_code, r.content[:300]))
+        r = cd.post(f'{M}/gasto/{gj.get("id", 0)}/itens/', {'fora': []}, content_type='application/json')
+        t('tudo do Mercadinho de novo: sem separação', r.status_code == 200 and r.json()['gasto']['separacao'] is None, r.content[:300])
+        r = cd.post(f'{M}/{meu.pk}/gasto/', {'valor': '20', 'parcelas': '1', 'descricao': 'ZZ papelaria comum',
+                                            'itens_json': json.dumps(itens)})
+        gs = r.json().get('gasto') or {}
+        r = cd.post(f'{M}/gasto/{gs.get("id", 0)}/itens/', {'fora': [0]}, content_type='application/json')
+        t('gasto fora do Mercadinho não separa: 400 com a frase da web', gs.get('pode_separar') is False and r.status_code == 400
+          and 'Mercadinho' in r.json().get('erro', ''), r.content[:200])
+
+        r = cd.post(f'{M}/{meu.pk}/gasto/', {'valor': '15', 'parcelas': '1', 'descricao': 'ZZ brinde do Mercadinho'})
+        t('descrição que fala em Mercadinho já marca o gasto (app sem a caixa marcada)', r.status_code == 201
+          and r.json()['gasto']['mercadinho'] is True, r.content[:300])
+
         print('\n== FATURA (LEITURA DUBLADA) ==')
         ref = hoje.replace(day=1)
 

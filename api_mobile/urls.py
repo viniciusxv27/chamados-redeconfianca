@@ -40,6 +40,7 @@ urlpatterns = [
     path('m/simulador/', include('api_mobile.modulos.simulador')),
     path('m/vendas/', include('api_mobile.modulos.vendas')),
     path('m/sap/', include('api_mobile.modulos.sap')),
+    path('m/contatos/', include('api_mobile.modulos.contatos')),
     path('m/orcamentos_compras/', include('api_mobile.modulos.orcamentos_compras')),
     path('m/rescisoes/', include('api_mobile.modulos.rescisoes')),
     path('m/usuarios/', include('api_mobile.modulos.usuarios')),

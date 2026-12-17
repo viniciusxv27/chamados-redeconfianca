@@ -121,8 +121,13 @@ try:
     f = cs.get(f'{M}/filtros/').json()
     t('filtros trazem setores, hierarquias e situações',
       any(s['id'] == outro.pk for s in f['setores']) and len(f['hierarquias']) == 5 and len(f['situacoes']) == 4)
-    t('totais do topo', f['totais']['usuarios'] == User.objects.count()
-      and f['totais']['ativos'] == User.objects.filter(is_active=True).count())
+    t('totais do topo: "Ativos" pela situação do cadastro (e7df8647)', f['totais']['usuarios'] == User.objects.count()
+      and f['totais']['ativos'] == User.objects.filter(status='ATIVO').count()
+      and sum(f['totais']['por_status'].values()) == User.objects.count()
+      and f['totais']['por_status'].get('INATIVO', 0) >= 1 and f['totais']['por_status'].get('FERIAS', 0) >= 1, f['totais'])
+    t('busca por telefone, com ou sem máscara', ids_de(cs, busca='98765-4321') == {alvo.pk}
+      and ids_de(cs, busca='11987654321') == {alvo.pk} and ids_de(cs, busca='(11) 9876') == {alvo.pk})
+    t('número curto não vira busca por telefone', desligado.pk not in ids_de(cs, busca='123'))
 
     print('\n== DETALHE ==')
     d = cs.get(f'{M}/{alvo.pk}/').json()

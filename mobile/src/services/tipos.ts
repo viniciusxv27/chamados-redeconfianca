@@ -98,6 +98,8 @@ export type AcoesChamado = {
   excluir: boolean;
   /** "Inserir despesa através deste chamado" (Contas a Pagar e Compras no Cartão; quem lança contas a pagar). */
   despesa?: { pode: boolean; ja: { id: number; rotulo: string; url_web: string } | null } | null;
+  /** "Importar gasto no cartão" (Compras no Cartão de Crédito, cat. 99; quem gere/concilia cartões ou lança contas a pagar). */
+  gasto_cartao?: { pode: boolean; ja: { id: number; final: string; cartao_id: number; url_web: string } | null } | null;
 };
 
 export type Etiqueta = { id: number; nome: string; cor: string | null };

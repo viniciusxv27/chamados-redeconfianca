@@ -276,6 +276,73 @@ try:
     t('lança no PDV e no vendedor escolhidos', r.status_code == 201 and v is not None and v.loja_id == loja.pk
       and v.vendedor_id == lia.pk and v.created_by_id == gil.pk, r.content[:300])
 
+    print('\n== CONTRATO, BUNDLE E ENDEREÇO (15 a 16/12/2026) ==')
+    f = cl.get(f'{L}/').json()
+    agora = next((x for x in f['formas'] if x['valor'] == 'AGORACRED'), None)
+    t('formulário: Agora Cred pede o contrato e diz quantos bundles estão em conferência',
+      agora is not None and agora['contrato'] is True and agora['contrato_obrigatorio'] is True
+      and isinstance(f.get('bundles_em_conferencia'), int), (agora, f.get('bundles_em_conferencia')))
+
+    def so_aparelho(imei, pagamento, **extra):
+        d = payload(imei)
+        d.update(desconto_pix='', pagamentos=[pagamento], servicos=[], linhas=[], **extra)
+        d['produtos'] = [dict(d['produtos'][0], renova_alied=False, renova_alied_valor='', renova_alied_pedido='')]
+        return d
+
+    r = cl.post(f'{L}/', so_aparelho(imei_novo(), {'forma': 'AGORACRED', 'valor': '1500,00', 'contrato': ''}),
+                content_type='application/json')
+    t('Agora Cred sem contrato: 400 na etapa de pagamento', r.status_code == 400
+      and any('contrato' in x for x in r.json()['etapas'].get('pagamento', [])), r.content[:300])
+    r = cl.post(f'{L}/', so_aparelho(imei_novo(), {'forma': 'AGORACRED', 'valor': '1500,00', 'contrato': ' zz-77 881 '}),
+                content_type='application/json')
+    v = Venda.objects.filter(pk=r.json().get('id')).first() if r.status_code == 201 else None
+    t('Agora Cred com contrato grava limpo', v is not None and v.pagamentos.get().contrato == 'ZZ-77881', r.content[:300])
+    if v:
+        d = cl.get(f'{BASE}/m/vendas/vendas/{v.pk}/').json()
+        t('detalhe do app mostra o contrato', any(p.get('contrato') == 'ZZ-77881' for p in d.get('pagamentos', [])), d.get('pagamentos'))
+
+    # Endereço: a tela mostrou o endereço antigo e a pessoa não mexeu → o cadastro novo fica.
+    Cliente.objects.filter(cpf=cpf).update(logradouro='Rua ZZ Nova', numero='77')
+    base = {'cep': '29100-000', 'logradouro': 'Rua ZZ', 'numero': '10', 'complemento': '', 'bairro': 'Centro',
+            'cidade': 'Vila Velha', 'uf': 'ES'}
+    d = so_aparelho(imei_novo(), {'forma': 'DINHEIRO', 'valor': '1500,00', 'nsu': '', 'parcelas': ''})
+    d['cliente'] = dict(d['cliente'], endereco_base=base)
+    r = cl.post(f'{L}/', d, content_type='application/json')
+    c = Cliente.objects.get(cpf=cpf)
+    t('endereço que veio da tela sem mudança não apaga o do cadastro', r.status_code == 201
+      and (c.logradouro, c.numero) == ('Rua ZZ Nova', '77'), (r.status_code, r.content[:200], c.logradouro, c.numero))
+
+    from datetime import date, timedelta
+    from vendas.models import BundleCampanha
+    camp = BundleCampanha.objects.create(
+        titulo='ZZ Bundle App', status=BundleCampanha.PUBLICADA, inicio=date.today() - timedelta(days=1),
+        fim=date.today() + timedelta(days=5), criado_por=gil,
+        dados={'grupos': [{'id': 'g1', 'rotulo': 'ZZ Lança', 'itens': [{'id': aparelho.pk, 'nome': aparelho.nome}]}],
+               'ofertas': [{'id': 'o1', 'rotulo': 'Capa ZZ', 'precos': {'g1': '29.90'},
+                            'itens': [{'id': capa.pk, 'nome': capa.nome}]}]})
+    r = cv.get(f'{L}/bundles/', {'ids': aparelho.pk})
+    t('bundles: quem não lança recebe 403', r.status_code == 403)
+    r = cl.get(f'{L}/bundles/', {'ids': f'{aparelho.pk}', 'segmentacao': 'PRE'})
+    sug = (r.json().get('results') or {}).get(str(aparelho.pk), [])
+    s0 = next((x for x in sug if x['campanha_id'] == camp.pk), None)
+    t('bundles: a capa da campanha sai para o aparelho, com o preço do bundle e o produto pronto',
+      r.status_code == 200 and s0 is not None and s0['oferta_id'] == 'o1' and s0['preco_id'] == capa.pk
+      and str(s0['valor']).startswith('29.9') and (s0.get('produto') or {}).get('id') == capa.pk, (r.status_code, sug))
+    d = so_aparelho(imei_novo(), {'forma': 'DINHEIRO', 'valor': '1529,90', 'nsu': '', 'parcelas': ''})
+    d['produtos'].append({'preco_id': capa.pk, 'nome': capa.nome, 'sku': '', 'imei': '', 'prateleira_infinita': False,
+                          'grupamento': '', 'condicao': '', 'valor_sugerido': 29.9, 'valor_final': None,
+                          'bundle': {'campanha_id': camp.pk, 'oferta_id': 'o1'}})
+    r = cl.post(f'{L}/', d, content_type='application/json')
+    vb = Venda.objects.filter(pk=r.json().get('id')).first() if r.status_code == 201 else None
+    pc = vb.produtos.get(preco=capa) if vb else None
+    t('venda com bundle: capa pelo preço do bundle e ligada à campanha', pc is not None and pc.valor_venda == Decimal('29.90')
+      and pc.bundle_id == camp.pk, r.content[:400])
+    d['produtos'][0] = dict(d['produtos'][0], imei=imei_novo())
+    d['produtos'].append(dict(d['produtos'][1]))
+    d['pagamentos'] = [{'forma': 'DINHEIRO', 'valor': '1559,80', 'nsu': '', 'parcelas': ''}]
+    r = cl.post(f'{L}/', d, content_type='application/json')
+    t('dois do mesmo bundle com um aparelho: 400', r.status_code == 400, r.content[:300])
+
     t('nenhum envio externo', not any(e.called for e in enviados))
 finally:
     transaction.set_rollback(True)

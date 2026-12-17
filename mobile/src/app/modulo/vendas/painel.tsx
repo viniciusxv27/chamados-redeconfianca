@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { Folha } from '@/components/chamados/folha';
 import { TelaModulo } from '@/components/modulos/comum';
 import { Blocos } from '@/components/modulos/vendas/blocos';
+import { BotaoPdf } from '@/components/modulos/vendas/exportar';
 import { Abas, BotaoFiltros, EscolherDia, Extras, SeletorTexto } from '@/components/modulos/vendas/filtros';
 import { usePainel } from '@/hooks/modulos/vendas_gestao';
 import type { Filtros } from '@/services/modulos/vendas_gestao';
@@ -40,6 +41,7 @@ export default function PainelDiario() {
           <Abas itens={d.visoes} aoMudar={(visao) => setF({ ...f, visao, ver: '' })} />
           <Abas itens={d.vers} aoMudar={(ver) => setF({ ...f, ver })} />
           {visiveis.length || extras.length ? <BotaoFiltros quantos={quantos} resumo={d.descricao} aoAbrir={() => setAberta(true)} /> : null}
+          <BotaoPdf tela="painel" pagina={pagina} filtros={f} />
           <View style={{ gap: 18, opacity: q.isPlaceholderData ? 0.5 : 1 }}>
             <Blocos
               blocos={d.blocos}

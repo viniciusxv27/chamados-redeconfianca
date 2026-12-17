@@ -11,6 +11,39 @@ import { mensagemDoErro } from '@/services/api';
 import type { LinhaSap } from '@/services/modulos/sap';
 import { reais } from '@/utils/dinheiro';
 
+/** IMEI errado: o serial de cada lado (toque para copiar), o produto, o valor, a data e por que o par casou. */
+function ParImei({ l }: { l: LinhaSap }) {
+  const par = l.imei_errado;
+  if (!par) return null;
+  const lado = (rotulo: string, serial?: string, produto?: string, valor?: string, data?: string) => (
+    <Pressionavel disabled={!serial} onPress={() => void copiar(serial!)} escala={0.99} style={{ gap: 2, paddingVertical: 6 }}>
+      <Texto variante="rotulo" tom="fraco">
+        {rotulo}
+      </Texto>
+      <Texto variante="corpoForte" selectable>
+        {serial || '—'}
+      </Texto>
+      <Texto variante="legenda" tom="suave">
+        {[produto, valor ? reais(Number(valor)) : null, data].filter(Boolean).join(' · ') || '—'}
+      </Texto>
+    </Pressionavel>
+  );
+  return (
+    <Secao titulo="IMEI errado" texto="Toque num serial para copiar.">
+      <Cartao style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+        {lado('No Vivo GO', par.serial_vivogo, par.produto_vivogo, par.valor_vivogo, par.data_vivogo)}
+        {lado('No SAP', par.serial_sap, par.produto_sap, par.valor_sap, par.data_sap)}
+        <Texto variante="legenda" style={{ paddingVertical: 6 }}>{`Por que casou: ${par.motivo}.`}</Texto>
+        {par.duvida ? (
+          <Texto variante="legenda" tom="perigo" style={{ paddingBottom: 6 }}>
+            {`Confira qual é: também pode ser ${par.duvida}.`}
+          </Texto>
+        ) : null}
+      </Cartao>
+    </Secao>
+  );
+}
+
 function Tratativa({ l }: { l: LinhaSap }) {
   const marcar = useMarcarLinha();
   const [obs, setObs] = useState(l.observacao ?? '');
@@ -49,7 +82,7 @@ export default function LinhaDaAuditoria() {
               </Texto>
             ) : null}
             <SituacaoLinha l={l} />
-            {l.diferente ? <Texto>{l.diferente}</Texto> : null}
+            {l.diferente && !l.imei_errado ? <Texto>{l.diferente}</Texto> : null}
             <View>
               <LinhaValor rotulo="Data · loja" valor={`${dia(l.data_venda)} · ${l.loja ?? '—'}`} />
               <LinhaValor rotulo="Cliente" valor={l.cliente ?? '—'} />
@@ -60,6 +93,13 @@ export default function LinhaDaAuditoria() {
               <LinhaValor rotulo="Diferença" valor={reais(l.diferenca)} destaque />
             </View>
           </Cartao>
+
+          <ParImei l={l} />
+          {!l.imei_errado && l.conferir_imei ? (
+            <Cartao style={{ padding: 14 }}>
+              <Texto variante="legenda">{`Pode ser IMEI errado: ${l.conferir_imei}. Confira antes de tratar.`}</Texto>
+            </Cartao>
+          ) : null}
 
           <Tratativa key={`${l.id}-${l.quando}`} l={l} />
 

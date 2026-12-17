@@ -239,6 +239,25 @@ try:
             t('detalhe com as colunas do SAP e o histórico', r.status_code == 200 and j['linha']['tipo'] == 'SEM NF'
               and {'coluna': 'VALOR SAP', 'valor': '100.5'} in j['campos'] and j['historico'] == [], j)
             t('linha que não existe: 404', cl.get(f'{M}/linha/999999999/').status_code == 404)
+            # IMEI errado (15/12/2026): o app mostra os dois seriais, de cada lado, e por que casou.
+            ficha = {'serial_vivogo': '356938035643801', 'serial_sap': '356938035643809', 'venda': 'ZZVIMEI', 'nota': 'ZZNF1',
+                     'produto_vivogo': 'ZZ Aparelho', 'produto_sap': 'ZZ Aparelho SAP', 'valor_vivogo': '80.00',
+                     'valor_sap': '100.00', 'data_vivogo': '01/12/2026', 'data_sap': '02/12/2026',
+                     'motivo': 'mesmo CPF, 1 dia e um dígito trocado', 'duvida': ''}
+            li = LinhaAuditoria.objects.create(chave='zzsapimei' + '0' * 31, tipo_erro='IMEI ERRADO', data_venda=HOJE,
+                                               pdv='ZZLOJA SAP', id_venda='', nome_cliente='ZZ Cliente App',
+                                               dados={'IMEI_ERRADO': ficha})
+            lj = cl.get(f'{M}/linha/{li.pk}/').json().get('linha', {})
+            t('IMEI errado: o par inteiro, a venda/nota da ficha e o motivo no texto', lj.get('imei_errado') == ficha
+              and lj.get('venda') == 'ZZVIMEI' and lj.get('nota') == 'ZZNF1' and 'Por que casou' in (lj.get('diferente') or ''), lj)
+            lc = LinhaAuditoria.objects.create(chave='zzsapconf' + '0' * 31, tipo_erro='VENDA NÃO ENCONTRADA NO SAP',
+                                               data_venda=HOJE, pdv='ZZLOJA SAP', id_venda='ZZVCONF',
+                                               dados={'CONFERIR_IMEI': '356938035643817'})
+            lj = cl.get(f'{M}/linha/{lc.pk}/').json().get('linha', {})
+            t('palpite sem certeza: "Conferir" com o outro serial', lj.get('imei_errado') is None
+              and lj.get('conferir_imei') == '356938035643817', lj)
+            LinhaAuditoria.objects.filter(pk__in=[li.pk, lc.pk]).delete()
+
             t('marcar sem dizer o quê: 400', post(cl, f'/linha/{alvo.pk}/marcar/').status_code == 400)
             r = post(cl, f'/linha/{alvo.pk}/marcar/', resolvida=True, observacao='ZZ nota emitida')
             alvo.refresh_from_db()

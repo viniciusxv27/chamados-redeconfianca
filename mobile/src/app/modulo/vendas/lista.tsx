@@ -24,14 +24,15 @@ const ESCOPOS: { valor: Escopo; rotulo: string }[] = [
   { valor: 'rede', rotulo: 'Rede' },
 ];
 
-type Extras = Pick<FiltroVendas, 'de' | 'ate' | 'loja' | 'vendedor' | 'servico' | 'comprovante' | 'fake'>;
+type Extras = Pick<FiltroVendas, 'de' | 'ate' | 'loja' | 'vendedor' | 'servico' | 'comprovante' | 'fake' | 'editado'>;
 
 /** Todas as vendas que a pessoa enxerga (o recorte é do servidor), com busca, período e os filtros da web. */
 export default function ListaVendas() {
-  const params = useLocalSearchParams<{ periodo?: Periodo; escopo?: Escopo; exportar?: string }>();
+  const params = useLocalSearchParams<{ periodo?: Periodo; escopo?: Escopo; exportar?: string; editado?: string }>();
   const [periodo, setPeriodo] = useState<Periodo>(params.periodo ?? 'mes');
   const [escopo, setEscopo] = useState<Escopo>(params.escopo ?? 'rede');
-  const [extras, setExtras] = useState<Extras>({});
+  // "itens com valor final editado à mão" (16/12/2026): o aviso da entrada abre a lista já com o filtro.
+  const [extras, setExtras] = useState<Extras>(params.editado === '1' ? { editado: '1' } : {});
   const [filtrando, setFiltrando] = useState(false);
   const [exportando, setExportando] = useState(params.exportar === '1');
   const { texto, setTexto, busca } = useBuscaAdiada();
@@ -49,7 +50,7 @@ export default function ListaVendas() {
   return (
     <>
       <TelaLista
-        titulo="Vendas"
+        titulo={extras.editado ? 'Vendas com valor editado' : 'Vendas'}
         subtitulo={consulta.isPending ? ' ' : resumo}
         direita={pode?.exportar ? <BotaoIcone icone="download-outline" rotulo="Exportar vendas" onPress={() => setExportando(true)} /> : undefined}
         consulta={consulta}
@@ -97,6 +98,7 @@ export default function ListaVendas() {
         <SeletorTexto rotulo="Serviço" opcoes={opcoes?.servicos ?? []} valor={extras.servico ?? ''} aoMudar={por('servico')} />
         <SeletorTexto rotulo="Comprovante" opcoes={opcoes?.comprovantes ?? []} valor={extras.comprovante ?? ''} aoMudar={por('comprovante')} />
         <Alternar rotulo="Só com número fictício" valor={extras.fake === '1'} aoMudar={(v) => setExtras((a) => ({ ...a, fake: v ? '1' : undefined }))} />
+        <Alternar rotulo="Só valor final editado à mão" valor={extras.editado === '1'} aoMudar={(v) => setExtras((a) => ({ ...a, editado: v ? '1' : undefined }))} />
         {quantos ? <Botao titulo="Limpar filtros" variante="fantasma" onPress={() => setExtras({})} /> : null}
       </Folha>
       <ExportarVendas aberta={exportando} aoFechar={() => setExportando(false)} resumo={resumo} filtros={Object.fromEntries(Object.entries(filtro).filter(([, v]) => v)) as Record<string, string>} />

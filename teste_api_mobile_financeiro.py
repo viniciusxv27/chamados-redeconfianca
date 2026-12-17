@@ -630,6 +630,56 @@ try:
         r = cchefe.post(f'{M}/notas/importar-xml/', {'xml': SimpleUploadedFile('lixo.xml', b'<nada/>', 'text/xml')})
         t('XML que não é NF-e: resumo com erro', r.status_code == 200 and r.json()['conta']['erro'] == 1, r.content)
 
+        print('\n== VENDAS: AGORA CRED E RENOVA (16/12/2026) ==')
+        from vendas.models import PagamentoVenda, Venda, VendaProduto
+        rita = novo('rita')
+        AcessoFinanceiro.objects.create(user=rita, permissoes=['receber.ver'], concedido_por=chefe).lojas.set([loja_a])
+        cr = entrar(rita)
+        quando = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0)
+
+        def vrec(cliente, loja):
+            return Venda.objects.create(cliente_nome=cliente, cliente_cpf='52998224725', loja=loja, vendedor=ana,
+                                        data_venda=quando, forma_pagamento='MISTO')
+        va = vrec('ZZRec Agora', loja_a)
+        PagamentoVenda.objects.create(venda=va, ordem=1, forma='AGORACRED', valor=Decimal('800'), contrato='ZZ43597')
+        PagamentoVenda.objects.create(venda=va, ordem=2, forma='PIX', valor=Decimal('200'))
+        VendaProduto.objects.create(venda=va, nome_produto='ZZ Galaxy Rec', valor_venda=Decimal('1000'), renova_alied=True,
+                                    renova_alied_valor=Decimal('500'), renova_alied_pedido='ZZTC8878')
+        vx = vrec('ZZRec Excluida', loja_a)
+        VendaProduto.objects.create(venda=vx, nome_produto='ZZ Galaxy Rec', valor_venda=Decimal('1000'), renova_vini=True,
+                                    renova_vini_valor=Decimal('70'), renova_codigo='ZZRV1', d1_excluido=True)
+        vb = vrec('ZZRec Outra Loja', loja_b)
+        PagamentoVenda.objects.create(venda=vb, forma='AGORACRED', valor=Decimal('50'), contrato='ZZ11122')
+        tit = Titulo.objects.create(tipo='RECEBER', descricao='AGORACRED - ZZ43597', numero_documento='ZZ43597',
+                                    valor=Decimal('800'), vencimento=timezone.localdate(), loja=loja_a)
+        R = f'{M}/receber/vendas/'
+        t('receber/vendas: sem receber.ver é 403', ca.get(R).status_code == 403 and cb.get(R).status_code == 403)
+        r = cr.get(R, {'q': 'zzrec'})
+        j = r.json() if r.status_code == 200 else {}
+        por = {(x['venda']['id'], x['tipo']): x for x in j.get('resultados', [])}
+        t('lista o Agora Cred e o Renova da loja liberada (não a outra loja)', r.status_code == 200
+          and {(va.pk, 'AGORACRED'), (va.pk, 'RENOVA_ALIED'), (vx.pk, 'RENOVA_VINI')} <= set(por)
+          and vb.pk not in {k[0] for k in por}, (r.status_code, list(por)))
+        ag = por.get((va.pk, 'AGORACRED'), {})
+        t('Agora Cred casa o título pelo contrato', ag.get('valor') == 800.0 and ag.get('numero') == 'ZZ43597'
+          and (ag.get('titulo') or {}).get('id') == tit.pk and ag.get('lancar') is None, ag)
+        al = por.get((va.pk, 'RENOVA_ALIED'), {})
+        t('Renova Alied sem título; quem só vê não ganha o "lançar"', al.get('valor') == 500.0 and al.get('titulo') is None
+          and al.get('lancar') is None and j.get('pode_lancar') is False, al)
+        ex = por.get((vx.pk, 'RENOVA_VINI'), {})
+        t('excluída no D-1 aparece e não soma', ex.get('excluida') is True and j['totais']['valor'] == 1300.0, (ex, j.get('totais')))
+        t('filtro sem título e por tipo', {x['tipo'] for x in cr.get(R, {'q': 'zzrec', 'titulo': 'sem'}).json()['resultados']}
+          == {'RENOVA_ALIED', 'RENOVA_VINI'} and [x['tipo'] for x in cr.get(R, {'q': 'zzrec', 'tipo': 'AGORACRED'}).json()['resultados']]
+          == ['AGORACRED'])
+        r = cchefe.get(R, {'q': 'zzrec', 'tipo': 'RENOVA_ALIED'})
+        al = (r.json().get('resultados') or [{}])[0]
+        t('quem edita a receber ganha o "lançar título" (a conta a receber preenchida no portal)', r.json().get('pode_lancar') is True
+          and (al.get('lancar') or '').startswith('/financeiro/receber/?') and 'lancar_venda=' in al['lancar'], al.get('lancar'))
+        u = urlparse(j.get('excel', ''))
+        x = Client().get(u.path)
+        corpo = b''.join(x.streaming_content) if getattr(x, 'streaming', False) else x.content
+        t('Excel pelo link assinado', x.status_code == 200 and corpo[:2] == b'PK', (x.status_code, corpo[:60]))
+
         print('\n== NADA FICA PARA A WEB ==')
         t('API não deixa cookie de mensagens', 'messages' not in r.cookies)
 finally:

@@ -388,7 +388,43 @@ export type ImportacaoXml = {
 
 export type FiltroNotas = { status?: string; tipo?: string; origem?: string; q?: string };
 
+/** "Vendas: Agora Cred e Renova" em Contas a receber (/financeiro/receber/vendas/, 16/12/2026). */
+export type TipoVendaReceber = 'AGORACRED' | 'RENOVA_VINI' | 'RENOVA_ALIED';
+export type FiltroVendasReceber = { de?: string; ate?: string; tipo?: TipoVendaReceber | ''; loja?: string; titulo?: '' | 'com' | 'sem'; q?: string };
+export type VendaReceber = {
+  chave: string;
+  tipo: TipoVendaReceber;
+  rotulo: string;
+  numero_rotulo: string;
+  numero: string | null;
+  valor: number;
+  aparelho: string | null;
+  excluida: boolean;
+  venda: { id: number; data: string; cliente: string | null; cpf: string | null; loja: string | null; vendedor: string | null; abre: boolean };
+  titulo: { id: number; descricao: string; status: string; status_nome: string; vencimento: string | null; valor: number; abre: boolean } | null;
+  /** A conta a receber preenchida, na tela do portal (null: já tem título, foi excluída no D-1 ou sem receber.editar). */
+  lancar: string | null;
+};
+export type PaginaVendasReceber = {
+  filtro: Required<FiltroVendasReceber>;
+  tipos: { valor: TipoVendaReceber; rotulo: string; numero: string }[];
+  lojas: { valor: string; rotulo: string }[];
+  totais: { n: number; valor: number; sem_titulo: number; n_sem_titulo: number; tipos: { tipo: TipoVendaReceber; rotulo: string; n: number; valor: number }[] };
+  resultados: VendaReceber[];
+  pagina: number;
+  total: number;
+  tem_mais: boolean;
+  pode_lancar: boolean;
+  excel: string;
+  url_web: string;
+};
+
 export const financeiro = {
+  async vendasReceber(f: FiltroVendasReceber, pagina: number) {
+    const params = Object.fromEntries(Object.entries({ ...f, pagina }).filter(([, v]) => v !== '' && v !== undefined));
+    const { data } = await api.get<PaginaVendasReceber>(`${BASE}/receber/vendas/`, { params });
+    return data;
+  },
   async painel() {
     const { data } = await api.get<Painel>(`${BASE}/`);
     return data;

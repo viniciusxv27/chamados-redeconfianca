@@ -285,18 +285,34 @@ def chamados(request):
     if user.hierarchy == 'SUPERVISOR' and (setor or categoria or responsavel) and not e_auxiliar_administrativo(user):
         from tickets.models import Ticket
         base = Ticket.objects.all()
+    visiveis = chamados_visiveis(user)
     qs = base.select_related('sector', 'category', 'created_by', 'assigned_to',
                              'created_by__sector', 'assigned_to__sector')
     escopo = p.get('escopo') or 'todos'
-    if escopo == 'meus':
-        qs = qs.filter(created_by=user)
-    elif escopo == 'comigo':
-        qs = qs.filter(Q(assigned_to=user) | Q(additional_assignments__user=user,
-                                                additional_assignments__is_active=True))
-    elif escopo == 'setor':
-        # "Do meu setor" (origem=setor da web): os setores da pessoa, menos os que ela abriu.
-        from tickets.permissions import setores_do_usuario
-        qs = qs.filter(sector_id__in=setores_do_usuario(user)).exclude(created_by=user)
+
+    def filtrar_escopo(qs):
+        if escopo == 'meus':
+            return qs.filter(created_by=user)
+        if escopo == 'comigo':
+            return qs.filter(Q(assigned_to=user) | Q(additional_assignments__user=user,
+                                                     additional_assignments__is_active=True))
+        if escopo == 'setor':
+            # "Do meu setor" (origem=setor da web): os setores da pessoa, menos os que ela abriu.
+            from tickets.permissions import setores_do_usuario
+            return qs.filter(sector_id__in=setores_do_usuario(user)).exclude(created_by=user)
+        return qs
+
+    busca = (p.get('busca') or '').strip()
+
+    def filtrar_busca(qs):
+        if not busca:
+            return qs
+        filtro = Q(title__icontains=busca) | Q(description__icontains=busca)
+        if busca.lstrip('#').isdigit():
+            filtro |= Q(pk=int(busca.lstrip('#')))
+        return qs.filter(filtro)
+
+    qs = filtrar_escopo(qs)
     situacao = p.get('situacao') or 'abertos'
     if situacao == 'abertos':
         qs = qs.filter(status__in=dados.STATUS_EM_ABERTO)
@@ -306,8 +322,10 @@ def chamados(request):
         'ABERTO', 'EM_ANDAMENTO', 'RESOLVIDO', 'FECHADO', 'ENCERRADO_SEM_SOLUCAO', 'AGUARDANDO_APROVACAO', 'REABERTO')]
     if status_exatos:
         qs = qs.filter(status__in=status_exatos)
-    if p.get('prioridade') in ('BAIXA', 'MEDIA', 'ALTA', 'CRITICA'):
-        qs = qs.filter(priority=p.get('prioridade'))
+    # URGENTE: o cartão "Urgentes" da web (tickets.views._cartoes_da_lista) filtra por ele.
+    prioridade = p.get('prioridade') if p.get('prioridade') in ('BAIXA', 'MEDIA', 'ALTA', 'CRITICA', 'URGENTE') else ''
+    if prioridade:
+        qs = qs.filter(priority=prioridade)
     if setor:
         # Setor: SUPERVISOR para cima filtra qualquer um; os outros só os próprios (tickets_list_view).
         from tickets.permissions import setores_do_usuario
@@ -330,15 +348,44 @@ def chamados(request):
             qs = qs.filter(assigned_to_id=responsavel)
         if p.get('atrasados') == '1':
             qs = qs.filter(due_date__lt=timezone.now()).exclude(status__in=['RESOLVIDO', 'FECHADO', 'ENCERRADO_SEM_SOLUCAO'])
-    busca = (p.get('busca') or '').strip()
-    if busca:
-        filtro = Q(title__icontains=busca) | Q(description__icontains=busca)
-        if busca.lstrip('#').isdigit():
-            filtro |= Q(pk=int(busca.lstrip('#')))
-        qs = qs.filter(filtro)
-    qs = qs.distinct()
+    qs = filtrar_busca(qs).distinct()
     itens, pagina = _pagina(request, qs.order_by('-updated_at', '-id'))
-    return Response({'resultados': [dados.chamado_resumo(request, t) for t in itens], **pagina})
+    saida = {'resultados': [dados.chamado_resumo(request, t) for t in itens], **pagina}
+    if pagina['pagina'] == 1:
+        # Os números do topo de /tickets/ (cc064e37), que também filtram com um toque.
+        saida['cartoes'] = _cartoes_da_lista(
+            filtrar_busca(filtrar_escopo(visiveis)), situacao, status_exatos, prioridade,
+            avancado and p.get('atrasados') == '1', avancado)
+    return Response(saida)
+
+
+def _cartoes_da_lista(escopo, situacao, status_exatos, prioridade, atrasados, avancado):
+    """Os cartões do topo da lista da web (``tickets.views._cartoes_da_lista``: mesma conta, mesma ordem, mesmo
+    "Atrasados" só para SUPERVISOR e acima), com o filtro de cada um nos parâmetros do app: ``status`` (vírgulas,
+    com ``situacao=todos``), ``prioridade`` e ``atrasados=1``. Contam o que a pessoa enxerga no escopo e com a busca;
+    os outros filtros ficam de fora, porque tocar no cartão troca esses filtros (como na web)."""
+    from urllib.parse import parse_qs
+
+    from tickets.views import _cartoes_da_lista as cartoes_da_web
+
+    atual = (sorted(status_exatos), prioridade or '', bool(atrasados))
+    saida = []
+    for c in cartoes_da_web(escopo, '', '', 25, status_exatos, prioridade, 'yes' if atrasados else '', avancado):
+        q = parse_qs(c['url'].lstrip('?'))
+        filtro = {'situacao': 'todos', 'status': ','.join(q.get('status', [])),
+                  'prioridade': (q.get('prioridade') or [''])[0], 'atrasados': '1' if q.get('overdue') else ''}
+        chave = (sorted(q.get('status', [])), filtro['prioridade'], bool(filtro['atrasados']))
+        saida.append({
+            'rotulo': c['rotulo'], 'n': c['n'], 'ajuda': c['ajuda'],
+            'icone': _ICONE_CARTAO.get(c['rotulo'], 'ticket-outline'),
+            'filtro': {k: v for k, v in filtro.items() if v},
+            'ativo': chave == atual and (any(chave) or situacao == 'todos'),
+        })
+    return saida
+
+
+_ICONE_CARTAO = {'Total': 'ticket-outline', 'Pendentes': 'hourglass-outline', 'Abertos': 'folder-open-outline',
+                 'Em andamento': 'cog-outline', 'Urgentes': 'warning-outline', 'Atrasados': 'time-outline'}
 
 
 def _abrir_chamado(request):
@@ -482,7 +529,25 @@ def acoes_do_chamado(user, ticket):
         'editar': user.hierarchy == 'SUPERADMIN',     # tickets.views.ticket_edit_view
         'excluir': user.hierarchy == 'SUPERADMIN',    # tickets.views.ticket_delete_view
         'despesa': _despesa_do_chamado(user, ticket),
+        'gasto_cartao': _gasto_cartao_do_chamado(user, ticket),
     }
+
+
+def _gasto_cartao_do_chamado(user, ticket):
+    """"Importar gasto no cartão" (tickets/gasto_cartao.py, 15/12/2026): chamado da categoria 99 (Compras no Cartão de
+    Crédito), para quem gere os cartões, concilia cartões no Financeiro ou lança contas a pagar. O pop-up (campos lidos
+    do chamado, cartões ativos, anexos) é o da web: o app abre o chamado no portal. ``ja`` = o gasto que já saiu dele."""
+    try:
+        from tickets import gasto_cartao as gc
+        if not gc.e_cartao(ticket) or not gc.pode_importar_gasto(user):
+            return None
+        ja = gc.gasto_do_chamado(ticket)       # as mesmas perguntas de gc.contexto_do_chamado, sem ler o chamado
+    except Exception:  # noqa: BLE001 — o detalhe do chamado nunca cai por causa do botão
+        return None
+    from django.urls import reverse
+    return {'pode': True, 'ja': ({'id': ja.pk, 'final': ja.cartao.last4, 'cartao_id': ja.cartao_id,
+                                  'url_web': reverse('financeiro:cartoes_credito') + f'?gasto={ja.pk}#gasto-{ja.pk}'}
+                                 if ja else None)}
 
 
 def _despesa_do_chamado(user, ticket):

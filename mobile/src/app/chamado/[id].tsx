@@ -592,6 +592,19 @@ function FolhaMais({ chamado, aberta, aoFechar, aoAbrir }: { chamado: Chamado; a
           }}
         />
       ) : null}
+      {a?.gasto_cartao?.pode ? (
+        <ItemMenu
+          icone="card-outline"
+          rotulo={a.gasto_cartao.ja ? `Gasto no cartão final ${a.gasto_cartao.ja.final}` : 'Importar gasto no cartão'}
+          onPress={() => {
+            aoFechar();
+            // O pop-up (campos lidos do chamado, cartões ativos de /cartoes/, anexos) é o da tela do chamado na web;
+            // o gasto já lançado abre em Financeiro › Cartões de crédito da empresa, onde também se concilia.
+            const ja = a.gasto_cartao?.ja;
+            void abrirNoPortal(ja ? ja.url_web : chamado.url_web, ja ? `Gasto #${ja.id}` : `Gasto do chamado #${chamado.id}`);
+          }}
+        />
+      ) : null}
       <ItemMenu
         icone="globe-outline"
         rotulo="Abrir no portal"

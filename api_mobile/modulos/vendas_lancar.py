@@ -12,7 +12,10 @@
   pré-análise/plano anterior, IMEI/serial, Renova, grupo/condição do preço, Vivo+, pagamentos com
   NSU e desconto no Pix, os 9 tipos de serviço. Os erros voltam 400, separados por etapa.
 - As consultas da tela (cliente + pré-análise, busca de produto com preço sugerido, Renova, planos
-  fora do portfólio) chamam as próprias views JSON da web com o pedido da pessoa.
+  fora do portfólio, bundles do carrinho) chamam as próprias views JSON da web com o pedido da pessoa.
+- Cliente (15/12/2026): o app manda em ``cliente.endereco_base`` o endereço que a busca mostrou; igual ao enviado,
+  o cadastro fica com o último endereço salvo (``slv._sem_endereco_velho``).
+- Pagamento (16/12/2026): Pix e Vivo Pay separados; Agora Cred e Vivo Pay levam ``contrato`` (``formas[].contrato``).
 
 A consulta de CNPJ na Receita (``/vendas/api/cnpj/``) fica em ``vendas_gestao.cnpj`` (``lancar/cnpj/``).
 """
@@ -101,6 +104,8 @@ def _formulario(request):
         'cond_base': slv.COND_BASE,
         'cond_pix': slv.COND_PIX,
         'rotulos_condicao': slv.ROTULOS_CONDICAO,
+        # Bundles (14/12/2026): campanha ainda em conferência não vira oferta; o SUPERADMIN é lembrado de publicar.
+        'bundles_em_conferencia': ctx.get('bundles_em_conferencia') or 0,
     })
 
 
@@ -116,7 +121,8 @@ def _etapa(erro):
     m = erro.lower()
     if m.startswith(('cpf/cnpj do cliente', 'informe o nome do cliente', 'seu usuário não tem pdv')):
         return 'cliente'
-    if ('pagamento' in m or 'desconto no pix' in m or m.startswith(('cartão', 'débito', 'os pagamentos somam'))):
+    if ('pagamento' in m or 'desconto no pix' in m or 'número do contrato' in m
+            or m.startswith(('cartão', 'débito', 'os pagamentos somam'))):
         return 'pagamento'
     if (erro.startswith(_rotulos_de_servico()) or m.startswith(('serviço ', 'informe a linha', 'linha ', 'reativação:'))):
         return 'servicos'
@@ -190,3 +196,21 @@ produtos = _consulta('precos_buscar', 'q', 'ids', 'segmentacao', 'grupamento', '
 renova = _consulta('api_renova', 'codigo')
 # /vendas/api/planos-fora/ (vendas/views.py:1201): plano antigo fora do portfólio.
 planos_fora = _consulta('api_planos_fora', 'q')
+
+
+@api_view(['GET'])
+@authentication_classes(AUTH)
+@permission_classes(PERM)
+def bundles(request):
+    """/vendas/api/bundles/ (vendas/views_bundles.py:sugestoes): os bundles valendo para os aparelhos do carrinho.
+
+    ``ids`` = ids da tabela, um por aparelho (repetido quando são dois iguais). Cada sugestão traz o acessório
+    (``produto``, no mesmo formato da busca), o preço do bundle, a campanha e a validade. Quem decide o preço ao
+    gravar é ``slv.registrar_venda`` (``bundles.ContextoBundle``): o app só manda ``bundle: {campanha_id, oferta_id}``.
+    """
+    barrado = _sem_lancar(request.user)
+    if barrado:
+        return barrado
+    from vendas import views_bundles
+    params = {c: request.query_params.get(c, '') for c in ('ids', 'segmentacao')}
+    return _da_web(views_bundles.sugestoes(_pedido_web(request, **params)))

@@ -102,7 +102,7 @@ export default function DetalheVenda() {
           {data.pagamentos.length || data.desconto_pix || data.vivo_mais ? (
             <Secao titulo="Pagamento" icone="card-outline">
               {data.pagamentos.map((pg, i) => (
-                <LinhaValor key={i} rotulo={pg.parcelas ? `${pg.forma} · ${pg.parcelas}x` : pg.forma} valor={reais(pg.valor)} />
+                <LinhaValor key={i} rotulo={[pg.forma, pg.parcelas ? `${pg.parcelas}x` : null, pg.contrato ? `contrato ${pg.contrato}` : null].filter(Boolean).join(' · ')} valor={reais(pg.valor)} />
               ))}
               {data.desconto_pix ? <LinhaValor rotulo="Desconto no Pix" valor={`− ${reais(data.desconto_pix)}`} cor={estado.sucesso} /> : null}
               {data.vivo_mais ? <LinhaValor rotulo="Pago pelo Vivo+" valor={data.vivo_mais_percentual != null ? `${data.vivo_mais_percentual}%` : 'Sim'} /> : null}

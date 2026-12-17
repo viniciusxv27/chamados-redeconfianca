@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
-import { COR_PILAR, COR_STATUS_MISSAO, FiltroGuardiao, ICONE_MISSAO, irGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
+import { AvisoHomologado, COR_PILAR, COR_STATUS_MISSAO, FiltroGuardiao, ICONE_MISSAO, irGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
+import { FotosOrganizacao } from '@/components/modulos/rotina_adm/guardiao-fotos';
 import { avisarErro, avisarOk, BarraProgresso, dataCurta, Folha, IconeRedondo, TituloSecao } from '@/components/modulos/rotina_adm/pecas';
 import { Botao, Campo, Cartao, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
@@ -66,6 +67,7 @@ export default function GuardiaoMissoes() {
       {g ? (
         <>
           <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <AvisoHomologado g={g} />
           {g.pilares.map((p) => (
             <View key={p.chave} className="gap-3">
               <TituloSecao
@@ -160,22 +162,39 @@ function Extra({
               “{m.lancamento.observacao}”
             </Texto>
           ) : null}
-          {g.gestor ? <Botao titulo="Desfazer registro" icone="arrow-undo-outline" variante="fantasma" tamanho="sm" onPress={() => aoRemover('remover_checklojas', 'Remover o registro do CheckLojas deste mês?')} /> : null}
+          {g.gestor && !g.homologado ? <Botao titulo="Desfazer registro" icone="arrow-undo-outline" variante="fantasma" tamanho="sm" onPress={() => aoRemover('remover_checklojas', 'Remover o registro do CheckLojas deste mês?')} /> : null}
         </View>
       );
     }
-    return (g.pode_marcar && g.mes_atual) || g.gestor ? <Botao titulo="Registrar CheckLojas" icone="clipboard-outline" tamanho="sm" onPress={() => aoAbrir('checklojas')} /> : null;
+    return !g.homologado && ((g.pode_marcar && g.mes_atual) || g.gestor) ? <Botao titulo="Registrar CheckLojas" icone="clipboard-outline" tamanho="sm" onPress={() => aoAbrir('checklojas')} /> : null;
   }
   if (m.chave === 'estoque_total' && g.loja) {
     return (
       <View className="gap-2">
+        {m.indices?.length ? (
+          <View className="flex-row gap-2">
+            {m.indices.map((i) => (
+              <View key={i.nome} className="flex-1 gap-0.5" style={{ padding: 10, borderRadius: 10, borderWidth: 1, borderColor: i.ok ? estado.sucesso : estado.perigo }}>
+                <Texto variante="legenda" tom="suave" numberOfLines={1}>
+                  {i.nome}
+                </Texto>
+                <Texto variante="corpoForte" style={{ color: i.ok ? estado.sucesso : estado.perigo }}>
+                  {i.valor_txt}%
+                </Texto>
+                <Texto variante="legenda" tom="fraco">
+                  mínimo {i.minimo}%
+                </Texto>
+              </View>
+            ))}
+          </View>
+        ) : null}
         {m.lancamento ? (
           <Texto variante="legenda" tom="suave">
             Lançado por {m.lancamento.lancado_por || '—'} em {dataCurta(m.lancamento.data)}
             {m.lancamento.observacao ? ` · “${m.lancamento.observacao}”` : ''}
           </Texto>
         ) : null}
-        {g.gestor ? (
+        {g.gestor && !g.homologado ? (
           <View className="flex-row gap-2">
             <Botao titulo={m.lancamento ? 'Atualizar' : 'Lançar'} icone="save-outline" tamanho="sm" onPress={() => aoAbrir('estoque_total')} />
             {m.lancamento ? (
@@ -187,33 +206,36 @@ function Extra({
     );
   }
   if (m.chave === 'organizacao' && m.ambientes?.length) {
-    return (
-      <View className="gap-2">
-        {m.ambientes.map((a) => (
-          <View key={a.chave} className="flex-row items-center gap-2">
-            <Texto variante="legenda" className="flex-1">
-              {a.nome} · {a.fotos.length} {a.fotos.length === 1 ? 'foto' : 'fotos'}
-            </Texto>
-            <Selo
-              texto={a.aprovado ? 'Aprovado' : a.ok ? 'Aguardando aprovação' : a.reprovado ? 'Reprovado' : 'Sem foto'}
-              cor={a.aprovado ? estado.sucesso : a.ok ? estado.info : a.reprovado ? estado.perigo : '#6B7280'}
-            />
-          </View>
-        ))}
-        {g.url_missoes ? (
-          <Botao titulo={g.gestor ? 'Ver e avaliar as fotos no portal' : 'Enviar fotos no portal'} icone="camera-outline" tamanho="sm" onPress={() => void abrirNoPortal(`${g.url_missoes}#organizacao`, 'Organização de Loja')} />
-        ) : null}
-      </View>
-    );
+    return <FotosOrganizacao m={m} g={g} />;
   }
   if (m.chave === 'assiduidade' && m.ponto?.elegiveis) {
+    const p = m.ponto;
+    const dias = (lista: string[] | undefined) => (lista ?? []).map((d) => dataCurta(d)).join(', ');
     return (
-      <View className="gap-1">
+      <View className="gap-1.5">
         <Texto variante="legenda" tom="suave">
-          Assiduidade: {m.ponto.presenca_txt}/5 · {m.ponto.cumpridos} de {m.ponto.elegiveis} dias
+          Assiduidade: {p.presenca_txt}/5 · {p.cumpridos} de {p.elegiveis} dias
         </Texto>
         <Texto variante="legenda" tom="suave">
-          Pontualidade: {m.ponto.pontual_txt}/5 · {m.ponto.conformes} de {m.ponto.trabalhados} dias
+          Pontualidade: {p.pontual_txt}/5 · {p.conformes} de {p.trabalhados} dias
+        </Texto>
+        {p.faltas?.length ? (
+          <Texto variante="legenda" style={{ color: estado.perigo }}>
+            Dias sem nenhuma batida: {dias(p.faltas)}
+          </Texto>
+        ) : null}
+        {p.atrasos?.length ? (
+          <Texto variante="legenda" style={{ color: estado.alerta }}>
+            Atraso ou saída antecipada: {p.atrasos.map((a) => `${dataCurta(a.data)} (${a.minutos} min)`).join(', ')}
+          </Texto>
+        ) : null}
+        {p.esquecidos?.length ? (
+          <Texto variante="legenda" tom="suave">
+            Batida esquecida (fora da pontualidade): {dias(p.esquecidos)}
+          </Texto>
+        ) : null}
+        <Texto variante="legenda" tom="fraco">
+          Tolerância de 10 minutos no dia. Falta justificada sai da conta quando o DP lança o abono no ponto.
         </Texto>
       </View>
     );
@@ -256,6 +278,11 @@ function Extra({
         <Texto variante="legenda" tom="suave">
           Check-list diário da loja (até o horário): {m.detalhe.check_ok} de {m.detalhe.check_prev}
         </Texto>
+        {m.detalhe.dem_prev ? (
+          <Texto variante="legenda" tom="suave">
+            Demandas atribuídas (até o prazo): {m.detalhe.dem_ok ?? 0} de {m.detalhe.dem_prev}
+          </Texto>
+        ) : null}
         <Texto variante="legenda" tom="suave">
           Rotina ADM (concluída no dia){m.detalhe.tem_rotina ? '' : ' · sem rotina ativa'}: {m.detalhe.rot_ok} de {m.detalhe.rot_prev}
         </Texto>

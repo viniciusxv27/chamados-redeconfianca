@@ -24,6 +24,13 @@ const SITUACOES: { valor: SituacaoUsuario | ''; rotulo: string }[] = [
   { valor: 'INATIVO', rotulo: 'Inativos' },
 ];
 
+/** Os números do topo da web (e7df8647) nos chips: "Ativos (812)", contando pela situação do cadastro. */
+function rotuloSituacao(valor: SituacaoUsuario | '', rotulo: string, totais?: { usuarios: number; por_status?: Partial<Record<SituacaoUsuario, number>> }) {
+  if (!totais) return rotulo;
+  const n = valor ? totais.por_status?.[valor] : totais.usuarios;
+  return n === undefined ? rotulo : `${rotulo} (${n})`;
+}
+
 export default function Usuarios() {
   const [texto, setTexto] = useState('');
   const [busca, setBusca] = useState('');
@@ -58,11 +65,11 @@ export default function Usuarios() {
       />
       <View className="gap-3 pb-3">
         <View className="px-5">
-          <Campo icone="search" placeholder="Nome, login, e-mail ou setor" value={texto} onChangeText={setTexto} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" />
+          <Campo icone="search" placeholder="Nome, login, e-mail, setor ou telefone" value={texto} onChangeText={setTexto} returnKeyType="search" autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
           {SITUACOES.map((s) => (
-            <Chip key={s.rotulo} rotulo={s.rotulo} ativo={status === s.valor} onPress={() => setStatus(s.valor)} />
+            <Chip key={s.rotulo} rotulo={rotuloSituacao(s.valor, s.rotulo, opcoes.data?.totais)} ativo={status === s.valor} onPress={() => setStatus(s.valor)} />
           ))}
         </ScrollView>
         <View className="flex-row gap-3 px-5">

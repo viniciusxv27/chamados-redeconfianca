@@ -86,6 +86,15 @@ export function CartaoMeta({ meta, mostrarDono }: { meta: CardMeta; mostrarDono:
             </View>
           ) : null}
         </View>
+
+        {meta.hora_conclusao ? (
+          <View className="flex-row items-center gap-1.5" accessibilityLabel={meta.hora_conclusao.dica || meta.hora_conclusao.texto}>
+            <Icone nome="checkmark-circle" tamanho={14} cor={estado.sucesso} />
+            <Texto variante="legenda" style={{ color: estado.sucesso, fontFamily: fontes.media }}>
+              {meta.hora_conclusao.texto}
+            </Texto>
+          </View>
+        ) : null}
       </View>
     </Cartao>
   );

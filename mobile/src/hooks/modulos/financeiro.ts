@@ -1,7 +1,7 @@
 /** Hooks do módulo Financeiro (TanStack Query sobre src/services/modulos/financeiro.ts). */
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { financeiro, type FiltroNotas, type FiltroTitulos, type TipoTitulo } from '@/services/modulos/financeiro';
+import { financeiro, type FiltroNotas, type FiltroTitulos, type FiltroVendasReceber, type TipoTitulo } from '@/services/modulos/financeiro';
 
 const proxima = (ultima: { tem_mais: boolean; pagina: number }) => (ultima.tem_mais ? ultima.pagina + 1 : undefined);
 
@@ -42,6 +42,17 @@ export function useTitulos(f: FiltroTitulos) {
 
 export function useTitulo(id: number) {
   return useQuery({ queryKey: chavesFinanceiro.titulo(id), queryFn: () => financeiro.titulo(id), enabled: id > 0 });
+}
+
+/** Vendas a receber (Agora Cred e Renova), 50 por página. */
+export function useVendasReceber(f: FiltroVendasReceber) {
+  return useInfiniteQuery({
+    queryKey: ['m', 'financeiro', 'receber-vendas', f],
+    queryFn: ({ pageParam }) => financeiro.vendasReceber(f, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: proxima,
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useBaixas(tipo: TipoTitulo, f: Record<string, string | undefined>) {

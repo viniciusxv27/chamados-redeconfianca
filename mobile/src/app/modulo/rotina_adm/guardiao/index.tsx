@@ -2,7 +2,7 @@ import { type Href, router } from 'expo-router';
 import { View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
-import { CartaoAgenda, COR_NIVEL, COR_PILAR, FiltroGuardiao, ICONE_MISSAO, ICONE_NIVEL, irGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
+import { AvisoHomologado, CartaoAgenda, COR_NIVEL, COR_PILAR, FiltroGuardiao, ICONE_MISSAO, ICONE_NIVEL, irGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
 import { Atalho, BarraProgresso, COR_ROTINA, COR_TEAL, Faixa, IconeRedondo, TituloSecao } from '@/components/modulos/rotina_adm/pecas';
 import { BotaoIcone, Cartao, Entrada, Icone, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
@@ -21,7 +21,7 @@ export default function GuardiaoVisao() {
     <TelaModulo
       esqueleto="painel"
       titulo="Missão Guardião"
-      subtitulo={g ? `${g.proprio ? 'Sua missão' : g.pessoa.nome} · ciclo de ${g.mes_extenso}` : undefined}
+      subtitulo={g ? `${g.proprio ? 'Sua missão' : g.pessoa.nome} · ciclo de ${g.mes_extenso}${g.homologado ? ' · homologado' : !g.aberto ? ' · encerrado' : ''}` : undefined}
       carregando={isPending}
       erro={isError ? error : undefined}
       aoAtualizar={() => void refetch()}
@@ -31,6 +31,7 @@ export default function GuardiaoVisao() {
         <>
           <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
           {!g.loja ? <Faixa icone="information-circle-outline" texto="Sem loja no setor principal: as missões da loja não se aplicam." /> : null}
+          <AvisoHomologado g={g} />
 
           <Entrada indice={0}>
             <Cartao style={{ padding: 18, gap: 14 }}>
@@ -122,10 +123,10 @@ export default function GuardiaoVisao() {
 
           <View className="gap-3">
             <TituloSecao titulo="Abas" />
-            <Atalho icone="checkmark-done-outline" titulo="Minhas missões" detalhe="As 9 missões com o detalhe e os registros" onPress={() => irGuardiao('missoes', g)} />
+            <Atalho icone="checkmark-done-outline" titulo="Minhas missões" detalhe={`As ${g.pilares.reduce((n, p) => n + p.missoes.length, 0)} missões com o detalhe e os registros`} onPress={() => irGuardiao('missoes', g)} />
             <Atalho icone="shield-outline" titulo="Proteção LVUT" detalhe="Contagens por janela e Recuperação" cor={COR_TEAL} onPress={() => irGuardiao('lvut', g)} />
             <Atalho icone="calendar-outline" titulo="Agenda de Missões" detalhe={`${g.abertas} em aberto · ${g.concluidas} cumprida(s)`} cor={estado.info} onPress={() => irGuardiao('agenda', g)} />
-            <Atalho icone="trophy-outline" titulo="Guardiões em Destaque" detalhe="O ranking do ciclo" cor="#F59E0B" onPress={() => irGuardiao('destaque', g)} />
+            <Atalho icone="trophy-outline" titulo="Guardiões em Destaque" detalhe={g.regras_novas ? 'Ranking, Top 3, jornada do ciclo e fechamento do mês' : 'O ranking do ciclo'} cor="#F59E0B" onPress={() => irGuardiao('destaque', g)} />
             <Atalho
               icone="cellular-outline"
               titulo="Chips e Películas"

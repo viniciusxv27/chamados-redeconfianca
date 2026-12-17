@@ -6,8 +6,12 @@
   (views_guardiao.py:72 ``guardiao_tela``), com a mesma escolha de pessoa (``_pessoa``: Visualizador vê
   a própria; Gestor/SUPERADMIN escolhem).
 - GET ``guardiao/destaque/``: Guardiões em Destaque (``guardiao.ranking_do_mes``, guardado 5 min).
-- POST ``guardiao/lancar/`` (CheckLojas, Estoque Total), ``guardiao/contagem/<id>/regularizar/`` e
+- POST ``guardiao/lancar/`` (CheckLojas, Segurança de Estoque), ``guardiao/contagem/<id>/regularizar/`` e
   ``guardiao/missao/`` (incluir, mover, excluir): as próprias views web.
+- Ciclo 1 (dez/2026, de2b351d): POST ``guardiao/foto/`` (Organização de Loja: enviar fotos em multipart, excluir,
+  aprovar, reprovar com motivo — ``views_guardiao.guardiao_foto``) e ``guardiao/fechamento/`` (DP valida, Operações
+  homologa, SUPERADMIN reabre — ``guardiao_fechamento``). O destaque traz o Top 3 com os prêmios, a jornada do ciclo
+  com a bonificação e o passo a passo do fechamento.
 - ``guardiao/chips/`` (GET) e ``entregar/``, ``acao/``, ``conferir/`` (POST): a aba "Chips e Películas"
   (rotina_adm/views_chips.py, 09/12/2026) — as próprias views web.
 """
@@ -30,7 +34,12 @@ def _lancamento(l):
             'observacao': l.observacao or '', 'lancado_por': c.nome(l.lancado_por)}
 
 
-def _missao(m):
+def _url_foto(request, e):
+    url = e.url
+    return dados.absoluta(request, url) if url.startswith('/') else url
+
+
+def _missao(m, request=None):
     """Uma missão (guardiao._resultado + os extras de cada uma), sem objeto do banco."""
     saida = {k: m.get(k) for k in ('chave', 'numero', 'pilar', 'nome', 'descricao', 'maximo', 'pontos', 'pontos_txt',
                                    'pct_barra', 'fonte', 'aviso', 'resumo', 'status', 'pct', 'link')}
@@ -51,7 +60,7 @@ def _missao(m):
     if m['chave'] == 'organizacao':
         saida['ambientes'] = [{
             'chave': a['chave'], 'nome': a['nome'], 'ok': a['ok'], 'aprovado': a['aprovado'], 'reprovado': a['reprovado'],
-            'fotos': [{'id': e.id, 'url': e.url, 'status': e.status, 'status_nome': e.get_status_display(),
+            'fotos': [{'id': e.id, 'url': _url_foto(request, e) if request else e.url, 'status': e.status, 'status_nome': e.get_status_display(),
                        'motivo': e.motivo, 'enviada_em': dados.iso(e.enviada_em), 'enviada_por': c.nome(e.enviada_por)}
                       for e in a['fotos']],
         } for a in m.get('ambientes', [])]
@@ -107,6 +116,7 @@ def guardiao(request):
     from django.utils import timezone
 
     from rotina_adm import guardiao as g, ranking, servicos
+    from rotina_adm import guardiao_fotos as gf
     from rotina_adm import views_guardiao as vg
     from rotina_adm.models import ContagemEstoque, MissaoAgenda
     from rotina_adm.permissoes import e_superadmin, pode_gerir
@@ -129,7 +139,7 @@ def guardiao(request):
         'faixas': _faixas(g.faixas(d['total'])),
         'pilares': [{'chave': p['chave'], 'nome': p['nome'], 'maximo': p['maximo'], 'lema': p['lema'],
                      'pontos': p['pontos'], 'pontos_txt': p['pontos_txt'], 'pct': p['pct'],
-                     'missoes': [_missao(m) for m in p['missoes']]} for p in d['pilares']],
+                     'missoes': [_missao(m, request) for m in p['missoes']]} for p in d['pilares']],
         'cartoes': [_cartao(x) for x in d['cartoes']],
         'colunas': [{'status': col['status'], 'nome': col['nome'], 'total': len(col['cartoes'])} for col in d['colunas']],
         'abertas': d['abertas'], 'concluidas': d['concluidas'],
@@ -140,7 +150,18 @@ def guardiao(request):
         'minimo_estoque_total': g.ESTOQUE_TOTAL_MINIMO,
         'minimo_estoque_chips': g.ESTOQUE_CHIPS_MINIMO if d['regras_novas'] else None,
         'url_missoes': f'/rotina-adm/guardiao/missoes/?mes={d["inicio"]:%Y-%m}' + (f'&pessoa={pessoa.id}' if gestor else ''),
+        'regras_novas': bool(d['regras_novas']),
+        # Organização de Loja: a loja envia dentro do próprio mês, até 10 fotos por ambiente (guardiao_fotos.py).
+        'fotos_por_ambiente': gf.LIMITE_POR_AMBIENTE,
+        'homologado': False, 'homologado_em': None, 'homologado_total': '', 'homologado_difere': False,
     }
+    # Mês homologado: vale o que foi guardado; a tela mostra a conta de hoje (views_guardiao.py guardiao_tela).
+    fech = g.fechamento(d['inicio'])
+    if fech is not None and fech.homologado_em:
+        meu = next((l for l in fech.linhas if l['id'] == pessoa.id), None)
+        saida.update(homologado=True, homologado_em=dados.iso(fech.homologado_em),
+                     homologado_total=g.fmt(meu['total']) if meu else '',
+                     homologado_difere=bool(meu and abs(meu['total'] - d['total']) >= 0.01))
     if gestor:
         guardioes = list(g.guardioes().order_by('first_name', 'last_name'))
         if pessoa not in guardioes:
@@ -165,9 +186,13 @@ def guardiao(request):
 
 @c.api()
 def destaque(request):
-    """Guardiões em Destaque (views_guardiao.py:104-116)."""
+    """Guardiões em Destaque (views_guardiao.py ``guardiao_tela`` aba destaque): ranking, Top 3 com os prêmios,
+    jornada do ciclo com a bonificação e, para quem gere, o fechamento do mês."""
+    from django.utils import timezone
+
     from rotina_adm import guardiao as g
     from rotina_adm import views_guardiao as vg
+    from rotina_adm.permissoes import e_superadmin, pode_gerir
     bruto = c.dj(request)
     pessoa = vg._pessoa(bruto)
     mes = vg._mes(bruto)
@@ -180,7 +205,25 @@ def destaque(request):
         'pct_total': round(min(max(l['total'], 0), 100), 1),
         'pilares': [{**pl, 'w': round(pl['pct'] * pl['maximo'] / 100, 2)} for pl in l['pilares']],
         'eu': l['pessoa'].id == pessoa.id, 'elegivel': l['pessoa'].id in premios, 'premio': premios.get(l['pessoa'].id),
+        'aprovacao_txt': l.get('aprovacao_txt') or '',
     } for l in rk['linhas']]
+    novo = g.ciclo_novo(rk['inicio'])
+    gestor = pode_gerir(request.user)
+    hoje = timezone.localdate()
+    fech = rk['fechamento']
+    jornada = g.jornada_do_ciclo(pessoa, rk['inicio']) if novo else None
+    fechamento = None
+    if gestor and novo:
+        fechamento = {
+            'dp_validado_em': dados.iso(fech.dp_validado_em) if fech else None,
+            'dp_validado_por': c.nome(fech.dp_validado_por) if fech and fech.dp_validado_por_id else None,
+            'homologado_em': dados.iso(fech.homologado_em) if fech else None,
+            'homologado_por': c.nome(fech.homologado_por) if fech and fech.homologado_por_id else None,
+            'fotos_sem_avaliacao': g.fotos_sem_avaliacao(rk['inicio']),
+            'pode_fechar': not g.erro_para_fechar(rk['inicio']),
+            'existe': fech is not None,
+            'aberto': rk['inicio'] >= hoje.replace(day=1),
+        }
     minha = next((l for l in linhas if l['eu']), None)
     total = minha['total'] if minha else g.calcular(pessoa, mes, com_cartoes=False)['total']
     return Response({
@@ -191,11 +234,24 @@ def destaque(request):
         'destaque_minimo': g.DESTAQUE_MINIMO if g.ciclo_novo(rk['inicio']) else None, 'minha': minha,
         'faixas': _faixas(g.faixas(total)),
         'pilares': [{'chave': ch, 'nome': n, 'maximo': mx} for ch, n, mx, _l in g.PILARES],
+        'regras_novas': novo, 'gestor': gestor, 'superadmin': e_superadmin(request.user),
+        'proprio': pessoa.id == request.user.id, 'aberto': rk['inicio'] >= hoje.replace(day=1),
+        'homologado_em': dados.iso(fech.homologado_em) if fech and fech.homologado_em else None,
+        'premios': [dict(p) for p in g.PREMIOS] if novo else [],
+        'jornada': None if not jornada else {
+            'numero': jornada['numero'], 'media_txt': jornada['media_txt'], 'parcial': jornada['parcial'],
+            'nivel': jornada['nivel'], 'bonificacao': jornada['bonificacao'],
+            'meses': [{'mes': f"{x['inicio']:%Y-%m}", 'nome': x['nome'], 'ano': x['ano'], 'total_txt': x['total_txt'],
+                       'homologado': x['homologado'], 'futuro': x['futuro'], 'atual': x['atual'], 'foco': x['foco']}
+                      for x in jornada['meses']],
+        },
+        'bonificacao': ([{'nome': n[1], 'classe': n[2], 'texto': g.BONIFICACAO[n[2]]} for n in g.NIVEIS] if novo else []),
+        'fechamento': fechamento,
     })
 
 
-def _repassar(request, view, campos, *args):
-    _resposta, textos = c.chamar_portal(request, view, *args, post=campos)
+def _repassar(request, view, campos, *args, arquivos=None):
+    _resposta, textos = c.chamar_portal(request, view, *args, post=campos, arquivos=arquivos)
     problema, mensagem = c.separar(textos)
     if problema:
         return c.erro(problema)
@@ -224,6 +280,46 @@ def missao(request):
     from rotina_adm import views_guardiao as vg
     campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'titulo', 'prazo', 'origem', 'missao', 'status')}
     return _repassar(request, vg.guardiao_missao, campos)
+
+
+def _api_com_arquivos(metodos):
+    """``c.api`` aceitando também multipart (as fotos da Organização de Loja)."""
+    from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
+    from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+
+    from ..autenticacao import TokenMobileAuthentication
+    from . import permissao
+
+    def decorar(funcao):
+        funcao = parser_classes([JSONParser, MultiPartParser, FormParser])(funcao)
+        funcao = permission_classes([permissao(c.CHAVE)])(funcao)
+        funcao = authentication_classes([TokenMobileAuthentication])(funcao)
+        return api_view(list(metodos))(funcao)
+    return decorar
+
+
+@_api_com_arquivos(['POST'])
+def foto(request):
+    """Organização de Loja (views_guardiao.py ``guardiao_foto``): ``acao`` enviar (``ambiente`` LOJA|ESTOQUE +
+    ``fotos`` em multipart), excluir, aprovar ou reprovar (``foto`` + ``motivo``)."""
+    from rotina_adm import guardiao as g
+    from rotina_adm import views_guardiao as vg
+    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'ambiente', 'foto', 'motivo')}
+    if campos['acao'] == 'enviar':
+        # A view da web só esconde o envio no mês homologado (não confere no POST); aqui a trava é explícita.
+        inicio, _fim, _hoje = g.periodo(str(campos['mes'] or '').strip())
+        if g.homologado(inicio):
+            return c.erro(vg.MES_HOMOLOGADO)
+    fotos = request.FILES.getlist('fotos') if hasattr(request, 'FILES') else []
+    return _repassar(request, vg.guardiao_foto, campos, arquivos={'fotos': fotos})
+
+
+@c.api(['POST'])
+def fechamento(request):
+    """Fechamento do mês (views_guardiao.py ``guardiao_fechamento``): ``acao`` validar_dp, homologar ou reabrir."""
+    from rotina_adm import views_guardiao as vg
+    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes')}
+    return _repassar(request, vg.guardiao_fechamento, campos)
 
 
 # ── Chips e Películas com os consultores (rotina_adm/views_chips.py, 09/12/2026) ──────────────────────
@@ -338,4 +434,6 @@ urlpatterns = [
     path('guardiao/lancar/', lancar),
     path('guardiao/contagem/<int:contagem_id>/regularizar/', regularizar),
     path('guardiao/missao/', missao),
+    path('guardiao/foto/', foto),
+    path('guardiao/fechamento/', fechamento),
 ]

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { abrirArquivo, Indicador, mensagemDoErro, TelaModulo } from '@/components/modulos/comum';
+import { ItensDaCompra } from '@/components/modulos/cartoes/itens';
 import { Aviso, baixarPlanilha, Barra, CartaoDesenhado, dataBR, Folha, ROXO_CARTOES, rotuloMes, Secao } from '@/components/modulos/cartoes/pecas';
 import { Botao, BotaoIcone, Campo, Cartao, Chip, EstadoVazio, Icone, Pressionavel, Selo, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
@@ -126,6 +127,12 @@ export default function ExtratoCartao() {
 function LinhaGasto({ g }: { g: Gasto }) {
   const cores = useCores();
   const [aberto, setAberto] = useState(false);
+  // Separar depois de lançado (inclusive o que veio pelo WhatsApp): o chamado acompanha se ninguém editou o texto.
+  const separar = useAcaoCartoes((fora: number[]) => cartoes.separarItens(g.id, fora));
+  const marcar = (pos: number, dele: boolean) => {
+    const fora = g.itens.map((i, n) => (n === pos ? !dele : i.mercadinho === false)).flatMap((f, n) => (f ? [n] : []));
+    separar.mutate(fora, { onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)) });
+  };
   const temComprovante = g.comprovantes.length > 0 || !!g.foto;
   return (
     <Cartao style={{ padding: 14, gap: 8 }}>
@@ -154,6 +161,7 @@ function LinhaGasto({ g }: { g: Gasto }) {
             {g.parcelas_texto}
             {g.documento ? ` · CNPJ/CPF ${g.documento}` : ''}
             {g.mercadinho ? ' · Mercadinho de C$' : ''}
+            {g.separacao ? ` (${reais(g.separacao.mercadinho)} do Mercadinho, ${reais(g.separacao.outros)} de outros itens)` : ''}
           </Texto>
           <Texto variante="legenda" tom="fraco">
             Lançado por {g.lancado_por ?? '—'} em {dataHora(g.criado_em)}
@@ -170,16 +178,7 @@ function LinhaGasto({ g }: { g: Gasto }) {
             </View>
           ) : null}
           {g.itens.length ? (
-            <View className="gap-1">
-              <Texto variante="rotulo" tom="suave">
-                ITENS ({g.itens.length})
-              </Texto>
-              {g.itens.slice(0, 15).map((i, n) => (
-                <Texto key={n} variante="legenda" tom="suave" numberOfLines={2}>
-                  {i.quantidade} × {i.produto} — {reais(i.valor_total)}
-                </Texto>
-              ))}
-            </View>
+            <ItensDaCompra itens={g.itens} mercadinho={g.mercadinho} valor={g.valor} limite={g.pode_separar ? 60 : 15} aoMarcar={g.pode_separar ? marcar : undefined} ocupado={separar.isPending} />
           ) : null}
           <View className="flex-row flex-wrap gap-2">
             {g.comprovantes.map((c, n) => (

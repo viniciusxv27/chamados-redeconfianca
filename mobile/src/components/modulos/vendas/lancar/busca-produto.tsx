@@ -67,6 +67,7 @@ export function BuscaProduto({ aberto, segmentacao, aoFechar, aoEscolher }: { ab
                   {p.sku_digitado ? <Selo texto={`SKU ${p.sku}${p.cor ? ` · ${p.cor}` : ''}`} cor={estado.info} /> : null}
                   {p.grupos.length ? <Selo texto={`${p.grupos.length} grupos de plano`} cor={cores.texto3} ponto={false} /> : null}
                   {p.portfolio && p.portfolio !== 'In' ? <Selo texto={p.portfolio} cor={estado.alerta} ponto={false} /> : null}
+                  {p.ofertas ? <Selo texto={`${p.ofertas} ${p.ofertas === 1 ? 'oferta' : 'ofertas'} de bundle`} cor="#7C3AED" ponto={false} /> : null}
                 </View>
               </Cartao>
             )}

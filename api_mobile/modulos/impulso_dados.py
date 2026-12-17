@@ -81,6 +81,8 @@ def card(request, m, hoje=None):
         'novidades': novidades,
         'tem_novidade': any(novidades.values()),
         'nota': numero(m.media_avaliacao),
+        # "Concluída em 14/12 às 14:32" (fea58630): a entrega da pessoa e, sem ela, a avaliação; só campos da meta.
+        'hora_conclusao': m.momento_da_conclusao,
         # O card da coluna Concluída não arrasta no portal (templates/impulso/_card_meta.html:9) — exceto o do
         # SUPERADMIN que criou a meta, que move para qualquer coluna (impulso.views._move_livre, 03/12/2026).
         'pode_mover': (m.vale_pontos and m.status != Meta.Status.CONCLUIDA) or move_livre(request.user, m),
@@ -132,6 +134,7 @@ def meta_detalhe(request, meta, *, itens, anexos, comentarios, participantes, pa
         'comentarios': [comentario(request, c) for c in comentarios],
         'entrega_link': meta.entrega_link or None,
         'entregue_em': dados.iso(meta.entregue_em),
+        'hora_conclusao': meta.momento_da_conclusao,
         'avaliacao': ({
             'nota_qualidade': meta.nota_qualidade, 'nota_prazo': meta.nota_prazo,
             'media': numero(meta.media_avaliacao), 'comentario': meta.avaliacao_comentario or None,

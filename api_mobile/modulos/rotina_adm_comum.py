@@ -67,12 +67,12 @@ def _limpar(texto):
     return re.sub(r'^[^\w•"(“]+', '', str(texto)).strip()
 
 
-def chamar_portal(request, view, *args, post=None, corpo_json=None, **kwargs):
+def chamar_portal(request, view, *args, post=None, corpo_json=None, arquivos=None, **kwargs):
     """Roda a view web com a pessoa do token. Devolve (resposta, [(nível, texto)]).
 
     ``post``: os campos do formulário web (vão em ``request.POST``; o ``_corpo`` das views LVUT lê o POST
     quando o conteúdo não é JSON). ``corpo_json``: o corpo cru que a view lê em ``request.body``
-    (``checklist_marcar``).
+    (``checklist_marcar``). ``arquivos``: {campo: [UploadedFile]} em ``request.FILES`` (fotos do Guardião).
     """
     bruto = copy.copy(request._request)
     bruto.user = request.user
@@ -84,6 +84,10 @@ def chamar_portal(request, view, *args, post=None, corpo_json=None, **kwargs):
         campos.setlist(chave, [str(v) for v in valor] if isinstance(valor, (list, tuple)) else [str(valor)])
     bruto._post = campos
     bruto._files = MultiValueDict()
+    for chave, lista in (arquivos or {}).items():
+        lista = [x for x in (lista if isinstance(lista, (list, tuple)) else [lista]) if x is not None]
+        if lista:
+            bruto._files.setlist(chave, lista)
     if corpo_json is not None:
         bruto._body = json.dumps(corpo_json).encode()
         bruto.content_type = 'application/json'

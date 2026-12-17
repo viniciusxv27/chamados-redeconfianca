@@ -80,6 +80,18 @@ export type FiltroChamados = {
   ate?: string;
   responsavel?: string;
   atrasados?: '1';
+  /** Status exatos, separados por vírgula (o filtro dos cartões do topo, com situacao=todos). */
+  status?: string;
+};
+
+/** Um número do topo da lista (Total, Pendentes, Abertos…): toca e filtra, como em /tickets/. */
+export type CartaoContagemChamados = {
+  rotulo: string;
+  n: number;
+  ajuda: string;
+  icone: string;
+  filtro: { situacao?: FiltroChamados['situacao']; status?: string; prioridade?: string; atrasados?: '1' };
+  ativo: boolean;
 };
 
 /** Arquivo escolhido no aparelho, como o FormData do React Native aceita. */

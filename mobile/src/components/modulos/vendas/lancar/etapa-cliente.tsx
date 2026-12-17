@@ -1,4 +1,8 @@
-/** Etapa 1: PDV/vendedor, cliente pelo CPF/CNPJ (com pré-análise) e o plano que ele já tem. */
+/**
+ * Etapa 1: PDV/vendedor e cliente pelo CPF/CNPJ (com pré-análise). O cliente cadastrado vem com o último endereço
+ * salvo; o plano que ele tem hoje vem do cadastro (15/12/2026: o card "Plano que o cliente tem hoje" saiu da web) e
+ * segue como base do delta e do preço — na troca de plano e na migração o vendedor confirma ou corrige no serviço.
+ */
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -7,14 +11,13 @@ import { Botao, Campo, Icone, Texto } from '@/components/ui';
 import { Seletor } from '@/components/ui/seletor';
 import { marca } from '@/constants/theme';
 import { useBuscarClienteVenda } from '@/hooks/modulos/vendas';
-import { lancar, type FormularioVenda } from '@/services/modulos/vendas';
+import type { FormularioVenda } from '@/services/modulos/vendas';
 import { mensagemDoErro } from '@/services/api';
 import { gestao } from '@/services/modulos/vendas_gestao';
 import { reais } from '@/utils/dinheiro';
 
-import { Bloco, CampoDinheiro, Escolha } from './pecas';
+import { Bloco } from './pecas';
 import {
-  aplicarTabela,
   CLIENTE_VAZIO,
   cnpjValido,
   cpfValido,
@@ -104,6 +107,8 @@ export function EtapaCliente({ r, f }: { r: Rascunho; f: FormularioVenda }) {
                   .filter(Boolean)
                   .join(' · '),
                 pre: j.pre_analise,
+                // O endereço que a tela mostrou: sem mudança, o portal fica com o último endereço salvo do cadastro.
+                endereco_base: { cep: c.cep, logradouro: c.logradouro, numero: c.numero, complemento: c.complemento, bairro: c.bairro, cidade: c.cidade, uf: c.uf },
                 cliente: {
                   nome: c.nome,
                   telefone: mascaraTel(c.telefone || ''),
@@ -119,7 +124,7 @@ export function EtapaCliente({ r, f }: { r: Rascunho; f: FormularioVenda }) {
                 linhas: c.telefone ? [so(c.telefone)] : [],
               }));
             } else {
-              mudarRascunho((x) => ({ ...x, cpf_formatado: j.cpf_formatado, encontrado: false, confirmado: true, origem: '', pre: null, cliente: CLIENTE_VAZIO, linhas: [] }));
+              mudarRascunho((x) => ({ ...x, cpf_formatado: j.cpf_formatado, encontrado: false, confirmado: true, origem: '', pre: null, cliente: CLIENTE_VAZIO, endereco_base: null, linhas: [] }));
             }
           },
         });
@@ -132,13 +137,21 @@ export function EtapaCliente({ r, f }: { r: Rascunho; f: FormularioVenda }) {
   function trocarDoc(v: string) {
     const novo = so(v);
     mudarRascunho((x) =>
-      novo === so(x.cpf) ? { ...x, cpf: mascaraDoc(v) } : { ...x, cpf: mascaraDoc(v), encontrado: null, confirmado: false, pre: null, cliente: CLIENTE_VAZIO, origem: '' },
+      novo === so(x.cpf) ? { ...x, cpf: mascaraDoc(v) } : { ...x, cpf: mascaraDoc(v), encontrado: null, confirmado: false, pre: null, cliente: CLIENTE_VAZIO, endereco_base: null, origem: '' },
     );
     if (novo !== ultimo.current) ultimo.current = '';
   }
 
   const campo = (k: keyof DadosCliente) => (v: string) =>
-    mudarRascunho((x) => ({ ...x, cliente: { ...x.cliente, [k]: k === 'telefone' ? mascaraTel(v) : k === 'uf' ? v.toUpperCase().slice(0, 2) : v } }));
+    mudarRascunho((x) => {
+      const cliente = { ...x.cliente, [k]: k === 'telefone' ? mascaraTel(v) : k === 'uf' ? v.toUpperCase().slice(0, 2) : v };
+      // Trocou o CEP (completo e diferente do cadastro): o número e o complemento antigos não valem mais.
+      if (k === 'cep' && so(v).length === 8 && so(v) !== so(x.cliente.cep) && so(v) !== so(x.endereco_base?.cep)) {
+        if (cliente.numero === (x.endereco_base?.numero ?? '')) cliente.numero = '';
+        if (cliente.complemento === (x.endereco_base?.complemento ?? '')) cliente.complemento = '';
+      }
+      return { ...x, cliente };
+    });
 
   const erroDoc = d.length >= 11 && d.length !== 12 && d.length !== 13 && !valido ? `${d.length === 14 ? 'CNPJ' : 'CPF'} inválido — confira os números.` : busca.data && !busca.data.ok ? busca.data.erro : null;
 
@@ -175,7 +188,7 @@ export function EtapaCliente({ r, f }: { r: Rascunho; f: FormularioVenda }) {
                 style={{ flex: 1 }}
                 onPress={() => {
                   ultimo.current = '';
-                  mudarRascunho((x) => ({ ...x, cpf: '', encontrado: null, confirmado: false, pre: null, cliente: CLIENTE_VAZIO }));
+                  mudarRascunho((x) => ({ ...x, cpf: '', encontrado: null, confirmado: false, pre: null, cliente: CLIENTE_VAZIO, endereco_base: null }));
                 }}
               />
             </View>
@@ -223,7 +236,6 @@ export function EtapaCliente({ r, f }: { r: Rascunho; f: FormularioVenda }) {
       </Bloco>
 
       {r.confirmado && r.pre ? <PreAnalise r={r} /> : null}
-      {r.confirmado ? <PlanoAnterior r={r} f={f} /> : null}
     </View>
   );
 }
@@ -288,65 +300,6 @@ function PreAnalise({ r }: { r: Rascunho }) {
           {p.vazio ? 'Cliente sem histórico de planos ou compras.' : 'Sem compras de produto no portal.'}
         </Texto>
       )}
-    </Bloco>
-  );
-}
-
-function PlanoAnterior({ r, f }: { r: Rascunho; f: FormularioVenda }) {
-  const seg = r.plano_anterior.segmentacao;
-
-  // Mudou o plano do cliente: o preço sugerido dos produtos muda junto (a web faz o mesmo).
-  function reprecificar(novaSeg: string) {
-    mudarRascunho((x) => ({ ...x, produtos: x.produtos.map((p) => (p.tabela ? aplicarTabela({ ...p, grupo: '' }, novaSeg) : p)) }));
-    const ids = r.produtos.filter((p) => !p.tabela).map((p) => p.preco_id);
-    if (!ids.length) return;
-    void lancar
-      .produtosPorId(ids, novaSeg)
-      .then((lista) =>
-        mudarRascunho((x) => ({
-          ...x,
-          produtos: x.produtos.map((p) => {
-            const n = lista.find((l) => l.id === p.preco_id);
-            return n && !p.tabela ? { ...p, valor_sugerido: num(n.valor_sugerido), sem_valor: !n.valor_sugerido, regra: n.regra } : p;
-          }),
-        })),
-      )
-      .catch(() => undefined);
-  }
-
-  return (
-    <Bloco titulo="Plano atual do cliente">
-      <Escolha
-        rotulo="Segmentação"
-        opcoes={[{ valor: '', rotulo: 'Sem plano' }, ...f.segmentacoes]}
-        valor={seg}
-        aoMudar={(v) => {
-          mudarRascunho((x) => ({ ...x, plano_anterior: { id: null, segmentacao: v, valor: '' } }));
-          reprecificar(v);
-        }}
-      />
-      {seg ? (
-        <Seletor
-          rotulo="Plano"
-          placeholder="Escolha o plano…"
-          itens={f.planos.filter((p) => p.segmentacao === seg).map((p) => ({ id: p.id, nome: p.nome, detalhe: reais(p.valor) }))}
-          valor={r.plano_anterior.id}
-          aoEscolher={(id) => {
-            const p = f.planos.find((x) => x.id === id);
-            mudarRascunho((x) => ({ ...x, plano_anterior: { id, segmentacao: p?.segmentacao ?? seg, valor: p ? moeda(p.valor) : x.plano_anterior.valor } }));
-          }}
-        />
-      ) : null}
-      {seg ? (
-        <CampoDinheiro
-          rotulo="Quanto paga hoje"
-          valor={r.plano_anterior.valor}
-          aoMudar={(v) => mudarRascunho((x) => ({ ...x, plano_anterior: { ...x.plano_anterior, valor: v } }))}
-        />
-      ) : null}
-      <Texto variante="legenda" tom="fraco">
-        O plano define o preço dos aparelhos (Pré ou sem plano: grupo PRÉ da tabela).
-      </Texto>
     </Bloco>
   );
 }

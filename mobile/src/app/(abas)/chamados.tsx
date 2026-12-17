@@ -6,13 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CartaoChamado } from '@/components/chamados/cartao-chamado';
 import { FiltrosChamados, contarFiltros, type FiltrosExtras } from '@/components/chamados/filtros';
-import { CabecalhoGrande, Campo, Chip, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Icone, Pressionavel, Segmentado, Tela, Texto } from '@/components/ui';
+import { CabecalhoGrande, Campo, Chip, Entrada, EsqueletoLista, EstadoErro, EstadoVazio, Icone, type NomeIcone, Pressionavel, Segmentado, Tela, Texto } from '@/components/ui';
 import { marca, movimento, raios } from '@/constants/theme';
 import { useChamados } from '@/hooks/consultas';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
-import type { FiltroChamados } from '@/services/portal';
-import type { ChamadoResumo } from '@/services/tipos';
+import type { CartaoContagemChamados, FiltroChamados } from '@/services/portal';
+import type { ChamadoResumo, Pagina, Prioridade } from '@/services/tipos';
 import { EsqueletoRodape } from '@/components/ui/esqueleto';
 
 const ESCOPOS: { valor: FiltroChamados['escopo']; rotulo: string }[] = [
@@ -29,6 +29,7 @@ export default function Chamados() {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const params = useLocalSearchParams<{ escopo?: FiltroChamados['escopo'] }>();
   const [situacao, setSituacao] = useState<FiltroChamados['situacao']>('abertos');
+  const [status, setStatus] = useState<string | undefined>(undefined);
   const [escopo, setEscopo] = useState<FiltroChamados['escopo']>(params.escopo ?? 'todos');
   const [texto, setTexto] = useState('');
   const [busca, setBusca] = useState('');
@@ -46,11 +47,25 @@ export default function Chamados() {
     return () => clearTimeout(t);
   }, [texto]);
 
-  const filtro = useMemo(() => ({ situacao, escopo, busca: busca || undefined, ...extras }), [situacao, escopo, busca, extras]);
+  const filtro = useMemo(() => ({ situacao, escopo, busca: busca || undefined, status, ...extras }), [situacao, escopo, busca, status, extras]);
   const ativos = contarFiltros(extras);
   const { data, isPending, isError, error, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useChamados(filtro);
   const itens = useMemo(() => data?.pages.flatMap((p) => p.resultados) ?? [], [data]);
   const total = data?.pages[0]?.total ?? 0;
+  const cartoes = (data?.pages[0] as (Pagina<ChamadoResumo> & { cartoes?: CartaoContagemChamados[] }) | undefined)?.cartoes ?? [];
+
+  // Cartão do topo: filtra com um toque (status, prioridade ou atrasados); tocar no ativo volta ao padrão.
+  function aoTocarCartao(c: CartaoContagemChamados) {
+    if (c.ativo) {
+      setStatus(undefined);
+      setSituacao('abertos');
+      setExtras((x) => ({ ...x, prioridade: undefined, atrasados: undefined }));
+      return;
+    }
+    setStatus(c.filtro.status);
+    setSituacao(c.filtro.situacao ?? 'todos');
+    setExtras((x) => ({ ...x, prioridade: (c.filtro.prioridade || undefined) as Prioridade | undefined, atrasados: c.filtro.atrasados }));
+  }
 
   // O botão "Novo chamado" vira só o "+" quando a pessoa rola para baixo.
   const recolhido = useSharedValue(0);
@@ -94,8 +109,36 @@ export default function Chamados() {
             { valor: 'todos', rotulo: 'Todos' },
           ]}
           valor={situacao}
-          aoMudar={setSituacao}
+          aoMudar={(v) => {
+            setStatus(undefined);
+            setSituacao(v);
+          }}
         />
+        {cartoes.length ? (
+          <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {cartoes.map((c) => (
+              <Pressionavel
+                key={c.rotulo}
+                onPress={() => aoTocarCartao(c)}
+                vibrar
+                escala={0.95}
+                accessibilityRole="button"
+                accessibilityState={{ selected: c.ativo }}
+                accessibilityLabel={`${c.rotulo}: ${c.n}. ${c.ajuda}`}
+                style={{ minWidth: 92, paddingHorizontal: 12, paddingVertical: 8, borderRadius: raios.md, borderWidth: 1, borderColor: c.ativo ? marca[500] : cores.borda, backgroundColor: c.ativo ? `${marca[500]}18` : cores.superficie, gap: 2 }}>
+                <View className="flex-row items-center gap-1.5">
+                  <Icone nome={c.icone as NomeIcone} tamanho={14} cor={c.ativo ? marca[500] : cores.texto3} />
+                  <Texto variante="legenda" tom="suave" numberOfLines={1}>
+                    {c.rotulo}
+                  </Texto>
+                </View>
+                <Texto variante="corpoForte" style={{ color: c.ativo ? marca[500] : cores.texto }}>
+                  {String(c.n)}
+                </Texto>
+              </Pressionavel>
+            ))}
+          </Animated.ScrollView>
+        ) : null}
         <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {ESCOPOS.map((e) => (
             <Chip key={e.valor} rotulo={e.rotulo} ativo={escopo === e.valor} onPress={() => setEscopo(e.valor)} />

@@ -267,6 +267,25 @@ try:
     r = cg.get(f'{M}/orcamentos/')
     t('com a liberação do /orcamentos/ entra, e não vê o da vendedora', r.status_code == 200
       and o.pk not in {x['id'] for x in r.json()['resultados']})
+
+    print('\n== VALOR EDITADO À MÃO E BUNDLE (15/12/2026) ==')
+    editada = venda(vera, loja, 'ZZ Editada Vera', '900.00')
+    pe = editada.produtos.get()
+    VendaProduto.objects.filter(pk=pe.pk).update(valor_calculado=Decimal('1000.00'), valor_editado=True, editado_por=vera)
+    r = cv.get(f'{M}/vendas/', {'periodo': 'todos', 'busca': 'ZZ', 'editado': '1'})
+    res = r.json().get('resultados', [])
+    ids = {v['id'] for v in res}
+    t('?editado=1: só as vendas com valor final editado', editada.pk in ids and da_vera.pk not in ids, ids)
+    linha = next((v for v in res if v['id'] == editada.pk), {})
+    ed = (linha.get('editados') or [{}])[0]
+    t('cada uma diz quanto o sistema deu, quanto ficou e quem mexeu', ed.get('calculado') == 1000.0 and ed.get('ficou') == 900.0
+      and ed.get('abaixo') is True and 'ZZVera' in (ed.get('por') or ''), linha.get('editados'))
+    r = cv.get(f'{M}/vendas/', {'periodo': 'todos', 'busca': 'ZZ'})
+    t('sem o filtro, a lista não leva o detalhe da edição', all('editados' not in v for v in r.json()['resultados']))
+    ind = cv.get(f'{M}/', {'periodo': 'todos'}).json().get('indicadores', {})
+    t('resumo conta os itens editados', isinstance(ind.get('editados'), int) and ind['editados'] >= 1, ind)
+    t('aba Bundle só para o SUPERADMIN', cs.get(f'{M}/').json()['pode'].get('bundles') is True
+      and cv.get(f'{M}/').json()['pode'].get('bundles') is False)
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)

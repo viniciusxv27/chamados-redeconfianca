@@ -8,6 +8,9 @@
 - ``<pk>/gasto/`` (multipart): os campos do formulário da web (valor, parcelas, data_gasto, estabelecimento,
   documento_estabelecimento, categoria_gasto, descricao, mercadinho, itens_json, resgates_json, ia_dados) e os
   comprovantes em ``foto``. Mesma validação, mesmo ``GastoComprovante`` e o mesmo chamado na categoria 99.
+- Compra misturada (16/12/2026): cada item de ``itens_json`` pode levar ``mercadinho`` (true/false; sem a marca é do
+  Mercadinho). ``gasto/<id>/itens/`` (POST ``fora`` = posições dos itens que NÃO são do Mercadinho) separa depois de
+  lançado pela view da web (``views.gasto_itens``), e o chamado acompanha se ninguém editou o texto dele.
 - ``mercadinho/resgates/?q=`` (14/12/2026): as compras do Mercadinho para ligar ao gasto (por ID, comprador ou
   prêmio) e as duas taxas de conversão; ``mercadinho/taxas/`` (POST fora, rede): só o SUPERADMIN muda.
 """
@@ -50,8 +53,19 @@ def gasto_completo(request, g):
         'comprovantes': comprovantes,
         'foto': link(request, 'cartoes_foto', g.pk) if (g.foto and not comprovantes) else None,
         'itens': g.itens or [],
+        # Compra do Mercadinho com outras coisas: as duas partes (somam o valor do gasto) ou None sem mistura.
+        'separacao': _separacao(g),
+        'pode_separar': bool(g.mercadinho and g.itens),
         'comprovante_perdido': ia.get('comprovante_perdido') or None,
     }
+
+
+def _separacao(g):
+    separado = g.separacao
+    if not separado:
+        return None
+    return {'mercadinho': num(separado['mercadinho']), 'outros': num(separado['outros']),
+            'n_mercadinho': len(separado['itens_mercadinho']), 'n_outros': len(separado['itens_outros'])}
 
 
 def _cartao(request, pk):
@@ -105,6 +119,25 @@ def lancar(request, pk):
     return resposta_da_web(mensagens, codigo_ok=status.HTTP_201_CREATED, gasto=gasto_completo(request, gasto))
 
 
+@api(('POST',))
+def separar_itens(request, gasto_id):
+    """POST {fora: [posições]} — quais itens do gasto já lançado não são do Mercadinho (views.gasto_itens)."""
+    gasto = get_object_or_404(Gasto, pk=gasto_id)
+    if not can_manage_cartao(request.user, gasto.cartao):
+        return erro('Você não tem acesso a este cartão.', status.HTTP_403_FORBIDDEN)
+    bruto = request.data.get('fora') if isinstance(request.data, dict) else None
+    if isinstance(bruto, (list, tuple)):
+        fora = ','.join(str(int(n)) for n in bruto if str(n).isdigit())
+    else:
+        fora = str(bruto or '')
+    resposta, _mensagens = chamar_web(request, web.gasto_itens, gasto.pk, post={'fora': fora})
+    conteudo = json.loads(resposta.content or b'{}')
+    if resposta.status_code != 200:
+        return erro(conteudo.get('error') or 'Não foi possível separar os itens.', resposta.status_code)
+    g = (Gasto.objects.select_related('ticket', 'criado_por').prefetch_related('comprovantes', 'resgates').get(pk=gasto.pk))
+    return Response({'ok': True, 'mensagem': 'Itens separados.', 'avisos': [], 'gasto': gasto_completo(request, g)})
+
+
 def _taxas():
     config = ConfigMercadinho.atual()
     return {'fora': num(config.taxa_fora), 'rede': num(config.taxa_rede)}
@@ -133,4 +166,5 @@ urlpatterns = [
     path('mercadinho/taxas/', mercadinho_taxas, name='m_cartoes_mercadinho_taxas'),
     path('<int:pk>/gasto/', lancar, name='m_cartoes_gasto'),
     path('<int:pk>/gasto/analisar/', analisar, name='m_cartoes_gasto_analisar'),
+    path('gasto/<int:gasto_id>/itens/', separar_itens, name='m_cartoes_gasto_itens'),
 ]

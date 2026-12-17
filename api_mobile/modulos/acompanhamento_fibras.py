@@ -34,6 +34,7 @@ from rest_framework.decorators import api_view, authentication_classes, parser_c
 from rest_framework.parsers import FormParser, JSONParser
 from rest_framework.response import Response
 
+from ..arquivos import link, registrar
 from ..autenticacao import TokenMobileAuthentication
 from . import permissao
 from .impulso_portal import chamar_view, primeiro_erro, sucesso
@@ -88,6 +89,56 @@ def _cartao(f, suporte):
         'agendamento': f.data_agendamento.isoformat() if f.data_agendamento else None,
         'status': f.status, 'status_manual': bool(f.status_manual), 'suporte_aberto': suporte or None,
     }
+
+
+def _consulta_exportar(periodo, loja, busca, agenda_dia):
+    """Os filtros do app no endereço da exportação da web. O app filtra por ``periodo`` (30/60/90 dias, mês,
+    tudo); a web, por De/Até — aqui vira o mesmo recorte de ``views._filtrar_periodo``."""
+    from datetime import timedelta
+    from urllib.parse import urlencode
+
+    from django.utils import timezone
+
+    hoje = timezone.localdate()
+    par = {}
+    if agenda_dia:
+        par['agenda'] = agenda_dia.isoformat()
+    elif periodo == 'tudo':
+        par['periodo'] = 'todos'
+    elif periodo == 'mes':
+        par['de'] = hoje.replace(day=1).isoformat()
+    else:
+        par['de'] = (hoje - timedelta(days=int(periodo) if periodo in ('30', '60', '90') else 60)).isoformat()
+    if loja:
+        par['loja'] = loja
+    if busca:
+        par['q'] = busca
+    return urlencode(par) or '-'
+
+
+@registrar('acompanhamento_fibras_xlsx')
+def _excel(user, obj_id):
+    """A própria ``views.exportar`` (mesmo acesso de cada pessoa, sem o limite por coluna), conferida de novo."""
+    import io
+    from urllib.parse import parse_qsl
+
+    from django.core.exceptions import PermissionDenied
+    from django.test import RequestFactory
+
+    if not pode_entrar(user):
+        raise PermissionDenied
+    par = dict(parse_qsl('' if obj_id == '-' else (obj_id or '')))
+    req = RequestFactory().get('/acompanhamento-fibras/exportar/', par)
+    req.user = user
+    resposta = _web().exportar(req)
+    if resposta.status_code != 200:
+        raise PermissionDenied
+    nome = 'acompanhamento-fibras.xlsx'
+    disposicao = resposta.get('Content-Disposition') or ''
+    if 'filename=' in disposicao:
+        nome = disposicao.split('filename=', 1)[1].strip('"; ') or nome
+    return (io.BytesIO(resposta.content), nome,
+            resposta.get('Content-Type') or 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
 # ── Kanban ───────────────────────────────────────────────────────────────────
@@ -166,6 +217,10 @@ def kanban(request):
                              for l in agenda['lojas']]} if agenda else None,
         'liberacao': None,
         'url_web': '/acompanhamento-fibras/',
+        # "Exportar" (fea58630): o Excel da web (views.exportar) com os filtros desta tela; some sem venda.
+        'total_exportar': (agenda['total'] if agenda else sum(contagem.values())),
+        'excel': (link(request, 'acompanhamento_fibras_xlsx', _consulta_exportar(periodo, loja, busca, agenda_dia))
+                  if (agenda['total'] if agenda else sum(contagem.values())) else None),
     }
     if superadmin:
         config = ConfiguracaoAcompanhamento.objects.order_by('id').first()

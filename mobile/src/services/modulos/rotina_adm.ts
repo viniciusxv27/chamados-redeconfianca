@@ -201,9 +201,19 @@ export type Missao = {
     reprovado: boolean;
     fotos: { id: number; url: string; status: 'PENDENTE' | 'APROVADA' | 'REPROVADA'; status_nome: string; motivo: string; enviada_em: string | null; enviada_por: string }[];
   }[];
-  ponto?: { elegiveis: number; cumpridos: number; trabalhados: number; conformes: number; presenca_txt?: string | null; pontual_txt?: string | null } | null;
+  ponto?: {
+    elegiveis: number;
+    cumpridos: number;
+    trabalhados: number;
+    conformes: number;
+    presenca_txt?: string | null;
+    pontual_txt?: string | null;
+    faltas?: string[];
+    esquecidos?: string[];
+    atrasos?: { data: string; minutos: number }[];
+  } | null;
   abertas?: ContagemEstoque[];
-  detalhe?: { check_prev: number; check_ok: number; rot_prev: number; rot_ok: number; tem_rotina: boolean };
+  detalhe?: { check_prev: number; check_ok: number; rot_prev: number; rot_ok: number; tem_rotina: boolean; dem_prev?: number; dem_ok?: number };
   conquistadas?: number;
   bloqueadas?: number;
   pendentes?: number;
@@ -260,6 +270,13 @@ export type Guardiao = {
   minimo_estoque_total: number;
   minimo_estoque_chips?: number | null;
   url_missoes?: string;
+  /** Dezembro/2026 em diante (Ciclo 1): 11 missões, fotos, ponto e homologação. */
+  regras_novas?: boolean;
+  fotos_por_ambiente?: number;
+  homologado?: boolean;
+  homologado_em?: string | null;
+  homologado_total?: string;
+  homologado_difere?: boolean;
   guardioes?: ItemEscolha[];
   estoque_semana: CategoriaEstoque[];
   checklist_hoje: LinhaChecklist[];
@@ -280,6 +297,26 @@ export type LinhaDestaque = {
   eu: boolean;
   elegivel?: boolean;
   premio?: { confiancas: number; extra: string } | null;
+  /** % das fotos do estoque aprovadas: o desempate do Ciclo 1. */
+  aprovacao_txt?: string;
+};
+export type FechamentoGuardiao = {
+  dp_validado_em: string | null;
+  dp_validado_por: string | null;
+  homologado_em: string | null;
+  homologado_por: string | null;
+  fotos_sem_avaliacao: number;
+  pode_fechar: boolean;
+  existe: boolean;
+  aberto: boolean;
+};
+export type JornadaGuardiao = {
+  numero: number;
+  media_txt: string;
+  parcial: boolean;
+  nivel: Nivel | null;
+  bonificacao: string;
+  meses: { mes: string; nome: string; ano: number; total_txt: string; homologado: boolean; futuro: boolean; atual: boolean; foco: boolean }[];
 };
 export type Destaque = {
   mes: string;
@@ -293,7 +330,21 @@ export type Destaque = {
   minha: LinhaDestaque | null;
   faixas: Faixas;
   pilares: { chave: string; nome: string; maximo: number }[];
+  regras_novas?: boolean;
+  gestor?: boolean;
+  superadmin?: boolean;
+  proprio?: boolean;
+  aberto?: boolean;
+  homologado_em?: string | null;
+  premios?: { confiancas: number; extra: string }[];
+  jornada?: JornadaGuardiao | null;
+  bonificacao?: { nome: string; classe: string; texto: string }[];
+  /** Só para quem gere (Operações/SUPERADMIN), do Ciclo 1 em diante. */
+  fechamento?: FechamentoGuardiao | null;
 };
+
+/** Foto escolhida no aparelho (o FormData do React Native aceita { uri, name, type }). */
+export type FotoLocal = { uri: string; nome: string; tipo: string };
 
 export type Mensagem = { mensagem: string };
 
@@ -452,6 +503,26 @@ export const rotinaAdm = {
   },
   async lancar(campos: { acao: string; pessoa?: number; mes?: string; data?: string; valor?: string; valor_chips?: string; observacao?: string }) {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/lancar/`, campos);
+    return data;
+  },
+  /** Organização de Loja: enviar fotos (multipart), excluir, aprovar ou reprovar (com motivo). */
+  async fotoGuardiao(campos: { acao: 'enviar' | 'excluir' | 'aprovar' | 'reprovar'; pessoa?: number; mes?: string; ambiente?: string; foto?: number; motivo?: string; fotos?: FotoLocal[] }) {
+    const { fotos, ...resto } = campos;
+    if (fotos?.length) {
+      const corpo = new FormData();
+      Object.entries(resto).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) corpo.append(k, String(v));
+      });
+      fotos.forEach((f) => corpo.append('fotos', { uri: f.uri, name: f.nome, type: f.tipo } as unknown as Blob));
+      const { data } = await api.post<Mensagem>(`${BASE}/guardiao/foto/`, corpo, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 180000 });
+      return data;
+    }
+    const { data } = await api.post<Mensagem>(`${BASE}/guardiao/foto/`, resto);
+    return data;
+  },
+  /** Fechamento do mês: DP valida a assiduidade, Operações homologa, SUPERADMIN reabre. */
+  async fechamentoGuardiao(campos: { acao: 'validar_dp' | 'homologar' | 'reabrir'; pessoa?: number; mes?: string }) {
+    const { data } = await api.post<Mensagem>(`${BASE}/guardiao/fechamento/`, campos, { timeout: 120000 });
     return data;
   },
   async regularizar(contagemId: number, campos: { pessoa?: number; mes?: string; regularizacao: string }) {

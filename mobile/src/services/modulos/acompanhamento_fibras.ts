@@ -63,6 +63,9 @@ export type Kanban = {
   /** Só para o SUPERADMIN. */
   liberacao: Liberacao | null;
   url_web: string;
+  /** "Exportar" da web: link assinado do Excel com os filtros da tela (null sem venda). */
+  excel?: string | null;
+  total_exportar?: number;
 };
 
 export type FiltroKanban = { periodo?: string; loja?: string; q?: string; ver?: string; agenda?: string };

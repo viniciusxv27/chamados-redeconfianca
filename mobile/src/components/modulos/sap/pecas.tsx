@@ -123,7 +123,10 @@ export function CartaoLinha({ l }: { l: LinhaSap }) {
           </Texto>
         ) : null}
       </View>
-      <Selo texto={l.tipo ?? '—'} cor={COR_TIPO(l.tipo)} ponto={false} />
+      <View className="flex-row flex-wrap gap-2">
+        <Selo texto={l.tipo ?? '—'} cor={COR_TIPO(l.tipo)} ponto={false} />
+        {l.conferir_imei ? <Selo texto="Conferir" cor={estado.alerta} /> : null}
+      </View>
       {l.tambem ? (
         <Texto variante="legenda" tom="fraco">
           {`também: ${l.tambem.toLowerCase()}`}

@@ -9,6 +9,8 @@ Quem entra é conferido aqui, com a regra da web:
 - ``meu-resultado/`` e ``resultado/``: ``@exige('modulo.ver')`` — e o recorte sai do servidor
   (``vendas.meu_resultado.escopo``): CN o dele, gerente a loja, coordenador a carteira, SUPERADMIN a rede.
 - ``painel/`` e ``parciais/``: ``@so_superadmin`` (desde 13/12/2026).
+- ``pdf/`` (15/12/2026): o "Exportar PDF" das três telas — o servidor monta o A4 deitado (``vendas.painel_pdf``) com
+  os mesmos filtros e devolve um link assinado de 5 minutos; o mesmo gate de cada tela, conferido de novo ao baixar.
 """
 import inspect
 import re
@@ -27,6 +29,7 @@ from rest_framework.response import Response
 from vendas.permissions import is_superadmin, pode
 
 from .. import dados
+from ..arquivos import link, registrar
 from .vendas import AUTH, PERM, _pedido_web
 
 SEM_ACESSO = 'Esta parte de Vendas não está liberada para o seu usuário.'
@@ -247,3 +250,67 @@ def _paginas(paginas):
         chave, resto = item[0], item[1]
         saida.append({'valor': str(chave), 'rotulo': str(resto[0] if isinstance(resto, (tuple, list)) else resto)})
     return saida
+
+
+# ── Exportar PDF (o mesmo ?formato=pdf da web) ────────────────────────────────
+
+TELAS_PDF = {'resultado': ('resultado', False), 'painel': ('painel', True), 'parciais': ('parciais', True)}
+
+
+def _pode_pdf(user, tela):
+    _nome, so_super = TELAS_PDF[tela]
+    return is_superadmin(user) if so_super else pode(user, 'modulo.ver')
+
+
+@rota(['GET'])
+def pdf(request):
+    """GET ?tela=resultado|painel|parciais&pagina=&<os filtros da tela> → {url, nome}: o PDF da página como está."""
+    import json
+    tela = request.query_params.get('tela') or ''
+    if tela not in TELAS_PDF:
+        return Response({'erro': 'Tela inválida.'}, status=status.HTTP_400_BAD_REQUEST)
+    if not _pode_pdf(request.user, tela):
+        return Response({'erro': SO_SUPERADMIN if TELAS_PDF[tela][1] else SEM_ACESSO}, status=status.HTTP_403_FORBIDDEN)
+    pagina = re.sub(r'[^a-z0-9-]', '', request.query_params.get('pagina') or '')[:40]
+    filtros = {k: v for k, v in request.query_params.items() if k not in ('tela', 'pagina', 'formato') and v}
+    pedido = json.dumps({'t': tela, 'p': pagina, 'f': filtros}, sort_keys=True)
+    return Response({'url': link(request, 'vendas_painel_pdf', pedido), 'nome': f'{tela}{"-" + pagina if pagina else ""}.pdf'})
+
+
+@registrar('vendas_painel_pdf')
+def _pdf_da_tela(user, obj_id):
+    """Roda a view da web com ``formato=pdf`` para a pessoa do link (o gate da tela conferido de novo)."""
+    import io
+    import json
+
+    from django.core.exceptions import PermissionDenied
+    from django.test import RequestFactory
+
+    from vendas import painel as pn
+    from vendas import parciais as pc
+    from vendas import views_painel
+
+    pedido = json.loads(obj_id)
+    tela, pagina, filtros = pedido['t'], pedido.get('p') or '', dict(pedido.get('f') or {})
+    if tela not in TELAS_PDF or not _pode_pdf(user, tela):
+        raise PermissionDenied
+    req = RequestFactory().get(f'/vendas/{tela}/', {**filtros, 'formato': 'pdf'})
+    req.user = user
+    view = inspect.unwrap(getattr(views_painel, TELAS_PDF[tela][0]))
+    if tela == 'resultado':
+        resposta = view(req)
+    elif tela == 'painel':
+        if pagina and pagina not in pn.PAGINA_FN:
+            raise PermissionDenied
+        resposta = view(req, pagina or 'home')
+    else:
+        if pagina and pagina != 'indicadores' and pagina not in pc.PAGINA_FN:
+            raise PermissionDenied
+        resposta = view(req, pagina or 'indicadores')
+    if getattr(resposta, 'status_code', 0) != 200 or 'pdf' not in (resposta.get('Content-Type') or ''):
+        raise PermissionDenied
+    nome = 'painel.pdf'
+    disposicao = resposta.get('Content-Disposition') or ''
+    if 'filename=' in disposicao:
+        nome = disposicao.split('filename=', 1)[1].strip('"; ') or nome
+    return io.BytesIO(resposta.content), nome, 'application/pdf'

@@ -106,6 +106,17 @@ export function useProdutosVenda(q: string, segmentacao: string) {
   });
 }
 
+/** Bundles valendo para os aparelhos do carrinho (só pergunta com aparelho; erro = sem oferta, a venda segue). */
+export function useBundlesVenda(ids: number[], segmentacao: string) {
+  return useQuery({
+    queryKey: ['m', 'vendas', 'lancar', 'bundles', ids.join(','), segmentacao],
+    queryFn: () => lancar.bundles(ids, segmentacao),
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
 export function useConferirRenova() {
   return useMutation({ mutationFn: (codigo: string) => lancar.renova(codigo) });
 }

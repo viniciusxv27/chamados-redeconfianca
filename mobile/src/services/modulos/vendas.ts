@@ -19,6 +19,8 @@ export type PodeVendas = {
   painel?: boolean;
   d1?: boolean;
   acessos?: boolean;
+  /** Aba Bundle (importar e conferir as campanhas): só o SUPERADMIN, no portal. */
+  bundles?: boolean;
 };
 
 export type ResumoVendas = {
@@ -38,6 +40,8 @@ export type ResumoVendas = {
     no_mes: number;
     fake: number;
     delta: number;
+    /** Itens com valor final editado à mão no período (vira o filtro `editado=1`). */
+    editados?: number;
   };
   serie: { dia: string; n: number }[];
   top_produtos: { nome: string; n: number; total: number }[];
@@ -59,7 +63,11 @@ export type VendaResumo = {
   itens: string[];
   mais_itens: number;
   numero_fake: boolean;
+  /** Só com o filtro `editado=1`: cada item editado à mão, com o calculado, como ficou e quem editou. */
+  editados?: EdicaoDeValor[];
 };
+
+export type EdicaoDeValor = { produto: string; qtde: number; calculado: number | null; ficou: number; diferenca: number | null; abaixo: boolean; por: string | null };
 
 export type Venda = VendaResumo & {
   cliente_cpf: string | null;
@@ -102,7 +110,7 @@ export type Venda = VendaResumo & {
     ordem?: string | null;
     d1_excluido?: boolean;
   }[];
-  pagamentos: { forma: string; valor: number; parcelas: number | null }[];
+  pagamentos: { forma: string; valor: number; parcelas: number | null; contrato?: string | null }[];
   historico: { quando: string; por: string; motivo: string; linhas: { campo: string; item: string; antes: string; depois: string }[] }[] | null;
   /** Cada campo que já mudou: o valor do lançamento e cada troca (09/12/2026). */
   historico_por_campo?: HistoricoCampo[] | null;
@@ -247,6 +255,8 @@ export type FiltroVendas = {
   servico?: string;
   comprovante?: string;
   fake?: '1';
+  /** Só as vendas com item de valor final editado à mão. */
+  editado?: '1';
 };
 export type FiltroPrecos = { busca?: string; categoria?: string; sub?: string; marca?: string; ordem?: '' | 'nome' | 'menor' | 'maior' };
 export type FiltroClientes = { busca?: string; situacao?: SituacaoCliente; pdv?: string; ordem?: '' | 'recentes' | 'receita' | 'nome' | 'vendas' };
@@ -326,11 +336,14 @@ export type FormularioVenda = {
   segmentacoes: Opcao[];
   tipos_servico: (Opcao & { campos: CamposServico })[];
   operadoras: Opcao[];
-  formas: (Opcao & { nsu: boolean; parcelas: boolean })[];
+  /** `contrato`: Agora Cred e Vivo Pay pedem o número do contrato (16/12/2026; o app antigo não manda e continua vendendo). */
+  formas: (Opcao & { nsu: boolean; parcelas: boolean; contrato?: boolean; contrato_obrigatorio?: boolean })[];
   vivo_mais: number;
   cond_base: string;
   cond_pix: string;
   rotulos_condicao: Record<string, string>;
+  /** SUPERADMIN: campanhas de bundle ainda em conferência (só viram oferta depois de publicadas). */
+  bundles_em_conferencia?: number;
 };
 
 export type ClienteBusca =
@@ -388,6 +401,24 @@ export type ProdutoVenda = {
   grupos: string[];
   grupo_padrao: string;
   condicoes: Record<string, string[]>;
+  /** Quantas ofertas de bundle vigentes este aparelho libera (só vem quando há campanha valendo). */
+  ofertas?: number;
+};
+
+/** Um acessório em bundle para um aparelho do carrinho (vendas/bundles.py:sugestoes). */
+export type SugestaoBundle = {
+  campanha_id: number;
+  campanha: string;
+  ate: string;
+  oferta_id: string;
+  oferta: string;
+  grupo: string;
+  preco_id: number;
+  nome: string;
+  valor: string;
+  de: string;
+  tabela: string;
+  produto: ProdutoVenda;
 };
 
 export type PlanoFora = { id: number; nome: string; valor: string; segmentacao: string };
@@ -417,6 +448,11 @@ export const lancar = {
   async renova(codigo: string) {
     const { data } = await api.get<{ ok: boolean; codigo?: string; aparelho?: string; ja_usado?: boolean; erro?: string }>(`${LANCAR}/renova/`, { params: { codigo } });
     return data;
+  },
+  /** Os bundles valendo para os aparelhos do carrinho (`ids` = um por aparelho), por id do aparelho. */
+  async bundles(ids: number[], segmentacao: string) {
+    const { data } = await api.get<{ results: Record<string, SugestaoBundle[]>; hoje?: string }>(`${LANCAR}/bundles/`, { params: { ids: ids.join(','), segmentacao } });
+    return data.results ?? {};
   },
   async planosFora(q: string) {
     const { data } = await api.get<{ ok: boolean; itens: PlanoFora[] }>(`${LANCAR}/planos-fora/`, { params: { q } });

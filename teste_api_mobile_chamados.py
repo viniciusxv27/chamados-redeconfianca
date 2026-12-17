@@ -158,6 +158,27 @@ try:
         jd = ca.get(f'{BASE}/chamados/{tk.pk}/').json()['acoes']
     t('Contas a Pagar/Cartão + pagar.editar: "Inserir despesa através deste chamado" (10/12/2026)',
       jd.get('despesa') == {'pode': True, 'ja': None}, jd.get('despesa'))
+    # "Importar gasto no cartão" (cat. 99, 15/12/2026): o botão no detalhe; o pop-up é o da web.
+    t('chamado comum: sem "Importar gasto no cartão"', ja.get('gasto_cartao', 'falta') is None, ja.get('gasto_cartao', 'falta'))
+    with _mock.patch('tickets.gasto_cartao.e_cartao', return_value=True), \
+            _mock.patch('tickets.gasto_cartao.pode_importar_gasto', return_value=True):
+        jg = ca.get(f'{BASE}/chamados/{tk.pk}/').json()['acoes']
+        t('Compras no Cartão + quem gere cartões: "Importar gasto no cartão"', jg.get('gasto_cartao') == {'pode': True, 'ja': None},
+          jg.get('gasto_cartao'))
+        from datetime import date as _date
+        from decimal import Decimal as _D
+        from cartoes.models import Cartao as _Cartao, Gasto as _Gasto
+        _c = _Cartao.objects.create(apelido='ZZCHM Cartão', first4='4111', last4='9879', responsavel=ana,
+                                    validade_mes=12, validade_ano=2030, bandeira='VISA')
+        _g = _Gasto.objects.create(cartao=_c, criado_por=ana, valor=_D('10.00'), data_gasto=_date.today(),
+                                   descricao='ZZCHM gasto', ticket=tk)
+        jg = ca.get(f'{BASE}/chamados/{tk.pk}/').json()['acoes'].get('gasto_cartao') or {}
+        t('chamado que já virou gasto: "Gasto no cartão final …" com o link do Financeiro',
+          (jg.get('ja') or {}).get('final') == '9879' and jg['ja']['cartao_id'] == _c.pk
+          and jg['ja']['url_web'].endswith(f'?gasto={_g.pk}#gasto-{_g.pk}'), jg)
+        _g.delete()
+        _c.delete()
+
     t('dani (fora) não vê o chamado: 404 no detalhe e nas ações', cd.get(f'{BASE}/chamados/{tk.pk}/').status_code == 404
       and post(cd, f'{N}/{tk.pk}/assumir/').status_code == 404)
 
@@ -269,6 +290,29 @@ try:
     t('filtro "sem responsável" (avançado)', j['total'] == 0, [(x['id'], x['titulo']) for x in j['resultados']])
     j = cd.get(f'{BASE}/chamados/', {'situacao': 'todos', 'escopo': 'comigo', 'busca': 'ZZCHM'}).json()
     t('escopo comigo', {x['id'] for x in j['resultados']} == {tk.pk, tk_pessoa.pk}, [x['id'] for x in j['resultados']])
+    print('\n== NÚMEROS DO TOPO DA LISTA (cc064e37) ==')
+    j = cchefe.get(f'{BASE}/chamados/', {'situacao': 'todos', 'busca': 'ZZCHM'}).json()
+    cart = {c['rotulo']: c for c in j.get('cartoes', [])}
+    t('SUPERADMIN: Total, Pendentes, Abertos, Em andamento, Urgentes e Atrasados', list(cart) == [
+        'Total', 'Pendentes', 'Abertos', 'Em andamento', 'Urgentes', 'Atrasados'], list(cart))
+    t('Total = o que a busca enxerga, e é o cartão ativo sem filtro', cart['Total']['n'] == j['total'] and cart['Total']['ativo']
+      and not cart['Abertos']['ativo'], (cart['Total'], j['total']))
+    t('Pendentes = Abertos + Em andamento', cart['Pendentes']['n'] == cart['Abertos']['n'] + cart['Em andamento']['n'])
+    f = cart['Abertos']['filtro']
+    j2 = cchefe.get(f'{BASE}/chamados/', {**f, 'busca': 'ZZCHM'}).json()
+    t('tocar em "Abertos" filtra só os abertos e marca o cartão', f == {'situacao': 'todos', 'status': 'ABERTO'}
+      and j2['total'] == cart['Abertos']['n'] and all(x['status'] == 'ABERTO' for x in j2['resultados'])
+      and next(c for c in j2['cartoes'] if c['rotulo'] == 'Abertos')['ativo'], (f, j2['total']))
+    f = cart['Atrasados']['filtro']
+    j2 = cchefe.get(f'{BASE}/chamados/', {**f, 'busca': 'ZZCHM'}).json()
+    t('"Atrasados" vira atrasados=1', f == {'situacao': 'todos', 'atrasados': '1'} and j2['total'] == cart['Atrasados']['n'])
+    t('"Urgentes" filtra pela prioridade URGENTE, como a web', cart['Urgentes']['filtro'] == {'situacao': 'todos', 'prioridade': 'URGENTE'}
+      and cchefe.get(f'{BASE}/chamados/', {**cart['Urgentes']['filtro'], 'busca': 'ZZCHM'}).json()['total'] == cart['Urgentes']['n'])
+    j = ca.get(f'{BASE}/chamados/', {'situacao': 'todos', 'busca': 'ZZCHM'}).json()
+    t('PADRÃO: sem "Atrasados" (só SUPERVISOR e acima)', [c['rotulo'] for c in j['cartoes']][-1] == 'Urgentes'
+      and next(c for c in j['cartoes'] if c['rotulo'] == 'Total')['n'] == j['total'])
+    t('página 2 não repete os números', 'cartoes' not in ca.get(f'{BASE}/chamados/', {'pagina': 2}).json())
+
     o = cb.get(f'{N}/opcoes/').json()
     t('opções: etiquetas, motivos e filtros avançados do supervisor', any(e['id'] == tag.pk for e in o['etiquetas'])
       and len(o['motivos_encerramento']) == 8 and o['filtros_avancados'] is True)

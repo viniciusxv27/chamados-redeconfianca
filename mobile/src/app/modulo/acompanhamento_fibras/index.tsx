@@ -7,7 +7,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
-import { TelaModulo } from '@/components/modulos/comum';
+import { abrirArquivo, TelaModulo } from '@/components/modulos/comum';
 import { AgendaFibras, BotaoAgenda } from '@/components/modulos/acompanhamento_fibras/agenda';
 import { CartaoVenda, COR_ACOMP_FIBRAS, corDoStatus, Faixa } from '@/components/modulos/acompanhamento_fibras/pecas';
 import { Botao, BotaoIcone, Campo, Cartao, Chip, Entrada, EstadoVazio, Pressionavel, Texto } from '@/components/ui';
@@ -51,7 +51,14 @@ export default function KanbanFibras() {
       erro={kanban.isError && !d ? kanban.error : undefined}
       aoAtualizar={() => void kanban.refetch()}
       atualizando={kanban.isRefetching}
-      direita={<BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal(d?.url_web ?? '/acompanhamento-fibras/', 'Acompanhamento de Fibras')} />}>
+      direita={
+        <View className="flex-row items-center gap-1">
+          {d?.excel ? (
+            <BotaoIcone icone="download-outline" rotulo={`Exportar em Excel ${numero(d.total_exportar ?? 0)} venda(s), com os filtros da tela`} onPress={() => void abrirArquivo(d.excel!, 'acompanhamento-fibras.xlsx')} />
+          ) : null}
+          <BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => abrirNoPortal(d?.url_web ?? '/acompanhamento-fibras/', 'Acompanhamento de Fibras')} />
+        </View>
+      }>
       {d ? (
         <>
           {d.superadmin && d.liberacao ? <CartaoLiberacao kanban={d} /> : null}

@@ -118,6 +118,16 @@ export function useLancarGuardiao() {
   return useMutation({ mutationFn: rotinaAdm.lancar, onSuccess: atualizar });
 }
 
+export function useFotoGuardiao() {
+  const atualizar = useAtualizarTudo();
+  return useMutation({ mutationFn: rotinaAdm.fotoGuardiao, onSuccess: atualizar });
+}
+
+export function useFechamentoGuardiao() {
+  const atualizar = useAtualizarTudo();
+  return useMutation({ mutationFn: rotinaAdm.fechamentoGuardiao, onSuccess: atualizar });
+}
+
 export function useRegularizar() {
   const atualizar = useAtualizarTudo();
   return useMutation({

@@ -166,6 +166,7 @@ export default function Simulador() {
               superadmin && { rotulo: 'Fatores do simulador', caminho: '/simulator/admin/factors/', icone: 'calculator-outline' },
               superadmin && { rotulo: 'Lojas e carteiras', caminho: '/simulator/admin/stores/', icone: 'storefront-outline' },
               superadmin && { rotulo: 'Snipers', caminho: '/simulator/admin/snipers/', icone: 'locate-outline' },
+              superadmin && { rotulo: 'Dias úteis do mês', caminho: '/simulator/admin/dias-uteis/', icone: 'calendar-outline' },
             ]}
             titulo="Administração (portal)"
           />

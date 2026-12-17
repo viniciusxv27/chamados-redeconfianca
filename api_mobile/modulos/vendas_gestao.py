@@ -202,7 +202,7 @@ _CAMPO_EDICAO = re.compile(
 
 
 def _formulario(request, pk):
-    from vendas import views
+    from vendas import slv, views
     c = contexto_da_tela(views.venda_editar, _pedido_web(request), pk)
     f = c['f']
 
@@ -227,6 +227,8 @@ def _formulario(request, pk):
                    for p in c['planos']],
         'tipos_servico': opcoes(c['tipos_servico']), 'operadoras': opcoes(c['operadoras']),
         'formas': opcoes(c['formas']), 'comprovantes': opcoes(c['comprovantes']),
+        # Agora Cred e Vivo Pay levam o número do contrato (pg<n>_contrato, 16/12/2026).
+        'formas_contrato': list(slv.FORMAS_COM_CONTRATO),
     }
 
 

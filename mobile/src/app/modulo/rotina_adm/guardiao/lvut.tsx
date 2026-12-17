@@ -51,10 +51,10 @@ export default function GuardiaoLvut() {
               <Cartao style={{ padding: 16, gap: 12 }}>
                 <View className="flex-row items-center justify-between gap-2">
                   <Texto variante="corpoForte" className="flex-1">
-                    Central de Proteção · Missão 05
+                    Central de Proteção · Missão 05 — {m.nome}
                   </Texto>
                   <Texto variante="titulo2" style={{ color: COR_TEAL }}>
-                    {m.pontos_txt}/20
+                    {m.pontos_txt}/{m.maximo}
                   </Texto>
                 </View>
                 <Mini
@@ -68,6 +68,7 @@ export default function GuardiaoLvut() {
                 <Texto variante="legenda" tom="suave">
                   Cada categoria é contada uma vez em cada janela do mês ({(m.janelas ?? []).map((j) => `${dataCurta(j.de).slice(0, 2)}–${dataCurta(j.ate)}`).join(', ')}) e vale {g.por_contagem} ponto. Contagem com divergência
                   fica bloqueada até a regularização.
+                  {g.regras_novas ? ' A validar: a abrangência da EXPO ainda será definida por Operações; por enquanto a contagem cobre o depósito LVUT.' : ''}
                 </Texto>
               </Cartao>
 
@@ -129,7 +130,7 @@ export default function GuardiaoLvut() {
               {r ? (
                 <View className="gap-3">
                   <TituloSecao
-                    titulo={r.nome}
+                    titulo={g.regras_novas ? r.nome : 'Protocolo de Recuperação LVUT'}
                     direita={
                       <Texto variante="corpoForte" style={{ color: COR_TEAL }}>
                         {r.pontos_txt}/10
@@ -137,7 +138,10 @@ export default function GuardiaoLvut() {
                     }
                   />
                   <Texto variante="legenda" tom="suave">
-                    {r.resumo} Os 10 pontos são proporcionais às divergências regularizadas até o fim do mês; sem divergência, a pontuação é integral.
+                    {r.resumo}{' '}
+                    {g.regras_novas
+                      ? 'Os 10 pontos são proporcionais às divergências regularizadas até o fim do mês; sem divergência, a pontuação é integral.'
+                      : 'A missão começa com os 10 pontos e desconta as divergências em aberto na proporção do que foi contado no mês; regularizar devolve os pontos.'}
                   </Texto>
                   {(r.abertas ?? []).map((c) => (
                     <Cartao key={c.id} style={{ padding: 14, gap: 8 }}>

@@ -5,6 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { Folha } from '@/components/chamados/folha';
 import { TelaModulo } from '@/components/modulos/comum';
 import { Blocos } from '@/components/modulos/vendas/blocos';
+import { BotaoPdf } from '@/components/modulos/vendas/exportar';
 import { Abas, BotaoFiltros, EscolherDia, Extras, SeletorTexto } from '@/components/modulos/vendas/filtros';
 import { Chip } from '@/components/ui';
 import { useParciais } from '@/hooks/modulos/vendas_gestao';
@@ -51,6 +52,7 @@ export default function Parciais() {
           <EscolherDia data={d.data} hoje={d.hoje} aoMudar={(data) => setF({ ...f, data })} />
           <Abas itens={d.abas} aoMudar={(aba) => setF({ ...f, aba })} />
           <BotaoFiltros quantos={(escopo !== 'rede' ? 1 : 0) + (d.mostra_pilar && d.filtro.pilar ? 1 : 0)} resumo={nomeEscopo || 'Rede toda'} aoAbrir={() => setAberta(true)} />
+          <BotaoPdf tela="parciais" pagina={pagina} filtros={f} />
           <View style={{ gap: 18, opacity: q.isPlaceholderData ? 0.5 : 1 }}>
             <Blocos blocos={d.blocos} aoFiltrar={setF} />
           </View>

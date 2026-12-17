@@ -89,6 +89,9 @@ export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: b
     if (t === 'TROCA_TITULARIDADE' && !cpfValido(c.novo_titular_cpf)) e.push('CPF do novo titular inválido.');
     if (t === 'TROCA_TITULARIDADE' && !c.novo_titular_nome.trim()) e.push('Informe o nome do novo titular.');
     if (t === 'TROCA_NUMERO' && !telValido(c.numero_novo)) e.push('Número novo: DDD + número.');
+    // Sem plano no cadastro (o card do plano atual saiu da tela): na troca e na migração o vendedor escolhe aqui.
+    if ((t === 'TROCA_PLANO' || t === 'MIGRACAO') && !c.sem_plano && !c.fora && !c.plano_anterior_id && !r.plano_anterior.id && num(r.plano_anterior.valor) === null)
+      e.push('Escolha o plano que o cliente tem hoje, ou marque que ele não tem plano.');
     if (!r.linhas.length) e.push('Informe a linha do cliente (em Linhas do cliente, antes de adicionar).');
     setErros(e);
     if (e.length) return;
@@ -110,7 +113,10 @@ export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: b
       ? 0
       : c.fora
         ? num(c.fora.valor)
-        : (f.planos.find((p) => p.id === c.plano_anterior_id)?.valor ?? num(r.plano_anterior.valor));
+        : // Confirmou o plano do cadastro: vale o que o cliente paga (como na gravação, slv.registrar_venda).
+          c.plano_anterior_id && (c.plano_anterior_id !== r.plano_anterior.id || num(r.plano_anterior.valor) === null)
+          ? (f.planos.find((p) => p.id === c.plano_anterior_id)?.valor ?? num(r.plano_anterior.valor))
+          : num(r.plano_anterior.valor);
     const valor = plano?.valor ?? adicional?.valor ?? 0;
     const s: ServicoRascunho = {
       chave: novaChave(),
@@ -159,6 +165,11 @@ export function ServicoForm({ aberto, r, f, aoFechar, aoAdicionar }: { aberto: b
 
           {campos.plano_anterior && !c.sem_plano ? (
             <Cartao style={{ padding: 14, gap: 10 }}>
+              <Texto variante="legenda" tom="suave">
+                {r.plano_anterior.id
+                  ? `Plano atual do cliente: ${f.planos.find((p) => p.id === r.plano_anterior.id)?.nome ?? '—'}`
+                  : 'Sem plano no cadastro: escolha abaixo o que o cliente tem hoje.'}
+              </Texto>
               <Escolha rotulo="Plano anterior (confirme ou corrija)" opcoes={segsDe(campos.plano_anterior)} valor={c.segAnt || null} aoMudar={(v) => mudar({ segAnt: v, plano_anterior_id: null })} />
               {c.segAnt ? (
                 <Seletor rotulo="Plano anterior" placeholder="Escolha o plano…" itens={planosDe(c.segAnt)} valor={c.plano_anterior_id} aoEscolher={(id) => mudar({ plano_anterior_id: id })} />

@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { Folha } from '@/components/chamados/folha';
 import { TelaModulo } from '@/components/modulos/comum';
 import { Blocos } from '@/components/modulos/vendas/blocos';
+import { BotaoPdf } from '@/components/modulos/vendas/exportar';
 import { BotaoFiltros, EscolherDia, SeletorTexto } from '@/components/modulos/vendas/filtros';
 import { useResultado } from '@/hooks/modulos/vendas_gestao';
 import type { Filtros } from '@/services/modulos/vendas_gestao';
@@ -35,6 +36,7 @@ export default function ResultadoVendas() {
         <>
           <EscolherDia data={d.data} hoje={d.hoje} aoMudar={(data) => setF({ ...f, data })} />
           <BotaoFiltros quantos={ativos.length} resumo={ativos.join(' · ')} aoAbrir={() => setAberta(true)} />
+          <BotaoPdf tela="resultado" filtros={f} />
           <View style={{ gap: 18, opacity: q.isPlaceholderData ? 0.5 : 1 }}>
             <Blocos blocos={d.blocos} aoFiltrar={setF} />
           </View>

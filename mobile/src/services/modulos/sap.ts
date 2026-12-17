@@ -60,6 +60,25 @@ export type LinhaSap = {
   quem: string | null;
   quando: string | null;
   observacao: string | null;
+  /** IMEI digitado errado (15/12/2026): os dois lados do par e por que casou. */
+  imei_errado?: ParImeiErrado | null;
+  /** Não deu certeza: "Conferir" com o outro serial provável. */
+  conferir_imei?: string | null;
+};
+
+export type ParImeiErrado = {
+  serial_vivogo: string;
+  serial_sap: string;
+  venda?: string | null;
+  nota?: string | null;
+  produto_vivogo?: string;
+  produto_sap?: string;
+  valor_vivogo?: string;
+  valor_sap?: string;
+  data_vivogo?: string;
+  data_sap?: string;
+  motivo: string;
+  duvida?: string;
 };
 
 export type GrupoSap = { valor: string; rotulo: string; n: number; vendas: number | null; valor_vendas: number | null };

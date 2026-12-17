@@ -6,10 +6,12 @@
  */
 import { useSyncExternalStore } from 'react';
 
-import type { ClienteBusca, PlanoFora, ProdutoVenda } from '@/services/modulos/vendas';
+import type { ClienteBusca, PlanoFora, ProdutoVenda, SugestaoBundle } from '@/services/modulos/vendas';
 
 export const COND_BASE = 'Preço';
 export const COND_PIX = 'PIX e Vivo Pay';
+/** Crédito contratado (vendas/slv.py:FORMAS_COM_CONTRATO): o número do contrato é obrigatório. O Pix não tem. */
+export const FORMAS_COM_CONTRATO = ['AGORACRED', 'VIVO_PAY'];
 export const ETAPAS = ['Cliente', 'Itens', 'Pagamento', 'Revisão'] as const;
 
 export type DadosCliente = {
@@ -58,7 +60,11 @@ export type ProdutoRascunho = {
   renova_assurant_valor: string;
   renova_assurant_pedido: string;
   valor_final: string;
+  /** Acessório pelo preço do bundle (preço fechado, sem Vivo+); o servidor confere a campanha ao gravar. */
+  bundle: BundleEscolhido | null;
 };
+
+export type BundleEscolhido = { campanha_id: number; oferta_id: string; campanha: string; ate: string; valor_tabela: number | null; produto: ProdutoVenda };
 
 export type ServicoRascunho = {
   chave: string;
@@ -85,7 +91,7 @@ export type ServicoRascunho = {
   operadora_origem: string;
 };
 
-export type Pagamento = { forma: string; valor: string; nsu: string; parcelas: string };
+export type Pagamento = { forma: string; valor: string; nsu: string; parcelas: string; contrato: string };
 
 export type PreAnalise = Extract<ClienteBusca, { encontrado: true }>['pre_analise'];
 
@@ -100,6 +106,8 @@ export type Rascunho = {
   origem: string;
   pre: PreAnalise | null;
   cliente: DadosCliente;
+  /** O endereço que a busca mostrou: igual ao enviado, o portal fica com o último endereço salvo do cadastro. */
+  endereco_base: Partial<DadosCliente> | null;
   plano_anterior: { id: number | null; segmentacao: string; valor: string };
   produtos: ProdutoRascunho[];
   servicos: ServicoRascunho[];
@@ -111,6 +119,11 @@ export type Rascunho = {
 };
 
 export const CLIENTE_VAZIO: DadosCliente = { nome: '', telefone: '', cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' };
+
+export const PAGAMENTO_VAZIO: Pagamento = { forma: '', valor: '', nsu: '', parcelas: '', contrato: '' };
+
+/** Os campos de endereço (vendas/slv.py:CAMPOS_ENDERECO). */
+export const CAMPOS_ENDERECO = ['cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf'] as const;
 
 function inicial(): Rascunho {
   return {
@@ -124,13 +137,14 @@ function inicial(): Rascunho {
     origem: '',
     pre: null,
     cliente: CLIENTE_VAZIO,
+    endereco_base: null,
     plano_anterior: { id: null, segmentacao: '', valor: '' },
     produtos: [],
     servicos: [],
     linhas: [],
     vivo_mais: false,
     desconto_pix: '',
-    pagamentos: [{ forma: '', valor: '', nsu: '', parcelas: '' }],
+    pagamentos: [PAGAMENTO_VAZIO],
     observacao: '',
   };
 }
@@ -317,8 +331,31 @@ export function novoProduto(r: ProdutoVenda, pagamentos: Pagamento[], seg: strin
     renova_assurant_valor: '',
     renova_assurant_pedido: '',
     valor_final: '',
+    bundle: null,
   };
   return aplicarTabela({ ...p, condicao: condicaoPelaForma(p, pagamentos) }, seg);
+}
+
+/** O acessório da oferta de bundle: sai pelo preço da campanha, sem a tabela e sem o Vivo+ (como na web). */
+export function produtoDoBundle(s: SugestaoBundle, pagamentos: Pagamento[], seg: string): ProdutoRascunho {
+  const base = novoProduto(s.produto, pagamentos, seg);
+  return {
+    ...base,
+    tabela: null,
+    grupos: [],
+    grupo: '',
+    valor_sugerido: num(s.valor),
+    sem_valor: false,
+    regra: `Bundle ${s.campanha} (até ${s.ate})`,
+    bundle: { campanha_id: s.campanha_id, oferta_id: s.oferta_id, campanha: s.campanha, ate: s.ate, valor_tabela: base.valor_sugerido, produto: s.produto },
+  };
+}
+
+/** "Vender sem o bundle": volta ao preço da tabela, guardando o que já foi digitado no item. */
+export function semBundle(p: ProdutoRascunho, pagamentos: Pagamento[], seg: string): ProdutoRascunho {
+  if (!p.bundle) return p;
+  const n = novoProduto(p.bundle.produto, pagamentos, seg);
+  return { ...n, chave: p.chave, sku: p.sku || n.sku, imei: p.imei, prateleira_infinita: p.prateleira_infinita };
 }
 
 /** O preço do aparelho segue o pagamento: tudo Pix/Vivo Pay → coluna do Pix; cartão → a coluna da maior parcela. */
@@ -368,7 +405,8 @@ export function calcItem(p: ProdutoRascunho, vivoMais: boolean, pct: number) {
   const ra = p.renova && p.renova_alied ? (num(p.renova_alied_valor) ?? 0) : 0;
   const ras = p.renova && p.renova_assurant ? (num(p.renova_assurant_valor) ?? 0) : 0;
   const base = sug - rv - ra - ras;
-  const desc = vivoMais ? Math.round(Math.max(base, 0) * pct) / 100 : 0;
+  // O preço do bundle é fechado: sem o desconto do Vivo+ (vendas/slv.py).
+  const desc = vivoMais && !p.bundle ? Math.round(Math.max(base, 0) * pct) / 100 : 0;
   const calc = Math.round((base - desc) * 100) / 100;
   const digitado = num(p.valor_final);
   const final = digitado ?? calc;
@@ -467,6 +505,10 @@ export function errosPagamento(r: Rascunho, pct: number) {
       const n = Number(pg.parcelas);
       if (!(n >= 1 && n <= 24)) e.push(`${rotulo}: informe em quantas parcelas (1 a 24).`);
     }
+    if (FORMAS_COM_CONTRATO.includes(pg.forma) && limparContrato(pg.contrato).length < 4) {
+      const nome = pg.forma === 'AGORACRED' ? 'Agora Cred' : 'Vivo Pay';
+      e.push(`${r.pagamentos.length > 1 ? `${rotulo} (${nome})` : nome}: informe o número do contrato.`);
+    }
   });
   if (descontoPix && descontoPix >= produtos) e.push('O desconto no Pix não pode chegar ao total da venda.');
   const pago = r.pagamentos.reduce((t, _pg, i) => t + centavos(valorDoPagamento(r, i, total)), 0);
@@ -477,11 +519,25 @@ export function errosPagamento(r: Rascunho, pct: number) {
   return e;
 }
 
+/** O mesmo filtro do servidor (vendas/slv.py:limpar_contrato). */
+export function limparContrato(v: string) {
+  return String(v ?? '')
+    .replace(/[^0-9A-Za-z./-]/g, '')
+    .toUpperCase()
+    .slice(0, 40);
+}
+
+/** Endereço do cliente para o servidor: com a base que a busca mostrou (vendas/slv.py:_sem_endereco_velho). */
+function clienteDoPayload(r: Rascunho) {
+  const limpo = Object.fromEntries(Object.entries(r.cliente).map(([k, v]) => [k, v.trim()]));
+  return { cpf: so(r.cpf), ...limpo, ...(r.endereco_base ? { endereco_base: r.endereco_base } : {}) };
+}
+
 // ── O JSON da tela (o mesmo que a web manda para /vendas/nova/) ───────────────
 export function montarPayload(r: Rascunho, pct: number, outros: boolean) {
   const { total } = totais(r, pct);
   return {
-    cliente: { cpf: so(r.cpf), ...Object.fromEntries(Object.entries(r.cliente).map(([k, v]) => [k, v.trim()])) },
+    cliente: clienteDoPayload(r),
     linhas: r.linhas,
     observacao: r.observacao,
     vivo_mais: r.vivo_mais,
@@ -492,6 +548,7 @@ export function montarPayload(r: Rascunho, pct: number, outros: boolean) {
           valor: (valorDoPagamento(r, i, total) ?? 0).toFixed(2),
           nsu: pg.forma === 'CARTAO' || pg.forma === 'DEBITO' ? pg.nsu : '',
           parcelas: pg.forma === 'CARTAO' ? pg.parcelas : '',
+          ...(FORMAS_COM_CONTRATO.includes(pg.forma) ? { contrato: limparContrato(pg.contrato) } : {}),
         }))
       : [],
     plano_anterior: { id: r.plano_anterior.id ?? '', segmentacao: r.plano_anterior.segmentacao, valor: r.plano_anterior.valor, nome: '' },
@@ -516,6 +573,7 @@ export function montarPayload(r: Rascunho, pct: number, outros: boolean) {
         renova_assurant_valor: p.renova_assurant_valor,
         renova_assurant_pedido: p.renova_assurant_pedido,
         valor_final: c.editado ? c.final : null,
+        bundle: p.bundle ? { campanha_id: p.bundle.campanha_id, oferta_id: p.bundle.oferta_id } : null,
       };
     }),
     servicos: r.servicos.map(({ chave: _c, rotulo: _r, descricao: _d, valor: _v, delta: _dl, plano_fora: _pf, ...s }) => s),

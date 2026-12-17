@@ -81,6 +81,19 @@ export function CartaoVenda({ venda, semToque = false }: { venda: VendaResumo; s
         {venda.forma_pagamento ? <Selo texto={venda.forma_pagamento} cor={cores.texto3} ponto={false} /> : null}
         {venda.numero_fake ? <Selo texto="Número fictício" cor={estado.perigo} /> : null}
       </View>
+      {venda.editados?.map((e, i) => (
+        <View key={i} className="rounded-lg px-2.5 py-1.5" style={{ backgroundColor: `${estado.info}14` }}>
+          <Texto variante="legenda">
+            {`${e.produto}${e.qtde > 1 ? ` (${e.qtde}×, valor de cada)` : ''}: ${e.calculado != null ? `calculado ${reais(e.calculado)} → ` : ''}ficou ${reais(e.ficou)}`}
+            {e.diferenca ? (
+              <Texto variante="legenda" style={{ color: e.abaixo ? estado.perigo : estado.sucesso, fontFamily: fontes.seminegrito }}>
+                {` (${reais(e.diferenca)} ${e.abaixo ? 'abaixo' : 'acima'})`}
+              </Texto>
+            ) : null}
+            {e.por ? ` · por ${e.por}` : ''}
+          </Texto>
+        </View>
+      ))}
     </Cartao>
   );
 }

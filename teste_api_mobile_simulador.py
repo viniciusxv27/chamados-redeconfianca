@@ -38,6 +38,7 @@ if 'testserver' not in settings.ALLOWED_HOSTS:
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.contrib.messages.storage.cookie import CookieStorage  # noqa: E402
 from django.db import transaction  # noqa: E402
+from django.utils import timezone  # noqa: E402
 from django.http import HttpResponse  # noqa: E402
 from django.test import Client, RequestFactory  # noqa: E402
 from rest_framework.test import APIRequestFactory, force_authenticate  # noqa: E402
@@ -221,6 +222,15 @@ try:
         esperado = round(4000 / restantes, 2) if restantes else 0
         t('meta-diária = o que falta ÷ dias úteis restantes', pil['movel']['por_dia'] == esperado, (pil['movel'], restantes))
         t('pilar batido não pede meta-diária', pil['fixa']['por_dia'] == 0)
+        # Dias úteis editados pelo SUPERADMIN (88377bb0): o app usa o calendário salvo do mês.
+        from simulator.models import CalendarioDiasUteis
+        hoje_ = timezone.localdate()
+        dias_ = [1, 2, 3, 5, 8, 13, 21, 28]
+        CalendarioDiasUteis.objects.update_or_create(ano=hoje_.year, mes=hoje_.month, defaults={'dias_uteis': dias_})
+        du = c_cons.get(f'{M}/').json()['dias_uteis']
+        t('dias úteis do app = calendário salvo em /simulator/admin/dias-uteis/', du['total'] == len(dias_)
+          and du['passados'] == sum(1 for d in dias_ if d < hoje_.day) and du['restantes'] == du['total'] - du['passados'], du)
+        CalendarioDiasUteis.objects.filter(ano=hoje_.year, mes=hoje_.month).delete()
         t('loja só para o consultor', pil['movel']['loja'] and pil['movel']['coordenacao'] is None)
 
     def falha(*a, **kw):

@@ -10,7 +10,7 @@
 - Gravar sempre pela view da web (ver financeiro_apoio.py): mesmos serviços e o mesmo LogFinanceiro.
 
 Partes: ``financeiro_titulos.py`` (títulos, baixas, caixa), ``financeiro_bancos.py`` (bancos, plano, auditoria,
-fechamento) e ``financeiro_notas.py`` (NF-e).
+fechamento), ``financeiro_notas.py`` (NF-e) e ``financeiro_receber.py`` (Vendas: Agora Cred e Renova).
 """
 from datetime import timedelta
 
@@ -27,6 +27,7 @@ from financeiro.permissoes import pode_entrar as regra_de_entrada
 from .financeiro_apoio import ZERO, api, dia, log, loja, num
 from .financeiro_bancos import urlpatterns as rotas_bancos
 from .financeiro_notas import urlpatterns as rotas_notas
+from .financeiro_receber import urlpatterns as rotas_receber
 from .financeiro_titulos import titulo_resumo
 from .financeiro_titulos import urlpatterns as rotas_titulos
 
@@ -141,4 +142,4 @@ def painel(request):
     return Response(saida)
 
 
-urlpatterns = [path('', painel, name='m_financeiro'), *rotas_titulos, *rotas_bancos, *rotas_notas]
+urlpatterns = [path('', painel, name='m_financeiro'), *rotas_titulos, *rotas_bancos, *rotas_notas, *rotas_receber]

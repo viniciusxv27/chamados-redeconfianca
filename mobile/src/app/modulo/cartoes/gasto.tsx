@@ -4,6 +4,7 @@ import { Alert, View } from 'react-native';
 
 import { mensagemDoErro, TelaModulo } from '@/components/modulos/comum';
 import { Alternar, Aviso, CampoData, dataBR, EscolherComprovantes, isoDaData, ROXO_CARTOES, Secao, SeletorOpcao } from '@/components/modulos/cartoes/pecas';
+import { dividirValor, ItensDaCompra } from '@/components/modulos/cartoes/itens';
 import { MercadinhoNoGasto } from '@/components/modulos/cartoes/mercadinho';
 import { Botao, Campo, Cartao, Chip, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
@@ -58,7 +59,8 @@ export default function LancarGasto() {
       descricao: descricao.trim(),
       mercadinho,
       resgates,
-      itens,
+      // A marca "É do Mercadinho" só vale com a caixa do Mercadinho marcada (como a web grava).
+      itens: mercadinho ? itens.map((i) => ({ ...i, mercadinho: i.mercadinho !== false })) : itens.map(({ mercadinho: _m, ...i }) => i),
       ia_dados: ia,
       comprovantes,
     }),
@@ -68,6 +70,8 @@ export default function LancarGasto() {
   const categoriasOpcoes = (opcoes.data?.categorias ?? []).map((c) => ({ valor: c, rotulo: c }));
   const valorNumero = Number(valor.replace(/\./g, '').replace(',', '.')) || 0;
   const nParcelas = Number(parcelas) || 0;
+  // Compra misturada: a comparação com as Confianças usa só a parte do Mercadinho.
+  const parteMercadinho = mercadinho ? (dividirValor(itens, valorNumero)?.mercadinho ?? valorNumero) : valorNumero;
 
   async function lerComIa() {
     if (!comprovantes.length && !texto.trim()) {
@@ -151,7 +155,7 @@ export default function LancarGasto() {
         </Cartao>
       </Secao>
 
-      {mercadinho ? <MercadinhoNoGasto escolhidas={resgates} aoMudar={setResgates} valorDoGasto={valorNumero} /> : null}
+      {mercadinho ? <MercadinhoNoGasto escolhidas={resgates} aoMudar={setResgates} valorDoGasto={parteMercadinho} /> : null}
 
       <Secao titulo="2. Confira os dados">
         <Cartao style={{ padding: 16, gap: 14 }}>
@@ -185,14 +189,14 @@ export default function LancarGasto() {
           <Campo rotulo="Descrição" value={descricao} onChangeText={setDescricao} multiline />
           {itens.length ? (
             <View className="gap-1">
-              <Texto variante="rotulo" tom="suave">
-                ITENS LIDOS ({itens.length})
-              </Texto>
-              {itens.slice(0, 20).map((i, n) => (
-                <Texto key={n} variante="legenda" tom="suave" numberOfLines={2}>
-                  {i.quantidade} × {i.produto} — {reais(i.valor_total)}
-                </Texto>
-              ))}
+              <ItensDaCompra
+                titulo="ITENS LIDOS"
+                itens={itens}
+                mercadinho={mercadinho}
+                valor={valorNumero}
+                limite={60}
+                aoMarcar={(pos, dele) => setItens((lista) => lista.map((i, n) => (n === pos ? { ...i, mercadinho: dele } : i)))}
+              />
               <Chip rotulo="Tirar os itens" ativo={false} onPress={() => setItens([])} />
             </View>
           ) : null}

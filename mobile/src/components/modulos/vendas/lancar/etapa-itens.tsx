@@ -1,15 +1,17 @@
-/** Etapa 2: produtos (cor/SKU, grupo e condição do preço, IMEI/serial, Renova, valor final), serviços e linhas. */
+/** Etapa 2: produtos (cor/SKU, grupo e condição do preço, IMEI/serial, Renova, valor final), ofertas de bundle, serviços e linhas. */
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { LinhaValor } from '@/components/modulos/comum';
 import { Botao, BotaoIcone, Campo, Chip, Icone, Selo, Texto } from '@/components/ui';
 import { estado, fontes, marca } from '@/constants/theme';
+import { abrirNoPortal } from '@/utils/links';
 import { useConferirRenova } from '@/hooks/modulos/vendas';
 import { useCores } from '@/providers/tema';
 import type { FormularioVenda } from '@/services/modulos/vendas';
 import { reais } from '@/utils/dinheiro';
 
+import { OfertasBundle, ROXO_BUNDLE } from './bundles';
 import { BuscaProduto } from './busca-produto';
 import { Bloco, CampoDinheiro, Escolha, Interruptor } from './pecas';
 import {
@@ -24,6 +26,7 @@ import {
   type ProdutoRascunho,
   type Rascunho,
   rotuloCondicao,
+  semBundle,
   so,
   telValido,
 } from './rascunho';
@@ -44,7 +47,18 @@ export function EtapaItens({ r, f }: { r: Rascunho; f: FormularioVenda }) {
             Nenhum produto. Busque pelo nome, marca ou SKU.
           </Texto>
         )}
+        {f.bundles_em_conferencia ? (
+          <Botao
+            titulo={`${f.bundles_em_conferencia} campanha${f.bundles_em_conferencia === 1 ? '' : 's'} de bundle em conferência: publique para virar oferta`}
+            icone="gift-outline"
+            variante="fantasma"
+            tamanho="sm"
+            onPress={() => void abrirNoPortal('/vendas/bundles/', 'Bundle')}
+          />
+        ) : null}
       </Bloco>
+
+      <OfertasBundle r={r} />
 
       <Linhas r={r} />
 
@@ -129,6 +143,7 @@ function ItemProduto({ p, r, f }: { p: ProdutoRascunho; r: Rascunho; f: Formular
           <View className="flex-row flex-wrap gap-2">
             <Selo texto={p.categoria_slv} cor={marca[500]} ponto={false} />
             {p.sku ? <Selo texto={`SKU ${p.sku}`} cor={estado.info} ponto={false} /> : null}
+            {p.bundle ? <Selo texto="Bundle" cor={ROXO_BUNDLE} ponto={false} /> : null}
           </View>
         </View>
         <BotaoIcone icone="trash-outline" rotulo={`Tirar ${p.nome}`} cor={estado.perigo} onPress={() => mudarRascunho((x) => ({ ...x, produtos: x.produtos.filter((o) => o.chave !== p.chave) }))} />
@@ -169,7 +184,19 @@ function ItemProduto({ p, r, f }: { p: ProdutoRascunho; r: Rascunho; f: Formular
         </>
       ) : null}
 
-      {p.sem_valor ? (
+      {p.bundle ? (
+        <View className="gap-1">
+          <Texto variante="legenda" tom="fraco">
+            {`Preço do bundle: ${reais(p.valor_sugerido)}${p.bundle.valor_tabela ? ` (tabela ${reais(p.bundle.valor_tabela)})` : ''} · ${p.regra}. Preço fechado: sem o desconto do Vivo+.`}
+          </Texto>
+          <Botao
+            titulo="Vender sem o bundle"
+            variante="fantasma"
+            tamanho="sm"
+            onPress={() => mudarRascunho((x) => ({ ...x, produtos: x.produtos.map((o) => (o.chave === p.chave ? semBundle(o, x.pagamentos, seg(x)) : o)) }))}
+          />
+        </View>
+      ) : p.sem_valor ? (
         <CampoDinheiro rotulo="Valor do produto *" valor={p.valor_informado} aoMudar={(v) => mudar({ valor_informado: v, valor_final: '' })} ajuda={`Sem valor na tabela (${p.regra}).`} />
       ) : (
         <Texto variante="legenda" tom="fraco">

@@ -1,4 +1,4 @@
-/** Etapa 3: Vivo+, uma ou mais formas de pagamento (NSU e parcelas no cartão), desconto no Pix e observação. */
+/** Etapa 3: Vivo+, uma ou mais formas de pagamento (NSU e parcelas no cartão, contrato no Agora Cred e no Vivo Pay), desconto no Pix e observação. */
 import { View } from 'react-native';
 
 import { LinhaValor } from '@/components/modulos/comum';
@@ -8,7 +8,20 @@ import type { FormularioVenda } from '@/services/modulos/vendas';
 import { reais } from '@/utils/dinheiro';
 
 import { Bloco, CampoDinheiro, Escolha, Interruptor } from './pecas';
-import { comPagamentos, moeda, mudarRascunho, type Pagamento, type Rascunho, restante, temPix, totais, valorDoPagamento } from './rascunho';
+import {
+  comPagamentos,
+  FORMAS_COM_CONTRATO,
+  limparContrato,
+  moeda,
+  mudarRascunho,
+  PAGAMENTO_VAZIO,
+  type Pagamento,
+  type Rascunho,
+  restante,
+  temPix,
+  totais,
+  valorDoPagamento,
+} from './rascunho';
 
 export function EtapaPagamento({ r, f }: { r: Rascunho; f: FormularioVenda }) {
   const t = totais(r, f.vivo_mais);
@@ -53,7 +66,7 @@ export function EtapaPagamento({ r, f }: { r: Rascunho; f: FormularioVenda }) {
                   ) : null}
                 </View>
               ) : null}
-              <Escolha opcoes={f.formas} valor={pg.forma || null} aoMudar={(v) => mudarPg(i, { forma: v, nsu: '', parcelas: '' })} />
+              <Escolha opcoes={f.formas} valor={pg.forma || null} aoMudar={(v) => mudarPg(i, { forma: v, nsu: '', parcelas: '', ...(v !== pg.forma ? { contrato: '' } : {}) })} />
               {varios ? (
                 <CampoDinheiro
                   rotulo="Valor desta parte"
@@ -65,6 +78,19 @@ export function EtapaPagamento({ r, f }: { r: Rascunho; f: FormularioVenda }) {
               ) : null}
               {forma?.nsu ? (
                 <Campo rotulo="NSU do comprovante *" icone="receipt-outline" value={pg.nsu} onChangeText={(v) => mudarPg(i, { nsu: v.toUpperCase() })} autoCapitalize="characters" maxLength={30} ajuda="Está no comprovante da maquininha." />
+              ) : null}
+              {forma?.contrato || FORMAS_COM_CONTRATO.includes(pg.forma) ? (
+                <Campo
+                  rotulo="Número do contrato *"
+                  icone="document-text-outline"
+                  value={pg.contrato}
+                  onChangeText={(v) => mudarPg(i, { contrato: limparContrato(v) })}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  maxLength={40}
+                  placeholder={pg.forma === 'AGORACRED' ? 'Contrato do Agora Cred' : 'Contrato do Vivo Pay'}
+                  ajuda={pg.forma === 'AGORACRED' ? 'Fica no contrato do Agora Cred.' : 'O Vivo Pay tem contrato; o Pix comum, não.'}
+                />
               ) : null}
               {forma?.parcelas ? (
                 <Campo
@@ -88,7 +114,7 @@ export function EtapaPagamento({ r, f }: { r: Rascunho; f: FormularioVenda }) {
             mudarRascunho((x) => {
               const ultimo = x.pagamentos.length - 1;
               const fixo = x.pagamentos.map((pg, j) => (j === ultimo && pg.valor === '' ? { ...pg, valor: moeda(Math.max(restante(x, t.total), 0)) } : pg));
-              return comPagamentos(x, [...fixo, { forma: fixo.some((pg) => pg.forma === 'CARTAO') ? 'CARTAO' : '', valor: '', nsu: '', parcelas: '' }]);
+              return comPagamentos(x, [...fixo, { ...PAGAMENTO_VAZIO, forma: fixo.some((pg) => pg.forma === 'CARTAO') ? 'CARTAO' : '' }]);
             })
           }
         />

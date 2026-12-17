@@ -36,6 +36,19 @@ export const ICONE_MISSAO: Record<string, NomeIcone> = {
 export const COR_STATUS_MISSAO: Record<StatusMissao, string> = { cumprida: estado.sucesso, parcial: estado.info, perdida: estado.perigo, pendente: '#6B7280' };
 export const COR_COLUNA: Record<CartaoMissao['status'], string> = { ATRIBUIDA: '#6B7280', EM_ACAO: estado.info, CUMPRIDA: estado.sucesso };
 
+/** Mês homologado com a pontuação guardada diferente da conta de hoje (o aviso do _base.html da web). */
+export function AvisoHomologado({ g }: { g: Pick<Guardiao, 'homologado_difere' | 'homologado_em' | 'homologado_total'> }) {
+  if (!g.homologado_difere) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: estado.info }}>
+      <Icone nome="lock-closed-outline" tamanho={20} cor={estado.info} />
+      <Texto variante="legenda" className="flex-1" style={{ color: estado.info }}>
+        Este mês foi homologado em {dataCurta(g.homologado_em ?? null)} com {g.homologado_total} pontos: é o que vale para o ranking. Abaixo, a conta com os dados de hoje.
+      </Texto>
+    </View>
+  );
+}
+
 /** Pessoa e mês da Missão Guardião: vêm da rota e mudam na tela (Gestor escolhe a pessoa; todos o mês). */
 export function useFiltroGuardiao() {
   const p = useLocalSearchParams<{ pessoa?: string; mes?: string }>();

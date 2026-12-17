@@ -127,7 +127,7 @@ def _filtros_da_web(request):
         inicio = desde.isoformat() if desde else ''
     escopo, extra = _escopo(request)
     filtros = {'search': (g.get('busca') or '').strip(), 'date_from': inicio, 'date_to': ate,
-               **{k: (g.get(k) or '').strip() for k in ('loja', 'vendedor', 'servico', 'comprovante', 'tipo_venda', 'fake')}}
+               **{k: (g.get(k) or '').strip() for k in ('loja', 'vendedor', 'servico', 'comprovante', 'tipo_venda', 'fake', 'editado')}}
     filtros.update(extra)
     return periodo, escopo, filtros
 
@@ -158,6 +158,8 @@ def _pode(user):
         'painel': is_superadmin(user),
         'd1': is_superadmin(user),
         'acessos': is_superadmin(user),
+        # Bundle (14/12/2026): importar as imagens das campanhas e conferir — só o SUPERADMIN (vendas/views_bundles.py).
+        'bundles': is_superadmin(user),
     }
 
 
@@ -191,6 +193,8 @@ def resumo(request):
             'pecas': ind['kpi_pecas'], 'produtos': _num(ind['kpi_produtos']), 'servicos': _num(ind['kpi_servicos']),
             'hoje': ind['kpi_hoje'], 'no_mes': ind['kpi_no_mes'], 'fake': ind['kpi_fake'],
             'delta': _num(ind['kpi_delta']),
+            # Itens com valor final editado à mão (o aviso que vira filtro ``editado=1`` na lista, 16/12/2026).
+            'editados': ind.get('kpi_editados') or 0,
         },
         'serie': [{'dia': d['dia'].isoformat(), 'n': d['n']} for d in ind['serie_dias'][-14:]],
         'top_produtos': [{'nome': p['nome_produto'], 'n': p['n'], 'total': _num(p['total'])}
@@ -207,7 +211,20 @@ def resumo(request):
 
 # ── Vendas ────────────────────────────────────────────────────────────────────
 
-def _venda_resumo(v, rede):
+def _edicoes(produtos):
+    """Os itens com valor final editado à mão (o que o D-1 excluiu não entra), como a lista da web com ``editado=1``."""
+    saida = []
+    for p in produtos:
+        if not p.valor_editado or p.d1_excluido:
+            continue
+        e = p.edicao_do_valor
+        saida.append({'produto': p.nome_produto, 'qtde': p.qtde, 'calculado': _num(e['calculado']),
+                      'ficou': _num(e['ficou']), 'diferenca': _num(e['dif']) if e['dif'] else None, 'abaixo': e['abaixo'],
+                      'por': (p.editado_por.get_full_name() or p.editado_por.username) if p.editado_por_id else None})
+    return saida
+
+
+def _venda_resumo(v, rede, editados=False):
     produtos = list(v.produtos.all())
     servicos = list(v.servicos.all())
     itens = [p.nome_produto for p in produtos] + [s.plano_novo or s.servico for s in servicos]
@@ -224,6 +241,7 @@ def _venda_resumo(v, rede):
         'itens': itens[:3],
         'mais_itens': max(len(itens) - 3, 0),
         'numero_fake': v.numero_fake,
+        **({'editados': _edicoes(produtos)} if editados else {}),
     }
 
 
@@ -249,10 +267,11 @@ def filtros(request):
 @permission_classes(PERM)
 def vendas(request):
     qs, periodo, escopo = _vendas_filtradas(request)
-    qs = qs.order_by('-data_venda', '-id').prefetch_related('produtos', 'servicos')
+    editados = request.query_params.get('editado') == '1'
+    qs = qs.order_by('-data_venda', '-id').prefetch_related('produtos__editado_por' if editados else 'produtos', 'servicos')
     itens, meta = _pagina(request, qs)
     rede = ve_rede(request.user)
-    return Response({'resultados': [_venda_resumo(v, rede) for v in itens], 'periodo': periodo,
+    return Response({'resultados': [_venda_resumo(v, rede, editados) for v in itens], 'periodo': periodo,
                      'escopo': escopo, 'rede': rede, **meta})
 
 
@@ -751,6 +770,7 @@ urlpatterns = [
     path('lancar/produtos/', vendas_lancar.produtos, name='vendas_lancar_produtos'),
     path('lancar/renova/', vendas_lancar.renova, name='vendas_lancar_renova'),
     path('lancar/planos-fora/', vendas_lancar.planos_fora, name='vendas_lancar_planos_fora'),
+    path('lancar/bundles/', vendas_lancar.bundles, name='vendas_lancar_bundles'),
     path('lancar/cnpj/', vendas_gestao.cnpj, name='vendas_lancar_cnpj'),
     path('filtros/', filtros, name='vendas_filtros'),
     path('vendas/', vendas, name='vendas_lista'),
@@ -762,6 +782,7 @@ urlpatterns = [
     path('resultado/', vendas_resultado.resultado, name='vendas_resultado'),
     path('painel/', vendas_resultado.painel, name='vendas_painel'),
     path('painel/<slug:pagina>/', vendas_resultado.painel, name='vendas_painel_pagina'),
+    path('pdf/', vendas_resultado.pdf, name='vendas_painel_pdf'),
     path('parciais/', vendas_resultado.parciais, name='vendas_parciais'),
     path('parciais/<slug:pagina>/', vendas_resultado.parciais, name='vendas_parciais_pagina'),
     path('d1/opcoes/', vendas_d1.opcoes, name='vendas_d1_opcoes'),
