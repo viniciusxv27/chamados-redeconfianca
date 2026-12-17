@@ -14,7 +14,9 @@ Cobre:
 - filtro por tipo de venda, por código da ordem, por NF, por pagamento, por período (o padrão é o mês);
 - busca por CPF com ou sem pontuação, por IMEI, por ordem e por texto (cliente/produto);
 - Projeto Varejo destacado na linha, Sem NF marcada; paginação de 50;
-- SAP fora do ar mostra o aviso em vez de quebrar.
+- SAP fora do ar mostra o aviso em vez de quebrar;
+- Projeto Varejo: o que o mesmo CPF levou no mesmo dia (produtos da ZS103, serviços do Vivo GO com o número da
+  venda), destaque de quem não levou nada, recorte da loja.
 
 O MySQL do SAP vira um sqlite em memória com a mesma tabela (o SQL da tela roda nele). Nada sai para a rede.
 """
@@ -289,6 +291,63 @@ cs.get(URL + '?q=x1')
 antes_n = len(CONSULTAS)
 cs.get(URL + '?q=x1')
 t('a mesma tela de novo não volta ao SAP', len(CONSULTAS) == antes_n, (antes_n, len(CONSULTAS)))
+
+print('Projeto Varejo: o que o cliente levou junto no mesmo dia')
+from vendas.models import CompraVivoGo
+cache.clear()
+EXTRA = [
+    # mesmo CPF do ZLVV 2000000004 (Montserrat), mesmo dia: capa na Montserrat e chip na Glória; outro dia: fone
+    (200, '2000000040', 'ZFAN', 'E047', mes, '444.555.666-77', '', 'CAPA IPHONE 15', 120, 'COM NF'),
+    (201, '2000000041', 'ZLVC', 'E065', mes, '44455566677', '8955000000000000009', 'CHIP VIVO GLORIA', 10, 'COM NF'),
+    (202, '2000000042', 'ZFAN', 'E047', antes, '444.555.666-77', '', 'FONE OUTRO DIA', 300, 'COM NF'),
+]
+for n, ordem, tp, lj, dia, cpf, imei, mat, valor, nf in EXTRA:
+    BANCO.execute('INSERT INTO zs103_final VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                  (n, '2026-12-17 01:37:00', 'PEDRO REIS', cpf, ordem, 'PIX', tp, f'94{n:08d}', dia.isoformat(),
+                   '22000099', mat, imei, valor, 0, valor, lj, nf, 'VENDEDOR TESTE'))
+for chave, cpf, dia, item, venda, canc in (
+        ('s1', '44455566677', mes, 'VIVO CONTROLE 25GB', 'VG-9001', None),
+        ('s2', '44455566677', mes, 'SEGURO CELULAR', 'VG-9002', mes),
+        ('s3', '44455566677', antes, 'FIBRA 500MB', 'VG-9003', None),
+        ('s4', '77788899900', antes, 'VIVO PÓS 50GB', 'VG-9004', None),
+        ('s5', '44455566677', mes, '', 'VG-9005', None)):
+    CompraVivoGo.objects.create(chave=chave, tipo='S', cpf=cpf, data_venda=dia, item=item, id_venda=venda,
+                                data_cancelamento=canc, plano='PRE PAGO' if not item else '')
+CompraVivoGo.objects.create(chave='p1', tipo='P', cpf='44455566677', data_venda=mes, item='PRODUTO DO VIVO GO',
+                            id_venda='VG-8000')
+
+
+def detalhe(h, ordem):
+    m = re.search(r'<tr class="sv-junto[^"]*" data-junto-de="' + ordem + r'"[^>]*>(.*?)</tr>', h, re.S)
+    return m.group(0) if m else ''
+
+
+h = cs.get(URL + '?tipo=varejo').content.decode()
+d4, d7 = detalhe(h, '2000000004'), detalhe(h, '2000000007')
+t('linha do Projeto Varejo é clicável', len(re.findall(r'data-junto="\d', h)) == 2 and 'ver o dia do cliente' in h,
+  len(re.findall(r'data-junto="\d', h)))
+t('produtos do mesmo CPF no mesmo dia (de outras ordens e lojas)', 'CAPA IPHONE 15' in d4 and 'CHIP VIVO GLORIA' in d4
+  and 'FONE OUTRO DIA' not in d4 and 'IPHONE 15 VAREJO' not in d4, d4[:300])
+t('selo com o que levou', 'Levou junto: 2 produtos · 2 serviços' in h)
+t('serviço convertido do Vivo GO: nome e número da venda', 'VIVO CONTROLE 25GB' in d4 and 'venda nº VG-9001' in d4, re.sub(r'\s+', ' ', d4)[-900:])
+t('serviço sem nome (pré-pago) mostra o plano', 'PRE PAGO' in d4 and 'venda nº VG-9005' in d4 and '(sem nome)' not in d4)
+t('serviço cancelado aparece marcado e não conta', 'SEGURO CELULAR' in d4 and 'cancelado' in d4)
+t('serviço de outro dia e produto do Vivo GO ficam fora', 'FIBRA 500MB' not in d4 and 'PRODUTO DO VIVO GO' not in d4)
+t('cliente que não levou nada fica destacado', 'Não levou nada junto' in h and 'Não comprou nada junto.' in d7
+  and 'sv-junto nada' in h and 'VIVO PÓS 50GB' not in d7)
+t('com o filtro Projeto Varejo o detalhe já vem aberto', ' hidden' not in d4.split('>')[0])
+h = cs.get(URL + '?loja=E047').content.decode()
+t('na lista geral o detalhe vem fechado', ' hidden' in detalhe(h, '2000000004').split('>')[0])
+h = cg.get(URL + '?tipo=varejo').content.decode()
+d4 = detalhe(h, '2000000004')
+t('gerente só vê o que saiu pelas lojas dele', 'CAPA IPHONE 15' in d4 and 'CHIP VIVO GLORIA' not in d4
+  and 'Levou junto: 1 produto · 2 serviços' in h, d4[:300])
+CompraVivoGo.objects.all().delete()
+cache.clear()
+with _mock.patch.object(CompraVivoGo.objects, 'filter', side_effect=RuntimeError('sem espelho')):
+    h = cs.get(URL + '?tipo=varejo').content.decode()
+t('sem o espelho do Vivo GO os produtos continuam', 'CAPA IPHONE 15' in detalhe(h, '2000000004')
+  and 'Vivo GO indisponível agora.' in h)
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

@@ -59,6 +59,38 @@ Quem não vê a rede vê só a loja do setor principal. A regra mora em auditori
     html.dark .sv-tabela td { border-top-color:var(--tema-borda-suave); }
     html.dark .sv-tabela tbody tr:hover { background:var(--tema-superficie-2); }
     html.dark .sv-tabela tbody tr.sv-linha-varejo:hover { background:rgba(124,58,237,.22); }
+    /* Projeto Varejo: o que o cliente levou junto (17/12/2026) */
+    .sv-clicavel { cursor:pointer; }
+    .sv-clicavel:focus-visible { outline:2px solid #7C3AED; outline-offset:-2px; }
+    .sv-junto-selo { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:#ECFDF5; color:#047857; border:1px solid #A7F3D0; white-space:nowrap; }
+    .sv-junto-selo.nada { background:#FEF3C7; color:#B45309; border-color:#FCD34D; animation:svPulsa 2s ease-in-out infinite; }
+    @keyframes svPulsa { 50% { box-shadow:0 0 0 4px rgba(245,158,11,.25); } }
+    .sv-junto-abre { color:#7C3AED; font-weight:600; white-space:nowrap; }
+    .sv-junto-abre i { transition:transform .2s; }
+    tr[aria-expanded="true"] .sv-junto-abre i { transform:rotate(180deg); }
+    .sv-tabela tbody tr.sv-junto, .sv-tabela tbody tr.sv-junto:hover { background:#FAF5FF; }
+    .sv-tabela tr.sv-junto > td { border-top:0; padding-top:0; }
+    .sv-rolagem { container-type:inline-size; }
+    .sv-junto-caixa { position:sticky; left:12px; box-sizing:border-box; max-width:calc(100cqw - 24px); border:1px solid #DDD6FE; border-left:4px solid #7C3AED; border-radius:12px; padding:12px 14px; background:#fff; }
+    .sv-junto.nada .sv-junto-caixa { border-color:#FCD34D; border-left-color:#F59E0B; }
+    .sv-junto-tit { font-size:12px; font-weight:800; color:#6D28D9; margin-bottom:8px; display:flex; gap:6px; align-items:center; }
+    .sv-junto-nada { background:#FEF3C7; color:#92400E; border-radius:9px; padding:8px 11px; font-size:12.5px; margin-bottom:10px; display:flex; gap:8px; align-items:flex-start; }
+    .sv-junto-grade { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; }
+    .sv-junto-sub { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.03em; color:#6B7280; margin-bottom:6px; display:flex; gap:6px; align-items:center; }
+    .sv-junto-item { display:flex; gap:8px; align-items:center; padding:6px 0; border-top:1px dashed #E5E7EB; font-size:12.5px; }
+    .sv-junto-item:first-of-type { border-top:0; }
+    .sv-junto-item b { display:block; font-weight:600; color:#1F2937; overflow-wrap:anywhere; }
+    .sv-junto-item small { display:block; font-size:11px; color:#6B7280; overflow-wrap:anywhere; }
+    .sv-junto-item.cancelado { opacity:.6; } .sv-junto-item.cancelado b { text-decoration:line-through; }
+    .sv-junto-ok { color:#059669; } .sv-junto-item.cancelado .sv-junto-ok { color:#9CA3AF; }
+    .sv-junto-vazio { font-size:12px; color:#9CA3AF; }
+    html.dark .sv-junto-selo { background:rgba(16,185,129,.14); color:#6EE7B7; border-color:rgba(16,185,129,.35); }
+    html.dark .sv-junto-selo.nada { background:rgba(245,158,11,.16); color:#FCD34D; border-color:rgba(245,158,11,.4); }
+    html.dark .sv-junto-abre { color:#C4B5FD; }
+    html.dark .sv-tabela tbody tr.sv-junto, html.dark .sv-tabela tbody tr.sv-junto:hover { background:rgba(124,58,237,.08); }
+    html.dark .sv-junto-caixa { background:var(--tema-superficie, #1b2233); border-color:rgba(124,58,237,.4); }
+    html.dark .sv-junto-tit { color:#C4B5FD; } html.dark .sv-junto-nada { background:rgba(245,158,11,.14); color:#FCD34D; }
+    html.dark .sv-junto-item { border-top-color:var(--tema-borda-suave); } html.dark .sv-junto-item b { color:var(--tema-texto, #e6e9f2); }
 </style>
 
 {% if so_da_loja %}
@@ -170,7 +202,7 @@ Quem não vê a rede vê só a loja do setor principal. A regra mora em auditori
         </p>
     </div>
     {% if linhas %}
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto sv-rolagem">
     <table class="sv-tabela w-full" id="svTabela">
         <thead><tr>
             <th>Data</th><th>Tipo</th><th>Ordem / Nota</th><th>Loja</th><th>CPF / CNPJ</th><th>Produto</th>
@@ -178,13 +210,15 @@ Quem não vê a rede vê só a loja do setor principal. A regra mora em auditori
         </tr></thead>
         <tbody>
         {% for l in linhas %}
-        <tr class="{% if l.categoria == 'varejo' %}sv-linha-varejo{% endif %}{% if l.sem_nf %} sv-linha-semnf{% endif %}" data-ordem="{{ l.ordem }}" data-categoria="{{ l.categoria }}">
+        <tr class="{% if l.categoria == 'varejo' %}sv-linha-varejo{% endif %}{% if l.junto %} sv-clicavel{% endif %}{% if l.sem_nf %} sv-linha-semnf{% endif %}" data-ordem="{{ l.ordem }}" data-categoria="{{ l.categoria }}"{% if l.junto %} data-junto="{{ l.ordem }}" tabindex="0" title="Ver o que o cliente levou junto no mesmo dia" aria-expanded="{% if varejo_aberto %}true{% else %}false{% endif %}"{% endif %}>
             <td class="tabular whitespace-nowrap">{{ l.data|date:"d/m/Y" }}</td>
             <td>
                 <div class="flex flex-col gap-1 items-start">
                     <span class="sv-chip sv-chip-{{ l.categoria }}">{% if l.categoria == 'varejo' %}<i class="fas fa-star" aria-hidden="true"></i>PROJETO VAREJO{% else %}{{ l.categoria_rotulo }}{% endif %}</span>
                     <span class="text-[11px] text-gray-400 tabular">{{ l.tipo|default:"sem código" }}</span>
                     {% if l.sem_nf %}<span class="sv-chip sv-chip-semnf"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>Sem NF</span>{% endif %}
+                    {% if l.junto %}{% if l.junto.nada %}<span class="sv-junto-selo nada"><i class="fas fa-circle-exclamation" aria-hidden="true"></i>Não levou nada junto</span>{% else %}<span class="sv-junto-selo"><i class="fas fa-bag-shopping" aria-hidden="true"></i>Levou junto: {% if l.junto.n_produtos %}{{ l.junto.n_produtos }} produto{{ l.junto.n_produtos|pluralize }}{% endif %}{% if l.junto.n_produtos and l.junto.n_servicos %} · {% endif %}{% if l.junto.n_servicos %}{{ l.junto.n_servicos }} serviço{{ l.junto.n_servicos|pluralize }}{% endif %}</span>{% endif %}
+                    <span class="sv-junto-abre text-[11px]"><i class="fas fa-chevron-down" aria-hidden="true"></i> ver o dia do cliente</span>{% endif %}
                 </div>
             </td>
             <td class="tabular whitespace-nowrap"><span class="font-semibold text-gray-800">{{ l.ordem|default:"—" }}</span><br><span class="text-[11px] text-gray-500">NF {{ l.nota|default:"—" }}</span></td>
@@ -196,6 +230,28 @@ Quem não vê a rede vê só a loja do setor principal. A regra mora em auditori
             <td class="text-[12px]">{{ l.pagamento|default:"—" }}</td>
             <td class="text-[12px]">{{ l.vendedor|default:"—" }}</td>
         </tr>
+        {% if l.junto_fim %}{% with j=l.junto %}
+        <tr class="sv-junto{% if j.nada %} nada{% endif %}" data-junto-de="{{ l.ordem }}"{% if not varejo_aberto %} hidden{% endif %}>
+            <td colspan="10">
+                <div class="sv-junto-caixa">
+                    <p class="sv-junto-tit"><i class="fas fa-star" aria-hidden="true"></i>Projeto Varejo · ordem {{ l.ordem }} · o que o cliente ({{ l.cpf }}) levou em {{ j.dia|date:"d/m/Y" }}</p>
+                    {% if j.nada %}<p class="sv-junto-nada"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><b>Não comprou nada junto.</b> Nenhum outro produto na ZS103 nem serviço no Vivo GO com esse CPF no mesmo dia{% if so_da_loja %} (nas lojas que você vê){% endif %}.</p>{% endif %}
+                    <div class="sv-junto-grade">
+                        <div>
+                            <p class="sv-junto-sub"><i class="fas fa-box" aria-hidden="true"></i>Produtos no mesmo dia (ZS103){% if j.n_produtos %} · {{ j.valor_produtos|brl_zero }}{% endif %}</p>
+                            {% for p in j.produtos %}<div class="sv-junto-item"><span class="sv-chip sv-chip-{{ p.categoria }}">{{ p.categoria_rotulo }}</span><span class="flex-1 min-w-0"><b>{{ p.material|default:"—" }}</b><small>ordem {{ p.ordem }}{% if p.imei %} · {{ p.imei }}{% endif %} · {{ p.loja }}</small></span><span class="tabular font-semibold whitespace-nowrap">{{ p.valor|brl_zero }}</span></div>
+                            {% empty %}<p class="sv-junto-vazio">Nenhum outro produto.</p>{% endfor %}
+                        </div>
+                        <div>
+                            <p class="sv-junto-sub"><i class="fas fa-signal" aria-hidden="true"></i>Serviço convertido (Vivo GO)</p>
+                            {% for s in j.servicos %}<div class="sv-junto-item{% if s.cancelado %} cancelado{% endif %}"><span class="sv-junto-ok"><i class="fas {% if s.cancelado %}fa-ban{% else %}fa-circle-check{% endif %}" aria-hidden="true"></i></span><span class="flex-1 min-w-0"><b>{{ s.servico }}</b><small>venda nº {{ s.venda }}{% if s.cancelado %} · cancelado{% endif %}</small></span></div>
+                            {% empty %}<p class="sv-junto-vazio">{% if j.sem_vivogo %}Vivo GO indisponível agora.{% else %}Nenhum serviço convertido.{% endif %}</p>{% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </td>
+        </tr>
+        {% endwith %}{% endif %}
         {% endfor %}
         </tbody>
     </table>
@@ -214,4 +270,24 @@ Quem não vê a rede vê só a loja do setor principal. A regra mora em auditori
     {% endif %}
 </div>
 {% endif %}
+<script>
+/* Projeto Varejo: clicar na linha abre/fecha o que o cliente levou junto no mesmo dia (17/12/2026). */
+(() => {
+  const tab = document.getElementById("svTabela");
+  if (!tab) return;
+  function alternar(tr) {
+    const ordem = tr.dataset.junto, abrir = tr.getAttribute("aria-expanded") !== "true";
+    tab.querySelectorAll(`tr[data-junto="${CSS.escape(ordem)}"]`).forEach(t => t.setAttribute("aria-expanded", abrir));
+    tab.querySelectorAll(`tr[data-junto-de="${CSS.escape(ordem)}"]`).forEach(t => { t.hidden = !abrir; });
+  }
+  tab.addEventListener("click", e => {
+    const tr = e.target.closest("tr[data-junto]");
+    if (tr && !e.target.closest("a, button")) alternar(tr);
+  });
+  tab.addEventListener("keydown", e => {
+    const tr = e.target.closest("tr[data-junto]");
+    if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); alternar(tr); }
+  });
+})();
+</script>
 {% endblock %}

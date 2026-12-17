@@ -9,6 +9,20 @@ from .mysql import SapIndisponivel
 from .permissions import pode_escolher_gestores, so_estoque
 
 
+def _junto(linhas, escritorios):
+    """Projeto Varejo (17/12/2026): em cada linha ZLVV, o que o mesmo CPF levou no mesmo dia (produtos da ZS103 e
+    serviços do Vivo GO). O detalhe vai depois do último item da ordem na página."""
+    linhas[:] = [dict(l) for l in linhas]   # a lista vem do cache: não marcar o objeto guardado
+    junto = vs.junto_do_varejo(linhas, escritorios)
+    ultimo = {}
+    for i, l in enumerate(linhas):
+        if l['ordem'] in junto:
+            l['junto'] = junto[l['ordem']]
+            ultimo[l['ordem']] = i
+    for i in ultimo.values():
+        linhas[i]['junto_fim'] = True
+
+
 @login_required
 def vendas(request):
     escritorios, loja_do_usuario = vs.escopo(request.user)
@@ -34,6 +48,7 @@ def vendas(request):
             ctx['opcoes'] = vs.opcoes()
             ctx['dash'] = vs.painel(filtros, escritorios)
             ctx['linhas'], ctx['total'] = vs.itens(filtros, escritorios, pagina)
+            _junto(ctx['linhas'], escritorios)
         except SapIndisponivel as exc:
             ctx['erro'] = str(exc)
 
@@ -53,5 +68,6 @@ def vendas(request):
         'primeiro_item': (pagina - 1) * vs.POR_PAGINA + 1 if ctx['total'] else 0,
         'ultimo_item': min(pagina * vs.POR_PAGINA, ctx['total']),
         'tem_filtro': any(base.get(k) for k in ('q', 'tipo', 'loja', 'nf', 'pagamento')),
+        'varejo_aberto': filtros['tipo'] in ('varejo', 'ZLVV'),
     })
     return render(request, 'auditoria_sap/vendas.html', ctx)

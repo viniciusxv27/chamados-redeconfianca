@@ -291,3 +291,88 @@ def opcoes():
         valor = _buscar()
         cache.set(chave, valor, 600)
     return valor
+
+
+# ---------------------------------------------------------------------------
+# Projeto Varejo: o que o cliente levou junto (17/12/2026)
+# ---------------------------------------------------------------------------
+# Pedido: "Quando clicar no projeto varejo: identificar pelo cpf do cliente todos os possíveis produtos que o cliente
+# levou junto, pegar as vendas no mesmo dia dele e caso não tenha comprado nada, destacar isso. Pode colocar indicação
+# de serviço convertido também. Puxando do vivo go, só o nome do serviço e o número da venda".
+#
+# - Produtos: os outros itens da ZS103 com o mesmo CPF/CNPJ no mesmo dia de faturamento (de outra ordem; os itens da
+#   própria ordem ZLVV são o Projeto Varejo). Quem vê só a loja vê só o que saiu pelas lojas dele.
+# - Serviços: as vendas de serviço do Vivo GO do mesmo CPF no mesmo dia (``vendas.CompraVivoGo``, o espelho que o
+#   portal lê do MySQL do Vivo GO a cada 5 min — a view de lá não tem índice e buscar um CPF varre tudo). Só o nome do
+#   serviço (sem nome no Vivo GO — o pré-pago — vale o plano) e o número da venda; serviço cancelado sai marcado.
+_CPF_SQL = "REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(cnpj_cpf, ''), '.', ''), '-', ''), '/', ''), ' ', '')"
+
+
+def _so_digitos(valor):
+    return re.sub(r'\D', '', str(valor or ''))
+
+
+def _dia(valor):
+    if isinstance(valor, str):
+        valor = _data(valor[:10])
+    if hasattr(valor, 'date') and callable(valor.date):
+        valor = valor.date()
+    return valor
+
+
+def junto_do_varejo(linhas, escritorios):
+    """{ordem ZLVV: {'produtos': [...], 'servicos': [...], 'nada': bool, 'cpf': ..., 'dia': ...}} das linhas da página."""
+    alvos = {}
+    for l in linhas:
+        cpf, dia = _so_digitos(l.get('cpf')), _dia(l.get('data'))
+        if l.get('categoria') == 'varejo' and l.get('ordem') and cpf and dia:
+            alvos[l['ordem']] = (cpf, dia)
+    if not alvos:
+        return {}
+
+    def _buscar():
+        pares = sorted(set(alvos.values()))
+        dias = sorted({d for _c, d in pares})
+        cpfs = sorted({c for c, _d in pares})
+        cond = [f'dt_fatura IN ({",".join(["%s"] * len(dias))})', f'{_CPF_SQL} IN ({",".join(["%s"] * len(cpfs))})']
+        par = list(dias) + cpfs
+        if escritorios is not None:
+            if not escritorios:
+                return {}
+            cond.append('escr_vend IN (' + ','.join(['%s'] * len(escritorios)) + ')')
+            par += list(escritorios)
+        brutos = mysql._consultar(
+            f"SELECT id, dt_fatura, doc_vendas, num_fat, tp_fat, status_nf, escr_vend, cliente, cnpj_cpf, "
+            f"desc_material, cod_mat, hexadecimal, valor_bruto, desconto, vl_faturado, forma_pagamento, vendedor "
+            f"FROM {TABELA} WHERE {' AND '.join(cond)} ORDER BY dt_fatura, doc_vendas, id", par)
+        do_par = {}
+        for r in brutos:
+            l = _linha(r)
+            do_par.setdefault((_so_digitos(l['cpf']), _dia(l['data'])), []).append(l)
+        servicos = {}
+        try:
+            from vendas.models import CompraVivoGo
+            for s in (CompraVivoGo.objects.filter(tipo='S', cpf__in=cpfs, data_venda__in=dias)
+                      .order_by('id_venda', 'item').values('cpf', 'data_venda', 'item', 'plano', 'pilar', 'id_venda',
+                                                                   'data_cancelamento')):
+                chave = (s['cpf'], s['data_venda'])
+                lista = servicos.setdefault(chave, [])
+                # o pré-pago vem sem SERVICO no Vivo GO: vale o plano
+                item = {'servico': s['item'] or s['plano'] or s['pilar'] or '(sem nome)',
+                        'venda': s['id_venda'] or '—', 'cancelado': bool(s['data_cancelamento'])}
+                if item not in lista:
+                    lista.append(item)
+        except Exception:  # noqa: BLE001 — sem o espelho do Vivo GO, os produtos continuam aparecendo
+            servicos = None
+        saida = {}
+        for ordem, (cpf, dia) in alvos.items():
+            produtos = [p for p in do_par.get((cpf, dia), []) if p['ordem'] != ordem]
+            serv = (servicos or {}).get((cpf, dia), [])
+            ativos = [s for s in serv if not s['cancelado']]
+            saida[ordem] = {'produtos': produtos, 'servicos': serv, 'sem_vivogo': servicos is None,
+                            'n_produtos': len(produtos), 'n_servicos': len(ativos),
+                            'valor_produtos': sum((p['valor'] or 0) for p in produtos),
+                            'nada': not produtos and not ativos, 'cpf': cpf, 'dia': dia}
+        return saida
+
+    return _no_cache(_chave_cache('varejo', sorted(alvos.items()), escritorios), _buscar)
