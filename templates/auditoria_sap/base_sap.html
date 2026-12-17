@@ -142,6 +142,10 @@
             <a href="{% url 'auditoria_sap:renova' %}" class="sap-tab mm-item{% if aba == 'renova' %} sap-tab-active mm-ativo" aria-current="page{% endif %}"><i class="fas fa-recycle"></i><span>Visão Renova</span></a>
         </div></div>
         {% endif %}
+        {% comment %}Todas as vendas (17/12/2026): todo mundo entra; quem não vê a rede só vê a própria loja.{% endcomment %}
+        <div class="mm-grupo"><span class="mm-rotulo">Vendas</span><div class="mm-itens">
+            <a href="{% url 'auditoria_sap:vendas' %}" class="sap-tab mm-item{% if aba == 'vendas' %} sap-tab-active mm-ativo" aria-current="page{% endif %}"><i class="fas fa-receipt"></i><span>Todas as vendas</span></a>
+        </div></div>
         <div class="mm-grupo"><span class="mm-rotulo">Estoque</span><div class="mm-itens">
             <a href="{% url 'auditoria_sap:estoque' %}" class="sap-tab mm-item{% if aba == 'estoque' %} sap-tab-active mm-ativo" aria-current="page{% endif %}"><i class="fas fa-warehouse"></i><span>Estoque</span></a>
             {% if request.user|ve_estoque_lp %}

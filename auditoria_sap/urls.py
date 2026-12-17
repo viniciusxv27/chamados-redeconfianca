@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_automacao, views_estoque
+from . import views, views_automacao, views_estoque, views_vendas
 
 app_name = 'auditoria_sap'
 
@@ -23,6 +23,8 @@ urlpatterns = [
     path('estoque-lp/unidades/', views_estoque.estoque_lp_unidades, name='estoque_lp_unidades'),
     path('estoque-lp/produto/', views_estoque.estoque_lp_produto, name='estoque_lp_produto'),
     path('estoque-lp/sugestoes/', views_estoque.estoque_lp_sugestoes, name='estoque_lp_sugestoes'),
+    # Todas as vendas (17/12/2026): a ZS103 item a item; a loja vê só a dela.
+    path('vendas/', views_vendas.vendas, name='vendas'),
     path('renova/', views.renova, name='renova'),
     path('renova/<int:venda_id>/marcar/', views.renova_marcar, name='renova_marcar'),
     path('renova/configurar/', views.renova_config, name='renova_config'),

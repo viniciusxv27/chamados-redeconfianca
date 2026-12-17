@@ -1,0 +1,217 @@
+{% extends 'auditoria_sap/base_sap.html' %}
+{% load caixa_tags %}
+{% comment %}
+Todas as vendas (17/12/2026): a ZS103 do SAP item a item, com o mini dash por tipo de ordem no topo.
+ZVNB = Renova, ZLVC = Manual, ZLVV = Projeto Varejo (em roxo, destacado), o resto = venda normal.
+Quem não vê a rede vê só a loja do setor principal. A regra mora em auditoria_sap/vendas_sap.py.
+{% endcomment %}
+
+{% block sap_titulo %}Todas as vendas · Visão SAP{% endblock %}
+{% block sap_cabecalho %}Todas as vendas{% endblock %}
+{% block sap_subtitulo %}Vendas faturadas no SAP (ZS103), item a item{% endblock %}
+
+{% block sap_acoes %}
+<div class="text-right">
+    <p class="text-[11px] text-gray-400">Última carga da ZS103</p>
+    <p class="text-xs font-medium text-gray-600">{% if opcoes.ultima_carga %}{{ opcoes.ultima_carga|date:"d/m/Y H:i" }}{% else %}—{% endif %}</p>
+</div>
+{% endblock %}
+
+{% block sap_conteudo %}
+<style>
+    .sv-cartao { display:block; padding:.85rem 1rem; border-radius:1rem; border:1px solid #E9EDF2; background:#fff;
+                 transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease; position:relative; }
+    .sv-cartao:hover { box-shadow:0 4px 14px rgba(16,24,40,.08); transform:translateY(-1px); }
+    .sv-cartao.on { border-color:currentColor; box-shadow:0 0 0 2px currentColor inset; }
+    .sv-num { font-size:1.6rem; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
+    .sv-total   { color:#0369A1; }
+    .sv-normal  { color:#475569; }
+    .sv-manual  { color:#B45309; }
+    .sv-renova  { color:#047857; }
+    .sv-varejo  { color:#6D28D9; background:linear-gradient(135deg,#F5F3FF 0%,#EDE9FE 100%); border-color:#DDD6FE; }
+    .sv-semnf   { color:#B91C1C; }
+    .sv-chip { display:inline-flex; align-items:center; gap:.3rem; padding:.1rem .5rem; border-radius:999px;
+               font-size:11px; font-weight:700; line-height:1.4; white-space:nowrap; }
+    .sv-chip-normal { background:#F1F5F9; color:#475569; }
+    .sv-chip-manual { background:#FEF3C7; color:#92400E; }
+    .sv-chip-renova { background:#D1FAE5; color:#065F46; }
+    .sv-chip-varejo { background:#7C3AED; color:#fff; letter-spacing:.02em; }
+    .sv-chip-semnf  { background:#FEE2E2; color:#991B1B; }
+    .sv-linha-varejo { background:#F5F3FF; box-shadow:inset 4px 0 0 #7C3AED; }
+    .sv-linha-semnf  { box-shadow:inset 4px 0 0 #DC2626; }
+    .sv-linha-varejo.sv-linha-semnf { box-shadow:inset 4px 0 0 #7C3AED, inset 8px 0 0 #DC2626; }
+    .sv-tabela th { font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:#94A3B8; font-weight:600;
+                    text-align:left; padding:.55rem .6rem; white-space:nowrap; }
+    .sv-tabela td { padding:.55rem .6rem; font-size:12.5px; vertical-align:top; border-top:1px solid #F1F5F9; }
+    .sv-tabela tbody tr:hover { background:#F8FAFC; }
+    .sv-tabela tbody tr.sv-linha-varejo:hover { background:#EDE9FE; }
+    html.dark .sv-cartao { background:var(--tema-superficie); border-color:var(--tema-borda); }
+    html.dark .sv-total  { color:#7DD3FC; } html.dark .sv-normal { color:#CBD5E1; }
+    html.dark .sv-manual { color:#FBBF24; } html.dark .sv-renova { color:#6EE7B7; }
+    html.dark .sv-semnf  { color:#FCA5A5; }
+    html.dark .sv-varejo { color:#C4B5FD; background:linear-gradient(135deg,rgba(124,58,237,.22) 0%,rgba(124,58,237,.12) 100%);
+                           border-color:rgba(167,139,250,.45); }
+    html.dark .sv-chip-normal { background:rgba(148,163,184,.16); color:#CBD5E1; }
+    html.dark .sv-chip-manual { background:rgba(245,158,11,.16); color:#FBBF24; }
+    html.dark .sv-chip-renova { background:rgba(16,185,129,.16); color:#6EE7B7; }
+    html.dark .sv-chip-semnf  { background:rgba(239,68,68,.18); color:#FCA5A5; }
+    html.dark .sv-linha-varejo { background:rgba(124,58,237,.14); }
+    html.dark .sv-tabela td { border-top-color:var(--tema-borda-suave); }
+    html.dark .sv-tabela tbody tr:hover { background:var(--tema-superficie-2); }
+    html.dark .sv-tabela tbody tr.sv-linha-varejo:hover { background:rgba(124,58,237,.22); }
+</style>
+
+{% if so_da_loja %}
+<p class="inline-flex items-center gap-1.5 mb-3 px-2.5 py-1 rounded-full bg-sky-50 border border-sky-100 text-xs font-medium text-sky-700">
+    <i class="fas fa-store" aria-hidden="true"></i>{% if sem_loja %}Seu cadastro não tem uma loja: não há vendas para mostrar{% else %}Só a sua loja: {{ loja_do_usuario }}{% endif %}
+</p>
+{% endif %}
+
+{% if erro %}
+<div class="sap-card p-4 mb-4 border-red-200 text-sm text-red-700" role="alert">
+    <i class="fas fa-triangle-exclamation mr-1.5" aria-hidden="true"></i>Não deu para ler o SAP agora: {{ erro }}
+</div>
+{% endif %}
+
+{% if dash %}
+<section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 mb-4" aria-label="Resumo das vendas" id="svDash">
+    <a href="?{{ query_sem_tipo }}" class="sv-cartao sv-total{% if not filtros.tipo and not filtros.nf %} on{% endif %}">
+        <p class="sap-rotulo"><i class="fas fa-receipt mr-1" aria-hidden="true"></i>Todas as vendas</p>
+        <p class="sv-num">{{ dash.vendas }}</p>
+        <p class="text-[11px] text-gray-500 tabular">{{ dash.itens }} ite{{ dash.itens|pluralize:"m,ns" }} · {{ dash.valor|brl_zero }}</p>
+    </a>
+    {% for c in dash.cartoes %}
+    <a href="?{{ query_sem_tipo }}&amp;tipo={{ c.chave }}" class="sv-cartao sv-{{ c.chave }}{% if filtros.tipo == c.chave %} on{% endif %}" data-categoria="{{ c.chave }}">
+        <p class="sap-rotulo">{% if c.chave == 'varejo' %}<i class="fas fa-star mr-1" aria-hidden="true"></i>{% elif c.chave == 'renova' %}<i class="fas fa-recycle mr-1" aria-hidden="true"></i>{% elif c.chave == 'manual' %}<i class="fas fa-hand mr-1" aria-hidden="true"></i>{% else %}<i class="fas fa-cart-shopping mr-1" aria-hidden="true"></i>{% endif %}{{ c.rotulo }} <span class="normal-case">({{ c.codigos }})</span></p>
+        <p class="sv-num">{{ c.vendas }}</p>
+        <p class="text-[11px] text-gray-500 tabular">{{ c.itens }} ite{{ c.itens|pluralize:"m,ns" }} · {{ c.valor|brl_zero }}</p>
+    </a>
+    {% endfor %}
+    <a href="?{{ query_sem_tipo }}&amp;nf=sem" class="sv-cartao sv-semnf{% if filtros.nf == 'sem' %} on{% endif %}" data-categoria="sem_nf">
+        <p class="sap-rotulo"><i class="fas fa-triangle-exclamation mr-1" aria-hidden="true"></i>Sem NF</p>
+        <p class="sv-num">{{ dash.sem_nf }}</p>
+        <p class="text-[11px] text-gray-500 tabular">{{ dash.valor_sem_nf|brl_zero }}</p>
+    </a>
+</section>
+{% endif %}
+
+<form method="get" class="sap-card p-3 sm:p-4 mb-4" id="svFiltros">
+    <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 items-end">
+        <div class="col-span-2 xl:col-span-2">
+            <label class="sap-rotulo block mb-1" for="svBusca">Buscar</label>
+            <div class="relative">
+                <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs" aria-hidden="true"></i>
+                <input type="search" name="q" id="svBusca" value="{{ filtros.q }}" placeholder="CPF, IMEI, nota, ordem, produto, vendedor…"
+                       class="w-full border border-gray-200 rounded-lg pl-8 pr-3 py-1.5 text-sm focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-100">
+            </div>
+        </div>
+        <div>
+            <label class="sap-rotulo block mb-1" for="svDe">De</label>
+            <input type="date" name="de" id="svDe" value="{{ filtros.de|date:'Y-m-d' }}" class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+        </div>
+        <div>
+            <label class="sap-rotulo block mb-1" for="svAte">Até</label>
+            <input type="date" name="ate" id="svAte" value="{{ filtros.ate|date:'Y-m-d' }}" class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+        </div>
+        <div>
+            <label class="sap-rotulo block mb-1" for="svTipo">Ordem (ZS103)</label>
+            <select name="tipo" id="svTipo" class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+                <option value="">Todas</option>
+                <optgroup label="Tipo de venda">
+                    {% for chave, rotulo in categorias %}<option value="{{ chave }}" {% if filtros.tipo == chave %}selected{% endif %}>{{ rotulo }}</option>{% endfor %}
+                </optgroup>
+                <optgroup label="Código da ordem">
+                    {% for t in opcoes.tipos %}<option value="{{ t }}" {% if filtros.tipo == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+                    <option value="SEM" {% if filtros.tipo == 'SEM' %}selected{% endif %}>(sem código)</option>
+                </optgroup>
+            </select>
+        </div>
+        <div>
+            <label class="sap-rotulo block mb-1" for="svNf">Nota fiscal</label>
+            <select name="nf" id="svNf" class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+                <option value="">Todas</option>
+                <option value="sem" {% if filtros.nf == 'sem' %}selected{% endif %}>Sem NF</option>
+                <option value="com" {% if filtros.nf == 'com' %}selected{% endif %}>Com NF</option>
+            </select>
+        </div>
+        <div>
+            <label class="sap-rotulo block mb-1" for="svPagamento">Pagamento</label>
+            <select name="pagamento" id="svPagamento" class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+                <option value="">Todos</option>
+                {% for p in opcoes.pagamentos %}<option value="{{ p }}" {% if filtros.pagamento == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="sap-rotulo block mb-1" for="svLoja">Loja</label>
+            {% if ve_a_rede %}
+            <select name="loja" id="svLoja" class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm bg-white">
+                <option value="">Todas</option>
+                {% for codigo, nome in lojas %}<option value="{{ codigo }}" {% if filtros.loja == codigo %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+            </select>
+            {% else %}
+            <p class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-gray-700 bg-gray-50 truncate" title="Você vê só a loja do seu cadastro">{{ loja_do_usuario|default:"—" }}</p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="flex items-center gap-2 mt-3 flex-wrap">
+        <button type="submit" class="px-4 py-1.5 bg-sky-600 text-white rounded-lg text-sm font-semibold hover:bg-sky-700"><i class="fas fa-filter mr-1.5" aria-hidden="true"></i>Filtrar</button>
+        {% if tem_filtro %}<a href="?de={{ filtros.de|date:'Y-m-d' }}&amp;ate={{ filtros.ate|date:'Y-m-d' }}" class="px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Limpar filtros</a>{% endif %}
+        <span class="text-xs text-gray-500 ml-auto">Período em branco = desde o início da ZS103 (junho/2026).</span>
+    </div>
+</form>
+
+{% if not erro and not sem_loja %}
+<div class="sap-card overflow-hidden">
+    <div class="px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap border-b border-gray-100">
+        <p class="text-sm text-gray-600 tabular">{% if total %}Itens {{ primeiro_item }}–{{ ultimo_item }} de {{ total }}{% else %}Nenhuma venda neste filtro{% endif %}</p>
+        <p class="text-[11px] text-gray-500 flex items-center gap-2 flex-wrap">
+            <span class="sv-chip sv-chip-varejo">PROJETO VAREJO</span><span class="sv-chip sv-chip-renova">Renova</span>
+            <span class="sv-chip sv-chip-manual">Manual</span><span class="sv-chip sv-chip-semnf">Sem NF</span>
+        </p>
+    </div>
+    {% if linhas %}
+    <div class="overflow-x-auto">
+    <table class="sv-tabela w-full" id="svTabela">
+        <thead><tr>
+            <th>Data</th><th>Tipo</th><th>Ordem / Nota</th><th>Loja</th><th>CPF / CNPJ</th><th>Produto</th>
+            <th>IMEI / Serial</th><th class="text-right">Valor</th><th>Pagamento</th><th>Vendedor</th>
+        </tr></thead>
+        <tbody>
+        {% for l in linhas %}
+        <tr class="{% if l.categoria == 'varejo' %}sv-linha-varejo{% endif %}{% if l.sem_nf %} sv-linha-semnf{% endif %}" data-ordem="{{ l.ordem }}" data-categoria="{{ l.categoria }}">
+            <td class="tabular whitespace-nowrap">{{ l.data|date:"d/m/Y" }}</td>
+            <td>
+                <div class="flex flex-col gap-1 items-start">
+                    <span class="sv-chip sv-chip-{{ l.categoria }}">{% if l.categoria == 'varejo' %}<i class="fas fa-star" aria-hidden="true"></i>PROJETO VAREJO{% else %}{{ l.categoria_rotulo }}{% endif %}</span>
+                    <span class="text-[11px] text-gray-400 tabular">{{ l.tipo|default:"sem código" }}</span>
+                    {% if l.sem_nf %}<span class="sv-chip sv-chip-semnf"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>Sem NF</span>{% endif %}
+                </div>
+            </td>
+            <td class="tabular whitespace-nowrap"><span class="font-semibold text-gray-800">{{ l.ordem|default:"—" }}</span><br><span class="text-[11px] text-gray-500">NF {{ l.nota|default:"—" }}</span></td>
+            <td class="whitespace-nowrap">{{ l.loja }}<br><span class="text-[11px] text-gray-400">{{ l.escritorio }}</span></td>
+            <td class="whitespace-nowrap"><span class="text-gray-800 tabular">{{ l.cpf|default:"—" }}</span>{% if l.cliente %}<br><span class="text-[11px] text-gray-400 tabular" title="Código do cliente no SAP">cód. {{ l.cliente }}</span>{% endif %}</td>
+            <td class="min-w-[12rem]">{{ l.material|default:"—" }}<br><span class="text-[11px] text-gray-400 tabular">{{ l.cod_mat }}</span></td>
+            <td class="tabular text-[12px] break-all">{{ l.imei|default:"—" }}</td>
+            <td class="text-right tabular whitespace-nowrap"><span class="font-semibold">{{ l.valor|brl_zero }}</span>{% if l.desconto %}<br><span class="text-[11px] text-gray-400">desc. {{ l.desconto|brl_zero }}</span>{% endif %}</td>
+            <td class="text-[12px]">{{ l.pagamento|default:"—" }}</td>
+            <td class="text-[12px]">{{ l.vendedor|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+    {% if paginas > 1 %}
+    <div class="px-4 py-3 flex items-center justify-between gap-2 border-t border-gray-100 flex-wrap">
+        <p class="text-sm text-gray-500">Página {{ pagina }} de {{ paginas }}</p>
+        <div class="flex gap-1.5">
+            {% if anterior %}<a href="?{{ qs_filtros }}&amp;pagina=1" class="px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">«</a>
+            <a href="?{{ qs_filtros }}&amp;pagina={{ anterior }}" class="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">Anterior</a>{% endif %}
+            {% if proxima %}<a href="?{{ qs_filtros }}&amp;pagina={{ proxima }}" class="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">Próxima</a>
+            <a href="?{{ qs_filtros }}&amp;pagina={{ paginas }}" class="px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50">»</a>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
