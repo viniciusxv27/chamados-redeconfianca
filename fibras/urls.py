@@ -26,6 +26,7 @@ urlpatterns = [
     path('validacao/api/baixar/', views.validacao_baixar, name='validacao_baixar'),
     path('export/excel/', views.export_excel, name='export_excel'),
     path('export/canceladas-csv/', views.export_canceladas_csv, name='export_canceladas_csv'),
+    path('export/todas/', views.export_todas, name='export_todas'),
     path('<int:pk>/', views.detail, name='detail'),
     path('<int:pk>/status/', views.change_status_view, name='change_status'),
     path('<int:pk>/status/ajax/', views.change_status_ajax, name='change_status_ajax'),

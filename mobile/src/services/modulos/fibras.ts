@@ -302,7 +302,7 @@ export const fibras = {
     const { data } = await api.get<RelatorioFibras>('/m/fibras/relatorio/', { params: { de: de ?? '', ate: ate ?? '' }, timeout: 60000 });
     return data;
   },
-  async linkExportacao(params: { tipo: 'excel' | 'canceladas' | 'validacao'; de?: string; ate?: string; status?: string; o?: string }) {
+  async linkExportacao(params: { tipo: 'excel' | 'canceladas' | 'todas' | 'validacao'; de?: string; ate?: string; status?: string; o?: string }) {
     const { data } = await api.get<{ url: string; nome: string }>('/m/fibras/exportar/', { params });
     return data;
   },

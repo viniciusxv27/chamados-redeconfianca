@@ -536,6 +536,7 @@ EXPORTACOES = {
     # tipo: (view, permissão da web)
     'excel': ('export_excel', 'exportar'),
     'canceladas': ('export_canceladas_csv', 'exportar'),
+    'todas': ('export_todas', 'exportar'),
     'validacao': ('validacao_baixar', 'validacao.usar'),
 }
 
@@ -569,9 +570,10 @@ def _planilha(user, obj_id):
 
 @api('GET')
 def exportar(request):
-    """GET ?tipo=excel|canceladas|validacao&de=&ate=&status=&o= — link (5 min) do arquivo da web.
+    """GET ?tipo=excel|canceladas|todas|validacao&de=&ate=&status=&o= — link (5 min) do arquivo da web.
 
     excel: views.export_excel (``status`` opcional); canceladas: views.export_canceladas_csv;
+    todas: views.export_todas (todas as vendas, todo o período, sem filtro);
     validacao: views.validacao_baixar (``o`` = resultado|go|an|lj).
     """
     tipo = str(request.query_params.get('tipo') or '')

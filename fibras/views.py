@@ -764,6 +764,150 @@ def export_canceladas_csv(request):
     return response
 
 
+def _nome_pessoa(primeiro, ultimo, usuario):
+    return (f'{primeiro or ""} {ultimo or ""}'.strip() or usuario or '')
+
+
+def _quando(valor):
+    if not valor:
+        return ''
+    if hasattr(valor, 'hour'):
+        return timezone.localtime(valor).strftime('%d/%m/%Y %H:%M')
+    return valor.strftime('%d/%m/%Y')
+
+
+@login_required
+@exige('exportar')
+def export_todas(request):
+    """Todas as vendas do módulo (todo o período, só as que a pessoa enxerga), com o status e tudo o que a venda
+    guarda: dados da Base de Vendas, status e quem o mudou à mão, o que a Esteira diz, agendamento, cruzamento,
+    histórico de status e tratativas. A segunda aba resume por status. Pedido de 17/12/2026."""
+    import openpyxl
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    from .models import FibraStatusHistory
+    from .services import _map_planilha_status
+
+    qs = fibras_visiveis(request.user).order_by('-data_da_venda', '-id')
+    ids = qs.values('id')
+    rotulo_status = dict(Fibra.STATUS_CHOICES)
+    rotulo_incidente = dict(FibraIncidente.STATUS_CHOICES)
+
+    # Histórico de status e tratativas em lote (uma consulta cada), não por venda.
+    historico = {}
+    for h in (FibraStatusHistory.objects.filter(fibra_id__in=ids).order_by('alterado_em', 'id')
+              .values('fibra_id', 'status_novo', 'alterado_em', 'alterado_por__first_name',
+                      'alterado_por__last_name', 'alterado_por__username')):
+        atual = historico.setdefault(h['fibra_id'], {'qtd': 0})
+        atual.update(qtd=atual['qtd'] + 1, em=h['alterado_em'],
+                     por=_nome_pessoa(h['alterado_por__first_name'], h['alterado_por__last_name'],
+                                      h['alterado_por__username']))
+    tratativas = {}
+    for i in (FibraIncidente.objects.filter(fibra_id__in=ids).order_by('aberto_em', 'id')
+              .values('fibra_id', 'status', 'observacao', 'resposta', 'aberto_em')):
+        atual = tratativas.setdefault(i['fibra_id'], {'qtd': 0, 'abertas': 0})
+        atual['qtd'] += 1
+        if i['status'] != FibraIncidente.STATUS_RESOLVIDO:
+            atual['abertas'] += 1
+        atual['ultima'] = i
+
+    colunas = [
+        ('Nº Venda', 16), ('Nº Protocolo', 16), ('CPF/CNPJ', 16), ('Tipo', 8), ('Cliente', 28), ('Endereço', 36),
+        ('Nº Acesso', 16), ('Plano', 28), ('Valor', 12), ('PDV', 22), ('Loja ADABAS', 12), ('Vendedor', 24),
+        ('Data da Venda', 13), ('Pilar', 12), ('Serviço Técnico', 18),
+        ('Status', 22), ('Status definido à mão', 10), ('Status à mão por', 22), ('Status à mão em', 17),
+        ('Status pela Esteira', 22), ('Status da Esteira (texto)', 28), ('Etapa instalação (Esteira)', 26),
+        ('SLA Agenda', 16), ('Motivo (Esteira)', 30), ('Data de agendamento', 14), ('Agendamento à mão', 10),
+        ('Agendamento à mão por', 22), ('Agendamento à mão em', 17), ('Retorno da Ilha', 40),
+        ('Mudanças de status', 10), ('Última mudança de status', 17), ('Última mudança por', 22),
+        ('Cruzamento', 18), ('Assertividade', 12), ('ORDEM vinculada', 16), ('ORDEM à mão', 16),
+        ('Método do cruzamento', 24), ('Motivo do cruzamento', 36), ('Observação do cruzamento', 36),
+        ('Conferência de endereço', 18), ('Detalhe do endereço', 30), ('Comentário do cruzamento', 30),
+        ('Protocolo tratado', 16), ('Formato do protocolo', 18),
+        ('Tratativas', 10), ('Tratativas abertas', 10), ('Última tratativa', 14), ('Última tratativa: observação', 36),
+        ('Última tratativa: resposta da Ilha', 36),
+        ('Ordem na planilha', 10), ('Última atualização pela planilha', 17), ('Primeira sincronização', 17),
+        ('Última sincronização', 17), ('Link', 34),
+    ]
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Vendas'
+    ws.append([c[0] for c in colunas])
+    cor = PatternFill('solid', fgColor='FF6B35')
+    fonte = Font(bold=True, color='FFFFFF', name='Calibri', size=11)
+    for n, (_, largura) in enumerate(colunas, 1):
+        cel = ws.cell(row=1, column=n)
+        cel.fill, cel.font = cor, fonte
+        cel.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        ws.column_dimensions[get_column_letter(n)].width = largura
+
+    from django.conf import settings
+    base = f"{(getattr(settings, 'BASE_URL', '') or request.build_absolute_uri('/')).rstrip('/')}/fibras/"
+    resumo = {}
+    total_qtd, total_valor = 0, Decimal('0')
+    for f in qs.select_related('status_manual_por', 'agendamento_manual_por').iterator(chunk_size=1000):
+        doc = f.cpf_digitos
+        esteira = _map_planilha_status(f.status_planilha_raw) if f.status_planilha_raw else None
+        h = historico.get(f.id, {})
+        tr = tratativas.get(f.id, {})
+        ult = tr.get('ultima') or {}
+        smp, amp = f.status_manual_por, f.agendamento_manual_por
+        ws.append([ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v for v in [
+            f.numero_da_venda, f.numero_protocolo, doc, 'B2B' if len(doc) > 11 else ('B2C' if doc else ''),
+            f.cliente, f.endereco, f.numero_acesso, f.plano, float(f.valor or 0), f.pdv, f.adabas, f.vendedor,
+            _quando(f.data_da_venda), f.pilar, f.servico_tecnico,
+            rotulo_status.get(f.status, f.status), 'Sim' if f.status_manual else 'Não',
+            _nome_pessoa(smp.first_name, smp.last_name, smp.username) if smp else '', _quando(f.status_manual_em),
+            rotulo_status.get(esteira, '') if esteira else '', f.status_planilha_raw, f.etapa_instalacao,
+            f.sla_agenda, f.motivo_planilha, _quando(f.data_agendamento), 'Sim' if f.agendamento_manual else 'Não',
+            _nome_pessoa(amp.first_name, amp.last_name, amp.username) if amp else '',
+            _quando(f.agendamento_manual_em), f.retorno_myrella,
+            h.get('qtd', 0), _quando(h.get('em')), h.get('por', ''),
+            f.status_cruzamento, f.assertividade, f.ordem_vinculada, f.ordem_manual, f.metodo_cruzamento,
+            f.motivo_cruzamento, f.observacao_cruzamento, f.conferencia_endereco, f.detalhe_endereco,
+            f.comentario_cruzamento, f.protocolo_tratado, f.formato_protocolo,
+            tr.get('qtd', 0), tr.get('abertas', 0), rotulo_incidente.get(ult.get('status'), ''),
+            ult.get('observacao', ''), ult.get('resposta', ''),
+            f.ordem_planilha, _quando(f.last_planilha_at), _quando(f.first_seen_at), _quando(f.last_synced_at),
+            f'{base}{f.id}/',
+        ]])
+        r = resumo.setdefault(f.status, [0, Decimal('0')])
+        r[0] += 1
+        r[1] += f.valor or 0
+        total_qtd += 1
+        total_valor += f.valor or 0
+    col_valor = get_column_letter([c[0] for c in colunas].index('Valor') + 1)
+    for cel in ws[col_valor][1:]:
+        cel.number_format = '#,##0.00'
+    ws.freeze_panes = 'B2'
+    ws.auto_filter.ref = ws.dimensions
+
+    wr = wb.create_sheet('Resumo por status')
+    wr.append(['Status', 'Vendas', 'Valor'])
+    for n in range(1, 4):
+        cel = wr.cell(row=1, column=n)
+        cel.fill, cel.font = cor, fonte
+    for chave, rot in Fibra.STATUS_CHOICES:
+        if chave in resumo:
+            wr.append([rot, resumo[chave][0], float(resumo[chave][1])])
+    for chave in sorted(set(resumo) - set(rotulo_status)):
+        wr.append([chave or '(sem status)', resumo[chave][0], float(resumo[chave][1])])
+    wr.append(['Total', total_qtd, float(total_valor)])
+    wr.cell(row=wr.max_row, column=1).font = Font(bold=True)
+    for cel in wr['C'][1:]:
+        cel.number_format = '#,##0.00'
+    wr.column_dimensions['A'].width, wr.column_dimensions['B'].width, wr.column_dimensions['C'].width = 28, 10, 16
+
+    resposta = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = (
+        f'attachment; filename="fibras_todas_as_vendas_{timezone.localtime():%Y%m%d_%H%M}.xlsx"')
+    wb.save(resposta)
+    return resposta
+
+
 # ---------------------------------------------------------------------------
 # Validação: Base de Vendas x Esteira de Vendas Vivo (acompanhamento completo)
 # ---------------------------------------------------------------------------

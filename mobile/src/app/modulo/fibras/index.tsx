@@ -166,6 +166,9 @@ export default function ListaFibras() {
                   <Botao titulo="Canceladas (CSV)" icone="document-text-outline" variante="secundario" tamanho="sm" style={{ flex: 1 }} onPress={() => void exportar({ tipo: 'canceladas', ...periodoExport }, 'Fibras canceladas')} />
                 </View>
               ) : null}
+              {pode.exportar ? (
+                <Botao titulo="Exportar todas as vendas" icone="download-outline" variante="secundario" tamanho="sm" onPress={() => void exportar({ tipo: 'todas' }, 'Todas as vendas de fibra')} />
+              ) : null}
             </View>
           ) : null}
 

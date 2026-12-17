@@ -166,6 +166,9 @@ html.dark .fb-novo { color: #A5B4FC; }
       </button>
       {% endif %}
       {% if fb_pode.exportar %}
+      <a href="{% url 'fibras:export_todas' %}" class="fb-btn sucesso" title="Baixa em Excel todas as vendas do módulo que você enxerga (todo o período, não só o filtro), com o status e todas as informações de cada uma">
+        <i class="fas fa-file-excel" aria-hidden="true"></i> Exportar todas as vendas
+      </a>
       <a href="{% url 'fibras:export_canceladas_csv' %}{% if periodo_qs %}?{{ periodo_qs }}{% endif %}" class="fb-btn perigo" title="Exporta as fibras canceladas na planilha de Gestão Documental (Receita zerada){% if periodo_ativo %} · período: {{ periodo_rotulo }}{% endif %}">
         <i class="fas fa-file-csv" aria-hidden="true"></i> Exportar canceladas
       </a>
