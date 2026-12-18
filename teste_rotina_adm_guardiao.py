@@ -346,7 +346,7 @@ def rodar():
         t('visão geral mostra o título e o ciclo', 'Missão Guardião' in html and 'Ciclo 10/2026' in html)
         t('visão geral mostra "Como a nota foi formada"', 'Como a nota foi formada' in html and 'Renova — Conformidade SAP' in html)
         t('visão geral mostra o total formatado', f'{r["total_txt"]}%' in html, r['total_txt'])
-        t('menu da Rotina ADM tem a aba Missão Guardião', 'Missão Guardião</a>' in html)
+        t('menu da Rotina ADM tem a aba Missão Guardião', 'ra-menu-it t-laranja ativa' in html and '<b>Missão Guardião</b>' in html)
         t('a aba Código de Conquista não aparece mais', 'Código de Conquista' not in html and '/guardiao/codigo/' not in html)
         resp = c_zeca.get('/rotina-adm/guardiao/')
         t('sem acesso volta para a home', resp.status_code == 302 and '/rotina-adm/' not in resp['Location'])

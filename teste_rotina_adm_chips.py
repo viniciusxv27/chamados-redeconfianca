@@ -172,7 +172,16 @@ with transaction.atomic():
     h = cs.get(f'/rotina-adm/guardiao/chips/?pessoa={adm.id}&mes=2026-12').content.decode()
     t('SUPERADMIN vindo de outra aba (?pessoa=) cai na loja da pessoa', 'Zzch Ana' in h)
     h = ca.get('/rotina-adm/guardiao/').content.decode()
-    t('aba "Gestão de Mercadorias" no menu da Missão Guardião', '/rotina-adm/guardiao/chips/' in h and 'Gestão de Mercadorias' in h and 'Chips e Películas' not in h)
+    menu = h[h.index('class="ra-menu"'):h.index('</nav>', h.index('class="ra-menu"'))] if 'class="ra-menu"' in h else ''
+    abas_g = h[h.index('class="mg-abas"'):h.index('</nav>', h.index('class="mg-abas"'))] if 'class="mg-abas"' in h else ''
+    t('"Gestão de Mercadorias" no menu de cima, ao lado da Missão Guardião (18/12/2026)', '/rotina-adm/guardiao/chips/' in menu
+      and 'Gestão de Mercadorias' in menu and 'Missão Guardião' in menu and 'Chips e Películas' not in h, len(menu))
+    t('e não é mais aba dentro da Missão Guardião', abas_g and 'guardiao/chips/' not in abas_g and 'Mercadorias' not in abas_g)
+    h = ca.get('/rotina-adm/guardiao/chips/').content.decode()
+    menu = h[h.index('class="ra-menu"'):h.index('</nav>', h.index('class="ra-menu"'))]
+    t('na tela de Mercadorias o item dela fica marcado e não há as abas do Guardião',
+      'ra-menu-it t-verde ativa' in menu and 'class="mg-abas"' not in h and '<h1>Gestão de Mercadorias</h1>' in h)
+    t('cartão de entrega com os seis tipos', all(f'value="{v}"' in h for v in ('CHIP', 'PELICULA', 'APARELHO', 'ELETRO', 'ACESSOR', 'OUTRO')))
 
     print('Entrega')
     r = ca.post('/rotina-adm/guardiao/chips/entregar/', {
@@ -180,7 +189,7 @@ with transaction.atomic():
         'data': timezone.localdate().isoformat(), 'observacao': 'kit da semana'}, follow=True)
     h = r.content.decode()
     t('dois chips entregues à Ana', I.objects.filter(loja=gloria, consultor=ana, tipo='CHIP').count() == 2
-      and '2 chip(s) entregue(s) a Zzch Ana' in h, h[:0])
+      and '2 chips entregues a Zzch Ana' in h, h[:0])
     t('película no campo de chip e código curto recusados, com o motivo', 'não parece um ICCID' in h and 'curto demais' in h)
     item0 = I.objects.get(chave=ch(0))
     t('guarda código, chave, quem entregou e quando', item0.codigo == ICCID[0] and item0.entregue_por_id == adm.id
@@ -210,7 +219,7 @@ with transaction.atomic():
                                                          'descricao': 'Película de vidro iPhone 15', 'quantidade': '10'}, follow=True)
     lote = I.objects.get(consultor=bia, codigo='')
     t('película sem serial: lote por quantidade', lote.quantidade == 10 and lote.chave == '' and lote.descricao == 'Película de vidro iPhone 15'
-      and '10 película(s)' in r.content.decode())
+      and '10 películas' in r.content.decode())
     ca.post('/rotina-adm/guardiao/chips/entregar/', {'consultor': bia.id, 'tipo': 'PELICULA', 'modo': 'quantidade', 'descricao': '', 'quantidade': '3'})
     t('lote sem descrição não entra', I.objects.filter(codigo='').count() == 1)
     co.post('/rotina-adm/guardiao/chips/entregar/', {'consultor': ana.id, 'tipo': 'CHIP', 'codigos': '89551132369003699999'})
@@ -400,6 +409,41 @@ with transaction.atomic():
               and 'data-rotulo="Consultor"' in h and '@media (max-width: 760px)' in h and '{#' not in h, (r.status_code, tabelas))
     h = cs.get(f'/rotina-adm/guardiao/chips/?loja={gloria.id}').content.decode()
     t('SUPERADMIN tem o seletor de loja e o botão de conferir', 'aria-label="Loja"' in h and 'Conferir com o SAP' in h)
+
+    print('Outros produtos na entrega (18/12/2026)')
+    IMEI = ['356789012345671', '356789012345689']
+    r = ca.post('/rotina-adm/guardiao/chips/entregar/', {'consultor': ana.id, 'tipo': 'APARELHO', 'descricao': ' Galaxy  A57 5G ',
+                                                         'codigos': f'{IMEI[0]}\n{IMEI[1]}\n89551132369003688888'},
+                follow=True)
+    h = r.content.decode()
+    aps = I.objects.filter(loja=gloria, tipo='APARELHO')
+    t('smartphone com serial: um por IMEI, com o produto', aps.count() == 2 and set(aps.values_list('descricao', flat=True)) == {'Galaxy A57 5G'}
+      and '2 smartphones entregues a Zzch Ana' in h, list(aps.values_list('codigo', 'descricao')))
+    t('ICCID no campo de smartphone é recusado', 'é um ICCID de chip, não smartphone' in h)
+    r = ca.post('/rotina-adm/guardiao/chips/entregar/', {'consultor': bia.id, 'tipo': 'ACESSOR', 'modo': 'quantidade',
+                                                         'descricao': 'Carregador turbo USB-C 25W', 'quantidade': '4'}, follow=True)
+    lote_a = I.objects.filter(loja=gloria, tipo='ACESSOR', codigo='').first()
+    t('acessório sem serial: lote por quantidade', lote_a is not None and lote_a.quantidade == 4 and lote_a.consultor_id == bia.id
+      and '4 acessórios &quot;Carregador turbo USB-C 25W&quot; entregues a Zzch Bia' in r.content.decode())
+    r = ca.post('/rotina-adm/guardiao/chips/entregar/', {'consultor': bia.id, 'tipo': 'ELETRO', 'codigos': 'JBL5200001'}, follow=True)
+    t('eletrônico com serial entra', I.objects.filter(loja=gloria, tipo='ELETRO', chave='JBL5200001').exists()
+      and '1 eletrônico entregue a Zzch Bia' in r.content.decode())
+    antes = I.objects.filter(loja=gloria).count()
+    r = ca.post('/rotina-adm/guardiao/chips/entregar/', {'consultor': bia.id, 'tipo': 'CHIP', 'modo': 'quantidade',
+                                                         'descricao': 'Chips', 'quantidade': '5'}, follow=True)
+    t('chip não entra por quantidade', I.objects.filter(loja=gloria).count() == antes and 'Chip é sempre pelo ICCID' in r.content.decode())
+    r = ca.post('/rotina-adm/guardiao/chips/entregar/', {'consultor': bia.id, 'tipo': 'XPTO', 'codigos': 'ABC123456'}, follow=True)
+    t('tipo que não existe é recusado', I.objects.filter(loja=gloria).count() == antes and 'Escolha o que está entregando' in r.content.decode())
+    lote_a.refresh_from_db()
+    feitos, erros = chips.baixar([lote_a], adm, quantidade='1')
+    t('baixa de acessório sem serial (parte do lote)', feitos == 1 and I.objects.filter(tipo='ACESSOR', situacao='VENDIDO', quantidade=1).exists())
+    linhas = {l['consultor'].id: l for l in chips.resumo_por_consultor(list(I.objects.filter(loja=gloria)))}
+    t('resumo conta por tipo', '2 smartphones' in linhas[ana.id]['tipos_txt'] and '4 acessórios' in linhas[bia.id]['tipos_txt']
+      and '1 eletrônico' in linhas[bia.id]['tipos_txt'], (linhas[ana.id]['tipos_txt'], linhas[bia.id]['tipos_txt']))
+    r = ca.get('/rotina-adm/guardiao/chips/exportar/')
+    wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    cab_r = [c.value for c in wb['Resumo por consultor'][1]]
+    t('exportar: resumo com uma coluna por tipo', all(n in cab_r for n in ('Chip', 'Película', 'Smartphone', 'Eletrônico', 'Acessório', 'Outro produto')), cab_r)
 
     transaction.set_rollback(True)
 

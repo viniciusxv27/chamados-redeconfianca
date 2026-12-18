@@ -1,5 +1,6 @@
-"""Visão Guardião › Gestão de Mercadorias (antes "Chips e Películas", 09/12/2026; nome novo em 17/12/2026 porque
-vai controlar a entrada de qualquer mercadoria). Regras em ``chips.py``.
+"""Rotina ADM › Gestão de Mercadorias (antes "Chips e Películas", 09/12/2026; nome novo em 17/12/2026 porque
+vai controlar a entrada de qualquer mercadoria; desde 18/12/2026 é item do menu de cima, ao lado da Missão Guardião,
+e a entrega aceita smartphone, eletrônico, acessório e outro produto). Regras em ``chips.py``.
 
 Acesso igual às outras abas da Missão Guardião (``exige_acesso``): o Visualizador vê e registra só a loja
 do setor principal; Gestor e SUPERADMIN escolhem a loja (?loja=, ou a loja do ?pessoa= que vem das outras
@@ -24,7 +25,6 @@ from users.models import User
 from . import chips, servicos
 from .models import ItemConsultor, MovimentoItemConsultor
 from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir
-from .views_guardiao import ABAS
 
 LIMITE_LISTA = 400
 
@@ -124,9 +124,9 @@ def chips_tela(request):
     gestor = pode_gerir(request.user)
     f = _filtros(request)
     contexto = {
-        'aba': 'guardiao', 'aba_g': 'chips', 'abas': ABAS, 'gestor': gestor, 'superadmin': e_superadmin(request.user),
+        'aba': 'mercadorias', 'aba_g': 'chips', 'abas': (), 'gestor': gestor, 'superadmin': e_superadmin(request.user),
         'papel': papel(request.user), 'loja': loja, 'pessoa': request.user, 'proprio': True,
-        'lojas': list(servicos.lojas()) if gestor else [], 'f': f, 'tipos': ItemConsultor.TIPOS,
+        'lojas': list(servicos.lojas()) if gestor else [], 'f': f, 'tipos': ItemConsultor.TIPOS, 'tipos_entrega': chips.TIPOS_ENTREGA,
         'situacoes': ItemConsultor.SITUACOES, 'motivos': ItemConsultor.MOTIVOS, 'resolucoes': chips.RESOLUCOES,
         'hoje': timezone.localdate(), 'q': urlencode({'loja': loja.id}) if (gestor and loja) else '',
     }
@@ -187,25 +187,30 @@ def chips_entregar(request):
     quando = agora if dia == agora.date() else timezone.make_aware(datetime.combine(dia, time(12, 0)))
     observacao = (request.POST.get('observacao') or '').strip()
     tipo = request.POST.get('tipo') or ''
+    if not tipo and request.POST.get('modo') == 'quantidade':
+        tipo = ItemConsultor.PELICULA     # o app manda o lote sem tipo (até 18/12/2026 só havia película sem serial)
+    if tipo not in dict(ItemConsultor.TIPOS):
+        messages.error(request, 'Escolha o que está entregando (chip, película, smartphone, eletrônico, acessório ou outro).')
+        return _volta(request, loja, 'cpEntrega')
     if request.POST.get('modo') == 'quantidade':
         try:
             qtd = int(request.POST.get('quantidade') or 0)
         except ValueError:
             qtd = 0
         item, erro = chips.entregar_quantidade(loja, consultor, request.POST.get('descricao'), qtd, request.user,
-                                               quando, observacao)
+                                               quando, observacao, tipo=tipo)
         if erro:
             messages.error(request, erro)
         else:
-            messages.success(request, f'{item.quantidade} película(s) "{item.descricao}" entregue(s) a {chips.nome_de(consultor)}.')
+            n = item.quantidade
+            messages.success(request, f'{n} {chips.nome_tipo(tipo, n)} "{item.descricao}" {"entregue" if n == 1 else "entregues"} '
+                                      f'a {chips.nome_de(consultor)}.')
         return _volta(request, loja, 'cpEntrega')
-    if tipo not in dict(ItemConsultor.TIPOS):
-        messages.error(request, 'Escolha se é chip ou película.')
-        return _volta(request, loja, 'cpEntrega')
-    r = chips.entregar(loja, consultor, tipo, request.POST.get('codigos'), request.user, quando, observacao)
+    r = chips.entregar(loja, consultor, tipo, request.POST.get('codigos'), request.user, quando, observacao,
+                       descricao=request.POST.get('descricao'))
     if r['entregues']:
-        nome = 'chip(s)' if tipo == ItemConsultor.CHIP else 'película(s)'
-        messages.success(request, f'{len(r["entregues"])} {nome} entregue(s) a {chips.nome_de(consultor)}.')
+        n = len(r['entregues'])
+        messages.success(request, f'{n} {chips.nome_tipo(tipo, n)} {"entregue" if n == 1 else "entregues"} a {chips.nome_de(consultor)}.')
     if r['recusados']:
         lista = '; '.join(f'{c} ({p})' if c else p for c, p in r['recusados'][:15])
         mais = f' … e mais {len(r["recusados"]) - 15}' if len(r['recusados']) > 15 else ''
@@ -317,10 +322,11 @@ def chips_exportar(request):
                    i.detalhe, dt(i.entregue_em), chips.nome_de(i.entregue_por), i.venda_id, i.venda_data,
                    i.venda_vendedor, i.venda_nf, dt(i.conferido_em), i.observacao])
     r = wb.create_sheet('Resumo por consultor')
-    r.append(['Consultor', 'Recebidos', 'Chips', 'Películas', 'Vendidos', 'Em mãos', 'Divergentes', 'Devolvidos'])
+    r.append(['Consultor', 'Recebidos', *[n for _t, n in ItemConsultor.TIPOS], 'Vendidos', 'Em mãos', 'Divergentes',
+              'Devolvidos'])
     for l in chips.resumo_por_consultor(list(_itens(loja, f, sem_situacao=True))):
-        r.append([chips.nome_de(l['consultor']) or '—', l['recebidos'], l['chips'], l['peliculas'], l['vendidos'],
-                  l['em_maos'], l['divergentes'], l['devolvidos']])
+        r.append([chips.nome_de(l['consultor']) or '—', l['recebidos'], *[l['por_tipo'][t] for t, _n in ItemConsultor.TIPOS],
+                  l['vendidos'], l['em_maos'], l['divergentes'], l['devolvidos']])
     for folha in (ws, r):
         for c in folha[1]:
             c.font = Font(bold=True, color='FFFFFF')

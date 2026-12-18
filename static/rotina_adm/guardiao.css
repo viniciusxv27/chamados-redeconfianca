@@ -407,3 +407,7 @@ textarea.mg-input { height: auto; min-height: 60px; padding: 8px 10px; resize: v
 .mg-passos small { display: block; font-size: 12px; color: var(--mg-texto-3); margin-top: 1px; }
 @media (max-width: 900px) { .mg-ciclo-linha { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .mg-meses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Tela sem abas da Missão Guardião (Gestão de Mercadorias, 18/12/2026): o cabeçalho fecha com o mesmo respiro. */
+.mg-topo.sem-abas { padding-bottom: 18px; }
+@media (max-width: 640px) { .mg-topo.sem-abas { padding-bottom: 14px; } }

@@ -1,15 +1,30 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}{% block ra_titulo %}Visão Guardião{% endblock %} · Rede Confiança{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'rotina_adm/rotina_adm.css' %}?v=8">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'rotina_adm/rotina_adm.css' %}?v=10">{% endblock %}
 {% block content %}
 <div class="ra">
-    {% comment %}Abas: Gestor/SUPERADMIN veem todas; o analista (Visualizador) vê a central e a Missão Guardião (o ranking antigo saiu em 27/11/2026).{% endcomment %}
-    <nav class="ra-abas">
-        <a href="{% url 'rotina_adm:painel' %}{% if gestor and loja %}?loja={{ loja.id }}{% endif %}" class="{% if aba == 'painel' %}ativa{% endif %}"><i class="fas fa-gauge-high mr-1"></i>Central da loja</a>
-        {% if gestor %}<a href="{% url 'rotina_adm:checklist_editar' %}{% if loja %}?loja={{ loja.id }}{% endif %}" class="{% if aba == 'checklist' %}ativa{% endif %}"><i class="fas fa-list-check mr-1"></i>Check-list das lojas</a>{% endif %}
-        <a href="{% url 'rotina_adm:guardiao' %}" class="{% if aba == 'guardiao' %}ativa{% endif %}"><i class="fas fa-shield-alt mr-1"></i>Missão Guardião</a>
-        {% if superadmin %}<a href="{% url 'rotina_adm:acessos' %}" class="{% if aba == 'acessos' %}ativa{% endif %}"><i class="fas fa-user-shield mr-1"></i>Acessos</a>{% endif %}
+    {% comment %}Menu da Rotina ADM (18/12/2026): um botão por área, com ícone, nome e o que tem lá; a ativa fica pintada. Gestor/SUPERADMIN veem o Check-list; todos com acesso veem a Missão Guardião e a Gestão de Mercadorias (que saiu de dentro da Missão Guardião); Acessos é configuração, então fica à parte e só para o SUPERADMIN.{% endcomment %}
+    <nav class="ra-menu" aria-label="Rotina ADM">
+        <div class="ra-menu-itens">
+            <a href="{% url 'rotina_adm:painel' %}{% if gestor and loja %}?loja={{ loja.id }}{% endif %}" class="ra-menu-it t-roxo{% if aba == 'painel' %} ativa{% endif %}"{% if aba == 'painel' %} aria-current="page"{% endif %}>
+                <span class="ra-menu-ic"><i class="fas fa-gauge-high"></i></span>
+                <span class="ra-menu-txt"><b>Central da loja</b><small>Pendências e rotina do dia</small></span>
+            </a>
+            {% if gestor %}<a href="{% url 'rotina_adm:checklist_editar' %}{% if loja %}?loja={{ loja.id }}{% endif %}" class="ra-menu-it t-azul{% if aba == 'checklist' %} ativa{% endif %}"{% if aba == 'checklist' %} aria-current="page"{% endif %}>
+                <span class="ra-menu-ic"><i class="fas fa-list-check"></i></span>
+                <span class="ra-menu-txt"><b>Check-list das lojas</b><small>Monte as tarefas de cada loja</small></span>
+            </a>{% endif %}
+            <a href="{% url 'rotina_adm:guardiao' %}" class="ra-menu-it t-laranja{% if aba == 'guardiao' %} ativa{% endif %}"{% if aba == 'guardiao' %} aria-current="page"{% endif %}>
+                <span class="ra-menu-ic"><i class="fas fa-shield-alt"></i></span>
+                <span class="ra-menu-txt"><b>Missão Guardião</b><small>Missões e pontos do mês</small></span>
+            </a>
+            <a href="{% url 'rotina_adm:guardiao_chips' %}{% if gestor and loja %}?loja={{ loja.id }}{% endif %}" class="ra-menu-it t-verde{% if aba == 'mercadorias' %} ativa{% endif %}"{% if aba == 'mercadorias' %} aria-current="page"{% endif %}>
+                <span class="ra-menu-ic"><i class="fas fa-boxes-stacked"></i></span>
+                <span class="ra-menu-txt"><b>Gestão de Mercadorias</b><small>Entregas aos consultores</small></span>
+            </a>
+        </div>
+        {% if superadmin %}<a href="{% url 'rotina_adm:acessos' %}" class="ra-menu-config{% if aba == 'acessos' %} ativa{% endif %}" title="Quem usa a Rotina ADM e com qual papel"{% if aba == 'acessos' %} aria-current="page"{% endif %}><i class="fas fa-user-shield"></i><span>Acessos</span></a>{% endif %}
     </nav>
     {% if messages %}
     <div style="margin-bottom:14px" id="raMensagens">

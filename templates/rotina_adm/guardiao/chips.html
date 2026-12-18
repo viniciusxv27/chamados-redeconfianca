@@ -1,5 +1,14 @@
 {% extends 'rotina_adm/guardiao/_base.html' %}
 {% block ra_titulo %}Gestão de Mercadorias{% endblock %}
+{% block mg_marca %}
+<div class="mg-marca">
+    <div class="mg-escudo cp-escudo"><i class="fas fa-boxes-stacked"></i></div>
+    <div>
+        <h1>Gestão de Mercadorias</h1>
+        <p>Rede Confiança · O que a loja entrega a cada consultor{% if loja %} · {{ loja.name }}{% endif %}</p>
+    </div>
+</div>
+{% endblock %}
 {% block mg_controles %}
 <div class="mg-controles">
     {% if gestor and lojas %}
@@ -20,13 +29,33 @@
 
 {% block mg_conteudo %}
 <style>
+    .cp-escudo { background: linear-gradient(135deg, #14b8a6, #0f766e) !important; box-shadow: 0 6px 16px rgba(13, 148, 136, .28) !important; }
     .cp-cab-txt { font-size: 12px; color: var(--mg-texto-3); font-weight: 500; }
     .cp-grade { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
-    .cp-tipos { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-    .cp-tipos label { flex: 0 1 auto; flex-direction: row; align-items: center; gap: 6px; border: 1px solid var(--mg-borda); border-radius: 999px;
-        padding: 6px 12px; font-size: 12.5px; cursor: pointer; color: var(--mg-texto-2); }
-    .cp-tipos label:has(input:checked) { border-color: var(--mg-laranja-2); color: var(--mg-laranja); background: var(--mg-laranja-claro); }
-    .cp-tipos input { margin: 0; }
+    .cp-passo { margin: 4px 0 7px; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--mg-texto-3); }
+    .cp-tipos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .cp-tipo { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 11px; border: 1px solid var(--mg-borda);
+        border-radius: 12px; cursor: pointer; background: var(--mg-card); color: var(--mg-texto-2); transition: border-color .15s, background .15s, box-shadow .15s; }
+    .cp-tipo:hover { border-color: var(--mg-laranja-2); }
+    .cp-tipo input { position: absolute; opacity: 0; pointer-events: none; }
+    .cp-tipo > i { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; font-size: 14px;
+        background: var(--mg-card-2); color: var(--mg-texto-2); }
+    .cp-tipo span { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+    .cp-tipo b { font-size: 13px; color: var(--mg-texto); }
+    .cp-tipo small { font-size: 11px; color: var(--mg-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cp-tipo:has(input:checked), .cp-tipo.marcado { border-color: var(--mg-laranja); background: var(--mg-laranja-claro);
+        box-shadow: inset 0 0 0 1px var(--mg-laranja); }
+    .cp-tipo:has(input:checked) > i, .cp-tipo.marcado > i { background: var(--mg-laranja); color: #fff; }
+    .cp-tipo:has(input:focus-visible) { outline: 2px solid var(--mg-laranja); outline-offset: 2px; }
+    .cp-modos { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--mg-card-2); border: 1px solid var(--mg-borda);
+        margin-bottom: 12px; flex-wrap: wrap; }
+    .cp-modos label { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px; font-size: 12.5px;
+        font-weight: 700; color: var(--mg-texto-2); cursor: pointer; }
+    .cp-modos label small { font-weight: 500; color: var(--mg-texto-3); }
+    .cp-modos input { position: absolute; opacity: 0; pointer-events: none; }
+    .cp-modos label:has(input:checked), .cp-modos label.marcado { background: var(--mg-card); color: var(--mg-laranja); box-shadow: 0 1px 3px rgba(16, 24, 40, .12); }
+    .cp-modos label.desligado { opacity: .45; cursor: not-allowed; }
+    @media (max-width: 560px) { .cp-tipos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cp-tipo small { white-space: normal; } }
     .cp-codigos { min-height: 130px !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
     .cp-conta { font-size: 12px; color: var(--mg-texto-3); margin-top: 4px; }
     .cp-sit { --s: var(--mg-texto-2); --s-claro: var(--mg-card-2); }
@@ -85,7 +114,7 @@
     <div class="mg-card mg-numero rc-sobe" style="--i:1;--c:var(--mg-verde)"><strong><i class="fas fa-circle-check"></i>{{ totais.vendidos }}</strong><span>Vendidos</span></div>
     <div class="mg-card mg-numero rc-sobe" style="--i:2;--c:var(--mg-vermelho)"><strong><i class="fas fa-triangle-exclamation"></i>{{ totais.divergentes }}</strong><span>Divergentes</span></div>
     <div class="mg-card mg-numero rc-sobe" style="--i:3"><strong><i class="fas fa-rotate-left"></i>{{ totais.devolvidos }}</strong><span>Devolvidos</span></div>
-    <div class="mg-card mg-numero rc-sobe" style="--i:4;--c:var(--mg-laranja)"><strong><i class="fas fa-sim-card"></i>{{ totais.total }}</strong><span>Entregues (total)</span></div>
+    <div class="mg-card mg-numero rc-sobe" style="--i:4;--c:var(--mg-laranja)"><strong><i class="fas fa-boxes-stacked"></i>{{ totais.total }}</strong><span>Entregues (total)</span></div>
     <div class="mg-card mg-numero rc-sobe" style="--i:5;--c:var(--mg-roxo)"><strong style="font-size:14px"><i class="fas fa-clock"></i>{% if conferindo %}Conferindo…{% elif ultima_conferencia %}{{ ultima_conferencia|date:'d/m H:i' }}{% else %}—{% endif %}</strong><span>Última conferência com o SAP</span></div>
 </div>
 
@@ -130,30 +159,36 @@
         <h2 class="mg-h2" style="margin-bottom:12px"><i class="fas fa-barcode" style="color:var(--mg-laranja)"></i>Entrega ao consultor</h2>
         <form method="post" action="{% url 'rotina_adm:guardiao_chips_entregar' %}" id="cpFormEntrega">{% csrf_token %}
             <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="filtros" value="{{ filtros_q }}">
-            <input type="hidden" name="modo" value="serial" id="cpModo">
-            <div class="cp-tipos" role="radiogroup" aria-label="Tipo">
-                <label><input type="radio" name="tipo" value="CHIP" checked data-modo="serial">Chip (ICCID)</label>
-                <label><input type="radio" name="tipo" value="PELICULA" data-modo="serial">Película com serial</label>
-                <label><input type="radio" name="tipo" value="PELICULA" data-modo="quantidade">Película sem serial</label>
+            <p class="cp-passo">1. O que está entregando</p>
+            <div class="cp-tipos" role="radiogroup" aria-label="O que está entregando">
+                {% for v, nome, ic, dica in tipos_entrega %}
+                <label class="cp-tipo"><input type="radio" name="tipo" value="{{ v }}"{% if forloop.first %} checked{% endif %}><i class="fas {{ ic }}"></i><span><b>{{ nome }}</b><small>{{ dica }}</small></span></label>
+                {% endfor %}
             </div>
+            <p class="cp-passo">2. Como controlar</p>
+            <div class="cp-modos" role="radiogroup" aria-label="Como controlar" id="cpModos">
+                <label><input type="radio" name="modo" value="serial" checked><i class="fas fa-barcode"></i>Com serial <small>bipar cada um</small></label>
+                <label id="cpModoQtd"><input type="radio" name="modo" value="quantidade"><i class="fas fa-hashtag"></i>Sem serial <small>por quantidade</small></label>
+            </div>
+            <p class="cp-passo">3. Para quem</p>
             <div class="mg-form">
                 <label style="flex:2 1 220px">Consultor<select name="consultor" class="mg-input" required><option value="">Quem recebeu…</option>{% for c in consultores %}<option value="{{ c.id }}">{{ c.get_full_name|default:c.username }}</option>{% endfor %}</select></label>
                 <label>Data da entrega<input type="date" name="data" class="mg-input" value="{{ hoje|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" required></label>
             </div>
+            <div class="mg-form" id="cpProdutoLinha" style="margin-top:8px">
+                <label style="flex:3 1 220px" id="cpProduto"><span id="cpRotProduto">Produto (opcional)</span><input type="text" name="descricao" class="mg-input" maxlength="200" id="cpDescricao" placeholder="Ex.: Película de vidro iPhone 15"></label>
+                <label style="flex:1 1 90px" data-modo="quantidade" class="cp-oculto">Quantidade<input type="number" name="quantidade" class="mg-input" min="1" max="1000" inputmode="numeric"></label>
+            </div>
             <div data-modo="serial" style="margin-top:8px">
-                <label class="mg-form" style="display:block"><span style="font-size:11.5px;font-weight:600;color:var(--mg-texto-2)">ICCIDs / seriais — bipe um por linha ou cole vários</span>
+                <label class="mg-form" style="display:block"><span style="font-size:11.5px;font-weight:600;color:var(--mg-texto-2)" id="cpRotCodigos">ICCIDs — bipe um por linha ou cole vários</span>
                     <textarea name="codigos" class="mg-input cp-codigos" id="cpCodigos" placeholder="8955…&#10;8955…" autocomplete="off" spellcheck="false"></textarea></label>
                 <div class="cp-conta" id="cpConta">0 código(s)</div>
-            </div>
-            <div data-modo="quantidade" class="mg-form cp-oculto" style="margin-top:8px">
-                <label style="flex:3 1 220px">Película<input type="text" name="descricao" class="mg-input" maxlength="200" placeholder="Ex.: Película de vidro iPhone 15"></label>
-                <label style="flex:1 1 90px">Quantidade<input type="number" name="quantidade" class="mg-input" min="1" max="1000" inputmode="numeric"></label>
             </div>
             <div class="mg-form" style="margin-top:8px">
                 <label style="flex:3 1 220px">Observação<input type="text" name="observacao" class="mg-input" maxlength="2000" placeholder="Opcional"></label>
                 <button class="mg-botao primario"><i class="fas fa-hand-holding"></i>Registrar entrega</button>
             </div>
-            <p class="cp-cab-txt" style="margin:8px 0 0">Registrado por {{ request.user.get_full_name|default:request.user.username|colab:request.user }}. Item que já está com outro consultor não entra de novo: use Transferir na lista. Película sem serial é controlada por quantidade.</p>
+            <p class="cp-cab-txt" style="margin:8px 0 0">Registrado por {{ request.user.get_full_name|default:request.user.username|colab:request.user }}. Item que já está com outro consultor não entra de novo: use Transferir na lista. Item com serial é conferido sozinho com as vendas do SAP × Vivo GO; sem serial, a baixa é na lista.</p>
         </form>
     </section>
     {% endif %}
@@ -166,7 +201,7 @@
             <tbody>
             {% for l in resumo %}
             <tr>
-                <td class="cp-principal" data-rotulo="Consultor">{% if l.consultor %}<a href="?{% if gestor %}loja={{ loja.id }}&amp;{% endif %}consultor={{ l.consultor.id }}#cpItens">{{ l.consultor.get_full_name|default:l.consultor.username }}</a>{% else %}—{% endif %}<span class="sub">{{ l.chips }} chip{{ l.chips|pluralize }} · {{ l.peliculas }} película{{ l.peliculas|pluralize }}</span></td>
+                <td class="cp-principal" data-rotulo="Consultor">{% if l.consultor %}<a href="?{% if gestor %}loja={{ loja.id }}&amp;{% endif %}consultor={{ l.consultor.id }}#cpItens">{{ l.consultor.get_full_name|default:l.consultor.username }}</a>{% else %}—{% endif %}<span class="sub">{{ l.tipos_txt }}</span></td>
                 <td class="num" data-rotulo="Recebidos">{{ l.recebidos }}</td>
                 <td class="num" data-rotulo="Vendidos">{{ l.vendidos }}</td>
                 <td class="num" data-rotulo="Em mãos">{{ l.em_maos }}</td>
@@ -204,7 +239,7 @@
         <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="filtros" value="{{ filtros_q }}">
         {% if pode_registrar %}
         <div class="cp-lote">
-            <label>Com os marcados (<span id="cpMarcados">0</span>)<select name="acao" class="mg-input" id="cpAcao" required><option value="">Escolha…</option><option value="transferir">Transferir para outro consultor</option><option value="devolver">Devolver à loja</option><option value="baixar">Dar baixa como vendida (película sem serial)</option></select></label>
+            <label>Com os marcados (<span id="cpMarcados">0</span>)<select name="acao" class="mg-input" id="cpAcao" required><option value="">Escolha…</option><option value="transferir">Transferir para outro consultor</option><option value="devolver">Devolver à loja</option><option value="baixar">Dar baixa como vendido (item sem serial)</option></select></label>
             <label class="cp-oculto" id="cpPara">Para<select name="para" class="mg-input"><option value="">Quem recebe…</option>{% for c in consultores %}<option value="{{ c.id }}">{{ c.get_full_name|default:c.username }}</option>{% endfor %}</select></label>
             <label style="flex:0 1 110px" title="Só para um lote de película sem serial: quantas unidades (vazio = o lote inteiro)">Qtd. (lote)<input type="number" name="quantidade" class="mg-input" min="1" inputmode="numeric" placeholder="todas"></label>
             <label style="flex:2 1 200px">Observação<input type="text" name="observacao" class="mg-input" maxlength="2000" placeholder="Opcional"></label>
@@ -251,18 +286,39 @@
 (function () {
     var form = document.getElementById('cpFormEntrega');
     if (form) {
-        var modo = document.getElementById('cpModo');
-        var trocar = function () {
-            var r = form.querySelector('input[name="tipo"]:checked');
-            var m = r ? r.getAttribute('data-modo') : 'serial';
-            modo.value = m;
-            form.querySelectorAll('div[data-modo]').forEach(function (d) { d.classList.toggle('cp-oculto', d.getAttribute('data-modo') !== m); });
-            var q = form.querySelector('input[name="quantidade"]'), ds = form.querySelector('input[name="descricao"]');
-            q.required = ds.required = (m === 'quantidade');
+        // Rótulos de cada tipo: o que bipar e o exemplo do produto (18/12/2026).
+        var TEXTOS = {
+            CHIP: ['ICCIDs — bipe um por linha ou cole vários', '8955…\n8955…', ''],
+            PELICULA: ['Seriais das películas — bipe um por linha', 'serial…', 'Película de vidro iPhone 15'],
+            APARELHO: ['IMEIs / seriais — bipe um por linha ou cole vários', '35…\n35…', 'Galaxy A57 5G 256GB'],
+            ELETRO: ['Seriais — bipe um por linha ou cole vários', 'serial…', 'Fone JBL Tune 520BT'],
+            ACESSOR: ['Seriais — bipe um por linha ou cole vários', 'serial…', 'Carregador turbo USB-C 25W'],
+            OUTRO: ['Seriais — bipe um por linha ou cole vários', 'serial…', 'O que está entregando']
         };
-        form.querySelectorAll('input[name="tipo"]').forEach(function (r) { r.addEventListener('change', trocar); });
-        trocar();
         var area = document.getElementById('cpCodigos'), conta = document.getElementById('cpConta');
+        var desc = document.getElementById('cpDescricao'), rotProd = document.getElementById('cpRotProduto');
+        var linhaProd = document.getElementById('cpProdutoLinha'), modoQtd = document.getElementById('cpModoQtd');
+        var trocar = function () {
+            var t = form.querySelector('input[name="tipo"]:checked'), tipo = t ? t.value : 'CHIP';
+            var radioQtd = modoQtd.querySelector('input');
+            if (tipo === 'CHIP') { radioQtd.disabled = true; if (radioQtd.checked) form.querySelector('input[name="modo"][value="serial"]').checked = true; }
+            else radioQtd.disabled = false;
+            modoQtd.classList.toggle('desligado', tipo === 'CHIP');
+            modoQtd.title = tipo === 'CHIP' ? 'Chip é sempre pelo ICCID' : '';
+            var m = form.querySelector('input[name="modo"]:checked').value;
+            form.querySelectorAll('[data-modo]').forEach(function (d) { d.classList.toggle('cp-oculto', d.getAttribute('data-modo') !== m); });
+            var tx = TEXTOS[tipo] || TEXTOS.OUTRO;
+            document.getElementById('cpRotCodigos').textContent = tx[0];
+            area.placeholder = tx[1];
+            desc.placeholder = tx[2] ? 'Ex.: ' + tx[2] : '';
+            linhaProd.classList.toggle('cp-oculto', tipo === 'CHIP');
+            rotProd.textContent = m === 'quantidade' ? 'Produto' : 'Produto (opcional)';
+            var q = form.querySelector('input[name="quantidade"]');
+            q.required = desc.required = (m === 'quantidade');
+            form.querySelectorAll('.cp-tipo, .cp-modos label').forEach(function (l) { var i = l.querySelector('input'); l.classList.toggle('marcado', !!(i && i.checked)); });
+        };
+        form.querySelectorAll('input[name="tipo"], input[name="modo"]').forEach(function (r) { r.addEventListener('change', trocar); });
+        trocar();
         var contar = function () {
             var vistos = {};
             (area.value.toUpperCase().split(/[\s,;]+/)).forEach(function (c) { c = c.replace(/[^0-9A-Z]/g, ''); if (c) vistos[c] = 1; });
@@ -270,7 +326,8 @@
         };
         area.addEventListener('input', contar);
         form.addEventListener('submit', function (e) {
-            if (modo.value === 'serial' && !area.value.trim()) { e.preventDefault(); area.focus(); conta.textContent = 'Bipe ou cole ao menos um código.'; }
+            var m = form.querySelector('input[name="modo"]:checked').value;
+            if (m === 'serial' && !area.value.trim()) { e.preventDefault(); area.focus(); conta.textContent = 'Bipe ou cole ao menos um código.'; }
         });
     }
     var lote = document.getElementById('cpFormLote');

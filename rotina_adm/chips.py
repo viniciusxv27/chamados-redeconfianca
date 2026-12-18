@@ -132,15 +132,37 @@ def _mov(item, acao, por, de=None, para=None, quantidade=None, observacao=''):
         quantidade=item.quantidade if quantidade is None else quantidade, observacao=(observacao or '')[:2000])
 
 
-def entregar(loja, consultor, tipo, texto, por, quando=None, observacao=''):
+# Como cada tipo aparece no plural/singular nas mensagens e no resumo (18/12/2026).
+NOMES_TIPO = {'CHIP': ('chip', 'chips'), 'PELICULA': ('película', 'películas'), 'APARELHO': ('smartphone', 'smartphones'),
+              'ELETRO': ('eletrônico', 'eletrônicos'), 'ACESSOR': ('acessório', 'acessórios'),
+              'OUTRO': ('outro produto', 'outros produtos')}
+
+
+# O que aparece no cartão "Entrega ao consultor": (tipo, nome, ícone, dica).
+TIPOS_ENTREGA = [('CHIP', 'Chip', 'fa-sim-card', 'pelo ICCID'),
+                 ('PELICULA', 'Película', 'fa-layer-group', 'com ou sem serial'),
+                 ('APARELHO', 'Smartphone', 'fa-mobile-screen-button', 'pelo IMEI / serial'),
+                 ('ELETRO', 'Eletrônico', 'fa-headphones', 'fone, relógio, caixa de som'),
+                 ('ACESSOR', 'Acessório', 'fa-plug', 'capa, carregador, cabo'),
+                 ('OUTRO', 'Outro produto', 'fa-box', 'o que mais a loja entregar')]
+
+
+def nome_tipo(tipo, n=2):
+    um, varios = NOMES_TIPO.get(tipo, ('item', 'itens'))
+    return um if n == 1 else varios
+
+
+def entregar(loja, consultor, tipo, texto, por, quando=None, observacao='', descricao=''):
     """Entrega os códigos bipados/colados ao consultor. Devolve {'entregues', 'recusados': [(código, por quê)]}.
 
     Já com outro consultor: recusa (use Transferir). Devolvido: volta a ser entregue (mesma linha, o histórico
-    continua). Vendido: recusa.
+    continua). Vendido: recusa. ``descricao`` (opcional) é o produto, ex.: "Galaxy A57 128GB" (vale para todos
+    os códigos desta entrega; chip não usa).
     """
     from .models import ItemConsultor as I, MovimentoItemConsultor as M
     quando = quando or timezone.now()
     codigos = ler_codigos(texto)
+    descricao = '' if tipo == I.CHIP else ' '.join(str(descricao or '').split())[:200]
     entregues, recusados = [], []
     if not codigos:
         return {'entregues': [], 'recusados': [('', 'Bipe ou cole ao menos um ICCID/serial.')]}
@@ -156,8 +178,8 @@ def entregar(loja, consultor, tipo, texto, por, quando=None, observacao=''):
         if tipo == I.CHIP and not parece_iccid(codigo):
             recusados.append((codigo, 'não parece um ICCID de chip (89 55…)'))
             continue
-        if tipo == I.PELICULA and parece_iccid(codigo):
-            recusados.append((codigo, 'é um ICCID de chip, não película'))
+        if tipo != I.CHIP and parece_iccid(codigo):
+            recusados.append((codigo, f'é um ICCID de chip, não {nome_tipo(tipo, 1)}'))
             continue
         item = existentes.get(chave)
         if item is not None:
@@ -172,6 +194,8 @@ def entregar(loja, consultor, tipo, texto, por, quando=None, observacao=''):
                 continue
             with transaction.atomic():      # devolvido: entrega de novo
                 item.tipo, item.consultor, item.situacao, item.motivo, item.detalhe = tipo, consultor, I.COM_CONSULTOR, '', ''
+                if descricao:
+                    item.descricao = descricao
                 item.entregue_em, item.entregue_por, item.observacao, item.tratado_motivo = quando, por, (observacao or '')[:2000], ''
                 item.venda_id, item.venda_data, item.venda_vendedor, item.venda_nf, item.conferido_em = '', None, '', '', None
                 item.save()
@@ -181,7 +205,8 @@ def entregar(loja, consultor, tipo, texto, por, quando=None, observacao=''):
         try:
             with transaction.atomic():
                 item = I.objects.create(loja=loja, tipo=tipo, codigo=codigo, chave=chave, consultor=consultor,
-                                        entregue_em=quando, entregue_por=por, observacao=(observacao or '')[:2000])
+                                        descricao=descricao, entregue_em=quando, entregue_por=por,
+                                        observacao=(observacao or '')[:2000])
                 _mov(item, M.ENTREGA, por, para=consultor, observacao=observacao)
         except IntegrityError:              # outra pessoa registrou o mesmo serial no mesmo instante
             recusados.append((codigo, 'acabou de ser registrado por outra pessoa'))
@@ -190,16 +215,21 @@ def entregar(loja, consultor, tipo, texto, por, quando=None, observacao=''):
     return {'entregues': entregues, 'recusados': recusados}
 
 
-def entregar_quantidade(loja, consultor, descricao, quantidade, por, quando=None, observacao=''):
-    """Película sem serial: um lote por quantidade. Devolve (item, erro)."""
+def entregar_quantidade(loja, consultor, descricao, quantidade, por, quando=None, observacao='', tipo='PELICULA'):
+    """Item sem serial (película, acessório, eletrônico, outro): um lote por quantidade. Devolve (item, erro)."""
     from .models import ItemConsultor as I, MovimentoItemConsultor as M
+    if tipo == I.CHIP:
+        return None, 'Chip é sempre pelo ICCID: bipe os chips.'
+    if tipo not in dict(I.TIPOS):
+        return None, 'Escolha o que está entregando.'
     descricao = ' '.join(str(descricao or '').split())[:200]
     if not descricao:
-        return None, 'Escreva qual película (ex.: "Película de vidro iPhone 15").'
+        exemplo = 'Película de vidro iPhone 15' if tipo == I.PELICULA else 'Carregador turbo USB-C 25W'
+        return None, f'Escreva qual produto (ex.: "{exemplo}").'
     if not quantidade or quantidade < 1 or quantidade > MAX_POR_ENTREGA:
         return None, f'Informe a quantidade (1 a {MAX_POR_ENTREGA}).'
     with transaction.atomic():
-        item = I.objects.create(loja=loja, tipo=I.PELICULA, descricao=descricao, quantidade=quantidade,
+        item = I.objects.create(loja=loja, tipo=tipo, descricao=descricao, quantidade=quantidade,
                                 consultor=consultor, entregue_em=quando or timezone.now(), entregue_por=por,
                                 observacao=(observacao or '')[:2000])
         _mov(item, M.ENTREGA, por, para=consultor, observacao=observacao)
@@ -272,7 +302,7 @@ def devolver(itens, por, quantidade='', observacao=''):
 
 
 def baixar(itens, por, quantidade='', observacao=''):
-    """Película sem serial: dá baixa como vendida (não há venda com serial para conciliar)."""
+    """Item sem serial: dá baixa como vendido (não há venda com serial para conciliar)."""
     from .models import ItemConsultor as I, MovimentoItemConsultor as M
     feitos, erros = 0, []
     for item in itens:
@@ -586,14 +616,19 @@ def resumo_por_consultor(itens):
     for i in itens:
         linha = por.setdefault(i.consultor_id, {'consultor': i.consultor, 'recebidos': 0, 'vendidos': 0,
                                                 'em_maos': 0, 'divergentes': 0, 'devolvidos': 0,
-                                                'chips': 0, 'peliculas': 0})
+                                                'chips': 0, 'peliculas': 0, 'por_tipo': Counter()})
         q = i.quantidade
         linha['recebidos'] += q
-        linha['chips' if i.tipo == I.CHIP else 'peliculas'] += q
+        linha['por_tipo'][i.tipo] += q
+        if i.tipo in (I.CHIP, I.PELICULA):
+            linha['chips' if i.tipo == I.CHIP else 'peliculas'] += q
         chave = {I.VENDIDO: 'vendidos', I.COM_CONSULTOR: 'em_maos', I.DIVERGENTE: 'divergentes',
                  I.DEVOLVIDO: 'devolvidos'}[i.situacao]
         linha[chave] += q
     linhas = list(por.values())
+    ordem = [t for t, _n in I.TIPOS]
+    for l in linhas:      # "3 chips · 1 smartphone" na ordem dos tipos
+        l['tipos_txt'] = ' · '.join(f'{l["por_tipo"][t]} {nome_tipo(t, l["por_tipo"][t])}' for t in ordem if l['por_tipo'][t])
     linhas.sort(key=lambda l: (-l['divergentes'], -l['em_maos'], nome_de(l['consultor']).upper()))
     return linhas
 

@@ -1,12 +1,13 @@
 {% extends 'rotina_adm/_base.html' %}
 {% load static %}
 {% block ra_titulo %}Missão Guardião{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'rotina_adm/guardiao.css' %}?v=9">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'rotina_adm/guardiao.css' %}?v=10">{% endblock %}
 {% block ra_conteudo %}
 {% include '_rc_animacoes.html' %}
 <div class="mg">
-    <header class="mg-topo rc-surge">
+    <header class="mg-topo rc-surge{% if not abas %} sem-abas{% endif %}">
         <div class="mg-topo-linha">
+            {% block mg_marca %}
             <div class="mg-marca">
                 <div class="mg-escudo"><i class="fas fa-shield-alt"></i></div>
                 <div>
@@ -14,6 +15,7 @@
                     <p>Rede Confiança · Portal Guardião{% if not proprio %} · <b>{{ pessoa.get_full_name|default:pessoa.username }}</b>{% endif %}{% if loja %} · {{ loja.name }}{% endif %}</p>
                 </div>
             </div>
+            {% endblock %}
             {% block mg_controles %}
             <form method="get" class="mg-controles">
                 {% if gestor and guardioes %}
@@ -28,11 +30,13 @@
             </form>
             {% endblock %}
         </div>
-        <nav class="mg-abas">
+        {% if abas %}
+        <nav class="mg-abas" aria-label="Missão Guardião">
             {% for chave, nome, icone in abas %}
-            <a href="{% if chave == 'visao' %}{% url 'rotina_adm:guardiao' %}{% else %}{% url 'rotina_adm:guardiao_'|add:chave %}{% endif %}{% if q %}?{{ q }}{% endif %}" class="{% if aba_g == chave %}ativa{% endif %}"><i class="fas {{ icone }}"></i>{{ nome }}</a>
+            <a href="{% if chave == 'visao' %}{% url 'rotina_adm:guardiao' %}{% else %}{% url 'rotina_adm:guardiao_'|add:chave %}{% endif %}{% if q %}?{{ q }}{% endif %}" class="{% if aba_g == chave %}ativa{% endif %}"{% if aba_g == chave %} aria-current="page"{% endif %}><i class="fas {{ icone }}"></i>{{ nome }}</a>
             {% endfor %}
         </nav>
+        {% endif %}
     </header>
     {% if sem_loja %}
     <div class="mg-aviso" style="margin-bottom:14px"><i class="fas fa-info-circle"></i><div>{% if proprio %}Seu setor principal não é uma loja{% else %}O setor principal desta pessoa não é uma loja{% endif %}: as missões da loja (Renova, CheckLojas, LVUT, fiscal e estoque) não se aplicam. {% if gestor %}Escolha um Guardião de loja no seletor acima.{% endif %}</div></div>

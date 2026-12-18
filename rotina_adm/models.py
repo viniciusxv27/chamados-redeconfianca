@@ -418,9 +418,10 @@ class DivergenciaLVUT(models.Model):
 
 
 class ItemConsultor(models.Model):
-    """Chip ou película entregue a um consultor da loja (Visão Guardião › Chips e Películas, 09/12/2026).
+    """Mercadoria entregue a um consultor da loja (Rotina ADM › Gestão de Mercadorias; nasceu "Chips e Películas" em
+    09/12/2026 e, desde 18/12/2026, aceita também smartphone, eletrônico, acessório e outro produto).
 
-    Cada chip (ICCID) ou película com serial é uma linha. Película sem serial é um lote por quantidade
+    Cada chip (ICCID) ou item com serial (IMEI, serial) é uma linha. Item sem serial é um lote por quantidade
     (``codigo`` vazio, ``descricao`` e ``quantidade``). A situação anda assim:
 
     - ``COM_CONSULTOR``: entregue (ou transferida) e ainda sem venda;
@@ -435,7 +436,14 @@ class ItemConsultor(models.Model):
 
     CHIP = 'CHIP'
     PELICULA = 'PELICULA'
-    TIPOS = [(CHIP, 'Chip'), (PELICULA, 'Película')]
+    # 18/12/2026: além de chip e película, o ADM entrega aparelho, eletrônico, acessório e outros produtos
+    # (com serial, bipado e conferido com o SAP como os outros, ou sem serial, por quantidade).
+    APARELHO = 'APARELHO'
+    ELETRONICO = 'ELETRO'
+    ACESSORIO = 'ACESSOR'
+    OUTRO = 'OUTRO'
+    TIPOS = [(CHIP, 'Chip'), (PELICULA, 'Película'), (APARELHO, 'Smartphone'), (ELETRONICO, 'Eletrônico'),
+             (ACESSORIO, 'Acessório'), (OUTRO, 'Outro produto')]
     COM_CONSULTOR = 'COM_CONSULTOR'
     VENDIDO = 'VENDIDO'
     DEVOLVIDO = 'DEVOLVIDO'

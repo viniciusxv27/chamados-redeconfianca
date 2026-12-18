@@ -27,8 +27,9 @@ ABAS = (
     ('lvut', 'Proteção LVUT', 'fa-shield-alt'),
     ('agenda', 'Agenda de Missões', 'fa-calendar-alt'),
     ('destaque', 'Guardiões em Destaque', 'fa-star'),
-    ('chips', 'Gestão de Mercadorias', 'fa-boxes-stacked'),  # 09/12/2026: tela própria (views_chips.py); nome desde 17/12/2026
 )
+# A Gestão de Mercadorias (views_chips.py) era a última aba daqui; desde 18/12/2026 é um item do menu de cima da
+# Rotina ADM, ao lado da Missão Guardião (a URL continua /rotina-adm/guardiao/chips/).
 
 
 def _pessoa(request):

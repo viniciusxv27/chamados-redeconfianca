@@ -159,7 +159,7 @@ t('a lista de avaliações fica só no modal', pos_modal_rn > 0 and h.find(rv.co
 t('a lista do SAP fica só no modal', pos_modal_sap > 0 and h.find('ZZ Cliente Sem') > pos_modal_sap)
 t('links seguem filtrados pela loja', f'/renova/?loja={gloria.id}' in h and f'/sap/renova/?loja={gloria.id}' in h
   and f'/sap/renova/?loja={gloria.id}&q=9100001' in h and f'/renova/{rv.pk}/' in h)
-t('CSS com versão nova', 'rotina_adm.css?v=8' in h)
+t('CSS com versão nova', 'rotina_adm.css?v=10' in h)
 Renova.objects.all().delete()
 VendaRenova.objects.all().delete()
 

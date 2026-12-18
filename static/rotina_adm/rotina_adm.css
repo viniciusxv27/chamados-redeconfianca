@@ -180,11 +180,43 @@ html.dark .ra-faixa.whatsapp strong { color: #4ade80; }
 .ra-chamado .meio strong { display: block; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ra-chamado .meio small { font-size: 11.5px; color: var(--ra-texto-3); }
 
-/* Abas da gestão */
-.ra-abas { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--ra-borda); overflow-x: auto; scrollbar-width: none; }
-.ra-abas::-webkit-scrollbar { display: none; }
-.ra-abas a { padding: 9px 14px; font-size: 13px; font-weight: 600; color: var(--ra-texto-2); border-bottom: 2px solid transparent; white-space: nowrap; }
-.ra-abas a.ativa { color: var(--ra-roxo); border-bottom-color: var(--ra-roxo); }
+/* Menu da Rotina ADM (18/12/2026): um botão por área, todos à vista (no celular em duas colunas, sem rolar
+   escondido), ícone com a cor da área, a ativa pintada; Acessos à parte porque é configuração. */
+.ra-menu { display: flex; align-items: stretch; gap: 10px; margin-bottom: 18px; }
+.ra-menu-itens { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px;
+  background: var(--ra-card); border: 1px solid var(--ra-borda); border-radius: 16px; padding: 6px; box-shadow: var(--ra-sombra); }
+.ra-menu-it { --tom: var(--ra-roxo); --tom-claro: var(--ra-roxo-claro); display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 9px 10px; border-radius: 12px; color: var(--ra-texto); transition: background .15s, box-shadow .15s; }
+.ra-menu-it.t-azul { --tom: var(--ra-azul); --tom-claro: var(--ra-azul-claro); }
+.ra-menu-it.t-laranja { --tom: #ea580c; --tom-claro: #fff1e7; }
+.ra-menu-it.t-verde { --tom: #0d9488; --tom-claro: #e6f7f5; }
+html.dark .ra-menu-it.t-laranja { --tom: #fb923c; --tom-claro: rgba(251, 146, 60, .13); }
+html.dark .ra-menu-it.t-verde { --tom: #2dd4bf; --tom-claro: rgba(45, 212, 191, .12); }
+.ra-menu-it:hover { background: var(--ra-card-2); }
+.ra-menu-it:focus-visible, .ra-menu-config:focus-visible { outline: 2px solid var(--ra-roxo); outline-offset: 2px; }
+.ra-menu-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; font-size: 14px;
+  background: var(--tom-claro); color: var(--tom); transition: background .15s, color .15s; }
+.ra-menu-txt { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.ra-menu-txt b { font-size: 13px; font-weight: 700; }
+.ra-menu-txt small { font-size: 11.5px; color: var(--ra-texto-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ra-menu-it.ativa { background: var(--tom-claro); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tom) 40%, transparent); }
+.ra-menu-it.ativa .ra-menu-ic { background: var(--tom); color: #fff; }
+.ra-menu-it.ativa b { color: var(--tom); }
+.ra-menu-config { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 86px;
+  padding: 8px 14px; border-radius: 16px; border: 1px solid var(--ra-borda); background: var(--ra-card); color: var(--ra-texto-2);
+  font-size: 12px; font-weight: 700; box-shadow: var(--ra-sombra); transition: border-color .15s, color .15s; }
+.ra-menu-config i { font-size: 15px; }
+.ra-menu-config:hover { border-color: var(--ra-roxo); color: var(--ra-roxo); }
+.ra-menu-config.ativa { border-color: var(--ra-roxo); color: var(--ra-roxo); background: var(--ra-roxo-claro); }
+@media (max-width: 760px) {
+  .ra-menu { flex-direction: column; gap: 8px; }
+  .ra-menu-itens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ra-menu-it { padding: 8px 9px; gap: 8px; }
+  .ra-menu-ic { width: 30px; height: 30px; font-size: 12.5px; border-radius: 9px; }
+  .ra-menu-txt b { font-size: 12.5px; white-space: normal; }
+  .ra-menu-txt small { display: none; }
+  .ra-menu-config { flex-direction: row; min-width: 0; padding: 9px 12px; border-radius: 12px; }
+}
 .ra-campo { height: 38px; border: 1px solid var(--ra-borda); border-radius: 10px; padding: 0 11px; font-size: 13px; background: var(--ra-card); color: var(--ra-texto); }
 .ra-campo:focus { outline: 2px solid color-mix(in srgb, var(--ra-roxo) 35%, transparent); border-color: var(--ra-roxo); }
 .ra-tabela { width: 100%; border-collapse: collapse; font-size: 13px; }
