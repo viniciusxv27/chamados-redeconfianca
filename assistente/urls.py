@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_conhecimento as vc
 
 app_name = 'assistente'
 
@@ -21,4 +21,13 @@ urlpatterns = [
     path('documentos/<int:pk>/', views.documento, name='documento'),
     path('documentos/<int:pk>/baixar/<str:formato>/', views.documento_baixar, name='documento_baixar'),
     path('documentos/<int:pk>/excluir/', views.documento_excluir, name='documento_excluir'),
+    # Conhecimento da Rede (Confi.IA): painel da gestão, ficha e conferência no Vivo Ligado
+    path('conhecimento/', vc.painel, name='conhecimento'),
+    path('conhecimento/fichas/nova/', vc.ficha_salvar, name='conhecimento_nova'),
+    path('conhecimento/fichas/publicar/', vc.publicar_lote, name='conhecimento_publicar_lote'),
+    path('conhecimento/fichas/<int:pk>/', vc.ficha, name='conhecimento_ficha'),
+    path('conhecimento/fichas/<int:pk>/salvar/', vc.ficha_salvar, name='conhecimento_salvar'),
+    path('conhecimento/fichas/<int:pk>/acao/', vc.ficha_acao, name='conhecimento_acao'),
+    path('conhecimento/importar/', vc.importar, name='conhecimento_importar'),
+    path('conhecimento/acessos/', vc.acessos, name='conhecimento_acessos'),
 ]

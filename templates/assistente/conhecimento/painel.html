@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Conhecimento da Rede · Assistente{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-3 sm:px-4 py-4">
+    <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+        <div>
+            <h1 class="text-xl font-bold text-gray-900"><i class="fas fa-book-open text-primary mr-2"></i>Conhecimento da Rede (Confi.IA)</h1>
+            <p class="text-sm text-gray-500">Uso restrito à gestão. O consultor só recebe no assistente as fichas <b>vigentes para consultores</b>, sem fatores; o acervo (Book, POPs, treinamentos, casos e memória) fica só com a gestão.</p>
+        </div>
+        <a href="{% url 'assistente:chat' %}" class="px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"><i class="fas fa-robot mr-1.5"></i>Voltar ao assistente</a>
+    </div>
+
+    {% if messages %}<div class="space-y-1 mb-3">{% for m in messages %}<div class="px-3 py-2 rounded-lg text-sm {% if m.tags == 'error' %}bg-red-50 text-red-700 border border-red-100{% else %}bg-emerald-50 text-emerald-700 border border-emerald-100{% endif %}">{{ m }}</div>{% endfor %}</div>{% endif %}
+
+    <nav class="flex gap-1 mb-4 text-sm">
+        <a href="?aba=fichas" class="px-3 py-1.5 rounded-lg {% if aba == 'fichas' %}bg-primary text-white{% else %}bg-white border border-gray-200 text-gray-600{% endif %}"><i class="fas fa-list-check mr-1"></i>Fichas</a>
+        <a href="?aba=fontes" class="px-3 py-1.5 rounded-lg {% if aba == 'fontes' %}bg-primary text-white{% else %}bg-white border border-gray-200 text-gray-600{% endif %}"><i class="fas fa-folder-open mr-1"></i>Acervo</a>
+        {% if e_super %}<a href="?aba=acessos" class="px-3 py-1.5 rounded-lg {% if aba == 'acessos' %}bg-primary text-white{% else %}bg-white border border-gray-200 text-gray-600{% endif %}"><i class="fas fa-user-shield mr-1"></i>Quem é gestão</a>{% endif %}
+    </nav>
+
+    {% if aba == 'fichas' %}
+    <div class="flex flex-wrap gap-2 mb-3 text-xs">
+        {% for k, rot, n in contagem %}<a href="?status={{ k }}" class="px-2.5 py-1 rounded-full border border-gray-200 bg-white text-gray-600">{{ rot }} · <b>{{ n }}</b></a>{% endfor %}
+        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">Na consulta dos consultores hoje · <b>{{ consultaveis }}</b></span>
+    </div>
+    <form method="get" class="flex flex-wrap gap-2 mb-3 text-sm">
+        <input type="hidden" name="aba" value="fichas">
+        <input name="q" value="{{ filtro.q }}" placeholder="Buscar (ex.: MD, realta, Pós Travel)" class="flex-1 min-w-[12rem] px-3 py-2 rounded-lg border border-gray-200">
+        <select name="status" class="px-2 py-2 rounded-lg border border-gray-200"><option value="">Sem as substituídas</option><option value="TODAS" {% if filtro.status == 'TODAS' %}selected{% endif %}>Todas as versões</option>{% for k, rot in STATUS %}<option value="{{ k }}" {% if filtro.status == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+        <select name="conferencia" class="px-2 py-2 rounded-lg border border-gray-200"><option value="">Vivo Ligado: todas</option>{% for k, rot in CONFERENCIAS %}<option value="{{ k }}" {% if filtro.conferencia == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+        <select name="publico" class="px-2 py-2 rounded-lg border border-gray-200"><option value="">Público: todos</option>{% for k, rot in PUBLICOS %}<option value="{{ k }}" {% if filtro.publico == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+        <button class="px-3 py-2 rounded-lg bg-primary text-white"><i class="fas fa-search"></i></button>
+    </form>
+
+    <form method="post" action="{% url 'assistente:conhecimento_publicar_lote' %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
+        {% csrf_token %}
+        <table class="w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
+                <th class="px-3 py-2 w-8"></th><th class="px-3 py-2 text-left">Tema</th><th class="px-3 py-2 text-left">Situação</th>
+                <th class="px-3 py-2 text-left">Vivo Ligado</th><th class="px-3 py-2 text-left">Vigência</th><th class="px-3 py-2 text-left">Público</th></tr></thead>
+            <tbody class="divide-y divide-gray-100">
+            {% for f in fichas %}
+            <tr data-ficha="{{ f.id }}">
+                <td class="px-3 py-2">{% if f.status == 'RASCUNHO' or f.status == 'CONFLITO' %}<input type="checkbox" name="ficha" value="{{ f.id }}" aria-label="Marcar {{ f.titulo }}">{% endif %}</td>
+                <td class="px-3 py-2"><a href="{% url 'assistente:conhecimento_ficha' f.id %}" class="font-semibold text-gray-900 hover:text-primary">{{ f.titulo }}</a><div class="text-xs text-gray-400">{{ f.chave }} · v{{ f.versao }}</div></td>
+                <td class="px-3 py-2"><span class="kn-st kn-{{ f.status|lower }}">{{ f.get_status_display }}</span></td>
+                <td class="px-3 py-2 text-xs {% if f.conferencia == 'CONFIRMADA' %}text-emerald-700{% elif f.conferencia == 'PENDENTE' %}text-gray-500{% else %}text-amber-700{% endif %}">{{ f.get_conferencia_display }}{% if f.conferida_em %}<div class="text-gray-400">{{ f.conferida_em|date:"d/m/Y" }}</div>{% endif %}</td>
+                <td class="px-3 py-2 text-xs text-gray-600">{% if f.vigencia_inicio %}{{ f.vigencia_inicio|date:"d/m/Y" }}{% else %}—{% endif %}{% if f.vigencia_fim %} até {{ f.vigencia_fim|date:"d/m/Y" }}{% endif %}</td>
+                <td class="px-3 py-2 text-xs text-gray-600">{{ f.get_publico_display }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="px-3 py-10 text-center text-gray-400">Nenhuma ficha com esse filtro. Importe o acervo na aba Acervo ou crie uma ficha abaixo.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div class="flex flex-wrap items-center gap-2 px-3 py-3 border-t border-gray-100 text-sm bg-gray-50">
+            <span class="text-gray-500">Publicar as marcadas — confira antes a data, o canal e a fonte vigente de cada uma. Quem não tem início de vigência recebe:</span>
+            <input type="date" name="vigencia_inicio" class="px-2 py-1.5 rounded-lg border border-gray-200">
+            <button class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white"><i class="fas fa-check mr-1"></i>Publicar marcadas</button>
+        </div>
+    </form>
+
+    <details class="mt-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
+        <summary class="px-4 py-3 cursor-pointer font-semibold text-gray-800"><i class="fas fa-plus mr-1.5 text-primary"></i>Nova ficha</summary>
+        <form method="post" action="{% url 'assistente:conhecimento_nova' %}" class="px-4 pb-4 grid sm:grid-cols-2 gap-3 text-sm">
+            {% csrf_token %}
+            <label class="sm:col-span-2">Chave estável (produto / regra / região / canal)<input name="chave" required placeholder="movel / mn / revenda / brasil" class="kn-in"></label>
+            {% include 'assistente/conhecimento/_campos.html' %}
+            <label class="sm:col-span-2 flex items-center gap-2"><input type="checkbox" name="publicar" value="1"> Publicar já (exige início da vigência e fonte)</label>
+            <div class="sm:col-span-2"><button class="px-4 py-2 rounded-lg bg-primary text-white">Salvar ficha</button></div>
+        </form>
+    </details>
+
+    {% elif aba == 'fontes' %}
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100">
+        {% for fo in fontes %}
+        <div class="px-4 py-3 flex flex-wrap items-center gap-2 {% if not fo.ativa %}opacity-50{% endif %}">
+            <div class="flex-1 min-w-0"><p class="font-semibold text-gray-900">{{ fo.titulo }}</p>
+                <p class="text-xs text-gray-500">{{ fo.get_tipo_display }}{% if fo.edicao %} · {{ fo.edicao }}{% endif %} · {{ fo.n }} trecho(s) · importado em {{ fo.importada_em|date:"d/m/Y" }}{% if not fo.ativa %} · versão anterior (fora da busca){% endif %}</p></div>
+            <span class="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-600">Só gestão</span>
+        </div>
+        {% empty %}
+        <div class="px-4 py-10 text-center text-gray-400 text-sm">Nenhum documento importado ainda.</div>
+        {% endfor %}
+    </div>
+    {% if e_super %}
+    <form method="post" enctype="multipart/form-data" action="{% url 'assistente:conhecimento_importar' %}" class="mt-4 bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-3 text-sm flex flex-wrap items-center gap-2">
+        {% csrf_token %}
+        <span class="text-gray-600">Importar o <b>Acervo_Gestao</b> e/ou o pacote <b>Confi.IA</b> (.zip). Texto igual é pulado; texto mudado guarda a versão anterior.</span>
+        <input type="file" name="pacote" accept=".zip" multiple required>
+        <button class="px-3 py-1.5 rounded-lg bg-primary text-white"><i class="fas fa-upload mr-1"></i>Importar</button>
+    </form>
+    {% endif %}
+
+    {% else %}
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100 text-sm">
+        <div class="px-4 py-3 text-gray-600">O <b>SUPERADMIN</b> sempre vê o acervo. Gerentes e vendedores são <b>consultores</b>: só recebem fichas aprovadas.</div>
+        {% for a in acessos %}
+        <form method="post" action="{% url 'assistente:conhecimento_acessos' %}" class="px-4 py-2 flex items-center gap-2">{% csrf_token %}
+            <span class="flex-1">{{ a.user.get_full_name|default:a.user.username }} <span class="text-xs text-gray-400">· liberado em {{ a.liberado_em|date:"d/m/Y" }}{% if a.liberado_por %} por {{ a.liberado_por.get_full_name }}{% endif %}</span></span>
+            <button name="remover" value="{{ a.id }}" class="text-xs px-2 py-1 rounded border border-red-200 text-red-600">Remover</button>
+        </form>
+        {% endfor %}
+        <form method="post" action="{% url 'assistente:conhecimento_acessos' %}" class="px-4 py-3 flex flex-wrap gap-2">{% csrf_token %}
+            <input name="pessoa" required placeholder="E-mail, usuário ou id do cadastro" class="flex-1 min-w-[14rem] px-3 py-2 rounded-lg border border-gray-200">
+            <button class="px-3 py-2 rounded-lg bg-primary text-white">Liberar acervo</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+{% include 'assistente/conhecimento/_estilo.html' %}
+{% endblock %}

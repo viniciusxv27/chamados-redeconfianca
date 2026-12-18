@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}{{ f.titulo }} · Conhecimento da Rede{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-3 sm:px-4 py-4">
+    <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+        <div class="min-w-0">
+            <p class="text-xs text-gray-400">{% if gestao %}{{ f.chave }} · versão {{ f.versao }}{% else %}Conhecimento da Rede{% endif %}</p>
+            <h1 class="text-xl font-bold text-gray-900">{{ f.titulo }}</h1>
+        </div>
+        <a href="{% if gestao %}{% url 'assistente:conhecimento' %}{% else %}{% url 'assistente:chat' %}{% endif %}" class="px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"><i class="fas fa-arrow-left mr-1.5"></i>Voltar</a>
+    </div>
+
+    {% if messages %}<div class="space-y-1 mb-3">{% for m in messages %}<div class="px-3 py-2 rounded-lg text-sm {% if m.tags == 'error' %}bg-red-50 text-red-700 border border-red-100{% else %}bg-emerald-50 text-emerald-700 border border-emerald-100{% endif %}">{{ m }}</div>{% endfor %}</div>{% endif %}
+
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
+        <div class="flex flex-wrap gap-2 mb-3 text-xs">
+            <span class="kn-st kn-{{ f.status|lower }}">{{ f.get_status_display }}</span>
+            <span class="kn-st">{{ f.get_conferencia_display }}{% if f.conferida_em %} · {{ f.conferida_em|date:"d/m/Y" }}{% endif %}</span>
+            <span class="kn-st">Vigência: {% if f.vigencia_inicio %}{{ f.vigencia_inicio|date:"d/m/Y" }}{% else %}sem data{% endif %}{% if f.vigencia_fim %} até {{ f.vigencia_fim|date:"d/m/Y" }}{% endif %}</span>
+            {% if gestao %}<span class="kn-st">{{ f.get_publico_display }}</span>{% endif %}
+        </div>
+        <div class="kn-texto text-gray-800">{% if gestao %}{{ f.orientacao }}{% else %}{{ orientacao }}{% endif %}</div>
+        {% if gestao and f.excecoes or not gestao and excecoes %}<div class="mt-3 p-3 rounded-lg bg-amber-50 text-amber-900 text-sm kn-texto"><b>Exceções:</b> {% if gestao %}{{ f.excecoes }}{% else %}{{ excecoes }}{% endif %}</div>{% endif %}
+        <p class="mt-3 text-xs text-gray-500"><i class="fas fa-bookmark mr-1"></i>Fonte: {{ f.fonte|default:"sem fonte registrada" }}</p>
+        {% if f.conferencia != 'CONFIRMADA' %}<p class="mt-2 text-xs text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>Confira a publicação vigente no Vivo Ligado antes de garantir algo ao cliente.</p>{% endif %}
+        {% if gestao and f.motivo %}<p class="mt-2 text-xs text-gray-500">Motivo: {{ f.motivo }}</p>{% endif %}
+        {% if gestao and restritos and f.publico == 'CONSULTOR' %}<p class="mt-2 text-xs text-red-700"><i class="fas fa-lock mr-1"></i>Esta ficha fala de fator ou remuneração ({{ restritos|join:", " }}): não publica para consultores enquanto o trecho estiver aí.</p>{% endif %}
+    </div>
+
+    {% if gestao %}
+    <div class="grid sm:grid-cols-2 gap-3 mb-4">
+        {% if f.status == 'RASCUNHO' or f.status == 'CONFLITO' %}
+        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-sm space-y-2">{% csrf_token %}
+            <p class="font-semibold text-gray-800"><i class="fas fa-check mr-1 text-emerald-600"></i>Publicar</p>
+            <p class="text-xs text-gray-500">A versão vigente desta chave (se houver) vira "substituída" e fica no histórico.</p>
+            <label>Início da vigência<input type="date" name="vigencia_inicio" value="{{ f.vigencia_inicio|date:'Y-m-d' }}" class="kn-in"></label>
+            <button name="acao" value="publicar" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white">Publicar</button>
+        </form>
+        {% endif %}
+        {% if f.status == 'VIGENTE' or f.status == 'CONFLITO' %}
+        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-sm space-y-2">{% csrf_token %}
+            <p class="font-semibold text-gray-800"><i class="fas fa-ban mr-1 text-red-600"></i>Retirar da consulta</p>
+            <label>Motivo<input name="motivo" required class="kn-in" placeholder="Ex.: revogada pela IC de 13/12/2026"></label>
+            <button name="acao" value="retirar" class="px-3 py-1.5 rounded-lg border border-red-200 text-red-600">Retirar</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-sm space-y-2 sm:col-span-2">{% csrf_token %}
+            <p class="font-semibold text-gray-800"><i class="fas fa-scale-balanced mr-1 text-primary"></i>Conferir no Vivo Ligado</p>
+            <div class="grid sm:grid-cols-2 gap-2">
+                <label>Resultado<select name="resultado" class="kn-in">{% for k, rot in CONFERENCIAS %}<option value="{{ k }}">{{ rot }}</option>{% endfor %}</select></label>
+                <label>Data da publicação<input type="date" name="data_publicacao" class="kn-in"></label>
+                <label class="sm:col-span-2">Publicação (IC, POP, comunicado, Se Liga)<input name="publicacao" required class="kn-in"></label>
+                <label class="sm:col-span-2">Link (opcional)<input name="link" class="kn-in"></label>
+                <label class="sm:col-span-2">Observação (obrigatória se alterada, divergente ou exceção)<textarea name="observacao" rows="2" class="kn-in"></textarea></label>
+            </div>
+            <p class="text-xs text-gray-500">Alterada ou divergente tira a ficha da consulta até a versão nova; revogada encerra a vigência; exceção entra na ficha.</p>
+            <button name="acao" value="conferir" class="px-3 py-1.5 rounded-lg bg-primary text-white">Registrar conferência</button>
+        </form>
+    </div>
+
+    <details class="mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
+        <summary class="px-4 py-3 cursor-pointer font-semibold text-gray-800"><i class="fas fa-pen mr-1.5 text-primary"></i>{% if f.status == 'RASCUNHO' %}Editar o rascunho{% else %}Criar versão nova{% endif %}</summary>
+        <form method="post" action="{% url 'assistente:conhecimento_salvar' f.id %}" class="px-4 pb-4 grid sm:grid-cols-2 gap-3 text-sm">{% csrf_token %}
+            {% include 'assistente/conhecimento/_campos.html' %}
+            <label class="sm:col-span-2 flex items-center gap-2"><input type="checkbox" name="publicar" value="1"> Publicar já</label>
+            <div class="sm:col-span-2"><button class="px-4 py-2 rounded-lg bg-primary text-white">Salvar</button></div>
+        </form>
+    </details>
+
+    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4">
+        <p class="px-4 pt-3 font-semibold text-gray-800"><i class="fas fa-clock-rotate-left mr-1.5 text-primary"></i>Histórico da regra</p>
+        <div class="divide-y divide-gray-100 text-sm">
+        {% for v in versoes %}
+            <a href="{% url 'assistente:conhecimento_ficha' v.id %}" class="block px-4 py-2 {% if v.id == f.id %}bg-gray-50{% endif %}">
+                <span class="font-semibold">v{{ v.versao }}</span> <span class="kn-st kn-{{ v.status|lower }}">{{ v.get_status_display }}</span>
+                <span class="text-xs text-gray-500">{% if v.vigencia_inicio %}{{ v.vigencia_inicio|date:"d/m/Y" }}{% else %}sem data{% endif %}{% if v.vigencia_fim %} até {{ v.vigencia_fim|date:"d/m/Y" }}{% endif %} · {{ v.origem|default:"—" }}</span>
+                {% if v.motivo %}<div class="text-xs text-gray-500">{{ v.motivo }}</div>{% endif %}
+            </a>
+        {% endfor %}
+        </div>
+        <p class="px-4 pt-3 font-semibold text-gray-800"><i class="fas fa-scale-balanced mr-1.5 text-primary"></i>Conferências no Vivo Ligado</p>
+        <div class="divide-y divide-gray-100 text-sm">
+        {% for c in conferencias %}
+            <div class="px-4 py-2"><b>{{ c.get_resultado_display }}</b> · {{ c.publicacao }}{% if c.data_publicacao %} ({{ c.data_publicacao|date:"d/m/Y" }}){% endif %}
+                <div class="text-xs text-gray-500">{{ c.criada_em|date:"d/m/Y H:i" }}{% if c.autor %} · {{ c.autor.get_full_name }}{% endif %}{% if c.observacao %} · {{ c.observacao }}{% endif %}</div></div>
+        {% empty %}
+            <div class="px-4 py-3 text-xs text-gray-400">Nenhuma conferência registrada ainda.</div>
+        {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% include 'assistente/conhecimento/_estilo.html' %}
+{% endblock %}

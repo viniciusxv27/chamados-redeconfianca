@@ -23,6 +23,7 @@ from django.db.models import Q
 from .agenda_reunioes import TOOLS as TOOLS_AGENDA_REUNIOES
 from .comum import Invalido
 from .ferramentas_impulso import TOOLS as TOOLS_IMPULSO
+from .ferramentas_conhecimento import TOOLS as TOOLS_CONHECIMENTO
 from .metas_comerciais import TOOLS as TOOLS_METAS_COMERCIAIS
 
 logger = logging.getLogger(__name__)
@@ -846,6 +847,7 @@ TOOLS.update(TOOLS_AGENDA_REUNIOES)
 # Metas comerciais do Power BI e Impulso: mesmas regras das telas (ver cada módulo).
 TOOLS.update(TOOLS_METAS_COMERCIAIS)
 TOOLS.update(TOOLS_IMPULSO)
+TOOLS.update(TOOLS_CONHECIMENTO)
 # O portal inteiro (leitura, como a própria pessoa vê) e os documentos que o assistente cria.
 from .ferramentas_portal import TOOLS_PORTAL  # noqa: E402
 TOOLS.update(TOOLS_PORTAL)
@@ -921,7 +923,7 @@ TOOLS.update({
     'confirmar_acao': {
         'fn': _confirmar_acao,
         'confirmacao': True,
-        'description': ('Executa a ação que uma ferramenta de Agenda/Reuniões preparou. Só use depois '
+        'description': ('Executa a ação que uma ferramenta (Agenda/Reuniões, Impulso, conhecimento) preparou. Só use depois '
                         'que o usuário leu o resumo e respondeu que sim, numa nova mensagem.'),
         'input_schema': {'type': 'object', 'properties': {
             'acao': {'type': 'string', 'description': 'Nome da ferramenta que preparou a ação (ex.: reunioes_criar).'}},

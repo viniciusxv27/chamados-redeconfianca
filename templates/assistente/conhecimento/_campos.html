@@ -1,0 +1,9 @@
+<label class="sm:col-span-2">Tema<input name="titulo" required maxlength="200" value="{{ f.titulo|default:'' }}" class="kn-in"></label>
+<label class="sm:col-span-2">Orientação (linguagem de loja; nada de fator, remuneração ou dado de cliente)<textarea name="orientacao" required rows="5" class="kn-in">{{ f.orientacao|default:'' }}</textarea></label>
+<label class="sm:col-span-2">Exceções conhecidas<textarea name="excecoes" rows="2" class="kn-in">{{ f.excecoes|default:'' }}</textarea></label>
+<label>Termos de busca<input name="termos" maxlength="500" value="{{ f.termos|default:'' }}" class="kn-in"></label>
+<label>Fonte e data (IC, POP, comunicado)<input name="fonte" maxlength="300" value="{{ f.fonte|default:'' }}" class="kn-in"></label>
+<label>Início da vigência<input type="date" name="vigencia_inicio" value="{{ f.vigencia_inicio|date:'Y-m-d' }}" class="kn-in"></label>
+<label>Fim da vigência<input type="date" name="vigencia_fim" value="{{ f.vigencia_fim|date:'Y-m-d' }}" class="kn-in"></label>
+<label>Público<select name="publico" class="kn-in">{% for k, rot in PUBLICOS %}<option value="{{ k }}" {% if f.publico == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select></label>
+<label>Motivo (o que mudou e em qual publicação)<input name="motivo" class="kn-in"></label>

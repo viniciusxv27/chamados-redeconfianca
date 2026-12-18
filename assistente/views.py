@@ -105,6 +105,17 @@ def testar(request):
     return redirect(request.POST.get('voltar') or 'settings')
 
 
+def e_gestao_conhecimento(user):
+    from django.db import DatabaseError, transaction
+
+    from .conhecimento import e_gestao
+    try:
+        with transaction.atomic():      # savepoint: no Postgres, a falha não envenena a transação da página
+            return e_gestao(user)
+    except DatabaseError:               # sem a tabela (migração pendente) o chat abre igual
+        return False
+
+
 def tem_modo_claude(user):
     """Quem tem o Assistente Claude: o SUPERADMIN (menu), quem conectou a própria chave ou —
     com a chave da empresa configurada — todo mundo."""
@@ -199,6 +210,7 @@ def chat(request):
         'pode_usar': claude_client.pode_usar(request.user),
         'modelos': MODELOS,
         'historico': historico[-60:],
+        'e_gestao_conhecimento': e_gestao_conhecimento(request.user),
     })
 
 

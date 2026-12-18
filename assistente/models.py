@@ -164,3 +164,131 @@ class AssistenteDocumento(models.Model):
 
     def __str__(self):
         return f'{self.titulo} ({self.user})'
+
+
+# ---------------------------------------------------------------------------
+# Conhecimento da Rede (Confi.IA): o acervo da gestão e as fichas comerciais
+# ---------------------------------------------------------------------------
+# Dois públicos (assistente/conhecimento.py decide no servidor, antes do modelo):
+# * GESTÃO (SUPERADMIN + AcessoAcervoGestao): o acervo inteiro — Book de comissionamento, POPs,
+#   treinamentos, casos e a memória operacional — e todas as fichas, com histórico e conferências;
+# * CONSULTOR (todo o resto, gerente incluído): só fichas comerciais aprovadas e vigentes, sem fator.
+# Regra nunca é apagada: nova versão encerra a anterior e a conferência no Vivo Ligado fica registrada.
+
+class AcessoAcervoGestao(models.Model):
+    """Quem o SUPERADMIN liberou para ver o acervo da gestão. O SUPERADMIN entra sempre."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name='acesso_acervo_gestao', verbose_name='Pessoa')
+    liberado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    liberado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Acesso ao acervo da gestão'
+        verbose_name_plural = 'Acessos ao acervo da gestão'
+
+
+class FonteConhecimento(models.Model):
+    """Um documento do acervo (o texto fica em TrechoConhecimento). Sempre restrito à gestão."""
+    BOOK, POP, TREINAMENTO, CASO, MEMORIA, REFERENCIA, OUTRO = (
+        'BOOK', 'POP', 'TREINAMENTO', 'CASO', 'MEMORIA', 'REFERENCIA', 'OUTRO')
+    TIPOS = [(BOOK, 'Book de comissionamento'), (POP, 'POP'), (TREINAMENTO, 'Treinamento'),
+             (CASO, 'Casos práticos'), (MEMORIA, 'Memória operacional'), (REFERENCIA, 'Referências'),
+             (OUTRO, 'Outro')]
+
+    caminho = models.CharField(max_length=255, unique=True, verbose_name='Arquivo no acervo')
+    titulo = models.CharField(max_length=200)
+    tipo = models.CharField(max_length=12, choices=TIPOS, default=OUTRO)
+    edicao = models.CharField(max_length=80, blank=True, default='', db_default='',
+                              verbose_name='Edição / competência')
+    observacao = models.TextField(blank=True, default='', db_default='')
+    assinatura = models.CharField(max_length=40, blank=True, default='', db_default='',
+                                  verbose_name='Assinatura do texto (detecta mudança)')
+    ativa = models.BooleanField(default=True, db_default=True)
+    importada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='+')
+    importada_em = models.DateTimeField(default=timezone.now)
+    atualizada_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['tipo', 'titulo']
+        verbose_name = 'Fonte do conhecimento'
+        verbose_name_plural = 'Fontes do conhecimento'
+
+    def __str__(self):
+        return self.titulo
+
+
+class TrechoConhecimento(models.Model):
+    """Pedaço pesquisável de uma fonte (página do Book, seção do manual, parte de um POP)."""
+    fonte = models.ForeignKey(FonteConhecimento, on_delete=models.CASCADE, related_name='trechos')
+    ordem = models.PositiveIntegerField(default=0)
+    referencia = models.CharField(max_length=120, blank=True, default='', verbose_name='Onde (página, seção)')
+    titulo = models.CharField(max_length=255, blank=True, default='')
+    texto = models.TextField()
+
+    class Meta:
+        ordering = ['fonte_id', 'ordem']
+
+
+class FichaConhecimento(models.Model):
+    """Uma regra na versão dela. A mesma ``chave`` (produto / regra / região / canal) liga as versões."""
+    RASCUNHO, VIGENTE, SUBSTITUIDA, REVOGADA, CONFLITO = 'RASCUNHO', 'VIGENTE', 'SUBSTITUIDA', 'REVOGADA', 'CONFLITO'
+    STATUS = [(RASCUNHO, 'Em revisão'), (VIGENTE, 'Vigente'), (SUBSTITUIDA, 'Substituída por versão nova'),
+              (REVOGADA, 'Revogada'), (CONFLITO, 'Em conflito (suspensa)')]
+    CONSULTOR, GESTAO = 'CONSULTOR', 'GESTAO'
+    PUBLICOS = [(CONSULTOR, 'Consultores e gestão'), (GESTAO, 'Só a gestão')]
+    PENDENTE, CONFIRMADA, ALTERADA, EXCECAO, DIVERGENTE, NAO_ENCONTRADA = (
+        'PENDENTE', 'CONFIRMADA', 'ALTERADA', 'EXCECAO', 'DIVERGENTE', 'NAO_ENCONTRADA')
+    CONFERENCIAS = [(PENDENTE, 'Não conferida no Vivo Ligado'), (CONFIRMADA, 'Confirmada no Vivo Ligado'),
+                    (ALTERADA, 'Alterada no Vivo Ligado'), (REVOGADA, 'Revogada no Vivo Ligado'),
+                    (EXCECAO, 'Com exceção no Vivo Ligado'), (DIVERGENTE, 'Divergente do Vivo Ligado'),
+                    (NAO_ENCONTRADA, 'Não encontrada no Vivo Ligado')]
+
+    chave = models.CharField(max_length=160, db_index=True, verbose_name='Chave (produto / regra / região / canal)')
+    versao = models.PositiveIntegerField(default=1)
+    titulo = models.CharField(max_length=200, verbose_name='Tema')
+    orientacao = models.TextField(verbose_name='Orientação')
+    termos = models.CharField(max_length=500, blank=True, default='', verbose_name='Termos de busca')
+    fonte = models.CharField(max_length=300, blank=True, default='', verbose_name='Fonte e data')
+    publico = models.CharField(max_length=10, choices=PUBLICOS, default=CONSULTOR)
+    status = models.CharField(max_length=12, choices=STATUS, default=RASCUNHO, db_index=True)
+    vigencia_inicio = models.DateField(null=True, blank=True, verbose_name='Início da vigência')
+    vigencia_fim = models.DateField(null=True, blank=True, verbose_name='Fim da vigência')
+    excecoes = models.TextField(blank=True, default='', verbose_name='Exceções conhecidas')
+    conferencia = models.CharField(max_length=16, choices=CONFERENCIAS, default=PENDENTE,
+                                   verbose_name='Situação no Vivo Ligado')
+    conferida_em = models.DateTimeField(null=True, blank=True)
+    anterior = models.OneToOneField('self', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='seguinte', verbose_name='Versão anterior')
+    origem = models.CharField(max_length=40, blank=True, default='', verbose_name='De onde veio (importação, manual)')
+    motivo = models.TextField(blank=True, default='', verbose_name='Motivo da versão / da mudança de status')
+    criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    criada_em = models.DateTimeField(auto_now_add=True)
+    atualizada_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['chave', '-versao']
+        constraints = [models.UniqueConstraint(fields=['chave', 'versao'], name='ficha_conhecimento_versao_unica')]
+        verbose_name = 'Ficha do conhecimento'
+        verbose_name_plural = 'Fichas do conhecimento'
+
+    def __str__(self):
+        return f'{self.titulo} (v{self.versao})'
+
+
+class ConferenciaVivoLigado(models.Model):
+    """Cada vez que a gestão confronta a ficha com a publicação vigente do Vivo Ligado. Nunca é apagada."""
+    ficha = models.ForeignKey(FichaConhecimento, on_delete=models.CASCADE, related_name='conferencias')
+    resultado = models.CharField(max_length=16, choices=FichaConhecimento.CONFERENCIAS)
+    publicacao = models.CharField(max_length=300, verbose_name='Publicação (IC, POP, comunicado, Se Liga)')
+    data_publicacao = models.DateField(null=True, blank=True)
+    link = models.CharField(max_length=500, blank=True, default='')
+    observacao = models.TextField(blank=True, default='')
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='+')
+    criada_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-criada_em']
