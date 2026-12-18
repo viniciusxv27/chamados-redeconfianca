@@ -1,47 +1,58 @@
 {% load static %}
 {% comment %}
-Cartão do assistente na home (03/12/2026). Não consulta o banco: só abre a janela flutuante
-do assistente (templates/assistente/_widget.html, que vem em toda página logada) e, num
-clique de sugestão, já manda a pergunta. Sem a janela na página, vai para /assistente/.
+Cartão do assistente na home (03/12/2026; busca de verdade em 18/12/2026). Não consulta o banco: a pessoa
+escreve no próprio cartão (com sugestões enquanto digita) e a pergunta vai para a janela flutuante do
+assistente (templates/assistente/_widget.html, que vem em toda página logada). Sem a janela na página,
+vai para /assistente/. Na home o botão flutuante fica maior, com brilho e um balão de "posso ajudar?".
 Animação só por transform/opacity; com prefers-reduced-motion nada se mexe e a frase fica fixa.
 {% endcomment %}
+{% now "H" as ah_hora %}
 <style>
     .ah-cartao {
-        position: relative; overflow: hidden; border-radius: 1.5rem; padding: 2px; isolation: isolate;
-        background: linear-gradient(120deg, rgba(255, 107, 53, .55), rgba(236, 72, 153, .55), rgba(124, 58, 237, .55));
-        box-shadow: 0 18px 40px -22px rgba(124, 58, 237, .65);
+        position: relative; overflow: hidden; border-radius: 1.75rem; padding: 2px; isolation: isolate;
+        background: linear-gradient(120deg, rgba(255, 107, 53, .6), rgba(236, 72, 153, .6), rgba(124, 58, 237, .6));
+        box-shadow: 0 22px 48px -24px rgba(124, 58, 237, .7);
         animation: ah-surge .55s cubic-bezier(.2, .8, .2, 1);
     }
     .ah-cartao::before {             /* brilho que gira na borda */
         content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 160%; aspect-ratio: 1;
         margin: -80% 0 0 -80%;
-        background: conic-gradient(from 0deg, transparent 0 62%, #ff6b35 72%, #ec4899 80%, #a855f7 88%, transparent 96%);
-        animation: ah-gira 6s linear infinite;
+        background: conic-gradient(from 0deg, transparent 0 60%, #ff6b35 70%, #ec4899 79%, #a855f7 88%, transparent 96%);
+        animation: ah-gira 5s linear infinite;
     }
+    .ah-cartao.ah-ativo::before { animation-duration: 1.6s; }
     @keyframes ah-gira { to { transform: rotate(1turn); } }
     @keyframes ah-surge { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
     .ah-miolo {
-        position: relative; border-radius: calc(1.5rem - 2px); padding: 1rem;
+        position: relative; border-radius: calc(1.75rem - 2px); padding: 1.15rem 1.1rem 1rem;
         background:
-            radial-gradient(circle at 100% 0%, rgba(168, 85, 247, .12), transparent 45%),
-            radial-gradient(circle at 0% 100%, rgba(255, 107, 53, .10), transparent 50%),
+            radial-gradient(circle at 100% 0%, rgba(168, 85, 247, .14), transparent 45%),
+            radial-gradient(circle at 0% 100%, rgba(255, 107, 53, .12), transparent 50%),
             #fff;
     }
     html.dark .ah-miolo {
         background:
-            radial-gradient(circle at 100% 0%, rgba(168, 85, 247, .18), transparent 45%),
-            radial-gradient(circle at 0% 100%, rgba(255, 107, 53, .14), transparent 50%),
+            radial-gradient(circle at 100% 0%, rgba(168, 85, 247, .2), transparent 45%),
+            radial-gradient(circle at 0% 100%, rgba(255, 107, 53, .15), transparent 50%),
             var(--tema-superficie, #1b2130);
     }
-    @media (min-width: 640px) { .ah-miolo { padding: 1.25rem 1.4rem; } }
+    @media (min-width: 640px) { .ah-miolo { padding: 1.5rem 1.6rem 1.25rem; } }
+    .ah-faisca { position: absolute; z-index: 0; border-radius: 9999px; pointer-events: none; opacity: .55;
+        background: radial-gradient(circle, rgba(255, 255, 255, .95), rgba(168, 85, 247, 0) 70%); animation: ah-flutua 7s ease-in-out infinite; }
+    .ah-faisca.f1 { width: 10px; height: 10px; right: 14%; top: 18%; }
+    .ah-faisca.f2 { width: 7px; height: 7px; right: 30%; top: 62%; animation-delay: -2.4s; }
+    .ah-faisca.f3 { width: 12px; height: 12px; right: 6%; top: 70%; animation-delay: -4.8s; }
+    html.dark .ah-faisca { opacity: .35; }
+    @keyframes ah-flutua { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-10px) scale(1.3); } }
 
-    .ah-robo { position: relative; flex-shrink: 0; width: 3.75rem; height: 3.75rem; }
-    @media (min-width: 640px) { .ah-robo { width: 4.5rem; height: 4.5rem; } }
+    .ah-robo { position: relative; z-index: 1; flex-shrink: 0; width: 4.25rem; height: 4.25rem; }
+    @media (min-width: 640px) { .ah-robo { width: 5.25rem; height: 5.25rem; } }
     .ah-robo img {
         position: relative; z-index: 1; display: block; width: 100%; height: 100%; border-radius: 9999px; object-fit: cover;
         background: #2E1065; border: 3px solid #fff; box-shadow: 0 10px 22px -10px rgba(124, 58, 237, .8);
-        animation: ah-respira 4s ease-in-out infinite;
+        animation: ah-respira 4s ease-in-out infinite; transition: transform .35s cubic-bezier(.2, .8, .2, 1);
     }
+    .ah-cartao.ah-ativo .ah-robo img { transform: scale(1.08) rotate(-6deg); animation-play-state: paused; }
     html.dark .ah-robo img { border-color: var(--tema-superficie-3, #2b3346); }
     .ah-robo::before, .ah-robo::after {   /* ondas saindo do robô */
         content: ''; position: absolute; inset: 0; border-radius: 9999px; border: 2px solid rgba(168, 85, 247, .55);
@@ -51,85 +62,169 @@ Animação só por transform/opacity; com prefers-reduced-motion nada se mexe e 
     @keyframes ah-respira { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.05) rotate(-2deg); } }
     @keyframes ah-onda { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.6); opacity: 0; } }
     .ah-online {
-        position: absolute; z-index: 2; right: 1px; bottom: 1px; width: .9rem; height: .9rem; border-radius: 9999px;
+        position: absolute; z-index: 2; right: 2px; bottom: 2px; width: 1rem; height: 1rem; border-radius: 9999px;
         background: #22c55e; border: 2px solid #fff;
     }
     html.dark .ah-online { border-color: var(--tema-superficie, #1b2130); }
 
     .ah-titulo { background: linear-gradient(90deg, #ff6b35, #ec4899, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .ah-selo {
-        display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .5rem; border-radius: 9999px;
-        font-size: .62rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff;
+        display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 9999px;
+        font-size: .64rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff;
         background: linear-gradient(90deg, #ec4899, #7c3aed);
     }
+    .ah-tela-cheia { margin-left: auto; font-size: .75rem; font-weight: 600; color: #7c3aed; white-space: nowrap; }
+    .ah-tela-cheia:hover { text-decoration: underline; }
+    html.dark .ah-tela-cheia { color: #c4b5fd; }
+
+    /* Barra de busca de verdade: escreve aqui e a pergunta vai para o assistente. */
+    .ah-busca { position: relative; z-index: 3; margin-top: 1rem; }
     .ah-campo {
-        display: flex; align-items: center; gap: .6rem; width: 100%; margin-top: .85rem; padding: .4rem .4rem .4rem .9rem;
-        border-radius: 9999px; border: 1px solid #ece7f5; background: #faf8ff; color: #6b7280; cursor: text; text-align: left;
-        transition: border-color .2s ease, box-shadow .2s ease;
+        position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; padding: .45rem .45rem .45rem 1.1rem;
+        border-radius: 9999px; border: 1.5px solid #ece7f5; background: #faf8ff;
+        transition: border-color .2s ease, box-shadow .25s ease, transform .25s cubic-bezier(.2, .8, .2, 1);
     }
-    .ah-campo:hover, .ah-campo:focus-visible { border-color: rgba(168, 85, 247, .6); box-shadow: 0 0 0 4px rgba(168, 85, 247, .12); outline: none; }
-    html.dark .ah-campo { background: var(--tema-superficie-2, #232a3b); border-color: var(--tema-borda, #313a4f); color: var(--tema-texto-2, #b6bdcc); }
-    .ah-frase { flex: 1; min-width: 0; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ah-campo:hover { border-color: rgba(168, 85, 247, .45); }
+    .ah-campo:focus-within { border-color: rgba(168, 85, 247, .75); box-shadow: 0 0 0 5px rgba(168, 85, 247, .14), 0 14px 30px -18px rgba(124, 58, 237, .8); transform: translateY(-1px); }
+    html.dark .ah-campo { background: var(--tema-superficie-2, #232a3b); border-color: var(--tema-borda, #313a4f); }
+    .ah-campo > .ah-lupa { color: #a855f7; font-size: 1rem; flex-shrink: 0; }
+    .ah-input {
+        flex: 1; min-width: 0; height: 2.6rem; border: 0; outline: none; background: transparent; font-size: .95rem; color: #1f2937;
+    }
+    @media (min-width: 640px) { .ah-input { height: 2.9rem; font-size: 1rem; } }
+    html.dark .ah-input { color: var(--tema-texto, #e5e7eb); }
+    .ah-input::placeholder { color: transparent; }
+    .ah-frase {                       /* o exemplo "digitando", por cima do campo vazio */
+        position: absolute; left: 2.75rem; right: 3.6rem; top: 50%; transform: translateY(-50%); pointer-events: none;
+        font-size: .92rem; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    @media (min-width: 640px) { .ah-frase { font-size: 1rem; } }
+    html.dark .ah-frase { color: var(--tema-texto-3, #8b93a7); }
+    .ah-campo.ah-com-texto .ah-frase { display: none; }
     .ah-cursor { display: inline-block; width: 2px; height: 1em; margin-left: 1px; vertical-align: -2px; background: #a855f7; animation: ah-cursor 1s steps(1) infinite; }
     @keyframes ah-cursor { 50% { opacity: 0; } }
     .ah-ir {
-        flex-shrink: 0; width: 2.4rem; height: 2.4rem; border-radius: 9999px; color: #fff;
-        display: flex; align-items: center; justify-content: center;
-        background: linear-gradient(135deg, #ff6b35, #ec4899); box-shadow: 0 8px 16px -8px rgba(236, 72, 153, .9);
-        transition: transform .2s cubic-bezier(.2, .8, .2, 1);
+        flex-shrink: 0; width: 2.6rem; height: 2.6rem; border: 0; border-radius: 9999px; color: #fff; cursor: pointer;
+        display: flex; align-items: center; justify-content: center; font-size: .95rem;
+        background: linear-gradient(135deg, #ff6b35, #ec4899 55%, #7c3aed); background-size: 200% 200%; background-position: 0 50%;
+        box-shadow: 0 8px 16px -8px rgba(236, 72, 153, .9);
+        transition: transform .25s cubic-bezier(.2, .8, .2, 1), background-position .4s ease;
     }
-    .ah-campo:hover .ah-ir { transform: translateX(2px) rotate(-8deg) scale(1.05); }
-    .ah-sugs { display: flex; gap: .4rem; margin-top: .7rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    @media (min-width: 640px) { .ah-ir { width: 2.9rem; height: 2.9rem; } }
+    .ah-campo.ah-com-texto .ah-ir { background-position: 100% 50%; transform: scale(1.06); }
+    .ah-ir:hover { transform: translateX(2px) rotate(-10deg) scale(1.08); }
+    .ah-ir:focus-visible { outline: 3px solid #fdba74; outline-offset: 2px; }
+
+    .ah-lista {
+        position: relative; margin: .45rem 0 0; padding: .35rem; list-style: none;   /* dentro do cartão: ele cresce junto */
+        border-radius: 1.1rem; background: #fff; border: 1px solid #ece7f5; box-shadow: 0 24px 48px -20px rgba(46, 16, 101, .45);
+        transform-origin: top center; animation: ah-abre .2s cubic-bezier(.2, .8, .2, 1);
+    }
+    html.dark .ah-lista { background: var(--tema-superficie-2, #232a3b); border-color: var(--tema-borda, #313a4f); }
+    @keyframes ah-abre { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+    .ah-lista li {
+        display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border-radius: .8rem; cursor: pointer;
+        font-size: .88rem; color: #374151;
+    }
+    html.dark .ah-lista li { color: var(--tema-texto-2, #cbd2df); }
+    .ah-lista li i { width: 1.1rem; text-align: center; color: #a855f7; }
+    .ah-lista li[aria-selected="true"] { background: linear-gradient(90deg, rgba(255, 107, 53, .1), rgba(168, 85, 247, .12)); color: #6d28d9; }
+    html.dark .ah-lista li[aria-selected="true"] { color: #ddd6fe; }
+    .ah-lista li mark { background: none; color: inherit; font-weight: 700; }
+    .ah-lista li .ah-tecla { margin-left: auto; font-size: .68rem; color: #9ca3af; border: 1px solid #e5e7eb; border-radius: .35rem; padding: 0 .3rem; }
+    html.dark .ah-lista li .ah-tecla { border-color: var(--tema-borda, #313a4f); }
+
+    .ah-sugs { position: relative; z-index: 1; display: flex; gap: .45rem; margin-top: .8rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
     .ah-sugs::-webkit-scrollbar { display: none; }
     .ah-sug {
-        flex-shrink: 0; display: inline-flex; align-items: center; gap: .35rem; padding: .35rem .75rem; border-radius: 9999px;
-        border: 1px solid #ece7f5; background: #fff; color: #4b5563; font-size: .75rem; font-weight: 500; cursor: pointer;
-        transition: transform .2s cubic-bezier(.2, .8, .2, 1), border-color .2s ease, color .2s ease;
+        flex-shrink: 0; display: inline-flex; align-items: center; gap: .4rem; padding: .42rem .85rem; border-radius: 9999px;
+        border: 1px solid #ece7f5; background: #fff; color: #4b5563; font-size: .78rem; font-weight: 500; cursor: pointer;
+        transition: transform .2s cubic-bezier(.2, .8, .2, 1), border-color .2s ease, color .2s ease, box-shadow .2s ease;
+        animation: ah-surge .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms + .25s);
     }
-    .ah-sug i { color: #a855f7; }
-    .ah-sug:hover { transform: translateY(-1px); border-color: rgba(255, 107, 53, .6); color: #c2410c; }
+    .ah-sug i { color: #a855f7; transition: transform .25s ease; }
+    .ah-sug:hover { transform: translateY(-2px); border-color: rgba(255, 107, 53, .6); color: #c2410c; box-shadow: 0 8px 16px -12px rgba(255, 107, 53, .8); }
+    .ah-sug:hover i { transform: scale(1.2) rotate(-8deg); }
     html.dark .ah-sug { background: var(--tema-superficie-2, #232a3b); border-color: var(--tema-borda, #313a4f); color: var(--tema-texto-2, #b6bdcc); }
     html.dark .ah-sug:hover { color: #fdba74; }
 
-    /* Botão flutuante do assistente chamando atenção na home (3 vezes e para). */
-    #rcaFab.rca-chama { animation: ah-fab 1.6s ease-in-out .8s 3; }
-    @keyframes ah-fab {
-        0%, 100% { transform: scale(1); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .25), 0 0 0 0 rgba(168, 85, 247, .55); }
-        50%      { transform: scale(1.12); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .25), 0 0 0 10px rgba(168, 85, 247, 0); }
+    /* Na home, o botão flutuante do assistente fica maior, com um anel girando e um balão chamando. */
+    html.ah-na-home .rca-fab { width: 54px; height: 54px; right: calc(1rem - 5px); overflow: visible !important; border-width: 3px; }
+    html.ah-na-home .rca-fab .rca-robo { position: relative; z-index: 1; }
+    html.ah-na-home .rca-fab::before {
+        content: ''; position: absolute; inset: -6px; border-radius: 9999px; z-index: 0;
+        background: conic-gradient(#ff6b35, #ec4899, #a855f7, #6366f1, #ff6b35);
+        -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%); mask: radial-gradient(circle, transparent 58%, #000 60%);
+        animation: ah-gira 3s linear infinite;
     }
+    html.ah-na-home .rca-fab::after {
+        content: ''; position: absolute; inset: -6px; border-radius: 9999px; z-index: 0;
+        box-shadow: 0 0 0 0 rgba(168, 85, 247, .55); animation: ah-pulso 2.4s ease-out infinite;
+    }
+    @keyframes ah-pulso { 0% { box-shadow: 0 0 0 0 rgba(168, 85, 247, .5); } 80%, 100% { box-shadow: 0 0 0 16px rgba(168, 85, 247, 0); } }
+    html.ah-na-home .rca-fab[aria-expanded="true"]::before, html.ah-na-home .rca-fab[aria-expanded="true"]::after { display: none; }
+    html.ah-na-home .rc-vendas-fab { bottom: calc(1rem + 44px + .6rem + 54px + .6rem); }
+    #rcaFab.rca-chama { animation: ah-fab 1.6s ease-in-out .8s 3; }
+    @keyframes ah-fab { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+    .ah-balao {
+        position: fixed; z-index: 39; right: calc(1rem + 62px); bottom: calc(1rem + 44px + .6rem + 8px);
+        max-width: min(240px, calc(100vw - 6rem)); padding: .6rem .85rem .6rem .75rem; border-radius: 1rem 1rem .25rem 1rem;
+        display: flex; align-items: center; gap: .5rem; cursor: pointer;
+        background: linear-gradient(135deg, #7c3aed, #ec4899); color: #fff; font-size: .8rem; font-weight: 600; line-height: 1.25;
+        box-shadow: 0 16px 30px -14px rgba(124, 58, 237, .9);
+        opacity: 0; transform: translateX(12px) scale(.9); transform-origin: right bottom; pointer-events: none;
+        transition: opacity .3s ease, transform .35s cubic-bezier(.2, .8, .2, 1);
+    }
+    .ah-balao.ah-mostra { opacity: 1; transform: none; pointer-events: auto; }
+    .ah-balao button { border: 0; background: rgba(255, 255, 255, .2); color: #fff; width: 1.3rem; height: 1.3rem; border-radius: 9999px; font-size: .65rem; flex-shrink: 0; cursor: pointer; }
+    .ah-balao .ah-mao { display: inline-block; animation: ah-acena 1.8s ease-in-out infinite; transform-origin: 70% 80%; }
+    @keyframes ah-acena { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(16deg); } 20%, 40% { transform: rotate(-8deg); } }
 
     @media (prefers-reduced-motion: reduce) {
-        .ah-cartao, .ah-cartao::before, .ah-robo img, .ah-robo::before, .ah-robo::after, .ah-cursor, #rcaFab.rca-chama { animation: none !important; }
-        .ah-robo::before, .ah-robo::after { display: none; }
-        .ah-ir, .ah-sug, .ah-campo { transition: none; }
-        .ah-campo:hover .ah-ir, .ah-sug:hover { transform: none; }
+        .ah-cartao, .ah-cartao::before, .ah-robo img, .ah-robo::before, .ah-robo::after, .ah-cursor, .ah-faisca, .ah-sug, .ah-lista,
+        #rcaFab.rca-chama, html.ah-na-home .rca-fab::before, html.ah-na-home .rca-fab::after, .ah-balao .ah-mao { animation: none !important; }
+        .ah-robo::before, .ah-robo::after, .ah-faisca, html.ah-na-home .rca-fab::after { display: none; }
+        .ah-ir, .ah-sug, .ah-campo, .ah-balao, .ah-robo img { transition: none; }
+        .ah-campo:focus-within, .ah-ir:hover, .ah-sug:hover, .ah-cartao.ah-ativo .ah-robo img { transform: none; }
     }
 </style>
 
 <section class="ah-cartao mb-6" id="ahAssistente" aria-label="Assistente virtual" data-url="{% url 'assistente:chat' %}">
     <div class="ah-miolo">
-        <div class="flex items-center gap-3 sm:gap-4">
+        <span class="ah-faisca f1" aria-hidden="true"></span><span class="ah-faisca f2" aria-hidden="true"></span><span class="ah-faisca f3" aria-hidden="true"></span>
+        <div class="flex items-center gap-3 sm:gap-5 relative" style="z-index:1">
             <span class="ah-robo" aria-hidden="true">
-                <img src="{% static 'img/assistente/robo.jpg' %}" alt="" width="72" height="72" decoding="async" loading="lazy">
+                <img src="{% static 'img/assistente/robo.jpg' %}" alt="" width="84" height="84" decoding="async" loading="lazy">
                 <span class="ah-online"></span>
             </span>
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <h2 class="text-lg sm:text-xl font-bold leading-tight"><span class="ah-titulo">Seu assistente virtual</span></h2>
+                    <h2 class="text-xl sm:text-2xl font-bold leading-tight"><span class="ah-titulo">{% if ah_hora < "12" %}Bom dia{% elif ah_hora < "18" %}Boa tarde{% else %}Boa noite{% endif %}{% if user.first_name %}, {{ user.first_name|lower|capfirst }}{% endif %}!<span class="hidden sm:inline"> Como posso ajudar?</span></span></h2>
                     <span class="ah-selo"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>IA</span>
+                    <a href="{% url 'assistente:chat' %}" class="ah-tela-cheia hidden sm:inline" title="Abrir o assistente em tela cheia"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> Tela cheia</a>
                 </div>
-                <p class="text-xs sm:text-sm text-gray-500 mt-0.5 leading-snug">Tire dúvidas, ache POPs e páginas do portal e deixe um chamado pronto em segundos.</p>
+                <p class="text-xs sm:text-sm text-gray-500 mt-1 leading-snug">Pergunte qualquer coisa: dúvidas, POPs, páginas do portal ou um chamado pronto em segundos.</p>
             </div>
         </div>
-        <button type="button" class="ah-campo" data-ah-abrir aria-label="Abrir o assistente e escrever uma pergunta">
-            <span class="ah-frase"><span id="ahFrase">Como abrir um chamado?</span><span class="ah-cursor" aria-hidden="true"></span></span>
-            <span class="ah-ir" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
-        </button>
+
+        <form class="ah-busca" id="ahForm" role="search" autocomplete="off">
+            <div class="ah-campo" id="ahCampo">
+                <i class="fas fa-magnifying-glass ah-lupa" aria-hidden="true"></i>
+                <input type="search" class="ah-input" id="ahInput" maxlength="2000" enterkeyhint="send"
+                       placeholder="Pergunte ao assistente" aria-label="Pergunte ao assistente"
+                       role="combobox" aria-expanded="false" aria-controls="ahLista" aria-autocomplete="list">
+                <span class="ah-frase" aria-hidden="true"><span id="ahFrase">Como abrir um chamado?</span><span class="ah-cursor"></span></span>
+                <button type="submit" class="ah-ir" aria-label="Perguntar ao assistente" title="Perguntar"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+            </div>
+            <ul class="ah-lista" id="ahLista" role="listbox" aria-label="Sugestões" hidden></ul>
+        </form>
+
         <div class="ah-sugs">
-            <button type="button" class="ah-sug" data-ah-pergunta="Como fazer uma sangria?"><i class="fas fa-cash-register" aria-hidden="true"></i>Como fazer uma sangria?</button>
-            <button type="button" class="ah-sug" data-ah-pergunta="Onde vejo meu contracheque?"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>Meu contracheque</button>
-            <button type="button" class="ah-sug" data-ah-pergunta="Como consulto minhas férias?"><i class="fas fa-umbrella-beach" aria-hidden="true"></i>Minhas férias</button>
-            <button type="button" class="ah-sug" data-ah-pergunta="Como abrir um chamado?"><i class="fas fa-ticket" aria-hidden="true"></i>Abrir chamado</button>
+            <button type="button" class="ah-sug" style="--i:0" data-ah-pergunta="Como fazer uma sangria?"><i class="fas fa-cash-register" aria-hidden="true"></i>Como fazer uma sangria?</button>
+            <button type="button" class="ah-sug" style="--i:1" data-ah-pergunta="Onde vejo meu contracheque?"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>Meu contracheque</button>
+            <button type="button" class="ah-sug" style="--i:2" data-ah-pergunta="Como consulto minhas férias?"><i class="fas fa-umbrella-beach" aria-hidden="true"></i>Minhas férias</button>
+            <button type="button" class="ah-sug" style="--i:3" data-ah-pergunta="Como peço ajuste de ponto?"><i class="fas fa-clock" aria-hidden="true"></i>Ajuste de ponto</button>
+            <button type="button" class="ah-sug" style="--i:4" data-ah-pergunta="Como abrir um chamado?"><i class="fas fa-ticket" aria-hidden="true"></i>Abrir chamado</button>
         </div>
     </div>
 </section>
@@ -139,39 +234,153 @@ Animação só por transform/opacity; com prefers-reduced-motion nada se mexe e 
     var cartao = document.getElementById('ahAssistente');
     if (!cartao) return;
     var QUIETO = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var input = document.getElementById('ahInput');
+    var campo = document.getElementById('ahCampo');
+    var lista = document.getElementById('ahLista');
+    document.documentElement.classList.add('ah-na-home');
 
     // Abre a janela flutuante; com pergunta, já envia (é o que a sugestão da janela faz).
     function abrir(pergunta) {
+        esconderBalao(true);
         var fab = document.getElementById('rcaFab');
         var janela = document.getElementById('rcaJanela');
-        if (!fab || !janela) { window.location.href = cartao.getAttribute('data-url'); return; }
+        if (!fab || !janela) {
+            window.location.href = cartao.getAttribute('data-url') + (pergunta ? '?q=' + encodeURIComponent(pergunta) : '');
+            return;
+        }
         fab.classList.remove('rca-chama');
         if (janela.hidden) fab.click();
-        var campo = document.getElementById('rcaTexto');
+        var texto = document.getElementById('rcaTexto');
         var form = document.getElementById('rcaForm');
-        if (!campo || !form) return;
-        if (pergunta && !campo.disabled) {
-            campo.value = pergunta;
+        if (!texto || !form) return;
+        if (pergunta && !texto.disabled) {
+            texto.value = pergunta;
             if (form.requestSubmit) { form.requestSubmit(); }
             else { form.dispatchEvent(new Event('submit', {cancelable: true})); }
         } else {
-            try { campo.focus(); } catch (e) { /* sem foco */ }
+            try { texto.focus(); } catch (e) { /* sem foco */ }
         }
     }
+
+    // Sugestões enquanto digita: perguntas comuns, filtradas sem acento; a primeira é sempre "perguntar isto".
+    var COMUNS = [
+        ['Como abrir um chamado?', 'fa-ticket'], ['Onde vejo meu contracheque?', 'fa-file-invoice-dollar'],
+        ['Como consulto minhas férias?', 'fa-umbrella-beach'], ['Como peço ajuste de ponto?', 'fa-clock'],
+        ['Como fazer uma sangria?', 'fa-cash-register'], ['Onde acho o POP de troca?', 'fa-book'],
+        ['Quanto falta para minha meta do mês?', 'fa-bullseye'], ['Como vejo minha comissão no simulador?', 'fa-calculator'],
+        ['Como funciona o Impulso?', 'fa-rocket'], ['Onde vejo minhas vendas de ontem?', 'fa-chart-line'],
+        ['Como peço um uniforme?', 'fa-shirt'], ['Onde ficam os comunicados da rede?', 'fa-bullhorn'],
+        ['Como trocar minha senha do portal?', 'fa-key'], ['Quais cursos tenho pendentes?', 'fa-graduation-cap'],
+        ['Como registro um atestado?', 'fa-notes-medical'], ['Como consultar o estoque da loja?', 'fa-boxes-stacked']
+    ];
+    function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+    function marcar(texto, termos) {
+        var n = norm(texto), saida = '', i = 0;
+        var faixas = [];
+        termos.forEach(function (t) { var p = n.indexOf(t); if (t && p >= 0) faixas.push([p, p + t.length]); });
+        faixas.sort(function (a, b) { return a[0] - b[0]; });
+        faixas.forEach(function (f) { if (f[0] < i) return; saida += esc(texto.slice(i, f[0])) + '<mark>' + esc(texto.slice(f[0], f[1])) + '</mark>'; i = f[1]; });
+        return saida + esc(texto.slice(i));
+    }
+    var opcoes = [], ativa = -1;
+    function mostrar() {
+        var q = input.value.trim();
+        campo.classList.toggle('ah-com-texto', !!input.value);
+        cartao.classList.toggle('ah-ativo', document.activeElement === input || !!q);
+        if (!q) { fecharLista(); return; }
+        var termos = norm(q).split(/\s+/).filter(function (t) { return t.length > 1; });
+        var achadas = COMUNS.filter(function (c) {
+            var n = norm(c[0]);
+            return termos.length && termos.every(function (t) { return n.indexOf(t) >= 0; });
+        }).slice(0, 5);
+        opcoes = [[q, 'fa-paper-plane', true]].concat(achadas.filter(function (c) { return norm(c[0]) !== norm(q); }));
+        lista.innerHTML = opcoes.map(function (o, k) {
+            var rotulo = o[2] ? 'Perguntar: <b>' + esc(o[0]) + '</b>' : marcar(o[0], termos);
+            return '<li role="option" id="ahOp' + k + '" data-k="' + k + '" aria-selected="false"><i class="fas ' + o[1] + '" aria-hidden="true"></i><span>' + rotulo + '</span>' + (k === 0 ? '<span class="ah-tecla">Enter</span>' : '') + '</li>';
+        }).join('');
+        lista.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        selecionar(-1);
+    }
+    function fecharLista() { lista.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); ativa = -1; }
+    function selecionar(k) {
+        ativa = k;
+        [].forEach.call(lista.children, function (li, j) { li.setAttribute('aria-selected', j === k ? 'true' : 'false'); });
+        if (k >= 0) input.setAttribute('aria-activedescendant', 'ahOp' + k); else input.removeAttribute('aria-activedescendant');
+    }
+    function enviar(texto) {
+        texto = (texto || '').trim();
+        if (!texto) { input.focus(); return; }
+        fecharLista();
+        input.value = '';
+        mostrar();
+        input.blur();
+        abrir(texto);
+    }
+    input.addEventListener('input', mostrar);
+    input.addEventListener('focus', mostrar);
+    input.addEventListener('blur', function () { setTimeout(function () { fecharLista(); cartao.classList.toggle('ah-ativo', !!input.value.trim()); }, 150); });
+    input.addEventListener('keydown', function (e) {
+        if (lista.hidden) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); selecionar((ativa + 1) % opcoes.length); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); selecionar(ativa <= 0 ? opcoes.length - 1 : ativa - 1); }
+        else if (e.key === 'Escape') { fecharLista(); }
+    });
+    lista.addEventListener('mousedown', function (e) { e.preventDefault(); });   // não tira o foco antes do clique
+    lista.addEventListener('click', function (e) {
+        var li = e.target.closest('li[data-k]');
+        if (li) enviar(opcoes[+li.getAttribute('data-k')][0]);
+    });
+    document.getElementById('ahForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        enviar(ativa >= 0 ? opcoes[ativa][0] : input.value);
+    });
     cartao.addEventListener('click', function (e) {
         var sug = e.target.closest('[data-ah-pergunta]');
-        if (sug) { abrir(sug.getAttribute('data-ah-pergunta')); return; }
-        if (e.target.closest('[data-ah-abrir]')) abrir('');
+        if (sug) enviar(sug.getAttribute('data-ah-pergunta'));
     });
 
-    // O botão flutuante pulsa algumas vezes quando a home abre.
+    // Botão flutuante: pulsa algumas vezes e um balão chama ("posso ajudar?"); some ao abrir ou no X (até amanhã).
+    var CHAVE = 'rc:ah-balao:' + new Date().toISOString().slice(0, 10);
+    var balao = null;
+    function esconderBalao(paraSempre) {
+        if (balao) balao.classList.remove('ah-mostra');
+        if (paraSempre) { try { localStorage.setItem(CHAVE, '1'); } catch (e) { /* sem storage */ } }
+    }
     function chamar() {
         var fab = document.getElementById('rcaFab');
-        if (fab && !QUIETO) fab.classList.add('rca-chama');
+        if (!fab) return;
+        if (!QUIETO) fab.classList.add('rca-chama');
+        fab.addEventListener('click', function () { esconderBalao(true); });
+        var visto = false;
+        try { visto = localStorage.getItem(CHAVE) === '1'; } catch (e) { /* sem storage */ }
+        if (visto) return;
+        balao = document.createElement('div');
+        balao.className = 'ah-balao';
+        balao.setAttribute('role', 'status');
+        balao.innerHTML = '<span class="ah-mao" aria-hidden="true">👋</span><span id="ahBalaoTxt">Oi! Posso te ajudar?</span>' +
+            '<button type="button" aria-label="Fechar o aviso"><i class="fas fa-xmark" aria-hidden="true"></i></button>';
+        document.body.appendChild(balao);
+        balao.addEventListener('click', function (e) {
+            if (e.target.closest('button')) { esconderBalao(true); return; }
+            abrir('');
+        });
+        var FALAS = ['Oi! Posso te ajudar?', 'Dúvida sobre ponto ou férias?', 'Precisa de um POP? É só pedir.', 'Monto o seu chamado em segundos.'];
+        var k = 0;
+        setTimeout(function () { balao.classList.add('ah-mostra'); }, 1800);
+        if (QUIETO) return;
+        var timer = setInterval(function () {
+            if (!balao.classList.contains('ah-mostra')) { clearInterval(timer); return; }
+            k = (k + 1) % FALAS.length;
+            var t = document.getElementById('ahBalaoTxt');
+            if (t) t.textContent = FALAS[k];
+        }, 4500);
+        setTimeout(function () { balao.classList.remove('ah-mostra'); clearInterval(timer); }, 24000);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', chamar); else chamar();
 
-    // Frase "digitando" no campo: troca de exemplo a cada poucos segundos.
+    // Frase "digitando" no campo vazio: troca de exemplo a cada poucos segundos.
     var alvo = document.getElementById('ahFrase');
     var FRASES = ['Como abrir um chamado?', 'Onde vejo meu contracheque?', 'Como fazer uma sangria?',
                   'Como consulto minhas férias?', 'Onde acho o POP de troca?', 'Como peço ajuste de ponto?'];
@@ -179,7 +388,7 @@ Animação só por transform/opacity; com prefers-reduced-motion nada se mexe e 
     var i = 0, letra = 0, apagando = false;
     function passo() {
         if (!cartao.isConnected) return;
-        if (document.hidden) { setTimeout(passo, 1500); return; }
+        if (document.hidden || input.value) { setTimeout(passo, 1500); return; }
         var frase = FRASES[i];
         if (!apagando) {
             letra++;

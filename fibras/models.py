@@ -433,3 +433,57 @@ class HistoricoAcessoFibras(models.Model):
         ordering = ['-quando']
         verbose_name = 'Histórico de acesso a Fibras'
         verbose_name_plural = 'Histórico de acessos a Fibras'
+
+
+# ---------------------------------------------------------------------------
+# Acompanhamento das canceladas e pendentes (18/12/2026) — regras em fibras/acompanhamento.py
+# ---------------------------------------------------------------------------
+class AcompanhamentoFibra(models.Model):
+    """Venda cancelada, pendente ou com problema do mês anterior ou do atual, seguida até virar instalação.
+
+    Entra uma vez e não sai mais (o status dela muda, o acompanhamento fica). Uma venda que já é reinput de
+    outra acompanhada (mesmo CPF, depois) fica na cadeia dela (``cadeia_de``) e não conta de novo.
+    """
+    INSTALADA, AGENDADA, PENDENTE, PROBLEMA, CANCELADA = 'instalada', 'agendada', 'pendente', 'problema', 'cancelada'
+    RESULTADOS = [(INSTALADA, 'Convertida em instalação'), (AGENDADA, 'Agendada'), (PENDENTE, 'Pendente'),
+                  (PROBLEMA, 'Com problema'), (CANCELADA, 'Cancelada')]
+
+    fibra = models.OneToOneField(Fibra, on_delete=models.CASCADE, related_name='acompanhamento')
+    mes = models.DateField('Mês da venda', db_index=True, help_text='Dia 1 do mês da venda.')
+    status_entrada = models.CharField('Status quando entrou', max_length=20)
+    entrou_em = models.DateTimeField(auto_now_add=True)
+    cadeia_de = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='na_cadeia',
+                                  help_text='É reinput de outra venda acompanhada: conta lá.')
+    reinputs = models.PositiveSmallIntegerField('Vendas novas do mesmo cliente', default=0)
+    ultimo_reinput = models.ForeignKey(Fibra, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    reinput_manual = models.ForeignKey(Fibra, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+                                       verbose_name='Reinput vinculado à mão')
+    resultado = models.CharField(max_length=12, choices=RESULTADOS, default=PENDENTE, db_index=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-mes', '-fibra__data_da_venda']
+        verbose_name = 'Acompanhamento de venda cancelada/pendente'
+        verbose_name_plural = 'Acompanhamento de vendas canceladas/pendentes'
+
+
+class ContatoRecuperacao(models.Model):
+    """Cada contato com o cliente para tentar recuperar a venda."""
+    CANAIS = [('telefone', 'Ligação'), ('whatsapp', 'WhatsApp'), ('loja', 'Na loja'), ('email', 'E-mail'),
+              ('outro', 'Outro')]
+    RESULTADOS = [('sem_resposta', 'Não atendeu / sem resposta'), ('retornar', 'Pediu para retornar'),
+                  ('reinput', 'Aceitou: reinput feito ou a fazer'), ('agendou', 'Instalação reagendada'),
+                  ('nao_quer', 'Não quer mais'), ('sem_viabilidade', 'Sem viabilidade técnica'),
+                  ('contato_errado', 'Contato errado'), ('outro', 'Outro')]
+
+    acompanhamento = models.ForeignKey(AcompanhamentoFibra, on_delete=models.CASCADE, related_name='contatos')
+    quando = models.DateTimeField(default=timezone.now)
+    canal = models.CharField(max_length=10, choices=CANAIS, default='telefone')
+    resultado = models.CharField(max_length=16, choices=RESULTADOS, default='sem_resposta')
+    observacao = models.TextField(blank=True)
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='+')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-quando']

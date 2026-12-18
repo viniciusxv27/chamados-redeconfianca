@@ -29,6 +29,10 @@ FUNCOES = [
     ('exportar', 'Exportar', 'Baixar Excel e o CSV de canceladas (só o que ela enxerga).', ['modulo.ver']),
     ('tratativa.abrir', 'Abrir tratativa e chat', 'Abrir incidente para a Ilha e conversar no chat reverso.',
      ['modulo.ver']),
+    # 18/12/2026: quem faz a gestão das canceladas e pendentes (mês anterior + atual), na rede inteira.
+    ('acompanhamento.gerir', 'Acompanhamento de canceladas e pendentes',
+     'Gestão das canceladas e pendentes do mês anterior e do atual (rede inteira): reinput e contato de recuperação.',
+     ['modulo.ver', 'rede.ver']),
 ]
 CHAVES = {f[0] for f in FUNCOES}
 EXIGE = {f[0]: f[3] for f in FUNCOES}

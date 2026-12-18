@@ -28,6 +28,8 @@ TAREFAS = [
      'Projeção do simulador de cada pessoa'),
     ('quadro_hc_lembretes', time(8, 0), 'quadro_hc.servicos.enviar_lembretes',
      'Lembretes das movimentações do Quadro de HC'),
+    ('fibras_acompanhamento', time(6, 15), 'fibras.acompanhamento.tarefa_diaria',
+     'Fibras: cruzamento das canceladas e pendentes com o mês vigente'),
     ('quadro_hc_foto', time(23, 0), 'quadro_hc.servicos.tarefa_foto_23h',
      'Quadro de HC: foto do quadro do dia (filtro de dia e mês)'),
     ('quadro_hc_foto_atrasada', time(0, 5), 'quadro_hc.servicos.tarefa_foto_atrasada',

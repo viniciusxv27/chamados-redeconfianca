@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_acessos
+from . import views, views_acessos, views_acompanhamento as vac
 
 app_name = 'fibras'
 
@@ -9,6 +9,11 @@ urlpatterns = [
     # O kanban saiu (27/11/2026); o endereço antigo da lista leva para /fibras/.
     path('lista/', views.lista_antiga, name='lista_antiga'),
     path('acessos/', views_acessos.acessos, name='acessos'),
+    # Acompanhamento das canceladas e pendentes do mês anterior e do atual (18/12/2026).
+    path('acompanhamento/', vac.painel, name='acompanhamento'),
+    path('acompanhamento/exportar/', vac.exportar, name='acompanhamento_exportar'),
+    path('acompanhamento/<int:pk>/contato/', vac.registrar_contato, name='acompanhamento_contato'),
+    path('acompanhamento/<int:pk>/reinput/', vac.vincular_reinput, name='acompanhamento_reinput'),
     path('sync/', views.sync_now, name='sync_now'),
     path('importar/', views.importar_planilha, name='importar_planilha'),
     path('relatorio/', views.relatorio, name='relatorio'),

@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Fibras - Acompanhamento de canceladas e pendentes{% endblock %}
+
+{% block extra_css %}
+{% include 'fibras/_fb_estilo.html' %}
+<style>
+.fb-ac { max-width: 1400px; margin: 0 auto; }
+.fb-ac .fb-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .fb-ac .fb-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .fb-ac .fb-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fb-kpi-pct { font-size: 12px; color: var(--fb-suave); }
+.fb-perguntas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+@media (max-width: 760px) { .fb-perguntas { grid-template-columns: 1fr; } }
+.fb-pergunta { position: relative; overflow: hidden; border-radius: var(--fb-raio-lg); padding: 18px 20px; color: #fff !important; display: block;
+  box-shadow: 0 10px 30px -12px var(--sombra, rgba(99,102,241,.55)); transition: transform .3s var(--fb-ease); animation: fb-entrar .45s var(--fb-ease) both; }
+.fb-pergunta:hover { transform: translateY(-3px); }
+.fb-pergunta.reinput { background: linear-gradient(135deg, #6366F1, #4338CA); }
+.fb-pergunta.contato { background: linear-gradient(135deg, #0EA5E9, #0369A1); --sombra: rgba(14,165,233,.5); }
+.fb-pergunta .q { font-size: 12.5px; font-weight: 600; opacity: .9; text-transform: uppercase; letter-spacing: .05em; }
+.fb-pergunta b { display: block; font-size: 32px; font-weight: 700; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.fb-pergunta b small { font-size: 15px; font-weight: 500; opacity: .9; }
+.fb-pergunta p { margin: 4px 0 0; font-size: 12.5px; opacity: .92; }
+.fb-pergunta .bg-ico { position: absolute; right: -8px; bottom: -14px; font-size: 84px; opacity: .15; }
+.fb-pergunta .barra { height: 6px; border-radius: 980px; background: rgba(255,255,255,.25); margin-top: 10px; overflow: hidden; }
+.fb-pergunta .barra span { display: block; height: 100%; background: #fff; border-radius: inherit; }
+.fb-tabela-wrap { background: var(--fb-card); border-radius: var(--fb-raio-lg); box-shadow: var(--fb-sombra); overflow: auto; animation: fb-entrar .45s var(--fb-ease) both; }
+.fb-tabela-wrap.alta { max-height: 72vh; }
+.fb-tabela { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fb-tabela th, .fb-tabela td { padding: 10px 12px; border-bottom: 1px solid var(--fb-linha); text-align: left; vertical-align: top; }
+.fb-tabela thead th { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--fb-card-2) 94%, transparent); backdrop-filter: blur(10px);
+  font-size: 12px; font-weight: 600; color: var(--fb-suave-2); white-space: nowrap; }
+.fb-tabela .num { text-align: right; }
+.fb-tabela tbody tr:hover { background: var(--fb-hover); }
+.fb-tabela .sub { display: block; font-size: 11.5px; color: var(--fb-suave); margin-top: 2px; }
+.fb-tabela a.venda { color: var(--fb-pri) !important; font-weight: 600; }
+.fb-tabela details summary { cursor: pointer; color: var(--fb-pri); font-weight: 600; font-size: 12px; }
+.fb-contatos { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; min-width: 220px; }
+.fb-contatos li { background: var(--fb-campo); border-radius: 10px; padding: 7px 9px; font-size: 12px; }
+.fb-acoes-linha { display: flex; gap: 6px; flex-wrap: wrap; }
+.fb-ac .fb-filtros { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.fb-sem { color: var(--fb-suave); }
+.fb-ok-ico { color: var(--fb-verde); }
+.fb-mes-tit { font-size: 15px; font-weight: 700; margin: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fb" id="fbAcompanhamento">
+ <div class="fb-ac">
+  <div class="fb-cab">
+    <div>
+      <h1><span class="fb-ico" aria-hidden="true"><i class="fas fa-rotate"></i></span> Acompanhamento de canceladas e pendentes</h1>
+      <p>Vendas de {{ mes_anterior }} e de {{ mes_atual }} que ficaram canceladas, pendentes ou com problema, cruzadas com o mês vigente. Uma venda nova do mesmo cliente (CPF/CNPJ) conta como reinput.</p>
+    </div>
+    <div class="fb-acoes">
+      <a href="?atualizar=1" class="fb-btn leve" title="Refaz o cruzamento agora (sozinho ele roda a cada 10 minutos e às 6h15)"><i class="fas fa-arrows-rotate" aria-hidden="true"></i> Atualizar cruzamento</a>
+      <a href="{% url 'fibras:acompanhamento_exportar' %}?{{ request.GET.urlencode }}" class="fb-btn sucesso"><i class="fas fa-file-csv" aria-hidden="true"></i> Exportar</a>
+    </div>
+  </div>
+
+  <div class="fb-barra-topo">{% include 'fibras/_fb_nav.html' with ativo='acompanhamento' %}</div>
+
+  <div class="fb-kpis" role="list" aria-label="Situação das vendas acompanhadas hoje">
+    <a class="fb-kpi destaque" role="listitem" href="?mes={{ f.mes }}">
+      <div class="fb-kpi-topo"><span>Acompanhadas</span><i class="fas fa-list-check" aria-hidden="true"></i></div>
+      <b data-contar="{{ kpis.total }}">{{ kpis.total }}</b>
+      <small>{{ mes_anterior }} + {{ mes_atual }}</small>
+    </a>
+    {% for r in kpis.resultados %}
+    <a class="fb-kpi{% if f.resultado == r.chave %} ativo{% endif %}" role="listitem" data-st="{{ r.st }}" href="?mes={{ f.mes }}&resultado={% if f.resultado != r.chave %}{{ r.chave }}{% endif %}" title="Mostrar só: {{ r.rotulo }}">
+      <div class="fb-kpi-topo"><span>{{ r.rotulo }}</span><i class="fas {{ r.icone }}" aria-hidden="true"></i></div>
+      <b data-contar="{{ r.n }}">{{ r.n }}</b>
+      <small class="fb-kpi-pct">{{ r.pct|floatformat:1 }}% do total</small>
+      <div class="fb-kpi-bar"><span data-largura="{{ r.pct|stringformat:'.1f' }}"></span></div>
+    </a>
+    {% endfor %}
+  </div>
+
+  <div class="fb-perguntas">
+    <a class="fb-pergunta reinput" href="?mes={{ f.mes }}&reinput={% if f.reinput != 'sim' %}sim{% endif %}">
+      <i class="fas fa-repeat bg-ico" aria-hidden="true"></i>
+      <span class="q">Quantas tiveram reinput?</span>
+      <b>{{ kpis.reinput }} <small>de {{ kpis.total }} · {{ kpis.reinput_pct|floatformat:1 }}%</small></b>
+      <p>Venda nova do mesmo cliente depois da original (ou ligada à mão).</p>
+      <div class="barra"><span data-largura="{{ kpis.reinput_pct|stringformat:'.1f' }}"></span></div>
+    </a>
+    <a class="fb-pergunta contato" href="?mes={{ f.mes }}&contato={% if f.contato == 'nao' %}{% else %}nao{% endif %}" title="Clique para ver quem ainda não teve contato">
+      <i class="fas fa-headset bg-ico" aria-hidden="true"></i>
+      <span class="q">Quantas já tiveram contato para recuperação?</span>
+      <b>{{ kpis.contato }} <small>de {{ kpis.total }} · {{ kpis.contato_pct|floatformat:1 }}%</small></b>
+      <p>Com pelo menos uma tentativa registrada aqui. Clique para ver as que ainda não tiveram.</p>
+      <div class="barra"><span data-largura="{{ kpis.contato_pct|stringformat:'.1f' }}"></span></div>
+    </a>
+  </div>
+
+  {% if por_mes|length > 1 %}
+  <div class="fb-card" style="margin-bottom:18px">
+    <div class="fb-card-cab"><h2 class="fb-mes-tit">Por mês da venda</h2></div>
+    <div class="fb-tabela-wrap" style="box-shadow:none">
+      <table class="fb-tabela">
+        <thead><tr><th scope="col">Mês</th><th class="num" scope="col">Acompanhadas</th>{% for r in kpis.resultados %}<th class="num" scope="col">{{ r.rotulo }}</th>{% endfor %}<th class="num" scope="col">Reinput</th><th class="num" scope="col">Contato</th></tr></thead>
+        <tbody>
+        {% for m in por_mes %}
+          <tr><th scope="row"><a href="?mes={{ m.chave }}">{{ m.rotulo }}</a></th><td class="num">{{ m.total }}</td>{% for r in m.resultados %}<td class="num">{{ r.n }} <span class="sub">{{ r.pct|floatformat:1 }}%</span></td>{% endfor %}<td class="num">{{ m.reinput }} <span class="sub">{{ m.reinput_pct|floatformat:1 }}%</span></td><td class="num">{{ m.contato }} <span class="sub">{{ m.contato_pct|floatformat:1 }}%</span></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <form method="get" class="fb-card" style="padding:14px 16px;margin-bottom:14px" aria-label="Filtros do acompanhamento">
+    <div class="fb-filtros">
+      <label><span class="fb-rotulo">Mês da venda</span><select name="mes" class="fb-campo">{% for k, r in filtro_mes %}<option value="{{ k }}"{% if f.mes == k %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+      <label><span class="fb-rotulo">Entrou como</span><select name="entrada" class="fb-campo"><option value="">Todas</option><option value="cancelada"{% if f.entrada == 'cancelada' %} selected{% endif %}>Cancelada</option><option value="pendente"{% if f.entrada == 'pendente' %} selected{% endif %}>Pendente</option><option value="problema"{% if f.entrada == 'problema' %} selected{% endif %}>Com problema</option></select></label>
+      <label><span class="fb-rotulo">Situação hoje</span><select name="resultado" class="fb-campo"><option value="">Todas</option>{% for k, r in resultados %}<option value="{{ k }}"{% if f.resultado == k %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+      <label><span class="fb-rotulo">Reinput</span><select name="reinput" class="fb-campo"><option value="">Todos</option><option value="sim"{% if f.reinput == 'sim' %} selected{% endif %}>Teve reinput</option><option value="nao"{% if f.reinput == 'nao' %} selected{% endif %}>Sem reinput</option></select></label>
+      <label><span class="fb-rotulo">Contato</span><select name="contato" class="fb-campo"><option value="">Todos</option><option value="sim"{% if f.contato == 'sim' %} selected{% endif %}>Já teve contato</option><option value="nao"{% if f.contato == 'nao' %} selected{% endif %}>Sem contato</option></select></label>
+      <label><span class="fb-rotulo">Loja (PDV)</span><select name="loja" class="fb-campo"><option value="">Todas</option>{% for l in lojas_opcoes %}<option value="{{ l }}"{% if f.loja == l %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <label><span class="fb-rotulo">Buscar</span><input type="search" name="q" value="{{ f.q }}" class="fb-campo" placeholder="Cliente, nº da venda, vendedor ou CPF"></label>
+      <div style="display:flex;gap:8px;align-items:flex-end"><button class="fb-btn primario" type="submit"><i class="fas fa-filter" aria-hidden="true"></i> Filtrar</button><a href="{% url 'fibras:acompanhamento' %}" class="fb-btn leve">Limpar</a></div>
+    </div>
+  </form>
+
+  <div class="fb-tabela-wrap alta" style="margin-bottom:18px">
+    <table class="fb-tabela" aria-label="Vendas acompanhadas">
+      <thead><tr><th scope="col">Venda</th><th scope="col">Cliente</th><th scope="col">Loja / vendedor</th><th scope="col">Entrou como</th><th scope="col">Situação hoje</th><th scope="col">Reinput</th><th scope="col">Contato</th><th scope="col">Ações</th></tr></thead>
+      <tbody>
+      {% for a in lista %}
+        <tr>
+          <td><a class="venda" href="{% url 'fibras:detail' a.fibra_id %}">{{ a.fibra.numero_da_venda }}</a><span class="sub">{{ a.fibra.data_da_venda|date:"d/m/Y" }}</span></td>
+          <td>{{ a.fibra.cliente|default:"—" }}<span class="sub">{{ a.fibra.plano|truncatechars:40 }}</span></td>
+          <td>{{ a.fibra.pdv|default:"—" }}<span class="sub">{{ a.fibra.vendedor|default:"" }}</span></td>
+          <td><span class="st-pill" data-st="{{ a.status_entrada }}">{% if a.status_entrada == 'cancelado' %}Cancelada{% elif a.status_entrada == 'problema' %}Com problema{% else %}Pendente{% endif %}</span></td>
+          <td><span class="st-pill" data-st="{{ a.st_resultado }}">{{ a.get_resultado_display }}</span>{% if a.fibra.status != 'instalado' and a.resultado == 'instalada' %}<span class="sub">pelo reinput</span>{% endif %}</td>
+          <td>{% if a.reinputs or a.reinput_manual %}<i class="fas fa-circle-check fb-ok-ico" aria-hidden="true"></i> {% if a.ultimo_reinput %}<a class="venda" href="{% url 'fibras:detail' a.ultimo_reinput_id %}">{{ a.ultimo_reinput.numero_da_venda }}</a>{% endif %}<span class="sub">{{ a.reinputs }} venda{{ a.reinputs|pluralize }} nova{{ a.reinputs|pluralize }}{% if a.reinput_manual %} · ligada à mão{% endif %}</span>{% else %}<span class="fb-sem">Sem reinput</span>{% endif %}</td>
+          <td>{% if a.lista_contatos %}<details><summary>{{ a.lista_contatos|length }} contato{{ a.lista_contatos|pluralize }} · {{ a.ultimo_contato|date:"d/m H:i" }}</summary><ul class="fb-contatos">{% for c in a.lista_contatos %}<li><b>{{ c.get_resultado_display }}</b> · {{ c.get_canal_display }}<span class="sub">{{ c.quando|date:"d/m/Y H:i" }} · {{ c.autor.get_full_name|default:c.autor.username|default:"—" }}</span>{% if c.observacao %}<span class="sub">{{ c.observacao }}</span>{% endif %}</li>{% endfor %}</ul></details>{% elif a.teve_contato %}<span class="sub">na cadeia</span>{% else %}<span class="fb-sem">Sem contato</span>{% endif %}</td>
+          <td><div class="fb-acoes-linha">
+            <button type="button" class="fb-btn pequeno primario" data-contato="{% url 'fibras:acompanhamento_contato' a.pk %}" data-nome="{{ a.fibra.cliente|default:a.fibra.numero_da_venda }}"><i class="fas fa-phone" aria-hidden="true"></i> Contato</button>
+            <button type="button" class="fb-btn pequeno leve" data-reinput="{% url 'fibras:acompanhamento_reinput' a.pk %}" data-atual="{{ a.reinput_manual.numero_da_venda|default:'' }}" title="Reinput feito em outro documento: informe o nº da venda nova"><i class="fas fa-link" aria-hidden="true"></i> Reinput</button>
+          </div></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8"><div class="fb-vazio">Nenhuma venda neste filtro.</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if limite %}<p class="fb-mut" style="margin:-8px 0 18px">Mostrando as primeiras 600 linhas: use os filtros ou o Exportar para ver todas.</p>{% endif %}
+
+  <div class="fb-card">
+    <div class="fb-card-cab"><h2 class="fb-mes-tit">Por loja</h2></div>
+    <div class="fb-tabela-wrap" style="box-shadow:none">
+      <table class="fb-tabela">
+        <thead><tr><th scope="col">Loja (PDV)</th><th class="num" scope="col">Acompanhadas</th>{% for k, r in resultados %}<th class="num" scope="col">{{ r }}</th>{% endfor %}<th class="num" scope="col">Conversão</th><th class="num" scope="col">Reinput</th><th class="num" scope="col">Contato</th></tr></thead>
+        <tbody>
+        {% for l in por_loja %}
+          <tr><th scope="row">{% if l.loja != '(sem PDV)' %}<a href="?mes={{ f.mes }}&loja={{ l.loja|urlencode }}">{{ l.loja }}</a>{% else %}{{ l.loja }}{% endif %}</th><td class="num">{{ l.total }}</td><td class="num">{{ l.instalada }}</td><td class="num">{{ l.agendada }}</td><td class="num">{{ l.pendente }}</td><td class="num">{{ l.problema }}</td><td class="num">{{ l.cancelada }}</td><td class="num">{{ l.conv_pct|floatformat:1 }}%</td><td class="num">{{ l.reinput }}</td><td class="num">{{ l.contato }}</td></tr>
+        {% empty %}
+          <tr><td colspan="10"><div class="fb-vazio">Nada para mostrar.</div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+ </div>
+
+ <dialog class="fb-dialog" id="fbDlgContato" aria-labelledby="fbDlgContatoTit">
+  <form id="fbFormContato">
+    <header><b id="fbDlgContatoTit">Contato com o cliente</b><button type="button" class="fb-btn leve pequeno" data-fechar aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+    <div class="fb-dialog-corpo" style="display:grid;gap:12px">
+      <label><span class="fb-rotulo">Canal</span><select name="canal" class="fb-campo">{% for k, r in canais %}<option value="{{ k }}">{{ r }}</option>{% endfor %}</select></label>
+      <label><span class="fb-rotulo">Resultado</span><select name="resultado" class="fb-campo">{% for k, r in resultados_contato %}<option value="{{ k }}">{{ r }}</option>{% endfor %}</select></label>
+      <label><span class="fb-rotulo">Quando (vazio = agora)</span><input type="datetime-local" name="quando" class="fb-campo"></label>
+      <label><span class="fb-rotulo">Observação</span><textarea name="observacao" rows="4" class="fb-campo" placeholder="O que o cliente disse, próximo passo…"></textarea></label>
+    </div>
+    <footer><button type="submit" class="fb-btn primario"><i class="fas fa-check" aria-hidden="true"></i> Registrar contato</button><button type="button" class="fb-btn leve" data-fechar>Cancelar</button></footer>
+  </form>
+ </dialog>
+
+ <dialog class="fb-dialog" id="fbDlgReinput" aria-labelledby="fbDlgReinputTit">
+  <form id="fbFormReinput">
+    <header><b id="fbDlgReinputTit">Ligar reinput à mão</b><button type="button" class="fb-btn leve pequeno" data-fechar aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+    <div class="fb-dialog-corpo" style="display:grid;gap:12px">
+      <p class="fb-mut" style="margin:0">Use quando o reinput saiu em outro CPF/CNPJ. Venda nova do mesmo documento o sistema já liga sozinho. Deixe vazio para desfazer.</p>
+      <label><span class="fb-rotulo">Nº da venda nova</span><input type="text" name="numero_da_venda" class="fb-campo" autocomplete="off"></label>
+    </div>
+    <footer><button type="submit" class="fb-btn primario"><i class="fas fa-link" aria-hidden="true"></i> Salvar</button><button type="button" class="fb-btn leve" data-fechar>Cancelar</button></footer>
+  </form>
+ </dialog>
+</div>
+
+{% include 'fibras/_fb_comum.html' %}
+<script>
+(function () {
+  var FB = window.FB;
+  document.querySelectorAll('#fbAcompanhamento [data-contar]').forEach(function (el) { FB.contar(el, parseFloat(el.dataset.contar) || 0, 'int', 0); });
+  requestAnimationFrame(function () {
+    document.querySelectorAll('#fbAcompanhamento [data-largura]').forEach(function (el) { el.style.width = Math.min(100, parseFloat(el.dataset.largura.replace(',', '.')) || 0) + '%'; });
+  });
+  var alvo = '';
+  function abrir(id, url) { alvo = url; var d = document.getElementById(id); d.querySelector('form').reset(); d.showModal(); return d; }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-contato]');
+    if (b) { var d = abrir('fbDlgContato', b.dataset.contato); d.querySelector('b').textContent = 'Contato · ' + b.dataset.nome; return; }
+    b = e.target.closest('[data-reinput]');
+    if (b) { var r = abrir('fbDlgReinput', b.dataset.reinput); r.querySelector('[name=numero_da_venda]').value = b.dataset.atual || ''; return; }
+    b = e.target.closest('[data-fechar]');
+    if (b) b.closest('dialog').close();
+  });
+  function enviar(form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = form.querySelector('[type=submit]'); btn.disabled = true;
+      fetch(alvo, { method: 'POST', body: new FormData(form), headers: { 'X-CSRFToken': FB.csrf(), 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.ok) { FB.toast(j.erro || 'Não deu certo.', false); btn.disabled = false; return; }
+          FB.toast('Salvo.'); setTimeout(function () { location.reload(); }, 500);
+        })
+        .catch(function () { FB.toast('Sem conexão. Tente de novo.', false); btn.disabled = false; });
+    });
+  }
+  enviar(document.getElementById('fbFormContato'));
+  enviar(document.getElementById('fbFormReinput'));
+})();
+</script>
+{% endblock %}
