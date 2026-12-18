@@ -6,6 +6,8 @@
                 <img loading="lazy" src="{% url 'user_document_arquivo' doc.id %}" alt="{{ doc.display_name }}" class="w-10 h-10 object-cover rounded">
             {% elif doc.is_pdf %}
                 <i class="fas fa-file-pdf text-red-500 text-xl"></i>
+            {% elif doc.is_video %}
+                <i class="fas fa-file-video text-violet-600 text-xl"></i>
             {% else %}
                 <i class="fas fa-file-alt text-gray-500 text-xl"></i>
             {% endif %}

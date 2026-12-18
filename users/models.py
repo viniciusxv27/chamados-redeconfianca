@@ -1312,6 +1312,10 @@ class UserDocument(models.Model):
         return self.file_extension == '.pdf'
 
     @property
+    def is_video(self):
+        return self.file_extension in ['.mp4', '.mov', '.m4v', '.webm', '.3gp', '.avi', '.mkv']
+
+    @property
     def file_size_formatted(self):
         size = self.file_size or 0
         if size < 1024:

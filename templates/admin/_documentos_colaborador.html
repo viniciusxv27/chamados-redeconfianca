@@ -62,8 +62,8 @@
                 <label class="block cursor-pointer rounded-lg border-2 border-dashed border-blue-300 bg-white/70 px-4 py-5 text-center hover:bg-white transition-colors" data-doc-soltar>
                     <i class="fas fa-cloud-arrow-up text-2xl text-blue-500" aria-hidden="true"></i>
                     <span class="block mt-1 text-sm font-medium text-blue-900">Arraste os arquivos aqui ou <span class="underline underline-offset-2">escolha no aparelho</span></span>
-                    <span class="block mt-0.5 text-xs text-blue-700">Vários de uma vez · PDF, imagem ou Word · até 20 MB cada</span>
-                    <input type="file" name="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx" class="sr-only" data-doc-escolher>
+                    <span class="block mt-0.5 text-xs text-blue-700">Vários de uma vez · PDF, imagem, Word (até 20 MB) ou vídeo (até 100 MB)</span>
+                    <input type="file" name="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx,.mp4,.mov,.m4v,.webm,.3gp,.avi,.mkv,video/*" class="sr-only" data-doc-escolher>
                 </label>
                 <div class="hidden mt-3 flex flex-wrap items-end gap-2 p-3 rounded-lg bg-white border border-blue-200" data-doc-lote>
                     <p class="w-full sm:w-auto sm:flex-1 text-sm text-blue-900"><b class="tabular-nums" data-doc-qtd>0</b> <span data-doc-qtd-rotulo>arquivos</span> · <span class="tabular-nums" data-doc-total>0 KB</span></p>
@@ -169,7 +169,7 @@
                     <p class="hidden mt-2 text-xs text-red-700 break-words" data-doc-erro role="alert"></p>
                 </div>
             </template>
-            <p class="text-xs text-blue-600 mt-2">Formatos aceitos: PDF, imagem ou Word (máx. 20MB cada). Escolha ou arraste vários arquivos de uma vez: cada um vira um documento, com a sua categoria. Atestados e declarações enviados em "Solicitações ao DP" entram aqui sozinhos quando o DP aprova.</p>
+            <p class="text-xs text-blue-600 mt-2">Formatos aceitos: PDF, imagem ou Word (máx. 20MB cada) e vídeo (MP4, MOV, WebM…, máx. 100MB). Escolha ou arraste vários arquivos de uma vez: cada um vira um documento, com a sua categoria. Atestados e declarações enviados em "Solicitações ao DP" entram aqui sozinhos quando o DP aprova.</p>
         </div>
     </div>
 </div>
@@ -184,6 +184,7 @@
     // Com JavaScript o envio é arquivo a arquivo (abaixo); o campo de escolha só alimenta a lista.
     escolher.removeAttribute('name');
     var EXTENSOES = ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.doc', '.docx'], LIMITE = 20 * 1024 * 1024;
+    var VIDEOS = ['.mp4', '.mov', '.m4v', '.webm', '.3gp', '.avi', '.mkv'], LIMITE_VIDEO = 100 * 1024 * 1024;
     function tamanho(b) {
         if (b < 1024) return b + ' B';
         if (b < 1024 * 1024) return Math.round(b / 1024) + ' KB';
@@ -194,12 +195,18 @@
         if (ext === '.pdf') return 'fa-file-pdf text-red-500';
         if (['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'].indexOf(ext) >= 0) return 'fa-file-image text-emerald-600';
         if (ext === '.doc' || ext === '.docx') return 'fa-file-word text-blue-600';
+        if (VIDEOS.indexOf(ext) >= 0) return 'fa-file-video text-violet-600';
         return 'fa-file text-gray-400';
     }
     function recusa(f) {
         var ext = (f.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-        if (EXTENSOES.indexOf(ext) < 0) return 'Formato não permitido (use PDF, imagem ou Word).';
-        if (f.size > LIMITE) return 'Passa do limite de 20 MB.';
+        if (VIDEOS.indexOf(ext) >= 0) {
+            if (f.size > LIMITE_VIDEO) return 'Vídeo passa do limite de 100 MB.';
+        } else if (EXTENSOES.indexOf(ext) < 0) {
+            return 'Formato não permitido (use PDF, imagem, Word ou vídeo).';
+        } else if (f.size > LIMITE) {
+            return 'Passa do limite de 20 MB.';
+        }
         if (!f.size) return 'Arquivo vazio.';
         return '';
     }

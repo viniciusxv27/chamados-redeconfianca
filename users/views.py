@@ -1,5 +1,6 @@
 import datetime
 import logging
+import mimetypes
 import re
 import unicodedata
 
@@ -1526,15 +1527,30 @@ def _pode_liberar_acessos(user):
 DOCUMENT_ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp',
                                '.heic', '.heif', '.doc', '.docx']
 DOCUMENT_MAX_SIZE = 20 * 1024 * 1024  # 20MB por documento
+# Vídeo só na aba Documentos do cadastro (gestor), não no pré-cadastro (18/12/2026). 100 MB = o mesmo
+# teto do vídeo nos comunicados, que já passa pelo servidor.
+DOCUMENT_VIDEO_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.webm', '.3gp', '.avi', '.mkv']
+DOCUMENT_VIDEO_MAX_SIZE = 100 * 1024 * 1024
 
 
-def _document_is_valid(uploaded_file):
-    """Valida extensão e tamanho de um documento enviado. Retorna (ok, erro)."""
+def _document_is_valid(uploaded_file, video=False):
+    """Valida extensão e tamanho de um documento enviado. Retorna (ok, erro).
+
+    ``video``: aceita também vídeo (até 100 MB) — só no envio pelo cadastro do colaborador.
+    """
     import os
+    ext = os.path.splitext(uploaded_file.name)[1].lower()
+    if video and ext in DOCUMENT_VIDEO_EXTENSIONS:
+        if uploaded_file.size > DOCUMENT_VIDEO_MAX_SIZE:
+            return False, f'O vídeo "{uploaded_file.name}" excede o limite de 100MB.'
+        if not uploaded_file.size:
+            return False, f'O arquivo "{uploaded_file.name}" chegou vazio.'
+        return True, ''
     if uploaded_file.size > DOCUMENT_MAX_SIZE:
         return False, f'O arquivo "{uploaded_file.name}" excede o limite de 20MB.'
-    ext = os.path.splitext(uploaded_file.name)[1].lower()
     if ext not in DOCUMENT_ALLOWED_EXTENSIONS:
+        if video:
+            return False, f'O arquivo "{uploaded_file.name}" tem um formato não permitido (use PDF, imagem, Word ou vídeo).'
         return False, f'O arquivo "{uploaded_file.name}" tem um formato não permitido (use PDF, imagem ou Word).'
     return True, ''
 
@@ -3017,7 +3033,7 @@ def admin_upload_user_document_view(request, user_id):
         doc_type = tipos.get(request.POST.get(f'document_type{sufixo}') or '')
         custom_name = request.POST.get(f'document_name{sufixo}', '').strip()
         for uploaded in arquivos:
-            ok, err = _document_is_valid(uploaded)
+            ok, err = _document_is_valid(uploaded, video=True)
             if not ok:
                 falhas.append(f'{prefixo}{err}')
                 resultados.append({'indice': indice, 'arquivo': uploaded.name, 'ok': False, 'erro': err})
@@ -3280,6 +3296,50 @@ def delete_user_document_view(request, document_id):
     return _voltar_documentos(request, target_id)
 
 
+DOCUMENTO_VIDEO_PEDACO = 4 * 1024 * 1024
+
+
+def _documento_video_em_pedacos(request, doc, arquivo):
+    """Vídeo do documento com Range: o player avança e volta, e o Safari (que exige Range) toca."""
+    from django.http import FileResponse
+    tamanho = doc.file.size
+    cabecalho = request.headers.get('Range', '')
+    pedido = None
+    if cabecalho.startswith('bytes=') and ',' not in cabecalho:
+        a, _, b = cabecalho[6:].partition('-')
+        try:
+            if a == '':
+                pedido = (max(0, tamanho - int(b)), tamanho - 1)
+            else:
+                pedido = (int(a), min(int(b) if b else tamanho - 1, tamanho - 1))
+        except ValueError:
+            pedido = None
+        if pedido and not (0 <= pedido[0] <= pedido[1]):
+            pedido = None
+    tipo = doc.content_type if (doc.content_type or '').startswith('video/') else (
+        mimetypes.guess_type(doc.original_filename or doc.file.name)[0] or 'video/mp4')
+    if pedido is None:
+        if cabecalho and cabecalho != 'bytes=0-':
+            arquivo.close()
+            resposta = HttpResponse(status=416)
+            resposta['Content-Range'] = f'bytes */{tamanho}'
+            return resposta
+        resposta = FileResponse(arquivo, content_type=tipo)
+    else:
+        inicio, fim = pedido
+        fim = min(fim, inicio + DOCUMENTO_VIDEO_PEDACO - 1)
+        arquivo.seek(inicio)
+        conteudo = arquivo.read(fim - inicio + 1)
+        arquivo.close()
+        resposta = HttpResponse(conteudo, status=206, content_type=tipo)
+        resposta['Content-Range'] = f'bytes {inicio}-{inicio + len(conteudo) - 1}/{tamanho}'
+        resposta['Content-Length'] = str(len(conteudo))
+    resposta['Accept-Ranges'] = 'bytes'
+    resposta['Cache-Control'] = 'private, max-age=300'
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    return resposta
+
+
 @login_required
 def user_document_arquivo_view(request, document_id):
     """Abre o arquivo do documento só para quem pode ver a categoria (ou para o próprio colaborador)."""
@@ -3293,6 +3353,8 @@ def user_document_arquivo_view(request, document_id):
         arquivo = doc.file.open('rb')
     except (FileNotFoundError, OSError):
         raise Http404('Arquivo não encontrado.')
+    if doc.is_video and request.GET.get('baixar') != '1':
+        return _documento_video_em_pedacos(request, doc, arquivo)
     resposta = FileResponse(arquivo, as_attachment=request.GET.get('baixar') == '1',
                             filename=doc.original_filename or doc.display_name, content_type=doc.content_type or None)
     resposta['Cache-Control'] = 'private, max-age=300'
