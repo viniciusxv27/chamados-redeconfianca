@@ -14,7 +14,7 @@ from django.utils import timezone
 from users.models import Sector, User, UserChangeLog
 
 from .dias_uteis import dias_uteis_do_mes
-from .models import AjusteHC, Carteira, HCPrevisto, MetaProporcional, MovimentacaoHC, ObservacaoHC, VagaHC
+from .models import AjusteHC, Carteira, FotoQuadroHC, HCPrevisto, MetaProporcional, MovimentacaoHC, ObservacaoHC, VagaHC
 
 logger = logging.getLogger(__name__)
 
@@ -363,8 +363,33 @@ def salvar_meta_proporcional(dados: dict, autor) -> MetaProporcional:
     return meta
 
 
-def montar_quadro(hoje=None) -> dict:
-    """Carteira → loja → pessoas (ordenadas por cargo), com vagas, observações e histórico."""
+def entrar_sem_meta(pessoa, autor=None):
+    """Pessoa nova (cadastro ou pré-cadastro) entra "Sem meta" (18/12/2026): quem gerencia o quadro libera a
+    meta depois. Nunca trava o cadastro; quem já tem meta escolhida não muda."""
+    try:
+        with transaction.atomic():
+            MetaProporcional.objects.get_or_create(
+                colaborador=pessoa, defaults={'modo': MetaProporcional.SEM_META, 'atualizado_por': autor})
+    except Exception:  # noqa: BLE001 — [Confiabilidade] o cadastro já foi gravado
+        logger.exception('Quadro de HC: pessoa nova %s não ficou "Sem meta"', getattr(pessoa, 'pk', None))
+
+
+def desligados_do_mes(hoje=None, fora_ids=()):
+    """Quem foi inativado e tem a demissão no mês de ``hoje`` (até hoje), fora do quadro.
+
+    Só o SUPERADMIN os vê, meio apagados (18/12/2026); não entram em nenhuma conta da loja.
+    """
+    hoje = hoje or timezone.localdate()
+    return list(User.objects.filter(demission_date__gte=hoje.replace(day=1), demission_date__lte=hoje)
+                .filter(Q(is_active=False) | ~Q(status__in=STATUS_TRABALHANDO))
+                .exclude(pk__in=list(fora_ids)).select_related('sector').order_by('first_name', 'last_name'))
+
+
+def montar_quadro(hoje=None, com_desligados=False) -> dict:
+    """Carteira → loja → pessoas (ordenadas por cargo), com vagas, observações e histórico.
+
+    ``com_desligados`` (SUPERADMIN): cada loja traz também ``desligados`` — inativados com demissão no mês.
+    """
     hoje = hoje or timezone.localdate()
     pessoas, fora, ajustes = pessoas_do_quadro(hoje)
     gerentes = ids_gerentes_por_grupo()
@@ -384,6 +409,14 @@ def montar_quadro(hoje=None) -> dict:
     for u in pessoas:
         linha = _pessoa(u, obs, hist, agendadas, hoje, ajustes.get(u.id), gerentes, metas)
         (por_setor[linha['setor_id']] if linha['setor_id'] else sem_loja).append(linha)
+    desligados = defaultdict(list)
+    total_desligados = 0
+    if com_desligados:
+        for u in desligados_do_mes(hoje, [p.id for p in pessoas] + [p.id for p in fora]):
+            linha = _pessoa(u, {}, {}, {}, hoje, ajustes.get(u.id), gerentes, {})
+            linha.update(desligado=u.demission_date, demissao_antiga=None, sai_em=None, novo=False, e_consultor=False)
+            desligados[linha['setor_id'] or 0].append(linha)
+            total_desligados += 1
     previsto = defaultdict(dict)
     for h in HCPrevisto.objects.filter(quantidade__gt=0):
         previsto[h.setor_id][h.funcao] = h.quantidade
@@ -401,6 +434,7 @@ def montar_quadro(hoje=None) -> dict:
         previstas = [{'grupo': c['grupo'], 'real': c['real'], 'previsto': c['previsto']} for c in comparacao
                      for _ in range(max(0, c['falta'] - manuais.get(c['grupo'], 0)))]
         return {'setor': setor, 'pessoas': gente, 'vagas': abertas, 'total': len(gente),
+                'desligados': sorted(desligados.get(setor.id, []), key=lambda p: (p['ordem'], _norm(p['nome']))),
                 'resumo': sorted(contagem.items(), key=lambda kv: grupo_ordem(kv[0])),
                 # Gerente de vendas ou operacional — pelo cargo, pelo grupo GERENTES ou por ajuste manual.
                 'sem_gerente': e_loja(setor) and not any(p['ordem'] in (1, 2) for p in gente),
@@ -417,7 +451,7 @@ def montar_quadro(hoje=None) -> dict:
         carteiras.append({'id': c.id, 'nome': c.nome, 'coordenacao': c.coordenacao, 'lojas': blocos,
                           'total': sum(b['total'] for b in blocos), 'vagas': sum(b['total_vagas'] for b in blocos)})
     restantes = [s for s in Sector.objects.order_by('name') if s.id not in usados]
-    tem = lambda s: por_setor.get(s.id) or vagas.get(s.id) or previsto.get(s.id)  # noqa: E731
+    tem = lambda s: por_setor.get(s.id) or vagas.get(s.id) or previsto.get(s.id) or desligados.get(s.id)  # noqa: E731
     lojas_soltas = [bloco(s) for s in restantes if e_loja(s) and tem(s)]
     apoio = [bloco(s) for s in restantes if not e_loja(s) and tem(s)]
     if lojas_soltas:
@@ -429,6 +463,7 @@ def montar_quadro(hoje=None) -> dict:
                           'total': sum(b['total'] for b in apoio), 'vagas': sum(b['total_vagas'] for b in apoio)})
     todas = [b for c in carteiras for b in c['lojas']]
     return {'carteiras': carteiras, 'sem_loja': sem_loja, 'total': len(pessoas),
+            'desligados': total_desligados, 'desligados_sem_loja': desligados.get(0, []),
             'fora': [{'id': u.id, 'nome': nome_completo(u), 'cargo': u.job_title or '', 'loja': _loja(u.sector),
                       'motivo': ajustes[u.id].motivo} for u in fora],
             'demissao_antiga': sum(1 for b in todas for p in b['pessoas'] if p['demissao_antiga'])
@@ -855,3 +890,89 @@ def gerentes_por_loja(hoje=None) -> dict:
     for lista in saida.values():
         lista.sort(key=lambda u: (funcao_da_pessoa(u, ajustes.get(u.id), gerentes)[0], _norm(nome_completo(u))))
     return saida
+
+
+# ---------------------------------------------------------------------------
+# Foto do dia (18/12/2026): todo dia às 23h o quadro vai para o banco, para o filtro de dia e mês
+# ---------------------------------------------------------------------------
+CAMPOS_PESSOA_FOTO = ('id', 'nome', 'cargo', 'grupo', 'ordem', 'login', 'contratacao', 'status', 'afastado',
+                      'novo', 'sai_em', 'meta_rotulo', 'e_consultor', 'iniciais', 'desligado')
+DATAS_FOTO = ('contratacao', 'sai_em', 'desligado')
+
+
+def _pessoa_foto(p):
+    linha = {k: p.get(k) for k in CAMPOS_PESSOA_FOTO if p.get(k) not in (None, '', False)}
+    if p.get('afastado') and p.get('ajuste'):
+        linha['afastamento'] = p['ajuste'].get('afastamento_nome') or ''
+    for k in DATAS_FOTO:
+        if linha.get(k):
+            linha[k] = linha[k].isoformat()
+    return linha
+
+
+def resumo_para_foto(q) -> dict:
+    """O ``montar_quadro(com_desligados=True)`` só com o que a foto precisa (cabe em ~60 KB por dia)."""
+    def loja(b):
+        return {'setor': {'id': b['setor'].id, 'name': b['setor'].name, 'adabas': getattr(b['setor'], 'adabas', '') or ''},
+                'total': b['total'], 'resumo': [list(x) for x in b['resumo']], 'sem_gerente': b['sem_gerente'],
+                'total_previsto': b['total_previsto'], 'falta': b['falta'], 'total_vagas': b['total_vagas'],
+                'vagas': [v.cargo for v in b['vagas']] + [v['grupo'] for v in b['vagas_previstas']],
+                'pessoas': [_pessoa_foto(p) for p in b['pessoas']],
+                'desligados': [_pessoa_foto(p) for p in b.get('desligados', [])]}
+    return {'carteiras': [{'id': c['id'], 'nome': c['nome'], 'coordenacao': c['coordenacao'], 'total': c['total'],
+                           'vagas': c['vagas'], 'lojas': [loja(b) for b in c['lojas']]} for c in q['carteiras']],
+            'sem_loja': [_pessoa_foto(p) for p in q['sem_loja']],
+            'desligados_sem_loja': [_pessoa_foto(p) for p in q.get('desligados_sem_loja', [])],
+            'total': q['total'], 'desligados': q.get('desligados', 0), 'vagas': q['vagas'],
+            'lojas': q['lojas'], 'sem_gerente': q['sem_gerente']}
+
+
+def salvar_foto(dia=None, origem='23H') -> FotoQuadroHC:
+    """Grava (ou regrava) a foto do quadro de ``dia`` com o quadro de agora."""
+    dia = dia or timezone.localdate()
+    dados = resumo_para_foto(montar_quadro(dia, com_desligados=True))
+    foto, _ = FotoQuadroHC.objects.update_or_create(
+        dia=dia, defaults={'dados': dados, 'pessoas': dados['total'], 'origem': origem})
+    return foto
+
+
+def tarefa_foto_23h():
+    """core/agendador_diario.py, às 23h: a foto de hoje."""
+    foto = salvar_foto()
+    return f'Foto do quadro de {foto.dia:%d/%m/%Y}: {foto.pessoas} pessoas'
+
+
+def tarefa_foto_atrasada():
+    """core/agendador_diario.py, de manhã: o agendador só acorda quando alguém logado abre o portal. Se
+    ninguém abriu entre 23h e meia-noite, a foto de ontem sai agora, com o quadro de agora (marcada)."""
+    ontem = timezone.localdate() - timedelta(days=1)
+    if ontem < date(2026, 12, 18) or FotoQuadroHC.objects.filter(dia=ontem).exists():
+        return 'nada a recuperar'
+    foto = salvar_foto(ontem, origem='ATRASADA')
+    return f'Foto de {foto.dia:%d/%m/%Y} salva atrasada: {foto.pessoas} pessoas'
+
+
+def _reviver(p):
+    p = dict(p)
+    for k in DATAS_FOTO:
+        if p.get(k):
+            p[k] = date.fromisoformat(p[k])
+    p.setdefault('afastado', False)
+    return p
+
+
+def ler_foto(foto: FotoQuadroHC, com_desligados=False) -> dict:
+    """A foto pronta para a tela (datas de volta a ``date``; desligados só para o SUPERADMIN)."""
+    d = foto.dados or {}
+    carteiras = []
+    for c in d.get('carteiras', []):
+        lojas = []
+        for b in c.get('lojas', []):
+            b = dict(b)
+            b['pessoas'] = [_reviver(p) for p in b.get('pessoas', [])]
+            b['desligados'] = [_reviver(p) for p in b.get('desligados', [])] if com_desligados else []
+            lojas.append(b)
+        carteiras.append({**c, 'lojas': lojas})
+    return {**d, 'carteiras': carteiras, 'sem_loja': [_reviver(p) for p in d.get('sem_loja', [])],
+            'desligados_sem_loja': [_reviver(p) for p in d.get('desligados_sem_loja', [])] if com_desligados else [],
+            'desligados': d.get('desligados', 0) if com_desligados else 0}

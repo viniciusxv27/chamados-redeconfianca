@@ -1,0 +1,35 @@
+{% comment %}Inativados com demissão no mês, meio apagados, só para o SUPERADMIN (18/12/2026). Não contam na loja e não têm ação. modo = "tabela" ou "cartoes".{% endcomment %}
+{% for p in b.desligados %}
+{% if modo == 'tabela' %}
+<tr class="item desligado" data-item data-desligado data-cargo="{{ p.cargo }}" data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} desligado">
+  <td data-label="Nome" class="col-nome">
+    <div class="flex items-start gap-2.5">
+      <span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
+      <div class="min-w-0">
+        <div class="font-bold leading-tight">{{ p.nome }} <span class="tag tag-cinza" title="Inativado; não conta no quadro da loja"><i class="fas fa-user-minus"></i>desligado {{ p.desligado|date:"d/m" }}</span></div>
+        <div class="text-[11px] t3">Só o SUPERADMIN vê · não conta na loja</div>
+      </div>
+    </div>
+  </td>
+  <td data-label="Cargo"><span class="chip-g g-{{ p.grupo|slugify }}">{{ p.cargo|default:"sem cargo" }}</span></td>
+  <td data-label="Cidade" class="t2 col-extra">{{ p.cidade|default:"—" }}</td>
+  <td data-label="Login" class="tabular">{{ p.login|default:"—" }}</td>
+  <td data-label="Nascimento" class="tabular col-extra">{{ p.nascimento|date:"d/m/Y"|default:"—" }}</td>
+  <td data-label="Contratação" class="tabular whitespace-nowrap">{{ p.contratacao|date:"d/m/y"|default:"—" }}</td>
+  <td data-label="Demissão" class="tabular whitespace-nowrap" colspan="2">saiu {{ p.desligado|date:"d/m/y" }}</td>
+  <td data-label="Obs." colspan="3"></td>
+</tr>
+{% else %}
+<div class="pcard desligado" data-item data-desligado data-cargo="{{ p.cargo }}" data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} desligado">
+  <div class="flex items-start gap-2.5">
+    <span class="avatar" aria-hidden="true">{{ p.iniciais }}</span>
+    <div class="min-w-0 flex-1">
+      <p class="font-bold leading-tight line-clamp-2 break-words" title="{{ p.nome }}">{{ p.nome }}</p>
+      <span class="chip-g g-{{ p.grupo|slugify }} mt-1">{{ p.cargo|default:"sem cargo" }}</span>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-1 mt-2"><span class="tag tag-cinza"><i class="fas fa-user-minus"></i>desligado {{ p.desligado|date:"d/m" }}</span></div>
+  <p class="text-[11px] t3 mt-2">Só o SUPERADMIN vê · não conta na loja</p>
+</div>
+{% endif %}
+{% endfor %}

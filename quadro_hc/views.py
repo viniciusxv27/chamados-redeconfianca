@@ -5,6 +5,7 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import DatabaseError, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -14,7 +15,7 @@ from users.models import Sector, User
 
 from . import metas_mes, servicos
 from .dias_uteis import dias_uteis_do_mes
-from .models import FUNCOES, AjusteHC, Carteira, MovimentacaoHC, ObservacaoHC, VagaHC
+from .models import FUNCOES, AjusteHC, Carteira, FotoQuadroHC, MovimentacaoHC, ObservacaoHC, VagaHC
 from .servicos import ErroQuadro
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,16 @@ def quadro(request):
         messages.error(request, 'O Quadro de HC é só para quem o SUPERADMIN liberou.')
         return redirect('dashboard')
     hoje = timezone.localdate()
-    dados = servicos.montar_quadro(hoje)
+    e_super = servicos.e_superadmin(request.user)
+    fotos = _fotos_salvas()
+    if request.GET.get('dia') or request.GET.get('mes'):
+        foto, pedido = _foto_pedida(request.GET)
+        if foto:
+            return render(request, 'quadro_hc/foto.html', {
+                'foto': foto, 'q': servicos.ler_foto(foto, com_desligados=e_super), 'e_superadmin': e_super,
+                'hoje': hoje, 'fotos': fotos, 'pedido': pedido})
+        messages.error(request, f'Não há quadro salvo {pedido}. O quadro é salvo todo dia às 23h (desde 18/12/2026).')
+    dados = servicos.montar_quadro(hoje, com_desligados=e_super)
     # Competência do mês fechada no Gerenciamento de metas: a meta de cada consultor por pilar (01/12/2026).
     metas_do_mes = metas_mes.montar(dados, hoje)
     futuras = list(MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.AGENDADA)
@@ -64,7 +74,7 @@ def quadro(request):
               [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'setor': None} for p in dados['sem_loja']]
     return render(request, 'quadro_hc/quadro.html', {
         'pode_gerenciar': servicos.pode_gerenciar(request.user),
-        'e_superadmin': servicos.e_superadmin(request.user),
+        'e_superadmin': e_super, 'fotos': fotos,
         'q': dados, 'hoje': hoje, 'futuras': futuras, 'historico': historico,
         'para_hoje': sum(1 for m in futuras if m.data <= hoje),
         'cargos': servicos.cargos_disponiveis(), 'setores': setores,
@@ -80,6 +90,40 @@ def quadro(request):
                     'cargos': servicos.cargos_disponiveis(), 'hoje': hoje.isoformat()},
         'aba': request.GET.get('aba') or 'quadro',
     })
+
+
+MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro',
+         'novembro', 'dezembro']
+
+
+def _fotos_salvas():
+    """Dias com o quadro salvo, por mês (mais recente primeiro), para o filtro de dia e mês."""
+    meses = {}
+    try:
+        with transaction.atomic():  # savepoint: servidor sem a tabela (migrate pendente) não derruba a página
+            dias = list(FotoQuadroHC.objects.order_by('-dia').values_list('dia', flat=True))
+    except DatabaseError:
+        dias = []
+    for d in dias:
+        chave = f'{d:%Y-%m}'
+        meses.setdefault(chave, {'valor': chave, 'rotulo': f'{MESES[d.month - 1]}/{d.year}', 'dias': []})
+        meses[chave]['dias'].append(d.isoformat())
+    return {'meses': list(meses.values()), 'tem': bool(dias)}
+
+
+def _foto_pedida(get):
+    """(foto, texto do pedido): ?dia=AAAA-MM-DD é aquele dia; ?mes=AAAA-MM é o último dia salvo do mês."""
+    from datetime import date
+    dia, mes = (get.get('dia') or '').strip(), (get.get('mes') or '').strip()
+    try:
+        if dia:
+            d = date.fromisoformat(dia)
+            return FotoQuadroHC.objects.filter(dia=d).first(), f'em {d:%d/%m/%Y}'
+        ano, m = (int(x) for x in mes.split('-'))
+        return (FotoQuadroHC.objects.filter(dia__year=ano, dia__month=m).order_by('-dia').first(),
+                f'em {MESES[m - 1]}/{ano}')
+    except (ValueError, IndexError):
+        return None, 'nessa data'
 
 
 @login_required

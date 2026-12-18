@@ -1,0 +1,33 @@
+{% comment %}Filtro de dia e mês do Quadro de HC (18/12/2026): abre o quadro salvo às 23h daquele dia (ou o último dia salvo do mês).{% endcomment %}
+<form method="get" action="{% url 'quadro_hc:quadro' %}" class="hc-foto-filtro flex items-center gap-1.5 flex-wrap" data-foto-filtro aria-label="Ver o quadro de outro dia">
+  {% if fotos.tem %}
+  <select name="mes" class="hc-foto-campo" aria-label="Mês" data-foto-mes>
+    {% for m in fotos.meses %}<option value="{{ m.valor }}"{% if foto and foto.dia|date:'Y-m' == m.valor %} selected{% endif %}>{{ m.rotulo }}</option>{% endfor %}
+  </select>
+  <select name="dia" class="hc-foto-campo" aria-label="Dia" data-foto-dia data-escolhido="{% if foto %}{{ foto.dia|date:'Y-m-d' }}{% endif %}">
+    <option value="">Último dia do mês</option>
+  </select>
+  <button type="submit" class="bt {% if foto %}bt-pri{% else %}bt-vidro{% endif %}"><i class="fas fa-clock-rotate-left"></i>Ver o dia</button>
+  {% if foto %}<a href="{% url 'quadro_hc:quadro' %}" class="bt bt-claro"><i class="fas fa-calendar-day"></i>Hoje</a>{% endif %}
+  {{ fotos.meses|json_script:"hcFotosMeses" }}
+  <script>
+  (function () {
+    var form = document.currentScript.closest('form'), meses = JSON.parse(document.getElementById('hcFotosMeses').textContent);
+    var mes = form.querySelector('[data-foto-mes]'), dia = form.querySelector('[data-foto-dia]');
+    function dias() {
+      var m = meses.find(function (x) { return x.valor === mes.value; }) || {dias: []}, escolhido = dia.dataset.escolhido;
+      dia.innerHTML = '<option value="">Último dia do mês</option>' + m.dias.map(function (d) {
+        var p = d.split('-');
+        return '<option value="' + d + '"' + (d === escolhido ? ' selected' : '') + '>' + p[2] + '/' + p[1] + '</option>';
+      }).join('');
+    }
+    mes.addEventListener('change', function () { dia.dataset.escolhido = ''; dias(); });
+    // Só manda o que foi escolhido: com o dia, o mês sobra; sem o dia, vale o último dia salvo do mês.
+    form.addEventListener('submit', function () { if (dia.value) mes.disabled = true; else dia.disabled = true; });
+    dias();
+  })();
+  </script>
+  {% else %}
+  <span class="bt bt-vidro" title="Todo dia às 23h o quadro do dia é salvo; depois dá para ver qualquer dia ou mês."><i class="fas fa-clock-rotate-left"></i>1º quadro salvo hoje às 23h</span>
+  {% endif %}
+</form>

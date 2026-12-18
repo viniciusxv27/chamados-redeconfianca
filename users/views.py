@@ -1102,6 +1102,10 @@ def create_user_view(request):
                 **endereco,
             )
             
+            # Pessoa nova entra "Sem meta" no Quadro de HC (18/12/2026); quem gerencia o quadro libera depois.
+            from quadro_hc.servicos import entrar_sem_meta
+            entrar_sem_meta(user, request.user)
+
             # Anexo de afastamento (somente quando a situação é "Afastado")
             if status == User.STATUS_AFASTADO and leave_attachment:
                 user.leave_attachment = leave_attachment
@@ -1827,6 +1831,9 @@ def pre_register_user_view(request):
             new_user.save()
             if sector:
                 new_user.sectors.set([sector])
+            # Pessoa nova entra "Sem meta" no Quadro de HC (18/12/2026).
+            from quadro_hc.servicos import entrar_sem_meta
+            entrar_sem_meta(new_user, request.user)
 
             log_action(
                 request.user,

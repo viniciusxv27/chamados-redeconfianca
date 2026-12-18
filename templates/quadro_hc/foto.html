@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+{% block title %}Quadro de HC em {{ foto.dia|date:"d/m/Y" }}{% endblock %}
+
+{% block extra_css %}
+{% include 'quadro_hc/_estilo.html' %}
+{% endblock %}
+
+{% block content %}
+{% comment %}Quadro de HC salvo de um dia (FotoQuadroHC, gravado às 23h): só leitura; os desligados do mês só aparecem para o SUPERADMIN.{% endcomment %}
+<div class="hc max-w-[1560px] mx-auto px-3 sm:px-5 py-5" data-vista="tabela">
+  <section class="heroi p-5 sm:p-7 mb-5">
+    <div class="relative z-10 flex items-start justify-between gap-4 flex-wrap">
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold uppercase tracking-[.18em] text-orange-300">Quadro salvo · só leitura</p>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1"><i class="fas fa-clock-rotate-left mr-2 text-orange-400"></i>Quadro de HC em {{ foto.dia|date:"d/m/Y" }}</h1>
+        <p class="text-sm text-white/70 mt-1 max-w-xl">Como o quadro estava {% if foto.origem == 'ATRASADA' %}na virada desse dia (salvo na manhã seguinte, em {{ foto.salva_em|date:"d/m H:i" }}: ninguém abriu o portal às 23h){% else %}às {{ foto.salva_em|date:"H:i" }} desse dia{% endif %}. Para mexer no quadro, volte para hoje.</p>
+      </div>
+      <div class="flex gap-2 flex-wrap">{% include 'quadro_hc/_filtro_foto.html' %}</div>
+    </div>
+    <div class="relative z-10 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5 mt-6">
+      <div class="kpi"><i class="fas fa-users"></i><b>{{ q.total }}</b><span>Colaboradores</span></div>
+      <div class="kpi"><i class="fas fa-store"></i><b>{{ q.lojas }}</b><span>Lojas</span></div>
+      <div class="kpi {% if q.vagas %}destaque{% endif %}"><i class="fas fa-user-clock"></i><b>{{ q.vagas }}</b><span>Vagas em aberto</span></div>
+      <div class="kpi {% if q.sem_gerente %}destaque{% endif %}"><i class="fas fa-triangle-exclamation"></i><b>{{ q.sem_gerente }}</b><span>Lojas sem gerente</span></div>
+      {% if e_superadmin %}<div class="kpi"><i class="fas fa-user-minus"></i><b>{{ q.desligados }}</b><span>Desligados no mês</span></div>{% endif %}
+    </div>
+  </section>
+
+  {% if messages %}{% for message in messages %}
+  <div role="alert" class="mb-3 p-3 rounded-xl text-sm {% if message.tags == 'error' %}bg-red-50 text-red-700{% else %}bg-green-50 text-green-800{% endif %}">{{ message }}</div>
+  {% endfor %}{% endif %}
+
+  <div class="barra p-2.5 mb-4 flex flex-wrap gap-2 items-center">
+    <div class="relative flex-1 min-w-[13rem]">
+      <i class="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 t3 text-xs"></i>
+      <input type="search" id="fBusca" placeholder="Buscar nome, login, cargo…" aria-label="Buscar no quadro salvo" class="campo" style="padding-left:2rem">
+    </div>
+    <select id="fLoja" aria-label="Loja" class="campo" style="width:auto;min-width:11rem">
+      <option value="">Todas as lojas</option>
+      {% for c in q.carteiras %}{% for b in c.lojas %}<option value="{{ b.setor.id }}">{{ b.setor.name }}</option>{% endfor %}{% endfor %}
+    </select>
+    <span class="text-xs t3 tabular" id="contador" aria-live="polite"></span>
+  </div>
+
+  {% for c in q.carteiras %}
+  <div class="mb-7" data-carteira="{{ c.id }}">
+    <div class="flex items-center gap-3 mb-3 px-1">
+      <span class="w-10 h-10 rounded-xl grid place-items-center text-white font-extrabold text-sm" style="background:linear-gradient(135deg,#2C3E50,#1F2D3B)">{{ c.nome|slice:":2" }}</span>
+      <div class="min-w-0">
+        <h2 class="text-lg font-extrabold tracking-tight">{{ c.nome }}</h2>
+        <p class="text-xs t2">{% if c.coordenacao %}Coordenação {{ c.coordenacao }} · {% endif %}{{ c.lojas|length }} loja(s) · {{ c.total }} pessoas{% if c.vagas %} · <span class="text-amber-600 font-bold">{{ c.vagas }} vaga(s)</span>{% endif %}</p>
+      </div>
+    </div>
+    <div class="grid gap-3.5">
+      {% for b in c.lojas %}
+      <article class="loja card overflow-hidden" data-loja="{{ b.setor.id }}">
+        <header class="px-4 py-3.5 flex items-center gap-3 flex-wrap">
+          <div class="min-w-0 flex-1">
+            <h3 class="font-extrabold text-[15px] leading-tight">{{ b.setor.name }} {% if b.setor.adabas %}<span class="text-[11px] font-semibold t3">{{ b.setor.adabas }}</span>{% endif %}</h3>
+            <div class="flex flex-wrap gap-1 mt-1.5">
+              {% for r in b.resumo %}<span class="chip-g g-{{ r.0|slugify }}">{{ r.1 }} {{ r.0 }}</span>{% endfor %}
+              {% if b.vagas %}<span class="tag tag-alerta"><i class="fas fa-user-clock"></i>{{ b.vagas|length }} vaga(s)</span>{% endif %}
+              {% if b.sem_gerente %}<span class="tag tag-erro"><i class="fas fa-triangle-exclamation"></i>sem gerente</span>{% endif %}
+              {% if b.total_previsto %}<span class="tag {% if b.falta %}tag-alerta{% else %}tag-ok{% endif %}"><i class="fas fa-bullseye"></i>HC {{ b.total }}/{{ b.total_previsto }}{% if b.falta %} · falta{{ b.falta|pluralize:"m" }} {{ b.falta }}{% endif %}</span>{% endif %}
+            </div>
+          </div>
+          <div class="text-right"><p class="text-2xl font-extrabold leading-none tabular">{{ b.total }}</p><p class="text-[10px] t3 font-bold uppercase">pessoas</p></div>
+        </header>
+        <div class="border-t" style="border-color:var(--borda)">
+          <table class="pessoas" data-rc-wrapped="1">
+            <thead><tr><th class="col-nome">Nome</th><th>Cargo</th><th>Login</th><th>Contratação</th><th>Meta</th></tr></thead>
+            <tbody>
+              {% for p in b.pessoas %}
+              <tr class="item g-{{ p.grupo|slugify }}{% if p.afastado %} afastado{% endif %}" data-item data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }}">
+                <td data-label="Nome" class="col-nome"><div class="flex items-center gap-2.5"><span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
+                  <div class="font-bold leading-tight">{{ p.nome }}
+                    {% if p.novo %}<span class="tag tag-ok">novo</span>{% endif %}
+                    {% if p.status %}<span class="tag tag-cinza">{{ p.status }}</span>{% endif %}
+                    {% if p.afastado %}<span class="tag tag-cinza">afastado{% if p.afastamento %}: {{ p.afastamento }}{% endif %}</span>{% endif %}
+                    {% if p.sai_em %}<span class="tag tag-erro">sai {{ p.sai_em|date:"d/m" }}</span>{% endif %}
+                  </div></div></td>
+                <td data-label="Cargo"><span class="chip-g g-{{ p.grupo|slugify }}">{{ p.cargo|default:"sem cargo" }}</span></td>
+                <td data-label="Login" class="tabular">{{ p.login|default:"—" }}</td>
+                <td data-label="Contratação" class="tabular whitespace-nowrap">{{ p.contratacao|date:"d/m/y"|default:"—" }}</td>
+                <td data-label="Meta" class="text-xs t2">{% if p.e_consultor %}{{ p.meta_rotulo }}{% else %}—{% endif %}</td>
+              </tr>
+              {% endfor %}
+              {% for p in b.desligados %}
+              <tr class="item desligado" data-item data-desligado data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} desligado">
+                <td data-label="Nome" class="col-nome"><div class="flex items-center gap-2.5"><span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
+                  <div class="font-bold leading-tight">{{ p.nome }} <span class="tag tag-cinza"><i class="fas fa-user-minus"></i>desligado {{ p.desligado|date:"d/m" }}</span></div></div></td>
+                <td data-label="Cargo"><span class="chip-g g-{{ p.grupo|slugify }}">{{ p.cargo|default:"sem cargo" }}</span></td>
+                <td data-label="Login" class="tabular">{{ p.login|default:"—" }}</td>
+                <td data-label="Contratação" class="tabular whitespace-nowrap">{{ p.contratacao|date:"d/m/y"|default:"—" }}</td>
+                <td data-label="Meta" class="text-xs t3">não conta</td>
+              </tr>
+              {% endfor %}
+              {% for v in b.vagas %}
+              <tr class="item" data-item data-vaga data-busca="vaga em aberto {{ v|lower }}">
+                <td data-label="Nome" class="col-nome"><span class="tag tag-alerta">VAGA EM ABERTO</span></td>
+                <td data-label="Cargo" colspan="4"><span class="chip-g g-outros">{{ v }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if not b.pessoas and not b.desligados and not b.vagas %}<p class="text-center text-sm t3 py-6">Ninguém nesta loja nesse dia.</p>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  {% if q.sem_loja %}
+  <div class="mb-6 card p-4" style="border-color:#FCA5A5">
+    <h2 class="font-extrabold text-red-600 mb-2"><i class="fas fa-user-slash mr-1"></i>Sem loja no cadastro ({{ q.sem_loja|length }})</h2>
+    <div class="flex flex-wrap gap-2">{% for p in q.sem_loja %}<span class="pilula">{{ p.nome }} · {{ p.cargo|default:"sem cargo" }}</span>{% endfor %}</div>
+  </div>
+  {% endif %}
+  {% if q.desligados_sem_loja %}
+  <div class="mb-6 card p-4 desligado">
+    <h2 class="font-extrabold mb-2"><i class="fas fa-user-minus mr-1 t3"></i>Desligados no mês sem loja no cadastro ({{ q.desligados_sem_loja|length }})</h2>
+    <div class="flex flex-wrap gap-2">{% for p in q.desligados_sem_loja %}<span class="pilula">{{ p.nome }} · saiu {{ p.desligado|date:"d/m" }}</span>{% endfor %}</div>
+  </div>
+  {% endif %}
+  <div id="vazioBusca" hidden class="card p-10 text-center"><i class="fas fa-magnifying-glass text-3xl t3 mb-2"></i><p class="font-bold">Nada encontrado com esses filtros.</p></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const busca = document.getElementById('fBusca'), loja = document.getElementById('fLoja');
+  function filtrar() {
+    const termo = norm(busca.value.trim()), l = loja.value;
+    let total = 0;
+    document.querySelectorAll('[data-loja]').forEach(card => {
+      let n = 0;
+      card.querySelectorAll('[data-item]').forEach(it => {
+        const ok = (!l || card.dataset.loja === l) && (!termo || norm(it.dataset.busca).includes(termo));
+        it.hidden = !ok; if (ok && !it.hasAttribute('data-desligado') && !it.hasAttribute('data-vaga')) n++;
+      });
+      card.hidden = (l && card.dataset.loja !== l) || (termo && !card.querySelector('[data-item]:not([hidden])'));
+      if (!card.hidden) total += n;
+    });
+    document.querySelectorAll('[data-carteira]').forEach(sec => sec.hidden = ![...sec.querySelectorAll('[data-loja]')].some(c => !c.hidden));
+    document.getElementById('contador').textContent = `${total} ${total === 1 ? 'pessoa' : 'pessoas'}`;
+    document.getElementById('vazioBusca').hidden = [...document.querySelectorAll('[data-loja]')].some(c => !c.hidden);
+  }
+  busca.addEventListener('input', filtrar); loja.addEventListener('input', filtrar); filtrar();
+})();
+</script>
+{% endblock %}

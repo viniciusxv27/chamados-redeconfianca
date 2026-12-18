@@ -248,3 +248,27 @@ class MetaProporcional(models.Model):
         if self.modo == self.PROPORCIONAL:
             return f'Proporcional · {self.dias_uteis or 0} de {self.dias_uteis_mes or 0} DU'
         return f'Meta de {self.percentual}%'
+
+
+class FotoQuadroHC(models.Model):
+    """O quadro como estava no dia (18/12/2026): salvo todo dia às 23h, para o filtro de dia e mês.
+
+    ``dados`` é um resumo do ``servicos.montar_quadro`` (carteira → loja → pessoas, com a conta de cada loja
+    e os desligados do mês), sem nada que mude depois (observação, histórico).
+    """
+    ORIGENS = [('23H', 'Às 23h'), ('ATRASADA', 'Na manhã seguinte (ninguém abriu o portal às 23h)'),
+               ('MANUAL', 'À mão')]
+
+    dia = models.DateField(unique=True)
+    dados = models.JSONField(default=dict)
+    pessoas = models.PositiveIntegerField(default=0)
+    origem = models.CharField(max_length=10, choices=ORIGENS, default='23H')
+    salva_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Foto do Quadro de HC'
+        verbose_name_plural = 'Fotos do Quadro de HC'
+        ordering = ['-dia']
+
+    def __str__(self):
+        return f'Quadro de HC em {self.dia:%d/%m/%Y}'
