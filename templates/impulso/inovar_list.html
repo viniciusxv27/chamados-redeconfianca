@@ -283,6 +283,14 @@ Decidir em lote: a lista inteira é um formulário só. Cada ideia diz se segue
         background: linear-gradient(to bottom, rgba(255,255,255,0), var(--imp-fade, #fff)); }
     section .imp-ideia-texto { --imp-fade: #FFFBEB; }
     html.dark .imp-ideia-texto { --imp-fade: var(--tema-superficie, #1F1728); }
+    /* No escuro o degradê do "Ler mais" acompanha o fundo de cada quadro (motivo, hoje, deveria ser). */
+    html.dark section[class*="bg-amber-50"] .imp-ideia-texto { --imp-fade: #3a332b; }
+    html.dark section.bg-gray-50 .imp-ideia-texto { --imp-fade: var(--tema-superficie-2, #232a3b); }
+    html.dark section[class*="bg-indigo-50"] .imp-ideia-texto { --imp-fade: #252b4b; }
+    html.dark .imp-ideia { border-left-color: #475569; }
+    html.dark .imp-ideia-nova { border-left-color: #3B82F6; }
+    html.dark .imp-ideia-em_analise { border-left-color: #F59E0B; }
+    html.dark .imp-ideia-aprovada { border-left-color: #10B981; }
 </style>
 <script>
 (function () {
