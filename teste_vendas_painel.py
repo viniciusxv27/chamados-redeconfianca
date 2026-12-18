@@ -383,7 +383,7 @@ t('cancelada no Fibras: quantidade e receita aparecem', cel(tb, 'ZZ PAINEL', 'Ca
   and cel(tb, 'ZZ PAINEL', 'Receita cancelada')['v'] == 'R$ 100')
 t('e o total de altas e a receita não mudam', cel(tb, 'ZZ PAINEL', 'Total altas')['v'] == '1' and cel(tb, 'ZZ PAINEL', 'Receita')['v'] == 'R$ 100')
 
-# Novatos: a meta é o percentual do vendedor
+# Novatos (18/12/2026): a meta é a proporção do Quadro de HC (MetaProporcional), não o percentual da divisão
 User.objects.filter(pk=vend.pk).update(admission_date=date(2026, 11, 20))
 
 
@@ -392,14 +392,16 @@ def meta_novato():
     return cel(tab(blocos_de('novatos'), 'Novatos'), 'VERA', 'Meta')['v']
 
 
-metas = []
-for p_ in (100, 80, 60, 0, 45):
-    MetaConsultor.objects.filter(colaborador=vend).update(percentual=p_)
+metas = [meta_novato()]
+for pct_, modo in ((80, ''), (60, ''), (100, 'SEM_META'), (100, 'PROPORCIONAL')):
+    MetaProporcional.objects.update_or_create(colaborador=vend, defaults={'percentual': pct_, 'modo': modo,
+                                                                         'dias_uteis': 10, 'dias_uteis_mes': 20})
     metas.append(meta_novato())
-t('Novatos: 100%, 80%, 60%, sem meta e P (proporcional)', metas == ['100%', '80%', '60%', 'Sem meta', 'P'], metas)
+t('Novatos: 100% (nada no quadro), 80%, 60%, sem meta e P (proporcional)', metas == ['100%', '80%', '60%', 'Sem meta', 'P'], metas)
+MetaConsultor.objects.filter(colaborador=vend).update(percentual=45)
+t('a divisão da Gestão de Metas não muda a coluna', meta_novato() == 'P')
+MetaProporcional.objects.filter(colaborador=vend).delete()
 MetaConsultor.objects.filter(colaborador=vend).update(percentual=100)
-MetaProporcional.objects.create(colaborador=vend, modo='PROPORCIONAL', dias_uteis=20, dias_uteis_mes=20)
-t('Proporcional no Quadro de HC também é P', meta_novato() == 'P')
 
 # PDF
 import pdfplumber  # noqa: E402

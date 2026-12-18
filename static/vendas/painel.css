@@ -560,3 +560,10 @@ tr:hover .pn-trofeu-mini, .pn-bscl-nota:hover .pn-trofeu-mini { transform: scale
   .pn-js .pn-bloco, .pn-js .pn-secao, .pn-js .pn-home-card { opacity: 1 !important; }
 }
 @media print { .pn-js .pn-bloco, .pn-js .pn-secao, .pn-js .pn-home-card { opacity: 1 !important; animation: none !important; } .pn-confete { display: none; } }
+
+/* BSC PDV (18/12/2026): imagem da situação da loja pela posição na rede (boa 1º–7º, média 8º–15º, ruim 16º em diante). */
+td.situacao { white-space: nowrap; }
+.pn-situacao { display: inline-block; width: 34px; height: 46px; object-fit: cover; object-position: top; border-radius: 10px;
+  vertical-align: middle; margin-right: 6px; background: #f3f4f6; box-shadow: 0 2px 6px rgba(0, 0, 0, .12); transition: transform .25s; }
+tr:hover .pn-situacao { transform: scale(1.6); position: relative; z-index: 2; }
+.pn-situacao-txt { font-size: 10px; line-height: 1.15; display: inline-block; vertical-align: middle; text-align: left; max-width: 70px; white-space: normal; }

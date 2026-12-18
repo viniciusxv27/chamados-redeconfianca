@@ -51,10 +51,16 @@ MICROS_ELEGIVEL = [('Fixa B2B', {'bl_b2b'}), ('Móvel B2B', {'movel_b2b'}), ('Va
                    ('Auto Monitoramento', {'auto_monitoramento'})]
 
 # BSC: peso de cada pilar na pontuação, para loja com Fixa (com fibra) e sem Fixa (sem fibra).
-PESOS_COM_FIBRA = {'movel': 30, 'fixa': 32, 'smartphone': 10, 'eletronicos': 6, 'essenciais': 9, 'seguros': 8, 'sva': 5}
+# 18/12/2026 (planilha "Corrigir no portal", item 1): com fibra, Eletrônicos 8 e SVA 3, como no Power BI.
+PESOS_COM_FIBRA = {'movel': 30, 'fixa': 32, 'smartphone': 10, 'eletronicos': 8, 'essenciais': 9, 'seguros': 8, 'sva': 3}
 PESOS_SEM_FIBRA = {'movel': 50, 'fixa': 0, 'smartphone': 15, 'eletronicos': 10, 'essenciais': 11, 'seguros': 10, 'sva': 4}
 TETO_BSC = 1.5            # cada pilar conta no máximo 150% na pontuação
-MINIMO_ELEGIVEL = 6       # pilares na meta para ser elegível (Móvel obrigatório)
+# Elegível (18/12/2026, item 2): loja do interior (sem Fixa) com os 6 pilares dela na meta; as demais com os 7, Fixa junto.
+# As 8 lojas do interior não vendem fibra: a Fixa lançada nelas conta como Móvel (item 7) e o Casa 5G faz as vezes da
+# Fibra B2B no "Elegível" dos Zerados (item 11).
+LOJAS_SEM_FIBRA = frozenset({'ANCHIETA', 'BOM JESUS DO ITABAPOANA', 'ICONHA', 'MIRACEMA', 'PIUMA', 'QUISSAMA',
+                             'SANTO ANTONIO DE PADUA', 'SAO FIDELIS'})
+EASY_MENSAL = 0.35        # Vivo Easy Mensal conta 35% do valor (item 4)
 
 # Produtividade (vendas por dia útil, por CN) — a linha "Meta" do Power BI.
 META_PRODUTIVIDADE = [('fixa_b2c', 'Fixa B2C', .57), ('fixa_b2b', 'Fixa B2B', 1.8), ('controle', 'Controle', .64),
@@ -182,14 +188,40 @@ def _lojas():
         chave = f'L{lm.pk}'
         coord = mapa.get(norm(lm.nome)) or mapa.get(norm(lm.chave)) or ('SP' if lm.regiao == 'SP' else 'SEM COORDENAÇÃO')
         saida[chave] = {'chave': chave, 'nome': lm.nome.upper(), 'coord': coord, 'regiao': lm.regiao or '',
-                        'setor_id': lm.setor_id}
+                        'setor_id': lm.setor_id, 'sem_fibra': sem_fibra(lm.nome)}
     com_meta = {x['setor_id'] for x in saida.values() if x['setor_id']}
     sem = set(Venda.objects.exclude(loja_id=None).values_list('loja_id', flat=True).distinct()) - com_meta
     for s in Sector.objects.filter(pk__in=sem):
         nome = norm(s.name).replace('LOJA ', '', 1)
         saida[f'S{s.pk}'] = {'chave': f'S{s.pk}', 'nome': nome, 'coord': mapa.get(nome, 'OUTROS'), 'regiao': '',
-                             'setor_id': s.pk}
+                             'setor_id': s.pk, 'sem_fibra': sem_fibra(nome)}
     return saida
+
+
+def sem_fibra(nome):
+    """A loja é uma das 8 do interior, que não vendem fibra (``LOJAS_SEM_FIBRA``)."""
+    n = norm(nome)
+    return n in LOJAS_SEM_FIBRA or n.replace('LOJA ', '', 1) in LOJAS_SEM_FIBRA
+
+
+def chaves_sem_fibra():
+    return frozenset(k for k, x in lojas().items() if x.get('sem_fibra'))
+
+
+def hc_ideal():
+    """{chave da loja: consultores que a loja deveria ter} — o HC previsto do Quadro de HC (Consultor + Consultor pleno)."""
+    def fazer():
+        try:
+            from quadro_hc.models import HCPrevisto
+            l_do_s, saida = loja_do_setor(), defaultdict(int)
+            for setor, n in HCPrevisto.objects.filter(funcao__in=('Consultor', 'Consultor pleno')).values_list('setor_id', 'quantidade'):
+                if setor in l_do_s:
+                    saida[l_do_s[setor]] += n
+            return dict(saida)
+        except Exception as exc:  # noqa: BLE001 — sem o quadro a produtividade divide só pelos CNs
+            logger.warning('Painel de vendas: HC previsto indisponível: %s', exc)
+            return {}
+    return _guardado('hc_ideal', fazer)
 
 
 def loja_do_setor():
@@ -300,12 +332,21 @@ def _tem(nome, *palavras):
     return any(p in n for p in palavras)
 
 
-def _servico(s, cnpj):
-    """(pilar, sub, valor, qtd, micros, extras) do serviço, ou None se não entra em pilar."""
+def _servico(s, cnpj, interior=False):
+    """(pilar, sub, valor, qtd, micros, extras) do serviço, ou None se não entra em pilar.
+
+    18/12/2026 (planilha "Corrigir no portal"): o valor é a receita do Vivo Go quando a venda tem (item 8; às vezes é
+    menor que o plano); sem ela, o plano (ou o delta na migração/troca). Vivo Easy Mensal conta 35% (item 4); o volume
+    da Fixa é banda larga + TV, o fixo (voz) não soma (item 5); Casa 5G é Móvel em R$ (item 6); e a fibra lançada numa
+    loja do interior (``interior``) conta como Móvel em R$ (item 7).
+    """
     tipo, seg = s['tipo_servico'], s['segmentacao']
     nome = s['plano_novo'] or s['servico'] or ''
-    valor = float(s['valor_plano'] or 0)
+    receita = s.get('receita')
+    valor = float(s['valor_plano'] or 0) if receita is None else float(receita)
     micros = []
+    if _tem(nome, 'EASY') and (_tem(nome, 'ANUAL') or _tem(nome, 'EASY 21', 'EASY21', 'LITE 21')):
+        micros.append('easy_21' if _tem(nome, 'EASY 21', 'EASY21', 'LITE 21') else 'easy_anual')
     if tipo == 'SEGURO':
         resid = _tem(nome, 'RESIDENCIAL')
         if resid:
@@ -316,28 +357,29 @@ def _servico(s, cnpj):
             micros.append('vale_saude')
         if _tem(nome, 'AUTOMONITORAMENTO', 'AUTO MONITORAMENTO'):
             micros.append('auto_monitoramento')
-        if _tem(nome, 'EASY') and _tem(nome, 'ANUAL'):
-            micros.append('easy_anual')
-        if _tem(nome, 'EASY 21', 'EASY21'):
-            micros.append('easy_21')
         return 'sva', 'SVA', valor, 1, micros, {}
+    if _tem(nome, 'CASA 5G') and tipo in ('ALTA', 'REATIVACAO'):
+        micros.append('casa_5g')
+        return 'movel', 'Casa 5G', valor, 1, micros, {'tipo': tipo}
     if seg == 'FIBRA':
         if tipo == 'ALTA':
+            if interior:
+                return 'movel', 'Fixa (interior)', valor, 1, micros, {'tipo': tipo}
             tv = _tem(nome, ' TV', 'TV ') or norm(nome).startswith('TV')
             fixo = not tv and _tem(nome, 'FIXO')
             sub = 'Alta TV' if tv else ('Alta Fixo' if fixo else ('Portabilidade' if s['portabilidade'] else 'Alta BL'))
             bl = not tv and not fixo
             if bl:
                 micros.append('bl_b2b' if cnpj else 'bl_b2c')
-            if _tem(nome, 'CASA 5G', '5G'):
-                micros.append('casa_5g')
-            return 'fixa', sub, valor, 1, micros, {'tv': tv, 'bl': bl}
+            return 'fixa', sub, valor, 0 if fixo else 1, micros, {'tv': tv, 'bl': bl}
         if tipo == 'TROCA_PLANO':
             return 'fixa', 'Upgrade', valor, 0, micros, {}
         return None
     if seg in ('POS', 'CONTROLE', 'EMPRESAS') and tipo in ('ALTA', 'MIGRACAO', 'TROCA_PLANO', 'REATIVACAO'):
-        if tipo in ('MIGRACAO', 'TROCA_PLANO') and s['delta'] is not None:
+        if receita is None and tipo in ('MIGRACAO', 'TROCA_PLANO') and s['delta'] is not None:
             valor = max(0.0, float(s['delta']))
+        if _tem(nome, 'EASY') and _tem(nome, 'MENSAL'):
+            valor *= EASY_MENSAL
         if seg == 'EMPRESAS' or cnpj:
             micros.append('movel_b2b')
         sub = {'POS': 'Pós', 'CONTROLE': 'Controle', 'EMPRESAS': 'Empresas'}[seg]
@@ -353,7 +395,8 @@ def _produto(p):
         return 'smartphone', 'Smartphone', total
     if cat == 'eletronico':
         if norm(p['categoria']) == 'SIMCARD' or _tem(nome, 'SIMCARD', 'SIM CARD', 'CHIP'):
-            return 'simcard', 'SIM Card', total
+            # 18/12/2026 (item 3): o SIM Card soma no pilar Smartphones (continua com o subpilar "SIM Card").
+            return 'smartphone', 'SIM Card', total
         return 'eletronicos', 'Eletrônicos', total
     if cat == 'essencial':
         if _tem(nome, 'PELICULA', 'VIDRO'):
@@ -381,6 +424,7 @@ def _fatos(inicio, fim):
     a = timezone.make_aware(datetime.combine(inicio, time.min), tz)
     b = timezone.make_aware(datetime.combine(fim + timedelta(days=1), time.min), tz)
     l_do_s = loja_do_setor()
+    interior = chaves_sem_fibra()
     base = ['id', 'venda_id', 'venda__data_venda', 'venda__loja_id', 'venda__vendedor_id', 'venda__created_by_id',
             'venda__cliente_cpf', 'venda__verificacao_d1__status', 'venda__verificacao_d1__revertida']
     saida = []
@@ -396,9 +440,10 @@ def _fatos(inicio, fim):
                 'd1': st}
 
     for s in (VendaServico.objects.filter(venda__data_venda__gte=a, venda__data_venda__lt=b, d1_excluido=False)
-              .values(*base, 'tipo_servico', 'segmentacao', 'servico', 'plano_novo', 'valor_plano', 'delta', 'portabilidade')):
+              .values(*base, 'tipo_servico', 'segmentacao', 'servico', 'plano_novo', 'valor_plano', 'delta', 'portabilidade',
+                      'receita')):
         cnpj = len(''.join(c for c in (s['venda__cliente_cpf'] or '') if c.isdigit())) == 14
-        r = _servico(s, cnpj)
+        r = _servico(s, cnpj, interior=l_do_s.get(s['venda__loja_id'], '') in interior)
         if r is None:
             continue
         pilar, sub, valor, qtd, micros, extra = r
@@ -581,12 +626,15 @@ def conta(real_mes, real_dia, meta_mes, cal):
     meta_ate = meta_du * dec
     proj = (real_mes / dec * total) if dec else real_mes
     falta = max(0.0, meta - real_mes)
+    gap = falta / cal.restantes if cal.restantes else falta
     return {
         'meta': meta_mes, 'real': real_mes, 'real_dia': real_dia, 'meta_du': meta_du, 'meta_ate': meta_ate,
         'ating_ate': (real_mes / meta_ate) if meta_ate else None, 'ating_mes': (real_mes / meta) if meta else None,
         'ating_dia': (real_dia / meta_du) if meta_du else None, 'proj': proj, 'proj_pct': (proj / meta) if meta else None,
         'falta': falta, 'falta_ate': max(0.0, meta_ate - real_mes),
-        'gap': falta / cal.restantes if cal.restantes else falta,
+        'gap': gap,
+        # Resultados e Detalhado (18/12/2026, item 15): o GAP nunca fica abaixo da meta do dia; na Matinal vale o ``gap``.
+        'gap_min': max(gap, meta_du) if meta else gap,
     }
 
 
@@ -597,10 +645,19 @@ def cor(pct):
     return 'ok' if pct >= 1 else ('atencao' if pct >= .7 else 'ruim')
 
 
+def pilares_bsc(com_fibra):
+    """Os pilares que contam no BSC: os 7 com fibra; sem fibra, os 6 sem a Fixa."""
+    pesos = PESOS_COM_FIBRA if com_fibra else PESOS_SEM_FIBRA
+    return [k for k, p in pesos.items() if p]
+
+
 def bsc(ating, com_fibra):
-    """(pontuação, pilares na meta, elegível) — cada pilar pesa o seu % (teto 150%); elegível = 6 de 7 com Móvel."""
+    """(pontuação, pilares na meta, elegível) — cada pilar pesa o seu % (teto 150%).
+
+    Elegível (18/12/2026): todos os pilares do BSC na meta — 7 de 7 com a Fixa; na loja do interior (sem fibra), 6 de 6.
+    """
     pesos = PESOS_COM_FIBRA if com_fibra else PESOS_SEM_FIBRA
     pont = sum(p * min(TETO_BSC, ating.get(k) or 0) for k, p in pesos.items())
-    na_meta = sum(1 for k in pesos if (ating.get(k) or 0) >= 1)
-    eleg = na_meta >= MINIMO_ELEGIVEL and (ating.get('movel') or 0) >= 1
-    return pont, na_meta, eleg
+    contam = pilares_bsc(com_fibra)
+    na_meta = sum(1 for k in contam if (ating.get(k) or 0) >= 1)
+    return pont, na_meta, na_meta == len(contam)
