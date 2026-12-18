@@ -13,9 +13,12 @@ from .indicadores import EM_QTD, MICROS, PRODUTOS, ROTULO, SERVICOS, VAZIO, loja
 from .painel import TODOS, Ctx, sequencia_zerada
 from .painel_ui import C, P, V, aviso, brl, donuts, grade, kpis, num, tabela, val
 
-PAGINAS = [('indicadores', 'Resultados e Indicadores', 'fa-chart-simple'), ('metas', 'Metas', 'fa-bullseye'),
+PAGINAS = [('indicadores', 'Resultados e Indicadores', 'fa-chart-column'), ('metas', 'Metas', 'fa-bullseye'),
            ('vendedor', 'Parcial por Vendedor', 'fa-user'), ('coordenador', 'Parcial por Coordenador', 'fa-sitemap'),
            ('gerentes', 'Gerentes', 'fa-user-tie')]
+# A linha de baixo de cada página no menu das Parciais (18/12/2026, como no site antigo das Parciais).
+SUB_PAGINA = {'indicadores': 'Desempenho do dia por pilar', 'metas': 'Acumulado do mês e PDV foco',
+              'vendedor': 'Consultores (CN)', 'coordenador': 'Visão por carteira', 'gerentes': 'Parcial por loja'}
 ABAS = [('resultados', 'Resultados'), ('banda-larga', 'Banda Larga'), ('micro', 'Microindicadores'), ('bsc', 'BSC D0'),
         ('meta-dia', 'Meta Dia'), ('zerados', 'Dias Zerados'), ('ranking', 'Ranking'), ('ppl', 'PPL'),
         ('campeonato', 'Campeonato')]
@@ -98,8 +101,10 @@ def a_resultados(ctx):
         at = (r / md) if md else (1.0 if md == 0 else None)
         if at is not None and at >= 1:
             na_meta += 1
-        rosas.append((ROTULO[p], at, f'{val(p, r)} de {val(p, md)}'))
-    blocos = [donuts(f'Visão geral do dia · {na_meta}/7 na meta', rosas, sub=f'{ctx.rec.rotulo()} · {ctx.ref:%d/%m/%Y}')]
+        rosas.append((ROTULO[p], at, f'{val(p, r)} de {val(p, md)}',
+                      {'ancora': f'pilar-{p}', 'real': val(p, r), 'meta': val(p, md)}))
+    blocos = [donuts(f'Visão geral do dia · {na_meta}/7 na meta', rosas, sub=f'{ctx.rec.rotulo()} · {ctx.ref:%d/%m/%Y}',
+                     selo=f'{na_meta}/7 na meta', titulo_tela='Visão geral do dia')]
     for p in TODOS:
         linhas = []
         dados = []
@@ -116,8 +121,10 @@ def a_resultados(ctx):
         dados.sort(key=lambda x: -x[0])
         for rank, (at, l, r, md, z, d7, m0) in enumerate(dados, 1):
             linhas.append([C(L[l]['nome'], 'nome', titulo=L[l]['coord']), C(f'{rank}º', 'pos'), C(val(p, r), 'num'),
-                           C(val(p, md), 'num'), C(val(p, r - (md or 0)), 'num ' + ('sobe' if r >= (md or 0) else 'desce')),
-                           P(at if at >= 0 else None), C(f'{z}d zerado' if z else '', 'at-ruim' if z >= 3 else ('at-atencao' if z else '')),
+                           C(val(p, md), 'num gap' if md and r < md else 'num'),
+                           C(val(p, r - (md or 0)), 'num ' + ('sobe' if r >= (md or 0) else 'desce')),
+                           P(at if at >= 0 else None),
+                           C(f'{z}d zerado' if z else '', 'zer ' + ('at-ruim' if z >= 3 else ('at-atencao' if z else ''))),
                            V(_var(r, d7)), V(_var(r, m0))])
         md_t = ctx.meta_dia_rec(p)
         r_t = real_de(real_dia.get(p, VAZIO), p)
@@ -131,7 +138,7 @@ def a_resultados(ctx):
             tabela(ROTULO[p], [('Loja', 'txt'), ('Rank', 'txt'), ('Realizado', 'num'), ('Meta', 'num'), ('Diferença', 'num'),
                                ('%', 'num'), ('Zerado', 'txt'), ('D0 × D-7', 'num'), ('D0 × M0', 'num')], linhas,
                    total=[C('Total', 'nome'), '', C(val(p, r_t), 'num'), C(val(p, md_t), 'num'),
-                          C(val(p, r_t - (md_t or 0)), 'num'), P(r_t / md_t if md_t else None), '', '', ''],
+                          C(val(p, r_t - (md_t or 0)), 'num'), P(r_t / md_t if md_t else None), '', '', ''], id=f'pilar-{p}',
                    sub='Meta do dia = falta para a meta do mês ÷ dias úteis restantes (com hoje). D-7: mesmo dia da semana '
                        'passada. M0: média por dia útil do mês.'),
             tabela('Por coordenação', [('Coordenação', 'txt'), ('Realizado', 'num'), ('Meta', 'num'), ('%', 'num')], lin_c,

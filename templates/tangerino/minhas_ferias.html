@@ -6,7 +6,9 @@
 
 {% block tg_conteudo %}
 
-{% if not situacao.disponivel %}
+{% if fonte == 'planilha' %}
+{% include 'tangerino/_ferias_planilha_minhas.html' %}
+{% elif not situacao.disponivel %}
 <div class="tg-card p-6 text-center">
     <i class="fas fa-umbrella-beach text-3xl text-gray-300 mb-3"></i>
     {% if situacao.motivo == 'sem_vinculo' %}
@@ -209,6 +211,7 @@
     O cálculo considera 30 dias por período aquisitivo e aloca as férias lançadas do período mais antigo
     para o mais novo. Faltas injustificadas podem reduzir o direito (art. 130 da CLT) e não são informadas
     pela API — em caso de divergência, vale o cálculo do departamento pessoal.
+    {% if planilha %}<a href="?" class="underline hover:text-gray-600">Ver pela Programação de Férias do DP</a>{% endif %}
 </p>
 {% endif %}
 {% endblock %}

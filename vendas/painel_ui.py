@@ -83,7 +83,7 @@ def V(v):
     """Célula de variação colorida (verde subiu, vermelho caiu)."""
     if v is None:
         return C('—', 'mut')
-    return C(var(v), 'sobe' if v > 0 else ('desce' if v < 0 else ''))
+    return C(var(v), 'sobe' if v > 0 else ('desce' if v < 0 else 'igual'))
 
 
 def _larguras(cols):
@@ -146,11 +146,20 @@ def barras(titulo, itens, fmt=brl, sub='', cor_fn=None):
                        'cor': cor_fn(i) if cor_fn else ''} for i in itens]}
 
 
-def donuts(titulo, itens, sub=''):
-    """itens: [(rótulo, fração, legenda)]."""
-    return {'tipo': 'donuts', 'titulo': titulo, 'sub': sub,
-            'itens': [{'rot': r, 'pct': None if p is None else round(p * 100), 'graus': 0 if p is None else min(360, round(p * 360)),
-                       'txt': pct(p), 'sub': s, 'cor': cor(p)} for r, p, s in itens]}
+def donuts(titulo, itens, sub='', selo='', titulo_tela=''):
+    """itens: [(rótulo, fração, legenda)] ou [(rótulo, fração, legenda, extra)].
+
+    18/12/2026 (visual das Parciais): ``extra`` pode trazer ``ancora`` (o cartão leva à tabela do pilar), ``real`` e
+    ``meta`` (o vendido em destaque e "de R$ meta" embaixo). ``selo`` ("3/7 na meta") vai no canto do bloco e
+    ``titulo_tela`` troca o título só na tela — o PDF e o app continuam com ``titulo``.
+    """
+    saida = []
+    for it in itens:
+        r, p, s = it[:3]
+        extra = it[3] if len(it) > 3 else {}
+        saida.append({'rot': r, 'pct': None if p is None else round(p * 100), 'graus': 0 if p is None else min(360, round(p * 360)),
+                      'txt': pct(p), 'sub': s, 'cor': cor(p), **extra})
+    return {'tipo': 'donuts', 'titulo': titulo, 'sub': sub, 'selo': selo, 'titulo_tela': titulo_tela, 'itens': saida}
 
 
 def texto(titulo, grupos):

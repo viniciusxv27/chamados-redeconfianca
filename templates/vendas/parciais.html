@@ -1,36 +1,51 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}Parciais · Vendas · Rede Confiança{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=5">{% endblock %}
-{% block vd_largura %}max-w-6xl{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=7">{% endblock %}
+{% block vd_largura %}max-w-7xl{% endblock %}
 {% block vd_icone %}fa-stopwatch{% endblock %}
 {% block vd_cabecalho %}Parciais{% endblock %}
 {% block vd_subtitulo %}Resultados e indicadores do dia (D0), em tempo real, para toda a rede.{% endblock %}
 {% block vd_conteudo %}
+{% comment %}
+18/12/2026: o desenho do site antigo das Parciais (rede-confianca-parciais-adm) — cabeçalho roxo com o escopo e a hora,
+o cartão de filtro (Data + Escopo, Aplicar laranja), as abas, a visão geral do dia em cartões com anel e uma tabela por
+pilar com o título no meio. O miolo (_conteudo_parciais.html) continua se atualizando sozinho a cada minuto.
+{% endcomment %}
 <div class="pn pc" id="pnApp" data-intervalo="60">
-  <nav class="pc-paginas">{% for slug, rot, ic in paginas %}<a href="{% if slug == 'indicadores' %}{% url 'vendas:parciais' %}{% else %}{% url 'vendas:parciais_pagina' slug %}{% endif %}?data={{ ref|date:'Y-m-d' }}&escopo={{ escopo }}" class="{% if pagina == slug %}ativo{% endif %}"><i class="fas {{ ic }}"></i><span>{{ rot }}</span></a>{% endfor %}</nav>
-  <div class="pc-cab">
-    <div><span class="pc-rot">Você está vendo</span><b>{{ recorte }}</b></div>
-    <div><span class="pc-rot">Dia</span><b>{{ ref|date:'d/m/Y' }}</b></div>
-    <div><span class="pc-rot">Atualizado às</span><b id="pnHora">{{ agora|date:"H:i:s" }}</b> <span class="pn-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>ao vivo</span></div>
-    {% include 'vendas/painel/_legenda.html' %}
-    <a class="pn-btn" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
-  </div>
-  {% if descricao %}<p class="pn-ajuda pc-ajuda"><i class="fas fa-circle-info"></i>{{ descricao }}</p>{% endif %}
-  <form class="pn-filtros pc-filtros" method="get" id="pnFiltros">
+  <nav class="pc-paginas" aria-label="Páginas das Parciais">{% for p in paginas_nav %}<a href="{% if p.slug == 'indicadores' %}{% url 'vendas:parciais' %}{% else %}{% url 'vendas:parciais_pagina' p.slug %}{% endif %}?data={{ ref|date:'Y-m-d' }}&escopo={{ escopo }}" class="{% if pagina == p.slug %}ativo{% endif %}"{% if pagina == p.slug %} aria-current="page"{% endif %}><i class="fas {{ p.ic }}"></i><span><b>{{ p.rot }}</b>{% if p.sub %}<small>{{ p.sub }}</small>{% endif %}</span></a>{% endfor %}</nav>
+
+  <section class="pc-hero">
+    <div class="pc-hero-tit">
+      <span class="pc-hero-icone"><i class="fas {{ icone_pc }}"></i></span>
+      <div>
+        <h2>{{ titulo_pc }}</h2>
+        <p>Escopo atual: <b>{{ recorte }}</b> <span class="pc-hero-sep">·</span> {{ ref|date:'d/m/Y' }}{% if ref != hoje %} <span class="pc-hero-tag">dia passado</span>{% endif %}</p>
+      </div>
+    </div>
+    <span class="pc-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>Atualizado às <b id="pnHora">{{ agora|date:"H:i:s" }}</b></span>
+  </section>
+
+  <form class="pc-filtros" method="get" id="pnFiltros">
     {% if pagina == 'indicadores' %}<input type="hidden" name="aba" value="{{ aba_atual }}">{% endif %}
-    <label class="pn-f-data"><span><i class="fas fa-calendar-day"></i> Dia que quer ver</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
-    <label class="largo"><span><i class="fas fa-store"></i> Rede, coordenação, gerente ou loja</span><select name="escopo">
-      <option value="rede" {% if escopo == 'rede' %}selected{% endif %}>Rede inteira</option>
+    <label class="pc-f pc-f-data"><span>Data</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
+    <label class="pc-f largo"><span>Escopo (Coordenador / Gerente de Vendas / Loja)</span><select name="escopo">
+      <option value="rede" {% if escopo == 'rede' %}selected{% endif %}>Rede</option>
       <optgroup label="Coordenações">{% for k, n in op_coord %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
-      {% if op_ger %}<optgroup label="Gerentes">{% for k, n in op_ger %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if op_ger %}<optgroup label="Gerentes de vendas">{% for k, n in op_ger %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
       <optgroup label="Lojas">{% for k, n in op_loja %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
     </select></label>
-    {% if mostra_pilar %}<label><span>Pilar</span><select name="pilar"><option value="">Todos</option>{% for k, n in op_pilar %}<option value="{{ k }}" {% if k == pilar %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
-    {% for c in extras %}{% if c.tipo == 'oculto' %}<input type="hidden" name="{{ c.nome }}" value="{{ c.valor }}">{% else %}<label><span>{{ c.rot }}</span><input type="{% if c.tipo == 'data' %}date{% else %}search{% endif %}" name="{{ c.nome }}" value="{{ c.valor }}"></label>{% endif %}{% endfor %}
-    <div class="pn-filtros-acoes"><button type="submit" class="pn-btn pri">Aplicar</button><a class="pn-btn" href="{{ request.path }}">Limpar</a></div>
+    {% if mostra_pilar %}<label class="pc-f"><span>Pilar</span><select name="pilar"><option value="">Todos</option>{% for k, n in op_pilar %}<option value="{{ k }}" {% if k == pilar %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    {% for c in extras %}{% if c.tipo == 'oculto' %}<input type="hidden" name="{{ c.nome }}" value="{{ c.valor }}">{% else %}<label class="pc-f"><span>{{ c.rot }}</span><input type="{% if c.tipo == 'data' %}date{% else %}search{% endif %}" name="{{ c.nome }}" value="{{ c.valor }}"></label>{% endif %}{% endfor %}
+    <div class="pc-filtros-acoes">
+      <button type="submit" class="pc-aplicar"><i class="fas fa-filter"></i> Aplicar</button>
+      <a class="pc-limpar" href="{{ request.path }}">Limpar</a>
+    </div>
   </form>
-  {% include 'vendas/painel/_conteudo_parciais.html' %}
+
+  <section class="pc-quadro">
+    {% include 'vendas/painel/_conteudo_parciais.html' %}
+  </section>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=4"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=5"></script>{% endblock %}

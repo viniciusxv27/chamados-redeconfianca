@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 
 from . import escala as escala_svc
 from . import ferias as ferias_svc
+from . import ferias_planilha
 from . import jornada as jornada_svc
 from . import pendencias as pendencias_svc
 from . import ponto as ponto_svc
@@ -31,8 +32,9 @@ from .client import (TangerinoError, de_millis, integracao_ativa, listar_funcion
                      registrar_ponto_atrasado, registro_web_disponivel, testar_conexao,
                      url_relogio_web)
 from .models import (HORAS_SEMANAIS, ConfiguracaoTangerino, Escala, EscalaConfig, EscalaDia,
-                     FeriasLancamento, JornadaTrabalho, MarcacaoPonto,
-                     RegistroPontoPortal, SaldoHoras, SincronizacaoTangerino)
+                     FeriasLancamento, FeriasPlanilhaPessoa, ImportacaoFeriasPlanilha,
+                     JornadaTrabalho, MarcacaoPonto, RegistroPontoPortal, SaldoHoras,
+                     SincronizacaoTangerino)
 from .sync import (funcionarios_disponiveis, sincronizar_ferias, sincronizar_jornadas,
                    sincronizar_marcacoes, sincronizar_saldos, sincronizar_vinculos)
 
@@ -2265,14 +2267,22 @@ def escala_acessos(request):
 @ferias_liberadas
 @login_required
 def minhas_ferias(request):
+    # Desde 18/12/2026 vale a Programação de Férias do DP (planilha importada) para quem está ligado a ela;
+    # sem linha na planilha (ou com ?fonte=tangerino), segue o cálculo antigo pelo Tangerino.
+    planilha = ferias_planilha.situacao_do_usuario(request.user)
+    fonte = 'tangerino' if (not planilha or request.GET.get('fonte') == 'tangerino') else 'planilha'
     contexto = {
         'aba': 'ferias',
         'integracao_ativa': integracao_ativa(),
         'vinculado': bool(request.user.tangerino_employee_id),
         'e_gestor': e_gestor(request.user),
         'hoje': timezone.localdate(),
-        'situacao': ferias_svc.situacao_do_usuario(request.user),
+        'planilha': planilha,
+        'fonte': fonte,
+        'dias_alerta_limite': ferias_planilha.DIAS_ALERTA_LIMITE,
     }
+    if fonte == 'tangerino':
+        contexto['situacao'] = ferias_svc.situacao_do_usuario(request.user)
     return render(request, 'tangerino/minhas_ferias.html', contexto)
 
 
@@ -2283,7 +2293,19 @@ def ferias_equipe(request):
         messages.error(request, 'Apenas administradores veem as férias de toda a equipe.')
         return redirect('tangerino:minhas_ferias')
 
-    contexto = {'aba': 'ferias_equipe', 'e_gestor': True, 'hoje': timezone.localdate()}
+    contexto = {'aba': 'ferias_equipe', 'e_gestor': True, 'hoje': timezone.localdate(),
+                'integracao_ativa': integracao_ativa()}
+
+    # Com a Programação de Férias importada, a lista é a da planilha do DP (não chama a API do Tangerino).
+    # ?fonte=tangerino mostra a visão antiga.
+    importacao = ferias_planilha.importacao_atual()
+    contexto['importacao_planilha'] = importacao
+    if importacao and request.GET.get('fonte') != 'tangerino':
+        filtros = {'busca': (request.GET.get('q') or '').strip(), 'situacao': request.GET.get('situacao') or '',
+                   'setor': request.GET.get('setor') or '', 'ordem': request.GET.get('ordem') or 'nome'}
+        contexto.update(fonte='planilha', planilha=ferias_planilha.panorama(**filtros), filtros=filtros)
+        return render(request, 'tangerino/ferias_equipe.html', contexto)
+    contexto['fonte'] = 'tangerino'
     try:
         panorama = ferias_svc.panorama_da_empresa()
         escolhido = request.GET.get('setor') or ''
@@ -2349,6 +2371,145 @@ def api_ferias_popup(request):
                      for p in dados['vencendo']],
         'url': '/ferias/',
     })
+
+
+# ─── Programação de Férias do DP (planilha) ──────────────────────────────────
+# Entrada (subir o .xls/.xlsx) → prévia (nada gravado; quem casou e quem não) → gravar.
+# Quem vê /ferias/equipe/ (e_gestor, SUPERADMIN incluso) importa e vincula.
+
+SESSAO_FERIAS_PLANILHA = 'ferias_planilha_previa'
+PREVIA_FERIAS_DURA = 2 * 3600
+
+
+def _chave_previa_ferias(user, token):
+    return f'tangerino:ferias-planilha:{user.pk}:{token}'
+
+
+@ferias_liberadas
+@login_required
+def ferias_planilha_importar(request):
+    import uuid
+
+    from django.core.cache import cache
+
+    if not e_gestor(request.user):
+        messages.error(request, 'Importar a Programação de Férias é para quem vê as férias da equipe.')
+        return redirect('tangerino:minhas_ferias')
+
+    sessao = request.session.get(SESSAO_FERIAS_PLANILHA) or {}
+    token = sessao.get('token')
+    lidos = cache.get(_chave_previa_ferias(request.user, token)) if token else None
+    contexto = {'aba': 'ferias_equipe', 'e_gestor': True, 'etapa': 'entrada',
+                'atual': ferias_planilha.importacao_atual()}
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        if acao == 'ler':
+            arquivo = request.FILES.get('arquivo')
+            try:
+                if not arquivo:
+                    raise ferias_planilha.ErroPlanilha('Escolha o arquivo da planilha.')
+                if arquivo.size > ferias_planilha.TAMANHO_MAXIMO:
+                    raise ferias_planilha.ErroPlanilha('Arquivo grande demais (máximo 10 MB).')
+                novos = ferias_planilha.ler_arquivo(arquivo.read(), arquivo.name)
+            except ferias_planilha.ErroPlanilha as exc:
+                contexto['erro_planilha'] = str(exc)
+                contexto['historico'] = ImportacaoFeriasPlanilha.objects.select_related('criada_por')[:10]
+                return render(request, 'tangerino/ferias_planilha.html', contexto, status=400)
+            if token:
+                cache.delete(_chave_previa_ferias(request.user, token))
+            token = uuid.uuid4().hex
+            cache.set(_chave_previa_ferias(request.user, token), novos, PREVIA_FERIAS_DURA)
+            request.session[SESSAO_FERIAS_PLANILHA] = {'token': token}
+            return redirect('tangerino:ferias_planilha')
+        if acao == 'descartar':
+            if token:
+                cache.delete(_chave_previa_ferias(request.user, token))
+            request.session.pop(SESSAO_FERIAS_PLANILHA, None)
+            return redirect('tangerino:ferias_planilha')
+        if acao == 'gravar':
+            if lidos is None or not token or request.POST.get('token') != token:
+                messages.error(request, 'Esta prévia não vale mais (já foi gravada, trocada ou passou de 2 horas). '
+                                        'Envie a planilha de novo.')
+                return redirect('tangerino:ferias_planilha')
+            # Sai do cache antes de gravar: um segundo clique não grava duas vezes.
+            cache.delete(_chave_previa_ferias(request.user, token))
+            request.session.pop(SESSAO_FERIAS_PLANILHA, None)
+            imp = ferias_planilha.gravar(lidos, request.user)
+            messages.success(request, f'Programação de Férias importada: {imp.pessoas} pessoas, '
+                                      f'{imp.vinculados} ligadas a usuários e {imp.a_vincular} a vincular.')
+            if imp.a_vincular:
+                return redirect('tangerino:ferias_planilha_vinculos')
+            return redirect('tangerino:ferias_equipe')
+        return redirect('tangerino:ferias_planilha')
+
+    if lidos is not None and request.GET.get('novo') != '1':
+        contexto.update(etapa='previa', previa=ferias_planilha.previa(lidos), token=token)
+    else:
+        if token and lidos is None:
+            request.session.pop(SESSAO_FERIAS_PLANILHA, None)
+        contexto['historico'] = ImportacaoFeriasPlanilha.objects.select_related('criada_por')[:10]
+    return render(request, 'tangerino/ferias_planilha.html', contexto)
+
+
+@ferias_liberadas
+@login_required
+def ferias_planilha_vinculos(request):
+    """Liga à mão as linhas da planilha que não casaram sozinhas (ou troca um vínculo errado)."""
+    if not e_gestor(request.user):
+        messages.error(request, 'Vincular a Programação de Férias é para quem vê as férias da equipe.')
+        return redirect('tangerino:minhas_ferias')
+    imp = ferias_planilha.importacao_atual()
+    if not imp:
+        messages.info(request, 'Importe a Programação de Férias primeiro.')
+        return redirect('tangerino:ferias_planilha')
+
+    mostrar = request.GET.get('mostrar') or request.POST.get('mostrar') or ''
+    if request.method == 'POST':
+        pessoa = get_object_or_404(FeriasPlanilhaPessoa, pk=request.POST.get('pessoa'), importacao=imp)
+        try:
+            messages.success(request, ferias_planilha.vincular(pessoa, request.POST.get('usuario'), request.user))
+        except ferias_planilha.ErroPlanilha as exc:
+            messages.error(request, str(exc))
+            return redirect(f"{reverse('tangerino:ferias_planilha_vinculos')}?pessoa={pessoa.pk}&mostrar={mostrar}")
+        return redirect(f"{reverse('tangerino:ferias_planilha_vinculos')}?mostrar={mostrar}")
+
+    todas = (FeriasPlanilhaPessoa.objects.filter(importacao=imp)
+             .select_related('usuario', 'usuario__sector').order_by('nome'))
+    pendentes = [p for p in todas if p.a_vincular]
+    if not mostrar:
+        mostrar = 'pendentes' if pendentes else 'todos'
+    busca = (request.GET.get('q') or '').strip()
+    if mostrar == 'pendentes':
+        lista = pendentes
+    elif mostrar == 'conferir':
+        # Vínculo automático que vale olhar: nome parecido, usuário inativo ou admissão diferente do cadastro.
+        lista = [p for p in todas if p.usuario_id and p.vinculo_origem != FeriasPlanilhaPessoa.Origem.MANUAL and (
+                 p.vinculo_origem == FeriasPlanilhaPessoa.Origem.SEMELHANCA or not p.usuario.is_active
+                 or (p.usuario.admission_date and p.admissao and p.usuario.admission_date != p.admissao))]
+    elif mostrar == 'manuais':
+        lista = [p for p in todas if p.vinculo_origem == FeriasPlanilhaPessoa.Origem.MANUAL]
+    else:
+        lista = list(todas)
+    if busca:
+        from .sync import chave_nome
+        termo = chave_nome(busca)
+        lista = [p for p in lista if termo in p.nome_chave
+                 or (p.usuario_id and termo in chave_nome(p.usuario.full_name))]
+
+    contexto = {
+        'aba': 'ferias_equipe', 'e_gestor': True, 'importacao': imp, 'lista': lista,
+        'mostrar': mostrar, 'busca': busca, 'total': len(todas), 'total_pendentes': len(pendentes),
+    }
+    escolhida = request.GET.get('pessoa')
+    if escolhida:
+        pessoa = FeriasPlanilhaPessoa.objects.filter(pk=escolhida, importacao=imp).select_related('usuario').first()
+        if pessoa:
+            contexto['pessoa'] = pessoa
+            contexto['sugestoes'] = ferias_planilha.sugestoes(pessoa)
+            contexto['usuarios'] = (User.objects.order_by('-is_active', 'first_name', 'last_name')
+                                    .only('id', 'first_name', 'last_name', 'is_active', 'admission_date', 'email'))
+    return render(request, 'tangerino/ferias_planilha_vinculos.html', contexto)
 
 
 # ─── Folhas sincronizadas ────────────────────────────────────────────────────

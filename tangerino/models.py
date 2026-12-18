@@ -1455,3 +1455,143 @@ class SinalizacaoEscala(models.Model):
 
     def __str__(self):
         return f'{self.setor} — semana de {self.semana_inicio:%d/%m}'
+
+
+# ─── Programação de Férias do DP (planilha do Domínio) ───────────────────────
+# Desde 18/12/2026 o /ferias/ é alimentado pela planilha "Programação de Férias" que a contabilidade
+# exporta do Domínio: é o número do DP (direito com faltas, gozados, limite p/ gozo, gozo programado),
+# no lugar da aproximação da CLT feita a partir da admissão. Cada importação substitui a foto anterior;
+# o vínculo feito à mão (nome + admissão → usuário) sobrevive em FeriasPlanilhaVinculo.
+# Regras em tangerino/ferias_planilha.py.
+
+class ImportacaoFeriasPlanilha(models.Model):
+    """Cada subida da planilha (quem, quando, arquivo e o que entrou). O arquivo em si não é guardado."""
+    criada_em = models.DateTimeField(auto_now_add=True, db_index=True)
+    criada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+', verbose_name='Importada por')
+    arquivo_nome = models.CharField(max_length=255, blank=True, verbose_name='Arquivo')
+    arquivo_tamanho = models.PositiveIntegerField(default=0, verbose_name='Tamanho (bytes)')
+    arquivo_sha256 = models.CharField(max_length=64, blank=True, verbose_name='SHA-256 do arquivo')
+    pessoas = models.PositiveIntegerField(default=0)
+    periodos = models.PositiveIntegerField(default=0, verbose_name='Períodos aquisitivos')
+    vinculados = models.PositiveIntegerField(default=0, verbose_name='Ligados a um usuário')
+    a_vincular = models.PositiveIntegerField(default=0, verbose_name='A vincular')
+    com_gozo_programado = models.PositiveIntegerField(default=0, verbose_name='Com gozo programado')
+    avisos = models.JSONField(default=list, blank=True, verbose_name='Avisos da leitura')
+
+    class Meta:
+        verbose_name = 'Importação da Programação de Férias'
+        verbose_name_plural = 'Importações da Programação de Férias'
+        ordering = ['-criada_em', '-id']
+
+    def __str__(self):
+        return f'{self.arquivo_nome or "planilha"} em {timezone.localtime(self.criada_em):%d/%m/%Y %H:%M}'
+
+
+class FeriasPlanilhaPessoa(models.Model):
+    """Uma pessoa da última planilha importada, com os períodos aquisitivos dela."""
+
+    class Origem(models.TextChoices):
+        NOME = 'NOME', 'Nome igual'
+        NOME_ADMISSAO = 'NOME_ADMISSAO', 'Nome igual (desempate pela admissão)'
+        SEMELHANCA = 'SEMELHANCA', 'Mesma admissão e nome parecido'
+        MANUAL = 'MANUAL', 'Vinculado à mão'
+
+    class Pendencia(models.TextChoices):
+        SEM_CORRESPONDENCIA = 'SEM_CORRESPONDENCIA', 'Nenhum usuário com este nome'
+        AMBIGUO = 'AMBIGUO', 'Mais de um usuário possível'
+        USUARIO_REPETIDO = 'USUARIO_REPETIDO', 'O usuário já está ligado a outra linha'
+
+    importacao = models.ForeignKey(ImportacaoFeriasPlanilha, on_delete=models.CASCADE, related_name='linhas')
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='ferias_planilha', verbose_name='Usuário do portal')
+    vinculo_origem = models.CharField(max_length=20, choices=Origem.choices, blank=True,
+                                      verbose_name='Como foi ligado')
+    pendencia = models.CharField(max_length=20, choices=Pendencia.choices, blank=True,
+                                 verbose_name='Por que está a vincular')
+
+    linha = models.PositiveIntegerField(default=0, verbose_name='Linha na planilha')
+    grupo = models.PositiveSmallIntegerField(default=1, verbose_name='Bloco da planilha',
+                                             help_text='Cada "Total de empregados:" fecha um bloco (empresa/filial).')
+    codigo = models.CharField(max_length=20, blank=True, verbose_name='Código no Domínio')
+    nome = models.CharField(max_length=200, verbose_name='Nome na planilha')
+    nome_chave = models.CharField(max_length=200, db_index=True, verbose_name='Nome normalizado')
+    admissao = models.DateField(null=True, blank=True, verbose_name='Data de admissão')
+    vencimento_ferias = models.DateField(null=True, blank=True, verbose_name='Venc. férias')
+    ferias_vencidas = models.BooleanField(default=False, verbose_name='Fér. venc.',
+                                          help_text='1 na planilha: tem período aquisitivo completo a gozar.')
+    avos_proporcionais = models.CharField(max_length=10, blank=True, verbose_name='Fér. pro. (avos)')
+
+    class Meta:
+        verbose_name = 'Pessoa da Programação de Férias'
+        verbose_name_plural = 'Pessoas da Programação de Férias'
+        ordering = ['nome', 'id']
+
+    def __str__(self):
+        return self.nome
+
+    @property
+    def a_vincular(self):
+        return self.usuario_id is None and self.vinculo_origem != self.Origem.MANUAL
+
+
+class FeriasPlanilhaPeriodo(models.Model):
+    """Um período aquisitivo de uma pessoa, como o DP calculou."""
+    pessoa = models.ForeignKey(FeriasPlanilhaPessoa, on_delete=models.CASCADE, related_name='periodos')
+    ordem = models.PositiveSmallIntegerField(default=1)
+    inicio_aquisitivo = models.DateField(null=True, blank=True, verbose_name='Início aquisitivo')
+    fim_aquisitivo = models.DateField(null=True, blank=True, verbose_name='Fim aquisitivo')
+    dias_direito = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True,
+                                       verbose_name='Dias de direito',
+                                       help_text='No período em andamento são os dias já adquiridos (avos).')
+    dias_gozados = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True,
+                                       verbose_name='Dias gozados')
+    dias_restantes = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True,
+                                         verbose_name='Dias restantes')
+    limite_gozo = models.DateField(null=True, blank=True, verbose_name='Limite p/ gozo',
+                                   help_text='Último dia para começar o gozo dentro do período concessivo.')
+    gozo_inicio = models.DateField(null=True, blank=True, verbose_name='Início do gozo programado')
+    gozo_dias = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='Dias do gozo programado')
+    abono = models.CharField(max_length=20, blank=True, verbose_name='Abono')
+    decimo_terceiro = models.CharField(max_length=20, blank=True, verbose_name='13º')
+    dias_faltas = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='Dias de faltas')
+    dias_afastamento = models.PositiveIntegerField(null=True, blank=True, verbose_name='Dias de afastamento')
+
+    class Meta:
+        verbose_name = 'Período da Programação de Férias'
+        verbose_name_plural = 'Períodos da Programação de Férias'
+        ordering = ['pessoa', 'ordem']
+
+    def __str__(self):
+        ini = f'{self.inicio_aquisitivo:%d/%m/%Y}' if self.inicio_aquisitivo else '?'
+        fim = f'{self.fim_aquisitivo:%d/%m/%Y}' if self.fim_aquisitivo else '?'
+        return f'{self.pessoa}: {ini}–{fim}'
+
+    @property
+    def gozo_fim(self):
+        if self.gozo_inicio and self.gozo_dias:
+            return self.gozo_inicio + timedelta(days=self.gozo_dias - 1)
+        return None
+
+
+class FeriasPlanilhaVinculo(models.Model):
+    """Vínculo escolhido à mão, que vale para as próximas importações.
+
+    Chave: nome normalizado + admissão (o código do Domínio se repete entre as empresas da planilha).
+    ``usuario`` vazio = "não é ninguém do portal" (não tenta casar sozinho de novo).
+    """
+    nome_chave = models.CharField(max_length=200, verbose_name='Nome normalizado')
+    admissao = models.DateField(null=True, blank=True, verbose_name='Data de admissão')
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
+                                related_name='+', verbose_name='Usuário do portal')
+    definido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+', verbose_name='Definido por')
+    definido_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Vínculo manual da Programação de Férias'
+        verbose_name_plural = 'Vínculos manuais da Programação de Férias'
+        constraints = [models.UniqueConstraint(fields=['nome_chave', 'admissao'], name='ferias_planilha_vinculo_unico')]
+
+    def __str__(self):
+        return f'{self.nome_chave} ({self.admissao or "sem admissão"}) → {self.usuario or "ninguém"}'

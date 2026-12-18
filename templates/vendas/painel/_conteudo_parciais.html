@@ -1,4 +1,11 @@
 <div id="pnConteudo" data-atualizado="{{ agora|date:'H:i:s' }}">
-{% if abas %}<nav class="pc-abas">{% for a in abas %}<a href="{{ a.href }}" class="{% if a.ativo %}ativo{% endif %}">{{ a.rot }}</a>{% endfor %}</nav>{% endif %}
+{% if abas %}<nav class="pc-abas" aria-label="Abas de Resultados e Indicadores">{% for a in abas %}<a href="{{ a.href }}" class="{% if a.ativo %}ativo{% endif %}"{% if a.ativo %} aria-current="page"{% endif %}>{{ a.rot }}</a>{% endfor %}</nav>{% endif %}
+<div class="pc-acao">
+  {% if descricao %}<p class="pn-ajuda pc-ajuda"><i class="fas fa-hand-pointer"></i>{{ descricao }}{% if aba_atual == 'resultados' and pagina == 'indicadores' %} Clique num pilar da visão geral para ir direto à tabela dele.{% endif %}</p>{% endif %}
+  <div class="pc-acao-dir">
+    {% include 'vendas/painel/_legenda.html' %}
+    <a class="pc-pdf" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
+  </div>
+</div>
 {% include 'vendas/painel/_blocos.html' %}
 </div>

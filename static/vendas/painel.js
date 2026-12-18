@@ -1,7 +1,8 @@
 /* Painel Diário e Parciais: atualização sozinha (D0 "ao vivo") e filtros que se aplicam ao trocar.
    17/12/2026: animações e efeitos — os blocos entram ao aparecer na tela, barras e donuts enchem, os números contam,
    a luz segue o mouse nos cartões, o pódio sobe com confete (clique no troféu para repetir) e, na atualização sozinha,
-   o número que mudou pisca e conta do valor antigo para o novo. Quem pede menos movimento no sistema não vê nada disso. */
+   o número que mudou pisca e conta do valor antigo para o novo. Quem pede menos movimento no sistema não vê nada disso.
+   18/12/2026: modo foco — o botão no canto do visual abre em tela cheia (Esc ou clique fora fecha). */
 (() => {
   "use strict";
   const app = document.getElementById("pnApp");
@@ -74,7 +75,53 @@
     }, { rootMargin: "0px 0px -6% 0px", threshold: .06 });
     itens.forEach(el => io.observe(el));
   }
+  // modo foco (18/12/2026): como no Power BI, o visual grande abre em tela cheia e volta para o lugar ao fechar
+  const COM_FOCO = ".pn-bloco.pn-tabela, .pn-bloco.pn-grafico, .pn-bloco.pn-barras, .pn-bloco.pn-donuts, .pn-bloco.pn-pilares, .pn-bloco.pn-semaforo";
+  function focos(raiz) {
+    if (!raiz) return;
+    raiz.querySelectorAll(COM_FOCO).forEach(b => {
+      if (b.querySelector(":scope > .pn-foco")) return;
+      const bt = document.createElement("button");
+      bt.type = "button";
+      bt.className = "pn-foco";
+      bt.title = "Ver em tela cheia (Esc fecha)";
+      bt.setAttribute("aria-label", "Ver em tela cheia");
+      bt.innerHTML = '<i class="fas fa-expand" aria-hidden="true"></i>';
+      b.prepend(bt);
+      b.classList.add("pn-tem-foco");
+    });
+  }
+  let foco = null;   // {bloco, lugar, camada}
+  function fecharFoco() {
+    if (!foco) return;
+    const { bloco, lugar, camada } = foco;
+    if (lugar.isConnected) lugar.replaceWith(bloco); else bloco.remove();
+    camada.remove();
+    document.documentElement.classList.remove("pn-foco-aberto");
+    const bt = bloco.querySelector(":scope > .pn-foco");
+    if (bt) { bt.innerHTML = '<i class="fas fa-expand" aria-hidden="true"></i>'; bt.title = "Ver em tela cheia (Esc fecha)"; bt.focus(); }
+    foco = null;
+  }
+  function abrirFoco(bloco) {
+    fecharFoco();
+    const lugar = document.createComment("pn-foco");
+    const camada = document.createElement("div");
+    camada.className = app.className.replace(/\bpn-js\b/, "") + " pn-foco-camada pn-js" + (app.classList.contains("pbi") ? " pbi-canvas" : "");
+    camada.setAttribute("role", "dialog");
+    camada.setAttribute("aria-modal", "true");
+    bloco.replaceWith(lugar);
+    camada.appendChild(bloco);
+    document.body.appendChild(camada);
+    document.documentElement.classList.add("pn-foco-aberto");
+    camada.addEventListener("click", e => { if (e.target === camada) { fecharFoco(); return; } aoClicar(e); });
+    const bt = bloco.querySelector(":scope > .pn-foco");
+    if (bt) { bt.innerHTML = '<i class="fas fa-compress" aria-hidden="true"></i>'; bt.title = "Sair da tela cheia (Esc)"; bt.focus(); }
+    foco = { bloco, lugar, camada };
+  }
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && foco) fecharFoco(); });
+
   revelar(document.getElementById("pnConteudo"));
+  focos(document.getElementById("pnConteudo"));
 
   // luz que segue o mouse nos cartões
   const LUZ = ".pn-kpi, .pn-card, .pn-home-card, .pn-sem-lin, .pn-mini, .pn-bscl-nota";
@@ -94,7 +141,7 @@
   }
 
   async function atualizar() {
-    if (ocupado || document.hidden) return;
+    if (ocupado || document.hidden || foco) return;   // com um visual em tela cheia, espera a pessoa fechar
     ocupado = true;
     try {
       const r = await fetch(location.href, { headers: { "X-Painel-Parcial": "1" }, credentials: "same-origin" });
@@ -114,6 +161,7 @@
       novo.classList.add("pn-quieto");
       atual.replaceWith(novo);
       revelar(novo, true);
+      focos(novo);
       // o número que mudou desde o último minuto pisca e conta do valor antigo para o novo
       [...novo.querySelectorAll(NUMEROS)].forEach((el, i) => {
         const a = antes[i];
@@ -178,7 +226,9 @@
   }
 
   // tabela longa: mostra as 15 primeiras linhas; o botão abre/fecha o resto
-  app.addEventListener("click", e => {
+  function aoClicar(e) {
+    const bfoco = e.target.closest(".pn-foco");
+    if (bfoco) { const b = bfoco.closest(".pn-bloco"); if (foco && foco.bloco === b) fecharFoco(); else abrirFoco(b); return; }
     const trofeu = e.target.closest("img.pn-trofeu");
     if (trofeu) { confete(trofeu.closest(".pn-podio")); return; }
     const pdf = e.target.closest("[data-pdf]");
@@ -201,7 +251,8 @@
     if (!btn) return;
     const tab = btn.closest(".pn-tabela");
     if (tab) tab.classList.toggle("aberta");
-  });
+  }
+  app.addEventListener("click", aoClicar);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) atualizar(); });
 
   // trocar um filtro de lista já aplica (data e campos de texto esperam o "Aplicar")

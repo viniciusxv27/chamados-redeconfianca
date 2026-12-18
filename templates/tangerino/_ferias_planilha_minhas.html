@@ -1,0 +1,185 @@
+{% comment %}
+Minhas férias pela Programação de Férias do DP (planilha do Domínio importada em /ferias/planilha/).
+Contexto: planilha = ferias_planilha.resumo(...), hoje, dias_alerta_limite.
+{% endcomment %}
+{% with s=planilha %}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+    {% if s.em_gozo %}
+    <div class="tg-card p-5 lg:col-span-2 border-cyan-200 bg-gradient-to-br from-cyan-50/60 to-white">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-cyan-600 text-white">
+            <i class="fas fa-umbrella-beach"></i>Você está de férias
+        </span>
+        <p class="text-2xl font-bold text-gray-900 mt-3">
+            {{ s.em_gozo.gozo_inicio|date:"d/m/Y" }} a {{ s.em_gozo.gozo_fim|date:"d/m/Y" }}
+        </p>
+        <p class="text-sm text-gray-600 mt-1">
+            {{ s.em_gozo.gozo_dias }} dia{{ s.em_gozo.gozo_dias|pluralize }} · volta em <strong>{{ s.volta_em|date:"d/m/Y" }}</strong>
+        </p>
+    </div>
+    {% elif s.proximo_gozo %}
+    <div class="tg-card p-5 lg:col-span-2 border-emerald-200 bg-gradient-to-br from-emerald-50/60 to-white">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">
+            <i class="fas fa-calendar-check"></i>Próximas férias programadas
+        </span>
+        <p class="text-2xl font-bold text-gray-900 mt-3">
+            {{ s.proximo_gozo.gozo_inicio|date:"d/m/Y" }}{% if s.proximo_gozo.gozo_fim %} a {{ s.proximo_gozo.gozo_fim|date:"d/m/Y" }}{% endif %}
+        </p>
+        <p class="text-sm text-gray-600 mt-1">
+            {% if s.proximo_gozo.gozo_dias %}{{ s.proximo_gozo.gozo_dias }} dia{{ s.proximo_gozo.gozo_dias|pluralize }} · {% endif %}
+            período aquisitivo {{ s.proximo_gozo.inicio|date:"d/m/Y" }} – {{ s.proximo_gozo.fim|date:"d/m/Y" }}
+        </p>
+    </div>
+    {% else %}
+    <div class="tg-card p-5 lg:col-span-2">
+        <p class="text-sm text-gray-500">Situação atual</p>
+        <p class="text-2xl font-bold text-gray-900 mt-1">Sem férias programadas</p>
+        {% if s.proximo_limite %}
+        <p class="text-sm text-gray-600 mt-1">
+            Combine as datas com seu gestor: o prazo para começar o gozo de
+            {{ s.proximo_limite.a_programar|floatformat:"-1" }} dia{{ s.proximo_limite.a_programar|pluralize }}
+            vai até <strong>{{ s.proximo_limite.limite|date:"d/m/Y" }}</strong>.
+        </p>
+        {% else %}
+        <p class="text-sm text-gray-500 mt-1">Combine as datas com seu gestor e o DP programa no sistema.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="tg-card p-5">
+        <p class="text-xs text-gray-500">Dias a gozar (períodos completos)</p>
+        <p class="text-4xl font-bold {% if s.limite_passou %}text-red-600{% else %}text-gray-900{% endif %} tabular">
+            {{ s.saldo|floatformat:"-1" }}
+        </p>
+        {% if s.limite_passou %}
+        <p class="text-sm text-red-600 mt-1 font-medium">
+            <i class="fas fa-triangle-exclamation mr-1"></i>Prazo para gozar já passou
+        </p>
+        {% elif s.limite_proximo %}
+        <p class="text-sm text-amber-600 mt-1 font-medium">
+            <i class="fas fa-hourglass-half mr-1"></i>Limite p/ gozo nos próximos {{ dias_alerta_limite }} dias
+        </p>
+        {% elif s.vencidas %}
+        <p class="text-sm text-gray-600 mt-1">Férias vencidas: período completo a gozar</p>
+        {% else %}
+        <p class="text-sm text-gray-400 mt-1">Nenhum período completo a gozar</p>
+        {% endif %}
+        {% if s.em_aquisicao %}
+        <p class="text-xs text-gray-500 mt-2">Em aquisição: {{ s.em_aquisicao|floatformat:"-1" }} dia{{ s.em_aquisicao|pluralize }}{% if s.avos %} ({{ s.avos }} avos){% endif %}</p>
+        {% endif %}
+        <p class="text-[11px] text-gray-400 mt-3">Admissão: {{ s.admissao|date:"d/m/Y"|default:"—" }}</p>
+    </div>
+</div>
+
+{% if s.limite_passou %}
+<div class="tg-card p-5 mb-4 border-red-200 bg-red-50/40">
+    <h2 class="text-sm font-semibold text-red-800 mb-2">
+        <i class="fas fa-circle-exclamation mr-1.5"></i>Prazo para gozar já passou
+    </h2>
+    <div class="space-y-2">
+        {% for p in s.limite_passou %}
+        <div class="flex items-center justify-between gap-3 text-sm p-2.5 rounded-lg bg-white border border-red-100 flex-wrap">
+            <span class="text-gray-700">Aquisitivo {{ p.inicio|date:"d/m/Y" }} – {{ p.fim|date:"d/m/Y" }}</span>
+            <span class="text-red-700 font-semibold">
+                {{ p.a_programar|floatformat:"-1" }} dia{{ p.a_programar|pluralize }} · limite era {{ p.limite|date:"d/m/Y" }}
+            </span>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if s.limite_proximo %}
+<div class="tg-card p-5 mb-4 border-amber-200 bg-amber-50/40">
+    <h2 class="text-sm font-semibold text-amber-800 mb-2">
+        <i class="fas fa-hourglass-half mr-1.5"></i>Limite p/ gozo nos próximos {{ dias_alerta_limite }} dias
+    </h2>
+    <div class="space-y-2">
+        {% for p in s.limite_proximo %}
+        <div class="flex items-center justify-between gap-3 text-sm p-2.5 rounded-lg bg-white border border-amber-100 flex-wrap">
+            <span class="text-gray-700">Aquisitivo {{ p.inicio|date:"d/m/Y" }} – {{ p.fim|date:"d/m/Y" }}</span>
+            <span class="text-amber-700 font-semibold">
+                {{ p.a_programar|floatformat:"-1" }} dia{{ p.a_programar|pluralize }} sem programação · começar até {{ p.limite|date:"d/m/Y" }}
+                ({{ p.dias_para_limite }} dia{{ p.dias_para_limite|pluralize }})
+            </span>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="tg-card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between gap-2 flex-wrap">
+        <h2 class="font-semibold text-gray-800 text-sm">
+            <i class="fas fa-layer-group text-cyan-600 mr-1.5"></i>Períodos aquisitivos
+        </h2>
+        <span class="text-[11px] text-gray-400">Programação de Férias do DP</span>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50/70 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                    <th class="text-left px-5 py-2.5 font-medium">Período aquisitivo</th>
+                    <th class="text-right px-3 py-2.5 font-medium">Direito</th>
+                    <th class="text-right px-3 py-2.5 font-medium">Gozados</th>
+                    <th class="text-right px-3 py-2.5 font-medium">Restantes</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Limite p/ gozo</th>
+                    <th class="text-left px-5 py-2.5 font-medium">Gozo programado</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50">
+                {% for p in s.periodos reversed %}
+                <tr>
+                    <td class="px-5 py-3">
+                        <span class="text-gray-800 tabular">{{ p.inicio|date:"d/m/Y"|default:"?" }} – {{ p.fim|date:"d/m/Y"|default:"?" }}</span>
+                        <div class="mt-1 flex items-center gap-1 flex-wrap">
+                            {% if not p.completo %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">em andamento</span>
+                            {% elif p.limite_passou %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-700">prazo passou</span>
+                            {% elif p.limite_proximo %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">limite próximo</span>
+                            {% elif p.gozo_inicio and not p.gozo_passado %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">programado</span>
+                            {% elif p.restantes %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">a gozar</span>
+                            {% else %}
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">gozado</span>
+                            {% endif %}
+                            {% if p.faltas %}<span class="text-xs text-gray-500">{{ p.faltas }} falta{{ p.faltas|pluralize }}</span>{% endif %}
+                            {% if p.afastamento %}<span class="text-xs text-gray-500">· {{ p.afastamento }} dia{{ p.afastamento|pluralize }} de afastamento</span>{% endif %}
+                        </div>
+                    </td>
+                    <td class="px-3 py-3 text-right tabular text-gray-700">{{ p.direito|floatformat:"-1"|default:"—" }}{% if not p.completo %}<span class="block text-[10px] text-gray-400">até agora</span>{% endif %}</td>
+                    <td class="px-3 py-3 text-right tabular text-gray-700">{{ p.gozados|floatformat:"-1"|default:"—" }}</td>
+                    <td class="px-3 py-3 text-right tabular font-semibold text-gray-800">{{ p.restantes|floatformat:"-1"|default:"—" }}</td>
+                    <td class="px-3 py-3 tabular {% if p.limite_passou %}text-red-700 font-semibold{% elif p.limite_proximo %}text-amber-700 font-semibold{% else %}text-gray-600{% endif %}">
+                        {{ p.limite|date:"d/m/Y"|default:"—" }}
+                    </td>
+                    <td class="px-5 py-3 text-gray-700">
+                        {% if p.gozo_inicio %}
+                            <span class="tabular">{{ p.gozo_inicio|date:"d/m/Y" }}{% if p.gozo_fim %} a {{ p.gozo_fim|date:"d/m/Y" }}{% endif %}</span>
+                            {% if p.gozo_dias %}<span class="text-xs text-gray-500">({{ p.gozo_dias }} dias)</span>{% endif %}
+                            {% if p.em_gozo %}<span class="text-xs px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700">em gozo</span>
+                            {% elif p.gozo_passado %}<span class="text-xs text-gray-400">data já passou</span>{% endif %}
+                        {% else %}
+                            <span class="text-gray-300">não programado</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="px-5 py-8 text-center text-sm text-gray-400">A planilha não trouxe períodos aquisitivos.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<p class="text-xs text-gray-400 mt-4 leading-relaxed">
+    <i class="fas fa-circle-info mr-1"></i>
+    Dados da Programação de Férias do departamento pessoal, importada em
+    {{ s.importacao.criada_em|date:"d/m/Y" }} às {{ s.importacao.criada_em|date:"H:i" }}. "Direito" do período em andamento são os dias já adquiridos;
+    "Limite p/ gozo" é o último dia para começar as férias dentro do prazo. Dúvidas, fale com o DP.
+    {% if integracao_ativa and vinculado %}<a href="?fonte=tangerino" class="underline hover:text-gray-600">Ver pelo Tangerino</a>{% endif %}
+</p>
+{% endwith %}

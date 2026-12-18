@@ -65,6 +65,9 @@ urlpatterns = [
     path('ferias/', views.minhas_ferias, name='minhas_ferias'),
     path('ferias/equipe/', views.ferias_equipe, name='ferias_equipe'),
     path('ferias/em-ferias/', views.em_ferias, name='em_ferias'),
+    # Programação de Férias do DP (planilha do Domínio), 18/12/2026.
+    path('ferias/planilha/', views.ferias_planilha_importar, name='ferias_planilha'),
+    path('ferias/planilha/vinculos/', views.ferias_planilha_vinculos, name='ferias_planilha_vinculos'),
 
     # Administração
     path('ponto/configuracao/', views.configuracao, name='configuracao'),

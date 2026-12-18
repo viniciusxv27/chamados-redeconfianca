@@ -5,6 +5,8 @@
 {% block tg_subtitulo %}Quem está fora, quem está vencendo e quem já venceu{% endblock %}
 
 {% block tg_acoes %}
+<div class="flex items-end gap-2 flex-wrap">
+{% if fonte != 'planilha' %}
 <form method="get" class="flex items-end gap-2 flex-wrap">
     <div>
         <label class="block text-xs text-gray-500 mb-1">Setor</label>
@@ -17,12 +19,33 @@
         </select>
     </div>
     {% if setor_escolhido %}
-    <a href="?" class="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-800 mb-0.5">Limpar</a>
+    <a href="?{% if importacao_planilha %}fonte=tangerino{% endif %}" class="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-800 mb-0.5">Limpar</a>
     {% endif %}
+    {% if importacao_planilha %}<input type="hidden" name="fonte" value="tangerino">{% endif %}
 </form>
+{% endif %}
+    <a href="{% url 'tangerino:ferias_planilha' %}"
+       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700">
+        <i class="fas fa-file-arrow-up"></i>{% if importacao_planilha %}Atualizar planilha do DP{% else %}Importar planilha do DP{% endif %}
+    </a>
+    {% if importacao_planilha %}
+    <a href="{% url 'tangerino:ferias_planilha_vinculos' %}"
+       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-300 text-gray-700 hover:bg-gray-50">
+        <i class="fas fa-link"></i>Vínculos{% if planilha.pendentes %} <span class="px-1.5 rounded-full bg-amber-100 text-amber-800 text-xs">{{ planilha.pendentes }}</span>{% endif %}
+    </a>
+    {% if fonte == 'planilha' and integracao_ativa %}
+    <a href="?fonte=tangerino" class="px-2 py-1.5 text-sm text-gray-500 hover:text-gray-800">Ver pelo Tangerino</a>
+    {% elif fonte == 'tangerino' %}
+    <a href="?" class="px-2 py-1.5 text-sm text-gray-500 hover:text-gray-800">Ver pela planilha</a>
+    {% endif %}
+    {% endif %}
+</div>
 {% endblock %}
 
 {% block tg_conteudo %}
+{% if fonte == 'planilha' %}
+{% include 'tangerino/_ferias_planilha_equipe.html' %}
+{% else %}
 {% with p=panorama %}
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
@@ -166,4 +189,5 @@
 })();
 </script>
 {% endwith %}
+{% endif %}
 {% endblock %}

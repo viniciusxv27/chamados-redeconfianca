@@ -181,3 +181,35 @@ class EscalaConfigAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+# ─── Programação de Férias do DP (planilha) ──────────────────────────────────
+from .models import FeriasPlanilhaPessoa, FeriasPlanilhaVinculo, ImportacaoFeriasPlanilha  # noqa: E402
+
+
+@admin.register(ImportacaoFeriasPlanilha)
+class ImportacaoFeriasPlanilhaAdmin(admin.ModelAdmin):
+    list_display = ('criada_em', 'criada_por', 'arquivo_nome', 'pessoas', 'periodos', 'vinculados', 'a_vincular',
+                    'com_gozo_programado')
+    readonly_fields = [f.name for f in ImportacaoFeriasPlanilha._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(FeriasPlanilhaPessoa)
+class FeriasPlanilhaPessoaAdmin(admin.ModelAdmin):
+    list_display = ('nome', 'admissao', 'usuario', 'vinculo_origem', 'pendencia', 'grupo', 'codigo', 'importacao')
+    list_filter = ('vinculo_origem', 'pendencia', 'ferias_vencidas')
+    search_fields = ('nome', 'usuario__first_name', 'usuario__last_name')
+    raw_id_fields = ('usuario', 'importacao')
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(FeriasPlanilhaVinculo)
+class FeriasPlanilhaVinculoAdmin(admin.ModelAdmin):
+    list_display = ('nome_chave', 'admissao', 'usuario', 'definido_por', 'definido_em')
+    search_fields = ('nome_chave',)
+    raw_id_fields = ('usuario', 'definido_por')

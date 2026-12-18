@@ -1,0 +1,169 @@
+{% comment %}
+Férias da equipe pela Programação de Férias do DP (planilha importada em /ferias/planilha/).
+Contexto: planilha = ferias_planilha.panorama(...), filtros = {busca, situacao, setor, ordem}.
+{% endcomment %}
+{% with pl=planilha c=planilha.contagem %}
+
+<div class="tg-card p-4 mb-4 flex items-center justify-between gap-3 flex-wrap">
+    <p class="text-sm text-gray-600">
+        <i class="fas fa-file-excel text-emerald-600 mr-1.5"></i>
+        Programação de Férias do DP importada em
+        <strong>{{ pl.importacao.criada_em|date:"d/m/Y" }} às {{ pl.importacao.criada_em|date:"H:i" }}</strong>
+        {% if pl.importacao.criada_por %}por {{ pl.importacao.criada_por.full_name }}{% endif %}
+        · {{ pl.total }} pessoa{{ pl.total|pluralize }}
+    </p>
+    {% if pl.pendentes %}
+    <a href="{% url 'tangerino:ferias_planilha_vinculos' %}"
+       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100">
+        <i class="fas fa-link-slash"></i>{{ pl.pendentes }} a vincular
+    </a>
+    {% endif %}
+</div>
+
+<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-4">
+    <a href="?situacao=vencida&setor={{ filtros.setor }}&q={{ filtros.busca|urlencode }}" class="tg-card p-4 block hover:shadow-md {% if filtros.situacao == 'vencida' %}ring-2 ring-red-300{% endif %}">
+        <p class="text-xs text-gray-500">Com férias vencidas</p>
+        <p class="text-3xl font-bold text-red-600 tabular">{{ c.vencida }}</p>
+    </a>
+    <a href="?situacao=limite&setor={{ filtros.setor }}&q={{ filtros.busca|urlencode }}" class="tg-card p-4 block hover:shadow-md {% if filtros.situacao == 'limite' %}ring-2 ring-amber-300{% endif %}">
+        <p class="text-xs text-gray-500">Limite p/ gozo em {{ pl.dias_alerta }} dias</p>
+        <p class="text-3xl font-bold text-amber-600 tabular">{{ c.limite }}</p>
+    </a>
+    <a href="?situacao=limite_passou&setor={{ filtros.setor }}&q={{ filtros.busca|urlencode }}" class="tg-card p-4 block hover:shadow-md {% if filtros.situacao == 'limite_passou' %}ring-2 ring-red-300{% endif %}">
+        <p class="text-xs text-gray-500">Limite já passou</p>
+        <p class="text-3xl font-bold {% if c.limite_passou %}text-red-700{% else %}text-gray-300{% endif %} tabular">{{ c.limite_passou }}</p>
+    </a>
+    <a href="?situacao=programada&setor={{ filtros.setor }}&q={{ filtros.busca|urlencode }}" class="tg-card p-4 block hover:shadow-md {% if filtros.situacao == 'programada' %}ring-2 ring-emerald-300{% endif %}">
+        <p class="text-xs text-gray-500">Com gozo programado</p>
+        <p class="text-3xl font-bold text-emerald-600 tabular">{{ c.programada }}</p>
+    </a>
+    <a href="?situacao=em_gozo&setor={{ filtros.setor }}&q={{ filtros.busca|urlencode }}" class="tg-card p-4 block hover:shadow-md {% if filtros.situacao == 'em_gozo' %}ring-2 ring-cyan-300{% endif %}">
+        <p class="text-xs text-gray-500">De férias hoje</p>
+        <p class="text-3xl font-bold text-cyan-700 tabular">{{ c.em_gozo }}</p>
+    </a>
+    <a href="?situacao=a_vincular&setor={{ filtros.setor }}&q={{ filtros.busca|urlencode }}" class="tg-card p-4 block hover:shadow-md {% if filtros.situacao == 'a_vincular' %}ring-2 ring-gray-300{% endif %}">
+        <p class="text-xs text-gray-500">A vincular</p>
+        <p class="text-3xl font-bold text-gray-700 tabular">{{ c.a_vincular }}</p>
+    </a>
+</div>
+
+<div class="tg-card overflow-hidden">
+    <form method="get" class="px-5 py-3.5 border-b border-gray-100 flex items-end justify-between flex-wrap gap-3">
+        <h2 class="font-semibold text-gray-800 text-sm">
+            <i class="fas fa-table-list text-cyan-600 mr-1.5"></i>Programação de Férias
+            <span class="text-gray-400 font-normal">({{ pl.linhas|length }})</span>
+        </h2>
+        <div class="flex items-end gap-2 flex-wrap">
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">Buscar</label>
+                <input type="text" name="q" value="{{ filtros.busca }}" placeholder="Nome…"
+                       class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-48">
+            </div>
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">Situação</label>
+                <select name="situacao" onchange="this.form.submit()" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+                    {% for valor, nome in pl.situacoes %}
+                    <option value="{{ valor }}" {% if filtros.situacao == valor %}selected{% endif %}>{{ nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">Setor</label>
+                <select name="setor" onchange="this.form.submit()" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm max-w-[220px]">
+                    <option value="">Todos os setores</option>
+                    {% for s in pl.setores %}
+                    <option value="{{ s.valor }}" {% if filtros.setor == s.valor %}selected{% endif %}>{{ s.nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs text-gray-500 mb-1">Ordem</label>
+                <select name="ordem" onchange="this.form.submit()" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+                    <option value="nome" {% if filtros.ordem == 'nome' %}selected{% endif %}>Nome</option>
+                    <option value="limite" {% if filtros.ordem == 'limite' %}selected{% endif %}>Limite p/ gozo mais perto</option>
+                    <option value="gozo" {% if filtros.ordem == 'gozo' %}selected{% endif %}>Próximo gozo</option>
+                </select>
+            </div>
+            <button type="submit" class="px-3 py-1.5 rounded-lg text-sm bg-cyan-600 text-white hover:bg-cyan-700">Filtrar</button>
+            {% if filtros.busca or filtros.situacao or filtros.setor %}
+            <a href="?" class="px-2 py-1.5 text-sm text-gray-500 hover:text-gray-800">Limpar</a>
+            {% endif %}
+        </div>
+    </form>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50/70 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                    <th class="text-left px-5 py-2.5 font-medium">Colaborador</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Setor</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Admissão</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Situação</th>
+                    <th class="text-right px-3 py-2.5 font-medium">A gozar</th>
+                    <th class="text-right px-3 py-2.5 font-medium">Em aquisição</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Limite p/ gozo</th>
+                    <th class="text-left px-5 py-2.5 font-medium">Gozo programado</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50">
+                {% for l in pl.linhas %}
+                {% with r=l.r p=l.pessoa %}
+                <tr class="{% if r.limite_passou %}bg-red-50/40{% elif r.limite_proximo %}bg-amber-50/40{% elif r.em_gozo or r.programados %}bg-emerald-50/30{% endif %}">
+                    <td class="px-5 py-2.5">
+                        <p class="text-gray-800">{{ p.nome }}</p>
+                        {% if l.usuario %}
+                            {% if l.nome_portal %}<p class="text-[11px] text-gray-400">no portal: {{ l.nome_portal }}</p>{% endif %}
+                            {% if not l.usuario.is_active %}<p class="text-[11px] text-gray-400">inativo no portal</p>{% endif %}
+                        {% elif p.a_vincular %}
+                            <a href="{% url 'tangerino:ferias_planilha_vinculos' %}?pessoa={{ p.pk }}" class="text-[11px] text-amber-700 underline">a vincular</a>
+                        {% else %}
+                            <p class="text-[11px] text-gray-400">sem usuário no portal</p>
+                        {% endif %}
+                    </td>
+                    <td class="px-3 py-2.5 text-gray-500 text-xs">{{ l.setor.name|default:"—" }}</td>
+                    <td class="px-3 py-2.5 text-gray-500 tabular">{{ p.admissao|date:"d/m/Y"|default:"—" }}</td>
+                    <td class="px-3 py-2.5">
+                        <div class="flex flex-wrap gap-1">
+                        {% if r.em_gozo %}<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-700">de férias</span>{% endif %}
+                        {% if r.limite_passou %}<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">limite passou</span>
+                        {% elif r.limite_proximo %}<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700">limite próximo</span>{% endif %}
+                        {% if r.vencidas %}<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700">vencida</span>{% endif %}
+                        {% if r.programados and not r.em_gozo %}<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">programada</span>{% endif %}
+                        {% if not r.em_gozo and not r.limite_passou and not r.limite_proximo and not r.vencidas and not r.programados %}<span class="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-500">em dia</span>{% endif %}
+                        </div>
+                    </td>
+                    <td class="px-3 py-2.5 text-right tabular {% if r.saldo %}text-gray-800 font-semibold{% else %}text-gray-300{% endif %}">{{ r.saldo|floatformat:"-1" }}</td>
+                    <td class="px-3 py-2.5 text-right tabular text-gray-500">{{ r.em_aquisicao|floatformat:"-1" }}{% if r.avos %}<span class="block text-[10px] text-gray-400">{{ r.avos }}</span>{% endif %}</td>
+                    <td class="px-3 py-2.5 text-xs tabular">
+                        {% if r.limite_passou %}
+                            {% for x in r.limite_passou %}<p class="text-red-700 font-semibold">{{ x.limite|date:"d/m/Y" }} · {{ x.a_programar|floatformat:"-1" }} d</p>{% endfor %}
+                        {% elif r.proximo_limite %}
+                            <p class="{% if r.proximo_limite.limite_proximo %}text-amber-700 font-semibold{% else %}text-gray-600{% endif %}">
+                                {{ r.proximo_limite.limite|date:"d/m/Y" }}
+                                <span class="text-gray-400 font-normal">({{ r.proximo_limite.dias_para_limite }} d)</span>
+                            </p>
+                        {% else %}<span class="text-gray-300">—</span>{% endif %}
+                    </td>
+                    <td class="px-5 py-2.5 text-xs text-gray-600">
+                        {% for x in r.programados %}
+                            <p class="tabular">{{ x.gozo_inicio|date:"d/m/Y" }}{% if x.gozo_fim %} a {{ x.gozo_fim|date:"d/m/Y" }}{% endif %}{% if x.gozo_dias %} · {{ x.gozo_dias }} d{% endif %}</p>
+                        {% empty %}
+                            <span class="text-gray-300">nada programado</span>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endwith %}
+                {% empty %}
+                <tr><td colspan="8" class="px-5 py-8 text-center text-sm text-gray-400">Ninguém com esse filtro.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<p class="text-xs text-gray-400 mt-3 leading-relaxed">
+    <i class="fas fa-circle-info mr-1"></i>
+    "Vencida" é como o DP chama o período aquisitivo completo ainda a gozar. "A gozar" soma os dias restantes dos
+    períodos completos; "Em aquisição" são os dias já adquiridos no período em andamento. "Limite p/ gozo" é o último
+    dia para começar o gozo dentro do prazo: em destaque quando faltam até {{ pl.dias_alerta }} dias e ainda há dias sem programação.
+</p>
+{% endwith %}

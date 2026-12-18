@@ -227,6 +227,11 @@ def _indicadores(qs, user):
                              .annotate(n=Count('id'), total=Sum('valor_plano'))
                              .order_by('-total')[:6]),
     }
+    # 18/12/2026: barra proporcional ao maior em cada lista (o desenho novo de /vendas/).
+    for chave, campo in (('top_produtos', 'total'), ('por_tipo_servico', 'n'), ('top_servicos', 'total')):
+        maior = max((abs(x[campo] or 0) for x in indicadores[chave]), default=0) or 1
+        for x in indicadores[chave]:
+            x['fatia'] = round(abs(x[campo] or 0) / maior * 100)
     # O ranking de gente e de loja só faz sentido para quem vê mais de uma.
     if ve_rede(user):
         indicadores['por_loja'] = _ranking('loja', 'loja__name')

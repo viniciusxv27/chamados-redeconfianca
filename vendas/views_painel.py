@@ -236,6 +236,9 @@ def parciais(request, pagina='indicadores'):
     return _responder(request, 'vendas/parciais.html', 'vendas/painel/_conteudo_parciais.html', {
         'descricao': AJUDA_PARCIAIS.get(aba if pagina == 'indicadores' else pagina, ''),
         'aba': 'parciais', 'pagina': pagina, 'paginas': pc.PAGINAS, 'blocos': blocos, 'extras': extras, 'ref': ref,
+        'paginas_nav': [{'slug': s_, 'rot': r_, 'ic': i_, 'sub': pc.SUB_PAGINA.get(s_, '')} for s_, r_, i_ in pc.PAGINAS],
+        'titulo_pc': dict((s_, r_) for s_, r_, _i in pc.PAGINAS).get(pagina, 'Parciais'),
+        'icone_pc': dict((s_, i_) for s_, _r, i_ in pc.PAGINAS).get(pagina, 'fa-stopwatch'),
         'hoje': hoje, 'escopo': escopo, 'recorte': rec.rotulo(), 'pilar': pilar, 'op_pilar': PILARES,
         'abas': [{'k': k, 'rot': r, 'ativo': k == aba, 'href': link(aba=k)} for k, r in pc.ABAS] if pagina == 'indicadores' else [],
         'aba_atual': aba,

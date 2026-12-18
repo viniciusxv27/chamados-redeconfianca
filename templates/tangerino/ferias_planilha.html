@@ -1,0 +1,256 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}Programação de Férias do DP{% endblock %}
+{% block tg_cabecalho %}Programação de Férias do DP{% endblock %}
+{% block tg_subtitulo %}Suba a planilha exportada do Domínio: ela alimenta o /ferias/ de cada pessoa{% endblock %}
+
+{% block tg_acoes %}
+<div class="flex items-end gap-2 flex-wrap">
+    <a href="{% url 'tangerino:ferias_equipe' %}" class="px-3 py-1.5 rounded-lg text-sm border border-gray-300 text-gray-700 hover:bg-gray-50">
+        <i class="fas fa-arrow-left mr-1"></i>Férias da equipe
+    </a>
+    {% if atual %}
+    <a href="{% url 'tangerino:ferias_planilha_vinculos' %}" class="px-3 py-1.5 rounded-lg text-sm border border-gray-300 text-gray-700 hover:bg-gray-50">
+        <i class="fas fa-link mr-1"></i>Vínculos
+    </a>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block tg_conteudo %}
+
+{% if etapa == 'previa' %}
+{% with pv=previa %}
+<div class="tg-card p-5 mb-4">
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+            <p class="text-xs text-gray-500">Prévia — nada foi gravado ainda</p>
+            <p class="text-lg font-semibold text-gray-900 mt-0.5">{{ pv.arquivo.nome|default:"planilha" }}</p>
+            <p class="text-sm text-gray-600 mt-1">
+                {{ pv.total_pessoas }} pessoa{{ pv.total_pessoas|pluralize }} · {{ pv.total_periodos }} período{{ pv.total_periodos|pluralize }} aquisitivo{{ pv.total_periodos|pluralize }}
+                · {{ pv.grupos }} bloco{{ pv.grupos|pluralize }} (empresas/filiais)
+                · {{ pv.com_gozo|length }} com gozo programado
+            </p>
+            {% if pv.atual %}
+            <p class="text-xs text-amber-700 mt-2">
+                <i class="fas fa-rotate mr-1"></i>Gravar substitui a planilha de {{ pv.atual.criada_em|date:"d/m/Y" }} às {{ pv.atual.criada_em|date:"H:i" }}
+                ({{ pv.atual.pessoas }} pessoas). Os vínculos feitos à mão continuam valendo.
+            </p>
+            {% endif %}
+        </div>
+        <div class="flex items-center gap-2">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="acao" value="descartar">
+                <button type="submit" class="px-4 py-2 rounded-lg text-sm border border-gray-300 text-gray-700 hover:bg-gray-50">Descartar</button>
+            </form>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="acao" value="gravar">
+                <input type="hidden" name="token" value="{{ token }}">
+                <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700">
+                    <i class="fas fa-check mr-1"></i>Confirmar importação
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+    <div class="tg-card p-4">
+        <p class="text-xs text-gray-500">Ligadas a um usuário</p>
+        <p class="text-3xl font-bold text-emerald-600 tabular">{{ pv.ligados|length }}</p>
+        <p class="text-[11px] text-gray-500 mt-1">
+            {{ pv.contagem.nome }} pelo nome{% if pv.contagem.nome_admissao %} · {{ pv.contagem.nome_admissao }} desempatado{{ pv.contagem.nome_admissao|pluralize }} pela admissão{% endif %}{% if pv.contagem.semelhanca %} · {{ pv.contagem.semelhanca }} por admissão + nome parecido{% endif %}{% if pv.contagem.manual %} · {{ pv.contagem.manual }} vínculo{{ pv.contagem.manual|pluralize }} manual{{ pv.contagem.manual|pluralize:"is" }}{% endif %}
+        </p>
+    </div>
+    <div class="tg-card p-4">
+        <p class="text-xs text-gray-500">A vincular</p>
+        <p class="text-3xl font-bold {% if pv.a_vincular %}text-amber-600{% else %}text-gray-300{% endif %} tabular">{{ pv.a_vincular|length }}</p>
+        <p class="text-[11px] text-gray-500 mt-1">
+            {{ pv.contagem.sem_correspondencia }} sem correspondência · {{ pv.contagem.ambiguo }} com mais de um possível{% if pv.contagem.repetido %} · {{ pv.contagem.repetido }} com usuário repetido{% endif %}
+        </p>
+    </div>
+    <div class="tg-card p-4">
+        <p class="text-xs text-gray-500">Para conferir</p>
+        <p class="text-3xl font-bold text-gray-700 tabular">{{ pv.conferir|length }}</p>
+        <p class="text-[11px] text-gray-500 mt-1">nome parecido, admissão diferente do cadastro ou usuário inativo</p>
+    </div>
+    <div class="tg-card p-4">
+        <p class="text-xs text-gray-500">Marcadas como sem usuário</p>
+        <p class="text-3xl font-bold text-gray-400 tabular">{{ pv.sem_usuario_manual|length }}</p>
+        <p class="text-[11px] text-gray-500 mt-1">escolha feita à mão antes</p>
+    </div>
+</div>
+
+{% if pv.avisos %}
+<div class="tg-card p-4 mb-4 border-amber-200 bg-amber-50/40">
+    <p class="text-sm font-semibold text-amber-800 mb-1"><i class="fas fa-triangle-exclamation mr-1"></i>Avisos da leitura</p>
+    <ul class="text-xs text-amber-800 list-disc pl-5 space-y-0.5">
+        {% for a in pv.avisos|slice:":30" %}<li>{{ a }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if pv.a_vincular %}
+<div class="tg-card overflow-hidden mb-4">
+    <div class="px-5 py-3.5 border-b border-gray-100">
+        <h2 class="font-semibold text-gray-800 text-sm"><i class="fas fa-link-slash text-amber-600 mr-1.5"></i>A vincular depois de gravar</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50/70 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                    <th class="text-left px-5 py-2 font-medium">Na planilha</th>
+                    <th class="text-left px-3 py-2 font-medium">Admissão</th>
+                    <th class="text-left px-3 py-2 font-medium">Motivo</th>
+                    <th class="text-left px-5 py-2 font-medium">Possíveis</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50">
+                {% for p in pv.a_vincular %}
+                <tr>
+                    <td class="px-5 py-2 text-gray-800">{{ p.nome }}<span class="text-[11px] text-gray-400"> · linha {{ p.linha }}</span></td>
+                    <td class="px-3 py-2 tabular text-gray-600">{{ p.admissao|date:"d/m/Y"|default:"—" }}</td>
+                    <td class="px-3 py-2 text-xs text-gray-600">
+                        {% if p.pendencia == 'AMBIGUO' %}mais de um usuário possível{% elif p.pendencia == 'USUARIO_REPETIDO' %}usuário pedido por outra linha{% else %}nenhum usuário com este nome{% endif %}
+                    </td>
+                    <td class="px-5 py-2 text-xs text-gray-500">{% for id, nome in p.candidatos %}{{ nome }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if pv.conferir %}
+<div class="tg-card overflow-hidden mb-4">
+    <div class="px-5 py-3.5 border-b border-gray-100">
+        <h2 class="font-semibold text-gray-800 text-sm"><i class="fas fa-magnifying-glass text-cyan-600 mr-1.5"></i>Ligadas, mas vale conferir</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50/70 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                    <th class="text-left px-5 py-2 font-medium">Na planilha</th>
+                    <th class="text-left px-3 py-2 font-medium">No portal</th>
+                    <th class="text-left px-3 py-2 font-medium">Admissão (planilha / portal)</th>
+                    <th class="text-left px-5 py-2 font-medium">Por quê</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50">
+                {% for p in pv.conferir %}
+                <tr>
+                    <td class="px-5 py-2 text-gray-800">{{ p.nome }}</td>
+                    <td class="px-3 py-2 text-gray-700">{{ p.usuario_nome }}</td>
+                    <td class="px-3 py-2 tabular text-gray-600">{{ p.admissao|date:"d/m/Y"|default:"—" }} / {{ p.admissao_portal|date:"d/m/Y"|default:"—" }}</td>
+                    <td class="px-5 py-2 text-xs text-gray-600">{{ p.motivos_conferir|join:" · " }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<details class="tg-card overflow-hidden mb-4">
+    <summary class="px-5 py-3.5 cursor-pointer text-sm font-semibold text-gray-800">
+        <i class="fas fa-list-check text-emerald-600 mr-1.5"></i>Todas as pessoas da planilha ({{ pv.total_pessoas }})
+    </summary>
+    <div class="overflow-x-auto border-t border-gray-100">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50/70 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                    <th class="text-left px-5 py-2 font-medium">Na planilha</th>
+                    <th class="text-left px-3 py-2 font-medium">Usuário</th>
+                    <th class="text-left px-3 py-2 font-medium">Como</th>
+                    <th class="text-right px-3 py-2 font-medium">Períodos</th>
+                    <th class="text-left px-5 py-2 font-medium">Gozo programado</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50">
+                {% for p in pv.pessoas %}
+                <tr>
+                    <td class="px-5 py-2 text-gray-800">{{ p.nome }}</td>
+                    <td class="px-3 py-2 text-gray-700">{{ p.usuario_nome|default:"—" }}</td>
+                    <td class="px-3 py-2 text-xs text-gray-500">
+                        {% if p.origem == 'NOME' %}nome{% elif p.origem == 'NOME_ADMISSAO' %}nome + admissão{% elif p.origem == 'SEMELHANCA' %}admissão + nome parecido{% elif p.origem == 'MANUAL' %}à mão{% else %}<span class="text-amber-700">a vincular</span>{% endif %}
+                    </td>
+                    <td class="px-3 py-2 text-right tabular text-gray-600">{{ p.periodos|length }}</td>
+                    <td class="px-5 py-2 text-xs text-gray-600">
+                        {% for per in p.gozo_programado %}{{ per.gozo_inicio|date:"d/m/Y" }}{% if per.gozo_dias %} ({{ per.gozo_dias }} d){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</details>
+{% endwith %}
+
+{% else %}
+
+<div class="tg-card p-5 mb-4">
+    {% if erro_planilha %}
+    <div class="p-3 mb-4 rounded-lg bg-red-50 border border-red-200 text-sm text-red-800">
+        <i class="fas fa-circle-exclamation mr-1"></i>{{ erro_planilha }}
+    </div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" class="flex items-end gap-3 flex-wrap">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="ler">
+        <div>
+            <label class="block text-xs text-gray-500 mb-1">Planilha "Programação de Férias" (.xls ou .xlsx)</label>
+            <input type="file" name="arquivo" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required
+                   class="block text-sm text-gray-700 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-cyan-50 file:text-cyan-800">
+        </div>
+        <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold bg-cyan-600 text-white hover:bg-cyan-700">
+            <i class="fas fa-eye mr-1"></i>Ler e ver a prévia
+        </button>
+    </form>
+    <p class="text-xs text-gray-500 mt-3 leading-relaxed">
+        Use o relatório do Domínio do jeito que ele sai (com as linhas "Total de empregados"). Nada é gravado antes de
+        você conferir a prévia. Cada pessoa é ligada ao usuário do portal pelo nome (sem acento e sem diferença de
+        maiúsculas), desempatando pela data de admissão; quem não casar fica "a vincular" para você escolher. Uma nova
+        planilha substitui a anterior e mantém os vínculos feitos à mão.
+    </p>
+</div>
+
+{% if historico %}
+<div class="tg-card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-gray-100">
+        <h2 class="font-semibold text-gray-800 text-sm"><i class="fas fa-clock-rotate-left text-cyan-600 mr-1.5"></i>Importações</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50/70 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                    <th class="text-left px-5 py-2 font-medium">Quando</th>
+                    <th class="text-left px-3 py-2 font-medium">Quem</th>
+                    <th class="text-left px-3 py-2 font-medium">Arquivo</th>
+                    <th class="text-right px-3 py-2 font-medium">Pessoas</th>
+                    <th class="text-right px-3 py-2 font-medium">Ligadas</th>
+                    <th class="text-right px-3 py-2 font-medium">A vincular</th>
+                    <th class="text-right px-5 py-2 font-medium">Gozo programado</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50">
+                {% for imp in historico %}
+                <tr{% if forloop.first %} class="bg-emerald-50/30"{% endif %}>
+                    <td class="px-5 py-2 tabular text-gray-700">{{ imp.criada_em|date:"d/m/Y H:i" }}{% if forloop.first %} <span class="text-[11px] text-emerald-700">em uso</span>{% endif %}</td>
+                    <td class="px-3 py-2 text-gray-600">{{ imp.criada_por.full_name|default:"—" }}</td>
+                    <td class="px-3 py-2 text-gray-600 text-xs">{{ imp.arquivo_nome|default:"—" }}</td>
+                    <td class="px-3 py-2 text-right tabular">{{ imp.pessoas }}</td>
+                    <td class="px-3 py-2 text-right tabular">{{ imp.vinculados }}</td>
+                    <td class="px-3 py-2 text-right tabular">{{ imp.a_vincular }}</td>
+                    <td class="px-5 py-2 text-right tabular">{{ imp.com_gozo_programado }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

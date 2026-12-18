@@ -1,0 +1,165 @@
+{% extends 'tangerino/base_tangerino.html' %}
+
+{% block tg_titulo %}Vínculos da Programação de Férias{% endblock %}
+{% block tg_cabecalho %}Vínculos da Programação de Férias{% endblock %}
+{% block tg_subtitulo %}Ligue cada linha da planilha do DP ao usuário do portal{% endblock %}
+
+{% block tg_acoes %}
+<div class="flex items-end gap-2 flex-wrap">
+    <a href="{% url 'tangerino:ferias_equipe' %}" class="px-3 py-1.5 rounded-lg text-sm border border-gray-300 text-gray-700 hover:bg-gray-50">
+        <i class="fas fa-arrow-left mr-1"></i>Férias da equipe
+    </a>
+    <a href="{% url 'tangerino:ferias_planilha' %}" class="px-3 py-1.5 rounded-lg text-sm border border-gray-300 text-gray-700 hover:bg-gray-50">
+        <i class="fas fa-file-arrow-up mr-1"></i>Importar planilha
+    </a>
+</div>
+{% endblock %}
+
+{% block tg_conteudo %}
+
+{% if pessoa %}
+<div class="tg-card p-5 mb-4 border-cyan-200">
+    <div class="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+            <p class="text-xs text-gray-500">Vincular</p>
+            <p class="text-lg font-semibold text-gray-900">{{ pessoa.nome }}</p>
+            <p class="text-sm text-gray-600">
+                Admissão {{ pessoa.admissao|date:"d/m/Y"|default:"—" }} · linha {{ pessoa.linha }} da planilha
+                {% if pessoa.codigo %}· código {{ pessoa.codigo }}{% endif %}
+            </p>
+            <p class="text-xs text-gray-500 mt-1">
+                Hoje:
+                {% if pessoa.usuario %}ligado a <strong>{{ pessoa.usuario.full_name }}</strong> ({{ pessoa.get_vinculo_origem_display|lower }})
+                {% elif pessoa.vinculo_origem == 'MANUAL' %}marcado como sem usuário no portal
+                {% else %}a vincular{% if pessoa.pendencia %} — {{ pessoa.get_pendencia_display|lower }}{% endif %}{% endif %}
+            </p>
+        </div>
+        <a href="?mostrar={{ mostrar }}" class="text-sm text-gray-500 hover:text-gray-800">Fechar</a>
+    </div>
+
+    {% if sugestoes %}
+    <div class="mt-4">
+        <p class="text-xs font-semibold text-gray-600 mb-2">Prováveis</p>
+        <div class="flex flex-wrap gap-2">
+            {% for s in sugestoes %}
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="pessoa" value="{{ pessoa.pk }}">
+                <input type="hidden" name="usuario" value="{{ s.usuario.pk }}">
+                <input type="hidden" name="mostrar" value="{{ mostrar }}">
+                <button type="submit" class="text-left px-3 py-2 rounded-lg border border-cyan-200 bg-cyan-50/50 hover:bg-cyan-50 text-sm">
+                    <span class="font-medium text-gray-800">{{ s.usuario.full_name }}</span>{% if not s.usuario.is_active %} <span class="text-[11px] text-gray-400">(inativo)</span>{% endif %}
+                    <span class="block text-[11px] text-gray-500">{{ s.motivo }} · admissão {{ s.usuario.admission_date|date:"d/m/Y"|default:"—" }}</span>
+                </button>
+            </form>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <form method="post" class="mt-4 flex items-end gap-2 flex-wrap">
+        {% csrf_token %}
+        <input type="hidden" name="pessoa" value="{{ pessoa.pk }}">
+        <input type="hidden" name="mostrar" value="{{ mostrar }}">
+        <div>
+            <label class="block text-xs text-gray-500 mb-1">Procurar</label>
+            <input type="text" id="fpFiltroUsuario" placeholder="Nome ou e-mail…" autocomplete="off"
+                   class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-56">
+        </div>
+        <div>
+            <label class="block text-xs text-gray-500 mb-1">Usuário do portal</label>
+            <select name="usuario" id="fpUsuario" required class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm max-w-[360px]">
+                <option value="">Escolha…</option>
+                <option value="nenhum">Não é ninguém do portal</option>
+                {% if pessoa.vinculo_origem == 'MANUAL' %}<option value="auto">Voltar ao vínculo automático</option>{% endif %}
+                {% for u in usuarios %}
+                <option value="{{ u.pk }}" data-busca="{{ u.full_name|lower }} {{ u.email|lower }}">{{ u.full_name }}{% if not u.is_active %} (inativo){% endif %}{% if u.admission_date %} · {{ u.admission_date|date:"d/m/Y" }}{% endif %}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-sm font-semibold bg-cyan-600 text-white hover:bg-cyan-700">Salvar</button>
+    </form>
+    <p class="text-[11px] text-gray-500 mt-2">O vínculo feito aqui vale também para as próximas planilhas (pelo nome + admissão).</p>
+</div>
+<script>
+(function () {
+    var filtro = document.getElementById('fpFiltroUsuario');
+    var sel = document.getElementById('fpUsuario');
+    if (!filtro || !sel) return;
+    function semAcento(t) { return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+    filtro.addEventListener('input', function () {
+        var termo = semAcento(filtro.value.trim());
+        var primeiro = null;
+        Array.prototype.forEach.call(sel.options, function (op) {
+            if (!op.dataset.busca) return;
+            var ok = !termo || semAcento(op.dataset.busca).indexOf(termo) !== -1;
+            op.hidden = !ok;
+            if (ok && !primeiro) primeiro = op;
+        });
+        if (termo && primeiro) sel.value = primeiro.value;
+    });
+})();
+</script>
+{% endif %}
+
+<div class="tg-card overflow-hidden">
+    <form method="get" class="px-5 py-3.5 border-b border-gray-100 flex items-end justify-between flex-wrap gap-3">
+        <div class="flex items-center gap-1 flex-wrap text-sm">
+            <a href="?mostrar=pendentes" class="px-3 py-1.5 rounded-lg {% if mostrar == 'pendentes' %}bg-amber-50 text-amber-800 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}">
+                A vincular ({{ total_pendentes }})
+            </a>
+            <a href="?mostrar=conferir" class="px-3 py-1.5 rounded-lg {% if mostrar == 'conferir' %}bg-cyan-50 text-cyan-800 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}">Para conferir</a>
+            <a href="?mostrar=manuais" class="px-3 py-1.5 rounded-lg {% if mostrar == 'manuais' %}bg-cyan-50 text-cyan-800 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}">Feitos à mão</a>
+            <a href="?mostrar=todos" class="px-3 py-1.5 rounded-lg {% if mostrar == 'todos' %}bg-cyan-50 text-cyan-800 font-semibold{% else %}text-gray-600 hover:bg-gray-50{% endif %}">Todos ({{ total }})</a>
+        </div>
+        <div class="flex items-end gap-2">
+            <input type="hidden" name="mostrar" value="{{ mostrar }}">
+            <input type="text" name="q" value="{{ busca }}" placeholder="Buscar nome…"
+                   class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm w-48">
+            <button type="submit" class="px-3 py-1.5 rounded-lg text-sm bg-cyan-600 text-white hover:bg-cyan-700">Buscar</button>
+        </div>
+    </form>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50/70 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                    <th class="text-left px-5 py-2.5 font-medium">Na planilha</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Admissão</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Usuário do portal</th>
+                    <th class="text-left px-3 py-2.5 font-medium">Como</th>
+                    <th class="text-right px-5 py-2.5 font-medium"></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50">
+                {% for p in lista %}
+                <tr class="{% if pessoa and pessoa.pk == p.pk %}bg-cyan-50/40{% endif %}">
+                    <td class="px-5 py-2.5 text-gray-800">{{ p.nome }}<span class="text-[11px] text-gray-400"> · linha {{ p.linha }}</span></td>
+                    <td class="px-3 py-2.5 tabular text-gray-600">{{ p.admissao|date:"d/m/Y"|default:"—" }}</td>
+                    <td class="px-3 py-2.5 text-gray-700">
+                        {% if p.usuario %}
+                            {{ p.usuario.full_name }}
+                            {% if not p.usuario.is_active %}<span class="text-[11px] text-gray-400">(inativo)</span>{% endif %}
+                            {% if p.usuario.admission_date and p.admissao and p.usuario.admission_date != p.admissao %}
+                            <span class="block text-[11px] text-amber-700">admissão no portal {{ p.usuario.admission_date|date:"d/m/Y" }}</span>
+                            {% endif %}
+                        {% elif p.vinculo_origem == 'MANUAL' %}<span class="text-gray-400">sem usuário no portal</span>
+                        {% else %}<span class="text-amber-700">a vincular</span>{% if p.pendencia %} <span class="text-[11px] text-gray-500">({{ p.get_pendencia_display|lower }})</span>{% endif %}
+                        {% endif %}
+                    </td>
+                    <td class="px-3 py-2.5 text-xs text-gray-500">{{ p.get_vinculo_origem_display|default:"—" }}</td>
+                    <td class="px-5 py-2.5 text-right">
+                        <a href="?pessoa={{ p.pk }}&mostrar={{ mostrar }}" class="text-xs px-3 py-1 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">
+                            {% if p.usuario or p.vinculo_origem == 'MANUAL' %}Trocar{% else %}Escolher usuário{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="px-5 py-8 text-center text-sm text-gray-400">
+                    {% if mostrar == 'pendentes' %}Ninguém a vincular.{% else %}Nada por aqui.{% endif %}
+                </td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

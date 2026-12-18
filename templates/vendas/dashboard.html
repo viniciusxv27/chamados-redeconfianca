@@ -31,47 +31,98 @@
 {% endif %}
 {% endblock %}
 
-{% block vd_css %}{% if meu_resultado %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=5">{% endif %}{% endblock %}
+{% block vd_css %}{% if meu_resultado %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=7">{% endif %}
+<style>
+    /* 18/12/2026: /vendas/ no mesmo sistema de cartões — cada bloco com cabeçalho (ícone, título, linha de apoio e ação),
+       indicadores do mesmo tamanho, listas com barra proporcional e a lista de vendas em colunas no computador. */
+    .vdx-kpis { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:.75rem; margin-bottom:1rem; }
+    @media (min-width:1024px) { .vdx-kpis { grid-template-columns:repeat(4, minmax(0,1fr)); } }
+    .vdx-kpi { --c:#7C3AED; --c-cl:#F3E8FF; position:relative; overflow:hidden; padding:.95rem 1.05rem .9rem; }
+    .vdx-kpi > * { position:relative; z-index:1; }
+    .vdx-kpi-topo { display:flex; align-items:center; gap:.6rem; }
+    .vdx-kpi::before { content:''; position:absolute; inset:0 auto 0 0; width:4px; background:var(--c); }
+    .vdx-kpi::after { content:''; position:absolute; right:-28px; top:-28px; width:96px; height:96px; border-radius:50%; background:var(--c-cl); opacity:.7; }
+    .vdx-kpi-ic { width:2.1rem; height:2.1rem; border-radius:.7rem; display:grid; place-items:center; background:var(--c-cl); color:var(--c); flex-shrink:0; font-size:.9rem; }
+    .vdx-kpi-rot { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:#6B7280; }
+    .vdx-kpi-val { font-size:clamp(1.15rem, 1.6vw, 1.65rem); font-weight:800; color:#111827; line-height:1.15; margin-top:.6rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:-.01em; }
+    .vdx-kpi-sub { font-size:.7rem; color:#9CA3AF; margin-top:.2rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .vdx-bloco { display:flex; flex-direction:column; min-width:0; }
+    .vdx-cab { display:flex; align-items:center; gap:.7rem; padding:.9rem 1.1rem; border-bottom:1px solid #F1F1F5; }
+    .vdx-cab-ic { width:2.1rem; height:2.1rem; border-radius:.7rem; display:grid; place-items:center; font-size:.85rem; flex-shrink:0; }
+    .vdx-cab h2 { font-size:.9rem; font-weight:800; color:#1F2937; line-height:1.2; }
+    .vdx-cab p { font-size:.7rem; color:#9CA3AF; margin-top:.1rem; }
+    .vdx-cab-acao { margin-left:auto; display:flex; align-items:center; gap:.4rem; }
+    .vdx-corpo { padding:1rem 1.1rem 1.1rem; flex:1; }
+    .vdx-lin { display:grid; grid-template-columns:1.6rem minmax(0,1fr) auto; gap:.15rem .6rem; align-items:center; padding:.35rem 0; }
+    .vdx-pos { width:1.6rem; height:1.6rem; border-radius:.5rem; display:grid; place-items:center; font-size:.7rem; font-weight:800; background:#F4F4F7; color:#6B7280; grid-row:span 2; }
+    .vdx-pos.p1 { background:#FEF3C7; color:#B45309; } .vdx-pos.p2 { background:#E5E7EB; color:#374151; } .vdx-pos.p3 { background:#FFEDD5; color:#C2410C; }
+    .vdx-lin-nome { font-size:.82rem; color:#374151; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .vdx-lin-val { font-size:.82rem; font-weight:700; color:#111827; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .vdx-lin .vd-barra { grid-column:2 / 4; height:.32rem; }
+    .vdx-seg { display:inline-flex; gap:2px; padding:3px; border-radius:.7rem; background:#F4F4F7; }
+    .vdx-seg button { padding:.3rem .7rem; border-radius:.55rem; font-size:.72rem; font-weight:700; color:#6B7280; transition:all .15s; }
+    .vdx-seg button.vd-ativo { background:#fff; color:#6D28D9; box-shadow:0 1px 3px rgba(16,24,40,.12); }
+    .vdx-grafico-eixo { position:relative; }
+    .vdx-grafico-eixo::before, .vdx-grafico-eixo::after { content:''; position:absolute; left:0; right:0; border-top:1px dashed #EEEEF3; pointer-events:none; }
+    .vdx-grafico-eixo::before { top:0; } .vdx-grafico-eixo::after { top:50%; }
+    .vdx-bloco-cresce .vdx-corpo { display:flex; flex-direction:column; }
+    .vdx-bloco-cresce #vdGrafico { flex:1; height:auto; min-height:8rem; }
+    .vdx-dica { font-size:.72rem; color:#6B7280; padding:.25rem .6rem; border-radius:999px; background:#F7F5FB; white-space:nowrap; }
+    @media (max-width:640px) {
+        .vdx-cab { flex-wrap:wrap; }
+        .vdx-cab > div:not(.vdx-cab-acao) { flex:1; min-width:0; }
+        .vdx-cab-acao:has(.vdx-dica) { width:100%; margin-left:0; }
+        .vdx-dica { white-space:normal; }
+        .vdx-kpi-val { font-size:1.05rem; }
+        .vdx-kpi-rot { font-size:.6rem; }
+        .vdx-kpi { padding:.8rem .8rem .75rem; }
+    }
+    .vdx-dica.vdx-dica-ativa { background:#7C3AED; color:#fff; }
+    .vdx-venda { display:grid; grid-template-columns:2.5rem minmax(0,1fr) auto; gap:.75rem; align-items:center; padding:.8rem 1.1rem; }
+    @media (min-width:1024px) { .vdx-venda { grid-template-columns:2.5rem minmax(0,1.25fr) minmax(0,1fr) 9.5rem 1rem; } }
+    .vdx-venda-meio { display:none; min-width:0; }
+    @media (min-width:1024px) { .vdx-venda-meio { display:block; } .vdx-venda-so-cel { display:none; } }
+    .vdx-tag { display:inline-flex; align-items:center; gap:.25rem; max-width:100%; padding:.15rem .5rem; border-radius:.45rem; font-size:.68rem; font-weight:600; background:#F4F4F7; color:#4B5563; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .vdx-lista-cab { display:none; }
+    @media (min-width:1024px) { .vdx-lista-cab { display:grid; grid-template-columns:2.5rem minmax(0,1.25fr) minmax(0,1fr) 9.5rem 1rem; gap:.75rem; padding:.55rem 1.1rem;
+        font-size:.66rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#9CA3AF; background:#FAFAFC; border-bottom:1px solid #F1F1F5; } }
+    html.dark .vdx-kpi-rot { color:var(--tema-texto-2); } html.dark .vdx-kpi-val { color:var(--tema-texto); } html.dark .vdx-kpi-sub { color:var(--tema-texto-3); }
+    html.dark .vdx-kpi::after { background:var(--c); opacity:.13; }
+    html.dark .vdx-cab { border-color:var(--tema-borda-suave); } html.dark .vdx-cab h2 { color:var(--tema-texto); }
+    html.dark .vdx-lin-nome { color:var(--tema-texto-2); } html.dark .vdx-lin-val { color:var(--tema-texto); }
+    html.dark .vdx-pos, html.dark .vdx-seg, html.dark .vdx-tag { background:var(--tema-superficie-3); color:var(--tema-texto-2); }
+    html.dark .vdx-seg button.vd-ativo { background:var(--tema-superficie); color:#d8b4fe; }
+    html.dark .vdx-dica { background:var(--tema-superficie-3); color:var(--tema-texto-2); }
+    html.dark .vdx-lista-cab { background:var(--tema-superficie-2); border-color:var(--tema-borda-suave); }
+    html.dark .vdx-grafico-eixo::before, html.dark .vdx-grafico-eixo::after { border-color:var(--tema-borda-suave); }
+</style>
+{% endblock %}
 
 {% block vd_conteudo %}
 
 {% if meu_resultado %}{% include 'vendas/_meu_resultado.html' %}{% endif %}
 
 {# ── Indicadores ── #}
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-    {% with c1="bg-purple-100 text-purple-700" %}
-    <div class="vd-card vd-card-hover vd-entra p-4">
-        <div class="flex items-start justify-between gap-2">
-            <p class="text-xs text-gray-500 font-medium">Receita no filtro</p>
-            <img src="{% static 'images/logo3.png' %}" alt="Rede Confiança" class="w-8 h-8 rounded-lg shadow-sm ring-1 ring-black/5">
-        </div>
-        <p class="text-lg sm:text-2xl font-bold text-gray-900 tabular mt-1 whitespace-nowrap" data-contar="{{ kpi_total|stringformat:'s' }}" data-dinheiro="1">{{ kpi_total|brl }}</p>
-        <p class="text-[11px] text-gray-400 mt-0.5 truncate">produtos {{ kpi_produtos|brl_curto }} · serviços {{ kpi_servicos|brl_curto }}</p>
+<div class="vdx-kpis">
+    <div class="vd-card vd-card-hover vd-entra vdx-kpi" style="--c:#7C3AED;--c-cl:#F3E8FF">
+        <div class="vdx-kpi-topo"><span class="vdx-kpi-ic"><i class="fas fa-coins"></i></span><p class="vdx-kpi-rot">Receita no filtro</p></div>
+            <p class="vdx-kpi-val tabular" data-contar="{{ kpi_total|stringformat:'s' }}" data-dinheiro="1">{{ kpi_total|brl }}</p>
+            <p class="vdx-kpi-sub">produtos {{ kpi_produtos|brl_curto }} · serviços {{ kpi_servicos|brl_curto }}</p>
     </div>
-    {% endwith %}
-    <div class="vd-card vd-card-hover vd-entra p-4" style="animation-delay:.05s">
-        <div class="flex items-start justify-between gap-2">
-            <p class="text-xs text-gray-500 font-medium">Vendas</p>
-            <span class="w-8 h-8 rounded-lg bg-pink-100 text-pink-700 flex items-center justify-center text-sm"><i class="fas fa-receipt"></i></span>
-        </div>
-        <p class="text-lg sm:text-2xl font-bold text-gray-900 tabular mt-1" data-contar="{{ kpi_quantidade }}">{{ kpi_quantidade }}</p>
-        <p class="text-[11px] text-gray-400 mt-0.5">hoje {{ kpi_hoje }} · no mês {{ kpi_no_mes }}</p>
+    <div class="vd-card vd-card-hover vd-entra vdx-kpi" style="--c:#DB2777;--c-cl:#FCE7F3;animation-delay:.05s">
+        <div class="vdx-kpi-topo"><span class="vdx-kpi-ic"><i class="fas fa-receipt"></i></span><p class="vdx-kpi-rot">Vendas</p></div>
+            <p class="vdx-kpi-val tabular" data-contar="{{ kpi_quantidade }}">{{ kpi_quantidade }}</p>
+            <p class="vdx-kpi-sub">hoje {{ kpi_hoje }} · no mês {{ kpi_no_mes }}</p>
     </div>
-    <div class="vd-card vd-card-hover vd-entra p-4" style="animation-delay:.1s">
-        <div class="flex items-start justify-between gap-2">
-            <p class="text-xs text-gray-500 font-medium">Ticket médio</p>
-            <span class="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-sm"><i class="fas fa-scale-balanced"></i></span>
-        </div>
-        <p class="text-lg sm:text-2xl font-bold text-purple-700 tabular mt-1 whitespace-nowrap">{{ kpi_ticket|brl }}</p>
-        <p class="text-[11px] text-gray-400 mt-0.5">{{ kpi_pecas }} peça{{ kpi_pecas|pluralize }} vendida{{ kpi_pecas|pluralize }}</p>
+    <div class="vd-card vd-card-hover vd-entra vdx-kpi" style="--c:#0284C7;--c-cl:#E0F2FE;animation-delay:.1s">
+        <div class="vdx-kpi-topo"><span class="vdx-kpi-ic"><i class="fas fa-scale-balanced"></i></span><p class="vdx-kpi-rot">Ticket médio</p></div>
+            <p class="vdx-kpi-val tabular">{{ kpi_ticket|brl }}</p>
+            <p class="vdx-kpi-sub">{{ kpi_pecas }} peça{{ kpi_pecas|pluralize }} vendida{{ kpi_pecas|pluralize }}</p>
     </div>
-    <div class="vd-card vd-card-hover vd-entra p-4" style="animation-delay:.15s">
-        <div class="flex items-start justify-between gap-2">
-            <p class="text-xs text-gray-500 font-medium">Delta dos planos</p>
-            <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm"><i class="fas fa-arrow-trend-up"></i></span>
-        </div>
-        <p class="text-lg sm:text-2xl font-bold tabular mt-1 whitespace-nowrap {% if kpi_delta < 0 %}text-red-600{% else %}text-emerald-600{% endif %}">{{ kpi_delta|brl }}</p>
-        <p class="text-[11px] text-gray-400 mt-0.5">novo plano − o que o cliente pagava</p>
+    <div class="vd-card vd-card-hover vd-entra vdx-kpi" style="--c:{% if kpi_delta < 0 %}#DC2626;--c-cl:#FEE2E2{% else %}#059669;--c-cl:#D1FAE5{% endif %};animation-delay:.15s">
+        <div class="vdx-kpi-topo"><span class="vdx-kpi-ic"><i class="fas fa-arrow-trend-{% if kpi_delta < 0 %}down{% else %}up{% endif %}"></i></span><p class="vdx-kpi-rot">Delta dos planos</p></div>
+            <p class="vdx-kpi-val tabular {% if kpi_delta < 0 %}!text-red-600{% else %}!text-emerald-600{% endif %}">{{ kpi_delta|brl }}</p>
+            <p class="vdx-kpi-sub">novo plano − o que o cliente pagava</p>
     </div>
 </div>
 
@@ -94,103 +145,122 @@
 
 {# ── 30 dias + serviços por tipo ── #}
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
-    <div class="vd-card p-5 lg:col-span-2">
-        <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
-            <h2 class="text-sm font-bold text-gray-800"><i class="fas fa-chart-column text-purple-600 mr-1.5"></i>Últimos 30 dias</h2>
-            <span class="text-[11px] text-gray-500" id="vdDica">passe o mouse (ou toque) numa barra</span>
-        </div>
-        <div class="vd-grafico flex gap-[3px] h-28" id="vdGrafico">
-            {% for d in serie_dias %}
-            <div class="vd-coluna cursor-pointer" data-dica="{{ d.dia|date:'d/m (D)' }}: {{ d.n }} venda{{ d.n|pluralize }}"
-                 data-dia="{{ d.dia|date:'Y-m-d' }}">
-                <span style="height: {{ d.altura }}%; animation-delay: {{ forloop.counter0 }}0ms"></span>
+    <section class="vd-card vdx-bloco vdx-bloco-cresce lg:col-span-2">
+        <header class="vdx-cab">
+            <span class="vdx-cab-ic bg-purple-100 text-purple-700"><i class="fas fa-chart-column"></i></span>
+            <div><h2>Últimos 30 dias</h2><p>vendas por dia · clique numa barra para filtrar o dia</p></div>
+            <div class="vdx-cab-acao"><span class="vdx-dica" id="vdDica">passe o mouse (ou toque) numa barra</span></div>
+        </header>
+        <div class="vdx-corpo">
+            <div class="vd-grafico vdx-grafico-eixo flex gap-[3px] h-32" id="vdGrafico">
+                {% for d in serie_dias %}
+                <div class="vd-coluna cursor-pointer" data-dica="{{ d.dia|date:'d/m (D)' }}: {{ d.n }} venda{{ d.n|pluralize }}"
+                     data-dia="{{ d.dia|date:'Y-m-d' }}">
+                    <span style="height: {{ d.altura }}%; animation-delay: {{ forloop.counter0 }}0ms"></span>
+                </div>
+                {% endfor %}
             </div>
-            {% endfor %}
+            <div class="flex justify-between text-[10px] text-gray-400 mt-1.5">
+                <span>{{ serie_dias.0.dia|date:"d/m" }}</span>
+                <span>{{ serie_dias|last_dia }}</span>
+            </div>
         </div>
-        <div class="flex justify-between text-[10px] text-gray-400 mt-1.5">
-            <span>{{ serie_dias.0.dia|date:"d/m" }}</span>
-            <span>clique numa barra para ver as vendas do dia</span>
-            <span>{{ serie_dias|last_dia }}</span>
-        </div>
-    </div>
-    <div class="vd-card p-5">
-        <h2 class="text-sm font-bold text-gray-800 mb-3"><i class="fas fa-headset text-pink-600 mr-1.5"></i>Serviços por tipo</h2>
-        <div class="space-y-2">
+    </section>
+    <section class="vd-card vdx-bloco">
+        <header class="vdx-cab">
+            <span class="vdx-cab-ic bg-pink-100 text-pink-700"><i class="fas fa-headset"></i></span>
+            <div><h2>Serviços por tipo</h2><p>quantidade e delta dos planos</p></div>
+        </header>
+        <div class="vdx-corpo !py-2">
             {% for s in por_tipo_servico %}
-            <div class="flex items-center justify-between gap-3 text-sm">
-                <span class="text-gray-700 truncate min-w-0">{{ s.tipo }}</span>
-                <span class="text-right whitespace-nowrap">
-                    <span class="font-semibold text-gray-900 tabular">{{ s.n }}</span>
-                    {% if s.delta %}<span class="text-[11px] ml-1 {% if s.delta < 0 %}text-red-600{% else %}text-emerald-600{% endif %}">Δ {{ s.delta|brl_curto }}</span>{% endif %}
-                </span>
+            <div class="vdx-lin">
+                <span class="vdx-pos">{{ forloop.counter }}</span>
+                <span class="vdx-lin-nome">{{ s.tipo }}</span>
+                <span class="vdx-lin-val">{{ s.n }}{% if s.delta %} <span class="text-[11px] font-semibold {% if s.delta < 0 %}text-red-600{% else %}text-emerald-600{% endif %}">Δ {{ s.delta|brl_curto }}</span>{% endif %}</span>
+                <div class="vd-barra"><span style="width: {{ s.fatia }}%; background:linear-gradient(90deg,#F472B6,#DB2777)"></span></div>
             </div>
             {% empty %}
             <p class="text-sm text-gray-400 py-6 text-center">Nenhum serviço no filtro.</p>
             {% endfor %}
         </div>
-    </div>
+    </section>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-    <div class="vd-card p-5">
-        <h2 class="text-sm font-bold text-gray-800 mb-3"><i class="fas fa-box text-purple-600 mr-1.5"></i>Produtos mais vendidos</h2>
-        <div class="space-y-2.5">
+    <section class="vd-card vdx-bloco">
+        <header class="vdx-cab">
+            <span class="vdx-cab-ic bg-purple-100 text-purple-700"><i class="fas fa-box"></i></span>
+            <div><h2>Produtos mais vendidos</h2><p>pela receita no filtro</p></div>
+        </header>
+        <div class="vdx-corpo !py-2">
             {% for p in top_produtos %}
-            <div class="flex items-center justify-between gap-3 text-sm">
-                <span class="text-gray-700 truncate min-w-0">{{ p.nome_produto }}</span>
-                <span class="text-right whitespace-nowrap"><span class="text-gray-400 text-xs">{{ p.n }}×</span>
-                    <span class="font-semibold text-gray-900 ml-1.5 tabular">{{ p.total|brl }}</span></span>
+            <div class="vdx-lin">
+                <span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span>
+                <span class="vdx-lin-nome">{{ p.nome_produto }}</span>
+                <span class="vdx-lin-val"><span class="text-gray-400 text-xs font-normal">{{ p.n }}×</span> {{ p.total|brl }}</span>
+                <div class="vd-barra"><span style="width: {{ p.fatia }}%"></span></div>
             </div>
             {% empty %}<p class="text-sm text-gray-400 py-4 text-center">Nenhum produto no filtro.</p>{% endfor %}
         </div>
-    </div>
+    </section>
     {% if vd_pode.rede_ver %}
-    <div class="vd-card p-5">
-        <div class="flex items-center justify-between mb-3">
-            <h2 class="text-sm font-bold text-gray-800"><i class="fas fa-ranking-star text-pink-600 mr-1.5"></i>Ranking</h2>
-            <div class="flex gap-1 text-xs" role="tablist">
-                <button type="button" class="vd-chip vd-ativo !py-1 !px-2.5" data-ranking="loja">Lojas</button>
-                <button type="button" class="vd-chip !py-1 !px-2.5" data-ranking="vendedor">Vendedores</button>
+    <section class="vd-card vdx-bloco">
+        <header class="vdx-cab">
+            <span class="vdx-cab-ic bg-amber-100 text-amber-700"><i class="fas fa-trophy"></i></span>
+            <div><h2>Ranking</h2><p>vendas no filtro</p></div>
+            <div class="vdx-cab-acao"><div class="vdx-seg" role="tablist">
+                <button type="button" class="vd-ativo" data-ranking="loja">Lojas</button>
+                <button type="button" data-ranking="vendedor">Vendedores</button>
+            </div></div>
+        </header>
+        <div class="vdx-corpo !py-2">
+            <div data-ranking-lista="loja">
+                {% for l in por_loja %}
+                <div class="vdx-lin"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ l.nome }}</span>
+                    <span class="vdx-lin-val">{{ l.n }}</span><div class="vd-barra"><span style="width: {{ l.fatia }}%"></span></div></div>
+                {% empty %}<p class="text-sm text-gray-400 py-4 text-center">Sem dados.</p>{% endfor %}
+            </div>
+            <div class="hidden" data-ranking-lista="vendedor">
+                {% for v in por_vendedor %}
+                <div class="vdx-lin"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ v.nome }}</span>
+                    <span class="vdx-lin-val">{{ v.n }}</span><div class="vd-barra"><span style="width: {{ v.fatia }}%; background:linear-gradient(90deg,#F472B6,#DB2777)"></span></div></div>
+                {% empty %}<p class="text-sm text-gray-400 py-4 text-center">Sem dados.</p>{% endfor %}
             </div>
         </div>
-        <div class="space-y-3" data-ranking-lista="loja">
-            {% for l in por_loja %}
-            <div><div class="flex items-center justify-between text-xs mb-1"><span class="text-gray-700 truncate">{{ l.nome }}</span>
-                <span class="text-gray-900 font-semibold tabular">{{ l.n }}</span></div>
-                <div class="vd-barra"><span style="width: {{ l.fatia }}%"></span></div></div>
-            {% empty %}<p class="text-sm text-gray-400 py-4 text-center">Sem dados.</p>{% endfor %}
-        </div>
-        <div class="space-y-3 hidden" data-ranking-lista="vendedor">
-            {% for v in por_vendedor %}
-            <div><div class="flex items-center justify-between text-xs mb-1"><span class="text-gray-700 truncate">{{ v.nome }}</span>
-                <span class="text-gray-900 font-semibold tabular">{{ v.n }}</span></div>
-                <div class="vd-barra"><span style="width: {{ v.fatia }}%; background:linear-gradient(90deg,#F472B6,#DB2777)"></span></div></div>
-            {% empty %}<p class="text-sm text-gray-400 py-4 text-center">Sem dados.</p>{% endfor %}
-        </div>
-    </div>
+    </section>
     {% else %}
-    <div class="vd-card p-5">
-        <h2 class="text-sm font-bold text-gray-800 mb-3"><i class="fas fa-headset text-pink-600 mr-1.5"></i>Serviços mais vendidos</h2>
-        <div class="space-y-2.5">
+    <section class="vd-card vdx-bloco">
+        <header class="vdx-cab">
+            <span class="vdx-cab-ic bg-pink-100 text-pink-700"><i class="fas fa-headset"></i></span>
+            <div><h2>Serviços mais vendidos</h2><p>pelo valor dos planos</p></div>
+        </header>
+        <div class="vdx-corpo !py-2">
             {% for s in top_servicos %}
-            <div class="flex items-center justify-between gap-3 text-sm"><span class="text-gray-700 truncate min-w-0">{{ s.servico }}</span>
-                <span class="text-right whitespace-nowrap"><span class="text-gray-400 text-xs">{{ s.n }}×</span>
-                <span class="font-semibold text-gray-900 ml-1.5 tabular">{{ s.total|brl }}</span></span></div>
+            <div class="vdx-lin"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ s.servico }}</span>
+                <span class="vdx-lin-val"><span class="text-gray-400 text-xs font-normal">{{ s.n }}×</span> {{ s.total|brl }}</span>
+                <div class="vd-barra"><span style="width: {{ s.fatia }}%; background:linear-gradient(90deg,#F472B6,#DB2777)"></span></div></div>
             {% empty %}<p class="text-sm text-gray-400 py-4 text-center">Nenhum serviço no filtro.</p>{% endfor %}
         </div>
-    </div>
+    </section>
     {% endif %}
 </div>
 
 {# ── Filtros ── #}
-<form method="get" class="vd-card p-4 mb-4" id="vdFiltros">
-    <div class="flex flex-wrap items-center gap-1.5">
-        <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mr-1">Período</span>
-        <button type="button" class="vd-chip !py-1 !px-3 text-xs" data-periodo="0">Hoje</button>
-        <button type="button" class="vd-chip !py-1 !px-3 text-xs" data-periodo="6">7 dias</button>
-        <button type="button" class="vd-chip !py-1 !px-3 text-xs" data-periodo="mes">Este mês</button>
-        <button type="button" class="vd-chip !py-1 !px-3 text-xs" data-periodo="29">30 dias</button>
-        <span class="flex-1"></span>
+<form method="get" class="vd-card vdx-bloco mb-4" id="vdFiltros">
+    <header class="vdx-cab flex-wrap">
+        <span class="vdx-cab-ic bg-violet-100 text-violet-700"><i class="fas fa-filter"></i></span>
+        <div><h2>Filtrar vendas</h2><p>período, busca e mais filtros</p></div>
+        <div class="vdx-cab-acao flex-wrap">
+            <div class="vdx-seg" aria-label="Período">
+                <button type="button" data-periodo="0">Hoje</button>
+                <button type="button" data-periodo="6">7 dias</button>
+                <button type="button" data-periodo="mes">Este mês</button>
+                <button type="button" data-periodo="29">30 dias</button>
+            </div>
+        </div>
+    </header>
+    <div class="vdx-corpo">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label class="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
             <input type="checkbox" name="fake" value="1" {% if filtros.fake == '1' %}checked{% endif %} class="rounded text-amber-500" onchange="this.form.submit()">
             <i class="fas fa-phone-slash text-amber-500"></i>Só número fictício
@@ -199,6 +269,7 @@
             <input type="checkbox" name="editado" value="1" {% if filtros.editado %}checked{% endif %} class="rounded text-sky-600" onchange="this.form.submit()">
             <i class="fas fa-pen-to-square text-sky-600"></i>Só valor editado
         </label>
+        <span class="flex-1"></span>
         <button type="button" class="vd-chip !py-1 !px-3 text-xs" id="vdMaisFiltros"><i class="fas fa-sliders"></i>Mais filtros</button>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3 {% if not filtros.loja and not filtros.vendedor and not filtros.servico and not filtros.comprovante %}hidden{% endif %}" id="vdFiltrosExtra">
@@ -228,36 +299,36 @@
         <div><label class="vd-rotulo">De</label><input type="date" name="date_from" value="{{ filtros.date_from }}" class="vd-campo"></div>
         <div><label class="vd-rotulo">Até</label><input type="date" name="date_to" value="{{ filtros.date_to }}" class="vd-campo"></div>
         <div class="flex items-end gap-2">
-            <button class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-semibold"><i class="fas fa-filter mr-1"></i>Filtrar</button>
+            <button class="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-semibold shadow-sm shadow-purple-600/30"><i class="fas fa-filter mr-1"></i>Filtrar</button>
             {% if filter_query_string %}<a href="{% url 'vendas:dashboard' %}" class="px-3 py-2.5 border border-gray-300 rounded-lg text-gray-500 hover:bg-gray-50" title="Limpar"><i class="fas fa-xmark"></i></a>{% endif %}
         </div>
+    </div>
     </div>
 </form>
 
 {# ── Lista ── #}
-<div class="vd-card overflow-hidden scroll-mt-24" id="vdLista">
-    <div class="px-4 sm:px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-2 flex-wrap">
-        <h2 class="text-sm font-bold text-gray-800"><i class="fas fa-list text-gray-400 mr-1.5"></i>Vendas{% if filtros.editado %} com valor final editado à mão{% endif %}</h2>
-        <span class="text-xs text-gray-400">{{ paginator.count }} registro{{ paginator.count|pluralize }}</span>
-    </div>
+<section class="vd-card overflow-hidden scroll-mt-24" id="vdLista">
+    <header class="vdx-cab">
+        <span class="vdx-cab-ic bg-gray-100 text-gray-500"><i class="fas fa-list"></i></span>
+        <div><h2>Vendas{% if filtros.editado %} com valor final editado à mão{% endif %}</h2><p>{{ paginator.count }} registro{{ paginator.count|pluralize }}{% if paginator.num_pages > 1 %} · página {{ vendas.number }} de {{ paginator.num_pages }}{% endif %}</p></div>
+    </header>
+    <div class="vdx-lista-cab" aria-hidden="true"><span></span><span>Venda e cliente</span><span>{% if vd_pode.rede_ver %}Loja, vendedor e itens{% else %}Itens{% endif %}</span><span class="text-right">Valor</span><span></span></div>
     <div class="divide-y divide-gray-100">
         {% for v in vendas %}
-        <a href="{% url 'vendas:venda_detail' v.pk %}" class="vd-entra flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-purple-50/40 group" style="animation-delay: {{ forloop.counter0 }}0ms">
+        <a href="{% url 'vendas:venda_detail' v.pk %}" class="vd-entra vdx-venda hover:bg-purple-50/40 group" style="animation-delay: {{ forloop.counter0 }}0ms">
             <span class="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-sm font-bold
                 {% if v.servicos.all and v.produtos.all %}bg-purple-100 text-purple-700{% elif v.servicos.all %}bg-pink-100 text-pink-700{% else %}bg-sky-100 text-sky-700{% endif %}">
                 <i class="fas {% if v.servicos.all and not v.produtos.all %}fa-headset{% elif v.produtos.all and not v.servicos.all %}fa-box{% else %}fa-layer-group{% endif %}"></i>
             </span>
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                     <span class="font-semibold text-gray-900">#{{ v.pk }}</span>
                     <span class="text-sm text-gray-700 truncate">{{ v.cliente_nome|default:"Sem cliente" }}</span>
                     {% if v.numero_fake %}<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 text-[10px] font-semibold"><i class="fas fa-phone-slash mr-0.5"></i>nº fictício</span>{% endif %}
                     {% if v.vivo_mais %}<span class="px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-700 text-[10px] font-semibold">Vivo+</span>{% endif %}
                 </div>
-                <p class="text-[11px] text-gray-500 mt-0.5 truncate">
-                    {{ v.data_venda|date:"d/m/Y H:i" }}
-                    {% if vd_pode.rede_ver %} · {{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} · {{ v.vendedor.full_name }}{% endif %}{% endif %}
-                    · {% for s in v.servicos.all %}{{ s.servico }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if v.servicos.all and v.produtos.all %} + {% endif %}{% with n=v.produtos.all|length %}{% if n %}{{ n }} produto{{ n|pluralize }}{% endif %}{% endwith %}
+                <p class="text-[11px] text-gray-500 mt-0.5 truncate"><i class="far fa-clock mr-0.5 text-gray-300"></i>{{ v.data_venda|date:"d/m/Y H:i" }}<span class="vdx-venda-so-cel">{% if vd_pode.rede_ver %} · {{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} · {{ v.vendedor.full_name }}{% endif %}{% endif %}
+                    · {% for s in v.servicos.all %}{{ s.servico }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if v.servicos.all and v.produtos.all %} + {% endif %}{% with n=v.produtos.all|length %}{% if n %}{{ n }} produto{{ n|pluralize }}{% endif %}{% endwith %}</span>
                 </p>
                 {% if filtros.editado %}{% for p in v.produtos.all %}{% if p.valor_editado and not p.d1_excluido %}{% with e=p.edicao_do_valor %}
                 <p class="mt-1.5 px-2.5 py-1.5 rounded-lg bg-sky-50 text-[12px] text-sky-900" data-editado="{{ p.pk }}">
@@ -267,12 +338,19 @@
                 </p>
                 {% endwith %}{% endif %}{% endfor %}{% endif %}
             </div>
+            <div class="vdx-venda-meio">
+                {% if vd_pode.rede_ver %}<p class="text-[12px] text-gray-700 truncate"><i class="fas fa-store text-gray-300 mr-1"></i>{{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} <span class="text-gray-400">·</span> {{ v.vendedor.full_name }}{% endif %}</p>{% endif %}
+                <div class="flex gap-1 mt-1 flex-wrap max-h-[1.4rem] overflow-hidden">
+                    {% for s in v.servicos.all|slice:":3" %}<span class="vdx-tag !bg-pink-50 !text-pink-700"><i class="fas fa-headset text-[9px]"></i>{{ s.servico }}</span>{% endfor %}
+                    {% with n=v.produtos.all|length %}{% if n %}<span class="vdx-tag !bg-sky-50 !text-sky-700"><i class="fas fa-box text-[9px]"></i>{{ n }} produto{{ n|pluralize }}</span>{% endif %}{% endwith %}
+                </div>
+            </div>
             <span class="text-right">
                 <span class="block font-semibold text-gray-900 tabular whitespace-nowrap">{{ v.total|brl }}</span>
                 {% if v.servicos.all %}<span class="block text-[11px] font-semibold text-pink-700 tabular whitespace-nowrap" title="Soma do valor dos planos (mensalidade, não é paga no balcão)"><i class="fas fa-headset mr-0.5"></i>{{ v.total_servicos|brl }}<span class="font-normal text-pink-500">/mês</span></span>{% endif %}
                 {% if v.forma_pagamento %}<span class="block text-[10px] text-gray-400">{{ v.get_forma_pagamento_display }}</span>{% endif %}
             </span>
-            <i class="fas fa-chevron-right text-gray-300 text-xs group-hover:text-purple-500 group-hover:translate-x-0.5 transition-transform hidden sm:block"></i>
+            <i class="fas fa-chevron-right text-gray-300 text-xs group-hover:text-purple-500 group-hover:translate-x-0.5 transition-transform hidden lg:block"></i>
         </a>
         {% empty %}
         <div class="px-5 py-14 text-center text-gray-400">
@@ -286,12 +364,12 @@
     <div class="px-4 sm:px-5 py-3 border-t border-gray-100 flex items-center justify-between gap-2 flex-wrap">
         <span class="text-xs text-gray-400">Página {{ vendas.number }} de {{ paginator.num_pages }}</span>
         <div class="flex gap-1">
-            {% if vendas.has_previous %}<a href="?{{ filter_query_string }}&page={{ vendas.previous_page_number }}" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Anterior</a>{% endif %}
-            {% if vendas.has_next %}<a href="?{{ filter_query_string }}&page={{ vendas.next_page_number }}" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Próxima</a>{% endif %}
+            {% if vendas.has_previous %}<a href="?{{ filter_query_string }}&page={{ vendas.previous_page_number }}" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50"><i class="fas fa-chevron-left text-[10px] mr-1"></i>Anterior</a>{% endif %}
+            {% if vendas.has_next %}<a href="?{{ filter_query_string }}&page={{ vendas.next_page_number }}" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50">Próxima<i class="fas fa-chevron-right text-[10px] ml-1"></i></a>{% endif %}
         </div>
     </div>
     {% endif %}
-</div>
+</section>
 
 <script>
 (function () {
@@ -299,8 +377,8 @@
     const dica = document.getElementById('vdDica');
     const padrao = dica.textContent;
     document.querySelectorAll('#vdGrafico .vd-coluna').forEach(function (c) {
-        c.addEventListener('mouseenter', function () { dica.textContent = c.dataset.dica; dica.classList.add('text-purple-700', 'font-semibold'); });
-        c.addEventListener('mouseleave', function () { dica.textContent = padrao; dica.classList.remove('text-purple-700', 'font-semibold'); });
+        c.addEventListener('mouseenter', function () { dica.textContent = c.dataset.dica; dica.classList.add('vdx-dica-ativa'); });
+        c.addEventListener('mouseleave', function () { dica.textContent = padrao; dica.classList.remove('vdx-dica-ativa'); });
         c.addEventListener('click', function () {
             const f = document.getElementById('vdFiltros');
             f.date_from.value = c.dataset.dia; f.date_to.value = c.dataset.dia; f.submit();

@@ -138,9 +138,13 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
   {% empty %}<div class="vazio">Nada para mostrar.</div>{% endfor %}
 </section>
 {% elif b.tipo == 'donuts' %}
-<section class="pn-bloco pn-donuts"><div class="pn-tit">{{ b.titulo }}</div>{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
+<section class="pn-bloco pn-donuts">
+  <div class="pn-tit-lin"><div class="pn-tit">{{ b.titulo_tela|default:b.titulo }}</div>{% if b.selo %}<span class="pn-selo-bloco">{{ b.selo }}</span>{% endif %}</div>{% if b.sub %}<div class="pn-sub">{{ b.sub }}</div>{% endif %}
   <div class="pn-donuts-grade">{% for d in b.itens %}
-    <div class="pn-donut-it"><div class="pn-donut pequeno {{ d.cor }}" style="--g: {{ d.graus }}deg"><div><b>{{ d.txt }}</b></div></div><span>{{ d.rot }}</span><small>{{ d.sub }}</small></div>
+    {% if d.ancora %}<a class="pn-donut-it {{ d.cor }}" href="#{{ d.ancora }}" style="--i: {{ forloop.counter0 }}">{% else %}<div class="pn-donut-it {{ d.cor }}" style="--i: {{ forloop.counter0 }}">{% endif %}
+      <div class="pn-donut pequeno {{ d.cor }}" style="--g: {{ d.graus }}deg"><div><b>{{ d.txt }}</b></div></div><span>{{ d.rot }}</span>
+      {% if d.real %}<strong class="pn-donut-real">{{ d.real }}</strong><small>de {{ d.meta }}</small>{% else %}<small>{{ d.sub }}</small>{% endif %}
+    {% if d.ancora %}</a>{% else %}</div>{% endif %}
   {% endfor %}</div>
 </section>
 {% elif b.tipo == 'aviso' %}
