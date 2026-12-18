@@ -188,6 +188,7 @@
 
                 <div class="flex justify-end"><button type="button" id="vdAddServico" class="hidden px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"><i class="fas fa-plus mr-1"></i>Adicionar serviço</button></div>
                 <div id="vdServicos" class="space-y-2"></div>
+                <div id="vdChipPagto" class="hidden vd-entra rounded-xl border border-amber-200 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-3" role="status"></div>
             </div>
         </div>
     </section>
@@ -558,7 +559,7 @@
         p.regra = !p.grupo ? 'escolha o grupo do plano' : (v ? p.grupo + ' · ' + rotuloCond(p.condicao) : 'sem valor nessa condição');
         p.valor_final = null;
     }
-    function adicionarProduto(r, bundle) {
+    function novoProduto(r) {
         const p = {preco_id: r.id, nome: r.nome, sku: r.sku || '', skus: r.skus || [], categoria: r.categoria, categoria_slv: r.categoria_slv, regra: r.regra,
             tipo: r.tipo, portfolio: r.portfolio,
             valor_sugerido: r.valor_sugerido ? Number(r.valor_sugerido) : null, sem_valor: !r.valor_sugerido, imei: '', prateleira_infinita: false,
@@ -569,6 +570,10 @@
             tabela: r.grupos && r.grupos.length ? r.tabela : null, grupos: r.grupos || [], condicoes: r.condicoes || {},
             grupo: r.grupo_padrao || '', condicao: condPadrao()};
         aplicarTabela(p);
+        return p;
+    }
+    function adicionarProduto(r, bundle) {
+        const p = novoProduto(r);
         if (bundle) {
             // Preço fechado da campanha: não depende do plano, da condição nem do Vivo+.
             p.bundle = bundle; p.tabela = null; p.valor_tabela = p.valor_sugerido;
@@ -693,6 +698,13 @@
         const final = p.valor_final !== null ? p.valor_final : calc;
         return {rv: rv, ra: ra, ras: ras, desc: desc, calc: calc, final: final, editado: p.valor_final !== null && p.valor_final !== calc};
     }
+    // Chip que veio do "Vendeu CHIP": o serial é o ICCID, obrigatório (a mesma regra do servidor).
+    function iccidDoItem(p, i) {
+        const erro = erroIccid(p.imei, p);
+        return '<div class="col-span-2"><label class="vd-rotulo" for="vdIccidItem' + i + '">ICCID *</label>' +
+            '<input id="vdIccidItem' + i + '" class="vd-campo tabular' + (erro ? ' vd-erro' : '') + '" data-campo="imei" value="' + esc(p.imei) + '" inputmode="numeric" maxlength="26" autocomplete="off" placeholder="8955…">' +
+            '<p class="vd-ajuda" data-iccid-aviso="' + i + '">' + avisoIccid(p.imei, erro) + '</p></div>';
+    }
     function desenharProdutos() {
         $('vdNProd').textContent = estado.produtos.length;
         $('vdPagamento').classList.toggle('hidden', !estado.produtos.length);
@@ -719,11 +731,11 @@
                 '<div class="col-span-2"><label class="vd-rotulo">Valor de Produto (R$)' + (p.sem_valor ? ' *' : '') + '</label><input class="vd-campo tabular text-right' + (p.sem_valor && !p.valor_sugerido ? ' vd-erro' : '') + '" data-campo="valor_sugerido" inputmode="decimal" value="' + moeda(p.valor_sugerido) + '"' + ((p.tabela && p.valor_sugerido) || p.bundle ? ' readonly title="' + (p.bundle ? 'Preço do bundle' : 'Valor da tabela') + ' — ajuste o valor final no resumo"' : '') + '>' +
                   '<p class="vd-ajuda">' + esc(p.regra || '') + (p.sem_valor ? ' — informe o valor' : '') +
                   (p.bundle ? ' · <button type="button" class="text-purple-700 hover:underline" data-sem-bundle="' + i + '">vender sem o bundle</button>' : '') + '</p></div>' +
-                '<div class="col-span-2"><label class="vd-rotulo">' + (aparelho ? (p.prateleira_infinita ? 'IMEI (opcional)' : 'IMEI *') : (p.exige_serial && !p.prateleira_infinita ? 'Serial *' : (p.exige_serial ? 'Serial (opcional)' : 'Serial (se houver)'))) + '</label>' +
+                (p.chip ? iccidDoItem(p, i) : '<div class="col-span-2"><label class="vd-rotulo">' + (aparelho ? (p.prateleira_infinita ? 'IMEI (opcional)' : 'IMEI *') : (p.exige_serial && !p.prateleira_infinita ? 'Serial *' : (p.exige_serial ? 'Serial (opcional)' : 'Serial (se houver)'))) + '</label>' +
                   '<input class="vd-campo tabular' + ((aparelho && p.imei && imeiComErro(p)) || (p.exige_serial && !p.prateleira_infinita && p.serial_tocado && !p.imei) ? ' vd-erro' : '') + '" data-campo="imei" value="' + esc(p.imei) + '"' +
                   (aparelho ? ' inputmode="numeric" maxlength="15" autocomplete="off" placeholder="15 números"' : ' maxlength="60" autocomplete="off" placeholder="' + (p.exige_serial && !p.prateleira_infinita ? 'obrigatório para este produto' : 'opcional') + '"') + '>' +
                   (aparelho ? '<p class="vd-ajuda" data-imei-aviso="' + i + '">' + avisoImei(p) + '</p>' : (p.exige_serial ? '<p class="vd-ajuda">' + (p.prateleira_infinita ? 'Prateleira infinita: o serial fica para depois.' : 'Na caixa ou na etiqueta do produto. Prateleira infinita? Marque abaixo.') + '</p>' : '')) + '</div>' +
-                '<label class="col-span-2 sm:col-span-4 flex items-center gap-2 text-sm text-gray-700 cursor-pointer"><input type="checkbox" class="rounded text-purple-600" data-campo="prateleira_infinita"' + (p.prateleira_infinita ? ' checked' : '') + '>Prateleira infinita <span class="text-xs text-gray-500">(o produto ainda não está na loja: libera o ' + (aparelho ? 'IMEI' : 'serial') + ')</span></label>' +
+                '<label class="col-span-2 sm:col-span-4 flex items-center gap-2 text-sm text-gray-700 cursor-pointer"><input type="checkbox" class="rounded text-purple-600" data-campo="prateleira_infinita"' + (p.prateleira_infinita ? ' checked' : '') + '>Prateleira infinita <span class="text-xs text-gray-500">(o produto ainda não está na loja: libera o ' + (aparelho ? 'IMEI' : 'serial') + ')</span></label>') +
               '</div>' +
               (aparelho ? '<div class="rounded-lg bg-gray-50 p-3 space-y-2"><div class="flex items-center gap-2 flex-wrap text-sm"><span class="text-gray-600 font-medium">Houve Renova?</span>' +
                 '<button type="button" class="vd-chip !py-1 !px-3 text-xs' + (p.renova ? '' : ' vd-ativo') + '" data-renova="0">Não</button>' +
@@ -755,7 +767,7 @@
         const caixa = e.target.closest('[data-p]'); if (!caixa) return;
         const p = estado.produtos[Number(caixa.dataset.p)];
         const rem = e.target.closest('[data-remover]');
-        if (rem) { estado.produtos.splice(Number(rem.dataset.remover), 1); desenharProdutos(); recalcular(); return; }
+        if (rem) { estado.produtos.splice(Number(rem.dataset.remover), 1); desenharProdutos(); if (p.chip) desenharServicos(); recalcular(); return; }
         if (e.target.closest('[data-sem-bundle]')) {
             p.bundle = null; p.valor_sugerido = p.valor_tabela != null ? p.valor_tabela : null; p.sem_valor = !p.valor_sugerido;
             p.regra = p.sem_valor ? 'informe o valor' : 'tabela'; p.valor_final = null;
@@ -769,9 +781,13 @@
         const p = estado.produtos[Number(caixa.dataset.p)];
         if (e.target.type === 'checkbox') { p[campo] = e.target.checked; desenharProdutos(); }
         else if (campo === 'imei') {
-            p.imei = p.categoria_slv === 'aparelho' ? e.target.value.replace(/\D/g, '').slice(0, 15) : e.target.value.trim();
+            p.imei = p.chip ? so(e.target.value).slice(0, 20) : (p.categoria_slv === 'aparelho' ? e.target.value.replace(/\D/g, '').slice(0, 15) : e.target.value.trim());
             e.target.value = p.imei;
-            if (p.categoria_slv !== 'aparelho') { p.serial_tocado = true; e.target.classList.toggle('vd-erro', p.exige_serial && !p.imei); }
+            if (p.chip) {
+                const erro = erroIccid(p.imei, p);
+                e.target.classList.toggle('vd-erro', !!erro); caixa.querySelector('[data-iccid-aviso]').innerHTML = avisoIccid(p.imei, erro);
+            }
+            else if (p.categoria_slv !== 'aparelho') { p.serial_tocado = true; e.target.classList.toggle('vd-erro', p.exige_serial && !p.imei); }
             // Atualiza o aviso de todos os aparelhos (um IMEI repetido marca os dois) sem redesenhar a tela.
             estado.produtos.forEach(function (o, j) {
                 const aviso = document.querySelector('[data-imei-aviso="' + j + '"]'); if (aviso) aviso.innerHTML = avisoImei(o);
@@ -844,6 +860,7 @@
         }).join('');
         desenharSaldo();
         desenharDescontoPix();
+        desenharPagamentoDoChip();
     }
     function temPix() { return estado.pagamentos.some(function (pg) { return pg.forma === 'PIX'; }); }
     function descontoPix() { return temPix() ? (estado.desconto_pix || 0) : 0; }
@@ -1036,6 +1053,101 @@
         bloco.classList.toggle('hidden', !fibra);
         if (!fibra) bloco.querySelectorAll('input').forEach(function (i) { i.value = ''; });
     }
+    // "Vendeu CHIP" (18/12/2026): a quantidade abre os campos de ICCID; ao adicionar o serviço, cada chip entra em
+    // Produtos como um Sim Card 5g (preço da tabela), com o ICCID dele. O que foi digitado fica ao trocar o tipo de serviço.
+    const CHIP = SLV.chip, CHIP_MAX = 50;
+    const chip = {vendeu: false, qtd: 1, iccids: []};
+    let nServico = 0;
+    function chipsDigitados() {
+        return chip.vendeu ? Array.from({length: chip.qtd}, function (_, i) { return chip.iccids[i] || ''; }) : [];
+    }
+    // ``dono``: o item de Produtos ou a posição do campo que está sendo conferido (não conta como repetido).
+    function erroIccid(v, dono) {
+        if (!/^89\d{17,18}$/.test(v || '')) return v ? 'Confira: são 19 ou 20 números começando por 89 (' + v.length + ' digitados).' : 'Informe o ICCID.';
+        const repetido = estado.produtos.some(function (p) { return p !== dono && p.imei === v; }) ||
+            (typeof dono === 'number' && chipsDigitados().some(function (c, i) { return i !== dono && c === v; }));
+        return repetido ? 'Este ICCID já está em outro chip da venda.' : '';
+    }
+    function avisoIccid(v, erro) {
+        if (!v) return '19 ou 20 números, começando por 89.';
+        return erro ? '<span class="text-red-600">' + esc(erro) + '</span>' : '<span class="text-emerald-600"><i class="fas fa-check"></i> ICCID ok</span>';
+    }
+    function campoChip() {
+        return '<div class="rounded-lg border border-violet-100 bg-violet-50/50 p-3 space-y-3">' +
+            '<label class="flex items-center gap-2 text-sm font-medium text-gray-800 ' + (CHIP ? 'cursor-pointer' : 'opacity-60') + '"><input type="checkbox" class="rounded" data-chip-vendeu' + (chip.vendeu ? ' checked' : '') + (CHIP ? '' : ' disabled') + '> <i class="fas fa-sim-card text-violet-600"></i> Vendeu CHIP</label>' +
+            (CHIP ? '' : '<p class="text-xs text-amber-700">O produto "Sim Card 5g" não está ativo na tabela de preços. Fale com o administrador.</p>') +
+            '<div class="space-y-3' + (chip.vendeu ? '' : ' hidden') + '" data-chip-campos>' +
+            '<div class="flex flex-wrap items-end gap-3"><div class="w-28"><label class="vd-rotulo" for="vdChipQtd">Quantidade *</label>' +
+            '<input id="vdChipQtd" type="number" min="1" max="' + CHIP_MAX + '" step="1" inputmode="numeric" class="vd-campo tabular text-center font-semibold" value="' + chip.qtd + '"></div>' +
+            '<p class="text-sm text-gray-700 pb-2 tabular" id="vdChipTotal" aria-live="polite"></p></div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="vdChipIccids"></div></div></div>';
+    }
+    function desenharIccids() {
+        const caixa = $('vdChipIccids'); if (!caixa || !CHIP) return;
+        caixa.innerHTML = chipsDigitados().map(function (c, i) {
+            return '<div><label class="vd-rotulo" for="vdIccid' + i + '">ICCID' + (chip.qtd > 1 ? ' do chip ' + (i + 1) : '') + ' *</label>' +
+                '<input id="vdIccid' + i + '" class="vd-campo tabular" data-iccid="' + i + '" inputmode="numeric" maxlength="26" autocomplete="off" placeholder="8955…" value="' + esc(c) + '">' +
+                '<p class="vd-ajuda"></p></div>';
+        }).join('');
+        conferirIccids();
+        $('vdChipTotal').innerHTML = chip.qtd + ' × ' + esc(CHIP.nome) + ' de ' + brl(CHIP.valor_sugerido) + ' = <strong class="whitespace-nowrap">' + brl(chip.qtd * Number(CHIP.valor_sugerido)) + '</strong>' +
+            '<span class="block text-xs text-gray-500">Entra em Produtos quando você adicionar o serviço.</span>';
+    }
+    // Só os avisos, sem redesenhar: o repetido marca os dois campos e o foco fica onde está.
+    function conferirIccids(cobrar) {
+        document.querySelectorAll('#vdChipIccids [data-iccid]').forEach(function (el) {
+            const i = Number(el.dataset.iccid), v = chip.iccids[i] || '', erro = erroIccid(v, i);
+            el.classList.toggle('vd-erro', !!erro && (!!cobrar || !!v)); el.parentNode.querySelector('.vd-ajuda').innerHTML = avisoIccid(v, erro);
+        });
+    }
+    $('vdCamposServico').addEventListener('change', function (e) {
+        if (e.target.matches('[data-chip-vendeu]')) {
+            chip.vendeu = e.target.checked;
+            // Troca de SimCard: o ICCID já digitado no serviço é o do primeiro chip.
+            const daTroca = this.querySelector('[data-f=serial]');
+            if (chip.vendeu && !chip.iccids[0] && daTroca) chip.iccids[0] = so(daTroca.value).slice(0, 20);
+            this.querySelector('[data-chip-campos]').classList.toggle('hidden', !chip.vendeu);
+            desenharIccids();
+            if (chip.vendeu) { $('vdChipQtd').focus(); $('vdChipQtd').select(); }
+        }
+        if (e.target.id === 'vdChipQtd') e.target.value = chip.qtd;
+        if (e.target.matches('[data-f=serial]') && chip.vendeu && !chip.iccids[0]) { chip.iccids[0] = so(e.target.value).slice(0, 20); desenharIccids(); }
+    });
+    $('vdCamposServico').addEventListener('input', function (e) {
+        if (e.target.id === 'vdChipQtd') {
+            const n = parseInt(so(e.target.value), 10);
+            if (!n) return;                                   // apagou para digitar outra: os campos ficam
+            if (n > CHIP_MAX) e.target.value = CHIP_MAX;
+            chip.qtd = Math.min(n, CHIP_MAX); desenharIccids();
+        }
+        if (e.target.dataset.iccid !== undefined) {
+            const v = so(e.target.value).slice(0, 20);
+            chip.iccids[Number(e.target.dataset.iccid)] = v; e.target.value = v; conferirIccids();
+        }
+    });
+    // O leitor de código de barras termina com Enter: vai para o próximo ICCID e, no último, para o botão.
+    $('vdCamposServico').addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || (e.target.id !== 'vdChipQtd' && e.target.dataset.iccid === undefined)) return;
+        e.preventDefault();
+        const proximo = $('vdIccid' + (e.target.id === 'vdChipQtd' ? 0 : Number(e.target.dataset.iccid) + 1));
+        (proximo || $('vdAddServico')).focus();
+    });
+    function venderChips(s, iccids) {
+        iccids.forEach(function (c) { estado.produtos.push(Object.assign(novoProduto(CHIP), {imei: c, chip: true, chip_de: s.uid})); });
+        Object.assign(chip, {vendeu: false, qtd: 1, iccids: []});
+        if (iccids.length) desenharProdutos();
+    }
+    function desenharPagamentoDoChip() {
+        const qtd = estado.produtos.filter(function (p) { return p.chip; }).length, caixa = $('vdChipPagto');
+        const falta = qtd > 0 && estado.pagamentos.some(function (pg) { return !pg.forma; });
+        caixa.classList.toggle('hidden', !falta);
+        caixa.innerHTML = falta ? '<p class="text-sm text-amber-800"><i class="fas fa-credit-card mr-1.5"></i>Falta a forma de pagamento ' + (qtd === 1 ? 'do chip' : 'dos ' + qtd + ' chips') + '.</p>' +
+            '<button type="button" class="px-3 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold" data-ir-pagamento>Escolher o pagamento</button>' : '';
+    }
+    $('vdChipPagto').addEventListener('click', function (e) {
+        if (!e.target.closest('[data-ir-pagamento]')) return;
+        document.querySelector('[data-aba=produtos]').click(); $('vdPagamento').scrollIntoView({behavior: 'smooth', block: 'center'});
+    });
     function desenharCamposServico() {
         const t = $('vdTipoServico').value, c = $('vdCamposServico');
         // [IU001] trocar o serviço limpa os campos dependentes.
@@ -1063,7 +1175,9 @@
         if (t === 'TROCA_NUMERO') html = '<p class="text-xs text-gray-500">Número atual: <strong class="tabular">' + esc(mascaraTel(estado.linhas[0] || '')) + '</strong></p>' +
             '<div class="max-w-xs"><label class="vd-rotulo">Número novo *</label><input class="vd-campo tabular" data-f="numero_novo" inputmode="tel" maxlength="16" placeholder="(27) 99999-0000"></div>';
         if (html.indexOf('data-sel="novo"') !== -1) html += campoOrdemFibra();
+        if (t) html += campoChip();
         c.innerHTML = html;
+        desenharIccids();
         mostrarOrdemFibra();
         $('vdAddServico').classList.toggle('hidden', !t);
         c.querySelectorAll('[data-f=titular_cpf]').forEach(function (el) { el.addEventListener('input', function () { el.value = mascaraCpf(el.value); }); });
@@ -1127,6 +1241,9 @@
         if (t === 'TROCA_TITULARIDADE' && !s.novo_titular_nome) erro.push('Informe o nome do novo titular.');
         if (t === 'TROCA_NUMERO' && !telValido(s.numero_novo)) erro.push('Número novo: DDD + número.');
         if (!estado.linhas.length) erro.push('Informe a linha do cliente.');
+        s.iccids = chipsDigitados();
+        const semIccid = s.iccids.filter(function (v, i) { return erroIccid(v, i); }).length;
+        if (semIccid) { erro.push(s.iccids.length === 1 ? 'Vendeu CHIP: confira o ICCID.' : 'Vendeu CHIP: confira o ICCID de ' + semIccid + ' dos ' + s.iccids.length + ' chips.'); conferirIccids(true); }
         let caixaErro = c.querySelector('.vd-erro-servico');
         if (caixaErro) caixaErro.remove();
         if (erro.length) { c.insertAdjacentHTML('beforeend', '<p class="vd-erro-servico text-sm text-red-600">' + erro.map(esc).join('<br>') + '</p>'); return; }
@@ -1155,23 +1272,31 @@
         if (s.portabilidade) s.descricao += ' · portabilidade (' + ((OPERADORAS.find(function (o) { return o[0] === s.operadora_origem; }) || [0, ''])[1]) + ')';
         if (s.sem_plano) s.descricao += ' · antes: cliente sem plano';
         if (s.plano_fora) s.descricao += ' · antes: ' + s.plano_fora.nome + ' (fora do portfólio)';
+        s.uid = ++nServico;
         estado.servicos.push(s);
+        venderChips(s, s.iccids || []); delete s.iccids;
         $('vdTipoServico').value = ''; desenharCamposServico(); desenharServicos(); recalcular();
     }
     function deltaDe(s) { return s.plano_id ? Math.round((s.valor - (s.valor_anterior || 0)) * 100) / 100 : null; }
     function desenharServicos() {
         $('vdNServ').textContent = estado.servicos.length;
         $('vdServicos').innerHTML = estado.servicos.map(function (s, i) {
-            const d = deltaDe(s);
+            const d = deltaDe(s), chips = estado.produtos.filter(function (p) { return p.chip && p.chip_de === s.uid; }).length;
             return '<div class="vd-entra flex items-center gap-3 rounded-xl border border-gray-200 p-3"><span class="w-9 h-9 rounded-lg bg-pink-100 text-pink-700 flex items-center justify-center shrink-0"><i class="fas fa-headset"></i></span>' +
                 '<div class="min-w-0 flex-1"><p class="text-sm font-semibold text-gray-900">' + esc(s.rotulo) + '</p><p class="text-[11px] text-gray-500 truncate">' + esc(s.descricao) +
-                (s.ativacao_confirmada ? ' · <span class="text-emerald-600"><i class="fas fa-check"></i> ativação confirmada</span>' : '') + '</p></div>' +
+                (s.ativacao_confirmada ? ' · <span class="text-emerald-600"><i class="fas fa-check"></i> ativação confirmada</span>' : '') + '</p>' +
+                (chips ? '<p class="text-[11px] font-semibold text-violet-700"><i class="fas fa-sim-card mr-1"></i>' + chips + ' × ' + esc(CHIP.nome) + ' em Produtos</p>' : '') + '</div>' +
                 '<div class="text-right whitespace-nowrap"><p class="text-sm font-semibold tabular">' + brl(s.valor) + '</p>' +
                 (d !== null ? '<p class="text-[11px] ' + (d < 0 ? 'text-red-600' : 'text-emerald-600') + '">Δ ' + brl(d) + '</p>' : '') + '</div>' +
                 '<button type="button" class="text-gray-400 hover:text-red-600" data-remover-servico="' + i + '"><i class="fas fa-trash"></i></button></div>';
         }).join('');
     }
-    $('vdServicos').addEventListener('click', function (e) { const b = e.target.closest('[data-remover-servico]'); if (b) { estado.servicos.splice(Number(b.dataset.removerServico), 1); desenharServicos(); recalcular(); } });
+    $('vdServicos').addEventListener('click', function (e) { const b = e.target.closest('[data-remover-servico]'); if (!b) return;
+        // Os chips que entraram com o serviço saem com ele.
+        const s = estado.servicos.splice(Number(b.dataset.removerServico), 1)[0], antes = estado.produtos.length;
+        estado.produtos = estado.produtos.filter(function (p) { return !p.chip || p.chip_de !== s.uid; });
+        if (estado.produtos.length !== antes) desenharProdutos();
+        desenharServicos(); recalcular(); });
 
     // ── Resumo ([Venda de produtos.RF005], [Desempenho.NF002]) ────────
     function recalcular() {
@@ -1182,7 +1307,7 @@
             totProd += c.final; totDesc += c.rv + c.ra + c.ras + c.desc;
             linhasResumo.push('<div class="rounded-lg border ' + (c.editado ? 'border-amber-300 bg-amber-50' : 'border-gray-100') + ' p-2.5">' +
                 '<div class="flex justify-between gap-2"><span class="min-w-0"><span class="block text-gray-800 font-medium truncate">' + esc(p.nome) + '</span>' +
-                (p.imei ? '<span class="block text-[10px] text-gray-500 tabular">' + (p.categoria_slv === 'aparelho' ? 'IMEI ' : 'Serial ') + esc(p.imei) + '</span>' : '') + '</span>' +
+                (p.imei ? '<span class="block text-[10px] text-gray-500 tabular">' + (p.categoria_slv === 'aparelho' ? 'IMEI ' : (p.chip ? 'ICCID ' : 'Serial ')) + esc(p.imei) + '</span>' : '') + '</span>' +
                 (p.prateleira_infinita ? '<span class="text-[10px] px-1.5 rounded bg-sky-100 text-sky-700 whitespace-nowrap self-start">prateleira infinita</span>' : '') + '</div>' +
                 '<div class="text-[11px] text-gray-500 mt-1 space-y-0.5"><div class="flex justify-between"><span>Valor de produto</span><span class="tabular">' + brl(p.valor_sugerido) + '</span></div>' +
                 (c.rv ? '<div class="flex justify-between"><span>Renova Vini</span><span class="tabular text-emerald-600">− ' + brl(c.rv) + '</span></div>' : '') +
@@ -1210,7 +1335,7 @@
         $('vdDescontoPixValor').classList.toggle('vd-erro', descInvalido);
         $('vdDescontoPixInfo').textContent = descInvalido ? 'O desconto não pode chegar ao total da venda.' : (descPix && totProd ? String(Math.round(descPix / totProd * 1000) / 10).replace('.', ',') + '% do total · o cliente paga ' + brl(totFinal) : '');
         $('vdTotal').textContent = brl(totFinal); $('vdTotalMovel').textContent = brl(totFinal);
-        estado.total = totFinal; estado.pronto = true; desenharSaldo();
+        estado.total = totFinal; estado.pronto = true; desenharSaldo(); desenharPagamentoDoChip();
         const temItens = estado.produtos.length || estado.servicos.length;
         $('vdConfirmar').disabled = !(estado.confirmado && temItens);
         if (estado.confirmado && temItens) { $('numItens').classList.add('vd-feito'); $('numItens').innerHTML = '<i class="fas fa-check"></i>'; }
@@ -1240,7 +1365,7 @@
             plano_anterior: {id: planoAtual.id, segmentacao: planoAtual.segmentacao, nome: planoAtual.nome,
                              valor: planoAtual.valor === null ? '' : moeda(planoAtual.valor)},
             produtos: estado.produtos.map(function (p) { const c = calcItem(p); return {
-                preco_id: p.preco_id, nome: p.nome, sku: p.sku || '', imei: p.imei, prateleira_infinita: p.prateleira_infinita,
+                preco_id: p.preco_id, nome: p.nome, sku: p.sku || '', imei: p.imei, prateleira_infinita: p.prateleira_infinita, chip: !!p.chip,
                 grupamento: p.grupo || '', condicao: p.condicao || '', valor_sugerido: p.valor_sugerido,
                 renova_vini: p.renova && p.renova_vini, renova_vini_valor: p.renova_vini_valor, renova_codigo: p.renova_codigo,
                 renova_alied: p.renova && p.renova_alied, renova_alied_valor: p.renova_alied_valor, renova_alied_pedido: p.renova_alied_pedido,

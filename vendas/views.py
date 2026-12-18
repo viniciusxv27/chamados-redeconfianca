@@ -623,6 +623,7 @@ def _venda_form_context(request):
               for p in Plano.objects.filter(ativo=True)]
     adicionais = [{'id': a.id, 'tipo': a.tipo, 'nome': a.nome, 'valor': str(a.valor)}
                   for a in ServicoAdicional.objects.filter(ativo=True)]
+    chip = slv.produto_do_chip()
     rede = pode(request.user, 'vendas.lancar_outros')
     vendedores = (User.objects.filter(is_active=True).order_by('first_name', 'last_name') if rede
                   else vendedores_da_equipe(request.user))
@@ -641,6 +642,8 @@ def _venda_form_context(request):
             'planos': planos, 'adicionais': adicionais,
             'segmentacoes': SEGMENTACOES, 'tipos_servico': VendaServico.TIPOS,
             'vivo_mais': str(ConfiguracaoVendas.atual().vivo_mais_percentual),
+            # "Vendeu CHIP" no serviço: o Sim Card 5g como a busca de produtos o devolve (None = não está na tabela).
+            'chip': item_json(chip, '', '', '', slv.categorias_com_serial()) if chip else None,
         },
     }
 

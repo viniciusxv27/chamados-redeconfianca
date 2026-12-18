@@ -162,6 +162,22 @@ def categorias_com_serial():
     return {_chave_categoria(c) for c in escolhidas}
 
 
+# "Vendeu CHIP" no lançamento do serviço (18/12/2026): cada ICCID vira um item deste produto na mesma venda.
+NOME_DO_CHIP = 'sim card 5g'
+
+
+def produto_do_chip():
+    """O "Sim Card 5g" ativo da tabela (cadastrado à mão: a importação da planilha não mexe nele) ou None."""
+    from .models import ItemPreco
+    return next((i for i in ItemPreco.objects.filter(ativo=True, nome__icontains='sim').order_by('-pk')
+                 if _chave_categoria(i.nome) == NOME_DO_CHIP), None)
+
+
+def iccid_valido(digitos):
+    """O ICCID do SimCard: 19 ou 20 números começando por 89."""
+    return bool(re.fullmatch(r'89\d{17,18}', digitos or ''))
+
+
 def skus_do_item(item):
     """As variantes do produto ([{'sku', 'cor'}]) lidas da aba PRODUTOS. Pode vir vazia."""
     extra = item.extra if isinstance(getattr(item, 'extra', None), dict) else {}
@@ -611,6 +627,21 @@ def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_v
             if ja:
                 erros.append(f'{nome}: o IMEI {serial} já foi vendido na venda #{ja.venda_id} '
                              f'({timezone.localtime(ja.venda.data_venda):%d/%m/%Y}).')
+    elif p.get('chip'):
+        # "Vendeu CHIP" no serviço: o ICCID é obrigatório e cada chip sai uma vez só.
+        serial = so_digitos(serial)
+        prateleira = False
+        if not iccid_valido(serial):
+            erros.append(f'{nome}: informe o ICCID do chip — 19 ou 20 números começando por 89.')
+        elif serial in imeis_da_venda:
+            erros.append(f'{nome}: o ICCID {serial} está repetido nesta venda (cada chip tem o seu).')
+        else:
+            imeis_da_venda[serial] = nome
+            ja = (VendaProduto.objects.filter(serial=serial).exclude(pk__in=ignorar_produtos or ())
+                  .select_related('venda').first())
+            if ja:
+                erros.append(f'{nome}: o ICCID {serial} já foi vendido na venda #{ja.venda_id} '
+                             f'({timezone.localtime(ja.venda.data_venda):%d/%m/%Y}).')
     elif not serial and not prateleira and exige_serial(item, com_serial):
         erros.append(f'{nome}: informe o serial do produto (está na caixa ou na etiqueta) '
                      'ou marque Prateleira infinita.')
@@ -852,7 +883,7 @@ def registrar_venda(dados, usuario, loja, vendedor=None, exige_instalacao=True):
             serial = so_digitos(s.get('serial'))
             # [Apêndice A, item 9] O estoque de SimCard da loja ainda não está no portal:
             # confere o formato do ICCID (19–20 dígitos, começando por 89).
-            if not re.fullmatch(r'89\d{17,18}', serial):
+            if not iccid_valido(serial):
                 erros.append('Troca de SimCard: informe o serial (ICCID) do SimCard — 19 ou 20 números começando por 89.')
             reg['serial'] = serial
         if tipo in ('SEGURO', 'SVA'):
