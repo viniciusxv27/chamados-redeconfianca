@@ -460,9 +460,10 @@ def ferias_equipe(request):
         raise PermissionDenied('Apenas administradores veem as férias de toda a equipe.')
     escolhido = request.query_params.get('setor') or ''
     saida = {'erro': None, 'setor': escolhido, 'setores': [], 'linhas': [], 'total_pessoas': 0,
-             'em_gozo': 0, 'vencidas': 0, 'vencendo': 0, 'programadas': 0}
+             'em_gozo': 0, 'vencidas': 0, 'vencendo': 0, 'programadas': 0, 'fonte': 'tangerino'}
     try:
-        panorama = ferias_svc.panorama_da_empresa()
+        panorama = ferias_svc.panorama_da_empresa()   # planilha do DP quando importada (18/12/2026)
+        saida['fonte'] = panorama.get('fonte') or 'tangerino'
         linhas, opcoes = _aplicar_filtro_setor(panorama['linhas'], escolhido)
     except TangerinoError as exc:
         saida['erro'] = str(exc)

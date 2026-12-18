@@ -321,7 +321,9 @@ def _ler_ferias(user, args):
     if _sim(args.get('equipe')):
         if not _e_gestor(user):
             raise Invalido('As férias da equipe são só para quem administra o ponto. Aqui vão só as suas.')
-        _integracao()
+        from tangerino.ferias_planilha import importacao_atual
+        if not importacao_atual():           # com a planilha do DP importada, não depende do Tangerino
+            _integracao()
         try:
             p = ferias_svc.panorama_da_empresa()
         except TangerinoError as exc:
@@ -345,6 +347,9 @@ def _ler_ferias(user, args):
         vencendo = [l for l in linhas_p if l['situacao']['vencendo']]
         programadas = [l for l in linhas_p if l['situacao']['programadas']]
         linhas = [f'Férias da equipe — {len(linhas_p)} pessoa(s) (hoje {timezone.localdate():%d/%m/%Y})']
+        if p.get('fonte') == 'planilha':
+            linhas.append(f'Fonte: Programação de Férias do DP importada em '
+                          f'{timezone.localtime(p["importacao"].criada_em):%d/%m/%Y}.')
         linhas += bloco('De férias agora', em_gozo,
                         lambda l: f'{l["nome"]}: volta em {l["situacao"]["volta_em"]:%d/%m/%Y}')
         linhas += bloco('Com dias VENCIDOS', vencidas, lambda l: f'{l["nome"]}: {l["situacao"]["dias_vencidos"]} dia(s)')
@@ -355,12 +360,15 @@ def _ler_ferias(user, args):
         return '\n'.join(linhas)
 
     alvo = _alvo(user, args, 'as férias')
-    _vinculado(alvo, user)
     r = ferias_svc.situacao_do_usuario(alvo)
+    if r.get('fonte') != 'planilha':         # quem está na planilha do DP não precisa do vínculo com o Tangerino
+        _vinculado(alvo, user)
     if not r.get('disponivel'):
         return 'Não consegui consultar as férias no Tangerino agora — tente mais tarde.'
     linhas = [f'Férias de {_quem(alvo, user)} — saldo {r.get("saldo_total", 0)} dia(s)'
               + (f' · admissão {r["admissao"]:%d/%m/%Y}' if r.get('admissao') else '')]
+    if r.get('fonte') == 'planilha' and r.get('importacao'):
+        linhas.append(f'Fonte: Programação de Férias do DP importada em {timezone.localtime(r["importacao"].criada_em):%d/%m/%Y}.')
     if r.get('dias_vencidos'):
         linhas.append(f'ATENÇÃO: {r["dias_vencidos"]} dia(s) VENCIDOS — precisam ser marcados.')
     for v in r.get('vencendo') or []:

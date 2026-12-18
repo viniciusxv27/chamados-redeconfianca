@@ -185,8 +185,31 @@ def _mapa_admissoes():
             for f in listar_funcionarios()}
 
 
+def _planilha(nome, *args):
+    """Chama ``ferias_planilha.<nome>``; erro na planilha vira None (cai no Tangerino, nunca derruba a tela)."""
+    try:
+        from . import ferias_planilha
+        return getattr(ferias_planilha, nome)(*args)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('Planilha de férias indisponível (%s): %s', nome, exc)
+        return None
+
+
 def situacao_do_usuario(usuario, hoje=None):
-    """Situação de férias de um usuário do portal. Nunca levanta exceção."""
+    """Situação de férias de um usuário do portal. Nunca levanta exceção.
+
+    Desde 18/12/2026 vale primeiro a Programação de Férias do DP (planilha importada em /ferias/planilha/), no
+    mesmo formato (``fonte='planilha'``). Quem não está ligado a nenhuma linha dela segue no Tangerino. É o que
+    alimenta o popup, o app e o assistente.
+    """
+    dados = _planilha('situacao_compat', usuario, hoje)
+    if dados:
+        return dados
+    return situacao_tangerino(usuario, hoje)
+
+
+def situacao_tangerino(usuario, hoje=None):
+    """Situação calculada só pelos lançamentos do Tangerino (a visão antiga, ``?fonte=tangerino``)."""
     eid = getattr(usuario, 'tangerino_employee_id', None)
     if not eid:
         return {'disponivel': False, 'motivo': 'sem_vinculo'}
@@ -203,7 +226,11 @@ def situacao_do_usuario(usuario, hoje=None):
 
 
 def esta_de_ferias(usuario, hoje=None):
-    """Lançamento de férias em curso hoje, ou None.
+    """Gozo de férias em curso hoje, ou None.
+
+    Olha primeiro a Programação de Férias do DP (gozo programado que cobre hoje) e, se ela não diz nada, o
+    lançamento APROVADO no Tangerino (a planilha é uma foto do dia da importação; férias marcadas depois só
+    existem lá). Quem está só na planilha, sem vínculo com o Tangerino, também é pego.
 
     Chamado pelo middleware em TODA requisição, então a resposta fica guardada
     no cache ``local`` (memória do processo). O cache 'default' é um Redis
@@ -213,33 +240,46 @@ def esta_de_ferias(usuario, hoje=None):
     Conservador de propósito: qualquer falha de leitura devolve None (libera o
     portal). Ninguém fica trancado do lado de fora por instabilidade da API.
     """
-    eid = getattr(usuario, 'tangerino_employee_id', None)
-    if not eid:
+    if not getattr(usuario, 'pk', None):
         return None
     hoje = hoje or timezone.localdate()
 
-    chave = f'tangerino:de-ferias:{eid}:{hoje}'
+    chave = f'tangerino:de-ferias:u{usuario.pk}:{hoje}'
     guardado = caches['local'].get(chave)
     if guardado is not None:
         return guardado or None          # '' = já checamos e não está de férias
 
-    achado = None
-    try:
-        for lanc in normalizar_lancamentos(listar_ferias()):
-            if (lanc['employee_id'] == eid and lanc['status'] == 'APROVADO'
-                    and lanc['inicio'] <= hoje <= lanc['fim']):
-                achado = lanc
-                break
-    except TangerinoError as exc:
-        logger.warning('Não deu para checar férias de %s: %s', usuario, exc)
-        return None                      # falha não é cacheada: tenta de novo depois
+    achado = _planilha('lancamento_em_gozo', usuario, hoje)
+    eid = getattr(usuario, 'tangerino_employee_id', None)
+    if not achado and eid:
+        try:
+            for lanc in normalizar_lancamentos(listar_ferias()):
+                if (lanc['employee_id'] == eid and lanc['status'] == 'APROVADO'
+                        and lanc['inicio'] <= hoje <= lanc['fim']):
+                    achado = lanc
+                    break
+        except TangerinoError as exc:
+            logger.warning('Não deu para checar férias de %s: %s', usuario, exc)
+            return None                  # falha não é cacheada: tenta de novo depois
 
     caches['local'].set(chave, achado or '', 180)
     return achado
 
 
 def panorama_da_empresa(hoje=None):
-    """Visão consolidada para o SuperAdmin."""
+    """Visão consolidada para o SuperAdmin (app e assistente).
+
+    Com a Programação de Férias do DP importada, é a lista da planilha no mesmo formato (cada linha com
+    ``fonte='planilha'``, ``usuario`` e ``setor``); sem importação, a do Tangerino.
+    """
+    dados = _planilha('panorama_compat', hoje)
+    if dados:
+        return dados
+    return panorama_tangerino(hoje)
+
+
+def panorama_tangerino(hoje=None):
+    """Visão consolidada só pelo Tangerino (a visão antiga, ``?fonte=tangerino``)."""
     hoje = hoje or timezone.localdate()
     lancamentos = normalizar_lancamentos(listar_ferias())
     cobertura = inicio_da_cobertura(lancamentos)

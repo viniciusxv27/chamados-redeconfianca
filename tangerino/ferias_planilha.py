@@ -725,3 +725,153 @@ def panorama(hoje=None, busca='', situacao='', setor='', ordem='nome'):
         'hoje': hoje,
         'dias_alerta': DIAS_ALERTA_LIMITE,
     }
+
+
+# ─── No formato do Tangerino: popup, bloqueio "em férias", app e assistente ───
+# Pedido de 18/12/2026 ("Usar a planilha"): essas partes falam o dicionário de ``ferias.situacao()``; aqui a
+# planilha vira esse mesmo formato, e ``tangerino/ferias.py`` passa a perguntar primeiro à planilha.
+# "Vencido" aqui é o do Tangerino: o limite para gozar passou e ainda há dias a programar (paga em dobro).
+# "Saldo" é o que falta programar: dias restantes menos o gozo já programado (o Tangerino também conta o
+# lançamento futuro como gozado).
+
+STATUS_PLANILHA = 'PROGRAMADO'
+
+
+def _num(valor):
+    """Decimal da planilha → int quando inteiro (30), float quando não (22.5). JSON e texto ficam limpos."""
+    if valor is None:
+        return 0
+    d = Decimal(valor)
+    return int(d) if d == d.to_integral_value() else float(d)
+
+
+def _lanc(p):
+    return {'id': None, 'employee_id': None, 'nome': '', 'inicio': p['gozo_inicio'], 'fim': p['gozo_fim'],
+            'status': STATUS_PLANILHA, 'observacao': 'Programação de Férias do DP', 'origem': 'planilha'}
+
+
+def _periodo_compat(numero, p, hoje):
+    from .ferias import _mais_um_ano
+    limite = p['limite'] or (_mais_um_ano(p['fim'] + timedelta(days=1)) - timedelta(days=1))
+    programado = p['gozo_dias'] if (p['gozo_inicio'] and not p['gozo_passado']) else 0
+    return {
+        'numero': numero,
+        'inicio': p['inicio'],
+        'fim': p['fim'],
+        'completo': p['completo'],
+        'concessivo_inicio': p['fim'] + timedelta(days=1),
+        'concessivo_fim': limite,
+        'direito': _num(p['direito']),
+        'gozados': _num((p['gozados'] or Decimal(0)) + Decimal(programado or 0)),
+        'saldo': _num(p['a_programar']),
+        'lancamentos': [_lanc(p)] if p['gozo_inicio'] and p['gozo_fim'] else [],
+        'sem_dados': False,
+        'vencido': p['limite_passou'],
+        'vencendo': p['limite_proximo'] and not p['limite_passou'],
+        'dias_para_vencer': (limite - hoje).days,
+    }
+
+
+def situacao_compat_de(pessoas, hoje=None):
+    """``resumo()`` de uma pessoa no formato de ``ferias.situacao()`` (chaves e tipos iguais)."""
+    hoje = hoje or timezone.localdate()
+    r = resumo(pessoas, hoje)
+    validos = [p for p in r['periodos'] if p['inicio'] and p['fim']]
+    periodos = [_periodo_compat(i, p, hoje) for i, p in enumerate(validos, start=1)]
+    vencidos = [p for p in periodos if p['vencido']]
+    vencendo = [p for p in periodos if p['vencendo']]
+    em_gozo = _lanc(r['em_gozo']) if r['em_gozo'] else None
+    com_gozo = [p for p in r['periodos'] if p['gozo_inicio'] and p['gozo_fim']]
+    programadas = [_lanc(p) for p in sorted((p for p in com_gozo if p['gozo_futuro']), key=lambda p: p['gozo_inicio'])]
+    passadas = [_lanc(p) for p in sorted((p for p in com_gozo if p['gozo_passado']), key=lambda p: p['gozo_inicio'])]
+    return {
+        'disponivel': True,
+        'fonte': 'planilha',
+        'importacao': r['importacao'],
+        'admissao': r['admissao'],
+        'periodos': periodos,
+        'vencidos': vencidos,
+        'vencendo': vencendo,
+        'sem_dados': [],
+        'cobertura': None,
+        'saldo_total': _num(sum((Decimal(str(p['saldo'])) for p in periodos if p['completo']), Decimal(0))),
+        'dias_vencidos': _num(sum((Decimal(str(p['saldo'])) for p in vencidos), Decimal(0))),
+        'em_gozo': em_gozo,
+        'dias_em_gozo': (em_gozo['fim'] - em_gozo['inicio']).days + 1 if em_gozo else 0,
+        'volta_em': em_gozo['fim'] + timedelta(days=1) if em_gozo else None,
+        'dias_restantes_gozo': (em_gozo['fim'] - hoje).days + 1 if em_gozo else 0,
+        'programadas': programadas,
+        'proxima': programadas[0] if programadas else None,
+        'passadas': passadas,
+        'total_lancamentos': len(com_gozo),
+        'precisa_alertar': bool(vencidos or vencendo or em_gozo or programadas),
+    }
+
+
+def situacao_compat(usuario, hoje=None):
+    """Situação no formato do Tangerino para quem está ligado à planilha; None para quem não está."""
+    if not getattr(usuario, 'pk', None):
+        return None
+    pessoas = list(FeriasPlanilhaPessoa.objects.filter(usuario=usuario)
+                   .select_related('importacao', 'importacao__criada_por').prefetch_related('periodos')
+                   .order_by('linha'))
+    return situacao_compat_de(pessoas, hoje) if pessoas else None
+
+
+def lancamento_em_gozo(usuario, hoje=None):
+    """Gozo programado na planilha que cobre hoje (para o bloqueio "em férias"), ou None. Uma consulta."""
+    if not getattr(usuario, 'pk', None):
+        return None
+    hoje = hoje or timezone.localdate()
+    candidatos = (FeriasPlanilhaPeriodo.objects
+                  .filter(pessoa__usuario=usuario, gozo_inicio__lte=hoje, gozo_inicio__gte=hoje - timedelta(days=400),
+                          gozo_dias__gt=0)
+                  .only('gozo_inicio', 'gozo_dias').order_by('gozo_inicio'))
+    for per in candidatos:
+        if per.gozo_fim and per.gozo_fim >= hoje:
+            return _lanc({'gozo_inicio': per.gozo_inicio, 'gozo_fim': per.gozo_fim})
+    return None
+
+
+def panorama_compat(hoje=None):
+    """``ferias.panorama_da_empresa()`` a partir da planilha (None sem importação).
+
+    Cada linha traz ``fonte='planilha'``, o ``usuario`` e o ``setor`` já resolvidos (o filtro de setor das telas
+    usa esse setor em vez do vínculo com o Tangerino). ``employee_id`` é o do Tangerino quando a pessoa tem;
+    sem ele (ou repetido), vai o id da linha negativo, para a lista do app ter chave única.
+    """
+    hoje = hoje or timezone.localdate()
+    imp = importacao_atual()
+    if not imp:
+        return None
+    pessoas = (FeriasPlanilhaPessoa.objects.filter(importacao=imp)
+               .select_related('usuario', 'usuario__sector').prefetch_related('periodos').order_by('nome_chave', 'id'))
+    linhas, vistos = [], set()
+    for p in pessoas:
+        p.importacao = imp
+        u = p.usuario if p.usuario_id else None
+        eid = getattr(u, 'tangerino_employee_id', None)
+        chave = eid if eid and eid not in vistos else -p.pk
+        vistos.add(chave)
+        linhas.append({
+            'fonte': 'planilha',
+            'employee_id': chave,
+            'usuario': u,
+            'setor': u.sector if u and u.sector_id else None,
+            'nome': (u.full_name if u else '') or p.nome,
+            'admissao': p.admissao,
+            'situacao': situacao_compat_de([p], hoje),
+        })
+    linhas.sort(key=lambda l: chave_nome(l['nome']))
+    return {
+        'fonte': 'planilha',
+        'importacao': imp,
+        'hoje': hoje,
+        'cobertura': None,
+        'linhas': linhas,
+        'em_gozo': [l for l in linhas if l['situacao']['em_gozo']],
+        'vencidas': sorted([l for l in linhas if l['situacao']['vencidos']], key=lambda l: -l['situacao']['dias_vencidos']),
+        'vencendo': [l for l in linhas if l['situacao']['vencendo']],
+        'programadas': [l for l in linhas if l['situacao']['programadas']],
+        'total_pessoas': len(linhas),
+    }

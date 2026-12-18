@@ -123,11 +123,13 @@ def _aplicar_filtro_setor(linhas, setor_escolhido, mapa=None):
     inteira, antes do filtro — senão, ao escolher um setor, os outros sumiriam
     do próprio seletor e não teria como voltar.
     """
-    mapa = _setores_por_employee() if mapa is None else mapa
+    # Linha da planilha do DP (ferias_planilha.panorama_compat) já vem com o setor do usuário ligado.
+    if mapa is None and not all(l.get('fonte') == 'planilha' for l in linhas):
+        mapa = _setores_por_employee()
 
     opcoes, sem_setor = {}, False
     for linha in linhas:
-        setor = mapa.get(linha.get('employee_id'))
+        setor = linha.get('setor') if linha.get('fonte') == 'planilha' else mapa.get(linha.get('employee_id'))
         linha['setor'] = setor
         if setor:
             opcoes[setor.id] = setor.name
@@ -2282,7 +2284,7 @@ def minhas_ferias(request):
         'dias_alerta_limite': ferias_planilha.DIAS_ALERTA_LIMITE,
     }
     if fonte == 'tangerino':
-        contexto['situacao'] = ferias_svc.situacao_do_usuario(request.user)
+        contexto['situacao'] = ferias_svc.situacao_tangerino(request.user)
     return render(request, 'tangerino/minhas_ferias.html', contexto)
 
 
@@ -2307,7 +2309,7 @@ def ferias_equipe(request):
         return render(request, 'tangerino/ferias_equipe.html', contexto)
     contexto['fonte'] = 'tangerino'
     try:
-        panorama = ferias_svc.panorama_da_empresa()
+        panorama = ferias_svc.panorama_tangerino()
         escolhido = request.GET.get('setor') or ''
         linhas, opcoes = _aplicar_filtro_setor(panorama['linhas'], escolhido)
 

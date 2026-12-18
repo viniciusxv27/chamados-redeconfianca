@@ -208,14 +208,18 @@ def _periodo(p):
 @authentication_classes([TokenMobileAuthentication])
 @permission_classes(PERM)
 def ferias(request):
-    """Minhas férias: o mesmo ``ferias.situacao_do_usuario`` da tela /ferias/ (tangerino/views.py:888)."""
+    """Minhas férias: o mesmo ``ferias.situacao_do_usuario`` do popup (planilha do DP, senão Tangerino)."""
     from tangerino import ferias as ferias_svc
     from tangerino.client import integracao_ativa
     if not ferias_liberadas(request.user):
         raise PermissionDenied('As Férias não estão liberadas para você.')
     s = ferias_svc.situacao_do_usuario(request.user)
-    saida = {'integracao_ativa': integracao_ativa(), 'vinculado': bool(request.user.tangerino_employee_id),
-             'disponivel': bool(s.get('disponivel')), 'motivo': s.get('motivo')}
+    # Desde 18/12/2026 vem primeiro da Programação de Férias do DP (fonte='planilha'): quem está ligado a ela
+    # conta como vinculado mesmo sem o id do Tangerino.
+    fonte = s.get('fonte') or 'tangerino'
+    saida = {'integracao_ativa': integracao_ativa(),
+             'vinculado': bool(request.user.tangerino_employee_id) or fonte == 'planilha',
+             'disponivel': bool(s.get('disponivel')), 'motivo': s.get('motivo'), 'fonte': fonte}
     if s.get('disponivel'):
         saida.update({
             'admissao': dados.iso(s['admissao']),

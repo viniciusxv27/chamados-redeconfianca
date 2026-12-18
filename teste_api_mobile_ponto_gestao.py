@@ -257,12 +257,21 @@ try:
 
     print('\n== FÉRIAS DA EQUIPE ==')
     t('colaborador: 403', cc.get(f'{M}/ferias-equipe/').status_code == 403)
-    r = cg.get(f'{M}/ferias-equipe/')
-    j = r.json()
-    t('gestor: panorama com as pessoas do Tangerino', r.status_code == 200 and j['total_pessoas'] == 2
-      and {l['employee_id'] for l in j['linhas']} == {EID, EID2}, r.content[:300])
-    j = cg.get(f'{M}/ferias-equipe/', {'setor': str(setor.pk)}).json()
-    t('filtro de setor', j['total_pessoas'] == 2 and j['setor'] == str(setor.pk))
+    # Sem a Programação de Férias do DP importada, o panorama é o do Tangerino (18/12/2026).
+    with mock.patch('tangerino.ferias_planilha.importacao_atual', return_value=None):
+        r = cg.get(f'{M}/ferias-equipe/')
+        j = r.json()
+        t('gestor: panorama com as pessoas do Tangerino', r.status_code == 200 and j['total_pessoas'] == 2
+          and {l['employee_id'] for l in j['linhas']} == {EID, EID2} and j['fonte'] == 'tangerino', r.content[:300])
+        j = cg.get(f'{M}/ferias-equipe/', {'setor': str(setor.pk)}).json()
+        t('filtro de setor', j['total_pessoas'] == 2 and j['setor'] == str(setor.pk))
+    # Com a planilha importada (o banco real tem uma), a lista vem dela. Só contagens no log: os nomes são reais.
+    from tangerino import ferias_planilha
+    imp = ferias_planilha.importacao_atual()
+    if imp:
+        j = cg.get(f'{M}/ferias-equipe/').json()
+        t('gestor: com a planilha do DP importada, a lista é a dela', j['fonte'] == 'planilha'
+          and j['total_pessoas'] == imp.linhas.count() and not j['erro'], (j.get('fonte'), j.get('total_pessoas')))
 
     print('\n== ESCALA DA LOJA ==')
     t('colaborador: 403 na grade', cc.get(f'{M}/escala/equipe/').status_code == 403)

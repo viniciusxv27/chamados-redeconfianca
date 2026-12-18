@@ -509,4 +509,124 @@ config.save()
 t('férias desligada: SUPERADMIN segue entrando', cs.get('/ferias/planilha/').status_code == 200
   and cs.get('/ferias/equipe/').status_code == 200)
 
+print('== 7 · popup, bloqueio "em férias", app e assistente pela planilha ==')
+# Pedido de 18/12/2026: "Usar a planilha" também nessas partes. Quem não está na planilha segue no Tangerino.
+from tangerino import ferias as tf  # noqa: E402
+from tangerino.views import _aplicar_filtro_setor  # noqa: E402
+from assistente import ferramentas, ferramentas_ponto  # noqa: E402
+
+config = ConfiguracaoTangerino.get()
+config.ferias_ativo, config.restrito_ao_grupo, config.bloquear_navegacao_ferias = True, False, True
+config.save()
+
+with mock.patch('django.utils.timezone.localdate', return_value=HOJE):
+    s = tf.situacao_do_usuario(u_ana)
+    t('Ana: situação vem da planilha no formato do Tangerino', s.get('fonte') == 'planilha' and s['disponivel']
+      and s['saldo_total'] == 30 and s['dias_vencidos'] == 0 and not s['vencidos'], s.get('saldo_total'))
+    t('Ana: "vencendo" é o limite p/ gozo em 33 dias', len(s['vencendo']) == 1
+      and s['vencendo'][0]['concessivo_fim'] == date(2027, 1, 20) and s['vencendo'][0]['dias_para_vencer'] == 33
+      and s['vencendo'][0]['saldo'] == 30 and s['precisa_alertar'])
+    chaves_app = {'numero', 'inicio', 'fim', 'completo', 'concessivo_fim', 'direito', 'gozados', 'saldo', 'vencido',
+                  'vencendo', 'sem_dados', 'dias_para_vencer'}
+    t('Ana: períodos com as chaves que o app lê', s['periodos'] and all(chaves_app <= set(p) for p in s['periodos'])
+      and [p['numero'] for p in s['periodos']] == [1, 2])
+    t('números limpos (int ou float, sem Decimal)', all(type(p[k]) in (int, float) for p in s['periodos']
+                                                         for k in ('direito', 'gozados', 'saldo')))
+    s = tf.situacao_do_usuario(u_carla)
+    t('Carla: limite passou → 15 dias vencidos', s['dias_vencidos'] == 15 and len(s['vencidos']) == 1)
+    s = tf.situacao_do_usuario(u_bruna)
+    t('Bruna: próxima férias programada 04/01 a 02/02/2027', s['proxima'] and s['proxima']['inicio'] == date(2027, 1, 4)
+      and s['proxima']['fim'] == date(2027, 2, 2) and s['proxima']['status'] == 'PROGRAMADO')
+    t('Bruna: gozo programado conta como gozado (saldo 0)', s['periodos'][0]['saldo'] == 0
+      and s['periodos'][0]['gozados'] == s['periodos'][0]['direito'])
+    s = tf.situacao_do_usuario(u_lucia)
+    t('Lúcia: em gozo, volta 30/12/2026', s['em_gozo'] and s['volta_em'] == date(2026, 12, 30)
+      and s['dias_restantes_gozo'] == 12)
+    t('quem não está na planilha: Tangerino (sem vínculo)', tf.situacao_do_usuario(u_sem) == {'disponivel': False,
+                                                                                                'motivo': 'sem_vinculo'})
+    t('situacao_tangerino ignora a planilha', tf.situacao_tangerino(u_ana).get('motivo') == 'sem_vinculo')
+
+    em = tf.esta_de_ferias(u_lucia)
+    t('bloqueio: Lúcia (só na planilha, sem Tangerino) está de férias', em and em['inicio'] <= HOJE <= em['fim']
+      and em['fim'] == date(2026, 12, 29))
+    t('bloqueio: Ana não está', tf.esta_de_ferias(u_ana) is None)
+    t('bloqueio: Bruna (programada para 2027) não está', tf.esta_de_ferias(u_bruna) is None)
+    meio_dia = int(datetime(2026, 12, 15, 15, 0).timestamp() * 1000)
+    u_sem.tangerino_employee_id = 99901
+    u_sem.save(update_fields=['tangerino_employee_id'])
+    lanc_tg = [{'id': 7, 'startDate': meio_dia, 'endDate': meio_dia + 10 * 86400000, 'status': 'APROVADO',
+                'employeeDTO': {'id': 99901, 'name': 'Sem'}}]
+    with mock.patch('tangerino.ferias.listar_ferias', return_value=lanc_tg):
+        em = tf.esta_de_ferias(u_sem)
+    t('bloqueio: fora da planilha, o Tangerino ainda vale', em and em['id'] == 7)
+    with mock.patch('tangerino.ferias.listar_ferias', side_effect=tf.TangerinoError('fora do ar')):
+        t('bloqueio: Tangerino fora não tranca ninguém', tf.esta_de_ferias(u_carla) is None)
+
+    pan = tf.panorama_da_empresa()
+    n_pessoas = FeriasPlanilhaPessoa.objects.filter(importacao=fp.importacao_atual()).count()
+    ids = [l['employee_id'] for l in pan['linhas']]
+    t('panorama da planilha: todas as linhas, chave única', pan['fonte'] == 'planilha'
+      and pan['total_pessoas'] == n_pessoas and len(set(ids)) == len(ids) and all(ids), (pan['total_pessoas'], n_pessoas))
+    t('panorama: Lúcia de férias, Carla vencida', [l['usuario'] for l in pan['em_gozo']] == [u_lucia]
+      and any(l['usuario'] == u_carla for l in pan['vencidas']))
+    linhas_loja, opcoes = _aplicar_filtro_setor(pan['linhas'], str(loja1.id))
+    t('filtro de setor pela pessoa ligada', {l['usuario'].pk for l in linhas_loja} == {u_ana.pk, u_joao.pk}
+      and any(o['valor'] == str(loja1.id) for o in opcoes))
+
+    j = cliente(u_ana).get('/api/tangerino/ferias/popup/').json()
+    t('popup da Ana: vencendo até 20/01/2027', j.get('mostrar') and j['vencendo'] == [{'fim': '20/01/2027', 'dias': 33,
+                                                                                         'saldo': 30}], j)
+    j = cliente(u_bruna).get('/api/tangerino/ferias/popup/').json()
+    t('popup da Bruna: próximas férias', j.get('mostrar') and j['proxima']['inicio'] == '04/01/2027'
+      and j['proxima']['dias'] == 30, j)
+    t('popup de quem não está na planilha nem no Tangerino: não mostra',
+      cliente(u_joao).get('/api/tangerino/ferias/popup/').json() == {'mostrar': False})
+
+    u_lucia.is_active = True
+    u_lucia.save(update_fields=['is_active'])
+    cl_lucia = cliente(u_lucia)
+    r = cl_lucia.get('/ponto/')
+    t('bloqueio: Lúcia cai na tela de férias', r.status_code == 302 and r['Location'].endswith('/ferias/em-ferias/'),
+      (r.status_code, r.get('Location')))
+    r = cl_lucia.get('/ferias/em-ferias/')
+    t('tela "em férias" com as datas da planilha', r.status_code == 200 and '29/12' in r.content.decode()
+      and '30/12/2026' in r.content.decode())
+    r = cliente(u_ana).get('/ponto/')
+    t('bloqueio: Ana segue navegando', 'em-ferias' not in r.get('Location', ''), r.get('Location'))
+    t('tela "em férias" de quem não está volta para a home', cliente(u_ana).get('/ferias/em-ferias/').status_code == 302)
+
+    def entrar(user):
+        r = Client().post('/api/mobile/v1/auth/login/', {'email': user.email, 'senha': 'S3nha!teste',
+                                                          'plataforma': 'android'}, content_type='application/json')
+        return Client(HTTP_AUTHORIZATION=f'Bearer {r.json().get("token")}')
+
+    r = entrar(u_ana).get('/api/mobile/v1/m/ponto/ferias/')
+    j = r.json() if r.status_code == 200 else {}
+    t('app: minhas férias da planilha', r.status_code == 200 and j.get('fonte') == 'planilha' and j.get('vinculado')
+      and j.get('disponivel') and j.get('saldo_total') == 30 and j.get('vencendo') == 1 and len(j.get('periodos')) == 2,
+      (r.status_code, {k: j.get(k) for k in ('fonte', 'vinculado', 'saldo_total', 'vencendo')}))
+    r = entrar(u_bruna).get('/api/mobile/v1/m/ponto/ferias/')
+    j = r.json() if r.status_code == 200 else {}
+    t('app: próxima férias programada', j.get('proxima') == {'inicio': '2027-01-04', 'fim': '2027-02-02', 'dias': 30,
+                                                            'status': 'PROGRAMADO'}, j.get('proxima'))
+    r = entrar(gestor).get('/api/mobile/v1/m/ponto/ferias-equipe/')
+    j = r.json() if r.status_code == 200 else {}
+    t('app: férias da equipe pela planilha', r.status_code == 200 and j.get('fonte') == 'planilha'
+      and j.get('total_pessoas') == n_pessoas and j.get('em_gozo') == 1 and not j.get('erro')
+      and len({l['employee_id'] for l in j.get('linhas', [])}) == n_pessoas, (r.status_code, j.get('erro'), j.get('total_pessoas')))
+    j = entrar(gestor).get('/api/mobile/v1/m/ponto/ferias-equipe/', {'setor': str(loja1.id)}).json()
+    t('app: filtro de setor', j.get('total_pessoas') == 2, j.get('total_pessoas'))
+
+    txt = ferramentas_ponto._ler_ferias(u_ana, {})
+    t('assistente: férias da Ana pela planilha', 'Fonte: Programação de Férias do DP' in txt and 'Vencendo: 30 dia(s)' in txt
+      and '20/01/2027' in txt, txt[:300])
+    txt = ferramentas_ponto._ler_ferias(gestor, {'equipe': 'sim'})
+    t('assistente: equipe pela planilha sem o Tangerino ligado', 'Fonte: Programação de Férias do DP' in txt
+      and 'De férias agora (1)' in txt and 'Lúcia Em Gozo' in txt, txt[:300])
+    t('assistente: "minhas férias" da Carla', 'Saldo de férias: 15 dia(s).' in ferramentas._minhas_ferias(u_carla, {})
+      and '15 dia(s) VENCIDOS' in ferramentas._minhas_ferias(u_carla, {}))
+
+config.ferias_ativo, config.bloquear_navegacao_ferias = False, False
+config.save()
+
 print(f'\n{ok} ok, {fail} falha(s)')
