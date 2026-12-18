@@ -16,7 +16,7 @@
             <select id="recLoja{{ d.id|default:'' }}" name="loja" class="fin-input"><option value="">Escritório / sem loja</option>
                 {% for l in lojas %}<option value="{{ l.id }}" {% if d.loja_id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select></div>
         <div><label class="fin-label" for="recForn{{ d.id|default:'' }}">Fornecedor</label>
-            <input id="recForn{{ d.id|default:'' }}" name="fornecedor" maxlength="200" value="{{ d.fornecedor|default:'' }}" class="fin-input"></div>
+            <input id="recForn{{ d.id|default:'' }}" name="fornecedor" maxlength="200" value="{{ d.fornecedor|default:'' }}" class="fin-input" data-fornecedor-busca="{% url 'financeiro:pagar_fornecedores' %}" data-fornecedor-doc="fornecedor_documento" placeholder="Digite para buscar quem já foi lançado"></div>
         <div><label class="fin-label" for="recDoc{{ d.id|default:'' }}">CNPJ/CPF do fornecedor</label>
             <input id="recDoc{{ d.id|default:'' }}" name="fornecedor_documento" inputmode="numeric" maxlength="18" value="{{ d.fornecedor_documento|default:'' }}" class="fin-input"></div>
         <div><label class="fin-label" for="recValor{{ d.id|default:'' }}">Valor esperado (R$)</label>

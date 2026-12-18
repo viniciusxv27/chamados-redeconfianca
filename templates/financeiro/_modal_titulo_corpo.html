@@ -13,7 +13,7 @@
                     <input name="descricao" maxlength="200" required value="{{ t.descricao|default:'' }}" class="fin-input" autofocus
                            placeholder="{% if tipo == 'PAGAR' %}Ex.: Aluguel loja Glória — outubro{% else %}Ex.: Repasse de comissão Vivo — setembro{% endif %}"></div>
                 <div class="col-span-2"><label class="fin-label">{% if tipo == 'PAGAR' %}Fornecedor{% else %}Cliente / pagador{% endif %}</label>
-                    <input name="pessoa_nome" maxlength="200" value="{{ t.pessoa_nome|default:'' }}" class="fin-input"></div>
+                    <input name="pessoa_nome" maxlength="200" value="{{ t.pessoa_nome|default:'' }}" class="fin-input"{% if tipo == 'PAGAR' or titulo.tipo == 'PAGAR' %} data-fornecedor-busca="{% url 'financeiro:pagar_fornecedores' %}" data-fornecedor-doc="pessoa_documento" placeholder="Digite para buscar quem já foi lançado"{% endif %}></div>
                 <div><label class="fin-label">CNPJ/CPF</label><input name="pessoa_documento" inputmode="numeric" value="{{ t.pessoa_documento|default:'' }}" class="fin-input"></div>
                 {% if tipo == 'PAGAR' or titulo.tipo == 'PAGAR' %}<div><label class="fin-label">Nº do chamado <span class="font-normal text-gray-400">(opcional)</span></label><input name="numero_chamado" maxlength="30" value="{{ t.numero_chamado|default:'' }}" class="fin-input" placeholder="Ex.: 12345"></div>{% if t.numero_documento %}<input type="hidden" name="numero_documento" value="{{ t.numero_documento }}">{% endif %}
                 {% else %}<div><label class="fin-label">Nº do documento</label><input name="numero_documento" maxlength="60" value="{{ t.numero_documento|default:'' }}" class="fin-input"></div>{% endif %}

@@ -21,6 +21,9 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"Fontes: {r['fontes_novas']} nova(s), {r['fontes_atualizadas']} atualizada(s), {r['fontes_iguais']} igual(is); "
             f"{r['trechos']} trecho(s); fichas: {r['fichas_novas']} nova(s), {r['fichas_existentes']} já existia(m)."))
+        for caminho, onde in r['ja_em_texto']:
+            self.stdout.write(f'{caminho}: o conteúdo já está em "{onde}".')
+        for aviso in r['avisos']:
+            self.stdout.write(self.style.WARNING(aviso))
         if r['ignorados']:
-            self.stdout.write('Ignorados (instruções técnicas, PDFs já transcritos ou fora do mapa): '
-                              + ', '.join(r['ignorados']))
+            self.stdout.write('Fora (código, imagem ou configuração do projeto): ' + ', '.join(r['ignorados']))

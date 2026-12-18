@@ -1,113 +1,259 @@
 {% extends 'base.html' %}
-{% block title %}Conhecimento da Rede · Assistente{% endblock %}
+{% load static %}
+{% block title %}Conhecimento da Rede · Confi.IA{% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto px-3 sm:px-4 py-4">
-    <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
-        <div>
-            <h1 class="text-xl font-bold text-gray-900"><i class="fas fa-book-open text-primary mr-2"></i>Conhecimento da Rede (Confi.IA)</h1>
-            <p class="text-sm text-gray-500">Uso restrito à gestão. O consultor só recebe no assistente as fichas <b>vigentes para consultores</b>, sem fatores; o acervo (Book, POPs, treinamentos, casos e memória) fica só com a gestão.</p>
+{% include 'assistente/conhecimento/_estilo.html' %}
+<div class="cfi max-w-5xl mx-auto px-3 sm:px-4 py-4">
+    {% include 'assistente/conhecimento/_topo.html' %}
+
+    {% if aba == 'consultar' %}
+    <section class="cfi-cartao p-4 sm:p-6">
+        <p class="cfi-olho">Suporte à loja</p>
+        <h2 class="cfi-pergunta mt-1">Qual é a dúvida do atendimento?</h2>
+        <div class="flex flex-wrap gap-2 mt-4" id="cfiSugestoes">
+            {% for s in sugestoes %}<a class="cfi-sug" href="?q={{ s|urlencode }}" data-sugestao="{{ s }}">{{ s }}</a>{% endfor %}
         </div>
-        <a href="{% url 'assistente:chat' %}" class="px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"><i class="fas fa-robot mr-1.5"></i>Voltar ao assistente</a>
+        <form method="get" id="cfiForm" class="mt-4">
+            {% csrf_token %}
+            <label for="cfiQ" class="sr-only">A sua dúvida</label>
+            <textarea id="cfiQ" name="q" class="cfi-campo" required maxlength="1500" placeholder="Descreva o produto, o movimento e as datas, sem dados do cliente.">{{ q }}</textarea>
+            <div class="flex flex-wrap items-center gap-2 mt-3">
+                <button class="cfi-btn cfi-btn-forte" id="cfiConsultar"><i class="fas fa-wand-magic-sparkles"></i>Consultar</button>
+                {% if pode_ia %}<button type="button" class="cfi-btn" id="cfiSoBuscar"><i class="fas fa-magnifying-glass"></i>Só procurar{% if gestao %} nos documentos{% endif %}</button>{% endif %}
+                <span class="text-xs" style="color: var(--cfi-suave)">{% if pode_ia %}O assistente responde com base nas fontes que aparecem abaixo. A conversa fica guardada no Assistente.{% else %}Mostra as fontes que respondem.{% endif %}</span>
+            </div>
+        </form>
+        <div id="cfiResposta" class="cfi-resposta rc-md mt-4" aria-live="polite" hidden></div>
+    </section>
+    <div id="cfiAchados" class="mt-4">{% include 'assistente/conhecimento/_achados.html' %}</div>
+
+    {% if not gestao and not q %}
+    <section class="mt-4 space-y-2" id="cfiPublicadas">
+        <h2 class="cfi-olho">Orientações publicadas</h2>
+        {% for f in publicadas %}
+        <a class="cfi-doc" href="{% url 'assistente:conhecimento_ficha' f.id %}"><span class="cfi-icone"><i class="fas fa-file-lines"></i></span><span class="min-w-0"><b class="block">{{ f.titulo }}</b><span class="text-xs" style="color: var(--cfi-suave)">{{ f.fonte }}{% if f.vigencia_inicio %} · desde {{ f.vigencia_inicio|date:"d/m/Y" }}{% endif %}</span></span></a>
+        {% empty %}
+        <div class="cfi-cartao p-5 text-sm" style="color: var(--cfi-suave)">A gestão ainda não publicou orientações para consulta.</div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    <script src="{% static 'js/rc-markdown.js' %}"></script>
+    <script>
+    (function () {
+        var form = document.getElementById('cfiForm'), campo = document.getElementById('cfiQ');
+        var achados = document.getElementById('cfiAchados'), caixa = document.getElementById('cfiResposta');
+        var soBuscar = document.getElementById('cfiSoBuscar'), consultar = document.getElementById('cfiConsultar');
+        var IA = {{ pode_ia|yesno:"true,false" }}, URL_IA = "{% url 'assistente:enviar' %}", vez = 0;
+        if (!window.fetch) return;                       // sem fetch, o formulário abre a página com as fontes
+
+        achados.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-cfi-abrir]');
+            if (!b) return;
+            var t = b.parentNode.querySelector('[data-cfi-trecho]'), abrir = b.getAttribute('aria-expanded') !== 'true';
+            t.classList.toggle('cfi-curto', !abrir);
+            b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+            b.textContent = abrir ? 'Ver menos' : 'Ver o trecho inteiro';
+        });
+
+        function fontes(q) {
+            achados.setAttribute('aria-busy', 'true');
+            var publicadas = document.getElementById('cfiPublicadas');
+            if (publicadas) publicadas.hidden = true;
+            history.replaceState(null, '', '?q=' + encodeURIComponent(q));
+            return fetch('?parcial=1&q=' + encodeURIComponent(q), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+                .then(function (html) { achados.innerHTML = html; })
+                .catch(function () { achados.textContent = 'Não consegui buscar as fontes agora. Tente de novo.'; })
+                .finally(function () { achados.removeAttribute('aria-busy'); });
+        }
+
+        function pensando(texto) {
+            caixa.hidden = false;
+            caixa.innerHTML = '<span class="cfi-pontos" aria-hidden="true"><i></i><i></i><i></i></span> <span></span>';
+            caixa.lastChild.textContent = texto;
+        }
+        function escrever(texto) {
+            if (window.RCMarkdown) caixa.innerHTML = window.RCMarkdown.render(texto); else caixa.textContent = texto;
+        }
+
+        function perguntar(q) {
+            var minha = ++vez, acumulado = '', terminou = false;
+            pensando('Lendo as fontes…');
+            consultar.disabled = true;
+            function evento(d) {
+                if (minha !== vez) return;
+                if (d.tipo === 'status') { if (!acumulado) pensando(d.texto + '…'); }
+                else if (d.tipo === 'texto') { acumulado += d.delta; escrever(acumulado); }
+                else if (d.tipo === 'limpar') { acumulado = ''; pensando('Lendo as fontes…'); }
+                else if (d.tipo === 'fim') { terminou = true; escrever(d.resposta || acumulado); }
+                else if (d.tipo === 'erro') { terminou = true; caixa.textContent = (d.erro || 'Não consegui responder agora.') + ' As fontes estão abaixo.'; }
+            }
+            return fetch(URL_IA, {method: 'POST', credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value, 'X-Requested-With': 'XMLHttpRequest'},
+                body: JSON.stringify({mensagem: q, stream: !!(window.ReadableStream && window.TextDecoder)})})
+                .then(function (r) {
+                    if (!r.ok || (r.headers.get('Content-Type') || '').indexOf('ndjson') < 0) {
+                        return r.json().then(function (d) { evento(d.resposta ? {tipo: 'fim', resposta: d.resposta} : {tipo: 'erro', erro: d.erro}); });
+                    }
+                    var leitor = r.body.getReader(), dec = new TextDecoder(), resto = '';
+                    return (function passo() {
+                        return leitor.read().then(function (p) {
+                            resto += dec.decode(p.value || new Uint8Array(), {stream: !p.done});
+                            var linhas = resto.split('\n'); resto = p.done ? '' : linhas.pop();
+                            linhas.forEach(function (l) { if (l.trim()) { try { evento(JSON.parse(l)); } catch (e) { /* linha cortada */ } } });
+                            if (!p.done) return passo();
+                        });
+                    })();
+                })
+                .catch(function () { /* cai no aviso abaixo */ })
+                .finally(function () { consultar.disabled = false; if (!terminou) evento({tipo: 'erro', erro: 'A conexão caiu antes do fim.'}); });
+        }
+
+        function ir(comIA) {
+            var q = campo.value.trim();
+            if (!q) { campo.focus(); return; }
+            fontes(q);
+            if (comIA && IA) perguntar(q); else { vez++; caixa.hidden = true; }
+        }
+        form.addEventListener('submit', function (e) { e.preventDefault(); if (!consultar.disabled) ir(true); });
+        if (soBuscar) soBuscar.addEventListener('click', function () { ir(false); });
+        campo.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : ir(true); } });
+        document.getElementById('cfiSugestoes').addEventListener('click', function (e) {
+            var a = e.target.closest('[data-sugestao]');
+            if (!a || e.metaKey || e.ctrlKey) return;
+            e.preventDefault(); campo.value = a.dataset.sugestao; ir(true);
+        });
+    })();
+    </script>
+
+    {% elif aba == 'fichas' %}
+    <div class="cfi-cartao p-4 mb-3">
+        <h2 class="cfi-pergunta" style="font-size: 1.2rem">Curadoria comercial</h2>
+        <p class="text-sm mt-1" style="color: var(--cfi-suave)">O consultor só recebe o que estiver <b>vigente para consultores</b> ({{ consultaveis }} hoje), sem fator. Confira data, canal e fonte antes de publicar; a versão anterior fica no histórico.</p>
+        <div class="flex flex-wrap gap-2 mt-3 text-xs">
+            <a href="?aba=fichas" class="kn-st" {% if not filtro.status %}style="background:#661397;color:#fff"{% endif %}>Todas as atuais</a>
+            {% for k, rot, n in contagem %}<a href="?aba=fichas&status={{ k }}" class="kn-st kn-{{ k|lower }}" {% if filtro.status == k %}style="outline:2px solid #a855f7"{% endif %}>{{ rot }} · <b>{{ n }}</b></a>{% endfor %}
+        </div>
+        <form method="get" class="flex flex-wrap gap-2 mt-3 text-sm">
+            <input type="hidden" name="aba" value="fichas"><input type="hidden" name="status" value="{{ filtro.status }}">
+            <input name="q" value="{{ filtro.q }}" placeholder="Buscar (ex.: MD, realta, Pós Travel)" aria-label="Buscar ficha" class="cfi-campo flex-1" style="min-width: 12rem; width: auto">
+            <select name="conferencia" aria-label="Situação no Vivo Ligado" class="cfi-campo" style="width: auto"><option value="">Vivo Ligado: todas</option>{% for k, rot in CONFERENCIAS %}<option value="{{ k }}" {% if filtro.conferencia == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+            <select name="publico" aria-label="Público" class="cfi-campo" style="width: auto"><option value="">Público: todos</option>{% for k, rot in PUBLICOS %}<option value="{{ k }}" {% if filtro.publico == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+            <button class="cfi-btn cfi-btn-forte" aria-label="Buscar"><i class="fas fa-search"></i></button>
+        </form>
     </div>
 
-    {% if messages %}<div class="space-y-1 mb-3">{% for m in messages %}<div class="px-3 py-2 rounded-lg text-sm {% if m.tags == 'error' %}bg-red-50 text-red-700 border border-red-100{% else %}bg-emerald-50 text-emerald-700 border border-emerald-100{% endif %}">{{ m }}</div>{% endfor %}</div>{% endif %}
-
-    <nav class="flex gap-1 mb-4 text-sm">
-        <a href="?aba=fichas" class="px-3 py-1.5 rounded-lg {% if aba == 'fichas' %}bg-primary text-white{% else %}bg-white border border-gray-200 text-gray-600{% endif %}"><i class="fas fa-list-check mr-1"></i>Fichas</a>
-        <a href="?aba=fontes" class="px-3 py-1.5 rounded-lg {% if aba == 'fontes' %}bg-primary text-white{% else %}bg-white border border-gray-200 text-gray-600{% endif %}"><i class="fas fa-folder-open mr-1"></i>Acervo</a>
-        {% if e_super %}<a href="?aba=acessos" class="px-3 py-1.5 rounded-lg {% if aba == 'acessos' %}bg-primary text-white{% else %}bg-white border border-gray-200 text-gray-600{% endif %}"><i class="fas fa-user-shield mr-1"></i>Quem é gestão</a>{% endif %}
-    </nav>
-
-    {% if aba == 'fichas' %}
-    <div class="flex flex-wrap gap-2 mb-3 text-xs">
-        {% for k, rot, n in contagem %}<a href="?status={{ k }}" class="px-2.5 py-1 rounded-full border border-gray-200 bg-white text-gray-600">{{ rot }} · <b>{{ n }}</b></a>{% endfor %}
-        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">Na consulta dos consultores hoje · <b>{{ consultaveis }}</b></span>
-    </div>
-    <form method="get" class="flex flex-wrap gap-2 mb-3 text-sm">
-        <input type="hidden" name="aba" value="fichas">
-        <input name="q" value="{{ filtro.q }}" placeholder="Buscar (ex.: MD, realta, Pós Travel)" class="flex-1 min-w-[12rem] px-3 py-2 rounded-lg border border-gray-200">
-        <select name="status" class="px-2 py-2 rounded-lg border border-gray-200"><option value="">Sem as substituídas</option><option value="TODAS" {% if filtro.status == 'TODAS' %}selected{% endif %}>Todas as versões</option>{% for k, rot in STATUS %}<option value="{{ k }}" {% if filtro.status == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
-        <select name="conferencia" class="px-2 py-2 rounded-lg border border-gray-200"><option value="">Vivo Ligado: todas</option>{% for k, rot in CONFERENCIAS %}<option value="{{ k }}" {% if filtro.conferencia == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
-        <select name="publico" class="px-2 py-2 rounded-lg border border-gray-200"><option value="">Público: todos</option>{% for k, rot in PUBLICOS %}<option value="{{ k }}" {% if filtro.publico == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
-        <button class="px-3 py-2 rounded-lg bg-primary text-white"><i class="fas fa-search"></i></button>
-    </form>
-
-    <form method="post" action="{% url 'assistente:conhecimento_publicar_lote' %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
+    <form method="post" action="{% url 'assistente:conhecimento_publicar_lote' %}" id="cfiLote">
         {% csrf_token %}
-        <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
-                <th class="px-3 py-2 w-8"></th><th class="px-3 py-2 text-left">Tema</th><th class="px-3 py-2 text-left">Situação</th>
-                <th class="px-3 py-2 text-left">Vivo Ligado</th><th class="px-3 py-2 text-left">Vigência</th><th class="px-3 py-2 text-left">Público</th></tr></thead>
-            <tbody class="divide-y divide-gray-100">
-            {% for f in fichas %}
-            <tr data-ficha="{{ f.id }}">
-                <td class="px-3 py-2">{% if f.status == 'RASCUNHO' or f.status == 'CONFLITO' %}<input type="checkbox" name="ficha" value="{{ f.id }}" aria-label="Marcar {{ f.titulo }}">{% endif %}</td>
-                <td class="px-3 py-2"><a href="{% url 'assistente:conhecimento_ficha' f.id %}" class="font-semibold text-gray-900 hover:text-primary">{{ f.titulo }}</a><div class="text-xs text-gray-400">{{ f.chave }} · v{{ f.versao }}</div></td>
-                <td class="px-3 py-2"><span class="kn-st kn-{{ f.status|lower }}">{{ f.get_status_display }}</span></td>
-                <td class="px-3 py-2 text-xs {% if f.conferencia == 'CONFIRMADA' %}text-emerald-700{% elif f.conferencia == 'PENDENTE' %}text-gray-500{% else %}text-amber-700{% endif %}">{{ f.get_conferencia_display }}{% if f.conferida_em %}<div class="text-gray-400">{{ f.conferida_em|date:"d/m/Y" }}</div>{% endif %}</td>
-                <td class="px-3 py-2 text-xs text-gray-600">{% if f.vigencia_inicio %}{{ f.vigencia_inicio|date:"d/m/Y" }}{% else %}—{% endif %}{% if f.vigencia_fim %} até {{ f.vigencia_fim|date:"d/m/Y" }}{% endif %}</td>
-                <td class="px-3 py-2 text-xs text-gray-600">{{ f.get_publico_display }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="6" class="px-3 py-10 text-center text-gray-400">Nenhuma ficha com esse filtro. Importe o acervo na aba Acervo ou crie uma ficha abaixo.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-        <div class="flex flex-wrap items-center gap-2 px-3 py-3 border-t border-gray-100 text-sm bg-gray-50">
-            <span class="text-gray-500">Publicar as marcadas — confira antes a data, o canal e a fonte vigente de cada uma. Quem não tem início de vigência recebe:</span>
-            <input type="date" name="vigencia_inicio" class="px-2 py-1.5 rounded-lg border border-gray-200">
-            <button class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white"><i class="fas fa-check mr-1"></i>Publicar marcadas</button>
+        {% if publicaveis %}
+        <div class="cfi-cartao p-3 mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="cfiTodas"> Marcar todas em revisão</label>
+            <span class="flex-1"></span>
+            <label class="flex items-center gap-2">Início da vigência de quem não tem data <input type="date" name="vigencia_inicio" class="cfi-campo" style="width: auto; padding: .4rem .6rem"></label>
+            <button class="cfi-btn cfi-btn-ok"><i class="fas fa-check"></i>Publicar <span id="cfiMarcadas">as marcadas</span></button>
+        </div>
+        {% endif %}
+        <div class="space-y-2">
+        {% for f in fichas %}
+            <article class="cfi-cartao p-4 flex gap-3" data-ficha="{{ f.id }}">
+                {% if f.publicavel %}<input type="checkbox" name="ficha" value="{{ f.id }}" class="mt-1.5" aria-label="Marcar {{ f.titulo }}" {% if f.travas %}disabled{% endif %}{% if f.status == 'CONFLITO' %} data-conflito title="Em conflito: decida qual versão vale antes de publicar"{% endif %}>{% endif %}
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <h3 class="font-bold min-w-0"><a href="{% url 'assistente:conhecimento_ficha' f.id %}" class="cfi-link">{{ f.titulo }}</a></h3>
+                        <span class="flex flex-wrap gap-1"><span class="kn-st kn-{{ f.status|lower }}">{{ f.get_status_display }}</span>{% if f.publico == 'GESTAO' %}<span class="kn-st"><i class="fas fa-lock mr-1"></i>Só a gestão</span>{% endif %}</span>
+                    </div>
+                    <p class="cfi-texto mt-1" style="-webkit-line-clamp: 3; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden">{{ f.orientacao }}</p>
+                    <p class="text-xs mt-1.5" style="color: var(--cfi-suave)"><i class="fas fa-bookmark mr-1"></i>{{ f.fonte|default:"sem fonte" }} · {% if f.vigencia_inicio %}desde {{ f.vigencia_inicio|date:"d/m/Y" }}{% else %}sem início de vigência{% endif %}{% if f.vigencia_fim %} até {{ f.vigencia_fim|date:"d/m/Y" }}{% endif %} · v{{ f.versao }} · {{ f.get_conferencia_display }}{% if f.conferida_em %} em {{ f.conferida_em|date:"d/m/Y" }}{% endif %}</p>
+                    {% if f.travas %}<p class="text-xs mt-1 text-red-700"><i class="fas fa-lock mr-1"></i>Não publica para consultores enquanto falar de {{ f.travas|join:", " }}.</p>{% endif %}
+                </div>
+            </article>
+        {% empty %}
+            <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Nenhuma ficha com esse filtro.</div>
+        {% endfor %}
         </div>
     </form>
+    <script>
+    (function () {
+        var form = document.getElementById('cfiLote'), todas = document.getElementById('cfiTodas'), rot = document.getElementById('cfiMarcadas');
+        if (!todas) return;
+        var caixas = form.querySelectorAll('[name=ficha]:not(:disabled):not([data-conflito])');   // conflito é decisão, uma a uma
+        function contar() {
+            var n = form.querySelectorAll('[name=ficha]:checked').length, r = Array.prototype.filter.call(caixas, function (c) { return c.checked; }).length;
+            rot.textContent = n ? n + (n === 1 ? ' ficha' : ' fichas') : 'as marcadas';
+            todas.checked = r === caixas.length && r > 0; todas.indeterminate = r > 0 && r < caixas.length;
+        }
+        todas.addEventListener('change', function () { caixas.forEach(function (c) { c.checked = todas.checked; }); contar(); });
+        form.addEventListener('change', contar); contar();
+    })();
+    </script>
 
-    <details class="mt-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
-        <summary class="px-4 py-3 cursor-pointer font-semibold text-gray-800"><i class="fas fa-plus mr-1.5 text-primary"></i>Nova ficha</summary>
+    <details class="cfi-cartao mt-4">
+        <summary class="px-4 py-3 cursor-pointer font-semibold"><i class="fas fa-plus mr-1.5"></i>Nova ficha</summary>
         <form method="post" action="{% url 'assistente:conhecimento_nova' %}" class="px-4 pb-4 grid sm:grid-cols-2 gap-3 text-sm">
             {% csrf_token %}
             <label class="sm:col-span-2">Chave estável (produto / regra / região / canal)<input name="chave" required placeholder="movel / mn / revenda / brasil" class="kn-in"></label>
             {% include 'assistente/conhecimento/_campos.html' %}
             <label class="sm:col-span-2 flex items-center gap-2"><input type="checkbox" name="publicar" value="1"> Publicar já (exige início da vigência e fonte)</label>
-            <div class="sm:col-span-2"><button class="px-4 py-2 rounded-lg bg-primary text-white">Salvar ficha</button></div>
+            <div class="sm:col-span-2"><button class="cfi-btn cfi-btn-forte">Salvar ficha</button></div>
         </form>
     </details>
 
     {% elif aba == 'fontes' %}
-    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100">
-        {% for fo in fontes %}
-        <div class="px-4 py-3 flex flex-wrap items-center gap-2 {% if not fo.ativa %}opacity-50{% endif %}">
-            <div class="flex-1 min-w-0"><p class="font-semibold text-gray-900">{{ fo.titulo }}</p>
-                <p class="text-xs text-gray-500">{{ fo.get_tipo_display }}{% if fo.edicao %} · {{ fo.edicao }}{% endif %} · {{ fo.n }} trecho(s) · importado em {{ fo.importada_em|date:"d/m/Y" }}{% if not fo.ativa %} · versão anterior (fora da busca){% endif %}</p></div>
-            <span class="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-600">Só gestão</span>
-        </div>
-        {% empty %}
-        <div class="px-4 py-10 text-center text-gray-400 text-sm">Nenhum documento importado ainda.</div>
-        {% endfor %}
-    </div>
     {% if e_super %}
-    <form method="post" enctype="multipart/form-data" action="{% url 'assistente:conhecimento_importar' %}" class="mt-4 bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-3 text-sm flex flex-wrap items-center gap-2">
-        {% csrf_token %}
-        <span class="text-gray-600">Importar o <b>Acervo_Gestao</b> e/ou o pacote <b>Confi.IA</b> (.zip). Texto igual é pulado; texto mudado guarda a versão anterior.</span>
-        <input type="file" name="pacote" accept=".zip" multiple required>
-        <button class="px-3 py-1.5 rounded-lg bg-primary text-white"><i class="fas fa-upload mr-1"></i>Importar</button>
-    </form>
+    <details class="cfi-cartao mb-4" {% if not grupos %}open{% endif %}>
+        <summary class="px-4 py-3 cursor-pointer font-semibold"><i class="fas fa-upload mr-1.5"></i>Adicionar ao acervo</summary>
+        <form method="post" enctype="multipart/form-data" action="{% url 'assistente:conhecimento_importar' %}" class="px-4 pb-4 grid sm:grid-cols-2 gap-3 text-sm">
+            {% csrf_token %}
+            <label class="sm:col-span-2">Arquivos: PDF, Word, .txt, .md ou o .zip do acervo<input type="file" name="pacote" accept=".zip,.pdf,.docx,.txt,.md" multiple class="kn-in"></label>
+            <label class="sm:col-span-2">Ou cole o texto (comunicado, IC, tabela que no PDF é imagem)<textarea name="texto" rows="4" class="kn-in"></textarea></label>
+            <label>Título<input name="titulo" maxlength="200" class="kn-in" placeholder="Obrigatório ao colar; no arquivo, vale o nome dele"></label>
+            <label>Edição ou data<input name="edicao" maxlength="80" class="kn-in" placeholder="Ex.: IC de 13/12/2026"></label>
+            <label>Tipo<select name="tipo" class="kn-in">{% for k, rot in TIPOS %}<option value="{{ k }}" {% if k == 'OUTRO' %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select></label>
+            <div class="flex items-end"><button class="cfi-btn cfi-btn-forte"><i class="fas fa-plus"></i>Adicionar</button></div>
+            <p class="sm:col-span-2 text-xs" style="color: var(--cfi-suave)">Fica só com a gestão. Texto igual é pulado; texto mudado guarda a versão anterior. Página que é só imagem é avisada depois de subir.</p>
+        </form>
+    </details>
+    {% endif %}
+    {% for rotulo, icone, lista in grupos %}
+    <section class="mb-4">
+        <h2 class="cfi-olho mb-2">{{ rotulo }}</h2>
+        <div class="grid sm:grid-cols-2 gap-2">
+            {% for fo in lista %}
+            <a class="cfi-doc" href="{% url 'assistente:conhecimento_documento' fo.id %}">
+                <span class="cfi-icone"><i class="fas {{ icone }}"></i></span>
+                <span class="min-w-0"><b class="block leading-snug">{{ fo.titulo }}</b>
+                    <span class="block text-xs mt-0.5" style="color: var(--cfi-suave)">{% if fo.edicao %}{{ fo.edicao }} · {% endif %}{{ fo.n }} parte{{ fo.n|pluralize }} · {{ fo.importada_em|date:"d/m/Y" }}</span>
+                    {% if fo.observacao %}<span class="block text-xs mt-0.5 text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>{{ fo.observacao|truncatechars:140 }}</span>{% endif %}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% empty %}
+    <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Nenhum documento ainda.</div>
+    {% endfor %}
+    {% if anteriores %}
+    <details class="cfi-cartao">
+        <summary class="px-4 py-3 cursor-pointer text-sm font-semibold">Versões anteriores e documentos fora da busca ({{ anteriores|length }})</summary>
+        <div class="px-4 pb-4 space-y-1 text-sm">{% for fo in anteriores %}<p><a class="cfi-link" href="{% url 'assistente:conhecimento_documento' fo.id %}">{{ fo.titulo }}</a> <span class="text-xs" style="color: var(--cfi-suave)">· {{ fo.importada_em|date:"d/m/Y" }}</span></p>{% endfor %}</div>
+    </details>
     {% endif %}
 
     {% else %}
-    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100 text-sm">
-        <div class="px-4 py-3 text-gray-600">O <b>SUPERADMIN</b> sempre vê o acervo. Gerentes e vendedores são <b>consultores</b>: só recebem fichas aprovadas.</div>
+    <div class="cfi-cartao divide-y divide-gray-100 text-sm">
+        <div class="px-4 py-3" style="color: var(--cfi-suave)">O <b>SUPERADMIN</b> sempre vê o acervo. Gerentes e vendedores são <b>consultores</b>: só recebem fichas publicadas.</div>
         {% for a in acessos %}
         <form method="post" action="{% url 'assistente:conhecimento_acessos' %}" class="px-4 py-2 flex items-center gap-2">{% csrf_token %}
-            <span class="flex-1">{{ a.user.get_full_name|default:a.user.username }} <span class="text-xs text-gray-400">· liberado em {{ a.liberado_em|date:"d/m/Y" }}{% if a.liberado_por %} por {{ a.liberado_por.get_full_name }}{% endif %}</span></span>
+            <span class="flex-1">{{ a.user.get_full_name|default:a.user.username }} <span class="text-xs" style="color: var(--cfi-suave)">· liberado em {{ a.liberado_em|date:"d/m/Y" }}{% if a.liberado_por %} por {{ a.liberado_por.get_full_name }}{% endif %}</span></span>
             <button name="remover" value="{{ a.id }}" class="text-xs px-2 py-1 rounded border border-red-200 text-red-600">Remover</button>
         </form>
         {% endfor %}
         <form method="post" action="{% url 'assistente:conhecimento_acessos' %}" class="px-4 py-3 flex flex-wrap gap-2">{% csrf_token %}
-            <input name="pessoa" required placeholder="E-mail, usuário ou id do cadastro" class="flex-1 min-w-[14rem] px-3 py-2 rounded-lg border border-gray-200">
-            <button class="px-3 py-2 rounded-lg bg-primary text-white">Liberar acervo</button>
+            <input name="pessoa" required placeholder="E-mail, usuário ou id do cadastro" aria-label="Pessoa a liberar" class="cfi-campo flex-1" style="min-width: 14rem; width: auto">
+            <button class="cfi-btn cfi-btn-forte">Liberar acervo</button>
         </form>
     </div>
     {% endif %}
 </div>
-{% include 'assistente/conhecimento/_estilo.html' %}
 {% endblock %}

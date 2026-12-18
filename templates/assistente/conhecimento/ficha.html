@@ -2,18 +2,21 @@
 {% block title %}{{ f.titulo }} · Conhecimento da Rede{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto px-3 sm:px-4 py-4">
-    <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
-        <div class="min-w-0">
-            <p class="text-xs text-gray-400">{% if gestao %}{{ f.chave }} · versão {{ f.versao }}{% else %}Conhecimento da Rede{% endif %}</p>
-            <h1 class="text-xl font-bold text-gray-900">{{ f.titulo }}</h1>
+{% include 'assistente/conhecimento/_estilo.html' %}
+<div class="cfi max-w-4xl mx-auto px-3 sm:px-4 py-4">
+    <header class="cfi-topo mb-3">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+            <div class="min-w-0 relative" style="z-index: 1">
+                <p>{% if gestao %}{{ f.chave }} · versão {{ f.versao }}{% else %}Confi.IA · Conhecimento da Rede{% endif %}</p>
+                <h1 class="cfi-marca" style="font-size: 1.3rem">{{ f.titulo }}</h1>
+            </div>
+            <a href="{% url 'assistente:conhecimento' %}{% if gestao %}?aba=fichas{% endif %}" class="cfi-voltar"><i class="fas fa-arrow-left mr-1.5"></i>Voltar</a>
         </div>
-        <a href="{% if gestao %}{% url 'assistente:conhecimento' %}{% else %}{% url 'assistente:chat' %}{% endif %}" class="px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"><i class="fas fa-arrow-left mr-1.5"></i>Voltar</a>
-    </div>
+    </header>
 
     {% if messages %}<div class="space-y-1 mb-3">{% for m in messages %}<div class="px-3 py-2 rounded-lg text-sm {% if m.tags == 'error' %}bg-red-50 text-red-700 border border-red-100{% else %}bg-emerald-50 text-emerald-700 border border-emerald-100{% endif %}">{{ m }}</div>{% endfor %}</div>{% endif %}
 
-    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4">
+    <div class="cfi-cartao p-4 mb-4">
         <div class="flex flex-wrap gap-2 mb-3 text-xs">
             <span class="kn-st kn-{{ f.status|lower }}">{{ f.get_status_display }}</span>
             <span class="kn-st">{{ f.get_conferencia_display }}{% if f.conferida_em %} · {{ f.conferida_em|date:"d/m/Y" }}{% endif %}</span>
@@ -31,7 +34,7 @@
     {% if gestao %}
     <div class="grid sm:grid-cols-2 gap-3 mb-4">
         {% if f.status == 'RASCUNHO' or f.status == 'CONFLITO' %}
-        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-sm space-y-2">{% csrf_token %}
+        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="cfi-cartao p-4 text-sm space-y-2">{% csrf_token %}
             <p class="font-semibold text-gray-800"><i class="fas fa-check mr-1 text-emerald-600"></i>Publicar</p>
             <p class="text-xs text-gray-500">A versão vigente desta chave (se houver) vira "substituída" e fica no histórico.</p>
             <label>Início da vigência<input type="date" name="vigencia_inicio" value="{{ f.vigencia_inicio|date:'Y-m-d' }}" class="kn-in"></label>
@@ -39,13 +42,13 @@
         </form>
         {% endif %}
         {% if f.status == 'VIGENTE' or f.status == 'CONFLITO' %}
-        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-sm space-y-2">{% csrf_token %}
+        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="cfi-cartao p-4 text-sm space-y-2">{% csrf_token %}
             <p class="font-semibold text-gray-800"><i class="fas fa-ban mr-1 text-red-600"></i>Retirar da consulta</p>
             <label>Motivo<input name="motivo" required class="kn-in" placeholder="Ex.: revogada pela IC de 13/12/2026"></label>
             <button name="acao" value="retirar" class="px-3 py-1.5 rounded-lg border border-red-200 text-red-600">Retirar</button>
         </form>
         {% endif %}
-        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 text-sm space-y-2 sm:col-span-2">{% csrf_token %}
+        <form method="post" action="{% url 'assistente:conhecimento_acao' f.id %}" class="cfi-cartao p-4 text-sm space-y-2 sm:col-span-2">{% csrf_token %}
             <p class="font-semibold text-gray-800"><i class="fas fa-scale-balanced mr-1 text-primary"></i>Conferir no Vivo Ligado</p>
             <div class="grid sm:grid-cols-2 gap-2">
                 <label>Resultado<select name="resultado" class="kn-in">{% for k, rot in CONFERENCIAS %}<option value="{{ k }}">{{ rot }}</option>{% endfor %}</select></label>
@@ -59,7 +62,7 @@
         </form>
     </div>
 
-    <details class="mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
+    <details class="mb-4 cfi-cartao">
         <summary class="px-4 py-3 cursor-pointer font-semibold text-gray-800"><i class="fas fa-pen mr-1.5 text-primary"></i>{% if f.status == 'RASCUNHO' %}Editar o rascunho{% else %}Criar versão nova{% endif %}</summary>
         <form method="post" action="{% url 'assistente:conhecimento_salvar' f.id %}" class="px-4 pb-4 grid sm:grid-cols-2 gap-3 text-sm">{% csrf_token %}
             {% include 'assistente/conhecimento/_campos.html' %}
@@ -68,7 +71,7 @@
         </form>
     </details>
 
-    <div class="bg-white rounded-2xl border border-gray-100 shadow-sm mb-4">
+    <div class="cfi-cartao mb-4">
         <p class="px-4 pt-3 font-semibold text-gray-800"><i class="fas fa-clock-rotate-left mr-1.5 text-primary"></i>Histórico da regra</p>
         <div class="divide-y divide-gray-100 text-sm">
         {% for v in versoes %}
@@ -91,5 +94,4 @@
     </div>
     {% endif %}
 </div>
-{% include 'assistente/conhecimento/_estilo.html' %}
 {% endblock %}

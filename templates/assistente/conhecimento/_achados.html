@@ -1,0 +1,42 @@
+{% comment %}Fontes achadas para a pergunta (também devolvido sozinho com ?parcial=1).{% endcomment %}
+{% if q %}
+{% if restrito %}<div class="cfi-cartao p-4 text-sm"><i class="fas fa-lock mr-1.5"></i>Fator e remuneração da revenda são restritos à gestão. A sua comissão está no <a class="cfi-link" href="/simulator/">Simulador</a>.</div>{% endif %}
+{% if achou_fichas %}
+<section class="space-y-2">
+    <h2 class="cfi-olho">Fichas da Rede</h2>
+    {% for a in achou_fichas %}
+    <article class="cfi-cartao p-4">
+        <div class="flex items-start justify-between gap-2 flex-wrap">
+            <h3 class="font-bold"><a class="cfi-link" href="{% url 'assistente:conhecimento_ficha' a.f.id %}">{{ a.titulo }}</a></h3>
+            {% if gestao %}<span class="kn-st kn-{{ a.f.status|lower }}">{{ a.f.get_status_display }}</span>{% endif %}
+        </div>
+        <div class="cfi-texto mt-1">{{ a.texto }}</div>
+        <p class="text-xs mt-2" style="color: var(--cfi-suave)"><i class="fas fa-bookmark mr-1"></i>{{ a.f.fonte|default:"sem fonte registrada" }}{% if a.f.vigencia_inicio %} · vigente desde {{ a.f.vigencia_inicio|date:"d/m/Y" }}{% endif %}{% if a.f.vigencia_fim %} até {{ a.f.vigencia_fim|date:"d/m/Y" }}{% endif %} · {{ a.f.get_conferencia_display }}</p>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}
+{% if achou_trechos %}
+<section class="space-y-2 {% if achou_fichas %}mt-5{% endif %}">
+    <h2 class="cfi-olho">No acervo · só a gestão vê</h2>
+    {% for a in achou_trechos %}
+    <article class="cfi-cartao p-4">
+        <div class="flex items-start justify-between gap-2 flex-wrap">
+            <h3 class="font-bold min-w-0"><a class="cfi-link" href="{{ a.link }}">{{ a.t.fonte.titulo }}</a>
+                <span class="block text-xs font-medium" style="color: var(--cfi-suave)">{{ a.t.referencia|default:a.t.titulo }}{% if a.t.fonte.edicao %} · {{ a.t.fonte.edicao }}{% endif %}</span></h3>
+            <span class="kn-st">{{ a.t.fonte.get_tipo_display }}</span>
+        </div>
+        <div class="cfi-texto cfi-curto mt-1.5" data-cfi-trecho>{{ a.texto }}</div>
+        <button type="button" class="cfi-link text-xs mt-1.5" data-cfi-abrir aria-expanded="false">Ver o trecho inteiro</button>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}
+{% if not achou_fichas and not achou_trechos and not restrito %}
+<div class="cfi-cartao p-6 text-center text-sm" style="color: var(--cfi-suave)">
+    {% if gestao %}Nada no acervo com essas palavras. Tente o nome por extenso ou outro nome do produto{% if e_super %}, ou suba o documento na aba <a class="cfi-link" href="?aba=fontes">Acervo</a>{% endif %}.
+    {% elif em_revisao %}A orientação sobre esse tema está em revisão pela gestão e ainda não foi publicada. Fale com o seu gerente por enquanto.
+    {% else %}Ainda não há orientação publicada sobre esse tema. Fale com o seu gerente.{% endif %}
+</div>
+{% endif %}
+{% endif %}

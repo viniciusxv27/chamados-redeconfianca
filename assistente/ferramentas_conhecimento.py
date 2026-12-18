@@ -2,6 +2,7 @@
 
 - ``conhecimento_rede``: busca a regra para a pessoa. O recorte é do servidor (assistente/conhecimento.py): consultor
   recebe só fichas aprovadas e vigentes, sem fator; a gestão recebe o acervo interno e o histórico das fichas.
+- ``conhecimento_documento``: só a gestão. Lista os documentos do acervo e lê qualquer um inteiro, por parte ou página.
 - ``conhecimento_registrar_conferencia``: só a gestão. Registra o confronto de uma ficha com a publicação vigente do
   Vivo Ligado (confirmada, alterada, revogada, exceção, divergente, não encontrada). Muda a ficha, então só PREPARA:
   roda com confirmar_acao numa mensagem seguinte.
@@ -26,6 +27,14 @@ def _json(dados):
 
 def _consultar(user, args):
     return _json(con.consultar(user, args.get('pergunta') or '', ficha_id=args.get('ficha_id')))
+
+
+def _documento(user, args):
+    def numero(chave):
+        valor = str(args.get(chave) or '').strip()
+        return int(valor) if valor.isdigit() else None
+    return _json(con.ler_documento(user, args.get('documento') or '', pagina=numero('pagina'), parte=numero('parte'),
+                                   busca=str(args.get('busca') or '')))
 
 
 def _data(valor):
@@ -91,14 +100,28 @@ TOOLS = {
             'Conhecimento da Rede Confiança (Confi.IA): regras e orientações comerciais da Vivo (MD/mesmo documento, '
             'MN/mesmo número, upgrade, downgrade, migração, inversão, Vivo V, realta, fixa/fibra, reemissão, AMEND, '
             'MOTF, SVA, Pós Travel, PPL, Renova, contingência, SiTef/ZCAIXA020...), POPs, treinamentos, casos e — '
-            'só para a gestão — o Book de comissionamento e a memória operacional. Use ANTES de responder qualquer '
-            'dúvida sobre regra, procedimento ou produto Vivo. O que volta já respeita o perfil da pessoa (consultor '
-            'só recebe fichas aprovadas, sem fatores). Passe a pergunta com produto, movimento e datas, sem dados do '
-            'cliente; ficha_id traz uma ficha com o histórico.'),
+            'só para a gestão — o Book de comissionamento (fatores, MQ, TFP, deduções) e a memória operacional. Use '
+            'ANTES de responder qualquer dúvida sobre regra, procedimento, fator ou produto Vivo, e responda com o que '
+            'vier escrito. O que volta já respeita o perfil da pessoa (consultor só recebe fichas aprovadas, sem '
+            'fatores). Passe a pergunta com as palavras do assunto (produto, movimento, datas), sem dados do cliente; '
+            'pergunta com dois assuntos, faça duas buscas. ficha_id traz uma ficha com o histórico.'),
         'input_schema': {'type': 'object', 'properties': {
             'pergunta': {'type': 'string', 'description': 'O caso, em palavras (produto, movimento, datas), sem CPF/telefone.'},
             'ficha_id': {'type': 'integer', 'description': 'Opcional: id de uma ficha para ver com histórico.'}},
             'required': ['pergunta']},
+    },
+    'conhecimento_documento': {
+        'fn': _documento,
+        'description': (
+            'SÓ GESTÃO. Lê um documento do acervo inteiro: Book (por página do PDF, com as tabelas), POPs, manual '
+            'operacional, memória, treinamentos e o projeto Confi.IA. Sem parâmetros, lista os documentos. Use quando '
+            'os trechos de conhecimento_rede não bastarem, quando pedirem um resumo do documento, uma tabela completa '
+            'ou "o que diz a página X".'),
+        'input_schema': {'type': 'object', 'properties': {
+            'documento': {'type': 'string', 'description': 'Id ou título (ex.: "Book", "POP Realta", "Giro Empresários").'},
+            'pagina': {'type': 'integer', 'description': 'Página do PDF (Book).'},
+            'parte': {'type': 'integer', 'description': 'A partir de qual parte ler (a resposta diz onde continua).'},
+            'busca': {'type': 'string', 'description': 'Procurar só dentro desse documento.'}}},
     },
     'conhecimento_registrar_conferencia': {
         'fn': _executar_conferencia,

@@ -28,6 +28,8 @@ urlpatterns = [
     path('conhecimento/fichas/<int:pk>/', vc.ficha, name='conhecimento_ficha'),
     path('conhecimento/fichas/<int:pk>/salvar/', vc.ficha_salvar, name='conhecimento_salvar'),
     path('conhecimento/fichas/<int:pk>/acao/', vc.ficha_acao, name='conhecimento_acao'),
+    path('conhecimento/documentos/<int:pk>/', vc.documento, name='conhecimento_documento'),
+    path('conhecimento/documentos/<int:pk>/busca/', vc.documento_na_busca, name='conhecimento_documento_busca'),
     path('conhecimento/importar/', vc.importar, name='conhecimento_importar'),
     path('conhecimento/acessos/', vc.acessos, name='conhecimento_acessos'),
 ]

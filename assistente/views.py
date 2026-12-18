@@ -105,13 +105,14 @@ def testar(request):
     return redirect(request.POST.get('voltar') or 'settings')
 
 
-def e_gestao_conhecimento(user):
+def tem_conhecimento(user):
+    """O atalho do Conhecimento no chat: a gestão sempre; o consultor, quando já há orientação publicada."""
     from django.db import DatabaseError, transaction
 
-    from .conhecimento import e_gestao
+    from .conhecimento import consultaveis, e_gestao
     try:
         with transaction.atomic():      # savepoint: no Postgres, a falha não envenena a transação da página
-            return e_gestao(user)
+            return e_gestao(user) or consultaveis().exists()
     except DatabaseError:               # sem a tabela (migração pendente) o chat abre igual
         return False
 
@@ -202,7 +203,7 @@ def empresa_testar(request):
 def chat(request):
     # Para os outros, a página é o modo colaborador: sem ferramenta e sem dado de terceiros.
     if not tem_modo_claude(request.user):
-        return render(request, 'assistente/colaborador.html')
+        return render(request, 'assistente/colaborador.html', {'tem_conhecimento': tem_conhecimento(request.user)})
     conx = claude_client.conexao(request.user)
     historico = list(AssistenteMensagem.objects.filter(user=request.user).order_by('criado_em'))
     return render(request, 'assistente/chat.html', {
@@ -210,7 +211,7 @@ def chat(request):
         'pode_usar': claude_client.pode_usar(request.user),
         'modelos': MODELOS,
         'historico': historico[-60:],
-        'e_gestao_conhecimento': e_gestao_conhecimento(request.user),
+        'tem_conhecimento': tem_conhecimento(request.user),
     })
 
 

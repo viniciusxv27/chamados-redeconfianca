@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ fonte.titulo }} · Conhecimento da Rede{% endblock %}
+
+{% block content %}
+{% include 'assistente/conhecimento/_estilo.html' %}
+<div class="cfi max-w-5xl mx-auto px-3 sm:px-4 py-4">
+    <header class="cfi-topo mb-3">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+            <div class="min-w-0 relative" style="z-index: 1">
+                <p><i class="fas {{ icone }} mr-1.5"></i>{{ fonte.get_tipo_display }}{% if fonte.edicao %} · {{ fonte.edicao }}{% endif %}</p>
+                <h1 class="cfi-marca" style="font-size: 1.3rem">{{ fonte.titulo }}</h1>
+                <div class="cfi-faixa"><span><b>{{ total }}</b> parte{{ total|pluralize }}</span><span>no acervo desde <b>{{ fonte.importada_em|date:"d/m/Y" }}</b></span><span>{% if fonte.ativa %}na busca do assistente{% else %}<b>fora da busca</b>{% endif %}</span><span><i class="fas fa-lock mr-1"></i>só a gestão vê</span></div>
+            </div>
+            <a href="{% url 'assistente:conhecimento' %}?aba=fontes" class="cfi-voltar"><i class="fas fa-arrow-left mr-1.5"></i>Acervo</a>
+        </div>
+    </header>
+    {% if messages %}<div class="space-y-1.5 mb-3" role="status">{% for m in messages %}<div class="px-3 py-2 rounded-lg text-sm border bg-emerald-50 text-emerald-700 border-emerald-100">{{ m }}</div>{% endfor %}</div>{% endif %}
+    {% if fonte.observacao %}<div class="cfi-cartao p-3 mb-3 text-sm text-amber-800"><i class="fas fa-triangle-exclamation mr-1.5"></i>{{ fonte.observacao }}</div>{% endif %}
+
+    <form method="get" class="flex gap-2 mb-3">
+        <input name="q" value="{{ q }}" class="cfi-campo flex-1" placeholder="Procurar neste documento" aria-label="Procurar neste documento">
+        <button class="cfi-btn cfi-btn-forte" aria-label="Procurar"><i class="fas fa-search"></i></button>
+        {% if q %}<a class="cfi-btn" href="{% url 'assistente:conhecimento_documento' fonte.id %}">Ver tudo</a>{% endif %}
+    </form>
+
+    {% if not q and partes|length > 5 %}
+    <details class="cfi-cartao mb-3">
+        <summary class="px-4 py-3 cursor-pointer text-sm font-semibold"><i class="fas fa-list mr-1.5"></i>Ir para uma parte</summary>
+        <div class="px-4 pb-4 flex flex-wrap gap-1.5">{% for t in partes %}<a class="kn-st" style="white-space: normal" href="#t{{ t.id }}">{{ t.referencia|default:t.titulo|truncatechars:60 }}</a>{% endfor %}</div>
+    </details>
+    {% endif %}
+
+    <div class="space-y-2">
+        {% for t in partes %}
+        <article class="cfi-cartao cfi-parte p-4" id="t{{ t.id }}">
+            <p class="cfi-olho mb-1" style="text-transform: none; letter-spacing: 0; font-size: .78rem">{{ t.referencia|default:t.titulo }}</p>
+            {% if markdown %}<div class="rc-md text-sm" data-markdown>{{ t.mostrar }}</div>{% else %}<div class="cfi-texto">{{ t.mostrar }}</div>{% endif %}
+        </article>
+        {% empty %}
+        <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Nada com essas palavras neste documento.</div>
+        {% endfor %}
+    </div>
+
+    {% if e_super %}
+    <form method="post" action="{% url 'assistente:conhecimento_documento_busca' fonte.id %}" class="mt-4 text-right">{% csrf_token %}
+        <button class="cfi-btn text-xs">{% if fonte.ativa %}<i class="fas fa-eye-slash"></i>Tirar da busca do assistente{% else %}<i class="fas fa-eye"></i>Voltar para a busca do assistente{% endif %}</button>
+    </form>
+    {% endif %}
+</div>
+{% if markdown %}
+<script src="{% static 'js/rc-markdown.js' %}"></script>
+<script>
+document.querySelectorAll('[data-markdown]').forEach(function (el) { if (window.RCMarkdown) el.innerHTML = window.RCMarkdown.render(el.textContent); else el.style.whiteSpace = 'pre-line'; });
+if (location.hash) { var alvo = document.getElementById(location.hash.slice(1)); if (alvo) alvo.scrollIntoView(); }
+</script>
+{% endif %}
+{% endblock %}

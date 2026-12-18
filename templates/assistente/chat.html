@@ -77,7 +77,7 @@
                 </form>
                 {% endif %}
                 <a href="{% url 'assistente:documentos' %}" class="ast-acao"><i class="fas fa-file-lines"></i>Documentos</a>
-                {% if e_gestao_conhecimento %}<a href="{% url 'assistente:conhecimento' %}" class="ast-acao"><i class="fas fa-book-open"></i>Conhecimento</a>{% endif %}
+                {% if tem_conhecimento %}<a href="{% url 'assistente:conhecimento' %}" class="ast-acao"><i class="fas fa-book-open"></i>Conhecimento</a>{% endif %}
                 <a href="{% url 'settings' %}" class="ast-acao"><i class="fas fa-cog"></i>Configurações</a>
             </div>
         </div>

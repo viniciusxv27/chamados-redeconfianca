@@ -1,9 +1,16 @@
 """Telas do conhecimento da Rede (Confi.IA): /assistente/conhecimento/.
 
-O painel é da gestão (SUPERADMIN + AcessoAcervoGestao): para os outros é 404, então nem o ``ler_pagina`` do
-assistente alcança o acervo por esta porta. A página de uma ficha abre para o consultor só se a ficha estiver
-aprovada, para consultor e vigente — é o link que o assistente cita na resposta.
+Inspiradas no projeto Confi.IA (18/12/2026: "Essa parte de Conhecimento Vivo deve se inspirar nos projeto"):
+
+* **Consultar** abre para todo mundo. O recorte é do servidor: o consultor procura só nas fichas publicadas para ele,
+  sem fator; a gestão procura também no acervo (Book, POPs, manual, treinamentos);
+* **Revisão**, **Acervo** e **Quem é gestão** são da gestão (SUPERADMIN + AcessoAcervoGestao). Para os outros é 404,
+  então nem o ``ler_pagina`` do assistente alcança o acervo por esta porta.
+
+A página de uma ficha abre para o consultor só se a ficha estiver aprovada, para consultor e vigente — é o link que o
+assistente cita na resposta.
 """
+import re
 from datetime import datetime
 
 from django.contrib import messages
@@ -11,13 +18,24 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.html import escape
+from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
-from . import conhecimento as con
+from . import claude_client, conhecimento as con
 from .comum import Invalido
-from .models import AcessoAcervoGestao, FichaConhecimento as F, FonteConhecimento
+from .conhecimento_acervo import TAMANHO_MAXIMO
+from .conhecimento_busca import conceitos_da_pergunta, tokens
+from .models import (AcessoAcervoGestao, ConferenciaVivoLigado, FichaConhecimento as F, FonteConhecimento,
+                     TrechoConhecimento)
 
-ABAS = ('fichas', 'fontes', 'acessos')
+ABAS = ('consultar', 'fichas', 'fontes', 'acessos')
+ACERVO = '/assistente/conhecimento/?aba=fontes'
+SUGESTOES = ['Como identificar uma realta?', 'Quando posso fazer upgrade móvel?', 'Como ativar o combo de SVA?',
+             'Quanto tempo esperar no MN?', 'Cliente mudou de endereço, o que eu faço?']
+SUGESTOES_GESTAO = ['Qual é o fator do Pós e do Controle?', 'Upgrade de linha dependente é remunerado?',
+                    'O que é baixa prematura?', 'Como o TFP muda o MQ?', 'Como identificar uma realta?',
+                    'O que mudou em dezembro?']
 
 
 def _gestao(request):
@@ -37,12 +55,90 @@ def _data(valor):
     raise Invalido(f'Data inválida: {valor}.')
 
 
+def _realce(texto, pergunta):
+    """O texto com as palavras da pergunta marcadas (compara sem acento, mostra o original)."""
+    alvo = set()
+    for c in conceitos_da_pergunta(pergunta)[0]:
+        if c.fator >= 0.5:
+            alvo.update(p for p in c.termo.split())
+    if not alvo:
+        return escape(texto)
+    saida = []
+    for pedaco in re.split(r'(\w+)', texto or ''):
+        igual = pedaco and re.match(r'\w', pedaco) and (tokens(pedaco) or [''])[0] in alvo
+        saida.append(f'<mark>{escape(pedaco)}</mark>' if igual else escape(pedaco))
+    return mark_safe(''.join(saida))
+
+
+def _sem_marcas(texto):
+    """Markdown em texto corrido, para o recorte da busca: sem **, sem a régua da tabela, colunas separadas por "·"."""
+    linhas = []
+    for linha in (texto or '').splitlines():
+        limpa = linha.strip()
+        if re.fullmatch(r'\|[\s:|-]+\|', limpa):
+            continue
+        if limpa.startswith('|') and limpa.endswith('|'):
+            limpa = ' · '.join(c.strip() for c in limpa.strip('|').split('|') if c.strip())
+        linhas.append(re.sub(r'^[-*] ', '• ', limpa.replace('**', '')))
+    return '\n'.join(linhas)
+
+
+def _em_markdown(fonte):
+    return fonte.caminho.split('@')[0].endswith('.md')
+
+
+def _achados(user, pergunta):
+    """O que a tela Consultar mostra: as fichas da pessoa e, para a gestão, os trechos do acervo."""
+    gestao = con.e_gestao(user)
+    qs = F.objects.exclude(status=F.SUBSTITUIDA) if gestao else con.consultaveis()
+    fichas = []
+    for f in con.buscar_fichas(pergunta, qs, con.MAX_FICHAS):
+        texto = f.orientacao if gestao else con._sem_fatores(f.orientacao)
+        fichas.append({'f': f, 'titulo': _realce(f.titulo, pergunta), 'texto': _realce(texto, pergunta)})
+    trechos = []
+    if gestao:
+        trechos = [{'t': t, 'link': con.link_do_trecho(t), 'texto': _realce(_sem_marcas(con.texto_limpo(t.texto)) if _em_markdown(t.fonte)
+                                                               else con.texto_limpo(t.texto), pergunta)}
+                   for t in con.buscar_trechos(pergunta)]
+    em_revisao = (not gestao and not fichas
+                  and bool(con.buscar_fichas(pergunta, F.objects.filter(status__in=[F.RASCUNHO, F.CONFLITO],
+                                                                        publico=F.CONSULTOR), 1)))
+    return {'q': pergunta, 'achou_fichas': fichas, 'achou_trechos': trechos, 'em_revisao': em_revisao,
+            'restrito': not gestao and bool(con.termos_restritos(pergunta))}
+
+
+def _resumo_do_painel():
+    """A faixa do topo: o que o assistente sabe hoje e a última conferência."""
+    por_status = dict(F.objects.values_list('status').annotate(n=Count('id')))
+    return {'documentos': FonteConhecimento.objects.filter(ativa=True).count(),
+            'trechos': TrechoConhecimento.objects.filter(fonte__ativa=True).count(),
+            'vigentes': con.consultaveis().count(), 'em_revisao': por_status.get(F.RASCUNHO, 0),
+            'conflitos': por_status.get(F.CONFLITO, 0),
+            'importado_em': FonteConhecimento.objects.order_by('-importada_em').values_list('importada_em', flat=True).first(),
+            'conferido_em': ConferenciaVivoLigado.objects.order_by('-criada_em').values_list('criada_em', flat=True).first()}
+
+
 @login_required
 def painel(request):
-    _gestao(request)
-    aba = request.GET.get('aba') if request.GET.get('aba') in ABAS else 'fichas'
-    ctx = {'aba': aba, 'e_super': con.e_superadmin(request.user), 'STATUS': F.STATUS, 'CONFERENCIAS': F.CONFERENCIAS,
-           'PUBLICOS': F.PUBLICOS}
+    gestao = con.e_gestao(request.user)
+    aba = request.GET.get('aba') if request.GET.get('aba') in ABAS else 'consultar'
+    # Endereço antigo com filtro de ficha (/conhecimento/?status=...) continua abrindo as fichas.
+    if 'aba' not in request.GET and gestao and any(k in request.GET for k in ('status', 'conferencia', 'publico')):
+        aba = 'fichas'
+    if aba != 'consultar':
+        _gestao(request)
+    ctx = {'aba': aba, 'gestao': gestao, 'e_super': con.e_superadmin(request.user), 'STATUS': F.STATUS,
+           'CONFERENCIAS': F.CONFERENCIAS, 'PUBLICOS': F.PUBLICOS}
+    if aba == 'consultar':
+        q = request.GET.get('q', '').strip()[:1500]
+        ctx.update(_achados(request.user, q) if q else {'q': ''})
+        if request.GET.get('parcial'):
+            return render(request, 'assistente/conhecimento/_achados.html', ctx)
+        ctx.update(sugestoes=SUGESTOES_GESTAO if gestao else SUGESTOES, pode_ia=claude_client.pode_usar(request.user))
+        if not gestao:
+            ctx['publicadas'] = con.consultaveis().order_by('titulo')
+    if gestao:
+        ctx['resumo'] = _resumo_do_painel()
     if aba == 'fichas':
         qs = F.objects.all()
         q, status, conf, publico = (request.GET.get(k, '').strip() for k in ('q', 'status', 'conferencia', 'publico'))
@@ -56,19 +152,70 @@ def painel(request):
             qs = qs.filter(publico=publico)
         fichas = list(qs.order_by('status', 'titulo'))
         if q:
-            termos = con._termos(q)
-            fichas = con.buscar_fichas(termos, fichas, 200) if termos else fichas
+            fichas = con.buscar_fichas(q, fichas, 200)
+        for f in fichas:      # o que impede de publicar aparece antes de a pessoa tentar
+            f.travas = con.termos_restritos(f'{f.titulo} {f.orientacao} {f.excecoes}') if f.publico == F.CONSULTOR else []
+            f.publicavel = f.status in (F.RASCUNHO, F.CONFLITO)
         contagem = dict(F.objects.values_list('status').annotate(n=Count('id')))
         ctx.update(fichas=fichas, filtro={'q': q, 'status': status, 'conferencia': conf, 'publico': publico},
                    contagem=[(k, rot, contagem.get(k, 0)) for k, rot in F.STATUS],
-                   consultaveis=con.consultaveis().count())
+                   publicaveis=sum(1 for f in fichas if f.publicavel), consultaveis=con.consultaveis().count())
     elif aba == 'fontes':
-        ctx['fontes'] = (FonteConhecimento.objects.annotate(n=Count('trechos')).order_by('-ativa', 'tipo', 'titulo'))
-    else:
+        fontes = list(FonteConhecimento.objects.annotate(n=Count('trechos')).order_by('-ativa', 'tipo', 'titulo'))
+        rotulos = dict(FonteConhecimento.TIPOS)
+        grupos = {}
+        for fonte in fontes:
+            if fonte.ativa:
+                grupos.setdefault(fonte.tipo, []).append(fonte)
+        ctx.update(grupos=[(rotulos[t], ICONES[t], grupos[t]) for t, _r in FonteConhecimento.TIPOS if t in grupos],
+                   anteriores=[f for f in fontes if not f.ativa], TIPOS=FonteConhecimento.TIPOS)
+    elif aba == 'acessos':
         if not ctx['e_super']:
             raise Http404
         ctx['acessos'] = AcessoAcervoGestao.objects.select_related('user', 'liberado_por').order_by('user__first_name')
     return render(request, 'assistente/conhecimento/painel.html', ctx)
+
+
+ICONES = {FonteConhecimento.BOOK: 'fa-book', FonteConhecimento.POP: 'fa-list-ol',
+          FonteConhecimento.TREINAMENTO: 'fa-circle-play', FonteConhecimento.CASO: 'fa-briefcase',
+          FonteConhecimento.MEMORIA: 'fa-brain', FonteConhecimento.REFERENCIA: 'fa-link', FonteConhecimento.OUTRO: 'fa-file-lines'}
+
+
+@login_required
+def documento(request, pk):
+    """Um documento do acervo inteiro, com busca dentro dele. Só a gestão."""
+    _gestao(request)
+    fonte = get_object_or_404(FonteConhecimento, pk=pk)
+    q = request.GET.get('q', '').strip()[:300]
+    partes = list(fonte.trechos.order_by('ordem'))
+    if q:
+        achados = con.buscar_trechos(q, limite=30, fonte=fonte) if fonte.ativa else []
+        ids = {t.pk for t in achados}
+        partes = [t for t in partes if t.pk in ids]
+    em_markdown = _em_markdown(fonte)
+    for t in partes:
+        limpo = con.texto_limpo(t.texto) if not em_markdown else t.texto
+        t.mostrar = _realce(_sem_marcas(limpo) if em_markdown else limpo, q) if q else limpo
+    return render(request, 'assistente/conhecimento/documento.html', {
+        'fonte': fonte, 'partes': partes, 'total': fonte.trechos.count(), 'q': q,
+        'markdown': em_markdown and not q, 'icone': ICONES.get(fonte.tipo, 'fa-file-lines'),
+        'e_super': con.e_superadmin(request.user)})
+
+
+@login_required
+@require_POST
+def documento_na_busca(request, pk):
+    """SUPERADMIN: tira um documento da busca do assistente, ou põe de volta. Nada é apagado."""
+    if not con.e_superadmin(request.user):
+        raise Http404
+    fonte = get_object_or_404(FonteConhecimento, pk=pk)
+    if '@' in fonte.caminho:
+        messages.error(request, 'Esta é uma versão anterior, guardada no histórico: suba o arquivo de novo para usá-la.')
+    else:
+        fonte.ativa = not fonte.ativa
+        fonte.save(update_fields=['ativa', 'atualizada_em'])
+        messages.success(request, f'"{fonte.titulo}" ' + ('voltou para a busca.' if fonte.ativa else 'saiu da busca do assistente.'))
+    return redirect('assistente:conhecimento_documento', pk=fonte.pk)
 
 
 @login_required
@@ -134,7 +281,7 @@ def ficha_salvar(request, pk=None):
         return redirect('assistente:conhecimento_ficha', pk=f.pk)
     except Invalido as exc:
         messages.error(request, str(exc))
-        return redirect(request.META.get('HTTP_REFERER') or 'assistente:conhecimento')
+        return redirect(request.META.get('HTTP_REFERER') or '/assistente/conhecimento/?aba=fichas')
 
 
 @login_required
@@ -171,7 +318,7 @@ def publicar_lote(request):
         inicio = _data(request.POST.get('vigencia_inicio'))
     except Invalido as exc:
         messages.error(request, str(exc))
-        return redirect('assistente:conhecimento')
+        return redirect('/assistente/conhecimento/?aba=fichas')
     feitas, erros = 0, []
     for f in F.objects.filter(pk__in=request.POST.getlist('ficha'), status__in=[F.RASCUNHO, F.CONFLITO]):
         try:
@@ -185,28 +332,56 @@ def publicar_lote(request):
         messages.error(request, e)
     if not feitas and not erros:
         messages.info(request, 'Marque as fichas em revisão que quer publicar.')
-    return redirect('assistente:conhecimento')
+    return redirect('/assistente/conhecimento/?aba=fichas')
 
 
 @login_required
 @require_POST
 def importar(request):
-    """SUPERADMIN: sobe o Acervo_Gestao e/ou o pacote Confi.IA (.zip). Texto igual é pulado."""
+    """SUPERADMIN: sobe o acervo (.zip), um documento solto (PDF, Word, .txt, .md) ou um texto colado.
+    Texto igual é pulado; texto mudado guarda a versão anterior."""
     if not con.e_superadmin(request.user):
         raise Http404
+    p = request.POST
+    dados = {k: p.get(k, '').strip() for k in ('titulo', 'tipo', 'edicao')}
     arquivos = request.FILES.getlist('pacote')
+    feito = {'nova': 'entrou no acervo', 'atualizada': 'foi atualizado (a versão anterior ficou guardada)',
+             'igual': 'já estava no acervo, com o mesmo texto'}
+    if p.get('texto', '').strip():
+        try:
+            como, fonte, _aviso = con.importar_texto(dados['titulo'], p['texto'], request.user, dados['tipo'], dados['edicao'])
+            messages.success(request, f'"{fonte.titulo}" {feito[como]}.')
+        except Invalido as exc:
+            messages.error(request, str(exc))
+        return redirect(ACERVO)
     if not arquivos:
-        messages.error(request, 'Escolha o .zip do acervo.')
-        return redirect('/assistente/conhecimento/?aba=fontes')
-    try:
-        r = con.importar([a.read() for a in arquivos if a.size <= 60 * 1024 * 1024], autor=request.user)
-    except Exception as exc:  # noqa: BLE001 — zip quebrado vira aviso
-        messages.error(request, f'Não consegui ler o pacote: {exc}')
-        return redirect('/assistente/conhecimento/?aba=fontes')
-    messages.success(request, f'Importado: {r["fontes_novas"]} fonte(s) nova(s), {r["fontes_atualizadas"]} atualizada(s), '
-                              f'{r["fontes_iguais"]} igual(is), {r["trechos"]} trecho(s) e {r["fichas_novas"]} ficha(s) '
-                              'nova(s) em revisão.')
-    return redirect('/assistente/conhecimento/?aba=fontes')
+        messages.error(request, 'Escolha um arquivo (PDF, Word, .txt, .md ou .zip) ou cole o texto.')
+        return redirect(ACERVO)
+    for a in arquivos:
+        try:
+            if a.size > TAMANHO_MAXIMO:
+                raise Invalido('passa de 60 MB.')
+            if a.name.lower().endswith('.zip'):
+                r = con.importar([a.read()], autor=request.user)
+                messages.success(request, f'{a.name}: {r["fontes_novas"]} documento(s) novo(s), {r["fontes_atualizadas"]} '
+                                          f'atualizado(s), {r["fontes_iguais"]} igual(is) e {r["fichas_novas"]} ficha(s) '
+                                          'nova(s) em revisão.')
+                for caminho, onde in r['ja_em_texto']:
+                    messages.info(request, f'{caminho}: o conteúdo já está em "{onde}".')
+                for aviso in r['avisos'][:8]:
+                    messages.warning(request, aviso)
+            else:
+                unico = len(arquivos) == 1
+                como, fonte, aviso = con.importar_arquivo(a.name, a.read(), request.user, dados['titulo'] if unico else '',
+                                                          dados['tipo'], dados['edicao'])
+                messages.success(request, f'"{fonte.titulo}" {feito[como]}.')
+                if aviso and como != 'igual':
+                    messages.warning(request, f'{fonte.titulo}: {aviso}')
+        except Invalido as exc:
+            messages.error(request, f'{a.name}: {exc}')
+        except Exception as exc:  # noqa: BLE001 — zip quebrado vira aviso
+            messages.error(request, f'Não consegui ler {a.name}: {exc}')
+    return redirect(ACERVO)
 
 
 @login_required
