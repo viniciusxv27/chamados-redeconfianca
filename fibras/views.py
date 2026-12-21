@@ -199,17 +199,7 @@ def lista(request):
     from . import quadro
     from .models import PlanilhaOrdemInconsistente
 
-    filtros = quadro.ler_filtros(request)
-    de, ate = _periodo_ou_mes(request)
-    qs = _filtrar_periodo(quadro.aplicar_filtros(fibras_visiveis(request.user), filtros), de, ate)
-    colunas = quadro.colunas(quadro.carregar(qs, request.user), Fibra.STATUS_CHOICES)
-    # "Situação" = status, ou "Não localizado" (fora da última planilha).
-    situacao = filtros['status']
-    validas = {c['key'] for c in colunas}
-    if situacao and situacao not in validas:
-        situacao = ''
-    fibras = [f for c in colunas if not situacao or c['key'] == situacao for f in c['items']]
-    fibras.sort(key=quadro._ordem_quadro)
+    fibras, filtros, situacao, colunas, qs, de, ate = _vendas_da_lista(request)
 
     ctx_periodo = _ctx_periodo(request, de, ate)
     if ctx_periodo['periodo_ativo']:
@@ -251,6 +241,25 @@ def lista(request):
         'inconsistencias_count': len(inconsistencias),
         **ctx_periodo,
     })
+
+
+def _vendas_da_lista(request):
+    """As vendas que a tabela do /fibras mostra (filtros, período e situação do GET, no recorte da pessoa), na ordem
+    da tela. A lista e o "Exportar o filtrado" usam a mesma conta."""
+    from . import quadro
+
+    filtros = quadro.ler_filtros(request)
+    de, ate = _periodo_ou_mes(request)
+    qs = _filtrar_periodo(quadro.aplicar_filtros(fibras_visiveis(request.user), filtros), de, ate)
+    colunas = quadro.colunas(quadro.carregar(qs, request.user), Fibra.STATUS_CHOICES)
+    # "Situação" = status, ou "Não localizado" (fora da última planilha).
+    situacao = filtros['status']
+    validas = {c['key'] for c in colunas}
+    if situacao and situacao not in validas:
+        situacao = ''
+    fibras = [f for c in colunas if not situacao or c['key'] == situacao for f in c['items']]
+    fibras.sort(key=quadro._ordem_quadro)
+    return fibras, filtros, situacao, colunas, qs, de, ate
 
 
 @login_required
@@ -782,6 +791,43 @@ def export_todas(request):
     """Todas as vendas do módulo (todo o período, só as que a pessoa enxerga), com o status e tudo o que a venda
     guarda: dados da Base de Vendas, status e quem o mudou à mão, o que a Esteira diz, agendamento, cruzamento,
     histórico de status e tratativas. A segunda aba resume por status. Pedido de 17/12/2026."""
+    qs = fibras_visiveis(request.user).order_by('-data_da_venda', '-id')
+    vendas = qs.select_related('status_manual_por', 'agendamento_manual_por').iterator(chunk_size=1000)
+    return _planilha_completa(request, vendas, qs.values('id'), 'fibras_todas_as_vendas')
+
+
+@login_required
+@exige('exportar')
+def export_filtrado(request):
+    """O que a tabela do /fibras está mostrando (mesmos filtros, período e situação, na mesma ordem), com as mesmas
+    colunas do "Exportar todas as vendas" e uma aba "Filtro" com o que foi aplicado. Pedido de 21/12/2026."""
+    from . import quadro
+
+    fibras, filtros, situacao, colunas, _qs, de, ate = _vendas_da_lista(request)
+    rotulos = {c['key']: c['label'] for c in colunas}
+    rotulos.setdefault(quadro.NAO_LOCALIZADO, quadro.ROTULO_NAO_LOCALIZADO)
+    filtro = [('Período', _ctx_periodo(request, de, ate)['periodo_rotulo'] if (de or ate) else 'Todo o período'),
+              ('PDV', filtros['pdv']), ('Vendedor', filtros['vendedor']), ('Nº Venda', filtros['venda']),
+              ('ORDEM', filtros['ordem']), ('Situação', rotulos.get(situacao, '') if situacao else ''),
+              ('Só B2B', 'Sim' if filtros['b2b'] else '')]
+    if request.method == 'POST':
+        # Filtro feito na tabela, no navegador (busca, contador ou indicador clicado): vêm as linhas visíveis. Só
+        # entram as que também estão no recorte do servidor (a pessoa não exporta o que não enxerga).
+        p = request.POST
+        ids = {int(x) for x in (p.get('ids') or '').split(',') if x.strip().isdigit()}
+        fibras = [f for f in fibras if f.id in ids]
+        tipo, _, valor = (p.get('indicador') or '').partition('|')
+        nome_tipo = {'assert': 'Assertividade', 'cruz': 'Cruzamento', 'end': 'Endereço'}.get(tipo)
+        filtro += [('Busca na tabela', (p.get('busca') or '').strip()[:200]),
+                   ('Contador clicado', rotulos.get((p.get('situacao') or '').strip(), '')),
+                   ('Indicador da validação', f'{nome_tipo}: {valor[:120]}' if nome_tipo else '')]
+    return _planilha_completa(request, fibras, [f.id for f in fibras], 'fibras_filtradas',
+                              filtro=[(k, v) for k, v in filtro if v] + [('Vendas', len(fibras))])
+
+
+def _planilha_completa(request, vendas, ids, nome, filtro=None):
+    """A planilha de vendas com todas as informações (aba "Vendas" + "Resumo por status" e, quando vem, "Filtro").
+    ``vendas`` já vem na ordem e com status_manual_por/agendamento_manual_por; ``ids`` filtra histórico e tratativas."""
     import openpyxl
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -790,8 +836,6 @@ def export_todas(request):
     from .models import FibraStatusHistory
     from .services import _map_planilha_status
 
-    qs = fibras_visiveis(request.user).order_by('-data_da_venda', '-id')
-    ids = qs.values('id')
     rotulo_status = dict(Fibra.STATUS_CHOICES)
     rotulo_incidente = dict(FibraIncidente.STATUS_CHOICES)
 
@@ -848,7 +892,7 @@ def export_todas(request):
     base = f"{(getattr(settings, 'BASE_URL', '') or request.build_absolute_uri('/')).rstrip('/')}/fibras/"
     resumo = {}
     total_qtd, total_valor = 0, Decimal('0')
-    for f in qs.select_related('status_manual_por', 'agendamento_manual_por').iterator(chunk_size=1000):
+    for f in vendas:
         doc = f.cpf_digitos
         esteira = _map_planilha_status(f.status_planilha_raw) if f.status_planilha_raw else None
         h = historico.get(f.id, {})
@@ -901,9 +945,18 @@ def export_todas(request):
         cel.number_format = '#,##0.00'
     wr.column_dimensions['A'].width, wr.column_dimensions['B'].width, wr.column_dimensions['C'].width = 28, 10, 16
 
+    if filtro is not None:
+        wf = wb.create_sheet('Filtro')
+        wf.append(['Filtro', 'Valor'])
+        for n in range(1, 3):
+            cel = wf.cell(row=1, column=n)
+            cel.fill, cel.font = cor, fonte
+        for chave, valor in [('Exportado em', timezone.localtime().strftime('%d/%m/%Y %H:%M'))] + list(filtro):
+            wf.append([chave, ILLEGAL_CHARACTERS_RE.sub('', valor) if isinstance(valor, str) else valor])
+        wf.column_dimensions['A'].width, wf.column_dimensions['B'].width = 18, 40
+
     resposta = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    resposta['Content-Disposition'] = (
-        f'attachment; filename="fibras_todas_as_vendas_{timezone.localtime():%Y%m%d_%H%M}.xlsx"')
+    resposta['Content-Disposition'] = f'attachment; filename="{nome}_{timezone.localtime():%Y%m%d_%H%M}.xlsx"'
     wb.save(resposta)
     return resposta
 

@@ -166,6 +166,12 @@ html.dark .fb-novo { color: #A5B4FC; }
       </button>
       {% endif %}
       {% if fb_pode.exportar %}
+      <a href="{% url 'fibras:export_filtrado' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" id="fbExportar" class="fb-btn sucesso" title="Baixa em Excel só as vendas que a tabela está mostrando agora, com os filtros, o período e a situação da tela (e a busca ou o contador clicado)">
+        <i class="fas fa-filter" aria-hidden="true"></i> Exportar o filtrado
+      </a>
+      <form method="post" action="{% url 'fibras:export_filtrado' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" id="fbExportarForm" hidden>{% csrf_token %}
+        <input type="hidden" name="ids"><input type="hidden" name="busca"><input type="hidden" name="situacao"><input type="hidden" name="indicador">
+      </form>
       <a href="{% url 'fibras:export_todas' %}" class="fb-btn sucesso" title="Baixa em Excel todas as vendas do módulo que você enxerga (todo o período, não só o filtro), com o status e todas as informações de cada uma">
         <i class="fas fa-file-excel" aria-hidden="true"></i> Exportar todas as vendas
       </a>
@@ -424,6 +430,21 @@ html.dark .fb-novo { color: #A5B4FC; }
     var p = vFiltro.split('|'), tipo = p[0], valor = p.slice(1).join('|');
     var campo = { assert: tr.dataset.assert, cruz: tr.dataset.cruz, end: tr.dataset.end }[tipo];
     return (campo || '') === valor;
+  }
+
+  // "Exportar o filtrado": com busca, contador ou indicador ativo na tabela, vão as linhas que estão à vista.
+  var expBtn = document.getElementById('fbExportar'), expForm = document.getElementById('fbExportarForm');
+  if (expBtn && expForm) {
+    expBtn.addEventListener('click', function (ev) {
+      if (!busca.value.trim() && !stAtivo && !vFiltro) return;     /* sem filtro na tabela: o link já basta */
+      ev.preventDefault();
+      expForm.elements.ids.value = linhas.filter(function (tr) { return !tr.hidden; })
+        .map(function (tr) { return tr.dataset.pk; }).join(',');
+      expForm.elements.busca.value = busca.value.trim();
+      expForm.elements.situacao.value = stAtivo;
+      expForm.elements.indicador.value = vFiltro;
+      expForm.submit();
+    });
   }
 
   function aplicar() {
