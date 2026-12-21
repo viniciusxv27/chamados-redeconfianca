@@ -103,7 +103,13 @@ def sincronizar(hoje=None):
     with transaction.atomic():
         A.objects.bulk_create(novos, ignore_conflicts=True)
         _refazer_cadeias(anterior, hoje, vendas)
-    return {'novos': len(novos)}
+    avisadas = None
+    try:                                 # aviso no WhatsApp do que entrou e do que mudou (aviso_acompanhamento.py)
+        from .aviso_acompanhamento import rodada
+        avisadas = rodada(hoje)
+    except Exception:  # noqa: BLE001 — o aviso nunca derruba o cruzamento
+        logger.exception('Fibras: aviso do acompanhamento falhou')
+    return {'novos': len(novos), 'avisadas': avisadas}
 
 
 def _refazer_cadeias(anterior, hoje, vendas):

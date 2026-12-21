@@ -460,6 +460,11 @@ class AcompanhamentoFibra(models.Model):
                                        verbose_name='Reinput vinculado à mão')
     resultado = models.CharField(max_length=12, choices=RESULTADOS, default=PENDENTE, db_index=True)
     atualizado_em = models.DateTimeField(auto_now=True)
+    # Aviso no WhatsApp (21/12/2026, aviso_acompanhamento.py): o último status avisado no grupo ('' = ainda não avisou
+    # a entrada). db_default porque outros servidores com o código anterior inserem sem a coluna.
+    status_avisado = models.CharField('Último status avisado no WhatsApp', max_length=30, blank=True, default='',
+                                      db_default='')
+    avisado_em = models.DateTimeField('Avisado no WhatsApp em', null=True, blank=True)
 
     class Meta:
         ordering = ['-mes', '-fibra__data_da_venda']
