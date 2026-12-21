@@ -140,6 +140,10 @@ t('e ficou marcado com o status de hoje', A.objects.get(fibra=velha).status_avis
 print('== 2 · entrou ==')
 nova = venda(date(2026, 12, 15), Fibra.STATUS_PENDENTE_AGENDAMENTO, cpf='060', pdv='ZZ LOJA CENTRO',
              cliente='Maria Teste')
+Fibra.objects.filter(pk=nova.pk).update(numero_protocolo='PROT-777', plano='VIVO FIBRA 700MB', valor=129.99,
+                                        motivo_planilha='Cliente ausente na visita', ordem_vinculada='1-ORD99',
+                                        endereco='Rua Secreta 123', numero_acesso='27999990000')
+nova.refresh_from_db()
 ac.sincronizar(HOJE)
 t('uma mensagem para o grupo', len(enviadas) == 1 and enviadas[0][0] == GRUPO, enviadas)
 texto = enviadas[0][1] if enviadas else ''
@@ -148,6 +152,11 @@ t('diz que entrou, com a venda, o cliente, a loja e o vendedor', 'Entrou' in tex
 t('com o status e o contato', 'Pendente' in texto and 'Sem contato' in texto, texto)
 t('e o link do acompanhamento da venda', f'/fibras/acompanhamento/?q={nova.numero_da_venda}' in texto, texto)
 t('sem CPF na mensagem', '060' not in texto.replace(nova.numero_da_venda, ''), texto)
+t('detalhado: protocolo, ORDEM, plano e valor', 'PROT-777' in texto and '1-ORD99' in texto and 'VIVO FIBRA 700MB' in texto
+  and '129,99' in texto, texto)
+t('detalhado: data da venda, mês do acompanhamento e motivo', '15/12/2026' in texto and 'dezembro/2026' in texto
+  and 'Cliente ausente na visita' in texto, texto)
+t('sem endereço nem número de acesso', 'Rua Secreta' not in texto and '27999990000' not in texto, texto)
 a_nova = A.objects.get(fibra=nova)
 t('fica marcada como avisada', a_nova.status_avisado == Fibra.STATUS_PENDENTE_AGENDAMENTO and a_nova.avisado_em)
 enviadas.clear()
@@ -159,19 +168,24 @@ change_status(nova, Fibra.STATUS_AGENDADO, changed_by=sa)       # à mão: a rod
 t('mudança à mão manda a mensagem', len(enviadas) == 1, enviadas)
 texto = enviadas[0][1] if enviadas else ''
 t('"de → para"', 'Mudou o status' in texto and 'Pendente agendamento' in texto and 'Agendado' in texto, texto)
+t('diz quem mudou e quando', f'Mudado por:* {sa.username.title()} em ' in texto, texto)
 enviadas.clear()
-ContatoRecuperacao.objects.create(acompanhamento=a_nova, canal='telefone', resultado='retornar', autor=sa)
+ContatoRecuperacao.objects.create(acompanhamento=a_nova, canal='telefone', resultado='retornar', autor=sa,
+                                  observacao='Ligar depois das 18h')
 Fibra.objects.filter(pk=nova.pk).update(status=Fibra.STATUS_INSTALADO)     # como o cruzamento faz (em lote)
 av.rodada()
 texto = enviadas[0][1] if enviadas else ''
 t('mudança em lote (sem save) também avisa', len(enviadas) == 1 and 'Instalado' in texto, enviadas)
 t('e conta o contato que já teve', '1 contato' in texto, texto)
+t('com o último contato: canal, resultado e observação', 'Ligação' in texto and 'Pediu para retornar' in texto
+  and 'Ligar depois das 18h' in texto, texto)
+t('mudança sem pessoa sai como automática', 'automática' in texto.lower() or 'automático' in texto.lower(), texto)
 
 print('== 4 · várias juntas, em partes ==')
 enviadas.clear()
 lote = [venda(date(2026, 12, 16), Fibra.STATUS_CANCELADO, cpf=f'7{i:02d}', cliente=f'Lote {i}') for i in range(23)]
 ac.sincronizar(HOJE)
-t('23 de uma vez saem em 2 mensagens', len(enviadas) == 2, len(enviadas))
+t('23 de uma vez saem em 3 mensagens (10 por mensagem)', len(enviadas) == 3, len(enviadas))
 juntas = '\n'.join(x[1] for x in enviadas)
 t('todas as vendas estão nas mensagens', all(f.numero_da_venda in juntas for f in lote))
 t('cada parte diz quantas são', '23' in enviadas[0][1] if enviadas else False, enviadas[:1])
