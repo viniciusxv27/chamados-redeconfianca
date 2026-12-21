@@ -1,16 +1,16 @@
-"""Aviso no WhatsApp do acompanhamento das canceladas e pendentes (/fibras/acompanhamento/, 21/12/2026).
+"""Resumo diário do acompanhamento das canceladas e pendentes no WhatsApp (/fibras/acompanhamento/).
 
-Pedido: "em /fibras/acompanhamento/?mes=ambos&contato=nao * Sempre que entrar ou mudar status deve mandar mensagem
-informando, grupo: 120363408977177102".
+Pedidos: 21/12/2026 "Sempre que entrar ou mudar status deve mandar mensagem informando, grupo:
+120363408977177102" e, no mesmo dia, "Pare as mensagens, mande somente 1 resumo diario".
 
 Cobre:
-- venda que entra no acompanhamento vira mensagem no grupo (Evolution, <id>@g.us), com venda, cliente, loja, vendedor,
-  status, contato e o link;
-- status que muda vira mensagem "de → para"; sem mudança, nada sai de novo (nem em outra rodada);
-- várias numa rodada vão juntas (em partes, sem mensagem gigante);
-- envio que falha fica para a próxima rodada (não marca como avisado);
-- o que já estava no acompanhamento antes do aviso existir não dispara (a migração marca como avisado);
-- mudança à mão (change_status) e pelo cruzamento disparam a rodada; fora do mês anterior/atual não avisa.
+- mudar status (à mão, em lote) e cruzar o acompanhamento não mandam mais nada na hora;
+- o resumo diário é UMA mensagem no grupo: o que entrou e o que mudou de status desde o último resumo
+  (venda, cliente, loja, de → para) e o panorama (por status, sem contato de recuperação, por loja) com o link;
+- o resumo seguinte não repete o que já foi; sem novidade, sai só o panorama;
+- muitas vendas: continua uma mensagem só (a lista corta com "e mais N");
+- envio que falha não marca nada (vai no resumo seguinte); fora do mês anterior/atual não entra;
+- o que já estava no acompanhamento antes do aviso existir não aparece como "entrou".
 
 Banco descartável; o envio é um dublê (nada sai para o WhatsApp).
 """
@@ -127,93 +127,96 @@ def dublê(numero, texto, **kw):
 mock.patch('core.evolution.enviar_texto', dublê).start()
 mock.patch.object(timezone, 'localdate', lambda *a, **k: HOJE).start()
 
-print('== 1 · o que já estava antes do aviso não dispara ==')
+print('== 1 · o que já estava antes do aviso ==')
 velha = venda(date(2026, 12, 1), Fibra.STATUS_CANCELADO, cpf='050', cliente='Cliente Velha')
 ac.sincronizar(HOJE)
 A.objects.update(status_avisado='', avisado_em=None)
-av.marcar_existentes_como_avisadas()        # o que a migração faz com o que já existe
-enviadas.clear()
-ac.sincronizar(HOJE)
-t('nada sai para quem já estava', enviadas == [], enviadas)
-t('e ficou marcado com o status de hoje', A.objects.get(fibra=velha).status_avisado == Fibra.STATUS_CANCELADO)
+av.marcar_existentes_como_avisadas()        # o que a migração fez com o que já existia
+t('ficou marcado com o status de hoje', A.objects.get(fibra=velha).status_avisado == Fibra.STATUS_CANCELADO)
 
-print('== 2 · entrou ==')
+print('== 2 · nada sai na hora ==')
 nova = venda(date(2026, 12, 15), Fibra.STATUS_PENDENTE_AGENDAMENTO, cpf='060', pdv='ZZ LOJA CENTRO',
              cliente='Maria Teste')
-Fibra.objects.filter(pk=nova.pk).update(numero_protocolo='PROT-777', plano='VIVO FIBRA 700MB', valor=129.99,
-                                        motivo_planilha='Cliente ausente na visita', ordem_vinculada='1-ORD99',
-                                        endereco='Rua Secreta 123', numero_acesso='27999990000')
-nova.refresh_from_db()
 ac.sincronizar(HOJE)
-t('uma mensagem para o grupo', len(enviadas) == 1 and enviadas[0][0] == GRUPO, enviadas)
-texto = enviadas[0][1] if enviadas else ''
-t('diz que entrou, com a venda, o cliente, a loja e o vendedor', 'Entrou' in texto and nova.numero_da_venda in texto
-  and 'Maria Teste' in texto and 'ZZ LOJA CENTRO' in texto and 'Fulano' in texto, texto)
-t('com o status e o contato', 'Pendente' in texto and 'Sem contato' in texto, texto)
-t('e o link do acompanhamento da venda', f'/fibras/acompanhamento/?q={nova.numero_da_venda}' in texto, texto)
-t('sem CPF na mensagem', '060' not in texto.replace(nova.numero_da_venda, ''), texto)
-t('detalhado: protocolo, ORDEM, plano e valor', 'PROT-777' in texto and '1-ORD99' in texto and 'VIVO FIBRA 700MB' in texto
-  and '129,99' in texto, texto)
-t('detalhado: data da venda, mês do acompanhamento e motivo', '15/12/2026' in texto and 'dezembro/2026' in texto
-  and 'Cliente ausente na visita' in texto, texto)
-t('sem endereço nem número de acesso', 'Rua Secreta' not in texto and '27999990000' not in texto, texto)
-a_nova = A.objects.get(fibra=nova)
-t('fica marcada como avisada', a_nova.status_avisado == Fibra.STATUS_PENDENTE_AGENDAMENTO and a_nova.avisado_em)
-enviadas.clear()
+t('venda que entrou não manda mensagem na hora', enviadas == [], enviadas)
+muda = venda(date(2026, 12, 2), Fibra.STATUS_CANCELADO, cpf='061', pdv='ZZ LOJA NORTE', cliente='Joana Muda')
 ac.sincronizar(HOJE)
-t('outra rodada sem mudança não repete', enviadas == [], enviadas)
-
-print('== 3 · mudou o status ==')
-change_status(nova, Fibra.STATUS_AGENDADO, changed_by=sa)       # à mão: a rodada sai na hora (no teste, sem thread)
-t('mudança à mão manda a mensagem', len(enviadas) == 1, enviadas)
-texto = enviadas[0][1] if enviadas else ''
-t('"de → para"', 'Mudou o status' in texto and 'Pendente agendamento' in texto and 'Agendado' in texto, texto)
-t('diz quem mudou e quando', f'Mudado por:* {sa.username.title()} em ' in texto, texto)
-enviadas.clear()
-ContatoRecuperacao.objects.create(acompanhamento=a_nova, canal='telefone', resultado='retornar', autor=sa,
-                                  observacao='Ligar depois das 18h')
-Fibra.objects.filter(pk=nova.pk).update(status=Fibra.STATUS_INSTALADO)     # como o cruzamento faz (em lote)
-av.rodada()
-texto = enviadas[0][1] if enviadas else ''
-t('mudança em lote (sem save) também avisa', len(enviadas) == 1 and 'Instalado' in texto, enviadas)
-t('e conta o contato que já teve', '1 contato' in texto, texto)
-t('com o último contato: canal, resultado e observação', 'Ligação' in texto and 'Pediu para retornar' in texto
-  and 'Ligar depois das 18h' in texto, texto)
-t('mudança sem pessoa sai como automática', 'automática' in texto.lower() or 'automático' in texto.lower(), texto)
-
-print('== 4 · várias juntas, em partes ==')
-enviadas.clear()
-lote = [venda(date(2026, 12, 16), Fibra.STATUS_CANCELADO, cpf=f'7{i:02d}', cliente=f'Lote {i}') for i in range(23)]
+av.marcar_existentes_como_avisadas()
+A.objects.filter(fibra=nova).update(status_avisado='', avisado_em=None)   # nova segue "entrou"
+change_status(muda, Fibra.STATUS_AGENDADO, changed_by=sa)
+t('mudança à mão não manda mensagem na hora', enviadas == [], enviadas)
+Fibra.objects.filter(pk=velha.pk).update(status=Fibra.STATUS_INSTALADO)   # como o cruzamento faz (em lote)
 ac.sincronizar(HOJE)
-t('23 de uma vez saem em 3 mensagens (10 por mensagem)', len(enviadas) == 3, len(enviadas))
-juntas = '\n'.join(x[1] for x in enviadas)
-t('todas as vendas estão nas mensagens', all(f.numero_da_venda in juntas for f in lote))
-t('cada parte diz quantas são', '23' in enviadas[0][1] if enviadas else False, enviadas[:1])
+t('mudança em lote também não', enviadas == [], enviadas)
 
-print('== 5 · falhou, fica para a próxima ==')
+print('== 3 · o resumo diário ==')
+ContatoRecuperacao.objects.create(acompanhamento=A.objects.get(fibra=muda), canal='telefone', resultado='retornar',
+                                  autor=sa)
+r = av.resumo_diario(HOJE)
+t('uma mensagem só, para o grupo', len(enviadas) == 1 and enviadas[0][0] == GRUPO, enviadas)
+texto = enviadas[0][1] if enviadas else ''
+t('título com o dia', 'Resumo' in texto and '18/12/2026' in texto, texto)
+t('o que entrou: venda, cliente, loja e status', 'Entraram' in texto and nova.numero_da_venda in texto
+  and 'Maria Teste' in texto and 'ZZ LOJA CENTRO' in texto and 'Pendente agendamento' in texto, texto)
+t('o que mudou: de → para', 'Mudaram de status' in texto and f'{muda.numero_da_venda}' in texto
+  and 'Cancelado → Agendado' in texto and 'Cancelado → Instalado' in texto, texto)
+t('panorama por status', 'Panorama' in texto and 'Agendado' in texto, texto)
+t('sem contato de recuperação', 'Sem contato de recuperação' in texto, texto)
+t('por loja', 'ZZ LOJA CENTRO' in texto.split('Panorama', 1)[-1], texto)
+t('link do acompanhamento sem contato', '/fibras/acompanhamento/?mes=ambos&contato=nao' in texto, texto)
+t('sem CPF', '060' not in texto.replace(nova.numero_da_venda, '') and '061' not in texto.replace(muda.numero_da_venda, ''),
+  texto)
+t('o resumo devolve as contas', r and r.get('entraram') == 1 and r.get('mudaram') == 2, r)
+
+print('== 4 · o resumo seguinte não repete ==')
+enviadas.clear()
+av.resumo_diario(HOJE)
+texto = enviadas[0][1] if enviadas else ''
+t('sai de novo uma mensagem (só o panorama)', len(enviadas) == 1 and 'Panorama' in texto, enviadas)
+t('sem repetir quem já foi', 'Maria Teste' not in texto and 'Cancelado → Agendado' not in texto, texto)
+t('diz que não houve novidade', 'Nenhuma venda entrou' in texto and 'Nenhuma mudança de status' in texto, texto)
+
+print('== 5 · muitas vendas: uma mensagem só ==')
+enviadas.clear()
+lote = [venda(date(2026, 12, 16), Fibra.STATUS_CANCELADO, cpf=f'7{i:02d}', cliente=f'Lote {i}') for i in range(60)]
+ac.sincronizar(HOJE)
+r = av.resumo_diario(HOJE)
+texto = enviadas[0][1] if enviadas else ''
+t('60 de uma vez continuam numa mensagem só', len(enviadas) == 1 and r.get('entraram') == 60, (len(enviadas), r))
+t('a lista corta com "e mais"', 'e mais' in texto and len(texto) < 9000, len(texto))
+t('e todas ficam marcadas', not A.objects.filter(fibra__in=lote, avisado_em__isnull=True).exists())
+
+print('== 6 · falhou, fica para o próximo ==')
 enviadas.clear()
 outra = venda(date(2026, 12, 17), Fibra.STATUS_PROBLEMA, cpf='080', cliente='Cliente Falha')
+ac.sincronizar(HOJE)
 falhar[0] = True
-ac.sincronizar(HOJE)
-t('falha no envio não marca como avisada', A.objects.get(fibra=outra).status_avisado == '')
+try:
+    av.resumo_diario(HOJE)
+    quebrou = False
+except RuntimeError:
+    quebrou = True
+t('envio que falha avisa o agendador (erro) e não marca', quebrou and A.objects.get(fibra=outra).avisado_em is None)
 falhar[0] = False
-ac.sincronizar(HOJE)
-t('na próxima rodada sai', len(enviadas) == 1 and 'Cliente Falha' in enviadas[0][1], enviadas)
+av.resumo_diario(HOJE)
+t('no resumo seguinte ela vem', len(enviadas) == 1 and 'Cliente Falha' in enviadas[0][1], enviadas)
 
-print('== 6 · fora do mês anterior/atual não avisa ==')
+print('== 7 · fora do mês anterior/atual não entra ==')
 enviadas.clear()
-antiga = venda(date(2026, 10, 5), Fibra.STATUS_CANCELADO, cpf='090')
+antiga = venda(date(2026, 10, 5), Fibra.STATUS_CANCELADO, cpf='090', cliente='Cliente Outubro')
 A.objects.create(fibra=antiga, mes=date(2026, 10, 1), status_entrada=Fibra.STATUS_CANCELADO)
-av.rodada()
-t('outubro não sai', enviadas == [], enviadas)
+av.resumo_diario(HOJE)
+t('outubro não aparece', 'Cliente Outubro' not in (enviadas[0][1] if enviadas else ''), enviadas)
 
-print('== 7 · sem o aviso ligado em outro teste, nada roda ==')
+print('== 8 · desligado nos outros testes ==')
 os.environ['RC_TESTE_AVISO_FIBRAS'] = '0'
 enviadas.clear()
-nova2 = venda(date(2026, 12, 17), Fibra.STATUS_CANCELADO, cpf='091')
-ac.sincronizar(HOJE)
+av.resumo_diario(HOJE)
 t('com o aviso desligado nos testes, não manda', enviadas == [], enviadas)
 os.environ['RC_TESTE_AVISO_FIBRAS'] = '1'
+t('o resumo está no agendador diário (8h)', any(x[0] == 'fibras_acompanhamento_resumo'
+                                                and x[2] == 'fibras.aviso_acompanhamento.resumo_diario'
+                                                for x in __import__('core.agendador_diario', fromlist=['TAREFAS']).TAREFAS))
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

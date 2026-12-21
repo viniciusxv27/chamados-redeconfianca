@@ -563,9 +563,6 @@ def executar(param: dict | None = None, *, by_user=None, origem='manual', notifi
     if notificar:
         for f, antigo, novo in mudancas:
             _notify_vendor(f, antigo, novo)
-    if mudancas:
-        from .aviso_acompanhamento import depois_de_mudar
-        depois_de_mudar()                # o que mudou pela Esteira vai para o grupo do acompanhamento
     return cruz
 
 

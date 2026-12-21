@@ -379,8 +379,6 @@ def sync_fibras(*, year: Optional[int] = None, month: Optional[int] = None) -> d
         # O save() de antes carimbava last_synced_at em toda venda vista; mantém.
         Fibra.objects.filter(numero_da_venda__in=list(existentes)).update(last_synced_at=timezone.now())
     created, updated = len(novas), len(linhas) - len(novas)
-    from .aviso_acompanhamento import depois_de_mudar
-    depois_de_mudar()                    # venda nova cancelada/pendente entra no acompanhamento e vai para o grupo
     return {'created': created, 'updated': updated, 'total_in_source': len(raw)}
 
 
@@ -618,8 +616,6 @@ def change_status(fibra: Fibra, new_status: str, *, changed_by, retorno: Optiona
     )
 
     _notify_vendor(fibra, old, new_status)
-    from .aviso_acompanhamento import depois_de_mudar
-    depois_de_mudar()
 
 
 @invalida_quadro
@@ -680,9 +676,6 @@ def seguir_esteira(fibra: Fibra, *, changed_by, campos=SEGUIR_CAMPOS) -> str | N
     FibraStatusHistory.objects.create(
         fibra=fibra, status_anterior=antigo, status_novo=fibra.status, alterado_por=changed_by,
         retorno='Voltou a seguir a Esteira Vivo (' + '; '.join(partes) + ')')
-    if novo_status:
-        from .aviso_acompanhamento import depois_de_mudar
-        depois_de_mudar()
     return novo_status
 
 
