@@ -30,6 +30,7 @@ horário e nunca pede senha; lista vazia não é remoção (item só encerra dep
 import base64
 import difflib
 import hashlib
+import io
 import json
 import logging
 import re
@@ -66,6 +67,15 @@ DIAS_DE_NOVIDADE = 7
 FALTAS_PARA_ENCERRAR = 2
 RELER_DEPOIS = timedelta(hours=20)       # matéria sem sinal de mudança na lista é relida uma vez por dia
 MAX_PDFS_TRADE = 40
+# Capas (21/12/2026, "puxar as imagens"): baixadas, reduzidas para JPEG e guardadas no armazenamento do portal pelo
+# conteúdo (o mesmo arquivo não sobe duas vezes). O endereço da fonte fica sem token em extra['imagem_origem'];
+# a capa só é baixada de novo se ele mudar. Três falhas seguidas no mesmo endereço = desiste até ele mudar
+# (a capa antiga continua até a nova vir).
+MAX_IMAGENS = 150               # por leitura do Conteúdos Vivo (a primeira leitura completa as outras)
+MAX_CAPAS_TRADE = 40
+PASTA_IMAGENS = 'assistente/robo/imagens/'
+CHAVES_IMAGEM = ('imagem', 'imagem_origem', 'imagem_falhou', 'imagem_falhas')
+FORMATOS_IMAGEM = ('png', 'jpg', 'jpeg', 'webp', 'gif')
 PREFIXO = {VIVO: 'ConteudosVivo/', TRADE: 'TradeMarketing/'}
 TIPO_DA_FONTE = {VIVO: FonteConhecimento.VIVO, TRADE: FonteConhecimento.TRADE}
 SECOES_RESTRITAS = {'IC3 Multiplicador de Qualidade', 'IC6 Bonificações e Campanhas'}
@@ -448,6 +458,7 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
         v.alterados += estado == 'alterado'
     if vistos:
         ItemConteudo.objects.filter(robo=r, chave__in=vistos).update(visto_em=timezone.now(), faltas=0)
+    _puxar_imagens_vivo(leitor, r, v, listados)
     if sobra:
         v.detalhe += f' {len(sobra)} matéria(s) ficaram para a próxima leitura.'
     if lista_completa:
@@ -553,9 +564,144 @@ def _ler_trade(r, v, http, hoje):
         estado = registrar(r, v, tmk.dados_do_mural(dados['mural']), baseline, hoje)
         v.novos += estado == 'novo'
         v.alterados += estado == 'alterado'
+    _puxar_capas_trade(r, v, http, materiais, atuais)
     vistos = {f'material/{tmk._id(m)}' for m in materiais} | ({'mural'} if dados.get('mural') else set())
     _marcar_ausentes(r, v, vistos, baseline)
     return True
+
+
+# ---------------------------------------------------------------------------
+# Capas (imagens)
+# ---------------------------------------------------------------------------
+def guardar_imagem(dados, largura=1000):
+    """Reduz para JPEG e guarda no armazenamento; devolve o caminho (ou None se não for imagem de verdade)."""
+    if not dados:
+        return None
+    from PIL import Image, ImageOps
+    try:
+        img = dados if hasattr(dados, 'convert') else Image.open(io.BytesIO(dados))
+        img.load()
+        img = ImageOps.exif_transpose(img)
+        if img.mode in ('RGBA', 'LA', 'P'):
+            img = img.convert('RGBA')
+            fundo = Image.new('RGB', img.size, (255, 255, 255))
+            fundo.paste(img, mask=img.split()[-1])
+            img = fundo
+        img = img.convert('RGB')
+        if img.width < 40 or img.height < 30:          # pixel de rastreio ou ícone: não é capa
+            return None
+        img.thumbnail((largura, largura * 2))
+        saida = io.BytesIO()
+        img.save(saida, 'JPEG', quality=82, optimize=True, progressive=True)
+    except Exception as exc:  # noqa: BLE001 — arquivo que não é imagem (ou quebrado)
+        logger.info('Robô de conteúdos: a capa não abriu como imagem: %s', exc)
+        return None
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+    conteudo = saida.getvalue()
+    caminho = f'{PASTA_IMAGENS}{hashlib.sha256(conteudo).hexdigest()[:40]}.jpg'
+    try:
+        if not default_storage.exists(caminho):
+            default_storage.save(caminho, ContentFile(conteudo))
+    except Exception as exc:  # noqa: BLE001 — armazenamento fora: a leitura segue sem a capa
+        logger.warning('Robô de conteúdos: não consegui guardar a capa: %s', exc)
+        return None
+    return caminho
+
+
+def primeira_pagina_do_pdf(dados):
+    """A primeira página do PDF como imagem (para a capa do material), ou None."""
+    if not dados or not dados[:5] == b'%PDF-':
+        return None
+    try:
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(dados)
+        try:
+            pagina = pdf[0]
+            try:
+                escala = min(2.0, 1000 / max(1.0, pagina.get_width()))
+                return pagina.render(scale=escala).to_pil()
+            finally:
+                pagina.close()
+        finally:
+            pdf.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.info('Robô de conteúdos: a primeira página do PDF não abriu: %s', exc)
+        return None
+
+
+def _precisa_de_capa(extra, origem):
+    if extra.get('imagem') and extra.get('imagem_origem') == origem:
+        return False
+    return not (extra.get('imagem_falhou') == origem and int(extra.get('imagem_falhas') or 0) >= 3)
+
+
+def _gravar_capa(item, extra, origem, caminho):
+    """Sucesso troca a capa; falha só conta (a capa antiga fica até a nova vir)."""
+    extra = dict(extra)
+    if caminho:
+        extra.update(imagem=caminho, imagem_origem=origem)
+        extra.pop('imagem_falhou', None)
+        extra.pop('imagem_falhas', None)
+    else:
+        falhas = int(extra.get('imagem_falhas') or 0) + 1 if extra.get('imagem_falhou') == origem else 1
+        extra.update(imagem_falhou=origem, imagem_falhas=falhas)
+    ItemConteudo.objects.filter(pk=item.pk).update(extra=extra)
+    return bool(caminho)
+
+
+def _puxar_imagens_vivo(leitor, r, v, listados):
+    """A capa de cada matéria listada (a da lista do portal). Nunca derruba a leitura."""
+    itens = {i.chave: i for i in r.itens.only('id', 'chave', 'extra')}
+    tentadas = novas = 0
+    for d in listados.values():
+        url = cv.endereco_da_imagem(d.get('lista') or {}, r.url)
+        item = itens.get(d.get('chave'))
+        if not url or item is None:
+            continue
+        origem, extra = cv.sem_token(url), dict(item.extra or {})
+        if not _precisa_de_capa(extra, origem):
+            continue
+        if tentadas >= MAX_IMAGENS:
+            v.detalhe += ' Algumas imagens ficaram para a próxima leitura.'
+            break
+        tentadas += 1
+        try:
+            novas += _gravar_capa(item, extra, origem, guardar_imagem(leitor.imagem(url)))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning('Robô de conteúdos: capa de %s falhou: %s', item.chave, exc)
+    if novas:
+        v.detalhe += f' {novas} imagem(ns) de capa nova(s).'
+    return novas
+
+
+def _puxar_capas_trade(r, v, http, materiais, atuais):
+    """A capa de cada material atual: o próprio arquivo quando é imagem, a 1ª página quando é PDF."""
+    itens = {i.chave: i for i in r.itens.only('id', 'chave', 'extra')}
+    tentadas = novas = 0
+    for m in materiais:
+        if not atuais.get(tmk._id(m), True):
+            continue
+        endereco = m.get('fileurl') or m.get('fileUrl') or ''
+        item = itens.get(f'material/{tmk._id(m)}')
+        if not endereco or item is None:
+            continue
+        origem, extra = cv.sem_token(endereco), dict(item.extra or {})
+        formato = (m.get('format') or endereco.split('?')[0].rsplit('.', 1)[-1]).strip().lower()
+        if formato not in FORMATOS_IMAGEM + ('pdf',) or not _precisa_de_capa(extra, origem):
+            continue
+        if tentadas >= MAX_CAPAS_TRADE:
+            break
+        tentadas += 1
+        try:
+            dados = tmk.baixar_arquivo(http, endereco)
+            capa = primeira_pagina_do_pdf(dados) if formato == 'pdf' else dados
+            novas += _gravar_capa(item, extra, origem, guardar_imagem(capa))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning('Robô de conteúdos: capa do material %s falhou: %s', item.chave, exc)
+    if novas:
+        v.detalhe += f' {novas} capa(s) de material nova(s).'
+    return novas
 
 
 # ---------------------------------------------------------------------------
@@ -606,10 +752,11 @@ def registrar(r, v, dados, baseline, hoje):
             _novidade(item, Novidade.FUTURO if estado == 'futuro' else Novidade.NOVO, v)
         return 'novo'
     antes = {'encerrado': item.vigente is False or item.faltas >= FALTAS_PARA_ENCERRAR, 'texto': item.conteudo,
-             'restrito': item.restrito, 'substituido': item.substituido}
+             'restrito': item.restrito, 'substituido': item.substituido, 'extra': dict(item.extra or {})}
     mudou = item.assinatura != assinatura
     for k, valor in campos.items():
         setattr(item, k, valor)
+    item.extra = {**{k: x for k, x in (antes['extra'] or {}).items() if k in CHAVES_IMAGEM}, **(item.extra or {})}
     item.visto_em = item.lido_em = agora
     item.faltas = 0
     if mudou:

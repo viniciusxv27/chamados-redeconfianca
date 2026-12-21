@@ -44,6 +44,56 @@
     html.dark .rc-md .rc-md-tabela { background: var(--tema-superficie, #1b2130); border-color: var(--tema-borda, #313a4f); }
     html.dark .rc-md th { background: var(--tema-superficie-2, #232a3b); color: var(--tema-texto, #e7eaf0); }
     html.dark .rc-md th, html.dark .rc-md td { border-bottom-color: var(--tema-borda-suave, #262e40); }
+
+    /* Anexos (imagem, vídeo, PDF e documentos): clipe, colar print ou arrastar para o chat. */
+    .ast-entrada.com-clipe { padding-left: .45rem; }
+    .ast-clipe {
+        flex-shrink: 0; width: 2.5rem; height: 2.5rem; margin-bottom: .125rem; border: 0; border-radius: 9999px;
+        background: transparent; color: var(--ast-texto-2); cursor: pointer; font-size: 1.05rem;
+        display: flex; align-items: center; justify-content: center; transition: background .2s ease, color .2s ease;
+    }
+    .ast-clipe:hover:not(:disabled) { background: var(--ast-fundo-3); color: var(--ast-cor); }
+    .ast-clipe:disabled { opacity: .45; cursor: not-allowed; }
+    .ast-anexos { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .4rem; }
+    .ast-anexos[hidden] { display: none; }
+    .ast-chip {
+        display: inline-flex; align-items: center; gap: .45rem; max-width: 17rem; padding: .3rem .3rem .3rem .3rem;
+        border-radius: .85rem; background: var(--ast-fundo); border: 1px solid var(--ast-borda); box-shadow: var(--ast-sombra);
+        font-size: .75rem; color: var(--ast-texto);
+    }
+    .ast-chip-mini {
+        width: 2.25rem; height: 2.25rem; border-radius: .55rem; object-fit: cover; flex-shrink: 0; background: var(--ast-fundo-3);
+        display: flex; align-items: center; justify-content: center; color: var(--ast-cor); font-size: .95rem;
+    }
+    .ast-chip-txt { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+    .ast-chip-nome { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ast-chip-info { color: var(--ast-texto-2); font-size: .68rem; }
+    .ast-chip-erro { border-color: #fca5a5; }
+    .ast-chip-erro .ast-chip-info { color: #dc2626; }
+    html.dark .ast-chip-erro { border-color: rgba(248, 113, 113, .6); }
+    html.dark .ast-chip-erro .ast-chip-info { color: #fca5a5; }
+    .ast-chip-tirar {
+        flex-shrink: 0; width: 1.6rem; height: 1.6rem; border: 0; border-radius: 9999px; background: transparent;
+        color: var(--ast-texto-2); cursor: pointer;
+    }
+    .ast-chip-tirar:hover { background: var(--ast-fundo-3); color: var(--ast-texto); }
+    .ast-girando { display: inline-block; animation: astGira 1s linear infinite; }
+    @keyframes astGira { to { transform: rotate(360deg); } }
+    .ast-anexos-msg { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; margin: .1rem 0 .35rem; white-space: normal; }
+    .ast-anexo-msg {
+        display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; padding: .25rem .55rem .25rem .25rem;
+        border-radius: .7rem; background: rgba(255, 255, 255, .2); color: #fff !important; font-size: .75rem; text-decoration: none;
+    }
+    .ast-anexo-msg:hover { background: rgba(255, 255, 255, .3); }
+    .ast-anexo-msg > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12rem; }
+    .ast-anexo-msg-mini {
+        position: relative; width: 3rem; height: 3rem; flex-shrink: 0; border-radius: .5rem; overflow: hidden;
+        background: rgba(0, 0, 0, .15); display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
+    }
+    .ast-anexo-msg-mini img { width: 100%; height: 100%; object-fit: cover; }
+    .ast-anexo-msg-mini .fa-play { position: absolute; font-size: .8rem; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+    .ast-arrastando .ast-painel { outline: 2px dashed var(--ast-cor); outline-offset: -6px; }
+    @media (prefers-reduced-motion: reduce) { .ast-girando { animation: none; } }
 </style>
 {% include 'assistente/_pagina_estilo.html' %}
 <div class="ast max-w-3xl mx-auto px-3 sm:px-4 py-4 flex flex-col gap-3" style="min-height: calc(100vh - 6rem);">
@@ -97,7 +147,7 @@
             {% for m in historico %}
             {% if m.papel == 'user' %}
             <div class="ast-linha ast-linha-user">
-                <div class="ast-bolha ast-bolha-user max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap bg-primary text-white">{{ m.conteudo }}</div>
+                <div class="ast-bolha ast-bolha-user max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap bg-primary text-white">{% with anexos=m.anexos.all %}{% if anexos %}<div class="ast-anexos-msg">{% for a in anexos %}<a class="ast-anexo-msg" href="{% url 'assistente:anexo' a.pk %}" target="_blank" rel="noopener" title="{{ a.get_tipo_display }}: {{ a.nome }}"><span class="ast-anexo-msg-mini">{% if a.tipo == 'IMAGEM' or a.tipo == 'VIDEO' %}<img src="{% url 'assistente:anexo' a.pk %}" alt="" loading="lazy" decoding="async">{% if a.tipo == 'VIDEO' %}<i class="fas fa-play" aria-hidden="true"></i>{% endif %}{% else %}<i class="fas {{ a.icone }}" aria-hidden="true"></i>{% endif %}</span><span>{{ a.nome }}</span></a>{% endfor %}</div>{% endif %}{% endwith %}{{ m.conteudo }}</div>
             </div>
             {% else %}
             <div class="ast-linha">
@@ -132,13 +182,16 @@
 
     <!-- Entrada -->
     <div class="sticky bottom-0 pb-1" style="z-index: 6;">
-        <form id="chat-form" class="ast-entrada">
+        <div id="ast-anexos" class="ast-anexos" aria-live="polite" hidden></div>
+        <form id="chat-form" class="ast-entrada com-clipe">
+            <button id="chat-anexar" type="button" class="ast-clipe" aria-label="Anexar imagem, vídeo ou documento" title="Anexar imagem, vídeo ou documento (até {{ anexos_max }})" {% if not pode_usar %}disabled{% endif %}><i class="fas fa-paperclip"></i></button>
+            <input id="chat-arquivo" type="file" multiple accept="{{ anexos_aceitos }}" hidden>
             <textarea id="chat-input" rows="1" placeholder="Pergunte qualquer coisa sobre o portal..." aria-label="Escreva a sua pergunta" {% if not pode_usar %}disabled{% endif %}></textarea>
             <button id="chat-enviar" type="submit" class="ast-enviar" aria-label="Enviar" title="Enviar" {% if not pode_usar %}disabled{% endif %}>
                 <i class="fas fa-paper-plane"></i>
             </button>
         </form>
-        <p class="ast-dica text-center mt-1.5 hidden sm:block"><kbd class="font-sans font-semibold">Enter</kbd> envia · <kbd class="font-sans font-semibold">Shift + Enter</kbd> quebra a linha · o assistente pode errar: confira os números importantes.</p>
+        <p class="ast-dica text-center mt-1.5 hidden sm:block"><kbd class="font-sans font-semibold">Enter</kbd> envia · <kbd class="font-sans font-semibold">Shift + Enter</kbd> quebra a linha · <i class="fas fa-paperclip"></i> anexa imagem, vídeo ou documento (ou cole um print) · o assistente pode errar: confira os números importantes.</p>
     </div>
 </div>
 
@@ -152,6 +205,18 @@
     var aoFim = document.getElementById('ast-ao-fim');
     var URL_ENVIAR = "{% url 'assistente:enviar' %}";
     var ROBO = "{% static 'img/assistente/robo.jpg' %}";
+    var clipe = document.getElementById('chat-anexar');
+    var seletor = document.getElementById('chat-arquivo');
+    var faixa = document.getElementById('ast-anexos');
+    var URL_ANEXAR = "{% url 'assistente:anexar' %}";
+    var URL_TIRAR = "{% url 'assistente:anexo_remover' 0 %}";
+    var MAX_ANEXOS = {{ anexos_max|default:5 }};
+    var PODE = {{ pode_usar|yesno:"true,false" }};
+    var LIMITE_MB = {IMAGEM: 10, PDF: 25, DOCUMENTO: 25, VIDEO: 100};
+    var ROTULO = {IMAGEM: 'imagem', PDF: 'PDF', DOCUMENTO: 'documento', VIDEO: 'vídeo'};
+    var anexos = [];          // {arquivo, nome, tipo, estado: subindo|ok|erro, id, url, local, el}
+    var fila = Promise.resolve();
+    var enviando = false;
 
     function csrf() {
         var el = document.querySelector('[name=csrfmiddlewaretoken]');
@@ -196,8 +261,156 @@
         coluna.appendChild(f);
     }
 
+    // ---------- anexos ----------
+    function tipoLocal(f) {
+        var ext = ((f.name || '').split('.').pop() || '').toLowerCase();
+        if (ext === 'pdf') return 'PDF';
+        if (/^image\//.test(f.type) || /^(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(ext)) return 'IMAGEM';
+        if (/^video\//.test(f.type) || /^(mp4|mov|m4v|webm|mkv|avi|3gp|mpe?g)$/.test(ext)) return 'VIDEO';
+        return 'DOCUMENTO';
+    }
+    function icone(tipo, nome) {
+        var ext = ((nome || '').split('.').pop() || '').toLowerCase();
+        return {docx: 'fa-file-word', pptx: 'fa-file-powerpoint', xlsx: 'fa-file-excel', xlsm: 'fa-file-excel', csv: 'fa-file-csv'}[ext]
+            || {IMAGEM: 'fa-image', PDF: 'fa-file-pdf', VIDEO: 'fa-film'}[tipo] || 'fa-file-lines';
+    }
+    function tamanho(n) {
+        return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+    }
+    function subindo() { return anexos.some(function (a) { return a.estado === 'subindo'; }); }
+    function atualizar() {
+        faixa.hidden = !anexos.length;
+        if (!enviando) btn.disabled = !PODE || subindo();
+        clipe.disabled = !PODE || enviando;
+    }
+    function miniatura(a, src) {
+        var m = a.el.querySelector('.ast-chip-mini');
+        var img = document.createElement('img');
+        img.className = 'ast-chip-mini'; img.alt = ''; img.src = src;
+        m.replaceWith(img);
+    }
+    function info(a, texto, girando) {
+        var i = a.el.querySelector('.ast-chip-info');
+        i.innerHTML = girando ? '<i class="fas fa-circle-notch ast-girando" aria-hidden="true"></i> ' : '';
+        i.appendChild(document.createTextNode(texto));
+        a.el.classList.toggle('ast-chip-erro', a.estado === 'erro');
+    }
+    function chip(a) {
+        var el = document.createElement('div');
+        el.className = 'ast-chip';
+        el.innerHTML = '<span class="ast-chip-mini"><i class="fas ' + icone(a.tipo, a.nome) + '" aria-hidden="true"></i></span>' +
+            '<span class="ast-chip-txt"><span class="ast-chip-nome"></span><span class="ast-chip-info"></span></span>' +
+            '<button type="button" class="ast-chip-tirar" aria-label="Tirar anexo" title="Tirar"><i class="fas fa-xmark"></i></button>';
+        el.querySelector('.ast-chip-nome').textContent = a.nome;
+        el.title = a.nome;
+        el.querySelector('.ast-chip-tirar').addEventListener('click', function () { tirar(a); });
+        a.el = el;
+        if (a.local) miniatura(a, a.local);
+        return el;
+    }
+    function tirarNoServidor(id) {
+        fetch(URL_TIRAR.replace('/0/', '/' + id + '/'), {method: 'POST', credentials: 'same-origin',
+            headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'}}).catch(function () {});
+    }
+    function tirar(a) {
+        if (a.estado === 'ok') tirarNoServidor(a.id);
+        a.tirado = true;
+        if (a.local) URL.revokeObjectURL(a.local);
+        a.el.remove();
+        anexos = anexos.filter(function (x) { return x !== a; });
+        atualizar();
+        input.focus();
+    }
+    function subir(a) {
+        if (a.tirado) return Promise.resolve();
+        var dados = new FormData();
+        dados.append('arquivo', a.arquivo, a.nome);
+        return fetch(URL_ANEXAR, {method: 'POST', credentials: 'same-origin', body: dados,
+            headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'}})
+        .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok, d: d}; });
+        })
+        .then(function (res) {
+            var x = res.d && res.d.anexo;
+            if (a.tirado) { if (res.ok && x) tirarNoServidor(x.id); return; }
+            if (res.ok && x) {
+                a.estado = 'ok'; a.id = x.id; a.url = x.url;
+                if (a.tipo === 'VIDEO' && x.miniatura) miniatura(a, x.url);
+                info(a, x.tamanho + (x.aviso ? ' · ' + x.aviso : ''));
+            } else {
+                a.estado = 'erro';
+                info(a, (res.d && res.d.erro) || 'Não consegui preparar este arquivo.');
+            }
+        })
+        .catch(function () { if (!a.tirado) { a.estado = 'erro'; info(a, 'O envio falhou. Tire e anexe de novo.'); } })
+        .then(atualizar);
+    }
+    function adicionar(arquivos) {
+        if (!PODE || enviando) return;
+        Array.prototype.forEach.call(arquivos || [], function (f) {
+            var tipo = tipoLocal(f);
+            var nome = f.name || ('print.' + ((f.type || 'image/png').split('/')[1] || 'png'));
+            var a = {arquivo: f, nome: nome, tipo: tipo, estado: 'subindo'};
+            if (tipo === 'IMAGEM' && window.URL && URL.createObjectURL) a.local = URL.createObjectURL(f);
+            faixa.appendChild(chip(a));
+            anexos.push(a);
+            var validos = anexos.filter(function (x) { return x.estado !== 'erro'; }).length;
+            if (validos > MAX_ANEXOS) {
+                a.estado = 'erro'; info(a, 'Até ' + MAX_ANEXOS + ' anexos por mensagem.');
+            } else if (f.size > LIMITE_MB[tipo] * 1048576) {
+                a.estado = 'erro'; info(a, tamanho(f.size) + ': o limite para ' + ROTULO[tipo] + ' é ' + LIMITE_MB[tipo] + ' MB.');
+            } else {
+                info(a, tipo === 'VIDEO' ? 'Preparando o vídeo (quadros e áudio)…' : 'Enviando…', true);
+                fila = fila.then(function () { return subir(a); });
+            }
+        });
+        atualizar();
+    }
+    clipe.addEventListener('click', function () { seletor.click(); });
+    seletor.addEventListener('change', function () { adicionar(seletor.files); seletor.value = ''; });
+    input.addEventListener('paste', function (e) {
+        var itens = (e.clipboardData && e.clipboardData.files) || [];
+        if (itens.length) { e.preventDefault(); adicionar(itens); }
+    });
+    var pagina = document.querySelector('.ast'), arrastos = 0;
+    function temArquivo(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') > -1; }
+    pagina.addEventListener('dragenter', function (e) { if (!temArquivo(e)) return; arrastos++; pagina.classList.add('ast-arrastando'); });
+    pagina.addEventListener('dragleave', function () { arrastos = Math.max(0, arrastos - 1); if (!arrastos) pagina.classList.remove('ast-arrastando'); });
+    pagina.addEventListener('dragover', function (e) { if (temArquivo(e)) e.preventDefault(); });
+    pagina.addEventListener('drop', function (e) {
+        if (!temArquivo(e)) return;
+        e.preventDefault(); arrastos = 0; pagina.classList.remove('ast-arrastando');
+        adicionar(e.dataTransfer.files);
+    });
+
+    // Os anexos dentro da bolha da pessoa (link para abrir; miniatura na imagem e no vídeo).
+    function anexosNaBolha(lista) {
+        var caixa = document.createElement('div');
+        caixa.className = 'ast-anexos-msg';
+        lista.forEach(function (a) {
+            var link = document.createElement('a');
+            link.className = 'ast-anexo-msg'; link.href = a.url; link.target = '_blank'; link.rel = 'noopener';
+            link.title = ROTULO[a.tipo] + ': ' + a.nome;
+            var mini = document.createElement('span');
+            mini.className = 'ast-anexo-msg-mini';
+            if (a.tipo === 'IMAGEM' || a.tipo === 'VIDEO') {
+                var img = document.createElement('img');
+                img.alt = ''; img.src = a.local || a.url;
+                mini.appendChild(img);
+                if (a.tipo === 'VIDEO') mini.insertAdjacentHTML('beforeend', '<i class="fas fa-play" aria-hidden="true"></i>');
+            } else {
+                mini.innerHTML = '<i class="fas ' + icone(a.tipo, a.nome) + '" aria-hidden="true"></i>';
+            }
+            var nome = document.createElement('span');
+            nome.textContent = a.nome;
+            link.appendChild(mini); link.appendChild(nome);
+            caixa.appendChild(link);
+        });
+        return caixa;
+    }
+
     // Uma linha da conversa: a pessoa à direita; o assistente à esquerda, com o robô.
-    function bolha(papel, texto, classeExtra) {
+    function bolha(papel, texto, classeExtra, anexosDaFala) {
         var vazio = document.getElementById('msgs-vazio');
         if (vazio) vazio.remove();
         var seguir = msgs.children.length > 0;
@@ -212,6 +425,7 @@
             (papel === 'user' ? 'bg-primary text-white' : (classeExtra || 'bg-gray-100 text-gray-800'));
         b._bruto = texto;
         if (markdown) { b.innerHTML = window.RCMarkdown.render(texto); } else { b.textContent = texto; }
+        if (anexosDaFala && anexosDaFala.length) b.insertBefore(anexosNaBolha(anexosDaFala), b.firstChild);
         if (papel === 'user') {
             linha.appendChild(b);
         } else {
@@ -290,10 +504,15 @@
     form.addEventListener('submit', function (e) {
         e.preventDefault();
         var texto = input.value.trim();
-        if (!texto) return;
-        bolha('user', texto);
+        if (enviando || subindo()) return;
+        var prontos = anexos.filter(function (a) { return a.estado === 'ok'; });
+        if (!texto && !prontos.length) return;
+        bolha('user', texto, null, prontos);
+        anexos.forEach(function (a) { a.el.remove(); });
+        anexos = [];
+        enviando = true;
         input.value = ''; input.style.height = 'auto';
-        input.disabled = true; btn.disabled = true;
+        input.disabled = true; btn.disabled = true; atualizar();
         var status = 'Pensando…';
         var pensando = criarPensando(status);
         msgs.appendChild(pensando);
@@ -346,7 +565,7 @@
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'},
             credentials: 'same-origin',
-            body: JSON.stringify({mensagem: texto, stream: TRANSMITE}),
+            body: JSON.stringify({mensagem: texto, stream: TRANSMITE, anexos: prontos.map(function (a) { return a.id; })}),
         })
         .then(function (r) {
             var tipo = r.headers.get('Content-Type') || '';
@@ -364,7 +583,8 @@
         .finally(function () {
             clearInterval(relogio);
             if (pensando.isConnected) pensando.remove();
-            input.disabled = false; btn.disabled = false; input.focus();
+            enviando = false;
+            input.disabled = false; atualizar(); input.focus();
         });
     });
 

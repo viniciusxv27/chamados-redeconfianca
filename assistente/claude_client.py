@@ -383,16 +383,16 @@ def _rodar_ferramentas(blocos, user, turno):
         return list(pool.map(lambda b: _rodar_ferramenta(b, user, turno, em_thread=True), blocos))
 
 
-def responder(user, mensagem, historico=None):
+def responder(user, mensagem, historico=None, anexos=None):
     """Roda o laço de ferramentas e devolve o texto final da resposta."""
     texto = ''
-    for evento in responder_eventos(user, mensagem, historico, transmitir=False):
+    for evento in responder_eventos(user, mensagem, historico, transmitir=False, **({'anexos': anexos} if anexos else {})):
         if evento['tipo'] == 'fim':
             texto = evento['texto']
     return texto
 
 
-def responder_eventos(user, mensagem, historico=None, transmitir=True):
+def responder_eventos(user, mensagem, historico=None, transmitir=True, anexos=None):
     """O mesmo laço, contado passo a passo para a tela ir mostrando enquanto ele trabalha.
 
     Eventos: {'tipo': 'status', 'texto'} ao rodar ferramentas; {'tipo': 'texto', 'delta'}
@@ -401,13 +401,15 @@ def responder_eventos(user, mensagem, historico=None, transmitir=True):
 
     O navegador do assistente (BIs e links) vive só durante esta pergunta: abre na
     primeira ferramenta que precisar dele e fecha aqui, dê certo ou não.
+
+    ``anexos``: blocos de conteúdo (imagem, PDF, texto) que vão antes da pergunta — assistente/anexos.py.
     """
     from .ferramentas_navegador import pergunta
     with pergunta():
-        yield from _rodar(user, mensagem, historico, transmitir)
+        yield from _rodar(user, mensagem, historico, transmitir, anexos)
 
 
-def _rodar(user, mensagem, historico, transmitir):
+def _rodar(user, mensagem, historico, transmitir, anexos=None):
     client, modelo = _cliente(user)
     tools = ferramentas.tools_schema()
     esforco = esforco_da_pergunta(modelo, mensagem)
@@ -418,7 +420,7 @@ def _rodar(user, mensagem, historico, transmitir):
     system = [{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral', 'ttl': '1h'}}]
 
     messages = list(historico or [])
-    messages.append({'role': 'user', 'content': [
+    messages.append({'role': 'user', 'content': list(anexos or []) + [
         {'type': 'text', 'text': mensagem},
         {'type': 'text', 'text': _agora()},
     ]})

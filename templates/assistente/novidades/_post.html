@@ -1,8 +1,8 @@
 {% comment %}Uma matéria do blog de Novidades: capa (etiqueta da seção e ícone), título, resumo e selos. n vem de views_robo.novidades_para_tela (texto já sem fator para quem não é SUPERADMIN).{% endcomment %}
 <a class="nv-post" href="{% url 'assistente:novidade' n.pk %}">
-    <span class="nv-capa {{ n.capa }} block">
+    <span class="nv-capa {{ n.capa }} block{% if n.imagem %} nv-com-foto{% endif %}">
         <span class="nv-etiqueta">{{ n.etiqueta }}</span>
-        <i class="fas {{ n.icone }} nv-capa-ic" aria-hidden="true"></i>
+        {% if n.imagem %}<img class="nv-foto" src="{{ n.imagem }}" alt="" loading="lazy" decoding="async">{% else %}<i class="fas {{ n.icone }} nv-capa-ic" aria-hidden="true"></i>{% endif %}
         <span class="nv-capa-fonte">{{ n.fonte_rotulo }}</span>
     </span>
     <span class="nv-p-titulo">{{ n.titulo }}</span>

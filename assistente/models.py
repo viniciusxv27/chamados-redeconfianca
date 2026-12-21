@@ -140,6 +140,49 @@ class AssistenteMensagem(models.Model):
         return f'{self.user} · {self.papel}: {self.conteudo[:40]}'
 
 
+class AnexoAssistente(models.Model):
+    """Arquivo anexado no chat do /assistente (21/12/2026): imagem, PDF, documento (Word, planilha, texto) ou vídeo.
+
+    Sobe na hora em que a pessoa escolhe (``mensagem`` vazia) e se prende à fala quando ela envia. O que o Claude lê
+    fica pronto aqui: ``texto`` (o que saiu do documento, ou a transcrição do áudio do vídeo) e ``quadros`` (imagens
+    tiradas do vídeo). ``arquivo`` é o que a tela mostra: a imagem já reduzida, o PDF/documento original ou, no vídeo,
+    o primeiro quadro (o vídeo em si não fica guardado). O caminho leva um código aleatório (o bucket é público) e só
+    quem anexou abre pelo portal. Regras em assistente/anexos.py.
+    """
+    IMAGEM, PDF, DOCUMENTO, VIDEO = 'IMAGEM', 'PDF', 'DOCUMENTO', 'VIDEO'
+    TIPOS = [(IMAGEM, 'Imagem'), (PDF, 'PDF'), (DOCUMENTO, 'Documento'), (VIDEO, 'Vídeo')]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='assistente_anexos')
+    mensagem = models.ForeignKey(AssistenteMensagem, on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='anexos')
+    nome = models.CharField(max_length=255)
+    tipo = models.CharField(max_length=10, choices=TIPOS)
+    mime = models.CharField(max_length=120, blank=True, default='')
+    tamanho = models.PositiveIntegerField(default=0)
+    arquivo = models.FileField(upload_to='assistente/anexos/', max_length=300)
+    texto = models.TextField(blank=True, default='', verbose_name='Texto lido (documento) ou áudio transcrito (vídeo)')
+    quadros = models.JSONField(default=list, blank=True, verbose_name='Quadros do vídeo [{caminho, segundo}]')
+    duracao = models.FloatField(null=True, blank=True)
+    paginas = models.PositiveIntegerField(null=True, blank=True)
+    aviso = models.CharField(max_length=300, blank=True, default='')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['criado_em', 'id']
+        verbose_name = 'Anexo do Assistente'
+        verbose_name_plural = 'Anexos do Assistente'
+
+    def __str__(self):
+        return f'{self.get_tipo_display()}: {self.nome}'
+
+    @property
+    def icone(self):
+        ext = self.nome.rsplit('.', 1)[-1].lower() if '.' in self.nome else ''
+        return ({'docx': 'fa-file-word', 'pptx': 'fa-file-powerpoint', 'xlsx': 'fa-file-excel', 'xlsm': 'fa-file-excel',
+                 'csv': 'fa-file-csv'}.get(ext)
+                or {self.IMAGEM: 'fa-image', self.PDF: 'fa-file-pdf', self.VIDEO: 'fa-film'}.get(self.tipo, 'fa-file-lines'))
+
+
 class AssistenteDocumento(models.Model):
     """Um documento que o assistente criou para a pessoa (relatório, análise, ata, plano...).
 

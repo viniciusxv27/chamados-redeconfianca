@@ -102,6 +102,19 @@ def baixar_pdf(http, endereco):
     return texto_do_pdf(r.content)
 
 
+def baixar_arquivo(http, endereco, maximo=MAX_ANEXO):
+    """Os bytes do arquivo do material (para a capa), ou None."""
+    if not endereco:
+        return None
+    try:
+        r = _pedir(http or _http_padrao(), endereco)
+    except FalhaTecnica:
+        return None
+    if r.status_code != 200 or not r.content or len(r.content) > maximo:
+        return None
+    return r.content
+
+
 # ---------------------------------------------------------------------------
 # Vigência e "só o atualizado"
 # ---------------------------------------------------------------------------

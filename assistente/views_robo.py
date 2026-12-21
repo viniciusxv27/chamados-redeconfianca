@@ -20,7 +20,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import Http404, JsonResponse
+from django.core.files.storage import default_storage
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -85,6 +86,7 @@ def novidades_para_tela(user, novidades):
         n.etiqueta = n.secao or n.fonte_rotulo
         n.icone = icone_da_secao(n.secao, n.titulo)
         n.capa = capa_da_secao(n.secao or n.fonte_rotulo)
+        n.imagem = reverse('assistente:novidade_imagem', args=[n.pk]) if (n.item.extra or {}).get('imagem') else ''
         saida.append(n)
     return saida
 
@@ -254,3 +256,19 @@ def novidade(request, pk):
         'pergunta': f'{n.titulo}: o que diz e como fica no atendimento?',
         'documento': item.fonte_conhecimento_id if gestao and item.fonte_conhecimento_id and (
             not item.restrito or con.e_superadmin(request.user)) else None})
+
+
+@login_required
+def novidade_imagem(request, pk):
+    """A capa guardada pelo robô (o que é só do SUPERADMIN continua só dele)."""
+    n = get_object_or_404(rc.novidades_visiveis(request.user), pk=pk)
+    caminho = (n.item.extra or {}).get('imagem') or ''
+    if not caminho.startswith(rc.PASTA_IMAGENS):
+        raise Http404
+    try:
+        arquivo = default_storage.open(caminho, 'rb')
+    except Exception:  # noqa: BLE001 — sumiu do armazenamento: a tela fica com a capa desenhada
+        raise Http404
+    resposta = FileResponse(arquivo, content_type='image/jpeg')
+    resposta['Cache-Control'] = 'private, max-age=604800'
+    return resposta

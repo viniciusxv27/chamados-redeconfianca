@@ -21,7 +21,7 @@
         <div class="nv-hero-trilho" data-trilho>
             {% for n in carrossel %}
             <article class="nv-slide nv-capa {{ n.capa }}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} de {{ carrossel|length }}">
-                <span class="nv-sl-anel" aria-hidden="true"><i class="fas {{ n.icone }}"></i></span>
+                {% if n.imagem %}<img class="nv-sl-foto" src="{{ n.imagem }}" alt="" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>{% else %}<span class="nv-sl-anel" aria-hidden="true"><i class="fas {{ n.icone }}"></i></span>{% endif %}
                 <div class="nv-sl-texto">
                     <p class="nv-sl-kicker"><span class="nv-selo {{ n.cor }}">{{ n.get_tipo_display }}</span>{% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}<span>{{ n.etiqueta }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span></p>
                     <h2 class="nv-sl-titulo">{{ n.titulo }}</h2>

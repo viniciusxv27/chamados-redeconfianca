@@ -4,15 +4,15 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse, StreamingHttpResponse
-from django.shortcuts import redirect, render
+from django.http import FileResponse, Http404, JsonResponse, StreamingHttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import claude_client, colaborador
-from .models import (MODELO_PADRAO, MODELOS, MODELOS_VALIDOS, AssistenteConexao, AssistenteDocumento,
-                     AssistenteMensagem)
+from . import anexos as anexos_chat, claude_client, colaborador
+from .models import (MODELO_PADRAO, MODELOS, MODELOS_VALIDOS, AnexoAssistente, AssistenteConexao,
+                     AssistenteDocumento, AssistenteMensagem)
 
 logger = logging.getLogger(__name__)
 
@@ -31,11 +31,12 @@ def _transmitir(eventos):
     return resposta
 
 
-def _eventos_do_claude(user, mensagem, historico, ao_terminar, ao_falhar):
+def _eventos_do_claude(user, mensagem, historico, ao_terminar, ao_falhar, anexos=None):
     """Repassa os eventos do Claude; no fim chama ``ao_terminar(texto)`` (que devolve o evento final)
     e, se der erro antes de terminar, ``ao_falhar(exc)`` (que devolve o evento de erro)."""
     try:
-        for evento in claude_client.responder_eventos(user, mensagem, historico):
+        extra = {'anexos': anexos} if anexos else {}     # sem anexo, a chamada é a de sempre
+        for evento in claude_client.responder_eventos(user, mensagem, historico, **extra):
             if evento['tipo'] == 'fim':
                 yield ao_terminar(evento['texto'])
                 return
@@ -205,8 +206,11 @@ def chat(request):
     if not tem_modo_claude(request.user):
         return render(request, 'assistente/colaborador.html', {'tem_conhecimento': tem_conhecimento(request.user)})
     conx = claude_client.conexao(request.user)
-    historico = list(AssistenteMensagem.objects.filter(user=request.user).order_by('criado_em'))
+    historico = list(AssistenteMensagem.objects.filter(user=request.user).order_by('criado_em')
+                     .prefetch_related('anexos'))
     return render(request, 'assistente/chat.html', {
+        'anexos_aceitos': anexos_chat.ACEITOS,
+        'anexos_max': anexos_chat.MAX_POR_MENSAGEM,
         'conexao': conx,
         'pode_usar': claude_client.pode_usar(request.user),
         'modelos': MODELOS,
@@ -227,17 +231,32 @@ def enviar(request):
         corpo = json.loads(request.body or '{}')
     except ValueError:
         corpo = {}
-    mensagem = (corpo.get('mensagem') or '').strip()
-    if not mensagem:
+    if not isinstance(corpo, dict):
+        corpo = {}
+    mensagem = corpo.get('mensagem')
+    mensagem = mensagem.strip() if isinstance(mensagem, str) else ''
+    ids = corpo.get('anexos') or []
+    if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+        return JsonResponse({'erro': 'Anexos inválidos.'}, status=400)
+    ids = list(dict.fromkeys(ids))
+    if len(ids) > anexos_chat.MAX_POR_MENSAGEM:
+        return JsonResponse({'erro': f'Até {anexos_chat.MAX_POR_MENSAGEM} anexos por mensagem.'}, status=400)
+    anexos = list(AnexoAssistente.objects.filter(user=request.user, mensagem__isnull=True, pk__in=ids))
+    if len(anexos) != len(ids):
+        return JsonResponse({'erro': 'Um dos anexos não está mais disponível. Anexe de novo.'}, status=400)
+    anexos.sort(key=lambda a: ids.index(a.pk))
+    if not mensagem and not anexos:
         return JsonResponse({'erro': 'Escreva uma mensagem.'}, status=400)
     if len(mensagem) > 4000:
         return JsonResponse({'erro': 'Mensagem muito longa.'}, status=400)
 
-    # Histórico (as falas anteriores) como contexto — só texto, papel a papel.
-    anteriores = list(AssistenteMensagem.objects.filter(user=request.user).order_by('-criado_em')[:HISTORICO_TURNOS])
-    historico = [{'role': m.papel, 'content': m.conteudo} for m in reversed(anteriores)]
-
-    AssistenteMensagem.objects.create(user=request.user, papel='user', conteudo=mensagem)
+    historico = _historico(request.user)
+    fala = AssistenteMensagem.objects.create(user=request.user, papel='user', conteudo=mensagem)
+    blocos = None
+    if anexos:
+        AnexoAssistente.objects.filter(pk__in=[a.pk for a in anexos]).update(mensagem=fala)
+        blocos = anexos_chat.blocos(anexos)
+        mensagem = mensagem or 'Veja o que eu anexei.'
     if corpo.get('stream'):
         user = request.user
 
@@ -253,9 +272,9 @@ def enviar(request):
             logger.exception('Assistente falhou: %s', exc)
             return {'tipo': 'erro', 'erro': 'Erro inesperado no assistente.'}
 
-        return _transmitir(_eventos_do_claude(user, mensagem, historico, terminou, falhou))
+        return _transmitir(_eventos_do_claude(user, mensagem, historico, terminou, falhou, anexos=blocos))
     try:
-        resposta = claude_client.responder(request.user, mensagem, historico)
+        resposta = claude_client.responder(request.user, mensagem, historico, **({'anexos': blocos} if blocos else {}))
     except claude_client.NaoConectado as exc:
         return JsonResponse({'erro': str(exc), 'precisa_conectar': True}, status=400)
     except RuntimeError as exc:
@@ -266,6 +285,69 @@ def enviar(request):
 
     AssistenteMensagem.objects.create(user=request.user, papel='assistant', conteudo=resposta)
     return JsonResponse({'resposta': resposta})
+
+
+def _historico(user):
+    """As últimas falas como contexto. A última fala com anexo segue com os anexos inteiros enquanto estiver nas
+    últimas ``FALAS_COM_ANEXO`` (dá para perguntar de novo sobre o mesmo arquivo); as outras levam só o nome."""
+    anteriores = list(reversed(AssistenteMensagem.objects.filter(user=user).order_by('-criado_em')
+                               .prefetch_related('anexos')[:HISTORICO_TURNOS]))
+    com_anexo = next((m for m in reversed(anteriores[-anexos_chat.FALAS_COM_ANEXO:])
+                      if m.papel == 'user' and m.anexos.all()), None)
+    historico = []
+    for m in anteriores:
+        anexos = list(m.anexos.all()) if m.papel == 'user' else []
+        if not anexos:
+            historico.append({'role': m.papel, 'content': m.conteudo})
+            continue
+        historico.append({'role': 'user', 'content': anexos_chat.blocos(anexos, completo=m is com_anexo)
+                          + [{'type': 'text', 'text': m.conteudo or 'Veja o que eu anexei.'}]})
+    return historico
+
+
+@login_required
+@require_POST
+def anexar(request):
+    """Um arquivo do chat: confere, guarda e já deixa pronto o que o Claude vai ler."""
+    if not tem_modo_claude(request.user) or not claude_client.pode_usar(request.user):
+        return JsonResponse({'erro': 'Conecte o seu Claude em Configurações primeiro.'}, status=400)
+    enviado = request.FILES.get('arquivo')
+    if not enviado:
+        return JsonResponse({'erro': 'Escolha um arquivo.'}, status=400)
+    try:
+        anexo = anexos_chat.preparar(request.user, enviado)
+    except anexos_chat.AnexoRecusado as exc:
+        return JsonResponse({'erro': str(exc)}, status=400)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception('Anexo do assistente falhou: %s', exc)
+        return JsonResponse({'erro': f'Não consegui preparar "{enviado.name}". Tente de novo.'}, status=500)
+    return JsonResponse({'anexo': anexos_chat.para_tela(anexo)})
+
+
+@login_required
+def anexo(request, pk):
+    """O arquivo do anexo — só para quem anexou."""
+    a = get_object_or_404(AnexoAssistente, pk=pk, user=request.user)
+    try:
+        arquivo = a.arquivo.open('rb')
+    except Exception:  # noqa: BLE001
+        raise Http404
+    em_linha = a.tipo != AnexoAssistente.DOCUMENTO
+    nome = a.nome if a.tipo != AnexoAssistente.VIDEO else a.nome.rsplit('.', 1)[0] + '.jpg'
+    resposta = FileResponse(arquivo, content_type=a.mime or 'application/octet-stream',
+                            as_attachment=not em_linha, filename=nome)
+    resposta['Cache-Control'] = 'private, max-age=86400'
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    return resposta
+
+
+@login_required
+@require_POST
+def anexo_remover(request, pk):
+    """Tira o anexo que ainda não foi enviado."""
+    a = get_object_or_404(AnexoAssistente, pk=pk, user=request.user, mensagem__isnull=True)
+    anexos_chat.apagar(a)
+    return JsonResponse({'ok': True})
 
 
 @login_required
@@ -383,6 +465,7 @@ def perguntar(request):
 @login_required
 @require_POST
 def limpar(request):
+    anexos_chat.apagar_da_pessoa(request.user)
     AssistenteMensagem.objects.filter(user=request.user).delete()
     return redirect('assistente:chat')
 

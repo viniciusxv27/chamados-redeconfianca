@@ -9,9 +9,9 @@
     <div class="nv-corpo mt-2">
     <main class="min-w-0">
     <article class="cfi-cartao overflow-hidden">
-        <div class="nv-capa nv-capa-grande {{ n.capa }}">
+        <div class="nv-capa nv-capa-grande {{ n.capa }}{% if n.imagem %} nv-com-foto nv-capa-foto{% endif %}">
             <span class="nv-etiqueta">{{ n.etiqueta }}</span>
-            <i class="fas {{ n.icone }} nv-capa-ic" aria-hidden="true"></i>
+            {% if n.imagem %}<img class="nv-foto" src="{{ n.imagem }}" alt="Capa: {{ n.titulo }}" decoding="async">{% else %}<i class="fas {{ n.icone }} nv-capa-ic" aria-hidden="true"></i>{% endif %}
             <span class="nv-capa-fonte">{{ n.fonte_rotulo }}</span>
         </div>
         <div class="p-4 sm:p-6">

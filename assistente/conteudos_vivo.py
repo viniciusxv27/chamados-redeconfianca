@@ -11,7 +11,10 @@ Como o portal funciona (lido nos scripts públicos dele em 21/12/2026):
 * o conteúdo vem da API GraphQL ``https://apisunr.before.com.br/graphql/revista`` com ``Authorization: Bearer``:
   ``categorias(modulo)`` → ``noticias(modulo, canal, uf, categoriaSlug, paginate, page)`` → ``noticias(slug)`` com o
   ``conteudo`` (HTML) da matéria;
-* a rota de uma matéria no portal é ``/_sys/portal/#/<categoria>/post/<slug>``.
+* a rota de uma matéria no portal é ``/_sys/portal/#/<categoria>/post/<slug>``;
+* a capa de cada matéria vem na lista como ``imagem(resolucao: "330x186")`` — o portal põe esse endereço direto no
+  ``<img src>`` (sem token). O leitor pede também a de 660x371; se a API recusar a consulta com imagem, a lista é lida
+  de novo sem ela e a leitura segue (``ConsultaRecusada``). A imagem é baixada sem enviar o token (``imagem()``).
 
 Regras do documento que valem aqui: rota com ``#`` é distinta (a chave do item é a rota inteira); token e assinatura
 saem de todo link guardado (``sem_token``), e o link que vai para a tela é a rota do portal, nunca o endereço
@@ -49,6 +52,7 @@ MAX_PAGINAS = 80               # por listagem (a API pode repetir a última pág
 MAX_DETALHES = 600             # matérias lidas por inteiro numa leitura; o resto fica para a próxima (cursor)
 MAX_ANEXO = 25 * 1024 * 1024
 MAX_PAGINAS_ANEXO = 120
+MAX_IMAGEM = 6 * 1024 * 1024
 ESPERAS = (1, 3, 9)            # segundos entre as tentativas de um pedido que falhou por erro técnico
 UA = 'Mozilla/5.0 (compatible; PortalRedeConfianca/1.0; leitura agendada)'
 
@@ -63,6 +67,10 @@ class PedeVerificacao(Exception):
 
 class FalhaTecnica(Exception):
     """Rede, tempo esgotado ou erro do servidor. Tenta no próximo horário; nunca pede senha por isso."""
+
+
+class ConsultaRecusada(FalhaTecnica):
+    """A API recusou a consulta (campo ou argumento que ela não conhece) — não é rede nem senha."""
 
 
 # ---------------------------------------------------------------------------
@@ -253,6 +261,10 @@ Q_LISTA = ('query Lista($modulo: String!, $canal: Int, $categoriaSlug: String, $
            '$page: Int) { noticias(modulo: $modulo, canal: $canal, categoriaSlug: $categoriaSlug, uf: $uf, '
            'paginate: $paginate, page: $page, ativo: "1") { current_page per_page total data { id titulo slug resumo '
            'vigente vigencia data_publicacao categoria { descricao: categoria slug } } } }')
+# A mesma lista com as capas (sm é a do portal; md, maior, para o carrossel e a matéria aberta).
+Q_LISTA_IMAGEM = Q_LISTA.replace('data { id titulo slug resumo ',
+                                 'data { id titulo slug resumo sm: imagem(resolucao: "330x186") '
+                                 'md: imagem(resolucao: "660x371") ')
 Q_MATERIA = ('query Materia($modulo: String!, $canal: Int, $slug: String, $uf: [String]) { noticias(modulo: $modulo, '
              'canal: $canal, slug: $slug, uf: $uf, ativo: "1") { data { id titulo slug resumo vigente vigencia '
              'data_publicacao conteudo categoria { descricao: categoria slug } } } }')
@@ -280,6 +292,7 @@ class Leitor:
         self.api = (api or API_PADRAO).rstrip('/')
         self.espera, self.tentativas = espera, max(1, int(tentativas))
         self.token = self.modulo = ''
+        self.com_imagem = True          # vira False se a API recusar a lista com imagem
 
     # -- pedidos ---------------------------------------------------------
     def _pedir(self, metodo, url, **kw):
@@ -344,7 +357,7 @@ class Leitor:
         if not isinstance(dados, dict):
             raise FalhaTecnica(f'A API do Conteúdos Vivo respondeu algo que não é JSON (HTTP {r.status_code}).')
         if dados.get('errors') and not dados.get('data'):
-            raise FalhaTecnica('A API do Conteúdos Vivo recusou a consulta: '
+            raise ConsultaRecusada('A API do Conteúdos Vivo recusou a consulta: '
                                + '; '.join(str(e.get('message', e))[:160] for e in dados['errors'][:3]))
         return dados.get('data') or {}
 
@@ -377,7 +390,14 @@ class Leitor:
             variaveis = self._base() | {'paginate': POR_PAGINA, 'page': pagina}
             if categoria:
                 variaveis['categoriaSlug'] = categoria
-            bloco = (self.graphql(Q_LISTA, variaveis).get('noticias') or {})
+            try:
+                bloco = (self.graphql(Q_LISTA_IMAGEM if self.com_imagem else Q_LISTA, variaveis).get('noticias') or {})
+            except ConsultaRecusada:
+                if not self.com_imagem:
+                    raise
+                logger.warning('Conteúdos Vivo: a lista com imagem foi recusada; segue sem imagem.')
+                self.com_imagem = False
+                bloco = (self.graphql(Q_LISTA, variaveis).get('noticias') or {})
             itens = [x for x in (bloco.get('data') or []) if x.get('slug')]
             novos = [x for x in itens if x['slug'] not in vistos]
             if not novos:
@@ -409,6 +429,42 @@ class Leitor:
             return None
         dados = r.content
         return dados if len(dados) <= MAX_ANEXO else None
+
+
+    def imagem(self, endereco):
+        """Os bytes da capa (até MAX_IMAGEM), ou None. Sem o token: o portal usa o endereço direto no <img>."""
+        endereco = endereco_da_imagem(endereco, self.url)
+        if not endereco:
+            return None
+        try:
+            r = self._pedir('get', endereco, headers={'Accept': 'image/*'}, stream=True)
+        except FalhaTecnica:
+            return None
+        tipo = (r.headers.get('Content-Type') or '') if hasattr(r, 'headers') else ''
+        if r.status_code != 200 or (tipo and not tipo.lower().startswith('image/')):
+            return None
+        if int((r.headers.get('Content-Length') if hasattr(r, 'headers') else 0) or 0) > MAX_IMAGEM:
+            return None
+        dados = b''
+        for pedaco in (r.iter_content(65536) if hasattr(r, 'iter_content') else [r.content]):
+            dados += pedaco or b''
+            if len(dados) > MAX_IMAGEM:          # sem Content-Length: para de ler ao passar do limite
+                return None
+        return dados or None
+
+
+def endereco_da_imagem(valor, url_portal=LOGIN_PADRAO):
+    """O endereço absoluto da capa ("" se não houver). Aceita o que vem da lista (md, sm) ou o próprio endereço."""
+    if isinstance(valor, dict):
+        valor = next((valor.get(k) for k in ('md', 'sm') if isinstance(valor.get(k), str) and valor.get(k).strip()), '')
+    valor = (valor or '').strip() if isinstance(valor, str) else ''
+    if not valor or valor.startswith('data:'):
+        return ''
+    if valor.startswith('//'):
+        return 'https:' + valor
+    if not valor.startswith(('http://', 'https://')):
+        return urljoin(base_do_portal(url_portal), valor)
+    return valor
 
 
 def texto_do_pdf(dados):

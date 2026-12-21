@@ -14,6 +14,9 @@ urlpatterns = [
     path('empresa/testar/', views.empresa_testar, name='empresa_testar'),
     path('enviar/', views.enviar, name='enviar'),
     path('limpar/', views.limpar, name='limpar'),
+    path('anexos/', views.anexar, name='anexar'),
+    path('anexos/<int:pk>/', views.anexo, name='anexo'),
+    path('anexos/<int:pk>/remover/', views.anexo_remover, name='anexo_remover'),
     path('perguntar/', views.perguntar, name='perguntar'),
     path('colaborador/estado/', views.colaborador_estado, name='colaborador_estado'),
     path('colaborador/perguntar/', views.colaborador_perguntar, name='colaborador_perguntar'),
@@ -37,4 +40,5 @@ urlpatterns = [
     path('conhecimento/configuracoes/situacao/', vr.configuracoes_situacao, name='conhecimento_config_situacao'),
     path('novidades/', vr.novidades, name='novidades'),
     path('novidades/<int:pk>/', vr.novidade, name='novidade'),
+    path('novidades/<int:pk>/imagem/', vr.novidade_imagem, name='novidade_imagem'),
 ]
