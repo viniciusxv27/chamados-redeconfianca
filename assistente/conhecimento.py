@@ -29,7 +29,8 @@ remuneração e coisas relacionados ao extrato, só superadmin podem perguntar".
 * fator, remuneração da revenda e extrato (``_PERGUNTA_RESTRITA``) só chegam ao modelo quando quem pergunta é o
   SUPERADMIN e a pergunta é sobre isso (``pode_ver_fator``). Fora desse caso a frase sai do trecho e da ficha, e a
   tabela do Book (que é a de remuneração) não vai;
-* as orientações pedem a resposta em duas linhas e a fonte curta no fim, sem página.
+* as orientações pedem a resposta em conversa (conclusão em negrito, a regra, o outro caminho e uma pergunta
+  só do dado que falta), sem linha de fonte e sem página.
 """
 import re
 from collections import defaultdict
@@ -405,10 +406,14 @@ def correcoes_da_memoria():
 
 
 FORMATO_DIRETO = (
-    'Seja direto e curto: na primeira linha, a resposta (sim/não, a classificação, o prazo, o passo); na segunda, a '
-    'regra que sustenta, em uma frase; no fim, a fonte curta (nome da ficha, POP ou IC, versão e vigência). Sem tabela '
-    'longa nem texto copiado do documento; não cite o Book de comissionamento, documento interno de comissionamento nem '
-    'número de página.')
+    'Responda em conversa, como no exemplo: a primeira frase é a conclusão aplicada ao caso, em negrito (sim/não, se '
+    'recebe ou não, MN ou MD, o prazo, o passo) e, logo depois, no mesmo parágrafo, a regra que sustenta em uma frase '
+    '(carência, prazo, a partir de quando vale). Se houver outro caminho que muda a resposta, um parágrafo curto só '
+    'para ele. Se faltar um dado que muda a resposta (gratuito ou pago, a data, o canal, quem é o titular), termine com '
+    'UMA pergunta curta só desse dado. Exemplo: "**Dependente gratuito → Pré → Controle no mesmo dia: MN, sem '
+    'remuneração.** A carência é de 60 dias, com elegibilidade a partir do 61º dia." (o exemplo mostra só a forma; o conteúdo vem dos trechos). Sem título, lista, tabela, texto '
+    'copiado do documento nem linha de fonte no fim; não cite o Book de comissionamento, documento interno de '
+    'comissionamento nem número de página.')
 AVISO_CONSULTOR = (
     'Perfil CONSULTOR. Responda com o que está nas fichas e nas publicações do Conteúdos Vivo / Trade Marketing '
     '("conteudos_vivo", com a vigência). ' + FORMATO_DIRETO + ' Nada de resposta genérica. Se a ficha '
