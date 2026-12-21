@@ -42,6 +42,12 @@ TEMPO_DE_LEITURA = 120
 MAX_CODIGO = 64
 
 
+def _espelhar(contagem_id):
+    """Leva a contagem para o banco do sistema de auditoria (espelho_auditoria.py), depois do commit."""
+    from .espelho_auditoria import depois
+    depois(contagem_id)
+
+
 class SapForaDoAr(RuntimeError):
     """Não deu para ler o estoque do SAP agora."""
 
@@ -280,6 +286,7 @@ def iniciar(loja, categoria, user):
     except IntegrityError:          # outra pessoa da loja começou a mesma categoria no mesmo segundo
         return aberta_da_loja(loja, categoria), ''
     limpar_cache_popup()
+    _espelhar(contagem.pk)
     return contagem, ''
 
 
@@ -355,15 +362,18 @@ def bipar(contagem, codigo_lido, user):
             antes = LeituraLVUT.objects.filter(contagem=contagem, chave=f"S:{e['c']}").select_related('lido_por').first()
             quem = f" por {leitura_json(antes)['quem']} às {leitura_json(antes)['quando']}" if antes else ''
             return {'resultado': 'repetido', 'mensagem': f"Já contado{quem}: {e['n']}.", 'item': e}
+        _espelhar(contagem.pk)
         return {'resultado': 'contado', 'mensagem': f"Contado: {e['n']}.", 'leitura': leitura_json(l), 'item': e}
     e = ix['qtd'].get(codigo) or ix['qtd'].get(_sem_zeros(codigo))
     if e:
         l = _proxima_unidade(contagem, user, f"Q:{e['m']}#", codigo, e, LeituraLVUT.CONTADO, limite=e['q'])
         if l is not None:
             n = int(l.chave.rsplit('#', 1)[1])
+            _espelhar(contagem.pk)
             return {'resultado': 'contado', 'mensagem': f"Contado: {e['n']} ({n} de {e['q']}).",
                     'leitura': leitura_json(l), 'item': e}
         l = _proxima_unidade(contagem, user, f"X:{e['m']}#", codigo, e, LeituraLVUT.SOBRA)
+        _espelhar(contagem.pk)
         return {'resultado': 'sobra', 'leitura': leitura_json(l), 'item': e,
                 'mensagem': f"Sobrando: o SAP tem {e['q']} unidade(s) de {e['n']} e todas já foram contadas."}
     e = ix['material_com_serial'].get(codigo) or ix['material_com_serial'].get(_sem_zeros(codigo))
@@ -378,6 +388,7 @@ def bipar(contagem, codigo_lido, user):
         l = _gravar(contagem, user, f'X:{codigo}', codigo, None, LeituraLVUT.SOBRA)
     except IntegrityError:
         return {'resultado': 'repetido', 'mensagem': f'{codigo} já está na lista dos fora da lista.'}
+    _espelhar(contagem.pk)
     return {'resultado': 'sobra', 'leitura': leitura_json(l),
             'mensagem': f'{codigo} não está no LVUT da loja no SAP: entrou como sobra. Se foi bip errado, desfaça.'}
 
@@ -400,8 +411,10 @@ def desfazer(contagem, leitura_id):
             l.delete()
             if ultima.pk != l.pk:
                 LeituraLVUT.objects.filter(pk=ultima.pk).update(chave=chave)
+        _espelhar(contagem.pk)
         return True
     l.delete()
+    _espelhar(contagem.pk)
     return True
 
 
@@ -460,6 +473,7 @@ def finalizar(contagem_id, user):
         contagem.resultado = resultado
         contagem.save(update_fields=['status', 'finalizada_por', 'finalizada_em', 'resultado'])
     limpar_cache_popup()
+    _espelhar(contagem.pk)
     return resultado, ''
 
 
@@ -496,7 +510,7 @@ def _fechar_se_completa(contagem, user):
 
 def resolver(div, resolucao, observacao, user):
     """(fechou a contagem?, erro)."""
-    from .models import DivergenciaLVUT
+    from .models import ContagemLVUT, DivergenciaLVUT
     if resolucao not in dict(DivergenciaLVUT.RESOLUCOES):
         return False, 'Escolha o que foi feito.'
     if resolucao == DivergenciaLVUT.LOCALIZADO and div.tipo != DivergenciaLVUT.FALTA:
@@ -512,6 +526,8 @@ def resolver(div, resolucao, observacao, user):
         atual.resolucao, atual.observacao = resolucao, observacao
         atual.save(update_fields=['resolvida_em', 'resolvida_por', 'resolucao', 'observacao'])
         fechou = _fechar_se_completa(atual.contagem, user)
+        bipagem = ContagemLVUT.objects.filter(resultado_id=atual.contagem_id).values_list('pk', flat=True).first()
+        _espelhar(bipagem)              # a resolução vira a justificativa lá
     return fechou, ''
 
 
