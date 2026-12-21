@@ -1,6 +1,6 @@
-{% comment %}Lateral do blog de Novidades: busca e filtros, Confi.IA, Tabela de Preços (quem tem Vendas), "Acaba em breve" e "Mais recentes" (só na página inicial e na matéria). n vem de views_robo.itens_para_tela.{% endcomment %}
+{% comment %}Lateral do blog de Novidades (e da página do Trade Marketing Leste, que passa busca_url e na_trade): busca e filtros, banners do informativo e do Vivo em Pauta, o botão Trademarketing Leste, Confi.IA, Tabela de Preços (quem tem Vendas), "Acaba em breve" e "Mais recentes" (só na página inicial e na matéria). n vem de views_robo.itens_para_tela.{% endcomment %}
 <aside id="nvLateral" class="nv-lateral" aria-label="Busca e atalhos">
-    <form method="get" action="{% url 'assistente:novidades' %}" class="nv-lat-caixa" role="search">
+    <form method="get" action="{% if busca_url %}{{ busca_url }}{% else %}{% url 'assistente:novidades' %}{% endif %}" class="nv-lat-caixa" role="search">
         <h2 class="nv-lat-h">Buscar</h2>
         <div class="flex gap-1.5">
             <input name="q" value="{{ filtro.q }}" placeholder="Título, oferta, assunto, texto…" aria-label="Buscar nos conteúdos" class="cfi-campo" style="padding: .45rem .65rem">
@@ -8,15 +8,22 @@
         </div>
         {% if TIPOS %}
         <nav class="flex flex-wrap gap-1.5 mt-3" aria-label="Situação">
-            {% for k, rot in TIPOS %}<a href="?tipo={{ k }}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}" class="nv-selo nv-{{ k|lower }}" {% if filtro.tipo == k %}aria-current="page" style="outline: 2px solid #a855f7"{% endif %}>{{ rot }}{% for t, n in contagem.items %}{% if t == k %} · {{ n }}{% endif %}{% endfor %}</a>{% endfor %}
+            {% for k, rot in TIPOS %}<a href="{{ busca_url|default:'' }}?tipo={{ k }}" class="nv-selo nv-{{ k|lower }}" {% if filtro.tipo == k %}aria-current="page" style="outline: 2px solid #a855f7"{% endif %}>{{ rot }}{% for t, n in contagem.items %}{% if t == k %} · {{ n }}{% endif %}{% endfor %}</a>{% endfor %}
         </nav>
-        <label class="block mt-3 text-xs font-semibold" style="color: var(--cfi-suave)">De onde veio
-            <select name="fonte" class="cfi-campo mt-1" style="padding: .4rem .6rem" onchange="this.form.submit()"><option value="">Todas as fontes</option>{% for k, rot in FONTES %}<option value="{{ k }}" {% if filtro.fonte == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
-        </label>
         {% if filtro.tipo %}<input type="hidden" name="tipo" value="{{ filtro.tipo }}">{% endif %}
         {% if filtro.secao %}<input type="hidden" name="secao" value="{{ filtro.secao }}">{% endif %}
+        {% if filtro.territorio %}<input type="hidden" name="territorio" value="{{ filtro.territorio }}">{% endif %}
         {% endif %}
     </form>
+
+    {% for b in banners_lateral %}
+    <figure class="nv-lat-banner">
+        <figcaption class="nv-lat-h">{{ b.get_tipo_display }}{% if b.restrita %} <span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}</figcaption>
+        {% if b.destino %}<a href="{{ b.destino }}"{% if b.fora %} target="_blank" rel="noopener noreferrer"{% endif %}>{% endif %}<img src="{{ b.url_imagem }}" alt="{{ b.alt }}" loading="lazy" decoding="async">{% if b.destino %}</a>{% endif %}
+    </figure>
+    {% endfor %}
+
+    <a href="{% url 'assistente:trade_marketing' %}" class="nv-atalho-cab nv-atalho-trade"{% if na_trade %} aria-current="page"{% endif %}><i class="fas fa-bullhorn" aria-hidden="true"></i>Trademarketing Leste</a>
 
     <div>
         <a href="{% url 'assistente:conhecimento' %}" class="nv-atalho-cab"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Confi.IA</a>

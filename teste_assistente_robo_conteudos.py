@@ -190,6 +190,15 @@ class PortalVivo:
             if data.get('acao') != 'logar' or data.get('canal') != '6' or data.get('uf') != 'ES':
                 return Resp(400, {'error': 'Canal inválido'})
             return Resp(200, {'access_token': 'tok-1', 'revista_canal': 'revista'})
+        if url.startswith('https://apisunr.before.com.br/graphql') and 'midias(' in (json or {}).get('query', ''):
+            # os banners (carrossel da página inicial) vêm da API principal, como no portal
+            if url.startswith('https://apisunr.before.com.br/graphql/revista') or self.modo != 'normal':
+                return Resp(200, {'errors': [{'message': 'Cannot query field "midias"'}]})
+            if (headers or {}).get('Authorization') != 'Bearer tok-1':
+                return Resp(401, {'errors': [{'message': 'Unauthenticated.'}]})
+            banners = {'banner_principal': [{'id': 7, 'midia': 'Banner zz', 'imagem': 'https://cdn.fake/banners/b7.png',
+                                             'link': '#/ic1-servicos/post/ic1-portabilidade-pos', 'tab': '1'}]}
+            return Resp(200, {'data': {'midia': {'data': banners.get(json['variables']['tipoMidia'], [])}}})
         if url.startswith('https://apisunr.before.com.br/graphql/revista'):
             if self.modo == 'erro500':
                 return Resp(500, None, 'erro')
@@ -217,6 +226,13 @@ class PortalVivo:
         self.pedidos.append(url)
         if self.modo == 'fora':
             raise ConnectionError('rede caiu')
+        if 'cdn.fake/banners/' in url:
+            import io
+            from PIL import Image
+            b = io.BytesIO()
+            Image.new('RGB', (900, 250), (90, 0, 140)).save(b, 'PNG')
+            self.baixados.append(url)
+            return Resp(200, conteudo=b.getvalue(), headers={'Content-Type': 'image/png'})
         if 'cdn.fake/arquivos/' in url:
             self.baixados.append(url)
             return Resp(200, conteudo=pdf_com_texto('Bonus de 5GB na portabilidade ate 31/12/2026'),
@@ -373,6 +389,11 @@ itens = {i.chave.split('/post/')[-1]: i for i in ItemConteudo.objects.filter(rob
 t('a leitura termina completa', v1 and v1.situacao == VarreduraConteudo.OK, v1 and (v1.situacao, v1.detalhe))
 t('todas as matérias entram (inclusive a que só existe pela rota obrigatória)', set(itens) == set(portal.materias),
   sorted(set(portal.materias) - set(itens)))
+from assistente.models import BannerConteudo  # noqa: E402
+banner = BannerConteudo.objects.filter(robo=vivo).first()
+t('os banners do portal vêm na mesma leitura, com a imagem', banner and banner.ativo and banner.imagem
+  and banner.titulo == 'Banner zz', banner and (banner.imagem, banner.titulo))
+t('e o banner não vira conteúdo nem novidade', not ItemConteudo.objects.filter(robo=vivo, titulo='Banner zz').exists())
 t('a chave é a rota do portal (categoria/post/slug)',
   itens['pop-manual-de-processos-da-fixa'].chave == 'fixa/post/pop-manual-de-processos-da-fixa')
 ic1 = itens['ic1-portabilidade-pos']

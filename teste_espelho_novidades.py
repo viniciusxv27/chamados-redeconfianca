@@ -611,13 +611,18 @@ def url_item(i):
 
 st, html = pagina(cv_, '/assistente/novidades/?ver=todas')
 t('a lista abre', st == 200)
-visiveis = ('IC1 zz tela', 'Aparelho zz sem novidade', 'Ofertas zz fixa', 'Oferta zz de janeiro', 'Lâmina zz da semana',
-            'Arte zz da vitrine', 'Pacote zz de artes', 'Material zz sem download')
+# desde 21/12/2026 (pedido do Trade Marketing Leste em página separada) Novidades é só o Conteúdos Vivo
+visiveis = ('IC1 zz tela', 'Aparelho zz sem novidade', 'Ofertas zz fixa', 'Oferta zz de janeiro',
+            'Material zz sem download')
 t('todos os conteúdos que valem aparecem (até os sem novidade)', all(x in html for x in visiveis),
   [x for x in visiveis if x not in html])
+st_t, html_t = pagina(cv_, '/assistente/novidades/trade-marketing/')
+do_trade = ('Lâmina zz da semana', 'Arte zz da vitrine', 'Pacote zz de artes')
+t('os do Trade estão na página do Trade Marketing Leste', all(x in html_t for x in do_trade)
+  and not any(x in html for x in do_trade), [x for x in do_trade if x not in html_t])
 t('o restrito, o encerrado e o substituído não', 'Fator zz da revenda' not in html
   and 'Campanha zz encerrada' not in html and 'Lâmina zz velha' not in html)
-t('cada cartão abre a página do conteúdo', url_item(sem_nov) in html and url_item(t_zip) in html)
+t('cada cartão abre a página do conteúdo', url_item(sem_nov) in html and url_item(t_zip) in html_t)
 t('o atualizado leva o selo', re.search(r'IC1 zz tela.{0,900}?Atualizado|Atualizado.{0,900}?IC1 zz tela', html, re.S)
   is not None)
 t('o que começa depois leva o selo de futuro', re.search(r'Oferta zz de janeiro.{0,900}?nv-futuro|nv-futuro.{0,900}?'
@@ -635,8 +640,9 @@ st, html = pagina(cv_, '/assistente/novidades/?tipo=FUTURO')
 t('"Futuro" lista os que começam depois', 'Oferta zz de janeiro' in html and 'IC1 zz tela' not in html)
 st, html = pagina(cv_, '/assistente/novidades/?tipo=ATUALIZADO')
 t('"Atualizado" lista os que mudaram', 'IC1 zz tela' in html and 'Aparelho zz sem novidade' not in html)
-st, html = pagina(cv_, '/assistente/novidades/?fonte=TRADE_MARKETING')
-t('filtro por fonte', 'Lâmina zz da semana' in html and 'IC1 zz tela' not in html)
+r_ = cv_.get('/assistente/novidades/?fonte=TRADE_MARKETING')
+t('o filtro antigo do Trade leva à página do Trade', r_.status_code == 302
+  and r_['Location'].startswith('/assistente/novidades/trade-marketing/'))
 
 print('\n== Tela: a página do conteúdo traz tudo ==')
 st, html = pagina(cv_, url_item(iv))
@@ -693,7 +699,7 @@ st, html = pagina(cv_, url_item(t_pdf))
 t('Trade: o PDF aparece na tela pelo leitor', f'data-com-pdf="{url_item(t_pdf)}arquivo/{pdf_tm["sha"]}/?ver=1"' in html
   and 'pdf.min.js' in html, re.findall(r'data-com-pdf="[^"]*"', html))
 t('com o botão de baixar', f'{url_item(t_pdf)}arquivo/{pdf_tm["sha"]}/"' in html)
-t('e o texto do arquivo', 'Lamina tela zz' in html)
+t('sem o texto tirado do PDF (desde 21/12/2026: o PDF abre na página)', 'Lamina tela zz' not in html)
 st, html = pagina(cv_, url_item(t_png))
 t('Trade: a imagem aparece inteira', f'<img src="{url_item(t_png)}arquivo/{png_tm["sha"]}/?ver=1"' in html)
 st, html = pagina(cv_, url_item(t_zip))

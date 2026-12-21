@@ -109,11 +109,13 @@ def nov(titulo, secao, horas_atras, tipo=Novidade.NOVO, robo=None, destaque=Fals
                                    destaque=destaque, restrita=restrita, publicada_em=agora - timedelta(hours=horas_atras))
 
 
-# Aparelhos: 5 (o bloco mostra só 4); Ofertas Vigentes: 2; Outros (Trade): 1; Se Liga: 1 em destaque; 1 encerrada.
+# Aparelhos: 5 (o bloco mostra só 4); Ofertas Vigentes: 2; Outros: 1; Se Liga: 1 em destaque; 1 encerrada.
+# Desde 21/12/2026 o Trade Marketing Leste tem página própria: o material do Trade não entra em Novidades.
 ap = [nov(f'Aparelho zz {i}', 'Aparelhos', 10 + i) for i in range(5)]
 of1 = nov('Tech Ofertas zz Natal', 'Ofertas Vigentes', 2, fim=hoje + timedelta(days=5))
 of2 = nov('Ofertas zz de janeiro', 'Ofertas Vigentes', 30, fim=hoje + timedelta(days=20))
-tv = nov('Argumentário de Vivo TV zz', 'Outros', 3, robo=trade)
+tv = nov('Argumentário de Vivo TV zz', 'Outros', 3)
+do_trade = nov('Lâmina zz do Trade', 'Lâmina de ofertas', 1.5, robo=trade)
 liga = nov('Se Liga zz: mudança no MN', 'Se Liga', 40, destaque=True)
 fim = nov('Campanha zz encerrada', 'IC6 Bonificações e Campanhas', 1, tipo=Novidade.ENCERRADO)
 segredo = nov('Fator zz da revenda', 'IC6 Bonificações e Campanhas', 0.5, restrita=True)
@@ -209,6 +211,7 @@ t('o atalho da seção fica marcado', re.search(r'aria-current="page"[^>]*>\s*<i
                                               trecho(html, 'nvSecoes')) is not None)
 t('sem "Mais recentes" na lista filtrada', 'id="nvRecentes"' not in html)
 st, html = pagina(cv, '/assistente/novidades/?ver=todas')
+t('o Trade fica na página dele, fora de Novidades', 'Lâmina zz do Trade' not in html)
 t('"todas" lista tudo o que está valendo para o consultor', trecho(html, 'nvLista').count('class="nv-post') == 9,
   trecho(html, 'nvLista').count('class="nv-post'))
 st, html = pagina(cv, '/assistente/novidades/?tipo=ENCERRADO')

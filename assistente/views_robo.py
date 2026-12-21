@@ -19,6 +19,7 @@ conteúdo; para quem não é SUPERADMIN, conteúdo que fala de fator ou remunera
 """
 import re
 import zlib
+from collections import Counter
 from datetime import timedelta
 
 from django.contrib import messages
@@ -33,7 +34,7 @@ from django.utils import timezone
 from django.utils.safestring import mark_safe
 
 from . import conhecimento as con, espelho as esp, robo_conteudos as rc, trade_marketing as tmk
-from .models import FichaConhecimento, ItemConteudo, Novidade, RoboConteudo, VarreduraConteudo, VerificacaoFicha
+from .models import BannerConteudo, FichaConhecimento, ItemConteudo, Novidade, RoboConteudo, VarreduraConteudo, VerificacaoFicha
 
 ROTULO_TIPO = dict(Novidade.TIPOS)
 COR_TIPO = {Novidade.NOVO: 'nv-novo', Novidade.ATUALIZADO: 'nv-atualizado', Novidade.FUTURO: 'nv-futuro',
@@ -223,13 +224,53 @@ def _secoes(base):
             for secao, n in contagem if secao]
 
 
+def _slug_da_rota(link):
+    rota = esp._ROTA_MATERIA.search(link or '')
+    return rota.group(1).split('/post/', 1)[1] if rota else ''
+
+
+def banners_para_tela(user, tipos=None, pk=None):
+    """Os banners do portal que esta pessoa pode ver, com a imagem e para onde levam. Banner que leva a conteúdo restrito
+    (ou que fala de fator no nome) é só do SUPERADMIN; o que leva a uma matéria que temos abre a página dela aqui."""
+    qs = BannerConteudo.objects.filter(ativo=True, robo__fonte=rc.VIVO).exclude(imagem='')
+    if tipos:
+        qs = qs.filter(tipo__in=tipos)
+    if pk is not None:
+        qs = qs.filter(pk=pk)
+    banners = list(qs.order_by('tipo', 'ordem', 'pk')[:30])
+    slugs = {x for x in (_slug_da_rota(b.link) for b in banners) if x}
+    itens = {}
+    if slugs:
+        filtro = Q()
+        for slug in slugs:
+            filtro |= Q(chave__endswith=f'/post/{slug}')
+        for i in ItemConteudo.objects.filter(filtro, robo__fonte=rc.VIVO).only('id', 'chave', 'restrito').order_by('pk'):
+            itens.setdefault(i.chave.rsplit('/post/', 1)[-1], i)
+    inteiro, saida = con.e_superadmin(user), []
+    for b in banners:
+        slug = _slug_da_rota(b.link)
+        item = itens.get(slug)
+        b.restrita = bool(item and item.restrito) or bool(con._RESTRITO.search(con.normalizar(
+            f'{b.titulo} {slug.replace("-", " ")}')))
+        if b.restrita and not inteiro:
+            continue
+        b.url_imagem = reverse('assistente:novidade_banner', args=[b.pk])
+        b.destino = reverse('assistente:conteudo', args=[item.pk]) if item else b.link
+        b.fora = bool(b.destino) and not item
+        b.alt = b.titulo or b.get_tipo_display()
+        saida.append(b)
+    return saida
+
+
 def _lateral(user, base):
-    """O que a lateral do blog mostra: "Mais recentes" e "Acaba em breve"."""
+    """O que a lateral do blog mostra: os banners do informativo e do Vivo em Pauta, "Mais recentes" e "Acaba em
+    breve"."""
     hoje = timezone.localdate()
     acaba = _leve(base.filter(vigencia_fim__gte=hoje, vigencia_fim__lte=hoje + timedelta(days=7))) \
         .order_by('vigencia_fim', *ORDEM)
     return {'recentes': itens_para_tela(user, _leve(base).order_by(*ORDEM)[:RECENTES]),
-            'acaba': itens_para_tela(user, acaba[:5])}
+            'acaba': itens_para_tela(user, acaba[:5]),
+            'banners_lateral': banners_para_tela(user, (BannerConteudo.INFORMATIVO, BannerConteudo.PAUTA))}
 
 
 def _carrossel(base):
@@ -275,18 +316,21 @@ def _por_tipo(visiveis, base, tipo):
 
 @login_required
 def novidades(request):
+    """Novidades é o espelho do Conteúdos Vivo; o Trade Marketing Leste tem a página dele (trade_marketing)."""
     user = request.user
-    visiveis = itens_visiveis(user)
-    base = no_ar(visiveis)
     tipo, fonte, secao, q = (request.GET.get(k, '').strip()[:120] for k in ('tipo', 'fonte', 'secao', 'q'))
+    if fonte == RoboConteudo.TRADE_MARKETING:          # o filtro antigo "De onde veio: Trade" leva à página nova
+        resto = request.GET.copy()
+        resto.pop('fonte', None)
+        return redirect(reverse('assistente:trade_marketing') + (f'?{resto.urlencode()}' if resto else ''))
+    visiveis = itens_visiveis(user).filter(robo__fonte=RoboConteudo.CONTEUDOS_VIVO)
+    base = no_ar(visiveis)
     qs = _por_tipo(visiveis, base, tipo) if tipo in ROTULO_TIPO else base
-    if fonte in dict(RoboConteudo.FONTES):
-        qs = qs.filter(robo__fonte=fonte)
     if secao:
         qs = qs.filter(secao=secao)
     if q:
         qs = qs.filter(Q(titulo__icontains=q) | Q(resumo__icontains=q) | Q(conteudo__icontains=q))
-    filtrado = any((tipo in ROTULO_TIPO, fonte in dict(RoboConteudo.FONTES), secao, q))
+    filtrado = any((tipo in ROTULO_TIPO, secao, q))
     pagina = Paginator(_leve(qs).order_by(*ORDEM), POR_PAGINA).get_page(request.GET.get('pagina'))
     inicio = not filtrado and request.GET.get('ver') != 'todas' and pagina.number == 1
     if secao:
@@ -298,20 +342,52 @@ def novidades(request):
                   'ENCERRADO': 'Encerrados'}[tipo]
     else:
         titulo = 'Todos os conteúdos'
+    banners_topo = banners_para_tela(user, (BannerConteudo.PRINCIPAL,)) if inicio else []
+    carrossel = itens_para_tela(user, _carrossel(base)) if inicio else []
     ctx = {'inicio': inicio, 'pagina': pagina, 'titulo_lista': titulo, 'filtrado': filtrado,
            'novidades': [] if inicio else itens_para_tela(user, list(pagina)),
-           'carrossel': itens_para_tela(user, _carrossel(base)) if inicio else [],
+           'carrossel': carrossel, 'banners_topo': banners_topo, 'n_banners': len(banners_topo),
+           'total_slides': len(banners_topo) + len(carrossel),
            'blocos': _blocos(user, base) if inicio else [],
            'secoes': _secoes(base), 'total': base.count(),
-           'filtro': {'tipo': tipo, 'fonte': fonte, 'secao': secao, 'q': q},
-           'TIPOS': Novidade.TIPOS, 'FONTES': RoboConteudo.FONTES,
+           'filtro': {'tipo': tipo, 'secao': secao, 'q': q},
+           'TIPOS': Novidade.TIPOS,
            'contagem': {k: _por_tipo(visiveis, base, k).count() for k in ROTULO_TIPO},
            'e_super': con.e_superadmin(user), 'gestao': con.e_gestao(user),
-           'ultima': ItemConteudo.objects.order_by('-visto_em').values_list('visto_em', flat=True).first()}
+           'ultima': ItemConteudo.objects.filter(robo__fonte=RoboConteudo.CONTEUDOS_VIVO).order_by('-visto_em')
+           .values_list('visto_em', flat=True).first()}
     if inicio:
         ctx.update(_lateral(user, base))
     rc.marcar_lidas(user)
     return render(request, 'assistente/novidades/lista.html', ctx)
+
+
+@login_required
+def trade_marketing(request):
+    """A página do Trade Marketing Leste: os materiais que estão valendo, por seção, território e busca."""
+    user = request.user
+    visiveis = itens_visiveis(user).filter(robo__fonte=RoboConteudo.TRADE_MARKETING)
+    base = no_ar(visiveis)
+    tipo, secao, territorio, q = (request.GET.get(k, '').strip()[:120] for k in ('tipo', 'secao', 'territorio', 'q'))
+    qs = _por_tipo(visiveis, base, tipo) if tipo in ROTULO_TIPO else base
+    if secao:
+        qs = qs.filter(secao=secao)
+    if territorio:
+        qs = qs.filter(extra__territorio=territorio)
+    if q:
+        qs = qs.filter(Q(titulo__icontains=q) | Q(resumo__icontains=q) | Q(conteudo__icontains=q))
+    pagina = Paginator(_leve(qs).order_by(*ORDEM), POR_PAGINA).get_page(request.GET.get('pagina'))
+    territorios = Counter(t for t in base.values_list('extra__territorio', flat=True) if isinstance(t, str) and t)
+    ctx = {'pagina': pagina, 'itens': itens_para_tela(user, list(pagina)), 'secoes': _secoes(base),
+           'territorios': sorted(territorios.items(), key=lambda x: (x[0] == 'Geral', x[0])), 'total': base.count(),
+           'filtro': {'tipo': tipo, 'secao': secao, 'territorio': territorio, 'q': q},
+           'filtrado': any((tipo in ROTULO_TIPO, secao, territorio, q)), 'TIPOS': Novidade.TIPOS,
+           'contagem': {k: _por_tipo(visiveis, base, k).count() for k in ROTULO_TIPO},
+           'e_super': con.e_superadmin(user), 'na_trade': True, 'busca_url': reverse('assistente:trade_marketing'),
+           'ultima': ItemConteudo.objects.filter(robo__fonte=RoboConteudo.TRADE_MARKETING).order_by('-visto_em')
+           .values_list('visto_em', flat=True).first(),
+           **_lateral(user, base)}
+    return render(request, 'assistente/novidades/trade.html', ctx)
 
 
 # -- a página de um conteúdo ---------------------------------------------------
@@ -361,7 +437,14 @@ def _arquivo_para_tela(item, a):
     tipo = a.get('tipo') or esp.tipo_do_arquivo(a.get('nome'))
     return {'nome': a.get('nome') or 'arquivo', 'tipo': tipo, 'icone': esp.icone_de(tipo), 'url': url,
             'url_ver': f'{url}?ver=1', 'tamanho': esp.tamanho_legivel(a.get('tamanho')), 'pdf': tipo == 'pdf',
-            'imagem': tipo == 'imagem'}
+            'imagem': tipo == 'imagem', 'ancora': f'nvPdf-{a["sha"][:12]}'}
+
+
+def _e_pdf_do_trade(item):
+    extra = item.extra or {}
+    arquivo = extra.get('arquivo') if isinstance(extra.get('arquivo'), dict) else {}
+    return item.robo.fonte == RoboConteudo.TRADE_MARKETING and (
+        str(extra.get('formato') or '').upper() == 'PDF' or arquivo.get('tipo') == 'pdf')
 
 
 def _valido(a):
@@ -404,7 +487,10 @@ def espelho_para_tela(item, user):
     midias = _midias_do_item(item)
     arquivos = [] if fator else _arquivos_do_item(item)       # PDF não dá para filtrar: fica com o SUPERADMIN
     url_midia = lambda sha: reverse('assistente:conteudo_midia', args=[item.pk, sha])  # noqa: E731
-    url_arquivo = lambda sha: reverse('assistente:conteudo_arquivo', args=[item.pk, sha])  # noqa: E731
+    pdfs = {a['sha'] for a in arquivos if (a.get('tipo') or esp.tipo_do_arquivo(a.get('nome'))) == 'pdf'}
+
+    def url_arquivo(sha):        # o link do texto para um PDF abre o leitor da própria página
+        return f'#nvPdf-{sha[:12]}' if sha in pdfs else reverse('assistente:conteudo_arquivo', args=[item.pk, sha])
     if item.html:
         rotas = set(re.findall(r'data-materia="([\w/-]+)"', item.html))
         destinos = {i.chave: reverse('assistente:conteudo', args=[i.pk])
@@ -415,7 +501,12 @@ def espelho_para_tela(item, user):
         saida.update(modo='html', html=mark_safe(html))  # noqa: S308 — HTML limpo pelo espelho (de novo, na hora)
     else:
         saida.update(modo='texto', texto=con._sem_fatores(principal) if fator else principal)
-    saida['textos'] = [{'nome': n, 'texto': con._sem_fatores(t) if fator else t} for n, t in textos]
+    # O texto tirado de um PDF (anexo do Conteúdos Vivo ou o arquivo PDF do Trade) não vai para a página: o PDF abre
+    # ali mesmo. O texto segue na busca e no Confi.IA. Arquivo que não é PDF (PowerPoint, Word...) mostra o texto lido.
+    trade_pdf = _e_pdf_do_trade(item)
+    vivo = item.robo.fonte == RoboConteudo.CONTEUDOS_VIVO
+    if not vivo and not trade_pdf:
+        saida['textos'] = [{'nome': n, 'texto': con._sem_fatores(t) if fator else t} for n, t in textos]
     principal_arquivo = extra.get('arquivo') if (_valido(extra.get('arquivo')) and not fator) else None
     saida['anexos'] = [_arquivo_para_tela(item, a) for a in arquivos if a is not principal_arquivo]
     if principal_arquivo:
@@ -423,6 +514,14 @@ def espelho_para_tela(item, user):
         saida['zip'] = [n for n in extra.get('zip') or [] if isinstance(n, str)][:esp.MAX_NOMES_ZIP]
         saida['galeria'] = [url_midia(s) for s in extra.get('galeria') or [] if s in midias]
     saida['tem_pdf'] = any(a['pdf'] for a in saida['anexos']) or bool(saida['arquivo'] and saida['arquivo']['pdf'])
+    if not fator:                # o PDF que o robô ainda não guardou: avisa que ele abre aqui depois da leitura
+        if vivo and not arquivos and (textos or extra.get('anexos')):
+            saida['pdf_pendente'] = len(extra.get('anexos') or []) or len(textos)
+            saida['pendente_e_pdf'] = bool(textos)     # o texto do anexo só sai de PDF
+        elif trade_pdf and not principal_arquivo:
+            saida.update(pdf_pendente=1, pendente_e_pdf=True)
+        if saida.get('pdf_pendente'):
+            saida['proxima_leitura'] = rc.proxima_leitura(item.robo)
     return saida
 
 
@@ -432,8 +531,12 @@ def _pagina_do_conteudo(request, item, n, novidade=None):
     historico = rc.novidades_visiveis(user).filter(item=item)
     if novidade is not None:
         historico = historico.exclude(pk=novidade.pk)
+    do_trade = item.robo.fonte == RoboConteudo.TRADE_MARKETING
+    voltar = ({'url': reverse('assistente:trade_marketing'), 'nome': 'Trade Marketing Leste'} if do_trade
+              else {'url': reverse('assistente:novidades'), 'nome': 'Novidades'})
     return render(request, 'assistente/novidades/detalhe.html', {
-        **_lateral(user, no_ar(itens_visiveis(user)).exclude(pk=item.pk)),
+        **_lateral(user, no_ar(itens_visiveis(user)).filter(robo__fonte=item.robo.fonte).exclude(pk=item.pk)),
+        'voltar': voltar, 'na_trade': do_trade, 'busca_url': voltar['url'],
         'n': n, 'item': item, 'esp': espelho_para_tela(item, user),
         'outras': novidades_para_tela(user, historico[:6]), 'gestao': gestao, 'e_super': e_super,
         'pergunta': f'{n.titulo}: o que diz e como fica no atendimento?',
@@ -474,6 +577,15 @@ def novidade_imagem(request, pk):
     if not caminho.startswith(rc.PASTA_IMAGENS):
         raise Http404
     return _servir(caminho, mime='image/jpeg')
+
+
+@login_required
+def novidade_banner(request, pk):
+    """A imagem de um banner do portal, para quem pode ver o banner."""
+    banner = next(iter(banners_para_tela(request.user, pk=pk)), None)
+    if banner is None or not banner.imagem.startswith(rc.PASTA_IMAGENS):
+        raise Http404
+    return _servir(banner.imagem, mime='image/jpeg')
 
 
 @login_required

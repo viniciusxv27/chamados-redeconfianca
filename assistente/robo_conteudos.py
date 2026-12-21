@@ -50,7 +50,7 @@ from . import conteudos_vivo as cv, espelho as esp, trade_marketing as tmk
 from .colaborador import normalizar
 from .conhecimento_acervo import _pedacos
 from .conhecimento_busca import GENERICAS, Indice, tokens
-from .models import (FichaConhecimento, FonteConhecimento, ItemConteudo, LeituraNovidades, Novidade, RoboConteudo,
+from .models import (BannerConteudo, FichaConhecimento, FonteConhecimento, ItemConteudo, LeituraNovidades, Novidade, RoboConteudo,
                      TrechoConhecimento, VarreduraConteudo, VerificacaoFicha)
 
 logger = logging.getLogger(__name__)
@@ -71,6 +71,9 @@ MAX_MIDIAS_LEITURA = 800        # imagens do texto das matérias por leitura do 
 MAX_MIDIAS_ITEM = 30
 MAX_ANEXOS_ITEM = 10            # anexos guardados por matéria
 FALHAS_DE_MIDIA = 3             # imagem que falhou 3 vezes no mesmo endereço é deixada de lado
+# Banners do portal: (tipo, quantos). Carrossel da página inicial, informativo e Vivo em Pauta.
+TIPOS_BANNER = ((BannerConteudo.PRINCIPAL, 10), (BannerConteudo.INFORMATIVO, 3), (BannerConteudo.PAUTA, 3))
+LARGURA_BANNER = 1600
 # Capas (21/12/2026, "puxar as imagens"): baixadas, reduzidas para JPEG e guardadas no armazenamento do portal pelo
 # conteúdo (o mesmo arquivo não sobe duas vezes). O endereço da fonte fica sem token em extra['imagem_origem'];
 # a capa só é baixada de novo se ele mudar. Três falhas seguidas no mesmo endereço = desiste até ele mudar
@@ -390,6 +393,8 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
     leitor.entrar()
     _progresso(v, 'Entrou no portal; lendo as categorias')
     categorias = leitor.categorias()
+    _progresso(v, 'Lendo os banners do portal')
+    _ler_banners(leitor, r, v)
     nomes = dict(categorias)
     listados, falhas, ultimo_erro = {}, 0, None
     consultas = [(None, '')] + categorias
@@ -831,6 +836,84 @@ def _puxar_imagens_vivo(leitor, r, v, listados):
     if novas:
         v.detalhe += f' {novas} imagem(ns) de capa nova(s).'
     return novas
+
+
+def _texto_do_banner(valor):
+    texto = re.sub(r'<[^>]*>', ' ', valor) if isinstance(valor, str) else ''
+    return re.sub(r'\s+', ' ', texto).strip()[:300]
+
+
+def _link_do_banner(valor, url_portal):
+    """Para onde o banner leva, como o portal faz: rota "#/..." é do portal, endereço sem "https://" ganha."""
+    valor = valor.strip() if isinstance(valor, str) else ''
+    if not valor or valor == '/':
+        return ''
+    if valor.startswith('#'):
+        valor = cv.base_do_portal(url_portal) + valor
+    elif valor.startswith('/'):
+        valor = cv.base_do_portal(url_portal).split('/_sys/')[0] + valor
+    elif not re.match(r'^[a-z][a-z0-9+.-]*:', valor, re.IGNORECASE):
+        valor = 'https://' + valor
+    return cv.sem_token(esp.endereco_absoluto(valor))[:500]
+
+
+def _mesma_aba(valor):
+    try:
+        return float(str(valor).strip()) != 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _gravar_banners(leitor, r, tipo, lista, agora):
+    """Grava os banners de um tipo que vieram agora; o que não veio sai do ar. Devolve (quantos, imagens baixadas)."""
+    atuais = {b.chave: b for b in BannerConteudo.objects.filter(robo=r, tipo=tipo)}
+    vistos, baixadas = [], 0
+    for ordem, x in enumerate(lista[:50]):
+        bruto = x.get('imagem') if isinstance(x.get('imagem'), str) else ''
+        url = cv.endereco_da_imagem(bruto, r.url)
+        origem = cv.sem_token(url)[:500]
+        chave = str(x.get('id') or '').strip()[:120] or (hashlib.sha256(origem.encode()).hexdigest()[:40] if origem
+                                                         else '')
+        if not chave or chave in vistos:
+            continue
+        vistos.append(chave)
+        b = atuais.get(chave) or BannerConteudo(robo=r, tipo=tipo, chave=chave, primeira_vez_em=agora)
+        if origem != b.origem:
+            b.falhas = 0
+        b.origem = origem
+        b.titulo, b.link = _texto_do_banner(x.get('midia')), _link_do_banner(x.get('link'), r.url)
+        b.mesma_aba, b.ordem, b.ativo, b.visto_em = _mesma_aba(x.get('tab')), ordem, True, agora
+        if not origem:
+            b.imagem = b.imagem_de = ''
+        elif (not b.imagem or b.imagem_de != origem) and b.falhas < FALHAS_DE_MIDIA:
+            caminho = guardar_imagem(leitor.imagem(url), largura=LARGURA_BANNER)
+            if caminho:                              # a imagem antiga só sai quando a nova chega
+                b.imagem, b.imagem_de, b.falhas = caminho, origem, 0
+                baixadas += 1
+            else:
+                b.falhas += 1
+        b.save()
+    BannerConteudo.objects.filter(robo=r, tipo=tipo, ativo=True).exclude(chave__in=vistos).update(ativo=False)
+    return len(vistos), baixadas
+
+
+def _ler_banners(leitor, r, v):
+    """Os banners do portal (carrossel, informativo, Vivo em Pauta). Nunca derruba a leitura: o que falha fica como
+    estava (nem sai do ar)."""
+    agora, vieram, novas, falharam = timezone.now(), 0, 0, []
+    for tipo, quantos in TIPOS_BANNER:
+        try:
+            n, baixadas = _gravar_banners(leitor, r, tipo, leitor.banners(tipo, quantos), agora)
+        except Exception as exc:  # noqa: BLE001 — banner é enfeite: a leitura das matérias segue
+            logger.warning('Robô de conteúdos: banners %s não vieram: %s', tipo, str(exc)[:300])
+            falharam.append(dict(BannerConteudo.TIPOS).get(tipo, tipo).lower())
+            continue
+        vieram, novas = vieram + n, novas + baixadas
+    if vieram:
+        v.detalhe += f' {vieram} banner(s) do portal' + (f', {novas} imagem(ns) nova(s).' if novas else '.')
+    if falharam:
+        v.detalhe += f' Os banners ({", ".join(falharam)}) não vieram; ficam os da leitura anterior.'
+    return vieram
 
 
 def _puxar_capas_trade(r, v, http, materiais, atuais):

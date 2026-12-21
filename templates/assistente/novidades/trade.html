@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}Trade Marketing Leste · Novidades{% endblock %}
+
+{% block content %}
+{% comment %}
+A página do Trade Marketing Leste (views_robo.trade_marketing): os materiais que estão valendo, por seção e território,
+com busca e a mesma lateral de Novidades. Cada cartão abre o tópico, com o PDF na própria página.
+{% endcomment %}
+{% include 'assistente/conhecimento/_estilo.html' %}
+{% include 'assistente/novidades/_blog_estilo.html' %}
+<div class="cfi nv-blog max-w-6xl mx-auto px-3 sm:px-5 py-4">
+    <a href="{% url 'assistente:novidades' %}" class="cfi-link text-sm"><i class="fas fa-arrow-left mr-1"></i>Novidades</a>
+    <header class="flex items-end justify-between gap-3 flex-wrap mt-2 mb-3">
+        <div class="min-w-0">
+            <h1 class="nv-h1">Trade Marketing <span>Leste</span></h1>
+            <p class="text-xs mt-0.5" style="color: var(--cfi-suave)">Os materiais do Trade Marketing Leste que estão valendo, de todos os canais: lâminas, enxoval do território, templates e artes, com o PDF aberto aqui mesmo.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
+        </div>
+        <span class="flex flex-wrap gap-2">
+            <a href="{% url 'assistente:conhecimento' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-wand-magic-sparkles"></i>Confi.IA</a>
+            {% if e_super %}<a href="{% url 'assistente:conhecimento_config' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-gear"></i>Configurações</a>{% endif %}
+        </span>
+    </header>
+
+    {% if secoes %}
+    <nav id="nvSecoes" class="nv-secoes mb-3" aria-label="Seções do Trade Marketing">
+        <button type="button" class="nv-sec-seta ant" data-rolar="-1" aria-label="Seções anteriores"><i class="fas fa-chevron-left"></i></button>
+        <div class="nv-sec-trilho" data-sec-trilho>
+            <a href="{% url 'assistente:trade_marketing' %}{% if filtro.territorio %}?territorio={{ filtro.territorio|urlencode }}{% endif %}" class="nv-sec"{% if not filtro.secao %} aria-current="page"{% endif %}><i class="fas fa-layer-group nv-sec-ic" aria-hidden="true"></i><span class="nv-sec-nome">Todos</span><span class="nv-sec-n">{{ total }}</span></a>
+            {% for s in secoes %}<a href="?secao={{ s.nome|urlencode }}{% if filtro.territorio %}&territorio={{ filtro.territorio|urlencode }}{% endif %}" class="nv-sec"{% if filtro.secao == s.nome %} aria-current="page"{% endif %}><i class="fas {{ s.icone }} nv-sec-ic" aria-hidden="true"></i><span class="nv-sec-nome">{{ s.nome }}</span><span class="nv-sec-n">{{ s.n }}</span></a>{% endfor %}
+        </div>
+        <button type="button" class="nv-sec-seta prox" data-rolar="1" aria-label="Mais seções"><i class="fas fa-chevron-right"></i></button>
+    </nav><!-- /nvSecoes -->
+    {% endif %}
+
+    {% if territorios %}
+    <nav class="nv-filtros mb-5" aria-label="Território">
+        <a href="{% if filtro.secao %}?secao={{ filtro.secao|urlencode }}{% else %}{% url 'assistente:trade_marketing' %}{% endif %}" class="nv-filtro"{% if not filtro.territorio %} aria-current="page"{% endif %}>Todos os territórios</a>
+        {% for nome, n in territorios %}<a href="?territorio={{ nome|urlencode }}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}" class="nv-filtro"{% if filtro.territorio == nome %} aria-current="page"{% endif %}>{{ nome }}<small>{{ n }}</small></a>{% endfor %}
+    </nav>
+    {% endif %}
+
+    <div class="nv-corpo">
+        <main class="min-w-0">
+            <div id="nvTrade">
+                <div class="nv-h2">
+                    <h2>{% if filtro.q %}Busca: {{ filtro.q }}{% elif filtro.secao %}{{ filtro.secao }}{% else %}Materiais valendo{% endif %}{% if filtro.territorio %} · {{ filtro.territorio }}{% endif %} <small class="text-sm font-semibold" style="color: var(--cfi-suave)">({{ pagina.paginator.count }})</small></h2>
+                    {% if filtrado %}<a href="{% url 'assistente:trade_marketing' %}"><i class="fas fa-xmark"></i> Limpar</a>{% endif %}
+                </div>
+                <div class="nv-grade">
+                    {% for n in itens %}{% include 'assistente/novidades/_post.html' %}{% empty %}
+                    <div class="cfi-cartao p-8 text-center text-sm sm:col-span-2" style="color: var(--cfi-suave)">{% if filtrado %}Nada com esse filtro.{% else %}Ainda sem materiais. Eles aparecem aqui depois da leitura do Trade Marketing Leste.{% endif %}</div>
+                    {% endfor %}
+                </div>
+                {% if pagina.has_other_pages %}
+                <nav class="flex items-center justify-center gap-2 mt-6 text-sm" aria-label="Páginas">
+                    {% if pagina.has_previous %}<a class="cfi-btn" href="?pagina={{ pagina.previous_page_number }}{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.territorio %}&territorio={{ filtro.territorio|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Anteriores</a>{% endif %}
+                    <span style="color: var(--cfi-suave)">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+                    {% if pagina.has_next %}<a class="cfi-btn" href="?pagina={{ pagina.next_page_number }}{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.territorio %}&territorio={{ filtro.territorio|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Próximas</a>{% endif %}
+                </nav>
+                {% endif %}
+            </div><!-- /nvTrade -->
+        </main>
+        {% include 'assistente/novidades/_lateral.html' %}
+    </div>
+</div>
+<script>
+(function () {
+    var secoes = document.getElementById('nvSecoes');
+    if (!secoes) return;
+    var st = secoes.querySelector('[data-sec-trilho]');
+    secoes.querySelectorAll('[data-rolar]').forEach(function (b) {
+        b.addEventListener('click', function () { st.scrollBy({ left: parseInt(b.dataset.rolar, 10) * st.clientWidth * 0.8, behavior: 'smooth' }); });
+    });
+    var marcada = st.querySelector('[aria-current="page"]');
+    if (marcada && marcada.offsetLeft > st.clientWidth) st.scrollLeft = marcada.offsetLeft - 12;
+})();
+</script>
+{% endblock %}

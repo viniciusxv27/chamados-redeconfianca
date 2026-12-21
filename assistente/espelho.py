@@ -38,7 +38,7 @@ VAZIAS = {'br', 'hr', 'img'}
 FORA_VAZIAS = {'embed', 'frame'}           # sem fechamento: não abrem um trecho fora
 VIDEOS = ('youtube.com', 'youtube-nocookie.com', 'youtu.be', 'vimeo.com')
 _SHA = re.compile(r'[0-9a-f]{40}')
-_ROTA_MATERIA = re.compile(r'#/([\w-]+/post/[\w-]+)')
+_ROTA_MATERIA = re.compile(r'#/(?:categoria/)?([\w-]+/post/[\w-]+)')   # o portal usa as duas formas
 
 TIPOS = (('pdf', ('pdf',)), ('imagem', ('png', 'jpg', 'jpeg', 'webp', 'gif')), ('apresentacao', ('pptx', 'ppt')),
          ('documento', ('docx', 'doc', 'txt', 'rtf')), ('planilha', ('xlsx', 'xlsm', 'xls', 'csv')),
@@ -359,7 +359,10 @@ def para_tela(html, url_midia, url_anexo, url_materia, midias, anexos):
         sha = m.group(1)
         if sha not in anexos:
             return 'href="#"'
-        return f'href="{url_anexo(sha)}" target="_blank" rel="noopener"'
+        destino = url_anexo(sha)
+        if destino.startswith('#'):                     # o PDF que abre no leitor da própria página
+            return f'href="{destino}" data-abre-pdf'
+        return f'href="{destino}" target="_blank" rel="noopener"'
 
     def materia(m):
         destino = url_materia(m.group(1))

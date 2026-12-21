@@ -282,6 +282,15 @@ _VERIFICACAO = re.compile(r'c[óo]digo|verifica[çc][ãa]o|duas etapas|2 etapas|
                           r'autenticador|sms', re.IGNORECASE)
 
 
+# Os banners do portal (carrossel da página inicial, informativo e Vivo em Pauta): a mesma consulta "midias" do portal.
+# O carrossel e o Vivo em Pauta vão na API principal (/graphql); o informativo, na da revista (/graphql/revista).
+Q_BANNERS = ('query midias($modulo: String!, $uf: String, $tipoMidia: TipoMidia, $paginate: Int, $canal: Int) { '
+             'midia: midias(modulo: $modulo, uf: $uf, tipo_midia: $tipoMidia, paginate: $paginate, canal: $canal, '
+             'ativo: true) { data { id midia imagem link tab: tipo_link } } }')
+API_DO_BANNER = {'banner_vivo': ('/graphql/revista', '/graphql')}
+API_DO_BANNER_PADRAO = ('/graphql', '/graphql/revista')
+
+
 def _http_padrao():
     import requests
     sessao = requests.Session()
@@ -348,19 +357,19 @@ class Leitor:
             raise AcessoRecusado(mensagem or f'O portal recusou o acesso (HTTP {r.status_code}).')
         raise FalhaTecnica(mensagem or f'Resposta inesperada do login (HTTP {r.status_code}).')
 
-    def _endereco_graphql(self):
+    def _endereco_graphql(self, caminho='/graphql/revista'):
         sufixo = f'?estado={self.uf}' if self.modulo == 'syscor' else ''
-        return f'{self.api}/graphql/revista{sufixo}'
+        return f'{self.api}{caminho}{sufixo}'
 
-    def graphql(self, consulta, variaveis, de_novo=True):
-        r = self._pedir('post', self._endereco_graphql(), json={'query': consulta, 'variables': variaveis},
+    def graphql(self, consulta, variaveis, de_novo=True, caminho='/graphql/revista'):
+        r = self._pedir('post', self._endereco_graphql(caminho), json={'query': consulta, 'variables': variaveis},
                         headers={'Authorization': f'Bearer {self.token}', 'Accept': 'application/json'})
         dados = self._json(r)
         if r.status_code in (401, 403) or (isinstance(dados, dict) and any(
                 'unauthenticated' in str(e).lower() or 'unauthorized' in str(e).lower() for e in dados.get('errors') or [])):
             if de_novo:                     # a sessão venceu no meio da leitura: entra de novo uma vez
                 self.entrar()
-                return self.graphql(consulta, variaveis, de_novo=False)
+                return self.graphql(consulta, variaveis, de_novo=False, caminho=caminho)
             raise AcessoRecusado('A sessão foi recusada pela API do Conteúdos Vivo.')
         if not isinstance(dados, dict):
             raise FalhaTecnica(f'A API do Conteúdos Vivo respondeu algo que não é JSON (HTTP {r.status_code}).')
@@ -430,6 +439,21 @@ class Leitor:
             dados = self.graphql(Q_MATERIA, variaveis)
         lista = ((dados.get('noticias') or {}).get('data') or [])
         return next((x for x in lista if x.get('slug') == slug), lista[0] if lista else None)
+
+    def banners(self, tipo, quantos=10):
+        """Os banners ativos de um tipo (banner_principal, banner_vivo, pauta). Tenta a API que o portal usa e depois a
+        outra; recusa ou 401 aqui vira ``ConsultaRecusada`` (nunca entra de novo nem pausa o robô por causa disso)."""
+        variaveis = {'modulo': self.modulo, 'uf': self.uf, 'tipoMidia': tipo, 'paginate': int(quantos),
+                     'canal': self.canal}
+        motivos = []
+        for caminho in API_DO_BANNER.get(tipo, API_DO_BANNER_PADRAO):
+            try:
+                dados = self.graphql(Q_BANNERS, variaveis, de_novo=False, caminho=caminho)
+            except (FalhaTecnica, AcessoRecusado) as exc:
+                motivos.append(f'{caminho}: {str(exc)[:120]}')
+                continue
+            return [x for x in ((dados.get('midia') or {}).get('data') or []) if isinstance(x, dict)]
+        raise ConsultaRecusada(f'Os banners ({tipo}) não vieram: ' + '; '.join(motivos))
 
     def anexo(self, endereco):
         """Os bytes de um anexo (até MAX_ANEXO), ou None. O endereço pode ser temporário: nunca é guardado assim."""

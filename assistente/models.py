@@ -463,6 +463,36 @@ class ItemConteudo(models.Model):
         return self.titulo
 
 
+class BannerConteudo(models.Model):
+    """Um banner do Conteúdos Vivo (carrossel da página inicial, informativo ou Vivo em Pauta), lido pelo robô."""
+    PRINCIPAL, INFORMATIVO, PAUTA = 'banner_principal', 'banner_vivo', 'pauta'
+    TIPOS = ((PRINCIPAL, 'Carrossel da página inicial'), (INFORMATIVO, 'Informativo'), (PAUTA, 'Vivo em Pauta'))
+
+    robo = models.ForeignKey(RoboConteudo, on_delete=models.CASCADE, related_name='banners')
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    chave = models.CharField(max_length=120, verbose_name='Id na fonte')
+    titulo = models.CharField(max_length=300, blank=True, default='')
+    link = models.CharField(max_length=500, blank=True, default='', verbose_name='Para onde leva (sem token)')
+    mesma_aba = models.BooleanField(default=False)
+    ordem = models.PositiveSmallIntegerField(default=0)
+    origem = models.CharField(max_length=500, blank=True, default='', verbose_name='Endereço da imagem (sem token)')
+    imagem = models.CharField(max_length=300, blank=True, default='', verbose_name='Imagem guardada')
+    imagem_de = models.CharField(max_length=500, blank=True, default='', verbose_name='Endereço da imagem guardada')
+    falhas = models.PositiveSmallIntegerField(default=0, verbose_name='Falhas seguidas no endereço atual')
+    ativo = models.BooleanField(default=True, verbose_name='Está no portal')
+    primeira_vez_em = models.DateTimeField(default=timezone.now)
+    visto_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['tipo', 'ordem', 'pk']
+        constraints = [models.UniqueConstraint(fields=['robo', 'tipo', 'chave'], name='banner_conteudo_unico')]
+        verbose_name = 'Banner lido pelo robô'
+        verbose_name_plural = 'Banners lidos pelo robô'
+
+    def __str__(self):
+        return self.titulo or f'{self.get_tipo_display()} {self.chave}'
+
+
 class Novidade(models.Model):
     """O que entra no feed: item novo, atualizado, que começa depois ou que encerrou. Uma por revisão."""
     NOVO, ATUALIZADO, FUTURO, ENCERRADO = 'NOVO', 'ATUALIZADO', 'FUTURO', 'ENCERRADO'

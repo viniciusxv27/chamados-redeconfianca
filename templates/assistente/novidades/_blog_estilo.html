@@ -106,6 +106,14 @@ html.dark .nv-lat-caixa { border: 1px solid var(--cfi-borda); }
 .nv-atalho-corpo { display: block; margin-top: .6rem; background: linear-gradient(135deg, var(--nv-roxo), var(--nv-roxo-2)); color: #fff;
     border-radius: .3rem; padding: 1rem 1.1rem; font-weight: 700; font-size: .88rem; line-height: 1.45; }
 .nv-atalho-corpo:hover { filter: brightness(1.1); }
+.nv-atalho-trade[aria-current="page"] { background: var(--cfi-claro); }
+.nv-filtros { display: flex; flex-wrap: wrap; gap: .4rem; }
+.nv-filtro { font-size: .78rem; font-weight: 700; border: 1px solid var(--cfi-borda); border-radius: 999px; padding: .28rem .75rem;
+    color: var(--cfi-texto); background: var(--cfi-fundo); }
+.nv-filtro small { color: var(--cfi-suave); font-weight: 600; margin-left: .25rem; }
+.nv-filtro:hover { border-color: var(--cfi-cor); }
+.nv-filtro[aria-current="page"] { background: var(--cfi-cor); border-color: var(--cfi-cor); color: #fff; }
+.nv-filtro[aria-current="page"] small { color: rgba(255, 255, 255, .8); }
 .nv-lat-lista { list-style: none; margin: 0; padding: 0; }
 .nv-recente { border-bottom: 1px solid var(--cfi-borda); }
 .nv-recente:last-child { border-bottom: 0; }
@@ -133,6 +141,25 @@ html.dark .nv-lat-caixa { border: 1px solid var(--cfi-borda); }
 .nv-capa-grande { border-radius: .8rem .8rem 0 0; min-height: 9.5rem; }
 .nv-capa-grande .nv-capa-ic { font-size: 5rem; }
 .nv-capa-grande .nv-etiqueta { font-size: .72rem; left: .9rem; top: .9rem; }
+.nv-pdf-pendente { display: flex; align-items: flex-start; gap: .7rem; border: 1px dashed var(--cfi-borda); border-radius: .8rem;
+    padding: .8rem 1rem; font-size: .88rem; color: var(--cfi-suave); background: var(--cfi-fundo); }
+.nv-pdf-pendente > i { color: #dc2626; font-size: 1.4rem; margin-top: .1rem; }
+.nv-anexo:target { box-shadow: 0 0 0 3px rgba(168, 85, 247, .45); }
+
+/* os banners do portal: no carrossel a imagem inteira (sem cortar o texto dela) sobre um fundo borrado da própria */
+.nv-slide-banner { position: relative; overflow: hidden; justify-content: center; background: #1f0a33; }
+.nv-banner-fundo { position: absolute; inset: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(22px) saturate(1.2);
+    opacity: .55; pointer-events: none; }
+.nv-banner-link { position: relative; display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
+.nv-banner-img { position: relative; display: block; max-width: 100%; max-height: 15.5rem; width: auto; height: auto; object-fit: contain; }
+.nv-slide-banner > .nv-banner-img { margin: 0 auto; }
+.nv-banner-selo { position: absolute; top: .7rem; left: .7rem; }
+@media (max-width: 640px) { .nv-banner-img { max-height: 13.5rem; } }
+.nv-lat-banner { margin: 0; }
+.nv-lat-banner img { display: block; width: 100%; height: auto; border-radius: .8rem; border: 1px solid var(--cfi-borda); }
+.nv-lat-banner a { display: block; border-radius: .8rem; }
+.nv-lat-banner a:focus-visible { outline: 3px solid #a855f7; outline-offset: 2px; }
+
 /* o espelho: a matéria inteira, os anexos e o arquivo do Trade */
 .nv-autoria { margin-top: .55rem; font-size: .82rem; color: var(--cfi-suave); display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; }
 .nv-autoria b { color: var(--cfi-texto); font-weight: 700; }

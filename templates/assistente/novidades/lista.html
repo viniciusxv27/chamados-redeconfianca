@@ -8,19 +8,29 @@
     <header class="flex items-end justify-between gap-3 flex-wrap mb-3">
         <div class="min-w-0">
             <h1 class="nv-h1">Novidades <span>da Rede</span></h1>
-            <p class="text-xs mt-0.5" style="color: var(--cfi-suave)">Tudo o que está valendo no Conteúdos Vivo (ICs, POPs, Se Liga, ofertas) e no Trade Marketing, com o texto inteiro, as imagens e os arquivos — sem precisar abrir a fonte.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
+            <p class="text-xs mt-0.5" style="color: var(--cfi-suave)">Tudo o que está valendo no Conteúdos Vivo (ICs, POPs, Se Liga, ofertas), com o texto inteiro, as imagens e os PDFs — sem precisar abrir o portal. O Trade Marketing Leste tem página própria.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
         </div>
-        <span class="flex gap-2">
+        <span class="flex flex-wrap gap-2">
+            <a href="{% url 'assistente:trade_marketing' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-bullhorn"></i>Trademarketing Leste</a>
             <a href="{% url 'assistente:conhecimento' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-wand-magic-sparkles"></i>Confi.IA</a>
             {% if e_super %}<a href="{% url 'assistente:conhecimento_config' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-gear"></i>Configurações</a>{% endif %}
         </span>
     </header>
 
-    {% if carrossel %}
+    {% if carrossel or banners_topo %}
     <section id="nvHero" class="nv-hero mb-4" aria-roledescription="carrossel" aria-label="Destaques">
         <div class="nv-hero-trilho" data-trilho>
+            {% for b in banners_topo %}
+            <article class="nv-slide nv-slide-banner" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} de {{ total_slides }}">
+                <img class="nv-banner-fundo" src="{{ b.url_imagem }}" alt="" aria-hidden="true" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>
+                {% if b.destino %}<a class="nv-banner-link" href="{{ b.destino }}"{% if b.fora %} target="_blank" rel="noopener noreferrer"{% endif %}>{% endif %}
+                <img class="nv-banner-img" src="{{ b.url_imagem }}" alt="{{ b.alt }}" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>
+                {% if b.destino %}</a>{% endif %}
+                {% if b.restrita %}<span class="nv-selo nv-restrita nv-banner-selo"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
+            </article>
+            {% endfor %}
             {% for n in carrossel %}
-            <article class="nv-slide nv-capa {{ n.capa }}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} de {{ carrossel|length }}">
+            <article class="nv-slide nv-capa {{ n.capa }}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter|add:n_banners }} de {{ total_slides }}">
                 {% if n.imagem %}<img class="nv-sl-foto" src="{{ n.imagem }}" alt="" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>{% else %}<span class="nv-sl-anel" aria-hidden="true"><i class="fas {{ n.icone }}"></i></span>{% endif %}
                 <div class="nv-sl-texto">
                     <p class="nv-sl-kicker">{% if n.selo %}<span class="nv-selo {{ n.cor }}">{{ n.selo }}</span>{% endif %}{% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}<span>{{ n.etiqueta }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span></p>
@@ -31,10 +41,10 @@
             </article>
             {% endfor %}
         </div>
-        {% if carrossel|length > 1 %}
+        {% if total_slides > 1 %}
         <button type="button" id="nvHeroAnt" class="nv-seta ant" aria-label="Destaque anterior"><i class="fas fa-chevron-left"></i></button>
         <button type="button" id="nvHeroProx" class="nv-seta prox" aria-label="Próximo destaque"><i class="fas fa-chevron-right"></i></button>
-        <div class="nv-pontos">{% for n in carrossel %}<button type="button" class="nv-ponto" data-ir="{{ forloop.counter0 }}" aria-label="Ir para o destaque {{ forloop.counter }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{% endfor %}</div>
+        <div class="nv-pontos">{% for b in banners_topo %}<button type="button" class="nv-ponto" data-ir="{{ forloop.counter0 }}" aria-label="Ir para o destaque {{ forloop.counter }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{% endfor %}{% for n in carrossel %}<button type="button" class="nv-ponto" data-ir="{{ forloop.counter0|add:n_banners }}" aria-label="Ir para o destaque {{ forloop.counter|add:n_banners }}"{% if forloop.first and not banners_topo %} aria-current="true"{% endif %}></button>{% endfor %}</div>
         {% endif %}
     </section><!-- /nvHero -->
     {% endif %}
@@ -63,7 +73,7 @@
                     <div class="nv-grade">{% for n in b.posts %}{% include 'assistente/novidades/_post.html' %}{% endfor %}</div>
                 </section>
                 {% empty %}
-                <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Ainda sem conteúdos. Eles aparecem aqui depois da leitura do Conteúdos Vivo e do Trade Marketing.</div>
+                <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Ainda sem conteúdos. Eles aparecem aqui depois da leitura do Conteúdos Vivo.</div>
                 {% endfor %}
                 {% if blocos %}<p class="mt-6 text-center"><a href="?ver=todas" class="cfi-btn"><i class="fas fa-list"></i>Ver todos os conteúdos</a></p>{% endif %}
             </div><!-- /nvBlocos -->

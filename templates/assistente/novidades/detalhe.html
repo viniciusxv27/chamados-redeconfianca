@@ -10,7 +10,7 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
 {% include 'assistente/conhecimento/_estilo.html' %}
 {% include 'assistente/novidades/_blog_estilo.html' %}
 <div class="cfi nv-blog max-w-6xl mx-auto px-3 sm:px-5 py-4">
-    <a href="{% url 'assistente:novidades' %}" class="cfi-link text-sm"><i class="fas fa-arrow-left mr-1"></i>Novidades</a>
+    <a href="{{ voltar.url }}" class="cfi-link text-sm"><i class="fas fa-arrow-left mr-1"></i>{{ voltar.nome }}</a>
     <div class="nv-corpo mt-2">
     <main class="min-w-0">
     <article class="cfi-cartao overflow-hidden">
@@ -78,7 +78,8 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
             </details>
             {% endif %}
             <p class="flex flex-wrap items-center gap-2 mt-3">
-                <a href="{{ a.url }}" class="cfi-btn cfi-btn-forte"><i class="fas fa-download"></i>Baixar {{ a.nome }}</a>
+                {% if a.pdf %}<a href="{{ a.url_ver }}" target="_blank" rel="noopener" class="cfi-btn cfi-btn-forte"><i class="fas fa-up-right-from-square"></i>Abrir o PDF</a>{% endif %}
+                <a href="{{ a.url }}" class="cfi-btn{% if not a.pdf %} cfi-btn-forte{% endif %}"><i class="fas fa-download"></i>Baixar {{ a.nome }}</a>
                 <span class="text-xs" style="color: var(--cfi-suave)">{{ a.tamanho }}</span>
             </p>
         </section><!-- /nvArquivo -->
@@ -96,11 +97,11 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
             <h2 id="nvAnexosH" class="cfi-olho">Anexos ({{ esp.anexos|length }})</h2>
             <ul class="nv-anexos mt-2">
                 {% for a in esp.anexos %}
-                <li class="nv-anexo">
+                <li class="nv-anexo"{% if a.pdf %} id="{{ a.ancora }}"{% endif %}>
                     <div class="nv-anexo-linha">
                         <i class="fas {{ a.icone }}" aria-hidden="true"></i>
                         <span class="nv-anexo-nome"><b>{{ a.nome }}</b><small>{{ a.tamanho }}</small></span>
-                        {% if a.pdf or a.imagem %}<a href="{{ a.url_ver }}" target="_blank" rel="noopener" class="cfi-btn" style="padding: .35rem .7rem"><i class="fas fa-eye"></i>Abrir</a>{% endif %}
+                        {% if a.pdf or a.imagem %}<a href="{{ a.url_ver }}" target="_blank" rel="noopener" class="cfi-btn" style="padding: .35rem .7rem"><i class="fas fa-up-right-from-square"></i>{% if a.pdf %}Abrir o PDF{% else %}Abrir{% endif %}</a>{% endif %}
                         <a href="{{ a.url }}" class="cfi-btn" style="padding: .35rem .7rem"><i class="fas fa-download"></i>Baixar</a>
                     </div>
                     {% if a.pdf %}
@@ -116,6 +117,13 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
                 {% endfor %}
             </ul>
         </section><!-- /nvAnexos -->
+        {% endif %}
+
+        {% if esp.pdf_pendente %}
+        <section id="nvPdfPendente" class="nv-pdf-pendente mt-5" aria-label="PDF">
+            <i class="fas {% if esp.pendente_e_pdf %}fa-file-pdf{% else %}fa-paperclip{% endif %}" aria-hidden="true"></i>
+            <p>{% if esp.pdf_pendente > 1 %}Os {{ esp.pdf_pendente }} {% if esp.pendente_e_pdf %}PDFs{% else %}arquivos{% endif %} deste conteúdo abrem{% else %}O {% if esp.pendente_e_pdf %}PDF{% else %}arquivo{% endif %} deste conteúdo abre{% endif %} aqui, na própria página, depois da próxima leitura do robô{% if esp.proxima_leitura %} ({{ esp.proxima_leitura|date:"d/m \à\s H:i" }}){% endif %}.{% if item.link %} Até lá, {% if esp.pdf_pendente > 1 %}eles estão{% else %}ele está{% endif %} no {{ n.fonte_rotulo }}.{% endif %}</p>
+        </section><!-- /nvPdfPendente -->
         {% endif %}
 
         <div class="flex flex-wrap gap-2 mt-6">
@@ -135,5 +143,24 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
     {% include 'assistente/novidades/_lateral.html' %}
     </div>
 </div>
-{% if esp.tem_pdf %}{% include 'communications/_anexos_script.html' %}{% endif %}
+{% if esp.tem_pdf %}{% include 'communications/_anexos_script.html' %}
+<script>
+(function () {
+    // O link do texto da matéria para um PDF abre o leitor dele aqui mesmo (e não um download).
+    function abrir(id, rolar) {
+        var alvo = id && document.getElementById(id);
+        if (!alvo) return false;
+        var det = alvo.querySelector('details');
+        if (det) det.open = true;
+        if (rolar) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return true;
+    }
+    document.addEventListener('click', function (ev) {
+        var a = ev.target.closest && ev.target.closest('a[data-abre-pdf]');
+        if (a && abrir(a.getAttribute('href').slice(1), true)) { ev.preventDefault(); history.replaceState(null, '', a.getAttribute('href')); }
+    });
+    if (location.hash.indexOf('#nvPdf-') === 0) abrir(location.hash.slice(1), true);
+})();
+</script>
+{% endif %}
 {% endblock %}
