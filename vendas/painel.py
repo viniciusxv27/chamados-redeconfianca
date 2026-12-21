@@ -263,7 +263,8 @@ def _qualidade(p, sm, c, cal):
     return [('Ticket médio', brl(sm['valor'] / n, 2) if n else '—'), ('Itens vendidos no mês', num(n))]
 
 
-def card_pilar(ctx, p, sm, c, ant_real):
+def card_pilar(ctx, p, sm, c, ant_real, subs=None):
+    """``subs``: quebras do pilar que vão no "Ver detalhes" ([{rot, linhas}]; TV e Banda Larga na Fixa, SIM Card em Smartphones)."""
     mxm = (c['real'] / ant_real - 1) if ant_real else None
     meta = c['meta']
     return {
@@ -285,6 +286,7 @@ def card_pilar(ctx, p, sm, c, ant_real):
         'mxm': var(mxm), 'mxm_cls': '' if mxm is None else ('sobe' if mxm >= 0 else 'desce'),
         'mxm_sub': f'vs {mes_rotulo(ctx.ant)} até dia {ctx.ant.day}', 'axa': '—',
         'axa_sub': f'vs {mes_rotulo(ctx.ref.replace(year=ctx.ref.year - 1))} (sem vendas no portal)',
+        'subs': subs or [],
     }
 
 
@@ -300,11 +302,34 @@ def _mini(ctx, rot, fs_mes, fs_dia, base_qtd, em_qtd=True):
                                    ('Projeção volume', num(proj_q)), ('Participação', pct(q / base_qtd) if base_qtd else '—')]}
 
 
-def _bloco_pilares(ctx, pilares, titulo):
+def _bloco_pilares(ctx, pilares, titulo, subs=None):
     c = ctx.total(pilares)
     mes, ant = somar(ctx.fs_mes), somar(ctx.fs_ant)
+    subs = subs or {}
     return {'tipo': 'pilares', 'titulo': titulo,
-            'cards': [card_pilar(ctx, p, mes.get(p, VAZIO), c[p], real_de(ant.get(p, VAZIO), p)) for p in pilares]}
+            'cards': [card_pilar(ctx, p, mes.get(p, VAZIO), c[p], real_de(ant.get(p, VAZIO), p), subs.get(p)) for p in pilares]}
+
+
+def _quebras_dos_pilares(ctx):
+    """TV e Banda Larga (dentro da Fixa) e SIM Card (dentro de Smartphones), para o "Ver detalhes" do pilar."""
+    fm = [f for f in ctx.fs_mes if f['pilar'] == 'fixa']
+    fd = [f for f in ctx.fs_dia if f['pilar'] == 'fixa']
+    base = sum(f['qtd'] for f in fm)
+    base_bl = sum(f['qtd'] for f in fm if f['bl'])   # participação da TV: ÷ altas de banda larga (item 17)
+    # SIM Card (18/12/2026, itens 3 e 18): está dentro de Smartphones; a representatividade é ÷ Smartphones.
+    sm = [f for f in ctx.fs_mes if f['sub'] == 'SIM Card']
+    sd = [f for f in ctx.fs_dia if f['sub'] == 'SIM Card']
+    smart = sum(f['valor'] for f in ctx.fs_mes if f['pilar'] == 'smartphone')
+    vs = sum(f['valor'] for f in sm)
+    cal = ctx.cal
+    return {
+        'fixa': [{**_mini(ctx, 'TV', [f for f in fm if f['tv']], [f for f in fd if f['tv']], base_bl), 'ic': 'fa-tv'},
+                 {**_mini(ctx, 'Banda Larga', [f for f in fm if f['bl']], [f for f in fd if f['bl']], base), 'ic': 'fa-wifi'}],
+        'smartphone': [{'rot': 'SIM Card', 'ic': 'fa-sim-card', 'linhas': [
+            ('Real até a data', brl(vs)), (f'Real {ctx.ref:%d/%m}', brl(sum(f['valor'] for f in sd))),
+            ('Volume mês', num(sum(f['n'] for f in sm))), ('Representatividade', pct(vs / smart) if smart else '—'),
+            ('Projeção', brl(vs / cal.decorridos * cal.total if cal.decorridos else vs))]}],
+    }
 
 
 def _tabela_pct(ctx, nivel, pilares, titulo, col_nome='Consultor'):
@@ -324,7 +349,7 @@ def _tabela_pct(ctx, nivel, pilares, titulo, col_nome='Consultor'):
         linhas.append([C(r['nome'], 'nome', titulo=r['sub']), r['sub']] + [cel(p, r['c'][p]) for p in pilares])
     linhas.sort(key=lambda l: l[0]['v'])
     tot = ctx.total(pilares)
-    return tabela(titulo, [(col_nome, 'txt'), ('Loja' if nivel == 'cn' else 'Coordenação', 'txt')]
+    return tabela(titulo, [(col_nome, 'txt'), ({'cn': 'Loja', 'coordenacao': 'Lojas'}.get(nivel, 'Coordenação'), 'txt')]
                   + [(ROTULO[p], 'num') for p in pilares], linhas,
                   total=[C('Total', 'nome'), ''] + [cel(p, tot[p]) for p in pilares], alinha=True,
                   sub=('Quanto cada um deve fechar no mês, no ritmo de hoje: valor projetado e % da meta. ' if projecao else
@@ -356,29 +381,12 @@ def p_resultados(ctx, visao):
         return [aviso('Resultados por Sniper', SEM_ROTA, 'fa-user-ninja')]
     if visao == 'fechamento':
         return p_fechamento(ctx)
-    b = [_cab_du(ctx), _kpis_projecao(ctx), _bloco_pilares(ctx, SERVICOS, 'SERVIÇOS')]
-    fm = [f for f in ctx.fs_mes if f['pilar'] == 'fixa']
-    fd = [f for f in ctx.fs_dia if f['pilar'] == 'fixa']
-    base = sum(f['qtd'] for f in fm)
-    base_bl = sum(f['qtd'] for f in fm if f['bl'])   # participação da TV: ÷ altas de banda larga (item 17)
-    b.append({'tipo': 'minis', 'titulo': '', 'cards': [
-        _mini(ctx, 'TV', [f for f in fm if f['tv']], [f for f in fd if f['tv']], base_bl),
-        _mini(ctx, 'Banda Larga', [f for f in fm if f['bl']], [f for f in fd if f['bl']], base)]})
+    # 21/12/2026: os 7 pilares juntos (sem separar serviços e produtos), TV e Banda Larga no "Ver detalhes" da Fixa,
+    # SIM Card no de Smartphones, e uma tabela só com todos os pilares.
+    b = [_cab_du(ctx), _kpis_projecao(ctx), _bloco_pilares(ctx, TODOS, 'PILARES', subs=_quebras_dos_pilares(ctx))]
     nivel = 'cn' if visao == 'cn' else ('loja' if (ctx.rec.coord or ctx.rec.gerente) else 'coord')
     rot = {'cn': 'Consultor', 'loja': 'PDV', 'coord': 'Coordenação'}[nivel]
-    b.append(_tabela_pct(ctx, nivel if nivel != 'coord' else 'coordenacao', SERVICOS, f'Detalhado por {rot} · serviços', rot))
-    b.append(_bloco_pilares(ctx, PRODUTOS, 'PRODUTOS'))
-    # SIM Card (18/12/2026, itens 3 e 18): está dentro de Smartphones; a representatividade é ÷ Smartphones.
-    sm = [f for f in ctx.fs_mes if f['sub'] == 'SIM Card']
-    sd = [f for f in ctx.fs_dia if f['sub'] == 'SIM Card']
-    eletr = sum(f['valor'] for f in ctx.fs_mes if f['pilar'] == 'smartphone')
-    vs = sum(f['valor'] for f in sm)
-    cal = ctx.cal
-    b.append({'tipo': 'minis', 'titulo': '', 'cards': [{'rot': 'SIM Card', 'linhas': [
-        ('Real até a data', brl(vs)), (f'Real {ctx.ref:%d/%m}', brl(sum(f['valor'] for f in sd))),
-        ('Volume mês', num(sum(f['n'] for f in sm))), ('Representatividade', pct(vs / eletr) if eletr else '—'),
-        ('Projeção', brl(vs / cal.decorridos * cal.total if cal.decorridos else vs))]}]})
-    b.append(_tabela_pct(ctx, nivel if nivel != 'coord' else 'coordenacao', PRODUTOS, f'Detalhado por {rot} · produtos', rot))
+    b.append(_tabela_pct(ctx, nivel if nivel != 'coord' else 'coordenacao', TODOS, f'Detalhado por {rot}', rot))
     return b
 
 
@@ -552,7 +560,11 @@ def ranking_bsc(ctx, nivel, ating_de='ating_ate', res=None):
     for r in res:
         com_fibra = tem_fibra(ctx, nivel, r['chave'])
         at = {p: r['c'][p][ating_de] for p in TODOS}
-        if all(r['c'][p]['meta'] is None for p in TODOS) and not any(r['s'][p]['n'] for p in TODOS):
+        sem_meta = all(r['c'][p]['meta'] is None for p in TODOS)
+        if sem_meta and not any(r['s'][p]['n'] for p in TODOS):
+            continue
+        if nivel == 'loja' and sem_meta:
+            # 21/12/2026: setor do escritório que lançou venda (Ilha de Qualidade, Inteligência) não é PDV do BSC.
             continue
         pont, na_meta, eleg = ind.bsc(at, com_fibra)
         saida.append({**r, 'pont': pont, 'na_meta': na_meta, 'eleg': eleg, 'fibra': com_fibra, 'at': at})
@@ -674,8 +686,7 @@ def p_bsc(ctx, visao):
     b = [_cab_du(ctx)]
     if rk:
         b.append(_podio_bsc(ctx, nivel, rk))
-    b.append({'tipo': 'pesos', 'linhas': [{'rot': ROTULO[p], 'com': ind.PESOS_COM_FIBRA[p], 'sem': ind.PESOS_SEM_FIBRA[p]}
-                                          for p in TODOS]})
+    # 21/12/2026: saiu o card "Quanto cada pilar vale na nota" — o peso de cada pilar já está no cabeçalho da tabela.
     col = {'cn': 'Consultor', 'loja': 'PDV', 'coordenacao': 'Coordenação'}[nivel]
     if nivel == 'loja':
         # A posição na rede é a de todas as lojas (sem o filtro de coordenação/loja), como no pódio da rede.

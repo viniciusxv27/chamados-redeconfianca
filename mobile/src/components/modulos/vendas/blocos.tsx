@@ -429,6 +429,14 @@ function Pilar({ c }: { c: CardPilar }) {
             Qualidade
           </Texto>
           <Pares itens={[...c.qual, [`Mês × Mês (${c.mxm_sub})`, c.mxm], [`Ano × Ano (${c.axa_sub})`, c.axa]]} />
+          {(c.subs ?? []).map((s) => (
+            <View key={s.rot} className="gap-1">
+              <Texto variante="rotulo" tom="fraco">
+                {s.rot}
+              </Texto>
+              <Pares itens={s.linhas} />
+            </View>
+          ))}
         </View>
       ) : null}
     </Cartao>

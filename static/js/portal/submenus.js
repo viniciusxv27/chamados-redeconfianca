@@ -128,6 +128,7 @@
         // Restaurar estado dos menus ao carregar a página
         document.addEventListener('DOMContentLoaded', function() {
             const menus = [
+                'vendas-menu',        // Vendas (logo abaixo da Home, 21/12/2026)
                 'colaborador-menu',   // Gestão Comercial
                 'gestao-menu',        // Gestão Operacional
                 'financeiro-menu',    // Gestão Corporativa

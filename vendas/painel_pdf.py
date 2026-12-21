@@ -172,6 +172,9 @@ def _pilares(b):
                        + [_cel(v) for _r, v in c['mes']] + [_cel(c['falta']), at[0]] + [_cel(v) for _r, v in c['dia']]
                        + [at[1], _cel(c['mxm'], c['mxm_cls'])]})
         qual.append({'cels': [_cel(c['rot'], 'nome'), _cel('   ·   '.join(f'{r}: {v}' for r, v in c['qual']))]})
+        for sub in c.get('subs') or []:   # 21/12/2026: TV e Banda Larga (Fixa) e SIM Card (Smartphones) saíram dos minis
+            qual.append({'cels': [_cel(f"{c['rot']} · {sub['rot']}", 'nome'),
+                                  _cel('   ·   '.join(f'{r}: {v}' for r, v in sub['linhas']))]})
     tit = {'titulo': b.get('titulo') or 'Pilares'}
     return _titulo(tit) + [
         _tabela(_cols('Pilar', 'Projeção × meta', 'Meta do mês', 'Vendido até a data', 'Projeção do mês', 'Falta', '% até a data',

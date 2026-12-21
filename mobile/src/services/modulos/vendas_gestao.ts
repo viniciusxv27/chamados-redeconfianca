@@ -35,6 +35,8 @@ export type CardPilar = {
   mxm_sub: string;
   axa: string;
   axa_sub: string;
+  /** Quebras do pilar no "Ver detalhes" (21/12/2026): TV e Banda Larga na Fixa, SIM Card em Smartphones. */
+  subs?: { rot: string; ic?: string; linhas: [string, string][] }[];
 };
 
 export type Bloco =

@@ -848,3 +848,30 @@ html.dark .pbi-canvas .pn-visoes a.ativo { background: #7c3aed; }
   .pn-donut-it .pn-donut-real { font-size: 11.5px; }
   .pn-donut-it > span { font-size: 9px; letter-spacing: .2px; }
 }
+/* 21/12/2026: Resultados com os 7 pilares numa grade só (4 por linha em tela larga, descendo para 3, 2 e 1),
+   TV/Banda Larga e SIM Card no "Ver detalhes" do pilar, e o troféu do BSC na mesma linha da posição */
+.pbi .pn-pilares { container-type: inline-size; }
+.pbi .pn-pilares-grade { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 500px) { .pbi .pn-pilares-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 740px) { .pbi .pn-pilares-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 940px) { .pbi .pn-pilares-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* cartão estreito (4 por linha em notebook): anel menor, rótulos curtos e o selo só com o ícone */
+.pbi .pn-card { container-type: inline-size; min-width: 0; }
+@container (max-width: 250px) {
+  .pn-card-cab { font-size: 13px; gap: 6px; }
+  .pn-card-cab .pn-selo { font-size: 0; padding: 4px 6px; } .pn-card-cab .pn-selo i { font-size: 11px; }
+  .pn-card-resumo { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
+  .pn-card-resumo .pn-donut { width: 64px; height: 64px; } .pn-card-resumo .pn-donut > div { width: 50px; height: 50px; }
+  .pn-card-resumo .pn-donut b { font-size: 13px; }
+  .pn-card-num div { font-size: 11.5px; gap: 4px; } .pn-card-num div.forte b { font-size: 16px; }
+  .pn-card-frase { font-size: 11.5px; }
+  .pn-longo { display: none; }
+  .pn-det > summary { flex-wrap: wrap; row-gap: 0; }
+  .pn-det > summary::after { order: 1; }
+  .pn-det > summary .pn-det-quais { order: 2; flex-basis: 100%; }
+}
+.pn-det > summary .pn-det-quais { font-size: 11px; font-weight: 700; color: var(--mut); }
+.pn-det-sub { background: color-mix(in srgb, var(--roxo-2) 6%, transparent); border-radius: 9px; border-top: 0; padding: 8px 10px; }
+.pn-tabela td .pn-trofeu-mini { display: inline-block; vertical-align: middle; margin: -4px 3px -2px 0; }
+.pn-tabela:has(.pn-trofeu-mini) td.pos { text-align: left; }
+.pn-tabela:has(.pn-trofeu-mini) td.pos:not(:has(.pn-trofeu-mini)) { padding-left: 25px; }

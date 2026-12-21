@@ -355,6 +355,111 @@
                                 <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-primary rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
                             </a>
                         </li>
+                        {% comment %}21/12/2026: Vendas logo abaixo da Home, com as partes do módulo (cada uma só para quem pode abrir; grupo sem item some sozinho).{% endcomment %}
+                        {% if vendas_liberado %}
+                        <li>
+                            <div class="menu-grupo flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-800 transition-colors relative group cursor-pointer"
+                                 onclick="toggleSubmenu('vendas-menu')" title="Vendas">
+                                <i class="fas fa-cart-shopping text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm flex-1 sidebar-text">Vendas</span>
+                                <i class="fas fa-chevron-down text-gray-500 text-[10px] submenu-toggle transition-transform duration-300" id="vendas-menu-icon"></i>
+                                <div class="tooltip-collapsed">Vendas</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </div>
+                        </li>
+                        <li class="submenu-content hidden" id="vendas-menu">
+                            <ul class="space-y-0.5 ml-4 pl-2.5 border-l border-gray-800">
+                        {% if vd_pode.vendas_lancar %}
+                        <li>
+                            <a href="{% url 'vendas:venda_create' %}" data-rota="{% url 'vendas:venda_create' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-plus text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Lançar venda</span>
+                                <div class="tooltip-collapsed">Lançar venda</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' or vd_pode.painel_ver %}
+                        <li>
+                            <a href="{% url 'vendas:painel' %}" data-rota="{% url 'vendas:painel' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-gauge-high text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Painel Diário</span>
+                                <div class="tooltip-collapsed">Painel Diário</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
+                        <li>
+                            <a href="{% url 'vendas:parciais' %}" data-rota="{% url 'vendas:parciais' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-stopwatch text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Parciais</span>
+                                <div class="tooltip-collapsed">Parciais</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
+                        <li>
+                            <a href="{% url 'vendas:d1' %}" data-rota="{% url 'vendas:d1' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-list-check text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Auditoria D-1</span>
+                                <div class="tooltip-collapsed">Auditoria D-1</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
+                        <li>
+                            <a href="{% url 'vendas:bundles' %}" data-rota="{% url 'vendas:bundles' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-gift text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Bundle</span>
+                                <div class="tooltip-collapsed">Bundle</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if vd_pode.parametros_gerenciar %}
+                        <li>
+                            <a href="{% url 'vendas:parametros' %}" data-rota="{% url 'vendas:parametros' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-sliders text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Parametrização</span>
+                                <div class="tooltip-collapsed">Parametrização</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if vd_pode.acessos %}
+                        <li>
+                            <a href="{% url 'vendas:acessos' %}" data-rota="{% url 'vendas:acessos' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-user-shield text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Acessos</span>
+                                <div class="tooltip-collapsed">Acessos</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if vd_pode.acessos %}
+                        <li>
+                            <a href="{% url 'vendas:historico' %}" data-rota="{% url 'vendas:historico' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-clock-rotate-left text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Histórico</span>
+                                <div class="tooltip-collapsed">Histórico</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                            </ul>
+                        </li>
+                        {% endif %}
                         <li>
                             <a href="{% url 'power_bi:list' %}" data-rota="{% url 'power_bi:list' %}"
                                class="menu-item flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-800 transition-colors relative group">
@@ -643,17 +748,6 @@
                                 <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-yellow-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
                             </a>
                         </li>
-                        {% if vendas_liberado %}
-                        <li>
-                            <a href="{% url 'vendas:dashboard' %}" data-rota="{% url 'vendas:dashboard' %}"
-                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
-                                <i class="fas fa-cart-shopping text-purple-400 flex-shrink-0 w-5 text-center"></i>
-                                <span class="text-sm">Vendas</span>
-                                <div class="tooltip-collapsed">Vendas</div>
-                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
-                            </a>
-                        </li>
-                        {% endif %}
                         {% if renova_liberado %}
                         <li>
                             <a href="{% url 'renova:inicio' %}" data-rota="{% url 'renova:inicio' %}"
