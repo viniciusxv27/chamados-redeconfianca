@@ -9,6 +9,11 @@ Inspiradas no projeto Confi.IA (18/12/2026: "Essa parte de Conhecimento Vivo dev
 
 A página de uma ficha abre para o consultor só se a ficha estiver aprovada, para consultor e vigente — é o link que o
 assistente cita na resposta.
+
+Desde 21/12/2026 o Book de comissionamento não aparece em lugar nenhum daqui (lista, busca, documento): o assistente
+usa o conteúdo sem citar. Fator, remuneração da revenda e extrato só aparecem para o SUPERADMIN que pergunta disso.
+Também desde 21/12/2026: o feed de novidades do Conteúdos Vivo / Trade Marketing fica abaixo do chat, e o robô que
+as lê tem tela própria (views_robo.py).
 """
 import re
 from datetime import datetime
@@ -22,20 +27,20 @@ from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
-from . import claude_client, conhecimento as con
+from . import claude_client, conhecimento as con, robo_conteudos
 from .comum import Invalido
 from .conhecimento_acervo import TAMANHO_MAXIMO
 from .conhecimento_busca import conceitos_da_pergunta, tokens
 from .models import (AcessoAcervoGestao, ConferenciaVivoLigado, FichaConhecimento as F, FonteConhecimento,
-                     TrechoConhecimento)
+                     TrechoConhecimento, VerificacaoFicha)
 
 ABAS = ('consultar', 'fichas', 'fontes', 'acessos')
 ACERVO = '/assistente/conhecimento/?aba=fontes'
 SUGESTOES = ['Como identificar uma realta?', 'Quando posso fazer upgrade móvel?', 'Como ativar o combo de SVA?',
              'Quanto tempo esperar no MN?', 'Cliente mudou de endereço, o que eu faço?']
-SUGESTOES_GESTAO = ['Qual é o fator do Pós e do Controle?', 'Upgrade de linha dependente é remunerado?',
-                    'O que é baixa prematura?', 'Como o TFP muda o MQ?', 'Como identificar uma realta?',
-                    'O que mudou em dezembro?']
+SUGESTOES_GESTAO = ['O que mudou no Conteúdos Vivo esta semana?', 'Quais ofertas estão vigentes?',
+                    'O que é baixa prematura?', 'O que conta no TFP?', 'Como identificar uma realta?',
+                    'Upgrade de linha dependente conta como MN?']
 
 
 def _gestao(request):
@@ -88,29 +93,34 @@ def _em_markdown(fonte):
 
 
 def _achados(user, pergunta):
-    """O que a tela Consultar mostra: as fichas da pessoa e, para a gestão, os trechos do acervo."""
+    """O que a tela Consultar mostra: as fichas da pessoa e, para a gestão, os trechos do acervo (nunca do Book)."""
     gestao = con.e_gestao(user)
+    com_fatores = con.pode_ver_fator(user, pergunta)
     qs = F.objects.exclude(status=F.SUBSTITUIDA) if gestao else con.consultaveis()
     fichas = []
     for f in con.buscar_fichas(pergunta, qs, con.MAX_FICHAS):
-        texto = f.orientacao if gestao else con._sem_fatores(f.orientacao)
+        texto = f.orientacao if gestao and com_fatores else con._sem_fatores(f.orientacao)
         fichas.append({'f': f, 'titulo': _realce(f.titulo, pergunta), 'texto': _realce(texto, pergunta)})
     trechos = []
     if gestao:
-        trechos = [{'t': t, 'link': con.link_do_trecho(t), 'texto': _realce(_sem_marcas(con.texto_limpo(t.texto)) if _em_markdown(t.fonte)
-                                                               else con.texto_limpo(t.texto), pergunta)}
-                   for t in con.buscar_trechos(pergunta)]
+        for t in con.buscar_trechos(pergunta, com_fatores=com_fatores):
+            if con.e_book(t.fonte):
+                continue
+            texto = _sem_marcas(con.texto_limpo(t.texto)) if _em_markdown(t.fonte) else con.texto_limpo(t.texto)
+            texto = texto if com_fatores else con._sem_fatores(texto)
+            if texto:
+                trechos.append({'t': t, 'link': con.link_do_trecho(t), 'texto': _realce(texto, pergunta)})
     em_revisao = (not gestao and not fichas
                   and bool(con.buscar_fichas(pergunta, F.objects.filter(status__in=[F.RASCUNHO, F.CONFLITO],
                                                                         publico=F.CONSULTOR), 1)))
     return {'q': pergunta, 'achou_fichas': fichas, 'achou_trechos': trechos, 'em_revisao': em_revisao,
-            'restrito': not gestao and bool(con.termos_restritos(pergunta))}
+            'restrito': con.pergunta_restrita(pergunta) and not com_fatores}
 
 
 def _resumo_do_painel():
     """A faixa do topo: o que o assistente sabe hoje e a última conferência."""
     por_status = dict(F.objects.values_list('status').annotate(n=Count('id')))
-    return {'documentos': FonteConhecimento.objects.filter(ativa=True).count(),
+    return {'documentos': FonteConhecimento.objects.filter(ativa=True).exclude(tipo=FonteConhecimento.BOOK).count(),
             'trechos': TrechoConhecimento.objects.filter(fonte__ativa=True).count(),
             'vigentes': con.consultaveis().count(), 'em_revisao': por_status.get(F.RASCUNHO, 0),
             'conflitos': por_status.get(F.CONFLITO, 0),
@@ -135,6 +145,9 @@ def painel(request):
         if request.GET.get('parcial'):
             return render(request, 'assistente/conhecimento/_achados.html', ctx)
         ctx.update(sugestoes=SUGESTOES_GESTAO if gestao else SUGESTOES, pode_ia=claude_client.pode_usar(request.user))
+        # Feed das novidades abaixo do chat (21/12/2026).
+        from .views_robo import novidades_para_tela
+        ctx['novidades'] = novidades_para_tela(request.user, robo_conteudos.novidades_visiveis(request.user)[:6])
         if not gestao:
             ctx['publicadas'] = con.consultaveis().order_by('titulo')
     if gestao:
@@ -153,21 +166,31 @@ def painel(request):
         fichas = list(qs.order_by('status', 'titulo'))
         if q:
             fichas = con.buscar_fichas(q, fichas, 200)
+        # O que a última leitura do Conteúdos Vivo achou para cada ficha em revisão (não muda a ficha).
+        verificacoes = {x.ficha_id: x for x in VerificacaoFicha.objects.filter(ficha__in=[f.pk for f in fichas])
+                        .select_related('item')}
         for f in fichas:      # o que impede de publicar aparece antes de a pessoa tentar
             f.travas = con.termos_restritos(f'{f.titulo} {f.orientacao} {f.excecoes}') if f.publico == F.CONSULTOR else []
             f.publicavel = f.status in (F.RASCUNHO, F.CONFLITO)
+            f.vivo = verificacoes.get(f.pk) if f.status == F.RASCUNHO else None
         contagem = dict(F.objects.values_list('status').annotate(n=Count('id')))
         ctx.update(fichas=fichas, filtro={'q': q, 'status': status, 'conferencia': conf, 'publico': publico},
                    contagem=[(k, rot, contagem.get(k, 0)) for k, rot in F.STATUS],
                    publicaveis=sum(1 for f in fichas if f.publicavel), consultaveis=con.consultaveis().count())
     elif aba == 'fontes':
-        fontes = list(FonteConhecimento.objects.annotate(n=Count('trechos')).order_by('-ativa', 'tipo', 'titulo'))
+        # O Book não aparece no acervo (21/12/2026): o assistente usa o conteúdo, mas ninguém o abre.
+        fontes = list(FonteConhecimento.objects.exclude(tipo=FonteConhecimento.BOOK).annotate(n=Count('trechos'))
+                      .order_by('-ativa', 'tipo', 'titulo'))
+        if not ctx['e_super']:     # o que o robô marcou como remuneração fica só para o SUPERADMIN
+            fontes = [f for f in fontes if not con.e_restrito_do_robo(f)]
+        ctx['book_oculto'] = FonteConhecimento.objects.filter(tipo=FonteConhecimento.BOOK, ativa=True).count()
         rotulos = dict(FonteConhecimento.TIPOS)
         grupos = {}
         for fonte in fontes:
             if fonte.ativa:
                 grupos.setdefault(fonte.tipo, []).append(fonte)
-        ctx.update(grupos=[(rotulos[t], ICONES[t], grupos[t]) for t, _r in FonteConhecimento.TIPOS if t in grupos],
+        ctx.update(grupos=[(rotulos[t], ICONES.get(t, 'fa-file-lines'), grupos[t])
+                           for t, _r in FonteConhecimento.TIPOS if t in grupos],
                    anteriores=[f for f in fontes if not f.ativa], TIPOS=FonteConhecimento.TIPOS)
     elif aba == 'acessos':
         if not ctx['e_super']:
@@ -178,7 +201,8 @@ def painel(request):
 
 ICONES = {FonteConhecimento.BOOK: 'fa-book', FonteConhecimento.POP: 'fa-list-ol',
           FonteConhecimento.TREINAMENTO: 'fa-circle-play', FonteConhecimento.CASO: 'fa-briefcase',
-          FonteConhecimento.MEMORIA: 'fa-brain', FonteConhecimento.REFERENCIA: 'fa-link', FonteConhecimento.OUTRO: 'fa-file-lines'}
+          FonteConhecimento.MEMORIA: 'fa-brain', FonteConhecimento.REFERENCIA: 'fa-link', FonteConhecimento.OUTRO: 'fa-file-lines',
+          FonteConhecimento.VIVO: 'fa-tower-broadcast', FonteConhecimento.TRADE: 'fa-store'}
 
 
 @login_required
@@ -186,6 +210,10 @@ def documento(request, pk):
     """Um documento do acervo inteiro, com busca dentro dele. Só a gestão."""
     _gestao(request)
     fonte = get_object_or_404(FonteConhecimento, pk=pk)
+    if con.e_book(fonte):          # o Book é para usar, não para ver (21/12/2026)
+        raise Http404
+    if con.e_restrito_do_robo(fonte) and not con.e_superadmin(request.user):   # remuneração: só o SUPERADMIN
+        raise Http404
     q = request.GET.get('q', '').strip()[:300]
     partes = list(fonte.trechos.order_by('ordem'))
     if q:

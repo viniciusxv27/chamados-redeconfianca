@@ -364,6 +364,17 @@
                                 <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-cyan-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
                             </a>
                         </li>
+                        {% comment %}21/12/2026: novidades do Conteúdos Vivo e do Trade Marketing (assistente/robo_conteudos.py), com o número das não lidas.{% endcomment %}
+                        <li>
+                            <a href="{% url 'assistente:novidades' %}" data-rota="{% url 'assistente:novidades' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-bullhorn text-amber-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm sidebar-text">Novidades</span>
+                                {% if novidades_nao_lidas %}<span class="sidebar-text ml-auto min-w-[1.25rem] h-5 px-1.5 rounded-full bg-amber-400 text-gray-900 text-[11px] font-bold leading-5 text-center" aria-label="{{ novidades_nao_lidas }} novidade{{ novidades_nao_lidas|pluralize }} não lida{{ novidades_nao_lidas|pluralize }}">{% if novidades_nao_lidas > 99 %}99+{% else %}{{ novidades_nao_lidas }}{% endif %}</span>{% endif %}
+                                <div class="tooltip-collapsed">Novidades</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-amber-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
                         {% comment %}Favoritos da pessoa (/users/profile/): cópias dos itens do menu que ela vê, na ordem que escolheu.{% endcomment %}
                         <li id="rc-favoritos-bloco" class="hidden">
                             <span title="Favoritos (organize em Meu perfil)" class="flex items-center gap-1.5 px-2 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-[.08em] text-gray-500 sidebar-text"><i class="fas fa-star text-yellow-400"></i>Favoritos</span>

@@ -401,10 +401,12 @@ def documentos_ativos():
     return FonteConhecimento.objects.filter(ativa=True).annotate(n=Count('trechos')).order_by('tipo', 'titulo')
 
 
-def achar_documento(valor):
-    """Documento pelo id ou por um pedaço do título ('Book', 'POP Realta')."""
+def achar_documento(valor, sem_book=False):
+    """Documento pelo id ou por um pedaço do título ('POP Realta'). ``sem_book``: o Book não abre (21/12/2026)."""
     valor = str(valor or '').strip()
     qs = FonteConhecimento.objects.filter(ativa=True)
+    if sem_book:
+        qs = qs.exclude(tipo=FonteConhecimento.BOOK)
     if valor.isdigit():
         return qs.filter(pk=int(valor)).first()
     alvo = normalizar(valor)

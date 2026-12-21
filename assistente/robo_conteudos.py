@@ -1,0 +1,798 @@
+"""O robô que mantém o Confi.IA em dia: lê o Conteúdos Vivo e o Trade Marketing, publica no acervo e no feed.
+
+Pedido de 21/12/2026:
+
+* "configurar o acesso do conteudosvivo para fazer a leitura e extrair todas as informações 6:00 da manhã, 12:00 e
+  17:00 todos os dias" e um botão "Fazer varredura";
+* "faça também uma busca diaria no trademarketing-leste ... pegue somente as informações atualizadas e se atente a
+  vigência";
+* "traga sempre as novidades em formato de feed abaixo do chat" e "verifique tudo o que está em revisão".
+
+Como funciona:
+
+1. **Agenda** — ``tarefas_agendadas()`` entra no agendador diário (core/agendador_diario.py) com uma chave por horário
+   (``conteudos_vivo_0600``...). O Conteúdos Vivo só entra com login e senha guardados; robô pausado não entra.
+2. **Trava** — ``rodando_desde`` é pego por UPDATE condicional: duas leituras nunca correm juntas (a que ficou presa
+   por queda do servidor vence em ``TRAVA_VENCE``).
+3. **Leitura** — conteudos_vivo.py / trade_marketing.py trazem as matérias. Cada uma vira um ``ItemConteudo``; o
+   SHA-256 do texto (sem token) diz se mudou.
+4. **Publicação** — o item vira documento do acervo (tipo Conteúdos Vivo / Trade Marketing), atualizado no mesmo lugar;
+   vencido, substituído ou removido sai da busca. Item de remuneração (IC3, IC6, fator, extrato) fica num caminho
+   ``restrito/`` que só o SUPERADMIN que pergunta recebe.
+5. **Novidades** — novo, atualizado (com o que mudou), futuro e encerrado, uma por revisão (sem repetir). Na primeira
+   leitura só o publicado nos últimos ``DIAS_DE_NOVIDADE`` vira novidade, para o feed não nascer com o portal inteiro.
+6. **Fichas em revisão** — depois de cada leitura do Conteúdos Vivo, cada ficha em revisão é procurada no que foi lido
+   e o resultado fica em ``VerificacaoFicha``. A ficha não muda: publicar continua sendo da gestão.
+
+Erros: acesso recusado ou pedido de verificação pausam e avisam (nunca insistem); erro técnico tenta no próximo
+horário e nunca pede senha; lista vazia não é remoção (item só encerra depois de sumir em duas leituras completas).
+"""
+import base64
+import difflib
+import hashlib
+import json
+import logging
+import re
+import threading
+import time
+from collections import Counter
+from datetime import time as hora, timedelta
+
+from cryptography.fernet import Fernet, InvalidToken
+from django.conf import settings
+from django.db import close_old_connections, transaction
+from django.db.models import Q
+from django.urls import reverse
+from django.utils import timezone
+
+from . import conteudos_vivo as cv, trade_marketing as tmk
+from .colaborador import normalizar
+from .conhecimento_acervo import _pedacos
+from .conhecimento_busca import GENERICAS, Indice, tokens
+from .models import (FichaConhecimento, FonteConhecimento, ItemConteudo, LeituraNovidades, Novidade, RoboConteudo,
+                     TrechoConhecimento, VarreduraConteudo, VerificacaoFicha)
+
+logger = logging.getLogger(__name__)
+
+VIVO, TRADE = RoboConteudo.CONTEUDOS_VIVO, RoboConteudo.TRADE_MARKETING
+LOGIN_VIVO = cv.LOGIN_PADRAO
+URL_TRADE = tmk.URL_PADRAO
+ROTAS_OBRIGATORIAS = cv.ROTAS_OBRIGATORIAS
+HORARIOS_PADRAO = {VIVO: '06:00,12:00,17:00', TRADE: '06:30'}
+CANAIS = [(6, 'Revenda'), (10, 'Revenda EA'), (5, 'Loja Própria'), (3, 'PAP Mobile'), (7, 'Televendas'),
+          (8, 'Vivo Prime'), (9, 'OVVI'), (1, 'Administrativo')]
+TRAVA_VENCE = timedelta(hours=3)
+DIAS_DE_NOVIDADE = 7
+FALTAS_PARA_ENCERRAR = 2
+RELER_DEPOIS = timedelta(hours=20)       # matéria sem sinal de mudança na lista é relida uma vez por dia
+MAX_PDFS_TRADE = 40
+PREFIXO = {VIVO: 'ConteudosVivo/', TRADE: 'TradeMarketing/'}
+TIPO_DA_FONTE = {VIVO: FonteConhecimento.VIVO, TRADE: FonteConhecimento.TRADE}
+SECOES_RESTRITAS = {'IC3 Multiplicador de Qualidade', 'IC6 Bonificações e Campanhas'}
+SECOES_DESTAQUE = {'Se Liga', 'Alerta Máximo', 'Novidades da Semana', 'Mural'}
+EM_THREAD = True                         # o botão "Fazer varredura" não segura a página
+ESPERA = time.sleep                      # espera entre tentativas de um pedido que falhou
+
+
+def _http(fonte):
+    """Quem faz os pedidos (None = requests). O teste troca por um portal falso."""
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Configuração
+# ---------------------------------------------------------------------------
+def robo(fonte):
+    padrao = {'url': LOGIN_VIVO if fonte == VIVO else URL_TRADE, 'horarios': HORARIOS_PADRAO[fonte]}
+    obj, _ = RoboConteudo.objects.get_or_create(fonte=fonte, defaults=padrao)
+    return obj
+
+
+def _fernet():
+    chave = getattr(settings, 'ROBO_CONTEUDOS_CHAVE', '') or ''
+    bruta = hashlib.sha256(b'robo-conteudos-vivo:' + (chave or settings.SECRET_KEY).encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(bruta))
+
+
+def senha(r):
+    if not r.senha_cifrada:
+        return ''
+    try:
+        return _fernet().decrypt(r.senha_cifrada.encode()).decode()
+    except (InvalidToken, ValueError):
+        logger.warning('Robô de conteúdos: a senha guardada não decifra (SECRET_KEY trocada?).')
+        return ''
+
+
+def horarios(r):
+    return _ler_horarios(r.horarios)[0]
+
+
+def _ler_horarios(texto):
+    """(['06:00', ...], [inválidos])"""
+    validos, ruins = set(), []
+    for parte in re.split(r'[,;\s]+', texto or ''):
+        if not parte:
+            continue
+        m = re.fullmatch(r'(\d{1,2})(?::|h)?(\d{2})?', parte.strip().lower())
+        if m and int(m.group(1)) < 24 and int(m.group(2) or 0) < 60:
+            validos.add(f'{int(m.group(1)):02d}:{int(m.group(2) or 0):02d}')
+        else:
+            ruins.append(parte)
+    return sorted(validos), ruins
+
+
+def guardar(r, dados, user):
+    """Grava a configuração da tela. Devolve a lista de erros (com erro, nada muda)."""
+    erros = []
+    url = (dados.get('url') or '').strip() or (LOGIN_VIVO if r.fonte == VIVO else URL_TRADE)
+    if not url.startswith('https://'):
+        erros.append('O endereço precisa começar com https://.')
+    lista, ruins = _ler_horarios(dados.get('horarios', ''))
+    if ruins:
+        erros.append('Horário inválido: ' + ', '.join(ruins) + ' (use 06:00, 12:00, 17:00).')
+    elif not lista:
+        erros.append('Horário: informe ao menos um.')
+    canal = r.canal
+    if r.fonte == VIVO:
+        try:
+            canal = int(dados.get('canal') or 6)
+        except ValueError:
+            canal = -1
+        if canal not in dict(CANAIS):
+            erros.append('Canal inválido.')
+        if not re.fullmatch(r'[A-Za-z]{2}', (dados.get('uf') or '').strip()):
+            erros.append('UF: use a sigla (ES, RJ...).')
+    if erros:
+        return erros
+    nova_senha = dados.get('senha') or ''
+    mudou_acesso = nova_senha or (r.fonte == VIVO and (dados.get('login') or '').strip() != r.login) or url != r.url
+    r.url, r.horarios, r.ativo, r.atualizado_por = url, ','.join(lista), bool(dados.get('ativo')), user
+    if r.fonte == VIVO:
+        r.canal, r.uf, r.login = canal, dados['uf'].strip().upper(), (dados.get('login') or '').strip()[:200]
+        if nova_senha:
+            r.senha_cifrada = _fernet().encrypt(nova_senha.encode()).decode()
+    if mudou_acesso and r.situacao == RoboConteudo.PAUSADO:
+        r.situacao, r.situacao_detalhe = RoboConteudo.NOVO, 'Acesso alterado: teste ou aguarde a próxima leitura.'
+    r.save()
+    return []
+
+
+def revogar(r, user):
+    """Apaga a senha guardada: o Conteúdos Vivo para de ser lido até alguém digitar de novo."""
+    RoboConteudo.objects.filter(pk=r.pk).update(
+        senha_cifrada='', situacao=RoboConteudo.NOVO, atualizado_por=user, atualizado_em=timezone.now(),
+        situacao_detalhe='Acesso revogado: a senha guardada foi apagada.')
+
+
+def mudar_agenda(r, ligado, user):
+    RoboConteudo.objects.filter(pk=r.pk).update(ativo=ligado, atualizado_por=user, atualizado_em=timezone.now())
+
+
+# ---------------------------------------------------------------------------
+# Agenda
+# ---------------------------------------------------------------------------
+_ROBOS_CRIADOS = {'ok': False}
+
+
+def tarefas_agendadas():
+    """[(chave, hora, 'modulo.funcao', descrição)] para o agendador diário."""
+    if not _ROBOS_CRIADOS['ok']:
+        robo(VIVO)
+        robo(TRADE)
+        _ROBOS_CRIADOS['ok'] = True
+    saida = []
+    for r in RoboConteudo.objects.filter(ativo=True).exclude(situacao=RoboConteudo.PAUSADO):
+        if r.fonte == VIVO and not r.tem_senha:
+            continue
+        prefixo, funcao = (('conteudos_vivo', 'assistente.robo_conteudos.rodar_vivo') if r.fonte == VIVO
+                           else ('trade_marketing', 'assistente.robo_conteudos.rodar_trade'))
+        for h in horarios(r):
+            hh, mm = (int(x) for x in h.split(':'))
+            saida.append((f'{prefixo}_{hh:02d}{mm:02d}', hora(hh, mm), funcao, f'{r.get_fonte_display()}: leitura das {h}'))
+    return saida
+
+
+def proxima_leitura(r, agora=None):
+    if not r.ativo or r.situacao == RoboConteudo.PAUSADO or (r.fonte == VIVO and not r.tem_senha):
+        return None
+    agora = timezone.localtime(agora or timezone.now())
+    for dias in (0, 1):
+        dia = agora.date() + timedelta(days=dias)
+        for h in horarios(r):
+            hh, mm = (int(x) for x in h.split(':'))
+            alvo = timezone.make_aware(timezone.datetime(dia.year, dia.month, dia.day, hh, mm))
+            if alvo > agora:
+                return alvo
+    return None
+
+
+def _resumo(v):
+    if v is None:
+        return 'Outra leitura já estava em andamento.'
+    return (f'{v.get_situacao_display()}: {v.lidos} lidas, {v.novos} novas, {v.alterados} alteradas, '
+            f'{v.encerrados} encerradas, {v.novidades} novidades. {v.detalhe}')[:1900]
+
+
+def rodar_vivo():
+    return _resumo(varrer(VIVO, origem=VarreduraConteudo.AGENDA))
+
+
+def rodar_trade():
+    return _resumo(varrer(TRADE, origem=VarreduraConteudo.AGENDA))
+
+
+# ---------------------------------------------------------------------------
+# Trava e execução
+# ---------------------------------------------------------------------------
+def _pegar_trava(r):
+    agora = timezone.now()
+    return bool(RoboConteudo.objects.filter(pk=r.pk)
+                .filter(Q(rodando_desde__isnull=True) | Q(rodando_desde__lt=agora - TRAVA_VENCE))
+                .update(rodando_desde=agora))
+
+
+def varrer(fonte, origem=VarreduraConteudo.AGENDA, user=None, hoje=None):
+    """Lê agora, nesta thread. None se outra leitura já está correndo."""
+    r = robo(fonte)
+    if fonte == VIVO and not r.tem_senha:
+        return None
+    if not _pegar_trava(r):
+        return None
+    v = VarreduraConteudo.objects.create(robo=r, origem=origem, pedida_por=user)
+    _executar(r.pk, v.pk, hoje)
+    v.refresh_from_db()
+    return v
+
+
+def pedir_varredura(fonte, user, em_thread=None):
+    """O botão "Fazer varredura": (varredura, aviso). Sem trava livre ou sem senha: (None, motivo)."""
+    r = robo(fonte)
+    if fonte == VIVO and not r.tem_senha:
+        return None, 'Configure o login e a senha do Conteúdos Vivo antes de fazer a varredura.'
+    if not _pegar_trava(r):
+        return None, f'O robô já está lendo o {r.get_fonte_display()}: espere essa leitura terminar.'
+    v = VarreduraConteudo.objects.create(robo=r, origem=VarreduraConteudo.MANUAL, pedida_por=user,
+                                         progresso='Começando…')
+    if EM_THREAD if em_thread is None else em_thread:
+        threading.Thread(target=_em_segundo_plano, args=(r.pk, v.pk), name=f'robo-{fonte.lower()}', daemon=True).start()
+        return v, (f'Varredura do {r.get_fonte_display()} começou. A situação abaixo se atualiza sozinha; '
+                   'pode sair da página.')
+    _executar(r.pk, v.pk)
+    v.refresh_from_db()
+    return v, f'Varredura do {r.get_fonte_display()}: {_resumo(v)}'
+
+
+def _em_segundo_plano(robo_pk, varredura_pk):
+    try:
+        _executar(robo_pk, varredura_pk)
+    except Exception:  # noqa: BLE001 — a thread nunca derruba nada
+        logger.exception('Robô de conteúdos: varredura %s quebrou', varredura_pk)
+    finally:
+        close_old_connections()
+
+
+def _progresso(v, texto):
+    v.progresso = texto[:200]
+    VarreduraConteudo.objects.filter(pk=v.pk).update(progresso=v.progresso, lidos=v.lidos, novos=v.novos,
+                                                      alterados=v.alterados, novidades=v.novidades)
+
+
+def _executar(robo_pk, varredura_pk, hoje=None):
+    r = RoboConteudo.objects.get(pk=robo_pk)
+    v = VarreduraConteudo.objects.get(pk=varredura_pk)
+    hoje = hoje or timezone.localdate()
+    RoboConteudo.objects.filter(pk=r.pk).update(ultima_tentativa_em=timezone.now())
+    campos = {}
+    try:
+        if r.fonte == VIVO:
+            completa = _ler_vivo(r, v, _http(r.fonte), hoje, forcar=v.origem == VarreduraConteudo.MANUAL)
+        else:
+            completa = _ler_trade(r, v, _http(r.fonte), hoje)
+        _vencer(r, v, hoje)
+        v.situacao = VarreduraConteudo.OK if completa and not v.erros else VarreduraConteudo.PARCIAL
+        campos.update(situacao=RoboConteudo.OK, situacao_detalhe='', ultimo_erro='')
+        if completa:
+            campos.update(ultima_coleta_completa_em=timezone.now(), contagem=_contagem(r))
+        if v.novos or v.alterados or v.encerrados:
+            campos['ultima_publicacao_em'] = timezone.now()
+        if r.fonte == VIVO:
+            achou, nada = verificar_fichas(r, v)
+            if achou or nada:
+                v.detalhe = (v.detalhe + f' Fichas em revisão conferidas: {achou} achada(s) no Conteúdos Vivo, '
+                                         f'{nada} sem publicação.').strip()
+    except (cv.AcessoRecusado, cv.PedeVerificacao) as exc:
+        motivo = ('O portal pediu verificação (código): ' if isinstance(exc, cv.PedeVerificacao)
+                  else 'O portal recusou o acesso: ') + str(exc)[:300]
+        v.situacao, v.detalhe = VarreduraConteudo.PAUSADA, motivo
+        campos.update(situacao=RoboConteudo.PAUSADO, situacao_detalhe=motivo + ' O robô parou e não tenta de novo '
+                                                                            'sozinho: confira o acesso e salve.')
+        _avisar_pausa(r, motivo)
+    except cv.FalhaTecnica as exc:
+        v.situacao, v.detalhe = VarreduraConteudo.ERRO, str(exc)[:1000]
+        campos.update(situacao=RoboConteudo.ERRO, ultimo_erro=str(exc)[:1000],
+                      situacao_detalhe='Erro técnico ao falar com o portal. Tenta de novo no próximo horário.')
+    except Exception as exc:  # noqa: BLE001 — erro nosso vira erro técnico, a página segue
+        logger.exception('Robô de conteúdos: leitura %s quebrou', v.pk)
+        v.situacao, v.detalhe = VarreduraConteudo.ERRO, f'{type(exc).__name__}: {exc}'[:1000]
+        campos.update(situacao=RoboConteudo.ERRO, ultimo_erro=v.detalhe,
+                      situacao_detalhe='Erro técnico na leitura. Tenta de novo no próximo horário.')
+    finally:
+        v.fim = timezone.now()
+        v.progresso = ''
+        v.save()
+        RoboConteudo.objects.filter(pk=r.pk).update(rodando_desde=None, **campos)
+
+
+def _avisar_pausa(r, motivo):
+    try:
+        from core.models import Notification
+        if r.atualizado_por_id:
+            Notification.objects.create(user_id=r.atualizado_por_id, notification_type='SYSTEM',
+                                        title=f'Robô do {r.get_fonte_display()} pausado', message=motivo[:900],
+                                        related_url=reverse('assistente:conhecimento_config'))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('Robô de conteúdos: aviso de pausa não saiu: %s', exc)
+
+
+def testar_acesso(r):
+    """(ok, detalhe). Só entra (ou só lê a lista, no Trade Marketing); não lê o conteúdo."""
+    http = _http(r.fonte)
+    campos = {}
+    try:
+        if r.fonte == VIVO:
+            cv.Leitor(r.url, r.canal, r.uf, r.login, senha(r), http=http, tentativas=1).entrar()
+            detalhe = 'Acesso aceito pelo Conteúdos Vivo.'
+        else:
+            dados = tmk.ler(r.url, http=http)
+            detalhe = f'Trade Marketing respondeu: {len(dados["materiais"])} materiais publicados.'
+        certo = True
+        campos.update(situacao=RoboConteudo.OK, situacao_detalhe='')
+    except (cv.AcessoRecusado, cv.PedeVerificacao) as exc:
+        certo = False
+        detalhe = ('O portal pediu verificação (código): ' if isinstance(exc, cv.PedeVerificacao)
+                   else 'O portal recusou o acesso: ') + str(exc)[:300]
+        campos.update(situacao=RoboConteudo.PAUSADO, situacao_detalhe=detalhe)
+    except cv.FalhaTecnica as exc:
+        certo = False
+        detalhe = f'Erro técnico (não é o acesso): {str(exc)[:300]}'
+        campos.update(situacao=RoboConteudo.ERRO, situacao_detalhe=detalhe)
+    RoboConteudo.objects.filter(pk=r.pk).update(ultimo_teste_em=timezone.now(), ultimo_teste_ok=certo,
+                                                ultimo_teste_detalhe=detalhe[:300], **campos)
+    return certo, detalhe
+
+
+# ---------------------------------------------------------------------------
+# Conteúdos Vivo
+# ---------------------------------------------------------------------------
+def _assinatura_da_lista(x):
+    campos = {k: x.get(k) for k in ('titulo', 'resumo', 'vigente', 'vigencia', 'data_publicacao')}
+    return hashlib.sha256(json.dumps(campos, sort_keys=True, default=str).encode()).hexdigest()[:24]
+
+
+def _ler_vivo(r, v, http, hoje, forcar=False):
+    """True se a leitura foi completa (lista inteira e todas as matérias pendentes lidas)."""
+    leitor = cv.Leitor(r.url, r.canal, r.uf, r.login, senha(r), http=http, espera=lambda s: ESPERA(s))
+    leitor.entrar()
+    _progresso(v, 'Entrou no portal; lendo as categorias')
+    categorias = leitor.categorias()
+    nomes = dict(categorias)
+    listados, falhas, ultimo_erro = {}, 0, None
+    consultas = [(None, '')] + categorias
+    for n, (slug, nome) in enumerate(consultas, 1):
+        _progresso(v, f'Lista {n} de {len(consultas)}: {nome or "todas"}')
+        try:
+            lista = leitor.listar(slug)
+        except cv.FalhaTecnica as exc:
+            falhas, ultimo_erro = falhas + 1, exc
+            continue
+        for x in lista:
+            cat = x.get('categoria') or {}
+            cslug = (cat.get('slug') or slug or 'geral').strip()
+            cnome = (cat.get('descricao') or cat.get('categoria') or nomes.get(cslug) or nome or cslug).strip()
+            listados.setdefault(x['slug'], {'lista': x, 'cat': cslug, 'nome': cnome})
+    if falhas == len(consultas):
+        raise cv.FalhaTecnica(f'Nenhuma lista do portal veio: {ultimo_erro}')
+    existentes = {i.chave: i for i in r.itens.all()}
+    presentes_antes = sum(1 for i in existentes.values() if i.faltas < FALTAS_PARA_ENCERRAR)
+    lista_completa = falhas == 0 and bool(listados) and len(listados) >= presentes_antes * 0.5
+    if falhas:
+        v.detalhe += f' {falhas} lista(s) não vieram; a leitura continua na próxima.'
+    elif listados and not lista_completa:
+        v.detalhe += ' A lista veio com menos da metade do que havia: nada foi dado como removido.'
+    elif not listados:
+        v.detalhe += ' O portal devolveu a lista vazia: nada foi dado como removido.'
+    obrigatorias = set()
+    for rota in ROTAS_OBRIGATORIAS:
+        cslug, _p, slug = rota.partition('/post/')
+        obrigatorias.add(slug)
+        listados.setdefault(slug, {'lista': {'slug': slug}, 'cat': cslug, 'nome': nomes.get(cslug, cslug),
+                                   'so_rota': True})
+
+    baseline = not existentes
+    corte = timezone.now() - (timedelta(0) if forcar else RELER_DEPOIS)
+    fila, vistos = [], []
+    for slug, d in listados.items():
+        chave = f'{d["cat"]}/post/{slug}'[:255]
+        item = existentes.get(chave)
+        d['chave'], d['assinatura_lista'] = chave, _assinatura_da_lista(d['lista'])
+        if item is None:
+            fila.append((0, 0, slug))
+        elif item.faltas >= FALTAS_PARA_ENCERRAR or (item.extra or {}).get('lista') != d['assinatura_lista']:
+            fila.append((1, 0, slug))
+        elif item.lido_em is None or item.lido_em <= corte:
+            fila.append((2, item.lido_em.timestamp() if item.lido_em else 0, slug))
+        else:
+            vistos.append(chave)
+    fila.sort()
+    a_ler, sobra = fila[:cv.MAX_DETALHES], fila[cv.MAX_DETALHES:]
+    sumidas = set()
+    for n, (_p, _t, slug) in enumerate(a_ler, 1):
+        d = listados[slug]
+        if n % 10 == 1:
+            _progresso(v, f'Matéria {n} de {len(a_ler)}: {d["lista"].get("titulo") or slug}')
+        try:
+            m = leitor.materia(slug)
+        except cv.FalhaTecnica as exc:
+            v.erros += 1
+            v.detalhe = (v.detalhe + f' {slug}: {str(exc)[:120]}')[-1500:]
+            continue
+        if not m:                 # nada veio: não é remoção, a não ser da rota obrigatória que nem está na lista
+            if d.get('so_rota'):
+                sumidas.add(d['chave'])
+            continue
+        dados = _dados_vivo(leitor, r, m, d, slug)
+        estado = registrar(r, v, dados, baseline, hoje)
+        v.lidos += 1
+        v.novos += estado == 'novo'
+        v.alterados += estado == 'alterado'
+    if vistos:
+        ItemConteudo.objects.filter(robo=r, chave__in=vistos).update(visto_em=timezone.now(), faltas=0)
+    if sobra:
+        v.detalhe += f' {len(sobra)} matéria(s) ficaram para a próxima leitura.'
+    if lista_completa:
+        presentes = {d['chave'] for d in listados.values()} - sumidas
+        _marcar_ausentes(r, v, presentes, baseline)
+    return lista_completa and not sobra
+
+
+_URL_NO_TEXTO = re.compile(r'https?://[^\s<>"\')]+')
+
+
+def _sem_segredo(texto):
+    return _URL_NO_TEXTO.sub(lambda m: cv.sem_token(m.group(0)), texto or '')
+
+
+def _dados_vivo(leitor, r, m, d, slug):
+    titulo = (m.get('titulo') or d['lista'].get('titulo') or slug).strip()
+    texto, links = cv.texto_do_html(m.get('conteudo') or '')
+    texto = _sem_segredo(texto)
+    resumo = _sem_segredo(cv.texto_do_html(m.get('resumo') or '')[0])
+    so_metadados = cv.pede_sem_download(texto)
+    anexos, textos = [], []
+    for _tag, alvo in links:
+        if not cv.e_anexo(alvo):
+            continue
+        limpo = cv.sem_token(alvo)
+        if limpo in anexos:
+            continue
+        anexos.append(limpo)
+        if so_metadados or len(textos) >= 5:
+            continue
+        lido = cv.texto_do_pdf(leitor.anexo(alvo))
+        if lido:
+            textos.append((limpo.rsplit('/', 1)[-1].split('?')[0], _sem_segredo(lido)))
+    secao = cv.secao_de(d['nome'], d['cat'], titulo)
+    vigencia = str(m.get('vigencia') or '').strip()
+    inicio, fim = cv.vigencia_de(vigencia)
+    publicado = cv.data_de(m.get('data_publicacao'))
+    link = cv.rota_da_materia(r.url, d['cat'], slug)
+    cabeca = [titulo, f'Conteúdos Vivo · {secao}' + (f' · {d["nome"]}' if d['nome'] and d['nome'] != secao else '')]
+    if vigencia:
+        cabeca.append(f'Vigência: {vigencia}')
+    if publicado:
+        cabeca.append(f'Publicado em {publicado:%d/%m/%Y}')
+    cabeca.append(f'No portal: {link}')
+    if so_metadados:
+        corpo = (resumo + '\n' if resumo and resumo != titulo else '') + \
+            '(A publicação pede para não baixar o material: aqui ficam só o título, o resumo e o link.)'
+    else:
+        corpo = '\n\n'.join([texto] + [f'### Anexo {nome}\n{t}' for nome, t in textos]).strip()
+    return {'chave': d['chave'], 'titulo': titulo[:300], 'secao': secao, 'categoria': d['nome'][:200], 'link': link,
+            'resumo': (resumo or texto)[:600], 'conteudo': '\n'.join(cabeca) + '\n\n' + corpo,
+            'extra': {'anexos': anexos, 'lista': d['assinatura_lista']},
+            'vigente': cv.vigente_de(m.get('vigente')), 'vigencia_texto': vigencia[:160], 'vigencia_inicio': inicio,
+            'vigencia_fim': fim, 'publicado_em': publicado, 'substituido': False, 'so_metadados': so_metadados}
+
+
+def _marcar_ausentes(r, v, presentes, baseline):
+    for item in r.itens.exclude(chave__in=presentes).filter(faltas__lt=FALTAS_PARA_ENCERRAR):
+        item.faltas += 1
+        item.save(update_fields=['faltas'])
+        if item.faltas >= FALTAS_PARA_ENCERRAR:
+            _publicar(item)
+            if item.vigente is not False and not item.substituido and not baseline:
+                _novidade(item, Novidade.ENCERRADO, v, 'Saiu do Conteúdos Vivo (não aparece mais na lista do portal).')
+                v.encerrados += 1
+
+
+# ---------------------------------------------------------------------------
+# Trade Marketing
+# ---------------------------------------------------------------------------
+def _ler_trade(r, v, http, hoje):
+    _progresso(v, 'Lendo os materiais do Trade Marketing')
+    dados = tmk.ler(r.url, http=http)
+    materiais = [m for m in dados['materiais'] if tmk.para_revenda(m)]
+    if not materiais and r.itens.exists():
+        v.detalhe += ' O Trade Marketing devolveu a lista vazia: nada foi dado como removido.'
+        return False
+    atuais = tmk.materiais_atuais(materiais)
+    existentes = {i.chave: i for i in r.itens.all()}
+    baseline = not existentes
+    pdfs = 0
+    for m in materiais:
+        chave = f'material/{tmk._id(m)}'
+        item = existentes.get(chave)
+        assinatura_lista = _assinatura_da_lista({'titulo': m.get('title'), 'resumo': m.get('category'),
+                                                 'vigente': m.get('channel'), 'vigencia': m.get('territorio'),
+                                                 'data_publicacao': [m.get('date'), cv.sem_token(m.get('fileurl') or '')]})
+        texto_pdf = ''
+        atual = atuais.get(tmk._id(m), True)
+        if item is not None and (item.extra or {}).get('lista') == assinatura_lista:
+            texto_pdf = item.conteudo.split(tmk.MARCA_PDF + '\n', 1)[1] if tmk.MARCA_PDF in item.conteudo else ''
+        elif atual and pdfs < MAX_PDFS_TRADE:
+            pdfs += 1
+            texto_pdf = _sem_segredo(tmk.baixar_pdf(http, m.get('fileurl') or m.get('fileUrl') or ''))
+        d = tmk.dados_do_material(m, atual, texto_pdf, hoje)
+        d['extra']['lista'] = assinatura_lista
+        estado = registrar(r, v, d, baseline, hoje)
+        v.lidos += 1
+        v.novos += estado == 'novo'
+        v.alterados += estado == 'alterado'
+    if dados.get('mural'):
+        estado = registrar(r, v, tmk.dados_do_mural(dados['mural']), baseline, hoje)
+        v.novos += estado == 'novo'
+        v.alterados += estado == 'alterado'
+    vistos = {f'material/{tmk._id(m)}' for m in materiais} | ({'mural'} if dados.get('mural') else set())
+    _marcar_ausentes(r, v, vistos, baseline)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Registro, acervo e novidades
+# ---------------------------------------------------------------------------
+CAMPOS = ('titulo', 'secao', 'categoria', 'link', 'resumo', 'conteudo', 'extra', 'vigente', 'vigencia_texto',
+          'vigencia_inicio', 'vigencia_fim', 'publicado_em', 'substituido', 'so_metadados')
+
+
+def _assinatura(d):
+    base = {k: d.get(k) for k in ('titulo', 'conteudo', 'vigencia_texto', 'vigente', 'substituido', 'so_metadados')}
+    base['anexos'] = sorted((d.get('extra') or {}).get('anexos') or [])
+    return hashlib.sha256(json.dumps(base, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _vigencia(d, hoje):
+    if d.get('vigente') is False or (d.get('vigencia_fim') and d['vigencia_fim'] < hoje):
+        return 'encerrado'
+    if d.get('vigencia_inicio') and d['vigencia_inicio'] > hoje:
+        return 'futuro'
+    return 'valendo'
+
+
+def _e_restrito(d):
+    from .conhecimento import termos_restritos
+    alvo = f'{d.get("titulo", "")} {d.get("resumo", "")}'
+    return (d.get('secao') in SECOES_RESTRITAS or bool(termos_restritos(alvo))
+            or bool(re.search(r'\bextratos?\b', normalizar(alvo))))
+
+
+def registrar(r, v, dados, baseline, hoje):
+    """Grava o que veio da fonte. 'novo' | 'alterado' | 'igual'."""
+    agora = timezone.now()
+    d = dict(dados)
+    estado = _vigencia(d, hoje)
+    if estado == 'encerrado':
+        d['vigente'] = False
+    campos = {k: d.get(k) for k in CAMPOS}
+    campos['restrito'] = _e_restrito(d)
+    assinatura = _assinatura(d)
+    item = ItemConteudo.objects.filter(robo=r, chave=d['chave']).first()
+    if item is None:
+        item = ItemConteudo.objects.create(robo=r, chave=d['chave'], assinatura=assinatura, primeira_vez_em=agora,
+                                           visto_em=agora, lido_em=agora, mudou_em=agora, **campos)
+        _publicar(item)
+        recente = not baseline or (item.publicado_em and item.publicado_em >= hoje - timedelta(days=DIAS_DE_NOVIDADE))
+        if recente and not item.substituido and estado != 'encerrado':
+            _novidade(item, Novidade.FUTURO if estado == 'futuro' else Novidade.NOVO, v)
+        return 'novo'
+    antes = {'encerrado': item.vigente is False or item.faltas >= FALTAS_PARA_ENCERRAR, 'texto': item.conteudo,
+             'restrito': item.restrito, 'substituido': item.substituido}
+    mudou = item.assinatura != assinatura
+    for k, valor in campos.items():
+        setattr(item, k, valor)
+    item.visto_em = item.lido_em = agora
+    item.faltas = 0
+    if mudou:
+        item.assinatura, item.revisao, item.mudou_em = assinatura, item.revisao + 1, agora
+    item.save()
+    if (mudou or antes['encerrado'] != (estado == 'encerrado') or antes['restrito'] != item.restrito
+            or antes['substituido'] != item.substituido or not item.fonte_conhecimento_id):
+        _publicar(item)
+    if item.substituido or baseline:
+        return 'alterado' if mudou else 'igual'
+    if estado == 'encerrado' and not antes['encerrado']:
+        fim = f' em {item.vigencia_fim:%d/%m/%Y}' if item.vigencia_fim else ''
+        _novidade(item, Novidade.ENCERRADO, v, f'A vigência terminou{fim}.')
+        v.encerrados += 1
+    elif mudou and estado != 'encerrado':
+        _novidade(item, Novidade.ATUALIZADO, v, diferenca(antes['texto'], item.conteudo))
+    return 'alterado' if mudou else 'igual'
+
+
+def _vencer(r, v, hoje):
+    """Quem venceu pela data desde a última leitura (sem a fonte avisar) sai da busca e vira Encerrado."""
+    for item in r.itens.filter(vigencia_fim__lt=hoje).exclude(vigente=False):
+        item.vigente = False
+        item.save(update_fields=['vigente'])
+        _publicar(item)
+        if not item.substituido:
+            _novidade(item, Novidade.ENCERRADO, v, f'A vigência terminou em {item.vigencia_fim:%d/%m/%Y}.')
+            v.encerrados += 1
+
+
+def diferenca(antes, depois, maximo=6):
+    """O que entrou e o que saiu, linha a linha (sem o cabeçalho)."""
+    a = [x.strip() for x in (antes or '').splitlines() if x.strip()]
+    b = [x.strip() for x in (depois or '').splitlines() if x.strip()]
+    entrou, saiu = [], []
+    for linha in difflib.ndiff(a, b):
+        if linha.startswith('+ ') and not linha[2:].startswith('No portal:'):
+            entrou.append(linha[2:])
+        elif linha.startswith('- ') and not linha[2:].startswith('No portal:'):
+            saiu.append(linha[2:])
+    partes = []
+    if entrou:
+        partes.append('Entrou:\n' + '\n'.join(f'• {x[:240]}' for x in entrou[:maximo])
+                      + (f'\n• e mais {len(entrou) - maximo} linha(s)' if len(entrou) > maximo else ''))
+    if saiu:
+        partes.append('Saiu:\n' + '\n'.join(f'• {x[:240]}' for x in saiu[:maximo])
+                      + (f'\n• e mais {len(saiu) - maximo} linha(s)' if len(saiu) > maximo else ''))
+    return '\n\n'.join(partes) or 'Mudou a formatação ou um anexo; o texto principal é o mesmo.'
+
+
+def _novidade(item, tipo, v, o_que_mudou=''):
+    _obj, criada = Novidade.objects.get_or_create(
+        item=item, revisao=item.revisao, tipo=tipo,
+        defaults={'titulo': item.titulo[:300], 'secao': item.secao[:120], 'resumo': (item.resumo or '')[:600],
+                  'o_que_mudou': o_que_mudou, 'destaque': item.secao in SECOES_DESTAQUE, 'restrita': item.restrito})
+    if criada:
+        v.novidades += 1
+
+
+def caminho_no_acervo(item):
+    return (PREFIXO[item.robo.fonte] + ('restrito/' if item.restrito else '') + item.chave)[:255]
+
+
+def _publicar(item):
+    """O item no acervo, no mesmo documento (sem guardar versão velha: a revisão fica no item)."""
+    caminho = caminho_no_acervo(item)
+    ativa = not item.substituido and item.vigente is not False and item.faltas < FALTAS_PARA_ENCERRAR
+    assinatura = (item.assinatura or '')[:40]
+    edicao = (item.vigencia_texto and f'Vigência: {item.vigencia_texto}'
+              or (f'Publicado em {item.publicado_em:%d/%m/%Y}' if item.publicado_em else ''))[:80]
+    observacao = f'Lido pelo robô · {item.link}'[:1000]
+    with transaction.atomic():
+        fonte = FonteConhecimento.objects.select_for_update().filter(caminho=caminho).first()
+        novo_texto = fonte is None or fonte.assinatura != assinatura
+        if fonte is None:
+            fonte = FonteConhecimento.objects.create(caminho=caminho, titulo=item.titulo[:200],
+                                                     tipo=TIPO_DA_FONTE[item.robo.fonte], edicao=edicao,
+                                                     assinatura=assinatura, observacao=observacao, ativa=ativa)
+        else:
+            fonte.titulo, fonte.edicao, fonte.assinatura, fonte.observacao, fonte.ativa = (
+                item.titulo[:200], edicao, assinatura, observacao, ativa)
+            fonte.save()
+            if novo_texto:
+                fonte.trechos.all().delete()
+        if novo_texto:
+            pedacos = _pedacos(item.conteudo) if item.conteudo else [item.titulo]
+            TrechoConhecimento.objects.bulk_create([
+                TrechoConhecimento(fonte=fonte, ordem=i, referencia=f'parte {i} de {len(pedacos)}'[:120],
+                                   titulo=f'{item.titulo} · parte {i}'[:255], texto=p)
+                for i, p in enumerate(pedacos, 1)])
+        if item.fonte_conhecimento_id and item.fonte_conhecimento_id != fonte.pk:
+            FonteConhecimento.objects.filter(pk=item.fonte_conhecimento_id).update(ativa=False)
+        if item.fonte_conhecimento_id != fonte.pk:
+            ItemConteudo.objects.filter(pk=item.pk).update(fonte_conhecimento=fonte)
+            item.fonte_conhecimento = fonte
+
+
+def _contagem(r):
+    return dict(Counter(r.itens.filter(faltas__lt=FALTAS_PARA_ENCERRAR, substituido=False)
+                        .values_list('secao', flat=True)).most_common())
+
+
+# ---------------------------------------------------------------------------
+# Fichas em revisão
+# ---------------------------------------------------------------------------
+def _termos(texto):
+    return {x for x in tokens(texto) if len(x) > 3 and x not in GENERICAS}
+
+
+def _melhor_paragrafo(texto, termos):
+    melhor, pontos = '', -1
+    for p in re.split(r'\n\s*\n|\n', texto or ''):
+        n = len(termos & set(tokens(p)))
+        if n > pontos and p.strip() and not p.startswith('No portal:'):
+            melhor, pontos = p.strip(), n
+    return melhor[:600]
+
+
+def verificar_fichas(r, v):
+    """(achadas, sem publicação). Só registra: a ficha continua como está."""
+    itens = list(r.itens.filter(faltas__lt=FALTAS_PARA_ENCERRAR).exclude(vigente=False))
+    fichas = list(FichaConhecimento.objects.filter(status=FichaConhecimento.RASCUNHO))
+    if not itens or not fichas:
+        return 0, 0
+    indice = Indice([(i, i.titulo, i.conteudo, 1.0) for i in itens])
+    achou = nada = 0
+    for f in fichas:
+        termos = _termos(f.titulo) or _termos(f.orientacao)
+        melhor, cobertura = None, 0.0
+        for _pontos, item in indice.buscar(f'{f.titulo} {f.termos}', 5):
+            alvo = set(tokens(f'{item.titulo} {item.conteudo}'))
+            c = len(termos & alvo) / len(termos) if termos else 0
+            if c > cobertura:
+                melhor, cobertura = item, c
+        if melhor and cobertura >= 0.6:
+            achou += 1
+            dados = {'situacao': VerificacaoFicha.ENCONTRADA, 'item': melhor,
+                     'trecho': _melhor_paragrafo(melhor.conteudo, termos)}
+        else:
+            nada += 1
+            dados = {'situacao': VerificacaoFicha.NAO_ENCONTRADA, 'item': None, 'trecho': ''}
+        VerificacaoFicha.objects.update_or_create(ficha=f, defaults=dados | {'varredura': v,
+                                                                            'verificada_em': timezone.now()})
+    return achou, nada
+
+
+# ---------------------------------------------------------------------------
+# Novidades para a tela
+# ---------------------------------------------------------------------------
+def novidades_visiveis(user):
+    from .conhecimento import e_superadmin
+    qs = Novidade.objects.select_related('item', 'item__robo')
+    return qs if e_superadmin(user) else qs.filter(restrita=False)
+
+
+def nao_lidas(user):
+    if not (user and user.is_authenticated):
+        return 0
+    visto = LeituraNovidades.objects.filter(user=user).values_list('visto_em', flat=True).first()
+    corte = visto or timezone.now() - timedelta(days=DIAS_DE_NOVIDADE)
+    return novidades_visiveis(user).filter(publicada_em__gt=corte).count()
+
+
+def marcar_lidas(user):
+    LeituraNovidades.objects.update_or_create(user=user, defaults={'visto_em': timezone.now()})
+
+
+def situacao():
+    """O que a tela de configurações mostra ao vivo, por fonte."""
+    saida = {}
+    for fonte in (VIVO, TRADE):
+        r = robo(fonte)
+        ultima = r.varreduras.first()
+        rodando = bool(r.rodando_desde and r.rodando_desde > timezone.now() - TRAVA_VENCE)
+        saida[fonte] = {
+            'rodando': rodando, 'situacao': r.situacao, 'situacao_rotulo': r.get_situacao_display(),
+            'detalhe': r.situacao_detalhe,
+            'ultima': ultima and {'situacao': ultima.situacao, 'rotulo': ultima.get_situacao_display(),
+                                  'origem': ultima.get_origem_display(), 'progresso': ultima.progresso,
+                                  'inicio': timezone.localtime(ultima.inicio).strftime('%d/%m %H:%M'),
+                                  'fim': ultima.fim and timezone.localtime(ultima.fim).strftime('%d/%m %H:%M'),
+                                  'lidos': ultima.lidos, 'novos': ultima.novos, 'alterados': ultima.alterados,
+                                  'encerrados': ultima.encerrados, 'novidades': ultima.novidades,
+                                  'detalhe': ultima.detalhe[:400]},
+        }
+    return saida

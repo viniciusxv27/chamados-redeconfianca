@@ -69,6 +69,36 @@ html.dark .kn-st { background: #374151; color: #d1d5db; }
 html.dark .kn-vigente { background: rgba(16, 185, 129, .18); color: #6ee7b7; }
 html.dark .kn-rascunho { background: rgba(245, 158, 11, .18); color: #fcd34d; }
 html.dark .kn-conflito { background: rgba(239, 68, 68, .18); color: #fca5a5; }
+/* Novidades do Conteúdos Vivo e do Trade Marketing (21/12/2026) */
+.nv-cartao { display: block; padding: .85rem .95rem; border: 1px solid var(--cfi-borda); border-radius: 1rem; background: var(--cfi-fundo); min-width: 0; }
+a.nv-cartao:hover { border-color: #a855f7; box-shadow: 0 8px 22px -14px rgba(102, 19, 151, .6); }
+.nv-cartao.nv-destaque { border-left: 4px solid #f59e0b; }
+.nv-meta { font-size: .72rem; color: var(--cfi-suave); display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.nv-titulo { display: block; font-weight: 700; margin-top: .3rem; line-height: 1.3; overflow-wrap: anywhere; }
+.nv-resumo { font-size: .82rem; color: var(--cfi-suave); margin-top: .3rem; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nv-selo { display: inline-flex; align-items: center; gap: .25rem; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: .02em; text-transform: uppercase; }
+.nv-novo { background: #dcfce7; color: #166534; }
+.nv-atualizado { background: #dbeafe; color: #1e40af; }
+.nv-futuro { background: #ede9fe; color: #5b21b6; }
+.nv-encerrado { background: #e5e7eb; color: #4b5563; }
+.nv-restrita { background: #fee2e2; color: #991b1b; }
+html.dark .nv-novo { background: rgba(34, 197, 94, .18); color: #86efac; }
+html.dark .nv-atualizado { background: rgba(59, 130, 246, .2); color: #93c5fd; }
+html.dark .nv-futuro { background: rgba(139, 92, 246, .22); color: #c4b5fd; }
+html.dark .nv-encerrado { background: #374151; color: #d1d5db; }
+html.dark .nv-restrita { background: rgba(239, 68, 68, .2); color: #fca5a5; }
+.nv-verif { color: var(--cfi-suave); }
+.nv-verif-achou { color: #047857; }
+html.dark .nv-verif-achou { color: #6ee7b7; }
+.rb-dado { font-size: .72rem; color: var(--cfi-suave); }
+.rb-dado b { display: block; font-size: .85rem; color: var(--cfi-texto); font-variant-numeric: tabular-nums; }
+.rb-ok { background: #d1fae5; color: #047857; } .rb-erro { background: #fee2e2; color: #b91c1c; }
+.rb-pausado { background: #fef3c7; color: #92400e; } .rb-novo { background: #e5e7eb; color: #4b5563; }
+html.dark .rb-ok { background: rgba(16, 185, 129, .18); color: #6ee7b7; } html.dark .rb-erro { background: rgba(239, 68, 68, .18); color: #fca5a5; }
+html.dark .rb-pausado { background: rgba(245, 158, 11, .18); color: #fcd34d; } html.dark .rb-novo { background: #374151; color: #d1d5db; }
+.rb-tabela { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.rb-tabela th { text-align: left; font-weight: 650; color: var(--cfi-suave); padding: .35rem .5rem; border-bottom: 1px solid var(--cfi-borda); white-space: nowrap; }
+.rb-tabela td { padding: .4rem .5rem; border-bottom: 1px solid var(--cfi-borda); vertical-align: top; font-variant-numeric: tabular-nums; }
 @keyframes cfi-pontos { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 .cfi-pontos i { display: inline-block; width: .4rem; height: .4rem; border-radius: 50%; background: #a855f7; margin-right: .2rem; animation: cfi-pontos 1.2s infinite; }
 .cfi-pontos i:nth-child(2) { animation-delay: .15s; } .cfi-pontos i:nth-child(3) { animation-delay: .3s; }

@@ -192,9 +192,11 @@ class FonteConhecimento(models.Model):
     """Um documento do acervo (o texto fica em TrechoConhecimento). Sempre restrito à gestão."""
     BOOK, POP, TREINAMENTO, CASO, MEMORIA, REFERENCIA, OUTRO = (
         'BOOK', 'POP', 'TREINAMENTO', 'CASO', 'MEMORIA', 'REFERENCIA', 'OUTRO')
+    # 21/12/2026: o que o robô lê sozinho (assistente/robo_conteudos.py).
+    VIVO, TRADE = 'VIVO', 'TRADE'
     TIPOS = [(BOOK, 'Book de comissionamento'), (POP, 'POP'), (TREINAMENTO, 'Treinamento'),
              (CASO, 'Casos práticos'), (MEMORIA, 'Memória operacional'), (REFERENCIA, 'Referências'),
-             (OUTRO, 'Outro')]
+             (VIVO, 'Conteúdos Vivo'), (TRADE, 'Trade Marketing'), (OUTRO, 'Outro')]
 
     caminho = models.CharField(max_length=255, unique=True, verbose_name='Arquivo no acervo')
     titulo = models.CharField(max_length=200)
@@ -292,3 +294,170 @@ class ConferenciaVivoLigado(models.Model):
 
     class Meta:
         ordering = ['-criada_em']
+
+
+# ---------------------------------------------------------------------------
+# Robô do Conteúdos Vivo e do Trade Marketing (21/12/2026) — assistente/robo_conteudos.py
+# ---------------------------------------------------------------------------
+# "Criar um botão 'configurações' onde vamos configurar o acesso do conteudosvivo para fazer a leitura e extrair
+# todas as informações 6:00 da manhã, 12:00 e 17:00 todos os dias", "faça também uma busca diaria no
+# trademarketing-leste.vercel.app ... se atente a vigência" e as novidades num feed abaixo do chat do Confi.IA.
+# A senha do Conteúdos Vivo é digitada pelo SUPERADMIN na tela e fica cifrada; nunca volta para a tela.
+
+class RoboConteudo(models.Model):
+    """A configuração e a situação de cada fonte que o robô lê (uma linha por fonte)."""
+    CONTEUDOS_VIVO, TRADE_MARKETING = 'CONTEUDOS_VIVO', 'TRADE_MARKETING'
+    FONTES = [(CONTEUDOS_VIVO, 'Conteúdos Vivo'), (TRADE_MARKETING, 'Trade Marketing Leste')]
+    NOVO, OK, ERRO, PAUSADO = 'NOVO', 'OK', 'ERRO', 'PAUSADO'
+    SITUACOES = [(NOVO, 'Ainda não rodou'), (OK, 'Funcionando'), (ERRO, 'Erro técnico (tenta no próximo horário)'),
+                 (PAUSADO, 'Pausado: acesso recusado ou pedindo verificação')]
+
+    fonte = models.CharField(max_length=20, choices=FONTES, unique=True)
+    ativo = models.BooleanField(default=True, db_default=True, verbose_name='Agenda ligada')
+    url = models.CharField(max_length=500, blank=True, default='', db_default='', verbose_name='Endereço')
+    canal = models.PositiveSmallIntegerField(default=6, db_default=6, verbose_name='Canal (6 = Revenda)')
+    uf = models.CharField(max_length=2, default='ES', db_default='ES')
+    login = models.CharField(max_length=200, blank=True, default='', db_default='')
+    senha_cifrada = models.TextField(blank=True, default='', db_default='')
+    horarios = models.CharField(max_length=80, default='06:00,12:00,17:00', db_default='06:00,12:00,17:00',
+                                verbose_name='Horários (America/Sao_Paulo)')
+    situacao = models.CharField(max_length=10, choices=SITUACOES, default=NOVO, db_default=NOVO)
+    situacao_detalhe = models.TextField(blank=True, default='', db_default='')
+    ultimo_teste_em = models.DateTimeField(null=True, blank=True)
+    ultimo_teste_ok = models.BooleanField(null=True, blank=True)
+    ultimo_teste_detalhe = models.CharField(max_length=300, blank=True, default='', db_default='')
+    ultima_tentativa_em = models.DateTimeField(null=True, blank=True)
+    ultima_coleta_completa_em = models.DateTimeField(null=True, blank=True)
+    ultima_publicacao_em = models.DateTimeField(null=True, blank=True)
+    ultimo_erro = models.TextField(blank=True, default='', db_default='')
+    rodando_desde = models.DateTimeField(null=True, blank=True, verbose_name='Trava contra duas leituras ao mesmo tempo')
+    contagem = models.JSONField(default=dict, blank=True, verbose_name='Itens por seção na última leitura completa')
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Robô de conteúdos'
+        verbose_name_plural = 'Robôs de conteúdos'
+
+    def __str__(self):
+        return self.get_fonte_display()
+
+    @property
+    def tem_senha(self):
+        return bool(self.senha_cifrada)
+
+
+class VarreduraConteudo(models.Model):
+    """Cada leitura (agendada, pedida no botão "Fazer varredura" ou o teste de acesso)."""
+    AGENDA, MANUAL = 'AGENDA', 'MANUAL'
+    ORIGENS = [(AGENDA, 'Agenda'), (MANUAL, 'Fazer varredura')]
+    RODANDO, OK, PARCIAL, ERRO, PAUSADA = 'RODANDO', 'OK', 'PARCIAL', 'ERRO', 'PAUSADA'
+    SITUACOES = [(RODANDO, 'Lendo'), (OK, 'Completa'), (PARCIAL, 'Parcial (continua na próxima)'), (ERRO, 'Erro'),
+                 (PAUSADA, 'Pausada (acesso)')]
+
+    robo = models.ForeignKey(RoboConteudo, on_delete=models.CASCADE, related_name='varreduras')
+    origem = models.CharField(max_length=8, choices=ORIGENS, default=AGENDA)
+    pedida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    inicio = models.DateTimeField(default=timezone.now)
+    fim = models.DateTimeField(null=True, blank=True)
+    situacao = models.CharField(max_length=8, choices=SITUACOES, default=RODANDO)
+    progresso = models.CharField(max_length=200, blank=True, default='')
+    lidos = models.PositiveIntegerField(default=0)
+    novos = models.PositiveIntegerField(default=0)
+    alterados = models.PositiveIntegerField(default=0)
+    encerrados = models.PositiveIntegerField(default=0)
+    novidades = models.PositiveIntegerField(default=0)
+    erros = models.PositiveIntegerField(default=0)
+    por_secao = models.JSONField(default=dict, blank=True)
+    detalhe = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['-inicio']
+        verbose_name = 'Varredura de conteúdos'
+        verbose_name_plural = 'Varreduras de conteúdos'
+
+
+class ItemConteudo(models.Model):
+    """Uma matéria do Conteúdos Vivo ou um material do Trade Marketing, na última versão lida."""
+    robo = models.ForeignKey(RoboConteudo, on_delete=models.CASCADE, related_name='itens')
+    chave = models.CharField(max_length=255, verbose_name='Rota ou id na fonte')
+    titulo = models.CharField(max_length=300)
+    secao = models.CharField(max_length=120, blank=True, default='', verbose_name='Seção (IC1, POP, Se Liga...)')
+    categoria = models.CharField(max_length=200, blank=True, default='')
+    link = models.CharField(max_length=500, blank=True, default='', verbose_name='Endereço (sem token)')
+    resumo = models.TextField(blank=True, default='')
+    conteudo = models.TextField(blank=True, default='', verbose_name='Texto lido (matéria e anexos)')
+    extra = models.JSONField(default=dict, blank=True, verbose_name='Território, canal, formato...')
+    vigente = models.BooleanField(null=True, blank=True)
+    vigencia_texto = models.CharField(max_length=160, blank=True, default='')
+    vigencia_inicio = models.DateField(null=True, blank=True)
+    vigencia_fim = models.DateField(null=True, blank=True)
+    publicado_em = models.DateField(null=True, blank=True)
+    assinatura = models.CharField(max_length=64, blank=True, default='', verbose_name='SHA-256 do conteúdo')
+    revisao = models.PositiveIntegerField(default=1)
+    restrito = models.BooleanField(default=False, verbose_name='Fala de remuneração (só o SUPERADMIN vê no feed)')
+    so_metadados = models.BooleanField(default=False, verbose_name='A fonte pede para não baixar: só título e link')
+    substituido = models.BooleanField(default=False, verbose_name='Há versão mais nova do mesmo material')
+    fonte_conhecimento = models.ForeignKey(FonteConhecimento, on_delete=models.SET_NULL, null=True, blank=True,
+                                           related_name='+')
+    primeira_vez_em = models.DateTimeField(default=timezone.now)
+    visto_em = models.DateTimeField(default=timezone.now)
+    lido_em = models.DateTimeField(null=True, blank=True, verbose_name='Última leitura do texto inteiro')
+    mudou_em = models.DateTimeField(default=timezone.now)
+    faltas = models.PositiveSmallIntegerField(default=0, verbose_name='Leituras completas seguidas sem aparecer')
+
+    class Meta:
+        ordering = ['-mudou_em']
+        constraints = [models.UniqueConstraint(fields=['robo', 'chave'], name='item_conteudo_chave_unica')]
+        verbose_name = 'Item lido pelo robô'
+        verbose_name_plural = 'Itens lidos pelo robô'
+
+    def __str__(self):
+        return self.titulo
+
+
+class Novidade(models.Model):
+    """O que entra no feed: item novo, atualizado, que começa depois ou que encerrou. Uma por revisão."""
+    NOVO, ATUALIZADO, FUTURO, ENCERRADO = 'NOVO', 'ATUALIZADO', 'FUTURO', 'ENCERRADO'
+    TIPOS = [(NOVO, 'Novo'), (ATUALIZADO, 'Atualizado'), (FUTURO, 'Futuro'), (ENCERRADO, 'Encerrado')]
+
+    item = models.ForeignKey(ItemConteudo, on_delete=models.CASCADE, related_name='novidades')
+    revisao = models.PositiveIntegerField(default=1)
+    tipo = models.CharField(max_length=10, choices=TIPOS)
+    titulo = models.CharField(max_length=300)
+    secao = models.CharField(max_length=120, blank=True, default='')
+    resumo = models.TextField(blank=True, default='')
+    o_que_mudou = models.TextField(blank=True, default='')
+    destaque = models.BooleanField(default=False)
+    restrita = models.BooleanField(default=False)
+    publicada_em = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ['-publicada_em', '-id']
+        constraints = [models.UniqueConstraint(fields=['item', 'revisao', 'tipo'], name='novidade_por_revisao')]
+        verbose_name = 'Novidade'
+        verbose_name_plural = 'Novidades'
+
+    def __str__(self):
+        return f'{self.get_tipo_display()}: {self.titulo}'
+
+
+class LeituraNovidades(models.Model):
+    """Até quando a pessoa já viu o feed (o número no menu conta o que veio depois)."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='leitura_novidades')
+    visto_em = models.DateTimeField(default=timezone.now)
+
+
+class VerificacaoFicha(models.Model):
+    """O que a leitura do Conteúdos Vivo achou para uma ficha em revisão. Não muda a ficha: a gestão decide."""
+    ENCONTRADA, NAO_ENCONTRADA = 'ENCONTRADA', 'NAO_ENCONTRADA'
+    SITUACOES = [(ENCONTRADA, 'Publicação provável no Conteúdos Vivo'), (NAO_ENCONTRADA, 'Nada no Conteúdos Vivo')]
+
+    ficha = models.OneToOneField(FichaConhecimento, on_delete=models.CASCADE, related_name='verificacao_vivo')
+    varredura = models.ForeignKey(VarreduraConteudo, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    item = models.ForeignKey(ItemConteudo, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    situacao = models.CharField(max_length=16, choices=SITUACOES)
+    trecho = models.TextField(blank=True, default='')
+    verificada_em = models.DateTimeField(default=timezone.now)

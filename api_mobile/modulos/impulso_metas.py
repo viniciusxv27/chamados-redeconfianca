@@ -222,7 +222,8 @@ def meta_editar(request, meta_id):
             'descricao_audio': fmt.dados.url_absoluta(request, meta.descricao_audio),
             # Data travada (impulso/regras_por_usuario.py): o app já publicado mostra o prazo
             # fixo quando manda_no_prazo vem falso; o servidor ignora o prazo enviado de todo jeito.
-            'manda_no_prazo': manda_no_prazo and not meta.prazo_travado,
+            # Desde 21/12/2026 o prazo também só muda por quem criou a atividade (Meta.pode_mudar_prazo).
+            'manda_no_prazo': manda_no_prazo and meta.pode_mudar_prazo(user),
             'prazo_travado': meta.prazo_travado,
             'corrige_cadastro': corrige_cadastro,
             'sou_ponto_focal': meta.e_ponto_focal(user),

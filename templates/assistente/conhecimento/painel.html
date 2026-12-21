@@ -20,13 +20,25 @@
             <textarea id="cfiQ" name="q" class="cfi-campo" required maxlength="1500" placeholder="Descreva o produto, o movimento e as datas, sem dados do cliente.">{{ q }}</textarea>
             <div class="flex flex-wrap items-center gap-2 mt-3">
                 <button class="cfi-btn cfi-btn-forte" id="cfiConsultar"><i class="fas fa-wand-magic-sparkles"></i>Consultar</button>
-                {% if pode_ia %}<button type="button" class="cfi-btn" id="cfiSoBuscar"><i class="fas fa-magnifying-glass"></i>Só procurar{% if gestao %} nos documentos{% endif %}</button>{% endif %}
                 <span class="text-xs" style="color: var(--cfi-suave)">{% if pode_ia %}O assistente responde com base nas fontes que aparecem abaixo. A conversa fica guardada no Assistente.{% else %}Mostra as fontes que respondem.{% endif %}</span>
             </div>
         </form>
         <div id="cfiResposta" class="cfi-resposta rc-md mt-4" aria-live="polite" hidden></div>
     </section>
     <div id="cfiAchados" class="mt-4">{% include 'assistente/conhecimento/_achados.html' %}</div>
+
+    {% comment %}21/12/2026: o que o robô trouxe do Conteúdos Vivo e do Trade Marketing, abaixo do chat.{% endcomment %}
+    <section id="cfiNovidades" class="mt-5" aria-labelledby="cfiNovTitulo">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 id="cfiNovTitulo" class="cfi-olho"><i class="fas fa-bullhorn mr-1"></i>Novidades do Conteúdos Vivo e do Trade Marketing</h2>
+            <a href="{% url 'assistente:novidades' %}" class="cfi-link text-sm">Ver todas <i class="fas fa-arrow-right text-xs"></i></a>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-2 mt-2">
+            {% for n in novidades %}{% include 'assistente/novidades/_cartao.html' %}{% empty %}
+            <div class="cfi-cartao p-5 text-sm sm:col-span-2" style="color: var(--cfi-suave)">Ainda sem novidades. O robô publica aqui o que mudar no Conteúdos Vivo e no Trade Marketing.</div>
+            {% endfor %}
+        </div>
+    </section>
 
     {% if not gestao and not q %}
     <section class="mt-4 space-y-2" id="cfiPublicadas">
@@ -44,7 +56,7 @@
     (function () {
         var form = document.getElementById('cfiForm'), campo = document.getElementById('cfiQ');
         var achados = document.getElementById('cfiAchados'), caixa = document.getElementById('cfiResposta');
-        var soBuscar = document.getElementById('cfiSoBuscar'), consultar = document.getElementById('cfiConsultar');
+        var consultar = document.getElementById('cfiConsultar');
         var IA = {{ pode_ia|yesno:"true,false" }}, URL_IA = "{% url 'assistente:enviar' %}", vez = 0;
         if (!window.fetch) return;                       // sem fetch, o formulário abre a página com as fontes
 
@@ -118,7 +130,6 @@
             if (comIA && IA) perguntar(q); else { vez++; caixa.hidden = true; }
         }
         form.addEventListener('submit', function (e) { e.preventDefault(); if (!consultar.disabled) ir(true); });
-        if (soBuscar) soBuscar.addEventListener('click', function () { ir(false); });
         campo.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : ir(true); } });
         document.getElementById('cfiSugestoes').addEventListener('click', function (e) {
             var a = e.target.closest('[data-sugestao]');
@@ -167,6 +178,7 @@
                     <p class="cfi-texto mt-1" style="-webkit-line-clamp: 3; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden">{{ f.orientacao }}</p>
                     <p class="text-xs mt-1.5" style="color: var(--cfi-suave)"><i class="fas fa-bookmark mr-1"></i>{{ f.fonte|default:"sem fonte" }} · {% if f.vigencia_inicio %}desde {{ f.vigencia_inicio|date:"d/m/Y" }}{% else %}sem início de vigência{% endif %}{% if f.vigencia_fim %} até {{ f.vigencia_fim|date:"d/m/Y" }}{% endif %} · v{{ f.versao }} · {{ f.get_conferencia_display }}{% if f.conferida_em %} em {{ f.conferida_em|date:"d/m/Y" }}{% endif %}</p>
                     {% if f.travas %}<p class="text-xs mt-1 text-red-700"><i class="fas fa-lock mr-1"></i>Não publica para consultores enquanto falar de {{ f.travas|join:", " }}.</p>{% endif %}
+                    {% if f.vivo %}<p class="text-xs mt-1.5 nv-verif {% if f.vivo.item %}nv-verif-achou{% endif %}"><i class="fas fa-tower-broadcast mr-1"></i>No Conteúdos Vivo ({{ f.vivo.verificada_em|date:"d/m H:i" }}): {% if f.vivo.item %}<a href="{{ f.vivo.item.link }}" target="_blank" rel="noopener" class="cfi-link">{{ f.vivo.item.titulo }}</a>{% if f.vivo.item.vigencia_texto %} · vigência {{ f.vivo.item.vigencia_texto }}{% endif %}{% if f.vivo.trecho %}<span class="block mt-0.5 opacity-80">“{{ f.vivo.trecho|truncatechars:220 }}”</span>{% endif %}{% else %}nada publicado sobre este tema na última leitura.{% endif %}</p>{% endif %}
                 </div>
             </article>
         {% empty %}
@@ -216,6 +228,7 @@
         </form>
     </details>
     {% endif %}
+    {% if e_super and book_oculto %}<p class="cfi-cartao px-4 py-3 mb-4 text-xs" style="color: var(--cfi-suave)"><i class="fas fa-eye-slash mr-1.5"></i>O Book de comissionamento ({{ book_oculto }} documento{{ book_oculto|pluralize }}) fica fora do acervo: o assistente usa as regras dele sem citar o Book nem a página, e ninguém o abre por aqui.</p>{% endif %}
     {% for rotulo, icone, lista in grupos %}
     <section class="mb-4">
         <h2 class="cfi-olho mb-2">{{ rotulo }}</h2>

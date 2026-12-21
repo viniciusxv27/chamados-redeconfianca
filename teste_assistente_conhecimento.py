@@ -195,7 +195,7 @@ t('publicada, a ficha chega ao consultor com fonte, vigência e o alerta do Vivo
 t('para o consultor a ficha não traz histórico nem motivo da gestão',
   'outras_versoes' not in c1['fichas'][0] and 'motivo' not in c1['fichas'][0])
 c2 = con.consultar(cons, 'qual o fator multiplicador da alta? quanto a loja ganha?')
-t('pergunta sobre fator: aviso de que é restrito à gestão', any('restrito à gestão' in a for a in c2['avisos']), c2['avisos'])
+t('pergunta sobre fator: aviso de que é só do SUPERADMIN', any('só do SUPERADMIN' in a for a in c2['avisos']), c2['avisos'])
 c3 = con.consultar(cons, 'meu cpf é 123.456.789-00, posso fazer upgrade?')
 t('CPF na pergunta gera aviso para não repetir', any('CPF' in a for a in c3['avisos']))
 
@@ -214,20 +214,23 @@ t('defesa extra na saída: frase com fator some', con._sem_fatores('Confira a li
 
 print('== gestão ==')
 g = con.consultar(sa, 'MD mesmo documento baixa e alta em 30 dias')
-t('a gestão recebe o trecho do Book com a página', any(a['onde'] == 'Book nov/2024 · PDF p. 42' for a in g['acervo']), g.get('acervo'))
-t('com aviso de que o Book é histórico e restrito', any('Book (nov/2024' in a for a in g['avisos']))
+t('a gestão recebe o conteúdo do Book (21/12: sem nome nem página)',
+  any('Movimento de mesmo documento' in a['trecho'] and 'onde' not in a for a in g['acervo']), g.get('acervo'))
+t('com aviso de usar sem citar', any('Regra interna de comissionamento' in a for a in g['avisos']), g['avisos'])
 t('e o registro de correções da memória', g['correcoes_da_memoria'] and 'Conflitos' in g['correcoes_da_memoria'][0])
 t('a gestão vê também as fichas em revisão e em conflito', any(f['situacao'] == 'Em conflito (suspensa)' for f in g['fichas']))
 
 d = con.consultar(sa, 'o que é baixa prematura?')
-t('quem responde à pergunta vem primeiro', d['acervo'][0]['onde'] == 'Book nov/2024 · PDF p. 50', d['acervo'])
-t('a sigla acha o texto por extenso', con.consultar(sa, 'o que conta no TFP?')['acervo'][0]['onde'] == 'Book nov/2024 · PDF p. 50',
+t('quem responde à pergunta vem primeiro', 'Baixa prematura' in d['acervo'][0]['trecho'], d['acervo'])
+t('a sigla acha o texto por extenso', 'Baixa prematura' in con.consultar(sa, 'o que conta no TFP?')['acervo'][0]['trecho'],
   con.consultar(sa, 'o que conta no TFP?')['acervo'][:2])
 seg = con.consultar(sa, 'seguros remunerados')['acervo']
 t('página com tabela em imagem leva a tabela junto', any('9,99% de teste' in a['trecho'] for a in seg), seg)
-t('cada trecho vem inteiro, com documento, página, edição e link',
-  all(a['fonte'] and a['onde'] and a['link'].startswith('/assistente/conhecimento/documentos/') for a in seg)
-  and 'aplica-se à assinatura bruta.' in json.dumps(con.consultar(sa, 'MD mesmo documento')['acervo'], ensure_ascii=False))
+t('cada trecho vem inteiro; o que não é Book traz documento, onde e link',
+  all(a['fonte'] and a['onde'] and a['link'].startswith('/assistente/conhecimento/documentos/')
+      for a in con.consultar(sa, 'realta segunda banda larga')['acervo'] if 'fonte' in a)
+  and 'aplica-se à assinatura bruta.' in json.dumps(con.consultar(sa, 'qual o fator do MD mesmo documento?')['acervo'],
+                                                    ensure_ascii=False))
 t('a lista de documentos vai junto', any('POP Realta' in x for x in d['documentos']), d['documentos'])
 t('orientação contra resposta genérica: responder com o trecho e não mandar procurar a gestão',
   'PROIBIDO' in d['como_usar'] and 'NUNCA mande "consultar a gestão"' in d['como_usar'])
@@ -237,12 +240,10 @@ t('sem nada no acervo: avisa quais palavras não aparecem', not sem['acervo'] an
 print('== documento inteiro (conhecimento_documento) ==')
 def doc(args, quem=sa):
     return json.loads(ferramentas.executar('conhecimento_documento', args, quem))
-t('sem parâmetro lista os documentos da busca', len(doc({})['documentos']) == 5)
+t('sem parâmetro lista os documentos da busca (sem o Book)', len(doc({})['documentos']) == 3, doc({}))
 t('lê o documento pelo título, do começo ao fim', doc({'documento': 'Memória'})['partes'] == '1 a 3 de 3', doc({'documento': 'Memória'}))
-t('abre a página do Book com a tabela dela', [x['onde'] for x in doc({'pagina': 51})['texto']]
-  == ['Book nov/2024 · PDF p. 51', 'PDF p. 51 · Seguros: taxa e franquia'], doc({'pagina': 51}))
-t('procura só dentro do documento', [x['onde'] for x in doc({'documento': 'Book de Comissionamento Parceiros', 'busca': 'estorno'})['texto']]
-  == ['Book nov/2024 · PDF p. 50'])
+dentro = doc({'documento': 'Memória', 'busca': 'downgrades'})['texto']
+t('procura só dentro do documento', len(dentro) == 1 and 'downgrades' in dentro[0]['texto'], dentro)
 grande = con.importar_texto('Documento comprido', '\n'.join(f'Linha {n} do processo interno de conferência.' for n in range(1500)), sa)[1]
 p1 = doc({'documento': str(grande.pk)})
 t('documento comprido diz onde continua', 'continua' in p1 and p1['partes'].startswith('1 a '), p1.get('partes'))
@@ -387,28 +388,32 @@ h = cc.get('/assistente/conhecimento/', {'q': 'MD mesmo documento baixa e alta',
 t('a busca do consultor não traz o acervo nem o fator', FATOR_SECRETO not in h and 'Book' not in h, h[:300])
 h = cc.get('/assistente/conhecimento/', {'q': 'MN mesmo número', 'parcial': '1'}).content.decode()
 t('traz a ficha publicada, com a palavra marcada e sem a página inteira', 'reabilitação' in h and '<mark>' in h and '<html' not in h, h[:1500])
-t('pergunta de fator aponta para o Simulador', 'restritos à gestão' in cc.get(
+t('pergunta de fator aponta para o Simulador', 'só do SUPERADMIN' in cc.get(
   '/assistente/conhecimento/', {'q': 'qual o fator da alta?', 'parcial': '1'}).content.decode())
-h = cg.get('/assistente/conhecimento/', {'q': 'baixa prematura', 'parcial': '1'}).content.decode()
 book = FonteConhecimento.objects.get(caminho='Book/Book_por_pagina.md')
-t('a gestão vê o trecho com o link da página', f'/assistente/conhecimento/documentos/{book.pk}/#t' in h and 'PDF p. 50' in h)
+realta = FonteConhecimento.objects.get(caminho='POPs/Realta.txt')
+h = cg.get('/assistente/conhecimento/', {'q': 'realta segunda banda larga', 'parcial': '1'}).content.decode()
+t('a gestão vê o trecho com o link do documento', f'/assistente/conhecimento/documentos/{realta.pk}/#t' in h)
 h = cg.get('/assistente/conhecimento/', {'q': 'seguros remunerados taxa', 'parcial': '1'}).content.decode()
-t('tabela aparece como texto corrido no recorte, sem as marcas do markdown', '|---' not in h and '9,99% de teste' in h and '| Roubo' not in h)
+t('a tabela do Book não aparece na tela, nem para o SUPERADMIN que pergunta', '9,99% de teste' not in h and '|---' not in h)
 h = cg.get('/assistente/conhecimento/', {'q': '<script>alert(1)</script> prematura'}).content.decode()
 t('o que a pessoa escreve sai escapado', '<script>alert(1)' not in h and '&lt;script&gt;alert(1)' in h)
 t('painel abre para a gestão em todas as abas', all(cg.get(f'/assistente/conhecimento/?aba={a}').status_code == 200 for a in ABAS))
 t('o filtro antigo (?status=) continua abrindo as fichas', 'Curadoria' in cg.get('/assistente/conhecimento/?status=RASCUNHO').content.decode())
-u = f'/assistente/conhecimento/documentos/{book.pk}/'
-t('o documento abre inteiro para a gestão e é 404 para consultor e gerente', FATOR_SECRETO in cg.get(u).content.decode()
+u = f'/assistente/conhecimento/documentos/{realta.pk}/'
+t('o documento abre inteiro para a gestão e é 404 para consultor e gerente', 'Realta é a venda' in cg.get(u).content.decode()
   and cc.get(u).status_code == 404)
-h = cg.get(u, {'q': 'estorno'}).content.decode()
-t('a busca dentro do documento filtra as partes', 'PDF p. 50' in h and 'PDF p. 42' not in h)
+memoria = FonteConhecimento.objects.get(tipo='MEMORIA', ativa=True)
+h = cg.get(f'/assistente/conhecimento/documentos/{memoria.pk}/', {'q': 'downgrades'}).content.decode()
+t('a busca dentro do documento filtra as partes', 'downgrades' in h and 'Texto novo' not in h)
 t('consultor não tira documento da busca', cc.post(u + 'busca/').status_code == 404)
+partes_realta = TrechoConhecimento.objects.filter(fonte=realta).count()
 cg.post(u + 'busca/')
 t('fora da busca, o documento não responde mais e continua guardado',
-  not [a for a in con.consultar(sa, 'baixa prematura')['acervo'] if 'p. 50' in a['onde']] and TrechoConhecimento.objects.filter(fonte=book).count() == 4)
+  not [a for a in con.consultar(sa, 'realta segunda banda larga')['acervo'] if a.get('fonte') == realta.titulo]
+  and TrechoConhecimento.objects.filter(fonte=realta).count() == partes_realta)
 cg.post(u + 'busca/')
-t('e volta quando a pessoa quer', con.consultar(sa, 'baixa prematura')['acervo'][0]['onde'].endswith('p. 50'))
+t('e volta quando a pessoa quer', con.consultar(sa, 'realta segunda banda larga')['acervo'][0].get('fonte') == realta.titulo)
 t('o atalho no chat aparece para a gestão e para o consultor com ficha publicada',
   all('/assistente/conhecimento/' in c.get('/assistente/').content.decode() for c in (cc, cg)),
   [(c.get('/assistente/').status_code, 'conhecimento' in c.get('/assistente/').content.decode()) for c in (cc, cg)])
@@ -447,6 +452,51 @@ ca = Client()
 ca.force_login(admin)
 t('quem é gestão (sem ser SUPERADMIN) não mexe na lista de acessos',
   ca.post('/assistente/conhecimento/acessos/', {'pessoa': 'zz.cons@exemplo-teste.local'}).status_code == 404)
+
+# Pedido de 21/12/2026: "ser mais direto nas respostas. Não citar o book de comissionamento e nem página. Não citar
+# fator de remuneração e o Book é apenas para usar as informações e não para visualização, oculte do acervo" e
+# "fatores de remuneração e coisas relacionados ao extrato, só superadmin podem perguntar".
+print('== 21/12: Book oculto, sem página, fator só do SUPERADMIN ==')
+cache.clear()
+g = con.consultar(sa, 'MD mesmo documento baixa e alta em 30 dias')
+do_book = [a for a in g['acervo'] if 'Movimento de mesmo documento' in a['trecho']]
+t('o assistente ainda recebe o conteúdo do Book', bool(do_book), g['acervo'])
+t('mas sem o nome do Book, a página, a edição nem o link', do_book and all(
+  not ({'fonte', 'onde', 'link', 'edicao'} & set(a)) for a in do_book), do_book)
+t('nem "PDF p." em lugar nenhum da resposta', 'PDF p.' not in json.dumps(g, ensure_ascii=False))
+t('a lista de documentos não traz o Book', not any('Book' in x for x in g['documentos']), g['documentos'])
+t('pergunta sem fator: a frase do fator sai até para o SUPERADMIN', FATOR_SECRETO not in json.dumps(g, ensure_ascii=False))
+t('a orientação manda não citar Book nem página e ser direto',
+  'não cite o Book' in g['como_usar'] and 'citando documento e página' not in g['como_usar'], g['como_usar'])
+gf = con.consultar(sa, 'qual o fator multiplicador do MD mesmo documento?')
+t('o SUPERADMIN que pergunta de fator recebe o fator', FATOR_SECRETO in json.dumps(gf, ensure_ascii=False))
+t('e a tabela da página vem junto quando ele pergunta da remuneração',
+  '9,99% de teste' in json.dumps(con.consultar(sa, 'seguros remunerados taxa'), ensure_ascii=False))
+ga = con.consultar(admin, 'qual o fator multiplicador do MD mesmo documento?')
+t('gestão que não é SUPERADMIN não recebe o fator', FATOR_SECRETO not in json.dumps(ga, ensure_ascii=False))
+t('nem a tabela de remuneração', '9,99% de teste' not in json.dumps(con.consultar(admin, 'seguros remunerados taxa'),
+                                                                     ensure_ascii=False))
+t('e o aviso diz que é só do SUPERADMIN', any('só do SUPERADMIN' in a for a in ga['avisos']), ga['avisos'])
+ge = con.consultar(admin, 'como leio o extrato de comissionamento da loja?')
+t('extrato também é só do SUPERADMIN', any('só do SUPERADMIN' in a for a in ge['avisos']), ge['avisos'])
+fg = con.consultar(admin, 'teste multiplicador da revenda')
+t('ficha da gestão com fator chega sem a frase do fator para quem não é SUPERADMIN',
+  '3x' not in json.dumps(fg['fichas'], ensure_ascii=False), fg['fichas'])
+t('e inteira para o SUPERADMIN que pergunta',
+  '3x' in json.dumps(con.consultar(sa, 'qual o multiplicador da revenda no teste?')['fichas'], ensure_ascii=False))
+t('o prompt manda nunca citar o Book nem página', 'NUNCA cite o Book' in claude_client.SYSTEM
+  and 'documento, página e vigência' not in claude_client.SYSTEM)
+t('documento: a lista não traz o Book', not any('Book' in x['titulo'] for x in doc({})['documentos']), doc({}))
+t('documento: o Book não abre pelo nome', 'erro' in doc({'documento': 'Book de Comissionamento Parceiros'}))
+t('documento: a leitura por página não existe mais', 'erro' in doc({'pagina': 51}))
+h = cg.get('/assistente/conhecimento/', {'q': 'baixa prematura', 'parcial': '1'}).content.decode()
+t('a tela da gestão não mostra trecho do Book nem página', 'PDF p.' not in h
+  and f'/documentos/{book.pk}/' not in h and 'Book de Comissionamento' not in h, h[:600])
+h = cg.get('/assistente/conhecimento/?aba=fontes').content.decode()
+t('o acervo não lista o Book', 'Book de Comissionamento' not in h and f'/documentos/{book.pk}/' not in h)
+t('o Book não abre como documento nem para o SUPERADMIN', cg.get(f'/assistente/conhecimento/documentos/{book.pk}/').status_code == 404)
+h = cg.get('/assistente/conhecimento/').content.decode()
+t('o botão "Só procurar nos documentos" saiu', 'cfiSoBuscar' not in h and 'Só procurar' not in h)
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

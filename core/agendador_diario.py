@@ -8,7 +8,8 @@ agendador do Tangerino (tangerino/agendador.py) vale aqui, só que genérico:
    no registro ``TarefaDiaria`` — só um worker vê uma linha afetada.
 3. **Não pesa.** Cada processo só olha o banco uma vez por minuto.
 
-Para incluir uma tarefa, acrescente-a em ``TAREFAS``. Para rodar à mão:
+Para incluir uma tarefa, acrescente-a em ``TAREFAS`` (as de horário escolhido na tela entram por
+``todas_as_tarefas``). Para rodar à mão:
 ``python manage.py rodar_tarefa_diaria <chave>``.
 """
 import importlib
@@ -54,6 +55,30 @@ TAREFAS = [
      'Histórico: apaga os acessos a páginas mais velhos que ACESSOS_DIAS_GUARDADOS (padrão 400 dias)'),
 ]
 
+
+
+def todas_as_tarefas():
+    """TAREFAS mais as de horário configurável na tela (robô do Conteúdos Vivo e do Trade Marketing, 21/12/2026).
+
+    Script de teste não leva o robô (ele leria os sites de verdade quando o teste roda o agendador sem thread); o teste
+    do próprio robô liga com RC_TESTE_ROBO_CONTEUDOS=1 e troca o site por um falso.
+    """
+    import os
+
+    from core.utils import processo_de_teste
+    if processo_de_teste() and os.environ.get('RC_TESTE_ROBO_CONTEUDOS') != '1':
+        return list(TAREFAS)
+    try:
+        from django.db import transaction
+
+        from assistente.robo_conteudos import tarefas_agendadas
+        with transaction.atomic():           # se a consulta falhar, não estraga a transação de quem chamou
+            return TAREFAS + tarefas_agendadas()
+    except Exception as exc:  # noqa: BLE001 — sem a tabela (migração pendente) o resto segue
+        logger.warning('Agendador diário: tarefas do robô de conteúdos ignoradas: %s', exc)
+        return list(TAREFAS)
+
+
 _ultima_checagem = None
 _intervalo_checagem = 60  # segundos
 _trava = threading.Lock()
@@ -73,7 +98,7 @@ def executar(chave):
     """Roda a tarefa agora (na thread atual) e grava o resultado."""
     from core.models import TarefaDiaria
 
-    tarefa = next((t for t in TAREFAS if t[0] == chave), None)
+    tarefa = next((t for t in todas_as_tarefas() if t[0] == chave), None)
     if not tarefa:
         raise ValueError(f'Tarefa diária desconhecida: {chave}')
     _, _hora, caminho, descricao = tarefa
@@ -110,7 +135,7 @@ def disparar_tarefas_vencidas(agora=None, em_thread=True):
     try:
         from core.models import TarefaDiaria
 
-        for chave, hora, _caminho, descricao in TAREFAS:
+        for chave, hora, _caminho, descricao in todas_as_tarefas():
             alvo = _alvo(hora, agora)
             if agora < alvo:
                 continue

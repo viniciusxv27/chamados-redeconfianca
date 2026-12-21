@@ -1824,12 +1824,14 @@ def meta_editar(request, meta_id):
     # Atividade de quem está em regras_por_usuario.CRIADORES_COM_PRAZO_TRAVADO:
     # a data é a da criação, para todo mundo (recorrência continua editável).
     prazo_travado = meta.prazo_travado
+    # E, por cima de tudo, o prazo só é alterado por quem criou a atividade (21/12/2026).
+    muda_prazo = manda_no_prazo and meta.pode_mudar_prazo(request.user)
 
     if request.method == 'POST':
         titulo = (request.POST.get('titulo') or '').strip()
         descricao = (request.POST.get('descricao') or '').strip()
         prazo = (parse_date(request.POST.get('prazo') or '')
-                 if manda_no_prazo and not prazo_travado else meta.prazo)
+                 if muda_prazo else meta.prazo)
         recorrencia = ((request.POST.get('recorrencia') or meta.recorrencia)
                        if manda_no_prazo else meta.recorrencia)
 
@@ -1844,8 +1846,8 @@ def meta_editar(request, meta_id):
         apenas_dias_uteis = ((recorrencia != Meta.Recorrencia.UNICA
                               and request.POST.get('apenas_dias_uteis') == 'on')
                              if manda_no_prazo else meta.apenas_dias_uteis)
-        if prazo_travado:
-            aviso_dia_util = None    # nem o "somente dias úteis" anda com a data travada
+        if not muda_prazo:
+            aviso_dia_util = None    # nem o "somente dias úteis" anda com a data de quem não pode mudá-la
         else:
             prazo, aviso_dia_util = _prazo_em_dia_util(prazo, apenas_dias_uteis)
 
@@ -1916,6 +1918,7 @@ def meta_editar(request, meta_id):
         'corrige_cadastro': corrige_cadastro,
         'manda_no_prazo': manda_no_prazo,
         'prazo_travado': prazo_travado,
+        'muda_prazo': muda_prazo,
         'sou_ponto_focal': meta.e_ponto_focal(request.user),
         'sou_dono_so_texto': not manda_no_prazo and meta.dono_edita_texto(request.user),
         'ideia_de_origem': meta.ideias_originadas.first(),

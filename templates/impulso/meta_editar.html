@@ -71,13 +71,13 @@
         <div class="grid sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Prazo *</label>
-                {% if prazo_travado %}
-                <input type="date" value="{{ meta.prazo|date:'Y-m-d' }}" disabled
-                       class="w-full border border-gray-200 bg-gray-100 text-gray-500 rounded-lg px-3 py-2 text-sm cursor-not-allowed">
-                <p class="text-xs text-gray-500 mt-1"><i class="fas fa-lock mr-1"></i>A data desta atividade não pode ser alterada.</p>
-                {% else %}
+                {% if muda_prazo %}
                 <input type="date" name="prazo" required value="{{ meta.prazo|date:'Y-m-d' }}"
                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                {% else %}
+                <input type="date" value="{{ meta.prazo|date:'Y-m-d' }}" disabled
+                       class="w-full border border-gray-200 bg-gray-100 text-gray-500 rounded-lg px-3 py-2 text-sm cursor-not-allowed">
+                <p class="text-xs text-gray-500 mt-1"><i class="fas fa-lock mr-1"></i>{% if prazo_travado %}A data desta atividade não pode ser alterada.{% else %}O prazo só quem criou a atividade altera{% if meta.created_by %} ({{ meta.created_by.get_full_name|default:meta.created_by.username }}){% endif %}.{% endif %}</p>
                 {% endif %}
             </div>
             <div>
@@ -101,7 +101,7 @@
         {% else %}
         <p class="text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded-lg px-3 py-2">
             <i class="fas fa-calendar-check mr-1 text-gray-400"></i>
-            Prazo: <strong>{{ meta.prazo|date:"d/m/Y" }}</strong> — {% if prazo_travado %}esta data não pode ser alterada.{% else %}combinado com o gestor.{% endif %}
+            Prazo: <strong>{{ meta.prazo|date:"d/m/Y" }}</strong> — {% if prazo_travado %}esta data não pode ser alterada.{% else %}só quem criou a atividade altera o prazo.{% endif %}
         </p>
         {% endif %}
 

@@ -1377,6 +1377,13 @@ def _previa_alterar_meta(user, args):
         if not meta.pode_gerenciar(user) and ({'prazo', 'recorrencia'} & set(campos)):
             raise Invalido('Como ponto focal você ajusta título e descrição; prazo e recorrência são alterados pelo '
                            'gestor que aprovou a ideia.')
+        # Pedido de 21/12/2026: o prazo só é alterado por quem criou a atividade.
+        if 'prazo' in campos and not meta.pode_mudar_prazo(user):
+            quem_criou = _nome(meta.created_by) if meta.created_by_id else 'quem criou'
+            raise Invalido('O prazo desta meta só é alterado por quem criou a atividade'
+                           + (f' ({quem_criou})' if meta.created_by_id else '')
+                           + ('; e a data desta atividade é travada' if meta.prazo_travado else '')
+                           + '. Título e descrição continuam editáveis.')
         # A tela salva o formulário inteiro: o que não muda vai com o valor atual.
         titulo = _titulo(args)[:200] if 'titulo' in campos else meta.titulo
         descricao = str(args['descricao']).strip() if 'descricao' in campos else meta.descricao
@@ -1387,7 +1394,8 @@ def _previa_alterar_meta(user, args):
                            or meta.recorrencia)
         pede_uteis = _sim(args['apenas_dias_uteis']) if 'apenas_dias_uteis' in campos else meta.apenas_dias_uteis
         uteis = recorrencia != Meta.Recorrencia.UNICA and pede_uteis
-        ajustado, aviso = iv._prazo_em_dia_util(prazo, uteis)
+        ajustado, aviso = (iv._prazo_em_dia_util(prazo, uteis) if meta.pode_mudar_prazo(user)
+                           else (meta.prazo, None))   # a tela não anda com a data de quem não pode mudá-la
         rotulos = dict(Meta.Recorrencia.choices)
         mudancas = []
         if titulo != meta.titulo:

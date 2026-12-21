@@ -1,0 +1,74 @@
+{% comment %}Um robô na tela de configurações: p = views_robo._painel(r). A senha nunca é mostrada, só se há uma guardada.{% endcomment %}
+{% with r=p.r %}
+<section class="cfi-cartao p-4 sm:p-5" id="{{ r.fonte|lower }}" aria-labelledby="t-{{ r.fonte|lower }}">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0">
+            <h2 id="t-{{ r.fonte|lower }}" class="text-lg font-extrabold"><i class="fas {% if r.fonte == 'CONTEUDOS_VIVO' %}fa-tower-broadcast{% else %}fa-store{% endif %} mr-1.5" style="color: var(--cfi-cor)"></i>{{ r.get_fonte_display }}</h2>
+            <p class="text-xs" style="color: var(--cfi-suave)">{% if r.fonte == 'CONTEUDOS_VIVO' %}ICs, POPs, Se Liga, Alerta Máximo, ofertas, Guia B2B e Novidades da Semana, com os anexos.{% else %}Lâminas, capacitações e manuais de VM; fica só a versão mais nova de cada material, dentro da vigência.{% endif %}</p>
+        </div>
+        <span class="flex flex-wrap gap-1.5">
+            <span class="kn-st rb-{{ r.situacao|lower }}" data-robo-situacao="{{ r.fonte }}">{{ r.get_situacao_display }}</span>
+            <span class="kn-st">{% if r.ativo %}<i class="fas fa-clock mr-1"></i>Agenda ligada{% else %}<i class="fas fa-pause mr-1"></i>Agenda pausada{% endif %}</span>
+        </span>
+    </div>
+    {% if r.situacao_detalhe %}<p class="text-sm mt-2 {% if r.situacao == 'PAUSADO' %}text-amber-700{% elif r.situacao == 'ERRO' %}text-red-700{% endif %}" data-robo-detalhe="{{ r.fonte }}">{{ r.situacao_detalhe }}</p>{% endif %}
+
+    <dl class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-4">
+        <div class="rb-dado">Próxima leitura<b>{% if p.proxima %}{{ p.proxima|date:"d/m H:i" }}{% else %}—{% endif %}</b></div>
+        <div class="rb-dado">Último teste<b>{% if r.ultimo_teste_em %}{{ r.ultimo_teste_em|date:"d/m H:i" }} · {% if r.ultimo_teste_ok %}ok{% else %}falhou{% endif %}{% else %}—{% endif %}</b></div>
+        <div class="rb-dado">Última tentativa<b>{{ r.ultima_tentativa_em|date:"d/m H:i"|default:"—" }}</b></div>
+        <div class="rb-dado">Última leitura completa<b>{{ r.ultima_coleta_completa_em|date:"d/m H:i"|default:"—" }}</b></div>
+        <div class="rb-dado">Última publicação<b>{{ r.ultima_publicacao_em|date:"d/m H:i"|default:"—" }}</b></div>
+        <div class="rb-dado">No ar / lidos<b>{{ p.no_ar }} / {{ p.itens }}</b></div>
+    </dl>
+    {% if p.contagem %}
+    <div class="flex flex-wrap gap-1.5 mt-3" aria-label="Itens por seção">{% for secao, n in p.contagem %}<span class="kn-st">{{ secao }} · <b>{{ n }}</b></span>{% endfor %}</div>
+    {% endif %}
+    {% if r.ultimo_erro %}<p class="text-xs mt-2 text-red-700"><i class="fas fa-triangle-exclamation mr-1"></i>Último erro: {{ r.ultimo_erro|truncatechars:300 }}</p>{% endif %}
+
+    <div class="cfi-resposta mt-4 text-sm" data-robo-ao-vivo="{{ r.fonte }}" {% if not p.rodando %}hidden{% endif %} aria-live="polite">
+        <span class="cfi-pontos"><i></i><i></i><i></i></span> <span data-robo-progresso>Lendo…</span>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mt-4">
+        <form method="post">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><button name="acao" value="varrer" class="cfi-btn cfi-btn-forte" {% if r.fonte == 'CONTEUDOS_VIVO' and not r.tem_senha %}disabled title="Configure login e senha antes"{% endif %}><i class="fas fa-satellite-dish"></i>Fazer varredura</button></form>
+        <form method="post">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><button name="acao" value="testar" class="cfi-btn"><i class="fas fa-plug-circle-check"></i>Testar acesso</button></form>
+        <form method="post">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}">{% if r.ativo %}<button name="acao" value="pausar" class="cfi-btn"><i class="fas fa-pause"></i>Pausar agenda</button>{% else %}<button name="acao" value="retomar" class="cfi-btn"><i class="fas fa-play"></i>Retomar agenda</button>{% endif %}</form>
+        {% if r.fonte == 'CONTEUDOS_VIVO' %}<form method="post" onsubmit="return confirm('Apagar a senha guardada? O Conteúdos Vivo deixa de ser lido até alguém digitar de novo.')">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><button name="acao" value="revogar" class="cfi-btn" {% if not r.tem_senha %}disabled{% endif %}><i class="fas fa-user-lock"></i>Revogar acesso</button></form>{% endif %}
+    </div>
+
+    <details class="mt-4" {% if r.fonte == 'CONTEUDOS_VIVO' and not r.tem_senha %}open{% endif %}>
+        <summary class="cursor-pointer font-semibold text-sm"><i class="fas fa-sliders mr-1.5"></i>Acesso e horários</summary>
+        <form method="post" class="grid sm:grid-cols-2 gap-3 mt-3 text-sm" autocomplete="off">
+            {% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><input type="hidden" name="acao" value="salvar">
+            <label class="sm:col-span-2">Endereço{% if r.fonte == 'CONTEUDOS_VIVO' %} de login{% endif %}<input name="url" value="{{ r.url }}" required class="kn-in" inputmode="url"></label>
+            {% if r.fonte == 'CONTEUDOS_VIVO' %}
+            <label>Canal<select name="canal" class="kn-in">{% for k, rot in CANAIS %}<option value="{{ k }}" {% if r.canal == k %}selected{% endif %}>{{ rot }} ({{ k }})</option>{% endfor %}</select></label>
+            <label>UF<input name="uf" value="{{ r.uf }}" maxlength="2" required class="kn-in" style="text-transform: uppercase"></label>
+            <label>Login<input name="login" value="{{ r.login }}" class="kn-in" autocomplete="off" spellcheck="false"></label>
+            <label>Senha<input type="password" name="senha" class="kn-in" autocomplete="new-password" placeholder="{% if r.tem_senha %}Senha guardada (em branco mantém){% else %}Digite a senha do Conteúdos Vivo{% endif %}"></label>
+            <p class="sm:col-span-2 text-xs" style="color: var(--cfi-suave)"><i class="fas fa-shield-halved mr-1"></i>{% if r.tem_senha %}Senha guardada, cifrada. {% endif %}A senha fica cifrada no banco e nunca volta para esta tela. Se o portal recusar o acesso ou pedir código, o robô para e avisa, sem insistir.</p>
+            {% endif %}
+            <label>Horários (todo dia, horário de Brasília)<input name="horarios" value="{{ p.horarios }}" required class="kn-in" placeholder="06:00, 12:00, 17:00"></label>
+            <label class="flex items-center gap-2 self-end pb-2"><input type="checkbox" name="ativo" {% if r.ativo %}checked{% endif %}> Ler sozinho nesses horários</label>
+            <div class="sm:col-span-2"><button class="cfi-btn cfi-btn-forte"><i class="fas fa-floppy-disk"></i>Salvar</button>{% if r.atualizado_por %}<span class="text-xs ml-2" style="color: var(--cfi-suave)">Alterado por {{ r.atualizado_por.get_full_name|default:r.atualizado_por.username }} em {{ r.atualizado_em|date:"d/m/Y H:i" }}</span>{% endif %}</div>
+        </form>
+    </details>
+
+    {% if p.varreduras %}
+    <div class="overflow-x-auto mt-4">
+        <table class="rb-tabela">
+            <caption class="sr-only">Últimas leituras do {{ r.get_fonte_display }}</caption>
+            <thead><tr><th scope="col">Início</th><th scope="col">Origem</th><th scope="col">Situação</th><th scope="col">Lidos</th><th scope="col">Novos</th><th scope="col">Alterados</th><th scope="col">Encerrados</th><th scope="col">Novidades</th><th scope="col">Detalhe</th></tr></thead>
+            <tbody>{% for v in p.varreduras %}<tr>
+                <td class="whitespace-nowrap">{{ v.inicio|date:"d/m H:i" }}</td>
+                <td class="whitespace-nowrap">{{ v.get_origem_display }}{% if v.pedida_por %} · {{ v.pedida_por.first_name|default:v.pedida_por.username }}{% endif %}</td>
+                <td><span class="kn-st {% if v.situacao == 'OK' %}rb-ok{% elif v.situacao == 'ERRO' %}rb-erro{% elif v.situacao == 'PAUSADA' %}rb-pausado{% else %}rb-novo{% endif %}">{{ v.get_situacao_display }}</span></td>
+                <td>{{ v.lidos }}</td><td>{{ v.novos }}</td><td>{{ v.alterados }}</td><td>{{ v.encerrados }}</td><td>{{ v.novidades }}</td>
+                <td class="text-xs" style="min-width: 16rem; max-width: 24rem">{{ v.detalhe|default:"—"|truncatechars:180 }}</td>
+            </tr>{% endfor %}</tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endwith %}

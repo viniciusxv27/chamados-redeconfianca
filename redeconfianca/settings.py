@@ -191,6 +191,7 @@ TEMPLATES = [
                 'core.menus.feedback__survey_menu',
                 'portal_popups.context_processors.portal_popup_gate',
                 'core.menus.impulso__impulso_menu',
+                'core.menus.assistente__novidades_menu',
                 'core.menus.cartoes__cartoes_menu',
                 'webmail.context_processors.email_menu',
                 'core.menus.financeiro__financeiro_menu',

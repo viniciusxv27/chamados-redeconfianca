@@ -1,6 +1,6 @@
 {% comment %}Fontes achadas para a pergunta (também devolvido sozinho com ?parcial=1).{% endcomment %}
 {% if q %}
-{% if restrito %}<div class="cfi-cartao p-4 text-sm"><i class="fas fa-lock mr-1.5"></i>Fator e remuneração da revenda são restritos à gestão. A sua comissão está no <a class="cfi-link" href="/simulator/">Simulador</a>.</div>{% endif %}
+{% if restrito %}<div class="cfi-cartao p-4 text-sm"><i class="fas fa-lock mr-1.5"></i>Fator de remuneração, remuneração da revenda e extrato são só do SUPERADMIN.{% if not gestao %} A sua comissão está no <a class="cfi-link" href="/simulator/">Simulador</a>.{% endif %}</div>{% endif %}
 {% if achou_fichas %}
 <section class="space-y-2">
     <h2 class="cfi-olho">Fichas da Rede</h2>

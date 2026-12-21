@@ -473,6 +473,14 @@ class Meta(models.Model):
                     and self.colaborador_id == user.id and self.created_by_id == user.id
                     and self.status == self.Status.A_FAZER and not self.is_avaliada)
 
+    def pode_mudar_prazo(self, user):
+        """Pedido de 21/12/2026: o prazo só é alterado por quem criou a atividade (nem o gestor dela, nem SUPERADMIN).
+
+        A data travada de regras_por_usuario continua valendo por cima: aí nem quem criou muda.
+        """
+        return bool(user and getattr(user, 'is_authenticated', False) and self.created_by_id
+                    and self.created_by_id == user.id and not self.prazo_travado)
+
     def pode_editar(self, user, equipe_ids=None, metas_de_ideia=None):
         """Quem edita o texto da atividade: quem a gerencia, o ponto focal — ou o próprio dono."""
         return (self.pode_gerenciar(user, equipe_ids)

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_conhecimento as vc
+from . import views, views_conhecimento as vc, views_robo as vr
 
 app_name = 'assistente'
 
@@ -32,4 +32,9 @@ urlpatterns = [
     path('conhecimento/documentos/<int:pk>/busca/', vc.documento_na_busca, name='conhecimento_documento_busca'),
     path('conhecimento/importar/', vc.importar, name='conhecimento_importar'),
     path('conhecimento/acessos/', vc.acessos, name='conhecimento_acessos'),
+    # Robô do Conteúdos Vivo e do Trade Marketing, e o feed de novidades (21/12/2026)
+    path('conhecimento/configuracoes/', vr.configuracoes, name='conhecimento_config'),
+    path('conhecimento/configuracoes/situacao/', vr.configuracoes_situacao, name='conhecimento_config_situacao'),
+    path('novidades/', vr.novidades, name='novidades'),
+    path('novidades/<int:pk>/', vr.novidade, name='novidade'),
 ]

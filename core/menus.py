@@ -38,3 +38,5 @@ tangerino__tangerino_gate = menu_por_usuario('tangerino.context_processors.tange
 rotina__rotina_menu = menu_por_usuario('rotina.context_processors.rotina_menu')
 acompanhamento_fibras__acompanhamento_fibras_menu = menu_por_usuario(
     'acompanhamento_fibras.context_processors.acompanhamento_fibras_menu')
+# 21/12/2026: novidades do Conteúdos Vivo / Trade Marketing não lidas (menu fixo, abaixo do Power BI).
+assistente__novidades_menu = menu_por_usuario('assistente.context_processors.novidades_menu')

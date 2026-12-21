@@ -275,15 +275,17 @@ try:
         novo_prazo = HOJE + timedelta(days=10)
         recusou, saida = recusa('impulso_alterar_meta', {'meta_id': meta.pk, 'prazo': f'{novo_prazo}'}, ana)
         t('colaboradora não edita a meta', recusou and 'não pode editar' in saida, saida)
-        previa, feito = prepara_e_confirma('impulso_alterar_meta', {'meta_id': meta.pk, 'prazo': f'{novo_prazo}',
+        # 21/12/2026: "O Prazo das metas só podem ser alterados por quem criou a atividade" — a meta é da Ana.
+        recusou, saida = recusa('impulso_alterar_meta', {'meta_id': meta.pk, 'prazo': f'{novo_prazo}'}, gil)
+        t('o gestor não muda o prazo de meta que outra pessoa criou', recusou and 'quem criou a atividade' in saida, saida)
+        novo_prazo = meta.prazo
+        previa, feito = prepara_e_confirma('impulso_alterar_meta', {'meta_id': meta.pk,
                                                                     'adicionar_participantes': [bia.pk]}, gil)
         meta.refresh_from_db()
-        t('o gestor muda o prazo e inclui a Bia', meta.prazo == novo_prazo
+        t('o gestor inclui a Bia (o prazo fica)', meta.prazo == novo_prazo
           and meta.participantes.filter(pk=bia.pk).exists(), (previa, feito))
         t('a prévia disse quem recebe aviso', 'Bia' in previa and 'recebem aviso' in previa, previa)
-        t('a mudança vira comentário e a Bia é avisada', MetaComentario.objects.filter(
-            meta=meta, autor=gil, mensagem__contains='editou a atividade').exists()
-          and avisado(bia, 'Você foi incluído em uma meta'))
+        t('a Bia é avisada (só incluir pessoa não vira comentário de edição)', avisado(bia, 'Você foi incluído em uma meta'))
         t('o que não mudou continua igual (a tela salva o formulário inteiro)', meta.titulo == 'ZZ Relatório semanal'
           and meta.recorrencia == Meta.Recorrencia.SEMANAL and meta.descricao == 'ZZ números da loja')
         t('agora a Bia vê a meta', f'meta #{meta.pk} ' in roda('impulso_consultar', {'o_que': 'metas', 'mes': 'todos'}, bia))

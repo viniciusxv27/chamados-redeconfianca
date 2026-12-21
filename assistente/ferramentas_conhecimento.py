@@ -99,12 +99,14 @@ TOOLS = {
         'description': (
             'Conhecimento da Rede Confiança (Confi.IA): regras e orientações comerciais da Vivo (MD/mesmo documento, '
             'MN/mesmo número, upgrade, downgrade, migração, inversão, Vivo V, realta, fixa/fibra, reemissão, AMEND, '
-            'MOTF, SVA, Pós Travel, PPL, Renova, contingência, SiTef/ZCAIXA020...), POPs, treinamentos, casos e — '
-            'só para a gestão — o Book de comissionamento (fatores, MQ, TFP, deduções) e a memória operacional. Use '
-            'ANTES de responder qualquer dúvida sobre regra, procedimento, fator ou produto Vivo, e responda com o que '
-            'vier escrito. O que volta já respeita o perfil da pessoa (consultor só recebe fichas aprovadas, sem '
-            'fatores). Passe a pergunta com as palavras do assunto (produto, movimento, datas), sem dados do cliente; '
-            'pergunta com dois assuntos, faça duas buscas. ficha_id traz uma ficha com o histórico.'),
+            'MOTF, SVA, Pós Travel, PPL, Renova, contingência, SiTef/ZCAIXA020...), POPs, ICs e novidades do Conteúdos '
+            'Vivo, materiais do Trade Marketing, treinamentos, casos e — só para a gestão — as regras internas de '
+            'comissionamento (usadas sem citar a fonte nem a página) e a memória operacional. Use ANTES de responder '
+            'qualquer dúvida sobre regra, procedimento ou produto Vivo, e responda com o que vier escrito. O que volta '
+            'já respeita o perfil da pessoa: consultor só recebe fichas aprovadas; fator, remuneração da revenda e '
+            'extrato só vêm para o SUPERADMIN que pergunta disso. Passe a pergunta com as palavras do assunto (produto, '
+            'movimento, datas), sem dados do cliente; pergunta com dois assuntos, faça duas buscas. ficha_id traz uma '
+            'ficha com o histórico.'),
         'input_schema': {'type': 'object', 'properties': {
             'pergunta': {'type': 'string', 'description': 'O caso, em palavras (produto, movimento, datas), sem CPF/telefone.'},
             'ficha_id': {'type': 'integer', 'description': 'Opcional: id de uma ficha para ver com histórico.'}},
@@ -113,15 +115,15 @@ TOOLS = {
     'conhecimento_documento': {
         'fn': _documento,
         'description': (
-            'SÓ GESTÃO. Lê um documento do acervo inteiro: Book (por página do PDF, com as tabelas), POPs, manual '
-            'operacional, memória, treinamentos e o projeto Confi.IA. Sem parâmetros, lista os documentos. Use quando '
-            'os trechos de conhecimento_rede não bastarem, quando pedirem um resumo do documento, uma tabela completa '
-            'ou "o que diz a página X".'),
+            'SÓ GESTÃO. Lê um documento do acervo inteiro: POPs, ICs do Conteúdos Vivo, manual operacional, memória, '
+            'treinamentos e o projeto Confi.IA (o Book de comissionamento não abre: é usado só pelos trechos de '
+            'conhecimento_rede, sem citar). Sem parâmetros, lista os documentos. Use quando os trechos de '
+            'conhecimento_rede não bastarem ou quando pedirem um resumo do documento.'),
         'input_schema': {'type': 'object', 'properties': {
-            'documento': {'type': 'string', 'description': 'Id ou título (ex.: "Book", "POP Realta", "Giro Empresários").'},
-            'pagina': {'type': 'integer', 'description': 'Página do PDF (Book).'},
+            'documento': {'type': 'string', 'description': 'Id ou título (ex.: "POP Realta", "Giro Empresários").'},
             'parte': {'type': 'integer', 'description': 'A partir de qual parte ler (a resposta diz onde continua).'},
-            'busca': {'type': 'string', 'description': 'Procurar só dentro desse documento.'}}},
+            'busca': {'type': 'string', 'description': 'Procurar só dentro desse documento.'}},
+            'required': []},
     },
     'conhecimento_registrar_conferencia': {
         'fn': _executar_conferencia,

@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Configurações · Confi.IA{% endblock %}
+
+{% block content %}
+{% include 'assistente/conhecimento/_estilo.html' %}
+<div class="cfi max-w-5xl mx-auto px-3 sm:px-4 py-4">
+    {% include 'assistente/conhecimento/_topo.html' %}
+    <p class="text-sm mb-3" style="color: var(--cfi-suave)">O robô lê o Conteúdos Vivo e o Trade Marketing nos horários abaixo, põe o conteúdo na busca do assistente e publica o que mudou em <a href="{% url 'assistente:novidades' %}" class="cfi-link">Novidades</a>. O que fala de remuneração da revenda (IC3, IC6, fator, extrato) só o SUPERADMIN recebe.</p>
+    <div class="space-y-4">
+        {% include 'assistente/conhecimento/_robo.html' with p=vivo %}
+        <section class="cfi-cartao p-4 text-sm" aria-labelledby="t-fichas">
+            <h2 id="t-fichas" class="font-bold"><i class="fas fa-list-check mr-1.5" style="color: var(--cfi-cor)"></i>Fichas em revisão × Conteúdos Vivo</h2>
+            <p class="mt-1" style="color: var(--cfi-suave)">A cada leitura do Conteúdos Vivo, as {{ em_revisao }} ficha{{ em_revisao|pluralize }} em revisão são procuradas no que foi lido. Nada é publicado sozinho: o resultado aparece em cada ficha, na <a href="{% url 'assistente:conhecimento' %}?aba=fichas&status=RASCUNHO" class="cfi-link">Revisão</a>.</p>
+            <p class="mt-2">{% for k, n in verificadas.items %}{% if k == 'ENCONTRADA' %}<span class="kn-st rb-ok mr-1">{{ n }} com publicação no Conteúdos Vivo</span>{% else %}<span class="kn-st mr-1">{{ n }} sem publicação encontrada</span>{% endif %}{% empty %}<span class="kn-st">Ainda não conferidas: acontece na próxima leitura.</span>{% endfor %}</p>
+        </section>
+        {% include 'assistente/conhecimento/_robo.html' with p=trade %}
+    </div>
+</div>
+<script>
+(function () {
+    var URL = "{% url 'assistente:conhecimento_config_situacao' %}", rodando = {{ vivo.rodando|yesno:"true,false" }} || {{ trade.rodando|yesno:"true,false" }};
+    if (!window.fetch) return;
+    function olhar() {
+        fetch(URL, {credentials: 'same-origin', headers: {'Accept': 'application/json'}}).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
+            if (!s) return;
+            var algum = false;
+            Object.keys(s).forEach(function (fonte) {
+                var caixa = document.querySelector('[data-robo-ao-vivo="' + fonte + '"]'), d = s[fonte];
+                if (!caixa) return;
+                caixa.hidden = !d.rodando;
+                if (d.rodando) {
+                    algum = true;
+                    var u = d.ultima || {};
+                    caixa.querySelector('[data-robo-progresso]').textContent = (u.progresso || 'Lendo…') + ' · ' + (u.lidos || 0) + ' lidas, ' + (u.novidades || 0) + ' novidades';
+                }
+            });
+            if (rodando && !algum) { window.location.reload(); return; }   // terminou: recarrega com o resultado
+            rodando = algum;
+            if (algum) setTimeout(olhar, 4000);
+        }).catch(function () { setTimeout(olhar, 10000); });
+    }
+    if (rodando) setTimeout(olhar, 2500);
+})();
+</script>
+{% endblock %}

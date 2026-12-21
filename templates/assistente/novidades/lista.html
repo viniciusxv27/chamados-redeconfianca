@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Novidades · Confi.IA{% endblock %}
+
+{% block content %}
+{% include 'assistente/conhecimento/_estilo.html' %}
+<div class="cfi max-w-5xl mx-auto px-3 sm:px-4 py-4">
+    <header class="cfi-topo mb-4">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+            <div class="min-w-0 relative" style="z-index: 1">
+                <h1 class="cfi-marca">Novidades <span>da Rede</span></h1>
+                <p>O que mudou no Conteúdos Vivo (ICs, POPs, Se Liga, ofertas) e no Trade Marketing, lido automaticamente.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
+            </div>
+            <span class="flex gap-2 relative" style="z-index: 1">
+                <a href="{% url 'assistente:conhecimento' %}" class="cfi-voltar"><i class="fas fa-wand-magic-sparkles mr-1.5"></i>Confi.IA</a>
+                {% if e_super %}<a href="{% url 'assistente:conhecimento_config' %}" class="cfi-voltar"><i class="fas fa-gear mr-1.5"></i>Configurações</a>{% endif %}
+            </span>
+        </div>
+    </header>
+
+    {% if destaques %}
+    <section aria-labelledby="nvDestaques" class="mb-4">
+        <h2 id="nvDestaques" class="cfi-olho mb-2"><i class="fas fa-star mr-1"></i>Em destaque</h2>
+        <div class="grid sm:grid-cols-{% if destaques|length > 2 %}3{% else %}{{ destaques|length }}{% endif %} gap-2">
+            {% for n in destaques %}{% include 'assistente/novidades/_cartao.html' %}{% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <form method="get" class="cfi-cartao p-3 mb-3 flex flex-wrap gap-2 items-center text-sm" role="search">
+        <nav class="flex flex-wrap gap-1.5" aria-label="Tipo de novidade">
+            <a href="?{% if filtro.fonte %}fonte={{ filtro.fonte }}{% endif %}" class="kn-st" {% if not filtro.tipo %}style="background:#661397;color:#fff"{% endif %}>Todas</a>
+            {% for k, rot in TIPOS %}<a href="?tipo={{ k }}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}" class="nv-selo nv-{{ k|lower }}" {% if filtro.tipo == k %}style="outline:2px solid #a855f7"{% endif %}>{{ rot }}{% for t, n in contagem.items %}{% if t == k %} · {{ n }}{% endif %}{% endfor %}</a>{% endfor %}
+        </nav>
+        <span class="flex-1"></span>
+        {% if filtro.tipo %}<input type="hidden" name="tipo" value="{{ filtro.tipo }}">{% endif %}
+        <select name="fonte" aria-label="De onde veio" class="cfi-campo" style="width: auto; padding: .4rem .6rem"><option value="">Todas as fontes</option>{% for k, rot in FONTES %}<option value="{{ k }}" {% if filtro.fonte == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+        <select name="secao" aria-label="Seção" class="cfi-campo" style="width: auto; padding: .4rem .6rem"><option value="">Todas as seções</option>{% for s in secoes %}{% if s %}<option value="{{ s }}" {% if filtro.secao == s %}selected{% endif %}>{{ s }}</option>{% endif %}{% endfor %}</select>
+        <input name="q" value="{{ filtro.q }}" placeholder="Buscar" aria-label="Buscar nas novidades" class="cfi-campo" style="width: 11rem; padding: .4rem .6rem">
+        <button class="cfi-btn cfi-btn-forte" style="padding: .45rem .8rem" aria-label="Filtrar"><i class="fas fa-filter"></i></button>
+    </form>
+
+    <div class="grid sm:grid-cols-2 gap-2">
+        {% for n in novidades %}{% include 'assistente/novidades/_cartao.html' %}{% empty %}
+        <div class="cfi-cartao p-8 text-center text-sm sm:col-span-2" style="color: var(--cfi-suave)">{% if filtro.tipo or filtro.fonte or filtro.secao or filtro.q %}Nada com esse filtro.{% else %}Ainda sem novidades. Elas aparecem aqui depois da leitura do Conteúdos Vivo e do Trade Marketing.{% endif %}</div>
+        {% endfor %}
+    </div>
+
+    {% if pagina.has_other_pages %}
+    <nav class="flex items-center justify-center gap-2 mt-4 text-sm" aria-label="Páginas">
+        {% if pagina.has_previous %}<a class="cfi-btn" href="?pagina={{ pagina.previous_page_number }}{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Anteriores</a>{% endif %}
+        <span style="color: var(--cfi-suave)">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        {% if pagina.has_next %}<a class="cfi-btn" href="?pagina={{ pagina.next_page_number }}{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Mais antigas</a>{% endif %}
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}
