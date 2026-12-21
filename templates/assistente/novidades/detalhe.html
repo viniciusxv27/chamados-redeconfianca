@@ -2,6 +2,11 @@
 {% block title %}{{ n.titulo }} · Novidades{% endblock %}
 
 {% block content %}
+{% comment %}
+A página de um conteúdo (espelho da fonte): capa, quem publicou e quando, vigência, tags, o texto inteiro com as
+imagens, os anexos e, no Trade Marketing, o arquivo na tela. "esp" vem de views_robo.espelho_para_tela, já no recorte
+de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só em texto, sem a frase).
+{% endcomment %}
 {% include 'assistente/conhecimento/_estilo.html' %}
 {% include 'assistente/novidades/_blog_estilo.html' %}
 <div class="cfi nv-blog max-w-6xl mx-auto px-3 sm:px-5 py-4">
@@ -16,34 +21,108 @@
         </div>
         <div class="p-4 sm:p-6">
         <p class="nv-meta">
-            <span class="nv-selo {{ n.cor }}">{{ n.get_tipo_display }}</span>
+            {% if n.selo %}<span class="nv-selo {{ n.cor }}">{{ n.selo }}</span>{% endif %}
             {% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
-            <span>{{ n.secao|default:n.fonte_rotulo }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span><span aria-hidden="true">·</span><span>publicada no feed em {{ n.publicada_em|date:"d/m/Y H:i" }}</span>
+            {% if esp.informe %}<span class="nv-selo nv-atualizado">Informe comercial</span>{% endif %}
+            <span>{{ item.secao|default:n.fonte_rotulo }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span>
+            {% if esp.canal %}<span aria-hidden="true">·</span><span>{{ esp.canal }}</span>{% endif %}
+            {% if esp.territorio %}<span aria-hidden="true">·</span><span>{{ esp.territorio }}</span>{% endif %}
         </p>
         <h1 class="cfi-pergunta mt-2">{{ n.titulo }}</h1>
+        <p id="nvAutoria" class="nv-autoria">
+            <i class="far fa-calendar" aria-hidden="true"></i>
+            {% if item.publicado_em %}Publicado em <b>{{ item.publicado_em|date:"d/m/Y" }}</b>{% if esp.hora %} às <b>{{ esp.hora }}</b>{% endif %}{% else %}Lido pela primeira vez em <b>{{ item.primeira_vez_em|date:"d/m/Y" }}</b>{% endif %}{% if esp.autor %} · por <b>{{ esp.autor }}</b>{% endif %}
+        </p>
+        {% if esp.tags %}<p class="nv-tags" aria-label="Tags">{% for tag in esp.tags %}<span class="nv-tag">#{{ tag }}</span>{% endfor %}</p>{% endif %}
         <dl class="grid sm:grid-cols-3 gap-3 mt-4 text-sm">
             <div class="rb-dado">Vigência<b>{% if item.vigencia_inicio or item.vigencia_fim %}{% if item.vigencia_inicio %}de {{ item.vigencia_inicio|date:"d/m/Y" }} {% endif %}{% if item.vigencia_fim %}até {{ item.vigencia_fim|date:"d/m/Y" }}{% endif %}{% elif item.vigencia_texto %}{{ item.vigencia_texto }}{% else %}sem data{% endif %}</b></div>
-            <div class="rb-dado">Publicado na fonte<b>{{ item.publicado_em|date:"d/m/Y"|default:"—" }}</b></div>
-            <div class="rb-dado">Situação<b>{% if item.vigente is False %}Encerrado{% elif item.substituido %}Substituído por versão nova{% else %}Valendo{% endif %}</b></div>
+            <div class="rb-dado">{% if esp.expira_em %}Expira em<b>{{ esp.expira_em|date:"d/m/Y" }}</b>{% else %}Visto na fonte<b>{{ item.visto_em|date:"d/m/Y H:i" }}</b>{% endif %}</div>
+            <div class="rb-dado">Situação<b>{% if item.vigente is False %}Encerrado{% elif item.substituido %}Substituído por versão nova{% elif item.vigencia_inicio and n.selo == 'Futuro' %}Começa em {{ item.vigencia_inicio|date:"d/m/Y" }}{% else %}Valendo{% endif %}</b></div>
         </dl>
+        {% if esp.leitura_obrigatoria %}
+        <p class="nv-obrigatoria mt-3"><i class="fas fa-circle-exclamation" aria-hidden="true"></i>Leitura obrigatória{% if esp.prazo_leitura %} até <b>{{ esp.prazo_leitura|date:"d/m/Y" }}</b>{% endif %}</p>
+        {% endif %}
         {% if n.texto_mudou %}
         <section class="mt-5" aria-labelledby="nvMudou">
             <h2 id="nvMudou" class="cfi-olho">{% if n.tipo == 'ATUALIZADO' %}O que mudou{% else %}Situação{% endif %}</h2>
             <div class="cfi-resposta cfi-texto mt-2">{{ n.texto_mudou }}</div>
         </section>
         {% endif %}
-        {% if n.texto_resumo %}
-        <section class="mt-5" aria-labelledby="nvResumo">
-            <h2 id="nvResumo" class="cfi-olho">Resumo</h2>
-            <p class="cfi-texto mt-2">{{ n.texto_resumo }}</p>
-        </section>
+
+        {% if esp.modo == 'html' %}
+        <div id="nvMateria" class="nv-materia mt-5">{{ esp.html }}</div>
+        {% elif esp.modo == 'texto' and esp.texto %}
+        <div id="nvMateria" class="nv-materia nv-materia-texto mt-5">{{ esp.texto|urlize|linebreaks }}</div>
+        {% elif n.texto_resumo %}
+        <div id="nvMateria" class="nv-materia mt-5"><p>{{ n.texto_resumo }}</p></div>
         {% endif %}
+        {% if item.so_metadados %}<p class="text-xs mt-3" style="color: var(--cfi-suave)"><i class="fas fa-circle-info mr-1"></i>A publicação pede para não baixar o material: o robô guarda só o título, o resumo e o link.</p>{% endif %}
+
+        {% if esp.arquivo %}{% with a=esp.arquivo %}
+        <section id="nvArquivo" class="nv-arquivo mt-5" aria-label="Arquivo do material">
+            {% if a.imagem %}
+            <a href="{{ a.url_ver }}" target="_blank" rel="noopener" title="Abrir em tamanho real"><img src="{{ a.url_ver }}" alt="{{ n.titulo }}" class="nv-arquivo-img" decoding="async"></a>
+            {% elif a.pdf %}
+            <div class="nv-pdf" data-com-pdf="{{ a.url_ver }}">
+                <div class="nv-pdf-cab"><i class="fas fa-file-pdf" aria-hidden="true"></i><span class="flex-1 min-w-0 truncate">{{ a.nome }}</span><span class="text-xs" data-pdf-contagem></span></div>
+                <div class="nv-pdf-paginas" data-pdf-paginas><div class="py-10 text-sm" style="color: var(--cfi-suave)" data-pdf-carregando><i class="fas fa-spinner fa-spin mr-1"></i>Carregando o PDF…</div></div>
+                <div class="hidden p-6 text-center text-sm" data-pdf-falha>Não deu para mostrar o PDF aqui. <a href="{{ a.url }}" class="cfi-link">Baixar o PDF</a></div>
+            </div>
+            {% endif %}
+            {% if esp.galeria %}
+            <div class="nv-galeria mt-3">{% for g in esp.galeria %}<a href="{{ g }}" target="_blank" rel="noopener"><img src="{{ g }}" alt="Imagem {{ forloop.counter }} do pacote" loading="lazy" decoding="async"></a>{% endfor %}</div>
+            {% endif %}
+            {% if esp.zip %}
+            <details class="nv-texto-arquivo mt-3"{% if not esp.galeria %} open{% endif %}><summary><i class="fas fa-file-zipper mr-1" aria-hidden="true"></i>O que tem no pacote ({{ esp.zip|length }})</summary>
+                <ul class="nv-zip">{% for nome in esp.zip %}<li>{{ nome }}</li>{% endfor %}</ul>
+            </details>
+            {% endif %}
+            <p class="flex flex-wrap items-center gap-2 mt-3">
+                <a href="{{ a.url }}" class="cfi-btn cfi-btn-forte"><i class="fas fa-download"></i>Baixar {{ a.nome }}</a>
+                <span class="text-xs" style="color: var(--cfi-suave)">{{ a.tamanho }}</span>
+            </p>
+        </section><!-- /nvArquivo -->
+        {% endwith %}{% endif %}
+
+        {% for t in esp.textos %}
+        <details class="nv-texto-arquivo mt-3"{% if not esp.arquivo.pdf and not esp.arquivo.imagem and esp.modo != 'html' and not esp.texto %} open{% endif %}>
+            <summary><i class="fas fa-align-left mr-1" aria-hidden="true"></i>{{ t.nome }}</summary>
+            <div class="nv-materia nv-materia-texto">{{ t.texto|urlize|linebreaks }}</div>
+        </details>
+        {% endfor %}
+
+        {% if esp.anexos %}
+        <section id="nvAnexos" class="mt-5" aria-labelledby="nvAnexosH">
+            <h2 id="nvAnexosH" class="cfi-olho">Anexos ({{ esp.anexos|length }})</h2>
+            <ul class="nv-anexos mt-2">
+                {% for a in esp.anexos %}
+                <li class="nv-anexo">
+                    <div class="nv-anexo-linha">
+                        <i class="fas {{ a.icone }}" aria-hidden="true"></i>
+                        <span class="nv-anexo-nome"><b>{{ a.nome }}</b><small>{{ a.tamanho }}</small></span>
+                        {% if a.pdf or a.imagem %}<a href="{{ a.url_ver }}" target="_blank" rel="noopener" class="cfi-btn" style="padding: .35rem .7rem"><i class="fas fa-eye"></i>Abrir</a>{% endif %}
+                        <a href="{{ a.url }}" class="cfi-btn" style="padding: .35rem .7rem"><i class="fas fa-download"></i>Baixar</a>
+                    </div>
+                    {% if a.pdf %}
+                    <details class="nv-anexo-ver"{% if forloop.first %} open{% endif %}><summary>Ver aqui</summary>
+                        <div class="nv-pdf" data-com-pdf="{{ a.url_ver }}">
+                            <div class="nv-pdf-cab"><i class="fas fa-file-pdf" aria-hidden="true"></i><span class="flex-1 min-w-0 truncate">{{ a.nome }}</span><span class="text-xs" data-pdf-contagem></span></div>
+                            <div class="nv-pdf-paginas" data-pdf-paginas><div class="py-10 text-sm" style="color: var(--cfi-suave)" data-pdf-carregando><i class="fas fa-spinner fa-spin mr-1"></i>Carregando o PDF…</div></div>
+                            <div class="hidden p-6 text-center text-sm" data-pdf-falha>Não deu para mostrar o PDF aqui. <a href="{{ a.url }}" class="cfi-link">Baixar o PDF</a></div>
+                        </div>
+                    </details>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </section><!-- /nvAnexos -->
+        {% endif %}
+
         <div class="flex flex-wrap gap-2 mt-6">
             <a href="{% url 'assistente:conhecimento' %}?q={{ pergunta|urlencode }}" class="cfi-btn cfi-btn-forte"><i class="fas fa-wand-magic-sparkles"></i>Perguntar ao assistente</a>
-            {% if item.link %}<a href="{{ item.link }}" target="_blank" rel="noopener" class="cfi-btn"><i class="fas fa-arrow-up-right-from-square"></i>Abrir no {{ n.fonte_rotulo }}</a>{% endif %}
             {% if documento %}<a href="{% url 'assistente:conhecimento_documento' documento %}" class="cfi-btn"><i class="fas fa-folder-open"></i>Ver no acervo</a>{% endif %}
+            {% if item.link %}<a href="{{ item.link }}" target="_blank" rel="noopener" class="cfi-btn"><i class="fas fa-arrow-up-right-from-square"></i>Ver no {{ n.fonte_rotulo }}</a>{% endif %}
         </div>
-        {% if item.so_metadados %}<p class="text-xs mt-3" style="color: var(--cfi-suave)"><i class="fas fa-circle-info mr-1"></i>A publicação pede para não baixar o material: o robô guarda só o título, o resumo e o link.</p>{% endif %}
         </div>
     </article>
     {% if outras %}
@@ -56,4 +135,5 @@
     {% include 'assistente/novidades/_lateral.html' %}
     </div>
 </div>
+{% if esp.tem_pdf %}{% include 'communications/_anexos_script.html' %}{% endif %}
 {% endblock %}

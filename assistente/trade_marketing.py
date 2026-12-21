@@ -8,10 +8,12 @@ do banco onde os materiais ficam (tabela ``materials``: título, categoria, terr
 e ``settings`` com o mural). O leitor faz o mesmo que a página: lê o HTML, acha esse endereço e lê as duas tabelas.
 Nada é gravado lá.
 
-"Somente as informações atualizadas": de cada material (mesma categoria, território e título sem datas) fica só o
-mais novo; os mais velhos viram "substituídos". "Vigência": a data final vem do título ("de 15/12 a 21/12",
-"até 31/12/2026", "Dezembro/2026") ou do texto do PDF ("Vigência: ..."); vencido sai da consulta e do feed.
-Material só de outro canal (Loja Própria, PAP...) não entra — a Rede é Revenda.
+"Somente as informações atualizadas": de cada material (mesma categoria, território e título sem datas) o mais novo é
+o atual; os mais velhos viram "substituídos" — a não ser que a vigência deles ainda esteja em dia (pedido de
+21/12/2026: "puxar tudo que tem no site que está vigente": a lâmina desta semana continua enquanto a da próxima ainda
+não começou). "Vigência": a data final vem do título ("de 15/12 a 21/12", "até 31/12/2026", "Dezembro/2026") ou do
+texto do PDF ("Vigência: ..."); vencido sai da consulta e do feed. Desde 21/12/2026 entram todos os canais (Revenda,
+Loja Própria, PAP...), cada um com o canal na tela.
 """
 import logging
 import re
@@ -166,6 +168,24 @@ def grupo_do_material(m):
     return (_sem_acento(m.get('category') or 'geral'), _sem_acento(m.get('territorio') or 'geral'), titulo)
 
 
+def pode_estar_valendo(m, hoje, atual=True):
+    """Antes de baixar o arquivo: vale (ou vai valer) pela data do título? Sem data, só o atual."""
+    publicado = data_de(m.get('date')) or data_de(m.get('created_at')) or hoje
+    _ini, fim, _achado = vigencia_do_texto(m.get('title') or '', publicado)
+    return fim >= hoje if fim else bool(atual)
+
+
+def nome_do_arquivo(m):
+    """O nome para baixar: o título do material com a extensão do arquivo."""
+    endereco = (m.get('fileurl') or m.get('fileUrl') or '').split('?')[0]
+    ultimo = endereco.rstrip('/').rsplit('/', 1)[-1]
+    ext = ultimo.rsplit('.', 1)[-1].lower() if '.' in ultimo else ''
+    if not re.fullmatch(r'[a-z0-9]{1,5}', ext):
+        ext = re.sub(r'[^a-z0-9]', '', (m.get('format') or '').lower())[:5]
+    titulo = re.sub(r'[\x00-\x1f\\/:*?"<>|]+', ' ', m.get('title') or 'material').strip()[:100] or 'material'
+    return f'{titulo}.{ext}' if ext else titulo
+
+
 def para_revenda(m):
     canal = _sem_acento(m.get('channel') or '')
     return not canal or 'revenda' in canal or 'todos' in canal
@@ -218,7 +238,7 @@ def dados_do_material(m, atual, texto_pdf='', hoje=None):
                                                   'canal': m.get('channel') or '', 'formato': m.get('format') or ''},
         'vigente': (fim >= hoje) if fim else None, 'vigencia_texto': achado[:160],
         'vigencia_inicio': ini, 'vigencia_fim': fim, 'publicado_em': publicado,
-        'substituido': not atual, 'so_metadados': False,
+        'substituido': not atual and not (fim and fim >= hoje), 'so_metadados': False,
     }
 
 

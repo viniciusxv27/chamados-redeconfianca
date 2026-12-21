@@ -432,6 +432,8 @@ class ItemConteudo(models.Model):
     link = models.CharField(max_length=500, blank=True, default='', verbose_name='Endereço (sem token)')
     resumo = models.TextField(blank=True, default='')
     conteudo = models.TextField(blank=True, default='', verbose_name='Texto lido (matéria e anexos)')
+    html = models.TextField(blank=True, default='', db_default='',
+                            verbose_name='Matéria em HTML limpo (o espelho em /assistente/novidades/)')
     extra = models.JSONField(default=dict, blank=True, verbose_name='Território, canal, formato...')
     vigente = models.BooleanField(null=True, blank=True)
     vigencia_texto = models.CharField(max_length=160, blank=True, default='')

@@ -99,9 +99,12 @@ def nov(titulo, secao, horas_atras, tipo=Novidade.NOVO, robo=None, destaque=Fals
         resumo=None):
     global n_item
     n_item += 1
+    quando = agora - timedelta(hours=horas_atras)
+    # desde o espelho (21/12/2026) a lista é de conteúdos: a ordem é a da publicação na fonte, e o encerrado sai
     item = ItemConteudo.objects.create(robo=robo or vivo, chave=f'zz/{n_item}', titulo=titulo, secao=secao,
                                        resumo=resumo or f'Resumo de {titulo}.', vigencia_fim=fim, restrito=restrita,
-                                       link=f'https://zz.invalid/{n_item}')
+                                       link=f'https://zz.invalid/{n_item}', primeira_vez_em=quando,
+                                       vigente=False if tipo == Novidade.ENCERRADO else None)
     return Novidade.objects.create(item=item, tipo=tipo, titulo=titulo, secao=secao, resumo=item.resumo,
                                    destaque=destaque, restrita=restrita, publicada_em=agora - timedelta(hours=horas_atras))
 
@@ -155,7 +158,8 @@ slides = re.findall(r'class="nv-slide[ "]', hero)
 t('com até 5 slides', 1 <= len(slides) <= 5, len(slides))
 t('o destaque vem primeiro', hero.find('Se Liga zz') > -1 and hero.find('Se Liga zz') < hero.find('Tech Ofertas zz'))
 t('a encerrada não vai para o carrossel', 'Campanha zz encerrada' not in hero)
-t('cada slide tem "Saiba mais" para a novidade', f'/assistente/novidades/{liga.pk}/' in hero and 'Saiba mais' in hero)
+t('cada slide tem "Saiba mais" para o conteúdo', f'/assistente/novidades/conteudo/{liga.item_id}/' in hero
+  and 'Saiba mais' in hero)
 t('setas e bolinhas do carrossel', 'nvHeroAnt' in hero and 'nvHeroProx' in hero and 'nv-ponto' in hero)
 t('o carrossel não roda sozinho para quem pediu menos movimento', 'prefers-reduced-motion' in html)
 
@@ -165,7 +169,7 @@ t('Aparelhos (a seção com mais novidades) vem primeiro',
   secoes.find('Aparelhos') > -1 and secoes.find('Aparelhos') < secoes.find('Ofertas Vigentes'))
 t('cada atalho filtra a seção', '?secao=Aparelhos' in secoes and '?secao=Ofertas%20Vigentes' in secoes)
 t('com a quantidade', re.search(r'Aparelhos.{0,200}?>5<', secoes, re.S) is not None)
-t('o consultor não conta a restrita', 'Fator zz' not in html and re.search(r'IC6 Bonifica.{0,200}?>1<', secoes, re.S))
+t('o consultor não conta a restrita (e a encerrada fica no filtro dela)', 'Fator zz' not in html and 'IC6' not in secoes)
 
 blocos = trecho(html, 'nvBlocos')
 t('blocos de matérias por assunto', 'nv-bloco' in blocos)
@@ -173,8 +177,8 @@ bl_ap = blocos[blocos.find('data-secao="Aparelhos"'):]
 bl_ap = bl_ap[:bl_ap.find('</section>')]
 t('o bloco de Aparelhos mostra 4 e tem "Ver todas"', bl_ap.count('class="nv-post') == 4 and 'Ver todas (5)' in bl_ap,
   bl_ap.count('class="nv-post'))
-t('o bloco mais recente vem antes', blocos.find('data-secao="IC6') < blocos.find('data-secao="Ofertas Vigentes"')
-  < blocos.find('data-secao="Aparelhos"'))
+t('o bloco mais recente vem antes', -1 < blocos.find('data-secao="Ofertas Vigentes"') < blocos.find('data-secao="Outros"')
+  < blocos.find('data-secao="Aparelhos"') and 'data-secao="IC6' not in blocos)
 t('cada matéria tem capa com a etiqueta da seção e o ícone', 'nv-capa' in bl_ap and 'nv-etiqueta' in bl_ap
   and 'fa-mobile-screen-button' in bl_ap)
 t('título e resumo na matéria', 'Aparelho zz 0' in bl_ap and 'Resumo de Aparelho zz 0.' in bl_ap)
@@ -182,7 +186,7 @@ t('título e resumo na matéria', 'Aparelho zz 0' in bl_ap and 'Resumo de Aparel
 lateral = trecho(html, 'nvLateral')
 t('lateral com "Mais recentes"', 'Mais recentes' in lateral)
 recentes = trecho(html, 'nvRecentes')
-ordem = [recentes.find(x) for x in ('Campanha zz encerrada', 'Tech Ofertas zz', 'Argumentário de Vivo TV zz')]
+ordem = [recentes.find(x) for x in ('Tech Ofertas zz', 'Argumentário de Vivo TV zz', 'Aparelho zz 0')]
 t('na ordem de publicação', -1 < ordem[0] < ordem[1] < ordem[2], ordem)
 t('no máximo 6', recentes.count('class="nv-recente') == 6, recentes.count('class="nv-recente'))
 acaba = trecho(html, 'nvAcaba')
@@ -205,8 +209,10 @@ t('o atalho da seção fica marcado', re.search(r'aria-current="page"[^>]*>\s*<i
                                               trecho(html, 'nvSecoes')) is not None)
 t('sem "Mais recentes" na lista filtrada', 'id="nvRecentes"' not in html)
 st, html = pagina(cv, '/assistente/novidades/?ver=todas')
-t('"todas" lista tudo o que o consultor pode ver', trecho(html, 'nvLista').count('class="nv-post') == 10,
+t('"todas" lista tudo o que está valendo para o consultor', trecho(html, 'nvLista').count('class="nv-post') == 9,
   trecho(html, 'nvLista').count('class="nv-post'))
+st, html = pagina(cv, '/assistente/novidades/?tipo=ENCERRADO')
+t('a encerrada aparece no filtro Encerrado', 'Campanha zz encerrada' in trecho(html, 'nvLista'))
 st, html = pagina(cv, '/assistente/novidades/?q=zz+Natal')
 t('a busca acha pelo título', 'Tech Ofertas zz Natal' in trecho(html, 'nvLista')
   and 'Aparelho zz 1' not in trecho(html, 'nvLista'))

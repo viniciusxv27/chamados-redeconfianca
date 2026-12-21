@@ -386,10 +386,15 @@ t('o texto do PDF anexo entra no conteúdo', 'Bonus de 5GB na portabilidade' in 
 t('o link do anexo fica sem token', all('token' not in a and 'expires' not in a for a in ic1.extra.get('anexos', []))
   and ic1.extra.get('anexos'), ic1.extra)
 t('nada de token no que foi guardado', 'abc123' not in ic1.conteudo and 'abc123' not in json.dumps(ic1.extra))
+t('a matéria fica inteira em HTML (espelho), sem token', 'Portabilidade de outra operadora' in ic1.html
+  and 'abc123' not in ic1.html and '<p>' in ic1.html, ic1.html[:200])
+t('com o anexo guardado e ligado ao texto', len(ic1.extra.get('arquivos') or []) == 1
+  and f'data-anexo="{ic1.extra["arquivos"][0]["sha"]}"' in ic1.html, ic1.extra.get('arquivos'))
 t('a vigência da matéria é lida', (ic1.vigencia_inicio, ic1.vigencia_fim) == (date(2026, 12, 1), date(2026, 12, 31)))
 pop_fid = itens['pop-guia-de-fidelidade-e-movimentacoes']
 t('POP que diz para não baixar fica só com título e link (anexo não baixado)', pop_fid.so_metadados
   and not any('pop.pdf' in u for u in portal.baixados), portal.baixados)
+t('e sem o HTML', pop_fid.html == '' and not pop_fid.extra.get('arquivos'))
 t('IC6 (bonificação) e fala de fator ficam restritas', itens['ic6-campanha-dezembro'].restrito and not ic1.restrito)
 t('oferta vencida fica fora da vigência', itens['oferta-antiga'].vigente is False)
 fontes = {f.caminho: f for f in FonteConhecimento.objects.filter(tipo=FonteConhecimento.VIVO)}
@@ -620,7 +625,9 @@ mats = {i.chave: i for i in ItemConteudo.objects.filter(robo=trade)}
 t('a leitura do Trade Marketing termina', vt and vt.situacao == VarreduraConteudo.OK, vt and vt.detalhe)
 t('a chave pública vem da própria página (nada fixo no código)', ptm.cabecalhos
   and ptm.cabecalhos[0].get('apikey') == CHAVE_PUBLICA)
-t('material só de PAP não entra (a Rede é Revenda)', 'material/13' not in mats, sorted(mats))
+# 21/12/2026: "puxar tudo que tem no site que está vigente" — entram todos os canais, cada um com o canal na tela
+t('material de PAP também entra, com o canal', 'material/13' in mats and mats['material/13'].extra.get('canal') == 'PAP',
+  sorted(mats))
 t('da mesma lâmina fica só a mais nova', not mats['material/11'].substituido and mats['material/10'].substituido)
 t('a substituída sai da busca', not mats['material/10'].fonte_conhecimento.ativa)
 t('a vigência vem do título', (mats['material/11'].vigencia_inicio, mats['material/11'].vigencia_fim)

@@ -46,7 +46,7 @@ from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
-from . import conteudos_vivo as cv, trade_marketing as tmk
+from . import conteudos_vivo as cv, espelho as esp, trade_marketing as tmk
 from .colaborador import normalizar
 from .conhecimento_acervo import _pedacos
 from .conhecimento_busca import GENERICAS, Indice, tokens
@@ -66,7 +66,11 @@ TRAVA_VENCE = timedelta(hours=3)
 DIAS_DE_NOVIDADE = 7
 FALTAS_PARA_ENCERRAR = 2
 RELER_DEPOIS = timedelta(hours=20)       # matéria sem sinal de mudança na lista é relida uma vez por dia
-MAX_PDFS_TRADE = 40
+MAX_ARQUIVOS_TRADE = 60          # arquivos do Trade baixados por leitura (o resto vem na próxima)
+MAX_MIDIAS_LEITURA = 800        # imagens do texto das matérias por leitura do Conteúdos Vivo
+MAX_MIDIAS_ITEM = 30
+MAX_ANEXOS_ITEM = 10            # anexos guardados por matéria
+FALHAS_DE_MIDIA = 3             # imagem que falhou 3 vezes no mesmo endereço é deixada de lado
 # Capas (21/12/2026, "puxar as imagens"): baixadas, reduzidas para JPEG e guardadas no armazenamento do portal pelo
 # conteúdo (o mesmo arquivo não sobe duas vezes). O endereço da fonte fica sem token em extra['imagem_origem'];
 # a capa só é baixada de novo se ele mudar. Três falhas seguidas no mesmo endereço = desiste até ele mudar
@@ -426,17 +430,14 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
         chave = f'{d["cat"]}/post/{slug}'[:255]
         item = existentes.get(chave)
         d['chave'], d['assinatura_lista'] = chave, _assinatura_da_lista(d['lista'])
-        if item is None:
-            fila.append((0, 0, slug))
-        elif item.faltas >= FALTAS_PARA_ENCERRAR or (item.extra or {}).get('lista') != d['assinatura_lista']:
-            fila.append((1, 0, slug))
-        elif item.lido_em is None or item.lido_em <= corte:
-            fila.append((2, item.lido_em.timestamp() if item.lido_em else 0, slug))
-        else:
+        prioridade = _prioridade_de_leitura(item, d['assinatura_lista'], corte)
+        if prioridade is None:
             vistos.append(chave)
+        else:
+            fila.append(prioridade + (slug,))
     fila.sort()
     a_ler, sobra = fila[:cv.MAX_DETALHES], fila[cv.MAX_DETALHES:]
-    sumidas = set()
+    sumidas, orcamento = set(), Orcamento()
     for n, (_p, _t, slug) in enumerate(a_ler, 1):
         d = listados[slug]
         if n % 10 == 1:
@@ -451,7 +452,9 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
             if d.get('so_rota'):
                 sumidas.add(d['chave'])
             continue
-        dados = _dados_vivo(leitor, r, m, d, slug)
+        anterior = existentes.get(d['chave'])
+        dados = _dados_vivo(leitor, r, m, d, slug, anterior=dict(anterior.extra or {}) if anterior else {},
+                            orcamento=orcamento)
         estado = registrar(r, v, dados, baseline, hoje)
         v.lidos += 1
         v.novos += estado == 'novo'
@@ -461,6 +464,8 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
     _puxar_imagens_vivo(leitor, r, v, listados)
     if sobra:
         v.detalhe += f' {len(sobra)} matéria(s) ficaram para a próxima leitura.'
+    if orcamento.faltou:
+        v.detalhe += ' Algumas imagens das matérias ficaram para a próxima leitura.'
     if lista_completa:
         presentes = {d['chave'] for d in listados.values()} - sumidas
         _marcar_ausentes(r, v, presentes, baseline)
@@ -474,13 +479,63 @@ def _sem_segredo(texto):
     return _URL_NO_TEXTO.sub(lambda m: cv.sem_token(m.group(0)), texto or '')
 
 
-def _dados_vivo(leitor, r, m, d, slug):
+class Orcamento:
+    """O que ainda pode ser baixado nesta leitura (imagens do texto das matérias)."""
+
+    def __init__(self, imagens=None):
+        self.imagens = MAX_MIDIAS_LEITURA if imagens is None else imagens
+        self.faltou = False
+
+
+def _prioridade_de_leitura(item, assinatura_lista, corte):
+    """(prioridade, quando) para ler a matéria inteira nesta leitura, ou None (não precisa)."""
+    if item is None:
+        return (0, 0)
+    extra = item.extra or {}
+    if item.faltas >= FALTAS_PARA_ENCERRAR or extra.get('lista') != assinatura_lista:
+        return (1, 0)
+    if item.lido_em is None or item.lido_em <= corte:
+        return (2, item.lido_em.timestamp() if item.lido_em else 0)
+    if not item.so_metadados and extra.get('espelho') != esp.VERSAO:
+        return (2, 0)                 # falta o espelho (texto, imagens, anexos): relê antes dos outros
+    return None
+
+
+def _data_iso(valor):
+    data = cv.data_de(valor)
+    return data.isoformat() if data else ''
+
+
+def _verdade(valor):
+    return str(valor).strip().lower() in ('1', 'true', 's', 'sim', 'y')
+
+
+def _metadados_vivo(m):
+    """O que a página da matéria mostra além do texto (vem só na consulta completa)."""
+    hora = re.match(r'\s*(\d{1,2}):(\d{2})', str(m.get('hora_publicacao') or ''))
+    tags = []
+    for x in m.get('tags') or []:
+        nome = (x.get('descricao') or x.get('tag') or '').strip() if isinstance(x, dict) else ''
+        if nome and nome not in tags:
+            tags.append(nome[:60])
+    autor = m.get('user') or m.get('publicadoPor') or {}
+    return {'autor': ((autor.get('nome') or autor.get('us_nome') or '') if isinstance(autor, dict) else '').strip()[:120],
+            'tags': tags[:20], 'hora': f'{int(hora.group(1)):02d}:{hora.group(2)}' if hora else '',
+            'expira_em': _data_iso(m.get('dataExpiracao') or m.get('data_expiracao')),
+            'informe_comercial': _verdade(m.get('informe') or m.get('informe_comercial')),
+            'leitura_obrigatoria': _verdade(m.get('leitura_obrigatoria')),
+            'prazo_leitura': _data_iso(m.get('prazo_leitura'))}
+
+
+def _dados_vivo(leitor, r, m, d, slug, anterior=None, orcamento=None):
+    anterior, orcamento = anterior or {}, orcamento or Orcamento()
     titulo = (m.get('titulo') or d['lista'].get('titulo') or slug).strip()
     texto, links = cv.texto_do_html(m.get('conteudo') or '')
     texto = _sem_segredo(texto)
     resumo = _sem_segredo(cv.texto_do_html(m.get('resumo') or '')[0])
     so_metadados = cv.pede_sem_download(texto)
-    anexos, textos = [], []
+    anexos, textos, arquivos = [], [], []
+    guardados = {a.get('origem'): a for a in anterior.get('arquivos') or [] if isinstance(a, dict)}
     for _tag, alvo in links:
         if not cv.e_anexo(alvo):
             continue
@@ -488,11 +543,19 @@ def _dados_vivo(leitor, r, m, d, slug):
         if limpo in anexos:
             continue
         anexos.append(limpo)
-        if so_metadados or len(textos) >= 5:
+        if so_metadados:
             continue
-        lido = cv.texto_do_pdf(leitor.anexo(alvo))
-        if lido:
-            textos.append((limpo.rsplit('/', 1)[-1].split('?')[0], _sem_segredo(lido)))
+        ler_texto, ja = len(textos) < 5, guardados.get(limpo)
+        cabe = len(arquivos) < MAX_ANEXOS_ITEM
+        dados = leitor.anexo(alvo) if (ler_texto or (cabe and not ja)) else None
+        if ler_texto:
+            lido = cv.texto_do_pdf(dados)
+            if lido:
+                textos.append((limpo.rsplit('/', 1)[-1].split('?')[0], _sem_segredo(lido)))
+        if cabe:
+            guardado = esp.guardar_arquivo(dados, esp.nome_do_endereco(limpo)) if dados else ja
+            if guardado:
+                arquivos.append(dict(guardado, origem=limpo))
     secao = cv.secao_de(d['nome'], d['cat'], titulo)
     vigencia = str(m.get('vigencia') or '').strip()
     inicio, fim = cv.vigencia_de(vigencia)
@@ -509,11 +572,57 @@ def _dados_vivo(leitor, r, m, d, slug):
             '(A publicação pede para não baixar o material: aqui ficam só o título, o resumo e o link.)'
     else:
         corpo = '\n\n'.join([texto] + [f'### Anexo {nome}\n{t}' for nome, t in textos]).strip()
+    extra = {'anexos': anexos, 'lista': d['assinatura_lista'], **_metadados_vivo(m)}
+    html = ''
+    if not so_metadados:
+        html, espelho = _espelho_vivo(leitor, r, m, anterior, orcamento, arquivos)
+        extra.update(espelho)
     return {'chave': d['chave'], 'titulo': titulo[:300], 'secao': secao, 'categoria': d['nome'][:200], 'link': link,
-            'resumo': (resumo or texto)[:600], 'conteudo': '\n'.join(cabeca) + '\n\n' + corpo,
-            'extra': {'anexos': anexos, 'lista': d['assinatura_lista']},
+            'resumo': (resumo or texto)[:600], 'conteudo': '\n'.join(cabeca) + '\n\n' + corpo, 'html': html,
+            'extra': extra,
             'vigente': cv.vigente_de(m.get('vigente')), 'vigencia_texto': vigencia[:160], 'vigencia_inicio': inicio,
             'vigencia_fim': fim, 'publicado_em': publicado, 'substituido': False, 'so_metadados': so_metadados}
+
+
+def _espelho_vivo(leitor, r, m, anterior, orcamento, arquivos):
+    """(html, extra) da matéria: o HTML limpo, as imagens do texto guardadas e os anexos ligados à cópia."""
+    antigas, falhas_antigas = dict(anterior.get('midias') or {}), dict(anterior.get('midias_falhas') or {})
+    midias, falhas, situacao = {}, {}, {'faltou': False}
+    por_origem = {a['origem']: a['sha'] for a in arquivos}
+
+    def imagem(url):
+        origem = cv.sem_token(url)
+        if origem in midias:
+            return midias[origem]
+        if origem in antigas:
+            midias[origem] = antigas[origem]
+            return midias[origem]
+        if int(falhas_antigas.get(origem) or 0) >= FALHAS_DE_MIDIA:
+            falhas[origem] = falhas_antigas[origem]
+            return None
+        if len(midias) >= MAX_MIDIAS_ITEM:
+            return None
+        if orcamento.imagens <= 0:
+            situacao['faltou'] = orcamento.faltou = True
+            return None
+        orcamento.imagens -= 1
+        try:
+            caminho = guardar_imagem(leitor.imagem(url), largura=1400)
+        except Exception as exc:  # noqa: BLE001 — imagem que não veio não derruba a matéria
+            logger.info('Robô de conteúdos: imagem do texto falhou: %s', exc)
+            caminho = None
+        if caminho:
+            midias[origem] = caminho.rsplit('/', 1)[-1].split('.')[0]
+            return midias[origem]
+        falhas[origem] = int(falhas_antigas.get(origem) or 0) + 1
+        if falhas[origem] < FALHAS_DE_MIDIA:
+            situacao['faltou'] = True
+        return None
+
+    html = esp.limpar_html(m.get('conteudo') or '', cv.base_do_portal(r.url), imagem=imagem,
+                           anexo=lambda url: por_origem.get(cv.sem_token(url)), filtro=_sem_segredo)
+    return html, {'midias': midias, 'midias_falhas': falhas, 'arquivos': arquivos,
+                  'espelho': 0 if situacao['faltou'] or (m.get('conteudo') and not html) else esp.VERSAO}
 
 
 def _marcar_ausentes(r, v, presentes, baseline):
@@ -531,43 +640,92 @@ def _marcar_ausentes(r, v, presentes, baseline):
 # Trade Marketing
 # ---------------------------------------------------------------------------
 def _ler_trade(r, v, http, hoje):
+    """Todos os materiais (todos os canais) e o mural; o arquivo de cada um que vale é guardado aos poucos."""
     _progresso(v, 'Lendo os materiais do Trade Marketing')
     dados = tmk.ler(r.url, http=http)
-    materiais = [m for m in dados['materiais'] if tmk.para_revenda(m)]
+    materiais = list(dados['materiais'])
     if not materiais and r.itens.exists():
         v.detalhe += ' O Trade Marketing devolveu a lista vazia: nada foi dado como removido.'
         return False
     atuais = tmk.materiais_atuais(materiais)
     existentes = {i.chave: i for i in r.itens.all()}
     baseline = not existentes
-    pdfs = 0
+    baixados, faltaram = 0, 0
     for m in materiais:
         chave = f'material/{tmk._id(m)}'
         item = existentes.get(chave)
+        endereco = m.get('fileurl') or m.get('fileUrl') or ''
+        origem = cv.sem_token(endereco)
         assinatura_lista = _assinatura_da_lista({'titulo': m.get('title'), 'resumo': m.get('category'),
                                                  'vigente': m.get('channel'), 'vigencia': m.get('territorio'),
-                                                 'data_publicacao': [m.get('date'), cv.sem_token(m.get('fileurl') or '')]})
-        texto_pdf = ''
+                                                 'data_publicacao': [m.get('date'), origem]})
+        antes = dict(item.extra or {}) if item is not None else {}
+        mesma_lista = item is not None and antes.get('lista') == assinatura_lista
+        texto_antigo = (item.conteudo.split(tmk.MARCA_PDF + '\n', 1)[1]
+                        if item is not None and tmk.MARCA_PDF in item.conteudo else '')
+        arquivo = antes.get('arquivo') if (antes.get('arquivo') or {}).get('origem') == origem else None
+        tentativas = antes.get('arquivo_tentativas') if (antes.get('arquivo_tentativas') or {}).get('origem') == origem \
+            else {'origem': origem, 'n': 0}
+        espelho = {k: antes[k] for k in ('zip', 'galeria') if arquivo and k in antes}
+        texto, conteudo_arquivo = (texto_antigo if mesma_lista else ''), None
         atual = atuais.get(tmk._id(m), True)
-        if item is not None and (item.extra or {}).get('lista') == assinatura_lista:
-            texto_pdf = item.conteudo.split(tmk.MARCA_PDF + '\n', 1)[1] if tmk.MARCA_PDF in item.conteudo else ''
-        elif atual and pdfs < MAX_PDFS_TRADE:
-            pdfs += 1
-            texto_pdf = _sem_segredo(tmk.baixar_pdf(http, m.get('fileurl') or m.get('fileUrl') or ''))
-        d = tmk.dados_do_material(m, atual, texto_pdf, hoje)
-        d['extra']['lista'] = assinatura_lista
+        precisa = endereco and not arquivo and tentativas['n'] < 3 and tmk.pode_estar_valendo(m, hoje, atual)
+        if precisa and baixados < MAX_ARQUIVOS_TRADE:
+            baixados += 1
+            conteudo_arquivo = tmk.baixar_arquivo(http, endereco)
+            nome = tmk.nome_do_arquivo(m)
+            arquivo = esp.guardar_arquivo(conteudo_arquivo, nome) if conteudo_arquivo else None
+            if arquivo:
+                arquivo['origem'] = origem
+                texto = _sem_segredo(esp.texto_do_arquivo(nome, conteudo_arquivo))
+                espelho = _espelho_do_zip(conteudo_arquivo) if arquivo['tipo'] == 'zip' else {}
+            else:
+                tentativas = {'origem': origem, 'n': tentativas['n'] + 1}
+        elif precisa:
+            faltaram += 1
+        d = tmk.dados_do_material(m, atual, texto, hoje)
+        d['extra'].update({'lista': assinatura_lista, 'arquivo': arquivo, 'arquivo_tentativas': tentativas,
+                           'zip': espelho.get('zip'), 'galeria': espelho.get('galeria')})
+        # a 1ª vez que o arquivo é lido o texto cresce, mas o material é o mesmo: não vira "Atualizado"
+        d['sem_aviso'] = bool(item is not None and mesma_lista and conteudo_arquivo and not antes.get('arquivo'))
         estado = registrar(r, v, d, baseline, hoje)
         v.lidos += 1
         v.novos += estado == 'novo'
         v.alterados += estado == 'alterado'
+        if conteudo_arquivo and arquivo and arquivo['tipo'] in ('imagem', 'pdf'):
+            _capa_do_material(r, chave, origem, arquivo['tipo'], conteudo_arquivo)
+    if faltaram:
+        v.detalhe += f' {faltaram} arquivo(s) do Trade ficaram para a próxima leitura.'
     if dados.get('mural'):
         estado = registrar(r, v, tmk.dados_do_mural(dados['mural']), baseline, hoje)
         v.novos += estado == 'novo'
         v.alterados += estado == 'alterado'
-    _puxar_capas_trade(r, v, http, materiais, atuais)
     vistos = {f'material/{tmk._id(m)}' for m in materiais} | ({'mural'} if dados.get('mural') else set())
     _marcar_ausentes(r, v, vistos, baseline)
     return True
+
+
+def _espelho_do_zip(dados):
+    """A lista do que tem no ZIP e as imagens de dentro (guardadas como as do texto)."""
+    galeria = []
+    for img in esp.imagens_do_zip(dados):
+        caminho = guardar_imagem(img, largura=1400)
+        sha = caminho.rsplit('/', 1)[-1].split('.')[0] if caminho else ''
+        if sha and sha not in galeria:
+            galeria.append(sha)
+    return {'zip': esp.nomes_do_zip(dados), 'galeria': galeria}
+
+
+def _capa_do_material(r, chave, origem, tipo, dados):
+    """A capa sai do arquivo que acabou de ser baixado (sem baixar de novo)."""
+    item = ItemConteudo.objects.filter(robo=r, chave=chave).only('id', 'extra').first()
+    if item is None or not _precisa_de_capa(item.extra or {}, origem):
+        return
+    try:
+        _gravar_capa(item, item.extra or {}, origem,
+                     guardar_imagem(primeira_pagina_do_pdf(dados) if tipo == 'pdf' else dados))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning('Robô de conteúdos: capa do material %s falhou: %s', chave, exc)
 
 
 # ---------------------------------------------------------------------------
@@ -740,6 +898,7 @@ def registrar(r, v, dados, baseline, hoje):
     if estado == 'encerrado':
         d['vigente'] = False
     campos = {k: d.get(k) for k in CAMPOS}
+    campos['html'] = d.get('html') or ''
     campos['restrito'] = _e_restrito(d)
     assinatura = _assinatura(d)
     item = ItemConteudo.objects.filter(robo=r, chave=d['chave']).first()
@@ -771,7 +930,7 @@ def registrar(r, v, dados, baseline, hoje):
         fim = f' em {item.vigencia_fim:%d/%m/%Y}' if item.vigencia_fim else ''
         _novidade(item, Novidade.ENCERRADO, v, f'A vigência terminou{fim}.')
         v.encerrados += 1
-    elif mudou and estado != 'encerrado':
+    elif mudou and estado != 'encerrado' and not d.get('sem_aviso'):
         _novidade(item, Novidade.ATUALIZADO, v, diferenca(antes['texto'], item.conteudo))
     return 'alterado' if mudou else 'igual'
 

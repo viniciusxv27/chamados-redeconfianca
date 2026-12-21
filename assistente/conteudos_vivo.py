@@ -268,6 +268,13 @@ Q_LISTA_IMAGEM = Q_LISTA.replace('data { id titulo slug resumo ',
 Q_MATERIA = ('query Materia($modulo: String!, $canal: Int, $slug: String, $uf: [String]) { noticias(modulo: $modulo, '
              'canal: $canal, slug: $slug, uf: $uf, ativo: "1") { data { id titulo slug resumo vigente vigencia '
              'data_publicacao conteudo categoria { descricao: categoria slug } } } }')
+# A matéria com o que a página dela mostra (os mesmos campos e apelidos do portal: expira, hora, quem publicou, tags,
+# leitura obrigatória). Se a API recusar, volta para a Q_MATERIA e segue.
+Q_MATERIA_COMPLETA = Q_MATERIA.replace(
+    'conteudo categoria { descricao: categoria slug } } } }',
+    'conteudo categoria { descricao: categoria slug } dataExpiracao: data_expiracao hora_publicacao '
+    'informe: informe_comercial leitura_obrigatoria prazo_leitura dias_restantes user: publicadoPor { nome: us_nome } '
+    'tags { descricao: tag slug } } } }')
 
 _RECUSA = re.compile(r'senha|inv[áa]lid|incorret|bloquead|n[ãa]o autorizad|n[ãa]o encontrad|inexistente|inativ|'
                      r'expirad|sem permiss|negad|perfil', re.IGNORECASE)
@@ -293,6 +300,7 @@ class Leitor:
         self.espera, self.tentativas = espera, max(1, int(tentativas))
         self.token = self.modulo = ''
         self.com_imagem = True          # vira False se a API recusar a lista com imagem
+        self.materia_completa = True    # vira False se a API recusar a matéria com os campos da página
 
     # -- pedidos ---------------------------------------------------------
     def _pedir(self, metodo, url, **kw):
@@ -411,7 +419,15 @@ class Leitor:
         return saida
 
     def materia(self, slug):
-        dados = self.graphql(Q_MATERIA, self._base() | {'slug': slug})
+        variaveis = self._base() | {'slug': slug}
+        try:
+            dados = self.graphql(Q_MATERIA_COMPLETA if self.materia_completa else Q_MATERIA, variaveis)
+        except ConsultaRecusada:
+            if not self.materia_completa:
+                raise
+            logger.warning('Conteúdos Vivo: a matéria com os campos da página foi recusada; segue com a simples.')
+            self.materia_completa = False
+            dados = self.graphql(Q_MATERIA, variaveis)
         lista = ((dados.get('noticias') or {}).get('data') or [])
         return next((x for x in lista if x.get('slug') == slug), lista[0] if lista else None)
 
@@ -431,6 +447,10 @@ class Leitor:
         return dados if len(dados) <= MAX_ANEXO else None
 
 
+    def _e_do_portal(self, endereco):
+        host = urlsplit(endereco).netloc.lower()
+        return bool(host) and host in {urlsplit(self.api).netloc.lower(), urlsplit(_origem(self.url)).netloc.lower()}
+
     def imagem(self, endereco):
         """Os bytes da capa (até MAX_IMAGEM), ou None. Sem o token: o portal usa o endereço direto no <img>."""
         endereco = endereco_da_imagem(endereco, self.url)
@@ -438,6 +458,10 @@ class Leitor:
             return None
         try:
             r = self._pedir('get', endereco, headers={'Accept': 'image/*'}, stream=True)
+            if r.status_code in (401, 403) and self.token and self._e_do_portal(endereco):
+                # imagem do próprio portal que pede login: o token só vai para o host do portal ou da API
+                r = self._pedir('get', endereco, headers={'Accept': 'image/*', 'Authorization': f'Bearer {self.token}'},
+                                stream=True)
         except FalhaTecnica:
             return None
         tipo = (r.headers.get('Content-Type') or '') if hasattr(r, 'headers') else ''

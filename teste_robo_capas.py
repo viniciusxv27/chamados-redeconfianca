@@ -285,8 +285,10 @@ t('novidade sem capa = 404', cv_.get(f'/assistente/novidades/{n_sem.pk}/imagem/'
 t('a capa da restrita não abre para o consultor', cv_.get(f'/assistente/novidades/{n_restrita.pk}/imagem/').status_code == 404)
 t('mas abre para o SUPERADMIN', cc.get(f'/assistente/novidades/{n_restrita.pk}/imagem/').status_code == 200)
 html = cv_.get('/assistente/novidades/').content.decode()
-t('o blog mostra a foto na matéria com capa', f'class="nv-foto" src="/assistente/novidades/{n_foto.pk}/imagem/"' in html)
-t('e no carrossel', f'class="nv-sl-foto" src="/assistente/novidades/{n_foto.pk}/imagem/"' in html)
+# desde o espelho (21/12/2026) o blog lista o conteúdo: a foto vem da capa do conteúdo
+t('o blog mostra a foto na matéria com capa',
+  f'class="nv-foto" src="/assistente/novidades/conteudo/{n_foto.item_id}/capa/"' in html)
+t('e no carrossel', f'class="nv-sl-foto" src="/assistente/novidades/conteudo/{n_foto.item_id}/capa/"' in html)
 t('a matéria sem capa continua com a capa desenhada', 'nv-capa-ic' in html)
 html = cv_.get(f'/assistente/novidades/{n_foto.pk}/').content.decode()
 t('a matéria aberta mostra a capa grande', 'nv-capa-foto' in html and f'/assistente/novidades/{n_foto.pk}/imagem/' in html)

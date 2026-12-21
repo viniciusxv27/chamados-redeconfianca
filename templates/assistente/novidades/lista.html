@@ -8,7 +8,7 @@
     <header class="flex items-end justify-between gap-3 flex-wrap mb-3">
         <div class="min-w-0">
             <h1 class="nv-h1">Novidades <span>da Rede</span></h1>
-            <p class="text-xs mt-0.5" style="color: var(--cfi-suave)">Conteúdos Vivo (ICs, POPs, Se Liga, ofertas) e Trade Marketing, lidos automaticamente.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
+            <p class="text-xs mt-0.5" style="color: var(--cfi-suave)">Tudo o que está valendo no Conteúdos Vivo (ICs, POPs, Se Liga, ofertas) e no Trade Marketing, com o texto inteiro, as imagens e os arquivos — sem precisar abrir a fonte.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
         </div>
         <span class="flex gap-2">
             <a href="{% url 'assistente:conhecimento' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-wand-magic-sparkles"></i>Confi.IA</a>
@@ -23,10 +23,10 @@
             <article class="nv-slide nv-capa {{ n.capa }}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} de {{ carrossel|length }}">
                 {% if n.imagem %}<img class="nv-sl-foto" src="{{ n.imagem }}" alt="" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>{% else %}<span class="nv-sl-anel" aria-hidden="true"><i class="fas {{ n.icone }}"></i></span>{% endif %}
                 <div class="nv-sl-texto">
-                    <p class="nv-sl-kicker"><span class="nv-selo {{ n.cor }}">{{ n.get_tipo_display }}</span>{% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}<span>{{ n.etiqueta }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span></p>
+                    <p class="nv-sl-kicker">{% if n.selo %}<span class="nv-selo {{ n.cor }}">{{ n.selo }}</span>{% endif %}{% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}<span>{{ n.etiqueta }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span></p>
                     <h2 class="nv-sl-titulo">{{ n.titulo }}</h2>
                     {% if n.tipo == 'ATUALIZADO' and n.texto_mudou %}<p class="nv-sl-resumo">{{ n.texto_mudou|truncatechars:180 }}</p>{% elif n.texto_resumo %}<p class="nv-sl-resumo">{{ n.texto_resumo|truncatechars:180 }}</p>{% endif %}
-                    <a href="{% url 'assistente:novidade' n.pk %}" class="nv-sl-mais">Saiba mais<span class="sr-only">: {{ n.titulo }}</span></a>
+                    <a href="{{ n.url }}" class="nv-sl-mais">Saiba mais<span class="sr-only">: {{ n.titulo }}</span></a>
                 </div>
             </article>
             {% endfor %}
@@ -63,9 +63,9 @@
                     <div class="nv-grade">{% for n in b.posts %}{% include 'assistente/novidades/_post.html' %}{% endfor %}</div>
                 </section>
                 {% empty %}
-                <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Ainda sem novidades. Elas aparecem aqui depois da leitura do Conteúdos Vivo e do Trade Marketing.</div>
+                <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Ainda sem conteúdos. Eles aparecem aqui depois da leitura do Conteúdos Vivo e do Trade Marketing.</div>
                 {% endfor %}
-                {% if blocos %}<p class="mt-6 text-center"><a href="?ver=todas" class="cfi-btn"><i class="fas fa-list"></i>Ver todas as novidades</a></p>{% endif %}
+                {% if blocos %}<p class="mt-6 text-center"><a href="?ver=todas" class="cfi-btn"><i class="fas fa-list"></i>Ver todos os conteúdos</a></p>{% endif %}
             </div><!-- /nvBlocos -->
             {% else %}
             <div id="nvLista">

@@ -8,9 +8,14 @@
   menu zera).
 
 Desde 21/12/2026 a lista tem cara de blog, inspirada no portal do Conteúdos Vivo: carrossel de destaques, atalhos por
-seção, blocos de matérias por assunto (capa desenhada com o ícone da seção — o robô não guarda as imagens da fonte) e a
-lateral com busca, Confi.IA, Tabela de Preços, "Acaba em breve" e "Mais recentes". Filtrar (seção, tipo, fonte, busca)
-ou pedir "todas" vira a lista corrida, paginada.
+seção, blocos de matérias por assunto e a lateral com busca, Confi.IA, Tabela de Preços, "Acaba em breve" e "Mais
+recentes". Filtrar (seção, tipo, fonte, busca) ou pedir "todas" vira a lista corrida, paginada.
+
+E é o espelho da fonte (pedido de 21/12/2026: "tornar a aba Novidades o espelho do conteudos, trazendo tudo"): a lista
+mostra todos os conteúdos que estão valendo (não só as novidades, que viram o selo Novo/Atualizado do cartão), e cada
+um tem a sua página (/assistente/novidades/conteudo/<pk>/) com capa, texto inteiro com as imagens, anexos, datas, quem
+publicou, tags e, no Trade Marketing, o arquivo na tela. Imagens e arquivos saem pelo portal, só para quem pode ver o
+conteúdo; para quem não é SUPERADMIN, conteúdo que fala de fator ou remuneração vem só em texto, sem a frase.
 """
 import re
 import zlib
@@ -19,14 +24,15 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.core.files.storage import default_storage
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.safestring import mark_safe
 
-from . import conhecimento as con, robo_conteudos as rc
+from . import conhecimento as con, espelho as esp, robo_conteudos as rc, trade_marketing as tmk
 from .models import FichaConhecimento, ItemConteudo, Novidade, RoboConteudo, VarreduraConteudo, VerificacaoFicha
 
 ROTULO_TIPO = dict(Novidade.TIPOS)
@@ -48,6 +54,9 @@ ICONES = (
 )
 SECOES_GENERICAS = {'', 'outros', 'outro', 'geral'}
 POR_BLOCO, BLOCOS, NO_CARROSSEL, RECENTES, POR_PAGINA = 4, 6, 5, 6, 20
+JANELA_DO_SELO = timedelta(days=15)        # o cartão leva Novo/Atualizado enquanto a novidade tem até 15 dias
+ORDEM = (F('publicado_em').desc(nulls_last=True), F('primeira_vez_em').desc(), F('pk').desc())
+_SHA = re.compile(r'[0-9a-f]{40}')
 
 
 def icone_da_secao(secao, titulo=''):
@@ -87,8 +96,64 @@ def novidades_para_tela(user, novidades):
         n.icone = icone_da_secao(n.secao, n.titulo)
         n.capa = capa_da_secao(n.secao or n.fonte_rotulo)
         n.imagem = reverse('assistente:novidade_imagem', args=[n.pk]) if (n.item.extra or {}).get('imagem') else ''
+        n.url = reverse('assistente:novidade', args=[n.pk])
+        n.selo, n.quando = n.get_tipo_display(), n.publicada_em
+        n.vigencia_inicio, n.vigencia_fim = n.item.vigencia_inicio, n.item.vigencia_fim
         saida.append(n)
     return saida
+
+
+def itens_visiveis(user):
+    """Os conteúdos que esta pessoa pode abrir (o que fala de remuneração só para o SUPERADMIN)."""
+    qs = ItemConteudo.objects.select_related('robo')
+    return qs if con.e_superadmin(user) else qs.filter(restrito=False)
+
+
+def no_ar(qs):
+    """Só o que está valendo: nem encerrado, nem substituído, nem fora da fonte."""
+    return qs.filter(substituido=False, faltas__lt=rc.FALTAS_PARA_ENCERRAR).exclude(vigente=False)
+
+
+def _leve(qs):
+    return qs.defer('conteudo', 'html')
+
+
+def itens_para_tela(user, itens):
+    """Os conteúdos como cartão do blog (mesmos campos do cartão da novidade)."""
+    itens = list(itens)
+    inteiro, hoje = con.e_superadmin(user), timezone.localdate()
+    recentes = {}
+    if itens:
+        qs = Novidade.objects.filter(item_id__in=[i.pk for i in itens],
+                                     publicada_em__gte=timezone.now() - JANELA_DO_SELO).order_by('-publicada_em')
+        for nv in (qs if inteiro else qs.filter(restrita=False)).only('id', 'item_id', 'tipo', 'o_que_mudou',
+                                                                     'destaque', 'publicada_em'):
+            recentes.setdefault(nv.item_id, nv)
+    for i in itens:
+        nv = recentes.get(i.pk)
+        i.url = reverse('assistente:conteudo', args=[i.pk])
+        i.texto_resumo = i.resumo if inteiro else con._sem_fatores(i.resumo)
+        if i.texto_resumo.strip().rstrip('.').lower() == i.titulo.strip().rstrip('.').lower():
+            i.texto_resumo = ''
+        i.novidade, i.tipo = nv, nv.tipo if nv else ''
+        i.texto_mudou = (nv.o_que_mudou if inteiro else con._sem_fatores(nv.o_que_mudou)) if nv else ''
+        if nv:
+            i.selo, i.cor = ROTULO_TIPO.get(nv.tipo, ''), COR_TIPO.get(nv.tipo, '')
+        elif i.vigente is False or i.faltas >= rc.FALTAS_PARA_ENCERRAR:
+            i.selo, i.cor = 'Encerrado', 'nv-encerrado'
+        elif i.vigencia_inicio and i.vigencia_inicio > hoje:
+            i.selo, i.cor = 'Futuro', 'nv-futuro'
+        else:
+            i.selo, i.cor = '', ''
+        i.fonte_rotulo = i.robo.get_fonte_display()
+        i.etiqueta = i.secao or i.fonte_rotulo
+        i.icone = icone_da_secao(i.secao, i.titulo)
+        i.capa = capa_da_secao(i.secao or i.fonte_rotulo)
+        i.imagem = reverse('assistente:conteudo_capa', args=[i.pk]) if (i.extra or {}).get('imagem') else ''
+        i.restrita = i.restrito
+        i.destaque = i.secao in rc.SECOES_DESTAQUE or bool(nv and nv.destaque)
+        i.quando = i.publicado_em or timezone.localtime(i.primeira_vez_em).date()
+    return itens
 
 
 # ---------------------------------------------------------------------------
@@ -149,113 +214,256 @@ def configuracoes_situacao(request):
 
 
 # ---------------------------------------------------------------------------
-# Novidades
+# Novidades (o espelho)
 # ---------------------------------------------------------------------------
 def _secoes(base):
-    """Os atalhos por seção: a que tem mais novidades primeiro."""
+    """Os atalhos por seção: a que tem mais conteúdos primeiro."""
     contagem = base.order_by().values_list('secao').annotate(n=Count('id')).order_by('-n', 'secao')
     return [{'nome': secao, 'n': n, 'icone': icone_da_secao(secao), 'capa': capa_da_secao(secao)}
             for secao, n in contagem if secao]
 
 
 def _lateral(user, base):
-    """O que a lateral do blog mostra em toda página: "Mais recentes" e "Acaba em breve"."""
+    """O que a lateral do blog mostra: "Mais recentes" e "Acaba em breve"."""
     hoje = timezone.localdate()
-    acaba = (base.exclude(tipo=Novidade.ENCERRADO).filter(item__vigencia_fim__gte=hoje,
-                                                         item__vigencia_fim__lte=hoje + timedelta(days=7),
-                                                         item__substituido=False)
-             .order_by('item__vigencia_fim', '-publicada_em'))
-    vistos, acaba_unicas = set(), []
-    for n in acaba[:20]:
-        if n.item_id not in vistos:
-            vistos.add(n.item_id)
-            acaba_unicas.append(n)
-    return {'recentes': novidades_para_tela(user, base[:RECENTES]),
-            'acaba': novidades_para_tela(user, acaba_unicas[:5])}
+    acaba = _leve(base.filter(vigencia_fim__gte=hoje, vigencia_fim__lte=hoje + timedelta(days=7))) \
+        .order_by('vigencia_fim', *ORDEM)
+    return {'recentes': itens_para_tela(user, _leve(base).order_by(*ORDEM)[:RECENTES]),
+            'acaba': itens_para_tela(user, acaba[:5])}
 
 
 def _carrossel(base):
-    """Até 5: os destaques das últimas 2 semanas e, para completar, as mais recentes (encerrada não entra)."""
-    vivas = base.exclude(tipo=Novidade.ENCERRADO)
-    escolhidas = list(vivas.filter(destaque=True, publicada_em__gte=timezone.now() - timedelta(days=14))[:NO_CARROSSEL])
-    if len(escolhidas) < NO_CARROSSEL:
-        escolhidas += list(vivas.exclude(pk__in=[n.pk for n in escolhidas])[:NO_CARROSSEL - len(escolhidas)])
-    return escolhidas
+    """Até 5: os destaques das últimas 2 semanas e, para completar, os mais recentes (com foto primeiro)."""
+    destaques = (Novidade.objects.filter(destaque=True, publicada_em__gte=timezone.now() - timedelta(days=14))
+                 .exclude(tipo=Novidade.ENCERRADO).values_list('item_id', flat=True))
+    escolhidos = list(_leve(base.filter(pk__in=list(destaques[:50]))).order_by(*ORDEM)[:NO_CARROSSEL])
+    for resto in (base.filter(extra__has_key='imagem'), base):
+        if len(escolhidos) >= NO_CARROSSEL:
+            break
+        escolhidos += list(_leve(resto.exclude(pk__in=[i.pk for i in escolhidos])).order_by(*ORDEM)
+                           [:NO_CARROSSEL - len(escolhidos)])
+    return escolhidos
 
 
 def _blocos(user, base):
-    """Os blocos por assunto: a seção com a publicação mais recente primeiro, 4 matérias em cada."""
-    ordem, quantas = [], {}
-    for secao, n in (base.order_by().values_list('secao').annotate(n=Count('id'))):
-        quantas[secao] = n
-    for secao in base.values_list('secao', flat=True)[:400]:
+    """Os blocos por assunto: a seção com a publicação mais recente primeiro, 4 conteúdos em cada."""
+    quantas = dict(base.order_by().values_list('secao').annotate(n=Count('id')))
+    ordem = []
+    for secao in base.order_by(*ORDEM).values_list('secao', flat=True)[:800]:
         if secao not in ordem:
             ordem.append(secao)
         if len(ordem) >= BLOCOS:
             break
     blocos = []
     for secao in ordem:
-        posts = novidades_para_tela(user, base.filter(secao=secao)[:POR_BLOCO])
+        posts = itens_para_tela(user, _leve(base.filter(secao=secao)).order_by(*ORDEM)[:POR_BLOCO])
         nome = secao or (posts[0].fonte_rotulo if posts else 'Outros')
         blocos.append({'secao': secao, 'nome': nome, 'n': quantas.get(secao, len(posts)), 'posts': posts,
                        'icone': icone_da_secao(secao, posts[0].titulo if posts else '')})
     return blocos
 
 
+def _por_tipo(visiveis, base, tipo):
+    agora, hoje = timezone.now(), timezone.localdate()
+    if tipo == Novidade.ENCERRADO:
+        return visiveis.filter(substituido=False).filter(Q(vigente=False) | Q(faltas__gte=rc.FALTAS_PARA_ENCERRAR))
+    if tipo == Novidade.FUTURO:
+        return base.filter(vigencia_inicio__gt=hoje)
+    ids = Novidade.objects.filter(tipo=tipo, publicada_em__gte=agora - JANELA_DO_SELO).values('item_id')
+    return base.filter(pk__in=ids)
+
+
 @login_required
 def novidades(request):
-    base = rc.novidades_visiveis(request.user)
+    user = request.user
+    visiveis = itens_visiveis(user)
+    base = no_ar(visiveis)
     tipo, fonte, secao, q = (request.GET.get(k, '').strip()[:120] for k in ('tipo', 'fonte', 'secao', 'q'))
-    qs = base
-    if tipo in ROTULO_TIPO:
-        qs = qs.filter(tipo=tipo)
+    qs = _por_tipo(visiveis, base, tipo) if tipo in ROTULO_TIPO else base
     if fonte in dict(RoboConteudo.FONTES):
-        qs = qs.filter(item__robo__fonte=fonte)
+        qs = qs.filter(robo__fonte=fonte)
     if secao:
         qs = qs.filter(secao=secao)
     if q:
-        qs = qs.filter(Q(titulo__icontains=q) | Q(resumo__icontains=q) | Q(o_que_mudou__icontains=q))
+        qs = qs.filter(Q(titulo__icontains=q) | Q(resumo__icontains=q) | Q(conteudo__icontains=q))
     filtrado = any((tipo in ROTULO_TIPO, fonte in dict(RoboConteudo.FONTES), secao, q))
-    pagina = Paginator(qs, POR_PAGINA).get_page(request.GET.get('pagina'))
+    pagina = Paginator(_leve(qs).order_by(*ORDEM), POR_PAGINA).get_page(request.GET.get('pagina'))
     inicio = not filtrado and request.GET.get('ver') != 'todas' and pagina.number == 1
     if secao:
         titulo = secao
     elif q:
         titulo = f'Busca: {q}'
     elif tipo in ROTULO_TIPO:
-        titulo = {'NOVO': 'Novas', 'ATUALIZADO': 'Atualizadas', 'FUTURO': 'Começam em breve',
-                  'ENCERRADO': 'Encerradas'}[tipo]
+        titulo = {'NOVO': 'Novos', 'ATUALIZADO': 'Atualizados', 'FUTURO': 'Começam em breve',
+                  'ENCERRADO': 'Encerrados'}[tipo]
     else:
-        titulo = 'Todas as novidades'
+        titulo = 'Todos os conteúdos'
     ctx = {'inicio': inicio, 'pagina': pagina, 'titulo_lista': titulo, 'filtrado': filtrado,
-           'novidades': [] if inicio else novidades_para_tela(request.user, list(pagina)),
-           'carrossel': novidades_para_tela(request.user, _carrossel(base)) if inicio else [],
-           'blocos': _blocos(request.user, base) if inicio else [],
+           'novidades': [] if inicio else itens_para_tela(user, list(pagina)),
+           'carrossel': itens_para_tela(user, _carrossel(base)) if inicio else [],
+           'blocos': _blocos(user, base) if inicio else [],
            'secoes': _secoes(base), 'total': base.count(),
            'filtro': {'tipo': tipo, 'fonte': fonte, 'secao': secao, 'q': q},
            'TIPOS': Novidade.TIPOS, 'FONTES': RoboConteudo.FONTES,
-           'contagem': dict(base.order_by().values_list('tipo').annotate(n=Count('id'))),
-           'e_super': con.e_superadmin(request.user), 'gestao': con.e_gestao(request.user),
+           'contagem': {k: _por_tipo(visiveis, base, k).count() for k in ROTULO_TIPO},
+           'e_super': con.e_superadmin(user), 'gestao': con.e_gestao(user),
            'ultima': ItemConteudo.objects.order_by('-visto_em').values_list('visto_em', flat=True).first()}
     if inicio:
-        ctx.update(_lateral(request.user, base))
-    rc.marcar_lidas(request.user)
+        ctx.update(_lateral(user, base))
+    rc.marcar_lidas(user)
     return render(request, 'assistente/novidades/lista.html', ctx)
+
+
+# -- a página de um conteúdo ---------------------------------------------------
+def _fala_de_fator(item, user):
+    """Para quem não é SUPERADMIN: o texto fala de fator ou remuneração? (então vem só o texto, sem a frase)"""
+    return not con.e_superadmin(user) and bool(con._RESTRITO.search(con.normalizar(
+        f'{item.conteudo or ""} {item.titulo} {item.resumo}')))
+
+
+def _bloqueia_fator(texto):
+    return bool(con._RESTRITO.search(con.normalizar(texto or '')))
+
+
+def _sem_fator_no_trecho(texto):
+    return con._sem_fatores(texto) if _bloqueia_fator(texto) else texto
+
+
+def _html_da_pessoa(item, fator):
+    """O HTML guardado, limpo de novo na hora; para quem não pode ver fator, sem os blocos que falam dele."""
+    if not fator:
+        return esp.limpar_html(item.html)
+    return esp.limpar_html(item.html, filtro=_sem_fator_no_trecho, bloquear=_bloqueia_fator)
+
+
+def _midias_permitidas(item, user):
+    midias = _midias_do_item(item)
+    if not midias or not _fala_de_fator(item, user):
+        return midias
+    return midias & set(re.findall(r'data-midia="([0-9a-f]{40})"', _html_da_pessoa(item, True)))
+
+
+def _corpo(item):
+    """(texto principal, [(nome, texto)]) do conteúdo guardado (sem o cabeçalho que o robô põe para a busca)."""
+    c = item.conteudo or ''
+    if item.robo.fonte == RoboConteudo.TRADE_MARKETING:
+        if tmk.MARCA_PDF in c:
+            return '', [('Texto do arquivo', c.split(tmk.MARCA_PDF + '\n', 1)[1].strip())]
+        return (c.split('\n', 1)[1].strip() if item.chave == 'mural' and '\n' in c else ''), []
+    corpo = c.split('\n\n', 1)[1] if '\n\n' in c else ''
+    partes = re.split(r'(?:^|\n)### Anexo ([^\n]+)\n', corpo)
+    return partes[0].strip(), [(f'Texto do anexo {partes[n]}', partes[n + 1].strip())
+                               for n in range(1, len(partes) - 1, 2) if partes[n + 1].strip()]
+
+
+def _arquivo_para_tela(item, a):
+    url = reverse('assistente:conteudo_arquivo', args=[item.pk, a['sha']])
+    tipo = a.get('tipo') or esp.tipo_do_arquivo(a.get('nome'))
+    return {'nome': a.get('nome') or 'arquivo', 'tipo': tipo, 'icone': esp.icone_de(tipo), 'url': url,
+            'url_ver': f'{url}?ver=1', 'tamanho': esp.tamanho_legivel(a.get('tamanho')), 'pdf': tipo == 'pdf',
+            'imagem': tipo == 'imagem'}
+
+
+def _valido(a):
+    return isinstance(a, dict) and _SHA.fullmatch(a.get('sha') or '') and (a.get('caminho') or '').startswith(
+        esp.PASTA_ARQUIVOS)
+
+
+def _midias_do_item(item):
+    extra = item.extra or {}
+    return {s for s in list((extra.get('midias') or {}).values()) + list(extra.get('galeria') or [])
+            if isinstance(s, str) and _SHA.fullmatch(s)}
+
+
+def _arquivos_do_item(item):
+    extra = item.extra or {}
+    lista = [a for a in extra.get('arquivos') or [] if _valido(a)]
+    if _valido(extra.get('arquivo')):
+        lista.append(extra['arquivo'])
+    return lista
+
+
+def _data(valor):
+    from .conteudos_vivo import data_de
+    return data_de(valor) if valor else None
+
+
+def espelho_para_tela(item, user):
+    """Tudo o que a página do conteúdo mostra, já no recorte de quem está vendo."""
+    extra, inteiro = item.extra or {}, con.e_superadmin(user)
+    principal, textos = _corpo(item)
+    fator = _fala_de_fator(item, user)
+    saida = {'modo': 'nada', 'html': '', 'texto': '', 'textos': [], 'anexos': [], 'arquivo': None, 'galeria': [],
+             'zip': [], 'autor': extra.get('autor') or '', 'tags': extra.get('tags') or [],
+             'hora': extra.get('hora') or '', 'expira_em': _data(extra.get('expira_em')),
+             'leitura_obrigatoria': bool(extra.get('leitura_obrigatoria')),
+             'prazo_leitura': _data(extra.get('prazo_leitura')), 'informe': bool(extra.get('informe_comercial')),
+             'canal': extra.get('canal') or '', 'territorio': extra.get('territorio') or '', 'fator': fator}
+    if item.so_metadados:
+        return saida
+    midias = _midias_do_item(item)
+    arquivos = [] if fator else _arquivos_do_item(item)       # PDF não dá para filtrar: fica com o SUPERADMIN
+    url_midia = lambda sha: reverse('assistente:conteudo_midia', args=[item.pk, sha])  # noqa: E731
+    url_arquivo = lambda sha: reverse('assistente:conteudo_arquivo', args=[item.pk, sha])  # noqa: E731
+    if item.html:
+        rotas = set(re.findall(r'data-materia="([\w/-]+)"', item.html))
+        destinos = {i.chave: reverse('assistente:conteudo', args=[i.pk])
+                    for i in itens_visiveis(user).filter(robo=item.robo, chave__in=rotas).only('id', 'chave')} \
+            if rotas else {}
+        html = esp.para_tela(_html_da_pessoa(item, fator), url_midia, url_arquivo, destinos.get, midias,
+                             {a['sha'] for a in arquivos})
+        saida.update(modo='html', html=mark_safe(html))  # noqa: S308 — HTML limpo pelo espelho (de novo, na hora)
+    else:
+        saida.update(modo='texto', texto=con._sem_fatores(principal) if fator else principal)
+    saida['textos'] = [{'nome': n, 'texto': con._sem_fatores(t) if fator else t} for n, t in textos]
+    principal_arquivo = extra.get('arquivo') if (_valido(extra.get('arquivo')) and not fator) else None
+    saida['anexos'] = [_arquivo_para_tela(item, a) for a in arquivos if a is not principal_arquivo]
+    if principal_arquivo:
+        saida['arquivo'] = _arquivo_para_tela(item, principal_arquivo)
+        saida['zip'] = [n for n in extra.get('zip') or [] if isinstance(n, str)][:esp.MAX_NOMES_ZIP]
+        saida['galeria'] = [url_midia(s) for s in extra.get('galeria') or [] if s in midias]
+    saida['tem_pdf'] = any(a['pdf'] for a in saida['anexos']) or bool(saida['arquivo'] and saida['arquivo']['pdf'])
+    return saida
+
+
+def _pagina_do_conteudo(request, item, n, novidade=None):
+    user = request.user
+    gestao, e_super = con.e_gestao(user), con.e_superadmin(user)
+    historico = rc.novidades_visiveis(user).filter(item=item)
+    if novidade is not None:
+        historico = historico.exclude(pk=novidade.pk)
+    return render(request, 'assistente/novidades/detalhe.html', {
+        **_lateral(user, no_ar(itens_visiveis(user)).exclude(pk=item.pk)),
+        'n': n, 'item': item, 'esp': espelho_para_tela(item, user),
+        'outras': novidades_para_tela(user, historico[:6]), 'gestao': gestao, 'e_super': e_super,
+        'pergunta': f'{n.titulo}: o que diz e como fica no atendimento?',
+        'documento': item.fonte_conhecimento_id if gestao and item.fonte_conhecimento_id and (
+            not item.restrito or e_super) else None})
+
+
+@login_required
+def conteudo(request, pk):
+    item = get_object_or_404(itens_visiveis(request.user), pk=pk)
+    return _pagina_do_conteudo(request, item, itens_para_tela(request.user, [item])[0])
 
 
 @login_required
 def novidade(request, pk):
-    n = get_object_or_404(rc.novidades_visiveis(request.user), pk=pk)
-    n = novidades_para_tela(request.user, [n])[0]
-    item = n.item
-    gestao = con.e_gestao(request.user)
-    outras = novidades_para_tela(request.user, rc.novidades_visiveis(request.user).filter(item=item).exclude(pk=n.pk)[:6])
-    return render(request, 'assistente/novidades/detalhe.html', {
-        **_lateral(request.user, rc.novidades_visiveis(request.user).exclude(pk=n.pk)),
-        'n': n, 'item': item, 'outras': outras, 'gestao': gestao, 'e_super': con.e_superadmin(request.user),
-        'pergunta': f'{n.titulo}: o que diz e como fica no atendimento?',
-        'documento': item.fonte_conhecimento_id if gestao and item.fonte_conhecimento_id and (
-            not item.restrito or con.e_superadmin(request.user)) else None})
+    nv = get_object_or_404(rc.novidades_visiveis(request.user), pk=pk)
+    n = novidades_para_tela(request.user, [nv])[0]
+    return _pagina_do_conteudo(request, nv.item, n, novidade=nv)
+
+
+def _servir(caminho, nome=None, mime=None, baixar=False):
+    try:
+        arquivo = default_storage.open(caminho, 'rb')
+    except Exception:  # noqa: BLE001 — sumiu do armazenamento
+        raise Http404
+    resposta = FileResponse(arquivo, content_type=mime or esp.mime_de(nome or caminho), as_attachment=baixar,
+                            filename=nome)
+    resposta['Cache-Control'] = 'private, max-age=604800'
+    resposta['X-Content-Type-Options'] = 'nosniff'
+    return resposta
 
 
 @login_required
@@ -265,10 +473,39 @@ def novidade_imagem(request, pk):
     caminho = (n.item.extra or {}).get('imagem') or ''
     if not caminho.startswith(rc.PASTA_IMAGENS):
         raise Http404
-    try:
-        arquivo = default_storage.open(caminho, 'rb')
-    except Exception:  # noqa: BLE001 — sumiu do armazenamento: a tela fica com a capa desenhada
+    return _servir(caminho, mime='image/jpeg')
+
+
+@login_required
+def conteudo_capa(request, pk):
+    item = get_object_or_404(itens_visiveis(request.user), pk=pk)
+    caminho = (item.extra or {}).get('imagem') or ''
+    if not caminho.startswith(rc.PASTA_IMAGENS):
         raise Http404
-    resposta = FileResponse(arquivo, content_type='image/jpeg')
-    resposta['Cache-Control'] = 'private, max-age=604800'
-    return resposta
+    return _servir(caminho, mime='image/jpeg')
+
+
+@login_required
+def conteudo_midia(request, pk, sha):
+    """Uma imagem do texto (ou de dentro do ZIP) — só a que é deste conteúdo, para quem pode vê-lo."""
+    if not _SHA.fullmatch(sha):
+        raise Http404
+    item = get_object_or_404(itens_visiveis(request.user), pk=pk)
+    if item.so_metadados or sha not in _midias_permitidas(item, request.user):
+        raise Http404
+    return _servir(f'{rc.PASTA_IMAGENS}{sha}.jpg', mime='image/jpeg')
+
+
+@login_required
+def conteudo_arquivo(request, pk, sha):
+    """Um anexo ou o arquivo do material: baixa (ou abre na tela com ?ver=1, só PDF e imagem)."""
+    if not _SHA.fullmatch(sha):
+        raise Http404
+    item = get_object_or_404(itens_visiveis(request.user), pk=pk)
+    if item.so_metadados or _fala_de_fator(item, request.user):
+        raise Http404
+    a = next((x for x in _arquivos_do_item(item) if x['sha'] == sha), None)
+    if a is None:
+        raise Http404
+    na_tela = request.GET.get('ver') == '1' and (a.get('tipo') or esp.tipo_do_arquivo(a.get('nome'))) in ('pdf', 'imagem')
+    return _servir(a['caminho'], nome=a.get('nome') or 'arquivo', baixar=not na_tela)
