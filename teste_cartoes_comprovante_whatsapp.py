@@ -124,13 +124,12 @@ try:
         j = r.json()
         t('tenta baixar de novo (2 tentativas)', rede.call_count == 2, rede.call_count)
         t('a resposta avisa que o comprovante não chegou', 'não foi recebido' in (j.get('aviso_comprovante') or ''), j)
-        t('sem valor e CNPJ, não abre: o robô pede a foto de novo ou os dados',
-          j.get('aguardando_informacao') and j.get('pendente') == ['valor', 'documento']
-          and 'Não consegui abrir o comprovante' in (enviados[-1] if enviados else ''), (j, enviados[-1:]))
-        j = lancar(descricao='R$ 947,63 CNPJ 02.804.127/0001-99').json()
-        g = Gasto.objects.get(pk=j['gasto_id'])
-        t('com a resposta, o gasto sai com o valor informado (nada de "a confirmar")', g.valor == Decimal('947.63')
-          and g.parcelas == 3 and '[Valor a confirmar]' not in g.descricao, (g.valor, g.parcelas, g.descricao))
+        # 21/12/2026: o robô não pede mais o que falta — lança com o que leu e o chamado diz o que faltou.
+        g = Gasto.objects.get(pk=j['gasto_id']) if j.get('gasto_id') else None
+        t('sem valor e CNPJ: lança mesmo assim, sem mensagem pedindo os dados',
+          g is not None and enviados == [] and g.valor == Decimal('0') and g.parcelas == 3
+          and 'valor' in (j.get('nao_identificado') or []) and 'documento' in (j.get('nao_identificado') or []),
+          (j, enviados[-1:]))
         t('o motivo fica guardado no gasto', 'timed out' in (g.ia_dados or {}).get('comprovante_perdido', ''), g.ia_dados)
         t('o chamado/descrição avisa para mandar de novo', 'Comprovante enviado, mas não recebido' in g.descricao, g.descricao)
         t('"Pádua" (palpite do texto) não vira estabelecimento', g.estabelecimento == '', g.estabelecimento)
@@ -169,9 +168,9 @@ try:
         lancar(descricao='cancelar')         # o do base64 quebrado ficou pendente
         with mock.patch.object(cartoes_views, 'analyze_expense', return_value=IA_SO_TEXTO):
             j = lancar().json()
-        t('só texto sem valor: pergunta, sem falar de comprovante perdido',
-          j.get('aguardando_informacao') and j.get('aviso_comprovante') is None
-          and 'Recebi a mensagem' in (enviados[-1] if enviados else ''), (j, enviados[-1:]))
+        t('só texto sem valor: não lança nem responde (o robô não pergunta mais)',
+          j.get('ignorado') and j.get('aviso_comprovante') is None and not j.get('gasto_id')
+          and not [e for e in enviados if 'Falta' in e], (j, enviados[-1:]))
         j = lancar(descricao='120,00 e o cnpj é 02804127000199').json()
         g = Gasto.objects.get(pk=j['gasto_id'])
         t('sem foto mandada não há aviso de comprovante perdido', j.get('aviso_comprovante') is None

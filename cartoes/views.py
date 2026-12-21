@@ -32,7 +32,7 @@ from .fatura import TOLERANCIA_DIAS, compra_antiga, conciliar, janela_do_portal,
 from . import mercadinho as regras_mercadinho
 from .models import PARCELAS_MAX, AcessoCartoes, Cartao, ConfigMercadinho, CartaoHistorico, Gasto, GastoComprovante, RascunhoGasto, fala_em_mercadinho
 from .rascunho import (TEXTO_CANCELADO, TEXTO_EXPIRADO, TEXTO_NADA_PARA_CANCELAR, e_cancelamento, ler_texto,
-                       pendentes_de, rascunho_da_pessoa, texto_continua, texto_pedido)
+                       pendentes_de, rascunho_da_pessoa)
 from .permissions import (
     can_access_cartoes,
     can_manage_cartao,
@@ -1046,16 +1046,31 @@ def linha_do_documento(gasto):
     return 'não identificado no comprovante'
 
 
+def nao_identificado(gasto):
+    """O que o robô lançou sem ter lido (desde 21/12/2026 ele não pergunta): 'valor' e/ou 'parcelas'. Some quando
+    alguém corrige no gasto."""
+    marcado = (gasto.ia_dados or {}).get('nao_identificado') or []
+    saida = []
+    if 'valor' in marcado and not gasto.valor:
+        saida.append('valor')
+    if 'parcelas' in marcado and (gasto.parcelas or 1) == 1:
+        saida.append('parcelas')
+    return saida
+
+
 def descricao_do_chamado(cartao, gasto):
+    faltou = nao_identificado(gasto)
     responsavel_nome = cartao.responsavel.get_full_name() or cartao.responsavel.email
     apelido_txt = f' ({cartao.apelido})' if cartao.apelido else ''
     return (
         'Gasto no cartão de crédito\n'
         f'Cartão: {cartao.get_bandeira_display()} ••••{cartao.last4}{apelido_txt}\n'
         f'Responsável: {responsavel_nome}\n'
-        f'Valor: R$ {gasto.valor}\n'
-        f'Parcelas: {gasto.parcelas_texto}\n'
-        f'Estabelecimento: {gasto.estabelecimento or "—"}\n'
+        + (f'Valor: R$ {gasto.valor}\n' if 'valor' not in faltou
+           else 'Valor: não identificado no comprovante (conferir e corrigir no gasto)\n')
+        + (f'Parcelas: {gasto.parcelas_texto}\n' if 'parcelas' not in faltou
+           else 'Parcelas: não identificadas no comprovante (lançado à vista; conferir)\n')
+        + f'Estabelecimento: {gasto.estabelecimento or "—"}\n'
         f'CNPJ/CPF do estabelecimento: {linha_do_documento(gasto)}\n'
         f'Data: {gasto.data_gasto.strftime("%d/%m/%Y")}\n'
         f'Categoria: {gasto.categoria_gasto or "—"}\n'
@@ -1103,7 +1118,8 @@ def abrir_chamado_do_gasto(cartao, gasto, ator_user):
         return None
 
     descricao = descricao_do_chamado(cartao, gasto)
-    title = (f'COMPRA{" (Mercadinho C$)" if gasto.mercadinho else ""}: {gasto.descricao} — R${gasto.valor}'
+    valor_titulo = 'valor não identificado' if 'valor' in nao_identificado(gasto) else f'R${gasto.valor}'
+    title = (f'COMPRA{" (Mercadinho C$)" if gasto.mercadinho else ""}: {gasto.descricao} — {valor_titulo}'
              + (f' em {gasto.parcelas}x' if (gasto.parcelas or 1) > 1 else ''))
 
     ticket = Ticket.objects.create(
@@ -1363,10 +1379,10 @@ def api_lancar_gasto(request):
       - cartao_last4: desempate quando o usuário tem mais de um cartão
       - cartao_opcao: o número escolhido na lista mandada ao cliente (ex.: "01")
 
-    Faltando valor, parcelas ou CNPJ/CPF de quem vendeu, o robô pergunta no WhatsApp
-    e a resposta é 200 com ``aguardando_informacao`` e ``pendente``. O que falta volta
-    nesta mesma API: só o texto em ``descricao``, sem a foto. "sem CNPJ" abre o
-    chamado sem o documento (``sem_documento: true`` na resposta).
+    Faltando valor, parcelas ou CNPJ/CPF de quem vendeu, o robô NÃO pergunta mais (21/12/2026): lança com o
+    que leu (valor zerado, à vista, sem documento) e o chamado diz o que não foi identificado; a resposta traz
+    ``nao_identificado``. Texto solto sem comprovante e sem valor não lança nada (``ignorado: true``) e não
+    recebe resposta. Lançamento pendente de antes (rascunho aberto): a resposta completa o que der e lança.
 
     Com mais de um cartão ativo e sem desempate, o gasto não é lançado: o cliente
     recebe no WhatsApp (Evolution API) a lista para escolher e a resposta é
@@ -1521,12 +1537,12 @@ def api_lancar_gasto(request):
         rascunho.save(update_fields=['status', 'dados', 'atualizado_em'])
         descartado = rascunho.pk
 
-    falta = pendentes_de(dados)
-    if falta:
-        return _guardar_rascunho(user, cartao, telefone, dados, image_bytes, mime, falta,
-                                 erros=do_texto['erros'], tinha_comprovante=bool(foto_url or foto_base64),
-                                 descartado=descartado)
-
+    # 21/12/2026: o robô não pede mais o que falta ("Deve parar de vir mensagem pedindo informação que
+    # esteja faltando"). Lança com o que leu e o chamado diz o que não foi identificado. Só o texto solto,
+    # sem comprovante e sem valor ("oi"), não vira gasto — e também não recebe resposta.
+    if not dados['valor'] and not (foto_url or foto_base64):
+        return JsonResponse({'success': False, 'ignorado': True, 'ticket_id': None, 'rascunho_descartado': descartado,
+                             'mensagem': 'Mensagem sem comprovante e sem valor: nada foi lançado.'})
     resposta, _gasto = _lancar_gasto(cartao, user, dados, image_bytes, mime)
     return resposta
 
@@ -1547,30 +1563,6 @@ def _avisar_cliente(numero, texto, status_erro=502, **extra):
                                  detalhe=(detalhe or '')[:200], texto=texto, ticket_id=None), status=status_erro)
     return JsonResponse(dict(extra, success=True, status=200, mensagem=MENSAGEM_ESCOLHA_ENVIADA,
                              texto=texto, ticket_id=None))
-
-
-def _guardar_rascunho(user, cartao, telefone, dados, image_bytes, mime, falta, erros=None,
-                      tinha_comprovante=False, descartado=None):
-    """Falta valor, parcelas ou CNPJ: guarda o que já veio e pergunta o resto."""
-    comprovante = None
-    if image_bytes:
-        ext = '.pdf' if e_pdf(image_bytes, mime) else (
-            '.png' if mime == 'image/png' else ('.webp' if mime == 'image/webp' else '.jpg'))
-        comprovante = ContentFile(image_bytes, name=f'comprovante{ext}')
-    rascunho = RascunhoGasto.objects.create(
-        user=user, cartao=cartao, telefone=telefone[:80], dados=dados,
-        comprovante=comprovante, comprovante_tipo=(mime or '')[:100] if image_bytes else '')
-    texto = texto_pedido(falta, com_comprovante=tinha_comprovante,
-                         comprovante_perdido=bool(dados.get('comprovante_perdido')),
-                         descartou_anterior=bool(descartado))
-    problemas = [m for c, m in (erros or {}).items() if c in falta]
-    if problemas:
-        texto = '\n'.join(problemas) + '\n' + texto
-    aviso = dados.get('comprovante_perdido')
-    return _avisar_cliente(
-        telefone, texto, aguardando_informacao=True, pendente=falta, rascunho_id=rascunho.pk,
-        rascunho_descartado=descartado, cartao=f'••••{cartao.last4}',
-        aviso_comprovante=('O comprovante não foi recebido: ' + aviso + '.') if aviso else None)
 
 
 def _responder_rascunho(rascunho, texto, payload, telefone):
@@ -1607,12 +1599,7 @@ def _responder_rascunho(rascunho, texto, payload, telefone):
     dados['respostas'] = (dados.get('respostas') or []) + [(texto or '')[:500]]
     rascunho.dados = dados
 
-    falta = pendentes_de(dados)
-    if falta:
-        rascunho.save(update_fields=['dados', 'atualizado_em'])
-        return _avisar_cliente(telefone, texto_continua(falta, novos, erros), aguardando_informacao=True,
-                               pendente=falta, rascunho_id=rascunho.pk, cartao=f'••••{rascunho.cartao.last4}')
-
+    # Lançamento pendente de antes de 21/12/2026: lança com o que tiver, sem pedir o resto.
     image_bytes, mime = None, rascunho.comprovante_tipo or 'image/jpeg'
     if rascunho.comprovante:
         try:
@@ -1649,7 +1636,12 @@ def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
     sem_documento = bool(dados.get('sem_documento') and not dados.get('documento'))
     if sem_documento:
         ia = dict(ia, sem_documento=True)
-    valor = Decimal(str(dados['valor']))
+    # O que não veio (o robô não pergunta mais): valor zerado e parcelas à vista, marcados para o chamado
+    # dizer que não foram identificados; o CNPJ já sai como "não identificado no comprovante".
+    nao_identificado = [c for c in pendentes_de(dados) if c in ('valor', 'parcelas')]
+    if nao_identificado:
+        ia = dict(ia, nao_identificado=nao_identificado)
+    valor = Decimal(str(dados['valor'])) if dados.get('valor') else Decimal('0')
     motivo_comprovante = dados.get('comprovante_perdido') or ''
     gasto = Gasto.objects.create(
         cartao=cartao, criado_por=user, valor=valor,
@@ -1683,4 +1675,5 @@ def _lancar_gasto(cartao, user, dados, image_bytes, mime, rascunho_id=None):
         'aviso': None,
         'aviso_comprovante': ('O comprovante não foi recebido: ' + motivo_comprovante + '.') if motivo_comprovante else None,
         'rascunho_id': rascunho_id,
+        'nao_identificado': nao_identificado + ([] if gasto.documento_estabelecimento or sem_documento else ['documento']),
     }), gasto

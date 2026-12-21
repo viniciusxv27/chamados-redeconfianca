@@ -364,11 +364,14 @@ try:
         status, resposta, _ = chamar(
             {'telefone': '27999991234', 'foto_url': 'https://exemplo.local/nota.pdf'},
             [SEM_VALOR, SEM_VALOR, SEM_VALOR, SEM_VALOR], comprovante=pdf)
-        t('sem identificar o valor, o chamado NÃO é aberto: o robô pergunta',
-          status == 200 and resposta.get('aguardando_informacao') and 'valor' in (resposta.get('pendente') or [])
-          and not resposta.get('gasto_id') and resposta.get('ticket_id') is None,
+        # 21/12/2026: o robô não pergunta mais — lança com o valor zerado e marcado como não identificado.
+        gasto = Gasto.objects.filter(id=resposta.get('gasto_id')).first()
+        t('sem identificar o valor, lança mesmo assim (sem perguntar)',
+          status == 200 and gasto is not None and gasto.valor == 0 and not resposta.get('aguardando_informacao'),
           (status, resposta))
-        t('a pergunta diz o que falta', 'Valor total' in (resposta.get('texto') or ''), resposta.get('texto'))
+        t('e diz que o valor não foi identificado', 'valor' in (resposta.get('nao_identificado') or []), resposta)
+        if gasto and gasto.foto:
+            gasto.foto.delete(save=False)         # o MinIO é compartilhado
     print('\n== PELA TELA (o mesmo motor) ==')
     from django.core.files.uploadedfile import SimpleUploadedFile
 
