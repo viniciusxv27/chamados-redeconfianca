@@ -185,6 +185,10 @@ html.dark .fb-novo { color: #A5B4FC; }
   <div class="fb-barra-topo">
     {% include 'fibras/_fb_nav.html' with ativo='lista' %}
     <div class="fb-acoes">
+      <button type="button" class="fb-btn leve" id="fbMeusMov" data-hoje="{{ meus_mov_hoje }}" data-url="{% url 'fibras:meus_movimentos' %}"
+              title="Quantas vendas você movimentou e quais movimentos fez (status, agendamento, Esteira)">
+        <i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Meus movimentos <span class="fb-mov-conta">{{ meus_mov_hoje }} hoje</span>
+      </button>
       {% if filtro_b2b %}
       <a href="{% url 'fibras:lista' %}{% if periodo_qs %}?{{ periodo_qs }}{% endif %}" class="fb-btn roxo on" title="Mostrando apenas fibras B2B (documento &gt; 11 caracteres). Clique para ver todas.">
         <i class="fas fa-building" aria-hidden="true"></i> B2B (ativo) <i class="fas fa-xmark" aria-hidden="true"></i>
@@ -401,7 +405,35 @@ html.dark .fb-novo { color: #A5B4FC; }
   </details>
   {% endif %}
 
+ <dialog class="fb-dialog" id="fbDlgMov" aria-labelledby="fbDlgMovTit">
+   <header><b id="fbDlgMovTit">Meus movimentos</b><button type="button" class="fb-btn leve pequeno" data-mov-fechar aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+   <div class="fb-dialog-corpo" id="fbDlgMovCorpo" aria-live="polite"></div>
+ </dialog>
 </div>
+
+<script>
+(function () {
+  // "Meus movimentos" (21/12/2026): o painel lateral carrega o pedaço de HTML do período escolhido.
+  var botao = document.getElementById('fbMeusMov'), dlg = document.getElementById('fbDlgMov');
+  if (!botao || !dlg) return;
+  var corpo = document.getElementById('fbDlgMovCorpo');
+  function carregar(periodo) {
+    corpo.setAttribute('aria-busy', 'true');
+    corpo.innerHTML = '<p class="fb-mut"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Carregando…</p>';
+    fetch(botao.dataset.url + '?periodo=' + encodeURIComponent(periodo), {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'})
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) { corpo.innerHTML = html; })
+      .catch(function () { corpo.innerHTML = '<p class="fb-mut">Não deu para carregar agora. Tente de novo.</p>'; })
+      .finally(function () { corpo.removeAttribute('aria-busy'); });
+  }
+  botao.addEventListener('click', function () { dlg.showModal(); carregar('hoje'); });
+  dlg.addEventListener('click', function (e) {
+    var p = e.target.closest('[data-mov-periodo]');
+    if (p) { carregar(p.dataset.movPeriodo); return; }
+    if (e.target.closest('[data-mov-fechar]') || e.target === dlg) dlg.close();
+  });
+})();
+</script>
 
 {% include 'fibras/_fb_comum.html' %}
 <span id="fbCsrf" hidden data-token="{{ csrf_token }}"></span>

@@ -196,7 +196,7 @@ def lista(request):
     """A tela principal do /fibras (o kanban saiu em 27/11/2026): a tabela do quadro, com a
     faixa da validação Base × Esteira, os contadores por situação, a mudança de status e de
     agendamento na linha e as ordens inconsistentes. Abre no mês corrente."""
-    from . import quadro
+    from . import movimentos, quadro
     from .models import PlanilhaOrdemInconsistente
 
     fibras, filtros, situacao, colunas, qs, de, ate = _vendas_da_lista(request)
@@ -239,8 +239,19 @@ def lista(request):
         'fim_esteira': _fim_da_esteira(),
         'inconsistencias': inconsistencias,
         'inconsistencias_count': len(inconsistencias),
+        'meus_mov_hoje': movimentos.de_hoje(request.user),
         **ctx_periodo,
     })
+
+
+@login_required
+@exige('modulo.ver')
+def meus_movimentos(request):
+    """O painel "Meus movimentos" (pedaço de HTML que a lista abre no painel lateral): quantas vendas a pessoa
+    movimentou e quais movimentos fez, no período escolhido (hoje, 7 dias, este mês, tudo)."""
+    from . import movimentos
+    return render(request, 'fibras/_meus_movimentos.html',
+                  movimentos.da_pessoa(request.user, (request.GET.get('periodo') or 'hoje').strip()))
 
 
 def _vendas_da_lista(request):

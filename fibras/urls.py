@@ -14,6 +14,7 @@ urlpatterns = [
     path('acompanhamento/exportar/', vac.exportar, name='acompanhamento_exportar'),
     path('acompanhamento/<int:pk>/contato/', vac.registrar_contato, name='acompanhamento_contato'),
     path('acompanhamento/<int:pk>/reinput/', vac.vincular_reinput, name='acompanhamento_reinput'),
+    path('meus-movimentos/', views.meus_movimentos, name='meus_movimentos'),
     path('sync/', views.sync_now, name='sync_now'),
     path('importar/', views.importar_planilha, name='importar_planilha'),
     path('relatorio/', views.relatorio, name='relatorio'),

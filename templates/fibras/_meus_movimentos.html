@@ -1,0 +1,34 @@
+{% comment %}"Meus movimentos" (21/12/2026): aberto no painel lateral da lista do /fibras (fibras:meus_movimentos).{% endcomment %}
+<div class="fb-mov" data-periodo="{{ periodo }}">
+  <nav class="fb-seg" aria-label="Período">
+    {% for k, r in periodos %}<button type="button" data-mov-periodo="{{ k }}"{% if k == periodo %} aria-pressed="true"{% endif %}>{{ r }}</button>{% endfor %}
+  </nav>
+  <div class="fb-mov-numeros">
+    <div><b>{{ vendas }}</b><span>venda{{ vendas|pluralize }} movimentada{{ vendas|pluralize }}</span></div>
+    <div><b>{{ total }}</b><span>movimento{{ total|pluralize }}</span></div>
+  </div>
+  {% if por_tipo %}
+  <ul class="fb-mov-tipos" aria-label="Por tipo">
+    {% for x in por_tipo %}<li><i class="fas {{ x.icone }}" aria-hidden="true"></i> {{ x.rotulo }} <b>{{ x.n }}</b></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if itens %}
+  <ol class="fb-mov-lista">
+    {% for i in itens %}
+    <li>
+      <div class="fb-mov-linha1">
+        <a href="{% url 'fibras:detail' i.fibra_id %}"><b>{{ i.venda }}</b></a>
+        <span class="fb-mut">{{ i.quando|date:"d/m H:i" }}</span>
+      </div>
+      <div class="fb-mov-cliente">{{ i.cliente|default:"—" }}{% if i.loja %} · <span class="fb-mut">{{ i.loja }}</span>{% endif %}</div>
+      <div class="fb-mov-o-que"><span class="fb-tag manual"><i class="fas {{ i.tipo_icone }}" aria-hidden="true"></i> {{ i.tipo_rotulo }}</span>
+        {% if i.de != i.para %}{{ i.de|default:"—" }} → <b>{{ i.para }}</b>{% else %}<span class="fb-mut">{{ i.para }}</span>{% endif %}</div>
+      {% if i.retorno %}<p class="fb-mov-retorno">{{ i.retorno|truncatechars:220 }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if cortado %}<p class="fb-mut">Mostrando os {{ limite }} mais recentes de {{ total }}.</p>{% endif %}
+  {% else %}
+  <p class="fb-mut fb-mov-vazio"><i class="fas fa-mug-hot" aria-hidden="true"></i> Nenhum movimento seu {% if periodo == 'tudo' %}ainda{% else %}em “{{ periodo_rotulo|lower }}”{% endif %}.</p>
+  {% endif %}
+</div>

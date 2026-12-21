@@ -267,6 +267,26 @@ html.dark .fb-aviso.info { background: rgba(74,158,255,.1); }
 .fb-dialog header b { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fb-dialog .fb-dialog-corpo { padding: 16px 20px 24px; overflow: auto; flex: 1; }
 .fb-dialog footer { padding: 12px 20px; border-top: 1px solid var(--fb-linha); display: flex; gap: 8px; flex-wrap: wrap; }
+/* Meus movimentos (21/12/2026) */
+.fb-mov-conta { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 980px; background: color-mix(in srgb, var(--fb-pri) 16%, transparent); color: var(--fb-pri-esc); }
+html.dark .fb-mov-conta { color: #ffb08a; }
+.fb-mov { display: grid; gap: 14px; }
+.fb-mov-numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fb-mov-numeros > div { background: var(--fb-card-2); border: 1px solid var(--fb-linha); border-radius: 16px; padding: 12px 14px; }
+.fb-mov-numeros b { display: block; font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.fb-mov-numeros span { font-size: 12.5px; color: var(--fb-suave-2); }
+.fb-mov-tipos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.fb-mov-tipos li { font-size: 12px; padding: 4px 10px; border-radius: 980px; background: var(--fb-campo); color: var(--fb-suave-2); }
+.fb-mov-tipos li b { color: var(--fb-texto); margin-left: 2px; }
+.fb-mov-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fb-mov-lista li { border: 1px solid var(--fb-linha); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; }
+.fb-mov-linha1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.fb-mov-linha1 a { color: var(--fb-texto); text-decoration: none; }
+.fb-mov-linha1 a:hover { text-decoration: underline; }
+.fb-mov-cliente { font-size: 13px; }
+.fb-mov-o-que { font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fb-mov-retorno { margin: 0; font-size: 12.5px; color: var(--fb-suave-2); white-space: pre-line; }
+.fb-mov-vazio { text-align: center; padding: 24px 0; }
 @media (max-width: 640px) { .fb-dialog { border-radius: 20px 20px 0 0; margin: auto 0 0 0; height: auto; max-height: 88vh; width: 100vw; } }
 
 @media (max-width: 1080px) { .fb { padding: 18px 16px 32px; } .fb-cab h1 { font-size: 25px; } }
