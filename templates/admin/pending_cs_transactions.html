@@ -122,6 +122,10 @@
                         class="px-3 py-1.5 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
                     Limpar
                 </button>
+                <button type="button" id="bulk-reject"
+                        class="inline-flex items-center gap-2 px-4 py-1.5 text-sm font-semibold text-rose-700 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 transition-colors">
+                    <i class="fas fa-xmark"></i> Reprovar selecionadas
+                </button>
                 <button type="button" id="bulk-approve"
                         class="inline-flex items-center gap-2 px-4 py-1.5 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors">
                     <i class="fas fa-check"></i> Aprovar selecionadas
@@ -320,7 +324,7 @@
                 <i class="fas fa-circle-xmark text-rose-500"></i>
             </div>
             <div>
-                <h3 class="text-base font-semibold text-gray-900">Rejeitar solicitação</h3>
+                <h3 class="text-base font-semibold text-gray-900" id="reject-title">Rejeitar solicitação</h3>
                 <p class="text-xs text-gray-500" id="reject-subtitle"></p>
             </div>
         </div>
@@ -599,23 +603,47 @@
     // ── Modal de rejeição ────────────────────────────────────────────────
     const modal = document.getElementById('reject-modal');
     const reasonEl = document.getElementById('reject-reason');
-    let rejectingId = null;
+    const rejectTitle = document.getElementById('reject-title');
+    const rejectConfirm = document.getElementById('reject-confirm');
+    let rejectingIds = [];        // uma (botão da linha) ou várias (reprovar em lote, 21/12/2026)
+    let rejectEmLote = false;
 
-    window.openRejectModal = function (id) {
-        rejectingId = id;
+    function showRejectModal() {
         reasonEl.value = '';
-        const row = allRows().find((r) => r.dataset.id === String(id));
-        document.getElementById('reject-subtitle').textContent =
-            row ? `${row.dataset.name.replace(/\b\w/g, (c) => c.toUpperCase())} · C$ ${fmt.format(parseFloat(row.dataset.amount) || 0)}` : '';
         modal.classList.remove('hidden');
         modal.classList.add('flex');
         setTimeout(() => reasonEl.focus(), 50);
+    }
+
+    window.openRejectModal = function (id) {
+        rejectingIds = [String(id)];
+        rejectEmLote = false;
+        const row = allRows().find((r) => r.dataset.id === String(id));
+        rejectTitle.textContent = 'Rejeitar solicitação';
+        rejectConfirm.innerHTML = '<i class="fas fa-xmark"></i> Confirmar rejeição';
+        document.getElementById('reject-subtitle').textContent =
+            row ? `${row.dataset.name.replace(/\b\w/g, (c) => c.toUpperCase())} · C$ ${fmt.format(parseFloat(row.dataset.amount) || 0)}` : '';
+        showRejectModal();
     };
+
+    document.getElementById('bulk-reject').addEventListener('click', function () {
+        const selected = checksVisible().filter((c) => c.checked);
+        if (!selected.length) return;
+        rejectingIds = selected.map((c) => c.value);
+        rejectEmLote = true;
+        const total = selected.reduce((s, c) => s + (parseFloat(c.dataset.amount) || 0), 0);
+        const n = selected.length;
+        rejectTitle.textContent = n === 1 ? 'Reprovar 1 solicitação' : `Reprovar ${n} solicitações`;
+        rejectConfirm.innerHTML = `<i class="fas fa-xmark"></i> Reprovar ${n}`;
+        document.getElementById('reject-subtitle').textContent =
+            `Total C$ ${fmt.format(total)} · o motivo vale para todas`;
+        showRejectModal();
+    });
 
     window.closeRejectModal = function () {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
-        rejectingId = null;
+        rejectingIds = [];
     };
 
     modal.addEventListener('click', function (e) {
@@ -625,26 +653,34 @@
         if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeRejectModal();
     });
 
-    document.getElementById('reject-confirm').addEventListener('click', async function () {
-        if (!rejectingId) return;
-        const id = rejectingId;
+    rejectConfirm.addEventListener('click', async function () {
+        if (!rejectingIds.length) return;
+        const ids = rejectingIds.slice();
+        const emLote = rejectEmLote;
+        const reason = reasonEl.value.trim();
         const btn = this;
+        const rotulo = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Rejeitando...';
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + (emLote ? 'Reprovando...' : 'Rejeitando...');
 
-        const res = await sendAction(id, 'reject', reasonEl.value.trim());
+        let ok = 0;
+        let ultima = '';
+        const errors = [];
+        for (const id of ids) {          // uma por vez, como o aprovar em lote
+            const res = await sendAction(id, 'reject', reason);
+            if (res.ok) { ok++; ultima = res.message; removeRows(id); } else { errors.push(res.error); }
+        }
 
         btn.disabled = false;
-        btn.innerHTML = '<i class="fas fa-xmark"></i> Confirmar rejeição';
+        btn.innerHTML = rotulo;
         closeRejectModal();
 
-        if (res.ok) {
-            removeRows(id);
-            bumpStat('stat-rejected', 1);
-            toast(res.message, 'info');
-        } else {
-            toast(res.error, 'error');
+        if (ok) {
+            bumpStat('stat-rejected', ok);
+            toast(emLote ? `${ok} solicitação(ões) reprovada(s).` : ultima, 'info');
         }
+        if (errors.length) toast(emLote ? `${errors.length} falha(s): ${errors[0]}` : errors[0], 'error');
+        setTimeout(syncBulk, 250);       // depois que as linhas reprovadas saem da tela
     });
 
     // ── Edição pelo criador ──────────────────────────────────────────────
