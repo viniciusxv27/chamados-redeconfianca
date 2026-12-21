@@ -105,16 +105,28 @@
 (function () {
     var hero = document.getElementById('nvHero');
     if (hero) {
-        var trilho = hero.querySelector('[data-trilho]'), pontos = hero.querySelectorAll('.nv-ponto');
+        var trilho = hero.querySelector('[data-trilho]'), pontos = hero.querySelectorAll('.nv-ponto'), quadro = 0;
         var total = trilho.children.length, atual = 0, parado = false;
         var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         function ir(i) { atual = (i + total) % total; trilho.scrollTo({ left: atual * trilho.clientWidth, behavior: calmo ? 'auto' : 'smooth' }); }
+        // Cada slide com a sua altura (o banner na proporção da imagem): o trilho acompanha o slide da vez.
+        function altura() { var s = trilho.children[atual]; if (s) trilho.style.height = s.offsetHeight + 'px'; }
         function marcar() {
             var i = Math.round(trilho.scrollLeft / Math.max(1, trilho.clientWidth));
             atual = Math.min(Math.max(i, 0), total - 1);
             pontos.forEach(function (p, k) { if (k === atual) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current'); });
+            altura();
         }
-        var quadro = 0;
+        trilho.querySelectorAll('.nv-banner-img').forEach(function (img) {
+            function medir() {
+                if (img.naturalWidth && img.naturalHeight) {
+                    img.closest('.nv-slide').style.setProperty('--nv-proporcao', img.naturalWidth + ' / ' + img.naturalHeight);
+                    altura();
+                }
+            }
+            if (img.complete) medir(); else img.addEventListener('load', medir);
+        });
+        window.addEventListener('resize', function () { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(altura); });
         trilho.addEventListener('scroll', function () { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(marcar); }, { passive: true });
         var ant = document.getElementById('nvHeroAnt'), prox = document.getElementById('nvHeroProx');
         if (ant) ant.addEventListener('click', function () { ir(atual - 1); });
@@ -122,6 +134,7 @@
         pontos.forEach(function (p) { p.addEventListener('click', function () { ir(parseInt(p.dataset.ir, 10)); }); });
         ['mouseenter', 'focusin', 'touchstart'].forEach(function (ev) { hero.addEventListener(ev, function () { parado = true; }, { passive: true }); });
         ['mouseleave', 'focusout'].forEach(function (ev) { hero.addEventListener(ev, function () { parado = false; }); });
+        altura();
         if (total > 1 && !calmo) setInterval(function () { if (!parado && !document.hidden) ir(atual + 1); }, 7000);
     }
     var secoes = document.getElementById('nvSecoes');
