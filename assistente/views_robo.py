@@ -440,6 +440,11 @@ def _arquivo_para_tela(item, a):
             'imagem': tipo == 'imagem', 'ancora': f'nvPdf-{a["sha"][:12]}'}
 
 
+def _e_pop(item):
+    """POP do Conteúdos Vivo: a página fica com o texto principal e o botão que abre o documento da POP."""
+    return item.robo.fonte == RoboConteudo.CONTEUDOS_VIVO and (item.secao or '').strip().upper() == 'POP'
+
+
 def _e_pdf_do_trade(item):
     extra = item.extra or {}
     arquivo = extra.get('arquivo') if isinstance(extra.get('arquivo'), dict) else {}
@@ -488,9 +493,13 @@ def espelho_para_tela(item, user):
     arquivos = [] if fator else _arquivos_do_item(item)       # PDF não dá para filtrar: fica com o SUPERADMIN
     url_midia = lambda sha: reverse('assistente:conteudo_midia', args=[item.pk, sha])  # noqa: E731
     pdfs = {a['sha'] for a in arquivos if (a.get('tipo') or esp.tipo_do_arquivo(a.get('nome'))) == 'pdf'}
+    pop = _e_pop(item)
 
-    def url_arquivo(sha):        # o link do texto para um PDF abre o leitor da própria página
-        return f'#nvPdf-{sha[:12]}' if sha in pdfs else reverse('assistente:conteudo_arquivo', args=[item.pk, sha])
+    def url_arquivo(sha):        # o link do texto para um PDF abre o leitor da própria página (na POP, outra aba)
+        if sha in pdfs and not pop:
+            return f'#nvPdf-{sha[:12]}'
+        destino = reverse('assistente:conteudo_arquivo', args=[item.pk, sha])
+        return f'{destino}?ver=1' if sha in pdfs else destino
     if item.html:
         rotas = set(re.findall(r'data-materia="([\w/-]+)"', item.html))
         destinos = {i.chave: reverse('assistente:conteudo', args=[i.pk])
@@ -513,8 +522,15 @@ def espelho_para_tela(item, user):
         saida['arquivo'] = _arquivo_para_tela(item, principal_arquivo)
         saida['zip'] = [n for n in extra.get('zip') or [] if isinstance(n, str)][:esp.MAX_NOMES_ZIP]
         saida['galeria'] = [url_midia(s) for s in extra.get('galeria') or [] if s in midias]
+    if pop:                      # POP: só o texto principal e o botão "Abrir a POP" (sem leitor, lista nem aviso)
+        documento = next((a for a in saida['anexos'] if a['pdf']), None)
+        if documento:
+            saida['pop'] = {'url': documento['url_ver'], 'fora': False}
+        elif item.link:
+            saida['pop'] = {'url': item.link, 'fora': True}
+        saida['anexos'] = []
     saida['tem_pdf'] = any(a['pdf'] for a in saida['anexos']) or bool(saida['arquivo'] and saida['arquivo']['pdf'])
-    if not fator:                # o PDF que o robô ainda não guardou: avisa que ele abre aqui depois da leitura
+    if not fator and not pop:                # o PDF que o robô ainda não guardou: avisa que ele abre aqui depois da leitura
         if vivo and not arquivos and (textos or extra.get('anexos')):
             saida['pdf_pendente'] = len(extra.get('anexos') or []) or len(textos)
             saida['pendente_e_pdf'] = bool(textos)     # o texto do anexo só sai de PDF

@@ -210,6 +210,41 @@ t('Trade em PDF ainda sem o arquivo: sem o texto e com o aviso', 'TEXTO ZZ DO TE
 st, html = pagina(cv_, url(t_ppt))
 t('PowerPoint segue com o texto lido', 'SLIDE ZZ DO PPTX' in html and 'nvPdfPendente' not in html)
 
+print('\n== POP: o texto principal e só o link para abrir a POP ==')
+# Pedido (21/12/2026): "Por exemplo nas pops, pode trazer somente o link para abrir a pop e mantendo o texto principal
+# da página somente".
+pop_com = item(vivo, 'POP - Vivo zz Satélite', 'POP', 'POP - Vivo zz Satélite\nConteúdos Vivo · POP\n\nTexto principal da '
+               'POP zz.\n\n### Anexo 1\nTEXTO ZZ DO DOCUMENTO DA POP\n\n### Anexo 2\nTEXTO ZZ DO LINK RELACIONADO',
+               html=f'<p>Texto principal da POP zz. <a href="#" data-anexo="{a_pdf["sha"]}">POP - Vivo zz V.01</a></p>'
+                    f'<p>Links Relacionados: <a href="#" data-anexo="{a_pdf2["sha"]}">Registro zz de Protocolo</a></p>',
+               link='https://www.conteudosvivo.com.br/_sys/portal/#/pop/post/pop-zz',
+               extra={'arquivos': [dict(a_pdf, origem='p1'), dict(a_pdf2, origem='p2')], 'espelho': 1,
+                      'anexos': ['https://zz.invalid/1', 'https://zz.invalid/2']})
+pop_sem = item(vivo, 'POP - GSS zz', 'POP', 'POP - GSS zz\nConteúdos Vivo · POP\n\nTexto principal do GSS zz.\n\n'
+               '### Anexo 3\nTEXTO ZZ DO GSS', link='https://www.conteudosvivo.com.br/_sys/portal/#/pop/post/pop-gss-zz',
+               extra={'anexos': ['https://zz.invalid/3']})
+st, html = pagina(cv_, url(pop_com))
+t('POP: a página abre com o texto principal', st == 200 and 'Texto principal da POP zz.' in html, st)
+t('sem o texto dos anexos', 'TEXTO ZZ DO DOCUMENTO' not in html and 'TEXTO ZZ DO LINK' not in html)
+t('sem leitor embutido, lista de anexos nem aviso', 'data-com-pdf=' not in html and 'id="nvAnexos"' not in html
+  and 'nvPdfPendente' not in html)
+abrir = re.search(r'<a [^>]*id="nvAbrirPop"[^>]*>', html)
+t('um botão "Abrir a POP" que abre o documento da POP em outra aba', abrir and
+  f'href="{url(pop_com)}arquivo/{a_pdf["sha"]}/?ver=1"' in abrir.group(0) and 'target="_blank"' in abrir.group(0)
+  and 'Abrir a POP' in html, abrir and abrir.group(0))
+t('o link do texto para outro documento abre o PDF em outra aba', re.search(
+    rf'<a href="{url(pop_com)}arquivo/{a_pdf2["sha"]}/\?ver=1" target="_blank"[^>]*>Registro zz de Protocolo', html),
+  re.findall(r'<a [^>]*>Registro zz', html))
+st, html = pagina(cv_, url(pop_sem))
+abrir = re.search(r'<a [^>]*id="nvAbrirPop"[^>]*>', html)
+t('POP sem o arquivo guardado: o botão abre a POP no Conteúdos Vivo', abrir and
+  f'href="{pop_sem.link}"' in abrir.group(0) and 'Abrir a POP no Conteúdos Vivo' in html, abrir and abrir.group(0))
+t('com o texto principal, sem o texto do anexo e sem aviso', 'Texto principal do GSS zz.' in html
+  and 'TEXTO ZZ DO GSS' not in html and 'nvPdfPendente' not in html)
+t('sem repetir o "Ver no Conteúdos Vivo" lá embaixo', 'Ver no Conteúdos Vivo' not in html)
+st, html = pagina(cv_, url(v_sem))
+t('conteúdo que não é POP segue como antes (aviso do PDF)', 'id="nvPdfPendente"' in html and 'nvAbrirPop' not in html)
+
 print('\n== Página do Trade Marketing Leste ==')
 URL_TRADE = '/assistente/novidades/trade-marketing/'
 st, html = pagina(cv_, URL_TRADE)

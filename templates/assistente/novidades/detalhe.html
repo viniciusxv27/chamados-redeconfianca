@@ -119,6 +119,10 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
         </section><!-- /nvAnexos -->
         {% endif %}
 
+        {% if esp.pop %}
+        <p class="mt-5"><a id="nvAbrirPop" href="{{ esp.pop.url }}" target="_blank" rel="noopener" class="cfi-btn cfi-btn-forte"><i class="fas fa-file-lines"></i>{% if esp.pop.fora %}Abrir a POP no {{ n.fonte_rotulo }}{% else %}Abrir a POP{% endif %} <i class="fas fa-up-right-from-square text-xs"></i></a></p>
+        {% endif %}
+
         {% if esp.pdf_pendente %}
         <section id="nvPdfPendente" class="nv-pdf-pendente mt-5" aria-label="PDF">
             <i class="fas {% if esp.pendente_e_pdf %}fa-file-pdf{% else %}fa-paperclip{% endif %}" aria-hidden="true"></i>
@@ -129,7 +133,7 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
         <div class="flex flex-wrap gap-2 mt-6">
             <a href="{% url 'assistente:conhecimento' %}?q={{ pergunta|urlencode }}" class="cfi-btn cfi-btn-forte"><i class="fas fa-wand-magic-sparkles"></i>Perguntar ao assistente</a>
             {% if documento %}<a href="{% url 'assistente:conhecimento_documento' documento %}" class="cfi-btn"><i class="fas fa-folder-open"></i>Ver no acervo</a>{% endif %}
-            {% if item.link %}<a href="{{ item.link }}" target="_blank" rel="noopener" class="cfi-btn"><i class="fas fa-arrow-up-right-from-square"></i>Ver no {{ n.fonte_rotulo }}</a>{% endif %}
+            {% if item.link and not esp.pop.fora %}<a href="{{ item.link }}" target="_blank" rel="noopener" class="cfi-btn"><i class="fas fa-arrow-up-right-from-square"></i>Ver no {{ n.fonte_rotulo }}</a>{% endif %}
         </div>
         </div>
     </article>
