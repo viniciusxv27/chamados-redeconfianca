@@ -3,54 +3,126 @@
 
 {% block content %}
 {% include 'assistente/conhecimento/_estilo.html' %}
-<div class="cfi max-w-5xl mx-auto px-3 sm:px-4 py-4">
-    <header class="cfi-topo mb-4">
-        <div class="flex items-start justify-between gap-3 flex-wrap">
-            <div class="min-w-0 relative" style="z-index: 1">
-                <h1 class="cfi-marca">Novidades <span>da Rede</span></h1>
-                <p>O que mudou no Conteúdos Vivo (ICs, POPs, Se Liga, ofertas) e no Trade Marketing, lido automaticamente.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
-            </div>
-            <span class="flex gap-2 relative" style="z-index: 1">
-                <a href="{% url 'assistente:conhecimento' %}" class="cfi-voltar"><i class="fas fa-wand-magic-sparkles mr-1.5"></i>Confi.IA</a>
-                {% if e_super %}<a href="{% url 'assistente:conhecimento_config' %}" class="cfi-voltar"><i class="fas fa-gear mr-1.5"></i>Configurações</a>{% endif %}
-            </span>
+{% include 'assistente/novidades/_blog_estilo.html' %}
+<div class="cfi nv-blog max-w-6xl mx-auto px-3 sm:px-5 py-4">
+    <header class="flex items-end justify-between gap-3 flex-wrap mb-3">
+        <div class="min-w-0">
+            <h1 class="nv-h1">Novidades <span>da Rede</span></h1>
+            <p class="text-xs mt-0.5" style="color: var(--cfi-suave)">Conteúdos Vivo (ICs, POPs, Se Liga, ofertas) e Trade Marketing, lidos automaticamente.{% if ultima %} Última leitura em {{ ultima|date:"d/m/Y H:i" }}.{% endif %}</p>
         </div>
+        <span class="flex gap-2">
+            <a href="{% url 'assistente:conhecimento' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-wand-magic-sparkles"></i>Confi.IA</a>
+            {% if e_super %}<a href="{% url 'assistente:conhecimento_config' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-gear"></i>Configurações</a>{% endif %}
+        </span>
     </header>
 
-    {% if destaques %}
-    <section aria-labelledby="nvDestaques" class="mb-4">
-        <h2 id="nvDestaques" class="cfi-olho mb-2"><i class="fas fa-star mr-1"></i>Em destaque</h2>
-        <div class="grid sm:grid-cols-{% if destaques|length > 2 %}3{% else %}{{ destaques|length }}{% endif %} gap-2">
-            {% for n in destaques %}{% include 'assistente/novidades/_cartao.html' %}{% endfor %}
+    {% if carrossel %}
+    <section id="nvHero" class="nv-hero mb-4" aria-roledescription="carrossel" aria-label="Destaques">
+        <div class="nv-hero-trilho" data-trilho>
+            {% for n in carrossel %}
+            <article class="nv-slide nv-capa {{ n.capa }}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter }} de {{ carrossel|length }}">
+                <span class="nv-sl-anel" aria-hidden="true"><i class="fas {{ n.icone }}"></i></span>
+                <div class="nv-sl-texto">
+                    <p class="nv-sl-kicker"><span class="nv-selo {{ n.cor }}">{{ n.get_tipo_display }}</span>{% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}<span>{{ n.etiqueta }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span></p>
+                    <h2 class="nv-sl-titulo">{{ n.titulo }}</h2>
+                    {% if n.tipo == 'ATUALIZADO' and n.texto_mudou %}<p class="nv-sl-resumo">{{ n.texto_mudou|truncatechars:180 }}</p>{% elif n.texto_resumo %}<p class="nv-sl-resumo">{{ n.texto_resumo|truncatechars:180 }}</p>{% endif %}
+                    <a href="{% url 'assistente:novidade' n.pk %}" class="nv-sl-mais">Saiba mais<span class="sr-only">: {{ n.titulo }}</span></a>
+                </div>
+            </article>
+            {% endfor %}
         </div>
-    </section>
+        {% if carrossel|length > 1 %}
+        <button type="button" id="nvHeroAnt" class="nv-seta ant" aria-label="Destaque anterior"><i class="fas fa-chevron-left"></i></button>
+        <button type="button" id="nvHeroProx" class="nv-seta prox" aria-label="Próximo destaque"><i class="fas fa-chevron-right"></i></button>
+        <div class="nv-pontos">{% for n in carrossel %}<button type="button" class="nv-ponto" data-ir="{{ forloop.counter0 }}" aria-label="Ir para o destaque {{ forloop.counter }}"{% if forloop.first %} aria-current="true"{% endif %}></button>{% endfor %}</div>
+        {% endif %}
+    </section><!-- /nvHero -->
     {% endif %}
 
-    <form method="get" class="cfi-cartao p-3 mb-3 flex flex-wrap gap-2 items-center text-sm" role="search">
-        <nav class="flex flex-wrap gap-1.5" aria-label="Tipo de novidade">
-            <a href="?{% if filtro.fonte %}fonte={{ filtro.fonte }}{% endif %}" class="kn-st" {% if not filtro.tipo %}style="background:#661397;color:#fff"{% endif %}>Todas</a>
-            {% for k, rot in TIPOS %}<a href="?tipo={{ k }}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}" class="nv-selo nv-{{ k|lower }}" {% if filtro.tipo == k %}style="outline:2px solid #a855f7"{% endif %}>{{ rot }}{% for t, n in contagem.items %}{% if t == k %} · {{ n }}{% endif %}{% endfor %}</a>{% endfor %}
-        </nav>
-        <span class="flex-1"></span>
-        {% if filtro.tipo %}<input type="hidden" name="tipo" value="{{ filtro.tipo }}">{% endif %}
-        <select name="fonte" aria-label="De onde veio" class="cfi-campo" style="width: auto; padding: .4rem .6rem"><option value="">Todas as fontes</option>{% for k, rot in FONTES %}<option value="{{ k }}" {% if filtro.fonte == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
-        <select name="secao" aria-label="Seção" class="cfi-campo" style="width: auto; padding: .4rem .6rem"><option value="">Todas as seções</option>{% for s in secoes %}{% if s %}<option value="{{ s }}" {% if filtro.secao == s %}selected{% endif %}>{{ s }}</option>{% endif %}{% endfor %}</select>
-        <input name="q" value="{{ filtro.q }}" placeholder="Buscar" aria-label="Buscar nas novidades" class="cfi-campo" style="width: 11rem; padding: .4rem .6rem">
-        <button class="cfi-btn cfi-btn-forte" style="padding: .45rem .8rem" aria-label="Filtrar"><i class="fas fa-filter"></i></button>
-    </form>
+    {% if secoes %}
+    <nav id="nvSecoes" class="nv-secoes mb-6" aria-label="Seções">
+        <button type="button" class="nv-sec-seta ant" data-rolar="-1" aria-label="Seções anteriores"><i class="fas fa-chevron-left"></i></button>
+        <div class="nv-sec-trilho" data-sec-trilho>
+            <a href="{% url 'assistente:novidades' %}" class="nv-sec"{% if not filtro.secao %} aria-current="page"{% endif %}><i class="fas fa-layer-group nv-sec-ic" aria-hidden="true"></i><span class="nv-sec-nome">Todas</span><span class="nv-sec-n">{{ total }}</span></a>
+            {% for s in secoes %}<a href="?secao={{ s.nome|urlencode }}" class="nv-sec"{% if filtro.secao == s.nome %} aria-current="page"{% endif %}><i class="fas {{ s.icone }} nv-sec-ic" aria-hidden="true"></i><span class="nv-sec-nome">{{ s.nome }}</span><span class="nv-sec-n">{{ s.n }}</span></a>{% endfor %}
+        </div>
+        <button type="button" class="nv-sec-seta prox" data-rolar="1" aria-label="Mais seções"><i class="fas fa-chevron-right"></i></button>
+    </nav><!-- /nvSecoes -->
+    {% endif %}
 
-    <div class="grid sm:grid-cols-2 gap-2">
-        {% for n in novidades %}{% include 'assistente/novidades/_cartao.html' %}{% empty %}
-        <div class="cfi-cartao p-8 text-center text-sm sm:col-span-2" style="color: var(--cfi-suave)">{% if filtro.tipo or filtro.fonte or filtro.secao or filtro.q %}Nada com esse filtro.{% else %}Ainda sem novidades. Elas aparecem aqui depois da leitura do Conteúdos Vivo e do Trade Marketing.{% endif %}</div>
-        {% endfor %}
+    <div class="nv-corpo">
+        <main class="min-w-0">
+            {% if inicio %}
+            <div id="nvBlocos">
+                {% for b in blocos %}
+                <section class="nv-bloco" data-secao="{{ b.secao }}" aria-labelledby="nvB{{ forloop.counter }}">
+                    <div class="nv-h2">
+                        <h2 id="nvB{{ forloop.counter }}">{{ b.nome }}</h2>
+                        {% if b.n > b.posts|length %}<a href="?secao={{ b.secao|urlencode }}">Ver todas ({{ b.n }}) <i class="fas fa-arrow-right"></i></a>{% endif %}
+                    </div>
+                    <div class="nv-grade">{% for n in b.posts %}{% include 'assistente/novidades/_post.html' %}{% endfor %}</div>
+                </section>
+                {% empty %}
+                <div class="cfi-cartao p-8 text-center text-sm" style="color: var(--cfi-suave)">Ainda sem novidades. Elas aparecem aqui depois da leitura do Conteúdos Vivo e do Trade Marketing.</div>
+                {% endfor %}
+                {% if blocos %}<p class="mt-6 text-center"><a href="?ver=todas" class="cfi-btn"><i class="fas fa-list"></i>Ver todas as novidades</a></p>{% endif %}
+            </div><!-- /nvBlocos -->
+            {% else %}
+            <div id="nvLista">
+                <div class="nv-h2">
+                    <h2>{{ titulo_lista }} <small class="text-sm font-semibold" style="color: var(--cfi-suave)">({{ pagina.paginator.count }})</small></h2>
+                    <a href="{% url 'assistente:novidades' %}"><i class="fas fa-house"></i> Início</a>
+                </div>
+                <div class="nv-grade">
+                    {% for n in novidades %}{% include 'assistente/novidades/_post.html' %}{% empty %}
+                    <div class="cfi-cartao p-8 text-center text-sm sm:col-span-2" style="color: var(--cfi-suave)">Nada com esse filtro.</div>
+                    {% endfor %}
+                </div>
+                {% if pagina.has_other_pages %}
+                <nav class="flex items-center justify-center gap-2 mt-6 text-sm" aria-label="Páginas">
+                    {% if pagina.has_previous %}<a class="cfi-btn" href="?pagina={{ pagina.previous_page_number }}&ver=todas{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Anteriores</a>{% endif %}
+                    <span style="color: var(--cfi-suave)">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+                    {% if pagina.has_next %}<a class="cfi-btn" href="?pagina={{ pagina.next_page_number }}&ver=todas{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Mais antigas</a>{% endif %}
+                </nav>
+                {% endif %}
+            </div><!-- /nvLista -->
+            {% endif %}
+        </main>
+        {% include 'assistente/novidades/_lateral.html' %}
     </div>
-
-    {% if pagina.has_other_pages %}
-    <nav class="flex items-center justify-center gap-2 mt-4 text-sm" aria-label="Páginas">
-        {% if pagina.has_previous %}<a class="cfi-btn" href="?pagina={{ pagina.previous_page_number }}{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Anteriores</a>{% endif %}
-        <span style="color: var(--cfi-suave)">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
-        {% if pagina.has_next %}<a class="cfi-btn" href="?pagina={{ pagina.next_page_number }}{% if filtro.tipo %}&tipo={{ filtro.tipo }}{% endif %}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}{% if filtro.secao %}&secao={{ filtro.secao|urlencode }}{% endif %}{% if filtro.q %}&q={{ filtro.q|urlencode }}{% endif %}">Mais antigas</a>{% endif %}
-    </nav>
-    {% endif %}
 </div>
+<script>
+(function () {
+    var hero = document.getElementById('nvHero');
+    if (hero) {
+        var trilho = hero.querySelector('[data-trilho]'), pontos = hero.querySelectorAll('.nv-ponto');
+        var total = trilho.children.length, atual = 0, parado = false;
+        var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        function ir(i) { atual = (i + total) % total; trilho.scrollTo({ left: atual * trilho.clientWidth, behavior: calmo ? 'auto' : 'smooth' }); }
+        function marcar() {
+            var i = Math.round(trilho.scrollLeft / Math.max(1, trilho.clientWidth));
+            atual = Math.min(Math.max(i, 0), total - 1);
+            pontos.forEach(function (p, k) { if (k === atual) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current'); });
+        }
+        var quadro = 0;
+        trilho.addEventListener('scroll', function () { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(marcar); }, { passive: true });
+        var ant = document.getElementById('nvHeroAnt'), prox = document.getElementById('nvHeroProx');
+        if (ant) ant.addEventListener('click', function () { ir(atual - 1); });
+        if (prox) prox.addEventListener('click', function () { ir(atual + 1); });
+        pontos.forEach(function (p) { p.addEventListener('click', function () { ir(parseInt(p.dataset.ir, 10)); }); });
+        ['mouseenter', 'focusin', 'touchstart'].forEach(function (ev) { hero.addEventListener(ev, function () { parado = true; }, { passive: true }); });
+        ['mouseleave', 'focusout'].forEach(function (ev) { hero.addEventListener(ev, function () { parado = false; }); });
+        if (total > 1 && !calmo) setInterval(function () { if (!parado && !document.hidden) ir(atual + 1); }, 7000);
+    }
+    var secoes = document.getElementById('nvSecoes');
+    if (secoes) {
+        var st = secoes.querySelector('[data-sec-trilho]');
+        secoes.querySelectorAll('[data-rolar]').forEach(function (b) {
+            b.addEventListener('click', function () { st.scrollBy({ left: parseInt(b.dataset.rolar, 10) * st.clientWidth * 0.8, behavior: 'smooth' }); });
+        });
+        var marcada = st.querySelector('[aria-current="page"]');
+        if (marcada && marcada.offsetLeft > st.clientWidth) st.scrollLeft = marcada.offsetLeft - 12;
+    }
+})();
+</script>
 {% endblock %}

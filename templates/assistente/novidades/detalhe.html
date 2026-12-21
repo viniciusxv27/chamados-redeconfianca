@@ -3,9 +3,18 @@
 
 {% block content %}
 {% include 'assistente/conhecimento/_estilo.html' %}
-<div class="cfi max-w-3xl mx-auto px-3 sm:px-4 py-4">
+{% include 'assistente/novidades/_blog_estilo.html' %}
+<div class="cfi nv-blog max-w-6xl mx-auto px-3 sm:px-5 py-4">
     <a href="{% url 'assistente:novidades' %}" class="cfi-link text-sm"><i class="fas fa-arrow-left mr-1"></i>Novidades</a>
-    <article class="cfi-cartao p-4 sm:p-6 mt-2">
+    <div class="nv-corpo mt-2">
+    <main class="min-w-0">
+    <article class="cfi-cartao overflow-hidden">
+        <div class="nv-capa nv-capa-grande {{ n.capa }}">
+            <span class="nv-etiqueta">{{ n.etiqueta }}</span>
+            <i class="fas {{ n.icone }} nv-capa-ic" aria-hidden="true"></i>
+            <span class="nv-capa-fonte">{{ n.fonte_rotulo }}</span>
+        </div>
+        <div class="p-4 sm:p-6">
         <p class="nv-meta">
             <span class="nv-selo {{ n.cor }}">{{ n.get_tipo_display }}</span>
             {% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
@@ -35,6 +44,7 @@
             {% if documento %}<a href="{% url 'assistente:conhecimento_documento' documento %}" class="cfi-btn"><i class="fas fa-folder-open"></i>Ver no acervo</a>{% endif %}
         </div>
         {% if item.so_metadados %}<p class="text-xs mt-3" style="color: var(--cfi-suave)"><i class="fas fa-circle-info mr-1"></i>A publicação pede para não baixar o material: o robô guarda só o título, o resumo e o link.</p>{% endif %}
+        </div>
     </article>
     {% if outras %}
     <section class="mt-4" aria-labelledby="nvOutras">
@@ -42,5 +52,8 @@
         <div class="grid sm:grid-cols-2 gap-2">{% for n in outras %}{% include 'assistente/novidades/_cartao.html' %}{% endfor %}</div>
     </section>
     {% endif %}
+    </main>
+    {% include 'assistente/novidades/_lateral.html' %}
+    </div>
 </div>
 {% endblock %}

@@ -6,7 +6,14 @@
 * /assistente/novidades/ — o feed para todo mundo (o que fala de remuneração só para o SUPERADMIN), com filtros e o
   detalhe de cada novidade ("o que mudou" e "Perguntar ao assistente"). Abrir a lista marca como lidas (o número do
   menu zera).
+
+Desde 21/12/2026 a lista tem cara de blog, inspirada no portal do Conteúdos Vivo: carrossel de destaques, atalhos por
+seção, blocos de matérias por assunto (capa desenhada com o ícone da seção — o robô não guarda as imagens da fonte) e a
+lateral com busca, Confi.IA, Tabela de Preços, "Acaba em breve" e "Mais recentes". Filtrar (seção, tipo, fonte, busca)
+ou pedir "todas" vira a lista corrida, paginada.
 """
+import re
+import zlib
 from datetime import timedelta
 
 from django.contrib import messages
@@ -26,6 +33,39 @@ COR_TIPO = {Novidade.NOVO: 'nv-novo', Novidade.ATUALIZADO: 'nv-atualizado', Novi
             Novidade.ENCERRADO: 'nv-encerrado'}
 
 
+# Ícone da capa: primeiro pela seção; seção genérica ("Outros", vazia) olha o título. Ordem importa (IC1 antes de
+# "serviço", "ofertas" antes de "móvel").
+ICONES = (
+    (r'\bic1\b|servico', 'fa-headset'), (r'\bic2\b|produto', 'fa-box-open'), (r'\bic3\b|qualidade', 'fa-medal'),
+    (r'\bic4\b|experiencia', 'fa-heart'), (r'\bic5\b|procedimento', 'fa-list-check'),
+    (r'\bic6\b|bonifica|campanha', 'fa-trophy'), (r'aparelho|smartphone|celular|iphone|galaxy', 'fa-mobile-screen-button'),
+    (r'oferta|lamina|preco', 'fa-tags'), (r'\bpops?\b', 'fa-clipboard-list'), (r'processo', 'fa-diagram-project'),
+    (r'se liga|alerta', 'fa-bolt'), (r'saiba', 'fa-lightbulb'), (r'\btv\b|televis', 'fa-tv'),
+    (r'fixa|fibra|banda larga|ultravelocidade|internet', 'fa-wifi'), (r'movel|chip|\b5g\b', 'fa-signal'),
+    (r'alavanca', 'fa-rocket'), (r'enxoval|territorio|vitrine|\bvm\b', 'fa-store'), (r'manua|guia|book', 'fa-book-open'),
+    (r'b2b|empresa', 'fa-briefcase'), (r'argument', 'fa-comments'), (r'semana|novidade', 'fa-newspaper'),
+)
+SECOES_GENERICAS = {'', 'outros', 'outro', 'geral'}
+POR_BLOCO, BLOCOS, NO_CARROSSEL, RECENTES, POR_PAGINA = 4, 6, 5, 6, 20
+
+
+def icone_da_secao(secao, titulo=''):
+    """O ícone (Font Awesome) da capa de uma matéria."""
+    alvos = [con.normalizar(secao or '')]
+    if alvos[0].strip() in SECOES_GENERICAS:
+        alvos = [con.normalizar(titulo or '')]
+    for alvo in alvos:
+        for padrao, icone in ICONES:
+            if re.search(padrao, alvo):
+                return icone
+    return 'fa-newspaper'
+
+
+def capa_da_secao(secao):
+    """Uma das 4 capas (gradientes), sempre a mesma para a mesma seção."""
+    return f'nv-capa-{zlib.crc32(con.normalizar(secao or "").encode()) % 4 + 1}'
+
+
 def _so_superadmin(request):
     if not con.e_superadmin(request.user):
         raise Http404
@@ -42,6 +82,9 @@ def novidades_para_tela(user, novidades):
         n.texto_mudou = n.o_que_mudou if inteiro else con._sem_fatores(n.o_que_mudou)
         n.cor = COR_TIPO.get(n.tipo, '')
         n.fonte_rotulo = n.item.robo.get_fonte_display()
+        n.etiqueta = n.secao or n.fonte_rotulo
+        n.icone = icone_da_secao(n.secao, n.titulo)
+        n.capa = capa_da_secao(n.secao or n.fonte_rotulo)
         saida.append(n)
     return saida
 
@@ -106,6 +149,57 @@ def configuracoes_situacao(request):
 # ---------------------------------------------------------------------------
 # Novidades
 # ---------------------------------------------------------------------------
+def _secoes(base):
+    """Os atalhos por seção: a que tem mais novidades primeiro."""
+    contagem = base.order_by().values_list('secao').annotate(n=Count('id')).order_by('-n', 'secao')
+    return [{'nome': secao, 'n': n, 'icone': icone_da_secao(secao), 'capa': capa_da_secao(secao)}
+            for secao, n in contagem if secao]
+
+
+def _lateral(user, base):
+    """O que a lateral do blog mostra em toda página: "Mais recentes" e "Acaba em breve"."""
+    hoje = timezone.localdate()
+    acaba = (base.exclude(tipo=Novidade.ENCERRADO).filter(item__vigencia_fim__gte=hoje,
+                                                         item__vigencia_fim__lte=hoje + timedelta(days=7),
+                                                         item__substituido=False)
+             .order_by('item__vigencia_fim', '-publicada_em'))
+    vistos, acaba_unicas = set(), []
+    for n in acaba[:20]:
+        if n.item_id not in vistos:
+            vistos.add(n.item_id)
+            acaba_unicas.append(n)
+    return {'recentes': novidades_para_tela(user, base[:RECENTES]),
+            'acaba': novidades_para_tela(user, acaba_unicas[:5])}
+
+
+def _carrossel(base):
+    """Até 5: os destaques das últimas 2 semanas e, para completar, as mais recentes (encerrada não entra)."""
+    vivas = base.exclude(tipo=Novidade.ENCERRADO)
+    escolhidas = list(vivas.filter(destaque=True, publicada_em__gte=timezone.now() - timedelta(days=14))[:NO_CARROSSEL])
+    if len(escolhidas) < NO_CARROSSEL:
+        escolhidas += list(vivas.exclude(pk__in=[n.pk for n in escolhidas])[:NO_CARROSSEL - len(escolhidas)])
+    return escolhidas
+
+
+def _blocos(user, base):
+    """Os blocos por assunto: a seção com a publicação mais recente primeiro, 4 matérias em cada."""
+    ordem, quantas = [], {}
+    for secao, n in (base.order_by().values_list('secao').annotate(n=Count('id'))):
+        quantas[secao] = n
+    for secao in base.values_list('secao', flat=True)[:400]:
+        if secao not in ordem:
+            ordem.append(secao)
+        if len(ordem) >= BLOCOS:
+            break
+    blocos = []
+    for secao in ordem:
+        posts = novidades_para_tela(user, base.filter(secao=secao)[:POR_BLOCO])
+        nome = secao or (posts[0].fonte_rotulo if posts else 'Outros')
+        blocos.append({'secao': secao, 'nome': nome, 'n': quantas.get(secao, len(posts)), 'posts': posts,
+                       'icone': icone_da_secao(secao, posts[0].titulo if posts else '')})
+    return blocos
+
+
 @login_required
 def novidades(request):
     base = rc.novidades_visiveis(request.user)
@@ -119,20 +213,30 @@ def novidades(request):
         qs = qs.filter(secao=secao)
     if q:
         qs = qs.filter(Q(titulo__icontains=q) | Q(resumo__icontains=q) | Q(o_que_mudou__icontains=q))
-    pagina = Paginator(qs, 30).get_page(request.GET.get('pagina'))
-    filtrado = any((tipo, fonte, secao, q))
-    destaques = [] if filtrado or pagina.number > 1 else list(
-        base.filter(destaque=True, publicada_em__gte=timezone.now() - timedelta(days=14))
-        .exclude(tipo=Novidade.ENCERRADO)[:3])
-    ids_destaque = {n.pk for n in destaques}
-    ctx = {'pagina': pagina, 'novidades': novidades_para_tela(request.user, [n for n in pagina if n.pk not in ids_destaque]),
-           'destaques': novidades_para_tela(request.user, destaques), 'filtro': {'tipo': tipo, 'fonte': fonte,
-                                                                                'secao': secao, 'q': q},
+    filtrado = any((tipo in ROTULO_TIPO, fonte in dict(RoboConteudo.FONTES), secao, q))
+    pagina = Paginator(qs, POR_PAGINA).get_page(request.GET.get('pagina'))
+    inicio = not filtrado and request.GET.get('ver') != 'todas' and pagina.number == 1
+    if secao:
+        titulo = secao
+    elif q:
+        titulo = f'Busca: {q}'
+    elif tipo in ROTULO_TIPO:
+        titulo = {'NOVO': 'Novas', 'ATUALIZADO': 'Atualizadas', 'FUTURO': 'Começam em breve',
+                  'ENCERRADO': 'Encerradas'}[tipo]
+    else:
+        titulo = 'Todas as novidades'
+    ctx = {'inicio': inicio, 'pagina': pagina, 'titulo_lista': titulo, 'filtrado': filtrado,
+           'novidades': [] if inicio else novidades_para_tela(request.user, list(pagina)),
+           'carrossel': novidades_para_tela(request.user, _carrossel(base)) if inicio else [],
+           'blocos': _blocos(request.user, base) if inicio else [],
+           'secoes': _secoes(base), 'total': base.count(),
+           'filtro': {'tipo': tipo, 'fonte': fonte, 'secao': secao, 'q': q},
            'TIPOS': Novidade.TIPOS, 'FONTES': RoboConteudo.FONTES,
-           'secoes': list(base.order_by().values_list('secao', flat=True).distinct()),
            'contagem': dict(base.order_by().values_list('tipo').annotate(n=Count('id'))),
            'e_super': con.e_superadmin(request.user), 'gestao': con.e_gestao(request.user),
            'ultima': ItemConteudo.objects.order_by('-visto_em').values_list('visto_em', flat=True).first()}
+    if inicio:
+        ctx.update(_lateral(request.user, base))
     rc.marcar_lidas(request.user)
     return render(request, 'assistente/novidades/lista.html', ctx)
 
@@ -145,6 +249,7 @@ def novidade(request, pk):
     gestao = con.e_gestao(request.user)
     outras = novidades_para_tela(request.user, rc.novidades_visiveis(request.user).filter(item=item).exclude(pk=n.pk)[:6])
     return render(request, 'assistente/novidades/detalhe.html', {
+        **_lateral(request.user, rc.novidades_visiveis(request.user).exclude(pk=n.pk)),
         'n': n, 'item': item, 'outras': outras, 'gestao': gestao, 'e_super': con.e_superadmin(request.user),
         'pergunta': f'{n.titulo}: o que diz e como fica no atendimento?',
         'documento': item.fonte_conhecimento_id if gestao and item.fonte_conhecimento_id and (

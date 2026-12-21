@@ -1,0 +1,50 @@
+{% comment %}Lateral do blog de Novidades: busca e filtros, Confi.IA, Tabela de Preços (quem tem Vendas), "Acaba em breve" e "Mais recentes" (só na página inicial e na matéria).{% endcomment %}
+<aside id="nvLateral" class="nv-lateral" aria-label="Busca e atalhos">
+    <form method="get" action="{% url 'assistente:novidades' %}" class="nv-lat-caixa" role="search">
+        <h2 class="nv-lat-h">Buscar</h2>
+        <div class="flex gap-1.5">
+            <input name="q" value="{{ filtro.q }}" placeholder="Título, oferta, assunto…" aria-label="Buscar nas novidades" class="cfi-campo" style="padding: .45rem .65rem">
+            <button class="cfi-btn cfi-btn-forte" style="padding: .45rem .75rem" aria-label="Buscar"><i class="fas fa-magnifying-glass"></i></button>
+        </div>
+        {% if TIPOS %}
+        <nav class="flex flex-wrap gap-1.5 mt-3" aria-label="Tipo de novidade">
+            {% for k, rot in TIPOS %}<a href="?tipo={{ k }}{% if filtro.fonte %}&fonte={{ filtro.fonte }}{% endif %}" class="nv-selo nv-{{ k|lower }}" {% if filtro.tipo == k %}aria-current="page" style="outline: 2px solid #a855f7"{% endif %}>{{ rot }}{% for t, n in contagem.items %}{% if t == k %} · {{ n }}{% endif %}{% endfor %}</a>{% endfor %}
+        </nav>
+        <label class="block mt-3 text-xs font-semibold" style="color: var(--cfi-suave)">De onde veio
+            <select name="fonte" class="cfi-campo mt-1" style="padding: .4rem .6rem" onchange="this.form.submit()"><option value="">Todas as fontes</option>{% for k, rot in FONTES %}<option value="{{ k }}" {% if filtro.fonte == k %}selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+        </label>
+        {% if filtro.tipo %}<input type="hidden" name="tipo" value="{{ filtro.tipo }}">{% endif %}
+        {% if filtro.secao %}<input type="hidden" name="secao" value="{{ filtro.secao }}">{% endif %}
+        {% endif %}
+    </form>
+
+    <div>
+        <a href="{% url 'assistente:conhecimento' %}" class="nv-atalho-cab"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Confi.IA</a>
+        <a href="{% url 'assistente:conhecimento' %}" class="nv-atalho-corpo">Dúvida sobre alguma novidade? Pergunte ao Confi.IA e receba a regra direto, aplicada ao seu caso.</a>
+    </div>
+
+    {% if vendas_liberado %}
+    <div>
+        <a href="{% url 'vendas:precos' %}" class="nv-atalho-cab"><i class="fas fa-dollar-sign" aria-hidden="true"></i>Tabela de Preços</a>
+        <a href="{% url 'vendas:precos' %}" class="nv-atalho-corpo">Clique aqui e confira a Tabela de Preços de Smartphones, Eletrônicos e Essenciais.</a>
+    </div>
+    {% endif %}
+
+    {% if acaba %}
+    <section id="nvAcaba" class="nv-lat-caixa" aria-labelledby="nvAcabaH">
+        <h2 id="nvAcabaH" class="nv-lat-h"><i class="fas fa-hourglass-half mr-1" aria-hidden="true"></i>Acaba em breve</h2>
+        <ul class="nv-lat-lista">
+            {% for n in acaba %}<li class="nv-recente"><a href="{% url 'assistente:novidade' n.pk %}">{{ n.titulo }}<small>Vale até {{ n.item.vigencia_fim|date:"d/m/Y" }}</small></a></li>{% endfor %}
+        </ul>
+    </section><!-- /nvAcaba -->
+    {% endif %}
+
+    {% if recentes %}
+    <section id="nvRecentes" class="nv-lat-caixa" aria-labelledby="nvRecentesH">
+        <h2 id="nvRecentesH" class="nv-lat-h">Mais recentes</h2>
+        <ul class="nv-lat-lista">
+            {% for n in recentes %}<li class="nv-recente"><a href="{% url 'assistente:novidade' n.pk %}">{{ n.titulo }}<small>{{ n.get_tipo_display }} · {{ n.etiqueta }} · {{ n.publicada_em|date:"d/m H:i" }}</small></a></li>{% endfor %}
+        </ul>
+    </section><!-- /nvRecentes -->
+    {% endif %}
+</aside><!-- /nvLateral -->
