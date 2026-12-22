@@ -1,0 +1,6 @@
+<label class="pcx-campo largo"><span class="form-label">Escopo (Coordenador / Gerente de Vendas / Loja)</span><select class="form-select" name="escopo">
+  <option value="rede" {% if escopo == 'rede' %}selected{% endif %}>Rede</option>
+  <optgroup label="Coordenadores">{% for k, n in op_coord %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
+  {% if op_ger %}<optgroup label="Gerentes de Vendas">{% for k, n in op_ger %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+  <optgroup label="Lojas">{% for k, n in op_loja %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
+</select></label>

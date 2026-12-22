@@ -1,0 +1,18 @@
+<form class="rk-bar" method="get" data-form-suave>
+  <input type="hidden" name="aba" value="ranking"><input type="hidden" name="data" value="{{ ref|date:'Y-m-d' }}"><input type="hidden" name="escopo" value="{{ escopo }}"><input type="hidden" name="por" value="{{ tela.por }}">
+  <label><span class="form-label">Dia inicial</span><input type="date" class="form-control" name="de" value="{{ tela.de|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" required></label>
+  <label><span class="form-label">Dia final</span><input type="date" class="form-control" name="ate" value="{{ tela.ate|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" required></label>
+  <label><span class="form-label">Pilar</span><select class="form-select" name="pilar"><option value="">Todos os pilares</option><optgroup label="Produtos">{% for k, n in tela.produtos %}<option value="{{ k }}"{% if k == tela.pilar %} selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup><optgroup label="Serviços">{% for k, n in tela.servicos %}<option value="{{ k }}"{% if k == tela.pilar %} selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup></select></label>
+  <button type="submit" class="btn btn-sm btn-vivo"><i class="fas fa-filter"></i> Aplicar</button>
+  <div class="rk-atalhos" role="group" aria-label="Atalhos de período">{% for a in tela.atalhos %}<a data-suave class="rk-atalho{% if a.ativo %} is-on{% endif %}" href="{{ a.href }}">{{ a.rot }}</a>{% endfor %}</div>
+  <div class="rk-atalhos" role="group" aria-label="Quem aparece no ranking">{% for a in tela.quem %}<a data-suave class="rk-atalho{% if a.ativo %} is-on{% endif %}" href="{{ a.href }}">{{ a.rot }}</a>{% endfor %}</div>
+  <span class="rk-periodo">{{ tela.de|date:'d/m/Y' }}{% if tela.de != tela.ate %} a {{ tela.ate|date:'d/m/Y' }}{% endif %} · {% if escopo == 'rede' %}Rede{% else %}{{ recorte }}{% endif %}</span>
+</form>
+<div class="rk-grid{% if tela.unico %} is-unico{% endif %}">
+{% for c in tela.cartoes %}<section class="rk-card">
+  <div class="rk-card-head"><h3><i class="fas {{ c.icone }}"></i> {{ c.titulo }}</h3><span class="rk-card-total">{{ c.total }}</span></div>
+  <div class="rk-legenda">{% for g in c.legenda %}<span><i style="background:{{ g.cor }}"></i>{{ g.rot }} <b>{{ g.v }}</b></span>{% endfor %}</div>
+  {% if c.linhas %}<ol class="pcx-barras">{% for l in c.linhas %}<li><span class="pcx-barra-nome" title="{{ l.nome }}">{{ forloop.counter }}º {{ l.nome }}</span><span class="pcx-barra-trilho">{% for q in l.partes %}<span class="pcx-barra" style="width:{{ q.w|stringformat:'.2f' }}%;--c:{{ q.cor }}" data-dica="{{ l.nome }}|{{ q.rot }}|{{ q.txt }}"></span>{% endfor %}<b>{{ l.txt }}</b></span></li>{% endfor %}</ol>
+  {% else %}<div class="rk-vazio">Nada vendido no período.</div>{% endif %}
+</section>{% endfor %}
+</div>

@@ -1,0 +1,20 @@
+<div class="gerentes-detalhe">
+<section class="hero-card u-pagehead"><div class="pcx-hero">
+  <div class="pcx-hero-volta"><a href="{{ tela.voltar }}" class="btn btn-sm gd-back" aria-label="Voltar"><i class="fas fa-chevron-left"></i></a>
+    <div class="pcx-hero-tit"><h1 class="u-pagehead-title">{{ tela.nome }}</h1><p class="u-pagehead-sub">{% if tela.sub %}{{ tela.sub }} · {% endif %}{{ ref|date:'d/m/Y' }}</p></div></div>
+  <div class="pcx-hero-dir">
+    {% if tela.periodo %}<form class="pcx-periodo" method="get"><input type="hidden" name="l" value="{{ tela.periodo.l }}"><input type="hidden" name="data" value="{{ ref|date:'Y-m-d' }}"><input type="hidden" name="escopo" value="{{ escopo }}">
+      <label><span>De</span><input class="form-control" type="date" name="de" value="{{ tela.periodo.de|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label><label><span>Até</span><input class="form-control" type="date" name="ate" value="{{ tela.periodo.ate|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label><button class="btn btn-sm btn-light" type="submit">Aplicar</button></form>{% else %}<form class="pcx-periodo" method="get"><input type="hidden" name="{{ tela.chave.0 }}" value="{{ tela.chave.1 }}"><input type="hidden" name="escopo" value="{{ escopo }}">
+      <label><span>Dia</span><input class="form-control" type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label><button class="btn btn-sm btn-light" type="submit">Aplicar</button></form>{% endif %}
+    <a class="gd-captura" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
+    {% include 'vendas/parciais/_vivo.html' %}
+  </div>
+</div></section>
+<div class="panel-card"><div class="cards-container">{% for t in tela.tiles %}<div class="card-item"><div class="card-label">{{ t.rot }}{% if t.batida %}<span class="meta-mes-star" title="Meta do mês batida">*</span>{% endif %}</div><span class="u-ring {{ t.cls }}" style="--u-pct: {{ t.g }}"><span class="u-ring-val{% if t.longo %} is-long{% endif %}">{{ t.pct }}</span></span><div class="card-vals"><strong>{{ t.real }}</strong><span>de {{ t.meta }}</span></div><div class="gd-proj {{ t.proj_cls }}"><span class="gd-proj-rot">Projeção mês</span><span class="gd-proj-pct">{{ t.proj }}</span><span class="gd-proj-abs">{{ t.proj_v }} de {{ t.mes_meta }}</span></div></div>{% empty %}<div class="empty-state"><i class="fas fa-chart-bar"></i><p>Sem meta e sem venda no período.</p></div>{% endfor %}</div></div>
+{% for g in tela.grupos %}<section class="gd-grupo"><p class="gd-grupo-titulo"><i class="fas {{ g.icone }}"></i>{{ g.titulo }}</p><div class="tables-section">{% for q in g.quadros %}<div class="mini-table-wrap"><div class="gd-card-head"><i class="fas {{ q.icone }}"></i>{{ q.rot }}</div><table class="mini-table" data-rc-wrapped="1">
+  <thead><tr><th>Item</th><th>Meta DU</th><th>Realizado</th><th>Quant.</th></tr></thead>
+  <tbody>{% for i in q.itens %}<tr><td>{{ i.nome }}</td><td>—</td><td>{{ i.real }}</td><td>{{ i.n }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr class="total-row"><td>Total</td><td>{{ q.meta }}{% if q.gap %}<span class="gd-gap-tag">GAP</span>{% endif %}</td><td>{{ q.real }}{% if q.bateu %} <span class="gd-bateu" title="Bateu a meta"><i class="fas fa-check"></i></span>{% endif %}</td><td>{{ q.n }}</td></tr></tfoot>
+</table></div>{% endfor %}</div></section>{% endfor %}
+{% if tela.lojas %}<section class="gd-grupo"><p class="gd-grupo-titulo"><i class="fas fa-store"></i>Lojas da carteira · % da meta do dia</p><div class="pcx-tab-scroll"><table class="app-table resultados-table" data-rc-wrapped="1"><thead><tr><th>LOJA</th>{% for c in tela.lojas.cols %}<th>{{ c|upper }}</th>{% endfor %}</tr></thead><tbody>{% for l in tela.lojas.linhas %}<tr><td>{{ l.nome }}</td>{% for c in l.cels %}<td><span class="pcx-pct {{ c.cls }}">{{ c.pct }}</span></td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>{% endif %}
+</div>

@@ -1,0 +1,66 @@
+{% comment %}
+A capa do Painel Diário (22/12/2026), dados de vendas/painel.py:inicio_tela. Tudo se clica: a barra do dia muda a data, a
+loja (ou o CN) filtra a capa inteira, o pilar abre os números dele e os cartões do fim levam às páginas.
+{% endcomment %}
+{% load l10n %}{% with t=inicio %}
+<section class="pn-bloco bi-vidro bi-receita">
+  <div class="bi-receita-cab">
+    <div><span class="bi-rot">Receita no mês</span><strong class="bi-gigante" data-contar>{{ t.kpi.mes.val }}</strong><small>{{ t.kpi.mes.sub }}</small></div>
+    <div class="bi-hoje"><span class="bi-rot">Receita do dia</span><strong data-contar>{{ t.kpi.dia.val }}</strong><small>{{ t.kpi.dia.sub }}</small></div>
+  </div>
+  <div class="bi-graf" role="group" aria-label="Receita de cada dia do mês">
+    {% for d in t.dias %}{% if d.href %}<a class="bi-dia{% if d.ref %} ref{% endif %}" href="{{ d.href }}" data-bi-dica="{{ d.dica }}" aria-label="{{ d.dica }}" style="--i: {{ forloop.counter0 }}"><span class="bi-col"><i class="p" style="height: {{ d.prod|unlocalize }}%"></i><i class="s" style="height: {{ d.serv|unlocalize }}%"></i></span><em>{{ d.n }}</em></a>{% else %}<span class="bi-dia futuro"><span class="bi-col"></span><em>{{ d.n }}</em></span>{% endif %}{% endfor %}
+  </div>
+  <div class="bi-graf-leg"><span><i class="s"></i>Serviços</span><span><i class="p"></i>Produtos</span><span class="bi-graf-dica">Clique num dia para ver o painel naquela data</span></div>
+</section>
+
+<section class="pn-bloco bi-vidro bi-saude">
+  <span class="bi-rot">Pilares projetando a meta</span>
+  <div class="bi-anel">
+    <svg viewBox="0 0 120 120" aria-hidden="true">{% for a in t.anel %}<circle class="{{ a.cor }}" cx="60" cy="60" r="50" pathLength="70" stroke-dasharray="8.6 61.4" stroke-dashoffset="{{ a.off }}" data-bi-dica="{{ a.rot }}|{{ a.pct }}|projeção do mês sobre a meta" style="--i: {{ forloop.counter0 }}"></circle>{% endfor %}</svg>
+    <div><strong>{{ t.kpi.meta.val }}</strong><small>{{ recorte }}</small></div>
+  </div>
+  {% include 'vendas/painel/_legenda.html' %}
+  <div class="bi-uteis"><span>Dias úteis <b>{{ t.kpi.uteis.val }}</b></span><small>{{ t.kpi.uteis.sub }}</small><div><i style="width: {{ t.uteis_pct }}%"></i></div></div>
+</section>
+
+{% for p in t.partes %}
+<section class="pn-bloco bi-vidro bi-parte {{ p.k }}">
+  <header><span class="bi-ic"><i class="fas {{ p.ic }}"></i></span><h3>{{ p.titulo }}</h3></header>
+  <div class="bi-parte-kpis">{% for k in p.kpis %}<div><span>{% if forloop.first %}No dia{% elif forloop.last %}Projeção{% else %}No mês{% endif %}</span><b data-contar>{{ k.val }}</b><small>{{ k.sub }}</small></div>{% endfor %}</div>
+  <div class="bi-pilares">{% for i in p.itens %}
+    <details class="bi-pilar {% if i.sem_meta %}mut{% else %}{{ i.cor }}{% endif %}" data-det="inicio-{{ i.p }}" style="--i: {{ forloop.counter0 }}">
+      <summary>
+        <span class="bi-pilar-nome"><i class="fas {{ i.icone }}"></i>{{ i.rot }}</span>
+        <span class="bi-trilho" role="progressbar" aria-label="Projeção de {{ i.rot }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ i.largura }}"><i style="width: {{ i.largura }}%"></i></span>
+        <b>{% if i.sem_meta %}—{% else %}{{ i.pct }}{% endif %}</b>
+        <span class="bi-selo">{% if i.sem_meta %}sem meta{% elif i.batida %}<i class="fas fa-trophy"></i> meta batida{% elif i.cor == 'ok' %}<i class="fas fa-circle-check"></i> vai bater{% elif i.cor == 'atencao' %}<i class="fas fa-circle-exclamation"></i> perto{% else %}<i class="fas fa-circle-xmark"></i> longe{% endif %}</span>
+        <i class="fas fa-chevron-down bi-seta"></i>
+      </summary>
+      <div class="bi-pilar-corpo">
+        <div><small>Vendido</small><b>{{ i.real }}</b></div>
+        <div><small>Meta</small><b>{% if i.sem_meta %}—{% else %}{{ i.meta }}{% endif %}</b></div>
+        <div><small>Falta para a meta</small><b>{% if i.sem_meta %}—{% elif i.batida %}0{% else %}{{ i.falta }}{% endif %}</b></div>
+        <div><small>Projeção</small><b>{{ i.proj }}{% if i.excede %} <u>+{{ i.excede }}%</u>{% endif %}</b></div>
+        <a href="{% url 'vendas:painel_pagina' 'resultados' %}{{ query_base }}">Abrir em Resultados <i class="fas fa-arrow-right"></i></a>
+      </div>
+    </details>{% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+<section class="pn-bloco bi-vidro bi-top">
+  <header><span class="bi-ic"><i class="fas fa-trophy"></i></span><h3>{{ t.top_rot }}</h3></header>
+  <ol>{% for l in t.top %}
+    <li><a href="{{ l.href }}" title="Ver o painel de {{ l.nome }}"><span class="bi-pos p{{ l.pos }}">{{ l.pos }}</span><span class="bi-top-nome">{{ l.nome }}</span><b>{{ l.val }}</b><span class="bi-trilho"><i style="width: {{ l.larg }}%"></i></span></a></li>
+    {% empty %}<li class="bi-vazio">Nenhuma venda no mês até a data.</li>{% endfor %}</ol>
+</section>
+
+<section class="bi-paginas">
+  {% for s in t.secoes %}<div class="bi-secao"><h3>{{ s.titulo|title }}</h3><div class="bi-grade">{% for p in s.paginas %}
+    <a class="bi-pagina pn-home-card" href="{% url 'vendas:painel_pagina' p.slug %}{{ query_base }}">
+      <span class="bi-mini {{ p.desenho }}" aria-hidden="true">{% if p.desenho == 'linha' %}<svg viewBox="0 0 120 48" preserveAspectRatio="none"><path class="area" d="M0 40 20 30 42 34 64 18 86 22 120 6V48H0Z"/><path d="M0 40 20 30 42 34 64 18 86 22 120 6"/></svg>{% elif p.desenho == 'aneis' or p.desenho == 'medidor' or p.desenho == 'alvo' %}<i></i><i></i><i></i>{% else %}<i></i><i></i><i></i><i></i><i></i><i></i>{% endif %}</span>
+      <b><i class="fas {{ p.ic }}"></i>{{ p.rot }}</b><small>{{ p.desc }}</small></a>
+  {% endfor %}</div></div>{% endfor %}
+</section>
+{% endwith %}

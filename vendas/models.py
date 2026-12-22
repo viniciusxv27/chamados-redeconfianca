@@ -44,7 +44,7 @@ FORMAS_PAGAMENTO = [('CARTAO', 'Cartão de crédito'), ('DEBITO', 'Cartão de d�
                     ('DINHEIRO', 'Dinheiro'), ('AGORACRED', 'Agora Cred')]
 # Com o estilo junto: o Pix é da família de marcas (fab).
 ICONES_PAGAMENTO = {'CARTAO': 'fas fa-credit-card', 'DEBITO': 'fas fa-credit-card', 'PIX': 'fab fa-pix',
-                    'DINHEIRO': 'fas fa-money-bill-wave', 'VIVO_PAY': 'fas fa-mobile-screen',
+                    'DINHEIRO': 'fas fa-money-bill-wave', 'VIVO_PAY': 'fas fa-mobile-alt',
                     'AGORACRED': 'fas fa-handshake', 'MISTO': 'fas fa-wallet'}
 
 

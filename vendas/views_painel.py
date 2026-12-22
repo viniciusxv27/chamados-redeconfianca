@@ -9,18 +9,21 @@ sozinha: o JS pede o mesmo endereço com o cabeçalho ``X-Painel-Parcial`` e tro
 mesmo endereço devolve o PDF da página (``painel_pdf``).
 """
 from datetime import date
+from functools import lru_cache
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render
 from django.utils import timezone
+from django.utils.functional import SimpleLazyObject
 
 from . import indicadores as ind
 from . import meu_resultado as mr
 from . import painel as pn
 from . import painel_acesso as pa
 from . import parciais as pc
+from . import parciais_tela as pt
 from .indicadores import PILARES, Recorte, lojas
 from .permissions import exige, is_superadmin, so_superadmin
 
@@ -29,11 +32,7 @@ from .permissions import exige, is_superadmin, so_superadmin
 AJUDA_PARCIAIS = {
     'resultados': 'Quanto a rede vendeu hoje e no mês, pilar por pilar, comparado com a meta.',
     'banda-larga': 'As altas de internet (fibra) do dia e do mês.',
-    'micro': 'Quantas vezes cada loja vendeu cada microindicador (no dia ou no mês).',
-    'bsc': 'A nota do dia de cada loja, somando os pilares com o peso de cada um.',
-    'meta-dia': 'Quanto cada loja precisa vender hoje para chegar na meta do mês.',
-    'zerados': 'Quem ainda não vendeu: no dia e há quantos dias seguidos.',
-    'ranking': 'Quem está vendendo mais — escolha o pilar para trocar o ranking.',
+    'ranking': 'Quem está vendendo mais no período, por loja e por consultor.',
     'ppl': 'Acompanhamento do PPL (aparece quando a planilha for carregada).',
     'campeonato': 'Cada pilar que a loja bateu a meta do dia vira um gol ⚽.',
     'metas': 'As metas do mês de cada loja (e as lojas foco).',
@@ -138,7 +137,9 @@ def painel(request, pagina='home'):
         q = {k: v for k, v in params.items() if k not in muda}
         q.update({k: v for k, v in muda.items() if v})
         return '?' + urlencode(q)
+    inicio = SimpleLazyObject(lambda: pn.inicio_tela(ctx, blocos, link)) if pagina == 'home' else None   # só a tela usa
     return _responder(request, 'vendas/painel.html', 'vendas/painel/_conteudo.html', {
+        'inicio': inicio,
         'descricao': (pn.DESCRICAO.get(pagina) if pagina != 'home'
                       else 'O resumo do mês num olhar só. Clique numa página abaixo para ver o detalhe.'),
         'aba': 'painel', 'pagina': pagina, 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
@@ -218,14 +219,20 @@ def parciais(request, pagina='indicadores'):
     aba = params.get('aba', 'resultados')
     aba = aba if aba in pc.ABA_FN else 'resultados'
     ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje)
-    if pagina == 'indicadores':
-        blocos = pc.ABA_FN[aba](ctx)
-    else:
-        blocos = pc.PAGINA_FN[pagina](ctx)
-    blocos, extras = _separar_extras(blocos)
-    _hrefs(blocos, params)
-    for c in extras:
-        c.setdefault('valor', params.get(c['nome'], ''))
+    # A janela da loja clicada: os consultores dela no pilar (22/12/2026).
+    if request.GET.get('cns') in lojas() and pilar:
+        loja = request.GET['cns']
+        return render(request, 'vendas/parciais/_consultores.html',
+                      {'c': pt.consultores(pc.PCtx(ref, Recorte(loja=loja), pilar=pilar, params=params, hoje=hoje), loja, pilar)})
+
+    @lru_cache(maxsize=None)
+    def montar():
+        """Os blocos genéricos: só o PDF e o app pedem (a web desenha ``tela``)."""
+        blocos, extras = _separar_extras((pc.ABA_FN[aba] if pagina == 'indicadores' else pc.PAGINA_FN[pagina])(ctx))
+        _hrefs(blocos, params)
+        for c in extras:
+            c.setdefault('valor', params.get(c['nome'], ''))
+        return blocos, extras
     L = lojas()
     G = ind.gerentes()
 
@@ -235,7 +242,9 @@ def parciais(request, pagina='indicadores'):
         return '?' + urlencode(q)
     return _responder(request, 'vendas/parciais.html', 'vendas/painel/_conteudo_parciais.html', {
         'descricao': AJUDA_PARCIAIS.get(aba if pagina == 'indicadores' else pagina, ''),
-        'aba': 'parciais', 'pagina': pagina, 'paginas': pc.PAGINAS, 'blocos': blocos, 'extras': extras, 'ref': ref,
+        'aba': 'parciais', 'pagina': pagina, 'paginas': pc.PAGINAS, 'ref': ref,
+        'blocos': SimpleLazyObject(lambda: montar()[0]), 'extras': SimpleLazyObject(lambda: montar()[1]),
+        'tela': SimpleLazyObject(lambda: pt.tela(pagina, aba, ctx)), 'busca': params.get('q', ''),
         'paginas_nav': [{'slug': s_, 'rot': r_, 'ic': i_, 'sub': pc.SUB_PAGINA.get(s_, '')} for s_, r_, i_ in pc.PAGINAS],
         'titulo_pc': dict((s_, r_) for s_, r_, _i in pc.PAGINAS).get(pagina, 'Parciais'),
         'icone_pc': dict((s_, i_) for s_, _r, i_ in pc.PAGINAS).get(pagina, 'fa-stopwatch'),

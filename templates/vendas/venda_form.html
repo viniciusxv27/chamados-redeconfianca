@@ -237,7 +237,7 @@
 {# Pop-up de ativação ([Venda de serviços.RF008]) #}
 <div id="vdModal" class="hidden fixed inset-0 z-50 vd-modal flex items-center justify-center p-4">
     <div class="vd-card p-6 max-w-sm w-full text-center vd-entra">
-        <span class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-700 inline-flex items-center justify-center text-xl mb-3"><i class="fas fa-shield-halved"></i></span>
+        <span class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-700 inline-flex items-center justify-center text-xl mb-3"><i class="fas fa-shield-alt"></i></span>
         <h3 class="text-base font-bold text-gray-900" id="vdModalTitulo">O serviço foi ativado?</h3>
         <p class="text-sm text-gray-600 mt-1" id="vdModalTexto">Confirme a ativação no sistema da operadora antes de concluir.</p>
         <div class="flex gap-2 mt-5">
@@ -815,7 +815,7 @@
     const OPC_PARCELAS = '<option value="">Escolha…</option>' + Array.from({length: 21}, function (_, k) { const n = k + 1;
         return '<option value="' + n + '">' + (n === 1 ? 'À vista (1x)' : n + 'x') + '</option>'; }).join('');
     const FORMAS = [['CARTAO', 'Crédito', 'fas fa-credit-card'], ['DEBITO', 'Débito', 'fas fa-credit-card'], ['PIX', 'Pix', 'fab fa-pix'],
-                    ['VIVO_PAY', 'Vivo Pay', 'fas fa-mobile-screen'], ['DINHEIRO', 'Dinheiro', 'fas fa-money-bill-wave'], ['AGORACRED', 'Agora Cred', 'fas fa-handshake']];
+                    ['VIVO_PAY', 'Vivo Pay', 'fas fa-mobile-alt'], ['DINHEIRO', 'Dinheiro', 'fas fa-money-bill-wave'], ['AGORACRED', 'Agora Cred', 'fas fa-handshake']];
     const NOME_FORMA = {}; FORMAS.forEach(function (f) { NOME_FORMA[f[0]] = f[1]; });
     const usaMaquininha = function (forma) { return forma === 'CARTAO' || forma === 'DEBITO'; };
     // Crédito contratado: Agora Cred e Vivo Pay pedem o número do contrato; o Pix não tem.

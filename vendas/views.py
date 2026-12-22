@@ -70,6 +70,7 @@ def _filtrar_vendas(request):
     tipo_servico = request.GET.get('servico', '').strip()
     fake = request.GET.get('fake', '').strip()
     editado = '1' if request.GET.get('editado', '').strip() == '1' else ''
+    item = request.GET.get('item', '').strip()[:255]
 
     if search:
         qs = qs.filter(
@@ -93,6 +94,11 @@ def _filtrar_vendas(request):
     if fake == '1':
         # [Venda de serviços.RF001] conferência das vendas com número fictício.
         qs = qs.filter(numero_fake=True)
+    if item:
+        # 22/12/2026: clicar num produto ou serviço da tela inicial abre as vendas que o levaram. O que o D-1 excluiu não
+        # entra, como nos números do topo.
+        qs = qs.filter(Q(pk__in=VendaProduto.objects.filter(nome_produto=item, d1_excluido=False).values('venda_id'))
+                       | Q(pk__in=VendaServico.objects.filter(servico=item, d1_excluido=False).values('venda_id')))
     if editado:
         # Os mesmos itens que o aviso conta (kpi_editados): o que o D-1 excluiu não entra.
         qs = qs.filter(pk__in=VendaProduto.objects.filter(valor_editado=True, d1_excluido=False).values('venda_id'))
@@ -100,7 +106,7 @@ def _filtrar_vendas(request):
     filtros = {
         'search': search, 'date_from': date_from, 'date_to': date_to,
         'loja': loja_id, 'vendedor': vendedor_id, 'tipo_venda': tipo_venda,
-        'comprovante': comprovante, 'servico': tipo_servico, 'fake': fake, 'editado': editado,
+        'comprovante': comprovante, 'servico': tipo_servico, 'fake': fake, 'editado': editado, 'item': item,
     }
     filter_query_string = urlencode({k: v for k, v in filtros.items() if v})
     return qs, filtros, filter_query_string
@@ -147,6 +153,7 @@ def dashboard(request):
         'vendedores': User.objects.filter(is_active=True).order_by('first_name', 'last_name'),
         'comprovante_choices': Venda.COMPROVANTE_CHOICES,
         'tipos_servico': VendaServico.TIPOS,
+        'hoje': timezone.localdate(),
         'aba': 'vendas',
     }
     context.update(_indicadores(qs, request.user))
@@ -198,10 +205,12 @@ def _indicadores(qs, user):
         maior = max((l['n'] for l in linhas), default=0) or 1
         for l in linhas:
             l['fatia'] = round(l['n'] / maior * 100)
-            l['nome'] = l.get(rotulo) or '—'
+            l['nome'], l['id'] = l.get(rotulo) or '—', l[campo]
         return linhas
 
+    fatia = round(receita_produtos / total * 100) if total else 0
     indicadores = {
+        'inicio_mes': inicio_mes, 'fatia_produtos': min(100, max(0, fatia)), 'fatia_servicos': 100 - min(100, max(0, fatia)),
         'kpi_total': total,
         'kpi_quantidade': quantidade,
         'kpi_ticket': (total / quantidade) if quantidade else Decimal('0'),
@@ -219,7 +228,7 @@ def _indicadores(qs, user):
                                        total=Sum(F('valor_venda') * F('qtde'),
                                                  output_field=DecimalField()))
                              .order_by('-total')[:6]),
-        'por_tipo_servico': [{'tipo': dict(VendaServico.TIPOS).get(l['tipo_servico'], l['tipo_servico'] or 'Outro'),
+        'por_tipo_servico': [{'tipo': dict(VendaServico.TIPOS).get(l['tipo_servico'], l['tipo_servico'] or 'Outro'), 'codigo': l['tipo_servico'],
                               'n': l['n'], 'delta': l['delta'] or Decimal('0')}
                              for l in servicos.values('tipo_servico').annotate(n=Count('id'), delta=Sum('delta'))
                              .order_by('-n')],
@@ -756,7 +765,7 @@ def venda_export(request):
 # ---------------------------------------------------------------------------
 
 ABAS_PRECOS = [
-    ('SMARTPHONES', 'Smartphones e watches', 'fa-mobile-screen'),
+    ('SMARTPHONES', 'Smartphones e watches', 'fa-mobile-alt'),
     ('ELETRÔNICOS_LP_Conectados', 'Eletrônicos conectados', 'fa-wifi'),
     ('ELETRÔNICOS_LP_Não Conectados', 'Eletrônicos e acessórios', 'fa-headphones'),
 ]

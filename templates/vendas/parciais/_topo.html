@@ -1,0 +1,24 @@
+<section class="hero-card u-pagehead">
+  <div class="pcx-hero">
+    <div class="pcx-hero-tit">
+      <h1 class="u-pagehead-title">{% if pagina == 'indicadores' %}Resultados e Indicadores{% elif pagina == 'metas' %}Meta Mensal e PDV Foco{% elif pagina == 'gerentes' %}Gerentes — Parcial por Loja{% else %}{{ titulo_pc }}{% endif %}{% include 'vendas/parciais/_paginas.html' %}</h1>
+      <p class="u-pagehead-sub">{% if tela.chamada %}{{ tela.chamada }}{% else %}{% if pagina == 'metas' %}{{ ref|date:'m/Y' }} · Escopo: {% else %}Escopo atual: {% endif %}<strong>{% if escopo == 'rede' %}Rede{% else %}{{ recorte }}{% endif %}</strong>{% if ref != hoje %} · {{ ref|date:'d/m/Y' }}{% endif %}{% endif %}</p>
+    </div>
+    {% if tela.modelo == 'lista' and pagina != 'gerentes' %}<span class="pcx-conta">{{ tela.conta }}</span>{% else %}<div class="pcx-hero-dir">{% if tela.modelo != 'resultados' and tela.modelo != 'banda_larga' and tela.modelo != 'lista' and tela.modelo != 'ppl' %}<a class="btn btn-sm gd-back" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>PDF</span></a>{% endif %}{% if pagina == 'indicadores' %}{% include 'vendas/parciais/_vivo.html' %}{% endif %}</div>{% endif %}
+  </div>
+</section>
+{% if pagina != 'gerentes' and pagina != 'coordenador' %}
+<section class="panel-card">
+  <details class="pcx-filtros" open>
+  <summary class="u-filtros-toggle"><i class="fas fa-sliders"></i><span>Filtros</span><span class="u-chip">{% if escopo == 'rede' %}Rede{% else %}{{ recorte }}{% endif %}</span><i class="fas fa-chevron-down u-filtros-caret"></i></summary>
+  <form class="pcx-form" method="get" id="pnFiltros">
+    {% if pagina == 'indicadores' %}<input type="hidden" name="aba" value="{{ aba_atual }}">{% endif %}
+    {% if pagina == 'metas' %}<input type="hidden" name="data" value="{{ ref|date:'Y-m-d' }}"><input type="hidden" name="ver" value="{{ tela.ver }}">{% endif %}
+    {% if pagina == 'vendedor' %}<label class="pcx-campo largo"><span class="form-label">Buscar consultor ou loja</span><input class="form-control" type="search" name="q" value="{{ busca }}" placeholder="Ex.: BEATRIZ ou GLORIA"></label><input type="hidden" name="escopo" value="{{ escopo }}">{% endif %}
+    {% if pagina != 'metas' %}<label class="pcx-campo"><span class="form-label">Data</span><input class="form-control" type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>{% endif %}
+    {% if pagina != 'vendedor' %}{% include 'vendas/parciais/_escopo.html' %}{% endif %}
+    <div class="pcx-form-acoes"><button type="submit" class="btn btn-vivo">{% if pagina == 'vendedor' %}<i class="fas fa-magnifying-glass"></i> Buscar{% else %}<i class="fas fa-filter"></i> Aplicar{% endif %}</button><a class="btn btn-outline" href="{{ request.path }}">Limpar</a></div>
+  </form>
+  </details>
+</section>
+{% endif %}

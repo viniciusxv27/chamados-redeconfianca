@@ -1,0 +1,4 @@
+<span class="u-ring {{ l.cls }}" style="--u-pct: {{ l.g }}"><span class="u-ring-val{% if l.longo %} is-long{% endif %}">{{ l.pct }}</span></span>
+<span class="u-card-main"><span class="u-card-top"><span class="u-card-name">{{ l.nome }}</span>{% if n %}<span class="u-card-rank">#{{ n }}</span>{% endif %}</span>
+<span class="u-card-values">{{ l.real }}<span class="u-sep">/</span><span class="u-card-meta{% if l.gap %} has-gap{% endif %}" title="{{ l.tit }}">{{ l.meta }}</span></span>
+<span class="u-card-tags">{% if l.zerado %}<span class="u-zerado"><i class="fas fa-triangle-exclamation"></i>{{ l.zerado }}d zerado</span>{% endif %}{% if l.d7.m %}<span class="u-trend u-trend-{{ l.d7.m }}">{{ l.d7.txt }} <span class="u-trend-label">D-7</span></span>{% endif %}{% if l.m0.m %}<span class="u-trend u-trend-{{ l.m0.m }}">{{ l.m0.txt }} <span class="u-trend-label">M0</span></span>{% endif %}</span></span>

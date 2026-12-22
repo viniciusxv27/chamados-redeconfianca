@@ -4,6 +4,7 @@ Cada página é uma função ``(ctx, visao) -> [blocos]``. As contas estão em `
 ``painel_ui`` e no template ``vendas/painel/_blocos.html``. O que o portal não tem (rota do Sniper, parceiros VI,
 CRM) aparece com o aviso de que não há fonte, no lugar de número inventado.
 """
+import calendar
 from collections import Counter, defaultdict
 from datetime import timedelta
 from functools import cached_property
@@ -248,6 +249,53 @@ def p_home(ctx, _visao):
                                                                          'desc': DESCRICAO.get(slug, '')} for slug, rot, ic in ps]}
                                                for s, ps in SECOES]})
     return blocos
+
+
+DESENHO = {'resultados': 'aneis', 'evolutivo': 'linha', 'historico': 'pares', 'produtividade': 'medidor', 'bsc': 'podio', 'desafios': 'alvo',
+           'matinal': 'roteiro', 'zerados': 'grade', 'conferencia': 'roteiro', 'consultar': 'tabela', 'attach': 'pares',
+           'detalhado': 'tabela', 'detalhado-fixas': 'linha', 'novatos': 'medidor', 'operacoes': 'aneis'}
+
+
+def inicio_tela(ctx, blocos, link):
+    """A capa do Painel Diário na web (22/12/2026): os mesmos números dos blocos de ``p_home`` em forma de BI, mais a receita
+    dia a dia e quem mais vendeu. O app e o PDF continuam lendo os blocos. ``link(**muda)`` monta o endereço com o filtro."""
+    total, _s1, k_serv, sem_serv, _s2, k_prod, sem_prod, home = blocos
+    por_dia = defaultdict(lambda: [0, 0, set()])
+    for f in ctx.fs_mes:
+        d = por_dia[f['dia']]
+        d[0 if f['pilar'] in SERVICOS else 1] += f['valor']
+        d[2].add(f['venda'])
+    ultimo = calendar.monthrange(ctx.ref.year, ctx.ref.month)[1]
+    pico = max((d[0] + d[1] for d in por_dia.values()), default=0) or 1
+    dias = []
+    for n in range(1, ultimo + 1):
+        d = ctx.cal.inicio.replace(day=n)
+        serv, prod, vendas = por_dia.get(d, (0, 0, ()))
+        dias.append({'n': n, 'futuro': d > ctx.ref, 'ref': d == ctx.ref, 'serv': round(max(0, serv) / pico * 100, 1),
+                     'prod': round(max(0, prod) / pico * 100, 1), 'href': '' if d > ctx.ref else link(data=d.isoformat()),
+                     'dica': f'{d:%d/%m}|{brl(serv + prod)}|{len(vendas)} venda(s) · serviços {brl(serv)} · produtos {brl(prod)}'})
+    itens = sem_serv['itens'] + sem_prod['itens']
+    # quem mais vendeu: a loja; dentro de uma loja, o CN (clicar filtra a capa inteira, como num BI)
+    nivel = 'cn' if ctx.rec.loja or ctx.rec.cn or len(ctx.lojas_rec) == 1 else 'loja'
+    soma = defaultdict(float)
+    for f in ctx.fs_mes:
+        soma[f['vend' if nivel == 'cn' else 'loja']] += float(f['valor'])
+    nomes = {c: n for c, n, _sub in ctx.membros(nivel)}
+    top = sorted(((v, c) for c, v in soma.items() if c in nomes and v > 0), key=lambda x: (-x[0], nomes[x[1]]))[:6]
+    maior = top[0][0] if top else 1
+    return {
+        'kpi': {'dia': total['itens'][0], 'mes': total['itens'][1], 'meta': total['itens'][2], 'uteis': total['itens'][3]},
+        'uteis_pct': round(ctx.cal.decorridos / ctx.cal.total * 100) if ctx.cal.total else 0,
+        'anel': [{'rot': i['rot'], 'cor': 'mut' if i['sem_meta'] else i['cor'], 'off': -10 * n, 'pct': 'sem meta' if i['sem_meta'] else i['pct']}
+                 for n, i in enumerate(itens)],
+        'dias': dias, 'pico': brl(pico) if por_dia else '',
+        'partes': [{'k': k, 'titulo': t, 'ic': ic, 'kpis': kp['itens'], 'itens': sem['itens']} for k, t, ic, kp, sem in (
+            ('serv', 'Serviços', 'fa-signal', k_serv, sem_serv), ('prod', 'Produtos', 'fa-mobile-alt', k_prod, sem_prod))],
+        'top_rot': 'CNs que mais venderam' if nivel == 'cn' else 'Lojas que mais venderam',
+        'top': [{'pos': n, 'nome': nomes[c], 'val': brl(v), 'larg': round(v / maior * 100), 'href': link(**{nivel: str(c)})}
+                for n, (v, c) in enumerate(top, 1)],
+        'secoes': [{**sc, 'paginas': [{**p, 'desenho': DESENHO.get(p['slug'], 'tabela')} for p in sc['paginas']]} for sc in home['secoes']],
+    }
 
 
 # =============================================================================================

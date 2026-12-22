@@ -1,51 +1,18 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
-{% block title %}Parciais · Vendas · Rede Confiança{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=8">{% endblock %}
-{% block vd_largura %}max-w-7xl{% endblock %}
-{% block vd_icone %}fa-stopwatch{% endblock %}
-{% block vd_cabecalho %}Parciais{% endblock %}
-{% block vd_subtitulo %}Resultados e indicadores do dia (D0), em tempo real, para toda a rede.{% endblock %}
+{% block title %}{{ titulo_pc }} · Parciais · Rede Confiança{% endblock %}
+{% block vd_css %}<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'vendas/parciais.css' %}?v=2">{% endblock %}
+{% block vd_topo %}{% endblock %}
+{% block vd_moldura %}pcx-moldura{% endblock %}
 {% block vd_conteudo %}
 {% comment %}
-18/12/2026: o desenho do site antigo das Parciais (rede-confianca-parciais-adm) — cabeçalho roxo com o escopo e a hora,
-o cartão de filtro (Data + Escopo, Aplicar laranja), as abas, a visão geral do dia em cartões com anel e uma tabela por
-pilar com o título no meio. O miolo (_conteudo_parciais.html) continua se atualizando sozinho a cada minuto.
+22/12/2026: sem os menus de cima e com o mesmo desenho do painel das parciais (rede-confianca-parciais-adm) em todas as
+telas. O título do cabeçalho roxo abre a lista das páginas. O miolo (_conteudo_parciais.html) se atualiza sozinho.
 {% endcomment %}
-<div class="pn pc" id="pnApp" data-intervalo="60">
-  <nav class="pc-paginas" aria-label="Páginas das Parciais">{% for p in paginas_nav %}<a href="{% if p.slug == 'indicadores' %}{% url 'vendas:parciais' %}{% else %}{% url 'vendas:parciais_pagina' p.slug %}{% endif %}?data={{ ref|date:'Y-m-d' }}&escopo={{ escopo }}" class="{% if pagina == p.slug %}ativo{% endif %}"{% if pagina == p.slug %} aria-current="page"{% endif %}><i class="fas {{ p.ic }}"></i><span><b>{{ p.rot }}</b>{% if p.sub %}<small>{{ p.sub }}</small>{% endif %}</span></a>{% endfor %}</nav>
-
-  <section class="pc-hero">
-    <div class="pc-hero-tit">
-      <span class="pc-hero-icone"><i class="fas {{ icone_pc }}"></i></span>
-      <div>
-        <h2>{{ titulo_pc }}</h2>
-        <p>Escopo atual: <b>{{ recorte }}</b> <span class="pc-hero-sep">·</span> {{ ref|date:'d/m/Y' }}{% if ref != hoje %} <span class="pc-hero-tag">dia passado</span>{% endif %}</p>
-      </div>
-    </div>
-    <span class="pc-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>Atualizado às <b id="pnHora">{{ agora|date:"H:i:s" }}</b></span>
-  </section>
-
-  <form class="pc-filtros" method="get" id="pnFiltros">
-    {% if pagina == 'indicadores' %}<input type="hidden" name="aba" value="{{ aba_atual }}">{% endif %}
-    <label class="pc-f pc-f-data"><span>Data</span><input type="date" name="data" value="{{ ref|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label>
-    <label class="pc-f largo"><span>Escopo (Coordenador / Gerente de Vendas / Loja)</span><select name="escopo">
-      <option value="rede" {% if escopo == 'rede' %}selected{% endif %}>Rede</option>
-      <optgroup label="Coordenações">{% for k, n in op_coord %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
-      {% if op_ger %}<optgroup label="Gerentes de vendas">{% for k, n in op_ger %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
-      <optgroup label="Lojas">{% for k, n in op_loja %}<option value="{{ k }}" {% if k == escopo %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>
-    </select></label>
-    {% if mostra_pilar %}<label class="pc-f"><span>Pilar</span><select name="pilar"><option value="">Todos</option>{% for k, n in op_pilar %}<option value="{{ k }}" {% if k == pilar %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
-    {% for c in extras %}{% if c.tipo == 'oculto' %}<input type="hidden" name="{{ c.nome }}" value="{{ c.valor }}">{% else %}<label class="pc-f"><span>{{ c.rot }}</span><input type="{% if c.tipo == 'data' %}date{% else %}search{% endif %}" name="{{ c.nome }}" value="{{ c.valor }}"></label>{% endif %}{% endfor %}
-    <div class="pc-filtros-acoes">
-      <button type="submit" class="pc-aplicar"><i class="fas fa-filter"></i> Aplicar</button>
-      <a class="pc-limpar" href="{{ request.path }}">Limpar</a>
-    </div>
-  </form>
-
-  <section class="pc-quadro">
-    {% include 'vendas/painel/_conteudo_parciais.html' %}
-  </section>
+<div class="pcx" id="pnApp" data-intervalo="60">
+  <span class="pcx-mancha a" aria-hidden="true"></span><span class="pcx-mancha b" aria-hidden="true"></span>
+  <div class="pcx-dentro">{% include 'vendas/painel/_conteudo_parciais.html' %}</div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=5"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=6"></script><script src="{% static 'vendas/parciais.js' %}?v=1"></script>{% endblock %}

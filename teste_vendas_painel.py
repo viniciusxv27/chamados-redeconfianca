@@ -221,16 +221,14 @@ camp = next(b for b in blocos if b.get('titulo') == 'Campeonato do dia')
 primeira = camp['linhas'][0]['cels']
 t('Campeonato: a loja que vendeu lidera com 3 gols (móvel, fixa e smartphone)',
   primeira[1]['v'] == 'ZZ PAINEL' and primeira[2]['v'] == '3', [x['v'] for x in primeira[:3]])
-rk = pc.bsc_d0(pc.PCtx(REF, Recorte(), hoje=HOJE))
-t('BSC D0: a loja que vendeu vem primeiro', rk and rk[0]['chave'] == L1, [r['chave'] for r in rk])
 
 print('Tempo real')
-url = f'/vendas/parciais/?aba=meta-dia&data={REF}&escopo=l:{L1}'
+url = f'/vendas/parciais/?aba=resultados&data={REF}&escopo=l:{L1}'
 antes = ca.get(url).content.decode()
-t('antes: móvel do dia R$ 100', 'R$ 100' in antes)
+t('antes: móvel do dia R$ 100', 'R$ 100,00' in antes and 'R$ 150,00' not in antes)
 servico(v, '50.00')
 depois = ca.get(url).content.decode()
-t('venda nova aparece na hora (R$ 150)', 'R$ 150' in depois)
+t('venda nova aparece na hora (R$ 150)', 'R$ 150,00' in depois)
 s_movel.d1_excluido = True
 s_movel.save()
 c = pn.Ctx(REF, Recorte(loja=L1), hoje=HOJE).total()
@@ -244,7 +242,7 @@ t('SUPERADMIN abre sem liberação', r.status_code == 200)
 
 print('Tela simples')
 html = r.content.decode()
-t('Início mostra o semáforo dos 7 pilares', html.count('class="pn-sem-lin') == 7, html.count('class="pn-sem-lin'))
+t('Início mostra os 7 pilares, cada um abre o detalhe', html.count('<details class="bi-pilar ') == 7, html.count('<details class="bi-pilar '))
 t('legenda das cores no topo', 'na meta' in html and 'perto (70% ou mais)' in html)
 t('explicação de uma linha no topo', 'O resumo do mês num olhar só' in html)
 html = ca.get(f'/vendas/painel/resultados/?data={REF}').content.decode()
@@ -257,7 +255,37 @@ t('tabela longa mostra 15 linhas e o botão "Ver todas"', longa.count('pn-mais')
 curta = render_to_string('vendas/painel/_blocos.html', {'blocos': [_tab('T', [('A', 'txt')], [['1'], ['2']])]})
 t('tabela curta sem botão', 'data-ver-todas' not in curta)
 html = ca.get(f'/vendas/parciais/?data={REF}').content.decode()
-t('Parciais com explicação e legenda', 'Quanto a rede vendeu hoje' in html and 'na meta' in html)
+t('Parciais com explicação do que se clica', 'Clique numa loja' in html)
+
+print('Visual de 22/12/2026: sem menus em cima, capa de BI e Parciais como no painel antigo')
+capa = ca.get(f'/vendas/painel/?data={REF}')
+telas = {'capa': capa.content.decode(), 'página do painel': ca.get(f'/vendas/painel/resultados/?data={REF}').content.decode(), 'parciais': html}
+for nome, h in telas.items():
+    t(f'{nome}: sem o menu do módulo e sem o das páginas', not any(x in h for x in ('class="vd-topo"', 'class="vd-doca"', 'mm-nav', 'pbi-paginas')))
+t('a troca de página ficou no botão "Páginas"', all('class="bi-troca"' in telas[k] and '/vendas/painel/evolutivo/' in telas[k] for k in ('capa', 'página do painel')))
+ini = capa.context['inicio']
+t('capa: um ponto por dia do mês e o futuro sem clique', len(ini['dias']) == 31 and ini['dias'][8]['ref'] and ini['dias'][8]['href'] and ini['dias'][9]['futuro'] and not ini['dias'][9]['href'])
+t('capa: a barra do dia leva ao painel daquela data', 'data=2026-12-08' in ini['dias'][7]['href'], ini['dias'][7]['href'])
+t('capa: sete pedaços no anel', len(ini['anel']) == 7)
+t('capa: a loja que vendeu lidera e o clique filtra a loja', ini['top'][0]['nome'] == 'ZZ PAINEL' and f'loja={L1}' in ini['top'][0]['href'], ini['top'][:1])
+ini = ca.get(f'/vendas/painel/?data={REF}&loja={L1}').context['inicio']
+t('capa filtrada numa loja: a lista vira a dos CNs dela', ini['top_rot'].startswith('CNs') and f'cn={vend.pk}' in ini['top'][0]['href'], ini['top'][:1])
+t('Parciais: saíram Microindicadores, BSC D0, Meta Dia e Dias Zerados', not {'micro', 'bsc', 'meta-dia', 'zerados'} & {a for a, _r in pc.ABAS}
+  and not any(x in html for x in ('Microindicadores', 'BSC D0', 'Meta Dia', 'Dias Zerados')), pc.ABAS)
+r = ca.get(f'/vendas/parciais/?aba=micro&data={REF}')
+t('endereço antigo de aba que saiu cai em Resultados', r.status_code == 200 and r.context['aba_atual'] == pc.ABAS[0][0], r.context['aba_atual'])
+r = ca.get(f'/vendas/parciais/?data={REF}&cns={L1}&pilar=movel')
+t('clicar na loja traz os consultores dela', r.status_code == 200 and 'VERA' in r.content.decode().upper() and '<html' not in r.content.decode())
+
+print('Tela inicial de Vendas: tudo se clica')
+html = ca.get('/vendas/').content.decode()
+t('dias, listas e ranking abrem a gaveta', html.count('data-gaveta-so="#vdLista"') >= 32 and 'id="vdLista"' in html, html.count('data-gaveta-so="#vdLista"'))
+nome = VendaProduto.objects.filter(venda=v).values_list('nome_produto', flat=True).first()
+r = ca.get('/vendas/', {'item': nome})
+achadas = {x.pk for x in r.context['vendas']}
+t('o filtro por produto traz só as vendas dele', v.pk in achadas and not achadas - set(VendaProduto.objects.filter(nome_produto=nome).values_list('venda_id', flat=True)))
+t('e o filtro fica marcado na tela', 'class="vdx-ativo"' in r.content.decode())
+t('produto que não existe não traz venda', not list(ca.get('/vendas/', {'item': 'ZZ NÃO EXISTE'}).context['vendas']))
 
 print('Lista do Painel Diário (15/12/2026)')
 import io  # noqa: E402

@@ -875,3 +875,5 @@ html.dark .pbi-canvas .pn-visoes a.ativo { background: #7c3aed; }
 .pn-tabela td .pn-trofeu-mini { display: inline-block; vertical-align: middle; margin: -4px 3px -2px 0; }
 .pn-tabela:has(.pn-trofeu-mini) td.pos { text-align: left; }
 .pn-tabela:has(.pn-trofeu-mini) td.pos:not(:has(.pn-trofeu-mini)) { padding-left: 25px; }
+/* 22/12/2026: no tema escuro o roxo claro é cor de texto; botão cheio com letra branca usa o roxo de verdade */
+html.dark .pn :is(.pn-btn.pri, .pn-visoes a.ativo, .pn-chips a.ativo) { background: #7c3aed; border-color: #7c3aed; color: #fff; }

@@ -91,7 +91,7 @@
         <div class="p-4 flex gap-3 items-start flex-1">
             <span class="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-lg
                 {% if c.categoria_slv == 'aparelho' %}bg-purple-100 text-purple-700{% elif i.categoria == 'ELETRÔNICOS_LP_Conectados' %}bg-sky-100 text-sky-700{% elif c.categoria_slv == 'essencial' %}bg-emerald-100 text-emerald-700{% else %}bg-amber-100 text-amber-700{% endif %}">
-                <i class="fas {% if c.categoria_slv == 'aparelho' %}fa-mobile-screen{% elif i.categoria == 'ELETRÔNICOS_LP_Conectados' %}fa-wifi{% elif c.categoria_slv == 'essencial' %}fa-plug{% else %}fa-headphones{% endif %}"></i>
+                <i class="fas {% if c.categoria_slv == 'aparelho' %}fa-mobile-alt{% elif i.categoria == 'ELETRÔNICOS_LP_Conectados' %}fa-wifi{% elif c.categoria_slv == 'essencial' %}fa-plug{% else %}fa-headphones{% endif %}"></i>
             </span>
             <div class="min-w-0 flex-1">
                 <h3 class="tp-nome text-sm font-semibold text-gray-900 leading-snug line-clamp-2" title="{{ i.nome }}">{{ i.nome }}</h3>

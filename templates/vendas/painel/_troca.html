@@ -1,0 +1,9 @@
+{% comment %}Troca de página do Painel Diário: abre no próprio título (os menus de cima saíram em 22/12/2026).{% endcomment %}
+<details class="bi-troca">
+  <summary aria-label="Trocar de página" title="Trocar de página"><i class="fas fa-grip"></i><span>Páginas</span></summary>
+  <div class="bi-troca-lista">
+    <a href="{% url 'vendas:painel' %}{{ query_base }}" class="bi-troca-inicio {% if pagina == 'home' %}ativo{% endif %}"><i class="fas fa-house"></i>Início do painel</a>
+    {% for s, ps in secoes %}<div role="group" aria-label="{{ s|title }}"><span>{{ s|title }}</span>{% for slug, rot, ic in ps %}<a href="{% url 'vendas:painel_pagina' slug %}{{ query_base }}" class="{% if pagina == slug %}ativo{% endif %}"{% if pagina == slug %} aria-current="page"{% endif %}><i class="fas {{ ic }}"></i>{{ rot }}</a>{% endfor %}</div>{% endfor %}
+    <a href="{% url 'vendas:dashboard' %}" class="bi-troca-sai"><i class="fas fa-arrow-left"></i>Voltar para Vendas</a>
+  </div>
+</details>

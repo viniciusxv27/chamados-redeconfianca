@@ -185,7 +185,7 @@ t('mudar só o complemento também vale', do_cadastro()['complemento'] == 'Bloco
 print('Pix e Vivo Pay separados')
 h = cv.get('/vendas/nova/').content.decode()
 formas = re.findall(r"\['([A-Z_]+)', '([^']+)', '(fa[a-z]+ fa-[a-z-]+)'\]", h)
-t('duas opções, cada uma com o seu ícone', ('PIX', 'Pix', 'fab fa-pix') in formas and ('VIVO_PAY', 'Vivo Pay', 'fas fa-mobile-screen') in formas
+t('duas opções, cada uma com o seu ícone', ('PIX', 'Pix', 'fab fa-pix') in formas and ('VIVO_PAY', 'Vivo Pay', 'fas fa-mobile-alt') in formas
   and len(formas) == 6 and 'Pix/Vivo Pay' not in h, formas)
 t('a página carrega o Font Awesome 6, que tem o ícone do Pix', 'font-awesome/6.' in h)
 j = vender({'cpf': CPF, 'nome': 'Zz Cliente'}, pagamentos=[{'forma': 'PIX', 'valor': '50'}])
@@ -199,7 +199,7 @@ antiga = Venda.objects.create(loja=loja, pdv_nome=loja.name, vendedor=cn, create
 antiga.produtos.create(nome_produto='ZZ Capa', qtde=1, valor_sugerido=D('50'), valor_calculado=D('50'), valor_venda=D('50'))
 PagamentoVenda.objects.create(venda=antiga, forma='VIVO_PAY', valor=D('50'), ordem=1)
 h = cs.get(f'/vendas/{antiga.pk}/').content.decode()
-t('venda antiga continua mostrando Vivo Pay', re.search(r'>\s*Vivo Pay', h) and 'Pix/Vivo Pay' not in h and 'fa-mobile-screen' in h)
+t('venda antiga continua mostrando Vivo Pay', re.search(r'>\s*Vivo Pay', h) and 'Pix/Vivo Pay' not in h and 'fa-mobile-alt' in h)
 h = cs.get(f'/vendas/{antiga.pk}/editar/').content.decode()
 t('edição da antiga abre com Vivo Pay escolhido', re.search(r'<option value="VIVO_PAY"\s+selected', h), re.findall(r'<option value="(?:PIX|VIVO)[^>]*>', h))
 h = cs.get(f'/vendas/{v.pk}/editar/').content.decode()

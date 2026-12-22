@@ -1,0 +1,6 @@
+<div data-titulo="{{ c.loja }}" data-sub="Resultados por consultor · {{ c.pilar|upper }}">
+{% if c.linhas %}<div class="pcx-tab-scroll"><table class="app-table resultados-table" data-rc-wrapped="1">
+  <thead><tr><th>CN</th><th>RANK</th><th>REALIZADO</th><th>META</th><th>DIFERENÇA</th><th>%</th><th>D0 x D-7</th><th>D0 x M0</th></tr></thead>
+  <tbody>{% for l in c.linhas %}<tr>{% include 'vendas/parciais/_linha.html' with n=forloop.counter agregada=1 %}<td>{{ l.d7.txt }}</td><td>{{ l.m0.txt }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<div class="empty-state"><i class="fas fa-user-slash"></i><p>Nenhum consultor desta loja tem meta ou venda neste pilar.</p></div>{% endif %}
+</div>

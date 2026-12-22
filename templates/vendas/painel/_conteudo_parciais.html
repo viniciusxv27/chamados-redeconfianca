@@ -1,11 +1,17 @@
 <div id="pnConteudo" data-atualizado="{{ agora|date:'H:i:s' }}">
-{% if abas %}<nav class="pc-abas" aria-label="Abas de Resultados e Indicadores">{% for a in abas %}<a href="{{ a.href }}" class="{% if a.ativo %}ativo{% endif %}"{% if a.ativo %} aria-current="page"{% endif %}>{{ a.rot }}</a>{% endfor %}</nav>{% endif %}
-<div class="pc-acao">
-  {% if descricao %}<p class="pn-ajuda pc-ajuda"><i class="fas fa-hand-pointer"></i>{{ descricao }}{% if aba_atual == 'resultados' and pagina == 'indicadores' %} Clique num pilar da visão geral para ir direto à tabela dele.{% endif %}</p>{% endif %}
-  <div class="pc-acao-dir">
-    {% include 'vendas/painel/_legenda.html' %}
-    <a class="pc-pdf" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
+{% if tela.modelo == 'detalhe' %}{% include 'vendas/parciais/_detalhe.html' %}{% else %}
+{% include 'vendas/parciais/_topo.html' %}
+<section class="panel-card">
+  {% if abas %}<ul class="nav app-tabs u-segmented" aria-label="Abas de Resultados e Indicadores">{% for a in abas %}<li class="nav-item"><a data-suave href="{{ a.href }}" class="nav-link{% if a.ativo %} active{% endif %}"{% if a.ativo %} aria-current="page"{% endif %}>{{ a.rot }}</a></li>{% endfor %}</ul>{% endif %}
+  <div class="pcx-aba">
+  {% if tela.modelo == 'resultados' %}{% include 'vendas/parciais/_resultados.html' %}
+  {% elif tela.modelo == 'banda_larga' %}{% include 'vendas/parciais/_banda_larga.html' %}
+  {% elif tela.modelo == 'ranking' %}{% include 'vendas/parciais/_ranking.html' %}
+  {% elif tela.modelo == 'campeonato' %}{% include 'vendas/parciais/_campeonato.html' %}
+  {% elif tela.modelo == 'ppl' %}<div class="empty-state"><i class="fas fa-clipboard-list"></i><p>Nenhuma planilha de PPL foi carregada no portal. Quando houver, o acompanhamento aparece aqui.</p></div>
+  {% elif tela.modelo == 'metas' %}{% include 'vendas/parciais/_metas.html' %}
+  {% elif tela.modelo == 'lista' %}{% include 'vendas/parciais/_lista.html' %}{% endif %}
   </div>
-</div>
-{% include 'vendas/painel/_blocos.html' %}
+</section>
+{% endif %}
 </div>

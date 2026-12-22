@@ -1,0 +1,7 @@
+<div class="cp-topo"><span>Meta DU inicial (meta do mês ÷ <b>{{ tela.dias }}</b> dias úteis), travada · realizado de <b>{{ ref|date:'d/m/Y' }}</b> · {% if escopo == 'rede' %}Rede{% else %}{{ tela.escopo }}{% endif %} · <b>{{ tela.gols }}</b> gol(s)</span>
+  <select class="form-select cp-filtro" data-filtra-quadro aria-label="Loja"><option value="">Todas as lojas</option>{% for q in tela.quadros %}<option>{{ q.nome }}</option>{% endfor %}</select></div>
+<div class="cp-grid">{% for q in tela.quadros %}<table class="cp-tab" data-quadro="{{ q.nome }}">
+  <thead><tr><th colspan="4">{{ q.nome }}<span class="cp-placar">{{ q.gols }} gol{{ q.gols|pluralize:'s' }}</span></th><th class="cp-tag"></th></tr>
+  <tr><th>INDICADOR</th><th>META</th><th>REALIZADO</th><th>FALTANDO</th><th class="cp-tag"></th></tr></thead>
+  <tbody>{% for l in q.linhas %}<tr><td>{{ l.rot }}</td><td class="cp-num">{{ l.meta }}</td><td class="cp-num">{{ l.real }}</td><td class="{% if l.gol %}cp-gol{% else %}cp-falta{% endif %}">{{ l.falta }}</td><td class="cp-tag">{% if l.gol %}<span class="cp-goll">GOLL!!</span>{% endif %}</td></tr>{% endfor %}</tbody>
+</table>{% empty %}<div class="empty-state"><i class="fas fa-futbol"></i><p>Nenhuma loja com meta neste escopo.</p></div>{% endfor %}</div>

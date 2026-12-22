@@ -12,7 +12,7 @@
 
   const calmo = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const ALVOS = ".pn-bloco, .pn-secao, .pn-home-card";
-  const NUMEROS = ".pn-kpi b, [data-contar], .pn-donut b, .pn-card-num b, .pn-bscl-nota > b, .pn-degrau em, .pn-mini-grade b";
+  const NUMEROS = ".pn-kpi b, [data-contar], .pn-donut b, .pn-card-num b, .pn-bscl-nota > b, .pn-degrau em, .pn-mini-grade b, .pcx .u-resumo-vals strong, .pcx .card-vals strong";
   const NUM = /^([^\d-]*?)(-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?)([\s\S]*)$/;
   app.classList.add("pn-js");
 
@@ -141,7 +141,9 @@
   }
 
   async function atualizar() {
-    if (ocupado || document.hidden || foco) return;   // com um visual em tela cheia, espera a pessoa fechar
+    // com um visual em tela cheia, uma janela aberta ou alguém digitando, espera a pessoa terminar
+    const mexendo = document.activeElement && document.activeElement.closest("#pnConteudo form, #pnConteudo [data-busca]");
+    if (ocupado || document.hidden || foco || mexendo || document.querySelector(".pcx-janela, .pcx-troca[open], [data-segura-atualizacao]")) return;
     ocupado = true;
     try {
       const r = await fetch(location.href, { headers: { "X-Painel-Parcial": "1" }, credentials: "same-origin" });
@@ -152,7 +154,7 @@
       const novo = caixa.querySelector("#pnConteudo");
       const atual = document.getElementById("pnConteudo");
       if (!novo || !atual) return;
-      const rolagem = [...atual.querySelectorAll(".pn-scroll")].map(el => el.scrollLeft);
+      const rolagem = [...atual.querySelectorAll(".pn-scroll, [data-rola]")].map(el => [el.scrollLeft, el.scrollTop]);
       // o que a pessoa abriu ("Ver detalhes", "Ver todas as linhas") continua aberto depois de atualizar
       const abertos = new Set([...atual.querySelectorAll("details[data-det][open]")].map(el => el.dataset.det));
       const tabelas = new Set([...atual.querySelectorAll(".pn-tabela.aberta[data-tab]")].map(el => el.dataset.tab));
@@ -174,7 +176,7 @@
       });
       novo.querySelectorAll("[data-abre]").forEach(el => { if (lojas.has(el.dataset.abre)) abrirLoja(el, lojas.get(el.dataset.abre)); });
       novo.querySelectorAll("[data-abre-todas]").forEach(contarAbertas);
-      [...novo.querySelectorAll(".pn-scroll")].forEach((el, i) => { el.scrollLeft = rolagem[i] || 0; });
+      [...novo.querySelectorAll(".pn-scroll, [data-rola]")].forEach((el, i) => { [el.scrollLeft, el.scrollTop] = rolagem[i] || [0, 0]; });
       novo.querySelectorAll("details[data-det]").forEach(el => { if (abertos.has(el.dataset.det)) el.open = true; });
       novo.querySelectorAll(".pn-tabela[data-tab]").forEach(el => { if (tabelas.has(el.dataset.tab)) el.classList.add("aberta"); });
       const hora = document.getElementById("pnHora");
@@ -257,7 +259,7 @@
 
   // trocar um filtro de lista já aplica (data e campos de texto esperam o "Aplicar")
   const form = document.getElementById("pnFiltros");
-  if (form) {
+  if (form && !app.classList.contains("pcx")) {   // nas Parciais o formulário fica no miolo e o parciais.js cuida
     form.addEventListener("change", e => {
       if (e.target.tagName !== "SELECT") return;
       if (e.target.name === "coord") {  // loja e CN dependem da coordenação

@@ -1,0 +1,24 @@
+<div class="res-toolbar"><span class="res-toolbar-hint"><i class="fas fa-hand-pointer"></i> Clique numa loja para ver por consultor (CN)</span><a class="btn btn-sm btn-vivo" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a></div>
+<div class="u-resumo">
+  <div class="u-resumo-head"><span class="u-resumo-title">Visão geral do dia</span><span class="u-chip u-chip-acao">{{ tela.na_meta }} na meta</span></div>
+  <div class="u-resumo-grid">{% for t in tela.resumo %}<a class="u-resumo-tile" href="#pilar-{{ t.p }}" data-ir><span class="u-ring {{ t.cls }}" style="--u-pct: {{ t.g }}"><span class="u-ring-val{% if t.longo %} is-long{% endif %}">{{ t.pct }}</span></span><span class="u-resumo-nome">{{ t.rot }}</span><span class="u-resumo-vals"><strong>{{ t.real }}</strong><span>de {{ t.meta }}</span></span></a>{% endfor %}</div>
+</div>
+{% for b in tela.pilares %}
+<article class="pilar-card" id="pilar-{{ b.p }}" data-pilar="{{ b.p }}" data-nome="{{ b.rot }}">
+  <div class="meta-title-bar res-title-bar u-desktop-only">{{ b.rot|upper }}<button type="button" class="res-expandir" data-expandir title="Expandir: todas as lojas numa tela só" aria-label="Expandir {{ b.rot }}"><i class="fas fa-expand"></i></button></div>
+  <div class="resultados-scroll u-desktop-only" data-rola><table class="app-table resultados-table" data-rc-wrapped="1">
+    <thead><tr><th>LOJA</th><th>RANK</th><th>REALIZADO</th><th>META</th><th>DIFERENÇA</th><th>%</th><th>ZERADO</th><th>D0 x D-7</th><th>D0 x M0</th></tr></thead>
+    <tbody>{% for l in b.linhas %}<tr class="res-row-loja" data-loja="{{ l.chave }}" data-loja-nome="{{ l.nome }}" tabindex="0" role="button" aria-label="{{ l.nome }}: ver por consultor">{% include 'vendas/parciais/_linha.html' with n=forloop.counter %}<td>{% if l.zerado %}<span class="u-zerado">{{ l.zerado }}d</span>{% else %}<span class="pcx-nada">—</span>{% endif %}</td><td>{% include 'vendas/parciais/_var.html' with v=l.d7 %}</td><td>{% include 'vendas/parciais/_var.html' with v=l.m0 %}</td></tr>
+    {% empty %}<tr><td colspan="9" class="pcx-nada">Nenhuma loja com meta ou venda neste pilar.</td></tr>{% endfor %}
+    {% for l in b.coords %}<tr class="bl-row-area">{% include 'vendas/parciais/_linha.html' with n=forloop.counter agregada=1 %}<td></td><td>{{ l.d7.txt }}</td><td>{{ l.m0.txt }}</td></tr>{% endfor %}</tbody>
+    <tfoot>{% with l=b.total %}<tr class="bl-row-rede">{% include 'vendas/parciais/_linha.html' with n='' agregada=1 %}<td></td><td>{{ l.d7.txt }}</td><td>{{ l.m0.txt }}</td></tr>{% endwith %}</tfoot>
+  </table></div>
+  <div class="u-mobile-only">
+    <div class="u-pilar-head"><h3 class="u-section-title">{{ b.rot|upper }}</h3><span class="u-chip u-chip-{% if b.total.cls == 'is-ok' %}ok{% elif b.total.cls == 'is-warn' %}warn{% else %}bad{% endif %}">{{ b.total.pct }}</span></div>
+    <div class="u-pilar-sub"><span class="u-mono-num">{{ b.total.real }}</span><span class="u-sep">de</span><span class="u-mono-num" title="{{ b.total.tit }}">{{ b.total.meta }}</span></div>
+    <div class="u-meter"><div class="u-meter-fill {{ b.total.cls }}" style="width: {{ b.total.g }}%"></div></div>
+    <div class="u-cards">{% for l in b.linhas %}<button type="button" class="u-card res-card-loja" data-loja="{{ l.chave }}" data-loja-nome="{{ l.nome }}">{% include 'vendas/parciais/_cartao.html' with n=forloop.counter %}</button>{% endfor %}</div>
+    {% if b.coords %}<details class="u-details" data-det="c-{{ b.p }}"><summary>Por coordenação <span class="u-count">{{ b.coords|length }}</span></summary><div class="u-cards">{% for l in b.coords %}<div class="u-card u-card-coord">{% include 'vendas/parciais/_cartao.html' with n=forloop.counter %}</div>{% endfor %}</div></details>{% endif %}
+  </div>
+</article>
+{% endfor %}

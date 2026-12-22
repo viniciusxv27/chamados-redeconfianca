@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from functools import cached_property
 
 from . import indicadores as ind
-from .indicadores import EM_QTD, MICROS, PRODUTOS, ROTULO, SERVICOS, VAZIO, lojas, pessoas, real_de, somar
+from .indicadores import EM_QTD, PRODUTOS, ROTULO, SERVICOS, VAZIO, lojas, pessoas, real_de, somar
 from .painel import TODOS, Ctx, sequencia_zerada
 from .painel_ui import C, P, V, aviso, brl, donuts, grade, kpis, num, tabela, val
 
@@ -19,8 +19,8 @@ PAGINAS = [('indicadores', 'Resultados e Indicadores', 'fa-chart-column'), ('met
 # A linha de baixo de cada página no menu das Parciais (18/12/2026, como no site antigo das Parciais).
 SUB_PAGINA = {'indicadores': 'Desempenho do dia por pilar', 'metas': 'Acumulado do mês e PDV foco',
               'vendedor': 'Consultores (CN)', 'coordenador': 'Visão por carteira', 'gerentes': 'Parcial por loja'}
-ABAS = [('resultados', 'Resultados'), ('banda-larga', 'Banda Larga'), ('micro', 'Microindicadores'), ('bsc', 'BSC D0'),
-        ('meta-dia', 'Meta Dia'), ('zerados', 'Dias Zerados'), ('ranking', 'Ranking'), ('ppl', 'PPL'),
+# 22/12/2026: Microindicadores, BSC D0, Meta Dia e Dias Zerados saíram a pedido (o BSC do mês segue no Painel Diário).
+ABAS = [('resultados', 'Resultados'), ('banda-larga', 'Banda Larga'), ('ranking', 'Ranking'), ('ppl', 'PPL'),
         ('campeonato', 'Campeonato')]
 DETALHE = {  # o que abre embaixo de cada pilar no detalhe do vendedor/loja
     'movel': ['Pós', 'Controle', 'Empresas'], 'fixa': ['Alta BL', 'Portabilidade', 'Alta TV', 'Alta Fixo', 'Upgrade'],
@@ -78,8 +78,6 @@ class PCtx(Ctx):
         d = defaultdict(set)
         for f in self.fs_60:
             d[(f['loja'], f['pilar'])].add(f['dia'])
-            for m in f['micros']:
-                d[(f['loja'], m)].add(f['dia'])
         return d
 
 
@@ -189,133 +187,6 @@ def a_banda_larga(ctx):
                    vazio='Nenhuma banda larga vendida hoje ainda.')]
 
 
-def a_micro(ctx):
-    L = lojas()
-    mes = ctx.p.get('periodo') == 'mes'
-    fs = ctx.fs_mes if mes else ctx.fs_dia
-    zeradas = ctx.p.get('zeradas') == '1'
-    cont = Counter()
-    for f in fs:
-        for m in f['micros']:
-            cont[(f['loja'], m)] += 1
-            cont[(L.get(f['loja'], {}).get('coord', '—'), m)] += 1
-    cols = [('', 'txt')] + [(r, 'num') for _m, r in MICROS]
-
-    def linha(k, nome):
-        vals = [cont[(k, m)] for m, _r in MICROS]
-        return [C(nome, 'nome')] + [C(num(v) if v else ('0' if zeradas else ''), 'num ' + ('at-ok' if v else ('at-ruim' if zeradas else '')))
-                                    for v in vals], sum(vals)
-    coords = sorted({L[l]['coord'] for l in ctx.lojas_rec})
-    lin_c = [linha(c, c)[0] for c in coords]
-    lin_l = []
-    for l in sorted(ctx.lojas_rec, key=lambda l: L[l]['nome']):
-        lin, tot = linha(l, L[l]['nome'])
-        if tot or zeradas:
-            lin_l.append(lin)
-    q = dict(ctx.p)
-    titulo = 'no mês' if mes else f'em {ctx.ref:%d/%m}'
-    return [{'tipo': 'chips', 'itens': [
-        {'rot': 'Dia', 'ativo': not mes, 'q': {**q, 'periodo': 'dia'}}, {'rot': 'Mês', 'ativo': mes, 'q': {**q, 'periodo': 'mes'}},
-        {'rot': 'Mostrar zeradas', 'ativo': zeradas, 'q': {**q, 'zeradas': '' if zeradas else '1'}}]},
-            tabela(f'Microindicadores por coordenação · {titulo}', [('Coordenação', 'txt')] + cols[1:], lin_c),
-            tabela(f'Microindicadores por loja · {titulo}', [('Loja', 'txt')] + cols[1:], lin_l,
-                   vazio='Nenhum microindicador vendido. Marque "Mostrar zeradas" para ver todas as lojas.')]
-
-
-def bsc_d0(ctx):
-    """Ranking BSC das lojas no dia: % = realizado do dia ÷ meta do dia."""
-    L = lojas()
-    saida = []
-    for l in ctx.lojas_rec:
-        at = {}
-        for p in TODOS:
-            md = ctx.meta_dia('loja', l, p)
-            r = real_de(ctx.dia_loja.get((l, p), VAZIO), p)
-            at[p] = (r / md) if md else None
-        if all(ctx.mt['loja'].get((l, p)) is None for p in TODOS):
-            continue
-        fibra = (ctx.mt['loja'].get((l, 'fixa')) or 0) > 0
-        pont, na_meta, eleg = ind.bsc(at, fibra)
-        saida.append({'chave': l, 'nome': L[l]['nome'], 'sub': L[l]['coord'], 'at': at, 'pont': pont, 'na_meta': na_meta,
-                      'eleg': eleg, 'fibra': fibra})
-    saida.sort(key=lambda x: -x['pont'])
-    return saida
-
-
-def _tab_bsc_d0(titulo, rk):
-    abrev = {'movel': 'Mov', 'fixa': 'Fix', 'smartphone': 'Smart', 'eletronicos': 'Elet', 'essenciais': 'Ess',
-             'seguros': 'Seg', 'sva': 'Sva'}
-    linhas = [[C(r['nome'], 'nome', titulo=r['sub']), C(num(r['pont'], 1), 'num forte')] + [P(r['at'][p]) for p in TODOS]
-              + [C('SIM' if r['eleg'] else 'NÃO', 'at-ok' if r['eleg'] else 'at-ruim'), C(f'{i}º', 'pos')]
-              for i, r in enumerate(rk, 1)]
-    return tabela(titulo, [('PDV', 'txt'), ('Pont.', 'num')] + [(abrev[p], 'num') for p in TODOS] + [('Eleg', 'txt'), ('Rank', 'txt')],
-                  linhas)
-
-
-def a_bsc(ctx):
-    rk = bsc_d0(ctx)
-    return [_tab_bsc_d0('BSC D0 · com fibra', [r for r in rk if r['fibra']]),
-            _tab_bsc_d0('BSC D0 · sem fibra', [r for r in rk if not r['fibra']]),
-            aviso('Como conta', 'Cada pilar vale o seu peso × (realizado do dia ÷ meta do dia), com teto de 150%. Elegível: '
-                  '6 dos 7 pilares na meta do dia, com Móvel obrigatório.')]
-
-
-def a_meta_dia(ctx):
-    ver = ctx.p.get('ver') or 'consolidado'
-    q = dict(ctx.p)
-    chips = {'tipo': 'chips', 'itens': [{'rot': r, 'ativo': ver == k, 'q': {**q, 'ver': k}}
-                                        for k, r in (('consolidado', 'Consolidado'), ('loja', 'Por loja'), ('cn', 'Por CN'))]}
-    real_dia = somar(ctx.fs_dia)
-    if ver == 'consolidado':
-        linhas = []
-        for p in TODOS:
-            md = ctx.meta_dia_rec(p)
-            r = real_de(real_dia.get(p, VAZIO), p)
-            linhas.append([C(ROTULO[p], 'nome'), C(val(p, md), 'num'), C(val(p, r), 'num'),
-                           C(val(p, max(0.0, (md or 0) - r)), 'num ' + ('at-ok' if md is not None and r >= md else 'at-ruim')),
-                           P(r / md if md else None)])
-        return [chips, tabela(f'Meta do dia · {ctx.rec.rotulo()}', [('Indicador', 'txt'), ('Meta', 'num'), ('Realizado', 'num'),
-                                                                    ('Faltando', 'num'), ('%', 'num')], linhas)]
-    nivel = 'cn' if ver == 'cn' else 'loja'
-    k = ctx.chave(nivel)
-    dia = somar(ctx.fs_dia, lambda f: (k(f), f['pilar']))
-    linhas = []
-    for ch, nome, sub in ctx.membros(nivel):
-        cels, tem = [], False
-        for p in TODOS:
-            md = ctx.meta_dia(nivel, ch, p)
-            r = real_de(dia.get((ch, p), VAZIO), p)
-            tem = tem or md is not None or r
-            falta = max(0.0, (md or 0) - r)
-            cels.append(C(f'{val(p, r)} / {val(p, md)}', 'num ' + ('at-ok' if md is not None and r >= md else
-                                                                              ('at-ruim' if md else 'mut')),
-                          titulo=f'Faltando {val(p, falta)}'))
-        if tem:
-            linhas.append([C(nome, 'nome', titulo=sub)] + cels)
-    return [chips, tabela(f'Meta do dia por {"CN" if nivel == "cn" else "loja"} · realizado / meta',
-                          [('CN' if nivel == 'cn' else 'Loja', 'txt')] + [(ROTULO[p], 'num') for p in TODOS], linhas)]
-
-
-def a_zerados(ctx):
-    L = lojas()
-    linhas, afetadas, maior, pares = [], 0, 0, 0
-    for l in sorted(ctx.lojas_rec, key=lambda l: L[l]['nome']):
-        seqs = [sequencia_zerada(ctx.dias_com_venda.get((l, p), set()), ctx.ref, ctx.hoje) for p in TODOS]
-        if any(seqs):
-            afetadas += 1
-        pares += sum(1 for s in seqs if s)
-        maior = max([maior] + seqs)
-        linhas.append([C(L[l]['nome'], 'nome', titulo=L[l]['coord'])]
-                      + [C(f'{s}d' if s else '—', 'num ' + ('at-ruim' if s >= 3 else ('at-atencao' if s else 'at-ok'))) for s in seqs])
-    inicio = ctx.ref - timedelta(days=60)
-    return [kpis([('Pilares zerados', num(pares), 'loja × pilar com sequência aberta', 'ruim' if pares else 'ok'),
-                  ('Lojas afetadas', num(afetadas), f'de {len(ctx.lojas_rec)}'),
-                  ('Maior sequência', f'{maior}d' + ('+' if maior >= 60 else ''), 'dias seguidos sem venda'),
-                  ('Período', f'{inicio:%d/%m} a {ctx.ref:%d/%m}', 'domingo não conta')]),
-            tabela('Última sequência de dias sem venda', [('Loja', 'txt')] + [(ROTULO[p], 'num') for p in TODOS], linhas,
-                   sub='Hoje só entra na conta depois da primeira venda do dia.')]
-
-
 def _data(txt, padrao):
     try:
         return date.fromisoformat(txt)
@@ -353,6 +224,10 @@ def a_ranking(ctx):
                         L.get(nomes.get(u, {}).get('loja', ''), {}).get('nome', '—'),
                         C(val(p, x['qtd']) if p in EM_QTD else brl(x['valor']), 'num forte'), C(num(len(x['vendas'])), 'num')],
                'cls': 'top' if i <= 3 else ''} for i, (u, x) in enumerate(rk, 1)]
+    por_loja = sorted(somar(fs, lambda f: f['loja'] or None).items(), key=lambda i: -(i[1]['qtd'] if p in EM_QTD else i[1]['valor']))
+    lin_l = [{'cels': [C(f'{i}º', 'pos'), C(L.get(k, {}).get('nome', '—'), 'nome'),
+                       C(val(p, x['qtd']) if p in EM_QTD else brl(x['valor']), 'num forte'), C(num(len(x['vendas'])), 'num')],
+              'cls': 'top' if i <= 3 else ''} for i, (k, x) in enumerate(por_loja, 1)]
     q = {k: v for k, v in ctx.p.items() if k not in ('rapido', 'de', 'ate')}
     chips = {'tipo': 'chips', 'itens': [{'rot': r, 'ativo': rapido == k, 'q': {**q, 'rapido': k}}
                                         for k, r in (('dia', 'Dia'), ('7', 'Últimos 7 dias'), ('mes', 'Mês até a data'))]}
@@ -360,6 +235,9 @@ def a_ranking(ctx):
                                                  {'nome': 'ate', 'rot': 'Dia final', 'tipo': 'data', 'valor': ate.isoformat()}]}
     return [extra, chips, kpis([('Produtos', brl(tot_p), f'{de:%d/%m} a {ate:%d/%m}'), ('Serviços', brl(tot_s)),
                                 ('Fixa', num(tot_f), 'altas')]),
+            tabela(f'Ranking de lojas · {ROTULO.get(p, "todos os pilares")}', [('#', 'txt'), ('Loja', 'txt'),
+                                                                               ('Quantidade' if p in EM_QTD else 'Receita', 'num'),
+                                                                               ('Vendas', 'num')], lin_l),
             tabela(f'Ranking de vendedores · {ROTULO.get(p, "todos os pilares")}', [('#', 'txt'), ('Vendedor', 'txt'),
                                                                                    ('Loja', 'txt'),
                                                                                    ('Quantidade' if p in EM_QTD else 'Receita', 'num'),
@@ -402,8 +280,7 @@ def a_campeonato(ctx):
     return b
 
 
-ABA_FN = {'resultados': a_resultados, 'banda-larga': a_banda_larga, 'micro': a_micro, 'bsc': a_bsc, 'meta-dia': a_meta_dia,
-          'zerados': a_zerados, 'ranking': a_ranking, 'ppl': a_ppl, 'campeonato': a_campeonato}
+ABA_FN = {'resultados': a_resultados, 'banda-larga': a_banda_larga, 'ranking': a_ranking, 'ppl': a_ppl, 'campeonato': a_campeonato}
 
 
 # =============================================================================================

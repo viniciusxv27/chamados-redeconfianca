@@ -1,0 +1,6 @@
+{% if tela.busca %}<div class="pcx-lista-cab"><h2 class="u-section-title">Selecione sua loja</h2><span class="u-chip">{{ tela.conta }}</span></div>
+<div class="u-busca"><i class="fas fa-magnifying-glass"></i><input type="search" data-busca placeholder="{{ tela.busca }}" aria-label="{{ tela.busca }}"></div>{% endif %}
+{% for g in tela.grupos %}{% if g.titulo %}<div class="meta-title-bar">{{ g.titulo|upper }}</div>{% endif %}
+<div class="gerentes-grid">{% for i in g.itens %}<a class="gerente-loja-card" href="{{ i.href }}" data-nome="{{ i.nome }}"><span class="gerente-loja-num">{% if i.ini %}{{ i.ini }}{% else %}<i class="fas {{ i.icone }}"></i>{% endif %}</span><span class="pcx-loja-txt"><span class="gerente-loja-nome">{{ i.nome }}</span>{% if i.sub %}<span class="parcial-sub">{{ i.sub }}</span>{% endif %}{% if i.dia %}<span class="pcx-dia">{{ i.dia }} hoje</span>{% endif %}</span></a>{% endfor %}</div>
+{% empty %}<div class="u-busca-vazio">{{ tela.vazio }}</div>{% endfor %}
+<div class="u-busca-vazio" data-busca-vazia hidden>Nada com essa busca.</div>

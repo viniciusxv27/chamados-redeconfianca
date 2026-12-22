@@ -1,0 +1,4 @@
+<details class="pcx-troca">
+  <summary aria-label="Trocar de página das Parciais" title="Trocar de página"><i class="fas fa-chevron-down"></i></summary>
+  <div class="pcx-troca-lista">{% for p in paginas_nav %}<a href="{% if p.slug == 'indicadores' %}{% url 'vendas:parciais' %}{% else %}{% url 'vendas:parciais_pagina' p.slug %}{% endif %}?data={{ ref|date:'Y-m-d' }}&escopo={{ escopo|urlencode }}"{% if pagina == p.slug %} class="ativo" aria-current="page"{% endif %}><i class="fas {{ p.ic }}"></i><span><b>{{ p.rot }}</b><small>{{ p.sub }}</small></span></a>{% endfor %}</div>
+</details>

@@ -1,0 +1,15 @@
+<ul class="nav app-tabs" aria-label="Metas">{% for a in tela.abas %}<li class="nav-item"><a data-suave href="{{ a.href }}" class="nav-link{% if a.ativo %} active{% endif %}"{% if a.ativo %} aria-current="page"{% endif %}>{{ a.rot }}</a></li>{% endfor %}</ul>
+<div class="pcx-aba">
+{% if tela.ver == 'mensal' %}
+<div class="meta-title-bar">ATINGIMENTO META MENSAL</div>
+<div class="table-responsive u-desktop-only"><table class="app-table meta-mensal-table" data-rc-wrapped="1">
+  <thead><tr><th>PILAR</th><th>META</th><th>REALIZADO</th><th>ATINGIMENTO</th><th>FALTANTE</th></tr></thead>
+  <tbody>{% for l in tela.linhas %}<tr title="Projeção do mês: {{ l.proj }}"><td>{{ l.rot|upper }}</td><td>{{ l.meta }}</td><td>{{ l.real }}</td><td>{{ l.pct }}</td><td>{{ l.falta }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<div class="u-mobile-only"><div class="u-cards">{% for l in tela.linhas %}<div class="u-card"><span class="u-ring {{ l.cls }}" style="--u-pct: {{ l.g }}"><span class="u-ring-val{% if l.longo %} is-long{% endif %}">{{ l.pct }}</span></span><span class="u-card-main"><span class="u-card-top"><span class="u-card-name">{{ l.rot|upper }}</span></span><span class="u-card-values">{{ l.real }}<span class="u-sep">/</span><span class="u-card-meta">{{ l.meta }}</span></span><span class="u-card-tags"><span class="u-chip {% if l.cls == 'is-ok' %}u-chip-ok{% elif l.cls == 'is-warn' %}u-chip-warn{% else %}u-chip-bad{% endif %}">Faltam {{ l.falta }}</span></span></span></div>{% endfor %}</div></div>
+{% else %}
+<div class="meta-title-bar">PDV FOCO · AS 10 LOJAS MAIS LONGE DA META</div>
+<div class="pcx-foco">{% for l in tela.foco %}<a class="pcx-foco-loja" href="{% url 'vendas:parciais_pagina' 'gerentes' %}{{ l.href }}"><header><span class="u-ring {{ l.cls }}" style="--u-pct: {{ l.g }}"><span class="u-ring-val{% if l.longo %} is-long{% endif %}">{{ l.pct }}</span></span><span><b>{{ l.nome }}</b><small>{{ l.sub }} · projeção média do mês</small></span></header>
+  <ul>{% for q in l.piores %}<li><span><b>{{ q.rot }}</b><small>falta {{ q.falta }} · hoje {{ q.hoje }}</small></span><em class="{{ q.cls }}">{{ q.pct }}</em></li>{% endfor %}</ul></a>{% empty %}<div class="empty-state"><i class="fas fa-bullseye"></i><p>Nenhuma loja com meta neste escopo.</p></div>{% endfor %}</div>
+{% endif %}
+</div>

@@ -1,48 +1,28 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Painel Diário · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=8">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=9"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=1">{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
-{% block vd_icone %}fa-gauge-high{% endblock %}
-{% block vd_cabecalho %}Painel Diário · Acompanhamento Gerencial{% endblock %}
-{% block vd_subtitulo %}D0 em tempo real: as vendas lançadas no portal × as metas do mês. {% if papel == 'rede' %}A rede inteira.{% else %}Você vê: <b>{{ base_rotulo }}</b>.{% endif %}{% endblock %}
+{% block vd_moldura %}bi-moldura{% endblock %}
+{% block vd_topo %}{% endblock %}
 {% block vd_conteudo %}
 {% comment %}
-18/12/2026: cara de relatório do Power BI — a faixa escura do relatório, os botões de todas as páginas logo no início
-(agrupados como no menu antigo), as segmentações (filtros) numa faixa só e o "canvas" cinza com os visuais em cartões.
-Cada visual grande ganha o botão de "modo foco" (tela cheia), como no Power BI.
+22/12/2026: sem os menus de cima (o do módulo e o das páginas). O Início é a capa de um BI, em fundo escuro
+(painel/_inicio.html); nas outras páginas fica a faixa com o título, o botão "Páginas" e os filtros, e o relatório embaixo.
 {% endcomment %}
-<div class="pn pbi" id="pnApp" data-intervalo="60">
-  <header class="pbi-topo">
-    <div class="pbi-marca">
-      <span class="pbi-logo"><i class="fas fa-chart-pie"></i></span>
-      <div><b>Painel Diário</b><small>Acompanhamento gerencial · <span class="pn-mes">{{ ref|date:"F"|upper }} {{ ref|date:"Y" }}</span></small></div>
-    </div>
-    <div class="pbi-topo-dir">
-      <span class="pbi-recorte" title="O que você está vendo"><i class="fas fa-eye"></i>{{ recorte }}</span>
+<div class="pn pbi bi {% if pagina == 'home' %}bi-capa{% endif %}" id="pnApp" data-intervalo="60">
+  <header class="bi-topo">
+    {% if pagina != 'home' %}<a class="bi-volta" href="{% url 'vendas:painel' %}{{ query_base }}" aria-label="Voltar para o início do painel" title="Início do painel"><i class="fas fa-arrow-left"></i></a>{% endif %}
+    <div class="bi-topo-tit"><small>{% if pagina == 'home' %}Rede Confiança · {% else %}Painel Diário · {% endif %}<span class="pn-mes">{{ ref|date:"F"|lower }} de {{ ref|date:"Y" }}</span></small>
+      <h1>{{ titulo }}</h1>{% if descricao %}<p>{{ descricao }}</p>{% endif %}</div>
+    <div class="bi-topo-dir">
+      <span class="pbi-recorte" title="O que você está vendo"><i class="fas fa-eye"></i>Você vê: <b>{{ recorte }}</b></span>
       <span class="pbi-vivo" title="A tela se atualiza sozinha a cada minuto"><i></i>ao vivo · <b id="pnHora">{{ agora|date:"H:i:s" }}</b></span>
-      <a class="pbi-btn" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
+      {% include 'vendas/painel/_troca.html' %}
+      <a class="bi-pdf" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a>
     </div>
   </header>
-
-  <nav class="pbi-paginas" aria-label="Páginas do painel">
-    <a href="{% url 'vendas:painel' %}{{ query_base }}" class="pbi-pg pbi-pg-inicio {% if pagina == 'home' %}ativo{% endif %}"{% if pagina == 'home' %} aria-current="page"{% endif %}><i class="fas fa-house"></i><span>Início</span></a>
-    {% for s, ps in secoes %}
-    <div class="pbi-grupo" role="group" aria-label="{{ s }}">
-      <span class="pbi-grupo-rot">{{ s }}</span>
-      <div class="pbi-grupo-itens">{% for slug, rot, ic in ps %}<a href="{% url 'vendas:painel_pagina' slug %}{{ query_base }}" class="pbi-pg {% if pagina == slug %}ativo{% endif %}"{% if pagina == slug %} aria-current="page"{% endif %}><i class="fas {{ ic }}"></i><span>{{ rot }}</span></a>{% endfor %}</div>
-    </div>
-    {% endfor %}
-  </nav>
-
-  <div class="pbi-relatorio">
-    <header class="pbi-cab">
-      <div class="pbi-cab-tit">
-        <h2>{{ titulo }}</h2>
-        {% if descricao %}<p class="pn-ajuda"><i class="fas fa-circle-info"></i>{{ descricao }}</p>{% endif %}
-      </div>
-      {% include 'vendas/painel/_legenda.html' %}
-    </header>
+  <div class="bi-relatorio">
     <form class="pn-filtros pbi-slicers" method="get" id="pnFiltros">
       {% if f.visao %}<input type="hidden" name="visao" value="{{ f.visao }}">{% endif %}
       {% if f.ver %}<input type="hidden" name="ver" value="{{ f.ver }}">{% endif %}
@@ -57,10 +37,11 @@ Cada visual grande ganha o botão de "modo foco" (tela cheia), como no Power BI.
       {% for c in extras %}{% if c.tipo == 'oculto' %}<input type="hidden" name="{{ c.nome }}" value="{{ c.valor }}">{% elif c.tipo == 'select' %}<label><span>{{ c.rot }}</span><select name="{{ c.nome }}">{% for k, n in c.opcoes %}<option value="{{ k }}" {% if k == c.valor %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>{% else %}<label><span>{{ c.rot }}</span><input type="{% if c.tipo == 'data' %}date{% else %}search{% endif %}" name="{{ c.nome }}" value="{{ c.valor }}"></label>{% endif %}{% endfor %}
       <div class="pn-filtros-acoes"><button type="submit" class="pn-btn pri"><i class="fas fa-check"></i> Aplicar</button><a class="pn-btn" href="{{ request.path }}{% if f.visao %}?visao={{ f.visao }}{% endif %}"><i class="fas fa-eraser"></i> Limpar</a></div>
     </form>
+    {% if pagina != 'home' %}<div class="bi-legenda">{% include 'vendas/painel/_legenda.html' %}</div>{% endif %}
     <div class="pbi-canvas">
       {% include 'vendas/painel/_conteudo.html' %}
     </div>
   </div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=5"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=6"></script><script src="{% static 'vendas/bi.js' %}?v=1"></script>{% endblock %}
