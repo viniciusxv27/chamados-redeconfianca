@@ -54,6 +54,17 @@ for nome, txt in (('SYSTEM', bloco), ('ferramenta', F)):
     t(f'{nome}: não pede mais a fonte no fim', 'fonte curta' not in txt and 'no fim, a fonte' not in txt, txt[:400])
     t(f'{nome}: traz o exemplo do pedido', 'Dependente gratuito → Pré → Controle no mesmo dia: MN' in txt)
 
+print('— sim ou não, sem espaço para interpretação (22/12/2026) —')
+# Pedido: "Nesse tipo de perguntas, não deixe espaço para interpretação errada, tenha a autonomia de dizer de forma
+# direta, sim ou não e fazer outra pergunta que pode ajustar de acordo com a situação." (a resposta da imagem começava
+# com "Provavelmente não, mas o caso depende de um dado")
+for nome, txt in (('SYSTEM', bloco), ('ferramenta', F)):
+    t(f'{nome}: pergunta de sim ou não começa com **Sim** ou **Não**', 'começa com **Sim' in txt and '**Não' in txt, txt[:400])
+    t(f'{nome}: proíbe "provavelmente", "talvez" e "depende" na conclusão',
+      all(p in txt for p in ('provavelmente', 'talvez', 'depende')), txt[:400])
+    t(f'{nome}: sem o dado, decide pelo caso mais comum e diz em que se apoiou', 'caso mais comum' in txt)
+    t(f'{nome}: a pergunta do fim diz o que muda com a resposta', 'diga o que muda' in txt)
+
 t('SYSTEM: quando a pessoa responde a pergunta, aplica ao caso sem repetir tudo',
   'responder a pergunta' in bloco and 'sem repetir' in bloco)
 t('SYSTEM: a fonte só se a pessoa pedir', 'só se a pessoa pedir' in bloco)

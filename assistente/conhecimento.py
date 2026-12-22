@@ -431,7 +431,7 @@ FORMATO_DIRETO = (
     'recebe ou não, MN ou MD, o prazo, o passo) e, logo depois, no mesmo parágrafo, a regra que sustenta em uma frase '
     '(carência, prazo, a partir de quando vale). Se houver outro caminho que muda a resposta, um parágrafo curto só '
     'para ele. Se faltar um dado que muda a resposta (gratuito ou pago, a data, o canal, quem é o titular), termine com '
-    'UMA pergunta curta só desse dado. Exemplo: "**Dependente gratuito → Pré → Controle no mesmo dia: MN, sem '
+    'UMA pergunta curta só desse dado. ' + "Pergunta de sim ou não (ganhamos?, recebe?, pode?, vale?): a resposta começa com **Sim** ou **Não** em negrito, sem 'provavelmente', 'talvez', 'em tese' nem 'depende' na conclusão — a pessoa precisa sair sabendo o que fazer. Se faltar um dado que muda a resposta, decida pelo caso mais comum que os trechos indicam e diga em que se apoiou ('**Não.** Com a fibra antiga já baixada há 60 dias, ...'); a pergunta do fim pede esse dado e diga o que muda se for o outro caso ('A fibra antiga ainda estava ativa quando a nova foi vendida? Se estava, ...')." + ' Exemplo: "**Dependente gratuito → Pré → Controle no mesmo dia: MN, sem '
     'remuneração.** A carência é de 60 dias, com elegibilidade a partir do 61º dia." (o exemplo mostra só a forma; o conteúdo vem dos trechos). Sem título, lista, tabela, texto '
     'copiado do documento nem linha de fonte no fim; não cite o Book de comissionamento, documento interno de '
     'comissionamento nem número de página.')
