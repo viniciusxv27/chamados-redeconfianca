@@ -586,7 +586,8 @@ function escConferir(linha) {
     }
     const acima = !!regra && minutos > meta, abaixo = minutos < meta;
     return {minutos: minutos, meta: meta, abaixo: abaixo, acima: acima, fora: abaixo || acima,
-            erro: !!regra && minutos > 0 && (acima || (abaixo && !vazios))};
+            erro: !!regra && minutos > 0 && (acima || (abaixo && !vazios && !regra.menos_ok)),
+            menosLiberado: !!regra && regra.menos_ok && abaixo && !vazios && minutos > 0};
 }
 function escLer(celula) {
     const v = {tipo: celula.querySelector('.esc-tipo').value};
@@ -701,7 +702,14 @@ if (escForm) escForm.addEventListener('submit', function (e) {
     });
     const aviso = document.getElementById('escBloqueio');
     aviso.classList.toggle('hidden', !erradas.length);
-    if (!erradas.length) { escSujo = false; return; }
+    if (!erradas.length) {
+        // Coordenador, DP e gestão podem salvar abaixo da carga (22/12/2026): só confirma antes.
+        const abaixo = [...escForm.querySelectorAll('tr[data-linha]')].filter(function (tr) {
+            return tr.escAntes !== escFoto(tr) && escConferir(tr).menosLiberado;
+        }).map(function (tr) { const r = escConferir(tr); return tr.dataset.nome + ': ' + escHm(r.minutos) + ' de ' + escHm(r.meta); });
+        if (abaixo.length && !confirm('Fica abaixo da carga da loja:\n' + abaixo.join('\n') + '\n\nSalvar assim mesmo?')) { e.preventDefault(); return; }
+        escSujo = false; return;
+    }
     e.preventDefault();
     aviso.querySelector('ul').replaceChildren(...erradas.map(function (tr) {
         const r = escConferir(tr), li = document.createElement('li');

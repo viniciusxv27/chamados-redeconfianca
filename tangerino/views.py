@@ -849,7 +849,8 @@ def escala(request):
         for l in contexto['grade']:
             if l['carga']:  # a tela refaz a conta enquanto a pessoa digita
                 l['carga_json'] = json.dumps({'base': l['carga']['base'], 'credito': l['carga']['credito'],
-                                              'feriados': l['carga']['feriados']})
+                                              'feriados': l['carga']['feriados'],
+                                              'menos_ok': escala_svc.aceita_abaixo_da_carga(request.user, l['loja_id'])})
             if l['modelo'] is not None and contexto['regra_da_carga']:
                 l['grupo_json'] = json.dumps(eu.grupo_para_a_grade(l['modelo'], dias))
             l['pct'] = min(100, round(100 * l['minutos'] / l['meta_minutos'])) if l['meta_minutos'] else 100
@@ -920,7 +921,7 @@ def escala_salvar(request):
     from . import modelos_escala
     modelos = modelos_escala.modelos_das_pessoas(alvos)
     from . import escala_unificada as eu
-    salvos, pedidos_dp, cancelados_dp, recusados = 0, 0, 0, []
+    salvos, pedidos_dp, cancelados_dp, recusados, abaixo = 0, 0, 0, [], []
     for uid in list(alvos) + [f'a{i}' for i in avulsas]:
         planos = []
         for d in dias:
@@ -947,14 +948,19 @@ def escala_salvar(request):
         meta = modelo.minutos_na_data(semana_inicio) if modelo else modelos_escala.minutos_padrao()
         # A carga da loja é exata, nem mais e nem menos (14/12/2026): fora dela a pessoa não é salva.
         celulas = eu.celulas_do_post(planos, modelo, semana_inicio)
-        carga = eu.carga(geridos[uid].sector if isinstance(uid, int) else obj.setor, semana_inicio, celulas)
-        erro = eu.erro_da_semana(carga)
+        setor_da_pessoa = geridos[uid].sector if isinstance(uid, int) else obj.setor
+        carga = eu.carga(setor_da_pessoa, semana_inicio, celulas)
+        menos_ok = escala_svc.aceita_abaixo_da_carga(request.user, getattr(setor_da_pessoa, 'pk', None))
+        erro = eu.erro_da_semana(carga, aceita_menos=menos_ok)
         if erro:
             antes, _ = eu.celulas_da_semana({x.data: x for x in obj.dias.all()} if obj else {}, modelo, dias)
             if not eu.mesma_semana(antes, celulas):  # o que já estava fora, e ninguém mexeu, só aparece nos alertas
                 recusados.append(f'{geridos[uid].full_name if isinstance(uid, int) else obj.nome}: {erro}')
             continue
         meta = carga['meta'] if carga else meta
+        if carga and carga['total'] and carga['total'] < carga['meta'] and not carga['vazios']:
+            abaixo.append(f'{geridos[uid].full_name if isinstance(uid, int) else obj.nome}: '
+                          f'{modelos_escala._hmin(carga["total"])} de {modelos_escala._hmin(carga["meta"])}')
         if not obj:
             obj = Escala.objects.create(
                 colaborador_id=uid, semana_inicio=semana_inicio, meta_minutos=meta,
@@ -990,6 +996,9 @@ def escala_salvar(request):
     if recusados:
         messages.error(request, 'Não salvei quem ficou fora da carga da loja (ES 40h, RJ e SP 42h, nem mais e nem '
                                 f'menos): {_lista_curta(recusados)}.')
+    if abaixo:
+        messages.warning(request, f'Salvei abaixo da carga da loja (liberado para coordenador, DP e gestão): '
+                                  f'{_lista_curta(abaixo)}. Continua aparecendo nos alertas da escala.')
     if pedidos_dp:
         messages.info(request, f'{pedidos_dp} escala(s) ficaram diferentes do modelo: o Departamento Pessoal foi '
                                'avisado para ajustar na Sólides.')
@@ -1413,7 +1422,7 @@ def escala_replicar(request):
                 continue
             pessoa, modelo = geridos[origem.colaborador_id], modelos.get(origem.colaborador_id)
             dias, carga = eu.dias_para_copiar(dias, pessoa.sector, modelo, semana_inicio)
-            if erro := eu.erro_da_semana(carga):
+            if erro := eu.erro_da_semana(carga, escala_svc.aceita_abaixo_da_carga(request.user, pessoa.sector_id)):
                 recusados.append(f'{pessoa.full_name}: {erro}')
                 continue
             meta = (carga['meta'] if carga else modelo.minutos_na_data(semana_inicio) if modelo
@@ -1437,7 +1446,7 @@ def escala_replicar(request):
         for origem in escala_svc.avulsas_da_semana(request.user, anterior, setor_id or None).prefetch_related('dias'):
             dias, carga = eu.dias_para_copiar([d for d in origem.dias.all() if d.preenchido], origem.setor, None,
                                               semana_inicio)
-            if erro := eu.erro_da_semana(carga):
+            if erro := eu.erro_da_semana(carga, escala_svc.aceita_abaixo_da_carga(request.user, origem.setor_id)):
                 recusados.append(f'{origem.nome}: {erro}')
                 continue
             meta = carga['meta'] if carga else modelos_escala.minutos_padrao()

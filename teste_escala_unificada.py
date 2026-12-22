@@ -113,14 +113,17 @@ try:
     t('ES com 40h salva, e a meta é 40h', minutos(ana) == 2400 and Escala.objects.get(colaborador=ana, semana_inicio=SEM).meta_minutos == 2400)
     h = salvar(ana.pk, [DIA_SP] * 5 + ['FOLGA'] * 2)
     t('ES com 42h não salva', minutos(ana) == 2400 and 'Não salvei' in h and '2h a mais que as 40h' in h)
-    t('ES com 32h e nada em branco não salva', '8h a menos' in salvar(ana.pk, [DIA] * 4 + ['FOLGA'] * 3) and minutos(ana) == 2400)
+    t('ES com 32h e nada em branco: o gerente não salva', '8h a menos' in salvar(ana.pk, [DIA] * 4 + ['FOLGA'] * 3, c=cg) and minutos(ana) == 2400)
     salvar(bia.pk, [DIA, DIA, None, None, None, None, None])
     t('semana ainda em montagem (dias em branco) salva', minutos(bia) == 960)
     salvar(caio.pk, ['FOLGA'] * 7)
     t('semana toda de folga (férias) salva', minutos(caio) == 0)
     salvar(paulo.pk, [DIA_SP] * 5 + ['FOLGA'] * 2)
     t('SP com 42h salva', minutos(paulo) == 2520)
-    t('SP com 40h não salva', 'a menos que as 42h' in salvar(paulo.pk, CHEIA) and minutos(paulo) == 2520)
+    h = salvar(paulo.pk, CHEIA)
+    t('SP com 40h: o SUPERADMIN salva abaixo da carga, com aviso (22/12/2026)', 'Salvei abaixo da carga' in h
+      and 'Paulo Unificada: 40h de 42h' in h and minutos(paulo) == 2400, minutos(paulo))
+    salvar(paulo.pk, [DIA_SP] * 5 + ['FOLGA'] * 2)
     salvar(lia.pk, [DIA_SP] * 5 + ['FOLGA'] * 2)
     t('setor sem estado segue como era', minutos(lia) == 2520)
     salvar(duda.pk, [DIA_SP] * 5 + ['FOLGA'] * 2, date(2026, 12, 7))
@@ -138,8 +141,34 @@ try:
                              ('feriado marcado e 24h', [DIA] * 3 + ['FOLGA', 'FERIADO', 'FOLGA', 'FOLGA'], False),
                              ('trabalhou no feriado: 40h', CHEIA, True)):
         Escala.objects.filter(colaborador=ana, semana_inicio=NATAL).delete()
-        salvar(ana.pk, dias, NATAL)
+        salvar(ana.pk, dias, NATAL, c=cg)
         t(nome + (' salva' if vale else ' não salva'), (minutos(ana, NATAL) is not None) == vale, minutos(ana, NATAL))
+
+    print('— Abaixo da carga: coordenador sim, gerente não (22/12/2026)')
+    from quadro_hc.models import Carteira
+    coord = mk('coord', s=livre)
+    Carteira.objects.create(nome='ZZ Uni Carteira', coordenador=coord).lojas.add(es)
+    cc = Client()
+    cc.force_login(coord)
+    Escala.objects.filter(colaborador=ana, semana_inicio=NATAL).delete()
+    FOLGA_A_MAIS = [DIA] * 3 + ['FOLGA', 'FERIADO', 'FOLGA', 'FOLGA']          # 24h numa semana de feriado (32h)
+    t('o gerente não salva a folga a mais', 'Não salvei' in salvar(ana.pk, FOLGA_A_MAIS, NATAL, c=cg)
+      and minutos(ana, NATAL) is None)
+    h = salvar(ana.pk, FOLGA_A_MAIS, NATAL, c=cc)
+    t('o coordenador da carteira salva abaixo da carga', minutos(ana, NATAL) == 1440, minutos(ana, NATAL))
+    t('e a tela avisa que ficou abaixo', 'Salvei abaixo da carga' in h and 'Ana Unificada: 24h de 32h' in h)
+    t('a meta gravada continua a da loja (o alerta mostra a falta)',
+      Escala.objects.get(colaborador=ana, semana_inicio=NATAL).meta_minutos == 1920)
+    t('acima da carga o coordenador também não salva', 'a mais' in salvar(ana.pk, [DIA_SP] * 5 + ['FOLGA'] * 2, NATAL, c=cc)
+      and minutos(ana, NATAL) == 1440)
+    t('coordenador de outra carteira não salva nesta loja', minutos(paulo) == 2520
+      and (salvar(paulo.pk, CHEIA, c=cc) or True) and minutos(paulo) == 2520)
+    linha_c = next(x for x in cc.get(f'/ponto/escala/?inicio={NATAL}&setor={es.pk}').context['grade'] if x['colaborador'] == ana)
+    linha_g = next(x for x in cg.get(f'/ponto/escala/?inicio={NATAL}&setor={es.pk}').context['grade'] if x['colaborador'] == ana)
+    t('a tela libera o abaixo da carga para o coordenador e não para o gerente',
+      json.loads(linha_c['carga_json'])['menos_ok'] is True and json.loads(linha_g['carga_json'])['menos_ok'] is False)
+    html = cc.get(f'/ponto/escala/?inicio={NATAL}&setor={es.pk}').content.decode()
+    t('o navegador pede confirmação em vez de travar', 'menosLiberado' in html and 'Salvar assim mesmo?' in html)
 
     print('— Na tela da semana')
     torta = gravar(mk('torta'), [DIA_SP] * 5 + ['FOLGA'] * 2, meta_minutos=2640)

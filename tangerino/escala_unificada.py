@@ -154,16 +154,17 @@ def dias_para_copiar(dias, setor, modelo, segunda):
     return dias, carga(setor, segunda, celulas_do_post([planos.get(d, (d, *vazio)) for d in semana], modelo, segunda))
 
 
-def erro_da_semana(c):
+def erro_da_semana(c, aceita_menos=False):
     """Por que a semana não pode ser salva ('' = pode). ``c`` vem de ``carga``.
 
     Ninguém trabalhando (férias, afastamento) passa. Semana com dia em branco passa enquanto não estoura: ainda está
-    sendo montada, e aparece como abaixo da carga.
+    sendo montada, e aparece como abaixo da carga. ``aceita_menos`` (coordenador, DP, gestor, SUPERADMIN — ver
+    ``escala.aceita_abaixo_da_carga``, 22/12/2026): abaixo da carga também passa; acima, nunca.
     """
     if c is None or not c['total'] or c['total'] == c['meta']:
         return ''
     dif = c['total'] - c['meta']
-    if dif < 0 and c['vazios']:
+    if dif < 0 and (c['vazios'] or aceita_menos):
         return ''
     h = modelos_escala._hmin
     feriado = f', já descontado o feriado das {c["horas"]}h' if c['meta'] != c['base'] else ''

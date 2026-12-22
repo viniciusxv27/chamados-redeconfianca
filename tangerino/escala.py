@@ -61,6 +61,23 @@ def lojas_do_coordenador(user):
     return set(Carteira.objects.filter(coordenador=user).values_list('lojas', flat=True)) - {None}
 
 
+def aceita_abaixo_da_carga(user, setor_id):
+    """Pode salvar a semana abaixo da carga da loja (22/12/2026): o coordenador da carteira dessa loja, o DP, o gestor
+    global e o SUPERADMIN. Acima da carga continua recusado para todo mundo; o gerente segue com a carga exata.
+
+    Pedido: "A folga do pessoal de Miracema continua com erro, libere para o coordenador editar com - da carga horaria
+    mesmo" (a folga extra numa semana com feriado deixava a pessoa abaixo das 42h e o salvar recusava).
+    """
+    from . import modelos_escala
+    if not (user and getattr(user, 'is_authenticated', False)):
+        return False
+    memo = user.__dict__.setdefault('_escala_menos', {})
+    if 'acima' not in memo:
+        memo['acima'] = bool(modelos_escala.e_superadmin(user) or e_gestor_global(user) or modelos_escala.e_dp(user))
+        memo['coordena'] = lojas_do_coordenador(user)
+    return memo['acima'] or (setor_id is not None and int(setor_id) in memo['coordena'])
+
+
 def _calcular_lojas(user, area, acao):
     from . import modelos_escala
     from .models import AcessoEscala
