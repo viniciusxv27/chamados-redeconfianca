@@ -81,7 +81,14 @@
 <!-- Resumo do ciclo -->
 <div class="imp-card overflow-hidden">
     <div class="px-5 py-3.5 border-b border-gray-100">
-        <h3 class="font-semibold text-gray-800 text-sm"><i class="fas fa-trophy text-orange-500 mr-2"></i>Nota total e sequência de medalhas</h3>
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+            <h3 class="font-semibold text-gray-800 text-sm"><i class="fas fa-trophy text-orange-500 mr-2"></i>Nota total e sequência de medalhas</h3>
+            <a href="{% url 'impulso:ciclo_exportar' ciclo.id %}{% if request.GET.urlencode %}?{{ request.GET.urlencode }}{% endif %}"
+               class="text-xs px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
+               title="Excel com a faixa, os pontos e o % de cada mês e a média de cada pessoa (com o filtro da tela)">
+                <i class="fas fa-file-excel text-emerald-600 mr-1"></i>Exportar resultado
+            </a>
+        </div>
     </div>
     <div class="overflow-x-auto">
         <table class="min-w-full text-sm">

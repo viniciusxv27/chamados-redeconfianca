@@ -4988,6 +4988,74 @@ def ciclo_detail(request, ciclo_id):
     return render(request, 'impulso/ciclo_detail.html', context)
 
 
+@impulso_member_required
+def ciclo_exportar(request, ciclo_id):
+    """O resultado do ciclo em Excel (22/12/2026): em cada mês a faixa, os pontos e o %; no fim as médias.
+
+    A mesma lista da tela (ordem pela média, filtro de nome/setor). Mês sem nota da pessoa fica vazio e a média é só dos
+    meses que ela tem — a régua do ``resumo_ciclo``.
+    """
+    import openpyxl
+    from django.http import HttpResponse
+    from django.utils.formats import date_format
+    from django.utils.text import capfirst, slugify
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    ciclo = get_object_or_404(Ciclo.objects.prefetch_related('meses'), id=ciclo_id)
+    meses = sorted(ciclo.meses.all(), key=lambda m: m.referencia)
+    f = filtros_impulso.ler(request)
+    resumo = filtros_impulso.lista(ciclos_service.resumo_ciclo(ciclo), f, lambda linha: linha['user'])
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Resultado do ciclo'
+    ws.append([f'{ciclo.nome} — {ciclo.inicio:%d/%m/%Y} a {ciclo.fim:%d/%m/%Y}'])
+    ws['A1'].font = Font(bold=True, size=13)
+    ws.append([f'Exportado em {timezone.localtime():%d/%m/%Y %H:%M}'
+               + (' · com o filtro da tela' if f['ativo'] else '')])
+    ws.append([])
+    rotulos = [capfirst(date_format(m.referencia, 'F/Y')) for m in meses]
+    cabecalho = ['Posição', 'Colaborador', 'Cargo', 'Setor']
+    for rotulo in rotulos:
+        cabecalho += [f'{rotulo} — Faixa', f'{rotulo} — Pontos', f'{rotulo} — %']
+    cabecalho += ['Meses com nota', 'Média (%)', 'Média de pontos', 'Faixa final', 'Nota total', 'C$']
+    ws.append(cabecalho)
+    linha_cab = ws.max_row
+    for celula in ws[linha_cab]:
+        celula.font = Font(bold=True, color='FFFFFF')
+        celula.fill = PatternFill('solid', fgColor='EA580C')
+        celula.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+    for posicao, linha in enumerate(resumo, 1):
+        user = linha['user']
+        por_mes = {p.mes_id: p for p in linha['meses']}
+        ultimo = linha['meses'][-1] if linha['meses'] else None
+        setor = (ultimo.setor if ultimo and ultimo.setor_id else None) or user.sector
+        valores = [posicao, user.get_full_name() or user.email, user.job_title or '', setor.name if setor else '']
+        for m in meses:
+            p = por_mes.get(m.id)
+            valores += ([faixa_info(p.faixa)['label'], p.total, p.percentual] if p else [None, None, None])
+        qtd = len(linha['meses'])
+        valores += [qtd, linha['media_percentual'], round(linha['total'] / qtd, 2) if qtd else None,
+                    faixa_info(linha['faixa'])['label'], linha['total'], linha['confiancas']]
+        ws.append(valores)
+
+    for i, titulo in enumerate(cabecalho, 1):
+        ws.column_dimensions[get_column_letter(i)].width = 32 if titulo == 'Colaborador' else (
+            24 if titulo in ('Cargo', 'Setor') else 14)
+        if titulo.endswith('%') or titulo == 'Média (%)':
+            for (celula,) in ws.iter_rows(min_row=linha_cab + 1, min_col=i, max_col=i):
+                celula.number_format = '0.0'
+    ws.row_dimensions[linha_cab].height = 32
+    ws.freeze_panes = ws.cell(row=linha_cab + 1, column=3)
+
+    resposta = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = f'attachment; filename="resultado-{slugify(ciclo.nome) or ciclo.pk}.xlsx"'
+    wb.save(resposta)
+    return resposta
+
+
 def _linhas_do_mes(mes):
     """As pontuações do mês na ordem do ranking — a mesma nas duas telas do mês.
 

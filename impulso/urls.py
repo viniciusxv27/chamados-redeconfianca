@@ -123,6 +123,7 @@ urlpatterns = [
     path('ciclos/novo/', views.ciclo_create, name='ciclo_create'),
     path('ciclos/<int:ciclo_id>/', views.ciclo_detail, name='ciclo_detail'),
     path('ciclos/<int:ciclo_id>/encerrar/', views.ciclo_encerrar, name='ciclo_encerrar'),
+    path('ciclos/<int:ciclo_id>/exportar/', views.ciclo_exportar, name='ciclo_exportar'),
     path('ciclos/mes/<int:mes_id>/', views.mes_detail, name='mes_detail'),
     path('ciclos/mes/<int:mes_id>/ranking/', views.mes_ranking, name='mes_ranking'),
     path('ciclos/mes/<int:mes_id>/recalcular/', views.mes_recalcular, name='mes_recalcular'),
