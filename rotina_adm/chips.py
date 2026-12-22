@@ -415,7 +415,8 @@ def _espelho_por_chave(chaves, desde):
     from auditoria_sap.models import TIPO_NAO_LANCADA_NO_SAP, LinhaAuditoria
     tipos = ('VENDA NÃO ENCONTRADA NO VIVO GO', 'SERIAL ERRADO NO VIVO GO', 'SERIAL AUSENTE NO VIVO GO',
              TIPO_NAO_LANCADA_NO_SAP)
-    qs = LinhaAuditoria.objects.filter(ativa=True, tipo_erro__in=tipos)
+    from auditoria_sap.models import q_achada_em_outro_periodo
+    qs = LinhaAuditoria.objects.filter(ativa=True, tipo_erro__in=tipos).exclude(q_achada_em_outro_periodo())
     if desde:
         qs = qs.filter(data_venda__gte=desde)
     achadas = defaultdict(list)

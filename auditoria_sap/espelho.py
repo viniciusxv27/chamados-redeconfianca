@@ -16,8 +16,8 @@ from decimal import Decimal, InvalidOperation
 from django.utils import timezone
 
 from . import imei_errado, mysql
-from .models import (CHAVE_CONFERIR_IMEI, CHAVE_IMEI, MARCA_POSSIVEL_SERIAL, TIPO_NAO_LANCADA_NO_SAP, TIPOS_SERIAL,
-                     LinhaAuditoria, SincronizacaoAuditoria, chave_de)
+from .models import (CHAVE_CONFERIR_IMEI, CHAVE_IMEI, MARCA_OUTRO_PERIODO, MARCA_POSSIVEL_SERIAL,
+                     TIPO_NAO_LANCADA_NO_SAP, TIPOS_SERIAL, LinhaAuditoria, SincronizacaoAuditoria, chave_de)
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +184,65 @@ def linhas_nao_lancadas_no_sap(brutas):
     return linhas
 
 
+def _seriais_da_linha(serial):
+    """O serial do Vivo GO como pode estar na ZS103: o lido e, no Apple, sem o "S" do código de barras."""
+    s = _so_letras_e_numeros(serial)
+    if len(s) < 8:
+        return set()
+    return {s, s[1:]} if s.startswith('S') and not s[1:].isdigit() else {s}
+
+
+def _rotulo_da_fatura(fatura):
+    data, nota = fatura
+    return f"{data.strftime('%d/%m/%Y') if hasattr(data, 'strftime') else data}" + (f' · NF {nota}' if nota else '')
+
+
+def marcar_achadas_em_outro_periodo(brutas):
+    """Marca as vendas "lançadas no Vivo GO e não no SAP" cujo serial o SAP faturou em outra data (22/12/2026).
+
+    Olha as linhas desta leitura e também as do espelho que já saíram (a de 06/11 faturada em 17/12 saiu da
+    auditoria, mas continuava em "saíram/corrigidas" do mês dela). Põe a fatura em ``MARCA_OUTRO_PERIODO``;
+    ``models.q_da_tela`` tira a linha da verificação em qualquer data. Devolve quantas linhas do espelho mudaram,
+    ou None se a ZS103 não pôde ser lida (aí as marcas da leitura anterior ficam).
+    """
+    do_tipo = [b for b in brutas if _texto(b.get('TIPO_ERRO')) == TIPO_NAO_LANCADA_NO_SAP]
+    guardadas = list(LinhaAuditoria.objects.filter(tipo_erro=TIPO_NAO_LANCADA_NO_SAP).exclude(serial_vivogo='')
+                     .only('id', 'serial_vivogo', 'dados'))
+    seriais = set()
+    for serial in [b.get('SERIAL_VIVOGO') for b in do_tipo] + [l.serial_vivogo for l in guardadas]:
+        seriais |= _seriais_da_linha(serial)
+    try:
+        faturas = mysql.ler_seriais_faturados(seriais) if seriais else {}
+    except Exception:                                 # noqa: BLE001 — a auditoria já foi lida
+        logger.warning('Auditoria SAP: faturas de outro período não lidas agora', exc_info=True)
+        return None
+
+    def fatura_de(serial):
+        achadas = [faturas[s] for s in _seriais_da_linha(serial) if s in faturas]
+        return min(achadas, key=lambda f: f[0]) if achadas else None
+
+    for bruta in do_tipo:
+        fatura = fatura_de(bruta.get('SERIAL_VIVOGO'))
+        if fatura:
+            bruta[MARCA_OUTRO_PERIODO] = _rotulo_da_fatura(fatura)
+    mudaram = []
+    for linha in guardadas:
+        dados = dict(linha.dados or {})
+        fatura = fatura_de(linha.serial_vivogo)
+        rotulo = _rotulo_da_fatura(fatura) if fatura else None
+        if rotulo and dados.get(MARCA_OUTRO_PERIODO) != rotulo:
+            dados[MARCA_OUTRO_PERIODO] = rotulo
+        elif not rotulo and MARCA_OUTRO_PERIODO in dados:
+            dados.pop(MARCA_OUTRO_PERIODO)
+        else:
+            continue
+        linha.dados = dados
+        mudaram.append(linha)
+    if mudaram:
+        LinhaAuditoria.objects.bulk_update(mudaram, ['dados'], batch_size=500)
+    return len(mudaram)
+
+
 def _variantes_do_serial(item):
     """Os jeitos do serial aparecer na IQ09: o lido e, no Apple, sem o "S" do código de barras."""
     variantes = set()
@@ -280,6 +339,8 @@ def sincronizar(por=None):
     except Exception:                                 # noqa: BLE001 — a auditoria já foi lida
         leu_nao_lancadas = False
         logger.warning('Auditoria SAP: vendas do Vivo GO sem SAP não lidas agora', exc_info=True)
+    # Faturada no SAP em outra data: sai da verificação (22/12/2026). Na falha, fica a marca de antes.
+    leu_outro_periodo = leu_nao_lancadas and marcar_achadas_em_outro_periodo(brutas) is not None
     try:
         leu_os_pares = marcar_imei_errado(brutas) and leu_nao_lancadas
     except Exception:                                 # noqa: BLE001 — fica a marca da leitura anterior
@@ -305,6 +366,8 @@ def sincronizar(por=None):
             # Sem as vendas dos dois lados nesta leitura não dá para refazer o par: fica o de antes.
             valores['dados'].pop(CHAVE_CONFERIR_IMEI, None)
             valores['dados'].update({c: linha.dados[c] for c in (MARCA_POSSIVEL_SERIAL, CHAVE_IMEI) if c in linha.dados})
+        if not leu_outro_periodo and linha is not None and MARCA_OUTRO_PERIODO in (linha.dados or {}):
+            valores['dados'][MARCA_OUTRO_PERIODO] = linha.dados[MARCA_OUTRO_PERIODO]
         if linha is None:
             novas.append(LinhaAuditoria(chave=chave, visto_em=agora, **valores))
             continue

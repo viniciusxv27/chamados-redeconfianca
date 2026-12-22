@@ -207,6 +207,26 @@ def ler_notas_sap(desde):
         "FROM zs103_final WHERE dt_fatura >= %s AND COALESCE(hexadecimal, '') <> '' ORDER BY id", (desde,))
 
 
+def ler_seriais_faturados(seriais):
+    """{serial: (data da fatura, nota)} — a primeira fatura de cada serial na zs103_final, em qualquer data (22/12/2026).
+
+    Para a venda "lançada no Vivo GO e não no SAP" que o SAP faturou em outro período: a
+    vw_conferencia_vendas_produtos só casa o serial perto da data da venda. O serial não tem índice,
+    então vai em lotes (~4 s para 2.300 seriais).
+    """
+    seriais = sorted({str(s).upper() for s in seriais if s})
+    achados = {}
+    for i in range(0, len(seriais), 500):
+        parte = seriais[i:i + 500]
+        for r in _consultar(
+                "SELECT UPPER(hexadecimal) AS s, dt_fatura, num_fat FROM zs103_final "
+                "WHERE UPPER(hexadecimal) IN (" + ','.join(['%s'] * len(parte)) + ")", parte):
+            antes = achados.get(r['s'])
+            if r['dt_fatura'] and (antes is None or r['dt_fatura'] < antes[0]):
+                achados[r['s']] = (r['dt_fatura'], str(r['num_fat'] or '').strip())
+    return achados
+
+
 def ler_presenca_no_estoque(seriais):
     """Onde cada serial esteve no estoque SAP (IQ09) e se ainda está (23/11/2026).
 

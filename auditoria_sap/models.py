@@ -252,6 +252,18 @@ CHAVE_IMEI = 'IMEI_ERRADO'
 CHAVE_CONFERIR_IMEI = 'CONFERIR_IMEI'
 
 
+# Achada em outro período (22/12/2026). Pedido, na aba "Lançadas no Vivo GO e não no SAP": "Essa venda foi
+# encontrada em outro período, se isso acontecer, tirar ela da verificação de erros em qualquer data." A venda do
+# Vivo GO cujo serial o SAP faturou em outra data (a vw_conferencia só casa perto da data da venda) leva em
+# ``dados`` a fatura achada ("17/12/2026 · NF 9117095429") e sai da Visão SAP inteira — abas, contagens,
+# "saíram/corrigidas" e qualquer mês — e dos chips da Rotina ADM. ``espelho.marcar_achadas_em_outro_periodo``.
+MARCA_OUTRO_PERIODO = 'ACHADA_EM_OUTRO_PERIODO'
+
+
+def q_achada_em_outro_periodo():
+    return models.Q(dados__has_key=MARCA_OUTRO_PERIODO)
+
+
 def q_possivel_erro_serial():
     return models.Q(dados__has_key=MARCA_POSSIVEL_SERIAL)
 
@@ -277,15 +289,17 @@ def q_da_tela(grupo=''):
     a mande como serial errado ou venda não encontrada — e sai da outra aba. A venda
     com par vai para "IMEI errado", uma linha por par.
     """
-    tela = models.Q(tipo_erro__in=TIPOS_DA_TELA) & ~(_q_outra_ponta() & ~q_sem_nf())
+    fora = ~q_achada_em_outro_periodo()  # faturada no SAP em outra data: fora da verificação em qualquer aba
+    tela = models.Q(tipo_erro__in=TIPOS_DA_TELA) & ~(_q_outra_ponta() & ~q_sem_nf()) & fora
     tipos = dict((c, t) for c, _r, t in GRUPOS_DA_TELA).get(grupo)
     if tipos is None:
         return tela
     if grupo == 'sem_nf':
-        return models.Q(tipo_erro__in=TIPOS_DA_TELA) & q_sem_nf()
+        return models.Q(tipo_erro__in=TIPOS_DA_TELA) & q_sem_nf() & fora
     if grupo == 'serial':
-        return models.Q(tipo_erro__in=TIPOS_DA_TELA) & (models.Q(tipo_erro__in=tipos) | q_imei_errado()) & ~q_sem_nf()
-    return models.Q(tipo_erro__in=tipos) & ~q_sem_nf() & ~q_possivel_erro_serial()
+        return (models.Q(tipo_erro__in=TIPOS_DA_TELA) & (models.Q(tipo_erro__in=tipos) | q_imei_errado()) & ~q_sem_nf()
+                & fora)
+    return models.Q(tipo_erro__in=tipos) & ~q_sem_nf() & ~q_possivel_erro_serial() & fora
 
 
 def q_valor_desprezivel():
