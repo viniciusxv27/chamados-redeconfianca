@@ -125,7 +125,7 @@ function Conteudo({ r }: { r: Resumo }) {
 function JanelaDoCiclo({ r }: { r: Resumo }) {
   const j = r.janela;
   if (!j.tem_sincronizacao) return <Aviso texto="A planilha ainda não foi sincronizada: não dá para contestar agora." cor={estado.perigo} icone="alert-circle-outline" />;
-  if (j.bloqueada) return <Aviso texto="O prazo de 3 dias após a última sincronização acabou. Novas contestações abrem na próxima sincronização." cor={estado.perigo} icone="lock-closed-outline" />;
+  if (j.bloqueada) return <Aviso texto="O prazo de contestação acabou. Novas contestações abrem na próxima sincronização ou quando o SUPERADMIN estender a data." cor={estado.perigo} icone="lock-closed-outline" />;
   const texto = j.liberacao_avulsa
     ? `Liberação da loja ${j.liberacao_avulsa.setor} até ${dataHora(j.liberacao_avulsa.prazo)}${j.liberacao_avulsa.motivo ? ` (${j.liberacao_avulsa.motivo})` : ''}.`
     : `Contestação aberta: faltam ${j.restante} (até ${dataHora(j.prazo)}).`;

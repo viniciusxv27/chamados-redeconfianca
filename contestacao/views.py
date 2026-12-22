@@ -22,7 +22,7 @@ from django.views.decorators.http import require_POST
 
 from .models import (ExclusionRecord, ExclusionSyncBatch, Contestation,
                      ContestationHistory, ContestationCartDraft,
-                     RespostaNaoContesta, TipoBase)
+                     ProrrogacaoContestacao, RespostaNaoContesta, TipoBase)
 from . import equipe
 from users.models import Sector, SystemConfig, User
 
@@ -572,6 +572,15 @@ def _get_latest_sync_batch(record_type=TipoBase.EXCLUSAO):
             .order_by('-created_at').first())
 
 
+def _prazo_da_rodada(sincronizada_em, base):
+    """(até quando vale, prazo estendido ou None): três dias da sincronização, ou a data que o SUPERADMIN estendeu."""
+    prazo = sincronizada_em + timezone.timedelta(days=SYNC_VALIDITY_DAYS)
+    estendido = ProrrogacaoContestacao.da_base(base)
+    if estendido is not None and estendido.prazo > prazo:
+        return estendido.prazo, estendido
+    return prazo, None
+
+
 def _get_sync_window_state(user=None):
     """Se a contestação está aberta — e até quando.
 
@@ -601,9 +610,10 @@ def _get_sync_window_state(user=None):
             'remaining_seconds': 0,
             'remaining_label': 'Expirado',
             'liberacao': None,
+            'prorrogacao': None,
         }
 
-    sync_deadline_at = last_sync_at + timezone.timedelta(days=SYNC_VALIDITY_DAYS)
+    sync_deadline_at, prorrogacao = _prazo_da_rodada(last_sync_at, 'EXCLUSAO')
     remaining_seconds = int((sync_deadline_at - now).total_seconds())
     is_expired = remaining_seconds <= 0
 
@@ -621,6 +631,7 @@ def _get_sync_window_state(user=None):
             'remaining_label': (_format_remaining_duration(restante) if restante > 0
                                 else 'Expirado'),
             'liberacao': liberacao,
+            'prorrogacao': prorrogacao,
         }
 
     return {
@@ -632,6 +643,7 @@ def _get_sync_window_state(user=None):
         'remaining_seconds': max(remaining_seconds, 0),
         'remaining_label': _format_remaining_duration(remaining_seconds) if remaining_seconds > 0 else 'Expirado',
         'liberacao': None,
+        'prorrogacao': prorrogacao,
     }
 
 
@@ -1169,6 +1181,8 @@ def exclusion_list(request):
         'sync_remaining_seconds': sync_state['remaining_seconds'],
         'sync_remaining_label': sync_state['remaining_label'],
         'liberacao_avulsa': sync_state.get('liberacao'),
+        'prazo_foi_estendido': bool(sync_state.get('prorrogacao')),
+        'prazo_estendido': _estender_na_tela(request.user, 'EXCLUSAO', sync_state),
         'showing_old_records': show_old,
         'old_records_count': old_records_count,
         # Quantas vendas estão esperando contestação de valor — o número no
@@ -1642,7 +1656,7 @@ def create_contestation(request, exclusion_id):
     sync_state = _get_sync_window_state(request.user)
     if sync_state['is_blocked']:
         if sync_state['has_sync']:
-            messages.error(request, 'Período de 3 dias após a última sincronização expirou. Sincronize a planilha para liberar novas contestações.')
+            messages.error(request, 'O prazo de contestação terminou. Sincronize a planilha ou peça ao SUPERADMIN para estender a data.')
         else:
             messages.error(request, 'É necessário sincronizar a planilha antes de criar novas contestações.')
         return redirect('contestacao:exclusion_list')
@@ -1824,7 +1838,7 @@ def cart_check(request):
     if sync_state['is_blocked']:
         return JsonResponse({
             'success': False,
-            'error': ('Período de 3 dias após a última sincronização expirou. Sincronize a planilha '
+            'error': ('O prazo de contestação terminou. Sincronize a planilha '
                       'para liberar novas contestações.' if sync_state['has_sync']
                       else 'É necessário sincronizar a planilha antes de criar novas contestações.'),
         }, status=400)
@@ -1898,7 +1912,7 @@ def bulk_create_contestation(request):
     sync_state = _get_sync_window_state(request.user)
     if sync_state['is_blocked']:
         if sync_state['has_sync']:
-            error_msg = 'Período de 3 dias após a última sincronização expirou. Sincronize a planilha para liberar novas contestações.'
+            error_msg = 'O prazo de contestação terminou. Sincronize a planilha ou peça ao SUPERADMIN para estender a data.'
         else:
             error_msg = 'É necessário sincronizar a planilha antes de criar novas contestações.'
         return JsonResponse({'success': False, 'error': error_msg}, status=400)
@@ -2073,7 +2087,7 @@ def _venda_do_ciclo_para_responder(request, exclusion_id):
     sync_state = _get_sync_window_state(request.user)
     if sync_state['is_blocked']:
         return None, JsonResponse({'success': False, 'error': (
-            'Período de 3 dias após a última sincronização expirou.' if sync_state['has_sync']
+            'O prazo de contestação terminou.' if sync_state['has_sync']
             else 'É necessário sincronizar a planilha antes de responder.')}, status=400)
     lote = _get_latest_sync_batch()
     venda = None
@@ -3785,9 +3799,9 @@ def _pagamento_window_state():
     if not ultimo:
         return {'has_sync': False, 'is_blocked': True, 'is_expired': True,
                 'last_sync_at': None, 'sync_deadline_at': None,
-                'remaining_seconds': 0, 'remaining_label': 'Sem sincronização'}
+                'remaining_seconds': 0, 'remaining_label': 'Sem sincronização', 'prorrogacao': None}
 
-    prazo = ultimo + timezone.timedelta(days=SYNC_VALIDITY_DAYS)
+    prazo, prorrogacao = _prazo_da_rodada(ultimo, 'PAGAMENTO')
     restante = int((prazo - agora).total_seconds())
     expirou = restante <= 0
     return {
@@ -3795,6 +3809,7 @@ def _pagamento_window_state():
         'last_sync_at': ultimo, 'sync_deadline_at': prazo,
         'remaining_seconds': max(restante, 0),
         'remaining_label': _format_remaining_duration(restante) if restante > 0 else 'Expirado',
+        'prorrogacao': prorrogacao,
     }
 
 
@@ -4000,6 +4015,7 @@ def valores_list(request):
         'total_contestadas': len(abertas),
         'lote': lote,
         'janela': janela,
+        'prazo_estendido': _estender_na_tela(request.user, 'PAGAMENTO', janela),
         'can_sync': _can_sync_exclusions(request.user),
         'can_manage': _can_manage_contestations(request.user),
         'base_configurada': bool(
@@ -4093,6 +4109,7 @@ def contestar_valor(request, record_id):
     return render(request, 'contestacao/contestar_valor.html', {
         'registro': registro,
         'janela': janela,
+        'prazo_estendido': _estender_na_tela(request.user, 'PAGAMENTO', janela),
     })
 
 
@@ -4321,3 +4338,65 @@ def liberar_setor(request):
                        .filter(Q(ativa=False) | Q(prazo__lte=agora))
                        .select_related('setor', 'criado_por')[:15]),
     })
+
+
+# ---------------------------------------------------------------------------
+# Estender o prazo da rede depois da sincronização (só SUPERADMIN, 22/12/2026)
+# ---------------------------------------------------------------------------
+def _estender_na_tela(user, base, janela):
+    """O que o quadro "Estender prazo" precisa; None para quem não é SUPERADMIN ou enquanto não há sincronização."""
+    from .views_resumo import e_superadmin
+    if not e_superadmin(user) or not janela.get('has_sync'):
+        return None
+    normal = janela['last_sync_at'] + timezone.timedelta(days=SYNC_VALIDITY_DAYS)
+    # O ponto de partida dos atalhos: o prazo atual da rede, ou agora se ele já venceu.
+    partida = max(_prazo_da_rodada(janela['last_sync_at'], base)[0], timezone.now())
+    return {
+        'base': base, 'normal': normal, 'atual': janela.get('prorrogacao'), 'sugerido': partida + timezone.timedelta(days=1),
+        'atalhos': [{'rot': f'+{n} dia{"s" if n > 1 else ""}', 'valor': partida + timezone.timedelta(days=n)} for n in (1, 2, 3, 7)],
+        'historico': ProrrogacaoContestacao.objects.filter(base=base).select_related('criado_por')[:5],
+    }
+
+
+@login_required
+@require_POST
+def estender_prazo(request):
+    """SUPERADMIN: a contestação da rede fica aberta até a data escolhida, sem sincronizar de novo."""
+    from .views_resumo import e_superadmin
+    base = request.POST.get('base')
+    base = base if base in dict(ProrrogacaoContestacao.BASES) else ProrrogacaoContestacao.EXCLUSAO
+    volta = redirect('contestacao:valores_list' if base == ProrrogacaoContestacao.PAGAMENTO else 'contestacao:exclusion_list')
+    if not e_superadmin(request.user):
+        messages.error(request, 'Só o SUPERADMIN estende o prazo da contestação.')
+        return volta
+    ultimo = _get_last_pagamento_sync_at() if base == ProrrogacaoContestacao.PAGAMENTO else _get_last_sync_at()
+    if not ultimo:
+        messages.error(request, 'Sincronize a planilha antes de estender o prazo.')
+        return volta
+    normal = ultimo + timezone.timedelta(days=SYNC_VALIDITY_DAYS)
+
+    if request.POST.get('acao') == 'voltar':
+        if ProrrogacaoContestacao.objects.filter(base=base, ativa=True).update(ativa=False):
+            messages.success(request, f'Prazo estendido desfeito. Vale o normal: {timezone.localtime(normal):%d/%m/%Y às %H:%M}.')
+        return volta
+
+    try:
+        prazo = parse_datetime(request.POST.get('prazo') or '')
+    except ValueError:
+        prazo = None
+    if prazo and timezone.is_naive(prazo):
+        prazo = timezone.make_aware(prazo)
+    if not prazo:
+        messages.error(request, 'Escolha a data e a hora até quando a contestação fica aberta.')
+    elif prazo <= timezone.now():
+        messages.error(request, 'A nova data precisa ser no futuro.')
+    elif prazo <= normal:
+        messages.error(request, f'O prazo normal já vai até {timezone.localtime(normal):%d/%m/%Y às %H:%M}. Escolha uma data depois dessa.')
+    else:
+        with transaction.atomic():
+            ProrrogacaoContestacao.objects.filter(base=base, ativa=True).update(ativa=False)
+            ProrrogacaoContestacao.objects.create(
+                base=base, prazo=prazo, sincronizada_em=ultimo, criado_por=request.user,
+                motivo=(request.POST.get('motivo') or '').strip()[:200])
+        messages.success(request, f'Contestação aberta para a rede até {timezone.localtime(prazo):%d/%m/%Y às %H:%M}.')
+    return volta

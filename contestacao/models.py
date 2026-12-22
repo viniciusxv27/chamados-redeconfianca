@@ -432,6 +432,42 @@ class LiberacaoContestacao(models.Model):
                 .select_related('setor').order_by('-prazo').first())
 
 
+class ProrrogacaoContestacao(models.Model):
+    """O SUPERADMIN estende o prazo da rede inteira depois da sincronização (22/12/2026).
+
+    A janela normal são três dias da sincronização. Estender não mexe na planilha nem na rodada: o prazo passa a ser
+    a data escolhida, se ela for maior que a normal. Cada mudança é uma linha nova (a última ativa vale), então o
+    histórico de quem mexeu e por quê fica guardado.
+    """
+
+    EXCLUSAO, PAGAMENTO = 'EXCLUSAO', 'PAGAMENTO'
+    BASES = [(EXCLUSAO, 'Contestação de exclusões'), (PAGAMENTO, 'Contestação de valores')]
+
+    base = models.CharField(max_length=10, choices=BASES, default=EXCLUSAO, verbose_name='Base')
+    prazo = models.DateTimeField(verbose_name='Aberta até')
+    motivo = models.CharField(max_length=200, blank=True, default='', verbose_name='Motivo')
+    sincronizada_em = models.DateTimeField(null=True, blank=True, verbose_name='Sincronização que foi estendida')
+    ativa = models.BooleanField(default=True, verbose_name='Ativa')
+    criado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='prorrogacoes_contestacao', verbose_name='Estendida por')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Prazo estendido da contestação'
+        verbose_name_plural = 'Prazos estendidos da contestação'
+        ordering = ['-criado_em', '-pk']
+        indexes = [models.Index(fields=['base', 'ativa'], name='contest_prorrog_base_idx')]
+
+    def __str__(self):
+        return f'{self.get_base_display()} até {self.prazo:%d/%m/%Y %H:%M}'
+
+    @classmethod
+    def da_base(cls, base):
+        """O prazo estendido que está valendo nesta base, ou None."""
+        return cls.objects.filter(base=base, ativa=True).select_related('criado_por').first()
+
+
 class DestinatarioResumoCiclo(models.Model):
     """Quem recebe no WhatsApp o resumo do ciclo. O SUPERADMIN escolhe.
 

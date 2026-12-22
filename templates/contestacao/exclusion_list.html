@@ -162,6 +162,9 @@
             <a href="{% url 'contestacao:liberar_setor' %}" class="inline-flex items-center px-4 py-2 text-sm font-medium text-white rounded-lg bg-amber-600 hover:bg-amber-700 transition">
                 <i class="fas fa-key mr-2"></i> Liberar setor
             </a>
+            {% if prazo_estendido %}<a href="#estenderPrazo" onclick="document.getElementById('estenderPrazo').open = true" class="inline-flex items-center px-4 py-2 text-sm font-medium text-white rounded-lg bg-orange-600 hover:bg-orange-700 transition">
+                <i class="fas fa-calendar-plus mr-2"></i> Estender prazo
+            </a>{% endif %}
             {% endif %}
             {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
             <a href="{% url 'contestacao:resumo_whatsapp' %}" class="inline-flex items-center px-4 py-2 text-sm font-medium text-white rounded-lg bg-green-600 hover:bg-green-700 transition">
@@ -243,13 +246,13 @@
                 {% if sync_has_data %}
                     {% if contestation_blocked %}
                     <span class="font-semibold"><i class="fas fa-lock mr-1"></i> Contestações bloqueadas:</span>
-                    período de 3 dias após sincronização expirou.
+                    o prazo terminou em {{ sync_deadline_at|date:"d/m/Y \à\s H:i" }}.
                     {% elif liberacao_avulsa %}
                     <span class="font-semibold"><i class="fas fa-key mr-1"></i> Liberação especial para {{ liberacao_avulsa.setor.name }}:</span>
                     você pode contestar até {{ sync_deadline_at|date:"d/m/Y \à\s H:i" }}{% if liberacao_avulsa.motivo %} — {{ liberacao_avulsa.motivo }}{% endif %}.
                     {% else %}
                     <span class="font-semibold"><i class="fas fa-unlock mr-1"></i> Janela de contestação ativa:</span>
-                    prazo válido até {{ sync_deadline_at|date:"d/m/Y H:i" }}.
+                    prazo {% if prazo_foi_estendido %}estendido{% else %}válido{% endif %} até {{ sync_deadline_at|date:"d/m/Y H:i" }}.
                     {% endif %}
                 {% else %}
                 <span class="font-semibold"><i class="fas fa-lock mr-1"></i> Contestações bloqueadas:</span>
@@ -268,6 +271,7 @@
                 {% endif %}
             </div>
         </div>
+        {% include 'contestacao/_estender_prazo.html' with pe=prazo_estendido %}
     </div>
 
     <!-- Filtros -->

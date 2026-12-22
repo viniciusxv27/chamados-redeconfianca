@@ -85,6 +85,7 @@
           Cadastre a URL em <a href="{% url 'system_config' %}" class="underline font-medium">Configurações do Sistema</a>.
           A planilha precisa ter a coluna <strong>RECEBIDO</strong> além de RECEITA.
         </p>
+        {% include 'contestacao/_estender_prazo.html' with pe=prazo_estendido %}
       </div>
     {% elif not janela.has_sync %}
       <div class="vl-card p-4 mb-5 border-l-4 border-sky-400 bg-sky-50/70">
@@ -98,16 +99,18 @@
         <p class="text-sm text-rose-900">
           <i class="fas fa-clock mr-1.5"></i>
           <strong>Prazo encerrado.</strong> A base foi sincronizada em {{ janela.last_sync_at|date:"d/m/Y H:i" }} e o
-          período de contestação terminou. Sincronize de novo para abrir outra rodada.
+          período de contestação terminou{% if prazo_estendido %}. Estenda o prazo aqui ou sincronize{% else %}. Sincronize{% endif %} de novo para abrir outra rodada.
         </p>
+        {% include 'contestacao/_estender_prazo.html' with pe=prazo_estendido %}
       </div>
     {% else %}
       <div class="vl-card p-3 mb-5 border-l-4 border-emerald-400 bg-emerald-50/60">
         <p class="text-sm text-emerald-900">
           <i class="fas fa-hourglass-half mr-1.5"></i>
           Contestação aberta — resta <strong>{{ janela.remaining_label }}</strong>
-          (até {{ janela.sync_deadline_at|date:"d/m/Y H:i" }}).
+          (até {{ janela.sync_deadline_at|date:"d/m/Y H:i" }}{% if janela.prorrogacao %}, prazo estendido{% endif %}).
         </p>
+        {% include 'contestacao/_estender_prazo.html' with pe=prazo_estendido %}
       </div>
     {% endif %}
 

@@ -7,6 +7,7 @@ urlpatterns = [
     path('', views.exclusion_list, name='exclusion_list'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('sincronizar/', views.sync_exclusions, name='sync_exclusions'),
+    path('prazo/estender/', views.estender_prazo, name='estender_prazo'),
     path('atualizar/', views.update_exclusions, name='update_exclusions'),
     path('historico/', views.contestation_history, name='contestation_history'),
     # Contestação de valores (BASE_PAGAMENTO)
