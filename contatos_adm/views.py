@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET, require_POST
 
-from users.models import User
+from users.models import Sector, User
 
 from .carga import norm
 from .models import Contato, GestorContatos, SetorContato
@@ -76,8 +76,40 @@ def montar(user):
                 'email': c.email, 'supervisor': c.supervisor, 'lidera': [s.id for s in c.responde],
                 'ligado': c.user.get_full_name() if c.user_id else ''} for c in todos},
             'setores': [{'pk': s.id, 'nome': s.nome, 'cor': s.cor, 'icone': s.icone, 'rgb': s.rgb,
-                         'gente': sum(1 for c in todos if c.setor_id == s.id)} for s in setores]}
+                         'gente': sum(1 for c in todos if c.setor_id == s.id)} for s in setores],
+            'lojas': [{'pk': f'{PREFIXO_LOJA}{s.id}', 'nome': s.name} for s in lojas_fora(setores)]}
     return contexto
+
+
+# ── Lojas como setor (22/12/2026) ────────────────────────────────────────────
+# Pedido: "Permita Selecionar Setor com "Loja" tambem". O setor do contato também pode ser uma loja do cadastro
+# (setor com "Loja" no nome). Escolhida a primeira vez, ela vira um setor da tela, com o mesmo nome e o ícone de
+# loja; daí em diante é um setor como os outros (cor, ícone e ordem mudam em "Setores").
+PREFIXO_LOJA = 'loja:'
+
+
+def lojas_do_cadastro():
+    return Sector.objects.filter(name__icontains='loja').order_by('name')
+
+
+def lojas_fora(setores):
+    """As lojas do cadastro que ainda não são setor da tela (pelo nome, sem acento e caixa)."""
+    ja = {norm(s.nome) for s in setores}
+    return [s for s in lojas_do_cadastro() if norm(s.name) not in ja]
+
+
+def _setor_escolhido(valor):
+    """O setor do formulário: o id de um setor da tela ou ``loja:<id>`` de uma loja do cadastro."""
+    valor = str(valor or '')
+    if not valor.startswith(PREFIXO_LOJA):
+        return _achar(SetorContato, valor, 'Escolha o setor.')
+    loja = _achar(Sector, valor[len(PREFIXO_LOJA):], 'Esta loja não existe mais. Atualize a página.', name__icontains='loja')
+    nome = ' '.join(loja.name.split())[:60]
+    for s in SetorContato.objects.all():
+        if norm(s.nome) == norm(nome):
+            return s
+    return SetorContato.objects.create(nome=nome, cor='orange', icone='fa-store',
+                                       ordem=(SetorContato.objects.aggregate(m=Max('ordem'))['m'] or 0) + 1)
 
 
 @login_required
@@ -136,7 +168,7 @@ def salvar(request):
     contato.nome = _texto(request, 'nome', 120)
     if not contato.nome:
         raise Recusado('Informe o nome.')
-    setor = _achar(SetorContato, request.POST.get('setor'), 'Escolha o setor.')
+    setor = _setor_escolhido(request.POST.get('setor'))
     if contato.setor_id != setor.id:
         contato.ordem = (Contato.objects.aggregate(m=Max('ordem'))['m'] or 0) + 1
     contato.setor = setor

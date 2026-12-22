@@ -346,8 +346,16 @@
         $('ca-contato-titulo').textContent = pk ? 'Editar contato' : 'Novo contato';
         $('ca-excluir').style.display = pk ? '' : 'none';
         $('ca-setor').textContent = ''; $('ca-lidera').textContent = '';
+        // Setores da tela e, à parte, as lojas do cadastro que ainda não são setor (22/12/2026).
+        var grupoSetores = document.createElement('optgroup'); grupoSetores.label = 'Setores';
+        $('ca-setor').appendChild(grupoSetores);
+        if ((dados.lojas || []).length) {
+            var grupoLojas = document.createElement('optgroup'); grupoLojas.label = 'Lojas';
+            dados.lojas.forEach(function (l) { grupoLojas.appendChild(new Option(l.nome, l.pk)); });
+            $('ca-setor').appendChild(grupoLojas);
+        }
         dados.setores.forEach(function (s) {
-            $('ca-setor').add(new Option(s.nome, s.pk));
+            grupoSetores.appendChild(new Option(s.nome, s.pk));
             var l = document.createElement('label'), i = document.createElement('input');
             l.className = 'flex items-center gap-2.5 min-h-[2.5rem] text-sm text-gray-800 cursor-pointer';
             i.type = 'checkbox'; i.name = 'lidera'; i.value = s.pk; i.className = 'w-5 h-5 accent-orange-600'; i.checked = c.lidera.indexOf(s.pk) >= 0;
