@@ -146,7 +146,7 @@ cxModoAbertura();
         </h2>
         <p class="text-xs text-gray-400">
             <i class="fas fa-circle-info mr-1"></i>
-            O <strong>Valor SAP</strong> vem da importação. Os demais campos são digitados aqui e salvam sozinhos.
+            O <strong>Valor SAP</strong> vem da importação; <strong>Vendas Portal</strong>, ALLIED, Agoracred e Renova vêm das vendas de /vendas/nova/ e o <strong>Depósito</strong> das sangrias. Recarga, Ajuste de Caixa e Valor real são digitados aqui e salvam sozinhos.
         </p>
     </div>
 
@@ -156,19 +156,19 @@ cxModoAbertura();
                 <tr>
                     <th class="text-left cx-data" style="background:#4C1D95;">Data</th>
                     <th class="text-right">Valor SAP</th>
-                    <th class="text-right">Vivo go EA</th>
+                    <th class="text-right" title="Vendas pagas em Dinheiro lançadas em /vendas/nova/ na loja e no dia — não se digita">Vendas Portal</th>
                     <th class="text-right">DIVERG.</th>
                     <th class="text-center">STATUS</th>
-                    <th class="text-right" title="Quantidade de vendas Renova do dia">ALLIED <span class="font-normal normal-case">(qtd.)</span></th>
+                    <th class="text-right" title="Quantidade de vendas com Renova Alied em /vendas/nova/ — passe o mouse para ver os pedidos">ALLIED <span class="font-normal normal-case">(qtd.)</span></th>
                     <th class="text-right">recarga</th>
-                    <th class="text-right">Agoracred</th>
-                    <th class="text-right">Renova</th>
+                    <th class="text-right" title="Quantidade de pagamentos em Agora Cred em /vendas/nova/ — passe o mouse para ver os contratos">Agoracred</th>
+                    <th class="text-right" title="Quantidade de Renova Vini em /vendas/nova/, cruzada com o /renova/ — passe o mouse para ver os pedidos">Renova</th>
                     <th class="text-right" title="Lançadas na aba Sangrias — mudam só por lá">sangrias</th>
-                    <th class="text-right">Transferências</th>
+                    <th class="text-right" title="Fica de fora da divergência (continua saindo da Entrada)">Ajuste de Caixa</th>
                     <th class="text-right">Valor real</th>
                     <th class="text-right">Entrada</th>
                     <th class="text-right">Diferença</th>
-                    <th class="text-right">Depósito</th>
+                    <th class="text-right" title="Sangrias da categoria Depósito em /contagem-caixa/sangrias/ — mudam só por lá">Depósito</th>
                     <th class="text-right">saldo</th>
                 </tr>
             </thead>
@@ -178,21 +178,19 @@ cxModoAbertura();
                     class="cx-linha {% if d.data == hoje %}bg-emerald-50/40{% endif %}">
                     <td class="cx-data {% if d.data == hoje %}text-emerald-700{% endif %}">{{ d.data|date:"d/m/Y" }}</td>
                     <td class="text-right tabular text-gray-800 cx-sap">{{ d.valor_sap|brl }}</td>
-                    <td class="text-right">
-                        <input type="text" class="cx-entrada" data-campo="valor_vivogo" value="{{ d.valor_vivogo|campo }}" placeholder="—">
-                    </td>
+                    <td class="text-right tabular cx-portal text-gray-800" title="{% if d.automatico %}{% if d.portal.dinheiro_vendas %}{{ d.portal.dinheiro_vendas }} venda{{ d.portal.dinheiro_vendas|pluralize }} em dinheiro no portal{% elif d.valor_vivogo is not None %}Nenhuma venda em dinheiro no portal neste dia{% else %}Ainda sem venda no portal{% endif %}{% else %}Digitado à mão (antes de 01/12/2026){% endif %}">{% if d.valor_vivogo is not None %}{{ d.valor_vivogo|brl_zero }}{% else %}<span class="text-gray-300">—</span>{% endif %}</td>
                     <td class="text-right tabular cx-diverg {% if d.divergencia %}cx-negativo font-semibold{% else %}text-gray-300{% endif %}">{{ d.divergencia|brl }}</td>
                     <td class="text-center cx-status-cel">{% include 'contagem_caixa/_status_dia.html' %}</td>
-                    <td class="text-right"><input type="text" inputmode="numeric" class="cx-entrada" data-campo="allied_qtd" value="{% if d.allied_qtd %}{{ d.allied_qtd }}{% endif %}" placeholder="—" aria-label="ALLIED: quantidade de vendas Renova" title="Quantidade de vendas Renova{% if d.allied %} · valor antigo em R$ {{ d.allied|campo }} (continua na Entrada){% endif %}">{% if d.allied %}<sup class="text-amber-600" title="Valor antigo em R$ {{ d.allied|campo }} (continua na Entrada)">R$</sup>{% endif %}</td>
+                    <td class="text-right tabular">{% if d.automatico %}{% include 'contagem_caixa/_detalhe_portal.html' with itens=d.portal.allied total=d.portal.allied_total titulo='Renova Alied' rotulo_numero='Pedido' %}{% elif d.allied_qtd %}{{ d.allied_qtd }}{% else %}<span class="text-gray-300">—</span>{% endif %}{% if d.allied %}<sup class="text-amber-600" title="Valor antigo em R$ {{ d.allied|campo }} (continua na Entrada)">R$</sup>{% endif %}</td>
                     <td class="text-right"><input type="text" class="cx-entrada" data-campo="recarga" value="{{ d.recarga|campo }}" placeholder="—"></td>
-                    <td class="text-right"><input type="text" class="cx-entrada" data-campo="agoracred" value="{{ d.agoracred|campo }}" placeholder="—"></td>
-                    <td class="text-right"><input type="text" class="cx-entrada" data-campo="renova" value="{{ d.renova|campo }}" placeholder="—"></td>
+                    <td class="text-right tabular">{% if d.automatico %}{% include 'contagem_caixa/_detalhe_portal.html' with itens=d.portal.agoracred total=d.portal.agoracred_total titulo='Agora Cred' rotulo_numero='Contrato' %}{% else %}<span title="Digitado à mão (antes de 01/12/2026)">{{ d.agoracred|brl }}</span>{% endif %}</td>
+                    <td class="text-right tabular">{% if d.automatico %}{% include 'contagem_caixa/_detalhe_portal.html' with itens=d.portal.renova total=d.portal.renova_total titulo='Renova Vini' rotulo_numero='Pedido' cruzar=1 extras=d.portal.renova_sem_venda %}{% else %}<span title="Digitado à mão (antes de 01/12/2026)">{{ d.renova|brl }}</span>{% endif %}</td>
                     <td class="text-right tabular">{% if d.sangrias_total %}<a href="{% url 'contagem_caixa:sangrias' %}?de={{ d.data|date:'Y-m-d' }}&ate={{ d.data|date:'Y-m-d' }}&loja={{ loja.id }}" class="text-violet-700 hover:underline" title="{% if d.sangria_erro %}Inclui {{ d.sangria_erro|brl }} lançado à mão na antiga coluna sangria/erro. {% endif %}Ver as sangrias do dia">{{ d.sangrias_total|brl }}{% if d.sangria_erro %}<sup class="text-amber-600">*</sup>{% endif %}</a>{% else %}<span class="text-gray-300">—</span>{% endif %}</td>
                     <td class="text-right"><input type="text" class="cx-entrada" data-campo="transferencias" value="{{ d.transferencias|campo }}" placeholder="—"></td>
                     <td class="text-right"><input type="text" class="cx-entrada font-semibold" data-campo="valor_real" value="{{ d.valor_real|campo }}" placeholder="—"></td>
                     <td class="text-right tabular cx-entrada-calc text-gray-700">{{ d.entrada|brl }}</td>
                     <td class="text-right tabular cx-diferenca {% if d.diferenca < 0 %}cx-negativo{% else %}text-gray-600{% endif %}">{{ d.diferenca|brl }}</td>
-                    <td class="text-right"><input type="text" class="cx-entrada" data-campo="deposito" value="{{ d.deposito|campo }}" placeholder="—"></td>
+                    <td class="text-right tabular">{% if d.deposito %}<a href="{% url 'contagem_caixa:sangrias' %}?de={{ d.data|date:'Y-m-d' }}&ate={{ d.data|date:'Y-m-d' }}&loja={{ loja.id }}{% if categoria_deposito %}&categoria={{ categoria_deposito }}{% endif %}" class="text-violet-700 hover:underline" title="{% if d.deposito_sangrias != d.deposito %}Inclui {{ d.deposito|subtrair:d.deposito_sangrias|brl }} digitado à mão antes. {% endif %}Ver os depósitos do dia nas sangrias">{{ d.deposito|brl }}</a>{% else %}<span class="text-gray-300">—</span>{% endif %}</td>
                     <td class="text-right tabular cx-saldo font-semibold text-gray-900">{{ d.saldo|brl_zero }}</td>
                 </tr>
                 {% endfor %}
@@ -203,9 +201,11 @@ cxModoAbertura();
 
 <p class="text-xs text-gray-400 mt-3">
     <i class="fas fa-circle-info mr-1"></i>
-    <strong>ALLIED</strong> = quantidade de vendas Renova do dia (não entra nas contas; dias antigos com valor em R$ marcados com <sup class="text-amber-600">R$</sup> mantêm esse valor na Entrada) ·
-    <strong>Entrada</strong> = Valor SAP − recarga − Agoracred − Renova − sangrias (registradas na aba Sangrias) − Transferências ·
-    <strong>DIVERG.</strong> = (Valor SAP + recarga − Agoracred − Renova − Transferências) − Vivo go EA ·
+    <strong>Vendas Portal</strong> = o que foi pago em Dinheiro nas vendas de /vendas/nova/ da loja no dia (desde 01/12/2026; antes, o valor digitado no antigo "Vivo go EA") ·
+    <strong>ALLIED</strong>, <strong>Agoracred</strong> e <strong>Renova</strong> = quantas vendas com Renova Alied, Agora Cred e Renova Vini — passe o mouse no número para ver pedido/contrato e valor e clique para abrir a venda; o Renova é cruzado com o /renova/. Agoracred e Renova entram nas contas pelo valor em R$ (dias antigos com ALLIED em R$ marcados com <sup class="text-amber-600">R$</sup> mantêm esse valor na Entrada) ·
+    <strong>Depósito</strong> = sangrias da categoria Depósito (não entram em "sangrias") ·
+    <strong>Entrada</strong> = Valor SAP − recarga − Agoracred − Renova − sangrias (registradas na aba Sangrias) − Ajuste de Caixa ·
+    <strong>DIVERG.</strong> = (Valor SAP + recarga − Agoracred − Renova) − Vendas Portal; o <strong>Ajuste de Caixa</strong> fica de fora ·
     <sup class="text-amber-600">*</sup> sangria com valor lançado na antiga coluna sangria/erro (continua na conta) ·
     <strong>STATUS</strong> fica em ATENÇÃO quando os dois não batem (e o gerente da loja é avisado){% if pode_conferir %};
     se a diferença já foi verificada (um ajuste manual, por exemplo), clique em <strong>dar OK</strong> — o dia fica como
@@ -215,6 +215,70 @@ cxModoAbertura();
     (a Diferença entra no saldo, então ele fica em dia mesmo no dia que a loja ainda não contou).
 </p>
 
+<style>
+    .cx-det-ativo { cursor: pointer; border-bottom: 1px dashed #a78bfa; padding: 0 2px; }
+    .cx-det-ativo:focus { outline: 2px solid #c4b5fd; outline-offset: 2px; border-radius: 3px; }
+    .cx-det-n { font-weight: 600; color: #5b21b6; }
+    #cxPop { position: fixed; z-index: 60; width: 320px; max-height: 360px; overflow: auto; background: #fff; border: 1px solid #e5e7eb;
+             border-radius: 12px; box-shadow: 0 12px 32px rgba(17,24,39,.18); padding: 10px 12px; font-size: 12px; text-align: left; display: none; }
+    #cxPop.aberto { display: block; }
+    .cx-pop-titulo { font-weight: 700; color: #4c1d95; margin-bottom: 6px; }
+    .cx-pop-lista { margin: 0; padding: 0; list-style: none; }
+    .cx-pop-lista li { padding: 6px 0; border-top: 1px solid #f3f4f6; }
+    .cx-pop-lista li:first-child { border-top: 0; }
+    .cx-pop-linha { display: flex; justify-content: space-between; gap: 8px; }
+    .cx-pop-num { color: #6d28d9; font-weight: 600; text-decoration: underline; }
+    .cx-pop-valor { font-variant-numeric: tabular-nums; color: #111827; white-space: nowrap; }
+    .cx-pop-sub { color: #6b7280; margin-top: 1px; }
+    .cx-pop-ok { color: #047857; margin-top: 2px; }
+    .cx-pop-ok a, .cx-pop-aviso a { text-decoration: underline; }
+    .cx-pop-aviso { color: #b45309; margin-top: 2px; }
+    .cx-pop-extra { border-top: 1px solid #fde68a; padding-top: 6px; margin-top: 6px; }
+</style>
+<div id="cxPop" role="dialog" aria-live="polite"></div>
+<script>
+// Detalhe de ALLIED, Agoracred e Renova (22/12/2026): abre ao passar o mouse (ou tocar) no número; o número do
+// pedido/contrato leva à venda. Fica preso na tela (position: fixed) porque a planilha rola por dentro.
+(function () {
+    var pop = document.getElementById('cxPop');
+    var dono = null, timer = null;
+    function abrir(el) {
+        var tpl = el.querySelector('.cx-det-tpl');
+        if (!tpl) return;
+        clearTimeout(timer);
+        dono = el;
+        pop.innerHTML = tpl.innerHTML;
+        pop.classList.add('aberto');
+        var r = el.getBoundingClientRect();
+        var largura = pop.offsetWidth, altura = pop.offsetHeight;
+        var x = Math.min(Math.max(8, r.right - largura), window.innerWidth - largura - 8);
+        var y = r.bottom + 6;
+        if (y + altura > window.innerHeight - 8) y = Math.max(8, r.top - altura - 6);
+        pop.style.left = x + 'px';
+        pop.style.top = y + 'px';
+    }
+    function fecharDepois() { clearTimeout(timer); timer = setTimeout(function () { pop.classList.remove('aberto'); dono = null; }, 250); }
+    document.querySelectorAll('.cx-det-ativo').forEach(function (el) {
+        el.addEventListener('mouseenter', function () { abrir(el); });
+        el.addEventListener('mouseleave', fecharDepois);
+        el.addEventListener('focus', function () { abrir(el); });
+        el.addEventListener('blur', function () { if (!pop.matches(':hover')) fecharDepois(); });
+        el.addEventListener('click', function (e) {
+            if (dono === el && pop.classList.contains('aberto') && e.pointerType !== 'mouse') { fecharDepois(); return; }
+            abrir(el);
+        });
+        el.addEventListener('keydown', function (e) { if (e.key === 'Escape') { pop.classList.remove('aberto'); dono = null; } });
+    });
+    pop.addEventListener('mouseenter', function () { clearTimeout(timer); });
+    pop.addEventListener('mouseleave', fecharDepois);
+    document.addEventListener('click', function (e) {
+        if (pop.classList.contains('aberto') && !pop.contains(e.target) && !(dono && dono.contains(e.target))) {
+            pop.classList.remove('aberto'); dono = null;
+        }
+    });
+    window.addEventListener('scroll', function () { if (dono) abrir(dono); }, true);
+})();
+</script>
 <script>
 (function () {
     var URL_SALVAR = '{% url "contagem_caixa:salvar_dia" loja.id %}';

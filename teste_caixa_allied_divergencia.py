@@ -62,14 +62,18 @@ try:
     c = Client()
     c.force_login(chefe)
     hoje = date.today()
+    # Desde 22/12/2026 Vendas Portal/ALLIED/Agoracred/Renova vêm das vendas do portal (teste_caixa_vendas_portal.py);
+    # aqui o que se testa é a conta, então os dias ficam como gravados.
+    from contagem_caixa import vendas_portal
+    vendas_portal.INICIO = date(2099, 1, 1)
 
-    print('== DIVERGÊNCIA = (SAP + recarga − Agoracred − Renova − Transferências) − Vivo go ==')
+    print('== DIVERGÊNCIA = (SAP + recarga − Agoracred − Renova) − Vendas Portal; Ajuste de Caixa fora ==')
     dia = ContagemCaixaDia.objects.create(loja=loja, data=hoje, valor_sap=D('1000.00'), recarga=D('50.00'),
                                           agoracred=D('100.00'), renova=D('200.00'), transferencias=D('30.00'),
-                                          valor_vivogo=D('720.00'))
-    t('a fórmula nova fecha (1000 + 50 − 100 − 200 − 30 = 720)', dia.sap_comparavel == D('720.00')
+                                          valor_vivogo=D('750.00'))
+    t('a fórmula nova fecha (1000 + 50 − 100 − 200 = 750; o ajuste de 30 fica fora)', dia.sap_comparavel == D('750.00')
       and dia.divergencia == D('0.00') and dia.status == 'OK', (dia.sap_comparavel, dia.divergencia))
-    dia.valor_vivogo = D('620.00')
+    dia.valor_vivogo = D('650.00')
     dia.save()
     t('quando não bate, a diferença aparece', dia.divergencia == D('100.00') and dia.status == 'ATENCAO', dia.divergencia)
 
@@ -89,16 +93,12 @@ try:
     t('o painel abre com a conta nova', '<html' in html.lower())
 
     print('\n== ALLIED EM QUANTIDADE ==')
-    r = c.post(f'/contagem-caixa/loja/{loja.id}/salvar/', {'data': hoje.isoformat(), 'allied_qtd': '3'})
+    ContagemCaixaDia.objects.filter(pk=dia.pk).update(allied_qtd=3)
+    r = c.post(f'/contagem-caixa/loja/{loja.id}/salvar/', {'data': hoje.isoformat(), 'allied_qtd': '7'})
     dia.refresh_from_db()
-    t('grava a quantidade de vendas Renova', r.status_code == 200 and dia.allied_qtd == 3, (r.status_code, dia.allied_qtd))
+    t('a quantidade não se digita mais (vem do portal)', r.status_code == 200 and dia.allied_qtd == 3, (r.status_code, dia.allied_qtd))
     t('quantidade não mexe em Entrada nem divergência', dia.entrada == D('1000.00') - D('50.00') - D('100.00')
       - D('200.00') - D('30.00') and dia.divergencia == D('100.00'), (dia.entrada, dia.divergencia))
-    r = c.post(f'/contagem-caixa/loja/{loja.id}/salvar/', {'data': hoje.isoformat(), 'allied_qtd': '2,5'})
-    t('quantidade quebrada é recusada', r.status_code == 400 and r.json().get('campo') == 'allied_qtd')
-    r = c.post(f'/contagem-caixa/loja/{loja.id}/salvar/', {'data': hoje.isoformat(), 'allied_qtd': ''})
-    dia.refresh_from_db()
-    t('vazio vira zero', dia.allied_qtd == 0)
     c.post(f'/contagem-caixa/loja/{loja.id}/salvar/', {'data': hoje.isoformat(), 'allied': '999,00'})
     dia.refresh_from_db()
     t('o valor em R$ antigo não se edita mais pela tela', dia.allied == D('0.00'))
@@ -106,9 +106,9 @@ try:
                                              allied=D('25.00'))
     t('dia antigo com allied em R$ continua com ele na Entrada', antigo.entrada == D('275.00'), antigo.entrada)
     html = c.get(f'/contagem-caixa/loja/{loja.id}/').content.decode()
-    t('a coluna ALLIED é quantidade', 'data-campo="allied_qtd"' in html and 'data-campo="allied"' not in html
+    t('a coluna ALLIED é quantidade, sem edição', 'data-campo="allied_qtd"' not in html and 'data-campo="allied"' not in html
       and 'ALLIED <span' in html)
-    t('a legenda traz a divergência nova', '(Valor SAP + recarga − Agoracred − Renova − Transferências) − Vivo go EA' in html)
+    t('a legenda traz a divergência nova', '(Valor SAP + recarga − Agoracred − Renova) − Vendas Portal' in html)
 
     print('\n== UMA CATEGORIA DE DEPÓSITO ==')
     depositos = [x for x in CategoriaSangria.objects.all() if chave_nome(x.nome) == 'deposito']

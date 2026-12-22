@@ -17,8 +17,9 @@ from django.views.decorators.http import require_POST
 from users.models import Sector
 from users.module_access import fechado_para_padrao
 
-from .models import (ConfiguracaoContagem, ContagemCaixaDia, ImportacaoContagem,
+from .models import (CategoriaSangria, ConfiguracaoContagem, ContagemCaixaDia, ImportacaoContagem,
                      SaldoInicialMes)
+from . import vendas_portal
 from .permissions import e_gestor as _e_gestor
 from .permissions import lojas_do_usuario as _lojas_do_usuario
 from .servicos import (importar, notificar_atencao, previa, recalcular_saldos,
@@ -30,8 +31,9 @@ ZERO = Decimal('0.00')
 # Campos que a tela preenche. O Valor SAP não entra: ele vem da importação.
 # A Entrada saiu daqui: virou conta (SAP − parceiros − sangria − transferências).
 # sangria/erro saiu da tela (20/10/2026): sangria se lança na aba Sangrias.
-CAMPOS_EDITAVEIS = ('valor_vivogo', 'allied_qtd', 'recarga', 'agoracred', 'renova',
-                    'transferencias', 'valor_real', 'deposito')
+# 22/12/2026: Vendas Portal, ALLIED, Agoracred e Renova vêm das vendas do portal (vendas_portal.py) e o Depósito
+# das sangrias da categoria "Depósito" — nenhum deles se digita mais. O que chegar deles no POST é ignorado.
+CAMPOS_EDITAVEIS = ('recarga', 'transferencias', 'valor_real')
 
 # ALLIED é quantidade de vendas Renova (número inteiro), não valor.
 CAMPOS_INTEIROS = ('allied_qtd',)
@@ -87,6 +89,10 @@ def dashboard(request):
         dias = 30
     inicio = hoje - timedelta(days=dias)
 
+    try:
+        vendas_portal.sincronizar([l.pk for l in lojas], inicio, hoje)
+    except Exception:                                  # noqa: BLE001 — a visão geral abre com o que já está gravado
+        logger.warning('Contagem de caixa: vendas do portal não lidas na visão geral', exc_info=True)
     base = ContagemCaixaDia.objects.filter(loja__in=lojas, data__gte=inicio, data__lte=hoje)
 
     resumo = base.aggregate(
@@ -98,9 +104,9 @@ def dashboard(request):
     # divergência: é dia que a loja ainda não contou.
     #
     # A conta precisa ser a mesma da property `divergencia`: o SAP comparável
-    # desconta Agoracred, Renova e Transferências, que o Vivo go não registra.
+    # desconta Agoracred e Renova (o Ajuste de Caixa fica fora da divergência desde 22/12/2026).
     # Se as duas divergirem, a tela mostra um número e o alerta usa outro.
-    sap_comparavel = F('valor_sap') + F('recarga') - F('agoracred') - F('renova') - F('transferencias')
+    sap_comparavel = F('valor_sap') + F('recarga') - F('agoracred') - F('renova')
     divergentes = list(base.filter(valor_vivogo__isnull=False)
                        .exclude(valor_vivogo=sap_comparavel).select_related('loja'))
     # Divergência que alguém já conferiu e deu OK sai do alerta.
@@ -178,6 +184,10 @@ def loja_detalhe(request, loja_id):
     primeiro = date(ano, mes, 1)
     ultimo = date(ano, mes, calendar.monthrange(ano, mes)[1])
 
+    try:
+        vendas_portal.sincronizar([loja.id], primeiro, ultimo)
+    except Exception:                                  # noqa: BLE001 — a planilha abre com o que já está gravado
+        logger.warning('Contagem de caixa: vendas do portal não lidas para %s', loja, exc_info=True)
     existentes = {d.data: d for d in
                   ContagemCaixaDia.objects.filter(loja=loja, data__gte=primeiro, data__lte=ultimo)}
 
@@ -204,6 +214,7 @@ def loja_detalhe(request, loja_id):
         saldo = dia.saldo
         dias.append(dia)
         atual += timedelta(days=1)
+    vendas_portal.dias_da_tela(dias, loja.id)
 
     return render(request, 'contagem_caixa/loja.html', {
         'loja': loja,
@@ -224,6 +235,8 @@ def loja_detalhe(request, loja_id):
         'total_atencao': sum(1 for d in dias if d.pk and d.em_atencao),
         'total_conferidos': sum(1 for d in dias if d.pk and d.conferido),
         'pode_conferir': _e_gestor(request.user),
+        'categoria_deposito': (CategoriaSangria.objects.filter(vai_para_deposito=True).order_by('id')
+                               .values_list('id', flat=True).first()),
     })
 
 

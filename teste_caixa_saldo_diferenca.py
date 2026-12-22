@@ -204,8 +204,10 @@ try:
     t('salvar um dia não cria linha para os outros',
       not ContagemCaixaDia.objects.filter(loja=loja, data=date(2026, 6, 14)).exists())
 
+    # O Depósito vem das sangrias da categoria Depósito desde 22/12/2026: muda no banco, o salvar refaz o saldo.
+    ContagemCaixaDia.objects.filter(loja=loja, data=date(2026, 6, 12)).update(deposito=D('100.00'))
     r = c.post(f'/contagem-caixa/loja/{loja.id}/salvar/',
-               {'data': '2026-06-12', 'valor_real': '300,00', 'deposito': '100,00'})
+               {'data': '2026-06-12', 'valor_real': '300,00', 'deposito': '999,00'})
     dados = r.json()
     t('diminuir o depósito do dia 12 sobe o saldo dele',
       dados.get('saldo') == '650.00', dados.get('saldo'))

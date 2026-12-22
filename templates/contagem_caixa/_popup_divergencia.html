@@ -1,11 +1,11 @@
 {% if caixa_divergencias %}
 <dialog id="caixaDivergencias" class="rounded-2xl p-0 w-[min(32rem,calc(100vw-2rem))] shadow-2xl" data-assinatura="{% for d in caixa_divergencias %}{{ d.data }}:{{ d.diferenca }};{% endfor %}">
     <div class="px-5 py-4 bg-amber-50 border-b border-amber-200"><h2 class="font-bold text-amber-900"><i class="fas fa-triangle-exclamation mr-2"></i>Divergência no caixa da loja</h2>
-        <p class="text-xs text-amber-800 mt-0.5">O Vivo GO não bate com o SAP nestes dias. Confira e ajuste.</p></div>
+        <p class="text-xs text-amber-800 mt-0.5">As Vendas Portal (dinheiro lançado em /vendas/) não batem com o SAP nestes dias. Confira as vendas.</p></div>
     <ul class="divide-y divide-gray-100 max-h-72 overflow-y-auto">
         {% for d in caixa_divergencias %}
         <li class="px-5 py-2.5 text-sm"><div class="flex justify-between gap-3"><strong class="text-gray-900">{{ d.data }}</strong><span class="font-semibold text-red-600 whitespace-nowrap">R$ {{ d.diferenca }}</span></div>
-            <p class="text-xs text-gray-500">SAP R$ {{ d.sap }} · Vivo GO R$ {{ d.vivogo }}</p></li>
+            <p class="text-xs text-gray-500">SAP R$ {{ d.sap }} · Vendas Portal R$ {{ d.vivogo }}</p></li>
         {% endfor %}
     </ul>
     <div class="px-5 py-3 flex justify-end gap-2 bg-gray-50">

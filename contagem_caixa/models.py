@@ -27,11 +27,13 @@ ZERO = Decimal('0.00')
 # junto e repassado depois.
 COLUNAS_NAO_SAO_CAIXA = ('allied', 'recarga', 'agoracred', 'renova')
 
-# A régua da divergência (pedido do financeiro, 06/11/2026):
-#     DIVERG. = (Valor SAP + recarga − Agoracred − Renova − Transferências) − Vivo go EA
-# A recarga SOMA ao SAP; Agoracred, Renova e Transferências saem dele.
+# A régua da divergência (pedido do financeiro, 06/11/2026; 22/12/2026):
+#     DIVERG. = (Valor SAP + recarga − Agoracred − Renova) − Vendas Portal
+# A recarga SOMA ao SAP; Agoracred e Renova saem dele. "Transferências" virou "Ajuste de Caixa" (22/12/2026) e o
+# valor dela é ignorado na divergência ("o valor que entrar aqui, deve ser ignorado na Divergência") — continua
+# saindo da Entrada. "Vivo go EA" virou "Vendas Portal": o dinheiro das vendas de /vendas/nova/ (vendas_portal.py).
 COLUNAS_SOMADAS_NA_DIVERGENCIA = ('recarga',)
-COLUNAS_FORA_DA_DIVERGENCIA = ('agoracred', 'renova', 'transferencias')
+COLUNAS_FORA_DA_DIVERGENCIA = ('agoracred', 'renova')
 
 
 def _dec(campo_verbose, **extra):
@@ -64,7 +66,7 @@ class ContagemCaixaDia(models.Model):
     # contado e dado zero — só o segundo caso pode virar divergência.
     valor_vivogo = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True,
-        verbose_name='Vivo go EA')
+        verbose_name='Vendas Portal')
     # Allied é contado em QUANTIDADE de vendas Renova (06/11/2026). O valor em R$
     # antigo continua guardado e na conta da Entrada para não mudar dias fechados,
     # mas saiu da tela.
@@ -80,7 +82,7 @@ class ContagemCaixaDia(models.Model):
     sangria_registrada = models.DecimalField(
         max_digits=12, decimal_places=2, default=ZERO, db_default=ZERO,
         verbose_name='Sangrias registradas')
-    transferencias = _dec('Transferências')
+    transferencias = _dec('Ajuste de Caixa')
     valor_real = _dec('Valor real')
     # A Entrada virou conta (ver a property `entrada`). O campo antigo continua
     # aqui para não descartar o que já tiver sido digitado à mão.
@@ -143,7 +145,7 @@ class ContagemCaixaDia(models.Model):
 
     @property
     def sap_comparavel(self):
-        """O SAP na mesma régua do Vivo go: SAP + recarga − Agoracred − Renova − Transferências."""
+        """O SAP na mesma régua das Vendas Portal: SAP + recarga − Agoracred − Renova (o Ajuste de Caixa fica de fora)."""
         return ((self.valor_sap or ZERO) + self._soma(COLUNAS_SOMADAS_NA_DIVERGENCIA)
                 - self._soma(COLUNAS_FORA_DA_DIVERGENCIA))
 

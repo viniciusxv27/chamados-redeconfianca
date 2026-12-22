@@ -1,0 +1,20 @@
+{% load caixa_tags %}
+{# O número da coluna (ALLIED, Agoracred, Renova) e o detalhe que abre ao passar o mouse — 22/12/2026. #}
+{# Recebe: itens (lista de vendas_portal.detalhes), total, titulo, rotulo_numero; cruzar=1 no Renova; extras = checklists do /renova/ sem venda. #}
+{% with n=itens|length %}
+<span class="cx-det{% if n or extras %} cx-det-ativo{% endif %}" {% if n or extras %}tabindex="0" role="button" aria-label="{{ titulo }}: {{ n }}"{% endif %}>
+    {% if n %}<span class="cx-det-n">{{ n }}</span>{% else %}<span class="text-gray-300">—</span>{% endif %}{% if extras %}<i class="fas fa-triangle-exclamation text-amber-500 ml-1" title="Há Renova no /renova/ sem venda com Renova Vini neste dia"></i>{% endif %}
+    {% if n or extras %}<template class="cx-det-tpl">
+        <div class="cx-pop-titulo">{{ titulo }} · {{ n }} venda{{ n|pluralize }}{% if n %} · {{ total|brl_zero }}{% endif %}</div>
+        {% if n %}<ul class="cx-pop-lista">{% for i in itens %}
+            <li>
+                <div class="cx-pop-linha"><a href="{{ i.url }}" class="cx-pop-num" title="Abrir a venda #{{ i.venda }}">{{ rotulo_numero }} {{ i.numero|default:"sem número" }}</a><span class="cx-pop-valor">{{ i.valor|brl_zero }}</span></div>
+                {% if i.aparelho %}<div class="cx-pop-sub">{{ i.aparelho }} · venda #{{ i.venda }}</div>{% else %}<div class="cx-pop-sub">venda #{{ i.venda }}</div>{% endif %}
+                {% if cruzar %}{% if i.renova %}<div class="cx-pop-ok"><i class="fas fa-check"></i> <a href="{{ i.renova.url }}">{{ i.renova.codigo }}</a> no /renova/ · {{ i.renova.situacao }} · {{ i.renova.recebimento }}</div>{% else %}<div class="cx-pop-aviso"><i class="fas fa-triangle-exclamation"></i> código não achado no /renova/</div>{% endif %}{% endif %}
+            </li>{% endfor %}
+        </ul>{% endif %}
+        {% if extras %}<div class="cx-pop-aviso cx-pop-extra"><i class="fas fa-triangle-exclamation"></i> No /renova/ deste dia, sem venda com Renova Vini:
+            {% for r in extras %}<a href="{{ r.url }}">{{ r.codigo }}</a> ({{ r.modelo }} · {{ r.situacao }}){% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+    </template>{% endif %}
+</span>
+{% endwith %}

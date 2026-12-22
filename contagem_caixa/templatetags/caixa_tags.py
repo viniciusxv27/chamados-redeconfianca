@@ -57,3 +57,9 @@ def campo(valor):
     if numero is None or numero == ZERO:
         return ''
     return f'{numero:.2f}'.replace('.', ',')
+
+
+@register.filter
+def subtrair(valor, outro):
+    """valor − outro, para o "Inclui R$ X digitado à mão" do Depósito."""
+    return (_decimal(valor) or ZERO) - (_decimal(outro) or ZERO)

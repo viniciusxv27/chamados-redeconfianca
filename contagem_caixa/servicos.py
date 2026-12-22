@@ -332,7 +332,7 @@ def notificar_atencao(dia):
         NotificationMixin.create_notifications_for_users(
             users=pessoas,
             title=f'Divergência de caixa — {dia.loja.name}',
-            message=(f'{dia.data:%d/%m/%Y}: SAP R$ {dia.valor_sap} x Vivo go R$ '
+            message=(f'{dia.data:%d/%m/%Y}: SAP R$ {dia.valor_sap} x Vendas Portal R$ '
                      f'{dia.valor_vivogo} — divergência de R$ {dia.divergencia}.'),
             notification_type='SYSTEM',
             related_url=f'/contagem-caixa/loja/{dia.loja_id}/',
@@ -360,7 +360,7 @@ def _avisar_divergencia_no_whatsapp(dia, gerentes):
     """Só com o interruptor ligado em Importação. Falha de envio não atrapalha a importação."""
     from core.evolution import enviar_texto
     texto = (f'⚠️ Divergência no caixa da {dia.loja.name} em {dia.data:%d/%m/%Y}.\n'
-             f'SAP: R$ {dia.valor_sap} · Vivo GO: R$ {dia.valor_vivogo} · diferença: R$ {dia.divergencia}.\n'
+             f'SAP: R$ {dia.valor_sap} · Vendas Portal: R$ {dia.valor_vivogo} · diferença: R$ {dia.divergencia}.\n'
              f'Confira e ajuste na Contagem de Caixa do portal.')
     enviados = set()
     for pessoa in [*gerentes, *_adms_da_loja(dia.loja)]:
@@ -393,7 +393,7 @@ def divergencias_para_avisar(user):
     if guardado is not None:
         return guardado
     desde = timezone.localdate() - timedelta(days=DIAS_DO_AVISO_DE_DIVERGENCIA)
-    sap_comparavel = F('valor_sap') + F('recarga') - F('agoracred') - F('renova') - F('transferencias')
+    sap_comparavel = F('valor_sap') + F('recarga') - F('agoracred') - F('renova')
     dias = (ContagemCaixaDia.objects.filter(loja_id=user.sector_id, data__gte=desde, valor_vivogo__isnull=False)
             .exclude(valor_vivogo=sap_comparavel).select_related('loja').order_by('-data')[:10])
     abre_caixa = pode_ver_caixa(user)
