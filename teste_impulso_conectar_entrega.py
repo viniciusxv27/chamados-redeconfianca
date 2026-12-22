@@ -190,10 +190,15 @@ t('envio sem nada avisa', status == 400 and 'arquivo ou informe um link' in dado
   dado)
 
 gigante = SimpleUploadedFile('video-gigante.mp4', b'z' * 10, content_type='video/mp4')
-gigante.size = 300 * 1024 ** 2
+gigante.size = 400 * 1024 ** 2
 recado = views._erro_da_entrega(gigante)
-t('arquivo grande demais é recusado', recado and '300 MB' in recado, recado)
-t('e a mensagem diz qual é o limite', '100 MB' in (recado or ''), recado)
+t('arquivo grande demais é recusado', recado and '400 MB' in recado, recado)
+t('e a mensagem diz qual é o limite (300 MB desde 22/12/2026)', '300 MB' in (recado or ''), recado)
+video = SimpleUploadedFile('video-longo.mp4', b'z' * 10, content_type='video/mp4')
+video.size = 250 * 1024 ** 2
+t('vídeo de 250 MB passa (o limite era 100 MB)', views._erro_da_entrega(video) is None, views._erro_da_entrega(video))
+video.size = 300 * 1024 ** 2
+t('vídeo de 300 MB exatos passa', views._erro_da_entrega(video) is None, views._erro_da_entrega(video))
 t('arquivo vazio também não passa',
   'vazio' in (views._erro_da_entrega(SimpleUploadedFile('nada.pdf', b'')) or ''))
 with mock.patch.object(views, 'ENTREGA_MAX_BYTES', 32):

@@ -3575,7 +3575,8 @@ def conectar_conferir(request):
 # ── Entregas do Conectar ───────────────────────────────────────────────────
 # A entrega é o que a pessoa mostra de que fez: certificado, foto, vídeo,
 # planilha, link. Cabe mais de um, de formatos diferentes.
-ENTREGA_MAX_BYTES = 100 * 1024 * 1024        # vídeo curto de celular cabe
+# 300 MB desde 22/12/2026 (era 100). Pedido: "Aumente o limite de Envio de video para 300MB".
+ENTREGA_MAX_BYTES = 300 * 1024 * 1024
 ENTREGA_MAX_POR_ENVIO = 20
 
 

@@ -183,7 +183,7 @@ function Corpo({ c }: { c: DetalheConteudo }) {
         {modo === 'link' ? (
           <Campo rotulo="Endereço" placeholder="https://…" autoCapitalize="none" keyboardType="url" value={url} onChangeText={setUrl} />
         ) : (
-          <ArquivosEscolhidos rotulo="Arquivos (foto, PDF, vídeo…)" arquivos={arquivos} aoMudar={setArquivos} maximo={20} limiteMb={100} ajuda="Até 20 por vez, 100 MB cada." />
+          <ArquivosEscolhidos rotulo="Arquivos (foto, PDF, vídeo…)" arquivos={arquivos} aoMudar={setArquivos} maximo={20} limiteMb={300} ajuda="Até 20 por vez, 300 MB cada." />
         )}
         <Campo rotulo="Descrição (opcional)" value={titulo} onChangeText={setTitulo} maxLength={200} />
         {entregar.isError ? (
