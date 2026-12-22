@@ -161,6 +161,24 @@ class Calendario:
         return ant.replace(day=min(self.ref.day, monthrange(ant.year, ant.month)[1]))
 
 
+def _um_mes_antes(d):
+    ant = d.replace(day=1) - timedelta(days=1)
+    return ant.replace(day=min(d.day, ant.day))
+
+
+@dataclass
+class Periodo(Calendario):
+    """O filtro "De – até" (22/12/2026): os dias úteis são os do período e ele já conta inteiro (sem projeção)."""
+    de: date
+
+    def __post_init__(self):
+        self.inicio, self.fim = self.de, self.ref
+        self.dus = [d for d in (self.de + timedelta(days=i) for i in range((self.ref - self.de).days + 1)) if e_du(d)]
+
+    def mes_anterior_mesmo_dia(self):
+        return _um_mes_antes(self.ref)
+
+
 def mes_rotulo(d):
     return ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][d.month - 1] + f'/{d:%y}'
 
@@ -553,6 +571,24 @@ def _metas(mes):
         saida['cn_nome'][m.colaborador_id] = (m.colaborador_nome or '').upper()
         cns[f'L{m.loja_id}'].add(m.colaborador_id)
     saida['hc'] = {k: len(v) for k, v in cns.items()}
+    return saida
+
+
+def metas_do_periodo(de, ate):
+    """As metas de ``metas`` para um período: a meta de cada mês ÷ dias úteis do mês × dias úteis dele no período."""
+    saida = {'loja': {}, 'cn': {}, 'cn_loja': {}, 'hc': {}, 'existe': False, 'cn_nome': {}, 'cn_pct': {}}
+    mes = de.replace(day=1)
+    while mes <= ate:
+        cal, mt = Calendario(mes), metas(mes)
+        parte = sum(1 for d in cal.dus if de <= d <= ate) / cal.total
+        saida['existe'] = saida['existe'] or mt['existe']
+        for quem in ('loja', 'cn'):
+            for k, v in mt[quem].items():
+                if parte:
+                    saida[quem][k] = saida[quem].get(k, 0.0) + v * parte
+        for quem in ('cn_loja', 'cn_nome', 'cn_pct', 'hc'):
+            saida[quem].update(mt[quem])
+        mes = cal.fim + timedelta(days=1)
     return saida
 
 

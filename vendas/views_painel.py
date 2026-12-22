@@ -8,7 +8,7 @@ consultas venda a venda do Painel (Conferência D-1 e Consultar Vendas), que só
 sozinha: o JS pede o mesmo endereço com o cabeçalho ``X-Painel-Parcial`` e troca só o miolo. Com ``?formato=pdf`` o
 mesmo endereço devolve o PDF da página (``painel_pdf``).
 """
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from urllib.parse import urlencode
 
@@ -24,7 +24,7 @@ from . import painel as pn
 from . import painel_acesso as pa
 from . import parciais as pc
 from . import parciais_tela as pt
-from .indicadores import PILARES, Recorte, lojas
+from .indicadores import PILARES, Recorte, lojas, pessoas
 from .permissions import exige, is_superadmin, so_superadmin
 
 
@@ -42,6 +42,10 @@ AJUDA_PARCIAIS = {
 }
 
 
+LIMITE_PERIODO = 366   # dias do filtro "De – até" do Painel Diário
+MAX_ABAS_CN = 6         # consultores abertos em aba ao mesmo tempo
+
+
 def _ref(request):
     hoje = timezone.localdate()
     try:
@@ -49,6 +53,21 @@ def _ref(request):
     except ValueError:
         ref = hoje
     return min(ref, hoje), hoje
+
+
+def _periodo(request, hoje):
+    """(de, até) do filtro "De – até", ou (None, None). Só um dos dois preenchido vale como um dia; invertido, troca."""
+    datas = []
+    for nome in ('de', 'ate'):
+        try:
+            datas.append(min(date.fromisoformat(request.GET.get(nome) or ''), hoje))
+        except ValueError:
+            datas.append(None)
+    de, ate = datas
+    if not (de or ate):
+        return None, None
+    de, ate = sorted((de or ate, ate or de))
+    return max(de, ate - timedelta(days=LIMITE_PERIODO - 1)), ate
 
 
 def _int(txt):
@@ -93,6 +112,8 @@ def _responder(request, template, parcial, contexto):
 def painel(request, pagina='home'):
     if pagina == 'oportunidade':   # no Power BI o botão "Oportunidade" sempre abriu o Attach; a página vazia saiu
         pagina = 'attach'
+    if pagina == 'desafios':       # a página saiu em 22/12/2026; o endereço antigo cai no BSC
+        pagina = 'bsc'
     if pagina not in pn.PAGINA_FN:
         raise Http404
     u = request.user
@@ -100,6 +121,11 @@ def painel(request, pagina='home'):
     if pagina in pa.SO_SUPERADMIN and not super_:   # CPF/CNPJ venda a venda
         raise Http404
     ref, hoje = _ref(request)
+    de, ate = _periodo(request, hoje)
+    if ate:
+        ref = ate
+    if pagina not in pn.COM_PERIODO:   # a página tem o próprio tempo: vale só a data do fim
+        de = None
     L = lojas()
     # 17/12/2026: o recorte é o do cargo de quem olha (painel_acesso); coordenação, loja e CN da URL só dentro dele.
     papel, _base = pa.escopo(u)
@@ -114,10 +140,31 @@ def painel(request, pagina='home'):
     vers = pn.VER.get(visao if pagina == 'resultados' else pagina, [])
     ver = request.GET.get('ver', '')
     ver = ver if ver in dict(vers) else (vers[0][0] if vers else '')
+    if de and vers == pn.O_QUE:   # num período fechado não há projeção: só o % da meta
+        vers, ver = [], 'ate'
     params = {k: v for k, v in request.GET.dict().items() if k not in ('coord', 'loja', 'cn')}
     params.update({k: v for k, v in (('coord', coord), ('loja', loja), ('cn', str(cn) if cn else '')) if v})
-    ctx = pn.Ctx(ref, rec, pilar=pilar, ver=ver, params=params, hoje=hoje)
+    if ate:
+        params.pop('data', None)
+    # opções dos filtros (CN dentro da loja/coordenação escolhida)
+    rec_op = Recorte(coord=coord, loja=loja) if papel == pa.REDE else (Recorte(loja=loja) if loja else _base)
+    ctx_op = pn.Ctx(ref, rec_op, params={}, hoje=hoje, de=de)
+    # Os consultores abertos em abas (22/12/2026): só quem está no recorte de quem olha, na ordem em que foram abertos.
+    abertos = []
+    if papel != pa.CN:
+        no_recorte = set(ctx_op.cn_ids)
+        for x in [_int(i) for i in params.pop('abas', '').split(',')] + [cn]:
+            if x and x not in abertos and (x in no_recorte or x == cn):
+                abertos.append(x)
+        abertos = abertos[-MAX_ABAS_CN:]
+        if abertos:
+            params['abas'] = ','.join(map(str, abertos))
+    else:
+        params.pop('abas', None)
+    ctx = pn.Ctx(ref, rec, pilar=pilar, ver=ver, params=params, hoje=hoje, de=de)
     blocos, extras = _separar_extras(pn.PAGINA_FN[pagina](ctx, visao))
+    if de:
+        blocos = pn.dizer_periodo(blocos)
     if not super_:   # o atalho do Início também não leva às páginas com CPF
         for b in blocos:
             if b.get('tipo') == 'home':
@@ -126,9 +173,6 @@ def painel(request, pagina='home'):
     _hrefs(blocos, params)
     for c in extras:
         c.setdefault('valor', params.get(c['nome'], ''))
-    # opções dos filtros (CN dentro da loja/coordenação escolhida)
-    rec_op = Recorte(coord=coord, loja=loja) if papel == pa.REDE else (Recorte(loja=loja) if loja else _base)
-    ctx_op = pn.Ctx(ref, rec_op, params={}, hoje=hoje)
     cns = sorted(((x, ctx_op.cn_info[x]['nome']) for x in ctx_op.cn_ids), key=lambda x: x[1]) if papel != pa.CN else []
     lojas_op = list(L) if papel == pa.REDE else _base.lojas()
     secoes = pn.SECOES if super_ else [(s_, [p for p in ps if p[0] not in pa.SO_SUPERADMIN]) for s_, ps in pn.SECOES]
@@ -137,9 +181,16 @@ def painel(request, pagina='home'):
         q = {k: v for k, v in params.items() if k not in muda}
         q.update({k: v for k, v in muda.items() if v})
         return '?' + urlencode(q)
+    nomes_cn = pessoas(abertos)
+    abas_cn = [{'k': 0, 'rot': 'Todos os consultores', 'ativo': not cn, 'href': link(cn='')}] + [
+        {'k': x, 'rot': nomes_cn.get(x, {}).get('nome') or f'#{x}', 'ativo': x == cn, 'href': link(cn=str(x)),
+         'fechar': link(cn='' if x == cn else (str(cn) if cn else ''), abas=','.join(str(y) for y in abertos if y != x))}
+        for x in abertos] if abertos else []
     inicio = SimpleLazyObject(lambda: pn.inicio_tela(ctx, blocos, link)) if pagina == 'home' else None   # só a tela usa
+    base_q = {k: params[k] for k in ('data', 'de', 'ate', 'coord', 'loja', 'cn', 'abas') if params.get(k)}
     return _responder(request, 'vendas/painel.html', 'vendas/painel/_conteudo.html', {
-        'inicio': inicio,
+        'inicio': inicio, 'abas_cn': abas_cn, 'de': de, 'com_periodo': pagina in pn.COM_PERIODO,
+        'quando': f'{de:%d/%m/%Y} a {ref:%d/%m/%Y}' if de else '',
         'descricao': (pn.DESCRICAO.get(pagina) if pagina != 'home'
                       else 'O resumo do mês num olhar só. Clique numa página abaixo para ver o detalhe.'),
         'aba': 'painel', 'pagina': pagina, 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
@@ -148,13 +199,12 @@ def painel(request, pagina='home'):
         'vers': [{'k': k, 'rot': r, 'ativo': k == ver, 'href': link(ver=k)} for k, r in vers],
         'filtros': pa.filtros_da_pessoa(u, pn.FILTROS.get(pagina, [])), 'f': {'coord': coord, 'loja': loja, 'cn': cn, 'pilar': pilar,
                                                     'periodo': params.get('periodo', '6'), 'classe': params.get('classe', ''),
-                                                    'visao': visao, 'ver': ver},
+                                                    'visao': visao, 'ver': ver, 'abas': params.get('abas', '')},
         'op_coord': ind.coordenacoes(),
         'op_loja': sorted(((k, L[k]['nome']) for k in lojas_op if not coord or L[k]['coord'] == coord), key=lambda x: x[1]),
         'op_cn': cns, 'op_pilar': PILARES, 'mes_nome': ref.strftime('%m/%Y'), 'recorte': rec.rotulo(),
         'tem_meta': ctx.mt['existe'], 'ver_rot': 'A tabela mostra' if vers == pn.O_QUE else 'Ver por',
-        'query_base': ('?' + urlencode({k: v for k, v in (('data', params.get('data', '')), ('coord', coord), ('loja', loja),
-                                                         ('cn', cn or '')) if v})) if (params.get('data') or coord or loja or cn) else '',
+        'query_base': '?' + urlencode(base_q) if base_q else '',
     })
 
 

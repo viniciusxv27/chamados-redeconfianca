@@ -210,7 +210,7 @@ def resultado(request):
 
 @rota(['GET'], painel=True)
 def painel(request, pagina='home'):
-    """/vendas/painel/[<pagina>/] — GET ?data=&coord=&loja=&cn=&pilar=&visao=&ver=&periodo=&classe= (e os extras)."""
+    """/vendas/painel/[<pagina>/] — GET ?data= (ou de=&ate=) &coord=&loja=&cn=&pilar=&visao=&ver=&periodo=&classe= (e os extras)."""
     from vendas import painel as pn
     from vendas import views_painel
     if pagina not in pn.PAGINA_FN:

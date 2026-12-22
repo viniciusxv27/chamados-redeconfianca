@@ -877,3 +877,23 @@ html.dark .pbi-canvas .pn-visoes a.ativo { background: #7c3aed; }
 .pn-tabela:has(.pn-trofeu-mini) td.pos:not(:has(.pn-trofeu-mini)) { padding-left: 25px; }
 /* 22/12/2026: no tema escuro o roxo claro é cor de texto; botão cheio com letra branca usa o roxo de verdade */
 html.dark .pn :is(.pn-btn.pri, .pn-visoes a.ativo, .pn-chips a.ativo) { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+/* 22/12/2026: os 7 pilares de Resultados com os 3 de produtos centralizados na última linha */
+@container (min-width: 500px) { .pbi .pn-pilares-grade.sete > :nth-child(7) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); } }
+@container (min-width: 740px) {
+  .pbi .pn-pilares-grade.sete { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .pbi .pn-pilares-grade.sete > :nth-child(-n+4) { grid-column: span 3; }
+  .pbi .pn-pilares-grade.sete > :nth-child(n+5) { grid-column: span 2; justify-self: stretch; width: auto; }
+}
+@container (min-width: 940px) {
+  .pbi .pn-pilares-grade.sete { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .pbi .pn-pilares-grade.sete > :nth-child(n) { grid-column: span 2; }
+  .pbi .pn-pilares-grade.sete > :nth-child(5) { grid-column: 2 / span 2; }
+}
+/* os consultores abertos em abas: o nome leva à aba e o × fecha */
+.pbi-canvas .pn-cns .pn-cn { display: inline-flex; align-items: center; border-radius: 12px; white-space: nowrap; }
+.pbi-canvas .pn-cns .pn-cn.ativo { background: linear-gradient(145deg, #7c3aed, #4c1d95); color: #fff; }
+.pbi-canvas .pn-cns .pn-cn.ativo a, .pbi-canvas .pn-cns .pn-cn.ativo a:hover { background: none; box-shadow: none; color: #fff; }
+.pbi-canvas .pn-cns a.pn-cn-x { padding: 8px 12px 8px 2px; opacity: .7; }
+.pbi-canvas .pn-cns a.pn-cn-x:hover { opacity: 1; background: none; }
+.pn-tabela td.nome > a { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.pn-tabela tr:hover td.nome > a, .pn-tabela td.nome > a:focus-visible { text-decoration-color: currentColor; }

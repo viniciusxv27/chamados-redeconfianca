@@ -119,6 +119,18 @@ def tabela(titulo, cols, linhas, total=None, sub='', vazio='Nada para mostrar co
             'total': lin(total) if total else None, 'vazio': vazio}
 
 
+def so_colunas(tb, quais, rotulos=None):
+    """A mesma tabela só com as colunas ``quais`` (posições); ``rotulos``: {posição: nome novo}."""
+    rotulos = rotulos or {}
+    tb['cols'] = [{**tb['cols'][i], 'rot': rotulos.get(i, tb['cols'][i]['rot'])} for i in quais]
+    for l in tb['linhas'] + ([tb['total']] if tb['total'] else []):
+        l['cels'] = [l['cels'][i] for i in quais]
+    if tb['larg']:
+        larg = [tb['larg'][i] for i in quais]
+        tb['larg'] = [round(x * 100 / sum(larg), 2) for x in larg]
+    return tb
+
+
 def secao(titulo, sub=''):
     """Título que separa as partes de uma página comprida (Matinal)."""
     return {'tipo': 'secao', 'titulo': titulo, 'sub': sub, 'app': []}

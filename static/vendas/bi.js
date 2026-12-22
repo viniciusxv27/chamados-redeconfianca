@@ -21,6 +21,19 @@
   app.addEventListener("pointerleave", some);
   app.addEventListener("focusin", e => { const el = e.target.closest("[data-bi-dica]"); if (el) { const r = el.getBoundingClientRect(); mostrar(el, r.left, r.top + 20); } });
   app.addEventListener("focusout", some);
+  // "Um dia | De – até": troca os campos de data; só os da aba escolhida vão no endereço (os outros ficam desligados)
+  const modo = document.querySelector(".bi-modo");
+  if (modo) modo.addEventListener("click", e => {
+    const bt = e.target.closest("[data-modo]");
+    if (!bt) return;
+    modo.querySelectorAll("[data-modo]").forEach(b => b.setAttribute("aria-selected", b === bt));
+    document.querySelectorAll("#pnFiltros [data-do-modo]").forEach(l => {
+      l.hidden = l.dataset.doModo !== bt.dataset.modo;
+      l.querySelector("input").disabled = l.hidden;
+    });
+    const campo = document.querySelector("#pnFiltros [data-do-modo]:not([hidden]) input");
+    if (campo) campo.focus();
+  });
   const troca = document.querySelector(".bi-troca");
   if (troca) {
     document.addEventListener("click", e => { if (troca.open && !troca.contains(e.target)) troca.open = false; });

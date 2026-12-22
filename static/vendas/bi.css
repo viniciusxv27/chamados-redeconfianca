@@ -125,3 +125,12 @@ a.bi-dia:hover { background:rgba(255,255,255,.1); } a.bi-dia:hover i { filter:br
 html.dark .bi-troca-lista { background:#1f1830; color:#f1ebfb; } html.dark .bi-troca-lista a { color:#e7dff4; } html.dark .bi-troca-lista a i { color:#b79bff; } html.dark .bi-troca-lista a:not(.ativo):hover, html.dark .bi-troca-inicio:not(.ativo) { background:rgba(139,92,246,.18); } html.dark .bi-troca-lista div > span { color:#a99fbd; } html.dark .bi-troca-sai { border-color:rgba(190,160,240,.18); }
 html.dark .bi .pbi-slicers label { background:rgba(255,255,255,.07); } html.dark .bi .pbi-slicers :is(input,select) { color-scheme:dark; } html.dark .bi:not(.bi-capa) .pbi-canvas .pn-bloco { border-color:var(--linha); box-shadow:none; }
 @media (prefers-reduced-motion:reduce) { .bi, .bi *, .bi-dica { animation:none !important; transition:none !important; } }
+/* 22/12/2026: "Um dia | De – até" nos filtros */
+.bi-modo { display:inline-flex; gap:3px; padding:4px; border-radius:13px; background:#f4f0fa; align-self:stretch; align-items:center; }
+.bi-modo button { min-height:36px; padding:0 14px; border:0; border-radius:10px; background:none; font-size:12.5px; font-weight:700; color:#5b4b78; cursor:pointer; white-space:nowrap; transition:background .16s, color .16s; }
+.bi-modo button[aria-selected=true] { background:linear-gradient(145deg,#7c3aed,#4c1d95); color:#fff; box-shadow:0 6px 14px -6px rgba(76,29,149,.7); }
+.bi .pbi-slicers label[hidden] { display:none; }
+.bi-capa .bi-modo { background:rgba(255,255,255,.08); } .bi-capa .bi-modo button { color:#d9cdec; }
+.bi-capa .pbi-canvas .pn-cns { background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.13); } .bi-capa .pbi-canvas .pn-cns a { color:#e9e0f7; }
+html.dark .bi-modo { background:rgba(255,255,255,.07); } html.dark .bi-modo button { color:#d9cdec; }
+@media (max-width:640px) { .bi-modo { width:100%; } .bi-modo button { flex:1; } }
