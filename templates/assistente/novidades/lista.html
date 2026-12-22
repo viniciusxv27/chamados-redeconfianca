@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Novidades · Confi.IA{% endblock %}
+{% block title %}Novidades · Conf.IA{% endblock %}
 
 {% block content %}
 {% include 'assistente/conhecimento/_estilo.html' %}
@@ -12,7 +12,7 @@
         </div>
         <span class="flex flex-wrap gap-2">
             <a href="{% url 'assistente:trade_marketing' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-bullhorn"></i>Trademarketing Leste</a>
-            <a href="{% url 'assistente:conhecimento' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-wand-magic-sparkles"></i>Confi.IA</a>
+            <a href="{% url 'assistente:conhecimento' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-wand-magic-sparkles"></i>Conf.IA</a>
             {% if e_super %}<a href="{% url 'assistente:conhecimento_config' %}" class="cfi-btn" style="padding: .45rem .85rem"><i class="fas fa-gear"></i>Configurações</a>{% endif %}
         </span>
     </header>

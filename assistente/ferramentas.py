@@ -848,6 +848,9 @@ TOOLS.update(TOOLS_AGENDA_REUNIOES)
 TOOLS.update(TOOLS_METAS_COMERCIAIS)
 TOOLS.update(TOOLS_IMPULSO)
 TOOLS.update(TOOLS_CONHECIMENTO)
+# Preço dos planos, seguros e SVAs: para todo mundo, sem depender do acesso a Vendas.
+from .ferramentas_planos import TOOLS as TOOLS_PLANOS  # noqa: E402
+TOOLS.update(TOOLS_PLANOS)
 # O portal inteiro (leitura, como a própria pessoa vê) e os documentos que o assistente cria.
 from .ferramentas_portal import TOOLS_PORTAL  # noqa: E402
 TOOLS.update(TOOLS_PORTAL)

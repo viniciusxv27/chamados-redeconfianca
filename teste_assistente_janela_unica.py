@@ -172,7 +172,7 @@ with mock.patch.object(colaborador, 'material_para_claude', return_value=('', di
         mock.patch.object(colaborador, 'orientar', return_value=dict(ORIENTACAO)):
     st, j = perguntar('Como faço uma sangria?')
 t('Claude fora do ar: cai na orientação, avisando', st == 200 and j['claude'] is False
-  and j['resposta'].startswith('O Claude não respondeu agora') and 'Passo a passo da orientação.' in j['resposta'], j)
+  and j['resposta'].startswith('A Conf.IA não respondeu agora') and 'Passo a passo da orientação.' in j['resposta'], j)
 
 with mock.patch.object(colaborador, 'material_para_claude', return_value=('', dict(TELA))), \
         mock.patch.object(claude_client, 'responder', side_effect=claude_client.NaoConectado('sem chave')), \

@@ -8,6 +8,9 @@
  * para /assistente/perguntar/: com Claude, a resposta dele já vem alimentada pela
  * busca da orientação; sem Claude, vem a orientação. Os cartões (POPs, páginas,
  * chamado) aparecem nos dois casos.
+ *
+ * Desde 22/12/2026 o clipe anexa imagem, vídeo e documento (também colando ou arrastando),
+ * com as mesmas regras da página /assistente/ (assistente/anexos.py).
  */
 (function () {
     'use strict';
@@ -23,6 +26,9 @@
     var enviar = document.getElementById('rcaEnviar');
     var subtitulo = document.getElementById('rcaSubtitulo');
     var linkPagina = document.getElementById('rcaPagina');
+    var clipe = document.getElementById('rcaClipe');
+    var seletor = document.getElementById('rcaArquivo');
+    var faixa = document.getElementById('rcaAnexos');
 
     var PREFIXO = 'rcAssist:';
     var CHAVE = PREFIXO + raiz.dataset.uid;
@@ -34,6 +40,10 @@
     var embutido = document.getElementById('rcAssistEmbutido');
     var estadoPedido = false;
     var enviando = false;
+    var anexar = null;        // {url, tirar, aceitos, max}: vem do servidor, só para quem tem o Claude
+    var anexos = [];          // {arquivo, nome, tipo, estado: subindo|ok|erro, id, url, el}
+    var fila = Promise.resolve();
+    var LIMITE_MB = {IMAGEM: 10, PDF: 25, DOCUMENTO: 25, VIDEO: 100};
 
     // -- memória da aba --
     function lerMemoria() {
@@ -108,7 +118,17 @@
 
     function desenharFala(fala) {
         if (fala.papel === 'user') {
-            msgs.appendChild(el('div', 'rca-fala rca-pessoa', fala.texto));
+            var minha = el('div', 'rca-fala rca-pessoa', fala.texto);
+            (fala.anexos || []).forEach(function (a) {
+                var link = el('a', 'rca-anexo-fala');
+                if (caminhoInterno(a.url)) link.href = a.url;
+                var clip = el('i', 'fas ' + iconeDoAnexo(a.tipo, a.nome));
+                clip.setAttribute('aria-hidden', 'true');
+                link.appendChild(clip);
+                link.appendChild(el('span', '', a.nome));
+                minha.appendChild(link);
+            });
+            msgs.appendChild(minha);
             return;
         }
         if (fala.erro) {
@@ -148,10 +168,10 @@
         }
         vazio.appendChild(icone);
         vazio.appendChild(el('p', '', estado.claude
-            ? 'Pergunte o que precisar: passo a passo e POPs, seus dados do portal (ponto, vendas, metas, resultados) e os BIs. Se for o caso, deixo um chamado pronto para você revisar.'
+            ? 'Pergunte o que precisar: passo a passo e POPs, preço dos planos, seus dados do portal (ponto, vendas, metas, resultados) e os BIs. Se for o caso, deixo um chamado pronto para você revisar.'
             : 'Descreva a sua dúvida. Mostro o passo a passo, os POPs e as páginas e, se precisar, deixo um chamado pronto para você revisar.'));
         var lista = el('div', 'rca-sugestoes');
-        SUGESTOES.forEach(function (s) {
+        (estado.claude ? ['Quanto custa a móvel do Vivo Total Ultra?'].concat(SUGESTOES.slice(0, 3)) : SUGESTOES).forEach(function (s) {
             var b = el('button', 'rca-sugestao', s);
             b.type = 'button';
             b.addEventListener('click', function () { perguntar(s); });
@@ -165,7 +185,7 @@
         msgs.textContent = '';
         if (!estado.falas.length) desenharVazio();
         estado.falas.forEach(desenharFala);
-        subtitulo.textContent = estado.claude ? 'Claude · POPs e seus dados' : 'Dúvidas, POPs e páginas';
+        subtitulo.textContent = estado.claude ? 'POPs, planos e seus dados' : 'Dúvidas, POPs e páginas';
         fimDaConversa();
     }
 
@@ -187,6 +207,9 @@
             .then(function (d) {
                 if (!d) return;
                 estado.claude = !!d.claude;
+                anexar = d.anexos || null;
+                clipe.hidden = !anexar;
+                if (anexar) seletor.accept = anexar.aceitos;
                 desenhar();
                 salvar();
                 if (d.pagina_claude && !embutido) {
@@ -208,7 +231,7 @@
         estado.aberto = true;
         janela.hidden = false;
         fab.setAttribute('aria-expanded', 'true');
-        fab.setAttribute('aria-label', 'Fechar o assistente');
+        fab.setAttribute('aria-label', 'Fechar a Conf.IA');
         if (CELULAR.matches) document.documentElement.classList.add('rca-travado');
         // As duas janelas moram no mesmo canto: abre uma de cada vez.
         var suporte = document.getElementById('supportChatWindow');
@@ -225,7 +248,7 @@
         estado.aberto = false;
         janela.hidden = true;
         fab.setAttribute('aria-expanded', 'false');
-        fab.setAttribute('aria-label', 'Abrir o assistente');
+        fab.setAttribute('aria-label', 'Abrir a Conf.IA');
         document.documentElement.classList.remove('rca-travado');
         salvar();
     }
@@ -233,23 +256,137 @@
     // -- perguntar --
     function historicoParaOServidor(falas) {
         return falas.filter(function (f) { return !f.erro; }).slice(-6).map(function (f) {
-            return {papel: f.papel, texto: f.texto};
+            var nomes = (f.anexos || []).map(function (a) { return a.nome; }).join(', ');
+            return {papel: f.papel, texto: (f.texto || '') + (nomes ? (f.texto ? '\n' : '') + '[anexou: ' + nomes + ']' : '')};
         });
+    }
+
+    // -- anexos --
+    function tipoLocal(f) {
+        var ext = ((f.name || '').split('.').pop() || '').toLowerCase();
+        if (ext === 'pdf') return 'PDF';
+        if (/^image\//.test(f.type) || /^(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(ext)) return 'IMAGEM';
+        if (/^video\//.test(f.type) || /^(mp4|mov|m4v|webm|mkv|avi|3gp|mpe?g)$/.test(ext)) return 'VIDEO';
+        return 'DOCUMENTO';
+    }
+    function iconeDoAnexo(tipo, nome) {
+        var ext = ((nome || '').split('.').pop() || '').toLowerCase();
+        return {docx: 'fa-file-word', pptx: 'fa-file-powerpoint', xlsx: 'fa-file-excel', xlsm: 'fa-file-excel', csv: 'fa-file-csv'}[ext]
+            || {IMAGEM: 'fa-image', PDF: 'fa-file-pdf', VIDEO: 'fa-film'}[tipo] || 'fa-file-lines';
+    }
+    function subindo() { return anexos.some(function (a) { return a.estado === 'subindo'; }); }
+    function atualizarAnexos() {
+        faixa.hidden = !anexos.length;
+        enviar.disabled = enviando || subindo();
+        clipe.disabled = enviando;
+    }
+    function dizer(a, texto) {
+        a.el.querySelector('small').textContent = texto;
+        a.el.classList.toggle('rca-chip-erro', a.estado === 'erro');
+    }
+    function pedir(url, corpo) {
+        return fetch(url, {method: 'POST', credentials: 'same-origin', body: corpo,
+            headers: {'X-CSRFToken': raiz.dataset.csrf, 'X-Requested-With': 'XMLHttpRequest'}});
+    }
+    function tirarNoServidor(id) {
+        pedir(anexar.tirar.replace('/0/', '/' + id + '/')).catch(function () { /* o servidor limpa depois */ });
+    }
+    function tirar(a) {
+        a.tirado = true;
+        if (a.estado === 'ok') tirarNoServidor(a.id);
+        a.el.remove();
+        anexos = anexos.filter(function (x) { return x !== a; });
+        atualizarAnexos();
+    }
+    function chip(a) {
+        var n = el('div', 'rca-chip');
+        n.title = a.nome;
+        var desenho = el('i', 'fas ' + iconeDoAnexo(a.tipo, a.nome));
+        desenho.setAttribute('aria-hidden', 'true');
+        n.appendChild(desenho);
+        var texto = el('span');
+        texto.appendChild(el('strong', '', a.nome));
+        texto.appendChild(el('small', '', ''));
+        n.appendChild(texto);
+        var x = el('button');
+        x.type = 'button';
+        x.setAttribute('aria-label', 'Tirar ' + a.nome);
+        x.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+        x.addEventListener('click', function () { tirar(a); });
+        n.appendChild(x);
+        a.el = n;
+        return n;
+    }
+    function subir(a) {
+        if (a.tirado) return Promise.resolve();
+        var dados = new FormData();
+        dados.append('arquivo', a.arquivo, a.nome);
+        return pedir(anexar.url, dados)
+            .then(function (r) {
+                return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok, d: d}; });
+            })
+            .then(function (res) {
+                var x = res.d.anexo;
+                if (a.tirado) { if (x) tirarNoServidor(x.id); return; }
+                if (res.ok && x) {
+                    a.estado = 'ok'; a.id = x.id; a.url = x.url;
+                    dizer(a, x.tamanho + (x.aviso ? ' · ' + x.aviso : ''));
+                } else {
+                    a.estado = 'erro';
+                    dizer(a, res.d.erro || 'Não consegui preparar este arquivo.');
+                }
+            })
+            .catch(function () { if (!a.tirado) { a.estado = 'erro'; dizer(a, 'O envio falhou. Tire e anexe de novo.'); } })
+            .then(atualizarAnexos);
+    }
+    function adicionar(arquivos) {
+        if (!anexar || enviando) return;
+        Array.prototype.forEach.call(arquivos || [], function (f) {
+            var tipo = tipoLocal(f);
+            var a = {arquivo: f, tipo: tipo, estado: 'subindo', nome: f.name || ('print.' + ((f.type || 'image/png').split('/')[1] || 'png'))};
+            faixa.appendChild(chip(a));
+            anexos.push(a);
+            if (anexos.filter(function (x) { return x.estado !== 'erro'; }).length > anexar.max) {
+                a.estado = 'erro'; dizer(a, 'Até ' + anexar.max + ' anexos por mensagem.');
+            } else if (f.size > LIMITE_MB[tipo] * 1048576) {
+                a.estado = 'erro'; dizer(a, 'Passa de ' + LIMITE_MB[tipo] + ' MB.');
+            } else {
+                dizer(a, tipo === 'VIDEO' ? 'Preparando o vídeo…' : 'Enviando…');
+                fila = fila.then(function () { return subir(a); });
+            }
+        });
+        atualizarAnexos();
+    }
+    function temArquivo(e) {
+        return anexar && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') > -1;
     }
 
     function travar(sim) {
         enviando = sim;
-        enviar.disabled = sim;
         campo.disabled = sim;
+        atualizarAnexos();
     }
 
     function perguntar(texto) {
         texto = (texto || '').trim();
-        if (!texto || enviando) return;
+        var prontos = anexos.filter(function (a) { return a.estado === 'ok'; });
+        if (enviando || subindo() || (!texto && !prontos.length)) return;
         var falas = estado.falas;
         var corpo = {mensagem: texto, historico: historicoParaOServidor(falas)};
+        var minha = {papel: 'user', texto: texto};
+        if (prontos.length) {
+            corpo.anexos = prontos.map(function (a) { return a.id; });
+            minha.anexos = prontos.map(function (a) { return {id: a.id, nome: a.nome, tipo: a.tipo, url: a.url}; });
+        } else {
+            // Continua a conversa sobre o arquivo mandado há pouco: ele segue junto.
+            var comAnexo = falas.slice(-6).filter(function (f) { return f.anexos && f.anexos.length && !f.semLeitura; }).pop();
+            if (comAnexo) corpo.anexos_antes = comAnexo.anexos.map(function (a) { return a.id; });
+        }
+        var levados = anexos;
+        levados.forEach(function (a) { a.el.remove(); });
+        anexos = [];
 
-        falas.push({papel: 'user', texto: texto});
+        falas.push(minha);
         if (falas.length > MAX_FALAS) falas.splice(0, falas.length - MAX_FALAS);
         campo.value = '';
         campo.style.height = 'auto';
@@ -280,9 +417,18 @@
             fimDaConversa();
         }
 
+        // Sem resposta, o arquivo volta para a faixa: dá para mandar de novo sem anexar outra vez.
+        function devolver() {
+            if (!prontos.length) return;
+            minha.semLeitura = true;
+            prontos.forEach(function (a) { faixa.appendChild(a.el); });
+            anexos = prontos.concat(anexos);
+        }
+
         function registrar(d) {
             if (d.erro) {
                 falas.push({papel: 'assistant', erro: true, texto: d.erro});
+                devolver();
             } else {
                 falas.push({
                     papel: 'assistant',
@@ -347,6 +493,7 @@
             .catch(function (e) {
                 var aviso = e && e.message && e.message.indexOf('Recarregue') !== -1 ? e.message : 'Sem conexão. Tente de novo.';
                 falas.push({papel: 'assistant', erro: true, texto: aviso});
+                devolver();
             })
             .then(function () {
                 clearInterval(relogio);
@@ -382,6 +529,20 @@
             e.preventDefault();
             perguntar(campo.value);
         }
+    });
+    clipe.addEventListener('click', function () { seletor.click(); });
+    seletor.addEventListener('change', function () { adicionar(seletor.files); seletor.value = ''; });
+    campo.addEventListener('paste', function (e) {
+        var arquivos = (e.clipboardData && e.clipboardData.files) || [];
+        if (anexar && arquivos.length) { e.preventDefault(); adicionar(arquivos); }
+    });
+    janela.addEventListener('dragover', function (e) { if (temArquivo(e)) { e.preventDefault(); janela.classList.add('rca-arrastando'); } });
+    janela.addEventListener('dragleave', function (e) { if (!janela.contains(e.relatedTarget)) janela.classList.remove('rca-arrastando'); });
+    janela.addEventListener('drop', function (e) {
+        if (!temArquivo(e)) return;
+        e.preventDefault();
+        janela.classList.remove('rca-arrastando');
+        adicionar(e.dataTransfer.files);
     });
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && !janela.hidden && !embutido) fechar();

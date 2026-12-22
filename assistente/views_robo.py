@@ -20,7 +20,7 @@ conteúdo; para quem não é SUPERADMIN, conteúdo que fala de fator ou remunera
 import re
 import zlib
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -34,7 +34,7 @@ from django.utils import timezone
 from django.utils.safestring import mark_safe
 
 from . import conhecimento as con, espelho as esp, robo_conteudos as rc, trade_marketing as tmk
-from .models import BannerConteudo, FichaConhecimento, ItemConteudo, Novidade, RoboConteudo, VarreduraConteudo, VerificacaoFicha
+from .models import BannerConteudo, FichaConhecimento, FonteConhecimento, ItemConteudo, Novidade, RoboConteudo, VarreduraConteudo, VerificacaoFicha
 
 ROTULO_TIPO = dict(Novidade.TIPOS)
 COR_TIPO = {Novidade.NOVO: 'nv-novo', Novidade.ATUALIZADO: 'nv-atualizado', Novidade.FUTURO: 'nv-futuro',
@@ -206,6 +206,8 @@ def configuracoes(request):
                         .values_list('situacao').annotate(n=Count('id')))
     ctx = {'aba': 'config', 'gestao': True, 'e_super': True, 'resumo': _resumo_do_painel(),
            'vivo': _painel(rc.robo(rc.VIVO)), 'trade': _painel(rc.robo(rc.TRADE)), 'CANAIS': rc.CANAIS,
+           'enviados': FonteConhecimento.objects.filter(ativa=True, caminho__startswith='Envios/')
+                                         .order_by('-importada_em')[:5], 'VIVO_ABERTO': FonteConhecimento.VIVO,
            'verificadas': verificacoes, 'em_revisao': FichaConhecimento.objects.filter(
                status=FichaConhecimento.RASCUNHO).count()}
     return render(request, 'assistente/conhecimento/configuracoes.html', ctx)
@@ -249,9 +251,32 @@ def _itens_por_slug(qs, slugs):
         filtro |= Q(chave__endswith=f'/post/{slug}')
     if slugs:
         # select_related(None): "robo" adiado pelo only() e seguido pelo select_related juntos dão FieldError
-        for i in qs.filter(filtro).select_related(None).only('id', 'chave', 'restrito').order_by('pk'):
+        for i in qs.filter(filtro).select_related(None).only(
+                'id', 'chave', 'restrito', 'publicado_em', 'vigencia_fim', 'vigente', 'substituido').order_by('pk'):
             itens.setdefault(i.chave.rsplit('/post/', 1)[-1], i)
     return itens
+
+
+BANNER_VELHO = timedelta(days=30)
+_PERIODO_NA_ROTA = re.compile(r'(\d{8})-a-(\d{8})(?!\d)')
+
+
+def _passou(slug, item, hoje=None):
+    """O banner do carrossel já é antigo? O portal deixa no ar a arte de campanha que acabou (22/12/2026). Conta como
+    antigo: o período escrito no endereço terminou, a matéria encerrou ou foi publicada há mais de 30 dias. Sem data
+    nenhuma, não dá para dizer: continua."""
+    hoje = hoje or timezone.localdate()
+    achado = _PERIODO_NA_ROTA.search(slug or '')
+    if achado:
+        try:
+            return datetime.strptime(achado.group(2), '%d%m%Y').date() < hoje
+        except ValueError:
+            pass
+    if item is None:
+        return False
+    if item.substituido or item.vigente is False or (item.vigencia_fim and item.vigencia_fim < hoje):
+        return True
+    return bool(item.publicado_em) and item.publicado_em < hoje - BANNER_VELHO
 
 
 def banners_para_tela(user, tipos=None, pk=None):
@@ -274,6 +299,9 @@ def banners_para_tela(user, tipos=None, pk=None):
             or con.fala_de_ic_do_dono(b.titulo, slug)
         if b.restrita and not inteiro:
             continue
+        if pk is None and b.tipo == BannerConteudo.PRINCIPAL and _passou(slug, item):
+            continue
+        b.item_id = item.pk if item else None
         b.url_imagem = reverse('assistente:novidade_banner', args=[b.pk])
         vshow = _e_vshow(b)
         # O portal deixa no ar as imagens dos episódios antigos do VShow: em cada bloco fica só a primeira, que é a do
@@ -302,16 +330,32 @@ def _lateral(user, base):
             'banners_lateral': banners_para_tela(user, (BannerConteudo.INFORMATIVO, BannerConteudo.PAUTA))}
 
 
-def _carrossel(base):
-    """Até 5: os destaques das últimas 2 semanas e, para completar, os mais recentes (com foto primeiro)."""
+_PUBLICO_NO_TITULO = re.compile(r'\s+[-–]\s+(propriet[aá]rios?|parceiros? lojas?|lojas?|estoque avan[cç]ado|consultores|gest[aã]o)\s*$', re.I)
+
+
+def _assunto(titulo):
+    """O título sem o público do fim ("… - Proprietários", "… - Parceiro Lojas"): a mesma notícia sai uma vez só."""
+    return con.normalizar(_PUBLICO_NO_TITULO.sub('', titulo or '')).strip()
+
+
+def _carrossel(base, banners=()):
+    """Até 5: os destaques das últimas 2 semanas e, para completar, os mais recentes (com foto primeiro). Matéria
+    publicada há mais de 30 dias não entra, nem a que já aparece como banner ou repete o assunto de outra (22/12/2026)."""
+    base = base.exclude(publicado_em__lt=timezone.localdate() - BANNER_VELHO)
+    com_banner = [b.item_id for b in banners if b.item_id]
+    vistos = {_assunto(t) for t in base.model.objects.filter(pk__in=com_banner).values_list('titulo', flat=True)}
+    base = base.exclude(pk__in=com_banner)
     destaques = (Novidade.objects.filter(destaque=True, publicada_em__gte=timezone.now() - timedelta(days=14))
                  .exclude(tipo=Novidade.ENCERRADO).values_list('item_id', flat=True))
-    escolhidos = list(_leve(base.filter(pk__in=list(destaques[:50]))).order_by(*ORDEM)[:NO_CARROSSEL])
-    for resto in (base.filter(extra__has_key='imagem'), base):
+    escolhidos = []
+    for fila in (base.filter(pk__in=list(destaques[:50])), base.filter(extra__has_key='imagem'), base):
         if len(escolhidos) >= NO_CARROSSEL:
             break
-        escolhidos += list(_leve(resto.exclude(pk__in=[i.pk for i in escolhidos])).order_by(*ORDEM)
-                           [:NO_CARROSSEL - len(escolhidos)])
+        for i in _leve(fila).order_by(*ORDEM)[:NO_CARROSSEL * 6]:
+            assunto = _assunto(i.titulo)
+            if assunto not in vistos and len(escolhidos) < NO_CARROSSEL:
+                vistos.add(assunto)
+                escolhidos.append(i)
     return escolhidos
 
 
@@ -372,7 +416,7 @@ def novidades(request):
     else:
         titulo = 'Todos os conteúdos'
     banners_topo = banners_para_tela(user, (BannerConteudo.PRINCIPAL,)) if inicio else []
-    carrossel = itens_para_tela(user, _carrossel(base)) if inicio else []
+    carrossel = itens_para_tela(user, _carrossel(base, banners_topo)) if inicio else []
     ctx = {'inicio': inicio, 'pagina': pagina, 'titulo_lista': titulo, 'filtrado': filtrado,
            'novidades': [] if inicio else itens_para_tela(user, list(pagina)),
            'carrossel': carrossel, 'banners_topo': banners_topo, 'n_banners': len(banners_topo),

@@ -222,3 +222,28 @@ html.dark #rcAssist {
     .rca-sugestao, .rca-entrada button { transition: none; }
     .rca-sugestao:hover, .rca-entrada button:hover:not(:disabled) { transform: none; }
 }
+
+/* ---------- 22/12/2026: anexos na janela (clipe, arquivos escolhidos e os da conversa) ---------- */
+#rcAssist .rca-clipe { background: var(--rca-fundo-2); color: var(--rca-link); border: 1px solid var(--rca-borda); }
+#rcAssist .rca-clipe[hidden] { display: none; }
+.rca-anexos { display: flex; flex-wrap: wrap; gap: .35rem; flex-shrink: 0; max-height: 9.5rem; overflow-y: auto; padding: .5rem .6rem 0; border-top: 1px solid var(--rca-borda); background: var(--rca-fundo); }
+.rca-anexos[hidden] { display: none; }
+.rca-anexos + .rca-entrada { border-top-color: transparent; }
+.rca-anexos[hidden] + .rca-entrada { border-top-color: var(--rca-borda); }
+.rca-chip {
+    display: flex; align-items: center; gap: .45rem; max-width: 100%; padding: .3rem .3rem .3rem .55rem;
+    border: 1px solid var(--rca-borda); border-radius: .75rem; background: var(--rca-fundo-2); color: var(--rca-texto); font-size: .75rem;
+}
+.rca-chip > i { color: var(--rca-link); font-size: 1rem; }
+.rca-chip > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.rca-chip strong { max-width: 13rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rca-chip small { color: var(--rca-texto-2); font-size: .68rem; }
+.rca-chip button { width: 1.75rem; height: 1.75rem; flex-shrink: 0; border: 0; border-radius: 9999px; background: transparent; color: var(--rca-texto-2); cursor: pointer; }
+.rca-chip button:hover { background: var(--rca-borda); color: var(--rca-texto); }
+.rca-chip-erro { border-color: var(--rca-aviso-texto); }
+.rca-chip-erro small { color: var(--rca-aviso-texto); }
+.rca-anexo-fala { display: flex; align-items: center; gap: .4rem; margin-top: .35rem; padding: .3rem .5rem; border-radius: .6rem; background: rgba(255, 255, 255, .22); color: #fff; font-size: .78rem; text-decoration: none; white-space: normal; }
+.rca-anexo-fala:first-child { margin-top: 0; }
+.rca-anexo-fala:hover { background: rgba(255, 255, 255, .34); color: #fff; }
+.rca-anexo-fala span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rca-arrastando { outline: 2px dashed var(--rca-cor); outline-offset: -6px; }

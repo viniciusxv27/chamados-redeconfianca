@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block title %}Assistente{% endblock %}
+{% block title %}Conf.IA{% endblock %}
 
 {% block content %}
 {% include 'assistente/_pagina_estilo.html' %}
@@ -15,10 +15,10 @@
             </span>
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <h1 class="text-xl sm:text-2xl font-bold leading-tight">Assistente</h1>
+                    <h1 class="text-xl sm:text-2xl font-bold leading-tight">Conf.IA</h1>
                     <span class="ast-selo"><i class="fas fa-circle text-[6px] text-green-300"></i>Online</span>
                 </div>
-                <p class="ast-suave text-xs sm:text-sm mt-1 leading-snug">Descreva a sua dúvida: o assistente mostra o passo a passo, os POPs e as páginas que você pode abrir e, se precisar, deixa um chamado pronto para você revisar e enviar.</p>
+                <p class="ast-suave text-xs sm:text-sm mt-1 leading-snug">Descreva a sua dúvida: a Conf.IA mostra o passo a passo, os POPs e as páginas que você pode abrir e, se precisar, deixa um chamado pronto para você revisar e enviar.</p>
                 {% if tem_conhecimento %}<a href="{% url 'assistente:conhecimento' %}" class="ast-acao mt-2"><i class="fas fa-book-open"></i>Conhecimento da Rede</a>{% endif %}
             </div>
         </div>

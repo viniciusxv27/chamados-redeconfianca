@@ -110,7 +110,7 @@ def executar_analise(pk):
         sessao = analise.analisar(relato)
     except NaoConectado:
         return _falhar(relato, 'Sem chave do Claude: o SUPERADMIN precisa configurar a chave da empresa em '
-                               'Configurações (/users/settings/), na parte do Assistente Claude.')
+                               'Configurações (/users/settings/), na parte da Conf.IA.')
     except RuntimeError as exc:
         return _falhar(relato, str(exc))
     except Exception as exc:  # noqa: BLE001

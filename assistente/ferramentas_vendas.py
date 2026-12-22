@@ -351,7 +351,7 @@ TOOLS = {
             'inteira" ele vê só as vendas dele — vendedor ou quem lançou — e os clientes da loja dele). o_que: painel '
             '(totais, ticket, série de 30 dias, top produtos e serviços, ranking por loja/vendedor para quem vê a rede) '
             '| lista (vendas com filtros) | venda (detalhe: itens com SKU/serial, serviços com delta, pagamento; '
-            'venda_id) | precos (tabela de preços: busca por nome ou SKU, categoria; a partir de, PIX e SKUs) | produto '
+            'venda_id) | precos (tabela de preços de APARELHOS e acessórios — preço de plano é com planos_precos: busca por nome ou SKU, categoria; a partir de, PIX e SKUs) | produto '
             '(matriz completa grupo × condição; item_id) | clientes (busca, situacao) | cliente (cpf) | acessos (o '
             'que ele pode no módulo). Filtros: de/ate (AAAA-MM-DD), loja_id, vendedor_id, busca, tipo_venda, '
             'comprovante, servico, numero_fake. Lançar, importar e parametrizar só pela tela.'),

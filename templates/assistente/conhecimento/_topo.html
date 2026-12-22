@@ -2,10 +2,10 @@
 <header class="cfi-topo mb-3">
     <div class="flex items-start justify-between gap-3 flex-wrap">
         <div class="min-w-0 relative" style="z-index: 1">
-            <h1 class="cfi-marca">Confi<span>.IA</span></h1>
+            <h1 class="cfi-marca">Conf<span>.IA</span></h1>
             <p>Conhecimento da Rede{% if gestao %} · regras, POPs, ICs, treinamentos e casos que o assistente usa para responder{% else %} · regras e orientações para o atendimento{% endif %}</p>
         </div>
-        <a href="{% url 'assistente:chat' %}" class="cfi-voltar"><i class="fas fa-robot mr-1.5"></i>Assistente</a>
+        <a href="{% url 'assistente:chat' %}" class="cfi-voltar"><i class="fas fa-robot mr-1.5"></i>Conversar</a>
     </div>
     {% if gestao and resumo %}
     <div class="cfi-faixa">

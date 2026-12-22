@@ -281,14 +281,14 @@ for nome, caminho in (('Novidades', '/assistente/novidades/'), ('tópico do Vivo
                       ('Trade', URL_TRADE)):
     st, html = pagina(cv_, caminho)
     lat = trecho(html, 'nvLateral')
-    i_trade, i_confi = lat.find('Trademarketing Leste'), lat.find('Confi.IA')
-    t(f'{nome}: botão "Trademarketing Leste" logo acima do Confi.IA', -1 < i_trade < i_confi
+    i_trade, i_confi = lat.find('Trademarketing Leste'), lat.find('Conf.IA')
+    t(f'{nome}: botão "Trademarketing Leste" logo acima do Conf.IA', -1 < i_trade < i_confi
       and f'href="{URL_TRADE}"' in lat[max(0, i_trade - 300):i_trade], (i_trade, i_confi))
 st, html = pagina(cv_, URL_TRADE)
 t('na página do Trade o botão fica marcado', re.search(r'href="' + URL_TRADE + r'"[^>]*aria-current="page"', html))
 st, html = pagina(cv_, '/assistente/novidades/')
 t('o topo de Novidades também tem o botão (antes do Confi.IA)', -1 < html.find('Trademarketing Leste')
-  < html.find('fa-wand-magic-sparkles"></i>Confi.IA'))
+  < html.find('fa-wand-magic-sparkles"></i>Conf.IA'))
 st, html = pagina(cv_, url(t_pdf))
 t('o tópico do Trade volta para a página do Trade', re.search(r'href="' + URL_TRADE + r'"[^>]*>\s*<i class="fas '
                                                               r'fa-arrow-left', html))

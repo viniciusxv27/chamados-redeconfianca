@@ -36,6 +36,7 @@ from .models import (AcessoAcervoGestao, ConferenciaVivoLigado, FichaConheciment
 
 ABAS = ('consultar', 'fichas', 'fontes', 'acessos')
 ACERVO = '/assistente/conhecimento/?aba=fontes'
+CONFIG = '/assistente/conhecimento/configuracoes/#acervo'
 SUGESTOES = ['Como identificar uma realta?', 'Quando posso fazer upgrade móvel?', 'Como ativar o combo de SVA?',
              'Quanto tempo esperar no MN?', 'Cliente mudou de endereço, o que eu faço?']
 SUGESTOES_GESTAO = ['O que mudou no Conteúdos Vivo esta semana?', 'Quais ofertas estão vigentes?',
@@ -367,12 +368,16 @@ def publicar_lote(request):
 @require_POST
 def importar(request):
     """SUPERADMIN: sobe o acervo (.zip), um documento solto (PDF, Word, .txt, .md) ou um texto colado.
-    Texto igual é pulado; texto mudado guarda a versão anterior."""
+    Texto igual é pulado; texto mudado guarda a versão anterior. O formulário das configurações (22/12/2026) manda
+    ``voltar=config`` e ``quem``: TODOS grava como conteúdo aberto ao consultor, menos o que o título diz ser de fator,
+    comissionamento ou remuneração da revenda, que fica só com a gestão."""
     if not con.e_superadmin(request.user):
         raise Http404
     p = request.POST
     dados = {k: p.get(k, '').strip() for k in ('titulo', 'tipo', 'edicao')}
     arquivos = request.FILES.getlist('pacote')
+    destino = CONFIG if p.get('voltar') == 'config' else ACERVO
+    para_todos = p.get('quem') == 'TODOS'
     feito = {'nova': 'entrou no acervo', 'atualizada': 'foi atualizado (a versão anterior ficou guardada)',
              'igual': 'já estava no acervo, com o mesmo texto'}
     if p.get('texto', '').strip():
@@ -381,10 +386,10 @@ def importar(request):
             messages.success(request, f'"{fonte.titulo}" {feito[como]}.')
         except Invalido as exc:
             messages.error(request, str(exc))
-        return redirect(ACERVO)
+        return redirect(destino)
     if not arquivos:
         messages.error(request, 'Escolha um arquivo (PDF, Word, .txt, .md ou .zip) ou cole o texto.')
-        return redirect(ACERVO)
+        return redirect(destino)
     for a in arquivos:
         try:
             if a.size > TAMANHO_MAXIMO:
@@ -400,16 +405,21 @@ def importar(request):
                     messages.warning(request, aviso)
             else:
                 unico = len(arquivos) == 1
-                como, fonte, aviso = con.importar_arquivo(a.name, a.read(), request.user, dados['titulo'] if unico else '',
-                                                          dados['tipo'], dados['edicao'])
+                titulo, tipo = dados['titulo'] if unico else '', dados['tipo']
+                fechado = para_todos and (con.fala_de_ic_do_dono(titulo, a.name) or con.pergunta_restrita(f'{titulo} {a.name}'))
+                if para_todos:
+                    tipo = FonteConhecimento.OUTRO if fechado else FonteConhecimento.VIVO
+                como, fonte, aviso = con.importar_arquivo(a.name, a.read(), request.user, titulo, tipo, dados['edicao'])
                 messages.success(request, f'"{fonte.titulo}" {feito[como]}.')
+                if fechado:
+                    messages.warning(request, f'{fonte.titulo}: fala de comissionamento ou remuneração, então ficou só com a gestão.')
                 if aviso and como != 'igual':
                     messages.warning(request, f'{fonte.titulo}: {aviso}')
         except Invalido as exc:
             messages.error(request, f'{a.name}: {exc}')
         except Exception as exc:  # noqa: BLE001 — zip quebrado vira aviso
             messages.error(request, f'Não consegui ler {a.name}: {exc}')
-    return redirect(ACERVO)
+    return redirect(destino)
 
 
 @login_required

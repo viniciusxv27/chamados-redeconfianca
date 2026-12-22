@@ -189,7 +189,7 @@ Animação só por transform/opacity; com prefers-reduced-motion nada se mexe e 
     }
 </style>
 
-<section class="ah-cartao mb-6" id="ahAssistente" aria-label="Assistente virtual" data-url="{% url 'assistente:chat' %}">
+<section class="ah-cartao mb-6" id="ahAssistente" aria-label="Conf.IA" data-url="{% url 'assistente:chat' %}">
     <div class="ah-miolo">
         <span class="ah-faisca f1" aria-hidden="true"></span><span class="ah-faisca f2" aria-hidden="true"></span><span class="ah-faisca f3" aria-hidden="true"></span>
         <div class="flex items-center gap-3 sm:gap-5 relative" style="z-index:1">
@@ -200,7 +200,7 @@ Animação só por transform/opacity; com prefers-reduced-motion nada se mexe e 
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 flex-wrap">
                     <h2 class="text-xl sm:text-2xl font-bold leading-tight"><span class="ah-titulo">{% if ah_hora < "12" %}Bom dia{% elif ah_hora < "18" %}Boa tarde{% else %}Boa noite{% endif %}{% if user.first_name %}, {{ user.first_name|lower|capfirst }}{% endif %}!<span class="hidden sm:inline"> Como posso ajudar?</span></span></h2>
-                    <span class="ah-selo"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>IA</span>
+                    <span class="ah-selo"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Conf.IA</span>
                     <a href="{% url 'assistente:chat' %}" class="ah-tela-cheia hidden sm:inline" title="Abrir o assistente em tela cheia"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> Tela cheia</a>
                 </div>
                 <p class="text-xs sm:text-sm text-gray-500 mt-1 leading-snug">Pergunte qualquer coisa: dúvidas, POPs, páginas do portal ou um chamado pronto em segundos.</p>
@@ -211,7 +211,7 @@ Animação só por transform/opacity; com prefers-reduced-motion nada se mexe e 
             <div class="ah-campo" id="ahCampo">
                 <i class="fas fa-magnifying-glass ah-lupa" aria-hidden="true"></i>
                 <input type="search" class="ah-input" id="ahInput" maxlength="2000" enterkeyhint="send"
-                       placeholder="Pergunte ao assistente" aria-label="Pergunte ao assistente"
+                       placeholder="Pergunte à Conf.IA" aria-label="Pergunte à Conf.IA"
                        role="combobox" aria-expanded="false" aria-controls="ahLista" aria-autocomplete="list">
                 <span class="ah-frase" aria-hidden="true"><span id="ahFrase">Como abrir um chamado?</span><span class="ah-cursor"></span></span>
                 <button type="submit" class="ah-ir" aria-label="Perguntar ao assistente" title="Perguntar"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>

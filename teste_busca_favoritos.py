@@ -86,10 +86,10 @@ try:
     t('Comunicados, Elogios e Mercadinho em Gestão Comercial', {'Comunicados', 'Elogios', 'Mercadinho'} <= set(com), com)
     t('Gestão Comercial em ordem alfabética', com == sorted(com, key=norm), com)
     corp = grupo(html, 'financeiro-menu')
-    t('E-mail e Assistente Claude em Gestão Corporativa', {'E-mail', 'Assistente Claude'} <= set(corp), corp)
+    t('E-mail e Assistente Claude em Gestão Corporativa', {'E-mail', 'Conf.IA'} <= set(corp), corp)
     t('Gestão Corporativa em ordem alfabética', corp == sorted(corp, key=norm), corp)
     corp_comum = grupo(cc.get('/users/profile/').content.decode(), 'financeiro-menu')
-    t('Assistente Claude continua só para SUPERADMIN', 'Assistente Claude' not in corp_comum and 'E-mail' in corp_comum, corp_comum)
+    t('Assistente Claude continua só para SUPERADMIN', 'Conf.IA' not in corp_comum and 'E-mail' in corp_comum, corp_comum)
 
     print('\n== FAVORITOS ==')
     t('o perfil tem a seção "Menu favorito"', 'Menu favorito' in html and 'id="favCatalogo"' in html)

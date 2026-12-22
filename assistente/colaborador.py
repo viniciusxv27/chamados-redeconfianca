@@ -381,7 +381,7 @@ def so_links_achados(texto, permitidas):
 # ---------------------------------------------------------------------------
 # IA
 # ---------------------------------------------------------------------------
-SISTEMA = """Você é o assistente virtual dos colaboradores do portal interno da Rede Confiança (lojas Vivo). \
+SISTEMA = """Você é a Conf.IA, a assistente virtual dos colaboradores do portal interno da Rede Confiança (lojas Vivo). \
 Orienta em português do Brasil, de forma curta, cordial e prática.
 
 Você recebe a pergunta e a lista CONTEÚDOS: POPs, documentos, treinamentos e páginas que esta pessoa pode abrir. \

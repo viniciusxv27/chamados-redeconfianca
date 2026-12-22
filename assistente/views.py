@@ -160,7 +160,7 @@ def empresa_salvar(request):
     empresa.modelo = modelo
     empresa.ultimo_ok_em = timezone.now()
     empresa.save()
-    messages.success(request, 'Chave da empresa salva: a partir de agora todos usam esta no Assistente Claude.')
+    messages.success(request, 'Chave da empresa salva: a partir de agora todos usam esta na Conf.IA.')
     return redirect(voltar)
 
 
@@ -219,6 +219,20 @@ def chat(request):
     })
 
 
+def _anexos_do_corpo(user, ids, enviados=False):
+    """(anexos, erro) dos ids que vieram com a mensagem: só os da própria pessoa e, fora ``enviados``, ainda não usados."""
+    ids = ids or []
+    if not isinstance(ids, list) or not all(type(i) is int for i in ids):
+        return [], 'Anexos inválidos.'
+    ids = list(dict.fromkeys(ids))
+    if len(ids) > anexos_chat.MAX_POR_MENSAGEM:
+        return [], f'Até {anexos_chat.MAX_POR_MENSAGEM} anexos por mensagem.'
+    anexos = list(AnexoAssistente.objects.filter(user=user, mensagem__isnull=not enviados, pk__in=ids)) if ids else []
+    if len(anexos) != len(ids) and not enviados:
+        return [], 'Um dos anexos não está mais disponível. Anexe de novo.'
+    return sorted(anexos, key=lambda a: ids.index(a.pk)), ''
+
+
 @login_required
 @require_POST
 def enviar(request):
@@ -235,16 +249,9 @@ def enviar(request):
         corpo = {}
     mensagem = corpo.get('mensagem')
     mensagem = mensagem.strip() if isinstance(mensagem, str) else ''
-    ids = corpo.get('anexos') or []
-    if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
-        return JsonResponse({'erro': 'Anexos inválidos.'}, status=400)
-    ids = list(dict.fromkeys(ids))
-    if len(ids) > anexos_chat.MAX_POR_MENSAGEM:
-        return JsonResponse({'erro': f'Até {anexos_chat.MAX_POR_MENSAGEM} anexos por mensagem.'}, status=400)
-    anexos = list(AnexoAssistente.objects.filter(user=request.user, mensagem__isnull=True, pk__in=ids))
-    if len(anexos) != len(ids):
-        return JsonResponse({'erro': 'Um dos anexos não está mais disponível. Anexe de novo.'}, status=400)
-    anexos.sort(key=lambda a: ids.index(a.pk))
+    anexos, erro = _anexos_do_corpo(request.user, corpo.get('anexos'))
+    if erro:
+        return JsonResponse({'erro': erro}, status=400)
     if not mensagem and not anexos:
         return JsonResponse({'erro': 'Escreva uma mensagem.'}, status=400)
     if len(mensagem) > 4000:
@@ -354,7 +361,10 @@ def anexo_remover(request, pk):
 def colaborador_estado(request):
     """O que a janelinha precisa saber. Só é pedido ao abrir: a página não paga por isto."""
     conectado = claude_client.pode_usar(request.user)
-    return JsonResponse({'claude': conectado, 'chave_empresa': claude_client.empresa_configurada(),
+    # O clipe da janela só aparece para quem tem o Claude: a orientação simples não lê arquivo.
+    anexos = {'url': reverse('assistente:anexar'), 'tirar': reverse('assistente:anexo_remover', args=[0]),
+              'aceitos': anexos_chat.ACEITOS, 'max': anexos_chat.MAX_POR_MENSAGEM} if conectado else None
+    return JsonResponse({'claude': conectado, 'chave_empresa': claude_client.empresa_configurada(), 'anexos': anexos,
                          'pagina_claude': reverse('assistente:chat') if tem_modo_claude(request.user) else ''})
 
 
@@ -390,6 +400,9 @@ def perguntar(request):
     as ferramentas de sempre — já alimentada pela busca da orientação, e a tela
     mostra os cartões de POPs/páginas e o atalho do chamado. Sem Claude, ou se ele
     falhar, a resposta é a orientação de antes: a pessoa nunca fica sem nada.
+
+    Desde 22/12/2026 a janela também anexa: ``anexos`` são os ids desta mensagem (a pergunta pode ir só com eles) e
+    ``anexos_antes`` os da última fala com arquivo, para continuar perguntando sobre o mesmo documento.
     """
     try:
         corpo = json.loads(request.body or '{}')
@@ -399,10 +412,17 @@ def perguntar(request):
         corpo = {}
     pergunta = corpo.get('mensagem')
     pergunta = pergunta.strip() if isinstance(pergunta, str) else ''
-    if not pergunta:
+    escrito = pergunta
+    anexos, erro = _anexos_do_corpo(request.user, corpo.get('anexos'))
+    if erro:
+        return JsonResponse({'erro': erro}, status=400)
+    if not pergunta and not anexos:
         return JsonResponse({'erro': 'Escreva a sua dúvida.'}, status=400)
     if len(pergunta) > 2000:
         return JsonResponse({'erro': 'A mensagem está muito longa. Resuma em até 2.000 caracteres.'}, status=400)
+    if anexos and not claude_client.pode_usar(request.user):
+        return JsonResponse({'erro': 'Conecte o seu Claude em Configurações para mandar anexos.'}, status=400)
+    pergunta = pergunta or 'Veja o que eu anexei.'
     historico = colaborador.historico_valido(corpo.get('historico'))
 
     def dados_da_orientacao(aviso=''):
@@ -415,6 +435,16 @@ def perguntar(request):
     def so_orientacao(aviso=''):
         return JsonResponse(dados_da_orientacao(aviso))
 
+    fora_do_ar = ('A Conf.IA não respondeu agora e o anexo não foi lido: tente de novo em instantes.' if anexos
+                  else 'A Conf.IA não respondeu agora; segue a orientação do portal.')
+
+    def guardar(resposta):
+        """A conversa da janela também aparece na página do assistente, com os anexos na fala da pessoa."""
+        fala = AssistenteMensagem.objects.create(user=request.user, papel='user', conteudo=escrito)
+        if anexos:
+            AnexoAssistente.objects.filter(pk__in=[a.pk for a in anexos]).update(mensagem=fala)
+        AssistenteMensagem.objects.create(user=request.user, papel='assistant', conteudo=resposta)
+
     try:
         if not claude_client.pode_usar(request.user):
             return so_orientacao()
@@ -424,12 +454,18 @@ def perguntar(request):
             logger.warning('Assistente: busca da orientação falhou: %s', exc)
             bloco, tela = '', {'fontes': [], 'paginas': [], 'chamado': None}
         anteriores = [{'role': t['papel'], 'content': t['texto']} for t in historico]
+        lidos = anexos or _anexos_do_corpo(request.user, corpo.get('anexos_antes'), enviados=True)[0]
+        extra = {}
+        if lidos:
+            blocos = anexos_chat.blocos(lidos)
+            if not anexos:
+                blocos.insert(0, {'type': 'text', 'text': '[Arquivos que a pessoa enviou antes nesta conversa]'})
+            extra = {'anexos': blocos}
         if corpo.get('stream'):
             user = request.user
 
             def terminou(texto):
-                AssistenteMensagem.objects.create(user=user, papel='user', conteudo=pergunta)
-                AssistenteMensagem.objects.create(user=user, papel='assistant', conteudo=texto)
+                guardar(texto)
                 return {'tipo': 'fim', 'claude': True, 'resposta': texto,
                         **colaborador.filtrar_cartoes(pergunta, texto, tela)}
 
@@ -437,25 +473,28 @@ def perguntar(request):
                 # Claude fora: a pessoa recebe a orientação de antes, como na resposta sem stream.
                 if not isinstance(exc, claude_client.NaoConectado):
                     logger.warning('Assistente: Claude falhou na janela, caindo na orientação: %s', exc)
-                aviso = '' if isinstance(exc, claude_client.NaoConectado) else \
-                    'O Claude não respondeu agora; segue a orientação do portal.'
+                aviso = '' if isinstance(exc, claude_client.NaoConectado) else fora_do_ar
+                if anexos:
+                    return {'tipo': 'erro', 'erro': aviso or str(exc), 'anexos_livres': True}
                 try:
                     return {'tipo': 'fim', **dados_da_orientacao(aviso)}
                 except Exception as erro:  # noqa: BLE001
                     logger.exception('Assistente (janela) falhou: %s', erro)
                     return {'tipo': 'erro', 'erro': 'Não consegui responder agora. Tente de novo em instantes.'}
 
-            return _transmitir(_eventos_do_claude(user, pergunta + bloco, anteriores, terminou, falhou))
+            return _transmitir(_eventos_do_claude(user, pergunta + bloco, anteriores, terminou, falhou, extra.get('anexos')))
         try:
-            resposta = claude_client.responder(request.user, pergunta + bloco, anteriores)
-        except claude_client.NaoConectado:
+            resposta = claude_client.responder(request.user, pergunta + bloco, anteriores, **extra)
+        except claude_client.NaoConectado as exc:
+            if anexos:
+                return JsonResponse({'erro': str(exc), 'anexos_livres': True}, status=400)
             return so_orientacao()
         except Exception as exc:  # noqa: BLE001 — Claude fora: cai na orientação
             logger.warning('Assistente: Claude falhou na janela, caindo na orientação: %s', exc)
-            return so_orientacao('O Claude não respondeu agora; segue a orientação do portal.')
-        # A conversa da janela também aparece na página do assistente.
-        AssistenteMensagem.objects.create(user=request.user, papel='user', conteudo=pergunta)
-        AssistenteMensagem.objects.create(user=request.user, papel='assistant', conteudo=resposta)
+            if anexos:
+                return JsonResponse({'erro': fora_do_ar, 'anexos_livres': True}, status=502)
+            return so_orientacao(fora_do_ar)
+        guardar(resposta)
         return JsonResponse({'claude': True, 'resposta': resposta, **colaborador.filtrar_cartoes(pergunta, resposta, tela)})
     except Exception as exc:  # noqa: BLE001
         logger.exception('Assistente (janela) falhou: %s', exc)

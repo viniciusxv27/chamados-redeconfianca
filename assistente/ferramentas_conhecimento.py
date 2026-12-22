@@ -97,7 +97,7 @@ TOOLS = {
     'conhecimento_rede': {
         'fn': _consultar,
         'description': (
-            'Conhecimento da Rede Confiança (Confi.IA): regras e orientações comerciais da Vivo (MD/mesmo documento, '
+            'Conhecimento da Rede Confiança: regras e orientações comerciais da Vivo (MD/mesmo documento, '
             'MN/mesmo número, upgrade, downgrade, migração, inversão, Vivo V, realta, fixa/fibra, reemissão, AMEND, '
             'MOTF, SVA, Pós Travel, PPL, Renova, contingência, SiTef/ZCAIXA020...), POPs, ICs e novidades do Conteúdos '
             'Vivo, materiais do Trade Marketing, treinamentos, casos e — só para a gestão — as regras internas de '

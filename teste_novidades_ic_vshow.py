@@ -154,5 +154,44 @@ t('a imagem do VShow mais antigo continua abrindo pelo endereço dela',
 h = cp.get('/assistente/novidades/').content.decode()
 t('na tela, um link para o site do VShow em cada bloco', h.count(f'href="{vr.URL_VSHOW}"') == 2, h.count(f'href="{vr.URL_VSHOW}"'))
 
+print('\n== carrossel: arte antiga sai ==')
+from datetime import date, timedelta  # noqa: E402
+
+HOJE = date.today()
+ROTA = 'https://www.conteudosvivo.com.br/_sys/portal/#/categoria/movel/post/'
+BannerConteudo.objects.all().delete()
+
+
+def materia(slug, titulo, dias, **k):
+    return ItemConteudo.objects.create(robo=vivo, chave=f'categoria/movel/post/{slug}', titulo=titulo, secao='Móvel', categoria='Móvel',
+                                       conteudo='Texto.', publicado_em=HOJE - timedelta(days=dias), extra={'imagem': 'zz/capa.jpg'}, **k)
+
+
+def arte(chave, slug):
+    return BannerConteudo.objects.create(robo=vivo, tipo=BannerConteudo.PRINCIPAL, chave=chave, titulo=f'{chave}.jpg',
+                                         link=ROTA + slug if slug else '', ordem=1, imagem=f'zz/{chave}.jpg')
+
+
+de, ate = HOJE - timedelta(days=20), HOJE - timedelta(days=2)
+nova = materia('zz-nova', 'Oferta nova da ZZ', 3)
+materia('zz-velha', 'Oferta velha da ZZ', 45)
+materia('zz-encerrada', 'Oferta encerrada da ZZ', 5, vigente=False)
+materia('zz-vencida', 'Oferta vencida da ZZ', 5, vigencia_fim=HOJE - timedelta(days=1))
+velha = arte('velha', 'zz-velha')
+for ch, slug in (('nova', 'zz-nova'), ('encerrada', 'zz-encerrada'), ('vencida', 'zz-vencida'), ('semdata', ''),
+                 ('periodo', f'promo-{de:%d%m%Y}-a-{ate:%d%m%Y}'), ('valendo', f'promo-{de:%d%m%Y}-a-{HOJE + timedelta(days=5):%d%m%Y}')):
+    arte(ch, slug)
+for nome, u in (('consultor', consultor), ('SUPERADMIN', chefe)):
+    vistos = {b.chave for b in vr.banners_para_tela(u, (BannerConteudo.PRINCIPAL,))}
+    t(f'ficam só a recente, a que está valendo e a sem data ({nome})', vistos == {'nova', 'valendo', 'semdata'}, vistos)
+t('a imagem antiga continua abrindo pelo endereço dela', [b.chave for b in vr.banners_para_tela(consultor, pk=velha.pk)] == ['velha'])
+materia('zz-dono', 'Ação de Natal ZZ - Proprietários', 2)
+materia('zz-loja', 'Ação de Natal ZZ - Parceiro Lojas', 1)
+topo = vr.banners_para_tela(chefe, (BannerConteudo.PRINCIPAL,))
+roda = [i.titulo for i in vr._carrossel(ItemConteudo.objects.filter(robo=vivo, chave__contains='/movel/'), topo)]
+t('matéria com mais de 30 dias não entra no carrossel', 'Oferta velha da ZZ' not in roda, roda)
+t('a que já é banner não se repete', nova.titulo not in roda, roda)
+t('o mesmo assunto para dois públicos aparece uma vez', sum('Natal ZZ' in x for x in roda) == 1, roda)
+
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

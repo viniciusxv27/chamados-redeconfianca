@@ -7,7 +7,7 @@
     <header class="cfi-topo mb-3">
         <div class="flex items-start justify-between gap-3 flex-wrap">
             <div class="min-w-0 relative" style="z-index: 1">
-                <p>{% if gestao %}{{ f.chave }} · versão {{ f.versao }}{% else %}Confi.IA · Conhecimento da Rede{% endif %}</p>
+                <p>{% if gestao %}{{ f.chave }} · versão {{ f.versao }}{% else %}Conf.IA · Conhecimento da Rede{% endif %}</p>
                 <h1 class="cfi-marca" style="font-size: 1.3rem">{{ f.titulo }}</h1>
             </div>
             <a href="{% url 'assistente:conhecimento' %}{% if gestao %}?aba=fichas{% endif %}" class="cfi-voltar"><i class="fas fa-arrow-left mr-1.5"></i>Voltar</a>

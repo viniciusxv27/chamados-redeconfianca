@@ -854,17 +854,6 @@
                             </a>
                         </li>
                         {% endif %}
-                        {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
-                        <li>
-                            <a href="{% url 'assistente:chat' %}" data-rota="{% url 'assistente:chat' %}"
-                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
-                                <i class="fas fa-robot text-violet-400 flex-shrink-0 w-5 text-center"></i>
-                                <span class="text-sm">Assistente Claude</span>
-                                <div class="tooltip-collapsed">Assistente Claude</div>
-                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-violet-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
-                            </a>
-                        </li>
-                        {% endif %}
                         {% if pode_ver_talentos %}
                         <li>
                             <a href="{% url 'curriculos:banco' %}" data-rota="{% url 'curriculos:banco' %}"
@@ -884,6 +873,17 @@
                                 <span class="text-sm">Cartões</span>
                                 <div class="tooltip-collapsed">Cartões</div>
                                 <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        {% endif %}
+                        {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
+                        <li>
+                            <a href="{% url 'assistente:chat' %}" data-rota="{% url 'assistente:chat' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 text-xs rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-robot text-violet-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm">Conf.IA</span>
+                                <div class="tooltip-collapsed">Conf.IA</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-violet-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
                             </a>
                         </li>
                         {% endif %}

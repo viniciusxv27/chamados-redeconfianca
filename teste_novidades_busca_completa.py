@@ -137,7 +137,7 @@ class Portal:
                               f'<a href="{BASE}#/its/post/fora-da-lista">a IT</a> e '
                               f'<a href="{BASE}#/se-liga/b">o se liga</a></p>'
                               + ''.join(f'<img src="https://cdn.fake/foto-{n}.png">' for n in range(5))),
-            mat('b', 'processos', conteudo='<p>B</p><img src="https://cdn.fake/foto-0.png">'),
+            mat('b', 'processos', conteudo='<p>B</p><img src="https://cdn.fake/foto-0.png">', dias=10),   # recente: o banner dela fica
             mat('fibra-proprietarios', 'fixa', 'Fibra nova - Proprietários', dias=1),
             mat('imovel', 'processos', 'Estoque', '<p>O acordo do proprietário do imóvel.</p>')]}
         self.fora = {'fora-da-lista': mat('fora-da-lista', 'its', conteudo=f'<a href="{BASE}#/its/post/neta">x</a>'),

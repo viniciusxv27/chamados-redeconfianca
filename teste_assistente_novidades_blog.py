@@ -194,7 +194,7 @@ t('no máximo 6', recentes.count('class="nv-recente') == 6, recentes.count('clas
 acaba = trecho(html, 'nvAcaba')
 t('"Acaba em breve" com a vigência que termina em até 7 dias', 'Tech Ofertas zz' in acaba
   and 'Ofertas zz de janeiro' not in acaba)
-t('caixa para perguntar ao Confi.IA', '/assistente/conhecimento/' in lateral and 'Confi.IA' in lateral)
+t('caixa para perguntar ao Conf.IA', '/assistente/conhecimento/' in lateral and 'Conf.IA' in lateral)
 t('o consultor sem acesso a Vendas não vê a Tabela de Preços', '/vendas/precos/' not in lateral)
 t('selos de tipo para filtrar', all(f'?tipo={k}' in lateral for k in ('NOVO', 'ATUALIZADO', 'FUTURO', 'ENCERRADO')))
 

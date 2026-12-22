@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Configurações · Confi.IA{% endblock %}
+{% block title %}Configurações · Conf.IA{% endblock %}
 
 {% block content %}
 {% include 'assistente/conhecimento/_estilo.html' %}
@@ -7,6 +7,21 @@
     {% include 'assistente/conhecimento/_topo.html' %}
     <p class="text-sm mb-3" style="color: var(--cfi-suave)">O robô lê o Conteúdos Vivo e o Trade Marketing nos horários abaixo, põe o conteúdo na busca do assistente e publica o que mudou em <a href="{% url 'assistente:novidades' %}" class="cfi-link">Novidades</a>. O que fala de remuneração da revenda (IC3, IC6, fator, extrato) e o que é para proprietários só o SUPERADMIN recebe.</p>
     <div class="space-y-4">
+        <section id="acervo" class="cfi-cartao p-4 text-sm" aria-labelledby="t-acervo">
+            <h2 id="t-acervo" class="font-bold"><i class="fas fa-file-pdf mr-1.5" style="color: var(--cfi-cor)"></i>Adicionar informações ao acervo</h2>
+            <p class="mt-1" style="color: var(--cfi-suave)">Suba o PDF e a Conf.IA passa a usar o conteúdo nas respostas na hora. Mandar de novo um arquivo com o mesmo nome atualiza o documento e guarda a versão anterior.</p>
+            <form method="post" enctype="multipart/form-data" action="{% url 'assistente:conhecimento_importar' %}" class="mt-3 grid sm:grid-cols-2 gap-3" data-acervo-form>
+                {% csrf_token %}<input type="hidden" name="voltar" value="config">
+                <label class="sm:col-span-2">PDF (também aceita Word, .txt e .md; até 60 MB cada)<input type="file" name="pacote" accept=".pdf,.docx,.txt,.md" multiple required class="kn-in"></label>
+                <label>Título<input name="titulo" maxlength="200" class="kn-in" placeholder="Opcional: sem título, vale o nome do arquivo"></label>
+                <label>Edição ou data<input name="edicao" maxlength="80" class="kn-in" placeholder="Ex.: dezembro/2026"></label>
+                <label>Quem pode receber na resposta<select name="quem" class="kn-in"><option value="TODOS">Todos, inclusive o consultor</option><option value="GESTAO">Só a gestão</option></select></label>
+                <div class="flex items-end"><button class="cfi-btn cfi-btn-forte"><i class="fas fa-upload"></i><span>Adicionar ao acervo</span></button></div>
+                <p class="sm:col-span-2 text-xs" style="color: var(--cfi-suave)">PDF que é só foto não tem texto para ler: o portal avisa. Documento de comissionamento, fator ou remuneração fica sempre só com a gestão.</p>
+            </form>
+            {% if enviados %}<ul class="mt-3 space-y-1">{% for fo in enviados %}<li><a href="{% url 'assistente:conhecimento_documento' fo.id %}" class="cfi-link">{{ fo.titulo }}</a> <span class="text-xs" style="color: var(--cfi-suave)">{{ fo.importada_em|date:"d/m/Y H:i" }} · {% if fo.tipo == VIVO_ABERTO %}todos{% else %}só a gestão{% endif %}</span></li>{% endfor %}</ul>
+            <p class="mt-2 text-xs"><a href="{% url 'assistente:conhecimento' %}?aba=fontes" class="cfi-link">Ver o acervo inteiro</a></p>{% endif %}
+        </section>
         {% include 'assistente/conhecimento/_robo.html' with p=vivo %}
         <section class="cfi-cartao p-4 text-sm" aria-labelledby="t-fichas">
             <h2 id="t-fichas" class="font-bold"><i class="fas fa-list-check mr-1.5" style="color: var(--cfi-cor)"></i>Fichas em revisão × Conteúdos Vivo</h2>
@@ -18,6 +33,11 @@
 </div>
 <script>
 (function () {
+    var envio = document.querySelector('[data-acervo-form]');
+    if (envio) envio.addEventListener('submit', function () {
+        var b = envio.querySelector('button');
+        b.disabled = true; b.querySelector('span').textContent = 'Lendo o documento…';
+    });
     var URL = "{% url 'assistente:conhecimento_config_situacao' %}", rodando = {{ vivo.rodando|yesno:"true,false" }} || {{ trade.rodando|yesno:"true,false" }};
     if (!window.fetch) return;
     function olhar() {

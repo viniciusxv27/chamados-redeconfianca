@@ -73,7 +73,7 @@ function ChatClaude() {
   return (
     <>
       <BarraDetalhe
-        titulo="Assistente Claude"
+        titulo="Conf.IA"
         direita={
           <View className="flex-row gap-2">
             {historico.length ? <BotaoIcone icone="create-outline" rotulo="Nova conversa" onPress={novaConversa} /> : null}
@@ -84,7 +84,7 @@ function ChatClaude() {
       />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={rolagem} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-          <Cabecalho titulo="Assistente Claude" texto="Pergunte sobre qualquer área do portal que você acessa, peça análises e documentos (Word, Excel) — e deixe ele cuidar da sua agenda e das suas reuniões." />
+          <Cabecalho titulo="Conf.IA" texto="Pergunte sobre qualquer área do portal que você acessa, peça análises e documentos (Word, Excel) — e deixe a Conf.IA cuidar da sua agenda e das suas reuniões." />
           {!podeUsar ? (
             <Cartao style={{ padding: 14, gap: 10, borderColor: estado.alerta, borderWidth: 1 }}>
               <Texto variante="corpo">Você ainda não conectou o seu Claude.</Texto>
@@ -149,7 +149,7 @@ function ChatColaborador() {
   return (
     <>
       <BarraDetalhe
-        titulo="Assistente"
+        titulo="Conf.IA"
         direita={
           <View className="flex-row gap-2">
             {turnos.length ? <BotaoIcone icone="create-outline" rotulo="Nova conversa" onPress={() => setTurnos([])} /> : null}
@@ -159,7 +159,7 @@ function ChatColaborador() {
       />
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={rolagem} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-          <Cabecalho titulo="Assistente" texto="Descreva a sua dúvida: o assistente mostra o passo a passo, os POPs e as páginas que você pode abrir e, se precisar, deixa um chamado pronto para você revisar e enviar." />
+          <Cabecalho titulo="Conf.IA" texto="Descreva a sua dúvida: a Conf.IA mostra o passo a passo, os POPs e as páginas que você pode abrir e, se precisar, deixa um chamado pronto para você revisar e enviar." />
           {turnos.length ? null : <Vazio sugestoes={['Como abro um chamado?', 'Onde vejo meu contracheque?', 'Como peço férias?']} aoEscolher={(s) => void perguntar(s)} />}
           {turnos.map((t, i) => (
             <View key={i} className="gap-2">
@@ -180,7 +180,7 @@ export default function Assistente() {
   if (isPending || !data) {
     return (
       <Tela>
-        <BarraDetalhe titulo="Assistente" />
+        <BarraDetalhe titulo="Conf.IA" />
         <View style={{ padding: 20 }}>{error ? <EstadoErro mensagem={mensagemDoErro(error)} aoTentar={() => void refetch()} /> : <EsqueletoLista quantos={3} />}</View>
       </Tela>
     );

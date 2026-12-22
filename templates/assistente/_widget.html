@@ -4,7 +4,7 @@ Botão flutuante do assistente, acima do chat de suporte. Vai em toda página lo
 então aqui não pode ter consulta nenhuma: o que depende do banco é pedido pelo
 static/js/rc-assistente.js quando a janela abre.
 {% endcomment %}
-<link rel="stylesheet" href="{% static 'css/rc-assistente.css' %}?v=20261203a">
+<link rel="stylesheet" href="{% static 'css/rc-assistente.css' %}?v=20261222a">
 <div id="rcAssist"
      data-uid="{{ user.pk }}"
      data-csrf="{{ csrf_token }}"
@@ -13,28 +13,31 @@ static/js/rc-assistente.js quando a janela abre.
      data-url-unica="{% url 'assistente:perguntar' %}"
      data-url-markdown="{% static 'js/rc-markdown.js' %}"
      data-robo="{% static 'img/assistente/robo.jpg' %}">
-    <button type="button" class="rca-fab" id="rcaFab" aria-label="Abrir o assistente" aria-expanded="false" aria-controls="rcaJanela" title="Assistente virtual">
+    <button type="button" class="rca-fab" id="rcaFab" aria-label="Abrir a Conf.IA" aria-expanded="false" aria-controls="rcaJanela" title="Conf.IA">
         <img src="{% static 'img/assistente/robo.jpg' %}" alt="" class="rca-robo" width="56" height="56" decoding="async">
     </button>
 
-    <section class="rca-janela" id="rcaJanela" role="dialog" aria-label="Assistente virtual" hidden>
+    <section class="rca-janela" id="rcaJanela" role="dialog" aria-label="Conf.IA" hidden>
         <header class="rca-topo">
             <span class="rca-topo-icone"><img src="{% static 'img/assistente/robo.jpg' %}" alt="" class="rca-robo" width="36" height="36" decoding="async"></span>
             <div class="rca-topo-texto">
-                <strong>Assistente</strong>
+                <strong>Conf.IA</strong>
                 <small id="rcaSubtitulo">Dúvidas, POPs e páginas</small>
             </div>
-            <a class="rca-topo-botao" id="rcaPagina" href="#" title="Abrir a página do Assistente Claude" aria-label="Abrir a página do Assistente Claude" hidden><i class="fas fa-up-right-from-square" aria-hidden="true"></i></a>
+            <a class="rca-topo-botao" id="rcaPagina" href="#" title="Abrir a página da Conf.IA" aria-label="Abrir a página da Conf.IA" hidden><i class="fas fa-up-right-from-square" aria-hidden="true"></i></a>
             <button type="button" class="rca-topo-botao" id="rcaLimpar" title="Limpar a conversa" aria-label="Limpar a conversa"><i class="fas fa-eraser" aria-hidden="true"></i></button>
-            <button type="button" class="rca-topo-botao" id="rcaFechar" title="Fechar" aria-label="Fechar o assistente"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+            <button type="button" class="rca-topo-botao" id="rcaFechar" title="Fechar" aria-label="Fechar a Conf.IA"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </header>
 
         <div class="rca-msgs" id="rcaMsgs" aria-live="polite"></div>
 
+        <div class="rca-anexos" id="rcaAnexos" aria-live="polite" hidden></div>
         <form class="rca-entrada" id="rcaForm">
+            <button type="button" class="rca-clipe" id="rcaClipe" aria-label="Anexar imagem, vídeo ou documento" title="Anexar imagem, vídeo ou documento" hidden><i class="fas fa-paperclip" aria-hidden="true"></i></button>
+            <input type="file" id="rcaArquivo" multiple hidden>
             <textarea id="rcaTexto" rows="1" maxlength="2000" placeholder="Escreva a sua dúvida..." aria-label="Escreva a sua dúvida"></textarea>
             <button type="submit" id="rcaEnviar" aria-label="Enviar" title="Enviar"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
         </form>
     </section>
 </div>
-<script src="{% static 'js/rc-assistente.js' %}?v=20261130a" defer></script>
+<script src="{% static 'js/rc-assistente.js' %}?v=20261222a" defer></script>
