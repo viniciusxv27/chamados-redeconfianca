@@ -299,7 +299,7 @@ t('a novidade some para os outros', not rc.novidades_visiveis(consultor).filter(
 
 print('\n== banners ==')
 h = cp.get('/assistente/novidades/').content.decode()
-t('as duas imagens do VShow levam ao site do VShow', h.count('href="https://vshow.terra.com.br/" target="_blank"') == 2)
+t('a imagem do VShow (só a mais recente, desde 22/12/2026) leva ao site do VShow', h.count('href="https://vshow.terra.com.br/" target="_blank"') == 1)
 t('Vivo em Pauta de outro assunto continua na matéria', h.count(f'/conteudo/{pega("a").pk}/"') >= 1)
 t('nada leva ao vídeo que não abre', '.m3u8' not in h)
 t('banner sem www ganha www', 'https://www.conteudosvivo.com.br/_sys/portal/#/se-liga/sumida' in h

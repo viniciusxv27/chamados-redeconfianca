@@ -1087,8 +1087,9 @@ def _e_restrito(d):
     """Só do SUPERADMIN: o que fala de remuneração e o que é para proprietários (título, seção ou endereço: o portal marca
     "... - Proprietários"). "Proprietário" só no texto ou no resumo não conta (ali é o dono do imóvel, do aparelho, da
     empresa), nem nas tags (a matéria que serve a todos os públicos lista todos)."""
-    from .conhecimento import fala_de_proprietarios, termos_restritos
-    if fala_de_proprietarios(d.get('titulo'), d.get('secao'), d.get('categoria'), d.get('chave')):
+    from .conhecimento import fala_de_ic_do_dono, fala_de_proprietarios, termos_restritos
+    onde = (d.get('titulo'), d.get('secao'), d.get('categoria'), d.get('chave'))
+    if fala_de_proprietarios(*onde) or fala_de_ic_do_dono(*onde):
         return True
     alvo = f'{d.get("titulo", "")} {d.get("resumo", "")} {d.get("categoria", "")}'
     return (d.get('secao') in SECOES_RESTRITAS or bool(termos_restritos(alvo))

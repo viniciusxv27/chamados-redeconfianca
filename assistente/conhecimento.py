@@ -84,6 +84,18 @@ def fala_de_proprietarios(*textos):
     return bool(_PROPRIETARIOS.search(normalizar(' '.join(str(x or '') for x in textos))))
 
 
+# O IC que é do dono da revenda (22/12/2026): as Políticas Comerciais (IC1 de Serviços, IC2 de Produtos) trazem a
+# mecânica da margem e da remuneração do contrato de distribuição; Bonificações e Campanhas (IC6, e a "IC5 –
+# Bonificações") e o Multiplicador de Qualidade (IC3, o fator). Pelo título, seção, categoria ou endereço — o IC
+# operacional (IC5 Procedimentos, IC4 Manual) e os lançamentos da seção IC1 continuam para todos.
+_IC_DO_DONO = re.compile(r'politicas? comercia(l|is)|bonificac|multiplicador')
+
+
+def fala_de_ic_do_dono(*textos):
+    """O título, a seção, a categoria... é de IC de fator ou remuneração."""
+    return bool(_IC_DO_DONO.search(normalizar(' '.join(str(x or '') for x in textos)).replace('-', ' ')))
+
+
 def pergunta_restrita(pergunta):
     """A pergunta é sobre fator, remuneração da revenda ou extrato."""
     return bool(_PERGUNTA_RESTRITA.search(normalizar(pergunta or '')))

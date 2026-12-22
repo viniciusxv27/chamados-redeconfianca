@@ -265,16 +265,23 @@ def banners_para_tela(user, tipos=None, pk=None):
     banners = list(qs.order_by('tipo', 'ordem', 'pk')[:30])
     slugs = {x for x in (_slug_da_rota(b.link) for b in banners) if x}
     itens = _itens_por_slug(ItemConteudo.objects.filter(robo__fonte=rc.VIVO), slugs)
-    inteiro, saida = con.e_superadmin(user), []
+    inteiro, saida, com_vshow = con.e_superadmin(user), [], set()
     for b in banners:
         slug = _slug_da_rota(b.link)
         item = itens.get(slug)
         b.restrita = bool(item and item.restrito) or bool(con._RESTRITO.search(con.normalizar(
-            f'{b.titulo} {slug.replace("-", " ")}'))) or con.fala_de_proprietarios(b.titulo, slug)
+            f'{b.titulo} {slug.replace("-", " ")}'))) or con.fala_de_proprietarios(b.titulo, slug) \
+            or con.fala_de_ic_do_dono(b.titulo, slug)
         if b.restrita and not inteiro:
             continue
         b.url_imagem = reverse('assistente:novidade_banner', args=[b.pk])
         vshow = _e_vshow(b)
+        # O portal deixa no ar as imagens dos episódios antigos do VShow: em cada bloco fica só a primeira, que é a do
+        # mais recente (22/12/2026). Pedida pelo endereço (pk), a imagem de qualquer uma continua abrindo.
+        if vshow and pk is None:
+            if b.tipo in com_vshow:
+                continue
+            com_vshow.add(b.tipo)
         # sem "www" o certificado do portal não vale e o navegador barra a página
         fora = URL_VSHOW if vshow else re.sub(r'^https?://conteudosvivo\.com\.br', 'https://www.conteudosvivo.com.br', b.link)
         b.destino = reverse('assistente:conteudo', args=[item.pk]) if item and not vshow else fora
