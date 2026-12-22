@@ -309,7 +309,14 @@ def cel(tb, nome, coluna):
 
 
 resumidos = [u for u in urls if re.search(r'R\$ [\d.,]+ (mil|mi)\b', ca.get(u).content.decode())]
-t('valor por extenso em todas as telas (nunca "R$ 20 mil")', not resumidos and ui.brl(20000) == 'R$ 20.000', resumidos[:3])
+t('valor por extenso em todas as telas (nunca "R$ 20 mil")', not resumidos and ui.brl(20000) == 'R$ 20.000,00', resumidos[:3])
+sem_centavos = {u: x[:3] for u in urls if (x := re.findall(r'R\$ -?[\d.]+(?![\d.]*,\d\d)', ca.get(u).content.decode()))}
+t('todo valor em R$ mostra os centavos, em todas as telas', not sem_centavos and ui.brl(1234.5) == 'R$ 1.234,50'
+  and ui.brl(0) == 'R$ 0,00' and ui.val('movel', 1000) == 'R$ 1.000,00' and ui.val('fixa', 1000) == '1.000', list(sem_centavos.items())[:3])
+graf = ui.svg_linhas('Receita', ['nov/26', 'dez/26'], [('Seguro', [10, 3144.4]), ('SVA', [20, 3142.35]), ('Móvel', [30, 24427.53])])
+alturas = sorted(float(y) for y in re.findall(r'y="([\d.]+)" text-anchor="end" class="rot"', str(graf['svg'])))
+t('gráfico: valores próximos no fim das linhas não ficam um em cima do outro',
+  len(alturas) == 3 and all(b - a >= 13.9 for a, b in zip(alturas, alturas[1:])), alturas)
 html = ca.get(f'/vendas/painel/resultados/?data={REF}').content.decode()
 t('filtros sempre à vista, sem "Mais filtros"', 'Mais filtros' not in html and 'pn-mais-filtros' not in html
   and all(f'name="{n}"' in html for n in ('data', 'coord', 'loja', 'cn')))
@@ -362,7 +369,7 @@ t('Matinal da rede compara lojas; com a loja escolhida, os CNs dela',
   and 'VERA VENDEDORA' in str(tab(loja_m, '1 ·')['linhas']))
 html = ca.get(f'/vendas/painel/matinal/?data={REF}').content.decode()
 t('Matinal tem o filtro de loja', 'name="loja"' in html)
-t('Matinal: o D-1 é o dia anterior (140 vendidos em 08/12)', cel(tab(loja_m, 'Como está'), 'Móvel', 'Vendido no D-1')['v'] == 'R$ 140',
+t('Matinal: o D-1 é o dia anterior (140 vendidos em 08/12)', cel(tab(loja_m, 'Como está'), 'Móvel', 'Vendido no D-1')['v'] == 'R$ 140,00',
   cel(tab(loja_m, 'Como está'), 'Móvel', 'Vendido no D-1'))
 
 # Zerados D-1
@@ -408,8 +415,8 @@ Fibra.objects.filter(pk=fib.pk).update(status='cancelado')
 ind.tocar()
 tb = tab(blocos_de('detalhado-fixas', 'loja'), 'Detalhado Fixas')
 t('cancelada no Fibras: quantidade e receita aparecem', cel(tb, 'ZZ PAINEL', 'Canceladas')['v'] == '1'
-  and cel(tb, 'ZZ PAINEL', 'Receita cancelada')['v'] == 'R$ 100')
-t('e o total de altas e a receita não mudam', cel(tb, 'ZZ PAINEL', 'Total altas')['v'] == '1' and cel(tb, 'ZZ PAINEL', 'Receita')['v'] == 'R$ 100')
+  and cel(tb, 'ZZ PAINEL', 'Receita cancelada')['v'] == 'R$ 100,00')
+t('e o total de altas e a receita não mudam', cel(tb, 'ZZ PAINEL', 'Total altas')['v'] == '1' and cel(tb, 'ZZ PAINEL', 'Receita')['v'] == 'R$ 100,00')
 
 # Novatos (18/12/2026): a meta é a proporção do Quadro de HC (MetaProporcional), não o percentual da divisão
 User.objects.filter(pk=vend.pk).update(admission_date=date(2026, 11, 20))

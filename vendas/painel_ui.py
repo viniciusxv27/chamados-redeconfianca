@@ -4,7 +4,7 @@ Cada página monta uma lista de blocos (dicts) e o template ``vendas/painel/_blo
 pelo ``tipo``: kpis, pilares, minis, tabela, podio, svg, barras, donuts, aviso, texto, grade, secao…
 Bloco que o app ainda não conhece leva em ``app`` os blocos equivalentes (``api_mobile/modulos/vendas_resultado``).
 
-15/12/2026: valor sempre por extenso (R$ 20.000, nunca "R$ 20 mil") e célula sem conta possível mostra "-".
+22/12/2026: valor em R$ sempre por extenso e com os centavos (R$ 20.000,00, nunca "R$ 20 mil") e célula sem conta possível mostra "-".
 """
 from html import escape
 
@@ -21,7 +21,7 @@ def _milhar(v, casas=0):
     return txt.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
-def brl(v, casas=0):
+def brl(v, casas=2):
     if v is None:
         return '—'
     return ('-' if v < 0 else '') + 'R$ ' + _milhar(abs(v), casas)
@@ -86,14 +86,26 @@ def V(v):
     return C(var(v), 'sobe' if v > 0 else ('desce' if v < 0 else 'igual'))
 
 
+# Colunas que levam R$ com centavos ("R$ 4.470.000,00") e as que só levam porcentagem.
+_COL_VALOR = ('Real', 'Meta do', 'Meta até', 'Meta mês', 'Falta', 'Vend', 'Projeção', 'Receita', 'Ticket')
+
+
+def _peso(rot):
+    """Quanto da largura a coluna de número leva: porcentagem é curta; R$ com centavos é comprido."""
+    if '%' in rot or rot.startswith('Ating'):
+        return .76
+    return 1.08 if rot.startswith(_COL_VALOR) else 1
+
+
 def _larguras(cols):
-    """% de cada coluna: as de número iguais entre si (o mesmo pilar cai no mesmo lugar em qualquer tabela)."""
+    """% de cada coluna, só pelo título dela (o mesmo pilar cai no mesmo lugar em qualquer tabela)."""
     n_num = sum(1 for c in cols if c[1] != 'txt')
     n_txt = len(cols) - n_num - 1
-    num_l = min(11.0, (82.0 if n_num > 9 and not n_txt else 74.0) / n_num) if n_num else 0
+    num_l = min(17.0, (84.0 if n_num > 9 and not n_txt else 74.0) / n_num) if n_num else 0
     txt_l = min(16.0, (100 - num_l * n_num) / (n_txt + 1)) if n_txt > 0 else 0
-    return [round(100 - num_l * n_num - txt_l * n_txt, 2) if i == 0 else round(num_l if c[1] != 'txt' else txt_l, 2)
-            for i, c in enumerate(cols)]
+    peso = sum(_peso(c[0]) for c in cols if c[1] != 'txt') / n_num if n_num else 1
+    return [round(100 - num_l * n_num - txt_l * n_txt, 2) if i == 0
+            else round(num_l * _peso(c[0]) / peso if c[1] != 'txt' else txt_l, 2) for i, c in enumerate(cols)]
 
 
 def tabela(titulo, cols, linhas, total=None, sub='', vazio='Nada para mostrar com estes filtros.', larga=False, id='',
@@ -181,7 +193,7 @@ def texto(titulo, grupos):
 
 def svg_linhas(titulo, rotulos, series, fmt=brl, tendencia=True, sub=''):
     """Gráfico de linhas (mês a mês). series: [(nome, [valores])]."""
-    w, h, pe, pd, pt, pb = 760, 260, 92, 20, 20, 40   # 92: cabe "R$ 2.200.906" no eixo
+    w, h, pe, pd, pt, pb = 760, 260, 112, 20, 20, 40   # 112: cabe "R$ 2.200.906,00" no eixo
     todos = [v for _n, vs in series for v in vs if v is not None]
     if not rotulos or not todos:
         return aviso(titulo, 'Sem vendas no período escolhido.')
@@ -203,13 +215,21 @@ def svg_linhas(titulo, rotulos, series, fmt=brl, tendencia=True, sub=''):
     for si, (nome, vs) in enumerate(series):
         corl = CORES[si % len(CORES)]
         pts = ' '.join(f'{x(i):.1f},{y(v):.1f}' for i, v in enumerate(vs))
-        partes.append(f'<polyline points="{pts}" fill="none" stroke="{corl}" stroke-width="2.5"/>')
+        if len(vs) > 1:
+            partes.append(f'<polygon class="area" points="{x(0):.1f},{y(0):.1f} {pts} {x(len(vs) - 1):.1f},{y(0):.1f}" fill="{corl}" opacity=".12"/>')
+        partes.append(f'<polyline class="linha" pathLength="1" points="{pts}" fill="none" stroke="{corl}" stroke-width="2.5"/>')
         for i, v in enumerate(vs):
-            partes.append(f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="3.5" fill="{corl}"><title>{escape(nome)} · '
-                          f'{escape(rotulos[i])}: {escape(fmt(v))}</title></circle>')
-        if vs:
-            partes.append(f'<text x="{x(n - 1) - 4:.1f}" y="{y(vs[-1]) - 8:.1f}" text-anchor="end" class="rot" '
-                          f'fill="{corl}">{escape(fmt(vs[-1]))}</text>')
+            # o <g> é a dica da tela (bi.js); o app lê o <title> do ponto (api_mobile/modulos/vendas_resultado.py)
+            partes.append(f'<g data-bi-dica="{escape(nome)} · {escape(rotulos[i])}|{escape(fmt(v))}|">'
+                          f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="3.5" fill="{corl}"><title>{escape(nome)} · '
+                          f'{escape(rotulos[i])}: {escape(fmt(v))}</title></circle></g>')
+    # O valor do último ponto de cada linha: valores próximos se afastam para um não ficar em cima do outro.
+    piso = h - pb + 14
+    for y_ant, si in sorted(((y(vs[-1]) - 8, si) for si, (_n, vs) in enumerate(series) if vs), reverse=True):
+        ry = min(y_ant, piso - 14)
+        piso = ry
+        partes.append(f'<text x="{x(n - 1) - 4:.1f}" y="{ry:.1f}" text-anchor="end" class="rot" '
+                      f'fill="{CORES[si % len(CORES)]}">{escape(fmt(series[si][1][-1]))}</text>')
     if tendencia and n >= 2:
         tot = [sum((vs[i] or 0) for _n, vs in series) for i in range(n)] if len(series) > 1 else series[0][1]
         mx = (n - 1) / 2

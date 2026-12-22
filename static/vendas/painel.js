@@ -26,12 +26,12 @@
   function contar(el, de) {
     if (calmo || el.dataset.contando) return;
     const final = el.textContent, p = partes(final);
-    if (!p || (de === undefined && p.n === 0)) return;
+    if (!p || (de === undefined && p.n === 0) || /^[a-zç]{3}\/\d\d/i.test(final)) return;   // "out/26 a dez/26" é período, não conta
     const inicio = de === undefined ? 0 : de, dur = 1100, t0 = performance.now();
     const fmt = v => p.antes + v.toLocaleString("pt-BR", { minimumFractionDigits: p.casas, maximumFractionDigits: p.casas }) + p.depois;
     el.dataset.contando = "1";
     const passo = agora => {
-      const k = Math.min(1, (agora - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      const k = Math.max(0, Math.min(1, (agora - t0) / dur)), e = 1 - Math.pow(1 - k, 3);   // o 1º quadro pode vir antes de t0
       if (k < 1) { el.textContent = fmt(inicio + (p.n - inicio) * e); requestAnimationFrame(passo); }
       else { el.textContent = final; delete el.dataset.contando; }
     };

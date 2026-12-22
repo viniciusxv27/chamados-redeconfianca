@@ -1,18 +1,18 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Painel Diário · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=10"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=2">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=10"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=3">{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_moldura %}bi-moldura{% endblock %}
 {% block vd_topo %}{% endblock %}
 {% block vd_conteudo %}
 {% comment %}
-22/12/2026: sem os menus de cima (o do módulo e o das páginas). O Início é a capa de um BI, em fundo escuro
-(painel/_inicio.html); nas outras páginas fica a faixa com o título, o botão "Páginas" e os filtros, e o relatório embaixo.
+22/12/2026: sem os menus de cima (o do módulo e o das páginas). O Início é a capa de um BI (painel/_inicio.html) e as outras
+páginas têm a mesma identidade: fundo, título, vidro, quadradinho do visual e animações. O tema claro é claro; o escuro é o noturno.
 {% endcomment %}
 <div class="pn pbi bi {% if pagina == 'home' %}bi-capa{% endif %}" id="pnApp" data-intervalo="60">
   <header class="bi-topo">
-    {% if pagina != 'home' %}<a class="bi-volta" href="{% url 'vendas:painel' %}{{ query_base }}" aria-label="Voltar para o início do painel" title="Início do painel"><i class="fas fa-arrow-left"></i></a>{% endif %}
+    {% if pagina != 'home' %}<a class="bi-volta" href="{% url 'vendas:painel' %}{{ query_base }}" aria-label="Voltar para o início do painel" title="Início do painel"><i class="fas fa-arrow-left"></i></a><span class="bi-pg-ic" aria-hidden="true"><i class="fas {{ pagina_ic }}"></i></span>{% endif %}
     <div class="bi-topo-tit"><small>{% if pagina == 'home' %}Rede Confiança · {% else %}Painel Diário · {% endif %}<span class="pn-mes">{% if de %}{{ quando }}{% else %}{{ ref|date:"F"|lower }} de {{ ref|date:"Y" }}{% endif %}</span></small>
       <h1>{{ titulo }}</h1>{% if descricao %}<p>{{ descricao }}</p>{% endif %}</div>
     <div class="bi-topo-dir">
@@ -50,4 +50,4 @@
   </div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=6"></script><script src="{% static 'vendas/bi.js' %}?v=2"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=7"></script><script src="{% static 'vendas/bi.js' %}?v=3"></script>{% endblock %}

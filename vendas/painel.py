@@ -739,7 +739,7 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
     com_loja = lojas_de is not None
     tb['larg'] = ([6, 22, 13] if com_loja else [6, 28]) + [8] * 8 + ([7] if com_loja else [10])
     if posicoes is not None:
-        tb['larg'] = [5, 22] + [7] * 8 + [8, 9]
+        tb['larg'] = [5, 20] + [7] * 8 + [8, 11]
     return tb
 
 

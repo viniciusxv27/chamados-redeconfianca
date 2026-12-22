@@ -193,7 +193,7 @@ def painel(request, pagina='home'):
         'quando': f'{de:%d/%m/%Y} a {ref:%d/%m/%Y}' if de else '',
         'descricao': (pn.DESCRICAO.get(pagina) if pagina != 'home'
                       else 'O resumo do mês num olhar só. Clique numa página abaixo para ver o detalhe.'),
-        'aba': 'painel', 'pagina': pagina, 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
+        'aba': 'painel', 'pagina': pagina, 'pagina_ic': pn.PAGINAS.get(pagina, ('', ''))[1], 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
         'secoes': secoes, 'blocos': blocos, 'papel': papel, 'base_rotulo': _base.rotulo(), 'extras': extras, 'ref': ref, 'hoje': hoje,
         'visoes': [{'k': k, 'rot': r, 'ativo': k == visao, 'href': link(visao=k, ver='')} for k, r in visoes],
         'vers': [{'k': k, 'rot': r, 'ativo': k == ver, 'href': link(ver=k)} for k, r in vers],

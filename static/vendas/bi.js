@@ -8,6 +8,8 @@
   dica.className = "bi-dica";
   document.body.append(dica);
   function mostrar(el, x, y) {
+    const nativo = el.querySelector("title");   // o ponto do gráfico já tem a dica do navegador: fica só a nossa
+    if (nativo) nativo.remove();
     const [cab, val, sub] = el.dataset.biDica.split("|"), b = document.createElement("b"), s = document.createElement("span");
     b.textContent = val;
     s.textContent = sub;
