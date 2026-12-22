@@ -5,7 +5,7 @@
 {% include 'assistente/conhecimento/_estilo.html' %}
 <div class="cfi max-w-5xl mx-auto px-3 sm:px-4 py-4">
     {% include 'assistente/conhecimento/_topo.html' %}
-    <p class="text-sm mb-3" style="color: var(--cfi-suave)">O robô lê o Conteúdos Vivo e o Trade Marketing nos horários abaixo, põe o conteúdo na busca do assistente e publica o que mudou em <a href="{% url 'assistente:novidades' %}" class="cfi-link">Novidades</a>. O que fala de remuneração da revenda (IC3, IC6, fator, extrato) só o SUPERADMIN recebe.</p>
+    <p class="text-sm mb-3" style="color: var(--cfi-suave)">O robô lê o Conteúdos Vivo e o Trade Marketing nos horários abaixo, põe o conteúdo na busca do assistente e publica o que mudou em <a href="{% url 'assistente:novidades' %}" class="cfi-link">Novidades</a>. O que fala de remuneração da revenda (IC3, IC6, fator, extrato) e o que é para proprietários só o SUPERADMIN recebe.</p>
     <div class="space-y-4">
         {% include 'assistente/conhecimento/_robo.html' with p=vivo %}
         <section class="cfi-cartao p-4 text-sm" aria-labelledby="t-fichas">

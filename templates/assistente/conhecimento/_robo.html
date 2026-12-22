@@ -32,6 +32,7 @@
 
     <div class="flex flex-wrap gap-2 mt-4">
         <form method="post">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><button name="acao" value="varrer" class="cfi-btn cfi-btn-forte" {% if r.fonte == 'CONTEUDOS_VIVO' and not r.tem_senha %}disabled title="Configure login e senha antes"{% endif %}><i class="fas fa-satellite-dish"></i>Fazer varredura</button></form>
+        {% if r.fonte == 'CONTEUDOS_VIVO' %}<form method="post" onsubmit="return confirm('Buscar todo o Conteúdos Vivo agora? Lê todas as matérias e baixa de novo as fotos e os anexos. Leva vários minutos e roda sozinho.')">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><button name="acao" value="varrer_tudo" class="cfi-btn cfi-btn-forte" {% if not r.tem_senha %}disabled title="Configure login e senha antes"{% endif %}><i class="fas fa-cloud-arrow-down"></i>Buscar todo o Conteúdos Vivo</button></form>{% endif %}
         <form method="post">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><button name="acao" value="testar" class="cfi-btn"><i class="fas fa-plug-circle-check"></i>Testar acesso</button></form>
         <form method="post">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}">{% if r.ativo %}<button name="acao" value="pausar" class="cfi-btn"><i class="fas fa-pause"></i>Pausar agenda</button>{% else %}<button name="acao" value="retomar" class="cfi-btn"><i class="fas fa-play"></i>Retomar agenda</button>{% endif %}</form>
         {% if r.fonte == 'CONTEUDOS_VIVO' %}<form method="post" onsubmit="return confirm('Apagar a senha guardada? O Conteúdos Vivo deixa de ser lido até alguém digitar de novo.')">{% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><button name="acao" value="revogar" class="cfi-btn" {% if not r.tem_senha %}disabled{% endif %}><i class="fas fa-user-lock"></i>Revogar acesso</button></form>{% endif %}
@@ -40,10 +41,11 @@
     <details class="mt-4" {% if r.fonte == 'CONTEUDOS_VIVO' and not r.tem_senha %}open{% endif %}>
         <summary class="cursor-pointer font-semibold text-sm"><i class="fas fa-sliders mr-1.5"></i>Acesso e horários</summary>
         <form method="post" class="grid sm:grid-cols-2 gap-3 mt-3 text-sm" autocomplete="off">
-            {% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><input type="hidden" name="acao" value="salvar">
+            {% csrf_token %}<input type="hidden" name="fonte" value="{{ r.fonte }}"><input type="hidden" name="acao" value="salvar"><button hidden tabindex="-1" aria-hidden="true"></button>{% comment %}Enter num campo só salva: sem este botão, dispararia o primeiro da tela (a busca completa).{% endcomment %}
             <label class="sm:col-span-2">Endereço{% if r.fonte == 'CONTEUDOS_VIVO' %} de login{% endif %}<input name="url" value="{{ r.url }}" required class="kn-in" inputmode="url"></label>
             {% if r.fonte == 'CONTEUDOS_VIVO' %}
-            <label>Canal<select name="canal" class="kn-in">{% for k, rot in CANAIS %}<option value="{{ k }}" {% if r.canal == k %}selected{% endif %}>{{ rot }} ({{ k }})</option>{% endfor %}</select></label>
+            <div><label>Canal<select name="canal" class="kn-in">{% for k, rot in CANAIS %}<option value="{{ k }}" {% if r.canal == k %}selected{% endif %}>{{ rot }} ({{ k }})</option>{% endfor %}</select></label>
+                <button name="acao" value="salvar_tudo" class="cfi-btn mt-2" onclick="return confirm('Salvar e buscar todo o Conteúdos Vivo neste canal? Lê todas as matérias e baixa de novo as fotos e os anexos. Leva vários minutos e roda sozinho.')"><i class="fas fa-cloud-arrow-down"></i>Buscar todo o Conteúdos Vivo</button></div>
             <label>UF<input name="uf" value="{{ r.uf }}" maxlength="2" required class="kn-in" style="text-transform: uppercase"></label>
             <label>Login<input name="login" value="{{ r.login }}" class="kn-in" autocomplete="off" spellcheck="false"></label>
             <label>Senha<input type="password" name="senha" class="kn-in" autocomplete="new-password" placeholder="{% if r.tem_senha %}Senha guardada (em branco mantém){% else %}Digite a senha do Conteúdos Vivo{% endif %}"></label>

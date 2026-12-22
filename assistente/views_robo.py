@@ -105,7 +105,7 @@ def novidades_para_tela(user, novidades):
 
 
 def itens_visiveis(user):
-    """Os conteúdos que esta pessoa pode abrir (o que fala de remuneração só para o SUPERADMIN)."""
+    """Os conteúdos que esta pessoa pode abrir (o que fala de remuneração ou é para proprietários só para o SUPERADMIN)."""
     qs = ItemConteudo.objects.select_related('robo')
     return qs if con.e_superadmin(user) else qs.filter(restrito=False)
 
@@ -179,17 +179,20 @@ def configuracoes(request):
             raise Http404
         r = rc.robo(fonte)
         acao = request.POST.get('acao')
-        if acao == 'salvar':
+        if acao in ('salvar', 'salvar_tudo'):
             erros = rc.guardar(r, request.POST, request.user)
             for e in erros:
                 messages.error(request, e)
             if not erros:
                 messages.success(request, f'Configuração do {r.get_fonte_display()} salva.')
+                if acao == 'salvar_tudo':
+                    varredura, aviso = rc.pedir_varredura(fonte, request.user, tudo=True)
+                    (messages.success if varredura else messages.warning)(request, aviso)
         elif acao == 'testar':
             certo, detalhe = rc.testar_acesso(r)
             (messages.success if certo else messages.error)(request, detalhe)
-        elif acao == 'varrer':
-            varredura, aviso = rc.pedir_varredura(fonte, request.user)
+        elif acao in ('varrer', 'varrer_tudo'):
+            varredura, aviso = rc.pedir_varredura(fonte, request.user, tudo=acao == 'varrer_tudo')
             (messages.success if varredura else messages.warning)(request, aviso)
         elif acao in ('pausar', 'retomar'):
             rc.mudar_agenda(r, acao == 'retomar', request.user)
@@ -224,9 +227,31 @@ def _secoes(base):
             for secao, n in contagem if secao]
 
 
+URL_VSHOW = 'https://vshow.terra.com.br/'
+
+
+def _e_vshow(banner):
+    """Imagem do VShow: a rota #/categoria/vshow/... ou, no Vivo em Pauta, o vídeo ao vivo (stream .m3u8, que o navegador
+    não toca)."""
+    link = (banner.link or '').lower()
+    return 'vshow' in f'{link} {banner.titulo}'.lower() or (
+        banner.tipo == BannerConteudo.PAUTA and ('stream.mux.com' in link or '.m3u8' in link))
+
+
 def _slug_da_rota(link):
-    rota = esp._ROTA_MATERIA.search(link or '')
-    return rota.group(1).split('/post/', 1)[1] if rota else ''
+    return rc.rota_do_link(link)[1]
+
+
+def _itens_por_slug(qs, slugs):
+    """{slug: conteúdo}. O portal abre a mesma matéria por mais de uma categoria: vale o fim da rota."""
+    filtro, itens = Q(), {}
+    for slug in slugs:
+        filtro |= Q(chave__endswith=f'/post/{slug}')
+    if slugs:
+        # select_related(None): "robo" adiado pelo only() e seguido pelo select_related juntos dão FieldError
+        for i in qs.filter(filtro).select_related(None).only('id', 'chave', 'restrito').order_by('pk'):
+            itens.setdefault(i.chave.rsplit('/post/', 1)[-1], i)
+    return itens
 
 
 def banners_para_tela(user, tipos=None, pk=None):
@@ -239,24 +264,21 @@ def banners_para_tela(user, tipos=None, pk=None):
         qs = qs.filter(pk=pk)
     banners = list(qs.order_by('tipo', 'ordem', 'pk')[:30])
     slugs = {x for x in (_slug_da_rota(b.link) for b in banners) if x}
-    itens = {}
-    if slugs:
-        filtro = Q()
-        for slug in slugs:
-            filtro |= Q(chave__endswith=f'/post/{slug}')
-        for i in ItemConteudo.objects.filter(filtro, robo__fonte=rc.VIVO).only('id', 'chave', 'restrito').order_by('pk'):
-            itens.setdefault(i.chave.rsplit('/post/', 1)[-1], i)
+    itens = _itens_por_slug(ItemConteudo.objects.filter(robo__fonte=rc.VIVO), slugs)
     inteiro, saida = con.e_superadmin(user), []
     for b in banners:
         slug = _slug_da_rota(b.link)
         item = itens.get(slug)
         b.restrita = bool(item and item.restrito) or bool(con._RESTRITO.search(con.normalizar(
-            f'{b.titulo} {slug.replace("-", " ")}')))
+            f'{b.titulo} {slug.replace("-", " ")}'))) or con.fala_de_proprietarios(b.titulo, slug)
         if b.restrita and not inteiro:
             continue
         b.url_imagem = reverse('assistente:novidade_banner', args=[b.pk])
-        b.destino = reverse('assistente:conteudo', args=[item.pk]) if item else b.link
-        b.fora = bool(b.destino) and not item
+        vshow = _e_vshow(b)
+        # sem "www" o certificado do portal não vale e o navegador barra a página
+        fora = URL_VSHOW if vshow else re.sub(r'^https?://conteudosvivo\.com\.br', 'https://www.conteudosvivo.com.br', b.link)
+        b.destino = reverse('assistente:conteudo', args=[item.pk]) if item and not vshow else fora
+        b.fora = bool(b.destino) and (vshow or not item)
         b.alt = b.titulo or b.get_tipo_display()
         saida.append(b)
     return saida
@@ -502,11 +524,16 @@ def espelho_para_tela(item, user):
         return f'{destino}?ver=1' if sha in pdfs else destino
     if item.html:
         rotas = set(re.findall(r'data-materia="([\w/-]+)"', item.html))
-        destinos = {i.chave: reverse('assistente:conteudo', args=[i.pk])
-                    for i in itens_visiveis(user).filter(robo=item.robo, chave__in=rotas).only('id', 'chave')} \
-            if rotas else {}
+        se_liga = re.compile(r'href="https://(?:www\.)?conteudosvivo\.com\.br/_sys/portal/#/se-liga/([\w-]+)"'
+                             r'(?: target="_blank" rel="noopener noreferrer")?')
+        achados = _itens_por_slug(itens_visiveis(user).filter(robo=item.robo),
+                                  {x.rsplit('/post/', 1)[-1] for x in rotas} | set(se_liga.findall(item.html)))
+        destinos = {x: reverse('assistente:conteudo', args=[achados[x.rsplit('/post/', 1)[-1]].pk])
+                    for x in rotas if x.rsplit('/post/', 1)[-1] in achados}
         html = esp.para_tela(_html_da_pessoa(item, fator), url_midia, url_arquivo, destinos.get, midias,
                              {a['sha'] for a in arquivos})
+        html = se_liga.sub(lambda m: f'href="{reverse("assistente:conteudo", args=[achados[m.group(1)].pk])}"'
+                           if m.group(1) in achados else m.group(0), html)
         saida.update(modo='html', html=mark_safe(html))  # noqa: S308 — HTML limpo pelo espelho (de novo, na hora)
     else:
         saida.update(modo='texto', texto=con._sem_fatores(principal) if fator else principal)

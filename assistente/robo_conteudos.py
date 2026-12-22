@@ -34,6 +34,8 @@ import io
 import json
 import logging
 import re
+import subprocess
+import sys
 import threading
 import time
 from collections import Counter
@@ -62,7 +64,7 @@ ROTAS_OBRIGATORIAS = cv.ROTAS_OBRIGATORIAS
 HORARIOS_PADRAO = {VIVO: '06:00,12:00,17:00', TRADE: '06:30'}
 CANAIS = [(6, 'Revenda'), (10, 'Revenda EA'), (5, 'Loja Própria'), (3, 'PAP Mobile'), (7, 'Televendas'),
           (8, 'Vivo Prime'), (9, 'OVVI'), (1, 'Administrativo')]
-TRAVA_VENCE = timedelta(hours=3)
+TRAVA_VENCE = timedelta(minutes=45)      # sem sinal de vida (a leitura renova a trava a cada matéria): caiu com o servidor
 DIAS_DE_NOVIDADE = 7
 FALTAS_PARA_ENCERRAR = 2
 RELER_DEPOIS = timedelta(hours=20)       # matéria sem sinal de mudança na lista é relida uma vez por dia
@@ -70,6 +72,9 @@ MAX_ARQUIVOS_TRADE = 60          # arquivos do Trade baixados por leitura (o res
 MAX_MIDIAS_LEITURA = 800        # imagens do texto das matérias por leitura do Conteúdos Vivo
 MAX_MIDIAS_ITEM = 30
 MAX_ANEXOS_ITEM = 10            # anexos guardados por matéria
+# "Buscar todo o Conteúdos Vivo" (22/12/2026): lê todas as matérias, baixa de novo as fotos e os anexos e segue os links
+# para matérias que não estão na lista do portal, tudo na mesma leitura (sem os limites acima).
+MAX_MIDIAS_ITEM_TUDO, MAX_ANEXOS_ITEM_TUDO, MAX_DOS_LINKS = 200, 40, 300
 FALHAS_DE_MIDIA = 3             # imagem que falhou 3 vezes no mesmo endereço é deixada de lado
 # Banners do portal: (tipo, quantos). Carrossel da página inicial, informativo e Vivo em Pauta.
 TIPOS_BANNER = ((BannerConteudo.PRINCIPAL, 10), (BannerConteudo.INFORMATIVO, 3), (BannerConteudo.PAUTA, 3))
@@ -262,22 +267,38 @@ def varrer(fonte, origem=VarreduraConteudo.AGENDA, user=None, hoje=None):
     return v
 
 
-def pedir_varredura(fonte, user, em_thread=None):
-    """O botão "Fazer varredura": (varredura, aviso). Sem trava livre ou sem senha: (None, motivo)."""
+def pedir_varredura(fonte, user, em_thread=None, tudo=False):
+    """O botão "Fazer varredura": (varredura, aviso). Sem trava livre ou sem senha: (None, motivo).
+    ``tudo``: o "Buscar todo o Conteúdos Vivo" (só essa fonte)."""
     r = robo(fonte)
     if fonte == VIVO and not r.tem_senha:
         return None, 'Configure o login e a senha do Conteúdos Vivo antes de fazer a varredura.'
     if not _pegar_trava(r):
         return None, f'O robô já está lendo o {r.get_fonte_display()}: espere essa leitura terminar.'
-    v = VarreduraConteudo.objects.create(robo=r, origem=VarreduraConteudo.MANUAL, pedida_por=user,
-                                         progresso='Começando…')
+    tudo = tudo and fonte == VIVO
+    v = VarreduraConteudo.objects.create(robo=r, pedida_por=user, progresso='Começando…',
+                                         origem=VarreduraConteudo.COMPLETA if tudo else VarreduraConteudo.MANUAL)
     if EM_THREAD if em_thread is None else em_thread:
-        threading.Thread(target=_em_segundo_plano, args=(r.pk, v.pk), name=f'robo-{fonte.lower()}', daemon=True).start()
-        return v, (f'Varredura do {r.get_fonte_display()} começou. A situação abaixo se atualiza sozinha; '
+        _disparar(r, v)
+        return v, (('Busca de todo o Conteúdos Vivo começou (todas as matérias, fotos e anexos). Leva vários minutos. '
+                    if tudo else f'Varredura do {r.get_fonte_display()} começou. ') + 'A situação abaixo se atualiza sozinha; '
                    'pode sair da página.')
     _executar(r.pk, v.pk)
     v.refresh_from_db()
     return v, f'Varredura do {r.get_fonte_display()}: {_resumo(v)}'
+
+
+def _disparar(r, v):
+    """Num processo à parte (o gunicorn recicla os dele a cada 2.000 pedidos e levava a leitura junto); numa thread se
+    o processo não abrir."""
+    try:
+        subprocess.Popen([sys.executable, str(settings.BASE_DIR / 'manage.py'), 'ler_conteudos', str(v.pk)],
+                         cwd=str(settings.BASE_DIR), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as exc:
+        logger.warning('Robô de conteúdos: o processo da varredura %s não abriu (%s); vai numa thread', v.pk, exc)
+        threading.Thread(target=_em_segundo_plano, args=(r.pk, v.pk), name=f'robo-{r.fonte.lower()}',
+                         daemon=True).start()
 
 
 def _em_segundo_plano(robo_pk, varredura_pk):
@@ -289,7 +310,13 @@ def _em_segundo_plano(robo_pk, varredura_pk):
         close_old_connections()
 
 
+def _sinal_de_vida(v):
+    """Renova a trava: leitura longa não perde a vez, e a que caiu com o servidor libera em TRAVA_VENCE."""
+    RoboConteudo.objects.filter(pk=v.robo_id).update(rodando_desde=timezone.now())
+
+
 def _progresso(v, texto):
+    _sinal_de_vida(v)
     v.progresso = texto[:200]
     VarreduraConteudo.objects.filter(pk=v.pk).update(progresso=v.progresso, lidos=v.lidos, novos=v.novos,
                                                       alterados=v.alterados, novidades=v.novidades)
@@ -300,10 +327,16 @@ def _executar(robo_pk, varredura_pk, hoje=None):
     v = VarreduraConteudo.objects.get(pk=varredura_pk)
     hoje = hoje or timezone.localdate()
     RoboConteudo.objects.filter(pk=r.pk).update(ultima_tentativa_em=timezone.now())
+    # leitura que ficou "Lendo" porque o servidor caiu ou foi atualizado no meio
+    r.varreduras.filter(situacao=VarreduraConteudo.RODANDO).exclude(pk=v.pk).update(
+        situacao=VarreduraConteudo.ERRO, fim=timezone.now(), progresso='',
+        detalhe='Interrompida no meio (o servidor reiniciou). O que já tinha sido lido ficou guardado.')
     campos = {}
     try:
+        remarcar_restritos(r)
         if r.fonte == VIVO:
-            completa = _ler_vivo(r, v, _http(r.fonte), hoje, forcar=v.origem == VarreduraConteudo.MANUAL)
+            completa = _ler_vivo(r, v, _http(r.fonte), hoje, forcar=v.origem != VarreduraConteudo.AGENDA,
+                                 tudo=v.origem == VarreduraConteudo.COMPLETA)
         else:
             completa = _ler_trade(r, v, _http(r.fonte), hoje)
         _vencer(r, v, hoje)
@@ -320,7 +353,7 @@ def _executar(robo_pk, varredura_pk, hoje=None):
                                          f'{nada} sem publicação.').strip()
     except (cv.AcessoRecusado, cv.PedeVerificacao) as exc:
         motivo = ('O portal pediu verificação (código): ' if isinstance(exc, cv.PedeVerificacao)
-                  else 'O portal recusou o acesso: ') + str(exc)[:300]
+                  else 'O portal recusou o acesso: ') + str(exc)[:300] + _canal_usado(r)
         v.situacao, v.detalhe = VarreduraConteudo.PAUSADA, motivo
         campos.update(situacao=RoboConteudo.PAUSADO, situacao_detalhe=motivo + ' O robô parou e não tenta de novo '
                                                                             'sozinho: confira o acesso e salve.')
@@ -339,6 +372,13 @@ def _executar(robo_pk, varredura_pk, hoje=None):
         v.progresso = ''
         v.save()
         RoboConteudo.objects.filter(pk=r.pk).update(rodando_desde=None, **campos)
+
+
+def _canal_usado(r):
+    """O login vale por canal: a recusa diz em qual foi (trocar o canal é a causa mais comum)."""
+    if r.fonte != VIVO:
+        return ''
+    return f' (canal {dict(CANAIS).get(r.canal, r.canal)}, {r.uf}: o login só entra no canal em que foi cadastrado)'
 
 
 def _avisar_pausa(r, motivo):
@@ -368,7 +408,7 @@ def testar_acesso(r):
     except (cv.AcessoRecusado, cv.PedeVerificacao) as exc:
         certo = False
         detalhe = ('O portal pediu verificação (código): ' if isinstance(exc, cv.PedeVerificacao)
-                   else 'O portal recusou o acesso: ') + str(exc)[:300]
+                   else 'O portal recusou o acesso: ') + str(exc)[:300] + _canal_usado(r)
         campos.update(situacao=RoboConteudo.PAUSADO, situacao_detalhe=detalhe)
     except cv.FalhaTecnica as exc:
         certo = False
@@ -387,14 +427,17 @@ def _assinatura_da_lista(x):
     return hashlib.sha256(json.dumps(campos, sort_keys=True, default=str).encode()).hexdigest()[:24]
 
 
-def _ler_vivo(r, v, http, hoje, forcar=False):
-    """True se a leitura foi completa (lista inteira e todas as matérias pendentes lidas)."""
+def _ler_vivo(r, v, http, hoje, forcar=False, tudo=False):
+    """True se a leitura foi completa (lista inteira e todas as matérias pendentes lidas).
+
+    ``tudo``: "Buscar todo o Conteúdos Vivo" — sem limite por leitura, fotos e anexos baixados de novo e as matérias que
+    só aparecem em links de outras."""
     leitor = cv.Leitor(r.url, r.canal, r.uf, r.login, senha(r), http=http, espera=lambda s: ESPERA(s))
     leitor.entrar()
     _progresso(v, 'Entrou no portal; lendo as categorias')
     categorias = leitor.categorias()
     _progresso(v, 'Lendo os banners do portal')
-    _ler_banners(leitor, r, v)
+    _ler_banners(leitor, r, v, de_novo=tudo)
     nomes = dict(categorias)
     listados, falhas, ultimo_erro = {}, 0, None
     consultas = [(None, '')] + categorias
@@ -427,6 +470,11 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
         obrigatorias.add(slug)
         listados.setdefault(slug, {'lista': {'slug': slug}, 'cat': cslug, 'nome': nomes.get(cslug, cslug),
                                    'so_rota': True})
+    for item in existentes.values():         # achada antes num link (não está na lista): continua sendo lida pela rota
+        if (item.extra or {}).get('por_link') and item.faltas < FALTAS_PARA_ENCERRAR:
+            cslug, _p, slug = item.chave.partition('/post/')
+            listados.setdefault(slug, {'lista': {'slug': slug}, 'cat': cslug, 'nome': item.categoria or cslug,
+                                       'so_rota': True, 'por_link': True})
 
     baseline = not existentes
     corte = timezone.now() - (timedelta(0) if forcar else RELER_DEPOIS)
@@ -441,32 +489,45 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
         else:
             fila.append(prioridade + (slug,))
     fila.sort()
-    a_ler, sobra = fila[:cv.MAX_DETALHES], fila[cv.MAX_DETALHES:]
-    sumidas, orcamento = set(), Orcamento()
-    for n, (_p, _t, slug) in enumerate(a_ler, 1):
-        d = listados[slug]
-        if n % 10 == 1:
-            _progresso(v, f'Matéria {n} de {len(a_ler)}: {d["lista"].get("titulo") or slug}')
+    a_ler, sobra = (fila, []) if tudo else (fila[:cv.MAX_DETALHES], fila[cv.MAX_DETALHES:])
+    sumidas, orcamento = set(), Orcamento(tudo=tudo)
+
+    def ler(slug, d):
+        """Lê e grava uma matéria. False se ela não veio."""
         try:
             m = leitor.materia(slug)
         except cv.FalhaTecnica as exc:
             v.erros += 1
             v.detalhe = (v.detalhe + f' {slug}: {str(exc)[:120]}')[-1500:]
-            continue
-        if not m:                 # nada veio: não é remoção, a não ser da rota obrigatória que nem está na lista
+            return False
+        if m and d.get('por_link') and m.get('slug') != slug:
+            m = None              # a API devolveu outra matéria no lugar da que o link pede
+        if not m:                 # nada veio: não é remoção, a não ser da rota que nem está na lista
             if d.get('so_rota'):
                 sumidas.add(d['chave'])
-            continue
+            return False
         anterior = existentes.get(d['chave'])
         dados = _dados_vivo(leitor, r, m, d, slug, anterior=dict(anterior.extra or {}) if anterior else {},
                             orcamento=orcamento)
-        estado = registrar(r, v, dados, baseline, hoje)
+        # achada num link agora: só é novidade se foi publicada há pouco (como na primeira leitura)
+        estado = registrar(r, v, dados, baseline or bool(d.get('por_link') and anterior is None), hoje)
         v.lidos += 1
         v.novos += estado == 'novo'
         v.alterados += estado == 'alterado'
+        return True
+
+    for n, (_p, _t, slug) in enumerate(a_ler, 1):
+        d = listados[slug]
+        if n % 10 == 1:
+            _progresso(v, f'Matéria {n} de {len(a_ler)}: {d["lista"].get("titulo") or slug}')
+        else:
+            _sinal_de_vida(v)
+        ler(slug, d)
+    if tudo:
+        _ler_dos_links(r, v, listados, nomes, ler)
     if vistos:
         ItemConteudo.objects.filter(robo=r, chave__in=vistos).update(visto_em=timezone.now(), faltas=0)
-    _puxar_imagens_vivo(leitor, r, v, listados)
+    _puxar_imagens_vivo(leitor, r, v, listados, de_novo=tudo)
     if sobra:
         v.detalhe += f' {len(sobra)} matéria(s) ficaram para a próxima leitura.'
     if orcamento.faltou:
@@ -475,6 +536,44 @@ def _ler_vivo(r, v, http, hoje, forcar=False):
         presentes = {d['chave'] for d in listados.values()} - sumidas
         _marcar_ausentes(r, v, presentes, baseline)
     return lista_completa and not sobra
+
+
+def rota_do_link(link):
+    """(categoria, slug) da matéria do portal a que o link leva; ('', '') se não leva a uma. O portal usa
+    ``#/pop/post/x``, ``#/categoria/pop/post/x`` e, nos banners, ``#/se-liga/x``."""
+    m = re.search(r'#/(?:categoria/)?([\w-]+)/(?:post/)?([\w-]+)/?(?:[?&].*)?$', link or '')
+    return m.groups() if m and m.group(1) != 'categoria' else ('', '')
+
+
+def _ler_dos_links(r, v, listados, nomes, ler):
+    """As matérias que o portal não lista, mas que outra matéria ou um banner aponta (e as que essas apontam)."""
+    tentados, achadas = set(), 0
+    for _volta in range(3):
+        rotas = {}
+        for html in r.itens.filter(faltas__lt=FALTAS_PARA_ENCERRAR).values_list('html', flat=True):
+            for rota in re.findall(r'data-materia="([\w-]+/post/[\w-]+)"', html or ''):
+                cat, _p, slug = rota.partition('/post/')
+                rotas.setdefault(slug, cat)
+            for slug in re.findall(r'#/se-liga/([\w-]+)"', html or ''):
+                rotas.setdefault(slug, 'se-liga')
+        for link in BannerConteudo.objects.filter(robo=r, ativo=True).values_list('link', flat=True):
+            cat, slug = rota_do_link(link)
+            if slug:
+                rotas.setdefault(slug, cat)
+        novas = [(slug, cat) for slug, cat in sorted(rotas.items()) if slug not in listados and slug not in tentados]
+        novas = novas[:MAX_DOS_LINKS - len(tentados)]
+        if not novas:
+            break
+        for n, (slug, cat) in enumerate(novas, 1):
+            tentados.add(slug)
+            _progresso(v, f'Matéria citada em link {n} de {len(novas)}: {slug}')
+            d = {'lista': {'slug': slug}, 'cat': cat, 'nome': nomes.get(cat, cat), 'so_rota': True, 'por_link': True,
+                 'chave': f'{cat}/post/{slug}'[:255], 'assinatura_lista': _assinatura_da_lista({'slug': slug})}
+            if ler(slug, d):
+                listados[slug] = d
+                achadas += 1
+    if achadas:
+        v.detalhe += f' {achadas} matéria(s) fora da lista do portal, achada(s) pelos links.'
 
 
 _URL_NO_TEXTO = re.compile(r'https?://[^\s<>"\')]+')
@@ -487,8 +586,10 @@ def _sem_segredo(texto):
 class Orcamento:
     """O que ainda pode ser baixado nesta leitura (imagens do texto das matérias)."""
 
-    def __init__(self, imagens=None):
+    def __init__(self, imagens=None, tudo=False):
         self.imagens = MAX_MIDIAS_LEITURA if imagens is None else imagens
+        self.tudo = tudo             # baixa de novo o que já tinha, sem limite
+        self.baixadas = {}           # origem -> sha, para a mesma foto não ser baixada em cada matéria que a usa
         self.faltou = False
 
 
@@ -551,8 +652,9 @@ def _dados_vivo(leitor, r, m, d, slug, anterior=None, orcamento=None):
         if so_metadados:
             continue
         ler_texto, ja = len(textos) < 5, guardados.get(limpo)
-        cabe = len(arquivos) < MAX_ANEXOS_ITEM
-        dados = leitor.anexo(alvo) if (ler_texto or (cabe and not ja)) else None
+        # o que a busca completa guardou além do limite continua guardado nas leituras seguintes
+        cabe = bool(ja) or len(arquivos) < (MAX_ANEXOS_ITEM_TUDO if orcamento.tudo else MAX_ANEXOS_ITEM)
+        dados = leitor.anexo(alvo) if (ler_texto or (cabe and (not ja or orcamento.tudo))) else None
         if ler_texto:
             lido = cv.texto_do_pdf(dados)
             if lido:
@@ -578,6 +680,8 @@ def _dados_vivo(leitor, r, m, d, slug, anterior=None, orcamento=None):
     else:
         corpo = '\n\n'.join([texto] + [f'### Anexo {nome}\n{t}' for nome, t in textos]).strip()
     extra = {'anexos': anexos, 'lista': d['assinatura_lista'], **_metadados_vivo(m)}
+    if d.get('por_link'):
+        extra['por_link'] = True
     html = ''
     if not so_metadados:
         html, espelho = _espelho_vivo(leitor, r, m, anterior, orcamento, arquivos)
@@ -599,15 +703,18 @@ def _espelho_vivo(leitor, r, m, anterior, orcamento, arquivos):
         origem = cv.sem_token(url)
         if origem in midias:
             return midias[origem]
-        if origem in antigas:
+        if origem in orcamento.baixadas:
+            midias[origem] = orcamento.baixadas[origem]
+            return midias[origem]
+        if origem in antigas and not orcamento.tudo:
             midias[origem] = antigas[origem]
             return midias[origem]
-        if int(falhas_antigas.get(origem) or 0) >= FALHAS_DE_MIDIA:
+        if int(falhas_antigas.get(origem) or 0) >= FALHAS_DE_MIDIA and not orcamento.tudo:
             falhas[origem] = falhas_antigas[origem]
             return None
-        if len(midias) >= MAX_MIDIAS_ITEM:
+        if len(midias) >= (MAX_MIDIAS_ITEM_TUDO if orcamento.tudo else MAX_MIDIAS_ITEM):
             return None
-        if orcamento.imagens <= 0:
+        if orcamento.imagens <= 0 and not orcamento.tudo:
             situacao['faltou'] = orcamento.faltou = True
             return None
         orcamento.imagens -= 1
@@ -617,9 +724,12 @@ def _espelho_vivo(leitor, r, m, anterior, orcamento, arquivos):
             logger.info('Robô de conteúdos: imagem do texto falhou: %s', exc)
             caminho = None
         if caminho:
-            midias[origem] = caminho.rsplit('/', 1)[-1].split('.')[0]
+            midias[origem] = orcamento.baixadas[origem] = caminho.rsplit('/', 1)[-1].split('.')[0]
             return midias[origem]
-        falhas[origem] = int(falhas_antigas.get(origem) or 0) + 1
+        if origem in antigas:          # não veio de novo: fica a que já estava guardada
+            midias[origem] = antigas[origem]
+            return midias[origem]
+        falhas[origem] = 1 if orcamento.tudo else int(falhas_antigas.get(origem) or 0) + 1
         if falhas[origem] < FALHAS_DE_MIDIA:
             situacao['faltou'] = True
         return None
@@ -677,6 +787,7 @@ def _ler_trade(r, v, http, hoje):
         precisa = endereco and not arquivo and tentativas['n'] < 3 and tmk.pode_estar_valendo(m, hoje, atual)
         if precisa and baixados < MAX_ARQUIVOS_TRADE:
             baixados += 1
+            _sinal_de_vida(v)
             conteudo_arquivo = tmk.baixar_arquivo(http, endereco)
             nome = tmk.nome_do_arquivo(m)
             arquivo = esp.guardar_arquivo(conteudo_arquivo, nome) if conteudo_arquivo else None
@@ -813,8 +924,8 @@ def _gravar_capa(item, extra, origem, caminho):
     return bool(caminho)
 
 
-def _puxar_imagens_vivo(leitor, r, v, listados):
-    """A capa de cada matéria listada (a da lista do portal). Nunca derruba a leitura."""
+def _puxar_imagens_vivo(leitor, r, v, listados, de_novo=False):
+    """A capa de cada matéria listada (a da lista do portal). Nunca derruba a leitura. ``de_novo``: todas, sem limite."""
     itens = {i.chave: i for i in r.itens.only('id', 'chave', 'extra')}
     tentadas = novas = 0
     for d in listados.values():
@@ -823,14 +934,19 @@ def _puxar_imagens_vivo(leitor, r, v, listados):
         if not url or item is None:
             continue
         origem, extra = cv.sem_token(url), dict(item.extra or {})
-        if not _precisa_de_capa(extra, origem):
+        if not de_novo and not _precisa_de_capa(extra, origem):
             continue
-        if tentadas >= MAX_IMAGENS:
+        if tentadas >= MAX_IMAGENS and not de_novo:
             v.detalhe += ' Algumas imagens ficaram para a próxima leitura.'
             break
         tentadas += 1
+        if tentadas % 20 == 1:
+            _progresso(v, f'Capas das matérias: {tentadas} de {len(listados)}')
         try:
-            novas += _gravar_capa(item, extra, origem, guardar_imagem(leitor.imagem(url)))
+            caminho, tinha = guardar_imagem(leitor.imagem(url)), extra.get('imagem')
+            if not caminho and tinha and extra.get('imagem_origem') == origem:
+                continue                     # não veio de novo: fica a que já estava guardada
+            novas += _gravar_capa(item, extra, origem, caminho) and caminho != tinha
         except Exception as exc:  # noqa: BLE001
             logger.warning('Robô de conteúdos: capa de %s falhou: %s', item.chave, exc)
     if novas:
@@ -864,7 +980,7 @@ def _mesma_aba(valor):
         return False
 
 
-def _gravar_banners(leitor, r, tipo, lista, agora):
+def _gravar_banners(leitor, r, tipo, lista, agora, de_novo=False):
     """Grava os banners de um tipo que vieram agora; o que não veio sai do ar. Devolve (quantos, imagens baixadas)."""
     atuais = {b.chave: b for b in BannerConteudo.objects.filter(robo=r, tipo=tipo)}
     vistos, baixadas = [], 0
@@ -885,25 +1001,26 @@ def _gravar_banners(leitor, r, tipo, lista, agora):
         b.mesma_aba, b.ordem, b.ativo, b.visto_em = _mesma_aba(x.get('tab')), ordem, True, agora
         if not origem:
             b.imagem = b.imagem_de = ''
-        elif (not b.imagem or b.imagem_de != origem) and b.falhas < FALHAS_DE_MIDIA:
+        elif de_novo or ((not b.imagem or b.imagem_de != origem) and b.falhas < FALHAS_DE_MIDIA):
             caminho = guardar_imagem(leitor.imagem(url), largura=LARGURA_BANNER)
             if caminho:                              # a imagem antiga só sai quando a nova chega
+                baixadas += caminho != b.imagem
                 b.imagem, b.imagem_de, b.falhas = caminho, origem, 0
-                baixadas += 1
-            else:
+            elif not (b.imagem and b.imagem_de == origem):
                 b.falhas += 1
         b.save()
     BannerConteudo.objects.filter(robo=r, tipo=tipo, ativo=True).exclude(chave__in=vistos).update(ativo=False)
     return len(vistos), baixadas
 
 
-def _ler_banners(leitor, r, v):
+def _ler_banners(leitor, r, v, de_novo=False):
     """Os banners do portal (carrossel, informativo, Vivo em Pauta). Nunca derruba a leitura: o que falha fica como
     estava (nem sai do ar)."""
     agora, vieram, novas, falharam = timezone.now(), 0, 0, []
     for tipo, quantos in TIPOS_BANNER:
         try:
-            n, baixadas = _gravar_banners(leitor, r, tipo, leitor.banners(tipo, quantos), agora)
+            n, baixadas = _gravar_banners(leitor, r, tipo, leitor.banners(tipo, quantos), agora,
+                                          de_novo=de_novo)
         except Exception as exc:  # noqa: BLE001 — banner é enfeite: a leitura das matérias segue
             logger.warning('Robô de conteúdos: banners %s não vieram: %s', tipo, str(exc)[:300])
             falharam.append(dict(BannerConteudo.TIPOS).get(tipo, tipo).lower())
@@ -967,10 +1084,34 @@ def _vigencia(d, hoje):
 
 
 def _e_restrito(d):
-    from .conhecimento import termos_restritos
-    alvo = f'{d.get("titulo", "")} {d.get("resumo", "")}'
+    """Só do SUPERADMIN: o que fala de remuneração e o que é para proprietários (título, seção ou endereço: o portal marca
+    "... - Proprietários"). "Proprietário" só no texto ou no resumo não conta (ali é o dono do imóvel, do aparelho, da
+    empresa), nem nas tags (a matéria que serve a todos os públicos lista todos)."""
+    from .conhecimento import fala_de_proprietarios, termos_restritos
+    if fala_de_proprietarios(d.get('titulo'), d.get('secao'), d.get('categoria'), d.get('chave')):
+        return True
+    alvo = f'{d.get("titulo", "")} {d.get("resumo", "")} {d.get("categoria", "")}'
     return (d.get('secao') in SECOES_RESTRITAS or bool(termos_restritos(alvo))
             or bool(re.search(r'\bextratos?\b', normalizar(alvo))))
+
+
+def _restringir_novidades(item):
+    """O que já estava no feed acompanha o conteúdo que passou a ser só do SUPERADMIN."""
+    if item.restrito:
+        Novidade.objects.filter(item=item, restrita=False).update(restrita=True)
+
+
+def remarcar_restritos(r):
+    """Aplica a regra de hoje ao que já estava guardado (só fecha, nunca abre). Devolve os que mudaram."""
+    mudaram = []
+    for item in r.itens.filter(restrito=False).defer('html', 'conteudo').select_related('robo'):
+        if _e_restrito({k: getattr(item, k) for k in ('titulo', 'resumo', 'secao', 'categoria', 'chave')}):
+            ItemConteudo.objects.filter(pk=item.pk).update(restrito=True)
+            item.restrito = True
+            _publicar(item)
+            _restringir_novidades(item)
+            mudaram.append(item)
+    return mudaram
 
 
 def registrar(r, v, dados, baseline, hoje):
@@ -1007,6 +1148,7 @@ def registrar(r, v, dados, baseline, hoje):
     if (mudou or antes['encerrado'] != (estado == 'encerrado') or antes['restrito'] != item.restrito
             or antes['substituido'] != item.substituido or not item.fonte_conhecimento_id):
         _publicar(item)
+    _restringir_novidades(item)
     if item.substituido or baseline:
         return 'alterado' if mudou else 'igual'
     if estado == 'encerrado' and not antes['encerrado']:
@@ -1072,6 +1214,10 @@ def _publicar(item):
     observacao = f'Lido pelo robô · {item.link}'[:1000]
     with transaction.atomic():
         fonte = FonteConhecimento.objects.select_for_update().filter(caminho=caminho).first()
+        if fonte is None and item.fonte_conhecimento_id:      # mudou de restrição: o documento vai junto, não fica cópia
+            fonte = FonteConhecimento.objects.select_for_update().filter(pk=item.fonte_conhecimento_id).first()
+            if fonte is not None:
+                fonte.caminho = caminho
         novo_texto = fonte is None or fonte.assinatura != assinatura
         if fonte is None:
             fonte = FonteConhecimento.objects.create(caminho=caminho, titulo=item.titulo[:200],

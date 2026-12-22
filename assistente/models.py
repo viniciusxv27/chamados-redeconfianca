@@ -393,8 +393,8 @@ class RoboConteudo(models.Model):
 
 class VarreduraConteudo(models.Model):
     """Cada leitura (agendada, pedida no botão "Fazer varredura" ou o teste de acesso)."""
-    AGENDA, MANUAL = 'AGENDA', 'MANUAL'
-    ORIGENS = [(AGENDA, 'Agenda'), (MANUAL, 'Fazer varredura')]
+    AGENDA, MANUAL, COMPLETA = 'AGENDA', 'MANUAL', 'COMPLETA'
+    ORIGENS = [(AGENDA, 'Agenda'), (MANUAL, 'Fazer varredura'), (COMPLETA, 'Buscar todo o Conteúdos Vivo')]
     RODANDO, OK, PARCIAL, ERRO, PAUSADA = 'RODANDO', 'OK', 'PARCIAL', 'ERRO', 'PAUSADA'
     SITUACOES = [(RODANDO, 'Lendo'), (OK, 'Completa'), (PARCIAL, 'Parcial (continua na próxima)'), (ERRO, 'Erro'),
                  (PAUSADA, 'Pausada (acesso)')]
@@ -442,7 +442,7 @@ class ItemConteudo(models.Model):
     publicado_em = models.DateField(null=True, blank=True)
     assinatura = models.CharField(max_length=64, blank=True, default='', verbose_name='SHA-256 do conteúdo')
     revisao = models.PositiveIntegerField(default=1)
-    restrito = models.BooleanField(default=False, verbose_name='Fala de remuneração (só o SUPERADMIN vê no feed)')
+    restrito = models.BooleanField(default=False, verbose_name='Fala de remuneração ou é para proprietários (só o SUPERADMIN vê)')
     so_metadados = models.BooleanField(default=False, verbose_name='A fonte pede para não baixar: só título e link')
     substituido = models.BooleanField(default=False, verbose_name='Há versão mais nova do mesmo material')
     fonte_conhecimento = models.ForeignKey(FonteConhecimento, on_delete=models.SET_NULL, null=True, blank=True,

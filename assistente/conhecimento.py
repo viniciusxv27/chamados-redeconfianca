@@ -75,6 +75,15 @@ def termos_restritos(texto):
     return sorted({m.group(0) for m in _RESTRITO.finditer(normalizar(texto))})
 
 
+# Matéria que o Conteúdos Vivo publica para os donos da revenda ("... - Proprietários"): só o SUPERADMIN (22/12/2026).
+_PROPRIETARIOS = re.compile(r'\bproprietari[oa]s?\b')
+
+
+def fala_de_proprietarios(*textos):
+    """O título, a seção, o endereço... fala de proprietários."""
+    return bool(_PROPRIETARIOS.search(normalizar(' '.join(str(x or '') for x in textos))))
+
+
 def pergunta_restrita(pergunta):
     """A pergunta é sobre fator, remuneração da revenda ou extrato."""
     return bool(_PERGUNTA_RESTRITA.search(normalizar(pergunta or '')))
