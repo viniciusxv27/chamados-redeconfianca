@@ -1922,7 +1922,7 @@
         document.body.appendChild(el);
 
         const c = {
-            el: el, sujo: false, enviando: false, arquivos: [], encaminhados: (opcoes.anexosOriginais || []).slice(),
+            el: el, sujo: false, enviando: false, arquivos: [], grandes: [], encaminhados: (opcoes.anexosOriginais || []).slice(),
             emls: (opcoes.emls || []).slice(),
             rascunhoUid: opcoes.rascunhoUid || null, extras: opcoes.extras || {}, timer: null,
         };
@@ -1938,9 +1938,9 @@
         function desenharAnexos() {
             const caixaAnexos = q('anexos');
             caixaAnexos.innerHTML = '';
-            const chip = (nome, tam, remover) => {
+            const chip = (nome, tam, remover, nota) => {
                 const [ic, fg] = iconeAnexo('', nome);
-                const elc = cria(`<span class="wm-anexo-chip"><i class="fas ${ic}" style="color:${fg}"></i><span class="wm-n"></span><span style="color:var(--wm-texto-3)">${esc(tamanho(tam))}</span><button type="button" class="wm-icone-botao" style="width:1.5rem;height:1.5rem"><i class="fas fa-xmark text-[10px]"></i></button></span>`);
+                const elc = cria(`<span class="wm-anexo-chip"${nota ? ` title="${esc(nota.dica || '')}"` : ''}><i class="fas ${nota ? nota.icone : ic}" style="color:${nota ? '#581c81' : fg}"></i><span class="wm-n"></span><span style="color:var(--wm-texto-3)">${esc(tamanho(tam))}${nota ? ' · ' + esc(nota.texto) : ''}</span><button type="button" class="wm-icone-botao" style="width:1.5rem;height:1.5rem"><i class="fas fa-xmark text-[10px]"></i></button></span>`);
                 elc.querySelector('.wm-n').textContent = nome;
                 elc.querySelector('button').addEventListener('click', remover);
                 caixaAnexos.appendChild(elc);
@@ -1948,13 +1948,81 @@
             c.encaminhados.forEach((a, i) => chip(a.nome, a.tamanho, () => { c.encaminhados.splice(i, 1); desenharAnexos(); sujar(); }));
             c.emls.forEach((m, i) => chip(m.nome, m.tamanho, () => { c.emls.splice(i, 1); desenharAnexos(); sujar(); }));
             c.arquivos.forEach((f, i) => chip(f.name, f.size, () => { c.arquivos.splice(i, 1); desenharAnexos(); sujar(); }));
+            c.grandes.forEach(g => chip(g.nome, g.tamanho, () => { tirarGrande(g); desenharAnexos(); sujar(); },
+                g.url ? {icone: 'fa-link', texto: 'por link', dica: 'Grande demais para ir no e-mail: vai como link no texto'}
+                      : {icone: 'fa-spinner wm-girando', texto: `subindo ${g.progresso}%`, dica: 'Subindo o arquivo…'}));
         }
+        // Arquivo grande (22/12/2026): o que cabe vai anexado (até CFG.limites.direto, o servidor de e-mail aceita
+        // 10 MB); o resto sobe na hora para o portal e entra no texto como link (até CFG.limites.grande por envio).
+        const LIMITES = CFG.limites || {direto: 7 * 1024 * 1024, grande: 300 * 1024 * 1024};
         function anexar(arquivos) {
-            const total = c.arquivos.reduce((a, f) => a + f.size, 0) + Array.from(arquivos).reduce((a, f) => a + f.size, 0);
-            if (total > 7 * 1024 * 1024) { aviso('Os anexos passam de 7 MB (o servidor de e-mail aceita mensagens de até 10 MB). Para arquivos grandes, mande um link do Drive.', {erro: true}); return; }
-            c.arquivos.push(...arquivos);
+            let direto = c.arquivos.reduce((a, f) => a + f.size, 0) + c.encaminhados.reduce((a, x) => a + (x.tamanho || 0), 0);
+            let grande = c.grandes.reduce((a, g) => a + g.tamanho, 0);
+            Array.from(arquivos).forEach(f => {
+                if (direto + f.size <= LIMITES.direto) { c.arquivos.push(f); direto += f.size; return; }
+                if (grande + f.size > LIMITES.grande) {
+                    aviso(`"${f.name}" não cabe: arquivos grandes vão até ${Math.round(LIMITES.grande / 1048576)} MB por e-mail.`, {erro: true});
+                    return;
+                }
+                grande += f.size;
+                subirGrande(f);
+            });
             desenharAnexos();
             sujar();
+        }
+        function subirGrande(f) {
+            const g = {id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nome: f.name,
+                       tamanho: f.size, url: '', progresso: 0, xhr: null};
+            c.grandes.push(g);
+            const form = new FormData();
+            form.append('arquivo', f, f.name);
+            const xhr = new XMLHttpRequest();
+            g.xhr = xhr;
+            xhr.open('POST', URL.arquivoGrande);
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.setRequestHeader('X-CSRFToken', tokenCsrf());
+            if (CFG.conta) xhr.setRequestHeader('X-Wm-Conta', CFG.conta);
+            xhr.upload.onprogress = ev => {
+                if (!ev.lengthComputable) return;
+                const p = Math.min(99, Math.floor(ev.loaded * 100 / ev.total));
+                if (p !== g.progresso) { g.progresso = p; desenharAnexos(); }
+            };
+            xhr.onload = () => {
+                g.xhr = null;
+                let d = {};
+                try { d = JSON.parse(xhr.responseText); } catch (e) { d = {}; }
+                if (xhr.status >= 200 && xhr.status < 300 && d.ok && d.url) {
+                    g.url = d.url;
+                    colocarLink(g);
+                    sujar();
+                } else {
+                    tirarGrande(g);
+                    aviso(d.erro || `Não consegui subir "${f.name}" (erro ${xhr.status}).`, {erro: true});
+                }
+                desenharAnexos();
+            };
+            xhr.onerror = () => {
+                g.xhr = null;
+                tirarGrande(g);
+                desenharAnexos();
+                aviso(`Não consegui subir "${f.name}". Confira a internet.`, {erro: true});
+            };
+            xhr.send(form);
+        }
+        function colocarLink(g) {
+            const bloco = document.createElement('div');
+            bloco.setAttribute('data-wm-grande', g.id);
+            bloco.setAttribute('contenteditable', 'false');
+            bloco.style.cssText = 'margin:8px 0;padding:8px 12px;border:1px solid #e5e7eb;border-radius:8px;background:#f9fafb;font-family:Arial,Helvetica,sans-serif;font-size:13px';
+            bloco.innerHTML = `&#128206; <a href="${esc(g.url)}" target="_blank" rel="noopener" style="color:#581c81;font-weight:bold">${esc(g.nome)}</a> <span style="color:#6b7280">(${esc(tamanho(g.tamanho))} · clique para baixar)</span>`;
+            const ass = editor.querySelector('.wm-assinatura');
+            if (ass) editor.insertBefore(bloco, ass); else editor.appendChild(bloco);
+        }
+        function tirarGrande(g) {
+            if (g.xhr) { try { g.xhr.abort(); } catch (e) { /* já foi */ } g.xhr = null; }
+            c.grandes = c.grandes.filter(x => x !== g);
+            const bloco = editor.querySelector(`[data-wm-grande="${g.id}"]`);
+            if (bloco) bloco.remove();
         }
         desenharAnexos();
 
@@ -1967,7 +2035,7 @@
         function temConteudo() {
             const texto = editor.innerText.replace(/\s+/g, '');
             const ass = (blocoAssinatura().replace(/<[^>]+>/g, '').replace(/\s+/g, ''));
-            return c.para.valores().length || q('assunto').value.trim() || c.arquivos.length || (texto && texto !== ass && texto !== '--' + ass);
+            return c.para.valores().length || q('assunto').value.trim() || c.arquivos.length || c.grandes.length || (texto && texto !== ass && texto !== '--' + ass);
         }
         function montarForm() {
             const form = new FormData();
@@ -2014,6 +2082,7 @@
             const ruins = [...c.para.invalidos(), ...c.cc.invalidos(), ...c.cco.invalidos()];
             if (ruins.length) { aviso('Confira o endereço: ' + ruins.map(p => p.email).join(', '), {erro: true}); return; }
             if (!q('assunto').value.trim() && !confirm('Enviar sem assunto?')) return;
+            if (c.grandes.some(g => !g.url)) { aviso('Espere o arquivo grande terminar de subir para enviar.', {erro: true}); return; }
             c.enviando = true;
             clearTimeout(c.timer);
             const botao = q('enviar');
@@ -2039,6 +2108,7 @@
         }
         c.fechar = function (semSalvar) {
             clearTimeout(c.timer);
+            c.grandes.forEach(g => { if (g.xhr) { try { g.xhr.abort(); } catch (e) { /* já foi */ } } });
             if (!semSalvar && c.sujo && temConteudo()) {
                 salvarRascunho(true).then(ok => { if (ok) { el.remove(); compor = null; } });
                 return;

@@ -149,6 +149,7 @@
     "cargo": "{{ request.user.job_title|default:''|escapejs }}",
     "avisarNovos": {{ conta.avisar_novos|yesno:"true,false" }},
     "csrf": "{{ csrf_token }}",
+    "limites": {"direto": {{ limite_direto|default:7340032 }}, "grande": {{ limite_grande|default:314572800 }}},
     "urls": {
         "pastas": "{% url 'webmail:api_pastas' %}",
         "criarPasta": "{% url 'webmail:api_criar_pasta' %}",
@@ -173,6 +174,7 @@
         "contatos": "{% url 'webmail:api_contatos' %}",
         "enviar": "{% url 'webmail:api_enviar' %}",
         "rascunho": "{% url 'webmail:api_rascunho' %}",
+        "arquivoGrande": "{% url 'webmail:api_arquivo_grande' %}",
         "anexo": "{% url 'webmail:anexo' %}",
         "original": "{% url 'webmail:original' %}",
         "janela": "{% url 'webmail:janela' %}",

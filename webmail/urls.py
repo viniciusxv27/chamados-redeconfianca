@@ -37,4 +37,5 @@ urlpatterns = [
     path('api/contatos/', views.api_contatos, name='api_contatos'),
     path('api/enviar/', views.api_enviar, name='api_enviar'),
     path('api/rascunho/', views.api_rascunho, name='api_rascunho'),
+    path('api/arquivo-grande/', views.api_arquivo_grande, name='api_arquivo_grande'),
 ]

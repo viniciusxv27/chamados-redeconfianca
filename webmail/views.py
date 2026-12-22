@@ -8,11 +8,13 @@ import json
 import logging
 import mimetypes
 import re
+import secrets
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
+from django.core.files.storage import default_storage
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -112,6 +114,8 @@ def caixa(request):
         'contas': _contas(request),
         'iniciais': ''.join(p[0] for p in nome.split()[:2]).upper() or conta.email[:1].upper(),
         'assinatura_padrao': _assinatura_padrao(request.user, conta),
+        'limite_direto': cliente.LIMITE_ENVIO,
+        'limite_grande': cliente.LIMITE_ARQUIVO_GRANDE,
     })
 
 
@@ -966,6 +970,44 @@ def api_enviar(request, conta):
         logger.warning('Envio feito; arrumação depois falhou: %s', exc)
         aviso = 'Enviado, mas a cópia não foi guardada em Enviados.'
     return JsonResponse({'ok': True, 'recusados': list(recusados), 'aviso': aviso})
+
+
+def _nome_seguro(nome):
+    """O nome do arquivo para o caminho no MinIO: acentos ficam, o resto que atrapalha num link vira "-"."""
+    nome = (nome or '').replace('\\', '/').rsplit('/', 1)[-1].strip() or 'arquivo'
+    base, ponto, ext = nome.rpartition('.')
+    if not ponto:
+        base, ext = nome, ''
+    base = re.sub(r'[^\w.-]+', '-', base, flags=re.UNICODE).strip('-.') or 'arquivo'
+    ext = re.sub(r'[^\w]+', '', ext, flags=re.UNICODE)[:12]
+    return base[:100] + ('.' + ext if ext else '')
+
+
+@_api
+@require_POST
+def api_arquivo_grande(request, conta):
+    """Arquivo que não cabe no e-mail (22/12/2026): vai para o MinIO e volta o link para o corpo.
+
+    Sobe uma vez, na hora de anexar — o rascunho salvo a cada 30 s leva só o link, não o arquivo de novo.
+    Qualquer pessoa com e-mail conectado pode usar; até ``cliente.LIMITE_ARQUIVO_GRANDE`` por arquivo.
+    """
+    arquivo = request.FILES.get('arquivo')
+    if arquivo is None:
+        return JsonResponse({'ok': False, 'erro': 'Nenhum arquivo chegou.'}, status=400)
+    limite = cliente.LIMITE_ARQUIVO_GRANDE
+    if arquivo.size <= 0:
+        return JsonResponse({'ok': False, 'erro': f'"{arquivo.name}" chegou vazio.'}, status=400)
+    if arquivo.size > limite:
+        return JsonResponse({'ok': False, 'erro': f'"{arquivo.name}" tem {arquivo.size / 1048576:.0f} MB; '
+                                                  f'o limite é {limite // 1048576} MB.'}, status=400)
+    caminho = default_storage.save(
+        f'{cliente.PASTA_ARQUIVOS_GRANDES}/{secrets.token_hex(16)}/{_nome_seguro(arquivo.name)}', arquivo)
+    url = default_storage.url(caminho)
+    if url.startswith('/'):
+        url = request.build_absolute_uri(url)
+    logger.info('E-mail: arquivo grande de %s (%s, %.1f MB) em %s', conta.email, request.user.pk,
+                arquivo.size / 1048576, caminho)
+    return JsonResponse({'ok': True, 'url': url, 'nome': arquivo.name, 'tamanho': arquivo.size})
 
 
 @_api

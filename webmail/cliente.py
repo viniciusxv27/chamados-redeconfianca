@@ -49,6 +49,12 @@ LIMITE_INLINE = 4 * 1024 * 1024      # imagens cid: embutidas na leitura
 # O Postfix do mail.redeconfianca.com aceita mensagens de até 10 MB (SIZE 10240000) e o anexo vai em base64
 # (+37%): 7 MB de arquivos é o que cabe. Se o servidor anunciar outro SIZE, o envio confere com ele.
 LIMITE_ENVIO = 7 * 1024 * 1024       # anexos de um envio
+# Arquivo grande (22/12/2026). Pedido: "Preciso que libere envio de anexos e videos até 300mb para qualquer
+# usuário". Não cabe no e-mail (o Postfix aceita 10 MB; Gmail e Outlook recusam acima de 25–35 MB): o que passa do
+# LIMITE_ENVIO sobe para o MinIO (link público e permanente, caminho aleatório) e vai como link no corpo, como o
+# Gmail faz com o Drive. Até 300 MB por arquivo e por envio, somando os links (webmail/views.py api_arquivo_grande).
+LIMITE_ARQUIVO_GRANDE = 300 * 1024 * 1024
+PASTA_ARQUIVOS_GRANDES = 'webmail/arquivos'
 IMAGEM_ASSINATURA = 'webmail/assinatura-rc.png'   # a logo da assinatura padrão (estático do portal)
 LIMITE_IMAGEM_EMBUTIDA = 2 * 1024 * 1024
 
