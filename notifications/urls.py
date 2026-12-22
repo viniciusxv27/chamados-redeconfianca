@@ -12,6 +12,7 @@ urlpatterns = [
     
     # Notificações do usuário
     path('my/', views.notifications_dashboard, name='user_notifications'),
+    path('my/escolher/', views.escolher_notificacoes, name='escolher'),
     path('<int:notification_id>/mark-read/', views.mark_notification_read, name='mark_read'),
     
     # API endpoints

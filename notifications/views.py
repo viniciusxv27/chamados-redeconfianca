@@ -9,6 +9,7 @@ from django.db.models import Q, Count
 from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_exempt
 from .models import PushNotification, NotificationCategory, UserNotification, DeviceToken
+from . import silenciar
 from users.models import Sector, User
 import json
 import logging
@@ -212,7 +213,32 @@ def _notificacao_para_tela(un):
         'categoria': (n.category.name if n.category and n.category.name.strip().lower() != rotulo.lower() else ''),
         'dia': _dia_da_notificacao(quando, agora.date()), 'quando': _ha_quanto(quando, agora),
         'quando_completo': quando.strftime('%d/%m/%Y às %H:%M'),
+        'tipo_do_aviso': silenciar.tipo_do_titulo(n.title)[1],
     }
+
+
+@login_required
+def escolher_notificacoes(request):
+    """Quais notificações a pessoa quer receber (/notifications/my/escolher/, 22/12/2026).
+
+    Pedido: "Permita cada usuários escolher quais das notificações que ele ja recebe, ele quer receber".
+    GET: a lista dos tipos que ela já recebeu (o miolo da janela de /notifications/my/). POST ``rotulo`` +
+    ``receber`` (1/0): liga ou desliga o tipo. A regra mora em ``notifications.silenciar``.
+    """
+    if request.method == 'POST':
+        rotulo = (request.POST.get('rotulo') or '').strip()
+        if not rotulo:
+            return JsonResponse({'ok': False, 'erro': 'Escolha o tipo de notificação.'}, status=400)
+        sim = request.POST.get('receber') == '1'
+        chave, rotulo = silenciar.receber(request.user, rotulo, sim)
+        desligados = request.user.avisos_silenciados.count()
+        return JsonResponse({'ok': True, 'chave': chave, 'rotulo': rotulo, 'receber': sim, 'desligados': desligados})
+    tipos = silenciar.tipos_recebidos(request.user)
+    for t in tipos:
+        t['rotulo_area'], t['icone'], t['cor'] = TIPOS_DE_NOTIFICACAO.get(t['area'], TIPOS_DE_NOTIFICACAO['SYSTEM'])
+    return render(request, 'notifications/_escolher.html', {
+        'tipos': tipos, 'desligados': sum(1 for t in tipos if not t['receber']),
+        'dias': silenciar.DIAS_DO_HISTORICO})
 
 
 @login_required

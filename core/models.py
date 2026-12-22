@@ -367,6 +367,14 @@ class Notification(models.Model):
     
     def __str__(self):
         return f"{self.user.full_name} - {self.title}"
+
+    def save(self, *args, **kwargs):
+        # Tipo que a pessoa desligou em /notifications/my/ não nasce (22/12/2026) — notifications.silenciar
+        if self._state.adding and self.pk is None:
+            from notifications.silenciar import deve_silenciar_obj
+            if deve_silenciar_obj(self):
+                return
+        super().save(*args, **kwargs)
     
     def mark_as_read(self):
         """Marca a notificação como lida"""

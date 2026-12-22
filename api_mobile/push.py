@@ -65,6 +65,9 @@ class AvisaOCelularQuerySet(models.QuerySet):
     """bulk_create não dispara post_save: o aviso ao celular sai daqui."""
 
     def bulk_create(self, objs, *args, **kwargs):
+        # Tipo que a pessoa desligou em /notifications/my/ não nasce (22/12/2026) — notifications.silenciar
+        from notifications.silenciar import filtrar_criacao
+        objs = filtrar_criacao(list(objs))
         criados = super().bulk_create(objs, *args, **kwargs)
         avisar_criadas(criados)
         return criados
@@ -103,9 +106,10 @@ def avisar_pessoas(user_ids, titulo, mensagem, link=None, pref=None, pular_quem_
     por ele (post_save/bulk_create) — não duplica.
     """
     try:
+        from notifications.silenciar import deve_silenciar
         itens = [{'user_id': uid, 'titulo': titulo, 'mensagem': mensagem, 'link': link or None,
                   'id': None, 'pref': pref, 'pular_link': bool(pular_quem_tem_no_sino and link)}
-                 for uid in dict.fromkeys(user_ids or []) if uid]
+                 for uid in dict.fromkeys(user_ids or []) if uid and not deve_silenciar(uid, titulo)]
         if itens:
             transaction.on_commit(lambda: _enfileirar(itens))
     except Exception:

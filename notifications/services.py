@@ -223,6 +223,12 @@ class NotificationService:
             if not recipients:
                 return {'success': True, 'message': 'Todos destinatários desabilitaram este tipo de notificação', 'results': {}}
         
+        # Quem desligou este tipo em /notifications/my/ não recebe por canal nenhum (22/12/2026).
+        from .silenciar import sem_silenciados
+        recipients = sem_silenciados(recipients, title)
+        if not recipients:
+            return {'success': True, 'message': 'Todos destinatários desligaram este tipo de notificação', 'results': {}}
+
         # Definir canais padrão
         if channels is None:
             channels = [NotificationChannel.IN_APP, NotificationChannel.PUSH]

@@ -233,6 +233,14 @@ class UserNotification(models.Model):
     
     def __str__(self):
         return f"{self.notification.title} - {self.user.get_full_name()}"
+
+    def save(self, *args, **kwargs):
+        # Tipo que a pessoa desligou em /notifications/my/ não nasce (22/12/2026) — notifications.silenciar
+        if self._state.adding and self.pk is None:
+            from .silenciar import deve_silenciar_obj
+            if deve_silenciar_obj(self):
+                return
+        super().save(*args, **kwargs)
     
     def mark_as_read(self):
         """Marca a notificação como lida"""
@@ -563,3 +571,25 @@ class TruepushNotificationLog(models.Model):
     class Meta:
         verbose_name = "Log Truepush (Legado)"
         verbose_name_plural = "Logs Truepush (Legado)"
+
+class AvisoSilenciado(models.Model):
+    """Um tipo de notificação que a pessoa escolheu não receber mais (22/12/2026).
+
+    Pedido: "Permita cada usuários escolher quais das notificações que ele ja recebe, ele quer receber".
+    O tipo é o título sem números nem códigos (``notifications.silenciar.tipo_do_titulo``): "Chamado #123 -
+    Fechado" e "Chamado #456 - Fechado" são o mesmo tipo. Vale para os dois sinos (este e o ``core.Notification``),
+    o push do celular e o e-mail do envio unificado — a notificação desse tipo nem chega a nascer para ela.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='avisos_silenciados')
+    chave = models.CharField(max_length=120)
+    rotulo = models.CharField(max_length=200, verbose_name='Tipo')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Notificação que a pessoa não quer receber'
+        verbose_name_plural = 'Notificações que as pessoas não querem receber'
+        constraints = [models.UniqueConstraint(fields=['user', 'chave'], name='aviso_silenciado_unico')]
+
+    def __str__(self):
+        return f'{self.user} · {self.rotulo}'

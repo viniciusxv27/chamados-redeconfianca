@@ -1,0 +1,25 @@
+{% comment %}
+Miolo da janela "Escolher notificações" de /notifications/my/ (22/12/2026): os tipos que a pessoa já recebeu
+(notifications.silenciar.tipos_recebidos), cada um com a chave para receber ou não. Pedido de dentro da página.
+{% endcomment %}
+{% if tipos %}
+<p class="nt-esc-resumo" data-esc-resumo>{% if desligados %}{{ desligados }} tipo{{ desligados|pluralize }} desligado{{ desligados|pluralize }}.{% else %}Você recebe todos os tipos abaixo.{% endif %}</p>
+<ul class="nt-esc-lista" data-esc-lista>
+    {% for t in tipos %}
+    <li class="nt-esc-linha{% if not t.receber %} off{% endif %}" style="--c:{{ t.cor }}" data-rotulo="{{ t.rotulo }}" data-busca="{{ t.rotulo|lower }} {{ t.rotulo_area|lower }}">
+        <span class="nt-esc-icone" aria-hidden="true"><i class="{{ t.icone }}"></i></span>
+        <span class="min-w-0 flex-1">
+            <strong class="nt-esc-nome">{{ t.rotulo }}</strong>
+            <small class="nt-esc-info">{{ t.rotulo_area }}{% if t.total %} · {{ t.total|floatformat:"0g" }} recebida{{ t.total|pluralize }} · última {{ t.ultimo|date:"d/m/Y" }}{% else %} · desligada{% endif %}</small>
+        </span>
+        <label class="nt-esc-chave" title="{% if t.receber %}Recebendo{% else %}Não recebendo{% endif %}">
+            <input type="checkbox" data-esc-receber {% if t.receber %}checked{% endif %} aria-label="Receber {{ t.rotulo }}">
+            <span aria-hidden="true"></span>
+        </label>
+    </li>
+    {% endfor %}
+</ul>
+<p class="nt-esc-nada" data-esc-nada hidden>Nenhum tipo com esse nome.</p>
+{% else %}
+<p class="nt-esc-nada">Você ainda não recebeu notificações nos últimos {{ dias }} dias.</p>
+{% endif %}

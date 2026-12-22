@@ -109,6 +109,55 @@ recarregar. A lista mora em notifications/_lista_minhas.html.
     html.dark .nt-chip { background: var(--tema-superficie-2); color: var(--tema-texto-2); }
     html.dark .nt-chip-tipo { background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--tema-texto); }
     html.dark .nt-botao-sec, html.dark .nt-mais { background: var(--tema-superficie); border-color: var(--tema-borda); color: var(--tema-texto); }
+
+    /* Escolher notificações (22/12/2026) */
+    .nt-silenciar { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: .7rem;
+                    color: #94A3B8; background: transparent; border: 1px solid transparent; transition: color .15s, background .15s, border-color .15s; }
+    .nt-silenciar:hover { color: #EA580C; background: #FFF7ED; border-color: #FED7AA; }
+    .nt-dlg { width: min(40rem, calc(100vw - 1.5rem)); max-height: min(44rem, calc(100vh - 2rem)); padding: 0; border: 0; border-radius: 1.5rem;
+              background: #fff; color: #0F172A; box-shadow: 0 30px 80px -30px rgba(15, 23, 42, .55); overflow: hidden; }
+    .nt-dlg[open] { display: flex; flex-direction: column; animation: ntDlg .22s cubic-bezier(.2, .8, .2, 1); }
+    .nt-dlg::backdrop { background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px); }
+    @keyframes ntDlg { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+    .nt-dlg-topo { padding: 1.1rem 1.25rem .9rem; border-bottom: 1px solid #EEF0F4; }
+    .nt-dlg-corpo { padding: .9rem 1.25rem 1.25rem; overflow-y: auto; }
+    .nt-dlg-fechar { width: 2.2rem; height: 2.2rem; border-radius: .8rem; color: #64748B; flex: none; }
+    .nt-dlg-fechar:hover { background: #F1F5F9; color: #0F172A; }
+    .nt-esc-busca { width: 100%; margin-top: .8rem; padding: .55rem .85rem .55rem 2.2rem; border-radius: .9rem; border: 1px solid #E2E8F0; font-size: .88rem;
+                    background: #F8FAFC url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%2394A3B8' stroke-width='2.4' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat .8rem 50%; }
+    .nt-esc-busca:focus { outline: none; border-color: #FDBA74; box-shadow: 0 0 0 3px rgba(255, 107, 53, .15); background-color: #fff; }
+    .nt-esc-resumo { font-size: .8rem; color: #64748B; margin-bottom: .6rem; }
+    .nt-esc-lista { display: flex; flex-direction: column; gap: .45rem; }
+    .nt-esc-linha { display: flex; align-items: center; gap: .75rem; padding: .65rem .8rem; border-radius: 1rem; border: 1px solid #EEF0F4; background: #fff;
+                    transition: background .2s, opacity .2s, border-color .2s; }
+    .nt-esc-linha.off { background: #F8FAFC; }
+    .nt-esc-linha.off .nt-esc-nome { color: #94A3B8; text-decoration: line-through; text-decoration-color: #CBD5E1; }
+    .nt-esc-linha.off .nt-esc-icone { background: #E2E8F0; color: #94A3B8; box-shadow: none; }
+    .nt-esc-icone { flex: none; width: 2.2rem; height: 2.2rem; border-radius: .8rem; display: flex; align-items: center; justify-content: center;
+                    font-size: .85rem; color: var(--c); background: color-mix(in srgb, var(--c) 14%, #fff); }
+    .nt-esc-nome { display: block; font-size: .88rem; font-weight: 700; color: #0F172A; overflow-wrap: anywhere; line-height: 1.3; }
+    .nt-esc-info { display: block; font-size: .72rem; color: #94A3B8; margin-top: .1rem; }
+    .nt-esc-chave { position: relative; flex: none; width: 2.75rem; height: 1.6rem; cursor: pointer; }
+    .nt-esc-chave input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+    .nt-esc-chave span { position: absolute; inset: 0; border-radius: 999px; background: #CBD5E1; transition: background .2s; pointer-events: none; }
+    .nt-esc-chave span::after { content: ''; position: absolute; top: .2rem; left: .2rem; width: 1.2rem; height: 1.2rem; border-radius: 999px; background: #fff;
+                                box-shadow: 0 1px 3px rgba(15, 23, 42, .3); transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
+    .nt-esc-chave input:checked + span { background: linear-gradient(135deg, #FF6B35, #F59E0B); }
+    .nt-esc-chave input:checked + span::after { transform: translateX(1.15rem); }
+    .nt-esc-chave input:focus-visible + span { box-shadow: 0 0 0 3px rgba(255, 107, 53, .3); }
+    .nt-esc-chave input:disabled + span { opacity: .6; }
+    .nt-esc-nada { font-size: .85rem; color: #64748B; text-align: center; padding: 1.5rem 0; }
+    .nt-aviso { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 60; padding: .65rem 1rem; border-radius: .9rem;
+                background: #0F172A; color: #fff; font-size: .85rem; font-weight: 600; box-shadow: 0 16px 30px -14px rgba(15, 23, 42, .6);
+                max-width: calc(100vw - 2rem); }
+    .nt-aviso[hidden] { display: none; }
+    .nt-aviso button { margin-left: .75rem; color: #FDBA74; font-weight: 800; }
+    html.dark .nt-dlg { background: var(--tema-superficie); color: var(--tema-texto); }
+    html.dark .nt-dlg-topo { border-color: var(--tema-borda); }
+    html.dark .nt-esc-linha { background: var(--tema-superficie); border-color: var(--tema-borda); }
+    html.dark .nt-esc-linha.off { background: var(--tema-superficie-2); }
+    html.dark .nt-esc-nome { color: var(--tema-texto); }
+    html.dark .nt-esc-busca { background-color: var(--tema-superficie-2); border-color: var(--tema-borda); color: var(--tema-texto); }
 </style>
 {% endblock %}
 
@@ -144,6 +193,9 @@ recarregar. A lista mora em notifications/_lista_minhas.html.
             <div class="mt-5 flex flex-wrap gap-2">
                 <button type="button" class="rc-hero-acao inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold {% if not unread_count %}hidden{% endif %}" data-marcar-todas>
                     <i class="fas fa-check-double"></i>Marcar todas como lidas
+                </button>
+                <button type="button" class="rc-hero-acao inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold" data-escolher>
+                    <i class="fas fa-bell-slash"></i>Escolher notificações
                 </button>
                 {% if user.hierarchy == 'SUPERADMIN' %}
                 <a href="{% url 'notifications:settings' %}" class="rc-hero-acao inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold">
@@ -186,6 +238,23 @@ recarregar. A lista mora em notifications/_lista_minhas.html.
         <p class="mt-1 text-sm text-gray-500">{% if filtro or tipo %}Nada com esse filtro. <a href="?" class="font-semibold text-primary hover:underline">Ver todas</a>{% else %}Quando algo acontecer, você fica sabendo por aqui.{% endif %}</p>
     </div>
     {% endif %}
+
+    <dialog class="nt-dlg" id="ntDlgEscolher" data-url="{% url 'notifications:escolher' %}" aria-labelledby="ntDlgTitulo">
+        <div class="nt-dlg-topo">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 id="ntDlgTitulo" class="text-lg font-extrabold">Escolher notificações</h2>
+                    <p class="text-sm text-gray-500 mt-0.5">Os tipos que você já recebeu. Desligue o que não quer mais receber: ele para de chegar aqui, no app e no e-mail. Dá para religar quando quiser.</p>
+                </div>
+                <button type="button" class="nt-dlg-fechar" data-fechar aria-label="Fechar"><i class="fas fa-xmark"></i></button>
+            </div>
+            <input type="search" class="nt-esc-busca" data-esc-busca placeholder="Procurar um tipo (ex.: chamado, meta, drive)" aria-label="Procurar um tipo">
+        </div>
+        <div class="nt-dlg-corpo" data-esc-corpo>
+            <p class="nt-esc-nada"><i class="fas fa-circle-notch fa-spin mr-2"></i>Carregando…</p>
+        </div>
+    </dialog>
+    <div class="nt-aviso" id="ntAviso" role="status" hidden></div>
 </div>
 
 <script>
@@ -270,6 +339,100 @@ recarregar. A lista mora em notifications/_lista_minhas.html.
                     mais.innerHTML = '<i class="fas fa-rotate-right"></i>Tentar de novo';
                 });
         }
+    });
+
+    // ── Escolher notificações (22/12/2026) ────────────────────────────────────────────────
+    var dlg = document.getElementById('ntDlgEscolher');
+    var corpo = dlg.querySelector('[data-esc-corpo]');
+    var busca = dlg.querySelector('[data-esc-busca]');
+    var aviso = document.getElementById('ntAviso');
+    var avisoTempo = null;
+
+    function avisar(texto, desfazer) {
+        aviso.textContent = texto;
+        if (desfazer) {
+            var b = document.createElement('button');
+            b.type = 'button'; b.textContent = 'Desfazer';
+            b.addEventListener('click', function () { aviso.hidden = true; desfazer(); });
+            aviso.appendChild(b);
+        }
+        aviso.hidden = false;
+        clearTimeout(avisoTempo);
+        avisoTempo = setTimeout(function () { aviso.hidden = true; }, 6000);
+    }
+
+    function receber(rotulo, sim) {
+        var dados = new FormData();
+        dados.append('rotulo', rotulo);
+        dados.append('receber', sim ? '1' : '0');
+        return fetch(dlg.getAttribute('data-url'), {method: 'POST', credentials: 'same-origin', body: dados,
+                                                    headers: {'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'}})
+            .then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.ok) throw new Error(d.erro || ''); return d; }); });
+    }
+
+    function filtrar() {
+        var q = (busca.value || '').trim().toLowerCase();
+        var algum = false;
+        corpo.querySelectorAll('.nt-esc-linha').forEach(function (li) {
+            var ok = !q || li.getAttribute('data-busca').indexOf(q) >= 0;
+            li.hidden = !ok; algum = algum || ok;
+        });
+        var nada = corpo.querySelector('[data-esc-nada]');
+        if (nada) nada.hidden = algum;
+    }
+
+    function abrirEscolha() {
+        busca.value = '';
+        corpo.innerHTML = '<p class="nt-esc-nada"><i class="fas fa-circle-notch fa-spin mr-2"></i>Carregando…</p>';
+        if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+        fetch(dlg.getAttribute('data-url'), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}})
+            .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
+            .then(function (html) { corpo.innerHTML = html; })
+            .catch(function () { corpo.innerHTML = '<p class="nt-esc-nada">Não deu para carregar. Feche e abra de novo.</p>'; });
+    }
+
+    document.querySelector('[data-escolher]').addEventListener('click', abrirEscolha);
+    dlg.querySelector('[data-fechar]').addEventListener('click', function () { dlg.close(); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    busca.addEventListener('input', filtrar);
+    corpo.addEventListener('change', function (e) {
+        var chave = e.target.closest('[data-esc-receber]');
+        if (!chave) return;
+        var li = chave.closest('.nt-esc-linha'), sim = chave.checked;
+        chave.disabled = true;
+        receber(li.getAttribute('data-rotulo'), sim).then(function (d) {
+            chave.disabled = false;
+            li.classList.toggle('off', !sim);
+            var resumo = corpo.querySelector('[data-esc-resumo]');
+            if (resumo) resumo.textContent = d.desligados ? d.desligados + (d.desligados > 1 ? ' tipos desligados.' : ' tipo desligado.')
+                                                          : 'Você recebe todos os tipos abaixo.';
+        }).catch(function () {
+            chave.disabled = false; chave.checked = !sim;
+            avisar('Não deu para salvar. Tente de novo.');
+        });
+    });
+
+    // Atalho em cada notificação: "Não receber mais este tipo".
+    function mostrarAtalhos(rotulo, sim) {
+        document.querySelectorAll('[data-silenciar]').forEach(function (x) {
+            if (x.getAttribute('data-silenciar') === rotulo) { x.hidden = !sim; x.disabled = false; }
+        });
+    }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-silenciar]');
+        if (!b) return;
+        var rotulo = b.getAttribute('data-silenciar');
+        if (!confirm('Não receber mais notificações de "' + rotulo + '"?\n\nDá para religar em "Escolher notificações".')) return;
+        b.disabled = true;
+        receber(rotulo, false).then(function () {
+            mostrarAtalhos(rotulo, false);
+            avisar('Você não vai mais receber "' + rotulo + '".', function () {
+                receber(rotulo, true).then(function () {
+                    mostrarAtalhos(rotulo, true);
+                    avisar('Pronto, "' + rotulo + '" voltou a chegar.');
+                });
+            });
+        }).catch(function () { b.disabled = false; avisar('Não deu para salvar. Tente de novo.'); });
     });
 
     var todas = document.querySelector('[data-marcar-todas]');
