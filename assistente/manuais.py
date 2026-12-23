@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 MATERIAS = {'manuais-operacionais-tudo-o-que-voce-precisa-em-um-so-lugar'}
 MAX_MANUAL = 200 * 1024 * 1024
 POUCO_TEXTO = 400          # página com menos letras que isso aceita o texto lido da imagem, se ele disser mais
+PESO_ANTIGO = 0.5          # manual de ano anterior: na busca, vem depois do atual que diz o mesmo
 SEM_TEXTO = 15              # menos que isso é número de página ou nada: a página é só imagem
 
 
@@ -45,6 +46,20 @@ def _todos(item):
 def do_item(item):
     """Os manuais da matéria que estão na busca."""
     return _todos(item).filter(ativa=True)
+
+
+def peso_do_manual(fonte):
+    antigo = '/arquivo/' in fonte.caminho and re.search(r'\banos anteriores\b', fonte.titulo, re.IGNORECASE)
+    return PESO_ANTIGO if antigo else 1.0
+
+
+def o_do_ano_primeiro(pergunta, achados):
+    """[(pontos, trecho)]: quem pede o manual de um ano ("arquitetônico de 2018") recebe primeiro o daquele ano."""
+    anos = re.findall(r'\b20[12]\d\b', pergunta or '')
+    if not anos:
+        return achados
+    return sorted(achados, key=lambda a: -a[0] * (4 if peso_do_manual(a[1].fonte) < 1
+                                                  and any(ano in a[1].fonte.titulo for ano in anos) else 1))
 
 
 def _caminho(item, numero):

@@ -211,6 +211,20 @@ for quem in (chefe, consultor):
     t(f'{quem.username}: vem o manual certo, com a página', lista and lista[0]['fonte'] == 'Manual de acessibilidade'
       and 'página 3' in lista[0]['onde'], lista[:1])
 
+originais = dict(ARQ)
+ARQ['107'] = pdf('Balcao de atendimento altura noventa centimetros balcao balcao')
+ARQ['102'] = pdf('Balcao de atendimento com altura de cem centimetros')
+item.refresh_from_db()
+local = lambda url, destino: pathlib.Path(destino).write_bytes(ARQ[url.rsplit('/', 1)[-1]]) or True  # noqa: E731
+with mock.patch.object(man, '_da_copia', lambda *a: False):
+    portal.quebrado = {'106'}
+    man.ler(item, baixar=lambda u, d: not u.endswith('106') and local(u, d), de_novo=True)
+nomes = [x['fonte'] for x in con.consultar(chefe, 'qual a altura do balcao de atendimento?')['acervo']]
+t('o manual atual vem antes do de ano anterior', nomes[:1] == ['Manual B'] and any('2013' in x for x in nomes), nomes)
+nomes = [x['fonte'] for x in con.consultar(chefe, 'altura do balcao de atendimento no manual de 2013')['acervo']]
+t('quem pede o ano recebe o daquele ano', nomes[:1] == ['Manuais arquitetonicos dos anos anteriores 2013'], nomes)
+ARQ.update(originais)
+
 print('\n== Leituras seguintes')
 portal.quebrado, novas = set(), Novidade.objects.count()
 antes = {k: f.pk for k, f in d.items()}

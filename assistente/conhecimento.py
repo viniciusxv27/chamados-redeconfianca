@@ -46,6 +46,7 @@ from .comum import Invalido
 from .conhecimento_acervo import (PESO_DO_TIPO, achar_documento, chave_normal, documentos_ativos,  # noqa: F401
                                   importar, importar_arquivo, importar_texto)
 from .conhecimento_busca import Indice, conceitos_da_pergunta, no_maximo_por_grupo
+from .manuais import o_do_ano_primeiro, peso_do_manual
 from .models import (AcessoAcervoGestao, ConferenciaVivoLigado, FichaConhecimento, FonteConhecimento,
                      TrechoConhecimento)
 
@@ -275,7 +276,8 @@ def indice_do_acervo():
         trechos = list(TrechoConhecimento.objects.filter(fonte__in=fontes))
         for t in trechos:
             t.fonte = fontes[t.fonte_id]
-        indice = Indice([(t, f'{t.titulo} {t.fonte.titulo}', t.texto, PESO_DO_TIPO.get(t.fonte.tipo, 1.0)) for t in trechos])
+        indice = Indice([(t, f'{t.titulo} {t.fonte.titulo}', t.texto,
+                          PESO_DO_TIPO.get(t.fonte.tipo, 1.0) * peso_do_manual(t.fonte)) for t in trechos])
         _CACHE_TRECHOS.update(versao=versao, indice=indice)
     return _CACHE_TRECHOS['indice']
 
@@ -317,7 +319,7 @@ def buscar_trechos(pergunta, limite=MAX_TRECHOS, por_documento=POR_DOCUMENTO, fo
         aceita = lambda t: not _so_com_fator(t)  # noqa: E731
     else:
         aceita = None
-    achados = indice.buscar(pergunta, 200, aceita=aceita)
+    achados = o_do_ano_primeiro(pergunta, indice.buscar(pergunta, 200, aceita=aceita))
     trechos = no_maximo_por_grupo(achados, lambda t: t.fonte_id, limite if fonte else por_documento, limite)
     if fonte:
         return trechos
