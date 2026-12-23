@@ -49,7 +49,6 @@ print('— formato pedido —')
 for nome, txt in (('SYSTEM', bloco), ('ferramenta', F)):
     t(f'{nome}: a conclusão vem em negrito na primeira frase', 'negrito' in txt and 'primeira frase' in txt, txt[:300])
     t(f'{nome}: pergunta só o dado que muda a resposta, no fim', 'UMA pergunta' in txt, txt[:300])
-    t(f'{nome}: o outro caminho vai num parágrafo curto', 'outro caminho' in txt)
     t(f'{nome}: sem título, lista nem tabela', all(p in txt for p in ('título', 'lista', 'tabela')))
     t(f'{nome}: não pede mais a fonte no fim', 'fonte curta' not in txt and 'no fim, a fonte' not in txt, txt[:400])
     t(f'{nome}: traz o exemplo do pedido', 'Dependente gratuito → Pré → Controle no mesmo dia: MN' in txt)
@@ -69,6 +68,19 @@ t('SYSTEM: quando a pessoa responde a pergunta, aplica ao caso sem repetir tudo'
   'responder a pergunta' in bloco and 'sem repetir' in bloco)
 t('SYSTEM: a fonte só se a pessoa pedir', 'só se a pessoa pedir' in bloco)
 t('o exemplo vale só pela forma (a regra vem dos trechos)', 'só a forma' in bloco and 'só a forma' in F)
+
+print('— três partes sempre: resposta curta, explicação breve e contrapergunta (23/12/2026) —')
+# Pedido: "sempre trazer uma resposta curta, uma explicação breve e outra contra pergunta inteligente analisando a
+# situação." (a resposta do print tinha dois parágrafos longos e uma lista de pontos para conferir)
+for nome, txt in (('SYSTEM', bloco), ('ferramenta', F)):
+    t(f'{nome}: as três partes, sempre', all(p in txt for p in ('TRÊS partes', 'RESPOSTA', 'EXPLICAÇÃO', 'CONTRAPERGUNTA', 'SEMPRE')), txt[:500])
+    t(f'{nome}: tem limite de tamanho', '60 palavras' in txt)
+    t(f'{nome}: sem lista de pontos para conferir', 'pontos para conferir' in txt)
+    t(f'{nome}: a contrapergunta é o dado que viraria a conclusão, não o que a pessoa já disse',
+      'viraria a conclusão' in txt and 'já contou' in txt)
+    t(f'{nome}: antes do Sim, passa por todas as regras; uma que exclua já é Não',
+      'TODAS as regras' in txt and 'não libera das outras' in txt and 'sem prazo' in txt)
+t('gestão: dizer se a venda paga não é falar de fator', 'dizer se a venda paga' in con.AVISO_GESTAO)
 
 print('— o que já valia continua —')
 t('SYSTEM: nunca genérica, abre o documento, Vivo Ligado e fatores',

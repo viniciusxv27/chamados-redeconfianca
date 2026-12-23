@@ -64,6 +64,16 @@ _RESTRITO = re.compile(
     r'acelerador(es)? de remunera|\bapvd\b|anexo iii|valor pago (a|para) (a )?revenda|'
     r'quanto (a loja|a revenda|o parceiro) (ganha|recebe)|comissao (da|de) (loja|revenda|parceiro)|'
     r'extratos? (de|da|do|dos|das) (comiss|remunera|pagament|revenda|parceir|loja|vend|terceir)')
+# Dizer SE a venda paga não é dizer QUANTO (23/12/2026). "A 2ª habilitação no mesmo endereço não é passível de
+# remuneração" sumia junto com o fator, e a resposta saía "sim, ganha". A gestão recebe a frase de elegibilidade;
+# com número de fator, conta ou valor pago (_VALOR_PAGO), a frase continua de fora.
+_ELEGIBILIDADE = re.compile(
+    r'\b(nao|nem|nenhum\w*|sem|somente|so|exclu\w+|elegive\w+|passive\w+)\b.{0,110}remunera|'
+    r'\b(e|sao|sera|serao|seja|sejam|seria|seriam|haveria|havera|ha) (a )?remunera')
+_VALOR_PAGO = re.compile(
+    r'\bfator(es)?\b|multiplicador|repasse|\bmargem\b|premiac|bonus financeiro|incentivo financeiro|acelerador|\bapvd\b|'
+    r'anexo iii|valor pago (a|para)|quanto (a loja|a revenda|o parceiro)|comissao (da|de) (loja|revenda|parceiro)|'
+    r'extratos? (de|da|do|dos|das) |\bx\s*\d|\d\s*x\b|\d\s*vezes|remunera\w*\W+(em|de|com|por|a|acima de|ate)?\W*(r\$)?\s*\d')
 # Na pergunta, "extrato" sozinho já basta para ser assunto do SUPERADMIN.
 _PERGUNTA_RESTRITA = re.compile(_RESTRITO.pattern + r'|\bextratos?\b')
 # Pedido de credencial ou dado pessoal: o assistente não pede nem guarda.
@@ -322,17 +332,59 @@ def buscar_trechos(pergunta, limite=MAX_TRECHOS, por_documento=POR_DOCUMENTO, fo
     return saida
 
 
+# Fixa: a busca pelas palavras da pergunta trazia a regra que mais se parece com ela (o mesmo documento, de 30 dias) e
+# deixava de fora a que decide. Toda pergunta de fixa da gestão leva junto o que cada tema diz no material de regra.
+_FIXA = re.compile(r'\b(fibras?|fixas?|banda larga|internet|wi-?fi|realtas?|vivo total|gpon|motf)\b')
+TEMAS_DE_FIXA = (
+    'alta fixa segunda habilitação mesmo endereço e CPF passível de remuneração',
+    'segunda instalação de serviço fixo em endereço já existente no parque, mudança de endereço',
+    'realta segunda banda larga serviço ativo no mesmo endereço',
+    'realta baixa seguida de alta mesmo produto mesmo endereço 180 dias documento diferente',
+    'mesmo documento baixa e alta em até 30 dias corridos fixa',
+    'ordem de serviço cancelada reemissão de venda 5 dias',
+    'mudança de titularidade serviço fixo cancelado',
+    'alta sem biometria não remunerada',
+)
+TIPOS_DE_REGRA = tuple(k for k, _nome in FonteConhecimento.TIPOS
+                       if k not in TIPOS_DO_ROBO and k != FonteConhecimento.REFERENCIA)
+
+
+def e_de_fixa(pergunta):
+    return bool(_FIXA.search(normalizar(pergunta or '')))
+
+
+def regras_de_fixa(ja_vieram=(), com_fatores=False):
+    """Os dois melhores trechos de cada tema de fixa (Book, POP, treinamento, caso), menos os que já vieram na busca."""
+    vistos, saida = {t.pk for t in ja_vieram}, []
+    for tema in TEMAS_DE_FIXA:
+        for t in buscar_trechos(tema, limite=2, por_documento=1, com_fatores=com_fatores, tipos=TIPOS_DE_REGRA):
+            if t.pk not in vistos:
+                vistos.add(t.pk)
+                saida.append(t)
+    return saida
+
+
 def _pagina(trecho):
     m = _PAGINA.search(trecho.referencia or '')
     return int(m.group(1)) if m else None
 
 
-def _sem_fatores(texto):
-    """Defesa extra na saída: frase com termo restrito sai inteira (linha a linha, para tabela e lista não virarem uma só)."""
+def _diz_se_paga(frase):
+    """A frase (normalizada) diz se o movimento é remunerado ou não, sem dizer quanto."""
+    return bool(_ELEGIBILIDADE.search(frase)) and not _VALOR_PAGO.search(frase)
+
+
+def _sem_fatores(texto, elegibilidade=False):
+    """Defesa extra na saída: frase com termo restrito sai inteira (linha a linha, para tabela e lista não virarem uma só).
+
+    ``elegibilidade=True`` (gestão): fica a frase que só diz SE paga. Aí o corte também é por item (•), porque a página
+    do PDF junta a conta do exemplo e a regra na mesma "frase".
+    """
     linhas = []
     for linha in (texto or '').split('\n'):
-        frases = re.split(r'(?<=[.!?])\s+', linha)
-        fica = ' '.join(f for f in frases if not _RESTRITO.search(normalizar(f))).strip()
+        frases = re.split(r'(?<=[.!?])\s+|\s+(?=•)' if elegibilidade else r'(?<=[.!?])\s+', linha)
+        fica = ' '.join(f for f in frases if not _RESTRITO.search(normalizar(f))
+                        or (elegibilidade and _diz_se_paga(normalizar(f)))).strip()
         if fica:
             linhas.append(fica)
     return '\n'.join(linhas).strip()
@@ -353,11 +405,11 @@ def documentos_visiveis():
     return documentos_ativos().exclude(tipo=FonteConhecimento.BOOK)
 
 
-def _trecho_para(trecho, com_fatores):
+def _trecho_para(trecho, com_fatores, gestao=False):
     """O trecho como vai ao modelo. Do Book vai só o conteúdo; sem fator quando a pessoa não pode recebê-lo."""
     texto = texto_limpo(trecho.texto)
     if not com_fatores:
-        texto = _sem_fatores(texto)
+        texto = _sem_fatores(texto, elegibilidade=gestao)
     if e_book(trecho.fonte):
         texto = _NOME_DO_BOOK.sub('material interno', _PAGINA_NO_TEXTO.sub('', texto))
         return {'tipo': ROTULO_BOOK, 'trecho': re.sub(r'[ \t]{2,}', ' ', texto).strip()}
@@ -390,8 +442,8 @@ def _ficha_para(ficha, gestao, com_fatores=False):
     inteira = gestao and com_fatores
     dado = {
         'id': ficha.pk, 'tema': ficha.titulo, 'chave': ficha.chave, 'versao': ficha.versao,
-        'orientacao': ficha.orientacao if inteira else _sem_fatores(ficha.orientacao),
-        'excecoes': (ficha.excecoes if inteira else _sem_fatores(ficha.excecoes)) or None,
+        'orientacao': ficha.orientacao if inteira else _sem_fatores(ficha.orientacao, elegibilidade=gestao),
+        'excecoes': (ficha.excecoes if inteira else _sem_fatores(ficha.excecoes, elegibilidade=gestao)) or None,
         'fonte': ficha.fonte or 'sem fonte registrada',
         'vigencia': {'inicio': f'{ficha.vigencia_inicio:%d/%m/%Y}' if ficha.vigencia_inicio else None,
                      'fim': f'{ficha.vigencia_fim:%d/%m/%Y}' if ficha.vigencia_fim else None},
@@ -415,7 +467,7 @@ def _ficha_para(ficha, gestao, com_fatores=False):
             dado['outras_versoes'] = [
                 {'versao': v.versao, 'situacao': v.get_status_display(), 'id': v.pk,
                  'vigencia': f'{v.vigencia_inicio:%d/%m/%Y}' if v.vigencia_inicio else '—',
-                 'resumo': _corte(v.orientacao if inteira else _sem_fatores(v.orientacao), 260)} for v in outras[:4]]
+                 'resumo': _corte(v.orientacao if inteira else _sem_fatores(v.orientacao, elegibilidade=True), 260)} for v in outras[:4]]
     return dado
 
 
@@ -427,14 +479,22 @@ def correcoes_da_memoria():
 
 
 FORMATO_DIRETO = (
-    'Responda em conversa, como no exemplo: a primeira frase é a conclusão aplicada ao caso, em negrito (sim/não, se '
-    'recebe ou não, MN ou MD, o prazo, o passo) e, logo depois, no mesmo parágrafo, a regra que sustenta em uma frase '
-    '(carência, prazo, a partir de quando vale). Se houver outro caminho que muda a resposta, um parágrafo curto só '
-    'para ele. Se faltar um dado que muda a resposta (gratuito ou pago, a data, o canal, quem é o titular), termine com '
-    'UMA pergunta curta só desse dado. ' + "Pergunta de sim ou não (ganhamos?, recebe?, pode?, vale?): a resposta começa com **Sim** ou **Não** em negrito, sem 'provavelmente', 'talvez', 'em tese' nem 'depende' na conclusão — a pessoa precisa sair sabendo o que fazer. Se faltar um dado que muda a resposta, decida pelo caso mais comum que os trechos indicam e diga em que se apoiou ('**Não.** Com a fibra antiga já baixada há 60 dias, ...'); a pergunta do fim pede esse dado e diga o que muda se for o outro caso ('A fibra antiga ainda estava ativa quando a nova foi vendida? Se estava, ...')." + ' Exemplo: "**Dependente gratuito → Pré → Controle no mesmo dia: MN, sem '
-    'remuneração.** A carência é de 60 dias, com elegibilidade a partir do 61º dia." (o exemplo mostra só a forma; o conteúdo vem dos trechos). Sem título, lista, tabela, texto '
-    'copiado do documento nem linha de fonte no fim; não cite o Book de comissionamento, documento interno de '
-    'comissionamento nem número de página.')
+    'Responda SEMPRE em TRÊS partes curtas, nesta ordem, um parágrafo cada, sem escrever o nome da parte, com até umas '
+    '60 palavras no total. RESPOSTA: a primeira frase, em negrito, é a conclusão aplicada ao caso (sim/não, se recebe ou '
+    'não, MN ou MD, o prazo, o passo). EXPLICAÇÃO: uma ou duas frases com a regra que decide (carência, prazo, a partir de '
+    'quando vale). CONTRAPERGUNTA: UMA pergunta que mostra que você analisou a situação — o dado que a pessoa não contou '
+    'e que viraria a conclusão (se chegou a instalar, se ainda está ativo, quem usa, a data, o canal, gratuito ou pago) — '
+    'e diga o que muda. Não pergunte o que ela já contou nem o que não muda nada. '
+    "Pergunta de sim ou não (ganhamos?, recebe?, pode?, vale?): a resposta começa com **Sim** ou **Não** em negrito, sem "
+    "'provavelmente', 'talvez', 'em regra', 'em tese' nem 'depende' na conclusão — a pessoa precisa sair sabendo o que "
+    'fazer. Antes do Sim, passe o caso por TODAS as regras que vieram: cumprir o prazo de uma não libera das outras, '
+    'regra escrita sem prazo vale sem prazo, e uma que exclua já faz a resposta ser **Não**. Se faltar um dado, decida '
+    "pelo caso mais comum que os trechos indicam ('**Não.** Com a fibra antiga já baixada há 60 dias, ...') e deixe o "
+    "outro caso para a contrapergunta ('A fibra antiga chegou a ser instalada? Se o pedido caiu antes, ...'). "
+    'Exemplo: "**Dependente gratuito → Pré → Controle no mesmo dia: MN, sem '
+    'remuneração.** A carência é de 60 dias, com elegibilidade a partir do 61º dia." (o exemplo mostra só a forma; o '
+    'conteúdo vem dos trechos). Sem título, lista, tabela, "pontos para conferir", texto copiado do documento nem linha '
+    'de fonte no fim; não cite o Book de comissionamento, documento interno de comissionamento nem número de página.')
 AVISO_CONSULTOR = (
     'Perfil CONSULTOR. Responda com o que está nas fichas e nas publicações do Conteúdos Vivo / Trade Marketing '
     '("conteudos_vivo", com a vigência). ' + FORMATO_DIRETO + ' Nada de resposta genérica. Se a ficha '
@@ -447,7 +507,7 @@ AVISO_GESTAO = (
     'está escrito neles, com a conta feita quando houver números. ' + FORMATO_DIRETO + ' Os trechos "Regra interna de '
     'comissionamento" servem para responder: use a informação e não cite o Book, a edição nem a página. Não fale de fator '
     'de remuneração, remuneração da revenda nem extrato: isso é só do SUPERADMIN, e só quando ele pergunta (aí o trecho '
-    'já vem com o fator). É PROIBIDO dizer que não há informação se um trecho responde, e responder no genérico '
+    'já vem com o fator); dizer se a venda paga ou não paga é liberado e é o que a pessoa quer saber. É PROIBIDO dizer que não há informação se um trecho responde, e responder no genérico '
     '("depende da regra vigente", "é preciso confirmar") no lugar da resposta. Quando as fontes divergirem, responda '
     'pela mais recente e diga a outra em uma linha. A ressalva (ficha ainda não conferida no Vivo Ligado, orientação '
     'antiga) vai em UMA linha no fim. Se os trechos não bastarem, procure de novo com outras palavras ou abra o '
@@ -485,7 +545,14 @@ def consultar(user, pergunta, ficha_id=None):
     if gestao:
         trechos = buscar_trechos(f'{fichas[0].titulo} {fichas[0].termos}' if ficha_id else pergunta,
                                  com_fatores=com_fatores)
-        saida['acervo'] = [x for x in (_trecho_para(t, com_fatores) for t in trechos) if x['trecho']]
+        saida['acervo'] = [x for x in (_trecho_para(t, com_fatores, True) for t in trechos) if x['trecho']]
+        if e_de_fixa(pergunta):
+            extras = regras_de_fixa(trechos, com_fatores)
+            saida['regras_de_fixa'] = [x for x in (_trecho_para(t, com_fatores, True) for t in extras) if x['trecho']]
+            trechos = trechos + extras
+            avisos.append('Pergunta de fixa: antes de concluir, confira o caso com cada item de "acervo" e de '
+                          '"regras_de_fixa" (segunda instalação no mesmo endereço, realta, mesmo documento, reemissão, '
+                          'titularidade, biometria). Só diga **Sim** se nenhuma excluir.')
         sem_resultado = palavras_sem_resultado(pergunta) if not ficha_id else []
         if sem_resultado:
             avisos.append('Palavras da pergunta que não aparecem em nenhum documento: ' + ', '.join(sem_resultado)
@@ -503,7 +570,10 @@ def consultar(user, pergunta, ficha_id=None):
     if gestao:
         saida['correcoes_da_memoria'] = correcoes_da_memoria()
         saida['documentos'] = [f'{d.pk} · {d.titulo}' + (f' ({d.edicao})' if d.edicao else '') + f' · {d.n} partes'
-                               for d in documentos_visiveis() if com_fatores or not e_restrito_do_robo(d)]
+                               for d in documentos_visiveis().exclude(tipo__in=TIPOS_DO_ROBO)]
+        # As centenas de publicações lidas pelo robô não vão em lista (eram 40 mil caracteres por pergunta).
+        saida['outros_documentos'] = ('Publicações do Conteúdos Vivo e do Trade Marketing: conhecimento_documento sem '
+                                      'parâmetros lista todas.')
         saida['painel'] = reverse('assistente:conhecimento')
         if any(e_book(t.fonte) for t in trechos):
             avisos.append('Há "Regra interna de comissionamento": responda com ela sem citar de onde veio (nem Book, '
@@ -582,4 +652,4 @@ def ler_documento(user, documento='', pagina=None, parte=None, busca=''):
 def _parte(trecho, inteiro=False):
     texto = texto_limpo(trecho.texto)
     return {'onde': trecho.referencia or trecho.titulo, 'link': link_do_trecho(trecho),
-            'texto': texto if inteiro else _sem_fatores(texto)}
+            'texto': texto if inteiro else _sem_fatores(texto, elegibilidade=True)}

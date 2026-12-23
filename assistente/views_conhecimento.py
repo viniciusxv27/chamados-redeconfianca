@@ -108,7 +108,7 @@ def _achados(user, pergunta):
             if con.e_book(t.fonte):
                 continue
             texto = _sem_marcas(con.texto_limpo(t.texto)) if _em_markdown(t.fonte) else con.texto_limpo(t.texto)
-            texto = texto if com_fatores else con._sem_fatores(texto)
+            texto = texto if com_fatores else con._sem_fatores(texto, elegibilidade=True)  # só a gestão chega aqui
             if texto:
                 trechos.append({'t': t, 'link': con.link_do_trecho(t), 'texto': _realce(texto, pergunta)})
     em_revisao = (not gestao and not fichas
