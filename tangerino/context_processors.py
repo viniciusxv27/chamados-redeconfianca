@@ -18,7 +18,10 @@ def tangerino_gate(request):
         config = ConfiguracaoTangerino.get()
         liberado = config.libera_ponto(usuario)
         ferias = config.libera_ferias(usuario)
+        from .acesso_loja import loja_do_gerente
         return {
+            # Função: só quem abre o menu do Ponto paga a consulta (o template chama).
+            'tangerino_gerente_da_loja': lambda: liberado and bool(loja_do_gerente(usuario)),
             'tangerino_liberado': liberado,                 # ponto
             'tangerino_ferias_liberado': ferias,
             'tangerino_widget_home': liberado and config.mostrar_widget_home,

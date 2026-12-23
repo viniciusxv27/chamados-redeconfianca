@@ -90,8 +90,8 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
 <section class="pn-bloco pn-podio">{% if b.titulo %}<div class="pn-tit">{{ b.titulo }}</div>{% endif %}
   <div class="pn-podio-grade">{% for p in b.itens %}
     <div class="pn-degrau p{{ p.pos }}">
-      <div class="pn-foto">{% if p.foto %}<img src="{{ p.foto }}" alt="Foto de {{ p.nome }}">{% elif p.icone %}<span class="pn-ini"><i class="fas {{ p.icone }}"></i></span>{% else %}<span class="pn-ini">{{ p.ini }}</span>{% endif %}<span class="pn-lugar">{{ p.pos }}º</span></div>
-      <div class="pn-quem"><b>{{ p.nome }}</b><small>{{ p.sub }}</small><em>{{ p.val }}</em></div>
+      <div class="pn-foto">{% if p.foto %}<img src="{{ p.foto }}" alt="Foto de {{ p.nome|nome_proprio }}">{% elif p.icone %}<span class="pn-ini"><i class="fas {{ p.icone }}"></i></span>{% else %}<span class="pn-ini">{{ p.ini }}</span>{% endif %}<span class="pn-lugar">{{ p.pos }}º</span></div>
+      <div class="pn-quem"><b title="{{ p.nome|nome_proprio }}">{{ p.nome|nome_proprio }}</b><small>{{ p.sub }}</small><em>{{ p.val }}</em></div>
       {% if p.trofeu %}<img class="pn-trofeu" src="{{ p.trofeu }}" alt="Troféu de {{ p.pos }}º lugar" title="Clique para comemorar">{% else %}<i class="fas fa-trophy pn-trofeu" aria-hidden="true"></i>{% endif %}
     </div>
   {% endfor %}</div>

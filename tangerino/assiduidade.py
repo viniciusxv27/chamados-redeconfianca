@@ -153,8 +153,11 @@ def _delta(atual, anterior):
     return (atual - anterior).quantize(Decimal('0.1'))
 
 
-def visao(meses=3, hoje=None, setor_id=None):
-    """A visão da rede: meses (antigo → atual), lojas, pessoas e destaques do último mês fechado."""
+def visao(meses=3, hoje=None, setor_id=None, so_loja=False):
+    """A visão da rede: meses (antigo → atual), lojas, pessoas e destaques do último mês fechado.
+
+    ``so_loja`` (gerente): nem o resumo do topo nem as opções do filtro falam de outra loja.
+    """
     from users.models import Sector, User
 
     hoje = hoje or timezone.localdate()
@@ -172,6 +175,8 @@ def visao(meses=3, hoje=None, setor_id=None):
     for i, (a, m, contas) in enumerate(por_mes):
         total = _vazio()
         for uid, c in contas.items():
+            if so_loja and c.get('loja_id') != setor_id:
+                continue
             conta = {k: v for k, v in c.items() if k != 'loja_id'}
             _somar(total, conta)
             loja_id = c.get('loja_id')

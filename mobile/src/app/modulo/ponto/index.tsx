@@ -212,13 +212,13 @@ function Hoje({ painel, carregando, erro, aoTentar }: { painel?: PainelPonto; ca
         <Entrada indice={1}>
           <View className="flex-row flex-wrap gap-3">
             <Indicador icone="stopwatch-outline" rotulo="Trabalhado na semana" valor={painel.semana.feito ?? '—'} cor={AZUL_PONTO} detalhe={painel.semana.previsto ? `Previsto ${painel.semana.previsto}` : undefined} />
-            <Indicador
+            {painel.ve_banco !== false ? <Indicador
               icone="scale-outline"
               rotulo="Saldo nos últimos 28 dias"
               valor={saldo(painel.periodo?.diferenca_segundos)}
               cor={(painel.periodo?.diferenca_segundos ?? 0) < 0 ? estado.perigo : estado.sucesso}
               detalhe={painel.tem_jornada ? 'Hoje ainda não conta' : 'Sem jornada prevista'}
-            />
+            /> : null}
           </View>
         </Entrada>
       ) : null}

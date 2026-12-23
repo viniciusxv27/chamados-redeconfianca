@@ -3,11 +3,12 @@ equipe e a escala da loja.
 
 Cada endpoint repete a trava da view web (citada) e usa o mesmo serviço do ``tangerino``:
 
-- equipe → ``views.ponto_equipe`` (tangerino/views.py:390): ``modulo_liberado`` + ``e_gestor``;
+- equipe → ``views.ponto_equipe`` (tangerino/views.py:390): ``modulo_liberado`` + ``e_gestor`` ou o gerente da loja
+  (tangerino/acesso_loja.py), que em equipe, relatório, faltas e assiduidade só vê a loja dele;
 - folha do mês → ``views.folhas_sincronizadas`` (tangerino/views.py:983): ``modulo_liberado``;
   o gestor escolhe a pessoa;
 - relatório (+ Excel) → ``views.relatorio``/``relatorio_excel`` (tangerino/views.py:1080):
-  ``modulo_liberado`` + ``pode_ver_relatorio``;
+  ``modulo_liberado`` + ``recorte_do_relatorio``;
 - faltas → ``views.faltas_semana`` (tangerino/views.py:1640): a prévia é a mesma
   (``alerta_faltas.previa``); configurar e mandar agora passam pela própria view (só SUPERADMIN,
   ``pode_configurar_analise``);
@@ -56,10 +57,26 @@ def _exigir_gestor(user):
 
 
 def _exigir_relatorio(user):
-    from tangerino.views import pode_ver_relatorio
+    """Devolve a loja a que a pessoa está presa (gerente) ou ``None`` (vê a rede)."""
+    from tangerino.views import recorte_do_relatorio
     _exigir_ponto(user)
-    if not pode_ver_relatorio(user):
-        raise PermissionDenied('Apenas quem administra o ponto ou a folha de ponto abre o relatório.')
+    abre, loja = recorte_do_relatorio(user)
+    if not abre:
+        raise PermissionDenied('Apenas quem administra o ponto ou a folha de ponto e o gerente da loja abrem o relatório.')
+    return loja
+
+
+def _exigir_equipe(user):
+    """views.ponto_equipe: quem administra vê todos (``None``); o gerente, a loja dele (id)."""
+    from tangerino.acesso_loja import loja_do_gerente
+    from tangerino.views import e_gestor
+    _exigir_ponto(user)
+    if e_gestor(user):
+        return None
+    loja = loja_do_gerente(user)
+    if not loja:
+        raise PermissionDenied('Apenas administradores veem o ponto de toda a equipe.')
+    return loja
 
 
 def _hhmm(dt):
@@ -97,19 +114,21 @@ def _papeis(user):
     from tangerino import ajustes as ajustes_svc
     from tangerino import aprovacao_escala
     from tangerino import escala as escala_svc
-    from tangerino.views import e_gestor, pode_configurar_analise, pode_ver_relatorio
+    from tangerino.acesso_loja import loja_do_gerente
+    from tangerino.views import e_gestor, pode_configurar_analise, recorte_do_relatorio
     config = _config()
     ponto = config.libera_ponto(user)
     gestor = e_gestor(user)
+    relatorio_ok = ponto and recorte_do_relatorio(user)[0]
     diretoria = aprovacao_escala.e_diretoria(user)
     return {
-        'equipe': ponto and gestor,
+        'equipe': ponto and (gestor or bool(loja_do_gerente(user))),
         'folha_mes': ponto,
         'escolhe_pessoa': ponto and gestor,
-        'relatorio': ponto and pode_ver_relatorio(user),
-        'faltas': ponto and pode_ver_relatorio(user),
-        'configura_faltas': ponto and pode_ver_relatorio(user) and pode_configurar_analise(user),
-        'assiduidade': ponto and pode_ver_relatorio(user),
+        'relatorio': relatorio_ok,
+        'faltas': relatorio_ok,
+        'configura_faltas': relatorio_ok and pode_configurar_analise(user),
+        'assiduidade': relatorio_ok,
         'ferias_equipe': config.libera_ferias(user) and gestor,
         # Escala (regra única, 09/12/2026): ver a grade da semana; editar; e as partes da escala.
         'escala_equipe': escala_svc.pode_ver_semana(user),
@@ -145,13 +164,13 @@ def equipe(request):
     from tangerino import ponto as ponto_svc
     from tangerino.client import TangerinoError, interativo, listar_funcionarios
     from tangerino.views import SEM_SETOR, _aplicar_filtro_setor, _setores_por_employee
-    _exigir_gestor(request.user)
+    loja = _exigir_equipe(request.user)
     hoje = timezone.localdate()
     try:
         dia = date.fromisoformat(request.query_params.get('dia')) if request.query_params.get('dia') else hoje
     except ValueError:
         dia = hoje
-    escolhido = request.query_params.get('setor') or ''
+    escolhido = str(loja) if loja else (request.query_params.get('setor') or '')
     saida = {'dia': dia.isoformat(), 'hoje': hoje.isoformat(), 'erro': None, 'setor': escolhido,
              'linhas': [], 'sem_marcacao': [], 'setores': [], 'totais': {}}
     try:
@@ -170,7 +189,8 @@ def equipe(request):
         sem, opcoes_sem = _aplicar_filtro_setor(sem, escolhido, mapa)
         vistos = {o['valor']: o for o in opcoes}
         vistos.update({o['valor']: o for o in opcoes_sem})
-        saida['setores'] = sorted(vistos.values(), key=lambda o: ('zzz' if o['valor'] == SEM_SETOR else o['nome'].upper()))
+        saida['setores'] = sorted((o for o in vistos.values() if not loja or o['valor'] == escolhido),
+                                  key=lambda o: ('zzz' if o['valor'] == SEM_SETOR else o['nome'].upper()))
 
         def pessoa(l):
             u = vinculados.get(l['employee_id'])
@@ -200,6 +220,7 @@ def folha_mes(request):
     """views.folhas_sincronizadas: o mês dia a dia, com previsto × feito; o gestor escolhe a pessoa."""
     from tangerino import ponto as ponto_svc
     from tangerino.client import TangerinoError, integracao_ativa, interativo, listar_marcacoes
+    from tangerino.acesso_loja import sem_saldo, ve_banco_de_horas
     from tangerino.views import (_dias_com_marcacoes, _jornada_do_usuario, _previsto_x_feito,
                                  _resumo_da_jornada, e_gestor)
     from .ponto_relogio import _dia
@@ -237,9 +258,12 @@ def folha_mes(request):
                                            employee_id=alvo.tangerino_employee_id)
             dias.reverse()
             ctx = _previsto_x_feito(dias, hoje, rotulo='mes')
+            ve_banco = ve_banco_de_horas(request.user)
+            if not ve_banco:
+                ctx = sem_saldo(ctx)
             jornada = _resumo_da_jornada(alvo)
             saida.update({
-                'dias': [_dia(d) for d in dias],
+                'dias': [_dia(d, ve_banco) for d in dias],
                 'tem_jornada': bool(grade),
                 'jornada': {'nome': jornada.nome, 'horas_semana': jornada.horas_semana} if jornada else None,
                 'totais': {'feito': ctx['feito_mes'], 'previsto': ctx['previsto_mes'], 'diferenca': ctx['diferenca_mes'],
@@ -275,11 +299,12 @@ def relatorio(request):
     """views.relatorio: as linhas do período (as primeiras no app, todas no Excel), o resumo e os filtros."""
     from tangerino import pendencias as pendencias_svc
     from tangerino import relatorio as relatorio_svc
-    _exigir_relatorio(request.user)
-    filtros = relatorio_svc.ler_filtros(request.query_params)
+    from tangerino.acesso_loja import prender_filtros
+    loja = _exigir_relatorio(request.user)
+    filtros = prender_filtros(relatorio_svc.ler_filtros(request.query_params), loja)
     aviso = {}
     linhas = relatorio_svc.linhas(filtros, aviso=aviso)
-    todas = pendencias_svc.pessoas_do_ponto()
+    todas = pendencias_svc.pessoas_do_ponto(setor_id=loja)
     setores = sorted({(p.sector_id, p.sector.name) for p in todas if p.sector_id}, key=lambda s: s[1].upper())
     pessoas = pendencias_svc.pessoas_do_ponto(setor_id=filtros['setor'])
     consulta = _consulta_do_relatorio({**request.query_params.dict(), 'de': filtros['de'].isoformat(),
@@ -307,8 +332,9 @@ def _relatorio_xlsx(user, obj_id):
 
     from tangerino import relatorio as relatorio_svc
     from tangerino.views import _rotulos_do_filtro
-    _exigir_relatorio(user)
-    filtros = relatorio_svc.ler_filtros(dict(parse_qsl(obj_id or '')))
+    from tangerino.acesso_loja import prender_filtros
+    loja = _exigir_relatorio(user)
+    filtros = prender_filtros(relatorio_svc.ler_filtros(dict(parse_qsl(obj_id or ''))), loja)
     conteudo = relatorio_svc.planilha(relatorio_svc.linhas(filtros), filtros, _rotulos_do_filtro(filtros))
     return (io.BytesIO(conteudo), relatorio_svc.nome_do_arquivo(filtros),
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -333,7 +359,7 @@ def faltas(request):
     from tangerino import views as web
     from tangerino.analise import faltando_no_canal
     from tangerino.models import AlertaFaltasConfig, EnvioAlertaFaltas
-    _exigir_relatorio(request.user)
+    loja = _exigir_relatorio(request.user)
     pode_configurar = web.pode_configurar_analise(request.user)
 
     if request.method == 'POST':
@@ -368,7 +394,7 @@ def faltas(request):
 
     config = AlertaFaltasConfig.get()
     inicio, fim = web._semana_pedida(request.query_params.get('semana'))
-    previa = alerta_faltas.previa(inicio, fim, config=config)
+    previa = alerta_faltas.previa(inicio, fim, config=config, setor_id=loja)
     saida = {
         'inicio': inicio.isoformat(), 'fim': fim.isoformat(), 'semanas': _semanas(),
         'faltas': previa['faltas'], 'pessoas': previa['pessoas'],
@@ -378,14 +404,14 @@ def faltas(request):
                    'gerentes': [{'nome': g['nome'], 'tem_telefone': bool(g['numero'])} for g in l['gerentes']],
                    'pessoas': [{'id': p['user'].pk, 'nome': p['nome'], 'dias': [d.isoformat() for d in p['dias']]}
                                for p in l['pessoas']]} for l in previa['lojas']],
-        'texto_dp': previa['texto_dp'],
+        'texto_dp': '' if loja else previa['texto_dp'],          # o geral fala de todas as lojas
         'pode_configurar': pode_configurar,
         'config': {'ativo': config.ativo, 'dia_semana': config.dia_semana, 'dia_nome': config.get_dia_semana_display(),
                    'hora_envio': _hhmm_t(config.hora_envio), 'gerentes': config.gerentes,
                    'grupo_da_loja': config.grupo_da_loja, 'orientacao': config.orientacao or '',
-                   'dp': list(config.dp.values_list('id', flat=True))},
+                   'dp': [] if loja else list(config.dp.values_list('id', flat=True))},
         'dias': [{'valor': v, 'rotulo': r} for v, r in AlertaFaltasConfig.DIAS],
-        'dp_com_telefone': [u.get_full_name() or u.email for u, _n in alerta_faltas.destinatarios_dp(config)],
+        'dp_com_telefone': [] if loja else [u.get_full_name() or u.email for u, _n in alerta_faltas.destinatarios_dp(config)],
         'sem_canal': bool(faltando_no_canal()),
         'envios': [],
         'pessoas_dp': [],
@@ -416,10 +442,11 @@ def _metricas(m):
 @permission_classes(PERM)
 def assiduidade(request):
     from tangerino import assiduidade as svc
-    _exigir_relatorio(request.user)
+    preso = _exigir_relatorio(request.user)
     meses = request.query_params.get('meses', '3')
-    setor = request.query_params.get('setor', '')
-    v = svc.visao(meses=int(meses) if meses.isdigit() else 3, setor_id=int(setor) if setor.isdigit() else None)
+    setor = str(preso) if preso else request.query_params.get('setor', '')
+    v = svc.visao(meses=int(meses) if meses.isdigit() else 3, setor_id=int(setor) if setor.isdigit() else None,
+                  so_loja=bool(preso))
 
     def loja(l):
         return {'id': l['id'], 'nome': l['nome'], 'pessoas': l['pessoas'], 'meses': [_metricas(m) for m in l['meses']],

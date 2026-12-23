@@ -51,7 +51,7 @@
                         <p class="text-xs text-gray-400">Horas trabalhadas</p>
                         <p class="text-xl font-bold text-teal-700">{{ f.total_trabalhadas|default:"—" }}</p>
                     </div>
-                    {% if f.total_saldo %}
+                    {% if ve_banco and f.total_saldo %}
                     <div class="text-right">
                         <p class="text-xs text-gray-400">Saldo</p>
                         <p class="text-sm font-bold {% if '-' in f.total_saldo %}text-red-600{% else %}text-green-600{% endif %}">{{ f.total_saldo }}</p>

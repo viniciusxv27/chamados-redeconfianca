@@ -70,6 +70,8 @@ export default function FaltasDaSemana() {
           ) : (
             <EstadoVazio icone="checkmark-done-outline" titulo="Nenhuma falta na semana" />
           )}
+          {/* O gerente recebe só a loja dele: sem a mensagem geral e sem quem a recebe. */}
+          {data.texto_dp ? (
           <Cartao style={{ padding: 14, gap: 8 }}>
             <Botao titulo={verTexto ? 'Esconder a mensagem do DP' : 'Ver a mensagem do DP'} variante="fantasma" tamanho="sm" icone="chatbox-ellipses-outline" onPress={() => setVerTexto(!verTexto)} />
             {verTexto ? (
@@ -81,6 +83,7 @@ export default function FaltasDaSemana() {
               DP com WhatsApp: {data.dp_com_telefone.length ? data.dp_com_telefone.join(', ') : 'ninguém'}
             </Texto>
           </Cartao>
+          ) : null}
           {data.pode_configurar ? <Configurar dados={data} semana={semana || data.inicio} /> : null}
         </>
       ) : null}

@@ -54,7 +54,7 @@ export default function RelatorioPonto() {
         </View>
         {data ? (
           <>
-            <SeletorTexto rotulo="Loja / setor" opcoes={data.setores.map((s) => ({ valor: String(s.id), nome: s.nome }))} valor={setor} aoEscolher={(v) => { setSetor(v); setUsuario(null); }} todos="Todas as lojas" />
+            {data.setores.length > 1 ? <SeletorTexto rotulo="Loja / setor" opcoes={data.setores.map((s) => ({ valor: String(s.id), nome: s.nome }))} valor={setor} aoEscolher={(v) => { setSetor(v); setUsuario(null); }} todos="Todas as lojas" /> : null}
             <Seletor rotulo="Pessoa" placeholder="Todas as pessoas" itens={data.pessoas.map((p) => ({ id: p.id, nome: p.nome, detalhe: p.detalhe ?? undefined }))} valor={usuario} aoEscolher={setUsuario} />
           </>
         ) : null}

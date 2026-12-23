@@ -17,6 +17,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_time
 from django.views.decorators.http import require_POST
 
+from . import acesso_loja
 from . import escala as escala_svc
 from . import ferias as ferias_svc
 from . import ferias_planilha
@@ -224,6 +225,10 @@ def _meu_ponto(request):
                 sum(d['segundos'] for d in contexto['semana']))
             contexto.update(_previsto_x_feito(contexto['semana'], hoje, rotulo='semana'))
             contexto.update(_previsto_x_feito(contexto['dias'], hoje, rotulo='periodo'))
+            contexto['ve_banco'] = acesso_loja.ve_banco_de_horas(request.user)
+            if not contexto['ve_banco']:            # vendedor: as batidas ficam, o saldo não
+                contexto.update(acesso_loja.sem_saldo({k: v for k, v in contexto.items()
+                                                       if k.startswith(('previsto_', 'diferenca_'))}))
             contexto['jornada'] = _resumo_da_jornada(request.user)
             contexto['justificativas'] = justificativas_edicao()
             contexto['ajuste_eventos'] = _eventos_por_dia(contexto['dias'])
@@ -396,8 +401,9 @@ def bloqueado(request):
 @modulo_liberado
 @login_required
 def ponto_equipe(request):
-    """Painel de ponto de todos — só para SuperAdmin."""
-    if not e_gestor(request.user):
+    """Painel de ponto do dia: a empresa para quem administra o ponto, a loja dele para o gerente."""
+    loja = None if e_gestor(request.user) else acesso_loja.loja_do_gerente(request.user)
+    if not (loja or e_gestor(request.user)):
         messages.error(request, 'Apenas administradores veem o ponto de toda a equipe.')
         return redirect('tangerino:meu_ponto')
 
@@ -406,7 +412,7 @@ def ponto_equipe(request):
     except ValueError:
         dia = timezone.localdate()
 
-    contexto = {'aba': 'ponto_equipe', 'dia': dia, 'e_gestor': True, 'hoje': timezone.localdate()}
+    contexto = {'aba': 'ponto_equipe', 'dia': dia, 'e_gestor': not loja, 'so_loja': loja, 'hoje': timezone.localdate()}
     try:
         painel = ponto_svc.painel_da_empresa(dia=dia)
         funcionarios = {f['id']: f for f in listar_funcionarios()}
@@ -432,7 +438,7 @@ def ponto_equipe(request):
         # Filtro por setor: aplicado ANTES dos contadores, senão os números do
         # topo continuariam falando da empresa inteira enquanto a tabela mostra
         # um setor só.
-        escolhido = request.GET.get('setor') or ''
+        escolhido = str(loja) if loja else (request.GET.get('setor') or '')
         mapa = _setores_por_employee()
         linhas, opcoes = _aplicar_filtro_setor(linhas, escolhido, mapa)
         sem_marcacao, opcoes_sem = _aplicar_filtro_setor(sem_marcacao, escolhido, mapa)
@@ -442,6 +448,8 @@ def ponto_equipe(request):
         vistos.update({o['valor']: o for o in opcoes_sem})
         opcoes = sorted(vistos.values(),
                         key=lambda o: ('zzz' if o['valor'] == SEM_SETOR else o['nome'].upper()))
+        if loja:
+            opcoes = [o for o in opcoes if o['valor'] == escolhido]
 
         contexto.update({
             'linhas': sorted(linhas, key=lambda l: l['nome']),
@@ -2608,8 +2616,16 @@ def pode_ver_relatorio(user):
         return False
 
 
+def recorte_do_relatorio(user):
+    """(abre, loja): ``loja`` ``None`` é a rede; para o gerente, o id da loja dele (tangerino/acesso_loja.py)."""
+    if pode_ver_relatorio(user):
+        return True, None
+    loja = acesso_loja.loja_do_gerente(user)
+    return bool(loja), loja
+
+
 def _recusa_relatorio(request):
-    messages.error(request, 'Apenas quem administra o ponto ou a folha de ponto abre o relatório.')
+    messages.error(request, 'Apenas quem administra o ponto ou a folha de ponto e o gerente da loja abrem o relatório.')
     return redirect('tangerino:meu_ponto')
 
 
@@ -2626,21 +2642,23 @@ def _rotulos_do_filtro(filtros):
 @login_required
 def relatorio(request):
     """Relatório de batidas do período, com filtro de loja e pessoa — e o Excel."""
-    if not pode_ver_relatorio(request.user):
+    abre, loja = recorte_do_relatorio(request.user)
+    if not abre:
         return _recusa_relatorio(request)
 
-    filtros = relatorio_svc.ler_filtros(request.GET)
+    filtros = acesso_loja.prender_filtros(relatorio_svc.ler_filtros(request.GET), loja)
     # O que faltar do período é buscado no Tangerino aqui (ver
     # pendencias.garantir_cobertura); `aviso` volta com o que aconteceu.
     aviso = {}
     linhas = relatorio_svc.linhas(filtros, aviso=aviso)
     pessoas = pendencias_svc.pessoas_do_ponto(setor_id=filtros['setor'])
-    setores = sorted({(p.sector_id, p.sector.name) for p in pendencias_svc.pessoas_do_ponto()
+    setores = sorted({(p.sector_id, p.sector.name) for p in pendencias_svc.pessoas_do_ponto(setor_id=loja)
                       if p.sector_id}, key=lambda s: s[1].upper())
     return render(request, 'tangerino/relatorio.html', {
         'aba': 'relatorio',
         'e_gestor': e_gestor(request.user),
         'filtros': filtros,
+        'so_loja': loja,
         'rotulos': _rotulos_do_filtro(filtros),
         'linhas': linhas[:LINHAS_NA_TELA],
         'total_linhas': len(linhas),
@@ -2663,10 +2681,11 @@ def relatorio(request):
 @login_required
 def relatorio_excel(request):
     """O mesmo relatório da tela, em .xlsx."""
-    if not pode_ver_relatorio(request.user):
+    abre, loja = recorte_do_relatorio(request.user)
+    if not abre:
         return _recusa_relatorio(request)
 
-    filtros = relatorio_svc.ler_filtros(request.GET)
+    filtros = acesso_loja.prender_filtros(relatorio_svc.ler_filtros(request.GET), loja)
     conteudo = relatorio_svc.planilha(relatorio_svc.linhas(filtros), filtros, _rotulos_do_filtro(filtros))
     resposta = HttpResponse(
         conteudo, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -3203,7 +3222,8 @@ def faltas_semana(request):
     from .analise import faltando_no_canal
     from .models import AlertaFaltasConfig, EnvioAlertaFaltas
 
-    if not pode_ver_relatorio(request.user):
+    abre, loja = recorte_do_relatorio(request.user)
+    if not abre:
         return _recusa_relatorio(request)
     config = AlertaFaltasConfig.get()
     pode_configurar = pode_configurar_analise(request.user)
@@ -3258,7 +3278,7 @@ def faltas_semana(request):
             return redirect(f"{reverse('tangerino:faltas_semana')}?semana={inicio:%Y-%m-%d}")
 
     inicio, fim = _semana_pedida(request.GET.get('semana'))
-    previa = alerta_faltas.previa(inicio, fim, config=config)
+    previa = alerta_faltas.previa(inicio, fim, config=config, setor_id=loja)
     escolhidos = set(config.dp.values_list('id', flat=True))
     pessoas = []
     if pode_configurar:
@@ -3270,9 +3290,13 @@ def faltas_semana(request):
     for i in range(8):
         s = segunda - timedelta(weeks=i)
         semanas.append({'inicio': s, 'fim': s + timedelta(days=6)})
+    envios = EnvioAlertaFaltas.objects.select_related('user', 'loja')
+    if loja:
+        envios = envios.filter(loja_id=loja)
     return render(request, 'tangerino/faltas_semana.html', {
         'aba': 'faltas_semana',
         'e_gestor': e_gestor(request.user),
+        'so_loja': loja,
         'config': config,
         'dias': AlertaFaltasConfig.DIAS,
         'previa': previa,
@@ -3283,7 +3307,7 @@ def faltas_semana(request):
         'escolhidos': escolhidos,
         'dp_com_telefone': [u for u, _n in alerta_faltas.destinatarios_dp(config)],
         'sem_canal': faltando_no_canal(),
-        'envios': EnvioAlertaFaltas.objects.select_related('user', 'loja')[:30],
+        'envios': envios[:30],
     })
 
 
@@ -3293,14 +3317,16 @@ def assiduidade(request):
     """Assiduidade e marcação correta do ponto na rede — mês a mês, por loja e por pessoa."""
     from . import assiduidade as assiduidade_svc
 
-    if not pode_ver_relatorio(request.user):
+    abre, loja = recorte_do_relatorio(request.user)
+    if not abre:
         return _recusa_relatorio(request)
     meses = request.GET.get('meses', '3')
-    setor = request.GET.get('setor', '')
+    setor = str(loja) if loja else request.GET.get('setor', '')
     visao = assiduidade_svc.visao(meses=int(meses) if meses.isdigit() else 3,
-                                  setor_id=int(setor) if setor.isdigit() else None)
+                                  setor_id=int(setor) if setor.isdigit() else None, **({'so_loja': True} if loja else {}))
     return render(request, 'tangerino/assiduidade.html', {
         'aba': 'assiduidade',
+        'so_loja': loja,
         'e_gestor': e_gestor(request.user),
         'v': visao,
         'meses': int(meses) if meses.isdigit() else 3,

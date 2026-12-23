@@ -72,6 +72,7 @@ def _folha_visivel(user, pk):
 
 
 def _resumo(request, f, com_pessoa=False):
+    from tangerino.acesso_loja import ve_banco_de_horas
     saida = {
         'id': f.pk, 'mes': f.month, 'ano': f.year, 'competencia': f.period_display,
         'periodo': ' a '.join(p for p in (f.period_start, f.period_end) if p) or None,
@@ -80,7 +81,8 @@ def _resumo(request, f, com_pessoa=False):
         'periodicidade': getattr(f, 'periodicity_label', None),
         'pode_assinar': bool(getattr(f, 'can_sign', False)) and f.user_id == request.user.pk,
         'pendente': bool(getattr(f, 'can_sign', False)),
-        'total_trabalhadas': f.total_trabalhadas or None, 'total_saldo': f.total_saldo or None,
+        'total_trabalhadas': f.total_trabalhadas or None, 
+        'total_saldo': (f.total_saldo or None) if ve_banco_de_horas(request.user) else None,
         'dias_faltosos': f.dias_faltosos,
     }
     if com_pessoa:
@@ -91,6 +93,7 @@ def _resumo(request, f, com_pessoa=False):
 
 
 def _detalhe(request, f):
+    from tangerino.acesso_loja import ve_banco_de_horas
     from folhaponto.periodicity import annotate_periodicity
     annotate_periodicity([f])
     proprio = f.user_id == request.user.pk
@@ -105,8 +108,9 @@ def _detalhe(request, f):
         'totais': [{'rotulo': r, 'valor': v} for r, v in (
             ('Horas trabalhadas', f.total_trabalhadas), ('Horas previstas', f.total_previstas),
             ('Abono', f.total_abono), ('Trabalhadas + abono', f.trabalhadas_abono),
-            ('Saldo do período', f.total_saldo), ('Saldo anterior (banco)', f.saldo_anterior),
-            ('Saldo acumulado', f.saldo_acumulado), ('Horas extras', f.horas_extras),
+            *((('Saldo do período', f.total_saldo), ('Saldo anterior (banco)', f.saldo_anterior),
+               ('Saldo acumulado', f.saldo_acumulado)) if ve_banco_de_horas(request.user) else ()),
+            ('Horas extras', f.horas_extras),
             ('Faltas em horas', f.faltas_horas), ('Atrasos', f.atrasos)) if v],
         'marcacoes': [{'dia': r.get('dia', ''), 'semana': r.get('semana', ''), 'registro': r.get('registro', '')}
                       for r in (f.daily_records or [])],

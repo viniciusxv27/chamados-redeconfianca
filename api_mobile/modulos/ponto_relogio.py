@@ -49,7 +49,7 @@ def _evento(e):
             'editado': bool(e.get('editado'))}
 
 
-def _dia(d):
+def _dia(d, ve_banco=True):
     return {
         'dia': d['dia'].isoformat(),
         'semana': DIAS_PT[d['dia'].weekday()],
@@ -58,7 +58,7 @@ def _dia(d):
         'segundos': d['segundos'],
         'previsto': d['previsto'],
         'previsto_segundos': d['previsto_segundos'],
-        'diferenca_segundos': d['diferenca'],
+        'diferenca_segundos': d['diferenca'] if ve_banco else None,
         'aberto': d['aberto'],
         'fim_de_semana': d['fim_de_semana'],
         'sem_marcacao': d['sem_marcacao'],
@@ -86,6 +86,7 @@ def painel_do_ponto(user, config):
     from tangerino import ajustes as ajustes_svc
     from tangerino import ponto as ponto_svc
     from tangerino.client import TangerinoError, integracao_ativa, listar_marcacoes
+    from tangerino.acesso_loja import sem_saldo, ve_banco_de_horas
     from tangerino.models import nao_bate_ponto
     from tangerino.views import _dias_com_marcacoes, _jornada_do_usuario, _previsto_x_feito, _resumo_da_jornada
 
@@ -106,6 +107,7 @@ def painel_do_ponto(user, config):
         'periodo': None,
         'jornada': None,
         'tem_jornada': False,
+        've_banco': True,
         'ajustes_solides': {'ligado': False, 'pedidos': []},
     }
     if saida['vinculado'] and saida['integracao_ativa']:
@@ -134,7 +136,11 @@ def painel_do_ponto(user, config):
             ctx = {}
             ctx.update(_previsto_x_feito(semana, hoje, rotulo='semana'))
             ctx.update(_previsto_x_feito(dias, hoje, rotulo='periodo'))
-            saida['dias'] = [_dia(d) for d in dias]
+            ve_banco = ve_banco_de_horas(user)              # vendedor: as batidas ficam, o saldo não
+            if not ve_banco:
+                ctx = sem_saldo(ctx)
+            saida['ve_banco'] = ve_banco
+            saida['dias'] = [_dia(d, ve_banco) for d in dias]
             saida['semana'] = _totais(ctx, 'semana')
             saida['periodo'] = _totais(ctx, 'periodo')
             jornada = _resumo_da_jornada(user)

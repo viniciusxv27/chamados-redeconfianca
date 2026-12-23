@@ -11,6 +11,8 @@ from django.utils import timezone
 from django.db.models import Q
 from django.core.files.base import ContentFile
 
+from tangerino.acesso_loja import ve_banco_de_horas
+
 from .models import FolhaPonto, FolhaPontoManagerPermission
 from .pdf_parser import (
     extract_all_folhas, extract_pages_pdf, normalize_name, clean_cpf,
@@ -166,6 +168,7 @@ def my_folhas(request):
 
     return render(request, 'folhaponto/my_folhas.html', {
         'folhas': folhas,
+        've_banco': ve_banco_de_horas(request.user),
         'years': years,
         'selected_year': year_filter,
         'pending_signature': sum(1 for f in folhas if f.can_sign),
@@ -194,6 +197,7 @@ def folha_detail(request, pk):
 
     return render(request, 'folhaponto/folha_detail.html', {
         'folha': folha,
+        've_banco': ve_banco_de_horas(request.user),
         'can_manage_folha': pode_gerenciar,
         'url_voltar_padrao': url_voltar_padrao,
     })

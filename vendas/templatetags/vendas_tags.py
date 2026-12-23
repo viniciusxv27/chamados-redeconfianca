@@ -41,6 +41,19 @@ def brl_curto(valor):
     return f'R$ {_br(numero)}'
 
 
+SIGLAS = {'ES', 'RJ', 'SP', 'MG', 'PDV', 'II', 'III', 'IV'}
+
+
+@register.filter
+def nome_proprio(nome):
+    """'MARIA CLARA DE SOUZA' → 'Maria Clara de Souza' (só na tela; quem não está todo em maiúsculas fica igual)."""
+    nome = str(nome or '').strip()
+    if nome != nome.upper():
+        return nome
+    return ' '.join(p if p in SIGLAS else p.lower() if i and p in ('DA', 'DE', 'DO', 'DAS', 'DOS', 'E') else p.capitalize()
+                    for i, p in enumerate(nome.split()))
+
+
 @register.filter
 def last_dia(serie):
     """Data do último ponto da série — o template não indexa lista pelo fim."""

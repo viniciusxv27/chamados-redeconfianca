@@ -65,7 +65,7 @@ def _e_loja(setor):
     return bool(setor) and e_loja(setor)
 
 
-def lojas_com_faltas(inicio, fim, buscar=True, aviso=None):
+def lojas_com_faltas(inicio, fim, buscar=True, aviso=None, setor_id=None):
     """Lista de lojas (ordem alfabética) com as faltas da semana, quem avisar e o total.
 
     Cada item: setor, nome, e_loja, pessoas [{user, nome, dias}], faltas, gerentes
@@ -75,8 +75,8 @@ def lojas_com_faltas(inicio, fim, buscar=True, aviso=None):
     from cursos.models import GrupoWhatsappLoja, jid_do_grupo
     from quadro_hc.servicos import gerentes_por_loja
 
-    linhas = pendencias_svc.linhas_do_periodo(inicio, fim, apenas_com_pendencia=True, buscar=buscar,
-                                              aviso=aviso)
+    linhas = pendencias_svc.linhas_do_periodo(inicio, fim, setor_id=setor_id, apenas_com_pendencia=True,
+                                              buscar=buscar, aviso=aviso)
     faltas = [l for l in linhas if FALTA in l['pendencias']]
     por_setor = {}
     for l in faltas:
@@ -192,10 +192,11 @@ def texto_do_dp(lojas, inicio, fim, config):
 # ---------------------------------------------------------------------------
 # Prévia e envio
 # ---------------------------------------------------------------------------
-def previa(inicio, fim, config=None, buscar=True):
+def previa(inicio, fim, config=None, buscar=True, setor_id=None):
+    """A semana montada para a tela. ``setor_id``: só essa loja (o gerente)."""
     config = config or AlertaFaltasConfig.get()
     aviso = {}
-    lojas = lojas_com_faltas(inicio, fim, buscar=buscar, aviso=aviso)
+    lojas = lojas_com_faltas(inicio, fim, buscar=buscar, aviso=aviso, **({'setor_id': setor_id} if setor_id else {}))
     for loja in lojas:
         loja['destino'] = _destino_da_loja(loja, config)
         loja['texto'] = texto_do_gestor(loja, inicio, fim, config.orientacao) if loja['e_loja'] else ''

@@ -2,7 +2,7 @@
 
 {% block tg_titulo %}Faltas da semana{% endblock %}
 {% block tg_cabecalho %}Faltas da semana{% endblock %}
-{% block tg_subtitulo %}De {{ inicio|date:"d/m" }} a {{ fim|date:"d/m/Y" }} · o DP recebe o geral e o gestor de cada loja recebe a equipe dele{% endblock %}
+{% block tg_subtitulo %}De {{ inicio|date:"d/m" }} a {{ fim|date:"d/m/Y" }} {% if so_loja %}· a equipe da sua loja{% else %}· o DP recebe o geral e o gestor de cada loja recebe a equipe dele{% endif %}{% endblock %}
 
 {% block tg_acoes %}
 <a href="{% url 'tangerino:relatorio' %}?de={{ inicio|date:'Y-m-d' }}&ate={{ fim|date:'Y-m-d' }}&pendencias=1"
@@ -76,9 +76,9 @@
 
 <div class="grid lg:grid-cols-3 gap-4">
     <div class="lg:col-span-2 space-y-3">
-        <h2 class="text-sm font-semibold text-gray-700">Por loja — o que cada gestor recebe</h2>
+        <h2 class="text-sm font-semibold text-gray-700">{% if so_loja %}Quem faltou — é o que você recebe no WhatsApp{% else %}Por loja — o que cada gestor recebe{% endif %}</h2>
         {% for loja in previa.lojas %}
-        <details class="fs-loja">
+        <details class="fs-loja"{% if so_loja %} open{% endif %}>
             <summary>
                 <i class="fas fa-store text-gray-400"></i>
                 <strong class="text-gray-900">{{ loja.nome }}</strong>
@@ -118,10 +118,12 @@
         </div>
         {% endfor %}
 
+        {% if not so_loja %}
         <details class="fs-loja">
             <summary><i class="fab fa-whatsapp text-emerald-600"></i><strong>Mensagem geral do DP</strong></summary>
             <div class="px-4 pb-4"><div class="fs-msg">{{ previa.texto_dp }}</div></div>
         </details>
+        {% endif %}
     </div>
 
     <div class="space-y-4">
@@ -181,7 +183,7 @@
         {% else %}
         <div class="tg-card p-4 text-sm text-gray-600">
             <p><strong>Envio automático:</strong> {% if config.ativo %}toda {{ config.get_dia_semana_display|lower }} às {{ config.hora_envio|time:"H:i" }}{% else %}desligado{% endif %}.</p>
-            <p class="mt-1">Recebem o geral: {% for u in dp_com_telefone %}{{ u.full_name|default:u.username|colab:u }}{% if not forloop.last %}, {% endif %}{% empty %}ninguém ainda{% endfor %}.</p>
+            {% if not so_loja %}<p class="mt-1">Recebem o geral: {% for u in dp_com_telefone %}{{ u.full_name|default:u.username|colab:u }}{% if not forloop.last %}, {% endif %}{% empty %}ninguém ainda{% endfor %}.</p>{% endif %}
             <p class="mt-1 text-xs text-gray-500">Só o SUPERADMIN muda a configuração.</p>
         </div>
         {% endif %}

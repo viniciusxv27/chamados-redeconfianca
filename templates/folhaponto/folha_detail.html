@@ -118,16 +118,16 @@
                     <p class="text-xs text-amber-600 font-medium">Abono</p>
                     <p class="text-lg font-bold text-amber-700">{{ folha.total_abono|default:"—" }}</p>
                 </div>
-                <div class="{% if '-' in folha.total_saldo %}bg-red-50{% else %}bg-green-50{% endif %} rounded-lg p-3 text-center">
+                {% if ve_banco %}<div class="{% if '-' in folha.total_saldo %}bg-red-50{% else %}bg-green-50{% endif %} rounded-lg p-3 text-center">
                     <p class="text-xs {% if '-' in folha.total_saldo %}text-red-600{% else %}text-green-600{% endif %} font-medium">Saldo</p>
                     <p class="text-lg font-bold {% if '-' in folha.total_saldo %}text-red-700{% else %}text-green-700{% endif %}">{{ folha.total_saldo|default:"—" }}</p>
-                </div>
+                </div>{% endif %}
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mt-4">
                 {% if folha.dias_faltosos %}<div><p class="text-xs text-gray-400">Dias faltosos</p><p class="font-medium text-red-700">{{ folha.dias_faltosos }}</p></div>{% endif %}
                 {% if folha.faltas_horas %}<div><p class="text-xs text-gray-400">Faltas (horas)</p><p class="font-medium">{{ folha.faltas_horas }}</p></div>{% endif %}
-                {% if folha.saldo_anterior %}<div><p class="text-xs text-gray-400">Saldo anterior</p><p class="font-medium">{{ folha.saldo_anterior }}</p></div>{% endif %}
-                {% if folha.saldo_acumulado %}<div><p class="text-xs text-gray-400">Saldo acumulado</p><p class="font-medium">{{ folha.saldo_acumulado }}</p></div>{% endif %}
+                {% if ve_banco and folha.saldo_anterior %}<div><p class="text-xs text-gray-400">Saldo anterior</p><p class="font-medium">{{ folha.saldo_anterior }}</p></div>{% endif %}
+                {% if ve_banco and folha.saldo_acumulado %}<div><p class="text-xs text-gray-400">Saldo acumulado</p><p class="font-medium">{{ folha.saldo_acumulado }}</p></div>{% endif %}
                 {% if folha.horas_extras %}<div><p class="text-xs text-gray-400">Horas extras</p><p class="font-medium">{{ folha.horas_extras }}</p></div>{% endif %}
                 {% if folha.atrasos %}<div><p class="text-xs text-gray-400">Atrasos</p><p class="font-medium">{{ folha.atrasos }}</p></div>{% endif %}
             </div>

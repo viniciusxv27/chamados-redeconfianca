@@ -2,7 +2,7 @@
 
 {% block tg_titulo %}Ponto da equipe{% endblock %}
 {% block tg_cabecalho %}Ponto da equipe{% endblock %}
-{% block tg_subtitulo %}Situação de todos em {{ dia|date:"d/m/Y" }}{% endblock %}
+{% block tg_subtitulo %}{% if so_loja %}{{ setor_nome|default:'A sua loja' }}{% else %}Situação de todos{% endif %} em {{ dia|date:"d/m/Y" }}{% endblock %}
 
 {% block tg_acoes %}
 <form method="get" class="flex items-end gap-2 flex-wrap">
@@ -11,6 +11,7 @@
         <input type="date" name="dia" value="{{ dia|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"
                class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
     </div>
+    {% if not so_loja %}
     <div>
         <label class="block text-xs text-gray-500 mb-1">Setor</label>
         <select name="setor" class="border border-gray-300 rounded-lg px-3 py-1.5 text-sm max-w-[220px]">
@@ -20,8 +21,9 @@
             {% endfor %}
         </select>
     </div>
+    {% endif %}
     <button class="px-4 py-1.5 bg-cyan-600 text-white rounded-lg text-sm hover:bg-cyan-700">Ver</button>
-    {% if setor_escolhido %}
+    {% if setor_escolhido and not so_loja %}
     <a href="?dia={{ dia|date:'Y-m-d' }}" class="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-800">Limpar</a>
     {% endif %}
 </form>

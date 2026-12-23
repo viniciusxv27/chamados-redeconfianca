@@ -78,6 +78,8 @@ export type PainelPonto = {
   periodo: Totais | null;
   jornada: { nome: string; horas_semana: number; resumo: string } | null;
   tem_jornada: boolean;
+  /** Vendedor não vê o próprio banco de horas (servidores antigos não mandam o campo). */
+  ve_banco?: boolean;
   ajustes_solides: { ligado: boolean; pedidos: AjusteSolides[] };
 };
 

@@ -42,10 +42,10 @@ export default function Assiduidade() {
       />
       {data ? (
         <>
-          <SeletorTexto rotulo="Loja" opcoes={data.setores.map((s) => ({ valor: String(s.id), nome: s.nome }))} valor={setor} aoEscolher={setSetor} todos="Rede inteira" />
+          {data.setores.length > 1 ? <SeletorTexto rotulo="Loja" opcoes={data.setores.map((s) => ({ valor: String(s.id), nome: s.nome }))} valor={setor} aoEscolher={setSetor} todos="Rede inteira" /> : null}
           <Cartao style={{ padding: 16, gap: 10 }}>
             <Texto variante="rotulo" tom="suave">
-              Rede mês a mês
+              {data.setores.length > 1 ? 'Rede' : 'Loja'} mês a mês
             </Texto>
             {data.rede.map((m) => (
               <View key={m.rotulo} className="flex-row items-center gap-2">

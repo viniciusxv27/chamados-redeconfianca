@@ -26,7 +26,7 @@
     <div>
         <label for="rel-setor" class="block text-xs text-gray-500 mb-1">Loja / setor</label>
         <select id="rel-setor" name="setor" class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
-            <option value="">Todas</option>
+            {% if not so_loja %}<option value="">Todas</option>{% endif %}
             {% for s in setores %}
             <option value="{{ s.id }}" {% if filtros.setor == s.id %}selected{% endif %}>{{ s.nome }}</option>
             {% endfor %}

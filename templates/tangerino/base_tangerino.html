@@ -97,7 +97,7 @@
             {% endif %}
         </div></div>
         {% endif %}
-        {% if e_gestor %}
+        {% if e_gestor or tangerino_gerente_da_loja %}
         <div class="mm-grupo"><span class="mm-rotulo">Minha equipe</span><div class="mm-itens">
             <a href="{% url 'tangerino:ponto_equipe' %}"
            class="tg-tab mm-item{% if aba == 'ponto_equipe' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-users"></i><span>Ponto da equipe</span></a>
@@ -105,14 +105,16 @@
            class="tg-tab mm-item{% if aba == 'faltas_semana' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-user-clock"></i><span>Faltas da semana</span></a>
             <a href="{% url 'tangerino:assiduidade' %}"
            class="tg-tab mm-item{% if aba == 'assiduidade' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-chart-line"></i><span>Assiduidade</span></a>
-            {% if tangerino_ferias_liberado %}
+            {% if tangerino_ferias_liberado and e_gestor %}
             <a href="{% url 'tangerino:ferias_equipe' %}"
            class="tg-tab mm-item{% if aba == 'ferias_equipe' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-calendar-check"></i><span>Férias da equipe</span></a>
             {% endif %}
             <a href="{% url 'tangerino:relatorio' %}"
            class="tg-tab mm-item{% if aba == 'relatorio' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-file-excel"></i><span>Relatório</span></a>
+            {% if e_gestor %}
             <a href="{% url 'tangerino:vinculos' %}"
            class="tg-tab mm-item{% if aba == 'vinculos' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-link"></i><span>Vínculos</span></a>
+            {% endif %}
         </div></div>
         {% endif %}
         {% if user.is_superuser %}

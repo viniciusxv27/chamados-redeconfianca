@@ -214,6 +214,12 @@ css = (raiz / 'bi.css').read_text() + (raiz / 'painel.css').read_text()
 for tema in ('claro', 'escuro'):
     f = raiz / 'podio' / f'podio-hex-{tema}.webp'
     t(f'fundo parado do tema {tema}, leve', f.exists() and f.stat().st_size < 150_000 and f'podio/podio-hex-{tema}.webp' in css)
+from vendas.templatetags.vendas_tags import nome_proprio
+t('nome do pódio: "Maria Clara de Souza", não tudo em maiúsculas', nome_proprio('MARIA CLARA DE SOUZA') == 'Maria Clara de Souza'
+  and nome_proprio('LOJA ZZ SERRA ES') == 'Loja Zz Serra ES')
+t('quem já escreveu com minúsculas fica como está', nome_proprio('Ana McDonald da Silva') == 'Ana McDonald da Silva' and nome_proprio(None) == '')
+t('a foto tem tamanho próprio no CSS: retrato em pé não cresce por cima do nome', '.pn-foto :is(img' not in css
+  and 'width:calc(100% - var(--foto)*.066); height:calc(100% - var(--foto)*.066)' in css)
 t('a cena viva entra só na página do pódio', 'vendas/podio.js' in abre('bsc').content.decode() and 'vendas/podio.js' not in abre('resultados').content.decode())
 
 print(f'\n{ok} ok, {fail} falha(s)')

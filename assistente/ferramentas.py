@@ -125,10 +125,13 @@ def _minhas_folhas_ponto(user, args):
     itens = list(qs)
     if not itens:
         return 'Nenhuma folha de ponto encontrada para você.'
+    from tangerino.acesso_loja import ve_banco_de_horas
+    ve_banco = ve_banco_de_horas(user)
     linhas = []
     for f in itens:
         assinada = 'assinada' if getattr(f, 'signed_at', None) else 'não assinada'
-        linhas.append(f'{f.month:02d}/{f.year} · saldo {f.total_saldo or "—"} · {assinada}')
+        saldo = f'saldo {f.total_saldo or "—"} · ' if ve_banco else ''
+        linhas.append(f'{f.month:02d}/{f.year} · {saldo}{assinada}')
     return '\n'.join(linhas)
 
 

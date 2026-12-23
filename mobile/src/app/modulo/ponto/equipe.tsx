@@ -24,7 +24,7 @@ export default function EquipeDoDia() {
       <NavegaPeriodo rotulo={dia === hoje ? 'Hoje' : diaPorExtenso(dia)} aoVoltar={() => setDia(somarDias(dia, -1))} aoAvancar={() => setDia(somarDias(dia, 1))} podeAvancar={dia < hoje} />
       {data ? (
         <>
-          <SeletorTexto rotulo="Setor" opcoes={data.setores} valor={setor} aoEscolher={setSetor} todos="Todos os setores" />
+          {data.setores.length > 1 ? <SeletorTexto rotulo="Setor" opcoes={data.setores} valor={setor} aoEscolher={setSetor} todos="Todos os setores" /> : null}
           {data.erro ? <Faixa icone="cloud-offline-outline" texto={`O Tangerino não respondeu: ${data.erro}`} cor={estado.perigo} /> : null}
           <View className="flex-row flex-wrap gap-3">
             <Numero rotulo="Trabalhando" valor={data.totais.trabalhando ?? 0} cor={estado.sucesso} />

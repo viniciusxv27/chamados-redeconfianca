@@ -7,7 +7,7 @@ tangerino/escala.py, tangerino/ajustes.py, solicitacoes_dp/permissoes.py):
   pedidos de ajuste e solicitações ao DP) para quem tem o módulo liberado;
 - o ponto de outra pessoa, o painel da equipe e as férias da equipe só para quem
   administra o ponto (``e_gestor``: SUPERADMIN e ADMINISTRAÇÃO);
-- o relatório do período para quem abre o relatório (``pode_ver_relatorio``);
+- o relatório do período para quem abre o relatório (``recorte_do_relatorio``; o gerente, só a loja dele);
 - a escala dos colaboradores para quem monta escala (``escala.pode_gerenciar``);
 - a fila de ajustes para o setor responsável e a caixa do DP para quem analisa.
 
@@ -118,12 +118,12 @@ def _mes(args):
     return ano, mes
 
 
-def _linha_dia(d):
+def _linha_dia(d, ve_banco=True):
     batidas = ' '.join(('↑' if e['tipo'] == 'ENTRADA' else '↓') + _hm(e['quando']) for e in d['eventos']) or 'sem batida'
     extra = []
     if d.get('previsto'):
         extra.append(f'previsto {d["previsto"]}')
-    if d.get('diferenca') is not None and d['dia'] < timezone.localdate():
+    if ve_banco and d.get('diferenca') is not None and d['dia'] < timezone.localdate():
         from tangerino.jornada import formata_hhmm
 
         sinal = '+' if d['diferenca'] >= 0 else '-'
@@ -143,11 +143,20 @@ def _dias(alvo, inicio, fim, ttl=120):
     return dias, pares, grade
 
 
-def _totais(dias, rotulo):
+def _ve_banco(user):
+    """Vendedor não vê saldo, diferença nem previsto somado (23/12/2026)."""
+    from tangerino.acesso_loja import ve_banco_de_horas
+
+    return ve_banco_de_horas(user)
+
+
+def _totais(dias, rotulo, ve_banco=True):
     from tangerino.views import _previsto_x_feito
 
     t = _previsto_x_feito(dias, timezone.localdate(), rotulo=rotulo)
     texto = f'trabalhado {t["feito_" + rotulo]}'
+    if not ve_banco:
+        return texto
     if t[f'previsto_{rotulo}'] is not None:
         sinal = '+' if (t[f'diferenca_{rotulo}_segundos'] or 0) >= 0 else '-'
         texto += (f' · previsto {t["previsto_" + rotulo]} (sem contar hoje) · diferença '
@@ -223,7 +232,7 @@ def _ler_periodo(user, args):
     dias.reverse()
     so = _normal(args.get('filtro'))
     linhas = [f'Ponto de {_quem(alvo, user)} — {inicio:%d/%m/%Y} a {fim:%d/%m/%Y}{aviso}',
-              'Totais: ' + _totais(dias, 'periodo'),
+              'Totais: ' + _totais(dias, 'periodo', _ve_banco(user)),
               f'Dias com batida: {sum(1 for d in dias if d["segundos"] > 0)} · '
               f'em aberto: {sum(1 for d in dias if d["aberto"])}']
     mostrar = dias
@@ -233,7 +242,7 @@ def _ler_periodo(user, args):
         mostrar = [d for d in dias if d['sem_marcacao'] and d.get('previsto_segundos')]
     mostrar = [d for d in mostrar if not (d['sem_marcacao'] and d['fim_de_semana'] and not d.get('previsto_segundos'))]
     linhas.append('Dia a dia:')
-    linhas += [_linha_dia(d) for d in mostrar[:_limite(args, 62, 62)]] or ['  nenhum dia neste recorte.']
+    linhas += [_linha_dia(d, _ve_banco(user)) for d in mostrar[:_limite(args, 62, 62)]] or ['  nenhum dia neste recorte.']
     return '\n'.join(linhas)
 
 
@@ -260,14 +269,14 @@ def _ler_folha(user, args):
     dias.reverse()
     total = sum(d['segundos'] for d in dias)
     linhas = [f'Folha de ponto (ao vivo do Tangerino) — {_quem(alvo, user)} — {MESES[mes]}/{ano}',
-              'Totais: ' + _totais(dias, 'mes') + f' · total {ponto_svc.formata_hhmm(total)}',
+              'Totais: ' + _totais(dias, 'mes', _ve_banco(user)) + f' · total {ponto_svc.formata_hhmm(total)}',
               f'Dias trabalhados: {sum(1 for d in dias if d["segundos"] > 0)} · em aberto: '
               f'{sum(1 for d in dias if d["aberto"])}']
     if jornada is not None:
         linhas.append(f'Jornada contratada: {jornada}')
     if _sim(args.get('detalhar'), True):
         linhas.append('Dia a dia:')
-        linhas += [_linha_dia(d) for d in dias
+        linhas += [_linha_dia(d, _ve_banco(user)) for d in dias
                    if not (d['sem_marcacao'] and d['fim_de_semana'] and not d.get('previsto_segundos'))]
     linhas.append('Tela: ' + _url(f'/ponto/folhas/?ano={ano}&mes={mes}'
                                   + (f'&usuario={alvo.pk}' if alvo.pk != user.pk else '')))
@@ -278,6 +287,9 @@ def _ler_banco_horas(user, args):
     from tangerino.models import SaldoHoras
 
     _exige_ponto(user)
+    if not _ve_banco(user):
+        raise Invalido('O banco de horas não fica disponível para vendedores no portal. Diga isso em uma frase, sem '
+                       'estimar o saldo a partir das batidas, e oriente a pessoa a falar com o gerente da loja.')
     if _sim(args.get('todos')):
         if not _e_gestor(user):
             raise Invalido('O banco de horas de todos é só para quem administra o ponto. Aqui vai só o seu.')
@@ -398,8 +410,11 @@ def _ler_equipe(user, args):
     from tangerino.views import _aplicar_filtro_setor, _setores_por_employee
 
     _exige_ponto(user)
-    if not _e_gestor(user):
-        raise Invalido('O ponto da equipe é só para quem administra o ponto (SUPERADMIN ou ADMINISTRAÇÃO).')
+    from tangerino.acesso_loja import loja_do_gerente
+    loja = None if _e_gestor(user) else loja_do_gerente(user)
+    if not (loja or _e_gestor(user)):
+        raise Invalido('O ponto da equipe é só para quem administra o ponto (SUPERADMIN ou ADMINISTRAÇÃO) e para o '
+                       'gerente, na loja dele.')
     _integracao()
     dia = _data(args['dia'], 'dia') if args.get('dia') else timezone.localdate()
     try:
@@ -416,7 +431,7 @@ def _ler_equipe(user, args):
     linhas_p = [{'employee_id': eid, 'nome': nome(eid), 'status': st} for eid, st in painel.items()]
     sem = [{'employee_id': f['id'], 'nome': f.get('name') or '', 'status': None}
            for f in funcionarios.values() if f['id'] not in painel]
-    escolhido = str(args.get('setor_id') or '')
+    escolhido = str(loja or args.get('setor_id') or '')
     mapa = _setores_por_employee()
     linhas_p, _ = _aplicar_filtro_setor(linhas_p, escolhido, mapa)
     sem, _ = _aplicar_filtro_setor(sem, escolhido, mapa)
@@ -426,7 +441,7 @@ def _ler_equipe(user, args):
         por.setdefault(l['status']['situacao'], []).append(l)
     rot = {'TRABALHANDO': 'Trabalhando', 'EM_INTERVALO': 'Em intervalo', 'ENCERRADO': 'Encerrado',
            'SEM_ENTRADA': 'Sem entrada'}
-    linhas = [f'Ponto da equipe — {_d(dia)}' + (' · setor filtrado' if escolhido else ''),
+    linhas = [f'Ponto da equipe — {_d(dia)}' + (' · só a loja do gerente' if loja else ' · setor filtrado' if escolhido else ''),
               ' · '.join(f'{rot.get(k, k)}: {len(v)}' for k, v in sorted(por.items())) + f' · sem marcação: {len(sem)}']
     for chave in ('TRABALHANDO', 'EM_INTERVALO', 'ENCERRADO'):
         itens = sorted(por.get(chave, []), key=lambda l: l['nome'])
@@ -450,14 +465,18 @@ def _ler_equipe(user, args):
 def _ler_relatorio(user, args):
     from tangerino import pendencias as pend_svc
     from tangerino import relatorio as rel_svc
-    from tangerino.views import pode_ver_relatorio
+    from tangerino.acesso_loja import prender_filtros
+    from tangerino.views import recorte_do_relatorio
 
     _exige_ponto(user)
-    if not pode_ver_relatorio(user):
-        raise Invalido('O relatório de ponto é só para quem administra o ponto ou a folha de ponto.')
+    abre, loja = recorte_do_relatorio(user)
+    if not abre:
+        raise Invalido('O relatório de ponto é só para quem administra o ponto ou a folha de ponto e para o gerente, '
+                       'na loja dele.')
     filtros = rel_svc.ler_filtros({'de': args.get('de') or '', 'ate': args.get('ate') or '',
                                    'setor': str(args.get('setor_id') or ''), 'usuario': str(args.get('usuario_id') or ''),
                                    'pendencias': '1' if _sim(args.get('so_pendencias')) else ''})
+    filtros = prender_filtros(filtros, loja)
     # Buscar no Tangerino o que falta é uma chamada por pessoa: só para uma pessoa e
     # período curto. O resto lê o espelho local (a sincronização diária cobre 30 dias).
     buscar = bool(filtros['usuario']) and (filtros['ate'] - filtros['de']).days < MAX_DIAS_PERIODO
@@ -677,10 +696,10 @@ TOOLS = {
             'Ponto e férias (/ponto/, Tangerino/Sólides), SÓ LEITURA, com as permissões que o usuário tem na tela. '
             'o_que: hoje (situação e batidas do dia, ponto em aberto) | periodo (dia a dia com batidas, previsto x '
             'trabalhado e saldo; de/ate, até 62 dias; filtro=abertos|faltas) | folha (mês inteiro ao vivo; ano, mes) '
-            '| banco_horas (saldo do Tangerino; todos=true para gestor) | ferias (saldo, vencidas, marcadas; '
-            'equipe=true para gestor) | equipe (quem está trabalhando/intervalo/sem marcação no dia; gestor) | '
+            '| banco_horas (saldo do Tangerino; todos=true para gestor; vendedor não vê) | ferias (saldo, vencidas, marcadas; '
+            'equipe=true para gestor) | equipe (quem está trabalhando/intervalo/sem marcação no dia; gestor, ou gerente na loja dele) | '
             'relatorio (pendências por pessoa e dia; de/ate/setor_id/usuario_id/so_pendencias; quem administra o '
-            'ponto ou a folha) | escala (semana; gerente vê a equipe que escala) | ajustes (pedidos de ajuste; '
+            'ponto ou a folha, e o gerente só na loja dele) | escala (semana; gerente vê a equipe que escala) | ajustes (pedidos de ajuste; '
             'fila=true para o setor responsável) | solicitacoes (ajuste/atestado/declaração ao DP; fila=true para o '
             'DP) | pessoas (ids para usuario_id). Todos veem o próprio; usuario_id de outra pessoa só para quem '
             'administra o ponto (SUPERADMIN/ADMINISTRAÇÃO). Bater ponto, pedir/aprovar ajuste e responder ao DP '
