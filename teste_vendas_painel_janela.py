@@ -212,8 +212,9 @@ for visao in ('cn', 'loja', 'coordenacao'):
 raiz = pathlib.Path(__file__).resolve().parent / 'static' / 'vendas'
 css = (raiz / 'bi.css').read_text() + (raiz / 'painel.css').read_text()
 for tema in ('claro', 'escuro'):
-    f = raiz / 'podio' / f'podio-vidro-{tema}.webp'
-    t(f'fundo de vidro do tema {tema}, leve', f.exists() and f.stat().st_size < 150_000 and f'podio/podio-vidro-{tema}.webp' in css)
+    f = raiz / 'podio' / f'podio-hex-{tema}.webp'
+    t(f'fundo parado do tema {tema}, leve', f.exists() and f.stat().st_size < 150_000 and f'podio/podio-hex-{tema}.webp' in css)
+t('a cena viva entra só na página do pódio', 'vendas/podio.js' in abre('bsc').content.decode() and 'vendas/podio.js' not in abre('resultados').content.decode())
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)
