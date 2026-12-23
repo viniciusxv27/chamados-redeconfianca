@@ -470,6 +470,24 @@ class Leitor:
         dados = r.content
         return dados if len(dados) <= MAX_ANEXO else None
 
+    def baixar(self, endereco, destino, limite):
+        """Grava o arquivo em ``destino``, aos pedaços (manual de mais de 100 MB não cabe na memória). True se veio."""
+        endereco = urljoin(base_do_portal(self.url), endereco)
+        cabecalho = {'Authorization': f'Bearer {self.token}'} if self._e_do_portal(endereco) else {}
+        try:
+            r = self._pedir('get', endereco, headers=cabecalho, stream=True)
+        except FalhaTecnica:
+            return False
+        if r.status_code != 200 or int(r.headers.get('Content-Length') or 0) > limite:
+            return False
+        total = 0
+        with open(destino, 'wb') as saida:
+            for pedaco in r.iter_content(1024 * 1024):
+                total += len(pedaco)
+                if total > limite:
+                    return False
+                saida.write(pedaco)
+        return total > 0
 
     def _e_do_portal(self, endereco):
         host = urlsplit(endereco).netloc.lower()

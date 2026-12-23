@@ -48,7 +48,7 @@ from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
-from . import conteudos_vivo as cv, espelho as esp, trade_marketing as tmk
+from . import conteudos_vivo as cv, espelho as esp, manuais, trade_marketing as tmk
 from .colaborador import normalizar
 from .conhecimento_acervo import _pedacos
 from .conhecimento_busca import GENERICAS, Indice, tokens
@@ -514,6 +514,8 @@ def _ler_vivo(r, v, http, hoje, forcar=False, tudo=False):
         v.lidos += 1
         v.novos += estado == 'novo'
         v.alterados += estado == 'alterado'
+        if slug in manuais.MATERIAS:
+            _ler_manuais(leitor, r, v, d['chave'])
         return True
 
     for n, (_p, _t, slug) in enumerate(a_ler, 1):
@@ -536,6 +538,20 @@ def _ler_vivo(r, v, http, hoje, forcar=False, tudo=False):
         presentes = {d['chave'] for d in listados.values()} - sumidas
         _marcar_ausentes(r, v, presentes, baseline)
     return lista_completa and not sobra
+
+
+def _ler_manuais(leitor, r, v, chave):
+    """Os PDFs de uma página de manuais, cada um no seu documento (assistente/manuais.py)."""
+    item = r.itens.select_related('robo').get(chave=chave)
+    if not manuais.e_de_manuais(item):
+        return
+    feito = manuais.ler(item, baixar=lambda url, destino: leitor.baixar(url, destino, manuais.MAX_MANUAL),
+                        avisar=lambda texto: _progresso(v, texto))
+    if feito['lidos']:
+        v.detalhe += f' {feito["lidos"]} manual(is) lido(s) por inteiro.'
+    if feito['faltaram']:
+        v.detalhe += f' Manual que não veio: {", ".join(feito["faltaram"])[:400]}.'
+    _publicar(item)
 
 
 def rota_do_link(link):
@@ -1209,7 +1225,9 @@ def _publicar(item):
     """O item no acervo, no mesmo documento (sem guardar versão velha: a revisão fica no item)."""
     caminho = caminho_no_acervo(item)
     ativa = not item.substituido and item.vigente is not False and item.faltas < FALTAS_PARA_ENCERRAR
-    assinatura = (item.assinatura or '')[:40]
+    manuais.acompanhar(item, ativa)
+    texto, marca = manuais.texto_do_pai(item)
+    assinatura = f'{(item.assinatura or "")[:31]}·{marca}' if marca else (item.assinatura or '')[:40]
     edicao = (item.vigencia_texto and f'Vigência: {item.vigencia_texto}'
               or (f'Publicado em {item.publicado_em:%d/%m/%Y}' if item.publicado_em else ''))[:80]
     observacao = f'Lido pelo robô · {item.link}'[:1000]
@@ -1231,7 +1249,7 @@ def _publicar(item):
             if novo_texto:
                 fonte.trechos.all().delete()
         if novo_texto:
-            pedacos = _pedacos(item.conteudo) if item.conteudo else [item.titulo]
+            pedacos = _pedacos(texto) if texto else [item.titulo]
             TrechoConhecimento.objects.bulk_create([
                 TrechoConhecimento(fonte=fonte, ordem=i, referencia=f'parte {i} de {len(pedacos)}'[:120],
                                    titulo=f'{item.titulo} · parte {i}'[:255], texto=p)

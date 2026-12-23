@@ -10,7 +10,10 @@ deixava de fora a página da baixa prematura, e o assistente respondia no genér
 """
 import math
 import re
+from array import array
 from collections import Counter, defaultdict
+
+import numpy as np
 
 from .colaborador import _parecido, _singular, normalizar, termos_da_pergunta
 
@@ -117,31 +120,56 @@ def conceitos_da_pergunta(pergunta):
 
 
 class Indice:
-    """Textos prontos para a busca. Cada item: (objeto, título, texto, peso do documento)."""
+    """Textos prontos para a busca. Cada item: (objeto, título, texto, peso do documento).
+
+    As contagens ficam em três colunas de números (palavra ou par, documento, quantas vezes), ordenadas pela palavra: com
+    um dicionário por trecho, cada processo do portal gastava cinco vezes mais memória (23/12/2026).
+    """
 
     def __init__(self, itens):
-        self.docs, self.df, self.vocab = [], Counter(), set()
-        for obj, titulo, texto, peso in itens:
+        self.docs, self.vocab, self._parecidas = [], set(), {}
+        chaves, onde, vezes = array('q'), array('I'), array('f')
+        for n, (obj, titulo, texto, peso) in enumerate(itens):
             tit, tit_pares = _pares(tokens(titulo))
             corpo, corpo_pares = _pares(tokens(texto))
             freq = Counter(corpo)
+            self.vocab.update(freq, tit)
             freq.update(corpo_pares)
             for t in set(tit) | set(tit_pares):
                 freq[t] += PESO_TITULO
-            self.docs.append((obj, freq, len(corpo) + len(tit), peso))
-            self.df.update(freq.keys())
-            self.vocab.update(t for t in freq if ' ' not in t)
-        self.media = (sum(d[2] for d in self.docs) / len(self.docs)) if self.docs else 1
-        self._parecidas = {}
+            chaves.extend(map(hash, freq))
+            onde.extend([n] * len(freq))
+            vezes.extend(freq.values())
+            self.docs.append((obj, len(corpo) + len(tit), peso))
+        self.media = (sum(d[1] for d in self.docs) / len(self.docs)) if self.docs else 1
+        chaves = np.frombuffer(chaves, dtype=np.int64) if chaves else np.empty(0, np.int64)
+        ordem = np.argsort(chaves, kind='stable')
+        self._chaves = chaves[ordem]
+        self._onde = (np.frombuffer(onde, dtype=np.uint32) if onde else np.empty(0, np.uint32))[ordem]
+        self._vezes = (np.frombuffer(vezes, dtype=np.float32) if vezes else np.empty(0, np.float32))[ordem]
+
+    def _faixa(self, termo):
+        chave = hash(termo)
+        return int(np.searchsorted(self._chaves, chave, 'left')), int(np.searchsorted(self._chaves, chave, 'right'))
+
+    def _onde_aparece(self, termo):
+        """[(documento, quantas vezes)]"""
+        a, b = self._faixa(termo)
+        return zip(self._onde[a:b].tolist(), self._vezes[a:b].tolist())
 
     def _idf(self, termo):
-        n, df = len(self.docs), self.df.get(termo, 0)
+        a, b = self._faixa(termo)
+        n, df = len(self.docs), b - a
         return math.log(1 + (n - df + 0.5) / (df + 0.5)) if df else 0.0
+
+    def _existe(self, termo):
+        a, b = self._faixa(termo)
+        return b > a
 
     def formas(self, conceito):
         """As formas do conceito que existem nos textos, incluindo as parecidas (mesma raiz)."""
         if conceito.termo not in self._parecidas:
-            formas = {f: p for f, p in conceito.formas.items() if f in self.df}
+            formas = {f: p for f, p in conceito.formas.items() if self._existe(f)}
             for f, p in list(conceito.formas.items()):
                 if ' ' in f or p < 0.9:
                     continue
@@ -164,24 +192,31 @@ class Indice:
         total = sum(i for i, _f in preparados)
         if not total:
             return []
-        achados = []
-        for obj, freq, tamanho, peso in self.docs:
-            if aceita and not aceita(obj):
-                continue
-            pontos = coberto = 0.0
-            for idf, formas in preparados:
-                tf = sum(freq[f] * p for f, p in formas.items() if f in freq)
-                if not tf:
+        soma, aceito = {}, {}                          # documento: [pontos, quanto da pergunta ele cobre]
+        for idf, formas in preparados:
+            tem = {}                                   # documento: [vezes, peso da melhor forma]
+            for f, p in formas.items():
+                for d, vezes in self._onde_aparece(f):
+                    if d in tem:
+                        tem[d][0] += vezes * p
+                        tem[d][1] = max(tem[d][1], p)
+                    else:
+                        tem[d] = [vezes * p, p]
+            for d, (tf, melhor) in tem.items():
+                if aceita and d not in aceito:
+                    aceito[d] = aceita(self.docs[d][0])
+                if aceita and not aceito[d]:
                     continue
-                melhor = max(p for f, p in formas.items() if f in freq)
-                pontos += idf * melhor * tf * (K1 + 1) / (tf + K1 * (1 - B + B * tamanho / self.media))
-                coberto += idf * melhor
-            if not pontos:
-                continue
-            for par in pares:
-                if par in freq:
-                    pontos += PESO_PAR * self._idf(par) * min(freq[par], 3) / 2
-            achados.append((pontos * (0.35 + 0.65 * coberto / total) * peso, obj))
+                s = soma.setdefault(d, [0.0, 0.0])
+                s[0] += idf * melhor * tf * (K1 + 1) / (tf + K1 * (1 - B + B * self.docs[d][1] / self.media))
+                s[1] += idf * melhor
+        for par in pares:
+            idf = self._idf(par)
+            for d, vezes in self._onde_aparece(par):
+                if d in soma:
+                    soma[d][0] += PESO_PAR * idf * min(vezes, 3) / 2
+        achados = [(pontos * (0.35 + 0.65 * coberto / total) * self.docs[d][2], self.docs[d][0])
+                   for d, (pontos, coberto) in sorted(soma.items())]
         achados.sort(key=lambda a: -a[0])
         if not achados:
             return []

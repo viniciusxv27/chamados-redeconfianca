@@ -271,7 +271,10 @@ def indice_do_acervo():
     """O índice da busca, montado uma vez por processo e refeito quando o acervo muda."""
     versao = _versao_do_acervo()
     if _CACHE_TRECHOS['versao'] != versao:
-        trechos = TrechoConhecimento.objects.filter(fonte__ativa=True).select_related('fonte')
+        fontes = FonteConhecimento.objects.filter(ativa=True).in_bulk()      # um objeto por documento, não um por trecho
+        trechos = list(TrechoConhecimento.objects.filter(fonte__in=fontes))
+        for t in trechos:
+            t.fonte = fontes[t.fonte_id]
         indice = Indice([(t, f'{t.titulo} {t.fonte.titulo}', t.texto, PESO_DO_TIPO.get(t.fonte.tipo, 1.0)) for t in trechos])
         _CACHE_TRECHOS.update(versao=versao, indice=indice)
     return _CACHE_TRECHOS['indice']
