@@ -12,11 +12,13 @@
   const q = s => cx.querySelector(s), qs = s => [...cx.querySelectorAll(s)];
   const NUM = /^(\D*?)(\d[\d.]*(?:,\d+)?)(.*)$/;
   function contar(el) {
-    const fim = el.textContent.trim(), m = NUM.exec(fim);
+    // o valor certo fica guardado: voltar à aba no meio da contagem não pode partir do número pela metade
+    const fim = el.dataset.num || (el.dataset.num = el.textContent.trim()), m = NUM.exec(fim), vez = el.vez = (el.vez || 0) + 1;
     if (calmo || !m) return;
     const alvo = parseFloat(m[2].replace(/\./g, "").replace(",", ".")), casas = (m[2].split(",")[1] || "").length, t0 = performance.now();
     if (!alvo) return;
     const passo = agora => {
+      if (el.vez !== vez) return;
       const k = Math.max(0, Math.min(1, (agora - t0) / 900)), e = 1 - Math.pow(1 - k, 3);
       if (k >= 1 || !el.isConnected) { el.textContent = fim; return; }
       el.textContent = m[1] + (alvo * e).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas }) + m[3];
