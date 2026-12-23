@@ -1,6 +1,6 @@
 """Visão SAP no app — Estoque e Estoque LP (a /sap/estoque/ e a /sap/estoque-lp/ da web).
 
-- Estoque: todo mundo logado (``pode_ver_estoque``, o gate do módulo). Estoque LP: só o SUPERADMIN
+- Estoque: todo mundo logado (``pode_ver_estoque``, o gate do módulo). Estoque LP: SUPERADMIN e coordenadores
   (``pode_ver_estoque_lp``), com as abas de ``ABAS_LP``. São rotas separadas, como na web.
 - A fotografia é a mesma da web (``estoque.fotografia``: guardada por carga no cache e na memória) e as
   contas são as funções de auditoria_sap/views_estoque.py; aqui só vira JSON, em páginas pequenas.
@@ -52,7 +52,7 @@ def _endpoint(lp):
     def decorar(funcao):
         def _view(request):
             if lp and not pode_ver_estoque_lp(request.user):
-                raise PermissionDenied('O estoque LP é só do SUPERADMIN.')
+                raise PermissionDenied('O estoque LP é só do SUPERADMIN e dos coordenadores.')
             try:
                 return funcao(request, lp)
             except SapIndisponivel as exc:

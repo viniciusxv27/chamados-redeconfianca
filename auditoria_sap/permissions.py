@@ -70,8 +70,8 @@ def so_estoque(user):
 
 # Centros do estoque de LP (26/11/2026): chegam na mesma MB52 das lojas, desde a carga de
 # 25/11 13:49 — "LOJA SHOPPING VILA VELHA ES", "LOJA GUARAPARI"... Ficam FORA do estoque
-# que todo mundo vê e vão para a aba "Estoque LP", só do SUPERADMIN (``estoque.fotografia``
-# separa as duas). Centro novo de LP: acrescentar aqui (a imagem do pedido usa "E018" = "018E").
+# que todo mundo vê e vão para a aba "Estoque LP" (``estoque.fotografia`` separa as duas), do
+# SUPERADMIN e, desde 23/12/2026, dos coordenadores. Centro novo de LP: acrescentar aqui (a imagem do pedido usa "E018" = "018E").
 CENTROS_LP = frozenset({
     '018E', '019E', '020E', '021E', '022E', '023E', '024E',
     '101E', '104E', '105E', '106E', '107E', '108E', '109E', '110E', '113E', '114E',
@@ -86,9 +86,19 @@ def e_centro_lp(centro):
     return texto in CENTROS_LP
 
 
+def e_coordenador(user):
+    """"Coordenador" no cargo, em qualquer hierarquia, ou quem coordena uma carteira do Quadro de HC."""
+    if not user or not getattr(user, 'is_authenticated', False) or not getattr(user, 'is_active', True):
+        return False
+    if 'coordenador' in (getattr(user, 'job_title', '') or '').lower():
+        return True
+    from acompanhamento_fibras.permissoes import carteiras_do_coordenador
+    return bool(carteiras_do_coordenador(user))
+
+
 def pode_ver_estoque_lp(user):
-    """A aba Estoque LP: só o SUPERADMIN."""
-    return _e_superadmin(user)
+    """A aba Estoque LP: o SUPERADMIN e os coordenadores (23/12/2026), com todos os centros de LP."""
+    return _e_superadmin(user) or e_coordenador(user)
 
 
 def no_menu_da_gestao(user):

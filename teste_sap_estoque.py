@@ -620,7 +620,7 @@ t('uma leitura do SAP serve as duas fotografias', len(leituras) == n, leituras[n
 r = csa.get('/sap/estoque-lp/')
 html = r.content.decode()
 t('o SUPERADMIN abre a aba Estoque LP', r.status_code == 200 and 'Shopping Vila Velha' in html
-  and 'Estoque LP · só o SUPERADMIN vê' in html, r.status_code)
+  and 'Estoque LP · SUPERADMIN e coordenadores' in html, r.status_code)
 t('a aba aparece marcada no topo', 'href="/sap/estoque-lp/"' in html)
 t('sem Reposição e Detalhado (o LP não tem vendas nem seriais)', 'aba=reposicao' not in html and 'aba=detalhado' not in html)
 t('as gavetas do LP vão para as rotas do LP', '/sap/estoque-lp/unidades/' in html and '/sap/estoque-lp/produto/' in html
@@ -641,7 +641,7 @@ j = csa.get('/sap/estoque/produto/', {'material': GALAXY}, HTTP_X_REQUESTED_WITH
 t('onde tem, no de todos, sem o LP', '018E' not in [l['centro'] for l in j['lojas']], j.get('lojas'))
 
 r = cg.get('/sap/estoque-lp/')
-t('quem não é SUPERADMIN volta para o Estoque', r.status_code == 302 and r['Location'] == '/sap/estoque/', r.get('Location'))
+t('quem não é SUPERADMIN nem coordenador volta para o Estoque', r.status_code == 302 and r['Location'] == '/sap/estoque/', r.get('Location'))
 t('nem pelo miolo, nem pela gaveta, nem pela sugestão',
   cv.get('/sap/estoque-lp/?aba=disponivel', HTTP_X_ESTOQUE_PARCIAL='1').status_code == 403
   and cv.get('/sap/estoque-lp/unidades/', {'centro': '018E', 'material': GALAXY}, HTTP_X_REQUESTED_WITH='XMLHttpRequest').status_code == 403

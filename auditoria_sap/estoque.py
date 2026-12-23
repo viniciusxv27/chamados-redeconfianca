@@ -592,7 +592,7 @@ def fotografia(forcar=False, lp=False):
 
     A MB52 traz, desde 25/11/2026, também os centros de LP (``permissions.CENTROS_LP``). Eles
     ficam fora da fotografia que todo mundo vê; ``lp=True`` devolve só eles (aba Estoque LP,
-    do SUPERADMIN) — sem vendas do Vivo GO (o LP não vende por ele) e sem seriais (a IQ09
+    do SUPERADMIN e dos coordenadores) — sem vendas do Vivo GO (o LP não vende por ele) e sem seriais (a IQ09
     não traz esses centros).
     """
     chave, completa = _fotografia_completa(forcar)

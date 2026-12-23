@@ -149,7 +149,7 @@
         <div class="mm-grupo"><span class="mm-rotulo">Estoque</span><div class="mm-itens">
             <a href="{% url 'auditoria_sap:estoque' %}" class="sap-tab mm-item{% if aba == 'estoque' %} sap-tab-active mm-ativo" aria-current="page{% endif %}"><i class="fas fa-warehouse"></i><span>Estoque</span></a>
             {% if request.user|ve_estoque_lp %}
-            {% comment %}Estoque LP (26/11/2026): os centros de LP da MB52, só para o SUPERADMIN.{% endcomment %}
+            {% comment %}Estoque LP (26/11/2026): os centros de LP da MB52, para o SUPERADMIN e os coordenadores.{% endcomment %}
             <a href="{% url 'auditoria_sap:estoque_lp' %}" class="sap-tab mm-item{% if aba == 'estoque_lp' %} sap-tab-active mm-ativo" aria-current="page{% endif %}"><i class="fas fa-lock"></i><span>Estoque LP</span></a>
             {% endif %}
         </div></div>

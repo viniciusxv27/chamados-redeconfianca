@@ -46,14 +46,14 @@ def so_quem_ve_estoque(view):
 
 
 
-def so_superadmin_lp(view):
-    """A aba Estoque LP (26/11/2026): só o SUPERADMIN. O ``lp=True`` vai para a view."""
+def so_quem_ve_lp(view):
+    """A aba Estoque LP (26/11/2026): o SUPERADMIN e os coordenadores. O ``lp=True`` vai para a view."""
     @wraps(view)
     def _view(request, *args, **kwargs):
         if not pode_ver_estoque_lp(request.user):
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.headers.get('X-Estoque-Parcial'):
-                return JsonResponse({'ok': False, 'erro': 'O estoque LP é só do SUPERADMIN.'}, status=403)
-            messages.error(request, 'O estoque LP é só do SUPERADMIN.')
+                return JsonResponse({'ok': False, 'erro': 'O estoque LP é só do SUPERADMIN e dos coordenadores.'}, status=403)
+            messages.error(request, 'O estoque LP é só do SUPERADMIN e dos coordenadores.')
             return redirect('auditoria_sap:estoque')
         return view(request, *args, lp=True, **kwargs)
     return _view
@@ -998,7 +998,7 @@ def estoque_unidades(request, lp=False):
 
 
 # ── Estoque LP (26/11/2026): a mesma tela e as mesmas gavetas, com a fotografia só do LP ──
-estoque_lp = gzip_page(login_required(so_superadmin_lp(estoque.__wrapped__.__wrapped__.__wrapped__)))
-estoque_lp_produto = login_required(so_superadmin_lp(estoque_produto.__wrapped__.__wrapped__))
-estoque_lp_sugestoes = login_required(so_superadmin_lp(estoque_sugestoes.__wrapped__.__wrapped__))
-estoque_lp_unidades = login_required(so_superadmin_lp(estoque_unidades.__wrapped__.__wrapped__))
+estoque_lp = gzip_page(login_required(so_quem_ve_lp(estoque.__wrapped__.__wrapped__.__wrapped__)))
+estoque_lp_produto = login_required(so_quem_ve_lp(estoque_produto.__wrapped__.__wrapped__))
+estoque_lp_sugestoes = login_required(so_quem_ve_lp(estoque_sugestoes.__wrapped__.__wrapped__))
+estoque_lp_unidades = login_required(so_quem_ve_lp(estoque_unidades.__wrapped__.__wrapped__))

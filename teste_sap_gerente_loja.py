@@ -1,7 +1,8 @@
 """Visão SAP para os gerentes (PADRÃO do grupo GERENTES) e no tema escuro.
 
 26/11/2026: a regra mudou — todo mundo entra pelo Estoque; auditoria, painel e Renova só com a
-liberação (Acessos e gestores). O gerente liberado vê a rede inteira; o Estoque LP é do SUPERADMIN.
+liberação (Acessos e gestores). O gerente liberado vê a rede inteira.
+23/12/2026: o Estoque LP, que era só do SUPERADMIN, foi liberado também para os coordenadores.
 
 Pedido (07/10/2026): "para os gerentes — usuários padrão no grupo GERENTES —
 deve aparecer o /sap 'Visão SAP' em 'Gestão Administrativa'" e "adapte /sap ao
@@ -111,7 +112,7 @@ try:
     t('PADRÃO comum entra no Estoque', perm.pode_ver_estoque(vendedor) and perm.so_estoque(vendedor))
     t('o menu (tem_acesso sap) não abre a auditoria para eles', not tem_acesso(gerente, 'sap') and not tem_acesso(admin, 'sap'))
     t('SUPERADMIN vê tudo e o Estoque LP', perm.ve_a_rede(chefe) and perm.e_gestor(chefe) and perm.pode_ver_estoque_lp(chefe))
-    t('o Estoque LP é só do SUPERADMIN', not perm.pode_ver_estoque_lp(admin) and not perm.pode_ver_estoque_lp(gerente))
+    t('gerente e ADMIN que não são coordenadores seguem sem o Estoque LP', not perm.pode_ver_estoque_lp(admin) and not perm.pode_ver_estoque_lp(gerente))
     t('não há mais link recortado por loja no menu', not sap_na_gestao(gerente) and not sap_na_gestao(admin))
 
     cg = Client(); cg.force_login(gerente)
@@ -151,6 +152,28 @@ try:
     with mock.patch.object(sap_views, 'sincronizar') as reler:
         r = cg.post('/sap/atualizar/', {'voltar': '/sap/'})
     t('liberado não é gestor: não dispara a leitura do SAP', not reler.called and r.status_code == 302)
+
+    print('\n== COORDENADOR: O ESTOQUE LP, E SÓ ELE A MAIS (23/12/2026) ==')
+    from quadro_hc.models import Carteira
+    de_cargo = pessoa('coordcargo', hierarquia='ADMIN', setor=outra, gerente=False, job_title='COORDENADOR DE VENDAS')
+    supervisor = pessoa('coordsuper', hierarquia='SUPERVISOR', setor=outra, gerente=False, job_title='Coordenadora de Vendas')
+    de_carteira = pessoa('coordcart', hierarquia='ADMIN', setor=outra, gerente=False, job_title='ANALISTA')
+    Carteira.objects.create(nome='ZZ Carteira LP', coordenador=de_carteira)
+    consultor = pessoa('consultorlp', gerente=False, job_title='CONSULTOR DE VENDAS')
+    t('coordenador pelo cargo (qualquer hierarquia) ou pela carteira do Quadro de HC',
+      all(perm.pode_ver_estoque_lp(u) for u in (de_cargo, supervisor, de_carteira)))
+    t('consultor não', not perm.pode_ver_estoque_lp(consultor))
+    inativo = pessoa('coordinativo', gerente=False, job_title='COORDENADOR DE VENDAS', is_active=False)
+    t('coordenador desligado não', not perm.pode_ver_estoque_lp(inativo))
+    t('a auditoria continua fechada para o coordenador', not perm.pode_ver(de_cargo) and not perm.e_gestor(de_cargo))
+    cc = Client(); cc.force_login(de_cargo)
+    r = cc.get('/sap/estoque-lp/')
+    html = r.content.decode()
+    t('ele abre a tela', r.status_code == 200, (r.status_code, r.get('Location')))
+    t('a aba aparece no Estoque dele', 'href="/sap/estoque-lp/"' in cc.get('/sap/estoque/').content.decode())
+    t('a tela não diz mais que só o SUPERADMIN vê', 'só o SUPERADMIN' not in html)
+    t('a busca do LP responde', cc.get('/sap/estoque-lp/sugestoes/', {'q': 'galaxy'},
+                                       HTTP_X_REQUESTED_WITH='XMLHttpRequest').status_code == 200)
 
     print('\n== O SUPERADMIN ==')
     cs = Client(); cs.force_login(chefe)

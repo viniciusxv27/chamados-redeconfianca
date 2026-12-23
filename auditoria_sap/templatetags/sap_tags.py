@@ -13,7 +13,7 @@ def loja(pdv):
 
 @register.filter
 def ve_estoque_lp(user):
-    """A aba Estoque LP (só o SUPERADMIN)."""
+    """A aba Estoque LP (SUPERADMIN e coordenadores)."""
     try:
         return pode_ver_estoque_lp(user)
     except Exception:  # noqa: BLE001 — aba nunca derruba a página
