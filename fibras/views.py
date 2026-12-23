@@ -222,7 +222,7 @@ def lista(request):
     return render(request, 'fibras/lista.html', {
         'fibras': fibras,
         'colunas': colunas,
-        'filtro_pdv': filtros['pdv'],
+        'lojas_filtro': quadro.lojas_do_filtro(filtros['pdv']),
         'filtro_vendedor': filtros['vendedor'],
         'filtro_status': situacao,
         'filtro_venda': filtros['venda'],

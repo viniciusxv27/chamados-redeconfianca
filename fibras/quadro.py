@@ -93,6 +93,39 @@ def ler_filtros(request):
     }
 
 
+def _nome_curto(nome):
+    """"Loja Carapicuíba" e "CARAPICUIBA" são a mesma loja: sem a palavra "Loja", sem acento e sem caixa."""
+    from .cruzamento import _nome_loja
+    return _nome_loja(nome)
+
+
+def lojas_do_filtro(escolhida=''):
+    """As opções do filtro de PDV (23/12/2026): todos os setores com "Loja" no nome, na ordem alfabética.
+
+    A opção marcada é a do filtro atual. Um valor que não está na lista (link antigo, "SEDE ADMINISTRATIVA") entra
+    como opção marcada: sem ele a tela filtraria sem mostrar o filtro.
+    """
+    from users.models import Sector
+
+    alvo = _nome_curto(escolhida)
+    nomes = sorted(Sector.objects.filter(name__icontains='loja').values_list('name', flat=True), key=_nome_curto)
+    lojas = [{'nome': n, 'marcada': bool(alvo) and _nome_curto(n) == alvo} for n in nomes]
+    if escolhida and not any(x['marcada'] for x in lojas):
+        lojas.insert(0, {'nome': escolhida, 'marcada': True})
+    return lojas
+
+
+def _q_pdv(nome):
+    """As vendas da loja: o PDV igual ao nome dela (a venda não traz a palavra "Loja" nem sempre o acento) ou, como
+    antes, o que contém o texto."""
+    from .models import Fibra
+
+    alvo = _nome_curto(nome)
+    todos = Fibra.objects.exclude(pdv='').order_by('pdv').values_list('pdv', flat=True).distinct()
+    iguais = [p for p in todos if _nome_curto(p) == alvo] if alvo else []
+    return Q(pdv__in=iguais) | Q(pdv__icontains=nome)
+
+
 def aplicar_filtros(qs, f):
     if f['b2b']:
         # Só os DÍGITOS contam: o CPF vem formatado ("123.456.789-00" tem 14 caracteres) e
@@ -102,7 +135,7 @@ def aplicar_filtros(qs, f):
             doc = Replace(doc, Value(sinal), Value(''))
         qs = qs.annotate(_doc_len=Length(doc)).filter(_doc_len__gt=11)
     if f['pdv']:
-        qs = qs.filter(pdv__icontains=f['pdv'])
+        qs = qs.filter(_q_pdv(f['pdv']))
     if f['vendedor']:
         qs = qs.filter(vendedor__icontains=f['vendedor'])
     if f['venda']:

@@ -300,7 +300,12 @@ html.dark .fb-novo { color: #A5B4FC; }
           {% for k, l, n in situacoes %}{% if k != 'pendente' or n %}<option value="{{ k }}" {% if k == filtro_status %}selected{% endif %}>{{ l }} ({{ n }})</option>{% endif %}{% endfor %}
         </select>
       </div>
-      <div><label class="fb-rotulo" for="fPdv">PDV</label><input id="fPdv" type="text" name="pdv" value="{{ filtro_pdv }}" placeholder="Filtrar por PDV" class="fb-campo"></div>
+      <div><label class="fb-rotulo" for="fPdv">PDV</label>
+        <select id="fPdv" name="pdv" class="fb-campo">
+          <option value="">Todas as lojas</option>
+          {% for l in lojas_filtro %}<option value="{{ l.nome }}"{% if l.marcada %} selected{% endif %}>{{ l.nome }}</option>{% endfor %}
+        </select>
+      </div>
       <div><label class="fb-rotulo" for="fVend">Vendedor</label><input id="fVend" type="text" name="vendedor" value="{{ filtro_vendedor }}" placeholder="Filtrar por vendedor" class="fb-campo"></div>
       <div><label class="fb-rotulo" for="fVenda">Nº da venda</label><input id="fVenda" type="text" name="venda" value="{{ filtro_venda }}" placeholder="Nº da venda" class="fb-campo"></div>
       <div><label class="fb-rotulo" for="fOrdem">Ordem / Protocolo</label><input id="fOrdem" type="text" name="ordem" value="{{ filtro_ordem }}" placeholder="Ordem / Protocolo" class="fb-campo"></div>
