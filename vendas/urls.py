@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_acessos, views_bundles, views_clientes, views_d1, views_orcamentos, views_painel
+from . import contestacao_vivogo, views, views_acessos, views_bundles, views_clientes, views_d1, views_orcamentos, views_painel
 
 app_name = 'vendas'
 
@@ -54,6 +54,7 @@ urlpatterns = [
     path('resultado/', views_painel.resultado, name='resultado'),
     # Painel Diário (D0, espelho do Power BI) e Parciais (D0, espelho do parciais.redeconfianca.com.br).
     path('painel/', views_painel.painel, name='painel'),
+    path('painel/contestar/', contestacao_vivogo.contestar, name='painel_contestar'),
     path('painel/<slug:pagina>/', views_painel.painel, name='painel_pagina'),
     path('parciais/', views_painel.parciais, name='parciais'),
     path('parciais/<slug:pagina>/', views_painel.parciais, name='parciais_pagina'),

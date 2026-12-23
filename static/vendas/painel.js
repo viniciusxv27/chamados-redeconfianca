@@ -159,6 +159,7 @@
       const abertos = new Set([...atual.querySelectorAll("details[data-det][open]")].map(el => el.dataset.det));
       const tabelas = new Set([...atual.querySelectorAll(".pn-tabela.aberta[data-tab]")].map(el => el.dataset.tab));
       const lojas = new Map([...atual.querySelectorAll("[data-abre]")].map(el => [el.dataset.abre, el.getAttribute("aria-expanded") === "true"]));
+      const detalhes = new Set([...atual.querySelectorAll('[data-abre-det][aria-expanded="true"]')].map(chaveDet));
       const antes = [...atual.querySelectorAll(NUMEROS)].map(el => el.textContent.trim());
       novo.classList.add("pn-quieto");
       atual.replaceWith(novo);
@@ -176,6 +177,7 @@
       });
       novo.querySelectorAll("[data-abre]").forEach(el => { if (lojas.has(el.dataset.abre)) abrirLoja(el, lojas.get(el.dataset.abre)); });
       novo.querySelectorAll("[data-abre-todas]").forEach(contarAbertas);
+      novo.querySelectorAll("[data-abre-det]").forEach(el => { if (detalhes.has(chaveDet(el))) abrirDetalhe(el, true); });
       [...novo.querySelectorAll(".pn-scroll, [data-rola]")].forEach((el, i) => { [el.scrollLeft, el.scrollTop] = rolagem[i] || [0, 0]; });
       novo.querySelectorAll("details[data-det]").forEach(el => { if (abertos.has(el.dataset.det)) el.open = true; });
       novo.querySelectorAll(".pn-tabela[data-tab]").forEach(el => { if (tabelas.has(el.dataset.tab)) el.classList.add("aberta"); });
@@ -199,6 +201,65 @@
   function contarAbertas(todas) {
     const bs = [...todas.closest(".pn-tabela").querySelectorAll("[data-abre]")];
     todas.setAttribute("aria-expanded", bs.length > 0 && bs.every(b => b.getAttribute("aria-expanded") === "true"));
+  }
+
+  // BSC: clicar na linha abre a meta, o realizado e a meta com GAP de cada pilar
+  function chaveDet(botao) {
+    const t = botao.closest(".pn-tabela");
+    return `${t ? t.dataset.tab : ""}|${botao.dataset.abreDet}`;
+  }
+  function abrirDetalhe(botao, aberta) {
+    const det = botao.closest("tr").nextElementSibling;
+    if (!det || !det.classList.contains("pn-det-lin")) return;
+    botao.setAttribute("aria-expanded", aberta);
+    det.hidden = !aberta;
+  }
+
+  // Conferência D-1: clicar na linha abre a contestação (um chamado para a Ilha de Qualidade)
+  const caixa = document.getElementById("pnContestar");
+  function contestar(tr) {
+    if (!caixa) return;
+    if (tr.dataset.chamado) { window.open(`/tickets/${tr.dataset.chamado}/`, "_blank", "noopener"); return; }
+    const f = caixa.querySelector("form"), cel = [...tr.cells].map(c => c.textContent.trim());
+    f.reset();
+    f.venda.value = tr.dataset.contestar;
+    f.item.value = tr.dataset.item;
+    caixa.querySelector("[data-resumo]").textContent = `Venda ${cel[0]} · ${cel[2]} · ${cel[3]} · ${cel[4]} · ${cel[5]} · ${cel[7]}`;
+    caixa.querySelector(".pn-dialogo-msg").textContent = "";
+    f.querySelector("[type=submit]").disabled = false;
+    caixa.showModal();
+    f.motivo.focus();
+  }
+  if (caixa) {
+    caixa.addEventListener("click", e => { if (e.target === caixa || e.target.closest("[data-fechar]")) caixa.close(); });
+    caixa.querySelector("form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const f = e.target, msg = caixa.querySelector(".pn-dialogo-msg"), bt = f.querySelector("[type=submit]");
+      bt.disabled = true;
+      msg.className = "pn-dialogo-msg";
+      msg.textContent = "Abrindo o chamado…";
+      let j = {};
+      try {
+        const r = await fetch(f.action, { method: "POST", body: new FormData(f), credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } });
+        j = await r.json();
+      } catch (erro) { j = {}; }
+      if (!j.ok) {
+        msg.classList.add("ruim");
+        msg.textContent = j.erro || "Não deu para confirmar se o chamado abriu. Atualize a página antes de tentar de novo.";
+        bt.disabled = false;
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = j.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `chamado #${j.chamado}`;
+      msg.classList.add("ok");
+      msg.replaceChildren(j.ja ? "Esta venda já tinha o " : "Pronto: ", a, j.ja ? " aberto." : " aberto para a Ilha de Qualidade.");
+      document.querySelectorAll(`#pnConteudo tr[data-contestar="${f.venda.value}"]`).forEach(tr => {
+        tr.dataset.chamado = j.chamado;
+        const l = a.cloneNode(true);
+        l.textContent = `#${j.chamado} · Aberto`;
+        tr.cells[tr.cells.length - 1].replaceChildren(l);
+      });
+    });
   }
 
   // Exportar PDF: o servidor monta o arquivo; o botão avisa que está fazendo e não deixa pedir duas vezes
@@ -247,6 +308,12 @@
       const abrir = todas.getAttribute("aria-expanded") !== "true";
       todas.closest(".pn-tabela").querySelectorAll("[data-abre]").forEach(b => abrirLoja(b, abrir));
       todas.setAttribute("aria-expanded", abrir);
+      return;
+    }
+    const linha = e.target.closest("tr.pn-clica");
+    if (linha && !e.target.closest("a") && !String(window.getSelection())) {
+      const det = linha.querySelector("[data-abre-det]");
+      if (det) abrirDetalhe(det, det.getAttribute("aria-expanded") !== "true"); else contestar(linha);
       return;
     }
     const btn = e.target.closest("[data-ver-todas]");

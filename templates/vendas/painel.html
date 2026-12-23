@@ -1,7 +1,7 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Painel Diário · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=10"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=3">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=11"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=3">{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_moldura %}bi-moldura{% endblock %}
 {% block vd_topo %}{% endblock %}
@@ -48,6 +48,17 @@ páginas têm a mesma identidade: fundo, título, vidro, quadradinho do visual e
       {% include 'vendas/painel/_conteudo.html' %}
     </div>
   </div>
+  {% if pagina == 'conferencia' and 'consultar-' in f.visao %}
+  <dialog id="pnContestar" class="pn-dialogo" aria-labelledby="pnContestarTit"><form method="post" action="{% url 'vendas:painel_contestar' %}">{% csrf_token %}
+    <h2 id="pnContestarTit">Contestar a venda</h2>
+    <p class="pn-dialogo-venda" data-resumo></p>
+    <p>Abre um chamado para a Ilha de Qualidade, na categoria Contestação VivoGO, com os dados da venda. O CPF/CNPJ não vai no chamado.</p>
+    <input type="hidden" name="venda"><input type="hidden" name="item">
+    <label for="pnContestarMotivo">Motivo da contestação</label>
+    <textarea id="pnContestarMotivo" name="motivo" rows="4" maxlength="2000" required placeholder="O que está diferente no Vivo GO?"></textarea>
+    <p class="pn-dialogo-msg" role="status" aria-live="polite"></p>
+    <div class="pn-dialogo-acoes"><button type="button" class="pn-btn" data-fechar>Cancelar</button><button type="submit" class="pn-btn pri"><i class="fas fa-paper-plane"></i> Abrir chamado</button></div>
+  </form></dialog>{% endif %}
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=7"></script><script src="{% static 'vendas/bi.js' %}?v=3"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script><script src="{% static 'vendas/bi.js' %}?v=3"></script>{% endblock %}

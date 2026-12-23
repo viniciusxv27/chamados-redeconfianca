@@ -120,12 +120,31 @@ def _celula(c, html, primeira=False, linha=None, aberta=False):
         miolo = f'<span class="pn-pct"><i class="fas {html(c["ic"])}"></i> {texto}</span>'
     else:
         miolo = texto
+    if linha.get('det') and 'nome' in classes.split():
+        miolo = (f'<button type="button" class="pn-abre pn-abre-det" data-abre-det="{html(linha["det_id"])}" aria-expanded="false" '
+                 f'title="Ver a meta e o realizado de cada pilar">{miolo}</button>')
+    elif linha.get('contestar') and 'chamado' in c:
+        if c['chamado']:
+            miolo = f'<a href="/tickets/{c["chamado"]}/" data-pagina="1" target="_blank" rel="noopener">{texto}</a>'
+        if not linha['contestar']['chamado']:
+            miolo = (miolo if c['chamado'] else '') + '<button type="button" class="pn-contesta-bt">Contestar</button>'
     return f'<td class="{classes}"{dica}>{miolo}</td>'
 
 
 def _escritor(context):
     """O mesmo que ``{{ valor }}`` faz (escape e número no formato daqui)."""
     return lambda valor: conditional_escape(valor) if type(valor) is str else render_value_in_context(valor, context)
+
+
+def _detalhe(l, html, colunas, mais):
+    """A linha escondida embaixo da linha do BSC: pilar a pilar, com meta, realizado e meta com GAP."""
+    det = l['det']
+    cab = ''.join(f'<th{"" if i else " class=txt"}>{html(c)}</th>' for i, c in enumerate(det['cols']))
+    corpo = ''.join('<tr>' + ''.join(f'<td{"" if i else " class=txt"} data-rot="{html(det["cols"][i])}">{html(v)}</td>' for i, v in enumerate(x)) + '</tr>'
+                    for x in det['linhas'])
+    nota = f'<p>{html(det["nota"])}</p>' if det.get('nota') else ''
+    return (f'<tr class="pn-det-lin{mais}" data-det-de="{html(l["det_id"])}" hidden><td colspan="{colunas}"><div class="pn-det-caixa">'
+            f'<table data-rc-wrapped="1"><thead><tr>{cab}</tr></thead><tbody>{corpo}</tbody></table>{nota}</div></td></tr>')
 
 
 @register.simple_tag(takes_context=True)
@@ -137,9 +156,18 @@ def linhas_da_tabela(context, b):
     saida = []
     for n, l in enumerate(b['linhas'], 1):
         pai = f' data-pai="{html(l["pai"])}"{"" if aberta else " hidden"}' if l.get('pai') else ''
-        saida.append(f'<tr class="{html(l.get("cls", ""))}{" pn-mais" if n > 15 and not arvore else ""}"{pai}>')
+        mais, extra = ' pn-mais' if n > 15 and not arvore else '', ''
+        det, cont = l.get('det'), l.get('contestar')
+        if det or cont:   # 23/12/2026: a linha do BSC abre o detalhe; a da Conferência, a contestação
+            extra = ' pn-clica'
+        if cont:
+            pai += (f' data-contestar="{html(str(cont["venda"]))}" data-item="{html(cont["item"])}"'
+                    f' data-chamado="{html(str(cont["chamado"]))}"')
+        saida.append(f'<tr class="{html(l.get("cls", ""))}{mais}{extra}"{pai}>')
         saida.extend(_celula(c, html, i == 0, l, aberta) for i, c in enumerate(l['cels']))
         saida.append('</tr>')
+        if det:
+            saida.append(_detalhe(l, html, len(b['cols']), mais))
     return mark_safe(''.join(saida))
 
 

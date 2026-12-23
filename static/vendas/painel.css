@@ -487,7 +487,7 @@ html.dark .pn {
   .pn-bloco { box-shadow: none; border: 1px solid #ddd; }
   .pn-scroll { overflow: visible; }
   .pn-tabela.alinhada table { min-width: 0; font-size: 9px; }
-  .pn-tabela.recolhida tr.pn-mais, .pn-tabela tr[hidden] { display: table-row !important; }
+  .pn-tabela.recolhida tr.pn-mais, .pn-tabela tr[hidden]:not(.pn-det-lin) { display: table-row !important; } .pn-tabela tr.pn-det-lin[hidden], .pn-contesta-bt { display: none !important; }
 }
 
 /* =====================================================================================================
@@ -897,3 +897,38 @@ html.dark .pn :is(.pn-btn.pri, .pn-visoes a.ativo, .pn-chips a.ativo) { backgrou
 .pbi-canvas .pn-cns a.pn-cn-x:hover { opacity: 1; background: none; }
 .pn-tabela td.nome > a { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color .15s; }
 .pn-tabela tr:hover td.nome > a, .pn-tabela td.nome > a:focus-visible { text-decoration-color: currentColor; }
+
+/* 23/12/2026: linha que abre (BSC), pilar que expande (Matinal) e contestação (Conferência D-1) */
+.pn-tabela tr.pn-clica { cursor: pointer; }
+.pn-tabela tr.pn-det-lin > td, .pn-tabela tr.pn-det-lin:hover > td { padding: 0 !important; background: var(--fundo) !important; text-align: left; white-space: normal; }
+.pn-dica { color: var(--roxo); font-weight: 700; }
+.pn-det-caixa { padding: 12px 14px; max-width: 900px; }
+.pn-tabela .pn-det-caixa table { width: 100%; min-width: 0 !important; table-layout: auto; border-collapse: collapse; background: var(--card); border: 1px solid var(--linha); border-radius: 10px; overflow: hidden; }
+.pn-tabela .pn-det-caixa :is(th, td) { padding: 7px 10px !important; text-align: right; white-space: nowrap; font-size: 12.5px; position: static !important; }
+.pn-tabela .pn-det-caixa :is(th, td).txt { text-align: left; font-weight: 700; }
+.pn-tabela .pn-det-caixa td:last-child { font-weight: 800; }
+.pn-det-caixa p { margin: 8px 2px 0; font-size: 12px; color: var(--mut); }
+.pn-est-mais { grid-column: 1 / -1; }
+.pn-est-mais > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 12.5px; font-weight: 800; color: var(--roxo); }
+.pn-est-mais > summary::-webkit-details-marker { display: none; }
+.pn-est-mais > summary i { transition: transform .2s; } .pn-est-mais[open] > summary i { transform: rotate(180deg); }
+.pn-est-mais > summary small { font-weight: 700; color: var(--mut); }
+.pn-est-abre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 22px; padding: 10px 0 4px; }
+.pn-est-abre h6 i { margin-right: 6px; }
+.pn-est-abre ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13px; list-style: disc; }
+.pn-oferta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 11px; border: 1px solid var(--linha); border-radius: 10px; margin-bottom: 7px; color: var(--txt); font-size: 12.5px; }
+.pn-oferta:hover, .pn-oferta:focus-visible { border-color: var(--roxo-2); }
+.pn-oferta em { font-style: normal; font-weight: 800; font-size: 11.5px; color: var(--roxo); white-space: nowrap; }
+.pn-oferta span { grid-column: 1 / -1; color: var(--mut); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pn-tabela tr.pn-clica a[href^="/tickets/"] { color: var(--roxo); font-weight: 800; white-space: nowrap; }
+.pn-contesta-bt { border: 1px solid var(--roxo-med); background: var(--roxo-cl); color: var(--roxo); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+a + .pn-contesta-bt { margin-left: 6px; }
+.pn-dialogo { width: min(520px, calc(100vw - 28px)); border: 1px solid var(--linha); border-radius: 16px; padding: 20px; margin: auto; background: var(--card); color: var(--txt); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.pn-dialogo::backdrop { background: rgba(10, 4, 28, .6); }
+.pn-dialogo h2 { margin: 0 0 8px; font-size: 18px; font-weight: 800; } .pn-dialogo form > p { margin: 0 0 12px; font-size: 13px; color: var(--mut); }
+.pn-dialogo .pn-dialogo-venda { color: var(--txt); font-weight: 700; } .pn-dialogo label { display: block; font-size: 12.5px; font-weight: 800; margin-bottom: 5px; }
+.pn-dialogo textarea { width: 100%; border: 1px solid var(--linha); border-radius: 10px; padding: 9px 11px; background: var(--fundo); color: var(--txt); font-size: 14px; resize: vertical; }
+.pn-dialogo-msg { min-height: 20px; margin-top: 8px !important; } .pn-dialogo-msg.ok { color: var(--ok); font-weight: 700; } .pn-dialogo-msg.ruim { color: var(--ruim); font-weight: 700; } .pn-dialogo-msg a { text-decoration: underline; }
+.pn-dialogo-acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 760px) { .pn-est-abre { grid-template-columns: minmax(0, 1fr); } .pn-det-caixa { padding: 10px 8px; position: sticky; left: 0; width: min(calc(100vw - 60px), 860px); overflow-x: auto; } }
+@media (max-width: 760px) { .pn-tabela .pn-det-caixa :is(th, td):nth-child(n+4):not(:last-child) { display: none; } .pn-tabela .pn-det-caixa th { white-space: normal; } }

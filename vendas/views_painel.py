@@ -161,7 +161,7 @@ def painel(request, pagina='home'):
             params['abas'] = ','.join(map(str, abertos))
     else:
         params.pop('abas', None)
-    ctx = pn.Ctx(ref, rec, pilar=pilar, ver=ver, params=params, hoje=hoje, de=de)
+    ctx = pn.Ctx(ref, rec, pilar=pilar, ver=ver, params=params, hoje=hoje, de=de, quem=u)
     blocos, extras = _separar_extras(pn.PAGINA_FN[pagina](ctx, visao))
     if de:
         blocos = pn.dizer_periodo(blocos)

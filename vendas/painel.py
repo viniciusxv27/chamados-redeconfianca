@@ -1,8 +1,8 @@
 """Páginas do Painel Diário (/vendas/painel/) — o espelho do Power BI "Painel Diário – Acompanhamento Gerencial", em D0.
 
 Cada página é uma função ``(ctx, visao) -> [blocos]``. As contas estão em ``indicadores``; o desenho em
-``painel_ui`` e no template ``vendas/painel/_blocos.html``. O que o portal não tem (rota do Sniper, parceiros VI,
-CRM) aparece com o aviso de que não há fonte, no lugar de número inventado.
+``painel_ui`` e no template ``vendas/painel/_blocos.html``. O que o portal não tem (rota do Sniper)
+aparece com o aviso de que não há fonte, no lugar de número inventado.
 """
 import re
 from collections import Counter, defaultdict
@@ -77,13 +77,14 @@ PAGINAS = {slug: (rot, ic) for _s, ps in SECOES for slug, rot, ic in ps}
 class Ctx:
     """Tudo o que uma página precisa: data, recorte, filtros e os fatos já filtrados (calculados uma vez)."""
 
-    def __init__(self, ref, rec, pilar='', ver='', params=None, hoje=None, de=None):
+    def __init__(self, ref, rec, pilar='', ver='', params=None, hoje=None, de=None, quem=None):
         # ``de``: o começo do filtro "De – até" (``ref`` é o fim); sem ele, é o mês até a data, como sempre foi.
         self.de = de
         self.ref, self.rec, self.pilar, self.ver = ref, rec, pilar, ver
         self.p = params or {}
         self.cal = Periodo(ref, de) if de else Calendario(ref)
         self.hoje = hoje or ref
+        self.quem = quem   # quem está olhando: a comissão da Matinal só mostra o que o simulador mostra para a pessoa
         self.limite = 5000 if self.p.get('formato') == 'pdf' else 500   # linhas das consultas venda a venda
 
     @cached_property
@@ -101,6 +102,10 @@ class Ctx:
     @cached_property
     def fs_ant(self):
         return self.rec.filtrar(ind.fatos(self.ant_inicio, self.ant))
+
+    @cached_property
+    def somas_ant(self):
+        return somar(self.fs_ant)
 
     @property
     def ant_inicio(self):
@@ -701,7 +706,24 @@ def situacao_bsc(pos):
     return '', ''
 
 
-def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pesos='ambos', posicoes=None):
+def _detalhe_bsc(r, cal, periodo=False):
+    """O que abre ao clicar na linha do BSC (23/12/2026): por pilar, a meta, o realizado e a meta do dia já com o GAP."""
+    linhas = []
+    for p in TODOS:
+        c = r['c'][p]
+        if not c['meta']:
+            linhas.append([ROTULO[p], 'sem meta', val(p, c['real'])] + ['-'] * (2 if periodo else 4))
+            continue
+        base = [ROTULO[p], val(p, c['meta']), val(p, c['real']), pct(c['ating_mes']), val(p, c['falta'])]
+        linhas.append(base if periodo else base + [val(p, c['meta_du']), val(p, c['gap_min'])])
+    if periodo:
+        return {'cols': ['Pilar', 'Meta do período', 'Realizado', '% da meta', 'Falta'], 'linhas': linhas, 'nota': ''}
+    return {'cols': ['Pilar', 'Meta do mês', 'Realizado', '% da meta', 'Falta', 'Meta do dia', 'Meta do dia com GAP'], 'linhas': linhas,
+            'nota': f'Meta do dia com GAP = o que falta para a meta do mês dividido pelos {cal.restantes} dias úteis que restam; '
+                    'nunca fica abaixo da meta do dia.'}
+
+
+def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pesos='ambos', posicoes=None, ctx=None):
     """``lojas_de``: {chave: nome da loja} (coluna a mais, no BSC do CN). ``pesos``: ambos, com ou sem (fibra).
     ``posicoes``: {chave: posição na rede} — liga a coluna "Situação" com a imagem (BSC PDV)."""
     if classe == 'elegiveis':
@@ -727,7 +749,8 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
                + [P(r['at'][p]) for p in TODOS]
                + [C(f"{'SIM' if r['eleg'] else 'NÃO'} · {r['na_meta']}/{len(ind.pilares_bsc(r['fibra']))}", 'at-ok' if r['eleg'] else 'at-ruim')]
                + ([situacao(r)] if posicoes is not None else []),
-               'cls': 'top' if i <= 3 else ''} for i, r in enumerate(rk, 1)]
+               'cls': 'top' if i <= 3 else '', **({'det': _detalhe_bsc(r, ctx.cal, bool(ctx.de)), 'det_id': str(r['chave'])} if ctx else {})}
+              for i, r in enumerate(rk, 1)]
     tb = tabela(titulo, [('#', 'num'), (col, 'txt')] + ([('Loja', 'txt')] if lojas_de is not None else [])
                 + [('Pontuação', 'num')] + [(ROTULO[p], 'num', peso(p)) for p in TODOS] + [('Elegível', 'num')]
                 + ([('Situação', 'num')] if posicoes is not None else []), linhas,
@@ -736,6 +759,9 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
                     + (f' ★ = vendeu no mês todos os microindicadores: {TXT_MICROS}.' if lojas_de is not None else '')
                     + (' Situação pela posição na rede: boa do 1º ao 7º, média do 8º ao 15º e ruim do 16º em diante.'
                        if posicoes is not None else ''))
+    if ctx:   # só na página: o app e o PDF não abrem a linha
+        tb['dica'] = ('Clique na linha para ver a meta e o realizado de cada pilar.' if ctx.de
+                      else 'Clique na linha para ver a meta do mês, o realizado e a meta com GAP de cada pilar.')
     com_loja = lojas_de is not None
     tb['larg'] = ([6, 22, 13] if com_loja else [6, 28]) + [8] * 8 + ([7] if com_loja else [10])
     if posicoes is not None:
@@ -778,16 +804,17 @@ def p_bsc(ctx, visao):
         # A posição na rede é a de todas as lojas (sem o filtro de coordenação/loja), como no pódio da rede.
         rede = rk if ctx.rec.vazio else ranking_bsc(Ctx(ctx.ref, ind.Recorte(), hoje=ctx.hoje, de=ctx.de), 'loja')
         posicoes = {r['chave']: i for i, r in enumerate(rede, 1)}
-        b.append(_tabela_bsc('BSC PDV · lojas com fibra', [r for r in rk if r['fibra']], col, classe, pesos='com', posicoes=posicoes))
+        b.append(_tabela_bsc('BSC PDV · lojas com fibra', [r for r in rk if r['fibra']], col, classe, pesos='com', posicoes=posicoes,
+                             ctx=ctx))
         b.append(_tabela_bsc('BSC PDV · lojas sem fibra', [r for r in rk if not r['fibra']], col, classe, pesos='sem',
-                             posicoes=posicoes))
+                             posicoes=posicoes, ctx=ctx))
     elif nivel == 'cn':
         micros = micros_do_mes(ctx, 'cn')
-        b.append(_tabela_bsc(f'BSC {col}', rk, col, classe,
+        b.append(_tabela_bsc(f'BSC {col}', rk, col, classe, ctx=ctx,
                              lojas_de={r['chave']: ctx.cn_info.get(r['chave'], {}).get('loja_nome', '-') for r in rk},
                              estrelas={ch for ch, quais in micros.items() if len(quais) == len(MICROS_ELEGIVEL)}))
     else:
-        b.append(_tabela_bsc(f'BSC {col}', rk, col, classe))
+        b.append(_tabela_bsc(f'BSC {col}', rk, col, classe, ctx=ctx))
     return b
 
 
@@ -836,13 +863,54 @@ def _quem(ctx):
     return 'cn' if (ctx.rec.loja or ctx.rec.cn) else 'loja'
 
 
+def _situacao(ctx, p, c, d1, com, curto):
+    """O retrato do pilar em frases curtas, para quem abre a linha do resumo estratégico."""
+    nivel, x, d = _quem(ctx), c[p], d1[p]
+    rest = ctx.cal.restantes
+    frases = [f'Vendeu {val(p, x["real"])} da meta de {val(p, x["meta"])} ({pct(x["ating_mes"])}); até a data, o esperado era {val(p, x["meta_ate"])}.']
+    if x['falta']:
+        frases.append(f'Faltam {val(p, x["falta"])}: {val(p, x["gap"])} por dia nos {rest} dias úteis que restam. A meta de um dia é {val(p, x["meta_du"])}.'
+                      if rest else f'Faltam {val(p, x["falta"])} e não há mais dia útil no mês.')
+    else:
+        frases.append('A meta do mês já foi batida.')
+    frases.append(f'No ritmo de hoje, fecha o mês em {val(p, x["proj"])} ({pct(x["proj_pct"])} da meta).')
+    frases.append(f'No D-1 ({ctx.d1:%d/%m}) vendeu {val(p, d["real_dia"])}, para uma meta de {val(p, d["meta_du"])}.')
+    antes = real_de(ctx.somas_ant.get(p, VAZIO), p)
+    frases.append(f'Contra o mês anterior até o mesmo dia ({val(p, antes)}): {var(x["real"] / antes - 1)}.' if antes
+                  else 'No mês anterior, até o mesmo dia, não houve venda deste pilar.')
+    if len(com) > 1:
+        na = sum(1 for r in com if cor_matinal(r['c'][p]['proj_pct']) == 'ok')
+        quem = 'vendedores' if nivel == 'cn' else 'lojas'
+        frases.append(f'{na} de {len(com)} {quem} projetam a meta. Melhor: {curto[com[0]["nome"]]} ({pct(com[0]["c"][p]["proj_pct"])}); '
+                      f'mais longe: {curto[com[-1]["nome"]]} ({pct(com[-1]["c"][p]["proj_pct"])}).')
+    subs = Counter()
+    for f in ctx.fs_mes:
+        if f['pilar'] == p:
+            subs[f['sub'] or 'Outros'] += f['qtd'] if p in EM_QTD else f['valor']
+    tot = sum(subs.values())
+    if tot > 0 and len(subs) > 1:
+        frases.append('De onde veio a venda: ' + ', '.join(f'{s_} {pct(v / tot)}' for s_, v in subs.most_common(4) if v > 0) + '.')
+    return frases
+
+
+def _ofertas(ctx):
+    """{pilar: ofertas vigentes da Vivo}; falha na leitura não derruba a Matinal."""
+    from . import ofertas
+    try:
+        return ofertas.por_pilar(ctx.ref)
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception('Matinal: não deu para ler as ofertas')
+        return {}
+
+
 def resumo_estrategico(ctx, res=None):
     """Os pilares em três grupos pela projeção: quem puxa para cima, quem puxa para baixo (e quanto precisa por dia)."""
     nivel = _quem(ctx)
     res = res if res is not None else ctx.resumo(nivel)
     c, d1 = ctx.total(), d1_fixa_inteira(ctx.total(fs_dia=ctx.fs_d1))
     curto = _curtos([r['nome'] for r in res]) if nivel == 'cn' else {r['nome']: r['nome'].title() for r in res}
-    grupos = []
+    grupos, ofertas = [], _ofertas(ctx)
     for cls, tit, sub, de, ate in RITMO:
         linhas = []
         for p in sorted((p for p in TODOS if c[p]['proj_pct'] is not None), key=lambda p: -c[p]['proj_pct']):
@@ -870,7 +938,8 @@ def resumo_estrategico(ctx, res=None):
                            'falta': val(p, c[p]['falta']), 'bons': [nome(r) for r in bons],
                            'fracos': [f'{nome(r)} · {val(p, r["c"][p]["gap"])}/dia' for r in fracos],
                            'meta_d1': val(p, d1[p]['meta_du']), 'real_d1': val(p, d1[p]['real_dia']), 'pct_d1': pct(at),
-                           'cor_d1': cor(at), 'rec': rec})
+                           'cor_d1': cor(at), 'rec': rec, 'situacao': _situacao(ctx, p, c, d1, com, curto),
+                           'ofertas': ofertas.get(p, [])})
         if linhas:
             grupos.append({'tit': tit, 'sub': sub, 'cor': cls, 'linhas': linhas})
     if not grupos:
@@ -946,6 +1015,55 @@ def _cada_pilar(ctx, res):
         sub=f'D-1 = {ctx.d1:%d/%m}. "Vender por dia" é o que falta para a meta do mês dividido pelos dias úteis que sobram.')
 
 
+def _mes_do_simulador():
+    """O simulador só calcula o mês corrente."""
+    from django.utils import timezone
+    return timezone.localdate().replace(day=1)
+
+
+def _comissao(ctx, nivel):
+    """({chave: (garantido, projeção, de quem)}, nota) da comissão do simulador; None quando não há o que mostrar.
+
+    No CN é a do vendedor; na loja, a do gerente de vendas dela. Cada um vê aqui o mesmo que vê na tabela do simulador
+    (``_scope_rows``): superadmin tudo, coordenador e gerente as lojas deles, consultor só a dele.
+    """
+    if ctx.quem is None or ctx.cal.inicio != _mes_do_simulador():
+        return None
+    from simulator.services import ROLE_GERENTE
+    from simulator.tabela import get_tabela_dataset
+    from users.commission_projection_views import _scope_rows
+    from users.commission_views import get_user_role, pode_ver_comissionamento
+    ds = get_tabela_dataset()
+    if ds['status'] != 'ready':
+        return {}, 'A comissão está sendo calculada; aparece aqui em um ou dois minutos.'
+    libera = pode_ver_comissionamento(ctx.quem)   # sem isso, só a própria, que a pessoa já vê em /simulator/
+    linhas = [r for r in (_scope_rows(ctx.quem, get_user_role(ctx.quem), ds['rows'])[0] if libera else ds['rows'])
+              if r['has_data'] and (libera or r['id'] == ctx.quem.pk)]
+    if not linhas:
+        return None
+    if nivel == 'cn':
+        return ({r['id']: (r['realizado'], r['projecao'], '') for r in linhas},
+                'Comissão do vendedor, pelo simulador: garantida = o que já fez até ontem; projetada = se mantiver o ritmo até o fim do mês.')
+    from django.contrib.auth import get_user_model
+    da_loja = defaultdict(list)
+    for r in linhas:
+        if r['role_key'] == ROLE_GERENTE:
+            da_loja[r['sector_id']].append(r)
+    cargo = {pk: ind.norm(c) for pk, c in get_user_model().objects.filter(pk__in=[r['id'] for rs in da_loja.values() for r in rs])
+             .values_list('pk', 'job_title')}
+
+    def ordem(r):   # o gerente de vendas; sem ele, o geral; o operacional por último
+        c = cargo.get(r['id'], '')
+        return ('GERENTE DE VENDAS' in c, 'OPERACIONAL' not in c, r['projecao'])
+    saida = {}
+    for chave, setor in ((k, x['setor_id']) for k, x in lojas().items()):
+        if da_loja.get(setor):
+            r = max(da_loja[setor], key=ordem)
+            saida[chave] = (r['realizado'], r['projecao'], r['name'])
+    return saida, ('Comissão do gerente da loja, pelo simulador: garantida = o que já fez até ontem; projetada = se mantiver o ritmo até o '
+                   'fim do mês.')
+
+
 def _desempenho(ctx, nivel, res):
     """As três tabelas por CN (ou loja): até a data, no D-1 e os microindicadores."""
     rot = 'CN' if nivel == 'cn' else 'Loja'
@@ -953,22 +1071,30 @@ def _desempenho(ctx, nivel, res):
     d1 = {r['chave']: {**r, 'c': d1_fixa_inteira(dict(r['c']))} for r in ctx.resumo(nivel, fs_dia=ctx.fs_d1)}
     micros = micros_do_mes(ctx, nivel)
 
-    def quadro(titulo, conta_rot, campo, fonte, sub):
+    comissao = _comissao(ctx, nivel)
+
+    def dinheiro(r):
+        g, pj, quem = comissao[0].get(r['chave'], (None, None, ''))
+        return [C(brl(v) if v is not None else '-', 'num forte' if v is not None else 'mut', titulo=quem) for v in (g, pj)]
+
+    def quadro(titulo, conta_rot, campo, fonte, sub, com_dinheiro=False):
         linhas = []
         for r in com:
             x = fonte(r)['c']
             metas = [p for p in TODOS if x[p]['meta']]
             linhas.append([C(r['nome'], 'nome', titulo=r['sub']),
                            C(f'{sum(1 for p in metas if (x[p][campo] or 0) >= 1)} de {len(metas)}', 'num forte')]
-                          + [P(x[p][campo]) for p in TODOS])
-        return tabela(titulo, [(rot, 'txt'), (conta_rot, 'num')] + [(ROTULO[p], 'num') for p in TODOS], linhas, sub=sub, alinha=True)
+                          + [P(x[p][campo]) for p in TODOS] + (dinheiro(r) if com_dinheiro else []))
+        return tabela(titulo, [(rot, 'txt'), (conta_rot, 'num')] + [(ROTULO[p], 'num') for p in TODOS]
+                      + ([('Comissão garantida', 'num'), ('Comissão projetada', 'num')] if com_dinheiro else []), linhas, sub=sub, alinha=True)
     lin_m = []
     for r in com:
         tem = micros.get(r['chave'], set())
         todos = len(tem) == len(MICROS_ELEGIVEL)
         lin_m.append([C(r['nome'], 'nome', titulo=r['sub']), C('SIM' if todos else 'NÃO', 'at-ok' if todos else 'at-ruim')]
                      + [C('Vendeu', 'at-ok') if m in tem else C('Zerado', 'at-ruim') for m, _q in MICROS_ELEGIVEL])
-    return [quadro('1 · % da meta até a data', 'Na meta', 'ating_ate', lambda r: r, 'Acumulado do mês. "-" = sem meta no pilar.'),
+    return [quadro('1 · % da meta até a data', 'Na meta', 'ating_ate', lambda r: r,
+                   'Acumulado do mês. "-" = sem meta no pilar.' + (f' {comissao[1]}' if comissao else ''), com_dinheiro=bool(comissao)),
             quadro('2 · % da meta no D-1', 'Bateu', 'ating_dia', lambda r: d1[r['chave']],
                    f'O resultado de {ctx.d1:%d/%m} contra a meta de um dia.'),
             tabela('3 · Microindicadores do mês', [(rot, 'txt'), ('Elegível', 'num')] + [(m, 'num') for m, _q in MICROS_ELEGIVEL],
@@ -980,7 +1106,7 @@ def p_matinal(ctx, _visao):
     res = ctx.resumo(nivel)
     quem = 'CN' if nivel == 'cn' else 'loja'
     bsc = (_bsc_da_loja(ctx) if ctx.rec.loja else
-           _tabela_bsc('BSC das lojas', ranking_bsc(ctx, 'loja', res=res if nivel == 'loja' else None), 'PDV'))
+           _tabela_bsc('BSC das lojas', ranking_bsc(ctx, 'loja', res=res if nivel == 'loja' else None), 'PDV', ctx=ctx))
     return ([_cab_du(ctx), secao('BSC', 'a nota da loja' if ctx.rec.loja else 'escolha uma loja no filtro para ver o BSC dela aberto'), bsc,
              secao('Resumo estratégico', 'o que está no ritmo e onde agir primeiro'), resumo_estrategico(ctx, res),
              secao('Atingimento por pilar'), _cada_pilar(ctx, res),
@@ -1204,6 +1330,8 @@ def _consulta_conferencia(ctx, tipo):
     nvenda = ''.join(c for c in ctx.p.get('venda', '') if c.isdigit())
     L = lojas()
     nomes = pessoas({f['vend'] for f in fs})
+    from .contestacao_vivogo import chamados
+    abertos = chamados({f['venda'] for f in fs})
     linhas = []
     for f in fs:
         v = ver.get(f['venda'], {})
@@ -1218,18 +1346,22 @@ def _consulta_conferencia(ctx, tipo):
         if ctx.pilar and f['pilar'] != ctx.pilar:
             continue
         rot, cls = SITUACAO.get(status, (status, ''))
-        linhas.append([C(f'#{f["venda"]}', 'num'), C(documento(f['cli']), 'num'), f['dia'].strftime('%d/%m'), L.get(f['loja'], {}).get('nome', '—'),
+        ch = abertos.get(f['venda'])
+        linhas.append({'contestar': {'venda': f['venda'], 'item': f['item'], 'chamado': ch['id'] if ch and ch['aberto'] else ''}, 'cels': [
+                       C(f'#{f["venda"]}', 'num'), C(documento(f['cli']), 'num'), f['dia'].strftime('%d/%m'), L.get(f['loja'], {}).get('nome', '—'),
                        nomes.get(f['vend'], {}).get('nome', '—'), C(f['nome'] or '', 'nome'), ROTULO.get(f['pilar'], f['pilar']),
                        C(brl(f['valor'], 2), 'num'), C(rot, cls), ', '.join(c.get('rotulo', '') for c in cs) or '—',
                        ', '.join(c.get('acao', '') for c in cs) or '—',
-                       C(brl(v['depois'], 2) if status == 'DIVERGENTE' else '—', 'num')])
+                       C(brl(v['depois'], 2) if status == 'DIVERGENTE' else '—', 'num'),
+                       {**C(f'#{ch["id"]} · {ch["status"]}' if ch else '-', 'num'), 'chamado': ch['id'] if ch else ''}]})
     total = len(linhas)
-    return [_filtros_conferencia(), tabela(f'Consultar vendas de {tipo} · {total} item(ns)',
+    return [_filtros_conferencia(), {**tabela(f'Consultar vendas de {tipo} · {total} item(ns)',
                                            [('Nº venda', 'num'), ('CPF/CNPJ', 'num'), ('Data', 'txt'), ('Loja', 'txt'), ('Vendedor', 'txt'),
                                             ('Serviço' if tipo == 'servicos' else 'Produto', 'txt'), ('Pilar', 'txt'),
                                             ('Receita', 'num'), ('Situação', 'txt'), ('Motivo', 'txt'), ('Ação', 'txt'),
-                                            ('Receita correta (venda)', 'num')], linhas[:ctx.limite],
-                                           sub=f'Mostrando os {ctx.limite} primeiros.' if total > ctx.limite else '')]
+                                            ('Receita correta (venda)', 'num'), ('Contestação', 'num')], linhas[:ctx.limite],
+                                           sub=f'Mostrando os {ctx.limite} primeiros.' if total > ctx.limite else ''),
+                                    'dica': 'Clique na linha para contestar a venda: abre um chamado para a Ilha de Qualidade.'}]
 
 
 def _filtros_conferencia():
@@ -1621,14 +1753,60 @@ def p_novatos(ctx, _visao):
                        '(segunda a sábado). Mês × mês = ticket médio do mês contra o do mês anterior até o mesmo dia.')]
 
 
+def _vendas_da_ilha(ctx, qual):
+    """CRM ou VI: o que a Ilha de Qualidade registrou no mês, separado pelo vendedor da compra no Vivo GO (``ilha.origem``)."""
+    from . import ilha
+    rot, icone = {'crm': ('CRM', 'fa-address-book'), 'vi': ('VI', 'fa-handshake')}[qual]
+    if not ctx.rec.vazio:
+        return [aviso(f'Performance {rot}', f'As vendas de {rot} são registradas pelo setor {ilha.SETOR}, não por uma loja. '
+                      'Elas aparecem para quem vê a rede, sem filtro de coordenação ou loja.', icone)]
+    chave = ilha.loja_da_ilha()
+    mes, ant = ([f for f in fs if f['loja'] == chave] for fs in (ctx.fs_mes, ctx.fs_ant))
+    de_quem = ilha.origem(mes + ant)
+    mes, ant = ([f for f in fs if de_quem[f['venda']][0] == qual] for fs in (mes, ant))
+    como = (f'Vendas registradas no portal pelo setor {ilha.SETOR}. '
+            + ('São de VI as que, no Vivo GO, estão no nome de um parceiro (IND).' if qual == 'vi' else
+               'São de CRM as que, no Vivo GO, não estão no nome de um parceiro (IND).'))
+    if not mes:
+        return [aviso(f'Performance {rot}', f'{como} Nenhuma até {ctx.ref:%d/%m} neste mês.', icone)]
+
+    def soma(fs):
+        return sum(f['valor'] for f in fs)
+    n, n_ant = len({f['venda'] for f in mes}), len({f['venda'] for f in ant})
+    por = defaultdict(list)
+    for f in mes:
+        por[de_quem[f['venda']][1]].append(f)
+    quem = 'Parceiro' if qual == 'vi' else 'Vendedor no Vivo GO'
+    pilares = [p for p in TODOS + ['simcard', 'outros'] if any(f['pilar'] == p for f in mes)]
+    nomes = [k for k in por if k != ilha.SEM_PAR]
+    sem = len({f['venda'] for f in por.get(ilha.SEM_PAR, [])})
+    cartoes = [('Vendas', num(n), f'{num(n_ant)} no mês anterior até o mesmo dia'),
+               ('Receita', brl(soma(mes)), f'{brl(soma(ant))} no mês anterior até o mesmo dia'),
+               ('Receita por venda', brl(soma(mes) / n)), ('Parceiros' if qual == 'vi' else 'Vendedores', num(len(nomes)), 'com venda no mês')]
+    if qual == 'crm':
+        cartoes.append((ilha.SEM_PAR, num(sem), f'sem compra do cliente a até {ilha.JANELA} dias', 'atencao' if sem else ''))
+
+    def linha(nome, fs, cls='nome'):
+        vs = len({f['venda'] for f in fs})
+        return [C(nome, cls), C(num(vs), 'num forte')] + [C(num(q) if (q := sum(f['n'] for f in fs if f['pilar'] == p)) else '', 'num') for p in pilares] \
+            + [C(brl(soma(fs)), 'num'), C(brl(soma(fs) / vs), 'num'), C(max(f['dia'] for f in fs).strftime('%d/%m'), 'num')]
+    ordem = sorted(por.items(), key=lambda i: (i[0] == ilha.SEM_PAR, -len({f['venda'] for f in i[1]}), i[0]))
+    itens = defaultdict(list)
+    for f in mes:
+        itens[(ROTULO.get(f['pilar'], f['pilar']), f['nome'] or '-')].append(f)
+    return [kpis(cartoes, f'Performance {rot} · {ctx.quando}'),
+            tabela(f'{rot} por {quem[0].lower() + quem[1:]}', [(quem, 'txt'), ('Vendas', 'num')] + [(ROTULO.get(p, p), 'num') for p in pilares]
+                   + [('Receita', 'num'), ('Receita por venda', 'num'), ('Última venda', 'num')], [linha(k, fs) for k, fs in ordem],
+                   total=linha('Total', mes), alinha=True, sub=f'{como} Nos pilares, a quantidade de itens.'),
+            tabela(f'{rot} por serviço ou produto', [('Item', 'txt'), ('Pilar', 'txt'), ('Itens', 'num'), ('Receita', 'num')],
+                   [[C(nome, 'nome'), pil, C(num(sum(f['n'] for f in fs)), 'num'), C(brl(soma(fs)), 'num')]
+                    for (pil, nome), fs in sorted(itens.items(), key=lambda i: -soma(i[1]))], alinha=True)]
+
+
 def p_operacoes(ctx, visao):
     visao = visao or 'rfm'
-    if visao == 'crm':
-        return [aviso('Performance CRM', 'O portal não marca a origem CRM na venda. Quando a venda passar a guardar a '
-                      'origem (campanha/CRM), esta visão mostra serviços e produtos vindos do CRM.', 'fa-address-book')]
-    if visao == 'vi':
-        return [aviso('Performance VI', 'As vendas de parceiros (IND-xxx) não são lançadas no portal; não há fonte para '
-                      'esta visão.', 'fa-handshake')]
+    if visao in ('crm', 'vi'):
+        return _vendas_da_ilha(ctx, visao)
     fs = ctx.rec.filtrar(ind.fatos(ctx.ref - timedelta(days=RFM_JANELA), ctx.ref))
     cli = defaultdict(lambda: {'ult': None, 'vendas': set(), 'valor': 0.0, 'loja': ''})
     for f in fs:
