@@ -1,7 +1,7 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Painel Diário · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=11"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=3">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=12"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=4">{% if pagina == 'resultados' %}<link rel="stylesheet" href="{% static 'vendas/pilar.css' %}?v=1">{% endif %}{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_moldura %}bi-moldura{% endblock %}
 {% block vd_topo %}{% endblock %}
@@ -48,6 +48,7 @@ páginas têm a mesma identidade: fundo, título, vidro, quadradinho do visual e
       {% include 'vendas/painel/_conteudo.html' %}
     </div>
   </div>
+  {% if pagina == 'resultados' %}<dialog id="pnJanela" class="pn-janela" aria-labelledby="pnJanelaTit"></dialog>{% endif %}
   {% if pagina == 'conferencia' and 'consultar-' in f.visao %}
   <dialog id="pnContestar" class="pn-dialogo" aria-labelledby="pnContestarTit"><form method="post" action="{% url 'vendas:painel_contestar' %}">{% csrf_token %}
     <h2 id="pnContestarTit">Contestar a venda</h2>
@@ -61,4 +62,4 @@ páginas têm a mesma identidade: fundo, título, vidro, quadradinho do visual e
   </form></dialog>{% endif %}
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script><script src="{% static 'vendas/bi.js' %}?v=3"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script><script src="{% static 'vendas/bi.js' %}?v=3"></script>{% if pagina == 'resultados' %}<script src="{% static 'vendas/pilar.js' %}?v=1"></script>{% endif %}{% endblock %}

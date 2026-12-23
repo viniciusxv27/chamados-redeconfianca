@@ -1,0 +1,73 @@
+{% load l10n %}{% comment %}
+O miolo da janela "Ver detalhes" de Resultados (vendas/painel_pilar.py). O pilar.js abre, troca de pilar e cuida das abas.
+{% endcomment %}<div class="pj" data-pilar="{{ j.p }}" data-antes="{{ j.antes }}" data-depois="{{ j.depois }}">
+  <header class="pj-cab">
+    <span class="pj-ic" aria-hidden="true"><i class="fas {{ j.icone }}"></i></span>
+    <div class="pj-tit"><small>Resultados · {{ j.quando }} · {{ j.recorte }}</small><h2 id="pnJanelaTit">{{ j.rot }}</h2></div>
+    {% if not j.c.sem_meta %}<span class="pj-selo {{ j.c.proj_cor }}">{% if j.c.proj_cor == 'ok' %}<i class="fas fa-circle-check"></i> {% if j.de %}bateu a meta{% else %}vai bater a meta{% endif %}{% elif j.c.proj_cor == 'atencao' %}<i class="fas fa-circle-exclamation"></i> perto da meta{% else %}<i class="fas fa-circle-xmark"></i> longe da meta{% endif %}</span>{% endif %}
+    <button type="button" class="pj-bt" data-ir="{{ j.antes }}" data-lado="-1" aria-label="Pilar anterior" title="Pilar anterior (←)"><i class="fas fa-chevron-left"></i></button>
+    <button type="button" class="pj-bt" data-ir="{{ j.depois }}" data-lado="1" aria-label="Próximo pilar" title="Próximo pilar (→)"><i class="fas fa-chevron-right"></i></button>
+    <button type="button" class="pj-bt pj-x" data-fechar aria-label="Fechar" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button>
+  </header>
+  <nav class="pj-pilares" aria-label="Trocar de pilar">{% for k in j.pilares %}
+    <button type="button" data-ir="{{ k.p }}" class="{{ k.cor }}{% if k.ativo %} ativo{% endif %}"{% if k.ativo %} aria-current="true"{% endif %}><i class="fas {{ k.icone }}"></i><span>{{ k.rot }}</span><b>{{ k.pct }}</b></button>{% endfor %}
+  </nav>
+  <div class="pj-abas" role="tablist" aria-label="O que ver do pilar">
+    <button type="button" role="tab" data-aba="geral" aria-selected="true"><i class="fas fa-bullseye"></i> Visão geral</button>
+    <button type="button" role="tab" data-aba="dias" aria-selected="false"><i class="fas fa-chart-column"></i> Dia a dia</button>
+    {% if j.quem %}<button type="button" role="tab" data-aba="quem" aria-selected="false"><i class="fas fa-users"></i> {{ j.quem_rot }}</button>{% endif %}
+    <button type="button" role="tab" data-aba="itens" aria-selected="false"><i class="fas fa-layer-group"></i> O que vendeu</button>
+  </div>
+  <div class="pj-corpo">
+    <section data-painel="geral" role="tabpanel" aria-label="Visão geral">
+      <div class="pj-topo">
+        <div class="pj-anel {{ j.c.proj_cor }}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>{% if j.anel %}<circle class="v" cx="60" cy="60" r="52" pathLength="100" style="--g: {{ j.anel|unlocalize }}"/>{% endif %}</svg>
+          <div><b data-num>{{ j.c.proj_txt }}</b><small>{% if j.c.sem_meta %}sem meta{% elif j.de %}da meta do período{% else %}da meta, na projeção{% endif %}</small></div></div>
+        <div class="pj-nums">
+          <div class="forte" style="--i: 0"><span>Vendido</span><b data-num>{{ j.real_t }}</b><small>{% if j.c.sem_meta %}{{ j.quando }}{% else %}{{ j.ating_mes }} da meta do {% if j.de %}período{% else %}mês{% endif %}{% endif %}</small></div>
+          <div style="--i: 1"><span>Meta do {% if j.de %}período{% else %}mês{% endif %}</span><b data-num>{{ j.meta_t }}</b><small>{% if not j.c.sem_meta and not j.de %}{{ j.ate_t }} até a data{% endif %}</small></div>
+          {% if not j.de %}<div style="--i: 2"><span>Projeção</span><b data-num>{{ j.proj_t }}</b><small>no ritmo de hoje{% if j.c.proj_receita %} · {{ j.c.proj_receita }}{% endif %}</small></div>{% endif %}
+          <div style="--i: 3"><span>Falta</span><b data-num>{% if j.c.sem_meta %}-{% else %}{{ j.falta_t }}{% endif %}</b><small>{% if not j.c.sem_meta and not j.de %}{{ j.rest }} dia{{ j.rest|pluralize:"s" }} úte{{ j.rest|pluralize:"il,is" }} pela frente{% endif %}</small></div>
+          {% if not j.de %}<div style="--i: 4"><span>Vendido no dia</span><b data-num>{{ j.dia_t }}</b><small>{% if not j.c.sem_meta %}meta do dia {{ j.meta_dia_t }}{% endif %}</small></div>
+          <div style="--i: 5"><span>Precisa por dia</span><b data-num>{% if j.c.sem_meta %}-{% else %}{{ j.gap_t }}{% endif %}</b><small>{% if not j.c.sem_meta %}já com o GAP{% endif %}</small></div>{% endif %}
+        </div>
+      </div>
+      {% if not j.c.sem_meta %}<div class="pj-trilho {{ j.c.proj_cor }}" role="img" aria-label="Vendido {{ j.real_t }} de {{ j.meta_t }}"><i class="proj" style="--w: {{ j.larg_proj|unlocalize }}%"></i><i class="real" style="--w: {{ j.larg_real|unlocalize }}%"></i>{% if not j.de %}<u style="left: {{ j.larg_ate|unlocalize }}%"></u>{% endif %}</div>
+      <p class="pj-leg"><span><i class="real {{ j.c.proj_cor }}"></i>vendido</span>{% if not j.de %}<span><i class="proj {{ j.c.proj_cor }}"></i>projeção</span><span><i class="risco"></i>onde deveria estar hoje</span>{% endif %}<span>o fim da barra é a meta</span></p>{% endif %}
+      {% if j.ese %}<div class="pj-ese" data-real="{{ j.ese.real|unlocalize }}" data-meta="{{ j.ese.meta|unlocalize }}" data-rest="{{ j.ese.rest }}" data-qtd="{{ j.ese.qtd }}" data-ritmo="{{ j.ese.ritmo|unlocalize }}" data-precisa="{{ j.ese.precisa|unlocalize }}">
+        <h3><i class="fas fa-sliders"></i> E se vender por dia…</h3>
+        <div class="pj-ese-lin"><output data-ese="dia"></output><input type="range" min="0" max="{{ j.ese.teto|unlocalize }}" step="{{ j.ese.passo|unlocalize }}" value="{{ j.ese.ritmo|unlocalize }}" aria-label="Venda por dia nos dias úteis que restam"></div>
+        <p data-ese="frase" aria-live="polite"></p>
+        <div class="pj-ese-bts"><button type="button" data-ese-usa="ritmo">Ritmo de hoje</button><button type="button" data-ese-usa="precisa">Para bater a meta: {{ j.ese.precisa_t }}</button></div>
+      </div>{% endif %}
+      <div class="pj-grupos">
+        <div><h3><i class="fas fa-receipt"></i> Qualidade da venda</h3>{% for r, v in j.c.qual %}<p><span>{{ r }}</span><b>{{ v }}</b></p>{% endfor %}</div>
+        <div><h3><i class="fas fa-arrow-trend-up"></i> Comparação</h3><p><span>{% if j.de %}Um mês antes{% else %}Mês × mês{% endif %} <small>{{ j.c.mxm_sub }}</small></span><b class="{{ j.c.mxm_cls }}">{{ j.c.mxm }}</b></p><p><span>Ano × ano <small>{{ j.c.axa_sub }}</small></span><b>{{ j.c.axa }}</b></p></div>
+        {% for s in j.c.subs %}<div><h3><i class="fas {{ s.ic|default:'fa-layer-group' }}"></i> <span>{{ s.rot }}</span></h3>{% for r, v in s.linhas %}<p><span>{{ r }}</span><b>{{ v }}</b></p>{% endfor %}</div>{% endfor %}
+      </div>
+    </section>
+    <section data-painel="dias" role="tabpanel" aria-label="Dia a dia" hidden>
+      <div class="pj-dias-topo">
+        <p class="pj-leitura" aria-live="polite"></p>
+        <div class="pj-modo" role="group" aria-label="Como ver os dias"><button type="button" data-modo-dias="dia" aria-pressed="true">Por dia</button><button type="button" data-modo-dias="ac" aria-pressed="false">Acumulado</button></div>
+      </div>
+      <div class="pj-dias" style="--n: {{ j.dias|length }}">{% for d in j.dias %}<button type="button" class="pj-dia{% if not d.util %} folga{% endif %}" style="--k: {{ forloop.counter0 }}; --h: {{ d.h|unlocalize }}%; --hm: {{ d.hm|unlocalize }}%; --ha: {{ d.ha|unlocalize }}%; --hma: {{ d.hma|unlocalize }}%" data-dia="{{ d.d|date:'d/m' }} ({{ d.sem }})|{{ d.v_t }}|{{ d.m_t }}|{{ d.pct_t }}|{{ d.ac_t }}|{{ d.mac_t }}|{{ d.pac_t }}" aria-label="{{ d.d|date:'d/m' }}: {{ d.v_t }}"><span class="pj-col"><i class="b-dia {{ d.cor }}"></i><i class="b-ac {{ d.cor_ac }}"></i>{% if d.m %}<u class="m-dia"></u>{% endif %}{% if d.mac %}<u class="m-ac"></u>{% endif %}</span><small>{{ d.d|date:'j' }}</small></button>{% endfor %}</div>
+      <p class="pj-leg">{% if not j.c.sem_meta %}<span><i class="risco deitado"></i>meta</span><span><i class="ok real"></i>na meta</span><span><i class="atencao real"></i>perto</span><span><i class="ruim real"></i>longe</span>{% endif %}<span><i class="livre real"></i>{% if j.c.sem_meta %}vendido{% else %}dia não útil, sem meta{% endif %}</span></p>
+      <div class="pj-nums tres">
+        <div style="--i: 0"><span>Melhor dia</span><b>{% if j.melhor %}{{ j.melhor.v_t }}{% else %}-{% endif %}</b><small>{% if j.melhor %}{{ j.melhor.d|date:'d/m' }} ({{ j.melhor.sem }}){% else %}sem venda{% endif %}</small></div>
+        <div style="--i: 1"><span>Dias com venda</span><b>{{ j.dias_com }}</b><small>de {{ j.dias|length }}</small></div>
+        {% if not j.c.sem_meta %}<div style="--i: 2"><span>Dias na meta</span><b>{{ j.dias_meta }}</b><small>de {{ j.dias_uteis }} dias úteis</small></div>{% endif %}
+      </div>
+    </section>
+    {% if j.quem %}<section data-painel="quem" role="tabpanel" aria-label="{{ j.quem_rot }}" hidden>
+      <div class="pj-quem-topo"><label class="pj-busca"><i class="fas fa-magnifying-glass"></i><input type="search" data-busca-quem placeholder="Buscar por nome ou loja" aria-label="Buscar por nome ou loja"></label>
+        <div class="pj-modo" role="group" aria-label="Ordem"><button type="button" data-ordem="at" aria-pressed="true">Maior %</button><button type="button" data-ordem="real" aria-pressed="false">Mais vendeu</button><button type="button" data-ordem="longe" aria-pressed="false">Mais longe</button></div></div>
+      <p class="pj-dica">O % é {% if j.de %}do vendido sobre a meta do período{% else %}da projeção sobre a meta do mês{% endif %}. Clique no nome para ver a página só dele.</p>
+      <ol class="pj-quem">{% for q in j.quem %}<li data-nome="{{ q.nome }} {{ q.sub }}" data-at="{{ q.at|unlocalize }}" data-real="{{ q.real|unlocalize }}" style="--i: {% if forloop.counter0 < 14 %}{{ forloop.counter0 }}{% else %}14{% endif %}"><a href="{{ q.href }}"><span class="pj-pos">{{ forloop.counter }}</span><span class="pj-nome"><b>{{ q.nome }}</b><small>{{ q.sub }}</small></span><span class="pj-fio {{ q.cor }}"><i style="--w: {{ q.larg }}%"></i></span><span class="pj-at {{ q.cor }}">{{ q.at_t }}</span><span class="pj-val"><b>{{ q.real_t }}</b><small>{% if q.meta_t %}de {{ q.meta_t }}{% if q.dia_t %} · precisa {{ q.dia_t }}/dia{% endif %}{% endif %}</small></span></a></li>{% endfor %}</ol>
+      <p class="pj-vazio" data-quem-vazio hidden>Ninguém com esse nome neste recorte.</p>
+    </section>{% endif %}
+    <section data-painel="itens" role="tabpanel" aria-label="O que vendeu" hidden>
+      <ol class="pj-itens">{% for x in j.itens %}<li style="--i: {{ forloop.counter0 }}"><span class="pj-nome"><b>{{ x.nome }}</b><small>{{ x.n_t }}</small></span><span class="pj-fio"><i style="--w: {{ x.larg|unlocalize }}%"></i></span><span class="pj-val"><b>{{ x.v_t }}</b><small>{{ x.pct_t }} do pilar</small></span></li>{% empty %}<li class="pj-vazio">Nenhuma venda deste pilar {% if j.de %}no período{% else %}no mês até a data{% endif %}.</li>{% endfor %}</ol>
+    </section>
+  </div>
+</div>

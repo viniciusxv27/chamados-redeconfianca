@@ -143,6 +143,7 @@ def painel(request, pagina='home'):
     if de and vers == pn.O_QUE:   # num período fechado não há projeção: só o % da meta
         vers, ver = [], 'ate'
     params = {k: v for k, v in request.GET.dict().items() if k not in ('coord', 'loja', 'cn')}
+    janela = params.pop('janela', '')
     params.update({k: v for k, v in (('coord', coord), ('loja', loja), ('cn', str(cn) if cn else '')) if v})
     if ate:
         params.pop('data', None)
@@ -162,6 +163,12 @@ def painel(request, pagina='home'):
     else:
         params.pop('abas', None)
     ctx = pn.Ctx(ref, rec, pilar=pilar, ver=ver, params=params, hoje=hoje, de=de, quem=u)
+    if pagina == 'resultados' and janela in pn.TODOS:   # 23/12/2026: o miolo da janela "Ver detalhes" do pilar
+        from .painel_pilar import janela as montar
+        j = montar(ctx, visao, janela)
+        for x in j['quem']:
+            x['href'] = '?' + urlencode({k: v for k, v in x['q'].items() if v not in ('', None)})
+        return render(request, 'vendas/painel/_pilar_janela.html', {'j': j})
     blocos, extras = _separar_extras(pn.PAGINA_FN[pagina](ctx, visao))
     if de:
         blocos = pn.dizer_periodo(blocos)
