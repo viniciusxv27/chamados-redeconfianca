@@ -46,13 +46,13 @@ def inovar(request):
     from django.db.models import Q
 
     from impulso.models import AcessoAutoriaIdeia, Ideia
-    from impulso.utils import e_superadmin, get_colaboradores, is_impulso_manager
+    from impulso.utils import e_superadmin, get_colaboradores, ideias_do_impulso, is_impulso_manager
 
     user = request.user
     gestor = is_impulso_manager(user)
     ve_autoria = AcessoAutoriaIdeia.pode_ver(user)
     if gestor or ve_autoria:
-        ideias = Ideia.objects.all()
+        ideias = ideias_do_impulso()
     else:
         ideias = Ideia.objects.filter(Q(autor=user) | Q(participantes=user)).distinct()
     status_filtro = (request.query_params.get('status') or '').strip().upper()
@@ -79,7 +79,7 @@ def inovar(request):
         'pode_adm': e_superadmin(user),
         'total': total,
         'ideias': [_ideia(request, i, user, ve_autoria) for i in lote],
-        'nao_decididas': Ideia.objects.filter(status=Ideia.Status.NOVA).count() if gestor else None,
+        'nao_decididas': ideias_do_impulso().filter(status=Ideia.Status.NOVA).count() if gestor else None,
         'status': [{'valor': v, 'rotulo': r} for v, r in Ideia.Status.choices],
         'tipos': [{'valor': v, 'rotulo': r} for v, r in Ideia.Tipo.choices],
         # Aprovar pede executor (impulso/views.py `inovar_list`: 'colaboradores' só para o gestor).

@@ -17,13 +17,14 @@ from django.views.decorators.http import require_POST
 
 from users.models import User
 
-from . import guardiao, guardiao_fotos, ranking, servicos
+from . import guardiao, guardiao_fotos, guardiao_ideias, ranking, servicos
 from .models import ContagemEstoque, EvidenciaGuardiao, LancamentoGuardiao, MissaoAgenda
 from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir
 
 ABAS = (
     ('visao', 'Visão geral', 'fa-gem'),
     ('missoes', 'Minhas missões', 'fa-check'),
+    ('inovar', 'Inovar', 'fa-lightbulb'),
     ('lvut', 'Proteção LVUT', 'fa-shield-alt'),
     ('agenda', 'Agenda de Missões', 'fa-calendar-alt'),
     ('destaque', 'Guardiões em Destaque', 'fa-star'),
@@ -74,7 +75,7 @@ def _pode_marcar(user, loja):
 
 @login_required
 @exige_acesso()
-def guardiao_tela(request, aba='visao'):
+def guardiao_tela(request, aba='visao', extra=None):
     pessoa = _pessoa(request)
     mes = _mes(request)
     gestor = pode_gerir(request.user)
@@ -92,6 +93,7 @@ def guardiao_tela(request, aba='visao'):
         'por_contagem': guardiao.fmt(guardiao.LVUT_POR_CONTAGEM),
         'pilares_def': guardiao.PILARES,
         'homologado': False,
+        'inovar_fila': guardiao_ideias.na_fila(request.user),
     }
     fech = guardiao.fechamento(dados['inicio'])
     if fech is not None and fech.homologado_em:
@@ -115,6 +117,13 @@ def guardiao_tela(request, aba='visao'):
         contexto['guardioes'] = list(guardiao.guardioes().order_by('first_name', 'last_name'))
         if pessoa not in contexto['guardioes']:
             contexto['guardioes'].insert(0, pessoa)
+    if aba == 'inovar':
+        contexto.update(guardiao_ideias.contexto(request.user, pessoa, dados['inicio'], dados['fim']))
+        contexto['m'] = dados['por_chave'].get('melhoria')
+        contexto['minimo'] = guardiao.MELHORIA_MINIMO
+        if contexto['envia']:
+            contexto.update(guardiao_ideias.formulario(request.user))
+        contexto.update(extra or {})
     if aba == 'destaque':
         rk = guardiao.ranking_do_mes(mes)
         contexto['ranking'] = rk['linhas']
@@ -415,3 +424,39 @@ def guardiao_fechamento(request):
     else:
         messages.success(request, ok)
     return _volta(request, pessoa, 'destaque')
+
+
+@login_required
+@exige_acesso()
+def guardiao_ideia(request, pk=None):
+    """O Guardião envia (sem ``pk``) ou edita a própria ideia. Recusada, a aba volta com o que foi digitado."""
+    from impulso.models import Ideia
+    if not guardiao_ideias.envia(request.user):
+        messages.error(request, 'Por aqui enviam os Guardiões das lojas. Quem participa do Impulso usa o Inovar de lá.')
+        return redirect(_url('inovar'))
+    ideia = None
+    if pk is not None:
+        ideia = get_object_or_404(Ideia, pk=pk, autor=request.user)
+        if not ideia.editavel:
+            messages.error(request, 'Esta ideia já foi avaliada e não pode mais ser editada.')
+            return redirect(_url('inovar'))
+    escolhidos = list(ideia.participantes.values_list('pk', flat=True)) if ideia else []
+    if request.method == 'POST':
+        salva, erro = guardiao_ideias.gravar(request, _url('inovar'), ideia)
+        if not erro:
+            messages.success(request, 'Ideia atualizada.' if ideia else 'Ideia enviada. Agora é esperar a avaliação.')
+            return redirect(_url('inovar'))
+        messages.error(request, erro)
+        ideia, escolhidos = salva, [int(x) for x in request.POST.getlist('participantes') if x.isdigit()]
+    elif ideia is None:
+        return redirect(_url('inovar'))
+    return guardiao_tela(request, 'inovar', guardiao_ideias.formulario(request.user, ideia, escolhidos))
+
+
+@login_required
+@exige_acesso(gerir=True)
+@require_POST
+def guardiao_ideia_avaliar(request, pk):
+    feito, erro = guardiao_ideias.avaliar(request.user, pk, request.POST, _url('inovar'))
+    messages.error(request, erro) if erro else messages.success(request, feito)
+    return redirect(_url('inovar', mes=_mes(request)))

@@ -290,7 +290,7 @@ function Extra({
     );
   }
   if (m.chave === 'melhoria') {
-    return <Botao titulo="Enviar uma ideia no Inovar" icone="bulb-outline" variante="fantasma" tamanho="sm" onPress={() => void abrirNoPortal('/impulso/inovar/nova/', 'Inovar')} />;
+    return <Botao titulo="Enviar uma ideia no Inovar" icone="bulb-outline" variante="fantasma" tamanho="sm" onPress={() => void abrirNoPortal(m.link || '/rotina-adm/guardiao/inovar/', 'Inovar')} />;
   }
   if (m.link) {
     const link = m.link;

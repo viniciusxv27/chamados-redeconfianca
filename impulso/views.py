@@ -42,6 +42,7 @@ from .scoring import (calcular_pontuacao, filtros_de_tarefa_do_mes, linhas_detal
 from .views_projetos_intel import ESTAGIOS as ESTAGIOS_INTEL, projetos_do_quadro
 from .utils import (
     FAIXAS, calcular_faixa, e_superadmin, faixa_info, get_adms_lojas, get_colaboradores,
+    guardiao_usa_o_inovar_de_la, ideias_do_impulso,
     impulso_ciclos_required, pode_gerir_ciclos,
     get_gestores, get_gestores_para_quem_cria, get_superadmins,
     get_colaboradores_do_gestor, get_gestores_do_setor, gestor_responsavel,
@@ -167,7 +168,7 @@ def dashboard(request):
     if gestor:
         context['metas_aguardando_avaliacao'] = Meta.objects.filter(
             gestor=user, status=Meta.Status.ENTREGUE).count()
-        context['ideias_novas'] = Ideia.objects.filter(status=Ideia.Status.NOVA).count()
+        context['ideias_novas'] = ideias_do_impulso().filter(status=Ideia.Status.NOVA).count()
     return render(request, 'impulso/dashboard.html', context)
 
 
@@ -4245,6 +4246,7 @@ def minhas_tarefas(request):
 # ---------------------------------------------------------------------------
 # INOVAR — Ideias
 # ---------------------------------------------------------------------------
+@guardiao_usa_o_inovar_de_la
 @impulso_member_required
 def inovar_list(request):
     """Ideias: cada um vê as suas; o gestor avalia sem saber de quem é.
@@ -4258,7 +4260,7 @@ def inovar_list(request):
     # Liberado em /impulso/inovar/adm/: além de ver as ideias, vê de quem são.
     ve_autoria = AcessoAutoriaIdeia.pode_ver(user)
     if gestor or ve_autoria:
-        ideias = Ideia.objects.all()
+        ideias = ideias_do_impulso()
     else:
         # Quem foi incluído na ideia também precisa vê-la: é dela que vêm os
         # pontos dele. Sem isso, a pessoa ganharia a nota sem saber por quê.
@@ -4496,6 +4498,7 @@ def _escolhidos_no_post(request):
     return [int(i) for i in request.POST.getlist('participantes') if str(i).isdigit()]
 
 
+@guardiao_usa_o_inovar_de_la
 @impulso_member_required
 def ideia_create(request):
     if request.method == 'POST':
@@ -4533,6 +4536,7 @@ def ideia_create(request):
     return _form_da_ideia(request, None, request.user, [])
 
 
+@guardiao_usa_o_inovar_de_la
 @impulso_member_required
 def ideia_edit(request, ideia_id):
     """O autor edita a própria ideia enquanto ela não foi decidida."""

@@ -255,6 +255,28 @@ def get_colaboradores_do_gestor(gestor):
     return base.filter(Q(sector_id__in=ids) | Q(sectors__id__in=ids)).distinct()
 
 
+def ideias_do_impulso():
+    """As ideias avaliadas no Impulso. As dos ADMs das lojas são da Missão Guardião (rotina_adm/guardiao_ideias.py)."""
+    from rotina_adm.guardiao_ideias import fora_do_impulso
+
+    from .models import Ideia
+    return fora_do_impulso(Ideia.objects.all())
+
+
+def guardiao_usa_o_inovar_de_la(view_func):
+    """O Guardião que não é do Impulso cai na aba Inovar da Missão Guardião (avisos, app e atalhos antigos)."""
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if request.user.is_authenticated and not is_impulso_member(request.user):
+            from rotina_adm.permissoes import papel
+            if papel(request.user):
+                ideia_id = kwargs.get('ideia_id')
+                return (redirect('rotina_adm:guardiao_ideia_editar', pk=ideia_id) if ideia_id
+                        else redirect('rotina_adm:guardiao_inovar'))
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
 def impulso_member_required(view_func):
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):

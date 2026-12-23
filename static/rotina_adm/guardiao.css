@@ -411,3 +411,28 @@ textarea.mg-input { height: auto; min-height: 60px; padding: 8px 10px; resize: v
 /* Tela sem abas da Missão Guardião (Gestão de Mercadorias, 18/12/2026): o cabeçalho fecha com o mesmo respiro. */
 .mg-topo.sem-abas { padding-bottom: 18px; }
 @media (max-width: 640px) { .mg-topo.sem-abas { padding-bottom: 14px; } }
+
+/* Aba Inovar: enviar, acompanhar e avaliar ideias (23/12/2026) */
+.mg-aba-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 11px; line-height: 1;
+  color: #fff; background: #c2410c; }
+.mg-inovar { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.mg-inovar .mg-form .toda { flex: 1 1 100%; }
+.mg-form [hidden] { display: none; }
+.mg-colegas { flex: 1 1 100%; border: 1px solid var(--mg-borda); border-radius: 10px; padding: 8px 10px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.mg-colegas legend { font-size: 11.5px; font-weight: 600; color: var(--mg-texto-2); padding: 0 4px; }
+.mg-form .mg-colegas label, .mg-form .mg-tirar { flex: 0 1 auto; flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px; }
+.mg-colegas label { border: 1px solid var(--mg-borda); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+.mg-colegas label:has(:checked) { border-color: var(--mg-laranja); color: var(--mg-laranja); background: var(--mg-laranja-claro); }
+.mg-colegas label:has(:disabled) { opacity: .5; cursor: not-allowed; }
+.mg-ideias { display: grid; gap: 12px; align-items: start; }
+.mg-ideias.duas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mg-ideia { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.mg-ideia > * { max-width: 100%; overflow-wrap: anywhere; }
+.mg-ideia p { margin: 0; }
+.mg-ideia-cab { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.mg-ideia-texto { font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--mg-texto); }
+.mg-ideia .mg-link { white-space: normal; }
+.mg-ideia .mg-aviso, .mg-avaliar { width: 100%; }
+.mg-avaliar { border-top: 1px dashed var(--mg-borda); padding-top: 8px; }
+.mg-avaliar summary { font-size: 12.5px; font-weight: 700; color: var(--mg-laranja); cursor: pointer; margin-bottom: 8px; }
+@media (max-width: 860px) { .mg-inovar, .mg-ideias.duas { grid-template-columns: minmax(0, 1fr); } }

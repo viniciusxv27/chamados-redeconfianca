@@ -1,0 +1,69 @@
+{% extends 'rotina_adm/guardiao/_base.html' %}
+{% block mg_conteudo %}
+{% if envia %}
+<div class="mg-inovar">
+    <section class="mg-card mg-card-pad rc-sobe" id="enviar">
+        <h2 class="mg-h2"><i class="fas fa-lightbulb"></i>{% if editando %}Editar ideia{% else %}Enviar uma ideia{% endif %}</h2>
+        <p class="mg-resumo" style="margin:6px 0 14px">Um passo a menos, um controle melhor, um projeto novo. {{ minimo }} ideias validadas no mês cumprem a missão ({{ m.maximo }} pontos).</p>
+        <form method="post" enctype="multipart/form-data" class="mg-form" id="mgIdeia" action="{% if editando %}{% url 'rotina_adm:guardiao_ideia_editar' ideia.pk %}{% else %}{% url 'rotina_adm:guardiao_ideia_enviar' %}{% endif %}">{% csrf_token %}
+            <label>Tipo<select name="tipo" class="mg-input" id="mgIdeiaTipo">{% for v, r in tipos %}<option value="{{ v }}"{% if ideia.tipo == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+            <label style="flex:2 1 220px">Setor de impacto<input type="text" name="setor_impacto" class="mg-input" maxlength="150" required value="{{ ideia.setor_impacto|default:'' }}" placeholder="Ex.: Loja, Estoque, Financeiro"></label>
+            <label class="toda">Qual é a sua ideia?<textarea name="descricao" class="mg-input" rows="4" required placeholder="Conte de forma concreta o que mudaria">{{ ideia.descricao|default:'' }}</textarea></label>
+            <label class="toda">Qual o motivo?<textarea name="motivo" class="mg-input" rows="3" required placeholder="O que isso resolve ou melhora">{{ ideia.motivo|default:'' }}</textarea></label>
+            <label class="toda" data-projeto>Como funciona hoje?<textarea name="como_funciona_hoje" class="mg-input" rows="3">{{ ideia.como_funciona_hoje|default:'' }}</textarea></label>
+            <label class="toda" data-projeto>Como deveria ser?<textarea name="como_deveria_ser" class="mg-input" rows="3">{{ ideia.como_deveria_ser|default:'' }}</textarea></label>
+            {% if colegas %}
+            <fieldset class="mg-colegas" data-max="{{ max_colegas }}"><legend>Quem mais participou (opcional, até {{ max_colegas }})</legend>
+                {% for p in colegas %}<label><input type="checkbox" name="participantes" value="{{ p.id }}"{% if p.id in escolhidos %} checked{% endif %}><span>{{ p.get_full_name|default:p.username }}</span></label>{% endfor %}
+            </fieldset>
+            {% endif %}
+            <label class="toda">Arquivos (opcional, até 5, 25 MB cada)<input type="file" name="anexos" multiple class="mg-input" style="height:auto;padding:7px 10px"></label>
+            {% if editando %}{% for a in ideia.anexos.all %}<label class="mg-tirar"><input type="checkbox" name="tirar_anexo" value="{{ a.pk }}"> Remover {{ a.nome }}</label>{% endfor %}{% endif %}
+            <p class="mg-resumo toda" style="margin:0">Quem avalia não vê o seu nome: evite arquivos com ele.</p>
+            <button class="mg-botao primario"><i class="fas fa-paper-plane"></i>{% if editando %}Salvar{% else %}Enviar ideia{% endif %}</button>
+            {% if editando %}<a class="mg-botao" href="{% url 'rotina_adm:guardiao_inovar' %}">Cancelar</a>{% endif %}
+        </form>
+    </section>
+    <section>
+        <div class="mg-card mg-card-pad" style="margin-bottom:12px">
+            <h2 class="mg-h2"><i class="fas fa-star"></i>Minhas ideias no ciclo</h2>
+            <p class="mg-resumo" style="margin:8px 0">{{ m.resumo }}</p>
+            <div class="mg-trilho PREVENIR"><i style="--w:{% widthratio m.aprovadas|default:0 minimo 100 %}%"></i></div>
+        </div>
+        <div class="mg-ideias">{% for i in minhas %}{% include 'rotina_adm/guardiao/_ideia.html' with avaliando=False %}{% empty %}<div class="mg-card mg-vazio">Nenhuma ideia sua neste ciclo.</div>{% endfor %}</div>
+    </section>
+</div>
+{% elif not gestor %}
+<div class="mg-aviso info"><i class="fas fa-lightbulb"></i><div>Por aqui enviam os Guardiões das lojas.{% if can_access_impulso %} As suas ideias ficam no <a class="mg-link" href="{% url 'impulso:inovar_list' %}">Inovar do Impulso</a>.{% endif %}</div></div>
+{% endif %}
+{% if gestor %}
+<section class="mg-secao PREVENIR"{% if envia %} style="margin-top:22px"{% endif %}>
+    <div class="mg-secao-cab"><h2>Para avaliar</h2><p>Ideias dos Guardiões, sem o nome de quem enviou · <b>{{ fila|length }}</b></p></div>
+    <div class="mg-ideias duas">{% for i in fila %}{% include 'rotina_adm/guardiao/_ideia.html' with avaliando=True %}{% empty %}<div class="mg-card mg-vazio">Nenhuma ideia esperando avaliação.</div>{% endfor %}</div>
+</section>
+<section class="mg-secao PREVENIR">
+    <div class="mg-secao-cab"><h2>Já avaliadas</h2><p>Enviadas no ciclo {{ ciclo }} · <b>{{ avaliadas|length }}</b></p></div>
+    <div class="mg-ideias duas">{% for i in avaliadas %}{% include 'rotina_adm/guardiao/_ideia.html' with avaliando=True %}{% empty %}<div class="mg-card mg-vazio">Nenhuma ideia avaliada neste ciclo.</div>{% endfor %}</div>
+</section>
+{% endif %}
+<script>
+(function () {
+    var tipo = document.getElementById('mgIdeiaTipo');
+    if (!tipo) return;
+    function projeto() {
+        document.querySelectorAll('#mgIdeia [data-projeto]').forEach(function (l) {
+            l.hidden = tipo.value !== 'PROJETO';
+            l.querySelector('textarea').required = tipo.value === 'PROJETO';
+        });
+    }
+    tipo.addEventListener('change', projeto); projeto();
+    var grupo = document.querySelector('.mg-colegas');
+    if (!grupo) return;
+    function limite() {
+        var cheio = grupo.querySelectorAll('input:checked').length >= Number(grupo.dataset.max);
+        grupo.querySelectorAll('input:not(:checked)').forEach(function (c) { c.disabled = cheio; });
+    }
+    grupo.addEventListener('change', limite); limite();
+})();
+</script>
+{% endblock %}

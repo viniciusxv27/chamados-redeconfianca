@@ -1,7 +1,7 @@
 {% extends 'rotina_adm/_base.html' %}
 {% load static %}
 {% block ra_titulo %}Missão Guardião{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'rotina_adm/guardiao.css' %}?v=10">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'rotina_adm/guardiao.css' %}?v=11">{% endblock %}
 {% block ra_conteudo %}
 {% include '_rc_animacoes.html' %}
 <div class="mg">
@@ -33,7 +33,7 @@
         {% if abas %}
         <nav class="mg-abas" aria-label="Missão Guardião">
             {% for chave, nome, icone in abas %}
-            <a href="{% if chave == 'visao' %}{% url 'rotina_adm:guardiao' %}{% else %}{% url 'rotina_adm:guardiao_'|add:chave %}{% endif %}{% if q %}?{{ q }}{% endif %}" class="{% if aba_g == chave %}ativa{% endif %}"{% if aba_g == chave %} aria-current="page"{% endif %}><i class="fas {{ icone }}"></i>{{ nome }}</a>
+            <a href="{% if chave == 'visao' %}{% url 'rotina_adm:guardiao' %}{% else %}{% url 'rotina_adm:guardiao_'|add:chave %}{% endif %}{% if q %}?{{ q }}{% endif %}" class="{% if aba_g == chave %}ativa{% endif %}"{% if aba_g == chave %} aria-current="page"{% endif %}><i class="fas {{ icone }}"></i>{{ nome }}{% if chave == 'inovar' and inovar_fila %}<b class="mg-aba-n" data-inovar-fila="{{ inovar_fila }}" title="Ideias esperando avaliação">{{ inovar_fila }}</b>{% endif %}</a>
             {% endfor %}
         </nav>
         {% endif %}

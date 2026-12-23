@@ -26,6 +26,10 @@ urlpatterns = [
     # Missão Guardião (26/11/2026)
     path('guardiao/', vg.guardiao_tela, name='guardiao'),
     path('guardiao/missoes/', vg.guardiao_tela, {'aba': 'missoes'}, name='guardiao_missoes'),
+    path('guardiao/inovar/', vg.guardiao_tela, {'aba': 'inovar'}, name='guardiao_inovar'),
+    path('guardiao/inovar/enviar/', vg.guardiao_ideia, name='guardiao_ideia_enviar'),
+    path('guardiao/inovar/<int:pk>/editar/', vg.guardiao_ideia, name='guardiao_ideia_editar'),
+    path('guardiao/inovar/<int:pk>/avaliar/', vg.guardiao_ideia_avaliar, name='guardiao_ideia_avaliar'),
     path('guardiao/lvut/', vg.guardiao_tela, {'aba': 'lvut'}, name='guardiao_lvut'),
     path('guardiao/agenda/', vg.guardiao_tela, {'aba': 'agenda'}, name='guardiao_agenda'),
     path('guardiao/destaque/', vg.guardiao_tela, {'aba': 'destaque'}, name='guardiao_destaque'),

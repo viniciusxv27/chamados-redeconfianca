@@ -509,7 +509,7 @@ def _ler_painel(user, args):
     from impulso import views as iv
     from impulso.models import ConclusaoConteudo, Ideia, ImpulsoFeedback, Meta, TarefaProjeto
     from impulso.scoring import calcular_pontuacao
-    from impulso.utils import get_colaboradores_do_gestor
+    from impulso.utils import get_colaboradores_do_gestor, ideias_do_impulso
 
     gestor = _gestor(user)
     hoje = timezone.localdate()
@@ -537,7 +537,7 @@ def _ler_painel(user, args):
     if gestor:
         entregues = Meta.objects.filter(gestor=user, status=Meta.Status.ENTREGUE).count()
         linhas.append(f'Metas entregues esperando a sua avaliação: {entregues} · ideias novas para avaliar: '
-                      f'{Ideia.objects.filter(status=Ideia.Status.NOVA).count()}')
+                      f'{ideias_do_impulso().filter(status=Ideia.Status.NOVA).count()}')
         conferir = ConclusaoConteudo.objects.filter(concluido=True, aprovacao=ConclusaoConteudo.Aprovacao.PENDENTE)
         if not user.is_superuser:
             conferir = conferir.filter(user_id__in=list(get_colaboradores_do_gestor(user).values_list('id', flat=True)))
@@ -1004,9 +1004,10 @@ def _ler_projeto(user, args):
 def _ler_ideias(user, args):
     from impulso import filtros
     from impulso.models import Ideia
+    from impulso.utils import ideias_do_impulso
 
     gestor = _gestor(user)
-    ideias = Ideia.objects.all() if gestor else Ideia.objects.filter(Q(autor=user) | Q(participantes=user)).distinct()
+    ideias = ideias_do_impulso() if gestor else Ideia.objects.filter(Q(autor=user) | Q(participantes=user)).distinct()
     # Mês sim, pessoa não: filtrar por nome ou setor entregaria a autoria que o gestor não vê.
     f = _filtros({'mes': args.get('mes')})
     ideias = filtros.por_mes(ideias, f, 'criado_em__date')

@@ -1,0 +1,29 @@
+{% comment %}Uma ideia do Inovar do Guardião. i: ideia; avaliando: mostra a avaliação (e nunca o nome de quem enviou).{% endcomment %}
+<article class="mg-card mg-ideia" id="ideia-{{ i.pk }}">
+    <div class="mg-ideia-cab">
+        <span class="mg-selo {{ i.classe }}">{{ i.rotulo }}</span>
+        <span class="mg-resumo">{{ i.get_tipo_display }} · {{ i.setor_impacto }} · {{ i.criado_em|date:'d/m/Y' }}{% if not i.no_mes %} · conta em {{ i.criado_em|date:'m/Y' }}{% endif %}{% if not avaliando and not i.minha %} · você participou{% endif %}</span>
+    </div>
+    <p class="mg-ideia-texto">{{ i.descricao|linebreaksbr }}</p>
+    <p class="mg-resumo"><b>Motivo:</b> {{ i.motivo|linebreaksbr }}</p>
+    {% if i.e_projeto %}<p class="mg-resumo"><b>Como funciona hoje:</b> {{ i.como_funciona_hoje|linebreaksbr }}</p><p class="mg-resumo"><b>Como deveria ser:</b> {{ i.como_deveria_ser|linebreaksbr }}</p>{% endif %}
+    {% for a in i.anexos.all %}<a class="mg-link" href="{{ a.arquivo.url }}" target="_blank" rel="noopener"><i class="fas fa-paperclip"></i> {{ a.nome }}</a>{% endfor %}
+    {% if i.resposta_gestor %}<div class="mg-aviso info"><i class="fas fa-comment"></i><div><b>Retorno:</b> {{ i.resposta_gestor|linebreaksbr }}</div></div>{% endif %}
+    {% if i.executor and i.prazo %}<span class="mg-resumo">Quem executa: {{ i.executor.get_full_name|default:i.executor.username }} até {{ i.prazo|date:'d/m/Y' }}</span>{% endif %}
+    {% if i.editavel_aqui %}<a class="mg-botao pequeno" href="{% url 'rotina_adm:guardiao_ideia_editar' i.pk %}"><i class="fas fa-pen"></i>Editar</a>{% endif %}
+    {% if avaliando %}
+    <details class="mg-avaliar"{% if i.status == 'NOVA' or i.status == 'EM_ANALISE' %} open{% endif %}>
+        <summary>{% if i.status == 'NOVA' or i.status == 'EM_ANALISE' %}Avaliar{% else %}Mudar a decisão{% endif %}</summary>
+        <form method="post" action="{% url 'rotina_adm:guardiao_ideia_avaliar' i.pk %}" class="mg-form">{% csrf_token %}
+            <input type="hidden" name="mes" value="{{ mes }}">
+            <label style="flex:1 1 100%">Retorno (obrigatório para não validar)<textarea name="resposta" class="mg-input" maxlength="2000">{{ i.resposta_gestor }}</textarea></label>
+            {% if executores and not i.meta_gerada_id %}
+            <label>Quem vai executar (opcional)<select name="executor" class="mg-input"><option value="">Não abrir atividade</option>{% for p in executores %}<option value="{{ p.id }}">{{ p.get_full_name|default:p.username }}</option>{% endfor %}</select></label>
+            <label>Até quando<input type="date" name="prazo" class="mg-input" min="{{ hoje|date:'Y-m-d' }}"></label>
+            {% endif %}
+            <div style="flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap"><button class="mg-botao primario" name="decisao" value="validar"><i class="fas fa-check"></i>Validar</button>
+            <button class="mg-botao" name="decisao" value="nao"><i class="fas fa-times"></i>Não validar</button></div>
+        </form>
+    </details>
+    {% endif %}
+</article>

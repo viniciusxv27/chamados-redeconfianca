@@ -336,9 +336,10 @@ class Base:
         from impulso.models import Ideia
         if self._lote is not None and 'ideias' in self._lote:
             return self._lote['ideias'].get(pessoa.id, [])
-        return list(Ideia.objects.filter(Q(autor=pessoa) | Q(participantes=pessoa),
-                                         criado_em__date__gte=self.inicio, criado_em__date__lte=self.fim)
-                    .distinct().values_list('status', flat=True))
+        # Pelo id: o distinct só do status juntaria duas ideias gravadas no mesmo instante.
+        return [status for _pk, status in Ideia.objects.filter(
+            Q(autor=pessoa) | Q(participantes=pessoa), criado_em__date__gte=self.inicio,
+            criado_em__date__lte=self.fim).distinct().values_list('pk', 'status')]
 
     # Cursos
     def cfg_cursos(self):
@@ -508,7 +509,7 @@ def m_melhoria(base, pessoa):
     resumo = f'{min(aprovadas, MELHORIA_MINIMO)} de {MELHORIA_MINIMO} contribuições validadas'
     if analise:
         resumo += f' · {analise} aguardando avaliação'
-    return _resultado(base, 'melhoria', pontos, resumo=resumo + '.', link='/impulso/inovar/',
+    return _resultado(base, 'melhoria', pontos, resumo=resumo + '.', link='/rotina-adm/guardiao/inovar/',
                       aprovadas=aprovadas, em_analise=analise,
                       status='cumprida' if pontos else ('parcial' if aprovadas or analise else 'pendente'))
 
