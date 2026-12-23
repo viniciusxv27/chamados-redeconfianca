@@ -333,7 +333,7 @@ ARQ['216'] = ARQ['201']
 PASSO = 'Para dar entrada no estoque do elefante abra a transacao, confira a nota, informe o deposito e grave o documento '
 ARQ['218'], ARQ['219'] = pdf(PASSO + 'v1'), pdf(PASSO + 'v2')
 ARQ['220'] = pdf('No aquario a entrada do elefante e pela porta lateral, com o gerente presente')
-ARQ['217'] = pdf('Regra do pinguim com CPF 123.456.789-09 ou 12345678909 e pedido 12345678900 na tela')
+ARQ['217'] = pdf('Regra do pinguim com CPF123.456.789-09X ou 12345678909 e pedido 12345678900 na tela')
 IDS_POP = [str(n) for n in range(201, 214)]
 corpo = '<p>Consulte a POP da girafa.</p>' + ''.join(f'<p><a href="{U}{i}">Anexo numero {i}</a></p>' for i in IDS_POP)
 # como nas páginas reais: resto vazio de link para a versão antiga (vem primeiro) e nome partido em dois links

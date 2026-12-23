@@ -195,7 +195,7 @@ def _sem_cpf(texto):
         certo = len(set(n)) > 1 and all(
             sum(a * b for a, b in zip(n[:k], range(k + 1, 1, -1))) * 10 % 11 % 10 == n[k] for k in (9, 10))
         return '[CPF]' if certo else m.group(0)
-    return re.sub(r'\b\d{11}\b', seguido, re.sub(r'\b\d{3}\.\d{3}\.\d{3} ?- ?\d\d\b', '[CPF]', texto))
+    return re.sub(r'(?<!\d)\d{11}(?!\d)', seguido, re.sub(r'(?<!\d)\d{3}\.\d{3}\.\d{3} ?- ?\d\d(?!\d)', '[CPF]', texto))
 
 
 def _imagem_ou_vazio(inicio):
