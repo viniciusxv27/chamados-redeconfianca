@@ -21,11 +21,9 @@ O que vai para o balcão, pelo celular:
 - **Acessos, parâmetros, editar/excluir, exportar, importar**: em ``vendas_gestao.py``.
 """
 import copy
-from collections import Counter
-from decimal import Decimal
 
 from django.core.paginator import Paginator
-from django.db.models import Case, Count, IntegerField, Q, When
+from django.db.models import Count, Q
 from django.http import QueryDict
 from django.shortcuts import get_object_or_404
 from django.urls import path
@@ -519,50 +517,19 @@ def _produto_resumo(item, resumo, consulta=''):
 @authentication_classes(AUTH)
 @permission_classes(PERM)
 def precos(request):
-    """O catálogo da web (vendas/views.py:635): ativos, sem PLANOS; busca de vendas/busca.py."""
-    from vendas.busca import buscar
+    """O catálogo da web (vendas/catalogo.py): ativos, sem PLANOS; busca de vendas/busca.py."""
+    from vendas import catalogo
     from vendas.models import ItemPreco
     from vendas.views import ORDENS_PRECOS, _resumo_de_preco
 
     categoria = (request.query_params.get('categoria') or '').strip()
     consulta = (request.query_params.get('busca') or '').strip()
-    base = ItemPreco.objects.filter(ativo=True).exclude(categoria='PLANOS')
-    if categoria:
-        base = base.filter(categoria=categoria)
     sub, marca, ordem = ((request.query_params.get(k) or '').strip() for k in ('sub', 'marca', 'ordem'))
-    # As opções saem antes do filtro e da busca, como na web: trocar de marca não perde a busca.
-    subs, marcas = Counter(), Counter()
-    for extra in base.values_list('extra', flat=True):
-        extra = extra if isinstance(extra, dict) else {}
-        if extra.get('CATEGORIA'):
-            subs[str(extra['CATEGORIA']).strip()] += 1
-        if extra.get('MARCA'):
-            marcas[str(extra['MARCA']).strip()] += 1
-    if sub:
-        base = base.filter(extra__CATEGORIA__iexact=sub)
-    if marca:
-        base = base.filter(extra__MARCA__iexact=marca)
-    if consulta:
-        achados = buscar(consulta, limite=600, categoria=categoria or None)
-        por_id = base.in_bulk(achados)
-        itens = [por_id[i] for i in achados if i in por_id]
-    else:
-        itens = base.order_by(Case(When(categoria='SMARTPHONES', then=0),
-                                   When(categoria='ELETRÔNICOS_LP_Conectados', then=1),
-                                   default=2, output_field=IntegerField()), 'nome')
-    if ordem == 'nome':
-        itens = sorted(itens, key=lambda i: i.nome.lower())
-    elif ordem in ('menor', 'maior'):
-        sem = Decimal('999999999')
-
-        def por_preco(i):
-            valor = _resumo_de_preco(i)['a_partir']
-            return sem if valor is None else valor
-        itens = sorted(itens, key=por_preco, reverse=ordem == 'maior')
-    pagina, meta = _pagina(request, itens)
+    ids, subs, marcas = catalogo.escolher(categoria, sub, marca, consulta, ordem)
+    pagina, meta = _pagina(request, ids)
     contagem = dict(ItemPreco.objects.filter(ativo=True).values_list('categoria').annotate(n=Count('id')))
     return Response({
-        'resultados': [_produto_resumo(i, _resumo_de_preco(i), consulta) for i in pagina],
+        'resultados': [_produto_resumo(i, _resumo_de_preco(i), consulta) for i in catalogo.carregar(pagina)],
         'abas': [{**a, 'n': contagem.get(a['valor'], 0)} for a in _abas()],
         'filtros': {'sub': _contados(subs), 'marca': _contados(marcas),
                     'ordem': [{'valor': k, 'rotulo': r} for k, r in ORDENS_PRECOS]},

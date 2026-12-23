@@ -18,7 +18,7 @@ import re
 import unicodedata
 
 from django.core.cache import caches
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 
 from .models import ItemPreco
 
@@ -36,9 +36,11 @@ def palavras(texto):
     return normalizar(texto).split()
 
 
-def _assinatura():
-    agregado = ItemPreco.objects.aggregate(n=Count('id'), ultimo=Max('id'), mudou=Max('updated_at'))
-    return f"{agregado['n']}-{agregado['ultimo']}-{agregado['mudou']}"
+def assinatura():
+    """Muda quando a tabela muda. Conta os ativos à parte: a importação inativa em lote, sem mexer no updated_at."""
+    agregado = ItemPreco.objects.aggregate(n=Count('id'), ativos=Count('id', filter=Q(ativo=True)), ultimo=Max('id'),
+                                           mudou=Max('updated_at'))
+    return f"{agregado['n']}-{agregado['ativos']}-{agregado['ultimo']}-{agregado['mudou']}"
 
 
 def _so_letras_e_numeros(texto):
@@ -55,9 +57,9 @@ def _codigos(item, extra):
 
 def _indice():
     memoria = caches['local']
-    assinatura = _assinatura()
+    atual = assinatura()
     guardado = memoria.get('vendas_busca_indice')
-    if guardado and guardado[0] == assinatura:
+    if guardado and guardado[0] == atual:
         return guardado[1]
     from . import slv
     linhas = []
@@ -72,7 +74,7 @@ def _indice():
             'categoria_slv': slv.categoria_slv(item), 'categoria': item.categoria,
             'portfolio': str(extra.get('PORTFÓLIO', '')), 'tamanho': len(nome),
         })
-    memoria.set('vendas_busca_indice', (assinatura, linhas), 600)
+    memoria.set('vendas_busca_indice', (atual, linhas), 600)
     return linhas
 
 

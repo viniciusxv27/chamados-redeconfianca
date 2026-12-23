@@ -18,13 +18,19 @@ import unicodedata
 
 from django.core.cache import cache, caches
 
+from core.utils import em_segundo_plano
+
 logger = logging.getLogger(__name__)
 
 COORDENACOES = ['GRANDE VITÓRIA', 'INTERIOR ES/RJ', 'SERRA', 'SP']
 
 SEGUNDOS_LIGACOES = 60
-CHAVE_MAPA = 'users:coordenacoes:mapa_pdv:v1'
-SEGUNDOS_MAPA = 6 * 3600
+CHAVE_MAPA = 'users:coordenacoes:mapa_pdv:v2'
+CHAVE_LOCAL = f'{CHAVE_MAPA}:local'
+SEGUNDOS_MAPA = 6 * 3600        # quanto vale uma leitura da planilha
+SEGUNDOS_SEM_MAPA = 300         # a leitura falhou: tenta de novo em 5 min
+SEGUNDOS_MAPA_LOCAL = 300       # cópia do processo, para não ir ao Redis a cada tela
+SEGUNDOS_RELENDO = 120          # um processo só relê por vez
 VERSOES_OLHADAS = 4
 
 
@@ -173,12 +179,24 @@ def _ler_pdvs(url):
 def mapa_pdv_coordenacao() -> dict:
     """{'versao': 'out/2026', 'pdvs': {PDV: coordenação}} da planilha liberada mais nova que já traz coordenação.
 
-    Fica 6 h no cache local. Sem planilha assim: pdvs vazio.
+    Sem planilha assim: pdvs vazio. 23/12/2026: ler custa baixar a planilha do OneDrive (2 a 20 s), e cada processo do
+    servidor fazia isso por conta própria, no meio da abertura de /vendas/. Agora o mapa é um só, no Redis, e quando
+    vence (6 h) quem abre a tela recebe o que já havia enquanto um processo relê em segundo plano.
     """
     local = _cache_local()
-    achado = local.get(CHAVE_MAPA)
-    if achado is not None:
-        return achado
+    achado = local.get(CHAVE_LOCAL)
+    if achado is None:
+        achado = cache.get(CHAVE_MAPA)
+        if achado is None:              # nunca lido (ou sem Redis): só aqui alguém espera
+            achado = _renovar_mapa()
+        elif achado['ate'] < time.time() and cache.add(f'{CHAVE_MAPA}:relendo', 1, SEGUNDOS_RELENDO):
+            em_segundo_plano(_renovar_mapa, achado, nome='mapa-coordenacoes')
+        local.set(CHAVE_LOCAL, achado, SEGUNDOS_MAPA_LOCAL)
+    return {'versao': achado['versao'], 'pdvs': achado['pdvs']}
+
+
+def _renovar_mapa(anterior=None) -> dict:
+    """Lê a planilha e guarda o mapa para todos os processos. Se a leitura falhar, fica o último que deu certo."""
     from .models import CommissionSpreadsheetVersion as Versao
     achado = {'versao': '', 'pdvs': {}}
     try:
@@ -191,7 +209,11 @@ def mapa_pdv_coordenacao() -> dict:
                 break
     except Exception as exc:  # noqa: BLE001
         logger.warning('Mapa loja → coordenação indisponível: %s', exc)
-    local.set(CHAVE_MAPA, achado, SEGUNDOS_MAPA if achado['pdvs'] else 300)
+    espera = SEGUNDOS_MAPA if achado['pdvs'] else SEGUNDOS_SEM_MAPA
+    if not achado['pdvs'] and anterior:
+        achado = anterior
+    achado = {**achado, 'ate': time.time() + espera}
+    cache.set(CHAVE_MAPA, achado, None)
     return achado
 
 

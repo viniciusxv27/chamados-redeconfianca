@@ -14,8 +14,9 @@ Um "fato" é um item de venda já traduzido para o pilar da meta:
   essencial → Essenciais. Sempre o valor total do item.
 - Pré, troca de SimCard, troca de titularidade e de número não entram em pilar.
 
-Cache: os fatos e as metas ficam no cache local do processo, com uma versão no Redis que muda a cada
-venda/item/verificação/meta salva — então a tela é "tempo real" sem refazer a consulta a cada acesso.
+Cache: os fatos e as metas ficam no cache local do processo, com duas versões no Redis: a das vendas muda a cada
+venda/item/verificação salva, e a do cadastro (lojas, metas, gerentes) só quando meta ou loja muda. Assim a tela é
+"tempo real" sem refazer a consulta a cada acesso, e lançar uma venda não joga fora o que não depende dela.
 """
 import logging
 import time as _time
@@ -28,6 +29,8 @@ from functools import lru_cache
 
 from django.core.cache import cache, caches
 from django.utils import timezone
+
+from core.desempenho import esquecer_da_requisicao, memo_da_requisicao
 
 logger = logging.getLogger(__name__)
 
@@ -68,25 +71,49 @@ META_PRODUTIVIDADE = [('fixa_b2c', 'Fixa B2C', .57), ('fixa_b2b', 'Fixa B2B', 1.
                       ('essenciais', 'Essenciais', 2), ('sva', 'SVA', .6), ('seguros', 'Seguros', .7)]
 
 CHAVE_VERSAO = 'vendas:painel:versao'
+CHAVE_CADASTRO = 'vendas:painel:versao_cadastro'
 TEMPO_LOCAL = 600
 
 
 # ---------------------------------------------------------------------------
 # versão do cache (muda a cada gravação) — ligada em vendas/signals.py
 # ---------------------------------------------------------------------------
+def _versao(chave):
+    """A versão vale para a requisição inteira: uma ida ao Redis por tela, e todos os blocos contam a mesma coisa."""
+    def ler():
+        v = cache.get(chave)
+        if v is None:
+            v = str(_time.time())
+            cache.set(chave, v, None)
+        return v
+    return memo_da_requisicao(chave, ler)
+
+
 def versao():
-    v = cache.get(CHAVE_VERSAO)
-    if v is None:
-        v = str(_time.time())
-        cache.set(CHAVE_VERSAO, v, None)
-    return v
+    return _versao(CHAVE_VERSAO)
+
+
+def versao_cadastro():
+    return _versao(CHAVE_CADASTRO)
+
+
+def _renovar(*chaves):
+    for chave in chaves:
+        esquecer_da_requisicao(chave)
+        try:
+            cache.set(chave, str(_time.time()), None)
+        except Exception as exc:  # noqa: BLE001 — sem Redis a tela só fica até 10 min atrás
+            logger.warning('Painel de vendas: não deu para trocar a versão do cache: %s', exc)
 
 
 def tocar(**_kwargs):
-    try:
-        cache.set(CHAVE_VERSAO, str(_time.time()), None)
-    except Exception as exc:  # noqa: BLE001 — sem Redis a tela só fica até 10 min atrás
-        logger.warning('Painel de vendas: não deu para trocar a versão do cache: %s', exc)
+    """Renova tudo (meta ou loja mudou, ou gravação em lote, que não dispara sinal)."""
+    _renovar(CHAVE_CADASTRO, CHAVE_VERSAO)
+
+
+def tocar_vendas(**_kwargs):
+    """Renova só o que depende de venda."""
+    _renovar(CHAVE_VERSAO)
 
 
 def _local():
@@ -96,14 +123,19 @@ def _local():
         return cache
 
 
-def _guardado(chave, fazer):
-    chave = f'vendas:painel:{versao()}:{chave}'
+def _guardado(chave, fazer, qual=versao):
+    chave = f'vendas:painel:{qual()}:{chave}'
     local = _local()
     achado = local.get(chave)
     if achado is None:
         achado = fazer()
         local.set(chave, achado, TEMPO_LOCAL)
     return achado
+
+
+def _do_cadastro(chave, fazer):
+    """Guarda o que não depende de venda: sobrevive aos lançamentos."""
+    return _guardado(f'cad:{chave}', fazer, versao_cadastro)
 
 
 def norm(texto):
@@ -188,7 +220,7 @@ def mes_rotulo(d):
 # ---------------------------------------------------------------------------
 def lojas():
     """{chave: {chave, nome, coord, regiao, setor_id}} — LojaMeta (as lojas com meta) + setores com venda sem LojaMeta."""
-    return _guardado('lojas', _lojas)
+    return _do_cadastro('lojas', _lojas)
 
 
 def _lojas():
@@ -208,7 +240,7 @@ def _lojas():
         saida[chave] = {'chave': chave, 'nome': lm.nome.upper(), 'coord': coord, 'regiao': lm.regiao or '',
                         'setor_id': lm.setor_id, 'sem_fibra': sem_fibra(lm.nome)}
     com_meta = {x['setor_id'] for x in saida.values() if x['setor_id']}
-    sem = set(Venda.objects.exclude(loja_id=None).values_list('loja_id', flat=True).distinct()) - com_meta
+    sem = set(Venda.objects.exclude(loja_id=None).order_by().values_list('loja_id', flat=True).distinct()) - com_meta
     for s in Sector.objects.filter(pk__in=sem):
         nome = norm(s.name).replace('LOJA ', '', 1)
         saida[f'S{s.pk}'] = {'chave': f'S{s.pk}', 'nome': nome, 'coord': mapa.get(nome, 'OUTROS'), 'regiao': '',
@@ -239,7 +271,7 @@ def hc_ideal():
         except Exception as exc:  # noqa: BLE001 — sem o quadro a produtividade divide só pelos CNs
             logger.warning('Painel de vendas: HC previsto indisponível: %s', exc)
             return {}
-    return _guardado('hc_ideal', fazer)
+    return _do_cadastro('hc_ideal', fazer)
 
 
 def loja_do_setor():
@@ -252,7 +284,7 @@ def coordenacoes():
 
 def gerentes():
     """{user_id: {nome, lojas: [chave]}} pela regra do Quadro de HC."""
-    return _guardado('gerentes', _gerentes)
+    return _do_cadastro('gerentes', _gerentes)
 
 
 def _gerentes():
@@ -262,7 +294,7 @@ def _gerentes():
     except Exception as exc:  # noqa: BLE001
         logger.warning('Painel de vendas: gerentes indisponíveis: %s', exc)
         return {}
-    l_do_s = {x['setor_id']: k for k, x in _lojas().items() if x['setor_id']}
+    l_do_s = loja_do_setor()
     saida = {}
     for setor_id, pessoas in por_setor.items():
         if setor_id not in l_do_s:
@@ -293,13 +325,13 @@ def pessoas(ids):
             saida[u.pk] = {'nome': (u.get_full_name() or u.username).upper().strip(), 'loja': l_do_s.get(u.sector_id, ''),
                            'admissao': u.admission_date, 'foto': foto}
         return saida
-    return _guardado(chave, fazer)
+    return _do_cadastro(chave, fazer)
 
 
 def coordenadores():
     """{coordenação: {nome, foto}} — a ligação de /users/commission/coordenacoes/; sem ela, a carteira do Quadro de HC
     que tem mais lojas daquela coordenação."""
-    return _guardado('coordenadores', _coordenadores)
+    return _do_cadastro('coordenadores', _coordenadores)
 
 
 def _coordenadores():
@@ -325,7 +357,7 @@ def _coordenadores():
 
 def snipers():
     """[{nome, foto, coord}] do grupo SNIPER, com quem coordena cada um (os vínculos são os do Simulador)."""
-    return _guardado('snipers', _snipers)
+    return _do_cadastro('snipers', _snipers)
 
 
 def _snipers():
@@ -441,10 +473,20 @@ def _fatos(inicio, fim):
     tz = timezone.get_current_timezone()
     a = timezone.make_aware(datetime.combine(inicio, time.min), tz)
     b = timezone.make_aware(datetime.combine(fim + timedelta(days=1), time.min), tz)
-    l_do_s = loja_do_setor()
-    interior = chaves_sem_fibra()
     base = ['id', 'venda_id', 'venda__data_venda', 'venda__loja_id', 'venda__vendedor_id', 'venda__created_by_id',
             'venda__cliente_cpf', 'venda__verificacao_d1__status', 'venda__verificacao_d1__revertida']
+    no_periodo = dict(venda__data_venda__gte=a, venda__data_venda__lt=b, d1_excluido=False)
+    servicos = list(VendaServico.objects.filter(**no_periodo)
+                    .values(*base, 'tipo_servico', 'segmentacao', 'servico', 'plano_novo', 'valor_plano', 'delta', 'portabilidade',
+                            'receita'))
+    produtos = list(VendaProduto.objects.filter(**no_periodo)
+                    .values(*base, 'nome_produto', 'categoria_slv', 'categoria', 'valor_venda', 'qtde', 'serial',
+                            'venda__forma_pagamento'))
+    l_do_s = loja_do_setor()
+    if {x['venda__loja_id'] for x in servicos + produtos if x['venda__loja_id']} - set(l_do_s):
+        _renovar(CHAVE_CADASTRO)        # primeira venda de uma loja sem meta: ela entra na lista agora
+        l_do_s = loja_do_setor()
+    interior = chaves_sem_fibra()
     saida = []
 
     def comum(x):
@@ -457,9 +499,7 @@ def _fatos(inicio, fim):
                 'loja': l_do_s.get(x['venda__loja_id'], ''), 'vend': x['venda__vendedor_id'] or x['venda__created_by_id'] or 0,
                 'd1': st}
 
-    for s in (VendaServico.objects.filter(venda__data_venda__gte=a, venda__data_venda__lt=b, d1_excluido=False)
-              .values(*base, 'tipo_servico', 'segmentacao', 'servico', 'plano_novo', 'valor_plano', 'delta', 'portabilidade',
-                      'receita')):
+    for s in servicos:
         cnpj = len(''.join(c for c in (s['venda__cliente_cpf'] or '') if c.isdigit())) == 14
         r = _servico(s, cnpj, interior=l_do_s.get(s['venda__loja_id'], '') in interior)
         if r is None:
@@ -472,9 +512,7 @@ def _fatos(inicio, fim):
                   'tv': extra.get('tv', False), 'bl': extra.get('bl', False), 'seg': s['segmentacao'], 'serial': '',
                   'pagamento': ''})
         saida.append(f)
-    for p in (VendaProduto.objects.filter(venda__data_venda__gte=a, venda__data_venda__lt=b, d1_excluido=False)
-              .values(*base, 'nome_produto', 'categoria_slv', 'categoria', 'valor_venda', 'qtde', 'serial',
-                      'venda__forma_pagamento')):
+    for p in produtos:
         pilar, sub, total = _produto(p)
         f = comum(p)
         f.update({'item': f'P{p["id"]}', 'pilar': pilar, 'sub': sub, 'nome': p['nome_produto'], 'serv': 'Produto',
@@ -549,7 +587,7 @@ VAZIO = {'valor': 0.0, 'qtd': 0.0, 'n': 0, 'vendas': frozenset()}
 def metas(mes):
     """{'loja': {(chave, pilar): meta}, 'cn': {(uid, pilar): meta}, 'cn_loja': {uid: chave}, 'hc': {chave: n},
         'cn_pct': {(uid, pilar): % da meta cheia}, 'existe': bool} da competência do mês."""
-    return _guardado(f'metas:{mes:%Y-%m}', lambda: _metas(mes))
+    return _do_cadastro(f'metas:{mes:%Y-%m}', lambda: _metas(mes))
 
 
 def _metas(mes):

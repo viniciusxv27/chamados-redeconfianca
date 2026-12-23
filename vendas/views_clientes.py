@@ -10,8 +10,9 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import caches
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -32,10 +33,15 @@ def pdv_da_loja(loja):
     if not loja:
         return None
     alvo = _normal(loja.name)
-    for pdv in CompraVivoGo.objects.values_list('pdv', flat=True).distinct():
-        if _normal(pdv) == alvo:
-            return pdv
-    return None
+    chave, memoria = f'vendas:pdv_vivogo:{alvo.replace(" ", "_")}', caches['local']
+    achado = memoria.get(chave)
+    if achado is None:
+        # order_by(): com a ordem do modelo (data, id) o distinct devolvia as 159 mil linhas, não os nomes.
+        pdvs = CompraVivoGo.objects.order_by().values_list('pdv', flat=True).distinct()
+        achado = next((p for p in pdvs if _normal(p) == alvo), '')
+        if achado:
+            memoria.set(chave, achado, 3600)
+    return achado or None
 
 
 def clientes_do_usuario(user):
@@ -44,10 +50,11 @@ def clientes_do_usuario(user):
         return qs
     loja = getattr(user, 'sector', None)
     pdv = pdv_da_loja(loja)
-    filtro = Q(vendas__loja=loja) if loja else Q(pk__in=[])
+    # Por subconsulta, não por join: o cliente sai uma vez só, sem DISTINCT em cima de cada contagem.
+    filtro = Q(pk__in=Venda.objects.filter(loja=loja).exclude(cliente=None).values('cliente')) if loja else Q(pk__in=[])
     if pdv:
         filtro |= Q(cpf__in=CompraVivoGo.objects.filter(pdv=pdv).values('cpf'))
-    return qs.filter(filtro).distinct()
+    return qs.filter(filtro)
 
 
 @login_required
@@ -86,15 +93,18 @@ def clientes(request):
     parametros = request.GET.copy()
     parametros.pop('page', None)
     sinc = SincronizacaoVivoGo.get()
+    kpis = base.aggregate(total=Count('pk'), novos=Count('pk', filter=Q(primeira_compra__gte=inicio_mes)),
+                          ativos=Count('pk', filter=Q(ultima_compra__gte=hoje - timedelta(days=30))),
+                          recorrentes=Count('pk', filter=Q(qtd_vendas__gte=2)))
     return render(request, 'vendas/clientes.html', {
         'aba': 'clientes',
         'pagina': pagina,
         'filtro': {'q': q, 'situacao': situacao, 'pdv': pdv, 'ordem': ordem},
         'query': parametros.urlencode(),
-        'total_base': base.count(),
-        'kpi_novos': base.filter(primeira_compra__gte=inicio_mes).count(),
-        'kpi_ativos': base.filter(ultima_compra__gte=hoje - timedelta(days=30)).count(),
-        'kpi_recorrentes': base.filter(qtd_vendas__gte=2).count(),
+        'total_base': kpis['total'],
+        'kpi_novos': kpis['novos'],
+        'kpi_ativos': kpis['ativos'],
+        'kpi_recorrentes': kpis['recorrentes'],
         'pdvs': (list(Cliente.objects.exclude(pdv_ultimo='').values_list('pdv_ultimo', flat=True).distinct()
                       .order_by('pdv_ultimo')) if ve_rede(request.user) else []),
         'sinc': sinc,

@@ -2,6 +2,9 @@
 from decimal import Decimal, InvalidOperation
 
 from django import template
+from django.template.base import render_value_in_context
+from django.utils.html import conditional_escape
+from django.utils.safestring import mark_safe
 
 register = template.Library()
 
@@ -82,3 +85,67 @@ def aviso_precos_do_popup(popup, user):
             return {**aviso, 'pode_ver_tabela': pode(user, 'modulo.ver')}
     except Exception:  # noqa: BLE001
         return None
+
+
+# ---------------------------------------------------------------------------
+# Linhas das tabelas do Painel Diário e das Parciais (vendas/painel/_blocos.html)
+# ---------------------------------------------------------------------------
+# 23/12/2026: o detalhado por CN da rede tem mais de 7 mil células, e o template perguntava por uns 12 campos em cada
+# uma (1 s só de desenho). Aqui sai o mesmo HTML, letra por letra (teste_vendas_desempenho.py compara os dois).
+def _celula(c, html, primeira=False, linha=None, aberta=False):
+    v = c.get('v', '')
+    texto = html(v)
+    classes = html(c.get('cls', ''))
+    if c.get('al'):
+        classes += f" {html(c['al'])}"
+    if isinstance(v, str) and v[:2] == 'R$':
+        classes += ' rs'
+    dica = f' title="{html(c["tit"])}"' if c.get('tit') else ''
+    linha = linha or {}
+    if primeira and linha.get('abre'):
+        miolo = (f'<button type="button" class="pn-abre" data-abre="{html(linha["abre"])}" aria-expanded="{"true" if aberta else "false"}" '
+                 f'title="Ver os CNs desta loja">{texto}</button>')
+    elif primeira and linha.get('href'):
+        miolo = f'<a href="{html(linha["href"])}">{texto}</a>'
+    elif linha and c.get('img'):
+        miolo = (f'<img class="pn-situacao" src="{html(c["img"])}" alt="" aria-hidden="true">'
+                 f'<small class="pn-situacao-txt">{texto}</small>')
+    elif linha and c.get('trofeu'):
+        miolo = f'<img class="pn-trofeu-mini" src="{html(c["trofeu"])}" alt="" aria-hidden="true">{texto}'
+    elif linha and c.get('estrela'):
+        miolo = f'{html(c["estrela"])} <i class="fas fa-star pn-estrela" aria-label="vendeu todos os microindicadores"></i>'
+    elif c.get('l1'):
+        miolo = f'<span class="pn-l1">{html(c["l1"])}</span><small class="pn-l2">{html(c.get("l2", ""))}</small>'
+    elif c.get('ic'):
+        miolo = f'<span class="pn-pct"><i class="fas {html(c["ic"])}"></i> {texto}</span>'
+    else:
+        miolo = texto
+    return f'<td class="{classes}"{dica}>{miolo}</td>'
+
+
+def _escritor(context):
+    """O mesmo que ``{{ valor }}`` faz (escape e número no formato daqui)."""
+    return lambda valor: conditional_escape(valor) if type(valor) is str else render_value_in_context(valor, context)
+
+
+@register.simple_tag(takes_context=True)
+def linhas_da_tabela(context, b):
+    """As <tr> do corpo de uma tabela do painel."""
+    html, arvore, aberta = _escritor(context), b.get('arvore'), b.get('aberta')
+    if not b['linhas']:
+        return mark_safe(f'<tr><td colspan="{len(b["cols"])}" class="vazio">{html(b.get("vazio", ""))}</td></tr>')
+    saida = []
+    for n, l in enumerate(b['linhas'], 1):
+        pai = f' data-pai="{html(l["pai"])}"{"" if aberta else " hidden"}' if l.get('pai') else ''
+        saida.append(f'<tr class="{html(l.get("cls", ""))}{" pn-mais" if n > 15 and not arvore else ""}"{pai}>')
+        saida.extend(_celula(c, html, i == 0, l, aberta) for i, c in enumerate(l['cels']))
+        saida.append('</tr>')
+    return mark_safe(''.join(saida))
+
+
+@register.simple_tag(takes_context=True)
+def pe_da_tabela(context, b):
+    """O <tfoot> com a linha de total."""
+    html, total = _escritor(context), b['total']
+    return mark_safe(f'<tfoot><tr class="total {html(total.get("cls", ""))}">' + ''.join(_celula(c, html) for c in total['cels'])
+                     + '</tr></tfoot>')

@@ -17,6 +17,8 @@ from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect
 
+from core.desempenho import memo_da_requisicao
+
 # (chave, rótulo, o que libera, chaves que ela exige junto)
 FUNCOES = [
     ('modulo.ver', 'Ver módulo', 'Entrar em Vendas: as vendas que a pessoa fez ou lançou e a tabela de produtos.', []),
@@ -110,6 +112,10 @@ def lojas_da_equipe(user):
     """
     if not (user and getattr(user, 'is_authenticated', False)):
         return set()
+    return memo_da_requisicao(f'vendas:equipe:{user.pk}', lambda: _lojas_da_equipe(user))
+
+
+def _lojas_da_equipe(user):
     from users.models import Sector
     ids = set(Sector.objects.filter(carteiras_hc__coordenador=user).values_list('id', flat=True))
     if e_gerente_de_loja(user):

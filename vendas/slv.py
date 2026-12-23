@@ -153,10 +153,10 @@ def _chave_categoria(texto):
     return ' '.join(''.join(c for c in texto if not unicodedata.combining(c)).lower().split())
 
 
-def categorias_com_serial():
+def categorias_com_serial(config=None):
     """As categorias (já normalizadas) em que o serial é obrigatório."""
     from .models import ConfiguracaoVendas
-    escolhidas = ConfiguracaoVendas.atual().categorias_com_serial
+    escolhidas = (config or ConfiguracaoVendas.atual()).categorias_com_serial
     if escolhidas is None:
         escolhidas = CATEGORIAS_SERIAL_PADRAO
     return {_chave_categoria(c) for c in escolhidas}

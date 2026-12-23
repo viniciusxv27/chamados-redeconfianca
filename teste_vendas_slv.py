@@ -501,8 +501,9 @@ try:
       and res['grupo_padrao'] == 'PRÉ' and res['condicoes']['PRÉ'][:3] == ['Preço', 'PIX e Vivo Pay', '2x'] and res['valor_sugerido'] == '3000.00', res)
     r = cv.get('/vendas/precos/?search=ZZ')
     html = r.content.decode()
-    t('lista de produtos mostra a grade da tabela regular', 'PÓS INDIVIDUAL' in html and 'ZZ Phone Novo' in html
-      and 'Ver tabela' in html and 'a partir de' in html)
+    t('lista de produtos mostra o produto e o "a partir de"', 'ZZ Phone Novo' in html and 'Ver tabela' in html and 'a partir de' in html)
+    grade = cv.get(f'/vendas/precos/{phone.id}/tabela/').content.decode()  # desde 23/12/2026 a grade vem ao clicar
+    t('"Ver tabela" traz a grade da tabela regular', 'PÓS INDIVIDUAL' in grade and 'PIX e Vivo Pay' in grade, grade[:200])
     wb2 = openpyxl.Workbook()
     wb2.active.title = 'SMARTPHONES'
     arquivo2 = BytesIO()

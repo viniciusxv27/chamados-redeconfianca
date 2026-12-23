@@ -545,6 +545,14 @@ def salvar_campo(competencia, loja, pilar, campo, valor, user, origem='Digitado'
     return m
 
 
+def avisar_painel_de_vendas():
+    """update() e bulk_create() não disparam sinal: sem isto /vendas/ mostraria a meta antiga por até 10 minutos."""
+    from django.db import transaction
+
+    from vendas.indicadores import tocar
+    transaction.on_commit(tocar)
+
+
 def atualizar_nova_meta(competencia, loja, m, user, origem):
     linha = linha_da_loja(competencia, loja, 'fixa')
     nova = linha['nova_meta'] if linha else None
@@ -552,6 +560,7 @@ def atualizar_nova_meta(competencia, loja, m, user, origem):
         antes = m.nova_meta
         MetaLoja.objects.filter(pk=m.pk).update(nova_meta=nova)
         m.nova_meta = nova
+        avisar_painel_de_vendas()
         registrar(competencia, loja, 'fixa', 'nova_meta', antes, nova, user, origem)
 
 
@@ -710,6 +719,7 @@ def recalcular_fixa(competencia, user=None, origem='Recalculado'):
             antes = m.nova_meta
             MetaLoja.objects.filter(pk=m.pk).update(nova_meta=linha['nova_meta'])
             registrar(competencia, linha['loja'], 'fixa', 'nova_meta', antes, linha['nova_meta'], user, origem)
+            avisar_painel_de_vendas()
 
 
 def sem_acento(texto):
@@ -811,6 +821,7 @@ def _gravar_divisao(competencia, loja, pilar, user, consultores, origem):
                       colaborador_nome=(u.get_full_name() or u.username)[:200], percentual=int(round(pct)), meta=parte,
                       meta_loja=total, qtd_consultores=len(partes), gerado_por=autor)
         for u, pct, parte in partes])
+    avisar_painel_de_vendas()
     registrar(competencia, loja, pilar, 'divisao_consultores',
               '{} consultor(es)'.format(n_antes) if n_antes else '',
               '{} consultor(es) · {}'.format(len(partes), _txt(total)), user, origem)

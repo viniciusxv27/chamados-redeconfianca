@@ -11,7 +11,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db import transaction
-from django.db.models import Case, Count, DecimalField, F, IntegerField, Q, Sum, When
+from django.db.models import Count, DecimalField, F, Q, Sum
 from django.db.models.functions import TruncDate
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -26,7 +26,7 @@ from openpyxl.utils import get_column_letter
 
 from users.models import Sector, User
 
-from . import bundles, cnpj, edicao, slv
+from . import bundles, catalogo, cnpj, edicao, slv
 from .models import (FORMAS_PAGAMENTO, SEGMENTACOES, BundleCampanha, Cliente, ConfiguracaoVendas,
                      ImportacaoPrecos, ItemPreco, Plano, PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico,
                      VerificacaoD1)
@@ -131,7 +131,9 @@ def dashboard(request):
     except (ValueError, TypeError):
         per_page = 25
 
+    indicadores = _indicadores(qs, request.user)
     paginator = Paginator(lista, per_page)
+    paginator.count = indicadores['kpi_quantidade']   # o total já foi contado para o topo
     page = request.GET.get('page')
     try:
         vendas_page = paginator.page(page)
@@ -156,7 +158,7 @@ def dashboard(request):
         'hoje': timezone.localdate(),
         'aba': 'vendas',
     }
-    context.update(_indicadores(qs, request.user))
+    context.update(indicadores)
     from .meu_resultado import resumo
     context['meu_resultado'] = resumo(request.user, timezone.localdate())
     return render(request, 'vendas/dashboard.html', context)
@@ -168,26 +170,28 @@ def _indicadores(qs, user):
     Tudo sai do mesmo queryset filtrado da listagem — o painel e a tabela
     contam a mesma coisa, senão o total do topo brigaria com a soma da tabela.
     """
-    ids = list(qs.values_list('id', flat=True))
-
-    # O que a auditoria D-1 excluiu (venda inexistente, duplicada, inelegível) sai da conta.
-    produtos = VendaProduto.objects.filter(venda_id__in=ids, d1_excluido=False)
-    servicos = VendaServico.objects.filter(venda_id__in=ids, d1_excluido=False)
-
-    receita_produtos = produtos.aggregate(
-        t=Sum(F('valor_venda') * F('qtde'), output_field=DecimalField()))['t'] or Decimal('0')
-    receita_servicos = servicos.aggregate(t=Sum('valor_plano'))['t'] or Decimal('0')
-    total = receita_produtos + receita_servicos
-
-    quantidade = len(ids)
-    pecas = produtos.aggregate(n=Sum('qtde'))['n'] or 0
-
     hoje = timezone.localdate()
     inicio_mes = hoje.replace(day=1)
+    vendas = Venda.objects.filter(pk__in=qs.order_by().values('pk'))
+    geral = vendas.aggregate(n=Count('pk'), no_mes=Count('pk', filter=Q(data_venda__date__gte=inicio_mes)),
+                             hoje=Count('pk', filter=Q(data_venda__date=hoje)), fake=Count('pk', filter=Q(numero_fake=True)))
+
+    # O que a auditoria D-1 excluiu (venda inexistente, duplicada, inelegível) sai da conta.
+    produtos = VendaProduto.objects.filter(venda__in=vendas.values('pk'), d1_excluido=False)
+    servicos = VendaServico.objects.filter(venda__in=vendas.values('pk'), d1_excluido=False)
+    dos_produtos = produtos.aggregate(t=Sum(F('valor_venda') * F('qtde'), output_field=DecimalField()), pecas=Sum('qtde'),
+                                      editados=Count('pk', filter=Q(valor_editado=True)))
+    dos_servicos = servicos.aggregate(t=Sum('valor_plano'), delta=Sum('delta'))
+
+    receita_produtos = dos_produtos['t'] or Decimal('0')
+    receita_servicos = dos_servicos['t'] or Decimal('0')
+    total = receita_produtos + receita_servicos
+    quantidade = geral['n']
+    pecas = dos_produtos['pecas'] or 0
 
     # Série dos últimos 30 dias, para o gráfico de barras.
     serie = {}
-    for linha in (qs.filter(data_venda__date__gte=hoje - timedelta(days=29))
+    for linha in (vendas.filter(data_venda__date__gte=hoje - timedelta(days=29))
                   .annotate(dia=TruncDate('data_venda'))
                   .values('dia').annotate(n=Count('id')).order_by('dia')):
         serie[linha['dia']] = linha['n']
@@ -200,7 +204,7 @@ def _indicadores(qs, user):
         x['altura'] = round(x['n'] / pico * 100)
 
     def _ranking(campo, rotulo, limite=6):
-        linhas = list(qs.exclude(**{f'{campo}__isnull': True})
+        linhas = list(vendas.exclude(**{f'{campo}__isnull': True})
                       .values(campo, rotulo).annotate(n=Count('id')).order_by('-n')[:limite])
         maior = max((l['n'] for l in linhas), default=0) or 1
         for l in linhas:
@@ -217,11 +221,11 @@ def _indicadores(qs, user):
         'kpi_pecas': pecas,
         'kpi_produtos': receita_produtos,
         'kpi_servicos': receita_servicos,
-        'kpi_no_mes': qs.filter(data_venda__date__gte=inicio_mes).count(),
-        'kpi_hoje': qs.filter(data_venda__date=hoje).count(),
-        'kpi_fake': qs.filter(numero_fake=True).count(),
-        'kpi_delta': servicos.aggregate(t=Sum('delta'))['t'] or Decimal('0'),
-        'kpi_editados': produtos.filter(valor_editado=True).count(),
+        'kpi_no_mes': geral['no_mes'],
+        'kpi_hoje': geral['hoje'],
+        'kpi_fake': geral['fake'],
+        'kpi_delta': dos_servicos['delta'] or Decimal('0'),
+        'kpi_editados': dos_produtos['editados'],
         'serie_dias': dias_serie,
         'top_produtos': list(produtos.values('nome_produto')
                              .annotate(n=Sum('qtde'),
@@ -633,6 +637,7 @@ def _venda_form_context(request):
     adicionais = [{'id': a.id, 'tipo': a.tipo, 'nome': a.nome, 'valor': str(a.valor)}
                   for a in ServicoAdicional.objects.filter(ativo=True)]
     chip = slv.produto_do_chip()
+    config = ConfiguracaoVendas.atual()
     rede = pode(request.user, 'vendas.lancar_outros')
     vendedores = (User.objects.filter(is_active=True).order_by('first_name', 'last_name') if rede
                   else vendedores_da_equipe(request.user))
@@ -650,9 +655,9 @@ def _venda_form_context(request):
         'slv': {
             'planos': planos, 'adicionais': adicionais,
             'segmentacoes': SEGMENTACOES, 'tipos_servico': VendaServico.TIPOS,
-            'vivo_mais': str(ConfiguracaoVendas.atual().vivo_mais_percentual),
+            'vivo_mais': str(config.vivo_mais_percentual),
             # "Vendeu CHIP" no serviço: o Sim Card 5g como a busca de produtos o devolve (None = não está na tabela).
-            'chip': item_json(chip, '', '', '', slv.categorias_com_serial()) if chip else None,
+            'chip': item_json(chip, '', '', '', slv.categorias_com_serial(config)) if chip else None,
         },
     }
 
@@ -781,7 +786,6 @@ def _resumo_de_preco(item):
     grupos = [g for g in (extra.get('grupos') or tabela) if g in tabela]
     ordem = [slv.COND_BASE, slv.COND_PIX] + [f'{n}x' for n in range(2, 25)]
     colunas = [c for c in ordem if any(c in tabela[g] for g in grupos)]
-    precos = [slv.dinheiro(tabela[g].get(slv.COND_BASE)) for g in grupos]
     pix = [slv.dinheiro(tabela[g].get(slv.COND_PIX)) for g in grupos]
     menor_por_coluna = {}
     for c in colunas:
@@ -796,7 +800,7 @@ def _resumo_de_preco(item):
             celulas.append({'valor': v, 'menor': v is not None and v == menor_por_coluna.get(c)})
         linhas.append({'grupo': g, 'celulas': celulas})
     return {
-        'a_partir': min((p for p in precos if p), default=item.valor),
+        'a_partir': catalogo.a_partir_de(item),
         'pix': min((p for p in pix if p), default=None),
         'grupos': grupos,
         'colunas': [{'chave': c, 'rotulo': slv.ROTULOS_CONDICAO.get(c, c)} for c in colunas],
@@ -881,6 +885,14 @@ def precos_atualizacoes(request, pk):
 
 @login_required
 @exige('modulo.ver')
+def precos_tabela(request, pk):
+    """"Ver tabela" de um produto. 23/12/2026: vem ao clicar; as 48 tabelas da página somavam 1,2 MB a cada abertura."""
+    item = get_object_or_404(catalogo.produtos(), pk=pk)
+    return render(request, 'vendas/_precos_tabela.html', {'i': item, 'p': _resumo_de_preco(item)})
+
+
+@login_required
+@exige('modulo.ver')
 def precos(request):
     """A tabela de preços como catálogo: busca, abas, categorias e a tabela completa de cada produto."""
     aba = request.GET.get('categoria', '').strip()
@@ -889,41 +901,9 @@ def precos(request):
     marca = request.GET.get('marca', '').strip()
     ordem = request.GET.get('ordem', '').strip()
 
-    base = ItemPreco.objects.filter(ativo=True).exclude(categoria='PLANOS')
-    if aba:
-        base = base.filter(categoria=aba)
-    # Opções dos filtros (antes da busca: a pessoa troca de categoria sem perder a busca).
-    from collections import Counter
-    subcats, marcas = Counter(), Counter()
-    for extra in base.values_list('extra', flat=True):
-        extra = extra if isinstance(extra, dict) else {}
-        if extra.get('CATEGORIA'):
-            subcats[str(extra['CATEGORIA']).strip()] += 1
-        if extra.get('MARCA'):
-            marcas[str(extra['MARCA']).strip()] += 1
-    if subcategoria:
-        base = base.filter(**{'extra__CATEGORIA__iexact': subcategoria})
-    if marca:
-        base = base.filter(**{'extra__MARCA__iexact': marca})
-
-    if search:
-        from .busca import buscar
-        achados = buscar(search, limite=600, categoria=aba or None)
-        por_id = base.in_bulk(achados)
-        itens = [por_id[i] for i in achados if i in por_id]
-    else:
-        itens = list(base.order_by(Case(When(categoria='SMARTPHONES', then=0),
-                                        When(categoria='ELETRÔNICOS_LP_Conectados', then=1),
-                                        default=2, output_field=IntegerField()), 'nome'))
-    resumos = {i.id: _resumo_de_preco(i) for i in itens}
-    if ordem == 'nome':
-        itens.sort(key=lambda i: i.nome.lower())
-    elif ordem in ('menor', 'maior'):
-        sem = Decimal('999999999')
-        itens.sort(key=lambda i: resumos[i.id]['a_partir'] if resumos[i.id]['a_partir'] is not None else sem,
-                   reverse=ordem == 'maior')
-
-    paginator = Paginator(itens, 48)
+    # Os filtros saem do índice em memória; só os 48 da página vêm inteiros do banco (23/12/2026).
+    ids, subcats, marcas = catalogo.escolher(aba, subcategoria, marca, search, ordem)
+    paginator = Paginator(ids, 48)
     try:
         page = paginator.page(request.GET.get('page'))
     except PageNotAnInteger:
@@ -931,8 +911,8 @@ def precos(request):
     except EmptyPage:
         page = paginator.page(paginator.num_pages)
     com_serial = slv.categorias_com_serial()
-    cartoes = [{'item': i, 'preco': resumos[i.id], 'categoria_slv': slv.categoria_slv(i),
-                'exige_serial': slv.exige_serial(i, com_serial)} for i in page.object_list]
+    cartoes = [{'item': i, 'preco': _resumo_de_preco(i), 'categoria_slv': slv.categoria_slv(i),
+                'exige_serial': slv.exige_serial(i, com_serial)} for i in catalogo.carregar(page.object_list)]
 
     contagem_abas = dict(ItemPreco.objects.filter(ativo=True).values_list('categoria').annotate(n=Count('id')))
     parametros = request.GET.copy()
