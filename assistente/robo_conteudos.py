@@ -87,6 +87,8 @@ MAX_IMAGENS = 150               # por leitura do Conteúdos Vivo (a primeira lei
 MAX_CAPAS_TRADE = 40
 PASTA_IMAGENS = 'assistente/robo/imagens/'
 CHAVES_IMAGEM = ('imagem', 'imagem_origem', 'imagem_falhou', 'imagem_falhas')
+CHAVES_OLHO = ('olho', 'olho_por', 'olho_em')    # o olhinho da matéria: a escolha do SUPERADMIN (23/12/2026)
+OLHO_ABERTO, OLHO_FECHADO = 'aberto', 'fechado'
 FORMATOS_IMAGEM = ('png', 'jpg', 'jpeg', 'webp', 'gif')
 PREFIXO = {VIVO: 'ConteudosVivo/', TRADE: 'TradeMarketing/'}
 TIPO_DA_FONTE = {VIVO: FonteConhecimento.VIVO, TRADE: FonteConhecimento.TRADE}
@@ -935,6 +937,9 @@ def _gravar_capa(item, extra, origem, caminho):
     else:
         falhas = int(extra.get('imagem_falhas') or 0) + 1 if extra.get('imagem_falhou') == origem else 1
         extra.update(imagem_falhou=origem, imagem_falhas=falhas)
+    # A matéria foi lida antes de baixar a imagem: o olhinho mexido nesse meio tempo não pode se perder.
+    atual = ItemConteudo.objects.filter(pk=item.pk).values_list('extra', flat=True).first() or {}
+    extra = {k: x for k, x in extra.items() if k not in CHAVES_OLHO} | {k: atual[k] for k in CHAVES_OLHO if k in atual}
     ItemConteudo.objects.filter(pk=item.pk).update(extra=extra)
     return bool(caminho)
 
@@ -1117,10 +1122,32 @@ def _restringir_novidades(item):
         Novidade.objects.filter(item=item, restrita=False).update(restrita=True)
 
 
+def mudar_olho(pk, aberto, user):
+    """O olhinho da matéria: aberto, todos veem; fechado, só o SUPERADMIN. Vale contra a regra automática em toda leitura
+    seguinte. O documento do acervo, os manuais e o feed vão junto. Devolve a matéria (None se não existe)."""
+    from .conhecimento import e_superadmin
+    if not e_superadmin(user):
+        raise PermissionError('Só o SUPERADMIN mexe no olhinho.')
+    with transaction.atomic():
+        item = ItemConteudo.objects.select_for_update(of=('self',)).select_related('robo').filter(pk=pk).first()
+        if item is None:
+            return None
+        item.extra = {**(item.extra or {}), 'olho': OLHO_ABERTO if aberto else OLHO_FECHADO,
+                      'olho_por': (user.get_full_name() or user.get_username())[:120],
+                      'olho_em': timezone.localtime().isoformat(timespec='minutes')}
+        item.restrito = not aberto
+        item.save(update_fields=['extra', 'restrito'])
+        _publicar(item)
+        Novidade.objects.filter(item=item).update(restrita=item.restrito)
+    return item
+
+
 def remarcar_restritos(r):
     """Aplica a regra de hoje ao que já estava guardado (só fecha, nunca abre). Devolve os que mudaram."""
     mudaram = []
     for item in r.itens.filter(restrito=False).defer('html', 'conteudo').select_related('robo'):
+        if (item.extra or {}).get('olho') == OLHO_ABERTO:         # o SUPERADMIN abriu para todos
+            continue
         if _e_restrito({k: getattr(item, k) for k in ('titulo', 'resumo', 'secao', 'categoria', 'chave')}):
             ItemConteudo.objects.filter(pk=item.pk).update(restrito=True)
             item.restrito = True
@@ -1155,7 +1182,9 @@ def registrar(r, v, dados, baseline, hoje):
     mudou = item.assinatura != assinatura
     for k, valor in campos.items():
         setattr(item, k, valor)
-    item.extra = {**{k: x for k, x in (antes['extra'] or {}).items() if k in CHAVES_IMAGEM}, **(item.extra or {})}
+    item.extra = {**{k: x for k, x in (antes['extra'] or {}).items() if k in CHAVES_IMAGEM + CHAVES_OLHO}, **(item.extra or {})}
+    if item.extra.get('olho'):                    # a escolha do SUPERADMIN vale mais que a regra automática
+        item.restrito = item.extra['olho'] == OLHO_FECHADO
     item.visto_em = item.lido_em = agora
     item.faltas = 0
     if mudou:

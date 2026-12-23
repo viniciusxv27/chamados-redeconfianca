@@ -107,7 +107,7 @@ gestor = User.objects.create_user(username='zzi.gestor', email='zzi.gestor@exemp
                                   sector=loja, is_superuser=True, hierarchy='SUPERADMIN')
 ana = User.objects.create_user(username='zzi.ana', email='zzi.ana@exemplo-teste.local',
                                password='S3nha!teste', first_name='ZZI', last_name='Ana', sector=loja)
-adm = CommunicationGroup.objects.create(name="ADM's LOJAS", created_by=gestor)
+adm = CommunicationGroup.objects.create(name='ESCRITÓRIO (ADM)', created_by=gestor)
 for pessoa in (ana, gestor):
     pessoa.communication_groups.add(adm)
 

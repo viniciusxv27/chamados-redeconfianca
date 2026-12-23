@@ -74,7 +74,7 @@ try:
     chefe = User.objects.create_user(username='zzrav.chefe', email='zzrav.chefe@exemplo-teste.local',
                                      password='x', first_name='ZZ', last_name='Chefe', hierarchy='SUPERADMIN',
                                      sector=loja)
-    adm = CommunicationGroup.objects.create(name="ADM's LOJAS", created_by=gestor)
+    adm = CommunicationGroup.objects.create(name='ESCRITÓRIO (ADM)', created_by=gestor)
     for p in (gestor, colab, chefe):
         p.communication_groups.add(adm)
 

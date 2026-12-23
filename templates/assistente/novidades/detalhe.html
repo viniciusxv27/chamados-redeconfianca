@@ -18,11 +18,12 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
             <span class="nv-etiqueta">{{ n.etiqueta }}</span>
             {% if n.imagem %}<img class="nv-foto" src="{{ n.imagem }}" alt="Capa: {{ n.titulo }}" decoding="async">{% else %}<i class="fas {{ n.icone }} nv-capa-ic" aria-hidden="true"></i>{% endif %}
             <span class="nv-capa-fonte">{{ n.fonte_rotulo }}</span>
+            {% include "assistente/novidades/_olho.html" %}
         </div>
         <div class="p-4 sm:p-6">
         <p class="nv-meta">
             {% if n.selo %}<span class="nv-selo {{ n.cor }}">{{ n.selo }}</span>{% endif %}
-            {% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
+            {% if e_super %}<span class="nv-selo nv-restrita" data-so-super="{{ n.olho_pk }}"{% if not n.restrita %} hidden{% endif %}><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
             {% if esp.informe %}<span class="nv-selo nv-atualizado">Informe comercial</span>{% endif %}
             <span>{{ item.secao|default:n.fonte_rotulo }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span>
             {% if esp.canal %}<span aria-hidden="true">·</span><span>{{ esp.canal }}</span>{% endif %}
@@ -147,6 +148,7 @@ de quem está vendo (para quem não é SUPERADMIN, o que fala de fator vem só e
     {% include 'assistente/novidades/_lateral.html' %}
     </div>
 </div>
+{% include 'assistente/novidades/_olho_js.html' %}
 {% if esp.tem_pdf %}{% include 'communications/_anexos_script.html' %}
 <script>
 (function () {

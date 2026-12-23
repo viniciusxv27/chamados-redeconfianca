@@ -92,7 +92,7 @@
                 {% endif %}
                 <div class="mg-resumo">Tolerância de 10 minutos no dia. Falta justificada sai da conta quando o DP lança o abono no ponto.</div>
             {% elif m.chave == 'melhoria' %}
-                <a class="mg-link" href="/impulso/inovar/nova/">Enviar uma ideia no Inovar <i class="fas fa-chevron-right"></i></a>
+                {% if can_access_impulso %}<a class="mg-link" href="/impulso/inovar/nova/">Enviar uma ideia no Inovar <i class="fas fa-chevron-right"></i></a>{% endif %}
             {% elif m.link %}
                 <a class="mg-link" href="{{ m.link }}">Ver a origem <i class="fas fa-chevron-right"></i></a>
             {% endif %}

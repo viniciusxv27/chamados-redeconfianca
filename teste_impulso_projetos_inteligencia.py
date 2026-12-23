@@ -100,7 +100,7 @@ bia = User.objects.create_user(username='zzi.bia', email='zzi.bia@exemplo-teste.
 ana = User.objects.create_user(username='zzi.ana', email='zzi.ana@exemplo-teste.local', password=SENHA,
                                first_name='ZZI', last_name='Ana', sector=outro, hierarchy='ADMIN')
 ana.sectors.add(intel)   # Inteligência só no M2M: não é do setor (vale o setor principal)
-adm = CommunicationGroup.objects.create(name="ADM's LOJAS", created_by=chefe)
+adm = CommunicationGroup.objects.create(name='ESCRITÓRIO (ADM)', created_by=chefe)
 for p in (chefe, kaio, bia, ana):
     p.communication_groups.add(adm)
 

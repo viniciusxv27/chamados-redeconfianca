@@ -6,7 +6,7 @@ Estrutura (conforme especificação):
   - INOVAR:         Ideia
   - ACOMPANHAMENTO: cálculo de faixas (ver impulso/utils.py)
 
-Visibilidade do módulo é restrita aos CommunicationGroups "ESCRITÓRIO (ADM)" e "ADM's LOJAS".
+Visibilidade do módulo é restrita ao CommunicationGroup "ESCRITÓRIO (ADM)" (os "ADM's LOJAS" saíram em 23/12/2026).
 O papel de gestor é definido pelo CommunicationGroup "GESTORES (IMPULSO)".
 Ambos gerenciados em /users/manage/groups/.
 """
@@ -25,11 +25,13 @@ from django.utils import timezone
 # Nomes dos grupos (CommunicationGroup) que controlam acesso e papel.
 GRUPO_ADM = 'ESCRITÓRIO (ADM)'
 GRUPO_GESTOR = 'GESTORES (IMPULSO)'
-# Quem participa do Impulso como colaborador: o escritório e os ADMs das lojas.
-# `GRUPO_ADM` continua sendo o nome principal (testes e telas o usam); a regra
-# de acesso e a lista de colaboradores olham para os dois.
+# Quem participa do Impulso como colaborador: o escritório. Os ADMs das lojas
+# saíram em 23/12/2026 ("Pode remover os usuários do grupo ADM's LOJAS do projeto
+# Impulso"): não entram, não contam no ranking nem recebem atividade. As pessoas
+# continuam no grupo, que vale para outros módulos, e o histórico fica guardado.
+# Para voltarem, basta pôr GRUPO_ADM_LOJAS em GRUPOS_ADM.
 GRUPO_ADM_LOJAS = "ADM's LOJAS"
-GRUPOS_ADM = (GRUPO_ADM, GRUPO_ADM_LOJAS)
+GRUPOS_ADM = (GRUPO_ADM,)
 
 
 def get_media_storage():

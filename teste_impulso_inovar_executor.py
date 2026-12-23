@@ -107,7 +107,7 @@ loja = Sector.objects.create(name='ZZ Loja do Inovar')
 gestor = User.objects.create_user(username='zzi.gestor', email='zzi.gestor@exemplo-teste.local',
                                   password='S3nha!teste', first_name='ZZI', last_name='Gestor',
                                   sector=loja, is_superuser=True, hierarchy='SUPERADMIN')
-adm = CommunicationGroup.objects.create(name="ADM's LOJAS", created_by=gestor)
+adm = CommunicationGroup.objects.create(name='ESCRITÓRIO (ADM)', created_by=gestor)
 gestores = CommunicationGroup.objects.create(name='GESTORES (IMPULSO)', created_by=gestor)
 autora = User.objects.create_user(username='zzi.autora', email='zzi.autora@exemplo-teste.local',
                                   password='S3nha!teste', first_name='ZZI', last_name='Autora',

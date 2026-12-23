@@ -91,7 +91,7 @@ try:
         username='zzs.root', email='zzs.root@exemplo-teste.local', password='S3nha!teste',
         first_name='ZZS', last_name='Root', is_superuser=True, sector=outra)
 
-    adm = CommunicationGroup.objects.create(name="ADM's LOJAS", created_by=gestor)
+    adm = CommunicationGroup.objects.create(name='ESCRITÓRIO (ADM)', created_by=gestor)
     gestores = CommunicationGroup.objects.create(name='GESTORES (IMPULSO)', created_by=gestor)
     for pessoa in (chefe, gestor, colaborador, estranho, root):
         pessoa.communication_groups.add(adm)

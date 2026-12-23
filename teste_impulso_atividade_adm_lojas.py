@@ -62,6 +62,9 @@ def t(nome, cond, extra=''):
         print(f'  FALHA {nome} {extra}')
 
 
+# Os ADM's LOJAS saíram do Impulso em 23/12/2026; a regra deles segue pronta caso voltem, e é ela que este teste cobre.
+from impulso import utils as _iutils  # noqa: E402
+_iutils.GRUPOS_ADM = (GRUPO_ADM, GRUPO_ADM_LOJAS)
 marcador = transaction.atomic()
 marcador.__enter__()
 try:

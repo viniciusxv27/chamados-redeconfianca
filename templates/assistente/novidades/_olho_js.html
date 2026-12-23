@@ -1,0 +1,39 @@
+{% comment %}O clique no olhinho (_olho.html): muda na hora em todos os cartões da mesma matéria e volta atrás se o servidor recusar.{% endcomment %}{% if e_super %}
+<p id="nvOlhoAviso" class="nv-olho-aviso" role="status" aria-live="polite" hidden></p>
+<script>
+(function () {
+    var aviso = document.getElementById('nvOlhoAviso'), relogio = 0;
+    function dizer(texto) {
+        aviso.textContent = texto; aviso.hidden = false;
+        clearTimeout(relogio); relogio = setTimeout(function () { aviso.hidden = true; }, 4500);
+    }
+    function pintar(pk, aberto) {
+        document.querySelectorAll('[data-olho="' + pk + '"]').forEach(function (b) {
+            b.setAttribute('aria-pressed', aberto ? 'true' : 'false');
+            b.title = aberto ? 'Todos veem. Clique para deixar só para o SUPERADMIN' : 'Só o SUPERADMIN vê. Clique para abrir para todos';
+            b.firstElementChild.className = 'fas ' + (aberto ? 'fa-eye' : 'fa-eye-slash');
+        });
+        document.querySelectorAll('[data-so-super="' + pk + '"]').forEach(function (s) { s.hidden = aberto; });
+    }
+    document.addEventListener('click', function (ev) {
+        var b = ev.target.closest && ev.target.closest('[data-olho]');
+        if (!b || b.disabled) return;
+        ev.preventDefault();
+        var pk = b.dataset.olho, abrir = b.getAttribute('aria-pressed') !== 'true';
+        if (abrir && b.hasAttribute('data-olho-avisa') && !window.confirm('Esta matéria foi fechada porque fala de remuneração ou é para proprietários. Abrir para todos?')) return;
+        var iguais = document.querySelectorAll('[data-olho="' + pk + '"]');
+        iguais.forEach(function (x) { x.disabled = true; });
+        pintar(pk, abrir);
+        fetch(b.dataset.olhoUrl, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'aberto=' + (abrir ? '1' : '0') })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (d) {
+                pintar(pk, d.aberto);
+                iguais.forEach(function (x) { x.removeAttribute('data-olho-avisa'); });
+                dizer(d.aberto ? 'Matéria aberta: todos veem.' : 'Matéria fechada: só o SUPERADMIN vê.');
+            })
+            .catch(function () { pintar(pk, !abrir); dizer('Não deu para mudar agora. Tente de novo.'); })
+            .finally(function () { iguais.forEach(function (x) { x.disabled = false; }); });
+    });
+})();
+</script>
+{% endif %}

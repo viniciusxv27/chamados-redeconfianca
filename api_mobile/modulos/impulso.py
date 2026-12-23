@@ -126,7 +126,7 @@ def resumo(request):
                      .exclude(meta__aprovacao=Meta.Aprovacao.RECUSADA).count()),
         'solicitacoes_pendentes': pendentes.count(),
         'is_gestor': gestor,
-        # Só quem está no ranking do acompanhamento tem posição (get_colaboradores: Escritório e ADM's LOJAS).
+        # Só quem está no ranking do acompanhamento tem posição (get_colaboradores: o Escritório).
         'no_ranking': get_colaboradores().filter(pk=user.pk).exists(),
         'e_superadmin': e_superadmin(user),
         'no_portal': _funcoes_no_portal(user, gestor),

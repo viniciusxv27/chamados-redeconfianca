@@ -114,7 +114,7 @@ ana = User.objects.create_user(id=200, username='zzf.ana', email='zzf.ana@exempl
                                first_name='Anacleta', last_name='Zz', sector=loja)
 bia = User.objects.create_user(id=201, username='zzf.bia', email='zzf.bia@exemplo-teste.local', password='S3nha!teste',
                                first_name='Biatriz', last_name='Zz', sector=loja)
-adm = CommunicationGroup.objects.create(name="ADM's LOJAS", created_by=sa3)
+adm = CommunicationGroup.objects.create(name='ESCRITÓRIO (ADM)', created_by=sa3)
 for p in (sa3, sa41, sa_outro, criador, outro_adm, ana, bia):
     p.communication_groups.add(adm)
 

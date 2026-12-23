@@ -215,7 +215,22 @@ html.dark .nv-pdf { background: rgba(255, 255, 255, .04); }
 .nv-anexo-nome b { display: block; overflow-wrap: anywhere; font-size: .88rem; }
 .nv-anexo-ver { margin-top: .55rem; }
 .nv-anexo-ver summary { cursor: pointer; font-size: .8rem; font-weight: 700; color: var(--cfi-cor); margin-bottom: .45rem; }
+/* o olhinho de cada matéria (só o SUPERADMIN vê): aberto = todos; fechado = só SUPERADMIN */
+.nv-cx { position: relative; min-width: 0; }
+.nv-olho { position: absolute; right: .45rem; top: .45rem; z-index: 3; width: 2.25rem; height: 2.25rem; display: grid; place-items: center;
+    border: 0; border-radius: 99px; font-size: .92rem; cursor: pointer; color: #5b21b6; background: rgba(255, 255, 255, .94);
+    box-shadow: 0 4px 12px -4px rgba(20, 4, 40, .6); transition: transform .15s, background .2s, color .2s; }
+.nv-olho[aria-pressed="false"] { color: #fff; background: rgba(30, 10, 52, .88); }
+.nv-olho:hover { transform: scale(1.1); }
+.nv-olho:focus-visible { outline: 3px solid #f0abfc; outline-offset: 2px; }
+.nv-olho:disabled { opacity: .65; cursor: progress; }
+.nv-slide .nv-olho, .nv-capa-grande .nv-olho { right: .8rem; top: .8rem; }
+.nv-selo[hidden], .nv-olho-aviso[hidden] { display: none; }
+.nv-olho-aviso { position: fixed; left: 50%; bottom: 1.4rem; transform: translateX(-50%); z-index: 70; margin: 0; padding: .6rem 1rem;
+    max-width: calc(100vw - 2rem); border-radius: 99px; font-size: .85rem; font-weight: 700; color: #fff; background: #2e1065;
+    box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .6); }
 @media (prefers-reduced-motion: reduce) {
+    .nv-olho { transition: none; }
     .nv-hero-trilho { scroll-behavior: auto; }
     .nv-sec, .nv-post .nv-capa { transition: none; }
 }

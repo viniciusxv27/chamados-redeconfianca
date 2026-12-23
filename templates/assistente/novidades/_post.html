@@ -1,4 +1,5 @@
 {% comment %}Um cartão do blog de Novidades: capa (foto ou etiqueta da seção e ícone), título, resumo e selos. n vem de views_robo.itens_para_tela (conteúdo) ou novidades_para_tela (novidade), com o texto já sem fator para quem não é SUPERADMIN.{% endcomment %}
+<div class="nv-cx">{% include "assistente/novidades/_olho.html" %}
 <a class="nv-post" href="{{ n.url }}">
     <span class="nv-capa {{ n.capa }} block{% if n.imagem %} nv-com-foto{% endif %}">
         <span class="nv-etiqueta">{{ n.etiqueta }}</span>
@@ -9,8 +10,9 @@
     {% if n.tipo == 'ATUALIZADO' and n.texto_mudou %}<span class="nv-p-resumo">{{ n.texto_mudou|truncatechars:220 }}</span>{% elif n.texto_resumo %}<span class="nv-p-resumo">{% if n.tipo == 'ENCERRADO' and n.texto_mudou %}{{ n.texto_mudou }} {% endif %}{{ n.texto_resumo|truncatechars:220 }}</span>{% elif n.tipo == 'ENCERRADO' and n.texto_mudou %}<span class="nv-p-resumo">{{ n.texto_mudou }}</span>{% endif %}
     <span class="nv-meta nv-p-meta">
         {% if n.selo %}<span class="nv-selo {{ n.cor }}">{{ n.selo }}</span>{% endif %}
-        {% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
+        {% if e_super %}<span class="nv-selo nv-restrita" data-so-super="{{ n.olho_pk }}"{% if not n.restrita %} hidden{% endif %}><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
         {% if n.quando %}<time datetime="{{ n.quando|date:'Y-m-d' }}">{{ n.quando|date:"d/m/Y" }}</time>{% endif %}
         {% if n.vigencia_fim %}<span aria-hidden="true">·</span><span><i class="fas fa-calendar-day mr-0.5"></i>até {{ n.vigencia_fim|date:"d/m/Y" }}</span>{% elif n.vigencia_inicio %}<span aria-hidden="true">·</span><span><i class="fas fa-calendar-day mr-0.5"></i>a partir de {{ n.vigencia_inicio|date:"d/m/Y" }}</span>{% endif %}
     </span>
 </a>
+</div>

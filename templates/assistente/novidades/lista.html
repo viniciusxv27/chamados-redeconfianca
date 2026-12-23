@@ -26,14 +26,16 @@
                 {% if b.destino %}<a class="nv-banner-link" href="{{ b.destino }}"{% if b.fora %} target="_blank" rel="noopener noreferrer"{% endif %}>{% endif %}
                 <img class="nv-banner-img" src="{{ b.url_imagem }}" alt="{{ b.alt }}" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>
                 {% if b.destino %}</a>{% endif %}
-                {% if b.restrita %}<span class="nv-selo nv-restrita nv-banner-selo"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
+                {% if b.restrita %}<span class="nv-selo nv-restrita nv-banner-selo"{% if b.olho_pk %} data-so-super="{{ b.olho_pk }}"{% endif %}><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}
+                {% if b.olho_pk %}{% include "assistente/novidades/_olho.html" with n=b %}{% endif %}
             </article>
             {% endfor %}
             {% for n in carrossel %}
             <article class="nv-slide nv-capa {{ n.capa }}" role="group" aria-roledescription="slide" aria-label="{{ forloop.counter|add:n_banners }} de {{ total_slides }}">
                 {% if n.imagem %}<img class="nv-sl-foto" src="{{ n.imagem }}" alt="" decoding="async"{% if not forloop.first %} loading="lazy"{% endif %}>{% else %}<span class="nv-sl-anel" aria-hidden="true"><i class="fas {{ n.icone }}"></i></span>{% endif %}
+                {% include "assistente/novidades/_olho.html" %}
                 <div class="nv-sl-texto">
-                    <p class="nv-sl-kicker">{% if n.selo %}<span class="nv-selo {{ n.cor }}">{{ n.selo }}</span>{% endif %}{% if n.restrita %}<span class="nv-selo nv-restrita"><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}<span>{{ n.etiqueta }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span></p>
+                    <p class="nv-sl-kicker">{% if n.selo %}<span class="nv-selo {{ n.cor }}">{{ n.selo }}</span>{% endif %}{% if e_super %}<span class="nv-selo nv-restrita" data-so-super="{{ n.olho_pk }}"{% if not n.restrita %} hidden{% endif %}><i class="fas fa-lock"></i>Só SUPERADMIN</span>{% endif %}<span>{{ n.etiqueta }}</span><span aria-hidden="true">·</span><span>{{ n.fonte_rotulo }}</span></p>
                     <h2 class="nv-sl-titulo">{{ n.titulo }}</h2>
                     {% if n.tipo == 'ATUALIZADO' and n.texto_mudou %}<p class="nv-sl-resumo">{{ n.texto_mudou|truncatechars:180 }}</p>{% elif n.texto_resumo %}<p class="nv-sl-resumo">{{ n.texto_resumo|truncatechars:180 }}</p>{% endif %}
                     <a href="{{ n.url }}" class="nv-sl-mais">Saiba mais<span class="sr-only">: {{ n.titulo }}</span></a>
@@ -101,6 +103,7 @@
         {% include 'assistente/novidades/_lateral.html' %}
     </div>
 </div>
+{% include 'assistente/novidades/_olho_js.html' %}
 <script>
 (function () {
     var hero = document.getElementById('nvHero');

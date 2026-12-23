@@ -52,7 +52,7 @@ def _membro(user):
     from impulso.utils import is_impulso_member
 
     if not is_impulso_member(user):
-        raise Invalido('Você não participa do Impulso: o módulo é do Escritório (ADM), dos ADMs das lojas e dos '
+        raise Invalido('Você não participa do Impulso: o módulo é do Escritório (ADM) e dos '
                        'gestores do Impulso. Quem libera o acesso é o RH/SUPERADMIN.')
 
 

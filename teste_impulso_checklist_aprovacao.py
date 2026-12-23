@@ -125,7 +125,7 @@ chefe, cs = usuario('super', 'SUPERADMIN', escritorio, is_superuser=True)
 henrique, ch = usuario('henrique', 'ADMIN', treinamentos)
 colega, cc = usuario('colega', setor=anchieta)
 
-adms = CommunicationGroup.objects.create(name="ADM's LOJAS", created_by=chefe)
+adms = CommunicationGroup.objects.create(name='ESCRITÓRIO (ADM)', created_by=chefe)
 adms.members.add(henrique, colega)
 AcessoRotinaAdm.objects.create(user=henrique, papel=AcessoRotinaAdm.GESTOR)
 

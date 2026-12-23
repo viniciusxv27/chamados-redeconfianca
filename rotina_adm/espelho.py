@@ -18,6 +18,7 @@ Desenho escolhido (o menos invasivo):
 - Quem vê: a mesma régua de ``impulso.views._metas_do_usuario`` (superuser vê
   todos; gestor do Impulso vê os dele e a equipe; os demais, só os próprios), com
   os filtros de colaborador, nome, setor e mês do Kanban.
+- Só de quem participa do Impulso: os ADM's LOJAS saíram dele em 23/12/2026.
 - Coluna (23/11/2026): "Entregue (aguardando avaliação)" — o "Aguardando Aprovação"
   do Kanban —, não mais "Concluída". Pedido: o cartão "Rotina ADM · Check-list da
   Loja Anchieta · 23/11" deve ir para "Aguardando Aprovação". No Impulso só fica
@@ -53,7 +54,9 @@ def cartoes_do_kanban(user, f=None, colaborador_id=None, limite=LIMITE):
     from .models import MarcacaoChecklist
     from .ranking import Previstos
 
-    qs = MarcacaoChecklist.objects.filter(feito_por__isnull=False)
+    # Só quem participa do Impulso (os ADM's LOJAS saíram em 23/12/2026): o check-list deles fica na Rotina ADM.
+    from impulso.utils import get_participantes_impulso
+    qs = MarcacaoChecklist.objects.filter(feito_por__in=get_participantes_impulso().order_by().values('id'))
     pessoas = _quem_ve(user)
     if pessoas is not None:
         qs = qs.filter(feito_por_id__in=pessoas)

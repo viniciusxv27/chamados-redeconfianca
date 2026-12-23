@@ -932,7 +932,8 @@ def meta_create(request):
                 colaborador = adms_lojas.filter(id=alvo_id).first()
                 if colaborador is None:
                     messages.error(request, "Para outra pessoa, a atividade só pode ser criada "
-                                            "para quem está em ADM's LOJAS.")
+                                            "para quem está em ADM's LOJAS." if adms_lojas.exists()
+                                   else 'A atividade só pode ser criada para você mesmo.')
                     return _voltar_ao_form_da_meta(request)
                 gestor = get_gestores().filter(
                     id=_int_or_none(request.POST.get('gestor_aprovador'))).first()

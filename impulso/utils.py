@@ -99,7 +99,7 @@ def ve_projetos_inteligencia(user):
 
 
 def is_impulso_member(user):
-    """Pode acessar o módulo: SUPERADMIN, ESCRITÓRIO (ADM), ADM's LOJAS ou gestor do Impulso.
+    """Pode acessar o módulo: SUPERADMIN, ESCRITÓRIO (ADM), gestor do Impulso ou quem tem o módulo liberado.
 
     SUPERADMIN aqui é o do portal — `is_superuser` **ou** a hierarquia. Só o
     flag do Django deixava de fora quem administra o portal sem ser superuser,
@@ -122,7 +122,7 @@ def get_superadmins():
 
 
 def get_colaboradores():
-    """Usuários ativos do ESCRITÓRIO (ADM) ou de ADM's LOJAS — alvos de metas/feedbacks."""
+    """Usuários ativos do ESCRITÓRIO (ADM) — alvos de metas/feedbacks."""
     return (User.objects.filter(is_active=True)
             .filter(_q_grupo('communication_groups__name', GRUPOS_ADM))
             .distinct().order_by('first_name', 'last_name'))
@@ -131,7 +131,7 @@ def get_colaboradores():
 def get_participantes_impulso():
     """Todos que entram no Impulso (a mesma regra de `is_impulso_member`), em consulta.
 
-    ESCRITÓRIO (ADM), ADM's LOJAS, gestores do Impulso, SUPERADMIN e quem
+    ESCRITÓRIO (ADM), gestores do Impulso, SUPERADMIN e quem
     recebeu o módulo individualmente.
     """
     return (User.objects.filter(is_active=True)
@@ -165,12 +165,14 @@ def get_gestores_para_quem_cria(user):
 
 
 def get_adms_lojas():
-    """Usuários ativos de ADM's LOJAS.
+    """Usuários ativos de ADM's LOJAS, enquanto o grupo participa do Impulso (desde 23/12/2026, não: lista vazia).
 
     Para eles, qualquer pessoa do Impulso cria atividade e escolhe, entre todos
     os gestores, quem aprova e avalia — as lojas não têm gestor do Impulso
     próprio, e a demanda vem do escritório inteiro.
     """
+    if GRUPO_ADM_LOJAS not in GRUPOS_ADM:
+        return User.objects.none()
     return (User.objects.filter(is_active=True)
             .filter(_q_grupo('communication_groups__name', GRUPO_ADM_LOJAS))
             .distinct().order_by('first_name', 'last_name'))

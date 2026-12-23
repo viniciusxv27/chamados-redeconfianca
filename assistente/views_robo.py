@@ -32,6 +32,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_POST
 
 from . import conhecimento as con, espelho as esp, robo_conteudos as rc, trade_marketing as tmk
 from .models import BannerConteudo, FichaConhecimento, FonteConhecimento, ItemConteudo, Novidade, RoboConteudo, VarreduraConteudo, VerificacaoFicha
@@ -82,6 +83,13 @@ def _so_superadmin(request):
         raise Http404
 
 
+def _olho(alvo, item):
+    """O olhinho do cartão (só o SUPERADMIN o vê). ``olho_avisa``: fechada pela regra, abrir pede confirmação."""
+    alvo.olho_pk, alvo.olho_aberto = item.pk, not item.restrito
+    alvo.olho_avisa = item.restrito and not (item.extra or {}).get('olho')
+    alvo.olho_por = (item.extra or {}).get('olho_por') or ''
+
+
 def novidades_para_tela(user, novidades):
     """As novidades com o texto que esta pessoa pode ver (linha de fator sai para quem não é SUPERADMIN)."""
     inteiro = con.e_superadmin(user)
@@ -99,6 +107,7 @@ def novidades_para_tela(user, novidades):
         n.imagem = reverse('assistente:novidade_imagem', args=[n.pk]) if (n.item.extra or {}).get('imagem') else ''
         n.url = reverse('assistente:novidade', args=[n.pk])
         n.selo, n.quando = n.get_tipo_display(), n.publicada_em
+        _olho(n, n.item)
         n.vigencia_inicio, n.vigencia_fim = n.item.vigencia_inicio, n.item.vigencia_fim
         saida.append(n)
     return saida
@@ -152,6 +161,7 @@ def itens_para_tela(user, itens):
         i.capa = capa_da_secao(i.secao or i.fonte_rotulo)
         i.imagem = reverse('assistente:conteudo_capa', args=[i.pk]) if (i.extra or {}).get('imagem') else ''
         i.restrita = i.restrito
+        _olho(i, i)
         i.destaque = i.secao in rc.SECOES_DESTAQUE or bool(nv and nv.destaque)
         i.quando = i.publicado_em or timezone.localtime(i.primeira_vez_em).date()
     return itens
@@ -252,7 +262,7 @@ def _itens_por_slug(qs, slugs):
     if slugs:
         # select_related(None): "robo" adiado pelo only() e seguido pelo select_related juntos dão FieldError
         for i in qs.filter(filtro).select_related(None).only(
-                'id', 'chave', 'restrito', 'publicado_em', 'vigencia_fim', 'vigente', 'substituido').order_by('pk'):
+                'id', 'chave', 'restrito', 'extra', 'publicado_em', 'vigencia_fim', 'vigente', 'substituido').order_by('pk'):
             itens.setdefault(i.chave.rsplit('/post/', 1)[-1], i)
     return itens
 
@@ -294,9 +304,12 @@ def banners_para_tela(user, tipos=None, pk=None):
     for b in banners:
         slug = _slug_da_rota(b.link)
         item = itens.get(slug)
+        liberada = bool(item) and (item.extra or {}).get('olho') == rc.OLHO_ABERTO     # o olhinho da matéria manda
         b.restrita = bool(item and item.restrito) or bool(con._RESTRITO.search(con.normalizar(
-            f'{b.titulo} {slug.replace("-", " ")}'))) or con.fala_de_proprietarios(b.titulo, slug) \
-            or con.fala_de_ic_do_dono(b.titulo, slug)
+            f'{b.titulo} {slug.replace("-", " ")}'))) or not liberada and (
+            con.fala_de_proprietarios(b.titulo, slug) or con.fala_de_ic_do_dono(b.titulo, slug))
+        if item:
+            _olho(b, item)
         if b.restrita and not inteiro:
             continue
         if pk is None and b.tipo == BannerConteudo.PRINCIPAL and _passou(slug, item):
@@ -642,6 +655,19 @@ def _pagina_do_conteudo(request, item, n, novidade=None):
 def conteudo(request, pk):
     item = get_object_or_404(itens_visiveis(request.user), pk=pk)
     return _pagina_do_conteudo(request, item, itens_para_tela(request.user, [item])[0])
+
+
+@login_required
+@require_POST
+def conteudo_olho(request, pk):
+    """Abre a matéria para todos ou fecha (só o SUPERADMIN vê e mexe)."""
+    _so_superadmin(request)
+    aberto = request.POST.get('aberto') == '1'
+    if rc.mudar_olho(pk, aberto, request.user) is None:
+        raise Http404
+    from vendas import ofertas
+    ofertas.esquecer()                       # a matéria sai (ou volta) já nas ofertas do Painel
+    return JsonResponse({'aberto': aberto})
 
 
 @login_required

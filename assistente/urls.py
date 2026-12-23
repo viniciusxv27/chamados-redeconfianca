@@ -44,6 +44,7 @@ urlpatterns = [
     path('novidades/<int:pk>/imagem/', vr.novidade_imagem, name='novidade_imagem'),
     path('novidades/banner/<int:pk>/imagem/', vr.novidade_banner, name='novidade_banner'),
     path('novidades/conteudo/<int:pk>/', vr.conteudo, name='conteudo'),
+    path('novidades/conteudo/<int:pk>/olho/', vr.conteudo_olho, name='conteudo_olho'),
     path('novidades/conteudo/<int:pk>/capa/', vr.conteudo_capa, name='conteudo_capa'),
     path('novidades/conteudo/<int:pk>/midia/<str:sha>/', vr.conteudo_midia, name='conteudo_midia'),
     path('novidades/conteudo/<int:pk>/arquivo/<str:sha>/', vr.conteudo_arquivo, name='conteudo_arquivo'),

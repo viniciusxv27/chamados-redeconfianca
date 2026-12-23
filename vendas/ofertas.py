@@ -67,6 +67,16 @@ def _ler(ref):
     return {p: sorted(x, key=lambda o: o['ordem'])[:MAXIMO] for p, x in saida.items()}
 
 
+def _chave(ref):
+    return f'vendas:ofertas:1:{ref.isoformat()}'
+
+
+def esquecer():
+    """Uma matéria mudou de visibilidade: as ofertas guardadas de ontem, hoje e amanhã são relidas."""
+    hoje = date.today()
+    cache.delete_many([_chave(hoje + timedelta(days=n)) for n in (-1, 0, 1)])
+
+
 def por_pilar(ref):
     """{pilar: [{id, titulo, resumo, ate}]} vigentes no dia ``ref``."""
-    return cache.get_or_set(f'vendas:ofertas:1:{ref.isoformat()}', lambda: _ler(ref), 900)
+    return cache.get_or_set(_chave(ref), lambda: _ler(ref), 900)

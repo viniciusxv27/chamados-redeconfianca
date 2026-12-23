@@ -460,6 +460,7 @@ class AcompanhamentoFibra(models.Model):
                                        verbose_name='Reinput vinculado à mão')
     resultado = models.CharField(max_length=12, choices=RESULTADOS, default=PENDENTE, db_index=True)
     atualizado_em = models.DateTimeField(auto_now=True)
+    # Sem uso desde 23/12/2026 (a parcial das 18h não lista mais venda por venda; ver ParcialFibras).
     # Aviso no WhatsApp (21/12/2026, aviso_acompanhamento.py): o último status avisado no grupo ('' = ainda não avisou
     # a entrada). db_default porque outros servidores com o código anterior inserem sem a coluna.
     status_avisado = models.CharField('Último status avisado no WhatsApp', max_length=30, blank=True, default='',
@@ -492,3 +493,23 @@ class ContatoRecuperacao(models.Model):
 
     class Meta:
         ordering = ['-quando']
+
+
+class ParcialFibras(models.Model):
+    """A agenda de instalação de um dia, guardada para a parcial das 18h (aviso_acompanhamento.py, 23/12/2026).
+
+    Quando a venda é reagendada a data antiga some do cadastro; sem esta lista não dá para dizer no dia seguinte o que
+    aconteceu com as que estavam agendadas.
+    """
+    dia = models.DateField(unique=True)
+    agendadas = models.JSONField(default=list, blank=True, help_text='Ids das vendas agendadas para o dia.')
+    contas = models.JSONField(default=dict, blank=True, help_text='Os números da parcial mandada neste dia.')
+    enviada_em = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-dia']
+        verbose_name = 'Parcial diária das fibras'
+        verbose_name_plural = 'Parciais diárias das fibras'
+
+    def __str__(self):
+        return f'{self.dia:%d/%m/%Y}: {len(self.agendadas)} agendada(s)'
