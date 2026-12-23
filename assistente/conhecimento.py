@@ -33,7 +33,7 @@ remuneração e coisas relacionados ao extrato, só superadmin podem perguntar".
   só do dado que falta), sem linha de fonte e sem página.
 """
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
 
 from django.db import transaction
@@ -304,6 +304,23 @@ def _so_com_fator(trecho):
     return _tabela_do_book(trecho) or e_restrito_do_robo(trecho.fonte)
 
 
+def _sem_repetido(achados):
+    """O mesmo anexo está em mais de uma POP, às vezes em duas edições: igual, ou quase igual com o mesmo nome, conta uma vez."""
+    vistos, por_nome, saida = set(), defaultdict(list), []
+    for achado in achados:
+        t = achado[1]
+        if t.texto in vistos:
+            continue
+        vistos.add(t.texto)
+        if '/arquivo/' in t.fonte.caminho:
+            palavras, irmaos = set(normalizar(t.texto).split()), por_nome[t.fonte.titulo.lower()]
+            if any(f != t.fonte_id and len(palavras & p) >= 0.8 * len(palavras | p) for f, p in irmaos):
+                continue
+            irmaos.append((t.fonte_id, palavras))
+        saida.append(achado)
+    return saida
+
+
 def buscar_trechos(pergunta, limite=MAX_TRECHOS, por_documento=POR_DOCUMENTO, fonte=None, com_fatores=True, tipos=None):
     """Os trechos que respondem, do melhor para o pior. Página do Book que tem tabela em imagem leva a tabela junto.
 
@@ -312,14 +329,15 @@ def buscar_trechos(pergunta, limite=MAX_TRECHOS, por_documento=POR_DOCUMENTO, fo
     """
     indice = indice_do_acervo()
     if fonte:
-        aceita = lambda t: t.fonte_id == fonte.pk  # noqa: E731
+        anexos = f'{fonte.caminho}/arquivo/'                # a POP leva junto os anexos dela
+        aceita = lambda t: t.fonte_id == fonte.pk or t.fonte.caminho.startswith(anexos)  # noqa: E731
     elif tipos:
         aceita = lambda t: t.fonte.tipo in tipos and (com_fatores or not _so_com_fator(t))  # noqa: E731
     elif not com_fatores:
         aceita = lambda t: not _so_com_fator(t)  # noqa: E731
     else:
         aceita = None
-    achados = o_do_ano_primeiro(pergunta, indice.buscar(pergunta, 200, aceita=aceita))
+    achados = _sem_repetido(o_do_ano_primeiro(pergunta, indice.buscar(pergunta, 200, aceita=aceita)))
     trechos = no_maximo_por_grupo(achados, lambda t: t.fonte_id, limite if fonte else por_documento, limite)
     if fonte:
         return trechos
@@ -623,9 +641,13 @@ def ler_documento(user, documento='', pagina=None, parte=None, busca=''):
         return {'erro': 'A leitura por página não existe mais: abra o documento pelo nome e use a busca dentro dele.'}
     inteiro = e_superadmin(user)
     if not str(documento or '').strip():
+        visiveis = [d for d in documentos_visiveis() if inteiro or not e_restrito_do_robo(d)]
+        # as POPs têm centenas de anexos: aqui vai a conta, e a lista vem ao abrir a POP
+        anexos = Counter(d.caminho.split('/arquivo/')[0] for d in visiveis if '/arquivo/' in d.caminho)
         return {'documentos': [{'id': d.pk, 'titulo': d.titulo, 'tipo': d.get_tipo_display(), 'edicao': d.edicao or None,
                                 'partes': d.n, 'link': reverse('assistente:conhecimento_documento', args=[d.pk])}
-                               for d in documentos_visiveis() if inteiro or not e_restrito_do_robo(d)]}
+                               | ({'anexos': anexos[d.caminho]} if anexos[d.caminho] else {})
+                               for d in visiveis if '/arquivo/' not in d.caminho]}
     fonte = achar_documento(documento, sem_book=True)
     if not fonte:
         return {'erro': f'Não achei o documento "{documento}". Veja a lista chamando sem documento.'}
@@ -649,6 +671,11 @@ def ler_documento(user, documento='', pagina=None, parte=None, busca=''):
              'texto': saida}
     if fonte.observacao:
         dados['observacao'] = fonte.observacao
+    anexos = [f'{d.pk} · {d.titulo} · {d.n} partes'
+              for d in documentos_visiveis().filter(caminho__startswith=f'{fonte.caminho}/arquivo/')]
+    if anexos:
+        dados['anexos'] = anexos
+        dados['sobre_os_anexos'] = 'O texto de cada anexo está no documento dele: abra pelo id.'
     if ate < len(todas):
         dados['continua'] = f'Chame de novo com parte={ate + 1} para ler o resto.'
     return dados
@@ -656,5 +683,6 @@ def ler_documento(user, documento='', pagina=None, parte=None, busca=''):
 
 def _parte(trecho, inteiro=False):
     texto = texto_limpo(trecho.texto)
-    return {'onde': trecho.referencia or trecho.titulo, 'link': link_do_trecho(trecho),
+    onde = trecho.titulo if '/arquivo/' in trecho.fonte.caminho else trecho.referencia or trecho.titulo
+    return {'onde': onde, 'link': link_do_trecho(trecho),
             'texto': texto if inteiro else _sem_fatores(texto, elegibilidade=True)}

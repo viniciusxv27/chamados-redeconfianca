@@ -135,14 +135,14 @@ def html(ids):
 
 class Portal:
     def __init__(self):
-        self.ids, self.baixados, self.quebrado = list(NOMES), [], set()
+        self.ids, self.baixados, self.quebrado, self.pops = list(NOMES), [], set(), []
 
     def materias(self):
         base = {'resumo': '', 'vigente': '1', 'vigencia': '', 'data_publicacao': '2025-09-11'}
         return [base | {'id': 1, 'slug': SLUG, 'titulo': 'Manuais operacionais', 'conteudo': html(self.ids),
                         'categoria': {'slug': 'saiba', 'descricao': 'Saiba +'}},
                 base | {'id': 2, 'slug': 'outra', 'titulo': 'Outra', 'conteudo': html(list(NOMES)),
-                        'categoria': {'slug': 'movel', 'descricao': 'Movel'}}]
+                        'categoria': {'slug': 'movel', 'descricao': 'Movel'}}] + self.pops
 
     def post(self, url, data=None, json=None, **kw):
         if url.endswith('login.php'):
@@ -154,7 +154,7 @@ class Portal:
             return Resp(200, {'data': {'categorias': {'data': []}}})
         if 'query Materia' in q:
             return Resp(200, {'data': {'noticias': {'data': [m for m in self.materias() if m['slug'] == v['slug']]}}})
-        return Resp(200, {'data': {'noticias': {'per_page': 50, 'total': 2,
+        return Resp(200, {'data': {'noticias': {'per_page': 50, 'total': 2 + len(self.pops),
                                                 'data': self.materias() if v['page'] == 1 else []}}})
 
     def get(self, url, headers=None, **kw):
@@ -223,6 +223,14 @@ nomes = [x['fonte'] for x in con.consultar(chefe, 'qual a altura do balcao de at
 t('o manual atual vem antes do de ano anterior', nomes[:1] == ['Manual B'] and any('2013' in x for x in nomes), nomes)
 nomes = [x['fonte'] for x in con.consultar(chefe, 'altura do balcao de atendimento no manual de 2013')['acervo']]
 t('quem pede o ano recebe o daquele ano', nomes[:1] == ['Manuais arquitetonicos dos anos anteriores 2013'], nomes)
+obra = FonteConhecimento(titulo='Manual Arquitetônico Teste', caminho='x/arquivo/1')
+t('manual de obra pesa menos que o de atendimento, e o de ano anterior menos ainda',
+  man.peso_do_manual(FonteConhecimento(titulo='Manual de PDV', caminho='x/arquivo/2')) == 1 > man.peso_do_manual(obra)
+  > man.peso_do_manual(FonteConhecimento(titulo='Manuais arquitetônicos dos anos anteriores 2018', caminho='x/arquivo/3')))
+achados = [(1.0, mock.Mock(fonte=FonteConhecimento(titulo='POP Fibra', caminho='x'))), (0.8, mock.Mock(fonte=obra))]
+t('e volta ao peso cheio quando a pergunta é da obra ou do modelo da loja',
+  [a[1].fonte.titulo for a in man.o_do_ano_primeiro('fachada da loja platinum', achados)][0] == 'Manual Arquitetônico Teste'
+  and [a[1].fonte.titulo for a in man.o_do_ano_primeiro('quer instalar a fibra', achados)][0] == 'POP Fibra')
 ARQ.update(originais)
 
 print('\n== Leituras seguintes')
@@ -287,6 +295,107 @@ item.save()
 rc._publicar(item)
 t('matéria fora do ar tira os manuais da busca', not FonteConhecimento.objects.filter(
     caminho__contains='/arquivo/', ativa=True).exists())
+
+print('\n== As POPs: todos os anexos, não só os 5 primeiros')
+
+
+def em_zip(arquivos):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z:
+        for nome, dados in arquivos.items():
+            z.writestr(nome, dados)
+    return b.getvalue()
+
+
+def planilha(linhas):
+    import openpyxl
+    livro, b = openpyxl.Workbook(), io.BytesIO()
+    for linha in linhas:
+        livro.active.append(linha)
+    livro.save(b)
+    return b.getvalue()
+
+
+A, W = 'http://schemas.openxmlformats.org/drawingml/2006/main', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+slide = f'<p xmlns="x" xmlns:a="{A}"><a:p><a:r><a:t>%s</a:t></a:r></a:p></p>'
+ARQ.update({str(n): pdf('Capa', f'Passo do anexo{n} no sistema zebra{n}') for n in range(201, 208)})
+ARQ['208'] = planilha([['Loja', 'Tarifa'], ['Exemplo', 'girafa quarenta reais']])
+ARQ['209'] = em_zip({'ppt/slides/slide1.xml': slide % 'Abertura', 'ppt/slides/slide2.xml': slide % 'Tela do hipopotamo'})
+ARQ['210'] = em_zip({'word/document.xml': f'<w:document xmlns:w="{W}"><w:body><w:p><w:r><w:t>Termo do rinoceronte assinado'
+                                          '</w:t></w:r></w:p></w:body></w:document>'})
+ARQ['211'] = em_zip({'Manual do portal.pdf': pdf('Capa', 'Portal do tamandua na segunda folha')})
+icone = io.BytesIO()
+Image.new('RGB', (8, 8)).save(icone, 'PNG')
+ARQ['212'], ARQ['213'] = icone.getvalue(), b'\xd0\xcf\x11\xe0 planilha antiga'
+ARQ['214'] = pdf('Capa', 'POP velha: a multa do pinguim era de dez reais. Tarifa girafa antiga')
+ARQ['215'] = em_zip({'Formulario A.pdf': pdf('Formulario da foca'), 'Formulario B.pdf': pdf('Formulario da lontra')})
+ARQ['216'] = ARQ['201']
+PASSO = 'Para dar entrada no estoque do elefante abra a transacao, confira a nota, informe o deposito e grave o documento '
+ARQ['218'], ARQ['219'] = pdf(PASSO + 'v1'), pdf(PASSO + 'v2')
+ARQ['220'] = pdf('No aquario a entrada do elefante e pela porta lateral, com o gerente presente')
+ARQ['217'] = pdf('Regra do pinguim com CPF 123.456.789-09 ou 12345678909 e pedido 12345678900 na tela')
+IDS_POP = [str(n) for n in range(201, 214)]
+corpo = '<p>Consulte a POP da girafa.</p>' + ''.join(f'<p><a href="{U}{i}">Anexo numero {i}</a></p>' for i in IDS_POP)
+# como nas páginas reais: resto vazio de link para a versão antiga (vem primeiro) e nome partido em dois links
+corpo = (f'<p><a href="{U}214"></a><span>Consulte online.</span></p>' + corpo
+         + f'<p><a href="{U}215">Formularios</a></p><p><a href="{U}217">R</a><a href="{U}217">egularizacao de Nota</a></p>')
+base = {'resumo': '', 'vigente': '1', 'vigencia': '', 'data_publicacao': '2025-09-11'}
+portal.pops = [base | {'id': 3, 'slug': 'pop-zoologico', 'titulo': 'POP - Zoologico', 'conteudo': corpo,
+                       'categoria': {'slug': 'pop', 'descricao': 'POP'}},
+               base | {'id': 4, 'slug': 'pop-fechada', 'titulo': 'POP - Fechada',
+                       'conteudo': '<p>Favor nao baixar o material, apenas consultar no portal. Não faça download.</p>' + corpo,
+                       'categoria': {'slug': 'pop', 'descricao': 'POP'}}]
+v = ler()
+pop = ItemConteudo.objects.select_related('fonte_conhecimento').get(chave__endswith='pop-zoologico')
+d = docs(pop)
+t('a seção é POP', pop.secao == 'POP', pop.secao)
+t('os 13 anexos com texto viraram documento', sorted(d) == IDS_POP[:11] + ['215', '217'], (sorted(d), v.detalhe))
+t('link vazio, que ninguém vê na página, não entra (era a versão antiga)', '214' not in d and 'multa do pinguim' not in
+  ' '.join(TrechoConhecimento.objects.filter(fonte__ativa=True).values_list('texto', flat=True)))
+t('nome partido em dois links fica inteiro', d['217'].titulo == 'Regularizacao de Nota', d['217'].titulo)
+guardado = d['217'].trechos.get().texto
+t('CPF que aparece no anexo não é guardado', '123.456' not in guardado and '12345678909' not in guardado and 'pedido 12345678900' in guardado, guardado)
+t('zip com vários PDFs: todos são lidos', 'foca' in str(list(d['215'].trechos.values_list('texto', flat=True)))
+  and 'lontra' in str(list(d['215'].trechos.values_list('texto', flat=True))), list(d['215'].trechos.values_list('texto', flat=True)))
+t('o ícone não vira documento nem falta', '212' not in d and 'numero 212' not in v.detalhe, v.detalhe)
+t('a planilha antiga, que não abre, é avisada', 'Anexo numero 213' in v.detalhe and 'POP - Zoologico' in v.detalhe, v.detalhe)
+
+
+def achado(quem, pergunta):
+    r = con.consultar(quem, pergunta)
+    return ((r.get('acervo') or r.get('conteudos_vivo') or [{}])[0])
+
+
+for pergunta, nome, onde in (('como faz no sistema zebra207?', '207', 'páginas 1 a 2'), ('qual a tarifa girafa?', '208', 'parte 1'),
+                             ('tela do hipopotamo', '209', 'slides 1 a 2'), ('termo do rinoceronte', '210', 'parte 1'),
+                             ('portal do tamandua', '211', 'páginas 1 a 2')):
+    x = achado(consultor, pergunta)
+    t(f'acha no anexo: {pergunta}', x.get('fonte') == f'Anexo numero {nome}' and x['onde'] == onde
+      and 'POP - Zoologico' in x['edicao'], x)
+texto_pai = ' '.join(pop.fonte_conhecimento.trechos.values_list('texto', flat=True))
+t('o documento da POP não repete os anexos', 'POP da girafa' in texto_pai and 'zebra201' not in texto_pai, texto_pai[:200])
+fechada = ItemConteudo.objects.get(chave__endswith='pop-fechada')
+t('a que pede para não baixar continua só com título e link', fechada.so_metadados and not man._todos(fechada).exists(),
+  fechada.so_metadados)
+
+aberto = con.ler_documento(chefe, 'POP - Zoologico')
+t('abrir a POP lista os anexos dela', len(aberto.get('anexos') or []) == 13 and 'Anexo numero 201' in str(aberto['anexos']), aberto)
+dentro = con.ler_documento(chefe, 'POP - Zoologico', busca='hipopotamo')
+t('procurar dentro da POP procura nos anexos', 'Anexo numero 209' in str(dentro['texto']), dentro)
+lista = con.ler_documento(chefe)['documentos']
+t('a lista geral traz a POP, com a conta dos anexos, e não um por um', not [x for x in lista if 'Anexo numero' in x['titulo']]
+  and [x['anexos'] for x in lista if x['titulo'] == 'POP - Zoologico'] == [13], [x['titulo'] for x in lista])
+pops = {k: f.pk for k, f in d.items()}
+ler()
+portal.pops.append(base | {'id': 5, 'slug': 'pop-aquario', 'titulo': 'POP - Aquario', 'categoria': {'slug': 'pop', 'descricao': 'POP'},
+                           'conteudo': f'<p><a href="{U}216">Anexo do aquario</a></p>'
+                           + ''.join(f'<p><a href="{U}{i}">Entrada do elefante</a></p>' for i in ('218', '219', '220'))})
+ler()
+achou = [x['trecho'] for x in con.consultar(chefe, 'passo do sistema zebra201')['acervo'] if 'zebra201' in x['trecho']]
+t('o mesmo arquivo em duas POPs não ocupa a resposta duas vezes', len(achou) == 1, achou)
+achou = [x['trecho'] for x in con.consultar(chefe, 'como dar entrada do elefante no estoque')['acervo'] if x['fonte'] == 'Entrada do elefante']
+t('duas cópias quase iguais com o mesmo nome contam uma vez, e a diferente continua', len(achou) == 2 and 'aquario' in str(achou), achou)
+t('a leitura seguinte não refaz os anexos', {k: f.pk for k, f in docs(pop).items()} == pops)
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

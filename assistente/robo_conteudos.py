@@ -514,8 +514,7 @@ def _ler_vivo(r, v, http, hoje, forcar=False, tudo=False):
         v.lidos += 1
         v.novos += estado == 'novo'
         v.alterados += estado == 'alterado'
-        if slug in manuais.MATERIAS:
-            _ler_manuais(leitor, r, v, d['chave'])
+        _ler_manuais(leitor, r, v, d['chave'])
         return True
 
     for n, (_p, _t, slug) in enumerate(a_ler, 1):
@@ -541,16 +540,16 @@ def _ler_vivo(r, v, http, hoje, forcar=False, tudo=False):
 
 
 def _ler_manuais(leitor, r, v, chave):
-    """Os PDFs de uma página de manuais, cada um no seu documento (assistente/manuais.py)."""
+    """Os anexos de uma POP ou página de manuais, cada um no seu documento (assistente/manuais.py)."""
     item = r.itens.select_related('robo').get(chave=chave)
     if not manuais.e_de_manuais(item):
         return
     feito = manuais.ler(item, baixar=lambda url, destino: leitor.baixar(url, destino, manuais.MAX_MANUAL),
                         avisar=lambda texto: _progresso(v, texto))
     if feito['lidos']:
-        v.detalhe += f' {feito["lidos"]} manual(is) lido(s) por inteiro.'
+        v.detalhe += f' {item.titulo[:80]}: {feito["lidos"]} anexo(s) lido(s) por inteiro.'
     if feito['faltaram']:
-        v.detalhe += f' Manual que não veio: {", ".join(feito["faltaram"])[:400]}.'
+        v.detalhe += f' {item.titulo[:80]}, anexo que não deu para ler: {", ".join(feito["faltaram"])[:400]}.'
     _publicar(item)
 
 
