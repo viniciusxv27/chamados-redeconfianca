@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from fibras.models import Fibra, FibraStatusHistory
 
-from .models import TratativaFibra
+from .models import ObservacaoFibra, TratativaFibra
 from .permissoes import normalizar_loja
 
 DATA, QUANDO, DINHEIRO = 'DD/MM/YYYY', 'DD/MM/YYYY HH:MM', 'R$ #,##0.00'
@@ -28,7 +28,7 @@ COLUNAS = [
     ('Retorno da Ilha', 46, None),
     ('Suporte aberto', 18, None), ('Suportes (total)', 11, None), ('Último suporte', 18, None),
     ('Situação do último suporte', 20, None), ('O que foi pedido', 46, None), ('Aberto por', 26, None),
-    ('Aberto em', 17, QUANDO), ('Atualizado em', 17, QUANDO),
+    ('Aberto em', 17, QUANDO), ('Atualizado em', 17, QUANDO), ('Observações', 60, None),
 ]
 
 
@@ -52,6 +52,10 @@ def _linhas(fibras):
     for t in (TratativaFibra.objects.filter(fibra_id__in=ids).select_related('chat', 'aberto_por')
               .order_by('-criado_em', '-id')):
         suportes.setdefault(t.fibra_id, []).append(t)
+    observacoes = {}
+    for o in ObservacaoFibra.objects.filter(fibra_id__in=ids).select_related('autor'):
+        quem = (o.autor.get_full_name() if o.autor else '') or '—'
+        observacoes.setdefault(o.fibra_id, []).append(f'{_hora(o.criado_em):%d/%m/%Y %H:%M} · {quem}: {o.texto}')
     carteiras = _carteira_por_loja()
 
     for f in fibras:
@@ -71,6 +75,7 @@ def _linhas(fibras):
             ultimo.descricao if ultimo else None,
             (ultimo.aberto_por.get_full_name() if ultimo.aberto_por else None) if ultimo else None,
             _hora(ultimo.criado_em) if ultimo else None, _hora(f.last_synced_at),
+            '\n'.join(observacoes.get(f.id, []))[:32000] or None,  # o Excel aceita 32.767 letras na célula
         ]
 
 

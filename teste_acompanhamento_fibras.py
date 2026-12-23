@@ -413,10 +413,43 @@ t('passa do limite da coluna (60) e não faz consulta por venda', total_80 == le
 for f in extras:
     f.delete()
 
+print('\n== OBSERVAÇÃO NA FICHA ==')
+from acompanhamento_fibras.models import ObservacaoFibra
+fa = fibra('5501', 'CARAPICUIBA', 'agendado')
+fb = fibra('5502', 'GLORIA', 'agendado')
+u_obs = f'/acompanhamento-fibras/{fa.id}/observacao/'
+j = c.get(f'/acompanhamento-fibras/{fa.id}/').json()
+t('ficha sem observação vem com a lista vazia', j.get('observacoes') == [], j.get('observacoes'))
+r = c.post(u_obs, {'texto': '  Cliente pediu técnico\nsó no sábado <b>x</b> '})
+j = r.json()
+t('gerente salva a observação', r.status_code == 200 and j['ok'] and len(j['observacoes']) == 1, j)
+o = ObservacaoFibra.objects.get(fibra=fa)
+t('guarda o texto, quem escreveu e quando', o.texto == 'Cliente pediu técnico\nsó no sábado <b>x</b>' and o.autor == gerente and o.criado_em, o.texto)
+j = cs.get(f'/acompanhamento-fibras/{fa.id}/').json()
+t('quem abre a ficha vê o texto, o autor e a hora', j['observacoes'][0]['texto'] == o.texto
+  and j['observacoes'][0]['por'] == gerente.get_full_name() and len(j['observacoes'][0]['quando']) == 16, j['observacoes'])
+cs.post(u_obs, {'texto': 'Remarcado'})
+j = c.get(f'/acompanhamento-fibras/{fa.id}/').json()
+t('a segunda não apaga a primeira, e a mais nova vem em cima', [x['texto'] for x in j['observacoes']] == ['Remarcado', o.texto], j['observacoes'])
+r = c.post(u_obs, {'texto': '   '})
+t('em branco não salva e diz por quê', r.status_code == 400 and not r.json()['ok'] and r.json()['erro'] and ObservacaoFibra.objects.count() == 2, r.content)
+r = c.post(u_obs, {'texto': 'x' * 2001})
+t('acima do limite avisa em vez de cortar calado', r.status_code == 400 and '2.000' in r.json()['erro'] and ObservacaoFibra.objects.count() == 2, r.content)
+t('venda de outra loja: 404', c.post(f'/acompanhamento-fibras/{fb.id}/observacao/', {'texto': 'oi'}).status_code == 404
+  and not ObservacaoFibra.objects.filter(fibra=fb).exists())
+t('sem login não salva', Client().post(u_obs, {'texto': 'oi'}).status_code in (302, 403) and ObservacaoFibra.objects.count() == 2)
+t('só por POST', c.get(u_obs).status_code == 405)
+html = cs.get('/acompanhamento-fibras/').content.decode()
+t('a tela tem o campo e o endereço para salvar', 'af-obs-texto' in html and '/acompanhamento-fibras/0/observacao/' in html)
+l = next(x for x in planilha(cs)[2] if x['Nº da venda'] == '5501')
+t('o Excel leva as observações com autor', 'Remarcado' in (l.get('Observações') or '') and gerente.get_full_name() in l['Observações']
+  and o.texto in l['Observações'], l.get('Observações'))
+
 print('\n== BLOQUEAR ==')
 cs.post('/acompanhamento-fibras/liberacao/', {'liberar': '0'})
 t('bloqueado, gerente sai na hora', not pode_ver(gerente) and c.get('/acompanhamento-fibras/').status_code == 302)
 t('e não exporta mais', c.get('/acompanhamento-fibras/exportar/').status_code == 302)
+t('nem salva observação', c.post(u_obs, {'texto': 'oi'}).status_code == 403 and ObservacaoFibra.objects.count() == 2)
 
 print(f'\n{ok} OK / {fail} falhas')
 sys.exit(1 if fail else 0)

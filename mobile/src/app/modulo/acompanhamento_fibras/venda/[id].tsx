@@ -11,7 +11,7 @@ import { TelaModulo } from '@/components/modulos/comum';
 import { corDoStatus, Dado, Faixa, irParaChat, Secao } from '@/components/modulos/acompanhamento_fibras/pecas';
 import { Botao, Campo, Cartao, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { useFichaFibra, useTratarFibra } from '@/hooks/modulos/acompanhamento_fibras';
+import { useFichaFibra, useObservarFibra, useTratarFibra } from '@/hooks/modulos/acompanhamento_fibras';
 import { mensagemDoErro } from '@/services/api';
 
 export default function FichaFibra() {
@@ -19,6 +19,8 @@ export default function FichaFibra() {
   const pk = Number(id) || 0;
   const ficha = useFichaFibra(pk);
   const tratar = useTratarFibra(pk);
+  const observar = useObservarFibra(pk);
+  const [observacao, setObservacao] = useState('');
   const [tratando, setTratando] = useState(false);
   const [descricao, setDescricao] = useState('');
   const d = ficha.data;
@@ -34,6 +36,13 @@ export default function FichaFibra() {
         Alert.alert(r.ja_aberto ? 'Já tem suporte aberto' : 'Suporte aberto', r.mensagem + (r.posicao ? ` Posição na fila: ${r.posicao}.` : ''), botoes);
       },
       onError: (e) => Alert.alert('Não deu certo', mensagemDoErro(e)),
+    });
+  }
+
+  function salvarObservacao() {
+    observar.mutate(observacao.trim(), {
+      onSuccess: () => setObservacao(''),
+      onError: (e) => Alert.alert('Não deu para salvar', mensagemDoErro(e)),
     });
   }
 
@@ -101,6 +110,21 @@ export default function FichaFibra() {
             {f.motivo ? <Dado rotulo="Motivo" valor={f.motivo} /> : null}
             <Dado rotulo="Retorno da Ilha" valor={f.retorno} />
             <Dado rotulo="Atualizado em" valor={f.atualizado} />
+          </Secao>
+
+          <Secao titulo="Observações">
+            <View style={{ gap: 10, paddingVertical: 8 }}>
+              <Campo value={observacao} onChangeText={setObservacao} multiline maxLength={2000} placeholder="Escreva uma observação sobre esta venda…" />
+              <Botao titulo="Salvar observação" icone="checkmark" carregando={observar.isPending} desativado={!observacao.trim()} onPress={salvarObservacao} />
+            </View>
+            {(d.observacoes ?? []).map((o, i) => (
+              <View key={`${o.quando}-${i}`} style={{ paddingVertical: 8, gap: 2 }}>
+                <Texto variante="legenda" tom="fraco">
+                  {[o.por, o.quando].filter(Boolean).join(' · ')}
+                </Texto>
+                <Texto variante="corpo">{o.texto}</Texto>
+              </View>
+            ))}
           </Secao>
 
           {d.tratativas.length ? (

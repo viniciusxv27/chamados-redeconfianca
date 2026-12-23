@@ -95,7 +95,11 @@ export type FichaFibra = {
   };
   historico: { de: string; para: string; para_chave: string; retorno: string; quando: string }[];
   tratativas: { protocolo: string; status: string; aberto: boolean; chat_id: number | null; por: string; quando: string; descricao: string }[];
+  /** Da mais nova para a mais antiga. */
+  observacoes?: ObservacaoFibra[];
 };
+
+export type ObservacaoFibra = { texto: string; por: string; quando: string };
 
 export type RespostaTratar = { ok: boolean; ja_aberto: boolean; chat_id: number | null; protocolo: string | null; posicao: number | null; mensagem: string };
 
@@ -129,6 +133,8 @@ export const acompanhamentoFibras = {
   liberar: (liberar: boolean) => api.post<{ ok: boolean; liberado: boolean; mensagem: string }>(`${BASE}/liberacao/`, { liberar }).then((r) => r.data),
   ficha: (id: number) => api.get<FichaFibra>(`${BASE}/${id}/`).then((r) => r.data),
   tratar: (id: number, descricao: string) => api.post<RespostaTratar>(`${BASE}/${id}/tratar/`, { descricao }).then((r) => r.data),
+  observar: (id: number, texto: string) =>
+    api.post<{ ok: boolean; mensagem: string; observacoes: ObservacaoFibra[] }>(`${BASE}/${id}/observacao/`, { texto }).then((r) => r.data),
   chat: (id: number, chatId: number) => api.get<ChatSuporte>(`${BASE}/${id}/chat/${chatId}/`).then((r) => r.data),
   enviar: (id: number, chatId: number, texto: string) => api.post<ChatSuporte>(`${BASE}/${id}/chat/${chatId}/`, { texto }).then((r) => r.data),
 };

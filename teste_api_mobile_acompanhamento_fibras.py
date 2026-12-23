@@ -244,6 +244,14 @@ try:
         t('ficha de outra loja: 404', cger.get(f'{M}/{f4.id}/').status_code == 404)
         t('SUPERADMIN abre qualquer ficha', cchefe.get(f'{M}/{f4.id}/').status_code == 200)
 
+        print('\n== OBSERVAÇÃO ==')
+        r = cger.post(f'{M}/{f1.id}/observacao/', {'texto': 'ZZACF só no sábado'}, content_type='application/json')
+        t('salva pelo app e devolve a lista', r.status_code == 200 and r.json()['observacoes'][0]['texto'] == 'ZZACF só no sábado', r.content)
+        t('a ficha do app traz a observação', cger.get(f'{M}/{f1.id}/').json()['observacoes'][0]['texto'] == 'ZZACF só no sábado')
+        r = cger.post(f'{M}/{f1.id}/observacao/', {'texto': ' '}, content_type='application/json')
+        t('em branco: 400 com o motivo', r.status_code == 400 and r.json().get('erro'), r.content)
+        t('venda de outra loja: 404', cger.post(f'{M}/{f4.id}/observacao/', {'texto': 'x'}, content_type='application/json').status_code == 404)
+
         print('\n== TRATAR FIBRA ==')
         r = cger.post(f'{M}/{f1.id}/tratar/', {'descricao': 'ZZACF cliente pediu reagendamento'}, content_type='application/json')
         j = r.json()

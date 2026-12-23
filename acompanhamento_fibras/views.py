@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from fibras.models import Fibra
 
-from .models import ConfiguracaoAcompanhamento, TratativaFibra
+from .models import ConfiguracaoAcompanhamento, ObservacaoFibra, TratativaFibra
 from .permissoes import (carteiras_do_coordenador, e_consultor, e_gerente, fibras_do_usuario, is_superadmin,
                          limpar_cache, pdvs_da_loja, pdvs_do_usuario, pode_ver, ve_a_rede)
 
@@ -428,6 +428,12 @@ def _quando(dt):
     return timezone.localtime(dt).strftime('%d/%m/%Y %H:%M') if dt else ''
 
 
+def _observacoes(fibra):
+    """As anotações da loja nesta venda, da mais nova para a mais antiga."""
+    return [{'texto': o.texto, 'por': o.autor.get_full_name() if o.autor else '', 'quando': _quando(o.criado_em)}
+            for o in fibra.observacoes_acompanhamento.select_related('autor')]
+
+
 @_exige_acesso
 def ficha(request, pk):
     """Os detalhes da venda, em JSON, para o painel que abre ao clicar no cartão."""
@@ -470,7 +476,24 @@ def ficha(request, pk):
         'sla': fibra.sla_agenda,
         'motivo': fibra.motivo_planilha,
         'atualizado': _quando(fibra.last_synced_at),
-    }, 'historico': historico, 'tratativas': tratativas})
+    }, 'historico': historico, 'tratativas': tratativas, 'observacoes': _observacoes(fibra)})
+
+
+@_exige_acesso
+@require_POST
+def observacao(request, pk):
+    """Salva uma observação na ficha: quem enxerga a venda pode anotar. Devolve a lista já com a nova."""
+    fibra = get_object_or_404(fibras_do_usuario(request.user), pk=pk)
+    texto = (request.POST.get('texto') or '').replace('\r\n', '\n').strip()
+    erro = ''
+    if not texto:
+        erro = 'Escreva a observação antes de salvar.'
+    elif len(texto) > ObservacaoFibra.LIMITE:
+        erro = f'A observação passou do limite de 2.000 letras (tem {len(texto)}).'
+    if erro:
+        return JsonResponse({'ok': False, 'erro': erro}, status=400)
+    ObservacaoFibra.objects.create(fibra=fibra, autor=request.user, texto=texto)
+    return JsonResponse({'ok': True, 'mensagem': 'Observação salva.', 'observacoes': _observacoes(fibra)})
 
 
 def _categoria_suporte_fixa():

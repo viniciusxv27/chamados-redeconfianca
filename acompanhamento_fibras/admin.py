@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ConfiguracaoAcompanhamento, TratativaFibra
+from .models import ConfiguracaoAcompanhamento, ObservacaoFibra, TratativaFibra
 
 
 @admin.register(ConfiguracaoAcompanhamento)
@@ -12,3 +12,9 @@ class ConfiguracaoAcompanhamentoAdmin(admin.ModelAdmin):
 class TratativaFibraAdmin(admin.ModelAdmin):
     list_display = ('fibra', 'chat', 'aberto_por', 'criado_em')
     raw_id_fields = ('fibra', 'chat', 'aberto_por')
+
+
+@admin.register(ObservacaoFibra)
+class ObservacaoFibraAdmin(admin.ModelAdmin):
+    list_display = ('fibra', 'autor', 'criado_em')
+    raw_id_fields = ('fibra', 'autor')

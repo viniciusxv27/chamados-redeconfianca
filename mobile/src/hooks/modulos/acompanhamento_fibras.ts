@@ -1,7 +1,7 @@
 /** Hooks do Acompanhamento de Fibras (TanStack Query sobre src/services/modulos/acompanhamento_fibras.ts). */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { acompanhamentoFibras, type FiltroKanban } from '@/services/modulos/acompanhamento_fibras';
+import { acompanhamentoFibras, type FichaFibra, type FiltroKanban } from '@/services/modulos/acompanhamento_fibras';
 
 export const chavesAcompFibras = {
   tudo: ['m', 'acompanhamento_fibras'] as const,
@@ -34,6 +34,15 @@ export function useTratarFibra(id: number) {
       void cliente.invalidateQueries({ queryKey: chavesAcompFibras.ficha(id) });
       void cliente.invalidateQueries({ queryKey: ['m', 'acompanhamento_fibras', 'kanban'] });
     },
+  });
+}
+
+export function useObservarFibra(id: number) {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: (texto: string) => acompanhamentoFibras.observar(id, texto),
+    onSuccess: (r) =>
+      cliente.setQueryData<FichaFibra>(chavesAcompFibras.ficha(id), (d) => (d ? { ...d, observacoes: r.observacoes } : d)),
   });
 }
 

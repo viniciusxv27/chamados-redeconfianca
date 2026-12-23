@@ -168,6 +168,11 @@
 .af-trat { border-top: 1px solid var(--fb-linha); padding: 8px 0; font-size: 12.5px; }
 .af-trat:first-of-type { border-top: 0; padding-top: 0; }
 .af-tratar textarea { width: 100%; min-height: 96px; resize: vertical; }
+.af-obs textarea { width: 100%; min-height: 72px; resize: vertical; }
+.af-obs-pe { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 4px; font-size: 12px; color: var(--fb-suave); }
+.af-obs-pe .erro { color: var(--fb-vermelho); }
+.af-obs-pe .ok { color: var(--fb-verde); }
+.af-obs-texto-salvo { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; margin-top: 2px; }
 .af-painel-rodape { padding: 12px 20px; border-top: 1px solid var(--fb-linha); background: var(--fb-card); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .af-msg { font-size: 13px; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; }
 .af-msg.ok { background: color-mix(in srgb, var(--fb-verde) 14%, transparent); color: var(--fb-verde); }
@@ -415,11 +420,13 @@
 <script>
 (function () {
   var URL_FICHA = '{% url "acompanhamento_fibras:ficha" 0 %}';
+  var URL_OBS = '{% url "acompanhamento_fibras:observacao" 0 %}';
   var URL_TRATAR = '{% url "acompanhamento_fibras:tratar" 0 %}';
   var painel = document.getElementById('af-painel'), fundo = document.getElementById('af-fundo');
   var corpo = document.getElementById('af-p-corpo'), rodape = document.getElementById('af-p-rodape');
   var titulo = document.getElementById('af-p-titulo'), sub = document.getElementById('af-p-sub');
   var atual = null, ultimoFoco = null;
+  var rascunhos = {};  // o que foi digitado e não salvo, por venda: fechar o painel sem querer não perde o texto
 
 
   function csrf() { var i = document.querySelector('input[name=csrfmiddlewaretoken]'); return i ? i.value : ''; }
@@ -465,6 +472,11 @@
       (f.etapa ? campo('Etapa', f.etapa) : '') + (f.sla ? campo('SLA da agenda', f.sla) : '') +
       (f.motivo ? campo('Motivo', f.motivo, true) : '') +
       campo('Retorno da Ilha', f.retorno, true) + campo('Atualizado em', f.atualizado) + '</dl></section>';
+    h += '<section class="af-sec af-obs"><h4><label for="af-obs-texto" style="margin:0;font:inherit;color:inherit">Observações</label></h4>' +
+      '<textarea class="fb-campo" id="af-obs-texto" maxlength="2000" placeholder="Escreva uma observação sobre esta venda…"></textarea>' +
+      '<div class="af-obs-pe"><span id="af-obs-aviso" role="status">Fica salva com o seu nome e a hora.</span>' +
+      '<button type="button" class="fb-btn pequeno primario" id="af-obs-salvar"><i class="fas fa-check"></i> Salvar</button></div>' +
+      '<div id="af-obs-lista">' + listaObs(j.observacoes || []) + '</div></section>';
     if (j.tratativas.length) {
       h += '<section class="af-sec"><h4>Suportes desta venda</h4>';
       j.tratativas.forEach(function (t) {
@@ -489,10 +501,41 @@
       '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="fb-btn leve" id="af-cancelar">Cancelar</button>' +
       '<button type="button" class="fb-btn primario" id="af-enviar"><i class="fas fa-paper-plane"></i> Abrir suporte</button></div></section>';
     corpo.innerHTML = h;
+    document.getElementById('af-obs-texto').value = rascunhos[f.id] || '';
     var aberto = j.tratativas.some(function (t) { return t.aberto; });
     var btn = document.getElementById('af-btn-tratar');
     btn.innerHTML = aberto ? '<i class="fas fa-headset"></i> Tratar Fibra (já tem suporte aberto)' : '<i class="fas fa-headset"></i> Tratar Fibra';
     rodape.hidden = false;
+  }
+
+  function listaObs(obs) {
+    return obs.map(function (o) {
+      return '<div class="af-trat"><small style="color:var(--fb-suave)"><b>' + esc(o.por || '—') + '</b> · ' + esc(o.quando) +
+        '</small><div class="af-obs-texto-salvo">' + esc(o.texto) + '</div></div>';
+    }).join('');
+  }
+
+  function salvarObs() {
+    var id = atual, campoTexto = document.getElementById('af-obs-texto'), b = document.getElementById('af-obs-salvar');
+    var aviso = function (texto, tipo) { var a = document.getElementById('af-obs-aviso'); if (a && String(atual) === String(id)) { a.textContent = texto; a.className = tipo; } };
+    if (!campoTexto.value.trim()) { aviso('Escreva a observação antes de salvar.', 'erro'); campoTexto.focus(); return; }
+    var soltar = function () { b.disabled = campoTexto.disabled = false; b.innerHTML = '<i class="fas fa-check"></i> Salvar'; };
+    b.disabled = campoTexto.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando…';
+    var dados = new FormData();
+    dados.append('texto', campoTexto.value);
+    fetch(url(URL_OBS, id), { method: 'POST', body: dados, credentials: 'same-origin',
+      headers: { 'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        soltar();
+        if (!j.ok) { aviso(j.erro || 'Não deu para salvar.', 'erro'); return; }
+        delete rascunhos[id];
+        campoTexto.value = '';
+        if (String(atual) !== String(id)) return;  // a pessoa já abriu outra venda
+        document.getElementById('af-obs-lista').innerHTML = listaObs(j.observacoes);
+        aviso(j.mensagem, 'ok');
+      })
+      .catch(function () { soltar(); aviso('Não consegui salvar. O texto continua aqui, tente de novo.', 'erro'); });
   }
 
   function abrirChat(id) {
@@ -600,8 +643,10 @@
   painel.addEventListener('click', function (e) {
     var chat = e.target.closest('[data-chat]'); if (chat) { abrirChat(chat.dataset.chat); return; }
     if (e.target.closest('#af-enviar')) { enviar(); return; }
+    if (e.target.closest('#af-obs-salvar')) { salvarObs(); return; }
     if (e.target.closest('#af-cancelar')) { document.getElementById('af-form').hidden = true; rodape.hidden = false; return; }
   });
+  painel.addEventListener('input', function (e) { if (e.target.id === 'af-obs-texto') rascunhos[atual] = e.target.value; });
   document.getElementById('af-btn-tratar').addEventListener('click', function () {
     var form = document.getElementById('af-form'); if (!form) return;
     form.hidden = false; rodape.hidden = true;

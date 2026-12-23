@@ -263,7 +263,22 @@ def ficha(request, pk):
         return _erro(conteudo.get('erro') or 'Venda não encontrada.', resposta.status_code
                      if resposta.status_code >= 400 else 400)
     return Response({'fibra': conteudo['fibra'], 'historico': conteudo.get('historico') or [],
-                     'tratativas': conteudo.get('tratativas') or []})
+                     'tratativas': conteudo.get('tratativas') or [],
+                     'observacoes': conteudo.get('observacoes') or []})
+
+
+@_api('POST')
+def observacao(request, pk):
+    """Salvar uma observação na ficha: a view ``observacao`` da web (mesmo recorte e mesmo limite)."""
+    try:
+        resposta, _ = chamar_view(request, _web().observacao, pk, post={'texto': str(request.data.get('texto') or '')}, xhr=True)
+    except Http404:
+        return _erro('Venda não encontrada.', status.HTTP_404_NOT_FOUND)
+    conteudo = _json(resposta)
+    if resposta.status_code != 200 or not conteudo.get('ok'):
+        return _erro(conteudo.get('erro') or 'Não deu para salvar a observação.', resposta.status_code
+                     if resposta.status_code >= 400 else 400)
+    return Response({'ok': True, 'mensagem': conteudo['mensagem'], 'observacoes': conteudo['observacoes']})
 
 
 @_api('POST')
@@ -349,5 +364,6 @@ urlpatterns = [
     path('liberacao/', liberacao, name='acompanhamento_fibras_liberacao'),
     path('<int:pk>/', ficha, name='acompanhamento_fibras_ficha'),
     path('<int:pk>/tratar/', tratar, name='acompanhamento_fibras_tratar'),
+    path('<int:pk>/observacao/', observacao, name='acompanhamento_fibras_observacao'),
     path('<int:pk>/chat/<int:chat_id>/', chat, name='acompanhamento_fibras_chat'),
 ]
