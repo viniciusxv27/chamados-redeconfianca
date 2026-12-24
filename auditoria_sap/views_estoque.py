@@ -653,12 +653,21 @@ def _indice_por_nome():
     return _PRECOS['por_nome']
 
 
-def preco_do_material(material, nome=''):
+def indices_de_precos():
+    """(por SKU, por nome) lidos uma vez, para quem precifica muitos produtos: cada leitura confere a tabela no banco."""
+    try:
+        return _indice_de_precos(), _indice_por_nome()
+    except Exception:                                            # noqa: BLE001 — sem preço, o estoque sai igual
+        logger.warning('Estoque SAP: tabela de preços não lida', exc_info=True)
+        return {}, {}
+
+
+def preco_do_material(material, nome='', indices=None):
     """Preço pelo SKU (material) na tabela de valores de /vendas/precos/; sem SKU, pelo nome do produto (25/11/2026)."""
     try:
-        preco = _indice_de_precos().get((material or '').upper())
+        preco = (indices[0] if indices else _indice_de_precos()).get((material or '').upper())
         if preco is None and nome:
-            achado = _indice_por_nome().get(_nome_para_preco(nome))
+            achado = (indices[1] if indices else _indice_por_nome()).get(_nome_para_preco(nome))
             if achado is not None:
                 preco = {**achado, 'pelo_nome': True}
         return preco

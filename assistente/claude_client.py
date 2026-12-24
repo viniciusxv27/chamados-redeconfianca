@@ -5,6 +5,7 @@ até formar a resposta. Degrada com elegância: sem chave, levanta
 ``NaoConectado`` e a tela mostra o cartão de conexão em vez de quebrar.
 """
 import logging
+import re
 import time
 import unicodedata
 import uuid
@@ -115,6 +116,16 @@ SYSTEM = (
     "Vivo Total X. A fibra custa R$ 00,00, e o plano completo, R$ 00,00.' Não diga que o valor varia por cidade nem mande "
     "confirmar em outro lugar quando a ferramenta trouxe o preço. Se mais de um plano servir, dê o preço de cada um; se "
     "nenhum servir, diga que esse plano não está na lista e mostre os parecidos que ela devolveu.\n"
+    "ESTOQUE: toda pergunta de estoque, saldo, disponibilidade, onde tem um produto, o que está parado, o que repor ou "
+    "transferir, e em que loja está um serial ou IMEI é SEMPRE com estoque_sap (a visão SAP), em qualquer conversa e sem a "
+    "pessoa pedir; não use vendas_consultar, inventário, ativos nem ler_pagina no lugar. Código como 046E ou E046 é o centro "
+    "SAP da loja: passe em 'loja'. Comece pela quantidade, em **negrito**, com a loja e a rede; depois fale das POSSÍVEIS "
+    "VENDAS (o que dá para vender em 30 dias, em unidades e reais, e o que está em risco por falta de saldo) e do próximo "
+    "passo: a loja mais perto que tem sobra, o parecido para oferecer agora ou o parado para girar. Feche com o dia e a hora "
+    "da carga e o link. Estimativa é pelo ritmo de venda: não prometa. ESTOQUE LP é só do SUPERADMIN: fale dele apenas "
+    "quando a ferramenta trouxer 'estoque_lp', em linha separada e sem somar ao da rede; se outra pessoa perguntar, diga "
+    "que essa consulta é restrita ao SUPERADMIN. Uniforme, Mercadinho e material de escritório ou limpeza não são do SAP: "
+    "para esses, use o módulo próprio.\n"
     "CONHECIMENTO DA REDE: para QUALQUER dúvida de regra, procedimento ou produto Vivo (MD, MN, upgrade, "
     "downgrade, migração, inversão, Vivo V, realta, fixa, reemissão, SVA, seguro, PPL, POPs, ICs, ofertas, campanhas, "
     "novidades do Conteúdos Vivo, Trade Marketing), consulte conhecimento_rede antes de responder. RESPOSTA ESPECÍFICA, "
@@ -262,6 +273,19 @@ def _agora():
     return f'[Agora: {DIAS_DA_SEMANA[agora.weekday()]}, {agora:%d/%m/%Y %H:%M} (horário de Brasília).]'
 
 
+_DE_ESTOQUE = re.compile(r'\bestoques?\b|\bimei\b|\bserial\b|\bseriais\b|\bpronta entrega\b|\bsaldo d[eoa] '
+                         r'(produto|aparelho|celular|loja)|\b\d{3}[ejl]\b')
+_FORA_DO_SAP = re.compile(r'uniforme|mercadinho|premio|almoxarifado|limpeza|escritorio|inventario|camisa|cracha')
+
+
+def lembrete_de_estoque(mensagem):
+    """Vai junto da pergunta de estoque, para a visão SAP valer em toda conversa, inclusive no modelo mais rápido."""
+    texto = _sem_acento(mensagem)
+    if not _DE_ESTOQUE.search(texto) or _FORA_DO_SAP.search(texto):
+        return ''
+    return '\n[Pergunta de estoque: consulte estoque_sap antes de responder e fale das possíveis vendas.]'
+
+
 def _sem_acento(texto):
     t = unicodedata.normalize('NFKD', str(texto or '').lower())
     return ''.join(c for c in t if not unicodedata.combining(c))
@@ -348,7 +372,7 @@ ROTULOS = {
     'buscar_pessoas': 'Procurando a pessoa', 'criar_documento': 'Montando o documento',
     'revisar_documento': 'Revisando o documento', 'powerbi_relatorios': 'Procurando o relatório do Power BI',
     'confirmar_acao': 'Fazendo o que foi combinado',
-    'planos_precos': 'Consultando o preço dos planos',
+    'planos_precos': 'Consultando o preço dos planos', 'estoque_sap': 'Consultando o estoque no SAP',
     'conhecimento_rede': 'Procurando a regra no conhecimento da Rede',
     'conhecimento_documento': 'Lendo o documento', 'conhecimento_registrar_conferencia': 'Preparando a conferência',
 }
@@ -440,7 +464,7 @@ def _rodar(user, mensagem, historico, transmitir, anexos=None):
     messages = list(historico or [])
     messages.append({'role': 'user', 'content': list(anexos or []) + [
         {'type': 'text', 'text': mensagem},
-        {'type': 'text', 'text': _agora()},
+        {'type': 'text', 'text': _agora() + lembrete_de_estoque(mensagem)},
     ]})
 
     inicio = time.monotonic()

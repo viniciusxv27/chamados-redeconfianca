@@ -256,6 +256,10 @@ def ler_pagina(user, caminho, parte=1, com_traceback=False):
     path, query, erro = caminho_seguro(caminho)
     if erro:
         return {'erro': erro}
+    if path.startswith('/sap/estoque-lp'):
+        from auditoria_sap.permissions import _e_superadmin
+        if not _e_superadmin(user):          # a tela abre para os coordenadores; no assistente, só o SUPERADMIN
+            return {'erro': 'No assistente, o Estoque LP é só do SUPERADMIN.'}
     try:
         rota = resolve(path)
     except Resolver404:

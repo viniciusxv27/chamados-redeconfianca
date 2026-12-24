@@ -854,6 +854,9 @@ TOOLS.update(TOOLS_CONHECIMENTO)
 # Preço dos planos, seguros e SVAs: para todo mundo, sem depender do acesso a Vendas.
 from .ferramentas_planos import TOOLS as TOOLS_PLANOS  # noqa: E402
 TOOLS.update(TOOLS_PLANOS)
+# Estoque pela visão SAP, com as possíveis vendas; o LP só para o SUPERADMIN.
+from .ferramentas_estoque import TOOLS as TOOLS_ESTOQUE  # noqa: E402
+TOOLS.update(TOOLS_ESTOQUE)
 # O portal inteiro (leitura, como a própria pessoa vê) e os documentos que o assistente cria.
 from .ferramentas_portal import TOOLS_PORTAL  # noqa: E402
 TOOLS.update(TOOLS_PORTAL)
