@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 def link_da_linha(linha):
     chave = next((v for v in (linha.id_venda, linha.documento_vivogo, linha.serial_vivogo, linha.num_fat_sap)
                   if (v or '').strip()), '')
-    parametros = {'situacao': 'todas', 'presenca': 'todas'}
+    # Sem aba e sem mês a tela abre em "IMEI errado" e no mês atual, e a linha do aviso não aparecia (24/12/2026).
+    parametros = {'grupo': 'todos', 'mes': 'todos', 'situacao': 'todas', 'presenca': 'todas'}
     if chave:
         parametros['q'] = chave
     if linha.pdv:

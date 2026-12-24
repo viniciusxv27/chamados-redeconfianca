@@ -21,34 +21,65 @@ O que este teste cobre:
 - o painel: números, por tipo, por loja, por dia, quem resolveu e as maiores
   diferenças.
 
-O MySQL do SAP é um dublê: nenhuma conexão sai daqui. Tudo roda numa transação
-desfeita no fim.
+O MySQL do SAP é um dublê e o banco é descartável: nenhuma conexão sai daqui.
 """
 import os
+import pathlib
 import sys
+import tempfile
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
 
 import django
 
+# Banco descartável (24/12/2026): este teste já rodou no Postgres real voltando migrações dentro da transação.
+PASTA = pathlib.Path(tempfile.mkdtemp(prefix='zz-sapaud-'))
+(PASTA / 'zz_sapaud_settings.py').write_text(f"""
+from redeconfianca.settings import *              # noqa: F401,F403
+
+DATABASES = {{'default': {{'ENGINE': 'django.db.backends.sqlite3',
+                          'NAME': r'{PASTA}/banco.sqlite3'}}}}
+
+
+class SemMigrations:
+    def __contains__(self, item):
+        return True
+
+    def __getitem__(self, item):
+        return None
+
+
+MIGRATION_MODULES = SemMigrations()
+
+USE_S3 = False
+MEDIA_ROOT = r'{PASTA}/media'
+MEDIA_URL = '/media/'
+STORAGES = {{
+    'default': {{'BACKEND': 'django.core.files.storage.FileSystemStorage'}},
+    'staticfiles': {{'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}},
+}}
+DEBUG = False
+OPENAI_API_KEY = ''
+ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']
+CACHES = {{
+    'default': {{'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-sapaud'}},
+    'local': {{'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-sapaud-2'}},
+}}
+""")
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'redeconfianca.settings')
+sys.path.insert(0, str(PASTA))
+os.environ['DJANGO_SETTINGS_MODULE'] = 'zz_sapaud_settings'
 os.environ.setdefault('RC_VARREDURA_ROTINA', '0')
 
-from django.conf import settings
-
-settings.CACHES = {
-    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-sap-teste'},
-    'local': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-sap-teste-2'},
-}
 django.setup()
 
+from django.core.management import call_command
 from django.test.utils import setup_test_environment
 
 setup_test_environment()
-if 'testserver' not in settings.ALLOWED_HOSTS:
-    settings.ALLOWED_HOSTS.append('testserver')
+call_command('migrate', run_syncdb=True, verbosity=0)
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -63,6 +94,8 @@ from users.models import Sector
 
 # 17/11/2026: a leitura também traz as vendas do Vivo GO sem SAP (teste_sap_nao_lancadas_sem_nf.py); aqui, nenhuma.
 mock.patch.object(mysql, 'ler_vendas_sem_sap', return_value=[]).start()
+# As outras leituras do SAP (itens, Renova, faturas, estoque) vêm vazias: antes saíam para o MySQL de verdade.
+mock.patch.object(mysql, '_consultar', return_value=[]).start()
 
 User = get_user_model()
 D = Decimal
@@ -112,14 +145,6 @@ def linha_sap(**troca):
 marcador = transaction.atomic()
 marcador.__enter__()
 try:
-    # A agenda da leitura automática é tabela nova: a migração entra aqui dentro e sai no rollback.
-    from django.db import connection
-    from django.db.migrations.executor import MigrationExecutor
-    _executor = MigrationExecutor(connection)
-    _alvo = [('auditoria_sap', '0002_agenda_leitura_sap')]
-    if _executor.migration_plan(_alvo):
-        _executor.migrate(_alvo)
-
     print('== O ENDEREÇO DO BANCO SAP ==')
     with mock.patch.dict(os.environ, {'SAP_MYSQL_URL': '', 'MYSQL_URI': '',
                                       'SISTEMA_PERFIL_MYSQL_URL': 'mysql://zz:segredo@painel.exemplo:3306/iadorh'},
@@ -307,8 +332,9 @@ try:
         password='S3nha!teste', first_name='Zz', last_name='Fora',
         hierarchy='PADRAO', sector=setor)
     cf = Client(); cf.force_login(outro)
-    r = cf.get('/sap/', follow=True)
-    t('quem não tem acesso é barrado', 'restrita à administração' in r.content.decode())
+    r = cf.get('/sap/')
+    t('quem não tem acesso à auditoria vai para o Estoque (aberto a todos desde 26/11/2026)',
+      r.status_code == 302 and r['Location'].startswith('/sap/estoque/'), (r.status_code, r.get('Location')))
 
     print('\n== MARCAR COMO RESOLVIDA ==')
     alvo = LinhaAuditoria.objects.filter(resolvida=False, ativa=True).first()
@@ -506,7 +532,8 @@ try:
     t('as abas contam cada grupo no filtro', abas['serial'] == len(linhas_aba) and abas['vivogo'] >= 1
       and abas['sem_nf'] >= 1, abas)
     html = r.content.decode()
-    t('as três abas aparecem', all(x in html for x in ('Serial não encontrado', 'Lançado no SAP e não no Vivo GO', 'Sem NF')))
+    t('todas as abas aparecem', all(x in html for x in ('IMEI errado', 'Lançado no SAP e não no Vivo GO',
+                                                       'Lançadas no Vivo GO e não no SAP', 'Sem NF')))
     ids = {l.tipo_erro for l in c.get('/sap/?situacao=todas&presenca=todas&grupo=vivogo').context['pagina'].paginator.object_list}
     t('aba Lançado no SAP e não no Vivo GO', ids == {'VENDA NÃO ENCONTRADA NO VIVO GO'}, ids)
     ids = {l.tipo_erro for l in c.get('/sap/?situacao=todas&presenca=todas&grupo=sem_nf').context['pagina'].paginator.object_list}
@@ -591,6 +618,11 @@ try:
     lista_do_luiz = Client(); lista_do_luiz.force_login(luiz)
     ids = {l.pk for l in lista_do_luiz.get(kw['action_url']).context['pagina']}
     t('pelo link, o gestor encontra a linha resolvida', grande.pk in ids, ids)
+    from auditoria_sap.avisos import link_da_linha
+    LinhaAuditoria.objects.filter(pk=grande.pk).update(data_venda=HOJE - timedelta(days=70))
+    grande.refresh_from_db()
+    ids = {l.pk for l in lista_do_luiz.get(link_da_linha(grande)).context['pagina']}
+    t('mesmo que a venda seja de outro mês', grande.pk in ids, ids)
     with mock.patch('notifications.services.notification_service.send_notification',
                     side_effect=lambda *a, **kw: enviados.append(a)):
         cg.post(f'/sap/linha/{grande.pk}/marcar/', {'resolvida': '0'})
@@ -610,7 +642,7 @@ try:
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)
-    print('\nrollback: nada deste teste foi gravado no banco; nenhuma conexão saiu para o SAP.')
+    print('\nbanco descartável; nenhuma conexão saiu para o SAP.')
 
 print(f'\n{ok} OK / {fail} falhas')
 sys.exit(1 if fail else 0)

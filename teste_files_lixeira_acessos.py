@@ -31,8 +31,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import InMemoryStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connection, transaction
-from django.db.migrations.executor import MigrationExecutor
+from django.db import transaction
 from django.test import Client
 from django.test.utils import setup_test_environment
 
@@ -57,11 +56,6 @@ def t(nome, cond, extra=''):
 marcador = transaction.atomic()
 marcador.__enter__()
 try:
-    executor = MigrationExecutor(connection)
-    alvo = [('files', '0006_lixeira_acesso_por_pessoa_e_log')]
-    if executor.migration_plan(alvo):
-        executor.migrate(alvo)
-
     from files import acesso
     from files.models import FileCategory, Folder, MovimentacaoArquivo, SharedFile
 

@@ -7,35 +7,70 @@ pessoa, fora os resultados que ele já tem, gerar análises detalhadas e criar d
 - o laço tem fôlego (30 rodadas), raciocínio adaptativo, execução de código e fallback;
 - criar_documento gera Word, Excel, Markdown e página para PDF — só do dono.
 
-O Claude é um dublê: nenhuma chamada sai. Roda dentro de uma transação desfeita no fim
-(inclusive a migração nova).
+O Claude é um dublê: nenhuma chamada sai. O banco é descartável.
 """
 import io
 import json
 import os
+import pathlib
 import sys
+import tempfile
 from types import SimpleNamespace
 from unittest import mock
 
 import django
 
+# Banco descartável (24/12/2026): este teste já rodou no Postgres real voltando migrações dentro da transação.
+PASTA = pathlib.Path(tempfile.mkdtemp(prefix='zz-assdoc-'))
+(PASTA / 'zz_assdoc_settings.py').write_text(f"""
+from redeconfianca.settings import *              # noqa: F401,F403
+
+DATABASES = {{'default': {{'ENGINE': 'django.db.backends.sqlite3',
+                          'NAME': r'{PASTA}/banco.sqlite3'}}}}
+
+
+class SemMigrations:
+    def __contains__(self, item):
+        return True
+
+    def __getitem__(self, item):
+        return None
+
+
+MIGRATION_MODULES = SemMigrations()
+
+USE_S3 = False
+MEDIA_ROOT = r'{PASTA}/media'
+MEDIA_URL = '/media/'
+STORAGES = {{
+    'default': {{'BACKEND': 'django.core.files.storage.FileSystemStorage'}},
+    'staticfiles': {{'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}},
+}}
+DEBUG = False
+OPENAI_API_KEY = ''
+ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']
+CACHES = {{
+    'default': {{'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-assdoc'}},
+    'local': {{'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'zz-assdoc-2'}},
+}}
+""")
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'redeconfianca.settings')
+sys.path.insert(0, str(PASTA))
+os.environ['DJANGO_SETTINGS_MODULE'] = 'zz_assdoc_settings'
 os.environ.setdefault('RC_VARREDURA_ROTINA', '0')
+
 django.setup()
 
-from django.conf import settings
-
-if 'testserver' not in settings.ALLOWED_HOSTS:
-    settings.ALLOWED_HOSTS.append('testserver')
-
-from django.contrib.auth import get_user_model
-from django.db import connection, transaction
-from django.db.migrations.executor import MigrationExecutor
-from django.test import Client
+from django.core.management import call_command
 from django.test.utils import setup_test_environment
 
 setup_test_environment()
+call_command('migrate', run_syncdb=True, verbosity=0)
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.test import Client
 
 User = get_user_model()
 ok = fail = 0
@@ -54,11 +89,6 @@ def t(nome, cond, extra=''):
 marcador = transaction.atomic()
 marcador.__enter__()
 try:
-    executor = MigrationExecutor(connection)
-    alvo = [('assistente', '0002_documentos_e_modelos_novos')]
-    if executor.migration_plan(alvo):
-        executor.migrate(alvo)
-
     from assistente import claude_client, ferramentas, portal
     from assistente import documentos as gerador
     from assistente.models import AssistenteDocumento
@@ -97,8 +127,12 @@ try:
     t('tabelas viram linhas com |, listas e links preservados', '| Loja | Valor |' in texto
       and '| Glória | R$ 10,00 |' in texto and '- um' in texto and '[Chamado 9](/tickets/9/)' in texto, texto)
 
+    from django.utils import timezone
+    from auditoria_sap.models import LinhaAuditoria
+    LinhaAuditoria.objects.create(chave='zz-painel-0000000001', tipo_erro='SEM NF', pdv='ICONHA', id_venda='zz1',
+                                  data_venda=timezone.localdate(), ativa=True)
     r = portal.ler_pagina(chefe, '/sap/painel/')
-    t('SUPERADMIN lê o painel do SAP como texto', r.get('conteudo') and 'Pendências por loja' in r['conteudo'], r.keys())
+    t('SUPERADMIN lê o painel do SAP como texto', r.get('conteudo') and 'Pendências por loja' in r['conteudo'], r.get('conteudo', r)[-1500:])
     r = portal.ler_pagina(comum, '/sap/painel/')
     t('PADRÃO sem acesso ao SAP: a página manda embora (sem conteúdo)', not r.get('conteudo')
       and (r.get('redirecionou_para') or r.get('erro')), r)
