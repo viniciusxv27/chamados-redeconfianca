@@ -232,6 +232,13 @@ class SupportCategory(models.Model):
         verbose_name="Solicitar CPF",
         help_text="Quando marcado, exige CPF do cliente na abertura do ticket"
     )
+    # Aviso no WhatsApp a cada suporte aberto (projects/aviso_grupo.py). db_default: servidores com o código anterior
+    # gravam no mesmo banco.
+    grupo_whatsapp = models.CharField(max_length=80, blank=True, default='', db_default='',
+                                      verbose_name="ID do grupo no WhatsApp (Evolution)")
+    avisar_grupo = models.BooleanField(default=False, db_default=False, verbose_name="Avisar o grupo a cada suporte aberto")
+    grupo_whatsapp_erro = models.CharField(max_length=300, blank=True, default='', db_default='', editable=False,
+                                           verbose_name="Falha do último aviso")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

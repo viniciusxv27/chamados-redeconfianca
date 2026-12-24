@@ -468,6 +468,9 @@ def create_support_chat(request):
         message=message
     )
     
+    from .aviso_grupo import avisar_abertura
+    avisar_abertura(chat, message)
+
     # Notificar todos os agentes padrão da categoria
     try:
         if category and hasattr(category, 'default_agents') and category.default_agents.exists():
@@ -2116,6 +2119,9 @@ def get_support_categories_api(request):
                     } if cat.sector else None,
                     'is_active': cat.is_active
                 }
+                if is_supervisor_or_higher:
+                    cat_data.update(grupo_whatsapp=cat.grupo_whatsapp, avisar_grupo=cat.avisar_grupo,
+                                    grupo_whatsapp_erro=cat.grupo_whatsapp_erro)
                 
                 # Tentar acessar default_agents (pode não existir ainda)
                 try:
@@ -2202,6 +2208,10 @@ def get_support_categories_api(request):
                 category.description = data.get('description', category.description)
                 category.request_customer_cpf = data.get('request_customer_cpf', category.request_customer_cpf)
                 category.is_active = data.get('is_active', category.is_active)
+                from .aviso_grupo import aplicar
+                erro = aplicar(category, data)
+                if erro:
+                    return JsonResponse({'success': False, 'error': erro}, status=400)
                 category.save()
                 
                 # Processar agentes padrão (múltiplos) - com tratamento de erro

@@ -461,6 +461,8 @@ def abrir_incidente(request, pk: int):
             )
             incidente.support_chat = chat
             incidente.save(update_fields=['support_chat'])
+            from projects.aviso_grupo import avisar_abertura
+            avisar_abertura(chat, observacao)
     except Exception:
         # Não bloqueia o fluxo se o módulo de suporte estiver indisponível.
         pass
