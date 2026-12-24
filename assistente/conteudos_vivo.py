@@ -257,6 +257,10 @@ def vigente_de(valor):
 # ---------------------------------------------------------------------------
 Q_CATEGORIAS = ('query Categorias($modulo: String!) { categorias(modulo: $modulo, categoriaId: 0, ativo: "1", '
                 'paginate: 1000) { data { id categoria slug subcategorias { id categoria slug } } } }')
+# Com as categorias que ficam dentro das subcategorias (24/12/2026). Se a API recusar, vale a de cima.
+Q_CATEGORIAS_FUNDA = Q_CATEGORIAS.replace(
+    'subcategorias { id categoria slug }',
+    'subcategorias { id categoria slug subcategorias { id categoria slug subcategorias { id categoria slug } } }')
 Q_LISTA = ('query Lista($modulo: String!, $canal: Int, $categoriaSlug: String, $uf: [String], $paginate: Int, '
            '$page: Int) { noticias(modulo: $modulo, canal: $canal, categoriaSlug: $categoriaSlug, uf: $uf, '
            'paginate: $paginate, page: $page, ativo: "1") { current_page per_page total data { id titulo slug resumo '
@@ -383,19 +387,29 @@ class Leitor:
 
     # -- o portal --------------------------------------------------------
     def categorias(self):
-        """[(slug, nome)] de todas as categorias e subcategorias ativas; [] se a API não aceitar a consulta."""
-        try:
-            dados = self.graphql(Q_CATEGORIAS, {'modulo': self.modulo})
-        except FalhaTecnica as exc:
-            logger.warning('Conteúdos Vivo: categorias não vieram: %s', exc)
+        """[(slug, nome)] de todas as categorias ativas, com as de dentro delas; [] se a API não aceitar a consulta."""
+        dados = {}
+        for consulta in (Q_CATEGORIAS_FUNDA, Q_CATEGORIAS):
+            try:
+                dados = self.graphql(consulta, {'modulo': self.modulo})
+            except FalhaTecnica as exc:
+                logger.warning('Conteúdos Vivo: categorias não vieram: %s', exc)
+                continue
+            if (dados.get('categorias') or {}).get('data'):
+                break
+        if not dados:
             return []
         saida, vistos = [], set()
-        for c in ((dados.get('categorias') or {}).get('data') or []):
-            for x in [c] + list(c.get('subcategorias') or []):
+
+        def junta(categorias):
+            for x in categorias or []:
                 slug = (x.get('slug') or '').strip()
                 if slug and slug not in vistos:
                     vistos.add(slug)
                     saida.append((slug, (x.get('categoria') or slug).strip()))
+                junta(x.get('subcategorias'))
+
+        junta((dados.get('categorias') or {}).get('data'))
         if CATEGORIA_INICIAL not in vistos:
             saida.insert(0, (CATEGORIA_INICIAL, 'ICs'))
         return saida

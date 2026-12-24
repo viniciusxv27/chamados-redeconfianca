@@ -231,10 +231,18 @@ def proxima_leitura(r, agora=None):
     return None
 
 
+def o_que_leu(v):
+    """'405 matérias, sendo 42 POPs, com 541 anexos': o que uma leitura conferiu."""
+    def n(quantos, um, varios):
+        return f'{quantos} {um if quantos == 1 else varios}'
+    return n(v.lidos, 'matéria', 'matérias') + (f', sendo {n(v.pops, "POP", "POPs")}' if v.pops else '') + (
+        f', com {n(v.anexos, "anexo", "anexos")}' if v.anexos else '')
+
+
 def _resumo(v):
     if v is None:
         return 'Outra leitura já estava em andamento.'
-    return (f'{v.get_situacao_display()}: {v.lidos} lidas, {v.novos} novas, {v.alterados} alteradas, '
+    return (f'{v.get_situacao_display()}: {o_que_leu(v)}, {v.novos} novas, {v.alterados} alteradas, '
             f'{v.encerrados} encerradas, {v.novidades} novidades. {v.detalhe}')[:1900]
 
 
@@ -321,7 +329,8 @@ def _progresso(v, texto):
     _sinal_de_vida(v)
     v.progresso = texto[:200]
     VarreduraConteudo.objects.filter(pk=v.pk).update(progresso=v.progresso, lidos=v.lidos, novos=v.novos,
-                                                      alterados=v.alterados, novidades=v.novidades)
+                                                      alterados=v.alterados, novidades=v.novidades,
+                                                      por_secao=v.por_secao)
 
 
 def _executar(robo_pk, varredura_pk, hoje=None):
@@ -441,10 +450,11 @@ def _ler_vivo(r, v, http, hoje, forcar=False, tudo=False):
     _progresso(v, 'Lendo os banners do portal')
     _ler_banners(leitor, r, v, de_novo=tudo)
     nomes = dict(categorias)
+    etapas = 3 if tudo else 2
     listados, falhas, ultimo_erro = {}, 0, None
     consultas = [(None, '')] + categorias
     for n, (slug, nome) in enumerate(consultas, 1):
-        _progresso(v, f'Lista {n} de {len(consultas)}: {nome or "todas"}')
+        _progresso(v, f'Etapa 1 de {etapas} · lista {n} de {len(consultas)}: {nome or "todas"}')
         try:
             lista = leitor.listar(slug)
         except cv.FalhaTecnica as exc:
@@ -516,15 +526,13 @@ def _ler_vivo(r, v, http, hoje, forcar=False, tudo=False):
         v.lidos += 1
         v.novos += estado == 'novo'
         v.alterados += estado == 'alterado'
+        v.por_secao[dados['secao']] = v.por_secao.get(dados['secao'], 0) + 1
         _ler_manuais(leitor, r, v, d['chave'])
         return True
 
     for n, (_p, _t, slug) in enumerate(a_ler, 1):
         d = listados[slug]
-        if n % 10 == 1:
-            _progresso(v, f'Matéria {n} de {len(a_ler)}: {d["lista"].get("titulo") or slug}')
-        else:
-            _sinal_de_vida(v)
+        _progresso(v, f'Etapa 2 de {etapas} · matéria {n} de {len(a_ler)}: {d["lista"].get("titulo") or slug}')
         ler(slug, d)
     if tudo:
         _ler_dos_links(r, v, listados, nomes, ler)
@@ -548,6 +556,7 @@ def _ler_manuais(leitor, r, v, chave):
         return
     feito = manuais.ler(item, baixar=lambda url, destino: leitor.baixar(url, destino, manuais.MAX_MANUAL),
                         avisar=lambda texto: _progresso(v, texto))
+    v.por_secao[v.ANEXOS] = v.por_secao.get(v.ANEXOS, 0) + manuais.do_item(item).count()
     if feito['lidos']:
         v.detalhe += f' {item.titulo[:80]}: {feito["lidos"]} anexo(s) lido(s) por inteiro.'
     if feito['faltaram']:
@@ -564,7 +573,7 @@ def rota_do_link(link):
 
 def _ler_dos_links(r, v, listados, nomes, ler):
     """As matérias que o portal não lista, mas que outra matéria ou um banner aponta (e as que essas apontam)."""
-    tentados, achadas = set(), 0
+    tentados, achadas = {}, 0
     for _volta in range(3):
         rotas = {}
         for html in r.itens.filter(faltas__lt=FALTAS_PARA_ENCERRAR).values_list('html', flat=True):
@@ -582,8 +591,8 @@ def _ler_dos_links(r, v, listados, nomes, ler):
         if not novas:
             break
         for n, (slug, cat) in enumerate(novas, 1):
-            tentados.add(slug)
-            _progresso(v, f'Matéria citada em link {n} de {len(novas)}: {slug}')
+            tentados[slug] = f'{cat}/{slug}'
+            _progresso(v, f'Etapa 3 de 3 · matéria citada em link {n} de {len(novas)}: {slug}')
             d = {'lista': {'slug': slug}, 'cat': cat, 'nome': nomes.get(cat, cat), 'so_rota': True, 'por_link': True,
                  'chave': f'{cat}/post/{slug}'[:255], 'assinatura_lista': _assinatura_da_lista({'slug': slug})}
             if ler(slug, d):
@@ -591,6 +600,21 @@ def _ler_dos_links(r, v, listados, nomes, ler):
                 achadas += 1
     if achadas:
         v.detalhe += f' {achadas} matéria(s) fora da lista do portal, achada(s) pelos links.'
+    faltou = sorted(rota for slug, rota in tentados.items() if slug not in listados and not nome_novo(slug, listados))
+    if faltou:
+        v.detalhe += (f' {len(faltou)} matéria(s) citada(s) em links que o portal não entrega neste canal: '
+                      f'{", ".join(faltou)}.')
+
+
+_APELIDO = re.compile(r'^(it|pop)-(vivo-)?')
+
+
+def nome_novo(slug, slugs):
+    """O nome de hoje da POP que o link chama pelo antigo (it-b2b é pop-b2b; pop-lite, pop-vivo-lite), ou ''."""
+    if not _APELIDO.match(slug):
+        return ''
+    assunto = _APELIDO.sub('', slug)
+    return next((s for s in slugs if s.startswith('pop-') and _APELIDO.sub('', s) == assunto), '')
 
 
 _URL_NO_TEXTO = re.compile(r'https?://[^\s<>"\')]+')
@@ -1373,7 +1397,7 @@ def situacao():
                                   'origem': ultima.get_origem_display(), 'progresso': ultima.progresso,
                                   'inicio': timezone.localtime(ultima.inicio).strftime('%d/%m %H:%M'),
                                   'fim': ultima.fim and timezone.localtime(ultima.fim).strftime('%d/%m %H:%M'),
-                                  'lidos': ultima.lidos, 'novos': ultima.novos, 'alterados': ultima.alterados,
+                                  'leu': o_que_leu(ultima), 'lidos': ultima.lidos, 'novos': ultima.novos, 'alterados': ultima.alterados,
                                   'encerrados': ultima.encerrados, 'novidades': ultima.novidades,
                                   'detalhe': ultima.detalhe[:400]},
         }

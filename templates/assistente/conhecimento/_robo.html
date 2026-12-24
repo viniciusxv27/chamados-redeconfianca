@@ -24,6 +24,19 @@
     {% if p.contagem %}
     <div class="flex flex-wrap gap-1.5 mt-3" aria-label="Itens por seção">{% for secao, n in p.contagem %}<span class="kn-st">{{ secao }} · <b>{{ n }}</b></span>{% endfor %}</div>
     {% endif %}
+    {% if p.pops %}
+    <details class="cfi-cartao p-3 mt-3 text-sm" data-pops>
+        <summary class="cursor-pointer"><i class="fas fa-book-open mr-1.5" style="color: var(--cfi-cor)"></i><b>{{ p.pops.pops }}</b> POP{{ p.pops.pops|pluralize:"s" }} e <b>{{ p.pops.anexos }}</b> anexo{{ p.pops.anexos|pluralize:"s" }} lidos por inteiro, já na busca da Conf.IA{% if p.pops.faltam %} · <span class="text-amber-700">{{ p.pops.faltam }} que não {{ p.pops.faltam|pluralize:"deu,deram" }} para ler</span>{% endif %} <span class="cfi-link">ver POP a POP</span></summary>
+        <ul class="mt-3 space-y-2">{% for x in p.pops.lista %}
+            <li><details><summary class="cursor-pointer">{{ x.item.titulo }} <span class="kn-st">{% if x.lidos %}{{ x.lidos|length }} anexo{{ x.lidos|length|pluralize:"s" }}{% else %}sem anexo{% endif %}</span>{% if x.item.so_metadados %} <span class="kn-st rb-pausado">só título e link</span>{% endif %}{% if x.faltam %} <span class="kn-st rb-pausado">{{ x.faltam|length }} não {{ x.faltam|length|pluralize:"lido,lidos" }}</span>{% endif %}</summary>
+                <ul class="mt-1 ml-4 space-y-1 text-xs">
+                    <li><a href="{% url 'assistente:conteudo' x.item.id %}" class="cfi-link">Abrir a página</a>{% if x.item.so_metadados %}: ela pede para não baixar o material, então ficam só o título e o link{% endif %}</li>
+                    {% for f in x.lidos %}<li><a href="{% url 'assistente:conhecimento_documento' f.id %}" class="cfi-link">{{ f.titulo }}</a></li>{% endfor %}
+                    {% for url, nome in x.faltam %}<li class="text-amber-700">{{ nome }}: não deu para ler o arquivo</li>{% endfor %}
+                </ul></details></li>{% endfor %}
+        </ul>
+    </details>
+    {% endif %}
     {% if r.ultimo_erro %}<p class="text-xs mt-2 text-red-700"><i class="fas fa-triangle-exclamation mr-1"></i>Último erro: {{ r.ultimo_erro|truncatechars:300 }}</p>{% endif %}
 
     <div class="cfi-resposta mt-4 text-sm" data-robo-ao-vivo="{{ r.fonte }}" {% if not p.rodando %}hidden{% endif %} aria-live="polite">
@@ -66,8 +79,8 @@
                 <td class="whitespace-nowrap">{{ v.inicio|date:"d/m H:i" }}</td>
                 <td class="whitespace-nowrap">{{ v.get_origem_display }}{% if v.pedida_por %} · {{ v.pedida_por.first_name|default:v.pedida_por.username }}{% endif %}</td>
                 <td><span class="kn-st {% if v.situacao == 'OK' %}rb-ok{% elif v.situacao == 'ERRO' %}rb-erro{% elif v.situacao == 'PAUSADA' %}rb-pausado{% else %}rb-novo{% endif %}">{{ v.get_situacao_display }}</span></td>
-                <td>{{ v.lidos }}</td><td>{{ v.novos }}</td><td>{{ v.alterados }}</td><td>{{ v.encerrados }}</td><td>{{ v.novidades }}</td>
-                <td class="text-xs" style="min-width: 16rem; max-width: 24rem">{{ v.detalhe|default:"—"|truncatechars:180 }}</td>
+                <td style="min-width: 9rem">{{ v.leu }}</td><td>{{ v.novos }}</td><td>{{ v.alterados }}</td><td>{{ v.encerrados }}</td><td>{{ v.novidades }}</td>
+                <td class="text-xs" style="min-width: 16rem; max-width: 24rem">{% if v.detalhe|length > 180 %}<details><summary class="cursor-pointer">{{ v.detalhe|truncatechars:180 }}</summary><p class="mt-1 break-words">{{ v.detalhe }}</p></details>{% else %}{{ v.detalhe|default:"—" }}{% endif %}</td>
             </tr>{% endfor %}</tbody>
         </table>
     </div>

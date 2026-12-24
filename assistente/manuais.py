@@ -57,6 +57,19 @@ def do_item(item):
     return _todos(item).filter(ativa=True)
 
 
+def anexos_por_materia(itens):
+    """[{'item', 'lidos': [documento], 'faltam': [(endereço, nome)]}]: o que há dentro de cada POP e página de manuais."""
+    documentos = list(FonteConhecimento.objects.filter(ativa=True, caminho__contains='/arquivo/')
+                      .only('id', 'titulo', 'caminho').order_by('titulo'))
+    saida = []
+    for item in itens:
+        lidos = [f for f in documentos if f'/{item.chave}/arquivo/' in f.caminho]
+        numeros = {f.caminho.rsplit('/', 1)[-1] for f in lidos}
+        saida.append({'item': item, 'lidos': lidos, 'faltam': [
+            (url, nome) for url, nome in links_dos_manuais(item) if _numero(url) not in numeros]})
+    return saida
+
+
 _ANTIGO = 'anos anteriores'
 _DE_OBRA = re.compile(r'arquitet|fachada|letreiro|rodap|bancada|mobili|vitrine|piso|parede|forro|ilumina|reforma|obra\b|'
                       r'layout|silver|platinum|p[uú]rpura|novo conceito', re.IGNORECASE)

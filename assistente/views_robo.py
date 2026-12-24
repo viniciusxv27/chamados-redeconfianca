@@ -34,7 +34,7 @@ from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
-from . import conhecimento as con, espelho as esp, robo_conteudos as rc, trade_marketing as tmk
+from . import conhecimento as con, espelho as esp, manuais, robo_conteudos as rc, trade_marketing as tmk
 from .models import BannerConteudo, FichaConhecimento, FonteConhecimento, ItemConteudo, Novidade, RoboConteudo, VarreduraConteudo, VerificacaoFicha
 
 ROTULO_TIPO = dict(Novidade.TIPOS)
@@ -170,9 +170,28 @@ def itens_para_tela(user, itens):
 # ---------------------------------------------------------------------------
 # Configurações
 # ---------------------------------------------------------------------------
+def _pops(r):
+    """As POPs e as páginas de manuais no ar, com os anexos de cada uma (24/12/2026: a tela só contava matérias, e parecia
+    que o robô não lia as POPs)."""
+    if r.fonte != rc.VIVO:
+        return None
+    de_manuais = Q(secao__in=manuais.SECOES)
+    for slug in manuais.MATERIAS:
+        de_manuais |= Q(chave__endswith=f'/{slug}')
+    itens = list(r.itens.filter(de_manuais, faltas__lt=rc.FALTAS_PARA_ENCERRAR, substituido=False)
+                 .only('id', 'chave', 'titulo', 'secao', 'so_metadados', 'html', 'extra').order_by('titulo'))
+    if not itens:
+        return None
+    lista = manuais.anexos_por_materia(itens)
+    return {'lista': lista, 'pops': sum(i.secao in manuais.SECOES for i in itens),
+            'anexos': sum(len(x['lidos']) for x in lista), 'faltam': sum(len(x['faltam']) for x in lista)}
+
+
 def _painel(r):
     varreduras = list(r.varreduras.select_related('pedida_por')[:8])
-    return {'r': r, 'proxima': rc.proxima_leitura(r), 'horarios': ', '.join(rc.horarios(r)),
+    for v in varreduras:
+        v.leu = rc.o_que_leu(v)
+    return {'pops': _pops(r), 'r': r, 'proxima': rc.proxima_leitura(r), 'horarios': ', '.join(rc.horarios(r)),
             'varreduras': varreduras, 'rodando': bool(r.rodando_desde and r.rodando_desde > timezone.now() - rc.TRAVA_VENCE),
             'contagem': sorted((r.contagem or {}).items(), key=lambda x: (-x[1], x[0])),
             'itens': r.itens.count(), 'no_ar': r.itens.filter(faltas__lt=rc.FALTAS_PARA_ENCERRAR, substituido=False)

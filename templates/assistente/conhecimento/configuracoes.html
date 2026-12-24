@@ -51,7 +51,7 @@
                 if (d.rodando) {
                     algum = true;
                     var u = d.ultima || {};
-                    caixa.querySelector('[data-robo-progresso]').textContent = (u.progresso || 'Lendo…') + ' · ' + (u.lidos || 0) + ' lidas, ' + (u.novidades || 0) + ' novidades';
+                    caixa.querySelector('[data-robo-progresso]').textContent = (u.progresso || 'Lendo…') + ' · já leu ' + (u.leu || 0) + ', ' + (u.novidades || 0) + ' novidades';
                 }
             });
             if (rodando && !algum) { window.location.reload(); return; }   // terminou: recarrega com o resultado

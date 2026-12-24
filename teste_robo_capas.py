@@ -183,7 +183,7 @@ vivo, trade = rc.robo(rc.VIVO), rc.robo(rc.TRADE)
 
 class Varredura:
     def __init__(self):
-        self.detalhe, self.novidades, self.encerrados = '', 0, 0
+        self.detalhe, self.novidades, self.encerrados, self.por_secao = '', 0, 0, {}
         self.pk = self.robo_id = self.lidos = self.novos = self.alterados = 0
 
 

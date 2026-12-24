@@ -421,6 +421,16 @@ class VarreduraConteudo(models.Model):
         verbose_name = 'Varredura de conteúdos'
         verbose_name_plural = 'Varreduras de conteúdos'
 
+    ANEXOS = 'anexos'                 # em por_secao, ao lado das seções: os anexos das POPs e dos manuais
+
+    @property
+    def pops(self):
+        return (self.por_secao or {}).get('POP', 0)
+
+    @property
+    def anexos(self):
+        return (self.por_secao or {}).get(self.ANEXOS, 0)
+
 
 class ItemConteudo(models.Model):
     """Uma matéria do Conteúdos Vivo ou um material do Trade Marketing, na última versão lida."""
