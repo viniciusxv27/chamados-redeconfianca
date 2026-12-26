@@ -24,6 +24,7 @@ urlpatterns = [
     path('carrinho/rascunho/sincronizar/', views.cart_draft_sync, name='cart_draft_sync'),
     path('carrinho/rascunho/salvar/', views.cart_draft_upsert, name='cart_draft_upsert'),
     path('carrinho/rascunho/remover/', views.cart_draft_delete, name='cart_draft_delete'),
+    path('carrinho/rascunho/anexo/remover/', views.cart_draft_remove_attachment, name='cart_draft_remove_attachment'),
     path('carrinho/rascunho/limpar/', views.cart_draft_clear, name='cart_draft_clear'),
     path('carrinho/rascunho/compactar/', views.cart_draft_compact, name='cart_draft_compact'),
     path('carrinho/resumo-itens/', views.contestation_cart_items_summary, name='contestation_cart_items_summary'),

@@ -1,6 +1,7 @@
 import io
 import csv
 import json
+import logging
 import unicodedata
 import datetime
 from decimal import Decimal, InvalidOperation
@@ -26,6 +27,8 @@ from .models import (ExclusionRecord, ExclusionSyncBatch, Contestation,
 from . import equipe
 from users.models import Sector, SystemConfig, User
 
+
+logger = logging.getLogger(__name__)
 
 HIERARCHY_RANK = {
     'PADRAO': 0,
@@ -1501,6 +1504,41 @@ def cart_draft_delete(request):
 
     deleted, _ = ContestationCartDraft.objects.filter(user=request.user, exclusion_id=exclusion_id).delete()
     return JsonResponse({'success': True, 'deleted': deleted > 0})
+
+
+@login_required
+def cart_draft_remove_attachment(request):
+    """Tira só o anexo de um item do carrinho; a venda e o motivo ficam (26/12/2026)."""
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Metodo nao permitido.'}, status=405)
+
+    if not _can_access_contestation_module(request.user):
+        return JsonResponse({'success': False, 'error': 'Sem permissao.'}, status=403)
+
+    try:
+        exclusion_id = int(request.POST.get('exclusion_id'))
+    except (TypeError, ValueError):
+        return JsonResponse({'success': False, 'error': 'Registro invalido.'}, status=400)
+
+    draft = ContestationCartDraft.objects.filter(user=request.user, exclusion_id=exclusion_id).first()
+    if draft is None or not draft.attachment:
+        return JsonResponse({'success': True, 'removido': False})
+
+    arquivo = draft.attachment.name
+    armazenamento = draft.attachment.storage
+    if draft.reason.strip():
+        draft.attachment = None
+        draft.save(update_fields=['attachment', 'updated_at'])
+    else:                                    # só havia o anexo: não sobra item vazio no carrinho
+        draft.delete()
+    # A contestação enviada pelo carrinho fica com o mesmo arquivo do rascunho: esse não se apaga.
+    if not (Contestation.objects.filter(attachment=arquivo).exists()
+            or ContestationCartDraft.objects.filter(attachment=arquivo).exists()):
+        try:
+            armazenamento.delete(arquivo)
+        except Exception:  # noqa: BLE001 — o anexo já saiu do carrinho; o arquivo solto não atrapalha
+            logger.warning('Contestação: o arquivo %s saiu do carrinho, mas não foi apagado', arquivo, exc_info=True)
+    return JsonResponse({'success': True, 'removido': True})
 
 
 @login_required

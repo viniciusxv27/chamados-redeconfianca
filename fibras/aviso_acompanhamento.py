@@ -7,8 +7,9 @@ assim por diante [...] unindo as informações do dia anterior com um novo dia" 
 
 * **Uma mensagem por dia**, às 18h (``core.agendador_diario``, que garante uma execução por dia mesmo com vários
   servidores no mesmo banco). Nada sai na hora em que o status muda.
-* **O que vai**: canceladas hoje (e as do mês), agendadas para hoje com o desfecho, as do último dia com agenda com o
-  desfecho de agora e quantas estão agendadas para amanhã. Só números: sem cliente, sem documento.
+* **O que vai**: canceladas hoje, agendadas para hoje com o desfecho, as do último dia com agenda com o desfecho de
+  agora, quantas estão agendadas para amanhã e o mês (26/12/2026): vendidas, instaladas, canceladas, agendadas e
+  pendentes, com os tipos de pendente. Só números: sem cliente, sem documento.
 * **Agendadas de um dia**: as que estão com aquela data (a que já tinha caído antes do dia não conta) e as que estavam
   e mudaram de data. A lista fica guardada em ``ParcialFibras`` porque a Esteira troca a data sem deixar histórico.
 * Vale para todas as vendas do /fibras, de qualquer mês.
@@ -17,6 +18,7 @@ assim por diante [...] unindo as informações do dia anterior com um novo dia" 
 """
 import logging
 import os
+from collections import Counter
 from datetime import date, timedelta
 
 from django.conf import settings
@@ -110,19 +112,45 @@ def _com_dia(dia):
     return f'{DIAS[dia.weekday()]}, {dia:%d/%m}'
 
 
+def do_mes(hoje):
+    """Como estão agora as vendas feitas no mês (pela data da venda), com os pendentes por tipo."""
+    from .acompanhamento import PENDENTES
+    from .models import Fibra
+    por_status = Counter(Fibra.objects.filter(data_da_venda__gte=hoje.replace(day=1), data_da_venda__lte=hoje)
+                         .values_list('status', flat=True))
+    tipos = {rotulo.replace('Pendente', '').strip(' ()').capitalize(): por_status[st]
+             for st, rotulo in Fibra.STATUS_CHOICES if st in PENDENTES and por_status[st]}
+    return {'vendidas': sum(por_status.values()), 'instaladas': por_status[Fibra.STATUS_INSTALADO],
+            'canceladas': por_status[Fibra.STATUS_CANCELADO], 'agendadas': por_status[Fibra.STATUS_AGENDADO],
+            'pendentes': sum(tipos.values()), 'problema': por_status[Fibra.STATUS_PROBLEMA],
+            'tipos_de_pendente': dict(sorted(tipos.items(), key=lambda x: -x[1]))}
+
+
+def _linhas_do_mes(mes, hoje):
+    linhas = [f'📊 *Vendas de {MESES[hoje.month - 1]}: {mes["vendidas"]}*']
+    if not mes['vendidas']:
+        return linhas
+    linhas += [f'✅ Instaladas: {mes["instaladas"]}', f'❌ Canceladas: {mes["canceladas"]}',
+               f'📅 Agendadas: {mes["agendadas"]}', f'⏳ Pendentes: {mes["pendentes"]}']
+    linhas += [f'   • {tipo}: {n}' for tipo, n in mes['tipos_de_pendente'].items()]
+    if mes['problema']:
+        linhas.append(f'⚠️ Com problema: {mes["problema"]}')
+    return linhas
+
+
 def montar(hoje):
     """(texto, contas, {dia: ids da agenda a guardar})."""
     from .models import Fibra, FibraStatusHistory
     canceladas = (Fibra.objects.filter(status=Fibra.STATUS_CANCELADO, pk__in=FibraStatusHistory.objects.filter(
         alterado_em__date=hoje, status_novo=Fibra.STATUS_CANCELADO).exclude(
         status_anterior=Fibra.STATUS_CANCELADO).values('fibra_id')).count())
-    no_mes = Fibra.objects.filter(status=Fibra.STATUS_CANCELADO, data_da_venda__gte=hoje.replace(day=1),
-                                  data_da_venda__lte=hoje).count()
+    mes = do_mes(hoje)
     de_hoje = agendadas_para(hoje)
     linhas = [f'*Fibras · Parcial de {_com_dia(hoje)}*', '',
-              f'❌ *Canceladas hoje: {canceladas}*', f'Canceladas nas vendas de {MESES[hoje.month - 1]}: {no_mes}', '',
+              f'❌ *Canceladas hoje: {canceladas}*', '',
               f'📅 *Agendadas para hoje: {len(de_hoje)}*']
-    contas = {'canceladas': canceladas, 'canceladas_no_mes': no_mes, 'agendadas': len(de_hoje)}
+    contas = {'canceladas': canceladas, 'canceladas_no_mes': mes['canceladas'], 'mes': mes,
+              'agendadas': len(de_hoje)}
     if de_hoje:
         contas['hoje'] = desfecho(de_hoje, hoje)
         linhas += _linhas(contas['hoje'])
@@ -149,6 +177,7 @@ def montar(hoje):
     if proximas and amanha not in proximas:
         dia = min(proximas)
         linhas.append(f'Próxima agenda ({_com_dia(dia)}): {len(proximas[dia])}')
+    linhas += ['', *_linhas_do_mes(mes, hoje)]
     base = (getattr(settings, 'BASE_URL', '') or '').rstrip('/')
     linhas += ['', f'🔗 {base}/fibras/acompanhamento/']
     guardar = {hoje: de_hoje, amanha: proximas.get(amanha, set())}

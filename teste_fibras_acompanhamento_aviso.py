@@ -169,14 +169,14 @@ t('nada sai na hora em que muda', enviadas == [], enviadas)
 r, texto = parcial(D1)
 t('uma mensagem só, para o grupo', len(enviadas) == 1 and enviadas[0][0] == GRUPO, enviadas)
 t('título com o dia', 'Parcial' in texto and '28/12' in texto, texto)
-t('canceladas hoje e no mês', '*Canceladas hoje: 1*' in texto and 'dezembro: 2' in texto, texto)
+t('canceladas hoje', '*Canceladas hoje: 1*' in texto, texto)
 hoje_ = bloco(texto, 'Agendadas para hoje')
 t('agendadas para hoje: 5, com a que mudou de data e sem a cancelada antiga', 'Agendadas para hoje: 5*' in hoje_, texto)
 t('desfecho do dia', all(x in hoje_ for x in ('Instaladas: 1', 'Canceladas: 1', 'Reagendadas: 1', 'Pendentes: 1', 'Sem baixa: 1')), hoje_)
 t('quantas ficam para amanhã', 'Agendadas para amanhã (29/12): 4' in texto, texto)
 t('sem véspera com agenda, o bloco não aparece', 'dia anterior' not in texto and 'ontem' not in texto, texto)
 t('sem nome de cliente nem CPF', 'Maria' not in texto and '0609998' not in texto and a.numero_da_venda not in texto, texto)
-t('curta', len(texto) < 700, len(texto))
+t('curta', len(texto) < 900, len(texto))
 t('link do acompanhamento', '/fibras/acompanhamento/' in texto, texto)
 t('devolve as contas', r and r['agendadas'] == 5 and r['canceladas'] == 1, r)
 
@@ -194,6 +194,28 @@ t('as 4 de hoje, também a que a Esteira remarcou sem deixar histórico', 'hoje:
   and 'Instaladas: 1' in hoje_ and 'Sem baixa: 2' in hoje_, texto)
 t('canceladas de ontem não contam hoje', '*Canceladas hoje: 0*' in texto, texto)
 t('a que foi reagendada para quarta aparece em amanhã', 'amanhã (30/12): 1' in texto, texto)
+
+print('== 2b · o mês atual (26/12/2026) ==')
+for st, quantas in ((Fibra.STATUS_PENDENTE_RETENCAO, 2), (Fibra.STATUS_PENDENTE_TECNICA, 1), (Fibra.STATUS_PROBLEMA, 1),
+                    (Fibra.STATUS_PENDENTE, 1)):
+    for _ in range(quantas):
+        venda(date(2026, 12, 5), st)
+de_novembro = [venda(date(2026, 11, 30), s) for s in (INST, CANC, PEND)]
+r, texto = parcial(D2)
+mes = bloco(texto, 'Vendas de dezembro')
+do_mes = Fibra.objects.filter(data_da_venda__month=12, data_da_venda__year=2026)
+t('vendidas no mês, sem as de novembro', f'*Vendas de dezembro: {do_mes.count()}*' in mes, texto)
+t('instaladas e canceladas', f'Instaladas: {do_mes.filter(status=INST).count()}' in mes
+  and f'Canceladas: {do_mes.filter(status=CANC).count()}' in mes, mes)
+t('pendentes com o total dos tipos', 'Pendentes: 5' in mes, mes)
+t('e cada tipo, do maior para o menor, só os que existem', '\n   • Retenção: 2\n' in mes and '• Agendamento: 1' in mes
+  and '• Técnica: 1' in mes and '• Reclassificar: 1' in mes and 'Enriquecimento' not in mes and mes.index('Retenção') < mes.index('Agendamento'), mes)
+t('agendadas e com problema fecham a conta', f'Agendadas: {do_mes.filter(status=AG).count()}' in mes and 'Com problema: 1' in mes, mes)
+partes = r['mes']
+t('a soma dá o total vendido', partes['vendidas'] == partes['instaladas'] + partes['canceladas'] + partes['agendadas']
+  + partes['pendentes'] + partes['problema'] == do_mes.count(), partes)
+r, texto = parcial(date(2027, 1, 4))
+t('mês sem venda ainda: diz zero, sem a lista', '*Vendas de janeiro: 0*' in texto and 'Instaladas' not in bloco(texto, 'Vendas de janeiro'), texto)
 
 print('== 3 · véspera é o último dia com agenda ==')
 agora[0] = datetime(2027, 1, 4, 18, 0)                       # segunda; sexta (1º) e fim de semana sem agenda

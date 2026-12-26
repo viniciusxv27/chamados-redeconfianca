@@ -441,6 +441,7 @@
                                                 <p style="margin: 0.25rem 0 0 0; font-size: 0.75rem; color: var(--ct-texto-3);">PNG, PDF, DOC, XLS</p>
                                             </div>
                                         </div>
+                                        <div class="evidencia-atual" data-id="{{ r.pk }}" hidden></div>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2 mt-5 pt-4 border-t">
@@ -553,6 +554,7 @@
                                 <p style="margin: 0.25rem 0 0 0; font-size: 0.75rem; color: var(--ct-texto-3);">PNG, PDF, DOC, XLS</p>
                             </div>
                         </div>
+                        <div class="evidencia-atual" data-id="{{ r.pk }}" hidden style="margin: -0.5rem 0 1rem;"></div>
                         <div class="flex gap-2">
                             <button type="button" onclick="confirmReason({{ r.pk }})" style="background-color: #FF6B35 !important; color: white !important; padding: 0.75rem 1rem !important; border-radius: 0.75rem !important; border: none !important; font-size: 0.75rem !important; font-weight: 600 !important; cursor: pointer !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; flex: 1 !important;">
                                 <i class="fas fa-check mr-1"></i> Confirmar
@@ -916,7 +918,20 @@ window.persistPendingDraft = async function() {
     localStorage.setItem(window.contestationStorageKey, JSON.stringify(payload));
 };
 
-window.saveDraftItemOnServer = async function(id, reason, file, substituirNao) {
+/* Salvar e remover o anexo de uma mesma venda vão um de cada vez: sem isto, o envio de um arquivo que ainda estava
+ * subindo podia terminar depois do "Remover" e trazer o anexo de volta. */
+window.filaDoRascunho = {};
+window.naFilaDoRascunho = function(id, tarefa) {
+    const vez = (window.filaDoRascunho[id] || Promise.resolve()).catch(() => {}).then(tarefa);
+    window.filaDoRascunho[id] = vez;
+    return vez;
+};
+
+window.saveDraftItemOnServer = function(id, reason, file, substituirNao) {
+    return window.naFilaDoRascunho(String(id), () => window.enviarRascunhoAoServidor(id, reason, file, substituirNao));
+};
+
+window.enviarRascunhoAoServidor = async function(id, reason, file, substituirNao) {
     if (window.serverDraftUnavailable) {
         return;
     }
@@ -1609,6 +1624,79 @@ window.cancelReason = function(id) {
     }
 };
 
+/* O anexo atual, com o botão de remover, na caixa do Sim (a caixa não dizia qual arquivo tinha sido escolhido). */
+window.desenharAnexo = function(id) {
+    const nome = window.pendingFiles[id] ? window.pendingFiles[id].name : window.pendingServerAttachments[id];
+    document.querySelectorAll('.evidencia-atual[data-id="' + id + '"]').forEach((area) => {
+        area.textContent = '';
+        area.hidden = !nome;
+        if (!nome) return;
+        const linha = document.createElement('div');
+        linha.className = 'mt-2 flex items-center justify-between gap-2 text-xs text-gray-700';
+        const texto = document.createElement('span');
+        texto.className = 'min-w-0 truncate';
+        texto.title = nome;
+        texto.textContent = 'Anexo: ' + nome;
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.className = 'shrink-0 inline-flex items-center px-2 py-1 rounded border border-red-300 bg-red-50 text-red-700 hover:bg-red-100';
+        botao.innerHTML = '<i class="fas fa-xmark mr-1"></i>Remover anexo';
+        botao.addEventListener('click', () => window.removerAnexo(id, botao));
+        linha.append(texto, botao);
+        area.appendChild(linha);
+    });
+};
+window.desenharAnexos = function() {
+    new Set(Array.from(document.querySelectorAll('.evidencia-atual'), (area) => area.dataset.id))
+        .forEach((id) => window.desenharAnexo(id));
+};
+
+/* Tira só o anexo: a venda e o motivo continuam no carrinho, que passa a dizer que falta a evidência. */
+window.removerAnexo = async function(id, botao) {
+    id = String(id);
+    if (!confirm('Remover o anexo desta venda? O motivo continua salvo.')) return;
+    if (botao) {
+        botao.disabled = true;
+        botao.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Removendo…';
+    }
+    try {
+        await window.removeDraftFile(id);
+    } catch (_) {
+        // Sem IndexedDB: o anexo só está na memória e no servidor.
+    }
+    // Sincronização que já tinha lido o arquivo do navegador: espera ela terminar.
+    while (window.serverDraftSyncInFlight[id]) {
+        await new Promise((pronto) => setTimeout(pronto, 150));
+    }
+    let saiu = true;
+    if (!window.serverDraftUnavailable) {
+        saiu = await window.naFilaDoRascunho(id, async () => {
+            const dados = new FormData();
+            dados.append('exclusion_id', id);
+            const resp = await fetch('{% url "contestacao:cart_draft_remove_attachment" %}', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': window.csrfToken },
+                body: dados,
+            });
+            return resp.ok && (await resp.json()).success === true;
+        }).catch(() => false);
+    }
+    delete window.pendingFiles[id];
+    document.querySelectorAll('.evidence-input[data-id="' + id + '"]').forEach((fi) => {
+        fi.value = '';
+    });
+    if (saiu) {
+        delete window.pendingServerAttachments[id];
+        window.resetButton(id);
+        window.showToast('Anexo removido. Falta anexar a evidência para enviar esta venda.', 'info');
+    } else {
+        window.showToast('Não deu para remover o anexo agora. Tente de novo.', 'warning');
+    }
+    window.desenharAnexo(id);
+    window.renderBar();
+    window.atualizarTrava();
+};
+
 window.removeItemFromCart = function(id) {
     delete window.pendingReasons[id];
     delete window.pendingFiles[id];
@@ -2006,6 +2094,7 @@ window.desenharTravaNaConferencia = function(trava) {
 
 window.renderBar = function() {
     window.atualizarBalanco();
+    window.desenharAnexos();
     const ids = Object.keys(window.pendingReasons);
     window.fetchMissingSummaries(ids).then((updated) => {
         // Re-render rápido para preencher itens antigos que estavam com '-'.
@@ -2042,7 +2131,8 @@ window.renderBar = function() {
             const fileName = hasFile
                 ? window.pendingFiles[id].name
                 : (hasServerFile ? ('Servidor: ' + window.pendingServerAttachments[id]) : 'Sem arquivo');
-            const attachLabel = hasFile ? 'Trocar anexo' : 'Adicionar anexo';
+            const temAnexo = hasFile || hasServerFile;
+            const attachLabel = temAnexo ? 'Trocar anexo' : 'Adicionar anexo';
             const jaEnviada = window.pendingJaEnviadas[id];
             const jaEnviadaSelo = jaEnviada
                 ? `<div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50
@@ -2082,6 +2172,9 @@ window.renderBar = function() {
                                 <i class="fas fa-paperclip mr-1"></i>${attachLabel}
                                 <input type="file" class="bulk-file-input" data-id="${id}" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.mp4,.mov,.avi,.mkv,.webm" style="display:none">
                             </label>
+                            ${temAnexo ? `<button type="button" class="ml-1 inline-flex items-center px-2 py-1 rounded border border-red-300 bg-red-50 text-red-700 hover:bg-red-100" onclick="window.removerAnexo('${id}', this)">
+                                <i class="fas fa-xmark mr-1"></i>Remover anexo
+                            </button>` : ''}
                         </div>
                     </div>
                     <button type="button" class="ml-2 inline-flex items-center px-2 py-1 rounded border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 whitespace-nowrap" onclick="window.removeItemFromCart('${id}')" title="Excluir item do carrinho">
@@ -2552,6 +2645,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     window.saveDraftFile(id, this.files[0]).catch(() => {});
                     window.saveDraftItemOnServer(id, (window.pendingReasons[id] || window.reasonDrafts[id] || '').trim(), this.files[0]).catch(() => {});
                 }
+                window.desenharAnexo(id);
                 window.showToast('Anexo selecionado: ' + this.files[0].name, 'success');
             }
         });
