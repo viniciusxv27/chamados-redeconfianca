@@ -6,7 +6,8 @@ as lojas dele".
 As lojas da pessoa são o setor principal e os outros setores dela que são loja. Cobre: o seletor na central, na Missão
 Guardião e na Gestão de Mercadorias; check-list, contagem, recuperação, CheckLojas, fotos e entregas na loja
 escolhida; o endereço e a volta de cada formulário mantendo a loja; loja que não é dela continua fechada, e um envio
-para ela é recusado em vez de cair em outra; quem tem uma loja só não muda; o ranking segue a loja principal; o app.
+para ela é recusado em vez de cair em outra; quem tem uma loja só não muda; o app. No ranking e no fechamento vale a
+média das lojas da pessoa ("Média das lojas"), de dezembro/2026 em diante; antes, só a loja principal.
 Roda num sqlite descartável; nada sai para a rede (o SAP é simulado).
 """
 import os
@@ -218,9 +219,18 @@ t('abre na principal, com o seletor', '· Loja Zz Glória' in h and '<select nam
 h = html(cd, G, loja=serra.id)
 t('mostra a segunda loja', '· Loja Zz Serra' in h and f'<option value="{serra.id}" selected' in h)
 t('as abas levam a loja', f'{G}missoes/?loja={serra.id}' in h and f'{G}lvut/?loja={serra.id}' in h)
-t('diz que o ranking é pela loja principal', 'ranking' in h.split('data-loja-extra')[1][:400] and 'Loja Zz Glória' in
-  h.split('data-loja-extra')[1][:400] if 'data-loja-extra' in h else False)
-t('na principal o aviso não aparece', 'data-loja-extra' not in html(cd, G))
+
+
+def aviso(h):
+    return h.split('data-loja-extra')[1][:700] if 'data-loja-extra' in h else ''
+
+
+a_s, a_g = aviso(h), aviso(html(cd, G))
+t('o aviso traz os pontos de cada loja e a média, nas duas', all(
+    'média' in a and 'Loja Zz Serra' in a and 'Loja Zz Glória' in a for a in (a_s, a_g)), a_s)
+t('uma loja só: sem aviso', not aviso(html(ca, G)))
+t('antes de dezembro/2026 o ranking é o da loja principal', 'loja principal' in aviso(html(cd, G, loja=serra.id, mes='2026-11'))
+  and 'média' not in aviso(html(cd, G, loja=serra.id, mes='2026-11')))
 t('uma loja só: sem seletor', '<select name="loja"' not in html(ca, G))
 t('loja que não é dela cai na principal', '· Loja Zz Glória' in html(cd, G, loja=carapina.id))
 h = html(cd, G + 'missoes/', loja=serra.id)
@@ -265,15 +275,40 @@ t('sem loja: o aviso continua', 'não se aplicam' in html(co, G))
 print('Pontos e ranking')
 cache.clear()
 rk = {l['pessoa'].id: l for l in g.ranking_do_mes()['linhas']}
-t('uma linha por pessoa, com a loja principal', rk[duda.id]['loja'] == 'Loja Zz Glória' and edu.id not in rk)
-t('o CheckLojas da segunda loja não entra no total da pessoa', g.calcular(duda)['por_chave']['checklojas']['pontos'] == 0
-  and g.calcular(duda, loja=serra)['por_chave']['checklojas']['pontos'] == 5)
-t('e conta para quem é daquela loja', g.calcular(bia)['por_chave']['checklojas']['pontos'] == 5)
-t('o total do ranking é o da loja principal', rk[duda.id]['total'] == g.calcular(duda)['total'])
-FechamentoGuardiao.objects.create(competencia=MES, homologado_em=timezone.now(), linhas=[
-    {'id': duda.id, 'nome': 'Duda Zz', 'loja': gloria.name, 'total': 99.5, 'aprovacao': None, 'pilares': {}}])
-t('mês homologado: a segunda loja não é comparada com o ranking', 'Este mês foi homologado' in html(cd, G)
-  and 'Este mês foi homologado' not in html(cd, G, loja=serra.id))
+tot = lambda p, l: g.calcular(p, loja=l)['total']  # noqa: E731
+t('uma linha por pessoa, com as duas lojas', rk[duda.id]['loja'] == 'Loja Zz Glória + Zz Serra' and edu.id not in rk, rk[duda.id]['loja'])
+t('as duas lojas têm pontos diferentes', tot(duda, gloria) != tot(duda, serra), (tot(duda, gloria), tot(duda, serra)))
+media = round((tot(duda, gloria) + tot(duda, serra)) / 2, 2)
+t('o total do ranking é a média das lojas', rk[duda.id]['total'] == media, (rk[duda.id]['total'], media))
+prev = [g.calcular(duda, loja=l)['pilares'][0]['pontos'] for l in (gloria, serra)]
+t('os pilares também', rk[duda.id]['pilares'][0]['pontos'] == round(sum(prev) / 2, 2), (rk[duda.id]['pilares'][0], prev))
+t('a tela mostra a mesma média', f'{g.fmt(media)} pontos' in aviso(html(cd, G)), aviso(html(cd, G)))
+t('desempate: média das lojas com foto avaliada', rk[duda.id]['aprovacao'] == g.calcular(duda, loja=serra)['por_chave']
+  .get('organizacao', {}).get('aprovacao'))
+t('uma loja só: o total de sempre', rk[ana.id]['total'] == g.calcular(ana)['total'] and rk[ana.id]['loja'] == 'Loja Zz Glória')
+t('novembro continua pela loja principal', {l['pessoa'].id: l for l in g.ranking_do_mes('2026-11')['linhas']}[duda.id]['total']
+  == g.calcular(duda, '2026-11')['total'])
+EvidenciaGuardiao.objects.all().delete()
+EvidenciaGuardiao.objects.create(loja=serra, competencia=MES, ambiente='LOJA', foto='x.jpg', enviada_por=duda)
+User.objects.filter(pk=bia.pk).update(sector=ilha)
+t('foto pendente da segunda loja segura a homologação', g.fotos_sem_avaliacao(MES) == 1)
+User.objects.filter(pk=bia.pk).update(sector=serra)
+EvidenciaGuardiao.objects.all().delete()
+cache.clear()
+h = html(cd, G + 'destaque/')
+t('Guardiões em Destaque mostra as duas lojas', 'Loja Zz Glória + Zz Serra' in h)
+depois = (MES + timezone.timedelta(days=40))
+FechamentoGuardiao.objects.create(competencia=MES, dp_validado_em=timezone.now(), dp_validado_por=gil)
+erro = g.homologar(MES, gil, hoje=depois)
+guardada = next(l for l in FechamentoGuardiao.objects.get().linhas or [{'id': duda.id, 'total': None}] if l['id'] == duda.id)
+t('a homologação guarda a média', not erro and guardada['total'] is not None and guardada['loja'] == 'Loja Zz Glória + Zz Serra', (erro, guardada))
+f = FechamentoGuardiao.objects.get()
+f.linhas = [{**l, 'total': 99.5} if l['id'] == duda.id else l for l in f.linhas]
+f.save()
+t('mês homologado com outra média: avisa nas duas lojas', all('Este mês foi homologado' in html(cd, G, loja=l.id) for l in (gloria, serra)))
+f.linhas = [{**l, 'total': media} if l['id'] == duda.id else l for l in f.linhas]
+f.save()
+t('com a mesma média, não avisa em nenhuma', not any('Este mês foi homologado' in html(cd, G, loja=l.id) for l in (gloria, serra)))
 FechamentoGuardiao.objects.all().delete()
 cache.clear()
 
@@ -313,8 +348,11 @@ j = aa.get(f'{M}/inicio/', {'loja': serra.id}).json()
 t('uma loja só: lista vazia, como antes', j['lojas'] == [] and j['loja']['id'] == gloria.id)
 j = ad.get(f'{M}/guardiao/', {'loja': serra.id}).json()
 t('Missão Guardião na loja escolhida', j['loja']['id'] == serra.id and [x['id'] for x in j['lojas']] == [gloria.id, serra.id]
-  and j['loja_do_ranking']['id'] == gloria.id)
-t('uma loja só', aa.get(f'{M}/guardiao/').json()['lojas'] == [])
+  and j['media_lojas']['total'] == media and len(j['media_lojas']['lojas']) == 2, j.get('media_lojas'))
+j = aa.get(f'{M}/guardiao/').json()
+t('uma loja só', j['lojas'] == [] and j['media_lojas'] is None)
+j = ad.get(f'{M}/guardiao/destaque/').json()
+t('ranking no app com a média', j['minha']['total'] == media and j['minha']['loja'] == 'Loja Zz Glória + Zz Serra', j['minha'])
 LancamentoGuardiao.objects.all().delete()
 r = ad.post(f'{M}/guardiao/lancar/', {'acao': 'checklojas', 'loja': serra.id}, content_type='application/json')
 t('CheckLojas pelo app na segunda loja', r.status_code == 200 and LancamentoGuardiao.objects.get().loja == serra, r.content[:200])

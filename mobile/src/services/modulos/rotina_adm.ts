@@ -241,8 +241,10 @@ export type Guardiao = {
   loja: Loja | null;
   /** As lojas da pessoa, quando ela atende mais de uma (vazio com uma só). */
   lojas?: Loja[];
-  /** A loja do setor principal: é a que vale no ranking. */
+  /** A loja do setor principal: é a que vale no ranking dos meses antes de dezembro/2026. */
   loja_do_ranking?: Loja | null;
+  /** Com mais de uma loja, o ranking é a média delas. */
+  media_lojas?: { total: number; total_txt: string; lojas: { id: number; nome: string; total_txt: string }[] } | null;
   gestor: boolean;
   superadmin: boolean;
   proprio: boolean;

@@ -46,8 +46,10 @@
     {% if sem_loja %}
     <div class="mg-aviso" style="margin-bottom:14px"><i class="fas fa-info-circle"></i><div>{% if proprio %}Seu setor principal não é uma loja{% else %}O setor principal desta pessoa não é uma loja{% endif %}: as missões da loja (Renova, CheckLojas, LVUT, fiscal e estoque) não se aplicam. {% if gestor %}Escolha um Guardião de loja no seletor acima.{% endif %}</div></div>
     {% endif %}
-    {% if loja_extra and loja %}
-    <div class="mg-aviso info" style="margin-bottom:14px" data-loja-extra><i class="fas fa-store"></i><div>Você está na <b>{{ loja.name }}</b>: as tarefas e os pontos abaixo são desta loja. {% if loja_principal %}No ranking valem os pontos da loja principal, <b>{{ loja_principal.name }}</b>.{% else %}Para entrar no ranking, o setor principal precisa ser uma loja.{% endif %}</div></div>
+    {% if media_lojas %}
+    <div class="mg-aviso info" style="margin-bottom:14px" data-loja-extra><i class="fas fa-store"></i><div>Os pontos abaixo são da <b>{{ loja.name }}</b>. No ranking vale a média das lojas: {% for l in media_lojas.lojas %}{{ l.loja.name }} {{ l.total_txt }}{% if not forloop.last %} · {% endif %}{% endfor %} → <b>{{ media_lojas.total_txt }} pontos</b>.</div></div>
+    {% elif loja_extra and loja %}
+    <div class="mg-aviso info" style="margin-bottom:14px" data-loja-extra><i class="fas fa-store"></i><div>Você está na <b>{{ loja.name }}</b>: as tarefas e os pontos abaixo são desta loja. {% if loja_principal %}No ranking deste mês valem os pontos da loja principal, <b>{{ loja_principal.name }}</b>.{% else %}Para entrar no ranking, o setor principal precisa ser uma loja.{% endif %}</div></div>
     {% endif %}
     {% if homologado_difere %}
     <div class="mg-aviso info" style="margin-bottom:14px"><i class="fas fa-lock"></i><div>Este mês foi homologado em {{ homologado_em|date:'d/m/Y' }} com <b>{{ homologado_total }} pontos</b>: é o que vale para o ranking. Abaixo, a conta com os dados de hoje.</div></div>

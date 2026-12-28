@@ -127,11 +127,14 @@ def guardiao(request):
     lojas, escolhida = vg._lojas(bruto, pessoa)          # ?loja= de quem atende mais de uma, como na web
     principal = servicos.loja_principal(pessoa)
     d = g.calcular(pessoa, mes, loja=escolhida)
+    media = g.media_das_lojas(pessoa, mes, pronto=d) if len(lojas) > 1 else None
+    no_ranking = media['total'] if media else (d['total'] if d['loja'] == principal else None)
     hoje = timezone.localdate()
     loja = d['loja']
     saida = {
         'pessoa': {'id': pessoa.id, 'nome': c.nome(pessoa)}, 'loja': c.loja(loja),
         'lojas': [c.loja(l) for l in lojas] if len(lojas) > 1 else [], 'loja_do_ranking': c.loja(principal),
+        'media_lojas': media and {**media, 'lojas': [{**c.loja(x['loja']), 'total_txt': x['total_txt']} for x in media['lojas']]},
         'gestor': gestor, 'superadmin': e_superadmin(request.user), 'proprio': pessoa.id == request.user.id,
         'pode_marcar': vg._pode_marcar(request.user, loja),
         'mes': f'{d["inicio"].year:04d}-{d["inicio"].month:02d}', 'mes_atual': d['inicio'] == hoje.replace(day=1),
@@ -165,7 +168,7 @@ def guardiao(request):
         meu = next((l for l in fech.linhas if l['id'] == pessoa.id), None)
         saida.update(homologado=True, homologado_em=dados.iso(fech.homologado_em),
                      homologado_total=g.fmt(meu['total']) if meu else '',
-                     homologado_difere=bool(meu and loja == principal and abs(meu['total'] - d['total']) >= 0.01))
+                     homologado_difere=bool(meu and no_ranking is not None and abs(meu['total'] - no_ranking) >= 0.01))
     if gestor:
         guardioes = list(g.guardioes().order_by('first_name', 'last_name'))
         if pessoa not in guardioes:

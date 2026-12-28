@@ -374,7 +374,7 @@ class Base:
 
         from .models import MarcacaoChecklist
         pids = [p.id for p in pessoas]
-        lojas = {p.sector_id for p in pessoas if servicos.e_loja(p.sector)}
+        lojas = {l.id for p in pessoas for l in servicos.lojas_da_pessoa(p)}
         lote = {'contagens': defaultdict(list), 'marcacoes': defaultdict(list), 'rotinas': {},
                 'demandas': defaultdict(list)}
         for c in self._q_contagens().filter(loja_id__in=lojas):
@@ -933,7 +933,8 @@ def cartoes_da_agenda(base, pessoa, loja, missoes, contagens):
 def calcular(pessoa, mes_texto=None, hoje=None, base=None, com_cartoes=True, loja=None):
     """A Missão Guardião da pessoa no mês: as missões, pilares, total, nível e o quadro da agenda.
 
-    ``loja``: a escolhida na tela por quem atende mais de uma. Sem ela, a do setor principal, que é a do ranking.
+    ``loja``: a escolhida na tela por quem atende mais de uma. Sem ela, a do setor principal. O ranking de quem atende
+    mais de uma é a média delas (``media_das_lojas``).
     """
     if base is None:
         base = Base(*periodo(mes_texto, hoje))
@@ -1005,6 +1006,47 @@ def guardioes():
     return ranking.analistas_com_acesso()
 
 
+def lojas_do_ranking(pessoa, inicio):
+    """As lojas que contam para a pessoa no mês: todas as dela, de dezembro/2026 em diante; antes, só a principal."""
+    principal = servicos.loja_principal(pessoa)
+    if principal is None:
+        return []
+    return servicos.lojas_da_pessoa(pessoa) if ciclo_novo(inicio) else [principal]
+
+
+def _media(resultados):
+    """{total, pilares, aprovacao} de uma pessoa: com mais de uma loja, a média das lojas (28/12/2026)."""
+    def media(valores):
+        return round(sum(valores) / len(valores), 2)
+    aprovacoes = [a for a in (r['por_chave'].get('organizacao', {}).get('aprovacao') for r in resultados) if a is not None]
+    return {'total': media([r['total'] for r in resultados]),
+            'pilares': {pl['chave']: media([r['pilares'][n]['pontos'] for r in resultados])
+                        for n, pl in enumerate(resultados[0]['pilares'])},
+            'aprovacao': media(aprovacoes) if aprovacoes else None}
+
+
+def media_das_lojas(pessoa, mes_texto=None, hoje=None, pronto=None):
+    """O que vale no ranking para quem atende mais de uma loja: os pontos de cada uma e a média. None com uma só.
+
+    ``pronto``: o ``calcular`` da loja que já está na tela, para não fazer a mesma conta de novo.
+    """
+    inicio, fim, hoje = periodo(mes_texto, hoje)
+    lojas = lojas_do_ranking(pessoa, inicio)
+    if len(lojas) < 2:
+        return None
+    base = Base(inicio, fim, hoje).preparar([pessoa])
+    resultados = [pronto if pronto and pronto['loja'] == l else calcular(pessoa, base=base, com_cartoes=False, loja=l)
+                  for l in lojas]
+    total = _media(resultados)['total']
+    return {'total': total, 'total_txt': fmt(total),
+            'lojas': [{'loja': r['loja'], 'total': r['total'], 'total_txt': r['total_txt']} for r in resultados]}
+
+
+def _nome_das_lojas(lojas):
+    """"Loja Laranjeiras + Porto Canoa"."""
+    return ' + '.join([lojas[0].name] + [l.name[4:].strip() for l in lojas[1:]]) if lojas else ''
+
+
 def ranking_do_mes(mes_texto=None, hoje=None):
     """Guardiões em Destaque: todos os Guardiões do mês, do maior total para o menor (guardado 5 min).
 
@@ -1027,18 +1069,16 @@ def _pessoas_por_id(ids):
 
 def _calculado(inicio, fim, hoje, usar_cache=True):
     """([{id, nome, loja, total, pilares, aprovacao}], {id: pessoa}) de todos os Guardiões, calculado agora."""
-    pessoas = list(guardioes().order_by('id'))
-    chave = f'rotina_adm:guardiao:ranking:v2:{inicio:%Y%m}:{hoje:%Y%m%d}:' + ','.join(str(p.id) for p in pessoas)[:180]
+    pessoas = list(guardioes().order_by('id').prefetch_related('sectors'))
+    chave = f'rotina_adm:guardiao:ranking:v3:{inicio:%Y%m}:{hoje:%Y%m%d}:' + ','.join(str(p.id) for p in pessoas)[:180]
     guardado = cache.get(chave) if usar_cache else None
     if guardado is None:
         base = Base(inicio, fim, hoje).preparar(pessoas)
         guardado = []
         for p in pessoas:
-            r = calcular(p, base=base, com_cartoes=False)
-            guardado.append({'id': p.id, 'nome': p.get_full_name() or p.username,
-                             'loja': p.sector.name if p.sector else '', 'total': r['total'],
-                             'aprovacao': r['por_chave'].get('organizacao', {}).get('aprovacao'),
-                             'pilares': {pl['chave']: pl['pontos'] for pl in r['pilares']}})
+            lojas = lojas_do_ranking(p, inicio)
+            r = _media([calcular(p, base=base, com_cartoes=False, loja=l) for l in lojas or [None]])
+            guardado.append({'id': p.id, 'nome': p.get_full_name() or p.username, 'loja': _nome_das_lojas(lojas), **r})
         cache.set(chave, guardado, 300)
     return guardado, {p.id: p for p in pessoas}
 
@@ -1127,9 +1167,9 @@ def homologado(inicio):
 def fotos_sem_avaliacao(inicio):
     """Quantas fotos do mês, das lojas que têm Guardião, ainda esperam a avaliação de Operações."""
     from .models import EvidenciaGuardiao
-    lojas = guardioes().values_list('sector_id', flat=True)
+    lojas = {l.id for p in guardioes().prefetch_related('sectors') for l in lojas_do_ranking(p, inicio)}
     return EvidenciaGuardiao.objects.filter(competencia=inicio, status=EvidenciaGuardiao.PENDENTE,
-                                            loja_id__in=list(lojas)).count()
+                                            loja_id__in=lojas).count()
 
 
 def validar_dp(inicio, user, hoje=None):

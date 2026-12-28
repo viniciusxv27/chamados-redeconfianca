@@ -87,7 +87,9 @@ def guardiao_tela(request, aba='visao', extra=None):
     lojas, loja = _lojas(request, pessoa)
     principal = servicos.loja_principal(pessoa)
     dados = guardiao.calcular(pessoa, mes, loja=loja)
-    na_principal = dados['loja'] == principal       # o ranking e o mês homologado são os da loja principal
+    media = guardiao.media_das_lojas(pessoa, mes, pronto=dados) if len(lojas) > 1 else None
+    # O que se compara com o ranking e com o mês homologado: a média das lojas ou, sem ela, a loja principal.
+    no_ranking = media['total'] if media else (dados['total'] if dados['loja'] == principal else None)
     mes_escolhido = f'{dados["inicio"].year:04d}-{dados["inicio"].month:02d}'
     contexto = {
         **dados, 'aba': 'guardiao', 'aba_g': aba, 'abas': ABAS, 'gestor': gestor,
@@ -97,7 +99,7 @@ def guardiao_tela(request, aba='visao', extra=None):
         'q': urlencode({**({'pessoa': pessoa.id} if gestor else {}), **({'mes': mes} if mes else {}),
                         **({'loja': dados['loja'].id} if len(lojas) > 1 else {})}),
         'lojas': lojas if len(lojas) > 1 else [], 'varias_lojas': tem_varias_lojas(request.user),
-        'loja_extra': not na_principal, 'loja_principal': principal,
+        'media_lojas': media, 'loja_extra': dados['loja'] != principal, 'loja_principal': principal,
         'proprio': pessoa.id == request.user.id,
         'pode_marcar': _pode_marcar(request.user, dados['loja']),
         'categorias': ContagemEstoque.CATEGORIAS, 'origens': MissaoAgenda.ORIGENS,
@@ -113,7 +115,7 @@ def guardiao_tela(request, aba='visao', extra=None):
         contexto['homologado'] = True
         contexto['homologado_em'] = fech.homologado_em
         contexto['homologado_total'] = guardiao.fmt(meu['total']) if meu else ''
-        contexto['homologado_difere'] = bool(meu and na_principal and abs(meu['total'] - dados['total']) >= 0.01)
+        contexto['homologado_difere'] = bool(meu and no_ranking is not None and abs(meu['total'] - no_ranking) >= 0.01)
     sufixo = f'?{contexto["q"]}' if contexto['q'] else ''
     for c in dados.get('cartoes', []):
         if c['manual']:

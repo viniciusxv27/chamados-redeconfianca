@@ -102,15 +102,20 @@ export function FiltroGuardiao({
   );
 }
 
-/** Na segunda loja: os pontos da tela são dela e o ranking é o da loja principal (o aviso do _base.html da web). */
-export function AvisoLojaExtra({ g }: { g: Pick<Guardiao, 'loja' | 'lojas' | 'loja_do_ranking'> }) {
-  if (!g.lojas?.length || !g.loja || g.loja.id === g.loja_do_ranking?.id) return null;
+/** Com mais de uma loja: os pontos da tela são da escolhida e o ranking é a média delas (o aviso do _base.html da web). */
+export function AvisoLojaExtra({ g }: { g: Pick<Guardiao, 'loja' | 'lojas' | 'loja_do_ranking' | 'media_lojas'> }) {
+  if (!g.lojas?.length || !g.loja || (!g.media_lojas && g.loja.id === g.loja_do_ranking?.id)) return null;
+  const media = g.media_lojas;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: estado.info }}>
       <Icone nome="storefront-outline" tamanho={20} cor={estado.info} />
       <Texto variante="legenda" className="flex-1" style={{ color: estado.info }}>
         {`As tarefas e os pontos abaixo são da ${g.loja.nome}. `}
-        {g.loja_do_ranking ? `No ranking valem os pontos da loja principal, ${g.loja_do_ranking.nome}.` : 'Para entrar no ranking, o setor principal precisa ser uma loja.'}
+        {media
+          ? `No ranking vale a média das lojas: ${media.lojas.map((l) => `${l.nome} ${l.total_txt}`).join(' · ')} → ${media.total_txt} pontos.`
+          : g.loja_do_ranking
+            ? `No ranking deste mês valem os pontos da loja principal, ${g.loja_do_ranking.nome}.`
+            : 'Para entrar no ranking, o setor principal precisa ser uma loja.'}
       </Texto>
     </View>
   );
