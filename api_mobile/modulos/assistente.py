@@ -158,12 +158,14 @@ def estado(request):
     """O que a tela /assistente/ mostra (``views.chat``): o modo, se pode usar, as últimas 60 falas."""
     from assistente import claude_client
     from assistente.models import AssistenteDocumento, AssistenteMensagem
+    from assistente.ressalvas import conversa_sem_ressalva
 
     user = request.user
     modo = 'claude' if _web().tem_modo_claude(user) else 'colaborador'
     historico = []
     if modo == 'claude':
         historico = list(AssistenteMensagem.objects.filter(user=user).order_by('-criado_em')[:60])[::-1]
+        historico = conversa_sem_ressalva(historico)
     return Response({
         'modo': modo,
         'pode_usar': claude_client.pode_usar(user),

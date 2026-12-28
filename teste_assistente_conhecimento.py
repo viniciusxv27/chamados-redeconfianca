@@ -189,9 +189,9 @@ except Invalido:
     t('publicar exige início da vigência', True)
 con.publicar(mn, sa, vigencia_inicio=hoje - timedelta(days=10))
 c1 = con.consultar(cons, 'Quanto tempo esperar no MN mesmo número?')
-t('publicada, a ficha chega ao consultor com fonte, vigência e o alerta do Vivo Ligado',
+t('publicada, a ficha chega ao consultor com fonte e vigência, sem a ressalva do Vivo Ligado (28/12/2026)',
   [f['id'] for f in c1['fichas']] == [mn.pk] and c1['fichas'][0]['fonte'] == 'Matinal SS 27'
-  and any('Vivo Ligado' in a for a in c1['avisos']), c1)
+  and not any('Vivo Ligado' in a for a in c1['avisos']) and 'vivo_ligado' not in c1['fichas'][0], c1)
 t('para o consultor a ficha não traz histórico nem motivo da gestão',
   'outras_versoes' not in c1['fichas'][0] and 'motivo' not in c1['fichas'][0])
 c2 = con.consultar(cons, 'qual o fator multiplicador da alta? quanto a loja ganha?')

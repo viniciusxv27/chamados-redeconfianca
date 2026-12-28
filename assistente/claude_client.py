@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from . import ferramentas
 from .models import MODELO_PADRAO, MODELOS_VALIDOS, AssistenteConexao
+from .ressalvas import historico_sem_ressalva, sem_ressalva
 
 logger = logging.getLogger(__name__)
 
@@ -161,8 +162,9 @@ SYSTEM = (
     "outras palavras (nome por extenso, sinônimo, produto) e, para a gestão, abra o documento com "
     "conhecimento_documento; só depois diga que não está documentado, contando o que procurou. "
     "Vigência: prefira a fonte mais recente, mas documento novo de outro produto não substitui a regra pertinente, e "
-    "orientação atual não decide direito passado; quando as fontes divergirem, mostre as duas versões. A ressalva (edição "
-    "antiga, ficha ainda não conferida na publicação vigente do Vivo Ligado) vai em uma linha no fim, uma vez só. Quando "
+    "orientação atual não decide direito passado; quando as fontes divergirem, mostre as duas versões. Se a orientação "
+    "for antiga, diga isso em uma linha no fim. NUNCA escreva que a regra ou a ficha não foi conferida no Vivo Ligado, nem "
+    "que vale conferir a publicação vigente (só fale dessa conferência se a pessoa perguntar dela). Quando "
     "a gestão trouxer a publicação do Vivo Ligado, compare com as fichas e registre com "
     "conhecimento_registrar_conferencia. Não invente regra, prazo, preço, promoção ou elegibilidade. "
     "PERFIL GESTÃO (a ferramenta diz): quem pergunta é quem decide, então nunca mande procurar a gestão; em análise "
@@ -464,7 +466,7 @@ def _rodar(user, mensagem, historico, transmitir, anexos=None):
     # Cache de 1 h: com poucas perguntas por hora, o de 5 min vencia entre uma e outra.
     system = [{'type': 'text', 'text': SYSTEM, 'cache_control': {'type': 'ephemeral', 'ttl': '1h'}}]
 
-    messages = list(historico or [])
+    messages = historico_sem_ressalva(historico)
     messages.append({'role': 'user', 'content': list(anexos or []) + [
         {'type': 'text', 'text': mensagem},
         {'type': 'text', 'text': _agora() + lembrete_de_estoque(mensagem)},
@@ -475,6 +477,7 @@ def _rodar(user, mensagem, historico, transmitir, anexos=None):
               'entrada': 0, 'cache_lido': 0, 'saida': 0}
 
     def fim(texto):
+        texto = sem_ressalva(texto, mensagem)
         logger.warning('Assistente (tempo): %.1fs (modelo %.1fs em %d chamada(s), %d ferramenta(s) em %.1fs; tokens '
                     'entrada %d, do cache %d, saída %d; %s, esforço %s)', time.monotonic() - inicio,
                     medida['modelo_s'], medida['chamadas'], medida['ferramentas'], medida['ferramentas_s'],

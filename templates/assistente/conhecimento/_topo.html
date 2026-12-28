@@ -13,7 +13,7 @@
         <span><b>{{ resumo.vigentes }}</b> ficha{{ resumo.vigentes|pluralize }} valendo para consultores</span>
         <span><b>{{ resumo.em_revisao }}</b> em revisão</span>
         {% if resumo.importado_em %}<span>Último documento em <b>{{ resumo.importado_em|date:"d/m/Y H:i" }}</b></span>{% endif %}
-        <span>Vivo Ligado conferido {% if resumo.conferido_em %}em <b>{{ resumo.conferido_em|date:"d/m/Y" }}</b>{% else %}<b>ainda não</b>{% endif %}</span>
+        {% if resumo.conferido_em %}<span>Vivo Ligado conferido em <b>{{ resumo.conferido_em|date:"d/m/Y" }}</b></span>{% endif %}
     </div>
     {% endif %}
 </header>

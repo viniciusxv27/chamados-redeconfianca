@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from . import anexos as anexos_chat, claude_client, colaborador
 from .models import (MODELO_PADRAO, MODELOS, MODELOS_VALIDOS, AnexoAssistente, AssistenteConexao,
                      AssistenteDocumento, AssistenteMensagem)
+from .ressalvas import conversa_sem_ressalva
 
 logger = logging.getLogger(__name__)
 
@@ -214,7 +215,7 @@ def chat(request):
         'conexao': conx,
         'pode_usar': claude_client.pode_usar(request.user),
         'modelos': MODELOS,
-        'historico': historico[-60:],
+        'historico': conversa_sem_ressalva(historico[-60:]),
         'tem_conhecimento': tem_conhecimento(request.user),
     })
 

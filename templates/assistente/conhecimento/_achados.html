@@ -11,7 +11,7 @@
             {% if gestao %}<span class="kn-st kn-{{ a.f.status|lower }}">{{ a.f.get_status_display }}</span>{% endif %}
         </div>
         <div class="cfi-texto mt-1">{{ a.texto }}</div>
-        <p class="text-xs mt-2" style="color: var(--cfi-suave)"><i class="fas fa-bookmark mr-1"></i>{{ a.f.fonte|default:"sem fonte registrada" }}{% if a.f.vigencia_inicio %} · vigente desde {{ a.f.vigencia_inicio|date:"d/m/Y" }}{% endif %}{% if a.f.vigencia_fim %} até {{ a.f.vigencia_fim|date:"d/m/Y" }}{% endif %} · {{ a.f.get_conferencia_display }}</p>
+        <p class="text-xs mt-2" style="color: var(--cfi-suave)"><i class="fas fa-bookmark mr-1"></i>{{ a.f.fonte|default:"sem fonte registrada" }}{% if a.f.vigencia_inicio %} · vigente desde {{ a.f.vigencia_inicio|date:"d/m/Y" }}{% endif %}{% if a.f.vigencia_fim %} até {{ a.f.vigencia_fim|date:"d/m/Y" }}{% endif %}{% if a.f.conferencia != 'PENDENTE' %} · {{ a.f.get_conferencia_display }}{% endif %}</p>
     </article>
     {% endfor %}
 </section>

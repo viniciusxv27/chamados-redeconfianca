@@ -19,14 +19,13 @@
     <div class="cfi-cartao p-4 mb-4">
         <div class="flex flex-wrap gap-2 mb-3 text-xs">
             <span class="kn-st kn-{{ f.status|lower }}">{{ f.get_status_display }}</span>
-            <span class="kn-st">{{ f.get_conferencia_display }}{% if f.conferida_em %} · {{ f.conferida_em|date:"d/m/Y" }}{% endif %}</span>
+            {% if f.conferencia != 'PENDENTE' %}<span class="kn-st">{{ f.get_conferencia_display }}{% if f.conferida_em %} · {{ f.conferida_em|date:"d/m/Y" }}{% endif %}</span>{% endif %}
             <span class="kn-st">Vigência: {% if f.vigencia_inicio %}{{ f.vigencia_inicio|date:"d/m/Y" }}{% else %}sem data{% endif %}{% if f.vigencia_fim %} até {{ f.vigencia_fim|date:"d/m/Y" }}{% endif %}</span>
             {% if gestao %}<span class="kn-st">{{ f.get_publico_display }}</span>{% endif %}
         </div>
         <div class="kn-texto text-gray-800">{% if gestao %}{{ f.orientacao }}{% else %}{{ orientacao }}{% endif %}</div>
         {% if gestao and f.excecoes or not gestao and excecoes %}<div class="mt-3 p-3 rounded-lg bg-amber-50 text-amber-900 text-sm kn-texto"><b>Exceções:</b> {% if gestao %}{{ f.excecoes }}{% else %}{{ excecoes }}{% endif %}</div>{% endif %}
         <p class="mt-3 text-xs text-gray-500"><i class="fas fa-bookmark mr-1"></i>Fonte: {{ f.fonte|default:"sem fonte registrada" }}</p>
-        {% if f.conferencia != 'CONFIRMADA' %}<p class="mt-2 text-xs text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>Confira a publicação vigente no Vivo Ligado antes de garantir algo ao cliente.</p>{% endif %}
         {% if gestao and f.motivo %}<p class="mt-2 text-xs text-gray-500">Motivo: {{ f.motivo }}</p>{% endif %}
         {% if gestao and restritos and f.publico == 'CONSULTOR' %}<p class="mt-2 text-xs text-red-700"><i class="fas fa-lock mr-1"></i>Esta ficha fala de fator ou remuneração ({{ restritos|join:", " }}): não publica para consultores enquanto o trecho estiver aí.</p>{% endif %}
     </div>
