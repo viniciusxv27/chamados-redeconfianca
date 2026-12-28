@@ -19,7 +19,7 @@ from users.models import User
 
 from . import guardiao, guardiao_fotos, guardiao_ideias, ranking, servicos
 from .models import ContagemEstoque, EvidenciaGuardiao, LancamentoGuardiao, MissaoAgenda
-from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir
+from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir, pode_marcar as _pode_marcar, tem_varias_lojas
 
 ABAS = (
     ('visao', 'Visão geral', 'fa-gem'),
@@ -51,13 +51,21 @@ def _mes(request):
     return (request.GET.get('mes') or request.POST.get('mes') or '').strip()
 
 
-def _url(aba, pessoa=None, mes='', ancora=''):
+def _lojas(request, pessoa):
+    """(lojas da pessoa, a escolhida na tela). Num envio para loja que não é dela, a escolhida é None."""
+    lojas = servicos.lojas_da_pessoa(pessoa)
+    return lojas, servicos.loja_pedida(request, lojas)
+
+
+def _url(aba, pessoa=None, mes='', ancora='', loja=None):
     nome = 'rotina_adm:guardiao' if aba == 'visao' else f'rotina_adm:guardiao_{aba}'
     params = {}
     if pessoa is not None:
         params['pessoa'] = pessoa.id
     if mes:
         params['mes'] = mes
+    if loja is not None:
+        params['loja'] = loja.id
     return reverse(nome) + (f'?{urlencode(params)}' if params else '') + (f'#{ancora}' if ancora else '')
 
 
@@ -65,12 +73,9 @@ def _volta(request, pessoa, padrao='visao'):
     aba = request.POST.get('aba') or padrao
     if aba not in dict((a[0], a) for a in ABAS):
         aba = padrao
+    lojas, loja = _lojas(request, pessoa)
     return redirect(_url(aba, pessoa if pode_gerir(request.user) else None, _mes(request),
-                         request.POST.get('ancora') or ''))
-
-
-def _pode_marcar(user, loja):
-    return pode_gerir(user) or (loja is not None and user.sector_id == loja.id)
+                         request.POST.get('ancora') or '', loja if len(lojas) > 1 else None))
 
 
 @login_required
@@ -79,14 +84,20 @@ def guardiao_tela(request, aba='visao', extra=None):
     pessoa = _pessoa(request)
     mes = _mes(request)
     gestor = pode_gerir(request.user)
-    dados = guardiao.calcular(pessoa, mes)
+    lojas, loja = _lojas(request, pessoa)
+    principal = servicos.loja_principal(pessoa)
+    dados = guardiao.calcular(pessoa, mes, loja=loja)
+    na_principal = dados['loja'] == principal       # o ranking e o mês homologado são os da loja principal
     mes_escolhido = f'{dados["inicio"].year:04d}-{dados["inicio"].month:02d}'
     contexto = {
         **dados, 'aba': 'guardiao', 'aba_g': aba, 'abas': ABAS, 'gestor': gestor,
         'superadmin': e_superadmin(request.user), 'papel': papel(request.user),
         'mes': mes_escolhido, 'meses': ranking.meses_para_escolher(),
         'mes_atual': dados['inicio'] == timezone.localdate().replace(day=1),
-        'q': urlencode({**({'pessoa': pessoa.id} if gestor else {}), **({'mes': mes} if mes else {})}),
+        'q': urlencode({**({'pessoa': pessoa.id} if gestor else {}), **({'mes': mes} if mes else {}),
+                        **({'loja': dados['loja'].id} if len(lojas) > 1 else {})}),
+        'lojas': lojas if len(lojas) > 1 else [], 'varias_lojas': tem_varias_lojas(request.user),
+        'loja_extra': not na_principal, 'loja_principal': principal,
         'proprio': pessoa.id == request.user.id,
         'pode_marcar': _pode_marcar(request.user, dados['loja']),
         'categorias': ContagemEstoque.CATEGORIAS, 'origens': MissaoAgenda.ORIGENS,
@@ -102,7 +113,7 @@ def guardiao_tela(request, aba='visao', extra=None):
         contexto['homologado'] = True
         contexto['homologado_em'] = fech.homologado_em
         contexto['homologado_total'] = guardiao.fmt(meu['total']) if meu else ''
-        contexto['homologado_difere'] = bool(meu and abs(meu['total'] - dados['total']) >= 0.01)
+        contexto['homologado_difere'] = bool(meu and na_principal and abs(meu['total'] - dados['total']) >= 0.01)
     sufixo = f'?{contexto["q"]}' if contexto['q'] else ''
     for c in dados.get('cartoes', []):
         if c['manual']:
@@ -176,12 +187,12 @@ def guardiao_codigo(request):
 def guardiao_lancar(request):
     """CheckLojas (a loja registra) e Estoque Total (quem gere lança o %)."""
     pessoa = _pessoa(request)
-    loja = pessoa.sector if servicos.e_loja(pessoa.sector) else None
+    lojas, loja = _lojas(request, pessoa)
     acao = request.POST.get('acao') or ''
     gestor = pode_gerir(request.user)
     inicio, fim, hoje = guardiao.periodo(_mes(request))
     if loja is None:
-        messages.error(request, 'Este Guardião não tem loja no setor principal.')
+        messages.error(request, 'Você só lança na sua loja.' if lojas else 'Este Guardião não tem loja nos setores.')
         return _volta(request, pessoa, 'missoes')
     if guardiao.homologado(inicio):
         messages.error(request, MES_HOMOLOGADO)
@@ -255,7 +266,7 @@ def _data(texto, padrao):
 def guardiao_contagem(request):
     """Registra a contagem LVUT de uma categoria (hoje), pela tela da Proteção LVUT."""
     pessoa = _pessoa(request)
-    loja = pessoa.sector if servicos.e_loja(pessoa.sector) else None
+    _todas, loja = _lojas(request, pessoa)
     if loja is None or not _pode_marcar(request.user, loja):
         messages.error(request, 'Você só registra a contagem da sua loja.')
         return _volta(request, pessoa, 'lvut')
@@ -352,7 +363,7 @@ def guardiao_foto(request):
     hoje = timezone.localdate()
 
     if acao == 'enviar':
-        loja = pessoa.sector if servicos.e_loja(pessoa.sector) else None
+        _todas, loja = _lojas(request, pessoa)
         inicio, _fim, _hoje = guardiao.periodo(_mes(request))
         if loja is None or not _pode_marcar(request.user, loja):
             messages.error(request, 'Você só envia as fotos da sua loja.')
@@ -426,30 +437,37 @@ def guardiao_fechamento(request):
     return _volta(request, pessoa, 'destaque')
 
 
+def _inovar(request):
+    """A aba Inovar, na loja que a pessoa estava vendo."""
+    lojas, loja = _lojas(request, request.user)
+    return _url('inovar', loja=loja if len(lojas) > 1 else None)
+
+
 @login_required
 @exige_acesso()
 def guardiao_ideia(request, pk=None):
     """O Guardião envia (sem ``pk``) ou edita a própria ideia. Recusada, a aba volta com o que foi digitado."""
     from impulso.models import Ideia
+    volta = _inovar(request)
     if not guardiao_ideias.envia(request.user):
         messages.error(request, 'Por aqui enviam os Guardiões das lojas. Quem participa do Impulso usa o Inovar de lá.')
-        return redirect(_url('inovar'))
+        return redirect(volta)
     ideia = None
     if pk is not None:
         ideia = get_object_or_404(Ideia, pk=pk, autor=request.user)
         if not ideia.editavel:
             messages.error(request, 'Esta ideia já foi avaliada e não pode mais ser editada.')
-            return redirect(_url('inovar'))
+            return redirect(volta)
     escolhidos = list(ideia.participantes.values_list('pk', flat=True)) if ideia else []
     if request.method == 'POST':
-        salva, erro = guardiao_ideias.gravar(request, _url('inovar'), ideia)
+        salva, erro = guardiao_ideias.gravar(request, volta, ideia)
         if not erro:
             messages.success(request, 'Ideia atualizada.' if ideia else 'Ideia enviada. Agora é esperar a avaliação.')
-            return redirect(_url('inovar'))
+            return redirect(volta)
         messages.error(request, erro)
         ideia, escolhidos = salva, [int(x) for x in request.POST.getlist('participantes') if x.isdigit()]
     elif ideia is None:
-        return redirect(_url('inovar'))
+        return redirect(volta)
     return guardiao_tela(request, 'inovar', guardiao_ideias.formulario(request.user, ideia, escolhidos))
 
 

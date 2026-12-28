@@ -44,7 +44,7 @@ export default function ChipsPeliculas() {
   const [entregar, setEntregar] = useState(false);
   const [acao, setAcao] = useState<{ item: ItemChip; qual: AcaoChips['acao'] } | null>(null);
   const conferir = useAcaoChips((l: number | null) => rotinaAdm.chipsConferir(l));
-  const lojaId = d?.gestor ? (d.loja?.id ?? null) : null;
+  const lojaId = d?.lojas.length ? (d.loja?.id ?? null) : null;
 
   function aviso(r: { mensagem: string }) {
     Alert.alert('Pronto', r.mensagem);
@@ -61,7 +61,7 @@ export default function ChipsPeliculas() {
       direita={d?.url_web ? <BotaoIcone icone="globe-outline" rotulo="Abrir no portal" onPress={() => void abrirNoPortal(d.url_web ?? '', 'Gestão de Mercadorias')} /> : undefined}>
       {d ? (
         <>
-          {d.gestor && d.lojas.length ? (
+          {d.lojas.length ? (
             <Seletor rotulo="Loja" placeholder="Escolha a loja" itens={d.lojas} valor={d.loja?.id ?? null} aoEscolher={setLoja} />
           ) : null}
           {!d.loja ? (

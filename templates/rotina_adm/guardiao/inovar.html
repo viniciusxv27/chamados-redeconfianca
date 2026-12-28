@@ -5,7 +5,7 @@
     <section class="mg-card mg-card-pad rc-sobe" id="enviar">
         <h2 class="mg-h2"><i class="fas fa-lightbulb"></i>{% if editando %}Editar ideia{% else %}Enviar uma ideia{% endif %}</h2>
         <p class="mg-resumo" style="margin:6px 0 14px">Um passo a menos, um controle melhor, um projeto novo. {{ minimo }} ideias validadas no mês cumprem a missão ({{ m.maximo }} pontos).</p>
-        <form method="post" enctype="multipart/form-data" class="mg-form" id="mgIdeia" action="{% if editando %}{% url 'rotina_adm:guardiao_ideia_editar' ideia.pk %}{% else %}{% url 'rotina_adm:guardiao_ideia_enviar' %}{% endif %}">{% csrf_token %}
+        <form method="post" enctype="multipart/form-data" class="mg-form" id="mgIdeia" action="{% if editando %}{% url 'rotina_adm:guardiao_ideia_editar' ideia.pk %}{% else %}{% url 'rotina_adm:guardiao_ideia_enviar' %}{% endif %}">{% csrf_token %}{% if varias_lojas and loja %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}
             <label>Tipo<select name="tipo" class="mg-input" id="mgIdeiaTipo">{% for v, r in tipos %}<option value="{{ v }}"{% if ideia.tipo == v %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
             <label style="flex:2 1 220px">Setor de impacto<input type="text" name="setor_impacto" class="mg-input" maxlength="150" required value="{{ ideia.setor_impacto|default:'' }}" placeholder="Ex.: Loja, Estoque, Financeiro"></label>
             <label class="toda">Qual é a sua ideia?<textarea name="descricao" class="mg-input" rows="4" required placeholder="Conte de forma concreta o que mudaria">{{ ideia.descricao|default:'' }}</textarea></label>

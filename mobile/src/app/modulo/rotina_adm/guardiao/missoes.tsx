@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
-import { AvisoHomologado, COR_PILAR, COR_STATUS_MISSAO, FiltroGuardiao, ICONE_MISSAO, irGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
+import { AvisoHomologado, AvisoLojaExtra, COR_PILAR, COR_STATUS_MISSAO, FiltroGuardiao, ICONE_MISSAO, irGuardiao, lojaDoRegistro, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
 import { FotosOrganizacao } from '@/components/modulos/rotina_adm/guardiao-fotos';
 import { avisarErro, avisarOk, BarraProgresso, dataCurta, Folha, IconeRedondo, TituloSecao } from '@/components/modulos/rotina_adm/pecas';
 import { Botao, Campo, Cartao, Selo, Texto } from '@/components/ui';
@@ -16,7 +16,7 @@ const COR_CURSO: Record<string, string> = { no_prazo: estado.sucesso, pendente: 
 /** Missão Guardião · Minhas missões: as missões do mês, com o registro do CheckLojas e o lançamento da Segurança de Estoque. */
 export default function GuardiaoMissoes() {
   const f = useFiltroGuardiao();
-  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes);
+  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes, f.loja);
   const lancar = useLancarGuardiao();
   const [folha, setFolha] = useState<'checklojas' | 'estoque_total' | null>(null);
   const [obs, setObs] = useState('');
@@ -25,7 +25,7 @@ export default function GuardiaoMissoes() {
   const [data, setData] = useState('');
 
   function base() {
-    return { pessoa: g?.gestor ? g.pessoa.id : undefined, mes: g?.mes };
+    return { pessoa: g?.gestor ? g.pessoa.id : undefined, mes: g?.mes, loja: lojaDoRegistro(g) };
   }
 
   function enviar(campos: { acao: string; data?: string; valor?: string; valor_chips?: string; observacao?: string }) {
@@ -66,7 +66,8 @@ export default function GuardiaoMissoes() {
       atualizando={isRefetching}>
       {g ? (
         <>
-          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} lojas={g.lojas} loja={g.loja?.id} aoLoja={f.setLoja} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <AvisoLojaExtra g={g} />
           <AvisoHomologado g={g} />
           {g.pilares.map((p) => (
             <View key={p.chave} className="gap-3">

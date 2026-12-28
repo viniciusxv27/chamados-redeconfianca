@@ -42,6 +42,18 @@ def pode_gerir(user):
     return papel(user) in (SUPERADMIN, GESTOR)
 
 
+def pode_marcar(user, loja):
+    """Registra nesta loja: quem gere, em qualquer uma; os demais, nas lojas dos setores deles."""
+    from .servicos import lojas_da_pessoa
+    return pode_gerir(user) or (loja is not None and any(l.id == loja.id for l in lojas_da_pessoa(user)))
+
+
+def tem_varias_lojas(user):
+    """Quem não gere e atende mais de uma loja: escolhe a loja nas telas, e o endereço leva a escolhida."""
+    from .servicos import lojas_da_pessoa
+    return not pode_gerir(user) and len(lojas_da_pessoa(user)) > 1
+
+
 def exige_acesso(gerir=False):
     def decorador(view):
         @wraps(view)

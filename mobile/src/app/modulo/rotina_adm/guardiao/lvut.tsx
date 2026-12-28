@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
 import { CartaoCategoria, useComecarContagem } from '@/components/modulos/rotina_adm/central';
-import { FiltroGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
+import { AvisoLojaExtra, FiltroGuardiao, lojaDoRegistro, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
 import { avisarErro, avisarOk, COR_TEAL, dataCurta, EstadoVazioLoja, Folha, ICONE_CATEGORIA, ir, Mini, TituloSecao } from '@/components/modulos/rotina_adm/pecas';
 import { Botao, Campo, Cartao, Icone, type NomeIcone, Selo, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
@@ -24,7 +24,7 @@ const VISUAL: Record<SituacaoJanela, { cor: string; icone: NomeIcone }> = {
 export default function GuardiaoLvut() {
   const cores = useCores();
   const f = useFiltroGuardiao();
-  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes);
+  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes, f.loja);
   const { comecar, iniciando, categoriaIniciando } = useComecarContagem(g?.loja?.id ?? null);
   const regularizar = useRegularizar();
   const [alvo, setAlvo] = useState<ContagemEstoque | null>(null);
@@ -43,7 +43,8 @@ export default function GuardiaoLvut() {
       atualizando={isRefetching}>
       {g ? (
         <>
-          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} lojas={g.lojas} loja={g.loja?.id} aoLoja={f.setLoja} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <AvisoLojaExtra g={g} />
           {!g.loja || !m ? (
             <EstadoVazioLoja />
           ) : (
@@ -193,7 +194,7 @@ export default function GuardiaoLvut() {
           onPress={() =>
             alvo &&
             regularizar.mutate(
-              { id: alvo.id, pessoa: g?.gestor ? g.pessoa.id : undefined, mes: g?.mes, regularizacao: texto },
+              { id: alvo.id, pessoa: g?.gestor ? g.pessoa.id : undefined, mes: g?.mes, loja: lojaDoRegistro(g), regularizacao: texto },
               {
                 onSuccess: (x) => {
                   setAlvo(null);

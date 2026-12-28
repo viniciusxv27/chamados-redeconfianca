@@ -11,7 +11,7 @@
 {% endblock %}
 {% block mg_controles %}
 <div class="mg-controles">
-    {% if gestor and lojas %}
+    {% if lojas %}
     <form method="get">
         <select name="loja" class="mg-select" onchange="this.form.submit()" aria-label="Loja">
             {% for l in lojas %}<option value="{{ l.id }}"{% if loja and l.id == loja.id %} selected{% endif %}>{{ l.name }}</option>{% endfor %}
@@ -201,7 +201,7 @@
             <tbody>
             {% for l in resumo %}
             <tr>
-                <td class="cp-principal" data-rotulo="Consultor">{% if l.consultor %}<a href="?{% if gestor %}loja={{ loja.id }}&amp;{% endif %}consultor={{ l.consultor.id }}#cpItens">{{ l.consultor.get_full_name|default:l.consultor.username }}</a>{% else %}—{% endif %}<span class="sub">{{ l.tipos_txt }}</span></td>
+                <td class="cp-principal" data-rotulo="Consultor">{% if l.consultor %}<a href="?{% if gestor or varias_lojas %}loja={{ loja.id }}&amp;{% endif %}consultor={{ l.consultor.id }}#cpItens">{{ l.consultor.get_full_name|default:l.consultor.username }}</a>{% else %}—{% endif %}<span class="sub">{{ l.tipos_txt }}</span></td>
                 <td class="num" data-rotulo="Recebidos">{{ l.recebidos }}</td>
                 <td class="num" data-rotulo="Vendidos">{{ l.vendidos }}</td>
                 <td class="num" data-rotulo="Em mãos">{{ l.em_maos }}</td>
@@ -223,7 +223,7 @@
         <a class="mg-botao pequeno" href="{{ exportar_url }}"><i class="fas fa-file-excel"></i>Exportar .xlsx</a>
     </div>
     <form method="get" class="mg-form cp-filtros">
-        {% if gestor %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}
+        {% if gestor or varias_lojas %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}
         <label>Consultor<select name="consultor" class="mg-input"><option value="">Todos</option>{% for c in consultores %}<option value="{{ c.id }}"{% if f.consultor == c.id|stringformat:'s' %} selected{% endif %}>{{ c.get_full_name|default:c.username }}</option>{% endfor %}</select></label>
         <label>Tipo<select name="tipo" class="mg-input"><option value="">Todos</option>{% for v, n in tipos %}<option value="{{ v }}"{% if f.tipo == v %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
         <label>Situação<select name="situacao" class="mg-input"><option value="">Todas</option>{% for v, n in situacoes %}<option value="{{ v }}"{% if f.situacao == v %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
@@ -232,7 +232,7 @@
         <label>até<input type="date" name="ate" class="mg-input" value="{{ f.ate }}"></label>
         <label>ICCID / serial / venda<input type="search" name="busca" class="mg-input" value="{{ f.busca }}" maxlength="60"></label>
         <button class="mg-botao"><i class="fas fa-filter"></i>Filtrar</button>
-        {% if filtrando %}<a class="mg-link" href="?{% if gestor %}loja={{ loja.id }}{% endif %}#cpItens" style="align-self:center">Limpar</a>{% endif %}
+        {% if filtrando %}<a class="mg-link" href="?{% if gestor or varias_lojas %}loja={{ loja.id }}{% endif %}#cpItens" style="align-self:center">Limpar</a>{% endif %}
     </form>
     {% if itens %}
     <form method="post" action="{% url 'rotina_adm:guardiao_chips_acao' %}" id="cpFormLote">{% csrf_token %}

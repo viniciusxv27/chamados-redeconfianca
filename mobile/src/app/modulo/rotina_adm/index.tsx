@@ -18,7 +18,7 @@ export default function RotinaAdm() {
   const { data: d, isPending, isError, error, refetch, isRefetching } = useCentral(loja);
   const lojaId = d?.loja?.id ?? null;
   const { comecar, iniciando, categoriaIniciando } = useComecarContagem(lojaId);
-  const q = d?.gestor && lojaId ? { loja: lojaId } : {};
+  const q = d?.lojas.length && lojaId ? { loja: lojaId } : {};
   const rec = d?.recuperacao;
 
   return (
@@ -30,10 +30,10 @@ export default function RotinaAdm() {
       erro={isError ? error : undefined}
       aoAtualizar={() => void refetch()}
       atualizando={isRefetching}
-      direita={<BotaoIcone icone="open-outline" rotulo="Abrir a Rotina ADM no portal" onPress={() => void abrirNoPortal(`/rotina-adm/${lojaId && d?.gestor ? `?loja=${lojaId}` : ''}`, 'Rotina ADM')} />}>
+      direita={<BotaoIcone icone="open-outline" rotulo="Abrir a Rotina ADM no portal" onPress={() => void abrirNoPortal(`/rotina-adm/${lojaId && d?.lojas.length ? `?loja=${lojaId}` : ''}`, 'Rotina ADM')} />}>
       {d ? (
         <>
-          {d.gestor ? <SeletorLoja lojas={d.lojas} valor={lojaId} aoEscolher={setLoja} /> : null}
+          <SeletorLoja lojas={d.lojas} valor={lojaId} aoEscolher={setLoja} />
 
           {d.minha_contagem ? (
             <Entrada indice={0}>
@@ -83,7 +83,7 @@ export default function RotinaAdm() {
 
               <View className="gap-3">
                 <TituloSecao titulo="Atalhos" />
-                <Atalho icone="shield-checkmark-outline" titulo="Missão Guardião" detalhe="9 missões, 100 pontos no ciclo" onPress={() => ir('/modulo/rotina_adm/guardiao')} />
+                <Atalho icone="shield-checkmark-outline" titulo="Missão Guardião" detalhe="9 missões, 100 pontos no ciclo" onPress={() => ir('/modulo/rotina_adm/guardiao', d.gestor ? {} : q)} />
                 <Atalho
                   icone="megaphone-outline"
                   titulo="Chamados da loja"

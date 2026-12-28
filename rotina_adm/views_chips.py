@@ -24,16 +24,16 @@ from users.models import User
 
 from . import chips, servicos
 from .models import ItemConsultor, MovimentoItemConsultor
-from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir
+from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir, pode_marcar, tem_varias_lojas
 
 LIMITE_LISTA = 400
 
 
 def _loja(request):
-    """Visualizador: a loja do setor principal. Gestor/SUPERADMIN: ?loja=, a loja do ?pessoa=, a dele ou a primeira."""
-    proprio = request.user.sector if servicos.e_loja(request.user.sector) else None
+    """Visualizador: ?loja= entre as lojas dele, ou a principal. Gestor/SUPERADMIN: ?loja=, a loja do ?pessoa=, a dele ou a primeira."""
     if not pode_gerir(request.user):
-        return proprio
+        return servicos.loja_pedida(request, servicos.lojas_da_pessoa(request.user))
+    proprio = servicos.loja_principal(request.user)
     pedido = request.GET.get('loja') or request.POST.get('loja') or ''
     if pedido.isdigit():
         loja = servicos.lojas().filter(pk=int(pedido)).first()
@@ -48,7 +48,7 @@ def _loja(request):
 
 
 def _pode_registrar(user, loja):
-    return loja is not None and (pode_gerir(user) or user.sector_id == loja.id)
+    return loja is not None and pode_marcar(user, loja)
 
 
 def _consultores(loja):
@@ -103,7 +103,7 @@ def _itens(loja, f, sem_situacao=False):
 
 def _url(loja, request, ancora='', **extra):
     params = {}
-    if loja is not None and pode_gerir(request.user):
+    if loja is not None and (pode_gerir(request.user) or tem_varias_lojas(request.user)):
         params['loja'] = loja.id
     params.update({k: v for k, v in extra.items() if v})
     return reverse('rotina_adm:guardiao_chips') + (f'?{urlencode(params)}' if params else '') + (f'#{ancora}' if ancora else '')
@@ -122,13 +122,15 @@ def _volta(request, loja, ancora=''):
 def chips_tela(request):
     loja = _loja(request)
     gestor = pode_gerir(request.user)
+    varias = tem_varias_lojas(request.user)
     f = _filtros(request)
     contexto = {
         'aba': 'mercadorias', 'aba_g': 'chips', 'abas': (), 'gestor': gestor, 'superadmin': e_superadmin(request.user),
         'papel': papel(request.user), 'loja': loja, 'pessoa': request.user, 'proprio': True,
-        'lojas': list(servicos.lojas()) if gestor else [], 'f': f, 'tipos': ItemConsultor.TIPOS, 'tipos_entrega': chips.TIPOS_ENTREGA,
+        'lojas': list(servicos.lojas()) if gestor else (servicos.lojas_da_pessoa(request.user) if varias else []),
+        'varias_lojas': varias, 'f': f, 'tipos': ItemConsultor.TIPOS, 'tipos_entrega': chips.TIPOS_ENTREGA,
         'situacoes': ItemConsultor.SITUACOES, 'motivos': ItemConsultor.MOTIVOS, 'resolucoes': chips.RESOLUCOES,
-        'hoje': timezone.localdate(), 'q': urlencode({'loja': loja.id}) if (gestor and loja) else '',
+        'hoje': timezone.localdate(), 'q': urlencode({'loja': loja.id}) if ((gestor or varias) and loja) else '',
     }
     if loja is None:
         return render(request, 'rotina_adm/guardiao/chips.html', contexto)
@@ -162,7 +164,7 @@ def chips_tela(request):
         'movimentos': list(MovimentoItemConsultor.objects.filter(item__loja=loja)
                            .select_related('item', 'de', 'para', 'por').order_by('-quando', '-id')[:40]),
         'exportar_url': reverse('rotina_adm:guardiao_chips_exportar') + '?' + urlencode(
-            {**({'loja': loja.id} if gestor else {}), **{k: v for k, v in f.items() if v}}),
+            {**({'loja': loja.id} if gestor or varias else {}), **{k: v for k, v in f.items() if v}}),
     })
     return render(request, 'rotina_adm/guardiao/chips.html', contexto)
 

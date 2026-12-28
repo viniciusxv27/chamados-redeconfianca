@@ -11,7 +11,7 @@
             <i class="far fa-calendar"></i>
             <div>
                 <small>{{ hoje_extenso }}</small>
-                {% if gestor %}
+                {% if gestor or varias_lojas %}
                 <form method="get" id="raFormLoja">
                     {% if request.GET.pessoa %}<input type="hidden" name="pessoa" value="{{ request.GET.pessoa }}">{% endif %}
                     <select name="loja" aria-label="Loja" onchange="this.form.submit()">
@@ -21,7 +21,7 @@
                 {% else %}<strong>{{ loja.name|default:"Sem loja" }}</strong>{% endif %}
             </div>
         </div>
-        <a class="ra-botao" href="{% url 'rotina_adm:guardiao' %}"><i class="fas fa-shield-alt"></i>Missão Guardião</a>
+        <a class="ra-botao" href="{% url 'rotina_adm:guardiao' %}{% if varias_lojas and loja %}?loja={{ loja.id }}{% endif %}"><i class="fas fa-shield-alt"></i>Missão Guardião</a>
         {% if gestor %}<a class="ra-botao" href="{% url 'rotina_adm:checklist_editar' %}{% if loja %}?loja={{ loja.id }}{% endif %}"><i class="fas fa-list-check"></i>Montar check-list</a>{% endif %}
     </div>
 </header>
@@ -265,9 +265,9 @@ da Missão Guardião (missão 6) devolve os pontos. Contagem antiga (números di
             <div class="ra-secao-titulo"><span class="ic" style="background:var(--ra-vermelho-claro);color:var(--ra-vermelho)"><i class="far fa-calendar-days"></i></span>
                 <div><h2>Agenda semanal</h2><p>Da Rotina ADM{% if pessoa != request.user %} de {{ pessoa.full_name|colab:pessoa }}{% endif %}{% if agenda %} · {{ agenda.feitas }} de {{ agenda.total }} concluída{{ agenda.total|pluralize }}{% endif %}</p></div></div>
             <div class="ra-semana">
-                <a href="?{% if gestor %}loja={{ loja.id }}&{% endif %}{% if request.GET.pessoa %}pessoa={{ request.GET.pessoa }}&{% endif %}semana={{ semana_anterior }}" aria-label="Semana anterior"><i class="fas fa-chevron-left"></i></a>
+                <a href="?{% if gestor or varias_lojas %}loja={{ loja.id }}&{% endif %}{% if request.GET.pessoa %}pessoa={{ request.GET.pessoa }}&{% endif %}semana={{ semana_anterior }}" aria-label="Semana anterior"><i class="fas fa-chevron-left"></i></a>
                 <span>{{ segunda|date:"d/m" }} a {% if agenda %}{{ agenda.fim|date:"d/m/Y" }}{% else %}{{ segunda|date:"Y" }}{% endif %}</span>
-                <a href="?{% if gestor %}loja={{ loja.id }}&{% endif %}{% if request.GET.pessoa %}pessoa={{ request.GET.pessoa }}&{% endif %}semana={{ semana_seguinte }}" aria-label="Próxima semana"><i class="fas fa-chevron-right"></i></a>
+                <a href="?{% if gestor or varias_lojas %}loja={{ loja.id }}&{% endif %}{% if request.GET.pessoa %}pessoa={{ request.GET.pessoa }}&{% endif %}semana={{ semana_seguinte }}" aria-label="Próxima semana"><i class="fas fa-chevron-right"></i></a>
             </div>
         </div>
         {% if gestor and pessoas_com_rotina %}

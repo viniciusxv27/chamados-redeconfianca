@@ -58,10 +58,10 @@ def _tem_sap(user):
 
 
 def _cabecalho(request):
-    """Papel, loja escolhida e as lojas (Gestor), como o topo de todas as telas da web."""
+    """Papel, loja escolhida e as lojas (todas para o Gestor; as da pessoa, se são mais de uma), como o topo de todas as telas da web."""
     from rotina_adm import servicos, views as v
     from rotina_adm.models import ConfiguracaoRotinaAdm
-    from rotina_adm.permissoes import e_superadmin, papel, pode_gerir
+    from rotina_adm.permissoes import e_superadmin, papel, pode_gerir, tem_varias_lojas
     from rotina_adm.lvut import aberta_de
     user = request.user
     gestor = pode_gerir(user)
@@ -70,7 +70,8 @@ def _cabecalho(request):
     return escolhida, {
         'papel': papel(user), 'papel_nome': PAPEIS_NOME.get(papel(user), ''), 'gestor': gestor,
         'superadmin': e_superadmin(user), 'loja': c.loja(escolhida),
-        'lojas': [c.loja(l) for l in servicos.lojas()] if gestor else [],
+        'lojas': [c.loja(l) for l in (servicos.lojas() if gestor
+                                      else servicos.lojas_da_pessoa(user) if tem_varias_lojas(user) else [])],
         'pode_marcar': v._pode_marcar(user, escolhida),
         'link_grupo_adm': ConfiguracaoRotinaAdm.get().link_grupo_whatsapp or '',
         # Contagem por bipagem que a pessoa começou e não finalizou: na web o popup prende o portal nela

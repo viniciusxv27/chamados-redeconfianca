@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
-import { CartaoAgenda, COR_COLUNA, FiltroGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
+import { AvisoLojaExtra, CartaoAgenda, COR_COLUNA, FiltroGuardiao, lojaDoRegistro, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
 import { avisarErro, detalheDoItem, Escolhas, Faixa, ir, LinhaCheck, Mini, TituloSecao } from '@/components/modulos/rotina_adm/pecas';
 import { Botao, BotaoIcone, Campo, Cartao, EstadoVazio, Icone, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
@@ -18,7 +18,7 @@ const DEPOIS: Record<CartaoMissao['status'], CartaoMissao['status'] | null> = { 
 export default function GuardiaoAgenda() {
   const cores = useCores();
   const f = useFiltroGuardiao();
-  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes);
+  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes, f.loja);
   const missao = useMissaoAgenda();
   const marcar = useMarcarItem();
   const [titulo, setTitulo] = useState('');
@@ -26,7 +26,7 @@ export default function GuardiaoAgenda() {
   const [prazo, setPrazo] = useState('');
   const [local, setLocal] = useState<Record<number, boolean>>({});
 
-  const base = () => ({ pessoa: g?.gestor ? g.pessoa.id : undefined, mes: g?.mes });
+  const base = () => ({ pessoa: g?.gestor ? g.pessoa.id : undefined, mes: g?.mes, loja: lojaDoRegistro(g) });
   const podeMexer = !!g && (g.proprio || g.gestor);
 
   function mover(c: CartaoMissao, status: CartaoMissao['status']) {
@@ -86,7 +86,8 @@ export default function GuardiaoAgenda() {
       atualizando={isRefetching}>
       {g ? (
         <>
-          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} lojas={g.lojas} loja={g.loja?.id} aoLoja={f.setLoja} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <AvisoLojaExtra g={g} />
           <Mini
             itens={[
               { rotulo: 'missões atribuídas', valor: g.cartoes.length },

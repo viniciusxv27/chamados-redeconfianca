@@ -23,6 +23,11 @@
                     {% for g in guardioes %}<option value="{{ g.id }}"{% if g.id == pessoa.id %} selected{% endif %}>{{ g.get_full_name|default:g.username }}{% if g.sector %} · {{ g.sector.name }}{% endif %}</option>{% endfor %}
                 </select>
                 {% endif %}
+                {% if lojas %}
+                <select name="loja" class="mg-select" onchange="this.form.submit()" aria-label="Loja">
+                    {% for l in lojas %}<option value="{{ l.id }}"{% if loja and l.id == loja.id %} selected{% endif %}>{{ l.name }}</option>{% endfor %}
+                </select>
+                {% endif %}
                 <select name="mes" class="mg-select" onchange="this.form.submit()" aria-label="Ciclo">
                     {% for valor, nome in meses %}<option value="{{ valor }}"{% if valor == mes %} selected{% endif %}>{{ nome|capfirst }}</option>{% endfor %}
                 </select>
@@ -40,6 +45,9 @@
     </header>
     {% if sem_loja %}
     <div class="mg-aviso" style="margin-bottom:14px"><i class="fas fa-info-circle"></i><div>{% if proprio %}Seu setor principal não é uma loja{% else %}O setor principal desta pessoa não é uma loja{% endif %}: as missões da loja (Renova, CheckLojas, LVUT, fiscal e estoque) não se aplicam. {% if gestor %}Escolha um Guardião de loja no seletor acima.{% endif %}</div></div>
+    {% endif %}
+    {% if loja_extra and loja %}
+    <div class="mg-aviso info" style="margin-bottom:14px" data-loja-extra><i class="fas fa-store"></i><div>Você está na <b>{{ loja.name }}</b>: as tarefas e os pontos abaixo são desta loja. {% if loja_principal %}No ranking valem os pontos da loja principal, <b>{{ loja_principal.name }}</b>.{% else %}Para entrar no ranking, o setor principal precisa ser uma loja.{% endif %}</div></div>
     {% endif %}
     {% if homologado_difere %}
     <div class="mg-aviso info" style="margin-bottom:14px"><i class="fas fa-lock"></i><div>Este mês foi homologado em {{ homologado_em|date:'d/m/Y' }} com <b>{{ homologado_total }} pontos</b>: é o que vale para o ranking. Abaixo, a conta com os dados de hoje.</div></div>

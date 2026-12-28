@@ -124,11 +124,14 @@ def guardiao(request):
     pessoa = vg._pessoa(bruto)
     mes = vg._mes(bruto)
     gestor = pode_gerir(request.user)
-    d = g.calcular(pessoa, mes)
+    lojas, escolhida = vg._lojas(bruto, pessoa)          # ?loja= de quem atende mais de uma, como na web
+    principal = servicos.loja_principal(pessoa)
+    d = g.calcular(pessoa, mes, loja=escolhida)
     hoje = timezone.localdate()
     loja = d['loja']
     saida = {
         'pessoa': {'id': pessoa.id, 'nome': c.nome(pessoa)}, 'loja': c.loja(loja),
+        'lojas': [c.loja(l) for l in lojas] if len(lojas) > 1 else [], 'loja_do_ranking': c.loja(principal),
         'gestor': gestor, 'superadmin': e_superadmin(request.user), 'proprio': pessoa.id == request.user.id,
         'pode_marcar': vg._pode_marcar(request.user, loja),
         'mes': f'{d["inicio"].year:04d}-{d["inicio"].month:02d}', 'mes_atual': d['inicio'] == hoje.replace(day=1),
@@ -149,7 +152,8 @@ def guardiao(request):
         'por_contagem': g.fmt(g.LVUT_POR_CONTAGEM),
         'minimo_estoque_total': g.ESTOQUE_TOTAL_MINIMO,
         'minimo_estoque_chips': g.ESTOQUE_CHIPS_MINIMO if d['regras_novas'] else None,
-        'url_missoes': f'/rotina-adm/guardiao/missoes/?mes={d["inicio"]:%Y-%m}' + (f'&pessoa={pessoa.id}' if gestor else ''),
+        'url_missoes': f'/rotina-adm/guardiao/missoes/?mes={d["inicio"]:%Y-%m}' + (f'&pessoa={pessoa.id}' if gestor else '')
+                       + (f'&loja={loja.id}' if loja and len(lojas) > 1 else ''),
         'regras_novas': bool(d['regras_novas']),
         # Organização de Loja: a loja envia dentro do próprio mês, até 10 fotos por ambiente (guardiao_fotos.py).
         'fotos_por_ambiente': gf.LIMITE_POR_AMBIENTE,
@@ -161,7 +165,7 @@ def guardiao(request):
         meu = next((l for l in fech.linhas if l['id'] == pessoa.id), None)
         saida.update(homologado=True, homologado_em=dados.iso(fech.homologado_em),
                      homologado_total=g.fmt(meu['total']) if meu else '',
-                     homologado_difere=bool(meu and abs(meu['total'] - d['total']) >= 0.01))
+                     homologado_difere=bool(meu and loja == principal and abs(meu['total'] - d['total']) >= 0.01))
     if gestor:
         guardioes = list(g.guardioes().order_by('first_name', 'last_name'))
         if pessoa not in guardioes:
@@ -262,7 +266,7 @@ def _repassar(request, view, campos, *args, arquivos=None):
 def lancar(request):
     """CheckLojas (a loja registra) e Segurança de Estoque (quem gere lança; desde dez/2026, ``valor`` e ``valor_chips``): views_guardiao.py:151."""
     from rotina_adm import views_guardiao as vg
-    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'data', 'valor', 'valor_chips', 'observacao')}
+    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'loja', 'data', 'valor', 'valor_chips', 'observacao')}
     return _repassar(request, vg.guardiao_lancar, campos)
 
 
@@ -270,7 +274,7 @@ def lancar(request):
 def regularizar(request, contagem_id):
     """Dá as divergências de uma contagem como regularizadas (views_guardiao.py:247)."""
     from rotina_adm import views_guardiao as vg
-    campos = {k: request.data.get(k) for k in ('pessoa', 'mes', 'regularizacao')}
+    campos = {k: request.data.get(k) for k in ('pessoa', 'mes', 'loja', 'regularizacao')}
     return _repassar(request, vg.guardiao_regularizar, campos, contagem_id)
 
 
@@ -278,7 +282,7 @@ def regularizar(request, contagem_id):
 def missao(request):
     """Agenda de Missões: incluir, mover entre colunas e excluir missão manual (views_guardiao.py:271)."""
     from rotina_adm import views_guardiao as vg
-    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'titulo', 'prazo', 'origem', 'missao', 'status')}
+    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'loja', 'titulo', 'prazo', 'origem', 'missao', 'status')}
     return _repassar(request, vg.guardiao_missao, campos)
 
 
@@ -304,7 +308,7 @@ def foto(request):
     ``fotos`` em multipart), excluir, aprovar ou reprovar (``foto`` + ``motivo``)."""
     from rotina_adm import guardiao as g
     from rotina_adm import views_guardiao as vg
-    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'ambiente', 'foto', 'motivo')}
+    campos = {k: request.data.get(k) for k in ('acao', 'pessoa', 'mes', 'loja', 'ambiente', 'foto', 'motivo')}
     if campos['acao'] == 'enviar':
         # A view da web só esconde o envio no mês homologado (não confere no POST); aqui a trava é explícita.
         inicio, _fim, _hoje = g.periodo(str(campos['mes'] or '').strip())
@@ -342,19 +346,20 @@ def _item_chip(i):
 def chips(request):
     """A aba "Gestão de Mercadorias" da Visão Guardião (views_chips.py ``chips_tela``): entrega por consultor
     (ICCID/serial ou película por quantidade), situação de cada item e as divergências com a conciliação
-    SAP × Vivo GO. ?loja= (gestor) &consultor= &tipo= &situacao= &motivo= &de= &ate= &busca=."""
+    SAP × Vivo GO. ?loja= (gestor, ou quem atende mais de uma) &consultor= &tipo= &situacao= &motivo= &de= &ate= &busca=."""
     from rotina_adm import chips as ch
     from rotina_adm import servicos
     from rotina_adm import views_chips as vc
     from rotina_adm.models import ItemConsultor
-    from rotina_adm.permissoes import pode_gerir
+    from rotina_adm.permissoes import pode_gerir, tem_varias_lojas
     bruto = c.dj(request)
     loja = vc._loja(bruto)
     gestor = pode_gerir(request.user)
+    varias = tem_varias_lojas(request.user)
     f = vc._filtros(bruto)
     base = {
         'loja': c.loja(loja), 'gestor': gestor,
-        'lojas': [c.loja(x) for x in servicos.lojas()] if gestor else [],
+        'lojas': [c.loja(x) for x in (servicos.lojas() if gestor else servicos.lojas_da_pessoa(request.user) if varias else [])],
         'tipos': [{'valor': v, 'nome': n} for v, n in ItemConsultor.TIPOS],
         'situacoes': [{'valor': v, 'nome': n} for v, n in ItemConsultor.SITUACOES],
         'motivos': [{'valor': v, 'nome': n} for v, n in ItemConsultor.MOTIVOS],
@@ -390,7 +395,7 @@ def chips(request):
         'limite': LIMITE_ITENS_APP,
         'divergentes': [_item_chip(i) for i in divergentes[:LIMITE_ITENS_APP]],
         'ultima_conferencia': dados.iso(ultima), 'conferindo': bool(disparou or ch.conferindo(loja)),
-        'url_web': '/rotina-adm/guardiao/chips/' + (f'?loja={loja.id}' if gestor else ''),
+        'url_web': '/rotina-adm/guardiao/chips/' + (f'?loja={loja.id}' if gestor or varias else ''),
     })
 
 

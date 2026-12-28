@@ -2,7 +2,7 @@ import { type Href, router } from 'expo-router';
 import { View } from 'react-native';
 
 import { TelaModulo } from '@/components/modulos/comum';
-import { AvisoHomologado, CartaoAgenda, COR_NIVEL, COR_PILAR, FiltroGuardiao, ICONE_MISSAO, ICONE_NIVEL, irGuardiao, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
+import { AvisoHomologado, AvisoLojaExtra, CartaoAgenda, COR_NIVEL, COR_PILAR, FiltroGuardiao, ICONE_MISSAO, ICONE_NIVEL, irGuardiao, lojaDoRegistro, useFiltroGuardiao } from '@/components/modulos/rotina_adm/guardiao';
 import { Atalho, BarraProgresso, COR_ROTINA, COR_TEAL, Faixa, IconeRedondo, TituloSecao } from '@/components/modulos/rotina_adm/pecas';
 import { BotaoIcone, Cartao, Entrada, Icone, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
@@ -14,7 +14,7 @@ import { abrirNoPortal } from '@/utils/links';
 export default function GuardiaoVisao() {
   const cores = useCores();
   const f = useFiltroGuardiao();
-  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes);
+  const { data: g, isPending, isError, error, refetch, isRefetching } = useGuardiao(f.pessoa, f.mes, f.loja);
   const corNivel = g ? (COR_NIVEL[g.nivel.classe] ?? COR_ROTINA) : COR_ROTINA;
 
   return (
@@ -26,10 +26,11 @@ export default function GuardiaoVisao() {
       erro={isError ? error : undefined}
       aoAtualizar={() => void refetch()}
       atualizando={isRefetching}
-      direita={<BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => void abrirNoPortal(`/rotina-adm/guardiao/?${g?.gestor ? `pessoa=${g.pessoa.id}&` : ''}mes=${g?.mes ?? ''}`, 'Missão Guardião')} />}>
+      direita={<BotaoIcone icone="open-outline" rotulo="Abrir no portal" onPress={() => void abrirNoPortal(`/rotina-adm/guardiao/?${g?.gestor ? `pessoa=${g.pessoa.id}&` : ''}${lojaDoRegistro(g) ? `loja=${lojaDoRegistro(g)}&` : ''}mes=${g?.mes ?? ''}`, 'Missão Guardião')} />}>
       {g ? (
         <>
-          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <FiltroGuardiao guardioes={g.guardioes} pessoa={g.pessoa.id} aoPessoa={f.setPessoa} lojas={g.lojas} loja={g.loja?.id} aoLoja={f.setLoja} meses={g.meses} mes={g.mes} aoMes={f.setMes} />
+          <AvisoLojaExtra g={g} />
           {!g.loja ? <Faixa icone="information-circle-outline" texto="Sem loja no setor principal: as missões da loja não se aplicam." /> : null}
           <AvisoHomologado g={g} />
 
@@ -132,7 +133,7 @@ export default function GuardiaoVisao() {
               titulo="Gestão de Mercadorias"
               detalhe="Entrega por consultor e divergências com o SAP × Vivo GO"
               cor={estado.perigo}
-              onPress={() => router.push({ pathname: '/modulo/rotina_adm/guardiao/chips', params: g.gestor && g.loja ? { loja: String(g.loja.id) } : {} } as unknown as Href)}
+              onPress={() => router.push({ pathname: '/modulo/rotina_adm/guardiao/chips', params: (g.gestor || lojaDoRegistro(g)) && g.loja ? { loja: String(g.loja.id) } : {} } as unknown as Href)}
             />
           </View>
           <View className="flex-row items-center justify-center gap-2">

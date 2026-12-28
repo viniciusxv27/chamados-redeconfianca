@@ -43,7 +43,7 @@ export function FotosOrganizacao({ m, g }: { m: Missao; g: Guardiao }) {
   const podeEnviar = g.pode_marcar && g.mes_atual && !homologado;
 
   function base() {
-    return { pessoa: g.gestor ? g.pessoa.id : undefined, mes: g.mes };
+    return { pessoa: g.gestor ? g.pessoa.id : undefined, mes: g.mes, loja: g.lojas?.length ? g.loja?.id : undefined };
   }
 
   function rodar(campos: Parameters<typeof enviar.mutate>[0], depois?: () => void) {

@@ -16,6 +16,32 @@ def e_loja(setor):
     return bool(setor and setor.name.lower().startswith('loja'))
 
 
+def loja_principal(user):
+    """A loja do setor principal (a que entra no ranking da Missão Guardião), ou None."""
+    return user.sector if e_loja(user.sector) else None
+
+
+def lojas_da_pessoa(user):
+    """As lojas que a pessoa atende: a do setor principal e, depois, os outros setores dela que são loja (28/12/2026)."""
+    principal = loja_principal(user)
+    outras = sorted((s for s in user.sectors.all() if e_loja(s) and s.id != user.sector_id), key=lambda s: s.name.lower())
+    return ([principal] if principal else []) + outras
+
+
+def loja_pedida(request, lojas):
+    """A loja do ``loja=`` da tela, entre as que a pessoa atende; sem ele, a primeira (a principal).
+
+    Loja que não é dela: ao abrir a tela cai na primeira; num envio de quem atende mais de uma volta None (recusado),
+    para o registro não ir parar em outra loja sem a pessoa perceber. Com uma loja só, vale sempre a dela.
+    """
+    pedido = str(request.GET.get('loja') or request.POST.get('loja') or '')
+    if pedido.isdigit():
+        achada = next((l for l in lojas if l.id == int(pedido)), None)
+        if achada is not None or (request.method == 'POST' and len(lojas) > 1):
+            return achada
+    return lojas[0] if lojas else None
+
+
 # ── Chamados ─────────────────────────────────────────────────────────────────
 def chamados_abertos(loja):
     """Chamados abertos por gente da loja (setor principal) que ainda não foram resolvidos."""

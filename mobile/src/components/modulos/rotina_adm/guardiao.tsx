@@ -49,23 +49,32 @@ export function AvisoHomologado({ g }: { g: Pick<Guardiao, 'homologado_difere' |
   );
 }
 
-/** Pessoa e mês da Missão Guardião: vêm da rota e mudam na tela (Gestor escolhe a pessoa; todos o mês). */
+/** Pessoa, loja e mês da Missão Guardião: vêm da rota e mudam na tela (Gestor escolhe a pessoa; quem atende mais de uma, a loja). */
 export function useFiltroGuardiao() {
-  const p = useLocalSearchParams<{ pessoa?: string; mes?: string }>();
+  const p = useLocalSearchParams<{ pessoa?: string; mes?: string; loja?: string }>();
   const [pessoa, setPessoa] = useState<number | null>(numero(p.pessoa));
   const [mes, setMes] = useState<string | null>(texto(p.mes));
-  return { pessoa, setPessoa, mes, setMes };
+  const [loja, setLoja] = useState<number | null>(numero(p.loja));
+  return { pessoa, setPessoa, mes, setMes, loja, setLoja };
 }
 
-/** Abre outra aba da Missão Guardião levando a pessoa e o mês. */
-export function irGuardiao(aba: '' | 'missoes' | 'lvut' | 'agenda' | 'destaque', g: Pick<Guardiao, 'pessoa' | 'mes' | 'gestor'> | null) {
-  ir(`/modulo/rotina_adm/guardiao${aba ? `/${aba}` : ''}`, g ? { pessoa: g.gestor ? g.pessoa.id : null, mes: g.mes } : {});
+/** A loja que vai nos registros: só quando a pessoa atende mais de uma (com uma só o servidor já sabe). */
+export function lojaDoRegistro(g: Pick<Guardiao, 'loja' | 'lojas'> | null | undefined) {
+  return g?.lojas?.length ? g.loja?.id : undefined;
+}
+
+/** Abre outra aba da Missão Guardião levando a pessoa, a loja e o mês. */
+export function irGuardiao(aba: '' | 'missoes' | 'lvut' | 'agenda' | 'destaque', g: Pick<Guardiao, 'pessoa' | 'mes' | 'gestor' | 'loja' | 'lojas'> | null) {
+  ir(`/modulo/rotina_adm/guardiao${aba ? `/${aba}` : ''}`, g ? { pessoa: g.gestor ? g.pessoa.id : null, mes: g.mes, loja: lojaDoRegistro(g) ?? null } : {});
 }
 
 export function FiltroGuardiao({
   guardioes,
   pessoa,
   aoPessoa,
+  lojas,
+  loja,
+  aoLoja,
   meses,
   mes,
   aoMes,
@@ -73,6 +82,9 @@ export function FiltroGuardiao({
   guardioes?: { id: number; nome: string; detalhe?: string }[];
   pessoa: number | null;
   aoPessoa: (id: number) => void;
+  lojas?: { id: number; nome: string }[];
+  loja?: number | null;
+  aoLoja?: (id: number) => void;
   meses: Opcao[];
   mes: string;
   aoMes: (m: string) => void;
@@ -80,11 +92,26 @@ export function FiltroGuardiao({
   return (
     <View className="gap-3">
       {guardioes ? <Seletor rotulo="Guardião" placeholder="Escolha o Guardião" itens={guardioes} valor={pessoa} aoEscolher={aoPessoa} /> : null}
+      {lojas?.length && aoLoja ? <Seletor rotulo="Loja" placeholder="Escolha a loja" itens={lojas} valor={loja ?? null} aoEscolher={aoLoja} /> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {meses.map((m) => (
           <Chip key={m.valor} rotulo={m.nome} ativo={m.valor === mes} onPress={() => aoMes(m.valor)} />
         ))}
       </ScrollView>
+    </View>
+  );
+}
+
+/** Na segunda loja: os pontos da tela são dela e o ranking é o da loja principal (o aviso do _base.html da web). */
+export function AvisoLojaExtra({ g }: { g: Pick<Guardiao, 'loja' | 'lojas' | 'loja_do_ranking'> }) {
+  if (!g.lojas?.length || !g.loja || g.loja.id === g.loja_do_ranking?.id) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: estado.info }}>
+      <Icone nome="storefront-outline" tamanho={20} cor={estado.info} />
+      <Texto variante="legenda" className="flex-1" style={{ color: estado.info }}>
+        {`As tarefas e os pontos abaixo são da ${g.loja.nome}. `}
+        {g.loja_do_ranking ? `No ranking valem os pontos da loja principal, ${g.loja_do_ranking.nome}.` : 'Para entrar no ranking, o setor principal precisa ser uma loja.'}
+      </Texto>
     </View>
   );
 }

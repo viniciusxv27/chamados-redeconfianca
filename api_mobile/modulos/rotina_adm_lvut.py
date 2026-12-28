@@ -157,8 +157,9 @@ def recuperacao(request):
     problema, mensagem = c.separar(textos)
     loja_id = str(campos.get('loja') or '')
     escolhida = None
-    if loja_id.isdigit() and pode_gerir(request.user):
-        escolhida = servicos.lojas().filter(pk=int(loja_id)).first()
+    if loja_id.isdigit():
+        dela = servicos.lojas() if pode_gerir(request.user) else servicos.lojas_da_pessoa(request.user)
+        escolhida = next((l for l in dela if l.id == int(loja_id)), None)
     escolhida = escolhida or v._loja_escolhida(c.dj(request))
     corpo = _bloco_da_loja(request, escolhida) if escolhida is not None else {}
     if problema:

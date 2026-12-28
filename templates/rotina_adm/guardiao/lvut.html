@@ -64,7 +64,7 @@
             {% if c.observacao %}<div class="mg-resumo" style="margin-top:4px">“{{ c.observacao }}”</div>{% endif %}
             {% if pode_marcar %}
             <form method="post" action="{% url 'rotina_adm:guardiao_regularizar' c.id %}" class="mg-form" style="margin-top:10px">{% csrf_token %}
-                <input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="divergencias">
+                <input type="hidden" name="pessoa" value="{{ pessoa.id }}">{% if loja %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}<input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="divergencias">
                 <label style="flex:3 1 240px">O que foi feito (evidência)<input type="text" name="regularizacao" class="mg-input" maxlength="2000" required placeholder="Ex.: ajuste no SAP, nota de transferência, produto localizado"></label>
                 <button class="mg-botao primario"><i class="fas fa-unlock"></i>Regularizar</button>
             </form>

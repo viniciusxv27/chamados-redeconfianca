@@ -239,6 +239,10 @@ export type CartaoMissao = {
 export type Guardiao = {
   pessoa: { id: number; nome: string };
   loja: Loja | null;
+  /** As lojas da pessoa, quando ela atende mais de uma (vazio com uma só). */
+  lojas?: Loja[];
+  /** A loja do setor principal: é a que vale no ranking. */
+  loja_do_ranking?: Loja | null;
   gestor: boolean;
   superadmin: boolean;
   proprio: boolean;
@@ -493,20 +497,20 @@ export const rotinaAdm = {
     return data;
   },
   // Missão Guardião
-  async guardiao(pessoa?: number | null, mes?: string | null) {
-    const { data } = await api.get<Guardiao>(`${BASE}/guardiao/`, { params: params({ pessoa, mes }), timeout: 45000 });
+  async guardiao(pessoa?: number | null, mes?: string | null, loja?: number | null) {
+    const { data } = await api.get<Guardiao>(`${BASE}/guardiao/`, { params: params({ pessoa, mes, loja }), timeout: 45000 });
     return data;
   },
   async destaque(pessoa?: number | null, mes?: string | null) {
     const { data } = await api.get<Destaque>(`${BASE}/guardiao/destaque/`, { params: params({ pessoa, mes }), timeout: 90000 });
     return data;
   },
-  async lancar(campos: { acao: string; pessoa?: number; mes?: string; data?: string; valor?: string; valor_chips?: string; observacao?: string }) {
+  async lancar(campos: { acao: string; pessoa?: number; mes?: string; loja?: number; data?: string; valor?: string; valor_chips?: string; observacao?: string }) {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/lancar/`, campos);
     return data;
   },
   /** Organização de Loja: enviar fotos (multipart), excluir, aprovar ou reprovar (com motivo). */
-  async fotoGuardiao(campos: { acao: 'enviar' | 'excluir' | 'aprovar' | 'reprovar'; pessoa?: number; mes?: string; ambiente?: string; foto?: number; motivo?: string; fotos?: FotoLocal[] }) {
+  async fotoGuardiao(campos: { acao: 'enviar' | 'excluir' | 'aprovar' | 'reprovar'; pessoa?: number; mes?: string; loja?: number; ambiente?: string; foto?: number; motivo?: string; fotos?: FotoLocal[] }) {
     const { fotos, ...resto } = campos;
     if (fotos?.length) {
       const corpo = new FormData();
@@ -525,7 +529,7 @@ export const rotinaAdm = {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/fechamento/`, campos, { timeout: 120000 });
     return data;
   },
-  async regularizar(contagemId: number, campos: { pessoa?: number; mes?: string; regularizacao: string }) {
+  async regularizar(contagemId: number, campos: { pessoa?: number; mes?: string; loja?: number; regularizacao: string }) {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/contagem/${contagemId}/regularizar/`, campos);
     return data;
   },
@@ -545,7 +549,7 @@ export const rotinaAdm = {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/chips/conferir/`, params({ loja }), { timeout: 120000 });
     return data;
   },
-  async missao(campos: { acao: 'nova' | 'mover' | 'excluir'; pessoa?: number; mes?: string; titulo?: string; prazo?: string; origem?: string; missao?: number; status?: string }) {
+  async missao(campos: { acao: 'nova' | 'mover' | 'excluir'; pessoa?: number; mes?: string; loja?: number; titulo?: string; prazo?: string; origem?: string; missao?: number; status?: string }) {
     const { data } = await api.post<Mensagem>(`${BASE}/guardiao/missao/`, campos);
     return data;
   },

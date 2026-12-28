@@ -930,11 +930,14 @@ def cartoes_da_agenda(base, pessoa, loja, missoes, contagens):
 
 
 # ── Junta tudo ──────────────────────────────────────────────────────────────
-def calcular(pessoa, mes_texto=None, hoje=None, base=None, com_cartoes=True):
-    """A Missão Guardião da pessoa no mês: as missões, pilares, total, nível e o quadro da agenda."""
+def calcular(pessoa, mes_texto=None, hoje=None, base=None, com_cartoes=True, loja=None):
+    """A Missão Guardião da pessoa no mês: as missões, pilares, total, nível e o quadro da agenda.
+
+    ``loja``: a escolhida na tela por quem atende mais de uma. Sem ela, a do setor principal, que é a do ranking.
+    """
     if base is None:
         base = Base(*periodo(mes_texto, hoje))
-    loja = pessoa.sector if servicos.e_loja(pessoa.sector) else None
+    loja = loja or servicos.loja_principal(pessoa)
     contagens = base.contagens(loja) if loja is not None else []
     sem_loja = 'Sem loja no setor principal: a missão da loja não se aplica.'
     missoes = []

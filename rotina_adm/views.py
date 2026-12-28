@@ -17,7 +17,7 @@ from users.models import Sector, User
 from . import lvut, servicos
 from .models import (AcessoRotinaAdm, ConfiguracaoRotinaAdm, ContagemEstoque, ContagemLVUT, DivergenciaLVUT,
                      ItemChecklist, LeituraLVUT, MarcacaoChecklist)
-from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir
+from .permissoes import e_superadmin, exige_acesso, papel, pode_gerir, pode_marcar as _pode_marcar, tem_varias_lojas
 
 MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro',
          'outubro', 'novembro', 'dezembro']
@@ -25,10 +25,10 @@ DIAS = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-
 
 
 def _loja_escolhida(request):
-    """Visualizador: a loja do setor principal. Gestor/SUPERADMIN: a pedida, ou a dele, ou a primeira."""
-    proprio = request.user.sector if servicos.e_loja(request.user.sector) else None
+    """Visualizador: a pedida entre as lojas dele, ou a principal. Gestor/SUPERADMIN: qualquer uma, ou a dele, ou a primeira."""
     if not pode_gerir(request.user):
-        return proprio
+        return servicos.loja_pedida(request, servicos.lojas_da_pessoa(request.user))
+    proprio = servicos.loja_principal(request.user)
     pedido = request.GET.get('loja') or request.POST.get('loja') or ''
     if pedido.isdigit():
         loja = servicos.lojas().filter(pk=int(pedido)).first()
@@ -37,8 +37,9 @@ def _loja_escolhida(request):
     return proprio or servicos.lojas().first()
 
 
-def _pode_marcar(user, loja):
-    return pode_gerir(user) or (loja is not None and user.sector_id == loja.id)
+def _leva_loja(user, loja):
+    """``?loja=`` das voltas: para quem escolhe a loja (quem gere e quem atende mais de uma)."""
+    return f'?loja={loja.id}' if loja is not None and (pode_gerir(user) or tem_varias_lojas(user)) else ''
 
 
 def _segunda(request):
@@ -54,11 +55,12 @@ def _segunda(request):
 def painel(request):
     loja = _loja_escolhida(request)
     gestor = pode_gerir(request.user)
+    varias = tem_varias_lojas(request.user)
     hoje = timezone.localdate()
     contexto = {
-        'loja': loja, 'gestor': gestor, 'papel': papel(request.user), 'superadmin': e_superadmin(request.user),
+        'loja': loja, 'varias_lojas': varias, 'gestor': gestor, 'papel': papel(request.user), 'superadmin': e_superadmin(request.user),
         'hoje': hoje, 'hoje_extenso': f'{DIAS[hoje.weekday()]}, {hoje.day} de {MESES[hoje.month - 1]} de {hoje.year}',
-        'lojas': servicos.lojas() if gestor else [], 'aba': 'painel',
+        'lojas': servicos.lojas() if gestor else (servicos.lojas_da_pessoa(request.user) if varias else []), 'aba': 'painel',
         'link_grupo_adm': ConfiguracaoRotinaAdm.get().link_grupo_whatsapp,
     }
     if loja is not None:
@@ -127,7 +129,7 @@ def _lvut_do_painel(loja, estoque):
 def estoque_registrar(request):
     """Registra a contagem de uma categoria do estoque LVUT da loja (vale pontos uma vez por semana)."""
     loja = _loja_escolhida(request)
-    volta = reverse('rotina_adm:painel') + (f'?loja={loja.id}' if loja and pode_gerir(request.user) else '') + '#raEstoque'
+    volta = reverse('rotina_adm:painel') + _leva_loja(request.user, loja) + '#raEstoque'
     if loja is None or not _pode_marcar(request.user, loja):
         messages.error(request, 'Você só registra a contagem da sua loja.')
         return redirect(volta)

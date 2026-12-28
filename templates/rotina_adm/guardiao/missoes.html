@@ -40,10 +40,10 @@
             {% if m.chave == 'checklojas' and loja %}
                 {% if m.lancamento %}
                 <div class="mg-resumo">{% if m.lancamento.observacao %}“{{ m.lancamento.observacao }}”{% endif %}</div>
-                {% if gestor and not homologado %}<form method="post" action="{% url 'rotina_adm:guardiao_lancar' %}">{% csrf_token %}<input type="hidden" name="acao" value="remover_checklojas"><input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="checklojas"><button class="mg-botao pequeno" onclick="return confirm('Remover o registro do CheckLojas deste mês?')"><i class="fas fa-undo"></i>Desfazer registro</button></form>{% endif %}
+                {% if gestor and not homologado %}<form method="post" action="{% url 'rotina_adm:guardiao_lancar' %}">{% csrf_token %}<input type="hidden" name="acao" value="remover_checklojas"><input type="hidden" name="pessoa" value="{{ pessoa.id }}">{% if loja %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}<input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="checklojas"><button class="mg-botao pequeno" onclick="return confirm('Remover o registro do CheckLojas deste mês?')"><i class="fas fa-undo"></i>Desfazer registro</button></form>{% endif %}
                 {% elif not homologado and pode_marcar and mes_atual or not homologado and gestor %}
                 <form method="post" action="{% url 'rotina_adm:guardiao_lancar' %}" class="mg-form">{% csrf_token %}
-                    <input type="hidden" name="acao" value="checklojas"><input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="checklojas">
+                    <input type="hidden" name="acao" value="checklojas"><input type="hidden" name="pessoa" value="{{ pessoa.id }}">{% if loja %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}<input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="checklojas">
                     {% if gestor and not mes_atual %}<label>Feito em<input type="date" name="data" class="mg-input" value="{{ fim|date:'Y-m-d' }}" max="{{ fim|date:'Y-m-d' }}" min="{{ inicio|date:'Y-m-d' }}"></label>{% endif %}
                     <label style="flex:3 1 220px">Observação (opcional)<input type="text" name="observacao" class="mg-input" maxlength="2000" placeholder="O que a inspeção encontrou"></label>
                     <button class="mg-botao primario"><i class="fas fa-clipboard-check"></i>Registrar CheckLojas</button>
@@ -54,14 +54,14 @@
                 {% if m.lancamento %}<div class="mg-resumo">Lançado por {{ m.lancamento.lancado_por.get_full_name|default:'—'|colab:m.lancamento.lancado_por }} em {{ m.lancamento.data|date:'d/m/Y' }}{% if m.lancamento.observacao %} · “{{ m.lancamento.observacao }}”{% endif %}</div>{% endif %}
                 {% if gestor and not homologado %}
                 <form method="post" action="{% url 'rotina_adm:guardiao_lancar' %}" class="mg-form">{% csrf_token %}
-                    <input type="hidden" name="acao" value="estoque_total"><input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="estoque_total">
+                    <input type="hidden" name="acao" value="estoque_total"><input type="hidden" name="pessoa" value="{{ pessoa.id }}">{% if loja %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}<input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="estoque_total">
                     {% if regras_novas %}<label>Chips (%) · mínimo 95<input type="number" name="valor_chips" class="mg-input" min="0" max="100" step="0.01" required value="{% if m.lancamento.valor_chips is not None %}{{ m.lancamento.valor_chips|stringformat:'s' }}{% endif %}"></label>{% endif %}
                     <label>{% if regras_novas %}Demais categorias (%) · mínimo 80{% else %}Conformidade (%){% endif %}<input type="number" name="valor" class="mg-input" min="0" max="100" step="0.01" required value="{% if m.lancamento %}{{ m.lancamento.valor|stringformat:'s' }}{% endif %}"></label>
                     <label>Data da contagem<input type="date" name="data" class="mg-input" value="{% if m.lancamento %}{{ m.lancamento.data|date:'Y-m-d' }}{% else %}{{ hoje|date:'Y-m-d' }}{% endif %}"></label>
                     <label style="flex:2 1 200px">Observação<input type="text" name="observacao" class="mg-input" maxlength="2000" value="{{ m.lancamento.observacao|default:'' }}"></label>
                     <button class="mg-botao primario"><i class="fas fa-save"></i>{% if m.lancamento %}Atualizar{% else %}Lançar{% endif %}</button>
                 </form>
-                {% if m.lancamento %}<form method="post" action="{% url 'rotina_adm:guardiao_lancar' %}">{% csrf_token %}<input type="hidden" name="acao" value="remover_estoque_total"><input type="hidden" name="pessoa" value="{{ pessoa.id }}"><input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="estoque_total"><button class="mg-botao pequeno" onclick="return confirm('Remover o resultado da contagem deste mês?')"><i class="fas fa-trash-alt"></i>Remover lançamento</button></form>{% endif %}
+                {% if m.lancamento %}<form method="post" action="{% url 'rotina_adm:guardiao_lancar' %}">{% csrf_token %}<input type="hidden" name="acao" value="remover_estoque_total"><input type="hidden" name="pessoa" value="{{ pessoa.id }}">{% if loja %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}<input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="estoque_total"><button class="mg-botao pequeno" onclick="return confirm('Remover o resultado da contagem deste mês?')"><i class="fas fa-trash-alt"></i>Remover lançamento</button></form>{% endif %}
                 {% endif %}
             {% elif m.chave == 'evolucao' and m.cursos %}
                 <ul class="mg-mini-lista">{% for c in m.cursos %}<li><span>{{ c.curso.titulo }} <span style="color:var(--mg-texto-3)">· prazo {{ c.curso.prazo|date:'d/m' }}</span></span><span class="mg-selo {% if c.situacao == 'no_prazo' %}cumprida{% elif c.situacao == 'pendente' %}{% elif c.situacao == 'recusado' %}parcial{% else %}perdida{% endif %}">{{ c.rotulo }}</span></li>{% endfor %}</ul>
@@ -92,7 +92,7 @@
                 {% endif %}
                 <div class="mg-resumo">Tolerância de 10 minutos no dia. Falta justificada sai da conta quando o DP lança o abono no ponto.</div>
             {% elif m.chave == 'melhoria' %}
-                <a class="mg-link" href="{% url 'rotina_adm:guardiao_inovar' %}">{% if gestor %}Abrir o Inovar{% else %}Enviar uma ideia no Inovar{% endif %} <i class="fas fa-chevron-right"></i></a>
+                <a class="mg-link" href="{% url 'rotina_adm:guardiao_inovar' %}{% if q %}?{{ q }}{% endif %}">{% if gestor %}Abrir o Inovar{% else %}Enviar uma ideia no Inovar{% endif %} <i class="fas fa-chevron-right"></i></a>
             {% elif m.link %}
                 <a class="mg-link" href="{{ m.link }}">Ver a origem <i class="fas fa-chevron-right"></i></a>
             {% endif %}

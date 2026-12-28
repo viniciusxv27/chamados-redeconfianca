@@ -11,7 +11,7 @@ export const chavesRotinaAdm = {
   acessos: ['m', 'rotina_adm', 'acessos'] as const,
   contagem: (id: number) => ['m', 'rotina_adm', 'contagem', id] as const,
   recuperacao: (loja: number | null) => ['m', 'rotina_adm', 'recuperacao', loja] as const,
-  guardiao: (pessoa: number | null, mes: string | null) => ['m', 'rotina_adm', 'guardiao', pessoa, mes] as const,
+  guardiao: (pessoa: number | null, mes: string | null, loja: number | null) => ['m', 'rotina_adm', 'guardiao', pessoa, mes, loja] as const,
   destaque: (pessoa: number | null, mes: string | null) => ['m', 'rotina_adm', 'destaque', pessoa, mes] as const,
 };
 
@@ -105,8 +105,8 @@ export function useResolver(loja: number | null) {
 }
 
 // ── Missão Guardião ─────────────────────────────────────────────────────────
-export function useGuardiao(pessoa: number | null, mes: string | null) {
-  return useQuery({ queryKey: chavesRotinaAdm.guardiao(pessoa, mes), queryFn: () => rotinaAdm.guardiao(pessoa, mes), placeholderData: keepPreviousData });
+export function useGuardiao(pessoa: number | null, mes: string | null, loja: number | null = null) {
+  return useQuery({ queryKey: chavesRotinaAdm.guardiao(pessoa, mes, loja), queryFn: () => rotinaAdm.guardiao(pessoa, mes, loja), placeholderData: keepPreviousData });
 }
 
 export function useDestaque(pessoa: number | null, mes: string | null) {
@@ -131,7 +131,7 @@ export function useFechamentoGuardiao() {
 export function useRegularizar() {
   const atualizar = useAtualizarTudo();
   return useMutation({
-    mutationFn: ({ id, ...campos }: { id: number; pessoa?: number; mes?: string; regularizacao: string }) => rotinaAdm.regularizar(id, campos),
+    mutationFn: ({ id, ...campos }: { id: number; pessoa?: number; mes?: string; loja?: number; regularizacao: string }) => rotinaAdm.regularizar(id, campos),
     onSuccess: atualizar,
   });
 }

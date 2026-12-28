@@ -10,12 +10,12 @@ from django.views.decorators.http import require_POST
 
 from . import lvut
 from .models import ContagemEstoque, ContagemLVUT, DivergenciaLVUT, LeituraLVUT
-from .permissoes import exige_acesso, pode_gerir
-from .views import _loja_escolhida, _pode_marcar
+from .permissoes import exige_acesso, pode_gerir, tem_varias_lojas
+from .views import _leva_loja, _loja_escolhida, _pode_marcar
 
 
 def _painel(loja, user, ancora='raEstoque'):
-    return reverse('rotina_adm:painel') + (f'?loja={loja.id}' if loja and pode_gerir(user) else '') + f'#{ancora}'
+    return reverse('rotina_adm:painel') + _leva_loja(user, loja) + f'#{ancora}'
 
 
 def _corpo(request):
@@ -74,6 +74,7 @@ def lvut_contagem(request, contagem_id):
     leituras = list(LeituraLVUT.objects.filter(contagem=contagem).select_related('lido_por'))
     return render(request, 'rotina_adm/lvut_contagem.html', {
         'c': contagem, 'aba': 'painel', 'gestor': pode_gerir(request.user), 'loja': contagem.loja,
+        'varias_lojas': tem_varias_lojas(request.user),
         'totais': lvut.totais(contagem), 'aberta': contagem.status == ContagemLVUT.ABERTA,
         'dados': {'esperado': contagem.esperado, 'leituras': [lvut.leitura_json(l) for l in leituras]},
         'divergencias': (list(contagem.resultado.itens_divergentes.all()) if contagem.resultado_id else []),
