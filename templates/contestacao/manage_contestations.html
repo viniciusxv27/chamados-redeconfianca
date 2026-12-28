@@ -5,77 +5,128 @@
 
 {% block content %}
 <div class="max-w-6xl mx-auto py-4 sm:py-6 px-4 sm:px-6 lg:px-8">
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+    {% include 'contestacao/_topo_estilo.html' %}
+    <header class="ct-topo">
         <div>
-            <h1 class="text-xl font-bold text-gray-900"><i class="fas fa-gavel mr-2 text-indigo-600"></i> Gerenciar Contestações{% if showing_old_contestations %} <span class="text-sm font-normal text-amber-700">(Antigas — somente conferência)</span>{% endif %}</h1>
-            {% if pending_count > 0 %}
-            <p class="text-sm text-yellow-600 mt-1"><i class="fas fa-exclamation-circle mr-1"></i> {{ pending_count }} pendente{{ pending_count|pluralize:"s" }}</p>
-            {% endif %}
+            <h1 class="text-xl sm:text-2xl font-bold text-gray-900"><i class="fas fa-gavel mr-2 text-indigo-600"></i> Gerenciar Contestações{% if showing_old_contestations %} <span class="text-sm font-normal text-amber-700">(Antigas — somente conferência)</span>{% endif %}</h1>
             {% if not showing_old_contestations and last_sync_at %}
-            <p class="text-xs text-gray-500 mt-1">Exibindo apenas o mês da última sincronização ({{ last_sync_at|date:"m/Y" }}).</p>
+            <p class="text-sm text-gray-600 mt-1">Rodada da última sincronização ({{ last_sync_at|date:"m/Y" }}){% if pending_count %} &middot; <span class="font-semibold text-amber-700">{{ pending_count }} pendente{{ pending_count|pluralize }}</span>{% endif %}</p>
+            {% elif pending_count %}
+            <p class="text-sm text-amber-700 mt-1">{{ pending_count }} pendente{{ pending_count|pluralize }}</p>
             {% endif %}
         </div>
-        <div class="flex gap-2 flex-wrap">
+        <div class="ct-acoes" data-ct-acoes>
             {% if showing_old_contestations %}
-            <a href="{% url 'contestacao:manage_contestations' %}" class="inline-flex items-center px-3 py-2 text-sm font-medium bg-gray-600 text-white rounded-md hover:bg-gray-700">
-                <i class="fas fa-arrow-left mr-2"></i> Voltar ao mês atual
-            </a>
-            {% elif old_contestations_count %}
-            <a href="?antigas=1" class="inline-flex items-center px-3 py-2 text-sm font-medium bg-amber-50 border border-amber-300 text-amber-700 rounded-md hover:bg-amber-100" title="Apenas para conferência">
-                <i class="fas fa-archive mr-2"></i> Contestações antigas ({{ old_contestations_count }})
-            </a>
+            <a href="{% url 'contestacao:manage_contestations' %}" class="ct-botao"><i class="fas fa-arrow-left" aria-hidden="true"></i>Voltar ao mês atual</a>
             {% endif %}
-            <a href="{% url 'contestacao:exclusion_list' %}" class="inline-flex items-center px-3 py-2 text-sm font-medium bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">
-                <i class="fas fa-file-excel mr-2"></i> Exclusões
-            </a>
-            <a href="{% url 'contestacao:contestation_history' %}" class="inline-flex items-center px-3 py-2 text-sm font-medium text-white rounded-md hover:opacity-90" style="background-color: #8b5cf6">
-                <i class="fas fa-history mr-2"></i> Histórico
-            </a>
-            <a href="{% url 'contestacao:contested_with_vivo' %}" class="inline-flex items-center px-3 py-2 text-sm font-medium bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
-                <i class="fas fa-mobile-alt mr-2"></i> Vendas a Contestar com a Vivo
-            </a>
+            <button type="button" class="ct-botao forte" data-ct-abre="ctExtrair"><i class="fas fa-file-arrow-down" aria-hidden="true"></i>Extrair contestadas</button>
+            <details class="ct-menu">
+                <summary class="ct-botao"><i class="fas fa-ellipsis" aria-hidden="true"></i>Mais opções</summary>
+                <div class="ct-lista">
+                    <button type="button" data-ct-abre="ctRefazer"><i class="fas fa-unlock-keyhole" aria-hidden="true"></i><span>Liberar loja para refazer<small>Encerra as contestações em andamento dela</small></span></button>
+                    {% if can_assign_global_managers %}<button type="button" data-ct-abre="ctGestores"><i class="fas fa-user-shield" aria-hidden="true"></i><span>Gestores liberados ({{ global_manager_users|length }})<small>Quem gerencia toda a contestação</small></span></button>{% endif %}
+                    {% if old_contestations_count %}<a href="?antigas=1"><i class="fas fa-box-archive" aria-hidden="true"></i><span>Contestações antigas ({{ old_contestations_count }})<small>Apenas para conferência</small></span></a>{% endif %}
+                </div>
+            </details>
         </div>
+    </header>
+    {% include 'contestacao/_abas.html' with aba='gerenciar' can_manage=True %}
+
+    <dialog id="ctExtrair" class="ct-janela" aria-labelledby="ctExtrairT">
+        <header><h2 id="ctExtrairT">Extrair contestadas da base de exclusão</h2><button type="button" class="ct-fechar" data-ct-fecha aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+        <div>
+            <p class="nota">Um Excel com uma linha por contestação, em todas as situações: os dados da venda na base e a resposta de cada etapa. As contestações de valor não entram.</p>
+            <form method="get" action="{% url 'contestacao:extrair_contestadas' %}">
+                <label>Período
+                    <select name="periodo">
+                        <option value="rodada">Rodada atual ({{ extrair.rodada }})</option>
+                        <option value="tudo">Todo o histórico ({{ extrair.tudo }})</option>
+                        {% if extrair.meses %}<optgroup label="Contestadas no mês">{% for m in extrair.meses %}<option value="{{ m|date:'Y-m' }}">{{ m|date:"F \d\e Y"|capfirst }}</option>{% endfor %}</optgroup>{% endif %}
+                    </select>
+                </label>
+                <label>Loja
+                    <select name="loja">
+                        <option value="">Todas</option>
+                        {% for f in extrair.lojas %}<option value="{{ f }}"{% if filial_filter|upper == f|upper or selected_sector|upper == f|upper %} selected{% endif %}>{{ f }}</option>{% endfor %}
+                    </select>
+                </label>
+                <div class="pe"><button type="button" class="ct-botao" data-ct-fecha>Cancelar</button><button type="submit" class="ct-botao forte"><i class="fas fa-file-arrow-down" aria-hidden="true"></i>Baixar Excel</button></div>
+            </form>
+        </div>
+    </dialog>
+
+    <dialog id="ctRefazer" class="ct-janela" aria-labelledby="ctRefazerT">
+        <header><h2 id="ctRefazerT">Liberar loja para refazer a contestação</h2><button type="button" class="ct-fechar" data-ct-fecha aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+        <div>
+            <p class="nota">Encerra as contestações em andamento da loja escolhida, para ela poder enviar de novo.</p>
+            <form method="post" action="{% url 'contestacao:release_sector_for_retry' %}">
+                {% csrf_token %}
+                <label>Setor (loja)
+                    <select id="setor-release" name="setor" required>
+                        <option value="">Selecione um setor</option>
+                        {% for f in filiais %}<option value="{{ f }}"{% if selected_sector|upper == f|upper or filial_filter|upper == f|upper %} selected{% endif %}>{{ f }}</option>{% endfor %}
+                    </select>
+                </label>
+                <div class="pe"><button type="button" class="ct-botao" data-ct-fecha>Cancelar</button><button type="submit" class="ct-botao forte"><i class="fas fa-unlock-keyhole" aria-hidden="true"></i>Liberar refazer</button></div>
+            </form>
+        </div>
+    </dialog>
+
+    {% if can_assign_global_managers %}
+    <dialog id="ctGestores" class="ct-janela" aria-labelledby="ctGestoresT">
+        <header><h2 id="ctGestoresT">Gestores liberados</h2><button type="button" class="ct-fechar" data-ct-fecha aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+        <div>
+            <p class="nota">Quem está aqui gerencia tudo em /contestacao, de todas as lojas.</p>
+            <form method="post" action="{% url 'contestacao:manage_global_contestation_managers' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action_type" value="add">
+                <label>Liberar mais alguém
+                    <select id="global-manager-user" name="user_id" required>
+                        <option value="">Selecione um usuário</option>
+                        {% for u in available_manager_users %}<option value="{{ u.pk }}">{{ u.full_name|default:u.email }} ({{ u.email }})</option>{% endfor %}
+                    </select>
+                </label>
+                <div class="pe" style="margin-top:.6rem"><button type="submit" class="ct-botao forte"><i class="fas fa-check" aria-hidden="true"></i>Liberar gestor</button></div>
+            </form>
+            {% if global_manager_users %}
+            <div class="flex flex-wrap gap-2 mt-4">
+                {% for u in global_manager_users %}
+                <form method="post" action="{% url 'contestacao:manage_global_contestation_managers' %}" class="inline-flex items-center gap-2 border rounded-lg pl-3 pr-1 py-1">
+                    {% csrf_token %}
+                    <input type="hidden" name="action_type" value="remove"><input type="hidden" name="user_id" value="{{ u.pk }}">
+                    <span class="text-sm">{{ u.full_name|default:u.email|colab:u }}</span>
+                    <button type="submit" class="w-8 h-8 text-red-600 hover:text-red-800" title="Tirar o acesso" aria-label="Tirar o acesso de {{ u.full_name|default:u.email }}"><i class="fas fa-times" aria-hidden="true"></i></button>
+                </form>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </dialog>
+    {% endif %}
+
+    <nav class="ct-sit" aria-label="Situação">
+        {% for chave, rotulo, icone, cor, m in situacoes %}
+        <a href="?status={{ chave }}{{ filtros_url }}" class="{{ cor }}"{% if status_filter == chave %} aria-current="page"{% endif %}>
+            <span><i class="fas {{ icone }}" aria-hidden="true"></i>{{ rotulo }}</span><b>{{ m.lines }}</b><small>{{ m.sectors }} loja{{ m.sectors|pluralize }}</small>
+        </a>
+        {% endfor %}
+    </nav>
+
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+        <label for="ctLoja" class="text-xs text-gray-600 font-semibold">Loja</label>
+        <select id="ctLoja" onchange="applyFilialFilter(this.value)" class="flex-1 sm:flex-none min-w-0 border border-gray-300 bg-white rounded-lg px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+            <option value="">Todas</option>
+            {% for f in filiais %}
+            <option value="{{ f }}" {% if filial_filter == f %}selected{% endif %}>{{ f }}</option>
+            {% endfor %}
+        </select>
+        {% if not status_filter %}
+        <label for="ctMes" class="text-xs text-gray-600 font-semibold sm:ml-2">Mês de abertura</label>
+        <input id="ctMes" type="month" value="{{ opened_month_filter }}" onchange="applyOpenedMonthFilter(this.value)"
+               class="border border-gray-300 bg-white rounded-lg px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+        {% endif %}
     </div>
 
-    <!-- Status filter -->
-    <div class="flex gap-2 mb-4 flex-wrap items-end">
-        <a href="?status=pending{% if filial_filter %}&filial={{ filial_filter }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter }}{% endif %}"
-           class="px-3 py-1.5 text-sm rounded-md {% if status_filter == 'pending' %}bg-yellow-500 text-white{% else %}bg-white border text-gray-600 hover:bg-gray-50{% endif %}">
-                Pendentes - {{ pending_metrics.sectors }} setor{{ pending_metrics.sectors|pluralize:"es" }} ({{ pending_metrics.lines }} linha{{ pending_metrics.lines|pluralize:"s" }})
-        </a>
-        <a href="?status=awaiting_manager{% if filial_filter %}&filial={{ filial_filter }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter }}{% endif %}"
-           class="px-3 py-1.5 text-sm rounded-md {% if status_filter == 'awaiting_manager' %}bg-blue-600 text-white{% else %}bg-white border text-gray-600 hover:bg-gray-50{% endif %}">
-                Aguardando Gerente - {{ awaiting_manager_metrics.sectors }} setor{{ awaiting_manager_metrics.sectors|pluralize:"es" }} ({{ awaiting_manager_metrics.lines }} linha{{ awaiting_manager_metrics.lines|pluralize:"s" }})
-        </a>
-        <a href="?status=confirmed{% if filial_filter %}&filial={{ filial_filter }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter }}{% endif %}"
-           class="px-3 py-1.5 text-sm rounded-md {% if status_filter == 'confirmed' %}bg-green-600 text-white{% else %}bg-white border text-gray-600 hover:bg-gray-50{% endif %}">
-                Para Pagamento - {{ confirmed_metrics.sectors }} setor{{ confirmed_metrics.sectors|pluralize:"es" }} ({{ confirmed_metrics.lines }} linha{{ confirmed_metrics.lines|pluralize:"s" }})
-        </a>
-        <a href="?status=rejected{% if filial_filter %}&filial={{ filial_filter }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter }}{% endif %}"
-              class="px-3 py-1.5 text-sm rounded-md {% if status_filter == 'rejected' %}bg-red-600 text-white{% else %}bg-white border text-gray-600 hover:bg-gray-50{% endif %}">Rejeitadas - {{ rejected_metrics.sectors }} setor{{ rejected_metrics.sectors|pluralize:"es" }} ({{ rejected_metrics.lines }} linha{{ rejected_metrics.lines|pluralize:"s" }})</a>
-        <a href="?status=denied{% if filial_filter %}&filial={{ filial_filter }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter }}{% endif %}"
-              class="px-3 py-1.5 text-sm rounded-md {% if status_filter == 'denied' %}bg-gray-600 text-white{% else %}bg-white border text-gray-600 hover:bg-gray-50{% endif %}">Negadas - {{ denied_metrics.sectors }} setor{{ denied_metrics.sectors|pluralize:"es" }} ({{ denied_metrics.lines }} linha{{ denied_metrics.lines|pluralize:"s" }})</a>
-        <a href="?status={% if filial_filter %}&filial={{ filial_filter }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter }}{% endif %}"
-              class="px-3 py-1.5 text-sm rounded-md {% if not status_filter %}bg-gray-800 text-white{% else %}bg-white border text-gray-600 hover:bg-gray-50{% endif %}">Todas - {{ all_metrics.sectors }} setor{{ all_metrics.sectors|pluralize:"es" }} ({{ all_metrics.lines }} linha{{ all_metrics.lines|pluralize:"s" }})</a>
-        
-        <!-- Store filter -->
-        <div class="sm:ml-auto flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <label class="text-xs text-gray-500 font-medium">Loja:</label>
-            <select onchange="applyFilialFilter(this.value)" class="max-w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:ring-indigo-500 focus:border-indigo-500">
-                <option value="">Todas</option>
-                {% for f in filiais %}
-                <option value="{{ f }}" {% if filial_filter == f %}selected{% endif %}>{{ f }}</option>
-                {% endfor %}
-            </select>
-            <label class="text-xs text-gray-500 font-medium">Mês abertura:</label>
-            <input type="month"
-                   value="{{ opened_month_filter }}"
-                   onchange="applyOpenedMonthFilter(this.value)"
-                   class="max-w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:ring-indigo-500 focus:border-indigo-500"
-                   title="Filtra por mês de abertura quando o status estiver em 'Todas'">
-        </div>
-    </div>
-    
     <script>
     function applyFilialFilter(filial) {
         const url = new URL(window.location);
@@ -98,81 +149,12 @@
     }
     </script>
 
-    <div class="mb-4 bg-amber-50 border border-amber-200 rounded-lg p-3">
-        <form method="post" action="{% url 'contestacao:release_sector_for_retry' %}" class="flex flex-col sm:flex-row sm:items-end gap-2">
-            {% csrf_token %}
-            <div class="flex-1">
-                <label for="setor-release" class="block text-xs text-amber-800 font-semibold mb-1">Liberar setor (loja) para refazer contestação</label>
-                <select id="setor-release" name="setor" class="w-full border border-amber-300 rounded-md px-3 py-2 text-sm focus:ring-amber-500 focus:border-amber-500" required>
-                    <option value="">Selecione um setor</option>
-                    {% for f in filiais %}
-                    <option value="{{ f }}" {% if selected_sector|upper == f|upper or filial_filter|upper == f|upper %}selected{% endif %}>
-                        {{ f }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <button type="submit" class="inline-flex items-center justify-center px-3 py-2 text-sm font-medium rounded-md bg-amber-600 text-white hover:bg-amber-700">
-                <i class="fas fa-unlock-alt mr-2"></i> Liberar Refazer
-            </button>
-        </form>
-        <p class="text-xs text-amber-700 mt-2">
-            Esta ação encerra as contestações em andamento do setor selecionado para permitir novo envio.
-        </p>
-    </div>
-
-    {% if can_assign_global_managers %}
-    <div class="mb-4 bg-indigo-50 border border-indigo-200 rounded-lg p-3">
-        <div class="flex items-center justify-between gap-2 mb-2">
-            <h2 class="text-sm font-semibold text-indigo-800">
-                <i class="fas fa-user-shield mr-1"></i> Liberar gestor para gerenciar tudo em /contestacao
-            </h2>
-        </div>
-
-        <form method="post" action="{% url 'contestacao:manage_global_contestation_managers' %}" class="flex flex-col sm:flex-row sm:items-end gap-2">
-            {% csrf_token %}
-            <input type="hidden" name="action_type" value="add">
-            <div class="flex-1">
-                <label for="global-manager-user" class="block text-xs text-indigo-700 font-semibold mb-1">Selecionar usuário</label>
-                <select id="global-manager-user" name="user_id" class="w-full border border-indigo-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500" required>
-                    <option value="">Selecione um usuário</option>
-                    {% for u in available_manager_users %}
-                    <option value="{{ u.pk }}">{{ u.full_name|default:u.email }} ({{ u.email }})</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <button type="submit" class="inline-flex items-center justify-center px-3 py-2 text-sm font-medium rounded-md bg-indigo-600 text-white hover:bg-indigo-700">
-                <i class="fas fa-check mr-2"></i> Liberar Gestor
-            </button>
-        </form>
-
-        {% if global_manager_users %}
-        <div class="mt-3">
-            <p class="text-xs text-indigo-700 font-semibold mb-2">Gestores já liberados</p>
-            <div class="flex flex-wrap gap-2">
-                {% for u in global_manager_users %}
-                <form method="post" action="{% url 'contestacao:manage_global_contestation_managers' %}" class="inline-flex items-center gap-2 bg-white border border-indigo-200 rounded-md px-2 py-1">
-                    {% csrf_token %}
-                    <input type="hidden" name="action_type" value="remove">
-                    <input type="hidden" name="user_id" value="{{ u.pk }}">
-                    <span class="text-xs text-gray-700">{{ u.full_name|default:u.email|colab:u }}</span>
-                    <button type="submit" class="text-xs text-red-600 hover:text-red-800" title="Remover acesso global">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </form>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-    </div>
-    {% endif %}
-
     {% if sector_cards_enabled %}
     <div class="mb-4">
         <div class="flex items-center justify-between mb-2">
             <h2 class="text-sm font-semibold text-gray-700">{{ sector_cards_title }}</h2>
             {% if selected_sector %}
-            <a href="?status={{ status_filter }}{% if filial_filter %}&filial={{ filial_filter }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter }}{% endif %}" class="text-xs text-indigo-600 hover:text-indigo-800">
+            <a href="?status={{ status_filter }}{{ filtros_url }}" class="text-xs text-indigo-600 hover:text-indigo-800">
                 Limpar setor selecionado
             </a>
             {% endif %}
@@ -181,7 +163,7 @@
         {% if pending_sector_cards %}
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {% for item in pending_sector_cards %}
-                <a href="?status={{ status_filter }}&setor={{ item.exclusion__filial|urlencode }}{% if filial_filter %}&filial={{ filial_filter|urlencode }}{% endif %}{% if opened_month_filter %}&opened_month={{ opened_month_filter|urlencode }}{% endif %}"
+                <a href="?status={{ status_filter }}&setor={{ item.exclusion__filial|urlencode }}{{ filtros_url }}"
                class="rounded-lg border p-3 transition {% if selected_sector|upper == item.exclusion__filial|upper %}border-yellow-500 bg-yellow-50{% else %}border-gray-200 bg-white hover:border-yellow-400 hover:bg-yellow-50/50{% endif %}">
                 <p class="text-xs uppercase tracking-wide text-gray-500">Setor</p>
                 <p class="text-sm font-bold text-gray-900 mt-1">{{ item.exclusion__filial }}</p>
@@ -208,21 +190,12 @@
     {% endif %}
 
     {% if info_only_no_submission_cards %}
-    <div class="mb-4">
-        <div class="flex items-center justify-between mb-2">
-            <h2 class="text-sm font-semibold text-gray-700">Lojas sem contestação (informativo)</h2>
-            <span class="text-xs text-gray-500">{{ info_only_no_submission_cards|length }} loja{{ info_only_no_submission_cards|pluralize:"s" }}</span>
+    <details class="mb-4 bg-white border border-gray-200 rounded-lg px-4 py-3">
+        <summary class="cursor-pointer text-sm font-semibold text-gray-700">Lojas sem contestação ({{ info_only_no_submission_cards|length }})</summary>
+        <div class="flex flex-wrap gap-2 mt-3">
+            {% for loja in info_only_no_submission_cards %}<span class="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs text-gray-700">{{ loja }}</span>{% endfor %}
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {% for loja in info_only_no_submission_cards %}
-            <div class="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                <p class="text-xs uppercase tracking-wide text-gray-500">Loja</p>
-                <p class="text-sm font-bold text-gray-800 mt-1">{{ loja }}</p>
-                <p class="text-xs text-gray-500 mt-1"><i class="fas fa-info-circle mr-1"></i>Sem contestação registrada</p>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
+    </details>
     {% endif %}
 
     {% if contestations %}

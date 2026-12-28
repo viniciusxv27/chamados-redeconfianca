@@ -37,6 +37,7 @@ urlpatterns = [
     path('venda/<int:exclusion_id>/nao/manter/', views.manter_nao, name='manter_nao'),
     path('minhas/', views.my_contestations, name='my_contestations'),
     path('gerenciar/', views.manage_contestations, name='manage_contestations'),
+    path('gerenciar/extrair/', views.extrair_contestadas, name='extrair_contestadas'),
     # Carrinho do gestor: marcar várias pendentes (de acordo / negar) e aplicar de uma vez.
     path('gerenciar/carrinho/', views_carrinho_gestor.carrinho, name='carrinho_gestor'),
     path('gerenciar/carrinho/salvar/', views_carrinho_gestor.carrinho_salvar, name='carrinho_gestor_salvar'),

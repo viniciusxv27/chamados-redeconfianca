@@ -1,0 +1,10 @@
+{% comment %}As telas da contestação, cada uma para quem a abre. Recebe ``aba`` (a atual), ``can_manage``, ``papel`` e ``valores_divergentes``.{% endcomment %}
+<nav class="ct-abas" aria-label="Telas da contestação">
+    <a href="{% url 'contestacao:exclusion_list' %}" data-ct-aba="exclusoes"{% if aba == 'exclusoes' %} aria-current="page"{% endif %}><i class="fas fa-file-excel" aria-hidden="true"></i>Exclusões</a>
+    {% if papel != 'cn' %}<a href="{% url 'contestacao:valores_list' %}" data-ct-aba="valores" title="Receita x Recebido — contestação de valores"><i class="fas fa-scale-unbalanced" aria-hidden="true"></i>Valores{% if valores_divergentes %} <b title="{{ valores_divergentes }} com divergência">{{ valores_divergentes }}</b>{% endif %}</a>{% endif %}
+    {% if can_manage %}<a href="{% url 'contestacao:manage_contestations' %}" data-ct-aba="gerenciar"{% if aba == 'gerenciar' %} aria-current="page"{% endif %}><i class="fas fa-gavel" aria-hidden="true"></i>Gerenciar</a>
+    <a href="{% url 'contestacao:contested_with_vivo' %}" data-ct-aba="vivo" title="Vendas a contestar com a Vivo"><i class="fas fa-mobile-alt" aria-hidden="true"></i>Enviar à Vivo</a>{% endif %}
+    {% if papel == 'cn' or user.can_create_contestations %}<a href="{% url 'contestacao:my_contestations' %}" data-ct-aba="minhas"><i class="fas fa-list-check" aria-hidden="true"></i>Minhas</a>{% endif %}
+    {% if can_manage %}<a href="{% url 'contestacao:contestation_history' %}" data-ct-aba="historico"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>Histórico</a>
+    <a href="{% url 'contestacao:dashboard' %}" data-ct-aba="dashboard"><i class="fas fa-chart-column" aria-hidden="true"></i>Dashboard</a>{% endif %}
+</nav>

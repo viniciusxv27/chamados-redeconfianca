@@ -1,0 +1,99 @@
+{% comment %}
+Topo de /contestacao/ e /contestacao/gerenciar/ (28/12/2026): "Melhore essa visualização pois está ficando com muitos
+botões em cima". As telas viraram abas (_abas.html), as ações de vez em quando foram para o menu "Mais opções" e o que
+era caixa aberta na página abre em janela. Estilo e comportamento dos três, uma vez por página.
+{% endcomment %}
+<style>
+    .ct-topo { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:.75rem 1rem; margin-bottom:1rem; }
+    .ct-topo > div:first-child { min-width:0; flex:1 1 260px; }
+    .ct-acoes { display:flex; flex-wrap:wrap; gap:.5rem; }
+    .ct-botao { display:inline-flex; align-items:center; gap:.5rem; min-height:2.5rem; padding:.5rem .95rem; border-radius:.7rem; font-size:.875rem; font-weight:600; cursor:pointer; white-space:nowrap;
+        color:var(--tema-texto,#374151); background:var(--tema-superficie,#fff); border:1px solid var(--tema-borda,#d1d5db); transition:background .15s, border-color .15s; }
+    .ct-botao:hover { background:var(--tema-superficie-2,#f9fafb); border-color:#9ca3af; }
+    .ct-botao.forte { color:#fff; background:#4f46e5; border-color:#4f46e5; }
+    .ct-botao.forte:hover { background:#4338ca; }
+    .ct-botao:focus-visible, .ct-abas a:focus-visible, .ct-lista a:focus-visible, .ct-lista button:focus-visible, .ct-sit a:focus-visible { outline:2px solid #6366f1; outline-offset:2px; }
+
+    .ct-abas { display:flex; gap:.25rem; margin-bottom:1.25rem; padding:.3rem; overflow-x:auto; scrollbar-width:none; border-radius:.9rem; background:var(--tema-superficie,#fff); border:1px solid var(--tema-borda,#e5e7eb); }
+    .ct-abas::-webkit-scrollbar { display:none; }
+    .ct-abas a { flex:1 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:.45rem; min-height:2.4rem; padding:.4rem .8rem; border-radius:.65rem; font-size:.84rem; font-weight:600; white-space:nowrap; color:var(--tema-texto-2,#4b5563); transition:background .15s, color .15s; }
+    .ct-abas a:hover { background:var(--tema-superficie-2,#f3f4f6); color:var(--tema-texto,#111827); }
+    .ct-abas a[aria-current] { background:#4f46e5; color:#fff; }
+    .ct-abas a b { padding:.05rem .45rem; border-radius:999px; font-size:.7rem; color:#fff; background:#ea580c; }
+
+    .ct-menu { position:relative; }
+    .ct-menu > summary { list-style:none; }
+    .ct-menu > summary::-webkit-details-marker { display:none; }
+    .ct-menu[open] > summary { border-color:#6366f1; }
+    .ct-lista { position:absolute; right:0; top:calc(100% + .4rem); z-index:40; width:min(21rem, calc(100vw - 2rem)); max-height:70vh; overflow-y:auto; padding:.4rem; border-radius:.9rem; background:var(--tema-superficie,#fff); border:1px solid var(--tema-borda,#e5e7eb); box-shadow:0 18px 40px rgba(15,23,42,.18); }
+    .ct-lista p { padding:.55rem .65rem .2rem; font-size:.68rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--tema-texto-3,#6b7280); }
+    .ct-lista a, .ct-lista button { display:flex; width:100%; align-items:flex-start; gap:.7rem; padding:.55rem .65rem; border-radius:.6rem; text-align:left; font-size:.86rem; font-weight:600; color:var(--tema-texto,#1f2937); cursor:pointer; }
+    .ct-lista a:hover, .ct-lista button:hover { background:var(--tema-superficie-2,#f3f4f6); }
+    .ct-lista i { flex:none; width:1.1rem; margin-top:.2rem; text-align:center; color:#6366f1; }
+    .ct-lista small { display:block; margin-top:.1rem; font-size:.75rem; font-weight:400; line-height:1.3; color:var(--tema-texto-3,#6b7280); }
+
+    .ct-janela { width:min(34rem, calc(100vw - 2rem)); max-height:85vh; margin:auto; padding:0; border-radius:1rem; color:var(--tema-texto,#1f2937); background:var(--tema-superficie,#fff); border:1px solid var(--tema-borda,#e5e7eb); box-shadow:0 30px 70px rgba(15,23,42,.35); }
+    .ct-janela::backdrop { background:rgba(15,23,42,.5); }
+    .ct-janela > header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.2rem .3rem; }
+    .ct-janela h2 { font-size:1.05rem; font-weight:700; }
+    .ct-janela > div { padding:.3rem 1.2rem 1.2rem; font-size:.875rem; }
+    .ct-janela .nota { font-size:.8rem; line-height:1.45; color:var(--tema-texto-2,#4b5563); }
+    .ct-janela label { display:block; margin-top:.8rem; font-size:.78rem; font-weight:600; }
+    .ct-janela select { width:100%; margin-top:.3rem; padding:.6rem .8rem; border-radius:.65rem; font-size:.9rem; color:inherit; background:var(--tema-superficie-3,#fff); border:1px solid var(--tema-borda,#d1d5db); }
+    .ct-janela .pe { display:flex; justify-content:flex-end; gap:.5rem; margin-top:1.1rem; }
+    .ct-fechar { width:2.2rem; height:2.2rem; border-radius:.6rem; color:var(--tema-texto-3,#6b7280); }
+    .ct-fechar:hover { background:var(--tema-superficie-2,#f3f4f6); }
+
+    .ct-sit { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:.5rem; margin-bottom:.9rem; }
+    .ct-sit a { --cor:#6366f1; display:flex; flex-direction:column; min-width:0; padding:.65rem .8rem; border-radius:.85rem; background:var(--tema-superficie,#fff); border:1px solid var(--tema-borda,#e5e7eb); border-top:3px solid var(--cor); transition:background .15s, box-shadow .15s; }
+    .ct-sit a:hover { box-shadow:0 6px 16px rgba(15,23,42,.1); }
+    .ct-sit a[aria-current] { background:color-mix(in srgb, var(--cor) 13%, var(--tema-superficie,#fff)); border-color:var(--cor); }
+    .ct-sit span { display:flex; align-items:center; gap:.35rem; font-size:.76rem; font-weight:600; line-height:1.2; color:var(--tema-texto-2,#4b5563); }
+    .ct-sit span i { color:var(--cor); }
+    .ct-sit b { margin-top:auto; padding-top:.2rem; font-size:1.35rem; line-height:1.2; color:var(--tema-texto,#111827); font-variant-numeric:tabular-nums; }
+    .ct-sit small { font-size:.72rem; color:var(--tema-texto-3,#6b7280); }
+    .ct-sit .ambar { --cor:#d97706; } .ct-sit .azul { --cor:#2563eb; } .ct-sit .verde { --cor:#059669; }
+    .ct-sit .vermelho { --cor:#dc2626; } .ct-sit .cinza { --cor:#6b7280; } .ct-sit .roxo { --cor:#7c3aed; }
+    @media (max-width: 900px) { .ct-sit { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+    @media (max-width: 640px) {
+        .ct-sit a { padding:.55rem .6rem; }
+        .ct-acoes { width:100%; }
+        .ct-acoes > .ct-botao, .ct-menu, .ct-menu > summary { flex:1 1 auto; justify-content:center; }
+        .ct-lista { left:0; right:0; width:auto; }
+        .ct-abas a { flex:0 0 auto; }
+    }
+    @media (prefers-reduced-motion: reduce) { .ct-botao, .ct-abas a, .ct-sit a { transition:none; } }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var menus = Array.prototype.slice.call(document.querySelectorAll('.ct-menu'));
+    function fecharMenus(menos) { menus.forEach(function (m) { if (m !== menos) m.open = false; }); }
+    document.addEventListener('click', function (e) {
+        var abre = e.target.closest('[data-ct-abre]');
+        if (abre) { fecharMenus(); document.getElementById(abre.dataset.ctAbre).showModal(); return; }
+        if (e.target.closest('[data-ct-fecha]') || e.target.matches('.ct-janela')) { e.target.closest('.ct-janela').close(); return; }
+        var quadro = e.target.closest('[data-ct-quadro]');
+        if (quadro) {
+            fecharMenus();
+            quadro = document.getElementById(quadro.dataset.ctQuadro);
+            quadro.open = true; quadro.scrollIntoView({block: 'center'});
+            return;
+        }
+        fecharMenus(e.target.closest('.ct-menu'));
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var aberto = menus.filter(function (m) { return m.open; })[0];
+        if (aberto) { aberto.open = false; aberto.querySelector('summary').focus(); }
+    });
+    document.querySelectorAll('form[data-ct-confirma]').forEach(function (f) {
+        f.addEventListener('submit', function (e) {
+            if (!confirm(f.dataset.ctConfirma)) { e.preventDefault(); return; }
+            var b = f.querySelector('button');
+            b.disabled = true; b.querySelector('i').className = 'fas fa-spinner fa-spin'; b.querySelector('span').textContent = f.dataset.ctAndamento;
+        });
+    });
+    var atual = document.querySelector('.ct-abas [aria-current]');
+    if (atual) atual.parentNode.scrollLeft = atual.offsetLeft - atual.parentNode.offsetLeft - 16;
+});
+</script>

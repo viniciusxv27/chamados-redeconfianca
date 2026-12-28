@@ -4,6 +4,7 @@ import json
 import logging
 import unicodedata
 import datetime
+from urllib.parse import urlencode
 from decimal import Decimal, InvalidOperation
 import pandas as pd
 import requests
@@ -24,7 +25,7 @@ from django.views.decorators.http import require_POST
 from .models import (ExclusionRecord, ExclusionSyncBatch, Contestation,
                      ContestationHistory, ContestationCartDraft,
                      ProrrogacaoContestacao, RespostaNaoContesta, TipoBase)
-from . import equipe
+from . import equipe, extracao
 from users.models import Sector, SystemConfig, User
 
 
@@ -573,6 +574,31 @@ def _get_latest_sync_batch(record_type=TipoBase.EXCLUSAO):
     return (ExclusionSyncBatch.objects
             .filter(record_type=record_type)
             .order_by('-created_at').first())
+
+
+def _rodada_atual(last_sync_at):
+    """O Q das contestações da rodada corrente, ou None se nada foi sincronizado ainda.
+
+    "Rodada corrente" é o mês da última sincronização — de qualquer uma das
+    duas bases. Ancorar só na BASE_EXCLUSAO escondia as contestações de valor
+    sempre que as duas planilhas fossem sincronizadas em meses diferentes: a
+    contestação nascia direto em "antigas" e ninguém analisava.
+
+    01/12/2026: também é da rodada toda contestação de venda do lote mais
+    recente (de cada base), seja qual for o dia em que foi enviada. Só pelo mês,
+    a base sincronizada em 30/11 mandou para "antigas" as 95 pendentes enviadas
+    em 01/12 — a fila do gestor parecia vazia. O mês continua valendo (união),
+    para nada que já aparecia sumir.
+    """
+    meses = {(d.year, d.month) for d in (last_sync_at, _get_last_pagamento_sync_at()) if d is not None}
+    lotes = [lote.pk for lote in (_get_latest_sync_batch(TipoBase.EXCLUSAO),
+                                  _get_latest_sync_batch(TipoBase.PAGAMENTO)) if lote is not None]
+    if not meses and not lotes:
+        return None
+    rodada = Q(exclusion__sync_batch_id__in=lotes) if lotes else Q()
+    for ano, mes in meses:
+        rodada |= Q(created_at__year=ano, created_at__month=mes)
+    return rodada
 
 
 def _prazo_da_rodada(sincronizada_em, base):
@@ -2447,30 +2473,14 @@ def manage_contestations(request):
     status_filter = request.GET.get('status', 'pending')
 
     # Mostrar apenas contestações da rodada corrente por padrão; com ?antigas=1,
-    # somente as anteriores.
-    #
-    # "Rodada corrente" é o mês da última sincronização — de qualquer uma das
-    # duas bases. Ancorar só na BASE_EXCLUSAO escondia as contestações de valor
-    # sempre que as duas planilhas fossem sincronizadas em meses diferentes: a
-    # contestação nascia direto em "antigas" e ninguém analisava.
-    #
-    # 01/12/2026: também é da rodada toda contestação de venda do lote mais
-    # recente (de cada base), seja qual for o dia em que foi enviada. Só pelo mês,
-    # a base sincronizada em 30/11 mandou para "antigas" as 95 pendentes enviadas
-    # em 01/12 — a fila do gestor parecia vazia. O mês continua valendo (união),
-    # para nada que já aparecia sumir.
+    # somente as anteriores (o que é a rodada: ``_rodada_atual``).
     last_sync_at = _get_last_sync_at()
-    meses_ativos = {(d.year, d.month) for d in
-                    (last_sync_at, _get_last_pagamento_sync_at()) if d is not None}
-    lotes_atuais = [lote.pk for lote in (_get_latest_sync_batch(TipoBase.EXCLUSAO),
-                                         _get_latest_sync_batch(TipoBase.PAGAMENTO)) if lote is not None]
+    rodada = _rodada_atual(last_sync_at)
+    extrair = extracao.opcoes(base_qs, rodada)
 
     show_old = request.GET.get('antigas') == '1'
     old_contestations_count = 0
-    if meses_ativos or lotes_atuais:
-        rodada = Q(exclusion__sync_batch_id__in=lotes_atuais) if lotes_atuais else Q()
-        for ano, mes in meses_ativos:
-            rodada |= Q(created_at__year=ano, created_at__month=mes)
+    if rodada is not None:
         if show_old:
             base_qs = base_qs.exclude(rodada)
         else:
@@ -2644,10 +2654,48 @@ def manage_contestations(request):
         'showing_old_contestations': show_old,
         'old_contestations_count': old_contestations_count,
         'last_sync_at': last_sync_at,
+        'extrair': extrair,
+        # Loja, mês e "antigas" que os links das situações e das lojas levam junto.
+        'filtros_url': ''.join(f'&{urlencode({k: v})}' for k, v in (
+            ('filial', filial_filter), ('opened_month', opened_month_filter), ('antigas', '1' if show_old else '')) if v),
+        'situacoes': [
+            ('pending', 'Pendentes', 'fa-hourglass-half', 'ambar', pending_metrics),
+            ('awaiting_manager', 'Aguardando gerente', 'fa-user-clock', 'azul', awaiting_manager_metrics),
+            ('confirmed', 'Para pagamento', 'fa-circle-check', 'verde', confirmed_metrics),
+            ('rejected', 'Rejeitadas', 'fa-circle-xmark', 'vermelho', rejected_metrics),
+            ('denied', 'Negadas', 'fa-ban', 'cinza', denied_metrics),
+            ('', 'Todas', 'fa-layer-group', 'roxo', all_metrics),
+        ],
+        'valores_divergentes': _contagem_valores_divergentes(request.user),
     }
     from .views_carrinho_gestor import _carrinho
     context['carrinho_gestor'] = _carrinho(request.user)
     return render(request, 'contestacao/manage_contestations.html', context)
+
+
+@login_required
+def extrair_contestadas(request):
+    """Excel com tudo o que foi contestado na base de exclusão (rodada atual, um mês ou o histórico)."""
+    if not _can_manage_contestations(request.user):
+        messages.error(request, 'Sem permissão para extrair as contestações.')
+        return redirect('contestacao:my_contestations')
+
+    periodo = extracao.periodo_pedido(request.GET.get('periodo'))
+    loja = request.GET.get('loja', '').strip()
+    qs = extracao.recortar(
+        Contestation.objects.select_related('exclusion', 'requester', 'reviewed_by', 'confirmed_by'),
+        periodo, loja, _rodada_atual(_get_last_sync_at()) if periodo == extracao.RODADA else None)
+    linhas = list(_apply_sector_visibility_filter(qs, request.user).order_by('exclusion__filial', 'created_at', 'pk'))
+    if not linhas:
+        messages.warning(request, 'Nenhuma contestação da base de exclusão nesse período.')
+        return redirect('contestacao:manage_contestations')
+
+    nome = {extracao.RODADA: f'rodada_{timezone.localdate():%Y-%m-%d}',
+            extracao.TUDO: f'historico_{timezone.localdate():%Y-%m-%d}'}.get(periodo, periodo)
+    resposta = HttpResponse(extracao.gerar_xlsx(linhas),
+                            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resposta['Content-Disposition'] = f'attachment; filename="contestadas_base_exclusao_{nome}.xlsx"'
+    return resposta
 
 
 @login_required
@@ -3539,7 +3587,8 @@ def export_contested_sales(request):
 
     selected_month, sel_year, sel_month = _mes_do_filtro(request)
 
-    qs = Contestation.objects.select_related('exclusion', 'requester', 'reviewed_by').order_by('-created_at')
+    qs = Contestation.objects.select_related(
+        'exclusion', 'requester', 'reviewed_by', 'confirmed_by', 'sale_value_edited_by').order_by('-created_at')
     # O mesmo recorte do dashboard: sem isto o botão baixava o histórico
     # inteiro mesmo com um mês escolhido na tela.
     if sel_year:
