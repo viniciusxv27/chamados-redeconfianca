@@ -309,7 +309,6 @@ html.dark .pn {
 
 /* Resumo do resultado na abertura de /vendas/ (vendas/_meu_resultado.html) */
 .pn.mr { display: block; margin: 0 0 16px; padding: 0; max-width: none; }
-.pn.res { max-width: 1500px; }
 .mr-cab { display: flex; align-items: center; gap: 12px; list-style: none; cursor: pointer; background: var(--card); border-radius: 14px;
   box-shadow: var(--sombra); padding: 10px 14px; }
 .mr-cab::-webkit-details-marker { display: none; }
@@ -326,26 +325,75 @@ html.dark .pn {
   .mr-cab .pn-btn { order: 3; flex: 1 1 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .mr-seta { transition: none; } }
-/* resumo e detalhado: 4 cartões por linha (Serviços inteiro numa linha) e o nome do CN sempre à vista na tabela larga */
-.mr .pn-pilares-grade, .res .pn-pilares-grade { grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr)); }
-@media (min-width: 761px) {
-  .mr .pn-card-resumo, .res .pn-card-resumo { grid-template-columns: 70px minmax(0, 1fr); gap: 10px; }
-  .mr .pn-card-resumo .pn-donut, .res .pn-card-resumo .pn-donut { width: 68px; height: 68px; }
-  .mr .pn-card-resumo .pn-donut > div, .res .pn-card-resumo .pn-donut > div { width: 54px; height: 54px; }
-  .mr .pn-card-resumo .pn-donut b, .res .pn-card-resumo .pn-donut b { font-size: 13px; }
-  .mr .pn-card-resumo .pn-donut small, .res .pn-card-resumo .pn-donut small { font-size: 9px; }
+/* 28/12/2026: resumo (.mr) e detalhado (.res). O valor fica embaixo do rótulo e a Meta e a Falta descem para baixo do anel:
+   nada disputa a mesma linha, então valor em milhões não sai do cartão. As colunas seguem a largura do bloco, não a da tela. */
+:is(.mr, .res) .pn-pilares { container: pilares / inline-size; }
+:is(.mr, .res) .pn-pilares-grade { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+@container pilares (min-width: 520px) {
+  :is(.mr, .res) .pn-pilares-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(.mr, .res) .pn-pilares-grade > :nth-child(odd):last-child { grid-column: 1 / -1; }
 }
-.mr .pn-card-num b, .res .pn-card-num b { white-space: nowrap; }
-.mr .pn-card-num > div, .res .pn-card-num > div { gap: 6px; }
-.mr .pn-card-num span, .res .pn-card-num span { font-size: 11.5px; line-height: 1.2; }
-.mr .pn-card-num .forte b, .res .pn-card-num .forte b { font-size: 18px; }
-.res .pn-tabela td:first-child, .res .pn-tabela th:first-child { position: sticky; left: 0; z-index: 1; min-width: 200px; background-color: var(--card); }
-.res .pn-tabela tr.grupo td:first-child, .res .pn-tabela tbody tr:hover td:first-child { background-image: linear-gradient(var(--roxo-cl), var(--roxo-cl)); }
-.res .pn-tabela tr.total td:first-child { background-color: var(--fundo); }
+@container pilares (min-width: 900px) {
+  :is(.mr, .res) .pn-pilares-grade:not(:has(> :nth-child(4))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :is(.mr, .res) .pn-pilares-grade:not(:has(> :nth-child(4))) > :nth-child(odd):last-child { grid-column: auto; }
+}
+@container pilares (min-width: 1180px) { :is(.mr, .res) .pn-pilares-grade:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+:is(.mr, .res) .pn-pilares-grade:has(.pn-det[open]) { align-items: start; }
+:is(.mr, .res) .pn-card { min-width: 0; align-content: start; }
+:is(.mr, .res) .pn-card-cab { flex-wrap: wrap; gap: 6px 8px; }
+:is(.mr, .res) .pn-card-cab > span, :is(.mr, .res) .pn-selo { white-space: nowrap; }
+:is(.mr, .res) .pn-card-resumo { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+:is(.mr, .res) .pn-card-resumo .pn-donut { flex: none; width: 74px; height: 74px; }
+:is(.mr, .res) .pn-card-resumo .pn-donut > div { width: 58px; height: 58px; }
+:is(.mr, .res) .pn-card-resumo .pn-donut b { font-size: 14px; } :is(.mr, .res) .pn-card-resumo .pn-donut small { font-size: 9px; }
+:is(.mr, .res) .pn-card-num { display: contents; }
+:is(.mr, .res) .pn-card-num > div { display: grid; gap: 1px; justify-content: start; flex: 1 1 calc(50% - 6px); min-width: max-content; font-size: 13px; }
+:is(.mr, .res) .pn-card-num > div.forte { flex-basis: calc(100% - 86px); }
+:is(.mr, .res) .pn-card-num span { font-size: 11.5px; line-height: 1.25; }
+:is(.mr, .res) .pn-card-num b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(.mr, .res) .pn-card-num .forte b { font-size: 19px; line-height: 1.2; }
+/* os números do topo numa linha só */
+:is(.mr, .res) .pn-kpi b { font-size: 20px; white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { :is(.mr, .res) .pn-kpi b { font-size: 14.5px; } }
+:is(.mr, .res) .pn-kpis { container: numeros / inline-size; }
+@container numeros (max-width: 740px) { :is(.mr, .res) .pn-kpis-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* detalhado: topo e filtros alinhados, e as tabelas cabendo sem rolar para o lado no notebook */
 .pc-cab > .pn-legenda-cor { display: flex; }
-@media (max-width: 760px) { .res .pn-tabela td:first-child, .res .pn-tabela th:first-child { min-width: 132px; max-width: 150px; white-space: normal; } }
-.res .pn-tabela tbody tr.grupo td { background-image: linear-gradient(var(--roxo-cl), var(--roxo-cl)); }
-.res .pn-tabela td:not(:first-child) { white-space: nowrap; }
+.res .pc-cab { gap: 12px 22px; padding: 12px 16px; }
+.res .pc-cab > div:not(.pn-legenda-cor) { grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 2px 6px; }
+.res .pc-cab .pc-rot { grid-column: 1 / -1; } .res .pc-cab .pn-vivo { margin-left: 0; }
+.res .pn-filtros { align-items: flex-end; gap: 10px; }
+.res .pn-filtros label { flex: 1 1 170px; max-width: 340px; } .res .pn-filtros label.pn-f-data { flex: 0 1 160px; }
+.res .pn-filtros :is(input, select) { height: 38px; } .res .pn-filtros-acoes .pn-btn { height: 38px; padding: 0 16px; }
+.pn.res .pn-tabela th { white-space: normal; line-height: 1.2; vertical-align: bottom; font-size: 10.6px; padding: 8px 5px; letter-spacing: 0; }
+.pn.res .pn-tabela td { font-size: 12.3px; padding: 7px 5px; font-variant-numeric: tabular-nums; }
+.pn.res .pn-tabela tfoot td { font-size: 12.3px; padding: 9px 5px; }
+.pn.res .pn-tabela :is(td, th):not(:first-child) { min-width: 48px; } .pn.res .pn-tabela td:not(:first-child) { white-space: nowrap; }
+.pn.res .pn-tabela :is(td, th):first-child { position: sticky; left: 0; z-index: 1; width: 21%; min-width: 172px; text-align: left; padding-left: 12px;
+  line-height: 1.25; background-color: var(--card); }
+.pn.res .pn-tabela#quadro-cn :is(td, th):first-child { width: 34%; }
+.pn.res .pn-tabela thead th:first-child { background-color: var(--card); background-image: linear-gradient(var(--lav), var(--lav)); }
+.pn.res .pn-tabela tr.filho td:first-child { padding-left: 22px; }
+.pn.res .pn-tabela tbody tr.grupo td { background-image: linear-gradient(var(--roxo-cl), var(--roxo-cl)); }
+.pn.res .pn-tabela tbody tr:hover td:first-child { background-image: linear-gradient(var(--roxo-cl), var(--roxo-cl)); }
+.pn.res .pn-tabela tfoot td:first-child { background: #4c0a84; }
+/* notebook: 12 colunas com total em milhões sem rolar para o lado */
+.pn.res .pn-scroll { container: rolo / inline-size; }
+@container rolo (min-width: 700px) and (max-width: 1150px) {
+  .pn.res .pn-tabela.larga td, .pn.res .pn-tabela.larga tfoot td { font-size: 11.2px; padding-left: 3px; padding-right: 3px; letter-spacing: -.1px; }
+  .pn.res .pn-tabela.larga th { font-size: 9.8px; padding-left: 2px; padding-right: 2px; }
+  .pn.res .pn-tabela.larga .pn-pct i { display: none; }
+  .pn.res .pn-tabela.larga :is(td, th):first-child { padding-left: 10px; min-width: 168px; } .pn.res .pn-tabela.larga tr.filho td:first-child { padding-left: 18px; }
+}
+/* dia | até a data | mês */
+.pn.res .pn-tabela:not(.alinhada):not(#quadro-cn) :is(td, th):is(:nth-child(2), :nth-child(5), :nth-child(9)) { border-left: 1px solid var(--roxo-med); }
+@media (max-width: 760px) {
+  .pn.res .pn-tabela :is(td, th):first-child, .pn.res .pn-tabela#quadro-cn :is(td, th):first-child { width: auto; min-width: 128px; max-width: 146px; white-space: normal; overflow-wrap: anywhere; }
+  .pn.res .pn-tabela tr.filho td:first-child { padding-left: 14px; }
+  .res .pn-filtros label { flex: 1 1 140px; max-width: none; } .res .pn-filtros label.pn-f-data { flex: 1 1 100%; }
+  .res .pn-filtros-acoes { width: 100%; } .res .pn-filtros-acoes .pn-btn { flex: 1; justify-content: center; }
+}
 .pn-filtros label { grid-template-columns: minmax(0, 1fr); }
 .pn-filtros label select { width: 100%; min-width: 0; }
 

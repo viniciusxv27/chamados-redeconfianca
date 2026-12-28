@@ -1583,8 +1583,17 @@ def detalhado_por_cn(ctx):
         tb['linhas'] = linhas
         if linhas:
             tb['total'] = _linha_det('Total', p, total[p], 'total')
-        blocos.append(tb)
+        blocos.append(_sem_cifrao(tb) if linhas and p not in EM_QTD else tb)
     return blocos
+
+
+def _sem_cifrao(tb):
+    """28/12/2026: "R$" em 8 colunas não cabia na tela; ele vai para a linha de cima e, em cada valor, para a dica."""
+    for linha in [*tb['linhas'], tb['total']]:
+        for c in linha['cels']:
+            if isinstance(c['v'], str) and 'R$ ' in c['v']:
+                c['tit'], c['v'] = c['v'], c['v'].replace('R$ ', '')
+    return {**tb, 'sub': 'Valores em reais (R$).'}
 
 
 def _detalhado_servico(ctx):
