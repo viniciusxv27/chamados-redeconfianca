@@ -620,7 +620,7 @@ def descrever(m: MovimentacaoHC) -> str:
 
 
 def _contagem_por_loja(data, ignorar_id=None, lista=()) -> dict:
-    """{setor_id: Counter(grupo)} como o quadro estará na data, com as agendadas até lá e as da ``lista`` ainda não gravada."""
+    """{setor_id: Counter(grupo)} como o quadro estará na data, com as agendadas até lá e as da ``lista`` em rascunho."""
     contagem = defaultdict(Counter)
     estado = {u.id: (u.sector_id, grupo_do_cargo(u.job_title)[1]) for u in ativos(timezone.localdate())}
     agendadas = MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.AGENDADA, data__lte=data,
@@ -640,21 +640,10 @@ def _contagem_por_loja(data, ignorar_id=None, lista=()) -> dict:
     return contagem, estado
 
 
-def ler_lista(itens, autor=None) -> list:
-    """As movimentações da lista da tela (ainda não gravadas); item que não vale mais é pulado."""
-    lista = []
-    for dados in (itens if isinstance(itens, list) else [])[:100]:
-        try:
-            lista.append(ler_movimentacao(dict(dados), autor))
-        except (ErroQuadro, TypeError, ValueError):
-            continue
-    return lista
-
-
 def simular(m: MovimentacaoHC, lista=()) -> dict:
     """Antes x depois: o que muda no cadastro e o efeito no quadro das lojas envolvidas.
 
-    ``lista``: as outras movimentações que a pessoa montou e ainda não confirmou (28/12/2026). Entram na conta das
+    ``lista``: as outras movimentações em rascunho (28/12/2026). Entram na conta das
     lojas, para a troca de dois gerentes não avisar que uma delas fica sem gerente.
     """
     hoje = timezone.localdate()
@@ -702,7 +691,7 @@ def simular(m: MovimentacaoHC, lista=()) -> dict:
             avisos.append(f'Já existe movimentação agendada para {o.data:%d/%m/%Y}: {o.resumo}')
         for o in lista:
             if o.colaborador_id == c.id:
-                avisos.append(f'Esta pessoa já está na lista: {o.resumo} ({o.data:%d/%m/%Y})')
+                avisos.append(f'Esta pessoa já está no rascunho: {o.resumo} ({o.data:%d/%m/%Y})')
         if c.demission_date and not m.desligar:
             avisos.append(f'Esta pessoa já tem demissão marcada para {c.demission_date:%d/%m/%Y}.')
     if m.novo_cargo and _norm(m.novo_cargo) not in {_norm(x) for x in cargos_disponiveis()}:
@@ -777,6 +766,105 @@ def registrar_movimentacao(dados: dict, autor, ip=None) -> tuple[MovimentacaoHC,
         aplicar(m, autor, ip)
     _transferencia_no_acess(m)
     return m, sim
+
+
+# ---------------------------------------------------------------------------
+# Rascunho: montado por um, visto e confirmado por qualquer um que gerencia (28/12/2026)
+# ---------------------------------------------------------------------------
+CAMPOS_DA_MOVIMENTACAO = ('data', 'novo_setor', 'novo_cargo', 'novo_nome', 'desligar', 'lembrete', 'observacao',
+                          'setor_origem', 'cargo_origem', 'nome_origem', 'resumo')
+
+
+def rascunhos():
+    return (MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.RASCUNHO)
+            .select_related('colaborador', 'novo_setor', 'criado_por').order_by('criado_em', 'id'))
+
+
+def _dados(m) -> dict:
+    """O que a pessoa preencheu, no formato que ``ler_movimentacao`` entende."""
+    return {'colaborador': m.colaborador_id or '', 'data': m.data.isoformat(), 'novo_setor': m.novo_setor_id or '',
+            'novo_cargo': m.novo_cargo, 'novo_nome': m.novo_nome, 'desligar': m.desligar, 'lembrete': m.lembrete,
+            'observacao': m.observacao}
+
+
+def rascunho_json(m, quem) -> dict:
+    return {'k': m.pk, 'dados': _dados(m), 'resumo': m.resumo, 'por': _quem(m.criado_por),
+            'alterado_por': (m.simulacao or {}).get('alterado_por', ''), 'meu': m.criado_por_id == quem.pk,
+            'quando': timezone.localtime(m.criado_em).strftime('%d/%m %H:%M')}
+
+
+def versao_do_quadro() -> str:
+    """Muda quando alguém aplica, agenda ou cancela: a tela aberta dos outros sabe que ficou velha."""
+    from django.db.models import Max
+    x = (MovimentacaoHC.objects.filter(situacao__in=(MovimentacaoHC.APLICADA, MovimentacaoHC.AGENDADA))
+         .aggregate(a=Max('aplicado_em'), i=Max('id')))
+    return f"{x['a'].isoformat() if x['a'] else ''}|{x['i'] or 0}"
+
+
+def _travar_rascunho(pk) -> MovimentacaoHC:
+    """O rascunho, travado até o fim da transação; se outra pessoa já tratou, diz quem."""
+    m = MovimentacaoHC.objects.select_for_update().filter(pk=pk).first()
+    if not m:
+        raise ErroQuadro('Este rascunho não existe mais.')
+    if m.situacao != MovimentacaoHC.RASCUNHO:
+        fim = 'recusou' if m.situacao == MovimentacaoHC.CANCELADA else 'confirmou'
+        raise ErroQuadro(f'{_quem(m.cancelado_por if fim == "recusou" else m.aplicado_por or m.criado_por)} já {fim} esta movimentação.')
+    return m
+
+
+def salvar_rascunho(dados: dict, autor, pk=None) -> MovimentacaoHC:
+    """Guarda ou altera o rascunho. Cada pessoa tem um só: quem chega depois altera o que já existe."""
+    novo = ler_movimentacao(dados, autor)
+    with transaction.atomic():
+        if novo.colaborador_id:
+            User.objects.select_for_update().filter(pk=novo.colaborador_id).values_list('pk', flat=True).first()
+            outro = rascunhos().filter(colaborador_id=novo.colaborador_id).exclude(pk=pk).first()
+            if outro:
+                raise ErroQuadro(f'{novo.nome_origem} já está no rascunho de {_quem(outro.criado_por)}: {outro.resumo}. '
+                                 'Altere aquele.')
+        if not pk:
+            novo.situacao = MovimentacaoHC.RASCUNHO
+            novo.save()
+            return novo
+        m = _travar_rascunho(pk)
+        m.colaborador = novo.colaborador
+        for campo in CAMPOS_DA_MOVIMENTACAO:
+            setattr(m, campo, getattr(novo, campo))
+        m.simulacao = {'alterado_por': nome_completo(autor)} if m.criado_por_id != autor.pk else {}
+        m.save()
+        return m
+
+
+def confirmar_rascunho(pk, autor, ip=None) -> MovimentacaoHC:
+    """Grava o rascunho: aplica hoje (ou data passada) ou agenda. Lê o cadastro de novo, que pode ter mudado."""
+    with transaction.atomic():
+        m = _travar_rascunho(pk)
+        novo = ler_movimentacao(_dados(m), autor)
+        for campo in CAMPOS_DA_MOVIMENTACAO:
+            setattr(m, campo, getattr(novo, campo))
+        m.simulacao = sim = simular(m)
+        if sim['agendar']:
+            m.situacao = MovimentacaoHC.AGENDADA
+            m.save()
+        else:
+            aplicar(m, autor, ip)
+    _transferencia_no_acess(m)
+    return m
+
+
+def recusar_rascunho(pk, autor) -> MovimentacaoHC:
+    """Nada muda no cadastro; fica no histórico como cancelada, com o nome de quem recusou."""
+    with transaction.atomic():
+        m = _travar_rascunho(pk)
+        m.situacao, m.cancelado_por, m.cancelado_em = MovimentacaoHC.CANCELADA, autor, timezone.now()
+        m.save(update_fields=['situacao', 'cancelado_por', 'cancelado_em'])
+    return m
+
+
+def descartar_rascunhos(autor) -> int:
+    """Descarta só os que a própria pessoa montou."""
+    return MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.RASCUNHO, criado_por=autor).update(
+        situacao=MovimentacaoHC.CANCELADA, cancelado_por=autor, cancelado_em=timezone.now())
 
 
 def _transferencia_no_acess(m):

@@ -1,4 +1,4 @@
-"""Quadro de HC (28/12/2026): a lista de movimentações conferida uma a uma e a ficha da pessoa ao clicar no nome.
+"""Quadro de HC (28/12/2026): o rascunho de movimentações, de todos que gerenciam, conferido uma a uma, e a ficha da pessoa ao clicar no nome.
 
 Pedido: "Faça uma forma de que o usuario faça todas as movimentações, e só no final quando for sair ou salvar, e ir
 confirmando 1 por 1 podendo confirmar, recusar, ou alterar o movimento" e "Quando clicar no nome da pessoa: Mostre
@@ -93,7 +93,8 @@ import subprocess  # noqa: E402
 from gestao_metas.models import Competencia, LojaMeta, MetaConsultor, MetaLoja  # noqa: E402
 from users import commission_views as cv  # noqa: E402
 from users.models import CommissionSpreadsheetVersion, CommissionUserReferenceHistory  # noqa: E402
-from vendas.models import Venda, VendaProduto  # noqa: E402
+from acess.models import Solicitacao  # noqa: E402
+from vendas.models import CompraVivoGo, Venda, VendaProduto  # noqa: E402
 
 hoje = timezone.localdate()
 mes1 = hoje.replace(day=1)
@@ -136,33 +137,108 @@ def simula(c, corpo):
     return r.status_code, r.json()
 
 
-print('== A SIMULAÇÃO CONTA COM O RESTO DA LISTA ==')
-vai = {'colaborador': g_norte.pk, 'novo_setor': sul.pk, 'data': hoje.isoformat()}
+def manda(c, url, corpo=None):
+    r = c.post(f'/quadro-hc/{url}', json.dumps(corpo or {}), content_type='application/json')
+    return r.status_code, r.json()
+
+
+def lista(c):
+    r = c.get('/quadro-hc/rascunho/')
+    return r.status_code, (r.json()['itens'] if r.status_code == 200 else None)
+
+
+def loja_de(u):
+    return User.objects.get(pk=u.pk).sector_id
+
+
+print('== O RASCUNHO FICA NO SERVIDOR E TODOS QUE GERENCIAM VEEM ==')
+vai = {'colaborador': g_norte.pk, 'novo_setor': sul.pk, 'data': hoje.isoformat(), 'observacao': 'zz obs'}
 vem = {'colaborador': g_sul.pk, 'novo_setor': norte.pk, 'data': hoje.isoformat()}
-st, s1 = simula(csa, vai)
+st, d = manda(csa, 'rascunho/salvar/', vai)
+r1 = MovimentacaoHC.objects.get()
+t('salvar o rascunho não mexe no cadastro', st == 200 and r1.situacao == 'RASCUNHO' and loja_de(g_norte) == norte.pk, d)
+t('nem abre pedido no Acess', not Solicitacao.objects.exists())
+st, itens = lista(crh)
+t('outra pessoa que gerencia vê o rascunho, e de quem é', st == 200 and len(itens) == 1 and itens[0]['por'] == 'ZZ Super'
+  and itens[0]['meu'] is False and itens[0]['dados']['novo_setor'] == sul.pk and itens[0]['dados']['observacao'] == 'zz obs', itens)
+t('para quem fez, é o dele', lista(csa)[1][0]['meu'] is True)
+leitor = pessoa('zz.lei', 'Leo', 'Leitor', setor=sul, hierarchy='ADMIN')
+AcessoQuadroHC.objects.create(user=leitor, papel='VER')
+clei = cliente(leitor)
+t('quem só vê o quadro não recebe rascunho', lista(clei)[0] == 403 and lista(ccur)[0] == 403)
+t('nem grava', manda(clei, 'rascunho/salvar/', vem)[0] == 403 and manda(clei, f'rascunho/{r1.pk}/confirmar/')[0] == 403)
+st, d = manda(crh, 'rascunho/salvar/', {**vai, 'novo_cargo': 'GERENTE OPERACIONAL'})
+t('a mesma pessoa não ganha um segundo rascunho', st == 400 and 'ZZ Super' in d['erro'] and MovimentacaoHC.objects.count() == 1, d)
+st, d = manda(crh, 'rascunho/salvar/', {**vai, 'id': r1.pk, 'observacao': 'mudei'})
+r1.refresh_from_db()
+t('outra pessoa pode alterar, e fica o nome de quem alterou', st == 200 and r1.observacao == 'mudei' and r1.criado_por_id == sa.pk
+  and lista(csa)[1][0]['alterado_por'] == 'Rita Humanos', lista(csa))
+
+print('== A SIMULAÇÃO CONTA COM O RESTO DO RASCUNHO ==')
+st, s1 = manda(csa, 'simular/', {**vai, 'com_rascunhos': True, 'id': r1.pk})
 t('sozinha, a troca avisa que a loja fica sem gerente', st == 200 and any('sem gerente' in a for a in s1['avisos']), s1)
-st, s2 = simula(csa, {**vai, 'rascunho': [vem]})
-t('com a outra metade da troca na lista, não avisa mais', st == 200 and not any('sem gerente' in a for a in s2['avisos']),
-  s2['avisos'])
+st, d = manda(crh, 'rascunho/salvar/', vem)
+r2 = MovimentacaoHC.objects.get(colaborador=g_sul)
+st, s2 = manda(csa, 'simular/', {**vai, 'com_rascunhos': True, 'id': r1.pk})
 depois = {b['loja']: b for b in s2['impacto']}
-t('e a conta das lojas já inclui a outra', depois[norte.name]['total_antes'] == 4 and depois[norte.name]['total_depois'] == 3,
-  depois[norte.name])
-futura = {**vem, 'data': (hoje + timedelta(days=20)).isoformat()}
-st, s3 = simula(csa, {**vai, 'rascunho': [futura]})
-t('movimento da lista com data depois não entra na conta', any('sem gerente' in a for a in s3['avisos']), s3['avisos'])
-st, s4 = simula(csa, {**vai, 'novo_setor': '', 'novo_cargo': 'GERENTE OPERACIONAL', 'rascunho': [vai]})
-t('avisa que a mesma pessoa já está na lista', any('já está na lista' in a.lower() for a in s4['avisos']), s4['avisos'])
-st, s5 = simula(csa, {**vai, 'rascunho': [{'colaborador': 999999, 'novo_setor': sul.pk}, 'lixo']})
-t('item inválido na lista não derruba a simulação', st == 200 and 'resumo' in s5, s5)
-t('simular não grava nada', not MovimentacaoHC.objects.exists() and
-  User.objects.get(pk=g_norte.pk).sector_id == norte.pk)
+t('com a outra metade da troca no rascunho, não avisa mais', not any('sem gerente' in a or 'já está' in a for a in s2['avisos']), s2['avisos'])
+t('e a conta das lojas já inclui a outra', depois[norte.name]['total_antes'] == depois[norte.name]['total_depois'] + 1, depois[norte.name])
+st, s3 = manda(csa, 'simular/', vai)
+t('o app, que não usa rascunho, simula como sempre', any('sem gerente' in a for a in s3['avisos']), s3['avisos'])
+MovimentacaoHC.objects.filter(pk=r2.pk).update(data=hoje + timedelta(days=20))
+st, s4 = manda(csa, 'simular/', {**vai, 'com_rascunhos': True, 'id': r1.pk})
+t('rascunho com data depois não entra na conta', any('sem gerente' in a for a in s4['avisos']), s4['avisos'])
+MovimentacaoHC.objects.filter(pk=r2.pk).update(data=hoje)
+
+print('== RASCUNHO NÃO É MOVIMENTAÇÃO ==')
+ctx = csa.get('/quadro-hc/').context
+t('não aparece em futuras nem no histórico', not ctx['futuras'] and not ctx['historico'])
+q = qs.montar_quadro(hoje)
+t('nem muda a conta oficial (foto das 23h e planilha)', {b['setor'].name if hasattr(b['setor'], 'name') else b['setor']['name']: b['total']
+  for x in q['carteiras'] for b in x['lojas']}[norte.name] == 3)
+t('não gera lembrete', qs.enviar_lembretes(hoje) in ((0, 0), None, {}) or not MovimentacaoHC.objects.exclude(lembrete_dia_em=None).exists())
+t('não dá para aplicar pelo caminho das agendadas', manda(csa, f'movimentacao/{r1.pk}/aplicar/')[0] == 400)
+
+print('== CONFIRMAR, RECUSAR, DESCARTAR ==')
+st, d = manda(crh, f'rascunho/{r1.pk}/confirmar/')
+r1.refresh_from_db()
+t('outra pessoa confirma: aplica no cadastro', st == 200 and r1.situacao == 'APLICADA' and loja_de(g_norte) == sul.pk, d)
+t('fica registrado quem fez e quem confirmou', r1.criado_por_id == sa.pk and r1.aplicado_por_id == rh.pk)
+t('só ela: o outro rascunho segue esperando', loja_de(g_sul) == sul.pk and [x['k'] for x in lista(csa)[1]] == [r2.pk])
+st, d = manda(csa, f'rascunho/{r1.pk}/confirmar/')
+t('confirmar de novo avisa quem já tratou', st == 400 and 'Rita Humanos' in d['erro'], d)
+st, d = manda(csa, f'rascunho/{r2.pk}/recusar/')
+r2.refresh_from_db()
+t('recusar não mexe no cadastro e fica no histórico', st == 200 and r2.situacao == 'CANCELADA' and r2.cancelado_por_id == sa.pk
+  and loja_de(g_sul) == sul.pk and not lista(csa)[1], d)
+st, d = manda(csa, f'rascunho/{r2.pk}/recusar/')
+t('recusar de novo avisa', st == 400, d)
+manda(csa, 'rascunho/salvar/', {'colaborador': ana.pk, 'novo_cargo': 'GERENTE OPERACIONAL', 'data': (hoje + timedelta(days=5)).isoformat()})
+manda(crh, 'rascunho/salvar/', {'colaborador': novato.pk, 'novo_setor': sul.pk, 'data': hoje.isoformat()})
+st, d = manda(csa, 'rascunho/descartar/')
+t('descartar tira só os meus', st == 200 and [x['dados']['colaborador'] for x in lista(csa)[1]] == [novato.pk], lista(csa))
+futuro = MovimentacaoHC(colaborador=ana, data=hoje + timedelta(days=5), novo_cargo='GERENTE OPERACIONAL')
+st, d = manda(csa, 'rascunho/salvar/', {'colaborador': ana.pk, 'novo_cargo': 'GERENTE OPERACIONAL', 'data': futuro.data.isoformat()})
+st, d = manda(crh, f"rascunho/{d['item']['k']}/confirmar/")
+t('com data futura, confirmar agenda', st == 200 and MovimentacaoHC.objects.filter(colaborador=ana, situacao='AGENDADA').count() == 1, d)
+User.objects.filter(pk=novato.pk).update(sector=sul)
+st, d = manda(csa, f"rascunho/{lista(csa)[1][0]['k']}/confirmar/")
+t('se o cadastro já mudou por fora, confirmar explica e não grava', st == 400 and 'Nada muda' in d['erro'] and len(lista(csa)[1]) == 1, d)
+User.objects.filter(pk=novato.pk).update(sector=norte)
+v = csa.get('/quadro-hc/rascunho/').json()['versao']
+manda(csa, f"rascunho/{lista(csa)[1][0]['k']}/confirmar/")
+t('a versão muda quando alguém grava (a tela dos outros avisa)', csa.get('/quadro-hc/rascunho/').json()['versao'] != v)
+MovimentacaoHC.objects.all().delete()
+User.objects.filter(pk__in=[g_norte.pk, novato.pk]).update(sector=norte)
 
 print('== A TELA ==')
+manda(crh, 'rascunho/salvar/', vem)
 html = csa.get('/quadro-hc/').content.decode()
-t('a barra da lista está na página', 'id="listaMov"' in html and 'Revisar e salvar' in html)
+t('o rascunho dos outros já vem com a página', '"por": "Rita Humanos"' in html)
+t('a barra do rascunho está na página', 'id="listaMov"' in html and 'Revisar e salvar' in html)
 t('a gaveta de conferência tem as três escolhas', 'id="gavetaRevisao"' in html
   and all(f'id="{i}"' in html for i in ('rvConfirmar', 'rvRecusar', 'rvAlterar')))
-t('a movimentação vai para a lista em vez de gravar', 'Adicionar à lista' in html and 'Confirmar e aplicar' in html)
+t('a movimentação vai para a lista em vez de gravar', 'Guardar no rascunho' in html and 'Confirmar e aplicar' in html)
 t('o nome da pessoa abre a ficha, na tabela e no cartão', html.count(f'data-ver-pessoa="{ana.pk}"') == 2,
   html.count(f'data-ver-pessoa="{ana.pk}"'))
 scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
@@ -171,15 +247,12 @@ arq = PASTA / 'tela.js'
 arq.write_text(alvo)
 r = subprocess.run(['node', '--check', str(arq)], capture_output=True, text=True)
 t('o JavaScript da tela compila', r.returncode == 0, r.stderr[:400])
-leitor = pessoa('zz.lei', 'Leo', 'Leitor', setor=sul, hierarchy='ADMIN')
-AcessoQuadroHC.objects.create(user=leitor, papel='VER')
-html_l = cliente(leitor).get('/quadro-hc/').content.decode()
-t('quem só vê não tem a lista, mas abre a ficha', 'id="listaMov"' not in html_l and f'data-ver-pessoa="{ana.pk}"' in html_l)
+html_l = clei.get('/quadro-hc/').content.decode()
+t('quem só vê não tem a lista, mas abre a ficha', 'id="listaMov"' not in html_l and f'data-ver-pessoa="{ana.pk}"' in html_l
+  and 'Rita Humanos", "alterado' not in html_l and '"rascunhos": []' in html_l)
+MovimentacaoHC.objects.all().delete()
 
-print('== CONFIRMAR UM A UM (o servidor grava um por vez) ==')
-r = csa.post('/quadro-hc/movimentar/', json.dumps(vai), content_type='application/json')
-t('confirmar o primeiro grava só ele', r.status_code == 200 and MovimentacaoHC.objects.count() == 1
-  and User.objects.get(pk=g_norte.pk).sector_id == sul.pk and User.objects.get(pk=g_sul.pk).sector_id == sul.pk, r.content[:200])
+manda(csa, 'movimentar/', vai)
 User.objects.filter(pk=g_norte.pk).update(sector=norte)
 
 print('== A FICHA DA PESSOA ==')
@@ -256,10 +329,33 @@ MetaConsultor.objects.create(competencia=comp, loja=lm, colaborador=ana, colabor
 vd = Venda.objects.create(data_venda=timezone.now(), loja=norte, pdv_nome=norte.name, cliente_nome='ZZ', vendedor=ana, created_by=ana, cliente_cpf='39053344705')
 VendaProduto.objects.create(venda=vd, nome_produto='IPHONE ZZ', categoria_slv='aparelho', valor_venda=4000, qtde=1)
 from vendas import indicadores as ind  # noqa: E402
+
+
+def go(chave, vendedor, pilar, receita, dia=None, pdv='ZZ Norte', venda=None):
+    CompraVivoGo.objects.create(chave=chave, tipo='P', id_venda=venda or chave, data_venda=dia or hoje, pdv=pdv, vendedor=vendedor,
+                                pilar=pilar, receita=receita, qtd=1)
+
+
+# O Vivo GO tem todas as vendas; no portal, em dezembro, só um terço dos consultores lançava (28/12/2026).
+go('g1', 'ANA VENDEDORA', 'Smartphone', 6000)
+go('g2', 'ANA VENDEDORA', 'Smartphone', 1500)
+go('g3', 'ANA VENDEDORA', 'Smartphone', 99999, dia=ant1)
+go('g4', 'ANA VENDEDORA', 'Erro', 88888)
+go('g5', 'ANA VENDEDORA', 'Fixa', 120)
+go('g6', 'ANA VENDEDORA', 'Fixa', 130)
+go('g7', 'OUTRA DA LOJA', 'Smartphone', 2500)
+go('g8', 'OUTRA DE FORA', 'Smartphone', 70000, pdv='ZZ SUL')
+MetaConsultor.objects.create(competencia=comp, loja=lm, colaborador=ana, colaborador_nome='ANA', pilar='fixa', meta=4, meta_loja=8)
 ind.tocar()
 r, x = ficha(csa, ana)
-t('abre no mês corrente quando há venda nele', 'em andamento' in x.lower() and 'R$ 4.000,00' in x, x[:900])
-t('com a % da meta do mês', '40%' in x, x[:900])
+t('mês corrente: a receita vem do Vivo GO, só a dela e só do mês', 'em andamento' in x.lower() and 'R$ 7.500,00' in x
+  and 'R$ 4.000,00' not in x and '99.999' not in x and '88.888' not in x, x[:900])
+t('com a % da meta do mês', '75%' in x, x[:900])
+t('a Fixa conta por venda, contra a meta em quantidade', '2 un.' in x and '50%' in x, x[:900])
+t('e diz de onde vem e até que dia', 'Vivo GO' in x and f'{hoje:%d/%m}' in x, x[:700])
+r, x = ficha(csa, g_norte)
+t('gerente: a loja inteira', 'R$ 10.000,00' in x and '50%' in x and 'da loja' in x, x[:900])
+r, x = ficha(csa, ana)
 t('e a remuneração já ganha continua no topo', 'R$ 1.234,56' in x)
 
 MetaConsultor.objects.create(competencia=comp, loja=lm, colaborador=sem_venda, colaborador_nome='SV', pilar='smartphone', meta=500,
@@ -267,9 +363,10 @@ MetaConsultor.objects.create(competencia=comp, loja=lm, colaborador=sem_venda, c
 retrato(v1, sem_venda, 50)
 ind.tocar()
 r, x = ficha(csa, sem_venda)
-t('mês corrente ainda sem venda: abre no último mês fechado', 'em andamento' not in x.lower() and '112%' in x, x[:600])
+t('sem venda dele no Vivo GO: abre no último mês fechado', 'em andamento' not in x.lower() and '112%' in x, x[:600])
 r, x = ficha(csa, sem_venda, f'{mes1:%Y-%m}')
-t('e o mês corrente continua à mão', 'em andamento' in x.lower(), x[:600])
+t('e o mês corrente continua à mão, dizendo que não achou venda no nome', 'em andamento' in x.lower()
+  and 'nenhuma venda' in x.lower(), x[:600])
 
 retrato(v1, coord, 90, papel='coordenador', **{'COMISSÃO_COO/SNP': 90})
 do_coord = []
@@ -304,6 +401,14 @@ CommissionSpreadsheetVersion.objects.filter(pk=v1.pk).update(somente_atingimento
 with mock.patch.object(cv, 'fetch_metas_por_pilar', side_effect=RuntimeError('fora do ar')):
     r, x = ficha(csa, ana, m1)
 t('planilha fora do ar: a ficha abre e avisa', r.status_code == 200 and '112%' in x and 'não deu para ler a receita' in x.lower(), x[:700])
+
+print('== A FOTO NA FICHA ==')
+html_f = csa.get(f'/quadro-hc/pessoa/{ana.pk}/').content.decode()
+t('sem foto, mostra as iniciais', 'fic-foto' in html_f and '>AV<' in html_f and '<img' not in html_f, html_f[:500])
+User.objects.filter(pk=ana.pk).update(profile_picture='users/zz/ana.jpg')
+html_f = clei.get(f'/quadro-hc/pessoa/{ana.pk}/').content.decode()
+t('com foto, mostra a foto dela para quem só vê também', 'users/zz/ana.jpg"' in html_f and 'alt="Foto de Ana Vendédora"' in html_f, html_f[:500])
+t('se o arquivo não abrir, ficam as iniciais', '>AV<' in html_f and 'onerror="this.remove()"' in html_f)
 
 print(f'\n{ok} ok, {fail} falhas')
 sys.exit(1 if fail else 0)

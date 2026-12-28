@@ -5,7 +5,7 @@ remuneração total que ganhou e se teve histórico".
 
 * **Mês fechado**: o retrato mensal da planilha de comissão (``CommissionUserReferenceHistory``) dá a % por pilar e a
   remuneração; a receita é a da base de pagamento da mesma versão. São as fontes de /users/commission/.
-* **Mês corrente**: os números de /vendas/ (Painel), porque a planilha do mês ainda não existe.
+* **Mês corrente**: vendas do Vivo GO ÷ meta do Gerenciamento de metas, porque a planilha do mês ainda não existe.
 * **Quem vê**: a ficha é de quem acessa o quadro; a **remuneração** segue o recorte do comissionamento
   (``commission_historico._escopo``) e a versão "Somente atingimentos" não mostra nenhum R$.
 """
@@ -16,7 +16,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import MovimentacaoHC
-from .servicos import historico_por_pessoa, nome_completo
+from .servicos import grupo_do_cargo, historico_por_pessoa, nome_completo
 
 logger = logging.getLogger(__name__)
 
@@ -105,18 +105,53 @@ def _mes_fechado(pessoa, linha):
             'de_quem': 'da loja' if linha['papel'] == 'gerente' else ('da carteira' if linha['papel'] == 'coordenador' else '')}
 
 
+# Pilar no Vivo GO → pilar das metas. "Erro", "Pré Pago", "Simcard" e "Outros" não são pilar de meta.
+PILAR_GO = {'Móvel': 'movel', 'Fixa': 'fixa', 'Seguros': 'seguros', 'SVA': 'sva', 'Smartphone': 'smartphone',
+            'Eletrônicos': 'eletronicos', 'Essenciais': 'essenciais'}
+
+
+def _vendas_do_vivo_go(pessoa, papel, rec, inicio, fim):
+    """({pilar: (receita, quantidade)}, dia da última venda da base) da pessoa, da loja ou da carteira no período."""
+    from django.db.models import Max, Sum
+
+    from users.commission_historico import normalizar
+    from vendas import indicadores as ind
+    from vendas import meu_resultado as mr
+    from vendas.models import CompraVivoGo
+    base = CompraVivoGo.objects.filter(data_venda__gte=inicio, data_venda__lte=fim)
+    if papel == mr.CN:
+        campo, nomes = 'vendedor', {normalizar(nome_completo(pessoa))}
+    else:
+        todas = ind.lojas()
+        campo, nomes = 'pdv', {normalizar(todas[k]['nome']) for k in rec.lojas()}
+    soma = {}
+    for x in (base.filter(pilar__in=PILAR_GO).order_by().values(campo, 'pilar').annotate(r=Sum('receita'), n=Sum('qtd'))):
+        if normalizar(x[campo]) in nomes:
+            r, n = soma.get(PILAR_GO[x['pilar']], (0.0, 0))
+            soma[PILAR_GO[x['pilar']]] = (r + float(x['r'] or 0), n + (x['n'] or 0))
+    return soma, base.aggregate(d=Max('data_venda'))['d']
+
+
 def _mes_corrente(pessoa, hoje):
-    """O mês em andamento pelo painel de Vendas; ``None`` sem venda nem meta (ou para quem não vende)."""
+    """O mês em andamento: vendas do Vivo GO ÷ meta do Gerenciamento de metas; ``None`` para quem não vende.
+
+    Não usa as vendas lançadas em /vendas/: em dezembro só um terço dos consultores com meta lançava por lá, e a
+    rede aparecia com 3% de Smartphone quando já estava em 96%.
+    """
     try:
         from users.commission_historico import MONTH_NAMES_PT
         from vendas import indicadores as ind
         from vendas import meu_resultado as mr
-        from vendas import painel as pn
         papel, rec = mr.escopo(pessoa)
         if papel == mr.REDE:
             return None
-        ctx = pn.Ctx(hoje, rec, hoje=hoje)
-        contas, somas = ctx.total(), ind.somar(ctx.fs_mes)
+        cal = ind.Calendario(hoje)
+        somas, ultimo = _vendas_do_vivo_go(pessoa, papel, rec, cal.inicio, hoje)
+        mt = ind.metas(cal.inicio)
+        contas = {}
+        for p, _r in ind.PILARES:
+            receita, qtd = somas.get(p, (0.0, 0))
+            contas[p] = ind.conta(qtd if p in ind.EM_QTD else receita, 0, rec.meta(mt, p), cal)
     except Exception:  # noqa: BLE001 — a ficha abre mesmo sem o módulo de vendas
         logger.exception('Ficha do quadro: o mês corrente de %s não montou', pessoa.pk)
         return None
@@ -125,15 +160,15 @@ def _mes_corrente(pessoa, hoje):
     pilares = []
     for p, rotulo in ind.PILARES:
         c = contas[p]
-        ate = c['ating_ate'] * 100 if c['ating_ate'] is not None else None
         em_qtd = p in ind.EM_QTD
-        pilares.append({'rotulo': rotulo, 'pct': c['ating_mes'] * 100 if c['ating_mes'] is not None else None, 'ate': ate,
-                        'pct_txt': _pct(c['ating_mes'] * 100 if c['ating_mes'] is not None else None), 'ate_txt': _pct(ate),
-                        'cor': _cor(ate), 'barra': round(min((c['ating_mes'] or 0) * 100, 100)), 'receita': None if em_qtd else c['real'],
+        pct, ate = (c[k] * 100 if c[k] is not None else None for k in ('ating_mes', 'ating_ate'))
+        pilares.append({'rotulo': rotulo, 'pct': pct, 'pct_txt': _pct(pct), 'ate': ate, 'ate_txt': _pct(ate), 'cor': _cor(ate),
+                        'barra': round(min(pct or 0, 100)), 'receita': somas.get(p, (0.0, 0))[0],
                         'qtd': int(c['real'] or 0) if em_qtd else None, 'excluida': 0})
-    return {'chave': f'{hoje:%Y-%m}', 'rotulo': f'{MONTH_NAMES_PT[hoje.month][:3]}/{hoje.year}', 'corrente': True, 'vendeu': any(c['real'] for c in contas.values()),
-            'pilares': pilares,
-            'total': sum(s['valor'] for p, s in somas.items() if p not in ind.EM_QTD), 'aviso': '',
+    aviso = '' if somas else f'Nenhuma venda no Vivo GO neste mês {"no nome desta pessoa" if papel == mr.CN else "nas lojas dela"}.'
+    return {'chave': f'{hoje:%Y-%m}', 'rotulo': f'{MONTH_NAMES_PT[hoje.month][:3]}/{hoje.year}', 'corrente': True,
+            'vendeu': bool(somas), 'pilares': pilares, 'ultimo': ultimo, 'aviso': aviso,
+            'total': sum(r for r, _n in somas.values()),
             'de_quem': {mr.GERENTE: 'da loja', mr.COORDENADOR: 'da carteira'}.get(papel, '')}
 
 
@@ -161,6 +196,8 @@ def montar(pessoa, quem, mes='', hoje=None):
     casa = (hoje - pessoa.admission_date).days if isinstance(pessoa.admission_date, date) else None
     return {
         'pessoa': pessoa, 'nome': nome_completo(pessoa), 'loja': pessoa.sector.name if pessoa.sector_id else 'sem loja',
+        'iniciais': ''.join(x[:1] for x in nome_completo(pessoa).split()[:2]).upper() or '?',
+        'grupo': grupo_do_cargo(pessoa.job_title)[1],
         'dias_de_casa': casa if casa is not None and casa >= 0 else None,
         'meses': meses, 'aberto': aberto,
         'linhas': linhas, 've_remuneracao': not linhas or any(x['ve_remuneracao'] for x in linhas),

@@ -135,7 +135,7 @@ def movimentacoes(request):
     hoje = timezone.localdate()
     futuras = list(MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.AGENDADA)
                    .select_related('colaborador', 'criado_por', 'novo_setor', 'setor_origem').order_by('data', 'id'))
-    historico = list(MovimentacaoHC.objects.exclude(situacao=MovimentacaoHC.AGENDADA)
+    historico = list(MovimentacaoHC.objects.filter(situacao__in=(MovimentacaoHC.APLICADA, MovimentacaoHC.CANCELADA))
                      .select_related('colaborador', 'aplicado_por', 'cancelado_por', 'criado_por', 'novo_setor')
                      .order_by('-criado_em')[:200])
     return Response({

@@ -156,6 +156,7 @@
               <div class="text-right">
                 <p class="text-2xl font-extrabold leading-none tabular">{{ b.total }}</p>
                 <p class="text-[10px] t3 font-bold uppercase">pessoas</p>
+                <p class="hc-delta" data-delta hidden></p>
               </div>
               <button type="button" class="bt bt-claro !py-1.5 !px-2.5 !text-xs" data-previsto="{{ b.setor.id }}" data-loja-nome="{{ b.setor.name }}" data-qtds="{% for g, n in b.previsto.items %}{{ g }}={{ n }}{% if not forloop.last %};{% endif %}{% endfor %}" data-reais="{% for g, n in b.resumo %}{{ g }}={{ n }}{% if not forloop.last %};{% endif %}{% endfor %}" aria-label="HC previsto da {{ b.setor.name }}" title="HC previsto (quadro ideal)"><i class="fas fa-bullseye"></i><span class="hidden sm:inline">HC</span></button>
               <button type="button" class="bt bt-claro !py-1.5 !px-2.5 !text-xs" data-abrir-vaga="{{ b.setor.id }}" aria-label="Abrir vaga na {{ b.setor.name }}"><i class="fas fa-plus"></i><span class="hidden sm:inline">vaga</span></button>
@@ -445,7 +446,7 @@
         </div>
         <div class="passos" aria-hidden="true">
           <span class="passo" data-passo="1">1 · Quem</span><span class="passo" data-passo="2">2 · O que muda</span>
-          <span class="passo" data-passo="3">3 · Lista</span>
+          <span class="passo" data-passo="3">3 · Rascunho</span>
         </div>
       </div>
       <form id="formMov" class="corpo space-y-5" novalidate>
@@ -485,7 +486,7 @@
               <button type="button" class="pilula !py-0.5 !text-[11px]" data-dias="15">+15 dias</button>
               <button type="button" class="pilula !py-0.5 !text-[11px]" data-dias="30">+30 dias</button>
             </div>
-            <p class="text-[11px] t3 mt-1" id="mDataDica">Nada é gravado agora: você confirma na revisão da lista.</p></div>
+            <p class="text-[11px] t3 mt-1" id="mDataDica">Fica em rascunho, visível para quem gerencia o quadro, até alguém confirmar.</p></div>
           <div><label class="block text-xs font-bold t2 mb-1" for="mObs">Observação</label><textarea id="mObs" name="observacao" maxlength="500" rows="3" class="campo"></textarea></div>
         </div>
         <div id="mSimulacao" hidden class="sim space-y-3" aria-live="polite"></div>
@@ -493,7 +494,7 @@
       <div class="rodape">
         <button type="button" class="bt bt-claro" data-fechar-gaveta>Cancelar</button>
         <button type="button" id="btSimular" class="bt bt-claro" style="border-color:var(--pri);color:var(--pri-esc)"><i class="fas fa-flask"></i>Simular</button>
-        <button type="button" id="btConfirmar" disabled class="bt bt-pri"><i class="fas fa-list-check"></i><span>Adicionar à lista</span></button>
+        <button type="button" id="btConfirmar" disabled class="bt bt-pri"><i class="fas fa-list-check"></i><span>Guardar no rascunho</span></button>
       </div>
     </div>
   </div>
@@ -512,12 +513,13 @@
   </div>
 
   {% if pode_gerenciar %}
-  <!-- a lista de movimentações montada na tela: nada é gravado até a conferência, uma por uma -->
-  <div id="listaMov" class="lista-mov" hidden role="region" aria-label="Movimentações na lista">
+  <!-- o rascunho de movimentações (de todos que gerenciam): nada muda no cadastro até a conferência, uma por uma -->
+  <div id="listaMov" class="lista-mov" hidden role="region" aria-label="Movimentações em rascunho">
     <span class="lm-n" id="lmN">0</span>
-    <p class="min-w-0"><b id="lmTexto"></b><small>Nada foi gravado ainda.</small></p>
+    <p class="min-w-0"><b id="lmTexto"></b><small id="lmSub"></small></p>
     <div class="flex gap-2">
       <button type="button" class="bt bt-vidro" id="lmDescartar">Descartar</button>
+      <button type="button" class="bt bt-vidro" id="lmAtualizar" hidden><i class="fas fa-rotate"></i>Atualizar quadro</button>
       <button type="button" class="bt bt-pri" id="lmRevisar"><i class="fas fa-list-check"></i>Revisar e salvar</button>
     </div>
   </div>
@@ -533,7 +535,7 @@
         <p class="text-xs text-white/70 mt-1" id="rvPlacar"></p>
       </div>
       <div class="corpo space-y-4">
-        <div id="rvSaindo" hidden class="text-sm p-3 rounded-xl tag-alerta">Você está saindo do quadro com movimentações na lista. Confira agora ou <button type="button" class="underline font-bold" id="rvSair">saia e deixe a lista guardada neste navegador</button>.</div>
+        <div id="rvSaindo" hidden class="text-sm p-3 rounded-xl tag-alerta">Você está saindo do quadro com movimentações em rascunho. Confira agora ou <button type="button" class="underline font-bold" id="rvSair">saia e deixe em rascunho para outra pessoa confirmar</button>.</div>
         <div id="rvErro" hidden role="alert" class="text-sm p-3 rounded-xl bg-red-50 text-red-800"></div>
         <div id="rvSim" class="sim space-y-3" aria-live="polite"></div>
         <div id="rvFila"></div>
@@ -643,7 +645,10 @@
   const CSRF = '{{ csrf_token }}';
   const URL_ = {
     pessoa: id => "{% url 'quadro_hc:pessoa' 0 %}".replace('/0/', `/${id}/`),
-    simular: "{% url 'quadro_hc:simular' %}", movimentar: "{% url 'quadro_hc:movimentar' %}",
+    simular: "{% url 'quadro_hc:simular' %}",
+    rascunhos: "{% url 'quadro_hc:rascunho_lista' %}", salvar: "{% url 'quadro_hc:rascunho_salvar' %}", descartar: "{% url 'quadro_hc:rascunho_descartar' %}",
+    confirmar: k => "{% url 'quadro_hc:rascunho_confirmar' 0 %}".replace('/0/', `/${k}/`),
+    recusar: k => "{% url 'quadro_hc:rascunho_recusar' 0 %}".replace('/0/', `/${k}/`),
     observacao: "{% url 'quadro_hc:observacao' %}", vaga: "{% url 'quadro_hc:vaga_abrir' %}",
     carteira: "{% url 'quadro_hc:carteira_salvar' %}",
     ajuste: "{% url 'quadro_hc:ajuste' %}", previsto: "{% url 'quadro_hc:previsto' %}",
@@ -663,10 +668,10 @@
     const r = await fetch(url, {method: 'POST', credentials: 'same-origin',
       headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/json'}, body: JSON.stringify(corpo || {})});
     const j = await r.json().catch(() => ({erro: 'Resposta inválida do servidor'}));
-    if (!r.ok || j.erro) throw new Error(j.erro || r.statusText);
+    if (!r.ok || j.erro) throw Object.assign(new Error(j.erro || r.statusText), {status: r.status});
     return j;
   }
-  let saindo = false;   // saída pedida pela própria tela: a lista já está guardada, não precisa avisar
+  let saindo = false;   // saída pedida pela própria tela: o rascunho já está guardado, não precisa avisar
   function recarregar(aba, msg) {
     saindo = true;
     try { sessionStorage.setItem('hc-msg', msg || ''); } catch (e) {}
@@ -987,7 +992,7 @@
   $$('#formMov input, #formMov select, #formMov textarea').forEach(el => el.addEventListener('input', invalidar));
   function dicaData() {
     const fut = $('#mData').value > D.hoje;
-    $('#mDataDica').textContent = fut ? 'Data futura: ao confirmar na lista, fica agendada (lembrete 2 dias antes).' : 'Hoje (ou data passada): ao confirmar na lista, aplica no cadastro.';
+    $('#mDataDica').textContent = fut ? 'Data futura: ao confirmar o rascunho, fica agendada (lembrete 2 dias antes).' : 'Hoje (ou data passada): ao confirmar o rascunho, aplica no cadastro.';
   }
   $('#mData').addEventListener('input', dicaData);
   $$('[data-dias]').forEach(b => b.addEventListener('click', () => {
@@ -995,35 +1000,90 @@
     $('#mData').value = d.toISOString().slice(0, 10); dicaData(); invalidar();
   }));
 
-  /* ---------- lista de movimentações: monta tudo, confere uma a uma no fim (28/12/2026) ---------- */
+  /* ---------- rascunho de movimentações: monta tudo, confere uma a uma no fim (28/12/2026) ----------
+     Fica no servidor e é de todos que gerenciam: um monta, outro pode alterar, confirmar ou recusar. */
   const GERENCIA = !!$('#listaMov');
-  const CHAVE_LISTA = 'lista-' + D.eu;
-  let lista = [], editando = null, daRevisao = false, atual = null, destino = '', simAtual = 0;
+  let lista = D.rascunhos || [], versao = D.versao, editando = null, daRevisao = false, atual = null, destino = '', simAtual = 0;
+  let mexeu = false;    // só quem mexeu no rascunho agora é lembrado de conferir ao sair
   const placar = {confirmadas: 0, recusadas: 0};
-  function lerLista() {
-    try { const l = JSON.parse(memo.ler(CHAVE_LISTA) || '[]'); return Array.isArray(l) ? l.filter(x => x && x.k && x.dados) : []; } catch (e) { return []; }
+  const marcas = [];    // onde cada pessoa movida estava, para voltar se o rascunho sair
+  function autoria(x) {
+    return (x.meu ? 'por você' : 'por ' + x.por) + ', ' + x.quando + (x.alterado_por ? ' · alterado por ' + x.alterado_por : '');
   }
-  function gravarLista() { memo.gravar(CHAVE_LISTA, JSON.stringify(lista)); desenharLista(); }
-  const outros = k => lista.filter(x => x.k !== k).map(x => x.dados);
+  function mudarDeLoja(el, x) {
+    // Já aparece na loja nova, sinalizada; data futura continua na loja de hoje até o dia.
+    const d = x.dados, card = d.novo_setor && d.data <= D.hoje && document.querySelector(`[data-loja="${d.novo_setor}"]`);
+    if (!card || card.contains(el)) return false;
+    const destinoEl = el.matches('tr') ? card.querySelector('table.pessoas tbody') : card.querySelector('.so-cartoes');
+    if (!destinoEl) return false;
+    const marca = document.createComment('rascunho'); el.before(marca); marcas.push([marca, el]);
+    const ultima = [...destinoEl.children].filter(f => f.matches('[data-pessoa]')).pop();
+    if (ultima) ultima.after(el); else destinoEl.prepend(el);
+    return true;
+  }
   function desenharLista() {
     if (!GERENCIA) return;
-    $('#listaMov').hidden = !lista.length;
-    $('#lmN').textContent = lista.length;
-    $('#lmTexto').textContent = lista.length === 1 ? 'movimentação na lista' : 'movimentações na lista';
-    $$('.na-lista').forEach(e => e.remove()); $$('.em-lista').forEach(e => e.classList.remove('em-lista'));
-    lista.forEach(x => $$(`[data-pessoa="${CSS.escape(String(x.dados.colaborador || ''))}"]`).forEach(el => {
-      el.classList.add('em-lista');
-      const tag = document.createElement('button');
-      tag.type = 'button'; tag.className = 'tag tag-info na-lista'; tag.title = x.resumo + ' (ainda não gravado: clique para alterar)';
-      tag.textContent = 'na lista: ' + x.curto;
-      tag.addEventListener('click', () => abrirItem(x.k));
-      el.querySelector('.nome-ficha')?.after(tag);
-    }));
+    const meus = lista.filter(x => x.meu).length, outrosN = lista.length - meus;
+    $('#listaMov').hidden = !lista.length && $('#lmAtualizar').hidden;
+    $('#lmN').textContent = lista.length; $('#lmN').hidden = !lista.length;
+    $('#lmTexto').textContent = !lista.length ? 'Quadro desatualizado' : lista.length === 1 ? 'movimentação em rascunho' : 'movimentações em rascunho';
+    $('#lmSub').textContent = !$('#lmAtualizar').hidden ? 'O quadro mudou enquanto você estava aqui.'
+      : 'Não salvo ainda' + (outrosN ? ` · ${meus ? outrosN + ' de outra pessoa' : 'de ' + [...new Set(lista.map(x => x.por))].join(', ')}` : '');
+    $('#lmDescartar').hidden = !meus; $('#lmDescartar').textContent = outrosN ? 'Descartar os meus' : 'Descartar';
+    $('#lmRevisar').hidden = !lista.length;
+    while (marcas.length) { const [marca, el] = marcas.pop(); marca.replaceWith(el); }
+    $$('.na-lista').forEach(e => e.remove()); $$('.em-lista').forEach(e => e.classList.remove('em-lista', 'sai'));
+    const delta = {};
+    lista.forEach(x => {
+      const els = $$(`[data-pessoa="${CSS.escape(String(x.dados.colaborador || ''))}"]`);
+      els.forEach(el => {
+        const origem = el.closest('[data-loja]'), mudou = mudarDeLoja(el, x), linha = el.matches('tr');
+        if (linha && origem && x.dados.data <= D.hoje) {
+          if (mudou || x.dados.desligar) delta[origem.dataset.loja] = (delta[origem.dataset.loja] || 0) - 1;
+          if (mudou) delta[x.dados.novo_setor] = (delta[x.dados.novo_setor] || 0) + 1;
+        }
+        el.classList.add('em-lista'); el.classList.toggle('sai', !!x.dados.desligar);
+        const tag = document.createElement('button');
+        tag.type = 'button'; tag.className = 'tag na-lista'; tag.title = `${x.resumo}. Rascunho ${autoria(x)}. Clique para conferir.`;
+        tag.innerHTML = `<i class="fas fa-pen-ruler"></i>não salvo: ${esc(mudou ? 'veio da ' + origem.dataset.lojaNome + (curto(x.dados, true) ? ' · ' + curto(x.dados, true) : '') : curto(x.dados))}`
+          + (x.meu ? '' : ` <span class="font-normal">(${esc(x.por)})</span>`);
+        tag.addEventListener('click', () => { atual = x.k; abrirRevisao(); });
+        el.querySelector('.nome-ficha')?.after(tag);
+      });
+    });
+    $$('[data-delta]').forEach(e => {
+      const n = delta[e.closest('[data-loja]').dataset.loja] || 0;
+      e.hidden = !n; e.textContent = `${n > 0 ? '+' : '−'}${Math.abs(n)} não salvo`;
+    });
   }
-  function curto(d) {
+  async function atualizarLista() {
+    // A tela aberta acompanha o que os outros montam e confirmam, sem mexer no que a pessoa está fazendo.
+    if (document.hidden || saindo || $('.hc-gaveta.aberta') || arrastado) return;
+    try {
+      const r = await fetch(URL_.rascunhos, {credentials: 'same-origin'});
+      if (!r.ok) return;
+      const d = await r.json();
+      if ($('.hc-gaveta.aberta') || arrastado) return;
+      if (d.versao !== versao) $('#lmAtualizar').hidden = false;
+      if (JSON.stringify(d.itens) !== JSON.stringify(lista) || d.versao !== versao) { lista = d.itens; versao = d.versao; desenharLista(); }
+    } catch (e) { /* sem rede agora: tenta de novo na próxima */ }
+  }
+  async function trazerListaAntiga() {
+    // Quem montou antes de o rascunho ir para o servidor tinha a lista só no navegador.
+    const chave = 'lista-' + D.eu; let velhos = [];
+    try { velhos = JSON.parse(memo.ler(chave) || '[]'); } catch (e) { /* lixo: ignora */ }
+    if (!Array.isArray(velhos) || !velhos.length) return;
+    const ficam = [];
+    for (const x of velhos) {
+      try { lista.push((await api(URL_.salvar, x.dados)).item); }
+      catch (e) { if (!e.status) ficam.push(x); }   // sem rede: fica para a próxima; recusado pelo servidor: já não vale
+    }
+    memo.gravar(chave, JSON.stringify(ficam)); desenharLista();
+  }
+  function curto(d, semLoja) {
     const p = [];
     if (d.desligar) p.push('desligar');
-    if (d.novo_setor) p.push('→ ' + (setorNome[String(d.novo_setor)] || 'outra loja'));
+    if (d.novo_setor && !semLoja) p.push('→ ' + (setorNome[String(d.novo_setor)] || 'outra loja'));
     if (d.novo_cargo) p.push(d.novo_cargo);
     if (d.novo_nome) p.push('nome');
     if (d.lembrete) p.push('lembrete');
@@ -1034,7 +1094,7 @@
   function prepararForm(titulo) {
     mostrarCampos(); dicaData(); invalidar();
     $('#gTitulo').textContent = titulo;
-    $('#btConfirmar').querySelector('span').textContent = editando ? 'Salvar alteração' : 'Adicionar à lista';
+    $('#btConfirmar').querySelector('span').textContent = editando ? 'Salvar alteração' : 'Guardar no rascunho';
     abrirGaveta('gaveta');
   }
   function abrirItem(k, preLoja) {
@@ -1076,10 +1136,25 @@
       e.preventDefault(); card.classList.remove('alvo-drop');
       const id = e.dataTransfer.getData('text/plain') || arrastado; const p = pessoas[String(id)];
       if (!p) return;
-      if (String(p.setor) === card.dataset.loja) { toast(`${p.nome} já está na ${card.dataset.lojaNome}.`); return; }
+      const ja = lista.find(x => String(x.dados.colaborador) === String(id));
+      if (ja && String(ja.dados.novo_setor) === card.dataset.loja) { toast(`${p.nome} já está no rascunho para a ${card.dataset.lojaNome}.`); return; }
+      if (String(p.setor) === card.dataset.loja) {
+        if (ja && ja.dados.novo_setor) voltarParaCasa(ja, p); else toast(`${p.nome} já está na ${card.dataset.lojaNome}.`);
+        return;
+      }
       abrirMovimentar(id, card.dataset.loja);
     });
   });
+
+  async function voltarParaCasa(x, p) {
+    // Arrastou de volta para a loja de origem: desfaz a mudança de loja; o resto do rascunho, se houver, fica.
+    const d = {...x.dados, novo_setor: ''}, sobra = d.novo_cargo || d.novo_nome || d.lembrete;
+    try {
+      if (sobra) { const r = await api(URL_.salvar, {...d, id: x.k}); lista[lista.indexOf(x)] = r.item; }
+      else { await api(URL_.recusar(x.k), {}); lista = lista.filter(i => i !== x); }
+      desenharLista(); toast(`${p.nome} voltou para a ${setorNome[p.setor]}.`);
+    } catch (e) { toast(e.message, true); atualizarLista(); }
+  }
 
   function lerForm() {
     const marcado = a => $(`[data-acao=${a}]`).checked;
@@ -1117,20 +1192,19 @@
   }
   $('#btSimular').addEventListener('click', async () => {
     const b = $('#btSimular'); b.disabled = true; b.querySelector('i').className = 'fas fa-spinner fa-spin';
-    try { desenharSimulacao(await api(URL_.simular, {...lerForm(), rascunho: outros(editando)})); if (!$('#btConfirmar').disabled) $('#btConfirmar').focus(); }
+    try { desenharSimulacao(await api(URL_.simular, {...lerForm(), com_rascunhos: true, id: editando})); if (!$('#btConfirmar').disabled) $('#btConfirmar').focus(); }
     catch (e) { toast(e.message, true); invalidar(); }
     finally { b.disabled = false; b.querySelector('i').className = 'fas fa-flask'; }
   });
   $('#btConfirmar').addEventListener('click', async () => {
     const dados = lerForm(), b = $('#btConfirmar'); b.disabled = true;
-    // O servidor confere se o movimento vale; quem grava é só a confirmação na lista.
+    // Fica em rascunho no servidor; quem mexe no cadastro é só a confirmação.
     try {
-      const s = await api(URL_.simular, {...dados, rascunho: outros(editando)});
-      const item = {k: editando || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, dados, resumo: s.resumo, curto: curto(dados)};
-      const i = lista.findIndex(x => x.k === editando);
+      const {item} = await api(URL_.salvar, {...dados, id: editando});
+      const i = lista.findIndex(x => x.k === item.k);
       if (i >= 0) lista[i] = item; else lista.push(item);
-      passos(3); gravarLista(); atual = daRevisao ? item.k : atual;
-      toast(i >= 0 ? 'Movimentação alterada na lista' : 'Na lista. Nada foi gravado ainda.');
+      mexeu = true; passos(3); desenharLista(); atual = daRevisao ? item.k : atual;
+      toast(i >= 0 ? 'Rascunho alterado' : 'Em rascunho: nada mudou no cadastro ainda.');
       fecharGavetas();
     } catch (e) { toast(e.message, true); }
     finally { b.disabled = false; }
@@ -1159,15 +1233,16 @@
     $('#rvConfirmar').querySelector('span').textContent = x.dados.data > D.hoje ? 'Confirmar agendamento' : 'Confirmar e aplicar';
     $('#rvSim').innerHTML = `<p class="text-sm font-bold">${esc(x.resumo)}</p><p class="text-xs t3"><i class="fas fa-spinner fa-spin"></i> Simulando…</p>`;
     const resto = lista.filter(i => i.k !== atual);
-    $('#rvFila').innerHTML = resto.length ? `<p class="text-xs font-bold t2 mb-1.5">Também na lista</p><div class="space-y-1.5">${resto.map(i =>
-      `<button type="button" class="fila-item" data-fila="${esc(i.k)}">${esc(i.resumo)} <i class="fas fa-chevron-right t3"></i></button>`).join('')}</div>` : '';
-    $$('[data-fila]', $('#rvFila')).forEach(b => b.addEventListener('click', () => { atual = b.dataset.fila; mostrarItem(); }));
+    $('#rvFila').innerHTML = resto.length ? `<p class="text-xs font-bold t2 mb-1.5">Também em rascunho</p><div class="space-y-1.5">${resto.map(i =>
+      `<button type="button" class="fila-item" data-fila="${esc(i.k)}"><span>${esc(i.resumo)}${i.meu ? '' : ` <span class="t3">· ${esc(i.por)}</span>`}</span> <i class="fas fa-chevron-right t3"></i></button>`).join('')}</div>` : '';
+    $$('[data-fila]', $('#rvFila')).forEach(b => b.addEventListener('click', () => { atual = +b.dataset.fila; mostrarItem(); }));
     try {
-      const s = await api(URL_.simular, {...x.dados, rascunho: outros(x.k)});
+      const s = await api(URL_.simular, {...x.dados, com_rascunhos: true, id: x.k});
       if (vez !== simAtual) return;
       $('#rvSim').innerHTML = htmlSimulacao(s)
+        + `<p class="text-xs t2"><i class="fas fa-pen-ruler t3"></i> Rascunho ${esc(autoria(x))}</p>`
         + (x.dados.observacao ? `<p class="text-xs t2"><i class="far fa-comment t3"></i> ${esc(x.dados.observacao)}</p>` : '')
-        + (resto.length && s.impacto.length ? '<p class="text-[11px] t3">A conta das lojas já inclui as outras movimentações da lista.</p>' : '');
+        + (resto.length && s.impacto.length ? '<p class="text-[11px] t3">A conta das lojas já inclui as outras movimentações em rascunho.</p>' : '');
       $('#rvConfirmar').disabled = false; $('#rvConfirmar').focus();
     } catch (e) {
       if (vez !== simAtual) return;
@@ -1178,8 +1253,9 @@
   function erroRevisao(msg) { $('#rvErro').textContent = msg; $('#rvErro').hidden = false; }
   function tirarAtual() {
     const i = lista.findIndex(x => x.k === atual);
-    lista.splice(i, 1); gravarLista();
-    if (lista.length) { atual = lista[Math.min(i, lista.length - 1)].k; mostrarItem(); return; }
+    if (i >= 0) lista.splice(i, 1);
+    desenharLista();
+    if (lista.length) { atual = lista[Math.min(Math.max(i, 0), lista.length - 1)].k; mostrarItem(); return; }
     fecharGavetas();   // acabou a lista: aoFecharGaveta recarrega o quadro ou segue para onde a pessoa ia
   }
   function aoFecharGaveta(id) {
@@ -1187,38 +1263,43 @@
     if (id !== 'gavetaRevisao' || daRevisao) return;
     if (!lista.length && destino) { saindo = true; location.href = destino; return; }
     destino = '';
-    if (placar.confirmadas) recarregar('quadro', textoPlacar() + (lista.length ? ` · ${lista.length} ainda na lista` : ''));
+    if (placar.confirmadas) recarregar('quadro', textoPlacar() + (lista.length ? ` · ${lista.length} ainda em rascunho` : ''));
     else if (!lista.length && placar.recusadas) toast(textoPlacar());
     placar.recusadas = 0;
   }
   if (GERENCIA) {
     $('#lmRevisar').addEventListener('click', () => { atual = null; abrirRevisao(); });
-    $('#lmDescartar').addEventListener('click', () => {
-      if (!confirm(`Descartar ${lista.length} movimentação(ões) da lista? Nada foi gravado.`)) return;
-      lista = []; gravarLista(); toast('Lista descartada');
+    $('#lmAtualizar').addEventListener('click', () => { saindo = true; location.reload(); });
+    $('#lmDescartar').addEventListener('click', async () => {
+      const meus = lista.filter(x => x.meu).length;
+      if (!confirm(`Descartar ${meus === 1 ? 'a movimentação que você montou' : `as ${meus} movimentações que você montou`}? O cadastro não muda.`)) return;
+      try { await api(URL_.descartar, {}); lista = lista.filter(x => !x.meu); mexeu = false; desenharLista(); toast('Rascunho descartado'); }
+      catch (e) { toast(e.message, true); }
     });
-    $('#rvConfirmar').addEventListener('click', async () => {
-      const x = lista.find(i => i.k === atual);
+    // Confirmar ou recusar; se outra pessoa já tratou, o servidor diz quem.
+    const tratar = async (url, conta) => {
       $$('#gavetaRevisao .rodape button').forEach(b => { b.disabled = true; });
-      try { const r = await api(URL_.movimentar, x.dados); placar.confirmadas++; toast(r.msg); tirarAtual(); }
+      try { const r = await api(url, {}); placar[conta]++; toast(r.msg); tirarAtual(); }
       catch (e) { $$('#gavetaRevisao .rodape button').forEach(b => { b.disabled = false; }); erroRevisao(e.message); }
-    });
-    $('#rvRecusar').addEventListener('click', () => { placar.recusadas++; toast('Recusada: nada foi gravado.'); tirarAtual(); });
+    };
+    $('#rvConfirmar').addEventListener('click', () => tratar(URL_.confirmar(atual), 'confirmadas'));
+    $('#rvRecusar').addEventListener('click', () => tratar(URL_.recusar(atual), 'recusadas'));
     $('#rvAlterar').addEventListener('click', () => { daRevisao = true; fecharGavetas(); abrirItem(atual); });
     $('#rvSair').addEventListener('click', () => { saindo = true; location.href = destino; });
-    lista = lerLista(); desenharLista();
-    window.addEventListener('storage', e => { if (e.key === 'hc-' + CHAVE_LISTA && !$('#gavetaRevisao.aberta')) { lista = lerLista(); desenharLista(); } });
+    desenharLista(); trazerListaAntiga();
+    setInterval(atualizarLista, 30000);
+    document.addEventListener('visibilitychange', atualizarLista);
     // Saindo por um link do portal: abre a conferência. Fechando a aba: o aviso é o do navegador.
     window.addEventListener('click', e => {
       const a = e.target.closest?.('a[href]');
-      if (!a || !lista.length || saindo || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (!a || !mexeu || !lista.length || saindo || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       if ((a.target && a.target !== '_self') || a.hasAttribute('download') || !/^https?:$/.test(a.protocol)) return;
       if (a.id === 'btExportar') { saindo = true; setTimeout(() => { saindo = false; }, 3000); return; }   // baixa o arquivo, não sai
       if (a.origin === location.origin && a.pathname === location.pathname && a.hash) return;
       e.preventDefault(); e.stopImmediatePropagation();
       destino = a.href; atual = null; abrirRevisao();
     }, true);
-    window.addEventListener('beforeunload', e => { if (lista.length && !saindo) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', e => { if (mexeu && lista.length && !saindo) { e.preventDefault(); e.returnValue = ''; } });
   }
 
   /* ---------- ficha da pessoa (clique no nome) ---------- */

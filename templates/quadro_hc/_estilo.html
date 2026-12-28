@@ -207,17 +207,23 @@
   .hc .nome-ficha { text-align: left; font-weight: inherit; border-radius: .25rem; cursor: pointer; }
   .hc .nome-ficha:hover { color: var(--pri-esc); text-decoration: underline; text-underline-offset: 2px; }
   .hc tr.em-lista > td { background: var(--pri-suave); } .hc .pcard.em-lista { border: 1.5px dashed var(--pri); }
-  .hc .na-lista { margin-left: .3rem; white-space: normal; text-align: left; }
+  .hc tr.em-lista > td:first-child { box-shadow: inset 3px 0 0 var(--pri); }
+  .hc .em-lista.sai .nome-ficha { text-decoration: line-through; }
+  .hc .na-lista { margin-left: .3rem; white-space: normal; text-align: left; background: #B9430F; color: #fff; }
+  .hc .hc-delta { font-size: .68rem; font-weight: 700; color: #B9430F; white-space: nowrap; }
+  html.dark .hc .hc-delta { color: var(--pri); }
   .hc .lista-mov { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: .8rem;
                    width: max-content; max-width: calc(100vw - 11rem); background: linear-gradient(135deg, var(--navy), var(--navy-2)); color: #fff; padding: .7rem .9rem; border-radius: 1rem;
                    box-shadow: 0 14px 34px rgba(0,0,0,.3); }
-  .hc .lista-mov[hidden] { display: none; }
+  .hc .lista-mov[hidden], .hc .lista-mov [hidden] { display: none; }
   body:has(#listaMov:not([hidden])) .hc-toast { bottom: 100px; }
   .hc:has(#listaMov:not([hidden])) { padding-bottom: 6rem; }
   .hc .lista-mov p { font-size: .85rem; line-height: 1.2; } .hc .lista-mov small { display: block; font-size: .72rem; color: rgba(255,255,255,.75); }
   .hc .lm-n { flex: 0 0 auto; min-width: 2rem; height: 2rem; padding: 0 .4rem; border-radius: .7rem; display: grid; place-items: center; background: var(--pri); font-weight: 800; }
   .hc .fila-item { display: flex; justify-content: space-between; align-items: center; gap: .6rem; width: 100%; text-align: left; font-size: .8rem; padding: .55rem .75rem; border: 1px solid var(--borda); border-radius: .75rem; }
   .hc .fila-item:hover { border-color: var(--pri); }
+  .hc .fic-foto { position: relative; width: 6rem; height: 6rem; border-radius: 1.4rem; font-size: 1.6rem; overflow: hidden; }
+  .hc .fic-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .hc .fic-tit { font-weight: 800; font-size: .92rem; margin-bottom: .55rem; } .hc .fic-tit > i { color: var(--pri); margin-right: .45rem; }
   .hc .fic-num { border: 1px solid var(--borda); border-radius: .9rem; padding: .7rem .85rem; }
   .hc .fic-num.forte { border-color: var(--pri); background: var(--pri-suave); }
@@ -235,7 +241,7 @@
   .hc [aria-busy="true"] { opacity: .55; transition: opacity .15s; }
   @media (max-width: 767px) {
     .hc .lista-mov { left: .6rem; right: 5rem; width: auto; max-width: none; transform: none; flex-wrap: wrap; bottom: .8rem; }
-    .hc .lista-mov p { flex: 1; }
+    .hc .lista-mov p { flex: 1 1 calc(100% - 4rem); }
     .hc .lista-mov .bt { padding: .55rem .7rem; white-space: nowrap; }
   }
 

@@ -75,7 +75,10 @@ class VagaHC(models.Model):
 class MovimentacaoHC(models.Model):
     """Uma movimentação de quadro: aplicada na hora ou agendada para uma data."""
     AGENDADA, APLICADA, CANCELADA = 'AGENDADA', 'APLICADA', 'CANCELADA'
-    SITUACOES = [(AGENDADA, 'Agendada'), (APLICADA, 'Aplicada'), (CANCELADA, 'Cancelada')]
+    # Rascunho (28/12/2026): montada na tela e ainda não confirmada. Todos que gerenciam veem e podem confirmar;
+    # não muda o cadastro, não conta no quadro oficial, não gera lembrete e não vai para o Acess.
+    RASCUNHO = 'RASCUNHO'
+    SITUACOES = [(RASCUNHO, 'Rascunho'), (AGENDADA, 'Agendada'), (APLICADA, 'Aplicada'), (CANCELADA, 'Cancelada')]
 
     colaborador = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
                                     related_name='movimentacoes_hc')

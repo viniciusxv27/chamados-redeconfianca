@@ -65,15 +65,16 @@ def quadro(request):
     metas_do_mes = metas_mes.montar(dados, hoje)
     futuras = list(MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.AGENDADA)
                    .select_related('colaborador', 'criado_por', 'novo_setor', 'setor_origem').order_by('data', 'id'))
-    historico = list(MovimentacaoHC.objects.exclude(situacao=MovimentacaoHC.AGENDADA)
+    historico = list(MovimentacaoHC.objects.filter(situacao__in=(MovimentacaoHC.APLICADA, MovimentacaoHC.CANCELADA))
                      .select_related('colaborador', 'aplicado_por', 'cancelado_por', 'criado_por')
                      .order_by('-criado_em')[:200])
     setores = list(Sector.objects.order_by('name'))
     pessoas = [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'setor': p['setor_id']}
                for c in dados['carteiras'] for b in c['lojas'] for p in b['pessoas']] + \
               [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'setor': None} for p in dados['sem_loja']]
+    gerencia = servicos.pode_gerenciar(request.user)
     return render(request, 'quadro_hc/quadro.html', {
-        'pode_gerenciar': servicos.pode_gerenciar(request.user),
+        'pode_gerenciar': gerencia,
         'e_superadmin': e_super, 'fotos': fotos,
         'q': dados, 'hoje': hoje, 'futuras': futuras, 'historico': historico,
         'para_hoje': sum(1 for m in futuras if m.data <= hoje),
@@ -85,7 +86,10 @@ def quadro(request):
         'afastamentos': AjusteHC.AFASTAMENTOS,
         'du_do_mes': dias_uteis_do_mes(hoje.year, hoje.month),
         'metas_do_mes': metas_do_mes,
-        'json_js': {'eu': request.user.pk, 'setores': [{'id': s.id, 'nome': s.name} for s in setores], 'pessoas': pessoas,
+        'json_js': {'eu': request.user.pk,
+                    'rascunhos': [servicos.rascunho_json(m, request.user) for m in servicos.rascunhos()] if gerencia else [],
+                    'versao': servicos.versao_do_quadro() if gerencia else '',
+                    'setores': [{'id': s.id, 'nome': s.name} for s in setores], 'pessoas': pessoas,
                     'funcoes': [f for f, _r in FUNCOES],
                     'cargos': servicos.cargos_disponiveis(), 'hoje': hoje.isoformat()},
         'aba': request.GET.get('aba') or 'quadro',
@@ -146,10 +150,47 @@ def exportar(request):
 
 @_api
 def simular(request, dados):
-    corpo = dict(dados)
-    lista = servicos.ler_lista(corpo.pop('rascunho', None), request.user)
-    m = servicos.ler_movimentacao(corpo, request.user)
+    m = servicos.ler_movimentacao(dict(dados), request.user)
+    # Só a tela do portal manda ``com_rascunhos``: o app simula contra o quadro oficial.
+    lista = list(servicos.rascunhos().exclude(pk=dados.get('id') or 0)) if dados.get('com_rascunhos') else ()
     return JsonResponse(servicos.simular(m, lista))
+
+
+@login_required
+def rascunho_lista(request):
+    """Os rascunhos de todos, para a tela aberta se atualizar. Só para quem gerencia o quadro."""
+    if not servicos.pode_gerenciar(request.user):
+        return JsonResponse({'erro': 'Sem permissão.'}, status=403)
+    resposta = JsonResponse({'itens': [servicos.rascunho_json(m, request.user) for m in servicos.rascunhos()],
+                             'versao': servicos.versao_do_quadro()})
+    resposta['Cache-Control'] = 'no-store'
+    return resposta
+
+
+@_api
+def rascunho_salvar(request, dados):
+    m = servicos.salvar_rascunho(dict(dados), request.user, dados.get('id') or None)
+    return JsonResponse({'ok': True, 'item': servicos.rascunho_json(m, request.user)})
+
+
+@_api
+def rascunho_confirmar(request, dados, pk):
+    m = servicos.confirmar_rascunho(pk, request.user, ip=_ip(request))
+    msg = (f'Agendada para {m.data:%d/%m/%Y}: {m.resumo}' if m.situacao == MovimentacaoHC.AGENDADA
+           else f'Aplicada no cadastro: {m.resumo}')
+    return JsonResponse({'ok': True, 'msg': msg, 'situacao': m.situacao})
+
+
+@_api
+def rascunho_recusar(request, dados, pk):
+    servicos.recusar_rascunho(pk, request.user)
+    return JsonResponse({'ok': True, 'msg': 'Recusada: nada mudou no cadastro.'})
+
+
+@_api
+def rascunho_descartar(request, dados):
+    n = servicos.descartar_rascunhos(request.user)
+    return JsonResponse({'ok': True, 'n': n})
 
 
 @login_required
