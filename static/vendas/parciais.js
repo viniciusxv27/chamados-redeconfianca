@@ -148,6 +148,7 @@
   const filtrarQuadros = () => app.querySelectorAll("[data-quadro]").forEach(q => { (q.closest(".rc-table-scroll") || q).style.display = !quadro || q.dataset.quadro === quadro ? "" : "none"; });
   app.addEventListener("change", e => {
     if (e.target.matches("[data-filtra-quadro]")) { quadro = e.target.value; filtrarQuadros(); }
+    else if (e.target.matches("select[data-aplica]")) ir(`${location.pathname}?${new URLSearchParams(new FormData(e.target.form))}`, true);
     else if (e.target.matches("#pnFiltros select")) e.target.form.requestSubmit ? e.target.form.requestSubmit() : e.target.form.submit();
   });
   // a atualização de minuto em minuto troca o miolo: o filtro do campeonato e os filtros fechados no celular continuam

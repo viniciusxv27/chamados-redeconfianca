@@ -219,7 +219,7 @@ t('a oferta aparece com link e prazo', f'/assistente/novidades/conteudo/{bom.pk}
 t('a situação do pilar é contada', 'Vendeu' in texto(r) and 'mês anterior' in texto(r))
 t('pilar sem oferta diz que não há', 'Nenhuma oferta vigente' in texto(r))
 
-print('Matinal: comissão garantida e projetada')
+print('Matinal: só a comissão projetada (28/12/2026: a garantida saiu a pedido)')
 from simulator.tabela import DATASET_KEY  # noqa: E402
 from django.core.cache import cache  # noqa: E402
 from simulator.services import get_business_days_info  # noqa: E402
@@ -239,17 +239,18 @@ guarda([linha_sim(vend, 'consultor', 321.0, 654.0), linha_sim(dois, 'consultor',
 mes = mock.patch.object(pn, '_mes_do_simulador', lambda: date(2026, 12, 1))
 mes.start()
 h = abre('matinal').content.decode()
-t('rede: colunas do gerente da loja', 'Comissão garantida' in h and 'Comissão projetada' in h and 'R$ 4.001,00' in h and 'R$ 5.002,00' in h)
-t('rede: usa o gerente de vendas, não o operacional', 'R$ 7.001,00' not in h)
-t('rede: não mostra a do vendedor', 'R$ 321,00' not in h)
+t('rede: coluna do gerente da loja', 'Comissão projetada' in h and 'R$ 5.002,00' in h)
+t('a garantida não aparece em lugar nenhum', 'garantida' not in h.lower() and 'R$ 4.001,00' not in h)
+t('rede: usa o gerente de vendas, não o operacional', 'R$ 7.002,00' not in h)
+t('rede: não mostra a do vendedor', 'R$ 654,00' not in h)
 h = abre('matinal', coord=ind.lojas()[ind.loja_do_setor()[loja.pk]]['coord']).content.decode()
-t('coordenação: a do gerente', 'R$ 4.001,00' in h and 'R$ 321,00' not in h)
+t('coordenação: a do gerente', 'R$ 5.002,00' in h and 'R$ 654,00' not in h)
 h = abre('matinal', loja=ind.loja_do_setor()[loja.pk]).content.decode()
-t('loja: a de cada vendedor', 'R$ 321,00' in h and 'R$ 654,00' in h and 'R$ 4.001,00' not in h)
+t('loja: a de cada vendedor', 'R$ 654,00' in h and 'R$ 22,00' not in h and 'R$ 321,00' not in h and 'R$ 5.002,00' not in h)
 cv = Client()
 cv.force_login(vend)
 h = abre('matinal', cv).content.decode()
-t('o consultor vê só a dele', 'R$ 321,00' in h and 'R$ 11,00' not in h)
+t('o consultor vê só a dele', 'R$ 654,00' in h and 'R$ 22,00' not in h)
 cf = Client()
 cf.force_login(fora)
 r = abre('matinal', cf)
@@ -262,7 +263,7 @@ t('sem o cálculo do dia: avisa e pede o cálculo', 'sendo calculada' in h and r
 mes.stop()
 with mock.patch.object(pn, '_mes_do_simulador', lambda: date(2027, 1, 1)):
     h = abre('matinal').content.decode()
-t('outro mês: sem as colunas', 'Comissão garantida' not in h)
+t('outro mês: sem a coluna', 'Comissão projetada' not in h)
 
 print('Conferência: contestar abre chamado')
 for visao, item, nome in (('consultar-servicos', f'S{s1.pk}', 'Controle 20GB'), ('consultar-produtos', f'P{prod1.pk}', 'Galaxy A15')):

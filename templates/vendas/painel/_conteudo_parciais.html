@@ -6,6 +6,7 @@
   <div class="pcx-aba">
   {% if tela.modelo == 'resultados' %}{% include 'vendas/parciais/_resultados.html' %}
   {% elif tela.modelo == 'banda_larga' %}{% include 'vendas/parciais/_banda_larga.html' %}
+  {% elif tela.modelo == 'meta' %}{% include 'vendas/parciais/_meta.html' %}
   {% elif tela.modelo == 'ranking' %}{% include 'vendas/parciais/_ranking.html' %}
   {% elif tela.modelo == 'campeonato' %}{% include 'vendas/parciais/_campeonato.html' %}
   {% elif tela.modelo == 'ppl' %}<div class="empty-state"><i class="fas fa-clipboard-list"></i><p>Nenhuma planilha de PPL foi carregada no portal. Quando houver, o acompanhamento aparece aqui.</p></div>

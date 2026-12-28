@@ -1,4 +1,4 @@
-<div class="cp-topo"><span>Meta DU inicial (meta do mês ÷ <b>{{ tela.dias }}</b> dias úteis), travada · realizado de <b>{{ ref|date:'d/m/Y' }}</b> · {% if escopo == 'rede' %}Rede{% else %}{{ tela.escopo }}{% endif %} · <b>{{ tela.gols }}</b> gol(s)</span>
+<div class="cp-topo"><span>Meta DU inicial (meta do mês ÷ <b>{{ tela.dias }}</b> dias úteis), travada · realizado de <b>{{ ref|date:'d/m/Y' }}</b> · {{ escopo_nome }} · <b>{{ tela.gols }}</b> gol(s)</span>
   <select class="form-select cp-filtro" data-filtra-quadro aria-label="Loja"><option value="">Todas as lojas</option>{% for q in tela.quadros %}<option>{{ q.nome }}</option>{% endfor %}</select></div>
 <div class="cp-grid">{% for q in tela.quadros %}<table class="cp-tab" data-quadro="{{ q.nome }}">
   <thead><tr><th colspan="4">{{ q.nome }}<span class="cp-placar">{{ q.gols }} gol{{ q.gols|pluralize:'s' }}</span></th><th class="cp-tag"></th></tr>

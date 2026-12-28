@@ -14,7 +14,7 @@ from . import indicadores as ind
 from .indicadores import EM_QTD, ICONE, PRODUTOS, ROTULO, SERVICOS, VAZIO, cor, lojas, pessoas, real_de, somar
 from .painel import TODOS, sequencia_zerada
 from .painel_ui import brl, iniciais, num, pct
-from .parciais import DETALHE, _data, _var
+from .parciais import DETALHE, VER_META, _data, _var, quadro_meta, titulos_meta
 
 CLASSE = {'ok': 'is-ok', 'atencao': 'is-warn', 'ruim': 'is-bad', '': ''}
 CORES = {'smartphone': '#7c3aed', 'eletronicos': '#0ea5e9', 'essenciais': '#f59e0b', 'movel': '#660099',
@@ -63,8 +63,7 @@ def _ordem(x):
 
 
 def _mdu(ctx, l, p):
-    meta = ctx.mt['loja'].get((l, p))
-    return meta / ctx.cal.total if meta is not None and ctx.cal.total else None
+    return ctx.meta_du(l, p)
 
 
 def _soma(vs):
@@ -73,11 +72,11 @@ def _soma(vs):
 
 
 def resultados(ctx):
-    L, ls = lojas(), ctx.lojas_rec
+    ls = ctx.chaves   # as lojas, ou o vendedor escolhido no filtro
     na_meta, resumo, pilares = 0, [], []
     for p in TODOS:
         real = {l: real_de(ctx.dia_loja.get((l, p), VAZIO), p) for l in ls}
-        meta = {l: ctx.meta_dia('loja', l, p) for l in ls}
+        meta = {l: ctx.meta_dia(ctx.nivel, l, p) for l in ls}
         d7 = {l: real_de(ctx.semana_passada.get((l, p), VAZIO), p) for l in ls}
         m0 = {l: real_de(ctx.media_mes.get((l, p), VAZIO), p) for l in ls}
 
@@ -85,7 +84,7 @@ def resultados(ctx):
             return _linha(p, nome, sum(real[l] for l in quais), _soma(meta[l] for l in quais), sum(d7[l] for l in quais),
                           sum(m0[l] for l in quais), mdu=_soma(_mdu(ctx, l, p) for l in quais))
         # quem não tem meta nem venda no pilar não entra (loja sem fibra na Fixa)
-        linhas = [_linha(p, L[l]['nome'], real[l], meta[l], d7[l], m0[l], mdu=_mdu(ctx, l, p), chave=l,
+        linhas = [_linha(p, ctx.nome_linha(l), real[l], meta[l], d7[l], m0[l], mdu=_mdu(ctx, l, p), chave=l,
                          zerado=sequencia_zerada(ctx.dias_com_venda.get((l, p), set()), ctx.ref, ctx.hoje))
                   for l in ls if meta[l] is not None or real[l]]
         linhas.sort(key=_ordem)
@@ -93,7 +92,7 @@ def resultados(ctx):
         grupos = defaultdict(list)
         for l in ls:
             if l in com_linha:
-                grupos[L[l]['coord']].append(l)
+                grupos[ctx.coord_linha(l)].append(l)
         coords = sorted((junta(q, c) for c, q in grupos.items()), key=_ordem)
         total = junta(list(ls), 'TOTAL REDE' if ctx.rec.vazio else 'TOTAL')
         if ctx.rec.cn or ctx.rec.gerente:   # recorte de pessoa: a mesma conta do cartão do app
@@ -101,7 +100,7 @@ def resultados(ctx):
         na_meta += total['at'] is not None and total['at'] >= 1
         resumo.append({**total, 'p': p, 'rot': ROTULO[p]})
         pilares.append({'p': p, 'rot': ROTULO[p], 'linhas': linhas, 'coords': coords if len(coords) > 1 else [], 'total': total})
-    return {'modelo': 'resultados', 'resumo': resumo, 'na_meta': f'{na_meta}/{len(TODOS)}', 'pilares': pilares}
+    return {'modelo': 'resultados', 'quem': ctx.quem_rot, 'clica': not ctx.rec.cn, 'resumo': resumo, 'na_meta': f'{na_meta}/{len(TODOS)}', 'pilares': pilares}
 
 
 def consultores(ctx, loja, p):
@@ -122,32 +121,32 @@ def consultores(ctx, loja, p):
 
 
 def banda_larga(ctx):
-    L = lojas()
+    L, nome = lojas(), ctx.nome_linha
     bl = [f for f in ctx.fs_dia if f['pilar'] == 'fixa' and (f['bl'] or f['tv'])]
     d7 = ctx.ref - timedelta(days=7)
-    bl7 = Counter(f['loja'] for f in ctx.fs_60 if f['dia'] == d7 and f['pilar'] == 'fixa' and f['bl'])
+    bl7 = Counter(ctx._k(f) for f in ctx.fs_60 if f['dia'] == d7 and f['pilar'] == 'fixa' and f['bl'])
     dus = max(1, sum(1 for d in ctx.cal.dus if d < ctx.ref))
-    blm = Counter(f['loja'] for f in ctx.fs_mes if f['dia'] < ctx.ref and f['pilar'] == 'fixa' and f['bl'])
-    hbl, htv = Counter(f['loja'] for f in bl if f['bl']), Counter(f['loja'] for f in bl if f['tv'])
+    blm = Counter(ctx._k(f) for f in ctx.fs_mes if f['dia'] < ctx.ref and f['pilar'] == 'fixa' and f['bl'])
+    hbl, htv = Counter(ctx._k(f) for f in bl if f['bl']), Counter(ctx._k(f) for f in bl if f['tv'])
 
-    def lin(nome, ls, cls=''):
-        n, tv, hc = sum(hbl[l] for l in ls), sum(htv[l] for l in ls), sum(ctx.mt['hc'].get(l, 0) for l in ls)
-        md = _soma(ctx.meta_dia('loja', l, 'fixa') for l in ls)
-        return {'nome': nome, 'bl': n, 'tv': tv, 'd7': _seta(_var(n, sum(bl7[l] for l in ls))),
+    def lin(rot, ls, cls=''):
+        n, tv, hc = sum(hbl[l] for l in ls), sum(htv[l] for l in ls), sum(ctx.hc_linha(l) for l in ls)
+        md = _soma(ctx.meta_dia(ctx.nivel, l, 'fixa') for l in ls)
+        return {'nome': rot, 'bl': n, 'tv': tv, 'd7': _seta(_var(n, sum(bl7[l] for l in ls))),
                 'm0': _seta(_var(n, sum(blm[l] for l in ls) / dus)), 'meta': num(md, 1) if md is not None else '—', 'hc': hc,
                 'prod': num(n / hc, 2) if hc else '—', 'cls': cls}
     # loja sem meta de Fixa e sem venda (interior) não entra no desafio
-    vivas = [l for l in ctx.lojas_rec if hbl[l] or htv[l] or ctx.meta_dia('loja', l, 'fixa')]
-    com = sorted((l for l in vivas if hbl[l] or htv[l]), key=lambda l: (-hbl[l], -htv[l], L[l]['nome']))
-    sem = sorted((l for l in vivas if l not in com), key=lambda l: L[l]['nome'])
+    vivas = [l for l in ctx.chaves if hbl[l] or htv[l] or ctx.meta_dia(ctx.nivel, l, 'fixa')]
+    com = sorted((l for l in vivas if hbl[l] or htv[l]), key=lambda l: (-hbl[l], -htv[l], nome(l)))
+    sem = sorted((l for l in vivas if l not in com), key=nome)
     grupos = defaultdict(list)
     for l in vivas:
-        grupos[L[l]['coord']].append(l)
-    linhas = [lin(L[l]['nome'], [l]) for l in com] + [lin(L[l]['nome'], [l], 'bl-row-zero-bg') for l in sem]
+        grupos[ctx.coord_linha(l)].append(l)
+    linhas = [lin(nome(l), [l]) for l in com] + [lin(nome(l), [l], 'bl-row-zero-bg') for l in sem]
     if len(grupos) > 1:
         linhas += [lin(c, q, 'bl-row-area') for c, q in sorted(grupos.items())]
     nomes = pessoas({f['vend'] for f in bl})
-    return {'modelo': 'banda_larga', 'linhas': linhas, 'total': lin('REDE' if ctx.rec.vazio else ctx.rec.rotulo(), vivas),
+    return {'modelo': 'banda_larga', 'quem': ctx.quem_rot, 'linhas': linhas, 'total': lin('REDE' if ctx.rec.vazio else ctx.rec.rotulo(), vivas),
             'zeradas': len(sem), 'acelerando': [
                 {'loja': L.get(f['loja'], {}).get('nome', '—'), 'dia': f['dia'], 'hora': f['hora'],
                  'nome': nomes.get(f['vend'], {}).get('nome', '—'), 'tv': f['tv']}
@@ -214,10 +213,9 @@ def ranking(ctx):
 
 
 def campeonato(ctx):
-    L = lojas()
     quadros, gols_total = [], 0
-    for l in ctx.lojas_rec:
-        if all(ctx.mt['loja'].get((l, p)) is None for p in TODOS):
+    for l in ctx.chaves:
+        if all(_mdu(ctx, l, p) is None for p in TODOS):
             continue
         linhas, gols = [], 0
         for p in TODOS:
@@ -229,7 +227,7 @@ def campeonato(ctx):
             gols += gol
             linhas.append({'rot': ROTULO[p], 'meta': v2(p, mdu), 'real': v2(p, r) if r else '', 'falta': v2(p, mdu - r), 'gol': gol})
         gols_total += gols
-        quadros.append({'nome': L[l]['nome'], 'gols': gols, 'linhas': linhas})
+        quadros.append({'nome': ctx.nome_linha(l), 'gols': gols, 'linhas': linhas})
     quadros.sort(key=lambda x: (-x['gols'], x['nome']))
     return {'modelo': 'campeonato', 'quadros': quadros, 'gols': gols_total, 'dias': ctx.cal.total, 'escopo': ctx.rec.rotulo()}
 
@@ -300,6 +298,39 @@ def metas(ctx):
                                                                           'l': r['chave']})})
     b['foco'] = sorted(itens, key=lambda x: (x['media'], x['nome']))[:10]
     return b
+
+
+def meta(ctx, regressiva=False):
+    """Meta Dia e Regressiva: a mesma tabela no PC e no celular (28/12/2026)."""
+    b = quadro_meta(ctx, regressiva)
+    L, q = lojas(), {k: v for k, v in ctx.p.items() if k != 'formato'}
+    tit, c_meta, c_real, c_falta = titulos_meta(b)
+
+    def lin(x):
+        return {**x, 'meta': v2(x['p'], x['meta']), 'real': v2(x['p'], x['real']), 'falta': v2(x['p'], x['falta']),
+                'tem': x['falta'] is not None, 'pct': pct(x['pct']) if x['pct'] is not None else '—',
+                # a loja abre os consultores dela no mesmo pilar
+                'href': _href({**q, 'ver': 'cn', 'pilar': b['pilar'], 'loja': x['chave']}) if b['ver'] == 'loja' else ''}
+    com_meta = [x for x in b['linhas'] if x['falta'] is not None]
+    onde = 'Rede' if ctx.rec.vazio else ctx.rec.rotulo()
+    if b['loja']:
+        onde = L[b['loja']]['nome']
+    return {'modelo': 'meta', 'regressiva': regressiva, 'ver': b['ver'], 'pilar': b['pilar'], 'loja': b['loja'],
+            'tit': tit, 'cols': (c_meta, c_real, c_falta), 'onde': f"{ROTULO[b['pilar']].upper()} · {onde}" if b['pilar'] else onde,
+            'primeira': {'consolidado': 'Indicador', 'loja': 'Loja', 'cn': 'Consultor'}[b['ver']],
+            'linhas': [lin(x) for x in b['linhas']], 'total': lin({**b['total'], 'chave': ''}) if b['total'] else None,
+            'na_meta': sum(x['ok'] for x in com_meta), 'de': len(com_meta),
+            'grupo': {'consolidado': 'pilares', 'loja': 'lojas', 'cn': 'consultores'}[b['ver']],
+            'restam': b['restam'], 'decorridos': b['decorridos'], 'dias': b['dias'],
+            'vers': [] if ctx.rec.cn else [{'rot': r, 'ativo': k == b['ver'], 'href': _href({**q, 'ver': k})} for k, r in VER_META],
+            'pilares': [{'rot': ROTULO[p].upper(), 'ativo': p == b['pilar'], 'href': _href({**q, 'ver': b['ver'], 'pilar': p})}
+                        for p in TODOS] if b['pilar'] else [],
+            'lojas': sorted(((l, L[l]['nome']) for l in ctx.lojas_rec), key=lambda x: x[1])
+                     if b['ver'] == 'cn' and len(ctx.lojas_rec) > 1 else []}
+
+
+def regressiva(ctx):
+    return meta(ctx, regressiva=True)
 
 
 def ppl(_ctx):
@@ -381,7 +412,7 @@ def gerentes(ctx):
             'chamada': 'Selecione uma loja para acompanhar os pilares em tempo real.', 'vazio': 'Nenhuma loja neste escopo.'}
 
 
-ABAS = {'resultados': resultados, 'banda-larga': banda_larga, 'ranking': ranking, 'ppl': ppl, 'campeonato': campeonato}
+ABAS = {'resultados': resultados, 'banda-larga': banda_larga, 'meta-dia': meta, 'regressiva': regressiva, 'ranking': ranking, 'ppl': ppl, 'campeonato': campeonato}
 PAGINAS = {'metas': metas, 'vendedor': vendedor, 'coordenador': coordenador, 'gerentes': gerentes}
 
 

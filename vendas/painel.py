@@ -275,9 +275,79 @@ DESENHO = {'resultados': 'aneis', 'evolutivo': 'linha', 'historico': 'pares', 'p
            'detalhado': 'tabela', 'detalhado-fixas': 'linha', 'novatos': 'medidor', 'operacoes': 'aneis'}
 
 
+def vinheta(ctx, link):
+    """Os quadros que se revezam na capa (28/12/2026): comissionamento, BSC CN, BSC PDV, ranking do mês e do dia.
+
+    Tudo no recorte de quem olha; quem só vê uma linha (o CN, o gerente na loja dele) vê também a posição dela na rede.
+    A comissão é a do Simulador, com a mesma regra de quem vê o quê da Matinal, e só a projetada.
+    """
+    from .consultor_inicio import _nome as nome_de_gente
+    from .desempenho_indicadores import _posicoes
+    fotos_loja = ind.fotos_das_lojas()
+    L = lojas()
+    rede = Ctx(ctx.ref, ind.Recorte(), hoje=ctx.hoje, de=ctx.de)
+
+    def linhas(nivel, valores, texto, todos=None):
+        """``valores``: {chave: número} do recorte; ``todos``: os da rede, para dizer a posição nela."""
+        ordem = sorted(((c, v) for c, v in valores.items() if v > 0), key=lambda x: (-x[1], str(x[0])))
+        saida, pos, antes, fora = [], 0, None, todos if todos and len(ordem) < sum(1 for v in todos.values() if v > 0) else None
+        for i, (c, v) in enumerate(ordem[:6], 1):
+            pos, antes = (pos if antes is not None and round(v, 2) == antes else i), round(v, 2)
+            if nivel == 'cn':
+                info = ctx.cn_info[c]
+                nome, sub, foto = nome_de_gente(info['nome']), info['loja_nome'], info.get('foto', '')
+            else:
+                nome, sub, foto = L[c]['nome'], L[c]['coord'], fotos_loja.get(c, '')
+            n = 1 + sum(1 for x in fora.values() if round(x, 2) > round(v, 2)) if fora else 0
+            saida.append({'pos': pos, 'nome': nome, 'sub': sub + (f' · {n}º na rede' if n else ''), 'foto': foto,
+                          'ini': iniciais(nome), 'val': texto(v), 'larg': round(v / ordem[0][1] * 100), 'href': link(**{nivel: str(c)})})
+        return saida
+
+    def bsc(nivel):
+        rk = ([(r['chave'], '', r['pont']) for r in ranking_bsc(rede, nivel)] if ctx.de else _posicoes(rede, nivel))
+        todos = {r[0]: r[2] for r in rk}
+        dentro = set(ctx.cn_ids if nivel == 'cn' else ctx.lojas_rec)
+        return linhas(nivel, {c: v for c, v in todos.items() if c in dentro}, lambda v: num(v, 1) + ' pts', todos)
+    # o ranking de vendas é por loja; dentro de uma loja, por CN (clicar filtra a capa inteira, como num BI)
+    nivel = 'cn' if ctx.rec.loja or ctx.rec.cn or len(ctx.lojas_rec) == 1 else 'loja'
+    campo = 'vend' if nivel == 'cn' else 'loja'
+    membros = {c for c, _n, _s in ctx.membros(nivel)}
+
+    def receita(fs, tudo):
+        meu, todos = defaultdict(float), defaultdict(float)
+        for f in fs:
+            if f[campo] in membros:
+                meu[f[campo]] += float(f['valor'])
+        for f in tudo:
+            if f[campo]:
+                todos[f[campo]] += float(f['valor'])
+        return linhas(nivel, meu, brl, todos)
+    quem = 'CNs' if nivel == 'cn' else 'Lojas'
+    mes = 'no período' if ctx.de else 'no mês'
+    quadros = []
+    com = None if ctx.de else _comissao(ctx, 'cn')
+    if com is not None:
+        meus = set(ctx.cn_ids)
+        quadros.append({'k': 'comissao', 'rot': 'Comissionamento', 'ic': 'fa-coins', 'tit': 'Comissionamento',
+                        'sub': 'Maiores projeções de comissão do mês, pelo Simulador',
+                        'linhas': linhas('cn', {c: v for c, (v, _q) in com[0].items() if c in meus}, brl),
+                        'vazio': com[1] if not com[0] else 'O Simulador ainda não tem comissão projetada neste recorte.'})
+    quadros += [
+        {'k': 'bsc-cn', 'rot': 'BSC CN', 'ic': 'fa-medal', 'tit': 'BSC CN', 'sub': f'Maiores pontuações dos consultores {mes}',
+         'linhas': bsc('cn'), 'vazio': f'Nenhum consultor pontuou {mes} ainda.', 'pagina': 'bsc', 'q': link(visao='cn', cn='')},
+        {'k': 'bsc-pdv', 'rot': 'BSC PDV', 'ic': 'fa-store', 'tit': 'BSC PDV', 'sub': f'Maiores pontuações das lojas {mes}',
+         'linhas': bsc('loja'), 'vazio': f'Nenhuma loja pontuou {mes} ainda.', 'pagina': 'bsc', 'q': link(visao='loja', cn='')},
+        {'k': 'mes', 'rot': 'Ranking do período' if ctx.de else 'Ranking do mês', 'ic': 'fa-trophy',
+         'tit': 'Ranking do período' if ctx.de else 'Ranking do mês', 'sub': f'{quem} que mais venderam {mes}',
+         'linhas': receita(ctx.fs_mes, rede.fs_mes), 'vazio': f'Nenhuma venda {mes}.'},
+        {'k': 'dia', 'rot': 'Ranking do dia', 'ic': 'fa-bolt', 'tit': 'Ranking do dia', 'sub': f'{quem} que mais venderam em {ctx.ref:%d/%m}',
+         'linhas': receita(ctx.fs_dia, rede.fs_dia), 'vazio': f'Nenhuma venda em {ctx.ref:%d/%m}.'}]
+    return quadros
+
+
 def inicio_tela(ctx, blocos, link):
     """A capa do Painel Diário na web (22/12/2026): os mesmos números dos blocos de ``p_home`` em forma de BI, mais a receita
-    dia a dia e quem mais vendeu. O app e o PDF continuam lendo os blocos. ``link(**muda)`` monta o endereço com o filtro."""
+    dia a dia e a vinheta. O app e o PDF continuam lendo os blocos. ``link(**muda)`` monta o endereço com o filtro."""
     total, _s1, _k_serv, sem_serv, _s2, _k_prod, sem_prod, home = blocos
     por_dia = defaultdict(lambda: [0, 0, set()])
     for f in ctx.fs_mes:
@@ -304,23 +374,13 @@ def inicio_tela(ctx, blocos, link):
                      'href': '' if d > ctx.ref else abre,
                      'dica': f'{rot}|{brl(serv + prod)}|{vendas} venda(s) · serviços {brl(serv)} · produtos {brl(prod)}'})
     itens = sem_serv['itens'] + sem_prod['itens']
-    # quem mais vendeu: a loja; dentro de uma loja, o CN (clicar filtra a capa inteira, como num BI)
-    nivel = 'cn' if ctx.rec.loja or ctx.rec.cn or len(ctx.lojas_rec) == 1 else 'loja'
-    soma = defaultdict(float)
-    for f in ctx.fs_mes:
-        soma[f['vend' if nivel == 'cn' else 'loja']] += float(f['valor'])
-    nomes = {c: n for c, n, _sub in ctx.membros(nivel)}
-    top = sorted(((v, c) for c, v in soma.items() if c in nomes and v > 0), key=lambda x: (-x[0], nomes[x[1]]))[:6]
-    maior = top[0][0] if top else 1
     return {
         'kpi': {'dia': total['itens'][0], 'mes': total['itens'][1], 'meta': total['itens'][2], 'uteis': total['itens'][3]},
         'uteis_pct': round(ctx.cal.decorridos / ctx.cal.total * 100) if ctx.cal.total else 0,
         'anel': [{'rot': i['rot'], 'cor': 'mut' if i['sem_meta'] else i['cor'], 'off': -10 * n, 'pct': 'sem meta' if i['sem_meta'] else i['pct']}
                  for n, i in enumerate(itens)],
         'dias': dias, 'pico': brl(pico) if por_dia else '',
-        'top_rot': 'CNs que mais venderam' if nivel == 'cn' else 'Lojas que mais venderam',
-        'top': [{'pos': n, 'nome': nomes[c], 'val': brl(v), 'larg': round(v / maior * 100), 'href': link(**{nivel: str(c)})}
-                for n, (v, c) in enumerate(top, 1)],
+        'vinheta': vinheta(ctx, link),
         'secoes': [{**sc, 'paginas': [{**p, 'desenho': DESENHO.get(p['slug'], 'tabela')} for p in sc['paginas']]} for sc in home['secoes']],
     }
 
@@ -1021,7 +1081,8 @@ def _mes_do_simulador():
 
 
 def _comissao(ctx, nivel):
-    """({chave: (garantido, projeção, de quem)}, nota) da comissão do simulador; None quando não há o que mostrar.
+    """({chave: (projeção, de quem)}, nota) da comissão do simulador; None quando não há o que mostrar.
+    28/12/2026: a garantida saiu da Matinal a pedido; fica só a projetada.
 
     No CN é a do vendedor; na loja, a do gerente de vendas dela. Cada um vê aqui o mesmo que vê na tabela do simulador
     (``_scope_rows``): superadmin tudo, coordenador e gerente as lojas deles, consultor só a dele.
@@ -1037,8 +1098,8 @@ def _comissao(ctx, nivel):
     if not linhas:
         return None
     if nivel == 'cn':
-        return ({r['id']: (r['realizado'], r['projecao'], '') for r in linhas},
-                'Comissão do vendedor, pelo simulador: garantida = o que já fez até ontem; projetada = se mantiver o ritmo até o fim do mês.')
+        return ({r['id']: (r['projecao'], '') for r in linhas},
+                'Comissão projetada do vendedor, pelo simulador: se mantiver o ritmo até o fim do mês.')
     from django.contrib.auth import get_user_model
     da_loja = defaultdict(list)
     for r in linhas:
@@ -1054,9 +1115,8 @@ def _comissao(ctx, nivel):
     for chave, setor in ((k, x['setor_id']) for k, x in lojas().items()):
         if da_loja.get(setor):
             r = max(da_loja[setor], key=ordem)
-            saida[chave] = (r['realizado'], r['projecao'], r['name'])
-    return saida, ('Comissão do gerente da loja, pelo simulador: garantida = o que já fez até ontem; projetada = se mantiver o ritmo até o '
-                   'fim do mês.')
+            saida[chave] = (r['projecao'], r['name'])
+    return saida, 'Comissão projetada do gerente da loja, pelo simulador: se mantiver o ritmo até o fim do mês.'
 
 
 def _desempenho(ctx, nivel, res):
@@ -1069,8 +1129,8 @@ def _desempenho(ctx, nivel, res):
     comissao = _comissao(ctx, nivel)
 
     def dinheiro(r):
-        g, pj, quem = comissao[0].get(r['chave'], (None, None, ''))
-        return [C(brl(v) if v is not None else '-', 'num forte' if v is not None else 'mut', titulo=quem) for v in (g, pj)]
+        v, quem = comissao[0].get(r['chave'], (None, ''))
+        return [C(brl(v) if v is not None else '-', 'num forte' if v is not None else 'mut', titulo=quem)]
 
     def quadro(titulo, conta_rot, campo, fonte, sub, com_dinheiro=False):
         linhas = []
@@ -1081,7 +1141,7 @@ def _desempenho(ctx, nivel, res):
                            C(f'{sum(1 for p in metas if (x[p][campo] or 0) >= 1)} de {len(metas)}', 'num forte')]
                           + [P(x[p][campo]) for p in TODOS] + (dinheiro(r) if com_dinheiro else []))
         return tabela(titulo, [(rot, 'txt'), (conta_rot, 'num')] + [(ROTULO[p], 'num') for p in TODOS]
-                      + ([('Comissão garantida', 'num'), ('Comissão projetada', 'num')] if com_dinheiro else []), linhas, sub=sub, alinha=True)
+                      + ([('Comissão projetada', 'num')] if com_dinheiro else []), linhas, sub=sub, alinha=True)
     lin_m = []
     for r in com:
         tem = micros.get(r['chave'], set())

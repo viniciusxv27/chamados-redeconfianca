@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}{{ titulo_pc }} · Parciais · Rede Confiança{% endblock %}
 {% block vd_css %}<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'vendas/parciais.css' %}?v=2">{% endblock %}
+<link rel="stylesheet" href="{% static 'vendas/parciais.css' %}?v=3">{% endblock %}
 {% block vd_topo %}{% endblock %}
 {% block vd_moldura %}pcx-moldura{% endblock %}
 {% block vd_conteudo %}
@@ -15,4 +15,4 @@ telas. O título do cabeçalho roxo abre a lista das páginas. O miolo (_conteud
   <div class="pcx-dentro">{% include 'vendas/painel/_conteudo_parciais.html' %}</div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script><script src="{% static 'vendas/parciais.js' %}?v=1"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script><script src="{% static 'vendas/parciais.js' %}?v=2"></script>{% endblock %}

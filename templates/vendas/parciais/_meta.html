@@ -1,0 +1,20 @@
+{% comment %}
+Meta Dia e Regressiva (28/12/2026): o quadro do painel externo. Uma tabela só, igual no PC e no celular (lá vira cartão): a letra
+acompanha a largura da caixa (cqw, em parciais.css), então as colunas cabem sem rolar para o lado.
+{% endcomment %}
+{% if tela.vers %}<div class="md-visoes">
+  <div class="md-seg" role="group" aria-label="Visão">{% for v in tela.vers %}<a data-suave href="{{ v.href }}"{% if v.ativo %} class="is-on" aria-current="true"{% endif %}>{{ v.rot }}</a>{% endfor %}</div>
+  {% if tela.pilares %}<div class="md-pilares" role="group" aria-label="Indicador">{% for p in tela.pilares %}<a data-suave class="md-pilar{% if p.ativo %} is-on{% endif %}" href="{{ p.href }}"{% if p.ativo %} aria-current="true"{% endif %}>{{ p.rot }}</a>{% endfor %}</div>{% endif %}
+  {% if tela.lojas %}<form method="get" data-form-suave class="md-loja"><input type="hidden" name="aba" value="{{ aba_atual }}"><input type="hidden" name="data" value="{{ ref|date:'Y-m-d' }}"><input type="hidden" name="escopo" value="{{ escopo }}"><input type="hidden" name="ver" value="cn"><input type="hidden" name="pilar" value="{{ tela.pilar }}">
+    <select class="form-select" name="loja" data-aplica aria-label="Loja"><option value="">Todas as lojas</option>{% for k, n in tela.lojas %}<option value="{{ k }}"{% if k == tela.loja %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></form>{% endif %}
+</div>{% endif %}
+<div class="md-caixa{% if tela.pilar %} md-det{% endif %}">
+<div class="md-wrap"><table class="md-table" data-rc-wrapped="1">
+  <thead><tr class="md-titulo"><th colspan="{% if tela.pilar %}5{% else %}4{% endif %}">{{ tela.tit|upper }} <span>{{ tela.onde }}</span></th></tr>
+  <tr class="md-sub"><th>{{ tela.primeira }}</th>{% for c in tela.cols %}<th>{{ c }}</th>{% endfor %}{% if tela.pilar %}<th>%</th>{% endif %}</tr></thead>
+  <tbody>{% for l in tela.linhas %}<tr><td class="md-nome">{% if l.href %}<a data-suave href="{{ l.href }}" title="Ver os consultores de {{ l.nome }}">{{ l.nome }}</a>{% else %}{{ l.nome }}{% endif %}{% if l.sub %}<small>{{ l.sub }}</small>{% endif %}</td><td>{{ l.meta }}</td><td>{{ l.real }}</td><td>{% if l.tem %}<span class="md-faltando {% if l.ok %}md-ok{% else %}md-falta{% endif %}">{{ l.falta }}</span>{% else %}—{% endif %}</td>{% if tela.pilar %}<td class="md-pct">{{ l.pct }}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="{% if tela.pilar %}5{% else %}4{% endif %}" class="md-vazio">Ninguém com meta ou venda neste pilar.</td></tr>{% endfor %}</tbody>
+  {% with t=tela.total %}{% if t %}<tfoot><tr><td>TOTAL</td><td>{{ t.meta }}</td><td>{{ t.real }}</td><td>{{ t.falta }}</td>{% if tela.pilar %}<td>{{ t.pct }}</td>{% endif %}</tr></tfoot>{% endif %}{% endwith %}
+</table></div>
+<p class="md-legenda">{% if tela.regressiva %}<span class="md-chip md-falta">Regressiva</span> meta do mês menos o real até {{ ref|date:'d/m' }} · <span class="md-chip md-ok">Superada</span> meta do mês batida (valor negativo = quanto passou) · {{ tela.na_meta }}/{{ tela.de }} {{ tela.grupo }} com a meta do mês batida · {% if tela.restam %}resta{{ tela.restam|pluralize:',m' }} {{ tela.restam }} dia{{ tela.restam|pluralize }} út{{ tela.restam|pluralize:'il,eis' }} no mês{% else %}não resta dia útil no mês{% endif %}{% else %}<span class="md-chip md-falta">Faltando</span> valor que ainda falta para bater a meta do dia · <span class="md-chip md-ok">Superada</span> meta batida (valor negativo = quanto passou) · {{ tela.na_meta }}/{{ tela.de }} {{ tela.grupo }} na meta{% endif %}{% if tela.pilar %} · de quem mais falta para quem já bateu{% endif %}</p>
+</div>

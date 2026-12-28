@@ -1,9 +1,9 @@
-<div class="res-toolbar"><span class="res-toolbar-hint"><i class="fas fa-wifi"></i> Lojas zeradas no dia: <b>{{ tela.zeradas }}</b></span><a class="btn btn-sm btn-vivo" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a></div>
+<div class="res-toolbar"><span class="res-toolbar-hint"><i class="fas fa-wifi"></i> {% if vendedor %}{{ escopo_nome }}{% else %}Lojas zeradas no dia: <b>{{ tela.zeradas }}</b>{% endif %}</span><a class="btn btn-sm btn-vivo" href="{{ pdf_href }}" data-pdf><i class="fas fa-file-pdf"></i> <span>Exportar PDF</span></a></div>
 <div class="bl-grid">
   <article class="bl-panel" data-nome="Desafio BL">
     <div class="meta-title-bar res-title-bar">DESAFIO BL<button type="button" class="res-expandir" data-expandir title="Expandir: todas as lojas numa tela só" aria-label="Expandir Desafio BL"><i class="fas fa-expand"></i></button></div>
     <div class="bl-panel-body"><div class="table-responsive" data-rola><table class="app-table bl-table" data-rc-wrapped="1">
-      <thead><tr><th>Loja</th><th>BL</th><th>TV</th><th>D0 x D-7</th><th>D0 x M0</th><th>META</th><th>HC</th><th>PRODUTIVIDADE</th></tr></thead>
+      <thead><tr><th>{{ tela.quem }}</th><th>BL</th><th>TV</th><th>D0 x D-7</th><th>D0 x M0</th><th>META</th><th>HC</th><th>PRODUTIVIDADE</th></tr></thead>
       <tbody>{% for l in tela.linhas %}<tr class="{{ l.cls }}"><td>{{ l.nome }}</td><td>{{ l.bl }}</td><td>{{ l.tv }}</td><td>{% include 'vendas/parciais/_var.html' with v=l.d7 %}</td><td>{% include 'vendas/parciais/_var.html' with v=l.m0 %}</td><td>{{ l.meta }}</td><td>{{ l.hc }}</td><td>{{ l.prod }}</td></tr>{% endfor %}</tbody>
       <tfoot>{% with l=tela.total %}<tr class="bl-row-rede"><td>{{ l.nome }}</td><td>{{ l.bl }}</td><td>{{ l.tv }}</td><td>{{ l.d7.txt }}</td><td>{{ l.m0.txt }}</td><td>{{ l.meta }}</td><td>{{ l.hc }}</td><td>{{ l.prod }}</td></tr>{% endwith %}</tfoot>
     </table></div></div>

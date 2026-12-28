@@ -33,6 +33,8 @@ from .projecao_comissao import mes_tem_projecao
 AJUDA_PARCIAIS = {
     'resultados': 'Quanto a rede vendeu hoje e no mês, pilar por pilar, comparado com a meta.',
     'banda-larga': 'As altas de internet (fibra) do dia e do mês.',
+    'meta-dia': 'A meta de hoje, o que já foi vendido e o que falta.',
+    'regressiva': 'O que falta para a meta do mês: meta do mês menos o real até a data.',
     'ranking': 'Quem está vendendo mais no período, por loja e por consultor.',
     'ppl': 'Acompanhamento do PPL (aparece quando a planilha for carregada).',
     'campeonato': 'Cada pilar que a loja bateu a meta do dia vira um gol ⚽.',
@@ -279,9 +281,21 @@ def parciais(request, pagina='indicadores'):
     pilar = request.GET.get('pilar', '')
     pilar = pilar if pilar in dict(PILARES) else ''
     params = request.GET.dict()
-    aba = params.get('aba', 'resultados')
+    aba = params.get('aba', 'resultados').replace('_', '-')   # o painel externo escreve "meta_dia"
     aba = aba if aba in pc.ABA_FN else 'resultados'
+    if 'aba' in params:
+        params['aba'] = aba
     ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje)
+    # 28/12/2026: o filtro por vendedor, dentro do escopo. O PDV Foco é uma lista de lojas: lá ele não se aplica.
+    com_vendedor = pagina == 'indicadores' or (pagina == 'metas' and params.get('ver') != 'foco')
+    vendedor = _int(params.pop('vendedor', ''))
+    op_vend = [(u, f'{n} · {l}') for u, n, l in ctx.membros('cn')] if com_vendedor else []
+    if vendedor in dict(op_vend):
+        params['vendedor'] = str(vendedor)
+        rec = Recorte(cn=vendedor)
+        ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje)
+    else:
+        vendedor = 0
     # A janela da loja clicada: os consultores dela no pilar (22/12/2026).
     if request.GET.get('cns') in lojas() and pilar:
         loja = request.GET['cns']
@@ -293,6 +307,8 @@ def parciais(request, pagina='indicadores'):
         """Os blocos genéricos: só o PDF e o app pedem (a web desenha ``tela``)."""
         blocos, extras = _separar_extras((pc.ABA_FN[aba] if pagina == 'indicadores' else pc.PAGINA_FN[pagina])(ctx))
         _hrefs(blocos, params)
+        if op_vend:   # o app desenha os filtros que vêm aqui
+            extras.insert(0, {'nome': 'vendedor', 'rot': 'Vendedor', 'tipo': 'select', 'opcoes': [(str(u), n) for u, n in op_vend]})
         for c in extras:
             c.setdefault('valor', params.get(c['nome'], ''))
         return blocos, extras
@@ -303,6 +319,10 @@ def parciais(request, pagina='indicadores'):
         q = {k: v for k, v in params.items() if k not in muda}
         q.update({k: v for k, v in muda.items() if v})
         return '?' + urlencode(q)
+
+    def link_aba(k):   # a visão, o pilar e a loja da Meta Dia valem na Regressiva, não nas outras abas
+        sai = aba in pc.ABAS_META and k not in pc.ABAS_META
+        return link(aba=k, **(dict.fromkeys(('ver', 'pilar', 'loja'), '') if sai else {}))
     return _responder(request, 'vendas/parciais.html', 'vendas/painel/_conteudo_parciais.html', {
         'descricao': AJUDA_PARCIAIS.get(aba if pagina == 'indicadores' else pagina, ''),
         'aba': 'parciais', 'pagina': pagina, 'paginas': pc.PAGINAS, 'ref': ref,
@@ -311,8 +331,9 @@ def parciais(request, pagina='indicadores'):
         'paginas_nav': [{'slug': s_, 'rot': r_, 'ic': i_, 'sub': pc.SUB_PAGINA.get(s_, '')} for s_, r_, i_ in pc.PAGINAS],
         'titulo_pc': dict((s_, r_) for s_, r_, _i in pc.PAGINAS).get(pagina, 'Parciais'),
         'icone_pc': dict((s_, i_) for s_, _r, i_ in pc.PAGINAS).get(pagina, 'fa-stopwatch'),
-        'hoje': hoje, 'escopo': escopo, 'recorte': rec.rotulo(), 'pilar': pilar, 'op_pilar': PILARES,
-        'abas': [{'k': k, 'rot': r, 'ativo': k == aba, 'href': link(aba=k)} for k, r in pc.ABAS] if pagina == 'indicadores' else [],
+        'hoje': hoje, 'escopo': escopo, 'recorte': rec.rotulo(), 'escopo_nome': 'Rede' if rec.vazio else rec.rotulo(), 'pilar': pilar,
+        'vendedor': vendedor, 'op_vend': op_vend, 'op_pilar': PILARES,
+        'abas': [{'k': k, 'rot': r, 'ativo': k == aba, 'href': link_aba(k)} for k, r in pc.ABAS] if pagina == 'indicadores' else [],
         'aba_atual': aba,
         'op_coord': [(f'c:{c}', c) for c in ind.coordenacoes()],
         'op_ger': sorted(((f'g:{u}', g['nome']) for u, g in G.items()), key=lambda x: x[1]),
