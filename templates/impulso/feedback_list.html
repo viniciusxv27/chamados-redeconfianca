@@ -65,6 +65,7 @@
 <p class="text-[11px] text-gray-500 -mt-2 mb-4" data-tres-caminhos>
     <i class="fas fa-circle-info text-indigo-400 mr-1"></i>O feedback do mês garante os {{ resumo.pontos|floatformat:"-2" }} pontos por um de três caminhos:
     é o primeiro feedback recebido, tem nota maior que a do anterior ou tem nota {{ resumo.minimo }} ou mais (de 100).
+    A evolução recomeça do zero em janeiro/2027: as notas de antes não entram mais na comparação.
 </p>
 
 <!-- Filtros -->
@@ -161,7 +162,7 @@
                 {% endif %}
             </div>
             <p class="text-[11px] mt-0.5 {% if d.atingiu %}text-emerald-700/80{% else %}text-amber-700/80{% endif %}">
-                {% if so_os_meus %}{% if d.nota_alta %}nota alta{% elif d.primeiro %}primeiro feedback recebido{% elif d.evoluiu %}a nota subiu em relação ao anterior{% else %}a nota não subiu nem chegou à faixa alta{% endif %}{% else %}{{ d.motivo }}{% endif %}
+                {% if so_os_meus %}{% if d.nota_alta %}nota alta{% elif d.primeiro %}{{ d.motivo }}{% elif d.evoluiu %}a nota subiu em relação ao anterior{% else %}a nota não subiu nem chegou à faixa alta{% endif %}{% else %}{{ d.motivo }}{% endif %}
             </p>
         </div>
         {% else %}

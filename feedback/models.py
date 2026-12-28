@@ -1,4 +1,5 @@
 import uuid
+from datetime import date, datetime
 
 from django.conf import settings
 from django.db import models
@@ -91,6 +92,11 @@ class FeedbackAssignment(models.Model):
 
     def __str__(self):
         return f'{self.evaluator} → {self.evaluatee} ({self.get_status_display()})'
+
+
+# A evolução recomeça do zero (28/12/2026): "a régua está muito alta". Feedback com data deste dia em diante só se
+# compara com outro deste dia em diante; os de antes continuam comparados entre si. Nada é apagado.
+EVOLUCAO_RECOMECA_EM = date(2027, 1, 1)
 
 
 class Feedback(models.Model):
@@ -248,10 +254,22 @@ class Feedback(models.Model):
             return None
         return round(sum(values) / len(values), 2)
 
+    @property
+    def conta_do_zero(self):
+        """Já está na contagem nova? Vale a data do feedback, não o dia em que foi lançado."""
+        dia = self.data
+        if isinstance(dia, datetime):          # recém-criado, antes de reler do banco
+            dia = timezone.localtime(dia).date() if timezone.is_aware(dia) else dia.date()
+        return bool(dia) and dia >= EVOLUCAO_RECOMECA_EM
+
+    def da_mesma_contagem(self):
+        """Filtro dos feedbacks com que este pode ser comparado."""
+        return {'data__gte' if self.conta_do_zero else 'data__lt': EVOLUCAO_RECOMECA_EM}
+
     def previous_feedback(self):
         return (
             Feedback.objects
-            .filter(evaluatee=self.evaluatee, created_at__lt=self.created_at)
+            .filter(evaluatee=self.evaluatee, created_at__lt=self.created_at, **self.da_mesma_contagem())
             .order_by('-created_at')
             .first()
         )

@@ -278,7 +278,8 @@ def _nota_anterior(fb):
     from feedback.models import Feedback
 
     anteriores = (Feedback.objects
-                  .filter(evaluatee_id=fb.evaluatee_id, created_at__lt=fb.created_at)
+                  .filter(evaluatee_id=fb.evaluatee_id, created_at__lt=fb.created_at,
+                          **fb.da_mesma_contagem())
                   .order_by('-created_at')[:20])
     for antigo in anteriores:
         try:
@@ -303,12 +304,13 @@ def notas_anteriores(feedbacks):
     pessoas = {fb.evaluatee_id for fb in feedbacks}
     historico = {}
     for antigo in (Feedback.objects.filter(evaluatee_id__in=pessoas)
-                   .only('id', 'evaluatee_id', 'created_at', *[c for c, _ in Feedback.SCALE_FIELDS])
+                   .only('id', 'evaluatee_id', 'data', 'created_at', *[c for c, _ in Feedback.SCALE_FIELDS])
                    .order_by('evaluatee_id', 'created_at')):
         historico.setdefault(antigo.evaluatee_id, []).append(antigo)
     saida = {}
     for fb in feedbacks:
-        antes = [a for a in historico.get(fb.evaluatee_id, []) if a.created_at < fb.created_at][-20:]
+        antes = [a for a in historico.get(fb.evaluatee_id, [])
+                 if a.created_at < fb.created_at and a.conta_do_zero == fb.conta_do_zero][-20:]
         saida[fb.id] = None
         for antigo in reversed(antes):
             media = antigo.average_score()
@@ -331,7 +333,9 @@ def avaliar_feedback(fb, anterior=_SEM_ANTERIOR_CALCULADA):
     São três caminhos, e basta um:
 
     1. **Primeiro feedback** que a pessoa recebe do gestor — ninguém começa
-       devendo ponto por não ter histórico.
+       devendo ponto por não ter histórico. Em janeiro/2027 a contagem recomeçou
+       (``feedback.models.EVOLUCAO_RECOMECA_EM``): o primeiro desde então conta como
+       primeiro, e as notas de antes não servem mais de comparação.
     2. **Evoluiu**: a nota subiu em relação ao feedback anterior.
     3. **Nota alta**: 90 de 100 (ou 9 de 10) para cima.
 
@@ -357,7 +361,7 @@ def avaliar_feedback(fb, anterior=_SEM_ANTERIOR_CALCULADA):
     if nota_alta:
         motivo = f'nota {nota:g} — acima de {FEEDBACK_NOTA_MINIMA}'
     elif primeiro:
-        motivo = 'primeiro feedback recebido'
+        motivo = 'primeiro feedback desde janeiro/2027' if fb.conta_do_zero else 'primeiro feedback recebido'
     elif evoluiu:
         motivo = f'evoluiu de {anterior:g} para {nota:g}'
     else:

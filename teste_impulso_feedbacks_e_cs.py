@@ -76,10 +76,14 @@ from decimal import Decimal
 from django.utils import timezone
 
 from communications.models import CommunicationGroup
+from feedback import models as feedback_models
 from feedback.models import Feedback
 from impulso import scoring
 from prizes.models import CSTransaction
 from users.models import Sector
+
+# As datas daqui são "hoje menos N dias": o recomeço de janeiro/2027 tem teste próprio (teste_feedback_zera_janeiro.py).
+feedback_models.EVOLUCAO_RECOMECA_EM = date(2099, 1, 1)
 
 User = get_user_model()
 ok = fail = 0

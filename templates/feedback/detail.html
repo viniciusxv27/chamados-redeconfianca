@@ -60,7 +60,7 @@
           <p class="text-base font-medium text-gray-800">{{ previous.data }} · média {{ previous.average_score|default:"—" }}</p>
           <a href="{% url 'feedback:detail' previous.id %}" class="text-xs text-indigo-600 hover:underline">Ver anterior</a>
         {% else %}
-          <p class="text-gray-500">Sem histórico anterior.</p>
+          <p class="text-gray-500">{% if fb.conta_do_zero %}Evolução zerada em janeiro/2027: este é o primeiro da nova contagem.{% else %}Sem histórico anterior.{% endif %}</p>
         {% endif %}
       </div>
       <div class="bg-white rounded-xl p-5 shadow">

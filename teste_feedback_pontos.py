@@ -8,7 +8,7 @@ Só apaga o que este arquivo cria.
 """
 import os
 import sys
-from datetime import timedelta
+from datetime import date, timedelta
 
 import django
 
@@ -25,9 +25,13 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
+from feedback import models as feedback_models
 from feedback.models import Feedback
 from impulso.scoring import (FEEDBACK_NOTA_MINIMA, pt, _nota_feedback,
                              avaliar_feedback, periodo_do_mes)
+
+# As datas daqui são "hoje menos N dias": o recomeço de janeiro/2027 tem teste próprio (teste_feedback_zera_janeiro.py).
+feedback_models.EVOLUCAO_RECOMECA_EM = date(2099, 1, 1)
 
 User = get_user_model()
 ok = fail = 0
