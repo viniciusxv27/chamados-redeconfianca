@@ -42,20 +42,33 @@ def _posicoes(ctx, nivel):
     return ind._guardado(f'posicoes_bsc:{nivel}:{ctx.ref}:{ctx.hoje}', fazer)
 
 
+def posicao(rk, chave):
+    """(posição na rede, posição na loja, quantos na loja) de ``chave``; zeros se não está no ranking.
+
+    Mesma pontuação, mesma posição: no começo do mês boa parte da rede está empatada em zero (28/12/2026)."""
+    eu = next((r for r in rk if r[0] == chave), None)
+    if eu is None:
+        return 0, 0, 0
+    da_loja = [r for r in rk if eu[1] and r[1] == eu[1]]
+
+    def lugar(grupo):
+        return 1 + sum(1 for r in grupo if round(r[2], 1) > round(eu[2], 1))
+    return lugar(rk), lugar(da_loja) if da_loja else 0, len(da_loja)
+
+
 def _bsc(ctx):
     """O número do BSC do CN ou da loja escolhida, com a posição; ``None`` na carteira e na rede."""
     nivel, chave = ('cn', ctx.rec.cn) if ctx.rec.cn else ('loja', ctx.rec.loja)
     if not chave:
         return None
     rk = _posicoes(ctx, nivel)
-    pos = next((i for i, r in enumerate(rk, 1) if r[0] == chave), None)
-    if pos is None:
+    pos, pos_loja, de_loja = posicao(rk, chave)
+    if not pos:
         return ('Pontuação BSC', '—', 'sem meta nem venda no mês')
-    _c, loja, pont, na_meta, eleg, de = rk[pos - 1]
+    _c, loja, pont, na_meta, eleg, de = next(r for r in rk if r[0] == chave)
     onde = f'{pos}º de {len(rk)} na rede'
     if nivel == 'cn' and loja:
-        da_loja = [r[0] for r in rk if r[1] == loja]
-        onde += f' · {da_loja.index(chave) + 1}º de {len(da_loja)} na loja'
+        onde += f' · {pos_loja}º de {de_loja} na loja'
     return ('Pontuação BSC', num(pont, 1) + '%', f'{onde} · {na_meta} de {de} pilares no ritmo da meta', 'ok' if eleg else cor(pont / 100))
 
 

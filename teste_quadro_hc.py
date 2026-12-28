@@ -14,9 +14,16 @@ import django
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'redeconfianca.settings')
+# Cache em memória: a transação desfaz o banco, não o Redis. Em 28/12/2026 a linha fictícia da projeção ficou no
+# cache de verdade e a tabela do Simulador passou a mostrar só ela.
+import redeconfianca.settings as _cfg  # noqa: E402
+_cfg.CACHES = {n: {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': f'teste-quadro-hc-{n}'}
+               for n in _cfg.CACHES}
 django.setup()
 
 from django.conf import settings
+
+assert all('locmem' in c['BACKEND'].lower() for c in settings.CACHES.values()), 'cache do teste precisa ser LocMem'
 
 if 'testserver' not in settings.ALLOWED_HOSTS:
     settings.ALLOWED_HOSTS.append('testserver')

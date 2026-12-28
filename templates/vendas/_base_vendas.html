@@ -7,7 +7,7 @@ cheias: elas esvaziam o bloco vd_topo.
 {% endcomment %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'vendas/modulo.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'vendas/modulo.css' %}?v=2">
 <script src="{% static 'vendas/modulo.js' %}?v=1" defer></script>
 {% block vd_css %}{% endblock %}
 {% endblock %}
@@ -28,12 +28,12 @@ cheias: elas esvaziam o bloco vd_topo.
         <div class="vd-topo-acoes">{% block vd_acoes %}{% endblock %}</div>
     </div>
 </header>
-{% comment %}D-1 e Parciais: só o SUPERADMIN (13/12/2026). Painel Diário: quem ele liberar, no recorte do cargo (17/12/2026).{% endcomment %}
+{% comment %}O Resultado saiu do menu em 28/12/2026: abre pelo botão do resumo, em Vendas.
+D-1 e Parciais: só o SUPERADMIN (13/12/2026). Painel Diário: quem ele liberar, no recorte do cargo (17/12/2026).{% endcomment %}
 <nav class="vd-doca" aria-label="Partes de Vendas">
           <div class="vd-doca-trilho">
             <div class="vd-doca-grupo" role="group" aria-label="Vendas">
-                <a href="{% url 'vendas:dashboard' %}" class="vd-tab mm-item{% if aba == 'vendas' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-chart-line"></i><span>Vendas</span></a>
-                <a href="{% url 'vendas:resultado' %}" class="vd-tab mm-item{% if aba == 'resultado' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-bullseye"></i><span>Resultado</span></a>
+                <a href="{% url 'vendas:dashboard' %}" class="vd-tab mm-item{% if aba == 'vendas' or aba == 'resultado' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-chart-line"></i><span>Vendas</span></a>
                 {% if vd_pode.vendas_lancar %}
                 <a href="{% url 'vendas:venda_create' %}" class="vd-tab mm-item{% if aba == 'nova' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-plus"></i><span>Nova venda</span></a>
                 {% endif %}

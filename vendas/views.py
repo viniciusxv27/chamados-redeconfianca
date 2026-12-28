@@ -161,6 +161,8 @@ def dashboard(request):
     context.update(indicadores)
     from .meu_resultado import resumo
     context['meu_resultado'] = resumo(request.user, timezone.localdate())
+    from .consultor_inicio import inicio
+    context['do_consultor'] = inicio(request.user, timezone.localdate())   # None para quem não é consultor
     return render(request, 'vendas/dashboard.html', context)
 
 
