@@ -278,6 +278,19 @@ def loja_do_setor():
     return {x['setor_id']: k for k, x in lojas().items() if x['setor_id']}
 
 
+def fotos_das_lojas():
+    """{chave da loja: endereço da foto do setor} — a foto enviada em /users/manage/sectors/."""
+    def ler():
+        from users.foto_setor import urls
+        do_setor = loja_do_setor()
+        return {do_setor[s]: url for s, url in urls(list(do_setor)).items()}
+    try:
+        return _do_cadastro('fotos_lojas', ler)
+    except Exception as exc:  # noqa: BLE001 — sem a foto o pódio sai com o ícone de loja
+        logger.warning('Painel de vendas: as fotos das lojas não carregaram: %s', exc)
+        return {}
+
+
 def coordenacoes():
     return sorted({x['coord'] for x in lojas().values()})
 

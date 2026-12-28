@@ -771,6 +771,7 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
 
 def _podio_bsc(ctx, nivel, rk):
     chefes = ind.coordenadores() if nivel == 'coordenacao' else {}
+    fotos = ind.fotos_das_lojas() if nivel == 'loja' else {}
 
     def item(r):
         if nivel == 'cn':
@@ -779,7 +780,7 @@ def _podio_bsc(ctx, nivel, rk):
             chefe = chefes.get(r['chave'], {})
             sub, foto = chefe.get('nome', r['sub']), chefe.get('foto', '')
         else:
-            sub, foto = r['sub'], ''
+            sub, foto = r['sub'], fotos.get(r['chave'], '')
         return r['nome'], sub, num(r['pont'], 1) + ' pts', foto
     return podio('Pódio do mês', [item(r) for r in rk[:3]], icone='fa-store' if nivel == 'loja' else '')
 

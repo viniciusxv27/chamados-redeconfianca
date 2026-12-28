@@ -19,7 +19,7 @@
 
     <!-- Form Card -->
     <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6 lg:p-8">
-        <form method="post" class="space-y-6">
+        <form method="post" enctype="multipart/form-data" class="space-y-6">
             {% csrf_token %}
             
             <div class="grid grid-cols-1 gap-6">
@@ -57,6 +57,12 @@
                         placeholder="Ex: ESD0267-013 (deixe vazio se não houver)"
                     >
                     <p class="text-xs text-gray-500 mt-1">Código ADABAS da loja. Setores que não são loja ficam vazios.</p>
+                </div>
+                <div>
+                    <label for="foto" class="block text-sm font-semibold text-gray-700 mb-2">Foto do setor</label>
+                    <input type="file" name="foto" id="foto" accept="{{ foto_aceita }}"
+                           class="w-full text-sm text-gray-700 border border-gray-300 rounded-lg p-2 file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-violet-100 file:text-violet-700 file:font-semibold">
+                    <p class="text-xs text-gray-500 mt-1">Opcional. JPG, PNG ou WEBP, até 20 MB. Nas lojas, aparece no pódio do BSC.</p>
                 </div>
                 <div class="grid sm:grid-cols-2 gap-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
                     <p class="sm:col-span-2 text-xs text-gray-600"><i class="fas fa-link mr-1 text-gray-400"></i>Ligados ao ADABAS: como a loja está no cadastro da Vivo.</p>

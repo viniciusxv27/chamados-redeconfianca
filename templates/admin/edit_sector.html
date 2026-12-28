@@ -17,6 +17,15 @@
         </div>
     </div>
 
+    <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6 lg:p-8 mb-6 flex flex-col sm:flex-row items-center gap-6">
+        {% include 'admin/_foto_setor.html' with grande=True %}
+        <div class="text-center sm:text-left">
+            <h2 class="text-lg font-semibold text-gray-900">Foto do setor</h2>
+            <p class="text-sm text-gray-600 mt-1">Nas lojas, ela aparece no pódio do BSC por loja, no Painel Diário.</p>
+            <p class="text-sm text-gray-500 mt-1">JPG, PNG ou WEBP, até 20 MB. A foto é salva assim que você escolhe, sem precisar do botão Salvar.</p>
+        </div>
+    </div>
+
     <!-- Form Card -->
     <div class="bg-white rounded-lg shadow-sm p-4 sm:p-6 lg:p-8">
         <form method="post" class="space-y-6">
@@ -119,4 +128,5 @@
     </div>
     {% endif %}
 </div>
+{% include 'admin/_foto_setor_js.html' %}
 {% endblock %}

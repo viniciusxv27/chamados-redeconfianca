@@ -13,9 +13,9 @@
                         <i class="fas fa-building text-primary mr-3"></i>
                         Gerenciar Setores
                     </h1>
-                    <p class="text-gray-600 mt-1">Organize sua empresa em departamentos e equipes</p>
+                    <p class="text-gray-600 mt-1">Organize sua empresa em departamentos e equipes. A foto da loja aparece no pódio do BSC.</p>
                 </div>
-                <div class="flex flex-wrap gap-3">
+                <div class="flex flex-wrap sm:flex-nowrap flex-none gap-3">
                     <a href="{% url 'create_sector' %}" class="bg-primary text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition-colors flex items-center">
                         <i class="fas fa-plus mr-2"></i>
                         Novo Setor
@@ -72,12 +72,10 @@
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {% for sector in sectors %}
         <div class="bg-white rounded-xl shadow-sm p-6 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-4">
-                <div class="flex items-center">
-                    <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mr-3">
-                        <i class="fas fa-building text-blue-600 text-xl"></i>
-                    </div>
-                    <div>
+            <div class="flex items-start justify-between gap-2 mb-4">
+                <div class="flex items-start gap-3 min-w-0">
+                    {% include 'admin/_foto_setor.html' %}
+                    <div class="min-w-0">
                         <h3 class="text-lg font-semibold text-gray-900">{{ sector.name }}</h3>
                         {% if sector.adabas %}
                         <span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-xs font-mono" title="Código ADABAS">{{ sector.adabas }}</span>
@@ -126,4 +124,5 @@
         {% endfor %}
     </div>
 </div>
+{% include 'admin/_foto_setor_js.html' %}
 {% endblock %}

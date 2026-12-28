@@ -30,6 +30,7 @@ from .models import (CATEGORIA_DOC_ADMISSIONAL, CATEGORIA_DOC_ATESTADO, CATEGORI
                      CATEGORIA_DOC_PESSOAL, CategoriaDocumento, categorias_documento,
                      User, Sector, UserSession, normalize_cpf, RequiredDocument, UserDocument,
                      EmergencyContact, Dependent)
+from . import foto_setor
 from .serializers import UserSerializer, SectorSerializer
 from .empresas_contratacao import contexto_empresas_contratacao, empresa_digitada
 from core.middleware import log_action
@@ -3990,11 +3991,42 @@ def manage_sectors_view(request):
         return redirect('dashboard')
     
     sectors = Sector.objects.all()
+    fotos = foto_setor.urls_ou_nada()
+    for setor in sectors:
+        setor.foto_url = fotos.get(setor.id, '')
     context = {
         'sectors': sectors,
+        'foto_aceita': foto_setor.ACEITA,
         'user': request.user,
     }
     return render(request, 'admin/sectors.html', context)
+
+
+@login_required
+@require_POST
+def foto_sector_view(request, sector_id):
+    """Envia, troca ou tira a foto do setor, sem sair da tela."""
+    if not request.user.can_manage_users():
+        return JsonResponse({'ok': False, 'erro': 'Você não tem permissão para mudar a foto do setor.'}, status=403)
+    setor = get_object_or_404(Sector, id=sector_id)
+    if request.POST.get('remover') == '1':
+        if foto_setor.remover(setor):
+            log_action(request.user, 'SECTOR_EDIT', f'Foto do setor removida: {setor.name}', request)
+        return JsonResponse({'ok': True, 'url': ''})
+    arquivo = request.FILES.get('foto')
+    if not arquivo:
+        return JsonResponse({'ok': False, 'erro': 'Escolha uma foto.'}, status=400)
+    try:
+        jpeg = foto_setor.preparar(arquivo)
+    except foto_setor.FotoInvalida as exc:
+        return JsonResponse({'ok': False, 'erro': str(exc)}, status=400)
+    try:
+        foto = foto_setor.guardar(setor, jpeg, request.user)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception('A foto do setor %s não foi guardada', setor.id)
+        return JsonResponse({'ok': False, 'erro': 'Não deu para guardar a foto agora. Tente de novo.'}, status=502)
+    log_action(request.user, 'SECTOR_EDIT', f'Foto do setor enviada: {setor.name}', request)
+    return JsonResponse({'ok': True, 'url': foto.arquivo.url})
 
 
 @login_required
@@ -4011,6 +4043,7 @@ def create_sector_view(request):
         vivo, erro_vivo = _campos_vivo_do_setor(request.POST)
 
         try:
+            jpeg = foto_setor.preparar(request.FILES['foto']) if request.FILES.get('foto') else None
             if erro_vivo:
                 messages.error(request, erro_vivo)
             elif Sector.objects.filter(name=name).exists():
@@ -4023,6 +4056,13 @@ def create_sector_view(request):
                     **vivo
                 )
                 
+                if jpeg:
+                    try:
+                        foto_setor.guardar(sector, jpeg, request.user)
+                    except Exception:  # noqa: BLE001 — o setor já existe; a foto entra depois pela lista
+                        logging.getLogger(__name__).exception('A foto do setor %s não foi guardada', sector.id)
+                        messages.warning(request, 'O setor foi criado, mas a foto não foi guardada. Envie de novo na lista.')
+
                 log_action(
                     request.user, 
                     'SECTOR_CREATE', 
@@ -4033,10 +4073,13 @@ def create_sector_view(request):
                 messages.success(request, f'Setor {sector.name} criado com sucesso!')
                 return redirect('manage_sectors')
                 
+        except foto_setor.FotoInvalida as e:
+            messages.error(request, str(e))
         except Exception as e:
             messages.error(request, f'Erro ao criar setor: {str(e)}')
     
     context = {
+        'foto_aceita': foto_setor.ACEITA,
         'user': request.user,
     }
     return render(request, 'admin/create_sector.html', context)
@@ -4084,8 +4127,10 @@ def edit_sector_view(request, sector_id):
         except Exception as e:
             messages.error(request, f'Erro ao editar setor: {str(e)}')
     
+    sector.foto_url = foto_setor.urls_ou_nada([sector.id]).get(sector.id, '')
     context = {
         'sector': sector,
+        'foto_aceita': foto_setor.ACEITA,
         'user': request.user,
     }
     return render(request, 'admin/edit_sector.html', context)

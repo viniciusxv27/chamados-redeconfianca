@@ -260,7 +260,7 @@ def trofeu(pos):
 
 
 def podio(titulo, itens, icone=''):
-    """itens: [(nome, sub, valor, foto)] — os 3 primeiros. ``icone`` no lugar da foto (loja não tem foto)."""
+    """itens: [(nome, sub, valor, foto)] — os 3 primeiros. ``icone`` no lugar da foto que falta (loja)."""
     saida = []
     for i, (nome, sub, v, foto) in enumerate(itens[:3]):
         saida.append({'pos': i + 1, 'nome': nome, 'sub': sub, 'val': v, 'foto': foto, 'ini': iniciais(nome), 'icone': icone,

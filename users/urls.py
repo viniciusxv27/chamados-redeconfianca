@@ -98,6 +98,7 @@ urlpatterns = [
     path('manage/sectors/', views.manage_sectors_view, name='manage_sectors'),
     path('manage/sectors/create/', views.create_sector_view, name='create_sector'),
     path('manage/sectors/<int:sector_id>/edit/', views.edit_sector_view, name='edit_sector'),
+    path('manage/sectors/<int:sector_id>/foto/', views.foto_sector_view, name='foto_sector'),
     path('manage/sectors/<int:sector_id>/delete/', views.delete_sector_view, name='delete_sector'),
     path('manage/categories/', views.manage_categories_view, name='manage_categories'),
     path('manage/categories/create/', views.create_category_view, name='create_category'),

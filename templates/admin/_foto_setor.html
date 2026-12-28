@@ -1,0 +1,18 @@
+{% comment %}
+A foto do setor (28/12/2026): enviar, trocar e tirar sem sair da tela. Recebe `sector` (com foto_url), `foto_aceita` e,
+na edição, `grande`. O script entra uma vez por página, em _foto_setor_js.html.
+{% endcomment %}
+<div class="fs{% if grande %} fs-grande{% endif %}" data-foto-setor="{% url 'foto_sector' sector.id %}" data-nome="{{ sector.name }}">
+    <label class="fs-quadro" title="{% if sector.foto_url %}Trocar a foto{% else %}Enviar a foto{% endif %}">
+        <img data-fs-img alt="Foto de {{ sector.name }}" loading="lazy" {% if sector.foto_url %}src="{{ sector.foto_url }}"{% else %}hidden{% endif %}>
+        <span class="fs-vazio" data-fs-vazio {% if sector.foto_url %}hidden{% endif %}><i class="fas fa-store"></i></span>
+        <span class="fs-camera" aria-hidden="true"><i class="fas fa-camera"></i></span>
+        <span class="fs-espera" aria-hidden="true"><i class="fas fa-spinner fa-spin"></i></span>
+        <input type="file" accept="{{ foto_aceita }}" data-fs-arquivo aria-label="Escolher a foto de {{ sector.name }}">
+    </label>
+    <div class="fs-acoes">
+        <button type="button" data-fs-escolher>{% if sector.foto_url %}Trocar foto{% else %}Enviar foto{% endif %}</button>
+        <button type="button" class="fs-tirar" data-fs-tirar {% if not sector.foto_url %}hidden{% endif %}>Tirar</button>
+    </div>
+    <p class="fs-msg" data-fs-msg role="status" aria-live="polite"></p>
+</div>

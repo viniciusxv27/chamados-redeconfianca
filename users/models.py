@@ -502,6 +502,28 @@ class Sector(models.Model):
         return self.name
 
 
+def upload_foto_setor(instance, filename):
+    """``foto_setor.preparar`` sempre entrega JPEG; o nome muda a cada envio para o navegador não mostrar a antiga."""
+    from django.utils import timezone
+    return f"sectors/fotos/setor_{instance.setor_id}_{timezone.now().strftime('%Y%m%d_%H%M%S_%f')}.jpg"
+
+
+class FotoSetor(models.Model):
+    """A foto do setor (28/12/2026). Fica fora de ``Sector`` porque ``team_logo`` é o escudo do time da loja."""
+    setor = models.OneToOneField(Sector, on_delete=models.CASCADE, related_name='foto', verbose_name='Setor')
+    arquivo = models.ImageField(upload_to=upload_foto_setor, storage=get_media_storage(), max_length=200, verbose_name='Foto')
+    enviada_por = models.ForeignKey('users.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+                                    verbose_name='Enviada por')
+    enviada_em = models.DateTimeField(auto_now=True, verbose_name='Enviada em')
+
+    class Meta:
+        verbose_name = 'Foto do setor'
+        verbose_name_plural = 'Fotos dos setores'
+
+    def __str__(self):
+        return f'Foto de {self.setor}'
+
+
 class User(AbstractUser):
     HIERARCHY_CHOICES = [
         ('PADRAO', 'Padrão'),
