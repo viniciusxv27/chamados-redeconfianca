@@ -525,3 +525,23 @@ class ContaGoogleAgenda(models.Model):
     @property
     def conectada(self):
         return bool(self.refresh_token_cifrado or self.access_token_cifrado)
+
+
+class AnexoDia(models.Model):
+    """Arquivo que a pessoa guardou num dia da própria agenda (28/12/2026). Só ela vê, abre e remove: não aparece para
+    quem abre a agenda dela. O caminho leva um código aleatório (o bucket é público). Regras em agenda/anexos.py."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='anexos_da_agenda')
+    dia = models.DateField(verbose_name='Dia')
+    nome = models.CharField(max_length=200)
+    tamanho = models.PositiveIntegerField(default=0)
+    arquivo = models.FileField(upload_to='agenda/anexos/', max_length=300)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['dia', 'criado_em', 'id']
+        indexes = [models.Index(fields=['user', 'dia'], name='agenda_anexo_user_dia')]
+        verbose_name = 'Anexo do dia'
+        verbose_name_plural = 'Anexos do dia'
+
+    def __str__(self):
+        return f'{self.dia:%d/%m/%Y}: {self.nome}'

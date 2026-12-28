@@ -367,6 +367,25 @@
                                 <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
                             </a>
                         </li>
+                        {% elif vd_pode.painel_ver %}{# consultor, gerente ou coordenador sem o resto de Vendas #}
+                        <li>
+                            <a href="{% url 'vendas:painel' %}" data-rota="{% url 'vendas:painel' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-gauge-high text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm sidebar-text">Painel Diário</span>
+                                <div class="tooltip-collapsed">Painel Diário</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{% url 'vendas:parciais' %}" data-rota="{% url 'vendas:parciais' %}"
+                               class="menu-item flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-800 transition-colors relative group">
+                                <i class="fas fa-stopwatch text-purple-400 flex-shrink-0 w-5 text-center"></i>
+                                <span class="text-sm sidebar-text">Parciais</span>
+                                <div class="tooltip-collapsed">Parciais</div>
+                                <div class="absolute bottom-1 left-3 right-3 h-0.5 bg-purple-400 rounded-full transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"></div>
+                            </a>
+                        </li>
                         {% endif %}
                         <li>
                             <a href="{% url 'power_bi:list' %}" data-rota="{% url 'power_bi:list' %}"

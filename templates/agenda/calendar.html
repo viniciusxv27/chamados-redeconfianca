@@ -5,11 +5,11 @@
 
 {% block extra_css %}
 {% include '_rc_animacoes.html' %}
-<link rel="stylesheet" href="{% static 'agenda/agenda.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'agenda/agenda.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
-<div class="agenda-shell" id="agApp" data-google="{% if google.conectada %}1{% endif %}" data-url-google="{% url 'agenda:google_eventos' %}" data-url-agendas="{% url 'agenda:google_agendas' %}">
+<div class="agenda-shell" id="agApp" data-google="{% if google.conectada %}1{% endif %}" data-url-google="{% url 'agenda:google_eventos' %}" data-url-agendas="{% url 'agenda:google_agendas' %}"{% if not viewing_other %} data-url-anexos="{% url 'agenda:anexos' %}" data-url-anexar="{% url 'agenda:anexo_enviar' %}"{% endif %}>
     <section class="rc-hero rc-surge ag-hero">
         <span class="rc-forma rc-forma-1" aria-hidden="true"></span><span class="rc-forma rc-forma-2" aria-hidden="true"></span><span class="rc-forma rc-forma-3" aria-hidden="true"></span>
         <div class="ag-hero-topo">
@@ -63,6 +63,11 @@
             </section>
 
             {% if not viewing_other %}
+            <section class="agenda-panel ag-cartao rc-sobe" style="--i: 3" id="agAnexos">
+                <h3><i class="fas fa-paperclip"></i> Anexos</h3>
+                <div class="ag-anx-dias" id="agAnexosDias" aria-live="polite"><p>Guarde arquivos no dia em que vai precisar deles. Só você vê.</p></div>
+                <button type="button" class="ag-anexar" data-ag-anexos=""><i class="fas fa-plus"></i> Anexar arquivo</button>
+            </section>
             <section class="agenda-panel ag-cartao ag-google rc-sobe" style="--i: 3" id="agGoogle">
                 <h3><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.7 6C44.2 38 46.5 31.8 46.5 24.500z"/><path fill="#FBBC05" d="M10.5 28.600c-.5-1.5-.8-3-.8-4.600s.3-3.2.8-4.600l-7.9-6.200C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.800l7.9-6.200z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.800l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.900l-7.9 6.200C6.5 42.6 14.6 48 24 48z"/></svg> Google Agenda</h3>
                 {% if google.conectada %}
@@ -145,6 +150,9 @@
                                class="w-full min-w-0 border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-orange-500 focus:border-orange-500">
                     </div>
                 </div>
+                {% if not viewing_other %}
+                <button type="button" id="evAnexos" class="ag-ev-anexos"><i class="fas fa-paperclip"></i> <span>Anexar arquivo neste dia</span></button>
+                {% endif %}
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
@@ -318,6 +326,29 @@
         </div>
     </div>
 </div>
+
+{% if not viewing_other %}
+<!-- Modal: Anexos do dia (28/12/2026) -->
+<div id="anexosModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="anxTitulo">
+    <div class="modal-backdrop absolute inset-0" data-anx-fechar></div>
+    <div class="relative flex items-center justify-center min-h-full p-4">
+        <div class="modal-content bg-white rounded-xl shadow-2xl w-full max-w-md relative">
+            <div class="px-5 py-4 border-b flex items-center justify-between gap-3">
+                <div class="min-w-0"><h3 class="text-lg font-bold text-gray-900" id="anxTitulo">Anexos do dia</h3><p class="text-sm text-gray-500" id="anxSub"></p></div>
+                <button type="button" data-anx-fechar aria-label="Fechar" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-lg"></i></button>
+            </div>
+            <div class="p-5 ag-anx-corpo">
+                <label class="ag-anx-dia">Dia <input type="date" id="anxDia"></label>
+                <ul class="ag-anx-lista" id="anxLista" aria-live="polite"></ul>
+                <label class="ag-solta" id="anxSolta">
+                    <input type="file" id="anxArquivo" multiple accept="{{ anexos_aceitos }}">
+                    <i class="fas fa-cloud-arrow-up" aria-hidden="true"></i><b>Escolher arquivos</b><small>ou solte aqui. Até 50 MB cada. Só você vê.</small>
+                </label>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 {% endblock %}
 
@@ -1001,6 +1032,6 @@ async function respondInvitation(invId, action) {
     }
 }
 </script>
-<script src="{% static 'agenda/agenda.js' %}?v=1"></script>
+<script src="{% static 'agenda/agenda.js' %}?v=2"></script>
 {% include '_rc_animacoes_script.html' %}
 {% endblock %}

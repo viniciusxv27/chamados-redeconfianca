@@ -7,7 +7,8 @@ deve conseguir ser visto hierarquicamente, de acordo com o cargo da pessoa: Cons
 SUPERADMIN não gravar outra coisa em /vendas/acessos/, os quatro cargos já entram.
 
 - O SUPERADMIN vê tudo, sempre.
-- A liberação por cargo vale para quem entra em Vendas (``modulo.ver``); as outras pessoas do escritório, só uma a uma.
+- Consultor, gerente e coordenador entram pelo cargo, mesmo sem acesso ao resto de Vendas (28/12/2026: "deve aparecer
+  para Consultores, Gerentes e Coordenadores tirando o bloqueio"). "Outros" precisa entrar em Vendas (``modulo.ver``).
 - Ele libera por cargo (``LiberacaoPainel``, o quadro "Painel Diário e Parciais" em /vendas/acessos/; as quatro = todo mundo) ou
   pessoa por pessoa (função ``painel.ver`` do ``AcessoVendas``). Acesso suspenso em Vendas barra as duas.
 - O recorte sai do servidor e a URL não o alarga: consultor → o que ele vendeu; gerente → a loja; coordenador → as
@@ -36,6 +37,7 @@ CARGOS = [
     ('outros', 'Outros', 'Quem é de loja vê a loja; quem é do escritório vê a rede.'),
 ]
 CHAVES_CARGO = [c for c, _r, _d in CARGOS]
+DE_VENDA = {'consultor', 'gerente', 'coordenador'}   # entram sem "Ver módulo"
 ROTULO_CARGO = {c: r for c, r, _d in CARGOS}
 SO_SUPERADMIN = {'conferencia', 'consultar'}   # CPF/CNPJ venda a venda
 
@@ -91,8 +93,9 @@ def pode_ver(user):
             user._painel_pode = True
         else:
             libs = cargos_liberados()
-            user._painel_pode = (bool(libs) and can_access_vendas(user)
-                                 and (set(libs) >= set(CHAVES_CARGO) or cargo(user) in libs))
+            entra = can_access_vendas(user)
+            user._painel_pode = bool(libs) and ((entra and libs >= set(CHAVES_CARGO))   # nem pergunta o cargo
+                                                or (cargo(user) in libs and (entra or cargo(user) in DE_VENDA)))
     return user._painel_pode
 
 
@@ -181,7 +184,9 @@ def exige_painel(view):
         if not pode_ver(u):
             aviso = 'O Painel Diário e as Parciais não estão liberados para o seu usuário.'
         elif escopo(u)[1] is None:
-            aviso = 'Não achamos a sua loja ou carteira no cadastro. Fale com o SUPERADMIN.'
+            aviso = ('A sua carteira de lojas ainda não foi montada no Quadro de HC. Assim que ela for, o Painel Diário e as '
+                     'Parciais abrem com as suas lojas.' if cargo(u) == 'coordenador'
+                     else 'Não achamos a sua loja no cadastro. Fale com o SUPERADMIN.')
         if aviso:
             if (request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.headers.get('X-Painel-Parcial')
                     or 'application/json' in request.headers.get('Accept', '')):

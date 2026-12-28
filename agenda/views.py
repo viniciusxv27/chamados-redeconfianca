@@ -27,6 +27,7 @@ from django.views.decorators.http import require_POST
 
 from users.models import User, Sector
 from core.storage import get_media_storage
+from .anexos import ACEITOS as ANEXOS_ACEITOS
 from .models import CalendarEvent, MeetingRequest, EventParticipant, MeetingTranscription
 
 try:
@@ -736,6 +737,7 @@ def calendar_view(request):
         'sectors': sectors,
         'grupos_convite': grupos_para_convite(request.user),
         'google': contexto_google(request),
+        'anexos_aceitos': ANEXOS_ACEITOS,
     }
     return render(request, 'agenda/calendar.html', context)
 

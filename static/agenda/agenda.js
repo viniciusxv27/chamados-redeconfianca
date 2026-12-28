@@ -70,7 +70,7 @@
         { events: (i, bom, ruim) => doPortal(i.startStr, i.endStr).then(l => bom(l.map(e => e.title === undefined ? { ...e, title: "Ocupado", color: "#6b7280", editable: false } : { ...e, editable: !VIEWING_USER_ID && !!e.extendedProps.is_owner })), ruim) },
         ...(temGoogle ? [{ events: (i, bom, ruim) => doGoogle(i.startStr, i.endStr).then(bom, ruim) }] : []),
       ],
-      loading: sim => { $("#agCarregando").hidden = !sim; if (!sim) setTimeout(filtrar, 0); },
+      loading: sim => { $("#agCarregando").hidden = !sim; if (!sim) setTimeout(() => { filtrar(); clipes(); }, 0); },
       eventDataTransform: e => ({ ...e, display: passa({ title: e.title, extendedProps: e.extendedProps || {} }) ? "auto" : "none" }),
       eventSourceFailure: () => notifyUser("Não deu para carregar os compromissos agora.", "error"),
       eventClassNames: a => ["ag-ev", ...((a.event.end || a.event.start) < new Date() ? ["ag-passou"] : [])],
@@ -94,6 +94,7 @@
         $('[data-ag-ir="today"]').disabled = hoje >= i.view.currentStart && hoje < i.view.currentEnd;
         if (largo()) memoria.gravar("agendaVista", i.view.type);
         marcarDia();
+        carregarAnexos(i.view.activeStart, i.view.activeEnd);
         const t = $("#agTela");
         t.classList.remove("troca"); void t.offsetWidth; t.style.setProperty("--ag-lado", `${direcao * 16}px`); t.classList.add("troca");
       },
@@ -222,8 +223,144 @@
   $("#agProcura").addEventListener("input", e => { termo = limpo(e.target.value); if (window.calendar0) filtrar(); });
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
+    if (janela && !janela.classList.contains("hidden")) return fecharAnexos();   // só a de cima
     closeModal(); closeDetailModal(); closeInvitationsModal();
   });
+
+  /* ---- anexos do dia (28/12/2026): só na própria agenda e só a pessoa vê ---- */
+  const URL_ANEXOS = app.dataset.urlAnexos || "", janela = $("#anexosModal"), LIMITE = 50 * 1048576;
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const seguro = t => escapeHtml(t).replace(/"/g, "&quot;");
+  let anexos = {}, faixa = [], diaAberto = "", pedidoAnexos = 0, subindo = [], quemAbriu = null;
+  const plural = n => `${n} anexo${n === 1 ? "" : "s"}`;
+  const porExtenso = d => new Date(d + "T00:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+
+  async function buscarAnexos(ini, fim) {
+    const r = await fetch(`${URL_ANEXOS}?inicio=${ini}&fim=${fim}`, { credentials: "same-origin" }), j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro || "Não deu para carregar os anexos agora.");
+    return j.dias;
+  }
+  async function carregarAnexos(ini, fim) {
+    if (!URL_ANEXOS) return;
+    faixa = [iso(ini), iso(new Date(fim.getTime() - 1))];
+    const meu = ++pedidoAnexos;
+    setTimeout(clipes, 0);
+    try {
+      const dias = await buscarAnexos(...faixa);
+      if (meu !== pedidoAnexos) return;
+      anexos = { ...(diaAberto && anexos[diaAberto] ? { [diaAberto]: anexos[diaAberto] } : {}), ...dias };
+      pintarAnexos();
+    } catch (e) { if (meu === pedidoAnexos) $("#agAnexosDias").innerHTML = `<p>${escapeHtml(e.message)}</p>`; }
+  }
+  // O clipe em cada dia do calendário: aparece sempre onde há anexo e, nos outros, ao passar o mouse.
+  function clipes() {
+    if (!URL_ANEXOS) return;
+    document.querySelectorAll("#calendar .fc-daygrid-day[data-date] .fc-daygrid-day-top, #calendar .fc-timeGridWeek-view .fc-col-header-cell[data-date] .fc-scrollgrid-sync-inner, #calendar .fc-timeGridDay-view .fc-col-header-cell[data-date] .fc-scrollgrid-sync-inner, #calendar .fc-list-day[data-date] .fc-list-day-cushion").forEach(cx => {
+      const dia = cx.closest("[data-date]").dataset.date, n = (anexos[dia] || []).length;
+      if (cx.closest(".fc-timegrid .fc-daygrid-day")) return;          // a faixa "Dia todo" já tem o clipe no título
+      let b = cx.querySelector(".ag-clipe");
+      if (!b) {
+        b = document.createElement("button");
+        b.type = "button";
+        ["mousedown", "touchstart", "pointerdown"].forEach(ev => b.addEventListener(ev, e => e.stopPropagation(), { passive: true }));   // não abre "Novo evento"
+        cx.append(b);
+      }
+      b.className = `ag-clipe${n ? " tem" : ""}`;
+      b.dataset.agAnexos = dia;
+      b.title = n ? plural(n) : "Anexar arquivo neste dia";
+      b.setAttribute("aria-label", `${n ? plural(n) + " em" : "Anexar arquivo em"} ${porExtenso(dia)}`);
+      b.innerHTML = `<i class="fas fa-paperclip" aria-hidden="true"></i>${n ? `<em>${n}</em>` : ""}`;
+    });
+  }
+  function pintarAnexos() {
+    clipes();
+    const dias = Object.keys(anexos).filter(d => anexos[d].length && d >= faixa[0] && d <= faixa[1]).sort();
+    $("#agAnexosDias").innerHTML = dias.length ? dias.map(d => `<button type="button" class="ag-anx-linha" data-ag-anexos="${d}"><b>${new Date(d + "T00:00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(" de ", " ").replace(".", "")}</b><span>${escapeHtml(anexos[d].map(a => a.nome).join(", "))}</span><em>${anexos[d].length}</em></button>`).join("")
+      : "<p>Guarde arquivos no dia em que vai precisar deles. Só você vê.</p>";
+    if (diaAberto) pintarJanela();
+    rotuloDoEvento();
+  }
+  function pintarJanela() {
+    const l = anexos[diaAberto] || [], vindo = subindo.filter(s => s.dia === diaAberto);
+    $("#anxSub").textContent = porExtenso(diaAberto).replace(/^./, x => x.toUpperCase());
+    $("#anxLista").innerHTML = l.map(a => `<li><i class="fas ${a.icone}"></i><a href="${seguro(a.url)}"${a.abre ? ' target="_blank" rel="noopener"' : ""} title="${seguro(a.nome)}"><b>${escapeHtml(a.nome)}</b><small>${escapeHtml(a.tamanho)}</small></a>
+        <a class="ag-anx-acao" href="${seguro(a.url)}?baixar=1" aria-label="Baixar ${seguro(a.nome)}" title="Baixar"><i class="fas fa-download"></i></a>
+        <button type="button" class="ag-anx-acao sair" data-anx-remover="${a.id}" aria-label="Remover ${seguro(a.nome)}" title="Remover"><i class="fas fa-trash-alt"></i></button></li>`).join("")
+      + vindo.map(s => `<li class="vindo"><i class="fas fa-arrow-up"></i><span><b>${escapeHtml(s.nome)}</b><small>${s.pct < 100 ? `Enviando, ${s.pct}%` : "Guardando"}</small><u style="width: ${s.pct}%"></u></span></li>`).join("")
+      || '<li class="vazio">Nenhum anexo neste dia.</li>';
+  }
+  async function abrirAnexos(dia) {
+    if (!janela) return;
+    if (janela.classList.contains("hidden")) quemAbriu = document.activeElement;
+    diaAberto = dia || iso(new Date());
+    $("#anxDia").value = diaAberto;
+    janela.classList.remove("hidden");
+    pintarJanela();
+    $("#anxDia").focus({ preventScroll: true });
+    if (diaAberto >= faixa[0] && diaAberto <= faixa[1]) return;
+    const d = diaAberto;                                               // dia fora do período da tela
+    try { const r = await buscarAnexos(d, d); anexos[d] = r[d] || []; if (d === diaAberto) pintarJanela(); }
+    catch (e) { notifyUser(e.message, "error"); }
+  }
+  function fecharAnexos() { janela.classList.add("hidden"); diaAberto = ""; if (quemAbriu && quemAbriu.isConnected) quemAbriu.focus({ preventScroll: true }); }
+  const postar = (url, dados, aoAndar) => new Promise((bom, ruim) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.setRequestHeader("X-CSRFToken", CSRF);
+    if (aoAndar) x.upload.onprogress = e => e.lengthComputable && aoAndar(Math.round(e.loaded / e.total * 100));
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { /* página de erro */ } x.status === 200 && j.ok ? bom(j) : ruim(new Error(j.erro || "Não deu para concluir agora. Tente de novo.")); };
+    x.onerror = () => ruim(new Error("Sem conexão com o portal. Tente de novo."));
+    x.send(dados);
+  });
+  async function enviarAnexos(arquivos) {
+    const dia = diaAberto, fila = [...arquivos].map(f => ({ f, dia, nome: f.name, pct: 0 }));
+    subindo.push(...fila);
+    const redesenhar = () => { if (diaAberto === dia) pintarJanela(); };
+    redesenhar();
+    let bons = 0;
+    for (const s of fila) {
+      try {
+        if (s.f.size > LIMITE) throw new Error(`"${s.nome}" passa do limite de 50 MB.`);
+        const dados = new FormData();
+        dados.append("dia", dia); dados.append("arquivo", s.f);
+        const j = await postar(app.dataset.urlAnexar, dados, p => { s.pct = p; redesenhar(); });
+        (anexos[dia] = anexos[dia] || []).push(j.anexo);
+        bons++;
+      } catch (e) { notifyUser(e.message, "error"); }
+      subindo = subindo.filter(x => x !== s);
+      pintarAnexos();
+    }
+    if (bons) notifyUser(`${plural(bons)} em ${porExtenso(dia)}.`, "success");
+  }
+  function rotuloDoEvento() {
+    const b = $("#evAnexos");
+    if (!b) return;
+    const dia = $("#eventStart").value.slice(0, 10), n = (anexos[dia] || []).length;
+    b.hidden = !dia;
+    b.querySelector("span").textContent = n ? `${plural(n)} neste dia` : "Anexar arquivo neste dia";
+  }
+  if (janela) {
+    app.addEventListener("click", e => { const b = e.target.closest("[data-ag-anexos]"); if (b) { e.stopPropagation(); e.preventDefault(); abrirAnexos(b.dataset.agAnexos); } }, true);
+    $("#evAnexos").addEventListener("click", () => abrirAnexos($("#eventStart").value.slice(0, 10)));
+    ["change", "input"].forEach(ev => $("#eventStart").addEventListener(ev, rotuloDoEvento));
+    new MutationObserver(rotuloDoEvento).observe($("#eventModal"), { attributes: true, attributeFilter: ["class"] });
+    $("#anxDia").addEventListener("change", e => { if (e.target.value) abrirAnexos(e.target.value); });
+    $("#anxArquivo").addEventListener("change", e => { const l = [...e.target.files]; e.target.value = ""; if (l.length) enviarAnexos(l); });
+    const solta = $("#anxSolta");
+    ["dragenter", "dragover"].forEach(ev => janela.addEventListener(ev, e => { e.preventDefault(); solta.classList.add("em-cima"); }));
+    ["dragleave", "drop"].forEach(ev => janela.addEventListener(ev, e => { e.preventDefault(); if (ev === "drop" || !janela.contains(e.relatedTarget)) solta.classList.remove("em-cima"); }));
+    janela.addEventListener("drop", e => { if (e.dataTransfer.files.length) enviarAnexos(e.dataTransfer.files); });
+    janela.addEventListener("click", async e => {
+      if (e.target.closest("[data-anx-fechar]")) return fecharAnexos();
+      const b = e.target.closest("[data-anx-remover]");
+      if (!b) return;
+      const dia = diaAberto, a = (anexos[dia] || []).find(x => x.id === +b.dataset.anxRemover);
+      if (!a || !confirm(`Remover "${a.nome}"? O arquivo é apagado e não volta.`)) return;
+      b.disabled = true;
+      try { await postar(`${a.url}remover/`, new FormData()); anexos[dia] = anexos[dia].filter(x => x !== a); pintarAnexos(); $("#anxDia").focus({ preventScroll: true }); }
+      catch (erro) { b.disabled = false; notifyUser(erro.message, "error"); }
+    });
+  }
 
   /* ---- agendas do Google ---- */
   const enviarAgendas = async corpo => {
@@ -249,7 +386,7 @@
     atualizar.disabled = false;
   });
 
-  function recarregar() { if (window.calendar0) calendar.refetchEvents(); carregarProximos(); }
+  function recarregar() { if (window.calendar0) { calendar.refetchEvents(); carregarAnexos(calendar.view.activeStart, calendar.view.activeEnd); } carregarProximos(); }
   function iniciar() {
     semana();
     montar();
@@ -263,7 +400,7 @@
     }
     carregarProximos();
     setInterval(() => { if (!document.hidden) topo(); }, 30000);             // "em 12 min" anda sozinho
-    setInterval(() => { if (!document.hidden && !document.querySelector("#eventModal:not(.hidden), #detailModal:not(.hidden)")) recarregar(); }, 300000);
+    setInterval(() => { if (!document.hidden && !document.querySelector("#eventModal:not(.hidden), #detailModal:not(.hidden), #anexosModal:not(.hidden)")) recarregar(); }, 300000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar); else iniciar();
 })();

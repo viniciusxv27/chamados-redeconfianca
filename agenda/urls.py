@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, views_google
+from . import anexos, views, views_google
 
 app_name = 'agenda'
 
@@ -25,6 +25,12 @@ urlpatterns = [
     path('google/eventos/', views_google.api_eventos, name='google_eventos'),
     path('google/agendas/', views_google.api_agendas, name='google_agendas'),
     path('google/configurar/', views_google.config, name='google_config'),
+
+    # Anexos no dia, só da própria pessoa (28/12/2026)
+    path('anexos/', anexos.lista, name='anexos'),
+    path('anexos/enviar/', anexos.enviar, name='anexo_enviar'),
+    path('anexos/<int:pk>/', anexos.abrir, name='anexo'),
+    path('anexos/<int:pk>/remover/', anexos.remover, name='anexo_remover'),
 
     # Horários disponíveis de outro usuário
     path('disponibilidade/<int:user_id>/', views.user_availability, name='user_availability'),
