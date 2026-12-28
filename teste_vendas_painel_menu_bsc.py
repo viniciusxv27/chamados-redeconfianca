@@ -142,27 +142,19 @@ def sidebar(html):
     return html[i:html.find('rc-favoritos-dados', i)]
 
 
-print('== MENU: VENDAS LOGO ABAIXO DA HOME ==')
-ITENS = [('Lançar venda', '/vendas/nova/'), ('Painel Diário', '/vendas/painel/'), ('Parciais', '/vendas/parciais/'),
-         ('Auditoria D-1', '/vendas/d1/'), ('Bundle', '/vendas/bundles/'), ('Parametrização', '/vendas/parametros/'),
-         ('Acessos', '/vendas/acessos/'), ('Histórico', '/vendas/historico/')]
+print('== MENU: VENDAS É UM BOTÃO LOGO ABAIXO DA HOME (28/12/2026) ==')
+ITENS = ['/vendas/nova/', '/vendas/painel/', '/vendas/parciais/', '/vendas/d1/', '/vendas/bundles/', '/vendas/parametros/',
+         '/vendas/acessos/', '/vendas/historico/']
 sb = sidebar(ca.get('/').content.decode())
-i_home, i_vendas, i_bi = sb.find('>Home</span>'), sb.find('id="vendas-menu"'), sb.find('>Power BI</span>')
-t('o grupo Vendas fica entre a Home e o Power BI', -1 < i_home < i_vendas < i_bi, (i_home, i_vendas, i_bi))
-t('o cabeçalho expande o grupo', "toggleSubmenu('vendas-menu')" in sb and 'id="vendas-menu-icon"' in sb)
-grupo = sb[i_vendas:sb.find('</ul>', i_vendas)]
-achados = re.findall(r'href="([^"]+)"[^>]*>\s*<i[^>]*></i>\s*<span[^>]*>([^<]+)</span>', grupo)
-t('o SUPERADMIN vê as 8 opções, na ordem pedida', [(n.strip(), h) for h, n in achados] == [(n, h) for n, h in ITENS], achados)
-t('Vendas saiu da Gestão Comercial (um item só para a área)', sb.count('href="/vendas/"') == 0, sb.count('href="/vendas/"'))
-sb = sidebar(cv.get('/').content.decode())
-grupo = sb[sb.find('id="vendas-menu"'):]
-grupo = grupo[:grupo.find('</ul>')]
-t('a vendedora vê só o que é liberado para ela (Lançar venda)', 'href="/vendas/nova/"' in grupo
-  and not any(f'href="{h}"' in grupo for _n, h in ITENS[1:]), grupo[:400])
-sb = sidebar(cf.get('/').content.decode())
-t('quem não tem Vendas não vê o grupo', 'vendas-menu' not in sb)
-t('o grupo abre sozinho na página de Vendas e lembra o estado', "'vendas-menu'" in
-  (pathlib.Path(__file__).resolve().parent / 'static' / 'js' / 'portal' / 'submenus.js').read_text())
+i_home, i_vendas, i_bi = sb.find('>Home</span>'), sb.find('href="/vendas/"'), sb.find('>Power BI</span>')
+t('Vendas fica entre a Home e o Power BI', -1 < i_home < i_vendas < i_bi, (i_home, i_vendas, i_bi))
+t('é um botão só, sem lista que abre', sb.count('href="/vendas/"') == 1 and 'vendas-menu' not in sb)
+t('nenhuma parte de Vendas solta no menu', not any(f'href="{h}"' in sb for h in ITENS))
+dentro = ca.get('/vendas/').content.decode()
+dentro = dentro[dentro.find('vd-doca'):]
+t('as 8 partes continuam dentro de /vendas/', all(f'href="{h}"' in dentro for h in ITENS), [h for h in ITENS if f'href="{h}"' not in dentro])
+t('a vendedora também tem o botão', 'href="/vendas/"' in sidebar(cv.get('/').content.decode()))
+t('quem não tem Vendas não vê o botão', 'href="/vendas/"' not in sidebar(cf.get('/').content.decode()))
 
 
 def blocos_de(slug, visao='', rec=None):

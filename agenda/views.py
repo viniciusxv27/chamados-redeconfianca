@@ -714,6 +714,7 @@ def grupos_para_convite(usuario):
 @login_required
 def calendar_view(request):
     """Página principal da agenda com FullCalendar"""
+    from .views_google import contexto as contexto_google
     pending_received = MeetingRequest.objects.filter(
         target=request.user, status='pending'
     ).count()
@@ -734,6 +735,7 @@ def calendar_view(request):
         'users_list': users_list,
         'sectors': sectors,
         'grupos_convite': grupos_para_convite(request.user),
+        'google': contexto_google(request),
     }
     return render(request, 'agenda/calendar.html', context)
 
@@ -868,6 +870,7 @@ def api_events(request):
             start__lt=end,
             end__gt=start,
         ).distinct()
+    events = events.select_related('owner')
 
     data = []
     for ev in events:

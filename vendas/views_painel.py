@@ -26,6 +26,7 @@ from . import parciais as pc
 from . import parciais_tela as pt
 from .indicadores import PILARES, Recorte, lojas, pessoas
 from .permissions import exige, is_superadmin, so_superadmin
+from .projecao_comissao import mes_tem_projecao
 
 
 # Uma linha em português simples para quem abre a tela (13/12/2026).
@@ -230,7 +231,11 @@ def resultado(request):
     cn = rec.cn if papel != mr.CN else 0
     params = {k: v for k, v in (('data', request.GET.get('data', '') and ref.isoformat()), ('loja', loja), ('cn', cn),
                                 ('pilar', pilar)) if v}
-    ctx = pn.Ctx(ref, rec, pilar=pilar, params=params, hoje=hoje)
+    ctx = pn.Ctx(ref, rec, pilar=pilar, params=params, hoje=hoje, quem=request.user)
+    projecao = request.GET.get('projecao', '')
+    if projecao in pn.TODOS:   # 28/12/2026: o miolo da janela "Ver Projeção" (a comissão do pilar)
+        from .projecao_comissao import janela
+        return render(request, 'vendas/_projecao_janela.html', {'j': janela(ctx, papel, projecao)})
     blocos = mr.detalhado(ctx, papel)
     if cn:
         blocos.insert(0, {'tipo': 'voltar', 'rot': 'Voltar para todos os CNs', 'q': {**params, 'cn': ''}})
@@ -241,6 +246,7 @@ def resultado(request):
         todos = pn.Ctx(ref, Recorte(loja=loja) if loja else base, hoje=hoje)
         op_cn = [(u, nome) for u, nome, _sub in todos.membros('cn')]
     return _responder(request, 'vendas/resultado.html', 'vendas/painel/_conteudo.html', {
+        'com_projecao': mes_tem_projecao(ref),   # o Simulador só calcula o mês corrente
         'aba': 'resultado', 'titulo': mr.TITULO[papel], 'papel': papel, 'recorte': rec.rotulo(), 'blocos': blocos,
         'ref': ref, 'hoje': hoje, 'tem_meta': ctx.mt['existe'], 'mes_nome': ref.strftime('%m/%Y'),
         'f': {'loja': loja, 'cn': cn, 'pilar': pilar}, 'op_pilar': PILARES, 'op_cn': op_cn,

@@ -1031,15 +1031,11 @@ def _comissao(ctx, nivel):
     if ctx.quem is None or ctx.cal.inicio != _mes_do_simulador():
         return None
     from simulator.services import ROLE_GERENTE
-    from simulator.tabela import get_tabela_dataset
-    from users.commission_projection_views import _scope_rows
-    from users.commission_views import get_user_role, pode_ver_comissionamento
-    ds = get_tabela_dataset()
-    if ds['status'] != 'ready':
+
+    from .projecao_comissao import linhas_visiveis
+    linhas = linhas_visiveis(ctx.quem)
+    if linhas is None:
         return {}, 'A comissão está sendo calculada; aparece aqui em um ou dois minutos.'
-    libera = pode_ver_comissionamento(ctx.quem)   # sem isso, só a própria, que a pessoa já vê em /simulator/
-    linhas = [r for r in (_scope_rows(ctx.quem, get_user_role(ctx.quem), ds['rows'])[0] if libera else ds['rows'])
-              if r['has_data'] and (libera or r['id'] == ctx.quem.pk)]
     if not linhas:
         return None
     if nivel == 'cn':

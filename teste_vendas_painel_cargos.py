@@ -200,7 +200,9 @@ r = abre(ana, loja=K2, cn=str(caio.pk), coord='X')
 t('loja e CN de fora na URL não valem', r.context['recorte'] == 'ANA ALFA')
 html = r.content.decode()
 t('subtítulo diz o que ele vê', 'Você vê: <b>ANA ALFA</b>' in html)
-t('menu do consultor com o Painel, sem Parciais', 'Painel Diário' in html and 'vendas/parciais/' not in html)
+doca = cli(ana).get('/vendas/').content.decode()
+doca = doca[doca.index('vd-doca'):]   # 28/12/2026: no menu lateral, Vendas é um botão só; as partes ficam dentro do módulo
+t('navegação do consultor com o Painel, sem Parciais', 'href="/vendas/painel/"' in doca and 'vendas/parciais/' not in doca)
 limpar()
 t('gerente ainda não (só Consultor liberado)', cli(ger).get('/vendas/painel/').status_code == 302)
 

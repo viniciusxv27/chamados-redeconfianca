@@ -480,3 +480,48 @@ class MeetingTranscription(models.Model):
         """Falhou e já tem nova tentativa marcada (não está travada)."""
         return bool(self.status == 'processing' and self.proxima_tentativa_em
                     and self.proxima_tentativa_em > timezone.now())
+
+
+# ----------------------------------------------------------------------------------------------
+# Google Agenda (28/12/2026)
+# ----------------------------------------------------------------------------------------------
+
+class ConfigGoogleAgenda(models.Model):
+    """As credenciais do portal no Google Cloud (uma linha só). Só o SUPERADMIN cadastra; o segredo fica cifrado."""
+
+    client_id = models.CharField(max_length=200, blank=True, default='')
+    client_secret_cifrado = models.TextField(blank=True, default='')
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Configuração do Google Agenda'
+        verbose_name_plural = 'Configuração do Google Agenda'
+
+
+class ContaGoogleAgenda(models.Model):
+    """A conta do Google de cada pessoa, só para leitura. Tokens cifrados; os compromissos não são gravados aqui."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='conta_google_agenda')
+    email = models.CharField(max_length=254, blank=True, default='')
+    access_token_cifrado = models.TextField(blank=True, default='')
+    refresh_token_cifrado = models.TextField(blank=True, default='')
+    expira_em = models.DateTimeField(null=True, blank=True)
+    escopos = models.CharField(max_length=500, blank=True, default='')
+    # Conexão em andamento: a volta do Google confere o `estado` e gasta o verificador (PKCE) uma vez só.
+    estado = models.CharField(max_length=80, blank=True, default='')
+    verificador_cifrado = models.TextField(blank=True, default='')
+    estado_em = models.DateTimeField(null=True, blank=True)
+    # [{'id', 'nome', 'cor', 'principal', 'ligado'}]
+    agendas = models.JSONField(default=list, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Conta do Google Agenda'
+        verbose_name_plural = 'Contas do Google Agenda'
+
+    @property
+    def conectada(self):
+        return bool(self.refresh_token_cifrado or self.access_token_cifrado)

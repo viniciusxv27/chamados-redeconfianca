@@ -117,9 +117,19 @@ def resumo(user, hoje):
         return None
 
 
+def _indicadores(ctx):
+    """O bloco "Indicadores de desempenho" (28/12/2026). Se a conta falhar, a tela abre sem ele."""
+    from .desempenho_indicadores import indicadores
+    try:
+        return indicadores(ctx)
+    except Exception:  # noqa: BLE001 — é um extra; meta e vendido não podem parar por ele
+        logger.exception('Indicadores de desempenho não montaram em /vendas/resultado/')
+        return []
+
+
 def detalhado(ctx, papel):
-    """Os blocos de /vendas/resultado/: cartões, % por pilar de cada CN e a tabela completa por pilar."""
-    b = cartoes(ctx)
+    """Os blocos de /vendas/resultado/: cartões, indicadores de desempenho, % por pilar de cada CN e a tabela por pilar."""
+    b = cartoes(ctx) + _indicadores(ctx)
     if ctx.rec.cn:
         linhas = [pn._linha_det(ROTULO[p], p, c) for p, c in ctx.total().items()]
         tb = pn.tabela('Detalhado por pilar', [('Pilar', 'txt')] + pn.COLS_DET[1:], [], larga=True)

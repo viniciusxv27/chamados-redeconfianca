@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Google Agenda: configuração{% endblock %}
+{% block extra_css %}{% include '_rc_animacoes.html' %}<link rel="stylesheet" href="{% static 'agenda/agenda.css' %}?v=1">
+<style>
+.gc { max-width: 860px; margin: 0 auto; } .gc .agenda-panel { padding: 20px 22px; } .gc h2 { font-size: 17px; font-weight: 800; margin: 0 0 10px; } .gc ol { margin: 0; padding-left: 20px; display: grid; gap: 9px; font-size: 14px; line-height: 1.5; list-style: decimal; }
+.gc label { display: block; font-weight: 700; font-size: 13px; margin: 12px 0 4px; } .gc input { width: 100%; border: 1px solid var(--ag-linha); background: var(--ag-fundo); color: var(--ag-txt); border-radius: 11px; padding: 10px 12px; font-size: 14px; } .gc small { color: var(--ag-mut); font-size: 12.5px; }
+.gc .copia { display: flex; gap: 8px; } .gc .copia button, .gc .salvar { background: #c2410c; color: #fff; border-radius: 11px; padding: 10px 16px; font-weight: 800; font-size: 13.5px; white-space: nowrap; } .gc .salvar { margin-top: 16px; } .gc code { font-size: 12.5px; word-break: break-all; background: var(--ag-fundo); padding: 1px 5px; border-radius: 5px; }
+.gc .ok { color: #15803d; font-weight: 800; } html.dark .gc .ok { color: #86efac; } .gc .falta { color: #b45309; font-weight: 800; } html.dark .gc .falta { color: #fcd34d; }
+</style>{% endblock %}
+{% block content %}
+<div class="agenda-shell gc">
+  <section class="rc-hero rc-surge ag-hero"><span class="rc-forma rc-forma-1" aria-hidden="true"></span>
+    <div><a href="{% url 'agenda:calendar' %}" class="ag-volta"><i class="fas fa-arrow-left"></i> Voltar para a agenda</a><h1>Google Agenda</h1><p class="rc-hero-suave">Cadastre o portal no Google uma vez. Depois, cada pessoa conecta a própria conta.</p></div></section>
+
+  <section class="agenda-panel">
+    <h2>Credenciais do portal</h2>
+    <p>{% if pronto %}<span class="ok"><i class="fas fa-circle-check"></i> Configurado.</span> {{ conectadas }} pessoa{{ conectadas|pluralize }} conectada{{ conectadas|pluralize }}.{% else %}<span class="falta"><i class="fas fa-circle-exclamation"></i> Falta configurar.</span> Enquanto isso, ninguém consegue conectar.{% endif %}</p>
+    <label for="gcRet">Endereço de retorno (copie para o Google)</label>
+    <div class="copia"><input id="gcRet" readonly value="{{ retorno }}" onfocus="this.select()"><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('gcRet').value).then(() => { this.textContent = 'Copiado'; }, () => document.getElementById('gcRet').select())">Copiar</button></div>
+    <form method="post" autocomplete="off">{% csrf_token %}
+      <label for="gcId">Client ID</label><input id="gcId" name="client_id" maxlength="200" value="{{ cfg.client_id|default:'' }}" placeholder="…apps.googleusercontent.com" required>
+      <label for="gcSeg">Client secret</label><input id="gcSeg" name="client_secret" type="password" maxlength="500" autocomplete="new-password" placeholder="{% if tem_segredo %}Já cadastrado. Deixe em branco para manter{% else %}Cole aqui o segredo{% endif %}"{% if not tem_segredo %} required{% endif %}>
+      <small>O segredo é guardado cifrado e não volta a aparecer.{% if cfg.atualizado_por %} Última mudança: {{ cfg.atualizado_por.full_name }}, {{ cfg.atualizado_em|date:"d/m/Y H:i" }}.{% endif %}</small><br>
+      <button type="submit" class="salvar"><i class="fas fa-save"></i> Salvar</button>
+    </form>
+  </section>
+
+  <section class="agenda-panel">
+    <h2>Como criar no Google Cloud</h2>
+    <ol>
+      <li>Em <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" class="text-primary underline">console.cloud.google.com</a>, crie um projeto e ative a <b>Google Calendar API</b>.</li>
+      <li>Em <b>Google Auth Platform</b>, preencha <b>Branding</b> (nome e e-mail) e escolha o público em <b>Audience</b>: <b>Internal</b>, se as pessoas usam contas do Google Workspace da empresa; <b>External</b>, se usam Gmail comum.</li>
+      <li>Em <b>Data Access</b>, adicione as duas permissões, só de leitura: <code>…/auth/calendar.events.readonly</code> e <code>…/auth/calendar.calendarlist.readonly</code>.</li>
+      <li>Em <b>Clients</b>, crie um cliente do tipo <b>Web application</b> e cole o endereço de retorno acima em <b>Authorized redirect URIs</b>.</li>
+      <li>Copie o Client ID e o segredo para esta tela e salve.</li>
+    </ol>
+    <p style="margin-top: 14px"><b>Com External:</b> em "Testing", só entram as pessoas cadastradas como teste (até 100) e a conexão cai a cada 7 dias. Publicado e sem a verificação do Google, aparece um aviso na tela e o limite é de 100 pessoas no total. Para a rede inteira com Gmail comum, peça a verificação do Google.</p>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% load l10n vendas_tags %}{% comment %}
+O miolo da janela "Ver Projeção" de /vendas/resultado/ (vendas/projecao_comissao.py). O projecao.js abre, troca de pilar e
+de vendedor. Só R$ e % da meta: o fator da comissão não aparece aqui.
+{% endcomment %}<div class="pjc-caixa" data-pilar="{{ j.p }}"{% if j.espera %} data-espera{% endif %}>
+  <header class="pjc-cab">
+    <span class="pjc-ic" aria-hidden="true"><i class="fas {{ j.icone }}"></i></span>
+    <div class="pjc-tit"><small>Projeção de comissão · {{ j.mes }}</small><h2 id="pjcTit">{{ j.rot }}</h2><p>{{ j.recorte|nome_proprio }}</p></div>
+    <button type="button" class="pjc-x" data-pjc-fechar aria-label="Fechar" title="Fechar (Esc)"><i class="fas fa-xmark"></i></button>
+  </header>
+  <div class="pjc-corpo">
+  {% if j.aviso %}
+    <div class="pjc-aviso" role="status"><i class="fas {% if j.espera %}fa-hourglass-half{% else %}fa-circle-info{% endif %}"></i><p>{{ j.aviso }}</p></div>
+  {% elif j.pessoa %}{% with v=j.pessoa.v %}
+    {% if v %}
+    <div class="pjc-destaque">
+      <div><span>Projeção no fim do mês</span><b data-pjc-num>{{ v.projecao }}</b>
+        <small>{% if j.pessoa.peso %}{{ j.pessoa.peso }} da comissão projetada{% else %}no ritmo de hoje{% endif %}</small></div>
+      <em class="pjc-selo {{ v.cor }}">{{ v.ating }}<small>da meta, na projeção</small></em>
+    </div>
+    <div class="pjc-trilho" role="img" aria-label="Garantido {{ v.garantido }} de {{ v.projecao }}"><i style="--w: {{ v.larg|unlocalize }}%"></i></div>
+    <div class="pjc-pares">
+      <div><span><i class="gar"></i>Garantido até agora</span><b data-pjc-num>{{ v.garantido }}</b></div>
+      <div><span><i class="falta"></i>{% if v.cai %}Pode cair{% else %}Ainda pode ganhar{% endif %}</span><b data-pjc-num>{{ v.falta }}</b></div>
+    </div>
+    {% else %}<div class="pjc-aviso"><i class="fas fa-circle-info"></i><p>{{ j.rot }} não entra na conta da comissão desta pessoa.</p></div>{% endif %}
+    <h3>Todos os pilares</h3>
+    <div class="pjc-pilares">{% for x in j.pessoa.pilares %}
+      <button type="button" data-pjc-pilar="{{ x.p }}"{% if x.ativo %} class="ativo" aria-current="true"{% endif %} style="--i: {{ forloop.counter0 }}">
+        <span>{{ x.rot }}</span><u aria-hidden="true"><i class="proj" style="--w: {{ x.larg|unlocalize }}%"></i><i class="gar" style="--w: {{ x.larg_g|unlocalize }}%"></i></u>
+        <b>{{ x.proj }}</b><small>garantido {{ x.gar }}</small></button>{% endfor %}
+    </div>
+    <dl class="pjc-soma">
+      {% for e in j.pessoa.extras %}<div><dt>{{ e.rot }}</dt><dd>{{ e.proj }}<small>garantido {{ e.gar }}</small></dd></div>{% endfor %}
+      <div class="total"><dt>Comissão total projetada</dt><dd>{{ j.pessoa.total.proj }}<small>garantido {{ j.pessoa.total.gar }}</small></dd></div>
+    </dl>{% endwith %}
+  {% else %}
+    {% if j.minha %}<div class="pjc-minha"><span><i class="fas fa-user"></i> A sua neste pilar</span><b>{{ j.minha.projecao }}</b><small>garantido {{ j.minha.garantido }} · {{ j.minha.ating }} da meta</small></div>{% endif %}
+    {% if j.lista %}
+    <div class="pjc-destaque">
+      <div><span>Projeção dos vendedores</span><b data-pjc-num>{{ j.total.projecao }}</b><small>{{ j.total.n }} vendedor{{ j.total.n|pluralize:"es" }}</small></div>
+      <em class="pjc-selo">{{ j.total.garantido }}<small>garantido até agora</small></em>
+    </div>
+    {% if j.lista|length > 8 %}<label class="pjc-busca"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-pjc-busca placeholder="Achar um vendedor ou loja" aria-label="Achar um vendedor ou loja"></label>{% endif %}
+    <ol class="pjc-lista">{% for x in j.lista %}
+      <li data-nome="{{ x.nome|lower }} {{ x.loja|lower }}"><button type="button" data-pjc-cn="{{ x.id|unlocalize }}">
+        <span class="quem"><b>{{ x.nome|nome_proprio }}</b><small>{{ x.loja|nome_proprio }}</small></span>
+        <span class="vals"><b>{{ x.projecao }}</b><small>garantido {{ x.garantido }}</small></span>
+        <em class="{{ x.cor }}">{{ x.ating }}</em><i class="fas fa-chevron-right" aria-hidden="true"></i></button></li>{% endfor %}
+    </ol>
+    <p class="pjc-nada" hidden>Ninguém com esse nome.</p>{% endif %}
+  {% endif %}
+  {% if not j.aviso %}<p class="pjc-nota"><i class="fas fa-circle-info"></i> Valores do Simulador, com as vendas processadas até ontem. O cartão do pilar usa as vendas lançadas no portal, por isso o % da meta pode ser diferente.</p>{% endif %}
+  </div>
+</div>

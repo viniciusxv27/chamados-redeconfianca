@@ -1,7 +1,7 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=13">{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=13"><link rel="stylesheet" href="{% static 'vendas/projecao.css' %}?v=1">{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_icone %}fa-bullseye{% endblock %}
 {% block vd_cabecalho %}{{ titulo }}{% endblock %}
@@ -23,6 +23,7 @@
     <div class="pn-filtros-acoes"><button type="submit" class="pn-btn pri">Aplicar</button><a class="pn-btn" href="{{ request.path }}">Limpar</a></div>
   </form>
   {% include 'vendas/painel/_conteudo.html' %}
+  {% if com_projecao %}<dialog id="pjcJanela" class="pjc" aria-labelledby="pjcTit"></dialog>{% endif %}
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script>{% if com_projecao %}<script src="{% static 'vendas/projecao.js' %}?v=1"></script>{% endif %}{% endblock %}

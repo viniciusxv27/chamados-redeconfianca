@@ -168,6 +168,33 @@ def comparar(realizado: Optional[Dict[str, Any]],
     return fatores
 
 
+def por_pilar(realizado: Optional[Dict[str, Any]],
+              projecao: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """{pilar: garantido e projetado}, de todos os pilares — os ``fatores`` só trazem os que mudam.
+
+    É o que alimenta o "Ver Projeção" de /vendas/resultado/ (28/12/2026). Leva só R$ e atingimento, nunca o fator.
+    """
+    real, proj = _pilares(realizado), _pilares(projecao)
+    saida: Dict[str, Dict[str, Any]] = {}
+    for chave in dict.fromkeys(list(proj) + list(real)):
+        r, p = real.get(chave) or {}, proj.get(chave) or {}
+        saida[chave] = {
+            'label': p.get('label') or r.get('label') or chave,
+            'realizado': r.get('ganho') or 0.0,
+            'projecao': p.get('ganho') or 0.0,
+            'meta': p.get('meta') or r.get('meta') or 0.0,
+            'fechamento': p.get('proj') or 0.0,
+        }
+    return saida
+
+
+def por_extra(realizado: Optional[Dict[str, Any]], projecao: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Os ganhos que não são de um pilar só (Hunter, bônus), quando existem em alguma das duas visões."""
+    real, proj = _extras(realizado), _extras(projecao)
+    return [{'label': rotulo, 'realizado': real[chave], 'projecao': proj[chave]}
+            for chave, rotulo in EXTRAS if real[chave] or proj[chave]]
+
+
 def resumir_motivo(fatores: List[Dict[str, Any]], tem_dados: bool, diferenca: float,
                    zerado: bool = False) -> str:
     """A frase da coluna "Motivo": o que mais pesa na diferença."""
@@ -208,6 +235,8 @@ def _linha(entrada: Dict[str, Any], factors: Dict[str, Any]) -> Dict[str, Any]:
         'projecao': 0.0,
         'diferenca': 0.0,
         'fatores': [],
+        'pilares': {},
+        'extras': [],
         'motivo': 'Sem dados no mês',
         'has_data': False,
         'erro': '',
@@ -236,6 +265,8 @@ def _linha(entrada: Dict[str, Any], factors: Dict[str, Any]) -> Dict[str, Any]:
     linha['has_data'] = bool((realizado and not realizado.get('error'))
                              or (projecao and not projecao.get('error')))
     linha['fatores'] = comparar(realizado, projecao)
+    linha['pilares'] = por_pilar(realizado, projecao)
+    linha['extras'] = por_extra(realizado, projecao)
     linha['motivo'] = resumir_motivo(
         linha['fatores'], linha['has_data'], linha['diferenca'],
         zerado=not linha['realizado'] and not linha['projecao'])
@@ -324,6 +355,15 @@ def get_tabela_dataset(force_refresh: bool = False) -> Dict[str, Any]:
         'status': 'ready',
         'is_stale': vencido or force_refresh,
     }
+
+
+def tem_pilares(dataset: Dict[str, Any]) -> bool:
+    """O cálculo guardado já traz o valor por pilar? O de antes de 28/12/2026 não traz: pede outro em segundo plano."""
+    if all('pilares' in linha for linha in dataset.get('rows') or []):
+        return True
+    if cache.get(ERROR_KEY) is None and cache.add(f'{DATASET_KEY}_pilares', 1, 300):
+        _recalcular_em_segundo_plano()
+    return False
 
 
 def resumir(linhas: List[Dict[str, Any]]) -> Dict[str, Any]:

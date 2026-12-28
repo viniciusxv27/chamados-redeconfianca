@@ -15,6 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from django.shortcuts import redirect
 from django.urls import path, include, re_path
 from django.views.generic import TemplateView
 
@@ -114,6 +115,7 @@ urlpatterns = [
     path('benefits/', include('benefits.urls')),  # Clube de Benefícios
     path('trilhas/', include('knowledge_trails.urls')),  # Trilhas de Conhecimento
     path('agenda/', include('agenda.urls')),  # Agenda / Calendário
+    path('agendas/', lambda request: redirect('agenda:calendar')),  # como muita gente digita
     path('contestacao/', include('contestacao.urls')),  # Contestação de Exclusões
     path('contracheque/', include('contracheque.urls')),  # Contracheques
     path('folha-ponto/', include('folhaponto.urls')),  # Folha de Ponto

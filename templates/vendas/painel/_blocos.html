@@ -50,6 +50,7 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
       </div>
       <div class="pn-barra" title="Quanto já foi vendido da meta do {% if de %}período{% else %}mês{% endif %}"><i style="width: {{ c.falta_pct }}%"></i></div>
       <p class="pn-card-frase">{% if c.sem_meta %}Este pilar não tem meta cadastrada no {% if de %}período{% else %}mês{% endif %}.{% elif de %}De {{ quando }}: <b>{{ c.proj }}</b> vendidos{% if c.proj_receita %} (<b>{{ c.proj_receita }}</b> de receita){% endif %}, <b>{{ c.proj_txt }}</b> da meta do período.{% else %}{% for r, v in c.mes %}{% if forloop.last %}No ritmo de hoje, fecha o mês com <b>{{ v }}</b>{% if c.proj_receita %} (<b>{{ c.proj_receita }}</b> de receita){% endif %}, <b>{{ c.proj_txt }}</b> da meta.{% endif %}{% endfor %}{% endif %}</p>
+      {% if com_projecao %}<button type="button" class="pn-ver-proj" data-projecao="{{ c.p }}" aria-haspopup="dialog"><i class="fas fa-coins"></i> Ver Projeção</button>{% endif %}
       <details class="pn-det" data-det="pilar-{{ c.p }}">
         <summary>Ver detalhes{% if c.subs %} <small class="pn-det-quais">· {% for s in c.subs %}{{ s.rot }}{% if not forloop.last %}{% if forloop.revcounter == 2 %} e {% else %}, {% endif %}{% endif %}{% endfor %}</small>{% endif %}</summary>
         {% if not de %}<div class="pn-det-g"><h6><i class="fas fa-calendar"></i>No mês</h6>
