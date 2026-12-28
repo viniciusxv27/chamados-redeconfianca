@@ -109,11 +109,13 @@ def _cargo(entrada):
     return 'CN' if entrada.role == 'cn' else ('GG' if entrada.role == 'gerente' else cargo or '?')
 
 
-def linhas_do_historico(ver_rascunho=False):
-    """Uma linha por pessoa e mês, já com cargo, loja e o detalhamento."""
+def linhas_do_historico(ver_rascunho=False, filtro=None):
+    """Uma linha por pessoa e mês, já com cargo, loja e o detalhamento. ``filtro``: um Q para não ler a rede toda."""
     qs = CommissionUserReferenceHistory.objects.select_related('source_version')
     if not ver_rascunho:
         qs = qs.filter(source_version__status=CommissionSpreadsheetVersion.STATUS_RELEASED)
+    if filtro is not None:
+        qs = qs.filter(filtro)
     linhas = []
     for e in qs.order_by('year', 'month', 'user_name'):
         dados = e.row_data or {}
@@ -129,6 +131,7 @@ def linhas_do_historico(ver_rascunho=False):
             'fase': versao.get_contestacao_phase_display() if versao else '',
             'previa': bool(versao and versao.contestacao_phase == 'antes'),
             'rascunho': bool(versao and not versao.is_released),
+            'papel': e.role, 'versao': versao, 'dados': dados,
             **_detalhe(e.role, dados),
         })
     return linhas

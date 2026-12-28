@@ -9,6 +9,7 @@ urlpatterns = [
     path('exportar/', views.exportar, name='exportar'),
     path('acessos/', views.acessos, name='acessos'),
     path('importar/', views.importar, name='importar'),
+    path('pessoa/<int:pk>/', views.pessoa, name='pessoa'),
     path('simular/', views.simular, name='simular'),
     path('movimentar/', views.movimentar, name='movimentar'),
     path('movimentacao/<int:pk>/aplicar/', views.mov_aplicar, name='mov_aplicar'),

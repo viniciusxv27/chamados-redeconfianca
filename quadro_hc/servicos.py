@@ -619,15 +619,15 @@ def descrever(m: MovimentacaoHC) -> str:
     return (f'{quem} ' + '; '.join(partes))[:300] if m.colaborador_id or m.nome_origem else (m.lembrete or '')[:300]
 
 
-def _contagem_por_loja(data, ignorar_id=None) -> dict:
-    """{setor_id: Counter(grupo)} como o quadro estará na data, com as agendadas até lá."""
+def _contagem_por_loja(data, ignorar_id=None, lista=()) -> dict:
+    """{setor_id: Counter(grupo)} como o quadro estará na data, com as agendadas até lá e as da ``lista`` ainda não gravada."""
     contagem = defaultdict(Counter)
     estado = {u.id: (u.sector_id, grupo_do_cargo(u.job_title)[1]) for u in ativos(timezone.localdate())}
     agendadas = MovimentacaoHC.objects.filter(situacao=MovimentacaoHC.AGENDADA, data__lte=data,
                                               colaborador__isnull=False).order_by('data', 'id')
     if ignorar_id:
         agendadas = agendadas.exclude(pk=ignorar_id)
-    for m in agendadas:
+    for m in [*agendadas, *(x for x in lista if x.data <= data)]:
         if m.colaborador_id not in estado:
             continue
         setor, grupo = estado[m.colaborador_id]
@@ -640,8 +640,23 @@ def _contagem_por_loja(data, ignorar_id=None) -> dict:
     return contagem, estado
 
 
-def simular(m: MovimentacaoHC) -> dict:
-    """Antes x depois: o que muda no cadastro e o efeito no quadro das lojas envolvidas."""
+def ler_lista(itens, autor=None) -> list:
+    """As movimentações da lista da tela (ainda não gravadas); item que não vale mais é pulado."""
+    lista = []
+    for dados in (itens if isinstance(itens, list) else [])[:100]:
+        try:
+            lista.append(ler_movimentacao(dict(dados), autor))
+        except (ErroQuadro, TypeError, ValueError):
+            continue
+    return lista
+
+
+def simular(m: MovimentacaoHC, lista=()) -> dict:
+    """Antes x depois: o que muda no cadastro e o efeito no quadro das lojas envolvidas.
+
+    ``lista``: as outras movimentações que a pessoa montou e ainda não confirmou (28/12/2026). Entram na conta das
+    lojas, para a troca de dois gerentes não avisar que uma delas fica sem gerente.
+    """
     hoje = timezone.localdate()
     agendar = m.data > hoje
     mudancas = []
@@ -657,7 +672,7 @@ def simular(m: MovimentacaoHC) -> dict:
             mudancas.append({'campo': 'Situação', 'antes': 'Ativo', 'depois': f'Desligado em {m.data:%d/%m/%Y}'})
     impacto, avisos = [], []
     if c and (m.novo_setor or m.novo_cargo or m.desligar):
-        contagem, estado = _contagem_por_loja(m.data, ignorar_id=m.pk)
+        contagem, estado = _contagem_por_loja(m.data, ignorar_id=m.pk, lista=lista)
         setor_atual, grupo_atual = estado.get(c.id, (c.sector_id, grupo_do_cargo(c.job_title)[1]))
         depois = {k: Counter(v) for k, v in contagem.items()}
         if c.id in estado:
@@ -685,6 +700,9 @@ def simular(m: MovimentacaoHC) -> dict:
         outras = MovimentacaoHC.objects.filter(colaborador=c, situacao=MovimentacaoHC.AGENDADA).exclude(pk=m.pk)
         for o in outras:
             avisos.append(f'Já existe movimentação agendada para {o.data:%d/%m/%Y}: {o.resumo}')
+        for o in lista:
+            if o.colaborador_id == c.id:
+                avisos.append(f'Esta pessoa já está na lista: {o.resumo} ({o.data:%d/%m/%Y})')
         if c.demission_date and not m.desligar:
             avisos.append(f'Esta pessoa já tem demissão marcada para {c.demission_date:%d/%m/%Y}.')
     if m.novo_cargo and _norm(m.novo_cargo) not in {_norm(x) for x in cargos_disponiveis()}:

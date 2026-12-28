@@ -203,6 +203,42 @@
   .hc .comp { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; }
   .hc .delta-mais { color: #059669; } .hc .delta-menos { color: #DC2626; }
 
+  /* lista de movimentações por confirmar e ficha da pessoa (28/12/2026) */
+  .hc .nome-ficha { text-align: left; font-weight: inherit; border-radius: .25rem; cursor: pointer; }
+  .hc .nome-ficha:hover { color: var(--pri-esc); text-decoration: underline; text-underline-offset: 2px; }
+  .hc tr.em-lista > td { background: var(--pri-suave); } .hc .pcard.em-lista { border: 1.5px dashed var(--pri); }
+  .hc .na-lista { margin-left: .3rem; white-space: normal; text-align: left; }
+  .hc .lista-mov { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: .8rem;
+                   width: max-content; max-width: calc(100vw - 11rem); background: linear-gradient(135deg, var(--navy), var(--navy-2)); color: #fff; padding: .7rem .9rem; border-radius: 1rem;
+                   box-shadow: 0 14px 34px rgba(0,0,0,.3); }
+  .hc .lista-mov[hidden] { display: none; }
+  body:has(#listaMov:not([hidden])) .hc-toast { bottom: 100px; }
+  .hc:has(#listaMov:not([hidden])) { padding-bottom: 6rem; }
+  .hc .lista-mov p { font-size: .85rem; line-height: 1.2; } .hc .lista-mov small { display: block; font-size: .72rem; color: rgba(255,255,255,.75); }
+  .hc .lm-n { flex: 0 0 auto; min-width: 2rem; height: 2rem; padding: 0 .4rem; border-radius: .7rem; display: grid; place-items: center; background: var(--pri); font-weight: 800; }
+  .hc .fila-item { display: flex; justify-content: space-between; align-items: center; gap: .6rem; width: 100%; text-align: left; font-size: .8rem; padding: .55rem .75rem; border: 1px solid var(--borda); border-radius: .75rem; }
+  .hc .fila-item:hover { border-color: var(--pri); }
+  .hc .fic-tit { font-weight: 800; font-size: .92rem; margin-bottom: .55rem; } .hc .fic-tit > i { color: var(--pri); margin-right: .45rem; }
+  .hc .fic-num { border: 1px solid var(--borda); border-radius: .9rem; padding: .7rem .85rem; }
+  .hc .fic-num.forte { border-color: var(--pri); background: var(--pri-suave); }
+  .hc .fic-num span, .hc .fic-num small { display: block; font-size: .72rem; color: var(--txt-2); } .hc .fic-num b { display: block; font-size: 1.15rem; font-weight: 800; }
+  .hc .fic-tab { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  .hc .fic-tab th, .hc .fic-tab td { padding: .45rem .5rem; border-bottom: 1px solid var(--borda-suave); vertical-align: top; }
+  .hc .fic-tab th { text-align: left; font-weight: 700; } .hc .fic-tab th.text-right { text-align: right; }
+  .hc .fic-tab thead th { font-size: .68rem; text-transform: uppercase; color: var(--txt-2); background: var(--sup-2); }
+  .hc .fic-tab td.tabular { white-space: nowrap; }
+  .hc .fic-tab tfoot th, .hc .fic-tab tfoot td { font-weight: 800; border-bottom: 0; }
+  .hc .fic-barra { flex: 1; min-width: 2.5rem; max-width: 9rem; height: .4rem; border-radius: 99px; background: var(--borda-suave); overflow: hidden; }
+  .hc .fic-barra > span { display: block; height: 100%; border-radius: 99px; background: currentColor; }
+  .hc .fic-ok { color: #15803D; } .hc .fic-atencao { color: #B45309; } .hc .fic-ruim { color: #B91C1C; }
+  html.dark .hc .fic-ok { color: #86EFAC; } html.dark .hc .fic-atencao { color: #FCD34D; } html.dark .hc .fic-ruim { color: #FCA5A5; }
+  .hc [aria-busy="true"] { opacity: .55; transition: opacity .15s; }
+  @media (max-width: 767px) {
+    .hc .lista-mov { left: .6rem; right: 5rem; width: auto; max-width: none; transform: none; flex-wrap: wrap; bottom: .8rem; }
+    .hc .lista-mov p { flex: 1; }
+    .hc .lista-mov .bt { padding: .55rem .7rem; white-space: nowrap; }
+  }
+
   /* linha do tempo */
   .hc .tempo { position: relative; padding-left: 1.6rem; }
   .hc .tempo::before { content: ''; position: absolute; left: .55rem; top: .3rem; bottom: .3rem; width: 2px; background: var(--borda); }

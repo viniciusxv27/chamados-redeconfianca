@@ -181,7 +181,7 @@
                       <div class="flex items-start gap-2.5">
                         <span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
                         <div class="min-w-0">
-                          <div class="font-bold leading-tight">{{ p.nome }}
+                          <div class="font-bold leading-tight"><button type="button" class="nome-ficha" data-ver-pessoa="{{ p.id }}" title="Ver atingimento, receita, remuneração e histórico">{{ p.nome }}</button>
                             {% if p.novo %}<span class="tag tag-ok">novo</span>{% endif %}
                             {% if p.status %}<span class="tag tag-cinza">{{ p.status }}</span>{% endif %}
                             {% if p.sai_em %}<span class="tag tag-erro">sai {{ p.sai_em|date:"d/m" }}</span>{% endif %}
@@ -244,7 +244,7 @@
                 <div class="flex items-start gap-2.5">
                   <span class="avatar" aria-hidden="true">{{ p.iniciais }}</span>
                   <div class="min-w-0 flex-1">
-                    <p class="font-bold leading-tight line-clamp-2 break-words" title="{{ p.nome }}">{{ p.nome }}</p>
+                    <button type="button" class="nome-ficha font-bold leading-tight line-clamp-2 break-words" data-ver-pessoa="{{ p.id }}" title="{{ p.nome }}: ver atingimento, receita, remuneração e histórico">{{ p.nome }}</button>
                     <span class="chip-g g-{{ p.grupo|slugify }} mt-1">{{ p.cargo|default:"sem cargo" }}</span>
                     {% include 'quadro_hc/_meta_pct.html' %}
                   </div>
@@ -445,7 +445,7 @@
         </div>
         <div class="passos" aria-hidden="true">
           <span class="passo" data-passo="1">1 · Quem</span><span class="passo" data-passo="2">2 · O que muda</span>
-          <span class="passo" data-passo="3">3 · Simulação</span><span class="passo" data-passo="4">4 · Confirmar</span>
+          <span class="passo" data-passo="3">3 · Lista</span>
         </div>
       </div>
       <form id="formMov" class="corpo space-y-5" novalidate>
@@ -485,7 +485,7 @@
               <button type="button" class="pilula !py-0.5 !text-[11px]" data-dias="15">+15 dias</button>
               <button type="button" class="pilula !py-0.5 !text-[11px]" data-dias="30">+30 dias</button>
             </div>
-            <p class="text-[11px] t3 mt-1" id="mDataDica">Hoje aplica na hora; data futura agenda (lembrete 2 dias antes).</p></div>
+            <p class="text-[11px] t3 mt-1" id="mDataDica">Nada é gravado agora: você confirma na revisão da lista.</p></div>
           <div><label class="block text-xs font-bold t2 mb-1" for="mObs">Observação</label><textarea id="mObs" name="observacao" maxlength="500" rows="3" class="campo"></textarea></div>
         </div>
         <div id="mSimulacao" hidden class="sim space-y-3" aria-live="polite"></div>
@@ -493,10 +493,59 @@
       <div class="rodape">
         <button type="button" class="bt bt-claro" data-fechar-gaveta>Cancelar</button>
         <button type="button" id="btSimular" class="bt bt-claro" style="border-color:var(--pri);color:var(--pri-esc)"><i class="fas fa-flask"></i>Simular</button>
-        <button type="button" id="btConfirmar" disabled class="bt bt-pri" title="Simule antes de salvar"><i class="fas fa-check"></i>Confirmar</button>
+        <button type="button" id="btConfirmar" disabled class="bt bt-pri"><i class="fas fa-list-check"></i><span>Adicionar à lista</span></button>
       </div>
     </div>
   </div>
+
+  <!-- ficha da pessoa: atingimento, receita, remuneração e histórico -->
+  <div class="hc-gaveta" id="gavetaPessoa" role="dialog" aria-modal="true" aria-labelledby="fTitulo">
+    <div class="fundo" data-fechar-gaveta></div>
+    <div class="painel">
+      <div class="cab flex items-center justify-between gap-3">
+        <div class="min-w-0"><p class="text-[11px] font-bold uppercase tracking-wider text-orange-300">Resultado e histórico</p>
+          <h2 id="fTitulo" class="text-lg font-extrabold truncate">—</h2></div>
+        <button type="button" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 shrink-0" data-fechar-gaveta aria-label="Fechar"><i class="fas fa-xmark"></i></button></div>
+      <div class="corpo" id="fCorpo" aria-live="polite"></div>
+      {% if pode_gerenciar %}<div class="rodape"><button type="button" class="bt bt-pri" id="fMovimentar"><i class="fas fa-people-arrows"></i>Movimentar</button></div>{% endif %}
+    </div>
+  </div>
+
+  {% if pode_gerenciar %}
+  <!-- a lista de movimentações montada na tela: nada é gravado até a conferência, uma por uma -->
+  <div id="listaMov" class="lista-mov" hidden role="region" aria-label="Movimentações na lista">
+    <span class="lm-n" id="lmN">0</span>
+    <p class="min-w-0"><b id="lmTexto"></b><small>Nada foi gravado ainda.</small></p>
+    <div class="flex gap-2">
+      <button type="button" class="bt bt-vidro" id="lmDescartar">Descartar</button>
+      <button type="button" class="bt bt-pri" id="lmRevisar"><i class="fas fa-list-check"></i>Revisar e salvar</button>
+    </div>
+  </div>
+  <div class="hc-gaveta" id="gavetaRevisao" role="dialog" aria-modal="true" aria-labelledby="rvTitulo">
+    <div class="fundo" data-fechar-gaveta></div>
+    <div class="painel">
+      <div class="cab">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0"><p class="text-[11px] font-bold uppercase tracking-widest text-orange-300">Conferir uma a uma</p>
+            <h2 id="rvTitulo" class="text-lg font-extrabold truncate" tabindex="-1">Movimentação</h2></div>
+          <button type="button" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 shrink-0" data-fechar-gaveta aria-label="Fechar"><i class="fas fa-xmark"></i></button>
+        </div>
+        <p class="text-xs text-white/70 mt-1" id="rvPlacar"></p>
+      </div>
+      <div class="corpo space-y-4">
+        <div id="rvSaindo" hidden class="text-sm p-3 rounded-xl tag-alerta">Você está saindo do quadro com movimentações na lista. Confira agora ou <button type="button" class="underline font-bold" id="rvSair">saia e deixe a lista guardada neste navegador</button>.</div>
+        <div id="rvErro" hidden role="alert" class="text-sm p-3 rounded-xl bg-red-50 text-red-800"></div>
+        <div id="rvSim" class="sim space-y-3" aria-live="polite"></div>
+        <div id="rvFila"></div>
+      </div>
+      <div class="rodape">
+        <button type="button" class="bt bt-claro" id="rvRecusar" style="border-color:#FCA5A5;color:#B91C1C"><i class="fas fa-xmark"></i>Recusar</button>
+        <button type="button" class="bt bt-claro" id="rvAlterar"><i class="fas fa-pen"></i>Alterar</button>
+        <button type="button" class="bt bt-pri" id="rvConfirmar" disabled><i class="fas fa-check"></i><span>Confirmar e aplicar</span></button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   <!-- vaga -->
   <div class="hc-gaveta" id="gavetaVaga" role="dialog" aria-modal="true" aria-labelledby="vTitulo">
@@ -593,6 +642,7 @@
   const semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const CSRF = '{{ csrf_token }}';
   const URL_ = {
+    pessoa: id => "{% url 'quadro_hc:pessoa' 0 %}".replace('/0/', `/${id}/`),
     simular: "{% url 'quadro_hc:simular' %}", movimentar: "{% url 'quadro_hc:movimentar' %}",
     observacao: "{% url 'quadro_hc:observacao' %}", vaga: "{% url 'quadro_hc:vaga_abrir' %}",
     carteira: "{% url 'quadro_hc:carteira_salvar' %}",
@@ -616,7 +666,9 @@
     if (!r.ok || j.erro) throw new Error(j.erro || r.statusText);
     return j;
   }
+  let saindo = false;   // saída pedida pela própria tela: a lista já está guardada, não precisa avisar
   function recarregar(aba, msg) {
+    saindo = true;
     try { sessionStorage.setItem('hc-msg', msg || ''); } catch (e) {}
     const u = new URL(location.href); u.searchParams.set('aba', aba); location.href = u.toString();
   }
@@ -867,7 +919,11 @@
     focoAntes = document.activeElement; const g = document.getElementById(id); g.classList.add('aberta'); document.body.style.overflow = 'hidden';
     setTimeout(() => (g.querySelector('.corpo input:not([type=hidden]), .corpo select'))?.focus(), 60);
   }
-  function fecharGavetas() { if (!$('.hc-gaveta.aberta')) return; $$('.hc-gaveta.aberta').forEach(g => g.classList.remove('aberta')); document.body.style.overflow = ''; focoAntes?.focus?.(); }
+  function fecharGavetas() {
+    const aberta = $('.hc-gaveta.aberta'); if (!aberta) return;
+    $$('.hc-gaveta.aberta').forEach(g => g.classList.remove('aberta')); document.body.style.overflow = ''; focoAntes?.focus?.();
+    aoFecharGaveta(aberta.id);
+  }
   $$('[data-fechar-gaveta]').forEach(b => b.addEventListener('click', fecharGavetas));
   $$('.hc-gaveta').forEach(g => g.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
@@ -897,14 +953,14 @@
     if (n.includes('CONSULTOR')) return 'consultor';
     return 'outros';
   }
-  let simulado = null;
   function passos(n) { $$('#gaveta [data-passo]').forEach(p => p.classList.toggle('feito', +p.dataset.passo <= n)); }
   function atualizarPassos() {
     const temPessoa = !!$('#mPessoa').value || $('[data-acao=lembrete]').checked;
     const temMudanca = $$('[data-acao]').some(c => c.checked);
-    passos(simulado ? 3 : temPessoa && temMudanca ? 2 : temPessoa ? 1 : 0);
+    passos(temPessoa && temMudanca ? 2 : temPessoa ? 1 : 0);
+    $('#btConfirmar').disabled = !(temPessoa && temMudanca);
   }
-  function invalidar() { simulado = null; $('#btConfirmar').disabled = true; $('#mSimulacao').hidden = true; atualizarPassos(); }
+  function invalidar() { $('#mSimulacao').hidden = true; atualizarPassos(); }
   function escolherPessoa(id) {
     const p = pessoas[String(id)];
     $('#mPessoa').value = p ? p.id : '';
@@ -931,8 +987,7 @@
   $$('#formMov input, #formMov select, #formMov textarea').forEach(el => el.addEventListener('input', invalidar));
   function dicaData() {
     const fut = $('#mData').value > D.hoje;
-    $('#btConfirmar').innerHTML = fut ? '<i class="fas fa-calendar-check"></i>Confirmar agendamento' : '<i class="fas fa-check"></i>Confirmar e aplicar';
-    $('#mDataDica').textContent = fut ? 'Data futura: fica agendada e o lembrete sobe 2 dias antes.' : 'Hoje (ou data passada): aplica na hora no cadastro.';
+    $('#mDataDica').textContent = fut ? 'Data futura: ao confirmar na lista, fica agendada (lembrete 2 dias antes).' : 'Hoje (ou data passada): ao confirmar na lista, aplica no cadastro.';
   }
   $('#mData').addEventListener('input', dicaData);
   $$('[data-dias]').forEach(b => b.addEventListener('click', () => {
@@ -940,13 +995,70 @@
     $('#mData').value = d.toISOString().slice(0, 10); dicaData(); invalidar();
   }));
 
+  /* ---------- lista de movimentações: monta tudo, confere uma a uma no fim (28/12/2026) ---------- */
+  const GERENCIA = !!$('#listaMov');
+  const CHAVE_LISTA = 'lista-' + D.eu;
+  let lista = [], editando = null, daRevisao = false, atual = null, destino = '', simAtual = 0;
+  const placar = {confirmadas: 0, recusadas: 0};
+  function lerLista() {
+    try { const l = JSON.parse(memo.ler(CHAVE_LISTA) || '[]'); return Array.isArray(l) ? l.filter(x => x && x.k && x.dados) : []; } catch (e) { return []; }
+  }
+  function gravarLista() { memo.gravar(CHAVE_LISTA, JSON.stringify(lista)); desenharLista(); }
+  const outros = k => lista.filter(x => x.k !== k).map(x => x.dados);
+  function desenharLista() {
+    if (!GERENCIA) return;
+    $('#listaMov').hidden = !lista.length;
+    $('#lmN').textContent = lista.length;
+    $('#lmTexto').textContent = lista.length === 1 ? 'movimentação na lista' : 'movimentações na lista';
+    $$('.na-lista').forEach(e => e.remove()); $$('.em-lista').forEach(e => e.classList.remove('em-lista'));
+    lista.forEach(x => $$(`[data-pessoa="${CSS.escape(String(x.dados.colaborador || ''))}"]`).forEach(el => {
+      el.classList.add('em-lista');
+      const tag = document.createElement('button');
+      tag.type = 'button'; tag.className = 'tag tag-info na-lista'; tag.title = x.resumo + ' (ainda não gravado: clique para alterar)';
+      tag.textContent = 'na lista: ' + x.curto;
+      tag.addEventListener('click', () => abrirItem(x.k));
+      el.querySelector('.nome-ficha')?.after(tag);
+    }));
+  }
+  function curto(d) {
+    const p = [];
+    if (d.desligar) p.push('desligar');
+    if (d.novo_setor) p.push('→ ' + (setorNome[String(d.novo_setor)] || 'outra loja'));
+    if (d.novo_cargo) p.push(d.novo_cargo);
+    if (d.novo_nome) p.push('nome');
+    if (d.lembrete) p.push('lembrete');
+    if (d.data > D.hoje) p.push(d.data.slice(8, 10) + '/' + d.data.slice(5, 7));
+    return p.join(' · ');
+  }
+
+  function prepararForm(titulo) {
+    mostrarCampos(); dicaData(); invalidar();
+    $('#gTitulo').textContent = titulo;
+    $('#btConfirmar').querySelector('span').textContent = editando ? 'Salvar alteração' : 'Adicionar à lista';
+    abrirGaveta('gaveta');
+  }
+  function abrirItem(k, preLoja) {
+    const x = lista.find(i => i.k === k); if (!x) return;
+    const d = x.dados; editando = k;
+    $('#formMov').reset(); escolherPessoa(d.colaborador || '');
+    $('#mData').value = d.data || D.hoje; $('#mObs').value = d.observacao || '';
+    const marca = (a, v) => { $(`[data-acao=${a}]`).checked = !!v; };
+    marca('loja', d.novo_setor || preLoja); marca('cargo', d.novo_cargo); marca('nome', d.novo_nome);
+    marca('desligar', d.desligar && !preLoja); marca('lembrete', d.lembrete);
+    if (d.novo_setor || preLoja) $('#mLoja').value = preLoja || d.novo_setor;
+    if (d.novo_cargo) { const tem = D.cargos.includes(d.novo_cargo); $('#mCargo').value = tem ? d.novo_cargo : '__outro'; $('#mCargoOutro').value = tem ? '' : d.novo_cargo; }
+    if (d.novo_nome) $('#mNome').value = d.novo_nome;
+    $('#mLembrete').value = d.lembrete || '';
+    prepararForm(`Alterar: ${pessoas[String(d.colaborador)]?.nome || 'lembrete'}`);
+  }
   function abrirMovimentar(id, preLoja) {
-    $('#formMov').reset(); $('#mData').value = D.hoje; dicaData();
+    const ja = id && lista.find(x => String(x.dados.colaborador) === String(id));
+    if (ja) { abrirItem(ja.k, preLoja); return; }
+    editando = null;
+    $('#formMov').reset(); $('#mData').value = D.hoje;
     escolherPessoa(id || '');
     if (preLoja) { $('[data-acao=loja]').checked = true; $('#mLoja').value = preLoja; }
-    mostrarCampos(); invalidar();
-    $('#gTitulo').textContent = id && pessoas[String(id)] ? `Movimentar ${pessoas[String(id)].nome}` : 'Nova movimentação';
-    abrirGaveta('gaveta');
+    prepararForm(id && pessoas[String(id)] ? `Movimentar ${pessoas[String(id)].nome}` : 'Nova movimentação');
   }
   $$('[data-movimentar]').forEach(b => b.addEventListener('click', () => abrirMovimentar(b.dataset.movimentar)));
   $$('[data-preencher]').forEach(b => b.addEventListener('click', () => abrirMovimentar('', b.dataset.preencher)));
@@ -978,7 +1090,7 @@
             lembrete: marcado('lembrete') ? $('#mLembrete').value : ''};
   }
 
-  function desenharSimulacao(s) {
+  function htmlSimulacao(s) {
     const mud = s.mudancas.map(m => `<div class="comp text-sm"><span class="t3 line-through truncate text-right">${esc(m.antes)}</span>
         <span class="tag tag-info">${esc(m.campo)} <i class="fas fa-arrow-right"></i></span><b class="truncate">${esc(m.depois)}</b></div>`).join('');
     const impacto = s.impacto.map(l => {
@@ -989,30 +1101,153 @@
           return `<div class="g-${g} text-xs mb-1.5"><div class="flex justify-between"><span class="t2">${esc(x.grupo)}</span>
             <span class="tabular font-bold ${d > 0 ? 'delta-mais' : d < 0 ? 'delta-menos' : 't3'}">${x.antes} → ${x.depois}${d ? ` (${d > 0 ? '+' : ''}${d})` : ''}</span></div>
             <div class="barra-hc mt-0.5"><span style="width:${x.depois / max * 100}%"></span></div></div>`; }).join('')}</div>`; }).join('');
-    $('#mSimulacao').innerHTML = `
+    return `
       <div class="flex items-center gap-2"><span class="w-8 h-8 rounded-lg grid place-items-center text-white" style="background:var(--pri)"><i class="fas fa-flask"></i></span>
         <div><p class="text-xs font-bold uppercase tracking-wider" style="color:var(--pri-esc)">Simulação</p>
-        <p class="text-[11px] t2"><i class="fas ${s.agendar ? 'fa-calendar-day' : 'fa-bolt'}"></i> ${esc(s.quando)}</p></div></div>
+        <p class="text-[11px] t2"><i class="fas ${s.agendar ? 'fa-calendar-day' : 'fa-bolt'}"></i> ${s.agendar ? esc(s.quando) : 'Ao confirmar, aplica no cadastro na hora'}</p></div></div>
       <p class="text-sm font-bold">${esc(s.resumo)}</p>
       ${mud ? `<div class="space-y-1.5">${mud}</div>` : ''}
       ${impacto ? `<div class="grid sm:grid-cols-2 gap-2">${impacto}</div>` : ''}
       ${s.avisos.length ? `<ul class="text-xs rounded-xl p-2.5 space-y-1 tag-alerta" style="display:block">${s.avisos.map(a => `<li><i class="fas fa-triangle-exclamation"></i> ${esc(a)}</li>`).join('')}</ul>` : ''}`;
+  }
+  function desenharSimulacao(s) {
+    $('#mSimulacao').innerHTML = htmlSimulacao(s);
     $('#mSimulacao').hidden = false;
     $('#mSimulacao').scrollIntoView({behavior: semMovimento ? 'auto' : 'smooth', block: 'nearest'});
   }
   $('#btSimular').addEventListener('click', async () => {
     const b = $('#btSimular'); b.disabled = true; b.querySelector('i').className = 'fas fa-spinner fa-spin';
-    try { const dados = lerForm(); const s = await api(URL_.simular, dados); simulado = JSON.stringify(dados); desenharSimulacao(s); $('#btConfirmar').disabled = false; passos(3); $('#btConfirmar').focus(); }
+    try { desenharSimulacao(await api(URL_.simular, {...lerForm(), rascunho: outros(editando)})); if (!$('#btConfirmar').disabled) $('#btConfirmar').focus(); }
     catch (e) { toast(e.message, true); invalidar(); }
     finally { b.disabled = false; b.querySelector('i').className = 'fas fa-flask'; }
   });
   $('#btConfirmar').addEventListener('click', async () => {
-    const dados = lerForm();
-    if (!simulado || simulado !== JSON.stringify(dados)) { invalidar(); toast('Algo mudou: simule de novo antes de salvar.', true); return; }
-    const b = $('#btConfirmar'); b.disabled = true; passos(4);
-    try { const r = await api(URL_.movimentar, dados); recarregar(r.situacao === 'AGENDADA' ? 'futuras' : 'quadro', r.msg); }
-    catch (e) { toast(e.message, true); b.disabled = false; }
+    const dados = lerForm(), b = $('#btConfirmar'); b.disabled = true;
+    // O servidor confere se o movimento vale; quem grava é só a confirmação na lista.
+    try {
+      const s = await api(URL_.simular, {...dados, rascunho: outros(editando)});
+      const item = {k: editando || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, dados, resumo: s.resumo, curto: curto(dados)};
+      const i = lista.findIndex(x => x.k === editando);
+      if (i >= 0) lista[i] = item; else lista.push(item);
+      passos(3); gravarLista(); atual = daRevisao ? item.k : atual;
+      toast(i >= 0 ? 'Movimentação alterada na lista' : 'Na lista. Nada foi gravado ainda.');
+      fecharGavetas();
+    } catch (e) { toast(e.message, true); }
+    finally { b.disabled = false; }
   });
+
+  /* ---------- conferência uma a uma ---------- */
+  function textoPlacar() {
+    const p = [];
+    if (placar.confirmadas) p.push(`${placar.confirmadas} confirmada(s)`);
+    if (placar.recusadas) p.push(`${placar.recusadas} recusada(s)`);
+    return p.join(' · ');
+  }
+  function abrirRevisao() {
+    if (!lista.length) return;
+    daRevisao = false; if (!lista.some(x => x.k === atual)) atual = lista[0].k;
+    $('#rvSaindo').hidden = !destino;
+    abrirGaveta('gavetaRevisao'); mostrarItem();
+  }
+  async function mostrarItem() {
+    const x = lista.find(i => i.k === atual), vez = ++simAtual;
+    const n = lista.indexOf(x) + 1;
+    $('#rvTitulo').textContent = lista.length === 1 ? 'Falta 1 movimentação' : `Movimentação ${n} de ${lista.length}`;
+    $('#rvPlacar').textContent = textoPlacar();
+    $('#rvErro').hidden = true;
+    $('#rvConfirmar').disabled = true; $('#rvRecusar').disabled = $('#rvAlterar').disabled = false;
+    $('#rvConfirmar').querySelector('span').textContent = x.dados.data > D.hoje ? 'Confirmar agendamento' : 'Confirmar e aplicar';
+    $('#rvSim').innerHTML = `<p class="text-sm font-bold">${esc(x.resumo)}</p><p class="text-xs t3"><i class="fas fa-spinner fa-spin"></i> Simulando…</p>`;
+    const resto = lista.filter(i => i.k !== atual);
+    $('#rvFila').innerHTML = resto.length ? `<p class="text-xs font-bold t2 mb-1.5">Também na lista</p><div class="space-y-1.5">${resto.map(i =>
+      `<button type="button" class="fila-item" data-fila="${esc(i.k)}">${esc(i.resumo)} <i class="fas fa-chevron-right t3"></i></button>`).join('')}</div>` : '';
+    $$('[data-fila]', $('#rvFila')).forEach(b => b.addEventListener('click', () => { atual = b.dataset.fila; mostrarItem(); }));
+    try {
+      const s = await api(URL_.simular, {...x.dados, rascunho: outros(x.k)});
+      if (vez !== simAtual) return;
+      $('#rvSim').innerHTML = htmlSimulacao(s)
+        + (x.dados.observacao ? `<p class="text-xs t2"><i class="far fa-comment t3"></i> ${esc(x.dados.observacao)}</p>` : '')
+        + (resto.length && s.impacto.length ? '<p class="text-[11px] t3">A conta das lojas já inclui as outras movimentações da lista.</p>' : '');
+      $('#rvConfirmar').disabled = false; $('#rvConfirmar').focus();
+    } catch (e) {
+      if (vez !== simAtual) return;
+      $('#rvSim').innerHTML = `<p class="text-sm font-bold">${esc(x.resumo)}</p>`;
+      erroRevisao(e.message + ' Altere ou recuse esta movimentação.');
+    }
+  }
+  function erroRevisao(msg) { $('#rvErro').textContent = msg; $('#rvErro').hidden = false; }
+  function tirarAtual() {
+    const i = lista.findIndex(x => x.k === atual);
+    lista.splice(i, 1); gravarLista();
+    if (lista.length) { atual = lista[Math.min(i, lista.length - 1)].k; mostrarItem(); return; }
+    fecharGavetas();   // acabou a lista: aoFecharGaveta recarrega o quadro ou segue para onde a pessoa ia
+  }
+  function aoFecharGaveta(id) {
+    if (id === 'gaveta') { editando = null; if (daRevisao) abrirRevisao(); return; }
+    if (id !== 'gavetaRevisao' || daRevisao) return;
+    if (!lista.length && destino) { saindo = true; location.href = destino; return; }
+    destino = '';
+    if (placar.confirmadas) recarregar('quadro', textoPlacar() + (lista.length ? ` · ${lista.length} ainda na lista` : ''));
+    else if (!lista.length && placar.recusadas) toast(textoPlacar());
+    placar.recusadas = 0;
+  }
+  if (GERENCIA) {
+    $('#lmRevisar').addEventListener('click', () => { atual = null; abrirRevisao(); });
+    $('#lmDescartar').addEventListener('click', () => {
+      if (!confirm(`Descartar ${lista.length} movimentação(ões) da lista? Nada foi gravado.`)) return;
+      lista = []; gravarLista(); toast('Lista descartada');
+    });
+    $('#rvConfirmar').addEventListener('click', async () => {
+      const x = lista.find(i => i.k === atual);
+      $$('#gavetaRevisao .rodape button').forEach(b => { b.disabled = true; });
+      try { const r = await api(URL_.movimentar, x.dados); placar.confirmadas++; toast(r.msg); tirarAtual(); }
+      catch (e) { $$('#gavetaRevisao .rodape button').forEach(b => { b.disabled = false; }); erroRevisao(e.message); }
+    });
+    $('#rvRecusar').addEventListener('click', () => { placar.recusadas++; toast('Recusada: nada foi gravado.'); tirarAtual(); });
+    $('#rvAlterar').addEventListener('click', () => { daRevisao = true; fecharGavetas(); abrirItem(atual); });
+    $('#rvSair').addEventListener('click', () => { saindo = true; location.href = destino; });
+    lista = lerLista(); desenharLista();
+    window.addEventListener('storage', e => { if (e.key === 'hc-' + CHAVE_LISTA && !$('#gavetaRevisao.aberta')) { lista = lerLista(); desenharLista(); } });
+    // Saindo por um link do portal: abre a conferência. Fechando a aba: o aviso é o do navegador.
+    window.addEventListener('click', e => {
+      const a = e.target.closest?.('a[href]');
+      if (!a || !lista.length || saindo || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if ((a.target && a.target !== '_self') || a.hasAttribute('download') || !/^https?:$/.test(a.protocol)) return;
+      if (a.id === 'btExportar') { saindo = true; setTimeout(() => { saindo = false; }, 3000); return; }   // baixa o arquivo, não sai
+      if (a.origin === location.origin && a.pathname === location.pathname && a.hash) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      destino = a.href; atual = null; abrirRevisao();
+    }, true);
+    window.addEventListener('beforeunload', e => { if (lista.length && !saindo) { e.preventDefault(); e.returnValue = ''; } });
+  }
+
+  /* ---------- ficha da pessoa (clique no nome) ---------- */
+  let fichaDe = '', vezFicha = 0;
+  async function carregarFicha(mes) {
+    const vez = ++vezFicha, corpo = $('#fCorpo');
+    corpo.setAttribute('aria-busy', 'true');
+    try {
+      const r = await fetch(URL_.pessoa(fichaDe) + (mes ? `?mes=${encodeURIComponent(mes)}` : ''), {credentials: 'same-origin'});
+      const html = await r.text();
+      if (vez !== vezFicha) return;
+      if (!r.ok || !html.includes('data-ficha=')) throw new Error();
+      corpo.innerHTML = html;
+      $$('[data-ficha-mes]', corpo).forEach(b => b.addEventListener('click', () => {
+        $$('[data-ficha-mes]', corpo).forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+        carregarFicha(b.dataset.fichaMes);
+      }));
+    } catch (e) {
+      if (vez === vezFicha) corpo.innerHTML = '<p class="text-sm t2">Não deu para abrir a ficha agora. Feche e tente de novo.</p>';
+    } finally { if (vez === vezFicha) corpo.removeAttribute('aria-busy'); }
+  }
+  $$('[data-ver-pessoa]').forEach(b => b.addEventListener('click', () => {
+    fichaDe = b.dataset.verPessoa;
+    $('#fTitulo').textContent = b.textContent.trim();
+    $('#fCorpo').innerHTML = '<p class="text-sm t2"><i class="fas fa-spinner fa-spin"></i> Buscando os números…</p>';
+    if ($('#fMovimentar')) $('#fMovimentar').hidden = !pessoas[fichaDe];
+    abrirGaveta('gavetaPessoa'); carregarFicha('');
+  }));
+  $('#fMovimentar')?.addEventListener('click', () => { const id = fichaDe; fecharGavetas(); abrirMovimentar(id); });
 
   /* ---------- vagas ---------- */
 

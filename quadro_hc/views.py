@@ -85,7 +85,7 @@ def quadro(request):
         'afastamentos': AjusteHC.AFASTAMENTOS,
         'du_do_mes': dias_uteis_do_mes(hoje.year, hoje.month),
         'metas_do_mes': metas_do_mes,
-        'json_js': {'setores': [{'id': s.id, 'nome': s.name} for s in setores], 'pessoas': pessoas,
+        'json_js': {'eu': request.user.pk, 'setores': [{'id': s.id, 'nome': s.name} for s in setores], 'pessoas': pessoas,
                     'funcoes': [f for f, _r in FUNCOES],
                     'cargos': servicos.cargos_disponiveis(), 'hoje': hoje.isoformat()},
         'aba': request.GET.get('aba') or 'quadro',
@@ -146,8 +146,24 @@ def exportar(request):
 
 @_api
 def simular(request, dados):
-    m = servicos.ler_movimentacao(dict(dados), request.user)
-    return JsonResponse(servicos.simular(m))
+    corpo = dict(dados)
+    lista = servicos.ler_lista(corpo.pop('rascunho', None), request.user)
+    m = servicos.ler_movimentacao(corpo, request.user)
+    return JsonResponse(servicos.simular(m, lista))
+
+
+@login_required
+def pessoa(request, pk):
+    """A ficha que abre ao clicar no nome: atingimento, receita, remuneração e histórico (HTML da gaveta)."""
+    from django.http import HttpResponseForbidden
+
+    from . import pessoa as ficha
+    if not servicos.pode_acessar(request.user):
+        return HttpResponseForbidden('O Quadro de HC é só para quem o SUPERADMIN liberou.')
+    alvo = get_object_or_404(User.objects.select_related('sector'), pk=pk)
+    resposta = render(request, 'quadro_hc/_pessoa.html', ficha.montar(alvo, request.user, request.GET.get('mes') or ''))
+    resposta['Cache-Control'] = 'no-store'
+    return resposta
 
 
 @_api

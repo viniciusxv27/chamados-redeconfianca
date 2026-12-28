@@ -1,0 +1,69 @@
+{% load vendas_tags %}{% comment %}A ficha da pessoa (28/12/2026), carregada na gaveta ao clicar no nome. As regras estão em quadro_hc/pessoa.py.{% endcomment %}
+<div data-ficha="{{ pessoa.pk }}" class="space-y-5">
+  <p class="text-sm t2" data-ficha-sub="{{ nome }}">{{ pessoa.job_title|default:"sem cargo" }} · {{ loja }}{% if pessoa.admission_date %} · desde {{ pessoa.admission_date|date:"d/m/Y" }}{% if dias_de_casa is not None %} ({{ dias_de_casa }} dia{{ dias_de_casa|pluralize }}){% endif %}{% endif %}</p>
+  <h3 class="sr-only">{{ nome }}</h3>
+
+  <section aria-label="Remuneração">
+    <h3 class="fic-tit"><i class="fas fa-wallet"></i>Remuneração (comissão e premiação)</h3>
+    {% if not linhas %}
+    <p class="text-sm t2">Nenhum mês de comissão registrado no portal para esta pessoa.</p>
+    {% elif not ve_remuneracao %}
+    <p class="text-sm t2"><i class="fas fa-lock t3"></i> A remuneração segue a regra do comissionamento e não aparece para o seu perfil.</p>
+    {% elif not ultima %}
+    <p class="text-sm t2">Nenhum mês com valor para mostrar: os meses desta pessoa estão em "Somente atingimentos" ou ainda em rascunho.</p>
+    {% else %}
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div class="fic-num forte"><span>Total recebido</span><b>{{ soma|brl }}</b><small>{% if n_meses == 1 %}{{ desde }}{% else %}{{ n_meses }} meses, desde {{ desde }}{% endif %}</small></div>
+      <div class="fic-num"><span>Último mês</span><b>{{ ultima.valor|brl }}</b><small>{{ ultima.rotulo_mes }}{% if ultima.previa %} · prévia{% endif %}</small></div>
+      <div class="fic-num"><span>Média por mês</span><b>{{ media|brl }}</b><small>dos meses com valor</small></div>
+    </div>
+    {% endif %}
+  </section>
+
+  <section aria-label="Atingimento e receita">
+    <h3 class="fic-tit"><i class="fas fa-bullseye"></i>Atingimento e receita{% if aberto.de_quem %} <span class="t3 font-semibold">({{ aberto.de_quem }})</span>{% endif %}</h3>
+    {% if aberto %}
+    <div class="rolagem-x flex gap-1.5 pb-1 mb-2" role="group" aria-label="Mês">
+      {% for m in meses %}<button type="button" class="pilula" data-ficha-mes="{{ m.chave }}" aria-pressed="{% if m.chave == aberto.chave %}true{% else %}false{% endif %}">{{ m.rotulo }}</button>{% endfor %}
+    </div>
+    {% if aberto.corrente %}<p class="text-xs t2 mb-2">Mês em andamento, pelas vendas lançadas no portal. A cor compara com a meta até hoje.</p>{% endif %}
+    {% if aberto.aviso %}<p class="text-xs mb-2 p-2 rounded-lg tag-alerta">{{ aberto.aviso }}</p>{% endif %}
+    <table class="fic-tab" data-rc-wrapped="1">
+      <thead><tr><th>Pilar</th><th>Atingimento</th><th class="text-right">Receita</th></tr></thead>
+      <tbody>
+        {% for p in aberto.pilares %}
+        <tr><th scope="row">{{ p.rotulo }}</th>
+          <td><div class="flex items-center gap-2"><b class="tabular fic-{{ p.cor }}">{{ p.pct_txt }}</b><span class="fic-barra" aria-hidden="true"><span class="fic-{{ p.cor }}" style="width:{{ p.barra }}%"></span></span></div>
+            {% if aberto.corrente and p.ate is not None %}<small class="t3">{{ p.ate_txt }} da meta até hoje</small>{% endif %}</td>
+          <td class="text-right tabular">{% if p.qtd is not None %}{{ p.qtd }} un.{% elif p.receita is None %}—{% else %}{{ p.receita|brl }}{% endif %}{% if p.excluida %}<br><small class="t3">{{ p.excluida|brl }} excluídos</small>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if aberto.total is not None %}<tfoot><tr><th scope="row" colspan="2">Receita total{% if aberto.corrente %} <small class="t3">(sem a Fixa, que conta por unidade)</small>{% endif %}</th><td class="text-right tabular">{{ aberto.total|brl }}</td></tr></tfoot>{% endif %}
+    </table>
+    {% else %}<p class="text-sm t2">Sem atingimento registrado: não há mês de comissão nem venda com meta neste mês.</p>{% endif %}
+  </section>
+
+  {% if linhas %}
+  <section aria-label="Histórico de comissão">
+    <h3 class="fic-tit"><i class="fas fa-chart-column"></i>Histórico mês a mês</h3>
+    <table class="fic-tab" data-rc-wrapped="1">
+      <thead><tr><th>Mês</th><th>Cargo e loja</th>{% if ve_remuneracao %}<th class="text-right">Remuneração</th>{% endif %}</tr></thead>
+      <tbody>{% for x in linhas %}
+        <tr><th scope="row" class="whitespace-nowrap">{{ x.rotulo_mes }}{% if x.rascunho %} <span class="tag tag-cinza">rascunho</span>{% elif x.previa %} <span class="tag tag-info">prévia</span>{% endif %}</th>
+          <td class="t2">{{ x.cargo_rotulo }} · {{ x.loja_rotulo }}</td>
+          {% if ve_remuneracao %}<td class="text-right tabular font-bold">{% if x.valor is None %}<span class="t3 font-normal">só atingimentos</span>{% else %}{{ x.valor|brl }}{% endif %}</td>{% endif %}</tr>
+      {% endfor %}</tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <section aria-label="Histórico no quadro">
+    <h3 class="fic-tit"><i class="fas fa-clock-rotate-left"></i>Histórico no quadro e no cadastro</h3>
+    {% for a in agendadas %}<p class="text-sm mb-1" style="color:var(--pri-esc)"><i class="fas fa-calendar-day"></i> Agendada para {{ a.data|date:"d/m/Y" }}: {{ a.resumo }}</p>{% endfor %}
+    {% if movimentos %}
+    <ul class="text-sm space-y-1.5 border-l-2 pl-3" style="border-color:var(--borda)">
+      {% for h in movimentos %}<li>{{ h.frase }} <span class="t3 text-xs">· {{ h.quando }}</span></li>{% endfor %}
+    </ul>
+    {% elif not agendadas %}<p class="text-sm t2">Nenhuma mudança de loja, cargo ou nome registrada no portal.</p>{% endif %}
+  </section>
+</div>
