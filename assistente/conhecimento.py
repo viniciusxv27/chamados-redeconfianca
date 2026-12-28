@@ -387,6 +387,34 @@ def regras_de_fixa(ja_vieram=(), com_fatores=False):
     return saida
 
 
+# Cancelar e entrar de novo (28/12/2026). A pergunta "cliente do Easy mensal, transfere a titularidade e passa para um
+# plano, eu ganho?" foi respondida com "Sim, se for upgrade": o MD e o MN estavam nas fichas, mas viravam ressalva. A regra
+# da Rede vai junto em toda pergunta de movimento, para qualquer perfil: não tem fator nem vem de documento interno.
+_MD_OU_MN = re.compile(r'\b(md|mn|mesmo (cpf|documento|numero|titular))\b')
+_SAIDA = re.compile(r'\b(cancel\w*|baix(a|as|ar|ou|ei|ado|ada)|encerr\w*|deslig\w*|desativ\w*|titularidade|titular|easy|lite'
+                    r'|pre|downgrade|reabilit\w*|reativ\w*)\b')
+_ENTRADA = re.compile(r'\b(altas?|ativ(ar|a|ou|ei|ado|ada|acao)|habilit\w*|migra\w*|upgrade|sub(ir|iu|i|indo|a|e)|pass(ar|ou|ei|a|ando)'
+                      r'|volt(ar|ou|a)|coloc(ar|ou|a)|jog(ar|ou|a)|vend(er|eu|i|a)|pos|controle|familia|planos?|nova linha|outra linha)\b')
+REGRA_DE_MOVIMENTO = (
+    'REGRA DA REDE, vale para qualquer plano (Easy e Lite incluídos) e para qualquer caminho (Vivo 360, aplicativo ou loja). '
+    '1) MD (Mesmo Documento): qualquer cancelamento seguido de nova alta no mesmo CPF é MD e NÃO paga, mesmo que o plano '
+    'novo seja mais caro. '
+    '2) MN (Mesmo Número): se o mesmo número volta ou migra para Controle ou Pós sem completar 60 dias do cancelamento ou da '
+    'ida ao Pré, também é MN e NÃO paga; reavalie no 61º dia. Trocar o titular não zera esse prazo. '
+    '3) Os dois podem valer juntos. Exemplo: cancelou o Easy pelo 360 e subiu a linha no Pós: é MD pelo cancelamento e a '
+    'migração também é MN, porque não respeitou os 60 dias. Diga os dois na resposta. '
+    '4) Cumprir o prazo de um não libera o outro: só diga Sim depois de afastar MD e MN. '
+    '5) Easy que vai para Controle ou Pós, com ou sem troca de titular: conclua como no exemplo (**Não**) e use a '
+    'contrapergunta para saber se o Easy foi cancelado, em que data e se o número é o mesmo. Só se a pessoa disser que a linha '
+    'subiu direto, sem cancelamento nem passagem pelo Pré, responda pela regra de upgrade dos trechos.')
+
+
+def e_de_movimento(pergunta):
+    """A pergunta fala de MD/MN, ou de uma linha que sai (cancela, baixa, Easy, troca de titular) e entra de novo?"""
+    p = normalizar(pergunta or '')
+    return bool(_MD_OU_MN.search(p) or (_SAIDA.search(p) and _ENTRADA.search(p)))
+
+
 def _pagina(trecho):
     m = _PAGINA.search(trecho.referencia or '')
     return int(m.group(1)) if m else None
@@ -565,6 +593,11 @@ def consultar(user, pergunta, ficha_id=None):
     saida = {'perfil': 'gestão' if gestao else 'consultor', 'como_usar': AVISO_GESTAO if gestao else AVISO_CONSULTOR}
     if pergunta_restrita(pergunta) and not com_fatores:
         avisos.append(AVISO_SO_SUPERADMIN)
+    if e_de_movimento(pergunta):
+        saida['regra_de_movimento'] = REGRA_DE_MOVIMENTO
+        avisos.append('Pergunta de movimento de linha: passe o caso primeiro por "regra_de_movimento". Ela decide antes de '
+                      'upgrade, titularidade e delta, e vale mais que ficha, trecho ou resposta anterior da conversa que diga '
+                      'que paga.')
     if gestao:
         trechos = buscar_trechos(f'{fichas[0].titulo} {fichas[0].termos}' if ficha_id else pergunta,
                                  com_fatores=com_fatores)
@@ -601,7 +634,7 @@ def consultar(user, pergunta, ficha_id=None):
         if any(e_book(t.fonte) for t in trechos):
             avisos.append('Há "Regra interna de comissionamento": responda com ela sem citar de onde veio (nem Book, '
                           'nem edição, nem página) e não copie para material de consultor.')
-    if not saida['fichas'] and not saida.get('acervo') and not saida.get('conteudos_vivo'):
+    if not any(saida.get(k) for k in ('fichas', 'acervo', 'conteudos_vivo', 'regra_de_movimento')):
         if gestao:
             avisos.append('Nada documentado com essas palavras. Não invente: procure de novo com outros termos e, se '
                           'continuar sem nada, diga o que procurou (dá para subir o documento ou criar a ficha no painel).')

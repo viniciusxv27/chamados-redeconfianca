@@ -172,14 +172,14 @@ AcessoAcervoGestao.objects.create(user=admin, liberado_por=sa)
 t('quem o SUPERADMIN libera vira gestão', con.e_gestao(admin))
 
 print('== consultor ==')
-c0 = con.consultar(cons, 'Quanto tempo esperar no MN mesmo número?')
+c0 = con.consultar(cons, 'O roaming do Travel ainda vende?')   # MN e MD levam a regra da Rede desde 28/12/2026
 t('sem ficha publicada, o consultor não recebe nada e o aviso manda não inventar',
   c0['fichas'] == [] and 'acervo' not in c0 and any('Não invente' in a for a in c0['avisos']), c0)
 t('o consultor nunca recebe o acervo (Book) nem o fator',
   FATOR_SECRETO not in json.dumps(con.consultar(cons, 'MD mesmo documento baixa alta fator Book'), ensure_ascii=False))
 t('o aviso diz que o tema está em revisão, sem entregar título nem conteúdo da ficha',
   c0.get('tema_em_revisao') is True and any('em revisão' in a for a in c0['avisos'])
-  and 'Aguarde 60 dias' not in json.dumps(c0, ensure_ascii=False) and 'Matinal' not in json.dumps(c0, ensure_ascii=False))
+  and 'encerrou novas vendas' not in json.dumps(c0, ensure_ascii=False) and 'Comunicado de' not in json.dumps(c0, ensure_ascii=False))
 t('e manda falar com o gerente, sem completar com conhecimento geral', 'não complete com conhecimento geral' in c0['como_usar'])
 mn = F.objects.get(chave='confiia/mn-mesmo-numero')
 try:
