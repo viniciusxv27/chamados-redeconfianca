@@ -160,10 +160,10 @@ def _pode(user):
         'produtos_importar': pode(user, 'produtos.importar'),
         'parametros': pode(user, 'parametros.gerenciar'),
         'clientes_sincronizar': pode(user, 'clientes.sincronizar'),
-        # Painel Diário: quem o SUPERADMIN liberou, no recorte do cargo (vendas/painel_acesso.py, 17/12/2026).
+        # Painel Diário e Parciais: quem o SUPERADMIN liberou, no recorte do cargo (vendas/painel_acesso.py, 17/12/2026).
         # O resto, só o SUPERADMIN (vendas/permissions.py so_superadmin e views_acessos).
         'painel': _pode_painel(user),
-        'parciais': is_superadmin(user),
+        'parciais': _pode_painel(user),
         'd1': is_superadmin(user),
         'acessos': is_superadmin(user),
         # Bundle (14/12/2026): importar as imagens das campanhas e conferir — só o SUPERADMIN (vendas/views_bundles.py).

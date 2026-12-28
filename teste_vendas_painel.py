@@ -69,7 +69,8 @@ from vendas import indicadores as ind  # noqa: E402
 from vendas import painel as pn  # noqa: E402
 from vendas import parciais as pc  # noqa: E402
 from vendas.indicadores import Calendario, Recorte  # noqa: E402
-from vendas.models import AcessoVendas, Venda, VendaProduto, VendaServico  # noqa: E402
+from django.core.cache import cache  # noqa: E402
+from vendas.models import AcessoVendas, LiberacaoPainel, Venda, VendaProduto, VendaServico  # noqa: E402
 
 User = get_user_model()
 ok = fail = 0
@@ -144,13 +145,17 @@ t('sobram 14 dias úteis contando o dia', cal.restantes_com_hoje == 14, cal.rest
 print('Acesso')
 t('sem /vendas não abre o Painel', cf.get('/vendas/painel/').status_code in (302, 403))
 t('sem /vendas não abre as Parciais', cf.get('/vendas/parciais/').status_code in (302, 403))
-for u in ('/vendas/painel/', '/vendas/painel/resultados/', '/vendas/parciais/', '/vendas/parciais/vendedor/'):
+TELAS_PAINEL = ('/vendas/painel/', '/vendas/painel/resultados/', '/vendas/parciais/', '/vendas/parciais/vendedor/')
+t('28/12/2026: liberado para todos, quem vê o módulo abre as duas', all(cv.get(u).status_code == 200 for u in TELAS_PAINEL))
+LiberacaoPainel.objects.create(pk=1, cargos=[])   # o SUPERADMIN tirou de todos
+cache.clear()
+for u in TELAS_PAINEL:
     r = cv.get(u)
-    t(f'quem só vê o módulo não abre {u} (volta para /vendas/)', r.status_code == 302 and r['Location'] == '/vendas/', r.status_code)
+    t(f'tirado de todos: quem só vê o módulo não abre {u} (volta para /vendas/)', r.status_code == 302 and r['Location'] == '/vendas/', r.status_code)
 r = cv.get('/vendas/painel/', follow=True)
-t('e vê o aviso de que é só do SUPERADMIN', 'só o SUPERADMIN' in r.content.decode())
+t('e vê o aviso de que não está liberado', 'não estão liberados para o seu usuário' in r.content.decode())
 r = cv.get('/vendas/parciais/', HTTP_X_PAINEL_PARCIAL='1')
-t('atualização automática sem SUPERADMIN dá 403 em JSON', r.status_code == 403 and r.json()['ok'] is False)
+t('atualização automática sem liberação dá 403 em JSON', r.status_code == 403 and r.json()['ok'] is False)
 t('SUPERADMIN abre o Painel', ca.get('/vendas/painel/').status_code == 200)
 t('SUPERADMIN abre as Parciais', ca.get('/vendas/parciais/').status_code == 200)
 r = ca.get('/vendas/')

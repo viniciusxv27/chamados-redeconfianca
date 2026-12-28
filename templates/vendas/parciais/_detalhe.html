@@ -1,7 +1,7 @@
 <div class="gerentes-detalhe">
 <section class="hero-card u-pagehead"><div class="pcx-hero">
-  <div class="pcx-hero-volta"><a href="{{ tela.voltar }}" class="btn btn-sm gd-back" aria-label="Voltar"><i class="fas fa-chevron-left"></i></a>
-    <div class="pcx-hero-tit"><h1 class="u-pagehead-title">{{ tela.nome }}</h1><p class="u-pagehead-sub">{% if tela.sub %}{{ tela.sub }} · {% endif %}{{ ref|date:'d/m/Y' }}</p></div></div>
+  <div class="pcx-hero-volta">{% if tela.voltar %}<a href="{{ tela.voltar }}" class="btn btn-sm gd-back" aria-label="Voltar"><i class="fas fa-chevron-left"></i></a>{% endif %}
+    <div class="pcx-hero-tit"><h1 class="u-pagehead-title">{{ tela.nome }}{% if not tela.voltar %}{% include 'vendas/parciais/_paginas.html' %}{% endif %}</h1><p class="u-pagehead-sub">{% if tela.sub %}{{ tela.sub }} · {% endif %}{{ ref|date:'d/m/Y' }}</p></div></div>
   <div class="pcx-hero-dir">
     {% if tela.periodo %}<form class="pcx-periodo" method="get"><input type="hidden" name="l" value="{{ tela.periodo.l }}"><input type="hidden" name="data" value="{{ ref|date:'Y-m-d' }}"><input type="hidden" name="escopo" value="{{ escopo }}">
       <label><span>De</span><input class="form-control" type="date" name="de" value="{{ tela.periodo.de|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label><label><span>Até</span><input class="form-control" type="date" name="ate" value="{{ tela.periodo.ate|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"></label><button class="btn btn-sm btn-light" type="submit">Aplicar</button></form>{% else %}<form class="pcx-periodo" method="get"><input type="hidden" name="{{ tela.chave.0 }}" value="{{ tela.chave.1 }}"><input type="hidden" name="escopo" value="{{ escopo }}">

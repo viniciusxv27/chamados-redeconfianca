@@ -1,4 +1,6 @@
-"""Painel Diário (/vendas/painel/) e Parciais (/vendas/parciais/): D0, a rede inteira — por enquanto só o SUPERADMIN.
+"""Painel Diário (/vendas/painel/) e Parciais (/vendas/parciais/): D0, no recorte do cargo de quem olha.
+
+Quem entra e o que vê está em ``painel_acesso`` (28/12/2026: as duas liberadas para todos os que entram em Vendas).
 
 ``resultado`` (/vendas/resultado/) é de todo mundo que tem Vendas, mas cada um só vê o que é seu: o CN o dele,
 o gerente a loja, o coordenador a carteira (ver ``meu_resultado``).
@@ -25,20 +27,20 @@ from . import painel_acesso as pa
 from . import parciais as pc
 from . import parciais_tela as pt
 from .indicadores import PILARES, Recorte, lojas, pessoas
-from .permissions import exige, is_superadmin, so_superadmin
+from .permissions import exige, is_superadmin
 from .projecao_comissao import mes_tem_projecao
 
 
 # Uma linha em português simples para quem abre a tela (13/12/2026).
 AJUDA_PARCIAIS = {
-    'resultados': 'Quanto a rede vendeu hoje e no mês, pilar por pilar, comparado com a meta.',
+    'resultados': 'Quanto foi vendido hoje e no mês, pilar por pilar, comparado com a meta.',
     'banda-larga': 'As altas de internet (fibra) do dia e do mês.',
     'meta-dia': 'A meta de hoje, o que já foi vendido e o que falta.',
     'regressiva': 'O que falta para a meta do mês: meta do mês menos o real até a data.',
     'ranking': 'Quem está vendendo mais no período, por loja e por consultor.',
     'ppl': 'Acompanhamento do PPL (aparece quando a planilha for carregada).',
     'campeonato': 'Cada pilar que a loja bateu a meta do dia vira um gol ⚽.',
-    'metas': 'As metas do mês de cada loja (e as lojas foco).',
+    'metas': 'A meta do mês, o realizado e o que falta em cada pilar.',
     'vendedor': 'O resultado de cada vendedor, com o detalhe ao clicar.',
     'coordenador': 'O resultado de cada coordenação.',
     'gerentes': 'O resultado das lojas de cada gerente.',
@@ -269,15 +271,18 @@ def _recorte_escopo(escopo):
 
 
 @login_required
-@so_superadmin
+@pa.exige_painel
 def parciais(request, pagina='indicadores'):
-    if pagina != 'indicadores' and pagina not in pc.PAGINA_FN:
+    # 28/12/2026: liberada para todos; o recorte é o do cargo (painel_acesso) e nada da URL sai dele.
+    paginas = pa.paginas_das_parciais(request.user, pc.PAGINAS)
+    if pagina not in [p[0] for p in paginas]:
         raise Http404
     ref, hoje = _ref(request)
-    escopo = request.GET.get('escopo', 'rede')
-    rec = _recorte_escopo(escopo)
-    if rec.vazio:
-        escopo = 'rede'
+    papel, base = pa.escopo(request.user)
+    da_rede = papel == pa.REDE
+    minhas = lojas() if da_rede else base.lojas()
+    rec, valeu = pa.recorte_das_parciais(request.user, _recorte_escopo(request.GET.get('escopo', 'rede')))
+    escopo = request.GET['escopo'] if valeu else 'rede'
     pilar = request.GET.get('pilar', '')
     pilar = pilar if pilar in dict(PILARES) else ''
     params = request.GET.dict()
@@ -285,19 +290,33 @@ def parciais(request, pagina='indicadores'):
     aba = aba if aba in pc.ABA_FN else 'resultados'
     if 'aba' in params:
         params['aba'] = aba
-    ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje)
+    if not da_rede:
+        params.pop('c', None)
+        if params.get('l') not in minhas:
+            params.pop('l', None)
+        if escopo == 'rede':
+            params.pop('escopo', None)
+    if papel == pa.CN:
+        params.pop('vendedor', None)
+        if pagina == 'vendedor':
+            params['id'] = str(base.cn)
+    foco = papel != pa.CN and len(minhas) > 1   # PDV Foco compara lojas
+    if not foco and params.get('ver') == 'foco':
+        params.pop('ver')
+    ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje, base=base, foco=foco)
     # 28/12/2026: o filtro por vendedor, dentro do escopo. O PDV Foco é uma lista de lojas: lá ele não se aplica.
     com_vendedor = pagina == 'indicadores' or (pagina == 'metas' and params.get('ver') != 'foco')
     vendedor = _int(params.pop('vendedor', ''))
-    op_vend = [(u, f'{n} · {l}') for u, n, l in ctx.membros('cn')] if com_vendedor else []
+    op_vend = [(u, f'{n} · {l}') for u, n, l in ctx.membros('cn')] if com_vendedor and papel != pa.CN else []
     if vendedor in dict(op_vend):
         params['vendedor'] = str(vendedor)
-        rec = Recorte(cn=vendedor)
-        ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje)
+        # CN de outra loja que vendeu aqui: só o que ele vendeu nas lojas de quem olha (como no Painel)
+        rec = Recorte(cn=vendedor, grupo=() if da_rede else tuple(rec.lojas()))
+        ctx = pc.PCtx(ref, rec, pilar=pilar, params=params, hoje=hoje, base=base, foco=foco)
     else:
         vendedor = 0
     # A janela da loja clicada: os consultores dela no pilar (22/12/2026).
-    if request.GET.get('cns') in lojas() and pilar:
+    if request.GET.get('cns') in minhas and pilar and papel != pa.CN:
         loja = request.GET['cns']
         return render(request, 'vendas/parciais/_consultores.html',
                       {'c': pt.consultores(pc.PCtx(ref, Recorte(loja=loja), pilar=pilar, params=params, hoje=hoje), loja, pilar)})
@@ -313,7 +332,7 @@ def parciais(request, pagina='indicadores'):
             c.setdefault('valor', params.get(c['nome'], ''))
         return blocos, extras
     L = lojas()
-    G = ind.gerentes()
+    G = ind.gerentes() if da_rede else {}
 
     def link(**muda):
         q = {k: v for k, v in params.items() if k not in muda}
@@ -325,18 +344,19 @@ def parciais(request, pagina='indicadores'):
         return link(aba=k, **(dict.fromkeys(('ver', 'pilar', 'loja'), '') if sai else {}))
     return _responder(request, 'vendas/parciais.html', 'vendas/painel/_conteudo_parciais.html', {
         'descricao': AJUDA_PARCIAIS.get(aba if pagina == 'indicadores' else pagina, ''),
-        'aba': 'parciais', 'pagina': pagina, 'paginas': pc.PAGINAS, 'ref': ref,
+        'aba': 'parciais', 'pagina': pagina, 'paginas': paginas, 'ref': ref,
         'blocos': SimpleLazyObject(lambda: montar()[0]), 'extras': SimpleLazyObject(lambda: montar()[1]),
         'tela': SimpleLazyObject(lambda: pt.tela(pagina, aba, ctx)), 'busca': params.get('q', ''),
-        'paginas_nav': [{'slug': s_, 'rot': r_, 'ic': i_, 'sub': pc.SUB_PAGINA.get(s_, '')} for s_, r_, i_ in pc.PAGINAS],
+        'paginas_nav': [{'slug': s_, 'rot': r_, 'ic': i_, 'sub': 'Acumulado do mês' if s_ == 'metas' and not foco else pc.SUB_PAGINA.get(s_, '')} for s_, r_, i_ in paginas],
         'titulo_pc': dict((s_, r_) for s_, r_, _i in pc.PAGINAS).get(pagina, 'Parciais'),
         'icone_pc': dict((s_, i_) for s_, _r, i_ in pc.PAGINAS).get(pagina, 'fa-stopwatch'),
         'hoje': hoje, 'escopo': escopo, 'recorte': rec.rotulo(), 'escopo_nome': 'Rede' if rec.vazio else rec.rotulo(), 'pilar': pilar,
         'vendedor': vendedor, 'op_vend': op_vend, 'op_pilar': PILARES,
         'abas': [{'k': k, 'rot': r, 'ativo': k == aba, 'href': link_aba(k)} for k, r in pc.ABAS] if pagina == 'indicadores' else [],
         'aba_atual': aba,
-        'op_coord': [(f'c:{c}', c) for c in ind.coordenacoes()],
+        'da_rede': da_rede, 'foco': foco, 'todo': 'Rede' if da_rede else base.rotulo(),   # o nome do recorte inteiro da pessoa
+        'op_coord': [(f'c:{c}', c) for c in ind.coordenacoes()] if da_rede else [],
         'op_ger': sorted(((f'g:{u}', g['nome']) for u, g in G.items()), key=lambda x: x[1]),
-        'op_loja': sorted(((f'l:{k}', x['nome']) for k, x in L.items()), key=lambda x: x[1]),
+        'op_loja': sorted(((f'l:{k}', L[k]['nome']) for k in minhas), key=lambda x: x[1]) if len(minhas) > 1 and papel != pa.CN else [],
         'mostra_pilar': pagina == 'indicadores' and aba == 'ranking',
     })

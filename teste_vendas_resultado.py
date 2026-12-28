@@ -199,7 +199,7 @@ h = cli(coord).get(f'/vendas/resultado/?cn={dora.pk}&loja={K3}').content.decode(
 t('coordenador pedindo loja de fora continua na carteira', 'DORA GAMA' not in h and 'ZZ GAMA' not in h)
 r = cli(sem).get('/vendas/resultado/')
 t('sem Vendas liberado não abre', r.status_code == 302, r.status_code)
-t('Painel Diário segue só do SUPERADMIN', cli(ger).get('/vendas/painel/').status_code == 302)
+t('Painel Diário aberto para o gerente, na loja dele (28/12/2026)', cli(ger).get('/vendas/painel/').context['recorte'] == 'ZZ ALFA')
 t('valores estranhos na URL não quebram', all(cli(adm).get(u).status_code == 200 for u in (
     '/vendas/resultado/?cn=abc&loja=x&pilar=y&data=lixo', '/vendas/resultado/?data=2030-01-01', '/vendas/resultado/?data=2026-01-10')))
 vistas = [cli(u).get(x).content.decode() for u in (ana, ger, coord, adm) for x in ('/vendas/resultado/',)]

@@ -8,8 +8,7 @@ Quem entra é conferido aqui, com a regra da web:
 
 - ``meu-resultado/`` e ``resultado/``: ``@exige('modulo.ver')`` — e o recorte sai do servidor
   (``vendas.meu_resultado.escopo``): CN o dele, gerente a loja, coordenador a carteira, SUPERADMIN a rede.
-- ``parciais/``: ``@so_superadmin`` (desde 13/12/2026).
-- ``painel/`` (17/12/2026): quem o SUPERADMIN liberou (``vendas.painel_acesso``), no recorte do cargo da pessoa;
+- ``painel/`` e ``parciais/`` (28/12/2026: liberados para todos os que entram em Vendas): quem o SUPERADMIN liberou (``vendas.painel_acesso``), no recorte do cargo da pessoa;
   Conferência D-1 e Consultar Vendas continuam só do SUPERADMIN (a view da web dá 404).
 - ``pdf/`` (15/12/2026): o "Exportar PDF" das três telas — o servidor monta o A4 deitado (``vendas.painel_pdf``) com
   os mesmos filtros e devolve um link assinado de 5 minutos; o mesmo gate de cada tela, conferido de novo ao baixar.
@@ -36,7 +35,7 @@ from .vendas import AUTH, PERM, _pedido_web
 
 SEM_ACESSO = 'Esta parte de Vendas não está liberada para o seu usuário.'
 SO_SUPERADMIN = 'Por enquanto, só o SUPERADMIN abre esta parte de Vendas.'
-SEM_PAINEL = 'O Painel Diário ainda não está liberado para o seu usuário.'
+SEM_PAINEL = 'O Painel Diário e as Parciais não estão liberados para o seu usuário.'
 
 
 def pode_painel(user):
@@ -234,20 +233,24 @@ def painel(request, pagina='home'):
     })
 
 
-@rota(['GET'], superadmin=True)
+@rota(['GET'], painel=True)
 def parciais(request, pagina='indicadores'):
-    """/vendas/parciais/[<pagina>/] — GET ?data=&escopo=(rede|c:…|g:…|l:…)&pilar=&aba= (e os extras da página)."""
+    """/vendas/parciais/[<pagina>/] — GET ?data=&escopo=(rede|c:…|g:…|l:…)&pilar=&aba= (e os extras da página).
+
+    O recorte é o do cargo da pessoa: o que vier de fora dele no endereço não vale."""
     from vendas import parciais as pc
     from vendas import views_painel
     if pagina != 'indicadores' and pagina not in pc.PAGINA_FN:
         raise Http404
     c = contexto_da_tela(views_painel.parciais, _pedido_web(request, **_do_get(request)), pagina)
+    # quem não vê a rede: o nome do recorte dele no lugar do "Rede toda" do botão de filtros do app
+    op_loja = c['op_loja'] if c['da_rede'] else [('rede', c['todo']), *c['op_loja']]
     return Response({
         'pagina': c['pagina'], 'descricao': c['descricao'], 'recorte': c['recorte'], 'data': c['ref'].isoformat(),
         'hoje': c['hoje'].isoformat(), 'paginas': _paginas(c['paginas']),
         'abas': [{'valor': a['k'], 'rotulo': a['rot'], 'ativo': a['ativo']} for a in c['abas']], 'aba': c['aba_atual'],
         'filtro': {'escopo': c['escopo'], 'pilar': c['pilar']}, 'mostra_pilar': c['mostra_pilar'],
-        'opcoes': {'coord': _opcoes(c['op_coord']), 'gerente': _opcoes(c['op_ger']), 'loja': _opcoes(c['op_loja']),
+        'opcoes': {'coord': _opcoes(c['op_coord']), 'gerente': _opcoes(c['op_ger']), 'loja': _opcoes(op_loja),
                    'pilar': _opcoes(c['op_pilar'])},
         'extras': _extras(c['extras']),
         'blocos': blocos_json(request, c['blocos']),
@@ -265,14 +268,11 @@ def _paginas(paginas):
 
 # ── Exportar PDF (o mesmo ?formato=pdf da web) ────────────────────────────────
 
-TELAS_PDF = {'resultado': ('resultado', False), 'painel': ('painel', True), 'parciais': ('parciais', True)}
+TELAS_PDF = {'resultado': 'resultado', 'painel': 'painel', 'parciais': 'parciais'}   # a view da web de cada tela
 
 
 def _pode_pdf(user, tela):
-    _nome, so_super = TELAS_PDF[tela]
-    if tela == 'painel':
-        return pode_painel(user)
-    return is_superadmin(user) if so_super else pode(user, 'modulo.ver')
+    return pode(user, 'modulo.ver') if tela == 'resultado' else pode_painel(user)
 
 
 @rota(['GET'])
@@ -283,7 +283,7 @@ def pdf(request):
     if tela not in TELAS_PDF:
         return Response({'erro': 'Tela inválida.'}, status=status.HTTP_400_BAD_REQUEST)
     if not _pode_pdf(request.user, tela):
-        erro = SEM_PAINEL if tela == 'painel' else (SO_SUPERADMIN if TELAS_PDF[tela][1] else SEM_ACESSO)
+        erro = SEM_ACESSO if tela == 'resultado' else SEM_PAINEL
         return Response({'erro': erro}, status=status.HTTP_403_FORBIDDEN)
     pagina = re.sub(r'[^a-z0-9-]', '', request.query_params.get('pagina') or '')[:40]
     filtros = {k: v for k, v in request.query_params.items() if k not in ('tela', 'pagina', 'formato') and v}
@@ -310,7 +310,7 @@ def _pdf_da_tela(user, obj_id):
         raise PermissionDenied
     req = RequestFactory().get(f'/vendas/{tela}/', {**filtros, 'formato': 'pdf'})
     req.user = user
-    view = inspect.unwrap(getattr(views_painel, TELAS_PDF[tela][0]))
+    view = inspect.unwrap(getattr(views_painel, TELAS_PDF[tela]))
     if tela == 'resultado':
         resposta = view(req)
     elif tela == 'painel':

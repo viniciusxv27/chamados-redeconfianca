@@ -486,6 +486,8 @@
 .pcx-troca-lista { position:absolute; z-index:40; top:38px; right:-20px; width:min(290px,78vw); padding:8px; border-radius:16px; background:#fff; color:#221d33;
   box-shadow:0 20px 50px rgba(26,16,55,.3); animation:pcx-abre .2s cubic-bezier(.22,1,.36,1); }
 @media (min-width:640px) { .pcx-troca-lista { right:auto; left:0; } }
+/* na parcial do consultor o nome é curto ou longo: no celular a lista abre alinhada ao bloco, sem sair da tela */
+@media (max-width:639.98px) { .pcx-hero-volta { position:relative; } .pcx-hero-volta .pcx-troca { position:static; } .pcx-hero-volta .pcx-troca-lista { right:auto; left:0; top:calc(100% + 8px); } }
 @keyframes pcx-abre { from { opacity:0; transform:translateY(-8px) scale(.97); } }
 .pcx-troca-lista a { display:flex; align-items:center; gap:11px; padding:9px 10px; border-radius:11px; letter-spacing:0; transition:background .15s; }
 .pcx-troca-lista a:hover { background:#f6f1fd; }

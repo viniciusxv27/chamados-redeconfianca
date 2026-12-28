@@ -6,7 +6,7 @@ interatividades"; "quando estiver liberado para os outros usuários, inclusive p
 verem, e deve conseguir ser visto hierarquicamente, de acordo com o cargo: Consultor, Gerente, Coordenador e Outros";
 "em /vendas/painel/bsc/ use os troféus em anexo".
 
-Cobre: sem liberação só o SUPERADMIN entra; liberar por cargo e para todos em /vendas/acessos/ (com histórico);
+Cobre: tirado de todos, só o SUPERADMIN entra; liberar por cargo e para todos em /vendas/acessos/ (com histórico);
 liberação própria da pessoa; acesso suspenso barra; o recorte de cada cargo e a URL que não o alarga; Conferência D-1 e
 Consultar Vendas (CPF) só do SUPERADMIN, nem pelo atalho do Início; todas as páginas abrem para cada cargo; o menu; o
 app (gate e resumo); o semáforo novo; os troféus no pódio e na tabela. Banco descartável; nada sai.
@@ -158,7 +158,8 @@ def abre(u, url='/vendas/painel/', **kw):
     return cli(u).get(url, kw)
 
 
-print('\n== Sem liberação: só o SUPERADMIN ==')
+print('\n== Tirado de todos: só o SUPERADMIN ==')   # 28/12/2026: sem nada gravado, vale para todos (teste_vendas_parciais_cargos.py)
+LiberacaoPainel.objects.create(pk=1, cargos=[])
 r = abre(ana)
 t('consultor sem liberação volta para /vendas/', r.status_code == 302, r.status_code)
 limpar()
@@ -202,7 +203,7 @@ html = r.content.decode()
 t('subtítulo diz o que ele vê', 'Você vê: <b>ANA ALFA</b>' in html)
 doca = cli(ana).get('/vendas/').content.decode()
 doca = doca[doca.index('vd-doca'):]   # 28/12/2026: no menu lateral, Vendas é um botão só; as partes ficam dentro do módulo
-t('navegação do consultor com o Painel, sem Parciais', 'href="/vendas/painel/"' in doca and 'vendas/parciais/' not in doca)
+t('navegação do consultor com o Painel e as Parciais', 'href="/vendas/painel/"' in doca and 'href="/vendas/parciais/"' in doca)
 limpar()
 t('gerente ainda não (só Consultor liberado)', cli(ger).get('/vendas/painel/').status_code == 302)
 
@@ -230,6 +231,9 @@ t('coordenador: loja de fora não vale', abre(coord, loja=K3).context['recorte']
 r = abre(coord_sem)
 t('coordenador sem carteira: volta com o aviso', r.status_code == 302)
 
+t('escritório que não entra em Vendas: não abre pela liberação por cargo', abre(fin).status_code == 302)
+AcessoVendas.objects.create(user=fin, permissoes=['modulo.ver'])
+AcessoVendas.objects.create(user=aux, permissoes=['modulo.ver'])
 r = abre(fin)
 t('outros do escritório: a rede', r.status_code == 200 and r.context['papel'] == 'rede' and r.context['recorte'] == 'REDE')
 r = abre(aux)
@@ -291,7 +295,7 @@ r = app(ger).get('/api/mobile/v1/m/vendas/painel/conferencia/')
 t('app: página com CPF não abre para o gerente', r.status_code == 404, r.status_code)
 limpar()
 pode = app(ger).get('/api/mobile/v1/m/vendas/').json().get('pode', {})
-t('app: resumo diz painel sim, parciais não', pode.get('painel') is True and pode.get('parciais') is False, pode)
+t('app: resumo diz painel sim, parciais sim', pode.get('painel') is True and pode.get('parciais') is True, pode)
 
 print('\n== Card de Serviços: projeção, meta, falta e barra ==')
 cal = ind.Calendario(HOJE)

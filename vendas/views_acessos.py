@@ -47,9 +47,11 @@ def _rotulos_cargo(cargos):
 
 
 def _salvar_painel(request):
-    """O Painel Diário por cargo: os marcados, todos de uma vez ou ninguém (17/12/2026)."""
+    """O Painel Diário e as Parciais por cargo: os marcados, todos de uma vez ou ninguém (17/12/2026)."""
     p = request.POST
-    lib, _ = LiberacaoPainel.objects.get_or_create(pk=1)
+    lib, nova = LiberacaoPainel.objects.get_or_create(pk=1)
+    if nova:   # nada gravado = liberado para todos (28/12/2026)
+        lib.cargos = list(pa.CHAVES_CARGO)
     antes = _rotulos_cargo(lib.cargos or [])
     if p.get('todos'):
         cargos = list(pa.CHAVES_CARGO)
@@ -60,14 +62,14 @@ def _salvar_painel(request):
     lib.cargos, lib.concedido_por = cargos, request.user
     lib.save()
     cache.delete(pa.CHAVE_LIBERADOS)
-    slv.registrar_alteracoes('ACESSO', lib, [('cargos', 'Painel Diário', antes, _rotulos_cargo(cargos))], request.user,
+    slv.registrar_alteracoes('ACESSO', lib, [('cargos', 'Painel Diário e Parciais', antes, _rotulos_cargo(cargos))], request.user,
                              rotulo='Painel Diário')
     if not cargos:
-        messages.success(request, 'O Painel Diário voltou a ser só do SUPERADMIN (e de quem tem a liberação própria).')
+        messages.success(request, 'O Painel Diário e as Parciais voltaram a ser só do SUPERADMIN (e de quem tem a liberação própria).')
     elif len(cargos) == len(pa.CHAVES_CARGO):
-        messages.success(request, 'Painel Diário liberado para todos. Cada um vê o recorte do seu cargo.')
+        messages.success(request, 'Painel Diário e Parciais liberados para todos. Cada um vê o recorte do seu cargo.')
     else:
-        messages.success(request, f'Painel Diário liberado para: {_rotulos_cargo(cargos)}.')
+        messages.success(request, f'Painel Diário e Parciais liberados para: {_rotulos_cargo(cargos)}.')
 
 
 @login_required
@@ -135,7 +137,7 @@ def acessos(request):
     from users.models import Sector
     lib = LiberacaoLojas.objects.select_related('concedido_por').filter(pk=1).first()
     lib_painel = LiberacaoPainel.objects.select_related('concedido_por').filter(pk=1).first()
-    cargos_painel = set(lib_painel.cargos or []) if lib_painel else set()
+    cargos_painel = set(lib_painel.cargos or []) if lib_painel else set(pa.CHAVES_CARGO)   # nada gravado = todos
     das_lojas = chaves_das_lojas()
     lojas = {s.pk for s in Sector.objects.all() if e_loja(s)}
     pessoas, contagem = [], {'todos': 0, 'com': 0, 'sem': 0, 'super': 0}
@@ -165,7 +167,7 @@ def acessos(request):
         'funcoes': FUNCOES,
         'liberacao': lib if lib and lib.ativo else None,
         'painel_cargos': [{'k': k, 'rot': r, 'desc': d, 'on': k in cargos_painel} for k, r, d in pa.CARGOS],
-        'painel_lib': lib_painel if cargos_painel else None,
+        'painel_lib': lib_painel if cargos_painel else None, 'painel_on': bool(cargos_painel),
         'painel_todos': cargos_painel >= set(pa.CHAVES_CARGO),
         'chaves_lojas': das_lojas or PADRAO_LOJAS,
         'n_pessoas_lojas': n_lojas, 'n_lojas': len(lojas_com_gente),

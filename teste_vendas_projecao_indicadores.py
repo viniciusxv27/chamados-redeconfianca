@@ -266,7 +266,8 @@ h = corpo(ana)
 menu = h[h.find('id="sidebar"'):h.find('rc-favoritos-dados')]
 t('Vendas é um link só para /vendas/', 'href="/vendas/" data-rota="/vendas/"' in menu and 'vendas-menu' not in menu)
 t('nenhuma parte de Vendas solta no menu', not re.findall(r'href="/vendas/[a-z]', menu), re.findall(r'href="/vendas/[a-z][^"]*', menu))
-t('quem não pode abrir Acessos nem Parciais não recebe esses endereços', '/vendas/acessos/' not in menu and '/vendas/parciais/' not in menu)
+t('quem não pode abrir Acessos nem a Auditoria D-1 não recebe esses endereços', '/vendas/acessos/' not in menu and '/vendas/d1/' not in menu)
+t('Parciais liberadas para todos (28/12/2026)', '/vendas/parciais/' in menu)
 h = corpo(adm)
 menu = h[h.find('id="sidebar"'):h.find('rc-favoritos-dados')]
 t('favorito antigo (Painel, Lançar venda) cai no botão', '/vendas/painel/' in menu and '/vendas/nova/' in menu)

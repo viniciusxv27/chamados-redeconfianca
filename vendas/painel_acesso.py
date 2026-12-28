@@ -1,10 +1,14 @@
-"""Quem abre o Painel Diário (/vendas/painel/) e o que cada um enxerga (17/12/2026).
+"""Quem abre o Painel Diário (/vendas/painel/) e as Parciais (/vendas/parciais/), e o que cada um enxerga (17/12/2026).
 
 Pedido: "quando estiver liberado para os outros usuários, inclusive permita o SUPERADMIN liberar todos para verem, e
 deve conseguir ser visto hierarquicamente, de acordo com o cargo da pessoa: Consultor, Gerente, Coordenador e Outros".
 
+28/12/2026, "Pode Liberar 'Painel Diario' e 'Parciais' para todos": as duas telas seguem esta mesma regra e, enquanto o
+SUPERADMIN não gravar outra coisa em /vendas/acessos/, os quatro cargos já entram.
+
 - O SUPERADMIN vê tudo, sempre.
-- Ele libera por cargo (``LiberacaoPainel``, o quadro "Painel Diário" em /vendas/acessos/; as quatro = todo mundo) ou
+- A liberação por cargo vale para quem entra em Vendas (``modulo.ver``); as outras pessoas do escritório, só uma a uma.
+- Ele libera por cargo (``LiberacaoPainel``, o quadro "Painel Diário e Parciais" em /vendas/acessos/; as quatro = todo mundo) ou
   pessoa por pessoa (função ``painel.ver`` do ``AcessoVendas``). Acesso suspenso em Vendas barra as duas.
 - O recorte sai do servidor e a URL não o alarga: consultor → o que ele vendeu; gerente → a loja; coordenador → as
   lojas da carteira; outros → a loja do setor principal, ou a rede para quem é de fora das lojas (escritório).
@@ -46,7 +50,8 @@ def cargos_liberados():
     def ler():
         from .models import LiberacaoPainel
         lib = LiberacaoPainel.objects.filter(pk=1).first()
-        return sorted(c for c in (lib.cargos or []) if c in CHAVES_CARGO) if lib else []
+        # sem linha gravada = todos; "Tirar de todos" grava a lista vazia
+        return sorted(c for c in (lib.cargos or []) if c in CHAVES_CARGO) if lib else sorted(CHAVES_CARGO)
     try:
         return set(cache.get_or_set(CHAVE_LIBERADOS, ler, 300))
     except Exception:  # noqa: BLE001 — tabela não migrada noutro servidor
@@ -86,7 +91,8 @@ def pode_ver(user):
             user._painel_pode = True
         else:
             libs = cargos_liberados()
-            user._painel_pode = bool(libs) and (set(libs) >= set(CHAVES_CARGO) or cargo(user) in libs)
+            user._painel_pode = (bool(libs) and can_access_vendas(user)
+                                 and (set(libs) >= set(CHAVES_CARGO) or cargo(user) in libs))
     return user._painel_pode
 
 
@@ -137,6 +143,24 @@ def recorte_pedido(user, ref, hoje, coord='', loja='', cn=0):
     return rec, {'coord': '', 'loja': loja, 'cn': 0}
 
 
+def recorte_das_parciais(user, pedido):
+    """O recorte das Parciais dentro do da pessoa: ``pedido`` é o do "escopo" da URL; quem não vê a rede só troca de loja
+    entre as suas, e o consultor não troca nada. Devolve (Recorte, se o pedido valeu)."""
+    papel, base = escopo(user)
+    if papel == REDE:
+        return pedido, not pedido.vazio
+    if pedido.loja and len(base.lojas()) > 1 and pedido.loja in base.lojas():
+        return pedido, True
+    return base, False
+
+
+def paginas_das_parciais(user, paginas):
+    """As páginas que fazem sentido: o consultor só tem a parcial dele, e quem é de uma loja não tem coordenação."""
+    papel, _base = escopo(user)
+    tira = {CN: {'coordenador', 'gerentes'}, GERENTE: {'coordenador'}, LOJA: {'coordenador'}}.get(papel, set())
+    return [p for p in paginas if p[0] not in tira]
+
+
 def filtros_da_pessoa(user, filtros):
     """Os filtros da página que fazem sentido para o recorte da pessoa (coordenação só para quem vê a rede)."""
     papel, base = escopo(user)
@@ -155,9 +179,9 @@ def exige_painel(view):
         u = request.user
         aviso = None
         if not pode_ver(u):
-            aviso = 'O Painel Diário ainda não está liberado para o seu usuário.'
+            aviso = 'O Painel Diário e as Parciais não estão liberados para o seu usuário.'
         elif escopo(u)[1] is None:
-            aviso = 'O Painel Diário não achou a sua loja ou carteira no cadastro. Fale com o SUPERADMIN.'
+            aviso = 'Não achamos a sua loja ou carteira no cadastro. Fale com o SUPERADMIN.'
         if aviso:
             if (request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.headers.get('X-Painel-Parcial')
                     or 'application/json' in request.headers.get('Accept', '')):

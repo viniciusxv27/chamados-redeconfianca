@@ -32,6 +32,11 @@ DETALHE = {  # o que abre embaixo de cada pilar no detalhe do vendedor/loja
 
 
 class PCtx(Ctx):
+    def __init__(self, *args, base=None, foco=True, **kw):
+        super().__init__(*args, **kw)
+        # ``base``: o recorte do cargo de quem olha (28/12/2026; vazio = a rede). ``foco``: se cabe o PDV Foco.
+        self.base, self.foco = base or ind.Recorte(), foco
+
     # ---- as linhas das tabelas: uma por loja; com um vendedor escolhido no filtro, uma só, a dele ----
     @property
     def nivel(self):
@@ -407,7 +412,7 @@ def pg_metas(ctx):
     ver = ctx.p.get('ver') or 'mensal'
     q = dict(ctx.p)
     chips = {'tipo': 'chips', 'itens': [{'rot': 'Meta Mensal', 'ativo': ver == 'mensal', 'q': {**q, 'ver': 'mensal'}},
-                                        {'rot': 'PDV Foco', 'ativo': ver == 'foco', 'q': {**q, 'ver': 'foco'}}]}
+                                        {'rot': 'PDV Foco', 'ativo': ver == 'foco', 'q': {**q, 'ver': 'foco'}}][:2 if ctx.foco else 1]}
     if ver == 'foco':
         L = lojas()
         res = ctx.resumo('loja')
@@ -467,7 +472,8 @@ def pg_vendedor(ctx):
         fd = [f for f in ctx.fs_dia if f['vend'] == uid]
         fm = [f for f in ctx.fs_mes if f['vend'] == uid]
         total = sum(f['valor'] for f in fd)
-        return [{'tipo': 'voltar', 'q': {k: v for k, v in ctx.p.items() if k != 'id'}, 'rot': 'Todos os vendedores'},
+        voltar = {'tipo': 'voltar', 'q': {k: v for k, v in ctx.p.items() if k != 'id'}, 'rot': 'Todos os vendedores'}
+        return ([] if ctx.base.cn else [voltar]) + [   # o consultor só tem a dele: não há para onde voltar
                 kpis([(info.get('nome', '—'), brl(total), f'{len({f["venda"] for f in fd})} venda(s) em {ctx.ref:%d/%m}'),
                       ('Loja', info.get('loja_nome') or lojas().get(info.get('loja', ''), {}).get('nome', '—'))]),
                 _detalhe_pilares(ctx, fd, fm, lambda p: ctx.meta_dia('cn', uid, p), 'Parcial do vendedor')]
@@ -493,8 +499,10 @@ def pg_coordenador(ctx):
     L = lojas()
     coord = ctx.p.get('c', '')
     coords = ind.coordenacoes()
-    if coord in coords:
-        ls = [l for l in L if L[l]['coord'] == coord]
+    propria = not ctx.base.vazio   # o coordenador abre direto na carteira dele
+    if propria or coord in coords:
+        ls = ctx.base.lojas() if propria else [l for l in L if L[l]['coord'] == coord]
+        coord = ctx.base.rotulo() if propria else coord
         fd = [f for f in ctx.fs_dia if f['loja'] in ls]
         fm = [f for f in ctx.fs_mes if f['loja'] in ls]
         lin = []
@@ -505,7 +513,8 @@ def pg_coordenador(ctx):
                 r = real_de(ctx.dia_loja.get((l, p), VAZIO), p)
                 cels.append(P(r / md if md else None))
             lin.append([C(L[l]['nome'], 'nome')] + cels)
-        return [{'tipo': 'voltar', 'q': {k: v for k, v in ctx.p.items() if k != 'c'}, 'rot': 'Todas as coordenações'},
+        voltar = {'tipo': 'voltar', 'q': {k: v for k, v in ctx.p.items() if k != 'c'}, 'rot': 'Todas as coordenações'}
+        return ([] if propria else [voltar]) + [
                 _detalhe_pilares(ctx, fd, fm, lambda p: ctx.meta_dia_lojas(ls, p), f'Coordenação {coord}'),
                 tabela('Lojas · % da meta do dia', [('Loja', 'txt')] + [(ROTULO[p], 'num') for p in TODOS], lin)]
     dia = somar(ctx.fs_dia, lambda f: L.get(f['loja'], {}).get('coord'))

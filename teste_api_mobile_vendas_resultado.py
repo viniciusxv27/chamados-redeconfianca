@@ -142,7 +142,8 @@ try:
         return c.post(f'{M}/{rota}', json.dumps(corpo or {}), content_type='application/json')
 
     print('== ACESSO NEGADO ==')
-    SO_ADMIN_GET = ['painel/', 'painel/resultados/', 'parciais/', 'parciais/vendedor/', 'd1/opcoes/', 'd1/dias/', 'd1/vendas/',
+    PAINEL_GET = ['painel/', 'painel/resultados/', 'parciais/', 'parciais/vendedor/']   # 28/12/2026: para todos os que entram em Vendas
+    SO_ADMIN_GET = ['d1/opcoes/', 'd1/dias/', 'd1/vendas/',
                     'd1/contestacoes/', 'd1/busca/?q=1', f'd1/venda/{v_cn.pk}/', 'acessos/', f'vendas/{v_cn.pk}/editar/']
     SO_ADMIN_POST = [f'd1/venda/{v_cn.pk}/verificar/', f'd1/venda/{v_cn.pk}/reabrir/', 'd1/contestacao/1/decidir/', 'acessos/',
                      f'vendas/{v_cn.pk}/editar/', f'vendas/{v_cn.pk}/excluir/']
@@ -159,7 +160,10 @@ try:
     t('sem a função: 403 em exportar, parâmetros, importar, criar e CNPJ', set(rs.values()) == {403}, rs)
     rs = {r: post(c_cn, r, {'categorias': [], 'percentual': '99'}).status_code for r in POR_FUNCAO_POST}
     t('sem a função: 403 nas gravações', set(rs.values()) == {403}, rs)
-    TUDO = SO_ADMIN_GET + POR_FUNCAO_GET + ['meu-resultado/', 'resultado/', 'd1/minhas/', 'filtros/', 'precos/1/atualizacoes/']
+    TUDO = PAINEL_GET + SO_ADMIN_GET + POR_FUNCAO_GET + ['meu-resultado/', 'resultado/', 'd1/minhas/', 'filtros/', 'precos/1/atualizacoes/']
+    for nome, c in (('CN', c_cn), ('gerente', c_ger), ('quem vê a rede', c_rede)):
+        rs = {r: c.get(f'{M}/{r}').status_code for r in PAINEL_GET}
+        t(f'{nome}: Painel e Parciais abertos', set(rs.values()) == {200}, rs)
     rs = {r: c_fora.get(f'{M}/{r}').status_code for r in TUDO}
     t('sem Vendas liberado: 403 em todas', set(rs.values()) == {403}, rs)
     t('sem token: 401', Client().get(f'{M}/resultado/').status_code == 401)
@@ -465,8 +469,8 @@ try:
     print('\n== EXPORTAR PDF (15/12/2026) ==')
     from urllib.parse import urlparse
     t('PDF: tela inválida é 400', c_cn.get(f'{M}/pdf/', {'tela': 'zz'}).status_code == 400)
-    t('PDF do Painel/Parciais: só o SUPERADMIN', c_cn.get(f'{M}/pdf/', {'tela': 'painel'}).status_code == 403
-      and c_rede.get(f'{M}/pdf/', {'tela': 'parciais', 'pagina': 'indicadores'}).status_code == 403)
+    t('PDF do Painel/Parciais: não para quem não entra em Vendas', c_fora.get(f'{M}/pdf/', {'tela': 'painel'}).status_code == 403
+      and c_fora.get(f'{M}/pdf/', {'tela': 'parciais', 'pagina': 'indicadores'}).status_code == 403)
     r = c_cn.get(f'{M}/pdf/', {'tela': 'resultado', 'periodo': 'mes'})
     j = r.json() if r.status_code == 200 else {}
     t('PDF do Meu resultado: link assinado pelo dados.absoluta, nome .pdf', r.status_code == 200

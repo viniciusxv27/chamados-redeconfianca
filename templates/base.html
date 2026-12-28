@@ -359,7 +359,7 @@
                         {% if vendas_liberado %}
                         <li>
                             <a href="{% url 'vendas:dashboard' %}" data-rota="{% url 'vendas:dashboard' %}"
-                               data-rotas-antigas="{% if vd_pode.vendas_lancar %}{% url 'vendas:venda_create' %} {% endif %}{% if user.is_superuser or user.hierarchy == 'SUPERADMIN' or vd_pode.painel_ver %}{% url 'vendas:painel' %} {% endif %}{% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}{% url 'vendas:parciais' %} {% url 'vendas:d1' %} {% url 'vendas:bundles' %} {% endif %}{% if vd_pode.parametros_gerenciar %}{% url 'vendas:parametros' %} {% endif %}{% if vd_pode.acessos %}{% url 'vendas:acessos' %} {% url 'vendas:historico' %}{% endif %}"
+                               data-rotas-antigas="{% if vd_pode.vendas_lancar %}{% url 'vendas:venda_create' %} {% endif %}{% if user.is_superuser or user.hierarchy == 'SUPERADMIN' or vd_pode.painel_ver %}{% url 'vendas:painel' %} {% url 'vendas:parciais' %} {% endif %}{% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}{% url 'vendas:d1' %} {% url 'vendas:bundles' %} {% endif %}{% if vd_pode.parametros_gerenciar %}{% url 'vendas:parametros' %} {% endif %}{% if vd_pode.acessos %}{% url 'vendas:acessos' %} {% url 'vendas:historico' %}{% endif %}"
                                class="menu-item flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-800 transition-colors relative group">
                                 <i class="fas fa-cart-shopping text-purple-400 flex-shrink-0 w-5 text-center"></i>
                                 <span class="text-sm sidebar-text">Vendas</span>

@@ -280,7 +280,7 @@ def metas(ctx):
     ver = 'foco' if ctx.p.get('ver') == 'foco' else 'mensal'
     c = ctx.total()
     b = {'modelo': 'metas', 'ver': ver, 'abas': [{'rot': r, 'ativo': k == ver, 'href': _href({**ctx.p, 'ver': k})}
-                                                  for k, r in (('mensal', 'Meta Mensal'), ('foco', 'PDV Foco'))]}
+                                                  for k, r in (('mensal', 'Meta Mensal'), ('foco', 'PDV Foco')) if k == 'mensal' or ctx.foco]}
     if ver == 'mensal':
         b['linhas'] = [{'rot': ROTULO[p], 'meta': v2(p, c[p]['meta']), 'real': v2(p, c[p]['real']), 'falta': v2(p, c[p]['falta']),
                         'proj': v2(p, c[p]['proj']), **_anel(c[p]['ating_mes'])} for p in TODOS]
@@ -347,7 +347,8 @@ def vendedor(ctx):
         dia = somar(fd)
         md = lambda p: ctx.meta_dia('cn', uid, p)  # noqa: E731
         mdu = lambda p: (ctx.mt['cn'].get((uid, p)) or 0) / ctx.cal.total  # noqa: E731
-        return {'modelo': 'detalhe', 'nome': info.get('nome', '—'), 'sub': info.get('loja_nome') or '', 'voltar': _sem(ctx, 'id'), 'chave': ('id', uid),
+        return {'modelo': 'detalhe', 'nome': info.get('nome', '—'), 'sub': info.get('loja_nome') or '',
+                'voltar': '' if ctx.base.cn else _sem(ctx, 'id'), 'chave': ('id', uid),
                 'tiles': _tiles(ctx, lambda p: real_de(dia.get(p, VAZIO), p), md, lambda p: c[p] if c else None),
                 'grupos': _grupos(fd, md, mdu)}
     busca = ind.norm(ctx.p.get('q', ''))
@@ -366,16 +367,18 @@ def vendedor(ctx):
 
 def coordenador(ctx):
     L, c = lojas(), ctx.p.get('c', '')
-    if c in ind.coordenacoes():
-        ls = [l for l in L if L[l]['coord'] == c]
+    propria = not ctx.base.vazio   # o coordenador abre direto na carteira dele (28/12/2026)
+    if propria or c in ind.coordenacoes():
+        c = ctx.base.rotulo() if propria else c
         # a carteira escolhida manda, mesmo com outro escopo no filtro
-        ctx = type(ctx)(ctx.ref, ind.Recorte(coord=c), pilar=ctx.pilar, params=ctx.p, hoje=ctx.hoje)
+        ctx = type(ctx)(ctx.ref, ctx.base if propria else ind.Recorte(coord=c), pilar=ctx.pilar, params=ctx.p, hoje=ctx.hoje, base=ctx.base)
+        ls = list(ctx.lojas_rec)
         dia, tot = somar(ctx.fs_dia), ctx.total()
         md = lambda p: ctx.meta_dia_lojas(ls, p)  # noqa: E731
         lin = [{'nome': L[l]['nome'], 'cels': [_anel((real_de(ctx.dia_loja.get((l, p), VAZIO), p) / m) if m else None)
                                                for p in TODOS for m in [ctx.meta_dia('loja', l, p)]]}
                for l in sorted(ls, key=lambda l: L[l]['nome'])]
-        return {'modelo': 'detalhe', 'nome': c, 'sub': f'{len(ls)} loja(s) na carteira', 'voltar': _sem(ctx, 'c'), 'chave': ('c', c),
+        return {'modelo': 'detalhe', 'nome': c, 'sub': f'{len(ls)} loja(s) na carteira', 'voltar': '' if propria else _sem(ctx, 'c'), 'chave': ('' if propria else 'c', c),
                 'tiles': _tiles(ctx, lambda p: real_de(dia.get(p, VAZIO), p), md, lambda p: tot[p]),
                 'grupos': _grupos(ctx.fs_dia, md, lambda p: _soma(_mdu(ctx, l, p) for l in ls)),
                 'lojas': {'cols': [ROTULO[p] for p in TODOS], 'linhas': lin}}
@@ -392,7 +395,7 @@ def gerentes(ctx):
         if de > ate:
             de, ate = ate, de
         de = max(de, ate - timedelta(days=92))
-        ctx = type(ctx)(ctx.ref, ind.Recorte(loja=loja), pilar=ctx.pilar, params=ctx.p, hoje=ctx.hoje)
+        ctx = type(ctx)(ctx.ref, ind.Recorte(loja=loja), pilar=ctx.pilar, params=ctx.p, hoje=ctx.hoje, base=ctx.base)
         fs = ctx.rec.filtrar(ind.fatos(de, ate))
         dias = max(1, sum(1 for d in ctx.cal.dus if de <= d <= ate)) if de != ate else 1
         dia, tot = somar(fs), ctx.total()

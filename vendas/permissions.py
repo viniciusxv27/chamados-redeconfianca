@@ -38,8 +38,8 @@ FUNCOES = [
     ('produtos.importar', 'Importar tabela de preços', 'Substituir a tabela de produtos pela planilha.', ['modulo.ver']),
     ('parametros.gerenciar', 'Parametrização', 'Planos, seguros/SVA, desconto Vivo+ e serial obrigatório.',
      ['modulo.ver']),
-    ('painel.ver', 'Ver o Painel Diário', 'Painel Diário no recorte do cargo: consultor o dele, gerente a loja, '
-     'coordenador a carteira; com "Ver a rede inteira", a rede. Para liberar por cargo, use o quadro "Painel Diário".',
+    ('painel.ver', 'Ver o Painel Diário', 'Painel Diário e Parciais no recorte do cargo: consultor o dele, gerente a loja, '
+     'coordenador a carteira; com "Ver a rede inteira", a rede. Para liberar por cargo, use o quadro "Painel Diário e Parciais".',
      ['modulo.ver']),
     ('d1.gerir', 'Gestor de D-1', 'Auditoria D-1 das vendas: conferir as vendas da rede, corrigir a venda e decidir '
      'a contestação do vendedor. Por enquanto a esteira abre só para o SUPERADMIN.', ['modulo.ver']),

@@ -29,7 +29,7 @@ cheias: elas esvaziam o bloco vd_topo.
     </div>
 </header>
 {% comment %}O Resultado saiu do menu em 28/12/2026: abre pelo botão do resumo, em Vendas.
-D-1 e Parciais: só o SUPERADMIN (13/12/2026). Painel Diário: quem ele liberar, no recorte do cargo (17/12/2026).{% endcomment %}
+D-1: só o SUPERADMIN (13/12/2026). Painel Diário e Parciais: todos os que entram em Vendas, no recorte do cargo (28/12/2026).{% endcomment %}
 <nav class="vd-doca" aria-label="Partes de Vendas">
           <div class="vd-doca-trilho">
             <div class="vd-doca-grupo" role="group" aria-label="Vendas">
@@ -46,8 +46,8 @@ D-1 e Parciais: só o SUPERADMIN (13/12/2026). Painel Diário: quem ele liberar,
             {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' or vd_pode.painel_ver %}
             <div class="vd-doca-grupo" role="group" aria-label="Acompanhamento">
                 <a href="{% url 'vendas:painel' %}" class="vd-tab mm-item{% if aba == 'painel' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-gauge-high"></i><span>Painel Diário</span></a>
-                {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
                 <a href="{% url 'vendas:parciais' %}" class="vd-tab mm-item{% if aba == 'parciais' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-stopwatch"></i><span>Parciais</span></a>
+                {% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}
                 {% if vd_pode.d1_gerir %}
                 <a href="{% url 'vendas:d1' %}" class="vd-tab mm-item{% if aba == 'd1' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-list-check"></i><span>Auditoria D-1</span></a>
                 {% endif %}
