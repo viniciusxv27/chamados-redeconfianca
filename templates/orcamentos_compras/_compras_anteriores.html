@@ -1,0 +1,22 @@
+{# As compras anteriores guardadas na análise: `ca` (compras_anteriores.exibir). #}
+{% if ca.compras %}
+{% if ca.so_parecidas %}<p class="text-sm text-gray-700">Não encontramos compra do mesmo item. Estas são as mais parecidas:</p>{% endif %}
+<ul class="divide-y divide-gray-100">
+  {% for c in ca.compras %}
+  <li data-compra class="py-3 flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-4">
+    <div class="sm:w-36 flex-none">
+      <p class="font-bold text-gray-900 text-lg leading-tight">{{ c.valor_txt }}</p>
+      {% if c.quantidade and c.quantidade != '1' %}<p class="text-xs text-gray-500">cada · {{ c.quantidade }} {{ c.unidade|default:'un' }}</p>{% endif %}
+    </div>
+    <div class="min-w-0 flex-1">
+      <p class="text-sm text-gray-900 break-words">{{ c.descricao }}{% if not c.igual %} <span class="inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">Parecida</span>{% endif %}{% if c.situacao %} <span class="inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-700">{{ c.situacao }}</span>{% endif %}</p>
+      <p class="text-xs text-gray-500 mt-0.5 break-words">{% if c.data %}{{ c.data }}{% endif %}{% if c.fornecedor %} · {{ c.fornecedor }}{% endif %}</p>
+      <p class="text-xs text-gray-500 mt-0.5">{{ c.documento }}{% if c.mostra_total %} (total {{ c.total_txt }}){% endif %}{% if c.chamado %} · {% if c.abre %}<a href="{% url 'ticket_detail' c.chamado %}" class="text-indigo-700 hover:underline">chamado #{{ c.chamado }}</a>{% else %}chamado #{{ c.chamado }}{% endif %}{% endif %}</p>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="text-sm text-gray-700"><i class="fas fa-circle-info mr-1 text-gray-400"></i>Não encontramos compra anterior deste item nos chamados e nas notas.</p>
+{% endif %}
+<p class="text-[11px] text-gray-500 mt-2">Busca feita em {{ ca.em }}{% if ca.por %} por {{ ca.por }}{% endif %}.{% if ca.compras %} A IA escolhe os registros; preço, data e fornecedor vêm do chamado ou da nota.{% endif %}</p>

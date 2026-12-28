@@ -275,7 +275,26 @@ def analise_precos(request):
 def analise(request, pk):
     from .models import AnalisePreco
     a = get_object_or_404(AnalisePreco.objects.select_related('criado_por', 'pedido'), pk=pk)
-    return render(request, 'orcamentos_compras/analise.html', _ctx(request, aba_nav='analise', **_analise_ctx(a)))
+    from . import compras_anteriores as ca
+    return render(request, 'orcamentos_compras/analise.html', _ctx(
+        request, aba_nav='analise', ca=ca.exibir(a, request.user), **_analise_ctx(a)))
+
+
+@acesso
+@require_POST
+def compras_anteriores(request, pk):
+    """Botão "Buscar compras anteriores" da análise: até 5 preços já pagos, ou o aviso de que não teve."""
+    from django.http import JsonResponse
+    from django.template.loader import render_to_string
+    from . import analise_precos as ap, compras_anteriores as ca
+    from .models import AnalisePreco
+    a = get_object_or_404(AnalisePreco, pk=pk)
+    try:
+        ca.buscar(a, request.user)
+    except ap.IAIndisponivel as erro:
+        return JsonResponse({'ok': False, 'erro': str(erro)})
+    html = render_to_string('orcamentos_compras/_compras_anteriores.html', {'ca': ca.exibir(a, request.user)}, request=request)
+    return JsonResponse({'ok': True, 'html': html})
 
 
 @acesso

@@ -233,13 +233,13 @@ def _mensagem_de_erro(exc):
     return 'IA indisponível: a análise não foi concluída. Tente de novo.'
 
 
-def _chamar_ia(sistema, usuario):
+def _chamar_ia(sistema, usuario, esquema=None, nome='analise_preco'):
     """Uma chamada com JSON Schema estrito → dict. Os testes trocam esta função."""
     resp = _cliente().chat.completions.create(
         model=MODELO, temperature=0.2,
         messages=[{'role': 'system', 'content': sistema}, {'role': 'user', 'content': usuario}],
         response_format={'type': 'json_schema',
-                         'json_schema': {'name': 'analise_preco', 'strict': True, 'schema': ESQUEMA}})
+                         'json_schema': {'name': nome, 'strict': True, 'schema': esquema or ESQUEMA}})
     return json.loads(resp.choices[0].message.content or '{}')
 
 

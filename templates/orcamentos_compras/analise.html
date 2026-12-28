@@ -10,6 +10,37 @@
     {% if a.pedido %}<a href="{% url 'orcamentos_compras:detalhe' a.pedido_id %}" class="text-sm text-indigo-700 hover:underline"><i class="fas fa-cart-shopping mr-1"></i>Orçamento #{{ a.pedido_id }} — {{ a.pedido.titulo }}</a>{% endif %}
   </div>
   {% if a.detalhes %}<p class="text-sm text-gray-600 mb-3"><b>Detalhes informados:</b> {{ a.detalhes|linebreaksbr }}</p>{% endif %}
+  <section class="mb-4 bg-white border border-gray-200 rounded-xl shadow-sm p-5">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="font-semibold text-gray-900"><i class="fas fa-receipt mr-1 text-violet-600"></i>Compras anteriores</h2>
+        <p class="text-sm text-gray-600">Quanto já pagamos neste item, pelos chamados e pelas notas.</p>
+      </div>
+      <button type="button" id="ca-buscar" data-url="{% url 'orcamentos_compras:compras_anteriores' a.pk %}" class="flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-60"><i class="fas fa-magnifying-glass"></i> <span>{% if ca %}Buscar de novo{% else %}Buscar compras anteriores{% endif %}</span></button>
+    </div>
+    <div id="ca-resultado" class="mt-3" aria-live="polite" {% if not ca %}hidden{% endif %}>{% if ca %}{% include 'orcamentos_compras/_compras_anteriores.html' %}{% endif %}</div>
+    <p id="ca-erro" class="mt-3 text-sm text-red-700" role="alert" hidden></p>
+  </section>
   {% include 'orcamentos_compras/_analise_resultado.html' %}
 </div>
+<script>
+document.getElementById('ca-buscar').addEventListener('click', function () {
+  var botao = this, texto = botao.querySelector('span'), antes = texto.textContent;
+  var caixa = document.getElementById('ca-resultado'), erro = document.getElementById('ca-erro');
+  botao.disabled = true;
+  erro.hidden = true;
+  texto.textContent = 'Buscando nos chamados e notas…';
+  fetch(botao.dataset.url, {method: 'POST', credentials: 'same-origin',
+                            headers: {'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest'}})
+    .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+    .then(function (d) {
+      if (!d.ok) { erro.textContent = d.erro; erro.hidden = false; return; }
+      caixa.innerHTML = d.html;
+      caixa.hidden = false;
+      antes = 'Buscar de novo';
+    })
+    .catch(function () { erro.textContent = 'Não foi possível buscar agora. Tente de novo.'; erro.hidden = false; })
+    .finally(function () { botao.disabled = false; texto.textContent = antes; });
+});
+</script>
 {% endblock %}
