@@ -123,7 +123,7 @@ APPS_DE_ACESSO = {
     # 09/12/2026: módulos do menu que tinham cadastro de acesso fora da lista (só o
     # modelo de acesso conta; m2m destes apps não apaga o menu de ninguém).
     'limpeza', 'folhaponto', 'auditoria_sap', 'drive', 'renova', 'apresentacoes', 'advertencias', 'reunioes',
-    'maps',
+    'maps', 'evidencias',
 }
 # Nestes, qualquer m2m (quem está em qual grupo/setor) também conta.
 APPS_M2M = {

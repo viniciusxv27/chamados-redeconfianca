@@ -105,6 +105,7 @@ INSTALLED_APPS = [
     'facilitador',  # Facilitador: arquivos e links úteis (todos veem; SUPERADMIN gerencia)
     'contatos_adm',  # Contatos do ADM: quem resolve o quê (todos veem; SUPERADMIN e gestores editam)
     'uniformes',  # Uniformes: estoque, retiradas e devoluções (SUPERADMIN + liberados)
+    'evidencias',  # Evidências dos sistemas: print semanal de um sistema do Acess sorteado por pessoa (28/12/2026)
     'advertencias',  # Advertências: pedido do gestor (chamado), documento assinado e reincidência
     'admissional',  # Guia de exame admissional (clínicas conveniadas) e categorias do cadastro de usuário
     'orcamentos_compras',  # Orçamentos de Compras: 3-4 orçamentos, grupo de compras no WhatsApp e resposta da Diretoria
@@ -219,6 +220,7 @@ TEMPLATES = [
                 'core.menus.carreira__carreira_menu',
                 'core.menus.uniformes__uniformes_menu',
                 'core.menus.advertencias__advertencias_menu',
+                'core.menus.evidencias__evidencias_menu',
                 'core.menus.orcamentos_compras__compras_menu',
                 'core.menus.rescisoes__rescisoes_menu',
                 'core.menus.gestao_metas__gestao_metas_menu',

@@ -41,6 +41,8 @@ TAREFAS = [
      'Quadro de HC: foto de ontem se ninguém abriu o portal entre 23h e meia-noite'),
     ('acess_desligamentos_do_dia', time(7, 30), 'acess.servicos.avisar_desligamentos_do_dia',
      'Acess: aviso dos desligamentos agendados para o dia'),
+    ('evidencias_semana', time(8, 0), 'evidencias.servicos.tarefa_diaria',
+     'Evidências: sorteio da semana e lembrete no dia do prazo (só com o módulo ligado)'),
     ('vendas_tabela_email', time(6, 0), 'vendas.tabela_email.tarefa_diaria',
      'Vendas: tabela de preços pelo e-mail (assunto "Tabela de Preços >>", anexo "Demais Canais")'),
     ('contestacao_resumo_whatsapp', time(8, 30), 'contestacao.resumo_whatsapp.tarefa_diaria',

@@ -1,0 +1,36 @@
+{% extends 'evidencias/base.html' %}
+{% block ev_cabecalho %}Gestores e configuração{% endblock %}
+{% block ev_sub %}Só o SUPERADMIN vê esta tela.{% endblock %}
+{% block ev_conteudo %}
+<div class="grid gap-5 lg:grid-cols-2 items-start">
+  <section class="ev-card p-5"><h2 class="font-bold">Quem aprova e reprova</h2>
+    <p class="text-sm t2 mb-3">Estas pessoas veem as evidências de toda a rede e conversam com quem foi reprovado. O SUPERADMIN também pode avaliar.</p>
+    <form method="post" action="{% url 'evidencias:gestor_adicionar' %}" class="flex gap-2 mb-3" id="fGestor">{% csrf_token %}<input type="hidden" name="pessoa" id="pessoa">
+      <input list="pessoas" id="busca" class="ev-campo" placeholder="Buscar pessoa pelo nome" aria-label="Pessoa" autocomplete="off"><datalist id="pessoas">{% for u in candidatos %}<option data-id="{{ u.pk }}" value="{{ u.get_full_name|default:u.username }} · {{ u.sector.name|default:'sem loja' }}"></option>{% endfor %}</datalist>
+      <button class="ev-bt ev-pri" disabled>Adicionar</button></form>
+    <ul class="divide-y divide-gray-100">{% for g in gestores %}<li class="flex items-center gap-3 py-2.5 text-sm"><div class="flex-1 min-w-0"><b>{{ g.user.get_full_name|default:g.user.username }}</b><p class="text-xs t2">{{ g.user.sector.name|default:"sem loja" }} · desde {{ g.criado_em|date:"d/m/Y" }}{% if g.liberado_por %}, por {{ g.liberado_por.get_full_name }}{% endif %}</p></div>
+      <form method="post" action="{% url 'evidencias:gestor_remover' g.pk %}">{% csrf_token %}<button class="ev-bt ev-claro" style="padding:.35rem .8rem" onclick="return confirm('Tirar esta pessoa da gestão das evidências?')">Tirar</button></form></li>
+      {% empty %}<li class="py-3 text-sm t2">Ninguém escolhido ainda. Por enquanto só o SUPERADMIN avalia.</li>{% endfor %}</ul>
+  </section>
+  <section class="ev-card p-5"><h2 class="font-bold mb-3">Sorteio da semana</h2>
+    <form method="post" class="space-y-4">{% csrf_token %}
+      <label class="flex items-start gap-3 p-3 rounded-xl cursor-pointer" style="background:var(--ev-suave)"><input type="checkbox" name="ativo" value="1" class="mt-1"{% if cfg.ativo %} checked{% endif %}><span class="text-sm"><b>Módulo ligado</b><br><span class="t2">Ligado, o sorteio roda sozinho às 8h do dia escolhido e avisa cada pessoa no portal e no app.</span></span></label>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+        <label class="font-semibold">Dia do sorteio<select name="dia_sorteio" class="ev-campo mt-1">{% for v, r in dias %}<option value="{{ v }}"{% if v == cfg.dia_sorteio %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+        <label class="font-semibold">Prazo<select name="dia_limite" class="ev-campo mt-1">{% for v, r in dias %}<option value="{{ v }}"{% if v == cfg.dia_limite %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+        <label class="font-semibold">Sistemas por pessoa<input type="number" name="por_semana" min="1" max="13" value="{{ cfg.por_semana }}" class="ev-campo mt-1"></label></div>
+      <fieldset><legend class="text-sm font-semibold mb-1">Sistemas que entram no sorteio</legend><p class="text-xs t2 mb-2">Cada pessoa só recebe os que estão "OK" na ficha dela no Acess.</p>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-sm">{% for s, m in sistemas %}<label class="flex items-center gap-2"><input type="checkbox" name="sistemas" value="{{ s }}"{% if m %} checked{% endif %}>{{ s }}</label>{% endfor %}</div></fieldset>
+      <fieldset><legend class="text-sm font-semibold mb-1">Quem participa</legend><div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-sm">{% for h, r, m in hierarquias %}<label class="flex items-center gap-2"><input type="checkbox" name="hierarquias" value="{{ h }}"{% if m %} checked{% endif %}>{{ r }}</label>{% endfor %}</div>
+        <p class="text-xs t2 mt-2">Quem está de férias, afastado ou sem ficha no Acess fica de fora.</p></fieldset>
+      <button class="ev-bt ev-pri">Salvar</button></form>
+    {% if cfg.ativo %}<form method="post" action="{% url 'evidencias:sortear' %}" class="mt-4 pt-4 border-t border-gray-100">{% csrf_token %}<button class="ev-bt ev-claro" onclick="return confirm('Sortear agora e avisar quem ainda não tem evidência nesta semana?')"><i class="fas fa-shuffle"></i>Sortear agora</button><p class="text-xs t2 mt-1">Só para quem ainda não tem evidência nesta semana.</p></form>{% endif %}
+  </section>
+</div>
+<script>
+(function () {
+  const b = document.getElementById('busca'), p = document.getElementById('pessoa'), bt = document.querySelector('#fGestor button');
+  b.addEventListener('input', () => { const o = [...document.querySelectorAll('#pessoas option')].find(x => x.value === b.value); p.value = o ? o.dataset.id : ''; bt.disabled = !o; });
+})();
+</script>
+{% endblock %}

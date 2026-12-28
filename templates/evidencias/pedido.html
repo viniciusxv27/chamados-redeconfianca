@@ -1,0 +1,136 @@
+{% extends 'evidencias/base.html' %}
+{% block ev_titulo %}{{ p.sistema }} · Evidências{% endblock %}
+{% block ev_cabecalho %}{{ p.sistema }}{% endblock %}
+{% block ev_sub %}{% if not meu %}<b>{{ p.colaborador.get_full_name|default:p.colaborador.username }}</b>{% if p.setor %} · {{ p.setor.name }}{% endif %} · {% endif %}semana de {{ p.semana|date:"d/m/Y" }} · prazo {{ p.prazo|date:"d/m" }}{% if p.atrasado %} <b class="text-red-600">(vencido)</b>{% endif %}{% endblock %}
+{% block ev_acoes %}<span class="ev-tag ev-{{ p.status }}" style="font-size:.85rem;padding:.3rem .9rem">{{ p.get_status_display }}</span>{% endblock %}
+{% block ev_conteudo %}
+<div class="grid gap-5 {% if p.chat_existe %}lg:grid-cols-[minmax(0,1fr)_24rem]{% endif %} items-start">
+  <div class="space-y-5 min-w-0">
+    {% if p.status == 'REPROVADA' %}<div class="p-4 rounded-xl border bg-red-50 border-red-100 text-red-800 text-sm"><b>Reprovada por {{ p.avaliado_por.get_full_name|default:"gestor" }}:</b> {{ p.motivo }}</div>
+    {% elif p.status == 'DISPENSADA' %}<div class="ev-card p-4 text-sm"><b>Dispensada:</b> {{ p.motivo }}</div>{% endif %}
+
+    {% if meu and p.pode_enviar %}
+    <section class="ev-card p-5" aria-labelledby="tEnviar">
+      <h2 id="tEnviar" class="font-bold">{% if p.status == 'REPROVADA' %}Enviar um novo print{% elif ultimo %}Trocar o print{% else %}Enviar o print{% endif %}</h2>
+      <p class="text-sm t2 mb-3">Mostre o {{ p.sistema }} aberto, com a data e a hora do computador. Cubra CPF, telefone e outros dados de cliente.</p>
+      <form method="post" enctype="multipart/form-data" action="{% url 'evidencias:enviar' p.pk %}" id="fEnviar">{% csrf_token %}
+        <label class="ev-solta" id="solta"><input type="file" name="arquivo" id="arquivo" accept="image/png,image/jpeg,image/webp" class="sr-only">
+          <span id="vazio"><i class="fas fa-image text-2xl" style="color:var(--ev)"></i><br><b>Escolha o print, arraste ou cole com Ctrl+V</b><br><small class="t2">PNG, JPG ou WEBP, até 15 MB</small></span>
+          <img id="previa" alt="Prévia do print" class="mx-auto rounded-lg" style="max-height:20rem" hidden></label>
+        <p id="erroArq" role="alert" class="text-sm text-red-600 mt-2" hidden></p>
+        <label class="block text-sm font-semibold mt-3 mb-1" for="obs">Observação (opcional)</label><input id="obs" name="observacao" maxlength="500" class="ev-campo">
+        <div class="flex items-center justify-between gap-3 flex-wrap mt-4">
+          <button type="button" id="semAcesso" class="text-sm underline t2">O sistema não abre? Peça o chamado de acesso</button>
+          <button class="ev-bt ev-pri" id="btEnviar" disabled><i class="fas fa-paper-plane"></i>Enviar para análise</button></div>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if avalia and p.pode_enviar %}
+    <section class="ev-card p-5" aria-label="Avaliação">
+      {% if p.status == 'EM_ANALISE' %}
+      <div class="flex gap-2 flex-wrap">
+        <form method="post" action="{% url 'evidencias:avaliar' p.pk %}">{% csrf_token %}<input type="hidden" name="envio" value="{{ ultimo.pk }}"><input type="hidden" name="decisao" value="aprovar"><button class="ev-bt ev-pri"><i class="fas fa-check"></i>Aprovar</button></form>
+        <button type="button" class="ev-bt ev-claro" data-abre="fReprovar" aria-expanded="false"><i class="fas fa-rotate-left"></i>Reprovar</button>
+        <button type="button" class="ev-bt ev-claro" data-abre="fDispensar" aria-expanded="false">Dispensar</button>
+      </div>
+      <form method="post" action="{% url 'evidencias:avaliar' p.pk %}" id="fReprovar" class="mt-4" hidden>{% csrf_token %}<input type="hidden" name="envio" value="{{ ultimo.pk }}"><input type="hidden" name="decisao" value="reprovar">
+        <label class="block text-sm font-semibold mb-1" for="motivo">O que precisa corrigir?</label><textarea id="motivo" name="motivo" rows="3" maxlength="500" required class="ev-campo"></textarea>
+        <p class="text-xs t2 my-2">A pessoa recebe o motivo, precisa enviar outro print e o chat com ela abre.</p><button class="ev-bt ev-ruim">Reprovar e pedir de novo</button></form>
+      {% else %}<div class="flex items-center justify-between gap-3 flex-wrap"><p class="text-sm t2">{% if p.status == 'REPROVADA' %}Aguardando um novo print.{% else %}Aguardando o print.{% endif %}</p><button type="button" class="ev-bt ev-claro" data-abre="fDispensar" aria-expanded="false">Dispensar</button></div>{% endif %}
+      <form method="post" action="{% url 'evidencias:dispensar' p.pk %}" id="fDispensar" class="mt-4" hidden>{% csrf_token %}
+        <label class="block text-sm font-semibold mb-1" for="motivoD">Motivo da dispensa</label><input id="motivoD" name="motivo" maxlength="500" required class="ev-campo" placeholder="Ex.: sistema fora do ar para a rede">
+        <button class="ev-bt ev-claro mt-2">Dispensar esta evidência</button></form>
+    </section>
+    {% elif not meu and e_gestor and p.avaliado_por %}<p class="text-sm t2">{{ p.get_status_display }} por {{ p.avaliado_por.get_full_name }} em {{ p.avaliado_em|date:"d/m/Y H:i" }}.</p>{% endif %}
+
+    {% if ultimo %}
+    <section class="ev-card p-5"><h2 class="font-bold mb-1">{% if meu %}Último print enviado{% else %}Print enviado{% endif %}</h2>
+      <p class="text-xs t2 mb-3">{{ ultimo.enviado_em|date:"d/m/Y H:i" }}{% if ultimo.observacao %} · {{ ultimo.observacao }}{% endif %}</p>
+      {% if repetido %}<div class="mb-3 p-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 text-sm"><i class="fas fa-clone"></i> <b>É o mesmo arquivo</b> já enviado em {{ repetido.enviado_em|date:"d/m/Y H:i" }} por {{ repetido.pedido.colaborador.get_full_name }} ({{ repetido.pedido.sistema }}).</div>{% endif %}
+      <a class="ev-print" href="{% url 'evidencias:arquivo' ultimo.pk %}" target="_blank" rel="noopener" title="Abrir em tamanho real"><img src="{% url 'evidencias:arquivo' ultimo.pk %}" alt="Print do {{ p.sistema }}"></a>
+    </section>
+    {% elif not meu %}<div class="ev-card p-8 text-center t2 text-sm">A pessoa ainda não enviou o print.</div>{% endif %}
+
+    {% if anteriores %}<details class="ev-card p-4"><summary class="font-bold cursor-pointer text-sm">Prints anteriores ({{ anteriores|length }})</summary>
+      <ul class="mt-3 space-y-2 text-sm">{% for e in anteriores %}<li><a class="underline" href="{% url 'evidencias:arquivo' e.pk %}" target="_blank" rel="noopener">{{ e.enviado_em|date:"d/m/Y H:i" }}</a> <span class="t2">· {% if e.decisao %}{{ e.get_decisao_display }}{% if e.motivo %}: {{ e.motivo }}{% endif %}{% else %}trocado antes da análise{% endif %}</span></li>{% endfor %}</ul></details>{% endif %}
+  </div>
+
+  {% if p.chat_existe %}
+  <aside id="chat" class="ev-card ev-chat flex flex-col lg:sticky lg:top-24" aria-label="Conversa">
+    <div class="px-4 py-3 border-b border-gray-100"><h2 class="font-bold text-sm">{% if meu %}Conversa com {{ p.gestor.get_full_name|default:"o gestor" }}{% else %}Conversa com {{ p.colaborador.get_full_name }}{% endif %}</h2></div>
+    <div id="msgs" class="flex-1 overflow-y-auto p-4 space-y-3" role="log" aria-live="polite">
+      {% for m in conversa %}<div data-id="{{ m.id }}"><div class="ev-balao{% if m.minha %} ev-minha{% endif %}">{{ m.texto }}</div><p class="text-[11px] t2 mt-0.5{% if m.minha %} text-right{% endif %}">{% if not m.minha %}{{ m.autor }} · {% endif %}{{ m.quando }}</p></div>{% endfor %}
+    </div>
+    {% if p.chat_aberto %}<form id="fMsg" class="p-3 border-t border-gray-100 flex gap-2 items-end"><textarea id="texto" rows="1" maxlength="2000" class="ev-campo" placeholder="Escreva uma mensagem" aria-label="Mensagem"></textarea><button class="ev-bt ev-pri" aria-label="Enviar mensagem"><i class="fas fa-paper-plane"></i></button></form>
+    {% else %}<p class="p-3 border-t border-gray-100 text-xs t2 text-center">Conversa encerrada.</p>{% endif %}
+    <p id="erroMsg" role="alert" class="px-3 pb-2 text-xs text-red-600" hidden></p>
+  </aside>
+  {% endif %}
+</div>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  document.querySelectorAll('[data-abre]').forEach(b => b.addEventListener('click', () => {
+    ['fReprovar', 'fDispensar'].forEach(id => { const f = document.getElementById(id); if (f) f.hidden = id !== b.dataset.abre || !f.hidden; });
+    document.querySelectorAll('[data-abre]').forEach(x => x.setAttribute('aria-expanded', !document.getElementById(x.dataset.abre).hidden));
+    const f = document.getElementById(b.dataset.abre); if (!f.hidden) f.querySelector('textarea, input:not([type=hidden])').focus();
+  }));
+  const arq = $('#arquivo');
+  if (arq) {
+    const solta = $('#solta'), erro = $('#erroArq'); let url = '';
+    const mostrar = () => {
+      const f = arq.files[0]; erro.hidden = true;
+      const ruim = f && (!/^image\/(png|jpeg|webp)$/.test(f.type) ? 'Envie uma imagem PNG, JPG ou WEBP.' : f.size > 15728640 ? 'O print passa de 15 MB.' : '');
+      if (ruim) { erro.textContent = ruim; erro.hidden = false; arq.value = ''; }
+      const ok = !!arq.files.length;
+      if (url) URL.revokeObjectURL(url); url = ok ? URL.createObjectURL(arq.files[0]) : '';
+      if (ok) $('#previa').src = url; $('#previa').hidden = !ok; $('#vazio').hidden = ok; $('#btEnviar').disabled = !ok;
+    };
+    const por = f => { const d = new DataTransfer(); d.items.add(f); arq.files = d.files; mostrar(); };
+    arq.addEventListener('change', mostrar);
+    ['dragover', 'dragleave', 'drop'].forEach(t => solta.addEventListener(t, e => { e.preventDefault(); solta.classList.toggle('sobre', t === 'dragover'); if (t === 'drop' && e.dataTransfer.files[0]) por(e.dataTransfer.files[0]); }));
+    document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); por(f); } });
+    $('#fEnviar').addEventListener('submit', () => { const b = $('#btEnviar'); b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Enviando…'; });
+    $('#semAcesso').addEventListener('click', () => { const j = $('#supportChatWindow'); if (j) { j.style.display = 'flex'; $('#accessReqTab')?.click(); } });
+  }
+  const msgs = $('#msgs');
+  if (msgs) {
+    const URLS = {ler: "{% url 'evidencias:mensagens' p.pk %}", mandar: "{% url 'evidencias:mensagem' p.pk %}"}, statusAtual = '{{ p.status }}';
+    let lendo = false;
+    const fim = () => { msgs.scrollTop = msgs.scrollHeight; }; fim();
+    async function atualizar() {
+      if (document.hidden || lendo) return; lendo = true;
+      try {
+        const r = await fetch(URLS.ler + '?desde=' + (msgs.lastElementChild?.dataset.id || 0), {credentials: 'same-origin'}); if (!r.ok) return;
+        const d = await r.json();
+        d.mensagens.forEach(m => {
+          const x = document.createElement('div'); x.dataset.id = m.id;
+          const b = document.createElement('div'); b.className = 'ev-balao' + (m.minha ? ' ev-minha' : ''); b.textContent = m.texto;
+          const q = document.createElement('p'); q.className = 'text-[11px] t2 mt-0.5' + (m.minha ? ' text-right' : ''); q.textContent = (m.minha ? '' : m.autor + ' · ') + m.quando;
+          x.append(b, q); msgs.append(x);
+        });
+        if (d.mensagens.length) fim();
+        // O outro lado aprovou, reprovou ou mandou outro print: recarrega, se não houver nada sendo escrito.
+        if (d.status !== statusAtual && !arq?.files.length && !$('#texto')?.value && !$('#motivo')?.value) location.reload();
+      } catch (e) { /* sem rede agora: tenta na próxima */ } finally { lendo = false; }
+    }
+    if ($('#fMsg')) {
+      setInterval(atualizar, 5000); document.addEventListener('visibilitychange', atualizar);
+      const t = $('#texto'), erro = $('#erroMsg');
+      $('#fMsg').addEventListener('submit', async e => {
+        e.preventDefault(); const texto = t.value.trim(); if (!texto) return;
+        const b = e.target.querySelector('button'); b.disabled = true; erro.hidden = true;
+        try {
+          const r = await fetch(URLS.mandar, {method: 'POST', credentials: 'same-origin', headers: {'X-CSRFToken': '{{ csrf_token }}'}, body: new URLSearchParams({texto})});
+          const d = await r.json(); if (!r.ok) throw new Error(d.erro);
+          t.value = ''; await atualizar();
+        } catch (x) { erro.textContent = x.message || 'A mensagem não foi enviada. Tente de novo.'; erro.hidden = false; }
+        b.disabled = false; t.focus();
+      });
+      t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#fMsg').requestSubmit(); } });
+    }
+  }
+})();
+</script>
+{% endblock %}

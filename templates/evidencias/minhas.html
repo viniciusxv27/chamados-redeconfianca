@@ -1,0 +1,26 @@
+{% extends 'evidencias/base.html' %}
+{% block ev_cabecalho %}Minhas evidências{% endblock %}
+{% block ev_conteudo %}
+{% if abertos %}
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  {% for p in abertos %}
+  <a href="{% url 'evidencias:pedido' p.pk %}" class="ev-item" style="padding:1.1rem">
+    <div class="flex items-center justify-between gap-2"><span class="ev-tag ev-{{ p.status }}">{{ p.get_status_display }}</span>
+      <span class="text-xs {% if p.atrasado %}text-red-600 font-bold{% else %}t2{% endif %}">{% if p.status == 'EM_ANALISE' %}com o gestor{% elif p.atrasado %}venceu em {{ p.prazo|date:"d/m" }}{% else %}até {{ p.prazo|date:"D, d/m"|lower }}{% endif %}</span></div>
+    <p class="text-xl font-bold mt-3">{{ p.sistema }}</p>
+    {% if p.status == 'REPROVADA' %}<p class="text-sm mt-1"><b>Motivo:</b> {{ p.motivo }}</p>{% else %}<p class="text-sm t2 mt-1">{% if p.status == 'EM_ANALISE' %}Print enviado. Agora é com o gestor.{% else %}Mande um print do sistema aberto e funcionando.{% endif %}</p>{% endif %}
+    <p class="mt-3 text-sm font-semibold" style="color:var(--ev)">{% if p.nao_lidas %}<i class="fas fa-comment"></i> {{ p.nao_lidas }} mensagem{{ p.nao_lidas|pluralize:",s" }} do gestor{% elif p.status == 'EM_ANALISE' %}Ver o envio{% elif p.status == 'REPROVADA' %}Enviar de novo{% else %}Enviar o print{% endif %} <i class="fas fa-arrow-right text-xs"></i></p>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="ev-card p-8 text-center"><i class="fas fa-circle-check text-3xl" style="color:var(--ev)"></i><p class="font-bold mt-2">Nada para enviar agora</p>
+  <p class="text-sm t2">Quando sair o próximo sorteio, você recebe um aviso.</p></div>
+{% endif %}
+{% if resolvidos %}
+<h2 class="font-bold mt-8 mb-2">Semanas anteriores</h2>
+<ul class="ev-card divide-y divide-gray-100">
+  {% for p in resolvidos %}<li><a href="{% url 'evidencias:pedido' p.pk %}" class="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-gray-50"><span class="t2 w-14 shrink-0">{{ p.semana|date:"d/m/y" }}</span><b class="flex-1 min-w-0 truncate">{{ p.sistema }}</b><span class="ev-tag ev-{{ p.status }}">{{ p.get_status_display }}</span></a></li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

@@ -26,6 +26,7 @@ cameras__cameras_menu = menu_por_usuario('cameras.context_processors.cameras_men
 quadro_hc__quadro_hc_menu = menu_por_usuario('quadro_hc.context_processors.quadro_hc_menu')
 carreira__carreira_menu = menu_por_usuario('carreira.context_processors.carreira_menu')
 uniformes__uniformes_menu = menu_por_usuario('uniformes.context_processors.uniformes_menu')
+evidencias__evidencias_menu = menu_por_usuario('evidencias.context_processors.evidencias_menu')
 advertencias__advertencias_menu = menu_por_usuario('advertencias.context_processors.advertencias_menu')
 orcamentos_compras__compras_menu = menu_por_usuario('orcamentos_compras.context_processors.compras_menu')
 rescisoes__rescisoes_menu = menu_por_usuario('rescisoes.context_processors.rescisoes_menu')

@@ -156,6 +156,7 @@ urlpatterns = [
     path('quadro-hc/', include('quadro_hc.urls')),  # Quadro de HC (só SUPERADMIN)
     path('progresso/', include('carreira.urls')),  # Progresso: plano de carreira até Pleno
     path('uniformes/', include('uniformes.urls')),  # Uniformes (SUPERADMIN + liberados)
+    path('evidencias/', include('evidencias.urls')),  # Evidências semanais dos sistemas do Acess
     path('advertencias/', include('advertencias.urls')),  # Advertências (SUPERADMIN + gestores)
     path('orcamentos-compras/', include('orcamentos_compras.urls')),  # Orçamentos de Compras
     path('rescisoes/', include('rescisoes.urls')),  # Rescisões (DP, gestores aprovadores e Contas a Pagar)

@@ -1,0 +1,37 @@
+{% extends 'evidencias/base.html' %}
+{% block ev_cabecalho %}Quadro de evidências{% endblock %}
+{% block ev_conteudo %}
+{% if not ligado %}<div class="mb-4 p-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 text-sm">O sorteio semanal está desligado. {% if e_superadmin %}<a class="underline font-bold" href="{% url 'evidencias:configuracao' %}">Ligar na configuração</a>{% else %}O SUPERADMIN liga na configuração.{% endif %}</div>{% endif %}
+<div class="ev-card p-4 mb-4">
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <div class="flex items-center gap-2">
+      {% if ver_anteriores %}<a class="ev-bt ev-claro" href="{% url 'evidencias:quadro' %}"><i class="fas fa-arrow-left"></i>Semana atual</a><b>Em aberto de semanas anteriores</b>
+      {% else %}<a class="ev-bt ev-claro" href="?semana={{ anterior|date:'Y-m-d' }}" aria-label="Semana anterior"><i class="fas fa-chevron-left"></i></a>
+      <b class="tabular-nums">{{ semana|date:"d/m" }} a {{ fim|date:"d/m/Y" }}</b>
+      {% if proxima %}<a class="ev-bt ev-claro" href="?semana={{ proxima|date:'Y-m-d' }}" aria-label="Próxima semana"><i class="fas fa-chevron-right"></i></a>{% endif %}
+      {% if n_anteriores %}<a class="text-sm underline" href="?ver=anteriores">{{ n_anteriores }} em aberto de semanas anteriores</a>{% endif %}{% endif %}
+    </div>
+    <p class="text-sm"><b>{{ feitas }}</b> de {{ valem }} aprovadas ({{ pct }}%){% if atrasadas %} · <b class="text-red-600">{{ atrasadas }} atrasada{{ atrasadas|pluralize }}</b>{% endif %}</p>
+  </div>
+  <div class="h-2 rounded-full mt-3 overflow-hidden" style="background:var(--ev-borda)"><div class="h-full rounded-full" style="width:{{ pct }}%;background:var(--ev)"></div></div>
+  <form class="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] mt-4" method="get">
+    {% if ver_anteriores %}<input type="hidden" name="ver" value="anteriores">{% else %}<input type="hidden" name="semana" value="{{ semana|date:'Y-m-d' }}">{% endif %}
+    <input name="q" value="{{ f.q }}" class="ev-campo" placeholder="Buscar pessoa" aria-label="Buscar pessoa">
+    <select name="loja" class="ev-campo" aria-label="Loja" onchange="this.form.submit()"><option value="">Todas as lojas</option>{% for id, n in lojas %}<option value="{{ id }}"{% if f.loja == id|stringformat:"s" %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <select name="sistema" class="ev-campo" aria-label="Sistema" onchange="this.form.submit()"><option value="">Todos os sistemas</option>{% for s in sistemas %}<option{% if f.sistema == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    <button class="ev-bt ev-claro">Buscar</button></form>
+</div>
+{% if total %}
+<div class="flex gap-3 overflow-x-auto pb-3 items-start">
+  {% for titulo, icone, chave, itens in colunas %}
+  <section class="ev-col" aria-label="{{ titulo }}"><h2 class="font-bold text-sm mb-2 flex items-center gap-2"><i class="fas {{ icone }} t2"></i>{{ titulo }} <span class="t2 font-semibold">{{ itens|length }}</span></h2>
+    <div class="space-y-2">{% for p in itens %}
+      <a href="{% url 'evidencias:pedido' p.pk %}" class="ev-item" data-nao-lidas="{{ p.nao_lidas }}">
+        <p class="font-semibold text-sm truncate">{{ p.colaborador.get_full_name|default:p.colaborador.username }}</p><p class="text-xs t2 truncate">{{ p.setor.name|default:"sem loja" }}</p>
+        <div class="flex items-center justify-between gap-2 mt-2"><span class="ev-tag" style="background:var(--ev-suave);color:var(--ev-esc)">{{ p.sistema }}</span>
+          <span class="text-[11px] {% if p.atrasado %}text-red-600 font-bold{% else %}t2{% endif %}">{% if p.nao_lidas %}<b style="color:var(--ev)"><i class="fas fa-comment"></i> {{ p.nao_lidas }}</b> {% endif %}{% if p.status == 'DISPENSADA' %}dispensada{% elif p.status == 'APROVADA' %}{{ p.avaliado_em|date:"d/m" }}{% elif p.atrasado %}venceu {{ p.prazo|date:"d/m" }}{% else %}até {{ p.prazo|date:"d/m" }}{% endif %}</span></div></a>
+      {% empty %}<p class="text-xs t2 py-3">Nenhuma.</p>{% endfor %}</div></section>
+  {% endfor %}
+</div>
+{% else %}<div class="ev-card p-8 text-center text-sm t2">{% if f.q or f.loja or f.sistema %}Nenhuma evidência com estes filtros.{% elif ver_anteriores %}Nenhuma evidência em aberto de semanas anteriores.{% else %}Nenhuma evidência pedida nesta semana.{% endif %}</div>{% endif %}
+{% endblock %}
