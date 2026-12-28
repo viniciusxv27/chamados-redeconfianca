@@ -139,7 +139,7 @@
         <div class="fch-campos">
             <div class="fch-campo"><label for="e{{ l.loja.id }}">Entradas</label>
                 <input id="e{{ l.loja.id }}" name="entradas" class="fin-input" inputmode="decimal" value="{% if l.f %}{{ l.f.entradas|floatformat:2 }}{% endif %}" placeholder="0,00">
-                {% if l.sug.entradas is not None %}<button type="button" class="fch-sug" data-para="e{{ l.loja.id }}" data-valor="{{ l.sug.entradas|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>Contagem: {{ l.sug.entradas|brl_zero }}</button>{% endif %}</div>
+                {% if l.sug.entradas is not None %}<button type="button" class="fch-sug" data-para="e{{ l.loja.id }}" data-valor="{{ l.sug.entradas|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>{% if l.sug.esperado is not None %}Vendas em dinheiro{% else %}Contagem{% endif %}: {{ l.sug.entradas|brl_zero }}</button>{% endif %}</div>
             {% if l.mov.registradas is not None %}
             <div class="fch-campo" data-sangrias-auto><label>Sangrias</label>
                 <input type="hidden" name="sangrias" value="{{ l.sangrias_valor|floatformat:2 }}">
@@ -154,7 +154,7 @@
             {% endif %}
             <div class="fch-campo"><label for="c{{ l.loja.id }}">Caixa físico (contado)</label>
                 <input id="c{{ l.loja.id }}" name="caixa_fisico" class="fin-input" inputmode="decimal" value="{% if l.f and l.f.caixa_fisico is not None %}{{ l.f.caixa_fisico|floatformat:2 }}{% endif %}" placeholder="0,00">
-                {% if l.sug.caixa_fisico is not None %}<button type="button" class="fch-sug" data-para="c{{ l.loja.id }}" data-valor="{{ l.sug.caixa_fisico|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>Valor real: {{ l.sug.caixa_fisico|brl_zero }}</button>{% endif %}</div>
+                {% if l.sug.caixa_fisico is not None %}<button type="button" class="fch-sug" data-para="c{{ l.loja.id }}" data-valor="{{ l.sug.caixa_fisico|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>Valor real: {{ l.sug.caixa_fisico|brl_zero }}</button>{% elif l.sug.esperado is not None %}<span class="fch-nota">Deve ter no caixa: {{ l.sug.esperado|brl_zero }}</span>{% endif %}</div>
             <div class="fch-campo"><label for="a{{ l.loja.id }}">AgoraCred</label>
                 <input id="a{{ l.loja.id }}" name="agoracred" class="fin-input" inputmode="decimal" value="{% if l.f %}{{ l.f.agoracred|floatformat:2 }}{% endif %}" placeholder="0,00">
                 {% if l.sug.agoracred is not None %}<button type="button" class="fch-sug" data-para="a{{ l.loja.id }}" data-valor="{{ l.sug.agoracred|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>Contagem: {{ l.sug.agoracred|brl_zero }}</button>{% endif %}</div>
@@ -189,11 +189,13 @@
     {% endif %}
     <div class="fch-caixa">
         <div class="fch-caixa-topo">
-            <span class="saldo{% if l.mov.saldo is not None and l.mov.saldo < 0 %} neg{% endif %}"><i class="fas fa-vault mr-1"></i>Saldo em caixa <b>{% if l.mov.saldo is not None %}{{ l.mov.saldo|brl_zero }}{% else %}—{% endif %}</b>{% if l.mov.saldo_dia and l.mov.saldo_dia != dia %} <small>(de {{ l.mov.saldo_dia|date:"d/m" }})</small>{% endif %}</span>
+            <span class="saldo{% if l.mov.saldo is not None and l.mov.saldo < 0 %} neg{% endif %}"><i class="fas fa-vault mr-1"></i>{% if l.sug.esperado is not None %}Saldo na Contagem{% else %}Saldo em caixa{% endif %} <b>{% if l.mov.saldo is not None %}{{ l.mov.saldo|brl_zero }}{% else %}—{% endif %}</b>{% if l.mov.saldo_dia and l.mov.saldo_dia != dia %} <small>(de {{ l.mov.saldo_dia|date:"d/m" }})</small>{% endif %}</span>
             <span data-depositos><i class="fas fa-building-columns mr-1"></i>Depósitos do dia <b>{{ l.mov.depositos|brl_zero }}</b></span>
-            {% if l.atalho %}<span class="fch-atalhos">
+            {% if l.atalho or l.ve_caixa %}<span class="fch-atalhos">
+                {% if l.ve_caixa %}<a class="fin-link" href="{% url 'financeiro:caixa' %}?loja={{ l.loja.id }}&amp;data={{ dia|date:'Y-m-d' }}"><i class="fas fa-store"></i>Abrir o caixa da loja</a>{% endif %}
+                {% if l.atalho %}
                 <a class="fin-link" href="{{ url_sangrias }}?loja={{ l.loja.id }}&amp;de={{ dia|date:'Y-m-d' }}&amp;ate={{ dia|date:'Y-m-d' }}"><i class="fas fa-arrow-up-right-from-square"></i>Abrir as Sangrias</a>
-                <a class="fin-link" href="{{ url_sangrias }}?loja={{ l.loja.id }}&amp;de={{ dia|date:'Y-m-d' }}&amp;ate={{ dia|date:'Y-m-d' }}&amp;registrar=1&amp;voltar={{ volta_do_dia }}"><i class="fas fa-plus"></i>Registrar sangria ou depósito</a>
+                <a class="fin-link" href="{{ url_sangrias }}?loja={{ l.loja.id }}&amp;de={{ dia|date:'Y-m-d' }}&amp;ate={{ dia|date:'Y-m-d' }}&amp;registrar=1&amp;voltar={{ volta_do_dia }}"><i class="fas fa-plus"></i>Registrar sangria ou depósito</a>{% endif %}
             </span>{% endif %}
         </div>
         {% if l.mov.sangrias or l.mov.lista_depositos %}

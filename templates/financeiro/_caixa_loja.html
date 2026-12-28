@@ -1,0 +1,17 @@
+{% load caixa_tags %}
+<section class="fin-card cxl-dias">
+    <div class="cxl-dia cab"><span>Data do caixa</span><span class="n">Entradas</span><span class="n">Saídas</span><span class="n">Deve ter</span><span class="sit">Situação</span><span></span></div>
+    {% for x in linhas %}
+    <div class="cxl-item {% if x.data == dia %}aberto{% endif %}">
+        <a class="cxl-dia" href="?loja={{ loja.id }}&amp;data={{ x.data|date:'Y-m-d' }}"{% if x.data == dia %} aria-current="date"{% endif %}>
+            <span class="cxl-quando"><span class="cxl-data {% if x.data == hoje %}hoje{% endif %}">{{ x.data|date:"d/m/Y" }}</span>{% if x.data == hoje %}<span class="text-xs">Caixa de hoje</span>{% else %}<span class="text-xs">{{ x.data|date:"l" }}</span>{% endif %}</span>
+            <span class="n cxl-num"><small>Entradas</small>{{ x.entradas|brl_zero }}</span>
+            <span class="n cxl-num"><small>Saídas</small>{{ x.saidas|brl_zero }}</span>
+            <span class="n cxl-num"><small>Deve ter</small><b>{{ x.esperado|brl_zero }}</b></span>
+            <span class="sit">{% include 'financeiro/_caixa_situacao.html' %}</span>
+            <span class="fin-link ir">{% if x.data == dia %}Aberto<i class="fas fa-chevron-down"></i>{% else %}Conferir<i class="fas fa-eye"></i>{% endif %}</span>
+        </a>
+        {% if x.data == dia %}{% include 'financeiro/_caixa_conferencia.html' %}{% endif %}
+    </div>
+    {% endfor %}
+</section>

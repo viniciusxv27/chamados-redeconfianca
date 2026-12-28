@@ -1,0 +1,45 @@
+<script>
+(function () {
+    var form = document.getElementById('cxlForm');
+    if (!form) return;
+    var esperado = Math.round(parseFloat(form.dataset.esperado) * 100), contado = document.getElementById('cxlContado');
+    var dif = document.getElementById('cxlDif'), fica = document.getElementById('cxlFica'), dica = document.getElementById('cxlDica');
+    var fechar = document.getElementById('cxlFechar'), texto = document.getElementById('cxlDicaTexto'), ajuste = document.getElementById('cxlAjuste');
+
+    // "1.234,56" e "1234.56" valem o mesmo; em centavos, para a diferença zero ser zero. Vazio ou torto: null.
+    function centavos(v) {
+        v = String(v || '').replace(/R\$|\s/g, '');
+        if (!v) return null;
+        if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.');
+        var n = Number(v);
+        return isNaN(n) ? null : Math.round(n * 100);
+    }
+    function reais(c) { return 'R$ ' + (c < 0 ? '-' : '') + (Math.abs(c) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function extra(nome) { return form.elements[nome].checked ? (centavos(form.elements[nome + '_valor'].value) || 0) : 0; }
+
+    function refazer() {
+        var c = centavos(contado.value), d = c === null ? null : c - esperado;
+        dif.textContent = d === null ? '—' : reais(d);
+        dif.classList.toggle('zero', d === 0);
+        dif.classList.toggle('erro', d !== null && d !== 0);
+        fica.textContent = c === null ? '—' : reais(c + extra('adicionar') - extra('retirar'));
+        fechar.disabled = d !== 0;
+        fechar.style.cursor = d === 0 ? '' : 'not-allowed';
+        fechar.title = d === 0 ? '' : 'O caixa só fecha com a diferença zero';
+        dica.hidden = !d;
+        if (d) {
+            texto.textContent = (d > 0 ? 'Sobram ' : 'Faltam ') + reais(Math.abs(d)) + ' no caixa.';
+            if (ajuste) ajuste.textContent = reais(-d).replace('R$ ', '');
+        }
+    }
+    // Enter no campo aciona o primeiro botão, que é o de guardar: nunca fecha o caixa sozinho.
+    form.addEventListener('input', refazer);
+    form.addEventListener('change', function (e) {
+        var alvo = e.target.dataset && e.target.dataset.abre && document.getElementById(e.target.dataset.abre);
+        if (alvo) { alvo.hidden = !e.target.checked; if (e.target.checked) alvo.querySelector('input').focus(); }
+        refazer();
+    });
+    window.addEventListener('pageshow', refazer);
+    refazer();
+})();
+</script>

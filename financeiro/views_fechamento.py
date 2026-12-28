@@ -15,8 +15,8 @@ from users.models import User
 from . import fechamento as fch
 from .auditoria import diferenca, registrar
 from .models import AcessoFechamento, ConfiguracaoFechamento, FechamentoCaixa
-from .permissoes import e_superadmin
-from .views import Invalido, _contexto_base, dinheiro
+from .permissoes import e_superadmin, pode
+from .views import Invalido, _contexto_base, dinheiro, lojas_do
 
 DIAS_NO_HISTORICO = 14
 
@@ -32,6 +32,12 @@ def _dia(request):
 
 def _url(dia, loja=None):
     return reverse('financeiro:fechamento') + f'?data={dia.isoformat()}' + (f'&loja={loja.id}' if loja else '')
+
+
+def _voltar_ao_dia(request, dia):
+    """Volta para o caixa da loja quando o pedido veio de lá; senão, para o dia no Fechamento."""
+    destino = request.POST.get('voltar') or ''
+    return redirect(destino if destino.startswith(reverse('financeiro:caixa')) else _url(dia))
 
 
 def _lojas_com_atalho(user):
@@ -64,6 +70,7 @@ def fechamento(request):
                   .select_related('atualizado_por', 'bloqueado_por')}
     sugestoes, movimento = fch.sugestoes(lojas, dia), fch.movimento(lojas, dia)
     com_atalho = _lojas_com_atalho(user)
+    com_caixa = set(lojas_do(user).values_list('id', flat=True)) if pode(user, 'caixa.ver') else set()
     linhas = []
     for loja in lojas:
         f = existentes.get(loja.id)
@@ -71,7 +78,7 @@ def fechamento(request):
         linhas.append({'loja': loja, 'f': f, 'estado': estado, 'prazo': prazo, 'sug': sugestoes.get(loja.id, {}),
                        'pode_alterar': fch.pode_alterar(user, dia, f, config),
                        **_sangrias_da_linha(f, estado, movimento[loja.id]),
-                       'atalho': loja.id in com_atalho})
+                       'atalho': loja.id in com_atalho, 've_caixa': loja.id in com_caixa})
 
     contexto = _contexto_base(request, 'fechamento')
     contexto.update({
@@ -172,7 +179,7 @@ def fechamento_bloquear(request):
         if registradas is not None:
             fch.refletir_sangrias(loja.id, dia, registradas)
     messages.success(request, f'{loja.name}: dia {"bloqueado" if bloquear else "desbloqueado"}.')
-    return redirect(_url(dia))
+    return _voltar_ao_dia(request, dia)
 
 
 @login_required

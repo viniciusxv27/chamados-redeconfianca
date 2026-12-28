@@ -350,8 +350,10 @@ def caixa(request):
                                 'numero': f'{n} nos últimos 30 dias', 'detalhe': '',
                                 'url': reverse('financeiro:pagas' if tipo == 'PAGAR' else 'financeiro:recebidas')
                                 + f'?loja={loja.id}', 'alerta': False})
+    from .views_caixa import contexto_da_loja, contexto_da_rede
     contexto = _contexto_base(request, 'caixa')
-    contexto.update({'lojas': lojas, 'loja': loja, 'cartoes': cartoes})
+    contexto.update({'lojas': lojas, 'loja': loja, 'cartoes': cartoes},
+                    **(contexto_da_loja(request, loja) if loja else contexto_da_rede(request, lojas)))
     return render(request, 'financeiro/caixa.html', contexto)
 
 

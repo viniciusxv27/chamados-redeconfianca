@@ -2,7 +2,7 @@ from django.urls import path
 
 from contagem_caixa import views_piscofins
 
-from . import (fornecedores, imposto_renda, receber_vendas, views, views_admin, views_banco, views_fechamento, views_importacao, views_nfe,  # noqa: I001
+from . import (fornecedores, imposto_renda, receber_vendas, views, views_admin, views_banco, views_caixa, views_fechamento, views_importacao, views_nfe,  # noqa: I001
                views_cartoes_credito, views_recorrentes)
 
 app_name = 'financeiro'
@@ -10,6 +10,7 @@ app_name = 'financeiro'
 urlpatterns = [
     path('', views.painel, name='painel'),
     path('caixa/', views.caixa, name='caixa'),
+    path('caixa/fechar/', views_caixa.caixa_fechar, name='caixa_fechar'),
 
     # PIS/Cofins (a tela; as ações seguem em /contagem-caixa/pis-cofins/...)
     path('pis-cofins/', views_piscofins.piscofins, name='piscofins'),

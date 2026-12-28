@@ -1,0 +1,66 @@
+{% load caixa_tags l10n %}
+<div class="cxl-painel" id="cxlConferencia">
+{% if x.pode_alterar %}<form method="post" action="{% url 'financeiro:caixa_fechar' %}" id="cxlForm" class="contents" data-esperado="{{ x.esperado|unlocalize }}">{% csrf_token %}
+    <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="data" value="{{ x.data|date:'Y-m-d' }}">{% endif %}
+    <div>
+        <h3>Conferência por forma de pagamento</h3>
+        <p class="cxl-ajuda">{% if x.pode_alterar %}Informe em <b>Valor contabilizado</b> o que existe de fato no caixa da loja. O caixa só fecha quando a diferença for zero.{% elif x.bloqueado %}Caixa fechado{% if x.f.bloqueado_por %} por {{ x.f.bloqueado_por.get_full_name|colab:x.f.bloqueado_por }}{% endif %} em {{ x.f.bloqueado_em|date:"d/m \à\s H:i" }}.{% elif x.estado == 'vencido' %}O prazo para fechar este dia acabou em {{ x.prazo|date:"d/m \à\s H:i" }}. Só o SUPERADMIN ainda altera.{% else %}Seu acesso é só de leitura.{% endif %}</p>
+        <div class="cxl-forma">
+            <div class="cxl-linha cab"><span>Forma de pagamento</span><span class="n">Abertura</span><span class="n">Movimento</span><span class="n">Entradas</span><span class="n">Saídas</span><span class="n">Valor contabilizado</span><span class="n">Diferença</span></div>
+            <div class="cxl-linha" data-forma="DINHEIRO">
+                <span class="nome"><i class="fas fa-money-bill-wave"></i>Dinheiro</span>
+                <span class="n cxl-num"><small>Abertura</small>{{ x.abertura|brl_zero }}</span>
+                <span class="n cxl-num"><small>Movimento</small>{{ x.movimento|brl_zero }}</span>
+                <span class="n cxl-num"><small>Entradas</small>{{ x.entradas|brl_zero }}</span>
+                <span class="n cxl-num"><small>Saídas</small>{{ x.saidas|brl_zero }}</span>
+                {% if x.pode_alterar %}<span class="n campo"><small><label for="cxlContado">Valor contabilizado</label></small><input id="cxlContado" name="contado" class="fin-input" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Valor contabilizado em dinheiro" value="{% if x.contado is not None %}{{ x.contado|floatformat:2 }}{% endif %}"></span>
+                {% else %}<span class="n cxl-num campo"><small>Valor contabilizado</small>{% if x.contado is not None %}{{ x.contado|brl_zero }}{% else %}—{% endif %}</span>{% endif %}
+                <span class="n dif"><small>Diferença</small><span class="cxl-dif cxl-num {% if x.diferenca is not None %}{% if x.diferenca %}erro{% else %}zero{% endif %}{% endif %}" id="cxlDif" aria-live="polite">{% if x.diferenca is not None %}{{ x.diferenca|brl_zero }}{% else %}—{% endif %}</span></span>
+            </div>
+            <div class="cxl-conta">
+                <span>Deve ter no caixa: <b class="cxl-num">{{ x.esperado|brl_zero }}</b></span>
+                <span>Abertura: {{ x.origem_texto }}</span>
+                <span>Saídas: {{ x.sangrias|brl_zero }} em sangrias e {{ x.depositos|brl_zero }} em depósitos</span>
+                <span>Entram só as vendas pagas em Dinheiro</span>
+            </div>
+        </div>
+        {% if x.mudou %}<div class="cxl-aviso"><i class="fas fa-triangle-exclamation"></i><span>Este caixa está fechado com diferença: uma venda, sangria ou ajuste do dia mudou depois, ou ele foi bloqueado no Fechamento de caixa sem zerar. Confira e reabra para acertar.</span></div>{% endif %}
+        {% if x.pode_alterar %}<div class="cxl-aviso" id="cxlDica" hidden><i class="fas fa-scale-unbalanced"></i><span><span id="cxlDicaTexto"></span> Confira as vendas em dinheiro e as sangrias do dia.{% if opcoes.adicionar %} Se for acerto, lance <b id="cxlAjuste" class="cxl-num"></b> em Ajuste de Caixa, na <a href="{% url 'contagem_caixa:loja_detalhe' loja.id %}?mes={{ x.data|date:'n' }}&amp;ano={{ x.data|date:'Y' }}">Contagem de Caixa</a>.{% endif %}</span></div>{% endif %}
+        {% if vendas_dinheiro %}
+        <details class="cxl-vendas"><summary>{{ vendas_dinheiro|length }} venda{{ vendas_dinheiro|length|pluralize }} em dinheiro no dia</summary>
+            <ul>{% for v in vendas_dinheiro %}<li><span>{% if ve_vendas %}<a class="fin-link" href="{{ v.url }}">Venda {{ v.id }}</a>{% else %}Venda {{ v.id }}{% endif %} · {{ v.hora|date:"H:i" }}{% if v.vendedor %} · {{ v.vendedor.get_full_name|colab:v.vendedor }}{% endif %}{% if v.dividida %} · parte em dinheiro{% endif %}</span><b class="cxl-num">{{ v.valor|brl_zero }}</b></li>{% endfor %}</ul>
+        </details>
+        {% endif %}
+    </div>
+    {% if relatorios %}
+    <div>
+        <h3>Relatórios deste caixa</h3>
+        <div class="cxl-atalhos">{% for r in relatorios %}<a href="{{ r.url }}"><i class="fas {{ r.icone }}"></i>{{ r.nome }}</a>{% endfor %}</div>
+    </div>
+    {% endif %}
+    {% if x.pode_alterar %}
+    <div>
+        <h3>Ao fechar o caixa</h3>
+        <div class="cxl-opcoes">
+            <div class="cxl-opcao"><label><input type="checkbox" name="baixar" value="1" checked><span><strong>Baixar as movimentações</strong><span>Exceto dinheiro: leva AgoraCred, Renova Allied e Renova Vini do dia para o Fechamento de caixa.</span></span></label></div>
+            <div class="cxl-opcao {% if not opcoes.retirar %}fora{% endif %}"><label><input type="checkbox" name="retirar" value="1" data-abre="cxlRetirar" {% if not opcoes.retirar %}disabled{% endif %}><span><strong>Retirar dinheiro do caixa</strong><span>{% if opcoes.retirar %}Sangria para depósito em conta.{% else %}Precisa do acesso às Sangrias desta loja.{% endif %}</span></span></label>
+                <div class="cxl-extra" id="cxlRetirar" hidden><input name="retirar_valor" class="fin-input" inputmode="decimal" autocomplete="off" placeholder="Valor a retirar" aria-label="Valor a retirar">
+                {% if opcoes.contas %}<select name="retirar_conta" class="fin-input" aria-label="Conta do depósito"><option value="">Não lançar em conta bancária</option>{% for c in opcoes.contas %}<option value="{{ c.id }}">Entra em {{ c.nome }}</option>{% endfor %}</select>{% endif %}</div></div>
+            <div class="cxl-opcao {% if not opcoes.adicionar %}fora{% endif %}"><label><input type="checkbox" name="adicionar" value="1" data-abre="cxlAdicionar" {% if not opcoes.adicionar %}disabled{% endif %}><span><strong>Adicionar dinheiro ao caixa</strong><span>{% if opcoes.adicionar %}Suprimento resgatado de uma conta.{% else %}Precisa do acesso à Contagem de Caixa desta loja.{% endif %}</span></span></label>
+                <div class="cxl-extra" id="cxlAdicionar" hidden><input name="adicionar_valor" class="fin-input" inputmode="decimal" autocomplete="off" placeholder="Valor a adicionar" aria-label="Valor a adicionar">
+                {% if opcoes.contas %}<select name="adicionar_conta" class="fin-input" aria-label="Conta do suprimento"><option value="">Não lançar em conta bancária</option>{% for c in opcoes.contas %}<option value="{{ c.id }}">Sai de {{ c.nome }}</option>{% endfor %}</select>{% endif %}</div></div>
+        </div>
+    </div>
+    <div class="cxl-pe">
+        <p>Fica no caixa: <b id="cxlFica" class="cxl-num">—</b></p>
+        <button class="fin-btn fin-btn-claro" name="acao" value="contar"><i class="fas fa-floppy-disk"></i>Guardar sem fechar</button>
+        <button class="fin-btn fin-btn-verde" name="acao" value="fechar" id="cxlFechar"><i class="fas fa-lock"></i>Fechar caixa</button>
+    </div>
+    {% elif pode_reabrir %}
+    <form method="post" action="{% url 'financeiro:fechamento_bloquear' %}" class="cxl-pe" data-fin-confirmar="Reabrir o caixa da {{ loja.name }} de {{ x.data|date:'d/m' }}? As retiradas e os suprimentos já lançados continuam valendo.">{% csrf_token %}
+        <input type="hidden" name="loja" value="{{ loja.id }}"><input type="hidden" name="data" value="{{ x.data|date:'Y-m-d' }}"><input type="hidden" name="voltar" value="{{ url_do_dia }}">
+        <button class="fin-btn fin-btn-claro" name="acao" value="desbloquear"><i class="fas fa-lock-open"></i>Reabrir caixa</button>
+    </form>
+    {% endif %}
+{% if x.pode_alterar %}</form>{% endif %}
+</div>

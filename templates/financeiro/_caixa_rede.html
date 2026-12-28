@@ -1,0 +1,32 @@
+{% load caixa_tags %}
+<div class="cxl-resumo mb-4">
+    <div class="fin-card"><b>{{ fechados }} / {{ linhas|length }}</b><span>caixas fechados em {{ dia|date:"d/m" }}</span></div>
+    <div class="fin-card"><b class="cxl-num">{{ totais.abertura|brl_zero }}</b><span>abertura das lojas</span></div>
+    <div class="fin-card"><b class="cxl-num">{{ totais.entradas|brl_zero }}</b><span>vendas em dinheiro</span></div>
+    <div class="fin-card"><b class="cxl-num">{{ totais.saidas|brl_zero }}</b><span>sangrias e depósitos</span></div>
+    <div class="fin-card"><b class="cxl-num">{{ totais.esperado|brl_zero }}</b><span>deve ter nos caixas</span></div>
+</div>
+<div class="flex items-center gap-2 mb-3">
+    <a class="fin-btn fin-btn-claro fin-btn-icone" href="?data={{ dia_anterior|date:'Y-m-d' }}" aria-label="Dia anterior"><i class="fas fa-chevron-left"></i></a>
+    <span class="cxl-data {% if dia == hoje %}hoje{% endif %}">{{ dia|date:"d/m/Y" }}</span>
+    {% if dia < hoje %}<a class="fin-btn fin-btn-claro fin-btn-icone" href="?data={{ dia_seguinte|date:'Y-m-d' }}" aria-label="Dia seguinte"><i class="fas fa-chevron-right"></i></a>{% endif %}
+    <label class="fin-busca block ml-auto w-full max-w-xs"><i class="fas fa-magnifying-glass"></i><input type="search" class="fin-input" placeholder="Procurar loja…" aria-label="Procurar loja" data-fin-filtrar="#cxlLojas" autocomplete="off"></label>
+</div>
+<section class="fin-card cxl-dias cxl-rede">
+    <div class="cxl-dia cab"><span>Caixa do PDV</span><span class="n">Abertura</span><span class="n">Movimento</span><span class="n">Entradas</span><span class="n">Saídas</span><span class="n">Deve ter</span><span class="sit">Situação</span><span></span></div>
+    <div id="cxlLojas">
+    {% for x in linhas %}
+    <a class="cxl-dia" href="?loja={{ x.loja.id }}&amp;data={{ dia|date:'Y-m-d' }}" data-fin-busca="{{ x.loja.name }}">
+        <span class="cxl-quando"><b>{{ x.loja.name }}</b></span>
+        <span class="n cxl-num"><small>Abertura</small>{{ x.abertura|brl_zero }}</span>
+        <span class="n cxl-num"><small>Movimento</small>{{ x.movimento|brl_zero }}</span>
+        <span class="n cxl-num"><small>Entradas</small>{{ x.entradas|brl_zero }}</span>
+        <span class="n cxl-num"><small>Saídas</small>{{ x.saidas|brl_zero }}</span>
+        <span class="n cxl-num"><small>Deve ter</small><b>{{ x.esperado|brl_zero }}</b></span>
+        <span class="sit">{% include 'financeiro/_caixa_situacao.html' %}</span>
+        <span class="fin-link ir">Conferir<i class="fas fa-eye"></i></span>
+    </a>
+    {% empty %}<div class="fin-vazio p-8 text-center text-gray-500">Nenhuma loja liberada para o seu usuário.</div>
+    {% endfor %}
+    </div>
+</section>

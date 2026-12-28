@@ -165,8 +165,9 @@ def _ler_formulario(request, lojas, sangria=None):
             'comprovante': arquivo}, ''
 
 
-# De onde se pode ter vindo: as telas do caixa e o Fechamento do Financeiro, que abre as Sangrias já na loja e no dia.
-DESTINOS = ('/contagem-caixa/', '/financeiro/fechamento/')
+# De onde se pode ter vindo: as telas do caixa e, no Financeiro, o Fechamento e o caixa da loja, que abrem as Sangrias
+# já na loja e no dia.
+DESTINOS = ('/contagem-caixa/', '/financeiro/fechamento/', '/financeiro/caixa/')
 
 
 def _voltar(request):

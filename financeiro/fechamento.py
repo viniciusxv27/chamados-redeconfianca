@@ -102,7 +102,7 @@ def sugestoes(lojas, dia):
     from contagem_caixa.models import ContagemCaixaDia
     ids = [l.id for l in lojas]
     saida = {i: {'entradas': None, 'sangrias': None, 'caixa_fisico': None, 'agoracred': None, 'renova_allied_qtd': 0,
-                 'renova_vini_valor': ZERO, 'renova_vini_qtd': 0}
+                 'renova_vini_valor': ZERO, 'renova_vini_qtd': 0, 'esperado': None}
              for i in ids}
     for c in ContagemCaixaDia.objects.filter(loja_id__in=ids, data=dia):
         saida[c.loja_id].update({'entradas': c.entrada, 'sangrias': c.sangrias_total,
@@ -118,6 +118,13 @@ def sugestoes(lojas, dia):
             saida[r['venda__loja_id']].update(renova_vini_qtd=r['n'], renova_vini_valor=r['v'] or ZERO)
     except Exception:  # noqa: BLE001 — sem vendas, a sugestão fica zerada
         pass
+    # De dezembro/2026 em diante vale a regra do caixa da loja (28/12/2026): entrada é só a venda paga em Dinheiro,
+    # e o caixa físico é o que está na gaveta, contado pela pessoa. A tela mostra quanto deve ter, sem preencher.
+    from contagem_caixa.vendas_portal import automatico
+    if automatico(dia):
+        from .caixa_loja import do_dia
+        for i, linha in do_dia(lojas, dia).items():
+            saida[i].update(entradas=linha['entradas'], caixa_fisico=None, esperado=linha['esperado'])
     return saida
 
 

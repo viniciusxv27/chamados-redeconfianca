@@ -2,33 +2,25 @@
 {% load caixa_tags l10n %}
 {% block fin_titulo %}Caixa das lojas{% endblock %}
 {% block fin_cabecalho %}Caixa das lojas{% endblock %}
-{% block fin_subtitulo %}{% if loja %}{{ loja.name }} — o financeiro da loja num lugar só{% else %}Escolha a loja{% endif %}{% endblock %}
+{% block fin_subtitulo %}{% if loja %}{{ loja.name }} — o caixa de cada dia, com a conferência e o fechamento{% else %}{{ dia|date:"l, d/m/Y" }} — o dinheiro em caixa de cada loja{% endif %}{% endblock %}
+{% block fin_css %}{% include 'financeiro/_caixa_css.html' %}{% endblock %}
 {% block fin_acoes %}
-<form method="get" class="w-full sm:w-auto">
+<form method="get" class="cxl-nav">
     <label class="sr-only" for="finLojaSel">Loja</label>
-    <select id="finLojaSel" name="loja" onchange="this.form.submit()" class="fin-input sm:!w-64">
-        <option value="">Escolha a loja…</option>
+    <select id="finLojaSel" name="loja" onchange="this.form.submit()" class="fin-input">
+        <option value="">Todas as lojas</option>
         {% for l in lojas %}<option value="{{ l.id }}" {% if loja.id == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}
     </select>
+    <input type="date" name="data" value="{{ dia|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" class="fin-input" onchange="this.form.submit()" aria-label="Dia do caixa">
 </form>
 {% endblock %}
 
 {% block fin_conteudo %}
-{% if not loja %}
-<div class="fin-card p-6 sm:p-10 text-center text-gray-500">
-    <div class="fin-vazio-icone"><i class="fas fa-store"></i></div>
-    <p class="max-w-xl mx-auto">Escolha uma loja para ver a conciliação de cartões, as contas a pagar e a receber e o que já foi pago e recebido.</p>
-    {% if lojas|length > 8 %}
-    <label class="fin-busca max-w-sm mx-auto mt-5 block"><i class="fas fa-magnifying-glass"></i>
-        <input type="search" class="fin-input" placeholder="Procurar loja…" aria-label="Procurar loja" data-fin-filtrar="#finLojas" data-fin-atalho-busca autocomplete="off"><span class="fin-kbd" aria-hidden="true">/</span></label>
-    {% endif %}
-    <div class="flex flex-wrap justify-center gap-2 mt-5 max-w-3xl mx-auto" id="finLojas">
-        {% for l in lojas %}
-        <a href="?loja={{ l.id }}" class="fin-pilula text-sm"><i class="fas fa-store text-[10px] opacity-60"></i>{{ l.name }}</a>
-        {% endfor %}
-    </div>
-</div>
-{% else %}
+{% if loja %}
+{% include 'financeiro/_caixa_loja.html' %}
+{% if cartoes %}
+<h2 class="cxl-titulo mt-7 mb-3">Contas e cartões da loja</h2>
+<div id="cxlAreas">
 <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-4 fin-entra">
     {% for c in cartoes %}
     <a href="{{ c.url }}" class="fin-card p-5 flex flex-col group">
@@ -50,11 +42,13 @@
         </div>
         <span class="fin-btn fin-btn-verde justify-center mt-4 w-full"><i class="fas fa-magnifying-glass-dollar"></i>Avaliar<i class="fas fa-arrow-right text-xs transition-transform group-hover:translate-x-1"></i></span>
     </a>
-    {% empty %}
-    <div class="fin-card fin-vazio sm:col-span-2 xl:col-span-3">
-        Nenhuma parte do caixa das lojas está liberada para o seu usuário além desta visão.
-    </div>
     {% endfor %}
 </div>
+</div>
+{% endif %}
+{% else %}
+{% include 'financeiro/_caixa_rede.html' %}
 {% endif %}
 {% endblock %}
+
+{% block extra_js %}{{ block.super }}{% if loja %}{% include 'financeiro/_caixa_js.html' %}{% endif %}{% endblock %}
