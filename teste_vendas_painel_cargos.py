@@ -300,9 +300,8 @@ t('meta batida quando o vendido passa a meta', it['batida'] is True and it['larg
 it = pn._semaforo('x', ['movel'], {'movel': ind.conta(200.0, 0.0, 1000.0, cal)})['itens'][0]
 t('não batida: falta 800', it['batida'] is False and it['falta'] == val_falta if (val_falta := pn.val('movel', 800.0)) else False)
 html = abre(adm).content.decode()
-t('Início mostra projeção, meta, falta e vendido', all(x in html for x in ('Projeção</small>', 'Meta</small>', 'Falta para a meta</small>', 'Vendido</small>')))
-t('a barra é a projeção (role progressbar e largura)', 'role="progressbar"' in html and 'aria-label="Projeção de' in html and 'class="bi-trilho"' in html)
-t('números marcados para contar', html.count('data-contar') >= 8)
+t('28/12/2026: o card saiu do Início', 'bi-parte' not in html and 'Falta para a meta</small>' not in html)
+t('números marcados para contar', html.count('data-contar') >= 2)
 
 print('\n== Troféus do BSC ==')
 html = abre(adm, '/vendas/painel/bsc/').content.decode()

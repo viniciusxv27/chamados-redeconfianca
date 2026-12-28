@@ -242,7 +242,7 @@ t('SUPERADMIN abre sem liberação', r.status_code == 200)
 
 print('Tela simples')
 html = r.content.decode()
-t('Início mostra os 7 pilares, cada um abre o detalhe', html.count('<details class="bi-pilar ') == 7, html.count('<details class="bi-pilar '))
+t('Início mostra os 7 pilares no anel', html.count('pathLength="70"') == 7, html.count('pathLength="70"'))
 t('legenda das cores no topo', 'na meta' in html and 'perto (70% ou mais)' in html)
 t('explicação de uma linha no topo', 'O resumo do mês num olhar só' in html)
 html = ca.get(f'/vendas/painel/resultados/?data={REF}').content.decode()
@@ -267,6 +267,9 @@ ini = capa.context['inicio']
 t('capa: um ponto por dia do mês e o futuro sem clique', len(ini['dias']) == 31 and ini['dias'][8]['ref'] and ini['dias'][8]['href'] and ini['dias'][9]['futuro'] and not ini['dias'][9]['href'])
 t('capa: a barra do dia leva ao painel daquela data', 'data=2026-12-08' in ini['dias'][7]['href'], ini['dias'][7]['href'])
 t('capa: sete pedaços no anel', len(ini['anel']) == 7)
+h = telas['capa']   # 28/12/2026: saíram os cards "Serviços" e "Produtos" e os botões das páginas subiram para o lugar deles
+t('capa: sem os cards de Serviços e de Produtos', 'bi-parte' not in h and '<h3>Serviços</h3>' not in h and '<h3>Produtos</h3>' not in h and 'partes' not in ini)
+t('capa: os botões das páginas vêm logo depois da receita e dos pilares', h.index('bi-saude') < h.index('class="bi-paginas"') < h.index('bi-top"'))
 t('capa: a loja que vendeu lidera e o clique filtra a loja', ini['top'][0]['nome'] == 'ZZ PAINEL' and f'loja={L1}' in ini['top'][0]['href'], ini['top'][:1])
 ini = ca.get(f'/vendas/painel/?data={REF}&loja={L1}').context['inicio']
 t('capa filtrada numa loja: a lista vira a dos CNs dela', ini['top_rot'].startswith('CNs') and f'cn={vend.pk}' in ini['top'][0]['href'], ini['top'][:1])

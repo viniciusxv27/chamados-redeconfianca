@@ -278,7 +278,7 @@ DESENHO = {'resultados': 'aneis', 'evolutivo': 'linha', 'historico': 'pares', 'p
 def inicio_tela(ctx, blocos, link):
     """A capa do Painel Diário na web (22/12/2026): os mesmos números dos blocos de ``p_home`` em forma de BI, mais a receita
     dia a dia e quem mais vendeu. O app e o PDF continuam lendo os blocos. ``link(**muda)`` monta o endereço com o filtro."""
-    total, _s1, k_serv, sem_serv, _s2, k_prod, sem_prod, home = blocos
+    total, _s1, _k_serv, sem_serv, _s2, _k_prod, sem_prod, home = blocos
     por_dia = defaultdict(lambda: [0, 0, set()])
     for f in ctx.fs_mes:
         d = por_dia[f['dia']]
@@ -318,8 +318,6 @@ def inicio_tela(ctx, blocos, link):
         'anel': [{'rot': i['rot'], 'cor': 'mut' if i['sem_meta'] else i['cor'], 'off': -10 * n, 'pct': 'sem meta' if i['sem_meta'] else i['pct']}
                  for n, i in enumerate(itens)],
         'dias': dias, 'pico': brl(pico) if por_dia else '',
-        'partes': [{'k': k, 'titulo': t, 'ic': ic, 'kpis': kp['itens'], 'itens': sem['itens']} for k, t, ic, kp, sem in (
-            ('serv', 'Serviços', 'fa-signal', k_serv, sem_serv), ('prod', 'Produtos', 'fa-mobile-alt', k_prod, sem_prod))],
         'top_rot': 'CNs que mais venderam' if nivel == 'cn' else 'Lojas que mais venderam',
         'top': [{'pos': n, 'nome': nomes[c], 'val': brl(v), 'larg': round(v / maior * 100), 'href': link(**{nivel: str(c)})}
                 for n, (v, c) in enumerate(top, 1)],
