@@ -4,7 +4,7 @@
 <tr class="item desligado" data-item data-desligado data-cargo="{{ p.cargo }}" data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} desligado">
   <td data-label="Nome" class="col-nome">
     <div class="flex items-start gap-2.5">
-      <span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
+      {% include 'quadro_hc/_avatar.html' with classe='p' %}
       <div class="min-w-0">
         <div class="font-bold leading-tight"><button type="button" class="nome-ficha" data-ver-pessoa="{{ p.id }}">{{ p.nome }}</button> <span class="tag tag-cinza" title="Inativado; não conta no quadro da loja"><i class="fas fa-user-minus"></i>desligado {{ p.desligado|date:"d/m" }}</span></div>
         <div class="text-[11px] t3">Só o SUPERADMIN vê · não conta na loja</div>
@@ -22,7 +22,7 @@
 {% else %}
 <div class="pcard desligado" data-item data-desligado data-cargo="{{ p.cargo }}" data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} desligado">
   <div class="flex items-start gap-2.5">
-    <span class="avatar" aria-hidden="true">{{ p.iniciais }}</span>
+    {% include 'quadro_hc/_avatar.html' with classe='' %}
     <div class="min-w-0 flex-1">
       <button type="button" class="nome-ficha font-bold leading-tight line-clamp-2 break-words" data-ver-pessoa="{{ p.id }}" title="{{ p.nome }}">{{ p.nome }}</button>
       <span class="chip-g g-{{ p.grupo|slugify }} mt-1">{{ p.cargo|default:"sem cargo" }}</span>

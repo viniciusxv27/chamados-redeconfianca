@@ -10,6 +10,7 @@ urlpatterns = [
     path('acessos/', views.acessos, name='acessos'),
     path('importar/', views.importar, name='importar'),
     path('pessoa/<int:pk>/', views.pessoa, name='pessoa'),
+    path('foto/<int:pk>/', views.foto_pessoa, name='foto_pessoa'),
     path('rascunho/', views.rascunho_lista, name='rascunho_lista'),
     path('rascunho/salvar/', views.rascunho_salvar, name='rascunho_salvar'),
     path('rascunho/descartar/', views.rascunho_descartar, name='rascunho_descartar'),

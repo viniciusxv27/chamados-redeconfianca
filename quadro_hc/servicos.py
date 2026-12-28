@@ -14,6 +14,7 @@ from django.utils import timezone
 from users.models import Sector, User, UserChangeLog
 
 from .dias_uteis import dias_uteis_do_mes
+from . import miniatura
 from .models import AjusteHC, Carteira, FotoQuadroHC, HCPrevisto, MetaProporcional, MovimentacaoHC, ObservacaoHC, VagaHC
 
 logger = logging.getLogger(__name__)
@@ -215,7 +216,7 @@ def _pessoa(u, obs, hist, agendadas, hoje, ajuste=None, gerentes=frozenset(), me
         'status': u.get_status_display() if u.status != User.STATUS_ATIVO else '',
         'novo': bool(adm and adm >= hoje - timedelta(days=30)),
         'setor_id': (ajuste.setor_id if ajuste and ajuste.setor_id else u.sector_id), 'setor_cadastro': u.sector_id,
-        'iniciais': ''.join(x[:1] for x in nome_completo(u).split()[:2]).upper() or '?',
+        'iniciais': ''.join(x[:1] for x in nome_completo(u).split()[:2]).upper() or '?', 'foto': miniatura.url(u),
         # Consultor tem o select "Meta" (100/80/60%, Proporcional por dias úteis ou Sem meta) usado ao dividir
         # a meta da loja no Gerenciamento de metas.
         'e_consultor': grupo in GRUPOS_CONSULTOR,
@@ -1070,15 +1071,21 @@ def _reviver(p):
 def ler_foto(foto: FotoQuadroHC, com_desligados=False) -> dict:
     """A foto pronta para a tela (datas de volta a ``date``; desligados só para o SUPERADMIN)."""
     d = foto.dados or {}
+    # O quadro salvo guarda só quem era; o rosto vem do cadastro de hoje.
+    fotos = {u.pk: miniatura.url(u) for u in User.objects.exclude(profile_picture='').exclude(profile_picture=None)
+             .only('pk', 'profile_picture')}
+
+    def reviver(lista):
+        return [{**_reviver(p), 'foto': fotos.get(p.get('id'), '')} for p in lista]
     carteiras = []
     for c in d.get('carteiras', []):
         lojas = []
         for b in c.get('lojas', []):
             b = dict(b)
-            b['pessoas'] = [_reviver(p) for p in b.get('pessoas', [])]
-            b['desligados'] = [_reviver(p) for p in b.get('desligados', [])] if com_desligados else []
+            b['pessoas'] = reviver(b.get('pessoas', []))
+            b['desligados'] = reviver(b.get('desligados', [])) if com_desligados else []
             lojas.append(b)
         carteiras.append({**c, 'lojas': lojas})
-    return {**d, 'carteiras': carteiras, 'sem_loja': [_reviver(p) for p in d.get('sem_loja', [])],
-            'desligados_sem_loja': [_reviver(p) for p in d.get('desligados_sem_loja', [])] if com_desligados else [],
+    return {**d, 'carteiras': carteiras, 'sem_loja': reviver(d.get('sem_loja', [])),
+            'desligados_sem_loja': reviver(d.get('desligados_sem_loja', [])) if com_desligados else [],
             'desligados': d.get('desligados', 0) if com_desligados else 0}

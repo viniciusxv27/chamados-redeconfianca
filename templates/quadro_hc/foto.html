@@ -72,7 +72,7 @@
             <tbody>
               {% for p in b.pessoas %}
               <tr class="item g-{{ p.grupo|slugify }}{% if p.afastado %} afastado{% endif %}" data-item data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }}">
-                <td data-label="Nome" class="col-nome"><div class="flex items-center gap-2.5"><span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
+                <td data-label="Nome" class="col-nome"><div class="flex items-center gap-2.5">{% include 'quadro_hc/_avatar.html' with classe='p' %}
                   <div class="font-bold leading-tight">{{ p.nome }}
                     {% if p.novo %}<span class="tag tag-ok">novo</span>{% endif %}
                     {% if p.status %}<span class="tag tag-cinza">{{ p.status }}</span>{% endif %}
@@ -87,7 +87,7 @@
               {% endfor %}
               {% for p in b.desligados %}
               <tr class="item desligado" data-item data-desligado data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} desligado">
-                <td data-label="Nome" class="col-nome"><div class="flex items-center gap-2.5"><span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
+                <td data-label="Nome" class="col-nome"><div class="flex items-center gap-2.5">{% include 'quadro_hc/_avatar.html' with classe='p' %}
                   <div class="font-bold leading-tight">{{ p.nome }} <span class="tag tag-cinza"><i class="fas fa-user-minus"></i>desligado {{ p.desligado|date:"d/m" }}</span></div></div></td>
                 <td data-label="Cargo"><span class="chip-g g-{{ p.grupo|slugify }}">{{ p.cargo|default:"sem cargo" }}</span></td>
                 <td data-label="Login" class="tabular">{{ p.login|default:"—" }}</td>

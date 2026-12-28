@@ -180,7 +180,7 @@
                       {% if p.exp1_alerta == 'proxima' or p.exp2_alerta == 'proxima' or p.agendadas or p.sai_em %}data-alerta{% endif %}>
                     <td data-label="Nome" class="col-nome">
                       <div class="flex items-start gap-2.5">
-                        <span class="avatar p" aria-hidden="true">{{ p.iniciais }}</span>
+                        {% include 'quadro_hc/_avatar.html' with classe='p' %}
                         <div class="min-w-0">
                           <div class="font-bold leading-tight"><button type="button" class="nome-ficha" data-ver-pessoa="{{ p.id }}" title="Ver atingimento, receita, remuneração e histórico">{{ p.nome }}</button>
                             {% if p.novo %}<span class="tag tag-ok">novo</span>{% endif %}
@@ -243,7 +243,7 @@
                    {% if p.exp1_alerta == 'proxima' or p.exp2_alerta == 'proxima' %}data-experiencia{% endif %}
                    {% if p.exp1_alerta == 'proxima' or p.exp2_alerta == 'proxima' or p.agendadas or p.sai_em %}data-alerta{% endif %}>
                 <div class="flex items-start gap-2.5">
-                  <span class="avatar" aria-hidden="true">{{ p.iniciais }}</span>
+                  {% include 'quadro_hc/_avatar.html' with classe='' %}
                   <div class="min-w-0 flex-1">
                     <button type="button" class="nome-ficha font-bold leading-tight line-clamp-2 break-words" data-ver-pessoa="{{ p.id }}" title="{{ p.nome }}: ver atingimento, receita, remuneração e histórico">{{ p.nome }}</button>
                     <span class="chip-g g-{{ p.grupo|slugify }} mt-1">{{ p.cargo|default:"sem cargo" }}</span>
@@ -528,7 +528,8 @@
     <div class="painel">
       <div class="cab">
         <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0"><p class="text-[11px] font-bold uppercase tracking-widest text-orange-300">Conferir uma a uma</p>
+          <span id="rvFoto" class="shrink-0 empty:hidden"></span>
+          <div class="min-w-0 flex-1"><p class="text-[11px] font-bold uppercase tracking-widest text-orange-300">Conferir uma a uma</p>
             <h2 id="rvTitulo" class="text-lg font-extrabold truncate" tabindex="-1">Movimentação</h2></div>
           <button type="button" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 shrink-0" data-fechar-gaveta aria-label="Fechar"><i class="fas fa-xmark"></i></button>
         </div>
@@ -966,13 +967,17 @@
     $('#btConfirmar').disabled = !(temPessoa && temMudanca);
   }
   function invalidar() { $('#mSimulacao').hidden = true; atualizarPassos(); }
+  // Iniciais com a foto por cima, igual à lista (templates/quadro_hc/_avatar.html).
+  const miolo = p => p ? esc(p.nome.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase())
+    + (p.foto ? `<img src="${esc(p.foto)}" alt="" decoding="async" draggable="false" onerror="this.remove()">` : '') : '?';
+  const avatarDe = id => { const p = pessoas[String(id)]; return p ? `<span class="avatar p g-${grupoDoCargo(p.cargo)}" aria-hidden="true">${miolo(p)}</span>` : ''; };
   function escolherPessoa(id) {
     const p = pessoas[String(id)];
     $('#mPessoa').value = p ? p.id : '';
     $('#mPessoaBusca').value = p ? p.nome : '';
     $('#mAtual').innerHTML = p ? `Hoje: <b>${esc(p.cargo || 'sem cargo')}</b> · ${esc(setorNome[p.setor] || 'sem loja')}` : '';
     const av = $('#mAvatar'); av.className = `avatar g-${p ? grupoDoCargo(p.cargo) : 'outros'}`;
-    av.textContent = p ? p.nome.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase() : '?';
+    av.innerHTML = miolo(p);
     if (p) { $('#mNome').value = p.nome; if (p.setor) $('#mLoja').value = p.setor; if (p.cargo) $('#mCargo').value = p.cargo; }
     invalidar();
   }
@@ -1227,14 +1232,14 @@
     const x = lista.find(i => i.k === atual), vez = ++simAtual;
     const n = lista.indexOf(x) + 1;
     $('#rvTitulo').textContent = lista.length === 1 ? 'Falta 1 movimentação' : `Movimentação ${n} de ${lista.length}`;
-    $('#rvPlacar').textContent = textoPlacar();
+    $('#rvPlacar').textContent = textoPlacar(); $('#rvFoto').innerHTML = avatarDe(x.dados.colaborador);
     $('#rvErro').hidden = true;
     $('#rvConfirmar').disabled = true; $('#rvRecusar').disabled = $('#rvAlterar').disabled = false;
     $('#rvConfirmar').querySelector('span').textContent = x.dados.data > D.hoje ? 'Confirmar agendamento' : 'Confirmar e aplicar';
     $('#rvSim').innerHTML = `<p class="text-sm font-bold">${esc(x.resumo)}</p><p class="text-xs t3"><i class="fas fa-spinner fa-spin"></i> Simulando…</p>`;
     const resto = lista.filter(i => i.k !== atual);
     $('#rvFila').innerHTML = resto.length ? `<p class="text-xs font-bold t2 mb-1.5">Também em rascunho</p><div class="space-y-1.5">${resto.map(i =>
-      `<button type="button" class="fila-item" data-fila="${esc(i.k)}"><span>${esc(i.resumo)}${i.meu ? '' : ` <span class="t3">· ${esc(i.por)}</span>`}</span> <i class="fas fa-chevron-right t3"></i></button>`).join('')}</div>` : '';
+      `<button type="button" class="fila-item" data-fila="${esc(i.k)}">${avatarDe(i.dados.colaborador)}<span class="flex-1 min-w-0">${esc(i.resumo)}${i.meu ? '' : ` <span class="t3">· ${esc(i.por)}</span>`}</span> <i class="fas fa-chevron-right t3"></i></button>`).join('')}</div>` : '';
     $$('[data-fila]', $('#rvFila')).forEach(b => b.addEventListener('click', () => { atual = +b.dataset.fila; mostrarItem(); }));
     try {
       const s = await api(URL_.simular, {...x.dados, com_rascunhos: true, id: x.k});

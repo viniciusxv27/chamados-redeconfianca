@@ -6,14 +6,14 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, transaction
-from django.http import JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from users.models import Sector, User
 
-from . import metas_mes, servicos
+from . import metas_mes, miniatura, servicos
 from .dias_uteis import dias_uteis_do_mes
 from .models import FUNCOES, AjusteHC, Carteira, FotoQuadroHC, MovimentacaoHC, ObservacaoHC, VagaHC
 from .servicos import ErroQuadro
@@ -69,9 +69,9 @@ def quadro(request):
                      .select_related('colaborador', 'aplicado_por', 'cancelado_por', 'criado_por')
                      .order_by('-criado_em')[:200])
     setores = list(Sector.objects.order_by('name'))
-    pessoas = [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'setor': p['setor_id']}
+    pessoas = [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'setor': p['setor_id'], 'foto': p['foto']}
                for c in dados['carteiras'] for b in c['lojas'] for p in b['pessoas']] + \
-              [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'setor': None} for p in dados['sem_loja']]
+              [{'id': p['id'], 'nome': p['nome'], 'cargo': p['cargo'], 'setor': None, 'foto': p['foto']} for p in dados['sem_loja']]
     gerencia = servicos.pode_gerenciar(request.user)
     return render(request, 'quadro_hc/quadro.html', {
         'pode_gerenciar': gerencia,
@@ -133,8 +133,6 @@ def _foto_pedida(get):
 @login_required
 def exportar(request):
     """Baixa o quadro em .xlsx com os filtros que estão na tela (mesma permissão de quem vê o quadro)."""
-    from django.http import HttpResponse
-
     from . import exportar as exp
 
     if not servicos.pode_acessar(request.user):
@@ -196,14 +194,25 @@ def rascunho_descartar(request, dados):
 @login_required
 def pessoa(request, pk):
     """A ficha que abre ao clicar no nome: atingimento, receita, remuneração e histórico (HTML da gaveta)."""
-    from django.http import HttpResponseForbidden
-
     from . import pessoa as ficha
     if not servicos.pode_acessar(request.user):
         return HttpResponseForbidden('O Quadro de HC é só para quem o SUPERADMIN liberou.')
     alvo = get_object_or_404(User.objects.select_related('sector'), pk=pk)
     resposta = render(request, 'quadro_hc/_pessoa.html', ficha.montar(alvo, request.user, request.GET.get('mes') or ''))
     resposta['Cache-Control'] = 'no-store'
+    return resposta
+
+
+@login_required
+def foto_pessoa(request, pk):
+    """A miniatura da foto para a lista (quadro_hc/miniatura.py)."""
+    if not servicos.pode_acessar(request.user):
+        return HttpResponseForbidden('O Quadro de HC é só para quem o SUPERADMIN liberou.')
+    dados = miniatura.de(get_object_or_404(User.objects.only('pk', 'profile_picture'), pk=pk))
+    if not dados:
+        raise Http404('Sem foto.')
+    resposta = HttpResponse(dados, content_type='image/jpeg')
+    resposta['Cache-Control'] = f'private, max-age={miniatura.DIAS * 86400}, immutable'
     return resposta
 
 
