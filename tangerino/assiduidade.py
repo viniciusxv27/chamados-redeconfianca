@@ -39,7 +39,7 @@ FAIXAS = ((Decimal('0'), 'Excelente', 'excelente'), (Decimal('2'), 'Boa', 'boa')
           (Decimal('5'), 'Regular', 'regular'))
 ESQUECIMENTOS = ('Faltou', 'em aberto', 'Sem intervalo registrado')
 MESES = ('jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez')
-VERSAO = 1
+VERSAO = 2  # 28/12/2026: o previsto passou a sair da escala do portal
 
 
 def faixa(pct):

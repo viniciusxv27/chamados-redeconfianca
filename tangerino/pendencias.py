@@ -12,12 +12,17 @@ De onde vem cada coluna:
 - as horas extras são o que passou do previsto do dia, nunca negativo;
 - a loja é o setor principal da pessoa (``user.sector``), como no resto do portal.
 
+**A escala do portal manda** (28/12/2026): o dia salvo em /ponto/escala/ ou, em
+branco, o do grupo da pessoa (/ponto/escala/grupos/), **mesmo pendente da
+Diretoria**. Grupo pendente não vai para a Sólides, e a conta pela jornada de lá
+acusava falta em dia de folga. Vale para o dia com e sem batida.
+
 **Dia sem batida nenhuma não tem linha em ``MarcacaoPonto``** — a API só entrega
 o que foi marcado. Para saber se a pessoa deveria ter trabalhado, o previsto é
 procurado em três fontes, nesta ordem:
 
-1. a jornada contratada no Tangerino (a mesma que a sincronização usa);
-2. a escala montada no portal (/ponto/escala/), quando a jornada não veio;
+1. a escala do portal, como acima;
+2. a jornada contratada no Tangerino (a mesma que a sincronização usa);
 3. o costume da própria pessoa: o previsto que aparece nas marcações dela
    naquele dia da semana, nas últimas semanas.
 
@@ -36,7 +41,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from . import feriados
-from .models import CoberturaPonto, EscalaDia, MarcacaoPonto, minutos_do_dia
+from .models import CoberturaPonto, EscalaDia, MarcacaoPonto
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -83,19 +88,57 @@ def grades_do_tangerino():
         return {}
 
 
+def grupo_vale_desde(modelo):
+    """A segunda-feira a partir da qual o grupo de escala conta: a semana 1 do revezamento ou a semana em que o
+    grupo foi criado, a que vier primeiro. Sem isso, um grupo de dezembro reescreveria as faltas de março."""
+    criado = timezone.localtime(modelo.criado_em).date()
+    criado -= timedelta(days=criado.weekday())
+    return min(modelo.ciclo_inicio, criado) if modelo.ciclo_inicio else criado
+
+
 def _escalas_do_portal(pessoas, inicio, fim):
-    """{(user_id, data): segundos previstos} pela escala montada em /ponto/escala/."""
+    """{(user_id, data): segundos previstos} pela escala do portal, só dos dias que ela define.
+
+    O que vale em cada dia sai da mesma conta das telas de escala (``escala_unificada.celulas_da_semana``): o dia
+    salvo na semana e, em branco, o do grupo — sem olhar a aprovação da Diretoria. Folga e feriado marcados valem
+    zero; dia que ninguém definiu, ou sem horário completo, fica fora (segue a jornada da Sólides).
+    """
+    from . import escala_unificada, modelos_escala
+
     ids = [p.id for p in pessoas]
     if not ids:
         return {}
-    dias = (EscalaDia.objects
-            .filter(escala__colaborador_id__in=ids, data__gte=inicio, data__lte=fim)
-            .select_related('escala'))
-    saida = {}
-    for dia in dias:
-        minutos = minutos_do_dia(dia.entrada, dia.saida_almoco, dia.volta_almoco, dia.saida,
-                                 dia.folga or dia.feriado)
-        saida[(dia.escala.colaborador_id, dia.data)] = minutos * 60
+    segunda = inicio - timedelta(days=inicio.weekday())
+    domingo = fim + timedelta(days=6 - fim.weekday())
+    salvos = {}
+    for dia in (EscalaDia.objects.filter(escala__colaborador_id__in=ids, data__gte=segunda, data__lte=domingo)
+                .select_related('escala')):
+        semana = dia.data - timedelta(days=dia.data.weekday())
+        salvos.setdefault((dia.escala.colaborador_id, semana), {})[dia.data] = dia
+    grupos = {uid: (modelo, grupo_vale_desde(modelo)) for uid, modelo in modelos_escala.modelos_das_pessoas(ids).items()}
+
+    saida, do_grupo = {}, {}
+    while segunda <= fim:
+        dias = [segunda + timedelta(days=i) for i in range(7)]
+        for uid in ids:
+            por_data = salvos.get((uid, segunda))
+            modelo, desde = grupos.get(uid, (None, None))
+            if modelo is not None and segunda < desde:
+                modelo = None
+            if por_data:
+                celulas = escala_unificada.celulas_da_semana(por_data, modelo, dias)[0]
+            elif modelo is not None:
+                # A semana do grupo é a mesma para todos dele: uma conta só.
+                chave = (modelo.pk, segunda)
+                if chave not in do_grupo:
+                    do_grupo[chave] = escala_unificada.celulas_da_semana({}, modelo, dias)[0]
+                celulas = do_grupo[chave]
+            else:
+                continue
+            for c in celulas:
+                if inicio <= c['data'] <= fim and (c['tipo'] in ('FOLGA', 'FERIADO') or c['minutos']):
+                    saida[(uid, c['data'])] = c['minutos'] * 60
+        segunda += timedelta(days=7)
     return saida
 
 
@@ -123,6 +166,10 @@ def _batidas(marcacao):
         return ['', '', '', '']
     return [_hora(marcacao.entrada1), _hora(marcacao.saida1),
             _hora(marcacao.entrada2), _hora(marcacao.saida2)]
+
+
+def _teve_batida(marcacao):
+    return marcacao is not None and bool(any(_batidas(marcacao)) or _batidas_extras(marcacao))
 
 
 def _batidas_extras(marcacao):
@@ -337,7 +384,7 @@ def linhas_do_periodo(inicio, fim, setor_id=None, usuarios=None, apenas_com_pend
                 continue                # fora do tempo de casa, ou não é de bater ponto
             previsto = _previsto_do_dia(eid, pessoa, dia, marcacao, grades, escalas,
                                         costume, abonos)
-            if marcacao is None and not previsto:
+            if not previsto and not _teve_batida(marcacao):
                 continue                               # folga sem batida: não é assunto do relatório
             if marcacao is None and not _coberto(cobertura, eid, dia):
                 continue                               # dia que ninguém buscou: não é falta, é desconhecido
@@ -430,27 +477,28 @@ def abonos_do_periodo(inicio, fim):
 
 
 def _previsto_do_dia(eid, pessoa, dia, marcacao, grades, escalas, costume, abonos=None):
-    """O previsto do dia, na ordem: marcação sincronizada, jornada, escala do portal, costume.
+    """O previsto do dia, na ordem: escala do portal, marcação sincronizada, jornada da Sólides, costume.
 
     O dia abonado (feriado, férias, atestado) não tem previsto: a pessoa não
     devia estar lá, e cobrar batida dela é a falta que não existe.
     """
-    if marcacao is not None:
+    na_escala = escalas.get((pessoa.id, dia))
+    if marcacao is not None and na_escala is None:
         return int(marcacao.previsto_segundos or 0)
 
     abonado = (abonos or {}).get((eid, dia), 0)
     if abonado is None:
         return 0                                   # dia inteiro abonado
-    if feriados.e_feriado(dia):
+    if marcacao is None and feriados.e_feriado(dia):
         return 0                                   # feriado nacional: não se cobra batida
+    if na_escala is not None:
+        return max(0, na_escala - int(abonado or 0))
 
     from .jornada import previsto_no_dia
 
     grade = (grades or {}).get(eid)
     if grade:
         bruto = int(previsto_no_dia(grade, dia) or 0)
-    elif (pessoa.id, dia) in escalas:
-        bruto = int(escalas[(pessoa.id, dia)] or 0)
     else:
         bruto = int(costume.get((eid, dia.weekday()), 0) or 0)
     return max(0, bruto - int(abonado or 0))
