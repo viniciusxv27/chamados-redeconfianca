@@ -7,11 +7,16 @@
 O dia D fica aberto até a hora limite (10h) de D+1. Com "bloquear depois do
 prazo" ligado, passou disso só o SUPERADMIN altera. O botão Bloquear fecha o
 dia antes do prazo.
+
+As sangrias não se digitam aqui (28/12/2026): vêm da área de Sangrias
+(/contagem-caixa/sangrias/) e o fechamento já salvo acompanha a sangria nova,
+alterada ou apagada enquanto o dia está aberto. O valor digitado só vale no dia
+em que a loja não registrou nenhuma.
 """
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, Sum
+from django.db.models import Count, OuterRef, Subquery, Sum
 from django.utils import timezone
 
 from .permissoes import e_superadmin
@@ -114,3 +119,60 @@ def sugestoes(lojas, dia):
     except Exception:  # noqa: BLE001 — sem vendas, a sugestão fica zerada
         pass
     return saida
+
+
+# ── Ligação com a área de Sangrias (28/12/2026) ──────────────────────────────
+def movimento(lojas, dia):
+    """O dinheiro que saiu da gaveta no dia e o que ficou nela, por loja.
+
+    {loja_id: {'sangrias': [Sangria], 'lista_depositos': [Sangria], 'registradas': soma ou None,
+               'depositos': Decimal, 'saldo': Decimal ou None, 'saldo_dia': data do saldo ou None}}
+
+    ``registradas`` é None quando a loja não tem sangria no dia. ``saldo`` é o da Contagem de Caixa: o do
+    dia ou, sem lançamento nele, o último anterior (a abertura fixada no próprio mês corta a corrente, como lá).
+    """
+    from contagem_caixa.models import ContagemCaixaDia, SaldoInicialMes, Sangria
+    ids = [l.id for l in lojas]
+    saida = {i: {'sangrias': [], 'lista_depositos': [], 'registradas': None, 'depositos': ZERO, 'saldo': None,
+                 'saldo_dia': None} for i in ids}
+    if not ids:
+        return saida
+    for s in (Sangria.objects.filter(loja_id__in=ids, data=dia).select_related('categoria', 'registrada_por')
+              .order_by('criada_em')):
+        saida[s.loja_id]['lista_depositos' if s.categoria.vai_para_deposito else 'sangrias'].append(s)
+    ultimo = ContagemCaixaDia.objects.filter(loja_id=OuterRef('loja_id'), data__lte=dia).order_by('-data').values('data')[:1]
+    for c in ContagemCaixaDia.objects.filter(loja_id__in=ids, data__lte=dia).filter(data=Subquery(ultimo)):
+        alvo = saida[c.loja_id]
+        alvo.update(saldo=c.saldo, saldo_dia=c.data)
+        if c.data == dia:
+            alvo.update(depositos=c.deposito or ZERO, registradas=c.sangrias_total or None)
+    mes = dia.replace(day=1)
+    for a in SaldoInicialMes.objects.filter(loja_id__in=ids, ano=dia.year, mes=dia.month):
+        alvo = saida[a.loja_id]
+        if alvo['saldo_dia'] is None or alvo['saldo_dia'] < mes:
+            alvo.update(saldo=a.valor, saldo_dia=mes)
+    return saida
+
+
+def sangrias_registradas(loja_id, dia):
+    """A soma das sangrias do dia (sem os depósitos), ou None quando a loja não registrou nenhuma."""
+    from contagem_caixa.models import ContagemCaixaDia
+    c = ContagemCaixaDia.objects.filter(loja_id=loja_id, data=dia).first()
+    return (c.sangrias_total or None) if c else None
+
+
+def refletir_sangrias(loja_id, dia, total):
+    """A sangria mudou: o fechamento já salvo do dia passa a valer ``total``.
+
+    Só no dia aberto. Bloqueado (à mão ou pelo prazo), o valor conferido fica como estava e a tela mostra a
+    diferença. Dia sem fechamento salvo continua sem: a tela já mostra o valor ao vivo.
+    """
+    from .auditoria import registrar
+    from .models import ConfiguracaoFechamento, FechamentoCaixa
+    f = FechamentoCaixa.objects.select_related('loja').filter(loja_id=loja_id, data=dia).first()
+    if f is None or f.sangrias == total or situacao(dia, f, ConfiguracaoFechamento.atual())[0] != 'aberto':
+        return
+    antes = f.sangrias
+    FechamentoCaixa.objects.filter(pk=f.pk).update(sangrias=total)
+    registrar(None, 'EDITAR', f'Sangrias do fechamento {f.loja.name} {dia:%d/%m/%Y} atualizadas pela área de Sangrias',
+              area='fechamento', obj=f, loja=f.loja, antes={'sangrias': f'{antes:.2f}'}, depois={'sangrias': f'{total:.2f}'})

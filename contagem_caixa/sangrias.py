@@ -59,11 +59,16 @@ def sincronizar_dia(loja_id, data):
         # Sangria em dia sem importação ainda: o dia nasce com ela, e a
         # importação do SAP depois só preenche o Valor SAP.
         dia = ContagemCaixaDia.objects.create(loja_id=loja_id, data=data)
+    antes = dia.sangrias_total
     if dia.sangria_registrada != soma or dia.deposito_sangrias != depositos:
         dia.deposito = (dia.deposito or ZERO) - dia.deposito_sangrias + depositos
         dia.sangria_registrada, dia.deposito_sangrias = soma, depositos
         dia.save(update_fields=['sangria_registrada', 'deposito', 'deposito_sangrias', 'atualizado_em'])
     recalcular_saldos(loja_id, desde=data)
+    if dia.sangrias_total != antes:
+        # O Fechamento de caixa do Financeiro mostra estas sangrias (28/12/2026): o dia já salvo acompanha.
+        from financeiro.fechamento import refletir_sangrias
+        refletir_sangrias(loja_id, data, dia.sangrias_total)
     return dia
 
 

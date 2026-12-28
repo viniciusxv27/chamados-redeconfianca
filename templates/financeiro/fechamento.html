@@ -20,9 +20,10 @@
     .fch-switch::after { content:''; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .2s; }
     .fch-switch[aria-checked="true"] { background:#059669; }
     .fch-switch[aria-checked="true"]::after { transform:translateX(20px); }
-    .fch-resumo { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:.75rem; }
+    .fch-resumo { display:grid; grid-template-columns:repeat(auto-fit, minmax(10.5rem, 1fr)); gap:.75rem; }
     .fch-resumo .fin-card { padding:.85rem 1rem; }
-    .fch-resumo b { display:block; font-size:1.5rem; font-weight:800; color:var(--fin-texto); line-height:1.1; }
+    .fch-resumo .busca { grid-column:1 / -1; padding:.6rem .75rem; }
+    .fch-resumo b { display:block; font-size:1.35rem; font-weight:800; color:var(--fin-texto); line-height:1.1; }
     .fch-resumo span { font-size:.75rem; color:var(--fin-texto-3); }
     .fch-loja { overflow:hidden; }
     .fch-loja[data-estado="bloqueado"] { border-color:#FCD34D; }
@@ -34,6 +35,22 @@
     .fch-sug.difere { color:#B45309; font-weight:600; }
     html.dark .fch-sug.difere { color:#FCD34D; }
     .fch-valor { font-size:1.05rem; font-weight:700; color:var(--fin-texto); font-variant-numeric:tabular-nums; }
+    .fch-auto { display:flex; align-items:center; justify-content:flex-end; gap:.5rem; min-height:2.5rem; padding:.45rem .75rem; border:1px dashed var(--fin-borda); border-radius:.6rem; background:var(--fin-sup-2); font-weight:700; color:var(--fin-texto); font-variant-numeric:tabular-nums; }
+    .fch-auto i { font-size:.7rem; color:#059669; margin-right:auto; }
+    .fch-nota { display:block; margin-top:.3rem; font-size:11px; color:var(--fin-texto-3); }
+    .fch-nota.alerta { color:#B45309; font-weight:600; } html.dark .fch-nota.alerta { color:#FCD34D; }
+    .fch-caixa { border-top:1px solid var(--fin-borda); padding:.8rem 1rem; display:grid; gap:.7rem; }
+    .fch-caixa-topo { display:flex; align-items:center; gap:.5rem 1.4rem; flex-wrap:wrap; font-size:.8rem; color:var(--fin-texto-2); }
+    .fch-caixa-topo b { color:var(--fin-texto); font-variant-numeric:tabular-nums; }
+    .fch-caixa-topo .saldo b { font-size:1rem; }
+    .fch-caixa-topo .neg b { color:#B91C1C; } html.dark .fch-caixa-topo .neg b { color:#FCA5A5; }
+    .fch-atalhos { margin-left:auto; display:flex; gap:1rem; flex-wrap:wrap; }
+    .fch-lista summary { cursor:pointer; font-size:.8rem; font-weight:600; color:var(--fin-texto-2); }
+    .fch-lista ul { margin-top:.4rem; }
+    .fch-lista li { display:flex; gap:.75rem; align-items:baseline; padding:.4rem 0; border-top:1px solid var(--fin-borda); font-size:.82rem; color:var(--fin-texto-2); }
+    .fch-lista li > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .fch-lista li small { color:var(--fin-texto-3); }
+    .fch-lista li b { color:var(--fin-texto); white-space:nowrap; font-variant-numeric:tabular-nums; }
     .fch-rodape { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; padding:0 1rem 1rem; }
     .fch-rodape .fin-input { flex:1; min-width:220px; }
     .fch-quem { font-size:11.5px; color:var(--fin-texto-3); }
@@ -41,7 +58,7 @@
     .st-PREENCHIDO { background:#DCFCE7; color:#166534; } html.dark .st-PREENCHIDO { background:rgba(34,197,94,.18); color:#86EFAC; }
     .st-FALTA { background:#F4F4F5; color:#52525B; } html.dark .st-FALTA { background:rgba(161,161,170,.16); color:#D4D4D8; }
     @media (max-width: 1024px) { .fch-campos { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 560px) { .fch-campos, .fch-resumo { grid-template-columns:1fr; } .fch-trava { margin-left:0; } }
+    @media (max-width: 560px) { .fch-campos { grid-template-columns:1fr; } .fch-resumo { grid-template-columns:repeat(2, minmax(0, 1fr)); } .fch-trava, .fch-atalhos { margin-left:0; } }
 </style>
 {% endblock %}
 
@@ -86,7 +103,10 @@
 <div class="fch-resumo mb-4">
     <div class="fin-card"><b>{{ preenchidos }}<span style="font-size:1rem"> / {{ linhas|length }}</span></b><span>lojas com fechamento</span></div>
     <div class="fin-card"><b>{{ bloqueados }}</b><span>bloqueada{{ bloqueados|pluralize }} manualmente</span></div>
-    <div class="fin-card"><label class="fin-busca block"><i class="fas fa-magnifying-glass"></i><input type="search" class="fin-input" placeholder="Procurar loja…" data-fin-filtrar="#fchLojas" aria-label="Procurar loja"></label></div>
+    <div class="fin-card"><b>{{ total_sangrias|brl_zero }}</b><span>sangrias do dia</span></div>
+    <div class="fin-card"><b>{{ total_depositos|brl_zero }}</b><span>depósitos do dia</span></div>
+    <div class="fin-card"><b>{{ total_saldo|brl_zero }}</b><span>saldo em caixa das lojas</span></div>
+    <div class="fin-card busca"><label class="fin-busca block"><i class="fas fa-magnifying-glass"></i><input type="search" class="fin-input" placeholder="Procurar loja…" data-fin-filtrar="#fchLojas" aria-label="Procurar loja"></label></div>
 </div>
 {% endif %}
 
@@ -96,7 +116,7 @@
 
 <div class="space-y-4" id="fchLojas">
 {% for l in linhas %}
-<section class="fin-card fch-loja" data-estado="{{ l.estado }}" data-fin-busca="{{ l.loja.name }}">
+<section class="fin-card fch-loja" data-loja="{{ l.loja.id }}" data-estado="{{ l.estado }}" data-fin-busca="{{ l.loja.name }}">
     <div class="fin-cab">
         <h2 class="flex items-center gap-2"><i class="fas fa-store text-emerald-600 text-xs"></i>{{ l.loja.name }}</h2>
         <div class="flex items-center gap-2 flex-wrap justify-end">
@@ -120,9 +140,18 @@
             <div class="fch-campo"><label for="e{{ l.loja.id }}">Entradas</label>
                 <input id="e{{ l.loja.id }}" name="entradas" class="fin-input" inputmode="decimal" value="{% if l.f %}{{ l.f.entradas|floatformat:2 }}{% endif %}" placeholder="0,00">
                 {% if l.sug.entradas is not None %}<button type="button" class="fch-sug" data-para="e{{ l.loja.id }}" data-valor="{{ l.sug.entradas|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>Contagem: {{ l.sug.entradas|brl_zero }}</button>{% endif %}</div>
+            {% if l.mov.registradas is not None %}
+            <div class="fch-campo" data-sangrias-auto><label>Sangrias</label>
+                <input type="hidden" name="sangrias" value="{{ l.sangrias_valor|floatformat:2 }}">
+                <div class="fch-auto" title="Soma da área de Sangrias: para mudar, altere a sangria lá"><i class="fas fa-link"></i>{{ l.sangrias_valor|brl_zero }}</div>
+                {% if l.mudou_depois %}<span class="fch-nota alerta">Nas Sangrias agora: {{ l.mov.registradas|brl_zero }} (entra ao salvar)</span>
+                {% else %}<span class="fch-nota">Vem da área de Sangrias</span>{% endif %}</div>
+            {% else %}
             <div class="fch-campo"><label for="s{{ l.loja.id }}">Sangrias</label>
                 <input id="s{{ l.loja.id }}" name="sangrias" class="fin-input" inputmode="decimal" value="{% if l.f %}{{ l.f.sangrias|floatformat:2 }}{% endif %}" placeholder="0,00">
-                {% if l.sug.sangrias is not None %}<button type="button" class="fch-sug" data-para="s{{ l.loja.id }}" data-valor="{{ l.sug.sangrias|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>Registradas: {{ l.sug.sangrias|brl_zero }}</button>{% endif %}</div>
+                {% if l.sem_registro %}<span class="fch-nota alerta">Digitada aqui, sem registro nas Sangrias</span>
+                {% else %}<span class="fch-nota">Nenhuma registrada neste dia</span>{% endif %}</div>
+            {% endif %}
             <div class="fch-campo"><label for="c{{ l.loja.id }}">Caixa físico (contado)</label>
                 <input id="c{{ l.loja.id }}" name="caixa_fisico" class="fin-input" inputmode="decimal" value="{% if l.f and l.f.caixa_fisico is not None %}{{ l.f.caixa_fisico|floatformat:2 }}{% endif %}" placeholder="0,00">
                 {% if l.sug.caixa_fisico is not None %}<button type="button" class="fch-sug" data-para="c{{ l.loja.id }}" data-valor="{{ l.sug.caixa_fisico|floatformat:2 }}"><i class="fas fa-wand-magic-sparkles"></i>Valor real: {{ l.sug.caixa_fisico|brl_zero }}</button>{% endif %}</div>
@@ -148,7 +177,8 @@
     {% else %}
     <div class="fch-campos">
         <div class="fch-campo"><label>Entradas</label><div class="fch-valor">{% if l.f %}{{ l.f.entradas|brl_zero }}{% else %}—{% endif %}</div></div>
-        <div class="fch-campo"><label>Sangrias</label><div class="fch-valor">{% if l.f %}{{ l.f.sangrias|brl_zero }}{% else %}—{% endif %}</div></div>
+        <div class="fch-campo"><label>Sangrias</label><div class="fch-valor">{% if l.sangrias_valor is not None %}{{ l.sangrias_valor|brl_zero }}{% else %}—{% endif %}</div>
+            {% if l.mudou_depois %}<span class="fch-nota alerta">Nas Sangrias agora: {{ l.mov.registradas|brl_zero }}</span>{% elif l.sem_registro %}<span class="fch-nota alerta">Digitada aqui, sem registro nas Sangrias</span>{% endif %}</div>
         <div class="fch-campo"><label>Caixa físico</label><div class="fch-valor">{% if l.f and l.f.caixa_fisico is not None %}{{ l.f.caixa_fisico|brl_zero }}{% else %}—{% endif %}</div></div>
         <div class="fch-campo"><label>AgoraCred</label><div class="fch-valor">{% if l.f %}{{ l.f.agoracred|brl_zero }}{% else %}—{% endif %}</div></div>
         <div class="fch-campo"><label>Renova Allied (qtd.)</label><div class="fch-valor">{% if l.f %}{{ l.f.renova_allied_qtd }}{% else %}—{% endif %}</div></div>
@@ -157,6 +187,25 @@
     </div>
     {% if l.f.observacao %}<p class="px-4 pb-3 text-sm text-gray-600"><i class="far fa-comment mr-1"></i>{{ l.f.observacao }}</p>{% endif %}
     {% endif %}
+    <div class="fch-caixa">
+        <div class="fch-caixa-topo">
+            <span class="saldo{% if l.mov.saldo is not None and l.mov.saldo < 0 %} neg{% endif %}"><i class="fas fa-vault mr-1"></i>Saldo em caixa <b>{% if l.mov.saldo is not None %}{{ l.mov.saldo|brl_zero }}{% else %}—{% endif %}</b>{% if l.mov.saldo_dia and l.mov.saldo_dia != dia %} <small>(de {{ l.mov.saldo_dia|date:"d/m" }})</small>{% endif %}</span>
+            <span data-depositos><i class="fas fa-building-columns mr-1"></i>Depósitos do dia <b>{{ l.mov.depositos|brl_zero }}</b></span>
+            {% if l.atalho %}<span class="fch-atalhos">
+                <a class="fin-link" href="{{ url_sangrias }}?loja={{ l.loja.id }}&amp;de={{ dia|date:'Y-m-d' }}&amp;ate={{ dia|date:'Y-m-d' }}"><i class="fas fa-arrow-up-right-from-square"></i>Abrir as Sangrias</a>
+                <a class="fin-link" href="{{ url_sangrias }}?loja={{ l.loja.id }}&amp;de={{ dia|date:'Y-m-d' }}&amp;ate={{ dia|date:'Y-m-d' }}&amp;registrar=1&amp;voltar={{ volta_do_dia }}"><i class="fas fa-plus"></i>Registrar sangria ou depósito</a>
+            </span>{% endif %}
+        </div>
+        {% if l.mov.sangrias or l.mov.lista_depositos %}
+        <details class="fch-lista"{% if linhas|length == 1 %} open{% endif %}>
+            <summary>{% if l.mov.sangrias %}{{ l.mov.sangrias|length }} sangria{{ l.mov.sangrias|length|pluralize }}{% endif %}{% if l.mov.sangrias and l.mov.lista_depositos %} e {% endif %}{% if l.mov.lista_depositos %}{{ l.mov.lista_depositos|length }} depósito{{ l.mov.lista_depositos|length|pluralize }}{% endif %} no dia</summary>
+            <ul>
+                {% for s in l.mov.sangrias %}{% include 'financeiro/_fechamento_sangria.html' %}{% endfor %}
+                {% for s in l.mov.lista_depositos %}{% include 'financeiro/_fechamento_sangria.html' with deposito=True %}{% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+    </div>
     {% if l.f %}<p class="fch-quem px-4 pb-3">Atualizado {{ l.f.atualizado_em|date:"d/m H:i" }}{% if l.f.atualizado_por %} por {{ l.f.atualizado_por.get_full_name|colab:l.f.atualizado_por }}{% endif %}</p>{% endif %}
 </section>
 {% endfor %}

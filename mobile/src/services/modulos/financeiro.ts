@@ -268,6 +268,19 @@ export type ValoresFechamento = {
   atualizado_em: string | null;
 };
 
+export type SangriaDoDia = { id: number; valor: number; categoria: string; descricao: string; favorecido: string | null; conferida: boolean };
+
+/** O que a área de Sangrias registrou no dia e o saldo em caixa da loja. */
+export type MovimentoFechamento = {
+  /** null: nenhuma registrada (aí vale o digitado). */
+  sangrias_registradas: number | null;
+  sangrias: SangriaDoDia[];
+  depositos: number;
+  lista_depositos: SangriaDoDia[];
+  saldo: number | null;
+  saldo_dia: string | null;
+};
+
 export type LinhaFechamento = {
   loja: Loja;
   fechamento: ValoresFechamento | null;
@@ -275,6 +288,8 @@ export type LinhaFechamento = {
   prazo: string | null;
   sugestao: Partial<Record<'entradas' | 'sangrias' | 'caixa_fisico' | 'agoracred' | 'renova_allied_qtd' | 'renova_vini_valor' | 'renova_vini_qtd', number | null>>;
   pode_alterar: boolean;
+  /** Ausente em servidor anterior a 28/12/2026. */
+  movimento?: MovimentoFechamento;
 };
 
 export type Fechamento = {

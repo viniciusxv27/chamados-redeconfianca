@@ -75,6 +75,15 @@ export default function FechamentoCaixa() {
                       {`Sistema: entradas ${reais(l.sugestao.entradas ?? 0)} · sangrias ${reais(l.sugestao.sangrias ?? 0)}`}
                     </Texto>
                   )}
+                  {l.movimento ? (
+                    <View>
+                      <LinhaValor rotulo="Saldo em caixa" valor={l.movimento.saldo != null ? reais(l.movimento.saldo) : '—'} />
+                      <LinhaValor rotulo="Depósitos do dia" valor={reais(l.movimento.depositos)} />
+                      {l.movimento.sangrias.map((s) => (
+                        <LinhaValor key={s.id} rotulo={`${s.categoria} · ${s.descricao}`} valor={reais(s.valor)} />
+                      ))}
+                    </View>
+                  ) : null}
                   <View className="flex-row flex-wrap gap-2">
                     {l.pode_alterar ? <Botao titulo={f ? 'Editar' : 'Preencher'} icone="create-outline" variante="secundario" tamanho="sm" larguraTotal={false} onPress={() => setEditando(l)} /> : null}
                     {data.pode_editar && l.estado !== 'futuro' ? (
@@ -139,11 +148,16 @@ function CorpoFechamento({ dia, linha, aoFechar }: { dia: string; linha: LinhaFe
       observacao: f?.observacao ?? '',
     };
   });
+  const registradas = linha.movimento?.sangrias_registradas ?? null;
   const muda = (k: string) => (x: string) => setV((o) => ({ ...o, [k]: x }));
   return (
     <>
       <CampoValor rotulo="Entradas" valor={v.entradas ?? ''} aoMudar={muda('entradas')} />
-      <CampoValor rotulo="Sangrias" valor={v.sangrias ?? ''} aoMudar={muda('sangrias')} />
+      {registradas != null ? (
+        <LinhaValor rotulo="Sangrias (da área de Sangrias)" valor={reais(registradas)} />
+      ) : (
+        <CampoValor rotulo="Sangrias" valor={v.sangrias ?? ''} aoMudar={muda('sangrias')} />
+      )}
       <CampoValor rotulo="Contagem do caixa físico" valor={v.caixa_fisico ?? ''} aoMudar={muda('caixa_fisico')} ajuda="Deixe vazio se não contou." />
       <CampoValor rotulo="AgoraCred" valor={v.agoracred ?? ''} aoMudar={muda('agoracred')} />
       <Campo rotulo="Renova Allied (quantidade)" keyboardType="number-pad" value={v.renova_allied_qtd ?? ''} onChangeText={(x) => muda('renova_allied_qtd')(x.replace(/\D/g, ''))} />

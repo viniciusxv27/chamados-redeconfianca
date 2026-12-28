@@ -212,6 +212,16 @@ def _sugestao(s):
     return {k: (num(v) if k not in ('renova_allied_qtd', 'renova_vini_qtd') else v) for k, v in (s or {}).items()}
 
 
+def _movimento(m):
+    """As sangrias e os depósitos do dia (área de Sangrias) e o saldo em caixa da loja."""
+    def linha(s):
+        return {'id': s.id, 'valor': num(s.valor), 'categoria': s.categoria.nome, 'descricao': s.descricao,
+                'favorecido': s.favorecido or None, 'conferida': s.conferida}
+    return {'sangrias_registradas': num(m['registradas']), 'sangrias': [linha(s) for s in m['sangrias']],
+            'depositos': num(m['depositos']), 'lista_depositos': [linha(s) for s in m['lista_depositos']],
+            'saldo': num(m['saldo']), 'saldo_dia': dia(m['saldo_dia']) if m['saldo_dia'] else None}
+
+
 @api()
 def fechamento(request):
     """O dia de cada loja (views_fechamento.py:37). ?data=AAAA-MM-DD (padrão: ontem; nunca depois de hoje)."""
@@ -225,13 +235,13 @@ def fechamento(request):
     lojas = list(fch.lojas_de(user))
     existentes = {f.loja_id: f for f in FechamentoCaixa.objects.filter(data=o_dia, loja__in=lojas)
                   .select_related('atualizado_por', 'bloqueado_por')}
-    sugestoes = fch.sugestoes(lojas, o_dia)
+    sugestoes, movimento = fch.sugestoes(lojas, o_dia), fch.movimento(lojas, o_dia)
     linhas = []
     for l in lojas:
         f = existentes.get(l.id)
         estado, prazo = fch.situacao(o_dia, f, config)
         linhas.append({'loja': loja(l), 'fechamento': _fechamento(f), 'estado': estado, 'prazo': iso(prazo),
-                       'sugestao': _sugestao(sugestoes.get(l.id)), 'pode_alterar': fch.pode_alterar(user, o_dia, f, config)})
+                       'sugestao': _sugestao(sugestoes.get(l.id)), 'movimento': _movimento(movimento[l.id]), 'pode_alterar': fch.pode_alterar(user, o_dia, f, config)})
     saida = {
         'data': dia(o_dia), 'hoje': dia(hoje), 'anterior': dia(o_dia - timedelta(days=1)),
         'seguinte': dia(o_dia + timedelta(days=1)) if o_dia < hoje else None,

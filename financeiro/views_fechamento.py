@@ -1,5 +1,6 @@
 """Fechamento de caixa: o dia de cada loja, com prazo até 10h do dia seguinte."""
 from datetime import timedelta
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -33,6 +34,23 @@ def _url(dia, loja=None):
     return reverse('financeiro:fechamento') + f'?data={dia.isoformat()}' + (f'&loja={loja.id}' if loja else '')
 
 
+def _lojas_com_atalho(user):
+    """As lojas em que a pessoa pode abrir a área de Sangrias (quem não pode vê os valores, sem o atalho)."""
+    from contagem_caixa.permissions import lojas_das_sangrias, pode_ver_sangrias
+    return set(lojas_das_sangrias(user).values_list('id', flat=True)) if pode_ver_sangrias(user) else set()
+
+
+def _sangrias_da_linha(f, estado, mov):
+    """O que a loja mostra em Sangrias: o registrado, ao vivo, no dia aberto; o que foi salvo, no dia fechado."""
+    registradas = mov['registradas']
+    aberto = estado == 'aberto' or f is None
+    valor = registradas if aberto and registradas is not None else (f.sangrias if f else None)
+    return {'mov': mov, 'sangrias_valor': valor,
+            # Digitado sem registro nas Sangrias; ou dia travado com registro que mudou depois.
+            'sem_registro': bool(f and f.sangrias and registradas is None),
+            'mudou_depois': bool(not aberto and registradas is not None and registradas != f.sangrias)}
+
+
 @login_required
 def fechamento(request):
     user = request.user
@@ -44,13 +62,16 @@ def fechamento(request):
     lojas = list(fch.lojas_de(user))
     existentes = {f.loja_id: f for f in FechamentoCaixa.objects.filter(data=dia, loja__in=lojas)
                   .select_related('atualizado_por', 'bloqueado_por')}
-    sugestoes = fch.sugestoes(lojas, dia)
+    sugestoes, movimento = fch.sugestoes(lojas, dia), fch.movimento(lojas, dia)
+    com_atalho = _lojas_com_atalho(user)
     linhas = []
     for loja in lojas:
         f = existentes.get(loja.id)
         estado, prazo = fch.situacao(dia, f, config)
         linhas.append({'loja': loja, 'f': f, 'estado': estado, 'prazo': prazo, 'sug': sugestoes.get(loja.id, {}),
-                       'pode_alterar': fch.pode_alterar(user, dia, f, config)})
+                       'pode_alterar': fch.pode_alterar(user, dia, f, config),
+                       **_sangrias_da_linha(f, estado, movimento[loja.id]),
+                       'atalho': loja.id in com_atalho})
 
     contexto = _contexto_base(request, 'fechamento')
     contexto.update({
@@ -62,6 +83,10 @@ def fechamento(request):
         # A faixa de cima fala do dia (não de uma loja): aberto, vencido ou ainda não chegou.
         'estado_dia': fch.situacao(dia, None, config)[0],
         'prazo_passou': timezone.now() > fch.prazo_do_dia(dia, config),
+        'total_sangrias': sum((l['sangrias_valor'] or fch.ZERO for l in linhas), fch.ZERO),
+        'total_depositos': sum((l['mov']['depositos'] for l in linhas), fch.ZERO),
+        'total_saldo': sum((l['mov']['saldo'] or fch.ZERO for l in linhas), fch.ZERO),
+        'url_sangrias': reverse('contagem_caixa:sangrias'), 'volta_do_dia': quote(_url(dia)),
     })
     if len(lojas) == 1:
         # Visualizador (uma loja): os últimos dias da loja dele.
@@ -103,6 +128,10 @@ def fechamento_salvar(request):
     except Invalido as exc:
         messages.error(request, f'{loja.name}: {exc}')
         return redirect(_url(dia))
+    # As sangrias vêm da área de Sangrias; o digitado só vale no dia sem nenhuma registrada.
+    registradas = fch.sangrias_registradas(loja.id, dia)
+    if registradas is not None:
+        valores['sangrias'] = registradas
     valores['observacao'] = (request.POST.get('observacao') or '').strip()[:2000]
     antes = f.retrato() if f else None
     if f is None:
@@ -129,13 +158,19 @@ def fechamento_bloquear(request):
         messages.error(request, 'Sem permissão para bloquear este fechamento.')
         return redirect('financeiro:fechamento')
     bloquear = request.POST.get('acao') != 'desbloquear'
-    f, _ = FechamentoCaixa.objects.get_or_create(loja=loja, data=dia, defaults={'criado_por': user, 'atualizado_por': user})
+    f, _ = FechamentoCaixa.objects.get_or_create(loja=loja, data=dia, defaults={
+        'criado_por': user, 'atualizado_por': user, 'sangrias': fch.sangrias_registradas(loja.id, dia) or fch.ZERO})
     f.bloqueado = bloquear
     f.bloqueado_por = user if bloquear else None
     f.bloqueado_em = timezone.now() if bloquear else None
     f.save(update_fields=['bloqueado', 'bloqueado_por', 'bloqueado_em', 'atualizado_em'])
     registrar(request, 'BLOQUEAR' if bloquear else 'DESBLOQUEAR',
               f'{"Bloqueou" if bloquear else "Desbloqueou"} o fechamento {loja.name} {dia:%d/%m/%Y}', area='fechamento', obj=f, loja=loja)
+    if not bloquear:
+        # O que mudou nas Sangrias enquanto estava bloqueado entra agora.
+        registradas = fch.sangrias_registradas(loja.id, dia)
+        if registradas is not None:
+            fch.refletir_sangrias(loja.id, dia, registradas)
     messages.success(request, f'{loja.name}: dia {"bloqueado" if bloquear else "desbloqueado"}.')
     return redirect(_url(dia))
 

@@ -101,6 +101,10 @@ def sangrias(request):
     hoje = timezone.localdate()
 
     parametros = request.GET.copy()
+    # Vindo do Fechamento de caixa (Financeiro): formulário aberto na loja e no dia, e volta para lá ao registrar.
+    um_dia = f['fim'] if request.GET.get('de') and f['inicio'] == f['fim'] else None
+    voltar_para = request.GET.get('voltar') or ''
+    from financeiro.fechamento import pode_ver as pode_ver_fechamento
     return render(request, 'contagem_caixa/sangrias.html', {
         'aba': 'sangrias',
         'so_sangrias': so_sangrias(request.user),
@@ -112,6 +116,11 @@ def sangrias(request):
         'filtro_ativo': any(f[k] for k in ('loja', 'categoria', 'situacao', 'q')),
         'atalhos': _atalhos(hoje),
         'hoje': hoje,
+        'dia_do_formulario': um_dia if um_dia and um_dia <= hoje else hoje,
+        'abrir_formulario': request.GET.get('registrar') == '1',
+        'voltar_para': voltar_para if voltar_para.startswith(DESTINOS) else '',
+        'url_fechamento': (reverse('financeiro:fechamento') + (f'?data={um_dia:%Y-%m-%d}' if um_dia else '')
+                           if pode_ver_fechamento(request.user) else ''),
         'numeros': numeros,
         'por_categoria': svc.por_categoria(qs, numeros['total']),
         'por_loja': svc.por_loja(qs, numeros['total']) if lojas.count() > 1 else [],
@@ -121,7 +130,7 @@ def sangrias(request):
         'sangrias': lista,
         'cortada': numeros['quantidade'] > len(lista),
         'query': parametros.urlencode(),
-        'loja_padrao': (request.user.sector_id if lojas.filter(id=request.user.sector_id or 0).exists()
+        'loja_padrao': int(f['loja']) if f['loja'] else (request.user.sector_id if lojas.filter(id=request.user.sector_id or 0).exists()
                         else (lojas.first().id if lojas.count() == 1 else '')),
     })
 
@@ -156,9 +165,13 @@ def _ler_formulario(request, lojas, sangria=None):
             'comprovante': arquivo}, ''
 
 
+# De onde se pode ter vindo: as telas do caixa e o Fechamento do Financeiro, que abre as Sangrias já na loja e no dia.
+DESTINOS = ('/contagem-caixa/', '/financeiro/fechamento/')
+
+
 def _voltar(request):
     destino = request.POST.get('voltar') or ''
-    return redirect(destino if destino.startswith('/contagem-caixa/') else reverse('contagem_caixa:sangrias'))
+    return redirect(destino if destino.startswith(DESTINOS) else reverse('contagem_caixa:sangrias'))
 
 
 @login_required

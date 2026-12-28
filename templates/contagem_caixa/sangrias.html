@@ -7,6 +7,10 @@
 
 {% block cx_acoes %}
 <div class="flex items-center gap-2 flex-wrap">
+    {% if url_fechamento %}<a href="{{ url_fechamento }}"
+       class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50">
+        <i class="fas fa-cash-register text-emerald-600"></i> Fechamento de caixa
+    </a>{% endif %}
     <a href="{% url 'contagem_caixa:sangrias_exportar' %}?{{ query }}"
        class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50">
         <i class="fas fa-file-excel text-emerald-600"></i> Exportar Excel
@@ -31,7 +35,7 @@
 <form method="post" enctype="multipart/form-data" id="sgForm" action="{% url 'contagem_caixa:sangria_registrar' %}"
       class="hidden bg-white border border-violet-200 rounded-2xl shadow-sm p-4 sm:p-5 mb-5">
     {% csrf_token %}
-    <input type="hidden" name="voltar" value="{{ request.get_full_path }}">
+    <input type="hidden" name="voltar" value="{{ voltar_para|default:request.get_full_path }}">
     <div class="flex items-center justify-between gap-2 mb-4">
         <h2 class="text-sm font-bold text-gray-900" id="sgFormTitulo"><i class="fas fa-hand-holding-dollar text-violet-600 mr-1.5"></i>Registrar sangria</h2>
         <button type="button" onclick="sgFecharFormulario()" class="text-gray-400 hover:text-gray-600" title="Fechar"><i class="fas fa-xmark"></i></button>
@@ -46,7 +50,7 @@
         </label>
         <label class="block">
             <span class="block text-[11px] font-semibold text-gray-500 mb-1">Data da sangria *</span>
-            <input type="date" name="data" required value="{{ hoje|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"
+            <input type="date" name="data" required value="{{ dia_do_formulario|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}"
                    class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
         </label>
         <label class="block">
@@ -397,7 +401,7 @@
     if (conferir) conferir.addEventListener('submit', function (e) {
         if (!marcas.some(function (m) { return m.checked; })) { e.preventDefault(); alert('Marque ao menos uma sangria.'); }
     });
-    {% if not sangrias %}{% if not filtro_ativo %}sgAbrirFormulario();{% endif %}{% endif %}
+    {% if abrir_formulario %}sgAbrirFormulario();{% elif not sangrias and not filtro_ativo %}sgAbrirFormulario();{% endif %}
 })();
 </script>
 {% endblock %}

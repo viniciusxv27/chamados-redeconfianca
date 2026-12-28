@@ -1,0 +1,98 @@
+{% comment %}
+Imposto de renda ao lançar a despesa (28/12/2026): mesma conta do simulador da Receita, feita no servidor
+(financeiro.imposto_renda). Os campos não têm `name`: nada daqui vai no lançamento, só o que os botões
+colocam no Valor e na Observação.
+{% endcomment %}
+<div class="col-span-2 sm:col-span-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3" id="finIr" data-ir data-ir-url="{% url 'financeiro:pagar_calcular_ir' %}" hidden>
+    <div class="flex items-start justify-between gap-2 mb-2">
+        <p class="text-xs font-semibold text-emerald-900"><i class="fas fa-calculator mr-1"></i>Imposto de renda <span class="font-normal text-gray-600">— para pagamento a pessoa física (autônomo, aluguel, pró-labore), pela tabela mensal da Receita</span></p>
+        <button type="button" class="fin-btn-icone w-8 h-8 shrink-0" data-ir-fechar aria-label="Fechar a calculadora"><i class="fas fa-xmark"></i></button>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        <div class="col-span-2 sm:col-span-1"><label class="fin-label" for="irRendimento">Valor bruto</label><input id="irRendimento" data-ir-campo="rendimento" inputmode="decimal" placeholder="0,00" class="fin-input text-right tabular"></div>
+        <div><label class="fin-label" for="irPrevidencia">INSS</label><input id="irPrevidencia" data-ir-campo="previdencia" inputmode="decimal" placeholder="0,00" class="fin-input text-right tabular"></div>
+        <div><label class="fin-label" for="irDependentes">Dependentes</label><input id="irDependentes" data-ir-campo="dependentes" inputmode="numeric" placeholder="0" class="fin-input text-right tabular"></div>
+        <div><label class="fin-label" for="irPensao">Pensão aliment.</label><input id="irPensao" data-ir-campo="pensao" inputmode="decimal" placeholder="0,00" class="fin-input text-right tabular"></div>
+        <div><label class="fin-label" for="irOutras">Outras deduções</label><input id="irOutras" data-ir-campo="outras" inputmode="decimal" placeholder="0,00" class="fin-input text-right tabular"></div>
+    </div>
+    <div aria-live="polite">
+        <p class="text-xs mt-2 text-amber-700 font-semibold" data-ir-erro hidden></p>
+        <div class="mt-3" data-ir-resultado hidden>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 sm:text-center">
+                <div class="rounded-lg bg-white border border-gray-200 px-3 py-2 flex items-center justify-between sm:block"><span class="block text-[11px] text-gray-500">Base de cálculo</span><strong class="text-sm text-gray-900 tabular" data-ir-v="base"></strong></div>
+                <div class="rounded-lg bg-white border border-gray-200 px-3 py-2 flex items-center justify-between sm:block"><span class="block text-[11px] text-gray-500">Imposto</span><strong class="text-sm text-rose-700 tabular" data-ir-v="imposto"></strong></div>
+                <div class="rounded-lg bg-white border border-gray-200 px-3 py-2 flex items-center justify-between sm:block"><span class="block text-[11px] text-gray-500">Líquido a pagar</span><strong class="text-sm text-emerald-700 tabular" data-ir-v="liquido"></strong></div>
+            </div>
+            <p class="text-xs mt-2 text-gray-600" data-ir-detalhe></p>
+            <p class="text-xs mt-1 text-amber-700 font-semibold" data-ir-aviso hidden></p>
+            <div class="flex flex-wrap gap-2 mt-2">
+                <button type="button" class="fin-btn fin-btn-verde" data-ir-usar="liquido"><i class="fas fa-check"></i>Usar o líquido no valor</button>
+                <button type="button" class="fin-btn fin-btn-claro" data-ir-usar="imposto">Lançar só o imposto</button>
+            </div>
+        </div>
+    </div>
+    <p class="text-[11px] mt-2 text-gray-500">Mesma conta do <a class="underline" href="https://www27.receita.fazenda.gov.br/simulador-irpf/" target="_blank" rel="noopener noreferrer">simulador da Receita</a>. Não vale para pagamento a empresa (CNPJ), que tem retenção própria.</p>
+</div>
+<script>
+(function () {
+    var painel = document.getElementById('finIr');
+    if (!painel) return;
+    var f = painel.closest('form'), abrir = f.querySelector('[data-ir-abrir]'), campos = painel.querySelectorAll('[data-ir-campo]');
+    var erro = painel.querySelector('[data-ir-erro]'), res = painel.querySelector('[data-ir-resultado]'), aviso = painel.querySelector('[data-ir-aviso]');
+    var rend = painel.querySelector('[data-ir-campo=rendimento]'), espera, vez = 0, ultimo = null;
+    function brl(v) { return window.Fin.brl(Number(v)); }
+    function mostrar(el, texto) { el.textContent = texto || ''; el.hidden = !texto; }
+    function calcular() {
+        var minha = ++vez;
+        ultimo = null;
+        if (!rend.value.trim()) { res.hidden = true; mostrar(erro, ''); return; }
+        var corpo = new FormData();
+        corpo.append('csrfmiddlewaretoken', f.querySelector('[name=csrfmiddlewaretoken]').value);
+        campos.forEach(function (c) { corpo.append(c.dataset.irCampo, c.value); });
+        corpo.append('vencimento', f.elements.vencimento ? f.elements.vencimento.value : '');
+        fetch(painel.dataset.irUrl, {method: 'POST', body: corpo, headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}, credentials: 'same-origin'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (minha !== vez) return;               // já digitaram outra coisa
+                if (!d.ok) { res.hidden = true; mostrar(erro, d.erro || 'Não deu para calcular.'); return; }
+                ultimo = d; mostrar(erro, '');
+                ['base', 'imposto', 'liquido'].forEach(function (k) { painel.querySelector('[data-ir-v=' + k + ']').textContent = brl(d[k]); });
+                painel.querySelector('[data-ir-detalhe]').textContent = (d.simplificado ? 'Desconto simplificado de ' : 'Deduções de ') + brl(d.deducao)
+                    + ' (o mais favorável)' + (Number(d.reducao) ? ' · redução da Lei 15.270: ' + brl(d.reducao) : '')
+                    + ' · alíquota efetiva ' + Number(d.aliquota_efetiva).toLocaleString('pt-BR', {minimumFractionDigits: 2}) + '% · tabela ' + d.tabela;
+                var doc = ((f.elements.pessoa_documento || {}).value || '').replace(/\D/g, '');
+                mostrar(aviso, [d.aviso, doc.length === 14 ? 'O fornecedor tem CNPJ: esta conta é só para pessoa física.' : ''].filter(Boolean).join(' '));
+                painel.querySelector('[data-ir-usar=imposto]').disabled = !Number(d.imposto);
+                res.hidden = false;
+            })
+            .catch(function () { if (minha === vez) { res.hidden = true; mostrar(erro, 'Não deu para calcular agora. Tente de novo.'); } });
+    }
+    function agendar() { vez++; ultimo = null; clearTimeout(espera); espera = setTimeout(calcular, 350); }
+    function alternar(aberto) {
+        painel.hidden = !aberto; abrir.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+        if (!aberto) return;
+        if (!rend.value.trim() && f.elements.valor.value.trim()) rend.value = f.elements.valor.value;
+        rend.focus(); calcular();
+    }
+    abrir.addEventListener('click', function () { alternar(painel.hidden); });
+    painel.querySelector('[data-ir-fechar]').addEventListener('click', function () { alternar(false); abrir.focus(); });
+    campos.forEach(function (c) {
+        c.addEventListener('input', agendar);
+        // Enter aqui calcula; não lança a despesa.
+        c.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(espera); calcular(); } });
+    });
+    ['vencimento', 'pessoa_documento'].forEach(function (n) { if (f.elements[n]) f.elements[n].addEventListener('change', function () { if (!painel.hidden) agendar(); }); });
+    painel.querySelectorAll('[data-ir-usar]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            if (!ultimo) return;
+            var valor = f.elements.valor, obs = f.elements.observacao, qual = b.dataset.irUsar;
+            valor.value = ultimo[qual].replace('.', ',');
+            valor.dispatchEvent(new Event('input', {bubbles: true}));
+            // Uma conta só na observação: a nova toma o lugar da anterior.
+            var linhas = obs.value.split('\n').filter(function (l) { return l.trim() && l.indexOf('IR calculado (') !== 0; });
+            obs.value = linhas.concat(ultimo.memoria).join('\n');
+            window.Fin.toast((qual === 'liquido' ? 'Valor preenchido com o líquido: ' : 'Valor preenchido com o imposto: ') + brl(ultimo[qual]), 'success');
+        });
+    });
+})();
+</script>

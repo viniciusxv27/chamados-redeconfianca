@@ -39,7 +39,9 @@
                     <p class="text-xs mt-1.5 text-gray-600" data-parcelas-total aria-live="polite"></p>
                 </div>
                 {% else %}
-                <div><label class="fin-label">Valor (R$) *</label><input name="valor" inputmode="decimal" required value="{% if t %}{{ t.valor|stringformat:'.2f' }}{% endif %}" class="fin-input text-right tabular"></div>
+                <div><label class="fin-label">Valor (R$) *</label><input name="valor" inputmode="decimal" required value="{% if t %}{{ t.valor|stringformat:'.2f' }}{% endif %}" class="fin-input text-right tabular">
+                    {% if tipo == 'PAGAR' and not titulo %}<button type="button" class="fin-link mt-1.5" data-ir-abrir aria-expanded="false" aria-controls="finIr" title="Calcular imposto de renda"><i class="fas fa-calculator"></i>Calcular IR</button>{% endif %}</div>
+                {% if tipo == 'PAGAR' and not titulo %}{% include 'financeiro/_calcular_ir.html' %}{% endif %}
                 {% endif %}
                 {% if not titulo and not parcelas_nf %}
                 <div><label class="fin-label">Parcelas</label><input type="number" name="parcelas" min="1" max="120" value="1" class="fin-input" id="finParcelas"></div>
