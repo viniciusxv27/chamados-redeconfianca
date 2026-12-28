@@ -377,10 +377,17 @@ CAMPOS_CLIENTE = [('nome', 'Nome'), ('telefone', 'Telefone'), ('cep', 'CEP'), ('
 CAMPOS_ENDERECO = ('cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf')
 
 
+def nome_padrao(nome):
+    """O nome do cliente como o portal guarda e mostra (28/12/2026): maiúsculas, sem espaço sobrando."""
+    return ' '.join(str(nome or '').split()).upper()
+
+
 def _limpar_campo_cliente(campo, valor):
     from .models import Cliente
     valor = str(valor or '').strip()
-    if campo == 'telefone':
+    if campo == 'nome':
+        valor = nome_padrao(valor)
+    elif campo == 'telefone':
         valor = so_digitos(valor)[:13]
     elif campo == 'cep':
         valor = so_digitos(valor)[:8]
@@ -419,6 +426,10 @@ def salvar_cliente(cpf, dados, usuario, pdv=''):
             cliente = Cliente.objects.create(cpf=cpf, criado_por=usuario, **limpos)
             return cliente, True, 0
         limpos = _sem_endereco_velho(limpos, dados.get('endereco_base'))
+        if cliente.nome != nome_padrao(cliente.nome)[:200]:
+            # Cadastro de antes do padrão: acerta a caixa sem contar como alteração de quem está vendendo.
+            cliente.nome = nome_padrao(cliente.nome)[:200]
+            cliente.save(update_fields=['nome'])
         mudancas = [(campo, rotulo, getattr(cliente, campo), limpos[campo])
                     for campo, rotulo in CAMPOS_CLIENTE if campo in limpos and getattr(cliente, campo) != limpos[campo]]
         if not mudancas:

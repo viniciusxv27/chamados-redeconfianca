@@ -13,9 +13,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.telefone import normalizar
 from users.models import Sector
 from vendas import orcamentos as svc
+from vendas import slv
 from vendas.models import Orcamento
+from vendas.permissions import pode
+from vendas.views_clientes import clientes_do_usuario
 
 from . import acompanhamento as acomp
 from . import mailing, painel
@@ -56,11 +60,32 @@ def _contato_do_vendedor(user, contato_id):
             .select_related('loja').first())
 
 
+def _cliente_de_vendas(user, cliente_id):
+    """O cliente escolhido em /vendas/clientes/ ("Criar orçamento"), só dentro do que a pessoa vê lá.
+
+    Devolve ``{'nome', 'numero', 'outro'}``: o telefone do cadastro ou, sem ele, a última linha do Vivo GO;
+    ``outro`` é a linha, quando ela é diferente do telefone usado.
+    """
+    if not (str(cliente_id or '').isdecimal() and len(str(cliente_id)) <= 12 and pode(user, 'clientes.ver')):
+        return None
+    c = clientes_do_usuario(user).filter(pk=cliente_id).only('nome', 'telefone', 'linha').first()
+    if c is None:
+        return None
+    numeros = []
+    for bruto in (c.telefone, c.linha):
+        digitos = slv.so_digitos(bruto)
+        if normalizar(digitos) and normalizar(digitos) not in [normalizar(n) for n in numeros]:
+            numeros.append(digitos)
+    return {'nome': slv.nome_padrao(c.nome), 'numero': numeros[0] if numeros else '',
+            'outro': numeros[1] if len(numeros) > 1 else '',
+            'outro_formatado': slv.formatar_telefone(numeros[1]) if len(numeros) > 1 else ''}
+
+
 # ── Orçamento (vendedor) ────────────────────────────────────────────────────
 @usar
 def inicio(request):
     user = request.user
-    preenchido, erros = {}, []
+    preenchido, erros, cliente = {}, [], None
     contato = _contato_do_vendedor(user, request.POST.get('contato') or request.GET.get('contato'))
     if request.method == 'POST':
         por_fetch = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
@@ -79,6 +104,10 @@ def inicio(request):
         preenchido = {c: request.POST.get(c, '') for c in ('cliente_nome', 'pilar', 'numero', 'texto')}
     elif contato is not None:
         preenchido = {'cliente_nome': contato.nome, 'numero': contato.numero_formatado}
+    else:
+        cliente = _cliente_de_vendas(user, request.GET.get('cliente'))
+        if cliente:
+            preenchido = {'cliente_nome': cliente['nome'], 'numero': cliente['numero']}
 
     q = (request.GET.get('q') or '').strip()
     lista = Orcamento.objects.select_related('loja').filter(vendedor=user)
@@ -92,7 +121,7 @@ def inicio(request):
     return render(request, 'orcamentos/inicio.html', _contexto(
         request, 'inicio', pilares=Orcamento.PILARES, q=q, pagina=Paginator(lista, 25).get_page(request.GET.get('pagina')),
         modelo=svc.modelo_do_vendedor(user), limite=svc.LIMITE_TEXTO, preenchido=preenchido, erros=erros,
-        contato=contato, a_trabalhar=a_trabalhar,
+        contato=contato, cliente=cliente, a_trabalhar=a_trabalhar,
         hoje_meus=Orcamento.objects.filter(vendedor=user, criado_em__date=timezone.localdate()).count()))
 
 

@@ -32,7 +32,10 @@ from urllib.parse import unquote, urlparse
 from django.conf import settings
 from django.db import close_old_connections, transaction
 from django.db.models import Count, Max, Min, Q, Sum
+from django.db.models.functions import Upper
 from django.utils import timezone
+
+from .slv import nome_padrao
 
 logger = logging.getLogger(__name__)
 
@@ -221,7 +224,7 @@ def atualizar_clientes(cpfs):
                          qtd_vendas=r['n'], total_gasto=r['total'] or Decimal('0'), sincronizado_em=agora)
             cliente = existentes.get(cpf)
             if cliente is None:
-                novos.append(Cliente(cpf=cpf, nome=(u['nome_cliente'] or 'Cliente sem nome')[:200], origem='VIVOGO',
+                novos.append(Cliente(cpf=cpf, nome=nome_padrao(u['nome_cliente'] or 'Cliente sem nome')[:200], origem='VIVOGO',
                                      telefone=u['numero_acesso'][:13], segmentacao=segmentacao_do_plano(p.get('plano')),
                                      plano_nome=p.get('plano', '')[:200],
                                      valor_pago=p.get('receita') if p.get('receita') else None, **dados))
@@ -229,7 +232,7 @@ def atualizar_clientes(cpfs):
             for campo, valor in dados.items():
                 setattr(cliente, campo, valor)
             if cliente.origem == 'VIVOGO' or not cliente.nome:
-                cliente.nome = (u['nome_cliente'] or cliente.nome)[:200]
+                cliente.nome = nome_padrao(u['nome_cliente'] or cliente.nome)[:200]
             if not cliente.telefone and u['numero_acesso']:
                 cliente.telefone = u['numero_acesso'][:13]
             if cliente.origem == 'VIVOGO' and not cliente.plano_id and p.get('plano'):
@@ -245,10 +248,25 @@ def atualizar_clientes(cpfs):
     return criados, atualizados
 
 
+def padronizar_nomes():
+    """Cadastros de antes do padrão (28/12/2026): o nome passa para maiúsculas. Devolve quantos mudaram."""
+    from .models import Cliente
+
+    mudaram = 0
+    fora = Cliente.objects.filter(~Q(nome=Upper('nome')) | Q(nome__contains='  '))
+    for pk, nome in fora.order_by().values_list('pk', 'nome'):
+        certo = nome_padrao(nome)[:200]
+        if certo != nome:
+            # Só se ninguém trocou o nome entre a leitura e a gravação.
+            mudaram += Cliente.objects.filter(pk=pk, nome=nome).update(nome=certo)
+    return mudaram
+
+
 def sincronizar(completa=False, leitor=None, agora=None, escopo=None):
     """Lê o Vivo GO e atualiza o espelho. Devolve o resumo (str).
 
-    ``leitor`` troca a leitura e ``escopo`` limita o que a completa pode apagar (testes).
+    ``leitor`` troca a leitura e ``escopo`` limita o que a completa pode apagar (testes; com ele, os outros
+    cadastros também não são padronizados).
     """
     from .models import SincronizacaoVivoGo
 
@@ -269,6 +287,8 @@ def sincronizar(completa=False, leitor=None, agora=None, escopo=None):
     with (nullcontext() if completa else transaction.atomic()):
         novas, removidas, cpfs = _gravar_linhas(dados, completa, escopo)
         criados, atualizados = atualizar_clientes(cpfs)
+        if escopo is None:
+            padronizar_nomes()
         marca = max((d['data_insercao'] for d in dados if d['data_insercao']), default=sinc.marca)
         resumo = (f"{'completa' if completa else 'incremental'}: {len(dados)} linha(s) lida(s), {novas} nova(s), "
                   f"{removidas} removida(s); {criados} cliente(s) novo(s), {atualizados} atualizado(s)")

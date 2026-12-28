@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { Linking, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -6,7 +6,7 @@ import { EsqueletoBloco, Indicador, LinhaValor } from '@/components/modulos/comu
 import { Bolinha, CartaoVenda, dataCurta, Secao } from '@/components/modulos/vendas/pecas';
 import { BarraDetalhe, Botao, Cartao, EstadoErro, Selo, Tela, Texto } from '@/components/ui';
 import { estado } from '@/constants/theme';
-import { useCliente } from '@/hooks/modulos/vendas';
+import { useCliente, usePodeVendas } from '@/hooks/modulos/vendas';
 import { useCores } from '@/providers/tema';
 import { mensagemDoErro } from '@/services/api';
 import { reais } from '@/utils/dinheiro';
@@ -17,6 +17,7 @@ export default function FichaCliente() {
   const { cpf } = useLocalSearchParams<{ cpf: string }>();
   const { data, isPending, isError, error, refetch } = useCliente(cpf ?? '');
   const cores = useCores();
+  const pode = usePodeVendas();
 
   return (
     <Tela>
@@ -51,6 +52,14 @@ export default function FichaCliente() {
                 {data.pdv_ultimo ? <LinhaValor rotulo="Último PDV" valor={data.pdv_ultimo} /> : null}
                 {data.endereco ? <LinhaValor rotulo="Endereço" valor={data.endereco} /> : null}
               </View>
+              {pode?.orcamentos ? (
+                <Botao
+                  titulo="Criar orçamento"
+                  icone="document-text-outline"
+                  tamanho="sm"
+                  onPress={() => router.push({ pathname: '/modulo/vendas/orcamento', params: { nome: data.nome, numero: data.telefone ?? data.linha ?? '' } } as unknown as Href)}
+                />
+              ) : null}
               {data.telefone ? (
                 <Botao titulo="Ligar" variante="secundario" icone="call-outline" tamanho="sm" onPress={() => void Linking.openURL(`tel:${data.telefone?.replace(/\D/g, '')}`)} />
               ) : null}

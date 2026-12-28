@@ -157,7 +157,7 @@ t('a próxima venda já abre com o novo', na_tela().json()['cliente']['logradour
 t('o anterior fica no histórico', RegistroAlteracao.objects.filter(tipo='CLIENTE', campo='logradouro', antes='Rua Velha',
                                                                   depois='Avenida Nova').exists())
 primeira.refresh_from_db()
-t('a venda antiga segue igual (cliente, total e itens)', primeira.cliente_nome == 'Zz Cliente' and primeira.total == D('50.00')
+t('a venda antiga segue igual (cliente, total e itens)', primeira.cliente_nome == 'ZZ CLIENTE' and primeira.total == D('50.00')
   and primeira.produtos.count() == 1)
 j = vender({'cpf': CPF, 'nome': 'Zz Cliente', **VELHO, 'endereco_base': VELHO})
 t('tela aberta antes da troca não volta o endereço velho', j.get('ok') and do_cadastro() == NOVO, do_cadastro())

@@ -17,6 +17,14 @@
     <a href="{% url 'orcamentos:inicio' %}" class="ml-auto text-xs font-semibold underline">não é do mailing</a>
   </div>
   {% endif %}
+  {% if cliente %}
+  <div class="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm text-orange-900 flex items-center gap-2 flex-wrap">
+    <i class="fas fa-user"></i>
+    <span>Orçamento para <b>{{ cliente.nome }}</b>{% if not cliente.numero %}, sem telefone no cadastro: preencha o WhatsApp{% endif %}.</span>
+    {% if cliente.outro %}<button type="button" class="text-xs font-semibold underline tabular" data-numero="{{ cliente.outro }}">usar a última linha do Vivo GO: {{ cliente.outro_formatado }}</button>{% endif %}
+    <a href="{% url 'orcamentos:inicio' %}" class="ml-auto text-xs font-semibold underline">é outro cliente</a>
+  </div>
+  {% endif %}
   {% if erros %}
   <div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
     {% for e in erros %}<p><i class="fas fa-circle-xmark mr-1"></i>{{ e }}</p>{% endfor %}
@@ -117,6 +125,9 @@
     $('orcConta').textContent = texto.value.length;
   }
   numero.addEventListener('input', function () { numero.value = mascara(numero.value); });
+  document.querySelectorAll('[data-numero]').forEach(function (b) {
+    b.addEventListener('click', function () { numero.value = mascara(b.dataset.numero); numero.focus(); });
+  });
   [nome, pilar, texto].forEach(function (el) { el.addEventListener('input', desenhar); });
   // Celular (sem WhatsApp Web): o wa.me abre o aplicativo.
   const celular = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);

@@ -209,7 +209,7 @@ for nome, cli in (('gestor com todas as funções', cg), ('vendedor', cv)):
     t(f'{nome}: GET da edição barrado', r.status_code == 302, r.status_code)
     r = cli.post(f'/vendas/{venda.pk}/editar/', post_de(venda, cliente_nome='Hack', motivo='tentativa indevida'))
     venda.refresh_from_db()
-    t(f'{nome}: POST da edição barrado e nada muda', r.status_code == 302 and venda.cliente_nome == 'Zz Cliente Um')
+    t(f'{nome}: POST da edição barrado e nada muda', r.status_code == 302 and venda.cliente_nome == 'ZZ CLIENTE UM')
     r = cli.post(f'/vendas/{venda.pk}/excluir/', {'motivo': 'tentativa indevida', 'confirmo': '1'})
     t(f'{nome}: exclusão barrada', r.status_code == 302 and Venda.objects.filter(pk=venda.pk).exists())
     r = cli.get('/vendas/historico/')
@@ -236,7 +236,7 @@ print('== MOTIVO E VALIDAÇÃO ==')
 r = editar(venda, cliente_nome='Zz Cliente Novo', motivo='')
 venda.refresh_from_db()
 t('sem motivo: recusa e nada muda', r.status_code == 200 and 'motivo da alteração' in r.content.decode()
-  and venda.cliente_nome == 'Zz Cliente Um' and not RegistroAlteracao.objects.filter(venda_id=venda.pk).exists())
+  and venda.cliente_nome == 'ZZ CLIENTE UM' and not RegistroAlteracao.objects.filter(venda_id=venda.pk).exists())
 t('erro devolve o que foi digitado', 'value="Zz Cliente Novo"' in r.content.decode())
 r = editar(venda, motivo='teste de validação', **{f'p{aparelho.pk}_serial': '490154203237519'})
 t('IMEI com dígito errado recusado', 'informe o IMEI' in r.content.decode())
@@ -283,7 +283,7 @@ regs = RegistroAlteracao.objects.filter(venda_id=venda.pk)
 t('todas as linhas com motivo, usuário e o mesmo lote', regs.exists() and all(h.motivo == motivo and h.usuario == admin for h in regs)
   and regs.values('lote').distinct().count() == 1)
 h = regs.get(tipo='VENDA', campo='cliente_nome')
-t('cabeçalho: antes e depois', h.antes == 'Zz Cliente Um' and h.depois == 'Zz Cliente Um Corrigido' and h.objeto_id == venda.pk)
+t('cabeçalho: antes e depois', h.antes == 'ZZ CLIENTE UM' and h.depois == 'Zz Cliente Um Corrigido' and h.objeto_id == venda.pk)
 h = regs.get(tipo='VENDA', campo='loja')
 t('loja pelo nome', h.antes == loja.name and h.depois == loja2.name)
 h = regs.get(tipo='VENDA', campo='vendedor')
@@ -401,11 +401,11 @@ t('venda e filhos apagados', not Venda.objects.filter(pk=venda_b.pk).exists() an
   and not PagamentoVenda.objects.filter(venda_id=venda_b.pk).exists())
 foto_h = RegistroAlteracao.objects.get(venda_id=venda_b.pk, tipo='VENDA_EXCLUIDA', campo='fotografia')
 foto = json.loads(foto_h.antes)
-t('fotografia completa no histórico', foto['id'] == venda_b.pk and foto['cliente_nome'] == 'Zz Cliente Dois'
+t('fotografia completa no histórico', foto['id'] == venda_b.pk and foto['cliente_nome'] == 'ZZ CLIENTE DOIS'
   and foto['produtos'][0]['serial'] == imei(2) and foto['pagamentos'][0]['forma'] == 'PIX' and foto['total'] == '900.00'
-  and foto['vendedor__nome'] == 'Ana Super' and foto['cliente__nome'].startswith('Zz Cliente Dois (') and foto_h.motivo == 'venda lançada em duplicidade' and foto_h.usuario == admin,
+  and foto['vendedor__nome'] == 'Ana Super' and foto['cliente__nome'].startswith('ZZ CLIENTE DOIS (') and foto_h.motivo == 'venda lançada em duplicidade' and foto_h.usuario == admin,
   {k: foto.get(k) for k in ('id', 'cliente_nome', 'total', 'vendedor__nome')})
-t('resumo legível da exclusão', RegistroAlteracao.objects.filter(venda_id=venda_b.pk, campo='resumo', antes__contains='Zz Cliente Dois').exists())
+t('resumo legível da exclusão', RegistroAlteracao.objects.filter(venda_id=venda_b.pk, campo='resumo', antes__contains='ZZ CLIENTE DOIS').exists())
 j3 = lancar({'cliente': {'cpf': CPF2, 'nome': 'Zz Cliente Dois'},
              'produtos': [{'nome': 'ZZ Phone B', 'categoria_slv': 'aparelho', 'imei': imei(2), 'valor_sugerido': '900'}],
              'pagamentos': [{'forma': 'PIX', 'valor': '900'}]})

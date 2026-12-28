@@ -36,12 +36,12 @@ const COR_STATUS: Record<Orcamento['status'], string> = {
  * monta a mensagem; o app abre a conversa no WhatsApp do aparelho com o texto pronto.
  */
 export default function NovoOrcamento() {
-  const params = useLocalSearchParams<{ pilar?: string; texto?: string }>();
+  const params = useLocalSearchParams<{ pilar?: string; texto?: string; nome?: string; numero?: string }>();
   const consulta = useOrcamentos();
   const criar = useCriarOrcamento();
-  const [nome, setNome] = useState('');
+  const [nome, setNome] = useState(params.nome ?? '');
   const [pilar, setPilar] = useState(params.pilar ?? '');
-  const [numero, setNumero] = useState('');
+  const [numero, setNumero] = useState(mascara(params.numero ?? ''));
   const [texto, setTexto] = useState(params.texto ?? '');
 
   const primeira = consulta.data?.pages[0];

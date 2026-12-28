@@ -82,10 +82,11 @@
     </div>
     <div class="divide-y divide-gray-100">
         {% for c in pagina %}
-        <a href="{% url 'vendas:cliente_detalhe' c.cpf %}" class="flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-purple-50/40 group">
+        <div class="flex flex-wrap sm:flex-nowrap items-center hover:bg-purple-50/40 group">
+        <a href="{% url 'vendas:cliente_detalhe' c.cpf %}" class="flex flex-1 basis-full sm:basis-auto min-w-0 items-center gap-3 px-4 sm:px-5 py-3">
             <span class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-sm font-bold {% if c.origem == 'PORTAL' %}bg-purple-100 text-purple-700{% else %}bg-sky-100 text-sky-700{% endif %}">{{ c.nome|slice:":1"|upper }}</span>
             <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold text-gray-900 truncate">{{ c.nome }}</p>
+                <p class="text-sm font-semibold text-gray-900 truncate">{{ c.nome|upper }}</p>
                 <p class="text-[11px] text-gray-500 truncate tabular">{{ c.cpf_formatado }}{% if c.linha or c.telefone %} · {{ c.linha|default:c.telefone }}{% endif %}{% if c.pdv_ultimo %} · {{ c.pdv_ultimo }}{% endif %}</p>
             </div>
             <div class="hidden md:block text-right text-[11px] text-gray-500 w-40 truncate">{{ c.plano_nome|default:c.plano_vivogo|default:"—" }}</div>
@@ -95,6 +96,10 @@
             </div>
             <i class="fas fa-chevron-right text-gray-300 text-xs group-hover:text-purple-500 hidden sm:block"></i>
         </a>
+        {% if orcamentos_liberado %}
+        <a href="{% url 'orcamentos:inicio' %}?cliente={{ c.pk }}" aria-label="Criar orçamento para {{ c.nome|upper }}" class="shrink-0 inline-flex items-center gap-1.5 ml-[68px] sm:ml-0 mb-3 sm:mb-0 sm:mr-5 px-3 py-1.5 rounded-lg border border-purple-200 bg-white text-purple-700 text-xs font-semibold hover:bg-purple-50 whitespace-nowrap"><i class="fas fa-file-signature"></i>Criar orçamento</a>
+        {% endif %}
+        </div>
         {% empty %}
         <p class="px-5 py-14 text-center text-gray-400"><i class="fas fa-users text-gray-200 text-4xl block mb-3"></i>Nenhum cliente encontrado.</p>
         {% endfor %}

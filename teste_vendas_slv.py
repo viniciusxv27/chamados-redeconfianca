@@ -180,7 +180,7 @@ try:
       and hist.depois == '2733334444' and hist.usuario == vend and hist.pdv == loja.name, hist and (hist.antes, hist.depois, hist.pdv))
     r = cv.get(f'/vendas/api/cliente/?cpf={CPF}')
     j = r.json()
-    t('busca devolve cliente e pré-análise vazia', j['encontrado'] and j['cliente']['nome'] == 'Zz Cliente Teste' and j['pre_analise']['vazio'])
+    t('busca devolve cliente e pré-análise vazia', j['encontrado'] and j['cliente']['nome'] == 'ZZ CLIENTE TESTE' and j['pre_analise']['vazio'])
 
     print('== PDV E VENDEDOR ==')
     r = cs.get('/vendas/nova/')
