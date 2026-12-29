@@ -3,10 +3,8 @@
 Fonte: as mesmas linhas do relatório de ponto (``tangerino.pendencias``): previsto pela jornada, escala ou
 costume, sem feriado, férias, atestado e folga (dia abonado não é elegível e não prejudica ninguém).
 
-- **Assiduidade**: dias elegíveis com batida ÷ dias elegíveis. Dia previsto sem nenhuma batida é falta.
-- **Pontualidade**: dias trabalhados sem atraso nem saída antecipada ÷ dias trabalhados. O atraso é o que faltou
-  para a jornada prevista do dia, com a tolerância de 10 minutos (CLT) que o portal já usa. Dia com batida
-  esquecida fica fora desta conta: as horas dele não dizem nada.
+Assiduidade: dias elegíveis com batida ÷ dias elegíveis. Dia previsto sem nenhuma batida é falta; com alguma batida é
+presença, mesmo com atraso, saída antecipada ou batida esquecida (a pontualidade saiu da missão em 29/12/2026).
 
 Só dia fechado conta (até ontem) e só o que já foi sincronizado da Sólides. O DP corrige no ponto (abono, ajuste)
 e a nota acompanha.
@@ -23,34 +21,21 @@ SEM_PONTO, DISPENSADO, SEM_DADOS = 'sem_ponto', 'dispensado', 'sem_dados'
 
 
 def _vazio():
-    return {'motivo': '', 'elegiveis': 0, 'cumpridos': 0, 'trabalhados': 0, 'conformes': 0, 'faltas': [],
-            'atrasos': [], 'esquecidos': []}
+    return {'motivo': '', 'elegiveis': 0, 'cumpridos': 0, 'faltas': []}
 
 
-def contar_linhas(linhas, tolerancia=None):
+def contar_linhas(linhas):
     """{user_id: conta} a partir das linhas de ``pendencias.linhas_do_periodo``."""
-    from tangerino import pendencias
-    tolerancia = pendencias.TOLERANCIA_ABSENTEISMO if tolerancia is None else tolerancia
     contas = {}
     for l in linhas:
         if not l['previsto_segundos']:
             continue                                    # folga, feriado, férias, atestado: não é dia elegível
         c = contas.setdefault(l['usuario'].pk, _vazio())
         c['elegiveis'] += 1
-        motivos = ' '.join(l['pendencias'])
-        if 'nenhuma batida' in motivos:
+        if 'nenhuma batida' in ' '.join(l['pendencias']):
             c['faltas'].append(l['data'])
-            continue
-        c['cumpridos'] += 1
-        if 'Faltou' in motivos or 'em aberto' in motivos:
-            c['esquecidos'].append(l['data'])
-            continue
-        c['trabalhados'] += 1
-        faltou = l['previsto_segundos'] - l['trabalhado_segundos']
-        if faltou > tolerancia:
-            c['atrasos'].append((l['data'], faltou // 60))
         else:
-            c['conformes'] += 1
+            c['cumpridos'] += 1
     return contas
 
 
@@ -69,7 +54,7 @@ def contar(pessoas, inicio, ate):
         saida.update({p.pk: _vazio() for p in com_ponto})       # mês começou hoje: nenhum dia fechado ainda
         return saida
     assinatura = hashlib.sha1(','.join(str(p.pk) for p in sorted(com_ponto, key=lambda p: p.pk)).encode()).hexdigest()[:12]
-    chave = f'rotina_adm:guardiao:ponto:v1:{inicio:%Y%m%d}:{ate:%Y%m%d}:{assinatura}'
+    chave = f'rotina_adm:guardiao:ponto:v2:{inicio:%Y%m%d}:{ate:%Y%m%d}:{assinatura}'
     guardado = cache.get(chave)
     if guardado is None:
         from tangerino import pendencias

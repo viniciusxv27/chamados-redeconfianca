@@ -14,7 +14,7 @@
         <div>Pendentes<b>{{ m.pendentes }}</b></div>
         <div class="r">Perdidas<b>{{ m.perdidas }}</b></div>
     </div>
-    <p style="margin:12px 0 0;font-size:12px;color:var(--mg-texto-3)">Cada categoria é contada uma vez em cada janela do mês ({% for n, de, ate in m.janelas %}{{ de|date:'d' }}–{{ ate|date:'d/m' }}{% if not forloop.last %}, {% endif %}{% endfor %}) e vale {{ por_contagem }} ponto. Contagem com divergência fica bloqueada até a regularização.{% if regras_novas %} <b>A validar:</b> a abrangência da EXPO ainda será definida por Operações; por enquanto a contagem cobre o depósito LVUT.{% endif %}</p>
+    <p style="margin:12px 0 0;font-size:12px;color:var(--mg-texto-3)">{% if m.so_a_ultima %}<b>{{ m.aviso }}</b> As de antes não entram na nota nem tiram ponto.{% else %}Cada categoria é contada uma vez em cada janela do mês ({% for n, de, ate in m.janelas %}{{ de|date:'d' }}–{{ ate|date:'d/m' }}{% if not forloop.last %}, {% endif %}{% endfor %}) e vale {{ por_contagem }}.{% endif %} Contagem com divergência fica bloqueada até a regularização.{% if regras_novas %} <b>A validar:</b> a abrangência da EXPO ainda será definida por Operações; por enquanto a contagem cobre o depósito LVUT.{% endif %}</p>
 </section>
 
 {% if pode_marcar and mes_atual %}
@@ -35,7 +35,7 @@
     {% for cat in m.grade %}
     <section class="mg-card mg-cat rc-sobe" style="--i:{{ forloop.counter|add:1 }}">
         <div class="mg-cat-cab"><i class="fas {{ cat.icone }}"></i><h3>{{ cat.nome }}</h3><span>{{ cat.pontos }}/5</span></div>
-        <div class="mg-janelas">
+        <div class="mg-janelas{% if m.so_a_ultima %} uma{% endif %}">
             {% for c in cat.celulas %}
             <div class="mg-janela {{ c.situacao }}{% if c.atual %} atual{% endif %}" title="{% if c.contagem %}Contada em {{ c.contagem.data|date:'d/m' }}{% if c.contagem.feito_por %} por {{ c.contagem.feito_por.get_full_name }}{% endif %}{% if c.contagem.itens_contados %} · {{ c.contagem.itens_contados }} itens{% endif %}{% if c.contagem.divergencias %} · {{ c.contagem.divergencias }} divergência(s){% endif %}{% endif %}">
                 <div>{{ c.de|date:'d' }}–{{ c.ate|date:'d/m' }}</div>

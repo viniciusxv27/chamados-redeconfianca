@@ -103,7 +103,7 @@ def guardiao_tela(request, aba='visao', extra=None):
         'proprio': pessoa.id == request.user.id,
         'pode_marcar': _pode_marcar(request.user, dados['loja']),
         'categorias': ContagemEstoque.CATEGORIAS, 'origens': MissaoAgenda.ORIGENS,
-        'por_contagem': guardiao.fmt(guardiao.LVUT_POR_CONTAGEM),
+        'por_contagem': guardiao.por_contagem_txt(dados['inicio']),
         'pilares_def': guardiao.PILARES,
         'homologado': False,
         'inovar_fila': guardiao_ideias.na_fila(request.user),
@@ -288,7 +288,7 @@ def guardiao_contagem(request):
                                       'regularização.')
         else:
             messages.success(request, f'Contagem de {c.get_categoria_display()} registrada sem divergência: '
-                                      f'+{guardiao.fmt(guardiao.LVUT_POR_CONTAGEM)} ponto conquistado!')
+                                      f'+{guardiao.por_contagem_txt(c.data.replace(day=1))} na Missão Guardião!')
     return _volta(request, pessoa, 'lvut')
 
 

@@ -65,11 +65,11 @@ def _missao(m, request=None):
                       for e in a['fotos']],
         } for a in m.get('ambientes', [])]
     if m['chave'] == 'assiduidade':
+        # A pontualidade saiu em 29/12/2026. O app já instalado desenha ``ponto`` como 5 + 5: vai vazio, e ele mostra o resumo.
         p = m.get('ponto')
-        saida['ponto'] = None if not p else {
-            **{k: p.get(k) for k in ('elegiveis', 'cumpridos', 'trabalhados', 'conformes', 'presenca_txt', 'pontual_txt')},
-            'faltas': [dados.iso(d) for d in p['faltas']], 'esquecidos': [dados.iso(d) for d in p['esquecidos']],
-            'atrasos': [{'data': dados.iso(d), 'minutos': n} for d, n in p['atrasos']]}
+        saida['ponto'] = None
+        saida['presenca'] = None if not p else {'elegiveis': p['elegiveis'], 'cumpridos': p['cumpridos'],
+                                                'faltas': [dados.iso(d) for d in p['faltas']]}
     if m['chave'] == 'melhoria':
         saida['aprovadas'], saida['em_analise'] = m.get('aprovadas'), m.get('em_analise')
     if m['chave'] == 'lvut':
@@ -152,7 +152,7 @@ def guardiao(request):
         'atrasadas': [_cartao(x) for x in d['atrasadas']], 'proximas': [_cartao(x) for x in d['proximas']],
         'categorias': [{'valor': v, 'nome': n} for v, n in ContagemEstoque.CATEGORIAS],
         'origens': [{'valor': v, 'nome': n} for v, n in MissaoAgenda.ORIGENS],
-        'por_contagem': g.fmt(g.LVUT_POR_CONTAGEM),
+        'por_contagem': g.fmt(g.por_contagem(d['inicio'])),
         'minimo_estoque_total': g.ESTOQUE_TOTAL_MINIMO,
         'minimo_estoque_chips': g.ESTOQUE_CHIPS_MINIMO if d['regras_novas'] else None,
         'url_missoes': f'/rotina-adm/guardiao/missoes/?mes={d["inicio"]:%Y-%m}' + (f'&pessoa={pessoa.id}' if gestor else '')

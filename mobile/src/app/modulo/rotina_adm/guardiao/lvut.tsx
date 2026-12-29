@@ -67,7 +67,7 @@ export default function GuardiaoLvut() {
                   ]}
                 />
                 <Texto variante="legenda" tom="suave">
-                  Cada categoria é contada uma vez em cada janela do mês ({(m.janelas ?? []).map((j) => `${dataCurta(j.de).slice(0, 2)}–${dataCurta(j.ate)}`).join(', ')}) e vale {g.por_contagem} ponto. Contagem com divergência
+                  Cada categoria é contada uma vez em cada janela do mês ({(m.janelas ?? []).map((j) => `${dataCurta(j.de).slice(0, 2)}–${dataCurta(j.ate)}`).join(', ')}) e vale {g.por_contagem} {g.por_contagem === '1,25' ? 'ponto' : 'pontos'}. {m.aviso ? `${m.aviso} ` : ''}Contagem com divergência
                   fica bloqueada até a regularização.
                   {g.regras_novas ? ' A validar: a abrangência da EXPO ainda será definida por Operações; por enquanto a contagem cobre o depósito LVUT.' : ''}
                 </Texto>

@@ -19,6 +19,7 @@ PROTEGER (40)
   5. Contagem LVUT e EXPO (20): 4 categorias × 4 contagens no mês (``ContagemEstoque``). O mês vira 4 janelas
      (1–7, 8–14, 15–21, 22–fim); cada categoria contada dentro da janela vale 1,25. Com divergência fica
      bloqueada até a loja regularizar (até o fim do ciclo); fora da janela ou sem contagem = 0.
+     Em dezembro/2026 só vale a última janela (22–31), com 5 pontos por categoria (``LVUT_SO_A_ULTIMA``).
   6. Recuperação LVUT e EXPO (10): 10 × divergências regularizadas até o fim do mês ÷ divergências encontradas.
      Sem divergência = 10. (Até nov/2026: 10 × (1 − divergências em aberto ÷ itens contados).)
   7. Proteção Fiscal (10): vendas "Sem NF" da Visão SAP da loja com venda no mês que saíram do SAP ou foram
@@ -34,8 +35,8 @@ GARANTIR (40)
      demais categorias (consolidado) ≥ 80% = 10; faltou um dos dois, ou a contagem = 0.
  10. Organização de Loja (10): fotos da loja e do estoque enviadas dentro do mês (``EvidenciaGuardiao``). Com as duas
      e nenhuma delas só com fotos reprovadas = 10; incompleto, fora do prazo ou não enviado = 0.
- 11. Assiduidade do Guardião (10): 5 × dias elegíveis cumpridos ÷ dias elegíveis + 5 × dias sem atraso nem saída
-     antecipada ÷ dias trabalhados (``guardiao_ponto``). Proposta ainda sujeita a RH, DP e Jurídico.
+ 11. Assiduidade do Guardião (10): 10 × dias elegíveis cumpridos ÷ dias elegíveis (``guardiao_ponto``). A pontualidade
+     saiu da conta em 29/12/2026, a pedido. Proposta ainda sujeita a RH, DP e Jurídico.
 
 Proporcional é linear (90% de 10 = 9), com duas casas. Níveis pelo total: 0 a menos de 85 Avançada, 85 a menos de
 100 Cumprida, 100 Excelência. Os pontos não acumulam entre meses; o mês passado se consulta recalculando
@@ -72,7 +73,7 @@ MISSOES = (
     ('agenda', 8, 'GARANTIR', 'Gestão da Agenda Semanal', 'Atividades realizadas e registradas no prazo', 10, 'fa-calendar-check'),
     ('estoque_total', 9, 'GARANTIR', 'Segurança de Estoque', 'Chips 95% e demais categorias 80% na contagem mensal', 10, 'fa-lock'),
     ('organizacao', 10, 'GARANTIR', 'Organização de Loja', 'Fotos da loja e do estoque organizados', 10, 'fa-store'),
-    ('assiduidade', 11, 'GARANTIR', 'Assiduidade do Guardião', 'Presença e pontualidade no mês', 10, 'fa-user-clock'),
+    ('assiduidade', 11, 'GARANTIR', 'Assiduidade do Guardião', 'Presença nos dias de trabalho do mês', 10, 'fa-user-clock'),
 )
 # As missões e os pesos que valeram até novembro/2026 (antes do Ciclo 1).
 MISSOES_ATE_NOV_2026 = (
@@ -106,6 +107,9 @@ DESTAQUE_MINIMO = 85
 PREMIOS = ({'confiancas': 300, 'extra': 'Broche de Destaque'}, {'confiancas': 200, 'extra': ''},
            {'confiancas': 100, 'extra': ''})
 JANELAS = ((1, 7), (8, 14), (15, 21), (22, 31))
+# Meses em que só vale a última contagem (29/12/2026: "a desse mês em específico só vai valer a última"). Os 20 pontos
+# ficam nela, 5 por categoria; as janelas de antes não aparecem nem tiram ponto. A Recuperação segue com o mês inteiro.
+LVUT_SO_A_ULTIMA = frozenset({date(2026, 12, 1)})
 MESES = ranking.MESES
 
 
@@ -177,6 +181,21 @@ def janelas(inicio, fim):
     """As 4 janelas de contagem LVUT do mês: [(n, de, até)]."""
     return [(n, inicio.replace(day=a), min(inicio.replace(day=min(b, fim.day)), fim))
             for n, (a, b) in enumerate(JANELAS, start=1)]
+
+
+def janelas_que_valem(inicio, fim):
+    js = janelas(inicio, fim)
+    return js[-1:] if inicio in LVUT_SO_A_ULTIMA else js
+
+
+def por_contagem(inicio):
+    """Quanto vale cada contagem LVUT do mês."""
+    return LVUT_POR_CONTAGEM * len(JANELAS) if inicio in LVUT_SO_A_ULTIMA else LVUT_POR_CONTAGEM
+
+
+def por_contagem_txt(inicio):
+    valor = por_contagem(inicio)
+    return f'{fmt(valor)} ponto{"s" if valor >= 2 else ""}'
 
 
 def _dia(dt):
@@ -570,9 +589,9 @@ def _regularizada_no_prazo(base, c):
 
 
 def m_lvut(base, loja, contagens):
-    """As 16 contagens do mês (4 categorias × 4 janelas) e a situação de cada uma."""
+    """As 16 contagens do mês (4 categorias × 4 janelas) e a situação de cada uma; 4 no mês em que só vale a última."""
     from .models import ContagemEstoque
-    js = janelas(base.inicio, base.fim)
+    js, cada = janelas_que_valem(base.inicio, base.fim), por_contagem(base.inicio)
     grade, conquistadas, bloqueadas, pendentes, perdidas = [], 0, 0, 0, 0
     for chave, nome in ContagemEstoque.CATEGORIAS:
         icone, _cor = servicos.VISUAL_ESTOQUE[chave]
@@ -600,10 +619,16 @@ def m_lvut(base, loja, contagens):
             celulas.append({'janela': n, 'de': de, 'ate': ate, 'situacao': situacao, 'contagem': ref,
                             'atual': de <= base.hoje <= ate})
         grade.append({'chave': chave, 'nome': nome, 'icone': icone, 'celulas': celulas,
-                      'pontos': fmt(LVUT_POR_CONTAGEM * sum(1 for c in celulas
-                                                            if c['situacao'] in ('conquistada', 'recuperada')))})
-    pontos = conquistadas * LVUT_POR_CONTAGEM
-    return _resultado(base, 'lvut', pontos, grade=grade, janelas=js, conquistadas=conquistadas, bloqueadas=bloqueadas,
+                      'pontos': fmt(cada * sum(1 for c in celulas
+                                                if c['situacao'] in ('conquistada', 'recuperada')))})
+    pontos = conquistadas * cada
+    extra = {}
+    if base.inicio in LVUT_SO_A_ULTIMA:
+        _n, de, ate = js[0]
+        extra = {'descricao': 'Quatro categorias: neste mês vale só a última contagem', 'so_a_ultima': True,
+                 'aviso': f'Neste mês só vale a última contagem de cada categoria, feita de {de:%d} a {ate:%d/%m}: '
+                          f'{por_contagem_txt(base.inicio)} cada uma.'}
+    return _resultado(base, 'lvut', pontos, **extra, grade=grade, janelas=js, conquistadas=conquistadas, bloqueadas=bloqueadas,
                       pendentes=pendentes, perdidas=perdidas, total_contagens=len(js) * 4,
                       resumo=f'{conquistadas} de {len(js) * 4} contagens conquistadas'
                              + (f' · {bloqueadas} bloqueada(s) por divergência' if bloqueadas else '') + '.')
@@ -853,7 +878,7 @@ AVISO_ASSIDUIDADE = 'A validar: a forma de apuração ainda depende de RH, DP e 
 
 
 def m_assiduidade(base, pessoa):
-    """5 pontos pela presença + 5 pela pontualidade, proporcionais aos dias do ponto (``guardiao_ponto``)."""
+    """10 pontos pela presença, proporcionais aos dias do ponto (``guardiao_ponto``)."""
     from . import guardiao_ponto as gp
     maximo = base.maximo('assiduidade')
     try:
@@ -871,16 +896,10 @@ def m_assiduidade(base, pessoa):
         return _resultado(base, 'assiduidade', maximo, aviso=AVISO_ASSIDUIDADE, pct=None, ponto=c,
                           resumo='Nenhum dia de trabalho fechado no mês até agora: nada a descontar.' if base.aberto
                           else 'Nenhum dia de trabalho no mês (férias ou afastamento): nada a descontar.')
-    presenca = proporcional(maximo / 2, c['cumpridos'], c['elegiveis'])
-    pontual = proporcional(maximo / 2, c['conformes'], c['trabalhados'])
-    c = {**c, 'presenca_txt': fmt(presenca), 'pontual_txt': fmt(pontual)}
-    partes = [f'{c["cumpridos"]} de {c["elegiveis"]} dias presentes', f'{c["conformes"]} de {c["trabalhados"]} no horário']
-    if c['esquecidos']:
-        n = len(c['esquecidos'])
-        partes.append(f'{n} dia{"s" if n > 1 else ""} com batida esquecida fora da pontualidade')
-    pontos = round(presenca + pontual, 2)
-    return _resultado(base, 'assiduidade', pontos, aviso=AVISO_ASSIDUIDADE, ponto=c,
-                      pct=round(pontos * 100 / maximo, 1), resumo=' · '.join(partes) + '.',
+    pontos = proporcional(maximo, c['cumpridos'], c['elegiveis'])
+    pct = round(c['cumpridos'] * 100 / c['elegiveis'], 1)
+    return _resultado(base, 'assiduidade', pontos, aviso=AVISO_ASSIDUIDADE, ponto=c, pct=pct,
+                      resumo=f'{c["cumpridos"]} de {c["elegiveis"]} dias presentes ({fmt(pct)}%).',
                       status='cumprida' if pontos >= maximo else ('parcial' if base.aberto or pontos else 'perdida'))
 
 
@@ -911,7 +930,7 @@ def cartoes_da_agenda(base, pessoa, loja, missoes, contagens):
         cartao(f'{m["evolucao"]["nome"]} — {linha["curso"].titulo}', 'Curso do mês', linha['curso'].prazo, status, '/cursos/')
     if loja is not None:
         nomes = dict(ContagemEstoque.CATEGORIAS)
-        for n, de, ate in janelas(base.inicio, base.fim):
+        for n, de, ate in janelas_que_valem(base.inicio, base.fim):
             if de > base.hoje + timedelta(days=6):
                 continue                                  # janela que ainda vai começar daqui a mais de uma semana
             feitas = {c.categoria for c in contagens if de <= c.data <= ate}
@@ -1070,7 +1089,7 @@ def _pessoas_por_id(ids):
 def _calculado(inicio, fim, hoje, usar_cache=True):
     """([{id, nome, loja, total, pilares, aprovacao}], {id: pessoa}) de todos os Guardiões, calculado agora."""
     pessoas = list(guardioes().order_by('id').prefetch_related('sectors'))
-    chave = f'rotina_adm:guardiao:ranking:v3:{inicio:%Y%m}:{hoje:%Y%m%d}:' + ','.join(str(p.id) for p in pessoas)[:180]
+    chave = f'rotina_adm:guardiao:ranking:v4:{inicio:%Y%m}:{hoje:%Y%m%d}:' + ','.join(str(p.id) for p in pessoas)[:180]
     guardado = cache.get(chave) if usar_cache else None
     if guardado is None:
         base = Base(inicio, fim, hoje).preparar(pessoas)

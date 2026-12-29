@@ -193,6 +193,7 @@ textarea.mg-input { height: auto; min-height: 60px; padding: 8px 10px; resize: v
 .mg-cat-cab h3 { margin: 0; font-size: 14px; font-weight: 700; flex: 1; min-width: 0; }
 .mg-cat-cab span { font-weight: 800; color: var(--mg-teal); white-space: nowrap; }
 .mg-janelas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mg-janelas.uma { grid-template-columns: 1fr; }
 .mg-janela { border: 1px solid var(--mg-borda); border-radius: 12px; padding: 8px; text-align: center; font-size: 11px; color: var(--mg-texto-2); background: var(--mg-card-2); }
 .mg-janela i { display: block; font-size: 16px; margin: 4px 0; }
 .mg-janela.conquistada, .mg-janela.recuperada { background: var(--mg-verde-claro); color: var(--mg-verde); border-color: transparent; }

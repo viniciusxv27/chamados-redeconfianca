@@ -193,6 +193,33 @@ t('mês fechado com pendência = não cumprida', calc(hoje=DEPOIS)['por_chave'][
 ContagemEstoque.objects.filter(pk=c1.pk).update(regularizada_em=aware(dt.date(2026, 12, 20)))
 t('contagem regularizada no mês = 10', pts(calc(hoje=DEPOIS), 'recuperacao') == 10)
 
+print('LVUT: em dezembro/2026 só vale a última')
+from rotina_adm.models import DivergenciaLVUT  # noqa: E402,F401
+
+V30 = dt.date(2026, 12, 30)
+antes = list(ContagemEstoque.objects.filter(loja=gloria).values_list('pk', flat=True))
+conta = lambda cat, dia, div=0: ContagemEstoque.objects.create(loja=gloria, categoria=cat, data=dt.date(2026, 12, dia), divergencias=div, itens_contados=50)  # noqa: E731
+conta('PELICULAS', 3), conta('PELICULAS', 10), conta('ELETRONICOS', 21)
+r = calc(hoje=V30)['por_chave']['lvut']
+t('contagem de antes do dia 22 não vale nem tira ponto', (r['pontos'], r['conquistadas'], r['pendentes'], r['perdidas'], r['total_contagens']) == (0, 0, 4, 0, 4), r['resumo'])
+conta('PELICULAS', 22), conta('ELETRONICOS', 30)
+presa = conta('SIMCARD', 28, 7)
+r = calc(hoje=V30)['por_chave']['lvut']
+t('cada categoria da última janela vale 5', (r['pontos'], r['conquistadas'], r['bloqueadas'], r['pendentes']) == (10, 2, 1, 1), (r['pontos'], r['resumo']))
+t('a grade só tem a janela de 22 a 31', [(x['de'].day, x['ate'].day) for x in r['grade'][0]['celulas']] == [(22, 31)] and {c['pontos'] for c in r['grade']} == {'5', '0'})
+ContagemEstoque.objects.filter(pk=presa.pk).update(regularizada_em=aware(V30))
+conta('SMARTPHONES', 31)
+r = calc(hoje=dt.date(2026, 12, 31))
+t('as quatro = 20 pontos', r['por_chave']['lvut']['pontos'] == 20 and r['por_chave']['lvut']['status'] == 'cumprida')
+t('na agenda sai o cartão das janelas de antes', [c['titulo'] for c in r['cartoes'] if c['titulo'].startswith('Contagem LVUT')] == ['Contagem LVUT — janela 4 (22/12 a 31/12)'])
+t('a Recuperação segue com o mês inteiro', r['por_chave']['recuperacao']['div_total'] == 11, r['por_chave']['recuperacao']['resumo'])
+with DataFalsa(V30):
+    h = cl['ana'].get('/rotina-adm/guardiao/lvut/').content.decode()
+t('a tela diz que só vale a última', 'Neste mês só vale a última contagem de cada categoria, feita de 22 a 31/12: 5 pontos cada uma.' in h and 'mg-janelas uma' in h and '01–07/12' not in h)
+r = calc(mes='2027-01', hoje=dt.date(2027, 1, 10))['por_chave']['lvut']
+t('janeiro volta às quatro janelas de 1,25', len(r['janelas']) == 4 and r['total_contagens'] == 16 and not r.get('so_a_ultima') and g.por_contagem_txt(dt.date(2027, 1, 1)) == '1,25 ponto')
+ContagemEstoque.objects.filter(loja=gloria).exclude(pk__in=antes).delete()
+
 print('Segurança de Estoque')
 lanc = LancamentoGuardiao.objects.create(loja=gloria, competencia=DEZ, missao='ESTOQUE_TOTAL', data=HOJE, valor=D('90'))
 r = calc()['por_chave']['estoque_total']
@@ -236,8 +263,7 @@ linhas = [linha(ana, D_[0]), linha(ana, D_[1], trabalhado=28800 - 600), linha(an
 c = gp.contar_linhas(linhas)[ana.pk]
 t('dias elegíveis sem o abonado', c['elegiveis'] == 5, c)
 t('falta e dia cumprido', c['cumpridos'] == 4 and c['faltas'] == [D_[3]])
-t('10 min é tolerado, 20 min é atraso', c['conformes'] == 2 and c['atrasos'] == [(D_[2], 20)], c)
-t('batida esquecida fica fora da pontualidade', c['trabalhados'] == 3 and c['esquecidos'] == [D_[4]])
+t('atraso e batida esquecida são presença: a pontualidade saiu', set(c) == {'motivo', 'elegiveis', 'cumpridos', 'faltas'}, c)
 t('sem cadastro de ponto: 0 com aviso', calc(caio)['por_chave']['assiduidade']['pontos'] == 0
   and 'Sem cadastro de ponto' in calc(caio)['por_chave']['assiduidade']['aviso'])
 t('ponto não sincronizado: 0 com aviso', 'ainda não foi sincronizado' in calc(bia)['por_chave']['assiduidade']['aviso'],
@@ -259,7 +285,13 @@ CoberturaPonto.objects.create(employee_id=101, desde=dt.date(2026, 11, 1), ate=d
 CoberturaPonto.objects.create(employee_id=102, desde=dt.date(2026, 11, 1), ate=dt.date(2027, 1, 4))
 cache.clear()
 r = calc(hoje=dt.date(2026, 12, 5))['por_chave']['assiduidade']
-t('pelo ponto: 4 de 4 presentes (5) + 3 de 4 no horário (3,75)', r['pontos'] == 8.75, (r['pontos'], r['resumo']))
+t('pelo ponto: 4 de 4 presentes = 10, mesmo com um dia de saída antecipada', r['pontos'] == 10 and r['resumo'] == '4 de 4 dias presentes (100%).', (r['pontos'], r['resumo']))
+with mock.patch.object(gp, 'contar', lambda ps, *a: {p.pk: {**gp._vazio(), 'elegiveis': 20, 'cumpridos': 18, 'faltas': [D_[1], D_[2]]} for p in ps}):
+    r = calc()['por_chave']['assiduidade']
+    t('18 de 20 dias = 9', r['pontos'] == 9 and r['pct'] == 90 and r['status'] == 'parcial', (r['pontos'], r['resumo']))
+    with DataFalsa(HOJE):
+        h = cl['ana'].get('/rotina-adm/guardiao/missoes/').content.decode()
+    t('a tela mostra as faltas e não fala mais em pontualidade', 'Dias sem nenhuma batida' in h and '02/12, 03/12' in h and 'ontualidade' not in h and 'saída antecipada' not in h)
 t('avisa que a apuração está a validar', 'RH, DP e Jurídico' in r['aviso'])
 r = calc(bia, hoje=dt.date(2026, 12, 5))['por_chave']['assiduidade']
 t('ponto em dia e nenhum dia de trabalho (férias): pontuação integral', r['pontos'] == 10, r)

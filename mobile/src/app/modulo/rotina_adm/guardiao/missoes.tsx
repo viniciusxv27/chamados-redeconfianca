@@ -209,34 +209,18 @@ function Extra({
   if (m.chave === 'organizacao' && m.ambientes?.length) {
     return <FotosOrganizacao m={m} g={g} />;
   }
-  if (m.chave === 'assiduidade' && m.ponto?.elegiveis) {
-    const p = m.ponto;
+  if (m.chave === 'assiduidade' && m.presenca?.elegiveis) {
+    const p = m.presenca;
     const dias = (lista: string[] | undefined) => (lista ?? []).map((d) => dataCurta(d)).join(', ');
     return (
       <View className="gap-1.5">
-        <Texto variante="legenda" tom="suave">
-          Assiduidade: {p.presenca_txt}/5 · {p.cumpridos} de {p.elegiveis} dias
-        </Texto>
-        <Texto variante="legenda" tom="suave">
-          Pontualidade: {p.pontual_txt}/5 · {p.conformes} de {p.trabalhados} dias
-        </Texto>
         {p.faltas?.length ? (
           <Texto variante="legenda" style={{ color: estado.perigo }}>
             Dias sem nenhuma batida: {dias(p.faltas)}
           </Texto>
         ) : null}
-        {p.atrasos?.length ? (
-          <Texto variante="legenda" style={{ color: estado.alerta }}>
-            Atraso ou saída antecipada: {p.atrasos.map((a) => `${dataCurta(a.data)} (${a.minutos} min)`).join(', ')}
-          </Texto>
-        ) : null}
-        {p.esquecidos?.length ? (
-          <Texto variante="legenda" tom="suave">
-            Batida esquecida (fora da pontualidade): {dias(p.esquecidos)}
-          </Texto>
-        ) : null}
         <Texto variante="legenda" tom="fraco">
-          Tolerância de 10 minutos no dia. Falta justificada sai da conta quando o DP lança o abono no ponto.
+          Conta a presença: dia de trabalho com batida no ponto. Falta justificada sai da conta quando o DP lança o abono no ponto.
         </Texto>
       </View>
     );

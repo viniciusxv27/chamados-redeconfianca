@@ -284,8 +284,10 @@ try:
         t('11 missões em 3 pilares, da própria pessoa (Ciclo 1)', r.status_code == 200 and len(j['pilares']) == 3 and len(missoes) == 11
           and j['pessoa']['id'] == ana.id and j['proprio'] and j['loja']['id'] == loja_a.id, (r.status_code, str(j)[:300]))
         lvutm = next(m for m in missoes if m['chave'] == 'lvut')
-        t('grade da Proteção LVUT: 4 categorias × 4 janelas', len(lvutm['grade']) == 4
-          and all(len(g['celulas']) == 4 for g in lvutm['grade']))
+        from rotina_adm import guardiao as regras
+        so_ultima = timezone.localdate().replace(day=1) in regras.LVUT_SO_A_ULTIMA        # dezembro/2026
+        t('grade da Proteção LVUT: 4 categorias × as janelas que valem no mês', len(lvutm['grade']) == 4
+          and all(len(g['celulas']) == (1 if so_ultima else 4) for g in lvutm['grade']) and j['por_contagem'] == ('5' if so_ultima else '1,25'))
         t('check-list de hoje e categorias para começar', len(j['checklist_hoje']) == 2 and len(j['categorias']) == 4
           and len(j['estoque_semana']) == 4)
         t('Visualizador não escolhe outra pessoa', ca.get(f'{M}/guardiao/', {'pessoa': bia.id}).json()['pessoa']['id'] == ana.id)
@@ -363,8 +365,8 @@ try:
         t('guardião traz regras_novas, limite de fotos e o estado da homologação', j.get('regras_novas') is True
           and j.get('fotos_por_ambiente') == 10 and j.get('homologado') is False and j.get('homologado_difere') is False, str(j)[:200])
         por = {m['chave']: m for p in j['pilares'] for m in p['missoes']}
-        t('assiduidade com as listas de faltas, atrasos e esquecidos (ou sem ponto)', por['assiduidade'].get('ponto') is None
-          or all(k in por['assiduidade']['ponto'] for k in ('faltas', 'atrasos', 'esquecidos')), str(por['assiduidade'])[:200])
+        t('assiduidade só com a presença; ``ponto`` vazio para o app antigo', por['assiduidade']['ponto'] is None and 'presenca' in por['assiduidade']
+          and (por['assiduidade']['presenca'] is None or set(por['assiduidade']['presenca']) == {'elegiveis', 'cumpridos', 'faltas'}), str(por['assiduidade'])[:200])
         t('agenda com o detalhe das demandas atribuídas', 'dem_prev' in (por['agenda'].get('detalhe') or {}),
           str(por['agenda'].get('detalhe')))
         with mock.patch.object(EvidenciaGuardiao._meta.get_field('foto'), 'storage', memoria):

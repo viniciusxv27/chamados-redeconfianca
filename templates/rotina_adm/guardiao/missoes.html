@@ -79,18 +79,12 @@
             {% elif m.chave == 'organizacao' and m.ambientes %}
                 {% include 'rotina_adm/guardiao/_organizacao.html' %}
             {% elif m.chave == 'assiduidade' and m.ponto.elegiveis %}
-                <div class="mg-indices">
-                    <div><span>Assiduidade</span><b>{{ m.ponto.presenca_txt }}<em>/5</em></b><small>{{ m.ponto.cumpridos }} de {{ m.ponto.elegiveis }} dias</small></div>
-                    <div><span>Pontualidade</span><b>{{ m.ponto.pontual_txt }}<em>/5</em></b><small>{{ m.ponto.conformes }} de {{ m.ponto.trabalhados }} dias</small></div>
-                </div>
-                {% if m.ponto.faltas or m.ponto.atrasos or m.ponto.esquecidos %}
+                {% if m.ponto.faltas %}
                 <ul class="mg-mini-lista">
-                    {% if m.ponto.faltas %}<li><span>Dias sem nenhuma batida</span><span>{% for d in m.ponto.faltas %}{{ d|date:'d/m' }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></li>{% endif %}
-                    {% if m.ponto.atrasos %}<li><span>Atraso ou saída antecipada</span><span>{% for d, minutos in m.ponto.atrasos %}{{ d|date:'d/m' }} ({{ minutos }} min){% if not forloop.last %}, {% endif %}{% endfor %}</span></li>{% endif %}
-                    {% if m.ponto.esquecidos %}<li><span>Batida esquecida (fora da pontualidade)</span><span>{% for d in m.ponto.esquecidos %}{{ d|date:'d/m' }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></li>{% endif %}
+                    <li><span>Dias sem nenhuma batida</span><span>{% for d in m.ponto.faltas %}{{ d|date:'d/m' }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></li>
                 </ul>
                 {% endif %}
-                <div class="mg-resumo">Tolerância de 10 minutos no dia. Falta justificada sai da conta quando o DP lança o abono no ponto.</div>
+                <div class="mg-resumo">Conta a presença: dia de trabalho com batida no ponto. Falta justificada sai da conta quando o DP lança o abono no ponto.</div>
             {% elif m.chave == 'melhoria' %}
                 <a class="mg-link" href="{% url 'rotina_adm:guardiao_inovar' %}{% if q %}?{{ q }}{% endif %}">{% if gestor %}Abrir o Inovar{% else %}Enviar uma ideia no Inovar{% endif %} <i class="fas fa-chevron-right"></i></a>
             {% elif m.link %}

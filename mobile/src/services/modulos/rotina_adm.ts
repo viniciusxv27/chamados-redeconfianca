@@ -201,17 +201,7 @@ export type Missao = {
     reprovado: boolean;
     fotos: { id: number; url: string; status: 'PENDENTE' | 'APROVADA' | 'REPROVADA'; status_nome: string; motivo: string; enviada_em: string | null; enviada_por: string }[];
   }[];
-  ponto?: {
-    elegiveis: number;
-    cumpridos: number;
-    trabalhados: number;
-    conformes: number;
-    presenca_txt?: string | null;
-    pontual_txt?: string | null;
-    faltas?: string[];
-    esquecidos?: string[];
-    atrasos?: { data: string; minutos: number }[];
-  } | null;
+  presenca?: { elegiveis: number; cumpridos: number; faltas?: string[] } | null;
   abertas?: ContagemEstoque[];
   detalhe?: { check_prev: number; check_ok: number; rot_prev: number; rot_ok: number; tem_rotina: boolean; dem_prev?: number; dem_ok?: number };
   conquistadas?: number;
