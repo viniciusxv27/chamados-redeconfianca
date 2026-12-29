@@ -60,8 +60,18 @@ def _parse_date_excel(value):
     return value
 
 
+def _depois_de_entrar(request):
+    """Para onde a pessoa ia antes do login (``?next=``), se for uma página deste portal; senão, a home."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    destino = request.POST.get('next') or request.GET.get('next') or ''
+    if destino and url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return destino
+    return 'home'
+
+
 def login_view(request):
     if request.user.is_authenticated:
+        # Sempre a home: página sem permissão manda para cá com ?next=, e voltar para ela não teria fim.
         return redirect('home')
     
     if request.method == 'POST':
@@ -72,7 +82,7 @@ def login_view(request):
         if user is not None:
             login(request, user)
             log_action(user, 'USER_LOGIN', f'Login realizado: {email}', request)
-            return redirect('home')
+            return redirect(_depois_de_entrar(request))
         else:
             messages.error(request, 'Email ou senha inválidos.')
     

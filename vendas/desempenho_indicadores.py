@@ -32,14 +32,14 @@ def medir(fs):
 
 
 def _posicoes(ctx, nivel):
-    """[(chave, loja, pontuação, na meta, elegível, quantos pilares)] da rede inteira, do 1º ao último."""
+    """[(chave, loja, pontuação, na meta, elegível, quantos pilares, {pilar: projeção ÷ meta}, com fibra)] da rede inteira, do 1º ao último."""
     from .painel import Ctx, ranking_bsc
 
     def fazer():
         rede = Ctx(ctx.ref, Recorte(), hoje=ctx.hoje)
         return [(r['chave'], rede.cn_info[r['chave']]['loja'] if nivel == 'cn' else r['chave'], r['pont'], r['na_meta'], r['eleg'],
-                 len(ind.pilares_bsc(r['fibra']))) for r in ranking_bsc(rede, nivel)]
-    return ind._guardado(f'posicoes_bsc:{nivel}:{ctx.ref}:{ctx.hoje}', fazer)
+                 len(ind.pilares_bsc(r['fibra'])), {p: r['c'][p]['proj_pct'] for p in r['at']}, r['fibra']) for r in ranking_bsc(rede, nivel)]
+    return ind._guardado(f'posicoes_bsc2:{nivel}:{ctx.ref}:{ctx.hoje}', fazer)
 
 
 def posicao(rk, chave):
@@ -65,7 +65,7 @@ def _bsc(ctx):
     pos, pos_loja, de_loja = posicao(rk, chave)
     if not pos:
         return ('Pontuação BSC', '—', 'sem meta nem venda no mês')
-    _c, loja, pont, na_meta, eleg, de = next(r for r in rk if r[0] == chave)
+    _c, loja, pont, na_meta, eleg, de = next(r[:6] for r in rk if r[0] == chave)
     onde = f'{pos}º de {len(rk)} na rede'
     if nivel == 'cn' and loja:
         onde += f' · {pos_loja}º de {de_loja} na loja'

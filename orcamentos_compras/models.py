@@ -165,6 +165,62 @@ class AnexoOrcamento(models.Model):
         ordering = ['id']
 
 
+class AnexoPedido(models.Model):
+    """Anexo da descrição do pedido (29/12/2026): foto do que precisa, projeto, planilha. Os de cada orçamento são ``AnexoOrcamento``."""
+
+    pedido = models.ForeignKey(PedidoCompra, on_delete=models.CASCADE, related_name='anexos')
+    arquivo = models.FileField(upload_to='orcamentos_compras/%Y/%m/', storage=get_media_storage(),
+                               verbose_name='Anexo')
+    nome = models.CharField(max_length=255, blank=True, verbose_name='Nome do arquivo')
+
+    class Meta:
+        verbose_name = 'Anexo da descrição'
+        verbose_name_plural = 'Anexos da descrição'
+        ordering = ['id']
+
+    @property
+    def titulo(self):
+        return self.nome or os.path.basename(self.arquivo.name)
+
+    @property
+    def imagem(self):
+        return os.path.splitext(self.titulo)[1].lower() in ('.jpg', '.jpeg', '.png', '.webp')
+
+
+class RespostaCompra(models.Model):
+    """O rastro de quem respondeu (29/12/2026): cada voto, resposta definitiva ou reabertura fica, nunca é trocado.
+
+    ``Voto`` guarda só o último voto da pessoa e ``PedidoCompra`` só a última resposta. O nome da pessoa e do fornecedor
+    são copiados: continuam aqui se o cadastro sair.
+    """
+
+    VOTO, DEFINITIVA, REABERTURA = 'VOTO', 'DEFINITIVA', 'REABERTURA'
+    TIPOS = [(VOTO, 'Voto'), (DEFINITIVA, 'Resposta definitiva'), (REABERTURA, 'Reabriu')]
+    PORTAL, PDF, APP = 'PORTAL', 'PDF', 'APP'
+    ORIGENS = [(PORTAL, 'Portal'), (PDF, 'Botão do PDF'), (APP, 'Aplicativo')]
+
+    pedido = models.ForeignKey(PedidoCompra, on_delete=models.CASCADE, related_name='respostas')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    nome = models.CharField(max_length=200, blank=True)
+    tipo = models.CharField(max_length=10, choices=TIPOS)
+    resposta = models.CharField(max_length=12, choices=PedidoCompra.RESPOSTAS, blank=True)
+    opcao = models.ForeignKey(OpcaoOrcamento, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    fornecedor = models.CharField(max_length=200, blank=True)
+    comentario = models.TextField(blank=True)
+    # Vazio: respostas de antes do rastro, sem o registro de por onde vieram.
+    origem = models.CharField(max_length=8, choices=ORIGENS, blank=True)
+    em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = 'Resposta (rastro)'
+        verbose_name_plural = 'Respostas (rastro)'
+        ordering = ['-em', '-id']
+
+    @property
+    def rotulo(self):
+        return self.get_resposta_display() if self.resposta != PedidoCompra.PARALISADO else 'Paralisado'
+
+
 class Voto(models.Model):
     """O voto de cada pessoa da Diretoria (um por pessoa; votar de novo troca o voto)."""
 

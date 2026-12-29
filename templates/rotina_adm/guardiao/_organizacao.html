@@ -10,15 +10,17 @@
             <figcaption>
                 <span>{{ e.enviada_em|date:'d/m H:i' }}{% if e.enviada_por %} · {{ e.enviada_por.first_name|default:e.enviada_por.username }}{% endif %}</span>
                 <b>{{ e.get_status_display }}</b>
-                {% if e.motivo %}<span class="motivo">{{ e.motivo }}</span>{% endif %}
+                {% if e.motivo and homologado or e.motivo and not gestor %}<span class="motivo">“{{ e.motivo }}”</span>{% endif %}
+                {% if e.avaliada_em %}<span>por {{ e.avaliada_por.first_name|default:'Operações' }}, {{ e.avaliada_em|date:'d/m H:i' }}</span>{% endif %}
             </figcaption>
             {% if not homologado %}
             {% if gestor %}
             <form method="post" action="{% url 'rotina_adm:guardiao_foto' %}" class="mg-foto-acoes" data-avaliar>{% csrf_token %}
-                <input type="hidden" name="foto" value="{{ e.id }}"><input type="hidden" name="motivo" value="">
+                <input type="hidden" name="foto" value="{{ e.id }}">
                 <input type="hidden" name="pessoa" value="{{ pessoa.id }}">{% if loja %}<input type="hidden" name="loja" value="{{ loja.id }}">{% endif %}<input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ancora" value="organizacao">
-                {% if e.status != 'APROVADA' %}<button name="acao" value="aprovar" class="mg-botao pequeno"><i class="fas fa-check"></i>Aprovar</button>{% endif %}
-                {% if e.status != 'REPROVADA' %}<button name="acao" value="reprovar" class="mg-botao pequeno" data-reprovar><i class="fas fa-times"></i>Reprovar</button>{% endif %}
+                <label class="mg-foto-obs">Observação para o ADM<textarea name="motivo" rows="2" maxlength="500" class="mg-input" placeholder="O que está bom ou o que corrigir">{{ e.motivo }}</textarea></label>
+                <button name="acao" value="aprovar" class="mg-botao pequeno aprovar"><i class="fas fa-check"></i>{% if e.status == 'APROVADA' %}Manter aprovada{% else %}Aprovar{% endif %}</button>
+                <button name="acao" value="reprovar" class="mg-botao pequeno reprovar" data-reprovar><i class="fas fa-times"></i>{% if e.status == 'REPROVADA' %}Manter reprovada{% else %}Reprovar{% endif %}</button>
             </form>
             {% endif %}
             {% if pode_marcar and mes_atual and e.status == 'PENDENTE' %}
@@ -43,7 +45,7 @@
     {% endif %}
 </div>
 {% endfor %}
-<div class="mg-resumo">Os 10 pontos valem com ao menos uma foto da loja e uma do estoque enviadas no mês. Se todas de um ambiente forem reprovadas, envie outras até o fim do mês.</div>
+<div class="mg-resumo">Os 10 pontos valem com ao menos uma foto da loja e uma do estoque enviadas no mês. Se todas de um ambiente forem reprovadas, envie outras até o fim do mês.{% if gestor and not homologado %} O ADM recebe o resultado e a observação no sino; para reprovar, a observação é obrigatória.{% endif %}</div>
 <script>
 (function () {
     'use strict';
@@ -55,11 +57,15 @@
         });
     });
     document.querySelectorAll('[data-reprovar]').forEach(function (b) {
+        var obs = b.form.elements.motivo;
         b.addEventListener('click', function (e) {
-            var motivo = (window.prompt('O que a loja precisa corrigir?') || '').trim();
-            if (!motivo) { e.preventDefault(); return; }
-            b.form.elements.motivo.value = motivo;
+            if (obs.value.trim()) { return; }
+            e.preventDefault();
+            obs.setCustomValidity('Escreva o que a loja precisa corrigir.');
+            obs.reportValidity();
         });
+        obs.addEventListener('input', function () { obs.setCustomValidity(''); });
+        b.form.querySelector('.aprovar').addEventListener('click', function () { obs.setCustomValidity(''); });
     });
 })();
 </script>

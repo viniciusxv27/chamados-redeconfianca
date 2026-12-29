@@ -60,6 +60,9 @@ function Ficha({ p }: { p: Pedido }) {
           <Selo texto={`Prioridade ${p.prioridade_nome.toLowerCase()}`} cor={COR_PRIORIDADE_COMPRA[p.prioridade] ?? estado.info} ponto={false} />
         </View>
         {p.descricao ? <Texto selectable>{p.descricao}</Texto> : null}
+        {p.anexos?.map((a) => (
+          <Botao key={a.id} titulo={a.nome} icone="attach-outline" variante="secundario" tamanho="sm" onPress={() => void abrirArquivo(a.url, a.nome)} />
+        ))}
         <Texto variante="legenda" tom="suave">
           {`Lançado por ${p.criado_por ?? '—'} em ${dataHora(p.criado_em)}`}
         </Texto>
@@ -158,6 +161,29 @@ function Ficha({ p }: { p: Pedido }) {
           )}
         </Cartao>
       </Secao>
+
+      {p.rastro?.length ? (
+        <Secao titulo="Quem respondeu">
+          <Cartao style={{ padding: 16, gap: 12 }}>
+            {p.rastro.map((r) => (
+              <View key={r.id}>
+                <Texto variante="corpoForte">{r.pessoa ?? '—'}</Texto>
+                <Texto variante="legenda" style={{ color: r.resposta ? COR_RESPOSTA[r.resposta] : undefined }}>
+                  {r.tipo === 'REABERTURA' ? 'Voltou para "Aguardando resposta"' : `${r.resposta_nome}${r.opcao ? ` · ${r.opcao}` : ''}`}
+                </Texto>
+                <Texto variante="legenda" tom="fraco">
+                  {[r.tipo === 'REABERTURA' ? null : r.tipo_nome, dataHora(r.em), r.origem].filter(Boolean).join(' · ')}
+                </Texto>
+                {r.comentario ? (
+                  <Texto variante="legenda" tom="suave">
+                    {r.comentario}
+                  </Texto>
+                ) : null}
+              </View>
+            ))}
+          </Cartao>
+        </Secao>
+      ) : null}
 
       <Secao titulo="Observações e histórico">
         <Cartao style={{ padding: 16, gap: 14 }}>

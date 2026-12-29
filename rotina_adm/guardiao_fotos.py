@@ -74,12 +74,43 @@ def excluir(ev):
 
 
 def avaliar(ev, aprovar, motivo, user):
-    """Aprova ou reprova uma foto. Devolve o erro, ou ''."""
+    """Aprova ou reprova uma foto, com a observação para o ADM (29/12/2026; na reprovação ela é obrigatória). O ADM da loja
+    recebe o resultado no sino. Devolve o erro, ou ''."""
     motivo = (motivo or '').strip()[:500]
     if not aprovar and not motivo:
-        return 'Diga o motivo da reprovação: é o que a loja precisa corrigir.'
+        return 'Escreva na observação o motivo da reprovação: é o que a loja precisa corrigir.'
     ev.status = ev.APROVADA if aprovar else ev.REPROVADA
-    ev.motivo = '' if aprovar else motivo
+    ev.motivo = motivo
     ev.avaliada_por, ev.avaliada_em = user, timezone.now()
     ev.save(update_fields=['status', 'motivo', 'avaliada_por', 'avaliada_em'])
+    ev.avisados = _avisar_adm(ev, user)
     return ''
+
+
+def adms_da_loja(ev, menos=None):
+    """Quem recebe o resultado: os ADMs que atendem a loja da foto e quem a enviou."""
+    from . import guardiao, servicos
+    pessoas = {p.pk: p for p in guardiao.guardioes() if any(l.pk == ev.loja_id for l in servicos.lojas_da_pessoa(p))}
+    if ev.enviada_por_id and ev.enviada_por.is_active:
+        pessoas.setdefault(ev.enviada_por_id, ev.enviada_por)
+    if menos is not None:
+        pessoas.pop(menos.pk, None)
+    return list(pessoas.values())
+
+
+def _avisar_adm(ev, user):
+    """Quantos ADMs foram avisados."""
+    from core.models import NotificationMixin
+    resultado = 'aprovada' if ev.status == ev.APROVADA else 'reprovada'
+    try:
+        pessoas = adms_da_loja(ev, menos=user)
+        NotificationMixin.create_notifications_for_users(
+            users=pessoas,
+            title=f'Organização de Loja: foto {"da loja" if ev.ambiente == ev.LOJA else "do estoque"} {resultado}',
+            message=f'{ev.loja.name}, por {user.get_full_name() or user.username}.' + (f' Observação: {ev.motivo}' if ev.motivo else ''),
+            notification_type='SYSTEM',
+            related_url=f'/rotina-adm/guardiao/missoes/?mes={ev.competencia:%Y-%m}&loja={ev.loja_id}#organizacao')
+        return len(pessoas)
+    except Exception:  # noqa: BLE001 — a avaliação já está gravada e aparece na tela do ADM
+        logger.warning('Missão Guardião: aviso da foto %s não saiu', ev.pk, exc_info=True)
+        return 0

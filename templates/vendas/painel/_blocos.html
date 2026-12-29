@@ -117,8 +117,9 @@ recolhido em "Ver detalhes" e as tabelas longas mostrando só as primeiras linha
       <details class="pn-est-mais" data-det="est-{{ l.p }}"><summary><i class="fas fa-chevron-down"></i>Ver situação e ofertas de {{ l.rot }}{% if l.ofertas %} <small>{{ l.ofertas|length }} oferta{{ l.ofertas|length|pluralize }}</small>{% endif %}</summary>
         <div class="pn-est-abre">
           <div><h6><i class="fas fa-chart-line"></i>Como está</h6><ul>{% for f in l.situacao %}<li>{{ f }}</li>{% endfor %}</ul></div>
-          <div><h6><i class="fas fa-tags"></i>Ofertas da Vivo</h6>{% for o in l.ofertas %}
-            <a class="pn-oferta" href="{% url 'assistente:conteudo' o.id %}" target="_blank" rel="noopener"><b>{{ o.titulo }}</b>{% if o.ate %}<em>até {{ o.ate|date:"d/m" }}</em>{% endif %}{% if o.resumo %}<span>{{ o.resumo }}</span>{% endif %}</a>{% empty %}
+          <div><h6><i class="fas fa-tags"></i>{% if l.ofertas and not l.ofertas.0.id %}Mais vendidas na rede{% else %}Ofertas da Vivo{% endif %}</h6>{% for o in l.ofertas %}{% if not o.id %}
+            <p class="pn-oferta"><b>{{ o.titulo }}</b><span>{{ o.resumo }}</span></p>{% else %}
+            <a class="pn-oferta" href="{% url 'assistente:conteudo' o.id %}" target="_blank" rel="noopener"><b>{{ o.titulo }}</b>{% if o.ate %}<em>até {{ o.ate|date:"d/m" }}</em>{% endif %}{% if o.resumo %}<span>{{ o.resumo }}</span>{% endif %}</a>{% endif %}{% empty %}
             <p class="pn-est-nada">Nenhuma oferta vigente deste pilar no Conteúdos Vivo.</p>{% endfor %}</div>
         </div></details>
     </article>{% endfor %}

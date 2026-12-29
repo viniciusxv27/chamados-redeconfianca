@@ -21,8 +21,8 @@ from rest_framework.response import Response
 from orcamentos_compras import analise_precos as ap
 from orcamentos_compras import servicos
 from orcamentos_compras import views as web
-from orcamentos_compras.models import (AcessoCompras, AnalisePreco, AnexoOrcamento, ConfigCompras, OpcaoOrcamento,
-                                       PedidoCompra)
+from orcamentos_compras.models import (AcessoCompras, AnalisePreco, AnexoOrcamento, AnexoPedido, ConfigCompras,
+                                       OpcaoOrcamento, PedidoCompra)
 from orcamentos_compras.permissoes import (e_superadmin, papel, pode_configurar, pode_lancar, pode_responder,
                                            pode_ver)
 
@@ -60,7 +60,7 @@ def _acesso(user):
 # ── Anexos (link assinado) ───────────────────────────────────────────────────
 @registrar('orcamentos_compras_anexo')
 def _anexo(user, obj_id):
-    """``o:<opção>`` (o primeiro arquivo) ou ``a:<AnexoOrcamento>`` (do segundo em diante)."""
+    """``o:<opção>`` (o primeiro arquivo), ``a:<AnexoOrcamento>`` (do segundo em diante) ou ``p:<AnexoPedido>`` (o da descrição)."""
     if not pode_ver(user):
         raise PermissionError
     tipo, pk = str(obj_id).split(':')
@@ -69,6 +69,9 @@ def _anexo(user, obj_id):
         if not opcao.arquivo:
             raise AnexoOrcamento.DoesNotExist
         arquivo, nome = opcao.arquivo, opcao.nome_arquivo
+    elif tipo == 'p':
+        anexo = AnexoPedido.objects.get(pk=int(pk))
+        arquivo, nome = anexo.arquivo, anexo.titulo
     else:
         anexo = AnexoOrcamento.objects.get(pk=int(pk))
         arquivo, nome = anexo.arquivo, anexo.nome or anexo.arquivo.name.rsplit('/', 1)[-1]
@@ -121,6 +124,11 @@ def _detalhe(request, pk):
     ultima = analises.first()
     return {
         **_resumo(p), 'descricao': p.descricao, 'enviado_em': iso(p.enviado_em),
+        'anexos': [{'id': f'p:{a.pk}', 'nome': a.titulo, 'url': link(request, 'orcamentos_compras_anexo', f'p:{a.pk}')} for a in p.anexos.all()],
+        # Quem respondeu, do mais novo ao mais antigo (29/12/2026): cada voto, resposta definitiva e reabertura.
+        'rastro': [{'id': r.pk, 'pessoa': r.nome or None, 'tipo': r.tipo, 'tipo_nome': r.get_tipo_display(), 'resposta': r.resposta or None,
+                    'resposta_nome': r.rotulo if r.resposta else None, 'opcao': r.fornecedor or None, 'comentario': r.comentario,
+                    'origem': r.get_origem_display() or None, 'em': iso(r.em)} for r in p.respostas.all()],
         'decisao': ({'por': pessoa_nome(p.decidido_por), 'em': iso(p.decidido_em), 'comentario': p.decisao_obs,
                      'opcao': p.opcao_aprovada_id} if p.status != P.PENDENTE else None),
         'opcoes': [{
@@ -177,7 +185,7 @@ def lista(request):
 @api(('GET', 'POST'))
 def novo(request):
     """GET: o que o formulário pede. POST multipart com os nomes da web (titulo, descricao, prioridade,
-    opcao-N-fornecedor/avista/parcelado/parcelas/prazo/obs, opcao-N-arquivo repetido e enviar_whatsapp 1|0)."""
+    opcao-N-fornecedor/avista/parcelado/parcelas/prazo/obs, opcao-N-arquivo e descricao-arquivo repetidos e enviar_whatsapp 1|0)."""
     if not pode_lancar(request.user):
         return erro('Só o gestor do módulo lança orçamentos.', status.HTTP_403_FORBIDDEN)
     if request.method == 'GET':

@@ -18,13 +18,15 @@
         </div>
         <h2 class="text-xl font-bold text-gray-900 mt-1">{{ pedido.titulo }}</h2>
         {% if pedido.descricao %}<p class="text-sm text-gray-700 mt-1 whitespace-pre-line">{{ pedido.descricao }}</p>{% endif %}
+        {% include 'orcamentos_compras/_anexos_pedido.html' %}
         <p class="text-xs text-gray-500 mt-2">Lançado por {{ pedido.criado_por.get_full_name|default:'—'|colab:pedido.criado_por }} em {{ pedido.criado_em|date:'d/m/Y H:i' }}
           · <i class="fab fa-whatsapp text-green-600"></i>
           {% if pedido.envios %}enviado {{ pedido.envios }}x ao grupo{% if pedido.enviado_em %} (último: {{ pedido.enviado_em|date:'d/m H:i' }}){% endif %}{% else %}ainda não foi para o grupo{% endif %}
           {% if pedido.envio_erro %}<span class="text-red-600">· {{ pedido.envio_erro }}</span>{% endif %}
         </p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'orcamentos_compras:pdf' pedido.pk %}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-300 text-sm text-gray-700 font-medium hover:bg-gray-50" title="O mesmo PDF que vai para o grupo de compras"><i class="fas fa-file-pdf text-red-600"></i>Ver PDF</a>
         {% if pode_lancar or pode_responder %}
         <form method="post" action="{% url 'orcamentos_compras:acao' pedido.pk %}" class="flex items-center gap-1">
           {% csrf_token %}<input type="hidden" name="acao" value="prioridade">
@@ -103,6 +105,11 @@
             <span class="text-xs font-semibold {% if v.resposta == 'APROVADO' %}text-emerald-700{% elif v.resposta == 'NEGADO' %}text-red-700{% else %}text-gray-600{% endif %}">{{ v.get_resposta_display }}{% if v.opcao %} · {{ v.opcao.fornecedor }}{% endif %}</span></li>
           {% empty %}<li class="text-xs text-gray-400">Ninguém votou ainda.</li>{% endfor %}
         </ul>
+      </div>
+
+      <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-5" id="oc-rastro">
+        <h3 class="font-semibold text-gray-800 mb-3"><i class="fas fa-user-check text-gray-400 mr-1.5"></i>Quem respondeu</h3>
+        {% include 'orcamentos_compras/_rastro.html' %}
       </div>
 
       {% if pode_responder %}

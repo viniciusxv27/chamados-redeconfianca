@@ -7,6 +7,7 @@ Banco descartável, dados fictícios; nada sai.
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -59,6 +60,7 @@ from gestao_metas.models import Competencia, LojaMeta, MetaConsultor, MetaLoja  
 from users.models import Sector  # noqa: E402
 from vendas import indicadores as ind  # noqa: E402
 from vendas import painel as pn  # noqa: E402
+from vendas import vinheta as viv  # noqa: E402
 from datetime import timedelta  # noqa: E402
 from unittest import mock  # noqa: E402
 
@@ -246,7 +248,15 @@ AcessoVendas.objects.filter(user__in=[*outros, novata]).delete()
 User.objects.filter(pk__in=[u.pk for u in (*outros, novata)]).delete()
 ind.tocar()
 rk = vin(ger)['ranking']['d']
-t('ranking do gerente: só a loja dele', {x['nome'] for x in rk['linhas']} == {'Ana Teste', 'Bia Teste', 'Gil Teste'} and all(x['val'] for x in rk['linhas']), rk)
+t('ranking do gerente: as lojas da rede, com a dele marcada', rk['nivel'] == 'loja' and {x['nome'] for x in rk['linhas']} == {'Zeta', 'Gama', 'Fora'} and [x['nome'] for x in rk['linhas'] if x['eu']] == ['Zeta']
+  and all(x['val'] and x['serv'] and x['prod'] for x in rk['linhas']) and '(sua loja)' in pagina(ger).content.decode(), rk)
+with mock.patch.object(viv, 'LINHAS', 2):
+    vende(caio, 'ZZR1', aparelho=9000), vende(dora, 'ZZR2', aparelho=8000)
+    ind.tocar()
+    rk = vin(ger)['ranking']['d']
+    t('a loja dele entra no fim quando não está entre as primeiras', [(x['nome'], x['pos'], x['eu']) for x in rk['linhas']] == [('Gama', 1, False), ('Zeta', 3, True)] and rk['primeiros'] == 1, rk)
+Venda.objects.filter(cliente_nome__in=('ZZR1', 'ZZR2')).delete()
+ind.tocar()
 rk = vin(coord)['ranking']['d']
 t('ranking do coordenador: as lojas dele, com a posição na rede', rk['nivel'] == 'loja' and [x['nome'] for x in rk['linhas']] == ['Zeta', 'Gama'] and rk['de'] == 3, rk)
 t('ranking do SUPERADMIN: as lojas da rede', len(vin(adm)['ranking']['d']['linhas']) == 3)
@@ -313,6 +323,58 @@ t('e a visão leva até lá', 'Abrir o acompanhamento' in h_ and '/acompanhament
 with mock.patch('vendas.ofertas.por_pilar', return_value={'movel': [{'id': 1, 'titulo': 'Oferta A', 'resumo': '', 'ate': None}, {'id': 2, 'titulo': 'Oferta B', 'resumo': '', 'ate': None}], 'fixa': [{'id': 1, 'titulo': 'Oferta A', 'resumo': '', 'ate': None}]}):
     x = [(y['id'], y['pilar']) for y in vin(ger)['ofertas']['d']['itens']]
 t('ofertas do dia sem repetir', x == [(1, 'Móvel'), (2, 'Móvel')], x)
+
+print('OFERTAS DA FIXA, BSC E COMISSÃO')
+from vendas import ofertas as of  # noqa: E402
+t('nomes do cadastro viram a mesma oferta', {of.oferta_da_fixa(n) for n in ('Vivo Total 500 Mbps (Total essencial)', 'Vivo Total Essencial 500 MEGA 80GB', 'Vivo Total Essencial 500Mbps (oferta)')} == {'Vivo Total 500 Mbps'}
+  and of.oferta_da_fixa('Fibra Avulsa - 500MB') == of.oferta_da_fixa('Internet Fibra 500 Mbps (1P)') == 'Internet Fibra 500 Mbps' and of.oferta_da_fixa('Vivo Total V 2 GIGA') == 'Vivo Total 2 Giga'
+  and of.oferta_da_fixa('(Oferta) Vivo Play Avancado - IPTV (1P)', True) == 'Vivo Play Avancado - IPTV' and of.oferta_da_fixa('Internet 700 Mbps Empresas Nacional (1P)') == 'Internet Fibra Empresas 700 Mbps')
+
+
+def fixa(u, plano, dias=0, tipo='ALTA'):
+    v = Venda.objects.create(loja=u.sector, pdv_nome=u.sector.name, vendedor=u, created_by=u, cliente_nome='ZZFIXA', data_venda=timezone.now() - timedelta(days=dias))
+    VendaServico.objects.create(venda=v, servico=plano, tipo_servico=tipo, segmentacao='FIBRA', plano_novo=plano, valor_plano=D(100))
+
+
+materia = {'id': 9, 'titulo': 'Vivo Total V 2 GIGA', 'resumo': '', 'ate': None, 'ordem': 0}
+with mock.patch('vendas.ofertas._ler', side_effect=lambda ref: {**{p: [] for p in of.PILAR}, 'fixa': [materia], 'movel': [materia]}):
+    cache.delete(of._chave(HOJE))
+    t('Fixa sem venda no período: ficam as matérias', of.por_pilar(HOJE)['fixa'] == [materia])
+    for n, plano in ((2, 'Vivo Total 500 Mbps (Total essencial)'), (1, 'Vivo Total Essencial 500 MEGA 80GB'), (2, 'Vivo Total 700 Mbps (Oferta)')):
+        for _i in range(n):
+            fixa(dora, plano)
+    fixa(dora, 'Vivo Total 900 Mbps', dias=40)
+    fixa(dora, 'Vivo Total 800 Mbps', tipo='TROCA_PLANO')
+    ind.tocar()
+    cache.delete(of._chave(HOJE))
+    x = of.por_pilar(HOJE)
+    t('Fixa: as mais vendidas da rede em 30 dias, sem upgrade nem a matéria', [(o['titulo'], o['n'], o['id']) for o in x['fixa']] == [('Vivo Total 500 Mbps', 3, None), ('Vivo Total 700 Mbps', 2, None)] and x['movel'] == [materia], x['fixa'])
+    r = pagina(ger)
+    h_ = r.content.decode()
+    itens = next(v['d'] for v in r.context['abertura']['vinheta'] if v['k'] == 'ofertas')['itens']
+    t('na tela: um quadro só no Ofertas do dia, e a lista no cartão da Fixa', [o['titulo'] for o in itens if o['pilar'] == 'Fixa'] == ['As mais vendidas na rede'] and 'class="vdv-mv"' in h_
+      and 'Mais vendidas na rede</h4>' in h_ and '3 vendidas na rede em 30 dias, 60% da Fixa' in h_)
+Venda.objects.filter(cliente_nome='ZZFIXA').delete()
+ind.tocar()
+cache.delete(of._chave(HOJE))
+r = pagina(ger)
+q, h_ = {x['k']: x['d'] for x in r.context['abertura']['vinheta']}, r.content.decode()
+chave_de = {x['nome']: k for k, x in ind.lojas().items()}
+bz, tot = q['bsc_pdv'], pn.Ctx(HOJE, ind.Recorte(loja=chave_de['ZETA']), hoje=HOJE).total()
+zeta = next(x for x in bz['linhas'] if x['eu'])
+t('BSC: a projeção de cada pilar em % da meta', [x['rot'] for x in zeta['proj']] == [rot for _p, rot in ind.PILARES]
+  and {x['rot']: x['v'] for x in zeta['proj']}[ind.ROTULO['smartphone']] == pn.pct(tot['smartphone']['proj'] / tot['smartphone']['meta']), zeta['proj'])
+t('BSC: o peso de cada pilar, igual ao da pontuação', [x['peso'] for x in bz['pilares']] == [ind.PESOS_COM_FIBRA[p] for p, _r in ind.PILARES] and 'peso 32%' in h_ and all(x['peso_sem'] is None for x in bz['pilares']))
+t('BSC: a projeção em valor é a do recorte de quem olha', bz['recorte'] == 'Zeta' and '<small>Zeta; Fixa em quantidade</small>' in h_ and next(x for x in bz['pilares'] if x['p'] == 'smartphone')['minha'] not in ('0', ''), bz['pilares'])
+with mock.patch.object(ind, 'LOJAS_SEM_FIBRA', frozenset({'GAMA'})), mock.patch('vendas.desempenho_indicadores.ind._guardado', side_effect=lambda _k, fazer, *_a, **_kw: fazer()):
+    bz = vin(adm)['bsc_pdv']['d']
+gama = next(x for x in bz['linhas'] if x['nome'] == 'Gama')
+t('loja sem fibra: a Fixa não conta e o cabeçalho traz os dois pesos', gama['proj'][1]['rot'] == 'Fixa' and gama['proj'][1]['v'] == '—' and gama['proj'][0]['peso'] == 50
+  and next(x for x in bz['pilares'] if x['p'] == 'movel')['peso_sem'] == 50, (gama['proj'], bz['pilares']))
+with mock.patch('simulator.tabela.get_tabela_dataset', return_value={'status': 'ready', 'rows': [{'id': ana.pk, 'name': 'ANA TESTE', 'sector_id': None, 'has_data': True, 'realizado': 300, 'projecao': 400}]}):
+    r = pagina(ana)
+    visao = re.search(r'id="vdv-comissao".*?</article>', r.content.decode(), re.S)[0]
+    t('Comissionamento sem o "garantido"', 'R$ 400,00' in visao and 'projeção do mês' in visao and 'garantid' not in visao, visao[:900])
 
 print('ORGANIZAR A TELA')
 ids = lay.blocos_do

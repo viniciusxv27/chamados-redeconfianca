@@ -280,6 +280,18 @@ def novidades(user):
 # ---------------------------------------------------------------------------
 # BSC: a posição e quem está em volta
 # ---------------------------------------------------------------------------
+def pesos(fibra):
+    return ind.PESOS_COM_FIBRA if fibra else ind.PESOS_SEM_FIBRA
+
+
+def _projecao_curta(p, c):
+    """A projeção do mês do pilar no recorte de quem olha, para caber na coluna: "4,7 mi", "230 mil", "845"; na Fixa, a quantidade."""
+    v = c['proj']
+    if p in EM_QTD or v < 1000:
+        return num(v, 0)
+    return f'{num(v / 1e6, 1)} mi' if v >= 999500 else f'{num(v / 1000, 1 if v < 9950 else 0)} mil'
+
+
 def _bsc(ctx, nivel, meus, dono):
     """``meus``: as chaves da pessoa no ranking da rede. Uma chave: ela no meio dos vizinhos; várias (a carteira): só elas;
     nenhuma: os primeiros."""
@@ -302,7 +314,7 @@ def _bsc(ctx, nivel, meus, dono):
     fotos = ind.fotos_das_lojas() if nivel == 'loja' else {}
     chefes = ind.coordenadores() if nivel == 'coordenacao' else {}
     linhas = []
-    for chave, _loja, pont, na_meta, eleg, de in mostra:
+    for chave, _loja, pont, na_meta, eleg, de, proj, fibra in mostra:
         if nivel == 'cn':
             i = rede.cn_info.get(chave, {})
             nome, sub, foto = nome_de_gente(i.get('nome', '—')), i.get('loja_nome', ''), i.get('foto', '')
@@ -313,8 +325,16 @@ def _bsc(ctx, nivel, meus, dono):
             chefe = chefes.get(chave, {})
             nome, sub, foto = nome_de_gente(str(chave)), nome_de_gente(chefe.get('nome', '')), chefe.get('foto', '')
         linhas.append({'pos': lugar[chave], 'nome': nome, 'sub': sub, 'foto': foto, 'ini': iniciais(nome), 'pont': num(pont, 1), 'eleg': eleg,
-                       'larg': round(min(100, max(0, pont)), 1), 'pilares': f'{na_meta}/{de}', 'eu': chave in meus})
+                       'larg': round(min(100, max(0, pont)), 1), 'pilares': f'{na_meta}/{de}', 'eu': chave in meus,
+                       # 29/12/2026: a projeção do mês de cada pilar, em % da meta, e o peso dele na pontuação de quem está na linha
+                       'proj': [{'rot': rot, 'v': pct(proj[p]) if pesos(fibra)[p] and proj[p] is not None else '—', 'cor': cor(proj[p]) if pesos(fibra)[p] else '',
+                                 'peso': pesos(fibra)[p]} for p, rot in PILARES], 'fibra': fibra})
     saida = {'nivel': nivel, 'linhas': linhas, 'de': len(rk), 'pos': 0, 'dono': dono, 'varias': len(indices) > 1, 'mais': len(indices) - len(linhas) if len(indices) > 1 else 0}
+    saida['recorte'] = nome_de_gente(ctx.rec.rotulo())
+    tipos = {x['fibra'] for x in linhas}
+    total = ctx.total()
+    saida['pilares'] = [{'p': p, 'rot': rot, 'curto': {'smartphone': 'Smart', 'eletronicos': 'Eletrôn.', 'essenciais': 'Essenc.'}.get(p, rot), 'ic': ICONE.get(p, 'fa-circle'), 'peso': pesos(True)[p],
+                         'peso_sem': pesos(False)[p] if False in tipos else None, 'minha': _projecao_curta(p, total[p])} for p, rot in PILARES]
     if len(indices) == 1:
         eu = rk[indices[0]]
         pos, pos_loja, de_loja = posicao(rk, eu[0])
@@ -350,7 +370,9 @@ def comissao(user, papel, rec):
     if alvo != user.pk:
         base['url'] = f'{url}?user_id={alvo}'
     garantido, projecao = float(linha['realizado'] or 0), float(linha['projecao'] or 0)
-    return {**base, 'valor': brl(projecao), 'sub': f'{brl(garantido)} já garantidos' + ('' if alvo == user.pk else f' · {nome_de_gente(linha["name"].upper())}')}
+    de_quem = '' if alvo == user.pk else nome_de_gente(linha['name'].upper())
+    return {**base, 'valor': brl(projecao), 'sub': f'{brl(garantido)} já garantidos' + (f' · {de_quem}' if de_quem else ''),
+            'visao': 'projeção do mês' + (f' · {de_quem}' if de_quem else '')}      # na visão do quadro, sem o garantido (29/12/2026)
 
 
 # ---------------------------------------------------------------------------

@@ -12,6 +12,7 @@ exceção.
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
@@ -193,8 +194,34 @@ def enviar_texto(numero: str, texto: str, *, timeout: int = 10) -> Tuple[bool, s
     if not destino:
         return False, 'Número inválido.'
 
-    url = f'{base}/message/sendText/{quote(instancia, safe="")}'
-    corpo = json.dumps({'number': destino, 'text': texto}).encode('utf-8')
+    return _postar(f'{base}/message/sendText/{quote(instancia, safe="")}', {'number': destino, 'text': texto},
+                   chave, instancia, timeout)
+
+
+def enviar_documento(numero: str, conteudo: bytes, nome: str, legenda: str = '', *,
+                     mimetype: str = 'application/pdf', timeout: int = 60) -> Tuple[bool, str]:
+    """Envia um arquivo (PDF) com legenda pela instância configurada (``message/sendMedia``)."""
+    from core.utils import processo_de_teste
+    if processo_de_teste():
+        logger.warning('WhatsApp (Evolution) bloqueado: processo de teste.')
+        return False, 'Envio bloqueado: processo de teste.'
+
+    base, chave, instancia = _configuracao()
+    if not (base and chave and instancia):
+        return False, NAO_CONFIGURADA
+
+    destino = normalizar_numero(numero)
+    if not destino:
+        return False, 'Número inválido.'
+
+    return _postar(f'{base}/message/sendMedia/{quote(instancia, safe="")}',
+                   {'number': destino, 'mediatype': 'document', 'mimetype': mimetype, 'fileName': nome,
+                    'caption': legenda, 'media': base64.b64encode(conteudo).decode('ascii')}, chave, instancia, timeout)
+
+
+def _postar(url: str, dados: dict, chave: str, instancia: str, timeout: int) -> Tuple[bool, str]:
+    """POST de uma mensagem: ``(ok, detalhe)``; nunca lança exceção."""
+    corpo = json.dumps(dados).encode('utf-8')
     req = urlrequest.Request(url, data=corpo, method='POST',
                              headers={'Content-Type': 'application/json', 'apikey': chave})
     try:

@@ -40,9 +40,9 @@ o que a Vivo publicou (ofertas e argumentos). ``c``: o cartão do pilar (vendas/
         {% endif %}
     </div>
     <div class="vdi-op-parte">
-        <h4><i class="fas fa-tags" aria-hidden="true"></i>Ofertas da Vivo</h4>
-        {% for o in c.ofertas %}
-        <a class="vdi-oferta" href="{% url 'assistente:conteudo' o.id %}" target="_blank" rel="noopener"><b>{{ o.titulo }}</b>{% if o.ate %}<em>até {{ o.ate|date:"d/m" }}</em>{% endif %}{% if o.resumo %}<span>{{ o.resumo }}</span>{% endif %}</a>
+        <h4><i class="fas fa-tags" aria-hidden="true"></i>{% if c.ofertas and not c.ofertas.0.id %}Mais vendidas na rede{% else %}Ofertas da Vivo{% endif %}</h4>
+        {% for o in c.ofertas %}{% if not o.id %}<p class="vdi-oferta"><b>{{ o.titulo }}</b><span>{{ o.resumo }}</span></p>{% else %}
+        <a class="vdi-oferta" href="{% url 'assistente:conteudo' o.id %}" target="_blank" rel="noopener"><b>{{ o.titulo }}</b>{% if o.ate %}<em>até {{ o.ate|date:"d/m" }}</em>{% endif %}{% if o.resumo %}<span>{{ o.resumo }}</span>{% endif %}</a>{% endif %}
         {% empty %}<p class="vdi-nada">Nenhuma oferta vigente deste pilar no Conteúdos Vivo.</p>{% endfor %}
     </div>
     <div class="vdi-op-parte vdi-op-toda">

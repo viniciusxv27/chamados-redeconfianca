@@ -405,7 +405,8 @@ def guardiao_foto(request):
             if erro:
                 messages.error(request, erro)
             else:
-                messages.success(request, f'Foto de {ev.loja.name} {"aprovada" if acao == "aprovar" else "reprovada"}.')
+                messages.success(request, f'Foto de {ev.loja.name} {"aprovada" if acao == "aprovar" else "reprovada"}.'
+                                          + (' O ADM foi avisado.' if ev.avisados else ''))
     else:
         messages.error(request, 'Ação inválida.')
     return _volta(request, pessoa, 'missoes')

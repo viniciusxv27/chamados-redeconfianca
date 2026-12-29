@@ -39,7 +39,7 @@ if CHAVE not in modulos.CHAVES:                # enquanto a integração não re
     rotas.urlpatterns.append(path(f'm/{CHAVE}/', include(f'api_mobile.modulos.{CHAVE}')))
 
 from orcamentos_compras import analise_precos as ap  # noqa: E402
-from orcamentos_compras.models import (AcessoCompras, AnalisePreco, AnexoOrcamento, ConfigCompras,  # noqa: E402
+from orcamentos_compras.models import (AcessoCompras, AnalisePreco, AnexoOrcamento, AnexoPedido, ConfigCompras,  # noqa: E402
                                        OpcaoOrcamento, PedidoCompra)
 from users.models import Sector  # noqa: E402
 
@@ -81,7 +81,9 @@ marcador.__enter__()
 try:
     with mock.patch.object(OpcaoOrcamento._meta.get_field('arquivo'), 'storage', memoria), \
             mock.patch.object(AnexoOrcamento._meta.get_field('arquivo'), 'storage', memoria), \
+            mock.patch.object(AnexoPedido._meta.get_field('arquivo'), 'storage', memoria), \
             mock.patch('api_mobile.push._enfileirar'), \
+            mock.patch('core.evolution.enviar_documento', side_effect=lambda jid, pdf, nome, legenda='', **k: (WHATS.append((jid, legenda)) or (pdf[:4] == b'%PDF', ''))), \
             mock.patch('core.evolution.enviar_texto', side_effect=lambda jid, texto, **k: (WHATS.append((jid, texto)) or (True, ''))), \
             mock.patch('core.evolution.listar_grupos', return_value=(True, [{'id': 'zz1@g.us', 'nome': 'ZZ Compras', 'membros': 3}], '')), \
             mock.patch.object(ap, '_baixar', side_effect=RuntimeError('sem rede no teste')), \
@@ -133,7 +135,8 @@ try:
                  'opcao-0-fornecedor': 'ZZ Forn A', 'opcao-0-avista': '1.000,00', 'opcao-0-parcelado': '1.200,00',
                  'opcao-0-parcelas': '10', 'opcao-0-prazo': '7 dias',
                  'opcao-1-fornecedor': 'ZZ Forn B', 'opcao-1-avista': '1.500,00'}
-        r = cg.post(f'{M}/novo/', {**corpo, 'opcao-0-arquivo': [arq('um.pdf', b'UM'), arq('dois.pdf', b'DOIS'), arq('tres.xlsx', b'TRES')]})
+        r = cg.post(f'{M}/novo/', {**corpo, 'opcao-0-arquivo': [arq('um.pdf', b'UM'), arq('dois.pdf', b'DOIS'), arq('tres.xlsx', b'TRES')],
+                                      'descricao-arquivo': [arq('projeto.pdf', b'PROJ'), arq('lista.xlsx', b'LISTA')]})
         t('lançado: 201', r.status_code == 201, r.content[:300])
         pk = r.json()['id']
         p = PedidoCompra.objects.get(pk=pk)
@@ -167,6 +170,8 @@ try:
         t('todos os anexos, na ordem', [x['nome'] for x in a['anexos']][1:] == ['dois.pdf', 'tres.xlsx'] and len(a['anexos']) == 3, a['anexos'])
         t('anexo só por link assinado da API (nunca a URL do storage)', all('/api/mobile/v1/arquivo/' in x['url'] for x in a['anexos'])
           and 'midia.exemplo' not in r.content.decode())
+        t('os anexos da descrição, pelo mesmo link assinado', [b''.join(Client().get(x['url']).streaming_content) for x in j['anexos']] == [b'PROJ', b'LISTA']
+          and [x['id'][0] for x in j['anexos']] == ['p', 'p'], j['anexos'])
         t('orçamento que não existe: 404', cg.get(f'{M}/999999999/').status_code == 404)
 
         print('== LINK DO ANEXO ==')
@@ -199,6 +204,10 @@ try:
         t('o grupo é avisado da resposta', len(WHATS) == 2 and 'Aprovado' in WHATS[1][1], WHATS[2:])
         r = agir(cd, acao='reabrir')
         t('reaberto', r.json()['pedido']['status'] == 'PENDENTE' and r.json()['pedido']['decisao'] is None)
+        ras = r.json()['pedido']['rastro']
+        t('o rastro: reabriu, respondeu e votou, pelo aplicativo', [(x['tipo'], x['resposta'], x['origem']) for x in ras] == [
+            ('REABERTURA', None, 'Aplicativo'), ('DEFINITIVA', 'APROVADO', 'Aplicativo'), ('VOTO', 'APROVADO', 'Aplicativo')]
+          and ras[1]['opcao'] == 'ZZ Forn A' and 'ZZOcDiretor' in ras[1]['pessoa'] and ras[1]['em'], ras)
         r = agir(cd, acao='reenviar')
         t('Diretoria não reenvia', r.status_code == 400 and len(WHATS) == 2)
         r = agir(cg, acao='reenviar')

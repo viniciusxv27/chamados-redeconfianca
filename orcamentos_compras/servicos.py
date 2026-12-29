@@ -3,13 +3,15 @@ import logging
 import os
 import re
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import AnexoOrcamento, ConfigCompras, Observacao, OpcaoOrcamento, PedidoCompra, Voto
+from .models import (AnexoOrcamento, AnexoPedido, ConfigCompras, Observacao, OpcaoOrcamento, PedidoCompra,
+                     RespostaCompra, Voto)
 
 logger = logging.getLogger(__name__)
 P = PedidoCompra
@@ -23,7 +25,14 @@ EMOJI_PRIORIDADE = {P.URGENTE: '🔴', P.ALTA: '🟠', P.MEDIA: '🟡', P.BAIXA:
 EMOJI_RESPOSTA = {P.APROVADO: '✅', P.NEGADO: '❌', P.PARALISADO: '⏸️'}
 
 
+R = RespostaCompra
+
+
 class Invalido(Exception):
+    pass
+
+
+class JaRespondido(Invalido):
     pass
 
 
@@ -59,17 +68,17 @@ def ler_valor(texto):
 # ---------------------------------------------------------------------------
 # Lançar
 # ---------------------------------------------------------------------------
-def ler_anexos(arquivos, campo, fornecedor):
-    """Os anexos de um orçamento, conferidos (quantidade, tamanho e tipo). Levanta Invalido."""
+def ler_anexos(arquivos, campo, dono):
+    """Os anexos de um campo, conferidos (quantidade, tamanho e tipo). ``dono`` abre o aviso. Levanta Invalido."""
     lista = arquivos.getlist(campo) if hasattr(arquivos, 'getlist') else [a for a in [arquivos.get(campo)] if a]
     lista = [a for a in lista if a]
     if len(lista) > MAX_ANEXOS:
-        raise Invalido(f'Orçamento de {fornecedor}: no máximo {MAX_ANEXOS} anexos.')
+        raise Invalido(f'{dono}: no máximo {MAX_ANEXOS} anexos.')
     for a in lista:
         if os.path.splitext(a.name)[1].lower() not in EXTENSOES_ANEXO:
-            raise Invalido(f'Orçamento de {fornecedor}: "{a.name}" não é PDF, imagem, Word nem Excel.')
+            raise Invalido(f'{dono}: "{a.name}" não é PDF, imagem, Word nem Excel.')
         if a.size > MAX_MB_ANEXO * 1024 * 1024:
-            raise Invalido(f'Orçamento de {fornecedor}: "{a.name}" passa de {MAX_MB_ANEXO} MB.')
+            raise Invalido(f'{dono}: "{a.name}" passa de {MAX_MB_ANEXO} MB.')
     return lista
 
 
@@ -92,7 +101,7 @@ def ler_opcoes(dados, arquivos):
             n = 1
         opcoes.append({'fornecedor': fornecedor, 'valor_avista': avista, 'valor_parcelado': parcelado,
                        'parcelas': n if parcelado is not None else None, 'prazo_entrega': g('prazo')[:120],
-                       'observacao': g('obs')[:500], 'anexos': ler_anexos(arquivos, f'opcao-{i}-arquivo', fornecedor)})
+                       'observacao': g('obs')[:500], 'anexos': ler_anexos(arquivos, f'opcao-{i}-arquivo', f'Orçamento de {fornecedor}')})
     if not opcoes:
         raise Invalido('Coloque pelo menos um orçamento (fornecedor e preço).')
     return opcoes
@@ -105,8 +114,11 @@ def criar_pedido(dados, arquivos, usuario):
         raise Invalido('Diga qual é o serviço ou produto.')
     prioridade = dados.get('prioridade') if dados.get('prioridade') in dict(P.PRIORIDADES) else P.MEDIA
     opcoes = ler_opcoes(dados, arquivos)
+    da_descricao = ler_anexos(arquivos, 'descricao-arquivo', 'Detalhes')
     pedido = P.objects.create(titulo=titulo, descricao=(dados.get('descricao') or '').strip()[:5000],
                               prioridade=prioridade, criado_por=usuario)
+    for a in da_descricao:
+        AnexoPedido.objects.create(pedido=pedido, arquivo=a, nome=os.path.basename(a.name)[:255])
     for ordem, o in enumerate(opcoes, start=1):
         anexos = o.pop('anexos')
         opcao = OpcaoOrcamento(pedido=pedido, ordem=ordem, **o)
@@ -121,12 +133,28 @@ def criar_pedido(dados, arquivos, usuario):
 # ---------------------------------------------------------------------------
 # WhatsApp
 # ---------------------------------------------------------------------------
-def link(pedido):
+def link(pedido, tela='detalhe', **parametros):
     base = getattr(settings, 'BASE_URL', '').rstrip('/')
-    return f'{base}{reverse("orcamentos_compras:detalhe", args=[pedido.pk])}'
+    busca = f'?{urlencode(parametros)}' if parametros else ''
+    return f'{base}{reverse(f"orcamentos_compras:{tela}", args=[pedido.pk])}{busca}'
+
+
+def legenda(pedido, lembrete=False):
+    """O texto que acompanha o PDF no grupo: curto, porque os preços estão no PDF."""
+    opcoes = [o for o in pedido.opcoes.all() if o.menor_valor is not None]
+    linhas = ['🔔 *Lembrete: este orçamento ainda está sem resposta*', ''] if lembrete else []
+    linhas += [f'🛒 *Orçamento de compra #{pedido.pk}*', f'📦 *{pedido.titulo}*',
+               f'{EMOJI_PRIORIDADE.get(pedido.prioridade, "")} Prioridade: *{pedido.get_prioridade_display()}*']
+    if opcoes:
+        menor, maior = min(opcoes, key=lambda o: o.menor_valor), max(opcoes, key=lambda o: o.menor_valor)
+        linhas.append(f'💵 {brl(menor.menor_valor)} ({menor.fornecedor})' if len(opcoes) == 1 else
+                      f'💵 {len(opcoes)} orçamentos, de {brl(menor.menor_valor)} ({menor.fornecedor}) a {brl(maior.menor_valor)}')
+    linhas += ['', '👉 *Toque para responder* (ou use os botões do PDF):', link(pedido, 'responder'), '', f'Enviado por {nome(pedido.criado_por)}']
+    return '\n'.join(linhas)
 
 
 def mensagem(pedido, lembrete=False):
+    """O orçamento inteiro em texto: vai só quando o PDF não pôde ir."""
     linhas = []
     if lembrete:
         linhas.append('🔔 *Lembrete: este orçamento ainda está sem resposta*')
@@ -150,7 +178,7 @@ def mensagem(pedido, lembrete=False):
             linhas.append(f'📝 {o.observacao}')
     linhas.append('')
     linhas.append(f'Enviado por {nome(pedido.criado_por)}')
-    linhas.append(f'👉 Responder (Aprovado, Negado ou Paralisar): {link(pedido)}')
+    linhas.append(f'👉 Responder (Aprovado, Negado ou Paralisar): {link(pedido, "responder")}')
     return '\n'.join(linhas)
 
 
@@ -162,7 +190,7 @@ def mensagem_resposta(pedido):
         linhas.append(f'Escolhido: *{o.fornecedor}* ({brl(o.menor_valor)})')
     if pedido.decisao_obs:
         linhas.append(f'💬 {pedido.decisao_obs[:500]}')
-    linhas.append(f'Respondido por {nome(pedido.decidido_por)}')
+    linhas.append(f'Respondido por {nome(pedido.decidido_por)}' + (f' em {timezone.localtime(pedido.decidido_em):%d/%m/%Y às %H:%M}' if pedido.decidido_em else ''))
     linhas.append(link(pedido))
     return '\n'.join(linhas)
 
@@ -172,21 +200,45 @@ def grupo():
     return config.grupo_jid.strip(), config.grupo_nome
 
 
-def _mandar(pedido_id, texto, registro):
-    """Envia para o grupo e anota no pedido (roda em segundo plano)."""
+def _mandar_pdf(jid, pedido, lembrete):
+    """O orçamento em PDF, com os botões de resposta. Se o PDF não for, vai o texto: (ok, detalhe, como foi)."""
+    from core import evolution
+    from .pdf import gerar_pdf, nome_do_pdf
+    try:
+        conteudo = gerar_pdf(pedido)
+    except Exception:  # noqa: BLE001 — sem o PDF, o grupo ainda recebe o orçamento em texto
+        logger.exception('Orçamentos de compras: o PDF do #%s não foi gerado', pedido.pk)
+        ok, detalhe = False, 'o PDF não foi gerado'
+    else:
+        ok, detalhe = evolution.enviar_documento(jid, conteudo, nome_do_pdf(pedido), legenda(pedido, lembrete=lembrete))
+        if ok:
+            return True, detalhe, ' em PDF'
+        if 'timed out' in (detalhe or '').lower():
+            # Pode ter chegado: mandar o texto agora repetiria o orçamento no grupo.
+            return False, 'A Evolution demorou a responder e o PDF pode ter chegado. Confira no grupo antes de reenviar.', ''
+    logger.warning('Orçamentos de compras: o PDF do #%s não foi (%s); vai o texto', pedido.pk, detalhe)
+    ok, detalhe = evolution.enviar_texto(jid, mensagem(pedido, lembrete=lembrete))
+    return ok, detalhe, ' em texto (o PDF não foi)'
+
+
+def _mandar(pedido_id, texto, registro, lembrete=False):
+    """Envia para o grupo e anota no pedido (roda em segundo plano). Sem ``texto``, vai o orçamento em PDF."""
     from core import evolution
     pedido = P.objects.filter(pk=pedido_id).first()
     if pedido is None:
         return
     jid, nome_grupo = grupo()
+    como = ''
     if not jid:
         ok, detalhe = False, 'Nenhum grupo escolhido (o SUPERADMIN escolhe em Configurações).'
+    elif texto is None:
+        ok, detalhe, como = _mandar_pdf(jid, pedido, lembrete)
     else:
         ok, detalhe = evolution.enviar_texto(jid, texto)
     agora = timezone.now()
     if ok:
         P.objects.filter(pk=pedido_id).update(envios=pedido.envios + 1, enviado_em=agora, envio_erro='')
-        Observacao.objects.create(pedido=pedido, sistema=True, texto=f'{registro} no grupo {nome_grupo or jid}.')
+        Observacao.objects.create(pedido=pedido, sistema=True, texto=f'{registro}{como} no grupo {nome_grupo or jid}.')
     else:
         P.objects.filter(pk=pedido_id).update(envio_erro=(detalhe or 'Falha no envio')[:300])
         Observacao.objects.create(pedido=pedido, sistema=True,
@@ -196,9 +248,8 @@ def _mandar(pedido_id, texto, registro):
 
 def enviar_para_o_grupo(pedido, lembrete=False):
     from core.utils import em_segundo_plano
-    texto = mensagem(pedido, lembrete=lembrete)
     registro = '🔔 Reenviado (lembrete)' if lembrete else 'Enviado'
-    em_segundo_plano(_mandar, pedido.pk, texto, registro, nome=f'orcamento-compra-{pedido.pk}')
+    em_segundo_plano(_mandar, pedido.pk, None, registro, lembrete=lembrete, nome=f'orcamento-compra-{pedido.pk}')
 
 
 def avisar_resposta(pedido):
@@ -215,9 +266,25 @@ def _opcao(pedido, valor):
     return pedido.opcoes.filter(pk=int(valor)).first() if valor.isdigit() else None
 
 
-def votar(pedido, usuario, resposta, opcao_id=None, comentario=''):
+def _anotar(pedido, usuario, tipo, resposta='', opcao=None, comentario='', origem=R.PORTAL):
+    """Uma linha no rastro de quem respondeu."""
+    return R.objects.create(pedido=pedido, user=usuario, nome=nome(usuario)[:200], tipo=tipo, resposta=resposta, opcao=opcao,
+                            fornecedor=opcao.fornecedor if opcao else '', comentario=comentario, origem=origem)
+
+
+def _conferir_pendente(pedido):
+    """Trava o pedido e recusa se alguém respondeu antes (duas pessoas com o mesmo PDF aberto)."""
+    if P.objects.select_for_update().values_list('status', flat=True).get(pk=pedido.pk) != P.PENDENTE:
+        pedido.refresh_from_db()
+        raise JaRespondido(f'Este orçamento já foi respondido por {nome(pedido.decidido_por)}: {pedido.get_status_display()}.')
+
+
+@transaction.atomic
+def votar(pedido, usuario, resposta, opcao_id=None, comentario='', origem=R.PORTAL, so_pendente=False):
     if resposta not in dict(P.RESPOSTAS):
         raise Invalido('Escolha Aprovado, Negado ou Paralisar.')
+    if so_pendente:
+        _conferir_pendente(pedido)
     opcao = _opcao(pedido, opcao_id) if resposta == P.APROVADO else None
     if resposta == P.APROVADO and pedido.opcoes.count() > 1 and opcao is None:
         raise Invalido('Para aprovar, escolha qual orçamento.')
@@ -229,14 +296,17 @@ def votar(pedido, usuario, resposta, opcao_id=None, comentario=''):
     if voto.comentario:
         texto += f'. "{voto.comentario}"'
     Observacao.objects.create(pedido=pedido, user=usuario, sistema=True, texto=texto)
+    _anotar(pedido, usuario, R.VOTO, resposta, opcao, voto.comentario, origem)
     return voto
 
 
 @transaction.atomic
-def decidir(pedido, usuario, resposta, opcao_id=None, comentario='', avisar=True):
+def decidir(pedido, usuario, resposta, opcao_id=None, comentario='', avisar=True, origem=R.PORTAL, so_pendente=False):
     """Resposta definitiva. Pode ser trocada depois (ex.: um Paralisado que volta e é aprovado)."""
     if resposta not in dict(P.RESPOSTAS):
         raise Invalido('Escolha Aprovado, Negado ou Paralisar.')
+    if so_pendente:
+        _conferir_pendente(pedido)
     opcao = _opcao(pedido, opcao_id) if resposta == P.APROVADO else None
     if resposta == P.APROVADO and opcao is None:
         if pedido.opcoes.count() > 1:
@@ -247,22 +317,25 @@ def decidir(pedido, usuario, resposta, opcao_id=None, comentario='', avisar=True
     pedido.decidido_por = usuario
     pedido.decidido_em = timezone.now()
     pedido.decisao_obs = (comentario or '').strip()[:2000]
-    pedido.save()
+    pedido.save(update_fields=['status', 'opcao_aprovada', 'decidido_por', 'decidido_em', 'decisao_obs'])
     texto = f'Resposta definitiva: {pedido.get_status_display()}' + (f' — {opcao.fornecedor}' if opcao else '')
     if pedido.decisao_obs:
         texto += f'. "{pedido.decisao_obs}"'
     Observacao.objects.create(pedido=pedido, user=usuario, sistema=True, texto=texto)
+    _anotar(pedido, usuario, R.DEFINITIVA, resposta, opcao, pedido.decisao_obs, origem)
     if avisar:
         transaction.on_commit(lambda: avisar_resposta(pedido))
     return pedido
 
 
-def reabrir(pedido, usuario):
+@transaction.atomic
+def reabrir(pedido, usuario, origem=R.PORTAL):
     pedido.status = P.PENDENTE
     pedido.opcao_aprovada = None
     pedido.decidido_por = None
     pedido.decidido_em = None
-    pedido.save()
+    pedido.save(update_fields=['status', 'opcao_aprovada', 'decidido_por', 'decidido_em'])
+    _anotar(pedido, usuario, R.REABERTURA, origem=origem)
     Observacao.objects.create(pedido=pedido, user=usuario, sistema=True, texto='Voltou para "Aguardando resposta".')
 
 

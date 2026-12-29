@@ -1,0 +1,6 @@
+{# Os anexos da descrição (`anexos`): foto com miniatura, o resto pelo nome. #}
+{% if anexos %}<ul class="flex flex-wrap gap-2 mt-3" data-anexos-pedido="{{ anexos|length }}">
+  {% for a in anexos %}<li class="min-w-0"><a href="{{ a.arquivo.url }}" target="_blank" rel="noopener" class="flex items-center gap-2 max-w-[16rem] rounded-lg border border-gray-200 bg-gray-50 hover:border-indigo-300 p-1.5 pr-3 text-xs text-indigo-700">
+    {% if a.imagem %}<img src="{{ a.arquivo.url }}" alt="" loading="lazy" class="w-12 h-12 rounded-md object-cover flex-none">{% else %}<span class="w-9 h-9 rounded-md bg-white border border-gray-200 flex items-center justify-center flex-none"><i class="fas fa-paperclip"></i></span>{% endif %}
+    <span class="truncate">{{ a.titulo }}</span></a></li>{% endfor %}
+</ul>{% endif %}

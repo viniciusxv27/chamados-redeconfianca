@@ -297,6 +297,8 @@ r = calc(bia, hoje=dt.date(2026, 12, 5))['por_chave']['assiduidade']
 t('ponto em dia e nenhum dia de trabalho (férias): pontuação integral', r['pontos'] == 10, r)
 t('dia 1º: nada fechado ainda, nada a descontar', calc(hoje=DEZ)['por_chave']['assiduidade']['pontos'] == 10)
 
+from core.models import Notification as AvisoSino  # noqa: E402
+
 print('Organização de Loja')
 URL = '/rotina-adm/guardiao/'
 with DataFalsa(HOJE):
@@ -321,8 +323,16 @@ with DataFalsa(HOJE):
     resp = cl['gil'].post(URL + 'foto/', {'acao': 'reprovar', 'foto': est.id, 'pessoa': ana.id})
     est.refresh_from_db()
     t('reprovar exige o motivo', est.status == 'PENDENTE' and 'motivo' in msgs(resp))
-    cl['gil'].post(URL + 'foto/', {'acao': 'reprovar', 'foto': est.id, 'motivo': 'caixas no corredor', 'pessoa': ana.id})
+    n_av = AvisoSino.objects.filter(user=ana).count()
+    resp = cl['gil'].post(URL + 'foto/', {'acao': 'reprovar', 'foto': est.id, 'motivo': 'caixas no corredor', 'pessoa': ana.id})
     est.refresh_from_db()
+    av = AvisoSino.objects.filter(user=ana).order_by('-id').first()
+    t('o ADM recebe a reprovação com a observação', AvisoSino.objects.filter(user=ana).count() == n_av + 1 and 'caixas no corredor' in av.message
+      and 'O ADM foi avisado' in msgs(resp), (av and av.message, msgs(resp)))
+    h_ = cl['ana'].get(URL + 'missoes/').content.decode()
+    t('e a observação aparece na tela da loja', 'caixas no corredor' in h_)
+    h_ = cl['gil'].get(URL + f'missoes/?pessoa={ana.id}').content.decode()
+    t('quem avalia tem o campo de observação ao lado de Aprovar e Reprovar', 'Observação para o ADM' in h_ and 'name="motivo"' in h_)
     t('estoque só com foto reprovada tira os pontos', est.status == 'REPROVADA' and pts(calc(), 'organizacao') == 0)
     resp = cl['ana'].post(URL + 'foto/', {'acao': 'excluir', 'foto': est.id})
     t('foto avaliada não se apaga', EvidenciaGuardiao.objects.filter(pk=est.id).exists())
@@ -331,7 +341,10 @@ with DataFalsa(HOJE):
     cl['ana'].post(URL + 'foto/', {'acao': 'enviar', 'ambiente': 'ESTOQUE', 'fotos': [foto()]})
     t('nova foto no prazo devolve os pontos', pts(calc(), 'organizacao') == 10)
     novo = EvidenciaGuardiao.objects.filter(ambiente='ESTOQUE', status='PENDENTE').get()
-    cl['gil'].post(URL + 'foto/', {'acao': 'aprovar', 'foto': novo.id, 'pessoa': ana.id})
+    cl['gil'].post(URL + 'foto/', {'acao': 'aprovar', 'foto': novo.id, 'motivo': 'ficou ótimo', 'pessoa': ana.id})
+    novo.refresh_from_db()
+    av = AvisoSino.objects.filter(user=ana).order_by('-id').first()
+    t('aprovar também leva a observação ao ADM', novo.status == 'APROVADA' and novo.motivo == 'ficou ótimo' and 'ficou ótimo' in av.message, av and av.message)
     t('aprovação do estoque: 1 de 2 = 50%', calc()['por_chave']['organizacao']['aprovacao'] == 50)
     caminho = e.foto.path
     cl['ana'].post(URL + 'foto/', {'acao': 'excluir', 'foto': e.id})

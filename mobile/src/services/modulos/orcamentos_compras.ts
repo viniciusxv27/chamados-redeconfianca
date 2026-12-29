@@ -105,6 +105,20 @@ export type Analise = {
 export type Pedido = PedidoResumo & {
   descricao: string;
   enviado_em: string | null;
+  /** Os anexos da descrição e o rastro de quem respondeu (servidor de 29/12/2026 em diante). */
+  anexos?: { id: string; nome: string; url: string }[];
+  rastro?: {
+    id: number;
+    pessoa: string | null;
+    tipo: 'VOTO' | 'DEFINITIVA' | 'REABERTURA';
+    tipo_nome: string;
+    resposta: string | null;
+    resposta_nome: string | null;
+    opcao: string | null;
+    comentario: string;
+    origem: string | null;
+    em: string | null;
+  }[];
   decisao: { por: string | null; em: string | null; comentario: string; opcao: number | null } | null;
   opcoes: OpcaoOrcamento[];
   placar: Record<string, number>;
@@ -120,7 +134,7 @@ export type Pedido = PedidoResumo & {
 
 export type Formulario = { prioridades: Opcao[]; max_opcoes: number; max_anexos: number; max_mb: number; extensoes: string[]; tem_grupo: boolean; ia_configurada: boolean };
 export type Cotacao = { fornecedor: string; avista: string; parcelado: string; parcelas: string; prazo: string; obs: string };
-export type NovoPedido = { titulo: string; descricao: string; prioridade: string; enviar: boolean; opcoes: (Cotacao & { anexos: ArquivoLocal[] })[] };
+export type NovoPedido = { titulo: string; descricao: string; prioridade: string; anexos: ArquivoLocal[]; enviar: boolean; opcoes: (Cotacao & { anexos: ArquivoLocal[] })[] };
 
 export type AcaoPedido =
   | { acao: 'observar'; texto: string }
@@ -166,6 +180,7 @@ export const orcamentosCompras = {
     corpo.append('descricao', p.descricao);
     corpo.append('prioridade', p.prioridade);
     corpo.append('enviar_whatsapp', p.enviar ? '1' : '0');
+    p.anexos.forEach((a) => anexarArquivo(corpo, 'descricao-arquivo', a));
     p.opcoes.forEach(({ anexos, ...o }, i) => {
       for (const [campo, valor] of Object.entries(o)) corpo.append(`opcao-${i}-${campo}`, valor);
       anexos.forEach((a) => anexarArquivo(corpo, `opcao-${i}-arquivo`, a));

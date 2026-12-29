@@ -20,6 +20,7 @@ export default function NovoOrcamento() {
   const { data, isPending, error, refetch } = useFormularioCompras();
   const [titulo, setTitulo] = useState('');
   const [descricao, setDescricao] = useState('');
+  const [anexos, setAnexos] = useState<ArquivoLocal[]>([]);
   const [prioridade, setPrioridade] = useState('MEDIA');
   const [linhas, setLinhas] = useState<Linha[]>(() => [vazia(), vazia(), vazia()]);
   const [enviar, setEnviar] = useState(true);
@@ -37,7 +38,7 @@ export default function NovoOrcamento() {
     if (!cheias.length) return setErro('Coloque pelo menos um orçamento (fornecedor e preço).');
     setErro('');
     criar.mutate(
-      { titulo: titulo.trim(), descricao: descricao.trim(), prioridade, enviar, opcoes: cheias.map((l) => ({ ...l.c, anexos: l.anexos })) },
+      { titulo: titulo.trim(), descricao: descricao.trim(), prioridade, anexos, enviar, opcoes: cheias.map((l) => ({ ...l.c, anexos: l.anexos })) },
       {
         onSuccess: (r) => {
           Alert.alert('Orçamento lançado', r.mensagem);
@@ -55,6 +56,7 @@ export default function NovoOrcamento() {
           <Cartao style={{ padding: 16, gap: 14 }}>
             <Campo rotulo="Serviço ou produto" value={titulo} onChangeText={setTitulo} maxLength={200} placeholder="Ex.: Ar-condicionado 12.000 BTUs" />
             <Campo rotulo="Detalhes" value={descricao} onChangeText={setDescricao} maxLength={5000} multiline placeholder="Quantidade, loja, por que precisa…" />
+            <Anexos rotulo="Anexos dos detalhes (opcional)" arquivos={anexos} aoMudar={setAnexos} maximo={data.max_anexos} extensoes={data.extensoes} maxMb={data.max_mb} cor={INDIGO_COMPRAS} />
             <EscolhaEmChips rotulo="Prioridade" opcoes={data.prioridades} valor={prioridade} aoEscolher={setPrioridade} />
             <Botao titulo={estimar.isPending ? 'Estimando…' : 'Estimar preço com a IA'} icone="sparkles-outline" variante="secundario" carregando={estimar.isPending} desativado={!titulo.trim() || !data.ia_configurada} onPress={() => estimar.mutate(undefined)} />
             <Texto variante="legenda" tom="fraco">
@@ -79,7 +81,7 @@ export default function NovoOrcamento() {
               rotulo="Mandar agora para o grupo de compras"
               valor={enviar}
               aoMudar={setEnviar}
-              ajuda={data.tem_grupo ? 'Vai pelo WhatsApp, com os preços e o link para responder.' : 'Nenhum grupo escolhido ainda: o orçamento fica só no portal.'}
+              ajuda={data.tem_grupo ? 'Vai pelo WhatsApp em PDF, com os preços e os botões para responder.' : 'Nenhum grupo escolhido ainda: o orçamento fica só no portal.'}
             />
           </Cartao>
           {erro ? (

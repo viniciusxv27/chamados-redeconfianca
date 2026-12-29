@@ -61,6 +61,7 @@ def _da_pessoa(linha, pilar, pilares):
         'nome': linha['name'], 'v': _valores(v) if v else None,
         'peso': pct(v['projecao'] / total) if v and total > 0 else '',
         'pilares': [{'p': p, 'rot': ROTULO[p], 'ativo': p == pilar, 'proj': brl(x['projecao']), 'gar': brl(x['garantido']),
+                     'parte': pct(x['projecao'] / total) if total > 0 and x['projecao'] > 0 else '',
                      'larg': round(max(0, x['projecao']) / maior * 100, 1),
                      'larg_g': round(max(0, min(x['garantido'], x['projecao'])) / maior * 100, 1)} for p, x in todos if x],
         'extras': [{'rot': e['label'], 'gar': brl(e['realizado']), 'proj': brl(e['projecao'])} for e in linha.get('extras') or []],

@@ -110,11 +110,11 @@ def _evolutivo(user, ctx, escolha):
 
 
 def _ranking(user, ctx, papel):
-    """Quem mais vendeu no mês, com o total separado em serviços e produtos. Rede: as lojas; coordenador: as da carteira; gerente: os
-    consultores dele; consultor: os cinco primeiros da rede e ele. O valor de todos aparece só aqui, a pedido (29/12/2026)."""
+    """Quem mais vendeu no mês, com o total separado em serviços e produtos. Rede: as lojas; coordenador: as da carteira; gerente: as
+    lojas da rede, com a dele marcada; consultor: os cinco primeiros da rede e ele. O valor de todos aparece só aqui, a pedido (29/12/2026)."""
     rede = pn.Ctx(ctx.ref, Recorte(), hoje=ctx.hoje)
-    so_cn = papel == mr.CN
-    nivel = 'cn' if so_cn or ctx.rec.loja or ctx.rec.cn else 'loja'
+    so_cn, gerente = papel == mr.CN, papel == mr.GERENTE
+    nivel = 'cn' if so_cn or not gerente and (ctx.rec.loja or ctx.rec.cn) else 'loja'
     campo = 'vend' if nivel == 'cn' else 'loja'
     soma, serv = defaultdict(float), defaultdict(float)
     for f in rede.fs_mes:
@@ -127,11 +127,14 @@ def _ranking(user, ctx, papel):
     for i, (k, v) in enumerate(ordem, 1):
         lugar[k] = lugar[antes[0]] if antes and antes[1] == v else i
         antes = (k, v)
-    eu = ctx.rec.cn or user.pk
-    if so_cn or ctx.rec.vazio:
-        mostra = ordem[:PRIMEIROS if so_cn else LINHAS]
-        if so_cn and eu not in dict(mostra):
-            mostra = mostra + [(eu, round(soma[eu], 2))]
+    eus, primeiros = {ctx.rec.cn or user.pk} if nivel == 'cn' else set(), 0
+    if gerente:
+        eus = {ctx.cn_info[ctx.rec.cn]['loja']} if ctx.rec.cn else set(ctx.lojas_rec)
+    if so_cn or gerente or ctx.rec.vazio:
+        # Consultor: os cinco primeiros e ele. Gerente: seis lojas; a dele entra no fim se não estiver entre elas.
+        fora = [k for k in eus if k not in dict(ordem[:PRIMEIROS if so_cn else LINHAS])] if so_cn or gerente else []
+        primeiros = PRIMEIROS if so_cn else LINHAS - len(fora)
+        mostra = ordem[:primeiros] + sorted(((k, round(soma[k], 2)) for k in fora), key=lambda x: -x[1])
     else:
         dentro = set(ctx.cn_ids if nivel == 'cn' else ctx.lojas_rec)
         mostra = [x for x in ordem if x[0] in dentro][:LINHAS]
@@ -146,8 +149,8 @@ def _ranking(user, ctx, papel):
             nome, sub, foto = nome_de_gente(x.get('nome', '—')), nome_de_gente(x.get('coord', '')), fotos.get(k, '')
         s = round(serv[k], 2)
         linhas.append({'pos': lugar.get(k, 0), 'nome': nome, 'sub': sub, 'foto': foto, 'ini': iniciais(nome), 'val': brl(v), 'serv': brl(s), 'prod': brl(round(v - s, 2)),
-                       'ls': round(max(0, s) / maior * 100, 1), 'lp': round(max(0, v - s) / maior * 100, 1), 'eu': nivel == 'cn' and k == eu})
-    return {'linhas': linhas, 'nivel': nivel, 'de': len(ordem), 'primeiros': PRIMEIROS if so_cn else 0}
+                       'ls': round(max(0, s) / maior * 100, 1), 'lp': round(max(0, v - s) / maior * 100, 1), 'eu': k in eus})
+    return {'linhas': linhas, 'nivel': nivel, 'de': len(ordem), 'primeiros': primeiros if so_cn or gerente else 0, 'dono': '' if not (so_cn or gerente) or not fora else 'você' if so_cn else 'a sua'}
 
 
 def _comissao(user, ctx, papel, cartao):
@@ -159,7 +162,7 @@ def _comissao(user, ctx, papel, cartao):
         linha = next((r for r in pc.linhas_visiveis(user, com_pilares=True) or [] if r['id'] == alvo), None)
         if linha:
             j = pc._da_pessoa(linha, 'movel', [p for p, _r in PILARES])
-            d.update(por='por pilar', linhas=[{'nome': p['rot'], 'sub': f'{p["gar"]} já garantidos', 'val': p['proj'], 'larg': p['larg'], 'ic': ind.ICONE.get(p['p'], 'fa-circle')}
+            d.update(por='por pilar', linhas=[{'nome': p['rot'], 'sub': f'{p["parte"]} da projeção' if p['parte'] else '', 'val': p['proj'], 'larg': p['larg'], 'ic': ind.ICONE.get(p['p'], 'fa-circle')}
                                               for p in j['pilares']])
         return d
     com = pn._comissao(ctx, 'cn')
@@ -229,9 +232,10 @@ def _fibra(user, ctx):
 
 
 def _ofertas(hoje):
-    """As ofertas vigentes, uma de cada pilar por vez, sem repetir a que serve a mais de um."""
+    """As ofertas vigentes, uma de cada pilar por vez, sem repetir a que serve a mais de um. A Fixa é um quadro só, com as mais vendidas."""
     from . import ofertas as of
-    por = of.por_pilar(hoje)
+    por = {p: ([{'id': None, 'titulo': 'As mais vendidas na rede', 'resumo': '', 'ate': None, 'lista': x}] if x and x[0]['id'] is None else x)
+           for p, x in of.por_pilar(hoje).items()}
     filas, vistas, saida = [(rot, list(por.get(p, []))) for p, rot in PILARES], set(), []
     while any(f for _r, f in filas) and len(saida) < OFERTAS:
         for rot, fila in filas:

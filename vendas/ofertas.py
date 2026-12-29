@@ -3,13 +3,19 @@
 A fonte são as matérias do Conteúdos Vivo que o robô já lê (``assistente.ItemConteudo``): só as vigentes e abertas a todos.
 Matéria que fala de remuneração é do SUPERADMIN e nunca entra. O pilar sai do título; o prazo, do título ou do resumo.
 Nada é inventado: pilar sem matéria vigente fica sem oferta.
+
+Fixa (29/12/2026): em vez das matérias, as ofertas mais vendidas na rede ("deve vir as mais vendidas no fixo").
 """
+import logging
 import re
+from collections import Counter
 from datetime import date, timedelta
 
 from django.core.cache import cache
 
 from .indicadores import norm
+
+logger = logging.getLogger(__name__)
 
 MAXIMO = 4                    # ofertas por pilar
 SEM_PRAZO = 60                # dias: matéria que não diz até quando vale só entra enquanto é recente
@@ -67,19 +73,61 @@ def _ler(ref):
     return {p: sorted(x, key=lambda o: o['ordem'])[:MAXIMO] for p, x in saida.items()}
 
 
-def _chave(ref, o_que='ofertas:1'):
+# ---------------------------------------------------------------------------
+# Fixa: as mais vendidas
+# ---------------------------------------------------------------------------
+DIAS_MAIS_VENDIDAS = 30
+VELOCIDADE = re.compile(r'(\d+(?:[.,]\d+)?)\s*(GIGA|GBPS|MBPS|MEGAS?|MB)\b')
+
+
+def oferta_da_fixa(nome, tv=False):
+    """O nome da oferta sem as variações do cadastro: "Vivo Total 500 Mbps (Total essencial)", "Vivo Total Essencial 500 MEGA 80GB" e
+    "Vivo Total Essencial 500Mbps (oferta)" são a mesma, "Vivo Total 500 Mbps"."""
+    limpo = ' '.join(re.sub(r'\([^)]*\)', ' ', nome or '').split()).strip(' -–')
+    if tv:
+        return limpo or 'TV'
+    N = norm(nome)
+    v = VELOCIDADE.search(N)
+    if not v:
+        return limpo or 'Internet Fibra'
+    familia = 'Vivo Total' if 'VIVO TOTAL' in N else 'Internet Fibra Empresas' if 'EMPRESAS' in N else 'Internet Fibra'
+    return f'{familia} {v[1]} {"Giga" if v[2][0] == "G" else "Mbps"}'
+
+
+def mais_vendidas_da_fixa(ref):
+    """As ofertas de banda larga e TV mais vendidas na rede nos últimos 30 dias, no formato das matérias (sem ``id``: não abrem nada)."""
+    from . import indicadores as ind
+    conta = Counter()
+    for f in ind.fatos(ref - timedelta(days=DIAS_MAIS_VENDIDAS - 1), ref):
+        if f['pilar'] == 'fixa' and (f['bl'] or f['tv']):
+            conta[oferta_da_fixa(f['nome'], f['tv'])] += f['qtd']
+    total = sum(conta.values())
+    return [{'id': None, 'titulo': nome, 'n': n, 'resumo': f'{n} {"vendida" if n == 1 else "vendidas"} na rede em {DIAS_MAIS_VENDIDAS} dias, {n / total * 100:.0f}% da Fixa',
+             'ate': None, 'ordem': i} for i, (nome, n) in enumerate(sorted(conta.items(), key=lambda x: (-x[1], x[0]))[:MAXIMO]) if n > 0]
+
+
+def _com_a_fixa(ref):
+    saida = _ler(ref)
+    try:
+        saida['fixa'] = mais_vendidas_da_fixa(ref) or saida['fixa']      # sem venda no período, as matérias
+    except Exception:  # noqa: BLE001 — as ofertas dos outros pilares não dependem disto
+        logger.exception('As ofertas mais vendidas da Fixa não foram calculadas')
+    return saida
+
+
+def _chave(ref, o_que='ofertas:2'):
     return f'vendas:{o_que}:{ref.isoformat()}'
 
 
 def esquecer():
     """Uma matéria mudou de visibilidade: as ofertas guardadas de ontem, hoje e amanhã são relidas."""
     hoje = date.today()
-    cache.delete_many([_chave(hoje + timedelta(days=n), q) for n in (-1, 0, 1) for q in ('ofertas:1', ARGUMENTOS)])
+    cache.delete_many([_chave(hoje + timedelta(days=n), q) for n in (-1, 0, 1) for q in ('ofertas:2', ARGUMENTOS)])
 
 
 def por_pilar(ref):
-    """{pilar: [{id, titulo, resumo, ate}]} vigentes no dia ``ref``."""
-    return cache.get_or_set(_chave(ref), lambda: _ler(ref), 900)
+    """{pilar: [{id, titulo, resumo, ate}]} vigentes no dia ``ref``; na Fixa, as mais vendidas (``id`` None)."""
+    return cache.get_or_set(_chave(ref), lambda: _com_a_fixa(ref), 900)
 
 
 # ---------------------------------------------------------------------------

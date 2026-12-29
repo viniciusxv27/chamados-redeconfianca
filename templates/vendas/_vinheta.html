@@ -11,7 +11,7 @@ em qualquer ponto da visão, trava nela; "Voltar a passar" solta. A troca está 
         <header class="vdv-cab"><span class="vdv-ic"><i class="fas {{ v.ic }}" aria-hidden="true"></i></span>
             <div><h2>{{ v.nome }}</h2><p>{% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}{% if v.d.pos %}{{ v.d.pos }}º de {{ v.d.de }} na rede{% elif v.d.varias %}as suas entre as {{ v.d.de }} da rede{% elif v.d.linhas %}as primeiras posições do mês, de {{ v.d.de }}{% else %}pontuação do mês{% endif %}
                 {% elif v.k == 'ofertas' %}vigentes hoje no Conteúdos Vivo{% elif v.k == 'comunicados' %}os últimos no ar para você
-                {% elif v.k == 'ranking' %}{% if v.d.nivel == 'cn' %}consultores{% else %}lojas{% endif %} pela receita do mês{% if v.d.primeiros and v.d.linhas %}: os {{ v.d.primeiros }} primeiros de {{ v.d.de }} e você{% elif v.d.linhas %}, com a posição entre {{ v.d.de }} da rede{% endif %}
+                {% elif v.k == 'ranking' %}{% if v.d.nivel == 'cn' %}consultores{% else %}lojas{% endif %} pela receita do mês{% if v.d.primeiros and v.d.linhas %}: {% if v.d.nivel == 'cn' %}os {{ v.d.primeiros }} primeiros{% else %}as {{ v.d.primeiros }} primeiras{% endif %} de {{ v.d.de }}{% if v.d.dono %} e {{ v.d.dono }}{% endif %}{% elif v.d.linhas %}, com a posição entre {{ v.d.de }} da rede{% endif %}
                 {% elif v.k == 'comissao' %}{{ v.d.c.rot }}{% elif v.k == 'evolutivo' %}receita de cada dia, últimos 30 dias
                 {% elif v.k == 'crescimento' %}receita de {{ a.inicio_mes|date:"d/m" }} a {{ a.hoje|date:"d/m" }} contra os mesmos dias{% elif v.k == 'fibra' %}acompanhamento das fibras vendidas de {{ v.d.de|date:"d/m" }} a {{ v.d.ate|date:"d/m" }}{% endif %}</p></div>
             {% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}{% if vd_pode.painel_ver %}<a class="vdv-mais" href="{% url 'vendas:painel_pagina' 'bsc' %}?visao={{ v.d.nivel }}">Ver tudo<i class="fas fa-arrow-right" aria-hidden="true"></i></a>{% endif %}
@@ -21,19 +21,20 @@ em qualquer ponto da visão, trava nela; "Voltar a passar" solta. A troca está 
         </header>
 
         {% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}
-        <ol class="vdv-lista">
-            {% for l in v.d.linhas|slice:":6" %}<li{% if l.eu %} class="eu"{% endif %}><span class="vdx-pos p{{ l.pos }}">{{ l.pos }}</span>
-                <span class="vdv-foto">{% if l.foto %}<img src="{{ l.foto }}" alt="" loading="lazy">{% elif v.d.nivel == 'loja' %}<i class="fas fa-store" aria-hidden="true"></i>{% else %}{{ l.ini }}{% endif %}</span>
-                <span class="vdv-quem"><b>{{ l.nome }}</b><small>{% if l.sub %}{{ l.sub }} · {% endif %}{{ l.pilares }} pilares na meta</small></span>
-                <span class="vdv-val">{{ l.pont }}<small>pontos</small></span><span class="vdv-barra" aria-hidden="true"><i style="width:{{ l.larg|unlocalize }}%"></i></span></li>
-            {% empty %}<li class="vdv-nada">Sem pontuação no mês ainda.</li>{% endfor %}
-        </ol>
+        {% if v.d.linhas %}<div class="vdv-tab vdv-bsc"><table>
+            <thead><tr><th scope="col"><span class="sr-only">{% if v.d.nivel == 'cn' %}Consultor{% elif v.d.nivel == 'loja' %}Loja{% else %}Coordenação{% endif %}</span></th>
+                {% for p in v.d.pilares %}<th scope="col" title="{{ p.rot }}: peso {{ p.peso }}% na pontuação{% if p.peso_sem is not None %}; {{ p.peso_sem }}% na loja sem fibra{% endif %}"><i class="fas {{ p.ic }}" aria-hidden="true"></i><span class="rot">{{ p.rot }}</span><span class="rot curto" aria-hidden="true">{{ p.curto }}</span><small>peso {{ p.peso }}%{% if p.peso_sem is not None %}<em>s/ fibra {{ p.peso_sem }}%</em>{% endif %}</small></th>{% endfor %}<th scope="col">Pontos</th></tr></thead>
+            <tbody>{% for l in v.d.linhas|slice:":6" %}<tr{% if l.eu %} class="eu"{% endif %}><th scope="row"><div><span class="vdx-pos p{{ l.pos }}">{{ l.pos }}</span><span class="vdv-foto">{% if l.foto %}<img src="{{ l.foto }}" alt="" loading="lazy">{% elif v.d.nivel == 'loja' %}<i class="fas fa-store" aria-hidden="true"></i>{% else %}{{ l.ini }}{% endif %}</span><span class="vdv-quem"><b>{{ l.nome }}</b><small><em>{{ l.pont }} pontos · </em>{% if l.sub %}{{ l.sub }} · {% endif %}{{ l.pilares }} na meta</small></span></div></th>
+                {% for p in l.proj %}<td title="{{ p.rot }}: projeção de {{ p.v }} da meta, peso {{ p.peso }}%"><b class="{{ p.cor }}">{{ p.v }}</b></td>{% endfor %}<td class="pts"><b>{{ l.pont }}</b></td></tr>{% endfor %}</tbody>
+            <tfoot><tr><th scope="row">Projeção em R$<small>{{ v.d.recorte }}; Fixa em quantidade</small></th>{% for p in v.d.pilares %}<td>{{ p.minha }}</td>{% endfor %}<td></td></tr></tfoot></table></div>
+        <p class="vdv-pe">Projeção do mês de cada pilar, em % da meta. A pontuação soma projeção × peso, com teto de 150% por pilar.</p>
+        {% else %}<p class="vdv-nada">Sem pontuação no mês ainda.</p>{% endif %}
 
         {% elif v.k == 'ranking' %}
         <ol class="vdv-lista vdv-rank">
             {% for l in v.d.linhas %}<li class="{% if l.eu %}eu{% endif %}{% if v.d.primeiros and forloop.counter > v.d.primeiros %} fora{% endif %}"><span class="vdx-pos p{{ l.pos }}">{{ l.pos|default:"—" }}</span>
                 <span class="vdv-foto">{% if l.foto %}<img src="{{ l.foto }}" alt="" loading="lazy">{% elif v.d.nivel == 'loja' %}<i class="fas fa-store" aria-hidden="true"></i>{% else %}{{ l.ini }}{% endif %}</span>
-                <span class="vdv-quem"><b>{{ l.nome }}{% if l.eu and a.papel == 'cn' %} (você){% endif %}</b><small>{{ l.sub }}</small></span>
+                <span class="vdv-quem"><b>{{ l.nome }}{% if l.eu and v.d.nivel == 'loja' %} (sua loja){% elif l.eu and a.papel == 'cn' %} (você){% endif %}</b><small>{{ l.sub }}</small></span>
                 <span class="vdv-parte"><small><i class="s" aria-hidden="true"></i>Serviços</small>{{ l.serv }}</span><span class="vdv-parte"><small><i class="p" aria-hidden="true"></i>Produtos</small>{{ l.prod }}</span><span class="vdv-val vdv-parte"><small>Total</small>{{ l.val }}</span>
                 <span class="vdv-barra vdv-barra2" aria-hidden="true"><i class="s" style="width:{{ l.ls|unlocalize }}%"></i><i class="p" style="width:{{ l.lp|unlocalize }}%"></i></span></li>
             {% empty %}<li class="vdv-nada">Nenhuma venda no mês ainda.</li>{% endfor %}
@@ -41,7 +42,7 @@ em qualquer ponto da visão, trava nela; "Voltar a passar" solta. A troca está 
 
         {% elif v.k == 'ofertas' %}
         <div class="vdv-ofertas">
-            {% for o in v.d.itens %}<a href="{% url 'assistente:conteudo' o.id %}" target="_blank" rel="noopener"><small>{{ o.pilar }}{% if o.ate %}<em>até {{ o.ate|date:"d/m" }}</em>{% endif %}</small><b>{{ o.titulo }}</b>{% if o.resumo %}<span>{{ o.resumo }}</span>{% endif %}</a>
+            {% for o in v.d.itens %}{% if o.lista %}<div class="vdv-mv"><small>{{ o.pilar }}</small><b>{{ o.titulo }}</b><ol>{% for x in o.lista %}<li><span>{{ x.titulo }}</span><strong title="{{ x.resumo }}">{{ x.n }}</strong></li>{% endfor %}</ol><span>vendas nos últimos 30 dias</span></div>{% else %}<a href="{% url 'assistente:conteudo' o.id %}" target="_blank" rel="noopener"><small>{{ o.pilar }}{% if o.ate %}<em>até {{ o.ate|date:"d/m" }}</em>{% endif %}</small><b>{{ o.titulo }}</b>{% if o.resumo %}<span>{{ o.resumo }}</span>{% endif %}</a>{% endif %}
             {% empty %}<p class="vdv-nada">Nenhuma oferta vigente no Conteúdos Vivo hoje.</p>{% endfor %}
         </div>
 
@@ -52,7 +53,7 @@ em qualquer ponto da visão, trava nela; "Voltar a passar" solta. A troca está 
         </ul>
 
         {% elif v.k == 'comissao' %}
-        <div class="vdv-nums"><p><b>{{ v.d.c.valor }}</b>{{ v.d.c.sub }}</p></div>
+        <div class="vdv-nums"><p><b>{{ v.d.c.valor }}</b>{{ v.d.c.visao|default:v.d.c.sub }}</p></div>
         {% if v.d.linhas %}<h3 class="vdv-sub">{{ v.d.por|capfirst }}</h3>
         <ol class="vdv-lista{% if v.d.por == 'por pilar' %} vdv-curta{% endif %}">
             {% for l in v.d.linhas %}<li>{% if v.d.por != 'por pilar' %}<span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span>{% endif %}

@@ -6,13 +6,13 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import servicos
-from .models import AcessoCompras, ConfigCompras, PedidoCompra
+from .models import AcessoCompras, ConfigCompras, PedidoCompra, RespostaCompra
 from .permissoes import e_superadmin, papel, pode_configurar, pode_lancar, pode_responder, pode_ver
 
 logger = logging.getLogger(__name__)
@@ -124,7 +124,53 @@ def detalhe(request, pk):
         analise_ia=analise_ia, analise_ex=ap.exibir(analise_ia) if analise_ia else None,
         n_analises=analises.count() if analise_ia else 0,
         placar=servicos.placar(pedido), observacoes=pedido.observacoes.select_related('user'),
-        grupo=ConfigCompras.atual()))
+        anexos=pedido.anexos.all(), rastro=pedido.respostas.select_related('user'), grupo=ConfigCompras.atual()))
+
+
+@acesso
+def pdf(request, pk):
+    """O mesmo PDF que vai para o grupo de compras."""
+    from .pdf import gerar_pdf, nome_do_pdf
+    pedido = get_object_or_404(P.objects.select_related('criado_por', 'opcao_aprovada', 'decidido_por'), pk=pk)
+    resposta = HttpResponse(gerar_pdf(pedido), content_type='application/pdf')
+    resposta['Content-Disposition'] = f'inline; filename="{nome_do_pdf(pedido)}"'
+    resposta['Cache-Control'] = 'private, no-store'
+    return resposta
+
+
+@acesso
+def responder(request, pk):
+    """Onde caem os botões do PDF e o link do grupo: ``?r=APROVADO&o=<orçamento>`` abre com a resposta marcada.
+
+    Abrir o link não responde nada (o WhatsApp abre links sozinho para montar a prévia): só o Confirmar, com a pessoa logada.
+    """
+    pedido = get_object_or_404(P.objects.select_related('criado_por', 'opcao_aprovada', 'decidido_por'), pk=pk)
+    if not pode_responder(request.user):
+        messages.info(request, 'Quem responde é a Diretoria. Aqui você acompanha o orçamento.')
+        return redirect('orcamentos_compras:detalhe', pk=pk)
+    opcoes = list(pedido.opcoes.prefetch_related('anexos'))
+    marcada, opcao, comentario = request.GET.get('r') or '', request.GET.get('o') or '', ''
+    if request.method == 'POST':
+        marcada, opcao, comentario = (request.POST.get(k) or '' for k in ('resposta', 'opcao', 'comentario'))
+        voto = request.POST.get('acao') == 'votar'
+        try:
+            (servicos.votar if voto else servicos.decidir)(pedido, request.user, marcada, opcao, comentario, origem=RespostaCompra.PDF, so_pendente=True)
+        except servicos.Invalido as erro:
+            messages.error(request, str(erro))
+            if isinstance(erro, servicos.JaRespondido):
+                return redirect('orcamentos_compras:responder', pk=pk)
+        else:
+            messages.success(request, 'Voto registrado.' if voto else 'Resposta registrada. O grupo de compras vai ser avisado.')
+            return redirect('orcamentos_compras:responder', pk=pk)
+    menor = min((o.menor_valor for o in opcoes if o.menor_valor is not None), default=None)
+    meu = pedido.votos.filter(user=request.user).first()
+    if not marcada and meu:
+        marcada, opcao = meu.resposta, str(meu.opcao_id or '')
+    if len(opcoes) == 1:
+        opcao = str(opcoes[0].pk)
+    return render(request, 'orcamentos_compras/responder.html', _ctx(
+        request, pedido=pedido, opcoes=opcoes, menor=menor if len(opcoes) > 1 else None, marcada=marcada if marcada in dict(P.RESPOSTAS) else '',
+        opcao=opcao, comentario=comentario, meu_voto=meu, anexos=pedido.anexos.all(), rastro=pedido.respostas.select_related('user')))
 
 
 @acesso
@@ -133,6 +179,7 @@ def acao(request, pk):
     pedido = get_object_or_404(P, pk=pk)
     qual = request.POST.get('acao')
     u = request.user
+    origem = RespostaCompra.APP if request.path.startswith('/api/mobile') else RespostaCompra.PORTAL
     try:
         if qual == 'observar':
             servicos.observar(pedido, u, request.POST.get('texto'))
@@ -141,18 +188,18 @@ def acao(request, pk):
             if not pode_responder(u):
                 raise servicos.Invalido('Só a Diretoria vota.')
             servicos.votar(pedido, u, request.POST.get('resposta'), request.POST.get('opcao'),
-                           request.POST.get('comentario'))
+                           request.POST.get('comentario'), origem=origem)
             messages.success(request, 'Voto registrado.')
         elif qual == 'decidir':
             if not pode_responder(u):
                 raise servicos.Invalido('Só a Diretoria dá a resposta definitiva.')
             servicos.decidir(pedido, u, request.POST.get('resposta'), request.POST.get('opcao'),
-                             request.POST.get('comentario'))
+                             request.POST.get('comentario'), origem=origem)
             messages.success(request, f'Resposta definitiva: {pedido.get_status_display()}.')
         elif qual == 'reabrir':
             if not pode_responder(u):
                 raise servicos.Invalido('Só a Diretoria reabre um orçamento.')
-            servicos.reabrir(pedido, u)
+            servicos.reabrir(pedido, u, origem=origem)
             messages.success(request, 'O orçamento voltou para "Aguardando resposta".')
         elif qual == 'reenviar':
             if not pode_lancar(u):

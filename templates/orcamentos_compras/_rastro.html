@@ -1,0 +1,14 @@
+{# O rastro de quem respondeu (`rastro`): nada é trocado, cada resposta é uma linha. #}
+<ul class="space-y-3" data-rastro="{{ rastro|length }}">
+  {% for r in rastro %}
+  <li class="flex gap-3 text-sm">
+    <span class="mt-0.5 w-7 h-7 flex-none rounded-full flex items-center justify-center text-white text-xs {% if r.resposta == 'APROVADO' %}bg-emerald-600{% elif r.resposta == 'NEGADO' %}bg-red-600{% else %}bg-gray-500{% endif %}"><i class="fas {% if r.tipo == 'REABERTURA' %}fa-rotate-left{% elif r.resposta == 'APROVADO' %}fa-check{% elif r.resposta == 'NEGADO' %}fa-xmark{% else %}fa-pause{% endif %}"></i></span>
+    <div class="min-w-0">
+      <p class="text-gray-900"><b>{% if r.user %}{{ r.nome|default:'—'|colab:r.user }}{% else %}{{ r.nome|default:'—' }}{% endif %}</b>
+        {% if r.tipo == 'REABERTURA' %}voltou para "Aguardando resposta"{% else %}· <span class="font-semibold {% if r.resposta == 'APROVADO' %}text-emerald-700{% elif r.resposta == 'NEGADO' %}text-red-700{% else %}text-gray-700{% endif %}">{{ r.rotulo }}</span>{% if r.fornecedor %} · {{ r.fornecedor }}{% endif %}{% endif %}</p>
+      <p class="text-xs text-gray-500">{% if r.tipo != 'REABERTURA' %}{{ r.get_tipo_display }} · {% endif %}{{ r.em|date:'d/m/Y H:i' }}{% if r.origem %} · {{ r.get_origem_display }}{% endif %}</p>
+      {% if r.comentario %}<p class="text-sm text-gray-700 mt-0.5 whitespace-pre-line">“{{ r.comentario }}”</p>{% endif %}
+    </div>
+  </li>
+  {% empty %}<li class="text-xs text-gray-500">Ninguém respondeu ainda.</li>{% endfor %}
+</ul>

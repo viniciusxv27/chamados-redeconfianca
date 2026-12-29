@@ -27,6 +27,14 @@
         <label class="block text-sm font-medium text-gray-700 mb-1">Detalhes (opcional)</label>
         <textarea name="descricao" rows="2" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
                   placeholder="Para que é, quantidade, onde vai ser usado…">{{ dados.descricao|default:'' }}</textarea>
+        <div class="mt-2" data-anexos-caixa>
+          <label class="inline-flex items-center gap-2 border border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 rounded-lg px-3 py-2 text-sm text-indigo-700 font-medium cursor-pointer" for="oc-arq-descricao">
+            <i class="fas fa-paperclip"></i><span data-anexo-rotulo data-vazio="Anexar foto ou arquivo">Anexar foto ou arquivo</span>
+          </label>
+          <input type="file" id="oc-arq-descricao" name="descricao-arquivo" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx" class="sr-only" data-anexos>
+          <p class="text-xs text-gray-500 mt-1">Até {{ max_anexos }} arquivos. As fotos aparecem no PDF que vai para o grupo.</p>
+          <ul class="hidden flex-wrap gap-2 mt-2" data-anexos-lista></ul>
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-3 rounded-lg bg-violet-50 border border-violet-100 px-3 py-2">
         <button type="button" id="oc-estimar" data-url="{% url 'orcamentos_compras:estimar_preco' %}"
@@ -135,7 +143,7 @@
   // Vários anexos por orçamento: escolher de novo soma (não troca) e cada um pode ser tirado.
   var MAX_ANEXOS = {{ max_anexos }};
   form.querySelectorAll('[data-anexos]').forEach(function (campo) {
-    var linha = campo.closest('.oc-linha'), lista = linha.querySelector('[data-anexos-lista]');
+    var linha = campo.closest('.oc-linha, [data-anexos-caixa]'), lista = linha.querySelector('[data-anexos-lista]');
     var rotulo = linha.querySelector('[data-anexo-rotulo]'), escolhidos = [];
     function desenhar(aviso) {
       var dt = new DataTransfer();
@@ -161,7 +169,7 @@
       }
       lista.classList.toggle('hidden', !lista.children.length);
       lista.classList.toggle('flex', !!lista.children.length);
-      rotulo.textContent = escolhidos.length ? escolhidos.length + (escolhidos.length > 1 ? ' anexos' : ' anexo') + ' · adicionar mais' : 'Escolher arquivos';
+      rotulo.textContent = escolhidos.length ? escolhidos.length + (escolhidos.length > 1 ? ' anexos' : ' anexo') + ' · adicionar mais' : rotulo.dataset.vazio || 'Escolher arquivos';
     }
     campo.addEventListener('change', function () {
       var sobrou = false;
@@ -169,7 +177,7 @@
         if (escolhidos.some(function (e) { return e.name === f.name && e.size === f.size; })) return;
         if (escolhidos.length < MAX_ANEXOS) escolhidos.push(f); else sobrou = true;
       });
-      desenhar(sobrou ? 'Até ' + MAX_ANEXOS + ' anexos por orçamento.' : '');
+      desenhar(sobrou ? 'Até ' + MAX_ANEXOS + ' anexos.' : '');
     });
   });
   // "Estimar preço": pré-análise da IA sem sair da tela (não salva o orçamento).
