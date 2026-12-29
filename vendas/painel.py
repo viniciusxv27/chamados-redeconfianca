@@ -112,6 +112,23 @@ class Ctx:
         return ind._um_mes_antes(self.de) if self.de else self.ant.replace(day=1)
 
     @property
+    def ano(self):
+        return ind.um_ano_antes(self.ref)
+
+    @property
+    def ano_inicio(self):
+        return ind.um_ano_antes(self.cal.inicio)
+
+    @cached_property
+    def fs_ano(self):
+        """O mesmo período do ano passado, já somado por loja, vendedor e subpilar (não tem venda, cliente nem dia)."""
+        return self.rec.filtrar(ind.resumidos(self.ano_inicio, self.ano))
+
+    @cached_property
+    def somas_ano(self):
+        return somar(self.fs_ano)
+
+    @property
     def quando(self):
         """"dez/26", ou "05/12 a 10/12" no filtro de período."""
         return f'{self.de:%d/%m} a {self.ref:%d/%m}' if self.de else mes_rotulo(self.ref)
@@ -275,79 +292,9 @@ DESENHO = {'resultados': 'aneis', 'evolutivo': 'linha', 'historico': 'pares', 'p
            'detalhado': 'tabela', 'detalhado-fixas': 'linha', 'novatos': 'medidor', 'operacoes': 'aneis'}
 
 
-def vinheta(ctx, link):
-    """Os quadros que se revezam na capa (28/12/2026): comissionamento, BSC CN, BSC PDV, ranking do mês e do dia.
-
-    Tudo no recorte de quem olha; quem só vê uma linha (o CN, o gerente na loja dele) vê também a posição dela na rede.
-    A comissão é a do Simulador, com a mesma regra de quem vê o quê da Matinal, e só a projetada.
-    """
-    from .consultor_inicio import _nome as nome_de_gente
-    from .desempenho_indicadores import _posicoes
-    fotos_loja = ind.fotos_das_lojas()
-    L = lojas()
-    rede = Ctx(ctx.ref, ind.Recorte(), hoje=ctx.hoje, de=ctx.de)
-
-    def linhas(nivel, valores, texto, todos=None):
-        """``valores``: {chave: número} do recorte; ``todos``: os da rede, para dizer a posição nela."""
-        ordem = sorted(((c, v) for c, v in valores.items() if v > 0), key=lambda x: (-x[1], str(x[0])))
-        saida, pos, antes, fora = [], 0, None, todos if todos and len(ordem) < sum(1 for v in todos.values() if v > 0) else None
-        for i, (c, v) in enumerate(ordem[:6], 1):
-            pos, antes = (pos if antes is not None and round(v, 2) == antes else i), round(v, 2)
-            if nivel == 'cn':
-                info = ctx.cn_info[c]
-                nome, sub, foto = nome_de_gente(info['nome']), info['loja_nome'], info.get('foto', '')
-            else:
-                nome, sub, foto = L[c]['nome'], L[c]['coord'], fotos_loja.get(c, '')
-            n = 1 + sum(1 for x in fora.values() if round(x, 2) > round(v, 2)) if fora else 0
-            saida.append({'pos': pos, 'nome': nome, 'sub': sub + (f' · {n}º na rede' if n else ''), 'foto': foto,
-                          'ini': iniciais(nome), 'val': texto(v), 'larg': round(v / ordem[0][1] * 100), 'href': link(**{nivel: str(c)})})
-        return saida
-
-    def bsc(nivel):
-        rk = ([(r['chave'], '', r['pont']) for r in ranking_bsc(rede, nivel)] if ctx.de else _posicoes(rede, nivel))
-        todos = {r[0]: r[2] for r in rk}
-        dentro = set(ctx.cn_ids if nivel == 'cn' else ctx.lojas_rec)
-        return linhas(nivel, {c: v for c, v in todos.items() if c in dentro}, lambda v: num(v, 1) + ' pts', todos)
-    # o ranking de vendas é por loja; dentro de uma loja, por CN (clicar filtra a capa inteira, como num BI)
-    nivel = 'cn' if ctx.rec.loja or ctx.rec.cn or len(ctx.lojas_rec) == 1 else 'loja'
-    campo = 'vend' if nivel == 'cn' else 'loja'
-    membros = {c for c, _n, _s in ctx.membros(nivel)}
-
-    def receita(fs, tudo):
-        meu, todos = defaultdict(float), defaultdict(float)
-        for f in fs:
-            if f[campo] in membros:
-                meu[f[campo]] += float(f['valor'])
-        for f in tudo:
-            if f[campo]:
-                todos[f[campo]] += float(f['valor'])
-        return linhas(nivel, meu, brl, todos)
-    quem = 'CNs' if nivel == 'cn' else 'Lojas'
-    mes = 'no período' if ctx.de else 'no mês'
-    quadros = []
-    com = None if ctx.de else _comissao(ctx, 'cn')
-    if com is not None:
-        meus = set(ctx.cn_ids)
-        quadros.append({'k': 'comissao', 'rot': 'Comissionamento', 'ic': 'fa-coins', 'tit': 'Comissionamento',
-                        'sub': 'Maiores projeções de comissão do mês, pelo Simulador',
-                        'linhas': linhas('cn', {c: v for c, (v, _q) in com[0].items() if c in meus}, brl),
-                        'vazio': com[1] if not com[0] else 'O Simulador ainda não tem comissão projetada neste recorte.'})
-    quadros += [
-        {'k': 'bsc-cn', 'rot': 'BSC CN', 'ic': 'fa-medal', 'tit': 'BSC CN', 'sub': f'Maiores pontuações dos consultores {mes}',
-         'linhas': bsc('cn'), 'vazio': f'Nenhum consultor pontuou {mes} ainda.', 'pagina': 'bsc', 'q': link(visao='cn', cn='')},
-        {'k': 'bsc-pdv', 'rot': 'BSC PDV', 'ic': 'fa-store', 'tit': 'BSC PDV', 'sub': f'Maiores pontuações das lojas {mes}',
-         'linhas': bsc('loja'), 'vazio': f'Nenhuma loja pontuou {mes} ainda.', 'pagina': 'bsc', 'q': link(visao='loja', cn='')},
-        {'k': 'mes', 'rot': 'Ranking do período' if ctx.de else 'Ranking do mês', 'ic': 'fa-trophy',
-         'tit': 'Ranking do período' if ctx.de else 'Ranking do mês', 'sub': f'{quem} que mais venderam {mes}',
-         'linhas': receita(ctx.fs_mes, rede.fs_mes), 'vazio': f'Nenhuma venda {mes}.'},
-        {'k': 'dia', 'rot': 'Ranking do dia', 'ic': 'fa-bolt', 'tit': 'Ranking do dia', 'sub': f'{quem} que mais venderam em {ctx.ref:%d/%m}',
-         'linhas': receita(ctx.fs_dia, rede.fs_dia), 'vazio': f'Nenhuma venda em {ctx.ref:%d/%m}.'}]
-    return quadros
-
-
 def inicio_tela(ctx, blocos, link):
     """A capa do Painel Diário na web (22/12/2026): os mesmos números dos blocos de ``p_home`` em forma de BI, mais a receita
-    dia a dia e a vinheta. O app e o PDF continuam lendo os blocos. ``link(**muda)`` monta o endereço com o filtro."""
+    dia a dia. O app e o PDF continuam lendo os blocos. ``link(**muda)`` monta o endereço com o filtro."""
     total, _s1, _k_serv, sem_serv, _s2, _k_prod, sem_prod, home = blocos
     por_dia = defaultdict(lambda: [0, 0, set()])
     for f in ctx.fs_mes:
@@ -380,7 +327,6 @@ def inicio_tela(ctx, blocos, link):
         'anel': [{'rot': i['rot'], 'cor': 'mut' if i['sem_meta'] else i['cor'], 'off': -10 * n, 'pct': 'sem meta' if i['sem_meta'] else i['pct']}
                  for n, i in enumerate(itens)],
         'dias': dias, 'pico': brl(pico) if por_dia else '',
-        'vinheta': vinheta(ctx, link),
         'secoes': [{**sc, 'paginas': [{**p, 'desenho': DESENHO.get(p['slug'], 'tabela')} for p in sc['paginas']]} for sc in home['secoes']],
     }
 
@@ -403,6 +349,7 @@ def _qualidade(p, sm, c, cal):
 def card_pilar(ctx, p, sm, c, ant_real, subs=None):
     """``subs``: quebras do pilar que vão no "Ver detalhes" ([{rot, linhas}]; TV e Banda Larga na Fixa, SIM Card em Smartphones)."""
     mxm = (c['real'] / ant_real - 1) if ant_real else None
+    do_ano = real_de(ctx.somas_ano.get(p, VAZIO), p)
     meta = c['meta']
     return {
         'p': p, 'rot': ROTULO[p], 'icone': ICONE.get(p, 'fa-circle'), 'sem_meta': meta is None,
@@ -421,8 +368,10 @@ def card_pilar(ctx, p, sm, c, ant_real, subs=None):
         'qual': _qualidade(p, sm, c, ctx.cal),
         'falta': val(p, c['falta']), 'falta_pct': round(min(1, c['real'] / meta) * 100) if meta else 0,
         'mxm': var(mxm), 'mxm_cls': '' if mxm is None else ('sobe' if mxm >= 0 else 'desce'),
-        'mxm_sub': (f'vs {ctx.ant_inicio:%d/%m} a {ctx.ant:%d/%m}' if ctx.de else f'vs {mes_rotulo(ctx.ant)} até dia {ctx.ant.day}'), 'axa': '—',
-        'axa_sub': f'vs {mes_rotulo(ctx.ref.replace(day=1, year=ctx.ref.year - 1))} (sem vendas no portal)',
+        'mxm_sub': (f'vs {ctx.ant_inicio:%d/%m} a {ctx.ant:%d/%m}' if ctx.de else f'vs {mes_rotulo(ctx.ant)} até dia {ctx.ant.day}'),
+        'axa': var(c['real'] / do_ano - 1) if do_ano else '—',
+        'axa_sub': (f'vs {ctx.ano_inicio:%d/%m/%y} a {ctx.ano:%d/%m/%y}' if ctx.de else f'vs {mes_rotulo(ctx.ano)} até dia {ctx.ano.day}')
+                   + ('' if do_ano else ' (sem vendas)'),
         'subs': subs or [],
     }
 
@@ -593,13 +542,13 @@ def p_evolutivo(ctx, visao):
         meses = [m for m in meses if m >= prim.date().replace(day=1)] or meses[-1:]
     receita, volume = defaultdict(list), defaultdict(list)
     for m in meses:
-        s = somar(ctx.rec.filtrar(ind.fatos(m, _fim(m, ctx.ref))))
+        s = somar(ctx.rec.filtrar(ind.resumidos(m, _fim(m, ctx.ref))))
         for p in pilares:
             sm = s.get(p, VAZIO)
             receita[p].append(sm['valor'])
             volume[p].append(sm['qtd'] if p in EM_QTD else sm['n'])
     rot = [mes_rotulo(m) for m in meses]
-    return [kpis([('Período', f'{rot[0]} a {rot[-1]}', f'{len(meses)} mês(es) com venda no portal'),
+    return [kpis([('Período', f'{rot[0]} a {rot[-1]}', f'{len(meses)} mês(es) com venda'),
                   ('Recorte', ctx.rec.rotulo(), ', '.join(ROTULO[p] for p in pilares))]),
             svg_linhas('Receita mês a mês', rot, [(ROTULO[p], receita[p]) for p in pilares], fmt=brl,
                        sub='Linha tracejada: tendência (só com um pilar escolhido)'),
@@ -620,7 +569,7 @@ def p_historico(ctx, _visao):
     linhas = []
     for m in meses:
         fim = _fim(m, ctx.ref)
-        s = somar(ctx.rec.filtrar(ind.fatos(m, fim)))
+        s = somar(ctx.rec.filtrar(ind.resumidos(m, fim)))
         mt = ind.metas(m)
         cel = []
         for p in TODOS:
@@ -631,9 +580,9 @@ def p_historico(ctx, _visao):
             cel.append(C2(val(p, real), pct(at) if at is not None else '-', 'at-' + cor(at) if at is not None else 'mut',
                           titulo=f'Meta {val(p, meta)}'))
         linhas.append([C(mes_rotulo(m) + (' (em andamento)' if m == ctx.cal.inicio else ''), 'nome')] + cel)
-    return [aviso('Histórico do painel', 'Cada mês com o real das vendas lançadas no portal × a meta da competência '
-                  '(/gestao-metas/). O portal começou a registrar vendas em ' +
-                  (prim.strftime('%d/%m/%Y') if prim else '—') + '; antes disso o histórico fica no Power BI.',
+    return [aviso('Histórico do painel', 'Cada mês com o vendido × a meta da competência (/gestao-metas/), nos últimos 24 meses. '
+                  'As vendas são as lançadas no portal e as trazidas do Vivo GO; a mais antiga é de ' +
+                  (prim.strftime('%d/%m/%Y') if prim else '—') + '.',
                   'fa-clock-rotate-left'),
             tabela('Vendido e % da meta, mês a mês', [('Mês', 'txt')] + [(ROTULO[p], 'num') for p in TODOS], linhas,
                    sub='Em cima o vendido no mês, embaixo quanto isso é da meta. "-" = sem meta no mês.', alinha=True)]
@@ -1300,13 +1249,18 @@ def verificacoes(inicio, fim):
     return ind._guardado(f'verif:{inicio}:{fim}', fazer)
 
 
+def _do_portal(fs):
+    """Sem as vendas trazidas do Vivo GO, que não passam pela Auditoria D-1."""
+    return [f for f in fs if f['d1'] != 'VIVOGO']
+
+
 def p_conferencia(ctx, visao):
     visao = visao or 'servicos'
     if visao.startswith('consultar'):
         return _consulta_conferencia(ctx, 'produtos' if visao.endswith('produtos') else 'servicos')
     produtos = visao == 'produtos'
     lado = set(PRODUTOS + ['simcard', 'outros']) if produtos else set(SERVICOS)
-    fs = [f for f in ctx.fs_mes if f['pilar'] in lado]
+    fs = [f for f in _do_portal(ctx.fs_mes) if f['pilar'] in lado]
     vendas = {f['venda'] for f in fs}
     ver = {k: v for k, v in verificacoes(ctx.cal.inicio, ctx.ref).items() if k in vendas}
     L = lojas()
@@ -1396,7 +1350,7 @@ SITUACAO = {'PENDENTE': ('Pendente', 'mut'), 'CONFORME': ('Conforme', 'at-ok'), 
 
 def _consulta_conferencia(ctx, tipo):
     lado = set(PRODUTOS + ['simcard', 'outros']) if tipo == 'produtos' else set(SERVICOS)
-    fs = [f for f in ctx.fs_mes if f['pilar'] in lado]
+    fs = [f for f in _do_portal(ctx.fs_mes) if f['pilar'] in lado]
     ver = verificacoes(ctx.cal.inicio, ctx.ref)
     st = ctx.p.get('status', '')
     acao = ctx.p.get('acao', '')
@@ -1889,21 +1843,20 @@ def p_operacoes(ctx, visao):
     visao = visao or 'rfm'
     if visao in ('crm', 'vi'):
         return _vendas_da_ilha(ctx, visao)
-    fs = ctx.rec.filtrar(ind.fatos(ctx.ref - timedelta(days=RFM_JANELA), ctx.ref))
-    cli = defaultdict(lambda: {'ult': None, 'vendas': set(), 'valor': 0.0, 'loja': ''})
-    for f in fs:
-        if not f['cli']:
-            continue
+    # Meses inteiros: o primeiro começa no dia 1.
+    fs = ctx.rec.filtrar(ind.clientes_do_periodo((ctx.ref - timedelta(days=RFM_JANELA)).replace(day=1), ctx.ref))
+    cli = defaultdict(lambda: {'ult': None, 'n': 0, 'valor': 0.0, 'loja': ''})
+    for f in sorted(fs, key=lambda f: f['dia']):
         c = cli[f['cli']]
-        c['ult'] = max(c['ult'] or f['dia'], f['dia'])
-        c['vendas'].add(f['venda'])
+        c['ult'] = f['dia']
+        c['n'] += f['n']
         c['valor'] += f['valor']
         c['loja'] = f['loja']
     L = lojas()
     agg = defaultdict(Counter)
     val_seg = Counter()
     for c in cli.values():
-        sg = segmento_rfm((ctx.ref - c['ult']).days, len(c['vendas']))
+        sg = segmento_rfm((ctx.ref - c['ult']).days, c['n'])
         agg[c['loja']][sg] += 1
         agg['__tot'][sg] += 1
         val_seg[sg] += c['valor']

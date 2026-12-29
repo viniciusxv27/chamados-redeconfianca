@@ -7,7 +7,7 @@ vizinhos continuam em cima. A regra de abrir e fechar está em static/vendas/ini
 {% with a=abertura %}
 <section class="vdi" id="vdInicio" data-papel="{{ a.papel }}" aria-label="{{ a.titulo }}">
     <header class="vdi-cab">
-        <div><h2>{{ a.titulo }}</h2><p>{{ a.mes }} · vendas lançadas no portal até agora{% if not a.tem_meta %} · as metas deste mês ainda não foram cadastradas{% endif %}</p></div>
+        <div><h2>{{ a.titulo }}</h2><p>{{ a.mes }} · vendas até agora{% if not a.tem_meta %} · as metas deste mês ainda não foram cadastradas{% endif %}</p></div>
         <a class="vd-chip" href="{% url 'vendas:resultado' %}"><i class="fas fa-table" aria-hidden="true"></i>{% if a.papel == 'cn' %}Ver detalhado{% else %}Detalhado por CN{% endif %}</a>
     </header>
     <div class="vdi-grade">
@@ -66,7 +66,7 @@ vizinhos continuam em cima. A regra de abrir e fechar está em static/vendas/ini
             </ul>
         </div>
     {% elif b.id == 'bsc_cn' or b.id == 'bsc_pdv' or b.id == 'bsc_coord' %}
-        <section class="vd-card vdi-bsc" style="--span:{{ b.span }}" data-bloco="{{ b.id }}">
+        <section class="vd-card vdi-bsc" style="--span:{{ b.span }}" id="vdi-{{ b.id }}" data-bloco="{{ b.id }}" tabindex="-1" aria-label="{{ b.nome }}">
             <header><span class="vdx-cab-ic bg-amber-100 text-amber-700"><i class="fas {{ b.ic }}" aria-hidden="true"></i></span>
                 <div><h3>{{ b.nome }}</h3><p>{% if b.d.pos %}{{ b.d.pos }}º de {{ b.d.de }} na rede{% elif b.d.varias %}as suas lojas entre as {{ b.d.de }} da rede{% elif b.d.linhas %}as primeiras do mês, de {{ b.d.de }}{% endif %}</p></div>
                 {% if vd_pode.painel_ver %}<a class="vdi-bsc-mais" href="{% url 'vendas:painel_pagina' 'bsc' %}?visao={{ b.d.nivel }}" title="Abrir o {{ b.nome }} no Painel Diário" aria-label="Abrir o {{ b.nome }} no Painel Diário"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>{% endif %}</header>
@@ -130,34 +130,22 @@ vizinhos continuam em cima. A regra de abrir e fechar está em static/vendas/ini
     {% elif b.id == 'ranking' %}
         <section class="vd-card vdx-bloco" style="--span:{{ b.span }}" data-bloco="{{ b.id }}">
             <header class="vdx-cab"><span class="vdx-cab-ic bg-purple-100 text-purple-700"><i class="fas fa-trophy" aria-hidden="true"></i></span>
-                <div><h2>Ranking</h2><p>vendas no filtro</p></div>
+                <div><h2>Ranking</h2><p>vendas {% if ranking_do_mes %}do mês{% else %}no filtro{% endif %}</p></div>
                 <div class="vdx-cab-acao"><div class="vdx-seg" role="group" aria-label="Ranking de">
                     <button type="button" class="vd-ativo" data-ranking="loja">Lojas</button><button type="button" data-ranking="vendedor">Vendedores</button></div></div></header>
             <div class="vdx-corpo">
                 <div data-ranking-lista="loja">
                     {% for l in por_loja %}
-                    <a class="vdx-lin" href="?{{ filter_query_string }}&loja={{ l.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ l.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ l.nome }}</span>
+                    <a class="vdx-lin" href="?{{ ranking_query }}&loja={{ l.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ l.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ l.nome }}</span>
                         <span class="vdx-lin-val">{{ l.n }}</span><span class="vd-barra"><span style="width: {{ l.fatia }}%"></span></span></a>
                     {% empty %}<p class="vdx-vazio">Sem dados.</p>{% endfor %}
                 </div>
                 <div class="hidden" data-ranking-lista="vendedor">
                     {% for v in por_vendedor %}
-                    <a class="vdx-lin" href="?{{ filter_query_string }}&vendedor={{ v.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ v.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ v.nome }}</span>
+                    <a class="vdx-lin" href="?{{ ranking_query }}&vendedor={{ v.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ v.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ v.nome }}</span>
                         <span class="vdx-lin-val">{{ v.n }}</span><span class="vd-barra"><span style="width: {{ v.fatia }}%; background:linear-gradient(90deg,#ffb08f,#f4511e)"></span></span></a>
                     {% empty %}<p class="vdx-vazio">Sem dados.</p>{% endfor %}
                 </div>
-            </div>
-        </section>
-    {% elif b.id == 'mais_vendidos' %}
-        <section class="vd-card vdx-bloco{% if b.span == 6 %} vdi-larga{% endif %}" style="--span:{{ b.span }}" data-bloco="{{ b.id }}">
-            <header class="vdx-cab"><span class="vdx-cab-ic bg-pink-100 text-pink-700"><i class="fas fa-sim-card" aria-hidden="true"></i></span>
-                <div><h2>Serviços mais vendidos</h2><p>pelo valor dos planos</p></div></header>
-            <div class="vdx-corpo">
-                {% for s in top_servicos %}
-                <a class="vdx-lin" href="?{{ filter_query_string }}&item={{ s.servico|urlencode:'' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ s.servico }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ s.servico }}</span>
-                    <span class="vdx-lin-val"><span class="text-gray-500 text-xs font-normal">{{ s.n }}×</span> {{ s.total|brl }}</span>
-                    <span class="vd-barra"><span style="width: {{ s.fatia }}%; background:linear-gradient(90deg,#ffb08f,#f4511e)"></span></span></a>
-                {% empty %}<p class="vdx-vazio">Nenhum serviço no filtro.</p>{% endfor %}
             </div>
         </section>
     {% endif %}

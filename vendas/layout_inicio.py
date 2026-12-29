@@ -33,7 +33,6 @@ BLOCOS = [
     ('ranking', 'Ranking de vendas', 'Lojas e vendedores com mais vendas no filtro.', 'fa-trophy', TERCO, (REDE,)),
     ('servicos', 'Serviços', 'Móvel, Fixa, Seguros e SVA: meta, realizado, falta, meta do dia e ontem.', 'fa-headset', INTEIRO, TODOS),
     ('produtos', 'Produtos', 'Smartphones, Eletrônicos e Essenciais: meta, realizado, falta, meta do dia e ontem.', 'fa-box', INTEIRO, TODOS),
-    ('mais_vendidos', 'Serviços mais vendidos', 'Os serviços que mais somaram no filtro da tela.', 'fa-sim-card', TERCO, (CONSULTOR, GERENTE, COORDENADOR)),
 ]
 POR_ID = {b[0]: b for b in BLOCOS}
 PAPEL_NOME = {CONSULTOR: 'Consultor', GERENTE: 'Gerente', COORDENADOR: 'Coordenador'}

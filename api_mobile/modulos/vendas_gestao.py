@@ -302,6 +302,10 @@ def exportar(request):
     _periodo, _escopo, filtros = _filtros_da_web(request)
     filtros = {k: str(v) for k, v in filtros.items() if v not in (None, '')}
     qs, _p, _e = _vendas_filtradas(request)
+    from vendas.views import exportacao_grande
+    grande = exportacao_grande(qs, tipo)
+    if grande:
+        return _erro(grande)
     return Response({
         'url': link(request, 'vendas_exportar', json.dumps({**filtros, 'export': formato, 'tipo': tipo}, sort_keys=True)),
         'nome': f'vendas_{tipo}.{formato}', 'vendas': qs.count(),

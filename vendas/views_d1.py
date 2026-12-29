@@ -250,7 +250,7 @@ def api_busca(request):
     filtro = Q(cliente_cpf__contains=dig) if len(dig) >= 11 else Q(pk=int(dig))
     if 4 <= len(dig) < 11:
         filtro |= Q(servicos__numero_acesso__contains=dig)
-    qs = _vendas_com_d1(Venda.objects.filter(filtro).distinct().select_related('loja', 'vendedor')
+    qs = _vendas_com_d1(Venda.objects.do_portal().filter(filtro).distinct().select_related('loja', 'vendedor')
                         .prefetch_related('produtos', 'servicos').order_by('-data_venda'))
     vendas = list(qs[:50])
     idx = d1.indice_do_mes(vendas)
@@ -276,7 +276,7 @@ def _rastro(venda, ver):
 
 @_api
 def api_venda(request, pk):
-    venda = _vendas_com_d1(Venda.objects.select_related('loja', 'vendedor', 'created_by')
+    venda = _vendas_com_d1(Venda.objects.do_portal().select_related('loja', 'vendedor', 'created_by')
                            .prefetch_related('produtos', 'servicos', 'pagamentos', 'servicos__plano')).get(pk=pk)
     inicio = timezone.localtime(venda.data_venda).date().replace(day=1)
     idx = d1.indice_do_mes(list(d1.vendas_entre(inicio, _fim_do_mes(inicio))))

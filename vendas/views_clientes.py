@@ -51,7 +51,7 @@ def clientes_do_usuario(user):
     loja = getattr(user, 'sector', None)
     pdv = pdv_da_loja(loja)
     # Por subconsulta, não por join: o cliente sai uma vez só, sem DISTINCT em cima de cada contagem.
-    filtro = Q(pk__in=Venda.objects.filter(loja=loja).exclude(cliente=None).values('cliente')) if loja else Q(pk__in=[])
+    filtro = Q(pk__in=Venda.objects.do_portal().filter(loja=loja).exclude(cliente=None).values('cliente')) if loja else Q(pk__in=[])
     if pdv:
         filtro |= Q(cpf__in=CompraVivoGo.objects.filter(pdv=pdv).values('cpf'))
     return qs.filter(filtro)
@@ -130,7 +130,7 @@ def cliente_detalhe(request, cpf):
         'aba': 'clientes',
         'cliente': cliente,
         'vendas_vivogo': vendas_vivogo,
-        'vendas_portal': Venda.objects.filter(cliente=cliente).prefetch_related('produtos', 'servicos')
+        'vendas_portal': Venda.objects.filter(cliente=cliente).fora_do_espelho().prefetch_related('produtos', 'servicos')
         .select_related('loja', 'vendedor').order_by('-data_venda')[:50],
         'historico': RegistroAlteracao.objects.filter(tipo='CLIENTE', objeto_id=cliente.pk)[:100],
         'telefone': slv.formatar_telefone(cliente.telefone),

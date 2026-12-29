@@ -274,12 +274,8 @@ t('capa: a barra do dia leva ao painel daquela data', 'data=2026-12-08' in ini['
 t('capa: sete pedaços no anel', len(ini['anel']) == 7)
 h = telas['capa']   # 28/12/2026: saíram os cards "Serviços" e "Produtos" e os botões das páginas subiram para o lugar deles
 t('capa: sem os cards de Serviços e de Produtos', 'bi-parte' not in h and '<h3>Serviços</h3>' not in h and '<h3>Produtos</h3>' not in h and 'partes' not in ini)
-t('capa: os botões das páginas vêm logo depois da receita e dos pilares', h.index('bi-saude') < h.index('class="bi-paginas"') < h.index('bi-vinheta"'))
-vin = {q['k']: q for q in ini['vinheta']}
-t('capa: a loja que vendeu lidera e o clique filtra a loja', vin['mes']['linhas'][0]['nome'] == 'ZZ PAINEL' and f'loja={L1}' in vin['mes']['linhas'][0]['href'], vin['mes']['linhas'][:1])
-ini = ca.get(f'/vendas/painel/?data={REF}&loja={L1}').context['inicio']
-vin = {q['k']: q for q in ini['vinheta']}
-t('capa filtrada numa loja: a lista vira a dos CNs dela', vin['mes']['sub'].startswith('CNs') and f'cn={vend.pk}' in vin['mes']['linhas'][0]['href'], vin['mes']['linhas'][:1])
+t('capa: os botões das páginas vêm logo depois da receita e dos pilares', h.index('bi-saude') < h.index('class="bi-paginas"'))
+t('capa: sem o carrossel de baixo (29/12/2026: ele mora em /vendas/)', 'data-vinheta' not in h and 'bi-vin' not in h and 'vinheta' not in ini)
 t('Parciais: saíram Microindicadores, BSC D0 e Dias Zerados (a Meta Dia voltou em 28/12)', not {'micro', 'bsc', 'zerados'} & {a for a, _r in pc.ABAS}
   and not any(x in html for x in ('Microindicadores', 'BSC D0', 'Dias Zerados')) and 'Meta Dia' in html, pc.ABAS)
 r = ca.get(f'/vendas/parciais/?aba=micro&data={REF}')

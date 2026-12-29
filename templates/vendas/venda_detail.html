@@ -60,8 +60,8 @@
         </div>
         <div>
             <p class="vd-rotulo">Vendedor / PDV</p>
-            <p class="font-semibold text-gray-900">{{ venda.vendedor.get_full_name|default:"—"|colab:venda.vendedor }}</p>
-            <p class="text-gray-500">{{ venda.loja.name|default:venda.pdv_nome }}{% if venda.created_by and venda.created_by != venda.vendedor %} · lançado por {{ venda.created_by.get_full_name|colab:venda.created_by }}{% endif %}</p>
+            <p class="font-semibold text-gray-900">{{ venda.quem_vendeu|default:"—"|colab:venda.vendedor }}</p>
+            <p class="text-gray-500">{{ venda.loja.name|default:venda.pdv_nome }}{% if venda.id_vivogo %} · trazida do Vivo GO (venda nº {{ venda.id_vivogo }}){% endif %}{% if venda.created_by and venda.created_by != venda.vendedor %} · lançado por {{ venda.created_by.get_full_name|colab:venda.created_by }}{% endif %}</p>
         </div>
         <div>
             <p class="vd-rotulo">Plano que o cliente tinha</p>

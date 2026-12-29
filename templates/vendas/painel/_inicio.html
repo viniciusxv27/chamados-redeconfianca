@@ -1,8 +1,8 @@
 {% comment %}
 A capa do Painel Diário (22/12/2026), dados de vendas/painel.py:inicio_tela. Tudo se clica: a barra do dia muda a data, a
 loja (ou o CN) filtra a capa inteira e os botões levam às páginas. 28/12/2026: saíram os cards Serviços e Produtos (os números de
-cada pilar ficam em Resultados), os botões subiram para o lugar deles e o quadro de quem mais vendeu virou a vinheta: comissionamento,
-BSC CN, BSC PDV, ranking do mês e do dia se revezam sozinhos (bi.js).
+cada pilar ficam em Resultados) e os botões subiram para o lugar deles. 29/12/2026: saiu a vinheta de baixo; ela mora em /vendas/
+(vendas/vinheta.py).
 {% endcomment %}
 {% load l10n %}{% with t=inicio %}
 <section class="pn-bloco bi-vidro bi-receita">
@@ -32,15 +32,5 @@ BSC CN, BSC PDV, ranking do mês e do dia se revezam sozinhos (bi.js).
       <span class="bi-mini {{ p.desenho }}" aria-hidden="true">{% if p.desenho == 'linha' %}<svg viewBox="0 0 120 48" preserveAspectRatio="none"><path class="area" d="M0 40 20 30 42 34 64 18 86 22 120 6V48H0Z"/><path d="M0 40 20 30 42 34 64 18 86 22 120 6"/></svg>{% elif p.desenho == 'aneis' or p.desenho == 'medidor' or p.desenho == 'alvo' %}<i></i><i></i><i></i>{% else %}<i></i><i></i><i></i><i></i><i></i><i></i>{% endif %}</span>
       <b><i class="fas {{ p.ic }}"></i>{{ p.rot }}</b><small>{{ p.desc }}</small></a>
   {% endfor %}</div></div>{% endfor %}
-</section>
-
-<section class="pn-bloco bi-vidro bi-top bi-vinheta" data-vinheta aria-roledescription="carrossel" aria-label="Comissionamento, BSC e rankings">
-  <div class="bi-vin-abas" role="tablist" aria-label="Quadros">{% for q in t.vinheta %}<button type="button" role="tab" id="vinAba-{{ q.k }}" data-vin="{{ q.k }}" aria-controls="vin-{{ q.k }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"{% if not forloop.first %} tabindex="-1"{% endif %}><i class="fas {{ q.ic }}"></i>{{ q.rot }}<span class="bi-vin-tempo" aria-hidden="true"></span></button>{% endfor %}<button type="button" class="bi-vin-pausa" data-vin-pausa aria-pressed="false" aria-label="Pausar a troca" title="Pausar a troca"><i class="fas fa-pause"></i></button></div>
-  <div class="bi-vin-palco">{% for q in t.vinheta %}<div class="bi-vin-quadro{% if forloop.first %} on{% endif %}" role="tabpanel" id="vin-{{ q.k }}" data-vin-quadro="{{ q.k }}" aria-labelledby="vinAba-{{ q.k }}"{% if not forloop.first %} inert{% endif %}>
-    <header><span class="bi-ic"><i class="fas {{ q.ic }}"></i></span><div><h3>{{ q.tit }}</h3><small>{{ q.sub }}</small></div>{% if q.pagina %}<a class="bi-vin-mais" href="{% url 'vendas:painel_pagina' q.pagina %}{{ q.q }}">Ver tudo <i class="fas fa-arrow-right"></i></a>{% endif %}</header>
-    <ol>{% for l in q.linhas %}
-      <li style="--i: {{ forloop.counter0 }}"><a href="{{ l.href }}" title="Ver o painel de {{ l.nome }}"><span class="bi-pos p{{ l.pos }}">{{ l.pos }}</span><span class="bi-vin-foto">{% if l.foto %}<img src="{{ l.foto }}" alt="" loading="lazy">{% else %}{{ l.ini }}{% endif %}</span><span class="bi-top-nome">{{ l.nome }}</span><small>{{ l.sub }}</small><b>{{ l.val }}</b><span class="bi-trilho"><i style="width: {{ l.larg }}%"></i></span></a></li>
-      {% empty %}<li class="bi-vazio">{{ q.vazio }}</li>{% endfor %}</ol>
-  </div>{% endfor %}</div>
 </section>
 {% endwith %}

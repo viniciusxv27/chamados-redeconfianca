@@ -3,6 +3,11 @@ O que abre ao clicar num pilar (e no "Pior pilar") em /vendas/: por tipo, oportu
 o que a Vivo publicou (ofertas e argumentos). ``c``: o cartão do pilar (vendas/abertura.py).
 {% endcomment %}
 <div class="vdi-op">
+    <div class="vdi-op-toda vdi-comp">
+        <p><span>Mês contra mês</span><b class="{% if c.mxm.sobe %}ok{% elif c.mxm.cai %}ruim{% endif %}">{{ c.mxm.txt }}</b><small>{{ c.mxm.antes }} de {{ a.de_mes }}</small></p>
+        <p><span>Ano contra ano</span><b class="{% if c.axa.sobe %}ok{% elif c.axa.cai %}ruim{% endif %}">{{ c.axa.txt }}</b><small>{{ c.axa.antes }} de {{ a.de_ano }}</small></p>
+        <p><span>Neste mês</span><b>{{ c.real }}</b><small>projeção {{ c.proj }}</small></p>
+    </div>
     {% if c.tipos %}
     <div class="vdi-op-parte vdi-op-toda">
         <h4><i class="fas fa-layer-group" aria-hidden="true"></i>{{ c.rot }} por tipo</h4>
@@ -14,7 +19,8 @@ o que a Vivo publicou (ofertas e argumentos). ``c``: o cartão do pilar (vendas/
                 <span class="vdi-barra" aria-hidden="true"><i style="width: {{ t.fatia }}%"></i></span>
                 <p class="vdi-par"><span>{{ a.ontem_rot }}</span><b>{{ t.ontem }}</b></p>
                 <p class="vdi-par"><span>Projeção</span><b>{{ t.proj }}</b></p>
-                <p class="vdi-par" title="No mesmo dia do mês passado: {{ t.antes }}"><span>Mês passado</span><b class="{% if t.sobe %}ok{% elif t.cai %}ruim{% endif %}">{{ t.var }}</b></p>
+                <p class="vdi-par" title="De {{ a.de_mes }}: {{ t.antes }}"><span>Mês contra mês</span><b class="{% if t.sobe %}ok{% elif t.cai %}ruim{% endif %}">{{ t.var }}</b></p>
+                <p class="vdi-par" title="De {{ a.de_ano }}: {{ t.ano.antes }}"><span>Ano contra ano</span><b class="{% if t.ano.sobe %}ok{% elif t.ano.cai %}ruim{% endif %}">{{ t.ano.txt }}</b></p>
             </div>
             {% endfor %}
         </div>

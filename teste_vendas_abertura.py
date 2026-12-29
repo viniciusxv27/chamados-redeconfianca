@@ -202,6 +202,61 @@ with mock.patch('vendas.ofertas.argumentos', return_value={'essenciais': [{'id':
     h = pagina(ger).content.decode()
 t('argumento publicado sai como está; sem matéria, diz que não há', 'Protege contra quedas de até um metro' in h and 'ainda não publicou argumentos' in h)
 
+print('QUADRO PRINCIPAL')
+from communications.models import Communication, CommunicationRead  # noqa: E402
+
+c1 = Communication.objects.create(title='ZZ para todos', message='x', sender=adm, send_to_all=True)
+c2 = Communication.objects.create(title='ZZ da Ana', message='x', sender=adm)
+c2.recipients.add(ana)
+c3 = Communication.objects.create(title='ZZ vencido', message='x', sender=adm, send_to_all=True, active_until=timezone.now() - timedelta(hours=1))
+CommunicationRead.objects.create(communication=c1, user=ana, status='ESTOU_CIENTE')
+vin = lambda u, **q: {x['k']: x for x in pagina(u, **q).context['abertura']['vinheta']}  # noqa: E731
+r = pagina(coord)
+h, a_ = r.content.decode(), r.context['abertura']
+ks = [x['k'] for x in a_['vinheta']]
+t('as dez visões, na ordem do pedido', ks == ['bsc_pdv', 'bsc_coord', 'bsc_cn', 'ofertas', 'comunicados', 'ranking', 'comissao', 'evolutivo', 'crescimento', 'fibra'], ks)
+t('o nome de todas embaixo, para travar', all(f'data-vdv-nome="{k}"' in h for k in ks) and h.count('aria-pressed="false" title="Travar em') == 10)
+t('só a primeira começa à vista', h.count('class="vdv-q on"') == 1 and h.count('" inert>') >= 9)
+q = vin(ana)
+t('comunicados: os dela no ar, com o não lido marcado', [(x['titulo'], x['novo']) for x in q['comunicados']['d']['itens']] == [('ZZ da Ana', True), ('ZZ para todos', False)], q['comunicados'])
+t('e o de outra pessoa não aparece', [x['titulo'] for x in vin(bia)['comunicados']['d']['itens']] == ['ZZ para todos'])
+rk = q['ranking']['d']
+t('ranking do consultor: a rede, com o valor só na linha dele', rk['nivel'] == 'cn' and [bool(x['val']) for x in rk['linhas']] == [x['eu'] for x in rk['linhas']] and sum(x['eu'] for x in rk['linhas']) == 1
+  and not any(x['larg'] for x in rk['linhas']), rk)
+rk = vin(ger)['ranking']['d']
+t('ranking do gerente: só a loja dele', {x['nome'] for x in rk['linhas']} == {'Ana Teste', 'Bia Teste', 'Gil Teste'} and all(x['val'] for x in rk['linhas']), rk)
+rk = vin(coord)['ranking']['d']
+t('ranking do coordenador: as lojas dele, com a posição na rede', rk['nivel'] == 'loja' and [x['nome'] for x in rk['linhas']] == ['Zeta', 'Gama'] and rk['de'] == 3, rk)
+t('ranking do SUPERADMIN: as lojas da rede', len(vin(adm)['ranking']['d']['linhas']) == 3)
+e_ = vin(ger)['evolutivo']['d']
+t('evolutivo: 30 dias, e o dia abre as vendas dele', len(e_['dias']) == 30 and e_['dias'][-1]['dia'] == HOJE and e_['n_hoje'] == 3 and f'date_from={HOJE}&amp;date_to={HOJE}' in h.replace('&date_to', '&amp;date_to'), (len(e_['dias']), e_['n_hoje']))
+t('evolutivo segue a equipe escolhida', vin(coord, equipe=f'l{b.pk}')['evolutivo']['d']['n_hoje'] == 1 and f'?equipe=l{b.pk}&' in pagina(coord, equipe=f'l{b.pk}').content.decode())
+AN = ind.um_ano_antes(HOJE)
+velha = vende(ana, 'ZZANOPASSADO', dias=(HOJE - AN).days, aparelho=500)
+pas = pn.Ctx(HOJE, ind.Recorte(), hoje=HOJE).ant
+passada = vende(ana, 'ZZMESPASSADO', dias=(HOJE - pas).days, aparelho=2000)
+ind.tocar()
+r = pagina(ana)
+g = r.context['abertura']['quadros']['crescimento']
+sm = next(x for x in g['linhas'] if x['p'] == 'smartphone')
+t('crescimento: mês contra mês e ano contra ano, até o mesmo dia', (sm['mxm']['txt'], sm['mxm']['cai'], sm['mxm']['antes']) == ('-50%', True, 'R$ 2.000,00') and (sm['axa']['txt'], sm['axa']['sobe'], sm['axa']['antes']) == ('+100%', True, 'R$ 500,00'), sm)
+sc = next(x for i in r.context['abertura']['blocos'] if i['id'] == 'produtos' for x in i['d']['cartoes'] if x['p'] == 'smartphone')
+t('e no que abre de cada pilar', sc['mxm']['cai'] and sc['axa']['sobe'] and sc['axa']['antes'] == 'R$ 500,00' and r.content.decode().count('Ano contra ano') >= 7, (sc['mxm'], sc['axa']))
+t('nos tipos também', all('ano' in y for x in cena.values() for y in x['tipos']))
+Venda.objects.filter(pk__in=(velha.pk, passada.pk)).delete()
+ind.tocar()
+for u, bloco, quem in ((ana, 'bsc_cn', 'consultor'), (ger, 'bsc_pdv', 'gerente'), (coord, 'bsc_coord', 'coordenador'), (adm, 'bsc_pdv', 'SUPERADMIN')):
+    r = pagina(u)
+    x = r.context['abertura']['quadros']['bsc']
+    t(f'posição no BSC do {quem} leva ao bloco', x['bloco'] == bloco and x['pos'] >= 1 and f'href="#vdi-{bloco}" data-ir-bloco' in r.content.decode() and f'id="vdi-{bloco}"' in r.content.decode(), x)
+x = pagina(ger).context['abertura']['quadros']
+t('receita por pilar soma o total', len(x['pilares']) == 7 and round(sum(y['valor'] for y in x['pilares']), 2) == round(x['total'], 2) and x['total'] > 0)
+fb = vin(ger)['fibra']['d']
+t('detalhado de fibra: altas, meta e tipos', fb['altas'] == '0' and [y['rot'] for y in fb['tipos']][:2] == ['Alta Banda Larga', 'Portabilidade Fixa'], fb)
+with mock.patch('vendas.ofertas.por_pilar', return_value={'movel': [{'id': 1, 'titulo': 'Oferta A', 'resumo': '', 'ate': None}, {'id': 2, 'titulo': 'Oferta B', 'resumo': '', 'ate': None}], 'fixa': [{'id': 1, 'titulo': 'Oferta A', 'resumo': '', 'ate': None}]}):
+    x = [(y['id'], y['pilar']) for y in vin(ger)['ofertas']['d']['itens']]
+t('ofertas do dia sem repetir', x == [(1, 'Móvel'), (2, 'Móvel')], x)
+
 print('ORGANIZAR A TELA')
 ids = lay.blocos_do
 
@@ -243,6 +298,10 @@ cli(ger).post('/vendas/organizar/', {'papel': 'consultor', 'blocos': 'lixo'})
 t('lista incompleta não grava', LayoutInicio.objects.count() == antes and len(LayoutInicio.objects.get(chave=f'loja:{a.pk}:consultor').blocos) == len(ids('consultor')))
 for u, p in ((ger, 'consultor'), (coord, 'consultor'), (coord, 'gerente'), (adm, 'consultor')):
     cli(u).post('/vendas/organizar/', {'papel': p, 'padrao': '1'})
+grava(ger, 'consultor', {'bsc_cn': 'escondido'})
+r = pagina(ana)
+t('BSC escondido pelo gerente some também do quadro principal', 'bsc_cn' not in [x['k'] for x in r.context['abertura']['vinheta']] and 'id="vdi-bsc_cn"' not in r.content.decode())
+cli(ger).post('/vendas/organizar/', {'papel': 'consultor', 'padrao': '1'})
 t('voltar ao padrão', not LayoutInicio.objects.exists() and ve(ana) == ids('consultor') and ve(ger) == ids('gerente'))
 with mock.patch.object(lay.LayoutInicio.objects, 'filter', side_effect=RuntimeError('sem tabela')), mock.patch.object(lay, 'logger'):
     t('antes da migração a tela abre no padrão', ve(ana) == ids('consultor'))

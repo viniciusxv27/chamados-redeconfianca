@@ -401,7 +401,7 @@ try:
     t('tela de nova venda', r.status_code == 200 and 'slvDados' in html and loja.name in html and 'Beto Vendedor' in html)
     r = cv.get('/vendas/')
     html = r.content.decode()
-    t('painel', r.status_code == 200 and 'Delta dos planos' in html and 'número fictício' in html)
+    t('painel', r.status_code == 200 and 'id="vdPilares"' in html and 'número fictício' in html)
     r = cv.get('/vendas/?fake=1')
     t('filtro: só número fictício', r.status_code == 200 and r.context['paginator'].count == 1, r.context['paginator'].count)
     r = cv.get('/vendas/?servico=TROCA_PLANO')

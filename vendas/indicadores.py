@@ -14,13 +14,16 @@ Um "fato" é um item de venda já traduzido para o pilar da meta:
   essencial → Essenciais. Sempre o valor total do item.
 - Pré, troca de SimCard, troca de titularidade e de número não entram em pilar.
 
-Cache: os fatos e as metas ficam no cache local do processo, com duas versões no Redis: a das vendas muda a cada
-venda/item/verificação salva, e a do cadastro (lojas, metas, gerentes) só quando meta ou loja muda. Assim a tela é
-"tempo real" sem refazer a consulta a cada acesso, e lançar uma venda não joga fora o que não depende dela.
+Cache: os fatos e as metas ficam no cache local do processo, com três versões no Redis: a das vendas muda a cada
+venda/item/verificação salva, a do cadastro (lojas, metas, gerentes) só quando meta ou loja muda, e a da carga (as vendas
+trazidas do Vivo GO, vendas/carga_vivogo.py) só quando uma delas muda. Assim a tela é "tempo real" sem refazer a consulta a
+cada acesso, e lançar uma venda não joga fora as dezenas de milhares de itens que vieram do Vivo GO e não mudam mais.
 """
 import logging
+import pickle
 import time as _time
 import unicodedata
+import zlib
 from calendar import monthrange
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -72,7 +75,9 @@ META_PRODUTIVIDADE = [('fixa_b2c', 'Fixa B2C', .57), ('fixa_b2b', 'Fixa B2B', 1.
 
 CHAVE_VERSAO = 'vendas:painel:versao'
 CHAVE_CADASTRO = 'vendas:painel:versao_cadastro'
+CHAVE_CARGA = 'vendas:painel:versao_carga'
 TEMPO_LOCAL = 600
+TEMPO_CARGA = 60 * 60 * 24 * 90      # o que veio do Vivo GO não muda mais: fica no Redis, um pacote por mês
 
 
 # ---------------------------------------------------------------------------
@@ -97,6 +102,11 @@ def versao_cadastro():
     return _versao(CHAVE_CADASTRO)
 
 
+def versao_carga(mes):
+    """Uma versão por mês: corrigir uma venda antiga do Vivo GO não refaz os outros meses."""
+    return _versao(f'{CHAVE_CARGA}:{mes:%Y-%m}')
+
+
 def _renovar(*chaves):
     for chave in chaves:
         esquecer_da_requisicao(chave)
@@ -116,6 +126,11 @@ def tocar_vendas(**_kwargs):
     _renovar(CHAVE_VERSAO)
 
 
+def tocar_carga(*meses, **_kwargs):
+    """Vendas trazidas do Vivo GO entraram, mudaram ou saíram nesses meses."""
+    _renovar(*(f'{CHAVE_CARGA}:{m:%Y-%m}' for m in meses), CHAVE_VERSAO)
+
+
 def _local():
     try:
         return caches['local']
@@ -131,6 +146,22 @@ def _guardado(chave, fazer, qual=versao):
         achado = fazer()
         local.set(chave, achado, TEMPO_LOCAL)
     return achado
+
+
+def _da_carga(chave, mes, fazer):
+    """O que sai das vendas trazidas do Vivo GO num mês: cache do processo, Redis (de todos os processos) e só então o banco."""
+    def no_redis():
+        nome = f'vendas:carga:{versao_carga(mes)}:{chave}'
+        pacote = cache.get(nome)
+        if pacote is not None:
+            try:
+                return pickle.loads(zlib.decompress(pacote))
+            except Exception:  # noqa: BLE001 — pacote de outra versão do código: refaz
+                logger.warning('Painel de vendas: pacote %s do Vivo GO não abriu; refazendo', nome)
+        achado = fazer()
+        cache.set(nome, zlib.compress(pickle.dumps(achado), 1), TEMPO_CARGA)
+        return achado
+    return _guardado(f'carga:{chave}', no_redis, lambda: versao_carga(mes))
 
 
 def _do_cadastro(chave, fazer):
@@ -198,6 +229,11 @@ def _um_mes_antes(d):
     return ant.replace(day=min(d.day, ant.day))
 
 
+def um_ano_antes(d):
+    """O mesmo dia do ano passado; 29 de fevereiro vira 28."""
+    return d.replace(year=d.year - 1, day=28 if (d.month, d.day) == (2, 29) else d.day)
+
+
 @dataclass
 class Periodo(Calendario):
     """O filtro "De – até" (22/12/2026): os dias úteis são os do período e ele já conta inteiro (sem projeção)."""
@@ -240,7 +276,8 @@ def _lojas():
         saida[chave] = {'chave': chave, 'nome': lm.nome.upper(), 'coord': coord, 'regiao': lm.regiao or '',
                         'setor_id': lm.setor_id, 'sem_fibra': sem_fibra(lm.nome)}
     com_meta = {x['setor_id'] for x in saida.values() if x['setor_id']}
-    sem = set(Venda.objects.exclude(loja_id=None).order_by().values_list('loja_id', flat=True).distinct()) - com_meta
+    # Só as lançadas no portal: a loja que fechou e tem venda antiga do Vivo GO não volta para as listas.
+    sem = set(Venda.objects.do_portal().exclude(loja_id=None).order_by().values_list('loja_id', flat=True).distinct()) - com_meta
     for s in Sector.objects.filter(pk__in=sem):
         nome = norm(s.name).replace('LOJA ', '', 1)
         saida[f'S{s.pk}'] = {'chave': f'S{s.pk}', 'nome': nome, 'coord': mapa.get(nome, 'OUTROS'), 'regiao': '',
@@ -395,6 +432,22 @@ def _tem(nome, *palavras):
     return any(p in n for p in palavras)
 
 
+# O pilar que o próprio Vivo GO dá ao item (só vem preenchido nas vendas trazidas de lá). Nas que ele marca como "Erro" ou
+# "Outros" vale a regra do portal, pelo tipo.
+DO_VIVO_GO = {'MOVEL': 'movel', 'FIXA': 'fixa', 'SVA': 'sva', 'SEGUROS': 'seguros',
+              'SMARTPHONE': 'smartphone', 'ELETRONICOS': 'eletronicos', 'ESSENCIAIS': 'essenciais'}
+SUB_VIVO_GO = {'movel': 'Internet Móvel', 'sva': 'SVA', 'seguros': 'Celular', 'smartphone': 'Smartphone', 'eletronicos': 'Eletrônicos',
+               'essenciais': 'Outros'}
+
+
+def _no_pilar_do_vivo_go(r, pilar, interior=False):
+    """O item vai para o pilar em que o Vivo GO o conta, para o portal fechar com ele. Na loja do interior a Fixa continua Móvel."""
+    oficial = DO_VIVO_GO.get(norm(pilar)) if pilar else None
+    if r is None or oficial in (None, r[0]) or oficial == 'fixa' or (interior and r[0] == 'movel'):
+        return r
+    return (oficial, SUB_VIVO_GO[oficial], *r[2:])
+
+
 def _servico(s, cnpj, interior=False):
     """(pilar, sub, valor, qtd, micros, extras) do serviço, ou None se não entra em pilar.
 
@@ -428,8 +481,13 @@ def _servico(s, cnpj, interior=False):
         if tipo == 'ALTA':
             if interior:
                 return 'movel', 'Fixa (interior)', valor, 1, micros, {'tipo': tipo}
-            tv = _tem(nome, ' TV', 'TV ') or norm(nome).startswith('TV')
-            fixo = not tv and _tem(nome, 'FIXO')
+            # O Vivo GO diz o que é no serviço técnico ("Alta TV"); no lançado aqui, o nome do plano.
+            tecnico = norm(s.get('servico_tecnico'))
+            if tecnico in ('ALTA TV', 'ALTA FIXO', 'ALTA BANDA LARGA', 'PORTABILIDADE FIXA'):
+                tv, fixo = tecnico == 'ALTA TV', tecnico == 'ALTA FIXO'
+            else:
+                tv = _tem(nome, ' TV', 'TV ') or norm(nome).startswith('TV')
+                fixo = not tv and _tem(nome, 'FIXO')
             sub = 'Alta TV' if tv else ('Alta Fixo' if fixo else ('Portabilidade' if s['portabilidade'] else 'Alta BL'))
             bl = not tv and not fixo
             if bl:
@@ -477,26 +535,120 @@ def _produto(p):
 
 
 def fatos(inicio, fim):
-    """Itens de venda com data entre ``inicio`` e ``fim`` (datas), já no pilar. Lista de dicts."""
-    return _guardado(f'fatos:{inicio}:{fim}', lambda: _fatos(inicio, fim))
+    """Itens de venda com data entre ``inicio`` e ``fim`` (datas), já no pilar. Lista de dicts.
+
+    Duas partes: as lançadas no portal, relidas a cada venda, e as trazidas do Vivo GO, guardadas por mês."""
+    return list(memo_da_requisicao(f'vendas:fatos:{inicio}:{fim}:{versao()}', lambda: _juntos(inicio, fim)))
 
 
-def _fatos(inicio, fim):
+def _juntos(inicio, fim):
+    portal = _guardado(f'fatos:{inicio}:{fim}', lambda: _fatos(inicio, fim))
+    carga = [f for m in _meses_de(inicio, fim) for f in _carga_com_loja(m) if inicio <= f['dia'] <= fim]
+    return sorted(portal + carga, key=lambda f: (f['dia'], f['hora'], f['venda'])) if carga else portal
+
+
+def _meses_de(inicio, fim):
+    m = inicio.replace(day=1)
+    while m <= fim:
+        yield m
+        m = (m + timedelta(days=32)).replace(day=1)
+
+
+def _fim_do_mes(m):
+    return (m + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+
+def _carga_do_mes(m):
+    """Os fatos do mês que vieram do Vivo GO, com o setor no lugar da chave da loja (ela é do cadastro e pode mudar)."""
+    return _da_carga(f'{m:%Y-%m}', m, lambda: _fatos(m, _fim_do_mes(m), 'VIVOGO'))
+
+
+def _carga_com_loja(m):
+    def fazer():
+        l_do_s = loja_do_setor()
+        return [{**f, 'loja': l_do_s.get(f['loja'], '')} for f in _carga_do_mes(m)]
+    return memo_da_requisicao(f'vendas:carga:{m:%Y-%m}:{versao()}', fazer)
+
+
+CAMPOS_RESUMO = ('loja', 'vend', 'pilar', 'sub', 'b2b', 'micros', 'valor', 'qtd', 'n')
+
+
+def resumidos(inicio, fim):
+    """Os fatos do período somados por loja, vendedor e subpilar, para comparar meses e anos sem trazer item por item.
+
+    Servem para ``Recorte.filtrar`` e ``somar``; não têm venda, cliente nem dia."""
+    def do_mes(m):
+        de, ate = max(inicio, m), min(fim, _fim_do_mes(m))
+        if (de, ate) == (m, _fim_do_mes(m)):
+            return _da_carga(f'{m:%Y-%m}:resumo', m, lambda: _somados(_carga_do_mes(m)))
+        return _da_carga(f'{de}:{ate}:resumo', m, lambda: _somados(_fatos(de, ate, 'VIVOGO')))
+    l_do_s = loja_do_setor()
+    return ([{**dict(zip(CAMPOS_RESUMO, x)), 'loja': l_do_s.get(x[0], ''), 'venda': None} for m in _meses_de(inicio, fim) for x in do_mes(m)]
+            + [{**{c: f[c] for c in CAMPOS_RESUMO}, 'venda': None} for f in _guardado(f'fatos:{inicio}:{fim}', lambda: _fatos(inicio, fim))])
+
+
+def clientes_do_periodo(inicio, fim):
+    """[{cli, loja, vend, dia (última compra), n (vendas), valor}] por cliente, loja e vendedor: o RFM olha 900 dias."""
+    def juntar(fs):
+        c = {}
+        for f in fs:
+            if f['cli']:
+                x = c.setdefault((f['cli'], f['loja'], f['vend']), [f['dia'], set(), 0.0])
+                x[0] = max(x[0], f['dia'])
+                x[1].add(f['venda'])
+                x[2] += f['valor']
+        return [(*k, dia, len(vendas), round(valor, 2)) for k, (dia, vendas, valor) in c.items()]
+
+    def do_mes(m):
+        de, ate = max(inicio, m), min(fim, _fim_do_mes(m))
+        if (de, ate) == (m, _fim_do_mes(m)):
+            return _da_carga(f'{m:%Y-%m}:clientes', m, lambda: juntar(_carga_do_mes(m)))
+        return juntar(f for f in _carga_do_mes(m) if de <= f['dia'] <= ate)
+    l_do_s = loja_do_setor()
+    campos = ('cli', 'loja', 'vend', 'dia', 'n', 'valor')
+    return ([{**dict(zip(campos, x)), 'loja': l_do_s.get(x[1], '')} for m in _meses_de(inicio, fim) for x in do_mes(m)]
+            + [dict(zip(campos, x)) for x in juntar(_guardado(f'fatos:{inicio}:{fim}', lambda: _fatos(inicio, fim)))])
+
+
+def aquecer(m):
+    """Deixa prontos no Redis os pacotes do mês que veio do Vivo GO: ninguém espera por eles na primeira visita."""
+    resumidos(m, _fim_do_mes(m))
+    clientes_do_periodo(m, _fim_do_mes(m))
+
+
+def _somados(fs):
+    somas = {}
+    for f in fs:
+        k = (f['loja'], f['vend'], f['pilar'], f['sub'], f['b2b'], tuple(m for m in f['micros'] if m == 'bl_b2b'))
+        s = somas.setdefault(k, [0.0, 0, 0])
+        s[0] += f['valor']
+        s[1] += f['qtd']
+        s[2] += f['n']
+    return [(*k, round(v, 2), q, n) for k, (v, q, n) in somas.items()]
+
+
+def _fatos(inicio, fim, origem='PORTAL'):
     from .models import VendaProduto, VendaServico
     tz = timezone.get_current_timezone()
     a = timezone.make_aware(datetime.combine(inicio, time.min), tz)
     b = timezone.make_aware(datetime.combine(fim + timedelta(days=1), time.min), tz)
     base = ['id', 'venda_id', 'venda__data_venda', 'venda__loja_id', 'venda__vendedor_id', 'venda__created_by_id',
-            'venda__cliente_cpf', 'venda__verificacao_d1__status', 'venda__verificacao_d1__revertida']
-    no_periodo = dict(venda__data_venda__gte=a, venda__data_venda__lt=b, d1_excluido=False)
-    servicos = list(VendaServico.objects.filter(**no_periodo)
+            'venda__cliente_cpf', 'pilar']
+    da_carga = origem == 'VIVOGO'
+    if not da_carga:
+        base += ['venda__verificacao_d1__status', 'venda__verificacao_d1__revertida']
+    no_periodo = dict(venda__origem=origem, venda__data_venda__gte=a, venda__data_venda__lt=b, d1_excluido=False)
+    servicos = VendaServico.objects.filter(**no_periodo)
+    if da_carga:      # troca de SimCard, troca de aparelho e pré não entram em pilar: nem vêm do banco
+        servicos = servicos.exclude(tipo_servico__in=['', 'TROCA_SIMCARD']).exclude(segmentacao='PRE')
+    servicos = list(servicos
                     .values(*base, 'tipo_servico', 'segmentacao', 'servico', 'plano_novo', 'valor_plano', 'delta', 'portabilidade',
-                            'receita'))
+                            'receita', 'servico_tecnico'))
     produtos = list(VendaProduto.objects.filter(**no_periodo)
                     .values(*base, 'nome_produto', 'categoria_slv', 'categoria', 'valor_venda', 'qtde', 'serial',
                             'venda__forma_pagamento'))
     l_do_s = loja_do_setor()
-    if {x['venda__loja_id'] for x in servicos + produtos if x['venda__loja_id']} - set(l_do_s):
+    if not da_carga and {x['venda__loja_id'] for x in servicos + produtos if x['venda__loja_id']} - set(l_do_s):
         _renovar(CHAVE_CADASTRO)        # primeira venda de uma loja sem meta: ela entra na lista agora
         l_do_s = loja_do_setor()
     interior = chaves_sem_fibra()
@@ -504,17 +656,19 @@ def _fatos(inicio, fim):
 
     def comum(x):
         quando = timezone.localtime(x['venda__data_venda'], tz)
-        st = x['venda__verificacao_d1__status'] or 'PENDENTE'
-        if x['venda__verificacao_d1__revertida']:
+        st = 'VIVOGO' if da_carga else (x['venda__verificacao_d1__status'] or 'PENDENTE')     # a carga não passa pelo D-1
+        if not da_carga and x['venda__verificacao_d1__revertida']:
             st = 'CONTESTADA'
         return {'venda': x['venda_id'], 'dia': quando.date(), 'hora': quando.strftime('%H:%M'),
                 'cli': ''.join(c for c in (x['venda__cliente_cpf'] or '') if c.isdigit()),
-                'loja': l_do_s.get(x['venda__loja_id'], ''), 'vend': x['venda__vendedor_id'] or x['venda__created_by_id'] or 0,
+                'loja': x['venda__loja_id'] if da_carga else l_do_s.get(x['venda__loja_id'], ''),
+                'vend': x['venda__vendedor_id'] or x['venda__created_by_id'] or 0,
                 'd1': st}
 
     for s in servicos:
         cnpj = len(''.join(c for c in (s['venda__cliente_cpf'] or '') if c.isdigit())) == 14
-        r = _servico(s, cnpj, interior=l_do_s.get(s['venda__loja_id'], '') in interior)
+        no_interior = l_do_s.get(s['venda__loja_id'], '') in interior
+        r = _no_pilar_do_vivo_go(_servico(s, cnpj, interior=no_interior), s['pilar'], no_interior)
         if r is None:
             continue
         pilar, sub, valor, qtd, micros, extra = r
@@ -526,7 +680,7 @@ def _fatos(inicio, fim):
                   'pagamento': ''})
         saida.append(f)
     for p in produtos:
-        pilar, sub, total = _produto(p)
+        pilar, sub, total = _no_pilar_do_vivo_go(_produto(p), p['pilar'])
         f = comum(p)
         f.update({'item': f'P{p["id"]}', 'pilar': pilar, 'sub': sub, 'nome': p['nome_produto'], 'serv': 'Produto',
                   'valor': total, 'qtd': p['qtde'] or 1, 'n': p['qtde'] or 1, 'micros': (), 'b2b': False,
@@ -592,6 +746,40 @@ def somar(fs, por=lambda f: f['pilar']):
 
 
 VAZIO = {'valor': 0.0, 'qtd': 0.0, 'n': 0, 'vendas': frozenset()}
+
+
+# ---------------------------------------------------------------------------
+# o pilar em SQL: o filtro de pilar da busca de vendas
+# ---------------------------------------------------------------------------
+def vendas_do_pilar(pilar):
+    """Filtro (``Q`` de ``Venda``) das vendas com algum item no pilar. É a mesma regra de ``_servico`` e ``_produto``, em SQL."""
+    from django.db.models import Q
+
+    from .models import VendaProduto, VendaServico
+    if pilar in PRODUTOS:
+        chip = (Q(categoria__iexact='SimCard') | Q(nome_produto__icontains='SIMCARD') | Q(nome_produto__icontains='SIM CARD')
+                | Q(nome_produto__icontains='CHIP')) & ~Q(pilar='Eletrônicos')
+        q = {'smartphone': Q(categoria_slv='aparelho') | Q(categoria_slv='eletronico') & chip,
+             'eletronicos': Q(categoria_slv='eletronico') & ~chip, 'essenciais': Q(categoria_slv='essencial')}[pilar]
+        return Q(pk__in=VendaProduto.objects.filter(q, d1_excluido=False).values('venda_id'))
+    interior = Q(venda__loja_id__in=[x['setor_id'] for x in lojas().values() if x.get('sem_fibra') and x['setor_id']])
+    fibra, alta = Q(segmentacao='FIBRA'), Q(tipo_servico='ALTA')
+    casa_5g = ((Q(plano_novo__icontains='CASA 5G') | Q(plano_novo='', servico__icontains='CASA 5G'))
+               & Q(tipo_servico__in=['ALTA', 'REATIVACAO']))
+    regra = {
+        'seguros': Q(tipo_servico='SEGURO'), 'sva': Q(tipo_servico='SVA'),
+        'fixa': fibra & ~casa_5g & (Q(tipo_servico='TROCA_PLANO') | alta & ~interior),
+        'movel': casa_5g | fibra & alta & interior
+        | Q(segmentacao__in=['POS', 'CONTROLE', 'EMPRESAS'], tipo_servico__in=['ALTA', 'MIGRACAO', 'TROCA_PLANO', 'REATIVACAO'])}
+    em_algum = regra['seguros'] | regra['sva'] | regra['fixa'] | regra['movel']
+    fica = regra['movel'] & interior                                  # na loja do interior, Móvel não troca de pilar
+    oficial = {'movel': 'Móvel', 'sva': 'SVA', 'seguros': 'Seguros'}   # o que o Vivo GO manda (``_no_pilar_do_vivo_go``)
+    q = regra[pilar] & ~Q(pilar__in=oficial.values())
+    if pilar in oficial:
+        q |= Q(pilar=oficial[pilar]) & em_algum & ~fica
+    if pilar == 'movel':
+        q |= fica
+    return Q(pk__in=VendaServico.objects.filter(q, d1_excluido=False).values('venda_id'))
 
 
 # ---------------------------------------------------------------------------

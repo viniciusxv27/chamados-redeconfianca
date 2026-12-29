@@ -132,6 +132,7 @@
     if (!alvo) return;
     e.preventDefault();
     alvo.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "start" });
+    alvo.focus({ preventScroll: true });
     alvo.classList.remove("vdx-alvo"); void alvo.offsetWidth; alvo.classList.add("vdx-alvo");
   });
 

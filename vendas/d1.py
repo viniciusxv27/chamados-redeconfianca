@@ -458,7 +458,7 @@ def _log(venda_id, acao, usuario, texto='', detalhe=None):
 
 def _travar(venda_id):
     from .models import Venda
-    return (Venda.objects.select_for_update(of=('self',)).select_related('loja', 'vendedor')
+    return (Venda.objects.do_portal().select_for_update(of=('self',)).select_related('loja', 'vendedor')
             .prefetch_related('produtos', 'servicos').get(pk=venda_id))
 
 
@@ -659,6 +659,6 @@ def vendas_entre(inicio, fim):
     tz = timezone.get_current_timezone()
     a = timezone.make_aware(datetime.combine(inicio, time.min), tz)
     b = timezone.make_aware(datetime.combine(fim + timedelta(days=1), time.min), tz)
-    return (Venda.objects.filter(data_venda__gte=a, data_venda__lt=b)
+    return (Venda.objects.do_portal().filter(data_venda__gte=a, data_venda__lt=b)
             .select_related('loja', 'vendedor', 'created_by')
             .prefetch_related('produtos', 'servicos', 'pagamentos'))

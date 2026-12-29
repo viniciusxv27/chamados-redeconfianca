@@ -1,7 +1,7 @@
 import csv
 import json
 import logging
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 from io import BytesIO
@@ -36,6 +36,7 @@ from .permissions import (e_de_loja, exige, is_superadmin, lojas_da_equipe, pode
                           vendedores_da_equipe)
 from .clientes import buscar_historico
 from .importacao import registrar_importacao
+from .indicadores import PILARES, vendas_do_pilar
 from .services import importar_tabela_precos
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,17 @@ def _parse_decimal(raw):
     try:
         return Decimal(txt)
     except (InvalidOperation, ValueError):
+        return None
+
+
+def _meia_noite(dia):
+    return timezone.make_aware(datetime.combine(dia, time.min))
+
+
+def _data(texto):
+    try:
+        return parse_date(texto)
+    except ValueError:          # 31/02 escrito na URL: o filtro não vale, em vez de derrubar a tela
         return None
 
 
@@ -74,20 +86,24 @@ def _filtrar_vendas(request):
     editado = '1' if request.GET.get('editado', '').strip() == '1' else ''
     item = request.GET.get('item', '').strip()[:255]
     delta = '1' if request.GET.get('delta', '').strip() == '1' else ''
+    pilar = request.GET.get('pilar', '').strip()
+    pilar = pilar if pilar in dict(PILARES) else ''
     # 29/12/2026: "Abaixo na hierarquia" do gerente e do coordenador; fora da equipe dele não vale nada.
     da_equipe = escolher_equipe(request.user, request.GET.get('equipe', '').strip())
 
     if da_equipe.valor:
         qs = qs.filter(da_equipe.q)
     if search:
-        qs = qs.filter(
-            Q(cliente_nome__icontains=search) | Q(cliente_cpf__icontains=search)
-            | Q(pdv_nome__icontains=search) | Q(id__icontains=search)
-        )
-    if date_from and parse_date(date_from):
-        qs = qs.filter(data_venda__date__gte=parse_date(date_from))
-    if date_to and parse_date(date_to):
-        qs = qs.filter(data_venda__date__lte=parse_date(date_to))
+        achou = (Q(cliente_nome__icontains=search) | Q(cliente_cpf__icontains=search)
+                 | Q(pdv_nome__icontains=search) | Q(id__icontains=search) | Q(vendedor_nome__icontains=search))
+        if search.isdecimal() and len(search) < 16:
+            achou |= Q(id_vivogo=int(search))
+        qs = qs.filter(achou)
+    # Pela data e hora, e não por __date: assim o banco usa o índice (são mais de 300 mil vendas com as do Vivo GO).
+    if _data(date_from):
+        qs = qs.filter(data_venda__gte=_meia_noite(_data(date_from)))
+    if _data(date_to):
+        qs = qs.filter(data_venda__lt=_meia_noite(_data(date_to) + timedelta(days=1)))
     if loja_id.isdigit():
         qs = qs.filter(loja_id=int(loja_id))
     if vendedor_id.isdigit():
@@ -97,7 +113,9 @@ def _filtrar_vendas(request):
     if comprovante:
         qs = qs.filter(comprovante_fiscal=comprovante)
     if tipo_servico in dict(VendaServico.TIPOS):
-        qs = qs.filter(servicos__tipo_servico=tipo_servico).distinct()
+        qs = qs.filter(pk__in=VendaServico.objects.filter(tipo_servico=tipo_servico).values('venda_id'))
+    if pilar:
+        qs = qs.filter(vendas_do_pilar(pilar))
     if fake == '1':
         # [Venda de serviços.RF001] conferência das vendas com número fictício.
         qs = qs.filter(numero_fake=True)
@@ -117,7 +135,7 @@ def _filtrar_vendas(request):
         'search': search, 'date_from': date_from, 'date_to': date_to,
         'loja': loja_id, 'vendedor': vendedor_id, 'tipo_venda': tipo_venda,
         'comprovante': comprovante, 'servico': tipo_servico, 'fake': fake, 'editado': editado, 'item': item,
-        'equipe': da_equipe.valor, 'delta': delta,
+        'equipe': da_equipe.valor, 'delta': delta, 'pilar': pilar,
     }
     filter_query_string = urlencode({k: v for k, v in filtros.items() if v})
     return qs, filtros, filter_query_string
@@ -142,9 +160,10 @@ def dashboard(request):
     except (ValueError, TypeError):
         per_page = 25
 
-    indicadores = _indicadores(qs, request.user, listas=False)
+    tem_filtro = any(v for k, v in filtros.items() if k != 'equipe')   # a equipe tem o seletor dela, no topo
+    numeros = _numeros_da_lista(qs, filtros, request.user, tem_filtro)
     paginator = Paginator(lista, per_page)
-    paginator.count = indicadores['kpi_quantidade']   # o total já foi contado para o topo
+    paginator.count = numeros['kpi_quantidade']
     page = request.GET.get('page')
     try:
         vendas_page = paginator.page(page)
@@ -166,11 +185,12 @@ def dashboard(request):
         'vendedores': User.objects.filter(is_active=True).order_by('first_name', 'last_name'),
         'comprovante_choices': Venda.COMPROVANTE_CHOICES,
         'tipos_servico': VendaServico.TIPOS,
+        'pilares': PILARES,
         'hoje': timezone.localdate(),
         'aba': 'vendas',
+        'tem_filtro': tem_filtro,
+        **numeros,
     }
-    context.update(indicadores)
-    context['tem_filtro'] = any(v for k, v in filtros.items() if k != 'equipe')   # a equipe tem o seletor dela, no topo
     context['equipe_opcoes'] = opcoes_da_equipe(request.user)
     context['equipe'] = escolher_equipe(request.user, filtros['equipe'])
     context['ve_equipe'] = bool(context['equipe_opcoes']) or ve_rede(request.user)   # a lista diz a loja e quem vendeu
@@ -182,14 +202,50 @@ def dashboard(request):
     return render(request, 'vendas/dashboard.html', context)
 
 
-def _indicadores(qs, user, listas=True):
-    """Os números do topo do dashboard, já no recorte de quem está olhando.
+def _receitas(vendas):
+    """(produtos, serviços) das vendas, sem o que a auditoria D-1 excluiu."""
+    produtos = VendaProduto.objects.filter(venda__in=vendas, d1_excluido=False).aggregate(
+        t=Sum(F('valor_venda') * F('qtde'), output_field=DecimalField()))['t']
+    servicos = VendaServico.objects.filter(venda__in=vendas, d1_excluido=False).aggregate(t=Sum('valor_plano'))['t']
+    return produtos or Decimal('0'), servicos or Decimal('0')
 
-    ``listas=False``: sem os produtos mais vendidos e os serviços por tipo, que saíram da tela em 29/12/2026 (o
-    assistente continua lendo).
 
-    Tudo sai do mesmo queryset filtrado da listagem — o painel e a tabela
-    contam a mesma coisa, senão o total do topo brigaria com a soma da tabela.
+def _quem_mais_vendeu(vendas, campo, rotulo, limite=6):
+    linhas = list(vendas.order_by().exclude(**{f'{campo}__isnull': True}).values(campo, rotulo).annotate(n=Count('id')).order_by('-n')[:limite])
+    maior = max((x['n'] for x in linhas), default=0) or 1
+    return [{**x, 'fatia': round(x['n'] / maior * 100), 'nome': x.get(rotulo) or '—', 'id': x[campo]} for x in linhas]
+
+
+def _numeros_da_lista(qs, filtros, user, tem_filtro):
+    """O que a tela diz da lista de baixo: quantas vendas, as que pedem conferência, a soma e o ranking.
+
+    A lista inteira tem mais de 300 mil vendas (as do Vivo GO vêm desde 2023): a soma só sai com filtro, e o ranking de quem
+    vê a rede, sem período escolhido, é o do mês.
+    """
+    vendas = qs.order_by().values('pk')
+    saida = {
+        'kpi_quantidade': qs.order_by().count(), 'kpi_fake': qs.order_by().filter(numero_fake=True).count(),
+        'kpi_editados': VendaProduto.objects.filter(venda__in=vendas, d1_excluido=False, valor_editado=True).count(),
+    }
+    if tem_filtro:
+        saida['kpi_produtos'], saida['kpi_servicos'] = _receitas(vendas)
+        saida['kpi_total'] = saida['kpi_produtos'] + saida['kpi_servicos']
+    if ve_rede(user):
+        do_ranking, extra = qs, {}
+        if not filtros['date_from'] and not filtros['date_to']:
+            inicio = timezone.localdate().replace(day=1)
+            do_ranking, extra = qs.filter(data_venda__gte=_meia_noite(inicio)), {'date_from': inicio.isoformat()}
+        saida['por_loja'] = _quem_mais_vendeu(do_ranking, 'loja', 'loja__name')
+        saida['por_vendedor'] = _quem_mais_vendeu(do_ranking, 'vendedor', 'vendedor__first_name')
+        saida['ranking_do_mes'] = bool(extra)
+        saida['ranking_query'] = urlencode({**{k: v for k, v in filtros.items() if v}, **extra})
+    return saida
+
+
+def _indicadores(qs, user):
+    """Os números de um conjunto de vendas, no recorte de quem olha: o painel do app e o do assistente.
+
+    Tudo sai do mesmo queryset filtrado da listagem, senão o total brigaria com a soma dela.
     """
     hoje = timezone.localdate()
     inicio_mes = hoje.replace(day=1)
@@ -224,18 +280,7 @@ def _indicadores(qs, user, listas=True):
     for x in dias_serie:
         x['altura'] = round(x['n'] / pico * 100)
 
-    def _ranking(campo, rotulo, limite=6):
-        linhas = list(vendas.exclude(**{f'{campo}__isnull': True})
-                      .values(campo, rotulo).annotate(n=Count('id')).order_by('-n')[:limite])
-        maior = max((l['n'] for l in linhas), default=0) or 1
-        for l in linhas:
-            l['fatia'] = round(l['n'] / maior * 100)
-            l['nome'], l['id'] = l.get(rotulo) or '—', l[campo]
-        return linhas
-
-    fatia = round(receita_produtos / total * 100) if total else 0
     indicadores = {
-        'inicio_mes': inicio_mes, 'fatia_produtos': min(100, max(0, fatia)), 'fatia_servicos': 100 - min(100, max(0, fatia)),
         'kpi_total': total,
         'kpi_quantidade': quantidade,
         'kpi_ticket': (total / quantidade) if quantidade else Decimal('0'),
@@ -248,12 +293,12 @@ def _indicadores(qs, user, listas=True):
         'kpi_delta': dos_servicos['delta'] or Decimal('0'),
         'kpi_editados': dos_produtos['editados'],
         'serie_dias': dias_serie,
-        'top_produtos': [] if not listas else list(produtos.values('nome_produto')
+        'top_produtos': list(produtos.values('nome_produto')
                              .annotate(n=Sum('qtde'),
                                        total=Sum(F('valor_venda') * F('qtde'),
                                                  output_field=DecimalField()))
                              .order_by('-total')[:6]),
-        'por_tipo_servico': [] if not listas else [{'tipo': dict(VendaServico.TIPOS).get(l['tipo_servico'], l['tipo_servico'] or 'Outro'), 'codigo': l['tipo_servico'],
+        'por_tipo_servico': [{'tipo': dict(VendaServico.TIPOS).get(l['tipo_servico'], l['tipo_servico'] or 'Outro'), 'codigo': l['tipo_servico'],
                               'n': l['n'], 'delta': l['delta'] or Decimal('0')}
                              for l in servicos.values('tipo_servico').annotate(n=Count('id'), delta=Sum('delta'))
                              .order_by('-n')],
@@ -268,8 +313,8 @@ def _indicadores(qs, user, listas=True):
             x['fatia'] = round(abs(x[campo] or 0) / maior * 100)
     # O ranking de gente e de loja só faz sentido para quem vê mais de uma.
     if ve_rede(user):
-        indicadores['por_loja'] = _ranking('loja', 'loja__name')
-        indicadores['por_vendedor'] = _ranking('vendedor', 'vendedor__first_name')
+        indicadores['por_loja'] = _quem_mais_vendeu(vendas, 'loja', 'loja__name')
+        indicadores['por_vendedor'] = _quem_mais_vendeu(vendas, 'vendedor', 'vendedor__first_name')
     return indicadores
 
 
@@ -532,7 +577,7 @@ def historico(request):
         lotes_qs = lotes_qs.none()
 
     # Lançamentos (a própria venda: quem lançou e quando).
-    vendas = Venda.objects.select_related('loja', 'vendedor', 'created_by')
+    vendas = Venda.objects.do_portal().select_related('loja', 'vendedor', 'created_by')
     if f['venda'].isdigit():
         vendas = vendas.filter(pk=int(f['venda']))
     if f['usuario']:
@@ -708,7 +753,7 @@ def _produto_rows(vendas_qs):
             v.loja.name if v.loja else v.pdv_nome, v.uf, vp.nome_produto, vp.tipo_produto,
             vp.categoria, vp.subcategoria, v.id, vp.marca, vp.modelo, vp.sku, vp.serial, vp.cor,
             v.cliente_nome, v.cliente_cpf,
-            (v.vendedor.get_full_name() if v.vendedor else ''), vp.plano, vp.tabela_preco,
+            v.quem_vendeu, vp.plano, vp.tabela_preco,
             v.data_venda.strftime('%d/%m/%Y %H:%M') if v.data_venda else '',
             vp.qtde, vp.valor_venda, vp.pilar, *_pagamento_csv(v),
             vp.renova_vini_valor if vp.renova_vini else '', vp.renova_alied_valor if vp.renova_alied else '',
@@ -732,10 +777,24 @@ def _servico_rows(vendas_qs):
         yield [
             v.loja.name if v.loja else v.pdv_nome, v.uf, vs.servico, vs.servico_tecnico, v.id,
             v.data_venda.strftime('%d/%m/%Y %H:%M') if v.data_venda else '',
-            (v.vendedor.get_full_name() if v.vendedor else ''), v.cliente_nome, v.cliente_cpf,
+            v.quem_vendeu, v.cliente_nome, v.cliente_cpf,
             vs.plano_novo, vs.tipo_plano, vs.grupamento, vs.numero_acesso,
             vs.valor_plano, vs.receita, vs.status_servico, vs.pilar,
         ]
+
+
+# Com as vendas do Vivo GO são mais de 460 mil itens: a planilha inteira não cabe na memória do servidor.
+LIMITE_EXPORTAR = 40000
+
+
+def exportacao_grande(qs, tipo):
+    """O aviso quando o arquivo passaria do limite, ou '' se pode sair."""
+    n = (VendaProduto if tipo == 'produto' else VendaServico).objects.filter(venda__in=qs).count()
+    if n <= LIMITE_EXPORTAR:
+        return ''
+    milhar = lambda x: f'{x:,}'.replace(',', '.')  # noqa: E731
+    return (f'O arquivo teria {milhar(n)} linhas, e o limite é de {milhar(LIMITE_EXPORTAR)} por vez. Escolha um período menor '
+            '(cerca de três meses da rede) ou uma loja e exporte de novo.')
 
 
 @login_required
@@ -743,6 +802,13 @@ def _servico_rows(vendas_qs):
 def venda_export(request):
     qs, _filtros, _qsstr = _filtrar_vendas(request)
     tipo = request.GET.get('tipo', 'produto')
+    grande = exportacao_grande(qs, tipo)
+    if grande:
+        messages.error(request, grande)
+        fica = request.GET.copy()
+        for k in ('export', 'tipo'):
+            fica.pop(k, None)
+        return redirect(f'{reverse("vendas:dashboard")}?{fica.urlencode()}')
     fmt = request.GET.get('export', 'csv')
     headers = _PRODUTO_HEADERS if tipo == 'produto' else _SERVICO_HEADERS
     rows = _produto_rows(qs) if tipo == 'produto' else _servico_rows(qs)

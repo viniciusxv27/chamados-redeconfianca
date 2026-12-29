@@ -16,6 +16,7 @@ import logging
 from decimal import Decimal
 
 from django.http import QueryDict
+from django.utils import timezone
 
 from .comum import Invalido, _cortar, _dh, _int, _limite, _normal, _obj, _txt, _url
 
@@ -52,7 +53,7 @@ def _filtros(user, args):
 
     get = QueryDict(mutable=True)
     mapa = {'busca': 'search', 'de': 'date_from', 'ate': 'date_to', 'loja_id': 'loja', 'vendedor_id': 'vendedor',
-            'tipo_venda': 'tipo_venda', 'comprovante': 'comprovante', 'servico': 'servico'}
+            'tipo_venda': 'tipo_venda', 'comprovante': 'comprovante', 'servico': 'servico', 'pilar': 'pilar'}
     for arg, campo in mapa.items():
         if args.get(arg) not in (None, ''):
             get[campo] = str(args[arg])
@@ -82,9 +83,13 @@ def _ler_painel(user, args):
     from vendas.views import _indicadores
 
     _exige(user)
+    sem_periodo = not args.get('de') and not args.get('ate')
+    if sem_periodo:      # a base tem vendas desde 2023: sem período pedido, vale o mês
+        args = {**args, 'de': timezone.localdate().replace(day=1).isoformat()}
     qs, filtros, _ = _filtros(user, args)
     k = _indicadores(qs, user)
-    linhas = [f'Vendas — recorte: {_recorte(user)}{_desc(filtros)}',
+    linhas = [f'Vendas — recorte: {_recorte(user)}{_desc(filtros)}'
+              + (' (sem período pedido, vale o mês corrente; para outro, informe de/ate)' if sem_periodo else ''),
               f'{k["kpi_quantidade"]} venda(s) · total {_moeda(k["kpi_total"])} (produtos {_moeda(k["kpi_produtos"])}, '
               f'serviços {_moeda(k["kpi_servicos"])}) · ticket médio {_moeda(k["kpi_ticket"])} · {k["kpi_pecas"]} peça(s)',
               f'No mês: {k["kpi_no_mes"]} · hoje: {k["kpi_hoje"]} · com número fictício: {k["kpi_fake"]} · delta dos '
@@ -122,7 +127,7 @@ def _ler_lista(user, args):
         valor = sum((p.valor_venda or 0) * (p.qtde or 0) for p in prods) + sum((s.valor_plano or 0) for s in servs)
         itens = [f'{p.qtde}× {p.nome_produto}' for p in prods[:3]] + [s.servico for s in servs[:3]]
         linhas.append(f'  #{v.pk} · {_dh(v.data_venda)} · {v.loja.name if v.loja_id else v.pdv_nome or "—"} · vendedor '
-                      f'{(v.vendedor.get_full_name() if v.vendedor_id else "—")} · cliente {v.cliente_nome or "—"} · '
+                      f'{v.quem_vendeu or "—"} · cliente {v.cliente_nome or "—"} · '
                       f'{_moeda(valor)} · {_cortar(", ".join(itens), 160) or "sem itens"}'
                       + (' · nº fictício' if v.numero_fake else ''))
     if total > limite:
@@ -145,8 +150,8 @@ def _ler_venda(user, args):
         raise Invalido('Venda não encontrada — ou fora do que você pode ver em Vendas.')
     linhas = [f'Venda #{v.pk} · {_dh(v.data_venda)} · loja {v.loja.name if v.loja_id else v.pdv_nome or "—"}'
               + (f'/{v.uf}' if v.uf else ''),
-              f'Vendedor: {v.vendedor.get_full_name() if v.vendedor_id else "—"} · lançada por '
-              f'{v.created_by.get_full_name() if v.created_by_id else "—"} em {_dh(v.created_at)}',
+              f'Vendedor: {v.quem_vendeu or "—"} · ' + (f'trazida do Vivo GO (venda nº {v.id_vivogo} lá)' if v.id_vivogo else
+              f'lançada por {v.created_by.get_full_name() if v.created_by_id else "—"} em {_dh(v.created_at)}'),
               f'Cliente: {v.cliente_nome or "—"} · CPF/CNPJ {v.cliente_cpf or "—"}'
               + (f' · tel. {v.cliente_telefone}' if v.cliente_telefone else ''),
               f'Tipo: {v.tipo_venda or "—"} · comprovante {v.get_comprovante_fiscal_display() if v.comprovante_fiscal else "—"}'
@@ -314,9 +319,9 @@ def _ler_cliente(user, args):
         linhas.append('Últimas compras (Vivo GO):')
         linhas += [f'  {x.data_venda:%d/%m/%Y} · {x.item or "—"} · {x.pdv or "—"} · {x.vendedor or "—"}'
                    if x.data_venda else f'  {x.item or "—"} · {x.pdv or "—"}' for x in compras]
-    portal = list(Venda.objects.filter(cliente=c).order_by('-data_venda')[:10])
+    portal = list(Venda.objects.filter(cliente=c).fora_do_espelho().order_by('-data_venda')[:10])
     if portal:
-        linhas.append('Vendas no portal: ' + ', '.join(f'#{v.pk} ({v.data_venda:%d/%m/%Y})' for v in portal))
+        linhas.append('Vendas em /vendas/: ' + ', '.join(f'#{v.pk} ({v.data_venda:%d/%m/%Y})' for v in portal))
     return '\n'.join(linhas)
 
 
@@ -358,7 +363,7 @@ TOOLS = {
             'venda_id) | precos (tabela de preços de APARELHOS e acessórios — preço de plano é com planos_precos: busca por nome ou SKU, categoria; a partir de, PIX e SKUs) | produto '
             '(matriz completa grupo × condição; item_id) | clientes (busca, situacao) | cliente (cpf) | acessos (o '
             'que ele pode no módulo). Filtros: de/ate (AAAA-MM-DD), loja_id, vendedor_id, busca, tipo_venda, '
-            'comprovante, servico, numero_fake. Lançar, importar e parametrizar só pela tela.'),
+            'comprovante, servico, pilar, numero_fake. Lançar, importar e parametrizar só pela tela.'),
         'input_schema': _obj(
             ['o_que'],
             o_que=_txt('painel | lista | venda | precos | produto | clientes | cliente | acessos.'),
@@ -366,7 +371,8 @@ TOOLS = {
             loja_id=_int('Id da loja (setor).'), vendedor_id=_int('Id do vendedor.'),
             busca=_txt('Texto: cliente/CPF/PDV/nº da venda; em precos, nome ou SKU; em clientes, nome/CPF/telefone.'),
             tipo_venda=_txt('Tipo de venda.'), comprovante=_txt('Comprovante fiscal.'),
-            servico=_txt('Tipo de serviço.'), numero_fake={'type': 'boolean', 'description': 'Só vendas com número fictício.'},
+            servico=_txt('Tipo de serviço.'),
+            pilar=_txt('movel | fixa | seguros | sva | smartphone | eletronicos | essenciais.'), numero_fake={'type': 'boolean', 'description': 'Só vendas com número fictício.'},
             venda_id=_int('Número da venda.'), item_id=_int('Id do produto na tabela de preços.'),
             categoria=_txt('Aba da tabela de preços (ex.: SMARTPHONES).'),
             situacao=_txt('clientes: novos | ativos | sumidos | recorrentes.'), cpf=_txt('CPF/CNPJ do cliente.'),

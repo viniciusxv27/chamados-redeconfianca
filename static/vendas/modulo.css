@@ -99,25 +99,8 @@ input:checked + .vd-chip, .vd-chip.vd-ativo { background:linear-gradient(145deg,
 .vdx-heroi { position:relative; overflow:hidden; isolation:isolate; border-radius:26px; padding:22px 22px 16px; color:#fff; background:linear-gradient(140deg,#1b0c33,#35156a 62%,#4c1d95); box-shadow:0 26px 54px -24px rgba(38,16,74,.85);
   display:flex; flex-direction:column; min-width:0; }
 .vdx-heroi::before { content:""; position:absolute; z-index:-1; width:360px; height:260px; right:-90px; top:-120px; border-radius:50%; background:#ff6b35; opacity:.3; filter:blur(56px); animation:vd-vaga 14s ease-in-out infinite alternate; }
-.vdx-heroi-cab { display:flex; justify-content:space-between; gap:14px 24px; flex-wrap:wrap; }
-.vdx-heroi-rot { font-size:.8rem; font-weight:600; color:rgba(255,255,255,.76); }
-.vdx-heroi-val { font-size:clamp(1.7rem,4.2vw,2.9rem); font-weight:800; letter-spacing:-.035em; line-height:1.08; margin-top:3px; }
-.vdx-divide { min-width:min(280px,100%); flex:0 1 330px; align-self:center; }
-.vdx-divide-barra { display:flex; gap:3px; height:12px; }
-.vdx-divide-barra span { border-radius:4px; min-width:4px; transform-origin:left; animation:vd-enche 1s cubic-bezier(.22,1,.36,1) both; }
-.vdx-divide-barra span:first-child { background:#a78bfa; border-radius:7px 4px 4px 7px; } .vdx-divide-barra span:last-child { background:#ff8a5c; border-radius:4px 7px 7px 4px; }
-.vdx-divide-leg { display:flex; justify-content:space-between; gap:12px; margin-top:8px; font-size:.76rem; color:rgba(255,255,255,.8); }
-.vdx-divide-leg b { display:block; font-size:.92rem; color:#fff; }
-.vdx-divide-leg i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; }
-.vdx-graf-cab { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:20px 0 10px; font-size:.78rem; color:rgba(255,255,255,.76); }
 .vdx-dica { padding:4px 11px; border-radius:999px; background:rgba(255,255,255,.12); font-weight:600; transition:background .16s, color .16s; }
 .vdx-dica-ativa { background:#ff6b35; color:#1b0c33; font-weight:800; }
-.vd-grafico { display:flex; align-items:stretch; gap:4px; height:158px; flex:1 0 auto; background:repeating-linear-gradient(to top,rgba(255,255,255,.1) 0 1px,transparent 1px 50%); border-bottom:1px solid rgba(255,255,255,.2); }
-.vd-coluna { flex:1; display:flex; align-items:flex-end; min-width:0; height:100%; cursor:pointer; border-radius:6px 6px 0 0; }
-.vd-coluna > span { width:100%; min-height:3px; border-radius:5px 5px 0 0; background:linear-gradient(180deg,#c4b5fd,#8b5cf6); transform-origin:bottom; animation:vd-cresce .75s cubic-bezier(.22,1,.36,1) both; transition:filter .16s, background .16s; }
-.vd-coluna:hover, .vd-coluna:focus-visible { background:rgba(255,255,255,.08); outline:none; }
-.vd-coluna:hover > span, .vd-coluna:focus-visible > span, .vd-coluna.hoje > span { background:linear-gradient(180deg,#ffb08f,#ff6b35); }
-@keyframes vd-cresce { from { transform:scaleY(0); } }
 .vdx-eixo { display:flex; justify-content:space-between; font-size:.68rem; color:rgba(255,255,255,.62); margin-top:7px; }
 .vdx-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .vdx-kpi { --c:#7c3aed; --c-cl:#f1eafe; position:relative; overflow:hidden; display:flex; flex-direction:column; padding:17px 17px 15px; min-width:0; color:inherit; text-align:left; }
@@ -177,7 +160,7 @@ a.vdx-lin:active { transform:scale(.985); }
 .vdx-alvo { animation:vd-alvo 1.4s ease; }
 @keyframes vd-alvo { 0%,55% { box-shadow:0 0 0 3px #8b5cf6, 0 18px 40px -14px rgba(91,33,182,.6); } }
 @media (max-width:640px) {
-  .vdx-tiles { gap:10px; } .vdx-kpi { padding:14px; } .vdx-heroi { padding:18px 16px 12px; border-radius:22px; } .vd-grafico { gap:2px; height:128px; }
+  .vdx-tiles { gap:10px; } .vdx-kpi { padding:14px; } .vdx-heroi { padding:18px 16px 12px; border-radius:22px; }
   .vdx-graf-cab { flex-wrap:wrap; } .vdx-cab { flex-wrap:wrap; } .vdx-seg { max-width:100%; overflow-x:auto; } .vd-campo { font-size:16px; } .vd-rolagem-x { overflow-x:auto; -webkit-overflow-scrolling:touch; }
 }
 

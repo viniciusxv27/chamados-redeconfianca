@@ -1,3 +1,5 @@
+from datetime import datetime
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 
 from django.conf import settings
@@ -46,6 +48,22 @@ FORMAS_PAGAMENTO = [('CARTAO', 'Cartão de crédito'), ('DEBITO', 'Cartão de d�
 ICONES_PAGAMENTO = {'CARTAO': 'fas fa-credit-card', 'DEBITO': 'fas fa-credit-card', 'PIX': 'fab fa-pix',
                     'DINHEIRO': 'fas fa-money-bill-wave', 'VIVO_PAY': 'fas fa-mobile-alt',
                     'AGORACRED': 'fas fa-handshake', 'MISTO': 'fas fa-wallet'}
+
+
+class VendaQuerySet(models.QuerySet):
+    def do_portal(self):
+        """Só as lançadas no portal. É o que a Auditoria D-1, o caixa e o financeiro conferem: a venda trazida do Vivo GO
+        (vendas/carga_vivogo.py) não tem pagamento, NSU nem quem lançou aqui."""
+        return self.filter(origem='PORTAL')
+
+    def fora_do_espelho(self):
+        """Sem as trazidas do Vivo GO que a ficha do cliente já mostra pelo espelho (``CompraVivoGo``, de 01/01/2026 em
+        diante): as de antes entram, e nenhuma compra aparece duas vezes."""
+        return self.exclude(origem='VIVOGO', data_venda__gte=INICIO_DO_ESPELHO)
+
+
+# 01/01/2026 em Brasília: de quando em diante o espelho das compras do Vivo GO (vendas/vivogo.py) tem tudo.
+INICIO_DO_ESPELHO = datetime(2026, 1, 1, 3, tzinfo=dt_timezone.utc)
 
 
 class Venda(models.Model):
@@ -102,12 +120,21 @@ class Venda(models.Model):
                                          verbose_name='Valor que o cliente pagava')
     numero_fake = models.BooleanField(default=False, db_default=False, db_index=True, verbose_name='Tem número fictício')
 
+    # De onde veio (29/12/2026): lançada no portal ou trazida do Vivo GO na carga única (vendas/carga_vivogo.py). O número
+    # do Vivo GO é único: carregar de novo não duplica. ``vendedor_nome``: quem vendeu e não tem cadastro no portal.
+    ORIGENS = [('PORTAL', 'Portal'), ('VIVOGO', 'Vivo GO')]
+    origem = models.CharField(max_length=8, choices=ORIGENS, default='PORTAL', db_default='PORTAL', verbose_name='Origem')
+    id_vivogo = models.BigIntegerField(null=True, blank=True, unique=True, verbose_name='Nº da venda no Vivo GO')
+    vendedor_nome = models.CharField(max_length=150, blank=True, default='', db_default='', verbose_name='Vendedor (sem cadastro)')
+
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='vendas_lancadas', verbose_name='Lançado por',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = VendaQuerySet.as_manager()
 
     class Meta:
         verbose_name = 'Venda'
@@ -117,6 +144,7 @@ class Venda(models.Model):
             models.Index(fields=['data_venda']),
             models.Index(fields=['loja']),
             models.Index(fields=['vendedor']),
+            models.Index(fields=['origem', 'data_venda'], name='venda_origem_data'),
         ]
 
     def __str__(self):
@@ -125,6 +153,10 @@ class Venda(models.Model):
     @property
     def icone_pagamento(self):
         return ICONES_PAGAMENTO.get(self.forma_pagamento, 'fas fa-credit-card')
+
+    @property
+    def quem_vendeu(self):
+        return self.vendedor.get_full_name() if self.vendedor_id else self.vendedor_nome
 
     @property
     def total_produtos(self):

@@ -1,7 +1,59 @@
-/* Abertura de /vendas/ (29/12/2026): os cartões que abrem embaixo da linha deles, um de cada vez por grupo, e os botões de
+/* Abertura de /vendas/ (29/12/2026): o quadro principal, que passa sozinho e trava no nome clicado, os cartões que abrem embaixo da linha deles, um de cada vez por grupo, e os botões de
    troca do ranking do dia e do ranking da rede. Sem script os cartões continuam mostrando os números. */
 (() => {
   "use strict";
+  // Quadro principal. A barrinha do nome conta o tempo em volta contínua (uma volta = uma troca): o modulo.js conclui à força,
+  // 2,5 s depois de abrir, toda animação que tem fim. Para com o mouse em cima, com o foco do teclado dentro e quando travada; quem
+  // pede menos movimento no sistema troca só pelo clique. A trava fica guardada neste navegador.
+  const vin = document.getElementById("vdVinheta");
+  if (vin) {
+    const CHAVE = "vendas-vinheta", nomes = [...vin.querySelectorAll("[data-vdv-nome]")], ks = nomes.map(b => b.dataset.vdvNome);
+    let atual = ks[0] || "", travada = "", puxou = null;
+    const mostra = () => {
+      vin.querySelectorAll("[data-vdv]").forEach(q => { const on = q.dataset.vdv === atual; q.classList.toggle("on", on); q.inert = !on; });
+      nomes.forEach(b => {
+        const k = b.dataset.vdvNome, presa = k === travada, nome = b.textContent.trim();
+        b.classList.toggle("on", k === atual);
+        b.setAttribute("aria-pressed", presa);
+        b.title = presa ? `${nome} travada: clique para voltar a passar` : `Travar em ${nome}`;
+        b.firstElementChild.className = presa ? "fas fa-lock" : b.dataset.ic;
+      });
+      vin.classList.toggle("travada", !!travada);
+    };
+    const trava = k => {
+      travada = k;
+      if (k) atual = k;
+      try { localStorage.setItem(CHAVE, travada); } catch (e) { /* sem armazenamento: vale até sair da tela */ }
+      mostra();
+    };
+    const anda = passo => { atual = ks[(ks.indexOf(atual) + passo + ks.length) % ks.length]; if (travada) trava(atual); else mostra(); };
+    nomes.forEach(b => { b.dataset.ic = b.firstElementChild.className; b.addEventListener("click", () => trava(b.dataset.vdvNome === travada ? "" : b.dataset.vdvNome)); });
+    let guardada = "";
+    try { guardada = localStorage.getItem(CHAVE) || ""; } catch (e) { /* idem */ }
+    if (ks.includes(guardada)) travada = atual = guardada;
+    mostra();
+    vin.addEventListener("animationiteration", e => { if (e.animationName === "vdv-tempo") anda(1); });
+    vin.addEventListener("touchstart", e => { const p = e.touches[0]; puxou = e.target.closest(".vdv-palco") && !e.target.closest(".vdv-tab") ? [p.clientX, p.clientY] : null; }, { passive: true });
+    vin.addEventListener("touchend", e => {
+      if (!puxou) return;
+      const p = e.changedTouches[0], dx = p.clientX - puxou[0], dy = p.clientY - puxou[1];
+      puxou = null;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6) anda(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    // o quadro ao lado que abre uma visão daqui (crescimento, ou o BSC quando o bloco dele está escondido)
+    document.querySelectorAll("[data-vdv-abre]").forEach(b => b.addEventListener("click", () => {
+      if (!ks.includes(b.dataset.vdvAbre)) return;
+      trava(b.dataset.vdvAbre);
+      if (vin.getBoundingClientRect().top < 0) vin.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+    // a dica das barras do evolutivo (o clique abre as vendas do dia na gaveta: modulo.js)
+    const dica = document.getElementById("vdDica"), padrao = dica ? dica.textContent : "";
+    vin.querySelectorAll(".vdv-dia").forEach(d => {
+      ["mouseenter", "focus"].forEach(e => d.addEventListener(e, () => { dica.textContent = d.dataset.dica; dica.classList.add("vdx-dica-ativa"); }));
+      ["mouseleave", "blur"].forEach(e => d.addEventListener(e, () => { dica.textContent = padrao; dica.classList.remove("vdx-dica-ativa"); }));
+    });
+  }
+
   const inicio = document.getElementById("vdInicio");
   if (!inicio) return;
   const calmo = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);

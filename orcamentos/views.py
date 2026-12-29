@@ -93,13 +93,13 @@ def _compras_do_cliente(cliente):
         v['itens'].append({'nome': c.item or c.plano, 'servico': c.tipo == 'S', 'qtd': c.qtd, 'valor': c.receita,
                            'cancelado': bool(c.data_cancelamento)})
     do_portal = []
-    for v in Venda.objects.filter(cliente_id=cliente['pk']).select_related('loja', 'vendedor').prefetch_related('produtos', 'servicos').order_by('-data_venda')[:50]:
+    for v in Venda.objects.filter(cliente_id=cliente['pk']).fora_do_espelho().select_related('loja', 'vendedor').prefetch_related('produtos', 'servicos').order_by('-data_venda')[:50]:
         itens = [{'nome': s.plano_novo or s.servico, 'servico': True, 'qtd': 1, 'valor': s.valor_plano} for s in v.servicos.all()]
         itens += [{'nome': p.nome_produto, 'servico': False, 'qtd': p.qtde, 'valor': p.valor_venda * p.qtde} for p in v.produtos.all()]
         do_portal.append({'data': timezone.localtime(v.data_venda).date(), 'onde': v.loja.name if v.loja_id else v.pdv_nome,
-                          'vendedor': v.vendedor.get_full_name() if v.vendedor_id else '', 'itens': itens})
+                          'vendedor': v.quem_vendeu, 'itens': itens})
     return [{'titulo': t, 'vendas': x[:COMPRAS_NA_LATERAL], 'mais': max(0, len(x) - COMPRAS_NA_LATERAL)}
-            for t, x in (('Lançadas no portal', do_portal), ('Vivo GO', list(do_vivogo.values()))) if x]
+            for t, x in (('No portal', do_portal), ('Vivo GO', list(do_vivogo.values()))) if x]
 
 
 # ── Orçamento (vendedor) ────────────────────────────────────────────────────

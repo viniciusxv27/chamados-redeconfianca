@@ -6,7 +6,8 @@ D-1 e as novidades; BSC com a posição da pessoa e os que estão em volta; e a 
 
 As contas são as do Painel Diário (``painel``, ``indicadores``), a comissão é a do Simulador e as ofertas e os argumentos
 são os que a Vivo publicou (``ofertas``). Aqui só se decide de quem é o número (o recorte de ``equipe``) e o que se mostra.
-O layout por nível está em ``layout_inicio``. Um bloco que falha some sozinho: a tela de vendas abre.
+O layout por nível está em ``layout_inicio`` e o quadro principal, que passa sozinho, em ``vinheta``. Um bloco que falha some
+sozinho: a tela de vendas abre.
 """
 import logging
 from collections import Counter
@@ -19,6 +20,7 @@ from . import indicadores as ind
 from . import layout_inicio as lay
 from . import meu_resultado as mr
 from . import painel as pn
+from . import vinheta as vin
 from .consultor_inicio import _nome as nome_de_gente
 from .consultor_inicio import _ranking
 from .indicadores import EM_QTD, ICONE, PILARES, PRODUTOS, ROTULO, SERVICOS, Recorte, cor, lojas, mes_rotulo, somar
@@ -56,13 +58,18 @@ def tipo_de(f):
     return DO_SUB.get((f['pilar'], f['sub']))
 
 
+def _comparado(p, agora, antes):
+    """``vinheta.contra`` com a base na unidade do pilar (na Fixa, a quantidade)."""
+    return {**vin.contra(agora, antes), 'antes': val(p, antes)}
+
+
 def _tipos(ctx, p):
     if p not in TIPOS:
         return []
 
     def soma(fs):
         return somar((f for f in fs if f['pilar'] == p), tipo_de)
-    mes, d1, ant = soma(ctx.fs_mes), soma(ctx.fs_d1), soma(ctx.fs_ant)
+    mes, d1, ant, ano = soma(ctx.fs_mes), soma(ctx.fs_d1), soma(ctx.fs_ant), soma(ctx.fs_ano)
     qtd = p in EM_QTD
 
     def real(s, nome):       # na Fixa conta o item (o fixo e o upgrade têm quantidade zero na meta); nos outros, R$
@@ -78,7 +85,7 @@ def _tipos(ctx, p):
             'rot': nome, 'real': val(p, r), 'n': n, 'qtd': qtd, 'receita': brl(mes[nome]['valor']) if qtd and nome in mes else '',
             'fatia': round(r / total * 100) if total and conta else 0, 'conta': conta, 'ontem': val(p, real(d1, nome)),
             'proj': val(p, round(r / dec * ctx.cal.total) if qtd and dec else (r / dec * ctx.cal.total if dec else r)),
-            'antes': val(p, a), 'var': var(r / a - 1) if a else ('novo' if r else '—'),
+            'antes': val(p, a), 'var': var(r / a - 1) if a else ('novo' if r else '—'), 'ano': _comparado(p, r, real(ano, nome)),
             'sobe': bool(r > a), 'cai': bool(a and r < a), '_real': r, '_ant': a})
     return saida
 
@@ -173,6 +180,8 @@ def _cartao(ctx, p, c, cruz, rede, ofertas, argumentos, eu):
         'falta': val(p, c['falta']), 'meta_dia': val(p, c['gap_min']), 'ontem': val(p, d1),
         'ontem_cor': ('ok' if d1 >= c['gap_min'] else 'ruim') if meta else '', 'proj': val(p, c['proj']),
         'selo': f'{n} {_plural(n, "oportunidade", "oportunidades")}' if n else 'Ver oportunidades',
+        'mxm': _comparado(p, c['real'], ind.real_de(ctx.somas_ant.get(p, ind.VAZIO), p)),
+        'axa': _comparado(p, c['real'], ind.real_de(ctx.somas_ano.get(p, ind.VAZIO), p)),
         'tipos': tipos, 'oportunidades': _oportunidades(ctx, p, c, tipos, cruz, rede, eu), 'clientes': [],
         'ofertas': ofertas.get(p, []), 'argumentos': argumentos.get(p, []), '_c': c, '_faltam': cruz[2]}
 
@@ -235,7 +244,7 @@ def d1(user, escolha, ctx):
     from .models import Venda
     from .permissions import vendas_do_usuario
     de, ate = ctx.d1, ctx.hoje - timedelta(days=1)
-    qs = vendas_do_usuario(user, Venda.objects.filter(data_venda__date__gte=de, data_venda__date__lte=ate)).filter(escolha.q)
+    qs = vendas_do_usuario(user, Venda.objects.do_portal().filter(data_venda__date__gte=de, data_venda__date__lte=ate)).filter(escolha.q)
     todas = []
     for pk, st, revertida, quando in qs.values_list('pk', 'verificacao_d1__status', 'verificacao_d1__revertida', 'data_venda'):
         st = 'CONTESTADA' if revertida else (st or 'PENDENTE')
@@ -377,7 +386,7 @@ def montar(user, hoje, escolha):
     """O que a abertura mostra: o cartão da comissão e os blocos, na ordem e com o que o layout deixa aparecer."""
     papel, base = mr.escopo(user)
     rec = escolha.rec or base
-    ctx = pn.Ctx(hoje, rec, hoje=hoje)
+    ctx = pn.Ctx(hoje, rec, hoje=hoje, quem=user)
     eu = rec.cn == user.pk
     guardado = {}
 
@@ -396,14 +405,19 @@ def montar(user, hoje, escolha):
     def meus(nivel):
         if papel == mr.REDE:
             return set()
-        if nivel == 'cn':
-            return {rec.cn or user.pk}
+        if nivel == 'cn':      # quem tem equipe vê os consultores dela
+            return {rec.cn or user.pk} if papel == mr.CN or rec.cn else set(ctx.cn_ids)
         chaves = set(rec.lojas()) or ({ctx.cn_info[rec.cn]['loja']} if rec.cn else set())
         if nivel == 'loja':
             return chaves
         # Carteira com uma loja de outra coordenação: vale a coordenação da maioria.
         L = lojas()
         return {c for c, _n in Counter(L[k]['coord'] for k in sorted(chaves) if k in L).most_common(1)}
+
+    def bsc(nivel):
+        if nivel not in guardado:
+            guardado[nivel] = _bsc(ctx, nivel, meus(nivel), {'cn': 'você' if eu else '', 'loja': 'sua loja', 'coordenacao': 'sua coordenação'}[nivel])
+        return guardado[nivel]
 
     def pilar():
         # Cópia: o cartão também sai em Serviços ou Produtos, e cada painel precisa do próprio id.
@@ -416,20 +430,23 @@ def montar(user, hoje, escolha):
                 'proj': receita / ctx.cal.decorridos * ctx.cal.total if ctx.cal.decorridos else receita}
     fazer = {
         'pior_pilar': pilar, 'd1': lambda: d1(user, escolha, ctx), 'novidades': lambda: novidades(user),
-        'bsc_cn': lambda: _bsc(ctx, 'cn', meus('cn'), 'você' if eu else ''),
-        'bsc_pdv': lambda: _bsc(ctx, 'loja', meus('loja'), 'sua loja'),
-        'bsc_coord': lambda: _bsc(ctx, 'coordenacao', meus('coordenacao'), 'sua coordenação'),
+        'bsc_cn': lambda: bsc('cn'), 'bsc_pdv': lambda: bsc('loja'), 'bsc_coord': lambda: bsc('coordenacao'),
         'ranking_dia': lambda: _ranking(user, hoje),
         'servicos': lambda: cena(SERVICOS), 'produtos': lambda: cena(PRODUTOS),
-        'ranking': lambda: True, 'mais_vendidos': lambda: True,       # os dados vêm dos números do filtro da tela
+        'ranking': lambda: True,       # os dados vêm dos números do filtro da tela
     }
+    ids = seguro('layout', lambda: lay.visiveis(PAPEL[papel], _setor(user, papel, base), user.pk if papel == mr.COORDENADOR else None)) or []
+    com = seguro('comissao', lambda: comissao(user, papel, rec))
     blocos = []
-    for i in seguro('layout', lambda: lay.visiveis(PAPEL[papel], _setor(user, papel, base), user.pk if papel == mr.COORDENADOR else None)) or []:
+    for i in ids:
         dados = seguro(i, fazer[i])
         if dados is not None:
             _id, nome, desc, ic, tamanho, _p = lay.POR_ID[i]
             blocos.append({'id': i, 'nome': nome, 'desc': desc, 'ic': ic, 'tamanho': tamanho, 'd': dados})
     return {'papel': papel, 'titulo': escolha.rotulo if escolha.valor else mr.TITULO[papel], 'recorte': rec.rotulo(), 'mes': mes_rotulo(hoje), 'hoje': hoje,
             'restantes': ctx.cal.restantes, 'ontem_rot': 'Ontem' if ctx.d1 == hoje - timedelta(days=1) else f'Em {ctx.d1:%d/%m}',
-            'tem_meta': ctx.mt['existe'], 'comissao': seguro('comissao', lambda: comissao(user, papel, rec)),
+            'tem_meta': ctx.mt['existe'], 'comissao': com, 'inicio_mes': ctx.cal.inicio,
+            'vinheta': vin.montar(user, ctx, papel, escolha, bsc, cartoes, com, set(lay.blocos_do(PAPEL[papel])) - set(ids), seguro),
+            'quadros': seguro('quadros', lambda: vin.quadros(ctx, bsc)), 'ids': ids,
+            'de_mes': f'{ctx.ant_inicio:%d/%m} a {ctx.ant:%d/%m}', 'de_ano': f'{ctx.ano_inicio:%d/%m} a {ctx.ano:%d/%m/%Y}',
             'blocos': _em_linhas(blocos), 'edita': lay.quem_edita(user) is not None}

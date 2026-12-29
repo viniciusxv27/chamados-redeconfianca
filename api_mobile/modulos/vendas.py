@@ -125,7 +125,7 @@ def _filtros_da_web(request):
         inicio = desde.isoformat() if desde else ''
     escopo, extra = _escopo(request)
     filtros = {'search': (g.get('busca') or '').strip(), 'date_from': inicio, 'date_to': ate,
-               **{k: (g.get(k) or '').strip() for k in ('loja', 'vendedor', 'servico', 'comprovante', 'tipo_venda', 'fake', 'editado')}}
+               **{k: (g.get(k) or '').strip() for k in ('loja', 'vendedor', 'servico', 'pilar', 'comprovante', 'tipo_venda', 'fake', 'editado')}}
     filtros.update(extra)
     return periodo, escopo, filtros
 
@@ -241,7 +241,8 @@ def _venda_resumo(v, rede, editados=False):
         'data': dados.iso(v.data_venda),
         'cliente': v.cliente_nome or 'Sem cliente',
         'loja': (v.loja.name if v.loja_id else v.pdv_nome) or None,
-        'vendedor': (v.vendedor.get_full_name() if v.vendedor_id else None) if rede else None,
+        'vendedor': (v.quem_vendeu or None) if rede else None,
+        'origem': v.get_origem_display() if v.id_vivogo else None,
         'total': _num(v.total),
         'total_servicos': _num(v.total_servicos) if servicos else None,
         'forma_pagamento': v.get_forma_pagamento_display() if v.forma_pagamento else None,
@@ -370,7 +371,7 @@ def historico_geral(request):
     if f['acao'] == 'lancamento':
         lotes_qs = lotes_qs.none()
 
-    vendas_qs = Venda.objects.select_related('loja', 'vendedor', 'created_by')
+    vendas_qs = Venda.objects.do_portal().select_related('loja', 'vendedor', 'created_by')
     if f['venda'].isdigit():
         vendas_qs = vendas_qs.filter(pk=int(f['venda']))
     if f['usuario']:
@@ -664,7 +665,7 @@ def cliente(request, cpf):
             grupos.append(indice[chave])
         indice[chave]['itens'].append({'item': x.item or '—', 'tipo': 'Produto' if x.tipo == 'P' else 'Serviço',
                                        'qtde': x.qtd, 'valor': _num(x.receita)})
-    portal = list(Venda.objects.filter(cliente=c).select_related('loja', 'vendedor')
+    portal = list(Venda.objects.filter(cliente=c).fora_do_espelho().select_related('loja', 'vendedor')
                   .prefetch_related('produtos', 'servicos').order_by('-data_venda')[:30])
     # A web lista todas as vendas do cliente; abrir o detalhe segue o recorte de vendas.
     abriveis = set(vendas_do_usuario(user, Venda.objects.filter(pk__in=[v.pk for v in portal]))

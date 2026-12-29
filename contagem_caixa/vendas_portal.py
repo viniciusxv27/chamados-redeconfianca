@@ -62,7 +62,8 @@ def detalhes(loja_ids, de, ate):
     saida = defaultdict(_vazio)
     if not loja_ids or de > ate:
         return saida
-    vendas = Venda.objects.filter(loja_id__in=loja_ids, data_venda__date__range=(de, ate))
+    # As trazidas do Vivo GO não têm pagamento: contar com elas diria que o dia foi lançado no portal, com dinheiro zero.
+    vendas = Venda.objects.do_portal().filter(loja_id__in=loja_ids, data_venda__date__range=(de, ate))
     for r in vendas.annotate(dia=TruncDate('data_venda')).values('loja_id', 'dia').annotate(n=Count('id')).order_by():
         saida[(r['loja_id'], r['dia'])]['tem_venda'] = True
 

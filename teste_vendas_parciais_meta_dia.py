@@ -229,43 +229,9 @@ pdf = abre(aba='meta-dia', vendedor=vend.pk, formato='pdf')
 t('PDF da Meta Dia do vendedor', pdf.status_code == 200 and pdf.content[:4] == b'%PDF', pdf.status_code)
 t('PDF da Regressiva por loja', abre(aba='regressiva', ver='loja', pilar='movel', formato='pdf').content[:4] == b'%PDF')
 
-print('Vinheta da capa')
-hoje = timezone.localdate()
-
-
-def lsim(u, real, proj):
-    return {'id': u.pk, 'name': u.get_full_name(), 'role_key': 'consultor', 'sector_id': u.sector_id, 'realizado': real, 'projecao': proj, 'has_data': True}
-
-
-cache.set(DATASET_KEY, {'rows': [lsim(vend, 321.0, 654.0), lsim(dois, 11.0, 987.0)], 'generated_at': timezone.now(), 'built_on': hoje,
-                        'du': get_business_days_info()}, 600)
-mes = mock.patch.object(pn, '_mes_do_simulador', lambda: date(2026, 12, 1))
-mes.start()
-r = abre(url='/vendas/painel/')
-q = {x['k']: x for x in r.context['inicio']['vinheta']}
-h = r.content.decode()
-t('cinco quadros, na ordem pedida', list(q) == ['comissao', 'bsc-cn', 'bsc-pdv', 'mes', 'dia'], list(q))
-t('comissionamento: a maior projeção primeiro', [x['val'] for x in q['comissao']['linhas']] == ['R$ 987,00', 'R$ 654,00'], q['comissao']['linhas'])
-t('a garantida não aparece', 'R$ 321,00' not in h)
-t('ranking do mês e do dia', q['mes']['linhas'][0]['nome'] == 'ZZ PAINEL' and len(q['dia']['linhas']) == 2, q['dia'])
-t('BSC CN e BSC PDV com pontuação', all(x['val'].endswith(' pts') for k in ('bsc-cn', 'bsc-pdv') for x in q[k]['linhas']) and q['bsc-cn']['linhas'], q['bsc-cn'])
-t('só o primeiro começa à vista', h.count('bi-vin-quadro on') == 1 and h.count('inert') >= 4)
-r = abre(cv, '/vendas/painel/')
-h = r.content.decode()
-q = {x['k']: x for x in r.context['inicio']['vinheta']}
-t('o consultor vê só a linha dele em todos', all(x['nome'] in ('Vera Vendedora', 'ZZ PAINEL') for v_ in q.values() for x in v_['linhas']), {k: [x['nome'] for x in v_['linhas']] for k, v_ in q.items()})
-t('e nenhum valor do colega', 'R$ 987,00' not in h and 'R$ 80,00' not in h and 'Davi' not in h)
-t('com a posição dele na rede', any('na rede' in x['sub'] for x in q['mes']['linhas']), q['mes']['linhas'])
-cache.delete(DATASET_KEY)
-with mock.patch('simulator.tabela._recalcular_em_segundo_plano'):
-    q = {x['k']: x for x in abre(url='/vendas/painel/').context['inicio']['vinheta']}
-t('sem o cálculo do dia: o quadro avisa', not q['comissao']['linhas'] and 'sendo calculada' in q['comissao']['vazio'], q['comissao'])
-mes.stop()
-with mock.patch.object(pn, '_mes_do_simulador', lambda: date(2027, 1, 1)):
-    ks = [x['k'] for x in abre(url='/vendas/painel/').context['inicio']['vinheta']]
-t('outro mês: sem o comissionamento', ks == ['bsc-cn', 'bsc-pdv', 'mes', 'dia'], ks)
+print('Capa do Painel')
 r = abre(url='/vendas/painel/', de='2026-12-08', ate='2026-12-09')
-t('período de vários dias abre', r.status_code == 200 and r.context['inicio']['vinheta'][0]['k'] == 'bsc-cn', r.status_code)
+t('período de vários dias abre, sem o carrossel de baixo (ele mora em /vendas/ desde 29/12/2026)', r.status_code == 200 and 'vinheta' not in r.context['inicio'], r.status_code)
 
 print(f'\n{ok} ok, {fail} falha(s)')
 sys.exit(1 if fail else 0)

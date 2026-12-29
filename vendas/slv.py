@@ -447,7 +447,7 @@ COMPRAS_NA_PRE_ANALISE = 5      # [Apêndice A, item 6] — a validar
 
 def pre_analise(cliente):
     """Plano atual (ou o último) e as últimas compras de produto lançadas no portal."""
-    from .models import VendaProduto, VendaServico
+    from .models import Venda, VendaProduto, VendaServico
     plano = None
     if cliente.plano_nome or cliente.plano_id:
         plano = {'nome': cliente.plano.nome if cliente.plano else cliente.plano_nome,
@@ -460,7 +460,7 @@ def pre_analise(cliente):
             plano = {'nome': ultimo.plano.nome, 'segmentacao': ultimo.plano.segmentacao,
                      'valor': ultimo.valor_plano, 'fonte': 'última venda'}
     compras = [{'data': p.venda.data_venda, 'produto': p.nome_produto, 'valor': p.valor_total, 'venda': p.venda_id}
-               for p in VendaProduto.objects.filter(venda__cliente=cliente).select_related('venda')
+               for p in VendaProduto.objects.filter(venda__in=Venda.objects.filter(cliente=cliente).fora_do_espelho()).select_related('venda')
                .order_by('-venda__data_venda')[:COMPRAS_NA_PRE_ANALISE]]
     # Compras de produto no Vivo GO (espelho no Postgres — vendas/vivogo.py).
     from datetime import datetime, time as hora
@@ -633,7 +633,8 @@ def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_v
             erros.append(f'{nome}: o IMEI {serial} está repetido nesta venda (cada aparelho tem o seu).')
         else:
             imeis_da_venda[serial] = nome
-            ja = (VendaProduto.objects.filter(serial=serial, categoria_slv='aparelho')
+            # Só as lançadas aqui: a mesma venda pode já ter vindo do Vivo GO, e isso não impede lançá-la.
+            ja = (VendaProduto.objects.filter(serial=serial, categoria_slv='aparelho', venda__origem='PORTAL')
                   .exclude(pk__in=ignorar_produtos or ()).select_related('venda').first())
             if ja:
                 erros.append(f'{nome}: o IMEI {serial} já foi vendido na venda #{ja.venda_id} '
@@ -648,7 +649,7 @@ def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_v
             erros.append(f'{nome}: o ICCID {serial} está repetido nesta venda (cada chip tem o seu).')
         else:
             imeis_da_venda[serial] = nome
-            ja = (VendaProduto.objects.filter(serial=serial).exclude(pk__in=ignorar_produtos or ())
+            ja = (VendaProduto.objects.filter(serial=serial, venda__origem='PORTAL').exclude(pk__in=ignorar_produtos or ())
                   .select_related('venda').first())
             if ja:
                 erros.append(f'{nome}: o ICCID {serial} já foi vendido na venda #{ja.venda_id} '

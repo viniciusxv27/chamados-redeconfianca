@@ -376,7 +376,7 @@ def editar_venda(pk, post, usuario):
                             erros.append(f'{rot}: informe o IMEI do aparelho — 15 números (confira o dígito final) '
                                          'ou marque Prateleira infinita.')
                         else:
-                            ja = (VendaProduto.objects.filter(serial=serial, categoria_slv='aparelho')
+                            ja = (VendaProduto.objects.filter(serial=serial, categoria_slv='aparelho', venda__origem='PORTAL')
                                   .exclude(venda_id=venda.pk).select_related('venda').first())
                             if ja:
                                 erros.append(f'{rot}: o IMEI {serial} já foi vendido na venda #{ja.venda_id} '
