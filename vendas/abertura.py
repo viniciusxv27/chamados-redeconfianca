@@ -437,6 +437,7 @@ def montar(user, hoje, escolha):
     }
     ids = seguro('layout', lambda: lay.visiveis(PAPEL[papel], _setor(user, papel, base), user.pk if papel == mr.COORDENADOR else None)) or []
     com = seguro('comissao', lambda: comissao(user, papel, rec))
+    vinheta = vin.montar(user, ctx, papel, escolha, bsc, com, set(lay.blocos_do(PAPEL[papel])) - set(ids), seguro)
     blocos = []
     for i in ids:
         dados = seguro(i, fazer[i])
@@ -446,7 +447,7 @@ def montar(user, hoje, escolha):
     return {'papel': papel, 'titulo': escolha.rotulo if escolha.valor else mr.TITULO[papel], 'recorte': rec.rotulo(), 'mes': mes_rotulo(hoje), 'hoje': hoje,
             'restantes': ctx.cal.restantes, 'ontem_rot': 'Ontem' if ctx.d1 == hoje - timedelta(days=1) else f'Em {ctx.d1:%d/%m}',
             'tem_meta': ctx.mt['existe'], 'comissao': com, 'inicio_mes': ctx.cal.inicio,
-            'vinheta': vin.montar(user, ctx, papel, escolha, bsc, cartoes, com, set(lay.blocos_do(PAPEL[papel])) - set(ids), seguro),
+            'vinheta': vinheta, 'comissao_abre': next((v['d'] for v in vinheta if v['k'] == 'comissao'), None),
             'quadros': seguro('quadros', lambda: vin.quadros(ctx, bsc)), 'ids': ids,
             'de_mes': f'{ctx.ant_inicio:%d/%m} a {ctx.ant:%d/%m}', 'de_ano': f'{ctx.ano_inicio:%d/%m} a {ctx.ano:%d/%m/%Y}',
             'blocos': _em_linhas(blocos), 'edita': lay.quem_edita(user) is not None}

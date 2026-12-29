@@ -211,18 +211,40 @@ c2.recipients.add(ana)
 c3 = Communication.objects.create(title='ZZ vencido', message='x', sender=adm, send_to_all=True, active_until=timezone.now() - timedelta(hours=1))
 CommunicationRead.objects.create(communication=c1, user=ana, status='ESTOU_CIENTE')
 vin = lambda u, **q: {x['k']: x for x in pagina(u, **q).context['abertura']['vinheta']}  # noqa: E731
+from acompanhamento_fibras.models import ConfiguracaoAcompanhamento  # noqa: E402
+from acompanhamento_fibras.permissoes import limpar_cache  # noqa: E402
+
+t('sem o acompanhamento liberado, só o ADM tem o detalhado de fibra', 'fibra' not in vin(coord) and 'fibra' not in vin(ger) and 'fibra' in vin(adm))
+ConfiguracaoAcompanhamento.objects.create(liberado_gerentes=True)
+limpar_cache()
 r = pagina(coord)
 h, a_ = r.content.decode(), r.context['abertura']
 ks = [x['k'] for x in a_['vinheta']]
 t('as dez visões, na ordem do pedido', ks == ['bsc_pdv', 'bsc_coord', 'bsc_cn', 'ofertas', 'comunicados', 'ranking', 'comissao', 'evolutivo', 'crescimento', 'fibra'], ks)
-t('o nome de todas embaixo, para travar', all(f'data-vdv-nome="{k}"' in h for k in ks) and h.count('aria-pressed="false" title="Travar em') == 10)
+t('o nome de todas embaixo, para travar', all(f'data-vdv-nome="{k}"' in h for k in ks) and h.count('aria-pressed="false" title="Travar em') == 10 and 'id="vdvSolta" hidden' in h)
 t('só a primeira começa à vista', h.count('class="vdv-q on"') == 1 and h.count('" inert>') >= 9)
 q = vin(ana)
 t('comunicados: os dela no ar, com o não lido marcado', [(x['titulo'], x['novo']) for x in q['comunicados']['d']['itens']] == [('ZZ da Ana', True), ('ZZ para todos', False)], q['comunicados'])
 t('e o de outra pessoa não aparece', [x['titulo'] for x in vin(bia)['comunicados']['d']['itens']] == ['ZZ para todos'])
 rk = q['ranking']['d']
-t('ranking do consultor: a rede, com o valor só na linha dele', rk['nivel'] == 'cn' and [bool(x['val']) for x in rk['linhas']] == [x['eu'] for x in rk['linhas']] and sum(x['eu'] for x in rk['linhas']) == 1
-  and not any(x['larg'] for x in rk['linhas']), rk)
+t('ranking do consultor: os primeiros da rede e ele, com o valor de todos', rk['nivel'] == 'cn' and rk['primeiros'] == 5 and all(x['val'] and x['serv'] and x['prod'] for x in rk['linhas'])
+  and sum(x['eu'] for x in rk['linhas']) == 1, rk)
+eu_ = next(x for x in rk['linhas'] if x['eu'])
+t('serviços e produtos separados somam o total', (eu_['val'], eu_['serv'], eu_['prod']) == ('R$ 1.040,00', 'R$ 40,00', 'R$ 1.000,00') and round(eu_['ls'] + eu_['lp']) == 100, eu_)
+outros = [gente(f'top{i}', f'Top{i}', sector=c) for i in range(5)]
+mais = [vende(u, f'ZZTOP{i}', aparelho=5000 - i) for i, u in enumerate(outros)]
+ind.tocar()
+rk = vin(ana)['ranking']['d']
+t('consultor fora dos cinco: Top 5 e ele, com o lugar dele', [x['pos'] for x in rk['linhas']] == [1, 2, 3, 4, 5, 6] and [x['eu'] for x in rk['linhas']] == [False] * 5 + [True] and rk['linhas'][0]['val'] == 'R$ 5.000,00', rk)
+h_ = pagina(ana).content.decode()
+t('a linha dele vem separada', 'class="eu fora"' in h_ and 'os 5 primeiros de' in h_)
+novata = gente('nova', 'Nova', sector=a)
+rk = vin(novata)['ranking']['d']['linhas']
+t('quem ainda não vendeu aparece sem lugar', len(rk) == 6 and (rk[-1]['eu'], rk[-1]['pos'], rk[-1]['val'], rk[-1]['nome']) == (True, 0, 'R$ 0,00', 'Nova Teste'), rk[-1])
+Venda.objects.filter(pk__in=[v.pk for v in mais]).delete()
+AcessoVendas.objects.filter(user__in=[*outros, novata]).delete()
+User.objects.filter(pk__in=[u.pk for u in (*outros, novata)]).delete()
+ind.tocar()
 rk = vin(ger)['ranking']['d']
 t('ranking do gerente: só a loja dele', {x['nome'] for x in rk['linhas']} == {'Ana Teste', 'Bia Teste', 'Gil Teste'} and all(x['val'] for x in rk['linhas']), rk)
 rk = vin(coord)['ranking']['d']
@@ -230,6 +252,13 @@ t('ranking do coordenador: as lojas dele, com a posição na rede', rk['nivel'] 
 t('ranking do SUPERADMIN: as lojas da rede', len(vin(adm)['ranking']['d']['linhas']) == 3)
 e_ = vin(ger)['evolutivo']['d']
 t('evolutivo: 30 dias, e o dia abre as vendas dele', len(e_['dias']) == 30 and e_['dias'][-1]['dia'] == HOJE and e_['n_hoje'] == 3 and f'date_from={HOJE}&amp;date_to={HOJE}' in h.replace('&date_to', '&amp;date_to'), (len(e_['dias']), e_['n_hoje']))
+fl = {x['k']: x for x in e_['filtros']}
+t('evolutivo filtra serviços e produtos', list(fl) == ['', 'servicos', 'produtos'] and (fl['servicos']['hoje'], fl['produtos']['hoje'], fl['']['hoje']) == (50, 1300, 1350) and (fl['servicos']['n_hoje'], fl['produtos']['n_hoje']) == (1, 2), fl)
+u_ = e_['dias'][-1]
+t('cada dia leva as duas partes e a dica de cada uma', (u_['vs'], u_['vp']) == (50, 1300) and 'R$ 50,00 de serviços em 1 venda' in u_['dica_s'] and 'R$ 1.300,00 de produtos em 2 vendas' in u_['dica_p'], u_)
+hg = pagina(ger).content.decode()
+t('os três botões e os números de cada escolha na tela', all(f'data-evo="{k}"' in hg and f'data-evo-nums="{k}"' in hg for k in fl) and 'pilar=servicos&' in hg)
+t('o dia filtrado abre só as vendas com serviço, ou só com produto', 'ZZBIA' in lista(ger, pilar='servicos') and 'ZZANA' not in lista(ger, pilar='servicos', date_from=HOJE) and 'ZZBIA' not in lista(ger, pilar='produtos') and 'ZZANA' in lista(ger, pilar='produtos'))
 t('evolutivo segue a equipe escolhida', vin(coord, equipe=f'l{b.pk}')['evolutivo']['d']['n_hoje'] == 1 and f'?equipe=l{b.pk}&' in pagina(coord, equipe=f'l{b.pk}').content.decode())
 AN = ind.um_ano_antes(HOJE)
 velha = vende(ana, 'ZZANOPASSADO', dias=(HOJE - AN).days, aparelho=500)
@@ -240,6 +269,9 @@ r = pagina(ana)
 g = r.context['abertura']['quadros']['crescimento']
 sm = next(x for x in g['linhas'] if x['p'] == 'smartphone')
 t('crescimento: mês contra mês e ano contra ano, até o mesmo dia', (sm['mxm']['txt'], sm['mxm']['cai'], sm['mxm']['antes']) == ('-50%', True, 'R$ 2.000,00') and (sm['axa']['txt'], sm['axa']['sobe'], sm['axa']['antes']) == ('+100%', True, 'R$ 500,00'), sm)
+pt = {x['k']: x for x in g['partes']}
+t('crescimento separado em serviços e produtos', (pt['produtos']['mxm']['txt'], pt['produtos']['axa']['txt'], pt['produtos']['real']) == ('-50%', '+100%', 'R$ 1.000,00') and pt['servicos']['real'] == 'R$ 40,00'
+  and [x['p'] for x in pt['produtos']['linhas']] == ['smartphone'] and 'id="vdCresce-servicos"' in r.content.decode() and 'id="vdCresce-produtos"' in r.content.decode(), pt)
 sc = next(x for i in r.context['abertura']['blocos'] if i['id'] == 'produtos' for x in i['d']['cartoes'] if x['p'] == 'smartphone')
 t('e no que abre de cada pilar', sc['mxm']['cai'] and sc['axa']['sobe'] and sc['axa']['antes'] == 'R$ 500,00' and r.content.decode().count('Ano contra ano') >= 7, (sc['mxm'], sc['axa']))
 t('nos tipos também', all('ano' in y for x in cena.values() for y in x['tipos']))
@@ -251,8 +283,33 @@ for u, bloco, quem in ((ana, 'bsc_cn', 'consultor'), (ger, 'bsc_pdv', 'gerente')
     t(f'posição no BSC do {quem} leva ao bloco', x['bloco'] == bloco and x['pos'] >= 1 and f'href="#vdi-{bloco}" data-ir-bloco' in r.content.decode() and f'id="vdi-{bloco}"' in r.content.decode(), x)
 x = pagina(ger).context['abertura']['quadros']
 t('receita por pilar soma o total', len(x['pilares']) == 7 and round(sum(y['valor'] for y in x['pilares']), 2) == round(x['total'], 2) and x['total'] > 0)
-fb = vin(ger)['fibra']['d']
-t('detalhado de fibra: altas, meta e tipos', fb['altas'] == '0' and [y['rot'] for y in fb['tipos']][:2] == ['Alta Banda Larga', 'Portabilidade Fixa'], fb)
+
+from fibras.models import Fibra  # noqa: E402
+
+
+def fibra(n, pdv, vendedor, status, **k):
+    return Fibra.objects.create(numero_da_venda=n, pdv=pdv, vendedor=vendedor, status=status, cliente=f'ZZF{n}', data_da_venda=k.pop('dia', HOJE), **k)
+
+
+fibra(1, 'ZETA', 'ANA TESTE', 'instalado', data_agendamento=HOJE)
+fibra(2, 'ZETA', 'BIA TESTE', 'agendado', data_agendamento=HOJE)
+fibra(3, 'Loja Gama', 'CAIO TESTE', 'cancelado')
+fibra(4, 'FORA', 'DORA TESTE', 'problema', data_agendamento=HOJE + timedelta(days=1))
+fibra(5, 'ZETA', 'ANA TESTE', 'agendado', dia=MES - timedelta(days=70), data_agendamento=HOJE)
+fb = vin(adm)['fibra']['d']
+t('fibra: as quantidades do Acompanhamento de Fibras', fb['total'] == 4 and {x['k']: x['n'] for x in fb['grupos']} == {'instalado': 1, 'andamento': 1, 'problema': 1, 'cancelado': 1} and sum(x['n'] for x in fb['situacoes']) == 4, fb)
+t('por loja: vendidas, instaladas e em andamento', fb['nivel'] == 'loja' and (fb['linhas'][0]['nome'], fb['linhas'][0]['n'], fb['linhas'][0]['inst'], fb['linhas'][0]['aberto']) == ('Zeta', 2, 1, 1) and '?loja=ZETA' in fb['linhas'][0]['url'], fb['linhas'])
+t('instalações de hoje e de amanhã, de qualquer mês de venda', [(x['n'], x['feitas'], x['faltam']) for x in fb['dias']] == [(3, 1, 2), (1, 0, 1)], fb['dias'])
+fg = vin(ger)['fibra']['d']
+t('gerente: a loja dele, por consultor, e o link já na loja', fg['total'] == 2 and fg['nivel'] == 'cn' and {x['nome'] for x in fg['linhas']} == {'Ana Teste', 'Bia Teste'} and 'loja=ZETA' in fg['url'], fg)
+t('coordenador: a carteira; com a loja escolhida, só ela', vin(coord)['fibra']['d']['total'] == 3 and vin(coord, equipe=f'l{b.pk}')['fibra']['d']['total'] == 1)
+User.objects.filter(pk=ana.pk).update(job_title='CONSULTOR DE VENDAS')
+ana = User.objects.get(pk=ana.pk)
+t('consultor: só as dele', vin(ana)['fibra']['d']['total'] == 1 and vin(ana)['fibra']['d']['linhas'] == [])
+r = cli(ger).get(fg['url'])
+t('o link abre o Acompanhamento com a mesma quantidade', r.status_code == 200 and 'ZZF1' in r.content.decode() and 'ZZF3' not in r.content.decode())
+h_ = pagina(ger).content.decode()
+t('e a visão leva até lá', 'Abrir o acompanhamento' in h_ and '/acompanhamento-fibras/' in h_ and 'instalações marcadas' in h_)
 with mock.patch('vendas.ofertas.por_pilar', return_value={'movel': [{'id': 1, 'titulo': 'Oferta A', 'resumo': '', 'ate': None}, {'id': 2, 'titulo': 'Oferta B', 'resumo': '', 'ate': None}], 'fixa': [{'id': 1, 'titulo': 'Oferta A', 'resumo': '', 'ate': None}]}):
     x = [(y['id'], y['pilar']) for y in vin(ger)['ofertas']['d']['itens']]
 t('ofertas do dia sem repetir', x == [(1, 'Móvel'), (2, 'Móvel')], x)

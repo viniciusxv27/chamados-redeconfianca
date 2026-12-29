@@ -4,12 +4,16 @@ Pedido: "precisamos ter a vinheta com as informações passando: BSC PDV, Coorde
 vendas, simulador de comissionamento, evolutivo dia a dia, crescimento MxM e AnoxAno; embaixo o nome de todas as visões para
 clicar e travar", mais o detalhado de fibra. Ao lado: a posição no BSC, a receita por pilar, a comissão e os crescimentos.
 
+Depois, no mesmo dia: o ranking separa serviços e produtos e mostra o valor de todos (só nesta visão; o consultor vê os cinco
+primeiros e ele), o evolutivo filtra serviços ou produtos, o crescimento sai separado, e a fibra é a do Acompanhamento de Fibras.
+
 As contas são as do Painel Diário e do Simulador, no recorte de quem olha (``abertura.montar``). Visão que falha ou que o layout
 do nível escondeu some da lista; a tela abre.
 """
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.db.models import Count, Exists, OuterRef, Q
 from django.urls import reverse
@@ -19,11 +23,13 @@ from . import indicadores as ind
 from . import meu_resultado as mr
 from . import painel as pn
 from .consultor_inicio import _nome as nome_de_gente
-from .indicadores import PILARES, SERVICOS, Recorte, cor, lojas, somar
-from .painel_ui import brl, iniciais, num, pct, var
+from .indicadores import PILARES, PRODUTOS, SERVICOS, Recorte, lojas, somar
+from .painel_ui import brl, iniciais, pct, var
 
 logger = logging.getLogger(__name__)
 DIAS, LINHAS, OFERTAS, COMUNICADOS = 30, 6, 6, 5
+PRIMEIROS = 5          # no ranking, o consultor vê os cinco primeiros e ele
+PARTES = [('servicos', 'Serviços', SERVICOS), ('produtos', 'Produtos', PRODUTOS)]
 # (chave, nome, ícone, bloco do layout que também a esconde), na ordem do pedido.
 VISOES = [('bsc_pdv', 'BSC PDV', 'fa-store', 'bsc_pdv'), ('bsc_coord', 'BSC Coordenação', 'fa-sitemap', 'bsc_coord'),
           ('bsc_cn', 'BSC CN', 'fa-medal', 'bsc_cn'), ('ofertas', 'Ofertas do dia', 'fa-tags', ''),
@@ -43,7 +49,8 @@ def contra(agora, antes):
 
 
 def crescimento(ctx):
-    """Receita do mês contra a do mês passado e a do mesmo mês do ano passado, sempre até o mesmo dia."""
+    """Receita do mês contra a do mês passado e a do mesmo mês do ano passado, sempre até o mesmo dia: no total, em serviços, em
+    produtos e em cada pilar."""
     mes, ant, ano = somar(ctx.fs_mes), ctx.somas_ant, ctx.somas_ano
 
     def linha(agora, a, b):
@@ -54,48 +61,67 @@ def crescimento(ctx):
     linhas = [{'p': p, 'rot': rot, **linha(valor(mes, p), valor(ant, p), valor(ano, p))} for p, rot in PILARES
               if valor(mes, p) or valor(ant, p) or valor(ano, p)]
     total = [sum(x['valor'] for x in s.values()) for s in (mes, ant, ano)]
-    return {**linha(*total), 'linhas': linhas, 'de_mes': f'{ctx.ant_inicio:%d/%m} a {ctx.ant:%d/%m}', 'de_ano': f'{ctx.ano_inicio:%d/%m} a {ctx.ano:%d/%m/%Y}'}
+    # Produto é tudo o que não é serviço: as duas partes somam o total.
+    serv = [sum(valor(s, p) for p in SERVICOS) for s in (mes, ant, ano)]
+    por_parte = {'servicos': serv, 'produtos': [t - s for t, s in zip(total, serv)]}
+    partes = [{'k': k, 'rot': rot, **linha(*por_parte[k]), 'linhas': [x for x in linhas if x['p'] in quais]} for k, rot, quais in PARTES]
+    return {**linha(*total), 'linhas': linhas, 'partes': partes, 'de_mes': f'{ctx.ant_inicio:%d/%m} a {ctx.ant:%d/%m}', 'de_ano': f'{ctx.ano_inicio:%d/%m} a {ctx.ano:%d/%m/%Y}'}
 
 
 # ---------------------------------------------------------------------------
 # As visões
 # ---------------------------------------------------------------------------
 def _evolutivo(user, ctx, escolha):
-    """A receita de cada um dos últimos 30 dias; clicar no dia abre as vendas dele."""
+    """A receita de cada um dos últimos 30 dias; clicar no dia abre as vendas dele. O filtro de serviços e produtos troca as
+    barras e os números na própria tela (inicio.js), por isso cada dia leva as duas partes e a dica de cada escolha."""
     from .models import Venda
     from .permissions import vendas_do_usuario
-    por_dia = defaultdict(lambda: [0.0, 0.0, set()])
-    for f in ctx.fs_60:
-        d = por_dia[f['dia']]
-        d[0 if f['pilar'] in SERVICOS else 1] += f['valor']
-        d[2].add(f['venda'])
+    por_dia = defaultdict(lambda: ([0.0, 0.0], (set(), set())))
+    no_mes, no_dia = ([0.0, 0.0], (set(), set())), ([0.0, 0.0], (set(), set()))
+    for fs, onde in ((ctx.fs_60, None), (ctx.fs_mes, no_mes), (ctx.fs_dia, no_dia)):
+        for f in fs:
+            valores, vendas = onde or por_dia[f['dia']]
+            i = 0 if f['pilar'] in SERVICOS else 1
+            valores[i] += f['valor']
+            vendas[i].add(f['venda'])
     ds = [ctx.hoje - timedelta(days=i) for i in range(DIAS - 1, -1, -1)]
-    pico = max((por_dia[d][0] + por_dia[d][1] for d in ds), default=0) or 1
+    pico = max((sum(por_dia[d][0]) for d in ds), default=0) or 1
+
+    def dica(d, valor, n, do_que=''):
+        return f'{d:%d/%m}: {brl(valor)}{do_que} em {n} {"venda" if n == 1 else "vendas"}'
     dias = []
     for d in ds:
-        serv, prod, vendas = por_dia[d]
+        (serv, prod), (vs, vp) = por_dia[d]
         dias.append({'dia': d, 'serv': round(max(0, serv) / pico * 100, 1), 'prod': round(max(0, prod) / pico * 100, 1),
-                     'dica': f'{d:%d/%m}: {brl(serv + prod)} em {len(vendas)} {"venda" if len(vendas) == 1 else "vendas"}'})
+                     'vs': round(max(0, serv), 2), 'vp': round(max(0, prod), 2), 'dica': dica(d, serv + prod, len(vs | vp)),
+                     'dica_s': dica(d, serv, len(vs), ' de serviços'), 'dica_p': dica(d, prod, len(vp), ' de produtos')})
     # Quantas vendas: todas as do recorte, também as que não entram em pilar (troca de chip, pré), como na lista de baixo.
     inicio, hoje = (timezone.make_aware(timezone.datetime(d.year, d.month, d.day)) for d in (ctx.cal.inicio, ctx.hoje))
     n = vendas_do_usuario(user, Venda.objects.filter(data_venda__gte=inicio)).filter(escolha.q).aggregate(
         mes=Count('pk'), hoje=Count('pk', filter=Q(data_venda__gte=hoje)))
-    receita, dec = sum(f['valor'] for f in ctx.fs_mes), ctx.cal.decorridos
-    return {'dias': dias, 'n_mes': n['mes'], 'n_hoje': n['hoje'], 'receita': receita, 'hoje': sum(f['valor'] for f in ctx.fs_dia),
-            'proj': receita / dec * ctx.cal.total if dec else receita}
+    dec = ctx.cal.decorridos
+
+    def numeros(k, rot, receita, no_hoje, n_mes, n_hoje):
+        return {'k': k, 'rot': rot, 'receita': receita, 'hoje': no_hoje, 'proj': receita / dec * ctx.cal.total if dec else receita,
+                'n_mes': n_mes, 'n_hoje': n_hoje}
+    filtros = [numeros('', 'Tudo', sum(no_mes[0]), sum(no_dia[0]), n['mes'], n['hoje'])]
+    filtros += [numeros(k, rot, no_mes[0][i], no_dia[0][i], len(no_mes[1][i]), len(no_dia[1][i])) for i, (k, rot, _ps) in enumerate(PARTES)]
+    return {'dias': dias, **filtros[0], 'filtros': filtros}
 
 
 def _ranking(user, ctx, papel):
-    """Quem mais vendeu no mês. Rede: as lojas; coordenador: as da carteira; gerente: os consultores dele; consultor: a rede, com
-    o valor só na linha dele (consultor não vê o número do colega)."""
+    """Quem mais vendeu no mês, com o total separado em serviços e produtos. Rede: as lojas; coordenador: as da carteira; gerente: os
+    consultores dele; consultor: os cinco primeiros da rede e ele. O valor de todos aparece só aqui, a pedido (29/12/2026)."""
     rede = pn.Ctx(ctx.ref, Recorte(), hoje=ctx.hoje)
     so_cn = papel == mr.CN
     nivel = 'cn' if so_cn or ctx.rec.loja or ctx.rec.cn else 'loja'
     campo = 'vend' if nivel == 'cn' else 'loja'
-    soma = defaultdict(float)
+    soma, serv = defaultdict(float), defaultdict(float)
     for f in rede.fs_mes:
         if f[campo]:
             soma[f[campo]] += f['valor']
+            if f['pilar'] in SERVICOS:
+                serv[f[campo]] += f['valor']
     ordem = sorted(((k, round(v, 2)) for k, v in soma.items() if v > 0), key=lambda x: (-x[1], str(x[0])))
     lugar, antes = {}, None
     for i, (k, v) in enumerate(ordem, 1):
@@ -103,9 +129,9 @@ def _ranking(user, ctx, papel):
         antes = (k, v)
     eu = ctx.rec.cn or user.pk
     if so_cn or ctx.rec.vazio:
-        mostra = ordem[:LINHAS]
-        if so_cn and eu in lugar and eu not in dict(mostra):
-            mostra = mostra[:LINHAS - 1] + [(eu, soma[eu])]
+        mostra = ordem[:PRIMEIROS if so_cn else LINHAS]
+        if so_cn and eu not in dict(mostra):
+            mostra = mostra + [(eu, round(soma[eu], 2))]
     else:
         dentro = set(ctx.cn_ids if nivel == 'cn' else ctx.lojas_rec)
         mostra = [x for x in ordem if x[0] in dentro][:LINHAS]
@@ -113,15 +139,15 @@ def _ranking(user, ctx, papel):
     maior, linhas = max((v for _k, v in mostra), default=0) or 1, []
     for k, v in mostra:
         if nivel == 'cn':
-            i = info.get(k, {})
+            i = info.get(k) or ind.pessoas([k]).get(k, {})       # quem ainda não vendeu nem tem meta não está nos do mês
             nome, sub, foto = nome_de_gente(i.get('nome', '—')), i.get('loja_nome', ''), i.get('foto', '')
         else:
             x = L.get(k, {})
             nome, sub, foto = nome_de_gente(x.get('nome', '—')), nome_de_gente(x.get('coord', '')), fotos.get(k, '')
-        ve = not so_cn or k == eu
-        linhas.append({'pos': lugar[k], 'nome': nome, 'sub': sub, 'foto': foto, 'ini': iniciais(nome), 'val': brl(v) if ve else '',
-                       'larg': round(v / maior * 100) if ve and not so_cn else 0, 'eu': nivel == 'cn' and k == eu})
-    return {'linhas': linhas, 'nivel': nivel, 'de': len(ordem)}
+        s = round(serv[k], 2)
+        linhas.append({'pos': lugar.get(k, 0), 'nome': nome, 'sub': sub, 'foto': foto, 'ini': iniciais(nome), 'val': brl(v), 'serv': brl(s), 'prod': brl(round(v - s, 2)),
+                       'ls': round(max(0, s) / maior * 100, 1), 'lp': round(max(0, v - s) / maior * 100, 1), 'eu': nivel == 'cn' and k == eu})
+    return {'linhas': linhas, 'nivel': nivel, 'de': len(ordem), 'primeiros': PRIMEIROS if so_cn else 0}
 
 
 def _comissao(user, ctx, papel, cartao):
@@ -147,27 +173,59 @@ def _comissao(user, ctx, papel, cartao):
     return d
 
 
-def _fibra(ctx, cartao):
-    """O Detalhado Fixas do Painel, resumido: altas, meta, receita, canceladas, cada tipo e as lojas (ou os consultores)."""
-    fx = [f for f in ctx.fs_mes if f['pilar'] == 'fixa']
-    altas = [f for f in fx if f['qtd']]
-    canceladas = ind.fibras_canceladas(ctx.cal.inicio, ctx.ref) if altas else set()
-    perdidas = [f for f in altas if f['item'] in canceladas]
-    n = len(altas)
-    d = {'altas': num(n), 'meta': cartao['meta'] if not cartao['sem_meta'] else '', 'pct': cartao['real_pct'], 'cor': cartao['cor'], 'falta': cartao['falta'],
-         'batida': cartao['batida'], 'receita': brl(sum(f['valor'] for f in fx)), 'ticket': brl(sum(f['valor'] for f in fx) / len(fx), 2) if fx else '—',
-         'canceladas': num(len(perdidas)), 'cancel_pct': pct(len(perdidas) / n) if n else '', 'tipos': cartao['tipos'], 'linhas': [], 'nivel': ''}
-    if not ctx.rec.cn:
-        nivel = 'cn' if len(ctx.lojas_rec) == 1 else 'loja'
-        conta = defaultdict(int)
-        k = ctx.chave(nivel)
-        for f in altas:
-            conta[k(f)] += 1
-        gente = sorted(((conta[ch], ctx.meta(nivel, ch, 'fixa'), nome) for ch, nome, _s in ctx.membros(nivel) if conta.get(ch)), key=lambda x: (-x[0], x[2]))[:LINHAS - 1]
-        d.update(nivel=nivel, linhas=[{'nome': nome_de_gente(nome), 'n': num(q), 'meta': num(m) if m else '', 'pct': pct(q / m) if m else '',
-                                       'cor': cor(q / m / (ctx.cal.decorridos / ctx.cal.total)) if m and ctx.cal.decorridos else '',
-                                       'larg': round(min(1, q / m) * 100) if m else 0} for q, m, nome in gente])
-    return d
+def _fibra(user, ctx):
+    """O Acompanhamento de Fibras, resumido: as mesmas vendas e as mesmas situações da tela, no período em que ela abre (o mês), mais
+    as instalações marcadas para hoje e amanhã. Quem não tem acesso àquela tela não tem a visão."""
+    from acompanhamento_fibras.permissoes import fibras_do_usuario, normalizar_loja, pode_ver
+    from acompanhamento_fibras.views import GRUPOS_RESUMO
+    from fibras.models import Fibra
+    from fibras.views import _filtrar_periodo, _periodo_padrao
+    if not pode_ver(user):
+        return None
+    minhas, rec = fibras_do_usuario(user), ctx.rec
+    if rec.cn:                      # um consultor: o Vivo GO guarda o vendedor pelo nome
+        nome = ind.norm(ctx.cn_info[rec.cn]['nome'])
+        candidatas = minhas.filter(vendedor__icontains=nome.split()[0]).values_list('pk', 'vendedor') if nome else []
+        minhas = minhas.filter(pk__in=[pk for pk, v in candidatas if ind.norm(v) == nome])
+    elif not rec.vazio:
+        nomes = {normalizar_loja(lojas()[k]['nome']) for k in ctx.lojas_rec}
+        minhas = minhas.filter(pdv__in=[p for p in Fibra.objects.order_by().values_list('pdv', flat=True).distinct() if normalizar_loja(p) in nomes])
+    de, ate = _periodo_padrao()
+    vendas = list(_filtrar_periodo(minhas, de, ate).order_by().values_list('status', 'pdv', 'vendedor'))
+    conta, total = Counter(s for s, _p, _v in vendas), len(vendas)
+    grupos = [{'k': k, 'rot': rot, 'n': sum(conta[s] for s in quais), 'pct': pct(sum(conta[s] for s in quais) / total) if total else ''}
+              for k, rot, _ic, quais in GRUPOS_RESUMO]
+    grupos.sort(key=lambda g: ('instalado', 'andamento', 'problema', 'cancelado').index(g['k']))
+    maior = max(conta.values(), default=0) or 1
+    abertas = next(quais for k, _r, _i, quais in GRUPOS_RESUMO if k == 'andamento')
+
+    # Uma loja só: quem vendeu; várias: as lojas; um consultor: nada. Os links abrem o acompanhamento no mesmo recorte.
+    pdvs = {p for _s, p, _v in vendas}
+    campo = 0 if rec.cn else 2 if len(pdvs) == 1 else 1
+    url, fixo = reverse('acompanhamento_fibras:kanban'), {}
+    if rec.cn and rec.cn != user.pk and vendas:
+        fixo = {'vendedor': vendas[0][2]}
+    elif campo == 2 and pdvs != {''}:
+        fixo = {'loja': next(iter(pdvs))}
+
+    def abre(**mais):
+        q = urlencode({**fixo, **{k: v for k, v in mais.items() if v}})
+        return f'{url}?{q}' if q else url
+    por = defaultdict(Counter)
+    for v in vendas if campo else []:
+        por[v[campo] or '—'][v[0]] += 1
+    linhas = [{'nome': nome_de_gente(nome), 'n': c.total(), 'inst': c['instalado'], 'aberto': sum(c[s] for s in abertas),
+               'url': abre(**{'loja' if campo == 1 else 'vendedor': '' if nome == '—' else nome})}
+              for nome, c in sorted(por.items(), key=lambda x: (-x[1].total(), x[0]))[:LINHAS]]
+    dias = []
+    marcadas = Counter(minhas.filter(data_agendamento__in=[ctx.hoje, ctx.hoje + timedelta(days=1)]).order_by().values_list('data_agendamento', 'status'))
+    for rot, dia in (('hoje', ctx.hoje), ('amanhã', ctx.hoje + timedelta(days=1))):
+        do_dia = {s: n for (d, s), n in marcadas.items() if d == dia}
+        dias.append({'rot': rot, 'dia': dia, 'url': abre(agenda=dia.isoformat()), 'n': sum(do_dia.values()), 'feitas': do_dia.get('instalado', 0),
+                     'faltam': sum(n for s, n in do_dia.items() if s not in ('instalado', 'cancelado'))})
+    return {'total': total, 'de': de, 'ate': min(ate, ctx.hoje) if ate else ctx.hoje, 'grupos': grupos, 'nivel': 'cn' if campo == 2 else 'loja', 'linhas': linhas, 'dias': dias,
+            'situacoes': [{'k': k, 'rot': rot, 'n': conta[k], 'larg': round(conta[k] / maior * 100), 'url': abre(status=k)} for k, rot in Fibra.STATUS_CHOICES if conta[k]],
+            'url': abre()}
 
 
 def _ofertas(hoje):
@@ -199,14 +257,14 @@ def _comunicados(user):
 # ---------------------------------------------------------------------------
 # O quadro e os quatro ao lado
 # ---------------------------------------------------------------------------
-def montar(user, ctx, papel, escolha, bsc, cartoes, cartao_comissao, escondidos, seguro):
-    """As visões na ordem do pedido. ``bsc(nivel)`` e ``cartoes()`` são os da abertura: cada conta é feita uma vez."""
+def montar(user, ctx, papel, escolha, bsc, cartao_comissao, escondidos, seguro):
+    """As visões na ordem do pedido. ``bsc(nivel)`` é o da abertura: cada conta é feita uma vez."""
     fazer = {
         'bsc_pdv': lambda: bsc('loja'), 'bsc_coord': lambda: bsc('coordenacao'), 'bsc_cn': lambda: bsc('cn'),
         'ofertas': lambda: _ofertas(ctx.hoje), 'comunicados': lambda: _comunicados(user), 'ranking': lambda: _ranking(user, ctx, papel),
         'comissao': lambda: _comissao(user, ctx, papel, cartao_comissao) if cartao_comissao else None,
         'evolutivo': lambda: _evolutivo(user, ctx, escolha), 'crescimento': lambda: crescimento(ctx),
-        'fibra': lambda: _fibra(ctx, cartoes()['fixa']),
+        'fibra': lambda: _fibra(user, ctx),
     }
     saida = []
     for k, nome, ic, bloco in VISOES:
@@ -224,9 +282,12 @@ def quadros(ctx, bsc):
     d = bsc(nivel or 'loja')
     bloco, nome = BLOCO_BSC[nivel or 'loja']
     lider = d['linhas'][0]['nome'] if not nivel and d['linhas'] else ''
+    # Três linhas do ranking no cartão: quem está logo acima e logo abaixo ou, na rede, os três primeiros.
+    meu = next((i for i, x in enumerate(d['linhas']) if x['eu']), 0)
+    perto = d['linhas'][max(0, min(meu - 1, len(d['linhas']) - 3)):][:3]
     mes = somar(ctx.fs_mes)
     linhas = [{'p': p, 'rot': rot, 'valor': mes[p]['valor'] if p in mes else 0} for p, rot in PILARES]
     maior = max((x['valor'] for x in linhas), default=0) or 1
-    return {'bsc': {'pos': 1 if lider else d.get('pos', 0), 'bloco': bloco, 'nome': nome, 'sub': f'{lider} lidera o {nome}' if lider else nome},
+    return {'bsc': {'pos': 1 if lider else d.get('pos', 0), 'bloco': bloco, 'nome': nome, 'sub': f'{lider} lidera o {nome}' if lider else nome, 'perto': perto},
             'pilares': [{**x, 'larg': round(max(0, x['valor']) / maior * 100)} for x in linhas], 'total': sum(f['valor'] for f in ctx.fs_mes),
             'crescimento': crescimento(ctx)}

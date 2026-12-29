@@ -222,7 +222,10 @@ t('produtos: só a Ana, 1.600 hoje', [(x['id'], x['valor']) for x in r['produtos
 t('venda antiga não entra no dia', 'R$ 9.000,00' not in b_ana)
 t('a linha da pessoa vem marcada', [x['eu'] for x in r['servicos']['linhas']] == [False, True] and 'vdx-eu' in b_ana)
 t('posição na loja', (r['servicos']['pos_loja'], r['servicos']['de_loja']) == (1, 1), r['servicos'])
-t('valor só o próprio: o do colega não sai em lugar nenhum da tela', 'R$ 50,00' in b_ana and 'R$ 70,00' not in h_ana)
+# 29/12/2026: "permitindo mostrar os valores dos outros (somente nessa visão)" — o Ranking de Vendas do quadro principal.
+i_ = h_ana.index('id="vdv-ranking"')
+vis, resto = h_ana[i_:h_ana.index('</article>', i_)], h_ana[:i_] + h_ana[h_ana.index('</article>', i_):]
+t('o valor do colega só sai na visão Ranking de vendas', 'R$ 50,00' in b_ana and 'R$ 70,00' in vis and 'R$ 70,00' not in resto)
 t('quem não vendeu é avisado e vê o ranking', 'Você ainda não entrou' in bloco(corpo(bia), 'ranking_dia') and 'Caio' in bloco(corpo(bia), 'ranking_dia') and 'R$ 50,00' not in bloco(corpo(bia), 'ranking_dia'))
 muitos = [gente(f'x{i}', f'Xis{i}', sector=b) for i in range(8)]
 for i, u in enumerate(muitos):

@@ -751,11 +751,20 @@ VAZIO = {'valor': 0.0, 'qtd': 0.0, 'n': 0, 'vendas': frozenset()}
 # ---------------------------------------------------------------------------
 # o pilar em SQL: o filtro de pilar da busca de vendas
 # ---------------------------------------------------------------------------
+GRUPOS_DE_PILAR = {'servicos': ('Todos os serviços', SERVICOS), 'produtos': ('Todos os produtos', PRODUTOS)}
+
+
 def vendas_do_pilar(pilar):
-    """Filtro (``Q`` de ``Venda``) das vendas com algum item no pilar. É a mesma regra de ``_servico`` e ``_produto``, em SQL."""
+    """Filtro (``Q`` de ``Venda``) das vendas com algum item no pilar (ou num dos ``GRUPOS_DE_PILAR``). É a mesma regra de
+    ``_servico`` e ``_produto``, em SQL."""
     from django.db.models import Q
 
     from .models import VendaProduto, VendaServico
+    if pilar in GRUPOS_DE_PILAR:
+        q = Q()
+        for p in GRUPOS_DE_PILAR[pilar][1]:
+            q |= vendas_do_pilar(p)
+        return q
     if pilar in PRODUTOS:
         chip = (Q(categoria__iexact='SimCard') | Q(nome_produto__icontains='SIMCARD') | Q(nome_produto__icontains='SIM CARD')
                 | Q(nome_produto__icontains='CHIP')) & ~Q(pilar='Eletrônicos')

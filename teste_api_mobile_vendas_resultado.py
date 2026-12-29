@@ -35,6 +35,14 @@ if 'testserver' not in settings.ALLOWED_HOSTS:
 from communications.models import CommunicationGroup  # noqa: E402
 from quadro_hc.models import Carteira  # noqa: E402
 from users.models import Sector  # noqa: E402
+from vendas import sniper  # noqa: E402
+
+
+def _sem_mysql():
+    raise sniper.SniperIndisponivel('teste')
+
+
+sniper.conectar = _sem_mysql   # o BSC Sniper lê o MySQL de produção; aqui ele fica fora do ar (teste_vendas_sniper.py testa a visão)
 from vendas import painel as pn, parciais as pc  # noqa: E402
 from vendas.models import (AcessoVendas, ConfiguracaoVendas, ItemPreco, LiberacaoLojas, PagamentoVenda, Plano,  # noqa: E402
                            RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico, VerificacaoD1)

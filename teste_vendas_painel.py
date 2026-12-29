@@ -65,6 +65,14 @@ from django.utils import timezone  # noqa: E402
 
 from gestao_metas.models import Competencia, LojaMeta, MetaConsultor, MetaLoja  # noqa: E402
 from users.models import Sector  # noqa: E402
+from vendas import sniper  # noqa: E402
+
+
+def _sem_mysql():
+    raise sniper.SniperIndisponivel('teste')
+
+
+sniper.conectar = _sem_mysql   # o BSC Sniper lê o MySQL de produção; aqui ele fica fora do ar (teste_vendas_sniper.py testa a visão)
 from vendas import indicadores as ind  # noqa: E402
 from vendas import painel as pn  # noqa: E402
 from vendas import parciais as pc  # noqa: E402

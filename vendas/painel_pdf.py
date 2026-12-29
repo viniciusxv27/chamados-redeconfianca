@@ -309,7 +309,8 @@ def _blocos(blocos):
                 + [Spacer(1, 5)]
             continue
         if t == 'tabela':
-            corpo = [_tabela(b['cols'], b['linhas'], b['total'])] if b['linhas'] else [_p(b['vazio'], 8, cor=MUT)]
+            linhas = [l for l in b['linhas'] if not l.get('so_tela')]      # o detalhe que só cabe abrindo na tela
+            corpo = [_tabela(b['cols'], linhas, b['total'])] if linhas else [_p(b['vazio'], 8, cor=MUT)]
             saida += [CondPageBreak(80)] + _titulo(b) + corpo + [Spacer(1, 10)]
             continue
         saida += DESENHO[t](b) + [Spacer(1, 10)]

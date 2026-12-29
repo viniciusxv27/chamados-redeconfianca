@@ -38,7 +38,6 @@ AJUDA_PARCIAIS = {
     'meta-dia': 'A meta de hoje, o que já foi vendido e o que falta.',
     'regressiva': 'O que falta para a meta do mês: meta do mês menos o real até a data.',
     'ranking': 'Quem está vendendo mais no período, por loja e por consultor.',
-    'ppl': 'Acompanhamento do PPL (aparece quando a planilha for carregada).',
     'campeonato': 'Cada pilar que a loja bateu a meta do dia vira um gol ⚽.',
     'metas': 'A meta do mês, o realizado e o que falta em cada pilar.',
     'vendedor': 'O resultado de cada vendedor, com o detalhe ao clicar.',
@@ -129,7 +128,8 @@ def painel(request, pagina='home'):
     de, ate = _periodo(request, hoje)
     if ate:
         ref = ate
-    if pagina not in pn.COM_PERIODO:   # a página tem o próprio tempo: vale só a data do fim
+    com_periodo = pagina in pn.COM_PERIODO and (pagina, request.GET.get('visao', '')) not in pn.SEM_PERIODO
+    if not com_periodo:   # a página tem o próprio tempo: vale só a data do fim
         de = None
     L = lojas()
     # 17/12/2026: o recorte é o do cargo de quem olha (painel_acesso); coordenação, loja e CN da URL só dentro dele.
@@ -201,9 +201,9 @@ def painel(request, pagina='home'):
     inicio = SimpleLazyObject(lambda: pn.inicio_tela(ctx, blocos, link)) if pagina == 'home' else None   # só a tela usa
     base_q = {k: params[k] for k in ('data', 'de', 'ate', 'coord', 'loja', 'cn', 'abas') if params.get(k)}
     return _responder(request, 'vendas/painel.html', 'vendas/painel/_conteudo.html', {
-        'inicio': inicio, 'abas_cn': abas_cn, 'de': de, 'com_periodo': pagina in pn.COM_PERIODO,
+        'inicio': inicio, 'abas_cn': abas_cn, 'de': de, 'com_periodo': com_periodo,
         'quando': f'{de:%d/%m/%Y} a {ref:%d/%m/%Y}' if de else '',
-        'descricao': (pn.DESCRICAO.get(pagina) if pagina != 'home'
+        'descricao': (pn.DESCRICAO_DA_VISAO.get((pagina, visao)) or pn.DESCRICAO.get(pagina) if pagina != 'home'
                       else 'O resumo do mês num olhar só. Clique numa página abaixo para ver o detalhe.'),
         'aba': 'painel', 'pagina': pagina, 'pagina_ic': pn.PAGINAS.get(pagina, ('', ''))[1], 'titulo': pn.PAGINAS.get(pagina, ('Painel Diário', ''))[0] if pagina != 'home' else 'Painel Diário',
         'secoes': secoes, 'blocos': blocos, 'papel': papel, 'base_rotulo': _base.rotulo(), 'extras': extras, 'ref': ref, 'hoje': hoje,

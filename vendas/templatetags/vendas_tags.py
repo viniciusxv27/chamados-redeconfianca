@@ -117,7 +117,7 @@ def _celula(c, html, primeira=False, linha=None, aberta=False):
     linha = linha or {}
     if primeira and linha.get('abre'):
         miolo = (f'<button type="button" class="pn-abre" data-abre="{html(linha["abre"])}" aria-expanded="{"true" if aberta else "false"}" '
-                 f'title="Ver os CNs desta loja">{texto}</button>')
+                 f'title="{html(linha.get("abre_tit", "Ver os CNs desta loja"))}">{texto}</button>')
     elif primeira and linha.get('href'):
         miolo = f'<a href="{html(linha["href"])}">{texto}</a>'
     elif linha and c.get('img'):
@@ -145,7 +145,7 @@ def _celula(c, html, primeira=False, linha=None, aberta=False):
         miolo = texto
     if linha.get('det') and 'nome' in classes.split():
         miolo = (f'<button type="button" class="pn-abre pn-abre-det" data-abre-det="{html(linha["det_id"])}" aria-expanded="false" '
-                 f'title="Ver a meta e o realizado de cada pilar">{miolo}</button>')
+                 f'title="{html(linha.get("det_tit", "Ver a meta e o realizado de cada pilar"))}">{miolo}</button>')
     elif linha.get('contestar') and 'chamado' in c:
         if c['chamado']:
             miolo = f'<a href="/tickets/{c["chamado"]}/" data-pagina="1" target="_blank" rel="noopener">{texto}</a>'

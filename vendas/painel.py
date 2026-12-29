@@ -467,14 +467,15 @@ def _kpis_projecao(ctx):
     return kpis(itens, 'O resultado do período' if ctx.de else 'Como o mês deve fechar, no ritmo de hoje')
 
 
-SEM_ROTA = ('A nota do Sniper vem da rota: quanto a loja vendeu no dia da visita (impacto, 70%) e quantas visitas foram feitas '
-            '(aderência, 30%). O portal ainda não registra essas visitas, então não há nota nem ranking para mostrar aqui.')
+# 29/12/2026: as rotas passaram a ser lidas do sniper_management (vendas/sniper.py); a nota e as visitas ficam numa página só.
+ONDE_SNIPER = ('O Sniper não tem meta de venda: ele é medido pelo que muda na loja no dia da visita. A nota, o ranking e o resultado de cada '
+               'visita estão na página BSC, em "BSC Sniper".')
 
 
 def p_resultados(ctx, visao):
     visao = visao or 'cn'
     if visao == 'sniper':
-        return [aviso('Resultados por Sniper', SEM_ROTA, 'fa-user-ninja')]
+        return [aviso('Resultados por Sniper', ONDE_SNIPER, 'fa-user-ninja')]
     if visao == 'fechamento':
         return p_fechamento(ctx)
     # 21/12/2026: os 7 pilares juntos (sem separar serviços e produtos), TV e Banda Larga no "Ver detalhes" da Fixa,
@@ -813,11 +814,8 @@ def _podio_bsc(ctx, nivel, rk):
 def p_bsc(ctx, visao):
     visao = visao or 'cn'
     if visao == 'sniper':
-        equipe = ind.snipers()
-        return [{'tipo': 'equipe', 'titulo': 'Nossos Snipers', 'app': [], 'itens': [
-            {'nome': s['nome'], 'sub': f'Coordenação: {s["coord"]}' if s['coord'] else '', 'foto': s['foto'],
-             'ini': iniciais(s['nome'])} for s in equipe]},
-            aviso('Pódio e ranking do Sniper', SEM_ROTA, 'fa-route')]
+        from .painel_sniper import blocos
+        return blocos(ctx)
     nivel = {'cn': 'cn', 'loja': 'loja', 'coordenacao': 'coordenacao'}[visao]
     rk = ranking_bsc(ctx, nivel)
     classe = ctx.p.get('classe', '')
@@ -1938,6 +1936,9 @@ FILTROS = {
 # Páginas que aceitam o filtro "De – até" (22/12/2026). As outras têm o próprio tempo: mês a mês, a semana, o D-1 da reunião.
 COM_PERIODO = {'home', 'resultados', 'produtividade', 'bsc', 'zerados', 'conferencia', 'consultar', 'attach', 'detalhado',
                'detalhado-fixas'}
+# A visão que foge à regra da página: o Sniper é sempre o mês corrente até o D-1, e tem a descrição dela.
+SEM_PERIODO = {('bsc', 'sniper')}
+DESCRICAO_DA_VISAO = {('bsc', 'sniper'): 'O que muda na loja no dia da visita e quantos dias de rota foram feitos. Sempre o mês corrente, até o último dia com venda.'}
 _NO_PERIODO = [(re.compile(r'\bmês\b(?! anterior)'), 'período'), (re.compile(r' até a data\b'), ' no período')]
 
 

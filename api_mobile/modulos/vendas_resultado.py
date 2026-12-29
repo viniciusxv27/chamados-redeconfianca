@@ -146,6 +146,8 @@ def blocos_json(request, blocos):
         if tipo == 'tabela':
             linhas = []
             for l in b['linhas']:
+                if l.get('so_tela'):
+                    continue
                 x = {'cels': l['cels'], 'cls': l.get('cls', '')}
                 if l.get('pai'):   # CN dentro da loja (Detalhado): no app a lista vem aberta, com o travessão na frente
                     x['cels'] = [{**l['cels'][0], 'v': f'– {l["cels"][0]["v"]}'}] + l['cels'][1:]

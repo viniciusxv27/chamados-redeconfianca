@@ -157,7 +157,11 @@ t('coordenador vê a carteira com 2 lojas', 'Resultado da minha carteira' in htm
 t('SUPERADMIN vê a rede', 'Resultado da rede' in html[adm.pk])
 t('os 7 cartões de pilar, como no painel', all(h.count('class="vdi-pilar"') == 7 for h in html.values()), [h.count('class="vdi-pilar"') for h in html.values()])
 t('o valor do CN está no cartão dele', 'R$ 161' in html[ana.pk] and 'R$ 600' in html[ana.pk])
-t('CN não vê número da loja nem de colega', 'R$ 333' not in html[ana.pk] and 'R$ 222' not in html[ana.pk])
+# 29/12/2026: o valor dos outros aparece somente na visão Ranking de vendas do quadro principal.
+h_ = html[ana.pk]
+i_ = h_.index('id="vdv-ranking"')
+fora = h_[:i_] + h_[h_.index('</article>', i_):]
+t('CN não vê número da loja nem de colega fora do Ranking de vendas', 'R$ 333' not in fora and 'R$ 222' not in fora)
 t('botão leva ao detalhado', all('/vendas/resultado/' in h for h in html.values()))
 painel = cli(adm).get('/vendas/painel/resultados/').content.decode()
 import re  # noqa: E402

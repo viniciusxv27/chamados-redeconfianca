@@ -36,7 +36,7 @@ from .permissions import (e_de_loja, exige, is_superadmin, lojas_da_equipe, pode
                           vendedores_da_equipe)
 from .clientes import buscar_historico
 from .importacao import registrar_importacao
-from .indicadores import PILARES, vendas_do_pilar
+from .indicadores import GRUPOS_DE_PILAR, PILARES, vendas_do_pilar
 from .services import importar_tabela_precos
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ def _filtrar_vendas(request):
     item = request.GET.get('item', '').strip()[:255]
     delta = '1' if request.GET.get('delta', '').strip() == '1' else ''
     pilar = request.GET.get('pilar', '').strip()
-    pilar = pilar if pilar in dict(PILARES) else ''
+    pilar = pilar if pilar in dict(PILARES) or pilar in GRUPOS_DE_PILAR else ''
     # 29/12/2026: "Abaixo na hierarquia" do gerente e do coordenador; fora da equipe dele não vale nada.
     da_equipe = escolher_equipe(request.user, request.GET.get('equipe', '').strip())
 
@@ -185,7 +185,7 @@ def dashboard(request):
         'vendedores': User.objects.filter(is_active=True).order_by('first_name', 'last_name'),
         'comprovante_choices': Venda.COMPROVANTE_CHOICES,
         'tipos_servico': VendaServico.TIPOS,
-        'pilares': PILARES,
+        'pilares': [(k, rot) for k, (rot, _ps) in GRUPOS_DE_PILAR.items()] + PILARES,
         'hoje': timezone.localdate(),
         'aba': 'vendas',
         'tem_filtro': tem_filtro,

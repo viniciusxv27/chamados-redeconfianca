@@ -218,3 +218,8 @@ html.dark .bsc-foto { background:rgba(139,92,246,.3); color:#e4d4ff; } html.dark
 @media (max-width:640px) { .bi .bi-topo-tit { flex-basis:200px; } .bi .pn-svg-rola { overflow-x:auto; } .bi .pn-svg-rola .pn-svg { min-width:600px; } .bi .pn-kpis .pn-kpi:last-child:nth-child(odd):not(:first-child) { grid-column:1 / -1; } }
 @media print { .pn.bi:not(.pn-foco-camada) { background:#fff; } }
 @media (prefers-reduced-motion:reduce) { .bi *, .bi *::before { animation:none !important; transition:none !important; } }
+
+/* BSC Sniper (29/12/2026): as visitas do dia têm muita coluna; o feedback ganha espaço e a comparação quebra em duas linhas */
+.snp-dia td.fala { min-width:230px; max-width:320px; font-size:11.5px; line-height:1.45; color:var(--mut); } .snp-dia td.num { white-space:normal; padding-inline:5px; } .snp-dia td.num .pn-l2 { display:block; white-space:normal; max-width:84px; margin-inline:auto; } .snp-dia .pn-l1 { font-weight:700; } .snp-dia .pn-l2 { font-size:10.5px; line-height:1.35; }
+.bsc-sniper td.num:not(.forte) { font-weight:600; }
+@media (max-width:640px) { .snp-dia td.fala { min-width:200px; } .bsc-sniper .bsc-quem small { max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } }

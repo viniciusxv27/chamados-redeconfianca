@@ -37,7 +37,8 @@
 {% endif %}
 {% endblock %}
 
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/inicio.css' %}?v=2"><script src="{% static 'vendas/inicio.js' %}?v=2" defer></script>
+{% block vd_largura %}vd-larga{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/inicio.css' %}?v=3"><script src="{% static 'vendas/inicio.js' %}?v=3" defer></script>
 {% endblock %}
 
 {% block vd_conteudo %}
@@ -65,7 +66,8 @@ links com data-gaveta abrem na lateral as vendas que formam o número. A regra e
         {% if q %}
         {% if q.bsc.bloco in a.ids %}<a class="vd-card vd-card-hover vdx-kpi" id="vdPosicao" style="--c:#B45309;--c-cl:#FEF3C7" href="#vdi-{{ q.bsc.bloco }}" data-ir-bloco>{% else %}<button type="button" class="vd-card vd-card-hover vdx-kpi" id="vdPosicao" style="--c:#B45309;--c-cl:#FEF3C7" data-vdv-abre="{{ q.bsc.bloco }}">{% endif %}
             <i class="fas fa-arrow-down vdx-kpi-vai" aria-hidden="true"></i><span class="vdx-kpi-ic"><i class="fas fa-medal" aria-hidden="true"></i></span>
-            <span class="vdx-kpi-rot">Posição no BSC</span><span class="vdx-kpi-pos tabular">{% if q.bsc.pos %}{{ q.bsc.pos }}º{% else %}—{% endif %}</span><span class="vdx-kpi-sub">{{ q.bsc.sub }}</span>
+            <span class="vdx-kpi-rot">Posição no BSC</span><span class="vdx-kpi-pos tabular">{% if q.bsc.pos %}{{ q.bsc.pos }}º{% else %}—{% endif %}</span><span class="vdx-kpi-sub vdx-kpi-sub1">{{ q.bsc.sub }}</span>
+            {% if q.bsc.perto|length > 1 %}<span class="vdx-mini">{% for l in q.bsc.perto %}<span{% if l.eu %} class="eu"{% endif %}><i>{{ l.pos }}º</i><span>{{ l.nome }}</span><b>{{ l.pont }}</b></span>{% endfor %}</span>{% endif %}
         {% if q.bsc.bloco in a.ids %}</a>{% else %}</button>{% endif %}
         <a class="vd-card vd-card-hover vdx-kpi vdx-kpi-lin" id="vdPilares" style="--c:#7C3AED;--c-cl:#F1EAFE" href="{% url 'vendas:resultado' %}">
             <span class="vdx-kpi-rot">Receita por pilar <b title="{{ q.total|brl }}">{{ q.total|brl_curto }}</b></span>
@@ -74,13 +76,16 @@ links com data-gaveta abrem na lateral as vendas que formam o número. A regra e
         {% if a.comissao %}{% with c=a.comissao %}
         <a class="vd-card vd-card-hover vdx-kpi" id="vdComissao" style="--c:#0369A1;--c-cl:#E0F2FE" href="{{ c.url }}" data-gaveta data-gaveta-quadro data-gaveta-titulo="Simulador de comissionamento">
             <i class="fas fa-arrow-up-right-from-square vdx-kpi-vai" aria-hidden="true"></i><span class="vdx-kpi-ic"><i class="fas fa-coins"></i></span>
-            <span class="vdx-kpi-rot">{{ c.rot }}</span><span class="vdx-kpi-val tabular" title="{{ c.valor }}">{{ c.valor }}</span><span class="vdx-kpi-sub">{{ c.sub }}</span></a>
+            <span class="vdx-kpi-rot">{{ c.rot }}</span><span class="vdx-kpi-val tabular" title="{{ c.valor }}">{{ c.valor }}</span><span class="vdx-kpi-sub vdx-kpi-sub1">{{ c.sub }}</span>
+            {% if a.comissao_abre.linhas %}<span class="vdx-mini">{% for l in a.comissao_abre.linhas|slice:":3" %}<span>{% if a.comissao_abre.por != 'por pilar' %}<i>{{ forloop.counter }}º</i>{% endif %}<span>{{ l.nome }}</span><b>{{ l.val }}</b></span>{% endfor %}</span>{% endif %}</a>
         {% endwith %}{% endif %}
         {% if q %}{% with g=q.crescimento %}
         <button type="button" class="vd-card vd-card-hover vdx-kpi vdx-kpi-lin" id="vdCrescimento" style="--c:#047857;--c-cl:#D1FAE5" data-vdv-abre="crescimento">
             <span class="vdx-kpi-rot">Crescimento da receita</span>
-            <span class="vdx-cresce"><b class="tabular {% if g.mxm.sobe %}ok{% elif g.mxm.cai %}ruim{% endif %}">{{ g.mxm.txt }}</b><span>mês contra mês<small>{{ g.mxm.antes }} de {{ g.de_mes }}</small></span></span>
-            <span class="vdx-cresce"><b class="tabular {% if g.axa.sobe %}ok{% elif g.axa.cai %}ruim{% endif %}">{{ g.axa.txt }}</b><span>ano contra ano<small>{{ g.axa.antes }} de {{ g.de_ano }}</small></span></span></button>
+            {% for p in g.partes %}<span class="vdx-cresce" id="vdCresce-{{ p.k }}"><span class="vdx-cresce-rot"><i class="{{ p.k|first }}" aria-hidden="true"></i>{{ p.rot }}<em>{{ p.real }}</em></span>
+                <span class="vdx-cresce-num" title="{{ p.mxm.antes }} de {{ g.de_mes }}"><b class="tabular {% if p.mxm.sobe %}ok{% elif p.mxm.cai %}ruim{% endif %}">{{ p.mxm.txt }}</b>mês contra mês</span>
+                <span class="vdx-cresce-num" title="{{ p.axa.antes }} de {{ g.de_ano }}"><b class="tabular {% if p.axa.sobe %}ok{% elif p.axa.cai %}ruim{% endif %}">{{ p.axa.txt }}</b>ano contra ano</span></span>{% endfor %}
+            <span class="vdx-kpi-sub">contra os mesmos dias, até {{ a.hoje|date:"d/m" }}</span></button>
         {% endwith %}{% endif %}
     </div>
 </section>

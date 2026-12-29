@@ -11,7 +11,7 @@ from functools import cached_property
 from . import indicadores as ind
 from .indicadores import EM_QTD, PRODUTOS, ROTULO, SERVICOS, VAZIO, lojas, pessoas, real_de, somar
 from .painel import TODOS, Ctx, sequencia_zerada
-from .painel_ui import C, P, V, aviso, brl, donuts, grade, kpis, num, tabela, val
+from .painel_ui import C, P, V, brl, donuts, grade, kpis, num, tabela, val
 
 PAGINAS = [('indicadores', 'Resultados e Indicadores', 'fa-chart-column'), ('metas', 'Metas', 'fa-bullseye'),
            ('vendedor', 'Parcial por Vendedor', 'fa-user'), ('coordenador', 'Parcial por Coordenador', 'fa-sitemap'),
@@ -22,7 +22,7 @@ SUB_PAGINA = {'indicadores': 'Desempenho do dia por pilar', 'metas': 'Acumulado 
 # 22/12/2026: Microindicadores, BSC D0 e Dias Zerados saíram a pedido (o BSC do mês segue no Painel Diário).
 # 28/12/2026: a Meta Dia voltou, igual à do painel externo, e ganhou a Regressiva (meta do mês − real até a data).
 ABAS = [('resultados', 'Resultados'), ('banda-larga', 'Banda Larga'), ('meta-dia', 'Meta Dia'), ('regressiva', 'Regressiva'),
-        ('ranking', 'Ranking'), ('ppl', 'PPL'), ('campeonato', 'Campeonato')]
+        ('ranking', 'Ranking'), ('campeonato', 'Campeonato')]
 ABAS_META = ('meta-dia', 'regressiva')
 VER_META = [('consolidado', 'Consolidado'), ('loja', 'Por loja'), ('cn', 'Por CN')]
 DETALHE = {  # o que abre embaixo de cada pilar no detalhe do vendedor/loja
@@ -281,11 +281,6 @@ def a_ranking(ctx):
                                                                                    ('Vendas', 'num')], linhas)]
 
 
-def a_ppl(_ctx):
-    return [aviso('PPL', 'Nenhuma planilha de PPL foi carregada no portal. Quando houver, o acompanhamento aparece aqui.',
-                  'fa-file-excel')]
-
-
 def a_campeonato(ctx):
     linhas, detalhe = [], []
     for l in ctx.chaves:
@@ -402,7 +397,7 @@ def a_regressiva(ctx):
     return a_meta(ctx, regressiva=True)
 
 
-ABA_FN = {'resultados': a_resultados, 'banda-larga': a_banda_larga, 'meta-dia': a_meta, 'regressiva': a_regressiva, 'ranking': a_ranking, 'ppl': a_ppl, 'campeonato': a_campeonato}
+ABA_FN = {'resultados': a_resultados, 'banda-larga': a_banda_larga, 'meta-dia': a_meta, 'regressiva': a_regressiva, 'ranking': a_ranking, 'campeonato': a_campeonato}
 
 
 # =============================================================================================

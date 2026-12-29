@@ -333,10 +333,6 @@ def regressiva(ctx):
     return meta(ctx, regressiva=True)
 
 
-def ppl(_ctx):
-    return {'modelo': 'ppl'}
-
-
 def vendedor(ctx):
     uid = ctx.p.get('id', '')
     if uid.isdigit() and int(uid) in set(ctx.cn_ids) | {f['vend'] for f in ctx.fs_mes}:
@@ -415,7 +411,7 @@ def gerentes(ctx):
             'chamada': 'Selecione uma loja para acompanhar os pilares em tempo real.', 'vazio': 'Nenhuma loja neste escopo.'}
 
 
-ABAS = {'resultados': resultados, 'banda-larga': banda_larga, 'meta-dia': meta, 'regressiva': regressiva, 'ranking': ranking, 'ppl': ppl, 'campeonato': campeonato}
+ABAS = {'resultados': resultados, 'banda-larga': banda_larga, 'meta-dia': meta, 'regressiva': regressiva, 'ranking': ranking, 'campeonato': campeonato}
 PAGINAS = {'metas': metas, 'vendedor': vendedor, 'coordenador': coordenador, 'gerentes': gerentes}
 
 

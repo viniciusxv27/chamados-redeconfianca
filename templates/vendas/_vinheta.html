@@ -1,7 +1,7 @@
 {% load vendas_tags l10n %}
 {% comment %}
-O quadro principal de /vendas/ (vendas/vinheta.py): as visões passam sozinhas e, embaixo, o nome de cada uma. Clicar num nome trava
-naquela visão; clicar de novo solta. A troca está em static/vendas/inicio.js. ``a``: a abertura; ``ini``: o começo dos links da lista.
+O quadro principal de /vendas/ (vendas/vinheta.py): as visões passam sozinhas e, embaixo, o nome de cada uma. Clicar num nome, ou
+em qualquer ponto da visão, trava nela; "Voltar a passar" solta. A troca está em static/vendas/inicio.js. ``a``: a abertura; ``ini``: o começo dos links da lista.
 {% endcomment %}
 {% with a=abertura %}
 <section class="vdx-heroi vdv" id="vdVinheta" aria-roledescription="carrossel" aria-label="Quadro principal">
@@ -11,13 +11,13 @@ naquela visão; clicar de novo solta. A troca está em static/vendas/inicio.js. 
         <header class="vdv-cab"><span class="vdv-ic"><i class="fas {{ v.ic }}" aria-hidden="true"></i></span>
             <div><h2>{{ v.nome }}</h2><p>{% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}{% if v.d.pos %}{{ v.d.pos }}º de {{ v.d.de }} na rede{% elif v.d.varias %}as suas entre as {{ v.d.de }} da rede{% elif v.d.linhas %}as primeiras posições do mês, de {{ v.d.de }}{% else %}pontuação do mês{% endif %}
                 {% elif v.k == 'ofertas' %}vigentes hoje no Conteúdos Vivo{% elif v.k == 'comunicados' %}os últimos no ar para você
-                {% elif v.k == 'ranking' %}{% if v.d.nivel == 'cn' %}consultores{% else %}lojas{% endif %} pela receita do mês{% if v.d.linhas %}, com a posição entre {{ v.d.de }} da rede{% endif %}
+                {% elif v.k == 'ranking' %}{% if v.d.nivel == 'cn' %}consultores{% else %}lojas{% endif %} pela receita do mês{% if v.d.primeiros and v.d.linhas %}: os {{ v.d.primeiros }} primeiros de {{ v.d.de }} e você{% elif v.d.linhas %}, com a posição entre {{ v.d.de }} da rede{% endif %}
                 {% elif v.k == 'comissao' %}{{ v.d.c.rot }}{% elif v.k == 'evolutivo' %}receita de cada dia, últimos 30 dias
-                {% elif v.k == 'crescimento' %}receita de {{ a.inicio_mes|date:"d/m" }} a {{ a.hoje|date:"d/m" }} contra os mesmos dias{% elif v.k == 'fibra' %}altas do mês{% endif %}</p></div>
+                {% elif v.k == 'crescimento' %}receita de {{ a.inicio_mes|date:"d/m" }} a {{ a.hoje|date:"d/m" }} contra os mesmos dias{% elif v.k == 'fibra' %}acompanhamento das fibras vendidas de {{ v.d.de|date:"d/m" }} a {{ v.d.ate|date:"d/m" }}{% endif %}</p></div>
             {% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}{% if vd_pode.painel_ver %}<a class="vdv-mais" href="{% url 'vendas:painel_pagina' 'bsc' %}?visao={{ v.d.nivel }}">Ver tudo<i class="fas fa-arrow-right" aria-hidden="true"></i></a>{% endif %}
             {% elif v.k == 'comunicados' %}<a class="vdv-mais" href="{{ v.d.url }}">Ver todos<i class="fas fa-arrow-right" aria-hidden="true"></i></a>
             {% elif v.k == 'comissao' %}<a class="vdv-mais" href="{{ v.d.c.url }}" data-gaveta data-gaveta-quadro data-gaveta-titulo="Simulador de comissionamento">Abrir o Simulador<i class="fas fa-arrow-right" aria-hidden="true"></i></a>
-            {% elif v.k == 'fibra' and vd_pode.painel_ver %}<a class="vdv-mais" href="{% url 'vendas:painel_pagina' 'detalhado-fixas' %}">Ver tudo<i class="fas fa-arrow-right" aria-hidden="true"></i></a>{% endif %}
+            {% elif v.k == 'fibra' %}<a class="vdv-mais" href="{{ v.d.url }}">Abrir o acompanhamento<i class="fas fa-arrow-right" aria-hidden="true"></i></a>{% endif %}
         </header>
 
         {% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}
@@ -30,11 +30,12 @@ naquela visão; clicar de novo solta. A troca está em static/vendas/inicio.js. 
         </ol>
 
         {% elif v.k == 'ranking' %}
-        <ol class="vdv-lista">
-            {% for l in v.d.linhas %}<li{% if l.eu %} class="eu"{% endif %}><span class="vdx-pos p{{ l.pos }}">{{ l.pos }}</span>
+        <ol class="vdv-lista vdv-rank">
+            {% for l in v.d.linhas %}<li class="{% if l.eu %}eu{% endif %}{% if v.d.primeiros and forloop.counter > v.d.primeiros %} fora{% endif %}"><span class="vdx-pos p{{ l.pos }}">{{ l.pos|default:"—" }}</span>
                 <span class="vdv-foto">{% if l.foto %}<img src="{{ l.foto }}" alt="" loading="lazy">{% elif v.d.nivel == 'loja' %}<i class="fas fa-store" aria-hidden="true"></i>{% else %}{{ l.ini }}{% endif %}</span>
                 <span class="vdv-quem"><b>{{ l.nome }}{% if l.eu and a.papel == 'cn' %} (você){% endif %}</b><small>{{ l.sub }}</small></span>
-                {% if l.val %}<span class="vdv-val">{{ l.val }}</span>{% endif %}{% if l.larg %}<span class="vdv-barra" aria-hidden="true"><i style="width:{{ l.larg }}%"></i></span>{% endif %}</li>
+                <span class="vdv-parte"><small><i class="s" aria-hidden="true"></i>Serviços</small>{{ l.serv }}</span><span class="vdv-parte"><small><i class="p" aria-hidden="true"></i>Produtos</small>{{ l.prod }}</span><span class="vdv-val vdv-parte"><small>Total</small>{{ l.val }}</span>
+                <span class="vdv-barra vdv-barra2" aria-hidden="true"><i class="s" style="width:{{ l.ls|unlocalize }}%"></i><i class="p" style="width:{{ l.lp|unlocalize }}%"></i></span></li>
             {% empty %}<li class="vdv-nada">Nenhuma venda no mês ainda.</li>{% endfor %}
         </ol>
 
@@ -60,14 +61,15 @@ naquela visão; clicar de novo solta. A troca está em static/vendas/inicio.js. 
         </ol>{% endif %}
 
         {% elif v.k == 'evolutivo' %}
-        <div class="vdv-nums"><p><b title="{{ v.d.receita|brl }}">{{ v.d.receita|brl_curto }}</b>no mês, em <a href="?{{ ini }}date_from={{ a.inicio_mes|date:'Y-m-d' }}&date_to={{ a.hoje|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas do mês">{{ v.d.n_mes }} venda{{ v.d.n_mes|pluralize }}</a></p>
-            <p><b title="{{ v.d.hoje|brl }}">{{ v.d.hoje|brl_curto }}</b>hoje, em <a href="?{{ ini }}date_from={{ a.hoje|date:'Y-m-d' }}&date_to={{ a.hoje|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas de hoje">{{ v.d.n_hoje }} venda{{ v.d.n_hoje|pluralize }}</a></p>
-            <p><b title="{{ v.d.proj|brl }}">{{ v.d.proj|brl_curto }}</b>projeção do mês</p></div>
+        {% for f in v.d.filtros %}<div class="vdv-nums" data-evo-nums="{{ f.k }}"{% if f.k %} hidden{% endif %}><p><b title="{{ f.receita|brl }}">{{ f.receita|brl_curto }}</b>{% if f.k %}de {{ f.rot|lower }} {% endif %}no mês, em <a href="?{{ ini }}{% if f.k %}pilar={{ f.k }}&{% endif %}date_from={{ a.inicio_mes|date:'Y-m-d' }}&date_to={{ a.hoje|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas do mês{% if f.k %} com {{ f.rot|lower }}{% endif %}">{{ f.n_mes }} venda{{ f.n_mes|pluralize }}</a></p>
+            <p><b title="{{ f.hoje|brl }}">{{ f.hoje|brl_curto }}</b>hoje, em <a href="?{{ ini }}{% if f.k %}pilar={{ f.k }}&{% endif %}date_from={{ a.hoje|date:'Y-m-d' }}&date_to={{ a.hoje|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas de hoje{% if f.k %} com {{ f.rot|lower }}{% endif %}">{{ f.n_hoje }} venda{{ f.n_hoje|pluralize }}</a></p>
+            <p><b title="{{ f.proj|brl }}">{{ f.proj|brl_curto }}</b>projeção do mês</p></div>
+        {% endfor %}
         <div class="vdv-graf" id="vdGrafico">
-            {% for d in v.d.dias %}<a class="vdv-dia{% if forloop.last %} hoje{% endif %}" href="?{{ ini }}date_from={{ d.dia|date:'Y-m-d' }}&date_to={{ d.dia|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas de {{ d.dia|date:'d/m/Y' }}" data-dica="{{ d.dica }}" aria-label="{{ d.dica }}"><i class="p" style="height:{{ d.prod|unlocalize }}%"></i><i class="s" style="height:{{ d.serv|unlocalize }}%"></i></a>{% endfor %}
+            {% for d in v.d.dias %}<a class="vdv-dia{% if forloop.last %} hoje{% endif %}" href="?{{ ini }}date_from={{ d.dia|date:'Y-m-d' }}&date_to={{ d.dia|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas de {{ d.dia|date:'d/m/Y' }}" data-dica="{{ d.dica }}" data-dica-servicos="{{ d.dica_s }}" data-dica-produtos="{{ d.dica_p }}" data-vs="{{ d.vs|unlocalize }}" data-vp="{{ d.vp|unlocalize }}" aria-label="{{ d.dica }}"><i class="p" style="height:{{ d.prod|unlocalize }}%"></i><i class="s" style="height:{{ d.serv|unlocalize }}%"></i></a>{% endfor %}
         </div>
         <div class="vdx-eixo"><span>{{ v.d.dias.0.dia|date:"d/m" }}</span><span>{{ a.hoje|date:"d/m" }}</span></div>
-        <div class="vdv-leg"><span><i class="s"></i>Serviços</span><span><i class="p"></i>Produtos</span><span class="vdx-dica" id="vdDica">clique num dia para ver as vendas</span></div>
+        <div class="vdv-leg"><span class="vdv-filtro" role="group" aria-label="O que o gráfico mostra">{% for f in v.d.filtros %}<button type="button" data-evo="{{ f.k }}" aria-pressed="{% if f.k %}false{% else %}true{% endif %}">{% if f.k %}<i class="{{ f.k|first }}" aria-hidden="true"></i>{% else %}<i class="s" aria-hidden="true"></i><i class="p" aria-hidden="true"></i>{% endif %}{{ f.rot }}</button>{% endfor %}</span><span class="vdx-dica" id="vdDica" aria-live="polite">clique num dia para ver as vendas</span></div>
 
         {% elif v.k == 'crescimento' %}
         <div class="vdv-nums"><p><b>{{ v.d.real }}</b>neste mês</p>
@@ -75,17 +77,20 @@ naquela visão; clicar de novo solta. A troca está em static/vendas/inicio.js. 
             <p><b class="{% if v.d.axa.sobe %}ok{% elif v.d.axa.cai %}ruim{% endif %}">{{ v.d.axa.txt }}</b>ano contra ano</p></div>
         <div class="vdv-tab"><table>
             <thead><tr><th scope="col">Pilar</th><th scope="col">Neste mês</th><th scope="col" title="{{ v.d.de_mes }}">Mês passado</th><th scope="col">MxM</th><th scope="col" title="{{ v.d.de_ano }}">Ano passado</th><th scope="col">AxA</th></tr></thead>
-            <tbody>{% for l in v.d.linhas %}<tr><th scope="row">{{ l.rot }}</th><td>{{ l.real }}</td><td>{{ l.mxm.antes }}</td><td><b class="{% if l.mxm.sobe %}ok{% elif l.mxm.cai %}ruim{% endif %}">{{ l.mxm.txt }}</b></td><td>{{ l.axa.antes }}</td><td><b class="{% if l.axa.sobe %}ok{% elif l.axa.cai %}ruim{% endif %}">{{ l.axa.txt }}</b></td></tr>
-            {% empty %}<tr><td colspan="6">Sem vendas para comparar.</td></tr>{% endfor %}</tbody></table></div>
+            {% for p in v.d.partes %}<tbody><tr class="vdv-tot"><th scope="rowgroup">{{ p.rot }}</th><td>{{ p.real }}</td><td>{{ p.mxm.antes }}</td><td><b class="{% if p.mxm.sobe %}ok{% elif p.mxm.cai %}ruim{% endif %}">{{ p.mxm.txt }}</b></td><td>{{ p.axa.antes }}</td><td><b class="{% if p.axa.sobe %}ok{% elif p.axa.cai %}ruim{% endif %}">{{ p.axa.txt }}</b></td></tr>
+            {% for l in p.linhas %}<tr><th scope="row">{{ l.rot }}</th><td>{{ l.real }}</td><td>{{ l.mxm.antes }}</td><td><b class="{% if l.mxm.sobe %}ok{% elif l.mxm.cai %}ruim{% endif %}">{{ l.mxm.txt }}</b></td><td>{{ l.axa.antes }}</td><td><b class="{% if l.axa.sobe %}ok{% elif l.axa.cai %}ruim{% endif %}">{{ l.axa.txt }}</b></td></tr>{% endfor %}</tbody>
+            {% endfor %}</table></div>
         <p class="vdv-pe">Mês passado: {{ v.d.de_mes }}. Ano passado: {{ v.d.de_ano }}.</p>
 
         {% elif v.k == 'fibra' %}
-        <div class="vdv-nums"><p><b>{{ v.d.altas }}</b>{% if v.d.meta %}de {{ v.d.meta }} da meta ({{ v.d.pct }}){% else %}alta{{ v.d.altas|pluralize }} no mês{% endif %}</p>
-            <p><b title="Ticket da Fixa: {{ v.d.ticket }}">{{ v.d.receita }}</b>receita da Fixa</p>
-            <p><b{% if v.d.cancel_pct and v.d.canceladas != '0' %} class="ruim"{% endif %}>{{ v.d.canceladas }}</b>cancelada{{ v.d.canceladas|pluralize }} no Vivo GO{% if v.d.cancel_pct %} ({{ v.d.cancel_pct }}){% endif %}</p></div>
+        <div class="vdv-nums"><p><b>{{ v.d.total }}</b>fibra{{ v.d.total|pluralize }} no mês</p>
+            {% for g in v.d.grupos %}<p><b class="{% if g.k == 'instalado' %}ok{% elif g.k == 'andamento' %}atencao{% elif g.n %}ruim{% endif %}">{{ g.n }}</b>{{ g.rot|lower }}{% if g.pct %} ({{ g.pct }}){% endif %}</p>{% endfor %}</div>
         <div class="vdv-duas">
-            <div><h3 class="vdv-sub">Por tipo</h3><ul class="vdv-pares">{% for t in v.d.tipos %}<li><span>{{ t.rot }}</span><b>{{ t.real }}</b><small class="{% if t.sobe %}ok{% elif t.cai %}ruim{% endif %}" title="No mesmo dia do mês passado: {{ t.antes }}">{% if t.var != '—' %}{{ t.var }} MxM{% endif %}</small></li>{% endfor %}</ul></div>
-            {% if v.d.linhas %}<div><h3 class="vdv-sub">{% if v.d.nivel == 'cn' %}Quem mais vendeu{% else %}Lojas que mais venderam{% endif %}</h3><ul class="vdv-pares">{% for l in v.d.linhas %}<li><span>{{ l.nome }}</span><b>{{ l.n }}</b><small class="{{ l.cor }}">{% if l.meta %}de {{ l.meta }}{% endif %}</small></li>{% endfor %}</ul></div>{% endif %}
+            <div><h3 class="vdv-sub">Por situação</h3><ul class="vdv-sit">{% for s in v.d.situacoes %}<li><a href="{{ s.url }}"><span>{{ s.rot }}</span><b>{{ s.n }}</b><i aria-hidden="true"><i class="{{ s.k }}" style="width:{{ s.larg }}%"></i></i></a></li>{% empty %}<li class="vdv-nada">Nenhuma fibra vendida no período.</li>{% endfor %}</ul></div>
+            <div>{% if v.d.linhas %}<h3 class="vdv-sub">{% if v.d.nivel == 'cn' %}Quem mais vendeu{% else %}Lojas que mais venderam{% endif %}</h3>
+                <div class="vdv-tab vdv-tab-fib"><table><thead><tr><th scope="col"><span class="sr-only">{% if v.d.nivel == 'cn' %}Consultor{% else %}Loja{% endif %}</span></th><th scope="col">Vendidas</th><th scope="col">Instaladas</th><th scope="col">Em andamento</th></tr></thead>
+                <tbody>{% for l in v.d.linhas %}<tr><th scope="row"><a href="{{ l.url }}">{{ l.nome }}</a></th><td><b>{{ l.n }}</b></td><td>{{ l.inst }}</td><td>{{ l.aberto }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+                <div class="vdv-agenda">{% for d in v.d.dias %}<a href="{{ d.url }}"><i class="fas fa-calendar-day" aria-hidden="true"></i><span><b>{{ d.n }} {{ d.n|pluralize:"instalação marcada,instalações marcadas" }} para {{ d.rot }}</b><small>{% if not d.n %}{{ d.dia|date:"d/m" }}{% elif d.feitas %}{{ d.feitas }} já instalada{{ d.feitas|pluralize }}, {{ d.faltam }} a instalar{% else %}{{ d.faltam }} a instalar{% endif %}</small></span></a>{% endfor %}</div></div>
         </div>
         {% endif %}
     </article>
@@ -93,6 +98,7 @@ naquela visão; clicar de novo solta. A troca está em static/vendas/inicio.js. 
     </div>
     <div class="vdv-nomes" role="group" aria-label="Visões: clique para travar numa delas">
         {% for v in a.vinheta %}<button type="button" data-vdv-nome="{{ v.k }}" aria-controls="vdv-{{ v.k }}" aria-pressed="false" title="Travar em {{ v.nome }}"{% if forloop.first %} class="on"{% endif %}><i class="fas {{ v.ic }}" aria-hidden="true"></i>{{ v.nome }}<span class="vdv-tempo" aria-hidden="true"></span></button>{% endfor %}
+        <button type="button" class="vdv-solta" id="vdvSolta" hidden><i class="fas fa-play" aria-hidden="true"></i>Voltar a passar</button>
     </div>
 </section>
 {% endwith %}
