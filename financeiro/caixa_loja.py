@@ -10,6 +10,9 @@
   um caixa abre com o saldo da Contagem, mais as vendas em dinheiro dos dias que a base do SAP ainda não trouxe
   (o saldo de lá só as recebe na importação). A abertura fixada do mês (gestor) vale nos dois casos, no dia 1.
 
+- **Contagem de Caixa**: o "Valor real" que o gerente registra em /contagem-caixa/, ao lado do dinheiro, só para
+  comparar: não entra na conta nem impede de fechar. Ver ``_contagem``.
+
 Fechar grava e bloqueia o mesmo ``FechamentoCaixa`` de /financeiro/fechamento/: é um registro só, com o mesmo
 prazo e os mesmos acessos. ``caixa_fisico`` é o que fica na gaveta depois das retiradas e dos suprimentos.
 """
@@ -60,7 +63,7 @@ def dias(lojas, de, ate):
 
     contagem = ContagemCaixaDia.objects.filter(loja_id__in=ids)
     saldo_antes = {loja: (dia, valor) for loja, dia, valor in _ultimo_antes(contagem, 'saldo', inicio)}
-    contados = {(c.loja_id, c.data): c for c in contagem.filter(data__range=(inicio, ate))}
+    contados = {(c.loja_id, c.data): c for c in contagem.filter(data__range=(inicio, ate)).select_related('atualizado_por')}
     fixadas = {(a.loja_id, a.ano, a.mes): a.valor for a in SaldoInicialMes.objects.filter(
         loja_id__in=ids, ano__range=(inicio.year, ate.year))}
     fechamentos = {(f.loja_id, f.data): f for f in FechamentoCaixa.objects.filter(
@@ -87,6 +90,10 @@ def dias(lojas, de, ate):
                     pendentes = _dinheiro_entre(portal, i, max(sem_sap, dia.replace(day=1)) if fixada is not None else sem_sap, dia)
                 linha = _linha(i, dia, c, f, portal.get((i, dia)), abertura + pendentes, origem, desde)
                 linha['pendentes'] = pendentes
+                # A abertura da Contagem é a de lá, com a mesma emenda dos dias que o SAP ainda não trouxe.
+                de_la = _abertura(None, saldo, fixada, dia)[0] + _dinheiro_entre(
+                    portal, i, max(sem_sap, dia.replace(day=1)) if fixada is not None else sem_sap, dia)
+                linha['contagem'] = _contagem(c, linha, de_la, tem_sap=dia < sem_sap)
                 if linha['fechado']:
                     corrente = (linha['contado'], 'fechado', dia)
                 elif corrente is not None:
@@ -141,6 +148,30 @@ def _linha(loja_id, dia, c, f, portal, abertura, origem, desde):
             'movimento': movimento, 'entradas': entradas, 'vendas': vendas, 'sangrias': sangrias,
             'depositos': depositos, 'saidas': saidas, 'esperado': esperado, 'contado': contado, 'diferenca': diferenca,
             'fechado': fechado, 'bloqueado': bool(f and f.bloqueado), 'mudou': bool(fechado and diferenca), 'f': f}
+
+
+def _contagem(c, linha, abertura, tem_sap):
+    """O dia na Contagem de Caixa, para comparar com o caixa. ``None`` quando não há nada lançado lá.
+
+    O "Valor real" do gerente é o dinheiro do dia, já sem as sangrias e com o Ajuste (lá, Diferença = Entrada −
+    Valor real). Para comparar com a gaveta: abertura do caixa + Valor real − depósitos. O campo começa em zero,
+    então zero é dia ainda não contado.
+    """
+    if c is None:
+        return None
+    entradas = c.sap_comparavel if tem_sap or c.valor_sap else None      # sem a base do SAP não há o que mostrar
+    saidas = c.sangrias_total + (c.deposito or ZERO)
+    contou = bool(c.valor_real)
+    total = linha['abertura'] + c.valor_real - linha['depositos'] if contou else None
+    bate = total - (linha['esperado'] if linha['contado'] is None else linha['contado']) if contou else None
+    return {'abertura': abertura, 'movimento': -(c.transferencias or ZERO), 'entradas': entradas, 'saidas': saidas,
+            'contou': contou, 'valor_real': c.valor_real, 'total': total, 'por': c.atualizado_por if contou else None,
+            'observacao': c.observacao.strip(),
+            'diferenca': total - linha['esperado'] if contou else None,          # a mesma régua da linha do Dinheiro
+            'bate': bate, 'bate_abs': abs(bate or ZERO),                         # contra o contabilizado, se já houver
+            'outra_abertura': abertura != linha['abertura'],
+            'outras_entradas': entradas is not None and entradas != linha['entradas'],
+            'outras_saidas': saidas != linha['saidas']}
 
 
 def do_dia(lojas, dia):

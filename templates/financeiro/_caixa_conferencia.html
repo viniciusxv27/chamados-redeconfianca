@@ -17,6 +17,25 @@
                 {% else %}<span class="n cxl-num campo"><small>Valor contabilizado</small>{% if x.contado is not None %}{{ x.contado|brl_zero }}{% else %}—{% endif %}</span>{% endif %}
                 <span class="n dif"><small>Diferença</small><span class="cxl-dif cxl-num {% if x.diferenca is not None %}{% if x.diferenca %}erro{% else %}zero{% endif %}{% endif %}" id="cxlDif" aria-live="polite">{% if x.diferenca is not None %}{{ x.diferenca|brl_zero }}{% else %}—{% endif %}</span></span>
             </div>
+            {% with g=x.contagem %}<div class="cxl-linha contagem" data-comparar="contagem">
+                <span class="nome"><i class="fas fa-calculator"></i><span>Contagem de Caixa
+                    {% if g.contou %}<em id="cxlBate" class="{% if g.bate %}erro{% else %}zero{% endif %}" data-total="{{ g.total|unlocalize }}" aria-live="polite">{% if not g.bate %}Batendo{% else %}{% if g.bate > 0 %}Sobram{% else %}Faltam{% endif %} {{ g.bate_abs|brl_zero }}{% endif %}</em>
+                    {% else %}<em>Sem contagem do gerente</em>{% endif %}</span></span>
+                {% if g %}<span class="n cxl-num {% if g.outra_abertura %}outro{% endif %}" {% if g.outra_abertura %}title="No caixa: {{ x.abertura|brl_zero }}"{% endif %}><small>Abertura</small>{{ g.abertura|brl_zero }}</span>
+                <span class="n cxl-num"><small>Movimento</small>{{ g.movimento|brl_zero }}</span>
+                <span class="n cxl-num {% if g.outras_entradas %}outro{% endif %}" title="{% if g.entradas is None %}A base do SAP deste dia ainda não entrou na Contagem de Caixa{% else %}Dinheiro do dia pelo SAP{% if g.outras_entradas %}. No caixa: {{ x.entradas|brl_zero }}{% endif %}{% endif %}"><small>Entradas</small>{% if g.entradas is None %}—{% else %}{{ g.entradas|brl_zero }}{% endif %}</span>
+                <span class="n cxl-num {% if g.outras_saidas %}outro{% endif %}" {% if g.outras_saidas %}title="No caixa: {{ x.saidas|brl_zero }}"{% endif %}><small>Saídas</small>{{ g.saidas|brl_zero }}</span>
+                {% else %}<span class="n"><small>Abertura</small>—</span><span class="n"><small>Movimento</small>—</span><span class="n"><small>Entradas</small>—</span><span class="n"><small>Saídas</small>—</span>{% endif %}
+                <span class="n cxl-num campo"><small>Contado pelo gerente</small>{% if g.contou %}{{ g.total|brl_zero }}{% else %}—{% endif %}</span>
+                <span class="n dif"><small>Diferença</small><span class="cxl-dif cxl-num {% if g.contou %}{% if g.diferenca %}erro{% else %}zero{% endif %}{% endif %}">{% if g.contou %}{{ g.diferenca|brl_zero }}{% else %}—{% endif %}</span></span>
+            </div>
+            <div class="cxl-conta contagem">
+                {% if g.contou %}<span>Contado pelo gerente: valor real de <b class="cxl-num">{{ g.valor_real|brl_zero }}</b> no dia, somado à abertura do caixa{% if x.depositos %}, menos os depósitos{% endif %}</span>
+                {% if g.por %}<span>Registrado por {{ g.por.get_full_name|colab:g.por }}</span>{% endif %}
+                {% else %}<span>O gerente ainda não preencheu o <b>Valor real</b> deste dia na Contagem de Caixa</span>{% endif %}
+                {% if g.observacao %}<span>Observação: {{ g.observacao|truncatechars:160 }}</span>{% endif %}
+                {% if opcoes.adicionar %}<a class="fin-link" href="{% url 'contagem_caixa:loja_detalhe' loja.id %}?mes={{ x.data|date:'n' }}&amp;ano={{ x.data|date:'Y' }}">{% if g.contou %}Ver na Contagem de Caixa{% else %}Registrar na Contagem de Caixa{% endif %}</a>{% endif %}
+            </div>{% endwith %}
             <div class="cxl-conta">
                 <span>Deve ter no caixa: <b class="cxl-num">{{ x.esperado|brl_zero }}</b></span>
                 <span>Abertura: {{ x.origem_texto }}</span>

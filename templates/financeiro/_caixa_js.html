@@ -5,6 +5,7 @@
     var esperado = Math.round(parseFloat(form.dataset.esperado) * 100), contado = document.getElementById('cxlContado');
     var dif = document.getElementById('cxlDif'), fica = document.getElementById('cxlFica'), dica = document.getElementById('cxlDica');
     var fechar = document.getElementById('cxlFechar'), texto = document.getElementById('cxlDicaTexto'), ajuste = document.getElementById('cxlAjuste');
+    var bate = document.getElementById('cxlBate');                                   // só existe se o gerente contou o dia
 
     // "1.234,56" e "1234.56" valem o mesmo; em centavos, para a diferença zero ser zero. Vazio ou torto: null.
     function centavos(v) {
@@ -27,6 +28,11 @@
         fechar.style.cursor = d === 0 ? '' : 'not-allowed';
         fechar.title = d === 0 ? '' : 'O caixa só fecha com a diferença zero';
         dica.hidden = !d;
+        if (bate) {                                                                  // contra o que se digita; vazio, contra o que deve ter
+            var g = Math.round(parseFloat(bate.dataset.total) * 100) - (c === null ? esperado : c);
+            bate.textContent = g ? (g > 0 ? 'Sobram ' : 'Faltam ') + reais(Math.abs(g)) : 'Batendo';
+            bate.className = g ? 'erro' : 'zero';
+        }
         if (d) {
             texto.textContent = (d > 0 ? 'Sobram ' : 'Faltam ') + reais(Math.abs(d)) + ' no caixa.';
             if (ajuste) ajuste.textContent = reais(-d).replace('R$ ', '');
