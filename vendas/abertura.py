@@ -333,7 +333,7 @@ def _bsc(ctx, nivel, meus, dono):
     saida['recorte'] = nome_de_gente(ctx.rec.rotulo())
     tipos = {x['fibra'] for x in linhas}
     total = ctx.total()
-    saida['pilares'] = [{'p': p, 'rot': rot, 'curto': {'smartphone': 'Smart', 'eletronicos': 'Eletrôn.', 'essenciais': 'Essenc.'}.get(p, rot), 'ic': ICONE.get(p, 'fa-circle'), 'peso': pesos(True)[p],
+    saida['pilares'] = [{'p': p, 'rot': rot, 'curto': vin.CURTO.get(p, rot), 'ic': ICONE.get(p, 'fa-circle'), 'peso': pesos(True)[p],
                          'peso_sem': pesos(False)[p] if False in tipos else None, 'minha': _projecao_curta(p, total[p])} for p, rot in PILARES]
     if len(indices) == 1:
         eu = rk[indices[0]]

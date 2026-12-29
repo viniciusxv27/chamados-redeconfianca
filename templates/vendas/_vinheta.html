@@ -12,9 +12,11 @@ em qualquer ponto da visão, trava nela; "Voltar a passar" solta. A troca está 
             <div><h2>{{ v.nome }}</h2><p>{% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}{% if v.d.pos %}{{ v.d.pos }}º de {{ v.d.de }} na rede{% elif v.d.varias %}as suas entre as {{ v.d.de }} da rede{% elif v.d.linhas %}as primeiras posições do mês, de {{ v.d.de }}{% else %}pontuação do mês{% endif %}
                 {% elif v.k == 'ofertas' %}vigentes hoje no Conteúdos Vivo{% elif v.k == 'comunicados' %}os últimos no ar para você
                 {% elif v.k == 'ranking' %}{% if v.d.nivel == 'cn' %}consultores{% else %}lojas{% endif %} pela receita do mês{% if v.d.primeiros and v.d.linhas %}: {% if v.d.nivel == 'cn' %}os {{ v.d.primeiros }} primeiros{% else %}as {{ v.d.primeiros }} primeiras{% endif %} de {{ v.d.de }}{% if v.d.dono %} e {{ v.d.dono }}{% endif %}{% elif v.d.linhas %}, com a posição entre {{ v.d.de }} da rede{% endif %}
+                {% elif v.k == 'zerados' %}{% if v.d.pessoa or not v.d.linhas %}dias do mês sem venda em cada pilar{% else %}{% if v.d.nivel == 'cn' %}consultores{% else %}lojas{% endif %} com mais dias sem venda no mês{% if v.d.de > v.d.linhas|length %}, de {{ v.d.de }}{% endif %}{% endif %}
                 {% elif v.k == 'comissao' %}{{ v.d.c.rot }}{% elif v.k == 'evolutivo' %}receita de cada dia, últimos 30 dias
                 {% elif v.k == 'crescimento' %}receita de {{ a.inicio_mes|date:"d/m" }} a {{ a.hoje|date:"d/m" }} contra os mesmos dias{% elif v.k == 'fibra' %}acompanhamento das fibras vendidas de {{ v.d.de|date:"d/m" }} a {{ v.d.ate|date:"d/m" }}{% endif %}</p></div>
             {% if v.k == 'bsc_pdv' or v.k == 'bsc_coord' or v.k == 'bsc_cn' %}{% if vd_pode.painel_ver %}<a class="vdv-mais" href="{% url 'vendas:painel_pagina' 'bsc' %}?visao={{ v.d.nivel }}">Ver tudo<i class="fas fa-arrow-right" aria-hidden="true"></i></a>{% endif %}
+            {% elif v.k == 'zerados' %}{% if vd_pode.painel_ver %}<a class="vdv-mais" href="{{ v.d.url }}">Ver tudo<i class="fas fa-arrow-right" aria-hidden="true"></i></a>{% endif %}
             {% elif v.k == 'comunicados' %}<a class="vdv-mais" href="{{ v.d.url }}">Ver todos<i class="fas fa-arrow-right" aria-hidden="true"></i></a>
             {% elif v.k == 'comissao' %}<a class="vdv-mais" href="{{ v.d.c.url }}" data-gaveta data-gaveta-quadro data-gaveta-titulo="Simulador de comissionamento">Abrir o Simulador<i class="fas fa-arrow-right" aria-hidden="true"></i></a>
             {% elif v.k == 'fibra' %}<a class="vdv-mais" href="{{ v.d.url }}">Abrir o acompanhamento<i class="fas fa-arrow-right" aria-hidden="true"></i></a>{% endif %}
@@ -39,6 +41,22 @@ em qualquer ponto da visão, trava nela; "Voltar a passar" solta. A troca está 
                 <span class="vdv-barra vdv-barra2" aria-hidden="true"><i class="s" style="width:{{ l.ls|unlocalize }}%"></i><i class="p" style="width:{{ l.lp|unlocalize }}%"></i></span></li>
             {% empty %}<li class="vdv-nada">Nenhuma venda no mês ainda.</li>{% endfor %}
         </ol>
+
+        {% elif v.k == 'zerados' %}
+        {% if v.d.pessoa %}
+        <div class="vdv-nums"><p><b>{{ v.d.n }}</b>dia{{ v.d.n|pluralize }} de venda até {{ v.d.ate|date:"d/m" }}</p><p><b class="{% if v.d.nada %}ruim{% else %}ok{% endif %}">{{ v.d.nada }}</b>sem venda em nenhum pilar</p></div>
+        <ol class="vdv-lista vdv-curta">
+            {% for l in v.d.linhas %}<li><span class="vdv-foto"><i class="fas {{ l.ic }}" aria-hidden="true"></i></span><span class="vdv-quem"><b>{{ l.nome }}</b><small>{{ l.sub }}</small></span>
+                <span class="vdv-val"><b class="{{ l.cor }}">{{ l.n }}</b><small>{{ l.n|pluralize:"dia zerado,dias zerados" }}</small></span><span class="vdv-barra" aria-hidden="true"><i style="width:{{ l.larg }}%"></i></span></li>{% endfor %}
+        </ol>
+        {% elif v.d.linhas %}<div class="vdv-tab vdv-bsc"><table>
+            <thead><tr><th scope="col"><span class="sr-only">{% if v.d.nivel == 'cn' %}Consultor{% else %}Loja{% endif %}</span></th>
+                {% for p in v.d.pilares %}<th scope="col" title="{{ p.rot }}"><i class="fas {{ p.ic }}" aria-hidden="true"></i><span class="rot">{{ p.rot }}</span><span class="rot curto" aria-hidden="true">{{ p.curto }}</span></th>{% endfor %}<th scope="col">Total</th></tr></thead>
+            <tbody>{% for l in v.d.linhas %}<tr><th scope="row"><div><span class="vdv-foto">{% if l.foto %}<img src="{{ l.foto }}" alt="" loading="lazy">{% elif v.d.nivel == 'loja' %}<i class="fas fa-store" aria-hidden="true"></i>{% else %}{{ l.ini }}{% endif %}</span><span class="vdv-quem"><b>{{ l.nome }}</b><small><em>{{ l.total }} no total{% if l.sub %} · {% endif %}</em>{{ l.sub }}</small></span></div></th>
+                {% for c in l.cels %}<td title="{{ c.rot }}: {% if c.n is None %}loja sem fibra{% else %}{{ c.n }} de {{ v.d.n }} dias sem venda{% endif %}"><b class="{{ c.cor }}">{{ c.n|default_if_none:"—" }}</b></td>{% endfor %}<td class="pts"><b>{{ l.total }}</b></td></tr>{% endfor %}</tbody>
+            <tfoot><tr><th scope="row">Média por {% if v.d.nivel == 'cn' %}consultor{% else %}loja{% endif %}<small>{% if v.d.nivel == 'cn' %}todos os {{ v.d.de }}{% else %}todas as {{ v.d.de }}{% endif %}</small></th>{% for p in v.d.pilares %}<td>{{ p.media }}</td>{% endfor %}<td></td></tr></tfoot></table></div>
+        <p class="vdv-pe">Dias sem venda em cada pilar, de segunda a sábado, sem feriado: {{ v.d.n }} dia{{ v.d.n|pluralize }} até {{ v.d.ate|date:"d/m" }}. O total soma os sete pilares.</p>
+        {% else %}<p class="vdv-nada">Ninguém com venda ou meta no mês ainda.</p>{% endif %}
 
         {% elif v.k == 'ofertas' %}
         <div class="vdv-ofertas">

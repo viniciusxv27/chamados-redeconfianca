@@ -50,6 +50,9 @@ function getCsrfToken() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    // O trecho vem uma vez por comunicado: sem isto, um clique curtia e descurtia várias vezes.
+    if (window.__rcReacoes) { return; }
+    window.__rcReacoes = true;
     // Reaction buttons functionality
     document.querySelectorAll('.reaction-btn').forEach(button => {
         button.addEventListener('click', function() {

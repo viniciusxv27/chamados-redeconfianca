@@ -1,20 +1,18 @@
 {% extends 'base.html' %}
-{% load dict_extras %}
+{% load static %}
 
 {% block title %}Comunicados{% endblock %}
 
 {% block extra_css %}
 {% include '_rc_animacoes.html' %}
+<link rel="stylesheet" href="{% static 'communications/quadradinhos.css' %}?v=1">
 <style>
     .rc-filtro[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(255, 255, 255, .65); background: rgba(255, 255, 255, .3); }
-    .rc-miniatura { width: 6.5rem; height: 6.5rem; }
-    @media (min-width: 640px) { .rc-miniatura { width: 9rem; height: 9rem; } }
 </style>
 {% endblock %}
 
 {% block content %}
-{% csrf_token %}
-<div class="max-w-4xl mx-auto px-4 sm:px-0">
+<div class="max-w-6xl mx-auto px-4 sm:px-0">
     {% comment %}Topo no estilo da home (24/11/2026): números viram filtros.{% endcomment %}
     <section class="rc-hero rc-surge relative overflow-hidden rounded-3xl text-white shadow-lg mb-5">
         <span class="rc-forma rc-forma-1" aria-hidden="true"></span>
@@ -60,81 +58,11 @@
     </div>
     <p class="text-xs text-gray-500 mb-3" data-rc-resumo></p>
 
-    <div class="space-y-4" data-rc-lista>
-        {% for communication in communications %}
-        {% with status_info=communication_statuses|get_item:communication.id primeira=communication.images.all.0 %}
-        <article class="rc-post bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden {% if forloop.counter <= 6 %}rc-sobe{% endif %}"
-                 {% if forloop.counter <= 6 %}style="--i: {{ forloop.counter }}"{% else %}data-rc-revela{% endif %}
-                 data-rc-comm="{{ communication.id }}" data-status="{{ status_info.status }}"
-                 data-busca="{{ communication.title|lower }} {{ communication.message|striptags|truncatewords:60|lower }} {{ communication.sender.full_name|lower }}">
-            <div class="flex gap-4 p-4 sm:p-5">
-                {% if communication.image %}
-                <a href="{% url 'communications:communication_detail' communication.id %}" class="rc-miniatura flex-shrink-0 rounded-xl overflow-hidden bg-gray-100">
-                    <img src="{{ communication.image.url }}" alt="" loading="lazy" class="w-full h-full object-cover">
-                </a>
-                {% elif primeira %}
-                <a href="{% url 'communications:communication_detail' communication.id %}" class="rc-miniatura flex-shrink-0 rounded-xl overflow-hidden bg-gray-100 flex items-center justify-center">
-                    {% if primeira.e_imagem %}<img src="{{ primeira.image.url }}" alt="" loading="lazy" class="w-full h-full object-cover">
-                    {% elif primeira.e_video %}<i class="fas fa-circle-play text-3xl text-gray-400"></i>
-                    {% else %}<i class="fas {{ primeira.icone }} text-3xl opacity-70"></i>{% endif %}
-                </a>
-                {% endif %}
-                <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-1.5 mb-2">
-                        {% if status_info.status == 'ESTOU_CIENTE' %}
-                        <span data-rc-selo class="rc-selo inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-green-100 text-green-800"><i class="fas fa-check-circle"></i>Ciente</span>
-                        {% elif status_info.status == 'ESTOU_COM_DUVIDA' %}
-                        <span data-rc-selo class="rc-selo inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-yellow-100 text-yellow-800"><i class="fas fa-question-circle"></i>Com dúvida</span>
-                        {% else %}
-                        <span data-rc-selo class="rc-selo inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-orange-700"><i class="fas fa-circle text-[7px]"></i>Novo</span>
-                        {% endif %}
-                        {% if communication.obrigatorio %}<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700"><i class="fas fa-lock"></i>Obrigatório</span>{% endif %}
-                        {% if communication.is_pinned %}<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-700"><i class="fas fa-thumbtack"></i>Fixado</span>{% endif %}
-                        {% if communication.send_to_all %}<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700"><i class="fas fa-globe-americas"></i>Para todos</span>{% endif %}
-                    </div>
-                    <a href="{% url 'communications:communication_detail' communication.id %}" class="block group">
-                        <h2 class="text-lg sm:text-xl font-bold text-gray-900 leading-tight group-hover:underline decoration-orange-300 underline-offset-4"{% if communication.title_color %} style="color: {{ communication.title_color }}"{% endif %}>{{ communication.title }}</h2>
-                        <p class="text-sm text-gray-600 mt-1.5 leading-relaxed line-clamp-2">{{ communication.message|striptags|truncatewords:40 }}</p>
-                    </a>
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3 text-xs text-gray-500">
-                        <span class="inline-flex items-center gap-1.5 min-w-0">
-                            {% if communication.sender.profile_picture %}
-                            <img src="{{ communication.sender.profile_picture.url }}" alt="" class="w-6 h-6 rounded-full object-cover flex-shrink-0">
-                            {% else %}
-                            <span class="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-semibold flex-shrink-0" style="background:linear-gradient(135deg,#ff6b35,#f59e0b)">{{ communication.sender.first_name.0 }}{{ communication.sender.last_name.0 }}</span>
-                            {% endif %}
-                            <span class="font-medium text-gray-700 truncate">{{ communication.sender.full_name|colab:communication.sender }}</span>
-                        </span>
-                        <time datetime="{{ communication.created_at|date:'c' }}" title="{{ communication.created_at|date:'d/m/Y H:i' }}" data-rc-quando>{{ communication.created_at|date:"d/m/Y H:i" }}</time>
-                        <span title="Visualizações"><i class="fas fa-eye mr-0.5"></i>{{ communication.viewed_by.count }}</span>
-                        {% if communication.comments.count %}<span title="Comentários"><i class="fas fa-comments mr-0.5"></i>{{ communication.comments.count }}</span>{% endif %}
-                    </div>
-                </div>
-            </div>
-            <div class="px-4 sm:px-5 py-2.5 border-t border-gray-100 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1 rc-reacoes">
-                    <button class="status-btn flex items-center gap-1 px-3 py-1.5 rounded-full text-xs sm:text-sm transition-all hover:bg-gray-50 {% if status_info.status == 'ESTOU_CIENTE' %}bg-green-100 text-green-600{% else %}text-gray-600 hover:text-green-600{% endif %}"
-                            data-status="ESTOU_CIENTE" data-comm-id="{{ communication.id }}" title="Estou ciente">
-                        <i class="fas fa-check"></i><span class="hidden sm:inline">Ciente</span>
-                    </button>
-                    <button class="status-btn flex items-center gap-1 px-3 py-1.5 rounded-full text-xs sm:text-sm transition-all hover:bg-yellow-50 {% if status_info.status == 'ESTOU_COM_DUVIDA' %}bg-yellow-100 text-yellow-600{% else %}text-gray-600 hover:text-yellow-600{% endif %}"
-                            data-status="ESTOU_COM_DUVIDA" data-comm-id="{{ communication.id }}" title="Tenho dúvidas">
-                        <i class="fas fa-question"></i><span class="hidden sm:inline">Dúvida</span>
-                    </button>
-                    <button class="reaction-btn flex items-center gap-1 px-3 py-1.5 rounded-full text-xs sm:text-sm transition-all hover:bg-blue-50 {% if user in communication.liked_by.all %}bg-blue-100 text-blue-600{% else %}text-gray-600 hover:text-blue-600{% endif %}"
-                            data-reaction="like" data-comm-id="{{ communication.id }}" title="Curtir">
-                        <i class="{% if user in communication.liked_by.all %}fas{% else %}far{% endif %} fa-thumbs-up"></i>
-                        <span class="like-count">{{ communication.liked_by.count }}</span>
-                    </button>
-                </div>
-                <a href="{% url 'communications:communication_detail' communication.id %}"
-                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold text-orange-600 hover:bg-orange-50 transition-colors">
-                    Abrir <i class="fas fa-arrow-right text-xs"></i>
-                </a>
-            </div>
-        </article>
-        {% endwith %}
-        {% empty %}
+    <div data-rc-lista>
+        {% if communications %}<div class="ig-grade">
+            {% for c in communications %}{% include 'communications/_quadradinho.html' with ordem=forloop.counter com_busca=True %}
+            {% endfor %}</div>
+        {% else %}
         <div class="bg-white rounded-2xl border border-gray-100 p-12 text-center">
             <div class="w-20 h-20 bg-orange-50 rounded-full flex items-center justify-center mx-auto mb-4">
                 <i class="fas fa-inbox text-orange-300 text-3xl"></i>
@@ -142,163 +70,14 @@
             <h3 class="text-lg font-semibold text-gray-900 mb-1">Nenhum comunicado por aqui</h3>
             <p class="text-gray-500 text-sm">Quando houver comunicados para você, eles aparecem aqui.</p>
         </div>
-        {% endfor %}
+        {% endif %}
         <div class="hidden bg-white rounded-2xl border border-gray-100 p-10 text-center text-sm text-gray-500" data-rc-vazio>
             <i class="fas fa-filter-circle-xmark text-2xl text-gray-300 mb-2 block"></i>Nenhum comunicado com esse filtro.
         </div>
     </div>
 </div>
 
-<script>
-// Function to get CSRF token
-function getCsrfToken() {
-    // First try from DOM element
-    const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
-    if (csrfInput && csrfInput.value && csrfInput.value.trim() !== '') {
-        const token = csrfInput.value.trim();
-        return token;
-    }
-    
-    // Try to get from cookie
-    function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-            const cookies = document.cookie.split(';');
-            for (let i = 0; i < cookies.length; i++) {
-                const cookie = cookies[i].trim();
-                if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                    break;
-                }
-            }
-        }
-        return cookieValue;
-    }
-    
-    const cookieToken = getCookie('csrftoken');
-    if (cookieToken && cookieToken.trim() !== '') {
-        const token = cookieToken.trim();
-        return token;
-    }
-    
-    console.error('No valid CSRF token found!');
-    return '';
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-    // Status buttons functionality
-    document.querySelectorAll('.status-btn').forEach(button => {
-        button.addEventListener('click', function() {
-            const status = this.dataset.status;
-            const commId = this.dataset.commId;
-            
-            fetch(`/communications/${commId}/update-status/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCsrfToken(),
-                },
-                body: JSON.stringify({ status: status })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    // Update all status buttons for this communication
-                    const statusButtons = document.querySelectorAll(`[data-comm-id="${commId}"].status-btn`);
-                    statusButtons.forEach(btn => {
-                        // Remove active classes
-                        btn.classList.remove('bg-green-100', 'text-green-600', 'bg-yellow-100', 'text-yellow-600');
-                        btn.classList.add('text-gray-600');
-                    });
-                    
-                    // O cartão acompanha (filtro por situação e o selo).
-                    const cartao = document.querySelector(`[data-rc-comm="${commId}"]`);
-                    if (cartao) {
-                        cartao.dataset.status = status;
-                        const selo = cartao.querySelector('[data-rc-selo]');
-                        if (selo) {
-                            selo.className = 'rc-selo inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ' +
-                                (status === 'ESTOU_CIENTE' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800');
-                            selo.innerHTML = status === 'ESTOU_CIENTE' ? '<i class="fas fa-check-circle"></i>Ciente'
-                                                                         : '<i class="fas fa-question-circle"></i>Com dúvida';
-                        }
-                        if (window.rcComunicadosFiltrar) { window.rcComunicadosFiltrar(); }
-                    }
-
-                    // Add active class to clicked button
-                    if (status === 'ESTOU_CIENTE') {
-                        this.classList.add('bg-green-100', 'text-green-600');
-                        this.classList.remove('text-gray-600');
-                    } else if (status === 'ESTOU_COM_DUVIDA') {
-                        this.classList.add('bg-yellow-100', 'text-yellow-600');
-                        this.classList.remove('text-gray-600');
-                    }
-                    
-                    // Add visual feedback
-                    this.style.transform = 'scale(1.1)';
-                    setTimeout(() => {
-                        this.style.transform = 'scale(1)';
-                    }, 150);
-                }
-            })
-            .catch(error => {
-                console.error('Error updating status:', error);
-                alert('Erro ao atualizar status: ' + error.message);
-            });
-        });
-    });
-
-    // Reaction buttons functionality
-    document.querySelectorAll('.reaction-btn').forEach(button => {
-        button.addEventListener('click', function() {
-            const reaction = this.dataset.reaction;
-            const commId = this.dataset.commId;
-            
-            fetch(`/communications/${commId}/react/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCsrfToken(),
-                },
-                body: JSON.stringify({ reaction: reaction })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    // Update button state
-                    this.classList.toggle('bg-blue-100', reaction === 'like' && data.added);
-                    this.classList.toggle('text-blue-600', reaction === 'like' && data.added);
-                    
-                    // Update icon
-                    const icon = this.querySelector('i');
-                    if (data.added) {
-                        icon.classList.remove('far');
-                        icon.classList.add('fas');
-                    } else {
-                        icon.classList.remove('fas');
-                        icon.classList.add('far');
-                    }
-                    
-                    // Update count
-                    const countSpan = this.querySelector(`.${reaction}-count`);
-                    countSpan.textContent = data.count;
-                    
-                    // Add visual feedback
-                    this.style.transform = 'scale(1.1)';
-                    setTimeout(() => {
-                        this.style.transform = 'scale(1)';
-                    }, 150);
-                }
-            })
-            .catch(error => {
-                console.error('Error with reaction:', error);
-                alert('Erro nas reações: ' + error.message);
-                location.reload();
-            });
-        });
-    });
-});
-</script>
+{% include 'communications/_anexos_script.html' %}
 <script>
 (function () {
     var lista = document.querySelector('[data-rc-lista]');
@@ -321,7 +100,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (vazio) { vazio.classList.toggle('hidden', n > 0 || !cartoes.length); }
         if (resumo) { resumo.textContent = (atual || termo) ? n + (n === 1 ? ' comunicado' : ' comunicados') + ' no filtro' : ''; }
     }
-    window.rcComunicadosFiltrar = filtrar;
     filtros.forEach(function (f) {
         f.addEventListener('click', function () {
             atual = f.dataset.rcFiltro;

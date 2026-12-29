@@ -222,9 +222,9 @@ limpar_cache()
 r = pagina(coord)
 h, a_ = r.content.decode(), r.context['abertura']
 ks = [x['k'] for x in a_['vinheta']]
-t('as dez visões, na ordem do pedido', ks == ['bsc_pdv', 'bsc_coord', 'bsc_cn', 'ofertas', 'comunicados', 'ranking', 'comissao', 'evolutivo', 'crescimento', 'fibra'], ks)
-t('o nome de todas embaixo, para travar', all(f'data-vdv-nome="{k}"' in h for k in ks) and h.count('aria-pressed="false" title="Travar em') == 10 and 'id="vdvSolta" hidden' in h)
-t('só a primeira começa à vista', h.count('class="vdv-q on"') == 1 and h.count('" inert>') >= 9)
+t('as onze visões, na ordem do pedido', ks == ['bsc_pdv', 'bsc_coord', 'bsc_cn', 'ofertas', 'comunicados', 'ranking', 'zerados', 'comissao', 'evolutivo', 'crescimento', 'fibra'], ks)
+t('o nome de todas embaixo, para travar', all(f'data-vdv-nome="{k}"' in h for k in ks) and h.count('aria-pressed="false" title="Travar em') == 11 and 'id="vdvSolta" hidden' in h)
+t('só a primeira começa à vista', h.count('class="vdv-q on"') == 1 and h.count('" inert>') >= 10)
 q = vin(ana)
 t('comunicados: os dela no ar, com o não lido marcado', [(x['titulo'], x['novo']) for x in q['comunicados']['d']['itens']] == [('ZZ da Ana', True), ('ZZ para todos', False)], q['comunicados'])
 t('e o de outra pessoa não aparece', [x['titulo'] for x in vin(bia)['comunicados']['d']['itens']] == ['ZZ para todos'])
@@ -260,6 +260,35 @@ ind.tocar()
 rk = vin(coord)['ranking']['d']
 t('ranking do coordenador: as lojas dele, com a posição na rede', rk['nivel'] == 'loja' and [x['nome'] for x in rk['linhas']] == ['Zeta', 'Gama'] and rk['de'] == 3, rk)
 t('ranking do SUPERADMIN: as lojas da rede', len(vin(adm)['ranking']['d']['linhas']) == 3)
+
+
+def da_pagina(rec, ver):
+    """{nome: [dias zerados por pilar]} da página Zerados do Painel ('Sem vendas' = todos os dias)."""
+    ctx = pn.Ctx(HOJE, rec, ver=ver, hoje=HOJE)
+    n = len(pn.dias_dos_zerados(ctx))
+    return {li['cels'][0]['v'].upper(): [n if x['v'] == 'Sem vendas' else int(x['v']) for x in li['cels'][1:8]] for li in pn.p_zerados(ctx, 'dias')[0]['linhas']}
+
+
+gz = lambda z: {x['nome'].upper(): [c['n'] for c in x['cels']] for x in z['linhas']}  # noqa: E731
+z = vin(adm)['zerados']['d']
+t('dias zerados da rede: as lojas com meta, com os números da página Zerados', z['nivel'] == 'loja' and len(z['linhas']) == 3 and gz(z) == da_pagina(ind.Recorte(), 'loja'), (z, da_pagina(ind.Recorte(), 'loja')))
+t('primeiro quem tem mais dias zerados', [x['total'] for x in z['linhas']] == sorted((x['total'] for x in z['linhas']), reverse=True) and all(x['total'] == sum(c['n'] for c in x['cels']) for x in z['linhas']))
+t('a média é de todas as lojas', z['pilares'][0]['media'] == pn.num(sum(x['cels'][0]['n'] for x in z['linhas']) / 3, 1), z['pilares'][0])
+sem_meta = gente('semmeta', 'Semeta', sector=a)
+z, h_ = vin(ger)['zerados']['d'], pagina(ger).content.decode()
+t('gerente: os consultores dele com meta', z['nivel'] == 'cn' and {x['nome'] for x in z['linhas']} == {'Ana Teste', 'Bia Teste'} and 'Média por consultor' in h_ and 'zerados/?ver=cn' in h_, z)
+AcessoVendas.objects.filter(user=sem_meta).delete()
+sem_meta.delete()
+z, h_ = vin(ana)['zerados']['d'], pagina(ana).content.decode()
+dp = da_pagina(ind.Recorte(cn=ana.pk), 'cn')['ANA TESTE']
+t('consultor: só ele, pilar a pilar', z['pessoa'] and len(z['linhas']) == 7 and sorted(x['n'] for x in z['linhas']) == sorted(dp) and 'sem venda em nenhum pilar' in h_ and 'BIA' not in str(z).upper(), (z, dp))
+t('e há quantos dias não vende', next(x for x in z['linhas'] if x['nome'] == 'Smartphones')['sub'] == 'vendeu no último dia' and next(x for x in z['linhas'] if x['nome'] == 'SVA')['sub'] == 'há mais de 60 dias sem vender', z['linhas'])
+with mock.patch.object(ind, 'LOJAS_SEM_FIBRA', {'ZETA'}):
+    ind.tocar()
+    z = vin(adm)['zerados']['d']
+    fx = {x['nome']: x['cels'][1]['n'] for x in z['linhas']}
+    t('loja sem fibra: a Fixa não conta como zerada', fx['Zeta'] is None and fx['Gama'] is not None, fx)
+ind.tocar()
 e_ = vin(ger)['evolutivo']['d']
 t('evolutivo: 30 dias, e o dia abre as vendas dele', len(e_['dias']) == 30 and e_['dias'][-1]['dia'] == HOJE and e_['n_hoje'] == 3 and f'date_from={HOJE}&amp;date_to={HOJE}' in h.replace('&date_to', '&amp;date_to'), (len(e_['dias']), e_['n_hoje']))
 fl = {x['k']: x for x in e_['filtros']}

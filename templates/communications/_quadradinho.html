@@ -1,0 +1,15 @@
+{% comment %}
+Um comunicado na grade (home e /communications/). ``c``: o comunicado, com ``situacao`` e ``novo`` postos pela view; ``ordem``: a posição, para a entrada.
+O clique abre o comunicado, onde ficam o texto, os anexos, Ciente, Dúvida, Curtir e os comentários.
+{% endcomment %}
+{% with capa=c.capa %}<a href="{% url 'communications:communication_detail' c.id %}" class="ig-q{% if ordem and ordem <= 12 %} rc-sobe{% endif %}"{% if ordem and ordem <= 12 %} style="--i: {{ ordem }}"{% endif %}
+   data-rc-comm="{{ c.id }}" data-status="{{ c.situacao }}"{% if com_busca %} data-busca="{{ c.title|lower }} {{ c.message|striptags|truncatewords:60|lower }} {{ c.sender.full_name|lower }}"{% endif %}
+   aria-label="{{ c.title }}, {{ c.created_at|date:'d/m/Y' }}{% if c.obrigatorio and c.situacao == 'NAO_VISUALIZADO' %}, obrigatório{% endif %}{% if c.novo %}, novo{% elif c.situacao == 'ESTOU_COM_DUVIDA' %}, com dúvida{% endif %}">
+    <span class="ig-titulo" aria-hidden="true"><span>{{ c.title }}</span></span>
+    {% if capa.tipo == 'imagem' %}<img src="{{ capa.arquivo.url }}" alt="" loading="lazy" decoding="async" onerror="this.remove()">
+    {% elif capa.tipo == 'video' %}<video src="{{ capa.arquivo.url }}#t=0.1" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>
+    {% elif capa.tipo == 'pdf' %}<span class="ig-pdf" data-com-pdf="{% url 'communications:communication_attachment' c.id capa.anexo.id %}" data-so-primeira="1" aria-hidden="true"><span data-pdf-paginas></span></span>{% endif %}
+    {% if c.obrigatorio and c.situacao == 'NAO_VISUALIZADO' %}<span class="ig-selo obrig" aria-hidden="true">Obrigatório</span>{% elif c.novo %}<span class="ig-selo" aria-hidden="true">Novo</span>{% elif c.situacao == 'ESTOU_COM_DUVIDA' %}<span class="ig-selo duvida" aria-hidden="true">Dúvida</span>{% endif %}
+    <span class="ig-icones" aria-hidden="true">{% if c.is_pinned %}<i class="fas fa-thumbtack"></i>{% endif %}{% if capa.varias %}<i class="fas fa-clone"></i>{% elif capa.tipo == 'video' %}<i class="fas fa-play"></i>{% elif capa.tipo == 'pdf' %}<i class="fas fa-file-pdf"></i>{% endif %}</span>
+    <span class="ig-sobre" aria-hidden="true"><b>{{ c.title }}</b><small>{{ c.sender.full_name }} · {{ c.created_at|date:"d/m/Y" }}</small><span class="ig-nums"><span><i class="fas fa-heart"></i>{{ c.liked_by.all|length }}</span><span><i class="fas fa-comment"></i>{{ c.comments.all|length }}</span></span></span>
+</a>{% endwith %}

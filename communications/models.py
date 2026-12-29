@@ -158,6 +158,17 @@ class Communication(models.Model):
         return [a for a in self.images.all() if a.no_carrossel]
 
     @property
+    def capa(self):
+        """O que aparece no quadradinho da grade: {tipo, arquivo, anexo, varias}, ou None (só o título).
+
+        A primeira imagem; sem imagem, o primeiro vídeo ou PDF. """
+        anexos = self.anexos_do_carrossel
+        anexo = next((a for a in anexos if a.e_imagem), anexos[0] if anexos else None)
+        if anexo is None or (self.image and not anexo.e_imagem):
+            return {'tipo': 'imagem', 'arquivo': self.image, 'anexo': None, 'varias': len(anexos) > 0} if self.image else None
+        return {'tipo': anexo.tipo, 'arquivo': anexo.image, 'anexo': anexo, 'varias': len(anexos) > 1}
+
+    @property
     def anexos_documentos(self):
         """Word e Excel — só na lista de anexos (não têm como aparecer no carrossel)."""
         return [a for a in self.images.all() if a.e_documento]

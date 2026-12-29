@@ -1156,12 +1156,9 @@ def sequencia_zerada(dias_com_venda, ref, hoje, limite=60):
     return n
 
 
-def p_zerados(ctx, visao, nivel=None):
-    visao = visao or 'dias'
-    nivel = nivel or ('loja' if ctx.ver == 'loja' else 'cn')
-    k = ctx.chave(nivel)
-    fonte = {'corridos': ctx.fs_60, 'dia': ctx.fs_d1}.get(visao, ctx.fs_mes)
-    dias = defaultdict(set)
+def dias_vendidos(ctx, nivel, fonte):
+    """{(membro, pilar ou microindicador): os dias em que ele vendeu}."""
+    k, dias = ctx.chave(nivel), defaultdict(set)
     for f in fonte:
         ch = k(f)
         if ch is None:
@@ -1169,9 +1166,20 @@ def p_zerados(ctx, visao, nivel=None):
         dias[(ch, f['pilar'])].add(f['dia'])
         for m in f['micros']:
             dias[(ch, m)].add(f['dia'])
-    # Dias sem venda (18/12/2026, item 10): de segunda a sábado (feriado fora), não só os dias úteis.
+    return dias
+
+
+def dias_dos_zerados(ctx):
+    """Os dias que contam nos Zerados (18/12/2026, item 10): de segunda a sábado (feriado fora), não só os dias úteis."""
     dus = [ctx.cal.inicio + timedelta(days=i) for i in range((ctx.ref - ctx.cal.inicio).days + 1)]
-    dus = [d for d in dus if d.weekday() < 6 and d not in ind.livres(d.year)]
+    return [d for d in dus if d.weekday() < 6 and d not in ind.livres(d.year)]
+
+
+def p_zerados(ctx, visao, nivel=None):
+    visao = visao or 'dias'
+    nivel = nivel or ('loja' if ctx.ver == 'loja' else 'cn')
+    dias = dias_vendidos(ctx, nivel, {'corridos': ctx.fs_60, 'dia': ctx.fs_d1}.get(visao, ctx.fs_mes))
+    dus = dias_dos_zerados(ctx)
     colunas_p = TODOS
     colunas_m = [m for m, _r in MICROS]
     eleg = elegivel_zerados(ctx) if nivel == 'cn' else {}

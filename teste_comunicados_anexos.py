@@ -18,9 +18,11 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import zipfile
+from datetime import timedelta
 from unittest import mock
 
 import django
@@ -74,6 +76,7 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client
+from django.utils import timezone
 from django.test.utils import setup_test_environment
 
 setup_test_environment()
@@ -83,7 +86,7 @@ from django.contrib.auth import get_user_model
 import requests
 
 from communications import views as com_views
-from communications.models import Communication, CommunicationImage
+from communications.models import Communication, CommunicationImage, CommunicationRead
 
 User = get_user_model()
 ok = fail = 0
@@ -263,10 +266,46 @@ print('\n== FEED DA HOME ==')
 r = cl.get('/')
 html = r.content.decode()
 t('a home abre', r.status_code == 200, r.status_code)
-t('no feed o PDF mostra a 1ª página e o botão das outras', f'data-com-pdf="{url_pdf}"' in html and 'data-so-primeira="1"' in html)
-t('e o vídeo tem player', '<video src="' + anexos[1].image.url + '"' in html)
-t('Word e Excel aparecem no feed com Baixar', f'href="/communications/{doc.id}/anexo/{dl[1].id}/?baixar=1"' in html
-  and 'Metas dezembro' in html)
+def quadro(html, c):
+    """O quadradinho do comunicado na grade."""
+    m = re.search(rf'<a href="/communications/{c.id}/" class="ig-q.*?</a>', html, re.S)
+    return m.group(0) if m else ''
+
+
+q = quadro(html, com)
+t('na home o comunicado é um quadradinho que abre ele, com a primeira imagem e o sinal de vários', f'<img src="{anexos[0].image.url}"' in q and 'fa-clone' in q
+  and com.title in q, q)
+t('a home não abre mais texto e anexos no feed', 'data-rc-recolhe>' not in html and f'/anexo/{dl[1].id}/?baixar=1' not in html)
+so_pdf = Communication.objects.create(title='ZZ só PDF', message='x', sender=chefe, send_to_all=True)
+so_pdf.images.create(image=anexos[2].image.name, order=0)
+so_video = Communication.objects.create(title='ZZ só vídeo', message='x', sender=chefe, send_to_all=True)
+so_video.images.create(image=anexos[1].image.name, order=0)
+so_texto = Communication.objects.create(title='ZZ só texto', message='x', sender=chefe, send_to_all=True, obrigatorio=True)
+velho = Communication.objects.create(title='ZZ velho', message='x', sender=chefe, send_to_all=True)
+Communication.objects.filter(pk=velho.pk).update(created_at=timezone.now() - timedelta(days=45))
+html = cl.get('/').content.decode()
+q = quadro(html, so_pdf)
+t('PDF: a 1ª página na grade', f'data-com-pdf="/communications/{so_pdf.id}/anexo/{so_pdf.images.get().id}/"' in q and 'data-so-primeira="1"' in q and 'fa-file-pdf' in q, q)
+q = quadro(html, so_video)
+t('vídeo: o começo dele, com o sinal', '<video src="' + anexos[1].image.url + '#t=0.1"' in q and 'controls' not in q and 'fa-play' in q, q)
+q = quadro(html, so_texto)
+t('sem anexo: só o título, e obrigatório marcado', '<img' not in q and '<video' not in q and 'ZZ só texto' in q and '>Obrigatório</span>' in q, q)
+t('o recente que ninguém abriu é novo; o de mais de 30 dias não', '>Novo</span>' in quadro(html, so_pdf) and quadro(html, velho) and '>Novo</span>' not in quadro(html, velho))
+for tela in ('/', '/communications/'):
+    CommunicationRead.objects.filter(user=leitor).delete()
+    CommunicationRead.objects.create(communication=so_pdf, user=leitor, status='ESTOU_CIENTE')
+    CommunicationRead.objects.create(communication=so_texto, user=leitor, status='ESTOU_COM_DUVIDA')
+    html = cl.get(tela).content.decode()
+    t(f'{tela}: ciente fica sem selo e a dúvida aparece', 'ig-selo' not in quadro(html, so_pdf) and '>Dúvida</span>' in quadro(html, so_texto)
+      and 'data-status="ESTOU_CIENTE"' in quadro(html, so_pdf))
+t('/communications/: a grade no lugar dos cartões, com a busca e os filtros', html.count('class="ig-q') == Communication.objects.count() and 'data-busca="zz só pdf' in html
+  and 'data-rc-filtro="ESTOU_COM_DUVIDA"' in html and 'status-btn' not in html)
+with mock.patch('communications.views.COMUNICADOS_NA_HOME', 2):
+    p1, p2 = (cl.get(f'/?page={n}').content.decode() for n in (1, 2))
+t('carregar mais: a página seguinte traz os próximos', p1.count('class="ig-q') == 2 and 'href="?page=2#comunicados" data-ig-mais' in p1
+  and not set(re.findall(r'data-rc-comm="(\d+)"', p1)) & set(re.findall(r'data-rc-comm="(\d+)"', p2)))
+CommunicationRead.objects.filter(user=leitor).delete()
+Communication.objects.filter(pk__in=[so_pdf.pk, so_video.pk, so_texto.pk, velho.pk]).delete()
 Communication.objects.filter(pk=doc.id).update(is_pinned=True)
 html = cl.get('/').content.decode()
 t('fixado na home: lista todos os anexos (inclusive a imagem) com Visualizar',

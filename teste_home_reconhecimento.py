@@ -154,7 +154,10 @@ try:
     t('a lista abre com o topo novo, filtros e busca', r.status_code == 200 and 'rc-hero' in html
       and 'data-rc-filtro="ESTOU_CIENTE"' in html and 'data-rc-busca' in html, r.status_code)
     t('o comunicado aparece com a situação para o filtro', f'data-rc-comm="{com.id}"' in html and 'data-status="NAO_VISUALIZADO"' in html)
-    t('ciente e curtir continuam (mesmos botões do JS)', 'class="status-btn' in html and 'class="reaction-btn' in html)
+    t('em quadradinhos: cada um abre o comunicado', f'<a href="/communications/{com.id}/" class="ig-q' in html and 'status-btn' not in html)
+    dentro = ca.get(f'/communications/{com.id}/').content.decode()
+    t('ciente, dúvida e curtir ficam dentro dele', all(x in dentro for x in ('name="status" value="ESTOU_CIENTE"', 'value="ESTOU_COM_DUVIDA"', 'class="reaction-btn')))
+    t('e um clique em curtir vale uma vez só', 'if (window.__rcReacoes) { return; }' in dentro)
     from communications.models import CommunicationRead
     CommunicationRead.objects.update_or_create(communication=com, user=ana, defaults={'status': 'ESTOU_CIENTE'})
     html = ca.get('/communications/').content.decode()

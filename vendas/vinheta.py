@@ -6,6 +6,7 @@ clicar e travar", mais o detalhado de fibra. Ao lado: a posição no BSC, a rece
 
 Depois, no mesmo dia: o ranking separa serviços e produtos e mostra o valor de todos (só nesta visão; o consultor vê os cinco
 primeiros e ele), o evolutivo filtra serviços ou produtos, o crescimento sai separado, e a fibra é a do Acompanhamento de Fibras.
+Por fim, os dias zerados: a conta da página Zerados do Painel Diário.
 
 As contas são as do Painel Diário e do Simulador, no recorte de quem olha (``abertura.montar``). Visão que falha ou que o layout
 do nível escondeu some da lista; a tela abre.
@@ -24,16 +25,18 @@ from . import meu_resultado as mr
 from . import painel as pn
 from .consultor_inicio import _nome as nome_de_gente
 from .indicadores import PILARES, PRODUTOS, SERVICOS, Recorte, lojas, somar
-from .painel_ui import brl, iniciais, pct, var
+from .painel_ui import brl, iniciais, num, pct, var
 
 logger = logging.getLogger(__name__)
 DIAS, LINHAS, OFERTAS, COMUNICADOS = 30, 6, 6, 5
 PRIMEIROS = 5          # no ranking, o consultor vê os cinco primeiros e ele
+CURTO = {'smartphone': 'Smart', 'eletronicos': 'Eletrôn.', 'essenciais': 'Essenc.'}      # o nome do pilar na coluna estreita
 PARTES = [('servicos', 'Serviços', SERVICOS), ('produtos', 'Produtos', PRODUTOS)]
 # (chave, nome, ícone, bloco do layout que também a esconde), na ordem do pedido.
 VISOES = [('bsc_pdv', 'BSC PDV', 'fa-store', 'bsc_pdv'), ('bsc_coord', 'BSC Coordenação', 'fa-sitemap', 'bsc_coord'),
           ('bsc_cn', 'BSC CN', 'fa-medal', 'bsc_cn'), ('ofertas', 'Ofertas do dia', 'fa-tags', ''),
           ('comunicados', 'Comunicados', 'fa-bullhorn', ''), ('ranking', 'Ranking de vendas', 'fa-trophy', 'ranking_dia'),
+          ('zerados', 'Dias zerados', 'fa-circle-exclamation', ''),
           ('comissao', 'Comissionamento', 'fa-coins', ''), ('evolutivo', 'Evolutivo dia a dia', 'fa-chart-column', ''),
           ('crescimento', 'Crescimento MxM e AxA', 'fa-arrow-trend-up', ''), ('fibra', 'Detalhado de fibra', 'fa-wifi', '')]
 BLOCO_BSC = {'cn': ('bsc_cn', 'BSC CN'), 'loja': ('bsc_pdv', 'BSC PDV'), 'coordenacao': ('bsc_coord', 'BSC Coordenação')}
@@ -153,6 +156,57 @@ def _ranking(user, ctx, papel):
     return {'linhas': linhas, 'nivel': nivel, 'de': len(ordem), 'primeiros': primeiros if so_cn or gerente else 0, 'dono': '' if not (so_cn or gerente) or not fora else 'você' if so_cn else 'a sua'}
 
 
+def _zerados(user, ctx, papel):
+    """Os dias do mês sem venda em cada pilar, a mesma conta da página Zerados do Painel. Uma pessoa: pilar a pilar, com há quantos dias
+    ela não vende; gerente ou uma loja: os consultores; várias lojas: as lojas. Primeiro quem tem mais dias zerados. Só entra quem tem meta no
+    mês, como no BSC: setor do escritório e quem não é do balcão ficariam sempre no topo."""
+    alvo = ctx.rec.cn or (user.pk if papel == mr.CN else 0)
+    nivel = 'cn' if alvo or ctx.rec.loja or papel == mr.GERENTE else 'loja'
+    dus, vendeu, L = pn.dias_dos_zerados(ctx), pn.dias_vendidos(ctx, nivel, ctx.fs_mes), lojas()
+    url = reverse('vendas:painel_pagina', args=['zerados']) + '?' + urlencode(
+        {'ver': nivel, **{k: v for k, v in (('coord', ctx.rec.coord), ('loja', ctx.rec.loja), ('cn', ctx.rec.cn)) if v}})
+    d = {'nivel': nivel, 'n': len(dus), 'ate': ctx.ref, 'url': url, 'pessoa': bool(alvo), 'linhas': []}
+
+    def zerados(ch, p):
+        return sum(1 for x in dus if x not in vendeu.get((ch, p), ()))
+
+    def sem_fixa(ch):
+        """Loja do interior não vende fibra: a Fixa zerada dela não é falta de venda."""
+        return L.get(ch if nivel == 'loja' else ctx.cn_info.get(ch, {}).get('loja'), {}).get('sem_fibra') and not vendeu.get((ch, 'fixa'))
+
+    def cor(n):
+        return 'ok' if not n else 'ruim' if n == len(dus) else 'atencao'
+    if alvo:
+        antes = pn.dias_vendidos(ctx, 'cn', ctx.fs_60)
+        for p, rot in PILARES:
+            if p == 'fixa' and sem_fixa(alvo):
+                continue
+            n, seguidos = zerados(alvo, p), pn.sequencia_zerada(antes.get((alvo, p), set()), ctx.ref, ctx.hoje)
+            d['linhas'].append({'nome': rot, 'ic': ind.ICONE.get(p, 'fa-circle'), 'n': n, 'cor': cor(n), 'larg': round(n / len(dus) * 100) if dus else 0,
+                                'sub': 'vendeu no último dia' if not seguidos else 'há mais de 60 dias sem vender' if seguidos >= 60
+                                else f'há {seguidos} {"dia" if seguidos == 1 else "dias"} sem vender'})
+        d['linhas'].sort(key=lambda x: -x['n'])
+        d['nada'] = sum(1 for x in dus if not any(x in vendeu.get((alvo, p), ()) for p, _r in PILARES))
+        return d
+    fotos, soma = ind.fotos_das_lojas() if nivel == 'loja' else {}, {p: [] for p, _r in PILARES}
+    todos = ctx.membros(nivel)
+    for ch, nome, sub in [m for m in todos if any(ctx.meta(nivel, m[0], p) is not None for p, _r in PILARES)] or todos:
+        cels = []
+        for p, rot in PILARES:
+            n = None if p == 'fixa' and sem_fixa(ch) else zerados(ch, p)
+            if n is not None:
+                soma[p].append(n)
+            cels.append({'rot': rot, 'n': n, 'cor': '' if n is None else cor(n)})
+        nome = nome_de_gente(nome)
+        d['linhas'].append({'nome': nome, 'sub': nome_de_gente(sub) if sub else '', 'ini': iniciais(nome), 'foto': fotos.get(ch, '') if nivel == 'loja' else ctx.cn_info[ch].get('foto', ''),
+                            'cels': cels, 'total': sum(c['n'] or 0 for c in cels)})
+    d['de'] = len(d['linhas'])
+    d['linhas'] = sorted(d['linhas'], key=lambda x: (-x['total'], x['nome']))[:LINHAS]
+    d['pilares'] = [{'rot': rot, 'curto': CURTO.get(p, rot), 'ic': ind.ICONE.get(p, 'fa-circle'), 'media': num(sum(soma[p]) / len(soma[p]), 1) if soma[p] else '—'}
+                    for p, rot in PILARES]
+    return d
+
+
 def _comissao(user, ctx, papel, cartao):
     """A projeção do cartão, aberta: por pilar para uma pessoa; as maiores da equipe para quem tem equipe."""
     from . import projecao_comissao as pc
@@ -266,6 +320,7 @@ def montar(user, ctx, papel, escolha, bsc, cartao_comissao, escondidos, seguro):
     fazer = {
         'bsc_pdv': lambda: bsc('loja'), 'bsc_coord': lambda: bsc('coordenacao'), 'bsc_cn': lambda: bsc('cn'),
         'ofertas': lambda: _ofertas(ctx.hoje), 'comunicados': lambda: _comunicados(user), 'ranking': lambda: _ranking(user, ctx, papel),
+        'zerados': lambda: _zerados(user, ctx, papel),
         'comissao': lambda: _comissao(user, ctx, papel, cartao_comissao) if cartao_comissao else None,
         'evolutivo': lambda: _evolutivo(user, ctx, escolha), 'crescimento': lambda: crescimento(ctx),
         'fibra': lambda: _fibra(user, ctx),

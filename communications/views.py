@@ -140,6 +140,20 @@ def _saudacao():
     return 'Bom dia' if 5 <= hora < 12 else 'Boa tarde' if 12 <= hora < 18 else 'Boa noite'
 
 
+COMUNICADOS_NA_HOME = 12      # fecha as linhas de três (celular) e de quatro quadradinhos
+DIAS_DE_NOVO = 30             # depois disso o quadradinho perde o selo, mesmo sem ter sido aberto
+
+
+def _por_situacao(comunicados, user):
+    """Põe em cada comunicado a ``situacao`` dele para a pessoa e se é recente e ela não abriu (``novo``), numa consulta só; devolve a lista."""
+    comunicados, desde = list(comunicados), timezone.now() - timedelta(days=DIAS_DE_NOVO)
+    leituras = dict(CommunicationRead.objects.filter(
+        user=user, communication_id__in=[c.id for c in comunicados]).values_list('communication_id', 'status'))
+    for c in comunicados:
+        c.situacao, c.novo = leituras.get(c.id, 'NAO_VISUALIZADO'), c.id not in leituras and c.created_at >= desde
+    return comunicados
+
+
 @login_required
 def home_feed(request):
     """View principal da home com feed de comunicados"""
@@ -165,7 +179,7 @@ def home_feed(request):
         is_pinned=False
     ).filter(
         Q(send_to_all=True) | Q(recipients=request.user)
-    ).distinct().select_related('sender').prefetch_related('images', 'liked_by').order_by('-created_at')
+    ).distinct().select_related('sender').prefetch_related('images', 'liked_by', 'comments').order_by('-created_at')
     
     # Reconhecimento (antes "Elogios Recentes"): a faixa da home mostra os mais
     # recentes e o "Ver todos" leva ao mural com todos (compliments:mural).
@@ -192,9 +206,10 @@ def home_feed(request):
         logging.getLogger(__name__).warning('Home: feed da rede não carregou', exc_info=True)
 
     # Paginação
-    paginator = Paginator(communications_list, 10)
+    paginator = Paginator(communications_list, COMUNICADOS_NA_HOME)
     page_number = request.GET.get('page')
     communications = paginator.get_page(page_number)
+    communications.object_list = _por_situacao(communications.object_list, request.user)
 
     # Quem recebe o painel pode desligar o popup em Meu perfil (vem ligado para todos).
     show_experience_window_popup = (_ve_painel_de_experiencia(request.user)
@@ -316,33 +331,17 @@ def communication_list(request):
             'viewed_by', 'liked_by', 'comments', 'images'
         ).distinct().order_by('-created_at')
     
-    communications = list(communications)
-
-    # Verificar quais comunicados foram lidos
-    read_communications = CommunicationRead.objects.filter(
-        user=request.user
-    ).values_list('communication_id', flat=True)
-
-    # Status de cada comunicado numa consulta só (antes era uma por comunicado).
-    rotulos = dict(CommunicationRead.STATUS_CHOICES)
-    leituras = dict(CommunicationRead.objects.filter(
-        user=request.user, communication_id__in=[c.id for c in communications]
-    ).values_list('communication_id', 'status'))
-    communication_statuses = {}
+    communications = _por_situacao(communications, request.user)
     status_counts = {
         'NAO_VISUALIZADO': 0,
         'ESTOU_CIENTE': 0,
         'ESTOU_COM_DUVIDA': 0
     }
     for comm in communications:
-        status = leituras.get(comm.id, 'NAO_VISUALIZADO')
-        communication_statuses[comm.id] = {'status': status, 'status_display': rotulos.get(status, 'Não Visualizado')}
-        status_counts[status] = status_counts.get(status, 0) + 1
+        status_counts[comm.situacao] = status_counts.get(comm.situacao, 0) + 1
     
     return render(request, 'communications/list.html', {
         'communications': communications,
-        'read_communications': read_communications,
-        'communication_statuses': communication_statuses,
         'status_counts': status_counts,
     })
 
