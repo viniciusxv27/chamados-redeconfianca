@@ -123,6 +123,16 @@ def _celula(c, html, primeira=False, linha=None, aberta=False):
     elif linha and c.get('img'):
         miolo = (f'<img class="pn-situacao" src="{html(c["img"])}" alt="" aria-hidden="true">'
                  f'<small class="pn-situacao-txt">{texto}</small>')
+    elif linha and c.get('gente'):   # BSC (29/12/2026): foto, nome e a loja embaixo, numa célula só
+        g = c['gente']
+        foto = f'<img src="{html(g["foto"])}" alt="" loading="lazy">' if g['foto'] else html(g['ini'])
+        estrela = ' <i class="fas fa-star pn-estrela" aria-label="vendeu todos os microindicadores"></i>' if c.get('estrela') else ''
+        miolo = (f'<span class="bsc-foto" aria-hidden="true">{foto}</span><span class="bsc-quem"><b>{html(nome_proprio(g["nome"]))}{estrela}</b>'
+                 f'<small>{html(nome_proprio(g["sub"]))}</small></span>')
+    elif linha and c.get('lugar'):
+        miolo = f'<span class="bsc-lugar">{texto}</span>'
+    elif linha and 'barra' in c:
+        miolo = f'<b>{texto}</b><span class="bsc-barra" aria-hidden="true"><i style="width: {c["barra"]}%"></i></span>'
     elif linha and c.get('trofeu'):
         miolo = f'<img class="pn-trofeu-mini" src="{html(c["trofeu"])}" alt="" aria-hidden="true">{texto}'
     elif linha and c.get('estrela'):

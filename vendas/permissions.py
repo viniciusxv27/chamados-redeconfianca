@@ -228,7 +228,11 @@ def vendas_do_usuario(user, qs):
 
     Sem "Ver a rede inteira", enxerga a venda em que ela é o vendedor **ou**
     foi quem lançou — quem digita a venda de outro precisa conferir o que digitou.
+    O gerente enxerga também as da loja dele e o coordenador as das lojas da
+    carteira (29/12/2026, ``equipe.lojas_abaixo``). Ver não é editar: editar e
+    excluir continuam só do SUPERADMIN.
     """
     if ve_rede(user):
         return qs
-    return qs.filter(Q(vendedor=user) | Q(created_by=user))
+    from .equipe import lojas_abaixo
+    return qs.filter(Q(vendedor=user) | Q(created_by=user) | Q(loja_id__in=lojas_abaixo(user)))

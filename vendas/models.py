@@ -693,6 +693,27 @@ class LiberacaoPainel(models.Model):
         return 'Painel Diário por cargo'
 
 
+class LayoutInicio(models.Model):
+    """O que aparece na abertura de /vendas/ e em que ordem, por nível (29/12/2026). A regra está em ``layout_inicio``.
+
+    ``chave``: ``rede:<papel>`` (SUPERADMIN), ``coord:<usuário>:<papel>`` (coordenador, para a carteira dele) ou
+    ``loja:<setor>:<papel>`` (gerente, para a loja). ``blocos``: ``[{'id': ..., 'modo': 'obrigatorio'|'livre'|'escondido'}]``
+    na ordem da tela. Quem está acima decide primeiro; o de baixo só mexe no que ficou livre.
+    """
+    chave = models.CharField(max_length=60, unique=True)
+    blocos = models.JSONField(default=list, blank=True)
+    ordem_travada = models.BooleanField(default=False, help_text='A ordem daqui vale para os níveis de baixo.')
+    atualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Layout da abertura de Vendas'
+        verbose_name_plural = 'Layouts da abertura de Vendas'
+
+    def __str__(self):
+        return self.chave
+
+
 class Orcamento(models.Model):
     """Orçamento mandado ao cliente pelo WhatsApp (03/11/2026).
 

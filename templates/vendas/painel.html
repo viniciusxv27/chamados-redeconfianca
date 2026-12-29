@@ -1,16 +1,17 @@
 {% extends 'vendas/_base_vendas.html' %}
 {% load static %}
 {% block title %}{{ titulo }} · Painel Diário · Vendas{% endblock %}
-{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=12"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=9">{% if pagina == 'resultados' %}<link rel="stylesheet" href="{% static 'vendas/pilar.css' %}?v=1">{% endif %}{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=12"><link rel="stylesheet" href="{% static 'vendas/bi.css' %}?v=10">{% if pagina == 'resultados' %}<link rel="stylesheet" href="{% static 'vendas/pilar.css' %}?v=1">{% endif %}{% endblock %}
 {% block vd_largura %}max-w-none{% endblock %}
 {% block vd_moldura %}bi-moldura{% endblock %}
 {% block vd_topo %}{% endblock %}
+{% block vd_doca_cls %} vd-doca-solta{% endblock %}
 {% block vd_conteudo %}
 {% comment %}
-22/12/2026: sem os menus de cima (o do módulo e o das páginas). O Início é a capa de um BI (painel/_inicio.html) e as outras
+22/12/2026: sem o topo do módulo nem o menu das páginas; o menu de Vendas voltou em 29/12/2026. O Início é a capa de um BI (painel/_inicio.html) e as outras
 páginas têm a mesma identidade: fundo, título, vidro, quadradinho do visual e animações. O tema claro é claro; o escuro é o noturno.
 {% endcomment %}
-<div class="pn pbi bi {% if pagina == 'home' %}bi-capa{% endif %}" id="pnApp" data-intervalo="60">
+<div class="pn pbi bi bi-p-{{ pagina }} {% if pagina == 'home' %}bi-capa{% endif %}" id="pnApp" data-intervalo="60">
   <header class="bi-topo">
     {% if pagina != 'home' %}<a class="bi-volta" href="{% url 'vendas:painel' %}{{ query_base }}" aria-label="Voltar para o início do painel" title="Início do painel"><i class="fas fa-arrow-left"></i></a><span class="bi-pg-ic" aria-hidden="true"><i class="fas {{ pagina_ic }}"></i></span>{% endif %}
     <div class="bi-topo-tit"><small>{% if pagina == 'home' %}Rede Confiança · {% else %}Painel Diário · {% endif %}<span class="pn-mes">{% if de %}{{ quando }}{% else %}{{ ref|date:"F"|lower }} de {{ ref|date:"Y" }}{% endif %}</span></small>
@@ -62,4 +63,4 @@ páginas têm a mesma identidade: fundo, título, vidro, quadradinho do visual e
   </form></dialog>{% endif %}
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script><script src="{% static 'vendas/bi.js' %}?v=4"></script>{% if pagina == 'resultados' %}<script src="{% static 'vendas/pilar.js' %}?v=2"></script>{% endif %}{% if pagina == 'bsc' %}<script src="{% static 'vendas/podio.js' %}?v=1"></script>{% endif %}{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=9"></script><script src="{% static 'vendas/bi.js' %}?v=4"></script>{% if pagina == 'resultados' %}<script src="{% static 'vendas/pilar.js' %}?v=2"></script>{% endif %}{% if pagina == 'bsc' %}<script src="{% static 'vendas/podio.js' %}?v=1"></script>{% endif %}{% endblock %}

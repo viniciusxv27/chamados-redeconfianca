@@ -202,13 +202,13 @@ t('pilar sem meta abre e diz isso', 'sem meta' in h and 'type="range"' not in h)
 r = Client().get('/vendas/painel/resultados/', {'janela': 'movel'})
 t('sem entrar no portal, não abre', r.status_code in (302, 403))
 
-print('BSC: troféu no lugar do degrau')
+print('BSC: pódio em cartões baixos, sem degrau e sem troféu (29/12/2026)')
 for visao in ('cn', 'loja', 'coordenacao'):
     h = abre('bsc', visao=visao).content.decode()
     p = h[h.index('pn-podio"'):]
     p = p[:p.index('</section>')]
-    t(f'{visao}: sem o degrau, com troféu e lugar', 'pn-base' not in p and 'trofeu-ouro.webp' in p and '1º' in p)
-    t(f'{visao}: a foto vem antes do troféu', 0 < p.index('pn-foto') < p.index('pn-trofeu'))
+    t(f'{visao}: sem o degrau nem o troféu, com o lugar', 'pn-base' not in p and 'pn-trofeu' not in p and 'trofeus/' not in p and '1º' in p)
+    t(f'{visao}: a foto (ou as iniciais) vem antes do nome', 0 < p.index('pn-foto') < p.index('pn-quem'))
 raiz = pathlib.Path(__file__).resolve().parent / 'static' / 'vendas'
 css = (raiz / 'bi.css').read_text() + (raiz / 'painel.css').read_text()
 for tema in ('claro', 'escuro'):

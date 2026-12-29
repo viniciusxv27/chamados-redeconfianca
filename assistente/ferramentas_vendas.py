@@ -69,9 +69,13 @@ def _desc(filtros):
 
 
 def _recorte(user):
+    from vendas.equipe import lojas_abaixo
     from vendas.permissions import ve_rede
 
-    return 'a rede inteira' if ve_rede(user) else 'as vendas em que você é o vendedor ou que você lançou'
+    if ve_rede(user):
+        return 'a rede inteira'
+    proprias = 'as vendas em que você é o vendedor ou que você lançou'
+    return f'{proprias} e as das lojas da sua equipe' if lojas_abaixo(user) else proprias
 
 
 def _ler_painel(user, args):

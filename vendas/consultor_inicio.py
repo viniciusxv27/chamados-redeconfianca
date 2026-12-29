@@ -1,34 +1,16 @@
-"""O que o consultor vê a mais na abertura de /vendas/ (28/12/2026).
+"""O ranking do dia do consultor na abertura de /vendas/ (28/12/2026): receita de serviços e de produtos na rede.
 
-Pedido: "(para consultores) Somente ajustar a visão com o mesmo layout: trazer posição do BSC, ranking do dia em receita
-de serviços e produtos, projeção de comissionamento". As contas já existiam: a posição é a dos Indicadores de desempenho,
-a receita é a do Painel Diário e a comissão é a do Simulador, só a da própria pessoa e nunca o fator.
+A receita é a do Painel Diário. A posição no BSC e a projeção de comissão, que nasceram aqui, estão em ``abertura``
+desde 29/12/2026.
 """
-import logging
 from collections import defaultdict
 
 from . import indicadores as ind
 from .indicadores import PRODUTOS, SERVICOS, Recorte
-from .painel_ui import brl, num
-
-logger = logging.getLogger(__name__)
+from .painel_ui import brl
 
 PRIMEIROS = 5
 RANKINGS = [('servicos', 'Serviços', SERVICOS), ('produtos', 'Produtos', PRODUTOS)]
-
-
-def _bsc(user, hoje):
-    from .desempenho_indicadores import _posicoes, posicao
-    from .painel import Ctx
-    rk = _posicoes(Ctx(hoje, Recorte(cn=user.pk), hoje=hoje), 'cn')
-    pos, pos_loja, de_loja = posicao(rk, user.pk)
-    if not pos:
-        return {'pos': 0}
-    _chave, _loja, pont, na_meta, _eleg, de = next(r for r in rk if r[0] == user.pk)
-    acima = min((round(r[2], 1) for r in rk if round(r[2], 1) > round(pont, 1)), default=None)
-    return {'pos': pos, 'de': len(rk), 'pos_loja': pos_loja, 'de_loja': de_loja, 'pont': num(pont, 1) + '%',
-            'larg': round(min(100, max(0, pont)), 1), 'na_meta': na_meta, 'pilares': de,
-            'subir': num(acima - round(pont, 1), 1) + '%' if acima is not None else ''}
 
 
 def _do_dia(hoje):
@@ -76,39 +58,4 @@ def _ranking(user, hoje):
             'linhas': [{'pos': p, 'id': uid, 'eu': uid == user.pk, 'nome': _nome(info.get(uid, {}).get('nome', '—')),
                         'loja': info.get(uid, {}).get('loja_nome', ''), 'valor': brl(v) if uid == user.pk else ''}
                        for p, uid, v in mostra]})
-    return saida
-
-
-def _projecao(user):
-    from simulator.tabela import get_tabela_dataset
-    from .projecao_comissao import CALCULANDO
-    ds = get_tabela_dataset()
-    if ds['status'] != 'ready':
-        return {'aviso': CALCULANDO}
-    # Só a linha da própria pessoa, que ela já vê em /simulator/: não depende da liberação do comissionamento.
-    linha = next((x for x in ds['rows'] if x['id'] == user.pk and x['has_data']), None)
-    if linha is None:
-        return {'aviso': 'O Simulador ainda não tem a sua comissão deste mês.'}
-    garantido, projecao = float(linha['realizado'] or 0), float(linha['projecao'] or 0)
-    falta = projecao - garantido
-    return {'projecao': brl(projecao), 'garantido': brl(garantido), 'falta': brl(abs(falta)), 'cai': falta < -.005,
-            'larg': round(min(1, max(0, garantido / projecao)) * 100, 1) if projecao > 0 else 0}
-
-
-def inicio(user, hoje):
-    """Os três quadros, ou ``None`` para quem não é consultor. Um quadro que falha some sozinho; a tela abre."""
-    from .meu_resultado import CN, escopo
-    try:
-        if escopo(user)[0] != CN:
-            return None
-    except Exception:  # noqa: BLE001 — é um extra; lançar e ver venda não pode parar por ele
-        logger.exception('Papel em /vendas/ não saiu para o usuário %s', user.pk)
-        return None
-    saida = {}
-    for nome, fazer in (('bsc', lambda: _bsc(user, hoje)), ('ranking', lambda: _ranking(user, hoje)), ('projecao', lambda: _projecao(user))):
-        try:
-            saida[nome] = fazer()
-        except Exception:  # noqa: BLE001 — idem
-            logger.exception('Quadro %s de /vendas/ não montou para o usuário %s', nome, user.pk)
-            saida[nome] = None
     return saida

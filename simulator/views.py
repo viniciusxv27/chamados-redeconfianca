@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from users.models import Sector, User
 from .dias_uteis import contar, dias_padrao, feriados_nacionais
@@ -86,6 +87,7 @@ def get_sector_consultors(user: User) -> list[User]:
 
 
 @login_required
+@xframe_options_sameorigin      # abre na lateral de /vendas/ (29/12/2026); de outro endereço continua barrado
 def simulator_dashboard(request):
     current_user = request.user
     role = get_user_role(current_user)

@@ -11,17 +11,23 @@
 
   function montar() {
     const veu = el("div", "vd-gaveta-veu"), painel = el("aside", "vd-gaveta vd-mod"), cab = el("header", "vd-gaveta-cab"), lin = el("div", "vd-gaveta-lin");
-    const volta = el("button", "vd-gaveta-bt", '<i class="fas fa-arrow-left"></i>'), abre = el("a", "vd-gaveta-bt", '<i class="fas fa-up-right-from-square"></i>'), x = el("button", "vd-gaveta-bt", '<i class="fas fa-xmark"></i>');
+    const volta = el("button", "vd-gaveta-bt", '<i class="fas fa-arrow-left"></i>'), abre = el("a", "vd-gaveta-bt", '<i class="fas fa-up-right-from-square"></i>'), solta = el("button", "vd-gaveta-bt", '<i class="fas fa-window-restore"></i>'), x = el("button", "vd-gaveta-bt", '<i class="fas fa-xmark"></i>');
     const tit = el("div", "vd-gaveta-tit"), titulo = el("b"), sub = el("small"), acoes = el("div", "vd-topo-acoes"), corpo = el("div", "vd-gaveta-corpo");
-    volta.type = x.type = "button"; volta.hidden = true; x.dataset.g = "x";
+    volta.type = x.type = solta.type = "button"; volta.hidden = solta.hidden = true; x.dataset.g = "x";
     volta.setAttribute("aria-label", "Voltar"); x.setAttribute("aria-label", "Fechar"); abre.setAttribute("aria-label", "Abrir página inteira"); abre.title = "Abrir página inteira"; abre.dataset.pagina = "1";
+    solta.setAttribute("aria-label", "Abrir em janela separada"); solta.title = "Abrir em janela separada";
     painel.setAttribute("role", "dialog"); painel.setAttribute("aria-modal", "true");
-    tit.append(titulo, sub); lin.append(volta, tit, abre, x); cab.append(lin, acoes); painel.append(cab, corpo);
+    tit.append(titulo, sub); lin.append(volta, tit, solta, abre, x); cab.append(lin, acoes); painel.append(cab, corpo);
     veu.addEventListener("click", fechar); x.addEventListener("click", fechar);
     volta.addEventListener("click", () => { g.pilha.pop(); carregar(g.pilha[g.pilha.length - 1]); });
+    solta.addEventListener("click", () => {
+      const w = Math.min(1180, screen.availWidth - 40), h = Math.min(860, screen.availHeight - 60);
+      const j = window.open(abre.href, "vdSimulador", `popup=yes,width=${w},height=${h},left=${Math.max(0, (screen.availWidth - w) / 2)},top=20`);
+      if (j) { j.focus(); fechar(); } else location.href = abre.href;   // navegador barrou a janela: abre a página
+    });
     document.body.append(veu, painel);
     document.documentElement.classList.add("vd-gaveta-aberta");
-    g = { veu, painel, corpo, titulo, sub, acoes, volta, abre, pilha: [], foco: document.activeElement };
+    g = { veu, painel, corpo, titulo, sub, acoes, volta, abre, solta, pilha: [], foco: document.activeElement };
     history.pushState({ ...(history.state || {}), vdGaveta: 1 }, "", location.href);   // o "voltar" do celular fecha a gaveta
     x.focus();
   }
@@ -33,7 +39,11 @@
     setTimeout(() => { v.veu.remove(); v.painel.remove(); }, calmo ? 0 : 250);
     if (v.foco && v.foco.isConnected) v.foco.focus({ preventScroll: true });
   }
-  function fechar() { if (g && history.state && history.state.vdGaveta) history.back(); else desmontar(); }
+  function fechar() {
+    // Com uma página dentro (o Simulador), o "voltar" do navegador anda na página de dentro: fecha direto e tira a marca.
+    if (g && g.quadro) { history.replaceState({ ...(history.state || {}), vdGaveta: 0 }, "", location.href); desmontar(); return; }
+    if (g && history.state && history.state.vdGaveta) history.back(); else desmontar();
+  }
   window.addEventListener("popstate", () => desmontar());
   // carregou de novo com a marca antiga no histórico: tira, para o primeiro "voltar" não ficar sem efeito
   if (history.state && history.state.vdGaveta) history.replaceState({ ...history.state, vdGaveta: 0 }, "", location.href);
@@ -47,6 +57,22 @@
     g.painel.setAttribute("aria-label", item.titulo || "Detalhe");
     g.corpo.replaceChildren(...[92, 200, 140].map(h => { const s = el("div", "vd-skeleton"); s.style.cssText = `height:${h}px;margin-bottom:14px`; return s; }));
     g.corpo.scrollTop = 0;
+    g.quadro = !!item.quadro; g.solta.hidden = !item.quadro;
+    g.painel.classList.toggle("vd-gaveta-larga", g.quadro);
+    if (item.quadro) {
+      const q = el("iframe", "vd-gaveta-quadro");
+      q.title = item.titulo || "Página"; q.src = item.url;
+      q.addEventListener("load", () => {
+        if (meu !== pedido || !g) return;
+        try {
+          g.abre.href = q.contentWindow.location.href;     // trocou a pessoa ou a visão lá dentro: "abrir página" leva junto
+          q.contentDocument.addEventListener("keydown", e => { if (e.key === "Escape") fechar(); });
+        } catch (er) { /* página de outro endereço: fica o link do começo */ }
+        q.classList.add("pronto");
+      });
+      g.corpo.append(q);
+      return;
+    }
     try {
       const r = await fetch(item.url, { credentials: "same-origin" });
       if (!r.ok) throw new Error(r.status);
@@ -85,7 +111,7 @@
     const url = new URL(a.href, location.href);
     if (url.origin !== location.origin) return;
     const naGaveta = !!a.closest(".vd-gaveta"), atual = naGaveta && g ? g.pilha[g.pilha.length - 1] : null;
-    if (a.hasAttribute("data-gaveta")) { e.preventDefault(); abrir({ url: url.href, so: a.dataset.gavetaSo || "", titulo: a.dataset.gavetaTitulo || "" }); return; }
+    if (a.hasAttribute("data-gaveta")) { e.preventDefault(); abrir({ url: url.href, quadro: a.hasAttribute("data-gaveta-quadro"), so: a.dataset.gavetaSo || "", titulo: a.dataset.gavetaTitulo || "" }); return; }
     // página 2, 3… da lista que já está aberta na gaveta
     if (atual && atual.so && url.pathname === new URL(atual.url).pathname) { e.preventDefault(); atual.url = url.href; carregar(atual); return; }
     if (DETALHE.some(d => d.test(url.pathname)) && url.pathname !== location.pathname) { e.preventDefault(); abrir({ url: url.href, so: "", titulo: "" }); }
@@ -94,7 +120,7 @@
     if (!g) return;
     if (e.key === "Escape") { e.preventDefault(); fechar(); }
     if (e.key === "Tab") {
-      const f = [...g.painel.querySelectorAll("button:not([hidden]):not(:disabled), a[href], input:not([type=hidden]), select, textarea")].filter(n => n.offsetParent);
+      const f = [...g.painel.querySelectorAll("button:not([hidden]):not(:disabled), a[href], input:not([type=hidden]), select, textarea, iframe")].filter(n => n.offsetParent);
       const i = f.indexOf(document.activeElement);
       if (f.length && (i < 0 || (e.shiftKey ? i === 0 : i === f.length - 1))) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
     }

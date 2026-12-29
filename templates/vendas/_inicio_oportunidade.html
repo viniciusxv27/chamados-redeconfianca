@@ -1,0 +1,51 @@
+{% comment %}
+O que abre ao clicar num pilar (e no "Pior pilar") em /vendas/: por tipo, oportunidades dos dados, clientes para oferecer e
+o que a Vivo publicou (ofertas e argumentos). ``c``: o cartão do pilar (vendas/abertura.py).
+{% endcomment %}
+<div class="vdi-op">
+    {% if c.tipos %}
+    <div class="vdi-op-parte vdi-op-toda">
+        <h4><i class="fas fa-layer-group" aria-hidden="true"></i>{{ c.rot }} por tipo</h4>
+        <div class="vdi-tipos">
+            {% for t in c.tipos %}
+            <div class="vdi-tipo">
+                <p class="vdi-tipo-topo"><b>{{ t.rot }}</b>{% if t.conta %}<span>{{ t.fatia }}% do pilar</span>{% else %}<span title="Entra na receita, mas não soma no volume da meta da Fixa">fora da meta</span>{% endif %}</p>
+                <p class="vdi-tipo-real">{{ t.real }}{% if not t.qtd %} <small>{{ t.n }} ite{{ t.n|pluralize:"m,ns" }}</small>{% elif t.receita %} <small>{{ t.receita }}</small>{% endif %}</p>
+                <span class="vdi-barra" aria-hidden="true"><i style="width: {{ t.fatia }}%"></i></span>
+                <p class="vdi-par"><span>{{ a.ontem_rot }}</span><b>{{ t.ontem }}</b></p>
+                <p class="vdi-par"><span>Projeção</span><b>{{ t.proj }}</b></p>
+                <p class="vdi-par" title="No mesmo dia do mês passado: {{ t.antes }}"><span>Mês passado</span><b class="{% if t.sobe %}ok{% elif t.cai %}ruim{% endif %}">{{ t.var }}</b></p>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+    <div class="vdi-op-parte">
+        <h4><i class="fas fa-lightbulb" aria-hidden="true"></i>Oportunidades</h4>
+        <ul class="vdi-op-lista">
+            {% for o in c.oportunidades %}<li><i class="fas {{ o.ic }}" aria-hidden="true"></i><span><b>{{ o.forte }}</b>{{ o.txt }}</span></li>
+            {% empty %}<li><i class="fas fa-seedling" aria-hidden="true"></i><span><b>Comece por aqui</b>ainda não há meta nem venda deste pilar no mês</span></li>{% endfor %}
+        </ul>
+        {% if c.clientes %}
+        <h5>Para oferecer agora</h5>
+        <ul class="vdi-op-clientes">
+            {% for x in c.clientes %}<li><a href="{% url 'vendas:venda_detail' x.pk %}"><b>{{ x.nome }}</b><small>comprou em {{ x.dia|date:"d/m" }}{% if x.vend and ve_equipe %} com {{ x.vend }}{% endif %}</small><i class="fas fa-chevron-right" aria-hidden="true"></i></a></li>{% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+    <div class="vdi-op-parte">
+        <h4><i class="fas fa-tags" aria-hidden="true"></i>Ofertas da Vivo</h4>
+        {% for o in c.ofertas %}
+        <a class="vdi-oferta" href="{% url 'assistente:conteudo' o.id %}" target="_blank" rel="noopener"><b>{{ o.titulo }}</b>{% if o.ate %}<em>até {{ o.ate|date:"d/m" }}</em>{% endif %}{% if o.resumo %}<span>{{ o.resumo }}</span>{% endif %}</a>
+        {% empty %}<p class="vdi-nada">Nenhuma oferta vigente deste pilar no Conteúdos Vivo.</p>{% endfor %}
+    </div>
+    <div class="vdi-op-parte vdi-op-toda">
+        <h4><i class="fas fa-comment-dots" aria-hidden="true"></i>Argumentos para a venda <small>publicados pela Vivo</small></h4>
+        <div class="vdi-args">
+            {% for m in c.argumentos %}
+            <article class="vdi-arg"><ul>{% for t in m.trechos %}<li>{{ t }}</li>{% endfor %}</ul>
+                <a href="{% url 'assistente:conteudo' m.id %}" target="_blank" rel="noopener">{{ m.titulo }} <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a></article>
+            {% empty %}<p class="vdi-nada">A Vivo ainda não publicou argumentos de venda para este pilar.</p>{% endfor %}
+        </div>
+    </div>
+</div>

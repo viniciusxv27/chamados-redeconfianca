@@ -67,16 +67,99 @@ def _ler(ref):
     return {p: sorted(x, key=lambda o: o['ordem'])[:MAXIMO] for p, x in saida.items()}
 
 
-def _chave(ref):
-    return f'vendas:ofertas:1:{ref.isoformat()}'
+def _chave(ref, o_que='ofertas:1'):
+    return f'vendas:{o_que}:{ref.isoformat()}'
 
 
 def esquecer():
     """Uma matéria mudou de visibilidade: as ofertas guardadas de ontem, hoje e amanhã são relidas."""
     hoje = date.today()
-    cache.delete_many([_chave(hoje + timedelta(days=n)) for n in (-1, 0, 1)])
+    cache.delete_many([_chave(hoje + timedelta(days=n), q) for n in (-1, 0, 1) for q in ('ofertas:1', ARGUMENTOS)])
 
 
 def por_pilar(ref):
     """{pilar: [{id, titulo, resumo, ate}]} vigentes no dia ``ref``."""
     return cache.get_or_set(_chave(ref), lambda: _ler(ref), 900)
+
+
+# ---------------------------------------------------------------------------
+# Argumentos de venda (29/12/2026): "oportunidades e ofertas com os argumentativos", só o que a Vivo publicou
+# ---------------------------------------------------------------------------
+ARGUMENTOS = 'argumentos:1'
+MATERIAS, TRECHOS = 3, 4      # matérias por pilar e trechos por matéria
+# A linha que abre uma lista de argumentos. A primeira regra vale mais: é a Vivo dizendo "use isto na venda".
+ABRE_FORTE = re.compile(r'ARGUMENT|DICAS? (DE|PARA|DA) (VENDA|VENDER|OFERTA)|DICAS DE ARGUMENTACAO')
+ABRE = re.compile(ABRE_FORTE.pattern + r'|VANTAGE|BENEFICIO|DIFERENCIA|DESTAQUES? D|POR QUE (OFERECER|VENDER|TER)|TUDO O QUE O CLIENTE'
+                  r'|INFORMACOES IMPORTANTES PARA VOCE')
+NAO_ABRE = re.compile(r'ORIENTAC|ORDEM DE|REGRA|PROCEDIMENTO|ELEGIB|PERGUNTA|DUVIDA|PONTA DA LINGUA|BONUS DE|COMISSION|REMUNERA')
+MARCA = re.compile(r'^(?:[•▪●·*]|[-–](?=\s)|\d{1,2}[.)])\s*')
+# Procedimento de loja, aviso e link não são argumento para o cliente.
+OPERACAO = re.compile(r'PRATELEIRA INFINITA|ESTOQUE|REGULAMENTO|PARCELAMENTO|ACESSE|BAIXE|CONFIRA|CONSULTE|VERIFIQUE|REPARO|SALESFORCE|\bNEXT\b|\bSAP\b'
+                      r'|NAO E PERMITID|VIDEO QUE|HTTP|WWW\.|VOUCHER|COMISSION|REMUNERA|\bFATOR|SOLICITAC|COR(ES)? DISPONIVE|\*\*|TELEFONICA')
+SOLTA = re.compile(r'\b(DE|DA|DO|DAS|DOS|E|A|O|EM|PARA|COM|POR|OU|SEM|QUE|UMA?|AS?|OS?)$')   # frase cortada pela quebra de linha
+
+
+def trechos(texto):
+    """(vale mais?, [trechos]) dos argumentos publicados na matéria: os itens da lista que vem logo depois da chamada
+    ("dicas de venda", "vantagens", "diferenciais"). O texto é o da Vivo, sem mudar nada além de juntar a linha quebrada."""
+    achados, forte, dentro, ultimo = [], False, False, -1
+    for crua in (texto or '').split('\n'):
+        linha = ' '.join(crua.split())
+        if not linha:
+            continue
+        marca = MARCA.match(linha)
+        if marca:
+            if dentro:
+                achados.append(linha[marca.end():].strip())
+                ultimo = len(achados) - 1
+            continue
+        if dentro and ultimo >= 0 and (linha[0].islower() or SOLTA.search(norm(achados[ultimo]))) and len(achados[ultimo]) < 400:
+            achados[ultimo] += ' ' + linha          # continuação do item anterior
+            continue
+        L = norm(linha)
+        dentro, ultimo = bool(ABRE.search(L)) and not NAO_ABRE.search(L) and len(linha) < 420, -1
+        forte = forte or bool(dentro and ABRE_FORTE.search(L))
+    bons, vistos = [], set()
+    for a in achados:
+        a = a.strip(' "“”;')
+        N = norm(a)
+        if a.endswith(':'):           # abre uma sublista: o rótulo só não é argumento; a frase com o próprio argumento fica
+            if ABRE.search(N):
+                continue
+            a = a[:-1].rstrip()
+        if not 22 <= len(a) <= 420 or OPERACAO.search(N) or SOLTA.search(N) or N in vistos:
+            continue
+        vistos.add(N)
+        bons.append(a[0].upper() + a[1:])
+    return forte, bons
+
+
+def _ler_argumentos(ref):
+    from assistente.models import ItemConteudo
+    itens = ItemConteudo.objects.filter(vigente=True, restrito=False, substituido=False, secao__in=SECOES, robo__fonte='CONTEUDOS_VIVO') \
+        .order_by('-publicado_em', '-pk').values('id', 'titulo', 'resumo', 'conteudo', 'publicado_em', 'vigencia_fim')
+    na_oferta = {p: {o['id'] for o in lista} for p, lista in por_pilar(ref).items()}
+    saida, vistos = {p: [] for p in PILAR}, set()
+    for i in itens:
+        titulo = CANAL.sub('', i['titulo']).strip()
+        T = norm(titulo)
+        # O argumento não vence como a oferta: vale enquanto a matéria está no ar. Só sai a que diz até quando valia.
+        ate = i['vigencia_fim'] or _ate(titulo, i['publicado_em'], ref)
+        if T in vistos or FORA.search(T) or (ate and ate < ref):
+            continue
+        do_titulo = [p for p, regra in PILAR.items() if re.search(regra, T)]
+        if not do_titulo:
+            continue
+        forte, achados = trechos(i['conteudo'])
+        if not achados:
+            continue
+        vistos.add(T)
+        for p in do_titulo:
+            saida[p].append({'id': i['id'], 'titulo': titulo, 'trechos': achados[:TRECHOS],
+                             'ordem': (not forte, i['id'] not in na_oferta[p])})
+    return {p: sorted(x, key=lambda a: a['ordem'])[:MATERIAS] for p, x in saida.items()}
+
+
+def argumentos(ref):
+    """{pilar: [{id, titulo, trechos}]}: o que a própria Vivo publicou para usar na venda. Pilar sem matéria fica vazio."""
+    return cache.get_or_set(_chave(ref, ARGUMENTOS), lambda: _ler_argumentos(ref), 900)

@@ -30,6 +30,8 @@ from . import bundles, catalogo, cnpj, edicao, slv
 from .models import (FORMAS_PAGAMENTO, SEGMENTACOES, BundleCampanha, Cliente, ConfiguracaoVendas,
                      ImportacaoPrecos, ItemPreco, Plano, PlanoForaPortfolio, RegistroAlteracao, ServicoAdicional, Venda, VendaProduto, VendaServico,
                      VerificacaoD1)
+from .equipe import escolher as escolher_equipe
+from .equipe import opcoes as opcoes_da_equipe
 from .permissions import (e_de_loja, exige, is_superadmin, lojas_da_equipe, pode, ve_rede, vendas_do_usuario,
                           vendedores_da_equipe)
 from .clientes import buscar_historico
@@ -71,7 +73,12 @@ def _filtrar_vendas(request):
     fake = request.GET.get('fake', '').strip()
     editado = '1' if request.GET.get('editado', '').strip() == '1' else ''
     item = request.GET.get('item', '').strip()[:255]
+    delta = '1' if request.GET.get('delta', '').strip() == '1' else ''
+    # 29/12/2026: "Abaixo na hierarquia" do gerente e do coordenador; fora da equipe dele não vale nada.
+    da_equipe = escolher_equipe(request.user, request.GET.get('equipe', '').strip())
 
+    if da_equipe.valor:
+        qs = qs.filter(da_equipe.q)
     if search:
         qs = qs.filter(
             Q(cliente_nome__icontains=search) | Q(cliente_cpf__icontains=search)
@@ -99,6 +106,9 @@ def _filtrar_vendas(request):
         # entra, como nos números do topo.
         qs = qs.filter(Q(pk__in=VendaProduto.objects.filter(nome_produto=item, d1_excluido=False).values('venda_id'))
                        | Q(pk__in=VendaServico.objects.filter(servico=item, d1_excluido=False).values('venda_id')))
+    if delta:
+        # As vendas que formam o "Delta dos planos" do topo.
+        qs = qs.filter(pk__in=VendaServico.objects.filter(d1_excluido=False, delta__isnull=False).exclude(delta=0).values('venda_id'))
     if editado:
         # Os mesmos itens que o aviso conta (kpi_editados): o que o D-1 excluiu não entra.
         qs = qs.filter(pk__in=VendaProduto.objects.filter(valor_editado=True, d1_excluido=False).values('venda_id'))
@@ -107,6 +117,7 @@ def _filtrar_vendas(request):
         'search': search, 'date_from': date_from, 'date_to': date_to,
         'loja': loja_id, 'vendedor': vendedor_id, 'tipo_venda': tipo_venda,
         'comprovante': comprovante, 'servico': tipo_servico, 'fake': fake, 'editado': editado, 'item': item,
+        'equipe': da_equipe.valor, 'delta': delta,
     }
     filter_query_string = urlencode({k: v for k, v in filtros.items() if v})
     return qs, filtros, filter_query_string
@@ -131,7 +142,7 @@ def dashboard(request):
     except (ValueError, TypeError):
         per_page = 25
 
-    indicadores = _indicadores(qs, request.user)
+    indicadores = _indicadores(qs, request.user, listas=False)
     paginator = Paginator(lista, per_page)
     paginator.count = indicadores['kpi_quantidade']   # o total já foi contado para o topo
     page = request.GET.get('page')
@@ -159,15 +170,23 @@ def dashboard(request):
         'aba': 'vendas',
     }
     context.update(indicadores)
-    from .meu_resultado import resumo
-    context['meu_resultado'] = resumo(request.user, timezone.localdate())
-    from .consultor_inicio import inicio
-    context['do_consultor'] = inicio(request.user, timezone.localdate())   # None para quem não é consultor
+    context['tem_filtro'] = any(v for k, v in filtros.items() if k != 'equipe')   # a equipe tem o seletor dela, no topo
+    context['equipe_opcoes'] = opcoes_da_equipe(request.user)
+    context['equipe'] = escolher_equipe(request.user, filtros['equipe'])
+    context['ve_equipe'] = bool(context['equipe_opcoes']) or ve_rede(request.user)   # a lista diz a loja e quem vendeu
+    try:
+        from .abertura import montar
+        context['abertura'] = montar(request.user, timezone.localdate(), context['equipe'])
+    except Exception:  # noqa: BLE001 — os blocos são um extra; lançar e ver venda não pode parar por eles
+        logger.exception('A abertura de /vendas/ não montou para o usuário %s', request.user.pk)
     return render(request, 'vendas/dashboard.html', context)
 
 
-def _indicadores(qs, user):
+def _indicadores(qs, user, listas=True):
     """Os números do topo do dashboard, já no recorte de quem está olhando.
+
+    ``listas=False``: sem os produtos mais vendidos e os serviços por tipo, que saíram da tela em 29/12/2026 (o
+    assistente continua lendo).
 
     Tudo sai do mesmo queryset filtrado da listagem — o painel e a tabela
     contam a mesma coisa, senão o total do topo brigaria com a soma da tabela.
@@ -229,12 +248,12 @@ def _indicadores(qs, user):
         'kpi_delta': dos_servicos['delta'] or Decimal('0'),
         'kpi_editados': dos_produtos['editados'],
         'serie_dias': dias_serie,
-        'top_produtos': list(produtos.values('nome_produto')
+        'top_produtos': [] if not listas else list(produtos.values('nome_produto')
                              .annotate(n=Sum('qtde'),
                                        total=Sum(F('valor_venda') * F('qtde'),
                                                  output_field=DecimalField()))
                              .order_by('-total')[:6]),
-        'por_tipo_servico': [{'tipo': dict(VendaServico.TIPOS).get(l['tipo_servico'], l['tipo_servico'] or 'Outro'), 'codigo': l['tipo_servico'],
+        'por_tipo_servico': [] if not listas else [{'tipo': dict(VendaServico.TIPOS).get(l['tipo_servico'], l['tipo_servico'] or 'Outro'), 'codigo': l['tipo_servico'],
                               'n': l['n'], 'delta': l['delta'] or Decimal('0')}
                              for l in servicos.values('tipo_servico').annotate(n=Count('id'), delta=Sum('delta'))
                              .order_by('-n')],

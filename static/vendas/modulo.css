@@ -37,6 +37,9 @@
 .vd-topo-acoes > .bg-purple-600:hover { filter:brightness(1.06); }
 
 /* ── Doca (menu do módulo) ────────────────────────────────────────── */
+/* Painel Diário e Parciais: sem o topo do módulo; o menu fica por cima do fundo da própria tela. */
+.vd-doca.vd-doca-solta { margin:0 auto -84px; padding-top:14px; z-index:8; } .vd-doca-solta + #vdPalco .bi-topo { padding-top:104px; } .vd-doca-solta + #vdPalco .pcx { padding-top:104px; }
+@media print { .vd-doca { display:none; } }
 .vd-doca { position:relative; z-index:4; max-width:80rem; margin:-40px auto 24px; padding:0 4px; }
 .vd-doca-trilho { display:flex; width:fit-content; max-width:100%; margin:0 auto; padding:7px; gap:2px; overflow-x:auto; scrollbar-width:none; border-radius:24px; scroll-padding:0 40px;
   background:rgba(255,255,255,.93); border:1px solid rgba(255,255,255,.9); box-shadow:0 18px 44px -16px rgba(38,16,74,.42), 0 2px 6px rgba(38,16,74,.08);
@@ -196,6 +199,10 @@ a.vdx-lin:active { transform:scale(.985); }
 .vd-gaveta-corpo > * { animation:vd-chega .42s cubic-bezier(.22,1,.36,1) backwards; } .vd-gaveta-corpo > :nth-child(2) { animation-delay:60ms; } .vd-gaveta-corpo > :nth-child(n+3) { animation-delay:120ms; }
 .vd-gaveta .vdx-venda { grid-template-columns:2.75rem minmax(0,1fr) auto; } .vd-gaveta .vdx-venda-meio, .vd-gaveta .vdx-venda > .fa-chevron-right { display:none; } .vd-gaveta .vdx-venda-so-cel { display:inline; }
 html.vd-gaveta-aberta { overflow:hidden; }
+/* Uma página inteira dentro da gaveta (o Simulador, 29/12/2026): mais larga, e a página rola por dentro. */
+.vd-gaveta-larga { width:min(1120px,100%); }
+.vd-gaveta-larga .vd-gaveta-corpo { position:relative; padding:0; overflow:hidden; } .vd-gaveta-larga .vd-gaveta-corpo > .vd-skeleton { margin:18px 18px 0; }
+.vd-gaveta-corpo > .vd-gaveta-quadro { position:absolute; inset:0; width:100%; height:100%; border:0; opacity:0; animation:none; transition:opacity .25s; } .vd-gaveta-corpo > .vd-gaveta-quadro.pronto { opacity:1; background:var(--tema-fundo,#f9fafb); }
 @media (max-width:640px) { .vd-gaveta { top:auto; width:100%; height:92dvh; border-radius:26px 26px 0 0; animation-name:vd-sobe; } .vd-gaveta.fecha { transform:translateY(104%); } .vd-gaveta-corpo { padding:12px; } }
 @keyframes vd-sobe { from { transform:translateY(104%); } }
 

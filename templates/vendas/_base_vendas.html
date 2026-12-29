@@ -2,13 +2,13 @@
 {% load static %}
 {% comment %}
 Casca do módulo Vendas. 22/12/2026: desenho novo (static/vendas/modulo.css) — topo noturno, menu em doca e a gaveta de
-detalhe (static/vendas/modulo.js): clicar numa venda ou num cliente abre do lado. O Painel Diário e as Parciais são telas
-cheias: elas esvaziam o bloco vd_topo.
+detalhe (static/vendas/modulo.js): clicar numa venda ou num cliente abre do lado. O Painel Diário e as Parciais têm o topo
+delas: esvaziam o bloco vd_topo e ficam com o menu (29/12/2026).
 {% endcomment %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'vendas/modulo.css' %}?v=2">
-<script src="{% static 'vendas/modulo.js' %}?v=1" defer></script>
+<link rel="stylesheet" href="{% static 'vendas/modulo.css' %}?v=3">
+<script src="{% static 'vendas/modulo.js' %}?v=2" defer></script>
 {% block vd_css %}{% endblock %}
 {% endblock %}
 
@@ -28,9 +28,10 @@ cheias: elas esvaziam o bloco vd_topo.
         <div class="vd-topo-acoes">{% block vd_acoes %}{% endblock %}</div>
     </div>
 </header>
+{% endblock %}
 {% comment %}O Resultado saiu do menu em 28/12/2026: abre pelo botão do resumo, em Vendas.
 D-1: só o SUPERADMIN (13/12/2026). Painel Diário e Parciais: consultor, gerente e coordenador sempre, e quem mais entra em Vendas, no recorte do cargo (28/12/2026).{% endcomment %}
-<nav class="vd-doca" aria-label="Partes de Vendas">
+<nav class="vd-doca{% block vd_doca_cls %}{% endblock %}" aria-label="Partes de Vendas">
           <div class="vd-doca-trilho">
             <div class="vd-doca-grupo" role="group" aria-label="Vendas">
                 <a href="{% url 'vendas:dashboard' %}" class="vd-tab mm-item{% if aba == 'vendas' or aba == 'resultado' %} mm-ativo" aria-current="page{% endif %}"><i class="fas fa-chart-line"></i><span>Vendas</span></a>
@@ -70,7 +71,6 @@ D-1: só o SUPERADMIN (13/12/2026). Painel Diário e Parciais: consultor, gerent
             {% endif %}
           </div>
 </nav>
-{% endblock %}
 
 <div id="vdPalco" class="{% block vd_largura %}max-w-7xl{% endblock %} mx-auto px-0 sm:px-2 lg:px-4 pb-10 {% block vd_moldura %}{% endblock %}">
     {% comment %}As mensagens já aparecem pelo base.html.{% endcomment %}

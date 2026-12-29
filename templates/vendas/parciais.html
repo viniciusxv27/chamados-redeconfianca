@@ -4,10 +4,11 @@
 {% block vd_css %}<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'vendas/parciais.css' %}?v=4">{% endblock %}
 {% block vd_topo %}{% endblock %}
+{% block vd_doca_cls %} vd-doca-solta{% endblock %}
 {% block vd_moldura %}pcx-moldura{% endblock %}
 {% block vd_conteudo %}
 {% comment %}
-22/12/2026: sem os menus de cima e com o mesmo desenho do painel das parciais (rede-confianca-parciais-adm) em todas as
+22/12/2026: sem o topo do módulo (o menu de Vendas voltou em 29/12/2026) e com o mesmo desenho do painel das parciais (rede-confianca-parciais-adm) em todas as
 telas. O título do cabeçalho roxo abre a lista das páginas. O miolo (_conteudo_parciais.html) se atualiza sozinho.
 {% endcomment %}
 <div class="pcx" id="pnApp" data-intervalo="60">
@@ -15,4 +16,4 @@ telas. O título do cabeçalho roxo abre a lista das páginas. O miolo (_conteud
   <div class="pcx-dentro">{% include 'vendas/painel/_conteudo_parciais.html' %}</div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=8"></script><script src="{% static 'vendas/parciais.js' %}?v=2"></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/painel.js' %}?v=9"></script><script src="{% static 'vendas/parciais.js' %}?v=2"></script>{% endblock %}

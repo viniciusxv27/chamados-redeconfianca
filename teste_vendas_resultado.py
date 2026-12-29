@@ -151,23 +151,24 @@ for u, papel, soma, meta in ((ana, 'cn', 161, 600), (ger, 'gerente', 333, 1000),
 
 print('Abertura de /vendas/')
 html = {u.pk: cli(u).get('/vendas/').content.decode() for u in (ana, ger, coord, adm)}
-t('CN vê "Meu resultado" com o nome dele', 'data-papel="cn"' in html[ana.pk] and 'ANA ALFA' in html[ana.pk])
-t('gerente vê o resultado da loja', 'Resultado da minha loja' in html[ger.pk] and 'ZZ ALFA' in html[ger.pk])
-t('coordenador vê a carteira com 2 lojas', 'Resultado da minha carteira' in html[coord.pk] and '2 lojas' in html[coord.pk])
+t('CN vê "Meu resultado"', 'data-papel="cn"' in html[ana.pk] and '<h2>Meu resultado</h2>' in html[ana.pk])
+t('gerente vê o resultado da loja', 'Resultado da minha loja' in html[ger.pk] and 'Zz Alfa' in html[ger.pk])
+t('coordenador vê a carteira com 2 lojas', 'Resultado da minha carteira' in html[coord.pk] and html[coord.pk].count('<option value="l') == 2)
 t('SUPERADMIN vê a rede', 'Resultado da rede' in html[adm.pk])
-t('os 7 cartões de pilar, como no painel', all(h.count('class="pn-card ') == 7 for h in html.values()), [h.count('class="pn-card ') for h in html.values()])
+t('os 7 cartões de pilar, como no painel', all(h.count('class="vdi-pilar"') == 7 for h in html.values()), [h.count('class="vdi-pilar"') for h in html.values()])
 t('o valor do CN está no cartão dele', 'R$ 161' in html[ana.pk] and 'R$ 600' in html[ana.pk])
 t('CN não vê número da loja nem de colega', 'R$ 333' not in html[ana.pk] and 'R$ 222' not in html[ana.pk])
 t('botão leva ao detalhado', all('/vendas/resultado/' in h for h in html.values()))
 painel = cli(adm).get('/vendas/painel/resultados/').content.decode()
 import re  # noqa: E402
-cartao = lambda h: re.sub(r'\s+', ' ', h.split('data-pilar="movel"')[1].split('</article>')[0])  # noqa: E731
-t('cartão da abertura é igual ao do Painel Diário', cartao(html[adm.pk]) == cartao(painel))
-original = mr.cartoes
-mr.cartoes = lambda ctx: 1 / 0
-r = cli(ana).get('/vendas/')
-mr.cartoes = original
-t('se o resumo falhar, /vendas/ abre sem ele', r.status_code == 200 and 'id="meuResultado"' not in r.content.decode())
+from unittest import mock  # noqa: E402
+reais = lambda h: set(re.findall(r'R\$ [\d.]+(?:,\d\d)?', h))  # noqa: E731
+da_abertura = reais(html[adm.pk].split('data-pilar="movel"')[1].split('</button>')[0])
+t('meta e realizado da abertura são os do Painel Diário', len(da_abertura) >= 3 and {'R$ 3.000,00', 'R$ 1.160,00'} <= da_abertura
+  and {'R$ 3.000,00', 'R$ 1.160,00'} <= reais(painel.split('data-pilar="movel"')[1].split('</article>')[0]), da_abertura)
+with mock.patch('vendas.abertura.montar', side_effect=ZeroDivisionError), mock.patch('vendas.views.logger'):
+    r = cli(ana).get('/vendas/')
+t('se a abertura falhar, /vendas/ abre sem ela', r.status_code == 200 and 'id="vdInicio"' not in r.content.decode())
 
 print('Detalhado por CN')
 h = cli(ger).get('/vendas/resultado/').content.decode()

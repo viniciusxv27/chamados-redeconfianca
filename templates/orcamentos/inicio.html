@@ -2,13 +2,25 @@
 {% block orc_titulo %}Novo orçamento · Orçamentos{% endblock %}
 {% block orc_subtitulo %}Preencha e mande pelo seu WhatsApp Web, com a mensagem pronta{% endblock %}
 
+{% block orc_acoes %}{% if cliente %}<a href="{% url 'vendas:cliente_detalhe' cliente.cpf %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50"><i class="fas fa-arrow-left"></i>Voltar ao cliente</a>{% endif %}{% endblock %}
+{% block orc_css %}{% if cliente %}<style>
+  .orc-lados { display: grid; gap: 1rem; align-items: start; margin-bottom: 1rem; } .orc-lados > section { margin: 0; min-width: 0; }
+  @media (min-width: 1100px) { .orc-lados { grid-template-columns: minmax(0, 1fr) 320px; } .orc-compras { position: sticky; top: 84px; max-height: calc(100vh - 104px); overflow: auto; } }
+  .orc-compras h3 { font-size: .75rem; font-weight: 700; color: #6B7280; margin: .9rem 0 .4rem; }
+  .orc-compra { border-top: 1px solid #F1F2F5; padding: .6rem 0; font-size: .8125rem; } .orc-compra > p { font-size: .72rem; color: #6B7280; } .orc-compra > p b { color: #111827; }
+  .orc-compra li { display: flex; gap: .5rem; margin-top: .3rem; color: #374151; line-height: 1.35; } .orc-compra li i { color: #FF6B35; width: 1rem; text-align: center; margin-top: .15rem; font-size: .75rem; } .orc-compra li span { min-width: 0; overflow-wrap: anywhere; } .orc-compra li em { margin-left: auto; font-style: normal; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  html.dark .orc-compra { border-color: var(--tema-borda); } html.dark :is(.orc-compra li, .orc-compra > p b) { color: var(--tema-texto); } html.dark :is(.orc-compra > p, .orc-compras h3) { color: var(--tema-texto-2); }
+</style>{% endif %}{% endblock %}
+
 {% block orc_conteudo %}
+{% load vendas_tags %}
 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
   <div class="orc-card p-4"><p class="text-xs text-gray-500">Seus orçamentos hoje</p><p class="text-2xl font-bold text-gray-900 tabular">{{ hoje_meus }}</p></div>
   <a href="{% url 'orcamentos:mailing' %}" class="orc-card p-4 hover:border-orange-300 transition"><p class="text-xs text-gray-500">Mailing a trabalhar</p><p class="text-2xl font-bold text-primary tabular">{{ a_trabalhar }}</p></a>
   <div class="orc-card p-4 col-span-2 sm:col-span-1"><p class="text-xs text-gray-500">Total enviados por você</p><p class="text-2xl font-bold text-gray-900 tabular">{{ pagina.paginator.count }}</p></div>
 </div>
 
+{% if cliente %}<div class="orc-lados">{% endif %}
 <section class="orc-card p-4 sm:p-5 mb-4">
   {% if contato %}
   <div class="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm text-orange-900 flex items-center gap-2 flex-wrap">
@@ -60,6 +72,21 @@
     </div>
   </div>
 </section>
+{% if cliente %}
+<aside class="orc-card orc-compras p-4" aria-label="Compras de {{ cliente.nome }}">
+  <h2 class="text-sm font-bold text-gray-900"><i class="fas fa-bag-shopping text-primary mr-1.5"></i>O que já comprou</h2>
+  <p class="text-xs text-gray-500">Só para consulta, não vai na mensagem.</p>
+  {% for g in compras %}
+  <h3>{{ g.titulo }}</h3>
+  {% for v in g.vendas %}
+  <div class="orc-compra"><p><b>{{ v.data|date:"d/m/Y"|default:"Sem data" }}</b>{% if v.onde %} · {{ v.onde|nome_proprio }}{% endif %}{% if v.vendedor %} · {{ v.vendedor|nome_proprio }}{% endif %}</p>
+    <ul>{% for i in v.itens %}<li><i class="fas {% if i.servico %}fa-sim-card{% else %}fa-box{% endif %}" aria-hidden="true"></i><span>{{ i.nome|default:"Item sem nome" }}{% if i.qtd > 1 %} ({{ i.qtd }}×){% endif %}{% if i.cancelado %} <b class="font-semibold text-red-700">cancelado</b>{% endif %}</span>{% if i.valor %}<em{% if i.cancelado %} class="line-through"{% endif %}>{{ i.valor|brl }}</em>{% endif %}</li>{% endfor %}</ul></div>
+  {% endfor %}
+  {% if g.mais %}<p class="text-xs text-gray-500 pt-1">e mais {{ g.mais }}, na <a class="font-semibold underline" href="{% url 'vendas:cliente_detalhe' cliente.cpf %}">ficha do cliente</a></p>{% endif %}
+  {% empty %}<p class="text-sm text-gray-500 mt-4">Nenhuma compra encontrada para este cliente.</p>{% endfor %}
+</aside>
+</div>
+{% endif %}
 
 <section class="orc-card overflow-hidden">
   <div class="px-4 sm:px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-2 flex-wrap">

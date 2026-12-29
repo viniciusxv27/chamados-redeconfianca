@@ -307,10 +307,10 @@ html = abre(adm).content.decode()
 t('28/12/2026: o card saiu do Início', 'bi-parte' not in html and 'Falta para a meta</small>' not in html)
 t('números marcados para contar', html.count('data-contar') >= 2)
 
-print('\n== Troféus do BSC ==')
+print('\n== BSC sem troféu (29/12/2026) ==')
 html = abre(adm, '/vendas/painel/bsc/').content.decode()
-t('pódio com os três troféus', all(f'trofeus/trofeu-{x}.webp' in html for x in ('ouro', 'prata', 'bronze')))
-t('tabela com troféu nas 3 primeiras posições', html.count('pn-trofeu-mini') >= 3)
+t('pódio sem os troféus', 'trofeus/trofeu-' not in html[html.index('pn-podio"'):html.index('pn-podio"') + 6000])
+t('tabela com foto, lugar e barra da pontuação', 'pn-trofeu-mini' not in html and all(html.count(x) >= 3 for x in ('bsc-lugar', 'bsc-barra')))
 from PIL import Image  # noqa: E402
 import pathlib as _pl  # noqa: E402
 base = _pl.Path(__file__).resolve().parent / 'static' / 'vendas' / 'trofeus'

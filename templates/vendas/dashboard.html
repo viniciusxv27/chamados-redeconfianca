@@ -2,13 +2,19 @@
 {% load static vendas_tags %}
 
 {% block title %}Vendas{% endblock %}
-{% block vd_cabecalho %}{% if vd_pode.rede_ver %}Vendas{% else %}Minhas vendas{% endif %}{% endblock %}
+{% block vd_cabecalho %}{% if vd_pode.rede_ver %}Vendas{% elif equipe_opcoes %}Vendas da equipe{% else %}Minhas vendas{% endif %}{% endblock %}
 {% block vd_subtitulo %}
     {% if vd_pode.rede_ver %}Toda a empresa · {{ paginator.count }} venda{{ paginator.count|pluralize }} no filtro atual
+    {% elif equipe_opcoes %}{{ equipe.rotulo }} · {{ paginator.count }} venda{{ paginator.count|pluralize }} no filtro atual
     {% else %}O que você vendeu ou lançou · {{ paginator.count }} venda{{ paginator.count|pluralize }}{% endif %}
 {% endblock %}
 
 {% block vd_acoes %}
+{% if abertura.edita %}
+<a href="{% url 'vendas:organizar' %}" class="inline-flex items-center gap-2 px-3.5 py-2 vd-card text-gray-700 text-sm font-semibold hover:bg-gray-50" title="Escolher o que aparece para a equipe nesta tela">
+    <i class="fas fa-table-cells-large"></i><span class="hidden sm:inline">Organizar a tela</span>
+</a>
+{% endif %}
 {% if vd_pode.vendas_exportar %}
 <div class="relative" id="vdExportar">
     <button type="button" class="inline-flex items-center gap-2 px-3.5 py-2 vd-card text-gray-700 text-sm font-semibold hover:bg-gray-50"
@@ -31,7 +37,7 @@
 {% endif %}
 {% endblock %}
 
-{% block vd_css %}{% if meu_resultado %}<link rel="stylesheet" href="{% static 'vendas/painel.css' %}?v=10">{% endif %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/inicio.css' %}?v=1"><script src="{% static 'vendas/inicio.js' %}?v=1" defer></script>
 {% endblock %}
 
 {% block vd_conteudo %}
@@ -41,6 +47,17 @@
 22/12/2026: a tela inicial em visuais que se clica — a receita com os 30 dias dentro, os números do lado e as listas. Cada
 um abre na gaveta as vendas que o formam (o mesmo filtro da tela, mais o que foi clicado). A regra está em modulo.js.
 {% endcomment %}
+{% if equipe_opcoes %}
+<form method="get" class="vdi-equipe" id="vdEquipe">
+    {% for k, v in filtros.items %}{% if v and k != 'equipe' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+    <label for="vdEquipeSel"><i class="fas fa-sitemap" aria-hidden="true"></i>Abaixo na hierarquia</label>
+    <select name="equipe" id="vdEquipeSel" class="vd-campo" onchange="this.form.submit()">
+        {% for g in equipe_opcoes %}{% if g.rotulo %}<optgroup label="{{ g.rotulo }}">{% endif %}{% for v, r in g.itens %}<option value="{{ v }}"{% if v == equipe.valor %} selected{% endif %}>{{ r }}</option>{% endfor %}{% if g.rotulo %}</optgroup>{% endif %}{% endfor %}
+    </select>
+    <noscript><button class="vd-chip">Ver</button></noscript>
+    {% if equipe.valor %}<a class="vd-chip" href="{% url 'vendas:dashboard' %}"><i class="fas fa-xmark" aria-hidden="true"></i>Ver tudo de novo</a>{% endif %}
+</form>
+{% endif %}
 <section class="vdx-palco">
     <div class="vdx-heroi">
         <div class="vdx-heroi-cab">
@@ -69,16 +86,18 @@ um abre na gaveta as vendas que o formam (o mesmo filtro da tela, mais o que foi
         <a class="vd-card vd-card-hover vdx-kpi" style="--c:#EA580C;--c-cl:#FFEDE3" href="?{{ filter_query_string }}&date_from={{ hoje|date:'Y-m-d' }}&date_to={{ hoje|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas de hoje">
             <i class="fas fa-arrow-up-right-from-square vdx-kpi-vai" aria-hidden="true"></i><span class="vdx-kpi-ic"><i class="fas fa-bolt"></i></span>
             <span class="vdx-kpi-rot">Vendas hoje</span><span class="vdx-kpi-val tabular" data-contar="{{ kpi_hoje }}">{{ kpi_hoje }}</span><span class="vdx-kpi-sub">{{ hoje|date:"d/m/Y" }}</span></a>
-        <a class="vd-card vd-card-hover vdx-kpi" style="--c:#0369A1;--c-cl:#E0F2FE" href="#vdProdutos" data-ir-bloco>
-            <i class="fas fa-arrow-down vdx-kpi-vai" aria-hidden="true"></i><span class="vdx-kpi-ic"><i class="fas fa-scale-balanced"></i></span>
-            <span class="vdx-kpi-rot">Ticket médio</span><span class="vdx-kpi-val tabular">{{ kpi_ticket|brl }}</span><span class="vdx-kpi-sub">{{ kpi_pecas }} peça{{ kpi_pecas|pluralize }} vendida{{ kpi_pecas|pluralize }}</span></a>
-        <a class="vd-card vd-card-hover vdx-kpi" style="{% if kpi_delta < 0 %}--c:#DC2626;--c-cl:#FEE2E2{% else %}--c:#047857;--c-cl:#D1FAE5{% endif %}" href="#vdServicos" data-ir-bloco>
-            <i class="fas fa-arrow-down vdx-kpi-vai" aria-hidden="true"></i><span class="vdx-kpi-ic"><i class="fas fa-arrow-trend-{% if kpi_delta < 0 %}down{% else %}up{% endif %}"></i></span>
+        {% if abertura.comissao %}{% with c=abertura.comissao %}
+        <a class="vd-card vd-card-hover vdx-kpi" id="vdComissao" style="--c:#0369A1;--c-cl:#E0F2FE" href="{{ c.url }}" data-gaveta data-gaveta-quadro data-gaveta-titulo="Simulador de comissionamento">
+            <i class="fas fa-arrow-up-right-from-square vdx-kpi-vai" aria-hidden="true"></i><span class="vdx-kpi-ic"><i class="fas fa-coins"></i></span>
+            <span class="vdx-kpi-rot">{{ c.rot }}</span><span class="vdx-kpi-val tabular" title="{{ c.valor }}">{{ c.valor }}</span><span class="vdx-kpi-sub">{{ c.sub }}</span></a>
+        {% endwith %}{% endif %}
+        <a class="vd-card vd-card-hover vdx-kpi" style="{% if kpi_delta < 0 %}--c:#DC2626;--c-cl:#FEE2E2{% else %}--c:#047857;--c-cl:#D1FAE5{% endif %}" href="?{{ filter_query_string }}&delta=1" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas com delta de plano">
+            <i class="fas fa-arrow-up-right-from-square vdx-kpi-vai" aria-hidden="true"></i><span class="vdx-kpi-ic"><i class="fas fa-arrow-trend-{% if kpi_delta < 0 %}down{% else %}up{% endif %}"></i></span>
             <span class="vdx-kpi-rot">Delta dos planos</span><span class="vdx-kpi-val tabular" title="{{ kpi_delta|brl }}">{{ kpi_delta|brl_curto }}</span><span class="vdx-kpi-sub">novo plano − o que o cliente pagava</span></a>
     </div>
 </section>
 
-{% if do_consultor %}{% include 'vendas/_consultor_inicio.html' %}{% endif %}
+{% if abertura %}{% include 'vendas/_inicio_blocos.html' %}{% endif %}
 
 {% if kpi_fake or kpi_editados or filtros.editado %}
 <div class="flex flex-wrap gap-2 mb-4">
@@ -97,84 +116,22 @@ um abre na gaveta as vendas que o formam (o mesmo filtro da tela, mais o que foi
 </div>
 {% endif %}
 
-{% if meu_resultado %}{% include 'vendas/_meu_resultado.html' %}{% endif %}
-
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
-    <section class="vd-card vdx-bloco scroll-mt-24" id="vdProdutos">
-        <header class="vdx-cab"><span class="vdx-cab-ic bg-purple-100 text-purple-700"><i class="fas fa-box"></i></span>
-            <div><h2>Produtos mais vendidos</h2><p>pela receita · clique para ver as vendas</p></div></header>
-        <div class="vdx-corpo">
-            {% for p in top_produtos %}
-            <a class="vdx-lin" href="?{{ filter_query_string }}&item={{ p.nome_produto|urlencode:'' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ p.nome_produto }}">
-                <span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ p.nome_produto }}</span>
-                <span class="vdx-lin-val"><span class="text-gray-500 text-xs font-normal">{{ p.n }}×</span> {{ p.total|brl }}</span>
-                <span class="vd-barra"><span style="width: {{ p.fatia }}%"></span></span></a>
-            {% empty %}<p class="text-sm text-gray-500 py-4 text-center">Nenhum produto no filtro.</p>{% endfor %}
-        </div>
-    </section>
-    <section class="vd-card vdx-bloco scroll-mt-24" id="vdServicos">
-        <header class="vdx-cab"><span class="vdx-cab-ic bg-orange-100 text-orange-700"><i class="fas fa-headset"></i></span>
-            <div><h2>Serviços por tipo</h2><p>quantidade e delta · clique para ver as vendas</p></div></header>
-        <div class="vdx-corpo">
-            {% for s in por_tipo_servico %}
-            {% if s.codigo %}<a class="vdx-lin" href="?{{ filter_query_string }}&servico={{ s.codigo|urlencode:'' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ s.tipo }}">{% else %}<div class="vdx-lin">{% endif %}
-                <span class="vdx-pos">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ s.tipo }}</span>
-                <span class="vdx-lin-val">{{ s.n }}{% if s.delta %} <span class="text-[11px] font-semibold {% if s.delta < 0 %}text-red-600{% else %}text-emerald-700{% endif %}">Δ {{ s.delta|brl_curto }}</span>{% endif %}</span>
-                <span class="vd-barra"><span style="width: {{ s.fatia }}%; background:linear-gradient(90deg,#ffb08f,#f4511e)"></span></span>{% if s.codigo %}</a>{% else %}</div>{% endif %}
-            {% empty %}<p class="text-sm text-gray-500 py-4 text-center">Nenhum serviço no filtro.</p>{% endfor %}
-        </div>
-    </section>
-    {% if vd_pode.rede_ver %}
-    <section class="vd-card vdx-bloco">
-        <header class="vdx-cab"><span class="vdx-cab-ic bg-amber-100 text-amber-700"><i class="fas fa-trophy"></i></span>
-            <div><h2>Ranking</h2><p>vendas no filtro</p></div>
-            <div class="vdx-cab-acao"><div class="vdx-seg" role="group" aria-label="Ranking de">
-                <button type="button" class="vd-ativo" data-ranking="loja">Lojas</button><button type="button" data-ranking="vendedor">Vendedores</button></div></div></header>
-        <div class="vdx-corpo">
-            <div data-ranking-lista="loja">
-                {% for l in por_loja %}
-                <a class="vdx-lin" href="?{{ filter_query_string }}&loja={{ l.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ l.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ l.nome }}</span>
-                    <span class="vdx-lin-val">{{ l.n }}</span><span class="vd-barra"><span style="width: {{ l.fatia }}%"></span></span></a>
-                {% empty %}<p class="text-sm text-gray-500 py-4 text-center">Sem dados.</p>{% endfor %}
-            </div>
-            <div class="hidden" data-ranking-lista="vendedor">
-                {% for v in por_vendedor %}
-                <a class="vdx-lin" href="?{{ filter_query_string }}&vendedor={{ v.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ v.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ v.nome }}</span>
-                    <span class="vdx-lin-val">{{ v.n }}</span><span class="vd-barra"><span style="width: {{ v.fatia }}%; background:linear-gradient(90deg,#ffb08f,#f4511e)"></span></span></a>
-                {% empty %}<p class="text-sm text-gray-500 py-4 text-center">Sem dados.</p>{% endfor %}
-            </div>
-        </div>
-    </section>
-    {% else %}
-    <section class="vd-card vdx-bloco">
-        <header class="vdx-cab"><span class="vdx-cab-ic bg-pink-100 text-pink-700"><i class="fas fa-sim-card"></i></span>
-            <div><h2>Serviços mais vendidos</h2><p>pelo valor dos planos</p></div></header>
-        <div class="vdx-corpo">
-            {% for s in top_servicos %}
-            <a class="vdx-lin" href="?{{ filter_query_string }}&item={{ s.servico|urlencode:'' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ s.servico }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ s.servico }}</span>
-                <span class="vdx-lin-val"><span class="text-gray-500 text-xs font-normal">{{ s.n }}×</span> {{ s.total|brl }}</span>
-                <span class="vd-barra"><span style="width: {{ s.fatia }}%; background:linear-gradient(90deg,#ffb08f,#f4511e)"></span></span></a>
-            {% empty %}<p class="text-sm text-gray-500 py-4 text-center">Nenhum serviço no filtro.</p>{% endfor %}
-        </div>
-    </section>
-    {% endif %}
-</div>
-
 {# ── Filtros ── #}
 <form method="get" class="vd-card mb-4" id="vdFiltros">
     {% if filtros.item %}<input type="hidden" name="item" value="{{ filtros.item }}">{% endif %}
+    {% if filtros.equipe %}<input type="hidden" name="equipe" value="{{ filtros.equipe }}">{% endif %}
     <div class="vdx-filtro-lin">
         <div class="vdx-busca"><i class="fas fa-magnifying-glass"></i><input type="search" name="search" value="{{ filtros.search }}" class="vd-campo" aria-label="Buscar" placeholder="Cliente, CPF, PDV ou nº da venda"></div>
         <div class="vdx-seg" role="group" aria-label="Período">
             <button type="button" data-periodo="0">Hoje</button><button type="button" data-periodo="6">7 dias</button>
             <button type="button" data-periodo="mes">Este mês</button><button type="button" data-periodo="29">30 dias</button>
         </div>
-        <button type="button" class="vd-chip" id="vdMaisFiltros" aria-expanded="{% if filter_query_string %}true{% else %}false{% endif %}" aria-controls="vdFiltrosExtra"><i class="fas fa-sliders"></i>Mais filtros</button>
+        <button type="button" class="vd-chip" id="vdMaisFiltros" aria-expanded="{% if tem_filtro %}true{% else %}false{% endif %}" aria-controls="vdFiltrosExtra"><i class="fas fa-sliders"></i>Mais filtros</button>
         <button class="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-semibold"><i class="fas fa-filter mr-1"></i>Filtrar</button>
-        {% if filter_query_string %}<a href="{% url 'vendas:dashboard' %}" class="vd-chip" title="Limpar os filtros"><i class="fas fa-xmark"></i>Limpar</a>{% endif %}
+        {% if tem_filtro %}<a href="{% url 'vendas:dashboard' %}{% if filtros.equipe %}?equipe={{ filtros.equipe }}{% endif %}" class="vd-chip" title="Limpar os filtros"><i class="fas fa-xmark"></i>Limpar</a>{% endif %}
         {% if filtros.item %}<span class="vdx-ativo"><i class="fas fa-box"></i>{{ filtros.item }}</span>{% endif %}
     </div>
-    <div class="px-4 pb-4 {% if not filter_query_string %}hidden{% endif %}" id="vdFiltrosExtra">
+    <div class="px-4 pb-4 {% if not tem_filtro %}hidden{% endif %}" id="vdFiltrosExtra">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div><label class="vd-rotulo" for="vdDe">De</label><input type="date" id="vdDe" name="date_from" value="{{ filtros.date_from }}" class="vd-campo"></div>
             <div><label class="vd-rotulo" for="vdAte">Até</label><input type="date" id="vdAte" name="date_to" value="{{ filtros.date_to }}" class="vd-campo"></div>
@@ -226,7 +183,7 @@ um abre na gaveta as vendas que o formam (o mesmo filtro da tela, mais o que foi
                     {% if v.numero_fake %}<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 text-[10px] font-semibold"><i class="fas fa-phone-slash mr-0.5"></i>nº fictício</span>{% endif %}
                     {% if v.vivo_mais %}<span class="px-1.5 py-0.5 rounded-md bg-purple-100 text-purple-700 text-[10px] font-semibold">Vivo+</span>{% endif %}
                 </div>
-                <p class="text-[11px] text-gray-500 mt-0.5 truncate"><i class="far fa-clock mr-0.5 text-gray-300"></i>{{ v.data_venda|date:"d/m/Y H:i" }}<span class="vdx-venda-so-cel">{% if vd_pode.rede_ver %} · {{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} · {{ v.vendedor.full_name }}{% endif %}{% endif %}
+                <p class="text-[11px] text-gray-500 mt-0.5 truncate"><i class="far fa-clock mr-0.5 text-gray-300"></i>{{ v.data_venda|date:"d/m/Y H:i" }}<span class="vdx-venda-so-cel">{% if ve_equipe %} · {{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} · {{ v.vendedor.full_name }}{% endif %}{% endif %}
                     · {% for s in v.servicos.all %}{{ s.servico }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if v.servicos.all and v.produtos.all %} + {% endif %}{% with n=v.produtos.all|length %}{% if n %}{{ n }} produto{{ n|pluralize }}{% endif %}{% endwith %}</span>
                 </p>
                 {% if filtros.editado %}{% for p in v.produtos.all %}{% if p.valor_editado and not p.d1_excluido %}{% with e=p.edicao_do_valor %}
@@ -238,7 +195,7 @@ um abre na gaveta as vendas que o formam (o mesmo filtro da tela, mais o que foi
                 {% endwith %}{% endif %}{% endfor %}{% endif %}
             </div>
             <div class="vdx-venda-meio">
-                {% if vd_pode.rede_ver %}<p class="text-[12px] text-gray-700 truncate"><i class="fas fa-store text-gray-300 mr-1"></i>{{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} <span class="text-gray-400">·</span> {{ v.vendedor.full_name }}{% endif %}</p>{% endif %}
+                {% if ve_equipe %}<p class="text-[12px] text-gray-700 truncate"><i class="fas fa-store text-gray-300 mr-1"></i>{{ v.loja.name|default:v.pdv_nome|default:"—" }}{% if v.vendedor %} <span class="text-gray-400">·</span> {{ v.vendedor.full_name }}{% endif %}</p>{% endif %}
                 <div class="flex gap-1 mt-1 flex-wrap max-h-[1.4rem] overflow-hidden">
                     {% for s in v.servicos.all|slice:":3" %}<span class="vdx-tag !bg-pink-50 !text-pink-700"><i class="fas fa-headset text-[9px]"></i>{{ s.servico }}</span>{% endfor %}
                     {% with n=v.produtos.all|length %}{% if n %}<span class="vdx-tag !bg-sky-50 !text-sky-700"><i class="fas fa-box text-[9px]"></i>{{ n }} produto{{ n|pluralize }}</span>{% endif %}{% endwith %}
@@ -292,13 +249,6 @@ um abre na gaveta as vendas que o formam (o mesmo filtro da tela, mais o que foi
     });
     document.getElementById('vdMaisFiltros').addEventListener('click', function () {
         this.setAttribute('aria-expanded', !document.getElementById('vdFiltrosExtra').classList.toggle('hidden'));
-    });
-    // Ranking: lojas × vendedores.
-    document.querySelectorAll('[data-ranking]').forEach(function (b) {
-        b.addEventListener('click', function () {
-            document.querySelectorAll('[data-ranking]').forEach(function (x) { x.classList.toggle('vd-ativo', x === b); });
-            document.querySelectorAll('[data-ranking-lista]').forEach(function (l) { l.classList.toggle('hidden', l.dataset.rankingLista !== b.dataset.ranking); });
-        });
     });
     // Fecha o menu de exportar ao clicar fora.
     document.addEventListener('click', function (e) {

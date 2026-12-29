@@ -4,6 +4,17 @@
 
 {% block title %}Simulador - Comissionamento{% endblock %}
 
+{% block extra_css %}
+{% comment %}29/12/2026: em /vendas/ o cartão da projeção de comissão abre o Simulador na lateral (um quadro da própria página).
+Dentro do quadro sai a moldura do portal e os botões de gestão, que são de página inteira.{% endcomment %}
+<script>if (window.self !== window.top) document.documentElement.classList.add('sim-na-lateral');</script>
+<style>
+  .sim-na-lateral :is(#sidebar, #mobileOverlay, #rc-topo, #rc-splash, #supportChatWidget, #rcVendasFab, #rcAssist, #sim-gestao) { display:none !important; }
+  .sim-na-lateral #mainContent { margin-left:0 !important; }
+  .sim-na-lateral #rc-conteudo { padding:0 !important; }
+</style>
+{% endblock %}
+
 {% block content %}
 {% include "simulator/_loading_overlay.html" %}
 <div class="min-h-screen bg-gray-50 p-2 sm:p-4 md:p-8">
@@ -17,7 +28,7 @@
         </h1>
         <p class="text-gray-600 mt-2">Visualize Realizado, Projeção e simule cenários por pilar</p>
       </div>
-      <div class="flex gap-1 sm:gap-2 md:gap-3 flex-wrap">
+      <div class="flex gap-1 sm:gap-2 md:gap-3 flex-wrap" id="sim-gestao">
         {% if is_superadmin or role == "coordenador" or role == "gerente" %}
         <a href="{% url 'simulator:tabela' %}" class="px-3 sm:px-4 py-2 text-sm sm:text-base bg-primary hover:bg-orange-600 text-white rounded-lg transition-colors duration-200 flex items-center gap-1 sm:gap-2">
           <i class="fas fa-table-list"></i>

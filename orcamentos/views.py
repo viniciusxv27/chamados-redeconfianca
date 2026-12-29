@@ -17,7 +17,7 @@ from core.telefone import normalizar
 from users.models import Sector
 from vendas import orcamentos as svc
 from vendas import slv
-from vendas.models import Orcamento
+from vendas.models import CompraVivoGo, Orcamento, Venda
 from vendas.permissions import pode
 from vendas.views_clientes import clientes_do_usuario
 
@@ -68,7 +68,7 @@ def _cliente_de_vendas(user, cliente_id):
     """
     if not (str(cliente_id or '').isdecimal() and len(str(cliente_id)) <= 12 and pode(user, 'clientes.ver')):
         return None
-    c = clientes_do_usuario(user).filter(pk=cliente_id).only('nome', 'telefone', 'linha').first()
+    c = clientes_do_usuario(user).filter(pk=cliente_id).only('nome', 'cpf', 'telefone', 'linha').first()
     if c is None:
         return None
     numeros = []
@@ -76,9 +76,30 @@ def _cliente_de_vendas(user, cliente_id):
         digitos = slv.so_digitos(bruto)
         if normalizar(digitos) and normalizar(digitos) not in [normalizar(n) for n in numeros]:
             numeros.append(digitos)
-    return {'nome': slv.nome_padrao(c.nome), 'numero': numeros[0] if numeros else '',
+    return {'pk': c.pk, 'cpf': c.cpf, 'nome': slv.nome_padrao(c.nome), 'numero': numeros[0] if numeros else '',
             'outro': numeros[1] if len(numeros) > 1 else '',
             'outro_formatado': slv.formatar_telefone(numeros[1]) if len(numeros) > 1 else ''}
+
+
+COMPRAS_NA_LATERAL = 15
+
+
+def _compras_do_cliente(cliente):
+    """O que o cliente já comprou, só para consulta ao lado do orçamento (29/12/2026): as vendas do Vivo GO e as lançadas no
+    portal, como na ficha dele em Vendas. Devolve ``[{'titulo', 'vendas', 'mais'}]``."""
+    do_vivogo = {}
+    for c in CompraVivoGo.objects.filter(cpf=cliente['cpf']).order_by('-data_venda', '-data_insercao')[:300] if cliente['cpf'] else []:
+        v = do_vivogo.setdefault(c.id_venda or c.chave, {'data': c.data_venda, 'onde': c.pdv, 'vendedor': c.vendedor, 'itens': []})
+        v['itens'].append({'nome': c.item or c.plano, 'servico': c.tipo == 'S', 'qtd': c.qtd, 'valor': c.receita,
+                           'cancelado': bool(c.data_cancelamento)})
+    do_portal = []
+    for v in Venda.objects.filter(cliente_id=cliente['pk']).select_related('loja', 'vendedor').prefetch_related('produtos', 'servicos').order_by('-data_venda')[:50]:
+        itens = [{'nome': s.plano_novo or s.servico, 'servico': True, 'qtd': 1, 'valor': s.valor_plano} for s in v.servicos.all()]
+        itens += [{'nome': p.nome_produto, 'servico': False, 'qtd': p.qtde, 'valor': p.valor_venda * p.qtde} for p in v.produtos.all()]
+        do_portal.append({'data': timezone.localtime(v.data_venda).date(), 'onde': v.loja.name if v.loja_id else v.pdv_nome,
+                          'vendedor': v.vendedor.get_full_name() if v.vendedor_id else '', 'itens': itens})
+    return [{'titulo': t, 'vendas': x[:COMPRAS_NA_LATERAL], 'mais': max(0, len(x) - COMPRAS_NA_LATERAL)}
+            for t, x in (('Lançadas no portal', do_portal), ('Vivo GO', list(do_vivogo.values()))) if x]
 
 
 # ── Orçamento (vendedor) ────────────────────────────────────────────────────
@@ -121,7 +142,7 @@ def inicio(request):
     return render(request, 'orcamentos/inicio.html', _contexto(
         request, 'inicio', pilares=Orcamento.PILARES, q=q, pagina=Paginator(lista, 25).get_page(request.GET.get('pagina')),
         modelo=svc.modelo_do_vendedor(user), limite=svc.LIMITE_TEXTO, preenchido=preenchido, erros=erros,
-        contato=contato, cliente=cliente, a_trabalhar=a_trabalhar,
+        contato=contato, cliente=cliente, compras=_compras_do_cliente(cliente) if cliente else None, a_trabalhar=a_trabalhar,
         hoje_meus=Orcamento.objects.filter(vendedor=user, criado_em__date=timezone.localdate()).count()))
 
 

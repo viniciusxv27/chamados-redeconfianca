@@ -1,0 +1,167 @@
+{% load vendas_tags %}
+{% comment %}
+Os blocos da abertura de /vendas/ (vendas/abertura.py), na ordem do layout do nível (vendas/layout_inicio.py). Cada cartão que
+abre é um botão com o painel logo depois dele: a grade é "dense", então o painel ocupa a linha de baixo inteira e os
+vizinhos continuam em cima. A regra de abrir e fechar está em static/vendas/inicio.js.
+{% endcomment %}
+{% with a=abertura %}
+<section class="vdi" id="vdInicio" data-papel="{{ a.papel }}" aria-label="{{ a.titulo }}">
+    <header class="vdi-cab">
+        <div><h2>{{ a.titulo }}</h2><p>{{ a.mes }} · vendas lançadas no portal até agora{% if not a.tem_meta %} · as metas deste mês ainda não foram cadastradas{% endif %}</p></div>
+        <a class="vd-chip" href="{% url 'vendas:resultado' %}"><i class="fas fa-table" aria-hidden="true"></i>{% if a.papel == 'cn' %}Ver detalhado{% else %}Detalhado por CN{% endif %}</a>
+    </header>
+    <div class="vdi-grade">
+    {% for b in a.blocos %}
+    {% if b.id == 'pior_pilar' %}
+        {% with c=b.d.c %}
+        {% if c %}
+        <button type="button" class="vd-card vd-card-hover vdi-card" style="--span:{{ b.span }};--c:#db2777;--c-cl:#fce7f3" data-bloco="{{ b.id }}" data-abre="vdi-pior" aria-expanded="false" aria-controls="vdi-pior">
+            <span class="vdi-card-ic"><i class="fas {{ c.ic }}" aria-hidden="true"></i></span>
+            <span class="vdi-card-txt"><small>Pior pilar</small><b>{{ c.rot }}</b><em>{% if c.batida %}meta do mês batida{% else %}{{ c.falta }} para a meta{% endif %}</em></span>
+            <span class="vdi-card-num {{ c.cor }}">{{ c.ating }}<small>atingimento</small></span>
+            <span class="vdi-card-pe">Desafio do mês e oportunidades<i class="fas fa-chevron-down" aria-hidden="true"></i></span>
+        </button>
+        <div class="vdi-painel vd-card" id="vdi-pior" hidden>
+            <div class="vdi-painel-cab"><h3>Desafio de {{ b.d.mes }}: {{ c.rot }}</h3>
+                <p class="vdi-pares"><span>Meta <b>{{ c.meta }}</b></span><span>Realizado <b>{{ c.real }} ({{ c.real_pct }})</b></span><span>Falta <b>{% if c.batida %}meta batida{% else %}{{ c.falta }}{% endif %}</b></span><span>Meta dia <b>{{ c.meta_dia }}</b></span><span>{{ a.ontem_rot }} <b class="{{ c.ontem_cor }}">{{ c.ontem }}</b></span></p></div>
+            {% include 'vendas/_inicio_oportunidade.html' %}
+        </div>
+        {% else %}
+        <div class="vd-card vdi-card parado" style="--span:{{ b.span }};--c:#db2777;--c-cl:#fce7f3" data-bloco="{{ b.id }}"><span class="vdi-card-ic"><i class="fas fa-bullseye" aria-hidden="true"></i></span>
+            <span class="vdi-card-txt"><small>Pior pilar</small><b>Sem meta no mês</b><em>aparece assim que a meta for cadastrada</em></span></div>
+        {% endif %}
+        {% endwith %}
+    {% elif b.id == 'd1' %}
+        <button type="button" class="vd-card vd-card-hover vdi-card" style="--span:{{ b.span }};--c:#0369a1;--c-cl:#e0f2fe" data-bloco="{{ b.id }}" data-abre="vdi-d1" aria-expanded="false" aria-controls="vdi-d1">
+            <span class="vdi-card-ic"><i class="fas fa-scale-balanced" aria-hidden="true"></i></span>
+            <span class="vdi-card-txt"><small>Vendas no D-1</small><b>{{ b.d.n }} venda{{ b.d.n|pluralize }}</b><em>{% if b.d.um_dia %}de {{ b.d.de|date:"d/m" }}{% else %}de {{ b.d.de|date:"d/m" }} a {{ b.d.ate|date:"d/m" }}{% endif %}, na auditoria</em></span>
+            <span class="vdi-selos">{% for s in b.d.resumo %}<span class="vdi-selo {{ s.cor }}">{{ s.n }} {{ s.rot|lower }}{% if s.rot != 'Correção desfeita' %}{{ s.n|pluralize }}{% endif %}</span>{% endfor %}</span>
+            <span class="vdi-card-pe">Ver as vendas e a situação<i class="fas fa-chevron-down" aria-hidden="true"></i></span>
+        </button>
+        <div class="vdi-painel vd-card" id="vdi-d1" hidden>
+            <div class="vdi-painel-cab"><h3>Vendas de {{ b.d.de|date:"d/m" }}{% if not b.d.um_dia %} a {{ b.d.ate|date:"d/m" }}{% endif %} na Auditoria D-1</h3>
+                <p class="vdi-links"><a href="{% url 'vendas:d1_minhas' %}">Minhas no D-1</a>{% if user.is_superuser or user.hierarchy == 'SUPERADMIN' %}<a href="{% url 'vendas:d1' %}">Abrir a auditoria</a>{% endif %}</p></div>
+            {% if b.d.linhas %}
+            <ul class="vdi-d1-lista">
+                {% for v in b.d.linhas %}
+                <li><a href="{% url 'vendas:venda_detail' v.pk %}"><span class="vdi-selo {{ v.cor }}">{{ v.rot }}</span>
+                    <span class="vdi-d1-quem"><b>{{ v.cliente }}</b><small>#{{ v.pk }} · {{ v.quando|date:"d/m H:i" }}{% if ve_equipe %}{% if v.vend %} · {{ v.vend }}{% endif %} · {{ v.loja }}{% endif %}</small></span>
+                    <span class="vdi-d1-itens">{{ v.itens }}</span><b class="tabular">{{ v.valor }}</b></a></li>
+                {% endfor %}
+            </ul>
+            {% if b.d.mais > 0 %}<p class="vdi-links"><a href="?{% if filtros.equipe %}equipe={{ filtros.equipe }}&{% endif %}date_from={{ b.d.de|date:'Y-m-d' }}&date_to={{ b.d.ate|date:'Y-m-d' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="Vendas do D-1">Ver as outras {{ b.d.mais }}</a></p>{% endif %}
+            {% else %}<p class="vdi-nada">Nenhuma venda lançada nesse dia.</p>{% endif %}
+        </div>
+    {% elif b.id == 'novidades' %}
+        <button type="button" class="vd-card vd-card-hover vdi-card" style="--span:{{ b.span }};--c:#7c3aed;--c-cl:#f1eafe" data-bloco="{{ b.id }}" data-abre="vdi-novidades" aria-expanded="false" aria-controls="vdi-novidades">
+            <span class="vdi-card-ic"><i class="fas fa-newspaper" aria-hidden="true"></i></span>
+            <span class="vdi-card-txt"><small>Novidades</small><b>{% if novidades_nao_lidas %}{{ novidades_nao_lidas }} não lida{{ novidades_nao_lidas|pluralize }}{% else %}Tudo lido{% endif %}</b><em>{% if b.d.itens %}{{ b.d.itens.0.titulo }}{% else %}nada novo no Conteúdos Vivo{% endif %}</em></span>
+            <span class="vdi-card-pe">Conteúdos Vivo<i class="fas fa-chevron-down" aria-hidden="true"></i></span>
+        </button>
+        <div class="vdi-painel vd-card" id="vdi-novidades" hidden>
+            <div class="vdi-painel-cab"><h3>Novidades do Conteúdos Vivo</h3><p class="vdi-links"><a href="{{ b.d.url }}">Ver todas</a></p></div>
+            <ul class="vdi-nov">
+                {% for n in b.d.itens %}<li><a href="{{ n.url }}"><span class="vdi-selo {% if n.novo %}ok{% else %}info{% endif %}">{{ n.tipo }}</span><span><b>{{ n.titulo }}</b><small>{% if n.secao %}{{ n.secao }} · {% endif %}{{ n.quando|date:"d/m/Y" }}</small></span></a></li>
+                {% empty %}<li class="vdi-nada">Nenhuma novidade ainda.</li>{% endfor %}
+            </ul>
+        </div>
+    {% elif b.id == 'bsc_cn' or b.id == 'bsc_pdv' or b.id == 'bsc_coord' %}
+        <section class="vd-card vdi-bsc" style="--span:{{ b.span }}" data-bloco="{{ b.id }}">
+            <header><span class="vdx-cab-ic bg-amber-100 text-amber-700"><i class="fas {{ b.ic }}" aria-hidden="true"></i></span>
+                <div><h3>{{ b.nome }}</h3><p>{% if b.d.pos %}{{ b.d.pos }}º de {{ b.d.de }} na rede{% elif b.d.varias %}as suas lojas entre as {{ b.d.de }} da rede{% elif b.d.linhas %}as primeiras do mês, de {{ b.d.de }}{% endif %}</p></div>
+                {% if vd_pode.painel_ver %}<a class="vdi-bsc-mais" href="{% url 'vendas:painel_pagina' 'bsc' %}?visao={{ b.d.nivel }}" title="Abrir o {{ b.nome }} no Painel Diário" aria-label="Abrir o {{ b.nome }} no Painel Diário"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>{% endif %}</header>
+            {% if b.d.linhas %}
+            <table>
+                <thead><tr><th scope="col">Pos.</th><th scope="col">{% if b.d.nivel == 'cn' %}Consultor{% elif b.d.nivel == 'loja' %}Loja{% else %}Coordenação{% endif %}</th><th scope="col" title="Pilares no ritmo da meta">Pilares</th><th scope="col">Pontos</th></tr></thead>
+                <tbody>
+                {% for l in b.d.linhas %}
+                <tr{% if l.eu %} class="eu"{% endif %}><td><span class="vdx-pos p{{ l.pos }}">{{ l.pos }}</span></td>
+                    <td><span class="vdi-bsc-quem"><span class="vdi-foto">{% if l.foto %}<img src="{{ l.foto }}" alt="" loading="lazy">{% elif b.d.nivel == 'loja' %}<i class="fas fa-store" aria-hidden="true"></i>{% else %}{{ l.ini }}{% endif %}</span><span><b title="{{ l.nome }}">{{ l.nome }}</b><small>{% if l.eu and b.d.dono and not b.d.varias %}{{ b.d.dono }}{% else %}{{ l.sub }}{% endif %}</small></span></span></td>
+                    <td><span class="{% if l.eleg %}ok{% endif %}">{{ l.pilares }}</span></td>
+                    <td><b class="tabular">{{ l.pont }}</b><span class="vdi-barra" aria-hidden="true"><i style="width: {{ l.larg|stringformat:'s' }}%"></i></span></td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <p class="vdi-bsc-pe">{% if b.d.pos_loja %}<span>{{ b.d.pos_loja }}º de {{ b.d.de_loja }} na loja</span>{% endif %}{% if b.d.subir %}<span><b>{{ b.d.subir }} ponto{% if b.d.subir != '1,0' %}s{% endif %}</b> para subir</span>{% elif b.d.pos == 1 %}<span><b>Em primeiro na rede</b></span>{% endif %}{% if b.d.mais > 0 %}<span>e mais {{ b.d.mais }} loja{{ b.d.mais|pluralize }}</span>{% endif %}</p>
+            {% else %}<p class="vdx-vazio">Sem pontuação no mês ainda.</p>{% endif %}
+            {% if b.d.linhas and not b.d.pos and not b.d.varias and a.papel != 'rede' %}<p class="vdx-pe">Sem meta nem venda no mês, então ainda não há posição.</p>{% endif %}
+        </section>
+    {% elif b.id == 'ranking_dia' %}
+        <section class="vd-card vdx-bloco vdx-dia" style="--span:{{ b.span }}" id="vdRankingDia" data-bloco="{{ b.id }}">
+            <header class="vdx-cab"><span class="vdx-cab-ic bg-purple-100 text-purple-700"><i class="fas fa-bolt" aria-hidden="true"></i></span>
+                <div><h2>Ranking do dia</h2><p>pela receita de hoje na rede</p></div>
+                <div class="vdx-cab-acao"><div class="vdx-seg" role="group" aria-label="Ranking do dia em">
+                    {% for r in b.d %}<button type="button" data-dia="{{ r.chave }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"{% if forloop.first %} class="vd-ativo"{% endif %}>{{ r.rotulo }}</button>{% endfor %}
+                </div></div></header>
+            <div class="vdx-corpo">
+                {% for r in b.d %}
+                <div data-dia-lista="{{ r.chave }}"{% if not forloop.first %} class="hidden"{% endif %}>
+                    {% for l in r.linhas %}
+                    <div class="vdx-lin{% if l.eu %} vdx-eu{% endif %}"><span class="vdx-pos p{{ l.pos }}">{{ l.pos }}</span>
+                        <span class="vdx-lin-nome" title="{{ l.nome }}">{{ l.nome }}{% if l.eu %} <em>você</em>{% endif %}</span>
+                        {% if l.eu %}<span class="vdx-lin-val">{{ l.valor }}</span>{% else %}<span class="vdx-lin-sub" title="{{ l.loja }}">{{ l.loja }}</span>{% endif %}</div>
+                    {% empty %}<p class="vdx-vazio">Ninguém vendeu {{ r.rotulo|lower }} hoje ainda.</p>{% endfor %}
+                    {% if r.minha %}<p class="vdx-pe">Você é o <b>{{ r.minha }}º de {{ r.total }}</b> que venderam {{ r.rotulo|lower }} hoje na rede{% if r.pos_loja %} e o <b>{{ r.pos_loja }}º de {{ r.de_loja }}</b> na sua loja{% endif %}.</p>
+                    {% elif r.linhas %}<p class="vdx-pe">Você ainda não entrou: nenhuma venda de {{ r.rotulo|lower }} hoje.</p>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% elif b.id == 'servicos' or b.id == 'produtos' %}
+        <section class="vdi-cena" id="vdi-cena-{{ b.id }}" data-bloco="{{ b.id }}">
+            <header class="vdi-cena-cab"><div><h3>{{ b.nome }}</h3><p>Acompanhamento de metas · posição de {{ a.hoje|date:"d/m/Y" }} · {% if a.restantes %}{{ a.restantes }} dia{{ a.restantes|pluralize }} út{{ a.restantes|pluralize:"il,eis" }} restante{{ a.restantes|pluralize }}{% else %}último dia útil do mês{% endif %}</p></div>
+                <div class="vdi-cena-num"><span><b title="{{ b.d.receita|brl }}">{{ b.d.receita|brl_curto }}</b>Receita no mês</span><span><b title="{{ b.d.proj|brl }}">{{ b.d.proj|brl_curto }}</b>Projeção</span></div></header>
+            <div class="vdi-pilares" style="--n:{{ b.d.cartoes|length }}">
+                {% for c in b.d.cartoes %}
+                <button type="button" class="vdi-pilar" data-abre="vdi-p-{{ c.uid }}" data-pilar="{{ c.p }}" aria-expanded="false" aria-controls="vdi-p-{{ c.uid }}">
+                    <span class="vdi-pilar-topo"><b>{{ c.rot }}</b>{% if not c.sem_meta %}<span class="{{ c.cor }}">{{ c.ating }}<small>atingimento</small></span>{% endif %}</span>
+                    {% if c.sem_meta %}<span class="vdi-sem-meta">Sem meta neste pilar</span>{% else %}<span class="vdi-barra" aria-hidden="true"><i style="width: {{ c.larg|stringformat:'s' }}%"></i></span>
+                    <span class="vdi-par"><span>Meta</span><b>{{ c.meta }}</b></span>{% endif %}
+                    <span class="vdi-par"><span>Realizado</span><b>{{ c.real }}{% if c.real_pct %} <small>({{ c.real_pct }})</small>{% endif %}</b></span>
+                    {% if not c.sem_meta %}<span class="vdi-par"><span>Falta</span><b{% if c.batida %} class="ok"{% endif %}>{% if c.batida %}Meta batida{% else %}{{ c.falta }}{% endif %}</b></span>
+                    <span class="vdi-par" title="O que precisa vender por dia útil até o fim do mês"><span>Meta dia</span><b>{{ c.meta_dia }}</b></span>{% endif %}
+                    <span class="vdi-par"><span>{{ a.ontem_rot }}</span><b class="{{ c.ontem_cor }}">{{ c.ontem }}</b></span>
+                    <span class="vdi-pilar-pe"><span><i class="fas fa-lightbulb" aria-hidden="true"></i>{{ c.selo }}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></span>
+                </button>
+                <div class="vdi-painel" id="vdi-p-{{ c.uid }}" hidden>{% include 'vendas/_inicio_oportunidade.html' %}</div>
+                {% endfor %}
+            </div>
+        </section>
+    {% elif b.id == 'ranking' %}
+        <section class="vd-card vdx-bloco" style="--span:{{ b.span }}" data-bloco="{{ b.id }}">
+            <header class="vdx-cab"><span class="vdx-cab-ic bg-purple-100 text-purple-700"><i class="fas fa-trophy" aria-hidden="true"></i></span>
+                <div><h2>Ranking</h2><p>vendas no filtro</p></div>
+                <div class="vdx-cab-acao"><div class="vdx-seg" role="group" aria-label="Ranking de">
+                    <button type="button" class="vd-ativo" data-ranking="loja">Lojas</button><button type="button" data-ranking="vendedor">Vendedores</button></div></div></header>
+            <div class="vdx-corpo">
+                <div data-ranking-lista="loja">
+                    {% for l in por_loja %}
+                    <a class="vdx-lin" href="?{{ filter_query_string }}&loja={{ l.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ l.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ l.nome }}</span>
+                        <span class="vdx-lin-val">{{ l.n }}</span><span class="vd-barra"><span style="width: {{ l.fatia }}%"></span></span></a>
+                    {% empty %}<p class="vdx-vazio">Sem dados.</p>{% endfor %}
+                </div>
+                <div class="hidden" data-ranking-lista="vendedor">
+                    {% for v in por_vendedor %}
+                    <a class="vdx-lin" href="?{{ filter_query_string }}&vendedor={{ v.id }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ v.nome }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ v.nome }}</span>
+                        <span class="vdx-lin-val">{{ v.n }}</span><span class="vd-barra"><span style="width: {{ v.fatia }}%; background:linear-gradient(90deg,#ffb08f,#f4511e)"></span></span></a>
+                    {% empty %}<p class="vdx-vazio">Sem dados.</p>{% endfor %}
+                </div>
+            </div>
+        </section>
+    {% elif b.id == 'mais_vendidos' %}
+        <section class="vd-card vdx-bloco{% if b.span == 6 %} vdi-larga{% endif %}" style="--span:{{ b.span }}" data-bloco="{{ b.id }}">
+            <header class="vdx-cab"><span class="vdx-cab-ic bg-pink-100 text-pink-700"><i class="fas fa-sim-card" aria-hidden="true"></i></span>
+                <div><h2>Serviços mais vendidos</h2><p>pelo valor dos planos</p></div></header>
+            <div class="vdx-corpo">
+                {% for s in top_servicos %}
+                <a class="vdx-lin" href="?{{ filter_query_string }}&item={{ s.servico|urlencode:'' }}" data-gaveta data-gaveta-so="#vdLista" data-gaveta-titulo="{{ s.servico }}"><span class="vdx-pos p{{ forloop.counter }}">{{ forloop.counter }}</span><span class="vdx-lin-nome">{{ s.servico }}</span>
+                    <span class="vdx-lin-val"><span class="text-gray-500 text-xs font-normal">{{ s.n }}×</span> {{ s.total|brl }}</span>
+                    <span class="vd-barra"><span style="width: {{ s.fatia }}%; background:linear-gradient(90deg,#ffb08f,#f4511e)"></span></span></a>
+                {% empty %}<p class="vdx-vazio">Nenhum serviço no filtro.</p>{% endfor %}
+            </div>
+        </section>
+    {% endif %}
+    {% endfor %}
+    </div>
+</section><!-- /vdInicio -->
+{% endwith %}

@@ -1,11 +1,12 @@
 from django.urls import path
 
-from . import contestacao_vivogo, views, views_acessos, views_bundles, views_clientes, views_d1, views_orcamentos, views_painel
+from . import contestacao_vivogo, views, views_acessos, views_bundles, views_clientes, views_d1, views_layout, views_orcamentos, views_painel
 
 app_name = 'vendas'
 
 urlpatterns = [
     path('', views.dashboard, name='dashboard'),
+    path('organizar/', views_layout.organizar, name='organizar'),   # o que a abertura mostra para quem está abaixo
     path('nova/', views.venda_create, name='venda_create'),
     path('orcamentos/', views_orcamentos.orcamentos, name='orcamentos'),
     path('orcamentos/<int:pk>/reenviar/', views_orcamentos.orcamento_reenviar, name='orcamento_reenviar'),

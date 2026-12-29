@@ -1,0 +1,87 @@
+{% extends "vendas/_base_vendas.html" %}
+{% load static %}
+
+{% block title %}Organizar a tela{% endblock %}
+{% block vd_icone %}fa-table-cells-large{% endblock %}
+{% block vd_cabecalho %}Organizar a tela{% endblock %}
+{% block vd_subtitulo %}O que aparece na abertura de Vendas para {{ alcance }}{% endblock %}
+{% block vd_acoes %}
+<a href="{% url 'vendas:dashboard' %}" class="inline-flex items-center gap-2 px-3.5 py-2 vd-card text-gray-700 text-sm font-semibold hover:bg-gray-50"><i class="fas fa-arrow-left"></i>Voltar</a>
+{% endblock %}
+{% block vd_css %}<link rel="stylesheet" href="{% static 'vendas/inicio.css' %}?v=1">
+{% endblock %}
+
+{% block vd_conteudo %}
+{% if papeis|length > 1 %}
+<nav class="flex flex-wrap gap-2 mb-4" aria-label="Tela de qual cargo">
+    {% for p, nome in papeis %}<a href="?papel={{ p }}" class="vd-chip{% if p == papel %} vd-ativo" aria-current="page{% endif %}">{{ nome }}</a>{% endfor %}
+</nav>
+{% endif %}
+<form method="post" id="vdoForm">
+    {% csrf_token %}
+    <input type="hidden" name="papel" value="{{ papel }}"><input type="hidden" name="blocos" id="vdoBlocos">
+    <div class="vdo">
+        <div>
+            <p class="text-sm text-gray-600 mb-3">{% if e.escolhe %}Em cada bloco escolha: <b>livre</b> (quem está abaixo de você decide), <b>obrigatório</b> (aparece sempre) ou <b>escondido</b> (não aparece).{% else %}Escolha o que aparece para o {{ papel_nome|lower }} e em que ordem.{% endif %}{% if e.ordem_de_cima %} A ordem foi definida pelo {{ e.ordem_de_cima }}.{% endif %}</p>
+            <div class="vdo-lista{% if e.ordem_de_cima %} presa{% endif %}" id="vdoLista">
+                {% for b in e.blocos %}
+                <div class="vdo-item{% if b.modo == 'escondido' %} fora{% endif %}" data-id="{{ b.id }}" data-nome="{{ b.nome }}" data-ic="{{ b.ic }}" data-tamanho="{{ b.tamanho }}">
+                    <span class="vdo-pega" title="Arraste para mudar a ordem" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
+                    <span class="vdo-ic" aria-hidden="true"><i class="fas {{ b.ic }}"></i></span>
+                    <div class="vdo-txt"><b>{{ b.nome }}</b><span>{{ b.desc }}</span>{% if b.travado_por %}<em><i class="fas fa-lock" aria-hidden="true"></i>{% if b.modo == 'escondido' %}Escondido{% else %}Obrigatório{% endif %} pelo {{ b.travado_por }}</em>{% endif %}</div>
+                    <div class="vdo-modo"><select class="vd-campo" aria-label="{{ b.nome }}: como aparece"{% if b.travado_por %} disabled{% endif %}>
+                        <option value="livre"{% if b.modo == 'livre' %} selected{% endif %}>{% if e.escolhe %}Livre{% else %}Aparece{% endif %}</option>
+                        {% if e.escolhe or b.modo == 'obrigatorio' %}<option value="obrigatorio"{% if b.modo == 'obrigatorio' %} selected{% endif %}>Obrigatório</option>{% endif %}
+                        <option value="escondido"{% if b.modo == 'escondido' %} selected{% endif %}>Escondido</option></select></div>
+                    <div class="vdo-setas"><button type="button" data-anda="-1" aria-label="Subir {{ b.nome }}"><i class="fas fa-arrow-up"></i></button><button type="button" data-anda="1" aria-label="Descer {{ b.nome }}"><i class="fas fa-arrow-down"></i></button></div>
+                </div>
+                {% endfor %}
+            </div>
+            {% if e.escolhe and not e.ordem_de_cima %}<label class="flex items-center gap-2 mt-4 text-sm font-semibold text-gray-700"><input type="checkbox" name="ordem_travada" value="1"{% if e.ordem_travada %} checked{% endif %}>Travar a ordem: quem está abaixo não muda</label>{% endif %}
+            <div class="flex flex-wrap items-center gap-3 mt-5">
+                <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold rounded-lg"><i class="fas fa-check"></i>Salvar a tela do {{ papel_nome|lower }}</button>
+                {% if e.salvo %}<button type="submit" name="padrao" value="1" class="vd-chip">Voltar ao padrão</button>
+                <span class="text-xs text-gray-500">Salvo em {{ e.salvo.atualizado_em|date:"d/m/Y H:i" }}{% if e.salvo.atualizado_por %} por {{ e.salvo.atualizado_por.get_full_name }}{% endif %}</span>{% endif %}
+            </div>
+        </div>
+        <aside class="vd-card vdo-previa p-4"><h2 class="text-sm font-bold text-gray-900 mb-1">Como fica no computador</h2><p class="text-xs text-gray-500 mb-3">No celular os blocos vão um embaixo do outro, nesta ordem.</p><div class="vdo-mapa" id="vdoMapa"></div></aside>
+    </div>
+</form>
+<script>
+(function () {
+    const lista = document.getElementById('vdoLista'), mapa = document.getElementById('vdoMapa'), form = document.getElementById('vdoForm');
+    const presa = lista.classList.contains('presa');
+    const itens = () => [...lista.children];
+    function desenhar() {
+        mapa.replaceChildren(); let fila = [];
+        const por = (b, span) => { const d = document.createElement('div'); d.style.gridColumn = 'span ' + span; if (span === 6 && b.dataset.tamanho === 'inteiro') d.className = 'inteiro';
+            const i = document.createElement('i'); i.className = 'fas ' + b.dataset.ic; d.append(i, b.dataset.nome); mapa.append(d); };
+        const fecha = () => { fila.forEach(b => por(b, 6 / fila.length)); fila = []; };
+        itens().forEach((b, n, todos) => {
+            const fora = b.querySelector('select').value === 'escondido'; b.classList.toggle('fora', fora);
+            b.querySelector('[data-anda="-1"]').disabled = n === 0; b.querySelector('[data-anda="1"]').disabled = n === todos.length - 1;
+            if (fora) return;
+            if (b.dataset.tamanho === 'inteiro') { fecha(); por(b, 6); return; }
+            fila.push(b); if (fila.length === 3) fecha();
+        });
+        fecha();
+    }
+    lista.addEventListener('change', desenhar);
+    lista.addEventListener('click', e => {
+        const s = e.target.closest('[data-anda]'); if (!s) return;
+        const b = s.closest('.vdo-item'), outro = s.dataset.anda === '-1' ? b.previousElementSibling : b.nextElementSibling;
+        if (!outro) return;
+        if (s.dataset.anda === '-1') outro.before(b); else outro.after(b);
+        desenhar(); (s.disabled ? b.querySelector('[data-anda]:not(:disabled)') : s).focus();
+    });
+    // Arrastar pela alça, no mouse e no toque.
+    let pego = null;
+    if (!presa) lista.addEventListener('pointerdown', e => { const p = e.target.closest('.vdo-pega'); if (!p) return; e.preventDefault(); pego = p.closest('.vdo-item'); pego.classList.add('arrasta'); p.setPointerCapture(e.pointerId); });
+    lista.addEventListener('pointermove', e => { if (!pego) return; const o = itens().find(x => { const r = x.getBoundingClientRect(); return x !== pego && e.clientY > r.top && e.clientY < r.bottom; }); if (!o) return;
+        const r = o.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) o.before(pego); else o.after(pego); });
+    ['pointerup', 'pointercancel'].forEach(t => lista.addEventListener(t, () => { if (!pego) return; pego.classList.remove('arrasta'); pego = null; desenhar(); }));
+    form.addEventListener('submit', () => { document.getElementById('vdoBlocos').value = JSON.stringify(itens().map(b => ({ id: b.dataset.id, modo: b.querySelector('select').value }))); });
+    desenhar();
+})();
+</script>
+{% endblock %}

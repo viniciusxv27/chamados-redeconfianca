@@ -292,8 +292,8 @@
   function aoClicar(e) {
     const bfoco = e.target.closest(".pn-foco");
     if (bfoco) { const b = bfoco.closest(".pn-bloco"); if (foco && foco.bloco === b) fecharFoco(); else abrirFoco(b); return; }
-    const trofeu = e.target.closest("img.pn-trofeu");
-    if (trofeu) { confete(trofeu.closest(".pn-podio")); return; }
+    const lugar = e.target.closest(".pn-degrau");
+    if (lugar) { confete(lugar.closest(".pn-podio")); return; }
     const pdf = e.target.closest("[data-pdf]");
     if (pdf && !e.ctrlKey && !e.metaKey) { e.preventDefault(); exportar(pdf); return; }
     const loja = e.target.closest("[data-abre]");

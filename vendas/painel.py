@@ -716,7 +716,7 @@ def ranking_bsc(ctx, nivel, ating_de='ating_ate', res=None):
             # 21/12/2026: setor do escritório que lançou venda (Ilha de Qualidade, Inteligência) não é PDV do BSC.
             continue
         pont, na_meta, eleg = ind.bsc(at, com_fibra)
-        saida.append({**r, 'pont': pont, 'na_meta': na_meta, 'eleg': eleg, 'fibra': com_fibra, 'at': at})
+        saida.append({**r, 'nivel': nivel, 'pont': pont, 'na_meta': na_meta, 'eleg': eleg, 'fibra': com_fibra, 'at': at})
     saida.sort(key=lambda x: -x['pont'])
     return saida
 
@@ -789,10 +789,16 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
     elif classe == 'nao':
         rk = [r for r in rk if not r['eleg']]
 
+    quem = _quem_bsc(ctx, rk[0]['nivel'] if rk and 'nivel' in rk[0] else 'loja') if ctx else None
+
     def nome(r):
-        if r['chave'] not in estrelas:
-            return C(r['nome'], 'nome', titulo=r['sub'])
-        return {**C(f"{r['nome']} ★", 'nome', titulo='Vendeu todos os microindicadores do mês'), 'estrela': r['nome']}
+        cel = C(r['nome'], 'nome', titulo=r['sub'])
+        if r['chave'] in estrelas:
+            cel = {**C(f"{r['nome']} ★", 'nome', titulo='Vendeu todos os microindicadores do mês'), 'estrela': r['nome']}
+        if quem:   # 29/12/2026: na página a foto, o nome e a loja vão juntos; o app e o PDF continuam lendo só o nome
+            sub, foto = quem(r)
+            cel['gente'] = {'nome': r['nome'], 'sub': sub, 'foto': foto, 'ini': iniciais(r['nome'])}
+        return cel
 
     def peso(p):
         com, sem = f'c/ fibra {ind.PESOS_COM_FIBRA[p]}%', f's/ fibra {ind.PESOS_SEM_FIBRA[p]}%'
@@ -802,8 +808,10 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
         img, rot = situacao_bsc(pos) if pos else ('', '')
         return {**C(f"{rot.replace('Situação ', '').capitalize()} · {pos}º na rede" if pos else '-', 'num situacao', titulo=f'{pos}º no BSC da rede' if pos else ''),
                 'img': img}
-    linhas = [{'cels': [{**C(f'{i}º', f'pos t{i}' if i <= 3 else 'pos', 'fa-trophy' if i <= 3 else ''), 'trofeu': trofeu(i)}, nome(r)]
-               + ([lojas_de.get(r['chave'], '-')] if lojas_de is not None else []) + [C(num(r['pont'], 1), 'num forte')]
+    maior = max([r['pont'] for r in rk] + [1])
+    linhas = [{'cels': [{**C(f'{i}º', f'pos t{i}' if i <= 3 else 'pos', 'fa-trophy' if i <= 3 else ''), 'trofeu': trofeu(i), 'lugar': i}, nome(r)]
+               + ([lojas_de.get(r['chave'], '-')] if lojas_de is not None else [])
+               + [{**C(num(r['pont'], 1), 'num forte'), 'barra': round(max(0, r['pont']) / maior * 100)}]
                + [P(r['at'][p]) for p in TODOS]
                + [C(f"{'SIM' if r['eleg'] else 'NÃO'} · {r['na_meta']}/{len(ind.pilares_bsc(r['fibra']))}", 'at-ok' if r['eleg'] else 'at-ruim')]
                + ([situacao(r)] if posicoes is not None else []),
@@ -821,25 +829,35 @@ def _tabela_bsc(titulo, rk, col='PDV', classe='', lojas_de=None, estrelas=(), pe
         tb['dica'] = ('Clique na linha para ver a meta e o realizado de cada pilar.' if ctx.de
                       else 'Clique na linha para ver a meta do mês, o realizado e a meta com GAP de cada pilar.')
     com_loja = lojas_de is not None
+    tb['classe'] = 'bsc bsc-cn' if com_loja else 'bsc'
     tb['larg'] = ([6, 22, 13] if com_loja else [6, 28]) + [8] * 8 + ([7] if com_loja else [10])
     if posicoes is not None:
         tb['larg'] = [5, 20] + [7] * 8 + [8, 11]
     return tb
 
 
-def _podio_bsc(ctx, nivel, rk):
+def _quem_bsc(ctx, nivel):
+    """função(linha do ranking) → (o que vai embaixo do nome, a foto), no pódio e na tabela."""
     chefes = ind.coordenadores() if nivel == 'coordenacao' else {}
     fotos = ind.fotos_das_lojas() if nivel == 'loja' else {}
 
-    def item(r):
+    def quem(r):
         if nivel == 'cn':
-            sub, foto = r['sub'], ctx.cn_info.get(r['chave'], {}).get('foto', '')
-        elif nivel == 'coordenacao':
+            i = ctx.cn_info.get(r['chave'], {})
+            return i.get('loja_nome') or r['sub'], i.get('foto', '')
+        if nivel == 'coordenacao':
             chefe = chefes.get(r['chave'], {})
-            sub, foto = chefe.get('nome', r['sub']), chefe.get('foto', '')
-        else:
-            sub, foto = r['sub'], fotos.get(r['chave'], '')
-        return r['nome'], sub, num(r['pont'], 1) + ' pts', foto
+            return chefe.get('nome', r['sub']), chefe.get('foto', '')
+        return r['sub'], fotos.get(r['chave'], '')
+    return quem
+
+
+def _podio_bsc(ctx, nivel, rk):
+    quem = _quem_bsc(ctx, nivel)
+
+    def item(r):
+        sub, foto = quem(r)
+        return r['nome'], sub if nivel != 'cn' else r['sub'], num(r['pont'], 1) + ' pts', foto
     return podio('Pódio do mês', [item(r) for r in rk[:3]], icone='fa-store' if nivel == 'loja' else '')
 
 
