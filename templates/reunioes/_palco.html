@@ -181,6 +181,22 @@ url_branding, url_fundo, aplicar_fundo, url_portal, url_sair, e_visitante.
             // mesma URL precisa estar colada em "Advanced branding" no console
             // deles — a tela de configuração do módulo mostra qual é.
             dynamicBrandingUrl: '{{ url_branding }}',
+            // Recorte da pessoa no fundo virtual (29/12/2026). O recorte padrão do Jitsi
+            // usa a certeza do modelo como transparência: cabelo, mão e roupa escura
+            // ficavam meio apagados e o fundo aparecia por cima da pessoa. O novo
+            // (enableV2) já vem no servidor, desligado. Os números foram medidos com
+            // câmera simulada: com os de fábrica sobra a sala em volta e fica um rastro
+            // quando a pessoa se mexe.
+            //  - tierOverride 'low': o modelo que está no nosso servidor. Os outros níveis
+            //    usam o mesmo modelo, mas baixado de um site de fora (tfhub.dev).
+            //  - edgeLow/edgeHigh: abaixo do primeiro é fundo; acima do segundo, pessoa inteira.
+            //  - temporalBlendRatio: quanto do quadro anterior fica (o rastro).
+            // Vale também para o desfoque e para o fundo que a pessoa escolher; servidor
+            // que não conhece a opção ignora.
+            virtualBackground: {
+                enableV2: true,
+                advanced: { tierOverride: 'low', edgeLow: 0.3, edgeHigh: 0.6, temporalBlendRatio: 0.3 }
+            },
             // O nome vem do cadastro e não se edita: numa ata, "Fulano" tem de
             // ser o Fulano do portal.
             readOnlyName: true,
