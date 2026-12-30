@@ -196,6 +196,10 @@ r = lancar([com_dup, sem_dup], **pagar)
 res = {x['id']: x['titulos'] for x in r.json()['resultados']}
 t('uma conta por parcela da nota e uma só para quem não traz parcelas', res == {com_dup.pk: 2, sem_dup.pk: 1}, r.json())
 ts = list(Titulo.objects.filter(nota=com_dup).order_by('vencimento'))
+num = {x['id']: x['despesa'] for x in r.json()['resultados']}
+t('volta o número da despesa, um só para as parcelas da mesma nota', ts[0].numero and ts[0].numero == ts[1].numero
+  and num == {com_dup.pk: f'despesa Nº {ts[0].numero}', sem_dup.pk: f'despesa Nº {Titulo.objects.get(nota=sem_dup).numero}'}, num)
+t('a tela da nota mostra o número', f'A pagar Nº {ts[0].numero} ' in c.get(f'/contagem-caixa/pis-cofins/nota/{com_dup.pk}/').content.decode())
 t('vencimentos e valores são os da nota', [(x.vencimento, x.valor) for x in ts] == [(date(2026, 12, 20), D('60.00')), (date(2027, 1, 20), D('40.00'))])
 u = Titulo.objects.get(nota=sem_dup)
 com_dup.refresh_from_db()
@@ -216,6 +220,42 @@ so_conta.refresh_from_db()
 t('se a conta falhar, o documento também não entra', 'erro ao lançar' in motivos(r)[so_conta.pk] and so_conta.documento_id is None
   and not DocumentoPisCofins.objects.filter(numero='303').exists())
 lote.nota_fiscal.ler_nfe = original
+
+print('O número da despesa ao lançar uma só')
+from django.contrib.messages import get_messages  # noqa: E402
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
+from django.urls import reverse  # noqa: E402
+
+
+def aviso(resp):
+    return ([str(m) for m in get_messages(resp.wsgi_request)] or [''])[-1]
+
+
+uma = nota(B, '304', '90.00', tipo_documento='NFSE', competencia=date(2026, 11, 1))
+r = c.post(reverse('contagem_caixa:piscofins_entrada', args=[uma.pk]), {
+    'competencia': '2026-11', 'gerar_titulos': '1', 'plano': plano.pk, 'forma': 'PIX',
+    'parcela_vencimento': ['2026-12-28', '2027-01-28'], 'parcela_valor': ['50,00', '40,00']})
+nums = set(Titulo.objects.filter(nota=uma).values_list('numero', flat=True))
+t('pela tela da nota: o aviso traz o número, um só para as parcelas', len(nums) == 1 and f'despesa Nº {min(nums)}.' in aviso(r), aviso(r))
+
+
+def documento(numero, **extra):
+    return c.post(reverse('contagem_caixa:piscofins_registrar'), {
+        'tipo': 'NF', 'competencia': '2026-11', 'cnpj': B, 'valor': '90,00', 'numero': numero, 'data_documento': '2026-11-10',
+        'arquivo': SimpleUploadedFile('nf.pdf', b'%PDF-1.4 teste', 'application/pdf'), **extra})
+
+
+conta = {'lancar_pagar': '1', 'pagar_vencimento': '2026-12-28', 'pagar_descricao': 'ZZ conta', 'pagar_forma': 'PIX'}
+antes = Titulo.objects.count()
+r = documento('305', **conta)
+novo = Titulo.objects.order_by('-id').first()
+t('pelo formulário: o aviso traz o número', Titulo.objects.count() == antes + 1 and f': despesa Nº {novo.numero}.' in aviso(r), aviso(r))
+loja2 = Sector.objects.create(name='Loja ZZ Segunda')
+r = documento('306', **conta, rateio='1', rateio_loja=[loja.pk, loja2.pk], **{f'rateio_valor_{loja.pk}': '60,00', f'rateio_valor_{loja2.pk}': '30,00'})
+par = list(Titulo.objects.order_by('-id')[:2])[::-1]
+t('no rateio, o número de cada loja com o nome dela', f'despesas Nº {par[0].numero} ({loja.name}), {par[1].numero} (Loja ZZ Segunda).' in aviso(r), aviso(r))
+r = documento('307')
+t('sem conta a pagar, não fala em despesa', 'lançado na competência' in aviso(r) and 'despesa' not in aviso(r), aviso(r))
 
 print('Fora do PIS/Cofins em lote e acesso')
 f1, f2 = nota(A, '401', '1.00'), nota(A, '402', '1.00')

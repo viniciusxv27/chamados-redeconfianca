@@ -18,7 +18,7 @@ from . import manifestacao, nota_fiscal, sefaz
 from .models import DocumentoPisCofins, ManifestacaoNFe, NotaRecebida
 from .permissions import lojas
 from .views import ValorInvalido, _para_decimal
-from .views_piscofins import _competencia, _liberado, fornecedor_do_cnpj
+from .views_piscofins import _competencia, _liberado, fornecedor_do_cnpj, numeros_da_despesa
 
 logger = logging.getLogger(__name__)
 
@@ -278,6 +278,7 @@ def dar_entrada(request, pk):
     if criou_documento:
         partes.append(f'lançada no PIS/Cofins ({competencia:%m/%Y})')
     if titulos:
-        partes.append(f'{len(titulos)} conta(s) a pagar criada(s) no Financeiro')
+        numeros = numeros_da_despesa(titulos)
+        partes.append(f'{len(titulos)} conta(s) a pagar criada(s) no Financeiro' + (f': {numeros}' if numeros else ''))
     messages.success(request, f'Entrada da NF {nota.numero}: ' + (' e '.join(partes) if partes else 'nada novo a fazer') + '.')
     return redirect('contagem_caixa:piscofins_nota', pk)

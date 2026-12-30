@@ -582,6 +582,21 @@ def _criar_contas_a_pagar(request, documento, nota, conta):
     return criados
 
 
+def numeros_da_despesa(titulos):
+    """O Nº que as contas a pagar ganharam no Financeiro (30/12/2026): "despesa Nº 512".
+
+    As parcelas dividem o número; no rateio cada loja tem o seu, e o nome dela vai junto."""
+    lojas_do_numero = {}
+    for t in titulos:
+        if t.numero:
+            lojas_do_numero.setdefault(t.numero, t.loja.name if t.loja_id else '')
+    if not lojas_do_numero:
+        return ''
+    if len(lojas_do_numero) == 1:
+        return f'despesa Nº {next(iter(lojas_do_numero))}'
+    return 'despesas Nº ' + ', '.join(f'{n} ({loja})' if loja else str(n) for n, loja in sorted(lojas_do_numero.items()))
+
+
 @login_required
 @_liberado
 @require_POST
@@ -613,9 +628,11 @@ def piscofins_registrar(request):
     aviso = ''
     if not documento.fornecedor.situacao_ok:
         aviso = f' Atenção: o CNPJ está {documento.fornecedor.situacao} na Receita.'
+    numeros = numeros_da_despesa(titulos)
     messages.success(request, f'{documento.get_tipo_display()} de {documento.fornecedor.razao_social} '
                               f'(R$ {documento.valor}) lançado na competência {documento.competencia:%m/%Y}'
-                              + (f' e {len(titulos)} conta(s) a pagar criada(s) no Financeiro' if titulos else '') + f'.{aviso}')
+                              + (f' e {len(titulos)} conta(s) a pagar criada(s) no Financeiro' if titulos else '')
+                              + (f': {numeros}' if numeros else '') + f'.{aviso}')
     return _voltar(request, documento.competencia)
 
 

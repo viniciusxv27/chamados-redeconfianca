@@ -21,7 +21,7 @@ from . import nota_fiscal
 from .models import DocumentoPisCofins, NotaRecebida
 from .permissions import lojas
 from .views_notas import _pode_lancar_titulos, _registrar
-from .views_piscofins import _competencia, _liberado, fornecedor_do_cnpj
+from .views_piscofins import _competencia, _liberado, fornecedor_do_cnpj, numeros_da_despesa
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ def _parcelas(nota, conta):
 
 
 def _lancar(request, pk, escolhida, loja, conta):
-    """Lança uma nota. Devolve a nota, a competência e quantas contas a pagar nasceram."""
+    """Lança uma nota. Devolve a nota, a competência e as contas a pagar que nasceram."""
     nota = NotaRecebida.objects.filter(pk=pk).first()
     if nota is None:
         raise NaoEntra('nota não encontrada')
@@ -147,7 +147,7 @@ def _lancar(request, pk, escolhida, loja, conta):
                 anexo=documento.arquivo.name, anexo_nome=documento.nome_arquivo[:255])
         _registrar(request, 'CRIAR', f'Lançou no PIS/Cofins, em lote, a NF {numero} de {fornecedor.razao_social}'
                    + (f' e gerou {len(titulos)} conta(s) a pagar' if titulos else ''), obj=documento, valor=nota.valor)
-    return nota, competencia, len(titulos)
+    return nota, competencia, titulos
 
 
 def _ids(request):
@@ -184,8 +184,8 @@ def lancar_varias(request):
     for pk in ids:
         try:
             nota, competencia, titulos = _lancar(request, pk, escolhida, loja, conta)
-            resultados.append({'id': pk, 'ok': True, 'competencia': f'{competencia:%m/%Y}', 'titulos': titulos,
-                               'valor': str(nota.valor)})
+            resultados.append({'id': pk, 'ok': True, 'competencia': f'{competencia:%m/%Y}', 'titulos': len(titulos),
+                               'despesa': numeros_da_despesa(titulos), 'valor': str(nota.valor)})
         except NaoEntra as exc:
             resultados.append({'id': pk, 'ok': False, 'motivo': str(exc)})
         except Exception:  # noqa: BLE001 — uma nota com problema não pode travar as outras

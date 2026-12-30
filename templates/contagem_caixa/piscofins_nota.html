@@ -40,7 +40,7 @@
     {% if nota.documento_id %}<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 font-semibold"><i class="fas fa-check mr-0.5"></i>Lançada no PIS/Cofins ({{ nota.documento.competencia|date:"m/Y" }})</span>{% elif nota.ignorada %}<span class="px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 font-semibold">Fora do PIS/Cofins</span>{% else %}<span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 font-semibold">A lançar</span>{% endif %}
     {% if manifestacao_atual %}<span class="px-2.5 py-1 rounded-full bg-sky-100 text-sky-700 font-semibold"><i class="fas fa-stamp mr-0.5"></i>{{ manifestacao_atual.get_tipo_display }}</span>{% elif nota.tipo_documento == 'NFE' %}<span class="px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 font-semibold">Sem manifestação</span>{% endif %}
     {% if nota.xml_completo %}<span class="px-2.5 py-1 rounded-full bg-sky-100 text-sky-700 font-semibold">XML completo</span>{% else %}<span class="px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 font-semibold">Só o resumo</span>{% endif %}
-    {% for t in titulos %}<a href="{% url 'financeiro:titulo' t.id %}" class="px-2.5 py-1 rounded-full bg-violet-100 text-violet-700 font-semibold hover:underline">A pagar {{ t.rotulo_parcela|default:"" }} {{ t.vencimento|date:"d/m" }} · {{ t.get_status_display|lower }}</a>{% endfor %}
+    {% for t in titulos %}<a href="{% url 'financeiro:titulo' t.id %}" class="px-2.5 py-1 rounded-full bg-violet-100 text-violet-700 font-semibold hover:underline">A pagar{% if t.numero %} Nº {{ t.numero|unlocalize }}{% endif %} {{ t.rotulo_parcela|default:"" }} {{ t.vencimento|date:"d/m" }} · {{ t.get_status_display|lower }}</a>{% endfor %}
 </div>
 
 {% if nota.tipo_documento == 'NFE' and dados %}

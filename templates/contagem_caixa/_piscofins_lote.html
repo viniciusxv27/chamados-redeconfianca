@@ -93,6 +93,10 @@ notas e a janela com as opções, o andamento e o resultado nota a nota. Manda e
         <div id="plAndamento" hidden class="mt-1">
             <div class="flex justify-between text-[12px] mb-1"><span id="plFase" role="status">Lançando…</span><b id="plConta" class="tabular-nums"></b></div>
             <div class="pl-trilho"><i id="plTrilho"></i></div>
+            <div id="plDespesas" hidden class="mt-4">
+                <p class="font-semibold text-emerald-700 mb-1"><i class="fas fa-file-invoice-dollar mr-1"></i>Número da despesa no Financeiro</p>
+                <ul id="plListaDespesas" class="max-h-56 overflow-y-auto divide-y divide-gray-100 text-[12px] pr-1"></ul>
+            </div>
             <div id="plFalhas" hidden class="mt-4">
                 <p class="font-semibold text-amber-700 mb-1"><i class="fas fa-triangle-exclamation mr-1"></i>Não entraram</p>
                 <ul id="plListaFalhas" class="max-h-56 overflow-y-auto divide-y divide-gray-100 text-[12px] pr-1"></ul>
@@ -226,12 +230,16 @@ notas e a janela com as opções, o andamento e o resultado nota a nota. Manda e
                 j.resultados.forEach(function (r) {
                     feitas++;
                     const c = parte.find(function (x) { return x.value === String(r.id); });
-                    if (r.ok) { entraram++; contas += r.titulos; c.checked = false; return; }
-                    falhas++;
                     const li = document.createElement('li'), b = document.createElement('b');
                     li.className = 'py-1.5';
                     b.textContent = 'NF ' + c.dataset.numero + ' · ' + c.dataset.nome;
-                    li.append(b, ': ' + r.motivo);
+                    li.append(b, ': ' + (r.ok ? r.despesa : r.motivo));
+                    if (r.ok) {
+                        entraram++; contas += r.titulos; c.checked = false;
+                        if (r.despesa) { $('plListaDespesas').append(li); $('plDespesas').hidden = false; }
+                        return;
+                    }
+                    falhas++;
                     $('plListaFalhas').append(li);
                     $('plFalhas').hidden = false;
                 });
