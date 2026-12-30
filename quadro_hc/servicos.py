@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from users.models import Sector, User, UserChangeLog
 
-from .dias_uteis import dias_uteis_do_mes
+from .dias_uteis import dias_uteis_do_mes, dias_uteis_entre
 from . import miniatura
 from .models import AjusteHC, Carteira, FotoQuadroHC, HCPrevisto, MetaProporcional, MovimentacaoHC, ObservacaoHC, VagaHC
 
@@ -121,11 +121,12 @@ def ativos(hoje=None):
                     | Q(status__in=STATUS_TRABALHANDO)))
 
 
-def ids_gerentes_por_grupo() -> set:
+def ids_gerentes_por_grupo(so_ativos=True) -> set:
     nomes = Q()
     for n in GRUPOS_DE_GERENTE:
         nomes |= Q(communication_groups__name__iexact=n)
-    return set(User.objects.filter(is_active=True).filter(nomes).values_list('id', flat=True))
+    qs = User.objects.filter(is_active=True) if so_ativos else User.objects.all()
+    return set(qs.filter(nomes).values_list('id', flat=True))
 
 
 def funcao_da_pessoa(u, ajuste=None, gerentes=frozenset()) -> tuple[int, str, str]:
@@ -329,11 +330,73 @@ def quantidade_de_consultores_por_setor(hoje=None) -> dict:
     return contagem
 
 
+def esta_no_quadro(pessoa, hoje=None) -> bool:
+    return (ativos(hoje).filter(pk=pessoa.pk).exists()
+            or AjusteHC.objects.filter(colaborador=pessoa, situacao=AjusteHC.INCLUIR).exists())
+
+
+def _escolhida_depois_de_sair(mp, u) -> bool:
+    """A meta foi escolhida no quadro com a pessoa já desligada (e não é "Sem meta")."""
+    return bool(mp and mp.fator and mp.atualizado_em and u.demission_date
+                and timezone.localdate(mp.atualizado_em) >= u.demission_date)
+
+
+def desligados_para_meta(mes, hoje=None) -> dict:
+    """{setor_id: [consultores]} desligados no mês ``mes`` (o da competência): ainda podem receber a meta dele.
+
+    30/12/2026, pedido: "Quando a pessoa estiver desligada e tiver saido esse mes eu ainda posso distribuir a
+    meta com aquela pessoa". Mesmo formato de ``consultores_por_setor`` mais ``escolhida`` (alguém deu meta a
+    ela depois da saída). Quem entra de fato na conta é decidido em ``gestao_metas.servicos``: quem já estava na
+    divisão da loja ou foi ``escolhida``. Mês futuro: ninguém (quem saiu em dezembro não entra em janeiro).
+    """
+    hoje = hoje or timezone.localdate()
+    inicio = mes.replace(day=1)
+    if inicio > hoje:
+        return {}
+    fim = (inicio + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    ajustes = {a.colaborador_id: a for a in AjusteHC.objects.all()}
+    # Incluído à mão já está no quadro; "Não contar no quadro" continua fora.
+    pulam = [cid for cid, a in ajustes.items() if a.situacao != AjusteHC.AUTO]
+    pessoas = desligados_do_mes(min(hoje, fim), pulam)
+    if not pessoas:
+        return {}
+    gerentes = ids_gerentes_por_grupo(so_ativos=False)
+    metas = metas_de_consultor([u.id for u in pessoas])
+    saida = defaultdict(list)
+    for u in pessoas:
+        aj, mp = ajustes.get(u.id), metas.get(u.id)
+        setor_id = aj.setor_id if aj and aj.setor_id else u.sector_id
+        if not setor_id or funcao_da_pessoa(u, aj, gerentes)[1] not in GRUPOS_CONSULTOR:
+            continue
+        saida[setor_id].append({'user': u, 'nome': nome_completo(u), 'desligado': u.demission_date,
+                                'percentual': mp.fator if mp else Decimal(MetaProporcional.CHEIA),
+                                'rotulo': mp.rotulo if mp else 'Meta de 100%', 'regra': mp,
+                                'escolhida': _escolhida_depois_de_sair(mp, u)})
+    return dict(saida)
+
+
+def _na_divisao_do_mes(ids, hoje) -> set:
+    """{(user_id, setor_id)} de quem está na divisão da meta do mês de ``hoje`` naquela loja."""
+    from gestao_metas.models import MetaConsultor
+    try:
+        with transaction.atomic():
+            return set(MetaConsultor.objects.filter(competencia__mes=hoje.replace(day=1), colaborador_id__in=list(ids))
+                       .values_list('colaborador_id', 'loja__setor_id').distinct())
+    except DatabaseError:
+        return set()
+
+
 def salvar_meta_proporcional(dados: dict, autor) -> MetaProporcional:
-    """Grava o select "Meta" de um consultor do quadro (com quem alterou e quando)."""
+    """Grava o select "Meta" de um consultor do quadro (com quem alterou e quando).
+
+    Vale também para quem foi desligado neste mês (30/12/2026): ainda pode receber a meta do mês."""
     pessoa = User.objects.filter(pk=dados.get('colaborador') or 0).select_related('sector').first()
     if not pessoa:
         raise ErroQuadro('Colaborador não encontrado.')
+    no_quadro = esta_no_quadro(pessoa)
+    if not no_quadro and pessoa.pk not in {u.pk for u in desligados_do_mes()}:
+        raise ErroQuadro('Esta pessoa não está no quadro. Com quem foi desligado, dá para distribuir a meta só no '
+                         'mês da saída.')
     escolha = str(dados.get('modo') or dados.get('percentual') or '').strip().rstrip('%').upper()
     valores = {'percentual': MetaProporcional.CHEIA, 'modo': '', 'dias_uteis': None, 'dias_uteis_mes': None,
                'atualizado_por': autor}
@@ -358,7 +421,7 @@ def salvar_meta_proporcional(dados: dict, autor) -> MetaProporcional:
             raise ErroQuadro(f'Proporcional: informe de quantos dias úteis (de 1 a {du_mes}).')
         valores.update(dias_uteis=du, dias_uteis_mes=du_mes)
     ajuste = AjusteHC.objects.filter(colaborador=pessoa).first()
-    if funcao_da_pessoa(pessoa, ajuste, ids_gerentes_por_grupo())[1] not in GRUPOS_CONSULTOR:
+    if funcao_da_pessoa(pessoa, ajuste, ids_gerentes_por_grupo(so_ativos=no_quadro))[1] not in GRUPOS_CONSULTOR:
         raise ErroQuadro('A meta proporcional é só para consultor.')
     meta, _ = MetaProporcional.objects.update_or_create(colaborador=pessoa, defaults=valores)
     return meta
@@ -378,7 +441,8 @@ def entrar_sem_meta(pessoa, autor=None):
 def desligados_do_mes(hoje=None, fora_ids=()):
     """Quem foi inativado e tem a demissão no mês de ``hoje`` (até hoje), fora do quadro.
 
-    Só o SUPERADMIN os vê, meio apagados (18/12/2026); não entram em nenhuma conta da loja.
+    Só o SUPERADMIN os vê, meio apagados (18/12/2026); não entram na conta de pessoas da loja. O consultor
+    ainda pode receber a meta do mês em que saiu (``desligados_para_meta``, 30/12/2026).
     """
     hoje = hoje or timezone.localdate()
     return list(User.objects.filter(demission_date__gte=hoje.replace(day=1), demission_date__lte=hoje)
@@ -413,9 +477,20 @@ def montar_quadro(hoje=None, com_desligados=False) -> dict:
     desligados = defaultdict(list)
     total_desligados = 0
     if com_desligados:
+        recebem = {d['user'].id: (sid, d) for sid, lista in desligados_para_meta(hoje, hoje).items() for d in lista}
+        na_divisao = _na_divisao_do_mes(recebem, hoje)
         for u in desligados_do_mes(hoje, [p.id for p in pessoas] + [p.id for p in fora]):
             linha = _pessoa(u, {}, {}, {}, hoje, ajustes.get(u.id), gerentes, {})
-            linha.update(desligado=u.demission_date, demissao_antiga=None, sai_em=None, novo=False, e_consultor=False)
+            linha.update(desligado=u.demission_date, demissao_antiga=None, sai_em=None, novo=False, e_consultor=False,
+                         recebe_meta=u.id in recebem)
+            if u.id in recebem:
+                # O select mostra a regra de quem está na divisão do mês; quem ficou de fora aparece "Sem meta".
+                sid, d = recebem[u.id]
+                dentro = (u.id, sid) in na_divisao or d['escolhida']
+                linha.update(dados_da_meta(d['regra'] if dentro else MetaProporcional(modo=MetaProporcional.SEM_META)))
+                if linha['meta_du'] is None:  # sugestão do Proporcional: os dias úteis do mês até a saída
+                    entrou = max(hoje.replace(day=1), u.admission_date or date.min)
+                    linha['meta_du'] = dias_uteis_entre(entrou, u.demission_date) or None
             desligados[linha['setor_id'] or 0].append(linha)
             total_desligados += 1
     previsto = defaultdict(dict)

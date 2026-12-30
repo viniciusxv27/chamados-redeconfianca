@@ -29,6 +29,11 @@ def feriados(ano):
 
 
 def dias_uteis_do_mes(ano, mes):
-    livres = feriados(ano)
-    return sum(1 for d in range(1, monthrange(ano, mes)[1] + 1)
-               if date(ano, mes, d).weekday() < 6 and date(ano, mes, d) not in livres)
+    return dias_uteis_entre(date(ano, mes, 1), date(ano, mes, monthrange(ano, mes)[1]))
+
+
+def dias_uteis_entre(inicio, fim):
+    """Dias úteis de ``inicio`` a ``fim`` (os dois contam), no mesmo ano."""
+    livres = feriados(inicio.year)
+    dias = (inicio + timedelta(days=n) for n in range((fim - inicio).days + 1))
+    return sum(1 for d in dias if d.weekday() < 6 and d not in livres)

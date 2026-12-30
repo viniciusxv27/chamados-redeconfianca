@@ -1,4 +1,4 @@
-{% comment %}Inativados com demissão no mês, meio apagados, só para o SUPERADMIN (18/12/2026). Não contam na loja e não têm ação. modo = "tabela" ou "cartoes".{% endcomment %}
+{% comment %}Inativados com demissão no mês, meio apagados, só para o SUPERADMIN (18/12/2026). Não contam na loja; a única ação é a meta do mês em que saíram, que ainda pode ser distribuída com o consultor (30/12/2026). modo = "tabela" ou "cartoes".{% endcomment %}
 {% for p in b.desligados %}
 {% if modo == 'tabela' %}
 <tr class="item desligado" data-item data-desligado data-cargo="{{ p.cargo }}" data-busca="{{ p.nome|lower }} {{ p.login }} {{ p.cargo|lower }} desligado">
@@ -7,11 +7,11 @@
       {% include 'quadro_hc/_avatar.html' with classe='p' %}
       <div class="min-w-0">
         <div class="font-bold leading-tight"><button type="button" class="nome-ficha" data-ver-pessoa="{{ p.id }}">{{ p.nome }}</button> <span class="tag tag-cinza" title="Inativado; não conta no quadro da loja"><i class="fas fa-user-minus"></i>desligado {{ p.desligado|date:"d/m" }}</span></div>
-        <div class="text-[11px] t3">Só o SUPERADMIN vê · não conta na loja</div>
+        <div class="text-[11px] t3">Só o SUPERADMIN vê · não conta na loja{% if p.recebe_meta %} · ainda pode receber a meta deste mês{% endif %}</div>
       </div>
     </div>
   </td>
-  <td data-label="Cargo"><span class="chip-g g-{{ p.grupo|slugify }}">{{ p.cargo|default:"sem cargo" }}</span></td>
+  <td data-label="Cargo"{% if p.recebe_meta %} class="com-meta"{% endif %}><span class="chip-g g-{{ p.grupo|slugify }}">{{ p.cargo|default:"sem cargo" }}</span>{% include 'quadro_hc/_meta_pct.html' %}</td>
   <td data-label="Cidade" class="t2 col-extra">{{ p.cidade|default:"—" }}</td>
   <td data-label="Login" class="tabular">{{ p.login|default:"—" }}</td>
   <td data-label="Nascimento" class="tabular col-extra">{{ p.nascimento|date:"d/m/Y"|default:"—" }}</td>
@@ -29,7 +29,8 @@
     </div>
   </div>
   <div class="flex flex-wrap gap-1 mt-2"><span class="tag tag-cinza"><i class="fas fa-user-minus"></i>desligado {{ p.desligado|date:"d/m" }}</span></div>
-  <p class="text-[11px] t3 mt-2">Só o SUPERADMIN vê · não conta na loja</p>
+  {% if p.recebe_meta %}<div class="com-meta">{% include 'quadro_hc/_meta_pct.html' %}</div>{% endif %}
+  <p class="text-[11px] t3 mt-2">Só o SUPERADMIN vê · não conta na loja{% if p.recebe_meta %} · ainda pode receber a meta deste mês{% endif %}</p>
 </div>
 {% endif %}
 {% endfor %}

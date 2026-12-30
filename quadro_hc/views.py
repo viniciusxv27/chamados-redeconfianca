@@ -305,7 +305,10 @@ def meta_proporcional(request, dados):
     # 03/12/2026: com a competência do mês fechada, a meta da loja é dividida de novo pela regra nova
     # (quem virou Sem meta sai, a parte dele vai para os outros) e o mês vai para o Power BI.
     refeito = metas_mes.depois_da_regra(m.colaborador, request.user)
-    msg = f'{nome}: {m.rotulo}.'
+    saiu = m.colaborador.demission_date if not servicos.esta_no_quadro(m.colaborador) else None
+    msg = f'{nome} (desligado em {saiu:%d/%m}): {m.rotulo}.' if saiu else f'{nome}: {m.rotulo}.'
+    if saiu and m.fator and not refeito and not metas_mes.na_divisao_do_mes(m.colaborador):
+        msg += ' Entra quando a meta da loja deste mês for dividida.'
     if refeito:
         partes = []
         for c in refeito.get('competencias') or []:

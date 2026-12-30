@@ -15,7 +15,7 @@
         <tbody>
           {% for l in mm.linhas %}
           <tr{% if not l.no_quadro %} class="mm-fora"{% endif %}>
-            <th class="text-left font-semibold"><span class="block leading-tight">{{ l.nome }}</span><span class="text-[10px] t3 font-semibold">{{ l.rotulo }}{% if not l.no_quadro %} · não está mais na loja{% endif %}</span></th>
+            <th class="text-left font-semibold"><span class="block leading-tight">{{ l.nome }}</span><span class="text-[10px] t3 font-semibold">{{ l.rotulo }}{% if l.desligado %} · desligado em {{ l.desligado|date:'d/m' }}{% elif not l.no_quadro %} · não está mais na loja{% endif %}</span></th>
             {% for v in l.valores %}
             <td><input class="mm-campo" inputmode="{% if v.fixa %}numeric{% else %}decimal{% endif %}" value="{{ v.campo }}" data-valor="{{ v.campo }}"
                        data-mm-pessoa="{{ l.id }}" data-mm-pilar="{{ v.pilar }}" data-mm-setor="{{ b.setor.id }}"

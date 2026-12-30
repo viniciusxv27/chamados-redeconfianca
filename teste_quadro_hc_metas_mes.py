@@ -459,5 +459,105 @@ t('Duda 60%: entra na divisão do próximo mês (SVA 3.000, pesos 3,2: Ana e Bia
   (r.content[:300], metas2('sva')))
 t('… e no mês fechado também', mc(loja_a, 'sva', duda) is not None and mc(loja_a, 'sva', duda).percentual == 60)
 
+print('\n== DESLIGADO NO MÊS AINDA RECEBE A META (30/12/2026) ==')
+# Pedido: "Quando a pessoa estiver desligada e tiver saido esse mes eu ainda posso distribuir a meta com aquela pessoa".
+from datetime import timedelta
+
+from quadro_hc.dias_uteis import dias_uteis_entre
+
+
+def desligar(u, dia):
+    User.objects.filter(pk=u.pk).update(is_active=False, status=User.STATUS_INATIVO, demission_date=dia)
+
+
+def trocar(u, escolha, cliente=cs, **extra):
+    return post_json(cliente, '/quadro-hc/meta/', {'colaborador': u.id, 'percentual': escolha, **extra})
+
+
+gestor = pessoa('zzmm.gestor', None, 'ANALISTA', 'Gestor')
+AcessoQuadroHC.objects.create(user=gestor, papel=AcessoQuadroHC.GERENCIAR, liberado_por=chefe)
+cg = Client()
+cg.force_login(gestor)
+desligar(duda, hoje)
+antes_mes = {p: metas(loja_a, p) for p in ('movel', 'sva', 'fixa')}
+r = power_bi_sync.sincronizar(comp, chefe)
+t('desligar não mexe na divisão: sincronizar não refaz nada', r['regras_refeitas'] == 0
+  and antes_mes == {p: metas(loja_a, p) for p in ('movel', 'sva', 'fixa')}, r)
+html = cs.get('/quadro-hc/').content.decode()
+linha = html.split(f'data-meta-pct="{duda.id}"')
+t('o SUPERADMIN vê a escolha da meta de quem saiu, com a regra dela (60%)', len(linha) == 3
+  and 'value="60" selected' in linha[1][:1200] and 'ainda pode receber a meta deste mês' in html, len(linha))
+t('na tabela de metas do mês ela aparece como desligada, com a data', f'desligado em {hoje:%d/%m}' in html
+  and 'não está mais na loja' not in html.split(f'data-metas-mes="{A.id}"')[1].split('</details>')[0])
+hg = cg.get('/quadro-hc/').content.decode()
+t('quem gerencia e não é SUPERADMIN segue sem ver o desligado na lista', f'data-meta-pct="{duda.id}"' not in hg
+  and 'desligado em' not in hg and f'data-meta-pct="{ana.id}"' in hg)
+
+r = trocar(caio, '100')
+t('outra regra muda na loja: quem saiu continua na divisão do mês (pesos 3,6: 833,33 e Duda 60% = 500)',
+  metas(loja_a, 'sva') == {ana.id: D('833.34'), bia.id: D('833.33'), caio.id: D('833.33'), duda.id: D('500')}, metas(loja_a, 'sva'))
+t('… mas não na do mês seguinte (Ana, Bia e Caio 1.000)',
+  metas2('sva') == {ana.id: D('1000'), bia.id: D('1000'), caio.id: D('1000')}, metas2('sva'))
+cn = {(e.user_name, e.pilar): e for e in carga.entries.filter(sheet_type=CN, store_name='ZZ ALFÁ')}
+t('… e segue no Power BI do mês', cn[('DUDA ZZ', 'SVA')].goal_value == D('500'))
+r = trocar(duda, 'SEM_META')
+t('Sem meta tira quem saiu e a parte dela vai para os outros', r.status_code == 200
+  and metas(loja_a, 'sva') == {ana.id: D('1000'), bia.id: D('1000'), caio.id: D('1000'), duda.id: 0}
+  and f'desligado em {hoje:%d/%m}' in r.json()['msg'], (metas(loja_a, 'sva'), r.content[:300]))
+t('… e do Power BI também', not carga.entries.filter(sheet_type=CN, user_name='DUDA ZZ', pilar='SVA').exists())
+r = trocar(duda, 'PROPORCIONAL', dias_uteis=13, dias_uteis_mes=26)
+t('Proporcional 13 de 26 DU: volta para a divisão com metade (pesos 3,5)', metas(loja_a, 'sva')[duda.id] == D('428.57')
+  and sum(metas(loja_a, 'sva').values()) == D('3000'), metas(loja_a, 'sva'))
+
+# Saiu neste mês e nunca esteve na divisão: não entra sozinho; entra quando alguém dá meta a ele.
+edu = pessoa('zzmm.edu', A, 'CONSULTOR DE VENDAS', 'Edu')
+desligar(edu, hoje)
+html = cs.get('/quadro-hc/').content.decode()
+trecho = html.split(f'data-meta-pct="{edu.id}"')[1][:2200]
+t('fora da divisão aparece como "Sem meta"', 'value="SEM_META" selected' in trecho)
+sugestao = dias_uteis_entre(mes, hoje)
+t('o Proporcional já sugere os dias úteis até a saída', f'data-du="{edu.id}" value="{sugestao or ""}"' in trecho, (sugestao, trecho[-900:]))
+t('e tem linha na tabela de metas para digitar valor', html.count(f'data-mm-pessoa="{edu.id}"') == 7)
+trocar(caio, '80')
+t('mudar a regra de outro não põe ele na divisão', edu.id not in metas(loja_a, 'sva'))
+r = trocar(edu, '100')
+sva = metas(loja_a, 'sva')
+t('dar 100% a quem saiu: entra em todos os pilares divididos da loja', r.status_code == 200 and edu.id in sva
+  and sva[edu.id] == sva[bia.id] and edu.id in metas(loja_a, 'fixa') and edu.id in metas(loja_a, 'movel')
+  and sum(sva.values()) == D('3000'), (sva, r.content[:300]))
+t('… sem entrar no mês seguinte', edu.id not in metas2('sva'))
+r = post_json(cs, url, {'colaborador': edu.id, 'setor': A.id, 'pilar': 'sva', 'meta': '100'})
+t('e o valor dele num pilar pode ser digitado', r.status_code == 200 and metas(loja_a, 'sva')[edu.id] == D('100'), r.content[:200])
+
+# Quem não pode: saiu noutro mês, não é consultor.
+velho = pessoa('zzmm.velho', A, 'CONSULTOR DE VENDAS', 'Velho')
+desligar(velho, mes - timedelta(days=1))
+r = trocar(velho, '100')
+t('quem saiu no mês passado é recusado', r.status_code == 400 and 'mês da saída' in r.json()['erro']
+  and velho.id not in metas(loja_a, 'sva'), r.content[:200])
+desligar(gerente, hoje)
+t('gerente desligado não tem meta de consultor', trocar(gerente, '100').status_code == 400
+  and f'data-meta-pct="{gerente.id}"' not in cs.get('/quadro-hc/').content.decode())
+t('quem só vê não grava', trocar(edu, '60', cliente=cl).status_code == 403)
+
+# Loja ainda não dividida no mês (competência aberta): só entra quem ganhou meta depois de sair.
+gm.reabrir(comp, chefe)
+fabi = pessoa('zzmm.fabi', B, 'CONSULTOR DE VENDAS', 'Fabi')
+gil = pessoa('zzmm.gil', B, 'CONSULTOR DE VENDAS', 'Gil')
+desligar(fabi, hoje)
+desligar(gil, hoje)
+MetaConsultor.objects.filter(competencia=comp, loja=loja_b).delete()
+r = trocar(fabi, '100')
+t('sem divisão ainda: a meta fica escolhida e a mensagem avisa', r.status_code == 200
+  and 'Entra quando a meta da loja' in r.json()['msg'], r.content[:300])
+gm.fechar(comp, chefe)
+t('ao fechar: Davi e Fabi dividem; Gil, que ninguém escolheu, fica fora', metas(loja_b, 'movel') == {davi.id: D('500'), fabi.id: D('500')},
+  metas(loja_b, 'movel'))
+gm.reabrir(comp, chefe)
+gm.dividir_e_gravar(comp, loja_b, 'movel', chefe)
+t('o Salvar do Gerenciamento de metas mantém a Fabi', metas(loja_b, 'movel') == {davi.id: D('500'), fabi.id: D('500')})
+t('o HC da loja continua contando só quem está nela', hc.quantidade_de_consultores_por_setor().get(B.id) == 1)
+gm.fechar(comp, chefe)
+
 print('\n{} ok, {} falha(s)'.format(ok, fail))
 sys.exit(1 if fail else 0)

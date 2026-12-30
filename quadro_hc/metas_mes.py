@@ -36,6 +36,11 @@ def competencia_do_mes(hoje=None):
     return Competencia.objects.filter(mes=date(hoje.year, hoje.month, 1)).first()
 
 
+def na_divisao_do_mes(pessoa, hoje=None) -> bool:
+    from .servicos import _na_divisao_do_mes
+    return bool(_na_divisao_do_mes([pessoa.id], hoje or timezone.localdate()))
+
+
 def _situacao(total, soma, fixa):
     if total is None:
         return {'situacao': 'sem_meta', 'falta': None, 'sobra': None}
@@ -95,12 +100,19 @@ def montar(dados_quadro, hoje=None):
             for p in no_quadro:
                 linhas.append({'id': p['id'], 'nome': p['nome'], 'rotulo': p['meta_rotulo'], 'no_quadro': True,
                                'metas': gravadas.get(p['id'], {})})
+            # Desligados do mês (só vêm no quadro do SUPERADMIN): ainda dá para distribuir a meta com eles (30/12/2026).
+            saiu = {p['id']: p for p in b.get('desligados') or [] if p.get('recebe_meta')}
             for uid, metas in gravadas.items():
                 if uid in ids_quadro:
                     continue
                 u = fora_users.get(uid)
                 linhas.append({'id': uid, 'nome': nome_completo(u) if u else nomes.get(uid, ''), 'no_quadro': False,
-                               'rotulo': dados_da_meta(metas_pessoa.get(uid))['meta_rotulo'], 'metas': metas})
+                               'rotulo': dados_da_meta(metas_pessoa.get(uid))['meta_rotulo'], 'metas': metas,
+                               'desligado': saiu[uid]['desligado'] if uid in saiu else None})
+            for uid, p in saiu.items():
+                if uid not in gravadas:
+                    linhas.append({'id': uid, 'nome': p['nome'], 'no_quadro': False, 'rotulo': p['meta_rotulo'],
+                                   'metas': {}, 'desligado': p['desligado']})
             pilares = []
             for chave, nome in PILARES:
                 fixa = chave == 'fixa'
@@ -150,12 +162,13 @@ def depois_da_regra(pessoa, autor, hoje=None):
     /gestao-metas/ e /metas/": vale para toda competência deste mês em diante que já tenha divisão (aberta ou
     fechada) — /gestao-metas/ mostra a divisão nova na hora; a fechada também vai para /power-bi/metas/ (a
     aberta vai quando for fechada, como sempre). Entra também a loja do quadro em que ele ainda não estava na
-    divisão (ex.: chegou depois da divisão)."""
+    divisão (ex.: chegou depois da divisão).
+    30/12/2026: quem foi desligado neste mês também entra (ou muda) na divisão, só na competência do mês em que saiu."""
     from gestao_metas import power_bi_sync
     from gestao_metas.models import Competencia, LojaMeta, MetaConsultor
     from gestao_metas.servicos import aplicar_regras_de_meta
 
-    from .servicos import consultores_por_setor
+    from .servicos import consultores_por_setor, desligados_para_meta
 
     hoje = hoje or timezone.localdate()
     comps = list(Competencia.objects.filter(mes__gte=date(hoje.year, hoje.month, 1)).order_by('mes'))
@@ -169,6 +182,10 @@ def depois_da_regra(pessoa, autor, hoje=None):
     for comp in comps:
         lojas = lojas_do_quadro | set(MetaConsultor.objects.filter(competencia=comp, colaborador=pessoa)
                                       .values_list('loja_id', flat=True))
+        if not setores_dele:
+            saiu_de = {sid for sid, lista in desligados_para_meta(comp.mes, hoje).items()
+                       if any(c['user'].id == pessoa.id for c in lista)}
+            lojas |= set(LojaMeta.objects.filter(setor_id__in=saiu_de, ativa=True).values_list('id', flat=True))
         if not lojas:
             continue
         refeitas = aplicar_regras_de_meta(comp, autor, lojas=lojas, hoje=hoje, por_setor=por_setor,

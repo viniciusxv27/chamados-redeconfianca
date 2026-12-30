@@ -126,6 +126,9 @@
   /* Desligado no mês (só o SUPERADMIN vê): inativado com demissão neste mês, meio apagado e fora da conta da loja. */
   .hc .desligado > * { opacity: .42; filter: grayscale(.9); transition: opacity .15s; }
   .hc .desligado:hover > * { opacity: .7; }
+  /* A meta do mês em que saiu ainda pode ser distribuída com o consultor: o campo não fica apagado. */
+  .hc .desligado > .com-meta, .hc .desligado:hover > .com-meta { opacity: 1; filter: none; }
+  .hc .desligado > .com-meta .chip-g { opacity: .5; filter: grayscale(.9); }
   .hc .pcard.desligado { border-style: dashed; }
   .hc .obs { width: 100%; min-width: 7rem; border: 1px dashed transparent; border-radius: .5rem; padding: .2rem .4rem; background: transparent; color: var(--txt); font-size: .78rem; }
   .hc .obs:hover { border-color: var(--borda); }

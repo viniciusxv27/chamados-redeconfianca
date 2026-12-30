@@ -261,7 +261,7 @@ class MetaConsultor(models.Model):
     """A meta da loja num pilar dividida entre os consultores do Quadro de HC (botão "Salvar" da linha).
 
     Refeita por inteiro a cada "Salvar": quem saiu da loja some, quem entrou
-    aparece. O percentual (100/80/60) é o do Quadro de HC no momento da divisão.
+    aparece (quem foi desligado no próprio mês da competência continua, até ficar "Sem meta" no quadro). O percentual (100/80/60) é o do Quadro de HC no momento da divisão.
     Fixa divide a nova meta (quantidade, inteira); os outros pilares, a meta em R$.
     """
 

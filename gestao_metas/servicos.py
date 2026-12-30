@@ -620,11 +620,15 @@ def completar_divisoes(competencia, user, hoje=None):
     """Divide (como o botão Salvar) cada loja/pilar com meta e sem divisão gravada. Não refaz o que já
     foi dividido — a não ser que a regra de meta de algum CN tenha mudado depois da divisão
     (``aplicar_regras_de_meta``, 03/12/2026). Devolve quantas loja/pilar foram divididas agora."""
-    from quadro_hc.servicos import consultores_por_setor
+    from quadro_hc.servicos import consultores_por_setor, desligados_para_meta
 
     from .models import MetaConsultor
-    ja = set(MetaConsultor.objects.filter(competencia=competencia).values_list('loja_id', 'pilar').distinct())
-    por_setor = None
+    ja, na_loja = set(), defaultdict(set)
+    for loja_id, pilar, uid in (MetaConsultor.objects.filter(competencia=competencia)
+                                .values_list('loja_id', 'pilar', 'colaborador_id')):
+        ja.add((loja_id, pilar))
+        na_loja[loja_id].add(uid)
+    por_setor = desligados = None
     feitas = 0
     for loja in LojaMeta.objects.filter(ativa=True, setor__isnull=False).select_related('setor'):
         for pilar, _nome in PILARES:
@@ -635,11 +639,22 @@ def completar_divisoes(competencia, user, hoje=None):
                 continue
             if por_setor is None:
                 por_setor = consultores_por_setor(hoje)
-            if not por_setor.get(loja.setor_id):
+                desligados = desligados_para_meta(competencia.mes, hoje)
+            consultores = _com_desligados(por_setor.get(loja.setor_id), desligados.get(loja.setor_id),
+                                          na_loja[loja.id])
+            if not consultores:
                 continue
-            _gravar_divisao(competencia, loja, pilar, user, por_setor[loja.setor_id], 'Fechar competência')
+            _gravar_divisao(competencia, loja, pilar, user, consultores, 'Fechar competência')
             feitas += 1
     return feitas + len(aplicar_regras_de_meta(competencia, user, hoje=hoje, por_setor=por_setor))
+
+
+def _com_desligados(consultores, desligados, ids_na_divisao):
+    """Os consultores do quadro mais quem foi desligado no mês da competência e ainda recebe a meta dela
+    (30/12/2026): quem já estava na divisão (``ids_na_divisao``) ou ganhou meta no quadro depois de sair.
+    Para tirar alguém daqui, escolha "Sem meta" no Quadro de HC. Vêm no fim: o centavo que sobra é de quem está."""
+    return [*(consultores or []),
+            *(d for d in desligados or [] if d['user'].id in ids_na_divisao or d['escolhida'])]
 
 
 ORIGEM_REGRAS = 'Regra de meta do CN mudou'
@@ -660,7 +675,11 @@ def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=Non
     ``pessoa_id`` (03/12/2026, a % do CN mudou no Quadro de HC): a loja/pilar também é refeita quando essa
     pessoa é consultora da loja no quadro e não tem meta nenhuma dela na loja naquela competência (chegou
     depois da divisão). Quem foi tirado à mão de um pilar, mas está nos outros, continua fora dele.
+
+    Quem foi desligado no mês da competência continua na divisão em que estava (``_com_desligados``).
     """
+    from quadro_hc.servicos import desligados_para_meta
+
     from .models import MetaConsultor
 
     qs = MetaConsultor.objects.filter(competencia=competencia, colaborador__isnull=False)
@@ -680,6 +699,7 @@ def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=Non
     if por_setor is None:
         from quadro_hc.servicos import consultores_por_setor
         por_setor = consultores_por_setor(hoje)
+    desligados = desligados_para_meta(competencia.mes, hoje)
     lojas_meta = {l.id: l for l in LojaMeta.objects.filter(pk__in={k[0] for k in gravadas}, ativa=True,
                                                             setor__isnull=False).select_related('setor')}
     ordem = {p: i for i, (p, _n) in enumerate(PILARES)}
@@ -688,7 +708,7 @@ def aplicar_regras_de_meta(competencia, user, lojas=None, pilares=None, hoje=Non
         loja = lojas_meta.get(loja_id)
         if not loja:
             continue
-        consultores = por_setor.get(loja.setor_id) or []
+        consultores = _com_desligados(por_setor.get(loja.setor_id), desligados.get(loja.setor_id), pcts)
         regra = {c['user'].id: int(round(c['percentual'])) for c in consultores}
         mudou = any(uid in regra and regra[uid] != pct for uid, pct in pcts.items())
         faltava = pessoa_id is not None and pessoa_id in regra and loja_id not in lojas_da_pessoa
@@ -789,7 +809,9 @@ def total_para_dividir(competencia, loja, pilar):
 @transaction.atomic
 def dividir_e_gravar(competencia, loja, pilar, user, hoje=None):
     """Pega os consultores da loja no Quadro de HC e grava a meta de cada um (refaz a divisão inteira)."""
-    from quadro_hc.servicos import consultores_da_loja
+    from quadro_hc.servicos import consultores_da_loja, desligados_para_meta
+
+    from .models import MetaConsultor
 
     if competencia.fechada:
         raise PermissionError('A competência está fechada.')
@@ -802,7 +824,11 @@ def dividir_e_gravar(competencia, loja, pilar, user, hoje=None):
     if not loja.setor_id:
         raise ValueError('A loja {} não está ligada a um setor do portal (aba Lojas): não dá para achar os '
                          'consultores no Quadro de HC.'.format(loja.nome))
-    consultores = consultores_da_loja(loja.setor_id, hoje)
+    da_loja = MetaConsultor.objects.filter(competencia=competencia, loja=loja)
+    ids = set(da_loja.filter(pilar=pilar).values_list('colaborador_id', flat=True)
+              or da_loja.values_list('colaborador_id', flat=True))
+    consultores = _com_desligados(consultores_da_loja(loja.setor_id, hoje),
+                                  desligados_para_meta(competencia.mes, hoje).get(loja.setor_id), ids)
     if not consultores:
         raise ValueError('O Quadro de HC não tem consultor na {}.'.format(loja.setor.name))
     return _gravar_divisao(competencia, loja, pilar, user, consultores, 'Botão Salvar (Quadro de HC)')
