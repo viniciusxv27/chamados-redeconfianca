@@ -33,6 +33,8 @@ time de conferência de venda é apenas o gerente".
 - ``sem_cn``: venda do próprio gerente: não há de quem esperar.
 - 24/11/2026: CN que não está ativo (desligado, inativo, afastado, de férias ou sem cadastro) não dá de acordo:
   o Não já nasce ``automatico`` sem prazo, e um Não aguardando vira automático se o CN deixar de estar ativo.
+- 30/12/2026: nas lojas de ``DE_ACORDO_DIRETO``, na rodada indicada ali, o de acordo que falta é dado na hora
+  (``automatico`` antes do prazo), sem esperar as 24 h. Discordância já registrada continua com o gerente.
 
 **A resposta de cada venda** (``situacao_das_vendas``): ``contestada``, ``sim``,
 ``nao``, ``sim_incompleto`` ou ``pendente``.
@@ -57,6 +59,11 @@ RESPONDIDAS = ('contestada', 'sim', 'nao')
 PRAZO_CN = timedelta(hours=24)
 ROTULO_AUTOMATICO = 'De acordo automático por prazo expirado'
 ROTULO_CN_INATIVO = 'De acordo automático: CN não está ativo no portal'
+ROTULO_DIRETO = 'De acordo automático: liberado para a loja nesta rodada'
+# {rodada (id do lote da planilha): lojas} em que o de acordo do CN que falta é dado na hora. Pedido de 30/12/2026:
+# "Das Lojas de Montserrat e Embu, oque faltar o de acordo do Consultor pode dar automatico". Na rodada seguinte volta
+# a valer o prazo de 24 h; para repetir, inclua o lote novo aqui.
+DE_ACORDO_DIRETO = {242: ('MONTSERRAT', 'EMBU DAS ARTES')}
 
 ROTULO_RESPOSTA = {
     'contestada': 'Já enviada',
@@ -225,8 +232,13 @@ def situacao_cn_inicial(dono_id, quem_respondeu, agora=None):
     return RespostaNaoContesta.AGUARDANDO, agora + PRAZO_CN
 
 
+def de_acordo_direto(venda):
+    """A loja desta venda tem o de acordo do CN dado na hora nesta rodada (``DE_ACORDO_DIRETO``)."""
+    return (venda.filial or '').strip().upper() in DE_ACORDO_DIRETO.get(venda.sync_batch_id, ())
+
+
 def expirar_prazos(agora=None, ids=None):
-    """De acordo automático nos Não cujo prazo do CN passou. Devolve quantos.
+    """De acordo automático nos Não cujo prazo do CN passou (ou da loja em ``DE_ACORDO_DIRETO``). Devolve quantos.
 
     Chamado por quem lê (a lista, o painel, o de acordo): o estado fica certo
     sem depender de rotina agendada. O histórico registra cada um, com a hora
@@ -239,7 +251,12 @@ def expirar_prazos(agora=None, ids=None):
     cn_inativo = (Q(situacao_cn=RespostaNaoContesta.AGUARDANDO)
                   & (Q(cn__isnull=True) | Q(cn__is_active=False) | ~Q(cn__status='ATIVO')))
     sem_dono = Q(situacao_cn=RespostaNaoContesta.SEM_CN, cn__isnull=True)
-    qs = RespostaNaoContesta.objects.filter(vencidas | cn_inativo | sem_dono)
+    condicao = vencidas | cn_inativo | sem_dono
+    for lote_id, lojas in DE_ACORDO_DIRETO.items():
+        for loja in lojas:
+            condicao |= Q(situacao_cn=RespostaNaoContesta.AGUARDANDO, exclusion__sync_batch_id=lote_id,
+                          exclusion__filial__iexact=loja)
+    qs = RespostaNaoContesta.objects.filter(condicao)
     if ids is not None:
         qs = qs.filter(exclusion_id__in=ids)
     feitos = 0
@@ -254,22 +271,25 @@ def expirar_prazos(agora=None, ids=None):
                          and r.prazo_cn <= agora and cn_ativo(r.cn))
             if r.situacao_cn == RespostaNaoContesta.SEM_CN and r.cn_id:
                 continue
-            if r.situacao_cn == RespostaNaoContesta.AGUARDANDO and not por_prazo and cn_ativo(r.cn):
+            direto = (r.situacao_cn == RespostaNaoContesta.AGUARDANDO and not por_prazo and cn_ativo(r.cn)
+                      and de_acordo_direto(r.exclusion))
+            if r.situacao_cn == RespostaNaoContesta.AGUARDANDO and not por_prazo and not direto and cn_ativo(r.cn):
                 continue
             r.situacao_cn = RespostaNaoContesta.AUTOMATICO
             r.cn_respondido_em = r.prazo_cn if por_prazo else agora
-            if not por_prazo:
+            if not por_prazo and not direto:
                 r.prazo_cn = None       # sem prazo = automático porque não havia CN ativo (a tela mostra assim)
             r.cn_respondido_por = None
             r.save(update_fields=['situacao_cn', 'cn_respondido_em', 'cn_respondido_por', 'prazo_cn', 'atualizado_em'])
             venda = r.exclusion
             ContestationHistory.objects.create(
-                action='cn_de_acordo_auto', user=None, notes=ROTULO_AUTOMATICO if por_prazo else ROTULO_CN_INATIVO,
+                action='cn_de_acordo_auto', user=None,
+                notes=ROTULO_AUTOMATICO if por_prazo else ROTULO_DIRETO if direto else ROTULO_CN_INATIVO,
                 extra_data={
                     'exclusion_id': venda.pk, 'lote_id': venda.sync_batch_id,
                     'filial': venda.filial, 'vendedor': venda.vendedor,
                     'para_cn_id': r.cn_id, 'prazo': r.prazo_cn.isoformat() if r.prazo_cn else '',
-                    'automatico': True, 'cn_inativo': not por_prazo,
+                    'automatico': True, 'cn_inativo': not por_prazo and not direto, 'direto': direto,
                 })
             feitos += 1
     return feitos

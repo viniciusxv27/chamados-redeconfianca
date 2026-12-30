@@ -131,7 +131,7 @@ A regra mora em contestacao/equipe.py.
                                 <span class="inline-flex flex-wrap gap-x-2 gap-y-0.5">
                                     {% if p.cn_aguardando %}<span class="text-amber-800"><i class="fas fa-hourglass-half mr-0.5"></i>{{ p.cn_aguardando }} aguardando</span>{% endif %}
                                     {% if p.cn_de_acordo %}<span class="text-emerald-700"><i class="fas fa-circle-check mr-0.5"></i>{{ p.cn_de_acordo }} de acordo</span>{% endif %}
-                                    {% if p.cn_automatico %}<span class="text-slate-600" title="De acordo automático por prazo expirado"><i class="fas fa-clock-rotate-left mr-0.5"></i>{{ p.cn_automatico }} automático{{ p.cn_automatico|pluralize }}</span>{% endif %}
+                                    {% if p.cn_automatico %}<span class="text-slate-600" title="De acordo automático (o motivo está em cada venda)"><i class="fas fa-clock-rotate-left mr-0.5"></i>{{ p.cn_automatico }} automático{{ p.cn_automatico|pluralize }}</span>{% endif %}
                                     {% if p.cn_discorda %}<span class="font-semibold text-red-700"><i class="fas fa-comment-slash mr-0.5"></i>{{ p.cn_discorda }} discorda{{ p.cn_discorda|pluralize:"m" }}</span>{% endif %}
                                     {% if p.cn_mantido %}<span class="text-gray-600"><i class="fas fa-reply mr-0.5"></i>{{ p.cn_mantido }} mantido{{ p.cn_mantido|pluralize }}</span>{% endif %}
                                 </span>

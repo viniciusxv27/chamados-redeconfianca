@@ -651,6 +651,20 @@ class RespostaNaoContesta(models.Model):
         return self.situacao_cn == self.AUTOMATICO
 
     @property
+    def automatico_direto(self):
+        """Automático dado antes de o prazo vencer: a loja está em ``equipe.DE_ACORDO_DIRETO``."""
+        return bool(self.de_acordo_automatico and self.prazo_cn and self.cn_respondido_em
+                    and self.cn_respondido_em < self.prazo_cn)
+
+    @property
+    def rotulo_cn(self):
+        """A situação do de acordo em palavras, com o motivo certo quando é automático direto."""
+        if self.automatico_direto:
+            from .equipe import ROTULO_DIRETO
+            return ROTULO_DIRETO
+        return self.get_situacao_cn_display()
+
+    @property
     def com_o_gerente(self):
         return self.situacao_cn == self.DISCORDA
 

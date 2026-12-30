@@ -75,7 +75,7 @@ def _nao(r, user, pode_responder, com_venda=False):
         'em': dados.iso(r.atualizado_em),
         'cn': cm.nome(r.cn) if r.cn_id else None,
         'situacao_cn': r.situacao_cn,
-        'situacao_cn_rotulo': r.get_situacao_cn_display(),
+        'situacao_cn_rotulo': r.rotulo_cn,
         'prazo_cn': dados.iso(r.prazo_cn),
         'cn_respondido_em': dados.iso(r.cn_respondido_em),
         'cn_motivo': r.cn_motivo or '',

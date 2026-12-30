@@ -1785,6 +1785,8 @@ window.confirmarNao = async function(id) {
             + (corpo.situacao_cn === 'aguardando'
                 ? '<div class="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-900"><i class="fas fa-hourglass-half mr-1"></i>De acordo do CN até <strong>'
                   + window.escaparHtml(corpo.prazo_cn) + '</strong> — depois disso fica de acordo automático.</div>'
+                : corpo.situacao_cn === 'automatico'
+                ? '<div class="mt-1 font-semibold text-slate-700"><i class="fas fa-circle-check mr-1"></i>De acordo do CN: automático</div>'
                 : '')
             + '</div>');
         window.showToast(corpo.situacao_cn === 'aguardando' ? 'Não registrado. O CN tem até ' + corpo.prazo_cn + ' para dar o de acordo.' : 'Não registrado.', 'success');

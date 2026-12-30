@@ -2217,6 +2217,9 @@ def responder_nao(request, exclusion_id):
                 justificativa_anterior=anterior.justificativa if anterior else '',
                 tirada_do_carrinho_de=tirados,
                 prazo_cn=resposta.prazo_cn.isoformat() if resposta.prazo_cn else ''))
+    # Loja com o de acordo direto nesta rodada (equipe.DE_ACORDO_DIRETO): já sai de acordo, sem esperar as 24 h.
+    if equipe.expirar_prazos(ids=[venda.pk]):
+        resposta.refresh_from_db()
     return JsonResponse({
         'success': True,
         'exclusion_id': venda.pk,
@@ -2224,7 +2227,7 @@ def responder_nao(request, exclusion_id):
         'preenchido_por': request.user.get_full_name() or request.user.username,
         'em_nome_do_cn': dono_id != request.user.pk,
         'situacao_cn': resposta.situacao_cn,
-        'situacao_cn_rotulo': resposta.get_situacao_cn_display(),
+        'situacao_cn_rotulo': resposta.rotulo_cn,
         'prazo_cn': (timezone.localtime(resposta.prazo_cn).strftime('%d/%m %H:%M')
                      if resposta.prazo_cn else ''),
     })
@@ -2277,7 +2280,8 @@ def cn_de_acordo_nao(request, exclusion_id):
         messages.error(request, 'Só o CN dono da venda (ou o SUPERADMIN, pelo CN) dá o de acordo no Não.')
         return _voltar_para_lista(request)
     if resposta.situacao_cn == RespostaNaoContesta.AUTOMATICO:
-        messages.warning(request, f'O prazo passou: {equipe.ROTULO_AUTOMATICO.lower()}.')
+        messages.warning(request, f'{equipe.ROTULO_DIRETO}.' if resposta.automatico_direto
+                         else f'O prazo passou: {equipe.ROTULO_AUTOMATICO.lower()}.')
         return _voltar_para_lista(request)
     if not equipe.pode_dar_de_acordo_no_nao(request.user, resposta, acao or 'de_acordo'):
         messages.info(request, 'Este Não já foi respondido.' if pelo_cn else 'Você já respondeu este Não.')

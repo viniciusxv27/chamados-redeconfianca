@@ -512,5 +512,60 @@ t('histórico mostra os registros novos', 'CN de acordo' in hist and 'CN discord
   and 'Não mantido' in hist and 'De acordo automático por prazo expirado' in hist)
 t('rotas do "pronto" saíram', cg.post('/contestacao/ciclo/pronto/', {}).status_code == 404)
 
+print('De acordo direto por loja na rodada (30/12/2026)')
+# Pedido: "Das Lojas de Montserrat e Embu, oque faltar o de acordo do Consultor pode dar automatico".
+t('valendo só no lote 242, para Montserrat e Embu das Artes',
+  equipe.DE_ACORDO_DIRETO == {242: ('MONTSERRAT', 'EMBU DAS ARTES')}, equipe.DE_ACORDO_DIRETO)
+agora = timezone.now()
+lote_d = ExclusionSyncBatch.objects.create(record_count=5)
+lote_seg = ExclusionSyncBatch.objects.create(record_count=1)
+User.objects.filter(pk=ana.pk).update(is_active=True, status='ATIVO')
+loja_m = Sector.objects.create(name='Loja Montserrat')
+ger_m = novo('germ', 'Gabi', 'Montserrat', sector=loja_m)
+ger_m.communication_groups.add(gerentes)
+
+
+def nao_em(filial, lote, situacao='aguardando', prazo=timedelta(hours=20)):
+    venda = ExclusionRecord.objects.create(sync_batch=lote, filial=filial, vendedor='ANA VENDEDORA', pilar='MOVEL')
+    return RespostaNaoContesta.objects.create(exclusion=venda, justificativa='Venda cancelada', cn=ana,
+                                              preenchido_por=gerente, situacao_cn=situacao, prazo_cn=agora + prazo)
+
+
+mont, embu = nao_em('MONTSERRAT', lote_d), nao_em('EMBU DAS ARTES', lote_d)
+outra, disc = nao_em('ITACIBA', lote_d), nao_em('MONTSERRAT', lote_d, 'discorda')
+vencido, seguinte = nao_em('MONTSERRAT', lote_d, prazo=-timedelta(hours=1)), nao_em('MONTSERRAT', lote_seg)
+todos = [mont, embu, outra, disc, vencido, seguinte]
+with mock.patch.object(equipe, 'DE_ACORDO_DIRETO', {lote_d.pk: ('MONTSERRAT', 'EMBU DAS ARTES')}):
+    feitos = equipe.expirar_prazos(ids=[r.exclusion_id for r in todos])
+    repetiu = equipe.expirar_prazos(ids=[r.exclusion_id for r in todos])
+    for r in todos:
+        r.refresh_from_db()
+    t('o que faltava em Montserrat e Embu vira automático, uma vez só', feitos == 3 and repetiu == 0
+      and mont.situacao_cn == embu.situacao_cn == 'automatico', (feitos, repetiu))
+    t('com o motivo certo, sem dizer que o prazo expirou', mont.automatico_direto
+      and mont.rotulo_cn == equipe.ROTULO_DIRETO and mont.cn_respondido_por_id is None)
+    t('o que venceu de verdade segue como prazo expirado', vencido.situacao_cn == 'automatico'
+      and not vencido.automatico_direto and 'prazo expirado' in vencido.rotulo_cn)
+    t('outra loja continua com as 24 h', outra.situacao_cn == 'aguardando')
+    t('discordância já registrada continua com o gerente', disc.situacao_cn == 'discorda')
+    t('a rodada seguinte volta às 24 h', seguinte.situacao_cn == 'aguardando')
+    h = ContestationHistory.objects.filter(action='cn_de_acordo_auto', extra_data__exclusion_id=mont.exclusion_id)
+    t('fica no histórico com o motivo', h.count() == 1 and h[0].notes == equipe.ROTULO_DIRETO
+      and h[0].extra_data['direto'] and not h[0].extra_data['cn_inativo'])
+    # Pela tela: Não novo do gerente na loja liberada, na rodada em curso.
+    lote_hoje = ExclusionSyncBatch.objects.create(record_count=1)
+    nova = ExclusionRecord.objects.create(sync_batch=lote_hoje, filial='MONTSERRAT', vendedor='ANA VENDEDORA', pilar='MOVEL')
+    ContestationHistory.objects.create(action='synced', user=chefe)
+    cm_ = Client()
+    cm_.force_login(ger_m)
+    equipe.DE_ACORDO_DIRETO[lote_hoje.pk] = ('MONTSERRAT',)
+    r = cm_.post(f'/contestacao/venda/{nova.pk}/nao/', {'justificativa': 'Venda cancelada pelo cliente'})
+    j = r.json()
+    t('Não novo na loja liberada já sai de acordo', r.status_code == 200 and j.get('situacao_cn') == 'automatico'
+      and j.get('situacao_cn_rotulo') == equipe.ROTULO_DIRETO, j)
+    pagina = cm_.get(LISTA).content.decode()
+    t('a tela mostra o motivo e não pede mais o de acordo', equipe.ROTULO_DIRETO in pagina
+      and 'data-acordo="aguardando"' not in pagina)
+
 print(f'\n{ok} OK, {fail} falha(s)')
 sys.exit(1 if fail else 0)
