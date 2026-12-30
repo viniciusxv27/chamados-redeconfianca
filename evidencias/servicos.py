@@ -1,5 +1,6 @@
 """Regras das evidências: sorteio da semana, envio do print, aprovação, reprovação e conversa."""
 import hashlib
+import io
 import logging
 import random
 from collections import Counter, defaultdict
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 _sorte = random.SystemRandom()
 
 TAMANHO_MAXIMO = 15 * 1024 * 1024
+PIXELS_MAXIMOS = 40_000_000          # acima disto não reduz no servidor: abrir a imagem ocuparia memória demais
 FORMATOS = {'PNG': ('.png', 'image/png'), 'JPEG': ('.jpg', 'image/jpeg'), 'WEBP': ('.webp', 'image/webp')}
 
 
@@ -197,6 +199,25 @@ def enviar(pk, user, arquivo, observacao=''):
     return e
 
 
+def miniatura(envio):
+    """O print reduzido (JPG de até 480 px) para os quadradinhos, guardado por um dia. ``None``: grande demais para reduzir."""
+    from django.core.cache import cache
+    chave = f'evidencias-mini-{envio.pk}'
+    dados = cache.get(chave)
+    if dados is None:
+        from PIL import Image
+        with envio.arquivo.open('rb') as f, Image.open(f) as im:
+            if im.width * im.height > PIXELS_MAXIMOS:
+                return None
+            im.draft('RGB', (960, 960))
+            im.thumbnail((480, 480))
+            saida = io.BytesIO()
+            im.convert('RGB').save(saida, 'JPEG', quality=74)
+        dados = saida.getvalue()
+        cache.set(chave, dados, 86400)
+    return dados
+
+
 def repetido_de(envio):
     """Outro envio com o arquivo idêntico, para o gestor não aprovar print reaproveitado."""
     return (Envio.objects.filter(sha256=envio.sha256, pk__lt=envio.pk)
@@ -296,6 +317,31 @@ def conversar(pk, autor, texto):
         for u in (_quem_atende(p) if do_colaborador else [p.colaborador]):
             _avisar(u, f'Mensagem de {nome(autor)}: {p.sistema}', texto[:300], p)
     return m
+
+
+def esperando(user):
+    """A fila de quem avalia: os prints em análise, do mais antigo para o mais novo, menos o da própria pessoa."""
+    return (Pedido.objects.filter(status=Pedido.EM_ANALISE, colaborador__is_active=True)
+            .exclude(colaborador=user).order_by('semana', 'id'))
+
+
+def seguidas(pedidos, hoje):
+    """Semanas seguidas em dia. ``pedidos`` vem do mais novo para o mais antigo.
+
+    A semana conta quando tudo o que foi pedido nela está aprovado. O que ainda está no prazo, com o gestor ou foi
+    dispensado não conta nem quebra; o que venceu sem envio quebra.
+    """
+    por_semana = defaultdict(list)
+    for p in pedidos:
+        por_semana[p.semana].append(p)
+    n = 0
+    for semana in sorted(por_semana, reverse=True):
+        da_semana = por_semana[semana]
+        if any(p.status in Pedido.A_ENVIAR and p.prazo < hoje for p in da_semana):
+            break
+        if all(p.status in (Pedido.APROVADA, Pedido.DISPENSADA) for p in da_semana):
+            n += any(p.status == Pedido.APROVADA for p in da_semana)
+    return n
 
 
 def ler_conversa(p, user, desde=0):

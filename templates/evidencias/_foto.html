@@ -1,0 +1,1 @@
+{% load evidencias_tags %}<span class="ev-foto {{ classe }}" aria-hidden="true">{{ u|ev_iniciais }}{% if u.profile_picture %}<img src="{{ u.profile_picture.url }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}</span>

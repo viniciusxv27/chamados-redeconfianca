@@ -324,5 +324,75 @@ for u in ('/evidencias/?minhas=1', '/evidencias/quadro/', '/evidencias/configura
     t(f'abre {u}', csa.get(u).status_code == 200)
 t('sem login vai para a entrada', Client().get('/evidencias/').status_code == 302)
 
+print('== VISUAL NOVO (30/12/2026) ==')
+GestorEvidencias.objects.create(user=gestora, liberado_por=sa)
+cge = cliente(gestora)
+XHR = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}
+SEM3 = SEG + timedelta(days=14)
+sv.sortear(SEM3 + timedelta(days=1))
+novo = Pedido.objects.get(colaborador=ana, semana=SEM3)
+Pedido.objects.filter(semana=SEM3).update(prazo=timezone.localdate() + timedelta(days=2))
+r = cana.post(f'/evidencias/{novo.pk}/enviar/', {'arquivo': SimpleUploadedFile('a.png', b'x', content_type='image/png')}, **XHR)
+t('envio com barra de progresso: o erro volta em JSON', r.status_code == 400 and 'PNG' in r.json()['erro'])
+grande = io.BytesIO()
+Image.new('RGBA', (1600, 900), (10, 90, 200, 255)).save(grande, 'PNG')
+r = cana.post(f'/evidencias/{novo.pk}/enviar/', {'arquivo': SimpleUploadedFile('p.png', grande.getvalue(), content_type='image/png')}, **XHR)
+t('e o certo diz para onde ir', r.status_code == 200 and r.json()['ir'] == f'/evidencias/{novo.pk}/' and 'enviado' in r.json()['aviso'])
+t('sem deixar aviso repetido para a próxima tela', 'Print enviado. O gestor' not in cana.get('/evidencias/').content.decode())
+en = novo.ultimo_envio
+r = cana.get(f'/evidencias/arquivo/{en.pk}/?mini=1')
+im = Image.open(io.BytesIO(r.content))
+t('a miniatura é um JPG pequeno e não fica guardada no navegador', r['Content-Type'] == 'image/jpeg' and max(im.size) == 480 and 'no-store' in r['Cache-Control'], (r['Content-Type'], im.size))
+t('e respeita quem pode ver', cbia.get(f'/evidencias/arquivo/{en.pk}/?mini=1').status_code == 404 and cge.get(f'/evidencias/arquivo/{en.pk}/?mini=1').status_code == 200)
+with mock.patch.object(sv, 'PIXELS_MAXIMOS', 100):
+    from django.core.cache import cache
+    cache.clear()
+    r = cana.get(f'/evidencias/arquivo/{en.pk}/?mini=1')
+    t('imagem grande demais para reduzir vai inteira', r['Content-Type'] == 'image/png' and b''.join(r.streaming_content) == grande.getvalue())
+x = cge.get(f'/evidencias/{novo.pk}/?miolo=1').content.decode()
+t('o miolo da gaveta vem sem o portal em volta', 'id="evEvidencia"' in x and '<html' not in x.lower() and 'ev-doca' not in x and 'modulo.js' not in x)
+t('com aprovar, reprovar, dispensar e os motivos prontos', all(k in x for k in ('value="aprovar"', 'value="reprovar"', 'id="fDispensar"', 'ev-motivos')))
+t('o miolo também só abre para quem pode', cbia.get(f'/evidencias/{novo.pk}/?miolo=1').status_code == 404)
+x = cge.get('/evidencias/quadro/?semana=2026-12-21&miolo=1').content.decode()
+t('o quadro troca de semana pelo miolo', 'data-ev-parte="quadro"' in x and '21/12 a 27/12/2026' in x and '<html' not in x.lower())
+t('mostra a miniatura de quem espera análise', f'/evidencias/arquivo/{en.pk}/?mini=1' in x and 'Analisar ' in x)
+c = cge.get('/evidencias/quadro/?semana=2026-12-21').context
+t('histórico das oito semanas, com a da tela por último', len(c['historico']) == 8 and c['historico'][-1]['atual'] and c['historico'][-3]['feitas'] == 2, c['historico'][-3:])
+t('por loja: aprovado sobre o que vale, sem o dispensado', {x_['nome']: (x_['feitas'], x_['valem']) for x_ in cge.get('/evidencias/quadro/?semana=2026-12-07').context['por_loja']}
+  == {'Loja ZZ Norte': (1, 2), 'Loja ZZ Sul': (1, 1)}, cge.get('/evidencias/quadro/?semana=2026-12-07').context['por_loja'])
+t('o filtro da loja vale para o histórico', cge.get(f'/evidencias/quadro/?semana=2026-12-07&loja={norte.pk}').context['historico'][-1]['valem'] == 2)
+fila = list(sv.esperando(gestora).values_list('pk', flat=True))
+t('a fila é do mais antigo para o mais novo', fila[-1] == novo.pk and len(fila) == 2, fila)
+r = cge.post(f'/evidencias/{fila[0]}/avaliar/', {'envio': Pedido.objects.get(pk=fila[0]).ultimo_envio.pk, 'decisao': 'aprovar'}, **XHR)
+t('aprovar na gaveta já aponta a próxima da fila', r.json()['ir'] == f'/evidencias/{novo.pk}/' and 'próxima' in r.json()['aviso'], r.json())
+r = cge.post(f'/evidencias/{novo.pk}/avaliar/', {'envio': en.pk, 'decisao': 'reprovar', 'motivo': ''}, **XHR)
+t('reprovar sem motivo na gaveta avisa e não muda nada', r.status_code == 400 and 'motivo' in r.json()['erro'] and Pedido.objects.get(pk=novo.pk).status == Pedido.EM_ANALISE)
+r = cge.post(f'/evidencias/{novo.pk}/avaliar/', {'envio': en.pk, 'decisao': 'aprovar'}, **XHR)
+t('sem mais nada na fila, volta ao quadro', r.json()['ir'] == '/evidencias/quadro/')
+x = cana.get(f'/evidencias/{novo.pk}/').content.decode()
+t('aprovada há pouco comemora; a de antes não', f'data-ev-festa="{novo.pk}"' in x)
+Pedido.objects.filter(pk=novo.pk).update(avaliado_em=timezone.now() - timedelta(days=30))
+t('depois de 14 dias não comemora mais', 'data-ev-festa' not in cana.get(f'/evidencias/{novo.pk}/').content.decode())
+c = cana.get('/evidencias/').context
+t('minhas: aprovadas e semanas seguidas em dia', c['aprovadas'] == 3 and c['seguidas'] == 3 and not c['abertos'], (c['aprovadas'], c['seguidas'], c['abertos']))
+
+
+def semanas(*lista):
+    return [Pedido(semana=SEG - timedelta(days=7 * i), prazo=SEX - timedelta(days=7 * i), status=s) for i, s in enumerate(lista)]
+
+
+A, D, P, E_ = Pedido.APROVADA, Pedido.DISPENSADA, Pedido.PENDENTE, Pedido.EM_ANALISE
+t('a semana no prazo não quebra a sequência', sv.seguidas(semanas(P, A, A), SEG) == 2)
+t('a que venceu sem envio quebra', sv.seguidas(semanas(A, P, A), SEX + timedelta(days=30)) == 1)
+t('dispensada e com o gestor não contam nem quebram', sv.seguidas(semanas(A, D, E_, A), SEX + timedelta(days=30)) == 2)
+from evidencias.templatetags.evidencias_tags import ICONES, ev_prazo, ev_tempo  # noqa: E402
+hj = timezone.localdate()
+t('o prazo em palavras', [ev_prazo(Pedido(prazo=hj + timedelta(days=d))) for d in (-3, -1, 0, 1, 2)]
+  == ['venceu há 3 dias', 'venceu ontem', 'o prazo é hoje', 'o prazo é amanhã', 'faltam 2 dias'])
+t('a barra do prazo fica entre 0 e 100', all(0 <= ev_tempo(Pedido(semana=hj + timedelta(days=d), prazo=hj + timedelta(days=d + 4))) <= 100 for d in range(-20, 20)))
+t('todo sistema tem ícone', set(SISTEMAS) == set(ICONES), set(SISTEMAS) ^ set(ICONES))
+x = csa.get('/evidencias/configuracao/').content.decode()
+t('configuração: os campos continuam os mesmos', all(f'name="{k}"' in x for k in ('ativo', 'dia_sorteio', 'dia_limite', 'por_semana', 'sistemas', 'hierarquias', 'pessoa')))
+
 print(f'\n{ok} ok, {fail} falhas')
 sys.exit(1 if fail else 0)

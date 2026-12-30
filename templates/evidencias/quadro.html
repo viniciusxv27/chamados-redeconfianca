@@ -1,37 +1,59 @@
 {% extends 'evidencias/base.html' %}
+{% load evidencias_tags %}
+{% block ev_classe %} ev-larga{% endblock %}
+{% block ev_marca %}<span class="ev-topo-ic" aria-hidden="true"><i class="fas fa-table-columns"></i></span>{% endblock %}
 {% block ev_cabecalho %}Quadro de evidências{% endblock %}
-{% block ev_conteudo %}
-{% if not ligado %}<div class="mb-4 p-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 text-sm">O sorteio semanal está desligado. {% if e_superadmin %}<a class="underline font-bold" href="{% url 'evidencias:configuracao' %}">Ligar na configuração</a>{% else %}O SUPERADMIN liga na configuração.{% endif %}</div>{% endif %}
-<div class="ev-card p-4 mb-4">
-  <div class="flex items-center justify-between gap-3 flex-wrap">
-    <div class="flex items-center gap-2">
-      {% if ver_anteriores %}<a class="ev-bt ev-claro" href="{% url 'evidencias:quadro' %}"><i class="fas fa-arrow-left"></i>Semana atual</a><b>Em aberto de semanas anteriores</b>
-      {% else %}<a class="ev-bt ev-claro" href="?semana={{ anterior|date:'Y-m-d' }}" aria-label="Semana anterior"><i class="fas fa-chevron-left"></i></a>
-      <b class="tabular-nums">{{ semana|date:"d/m" }} a {{ fim|date:"d/m/Y" }}</b>
-      {% if proxima %}<a class="ev-bt ev-claro" href="?semana={{ proxima|date:'Y-m-d' }}" aria-label="Próxima semana"><i class="fas fa-chevron-right"></i></a>{% endif %}
-      {% if n_anteriores %}<a class="text-sm underline" href="?ver=anteriores">{{ n_anteriores }} em aberto de semanas anteriores</a>{% endif %}{% endif %}
-    </div>
-    <p class="text-sm"><b>{{ feitas }}</b> de {{ valem }} aprovadas ({{ pct }}%){% if atrasadas %} · <b class="text-red-600">{{ atrasadas }} atrasada{{ atrasadas|pluralize }}</b>{% endif %}</p>
+{% block ev_sub %}<span data-ev-parte="sub">{% if ver_anteriores %}Em aberto de semanas anteriores{% else %}Semana de {{ semana|date:"d/m" }} a {{ fim|date:"d/m/Y" }}{% endif %}{% if f.loja or f.sistema or f.q %} · com filtro{% endif %}</span>{% endblock %}
+{% block ev_acoes %}<span data-ev-parte="fila" style="display:contents">{% if n_fila %}<a class="ev-vidro forte" href="{% url 'evidencias:pedido' primeiro %}" data-ev-gaveta><i class="fas fa-play" aria-hidden="true"></i>Analisar {{ n_fila }} print{{ n_fila|pluralize }}</a>{% else %}<span class="ev-vidro"><i class="fas fa-circle-check" aria-hidden="true"></i>Nenhum print esperando</span>{% endif %}</span>{% endblock %}
+{% block ev_topo_mais %}
+<div class="ev-topo-mais ev-comando" data-ev-parte="numeros">
+  <div class="ev-placar" role="group" aria-label="Destacar uma coluna">
+    {% for titulo, icone, chave, itens in colunas %}<button type="button" class="ev-placa" data-ev-foca="{{ chave }}" aria-pressed="false" style="--i:{{ forloop.counter0 }}"><i class="fas {{ icone }}" aria-hidden="true"></i><div><b data-ev-conta="{{ itens|length }}">{{ itens|length }}</b><span>{{ titulo }}{% if chave == 'falta' and atrasadas %} · <strong class="alerta">{{ atrasadas }} atrasada{{ atrasadas|pluralize }}</strong>{% endif %}</span></div></button>{% endfor %}
   </div>
-  <div class="h-2 rounded-full mt-3 overflow-hidden" style="background:var(--ev-borda)"><div class="h-full rounded-full" style="width:{{ pct }}%;background:var(--ev)"></div></div>
-  <form class="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] mt-4" method="get">
-    {% if ver_anteriores %}<input type="hidden" name="ver" value="anteriores">{% else %}<input type="hidden" name="semana" value="{{ semana|date:'Y-m-d' }}">{% endif %}
-    <input name="q" value="{{ f.q }}" class="ev-campo" placeholder="Buscar pessoa" aria-label="Buscar pessoa">
-    <select name="loja" class="ev-campo" aria-label="Loja" onchange="this.form.submit()"><option value="">Todas as lojas</option>{% for id, n in lojas %}<option value="{{ id }}"{% if f.loja == id|stringformat:"s" %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
-    <select name="sistema" class="ev-campo" aria-label="Sistema" onchange="this.form.submit()"><option value="">Todos os sistemas</option>{% for s in sistemas %}<option{% if f.sistema == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
-    <button class="ev-bt ev-claro">Buscar</button></form>
+  <div class="ev-comando-lado">
+    {% if historico %}<div class="ev-hist" role="group" aria-label="Aprovadas nas últimas semanas">{% for h in historico %}<a href="?semana={{ h.semana|date:'Y-m-d' }}{% if f.loja %}&amp;loja={{ f.loja|urlencode }}{% endif %}{% if f.sistema %}&amp;sistema={{ f.sistema|urlencode }}{% endif %}{% if f.q %}&amp;q={{ f.q|urlencode }}{% endif %}" data-ev-troca class="{% if h.atual %}atual{% endif %}" style="--i:{{ forloop.counter0 }}" data-dica="{% if h.valem %}{{ h.pct }}% · {{ h.feitas }} de {{ h.valem }}{% else %}sem evidência{% endif %}" aria-label="Semana de {{ h.semana|date:'d/m' }}: {% if h.valem %}{{ h.feitas }} de {{ h.valem }} aprovadas{% else %}sem evidência{% endif %}"><span><i style="height:{{ h.pct }}%"></i></span>{{ h.semana|date:"d/m" }}</a>{% endfor %}</div>{% endif %}
+    <div class="ev-anel" role="img" aria-label="{{ feitas }} de {{ valem }} aprovadas, {{ pct }}%"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="t" cx="50" cy="50" r="44"/><circle class="v{% if not pct %} zero{% endif %}" cx="50" cy="50" r="44" pathLength="100" style="stroke-dasharray:{{ pct }} 100"/></svg><p><span><b><span data-ev-conta="{{ pct }}">{{ pct }}</span>%</b>{{ feitas }} de {{ valem }}</span></p></div>
+  </div>
 </div>
+{% endblock %}
+{% block ev_conteudo %}
+{% if not ligado %}<div class="ev-aviso ev-st-PENDENTE ev-chega mb-4"><i class="fas fa-power-off" aria-hidden="true"></i><p>O sorteio semanal está desligado. {% if e_superadmin %}<a href="{% url 'evidencias:configuracao' %}">Ligar na configuração</a>{% else %}O SUPERADMIN liga na configuração.{% endif %}</p></div>{% endif %}
+<div class="ev-card ev-filtros ev-chega">
+  <div class="ev-nav" data-ev-parte="semana">
+    {% if ver_anteriores %}<a class="ev-bt ev-claro texto" href="{% url 'evidencias:quadro' %}" data-ev-troca><i class="fas fa-arrow-left" aria-hidden="true"></i>Semana atual</a>
+    {% else %}<a class="ev-bt ev-claro" href="?semana={{ anterior|date:'Y-m-d' }}{% if f.loja %}&amp;loja={{ f.loja|urlencode }}{% endif %}{% if f.sistema %}&amp;sistema={{ f.sistema|urlencode }}{% endif %}{% if f.q %}&amp;q={{ f.q|urlencode }}{% endif %}" data-ev-troca aria-label="Semana anterior"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+    <b>{{ semana|date:"d/m" }} a {{ fim|date:"d/m/Y" }}</b>
+    {% if proxima %}<a class="ev-bt ev-claro" href="?semana={{ proxima|date:'Y-m-d' }}{% if f.loja %}&amp;loja={{ f.loja|urlencode }}{% endif %}{% if f.sistema %}&amp;sistema={{ f.sistema|urlencode }}{% endif %}{% if f.q %}&amp;q={{ f.q|urlencode }}{% endif %}" data-ev-troca aria-label="Próxima semana"><i class="fas fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
+    {% if n_anteriores %}<a class="ev-chip" href="?ver=anteriores" data-ev-troca><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>{{ n_anteriores }} em aberto de antes</a>{% endif %}{% endif %}
+  </div>
+  <form method="get" id="evFiltro">
+    <span data-ev-parte="alvo" style="display:none">{% if ver_anteriores %}<input type="hidden" name="ver" value="anteriores">{% else %}<input type="hidden" name="semana" value="{{ semana|date:'Y-m-d' }}">{% endif %}</span>
+    <div class="ev-busca"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" name="q" value="{{ f.q }}" class="ev-campo" placeholder="Buscar pessoa" aria-label="Buscar pessoa" autocomplete="off"></div>
+    <select name="loja" class="ev-campo" aria-label="Loja" data-ev-parte="lojas"><option value="">Todas as lojas</option>{% for id, n in lojas %}<option value="{{ id }}"{% if f.loja == id|stringformat:"s" %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <select name="sistema" class="ev-campo" aria-label="Sistema" data-ev-parte="sistemas"><option value="">Todos os sistemas</option>{% for s in sistemas %}<option{% if f.sistema == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    <noscript><button class="ev-bt ev-claro">Buscar</button></noscript>
+  </form>
+  <div class="ev-seg" role="group" aria-label="Ver por"><button type="button" data-ev-ver="quadro" aria-pressed="true">Situação</button><button type="button" data-ev-ver="lojas" aria-pressed="false">Loja</button></div>
+</div>
+<p class="ev-so" role="status" id="evFala"></p>
+<div class="ev-carrega" data-ev-parte="quadro" id="evCarrega">
 {% if total %}
-<div class="flex gap-3 overflow-x-auto pb-3 items-start">
+<div class="ev-cols" data-ev-visao="quadro">
   {% for titulo, icone, chave, itens in colunas %}
-  <section class="ev-col" aria-label="{{ titulo }}"><h2 class="font-bold text-sm mb-2 flex items-center gap-2"><i class="fas {{ icone }} t2"></i>{{ titulo }} <span class="t2 font-semibold">{{ itens|length }}</span></h2>
-    <div class="space-y-2">{% for p in itens %}
-      <a href="{% url 'evidencias:pedido' p.pk %}" class="ev-item" data-nao-lidas="{{ p.nao_lidas }}">
-        <p class="font-semibold text-sm truncate">{{ p.colaborador.get_full_name|default:p.colaborador.username }}</p><p class="text-xs t2 truncate">{{ p.setor.name|default:"sem loja" }}</p>
-        <div class="flex items-center justify-between gap-2 mt-2"><span class="ev-tag" style="background:var(--ev-suave);color:var(--ev-esc)">{{ p.sistema }}</span>
-          <span class="text-[11px] {% if p.atrasado %}text-red-600 font-bold{% else %}t2{% endif %}">{% if p.nao_lidas %}<b style="color:var(--ev)"><i class="fas fa-comment"></i> {{ p.nao_lidas }}</b> {% endif %}{% if p.status == 'DISPENSADA' %}dispensada{% elif p.status == 'APROVADA' %}{{ p.avaliado_em|date:"d/m" }}{% elif p.atrasado %}venceu {{ p.prazo|date:"d/m" }}{% else %}até {{ p.prazo|date:"d/m" }}{% endif %}</span></div></a>
-      {% empty %}<p class="text-xs t2 py-3">Nenhuma.</p>{% endfor %}</div></section>
+  <section class="ev-col ev-st-{% if chave == 'falta' %}PENDENTE{% elif chave == 'analise' %}EM_ANALISE{% elif chave == 'reprovada' %}REPROVADA{% else %}APROVADA{% endif %}" data-ev-col="{{ chave }}" aria-label="{{ titulo }}"><h2><i class="fas {{ icone }}" aria-hidden="true"></i>{{ titulo }}<span>{{ itens|length }}</span></h2>
+    <div class="ev-itens">{% for p in itens %}
+      <a href="{% url 'evidencias:pedido' p.pk %}" class="ev-item" data-ev-gaveta data-pk="{{ p.pk }}" data-nao-lidas="{{ p.nao_lidas }}" style="--i:{{ forloop.counter0 }}">
+        {% if p.envio_id and p.status == 'EM_ANALISE' %}<span class="ev-item-mini"><img src="{% url 'evidencias:arquivo' p.envio_id %}?mini=1" alt="" loading="lazy" onerror="this.parentNode.remove()"></span>{% endif %}
+        <div class="ev-item-quem">{% ev_foto p.colaborador %}<div><b>{{ p.colaborador.get_full_name|default:p.colaborador.username }}</b><small>{{ p.setor.name|default:"sem loja" }}</small></div></div>
+        <div class="ev-item-pe"><span><i class="fas {{ p.sistema|ev_icone }}" aria-hidden="true"></i>{{ p.sistema }}</span>
+          <span>{% if p.nao_lidas %}<b class="ev-naolidas" title="Mensagens não lidas"><i class="fas fa-comment" aria-hidden="true"></i>{{ p.nao_lidas }}</b> {% endif %}{% if p.status == 'DISPENSADA' %}dispensada{% elif p.status == 'APROVADA' %}{{ p.avaliado_em|date:"d/m" }}{% elif p.status == 'EM_ANALISE' %}analisar{% elif p.atrasado %}<b class="ev-atraso">{{ p|ev_prazo }}</b>{% else %}{{ p|ev_prazo }}{% endif %}</span></div></a>
+      {% empty %}<p class="ev-nada">Nenhuma.</p>{% endfor %}</div></section>
   {% endfor %}
 </div>
-{% else %}<div class="ev-card p-8 text-center text-sm t2">{% if f.q or f.loja or f.sistema %}Nenhuma evidência com estes filtros.{% elif ver_anteriores %}Nenhuma evidência em aberto de semanas anteriores.{% else %}Nenhuma evidência pedida nesta semana.{% endif %}</div>{% endif %}
+<section class="ev-card p-4" data-ev-visao="lojas" hidden aria-labelledby="tLojas">
+  <div class="ev-cab px-2"><span class="ev-cab-ic" aria-hidden="true"><i class="fas fa-trophy"></i></span><div><h2 id="tLojas">Aprovado por loja</h2><p>Verde é o aprovado e azul é o que espera análise. Toque na loja para ver só ela.</p></div></div>
+  {% for l in por_loja %}<button type="button" class="ev-loja" data-ev-loja="{{ l.id|default:'' }}" style="--i:{{ forloop.counter0 }}"><span class="pos p{{ forloop.counter }}">{{ forloop.counter }}</span><b>{{ l.nome }}</b><span class="val"><b class="ev-num">{{ l.pct }}%</b> · {{ l.feitas }} de {{ l.valem }}{% if l.falta %} · falta{{ l.falta|pluralize:",m" }} {{ l.falta }}{% endif %}</span><span class="ev-barra" style="--c:var(--s-apro)"><i style="width:{{ l.pct }}%"></i><i class="an" style="width:{{ l.pct_analise }}%"></i></span></button>{% empty %}<p class="ev-nada">Nenhuma evidência para contar.</p>{% endfor %}
+</section>
+{% else %}<div class="ev-card ev-vazio"><span class="ev-solta-ic" aria-hidden="true"><i class="fas fa-magnifying-glass"></i></span><strong>{% if f.q or f.loja or f.sistema %}Nenhuma evidência com estes filtros.{% elif ver_anteriores %}Nenhuma evidência em aberto de semanas anteriores.{% else %}Nenhuma evidência pedida nesta semana.{% endif %}</strong>{% if f.q or f.loja or f.sistema %}<p class="mt-3"><button type="button" class="ev-bt ev-claro" data-ev-limpa>Limpar os filtros</button></p>{% endif %}</div>{% endif %}
+</div>
 {% endblock %}
