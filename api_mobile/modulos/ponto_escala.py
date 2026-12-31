@@ -211,6 +211,16 @@ def grupo_copiar(request, pk):
 @api_view(['POST'])
 @authentication_classes([TokenMobileAuthentication])
 @permission_classes(PERM)
+def grupo_excluir(request, pk):
+    """Excluir o grupo (views.escala_grupo_excluir): as pessoas ficam sem grupo; as semanas salvas ficam. Sem corpo."""
+    from tangerino import views as web
+    _r, avisos = chamar_view(request, web.escala_grupo_excluir, pk, post={})
+    return _resposta_da_view(avisos)
+
+
+@api_view(['POST'])
+@authentication_classes([TokenMobileAuthentication])
+@permission_classes(PERM)
 def grupos_montar(request):
     """"Montar pela escala da semana" (views.escala_grupos_montar): põe em grupo quem já tem a semana montada. {loja}"""
     from tangerino import views as web
@@ -536,6 +546,7 @@ urlpatterns = [
     path('escala/grupos/aprovacao/', aprovacao, name='ponto_escala_aprovacao'),
     path('escala/lojas/<int:setor_id>/fechada/', loja_fechada, name='ponto_escala_loja_fechada'),
     path('escala/grupos/<int:pk>/copiar/', grupo_copiar, name='ponto_escala_grupo_copiar'),
+    path('escala/grupos/<int:pk>/excluir/', grupo_excluir, name='ponto_escala_grupo_excluir'),
     path('escala/pedidos/', pedidos, name='ponto_escala_pedidos'),
     path('escala/irregularidades/', irregularidades, name='ponto_escala_irregularidades'),
     path('escala/sinalizacoes/<int:pk>/corrigida/', sinalizacao_corrigida, name='ponto_escala_sinalizacao_corrigida'),

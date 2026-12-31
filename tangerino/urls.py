@@ -38,6 +38,7 @@ urlpatterns = [
     path('ponto/escala/grupos/<int:pk>/', views.escala_modelo_form, name='escala_modelo_editar'),
     path('ponto/escala/grupos/<int:pk>/', views.escala_modelo_form, name='escala_grupo_editar'),
     path('ponto/escala/grupos/<int:pk>/copiar/', views.escala_grupo_copiar, name='escala_grupo_copiar'),
+    path('ponto/escala/grupos/<int:pk>/excluir/', views.escala_grupo_excluir, name='escala_grupo_excluir'),
     path('ponto/escala/grupos/importar/', views.escala_modelos_importar, name='escala_modelos_importar'),
     path('ponto/escala/grupos/pessoas-solides/', views.escala_modelos_pessoas_solides, name='escala_modelos_pessoas_solides'),
     path('ponto/escala/modelos/', views.escala_modelos_antigo, name='escala_modelos_antigo'),

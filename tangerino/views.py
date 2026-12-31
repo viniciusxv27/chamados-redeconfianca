@@ -2133,6 +2133,43 @@ def escala_grupo_copiar(request, pk):
     return redirect(f'{destino}?loja={modelo.setor_id}' if modelo.setor_id else destino)
 
 
+@_exige('grupos', 'editar')
+@require_POST
+def escala_grupo_excluir(request, pk):
+    """Exclui o grupo de vez (31/12/2026). Só quem edita o grupo inteiro; o gerente com parte liberada não.
+
+    Saem os horários do grupo e a ligação das pessoas com ele. As semanas já salvas na escala, os pedidos ao DP e os
+    envios para a Sólides ficam. Nada muda na Sólides (a API dela não apaga escala).
+    """
+    from . import modelos_escala
+    from .models import ModeloEscala
+    destino = reverse('tangerino:escala_grupos')
+    loja = (request.POST.get('loja') or '').strip()
+    if loja.isdigit() or loja == 'moldes':
+        destino += f'?loja={loja}'
+    modelo = ModeloEscala.objects.filter(pk=pk).select_related('setor').first()
+    if modelo is None:
+        messages.info(request, 'Este grupo já foi excluído.')
+        return redirect(destino)
+    editar = escala_svc.lojas_permitidas(request.user, 'grupos', 'editar')
+    if editar != escala_svc.TODAS and modelo.setor_id not in editar:
+        messages.error(request, 'Este grupo é de uma loja que você não pode editar.')
+        return redirect('tangerino:escala_grupos')
+    nome, na_solides = modelo.nome, modelo.tangerino_id
+    pessoas = [p.colaborador.get_full_name() or p.colaborador.username
+               for p in modelo.pessoas.select_related('colaborador')]
+    # Fica no registro do servidor o bastante para refazer o grupo, se foi engano.
+    logger.warning('Escala: grupo %s "%s" (loja %s) excluído por %s. Horários: %s. Pessoas: %s', modelo.pk, nome,
+                   modelo.setor.name if modelo.setor_id else '-', request.user.pk,
+                   modelos_escala.resumo_semana(modelo), list(modelo.pessoas.values_list('colaborador_id', flat=True)))
+    modelo.delete()
+    messages.success(request, f'Grupo "{nome}" excluído.'
+                     + (f' {len(pessoas)} pessoa(s) ficaram sem grupo: {_lista_curta(pessoas)}.' if pessoas else ''))
+    if na_solides:
+        messages.info(request, f'A escala #{na_solides} continua na Sólides: para tirar de lá, só no site dela.')
+    return redirect(destino)
+
+
 def _dias_do_post(p, prefixo='d'):
     """Os 7 dias como vieram no POST (para devolver o formulário com o que a pessoa digitou)."""
     from django.utils.dateparse import parse_time

@@ -41,6 +41,8 @@
     .gr-carga { font-weight: 700; color: #047857; font-variant-numeric: tabular-nums; }
     .gr-carga.fora { color: #B91C1C; }
     .gr-estado { font-size: .76rem; } .gr-estado.ok { color: #047857; } .gr-estado.nao { color: #B91C1C; } .gr-estado.espera { color: #92400E; }
+    .gr-excluir { padding: .3rem .55rem; border-radius: .5rem; border: 1px solid #FECACA; color: #B91C1C; background: #fff; }
+    .gr-excluir:hover { background: #FEF2F2; }
     .gr-corpo { padding: .2rem 1rem 1rem 2.6rem; display: grid; gap: .8rem; }
     @media (max-width: 760px) {
         .gr-grupo > summary { grid-template-columns: .8rem minmax(0, 1fr) auto; row-gap: .2rem; }
@@ -59,6 +61,7 @@
     html.dark .gr-dobra { background: transparent; border-color: rgba(255, 255, 255, .12); } html.dark .gr-dobra > summary { color: #F3F4F6; }
     html.dark .gr-dobra.erro { background: rgba(220, 38, 38, .12); border-color: rgba(248, 113, 113, .4); } html.dark .gr-dobra.erro > summary, html.dark .gr-fora a, html.dark .gr-carga.fora, html.dark .gr-estado.nao { color: #FCA5A5; }
     html.dark .gr-dobra.aviso { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .4); } html.dark .gr-dobra.aviso > summary, html.dark .gr-estado.espera { color: #FCD34D; }
+    html.dark .gr-excluir { background: transparent; border-color: rgba(248, 113, 113, .4); color: #FCA5A5; } html.dark .gr-excluir:hover { background: rgba(220, 38, 38, .18); }
     html.dark .gr-loja, html.dark .gr-grupo, html.dark .gr-fora { border-color: rgba(255, 255, 255, .1); }
     html.dark .gr-carga, html.dark .gr-estado.ok { color: #6EE7B7; }
 </style>
@@ -209,7 +212,7 @@ alertas são linhas que abrem; o calendário do mês é a peça principal; e os 
                 <span class="gr-carga {% if m.erros_carga %}fora{% endif %}"{% if m.erros_carga %} title="{{ m.erros_carga|join:'; ' }}"{% endif %}>{{ m.horas_semana|floatformat:"-1" }}h{% if m.erros_carga %} <i class="fas fa-triangle-exclamation"></i>{% endif %}</span>
                 <span>{{ m.n_pessoas }} pessoa{{ m.n_pessoas|pluralize }}{% if m.n_mudou %} <i class="fas fa-triangle-exclamation text-amber-600" title="{{ m.n_mudou }} mudou de loja"></i>{% endif %}</span>
                 <span>{% if m.setor and not m.inativo %}{% if m.aprovacao == 'APROVADA' %}<span class="gr-estado ok" data-aprovacao="aprovada"><i class="fas fa-check mr-1"></i>Aprovado</span>{% elif m.aprovacao == 'RECUSADA' %}<span class="gr-estado nao" data-aprovacao="recusada"><i class="fas fa-xmark mr-1"></i>Recusado</span>{% else %}<span class="gr-estado espera" data-aprovacao="pendente">Aguarda Diretoria</span>{% endif %}{% endif %}</span>
-                {% if m.pode_editar %}<a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="px-3 py-1 rounded-lg border border-gray-300 font-semibold text-gray-700 hover:bg-white justify-self-start">Editar</a>
+                {% if m.pode_editar %}<span class="flex items-center gap-1.5 justify-self-start"><a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="px-3 py-1 rounded-lg border border-gray-300 font-semibold text-gray-700 hover:bg-white justify-self-start">Editar</a><button type="submit" form="excluir-{{ m.pk }}" class="gr-excluir" title="Excluir o grupo" aria-label="Excluir o grupo {{ m.nome }}"><i class="fas fa-trash-can"></i></button></span>
                 {% elif m.partes_gerente %}<a href="{% url 'tangerino:escala_grupo_editar' m.pk %}" class="px-3 py-1 rounded-lg border border-amber-300 bg-amber-50 font-semibold text-amber-800 justify-self-start" data-editar-gerente title="O coordenador liberou para o gerente: {% if 'horarios' in m.partes_gerente %}horários{% endif %}{% if 'horarios' in m.partes_gerente and 'pessoas' in m.partes_gerente %} e {% endif %}{% if 'pessoas' in m.partes_gerente %}pessoas{% endif %}">Editar o liberado</a>
                 {% else %}<span></span>{% endif %}
             </summary>
@@ -235,6 +238,11 @@ alertas são linhas que abrem; o calendário do mês é a peça principal; e os 
                 </div>
                 {% if not so_meu %}
                 <p class="text-xs text-gray-500">{% if m.tangerino_id %}Ligado à Sólides #{{ m.tangerino_id }}{% else %}Ainda sem escala na Sólides{% endif %}{% if m.gerente_horarios or m.gerente_pessoas %} · o gerente da loja pode mudar {% if m.gerente_horarios %}horários{% endif %}{% if m.gerente_horarios and m.gerente_pessoas %} e {% endif %}{% if m.gerente_pessoas %}pessoas{% endif %}{% endif %}</p>
+                {% endif %}
+                {% if m.pode_editar %}
+                <form method="post" id="excluir-{{ m.pk }}" action="{% url 'tangerino:escala_grupo_excluir' m.pk %}" data-excluir-grupo onsubmit="return confirm('Excluir o grupo {{ m.nome|escapejs }}{% if m.setor %} da {{ m.setor.name|escapejs }}{% endif %}?\n\n{% if m.n_pessoas %}{{ m.n_pessoas }} pessoa{{ m.n_pessoas|pluralize }} fica{{ m.n_pessoas|pluralize:',m' }} sem grupo. {% endif %}As semanas já salvas na escala continuam. Não dá para desfazer.')">
+                    {% csrf_token %}<input type="hidden" name="loja" value="{{ loja }}">
+                </form>
                 {% endif %}
                 {% if m.pode_editar and lojas_copiar and not loja and m.setor_id %}
                 <p class="text-sm"><a href="?loja={{ m.setor_id }}" class="font-semibold text-cyan-700 hover:underline">Abrir a loja</a> <span class="text-gray-500">para ver o calendário dela ou copiar este grupo</span></p>

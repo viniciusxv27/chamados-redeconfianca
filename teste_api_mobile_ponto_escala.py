@@ -336,6 +336,14 @@ try:
         r = post(c_sa, f'{M}/escala/acessos/', {'acao': 'remover', 'user': fora.pk})
         t('remove a liberação', r.status_code == 200 and not AcessoEscala.objects.filter(user=fora).exists())
 
+        print('\n== EXCLUIR O GRUPO ==')
+        gx = ModeloEscala.objects.create(nome='ZZ Excluir', setor=B)
+        r = post(entrar(fora), f'{M}/escala/grupos/{gx.pk}/excluir/', {})
+        t('sem acesso não exclui', r.status_code >= 400 and ModeloEscala.objects.filter(pk=gx.pk).exists(), r.status_code)
+        r = post(c_sa, f'{M}/escala/grupos/{gx.pk}/excluir/', {})
+        t('exclui e devolve a mensagem', r.status_code == 200 and 'excluído' in r.json()['mensagem']
+          and not ModeloEscala.objects.filter(pk=gx.pk).exists(), r.content[:200])
+
         print('\n== NADA FOI PARA A SÓLIDES ==')
         t('nenhuma chamada à Sólides', sol.call_count == 0, sol.call_args_list)
 finally:

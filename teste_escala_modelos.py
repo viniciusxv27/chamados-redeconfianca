@@ -312,6 +312,48 @@ try:
     cfg.ajustes_setor = None
     cfg.save()
     t('SUPERADMIN recebe', sa in modelos_escala.pessoas_do_dp())
+
+    print('== EXCLUIR O GRUPO (31/12/2026) ==')
+    # Pedido: "em /ponto/escala/grupos/ Permita excluir os grupos".
+    outra = Sector.objects.create(name='ZZ Outra Loja Modelos')
+    coord = mk('zzme.coordexc', s=outra)
+    from tangerino.models import AcessoEscala
+    ac = AcessoEscala.objects.create(user=coord, permissoes=['grupos.editar'], alcance='LOJAS')
+    ac.lojas.set([outra])
+    cco, sa_c, cg3 = Client(), Client(), Client()
+    cco.force_login(coord)
+    sa_c.force_login(sa)
+    cg3.force_login(gerente)
+    apagar = ModeloEscala.objects.create(nome="ZZ D'água", setor=setor, gerente_horarios=True, gerente_pessoas=True)
+    apagar.dias.create(dia_semana=0, entrada1=time(8), saida1=time(12))
+    vizinho = ModeloEscala.objects.create(nome='ZZ Vizinho', setor=outra, tangerino_id=880001)
+    ModeloEscalaPessoa.objects.update_or_create(colaborador=colab, defaults={'modelo': apagar})
+    semana = Escala.objects.create(colaborador=colab, setor=setor, semana_inicio=segunda + timedelta(days=70))
+    ped = PedidoEscalaDP.objects.create(colaborador=colab, semana_inicio=segunda + timedelta(days=70), modelo=apagar,
+                                        modelo_nome=apagar.nome)
+    URL = f'/ponto/escala/grupos/{apagar.pk}/excluir/'
+    html = sa_c.get(f'/ponto/escala/grupos/?loja={setor.pk}').content.decode()
+    t('a tela tem o botão e avisa quantas pessoas ficam sem grupo', f'form="excluir-{apagar.pk}"' in html
+      and URL in html and '1 pessoa fica sem grupo' in html)
+    html = cg3.get('/ponto/escala/grupos/').content.decode()
+    t('o gerente vê o grupo, mas não o botão', f'data-modelo="{apagar.pk}"' in html and URL not in html)
+    cg3.post(URL)
+    cco.post(URL)
+    t('gerente e quem edita outra loja não excluem', ModeloEscala.objects.filter(pk=apagar.pk).exists())
+    t('só por POST', sa_c.get(URL).status_code == 405 and ModeloEscala.objects.filter(pk=apagar.pk).exists())
+    r = sa_c.post(URL, {'loja': str(setor.pk)})
+    aviso = ' '.join(str(m) for m in sa_c.get(r['Location']).context['messages'])
+    t('exclui e volta para a loja', r.status_code == 302 and r['Location'].endswith(f'?loja={setor.pk}')
+      and not ModeloEscala.objects.filter(pk=apagar.pk).exists(), r['Location'])
+    t('a mensagem diz quem ficou sem grupo', 'excluído' in aviso and colab.get_full_name() in aviso, aviso)
+    ped.refresh_from_db()
+    t('a pessoa fica sem grupo; a semana salva e o pedido ao DP ficam',
+      not ModeloEscalaPessoa.objects.filter(colaborador=colab).exists() and User.objects.filter(pk=colab.pk).exists()
+      and Escala.objects.filter(pk=semana.pk).exists() and ped.modelo_id is None and ped.modelo_nome == "ZZ D'água")
+    t('excluir de novo não dá erro', sa_c.post(URL).status_code == 302)
+    r = cco.post(f'/ponto/escala/grupos/{vizinho.pk}/excluir/', follow=True)
+    t('quem edita a loja exclui o grupo dela, com aviso da Sólides', not ModeloEscala.objects.filter(pk=vizinho.pk).exists()
+      and '#880001' in r.content.decode())
 finally:
     transaction.set_rollback(True)
     marcador.__exit__(None, None, None)
