@@ -73,7 +73,7 @@ recalcula o que é derivado; cada campo que mudar vai para o histórico com o mo
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="sm:col-span-2"><label class="vd-rotulo">Produto *</label><input name="p{{ p.id }}_nome" value="{{ p.nome }}" maxlength="200" class="vd-campo"></div>
-                <div><label class="vd-rotulo">{% if p.obj.categoria_slv == 'aparelho' %}IMEI{% else %}Serial{% endif %}</label><input name="p{{ p.id }}_serial" value="{{ p.serial }}" maxlength="120" class="vd-campo tabular"></div>
+                <div><label class="vd-rotulo">{% if p.obj.categoria_slv == 'aparelho' %}IMEI{% elif p.chip %}ICCID *{% else %}Serial{% endif %}</label><input name="p{{ p.id }}_serial" value="{{ p.serial }}" maxlength="120" class="vd-campo tabular"{% if p.chip %} inputmode="numeric" placeholder="8955…"{% endif %}></div>
                 <div class="flex items-end pb-2"><label class="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" name="p{{ p.id }}_prateleira" value="1" {% if p.prateleira %}checked{% endif %}> Prateleira infinita</label></div>
                 <div><label class="vd-rotulo">SKU</label><input name="p{{ p.id }}_sku" value="{{ p.sku }}" maxlength="60" class="vd-campo"></div>
                 <div><label class="vd-rotulo">Cor</label><input name="p{{ p.id }}_cor" value="{{ p.cor }}" maxlength="60" class="vd-campo"></div>
@@ -257,10 +257,10 @@ recalcula o que é derivado; cada campo que mudar vai para o histórico com o mo
             '<input type="hidden" name="np' + k + '_preco_id" value="' + esc(p.id) + '">' +
             '<input type="hidden" name="np' + k + '_sku" value="' + esc(p.sku || '') + '">' +
             '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
-            '<div><label class="vd-rotulo">' + (aparelho ? 'IMEI' : 'Serial') + (aparelho || p.exige_serial ? ' *' : '') + '</label>' +
-            '<input name="np' + k + '_serial" class="vd-campo tabular" ' + (aparelho ? 'inputmode="numeric" maxlength="15"' : 'maxlength="120"') + '></div>' +
+            '<div><label class="vd-rotulo">' + (aparelho ? 'IMEI' : (p.chip ? 'ICCID' : 'Serial')) + (aparelho || p.exige_serial ? ' *' : '') + '</label>' +
+            '<input name="np' + k + '_serial" class="vd-campo tabular" ' + (aparelho ? 'inputmode="numeric" maxlength="15"' : (p.chip ? 'inputmode="numeric" maxlength="26" placeholder="8955…"' : 'maxlength="120"')) + '></div>' +
             '<div><label class="vd-rotulo">Valor final (R$)</label><input name="np' + k + '_valor_final" inputmode="decimal" class="vd-campo tabular" placeholder="' + esc(p.valor_sugerido ? Number(p.valor_sugerido).toFixed(2).replace('.', ',') : 'informe') + '"></div>' +
-            '<label class="flex items-center gap-2 text-sm text-gray-700 mt-5"><input type="checkbox" name="np' + k + '_prateleira" value="1"> Prateleira infinita</label></div>' +
+            '<label class="' + (p.chip ? 'hidden' : 'flex') + ' items-center gap-2 text-sm text-gray-700 mt-5"><input type="checkbox" name="np' + k + '_prateleira" value="1"> Prateleira infinita</label></div>' +
             '<p class="vd-ajuda">Valor da tabela: ' + brl(p.valor_sugerido) + '. Em branco, vale o da tabela (com Vivo+ e Pix, se houver).</p>';
         div.querySelector('[data-tirar]').addEventListener('click', function () { div.remove(); });
         novos.appendChild(div);

@@ -562,6 +562,7 @@ def preco(request, pk):
         'portfolio': extra.get('PORTFÓLIO') or None,
         'categoria_slv': slv.categoria_slv(item),
         'exige_serial': slv.exige_serial(item),
+        'chip': slv.eh_chip(item.nome),    # Sim Card 5g: o serial é o ICCID (19 ou 20 números começando por 89)
         'colunas': resumo['colunas'],
         'linhas': [{'grupo': l['grupo'], 'celulas': [{'valor': _num(c['valor']), 'menor': c['menor']}
                                                       for c in l['celulas']]} for l in resumo['linhas']],

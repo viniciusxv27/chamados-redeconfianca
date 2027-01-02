@@ -173,6 +173,11 @@ def produto_do_chip():
                  if _chave_categoria(i.nome) == NOME_DO_CHIP), None)
 
 
+def eh_chip(nome):
+    """É o "Sim Card 5g"? O serial dele é o ICCID, sempre obrigatório, venha da busca ou do "Vendeu CHIP" (02/01/2027)."""
+    return _chave_categoria(nome) == NOME_DO_CHIP
+
+
 def iccid_valido(digitos):
     """O ICCID do SimCard: 19 ou 20 números começando por 89."""
     return bool(re.fullmatch(r'89\d{17,18}', digitos or ''))
@@ -211,6 +216,8 @@ def exige_serial(item, categorias=None):
     """O produto (que não é aparelho) precisa de serial na venda?"""
     if item is None or categoria_slv(item) == 'aparelho':
         return False
+    if eh_chip(item.nome):
+        return True
     rotulo = (item.extra or {}).get('CATEGORIA') or (item.extra or {}).get('Categoria') or ''
     return _chave_categoria(rotulo) in (categorias if categorias is not None else categorias_com_serial())
 
@@ -639,8 +646,8 @@ def ler_produto(p, n, *, segmentacao_cliente, percentual, com_serial, imeis_da_v
             if ja:
                 erros.append(f'{nome}: o IMEI {serial} já foi vendido na venda #{ja.venda_id} '
                              f'({timezone.localtime(ja.venda.data_venda):%d/%m/%Y}).')
-    elif p.get('chip'):
-        # "Vendeu CHIP" no serviço: o ICCID é obrigatório e cada chip sai uma vez só.
+    elif p.get('chip') or eh_chip(nome):
+        # Sim Card 5g, da busca ou do "Vendeu CHIP" no serviço: o ICCID é obrigatório e cada chip sai uma vez só.
         serial = so_digitos(serial)
         prateleira = False
         if not iccid_valido(serial):

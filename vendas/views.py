@@ -1256,6 +1256,7 @@ def item_json(it, segmentacao, grupamento, condicao, com_serial, q=''):
         'fabricante': extra.get('FABRICANTE', '') or extra.get('MARCA', ''),
         'portfolio': extra.get('PORTFÓLIO', ''), 'tipo': extra.get('CATEGORIA', ''),
         'exige_serial': slv.exige_serial(it, com_serial),
+        'chip': slv.eh_chip(it.nome),      # Sim Card 5g: a tela pede o ICCID no lugar do serial
         # As opções da TABELA REGULAR: grupo do plano → condição → valor (a tela troca o preço na hora).
         # A ordem dos grupos vem da lista salva na importação (o JSONB do Postgres reordena as chaves).
         'tabela': tabela, 'grupos': [g for g in (extra.get('grupos') or tabela) if g in tabela],

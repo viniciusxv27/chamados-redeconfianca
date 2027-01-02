@@ -565,7 +565,7 @@
             valor_sugerido: r.valor_sugerido ? Number(r.valor_sugerido) : null, sem_valor: !r.valor_sugerido, imei: '', prateleira_infinita: false,
             renova: false, renova_vini: false, renova_vini_valor: null, renova_codigo: '', renova_ok: null, renova_alied: false, renova_alied_valor: null,
             renova_alied_pedido: '', renova_assurant: false, renova_assurant_valor: null, renova_assurant_pedido: '',
-            exige_serial: !!r.exige_serial,
+            exige_serial: !!r.exige_serial, chip: !!r.chip,
             valor_final: null,
             tabela: r.grupos && r.grupos.length ? r.tabela : null, grupos: r.grupos || [], condicoes: r.condicoes || {},
             grupo: r.grupo_padrao || '', condicao: condPadrao()};
@@ -698,11 +698,11 @@
         const final = p.valor_final !== null ? p.valor_final : calc;
         return {rv: rv, ra: ra, ras: ras, desc: desc, calc: calc, final: final, editado: p.valor_final !== null && p.valor_final !== calc};
     }
-    // Chip que veio do "Vendeu CHIP": o serial é o ICCID, obrigatório (a mesma regra do servidor).
+    // Sim Card 5g (da busca ou do "Vendeu CHIP"): o serial é o ICCID, obrigatório (a mesma regra do servidor).
     function iccidDoItem(p, i) {
         const erro = erroIccid(p.imei, p);
         return '<div class="col-span-2"><label class="vd-rotulo" for="vdIccidItem' + i + '">ICCID *</label>' +
-            '<input id="vdIccidItem' + i + '" class="vd-campo tabular' + (erro ? ' vd-erro' : '') + '" data-campo="imei" value="' + esc(p.imei) + '" inputmode="numeric" maxlength="26" autocomplete="off" placeholder="8955…">' +
+            '<input id="vdIccidItem' + i + '" class="vd-campo tabular' + (erro && (p.imei || p.serial_tocado) ? ' vd-erro' : '') + '" data-campo="imei" value="' + esc(p.imei) + '" inputmode="numeric" maxlength="26" autocomplete="off" placeholder="8955…">' +
             '<p class="vd-ajuda" data-iccid-aviso="' + i + '">' + avisoIccid(p.imei, erro) + '</p></div>';
     }
     function desenharProdutos() {
@@ -784,6 +784,7 @@
             p.imei = p.chip ? so(e.target.value).slice(0, 20) : (p.categoria_slv === 'aparelho' ? e.target.value.replace(/\D/g, '').slice(0, 15) : e.target.value.trim());
             e.target.value = p.imei;
             if (p.chip) {
+                p.serial_tocado = true;
                 const erro = erroIccid(p.imei, p);
                 e.target.classList.toggle('vd-erro', !!erro); caixa.querySelector('[data-iccid-aviso]').innerHTML = avisoIccid(p.imei, erro);
             }
@@ -1069,7 +1070,7 @@
         return repetido ? 'Este ICCID já está em outro chip da venda.' : '';
     }
     function avisoIccid(v, erro) {
-        if (!v) return '19 ou 20 números, começando por 89.';
+        if (!v) return 'Obrigatório: 19 ou 20 números, começando por 89.';
         return erro ? '<span class="text-red-600">' + esc(erro) + '</span>' : '<span class="text-emerald-600"><i class="fas fa-check"></i> ICCID ok</span>';
     }
     function campoChip() {

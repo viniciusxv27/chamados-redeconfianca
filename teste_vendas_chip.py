@@ -159,7 +159,61 @@ t('nada recusado foi gravado', Venda.objects.count() == antes)
 
 print('o que já existia continua igual')
 t('serviço sem chip não pede pagamento', vender([], pagamentos=[]).get('ok'))
-j = vender([], produtos=[{'preco_id': sim.pk, 'imei': ''}], pagamentos=[{'forma': 'PIX', 'valor': '13'}])
-t('Sim Card lançado pela busca de produtos segue com o serial opcional', j.get('ok'), j)
+turbo = ItemPreco.objects.get(nome='Sim Card 5g Turbo')
+t('outro produto da mesma categoria segue com o serial opcional',
+  vender([], produtos=[{'preco_id': turbo.pk, 'imei': ''}], pagamentos=[{'forma': 'PIX', 'valor': '99'}]).get('ok'))
+
+print('o Sim Card 5g escolhido na busca de produtos (02/01/2027)')
+
+
+def da_busca(serial, **extra):
+    return vender([], produtos=[{'preco_id': sim.pk, 'imei': serial, **extra}], pagamentos=[{'forma': 'PIX', 'valor': '13'}])
+
+
+achado = {r['id']: r for r in cs.get('/vendas/precos/buscar/?q=sim card 5g').json()['results']}
+t('a busca avisa a tela que o produto pede ICCID (e só ele)', achado[sim.pk]['chip'] and achado[sim.pk]['exige_serial']
+  and not achado[turbo.pk]['chip'] and not achado[turbo.pk]['exige_serial'], achado)
+t('a tela usa esse aviso no campo do produto', 'chip: !!r.chip' in h)
+antes = Venda.objects.count()
+t('sem serial não passa', erro_com(da_busca(''), 'informe o ICCID'))
+t('serial que não é ICCID não passa', erro_com(da_busca('ABC123'), 'informe o ICCID'))
+t('prateleira infinita não dispensa', erro_com(da_busca('', prateleira_infinita=True), 'informe o ICCID'))
+t('ICCID já vendido não passa', erro_com(da_busca(iccid(1)), f'#{v.pk}'))
+t('nada recusado foi gravado (busca)', Venda.objects.count() == antes)
+j = da_busca(iccid(20))
+t('com o ICCID certo a venda sai', j.get('ok') and VendaProduto.objects.get(venda_id=j['id']).serial == iccid(20), j)
+
+print('a edição da venda com chip')
+ve = Venda.objects.get(pk=j['id'])
+pe = ve.produtos.get()
+
+
+def editar(serial, **extra):
+    h = cs.get(f'/vendas/{ve.pk}/editar/').content.decode()
+    form = {}
+    for tag in re.findall(r'<input[^>]*>', h):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+        if a.get('name') and (a.get('type') not in ('checkbox', 'radio') or re.search(r'\schecked', tag)):
+            form[a['name']] = a.get('value', '')
+    for nome, corpo in re.findall(r'<select[^>]*name="([^"]+)"[^>]*>(.*?)</select>', h, re.S):
+        sel = re.search(r'<option value="([^"]*)"[^>]*selected', corpo)
+        form[nome] = sel.group(1) if sel else ''
+    r = cs.post(f'/vendas/{ve.pk}/editar/', {**form, f'p{pe.pk}_serial': serial, 'motivo': 'ZZ acerto do chip', **extra}, follow=True)
+    pe.refresh_from_db()
+    return r.content.decode()
+
+
+h = cs.get(f'/vendas/{ve.pk}/editar/').content.decode()
+t('a edição chama o campo de ICCID', 'ICCID *' in h)
+h = editar('')
+t('a edição não deixa apagar o ICCID', 'informe o ICCID' in h and pe.serial == iccid(20), pe.serial)
+h = editar(iccid(1))
+t('nem trocar por um já vendido', 'já foi vendido na venda' in h and pe.serial == iccid(20), pe.serial)
+h = editar('8955 0000 0000 0000 0021')
+t('troca por outro ICCID válido', pe.serial == iccid(21), re.findall(r'<li[^>]*>(.*?)</li>', h, re.S)[:5])
+VendaProduto.objects.filter(pk=pe.pk).update(serial='')
+h = editar('', observacao='ZZ só a observação', vendedor=str(chefe.pk))
+ve.refresh_from_db()
+t('chip antigo sem serial não trava a edição do resto', 'informe o ICCID' not in h and ve.observacao == 'ZZ só a observação', ve.observacao)
 
 print(f'\n{ok} OK, {fail} falha(s)')

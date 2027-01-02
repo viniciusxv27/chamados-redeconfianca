@@ -192,7 +192,7 @@ def formulario(venda, post=None):
     for p in venda.produtos.all().order_by('id'):
         k = f'p{p.pk}_'
         produtos.append({
-            'obj': p, 'id': p.pk, 'remover': marcado(k + 'remover', False),
+            'obj': p, 'id': p.pk, 'remover': marcado(k + 'remover', False), 'chip': slv.eh_chip(p.nome_produto),
             'nome': valor(k + 'nome', p.nome_produto), 'serial': valor(k + 'serial', p.serial),
             'prateleira': marcado(k + 'prateleira', p.prateleira_infinita),
             'sku': valor(k + 'sku', p.sku), 'cor': valor(k + 'cor', p.cor),
@@ -335,12 +335,14 @@ def editar_venda(pk, post, usuario):
                           else ConfiguracaoVendas.atual().vivo_mais_percentual)
         itens = []
         imeis = {}
+        iccids = {}      # ICCID → foi mexido nesta edição?
         for p in mantidos_p:
             k = f'p{p.pk}_'
             nome = ' '.join(str(post.get(k + 'nome') or '').split())[:200]
             categoria = p.categoria_slv or (slv.categoria_slv(p.preco) if p.preco else 'eletronico')
             serial = str(post.get(k + 'serial') or '').strip()[:120]
-            if categoria == 'aparelho':
+            chip = categoria != 'aparelho' and slv.eh_chip(p.nome_produto)
+            if categoria == 'aparelho' or (chip and serial != p.serial):
                 serial = slv.so_digitos(serial)
             prateleira = bool(post.get(k + 'prateleira'))
             sugerido = slv.dinheiro(post.get(k + 'sugerido'))
@@ -381,6 +383,16 @@ def editar_venda(pk, post, usuario):
                             if ja:
                                 erros.append(f'{rot}: o IMEI {serial} já foi vendido na venda #{ja.venda_id} '
                                              f'({timezone.localtime(ja.venda.data_venda):%d/%m/%Y}).')
+                    elif chip:
+                        # Sim Card 5g: a mesma regra do lançamento (o ICCID é obrigatório e sai uma vez só).
+                        if not slv.iccid_valido(serial):
+                            erros.append(f'{rot}: informe o ICCID do chip — 19 ou 20 números começando por 89.')
+                        else:
+                            ja = (VendaProduto.objects.filter(serial=serial, venda__origem='PORTAL')
+                                  .exclude(venda_id=venda.pk).select_related('venda').first())
+                            if ja:
+                                erros.append(f'{rot}: o ICCID {serial} já foi vendido na venda #{ja.venda_id} '
+                                             f'({timezone.localtime(ja.venda.data_venda):%d/%m/%Y}).')
                     elif not serial and not prateleira and slv.exige_serial(p.preco, com_serial):
                         erros.append(f'{rot}: informe o serial do produto (está na caixa ou na etiqueta) '
                                      'ou marque Prateleira infinita.')
@@ -398,6 +410,10 @@ def editar_venda(pk, post, usuario):
                 if serial in imeis:
                     erros.append(f'{rot}: o IMEI {serial} está repetido nesta venda (cada aparelho tem o seu).')
                 imeis[serial] = rot
+            if chip and serial:
+                if serial in iccids and (serial != p.serial or iccids[serial]):
+                    erros.append(f'{rot}: o ICCID {serial} está repetido nesta venda (cada chip tem o seu).')
+                iccids[serial] = serial != p.serial
             # Linha intocada e Vivo+ igual: o item fica como está (venda antiga não muda de valor sozinha).
             recalc = mudou or vivo_mais != venda.vivo_mais
             if not recalc:
@@ -427,7 +443,7 @@ def editar_venda(pk, post, usuario):
         if brutos_novos:
             segmentacao = venda.segmentacao_anterior or (venda.plano_anterior.segmentacao if venda.plano_anterior_id else '')
             imeis_ficam = {i['novo'][1]: i['nome'] for i in itens
-                           if i['obj'].categoria_slv == 'aparelho' and i['novo'][1]}
+                           if (i['obj'].categoria_slv == 'aparelho' or slv.eh_chip(i['obj'].nome_produto)) and i['novo'][1]}
             for k_novo, bruto_novo in enumerate(brutos_novos, start=1):
                 novo_item = slv.ler_produto(bruto_novo, f'novo {k_novo}', segmentacao_cliente=segmentacao,
                                             percentual=percentual, com_serial=com_serial, imeis_da_venda=imeis_ficam,
