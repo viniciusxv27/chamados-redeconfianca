@@ -183,8 +183,15 @@ print('D-1')
 d1 = lambda u, **q: next(x['d'] for x in pagina(u, **q).context['abertura']['blocos'] if x['id'] == 'd1')  # noqa: E731
 t('as vendas do dia anterior, cada um no recorte', [d1(u)['n'] for u in (ana, bia, ger, coord, adm)] == [1, 0, 1, 2, 3], [d1(u)['n'] for u in (ana, bia, ger, coord, adm)])
 t('sem conferência ainda: pendente', d1(ana)['linhas'][0]['rot'] == 'Pendente')
-VerificacaoD1.objects.create(venda=ontem[ana], status='DIVERGENTE')
+ap_ = VendaProduto.objects.create(venda=ontem[ana], nome_produto='ZZ capa', categoria_slv='essencial', valor_venda=10, qtde=1)
+VerificacaoD1.objects.create(venda=ontem[ana], status='CONFORME', parte='SERVICOS')
+l_ = d1(ana)['linhas'][0]
+t('serviço e produto na mesma venda: uma situação para cada, e a venda segue pendente', l_['rot'] == 'Pendente' and [(x['nome'], x['rot']) for x in l_['partes']] == [('Serviços', 'Conforme'), ('Produtos', 'Pendente')]
+  and d1(ana)['n'] == 1 and 'vdi-d1-partes' in pagina(ana).content.decode(), l_)
+VerificacaoD1.objects.create(venda=ontem[ana], status='DIVERGENTE', parte='PRODUTOS')
 t('conferida: a situação da venda', d1(ana)['linhas'][0]['rot'] == 'Divergente' and d1(ana)['divergentes'] == 1 and d1(coord)['linhas'][0]['rot'] == 'Divergente')
+ap_.delete()
+VerificacaoD1.objects.filter(venda=ontem[ana]).delete()
 t('segue o filtro da equipe', d1(coord, equipe=f'l{b.pk}')['n'] == 1)
 
 print('PILARES: TIPOS E OPORTUNIDADES')
@@ -222,44 +229,47 @@ limpar_cache()
 r = pagina(coord)
 h, a_ = r.content.decode(), r.context['abertura']
 ks = [x['k'] for x in a_['vinheta']]
-t('as onze visões, na ordem do pedido', ks == ['bsc_pdv', 'bsc_coord', 'bsc_cn', 'ofertas', 'comunicados', 'ranking', 'zerados', 'comissao', 'evolutivo', 'crescimento', 'fibra'], ks)
-t('o nome de todas embaixo, para travar', all(f'data-vdv-nome="{k}"' in h for k in ks) and h.count('aria-pressed="false" title="Travar em') == 11 and 'id="vdvSolta" hidden' in h)
-t('só a primeira começa à vista', h.count('class="vdv-q on"') == 1 and h.count('" inert>') >= 10)
+t('as doze visões, na ordem do pedido', ks == ['bsc_pdv', 'bsc_coord', 'bsc_cn', 'ofertas', 'comunicados', 'ranking_servicos', 'ranking_produtos', 'zerados', 'comissao', 'evolutivo', 'crescimento', 'fibra'], ks)
+t('o nome de todas embaixo, para travar', all(f'data-vdv-nome="{k}"' in h for k in ks) and h.count('aria-pressed="false" title="Travar em') == 12 and 'id="vdvSolta" hidden' in h)
+t('só a primeira começa à vista', h.count('class="vdv-q on"') == 1 and h.count('" inert>') >= 11)
 q = vin(ana)
 t('comunicados: os dela no ar, com o não lido marcado', [(x['titulo'], x['novo']) for x in q['comunicados']['d']['itens']] == [('ZZ da Ana', True), ('ZZ para todos', False)], q['comunicados'])
 t('e o de outra pessoa não aparece', [x['titulo'] for x in vin(bia)['comunicados']['d']['itens']] == ['ZZ para todos'])
-rk = q['ranking']['d']
-t('ranking do consultor: os primeiros da rede e ele, com o valor de todos', rk['nivel'] == 'cn' and rk['primeiros'] == 5 and all(x['val'] and x['serv'] and x['prod'] for x in rk['linhas'])
+rk, rs = q['ranking_produtos']['d'], q['ranking_servicos']['d']
+t('ranking do consultor: os primeiros da rede e ele, com o valor de todos', rk['nivel'] == 'cn' and rk['primeiros'] == 5 and all(x['val'] for x in rk['linhas'])
   and sum(x['eu'] for x in rk['linhas']) == 1, rk)
-eu_ = next(x for x in rk['linhas'] if x['eu'])
-t('serviços e produtos separados somam o total', (eu_['val'], eu_['serv'], eu_['prod']) == ('R$ 1.040,00', 'R$ 40,00', 'R$ 1.000,00') and round(eu_['ls'] + eu_['lp']) == 100, eu_)
+eu_ = [next(x for x in r['linhas'] if x['eu']) for r in (rs, rk)]
+t('o de serviços só conta serviço e o de produtos só produto', [x['val'] for x in eu_] == ['R$ 40,00', 'R$ 1.000,00'] and (rs['parte'], rk['parte']) == ('servicos', 'produtos'), eu_)
+t('cada ranking tem a sua ordem', all([x['pos'] for x in r['linhas']] == sorted(x['pos'] for x in r['linhas']) for r in (rs, rk)) and rs['linhas'] != rk['linhas'], (rs, rk))
+t('os dois nomes no carrossel, e não há mais o de vendas', 'Ranking de Serviços' in h and 'Ranking de Produtos' in h and 'Ranking de vendas' not in h and 'data-vdv-nome="ranking"' not in h)
 outros = [gente(f'top{i}', f'Top{i}', sector=c) for i in range(5)]
 mais = [vende(u, f'ZZTOP{i}', aparelho=5000 - i) for i, u in enumerate(outros)]
 ind.tocar()
-rk = vin(ana)['ranking']['d']
+rk, rs = vin(ana)['ranking_produtos']['d'], vin(ana)['ranking_servicos']['d']
 t('consultor fora dos cinco: Top 5 e ele, com o lugar dele', [x['pos'] for x in rk['linhas']] == [1, 2, 3, 4, 5, 6] and [x['eu'] for x in rk['linhas']] == [False] * 5 + [True] and rk['linhas'][0]['val'] == 'R$ 5.000,00', rk)
+t('quem só vendeu aparelho não entra no de serviços', all('Top' not in x['nome'] for x in rs['linhas']), rs)
 h_ = pagina(ana).content.decode()
 t('a linha dele vem separada', 'class="eu fora"' in h_ and 'os 5 primeiros de' in h_)
 novata = gente('nova', 'Nova', sector=a)
-rk = vin(novata)['ranking']['d']['linhas']
+rk = vin(novata)['ranking_produtos']['d']['linhas']
 t('quem ainda não vendeu aparece sem lugar', len(rk) == 6 and (rk[-1]['eu'], rk[-1]['pos'], rk[-1]['val'], rk[-1]['nome']) == (True, 0, 'R$ 0,00', 'Nova Teste'), rk[-1])
 Venda.objects.filter(pk__in=[v.pk for v in mais]).delete()
 AcessoVendas.objects.filter(user__in=[*outros, novata]).delete()
 User.objects.filter(pk__in=[u.pk for u in (*outros, novata)]).delete()
 ind.tocar()
-rk = vin(ger)['ranking']['d']
+rk = vin(ger)['ranking_servicos']['d']
 t('ranking do gerente: as lojas da rede, com a dele marcada', rk['nivel'] == 'loja' and {x['nome'] for x in rk['linhas']} == {'Zeta', 'Gama', 'Fora'} and [x['nome'] for x in rk['linhas'] if x['eu']] == ['Zeta']
-  and all(x['val'] and x['serv'] and x['prod'] for x in rk['linhas']) and '(sua loja)' in pagina(ger).content.decode(), rk)
+  and all(x['val'] for x in rk['linhas']) and '(sua loja)' in pagina(ger).content.decode(), rk)
 with mock.patch.object(viv, 'LINHAS', 2):
     vende(caio, 'ZZR1', aparelho=9000), vende(dora, 'ZZR2', aparelho=8000)
     ind.tocar()
-    rk = vin(ger)['ranking']['d']
+    rk = vin(ger)['ranking_produtos']['d']
     t('a loja dele entra no fim quando não está entre as primeiras', [(x['nome'], x['pos'], x['eu']) for x in rk['linhas']] == [('Gama', 1, False), ('Zeta', 3, True)] and rk['primeiros'] == 1, rk)
 Venda.objects.filter(cliente_nome__in=('ZZR1', 'ZZR2')).delete()
 ind.tocar()
-rk = vin(coord)['ranking']['d']
-t('ranking do coordenador: as lojas dele, com a posição na rede', rk['nivel'] == 'loja' and [x['nome'] for x in rk['linhas']] == ['Zeta', 'Gama'] and rk['de'] == 3, rk)
-t('ranking do SUPERADMIN: as lojas da rede', len(vin(adm)['ranking']['d']['linhas']) == 3)
+rk = vin(coord)['ranking_servicos']['d']
+t('ranking do coordenador: as lojas dele, com a posição na rede', rk['nivel'] == 'loja' and [x['nome'] for x in rk['linhas']] == ['Gama', 'Zeta'] and rk['de'] == 3, rk)
+t('ranking do SUPERADMIN: as lojas da rede que venderam em cada parte', [len(vin(adm)[k]['d']['linhas']) for k in ('ranking_servicos', 'ranking_produtos')] == [3, 1])
 
 
 def da_pagina(rec, ver):

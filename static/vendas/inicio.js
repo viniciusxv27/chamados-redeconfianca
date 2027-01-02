@@ -33,7 +33,7 @@
     vin.querySelector(".vdv-palco").addEventListener("click", () => { if (travada !== atual) trava(atual); });
     solta.addEventListener("click", () => { const volta = nomes[ks.indexOf(atual)]; trava(""); volta.focus({ preventScroll: true }); });
     let guardada = "";
-    try { guardada = localStorage.getItem(CHAVE) || ""; } catch (e) { /* idem */ }
+    try { guardada = localStorage.getItem(CHAVE) || ""; if (guardada === "ranking") guardada = "ranking_servicos"; } catch (e) { /* idem */ }
     if (ks.includes(guardada)) travada = atual = guardada;
     mostra();
     vin.addEventListener("animationiteration", e => { if (e.animationName === "vdv-tempo") anda(1); });

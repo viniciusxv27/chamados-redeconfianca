@@ -6,7 +6,8 @@ clicar e travar", mais o detalhado de fibra. Ao lado: a posição no BSC, a rece
 
 Depois, no mesmo dia: o ranking separa serviços e produtos e mostra o valor de todos (só nesta visão; o consultor vê os cinco
 primeiros e ele), o evolutivo filtra serviços ou produtos, o crescimento sai separado, e a fibra é a do Acompanhamento de Fibras.
-Por fim, os dias zerados: a conta da página Zerados do Painel Diário.
+Por fim, os dias zerados: a conta da página Zerados do Painel Diário. Em 02/01/2027 o ranking de vendas virou dois, o de serviços e o de
+produtos, cada um com a sua ordem.
 
 As contas são as do Painel Diário e do Simulador, no recorte de quem olha (``abertura.montar``). Visão que falha ou que o layout
 do nível escondeu some da lista; a tela abre.
@@ -14,6 +15,7 @@ do nível escondeu some da lista; a tela abre.
 import logging
 from collections import Counter, defaultdict
 from datetime import timedelta
+from functools import cache
 from urllib.parse import urlencode
 
 from django.db.models import Count, Exists, OuterRef, Q
@@ -35,7 +37,8 @@ PARTES = [('servicos', 'Serviços', SERVICOS), ('produtos', 'Produtos', PRODUTOS
 # (chave, nome, ícone, bloco do layout que também a esconde), na ordem do pedido.
 VISOES = [('bsc_pdv', 'BSC PDV', 'fa-store', 'bsc_pdv'), ('bsc_coord', 'BSC Coordenação', 'fa-sitemap', 'bsc_coord'),
           ('bsc_cn', 'BSC CN', 'fa-medal', 'bsc_cn'), ('ofertas', 'Ofertas do dia', 'fa-tags', ''),
-          ('comunicados', 'Comunicados', 'fa-bullhorn', ''), ('ranking', 'Ranking de vendas', 'fa-trophy', 'ranking_dia'),
+          ('comunicados', 'Comunicados', 'fa-bullhorn', ''), ('ranking_servicos', 'Ranking de Serviços', 'fa-trophy', 'ranking_dia'),
+          ('ranking_produtos', 'Ranking de Produtos', 'fa-trophy', 'ranking_dia'),
           ('zerados', 'Dias zerados', 'fa-circle-exclamation', ''),
           ('comissao', 'Comissionamento', 'fa-coins', ''), ('evolutivo', 'Evolutivo dia a dia', 'fa-chart-column', ''),
           ('crescimento', 'Crescimento MxM e AxA', 'fa-arrow-trend-up', ''), ('fibra', 'Detalhado de fibra', 'fa-wifi', '')]
@@ -112,19 +115,17 @@ def _evolutivo(user, ctx, escolha):
     return {'dias': dias, **filtros[0], 'filtros': filtros}
 
 
-def _ranking(user, ctx, papel):
-    """Quem mais vendeu no mês, com o total separado em serviços e produtos. Rede: as lojas; coordenador: as da carteira; gerente: as
-    lojas da rede, com a dele marcada; consultor: os cinco primeiros da rede e ele. O valor de todos aparece só aqui, a pedido (29/12/2026)."""
-    rede = pn.Ctx(ctx.ref, Recorte(), hoje=ctx.hoje)
+def _ranking(user, ctx, papel, rede, parte):
+    """Quem mais vendeu no mês em ``parte``: 'servicos' ou 'produtos' (tudo o que não é serviço). Rede: as lojas; coordenador: as da
+    carteira; gerente: as lojas da rede, com a dele marcada; consultor: os cinco primeiros da rede e ele. O valor de todos aparece só
+    aqui, a pedido (29/12/2026)."""
     so_cn, gerente = papel == mr.CN, papel == mr.GERENTE
     nivel = 'cn' if so_cn or not gerente and (ctx.rec.loja or ctx.rec.cn) else 'loja'
     campo = 'vend' if nivel == 'cn' else 'loja'
-    soma, serv = defaultdict(float), defaultdict(float)
+    soma = defaultdict(float)
     for f in rede.fs_mes:
-        if f[campo]:
+        if f[campo] and (f['pilar'] in SERVICOS) == (parte == 'servicos'):
             soma[f[campo]] += f['valor']
-            if f['pilar'] in SERVICOS:
-                serv[f[campo]] += f['valor']
     ordem = sorted(((k, round(v, 2)) for k, v in soma.items() if v > 0), key=lambda x: (-x[1], str(x[0])))
     lugar, antes = {}, None
     for i, (k, v) in enumerate(ordem, 1):
@@ -150,10 +151,9 @@ def _ranking(user, ctx, papel):
         else:
             x = L.get(k, {})
             nome, sub, foto = nome_de_gente(x.get('nome', '—')), nome_de_gente(x.get('coord', '')), fotos.get(k, '')
-        s = round(serv[k], 2)
-        linhas.append({'pos': lugar.get(k, 0), 'nome': nome, 'sub': sub, 'foto': foto, 'ini': iniciais(nome), 'val': brl(v), 'serv': brl(s), 'prod': brl(round(v - s, 2)),
-                       'ls': round(max(0, s) / maior * 100, 1), 'lp': round(max(0, v - s) / maior * 100, 1), 'eu': k in eus})
-    return {'linhas': linhas, 'nivel': nivel, 'de': len(ordem), 'primeiros': primeiros if so_cn or gerente else 0, 'dono': '' if not (so_cn or gerente) or not fora else 'você' if so_cn else 'a sua'}
+        linhas.append({'pos': lugar.get(k, 0), 'nome': nome, 'sub': sub, 'foto': foto, 'ini': iniciais(nome), 'val': brl(v),
+                       'larg': round(max(0, v) / maior * 100, 1), 'eu': k in eus})
+    return {'parte': parte, 'linhas': linhas, 'nivel': nivel, 'de': len(ordem), 'primeiros': primeiros if so_cn or gerente else 0, 'dono': '' if not (so_cn or gerente) or not fora else 'você' if so_cn else 'a sua'}
 
 
 def _zerados(user, ctx, papel):
@@ -317,9 +317,12 @@ def _comunicados(user):
 # ---------------------------------------------------------------------------
 def montar(user, ctx, papel, escolha, bsc, cartao_comissao, escondidos, seguro):
     """As visões na ordem do pedido. ``bsc(nivel)`` é o da abertura: cada conta é feita uma vez."""
+    rede = cache(lambda: pn.Ctx(ctx.ref, Recorte(), hoje=ctx.hoje))         # a mesma para os dois rankings
     fazer = {
         'bsc_pdv': lambda: bsc('loja'), 'bsc_coord': lambda: bsc('coordenacao'), 'bsc_cn': lambda: bsc('cn'),
-        'ofertas': lambda: _ofertas(ctx.hoje), 'comunicados': lambda: _comunicados(user), 'ranking': lambda: _ranking(user, ctx, papel),
+        'ofertas': lambda: _ofertas(ctx.hoje), 'comunicados': lambda: _comunicados(user),
+        'ranking_servicos': lambda: _ranking(user, ctx, papel, rede(), 'servicos'),
+        'ranking_produtos': lambda: _ranking(user, ctx, papel, rede(), 'produtos'),
         'zerados': lambda: _zerados(user, ctx, papel),
         'comissao': lambda: _comissao(user, ctx, papel, cartao_comissao) if cartao_comissao else None,
         'evolutivo': lambda: _evolutivo(user, ctx, escolha), 'crescimento': lambda: crescimento(ctx),

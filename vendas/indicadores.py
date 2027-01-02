@@ -628,15 +628,17 @@ def _somados(fs):
 
 
 def _fatos(inicio, fim, origem='PORTAL'):
-    from .models import VendaProduto, VendaServico
+    from .models import VendaProduto, VendaServico, VerificacaoD1
     tz = timezone.get_current_timezone()
     a = timezone.make_aware(datetime.combine(inicio, time.min), tz)
     b = timezone.make_aware(datetime.combine(fim + timedelta(days=1), time.min), tz)
     base = ['id', 'venda_id', 'venda__data_venda', 'venda__loja_id', 'venda__vendedor_id', 'venda__created_by_id',
             'venda__cliente_cpf', 'pilar']
     da_carga = origem == 'VIVOGO'
-    if not da_carga:
-        base += ['venda__verificacao_d1__status', 'venda__verificacao_d1__revertida']
+    d1 = {}             # a conferência de cada parte da venda: {(venda, 'S' ou 'P'): (status, revertida)}
+    if not da_carga:    # a carga não passa pelo D-1
+        d1 = {(v, parte[0]): (st, revertida) for v, parte, st, revertida in VerificacaoD1.objects.filter(
+            venda__data_venda__gte=a, venda__data_venda__lt=b).values_list('venda_id', 'parte', 'status', 'revertida')}
     no_periodo = dict(venda__origem=origem, venda__data_venda__gte=a, venda__data_venda__lt=b, d1_excluido=False)
     servicos = VendaServico.objects.filter(**no_periodo)
     if da_carga:      # troca de SimCard, troca de aparelho e pré não entram em pilar: nem vêm do banco
@@ -654,10 +656,10 @@ def _fatos(inicio, fim, origem='PORTAL'):
     interior = chaves_sem_fibra()
     saida = []
 
-    def comum(x):
+    def comum(x, parte):
         quando = timezone.localtime(x['venda__data_venda'], tz)
-        st = 'VIVOGO' if da_carga else (x['venda__verificacao_d1__status'] or 'PENDENTE')     # a carga não passa pelo D-1
-        if not da_carga and x['venda__verificacao_d1__revertida']:
+        st, revertida = d1.get((x['venda_id'], parte), ('VIVOGO' if da_carga else 'PENDENTE', False))
+        if revertida:
             st = 'CONTESTADA'
         return {'venda': x['venda_id'], 'dia': quando.date(), 'hora': quando.strftime('%H:%M'),
                 'cli': ''.join(c for c in (x['venda__cliente_cpf'] or '') if c.isdigit()),
@@ -672,7 +674,7 @@ def _fatos(inicio, fim, origem='PORTAL'):
         if r is None:
             continue
         pilar, sub, valor, qtd, micros, extra = r
-        f = comum(s)
+        f = comum(s, 'S')
         f.update({'item': f'S{s["id"]}', 'pilar': pilar, 'sub': sub, 'nome': s['plano_novo'] or s['servico'],
                   'serv': dict(VendaServico.TIPOS).get(s['tipo_servico'], s['tipo_servico']),
                   'valor': valor, 'qtd': qtd, 'n': 1, 'micros': tuple(micros), 'b2b': cnpj or s['segmentacao'] == 'EMPRESAS',
@@ -681,7 +683,7 @@ def _fatos(inicio, fim, origem='PORTAL'):
         saida.append(f)
     for p in produtos:
         pilar, sub, total = _no_pilar_do_vivo_go(_produto(p), p['pilar'])
-        f = comum(p)
+        f = comum(p, 'P')
         f.update({'item': f'P{p["id"]}', 'pilar': pilar, 'sub': sub, 'nome': p['nome_produto'], 'serv': 'Produto',
                   'valor': total, 'qtd': p['qtde'] or 1, 'n': p['qtde'] or 1, 'micros': (), 'b2b': False,
                   'tv': False, 'bl': False, 'seg': '', 'serial': p['serial'] or '',

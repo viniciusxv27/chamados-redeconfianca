@@ -240,15 +240,16 @@ SITUACAO_D1 = {'DIVERGENTE': ('Divergente', 'ruim', 0), 'CONTESTADA': ('Correç�
 
 def d1(user, escolha, ctx):
     """As vendas do dia anterior que a Auditoria D-1 conferiu ou vai conferir, no recorte. Na segunda entram sábado e domingo."""
-    from .d1 import receita_venda
+    from .d1 import PARTES, receita_venda, situacao_geral, situacoes_da_venda
     from .models import Venda
     from .permissions import vendas_do_usuario
     de, ate = ctx.d1, ctx.hoje - timedelta(days=1)
     qs = vendas_do_usuario(user, Venda.objects.do_portal().filter(data_venda__date__gte=de, data_venda__date__lte=ate)).filter(escolha.q)
-    todas = []
-    for pk, st, revertida, quando in qs.values_list('pk', 'verificacao_d1__status', 'verificacao_d1__revertida', 'data_venda'):
-        st = 'CONTESTADA' if revertida else (st or 'PENDENTE')
-        todas.append((SITUACAO_D1[st][2], -quando.timestamp(), pk, st))
+    todas, partes = [], {}
+    for v in qs.prefetch_related('produtos', 'servicos', 'verificacoes_d1'):
+        partes[v.pk] = situacoes_da_venda(v)
+        st = situacao_geral(partes[v.pk].values())
+        todas.append((SITUACAO_D1[st][2], -v.data_venda.timestamp(), v.pk, st))
     todas.sort()
     conta = {k: sum(1 for x in todas if x[3] == k) for k in SITUACAO_D1}
     mostra = {x[2]: x[3] for x in todas[:VENDAS_D1]}
@@ -260,7 +261,10 @@ def d1(user, escolha, ctx):
         itens = [s.plano_novo or s.servico for s in v.servicos.all()] + [x.nome_produto for x in v.produtos.all()]
         linhas.append({'pk': pk, 'quando': timezone.localtime(v.data_venda), 'cliente': nome_de_gente((v.cliente_nome or 'Sem cliente').upper()),
                        'vend': nome_de_gente(v.vendedor.get_full_name().upper()) if v.vendedor else '', 'loja': v.loja.name if v.loja_id else v.pdv_nome,
-                       'itens': ', '.join(i for i in itens if i), 'valor': brl(receita_venda(v)), 'rot': SITUACAO_D1[st][0], 'cor': SITUACAO_D1[st][1]})
+                       'itens': ', '.join(i for i in itens if i), 'valor': brl(receita_venda(v)), 'rot': SITUACAO_D1[st][0], 'cor': SITUACAO_D1[st][1],
+                       # Serviço e produto na mesma venda: uma situação para cada.
+                       'partes': [{'nome': PARTES[p], 'rot': SITUACAO_D1[s][0], 'cor': SITUACAO_D1[s][1]} for p, s in partes[pk].items()]
+                       if len(partes[pk]) > 1 else []})
     resumo = [{'rot': SITUACAO_D1[k][0], 'cor': SITUACAO_D1[k][1], 'n': n} for k, n in conta.items() if n]
     return {'n': len(todas), 'de': de, 'ate': ate, 'um_dia': de == ate, 'linhas': linhas, 'mais': len(todas) - len(linhas), 'resumo': resumo,
             'divergentes': conta['DIVERGENTE']}

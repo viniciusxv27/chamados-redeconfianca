@@ -75,15 +75,6 @@ def pilar_do_servico(s):
     return PILAR_SERVICO.get(s.segmentacao, 'Móvel')
 
 
-def _status(venda):
-    ver = getattr(venda, 'verificacao_d1', None)
-    if ver is None:
-        return 'PENDENTE'
-    if ver.revertida:
-        return 'CONTESTADA'
-    return ver.status
-
-
 def _ver_json(ver):
     if ver is None:
         return None
@@ -103,31 +94,61 @@ def _ver_json(ver):
     }
 
 
+def _juntas(partes, vers):
+    """As conferências das partes numa só, para o aplicativo que ainda mostra a venda inteira. Só quando nenhuma falta."""
+    vs = [vers[p] for p in partes if p in vers]
+    if len(vs) < len(partes):
+        return None
+    js = [_ver_json(v) for v in vs]
+    if len(js) == 1:
+        return js[0]
+    pior = next((j for j in js if j['status'] == VerificacaoD1.DIVERGENTE and not j['revertida']), None) or next(
+        (j for j in js if j['status'] == VerificacaoD1.DIVERGENTE), js[0])
+    return {**pior, 'observacao': ' · '.join(j['observacao'] for j in js if j['observacao']),
+            **{k: sum(j[k] or 0 for j in js) for k in ('receita_antes', 'receita_depois')},
+            **{k: [x for j in js for x in j[k]] for k in ('correcoes', 'contestacoes')}}
+
+
+def _parte_json(venda, parte, ver, alertas):
+    """Uma linha da fila: a parte da venda com a conferência dela. Alerta da venda inteira (CPF, data…) aparece nas duas."""
+    if parte == d1.SERVICOS:
+        pilares, itens = {pilar_do_servico(s) for s in venda.servicos.all()}, [s.plano_novo or s.servico for s in venda.servicos.all()]
+    else:
+        pilares, itens = ({PILAR_PRODUTO.get(p.categoria_slv, 'Produto') for p in venda.produtos.all()},
+                          [p.nome_produto for p in venda.produtos.all()])
+    return {
+        'parte': parte, 'rotulo': d1.PARTES[parte], 'status': d1.situacao(ver), 'pilares': sorted(pilares), 'itens': itens,
+        'receita': float(d1.receita_venda(venda, parte)), 'receita_antes': _n(ver.receita_antes) if ver else None,
+        'alertas': [a for a in alertas if a.get('item', d1.INICIAL[parte])[:1] == d1.INICIAL[parte]],
+        'correcao': ver.correcoes[0]['rotulo'] if ver and ver.correcoes else '',
+        'contestacao_aberta': bool(ver and any(c.status == ContestacaoD1.ABERTA for c in ver.contestacoes.all())),
+    }
+
+
 def _resumo(venda, idx):
-    alertas = d1.alertas(venda, idx)
-    ver = getattr(venda, 'verificacao_d1', None)
-    pilares = sorted({pilar_do_servico(s) for s in venda.servicos.all()}
-                     | {PILAR_PRODUTO.get(p.categoria_slv, 'Produto') for p in venda.produtos.all()})
-    itens = [p.nome_produto for p in venda.produtos.all()] + [s.plano_novo or s.servico for s in venda.servicos.all()]
-    aberta = bool(ver and any(c.status == ContestacaoD1.ABERTA for c in ver.contestacoes.all()))
+    """A venda e, em ``partes``, os serviços e os produtos dela com a situação de cada um."""
+    alertas, vers = d1.alertas(venda, idx), d1.verificacoes_da_venda(venda)
+    partes = [_parte_json(venda, p, vers.get(p), alertas) for p in d1.partes_da_venda(venda)]
+    conferida = any(x['receita_antes'] is not None for x in partes)
     return {
         'id': venda.pk, 'hora': timezone.localtime(venda.data_venda).strftime('%H:%M') if venda.data_venda else '',
         'dia': timezone.localtime(venda.data_venda).date().isoformat() if venda.data_venda else '',
         'pdv': venda.pdv_nome or (venda.loja.name if venda.loja_id else ''),
         'loja_id': venda.loja_id,
         'vendedor': _pessoa(venda.vendedor), 'cliente': venda.cliente_nome, 'cpf': slv.so_digitos(venda.cliente_cpf),
-        'receita': float(d1.receita_venda(venda)), 'pilares': pilares, 'itens': itens,
-        'status': _status(venda), 'alertas': alertas,
-        'correcao': ver.correcoes[0]['rotulo'] if ver and ver.correcoes else '',
-        'contestacao_aberta': aberta,
-        'receita_antes': _n(ver.receita_antes) if ver else None,
+        'receita': float(d1.receita_venda(venda)), 'pilares': sorted({p for x in partes for p in x['pilares']}),
+        'itens': [i for x in partes for i in x['itens']],
+        'status': d1.situacao_geral([x['status'] for x in partes]), 'alertas': alertas,
+        'correcao': next((x['correcao'] for x in partes if x['correcao']), ''),
+        'contestacao_aberta': any(x['contestacao_aberta'] for x in partes),
+        'receita_antes': sum(x['receita'] if x['receita_antes'] is None else x['receita_antes'] for x in partes) if conferida else None,
+        'partes': partes,
     }
 
 
 def _vendas_com_d1(qs):
-    return qs.select_related('verificacao_d1', 'verificacao_d1__verificado_por').prefetch_related(
-        'verificacao_d1__contestacoes', 'verificacao_d1__contestacoes__autor',
-        'verificacao_d1__contestacoes__decidido_por')
+    return qs.prefetch_related('verificacoes_d1__verificado_por', 'verificacoes_d1__contestacoes__autor',
+                               'verificacoes_d1__contestacoes__decidido_por')
 
 
 # ---------------------------------------------------------------- páginas
@@ -156,10 +177,13 @@ def minhas(request):
           .select_related('venda', 'venda__loja', 'verificado_por')
           .prefetch_related('contestacoes', 'contestacoes__decidido_por').order_by('-verificado_em'))
     so = request.GET.get('venda', '')
-    linhas = []
+    linhas, vistas = [], set()
     for ver in qs[:300]:
         dados = _ver_json(ver)
         dados['venda'] = ver.venda
+        dados['parte'] = ver.get_parte_display()
+        dados['ancora'] = '' if ver.venda_id in vistas else f'v{ver.venda_id}'      # serviços e produtos da mesma venda: uma âncora só
+        vistas.add(ver.venda_id)
         dados['pode_contestar'] = (ver.status == VerificacaoD1.DIVERGENTE and bool(ver.correcoes)
                                    and not ver.revertida and not ver.contestacoes.exists())
         dados['destaque'] = str(ver.venda_id) == so
@@ -208,14 +232,16 @@ def api_dias(request):
     inicio = _mes(request.GET.get('mes'), hoje.replace(day=1))
     fim = _fim_do_mes(inicio)
     dias = {}
-    for v in d1.vendas_entre(inicio, fim).select_related('verificacao_d1').prefetch_related(None):
+    for v in d1.vendas_entre(inicio, fim).prefetch_related(None).prefetch_related('produtos', 'servicos', 'verificacoes_d1'):
         dia = timezone.localtime(v.data_venda).date().isoformat()
-        info = dias.setdefault(dia, {'dia': dia, 'total': 0, 'verificadas': 0, 'divergentes': 0})
+        info = dias.setdefault(dia, {'dia': dia, 'total': 0, 'verificadas': 0, 'divergentes': 0, 'partes': 0, 'partes_verificadas': 0})
         info['total'] += 1
-        st = _status(v)
-        if st != 'PENDENTE':
+        sts = list(d1.situacoes_da_venda(v).values())
+        info['partes'] += len(sts)
+        info['partes_verificadas'] += sum(1 for s in sts if s != 'PENDENTE')
+        if 'PENDENTE' not in sts:
             info['verificadas'] += 1
-        if st == 'DIVERGENTE':
+        if 'DIVERGENTE' in sts:
             info['divergentes'] += 1
     abertas = ContestacaoD1.objects.filter(status=ContestacaoD1.ABERTA).count()
     return _json({'mes': inicio.strftime('%Y-%m'), 'dias': sorted(dias.values(), key=lambda x: x['dia']),
@@ -257,7 +283,7 @@ def api_busca(request):
     return _json({'vendas': [_resumo(v, idx) for v in vendas]})
 
 
-def _rastro(venda, ver):
+def _rastro(venda):
     """Tudo o que aconteceu com a venda, do lançamento ao último ajuste, em ordem."""
     linhas = [{'quando': venda.created_at, 'quem': _pessoa(venda.created_by), 'tipo': 'lancamento',
                'txt': f'Lançou a venda (data da venda {timezone.localtime(venda.data_venda):%d/%m/%Y %H:%M})'}]
@@ -280,8 +306,10 @@ def api_venda(request, pk):
                            .prefetch_related('produtos', 'servicos', 'pagamentos', 'servicos__plano')).get(pk=pk)
     inicio = timezone.localtime(venda.data_venda).date().replace(day=1)
     idx = d1.indice_do_mes(list(d1.vendas_entre(inicio, _fim_do_mes(inicio))))
-    ver = getattr(venda, 'verificacao_d1', None)
+    vers = d1.verificacoes_da_venda(venda)
     dados = _resumo(venda, idx)
+    for x in dados['partes']:
+        x['verificacao'] = _ver_json(vers.get(x['parte']))
     dados.update({
         'data': timezone.localtime(venda.data_venda).strftime('%d/%m/%Y %H:%M'),
         'lancada_em': timezone.localtime(venda.created_at).strftime('%d/%m/%Y %H:%M'),
@@ -302,8 +330,8 @@ def api_venda(request, pk):
                       'delta': _n(s.delta), 'ordem': s.numero_ordem,
                       'instalacao': f'{s.data_instalacao:%d/%m/%Y}' if s.data_instalacao else '', 'portabilidade': s.portabilidade,
                       'excluido': s.d1_excluido} for s in venda.servicos.all()],
-        'verificacao': _ver_json(ver),
-        'rastro': _rastro(venda, ver),
+        'verificacao': _juntas(d1.partes_da_venda(venda), vers),
+        'rastro': _rastro(venda),
         'url_venda': f'/vendas/{venda.pk}/',
     })
     return _json(dados)
@@ -313,14 +341,15 @@ def api_venda(request, pk):
 @_api
 def api_verificar(request, pk):
     body = _corpo(request)
-    ver = d1.verificar(pk, request.user, body.get('status'), body.get('correcoes') or [], body.get('observacao') or '')
-    return _json({'ok': True, 'status': ver.status})
+    vers = d1.verificar(pk, request.user, body.get('status'), body.get('correcoes') or [], body.get('observacao') or '', body.get('parte'))
+    return _json({'ok': True, 'status': d1.situacao_geral([v.status for v in vers])})
 
 
 @require_POST
 @_api
 def api_reabrir(request, pk):
-    d1.reabrir(pk, request.user, (_corpo(request).get('motivo') or '')[:300])
+    body = _corpo(request)
+    d1.reabrir(pk, request.user, (body.get('motivo') or '')[:300], body.get('parte'))
     return _json({'ok': True})
 
 

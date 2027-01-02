@@ -257,7 +257,7 @@
         cliente: '{% url "vendas:api_cliente" %}', salvarCliente: '{% url "vendas:api_cliente_salvar" %}',
         historico: '{% url "vendas:cliente_historico" %}', buscar: '{% url "vendas:precos_buscar" %}', bundles: '{% url "vendas:api_bundles" %}',
         renova: '{% url "vendas:api_renova" %}', planosFora: '{% url "vendas:api_planos_fora" %}', confirmar: '{% url "vendas:venda_create" %}',
-        ficha: '{% url "vendas:cliente_detalhe" "00000000000" %}', cnpj: '{% url "vendas:api_cnpj" %}',
+        planos: '{% url "vendas:api_planos" %}', ficha: '{% url "vendas:cliente_detalhe" "00000000000" %}', cnpj: '{% url "vendas:api_cnpj" %}',
     };
     const CSRF = document.querySelector('[name=csrfmiddlewaretoken]').value;
     const $ = function (id) { return document.getElementById(id); };
@@ -477,6 +477,10 @@
     function opcoesPlanos(sel, seg, escolhido, vazio) {
         sel.innerHTML = '<option value="">' + (vazio || '—') + '</option>' + SLV.planos.filter(function (p) { return !seg || p.segmentacao === seg; })
             .map(function (p) { return '<option value="' + p.id + '"' + (String(p.id) === String(escolhido) ? ' selected' : '') + '>' + esc(p.nome) + ' · ' + brl(p.valor) + '</option>'; }).join('');
+    }
+    function opcoesAdicionais(t) {
+        return '<option value="">Escolha…</option>' + SLV.adicionais.filter(function (a) { return a.tipo === t; })
+            .map(function (a) { return '<option value="' + a.id + '">' + esc(a.nome) + (Number(a.valor) ? ' · ' + brl(a.valor) : '') + '</option>'; }).join('');
     }
     // O plano que o cliente tem hoje vem do cadastro (15/12/2026: o card saiu da tela, confundia). Continua sendo a
     // base do delta e da coluna de preço; na troca de plano e na migração o vendedor confirma ou corrige no serviço.
@@ -1166,8 +1170,7 @@
             '<div><label class="vd-rotulo">Serial do SimCard (ICCID) *</label><input class="vd-campo tabular" data-f="serial" inputmode="numeric" maxlength="22" placeholder="8955…"><p class="vd-ajuda">19 ou 20 números, começando por 89.</p></div>';
         if (t === 'SEGURO' || t === 'SVA') {
             const ops = SLV.adicionais.filter(function (a) { return a.tipo === t; });
-            html = ops.length ? '<div><label class="vd-rotulo">' + TIPOS[t] + ' contratado *</label><select class="vd-campo" data-f="adicional"><option value="">Escolha…</option>' +
-                ops.map(function (a) { return '<option value="' + a.id + '">' + esc(a.nome) + (Number(a.valor) ? ' · ' + brl(a.valor) : '') + '</option>'; }).join('') + '</select></div>'
+            html = ops.length ? '<div><label class="vd-rotulo">' + TIPOS[t] + ' contratado *</label><select class="vd-campo" data-f="adicional">' + opcoesAdicionais(t) + '</select></div>'
                 : '<p class="text-sm text-amber-700"><i class="fas fa-triangle-exclamation mr-1"></i>Nenhum ' + TIPOS[t].toLowerCase() + ' cadastrado. O administrador cadastra em Parametrização.</p>';
         }
         if (t === 'TROCA_TITULARIDADE') html = '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="vd-rotulo">CPF do novo titular *</label><input class="vd-campo tabular" data-f="titular_cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></div>' +
@@ -1208,6 +1211,39 @@
             opcoesPlanos($('vdCamposServico').querySelector('[data-sel=' + chave + ']'), e.target.value, '', 'Escolha o plano…');
         }
     });
+    // Os planos vêm junto com a página, e a tela da venda fica aberta o dia todo na loja: sem buscar de novo, o plano cadastrado depois só
+    // aparecia para quem abrisse a tela de novo. Busca ao escolher o serviço, ao voltar para a aba e a cada 3 minutos; o que já está
+    // escolhido fica como está.
+    let planosEm = Date.now(), buscandoPlanos = false;
+    async function atualizarPlanos(espera) {
+        if (buscandoPlanos || Date.now() - planosEm < espera) return;
+        buscandoPlanos = true;
+        try {
+            const j = await pedir(URL.planos);
+            if (!j.ok) return;
+            planosEm = Date.now();
+            const juntar = function (novos, antigos, usados) {       // o que saiu da lista mas está numa venda em andamento continua com o nome dele
+                return novos.concat(antigos.filter(function (a) { return usados.has(String(a.id)) && !novos.some(function (n) { return n.id === a.id; }); }));
+            };
+            const usados = function (campos) { return new Set(estado.servicos.flatMap(function (s) { return campos.map(function (k) { return String(s[k] || ''); }); }).filter(Boolean)); };
+            const planos = juntar(j.planos, SLV.planos, usados(['plano_id', 'plano_anterior_id'])), adicionais = juntar(j.adicionais, SLV.adicionais, usados(['servico_adicional_id']));
+            if (JSON.stringify([planos, adicionais]) === JSON.stringify([SLV.planos, SLV.adicionais])) return;
+            SLV.planos = planos; SLV.adicionais = adicionais;
+            const c = $('vdCamposServico');
+            ['novo', 'ant'].forEach(function (k) {
+                const sel = c.querySelector('[data-sel=' + k + ']'), marcado = c.querySelector('[name=' + k + 'Seg]:checked');
+                if (sel && marcado) opcoesPlanos(sel, marcado.value, sel.value, 'Escolha o plano…');
+            });
+            const t = $('vdTipoServico').value, adic = c.querySelector('[data-f=adicional]');
+            if (adic) { const v = adic.value; adic.innerHTML = opcoesAdicionais(t); adic.value = v; }
+        } catch (e) { /* sem rede: fica a lista que já está na tela */ } finally { buscandoPlanos = false; }
+    }
+    $('vdTipoServico').addEventListener('change', function () { atualizarPlanos(5000); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) atualizarPlanos(20000); });
+    window.addEventListener('focus', function () { atualizarPlanos(20000); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) atualizarPlanos(0); });
+    setInterval(function () { if (!document.hidden) atualizarPlanos(0); }, 180000);
+
     let pendente = null;
     $('vdAddServico').addEventListener('click', function () {
         const t = $('vdTipoServico').value, c = $('vdCamposServico');

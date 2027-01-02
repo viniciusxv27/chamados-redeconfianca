@@ -11,23 +11,24 @@
     <p class="font-semibold">Nenhuma venda sua passou pela auditoria D-1 ainda.</p>
   </div>
   {% else %}
-  <p class="text-sm text-gray-500">{{ linhas|length }} venda{{ linhas|length|pluralize }} conferida{{ linhas|length|pluralize }} · {{ divergentes }} com alteração.</p>
+  <p class="text-sm text-gray-500">{{ linhas|length }} conferência{{ linhas|length|pluralize }} · {{ divergentes }} com alteração. Serviços e produtos da mesma venda são conferidos separados.</p>
   {% endif %}
 
   {% for l in linhas %}
-  <div id="v{{ l.venda.pk }}" class="bg-white dark:bg-gray-800 rounded-xl border {% if l.destaque %}border-purple-400 ring-2 ring-purple-200{% else %}border-gray-200 dark:border-gray-700{% endif %} p-4">
+  <div{% if l.ancora %} id="{{ l.ancora }}"{% endif %} class="bg-white dark:bg-gray-800 rounded-xl border {% if l.destaque %}border-purple-400 ring-2 ring-purple-200{% else %}border-gray-200 dark:border-gray-700{% endif %} p-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="min-w-0">
         <a href="{% url 'vendas:venda_detail' l.venda.pk %}" class="font-bold text-purple-700 dark:text-purple-300 hover:underline">Venda #{{ l.venda.pk }}</a>
+        <span class="px-2 py-0.5 rounded-full text-xs font-bold {% if l.parte == 'Serviços' %}bg-orange-100 text-orange-800{% else %}bg-purple-100 text-purple-800{% endif %}">{{ l.parte }}</span>
         <span class="text-sm text-gray-600 dark:text-gray-300">· {{ l.venda.cliente_nome|default:"sem cliente" }} · {{ l.venda.data_venda|date:"d/m/Y" }} · {{ l.venda.pdv_nome|default:l.venda.loja.name }}</span>
       </div>
       <div class="flex items-center gap-2">
         {% if l.status == 'CONFORME' %}
         <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-800">✓ Conforme</span>
         {% elif l.revertida %}
-        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">↺ Desfeita (contestação procedente)</span>
+        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">↺ Correção desfeita (contestação procedente)</span>
         {% else %}
-        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800">! Alterada no D-1</span>
+        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800">! Alterados no D-1</span>
         {% endif %}
       </div>
     </div>
@@ -40,7 +41,7 @@
     {% endif %}
     {% if l.observacao %}<p class="mt-2 text-sm text-gray-700 dark:text-gray-200"><b>Observação do D-1:</b> {{ l.observacao }}</p>{% endif %}
     {% if l.receita_antes is not None and l.receita_antes != l.receita_depois %}
-    <p class="mt-2 text-sm">Receita da venda: <s class="text-gray-500">R$ {{ l.receita_antes|floatformat:2 }}</s> → <b>R$ {{ l.receita_depois|floatformat:2 }}</b></p>
+    <p class="mt-2 text-sm">Receita {% if l.parte == 'Serviços' %}dos serviços{% else %}dos produtos{% endif %}: <s class="text-gray-500">R$ {{ l.receita_antes|floatformat:2 }}</s> → <b>R$ {{ l.receita_depois|floatformat:2 }}</b></p>
     {% endif %}
 
     {% for c in l.contestacoes %}

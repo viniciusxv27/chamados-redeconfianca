@@ -805,7 +805,10 @@ class Orcamento(models.Model):
 # Auditoria D-1 das vendas do portal (/vendas/d1/ — 10/12/2026)
 # ═══════════════════════════════════════════════════════════════════════════
 class VerificacaoD1(models.Model):
-    """A conferência de uma venda no D-1: conforme ou divergente, e o que o gestor corrigiu.
+    """A conferência de uma parte da venda no D-1 (os serviços ou os produtos): conforme ou divergente, e o que o gestor corrigiu.
+
+    Desde 02/01/2027 a venda que tem serviço e produto passa por duas conferências, cada uma com a sua correção, a sua reabertura
+    e a sua contestação; continua sendo a mesma venda.
 
     ``correcoes`` guarda cada mudança com o valor de antes, para a contestação procedente
     devolver a venda ao que era. Venda sem verificação = pendente.
@@ -813,8 +816,12 @@ class VerificacaoD1(models.Model):
     CONFORME = 'CONFORME'
     DIVERGENTE = 'DIVERGENTE'
     STATUS = [(CONFORME, 'Conforme'), (DIVERGENTE, 'Divergente')]
+    SERVICOS = 'SERVICOS'
+    PRODUTOS = 'PRODUTOS'
+    PARTES = [(SERVICOS, 'Serviços'), (PRODUTOS, 'Produtos')]
 
-    venda = models.OneToOneField(Venda, on_delete=models.CASCADE, related_name='verificacao_d1')
+    venda = models.ForeignKey(Venda, on_delete=models.CASCADE, related_name='verificacoes_d1')
+    parte = models.CharField(max_length=8, choices=PARTES, default=SERVICOS, db_default=SERVICOS)
     status = models.CharField(max_length=10, choices=STATUS, db_index=True)
     correcoes = models.JSONField(default=list, blank=True)
     observacao = models.TextField(blank=True, default='')
@@ -829,9 +836,10 @@ class VerificacaoD1(models.Model):
     class Meta:
         verbose_name = 'Verificação D-1'
         verbose_name_plural = 'Verificações D-1'
+        constraints = [models.UniqueConstraint(fields=['venda', 'parte'], name='verificacao_d1_por_parte')]
 
     def __str__(self):
-        return f'D-1 da venda #{self.venda_id}: {self.get_status_display()}'
+        return f'D-1 da venda #{self.venda_id}, {self.get_parte_display().lower()}: {self.get_status_display()}'
 
 
 class ContestacaoD1(models.Model):

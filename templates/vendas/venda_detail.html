@@ -37,15 +37,15 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
 <div class="lg:col-span-2 space-y-4">
 
-    {% if verificacao_d1 %}
+    {% for verificacao_d1 in verificacoes_d1 %}
     <div class="rounded-xl border p-3 text-sm {% if verificacao_d1.status == 'CONFORME' or verificacao_d1.revertida %}bg-green-50 border-green-200 text-green-800{% else %}bg-red-50 border-red-200 text-red-800{% endif %}" data-venda-d1>
-        <i class="fas fa-list-check mr-1.5"></i><strong>Auditoria D-1:</strong>
-        {% if verificacao_d1.status == 'CONFORME' %}conforme{% elif verificacao_d1.revertida %}alterada e desfeita (contestação procedente){% else %}alterada{% endif %}
+        <i class="fas fa-list-check mr-1.5"></i><strong>Auditoria D-1 · {{ verificacao_d1.get_parte_display }}:</strong>
+        {% if verificacao_d1.status == 'CONFORME' %}conformes{% elif verificacao_d1.revertida %}alterados e desfeitos (contestação procedente){% else %}alterados{% endif %}
         por {{ verificacao_d1.verificado_por.get_full_name|default:verificacao_d1.verificado_por.username|default:"—"|colab:verificacao_d1.verificado_por }} em {{ verificacao_d1.verificado_em|date:"d/m/Y H:i" }}.
         {% if ver_d1 %}<a class="underline font-semibold ml-1" href="{% url 'vendas:d1' %}#{{ venda.data_venda|date:'Y-m-d' }}">Abrir na esteira</a>{% endif %}
         {% if contestar_d1 and verificacao_d1.status == 'DIVERGENTE' %}<a class="underline font-semibold ml-1" href="{% url 'vendas:d1_minhas' %}?venda={{ venda.pk }}#v{{ venda.pk }}">Ver o que mudou / contestar</a>{% endif %}
     </div>
-    {% endif %}
+    {% endfor %}
 
     {% if venda.numero_fake %}
     <div class="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800"><i class="fas fa-phone-slash mr-1.5"></i>Venda com <strong>número fictício</strong> na linha do cliente — separada para conferência.</div>

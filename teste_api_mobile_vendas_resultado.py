@@ -293,6 +293,7 @@ try:
     r = c_cn.get(f'{M}/vendas/{v_cn.pk}/').json()
     t('o detalhe da venda mostra o D-1 e o contestar para o dono', r['d1']['status'] == 'DIVERGENTE' and r['d1']['contestar'] is True
       and r['d1']['esteira'] is False and r['pode_editar'] is False, r.get('d1'))
+    t('e a situação dos serviços e a dos produtos, separadas', [(x['parte'], x['status']) for x in r['d1']['partes']] == [('SERVICOS', 'CONFORME'), ('PRODUTOS', 'DIVERGENTE')], r['d1'])
     r = c_cn.get(f'{M}/d1/minhas/', {'venda': v_cn.pk}).json()
     linha = next((x for x in r['linhas'] if x['venda']['id'] == v_cn.pk), None)
     t('minhas: a venda alterada, com o que mudou', linha and linha['pode_contestar'] and linha['destaque'] and linha['correcoes'][0]['resumo'], r)
@@ -314,6 +315,9 @@ try:
     t('procedente desfaz a correção', r.status_code == 200 and item.valor_venda == Decimal('1103.00'), r.content)
     r = post(c_adm, f'd1/venda/{v_colega.pk}/verificar/', {'status': 'CONFORME'})
     r2 = post(c_adm, f'd1/venda/{v_colega.pk}/reabrir/', {'motivo': 'ZZ conferir de novo'})
+    r3 = post(c_adm, f'd1/venda/{v_cn.pk}/reabrir/', {'parte': 'SERVICOS'})
+    r4 = {x['parte']: x['status'] for x in c_adm.get(f'{M}/d1/venda/{v_cn.pk}/').json()['partes']}
+    t('reabrir só os serviços da venda', r3.status_code == 200 and r4 == {'SERVICOS': 'PENDENTE', 'PRODUTOS': 'CONTESTADA'}, (r3.content, r4))
     t('conforme e reabrir', r.status_code == 200 and r2.status_code == 200
       and c_adm.get(f'{M}/d1/venda/{v_colega.pk}/').json()['status'] == 'PENDENTE', (r.content, r2.content))
 

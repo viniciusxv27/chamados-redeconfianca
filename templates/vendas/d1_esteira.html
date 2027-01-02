@@ -38,6 +38,17 @@
   .d1-cores i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   .d1 .contadores .cont b { font-size: 22px; }
   .d1 .contadores .cont span { font-size: 11.5px; }
+  /* 02/01/2027: serviços e produtos da mesma venda, cada um com a conferência dele */
+  .d1 .gc-vend { font-size: 11px; color: var(--cinza-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .d1 .item .i-serv { display: flex; gap: 6px; align-items: center; } .d1 .item .i-serv .pilar-chip { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .d1 .i-parte { font-size: 11px; width: 12px; text-align: center; } .d1 .i-parte.SERVICOS, .d1 .parte.SERVICOS > i { color: #c2410c; } .d1 .i-parte.PRODUTOS, .d1 .parte.PRODUTOS > i { color: var(--roxo); }
+  .d1 .partes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .d1 .parte { flex: 1 1 200px; max-width: 340px; display: flex; gap: 10px; align-items: center; text-align: left; padding: 9px 12px; border: 1.5px solid var(--cinza-3); border-radius: 12px; background: var(--card); color: var(--texto); cursor: pointer; transition: border-color .15s, background .15s; }
+  .d1 .parte:hover { background: var(--cinza-1); } .d1 .parte.ativa { border-color: var(--roxo); background: var(--roxo-cl); }
+  .d1 .parte > span:not(.badge) { min-width: 0; flex: 1; } .d1 .parte b { display: block; font-size: 13px; } .d1 .parte small { font-size: 11px; color: var(--cinza-5); }
+  .d1 .parte:focus-visible { outline: 2px solid var(--roxo); outline-offset: 2px; }
+  .d1 .bg-partes { display: flex; gap: 5px; flex-wrap: wrap; margin: 4px 0; }
+  html.dark .d1 .i-parte.SERVICOS, html.dark .d1 .parte.SERVICOS > i { color: #fb923c; }
   @media print { .vd-hero, .d1 .verif, .d1 .fila, .d1 .dias, .d1 .d1-topo-wrap { display: none !important; } }
 </style>
 {% endblock %}
@@ -81,8 +92,8 @@
   <summary><i class="fas fa-circle-question"></i> Como usar esta tela (3 passos)</summary>
   <div class="d1-passos">
     <div class="d1-passo"><b class="n">1</b><div><strong>Escolha o dia</strong><span>Na faixa de dias logo abaixo. O número é quantas vendas o dia tem; a barrinha mostra quanto já foi conferido.</span></div></div>
-    <div class="d1-passo"><b class="n">2</b><div><strong>Abra uma venda da lista</strong><span>No meio aparece tudo o que foi lançado: cliente, itens e o histórico.</span></div></div>
-    <div class="d1-passo"><b class="n">3</b><div><strong>Diga se está certa</strong><span>À direita: <b>Conforme</b> se está tudo certo, <b>Divergente</b> se precisa corrigir (o vendedor é avisado).</span></div></div>
+    <div class="d1-passo"><b class="n">2</b><div><strong>Abra uma venda da lista</strong><span>Venda com serviço e produto tem uma linha para cada um: a venda é a mesma, a conferência é separada.</span></div></div>
+    <div class="d1-passo"><b class="n">3</b><div><strong>Diga se está certa</strong><span>À direita: <b>Conforme</b> se está tudo certo, <b>Divergente</b> se precisa corrigir (o vendedor é avisado). Vale só para a parte aberta.</span></div></div>
   </div>
   <div class="d1-cores"><span><i style="background: var(--ok)"></i>Conforme = venda certa</span><span><i style="background: var(--div)"></i>Divergente = tinha erro</span><span><i style="background: var(--laranja)"></i>Com alerta = o sistema achou algo para olhar</span><span><i class="fas fa-scale-balanced" style="width:auto;height:auto;background:none"></i>Contestações = o vendedor discordou e espera a sua decisão</span></div>
 </details>
@@ -97,7 +108,7 @@
         <div class="anel" id="anel"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5" class="anel-fundo"/><circle cx="18" cy="18" r="15.5" class="anel-valor" id="anelValor"/></svg><span id="anelPct">0%</span></div>
       </div>
       <div class="contadores">
-        <button type="button" class="cont" data-filtro="pendentes" title="Vendas que ainda ninguém conferiu"><b id="cPend">0</b><span>Falta conferir</span></button>
+        <button type="button" class="cont" data-filtro="pendentes" title="Serviços e produtos que ainda ninguém conferiu"><b id="cPend">0</b><span>Falta conferir</span></button>
         <button type="button" class="cont ok" data-filtro="conformes" title="Conferidas e certas"><b id="cConf">0</b><span>Certas</span></button>
         <button type="button" class="cont div" data-filtro="divergentes" title="Conferidas com erro (o vendedor foi avisado)"><b id="cDiv">0</b><span>Com erro</span></button>
         <button type="button" class="cont alerta" data-filtro="alertas" title="O sistema achou algo para olhar com atenção"><b id="cAlert">0</b><span>Com alerta</span></button>
@@ -110,6 +121,7 @@
       </div>
       <div class="filtros-linha">
         <select id="fPdv" aria-label="Filial"><option value="">Todas as filiais</option></select>
+        <select id="fParte" aria-label="Serviços ou produtos"><option value="">Todos os itens</option><option value="SERVICOS">Só serviços</option><option value="PRODUTOS">Só produtos</option></select>
         <select id="fPilar" aria-label="Pilar"><option value="">Todos os pilares</option></select>
         <button type="button" class="chip-filtro" data-filtro="todas">Todas</button>
         <button type="button" class="chip-filtro" data-filtro="contestadas" title="Com contestação do vendedor">Contestadas</button>
@@ -132,7 +144,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 </div>
 {% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/d1.js' %}?v=3"></script>
+{% block extra_js %}{{ block.super }}<script src="{% static 'vendas/d1.js' %}?v=4"></script>
 <script>
   // o guia fica fechado depois que a pessoa fecha uma vez
   (() => { const g = document.getElementById("d1Guia"); if (!g) return;

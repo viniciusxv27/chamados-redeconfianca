@@ -8,6 +8,10 @@ e pode contestar; contestação procedente desfaz a correção.
 Tudo fica em três rastros: ``VerificacaoD1`` (a situação atual), ``LogD1`` (cada ação, com quem e
 quando) e o ``RegistroAlteracao`` da venda (o mesmo histórico da edição pelo SUPERADMIN).
 
+Serviços e produtos (02/01/2027): a venda que tem os dois aparece como a mesma venda, com uma conferência para cada
+parte. Cada uma tem a situação, as correções, a reabertura e a contestação dela. CPF, data, loja e vendedor são da venda
+inteira: corrigem-se em uma das partes, e a outra avisa onde foi.
+
 Excluir no D-1 (venda inexistente, inelegível, duplicada) não apaga o item: marca ``d1_excluido`` e
 ele sai das contas do Painel Diário e das Parciais.
 """
@@ -55,6 +59,9 @@ CORRECOES = {
                            'A venda é de outro vendedor.'),
 }
 ORDEM = list(CORRECOES)
+SERVICOS, PRODUTOS = 'SERVICOS', 'PRODUTOS'
+PARTES = {SERVICOS: 'Serviços', PRODUTOS: 'Produtos'}
+INICIAL = {SERVICOS: 'S', PRODUTOS: 'P'}          # como começa a referência do item (S12, P34)
 PENALIDADES = ['MD DE UP', 'MD DE BAIXA', 'MD DE ALTA', 'MESMO NUMERO', 'REALTA', 'PREMATURA DE UP',
                'ORDEM REEMITIDA', 'MD MIGRACAO', 'SUSPENSAO DE ALTA', 'INVERSÃO TITULARIDADE',
                'SUSPENSAO DE MIGRACAO', 'SUSPENSAO', 'PREMATURA DE MIGRACAO', 'SUSPENSAO DE UP', 'IP',
@@ -109,15 +116,45 @@ def brl(valor):
 # ---------------------------------------------------------------------------
 # Receita da venda (o que entra no painel): produtos + serviços, sem os excluídos no D-1
 # ---------------------------------------------------------------------------
-def receita_venda(venda):
+def receita_venda(venda, parte=None):
+    """A venda inteira ou só uma parte dela."""
     total = ZERO
-    for p in venda.produtos.all():
+    for p in venda.produtos.all() if parte != SERVICOS else ():
         if not p.d1_excluido:
             total += p.valor_total
-    for s in venda.servicos.all():
+    for s in venda.servicos.all() if parte != PRODUTOS else ():
         if not s.d1_excluido:
             total += s.valor_plano or ZERO
     return total
+
+
+# ---------------------------------------------------------------------------
+# As partes da venda e a situação de cada uma
+# ---------------------------------------------------------------------------
+def partes_da_venda(venda):
+    """As partes que a venda tem, serviços primeiro. Venda sem item nenhum ainda passa pela conferência, numa parte só."""
+    return [k for k, itens in ((SERVICOS, venda.servicos), (PRODUTOS, venda.produtos)) if itens.all()] or [SERVICOS]
+
+
+def verificacoes_da_venda(venda):
+    """{parte: VerificacaoD1} das partes já conferidas."""
+    return {v.parte: v for v in venda.verificacoes_d1.all()}
+
+
+def situacao(ver):
+    """PENDENTE, CONFORME, DIVERGENTE ou CONTESTADA (correção desfeita)."""
+    return 'PENDENTE' if ver is None else 'CONTESTADA' if ver.revertida else ver.status
+
+
+def situacao_geral(situacoes):
+    """A situação da venda a partir das partes: pendente enquanto faltar uma; depois, a que pede mais atenção."""
+    return next((s for s in ('PENDENTE', 'DIVERGENTE', 'CONTESTADA') if s in situacoes), 'CONFORME')
+
+
+def situacoes_da_venda(venda):
+    """{parte: situação} de cada parte que a venda tem."""
+    vers = verificacoes_da_venda(venda)
+    return {p: situacao(vers.get(p)) for p in partes_da_venda(venda)}
 
 
 # ---------------------------------------------------------------------------
@@ -286,7 +323,7 @@ ROTULOS_CAMPO = {
 }
 
 
-def _mudancas(venda, c, usuario):
+def _mudancas(venda, c, usuario, parte):
     """Lista de (objeto, campo, valor novo) de uma correção. Levanta D1Invalido com a mensagem para a tela."""
     from django.contrib.auth import get_user_model
 
@@ -298,7 +335,13 @@ def _mudancas(venda, c, usuario):
         raise D1Invalido('Escolha o tipo de correção.')
     rot, alvo, campos, exclui, _acao, _dica = CORRECOES[tipo]
     obj = None
-    if alvo != 'venda':
+    if alvo == 'venda':
+        # A mesma informação corrigida nas duas partes se atropelaria na hora de desfazer.
+        for outra in venda.verificacoes_d1.exclude(parte=parte).filter(revertida=False):
+            if any(x.get('tipo') == tipo for x in outra.correcoes):
+                raise D1Invalido(f'{rot}: já foi corrigida nesta venda, na conferência de {PARTES[outra.parte].lower()}. '
+                                 'Para mudar de novo, reabra aquela conferência.')
+    else:
         obj = _item(venda, c.get('item'))
         if obj is None:
             raise D1Invalido(f'{rot}: escolha o item da venda.')
@@ -306,6 +349,9 @@ def _mudancas(venda, c, usuario):
             raise D1Invalido(f'{rot}: vale só para produto.')
         if alvo == 'servico' and not isinstance(obj, VendaServico):
             raise D1Invalido(f'{rot}: vale só para serviço.')
+        if str(c.get('item'))[:1] != INICIAL[parte]:
+            outra = PRODUTOS if parte == SERVICOS else SERVICOS
+            raise D1Invalido(f'{rot}: este item é da conferência de {PARTES[outra].lower()}.')
         if obj.d1_excluido and not exclui:
             raise D1Invalido(f'{rot}: o item já está excluído no D-1.')
     if 'penalidade' in campos and (c.get('penalidade') or '') not in PENALIDADES:
@@ -450,9 +496,12 @@ def _desfazer(venda, correcoes, usuario, motivo):
     return _gravar(venda, mudancas, usuario, motivo, lote)
 
 
-def _log(venda_id, acao, usuario, texto='', detalhe=None):
+def _log(venda_id, acao, usuario, texto='', detalhe=None, parte=''):
+    """O texto começa pela parte: "Serviços: Valor incorreto…"."""
     from .models import LogD1
-    return LogD1.objects.create(venda_id=venda_id, acao=acao, texto=(texto or '')[:4000], detalhe=detalhe or {},
+    texto = ': '.join(x for x in (PARTES.get(parte, ''), texto) if x)
+    return LogD1.objects.create(venda_id=venda_id, acao=acao, texto=texto[:4000],
+                                detalhe={**(detalhe or {}), **({'parte': parte} if parte else {})},
                                 usuario=usuario, usuario_nome=_nome(usuario))
 
 
@@ -480,30 +529,61 @@ def resumo_correcao(c):
     return ' · '.join(partes) + (f" ({'; '.join(detalhes)})" if detalhes else '')
 
 
-def verificar(venda_id, usuario, status, correcoes=None, observacao=''):
-    """Grava a verificação. Divergente aplica as correções na venda e avisa o vendedor.
+def _parte_pedida(parte):
+    parte = str(parte or '').strip().upper()
+    if parte and parte not in PARTES:
+        raise D1Invalido('Escolha os serviços ou os produtos da venda.')
+    return parte
 
-    Venda já verificada precisa ser reaberta antes (assim as correções antigas voltam primeiro).
+
+def verificar(venda_id, usuario, status, correcoes=None, observacao='', parte=''):
+    """Grava a conferência de uma parte da venda. Divergente aplica as correções e avisa o vendedor.
+
+    Parte já conferida precisa ser reaberta antes (assim as correções antigas voltam primeiro). Sem dizer a parte (o aplicativo
+    antigo), vale para todas as que faltam: cada correção vai para a parte do item dela, e a parte sem correção fica conforme.
+    Devolve a lista das verificações gravadas.
     """
+    parte = _parte_pedida(parte)
+    correcoes = [c for c in correcoes or [] if isinstance(c, dict)]
+    with transaction.atomic():
+        venda = _travar(venda_id)
+        tem, feitas = partes_da_venda(venda), verificacoes_da_venda(venda)
+        if parte:
+            if parte not in tem:
+                raise D1Invalido(f'Esta venda não tem {PARTES[parte].lower()}.')
+            return [_verificar_parte(venda_id, usuario, status, correcoes, observacao, parte)]
+        faltam = [p for p in tem if p not in feitas]
+        if len(faltam) < 2:
+            return [_verificar_parte(venda_id, usuario, status, correcoes, observacao, (faltam or tem)[0])]
+        por_parte = {p: [c for c in correcoes if str(c.get('item') or '')[:1] == INICIAL[p]] for p in faltam}
+        por_parte[faltam[0]] += [c for c in correcoes if str(c.get('item') or '')[:1] not in INICIAL.values()]
+        saida = []
+        for p in faltam:
+            conforme = status == 'DIVERGENTE' and correcoes and not por_parte[p]
+            saida.append(_verificar_parte(venda_id, usuario, 'CONFORME' if conforme else status, por_parte[p],
+                                          '' if conforme else observacao, p))
+        return saida
+
+
+def _verificar_parte(venda_id, usuario, status, correcoes, observacao, parte):
     from .models import VerificacaoD1
     observacao = (observacao or '').strip()[:OBS_MAXIMO]
     if status not in (VerificacaoD1.CONFORME, VerificacaoD1.DIVERGENTE):
         raise D1Invalido('Escolha conforme ou divergente.')
-    correcoes = correcoes or []
     if status == VerificacaoD1.DIVERGENTE and not correcoes and not observacao:
         raise D1Invalido('Divergente: escolha a correção (ou explique na observação).')
     if status == VerificacaoD1.CONFORME:
         correcoes = []
     with transaction.atomic():
         venda = _travar(venda_id)
-        if VerificacaoD1.objects.filter(venda_id=venda.pk).exists():
-            raise D1Invalido('Esta venda já foi verificada. Reabra antes de verificar de novo.')
-        receita_antes = receita_venda(venda)
+        if VerificacaoD1.objects.filter(venda_id=venda.pk, parte=parte).exists():
+            raise D1Invalido(f'{PARTES[parte]} desta venda já verificados. Reabra antes de verificar de novo.')
+        receita_antes = receita_venda(venda, parte)
         lote = uuid.uuid4().hex
         aplicadas = []
         vistos = set()
         for c in correcoes:
-            obj, mudancas = _mudancas(venda, c, usuario)
+            obj, mudancas = _mudancas(venda, c, usuario, parte)
             chave = (c.get('tipo'), c.get('item') or 'V')
             if chave in vistos:
                 raise D1Invalido(f'{rotulo(c.get("tipo"))}: correção repetida.')
@@ -514,33 +594,36 @@ def verificar(venda_id, usuario, status, correcoes=None, observacao=''):
                               'item': c.get('item') or 'V', 'item_rotulo': _rotulo_item(obj),
                               'penalidade': c.get('penalidade') or '', 'mudancas': feitas})
         venda = _travar(venda_id)
-        receita_depois = receita_venda(venda)
-        ver = VerificacaoD1.objects.create(venda=venda, status=status, correcoes=aplicadas, observacao=observacao,
+        receita_depois = receita_venda(venda, parte)
+        ver = VerificacaoD1.objects.create(venda=venda, parte=parte, status=status, correcoes=aplicadas, observacao=observacao,
                                            receita_antes=receita_antes, receita_depois=receita_depois,
                                            verificado_por=usuario, verificado_em=timezone.now())
         texto = '; '.join(resumo_correcao(c) for c in aplicadas)
-        _log(venda.pk, status, usuario, texto=(texto + (f' — {observacao}' if observacao else '')).strip(' —'),
+        _log(venda.pk, status, usuario, parte=parte, texto=(texto + (f' — {observacao}' if observacao else '')).strip(' —'),
              detalhe={'correcoes': aplicadas, 'receita_antes': str(receita_antes), 'receita_depois': str(receita_depois)})
         if status == VerificacaoD1.DIVERGENTE and aplicadas:
             transaction.on_commit(lambda: avisar_vendedor(ver.pk, usuario))
     return ver
 
 
-def reabrir(venda_id, usuario, motivo=''):
-    """Desfaz as correções (se ainda valem) e volta a venda a pendente."""
+def reabrir(venda_id, usuario, motivo='', parte=''):
+    """Desfaz as correções da parte e a volta a pendente. Sem dizer a parte, todas as conferidas."""
     from .models import ContestacaoD1, VerificacaoD1
     with transaction.atomic():
         venda = _travar(venda_id)
-        ver = VerificacaoD1.objects.filter(venda=venda).first()
-        if ver is None:
-            raise D1Invalido('A venda já está pendente.')
-        if ver.contestacoes.filter(status=ContestacaoD1.ABERTA).exists():
+        vers = VerificacaoD1.objects.filter(venda=venda)
+        parte = _parte_pedida(parte)
+        vers = list(vers.filter(parte=parte) if parte else vers)
+        if not vers:
+            raise D1Invalido(f'{PARTES[parte]} desta venda já pendentes.' if parte else 'A venda já está pendente.')
+        if ContestacaoD1.objects.filter(verificacao__in=vers, status=ContestacaoD1.ABERTA).exists():
             raise D1Invalido('Há uma contestação aberta: decida a contestação antes de reabrir.')
-        desfeitas = []
-        if ver.status == VerificacaoD1.DIVERGENTE and not ver.revertida:
-            desfeitas = _desfazer(venda, ver.correcoes, usuario, f'Auditoria D-1 · reaberta{": " + motivo if motivo else ""}')
-        ver.delete()
-        _log(venda.pk, 'REABRIU', usuario, texto=motivo or 'Voltou para pendente', detalhe={'desfeitas': desfeitas})
+        for ver in vers:
+            desfeitas = []
+            if ver.status == VerificacaoD1.DIVERGENTE and not ver.revertida:
+                desfeitas = _desfazer(venda, ver.correcoes, usuario, f'Auditoria D-1 · reaberta{": " + motivo if motivo else ""}')
+            ver.delete()
+            _log(venda.pk, 'REABRIU', usuario, parte=ver.parte, texto=motivo or 'Voltou para pendente', detalhe={'desfeitas': desfeitas})
     return True
 
 
@@ -562,7 +645,7 @@ def contestar(verificacao_id, usuario, texto):
         if ver.contestacoes.exists():
             raise D1Invalido('Esta correção já foi contestada.')
         c = ContestacaoD1.objects.create(verificacao=ver, venda=venda, autor=usuario, texto=texto[:4000])
-        _log(venda.pk, 'CONTESTOU', usuario, texto=texto[:4000], detalhe={'contestacao': c.pk})
+        _log(venda.pk, 'CONTESTOU', usuario, parte=ver.parte, texto=texto[:4000], detalhe={'contestacao': c.pk})
     return c
 
 
@@ -583,14 +666,14 @@ def decidir(contestacao_id, usuario, procedente, resposta=''):
                                   f'{": " + resposta if resposta else ""}')
             ver.revertida = True
             venda = _travar(c.venda_id)
-            ver.receita_depois = receita_venda(venda)
+            ver.receita_depois = receita_venda(venda, ver.parte)
             ver.save(update_fields=['revertida', 'receita_depois', 'atualizado_em'])
         c.status = ContestacaoD1.PROCEDENTE if procedente else ContestacaoD1.IMPROCEDENTE
         c.resposta = resposta
         c.decidido_por = usuario
         c.decidido_em = timezone.now()
         c.save(update_fields=['status', 'resposta', 'decidido_por', 'decidido_em'])
-        _log(venda.pk, c.status, usuario, texto=resposta, detalhe={'contestacao': c.pk, 'desfeitas': desfeitas})
+        _log(venda.pk, c.status, usuario, parte=ver.parte, texto=resposta, detalhe={'contestacao': c.pk, 'desfeitas': desfeitas})
         transaction.on_commit(lambda: avisar_decisao(c.pk))
     return c
 
@@ -620,13 +703,13 @@ def avisar_vendedor(verificacao_id, autor=None):
         if autor is not None and uid == autor.pk:
             continue
         Notification.objects.create(
-            user_id=uid, title=f'Venda #{venda.pk} alterada na auditoria D-1',
-            message=(f'A auditoria D-1 alterou a sua venda #{venda.pk} ({venda.cliente_nome or "sem cliente"}):\n{texto}'
+            user_id=uid, title=f'Venda #{venda.pk}: {PARTES[ver.parte].lower()} alterados na auditoria D-1',
+            message=(f'A auditoria D-1 alterou os {PARTES[ver.parte].lower()} da sua venda #{venda.pk} ({venda.cliente_nome or "sem cliente"}):\n{texto}'
                      '\n\nSe discordar, abra a venda e conteste.'),
             notification_type='SYSTEM', related_object_id=venda.pk, related_url=url)
         n += 1
     if n:
-        _log(venda.pk, 'AVISOU', autor, texto=f'{n} aviso(s) no portal', detalhe={'para': _destinatarios(venda)})
+        _log(venda.pk, 'AVISOU', autor, parte=ver.parte, texto=f'{n} aviso(s) no portal', detalhe={'para': _destinatarios(venda)})
     return n
 
 

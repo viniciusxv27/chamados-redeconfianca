@@ -1,5 +1,7 @@
 /* Auditoria D-1 das vendas do portal (/vendas/d1/). Mesmo desenho da esteira do /auditoria-d1/:
-   dias do mês → fila do dia → detalhe da venda → verificação (conforme / divergente + correções). */
+   dias do mês → fila do dia → detalhe da venda → verificação (conforme / divergente + correções).
+   A venda que tem serviço e produto é um grupo só na fila, com uma linha para cada parte: cada linha tem a conferência dela.
+   S.linhas são as partes, com a chave "id:PARTE"; S.sel é a chave da que está aberta. */
 (() => {
   "use strict";
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -8,9 +10,11 @@
   const BASE = "/vendas/d1/api";
   const SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const ICONE = { SERVICOS: "fa-sim-card", PRODUTOS: "fa-mobile-alt" };
+  const SITUACAO = { PENDENTE: "Pendente", CONFORME: "✓ Conforme", DIVERGENTE: "! Divergente", CONTESTADA: "↺ Contestada" };
   const PILAR_COR = { "Móvel": "movel", "Fixa": "fixa", "SVA": "sva", "Seguros": "seguro" };
-  const S = { mes: app.dataset.ontem.slice(0, 7), dia: app.dataset.ontem, dias: [], vendas: [], porId: new Map(),
-              visiveis: [], sel: null, filtro: "todas", pdv: "", pilar: "", busca: "", det: null, opcoes: null,
+  const S = { mes: app.dataset.ontem.slice(0, 7), dia: app.dataset.ontem, dias: [], vendas: [], linhas: [], porChave: new Map(),
+              visiveis: [], sel: null, filtro: "todas", pdv: "", pilar: "", parte: "", busca: "", det: null, opcoes: null,
               status: null, corrs: [], pedido: 0, modo: "dia" };
 
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -65,10 +69,10 @@
       const iso = `${S.mes}-${String(d).padStart(2, "0")}`;
       const info = mapa.get(iso);
       if (iso > hoje && !info) continue;
-      const pct = info ? Math.round(info.verificadas / info.total * 100) : 0;
+      const pct = info ? Math.round(info.partes_verificadas / info.partes * 100) : 0;
       const cls = ["dia", S.modo === "dia" && iso === S.dia && "ativo", iso === hoje && "hoje", !info && "sem-venda",
         info && pct === 100 && "completo", info && pct > 0 && pct < 100 && "parcial"].filter(Boolean).join(" ");
-      html.push(`<button type="button" class="${cls}" data-dia="${iso}" ${info ? "" : "disabled"} title="${info ? `${info.verificadas}/${info.total} verificadas · ${info.divergentes} divergentes` : "Sem vendas"}">
+      html.push(`<button type="button" class="${cls}" data-dia="${iso}" ${info ? "" : "disabled"} title="${info ? `${info.total} venda${info.total > 1 ? "s" : ""} · ${info.partes_verificadas} de ${info.partes} conferências feitas · ${info.divergentes} com erro` : "Sem vendas"}">
         <div class="sem">${SEM[new Date(a, m - 1, d).getDay()]}</div><div class="nro">${d}</div>
         <div class="qtd num">${info ? info.total : "–"}</div><div class="barra"><i style="width:${pct}%"></i></div></button>`);
     }
@@ -102,9 +106,12 @@
     if (pedido !== S.pedido) return;
     usarLista(vendas, false);
   }
+  const chave = (id, parte) => `${id}:${parte}`;
   function usarLista(vendas, manter) {
     S.vendas = vendas;
-    S.porId = new Map(vendas.map(v => [v.id, v]));
+    S.linhas = vendas.flatMap(v => v.partes.map(p => ({ ...v, ...p, chave: chave(v.id, p.parte) })));
+    if (S.modo === "contest") S.linhas = S.linhas.filter(l => l.contestacao_aberta);
+    S.porChave = new Map(S.linhas.map(l => [l.chave, l]));
     const opc = (sel, vals, todos) => { const at = sel.value;
       sel.innerHTML = `<option value="">${todos}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join("");
       sel.value = vals.includes(at) ? at : ""; };
@@ -112,7 +119,7 @@
     opc($("#fPilar"), [...new Set(vendas.flatMap(v => v.pilares))].sort(), "Todos os pilares");
     S.pdv = $("#fPdv").value; S.pilar = $("#fPilar").value;
     desenharLista();
-    const alvo = manter && S.porId.has(S.sel) ? S.sel : (S.visiveis.find(id => S.porId.get(id).status === "PENDENTE") || S.visiveis[0] || null);
+    const alvo = manter && S.porChave.has(S.sel) ? S.sel : (S.visiveis.find(k => S.porChave.get(k).status === "PENDENTE") || S.visiveis[0] || null);
     selecionar(alvo, false);
   }
   function passa(v) {
@@ -121,6 +128,7 @@
     if (S.filtro === "divergentes" && v.status !== "DIVERGENTE") return false;
     if (S.filtro === "alertas" && !v.alertas.some(a => a.nivel !== "baixo")) return false;
     if (S.filtro === "contestadas" && !(v.contestacao_aberta || v.status === "CONTESTADA")) return false;
+    if (S.parte && v.parte !== S.parte) return false;
     if (S.pdv && v.pdv !== S.pdv) return false;
     if (S.pilar && !v.pilares.includes(S.pilar)) return false;
     if (S.busca) {
@@ -131,7 +139,7 @@
     return true;
   }
   function desenharLista() {
-    const vs = S.vendas, tot = vs.length;
+    const vs = S.parte ? S.linhas.filter(l => l.parte === S.parte) : S.linhas, tot = vs.length, nVendas = new Set(vs.map(l => l.id)).size;
     const conf = vs.filter(v => v.status === "CONFORME").length, div = vs.filter(v => v.status === "DIVERGENTE").length;
     const cont = vs.filter(v => v.status === "CONTESTADA").length, alert = vs.filter(v => v.alertas.some(a => a.nivel !== "baixo")).length;
     const feitas = conf + div + cont, pct = tot ? Math.round(feitas / tot * 100) : 0;
@@ -139,16 +147,18 @@
     $("#anelPct").textContent = `${pct}%`;
     $("#anelValor").style.strokeDashoffset = 97.4 * (1 - pct / 100);
     $("#anelValor").style.stroke = pct === 100 ? "var(--ok)" : "var(--roxo)";
-    $("#resumoTxt").textContent = tot ? `${feitas} de ${tot} vendas verificadas` : "Nenhuma venda aqui";
+    $("#resumoTxt").textContent = tot ? `${feitas} de ${tot} conferências feitas · ${nVendas} venda${nVendas > 1 ? "s" : ""}` : "Nenhuma venda aqui";
     $$(".cont, .chip-filtro").forEach(b => b.classList.toggle("ativo", b.dataset.filtro === S.filtro));
     const lista = vs.filter(passa);
-    S.visiveis = lista.map(v => v.id);
+    S.visiveis = lista.map(l => l.chave);
     if (!lista.length) {
       $("#lista").innerHTML = tot ? `<div class="fila-vazia"><b>${S.filtro === "pendentes" ? "Tudo verificado por aqui 🎉" : "Nada encontrado"}</b>Ajuste os filtros.</div>`
         : `<div class="fila-vazia"><b>Sem vendas</b>Nenhuma venda lançada neste dia.</div>`;
       return;
     }
-    $("#lista").innerHTML = lista.map(v => {
+    const grupos = new Map();
+    lista.forEach(l => grupos.set(l.id, [...(grupos.get(l.id) || []), l]));
+    const linha = v => {
       const alto = v.alertas.filter(a => a.nivel !== "baixo").length;
       let tag = "";
       if (v.contestacao_aberta) tag = `<div class="i-tag cont">⚖ Contestada · decidir</div>`;
@@ -157,39 +167,44 @@
       else if (v.status === "CONFORME") tag = `<div class="i-tag ok">Conforme</div>`;
       else if (alto) tag = `<div class="i-tag alerta">⚠ ${alto} alerta${alto > 1 ? "s" : ""}</div>`;
       const rec = v.receita_antes != null && Math.abs(v.receita_antes - v.receita) > .005 ? `<s>${brl(v.receita_antes)}</s>${brl(v.receita)}` : brl(v.receita);
-      return `<div class="grupo"><div class="grupo-cab"><div class="gc-info"><div class="gc-l1"><b class="gc-venda num">#${v.id}</b>
-          ${v.pilares.map(p => `<span class="pilar-chip ${PILAR_COR[p] || ""}">${esc(p)}</span>`).join("")}<span class="gc-pdv">${esc(v.pdv)}</span></div>
-          <div class="gc-l2" title="${esc(v.cliente)}">${esc(titulo(v.cliente) || "Sem cliente")}</div></div></div>
-        <div class="item st-${v.status} ${v.id === S.sel ? "ativo" : ""}" data-id="${v.id}"><span class="ponto"></span>
-          <div style="min-width:0"><div class="i-serv">${esc(titulo(v.vendedor) || "Sem vendedor")}${S.modo === "contest" ? ` · ${esc(v.dia.split("-").reverse().join("/"))}` : ` · ${esc(v.hora)}`}</div>
+      return `<div class="item st-${v.status} ${v.chave === S.sel ? "ativo" : ""}" data-chave="${v.chave}"><span class="ponto"></span>
+          <div style="min-width:0"><div class="i-serv"><i class="fas ${ICONE[v.parte]} i-parte ${v.parte}" aria-hidden="true"></i>${esc(v.rotulo)}${v.pilares.map(p => `<span class="pilar-chip ${PILAR_COR[p] || ""}">${esc(p)}</span>`).join("")}</div>
           <div class="i-plano" title="${esc(v.itens.join(" · "))}">${esc(v.itens.join(" · ") || "—")}</div></div>
-          <div class="i-dir"><div class="i-rec">${rec}</div>${tag}</div></div></div>`;
+          <div class="i-dir"><div class="i-rec">${rec}</div>${tag}</div></div>`;
+    };
+    $("#lista").innerHTML = [...grupos.values()].map(ls => {
+      const v = ls[0];
+      return `<div class="grupo"><div class="grupo-cab"><div class="gc-info"><div class="gc-l1"><b class="gc-venda num">#${v.id}</b><span class="gc-pdv">${esc(v.pdv)}</span></div>
+          <div class="gc-l2" title="${esc(v.cliente)}">${esc(titulo(v.cliente) || "Sem cliente")}</div>
+          <div class="gc-vend">${esc(titulo(v.vendedor) || "Sem vendedor")} · ${esc(S.modo === "contest" ? v.dia.split("-").reverse().join("/") : v.hora)}</div></div></div>${ls.map(linha).join("")}</div>`;
     }).join("");
   }
 
   // ------------------------------------------------------------ detalhe
-  async function selecionar(id, rolar = true) {
-    S.sel = id;
-    $$(".item").forEach(el => el.classList.toggle("ativo", Number(el.dataset.id) === id));
-    if (!id) {
+  async function selecionar(ch, rolar = true) {
+    S.sel = ch;
+    $$(".item").forEach(el => el.classList.toggle("ativo", el.dataset.chave === ch));
+    if (!ch) {
       $("#detalhe").innerHTML = `<div class="vazio"><div class="vazio-ico">✓</div><div class="vazio-tit">Selecione uma venda</div></div>`;
       $("#verif").classList.add("desativado"); $("#verifSub").textContent = "Nenhuma venda selecionada"; $("#verifCorpo").innerHTML = "";
       return;
     }
-    if (rolar) $(`.item[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
+    const [id, parte] = ch.split(":");
+    if (rolar) $(`.item[data-chave="${ch}"]`)?.scrollIntoView({ block: "nearest" });
     $("#detalhe").innerHTML = '<div class="esq"></div>'.repeat(4);
     const pedido = ++S.pedidoDet || (S.pedidoDet = 1);
     let det;
     try { det = await api(`/venda/${id}/`); } catch (e) { toast(e.message, "erro"); return; }
-    if (S.sel !== id) return;
-    S.det = det;
-    desenharDetalhe(det);
-    desenharVerif(det);
+    if (S.sel !== ch) return;
+    // A venda inteira com a parte aberta por cima: situação, receita, alertas e conferência são os da parte.
+    S.det = { ...det, receita_total: det.receita, ...det.partes.find(p => p.parte === parte), chave: ch };
+    desenharDetalhe(S.det);
+    desenharVerif(S.det);
   }
   const destaque = (rot, val, sub, cls = "") => `<div class="dest ${cls}"><div class="d-rot"><span>${rot}</span></div><div class="d-val">${val}</div>${sub ? `<div class="d-sub">${sub}</div>` : ""}</div>`;
   function desenharDetalhe(v) {
-    const pos = S.visiveis.indexOf(v.id);
-    const st = v.status;
+    const pos = S.visiveis.indexOf(v.chave);
+    const st = v.status, servicos = v.parte === "SERVICOS", outra = v.partes.find(p => p.parte !== v.parte);
     const rec = v.receita_antes != null && Math.abs(v.receita_antes - v.receita) > .005 ? `<s>${brl(v.receita_antes)}</s><em>${brl(v.receita)}</em>` : brl(v.receita);
     const linhaP = v.produtos.map(p => `<tr class="${p.excluido ? "excluido" : ""}"><td><b>${esc(p.nome)}</b><br><small>${esc(p.pilar)}${p.serial ? ` · serial ${esc(p.serial)}` : ""}${p.sku ? ` · SKU ${esc(p.sku)}` : ""}</small></td>
         <td class="num">${p.qtde}</td><td class="num">${brl(p.valor)}${p.editado ? `<br><small title="Valor final editado à mão">calc. ${brl(p.calculado)}</small>` : ""}</td><td class="num">${brl(p.total)}</td></tr>`).join("");
@@ -204,21 +219,23 @@
       <div class="det-cab"><div class="det-topo">
           <div class="det-pos"><button type="button" class="nav-btn" data-nav="-1" title="Anterior (K)">↑</button><button type="button" class="nav-btn" data-nav="1" title="Próxima (J)">↓</button>
             <span class="num">${pos + 1} de ${S.visiveis.length}</span></div>
-          <span class="det-badges"><span class="badge ${st}">${{ PENDENTE: "Pendente", CONFORME: "✓ Conforme", DIVERGENTE: "! Divergente", CONTESTADA: "↺ Contestada" }[st] || st}</span></span></div>
+          <span class="det-badges"><span class="badge ${st}">${SITUACAO[st] || st}</span></span></div>
         <div class="det-serv"><h1>Venda #${v.id}</h1>${v.pilares.map(p => `<span class="badge pilar">${esc(p)}</span>`).join("")}</div>
-        <div class="det-plano">${esc(titulo(v.cliente) || "Sem cliente")} · ${esc(v.pdv)} · <a href="${v.url_venda}" target="_blank" rel="noopener">abrir a venda ↗</a></div></div>
+        <div class="det-plano">${esc(titulo(v.cliente) || "Sem cliente")} · ${esc(v.pdv)} · <a href="${v.url_venda}" target="_blank" rel="noopener">abrir a venda ↗</a></div>
+        <div class="partes" role="group" aria-label="Partes da venda">${v.partes.map(p => `<button type="button" class="parte ${p.parte}${p.parte === v.parte ? " ativa" : ""}" data-parte="${p.parte}" aria-pressed="${p.parte === v.parte}">
+          <i class="fas ${ICONE[p.parte]}" aria-hidden="true"></i><span><b>${esc(p.rotulo)}</b><small>${p.itens.length} ${p.itens.length === 1 ? "item" : "itens"} · ${brl(p.receita)}</small></span><span class="badge ${p.status}">${SITUACAO[p.status] || p.status}</span></button>`).join("")}</div></div>
       <div class="det-corpo">
         <div class="destaques">
-          ${destaque("Receita da venda", rec, "produtos + serviços, sem os excluídos no D-1")}
+          ${destaque(servicos ? "Receita dos serviços" : "Receita dos produtos", rec, outra ? `venda inteira: ${brl(v.receita_total)}` : "sem os itens excluídos no D-1")}
           ${destaque("Vendedor", esc(titulo(v.vendedor) || "—"), esc(v.pdv))}
           ${destaque("CPF / CNPJ", doc(v.cpf), "", v.alertas.some(a => /CPF|Documento/.test(a.txt)) ? "alerta" : "")}
-          ${destaque("Itens", `${v.produtos.length} produto(s) · ${v.servicos.length} serviço(s)`, "")}
+          ${destaque("Nesta conferência", `${v.itens.length} ${servicos ? "serviço" : "produto"}${v.itens.length === 1 ? "" : "s"}`, outra ? `${esc(outra.rotulo.toLowerCase())} têm a conferência deles` : "")}
         </div>
         ${v.alertas.length ? `<div><div class="secao-tit">Pontos de atenção</div><div class="alertas">${v.alertas.map(a => `
           <div class="alerta-item ${a.nivel}"><span class="a-ico">${a.nivel === "baixo" ? "i" : "!"}</span><div class="a-txt">${esc(a.txt)}</div>
           ${a.sugere && !v.verificacao ? `<button type="button" class="a-sug" data-sugere="${esc(a.sugere)}" data-item="${esc(a.item || "")}">Marcar ${esc(rotuloCorr(a.sugere))}</button>` : ""}</div>`).join("")}</div></div>` : ""}
-        ${v.produtos.length ? `<div><div class="secao-tit">Produtos</div><table class="tab-itens"><thead><tr><th>Produto</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor</th><th style="text-align:right">Total</th></tr></thead><tbody>${linhaP}</tbody></table></div>` : ""}
-        ${v.servicos.length ? `<div><div class="secao-tit">Serviços</div><table class="tab-itens"><thead><tr><th>Serviço / plano</th><th>Nº de acesso</th><th style="text-align:right">Valor</th></tr></thead><tbody>${linhaS}</tbody></table></div>` : ""}
+        ${!servicos && v.produtos.length ? `<div><div class="secao-tit">Produtos</div><table class="tab-itens"><thead><tr><th>Produto</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor</th><th style="text-align:right">Total</th></tr></thead><tbody>${linhaP}</tbody></table></div>` : ""}
+        ${servicos && v.servicos.length ? `<div><div class="secao-tit">Serviços</div><table class="tab-itens"><thead><tr><th>Serviço / plano</th><th>Nº de acesso</th><th style="text-align:right">Valor</th></tr></thead><tbody>${linhaS}</tbody></table></div>` : ""}
         <div><div class="secao-tit">Dados da venda</div><div class="dados">${dados.map(([k, val]) => `<div class="dado"><span>${k}</span><b>${esc(val)}</b></div>`).join("")}</div></div>
         <div><div class="secao-tit">Rastreabilidade</div><div class="rastro">${v.rastro.map(r => `<div class="${r.tipo === "d1" ? "d1" : ""}"><span>${esc(r.quando)}<small>${esc(titulo(r.quem) || "—")}</small></span>
           <span>${esc(r.txt)}${r.motivo ? `<small>${esc(r.motivo)}</small>` : ""}</span></div>`).join("")}</div></div>
@@ -230,11 +247,11 @@
   function itensDo(alvo, v) {
     const p = v.produtos.filter(x => !x.excluido).map(x => ({ ref: x.ref, txt: `Produto: ${x.nome} (${brl(x.total)})` }));
     const s = v.servicos.filter(x => !x.excluido).map(x => ({ ref: x.ref, txt: `Serviço: ${x.nome} (${brl(x.valor)})` }));
-    return alvo === "produto" ? p : alvo === "servico" ? s : alvo === "item" ? [...p, ...s] : [];
+    return alvo === "venda" ? [] : v.parte === "SERVICOS" ? s : p;
   }
   function desenharVerif(v) {
     $("#verif").classList.remove("desativado");
-    $("#verifSub").textContent = `Venda #${v.id} · ${titulo(v.vendedor) || "sem vendedor"}`;
+    $("#verifSub").textContent = `${v.rotulo} da venda #${v.id} · ${titulo(v.vendedor) || "sem vendedor"}`;
     const ver = v.verificacao;
     if (ver) {
       const cont = ver.contestacoes.map(c => `<div class="contest-box"><b>Contestação de ${esc(titulo(c.autor))} · ${esc(c.em)}</b><div>${esc(c.texto)}</div>
@@ -247,7 +264,7 @@
         ${ver.observacao ? `<div class="linha">Obs.: ${esc(ver.observacao)}</div>` : ""}
         ${ver.receita_antes != null ? `<div class="impacto"><div><span>Receita antes</span><b>${brl(ver.receita_antes)}</b></div><div><span>Receita depois</span><b class="${ver.receita_depois < ver.receita_antes ? "alt" : ""}">${brl(ver.receita_depois)}</b></div></div>` : ""}
         ${cont}
-        ${ver.contestacoes.some(c => c.status === "ABERTA") ? "" : `<div class="verif-rodape"><button type="button" class="btn-sec" id="btnReabrir" title="Desfaz as correções e volta a venda para pendente">Reabrir</button></div>`}
+        ${ver.contestacoes.some(c => c.status === "ABERTA") ? "" : `<div class="verif-rodape"><button type="button" class="btn-sec" id="btnReabrir" title="Desfaz as correções desta parte e a volta para pendente">Reabrir ${esc(v.rotulo.toLowerCase())}</button></div>`}
       </div>`;
       return;
     }
@@ -257,7 +274,7 @@
         <button type="button" class="dec dec-div" id="decDiv"><span class="dec-ico">!</span><span>Divergente</span><kbd>D</kbd></button></div>
       <div class="div-form" id="divForm" hidden>
         <div class="campo-tit">Correção</div>
-        <div class="campo"><select id="corrTipo"><option value="">Escolha a correção…</option>${S.opcoes.correcoes.map(c => `<option value="${c.tipo}">${esc(c.rotulo)} → ${esc(c.acao)}</option>`).join("")}</select></div>
+        <div class="campo"><select id="corrTipo"><option value="">Escolha a correção…</option>${S.opcoes.correcoes.filter(c => c.alvo !== (v.parte === "SERVICOS" ? "produto" : "servico")).map(c => `<option value="${c.tipo}">${esc(c.rotulo)} → ${esc(c.acao)}</option>`).join("")}</select></div>
         <div class="dica" id="corrDica"></div>
         <div id="corrCampos"></div>
         <button type="button" class="btn-sec" id="btnAddCorr" hidden>+ Incluir esta correção</button>
@@ -269,7 +286,7 @@
   }
   function camposDaCorrecao(tipo) {
     const c = S.opcoes.correcoes.find(x => x.tipo === tipo), v = S.det;
-    $("#corrDica").textContent = c ? c.dica : "";
+    $("#corrDica").textContent = c ? c.dica + (c.alvo === "venda" && v.partes.length > 1 ? " Muda a venda inteira, serviços e produtos." : "") : "";
     if (!c) { $("#corrCampos").innerHTML = ""; $("#btnAddCorr").hidden = true; return; }
     const h = [];
     if (c.alvo !== "venda") h.push(`<div class="campo"><label>Item</label><select id="cItem">${itensDo(c.alvo, v).map(i => `<option value="${i.ref}">${esc(i.txt)}</option>`).join("")}</select></div>`);
@@ -328,8 +345,8 @@
     }
     $("#btnSalvar").disabled = true;
     try {
-      await api(`/venda/${S.det.id}/verificar/`, { status: S.status, correcoes: corrs, observacao: $("#obs").value });
-      toast(S.status === "CONFORME" ? `Venda #${S.det.id} conforme.` : `Venda #${S.det.id} corrigida. O vendedor foi avisado.`);
+      await api(`/venda/${S.det.id}/verificar/`, { status: S.status, correcoes: corrs, observacao: $("#obs").value, parte: S.det.parte });
+      toast(`${S.det.rotulo} da venda #${S.det.id} ${S.status === "CONFORME" ? "conformes." : corrs.length ? "corrigidos. O vendedor foi avisado." : "marcados como divergentes."}`);
       await recarregar(true);
     } catch (e) { toast(e.message, "erro"); atualizarSalvar(); }
   }
@@ -341,7 +358,8 @@
       await carregarDia(S.dia, true);
     }
     if (avancar) {
-      const prox = S.visiveis.find(id => S.porId.get(id).status === "PENDENTE");
+      // A outra parte da mesma venda vem primeiro: ela já está na cabeça de quem confere.
+      const pend = S.visiveis.filter(k => S.porChave.get(k).status === "PENDENTE"), prox = pend.find(k => atual && k.split(":")[0] === atual.split(":")[0]) || pend[0];
       selecionar(prox || atual);
     } else selecionar(atual);
   }
@@ -360,7 +378,7 @@
     try {
       const j = await api(`/busca/?q=${encodeURIComponent(q)}`);
       painel.innerHTML = j.vendas.length ? `<div class="bg-cab"><b>${j.vendas.length}</b> venda(s) <button type="button" class="bg-fechar" title="Fechar">×</button></div><div class="bg-lista">${j.vendas.map(v => `
-        <button type="button" class="bg-item" data-ir="${v.id}" data-dia="${v.dia}"><div class="bg-l1"><span class="bg-venda">#${v.id}</span><span class="badge ${v.status}">${v.status}</span><span class="bg-pdv">${esc(v.pdv)}</span></div>
+        <button type="button" class="bg-item" data-ir="${v.id}" data-dia="${v.dia}"><div class="bg-l1"><span class="bg-venda">#${v.id}</span><span class="bg-pdv">${esc(v.pdv)}</span></div><div class="bg-partes">${v.partes.map(p => `<span class="badge ${p.status}">${esc(p.rotulo)}: ${SITUACAO[p.status] || p.status}</span>`).join("")}</div>
         <div class="bg-l2">${esc(titulo(v.cliente))} <small>${doc(v.cpf)}</small></div><div class="bg-l3">${esc(v.dia.split("-").reverse().join("/"))} · ${brl(v.receita)}</div></button>`).join("")}</div>`
         : `<div class="bg-erro">Nada encontrado para “${esc(q)}”. <button type="button" class="bg-fechar">×</button></div>`;
     } catch (e) { painel.innerHTML = `<div class="bg-erro">${esc(e.message)}</div>`; }
@@ -373,9 +391,10 @@
     $("#mesInput").onchange = e => e.target.value && carregarMes(e.target.value);
     $("#btnContestacoes").onclick = carregarContestacoes;
     $("#dias").addEventListener("click", e => { const b = e.target.closest(".dia[data-dia]"); if (b) carregarDia(b.dataset.dia); });
-    $("#lista").addEventListener("click", e => { const it = e.target.closest(".item[data-id]"); if (it) selecionar(Number(it.dataset.id)); });
+    $("#lista").addEventListener("click", e => { const it = e.target.closest(".item[data-chave]"); if (it) selecionar(it.dataset.chave); });
     $$(".cont, .chip-filtro").forEach(b => b.addEventListener("click", () => { S.filtro = S.filtro === b.dataset.filtro ? "todas" : b.dataset.filtro; desenharLista(); }));
     $("#fPdv").onchange = e => { S.pdv = e.target.value; desenharLista(); };
+    $("#fParte").onchange = e => { S.parte = e.target.value; desenharLista(); };
     $("#fPilar").onchange = e => { S.pilar = e.target.value; desenharLista(); };
     $("#busca").addEventListener("input", e => { S.busca = e.target.value.trim(); desenharLista(); });
     $("#bgForm").addEventListener("submit", e => { e.preventDefault(); const q = $("#buscaGeral").value.trim(); if (q) buscarGeral(q); });
@@ -386,13 +405,16 @@
       $("#bgPainel").hidden = true;
       const dia = b.dataset.dia, id = Number(b.dataset.ir);
       if (dia.slice(0, 7) !== S.mes) { S.mes = dia.slice(0, 7); textoMes(); const j = await api(`/dias/?mes=${S.mes}`).catch(() => null); if (j) S.dias = j.dias; }
-      S.filtro = "todas";
+      S.filtro = "todas"; S.parte = $("#fParte").value = ""; S.pdv = $("#fPdv").value = ""; S.pilar = $("#fPilar").value = ""; S.busca = $("#busca").value = "";
       await carregarDia(dia);
-      selecionar(id);
+      const dela = S.linhas.filter(l => l.id === id);
+      if (dela.length) selecionar((dela.find(l => l.status === "PENDENTE") || dela[0]).chave);
     });
     $("#detalhe").addEventListener("click", e => {
       const n = e.target.closest("[data-nav]");
       if (n) { navegar(Number(n.dataset.nav)); return; }
+      const pt = e.target.closest("[data-parte]");
+      if (pt) { if (pt.dataset.parte !== S.det.parte) selecionar(chave(S.det.id, pt.dataset.parte)); return; }
       const sug = e.target.closest("[data-sugere]");
       if (sug && $("#corrTipo")) {
         definirStatus("DIVERGENTE");
@@ -409,15 +431,15 @@
       else if (t.closest("#btnAddCorr")) { const c = lerCorrecao(); if (c) { S.corrs.push(c); $("#corrTipo").value = ""; camposDaCorrecao(""); desenharPendentes(); } }
       else if (t.closest("[data-tirar]")) { S.corrs.splice(Number(t.closest("[data-tirar]").dataset.tirar), 1); desenharPendentes(); }
       else if (t.closest("#btnReabrir")) {
-        const motivo = prompt("Reabrir desfaz as correções e volta a venda para pendente. Motivo (opcional):");
+        const motivo = prompt(`Reabrir desfaz as correções ${S.det.parte === "SERVICOS" ? "dos serviços" : "dos produtos"} desta venda e volta essa parte para pendente. Motivo (opcional):`);
         if (motivo === null) return;
-        try { await api(`/venda/${S.det.id}/reabrir/`, { motivo }); toast("Venda reaberta."); await recarregar(false); } catch (er) { toast(er.message, "erro"); }
+        try { await api(`/venda/${S.det.id}/reabrir/`, { motivo, parte: S.det.parte }); toast(`${S.det.rotulo} da venda reabertos.`); await recarregar(false); } catch (er) { toast(er.message, "erro"); }
       } else if (t.closest("[data-decidir]")) {
         const b = t.closest("[data-decidir]");
         const procedente = b.dataset.decidir === "1";
-        if (procedente && !confirm("Procedente: as correções do D-1 serão desfeitas e a venda volta ao que era. Confirmar?")) return;
+        if (procedente && !confirm(`Procedente: as correções ${S.det.parte === "SERVICOS" ? "dos serviços" : "dos produtos"} serão desfeitas e voltam ao que eram. Confirmar?`)) return;
         try { await api(`/contestacao/${b.dataset.c}/decidir/`, { procedente, resposta: $("#respContest")?.value || "" });
-          toast(procedente ? "Contestação procedente: venda desfeita." : "Contestação improcedente: correção mantida."); await recarregar(false);
+          toast(procedente ? "Contestação procedente: correção desfeita." : "Contestação improcedente: correção mantida."); await recarregar(false);
         } catch (er) { toast(er.message, "erro"); }
       }
     });

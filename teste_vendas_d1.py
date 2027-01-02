@@ -172,40 +172,113 @@ def post(cli, url, corpo):
 
 print('Conforme e reabrir')
 r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'CONFORME'})
-t('conforme grava', r.status_code == 200 and VerificacaoD1.objects.get(venda=v3).status == 'CONFORME', r.content[:200])
+t('sem dizer a parte (aplicativo antigo), conforme vale para as duas', r.status_code == 200 and dict(VerificacaoD1.objects.filter(venda=v3).values_list('parte', 'status'))
+  == {'SERVICOS': 'CONFORME', 'PRODUTOS': 'CONFORME'}, r.content[:200])
 r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'CONFORME'})
 t('verificar de novo sem reabrir é recusado', r.status_code == 400 and 'Reabra' in r.json()['erro'])
 t('conforme não avisa ninguém', not Notification.objects.filter(related_object_id=v3.pk).exists())
 r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'motivo': 'olhar de novo'})
 t('reabrir volta para pendente', r.status_code == 200 and not VerificacaoD1.objects.filter(venda=v3).exists())
 t('log guarda conforme e reabertura', list(LogD1.objects.filter(venda_id=v3.pk).order_by('id').values_list('acao', flat=True))
-  == ['CONFORME', 'REABRIU'])
+  == ['CONFORME', 'CONFORME', 'REABRIU', 'REABRIU'])
 r = post(ca, f'/vendas/d1/api/venda/{v3.pk}/verificar/', {'status': 'DIVERGENTE'})
 t('divergente sem correção nem observação é recusado', r.status_code == 400)
 
+print('Serviços e produtos da mesma venda')
+
+
+def verificar(v, parte, **corpo):
+    return post(ca, f'/vendas/d1/api/venda/{v.pk}/verificar/', {'status': 'CONFORME', 'parte': parte, **corpo})
+
+
+def partes(v):
+    return {x['parte']: x for x in ca.get(f'/vendas/d1/api/venda/{v.pk}/').json()['partes']}
+
+
+linha = porid[v1.pk]
+t('a venda vem uma vez só, com as duas partes, serviços primeiro', [x['parte'] for x in linha['partes']] == ['SERVICOS', 'PRODUTOS'] 
+  and [v['id'] for v in ca.get(f'/vendas/d1/api/vendas/?dia={ontem}').json()['vendas']].count(v1.pk) == 1, linha['partes'])
+t('cada parte com os itens e a receita dela', [(x['itens'], x['receita']) for x in linha['partes']] == [(['Controle 20GB'], 55.0), (['Galaxy A15'], 1000.0)], linha['partes'])
+pv2 = {x['parte']: x for x in porid[v2.pk]['partes']}
+t('alerta do serial fica nos produtos; o do documento aparece nas duas', any('serial também' in a['txt'] for a in pv2['PRODUTOS']['alertas'])
+  and not any('serial também' in a['txt'] for a in pv2['SERVICOS']['alertas']) and all(any('fake' in a['txt'] for a in x['alertas']) for x in pv2.values()), pv2)
+r = verificar(v3, 'SERVICOS')
+p = partes(v3)
+t('conferir os serviços não confere os produtos', r.status_code == 200 and (p['SERVICOS']['status'], p['PRODUTOS']['status']) == ('CONFORME', 'PENDENTE'), (r.content[:200], p))
+t('a venda segue pendente até a última parte', ca.get(f'/vendas/d1/api/venda/{v3.pk}/').json()['status'] == 'PENDENTE')
+dd = next(d for d in ca.get(f'/vendas/d1/api/dias/?mes={ontem:%Y-%m}').json()['dias'] if d['dia'] == ontem.isoformat())
+t('o dia conta 3 vendas e 1 de 6 conferências', (dd['total'], dd['verificadas'], dd['partes'], dd['partes_verificadas']) == (3, 0, 6, 1), dd)
+r = verificar(v3, 'PRODUTOS', status='DIVERGENTE', correcoes=[{'tipo': 'VALOR_INCORRETO', 'item': f'S{s3.pk}', 'valor': '1'}])
+t('item de serviço não se corrige na conferência de produtos', r.status_code == 400 and 'serviços' in r.json()['erro'], r.content[:200])
+r = verificar(v3, 'PRODUTOS', status='DIVERGENTE', correcoes=[{'tipo': 'VALOR_INCORRETO', 'item': f'P{p3.pk}', 'valor': '900'},
+                                                              {'tipo': 'DOCUMENTO_INCORRETO', 'documento': CPF}])
+p = partes(v3)
+t('os produtos têm a edição deles, com a receita deles', r.status_code == 200 and p['PRODUTOS']['status'] == 'DIVERGENTE' and p['PRODUTOS']['verificacao']['receita_antes'] == 1000.0
+  and p['PRODUTOS']['verificacao']['receita_depois'] == 900.0 and p['SERVICOS']['verificacao']['status'] == 'CONFORME' and not p['SERVICOS']['verificacao']['correcoes'], (r.content[:200], p))
+t('com as duas conferidas, a venda fica divergente', ca.get(f'/vendas/d1/api/venda/{v3.pk}/').json()['status'] == 'DIVERGENTE')
+post(ca, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'parte': 'SERVICOS'})
+p3.refresh_from_db()
+p = partes(v3)
+t('reabrir os serviços não mexe na correção dos produtos', (p['SERVICOS']['status'], p['PRODUTOS']['status'], p3.valor_venda) == ('PENDENTE', 'DIVERGENTE', D('900.00')), (p, p3.valor_venda))
+r = verificar(v3, 'SERVICOS', status='DIVERGENTE', correcoes=[{'tipo': 'DOCUMENTO_INCORRETO', 'documento': CPF2}])
+t('CPF corrigido numa parte não se corrige de novo na outra', r.status_code == 400 and 'na conferência de produtos' in r.json()['erro'], r.content[:200])
+t('parte que a venda não tem ou que não existe é recusada', verificar(v3, 'OUTRA').status_code == 400)
+post(ca, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'parte': 'PRODUTOS'})
+p3.refresh_from_db()
+v3.refresh_from_db()
+t('reabrir os produtos volta o valor e o CPF', p3.valor_venda == D('1000.00') and v3.cliente_cpf == CPF2 and not VerificacaoD1.objects.filter(venda=v3).exists())
+so_s = Venda.objects.create(loja=loja, pdv_nome=loja.name, vendedor=vend, created_by=vend, cliente_nome='Só Serviço', cliente_cpf=CPF, data_venda=quando)
+VendaServico.objects.create(venda=so_s, servico='Controle', tipo_servico='ALTA', segmentacao='CONTROLE', plano=plano_a, plano_novo=plano_a.nome, valor_plano=D('55'))
+t('venda só de serviço tem uma parte só, e os produtos dela são recusados', list(partes(so_s)) == ['SERVICOS'] and verificar(so_s, 'PRODUTOS').status_code == 400)
+verificar(so_s, 'SERVICOS')
+t('e fica conferida com uma conferência', ca.get(f'/vendas/d1/api/venda/{so_s.pk}/').json()['status'] == 'CONFORME')
+so_s.delete()
+Notification.objects.filter(related_object_id=v3.pk).delete()
+LogD1.objects.filter(venda_id=v3.pk).delete()
+RegistroAlteracao.objects.filter(venda_id=v3.pk).delete()
+
+print('O painel lê a conferência de cada parte')
+from vendas import indicadores as ind, painel as pn  # noqa: E402
+verificar(v3, 'PRODUTOS')
+ind.tocar()
+fs = {f['item']: f['d1'] for f in ind._fatos(ontem, ontem) if f['venda'] == v3.pk}
+t('o item leva a situação da parte dele, sem repetir', fs == {f'S{s3.pk}': 'PENDENTE', f'P{p3.pk}': 'CONFORME'} and len([f for f in ind._fatos(ontem, ontem) if f['venda'] == v3.pk]) == 2, fs)
+t('verificações por venda e parte', list(pn.verificacoes(ontem, ontem)) == [(v3.pk, 'P')], pn.verificacoes(ontem, ontem))
+post(ca, f'/vendas/d1/api/venda/{v3.pk}/reabrir/', {'parte': 'PRODUTOS'})
+
+print('Conferência antiga, da venda inteira, na migração')
+from django.apps import apps as _apps  # noqa: E402
+dividir = __import__('importlib').import_module('vendas.migrations.0033_d1_por_parte').dividir
+velha = VerificacaoD1.objects.create(venda=v3, status='DIVERGENTE', correcoes=[{'tipo': 'SERIAL_INCORRETO', 'item': f'P{p3.pk}', 'mudancas': []}])
+dividir(_apps, None)
+velha.refresh_from_db()
+t('a correção fica na parte do item e a outra vira conforme', velha.parte == 'PRODUTOS' and dict(VerificacaoD1.objects.filter(venda=v3).values_list('parte', 'status'))
+  == {'PRODUTOS': 'DIVERGENTE', 'SERVICOS': 'CONFORME'})
+VerificacaoD1.objects.filter(venda=v3).delete()
+LogD1.objects.filter(venda_id=v3.pk).delete()
+
 print('Divergente corrige a venda e avisa')
 antes_ind = views._indicadores(Venda.objects.filter(pk=v1.pk), admin)
-r = post(ca, f'/vendas/d1/api/venda/{v1.pk}/verificar/', {
-    'status': 'DIVERGENTE', 'observacao': 'conferido no VivoGo',
-    'correcoes': [{'tipo': 'VALOR_INCORRETO', 'item': f'S{s1.pk}', 'valor': '45,90'},
-                  {'tipo': 'DUPLICIDADE', 'item': f'P{p1.pk}'}]})
-t('divergente com 2 correções grava', r.status_code == 200, r.content[:300])
+r = verificar(v1, 'PRODUTOS', status='DIVERGENTE', correcoes=[{'tipo': 'DUPLICIDADE', 'item': f'P{p1.pk}'}])
+t('divergente nos produtos grava', r.status_code == 200, r.content[:300])
+r = verificar(v1, 'SERVICOS', status='DIVERGENTE', observacao='conferido no VivoGo', correcoes=[{'tipo': 'VALOR_INCORRETO', 'item': f'S{s1.pk}', 'valor': '45,90'}])
+t('e nos serviços também', r.status_code == 200, r.content[:300])
 s1.refresh_from_db()
 p1.refresh_from_db()
 t('valor do plano corrigido', s1.valor_plano == D('45.90'), s1.valor_plano)
 t('delta recalculado', s1.delta == D('5.90'), s1.delta)
 t('produto marcado como excluído no D-1', p1.d1_excluido)
-ver = VerificacaoD1.objects.get(venda=v1)
-t('receita antes/depois guardada', ver.receita_antes == D('1055.00') and ver.receita_depois == D('45.90'),
+ver = VerificacaoD1.objects.get(venda=v1, parte='SERVICOS')
+t('receita antes/depois guardada, da parte', ver.receita_antes == D('55.00') and ver.receita_depois == D('45.90'),
   (ver.receita_antes, ver.receita_depois))
 hist = RegistroAlteracao.objects.filter(venda_id=v1.pk)
 t('histórico da venda com antes/depois e o motivo do D-1',
   hist.filter(campo='valor_plano', motivo__startswith='Auditoria D-1 · Valor incorreto').exists()
   and hist.filter(campo='d1_excluido', motivo__contains='duplicidade').exists(), list(hist.values('campo', 'motivo')))
-t('mesmo lote nas correções da verificação', hist.values('lote').distinct().count() == 1)
+t('um lote para cada conferência', hist.values('lote').distinct().count() == 2)
 avisos = Notification.objects.filter(related_object_id=v1.pk)
-t('vendedor avisado no sino', avisos.filter(user=vend).count() == 1 and '/vendas/d1/minhas/' in avisos.first().related_url)
-t('ninguém mais avisado', avisos.count() == 1)
+t('vendedor avisado no sino, uma vez por parte', {a.title for a in avisos.filter(user=vend)} == {f'Venda #{v1.pk}: {x} alterados na auditoria D-1' for x in ('serviços', 'produtos')} and '/vendas/d1/minhas/' in avisos.first().related_url)
+t('ninguém mais avisado', avisos.count() == 2)
 t('log com DIVERGENTE e AVISOU', set(LogD1.objects.filter(venda_id=v1.pk).values_list('acao', flat=True)) == {'DIVERGENTE', 'AVISOU'})
 depois_ind = views._indicadores(Venda.objects.filter(pk=v1.pk), admin)
 t('item excluído sai da conta do dashboard', str(antes_ind) != str(depois_ind))
@@ -214,11 +287,11 @@ t('rastro mostra a alteração e a ação do D-1', any(x['tipo'] == 'alteracao' 
   and any(x['tipo'] == 'd1' for x in j['rastro']))
 t('detalhe marca o item excluído', j['produtos'][0]['excluido'] is True)
 html = cv.get(f'/vendas/{v1.pk}/').content.decode()
-t('venda mostra o selo da auditoria e o item excluído', 'data-venda-d1' in html and 'excluído no D-1' in html)
+t('venda mostra o selo de cada parte e o item excluído', html.count('data-venda-d1') == 2 and 'Auditoria D-1 · Serviços' in html and 'Auditoria D-1 · Produtos' in html and 'excluído no D-1' in html)
 
 print('Contestação')
 html = cv.get('/vendas/d1/minhas/').content.decode()
-t('vendedor vê a venda alterada e o botão de contestar', f'Venda #{v1.pk}' in html and 'Contestar esta alteração' in html)
+t('vendedor vê a venda alterada e um botão de contestar para cada parte', f'Venda #{v1.pk}' in html and html.count('Contestar esta alteração') == 2 and html.count(f'id="v{v1.pk}"') == 1)
 t('outro vendedor não vê a venda', f'Venda #{v1.pk}' not in cv2.get('/vendas/d1/minhas/').content.decode())
 cv2.post('/vendas/d1/minhas/', {'verificacao': ver.pk, 'venda': v1.pk, 'texto': 'não fui eu mas quero contestar'})
 t('outro vendedor não contesta', not ContestacaoD1.objects.exists())
@@ -232,8 +305,10 @@ t('só uma contestação por verificação', ContestacaoD1.objects.filter(verifi
 j = ca.get(f'/vendas/d1/api/dias/?mes={ontem:%Y-%m}').json()
 t('contador de contestações abertas', j['contestacoes_abertas'] == 1)
 t('fila de contestações traz a venda', [x['id'] for x in ca.get('/vendas/d1/api/contestacoes/').json()['vendas']] == [v1.pk])
-r = post(ca, f'/vendas/d1/api/venda/{v1.pk}/reabrir/', {})
+r = post(ca, f'/vendas/d1/api/venda/{v1.pk}/reabrir/', {'parte': 'SERVICOS'})
 t('reabrir travado com contestação aberta', r.status_code == 400)
+p = partes(v1)
+t('a contestação fica na parte contestada', p['SERVICOS']['contestacao_aberta'] and not p['PRODUTOS']['contestacao_aberta'] and len(p['SERVICOS']['verificacao']['contestacoes']) == 1)
 r = post(ca, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': False, 'resposta': ''})
 t('improcedente sem resposta recusado', r.status_code == 400)
 r = post(ca, f'/vendas/d1/api/contestacao/{c.pk}/decidir/', {'procedente': False, 'resposta': 'A nota é de outra venda.'})
@@ -265,7 +340,9 @@ t('documento, loja, vendedor e data trocados', v2.cliente_cpf == CPF2 and v2.loj
 t('plano trocado com o valor do plano', s2.plano_id == plano_b.pk and s2.valor_plano == D('75.00') and s2.d1_excluido)
 t('aviso vai para quem fez a venda (vendedor antigo foi trocado: avisa o novo)',
   Notification.objects.filter(related_object_id=v2.pk, user=vend2).exists())
-ver2 = VerificacaoD1.objects.get(venda=v2)
+t('tudo junto, sem dizer a parte: as correções ficam nos serviços e os produtos ficam conformes', dict(VerificacaoD1.objects.filter(venda=v2).values_list('parte', 'status'))
+  == {'SERVICOS': 'DIVERGENTE', 'PRODUTOS': 'CONFORME'})
+ver2 = VerificacaoD1.objects.get(venda=v2, parte='SERVICOS')
 c2 = d1.contestar(ver2.pk, vend2, 'A venda era da minha loja, conferir o sistema.')
 r = post(ca, f'/vendas/d1/api/contestacao/{c2.pk}/decidir/', {'procedente': True, 'resposta': 'ok'})
 v2.refresh_from_db()

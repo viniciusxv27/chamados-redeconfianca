@@ -29,6 +29,7 @@ urlpatterns = [
     path('api/cliente/salvar/', views.api_cliente_salvar, name='api_cliente_salvar'),
     path('api/cnpj/', views.api_cnpj, name='api_cnpj'),
     path('api/renova/', views.api_renova, name='api_renova'),
+    path('api/planos/', views.api_planos, name='api_planos'),
     path('clientes/', views_clientes.clientes, name='clientes'),
     path('clientes/sincronizar/', views_clientes.clientes_sincronizar, name='clientes_sincronizar'),
     path('clientes/<str:cpf>/', views_clientes.cliente_detalhe, name='cliente_detalhe'),

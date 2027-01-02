@@ -311,15 +311,18 @@ def _por_campo(venda):
 def _d1_json(venda, user):
     """O que a auditoria D-1 decidiu da venda (o quadro do detalhe da web, vendas/views.py ``venda_detail``)."""
     from vendas.models import VerificacaoD1
-    ver = VerificacaoD1.objects.filter(venda=venda).select_related('verificado_por').first()
-    if ver is None:
-        return None
-    return {
+    dono = user.pk in (venda.vendedor_id, venda.created_by_id)
+    partes = [{
+        'parte': ver.parte, 'rotulo': ver.get_parte_display(),
         'status': ver.status, 'revertida': ver.revertida, 'em': dados.iso(ver.verificado_em),
         'por': (ver.verificado_por.get_full_name() or ver.verificado_por.get_username()) if ver.verificado_por_id else None,
-        'contestar': user.pk in (venda.vendedor_id, venda.created_by_id) and ver.status == 'DIVERGENTE',
+        'contestar': dono and ver.status == 'DIVERGENTE',
         'esteira': is_superadmin(user),
-    }
+    } for ver in VerificacaoD1.objects.filter(venda=venda).select_related('verificado_por').order_by('-parte')]
+    if not partes:
+        return None
+    # Fora de ``partes`` vai a que pede atenção, para o aplicativo que mostra um quadro só.
+    return {**next((p for p in partes if p['status'] == 'DIVERGENTE' and not p['revertida']), partes[0]), 'partes': partes}
 
 
 def _lancamento_json(venda):

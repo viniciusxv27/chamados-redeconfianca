@@ -44,7 +44,7 @@ vizinhos continuam em cima. A regra de abrir e fechar está em static/vendas/ini
             {% if b.d.linhas %}
             <ul class="vdi-d1-lista">
                 {% for v in b.d.linhas %}
-                <li><a href="{% url 'vendas:venda_detail' v.pk %}"><span class="vdi-selo {{ v.cor }}">{{ v.rot }}</span>
+                <li><a href="{% url 'vendas:venda_detail' v.pk %}">{% if v.partes %}<span class="vdi-d1-partes">{% for p in v.partes %}<span class="vdi-selo {{ p.cor }}" title="{{ p.nome }}: {{ p.rot }}"><i class="fas {% if p.nome == 'Serviços' %}fa-sim-card{% else %}fa-mobile-alt{% endif %}" aria-hidden="true"></i><span class="sr-only">{{ p.nome }}: </span>{{ p.rot }}</span>{% endfor %}</span>{% else %}<span class="vdi-selo {{ v.cor }}">{{ v.rot }}</span>{% endif %}
                     <span class="vdi-d1-quem"><b>{{ v.cliente }}</b><small>#{{ v.pk }} · {{ v.quando|date:"d/m H:i" }}{% if ve_equipe %}{% if v.vend %} · {{ v.vend }}{% endif %} · {{ v.loja }}{% endif %}</small></span>
                     <span class="vdi-d1-itens">{{ v.itens }}</span><b class="tabular">{{ v.valor }}</b></a></li>
                 {% endfor %}

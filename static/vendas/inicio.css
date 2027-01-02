@@ -4,7 +4,7 @@
 /* A abertura usa a tela inteira (29/12/2026); em monitor muito largo ela para em 2000px, com o topo na mesma medida */
 .vd-larga { max-width:2000px; } .vd-mod:has(.vd-larga) :is(.vd-topo-lin,.vd-doca) { max-width:2000px; }
 @media (min-width:1024px) { .vd-larga .vdx-palco { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); } }
-@media (min-width:1600px) { .vd-larga .vdx-palco, .vd-larga .vdx-tiles, .vd-larga .vdi-grade { gap:18px; } .vd-larga .vdv { padding:24px 26px 20px; } .vd-larga .vdx-kpi { padding:20px 20px 17px; } .vd-larga .vdv-quem b { font-size:.94rem; } .vd-larga .vdx-pil { font-size:.8rem; } .vd-larga .vdx-kpi-rot { font-size:.86rem; } .vd-larga .vdx-mini { font-size:.82rem; } .vd-larga .vdx-kpi-sub { font-size:.76rem; } .vd-larga .vdv-tab table, .vd-larga .vdv-sit a, .vd-larga .vdv-parte { font-size:.88rem; } }
+@media (min-width:1600px) { .vd-larga .vdx-palco, .vd-larga .vdx-tiles, .vd-larga .vdi-grade { gap:18px; } .vd-larga .vdv { padding:24px 26px 20px; } .vd-larga .vdx-kpi { padding:20px 20px 17px; } .vd-larga .vdv-quem b { font-size:.94rem; } .vd-larga .vdx-pil { font-size:.8rem; } .vd-larga .vdx-kpi-rot { font-size:.86rem; } .vd-larga .vdx-mini { font-size:.82rem; } .vd-larga .vdx-kpi-sub { font-size:.76rem; } .vd-larga .vdv-tab table, .vd-larga .vdv-sit a { font-size:.88rem; } }
 
 /* Quadro principal: as visões ocupam o mesmo lugar e se revezam; embaixo, o nome de cada uma trava nela (inicio.js) */
 .vdv { padding:20px 20px 16px; gap:14px; }
@@ -33,9 +33,8 @@
 .vdv-leg { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-top:8px; font-size:.75rem; color:#e6dcf7; } .vdv-leg i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; } .vdv-leg i.s { background:#f2743f; } .vdv-leg i.p { background:#9475f0; } .vdv-leg .vdx-dica { margin-left:auto; }
 .vdv-tab { overflow-x:auto; } .vdv-tab table { width:100%; min-width:470px; border-collapse:collapse; font-size:.8rem; font-variant-numeric:tabular-nums; } .vdv-tab :is(th,td) { padding:6px 8px; text-align:right; white-space:nowrap; } .vdv-tab th:first-child { text-align:left; padding-left:0; } .vdv-tab thead th { font-size:.72rem; font-weight:600; color:#cbbde4; } .vdv-tab tbody tr { border-top:1px solid rgba(255,255,255,.13); } .vdv-tab tbody th { font-weight:700; } .vdv-tab td { color:#e6dcf7; }
 .vdv-tab .vdv-tot :is(th,td) { padding-top:9px; font-weight:700; color:#fff; } .vdv-tab tbody tr:not(.vdv-tot) th[scope=row] { font-weight:500; } .vdv-tab tbody + tbody .vdv-tot { border-top-color:rgba(255,255,255,.34); }
-/* ranking: serviços, produtos e o total; quem está fora dos primeiros vem separado */
-.vdv-rank li:not(.vdv-nada) { grid-template-columns:auto auto minmax(0,1fr) repeat(3,auto); } .vdv-parte { min-width:5.6rem; text-align:right; font-size:.82rem; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; color:#e6dcf7; } .vdv-parte small { display:block; margin:0; font-size:.66rem; font-weight:600; color:#cbbde4; } .vdv-parte.vdv-val { min-width:6.4rem; font-size:.92rem; font-weight:800; color:#fff; } .vdv-parte small i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; background:#f2743f; } .vdv-parte small i.p { background:#9475f0; }
-.vdv-barra2 { display:flex; gap:2px; } .vdv-barra2 i { flex:none; border-radius:0; } .vdv-barra2 i.s { background:#f2743f; } .vdv-rank li.fora { margin-top:9px; } .vdv-rank li.fora::before { content:""; position:absolute; left:10px; right:10px; top:-6px; border-top:1.5px dashed rgba(255,255,255,.3); } .vdv-rank li { position:relative; }
+/* ranking de serviços e ranking de produtos: a barra tem a cor da parte; quem está fora dos primeiros vem separado */
+.vdv-rank li { position:relative; } .vdv-rank .vdv-barra i.s { background:#f2743f; } .vdv-rank li.fora { margin-top:9px; } .vdv-rank li.fora::before { content:""; position:absolute; left:10px; right:10px; top:-6px; border-top:1.5px dashed rgba(255,255,255,.3); }
 /* evolutivo: tudo, serviços ou produtos */
 .vdv-filtro { display:inline-flex; gap:3px; padding:3px; border-radius:12px; background:rgba(255,255,255,.1); } .vdv-filtro button { min-height:32px; padding:0 12px; border-radius:9px; font-size:.76rem; font-weight:700; color:#e6dcf7; transition:background .16s, color .16s; } .vdv-filtro button:hover { background:rgba(255,255,255,.14); color:#fff; } .vdv-filtro button[aria-pressed=true] { background:#fff; color:#241041; } .vdv-leg .vdv-filtro i + i { margin-left:-3px; } .vdv-graf[data-so=servicos] i.p, .vdv-graf[data-so=produtos] i.s { display:none; } .vdv-graf[data-so=servicos] i.s { border-radius:4px 4px 0 0; } .vdv-dia i { transition:height .35s cubic-bezier(.22,1,.36,1); }
 /* fibra: as situações do Acompanhamento, as lojas e a agenda */
@@ -132,7 +131,7 @@
 .vdi-arg a { margin-top:auto; font-size:.74rem; font-weight:700; color:#6d28d9; } .vdi-arg a:hover { text-decoration:underline; }
 .vdi-nada { font-size:.8rem; color:#746b88; }
 .vdi-d1-lista { max-height:430px; overflow:auto; margin:0 -8px; } .vdi-d1-lista a { display:grid; grid-template-columns:7.8rem minmax(0,1.1fr) minmax(0,1fr) 7.2rem; gap:4px 12px; align-items:center; padding:9px 8px; border-radius:11px; font-size:.82rem; color:#1c1230; } .vdi-d1-lista a:hover { background:#f6f1fe; }
-.vdi-d1-lista .vdi-selo { justify-self:start; } .vdi-d1-lista a > b { text-align:right; white-space:nowrap; } .vdi-d1-quem { min-width:0; } .vdi-d1-quem b, .vdi-d1-quem small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .vdi-d1-quem small { font-size:.72rem; color:#746b88; }
+.vdi-d1-lista .vdi-selo { justify-self:start; } .vdi-d1-partes { display:grid; gap:3px; justify-items:start; } .vdi-d1-partes .vdi-selo i { margin-right:5px; } .vdi-d1-lista a > b { text-align:right; white-space:nowrap; } .vdi-d1-quem { min-width:0; } .vdi-d1-quem b, .vdi-d1-quem small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .vdi-d1-quem small { font-size:.72rem; color:#746b88; }
 .vdi-d1-itens { font-size:.76rem; color:#5b5270; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vdi-nov { display:grid; gap:4px; } @media (min-width:900px) { .vdi-nov { grid-template-columns:repeat(2,minmax(0,1fr)); } } .vdi-nov a { display:flex; gap:11px; align-items:flex-start; padding:9px 10px; border-radius:12px; font-size:.82rem; color:#1c1230; } .vdi-nov a:hover { background:#f6f1fe; } .vdi-nov b { display:block; font-weight:700; line-height:1.35; } .vdi-nov small { color:#746b88; font-size:.72rem; }
 
@@ -164,11 +163,10 @@
 .vdi-comp { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); } .vdi-comp p { border-radius:14px; padding:12px 14px; background:#f8f5fd; font-size:.78rem; color:#5b5270; } .vdi-comp b { display:block; font-size:1.4rem; font-weight:800; letter-spacing:-.03em; line-height:1.2; color:#1c1230; font-variant-numeric:tabular-nums; } .vdi-comp b.ok { color:#047857; } .vdi-comp b.ruim { color:#b91c1c; } .vdi-comp small { font-size:.72rem; color:#746b88; }
 
 @media (max-width:639px) {
-  .vdv-rank li:not(.vdv-nada) { grid-template-columns:auto auto minmax(0,1fr) auto; } .vdv-rank :is(.vdx-pos,.vdv-foto) { grid-row:1 / 4; align-self:start; } .vdv-rank .vdv-parte { min-width:0; grid-row:2; font-size:.76rem; } .vdv-rank .vdv-quem + .vdv-parte { text-align:left; } .vdv-rank .vdv-parte.vdv-val { grid-row:1; grid-column:4; font-size:.88rem; } .vdv-rank .vdv-val small { display:none; }
   .vdv-nomes .vdv-solta { margin-left:0; }
   .vdv { padding:16px 14px 14px; border-radius:22px; } .vdv-cab { flex-wrap:wrap; } .vdv-mais { padding:7px 11px; } .vdv-nums { gap:8px 20px; } .vdv-leg .vdx-dica { margin-left:0; } .vdv-graf { gap:2px; } .vdx-pilar { flex:1 1 100%; }
   .vdi-equipe label, .vdi-equipe .vd-campo { width:100%; flex:1 1 100%; } .vdi-cena { padding:15px 13px; } .vdi-cena-num { width:100%; } .vdi-cena-num span { flex:1; } .vdi-painel { padding:15px 13px; }
-  .vdi-d1-lista a { grid-template-columns:minmax(0,1fr) auto; } .vdi-d1-lista .vdi-selo { grid-column:1 / -1; } .vdi-d1-itens { grid-column:1 / -1; grid-row:3; } .vdi-op-clientes a { flex-wrap:wrap; }
+  .vdi-d1-lista a { grid-template-columns:minmax(0,1fr) auto; } .vdi-d1-lista a > .vdi-selo, .vdi-d1-partes { grid-column:1 / -1; } .vdi-d1-partes { display:flex; gap:6px; } .vdi-d1-itens { grid-column:1 / -1; grid-row:3; } .vdi-op-clientes a { flex-wrap:wrap; }
 }
 
 /* Tema escuro */

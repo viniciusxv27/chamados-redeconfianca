@@ -72,20 +72,22 @@ CAMPOS_CORRECAO = ('tipo', 'item', 'penalidade', 'plano', 'valor', 'linha', 'pro
 
 @rota(['POST'], superadmin=True)
 def verificar(request, pk):
-    """POST {status: CONFORME|DIVERGENTE, correcoes: [{tipo, item, …}], observacao}."""
+    """POST {status: CONFORME|DIVERGENTE, correcoes: [{tipo, item, …}], observacao, parte: SERVICOS|PRODUTOS}. Sem ``parte``, vale
+    para a venda inteira: cada correção vai para a parte do item dela."""
     from vendas import views_d1
     recebidas = request.data.get('correcoes')
     correcoes = [{k: str(c.get(k) if c.get(k) is not None else '') for k in CAMPOS_CORRECAO}
                  for c in (recebidas if isinstance(recebidas, list) else []) if isinstance(c, dict)]
     return _gravar(request, views_d1.api_verificar, pk, {
         'status': str(request.data.get('status') or ''), 'correcoes': correcoes,
-        'observacao': str(request.data.get('observacao') or '')})
+        'observacao': str(request.data.get('observacao') or ''), 'parte': str(request.data.get('parte') or '')})
 
 
 @rota(['POST'], superadmin=True)
 def reabrir(request, pk):
     from vendas import views_d1
-    return _gravar(request, views_d1.api_reabrir, pk, {'motivo': str(request.data.get('motivo') or '')})
+    return _gravar(request, views_d1.api_reabrir, pk, {
+        'motivo': str(request.data.get('motivo') or ''), 'parte': str(request.data.get('parte') or '')})
 
 
 @rota(['POST'], superadmin=True)
@@ -118,7 +120,7 @@ def minhas(request):
         v = x['venda']
         linhas.append({
             **{k: x[k] for k in ('id', 'status', 'observacao', 'revertida', 'por', 'em', 'receita_antes', 'receita_depois',
-                                 'correcoes', 'contestacoes', 'pode_contestar', 'destaque')},
+                                 'correcoes', 'contestacoes', 'pode_contestar', 'destaque', 'parte')},
             'venda': {'id': v.pk, 'data': v.data_venda.isoformat() if v.data_venda else None,
                       'cliente': v.cliente_nome or 'Sem cliente',
                       'loja': v.pdv_nome or (v.loja.name if v.loja_id else ''), 'total': _num(v.total)},

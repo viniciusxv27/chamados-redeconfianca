@@ -338,11 +338,12 @@ def venda_detail(request, pk):
         historico = _lotes_do_historico(linhas)
         por_campo = _historico_por_campo(linhas)
         lancamento = _lancamento(venda)
-    verificacao_d1 = VerificacaoD1.objects.filter(venda=venda).select_related('verificado_por').first()
+    # Serviços e produtos têm cada um a sua conferência ("-parte": serviços primeiro).
+    verificacoes_d1 = list(VerificacaoD1.objects.filter(venda=venda).select_related('verificado_por').order_by('-parte'))
     return render(request, 'vendas/venda_detail.html', {
         'venda': venda,
         'aba': 'vendas',
-        'verificacao_d1': verificacao_d1,
+        'verificacoes_d1': verificacoes_d1,
         'ver_d1': is_superadmin(request.user),  # a esteira é só do SUPERADMIN por enquanto
         'contestar_d1': da_pessoa,
         'pode_editar': superadmin,
@@ -625,6 +626,7 @@ def historico(request):
     })
 
 
+@never_cache
 @login_required
 @exige('vendas.lancar')
 def venda_create(request):
@@ -697,11 +699,23 @@ def _lojas_do_vendedor(user):
     return Sector.objects.filter(id__in=ids).order_by('name')
 
 
+def planos_da_venda():
+    """Os planos e os serviços adicionais ativos: a mesma lista para todo mundo que lança venda, sem olhar cargo nem loja."""
+    return {'planos': [{'id': p.id, 'nome': p.nome, 'segmentacao': p.segmentacao, 'valor': str(p.valor)}
+                       for p in Plano.objects.filter(ativo=True)],
+            'adicionais': [{'id': a.id, 'tipo': a.tipo, 'nome': a.nome, 'valor': str(a.valor)}
+                           for a in ServicoAdicional.objects.filter(ativo=True)]}
+
+
+@never_cache
+@login_required
+@exige('vendas.lancar')
+def api_planos(request):
+    """A lista de agora. A tela da venda fica aberta o dia todo na loja: sem isto, plano cadastrado depois não aparecia nela."""
+    return JsonResponse({'ok': True, **planos_da_venda()})
+
+
 def _venda_form_context(request):
-    planos = [{'id': p.id, 'nome': p.nome, 'segmentacao': p.segmentacao, 'valor': str(p.valor)}
-              for p in Plano.objects.filter(ativo=True)]
-    adicionais = [{'id': a.id, 'tipo': a.tipo, 'nome': a.nome, 'valor': str(a.valor)}
-                  for a in ServicoAdicional.objects.filter(ativo=True)]
     chip = slv.produto_do_chip()
     config = ConfiguracaoVendas.atual()
     rede = pode(request.user, 'vendas.lancar_outros')
@@ -719,7 +733,7 @@ def _venda_form_context(request):
         'bundles_em_conferencia': (BundleCampanha.objects.filter(status=BundleCampanha.RASCUNHO).count()
                                    if is_superadmin(request.user) else 0),
         'slv': {
-            'planos': planos, 'adicionais': adicionais,
+            **planos_da_venda(),
             'segmentacoes': SEGMENTACOES, 'tipos_servico': VendaServico.TIPOS,
             'vivo_mais': str(config.vivo_mais_percentual),
             # "Vendeu CHIP" no serviço: o Sim Card 5g como a busca de produtos o devolve (None = não está na tabela).

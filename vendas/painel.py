@@ -1234,7 +1234,8 @@ def elegivel_zerados(ctx):
 
 
 def verificacoes(inicio, fim):
-    """{venda_id: {status, revertida, antes, depois, correcoes, loja, vend}} das vendas do período."""
+    """{(venda_id, 'S' ou 'P'): {status, revertida, antes, depois, correcoes, loja, vend}}: os serviços e os produtos de cada venda do
+    período têm a conferência deles."""
     def fazer():
         from .models import VerificacaoD1
         from django.utils import timezone
@@ -1245,9 +1246,9 @@ def verificacoes(inicio, fim):
         l_do_s = ind.loja_do_setor()
         saida = {}
         for v in VerificacaoD1.objects.filter(venda__data_venda__gte=a, venda__data_venda__lt=b).values(
-                'venda_id', 'status', 'revertida', 'receita_antes', 'receita_depois', 'correcoes', 'venda__loja_id',
+                'venda_id', 'parte', 'status', 'revertida', 'receita_antes', 'receita_depois', 'correcoes', 'venda__loja_id',
                 'venda__vendedor_id', 'venda__data_venda'):
-            saida[v['venda_id']] = {'status': 'CONTESTADA' if v['revertida'] else v['status'], 'revertida': v['revertida'],
+            saida[v['venda_id'], v['parte'][0]] = {'status': 'CONTESTADA' if v['revertida'] else v['status'], 'revertida': v['revertida'],
                                     'antes': float(v['receita_antes'] or 0), 'depois': float(v['receita_depois'] or 0),
                                     'correcoes': v['correcoes'] or [], 'loja': l_do_s.get(v['venda__loja_id'], ''),
                                     'vend': v['venda__vendedor_id'], 'dia': timezone.localtime(v['venda__data_venda'], tz).date()}
@@ -1268,7 +1269,7 @@ def p_conferencia(ctx, visao):
     lado = set(PRODUTOS + ['simcard', 'outros']) if produtos else set(SERVICOS)
     fs = [f for f in _do_portal(ctx.fs_mes) if f['pilar'] in lado]
     vendas = {f['venda'] for f in fs}
-    ver = {k: v for k, v in verificacoes(ctx.cal.inicio, ctx.ref).items() if k in vendas}
+    ver = {k: v for (k, parte), v in verificacoes(ctx.cal.inicio, ctx.ref).items() if k in vendas and parte == ('P' if produtos else 'S')}
     L = lojas()
     if not produtos:
         prob = [v for v in ver.values() if v['status'] == 'DIVERGENTE']
@@ -1319,7 +1320,7 @@ def p_conferencia(ctx, visao):
     corrigidas = nao_enc = 0
     impacto = 0.0
     for vid, v in ver.items():
-        itens_p = [c for c in v['correcoes'] if str(c.get('item', '')).startswith('P')]
+        itens_p = v['correcoes']
         if not itens_p:
             continue
         impacto += v['depois'] - v['antes']
@@ -1367,7 +1368,7 @@ def _consulta_conferencia(ctx, tipo):
     abertos = chamados({f['venda'] for f in fs})
     linhas = []
     for f in fs:
-        v = ver.get(f['venda'], {})
+        v = ver.get((f['venda'], f['item'][0]), {})
         status = v.get('status', 'PENDENTE')
         cs = [c for c in v.get('correcoes', []) if c.get('item') in (f['item'], 'V')]
         if st and status != st:
@@ -1392,7 +1393,7 @@ def _consulta_conferencia(ctx, tipo):
                                            [('Nº venda', 'num'), ('CPF/CNPJ', 'num'), ('Data', 'txt'), ('Loja', 'txt'), ('Vendedor', 'txt'),
                                             ('Serviço' if tipo == 'servicos' else 'Produto', 'txt'), ('Pilar', 'txt'),
                                             ('Receita', 'num'), ('Situação', 'txt'), ('Motivo', 'txt'), ('Ação', 'txt'),
-                                            ('Receita correta (venda)', 'num'), ('Contestação', 'num')], linhas[:ctx.limite],
+                                            ('Receita correta (' + ('serviços' if tipo == 'servicos' else 'produtos') + ' da venda)', 'num'), ('Contestação', 'num')], linhas[:ctx.limite],
                                            sub=f'Mostrando os {ctx.limite} primeiros.' if total > ctx.limite else ''),
                                     'dica': 'Clique na linha para contestar a venda: abre um chamado para a Ilha de Qualidade.'}]
 
